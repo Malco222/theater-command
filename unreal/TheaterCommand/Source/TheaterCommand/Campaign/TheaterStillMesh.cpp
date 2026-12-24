@@ -45,13 +45,28 @@ namespace
 			return reinterpret_cast<size_t>(&UniquePointer);
 		}
 
-		explicit FTheaterStillProxy(UTheaterStillMesh* Component)
+		FTheaterStillProxy(UTheaterStillMesh* Component, bool bKeptShade)
 			: FPrimitiveSceneProxy(Component)
 			, MaterialRelevance(Component->GetMaterialRelevance(GetScene().GetShaderPlatform()))
 		{
 			// (as the procedural mesh's own proxy: the sections' drawing orders use this proxy's own uniform buffer, so a
 			// move only updates that buffer and the kept orders stand)
 			bStaticElementsAlwaysUseProxyPrimitiveUniformBuffer = true;
+
+			// (Speed, 24 December 2026: tc.Speed.StillShade.) A proxy says whether its shape can change while it stands
+			// ("deformable"), and says yes unless told otherwise. Unreal's kept shadows let go, every frame, of every
+			// page under a model that says yes and draw it again there with all that moves (the virtual shadow maps'
+			// OnPrimitiveRendered): right for a skinned man; for these models it meant that the shadows under the
+			// whole table were drawn afresh every frame. A still mesh's points cannot change under its proxy (no
+			// UpdateMeshSection, no SetMeshSectionVisible: the header), so it says no, as a stored model's proxy does.
+			// Its shadow is then let go only when it is made, moved, shown, hidden or thrown away, which Unreal hears
+			// of by itself, and kept between. Not where a material moves the points or cuts the shape out: that may
+			// change with time or with a parameter and nobody hears of it, so such a mesh says yes, as before.
+			if (bKeptShade)
+			{
+				bHasDeformableMesh = MaterialRelevance.bUsesWorldPositionOffset || MaterialRelevance.bUsesDisplacement
+					|| MaterialRelevance.bUsesPixelDepthOffset || MaterialRelevance.bMasked;
+			}
 
 			const ERHIFeatureLevel::Type ChipLevel = GetScene().GetFeatureLevel();
 			const int32 Count = Component->GetNumSections();
@@ -195,6 +210,7 @@ FPrimitiveSceneProxy* UTheaterStillMesh::CreateSceneProxy()
 	{
 		return Super::CreateSceneProxy();
 	}
+	const bool bKeptShade = TheaterSpeed::StillShade();
 	// (Speed log: how many still models are handed to the draw thread in a frame, and their points. This is done at the
 	// frame's end, outside every timed job; where it is done on the game thread, it is timed here as one.)
 	if (TheaterSpeed::IsLogging())
@@ -211,10 +227,10 @@ FPrimitiveSceneProxy* UTheaterStillMesh::CreateSceneProxy()
 		if (IsInGameThread())
 		{
 			THEATER_SPEED_SCOPE(StillModelHandOver);
-			return new FTheaterStillProxy(this);
+			return new FTheaterStillProxy(this, bKeptShade);
 		}
 	}
-	return new FTheaterStillProxy(this);
+	return new FTheaterStillProxy(this, bKeptShade);
 }
 
 UTheaterStillMesh* UTheaterStillMesh::Make(UObject* Outer, const TCHAR* Kind)

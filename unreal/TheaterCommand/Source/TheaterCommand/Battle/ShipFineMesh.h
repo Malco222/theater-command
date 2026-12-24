@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipGritCore.h"
 #include "Battle/ShipIce.h"
 #include "Battle/ShipPaintCore.h"
 #include "Components/MeshComponent.h"
@@ -29,6 +31,8 @@ struct FShipFineTurret
 struct FShipFineHead
 {
 	ShipFineCore::Paints Paints;
+	/** What each of those paints is to the worn steel's ink (Battle/ShipGritCore). */
+	TArray<ShipGritCore::Kind> Kinds;
 	TArray<FShipFineTurret> Turrets;
 	/** Her box in metres, her middle form's: known once that form is in hand (Shape). */
 	FVector Least = FVector::ZeroVector, Most = FVector::ZeroVector;
@@ -44,8 +48,9 @@ struct FShipFineHead
 class FShipFineStore
 {
 public:
-	/** Paint: as the sea battle's ships are painted (AAirStage::SetShipPaint), with the files' own shade always laid on. */
-	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost);
+	/** Paint: as the sea battle's ships are painted (AAirStage::SetShipPaint), with the files' own shade always laid on.
+	 * bInMarks: each point carries what the worn steel's ink asks of it (ShipGritCore::MarkOf); without, nothing. */
+	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks = false);
 	~FShipFineStore();
 
 	/** Whether the game has a finer ship by this name. */
@@ -57,8 +62,11 @@ public:
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape(const FString& Name, ShipFineCore::Form Which, bool bNow, int32 Her, double Face, double Clock);
 	/** Whether a form's mesh is in hand, or read and only to be taken (Shape gives it at once); asks for nothing. */
 	bool InHand(const FString& Name, ShipFineCore::Form Which, int32 Her) const;
-	/** The whole of a form as a model of points (for a hull breaking in two), painted; false where there is none. */
-	bool Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out);
+	/** The whole of a form as a model of points (for a hull breaking in two), painted; false where there is none. OutMarks:
+	 * its points' marks for the worn steel's ink, empty where this store lays none. */
+	bool Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out, TArray<FVector2D>& OutMarks);
+	/** Where her decks, roofs and sides stand, read off her middle form as it was read; null before that. */
+	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks(const FString& Name) const;
 	/** Lets go of a near mesh nobody has asked for in a while (a ship still drawn with it keeps it). Now: seconds. */
 	void Tidy(double Now);
 
@@ -76,9 +84,11 @@ private:
 	double UnitsPerMetre = 100.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
+	bool bMarks = false;
 	double Now = 0.0;
 	TMap<FString, TSharedPtr<FShipFineHead, ESPMode::ThreadSafe>> Heads;
 	TMap<FString, FHeld> Shapes;
+	TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> DeckGrids;
 };
 
 /**

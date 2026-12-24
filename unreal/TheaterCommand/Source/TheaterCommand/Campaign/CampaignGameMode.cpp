@@ -197,6 +197,7 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterStage=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandBattle=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandLive=")) != nullptr
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandTicket=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSeaBattle=")) != nullptr;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), ShotFolder) && !bSceneTakesThem)
 	{
@@ -368,6 +369,9 @@ void ACampaignGameMode::LayOutWar()
 	{
 		// (release 2, map run 7: tc.Speed.SidesKept) the sides view laid out of sight now, in the load, not on the first press
 		Table->WarmSides(Session->GetView().RegionStanding);
+		// (tc.Speed.SkyAside) The weather's sky, asked for four steps ago and worked out on another thread since, lies
+		// before the plate is lifted (and, where the war is laid at once, in this same frame as it always did).
+		Table->SettleSky();
 	});
 	if (!bSteps)
 	{

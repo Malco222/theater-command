@@ -1,0 +1,55 @@
+# The plainer air battle screen (row flyClearHud) on the Mac: a raid of one's own, flown live from the campaign, with every
+# key of the new screen pressed once and a picture after each. The raid is the film critic's (Tools/film_critic/scenes/
+# air-raid-rhineland.steps.txt): France, January 1940, seed 1, DAY BOMBING: RHINELAND. The formations meet at about battle
+# second 181, the bombs fall at about 393, it is over at about 453.
+# Launch: -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterAirCampaignLive -TheaterAirClearHud
+# The same steps without -TheaterAirClearHud show today's screen; the new keys then answer "does not press this key yet".
+
+# 001: the French table
+start	FRA 1940-01 seed 1
+# 002: the raid's card
+open-page	plan:bomb:7:33.10	card DAY BOMBING: RHINELAND
+# 003, 004: flown; the opening flyover over
+press	FLY IT YOURSELF	does
+air-wait	flyover
+# 005: nothing in hand: the aim and the bar on top, a card for each squadron at the foot, the map top right, no button over another
+air-wait	3s
+# 006: squadron 1 in hand: its card lit, the orders over the cards, the line on the right button (fighters)
+air-key	1
+# 007: sent at the enemy, as a right click on the map does it: its card says so
+air-key	attack
+# 008: squadron 2 in hand; 009: Tab, the next one
+air-key	2
+air-key	tab
+# 010, 011: the map folded away, and back
+air-key	m
+air-key	m
+# 012: the fight: battle second 200
+air-wait	200
+# 013: x1; 014: ten seconds on: the dispatches under the bar, the bar after the first losses
+air-key	x1
+air-wait	10s
+# 015: LOCK ON: flying with the leader of the squadron in hand; 016: two seconds on; 017: let go
+air-key	j
+air-wait	2s
+air-key	j
+# 018: the film view from the plainer screen; 019: the next aircraft; 020: back
+air-key	c
+air-key	next
+air-key	escape
+# 021: slower, 022: faster: the pace buttons' light follows
+air-key	slower
+air-key	faster
+# 023: HOLD for the squadron in hand; 024: STAY CLOSE; 025: HUNT
+air-key	h
+air-key	g
+air-key	f
+# 026: HAND IT TO THE STAFF asks first; 027: KEEP FIGHTING
+air-key	b
+air-key	escape
+# 028: x4; 029: battle second 401, just after the bombs: the line under the bar counts what they did
+air-key	x4
+air-wait	401
+# 030: the after card; 031: CONTINUE
+air-wait	card
+air-key	continue

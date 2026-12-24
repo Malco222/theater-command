@@ -1776,6 +1776,9 @@ def heavy_turret(yard, name, x, z, S, barrels, long, bore, raised=0.0, bearing=0
     elif style == "ITA":                                   # rounded, high-backed
         lo = [(Lf / S, .30), (.34, .47), (-.42, .48), (-Lr / S + .04, .33)]
         hi = [(Lf / S - .24, .27), (.16, .41), (-.44, .42), (-Lr / S + .1, .28)]
+    elif style == "SOV":                                   # an old battleship's house: upright sides, a broad blunt face, a rounded-off back
+        lo = [(Lf / S, .37), (.40, .465), (-.46, .465), (-Lr / S, .30)]
+        hi = [(Lf / S - .05, .36), (.37, .45), (-.46, .45), (-Lr / S + .02, .29)]
     else:                                                  # FRA: a very wide house
         lo = [(Lf / S, .40), (.34, .5), (-.55, .5), (-Lr / S, .38)]
         hi = [(Lf / S - .2, .37), (.2, .45), (-.55, .45), (-Lr / S + .05, .33)]

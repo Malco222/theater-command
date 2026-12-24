@@ -83,7 +83,7 @@ import {
   type PrizeIncome, type PrizeKind, type PrizeMark, type PrizesView, type ScorchPolicy,
 } from './prizes';
 import {
-  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setCabinet, setCanFall, standBy, takeBack,
+  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setAsideInAlarm, setCabinet, setCanFall, standBy, takeBack,
   whyNotAppoint, whyNotDecree, whyNotPromise, whyNotSetAside, whyNotStandBy, whyNotTakeBack, type GovView, type PromiseTarget, type PromiseTerms,
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
@@ -97,6 +97,7 @@ import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
+import { frontierMonth } from './frontier';
 import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
@@ -250,6 +251,8 @@ export function beginHuman(g: Game): void {
   yieldMonth(g, current(g));
   // The month's reports come in: what the player's agents have in view is identified afresh.
   reconnoitre(g);
+  // And his frontier posts report what has gathered beside his border in peacetime (release 2, frontier.ts; nothing with that switch off).
+  frontierMonth(g);
   // Fog on raids (airfog.ts, its switch on): and what his side sees of the enemy's air defence is noted, as every staff's is.
   if (raidFogOn(g)) rememberSkies(g, g.human);
   // And the cabinet notes what the attack card reads against the towns he could promise, the way his page now reckons it.
@@ -268,6 +271,8 @@ export function beginHuman(g: Game): void {
   stormNews(g);
   // (The supply window: his month opens on a fresh supply picture, whatever his desks and his queue did.)
   ensureSupply(g);
+  // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
+  setAsideInAlarm(g);
 }
 
 export function endHuman(g: Game): void {

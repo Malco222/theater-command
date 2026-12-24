@@ -760,7 +760,9 @@ describe('the coast watch reports shipping gathering', () => {
     expect(w[0].kind).toBe('event');
     expect(w[0].text).toContain(`German shipping gathering at ${quay.name}`);
     expect(w[0].text).toContain('enough to carry 2 corps');
-    expect(w[0].text).toContain('as soon as next month');
+    // (His fighters hold that sky, which no landing crosses under: the warning says so, and no longer that a landing could
+    // come next month. The campaign playtest of 24 December 2026: six such warnings, and no landing.)
+    expect(w[0].text).toMatch(/is within their reach, but no landing force can cross while your fighters hold the sky over it, as they do now\.$/);
     const coast = g.regions[w[0].region!];
     expect(coast.owner).toBe('UK');
     expect(coast.ctrl).toBe('UK');
@@ -774,6 +776,15 @@ describe('the coast watch reports shipping gathering', () => {
     g.turn += NAVY.watch!.every;
     coastReport(g, 'GER');
     expect(warnings(g).length).toBe(2);
+  });
+
+  it('with no fighters over the coast it says a landing could be tried, and that nobody knows whether it will', () => {
+    const { g } = gathering('UK');
+    for (const f of g.airFleets) if (atWar(g, f.nat, 'GER')) f.ftr = 0;
+    endPhase(g, 'GER');
+    const w = warnings(g);
+    expect(w).toHaveLength(1);
+    expect(w[0].text).toMatch(/is within their reach, and they could try a landing as soon as next month\. The watch cannot tell whether they mean to: troops often wait on a quay and sail nowhere\.$/);
   });
 
   it('a corps that marches onto the quay cannot sail that month, so the report is always a month ahead', () => {

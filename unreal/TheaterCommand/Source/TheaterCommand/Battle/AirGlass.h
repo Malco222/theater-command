@@ -30,7 +30,10 @@
 namespace AirGlass
 {
 	/** M_AirGlass's stale-asset sentinel, its scalar "GlassEdition": never set by the game. Whoever changes the material's
-	 * nodes changes its default and this together. */
+	 * nodes changes its default and this together. (Not changed for the tint from afar, VeilFromM below: an asset built
+	 * before it has no "GlassVeilFar" and is the same glass at any distance, as it was, which the game says once; refusing
+	 * it would have cost every aircraft her glass, and the painted aircraft and the new B-17 theirs, for one forgotten
+	 * TC_REBUILD=M_AirGlass.) */
 	constexpr double Edition = 1.0;
 
 	/** What a file's paint is to the glass, by its name in "paint_names". */
@@ -111,19 +114,33 @@ namespace AirGlass
 	 */
 	Opened Open(const Paints& Are, const std::vector<int>& PointPaints, const std::vector<double>& Points, const std::vector<double>& Facings, const std::vector<int>& Triangles);
 
-	/** The material's numbers (M_AirGlass's "Glass..." parameters; -TheaterAirGlassLook=veil,face,rim,glint). */
+	/**
+	 * Glass from afar. Brian's Mac, 23 December 2026, a Lancaster from 45 m against a bright sky: her greenhouse and her
+	 * mid-upper turret read as cages of bare wire. Close up a pane is seen by what is behind it, the men and the walls; from
+	 * 45 m those are a few dots, a dome that stands clear of her back has only sky behind it, and four fifths of that came
+	 * through, so nothing was left of the glass but its frames. Perspex seen from afar is seen by its own haze and by what
+	 * it mirrors. So a pane's tint grows with its distance from the eye: Tune::Veil within VeilFromM, evenly more to
+	 * Tune::Far at VeilFromM + 1 / VeilPerM (60 m) and beyond, where she is close to the painted glass her far shape takes
+	 * over with at 300 m. Far set to Veil: the same glass at any distance, as it was. (Tried on her from 45 m by these sums:
+	 * 0.70 from 90 m still a cage, 0.85 from 45 m as good as painted.)
+	 */
+	constexpr double VeilFromM = 12.0;
+	constexpr double VeilPerM = 1.0 / 48.0;
+
+	/** The material's numbers (M_AirGlass's "Glass..." parameters; -TheaterAirGlassLook=veil,face,rim,glint,far). */
 	struct Tune
 	{
-		/** How much of what is behind a pane its tint takes, looked at squarely (0 clear, 1 today's solid paint). */
-		double Veil = 0.16;
+		/** How much of what is behind a pane its tint takes, looked at squarely (0 clear, 1 today's solid paint): close up,
+		 * and from afar (VeilFromM). */
+		double Veil = 0.16, Far = 0.80;
 		/** How much of the sky or the cloud it mirrors, looked at squarely (two faces of Perspex, 4 % each) and at its rim. */
 		double Face = 0.08, Rim = 0.85;
 		/** How bright the sun's glint off it is (1; 0 none). */
 		double Glint = 1.0;
 	};
 
-	/** Parses -TheaterAirGlassLook= into T: each number optional and clamped (veil, face, rim 0..1, glint 0..4); false, and
-	 * Why, for anything not read whole. */
+	/** Parses -TheaterAirGlassLook= into T: each number optional and clamped (veil, face, rim 0..1, glint 0..4, far 0..1);
+	 * false, and Why, for anything not read whole. */
 	bool ParseLook(const std::string& Words, Tune& T, std::string& Why);
 
 	/** The types whose glass stays painted with the row on, a comma between two: for one whose cockpit is not fit to be looked
@@ -147,6 +164,6 @@ namespace AirGlass
 
 	/** M_AirGlass's sums, in its nodes' order: a pane of colour Albedo (linear) facing N, seen from E, the sun toward S;
 	 * Sun the glint's strength (Tune::Glint x GlintLight by day, 0 by night); Sky and Below the two halves of the world's
-	 * light (AirSheen::FillOf). */
-	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T);
+	 * light (AirSheen::FillOf); AwayM how far from the eye it is, metres along the eye's way (the engine's pixel depth). */
+	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T, double AwayM = 0.0);
 }

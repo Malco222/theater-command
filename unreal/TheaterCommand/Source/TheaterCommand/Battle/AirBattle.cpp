@@ -2,8 +2,8 @@
 
 #include "AudioMixerBlueprintLibrary.h"
 #include "Async/Async.h"
-#include "Async/ParallelFor.h"
-
+#include "Battle/AirBands.h"
+#include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirBattleUnitColours.inl"
@@ -17,6 +17,7 @@
 #include "Battle/AirScrew.h"
 #include "Battle/AirSheen.h"
 #include "Battle/AirLooks.h"
+#include "Battle/AirNearest.h"
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
@@ -93,16 +94,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
-
-/** The ground's pictures as they are painted aside (AAirBattle::PaintLand): the painter, its three pictures and each
- * one's smaller copies, ready for CampaignTextures::CreateFromLevels on the game thread. */
-struct FAirLandMade
-{
-	std::unique_ptr<AirLand::Painter> Painter;
-	std::vector<AirLand::Frame> Frames;
-	TArray<CampaignTextures::FLevels> Levels;
-	double Seconds = 0.0;
-};
 
 /** (1.5.1) The opening held (AAirBattle::WarmUp, WarmTick). */
 namespace AirParts
@@ -887,6 +878,26 @@ static void EngineOutRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 24 December 2026, AIR-SCENE.md item 148: over every fleet played, ships blew up 13 to 90 real seconds before
+// a dive bomber had let a bomb go) The Battle rules card's "Ships are struck as the bombs land" (FLandLive's rule
+// "flyShipStruck"; -TheaterAirShipStruck on, -TheaterAirNoShipStruck off), read once as a battle opens into
+// AirShow::Show::SetShipStruck: on, the dive bombers go at the ships the battle has them hit, a bomb that hits comes down on
+// her deck and one that misses beside her, and her hit and her end are shown as it lands. Looks only: which ships are hit
+// and how they end stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool ShipStruckOn()
+{
+	return FLandLive::RuleNow(TEXT("flyShipStruck"));
+}
+
+static void ShipStruckRead(AirShow::Show& Show)
+{
+	Show.SetShipStruck(ShipStruckOn());
+	if (Show.ShipStruck())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Ships are struck as the bombs land\" (flyShipStruck) on: the dive bombers go at the ships the battle has them hit, and each hit is shown as its bomb comes down."));
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115) The Battle rules card's "Guns and turrets follow their fire"
 // (FLandLive's rule "flyGunsTurn"; -TheaterAirGunsTurn on, -TheaterAirNoGunsTurn off), read once as a battle opens: on, the
 // show tells which way each gunner has his gun (AirShow::Show::SetGunsTurn), and a near aircraft's turrets and guns are
@@ -1306,6 +1317,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
+	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1317,6 +1329,9 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
+	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
@@ -1406,6 +1421,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
+	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1417,6 +1433,9 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
 	bBombEyeOn = false;
+	CityRead(); // (the row "flyCityBurns", read once as the battle opens; off, nothing of it runs)
+	HoldRead(); // (the row "flyHoldFight", read once as the battle opens; off, nothing of it runs)
+	ShipFilmRead(); // (the row "flyShipFilm", read once as the battle opens; off, nothing of it runs)
 	S.Desk.Begin(S.Board, First.Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
@@ -1486,6 +1505,14 @@ static void AirRowsRead(FAirBattleState& S)
 		{
 			UE_LOG(LogTheater, Display, TEXT("Air battle: contrails: on (the Battle rules card's row flyVapour, or -TheaterAirVapour): every aircraft over the day's trail height, %.0f m, to the effects kit's VapourMove; battle-fx-air-vapour.json laid on both kits."),
 				S.Show.TrailM);
+		}
+	}
+	if (S.GroundFireOn < 0)
+	{
+		S.GroundFireOn = FLandLive::RuleNow(TEXT("flyGroundFire")) ? 1 : 0;
+		if (S.GroundFireOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: filmed fire on the ground and on ships: on (the Battle rules card's row flyGroundFire, or -TheaterAirGroundFire): the ground kit's fires from the sea battles' sheet."));
 		}
 	}
 	// (The aircraft's looks of 11 December 2026, Brian's raid of 10 December; Battle/AirLooks.h. Each said only when on.)
@@ -1901,7 +1928,7 @@ bool AAirBattle::Open(const FString& Why)
 		}
 		else
 		{
-			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint, each optional)
+			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint,far, each optional)
 			AirGlass::Tune PaneLook;
 			FString PaneAsked;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassLook="), PaneAsked, false))
@@ -1922,10 +1949,17 @@ bool AAirBattle::Open(const FString& Why)
 			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
 			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
 			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+			// (its tint from afar, AirGlass::VeilFromM: Brian's Mac, 23 December 2026, a Lancaster's glass from 45 m bare wire.
+			// A material built before it has no such number, reads 0 here, and is the same glass at any distance as it was)
+			if (PaneMade->K2_GetScalarParameterValue(TEXT("GlassVeilFar")) < 0.001f)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: /Game/Campaign/Materials/M_AirGlass was built before its tint from afar: glass stays as clear from afar as close up (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed)."));
+			}
+			PaneMade->SetScalarParameterValue(TEXT("GlassVeilFar"), static_cast<float>(PaneLook.Far));
 			GlassGlint = PaneLook.Glint * AirGlass::GlintLight;
 			GlassInk = PaneMade;
-			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint); far shapes keep painted glass."),
-				PaneLook.Veil, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f close up and %.2f from %.0f m out, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint,far); far shapes keep painted glass."),
+				PaneLook.Veil, PaneLook.Far, AirGlass::VeilFromM + 1.0 / AirGlass::VeilPerM, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
 		}
 	}
 	Effects = MakeUnique<FBattleEffects>();
@@ -1993,6 +2027,9 @@ bool AAirBattle::Open(const FString& Why)
 			}
 		}
 		AirParts::UseAirDistance(Effects.Get());
+		// (the owner, 24 December 2026: the sea's filmed fire on burning engines and falling aircraft too. tc.Battle.AirFire,
+		// the row "airfire". The ground's own kit below has the sea's own, by the row "flyGroundFire")
+		Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);
 		// (with the kit's far trails on, game.air_far.trails_on: past 1.2 km a trail is some 40 pieces, not 128, so the scene
 		// may light 60 at once, the battle-scale plan's room at 150 aircraft; the art director passed them, 19:25Z 22 November.
 		// -TheaterTrailRoom= tries another, 10 to 120)
@@ -2024,6 +2061,13 @@ bool AAirBattle::Open(const FString& Why)
 			}))
 		{
 			AirParts::UseAirDistance(GroundFx.Get());
+			// (AIR-SCENE.md item 151; the Mac's Bremen of 24 December 2026: seen from the bombers the burning city's drawn
+			// flames read as orange confetti. Asked for here, before the kit's first frame; off, or without the sheet, the
+			// fires are laid as before, to the byte)
+			if (S.GroundFireOn == 1)
+			{
+				GroundFx->SetFilm(true);
+			}
 			GroundFx->SetWind(WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0) * (1.0 / 100.0));
 			for (const TObjectPtr<USceneComponent>& Child : Root->GetAttachChildren())
 			{
@@ -2127,6 +2171,7 @@ bool AAirBattle::Open(const FString& Why)
 			Lens.ColorGain = FVector4(FMath::Clamp(Red, 0.5, 1.5), 1.0, FMath::Clamp(Blue, 0.5, 1.5), 1.0);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: over land, the grade's warmth eased to red %.2f, blue %.2f."), Red, Blue);
 		}
+		FilmLook(Eye->GetCameraComponent()->PostProcessSettings); // (the row "flyFilmLook": the dark film look)
 	}
 	{
 		// The scene's own drawing size, for timing (build 1734: on Brian's 2881 by 1786 window the scene is drawn at the
@@ -2183,6 +2228,7 @@ bool AAirBattle::Open(const FString& Why)
 			{ TEXT("07-the-fight-goes-on"), 120.0, false, false, false },
 			{ TEXT("09-strike-marks"), 105.0, true, false, false, false, false, false, true }, // (riding the aircraft struck the most)
 			{ TEXT("10-dead-engine"), 85.0, true, false, false, false, false, false, false, true }, // (riding an aircraft with an engine out)
+			{ TEXT("10b-engine-dies"), 0.0, true, false, false, false, false, false, false, false, false, false, true }, // (riding a bomber as her engine dies: the moment is AirDiesShot's)
 			{ TEXT("11-parachutes"), 3.0, false, false, false, false, false, false, false, false, true }, // (after three canopies first hang together)
 			{ TEXT("12-ace-close"), 30.0, true, false, false, false, false, false, false, false, false, true }, // (an ace's marks, 8 m off them)
 			{ TEXT("12b-ace-chase"), 36.0, true, false, false, false, true, false, false, false, false, true }, // (the chase view behind the ace)
@@ -2540,13 +2586,12 @@ void AAirBattle::PaintLand()
 			const AirLand::Frame& F = Made->Frames[static_cast<size_t>(K)];
 			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4);
 			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H);
-			// (in bands of 64 rows, every band on a thread of its own; the shadows when every row's heights are in)
-			const int32 Bands = (F.H + 63) / 64;
+			// (in small bands of rows, Battle/AirBands.h; the shadows when every row's heights are in)
 			const AirLand::Painter& Painter = *Made->Painter;
-			ParallelFor(Bands, [&](int32 B) { Painter.PaintRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, Loops);
+			AirBands::Rows(F.H, AirBands::PaintEach, Loops, [&](int32 Row0, int32 Row1) { Painter.PaintRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			if (AirLand::Painter::Shades(F))
 			{
-				ParallelFor(Bands, [&](int32 B) { Painter.ShadeRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, Loops);
+				AirBands::Rows(F.H, AirBands::ShadeEach, Loops, [&](int32 Row0, int32 Row1) { Painter.ShadeRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			}
 			TArray<FColor> Pixels;
 			Pixels.SetNumUninitialized(F.W * F.H);
@@ -2555,7 +2600,7 @@ void AAirBattle::PaintLand()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K]);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
 		}
 		Made->Seconds = FPlatformTime::Seconds() - Began;
 	});
@@ -2770,6 +2815,16 @@ void AAirBattle::LayLand()
 		LandNear = MoveTemp(Made.Levels[0].Each[0]);
 	}
 	Made.Levels.Empty();
+}
+
+FString AAirBattle::BombGround(double X, double Y) const
+{
+	// (no painted country, a stage's own ground, or the pool still painting: earth, as every bomb was)
+	if (LandPictures.Num() == 0 || !LandMade.IsValid() || !LandMade->Painter || (Stage && Stage->IsRaised()))
+	{
+		return TEXT("earth");
+	}
+	return UTF8_TO_TCHAR(AirLand::BurstsOn(LandMade->Painter->What(X, Y)));
 }
 
 void AAirBattle::ScarLand(double X, double Y, double Kilograms)
@@ -3833,25 +3888,16 @@ void AAirBattle::LayDeckShade()
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: M_DeckShade is missing (run Tools/build_content.sh): under the deck the sun is dimmed by the eye's height alone."));
 		return;
 	}
-	const AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
+	AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
 	if (Shade.Side <= 0)
 	{
 		return;
 	}
-	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
-	// is a column of the shade's)
-	const int32 Side = Shade.Side;
-	TArray<FColor> Pixels;
-	Pixels.SetNumUninitialized(Side * Side);
-	for (int32 Row = 0; Row < Side; ++Row)
-	{
-		for (int32 Col = 0; Col < Side; ++Col)
-		{
-			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
-			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
-		}
-	}
-	DeckShadeSheet = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
+	// (the target under its break in the sun: the light through the break itself falls kilometres down-sun of it)
+	const AirSky::Vec Aim(State->Sky.TargetX, State->Sky.TargetY, AirGround::BoardLand::LandHigh), Toward = State->SkyPlace.Sun.Unit(AirSky::Vec(0.0, 0.0, 1.0));
+	const double Shaded = Shade.At(Aim, Toward);
+	const bool bOpened = AirSky::OpenTarget(Shade, State->Sky, Toward);
+	DeckShadeSheet = DeckShadePicture(Shade);
 	if (!DeckShadeSheet)
 	{
 		return;
@@ -3877,7 +3923,34 @@ void AAirBattle::LayDeckShade()
 	Key->SetLightFunctionDisabledBrightness(static_cast<float>(Shade.Mean()));
 	bDeckShade = true;
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck's shade on the sun, %d squares a side over %.0f km, %.2f of the sun through a tile, %.2f on the whole; read at %.0f m, none over %.0f m."),
-		Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+		Shade.Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+	if (bOpened)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the target under its break in the clouds gets %.2f of the sun (%.2f through the deck alone), all of it out to %.1f km."),
+			Shade.At(Aim, Toward), Shaded, AirSky::TargetSunWhole / 1000.0);
+	}
+}
+
+UTexture2D* AAirBattle::DeckShadePicture(const AirSky::DeckShade& Shade)
+{
+	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
+	// is a column of the shade's)
+	const int32 Side = Shade.Side;
+	if (Side <= 0)
+	{
+		return nullptr;
+	}
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(Side * Side);
+	for (int32 Row = 0; Row < Side; ++Row)
+	{
+		for (int32 Col = 0; Col < Side; ++Col)
+		{
+			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
+			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
+		}
+	}
+	return CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
 }
 
 void AAirBattle::LayDeckSheet()
@@ -4831,8 +4904,18 @@ void AAirBattle::Tick(float DeltaSeconds)
 	S.Clock.bFlyover = S.bFlying;
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
-	S.Clock.bStrike = S.Show.StrikeOn();
+	// (and while the last look back at the burning city is on, the row "flyCityBurns")
+	// (and while the attacks on ships are filmed, the row "flyShipFilm")
+	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On();
 	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	if (S.LookBack.On() && Clocked > 0.0)
+	{
+		S.ClockTag = "THE TARGET BURNS BEHIND THEM";
+	}
+	else if (S.ShipFilm.On() && Clocked > 0.0)
+	{
+		S.ClockTag = ShipFilmTag();
+	}
 	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
 	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
 	// While the black stands or moves nothing is eased, the pace taken at once as off a hold; off, as it was)
@@ -4902,6 +4985,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.bFlyTried = true;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
+			// (a squadron that takes off from one of a stage's own runways runs along it: AIR-SCENE.md item 142)
+			if (S.bHomeField && Stage && Stage->IsRaised())
+			{
+				std::vector<AirDesk::Flyover::Strip> Strips;
+				for (const FStageRunway& Runway : Stage->RunwaysOnBoard())
+				{
+					Strips.push_back({ Runway.At.X, Runway.At.Y, Runway.Heading, Runway.Long });
+				}
+				S.Fly.SetStrips(Strips);
+			}
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
 			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
 			// 23 December 2026, "why does the scramble fighters clip new show the fighters": where the defence still
@@ -4910,9 +5003,11 @@ void AAirBattle::Tick(float DeltaSeconds)
 			{
 				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, %s (\"The defence climbs in the opening\", flyClimbShot)."),
 					S.Fly.Scrambling() ? TEXT("the defence's first squadron off its field") : TEXT("the defence climbing toward the raid"));
+				HomeSun(); // (the row "flyHomeField": the sun let through the deck to that field; its ground and works: HomeStep)
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
+			S.FlyWaited = 0.0;
 			S.GlideT = -1.0;
 			S.FlyBars = 1.0;
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover, %.1f s: the raid (group %d), the target, %s"), S.Fly.Length(), S.Fly.RaidGroup(),
@@ -4930,6 +5025,8 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
 	}
+	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
+	ShipLook(Real, Clocked > 0.0); // (release 2, row flyShipFilm: the attacks on ships, and the torpedoes' tracks; off, nothing)
 	// (release 2, row flyCrewRadio: the crew radio steps on the show just advanced and on its effects, before they are
 	// played and cleared; off, S.Radio is null and nothing here runs)
 	if (S.Radio)
@@ -4955,6 +5052,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (the eye first: a cut to a new aircraft must draw it at its near shape on the very frame of the cut)
 	AimEye(Real);
 	TimeEyeAim(Real); // (development only, -TheaterAirTimeEye=box or =far: the Mac's timing run; nothing without the word)
+	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -5208,13 +5306,16 @@ void AAirBattle::B17FineRead()
 	}
 	AirShow::SetFineB17(State->B17FineOn == 1);
 	bB17FineHeldSaid = false;
+	bNearRoomSaid = false;
+	NearKeys.clear();
 	if (State->B17FineOn == 1)
 	{
-		UE_LOG(LogTheater, Display, TEXT("Air battle: finer B-17: on (the Battle rules card's Finer B-17, or -TheaterAirB17Fine); at most %d of her close-up shapes made in a battle (-TheaterAirB17FineNear=N)."),
+		UE_LOG(LogTheater, Display, TEXT("Air battle: finer B-17: on (the Battle rules card's Finer B-17, or -TheaterAirB17Fine); at most %d of her close-up shapes made in a battle, or with the row flyB17New drawn at once (-TheaterAirB17FineNear=N)."),
 			B17FineNearMost());
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
 	PlaneSkinsRead(); // (and painted sheets for any other aircraft that has them: AirBattleSkins.inl)
+	WreckRead(); // (the row "flyRealWreck": AirBattleWreck.inl)
 }
 
 void AAirBattle::B17SheenRead()
@@ -5456,8 +5557,13 @@ int32 AAirBattle::B17FineNearMost()
 	return Most;
 }
 
-bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made)
+bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made, int32 Key)
 {
+	// (those that share their type's meshes: the nearest of them, NearRoomFor; the counts below are of near shapes made and kept)
+	if ((Made.bFine || Made.bPlanesFine) && NearShared(Made))
+	{
+		return std::binary_search(NearKeys.begin(), NearKeys.end(), Key);
+	}
 	// (the finer bombers and attack aircraft, row flyPlanesFine: counted apart, PlanesFineNearRoom)
 	if (Made.bPlanesFine && !Made.bNearMade)
 	{
@@ -5560,8 +5666,7 @@ bool AAirBattle::PlanesFineNearRoom(const FPlaneMade& Made)
 	{
 		Kept += Each.Value.bPlanesFine && Each.Value.bNearMade ? 1 : 0;
 	}
-	// (painted ones share their type's meshes, as the new B-17s do hers: as many of them)
-	if (Kept < (SkinWorn(Made.Shape) ? FMath::Max(HullNearMost(), PlanesFineNearMost()) : PlanesFineNearMost()))
+	if (Kept < PlanesFineNearMost()) // (painted ones share their type's meshes: NearRoomFor's)
 	{
 		return true;
 	}
@@ -6010,6 +6115,8 @@ namespace AirParts
 		FString Skin;
 		FVector Middle = FVector::ZeroVector;
 		double Fit = 1.0;
+		/** Where her type's number stands on her, in this shape's frame, and which of its points draw it (item 138). */
+		TArray<FMiniatureMesh::FNumberAt> Numbers;
 	};
 
 	static TMap<FString, FShape>& Shapes()
@@ -6029,6 +6136,10 @@ namespace AirParts
 		Fresh.Triangles = Made.Triangles;
 		Fresh.Normals = Made.Normals;
 		Fresh.Colors = Made.Colors;
+		for (const FMiniatureMesh::FNumberAt& Each : Made.Numbers)
+		{
+			Fresh.Numbers.Add(FMiniatureMesh::FNumberAt{ Each.First, Each.End, (Each.Where - Middle) * Fit, Each.Facing, Each.High * Fit });
+		}
 		return Fresh;
 	}
 
@@ -7215,6 +7326,27 @@ namespace AirParts
 		}
 	}
 
+	/** An airscrew standing still, about its hub: those blades, or (bFilm, the row "flyPropFilm") the same with their tips in
+	 * their paint, as the finer B-17's are painted (Battle/AirLooks.h's MakeFeathered). */
+	static void StoppedScrew(const FShape::FScrewAt& Screw, bool bFilm, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colours)
+	{
+		if (!bFilm)
+		{
+			BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
+			return;
+		}
+		const unsigned char Tip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
+		const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? Tip : nullptr);
+		for (int32 StillPoint = 0; StillPoint < Feathered.Count(); ++StillPoint)
+		{
+			const size_t StillFrom = static_cast<size_t>(StillPoint) * 3;
+			Points.Add(FVector(Feathered.Points[StillFrom], Feathered.Points[StillFrom + 1], Feathered.Points[StillFrom + 2]));
+			Normals.Add(FVector(Feathered.Normals[StillFrom], Feathered.Normals[StillFrom + 1], Feathered.Normals[StillFrom + 2]));
+			Colours.Add(FColor(Feathered.Rgb[StillFrom], Feathered.Rgb[StillFrom + 1], Feathered.Rgb[StillFrom + 2], 255));
+		}
+		Triangles.Append(Feathered.Triangles.data(), static_cast<int32>(Feathered.Triangles.size()));
+	}
+
 	/**
 	 * A stand-in's coat in the paint its navy flew (the art director's note on the first Mac run: three orange-yellow
 	 * aircraft over Oahu, whose side could not be told). The plain machines wear their country's colour on the map; the
@@ -7732,6 +7864,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 
 #include "Battle/AirBattleHull.inl"
 #include "Battle/AirBattleSkins.inl"
+#include "Battle/AirBattleWreck.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
@@ -7990,24 +8123,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Normals.Reset();
 			Triangles.Reset();
 			Colours.Reset();
-			// (the row "flyPropFilm": the same blades with their tips in their paint, as the finer B-17's are painted;
-			// Battle/AirLooks.h's MakeFeathered)
-			if (bFilm)
-			{
-				const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr);
-				for (int32 StillPoint = 0; StillPoint < Feathered.Count(); ++StillPoint)
-				{
-					const size_t StillFrom = static_cast<size_t>(StillPoint) * 3;
-					Points.Add(FVector(Feathered.Points[StillFrom], Feathered.Points[StillFrom + 1], Feathered.Points[StillFrom + 2]));
-					Normals.Add(FVector(Feathered.Normals[StillFrom], Feathered.Normals[StillFrom + 1], Feathered.Normals[StillFrom + 2]));
-					Colours.Add(FColor(Feathered.Rgb[StillFrom], Feathered.Rgb[StillFrom + 1], Feathered.Rgb[StillFrom + 2], 255));
-				}
-				Triangles.Append(Feathered.Triangles.data(), static_cast<int32>(Feathered.Triangles.size()));
-			}
-			else
-			{
-				AirParts::BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
-			}
+			AirParts::StoppedScrew(Screw, bFilm, Points, Triangles, Normals, Colours);
 			Disc->CreateMeshSection(1, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 			Disc->SetMaterial(1, PlainInk);
 			Disc->SetMeshSectionVisible(1, false);
@@ -8814,6 +8930,7 @@ void AAirBattle::Draw(double Real)
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	SkinTick(); // (and any other painted aircraft's)
+	WreckTick(); // (the row "flyRealWreck": pieces no longer told of taken down; nothing with it off)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
@@ -8872,7 +8989,9 @@ void AAirBattle::Draw(double Real)
 			WithClimb.insert(WithClimb.end(), Climbers.begin(), Climbers.end());
 		}
 	}
+	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
+	NearRoomFor(Drawn, EyeAt);
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
 		Seen.Add(P.Key);
@@ -8958,21 +9077,32 @@ void AAirBattle::Draw(double Real)
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
 		// (release 2, row flyBombEye: the bomber the bomb run's eye goes with, ridden as the close view's)
 		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
+			|| (bBombEyeOn && S.LookBack.On() && S.LookBack.Now().Plane == P.Key) // (row flyCityBurns: the one looked back past)
+			|| (bBombEyeOn && S.ShipFilm.On() && S.ShipFilm.Now().Plane == P.Key) // (row flyShipFilm: the one gone in behind)
 			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
-		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest; the
-		// ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || Away < (Lit->bNear ? 450.0 : 300.0) || (Lit->bNear && Lit->bBay && P.Bay > 0.0))
-			&& (bRidden || B17FineNearRoom(*Lit));
+		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
+		// one while so many are nearer; the ridden one never: B17FineNearRoom, the rule "b17Fine")
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear, Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
 		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
 		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
+		if (Lit && Lit->bFine && !bNearShape)
+		{
+			HullAhead(*Lit, P, Away);
+		}
+		if (Lit && Lit->bTwoShapes && !bNearShape)
+		{
+			SkinAhead(*Lit, P, Away); // (a painted aircraft's own number; nothing for any other)
+		}
 		// (the row "flyPropSpin", or "flyPropBlur": one with an engine stopped and feathered stays on its own mesh, where its
 		// still blades are)
 		const bool bFeatheredFar = (S.PropSpinOn == 1 || S.PropBlurOn == 1) && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();
 		// (the row "flyHitSkin": one struck, among the nearest MostMarkHeld within MarkNearM, stays on her own mesh, where her
 		// strikes are laid: DrawMarks, the frame before)
 		const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);
-		if (bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
+		// (the row "flyRealWreck": one that has lost a wing or her tail and still falls is drawn as what is left of her)
+		const bool bTornHeld = Lit && WreckHolds(*Lit, P, Away);
+		if (!bTornHeld && bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
 		{
 			const bool bLightWanted = Away * Enlarged > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
@@ -9009,6 +9139,14 @@ void AAirBattle::Draw(double Real)
 		// On its own mesh: moved before it is shown, so that one coming back from a copy is not drawn a frame where it
 		// was when it became one.
 		Mesh->SetWorldLocationAndRotation(Where, Attitude);
+		if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))
+		{
+			Lit->bCopy = false;
+			Lit->bLight = false;
+			Lit->Was = Now;
+			Lit->bWas = true;
+			continue;
+		}
 		Mesh->SetVisibility(true);
 		if (Lit)
 		{
@@ -9028,8 +9166,8 @@ void AAirBattle::Draw(double Real)
 		// (the row "flyB17New": her own meshes, her doors among them, and the paint over her once it is laid)
 		if (Lit && Lit->bHull && Lit->bNear)
 		{
-			HullFly(*Lit, Mesh, P);
-			SkinFly(*Lit, Mesh, P); // (any other painted aircraft: hers do nothing for each other's)
+			HullFly(*Lit, Mesh, P, Away);
+			SkinFly(*Lit, Mesh, P, Away); // (any other painted aircraft: hers do nothing for each other's)
 		}
 		// Its bay doors as the flight core has them, while it is near (turned only when they have moved), and its racked
 		// load gone once its stick begins to fall.
@@ -9227,6 +9365,10 @@ void AAirBattle::Draw(double Real)
 			if (HullPiece(T, At))
 			{
 				break; // (the row "flyTornOff": it is the new B-17's own wing, tail or fuselage)
+			}
+			if (WreckPiece(T, At, FVector::Dist(At, EyeAt) / (U * Enlarged)))
+			{
+				break; // (the row "flyRealWreck": any other aircraft's, and every torn scrap)
 			}
 			const double Turn = FMath::RadiansToDegrees(T.Spin * T.Age) + T.Key * 37.0;
 			const double Side = FMath::Max(0.3, T.Size);
@@ -9722,7 +9864,7 @@ void AAirBattle::PlayEffects()
 					}
 					if (Was->Kit && Was->Kit != On.Kit)
 					{
-						Was->Kit->TrailStop(E.Key);
+						Was->Kit->TrailStop(E.Key, true);
 					}
 				}
 				TrailKits.Add(E.Key, On);
@@ -9748,7 +9890,7 @@ void AAirBattle::PlayEffects()
 						// does not light again, and laid on from here)
 						if (On->Kit)
 						{
-							On->Kit->TrailStop(E.Key);
+							On->Kit->TrailStop(E.Key, true);
 						}
 						On->Kit = Kit;
 						AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
@@ -9970,11 +10112,18 @@ void AAirBattle::PlayEffects()
 			}
 			break;
 		case AirShow::FxKind::BombHit:
-			if (FBattleEffects* Kit = GroundKit())
+		{
+			// (what it strikes: the flight core knows the open sea; what the painted country has there, a town, a wood or a
+			// river, its painter knows. AIR-SCENE.md item 140)
+			const FString Struck = E.What == "water" ? FString(TEXT("water")) : BombGround(E.At.X, E.At.Y);
+			// (one that strikes a ship, SetShipStruck: what it does to her is the stage's to draw, ShipHit in this same frame;
+			// here it is only heard)
+			if (FBattleEffects* Kit = E.What != "ship" ? GroundKit() : nullptr)
 			{
-				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), E.What == "water" ? TEXT("water") : TEXT("earth"));
+				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 			}
-			if (E.What != "water")
+			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
+			if (Struck != TEXT("water"))
 			{
 				ScarLand(E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0);
 				// (on or beside an oil tank of the stage: it goes up, once, its ball kept for rule 13)
@@ -10013,6 +10162,7 @@ void AAirBattle::PlayEffects()
 				}
 			}
 			break;
+		}
 		case AirShow::FxKind::Sound:
 		{
 			// The event's cue at its point (handoff section 3), a far take for a blast past the explosions' farTakesFrom.
@@ -10049,7 +10199,9 @@ void AAirBattle::PlayEffects()
 		case AirShow::FxKind::ShipHit:
 			if (Stage)
 			{
-				Stage->Hit(E.Key, AirParts::Wide(E.What), Now);
+				// (row flyShipFilm: a torpedo's column on the side its track came from; else 0, the side her look draws)
+				const FString Strike = AirParts::Wide(E.What);
+				Stage->Hit(E.Key, Strike, Now, FString(), ShipStruckSide(E.Key, Strike));
 			}
 			break;
 		case AirShow::FxKind::ShipSunk:
@@ -10076,6 +10228,7 @@ void AAirBattle::PlayEffects()
 		}
 	}
 	S.Show.Effects.clear();
+	CityFires(Now); // (row flyCityBurns: the fires whose moment has come; off, none)
 }
 
 bool AAirBattle::BombEyeAim(double Real)
@@ -10087,7 +10240,11 @@ bool AAirBattle::BombEyeAim(double Real)
 	// its way, it waits for it.
 	FAirBattleState& S = *State;
 	UCameraComponent* Lens = Eye->GetCameraComponent();
-	const AirDesk::BombEye::Shot& Shot = S.BombEye.Now();
+	// (the row flyCityBurns: the last look back at the burning city is laid the same way; the two are never on together)
+	const bool bLookBack = S.LookBack.On();
+	// (the row flyShipFilm: the attacks on ships, the same way again)
+	const bool bShips = !bLookBack && S.ShipFilm.On();
+	const AirDesk::BombEye::Shot& Shot = bLookBack ? S.LookBack.Now() : bShips ? S.ShipFilm.Now() : S.BombEye.Now();
 	const FVector Asked(Distance, Yaw, Pitch);
 	const bool bHis = S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0
 		|| (bBombEyeOn && (S.Hand != S.BombEyeHand || S.ZoomWant >= 0.0 || !Asked.Equals(BombEyeAsked, 1e-3)));
@@ -10097,7 +10254,17 @@ bool AAirBattle::BombEyeAim(double Real)
 	}
 	if (Shot.What == AirDesk::BombEye::Part::None || bHis)
 	{
-		if (bHis && Shot.What != AirDesk::BombEye::Part::None)
+		if (bHis && bLookBack)
+		{
+			S.LookBack.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the last look back given up: the camera is his."));
+		}
+		else if (bHis && bShips)
+		{
+			S.ShipFilm.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the attacks on ships, filmed: given up, the camera is his."));
+		}
+		else if (bHis && Shot.What != AirDesk::BombEye::Part::None)
 		{
 			S.BombEye.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye given up: the camera is his."));
@@ -10110,7 +10277,7 @@ bool AAirBattle::BombEyeAim(double Real)
 		}
 		return false;
 	}
-	if (!bBombEyeOn)
+	if (!bBombEyeOn && !bLookBack && !bShips)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye on group %d, bomber %d."), S.BombEye.Box(), Shot.Plane);
 	}
@@ -10119,7 +10286,7 @@ bool AAirBattle::BombEyeAim(double Real)
 	const FVector Look = World(Shot.Look.X, Shot.Look.Y, Shot.Look.Z);
 	if (Stage && Stage->IsRaised())
 	{
-		Where.Z = FMath::Max(Where.Z, Stage->GroundZ(Where) + 60.0 * U);
+		Where.Z = FMath::Max(Where.Z, Stage->GroundZ(Where) + Shot.OverGround * U); // (60 m, but for the row flyShipFilm's)
 	}
 	// (the camera rules' 13: never within twice a fuel ball's width in its first 2 s; it stands off along the line from it)
 	for (const FFuelBallNear& Ball : BallsNear)
@@ -10161,7 +10328,7 @@ void AAirBattle::AimEye(double Real)
 	// strategy camera has found its place).
 	if (S.bFlying && S.GlideT < 0.0)
 	{
-		S.FlyT += Real;
+		S.FlyT = S.Fly.Clock(S.FlyT, Real, HomeMaking(), S.FlyWaited);
 		if (S.FlyT < S.Fly.Length())
 		{
 			const AirDesk::Flyover::Shot Shot = S.Fly.At(S.FlyT, S.Show.Groups(), S.Show.Planes());
@@ -10392,6 +10559,11 @@ void AAirBattle::AimEye(double Real)
 				{
 					Hand = ScrewEyeHand;
 				}
+				// (and the engine-dies picture's)
+				if (Rider->Key == DiesEyeKey)
+				{
+					Hand = DiesEyeHand;
+				}
 				const double Size = FMath::Max(12.0, Rider->Span);
 				Want = Body - CloseAhead * Size * 1.8 * U + FlatRight * Hand * Size * 0.55 * U + FVector::UpVector * Size * (bUnder ? -0.3 : 0.45) * U;
 				Look = Body + CloseAhead * Size * 1.2 * U;
@@ -10432,8 +10604,9 @@ void AAirBattle::AimEye(double Real)
 		}
 		S.bClose = false;
 	}
-	// (release 2, row flyBombEye: the bomb run watched on the strategy camera, AirDesk::BombEye; off, nothing)
-	if (S.bBombEye && BombEyeAim(Real))
+	// (release 2, row flyBombEye: the bomb run watched on the strategy camera, AirDesk::BombEye; row flyCityBurns: the last
+	// look back at the burning city, AirLookBack; row flyShipFilm: the attacks on ships, AirShipFilm; all off, nothing)
+	if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))
 	{
 		return;
 	}
@@ -10495,17 +10668,32 @@ void AAirBattle::AimEye(double Real)
 	double OverAway = -1.0;
 	if (S.Show.Smooth() && S.bSteadyEye)
 	{
-		const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
-		if (OverAim.bFound)
+		// (release 2, row flyHoldFight: one formation or one fight held, as near as it fits, AirHold; off, or with several
+		// squadrons in hand, the crowd of the groups picked above)
+		const bool bWasSet = bLookSet;
+		FVector HeldAt;
+		if (HoldAim(Real, HeldAt, CrowdSpan, OverAway))
 		{
-			Focus = OverAim.Focus;
-			CrowdSpan = OverAim.Span;
+			Focus = AirShow::Vec(HeldAt.X, HeldAt.Y, HeldAt.Z);
+			if (bWasSet && !bLookSet)
+			{
+				AirParts::TellCut(GetWorld());
+			}
 		}
-		else if (Count > 0)
+		else
 		{
-			Focus = Sum * (1.0 / Count);
+			const AirDesk::Overview::Aim OverAim = S.Over.Step(S.Show.Planes(), Picked, Real, FocusAnchor, !bLookSet);
+			if (OverAim.bFound)
+			{
+				Focus = OverAim.Focus;
+				CrowdSpan = OverAim.Span;
+			}
+			else if (Count > 0)
+			{
+				Focus = Sum * (1.0 / Count);
+			}
+			OverAway = OverAim.TypeAway;
 		}
-		OverAway = OverAim.TypeAway;
 	}
 	else if (AirDesk::CrowdOf(S.Show.Planes(), Picked, 1200.0, FocusAnchor, Crowd))
 	{
@@ -12636,13 +12824,77 @@ void AAirBattle::TakeShots(double Real)
 			}
 		}
 	}
+	// (the picture of an engine dying, Battle/AirDiesShot.h; the row "An engine dies where you can see it" on. Once the
+	// formations have met, the first bomber seen to lose her first engine while the eye is no other picture's, and none
+	// is due within DiesClear real seconds, has the ride's eye at once, on the side of the dead engine. Her picture is
+	// taken AirDiesShot::After air seconds on if her wing is down toward it and its airscrew's blades are seen; if
+	// not, or if she falls or the ride leaves her first, she is let go and the next one's death is looked for.)
+	{
+		bool bDiesWanted = false;
+		bool bEyeFree = MetRealT >= 0.0 && DiesRealT < 0.0 && S.Show.EngineOut() && !S.bClose && ShipsLook < 0 && GunsLook < 0 && !bChutesLook;
+		for (const FShot& Shot : Shots)
+		{
+			if (Shot.bDies)
+			{
+				bDiesWanted = !Shot.bTaken;
+				continue;
+			}
+			const double OtherBase = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : MetRealT;
+			if (!Shot.bTaken && OtherBase >= 0.0 && OtherBase + Shot.At < RealT + DiesClear)
+			{
+				bEyeFree = false;
+			}
+		}
+		bDiesTake = false;
+		AirDiesShot::Found Got;
+		if (S.DiesWatch.See(S.Show.Planes(), S.Show.AirNow(), bDiesWanted && bEyeFree, Got))
+		{
+			S.DiesOf = Got;
+			DiesRealT = RealT;
+			DiesEyeKey = Got.Key;
+			DiesEyeHand = Got.Hand;
+			RideOn(Got.Group, Got.Key);
+			CloseOffAt = -1.0; // (a ride held from an earlier picture must not take this one off before it is taken)
+			UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture: the eye on key %d as engine %d of %d dies, on its %s; its picture %.1f air seconds on."),
+				Got.Key, Got.Engine, Got.Engines, Got.Hand > 0.0 ? TEXT("right") : TEXT("left"), AirDiesShot::After(S.Show));
+		}
+		else if (bDiesWanted && DiesRealT >= 0.0)
+		{
+			double Toward = 0.0, Turned = -2.0;
+			AirDiesShot::Step Do = AirDiesShot::Due(S.Show.Planes(), S.DiesOf, S.Show.AirNow(), AirDiesShot::After(S.Show), Toward, Turned);
+			if (!S.bClose || S.Subject.Plane != S.DiesOf.Key)
+			{
+				Do = AirDiesShot::Step::LetGo; // (the ride is no longer hers)
+			}
+			if (Do == AirDiesShot::Step::Take)
+			{
+				bDiesTake = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture on key %d: her wing %.1f degrees down toward the dead engine, its blades %.0f degrees round since they showed."),
+					S.DiesOf.Key, Toward, Turned);
+			}
+			else if (Do == AirDiesShot::Step::LetGo)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture: key %d let go (fallen, out of sight, her bay open, the ride gone from her, or no run down to see: her wing %.1f degrees, its airscrew %.0f); the next is looked for."),
+					S.DiesOf.Key, Toward, Turned);
+				S.DiesWatch.Again();
+				DiesRealT = -1.0;
+				const bool bHers = S.bClose && S.Subject.Plane == S.DiesOf.Key;
+				DiesEyeKey = INDEX_NONE;
+				if (bHers)
+				{
+					Press(TEXT("ride"));
+					CloseOffAt = -1.0;
+				}
+			}
+		}
+	}
 	for (FShot& Shot : Shots)
 	{
 		if (Shot.bTaken)
 		{
 			continue;
 		}
-		const double Base = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : MetRealT;
+		const double Base = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : Shot.bDies ? DiesRealT : MetRealT;
 		if (Base < 0.0)
 		{
 			// (the approach is taken before the formations meet: the clock's x10 brings them together in some 20 s;
@@ -12658,6 +12910,17 @@ void AAirBattle::TakeShots(double Real)
 			continue;
 		}
 		const double Due = Base + Shot.At;
+		// (the engine-dies picture holds the eye from every other until it is taken or let go, and is itself taken only
+		// at its moment, found above)
+		if (!Shot.bDies && DiesEyeKey != INDEX_NONE && RealT >= Due - 2.0)
+		{
+			Shot.At = RealT + 2.0 - Base;
+			continue;
+		}
+		if (Shot.bDies && !bDiesTake)
+		{
+			continue;
+		}
 		if (((Shot.bClose && ShipsLook >= 0) || (!Shot.bGuns && GunsLook >= 0) || (Shot.bGuns && ShipsLook >= 0) || (!Shot.bChutes && bChutesLook)
 			|| (Shot.bChutes && (ShipsLook >= 0 || GunsLook >= 0))) && RealT >= Due - 1.5)
 		{
@@ -12864,6 +13127,7 @@ void AAirBattle::TakeShots(double Real)
 		MarksEyeKey = INDEX_NONE;
 		ScrewEyeKey = INDEX_NONE;
 		AceEyeKey = INDEX_NONE;
+		DiesEyeKey = INDEX_NONE;
 		if (S.bClose)
 		{
 			Press(TEXT("ride"));

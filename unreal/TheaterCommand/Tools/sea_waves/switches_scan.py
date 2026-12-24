@@ -82,12 +82,21 @@ TABLE = [
     ("TheaterSeaTrueSide=", "0, 1 (a torpedo's or shell's hit lists her toward the side it struck)", "0", "own", "M10.1", True),
     ("TheaterSeaGunSmoke=", "0, 1 (a salvo's smoke the kit's naval rows; refused, off, on a kit without its sea lamps)", "0", "own", "M11.2", True),
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
+    # (the real water of 23 December: the owner's "lets make the water more real"; Battle/FleetSea)
+    ("TheaterSeaRealWater=", "0, 1 (real waves, with the wakes, the oil and the fires' light in them; needs M_FleetSea)", "0", "own", "real water", True),
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
     # (the finer ships of 22 December: the battle modeller's finished models in three forms, and how many at once in the nearest)
     ("TheaterSeaFineShips=", "0, 1 (each ship's finer model where the game has one)", "0", "own", "fine ships", True),
     ("TheaterSeaFineNear=", "2 (0 to 8: the most ships at once in the nearest form)", "2", "with FineShips", "fine ships", True),
+    # (and their steel worn by the sea, and what hits leave on it: M_ShipSteel, Battle/ShipGritInk.inl and ShipScarCore)
+    ("TheaterSeaShipGrit=", "0, 1 (the finer ships' plates, rust, grime, salt and deck planks)", "0", "with FineShips", "ship grit", True),
+    ("TheaterSeaShipScars=", "0, 1 (torn holes, burnt paint and soot where each hit struck)", "0", "with FineShips", "ship scars", True),
+    # (the owner's words of 23 December: the ships' anti-aircraft tracers thin streaks, and each ship her nation's flag)
+    ("TheaterSeaTracers=", "0, 1 (the ships' anti-aircraft tracers thin streaks, battle-fx-sea-tracers.json)", "0", "own", "tracers", True),
+    ("TheaterSeaFlags=", "0, 1 (each ship flies her nation's flag, moving in the wind)", "0", "own", "flags", True),
+    ("TheaterSeaFire=", "0, 1 (burning oil and burning ships as moving pictures of a simulated fire, M_SeaFire)", "0", "own", "fire", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

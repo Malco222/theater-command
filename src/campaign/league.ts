@@ -13,7 +13,7 @@ import './far-rows'; // the far side's rows are laid over the data before anythi
 import worldData from '../../data/campaign/world.json';
 import { hashString } from '../core/rng';
 import type { Game, Nation } from './types';
-import { atWar, bloc, headline } from './game';
+import { atWar, bloc, headline, theName } from './game';
 import { DIPLOMACY, RELATIONS, friendsOf, step } from './diplomacy';
 import { leagueMul } from './history';
 import { shoreOf } from './world';
@@ -27,6 +27,14 @@ export const LEAGUE = data as unknown as {
   invite: { cost: number };
   deter: number;
 };
+
+/**
+ * What a country signs with the League, for every place where the player founds it, joins it or invites another in.
+ * (The campaign playtest of 24 December 2026, find 7: Greece was in the League's war from one month to the next, and
+ * nothing had told its player beforehand that a member is not asked. No question is put before such a war: the League is
+ * the promise, so the promise is said plainly when he gives it.) Display only.
+ */
+export const LEAGUE_SIGNS = 'What you sign: war on one member is war on every member, at once and without asking, so the day another member is attacked you are at war too.';
 
 /** True for every country but the great powers: the ones that can belong to the League, and choose their own path in a player's hands. */
 export const small = (id: string): boolean => !LEAGUE.never.includes(id);
@@ -137,6 +145,7 @@ export function willing(g: Game, id: string, members: string[]): { ok: boolean; 
 /** The month's business for computer-run countries: once in a while a circle of friends founds the League, and now and then another country joins. */
 export function leagueMonth(g: Game): void {
   if (g.flags.open !== 1) return;
+  leagueKept(g);
   if (!leagueFounded(g)) {
     for (const gp of RELATIONS.groups) {
       const founders = gp.nations.map((id) => g.nations[id]).filter((n) => n && free(g, n));
@@ -307,6 +316,43 @@ export function deterred(g: Game, nat: string, targets: string[]): number {
   if (g.flags.open !== 1) return 1;
   const league = !g.nations[nat]?.league && targets.some((id) => g.nations[id]?.league && standsWith(g, nat, id).length > 0) ? LEAGUE.deter : 1;
   return league * guaranteeDeters(g, nat, targets);
+}
+
+/**
+ * (The same playtest, find 7: Finland beside Sweden was never attacked, in three wars of three, where Finland alone was
+ * at war by November 1939, and its player was never told what the League had done for him.) A staff that has just let a
+ * war on the player's country go, for no other reason than the League, leaves a note of it here: the month, once for
+ * each country and never again. Nothing in the rules reads it but `leagueKept`, and it is only ever written for a
+ * player who is a member with others beside him.
+ */
+const keptKey = (nat: string): string => `lgkept:${nat}`;
+/** The headline over the one line that tells him the League kept a war away this far. */
+export const LEAGUE_HOLDS = 'The League holds, for now';
+export function noteKept(g: Game, nat: string, targets: string[]): void {
+  const me = g.human;
+  if (!me || g.flags[keptKey(nat)] !== undefined || !targets.includes(me) || !standsWith(g, nat, me).length) return;
+  g.flags[keptKey(nat)] = g.turn;
+}
+
+/**
+ * As the next month opens, what the player hears of it, if that country has still not made war on him. He is told what
+ * his own side can see, that no war has come, and what is said of it abroad: not what the other staff weighed, nor
+ * where any army stands.
+ */
+export function leagueKept(g: Game): void {
+  const me = g.human ? g.nations[g.human] : null;
+  if (!me?.alive || !me.league) return;
+  for (const n of Object.values(g.nations)) {
+    if (!(g.flags[keptKey(n.id)] > 0)) continue;
+    g.flags[keptKey(n.id)] = 0; // (told, or no longer true: once either way)
+    const beside = standsWith(g, n.id, me.id);
+    if (!n.alive || atWar(g, n.id, me.id) || !beside.length) continue;
+    const all = beside.length > 3 ? `all ${beside.length + 1} members` : listOf(beside.map((id) => theName(g.nations[id])));
+    // (The review of the night it was built: "The League has held" read as a promise, and where the League only makes a
+    // staff's war less likely that country may still come later: Belgium beside the Netherlands read it of Germany in
+    // January 1940. He is told once, so the line says what it is worth: the war is dearer, not ruled out.)
+    headline(g, 'event', `${theName(n, true)} has not moved against ${theName(me)}, and its neighbours say the League is why: war on ${theName(me)} would be war on ${all}${beside.length > 3 ? '' : ' too'}. The League makes that war dearer, not impossible.`, me.id, undefined, { head: LEAGUE_HOLDS });
+  }
 }
 
 /** The members who would go to war beside this one if an outsider attacked it. */

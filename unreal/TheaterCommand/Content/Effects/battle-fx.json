@@ -3700,6 +3700,7 @@
  },
  "air_trails": {
   "_how": "A trail from a moving point on an aircraft (TrailStart, TrailMove every frame, TrailStop). Puffs are laid every spacing_m along the path, each drawn smear x spacing longer behind it so they join in one line, and left hanging in the air (carried: the share of the aircraft's speed they keep) to drift with the wind. Each frame the young end is drawn from the point back to the newest puff, so a trail starts at the engine. A trail comes to full over ramp_s, darkening from colour to colour_full over darken_s; each puff widens from r0_m to r1_m as it hangs for life_s (grow: below 1 widens early, above 1 late) and pales toward colour_old. lumpy (0 to 1) makes some puffs bigger lumps and the rest smaller and shorter lived, and the smear shrinks over smear_s, so an old trail breaks into uneven lumps; rise_mps lifts the smoke. Fire adds ragged tongues streaming back about flame_m from the root, and its smoke starts at the flame's tips.",
+  "_old_lumps": "Old smoke seen from a few hundred metres (24 December, after the flat boards of 23 December): past thin_after_s a trail is long bars, one in thin_keep_one_in of its pieces, each a flat strip 50 m long (200 m where its aircraft was over 1.2 km off as it was laid), so the old smoke of a burning bomber read as a paper fan with ruled sides. old_lumps: each bar carries that many round lumps along its length (as many more on a far bar as it is longer, 8 at most), alternately to one side and the other of its middle line, old_lumps_off of its half width out, each old_lumps_r of that half width across (0.5 to 0.85 unless given) and old_lumps_alpha as dense as the strip is there: a rope of billows. They are laid only on a bar old_lumps_px or more across on the screen, come in as the young smoke over the bar goes, leave as the bar draws in at its end, go with the bar where the eye comes upon it (game.trail_near_eye_wide), and are left off a bar seen within 7 degrees of end on, all there from 30 degrees: down a trail they would pile into a black ball round the aircraft ahead. Their cost is held with every other lump's by game.lumps_most (48 pieces at once, the widest first), so they never take room from other smoke. On fire, fuel, smoke and oil. Off: take the old_lumps keys out of a row (or old_lumps 0): every frame as before. Checked by Tools/fx_air_ten part H. Not yet seen on the Mac.",
   "smoke": {
    "_what": "a damaged engine: thin and dark at the engine, widening (about three times by 2 s) and breaking into paler lumps",
    "life_s": 30,
@@ -3709,6 +3710,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.5,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 9,
@@ -3766,6 +3774,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.4,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 8,
@@ -3943,6 +3958,13 @@
    "thin_alpha": 1.3,
    "thin_hold": 0.5,
    "thin_ragged": 0.5,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 6,
    "least_keep": 0.6,
    "spacing_m": 8,
@@ -4246,6 +4268,13 @@
    "thin_alpha": 1.2,
    "thin_hold": 0.4,
    "thin_ragged": 0.4,
+   "old_lumps": 5,
+   "old_lumps_px": 40,
+   "old_lumps_alpha": 0.55,
+   "old_lumps_off": [
+    0.1,
+    0.45
+   ],
    "least_px": 3,
    "least_keep": 0.6,
    "spacing_m": 8,
@@ -4452,6 +4481,50 @@
    "lumps_from": 0.75,
    "wide_wander": 2.0
   },
+  "torpedo_track": {
+   "_what": "a torpedo's track on the sea (AIR-SCENE.md item 149): the bubbles of its run, a thin white line that widens and breaks up behind it. It lies on the water, so it does not go with the wind (windage)",
+   "life_s": 13,
+   "windage": 0,
+   "least_px": 1.5,
+   "least_keep": 0.5,
+   "spacing_m": 7,
+   "r0_m": 0.45,
+   "r1_m": 1.9,
+   "widen_by_s": 10,
+   "grow": 0.8,
+   "alpha": 0.72,
+   "edge_torn": 1.2,
+   "colour": [
+    232,
+    238,
+    240
+   ],
+   "colour_full": [
+    232,
+    238,
+    240
+   ],
+   "colour_old": [
+    196,
+    212,
+    216
+   ],
+   "darken_s": 1,
+   "ramp_s": 2.5,
+   "soft": 1,
+   "lumpy": 0.35,
+   "pale_to": 0.25,
+   "pale_from_s": 2,
+   "pale_by_s": 11,
+   "smear": 1.6,
+   "carried": 0,
+   "flame_m": 0,
+   "drift": 0.12,
+   "ribbon": 1,
+   "core": 0.5,
+   "lumps_from": 0.9,
+   "wide_wander": 1.2
+  },
   "_art_director_bremen": "Art director's read of the air scene's Mac frames (a1acb552), 22 November, mend 2: the trails at Bremen were ropes, a core of 78 against a sky of 226, one width all along and crossing the whole frame. Wanted: 1-2 m at the source, 6-12 m by 10 s; opacity 0.9, 0.3 by 15 s, gone by 30 s; colour lifting from about 45 to 100-120 with age; edges breaking into puffs; no trail longer than about 2 km; an engine hit grey-brown, only burning fuel black and only near the aircraft. So smoke, fire, fuel and oil: widen to r1_m by widen_by_s 10 and on to thin_grow after; pale to pale_to 0.35 from 2 to 15 s and fade from thin_hold 0.5 of life_s 30; colour_old a light grey (smoke's grey-brown); lumps only from 0.8 of life, so the old end does not break into beads; edges torn (soft, edge_torn, wisps). longest_m 2400: a faster aircraft's trail is squeezed in time to that length of sky (about 2 km of it seen). Measured side-on at 80 m/s (smoke; fire): opacity 0.94, 0.88, 0.51, 0.33, 0.18, 0.06 at 0.5, 5, 10, 15, 20, 25 s (0.94, 0.90, 0.54, 0.33, 0.19, 0.06), none at 30 s; colour 79 to 112 at 15 s (37 to 110); wide at half 1.3, 5.4, 8.7, 12.7 m at 0.5, 5, 10, 15 s (3.3, 8.0, 8.7, 10.7). At 150 m/s smoke 0.32 at 8 s, 0.12 at 12 s, gone by 16 s. Art director 08:54Z: the engine hit PASS; fire and fuel one step heavier, so a burning aircraft out-reads a damaged one: 12 m at 10 s and about 16 m at 15 s, opacity 0.75 at 10 s and 0.4 at 15 s, colour about 80 at 10 s, and the wake past the tail kept at 5 to 6 m (20 November). So fire and fuel r1_m 7 and 7.5, thin_grow 1.5, pale_to 0.56 from 5 to 15 s, thin_hold 0.4, colour_old 136,132,128, tail_wide_m 5 to 6. Fire measured: opacity 0.95, 0.96, 0.74, 0.41, 0.23, 0.08 at 0.5, 5, 10, 15, 20, 25 s, none at 30; colour 39, 63, 87, 101, 109, 125; wide at half 4.0 m at 0.2 s, 11.4 at 5 s, 13.4 at 10 s, 15.4 at 15 s."
  },
  "air_vapour": {
@@ -4479,6 +4552,11 @@
    3.5
   ],
   "far_from_m": 1500,
+  "cut_near": 1,
+  "_cut_near": "The Mac over Bremen, 24 December: a fighter's white trail that passed close by the camera was a flat white sheet over a third of the picture. A trail fades near the eye by each strip's two ends (game.trail_near_eye_fade_m, trail_near_eye_wide), and a contrail's strips are 150 to 500 m long: one whose ends are both far off went by at arm's length as strong as anywhere. 1: a strip with any point near enough to fade is laid as short lengths about the point nearest the eye, along the same bend, each end of each fading by where it is. One no point of which fades is laid as before, so nothing jumps. Absent or 0: every frame as before. Checked by Tools/fx_air_ten part I.",
+  "turn_deg": 12,
+  "turn_within_m": 4000,
+  "_turn_deg": "Of the same pictures: a fighter that turned laid strips seconds long, straight bars with a sharp corner between them. An aircraft within turn_within_m of the eye whose way has come round by turn_deg since its last strip lays the next one at once, never more than four a second. Absent or 0: by the clock alone, as before.",
   "near_m": 1200,
   "merge_s": 6,
   "beyond_m": 15000,
@@ -5225,9 +5303,22 @@
    5.0,
    10.0
   ],
+  "trail_near_eye_wide": [
+   0.06,
+   0.22
+  ],
+  "_trail_near_eye_wide": "Brian's Mac, 23 December (a burning Lancaster ridden from 45 m in the bomber stream): two flat translucent boards with ruled edges under her. Not her own smoke, which paints as billows from there: the OLD smoke of aircraft burning ahead. After thin_after_s a trail keeps one piece in six, each some 50 m long and up to 10 m to a side, laid flat to the screen; the eye that rides over one sees a flat wedge over a third of the picture, and trail_near_eye_fade_m only takes away what is within 38 m. So a trail also fades by how wide it LOOMS, its half width over its distance from the eye, at any distance: all of it under the first number, none of it from the second; each end of a strip by its own. It only ever takes away. Measured by Tools/fx_air_ten part G. The ridden bomber's own smoke seen from 45 m and the 60 m rear quarter shot are as before in the picture: what they lose (4 and 3 in 100 of the corners laid) is their smoke where it passes the eye. Tried and dropped the same day: also narrowing the dense core where a trail looms (a thin dark line ran down the middle of the piece nearest the eye), and 0.08 to 0.3 (too little), 0.05 to 0.16 (it thinned the ridden bomber's own smoke). Absent: no such rule, and every frame as before.",
   "_trail_near_eye": "Art director 04:17Z 22 November, on the air scene's ride and chase cameras (build 2b177386): a trail passing the lens was a wide soft grey band across the frame or a black ribbon, and a strip through the camera's own plane a hard-edged sheet. trail_near_eye_fade_m: by its distance, nothing of an aircraft's smoke trail within the first of these of the camera and all of it from the second on, fading smoothly between. By how far the trail's line is from the camera, each end of a strip by its own, so the strip fades along its length with no step at a join. The art director's first numbers were 30 and 60, then 20 and 45 (04:43Z) so that the 60 m rear quarter film shot's fire trail does not thin toward its corner. That trail passes 39 m from that camera, so the second number is 38 and the shot is as it was (no pixel moves by more than 4 of 255; at 45 it still thinned by up to 54). trail_near_eye_looms: nearer than the second distance a trail still shows while it is small in the picture: all of it while its half width is under the first of these as a share of its distance from the camera, none of it from the second. So the aircraft the camera rides with still trails its smoke from the engine (thin there, and some 20 m off) and loses it as it widens toward the lens, and a wide old trail goes as it comes up to the lens. Without this key the distance alone decides and a ridden aircraft shows no smoke. trail_near_eye_least_m: however small in the picture, none of a trail within the first of these of the camera and no more than the distance leaves until the second, so nothing is drawn at the lens or through the camera's own plane. Flames are lights and stay. A ship's funnel smoke, a burst's smoke and gun smoke go by near_eye_fade_m. Absent: no fade.",
   "trail_cut_fade_s": 3.0,
   "_trail_cut": "The pre-check on 13388a4f, 22 November: an aircraft that speeds up (80 to 220 m/s and back) squeezes its trail row's life shorter, so the first piece laid fast ended before the slow pieces laid just behind it, and the trail had a hole up to 3.6 km wide for over 10 s. Now each piece laid before the squeeze rose is cut to end with that first fast piece (never later than its own end), so the trail always dies from its old end. A cut piece fades out over these last seconds before its cut (0.05 to 60; not a number gives 3). At a steady speed nothing is cut and every frame is as before.",
+  "trail_fray": {
+   "over_s": [
+    1.0,
+    4.0
+   ],
+   "in_s": 1.5
+  },
+  "_trail_fray": "Brian's Mac, 24 December (a black smoke trail ending in a straight cut like a slab of tar): where an aircraft's smoke leaves off (the fire put out, the aircraft gone, a place given up to another trail) the last of the long lengths that hang on stood square across the sky once the short pieces round it had gone, and from over 1,200 m off, where those lengths are four times as long, nothing was laid to close it. Now a trail that has left off thins toward its last piece: nothing there, whole again over_s seconds of flight behind it, the first number once in_s seconds have passed and the second after four times that, so its end frays and is slowly eaten back while the smoke already in the air stays. Where a crew puts the fire out, the first of the extinguisher's white puff, still dark from the fire, thins with it. The first length of a trail comes up from nothing in the same way. A trail that only passes from the air battle's high kit to its low one at the clouds' base does not fray (TrailStop, bGoesOn). Without over_s: a trail's end is as it was cut.",
   "draw_beyond_m": 1500,
   "muzzle_smoke": [
    150,
@@ -5729,6 +5820,145 @@
    "lumps_light": 0.6,
    "lumps_rim": 0.8
   },
+  "city": {
+   "_rule": "release 2, 24 December 2026 (AIR-SCENE.md item 145): a block of a bombed city on fire, seen from the bombers and from far off: low flames all over the block, a brown-black root as wide as it, and one leaning column of dirty smoke that climbs until the battle ends, paler and thinner aloft. It takes hold over take_s seconds from take_from of its width; its flames and low smoke are drawn out to flame_beyond_m, and flame_over and flame_glow bring the flames through their own smoke (Battle/AirCityFire says where and when each is lit).",
+   "heads": [
+    14,
+    20
+   ],
+   "head_spread": 0.6,
+   "head_r": [
+    0.1,
+    0.2
+   ],
+   "flame_up_m": 0.0,
+   "flame_every_s": 0.3,
+   "flame_r_m": [
+    5,
+    9
+   ],
+   "flame_tall": [
+    0.8,
+    1.6
+   ],
+   "flame_life_s": [
+    0.6,
+    1.1
+   ],
+   "flame_odds": 0.7,
+   "flame_point": 0.35,
+   "column_every_s": 1.6,
+   "column_life_s": [
+    95,
+    130
+   ],
+   "rise_mps": [
+    11.0,
+    15.0
+   ],
+   "burst_mps": [
+    12,
+    16
+   ],
+   "burst_drag": 0.15,
+   "slow_mps2": 0.0,
+   "base_every_s": 3,
+   "base_life_s": [
+    8,
+    14
+   ],
+   "base_rise_mps": [
+    0.6,
+    1.6
+   ],
+   "base_r": [
+    0.2,
+    0.32
+   ],
+   "base_alpha": [
+    0.55,
+    0.75
+   ],
+   "base_flat": 0.5,
+   "windage": [
+    1.8,
+    2.5
+   ],
+   "_windage": "24 December 2026, the Mac over Bremen: at 0.9 to 1.4 of the wind the columns stood nearly upright, side by side. The wind is stronger up where they climb, and now they lean one way and join.",
+   "r0": [
+    0.14,
+    0.24
+   ],
+   "r1": [
+    1.3,
+    2.3
+   ],
+   "grow": 0.7,
+   "alpha": [
+    0.75,
+    0.92
+   ],
+   "hold": 0.4,
+   "heart": 0.8,
+   "rough": 0.4,
+   "cool": 1.0,
+   "colour": [
+    30,
+    27,
+    25
+   ],
+   "colour_top": [
+    70,
+    65,
+    60
+   ],
+   "lamp": 0.0,
+   "lamp_reach": 1.5,
+   "twin_px": 160,
+   "keep": 1,
+   "sun_side": 1.1,
+   "lit_colour": [
+    84,
+    80,
+    75
+   ],
+   "pale_up_m": 1000,
+   "pale_up_most": 0.7,
+   "pale_up_pow": 1.0,
+   "pale_up_colour": [
+    104,
+    99,
+    93
+   ],
+   "pale_up_lit": [
+    122,
+    117,
+    111
+   ],
+   "thin_up": 0.5,
+   "lumps": 5,
+   "lumps_px": 260,
+   "lumps_r": [
+    0.18,
+    0.56
+   ],
+   "lumps_out": [
+    0.3,
+    1.0
+   ],
+   "lumps_alpha": 0.9,
+   "lumps_inner": 0.7,
+   "lumps_light": 0.6,
+   "lumps_rim": 0.8,
+   "take_s": 20,
+   "take_from": 0.3,
+   "film_ink": 1.2,
+   "film_every_s": 0.9,
+   "_film": "24 December 2026, AIR-SCENE.md item 151 (the Mac's Bremen: seen from the bombers its drawn flames read as orange confetti). With the filmed fire on (SetFilm), film_every_s takes column_every_s's place, for a filmed piece has an edge and at 1.6 s apart the column broke into separate balls (0.9 joins them; 1.2 shows small gaps); film_ink makes its smoke that many times as bright, or from straight above the young smoke is one flat black. Without the film nothing reads either.",
+   "flame_beyond_m": 20000,
+   "flame_over": 1.0,
+   "flame_glow": 0.4
+  },
   "ablaze": {
    "_rule": "fx-air r2 (art director, Midway 06): a ship burning afloat, the scene's OilFire kind 'ablaze' for a ship lost to fire (AirStage's How 'burn'). A burning carrier's smoke stood hundreds of metres to kilometres high and bent over with the wind: from her deck fires (no burning slick and no flames of its own: her deck Burns are the flames), a narrow root about her beam wide, climbing hard to 250 to 300 m and leaning down the wind as the push dies, then on up slowly as it drifts, a long leaning plume. Black and dense low, browner grey and thinner high (pale_up_m, pale_up_most, pale_up_pow, pale_up_colour, thin_up: by its height over the fire a puff goes that share of the way to pale_up_colour and thins), lit on its sun side (sun_side, lit_colour, going toward pale_up_lit as it pales). An older kit without the row draws it as sunk.",
    "heads": [
@@ -5883,6 +6113,8 @@
     178,
     162
    ],
+   "film_ink": 0.7,
+   "_film_ink": "24 December 2026, AIR-SCENE.md item 151: with the filmed smoke on (SetFilm; the air battles' ground kit), its colours times this: burning aviation fuel's column stays black well up, where pale_up_* alone took the filmed pieces to a light grey a third of the way. Without the film nothing reads it.",
    "thin_up": 0.6,
    "_lumps": "As oil_fires.sunk._lumps."
   },
@@ -6798,6 +7030,10 @@
   "hand_over": 0.1,
   "keep": 1,
   "bombs": {
+   "_loose": "Brian's Mac, 24 December (the city of Bremen from 4.4 km up): a bomber's nine to twelve bombs strike some 13 m apart and each laid the same cloud 60 m across, so every stick stood on the city as one even bar with straight sides and square ends. loose, on a part: no two alike. wide: its width against the part's own, half of them smaller and half wider; aside: its middle off the spot, up to that share of the cloud's width; tint: its colour up to that much nearer the dark or the light; stir: its climb and drift that much more or less; lobes: so many smaller clouds of its own rolling out of it over lobe_s seconds, each lobe_r of its width, lobe_out of its width out. Only where a part stands for one bomb (the air battle calls each bomb by itself); a part drawn out along a row is as it was. on 0: no such rule, every frame as before. ground_light: a ground's share of its own light in the far form. A town's rubble dust is paler than earth, and a raid's of it at full light stood on a dark December city as white as snow; 0.45 lands it near 110 of 255 beside streets at 60.",
+   "ground_light": {
+    "town": 0.45
+   },
    "walk_mps": 85,
    "merge_px": 6,
    "flash": {
@@ -6855,8 +7091,8 @@
     "up": 1.0,
     "rise": 0.2,
     "paint": [
-     0.0,
-     0.3
+     0.1,
+     0.4
     ],
     "settle_s": 4,
     "heart": 0.85,
@@ -6870,7 +7106,27 @@
     "lift": 0.6,
     "fade_in": 0.08,
     "left_third": 0.5,
-    "left_two_thirds": 0.1
+    "left_two_thirds": 0.1,
+    "loose": {
+     "on": 1,
+     "wide": [
+      0.5,
+      1.5
+     ],
+     "aside": 0.7,
+     "tint": 0.6,
+     "stir": 0.6,
+     "lobes": [
+      1,
+      3
+     ],
+     "lobe_r": [
+      0.35,
+      0.75
+     ],
+     "lobe_out": 1.05,
+     "lobe_s": 2.0
+    }
    },
    "veil": {
     "alpha": 0.45,
@@ -6899,7 +7155,17 @@
     "lift": 1.0,
     "fade_in": 0.6,
     "left_third": 0.5,
-    "left_two_thirds": 0.1
+    "left_two_thirds": 0.1,
+    "loose": {
+     "on": 1,
+     "wide": [
+      0.6,
+      1.6
+     ],
+     "aside": 0.7,
+     "tint": 0.25,
+     "stir": 0.5
+    }
    },
    "skirt": {
     "upright": 1,
@@ -6926,7 +7192,17 @@
     "lift": 0,
     "fade_in": 0.1,
     "left_third": 0.5,
-    "left_two_thirds": 0.1
+    "left_two_thirds": 0.1,
+    "loose": {
+     "on": 1,
+     "wide": [
+      0.6,
+      1.4
+     ],
+     "aside": 0.4,
+     "tint": 0.1,
+     "stir": 0.3
+    }
    },
    "column": {
     "alpha": 0.9,
@@ -6952,7 +7228,16 @@
     "rough": 0.3,
     "least_px": 3,
     "keep": 0.9,
-    "windage": 0.3
+    "windage": 0.3,
+    "loose": {
+     "on": 1,
+     "wide": [
+      0.55,
+      1.4
+     ],
+     "aside": 0.12,
+     "stir": 0.3
+    }
    },
    "foam": {
     "upright": 1,
@@ -6976,7 +7261,16 @@
     "heart": 0.6,
     "rim": 0.0,
     "inner": 0.5,
-    "windage": 0.2
+    "windage": 0.2,
+    "loose": {
+     "on": 1,
+     "wide": [
+      0.6,
+      1.4
+     ],
+     "aside": 0.25,
+     "stir": 0.3
+    }
    },
    "mist": {
     "alpha": 0.35,

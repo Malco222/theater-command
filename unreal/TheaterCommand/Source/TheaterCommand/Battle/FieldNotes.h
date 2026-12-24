@@ -38,8 +38,10 @@ namespace FieldNotes
 		std::string OffLine;
 	};
 
-	/** The words from the data file's text; false (and why) when it cannot be read or a note lacks a part. */
-	bool ReadWords(const std::string& Json, Words& Out, std::string& OutWhy);
+	/** The words from the data file's text; false (and why) when it cannot be read or a note lacks a part. On: the ship
+	 * list's rows that are on; where one of a note's "with" names a row in it, its words, deed and aim take the note's
+	 * place, since that row changes the key or the word on the screen the note teaches. */
+	bool ReadWords(const std::string& Json, Words& Out, std::string& OutWhy, const std::vector<std::string>& On = {});
 	/** Words in a piece of text, as ruling 147 counts them (split on spaces). */
 	int CountWords(const std::string& Text);
 

@@ -1,13 +1,17 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/ShipDecks.h"
 #include "Battle/ShipLooks.h"
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
+#include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
+#include "Battle/ShipScarCore.h"
 #include "Effects/BattleEffects.h"
 
 #include <functional>
+#include <memory>
 #include "GameFramework/Actor.h"
 #include "AirStage.generated.h"
 
@@ -18,9 +22,14 @@ class FShipFineStore;
 class UMeshComponent;
 class UShipFineComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
+namespace AirGround
+{
+	struct Drawn;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -40,6 +49,15 @@ struct FStageTurret
 {
 	FString Mount;
 	double Rest = 0.0, Least = -140.0, Most = 140.0;
+};
+
+/** One of a stage's runways, as its file gives it. */
+struct FStageRunway
+{
+	FString Name;
+	FVector2D At = FVector2D::ZeroVector; // its middle: stage metres, or the board's (RunwaysOnBoard)
+	double Heading = 0.0;                 // radians clockwise from north: the compass's, or the board's
+	double Long = 0.0;                    // metres
 };
 
 /**
@@ -97,6 +115,9 @@ public:
 	 * the water's paint keeps its colour on the screen under another.
 	 */
 	void SetSeaWind(double Downwind, double Speed, const FLinearColor& SkyAtHorizon, const FVector2D& GradeRedBlue = FVector2D(1.08, 0.87));
+	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
+	 * but for the eye under the water, which sees this one from below. */
+	void ShowSea(bool bShown);
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
@@ -115,9 +136,22 @@ public:
 	 * the battle modeller's finished model in three forms, by how long she stands in the picture, her turrets each on its own
 	 * so that they train (TrainGun). NearMost: how many at once in the nearest form (a battleship's 250,000 triangles). bAtOnce:
 	 * the nearest form read in the frame that wants it, not on a thread beside it (a picture run, whose stills must not catch
-	 * her before it is in hand). Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
+	 * her before it is in hand). bWorn: their steel worn by the sea (under -TheaterSeaShipGrit=1; Battle/ShipGritInk.inl in
+	 * M_ShipSteel: plates, rust, grime, salt, planks), each ship in her own way. bScarred: each hit leaves its hole and its
+	 * soot on her (under -TheaterSeaShipScars=1; Battle/ShipScarCore), by the same material, worn or not; without that
+	 * material, neither. Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
 	 */
-	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false);
+	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false, bool bScarred = false);
+	/** Whether the finer ships laid now are worn by the sea, and whether their hits scar them (each asked for, and the material
+	 * there). */
+	bool WornSteel() const { return bWornSteel && WornInk != nullptr; }
+	bool ScarredSteel() const { return bScarredSteel && WornInk != nullptr; }
+	/**
+	 * A flag on every ship (the sea battle's, after RaiseSea and SetSeaWind, under -TheaterSeaFlags=1; Battle/SeaFlags): each
+	 * surface ship flies her nation's, moving in the wind over her as Advance goes. Off, or never called, as by the air
+	 * scene, Pearl Harbor and Midway: none.
+	 */
+	void SetFlags(bool bOn);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -195,6 +229,15 @@ public:
 	 * engine sweeps). 0 everywhere while the stage is not raised.
 	 */
 	std::function<double(double, double)> GroundAside() const;
+	/** The stage's runways on the board (metres; headings 0 up the board and clockwise): a squadron that takes off from one
+	 * of them runs along it (AirDesk::Flyover::SetStrips). */
+	TArray<FStageRunway> RunwaysOnBoard() const;
+	/** The stage's land as it is drawn, stage metres, never changed once made: for the painter of the take-off's field, on
+	 * any thread (AirStageLand; AIR-SCENE.md item 142). None where no land is drawn, as on the open sea (RaiseSea). */
+	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") ? nullptr : Land; }
+	/** The stage's own runway by a board point, a bare strip, drawn or not: left out while the take-off's field, runway and
+	 * all, lies over it. */
+	void ShowRunwayBy(double X, double Y, bool bShown);
 	/** Where ship Id lies now (world), at her waterline amidships; false if there is no such ship. */
 	bool ShipAt(int32 Id, FVector& Out) const;
 	/** Ship Id's length (metres), the level way her bow points (world), and whether she lies in harbour (land within
@@ -211,6 +254,9 @@ public:
 	 * X Y Z) and its width there in metres (W), for the effects kit's funnel smoke. False if her model has none the stage
 	 * can find (it finds them by their dark caps), or she is going down or gone. */
 	bool FunnelTops(int32 Id, TArray<FVector4>& Out) const;
+	/** Where a fire on ship Id's deck stands, Across metres wide, a little forward of amidships, as she lies now (world): on
+	 * her real plating, leaning and settling with her. Asked each frame; found once. False for a ship gone or not laid. */
+	bool FireSeat(int32 Id, double Across, FVector& OutWorld);
 	/** Ship Id's model socket Name ("muzzle.turret.A.1": her forward gun's muzzle) where she lies now (world: her hull as
 	 * it is drawn, heeled, trimmed and on the swell), and the way out of it (world, of length 1): for the muzzle of a gun
 	 * the stage draws trained (TrainGun), its barrel's end as it is laid and run back now and the way its bore points;
@@ -239,6 +285,14 @@ public:
 	/** Where ship Id broke in two: the sea's face over her cut where she lies now (world) and when her end came (the
 	 * scene's seconds, as Sink was given them); false unless she has broken in two. */
 	bool BreakOf(int32 Id, FVector& OutWorld, double& OutAt) const;
+	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
+	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
+	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
+	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
+	void LightOil(int32 Id, double Now);
+	/** Fires burning on a ship's deck now. */
+	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
 	FVector TowardSun() const;
 	/**
@@ -292,6 +346,7 @@ private:
 		double WayList = 0.0, WayTrim = 0.0;
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -322,6 +377,19 @@ private:
 		FString FineName;
 		TObjectPtr<UShipFineComponent> FineHull = nullptr;
 		ShipFineCore::Form FineForm = ShipFineCore::Form::Mid;
+		ShipScarCore::Scars Scars; // (LayScars; empty without -TheaterSeaShipScars=1)
+		// Where the fire of a ship limping out of the fight stands on her (FireSeat; metres, her own frame), once asked.
+		FVector LimpSeat = FVector::ZeroVector;
+		bool bLimpSeat = false;
+		// The flag she flies (SetFlags): which, where on her (none where Fly is 0), its cloth, and her own way over the sea
+		// (metres a second), from where she was a frame ago.
+		FString Flag;
+		SeaFlags::Spot FlagAt;
+		SeaFlags::Cloth FlagCloth;
+		bool bFlagSought = false;
+		FVector FlagWas = FVector::ZeroVector, FlagWay = FVector::ZeroVector;
+		// Where her decks stand (DecksOf), once asked: shared by every ship drawn with her model.
+		mutable TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks;
 	};
 
 	/** How far from the raid's aim a stage's land may lie and be drawn (metres); past it, land and ground are left out. */
@@ -339,6 +407,10 @@ private:
 	TArray<FString> PaletteNames; // (the ground pass finds its paints by name: AirGround)
 	TArray<FMeshPart> Parts;
 	TArray<TArray<double>> Tanks, Hangars, Palms, Yard; // as the file gives them (the yard: the historian's 1941 blocks)
+	TArray<FStageRunway> Runways; // stage metres, the compass's headings
+	/** The land as drawn (LandDrawn), and each runway's own mesh, by its place in Runways (ShowRunwayBy): BuildGround's. */
+	std::shared_ptr<const AirGround::Drawn> Land;
+	TArray<TWeakObjectPtr<UTheaterStillMesh>> RunwayMeshes;
 	double SunAzimuth = 120.0, SunElevation = 25.0;
 	// The ground's height on a coarse grid, in whole metres (stage metres east and north).
 	double GridE0 = 0.0, GridN0 = 0.0, GridCell = 100.0;
@@ -393,6 +465,20 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	/** M_ShipSteel, where the finer ships' steel is worn or scarred (SetFineShips); none by default. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> WornInk = nullptr;
+	bool bWornSteel = false, bScarredSteel = false;
+	/** (Advance.) The marks the hits' looks have left since the last frame laid on the ships they struck, and each ship's own
+	 * ink told of what is new on her, or of a fire's soot that has spread. */
+	void LayScars(double Now);
+	/** (SetFineShips.) The ink a finer ship is drawn with: her own of the worn steel, or the stage's one steel. */
+	UMaterialInterface* FineInk(int32 Id);
+	/** The flags (SetFlags): one mesh for all the ships that fly the same one, its cloth's points laid afresh each frame. */
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UProceduralMeshComponent>> FlagMeshes;
+	bool bFlags = false;
+	double FlagsAt = -1.0; // the clock when they were last laid
 
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
@@ -409,7 +495,18 @@ private:
 	FRandomStream Shown = FRandomStream(238);
 	/** Each ship's funnel tops on her fitted model (her hull's own frame, in units; W the width in metres), bow to stern. */
 	TMap<int32, TArray<FVector4>> FunnelsOf;
+	/** Where the older ships' decks stand (Battle/ShipDecks), read off each model the first time one is asked for; a finer
+	 * ship's are kept with her mesh. */
+	mutable TMap<FString, TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe>> OlderDecks;
 
+	/** The open sea's sheet (BuildSea), for ShowSea. */
+	TWeakObjectPtr<UTheaterStillMesh> OpenSea;
+
+	/** Where ship's decks, roofs and sides stand, in metres in her own frame; null if they are not known (or with
+	 * "-TheaterShipFiresAsWere", every fire at the old set heights, to compare). */
+	const ShipDecks::Grid* DecksOf(const FShip& Ship) const;
+	/** Where she lies now, as her looks take it (Battle/ShipLooks). */
+	void LieOf(const FShip& Ship, FShipLie& Lie) const;
 	bool ReadStage(const FString& Key);
 	void BuildGround();
 	void BuildWorks();
@@ -425,6 +522,7 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
 	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where
@@ -432,9 +530,11 @@ private:
 	bool LayFine(FShip& Ship);
 	/** (SetFineShips.) Each finer ship's form by how long she stands in the picture, and what of her is shown (Advance). */
 	void ShowFine();
+	/** (SetFlags.) Every flag moved on to the clock and laid where its ship is now. */
+	void ShowFlags();
 	/** (SetFineShips.) A finer ship's parts drawn in a form: false where its mesh is not in hand. */
 	bool DrawFine(FShip& Ship, ShipFineCore::Form Which);
-	void Blast(FShip& Ship, bool bBig);
+	void Blast(FShip& Ship, bool bBig, double Now);
 
 	FVector2D StageToBoard(const FVector2D& Stage) const;
 	FVector2D BoardToStage(const FVector2D& Board) const;

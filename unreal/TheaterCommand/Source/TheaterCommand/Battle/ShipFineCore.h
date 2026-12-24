@@ -96,12 +96,13 @@ namespace ShipFineCore
 
 	/**
 	 * The finer model for a ship of Class ("bb", "ca", "dd", "cv", "ss", "mv", and their kin) and Nation ("USA", "GER",
-	 * "JPN" or "JAP", "GBR" or "UK", "FRA", "ITA"), by the ship's own number: a named class of ship where the navy has one
+	 * "JPN" or "JAP", "GBR" or "UK", "FRA", "ITA"; a dominion's are Britain's, NavyKin.h), by the ship's own number: a named class of ship where the navy has one
 	 * (an American battleship an Iowa, a Japanese one a Yamato), else her navy's, else the class's. Ships of one piece (Id
 	 * / 64) are of one class, as a division steams; a Japanese carrier division is told apart ship by ship. Has says
 	 * whether the game has a file. Empty: none, and she is drawn with the older model. OldName is the older model's
 	 * file for her ("Submarine_GER", "Freighter"), which a boat and a merchant keep, since the convoy looks and the
-	 * gun crews' places are measured off it.
+	 * gun crews' places are measured off it; only the plain "Submarine" gives way to her navy's own ("Submarine_UK"),
+	 * for those five stand on the plain boat's hull with every measured place where it was (tools/battle-models/navysubs.py).
 	 */
 	std::string NameFor(const std::string& Class, const std::string& Nation, int Id, const std::string& OldName, const std::function<bool(const std::string&)>& Has);
 

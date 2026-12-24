@@ -260,7 +260,9 @@ describe('judging the new goals', () => {
     old.turn = 1;
     expect(TC().load(saveGame(old))).toBeTruthy();
     expect(game().flags['goal:div0']).toBe(fieldDivisions(old, 'SWE'));
-    expect(page().sections.length).toBe(3);
+    // (the three campaigns, and since release 2's next aim a fourth entry under them: the playtest of 24 December 2026, finding 1)
+    expect(page().sections.length).toBe(4);
+    expect(page().sections[3].heading).toMatch(/^NEXT AIM {2}\u00B7 {2}/);
   }, 120000);
 });
 
@@ -271,7 +273,8 @@ describe('what the player is shown', () => {
     expect(first).toMatchObject({ k: 'page:goals', t: '3 DIVISIONS SHORT OF YOUR GOAL' });
     expect(first.tip).toBe(`The short campaign, Ore for whoever pays: An ore contract is running and 8 divisions are under arms when 1942 opens. You have 5 of the 8. Open ${orderDoor()} to raise more.`);
     const p = page();
-    expect(p.sections.map((s) => s.heading)).toEqual(['THE SHORT CAMPAIGN  \u00B7  ORE FOR WHOEVER PAYS', 'THE LONG CAMPAIGN  \u00B7  THE NORTHERN FORTRESS', 'THE BOLD CAMPAIGN  \u00B7  A NORDIC HOUSE']);
+    // (the fourth entry is the next aim, release 2: the playtest of 24 December 2026, finding 1)
+    expect(p.sections.map((s) => s.heading)).toEqual(['THE SHORT CAMPAIGN  \u00B7  ORE FOR WHOEVER PAYS', 'THE LONG CAMPAIGN  \u00B7  THE NORTHERN FORTRESS', 'THE BOLD CAMPAIGN  \u00B7  A NORDIC HOUSE', 'NEXT AIM  \u00B7  NEW RESEARCH']);
     expect(p.sections[2].text).toContain('An offer, never a duty: nothing is lost by leaving it.');
     expect(p.sections[0].text).not.toContain('An offer');
     const cards = (TC().briefing() as { cards: Card[] }).cards.filter((c) => c.title.includes('OBJECTIVE'));
@@ -283,7 +286,11 @@ describe('what the player is shown', () => {
     const g = game();
     g.flags['goal:short'] = 1; g.flags['goal:long'] = 1;
     expect(TC().load(saveGame(g))).toBeTruthy();
-    expect(view().todo.some((t) => t.k === 'page:goals')).toBe(false);
+    // (Since release 2's next aim, the playtest of 24 December 2026, finding 1: the row is his aim's, so that a country
+    // whose campaigns are decided still has something to play for. It never speaks of the bold campaign.)
+    const rows = view().todo.filter((t) => t.k === 'page:goals');
+    expect(rows.map((t) => t.t)).toEqual(['NEXT AIM: NEW RESEARCH']);
+    expect(rows[0].tip).not.toMatch(/bold|Nordic/i);
     expect(page().headline).toBe('2 campaigns won, 1 still to win');
   }, 120000);
 
@@ -292,12 +299,18 @@ describe('what the player is shown', () => {
     expect(view().todo[0]).toMatchObject({ k: 'page:goals', t: 'YOUR GOAL NEEDS A LEAGUE' });
     expect(view().todo[0].tip).toContain('Open DIPLOMACY and look under YOUR COUNTRY\'S PATH: found the League with the Netherlands');
     expect((TC().path('found', 'NED') as { ok: boolean }).ok).toBe(true);
-    // (no bid stands on the first day, so the list has nothing to press for the contract yet)
-    expect(view().todo.some((t) => t.k === 'page:goals')).toBe(false);
+    // (no bid stands on the first day, so the list has nothing to press for the contract yet: the goal's row is gone,
+    // and since release 2 his next aim stands in its place, the playtest of 24 December 2026, finding 1)
+    expect(view().todo.filter((t) => t.k === 'page:goals').map((t) => t.t)).toEqual(['NEXT AIM: NEW RESEARCH']);
     TC().endMonth();
     const first = view().todo[0];
-    expect(first).toMatchObject({ k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER' });
-    expect(first.tip).toMatch(/bids? stands? for your Belgian exports, and nothing is sold until you choose: its trade card is at your capital on the map\.$/);
+    // (since the fifth round of 24 December 2026 a press opens YOUR GOODS FOR SALE, where a buyer is chosen, and the row says what the best bid pays)
+    expect(first).toMatchObject({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER' });
+    expect(first.tip).toMatch(/bids? stands? for your Belgian exports, (?:the best )?at [\d,]+ a month, and nothing is sold until you choose: open YOUR GOODS FOR SALE\.$/);
+    // (The objectives page says the same: "No buyer today" stood there beside it, the campaign playtest of 24 December 2026.)
+    const lines = JSON.stringify(page());
+    expect(lines).toMatch(/bids? stands? for your Belgian exports, (?:the best )?at [\d,]+ a month, and nothing is sold until you choose: open YOUR GOODS FOR SALE\. A contract running on the day counts, and so do 12 months sold by then\./);
+    expect(lines).not.toContain('No buyer today');
     const look = TC().bargainsLook() as { rows: { id: string; seller: string; round: { bids: { nat: string; offer: number }[] } | null }[] };
     const row = look.rows.find((r) => r.seller === 'BEL' && r.round?.bids.length)!;
     const best = [...row.round!.bids].sort((a, b) => b.offer - a.offer);
@@ -337,8 +350,10 @@ describe('what the player is shown', () => {
 
   it('a great power: no goal line while its war is in hand, and at peace the list names the last objective whose war is its to start', () => {
     start('GER');
-    expect(view().todo.some((t) => t.k === 'page:goals' || t.k.startsWith('goto:'))).toBe(false);
-    expect(page().sections.length).toBe(2);
+    // (no goal line: since release 2 the row that opens the objectives page is his next aim's, a town of the enemy he has)
+    expect(view().todo.some((t) => t.k.startsWith('goto:') || /OBJECTIVE|GOAL/.test(t.t))).toBe(false);
+    expect(view().todo.filter((t) => t.k === 'page:goals').map((t) => t.t)).toEqual(['NEXT AIM: TAKE KATOWICE']);
+    expect(page().sections.length).toBe(3);
     // (the playtest's Germany of 1944: Paris held, every war over, only the Soviet Union left, and the list spoke of trading houses)
     const g = game();
     g.flags['goal:short'] = 1;
@@ -346,12 +361,21 @@ describe('what the player is shown', () => {
     g.nations.GER.atWar = [];
     g.byName.Paris.ctrl = 'GER';
     expect(TC().load(saveGame(g))).toBeTruthy();
+    // (The campaign playtest of 24 December 2026, find 8: that row stood first on Germany's list for years. With the
+    // next aim on, the aim has its place: a thing he can do at peace, and no word of a war to start.)
+    const aimed = view().todo[0];
+    expect(aimed).toMatchObject({ k: 'page:goals', t: 'NEXT AIM: NEW RESEARCH' });
+    expect(aimed.tip).not.toMatch(/war is yours to start|at peace with it/);
+    // With the aims off the list names the last objective, as it did.
+    expect((TC().act('nextaimrule:off') as { ok: boolean }).ok).toBe(true);
     const first = view().todo[0];
     expect(first).toMatchObject({ k: 'page:goals', t: 'LAST OBJECTIVE: THE SOVIET UNION' });
     expect(first.tip).toContain('Your last objective is the Soviet Union, and you are at peace with it. That war is yours to start: open DIPLOMACY.');
     // (neutral America is never told to march on Paris: a city an ally's flag would do for is no war of its own to start)
     start('USA');
-    expect(view().todo.some((t) => t.k === 'page:goals' || t.k.startsWith('goto:') || /OBJECTIVE/.test(t.t))).toBe(false);
+    expect(view().todo.some((t) => t.k.startsWith('goto:') || /OBJECTIVE/.test(t.t))).toBe(false);
+    // (the one row that opens the objectives page is its next aim's, release 2: never a war to start)
+    expect(view().todo.filter((t) => t.k === 'page:goals').map((t) => t.t)).toEqual(['NEXT AIM: NEW RESEARCH']);
   }, 240000);
 
   it('a bold campaign that was not taken up gets a line of news and no card; a lost short campaign gets its card', () => {

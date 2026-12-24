@@ -234,6 +234,8 @@ namespace AirSky
 		double WindWay = 0.0, HoleTurn = 0.0;
 		double TargetX = 0.0, TargetY = 0.0, Band = 0.0;
 		bool bShips = false;
+		/** The hole is a land target's (Placing::bBreak): the sun comes through to the target too (OpenTarget). */
+		bool bBreak = false;
 		int MostPuffs = 4000;
 		std::function<double(double, double)> Ground;
 		double GroundTop = -1.0;
@@ -334,6 +336,17 @@ namespace AirSky
 		double Mean() const;
 	};
 	DeckShade ShadeOf(const Field& F, int Side = 256);
+	/** A gap opened in a deck's shade over one place (P, Sun as in DeckShade::At), as a broken deck has them: the whole sun
+	 * within Whole metres of it, faded back into the deck's own shade over Fade more. For what must be seen lit: the
+	 * field under the opening's take-off (AirBattleHome.cpp). */
+	void OpenOver(DeckShade& S, const Vec& P, const Vec& Sun, double Whole, double Fade);
+	/** The sun let through to a land target that keeps a break in its deck (Placing::bBreak): the light through the break
+	 * itself falls down-sun of it, 6 km off under Bremen's 13 degree sun, so the city the eye saw through the hole lay in
+	 * the deck's shade, near black at half past noon (the Mac's pictures, 24 December). All of the sun out to TargetSunWhole
+	 * from the aim point, a little past the hole's own edge, faded over TargetSunFade more: the bombs' fall and the look
+	 * back at the city after it see no more ground than that. False, and nothing opened, for a sky without a break. */
+	constexpr double TargetSunWhole = 4500.0, TargetSunFade = 3500.0;
+	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun);
 
 	/** The deck's place for the raid's bands (the art director's rule): Base and Top in, moved; returns how far the
 	 * top moved. Band and LowBand as in Placing. */
@@ -374,8 +387,10 @@ namespace AirSky
 		explicit Painter(int InSides = 16);
 		int Sides() const { return SideCount; }
 		int PerPuff() const { return 1 + 2 * SideCount; }
-		/** The triangles for Count puffs (fixed: a puff's slot keeps its triangles, only its points change). */
-		std::vector<int> Triangles(int Count) const;
+		/** The triangles for Count puffs (fixed: a puff's slot keeps its triangles, only its points change): both faces of
+		 * each, one straight after the other, so that a material seen from both sides paints every puff twice over; or,
+		 * bOneFace, the first face of each alone, in the same order. */
+		std::vector<int> Triangles(int Count, bool bOneFace = false) const;
 		/** Lays the field for an eye. The points are in the field's own frame: Drift is the wind's carry so far
 		 * (Field::DriftAt), which the caller adds to the whole (the scene moves the mesh by it), and the eye is turned
 		 * back by it here. Sun is the way toward the sun; Light the hour's light on cloud (white by day). Returns the
@@ -601,7 +616,7 @@ namespace AirSky
 		static constexpr int PieceSlots = 400;
 		int Pieces() const { return (RoomSlots + PieceSlots - 1) / PieceSlots; }
 		int SlotsIn(int Piece) const { return Piece < 0 || Piece >= Pieces() ? 0 : std::min(PieceSlots, RoomSlots - Piece * PieceSlots); }
-		std::vector<int> PieceTriangles(int Piece) const;
+		std::vector<int> PieceTriangles(int Piece, bool bOneFace = false) const;
 		int PiecesLaid() const { return (LastLaid + PieceSlots - 1) / PieceSlots; }
 		/** Each point's two texture coordinates, two numbers each, a slot's points in a row: its place round its puff
 		 * (OutRing: the point round the ring, 0 to Sides - 1, and which ring, 0 the middle, 1 the heart, 2 the rim) and its

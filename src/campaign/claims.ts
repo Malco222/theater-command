@@ -13,7 +13,8 @@
 import { DIPLOMACY, holds, majorsOf, signPeace } from './diplomacy';
 import { allied, atWar, bloc, collapseScore, declareWar, headline, joinedSide, keptStoresHolder, theName, warning } from './game';
 import { HISTORY, dialDraw, dialRules, stopDef, stopOf, FREE, type Ambition, type Mark } from './history';
-import { deterred } from './league';
+import { deterred, noteKept } from './league';
+import { guaranteeDeters } from './guarantees';
 import { characterOf, fronts, launch, ops } from './staff';
 import { SIGHT } from './intel';
 import { reckonSeen, staffEye, unseenAt } from './staffknows';
@@ -328,6 +329,9 @@ export function claimsMonth(g: Game): void {
         // (A staff thinks twice before a march that would bring the whole League down on it.)
         march(g, a, why);
         live = live || !!g.flags[`amb:go:${a.id}`];
+      } else if (a.on === g.human && g.turn - warned >= C.notice && dialDraw(g, 'march', a.id, g.turn) < C.chance * guaranteeDeters(g, a.nat, [a.on])) {
+        // (The campaign playtest of 24 December 2026, find 7: a march the League alone turned back is told to its player.)
+        noteKept(g, a.nat, [a.on]);
       }
     } else if (warned && g.turn - (g.flags[`amb:last:${a.id}`] ?? warned) >= C.lapse) {
       delete g.flags[`amb:${a.id}`];

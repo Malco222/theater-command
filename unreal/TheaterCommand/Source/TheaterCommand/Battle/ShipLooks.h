@@ -4,6 +4,10 @@
 #include "Battle/Fates.h"
 
 class FBattleEffects;
+namespace ShipDecks
+{
+	struct Grid;
+}
 
 /** Where a ship lies when a step of her look plays (the scene's own frame: she may have moved since the hit). */
 struct FShipLie
@@ -14,6 +18,16 @@ struct FShipLie
 	double Yaw = 0.0;                        // degrees: her model's bow (-X) turned along her heading
 	double Long = 100.0, Beam = 12.0, High = 20.0; // metres
 	double UnitsPerMetre = 100.0;
+	// (from 23 December 2026, the owner: "the fire on the ship is floating in the air". Until then every fire, leak and burst
+	// was put at a third of her height, at most 9 m, over her waterline whatever ship she was, and stayed upright over it
+	// while she listed, rolled over and went down)
+	double Pitch = 0.0, Roll = 0.0;             // degrees: how her hull is drawn leaning, as its own turn has them
+	bool bBroken = false;                       // broken in two: what is forward of CutAt (metres along her) leans by ForePitch
+	double CutAt = 0.0, ForePitch = 0.0;
+	bool bAtSea = true;                         // else in harbour: she settles on the bottom, her upperworks out, and burns on
+	const ShipDecks::Grid* Decks = nullptr;     // where her decks and sides stand; none: the old heights, never put out by the sea
+	bool bFunnel = false;                       // her funnel's top nearest amidships, on her (metres, as Decks)
+	FVector Funnel = FVector::ZeroVector;
 };
 
 /**
@@ -86,11 +100,44 @@ public:
 	void PutOut(int32 Id, double Now);
 	/** Her list (degrees, plus toward her +Y side), trim (degrees, plus down by the bow) and settle (metres) now. */
 	bool Pose(int32 Id, double Now, double& OutList, double& OutTrim, double& OutSettle) const;
+	/** What a step of a look leaves on her for good (the row "shipscars"): kept from KeepMarks(true) on, for the scene to take
+	 * each frame after Advance and lay on her steel (Battle/ShipScarCore). Places in her own frame, metres, as FShipLie's. */
+	struct FMark
+	{
+		enum class EWhat : uint8
+		{
+			Burst,  // where a shell or a bomb burst on her
+			Side,   // where that shell went in at her side
+			Fire,   // where a fire burns
+			Torpedo // where a torpedo tore her open, at her waterline
+		};
+		int32 Ship = 0;
+		EWhat What = EWhat::Burst;
+		FVector Mine = FVector::ZeroVector;
+		FString Row;           // (Burst, Side) the kit's size row it burst with
+		double Across = 0.0;   // (Fire) metres
+		bool bHolds = false;   // (Burst) on armour that held
+		double Chance = 0.5;   // 0 to 1, its own: no two alike
+	};
+	void KeepMarks(bool bOn) { bMarks = bOn; Marks.Reset(); }
+	TArray<FMark> TakeMarks() { return MoveTemp(Marks); }
+
 	/** The side her looks have her flooding on (-1 or 1), or 0 if none yet. */
 	double SideOf(int32 Id) const;
 	/** Fires burning on her now, her looks' and the scene's own; AddFire counts one of the scene's own. */
 	int32 FiresOn(int32 Id, double Now) const;
 	void AddFire(int32 Id, double Until);
+	/** Lights a fire of the scene's own on her, Across metres wide, Share of her length from amidships (minus toward her bow):
+	 * on her deck there as she lies, riding with her and going under with her like any her looks light. bCounts: one of the
+	 * fires FiresOn counts (AddFire). */
+	void Light(int32 Id, const FShipLie& Lie, double Share, double Across, double Seconds, double Now, FBattleEffects* Effects, bool bCounts);
+	/** Where a fire Across metres wide stands on her, Share of her length from amidships: in her own frame (metres). */
+	static FVector FireSeat(const FShipLie& Lie, double Share, double Across);
+	/** A place (a way) in her own frame, metres, in the world where she lies: leaning, settled, or broken as she is drawn. */
+	static FVector InWorld(const FShipLie& Lie, const FVector& Mine);
+	static FVector WayInWorld(const FShipLie& Lie, const FVector& Mine);
+	/** How far over the sea's face a place on her stands now (metres; under 0, under it). */
+	static double OverSea(const FShipLie& Lie, const FVector& Mine);
 
 	static constexpr int32 MostFires = 5;
 	static constexpr int32 MostFiresAll = 20;
@@ -109,6 +156,7 @@ private:
 		int32 Ship = 0;
 		Fates::Beat Step;
 		uint32 Mix = 0; // (a number of the step's own, for where on the deck "deck" falls)
+		bool bShell = false, bTorpedo = false, bHolds = false; // what struck her, and whether her armour held (FMark)
 	};
 	TUniquePtr<Fates::Table> Table;
 	TUniquePtr<Fates::Director> Picker;
@@ -132,6 +180,7 @@ private:
 		                                     // plus to starboard; up from her waterline)
 		FVector Way = FVector::UpVector;     // the way out of it, in her own frame
 		double Until = 0.0;                  // when it is over
+		double Stops = 0.0;                  // a fire that Fires counts: when it counts it over
 		FVector Last = FVector::ZeroVector;  // its world place at the last frame
 		FVector LastWay = FVector::UpVector; // and its way out then
 		double LastAt = 0.0;
@@ -141,15 +190,19 @@ private:
 	int32 NextCook = 0;
 	FBattleEffects* Kit = nullptr;    // the kit the last Advance played on (to stop her steam between plays)
 	int32 NextBurn = 0;
+	bool bMarks = false;
+	TArray<FMark> Marks;
 
-	void Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly = false);
+	/** Weapon: the table's, what struck her ("shell_heavy", "torpedo"...); empty for a look no blow of its own plays. */
+	void Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly = false, const std::string& Weapon = std::string());
+	/** Keeps the marks of the step just played (KeepMarks): Mine where it burst, Before where its look asked for it. */
+	void Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine, const FVector& Before, double Side);
 	static bool IsBurst(const Fates::Beat& Step);
 	void GiveWay(int32 Id, bool bUnder, double Now, bool bKeepOuts = false);
 	void StopLeaks(int32 Id);
-	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until);
-	/** A place (a way) in her own frame, metres, in the world where she lies. */
-	static FVector InWorld(const FShipLie& Lie, const FVector& Mine);
-	static FVector WayInWorld(const FShipLie& Lie, const FVector& Mine);
+	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0);
+	/** The sea over a fire, a leak or a cook-off: put out, and left where it was last. */
+	void Drown(const FRider& Rider, FBattleEffects* Effects);
 	void Play(const FDue& Step, const FShipLie& Lie, FBattleEffects* Effects, double Now);
 	int32 FiresAll(double Now) const;
 };

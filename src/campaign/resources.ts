@@ -752,6 +752,9 @@ const SHORT_SUP = (m: number): string[] => {
   return [`Every corps fights ${pc(s.fight)}% weaker`, `${pc(s.drafts)}% fewer replacements reach the armies`, `The treasury's income is down ${pc(s.income)}% as factories stand idle`];
 };
 
+/** What a shortage costs, in words, while only this share of the need is met: what the books say of a month that fell short, asked before it comes (runningdry.ts). */
+export const shortageWords = (good: Good, met: number): string[] => (good === 'oil' ? SHORT_OIL(met) : SHORT_SUP(met));
+
 /** The state a nation's stocks are kept in, made the first time it is asked for: depots filled for so many months of war. */
 export function storesOf(g: Game, nat: string): Stores | null {
   if (!keepsStores(g, nat)) return null;

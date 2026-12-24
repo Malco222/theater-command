@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Effects/BattleEffects.h"
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
+#include "Battle/FleetSea.h" // (the real water, row "realsea")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
 #include "Battle/SeaFrames.h" // (the release 2 ocean, step 0: the frames by thread)
@@ -93,6 +94,10 @@ public:
 	 * warning, where the text does not read (nothing taken from the screen then).
 	 */
 	bool BeginMonthScene(const FString& Text, const FString& Name);
+	/** How high the water stands at a place of the board (metres over the still sea; X east, Y north), as drawn this frame:
+	 * the real water's waves, bow waves and wakes (row "realsea", Battle/FleetSea.h). 0 with the flat sea, and while the eye
+	 * is under the water. Some three tenths of a microsecond a call. */
+	double SeaUpAt(double BoardX, double BoardY) const;
 	/** The month's scene is playing (BeginMonthScene). */
 	bool IsMonthScene() const { return bMonthScene; }
 	/** The month's scene's caption as the screen shows it now: its lines, and how far it has come up (0 to 1); false
@@ -421,6 +426,13 @@ private:
 	/** The sea's dramatic splashes (Battle/SeaSplashRows.h), as the scene took them at its opening, both off by default: the
 	 * naval columns by calibre (-TheaterSeaSplashes=1) and a torpedo's own column (-TheaterSeaTorpedoColumn=1). */
 	bool bSplashRows = false, bTorpedoColumn = false;
+	/** The ships' anti-aircraft tracers as thin streaks (-TheaterSeaTracers=1: battle-fx-sea-tracers.json over the kit's
+	 * recipe), and each ship her nation's flag, moving in the wind (-TheaterSeaFlags=1: Battle/SeaFlags.h, drawn by the
+	 * stage); both off by default, as the scene took them at its opening. */
+	bool bThinTracers = false, bShipFlags = false;
+	/** The burning oil and the burning ships as moving pictures of a simulated oil fire (-TheaterSeaFire=1: the effects kit's
+	 * SetFilm). Off: the orange cones and the soft smoke, as before. */
+	bool bFilmedFires = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
@@ -439,6 +451,33 @@ private:
 	 * blow's (LastStrike); by default none, as today. */
 	bool bLimpLooks = false;
 	TMap<int32, FString> LastStrike;
+	/** -TheaterSeaRealWater=1 (row "realsea"; Brian, 23 December 2026: "lets make the water more real"): the sea of
+	 * Battle/FleetSea in place of the stage's flat one: waves that rise and fall, and the bow waves, wakes, tracks, rings and
+	 * oil that DrawMarks laid on it as strips painted into them, fires mirrored on them. By default, or where its material is
+	 * missing, none: the stage's sea and DrawMarks as before. */
+	bool bRealWater = false;
+	bool bMarksPutAway = false; // (DrawMarks' two meshes emptied once while the real water is shown)
+	TUniquePtr<FFleetSeaSheet> RealSea;
+	/** The oil burning round ships that caught fire (the show's OilFire), for its slick and its light on the real water. */
+	struct FSeaFire
+	{
+		FVector2D At = FVector2D::ZeroVector;
+		double Reach = 0.0, Lit = 0.0, Until = 0.0;
+		FVector2D A = FVector2D::ZeroVector, B = FVector2D::ZeroVector; // (the half axes of the oval its flames stand on)
+		bool bTold = false; // (the effects kit has told them; until then a round place of two fifths of Reach)
+	};
+	TMap<int32, FSeaFire> SeaFires; // (by the kit's own number for it: OilIds and its zone's, StageOil and its ship's)
+	static constexpr int32 StageOil = 238000; // (as AAirStage::ShipOut numbers its ships' columns)
+	/** OpenOn, once the stage is raised: the real water begun with the battle's wind, sky and sun, and the flat one put away. */
+	void OpenRealSea(uint64 Seed, const FVector& SunWay);
+	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
+	void TickRealSea();
+	/** What the ships do to the water now, for the real water's pictures of it. */
+	void LayRealSea();
+	/** The fires it mirrors. */
+	void LightRealSea();
+	/** The men who have jumped, and when each reached the water (MenJumping, MenLanded). */
+	void SeeMenLand();
 	/** (the ocean plan's step 16, 22 December) -TheaterSeaTurrets=1, only with the finer ships (-TheaterSeaFineShips=1), whose
 	 * models have turrets of their own: each warship's turrets trained on the ship she fires at, at their own pace and no
 	 * further round than they go (TrainTurrets, Battle/ShipTurrets), run back as they fire, and a salvo's flashes at their

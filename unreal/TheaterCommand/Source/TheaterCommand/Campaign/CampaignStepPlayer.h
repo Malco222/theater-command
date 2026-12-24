@@ -23,7 +23,10 @@ struct FKey;
  * - "air-key WHAT": a key of the air battle screen. continue (Return on the after card; KEEP FIGHTING on a question),
  *   chase (C: the chase view on or off), next / prev / up / down (the arrows in the chase view: along the squadron, or
  *   to the last or next squadron), pause / play / space (Space), x0.5 / x1 / x2 / x4 (1 to 4), skip, escape. As on the
- *   keyboard, any key pressed during the opening flyover only skips it.
+ *   keyboard, any key pressed during the opening flyover only skips it. With the plainer screen's row on (flyClearHud)
+ *   its own keys too, through Slate: 1 to 9 and tab (a squadron in hand), h r l g t f (orders), j (LOCK ON), m (the
+ *   map), b (the staff), slower / faster (the minus and plus keys), and attack (as a right click on the map on the
+ *   first of the enemy's squadrons). The step's note carries what the screen said.
  * - "air-wait WHEN": the picture waits on the battle. A number is the battle's clock (212: battle second 212); a number
  *   and s is real seconds from the line (20s); flyover waits for the opening flyover to end; card for the after card. A
  *   wait for seconds ends early if the after card comes. At most 15 minutes (30 where the battle's clock runs the
@@ -44,11 +47,17 @@ struct FKey;
  * (release 1.5's ALL FALL BACK checks, the release lead 23 November 19:11Z):
  * - "land-key KEY": L, Esc, H, G, R, F, X, K, T, B, Tab, C, V, W / A / S / D, Q / E, the arrows, Space, Enter, 1 to 3.
  *   The view's keys (W A S D, Q E, the arrows) are held a second, as a hand holds them, and let up before the picture.
+ *   1 to 3 are the pace, x1, x2 and x4, also where the number keys hold the groups (release 2, the rule `groups`); there
+ *   "group 1" to "group 9" press a group's key, and "slower" and "faster" the minus and plus keys. I, J, M, U, O and P
+ *   are pressed by their letters.
  * - "land-click WHAT": a button by its words (ALL FALL BACK: the question's own where it is up, else the bar's; KEEP
- *   FIGHTING; FILM; CONTINUE; or action:<what it does> for any other), "field" (the left button mid-screen),
+ *   FIGHTING; FILM; PURSUE; END THE BATTLE; CONTINUE; or action:<what it does> for any other), "field" (the left button mid-screen),
  *   "field-right" (the right button there) or "drag" (a box dragged across the middle with the left button).
  * - "land-wait WHEN": battle seconds (150), real seconds from the line (20s), "begun" (the night and the placing over),
- *   "contact" (the armies met) or "card" (the after card). At most 15 minutes.
+ *   "contact" (the armies met), "broken" (an army has broken; where he won, the question PURSUE or END is up, release 2's
+ *   rule `pursue`) or "card" (the after card). At most 15 minutes. A run by a step file ends the battle at the break by
+ *   itself, ten seconds after the question comes up, unless a step answers it first or -TheaterLandAfterBreak=pursue is
+ *   given.
  * Each logs what the screen holds as its picture is taken: the battle second and pace (or paused), whether ALL FALL
  * BACK's question is up, whether the army is falling back, and what the step changed: an order sent, the hand, the
  * view moved, the pace. Expect words for them: does, nothing (no order, hand, question, film or pace changed), asks (the

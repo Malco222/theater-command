@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -70,9 +72,24 @@ namespace AirLand
 	{
 		double X0 = 0.0, Y0 = 0.0, Step = 8.0;
 		int W = 0, H = 0;
+		/** Within Rim metres of its edge the picture is painted ever coarser, to RimStep metres a point at the edge itself:
+		 * the step of the picture that carries on there, so that no line shows across the ground where a sharp picture
+		 * gives way to a coarse one (the Mac's live raid of 23 December 2026, its picture 22). 0: sharp to its edge. */
+		double Rim = 0.0, RimStep = 0.0;
 		double X1() const { return X0 + W * Step; }
 		double Y1() const { return Y0 + H * Step; }
 		bool Holds(double X, double Y) const { return X >= X0 && X <= X1() && Y >= Y0 && Y <= Y1(); }
+		/** The ground a point of the picture at (X, Y) is painted for, metres across: Step, more within Rim of its edge. */
+		double StepAt(double X, double Y) const
+		{
+			if (Rim <= 0.0 || RimStep <= Step)
+			{
+				return Step;
+			}
+			const double In = std::min(std::min(X - X0, X1() - X), std::min(Y - Y0, Y1() - Y));
+			const double Out = std::clamp(1.0 - In / Rim, 0.0, 1.0);
+			return Step * std::pow(RimStep / Step, Out * Out * (3.0 - 2.0 * Out));
+		}
 	};
 
 	/** The three pictures round the aim, finest first: each one's ground is drawn from it where no finer one holds it. */
@@ -98,14 +115,40 @@ namespace AirLand
 		std::string Climate;   // the country it is painted as (AirLandClimate::Line)
 	};
 
-	class Painter
+	/**
+	 * A country as something laid over it asks for it (the take-off field, Battle/AirField): this painter's own, or a
+	 * stage's land seen from close to (Battle/AirStageLand). Painting changes nothing it holds: any thread, any rows.
+	 */
+	class Country
+	{
+	public:
+		Country() = default;
+		virtual ~Country() = default;
+		Country(const Country&) = delete;
+		Country& operator=(const Country&) = delete;
+
+		/** Texels [Col0, Col1) of one row of a picture, and their heights over the ground (Painter::PaintSpan). */
+		virtual void PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const = 0;
+		/** Rows [Row0, Row1) darkened where something taller toward the sun shades them (Painter::ShadeRows). */
+		virtual void ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const = 0;
+		/** The season's plain grass (sRGB). */
+		virtual void GrassInk(uint8_t Rgb[3]) const = 0;
+	};
+
+	/** The shadows of what a picture's heights say stands there: the sun's way along the ground (a unit vector on the board)
+	 * and how much it climbs a metre. Painter::ShadeRows, and any other country's. */
+	void CastShadows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights, double SunDX, double SunDY, double TanSun);
+
+	/** The effects kit's ground for a bomb bursting on what Painter::What says is there: "water" (the sea, a river: a column
+	 * of water, and no crater), "town" (a town, a village: brick dust and gray smoke), "woods" or "earth". */
+	const char* BurstsOn(int What);
+
+	class Painter final : public Country
 	{
 	public:
 		/** PlansJson: the book of town plans' text (empty: every town made up). Builds what every texel asks of. */
 		Painter(const Place& P, const std::string& PlansJson);
-		~Painter();
-		Painter(const Painter&) = delete;
-		Painter& operator=(const Painter&) = delete;
+		~Painter() override;
 
 		/**
 		 * Paints rows [Row0, Row1) of a picture: RGBA bytes (sRGB, alpha 255), and each texel's height over the ground
@@ -114,8 +157,11 @@ namespace AirLand
 		 */
 		void PaintRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights) const;
 
+		/** The same for texels [Col0, Col1) of one row: for a picture whose middle something else is laid over (Battle/AirField). */
+		void PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const override;
+
 		/** Darkens rows [Row0, Row1) where something taller toward the sun shades them; every row's heights must be painted. */
-		void ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const;
+		void ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const override;
 
 		/** Whether a picture of this texel size gets shadows (the near and middle ones; the far one lays them in its averages). */
 		static bool Shades(const Frame& F) { return F.Step <= 30.0; }
@@ -133,7 +179,10 @@ namespace AirLand
 
 		const Tally& Laid() const;
 
-		/** What is at a board point, for the picture tests' measures: 0 sea, 1 fields, 2 woods, 3 river, 4 town, 5 old town, 6 village. */
+		/** The season's plain grass as the country is painted (sRGB), for ground laid over it (Battle/AirField). */
+		void GrassInk(uint8_t Rgb[3]) const override;
+
+		/** What is at a board point, for a bomb's burst (BurstsOn; about a microsecond) and the picture tests' measures: 0 sea, 1 fields, 2 woods, 3 river, 4 town, 5 old town, 6 village. */
 		int What(double X, double Y) const;
 
 	private:

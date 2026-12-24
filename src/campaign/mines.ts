@@ -149,8 +149,8 @@ export function minesStrike(g: Game, nat: string): void {
       if (!c) continue;
       learn(m, f.nat);
       const layer = g.nations[m.nat]?.adj ?? m.nat, where = seaWords(g, m.z);
-      noteFight(g, f, `Lost a ${one(c)} to ${/^[aeiou]/i.test(layer) ? 'an' : 'a'} ${layer} minefield ${where}.`);
-      if (f.nat === g.human) headline(g, 'battle', `${cap(fleetName(f))} loses a ${one(c)} to ${/^[aeiou]/i.test(layer) ? 'an' : 'a'} ${layer} minefield ${where}.`, f.nat);
+      noteFight(g, f, `Lost a ${one(c)} to ${aAn(layer)} ${layer} minefield ${where}.`);
+      if (f.nat === g.human) headline(g, 'battle', `${cap(fleetName(f))} loses a ${one(c)} to ${aAn(layer)} ${layer} minefield ${where}.`, f.nat);
       else if (m.nat === g.human || (g.human && allied(g, m.nat, g.human) && m.nat !== f.nat)) {
         const whose = m.nat === g.human ? 'Your' : `The ${layer}`;
         headline(g, 'battle', `${whose} minefield ${where} sinks ${aAn(g.nations[f.nat]?.adj ?? f.nat)} ${g.nations[f.nat]?.adj ?? f.nat} ${one(c)} of ${fleetName(f)}.`, m.nat);
@@ -173,7 +173,7 @@ export function minesMonth(g: Game): void {
       cut += MINES.sweep;
       const knew = fieldKnown(g, m, f.nat);
       learn(m, f.nat);
-      if (f.nat === g.human && !knew) headline(g, 'info', `The destroyers of ${fleetName(f)} find ${/^[aeiou]/i.test(g.nations[m.nat]?.adj ?? '') ? 'an' : 'a'} ${g.nations[m.nat]?.adj ?? m.nat} minefield ${seaWords(g, m.z)} and begin to sweep it.`, f.nat);
+      if (f.nat === g.human && !knew) headline(g, 'info', `The destroyers of ${fleetName(f)} find ${aAn(g.nations[m.nat]?.adj ?? '')} ${g.nations[m.nat]?.adj ?? m.nat} minefield ${seaWords(g, m.z)} and begin to sweep it.`, f.nat);
     }
     m.s = Math.max(0, m.s - cut);
   }

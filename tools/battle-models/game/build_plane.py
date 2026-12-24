@@ -691,10 +691,15 @@ def marks_of(s, hull):
             continue
         marks.append({"tag": tag, "at": [x, 0.05, z], "radius": radius, "facing": [0.0, 1.0, 0.0], "curve": 0.0, "both": True})
     if s.get("code"):
-        x, high = s["code"]
-        high = round(min(high, 1.0 * hull.h(-x)), 3)
-        p = hull.at(x, 0.0)
-        marks.append({"tag": "#", "at": [round(p.x, 3), round(p.y + 0.02, 3), round(p.z, 3)], "radius": high, "facing": [0.0, 1.0, 0.0], "curve": 0.0, "both": True})
+        x, high = s["code"][:2]
+        if len(s["code"]) == 3:
+            # (a number on the fin, its middle this high: where a tailplane would hide it on the fuselage)
+            at = [x, 0.065, s["code"][2]]
+        else:
+            high = round(min(high, 1.0 * hull.h(-x)), 3)
+            p = hull.at(x, 0.0)
+            at = [round(p.x, 3), round(p.y + 0.02, 3), round(p.z, 3)]
+        marks.append({"tag": "#", "at": at, "radius": high, "facing": [0.0, 1.0, 0.0], "curve": 0.0, "both": True})
     return marks
 
 

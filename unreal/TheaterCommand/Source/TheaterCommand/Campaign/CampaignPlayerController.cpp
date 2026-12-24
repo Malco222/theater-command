@@ -738,6 +738,18 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, armistice.ts; the campaign playtest's find of 22 December 2026) Vichy France keeps an army at home.
 			Add(TEXT("armisticearmyrule"), TEXT("The Armistice Army"), TEXT("If France signs an armistice, the French troops still standing in the south stay under arms for the new government at Vichy: six divisions at most, with no tanks or heavy guns, and one corps guards its capital. A neighbour who wants the south has to fight for it. Off, the armistice disbands every French corps in France and Vichy France keeps only its troops overseas. It acts on the day France signs, so a war where France has already fallen is unchanged. It can be switched in any month."),
 				Now.bArmisticeArmy ? TEXT("ON") : TEXT("OFF"), Now.bArmisticeArmy);
+			// (Release 2, government.ts; the campaign playtest's find 12 of 24 December 2026) The cabinet asks for no enemy town while the country can fall.
+			Add(TEXT("cabinetalarmrule"), TEXT("The cabinet heeds the alarm"), TEXT("While your country can fall next month, the war cabinet asks for no enemy town: it asks you to hold the capital, or for nothing. A town it had asked for already is set aside until the danger has passed, and its clock does not run. Off, the cabinet sets its directives whatever the danger. It can be switched in any month."),
+				Now.bCabinetAlarm ? TEXT("ON") : TEXT("OFF"), Now.bCabinetAlarm);
+			// (Release 2, aims.ts; the campaign playtest's find 1 of 24 December 2026) One near aim beside the three campaigns.
+			Add(TEXT("nextaimrule"), TEXT("The next aim"), TEXT("Beside your three campaigns you always have one near aim with about a year to run: an offer, never a duty. One line of news says when it is set, won or left, and a new one follows the month after. Nothing is won or lost by it but the aim itself. Off, only your three campaigns stand. It can be switched in any month."),
+				Now.bNextAim ? TEXT("ON") : TEXT("OFF"), Now.bNextAim);
+			// (Release 2, annexasks.ts; the campaign playtest's second look of 24 December 2026, find 6) Land that a dated event would hand him is his cabinet's question first.
+			Add(TEXT("annexasksrule"), TEXT("The cabinet asks first"), TEXT("Where the course of the war would hand your country land you gave no order for, such as the Baltic states to the Soviet Union, your war cabinet asks you first: a card, a row on your list and two answers. Nothing happens unless you say yes, and a no stands for the whole war. Computer countries are not asked. Off, such land comes to you unasked, as it does to them. It can be switched in any month."),
+				Now.bAnnexAsks ? TEXT("ON") : TEXT("OFF"), Now.bAnnexAsks);
+			// (Release 2, staffspends.ts; the campaign playtest's third round of 24 December 2026, find 2) A staff that spends what it is given.
+			Add(TEXT("staffspendsrule"), TEXT("The staff spends"), TEXT("With recruitment on your staff's desk it spends its share of each month's money, raises smaller corps where a full one is out of reach, puts the rest into your towns, and says so each month. Off, it spends a share of the treasury as it stands, on corps of full size only, and money can pile up. It can be switched in any month."),
+				Now.bStaffSpends ? TEXT("ON") : TEXT("OFF"), Now.bStaffSpends);
 			Add(TEXT("dumpfiresrule"), TEXT("Supply dumps that burn"), TEXT("Where enemy aircraft badly bomb a forward dump, it burns: it smokes on the map that month and the next, and in the month after the bombing the corps of its side near it have one move less, for want of the fuel and shells that went up. Every country's dumps burn the same way. It needs the forward dumps, which a war takes only as it opens, so it reaches new wars."),
 				Now.bDumpFires ? TEXT("ON") : TEXT("OFF"), Now.bDumpFires);
 			// (Release 2, game.ts trueReach; the design director's fairness gate passed 27 November 2026 15:53Z) Ports fed only where an ally's ships truly reach.
@@ -897,6 +909,12 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, foreseen.ts; Brian 23 December 2026: he has read your book.)
 			Add(TEXT("foreseenrule"), TEXT("He has read your book"), TEXT("Attack the same province in three of six months and be thrown back each time, and its holder expects you there: his troops defend the place 15% stronger against you while you keep coming, and a computer-led staff keeps a reserve in it. Your attack card warns you one failed attack ahead, and the news says when the enemy waits for you. It works for you too: when an enemy keeps coming at a province of yours, your troops there gain the same. Off: nobody draws a lesson from where he was attacked before."),
 				Now.bForeseen ? TEXT("ON") : TEXT("OFF"), Now.bForeseen);
+			// (Release 2, frontier.ts; the campaign playtest's find of 24 December 2026: a prepared war came without a word.)
+			Add(TEXT("postsrule"), TEXT("Frontier posts"), TEXT("When a country at peace with you brings an army up to your border and your own map shows it, you get a warning with the count: how many corps your posts see, how many they saw before, and how many you have there. It is judged only by what you can see, never by the other side's plans, so an army you cannot see gives no warning, and an army that gathers is not always meant for you. Off: nobody tells you when an army gathers on your border in peacetime."),
+				Now.bPosts ? TEXT("ON") : TEXT("OFF"), Now.bPosts);
+			// (Release 2, coastheld.ts; the campaign playtest's find of 24 December 2026: the conquered coast stood empty.)
+			Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched"), TEXT("A computer country at war with a sea power posts corps in the harbours it has conquered when its own scouts see an army gathering in that enemy's ports: one corps for every three it counts there, first in the harbours its reserves would reach last. The guard stays six months after the count that called for it. Never more than about one corps in eight. Once you are ashore the watch is dropped and every spare corps goes for your landing. Off: a computer country guards only its home harbours, and meets a landing on conquered ground with its reserves."),
+				Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1281,14 +1299,14 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("staffspendsrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
 		{
 			FString Note;
 			const FCampaignView& Now = Session->GetView();
-			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
+			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : Id == TEXT("nextaimrule") ? Now.bNextAim : Id == TEXT("annexasksrule") ? Now.bAnnexAsks : Id == TEXT("staffspendsrule") ? Now.bStaffSpends : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("parleyrule") ? Now.bParley : Id == TEXT("shorefreerule") ? Now.bShoreFree : Id == TEXT("takenheldrule") ? Now.bTakenHeld : Id == TEXT("neutralportsrule") ? Now.bNeutralPorts : Id == TEXT("berthsrule") ? Now.bBerths : Id == TEXT("armclockrule") ? Now.bArmClock : Id == TEXT("noscriptrule") ? Now.bNoScript : Id == TEXT("cratedairrule") ? Now.bCratedAir : Id == TEXT("secondwaverule") ? Now.bSecondWave : Id == TEXT("postroomrule") ? Now.bPostRoom : Id == TEXT("widerrule") ? Now.bWiderCall : Id == TEXT("exilerule") ? Now.bExile : Id == TEXT("roadsrule") ? Now.bRoads : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("weatherrule") ? Now.bWeatherOver : Id == TEXT("wxstationsrule") ? Now.bWxStations : Id == TEXT("squeezerule") ? Now.bSqueezeLand
@@ -1349,6 +1367,44 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bForeseen;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("postsrule"))
+	{
+		// (Release 2, frontier.ts: frontier posts; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bPosts;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("coastheldrule"))
+	{
+		// (Release 2, coastheld.ts: the conquered coast is watched; the campaign playtest's find of 24 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bCoastHeld;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -1681,7 +1737,10 @@ void ACampaignPlayerController::SaveOptions() const
 	const FString PiecesKept = FString::Printf(TEXT(",\"screenSize\":%d,\"smallMapFolded\":%s,\"compass\":%s"), GetScreenSize(), Word(bSmallMapFolded), Word(bCompass));
 	// (Release 2, tc.UI.BuildDoor) The countries whose note on tanks and planes he has had, kept once there is one.
 	const FString ArmsKept = ArmsTold.IsEmpty() ? FString() : FString::Printf(TEXT(",\"armsTold\":\"%s\""), *ArmsTold);
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *(PiecesKept + ArmsKept)), *OptionsFile());
+	// (Release 2, tc.UI.SlimTray) The army card's division cards shown, kept only once he has shown them, so that the
+	// file is written as before until then.
+	const FString TrayKept = bTrayCardsHidden ? FString() : FString(TEXT(",\"trayCardsHidden\":false"));
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *(PiecesKept + ArmsKept + TrayKept)), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1760,6 +1819,7 @@ void ACampaignPlayerController::LoadOptions()
 	}
 	bSmallMapFolded = Yes(TEXT("smallMapFolded"), false);
 	bCompass = Yes(TEXT("compass"), true);
+	bTrayCardsHidden = Yes(TEXT("trayCardsHidden"), true); // (release 2, tc.UI.SlimTray: hidden until he has shown them)
 	if (UWorld* World = GetWorld())
 	{
 		TActorIterator<ACampaignEnvironment> Room(World);
@@ -2352,7 +2412,7 @@ void ACampaignPlayerController::EnterCampaign()
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
 	// (a war begun or read in: the standings start afresh, with no rise or fall in its first month)
 	ForgetTownStanding();
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(Session->GetView());
 	}
@@ -2410,6 +2470,10 @@ void ACampaignPlayerController::EnterCampaign()
 	HeldBackCard.Reset();
 	WarPrompt = FWarPrompt();
 	EndAsk.bVisible = false;
+	// (Release 2, tc.UI.QuietMonths: nor a run of quiet months, nor the card it owed. The rules drop theirs as a war is begun or read in.)
+	QuietRun = FQuietRun();
+	bQuietCardOwed = false;
+	QuietStopLine.Reset();
 	ForgetScramble(); // (release 2, the scramble offer: nor a SCRAMBLE card, nor the month it held; the reviewer, 25 November)
 	RoundSeen.Reset();
 	ToDoSeen.Reset();
@@ -3151,6 +3215,27 @@ bool ACampaignPlayerController::IsTownStandingStyle()
 }
 // ---- (end release 2)
 
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they are
+// strategic assets to attack or try to capture"; that day's pick: "Factory signs and smoking factories")
+namespace
+{
+	TAutoConsoleVariable<int32> CVarFactorySign(
+		TEXT("tc.Map.FactorySign"), 0,
+		TEXT("1: a town with factories wears a small stamped plate to the right of its name, a works and how many (\"3/5\" where two of five are known to be out of use): brass for the player's own, dark red for a country's at war with him, steel for the rest; it takes the place of the notches on the standing tag, and from far off a town of two factories or more keeps it where its name is hidden; 0 the notches alone, as before (as -TheaterFactorySign)."));
+}
+
+bool ACampaignPlayerController::IsFactorySignStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterFactorySign"));
+	return bAsked || CVarFactorySign.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::WantsTownRows()
+{
+	return IsTownStandingStyle() || IsFactorySignStyle() || ACampaignMapActor::BigWorksWanted();
+}
+// ---- (end release 2)
+
 // ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
 namespace
 {
@@ -3779,6 +3864,193 @@ bool ACampaignPlayerController::IsHoldOrderStyle()
 	return bAsked || CVarHoldOrder.GetValueOnGameThread() != 0;
 }
 
+// ---- (release 2, tc.UI.QuietMonths)
+namespace
+{
+	// (Release 2; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with nothing to decide".
+	// Greece, Turkey and Hungary had 196 months with no battle and 53 without any order, and no press ended months until
+	// something needed the player.) RUN QUIET MONTHS under END THE MONTH. -TheaterQuietMonths for a run; the ship list's
+	// row "quietmonths" sets it.
+	TAutoConsoleVariable<int32> CVarQuietMonths(
+		TEXT("tc.UI.QuietMonths"), 0,
+		TEXT("1 offers RUN QUIET MONTHS under END THE MONTH: it ends the month as ENTER does and, while the rules say nothing needs the player (TC.needsYou), each month after it, twelve at most for a press, and stops on the card of the month in which something needs him; any key or click stops it after the month in hand; 0 END THE MONTH alone, as before (as -TheaterQuietMonths)."));
+
+	/** A run ends at most this many months for one press. (The rules hold the same number, QUIET_MOST in quiet.ts, and say when it is reached: this is the screen's own stop beside theirs.) */
+	constexpr int32 QuietRunMost = 12;
+	/** The breath between two months of a run, in seconds: the table is seen to move, and a key can be read. */
+	constexpr double QuietRunBreath = 0.35;
+}
+
+bool ACampaignPlayerController::IsQuietMonthsStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterQuietMonths"));
+	return bAsked || CVarQuietMonths.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::CanRunQuietMonths() const
+{
+	const FCampaignSession* QuietWarNow = GetSession();
+	return QuietWarNow && QuietWarNow->GetView().bHumanUp && !QuietWarNow->GetView().Human.IsEmpty()
+		&& !bWatching && !bMonthTurning && !IsTableBusy() && !IsAnswering() && !Scramble.bVisible && !EndAsk.bVisible;
+}
+
+void ACampaignPlayerController::RunQuietMonths()
+{
+	if (QuietRun.bOn)
+	{
+		// (The button pressed again while a run is on: the run stops once the month in hand is in.)
+		QuietRun.bStopAsked = true;
+		return;
+	}
+	if (!IsQuietMonthsStyle() || !CanRunQuietMonths())
+	{
+		return;
+	}
+	FCampaignSession* QuietWarBegun = GetSession();
+	if (!QuietWarBegun || !QuietWarBegun->QuietBegin())
+	{
+		// (rules without the call, or nobody at the controls: nothing is ended, and he is told)
+		Notify(TEXT("The quiet months cannot be run in this war. END THE MONTH ends one month at a time."), 6.0);
+		return;
+	}
+	QuietRun = FQuietRun();
+	QuietRun.bOn = true;
+	QuietRun.Since = FPlatformTime::Seconds();
+	bQuietCardOwed = false;
+	QuietStopLine.Reset();
+	// (The first month is ended at once, as ENTER would end it, but for the question about armies without orders: an
+	// army that waits does not hold a run.)
+	bQuietPressTaken = false;
+	QuietRun.bStepping = true;
+	EndMonth();
+	QuietRun.bStepping = false;
+	// (In a run that takes pictures the month is played inside that call, and the run may already have gone on or
+	// stopped: so what is asked is whether the press ended a month, not how the run stands now.)
+	if (QuietRun.bOn && !bQuietPressTaken)
+	{
+		EndQuietRun(TEXT("held")); // (something held the month's end: no month was ended, and nothing is said of a run)
+	}
+}
+
+bool ACampaignPlayerController::QuietMonthGoesOn()
+{
+	// (Asked once for each month the run ended: a scramble's later answers come through MonthAnswered again.)
+	QuietRun.bSent = false;
+	++QuietRun.Months;
+	FCampaignSession* QuietWarAsked = GetSession();
+	bool bQuietNeeds = true;
+	bool bQuietFull = false;
+	FString QuietWhy;
+	const bool bQuietKnown = QuietWarAsked && QuietWarAsked->NeedsYou(bQuietNeeds, bQuietFull, QuietWhy);
+	bool bQuietEnding = false;
+	for (const FAnnouncement& QuietTold : Month.Announcements)
+	{
+		bQuietEnding = bQuietEnding || QuietTold.bEnding; // (a campaign of his own decided: its screen comes before any card)
+	}
+	const TCHAR* QuietCause = nullptr;
+	if (!Month.Fallen.IsEmpty() || QuietRun.bCardCame || bQuietEnding || (bQuietKnown && bQuietNeeds))
+	{
+		QuietCause = TEXT("need");
+	}
+	else if (!bQuietKnown)
+	{
+		QuietCause = TEXT("held"); // (the rules gave no answer: the run stops rather than run on blind)
+	}
+	else if (QuietRun.bStopAsked)
+	{
+		QuietCause = TEXT("asked");
+	}
+	else if (bQuietFull || QuietRun.Months >= QuietRunMost)
+	{
+		QuietCause = TEXT("most");
+	}
+	if (QuietCause)
+	{
+		EndQuietRun(QuietCause);
+		return false;
+	}
+	return true;
+}
+
+void ACampaignPlayerController::EndQuietRun(const TCHAR* Cause)
+{
+	const int32 QuietEnded = QuietRun.Months;
+	QuietRun = FQuietRun();
+	FString QuietSaid;
+	FCampaignSession* QuietWarEnded = GetSession();
+	if (QuietWarEnded && QuietWarEnded->QuietEnd(Cause, QuietSaid) && QuietEnded > 0)
+	{
+		// (the rules have laid the line on the month's card: the card opens by itself this once, and the notice line says it)
+		QuietStopLine = QuietSaid;
+		bQuietCardOwed = true;
+	}
+}
+
+void ACampaignPlayerController::TickQuietRun()
+{
+	if (!QuietRun.bOn)
+	{
+		return;
+	}
+	const double QuietNow = FPlatformTime::Seconds();
+	// Any key at all, or a button of the mouse, asks the run to stop (not in its first moment: the press that began it).
+	if (!QuietRun.bStopAsked && QuietNow - QuietRun.Since > 0.4)
+	{
+		static TArray<FKey> QuietKeys;
+		if (QuietKeys.Num() == 0)
+		{
+			EKeys::GetAllKeys(QuietKeys);
+			QuietKeys.RemoveAll([](const FKey& QuietEach) { return QuietEach.IsAxis1D() || QuietEach.IsAxis2D() || QuietEach.IsAxis3D() || QuietEach.IsGamepadKey() || QuietEach.IsTouch() || QuietEach == EKeys::AnyKey; });
+		}
+		for (const FKey& QuietKey : QuietKeys)
+		{
+			if (WasInputKeyJustPressed(QuietKey))
+			{
+				QuietRun.bStopAsked = true;
+				break;
+			}
+		}
+	}
+	if (bMonthTurning || QuietRun.bSent || QuietRun.NextAt <= 0.0)
+	{
+		return; // (a month is being played, or its answer weighed: the run waits for it)
+	}
+	if (Afterwards.Num() > 0 || IsAnswering())
+	{
+		return; // (the last month's table and its save are finished first: the rules are asked nothing while they answer)
+	}
+	if (QuietRun.bStopAsked)
+	{
+		// (between two months: the run stops here, and the card of the month just closed opens)
+		EndQuietRun(TEXT("asked"));
+		bMonthCardDue = bQuietCardOwed;
+		return;
+	}
+	if (QuietNow < QuietRun.NextAt)
+	{
+		return; // (the breath between two months)
+	}
+	// (A card, a question or a film over the table: the run's press would answer it in his place. The run stops there
+	// instead, with the months it has ended, and the screen is his.)
+	if (Newsreel.bOn || Announcements.Num() > 0 || IsTableBusy() || Scramble.bVisible || EndAsk.bVisible)
+	{
+		EndQuietRun(TEXT("held"));
+		bQuietCardOwed = false;
+		return;
+	}
+	QuietRun.NextAt = 0.0;
+	bQuietPressTaken = false;
+	QuietRun.bStepping = true;
+	EndMonth();
+	QuietRun.bStepping = false;
+	if (QuietRun.bOn && !bQuietPressTaken)
+	{
+		// (the month's end was held all the same: the run stops, and the card of the last month it ended opens)
+		EndQuietRun(TEXT("held"));
+		bMonthCardDue = bQuietCardOwed;
+	}
+}
+
 // ---- (release 2, tc.UI.DispatchLog)
 namespace
 {
@@ -3848,6 +4120,74 @@ bool ACampaignPlayerController::IsOptionShelvesStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionShelves"));
 	return bAsked || CVarOptionShelves.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.OptionBrief)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, of the campaign's screens: "its still very big and cluttered"; the Mac's pictures
+	// of 23 December 2026: under a heading the OPTIONS page showed four switch cards, each ten to thirteen lines of small
+	// type, and a plate "8 MORE" for a shelf of twelve.) Under the headings a switch's card says its name and one line,
+	// the beginning of its words; the words in full are its tip. -TheaterOptionBrief for a run; the ship list's row
+	// "optionbrief" sets it. It shows only where the headings do (tc.UI.OptionShelves).
+	TAutoConsoleVariable<int32> CVarOptionBrief(
+		TEXT("tc.UI.OptionBrief"), 0,
+		TEXT("1 keeps each switch card on the OPTIONS page's shelves to its name and one line, the beginning of what it does; the whole of it is read by resting the pointer on the card. Only with tc.UI.OptionShelves. 0 shows every card's words in full, as before (as -TheaterOptionBrief)."));
+}
+
+bool ACampaignPlayerController::IsOptionBriefStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOptionBrief"));
+	return bAsked || CVarOptionBrief.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.SlimTray)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big
+	// and cluttered"; the Mac's pictures of 23 December 2026: a Soviet army of four corps in hand, its card 1,125 by 550
+	// of a window 1,441 by 878, over the very map he must right-click on to send it.) His own army's card stands slim:
+	// its name, its orders and one line of corps; the division cards come with SHOW DIVISIONS on the card and go with
+	// HIDE DIVISIONS, and that choice is kept. -TheaterSlimTray for a run; the ship list's row "slimtray" sets it.
+	TAutoConsoleVariable<int32> CVarSlimTray(
+		TEXT("tc.UI.SlimTray"), 0,
+		TEXT("1 lets the card of his own army in hand stand slim: under its orders one line, SHOW DIVISIONS and a small plate for each corps (its name, divisions, men and mood; lit where it goes with the army; a click takes it along or leaves it), in place of the rows of division cards, so that the map stays in sight. SHOW DIVISIONS opens the cards as before and HIDE DIVISIONS puts them away; the choice is kept in options.json. No order, card or rule is changed. 0: the cards always, as before (as -TheaterSlimTray)."));
+
+	/** A step file's run (-TheaterSteps=<file>): the division cards start shown, for the step files that press their buttons. */
+	bool SlimTrayStepRun()
+	{
+		static const bool bRun = FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSteps=")) != nullptr;
+		return bRun;
+	}
+}
+
+bool ACampaignPlayerController::IsSlimTrayStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSlimTray"));
+	return bAsked || CVarSlimTray.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::AreTrayCardsHidden() const
+{
+	return SlimTrayStepRun() ? bTrayCardsHiddenInRun : bTrayCardsHidden;
+}
+
+void ACampaignPlayerController::SetTrayCardsHidden(bool bHide)
+{
+	if (AreTrayCardsHidden() == bHide)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	if (SlimTrayStepRun())
+	{
+		bTrayCardsHiddenInRun = bHide; // (a step file's run keeps nothing: the next run starts with the cards shown again)
+		return;
+	}
+	bTrayCardsHidden = bHide;
+	SaveOptions();
 }
 // ---- (end release 2)
 
@@ -4836,6 +5176,18 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		}
 		return;
 	}
+	if (Action == TEXT("open:research"))
+	{
+		// (Release 2, 24 December 2026: advice on a page has a button to the screen it speaks of. These two are screens of
+		// their own and no pages: opening one puts the page away.)
+		OpenResearch();
+		return;
+	}
+	if (Action == TEXT("open:diplomacy"))
+	{
+		OpenDiplomacy();
+		return;
+	}
 	if (Action.StartsWith(TEXT("open:")))
 	{
 		// A door from one room to another: the raid planner from the airfield, and back.
@@ -5578,13 +5930,17 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 	int32 Width = 0, Height = 0;
 	GetViewportSize(Width, Height);
 	const TheaterSpeed::FEye OneView(this); // (the view worked out once for every letter: see TheaterSpeed)
-	auto OnScreen = [this, &OneView](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
+	// (every letter of a word, and both its axes, in the one turn of the world its middle is nearest the eye in: a name
+	// half a world away was torn between two turns, and one stroke of it lay as a bright line right across the screen)
+	FVector WordMiddle = FVector::ZeroVector;
+	auto OnScreen = [this, &OneView, &WordMiddle](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
 	{
-		return OneView.Project(Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
+		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
+		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
 		if (Word.bRegion)
 		{
 			// A province's name: one piece of lettering lying on the ground, read from wherever the table is seen.
@@ -5687,7 +6043,7 @@ void ACampaignPlayerController::GetColoursOnScreen(TArray<FBox2D>& Out) const
 		FVector Middle;
 		double Radius = 0.0;
 		FVector2D At, Top;
-		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.Project(Middle + Up * Radius, Top)
+		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.ProjectWith(Middle, Middle + Up * Radius, Top)
 			&& At.X > -60.0 && At.X < Width + 60.0 && At.Y > -60.0 && At.Y < Height + 60.0)
 		{
 			// (the cloth, and the strength plate that hangs under it)
@@ -5746,6 +6102,17 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 	// this height keeps its tag alone, so that the whole map reads as where the value is. Those are gathered here (on the
 	// stack: this runs every frame), and at most the 40 highest on the screen handed over, after the name plates.
 	const bool bStanding = IsTownStandingStyle() && TownStandingRows.Num() > 0;
+	// (release 2, tc.Map.FactorySign; Brian, 24 December 2026: a town of two factories or more keeps its sign where its
+	// name is hidden too, from the middle distance a town of one as well; they go before others of the same standing)
+	const bool bFactorySigns = IsFactorySignStyle() && TownStandingRows.Num() > 0;
+	const int32 FewestShown = State == 0 ? 2 : 1;
+	auto BareLevel = [this, bStanding, bFactorySigns, FewestShown](int32 RegionId) -> int32 // (0: nothing of the town is shown without its name)
+	{
+		const FTownStandingRow& Row = TownStandingRows[RegionId];
+		const int32 Tagged = bStanding && Row.Now >= TheaterTownStanding::BareFrom ? Row.Now : 0;
+		const int32 Signed = bFactorySigns && Row.bKnown && Row.Factories >= FewestShown ? (Row.Factories == 1 ? 1 : FMath::Min(4 + Row.Factories, 9)) : 0;
+		return FMath::Clamp(FMath::Max(Tagged, Signed), 0, 9);
+	};
 	TArray<TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>, TInlineAllocator<160>> BareTags;
 	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
@@ -5765,7 +6132,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			// ---- (release 2, tc.Map.TownStanding)
 			FVector2D BareAt;
-			if (bStanding && TownStandingRows.IsValidIndex(Spot.Region) && TownStandingRows[Spot.Region].Now >= TheaterTownStanding::BareFrom
+			if ((bStanding || bFactorySigns) && TownStandingRows.IsValidIndex(Spot.Region) && BareLevel(Spot.Region) > 0
 				&& OneView.Project(Spot.World + Toward * Spot.Reach, BareAt)
 				&& BareAt.X > -40.0 && BareAt.X < Width + 40.0 && BareAt.Y > -20.0 && BareAt.Y < Height + 20.0)
 			{
@@ -5797,6 +6164,10 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			PutTownStanding(Plate); // (release 2, tc.Map.TownStanding: the tag at the plate's left end)
 		}
+		if (bFactorySigns)
+		{
+			PutFactorySign(Plate, Holder, View); // (release 2, tc.Map.FactorySign: the sign at its right end)
+		}
 	}
 	// (The same read of run 4.) The plates are laid down in this order and a plate that would overlap one already down is
 	// left out, so the picked town's goes first: where it and a neighbour's would overlap, it is the neighbour's that goes.
@@ -5817,7 +6188,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		int32 Room[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			++Room[FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9)];
+			++Room[BareLevel(Bare.Key->Region)];
 		}
 		int32 Left = TheaterTownStanding::BareMost;
 		for (int32 Level = 9; Level >= 0; --Level)
@@ -5827,7 +6198,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			const int32 Level = FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9);
+			const int32 Level = BareLevel(Bare.Key->Region);
 			if (Room[Level] <= 0)
 			{
 				continue;
@@ -5843,7 +6214,14 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			{
 				Tag.Colour = FLinearColor(Nation->Color);
 			}
-			PutTownStanding(Tag);
+			if (bStanding && TownStandingRows[Tag.Region].Now >= TheaterTownStanding::BareFrom)
+			{
+				PutTownStanding(Tag);
+			}
+			if (bFactorySigns)
+			{
+				PutFactorySign(Tag, BareHolder, View); // (release 2, tc.Map.FactorySign)
+			}
 		}
 	}
 	// ---- (end release 2)
@@ -6125,6 +6503,32 @@ void ACampaignPlayerController::NoteTownStanding(const FCampaignView& View)
 				: Town.Size.Equals(TEXT("town"), ESearchCase::IgnoreCase) ? 1 : 0;
 		}
 	}
+	// ---- (release 2, tc.Map.BigWorks: the great works beside the towns stand one hall for each, by the same count)
+	{
+		TMap<int32, int32> Counted;
+		for (int32 Region = 0; Region < TownStandingRows.Num(); ++Region)
+		{
+			if (TownStandingRows[Region].bKnown)
+			{
+				Counted.Add(Region, TownStandingRows[Region].Factories);
+			}
+		}
+		Map->ShowFactories(Counted);
+	}
+	// (tc.Map.FactorySign: and whom he is at war with, for the red of their signs; View.Wars holds every pair at war, two by two)
+	FactoryFoes.Reset();
+	for (int32 Index = 0; Index + 1 < View.Wars.Num(); Index += 2)
+	{
+		if (View.Wars[Index] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index + 1]);
+		}
+		else if (View.Wars[Index + 1] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index]);
+		}
+	}
+	// ---- (end release 2)
 	// The damage he knows of: his own towns' and those his intelligence reaches, as their plates under the name say it
 	// (the rules' list has every town's, but another country's ruins are not his to see unless his eyes are there).
 	for (FTownStandingRow& Row : TownStandingRows)
@@ -6163,6 +6567,19 @@ void ACampaignPlayerController::PutTownStanding(FTownPlate& Plate) const
 	Plate.StandingHollow = Row.Hollow;
 }
 
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+void ACampaignPlayerController::PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const
+{
+	if (!TownStandingRows.IsValidIndex(Plate.Region) || !TownStandingRows[Plate.Region].bKnown || !Map.IsValid())
+	{
+		return;
+	}
+	Plate.Factories = TownStandingRows[Plate.Region].Factories;
+	Plate.FactoriesOut = FMath::Min(Map->FactoriesLostAt(Plate.Region), Plate.Factories);
+	Plate.FactoriesOf = Holder == View.Human ? 1 : FactoryFoes.Contains(Holder) ? 2 : 0;
+}
+// ---- (end release 2)
+
 FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 {
 	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
@@ -6195,9 +6612,10 @@ FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 	if (Row.Factories > 0)
 	{
 		FString Works = FString::Printf(TEXT("%d %s"), Row.Factories, Row.Factories == 1 ? TEXT("factory") : TEXT("factories"));
-		if (Row.Hollow > 0)
+		const int32 OutOfUse = IsFactorySignStyle() ? Map->FactoriesLostAt(RegionId) : Row.Hollow; // (release 2, tc.Map.FactorySign: the same count as its sign)
+		if (OutOfUse > 0)
 		{
-			Works += FString::Printf(TEXT(" (%d out of use)"), Row.Hollow);
+			Works += FString::Printf(TEXT(" (%d out of use)"), OutOfUse);
 		}
 		Parts.Add(Works);
 	}
@@ -7080,13 +7498,24 @@ void ACampaignPlayerController::OpenHowToPlay()
 		Section.Heading = ArmsHeading();
 		Section.Body = Arms;
 	}
-	if (IsTownStandingStyle() || IsBuildDoorStyle())
+	if (IsTownStandingStyle() || IsFactorySignStyle() || IsBuildDoorStyle())
 	{
 		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
 		Section.Heading = TEXT("YOUR TOWNS");
 		Section.Body = IsTownStandingStyle()
 			? TEXT("The number on the tag by a town's name, 1 to 9, says what the town is worth: what it pays its country each month, and how much it counts toward winning the war. Each notch at the tag's foot is a factory.")
 			: TEXT("");
+		// ---- (release 2, tc.Map.FactorySign and tc.Map.BigWorks)
+		if (IsFactorySignStyle())
+		{
+			Section.Body = IsTownStandingStyle() ? Section.Body.Replace(TEXT(" Each notch at the tag's foot is a factory."), TEXT("\n")) : FString();
+			Section.Body += TEXT("The plate with a factory on it says how many factories a town has: gold for yours, red for a country at war with you, grey for everyone else. Tanks, planes and guns are built in them, so they are worth guarding, bombing and capturing. \"3/5\" means that two of the five are known to be out of use.");
+			if (ACampaignMapActor::BigWorksWanted())
+			{
+				Section.Body += TEXT(" Beside the town stands a brick hall with a tall chimney for each.");
+			}
+		}
+		// ---- (end release 2)
 		if (IsBuildDoorStyle())
 		{
 			Section.Body += Section.Body.IsEmpty() ? TEXT("") : TEXT("\n");
@@ -9842,6 +10271,10 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			bMonthCardDue = Owed->OpenOpeningCard();
 		}
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A run of quiet months:
+	// a key or a click asks it to stop, and the next month's end is pressed when it falls due.
+	TickQuietRun();
+	// ---- (end release 2)
 	// (Ruling 64.) The month's card, once nothing else has the screen.
 	if (bMonthCardDue && !bWatching && !Newsreel.bOn && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible && !Opening.bVisible)
 	{
@@ -9851,7 +10284,11 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		// the tour or the newsreel, and the opening card, open as before.
 		const bool bLay = bEdgeNewsDue;
 		bEdgeNewsDue = false;
-		if (!bLay || bMonthReportOpens)
+		// (Release 2, tc.UI.QuietMonths: the card of the month a run of quiet months stopped at opens by itself, once,
+		// whatever the option says: its first line is why the run stopped.)
+		const bool bQuietOpens = bQuietCardOwed;
+		bQuietCardOwed = false;
+		if (!bLay || bMonthReportOpens || bQuietOpens)
 		{
 			OpenPage(TEXT("reports"));
 		}
@@ -10412,6 +10849,31 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// nothing, until it is on the table. (The ground under the pointer stays lit: that asks nothing.) It is asked afresh at
 	// each gate, never kept from the top of the tick: a march given by this very tick's release must already hush this
 	// tick's road and tip, or their questions would wait out the whole order on the frame of the press.
+
+	// (Speed, tc.Speed.HandAhead; the Mac's campaign logs of 23 December 2026: the frame in which an army was taken in
+	// hand was 42 to 72 ms long, 15 to 20 of it the rules' answers.) The pointer resting on one of his flags that is not
+	// in hand, or pressed there and waiting to see whether it is a click: what its army will ask of the rules as it is
+	// taken up is asked now, beside the table, so that the press finds it answered. The same flag two frames running: a
+	// pointer only passing over a flag asks nothing. (Asked once: the rules' session knows what it has kept.)
+	{
+		AArmyPiece* Rested = !bBusy && !IsAnswering() && !bRightHeld && (!bLeftHeld || WaitingFlag.Get() == PointedPiece) && !bPointerOverPanel
+			&& PointedPiece && RingedPiece.Get() != PointedPiece && CanPickUp(PointedPiece) ? PointedPiece : nullptr;
+		if (Rested && RestedFlag.Get() == Rested)
+		{
+			HandAheadIn(Rested->GetRegionId());
+		}
+		RestedFlag = Rested;
+	}
+	// (The same, in a run's steps: the press that follows the rest, a quarter of a second on. See PickUpRested.)
+	if (RestedPickUp != INDEX_NONE && FPlatformTime::Seconds() >= RestedPickUpAt)
+	{
+		const int32 RestedDue = RestedPickUp;
+		RestedPickUp = INDEX_NONE;
+		if (!bBusy && !IsAnswering())
+		{
+			PickUpArmyIn(RestedDue);
+		}
+	}
 
 	// (The UI director's 84.3 check, item 3.) An army picked up by a hand: once the view is still and its tray is laid out,
 	// the map is framed so the ground it can reach lies clear of the tray, the chips and every other panel. A press that
@@ -13251,6 +13713,26 @@ void ACampaignPlayerController::OfferWarOnSelected()
 	OfferWar(SelectedRegion, false); // asked from the panel: no army is on its way there
 }
 
+void ACampaignPlayerController::HandAheadIn(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || RegionId == INDEX_NONE || RegionId == ArmyRegion)
+	{
+		return; // (the army in hand has asked already)
+	}
+	// (the nation's adjective, as RefreshOrders names an army with no general: "the German army")
+	const FString& Human = Session->GetView().Human;
+	const FCampaignNation* Nation = Map->GetData().FindNation(Human);
+	Session->HandAhead(RegionId, Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : Human);
+}
+
+void ACampaignPlayerController::PickUpRested(int32 RegionId)
+{
+	HandAheadIn(RegionId);
+	RestedPickUp = RegionId;
+	RestedPickUpAt = FPlatformTime::Seconds() + 0.25;
+}
+
 bool ACampaignPlayerController::PickUpArmyIn(int32 RegionId)
 {
 	FCampaignSession* Session = GetSession();
@@ -15239,6 +15721,19 @@ void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFr
 				Notify(Why, 10.0);
 				return;
 			}
+			// (Release 2, the Mac's pictures of 23 December 2026.) A coast across the water: "They cannot get there" is
+			// untrue where the ships could take them this month, so the line names the button that does it. The one place
+			// is asked first, for the whole list is the longer question; an army with no way by sea hears the old line.
+			if (Session->WhyNotBySea(PickedCorps, RegionId).IsEmpty())
+			{
+				TArray<int32> Ports, Beaches;
+				Session->SeaReach(PickedCorps, Ports, Beaches);
+				if (Ports.Contains(RegionId) || Beaches.Contains(RegionId))
+				{
+					Notify(TEXT("They cannot march there this month. By sea they can: press BY SEA on the army's bar, then right-click there again."), 9.0);
+					return;
+				}
+			}
 		}
 		if (bBySea)
 		{
@@ -15571,7 +16066,9 @@ bool ACampaignPlayerController::IsBusyForSteps() const
 	// STAFF, so it does not count as the table moving; the battle it opens does, as his own raid's)
 	// (a raid's report still to open is the table moving too: the step that flew the raid ends with its report up.
 	// Only a run that asked for the report by name, "-TheaterRaidCard", is ever owed one: see PressPage.)
-	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible) || !RaidCardDue.IsEmpty();
+	// (release 2, tc.UI.QuietMonths: a run of quiet months is the table moving until it has stopped and its card is up)
+	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible) || !RaidCardDue.IsEmpty()
+		|| QuietRun.bOn || bQuietCardOwed;
 }
 
 void ACampaignPlayerController::StepThroughMonth()
@@ -15806,7 +16303,21 @@ bool ACampaignPlayerController::OfferWar(int32 RegionId, bool bMarching)
 	const FString Tag = View.RegionHolder.IsValidIndex(RegionId) ? View.RegionHolder[RegionId] : FString();
 	// An army in hand that stands on the frontier goes on there once war is declared.
 	const FReachRegion* Across = bMarching && ArmyRegion != INDEX_NONE ? FindReach(RegionId) : nullptr;
-	return OfferWarOn(Tag, Across && Across->IsWar() ? RegionId : INDEX_NONE);
+	if (!OfferWarOn(Tag, Across && Across->IsWar() ? RegionId : INDEX_NONE))
+	{
+		return false;
+	}
+	if (bMarching && ArmyRegion != INDEX_NONE && WarPrompt.Region == INDEX_NONE)
+	{
+		// (The campaign playtest, 24 December 2026, finding 13.) The army in hand was pointed at a neutral's shore it cannot
+		// walk to: the rules say what a landing there would be, over the question, before the step that cannot be taken back.
+		const FString ShoreSays = Session->PlanLanding(PickedCorps, RegionId).Shore;
+		if (!ShoreSays.IsEmpty())
+		{
+			WarPrompt.Body = FText::FromString(ShoreSays + TEXT("\n\n") + WarPrompt.Body.ToString());
+		}
+	}
+	return true;
 }
 
 bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int32 Fleet)
@@ -16117,7 +16628,7 @@ void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
 	}
@@ -16270,7 +16781,12 @@ namespace
 		// (He has read your book, release 2, foreseen.ts: its two lines, "Your habit" the warning one failed attack ahead
 		// and "Expected" the defence waiting for him, are among the lines that matter most. A warning folded away behind
 		// SHOW ALL LINES warns nobody. Neither line is ever on a ticket while that rule is off.)
-		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected") };
+		// (Release 2, the Mac's pictures of 23 and 24 December 2026.) So are the lines that answer an order of the
+		// player's own: radio silence, and the surprise it was kept for or why there is none (radiosilence.ts), the storm an army waited for
+		// (stormwait.ts), and after the battle what the prisoners say (spychecks.ts). They were folded away, and the card
+		// never told the player that the month's waiting had paid. Each is on a ticket only when its order was given.
+		static const TCHAR* const Key[] = { TEXT("Forces"), TEXT("Troops"), TEXT("Dug in"), TEXT("Supply"), TEXT("Earlier attacks"), TEXT("Weight of attack"), TEXT("Your habit"), TEXT("Expected"),
+			TEXT("Radio silence"), TEXT("Surprise"), TEXT("No surprise yet"), TEXT("Under the storm"), TEXT("Prisoners talk") };
 		TArray<FString> Lines, Main;
 		for (const FTicketLine& Line : Ticket)
 		{
@@ -16464,6 +16980,13 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.Face = Preview.Face; // (Version 84; ruling 174)
 	FaceOff.bLongShot = Preview.VerdictTone == TEXT("loss");
 	FaceOff.MassIds = Preview.MassIds;
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: Flanders was won and Antwerp, emptied for it,
+	// lost the same month.) What this attack would leave empty behind it, in the rules' words, and the guard that could stay.
+	FaceOff.Empties = FText::FromString(Preview.Empties);
+	FaceOff.bEmptiesRed = Preview.bEmptiesRed;
+	FaceOff.EmptiesGuard = FText::FromString(Preview.EmptiesGuard);
+	FaceOff.EmptiesLabel = FText::FromString(Preview.EmptiesLabel);
+	FaceOff.GuardIds = Preview.GuardIds;
 }
 
 void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
@@ -16808,6 +17331,26 @@ void ACampaignPlayerController::SendEveryone()
 	const int32 RegionId = FaceOff.Region;
 	PickedCorps = FaceOff.MassIds;
 	OpenFaceOff(RegionId);
+}
+
+// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026.) LEAVE A GUARD: the corps the rules name stay
+// where they stand, and the card is read again for the rest, so the chance he sees is the smaller attack's. The staff
+// does not widen it again (the card opens as SEND EVERYONE's does), or it would bring the guard straight back.
+void ACampaignPlayerController::LeaveGuard()
+{
+	if (!FaceOff.bVisible || FaceOff.bResolved || IsAnswering() || FaceOff.GuardIds.Num() == 0)
+	{
+		return;
+	}
+	// The corps in hand are remembered, and taken up again if the attack is called off.
+	if (PickedBeforeMass.Num() == 0)
+	{
+		PickedBeforeMass = PickedCorps;
+	}
+	const int32 GuardedRegion = FaceOff.Region;
+	const TArray<int32> GoWithoutGuard = FaceOff.GuardIds; // (a copy: opening the card writes FaceOff afresh)
+	PickedCorps = GoWithoutGuard;
+	OpenFaceOff(GuardedRegion);
 }
 
 void ACampaignPlayerController::ProbeLine()
@@ -17730,6 +18273,15 @@ void ACampaignPlayerController::EndMonth()
 	{
 		return; // (his own battle is open, or the month stands on a SCRAMBLE card: no key reaches the map behind it)
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) While a run of quiet
+	// months is on, ENTER or a click on END THE MONTH ends no month of its own: it asks the run to stop, which it does
+	// once the month in hand is in. (The run's own presses come through with bStepping.)
+	if (QuietRun.bOn && !QuietRun.bStepping)
+	{
+		QuietRun.bStopAsked = true;
+		return;
+	}
+	// ---- (end release 2)
 	// (Release 2, tc.Speed.MonthAside) The others' months are still being played on the rules' thread: a second press
 	// (the END THE MONTH button is not gated as the keys are) ends nothing more and waits for nothing.
 	if (bMonthTurning)
@@ -17877,6 +18429,16 @@ void ACampaignPlayerController::EndMonth()
 			return;
 		}
 	}
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months ends is not asked about armies without orders, by the card or by the nudge: an army that waits, or holds
+	// its line, does not hold a run. (What does hold one is the rules' to say, TC.needsYou, once the month is in.)
+	if (QuietRun.bOn && QuietRun.bStepping)
+	{
+		EndAsk.bVisible = false;
+		EndNudgeSince = -1.0;
+		EndAskedTurn = Session->GetView().Turn;
+	}
+	// ---- (end release 2)
 	// (Rulings 88 and 90.) Armies at the front that have not been touched and have no orders: the month is never
 	// barred, but he is asked once, and may tick not to be asked. With the question up, this key is its END THE
 	// MONTH: but the question takes no key for its first half second, so that a held or doubled Enter cannot end a
@@ -17994,6 +18556,9 @@ void ACampaignPlayerController::EndMonth()
 		}
 	}
 	// ---- (end release 2)
+	// (Release 2, tc.UI.QuietMonths: from here the month is ended. A run that pressed for it weighs its answer in MonthAnswered.)
+	QuietRun.bSent = QuietRun.bOn && QuietRun.bStepping;
+	bQuietPressTaken = QuietRun.bSent;
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	Session->EndMonthAside(!bScripted, [Self, bWatchAsked](FMonthResult&& Played)
 	{
@@ -18050,8 +18615,28 @@ void ACampaignPlayerController::MonthAnswered()
 	// ---- (Release 2, the scramble offer) The month stopped where an enemy raid meets his fighters: its card first, and
 	// the rest of the month waits on his answer (which comes back here, through TakeScrambleAnswer). With the switch off
 	// a scramble that still comes is left to his staff at once, and the month goes on below as it always has.
+	// (Release 2, tc.UI.QuietMonths: an enemy raid that meets his fighters is a battle of his. Its card comes as ever, and
+	// a run of quiet months stops with this month whatever he answers.)
+	if (QuietRun.bOn && Month.Scramble.bValid)
+	{
+		QuietRun.bCardCame = true;
+	}
 	if (Month.Scramble.bValid && OfferScramble())
 	{
+		return;
+	}
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months ended: the rules are asked whether the month now open needs him. While it does not, and the run has months
+	// left, the month is closed as every month is (FinishMonth: the table, the new holders, the save), but without the
+	// others' moves, the seals or the card, and the next month's end follows from PlayerTick. Where it stops, the month
+	// is shown as any month is, below, and its card opens with the rules' line at its head.
+	if (QuietRun.bOn && QuietRun.bSent && QuietMonthGoesOn())
+	{
+		QuietRun.bPassing = true;
+		FinishMonth();
+		QuietRun.bPassing = false;
+		QuietRun.NextAt = FPlatformTime::Seconds() + QuietRunBreath;
 		return;
 	}
 	// ---- (end release 2)
@@ -19101,7 +19686,8 @@ void ACampaignPlayerController::FinishMonth()
 	// it. They play before it only where he has asked for that in Options, and where there is no card to come (his
 	// country has fallen, or nobody is playing).
 	// (Release 2, tc.UI.MomentBanner: nobody playing, the great moments are banners too, and no film starts by itself.)
-	const bool bShowsNow = (bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || (View.Human.IsEmpty() && !IsMomentBannerStyle());
+	// (Release 2, tc.UI.QuietMonths: nor on a month a run of quiet months passes: no screen, film or year card stands in its way.)
+	const bool bShowsNow = !QuietRun.bPassing && ((bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || (View.Human.IsEmpty() && !IsMomentBannerStyle()));
 	LastReel = Month.Reel;
 	LastReelDate = Month.ReelDate;
 	// The great moments of the month are told one at a time, each on a screen of its own. (Ruling 204(3): unasked,
@@ -19137,7 +19723,7 @@ void ACampaignPlayerController::FinishMonth()
 
 	// ---- (release 2, tc.UI.MomentBanner) The month's big moments wait as banners, and come one at a time once nothing else
 	// has the screen (TickMoments). Not where they have just been told whole: he asked for that in OPTIONS, or his country fell.
-	if (IsMomentBannerStyle() && !bShowsNow)
+	if (IsMomentBannerStyle() && !bShowsNow && !QuietRun.bPassing) // (release 2, tc.UI.QuietMonths: a month a run passes shows no banner; the card it stops at lists the world's news)
 	{
 		GatherMoments();
 	}
@@ -19168,12 +19754,28 @@ void ACampaignPlayerController::FinishMonth()
 	const bool bCard = Month.Fallen.IsEmpty() && !View.Human.IsEmpty();
 	DispatchUntil = bCard ? 0.0 : FPlatformTime::Seconds() + 25.0;
 	bMonthCardDue = bCard && !bScripted;
+	// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1) A month a run of quiet
+	// months passes has no card and no seals: the next month's end follows. The month it stops at has its card, which
+	// opens by itself this once (PlayerTick), in a run that takes pictures too.
+	if (QuietRun.bPassing)
+	{
+		bMonthCardDue = false;
+	}
+	else if (bQuietCardOwed && bCard)
+	{
+		bMonthCardDue = true;
+	}
+	else
+	{
+		bQuietCardOwed = false; // (no card this month: his country has fallen, and that is told in its own way)
+	}
+	// ---- (end release 2)
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Last month's seals go as this one resolves; this
 	// month's are laid where its card falls due (PlayerTick). While pictures are being taken they are laid at once,
 	// from the card the rules give.
 	EdgeNews.Clear();
 	bEdgeNewsDue = bMonthCardDue;
-	if (bCard && bScripted)
+	if (bCard && bScripted && !QuietRun.bPassing)
 	{
 		LayEdgeNews(nullptr);
 	}
@@ -19217,7 +19819,18 @@ void ACampaignPlayerController::FinishMonth()
 		// at most. G still goes to each unit in turn (ShowReady). Otherwise the month's line, and the READY plate after it.
 		const bool bScreenHeld = Newsreel.bOn || Announcements.Num() > 0 || IsFightingLive() || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || bPageOpen
 			|| (bMonthCardDue && (!bEdgeNewsDue || bMonthReportOpens));
-		if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
+		// ---- (release 2, tc.UI.QuietMonths) A month a run passes says so in one line, with how to stop it; the month a
+		// run stopped at says the rules' own line, which its card leads with.
+		if (QuietRun.bPassing)
+		{
+			Notify(FString::Printf(TEXT("%s. Running the quiet months: %d of %d at most. Any key stops the run."), *View.Date, QuietRun.Months, QuietRunMost), 4.0);
+		}
+		else if (bQuietCardOwed && !QuietStopLine.IsEmpty())
+		{
+			Notify(QuietStopLine + Warning, 14.0);
+		}
+		// ---- (end release 2)
+		else if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
 		{
 			SayMonthReady(View.Date, Warning.TrimStart());
 		}

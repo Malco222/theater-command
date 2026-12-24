@@ -1162,6 +1162,100 @@ namespace LandMen
 			}
 			if (!bOk) Jn = Joined();
 		}
+		// The bones he reaches with, and his rifle on his back for hands at other work (Work).
+		Reach = ReachBones();
+		Reach.Low = BoneIndex("spine_01");
+		Reach.Mid = BoneIndex("spine_02");
+		Reach.Chest = BoneIndex("chest");
+		Reach.Neck = BoneIndex("neck");
+		Reach.Head = BoneIndex("head");
+		Reach.bAll = Reach.Low >= 0 && Reach.Mid >= 0 && Reach.Chest >= 0 && Reach.Neck >= 0 && Reach.Head >= 0;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const std::string End = Side == 0 ? "_l" : "_r";
+			ReachBones::Arm& A = Reach.Arms[Side];
+			A.Upper = BoneIndex("upperarm" + End);
+			A.Fore = BoneIndex("lowerarm" + End);
+			A.Hand = BoneIndex("hand" + End);
+			A.Fingers = BoneIndex("fingers" + End);
+			A.Thumb = BoneIndex("thumb" + End);
+			Reach.bAll = Reach.bAll && A.Upper >= 0 && A.Fore >= 0 && A.Hand >= 0 && A.Fingers >= 0 && A.Thumb >= 0;
+			Reach.bAll = Reach.bAll && Bones[static_cast<size_t>(A.Fore)].Parent == A.Upper && Bones[static_cast<size_t>(A.Hand)].Parent == A.Fore
+				&& Bones[static_cast<size_t>(A.Fingers)].Parent == A.Hand && Bones[static_cast<size_t>(A.Thumb)].Parent == A.Hand;
+		}
+		if (Reach.bAll)
+		{
+			for (size_t B = 0; B < Bones.size(); ++B)
+			{
+				for (int P = static_cast<int>(B); P >= 0; P = Bones[static_cast<size_t>(P)].Parent)
+				{
+					const uint64_t Bit = 1ull << B;
+					if (P == Reach.Low) Reach.OnLow |= Bit;
+					if (P == Reach.Mid) Reach.OnMid |= Bit;
+					if (P == Reach.Chest) Reach.OnChest |= Bit;
+					if (P == Reach.Neck) Reach.OnNeck |= Bit;
+					if (P == Reach.Head) Reach.OnHead |= Bit;
+				}
+			}
+		}
+		const int Splice = ClipIndex("splice_kneel"), Chest = Reach.Chest;
+		if (Splice >= 0 && Chest >= 0 && Gun >= 0)
+		{
+			Pose P;
+			RestPose(P);
+			Sample(Clips[static_cast<size_t>(Splice)], 0.f, P);
+			Xform F[MaxBones];
+			BoneFrames(*this, P, F);
+			const Xform& C = F[Chest];
+			Xform Back;
+			for (int R = 0; R < 3; ++R)
+			{
+				for (int K = 0; K < 3; ++K) Back.R[R * 3 + K] = C.R[K * 3 + R];
+			}
+			const Vec3 T = Back.Turn({ C.T[0], C.T[1], C.T[2] });
+			Back.T[0] = -T.X;
+			Back.T[1] = -T.Y;
+			Back.T[2] = -T.Z;
+			Slung = Compose(Back, F[Gun]);
+			// (where it lies on his shoulder blade and on his loins, on the line from its butt to its muzzle)
+			const Mesh& Its = Meshes[Near];
+			Vec3 Butt, Tip;
+			bool bAny = false;
+			for (size_t P0 = 0; P0 < Its.Part.size(); ++P0)
+			{
+				if (!OnWeapon(static_cast<int>(Its.Part[P0]))) continue;
+				const Vec3 At = Slung.Point({ Its.At[P0 * 3], Its.At[P0 * 3 + 1], Its.At[P0 * 3 + 2] });
+				if (!bAny || At.Z < Butt.Z) Butt = At;
+				if (!bAny || At.Z > Tip.Z) Tip = At;
+				bAny = true;
+			}
+			const auto At = [&](float Z)
+			{
+				const float K = (Z - Butt.Z) / std::max(0.2f, Tip.Z - Butt.Z);
+				return Vec3 { Butt.X + (Tip.X - Butt.X) * K, Butt.Y + (Tip.Y - Butt.Y) * K, Z };
+			};
+			// (the clip's sling hangs it clear of any pack: in as far as his own file's back and pack leave room)
+			const float From = Bones[static_cast<size_t>(Chest)].Head.Z - 0.4f, To = Bones[static_cast<size_t>(Chest)].Head.Z + 0.12f;
+			float Room = 0.1f;
+			for (size_t P0 = 0; P0 < Its.Part.size(); ++P0)
+			{
+				const int On = static_cast<int>(Its.Part[P0]);
+				const Vec3 V { Its.At[P0 * 3], Its.At[P0 * 3 + 1], Its.At[P0 * 3 + 2] };
+				if (V.X > -0.02f || V.Z < From || V.Z > To || On >= static_cast<int>(Bones.size()) || OnWeapon(On)) continue;
+				if (On != Chest && On != Reach.Mid && On != Reach.Low) continue;
+				const Vec3 Line = At(V.Z);
+				if (std::fabs(V.Y - Line.Y) < 0.05f) Room = std::min(Room, V.X - Line.X - 0.025f);
+			}
+			if (Room > 0.f)
+			{
+				Slung.T[0] += Room;
+				Butt.X += Room;
+				Tip.X += Room;
+			}
+			SlungHigh = At(Bones[static_cast<size_t>(Chest)].Head.Z + 0.08f);
+			SlungLow = At(Bones[static_cast<size_t>(Chest)].Head.Z - 0.4f);
+			bSlung = bAny;
+		}
 		return true;
 	}
 
@@ -1404,6 +1498,175 @@ namespace LandMen
 		return true;
 	}
 
+	namespace
+	{
+		/** One of a level's points again, of piece Kit: its number. */
+		uint32_t AgainPoint(ClothLevel& Lv, size_t P, uint8_t Kit)
+		{
+			const auto Copy = [P](auto& List, size_t Each)
+			{
+				if (List.empty()) return;
+				for (size_t K = 0; K < Each; ++K) List.push_back(List[P * Each + K]);
+			};
+			Copy(Lv.At, 3);
+			Copy(Lv.Facing, 3);
+			Copy(Lv.Uv, 2);
+			Copy(Lv.Part, 1);
+			Copy(Lv.Part2, 1);
+			Copy(Lv.W2, 1);
+			Copy(Lv.Paint, 1);
+			Copy(Lv.Kind, 1);
+			Copy(Lv.Tint, 3);
+			Copy(Lv.Mul, 4);
+			Lv.Kit.push_back(Kit);
+			return static_cast<uint32_t>(Lv.Points++);
+		}
+
+		/** A dressed level with its torn limbs on it (limbs.py's level Src; First: its first piece's number). False: they
+		 * are not this level's. */
+		bool TearLevel(const J& Src, size_t NB, bool bPicture, size_t First, size_t Pieces, ClothLevel& Lv)
+		{
+			const size_t N = static_cast<size_t>(Lv.Points), Nt = Lv.Triangles.size() / 3;
+			ClothLevel More;
+			if (Src["points"].Num0(-1.0) != static_cast<double>(N) || Src["triangles_own"].Num0(-1.0) != static_cast<double>(Nt) || Src["again"].Size() != Pieces
+				|| !ReadClothLevel(Src, Src, NB, bPicture, More) || More.Tint.empty())
+			{
+				return false;
+			}
+			if (Lv.Tint.empty()) Lv.Tint.assign(N * 3, 1.f);
+			// What goes with other bones than in his own file.
+			const J& Ride = Src["ride"];
+			for (size_t K = 0; K < Ride["at"].Size(); ++K)
+			{
+				const double P = Ride["at"].Number(K, -1.0), A = Ride["part"].Number(K, -1.0), B = Ride["part2"].Number(K, -1.0);
+				if (!(P >= 0.0 && P < static_cast<double>(N) && A >= 0.0 && A < static_cast<double>(NB) && B >= 0.0 && B < static_cast<double>(NB))) return false;
+				Lv.Part[static_cast<size_t>(P)] = static_cast<uint8_t>(A);
+				Lv.Part2[static_cast<size_t>(P)] = static_cast<uint8_t>(B);
+				Lv.W2[static_cast<size_t>(P)] = static_cast<float>(Ride["w2"].Number(K));
+			}
+			// His own triangles at each limb, once for each state they are drawn in, on points of that piece.
+			std::vector<uint8_t> Taken(Nt, 0);
+			std::vector<uint32_t> Again, Now(N);
+			for (size_t K = 0; K < Pieces; ++K)
+			{
+				const J& Ts = Src["again"].At(K);
+				std::fill(Now.begin(), Now.end(), UINT32_MAX);
+				for (size_t I = 0; I < Ts.Size(); ++I)
+				{
+					const double T = Ts.Number(I, -1.0);
+					if (!(T >= 0.0 && T < static_cast<double>(Nt))) return false;
+					Taken[static_cast<size_t>(T)] = 1;
+					for (size_t C = 0; C < 3; ++C)
+					{
+						const size_t P = Lv.Triangles[static_cast<size_t>(T) * 3 + C];
+						if (Now[P] == UINT32_MAX) Now[P] = AgainPoint(Lv, P, static_cast<uint8_t>(First + K));
+						Again.push_back(Now[P]);
+					}
+				}
+			}
+			std::vector<uint32_t> All;
+			All.reserve(Lv.Triangles.size() + Again.size() + More.Triangles.size());
+			for (size_t T = 0; T < Nt; ++T)
+			{
+				if (!Taken[T]) All.insert(All.end(), Lv.Triangles.begin() + static_cast<std::ptrdiff_t>(T * 3), Lv.Triangles.begin() + static_cast<std::ptrdiff_t>(T * 3 + 3));
+			}
+			All.insert(All.end(), Again.begin(), Again.end());
+			// The torn cloth and the wounds.
+			for (uint8_t& K : More.Kit)
+			{
+				if (K >= Pieces) return false;
+				K = static_cast<uint8_t>(First + K);
+			}
+			for (const uint32_t T : More.Triangles) All.push_back(T + static_cast<uint32_t>(Lv.Points));
+			const auto Join = [](auto& To, const auto& From) { To.insert(To.end(), From.begin(), From.end()); };
+			Join(Lv.At, More.At);
+			Join(Lv.Facing, More.Facing);
+			Join(Lv.Uv, More.Uv);
+			Join(Lv.Part, More.Part);
+			Join(Lv.Part2, More.Part2);
+			Join(Lv.W2, More.W2);
+			Join(Lv.Paint, More.Paint);
+			Join(Lv.Kit, More.Kit);
+			Join(Lv.Kind, More.Kind);
+			Join(Lv.Tint, More.Tint);
+			Join(Lv.Mul, More.Mul);
+			Lv.Points += More.Points;
+			Lv.Triangles = std::move(All);
+			return true;
+		}
+	}
+
+	bool Soldier::DressTorn(const Soldier& File, const std::string& Text, std::string& OutError)
+	{
+		J Root;
+		if (!ReadJson(Text, Root, OutError)) return false;
+		if (!File.Dressed || File.Bones.size() != Bones.size())
+		{
+			OutError = "his file is not dressed, or has other bones";
+			return false;
+		}
+		const auto D = std::make_shared<Cloth>(*File.Dressed);
+		for (std::vector<ClothLevel>& Heads : D->Heads) Heads.clear();
+		const J& Ks = Root["kits"];
+		const size_t First = D->Kits.size(), Pieces = Ks.Size();
+		// (a man's pieces go to the chip as one number that a float holds whole: LandClothChip's Worn)
+		if (Pieces == 0 || First + Pieces > 24)
+		{
+			OutError = "it has no pieces, or more than a man's number holds";
+			return false;
+		}
+		for (size_t K = 0; K < Pieces; ++K) D->Kits.push_back(Ks.At(K).Text());
+		const auto BitOf = [&D, First](const std::string& Piece) -> uint32_t
+		{
+			for (size_t K = First; K < D->Kits.size(); ++K)
+			{
+				if (D->Kits[K] == Piece) return 1u << K;
+			}
+			return 0u;
+		};
+		bool bOk = Root["limbs"].Size() > 0;
+		for (size_t K = 0; K < Root["limbs"].Size(); ++K)
+		{
+			const J& Lb = Root["limbs"].At(K);
+			const J& Of = Lb["off"];
+			Cloth::Limb Limb;
+			Limb.Whole = BitOf(Lb["whole"].Text());
+			bOk = bOk && Limb.Whole != 0 && Of.K == J::Obj && !Of.Vals.empty();
+			for (size_t Q = 0; bOk && Q < Of.Vals.size(); ++Q)
+			{
+				const int Bone = BoneIndex(Of.Keys[Q]);
+				const uint32_t Bit = BitOf(Of.Vals[Q].Text());
+				bOk = Bone >= 0 && Bones[static_cast<size_t>(Bone)].Parent >= 0 && Bit != 0;
+				Limb.Off.push_back({ Bone, Bit });
+			}
+			D->Limbs.push_back(std::move(Limb));
+		}
+		if (!bOk)
+		{
+			OutError = "its limbs are not his";
+			return false;
+		}
+		const J& Np = Root["new_paints"];
+		for (size_t K = 0; Np.K == J::Obj && K < Np.Vals.size(); ++K)
+		{
+			const int Ix = std::atoi(Np.Keys[K].c_str());
+			if (Ix > 0 && Ix < 256) D->Paints[Ix] = Hex(Np.Vals[K]["rgb"].Text(), 0x808080);
+		}
+		static const char* LevelNames[Cloth::Levels] = { "A", "B", "C", "D" };
+		for (int L = 0; L < Cloth::Levels; ++L)
+		{
+			if (!TearLevel(Root["levels"][LevelNames[L]], Bones.size(), L + 1 < Cloth::Levels, First, Pieces, D->Body[L]))
+			{
+				OutError = std::string("its level ") + LevelNames[L] + " does not fit his dressed file's (both are made together: Tools/battle_units/cloth_men)";
+				return false;
+			}
+		}
+		// (his gaits by his file's clips, which stay first in the twin's: AddGore)
+		D->Gaits.resize(File.Clips.size() + Clips.size());
+		Dressed = D;
+		return true;
+	}
+
 	int Soldier::ClipIndex(const std::string& N) const
 	{
 		for (size_t I = 0; I < Clips.size(); ++I)
@@ -1594,33 +1857,63 @@ namespace LandMen
 		}
 	}
 
+	namespace
+	{
+		/** The ground a man was last given, and where (Crowd::SetSpare): asked again only as he moves or the ground changes. */
+		struct GroundHeld
+		{
+			double X = 0.0, Y = 0.0;
+			Ground G;
+			uint64_t No = 0;
+			bool bAny = false, bNormal = false;   // read at all; with its normal (else its height alone)
+		};
+
+		/** WorldOf, asking no more of the ground than it needs where HeightAt or Held are given: the same frame to the bit. */
+		Xform WorldBy(const Placing& P, const GroundFn& GroundAt, float* OutGround, const HeightFn* HeightAt, GroundHeld* Held, uint64_t No)
+		{
+			// The man's own axes are x forward, y to his RIGHT, z up; the field's x east, y north, z up, and his heading is
+			// clockwise from north. Forward goes to (sin f, cos f) and right to (cos f, -sin f): a mirror as well as a turn,
+			// since his axes are left-handed and the field's right-handed, which is why the files' triangles, wound one way
+			// in his axes, face outward the other way in the field's.
+			const float Sf = std::sin(P.Facing), Cf = std::cos(P.Facing);
+			const float Rf[9] = { Sf, Cf, 0.f, Cf, -Sf, 0.f, 0.f, 0.f, 1.f };
+			const double PX = P.X + static_cast<double>(Rf[0] * P.Pivot.X + Rf[1] * P.Pivot.Y);
+			const double PY = P.Y + static_cast<double>(Rf[3] * P.Pivot.X + Rf[4] * P.Pivot.Y);
+			Ground G;
+			if (GroundAt)
+			{
+				// (upright, the ground's normal is not read below: its height alone, where that can be asked)
+				const bool bNormal = P.Lie > 0.f || !HeightAt || !*HeightAt;
+				if (Held && Held->bAny && Held->No == No && Held->X == PX && Held->Y == PY && (Held->bNormal || !bNormal)) G = Held->G;
+				else
+				{
+					if (bNormal) G = GroundAt(PX, PY);
+					else G.Height = (*HeightAt)(PX, PY);
+					if (Held) *Held = GroundHeld{ PX, PY, G, No, true, bNormal };
+				}
+			}
+			float Tilt[9] = { 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f };
+			const Vec3 N = Unit(G.Normal);
+			if (P.Lie > 0.f && N.Z < 0.99999f)
+			{
+				// Lying, he lies along the slope: the turn that takes straight up onto the ground's normal, as far as he lies.
+				const Vec3 Axis = Unit(Cross({ 0.f, 0.f, 1.f }, N));
+				AxisTurn(Axis, std::acos(std::min(1.f, std::max(-1.f, N.Z))) * Clamp01(P.Lie), Tilt);
+			}
+			Xform W;
+			M3Mul(Tilt, Rf, W.R);
+			const Vec3 RP = M3Vec(W.R, P.Pivot);
+			W.T[0] = static_cast<float>(PX) - RP.X;
+			W.T[1] = static_cast<float>(PY) - RP.Y;
+			W.T[2] = G.Height - RP.Z + P.Lift;
+			if (OutGround) *OutGround = G.Height;
+			return W;
+		}
+	}
+
 	Xform WorldOf(const Placing& P, const GroundFn& GroundAt, float* OutGround)
 	{
-		// The man's own axes are x forward, y to his RIGHT, z up; the field's x east, y north, z up, and his heading is
-		// clockwise from north. Forward goes to (sin f, cos f) and right to (cos f, -sin f): a mirror as well as a turn,
-		// since his axes are left-handed and the field's right-handed, which is why the files' triangles, wound one way
-		// in his axes, face outward the other way in the field's.
-		const float Sf = std::sin(P.Facing), Cf = std::cos(P.Facing);
-		const float Rf[9] = { Sf, Cf, 0.f, Cf, -Sf, 0.f, 0.f, 0.f, 1.f };
-		const double PX = P.X + static_cast<double>(Rf[0] * P.Pivot.X + Rf[1] * P.Pivot.Y);
-		const double PY = P.Y + static_cast<double>(Rf[3] * P.Pivot.X + Rf[4] * P.Pivot.Y);
-		const Ground G = GroundAt ? GroundAt(PX, PY) : Ground();
-		float Tilt[9] = { 1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f };
-		const Vec3 N = Unit(G.Normal);
-		if (P.Lie > 0.f && N.Z < 0.99999f)
-		{
-			// Lying, he lies along the slope: the turn that takes straight up onto the ground's normal, as far as he lies.
-			const Vec3 Axis = Unit(Cross({ 0.f, 0.f, 1.f }, N));
-			AxisTurn(Axis, std::acos(std::min(1.f, std::max(-1.f, N.Z))) * Clamp01(P.Lie), Tilt);
-		}
-		Xform W;
-		M3Mul(Tilt, Rf, W.R);
-		const Vec3 RP = M3Vec(W.R, P.Pivot);
-		W.T[0] = static_cast<float>(PX) - RP.X;
-		W.T[1] = static_cast<float>(PY) - RP.Y;
-		W.T[2] = G.Height - RP.Z + P.Lift;
-		if (OutGround) *OutGround = G.Height;
-		return W;
+		return WorldBy(P, GroundAt, OutGround, nullptr, nullptr, 0);
 	}
 
 	namespace
@@ -1697,6 +1990,7 @@ namespace LandMen
 			Class Cl = Up;
 			bool bRifleDown = false;
 			bool bFiring = false;           // a firing pose: its clip's shots come from the rounds
+			bool bHands = false;            // at a gun with his hands free for their planned work (Crowd::Serve 3 and 4)
 			bool bMoving = false;           // he moved just after the change (a horse holder walks his horses)
 			float Lift = 0.f;               // carried on a stretcher: the canvas's height over the ground, metres
 			bool bUnderCanvas = false;      // riding in a lorry (pose mounted): under her canvas, not drawn (Crowd::Visible) unless seated (SeatFn)
@@ -2295,8 +2589,14 @@ namespace LandMen
 			// bIdle: he had no change yet, so his one stance is the idle Build gives such a man.
 			size_t Firm = 0;
 			bool bIdle = false;
-			/** He serves a support team's weapon drawn at his place, or is of her crew (Crowd::Serve): 1 lying at it, 2 kneeling. */
+			/** He serves a support team's weapon drawn at his place, or is of her crew (Crowd::Serve): 1 lying at it, 2 kneeling;
+			 * 3 lying and 4 kneeling with his hands' work planned. */
 			uint8_t Serves = 0;
+			/** What his hands do (SetWork), while he has any, and where the rules have him without its step aside. */
+			Work Do;
+			bool bWorks = false;
+			double RuleX = 0.0, RuleY = 0.0;
+			float RuleF = 0.f;
 
 			// Now.
 			enum Life : uint8_t { Alive, Falling, Settling, Rest } State = Alive;
@@ -2321,10 +2621,12 @@ namespace LandMen
 			Pose Now;
 			Xform Model[MaxBones];          // the bones in his own axes
 			Xform World;
-			Xform Frames[MaxBones];         // the bones on the field
+			mutable Xform Frames[MaxBones]; // the bones on the field, read through FramesOf and FrameOf
+			mutable bool bFramesOwed = false; // (SetSpare: his World or Model moved on and Frames not made since)
 			Placing Place;
 			float Footing = 0.f;            // the ground's height read for World (PlaceAsPosed), once bFooting
 			bool bFooting = false;
+			GroundHeld Stood;               // the ground read for it, and where (SetSpare)
 			float Lie = 0.f;
 			float RifleDown = 0.f;
 			bool bShooting = false;
@@ -2394,6 +2696,7 @@ namespace LandMen
 			int Held = 1;
 		};
 
+		Crowd::HandsFn HandsPut;    // who bends a man's hands to his work (SetHands), or none
 		std::map<std::string, std::shared_ptr<const Soldier>> Soldiers;
 		// Effects (R2): each file's gore twin as the crowd keeps it (AddGore: the twin's mesh with the file's clips), on
 		// or off (SetGore), and the men gored this play.
@@ -2442,12 +2745,16 @@ namespace LandMen
 		/** Men dressed in real cloth (release 2, SetCloth), and their sets: a dressed file and an army's colours. */
 		bool bCloth = false;
 		std::vector<std::pair<const Soldier*, const ArmyColours*>> ClothSets;
+		std::vector<int> ClothHeads;                // the set whose heads a set's men wear (Crowd::ClothHeadSet)
 		double WornForced = -1.0;
 		/** The men's worn look (release 2, tc.Look.Worn; SetWearMix): the field's soil, the rain, the snow, and whether each
 		 * point's roughness is written. Off unless set: every look as before. */
 		Crowd::WearMix Wear;
 		bool bSections = false;     // the recording has followers (the drill's sections)
 		GroundFn GroundAt;
+		HeightFn HeightAt;          // the ground's height alone, where it can be asked (SetSpare)
+		bool bSpare = false;        // work nobody sees left out (SetSpare)
+		uint64_t GroundNo = 0;      // the ground's number (SetGroundNo)
 		SeatFn SeatAt;              // the men aboard vehicles: their benches (SetSeats)
 		uint64_t Seed = 1;
 		int MonthNo = 0;
@@ -2897,7 +3204,7 @@ namespace LandMen
 		 */
 		void Attire(Man& M)
 		{
-			const Cloth* C = bCloth && !M.bGore && M.S ? M.S->Dressed.get() : nullptr;
+			const Cloth* C = bCloth && M.S ? M.S->Dressed.get() : nullptr; // (a gore twin has one only where it was torn for him: DressTorn)
 			M.bDressed = C != nullptr;
 			M.ClothKey = -1;
 			if (!M.bGore || !bCloth) M.bShaped = M.bDressed;
@@ -2916,10 +3223,11 @@ namespace LandMen
 				O.Size[1] = Tall * Broad;
 				O.Size[2] = Tall;
 			}
-			// His kit.
+			// His kit. (His helmets and faces are his own file's, also once he is drawn with its gore twin.)
+			const Soldier& Self = M.bGore && M.OwnS ? *M.OwnS : *M.S;
 			float FinishDirt = 0.f;
-			const bool bFinish = !M.bBareHead && M.Info.Finish >= 0 && static_cast<size_t>(M.Info.Finish) < M.S->Finishes.size();
-			const auto Mine = bFinish ? C->OwnFinishes.find(M.S->Finishes[static_cast<size_t>(M.Info.Finish)].Name) : C->OwnFinishes.end();
+			const bool bFinish = !M.bBareHead && M.Info.Finish >= 0 && static_cast<size_t>(M.Info.Finish) < Self.Finishes.size();
+			const auto Mine = bFinish ? C->OwnFinishes.find(Self.Finishes[static_cast<size_t>(M.Info.Finish)].Name) : C->OwnFinishes.end();
 			if (M.bBareHead) O.Kit |= C->Bare;
 			else if (bFinish && Mine == C->OwnFinishes.end()) O.Finish = M.Info.Finish;
 			else if (C->Bare && U(121) < static_cast<float>(C->CapShare)) O.Kit |= C->Bare;
@@ -2946,7 +3254,7 @@ namespace LandMen
 			O.Tone[0] = Light * (1.f + Warm);
 			O.Tone[1] = Light;
 			O.Tone[2] = Light * (1.f - Warm);
-			const Vec3 Tn = O.Face >= 0 && static_cast<size_t>(O.Face) < M.S->Faces.size() ? M.S->Faces[static_cast<size_t>(O.Face)].Tone : Vec3 { 1.f, 1.f, 1.f };
+			const Vec3 Tn = O.Face >= 0 && static_cast<size_t>(O.Face) < Self.Faces.size() ? Self.Faces[static_cast<size_t>(O.Face)].Tone : Vec3 { 1.f, 1.f, 1.f };
 			const float Tan = 1.f + 0.03f * G(191);
 			O.Skin[0] = Tn.X * Tan;
 			O.Skin[1] = Tn.Y * Tan;
@@ -2956,12 +3264,48 @@ namespace LandMen
 			M.Lean = (0.6f + 2.6f * G(201) + 2.2f * Pack) * 0.01745f;
 			M.Tilt = 1.3f * G(211) * 0.01745f;
 			M.HeadHang = (2.5f * G(221) - 1.5f) * 0.01745f;
-			// His set.
+			// His set; and his gore twin's beside it from the start, so nothing has to be made when a shell hits him.
 			const ArmyColours* Row = M.Fresh ? M.Fresh : M.Colours;
-			const auto Key = std::make_pair(M.S, Row);
+			const int Own = ClothSetOf(&Self, Row, -1);
+			M.ClothKey = Own;
+			if (M.bGore) M.ClothKey = ClothSetOf(M.S, Row, Own);
+			else if (const auto Twin = Gores.find(M.Info.FileArmy); bGore && Twin != Gores.end() && Twin->second && Twin->second->Dressed) ClothSetOf(Twin->second.get(), Row, Own);
+			for (const Cloth::Limb& Limb : C->Limbs) O.Kit |= Limb.Whole;
+		}
+
+		/** The number of the set of a dressed file and an army's colours, made where there is none; Heads: whose heads it
+		 * wears, -1 its own. */
+		int ClothSetOf(const Soldier* S, const ArmyColours* Row, int Heads)
+		{
+			const auto Key = std::make_pair(S, Row);
 			const auto Found = std::find(ClothSets.begin(), ClothSets.end(), Key);
-			M.ClothKey = static_cast<int>(Found - ClothSets.begin());
-			if (Found == ClothSets.end()) ClothSets.push_back(Key);
+			const int Set = static_cast<int>(Found - ClothSets.begin());
+			if (Found == ClothSets.end())
+			{
+				ClothSets.push_back(Key);
+				ClothHeads.push_back(Heads < 0 ? Set : Heads);
+			}
+			return Set;
+		}
+
+		/** A dressed man whose arm or leg a shell takes (his gore twin's fall): the sleeve or trouser leg torn from the
+		 * moment its bone has left the joint its parent holds (more than a centimetre: Soldier::Cut), whole till then. */
+		static void Tear(Man& M)
+		{
+			for (const Cloth::Limb& Limb : M.S->Dressed->Limbs)
+			{
+				uint32_t All = Limb.Whole, Now = Limb.Whole;
+				for (const auto& [Bone, Bit] : Limb.Off)
+				{
+					All |= Bit;
+					if (Now != Limb.Whole) continue;
+					const struct Bone& B = M.S->Bones[static_cast<size_t>(Bone)];
+					const Vec3 A = M.Model[Bone].Point(B.Head), Q = M.Model[B.Parent].Point(B.Head);
+					const float Dx = A.X - Q.X, Dy = A.Y - Q.Y, Dz = A.Z - Q.Z;
+					if (Dx * Dx + Dy * Dy + Dz * Dz > 1e-4f) Now = Bit;
+				}
+				M.Own.Kit = (M.Own.Kit & ~All) | Now;
+			}
 		}
 
 		void AttachBank(Man& M)
@@ -3224,7 +3568,7 @@ namespace LandMen
 				const FaceRest& R = *M.FaceAt[L];
 				for (const int P : *M.FaceMoved[L])
 				{
-					SkinPoint(static_cast<size_t>(P), R.At.data(), R.Facing.data(), Me.Part.data(), Me.Part2.data(), Me.W2.data(), M.Frames,
+					SkinPoint(static_cast<size_t>(P), R.At.data(), R.Facing.data(), Me.Part.data(), Me.Part2.data(), Me.W2.data(), FramesOf(M),
 						OutAt, OutFacing);
 				}
 			}
@@ -3357,6 +3701,22 @@ namespace LandMen
 				St.Cl = Cl;
 			};
 			const bool bGunner = S.Weapon == "lmg";
+			if (Serves >= 3)
+			{
+				// (release 2's "crewhands": his hands are put to his work after his bones are posed (SetWork), so he only needs
+				// to lie or kneel there with his rifle on his back: a file with no kneeling of that kind lays it down)
+				if (Pose == "fire" || Pose == "deployed" || Pose == "wait")
+				{
+					if (Serves == 3) Use("fire_prone", Stance::Hold, Prone);
+					else if (S.ClipIndex("splice_kneel") >= 0) Use("splice_kneel", Stance::Loop, Kneel);
+					else Use("fire_kneel", Stance::Hold, Kneel);
+					St.bRifleDown = !S.bSlung;
+					St.bHands = true;
+					if (St.Clip >= 0) return St;
+					St.bHands = false;
+				}
+				Serves -= 2;
+			}
 			if (Serves != 0 && Pose == "wait" && (Role == "hmg" || Role == "mortar"))
 			{
 				// (release 2's "teamguns": set down a moment, he is at his weapon still, as deployed, not kneeling apart
@@ -4509,6 +4869,7 @@ namespace LandMen
 			}
 			while (M.RiseN < Tr.Rises.size() && Now >= Tr.Rises[M.RiseN].Rose) ++M.RiseN;
 			M.HurtShown = M.FallClip = -1;
+			M.bWorks = false;
 			M.Info.bHurt = false;
 			M.Info.FallClip.clear();
 			M.Info.FallKind.clear();
@@ -4603,21 +4964,44 @@ namespace LandMen
 			}
 		}
 
+		/** The ground's height alone. */
+		float HeightOf(double X, double Y) const { return !GroundAt ? 0.f : HeightAt ? HeightAt(X, Y) : GroundAt(X, Y).Height; }
+		/** A man's bones on the field: his World over his Model, made now where they are owed (SetSpare). */
+		static const Xform* FramesOf(const Man& M)
+		{
+			if (M.bFramesOwed)
+			{
+				const size_t NB = M.S->Bones.size();
+				for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+				M.bFramesOwed = false;
+			}
+			return M.Frames;
+		}
+		/** One bone of them, the others left as they are. */
+		static Xform FrameOf(const Man& M, int B) { return M.bFramesOwed ? Compose(M.World, M.Model[B]) : M.Frames[B]; }
+		/** His World or his Model moved on: his bones laid on the field now, or owed (SetSpare). */
+		void LayFrames(Man& M) const
+		{
+			M.bFramesOwed = true;
+			if (!bSpare) FramesOf(M);
+		}
+
 		void PointOf(const Man& M, int SocketIx, int BoneIx, bool bRifle, Vec3& OutAt, Vec3& OutDir) const
 		{
 			const Soldier& S = *M.S;
 			if (SocketIx >= 0)
 			{
 				const Socket& So = S.Sockets[static_cast<size_t>(SocketIx)];
-				OutAt = M.Frames[So.Bone].Point(So.At);
-				OutDir = Unit(M.Frames[So.Bone].Turn(So.Facing));
+				const Xform Fr = FrameOf(M, So.Bone);
+				OutAt = Fr.Point(So.At);
+				OutDir = Unit(Fr.Turn(So.Facing));
 				return;
 			}
 			int B = BoneIx;
 			if (B < 0 && bRifle) B = S.WeaponBone();
 			if (B >= 0)
 			{
-				OutAt = M.Frames[B].Point(S.Bones[static_cast<size_t>(B)].Head);
+				OutAt = FrameOf(M, B).Point(S.Bones[static_cast<size_t>(B)].Head);
 				OutDir = Unit(M.World.Turn({ 1.f, 0.f, 0.f }));
 				return;
 			}
@@ -4703,6 +5087,7 @@ namespace LandMen
 			}
 			BoneFrames(S, M.Now, M.Model);
 			if (M.bDressed || M.bShaped) Bear(M, Now);
+			if (M.bDressed && M.bGore) Tear(M);
 			++M.PoseNo;
 			M.Held = 1;
 			M.World = R.Seat;
@@ -4711,6 +5096,7 @@ namespace LandMen
 			M.bGunAway = bStowed;
 			if (M.bDressed) M.Own.Kit = bStowed ? M.Own.Kit & ~S.Dressed->Gun : M.Own.Kit | S.Dressed->Gun;
 			const size_t NB = S.Bones.size();
+			M.bFramesOwed = false; // (a rider's are always made here: his stowed gun's are no longer his World over his Model)
 			for (size_t B = 0; B < NB; ++B)
 			{
 				M.Frames[B] = Compose(M.World, M.Model[B]);
@@ -4882,6 +5268,16 @@ namespace LandMen
 					}
 					M.X += M.OffX;
 					M.Y += M.OffY;
+				}
+				M.RuleX = M.X;
+				M.RuleY = M.Y;
+				M.RuleF = M.F;
+				if (M.bWorks && !M.Info.bHurt)
+				{
+					// (a step from there, to where his work is: he is hit and falls where he is drawn)
+					M.X += M.Do.OffX;
+					M.Y += M.Do.OffY;
+					M.F += M.Do.Turn;
 				}
 			}
 			if (M.State == Man::Alive && !M.Info.bHurt && M.Info.Dead >= 0.0 && Now >= M.Info.Dead)
@@ -5183,10 +5579,14 @@ namespace LandMen
 			if (BankK >= 0)
 			{
 				// (banked: his bones are the bake's, as it was framed; nothing lowered or dropped out there)
-				const Bank& Bk = *M.Banked;
-				M.Now = Bk.Poses[static_cast<size_t>(BankK)];
-				const Xform* From = &Bk.Model[static_cast<size_t>(BankK) * static_cast<size_t>(Bk.Bones)];
-				std::copy(From, From + Bk.Bones, M.Model);
+				// (still in the same pose, he has it already: every other pose he is given sets BankK away from it)
+				if (!bSpare || !bSameBank)
+				{
+					const Bank& Bk = *M.Banked;
+					M.Now = Bk.Poses[static_cast<size_t>(BankK)];
+					const Xform* From = &Bk.Model[static_cast<size_t>(BankK) * static_cast<size_t>(Bk.Bones)];
+					std::copy(From, From + Bk.Bones, M.Model);
+				}
 			}
 			else if (!bHeld)
 			{
@@ -5195,6 +5595,7 @@ namespace LandMen
 				if (RifleDown > 0.f) LowerRifle(M, M.Model, std::min(1.f, RifleDown), M.State == Man::Alive ? 0.035f : 0.02f);
 				if (HeadDrop > 0.f) DropHead(M, M.Model, HeadDrop);
 				if (M.bDressed || M.bShaped) Bear(M, Now);
+				if (M.bDressed && M.bGore) Tear(M);
 				++M.PoseNo;
 				M.Held = bThrift ? EveryOf(M) : 1;
 			}
@@ -5222,7 +5623,7 @@ namespace LandMen
 					Pl.Facing = Seat.Facing;
 					Pl.Lie = 0.f;
 					Pl.Pivot = Vec3();
-					const float Under = GroundAt ? GroundAt(Pl.X, Pl.Y).Height : 0.f;
+					const float Under = HeightOf(Pl.X, Pl.Y);
 					Pl.Lift = static_cast<float>((bSits ? Seat.Z : Seat.Floor) - static_cast<double>(Under));
 					bSeated = true;
 				}
@@ -5230,10 +5631,10 @@ namespace LandMen
 			M.bUnderCanvas = !bSeated && M.State == Man::Alive && M.Shown >= 0 && static_cast<size_t>(M.Shown) < M.Stances.size()
 				&& M.Stances[static_cast<size_t>(M.Shown)].bUnderCanvas;
 			M.Place = Pl;
-			M.World = WorldOf(Pl, GroundAt, &M.Footing);
+			M.World = bSpare ? WorldBy(Pl, GroundAt, &M.Footing, &HeightAt, &M.Stood, GroundNo) : WorldOf(Pl, GroundAt, &M.Footing);
 			M.bFooting = true;
-			const size_t NB = S.Bones.size();
-			for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+			if (M.bWorks && HandsPut && !bHeld && BankK < 0) WorkHands(M, Now);
+			LayFrames(M);
 			if (!bQuiet) ShotEvents(M, M.Last, Now, Out);
 			else
 			{
@@ -5253,16 +5654,47 @@ namespace LandMen
 				M.Place = R;
 				M.World = WorldOf(R, GroundAt, &M.Footing);
 				M.bFooting = true;
-				for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+				LayFrames(M);
 				M.State = Man::Rest;
 				M.Info.Rested = Now;
 			}
 			if (!bSameBank && !bHeld) ++M.Stamp;
 		}
 
+		/** In a stance whose hands are free for their work (Stance::bHands), and down in it. */
+		bool HandsAreFree(const Man& M) const
+		{
+			if (M.Shown < 0 || M.Shown >= static_cast<int>(M.Stances.size()) || !M.Stances[static_cast<size_t>(M.Shown)].bHands) return false;
+			return M.Queue.empty() && M.Cur.How != Segment::Once && (!M.bPrev || M.Prev.Clip == M.Cur.Clip || (Clock - M.Cur.Start) * Life > 0.6 * static_cast<double>(M.Cur.BlendIn));
+		}
+
+		/** His hands put to his work (SetWork); a man hit lets go of it over the first moment of his fall. */
+		void WorkHands(Man& M, double Now) const
+		{
+			if (M.State == Man::Alive)
+			{
+				if (!M.Info.bHurt) HandsPut(*M.S, M.Model, M.World, M.Do);
+				return;
+			}
+			const float Keep = M.State == Man::Rest ? 0.f : 1.f - Smooth(static_cast<float>((Now - M.FallAt) * Life / 0.18));
+			if (Keep <= 0.f)
+			{
+				M.bWorks = false;
+				return;
+			}
+			Work Lets = M.Do;
+			Lets.Left.W *= Keep;
+			Lets.Right.W *= Keep;
+			Lets.LookW *= Keep;
+			Lets.Bow *= Keep;
+			Lets.Sling *= Keep;
+			HandsPut(*M.S, M.Model, M.World, Lets);
+		}
+
 		/** One man back to the start of the battle (a man new to a live battle starts there too). */
 		void ResetMan(Man& M)
 		{
+			M.bWorks = false;
 			if (M.RiseN > 0)
 			{
 				// (his first fall again)
@@ -5412,6 +5844,7 @@ namespace LandMen
 
 		void ToTwin(Man& M, const Soldier* Twin)
 		{
+			FramesOf(M); // (his bones on the field are his own file's: made while he has it)
 			M.OwnS = M.S;
 			M.S = Twin;
 			M.bGore = true;
@@ -5422,6 +5855,7 @@ namespace LandMen
 		void FromTwin(Man& M)
 		{
 			if (!M.OwnS) return;
+			FramesOf(M);
 			M.S = M.OwnS;
 			M.OwnS = nullptr;
 			M.bGore = false;
@@ -6432,7 +6866,7 @@ namespace LandMen
 			return;
 		}
 		Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
-		const uint8_t Now = static_cast<uint8_t>(How < 0 ? 0 : How > 2 ? 2 : How);
+		const uint8_t Now = static_cast<uint8_t>(How < 0 ? 0 : How > 4 ? 4 : How);
 		if (Mn.Serves == Now)
 		{
 			return;
@@ -6447,8 +6881,46 @@ namespace LandMen
 		Mn.ChCursor = 0;
 		Inner->MakeStances(Mn);
 	}
+	void Crowd::SetHands(HandsFn Put) { Inner->HandsPut = std::move(Put); }
+	void Crowd::SetWork(int Man, const Work& Do)
+	{
+		if (!Able(Man)) return;
+		Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		Mn.Do = Do;
+		Mn.bWorks = true;
+	}
+	void Crowd::EndWork(int Man)
+	{
+		if (Able(Man)) Inner->Men[static_cast<size_t>(Man)].bWorks = false;
+	}
+	bool Crowd::Able(int Man) const
+	{
+		if (Man < 0 || Man >= Count()) return false;
+		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		return !Mn.bRider && Mn.State == Impl::Man::Alive && !Mn.Info.bHurt;
+	}
+	bool Crowd::HandsFree(int Man) const
+	{
+		if (!Able(Man)) return false;
+		return Inner->HandsAreFree(Inner->Men[static_cast<size_t>(Man)]);
+	}
+	bool Crowd::RulesPlaceOf(int Man, double& OutX, double& OutY, float& OutFacing) const
+	{
+		if (Man < 0 || Man >= Count()) return false;
+		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		OutX = Mn.RuleX;
+		OutY = Mn.RuleY;
+		OutFacing = Mn.RuleF;
+		return true;
+	}
 	void Crowd::SetThrift(bool bOn) { Inner->bThrift = bOn; }
 	void Crowd::SetRun(RunFn Run) { Inner->Run = std::move(Run); }
+	void Crowd::SetGroundNo(uint64_t No) { Inner->GroundNo = No; }
+	void Crowd::SetSpare(bool bOn, HeightFn HeightAt)
+	{
+		Inner->bSpare = bOn;
+		Inner->HeightAt = bOn ? std::move(HeightAt) : HeightFn();
+	}
 	void Crowd::SetLife(double LifePerBattleSecond) { Inner->Life = std::clamp(LifePerBattleSecond, 0.25, 4.0); }
 	void Crowd::SetRunStyles(bool bOn) { Inner->bRunStyles = bOn; }
 	void Crowd::SetCloth(bool bOn)
@@ -6457,6 +6929,7 @@ namespace LandMen
 		if (I.bCloth == bOn) return;
 		I.bCloth = bOn;
 		I.ClothSets.clear();
+		I.ClothHeads.clear();
 		for (Impl::Man& Mn : I.Men)
 		{
 			if (!Mn.S) continue;
@@ -6474,6 +6947,10 @@ namespace LandMen
 	const Soldier* Crowd::ClothSetFile(int Set) const
 	{
 		return Set >= 0 && Set < ClothSets() ? Inner->ClothSets[static_cast<size_t>(Set)].first : nullptr;
+	}
+	int Crowd::ClothHeadSet(int Set) const
+	{
+		return Set >= 0 && Set < ClothSets() ? Inner->ClothHeads[static_cast<size_t>(Set)] : Set;
 	}
 	uint32_t Crowd::ClothPaint(int Set, int Paint) const
 	{
@@ -6559,10 +7036,11 @@ namespace LandMen
 				continue;
 			}
 			const size_t NB = M.S->Bones.size();
+			const Xform* Lies = Impl::FramesOf(M);
 			bool bOn = false;
 			for (size_t B = 0; B < NB && !bOn; ++B)
 			{
-				const double Bx = M.Frames[B].T[0] - X, By = M.Frames[B].T[1] - Y;
+				const double Bx = Lies[B].T[0] - X, By = Lies[B].T[1] - Y;
 				bOn = Bx * Bx + By * By <= Close * Close;
 			}
 			if (!bOn)
@@ -6571,7 +7049,7 @@ namespace LandMen
 			}
 			M.World = WorldOf(M.Place, Inner->GroundAt, &M.Footing);
 			M.bFooting = true;
-			for (size_t B = 0; B < NB; ++B) M.Frames[B] = Compose(M.World, M.Model[B]);
+			Inner->LayFrames(M);
 			for (int L = 0; L < LodCount; ++L) M.bSkinned[L] = false;
 			++M.Stamp;
 			++Laid;
@@ -6581,7 +7059,8 @@ namespace LandMen
 	uint32_t Crowd::Stamp(int Man) const { return Inner->Men[static_cast<size_t>(Man)].Stamp; }
 	Lod Crowd::LodOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].L; }
 	float Crowd::SeenDistance(int Man) const { return Inner->Men[static_cast<size_t>(Man)].EyeD; }
-	const Xform* Crowd::FramesOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].Frames; }
+	const Xform* Crowd::FramesOf(int Man) const { return Impl::FramesOf(Inner->Men[static_cast<size_t>(Man)]); }
+	Xform Crowd::BoneFrame(int Man, int Bone) const { return Impl::FrameOf(Inner->Men[static_cast<size_t>(Man)], Bone); }
 	const Soldier* Crowd::SoldierOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].S; }
 
 	bool Crowd::ReadPoseBank(const std::string& Text, std::string& OutError)
@@ -6798,7 +7277,7 @@ namespace LandMen
 		const Show Sh = BankShow(Man);
 		if (Sh.A < 0 || Mn.State == Impl::Man::Rest)
 		{
-			Out = Mn.Frames[Hb];
+			Out = Impl::FrameOf(Mn, Hb);
 			return true;
 		}
 		// (between the two poses' head frames as the body goes between them: the turn lerped and made square again)
@@ -6949,7 +7428,7 @@ namespace LandMen
 		else
 		{
 			const FaceRest& R = *Mn.FaceAt[L];
-			SkinMesh(V.M, Mn.Frames, At, Fa, R.At.data(), R.Facing.data());
+			SkinMesh(V.M, Impl::FramesOf(Mn), At, Fa, R.At.data(), R.Facing.data());
 		}
 		if (Mn.bGore && !Mn.S->Joins[L].Point.empty())
 		{
@@ -6962,7 +7441,7 @@ namespace LandMen
 			{
 				const int B = Tw.Cuts[K].BoneIx;
 				const Vec3 Head = Tw.Bones[static_cast<size_t>(B)].Head;
-				const Vec3 A = Mn.Frames[B].Point(Head), Q = Mn.Frames[Tw.Bones[static_cast<size_t>(B)].Parent].Point(Head);
+				const Vec3 A = Impl::FramesOf(Mn)[B].Point(Head), Q = Impl::FramesOf(Mn)[Tw.Bones[static_cast<size_t>(B)].Parent].Point(Head);
 				const float Dx = A.X - Q.X, Dy = A.Y - Q.Y, Dz = A.Z - Q.Z;
 				if (Dx * Dx + Dy * Dy + Dz * Dz > 1e-4f) Off |= 1u << K;
 			}
@@ -6974,10 +7453,10 @@ namespace LandMen
 				const int P = V.ToCompact[Jn.Point[K]];
 				if (P < 0) continue;
 				const size_t O = static_cast<size_t>(P) * 3;
-				SkinPoint(0, R.At.data() + O, R.Facing.data() + O, &Jn.Part[K], &Jn.Part2[K], &Jn.W2[K], Mn.Frames, At + O, Fa ? Fa + O : nullptr);
+				SkinPoint(0, R.At.data() + O, R.Facing.data() + O, &Jn.Part[K], &Jn.Part2[K], &Jn.W2[K], Impl::FramesOf(Mn), At + O, Fa ? Fa + O : nullptr);
 			}
 		}
-		if (Fi) SkinMesh(Fi->Lods[L], Mn.Frames, At + static_cast<size_t>(Body) * 3, Fa ? Fa + static_cast<size_t>(Body) * 3 : nullptr);
+		if (Fi) SkinMesh(Fi->Lods[L], Impl::FramesOf(Mn), At + static_cast<size_t>(Body) * 3, Fa ? Fa + static_cast<size_t>(Body) * 3 : nullptr);
 		if (bRest)
 		{
 			// A body is laid on the ground once: where the fall left a part of him a little under the ground's face (the
@@ -6988,7 +7467,7 @@ namespace LandMen
 				for (int P = 0; P < Total; ++P)
 				{
 					float* Pt = At + static_cast<size_t>(P) * 3;
-					const float G = I.GroundAt(Pt[0], Pt[1]).Height + 0.004f;
+					const float G = I.HeightOf(Pt[0], Pt[1]) + 0.004f;
 					if (Pt[2] < G) Pt[2] = G;
 				}
 			}
@@ -7020,7 +7499,7 @@ namespace LandMen
 		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
 		OutX = Mn.X;
 		OutY = Mn.Y;
-		OutZ = Mn.bRider ? static_cast<double>(Mn.World.T[2]) : Inner->GroundAt ? Inner->GroundAt(Mn.X, Mn.Y).Height : 0.0;
+		OutZ = Mn.bRider ? static_cast<double>(Mn.World.T[2]) : static_cast<double>(Inner->HeightOf(Mn.X, Mn.Y));
 		OutFacing = Mn.F;
 		return true;
 	}

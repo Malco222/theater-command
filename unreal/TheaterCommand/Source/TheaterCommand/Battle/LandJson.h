@@ -44,6 +44,10 @@ namespace LandJson
 		std::string Str(const char* Default) const { return Kind == Type::String ? Text : std::string(Default); }
 	};
 
+	/** One number at P, by the very reader Parse reads every number with (the same double, to the bit), P left past it.
+	 * False when no number begins there (a minus or a digit) or it is cut short. For readers that take a text as it
+	 * goes and must come to what the tree would have held (LandFeed::AppendDelta's quick way). */
+	bool ReadNumber(const char*& P, const char* End, double& Out);
 	/** Reads JSON text; false (and why, with where) on a fault. */
 	bool Parse(const std::string& Source, Json& OutValue, std::string& OutError);
 	/** Reads a whole file as text; false if it cannot be opened. */

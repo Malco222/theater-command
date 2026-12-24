@@ -784,12 +784,20 @@ export function techView(g: Game, nat: string): TechView | null {
   };
 }
 
-/** True when the player has a research team with nothing to do and something it could begin. */
+/** How many of a country's research teams have nothing to do and something they could begin (the secret service's own team counted). */
 export function idleTeams(g: Game, nat: string): number {
   const s = techOf(g, nat);
   if (!s || !g.nations[nat].alive) return 0;
-  const free = Math.max(0, teamsOf(g, nat) - teamWork(s).length), spare = Math.max(0, spyTeamsOf(g, nat) - spyWork(s).length);
-  return (free > 0 && staffPick(g, nat) ? free : 0) + (spare > 0 && staffPick(g, nat, g.turn, true) ? spare : 0);
+  const free = Math.max(0, teamsOf(g, nat) - teamWork(s).length);
+  return (free > 0 && staffPick(g, nat) ? free : 0) + idleSpyTeams(g, nat);
+}
+
+/** How many of those are the secret service's own, which work the Intelligence branch alone. */
+export function idleSpyTeams(g: Game, nat: string): number {
+  const s = techOf(g, nat);
+  if (!s || !g.nations[nat].alive) return 0;
+  const spare = Math.max(0, spyTeamsOf(g, nat) - spyWork(s).length);
+  return spare > 0 && staffPick(g, nat, g.turn, true) ? spare : 0;
 }
 
 /** For a battle ticket: what the tree has added to these branches, nation by nation. */

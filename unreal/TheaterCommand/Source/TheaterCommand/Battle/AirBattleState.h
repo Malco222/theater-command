@@ -1,11 +1,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirCityFire.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGrit.h"
+#include "Battle/AirHold.h"
+#include "Battle/AirLookBack.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
+#include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/FreeEye.h"
@@ -27,6 +32,10 @@ struct FAirBattleState
 
 	AirFeed::Sky Board;
 	AirShow::Show Show;
+	/** The picture of an engine dying (the picture run's "10b-engine-dies", Battle/AirDiesShot.h): every aircraft's
+	 * engines as the run last saw them, and the bomber it found. */
+	AirDiesShot::Watch DiesWatch;
+	AirDiesShot::Found DiesOf;
 	AirDesk::Desk Desk;
 	AirDesk::Clock Clock;
 	AirDesk::Words Words;
@@ -120,6 +129,47 @@ struct FAirBattleState
 	bool bBombEye = false;
 	AirDesk::BombEye BombEye;
 	std::vector<int> BombEyeHand; // (the groups in his hand as the watch's eye was last on: a pick since gives it up)
+	/** (Release 2) The Battle rules card's "The city burns after the bombs" (FLandLive's rule "flyCityBurns"), read once as
+	 * the battle opens: the raid's fires, how many are lit, and the last look back at them (AirBattleCity.cpp). Off,
+	 * nothing of it runs. */
+	bool bCityBurns = false;
+	AirCityFire::City City;
+	size_t CityLit = 0;
+	AirLookBack LookBack;
+	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
+	FVector LookAsked = FVector::ZeroVector;
+	std::vector<int> LookHand;
+	/** (Release 2) The Battle rules card's "The attacks on ships, filmed" (FLandLive's rule "flyShipFilm"), read once as
+	 * the battle opens: the shots, how long his hand has been off the camera, and the torpedoes' tracks: how many have been
+	 * taken up, and those not yet run out (AirBattleShipFilm.cpp). Off, nothing of it runs. */
+	bool bShipFilm = false;
+	AirShipFilm ShipFilm;
+	double FilmQuiet = 0.0;
+	FVector FilmAsked = FVector::ZeroVector;
+	std::vector<int> FilmHand;
+	AirTorpedoTracks Torpedoes;
+	size_t TracksLaid = 0;
+	std::vector<size_t> TracksOn;
+	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
+	 * metres). */
+	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const
+	{
+		const double Middle = 0.5 * (Sky.Base + Sky.Top);
+		if (Sky.DeckTop <= 0.0 || (From.Z - Middle) * (To.Z - Middle) >= 0.0)
+		{
+			return true;
+		}
+		const AirShow::Vec Cross = From + (To - From) * ((From.Z - Middle) / (From.Z - To.Z));
+		return Sky.DeckAt(Cross.X, Cross.Y) <= 0.0;
+	}
+	/** (Release 2) The Battle rules card's "The camera keeps to the fight" (FLandLive's rule "flyHoldFight"), read once as
+	 * the battle opens: what the strategy camera holds with nothing chosen, the aircraft as it hands them to Over, and how
+	 * long his hand has been off the camera (AirBattleHold.cpp). Off, nothing of it runs. */
+	bool bHoldFight = false;
+	AirHold Hold;
+	std::vector<AirShow::PlaneOut> HoldSeen;
+	double HoldQuiet = 0.0;
+	FVector HoldAsked = FVector::ZeroVector;
 	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
 	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
 	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"
@@ -150,6 +200,7 @@ struct FAirBattleState
 	bool bFlying = false;
 	bool bFlyTried = false;     // looked for once, when the battle's first groups stand
 	double FlyT = 0.0;
+	double FlyWaited = 0.0;     // real seconds the target's shot has stood for the take-off's field (Flyover::Clock)
 	double GlideT = -1.0;       // real seconds into the glide; -1 before it
 	double GlideLong = 2.5;     // 0.8 when a click or a key cut the shots short
 	double FlyBars = 0.0;
@@ -175,6 +226,9 @@ struct FAirBattleState
 	int B17NewOn = -1;
 	/** The Battle rules card's "Wings and tails that tear off" (rule "flyTornOff"), read with it: 1 only with the new B-17 on. */
 	int TornOffOn = -1;
+	/** "Wreckage cut from the aircraft" (flyRealWreck, 23 December 2026): what falls off any other aircraft is her own wing, tail,
+	 * body and torn skin (AirBattleWreck.inl): 0 off (a flat box a piece, as before), 1 on. */
+	int RealWreckOn = -1;
 
 	/** The Battle rules card's "Painted aircraft" (rule "flyPlaneSkins"): painted sheets and clear glass for any other aircraft
 	 * that has them (AirBattleSkins.inl, Battle/AirHullKinds.h; read with it, AAirBattle::PlaneSkinsRead): 0 off (every one of them in its file's own paint, as before), 1 on. */
@@ -238,6 +292,9 @@ struct FAirBattleState
 	 * nothing stale: a key that trails no longer is stopped once. VapourEngines: each model's engines in its own frame
 	 * (AirShow::ShapeOf), asked once a battle (its B-17 follows the row b17Fine, read as the battle began). */
 	int VapourOn = -1;
+	/** GroundFireOn, the row "flyGroundFire": the ground kit's fires (a burning city, a ship's deck, burning oil) from the
+	 * sea battles' filmed sheet (FBattleEffects::SetFilm, M_SeaFire); a build without that sheet burns as before. */
+	int GroundFireOn = -1;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
@@ -330,6 +387,9 @@ struct FAirBattleState
 	int Watch = -1;
 	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
 	bool bClimbShot = false;
+	/** "An airfield under the take-off" (flyHomeField, 23 December 2026): the scramble's field built under that shot, with
+	 * the sun let through the deck to it (AirBattleHome.cpp). */
+	bool bHomeField = false;
 	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
 	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
 	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and

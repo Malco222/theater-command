@@ -374,6 +374,18 @@ public:
 	FLessonDoor LessonDoor();
 	/** (Trap 1) Lays out the card that opens a war played from its first month as the month's card, for the reports page. */
 	bool OpenOpeningCard();
+	/**
+	 * (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with
+	 * nothing to decide".) The rules' side of RUN QUIET MONTHS. QuietBegin: a run begins, and from here each month's end
+	 * keeps what the next month is measured against. NeedsYou: whether the month now open needs him (bOutStop, with the
+	 * first reason in plain words), and whether the run has ended as many months as it may (bOutFull); false where the
+	 * rules cannot answer, and then the run stops rather than run on blind. QuietEnd: the run is over, for `Cause`
+	 * ("need", "most", "asked" or anything else), and the rules lay its one line on the month's card. None of the
+	 * three changes the war.
+	 */
+	bool QuietBegin();
+	bool NeedsYou(bool& bOutStop, bool& bOutFull, FString& OutWhy);
+	bool QuietEnd(const FString& Cause, FString& OutLine);
 
 	/** Fired whenever the picture of the war has changed. */
 	DECLARE_MULTICAST_DELEGATE(FOnViewChanged);
@@ -484,6 +496,20 @@ public:
 	 * month and the staged recording's text, empty where this month holds no scene for him (or the rules could not
 	 * say). Mark -1: from the war's first headline. Dropped, its Then unrun, where the war is begun or read in. */
 	void SubSceneAside(int32 Mark, TFunction<void(int32 NextMark, const FString& Recording)>&& Then);
+	/**
+	 * (Speed, tc.Speed.HandAhead; the campaign playtest of 24 December 2026 and the Mac's logs of the 23rd, where the
+	 * frame in which an army was taken in hand was 42 to 72 ms long, 15 to 20 of it these answers.) What the player's
+	 * army in a province will ask of the rules as it is taken in hand (whether it stands, where it can reach, what the
+	 * trains can do, what a gate keeps of it, the province's own orders), asked now on the rules' thread, beside the war.
+	 * They are questions, which change nothing in it, and their answers are kept as CallRules keeps a question's, so the
+	 * press that takes the army up finds them answered. Not an order: IsAnswering stays false and the table takes its
+	 * keys and presses meanwhile; anything else asked of the rules waits for it first, unless its answer is already kept
+	 * (CallRules), and whatever changes the war takes these answers before it forgets the kept ones, so none of them
+	 * outlives the war it was asked of. Never waited for here: nothing is asked while an order or a month's scene is
+	 * being answered, while a hand is being asked for, where this hand's reach is kept already, or with the switch,
+	 * tc.Speed.RulesAside or tc.Speed.RulesMemo off. Adjective: the nation's, as the tray's head names its army.
+	 */
+	void HandAhead(int32 RegionId, const FString& Adjective);
 	/** How many wars have been begun or read in since the game opened: a change says nothing kept of the last holds. */
 	int32 GetWarsBegun() const { return WarsBegun; }
 
@@ -507,7 +533,7 @@ private:
 	struct FAside;
 	/** The order on the rules' thread: Guess (there) says what the hand will ask next; Then (here) is given the answer, or nothing where the rules failed. */
 	void Order(const FString& Function, const FString& ArgumentsJson, bool bAside, TFunction<FHandNext(const TSharedPtr<FJsonObject>&)>&& Guess, TFunction<void(const TSharedPtr<FJsonObject>&)>&& Then);
-	/** Waits for an order still being answered, where there is one, and takes its picture of the war and the answers kept with it. Its Then is left for Deliver. */
+	/** Waits for an order still being answered, where there is one, and takes its picture of the war and the answers kept with it. Its Then is left for Deliver. (tc.Speed.HandAhead: and for a hand's questions being asked ahead, first.) */
 	void Settle();
 	/** A new war, or one read in: the order still being answered is taken, and its Then, which belongs to the old war, is dropped. */
 	void DropAside();
@@ -554,6 +580,20 @@ private:
 	TFuture<void> SceneAskRun;
 	/** Waits for the month's scene being asked for, where it is (the rules answer one thing at a time). */
 	void WaitSceneAsk();
+	/** (tc.Speed.HandAhead) A hand's questions being asked ahead on the rules' thread (HandAhead), and that thread's work. */
+	struct FHandAsk;
+	TSharedPtr<FHandAsk, ESPMode::ThreadSafe> HandAsk;
+	TFuture<void> HandAskRun;
+	/** The province a hand was last asked ahead for, and when: one whose answers could not be kept is not asked for again every frame. */
+	int32 HandAskRegion = INDEX_NONE;
+	double HandAskAt = 0.0;
+	/**
+	 * What was asked ahead for a hand is taken into the answers kept (RulesMemo), where it is in. bWait: waited for, where
+	 * it is still being asked. Called before anything that changes the war forgets the kept answers, so these go with them.
+	 */
+	void TakeHandAsk(bool bWait);
+	/** Settle's own work on an order and a month's scene, without the hand asked ahead: for CallRules, which waits for that only where it must ask the rules. */
+	void SettleOrder();
 	TFunction<void()> AsideThen;
 	/** The rules' last answers to the questions that change nothing, by question and what was asked: see CallRules. */
 	TMap<FString, FString> RulesMemo;

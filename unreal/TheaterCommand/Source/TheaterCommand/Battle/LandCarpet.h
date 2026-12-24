@@ -56,6 +56,13 @@ namespace LandCarpet
 		/** The box laid round the eye (as the old one: 45 m each way) and round what it looks at (25 m, when that is 40 m
 		 * or more from the eye: the long lens's men in the grass). */
 		static constexpr double EyeHalf = 45.0, LookHalf = 25.0, LookApart = 40.0;
+		/** The box round the eye as this battle lays it, metres each way: EyeHalf, or further for the slabs of grass and corn
+		 * (LandGrass::LaidTo), which are a few triangles each and melt into the field before its edge. Set before the first
+		 * Update. */
+		double EyeReach = EyeHalf;
+		/** With an EyeReach past EyeHalf: the kinds that stay in the old box (1 a kind; empty: none), the stones, ferns and
+		 * flowers that do not melt and would only be more to draw out there. */
+		std::vector<uint8_t> Close;
 		/** A square is let go only 8 m past where it is wanted, so an eye that sways at a square's edge does not make it
 		 * and drop it over and over. */
 		static constexpr double Keep = 8.0;
@@ -121,7 +128,7 @@ namespace LandCarpet
 			bool bAny = false;
 			for (const auto& [K, Sq] : Held)
 			{
-				if (Within(Sq.I, Sq.J, EyeX, EyeY, EyeHalf + Keep) || (bLook && Within(Sq.I, Sq.J, LookX, LookY, LookHalf + Keep)))
+				if (Within(Sq.I, Sq.J, EyeX, EyeY, EyeReach + Keep) || (bLook && Within(Sq.I, Sq.J, LookX, LookY, LookHalf + Keep)))
 				{
 					bAny = true;
 					break;
@@ -140,7 +147,7 @@ namespace LandCarpet
 			for (auto It = Held.begin(); It != Held.end();)
 			{
 				const Square& Sq = It->second;
-				if (Within(Sq.I, Sq.J, EyeX, EyeY, EyeHalf + Keep) || (bLook && Within(Sq.I, Sq.J, LookX, LookY, LookHalf + Keep)))
+				if (Within(Sq.I, Sq.J, EyeX, EyeY, EyeReach + Keep) || (bLook && Within(Sq.I, Sq.J, LookX, LookY, LookHalf + Keep)))
 				{
 					++It;
 					continue;
@@ -155,11 +162,13 @@ namespace LandCarpet
 				const double Near = Nearest(Sq.I, Sq.J, EyeX, EyeY);
 				const bool bReach = Crossed(Sq.LaidNear, Near);
 				const bool bMark = Sq.bMarked && Now - Sq.LaidAt >= MarkEvery;
-				if (!bReach && !bMark)
+				const bool bInner = Inner(Sq.I, Sq.J, EyeX, EyeY, bLook, LookX, LookY, Sq.bInner ? Keep : 0.0);
+				if (!bReach && !bMark && bInner == Sq.bInner)
 				{
 					continue;
 				}
 				Sq.LaidNear = Near;
+				Sq.bInner = bInner;
 				Sq.LaidAt = Now;
 				Sq.bMarked = false;
 				Relay(Sq, Out, T);
@@ -167,7 +176,7 @@ namespace LandCarpet
 			}
 			// The squares wanted and not held yet, nearest first.
 			Wanted.clear();
-			Want(EyeX, EyeY, EyeHalf);
+			Want(EyeX, EyeY, EyeReach);
 			if (bLook)
 			{
 				Want(LookX, LookY, LookHalf);
@@ -216,6 +225,7 @@ namespace LandCarpet
 					Sq.Copy[K] = CopyOf ? CopyOf(Sq.Things[K]) : -1;
 				}
 				Sq.LaidNear = Nearest(Sq.I, Sq.J, EyeX, EyeY);
+				Sq.bInner = Inner(Sq.I, Sq.J, EyeX, EyeY, bLook, LookX, LookY, 0.0);
 				Sq.LaidAt = Now;
 				Lay(Sq, Out, T);
 				++T.Made;
@@ -292,6 +302,7 @@ namespace LandCarpet
 			double LaidNear = 0.0;     // the square's nearest point to the eye when last laid
 			double LaidAt = 0.0;
 			bool bMarked = false;
+			bool bInner = true;        // in the old box round the eye or its mark when last laid (Close)
 		};
 		struct FreshOne
 		{
@@ -334,6 +345,18 @@ namespace LandCarpet
 		static bool Within(int I, int J, double X, double Y, double Half)
 		{
 			return (I + 1) * Side > X - Half && I * Side < X + Half && (J + 1) * Side > Y - Half && J * Side < Y + Half;
+		}
+
+		/** Whether a square is in the box of EyeHalf round the eye or of LookHalf round its mark, More metres wider for one
+		 * that was; always, where no kind is held to it. */
+		bool Inner(int I, int J, double EyeX, double EyeY, bool bLook, double LookX, double LookY, double More) const
+		{
+			return Close.empty() || EyeReach <= EyeHalf || Within(I, J, EyeX, EyeY, EyeHalf + More) || (bLook && Within(I, J, LookX, LookY, LookHalf + More));
+		}
+		/** Whether a kind is not laid in a square for how far off the square is: past the kind's reach, or out of the old box. */
+		bool TooFar(const Square& Sq, size_t Kind) const
+		{
+			return (Kind < Reach.size() && Sq.LaidNear >= Reach[Kind]) || (!Sq.bInner && Kind < Close.size() && Close[Kind] != 0);
 		}
 
 		void Want(double X, double Y, double Half)
@@ -459,7 +482,7 @@ namespace LandCarpet
 				return -1;
 			}
 			const size_t Kind = static_cast<size_t>(P.Kind);
-			if (Kind < Reach.size() && Sq.LaidNear >= Reach[Kind])
+			if (TooFar(Sq, Kind))
 			{
 				return -1; // (past where it is drawn: the sward's short grass, laid only near the eye)
 			}
@@ -540,7 +563,7 @@ namespace LandCarpet
 						else if (!bIn && Sq.Cleared[N])
 						{
 							Sq.Cleared[N] = 0;
-							if ((Kind < Reach.size() && Sq.LaidNear >= Reach[Kind]) || (Stands && !Stands(P)))
+							if (TooFar(Sq, Kind) || (Stands && !Stands(P)))
 							{
 								continue;
 							}

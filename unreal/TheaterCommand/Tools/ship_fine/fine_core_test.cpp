@@ -3,6 +3,7 @@
 // file a ship is drawn with, which form she is shown in, and how her turrets train and fire (Battle/ShipTurrets).
 // Tools/ship_fine/run.sh builds and runs it.  Usage: fine_core_test <Source/TheaterCommand> <Content/Models/Ships/Fine>
 #include "Battle/LandJson.h"
+#include "Battle/NavyKin.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipTurrets.h"
 
@@ -349,8 +350,62 @@ namespace
 			return Met;
 		};
 		Check(Times("ShipFineCore::Turned(Mesh, ") == 2, "her buffers and her halves both take their corners turned");
-		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 && Times("Mesh.Index.data()") == 0, "and nothing else hands them on as the file has them");
+		Check(Times("Mesh.Index[") == 1 && Times("GroupOf[static_cast<int32>(Mesh.Index[I])]") == 1 
+			&& Times("Mesh.Index.data()") == 1 && Times("ShipDecks::Of(Mesh.At.data(), Mesh.At.size() / 3, Mesh.Index.data(), Mesh.Index.size())") == 1,
+			"and nothing else hands them on as the file has them (but to the reading of her decks' heights, which has no sides)");
 		Check(Face.find("(Vertices[B] - Vertices[C]) ^ (Vertices[A] - Vertices[C])") != std::string::npos, "the older models' rule is the one this test holds her to");
+	}
+
+	/** The five navies' boats that stand on the plain boat's hull: which nation sails which, and that every place the battle
+	 *  measured off the plain boat (her men's, her deck gun's, her flag's, her periscopes') is where it was. */
+	void Boats(const std::filesystem::path& Folder)
+	{
+		const auto Has = [&Folder](const std::string& Name) { return std::filesystem::exists(Folder / (Name + ".json")); };
+		const auto PlainOnly = [](const std::string& Name) { return Name == "Submarine"; };
+		const auto BoatOf = [&Has](const char* Nation) { return ShipFineCore::NameFor("ss", Nation, 3 * 64 + 1, "Submarine", Has); };
+		static const char* const Sails[][2] = { { "UK", "UK" }, { "GBR", "UK" }, { "CAN", "UK" }, { "JPN", "JAP" }, { "JAP", "JAP" }, { "ITA", "ITA" }, { "FRA", "FRA" }, { "FFR", "FRA" }, { "SOV", "SOV" } };
+		for (const auto& Each : Sails)
+		{
+			Check(BoatOf(Each[0]) == std::string("Submarine_") + Each[1], std::string(Each[0]) + "'s boat is her own navy's (" + BoatOf(Each[0]) + ")");
+		}
+		for (const char* Nation : { "NLD", "NOR", "GRC", "POL", "SWE" })
+		{
+			Check(BoatOf(Nation) == "Submarine", std::string(Nation) + " sails the plain boat (" + BoatOf(Nation) + ")");
+		}
+		Check(ShipFineCore::NameFor("ss", "UK", 65, "Submarine", PlainOnly) == "Submarine", "without a file of her own a boat is the plain one");
+		Check(ShipFineCore::NameFor("ss", "UK", 65, "Submarine_USA", Has) == "Submarine_USA", "a boat whose older model is not the plain one keeps to it");
+
+		const auto Said = [&Folder](const std::string& Name)
+		{
+			std::string Text, Error;
+			LandJson::Json Out;
+			Check(LandJson::ReadFile((Folder / (Name + ".json")).string(), Text) && LandJson::Parse(Text, Out, Error), Name + " reads");
+			return Out;
+		};
+		const auto Apart = [](const LandJson::Json& A, const LandJson::Json& B)
+		{
+			const std::vector<double> P = LandJson::Numbers(A), Q = LandJson::Numbers(B);
+			double Most = P.size() == Q.size() && !P.empty() ? 0.0 : 1e9;
+			for (size_t K = 0; K < P.size() && K < Q.size(); ++K) Most = std::max(Most, std::fabs(P[K] - Q[K]));
+			return Most;
+		};
+		const LandJson::Json Plain = Said("Submarine");
+		for (const char* Navy : { "UK", "JAP", "ITA", "FRA", "SOV" })
+		{
+			const std::string Name = std::string("Submarine_") + Navy;
+			const LandJson::Json Hers = Said(Name);
+			Check(Hers["length"].Num() == Plain["length"].Num() && Hers["beam"].Num() == Plain["beam"].Num() && Apart(Hers["waterline"], Plain["waterline"]) < 1e-6, Name + ": the plain boat's length, beam and waterline");
+			const LandJson::Json &Gun = Hers["turrets"].Items.at(0), &Was = Plain["turrets"].Items.at(0);
+			Check(Hers["turrets"].Count() == 1 && Apart(Gun["pivot"], Was["pivot"]) < 1e-3 && Apart(Gun["guns"]["pivot"], Was["guns"]["pivot"]) < 1e-3 && Apart(Gun["limits"], Was["limits"]) < 1e-6, Name + ": her deck gun is where its crew stand");
+			Check(Hers["sockets"].Count() == Plain["sockets"].Count(), Name + ": as many places as the plain boat");
+			for (const LandJson::Json& Place : Plain["sockets"].Items)
+			{
+				const std::string Called = Place["name"].Str();
+				const auto Found = std::find_if(Hers["sockets"].Items.begin(), Hers["sockets"].Items.end(), [&Called](const LandJson::Json& One) { return One["name"].Str() == Called; });
+				// (her light gun stands on a platform of her own: the muzzle within a metre of the plain boat's)
+				Check(Found != Hers["sockets"].Items.end() && Apart((*Found)["at"], Place["at"]) < (Called == "aa.1" ? 1.0 : 1e-3), Name + ": " + Called + " is where the battle looks for it");
+			}
+		}
 	}
 
 	void Names(const std::filesystem::path& Folder)
@@ -369,6 +424,24 @@ namespace
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "Submarine_GER", Has) == "Submarine_GER" && ShipFineCore::NameFor("mv", "UK", 5, "Freighter", Has) == "Freighter", "a boat and a merchant keep their own names");
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "NoSuchBoat", Has).empty(), "and one without a finer file her older model");
 		Check(ShipFineCore::NameFor("bb", "JAP", 9 * 64, "", Has) == "Yamato" && ShipFineCore::NameFor("bb", "JPN", 9 * 64, "", Has) == "Yamato", "both ways of writing Japan's name");
+		// the dominions and India sail Britain's ships and Vichy and Free France France's, as the rules' own list of kin says
+		std::string Data;
+		Check(LandJson::ReadFile((Folder / "../../../../../../data/campaign/arsenal.json").string(), Data), "the rules' list of kin");
+		const size_t From = Data.find("\"kin\":"), Until = Data.find('}', From);
+		int Kin = 0;
+		for (size_t At = Data.find(": \"", From + 6); From != std::string::npos && At < Until; At = Data.find(": \"", At + 3))
+		{
+			const size_t End = Data.find('"', At + 3), Close = At - 1, Open = Data.rfind('"', Close - 1);
+			const std::string Hers = Data.substr(Open + 1, Close - Open - 1), Senior = Data.substr(At + 3, End - At - 3);
+			Check(NavyKin::ShipsOf(Hers) == Senior, Hers + " sails the ships of " + Senior);
+			for (const char* Class : { "bb", "ca", "dd", "cv" })
+			{
+				Check(ShipFineCore::NameFor(Class, Hers, 5 * 64, "", Has) == ShipFineCore::NameFor(Class, Senior, 5 * 64, "", Has), Hers + "'s " + Class + " is one of hers");
+			}
+			++Kin;
+		}
+		Check(Kin == 7 && ShipFineCore::NameFor("dd", "CAN", 64, "", Has) == "Destroyer_UK" && ShipFineCore::NameFor("bb", "FFR", 64, "", Has) == "Battleship_FRA", "all seven of them");
+		Check(ShipFineCore::NameFor("dd", "SWE", 64, "", Has) == "Destroyer" && ShipFineCore::NameFor("ca", "POL", 64, "", Has) == "Cruiser", "a navy with no ships of its own gets the plain ones");
 		// a division is of one class, and both classes are met; Japan's carriers are told apart within one
 		std::map<std::string, int> Met, Decks;
 		for (int Piece = 1; Piece < 60; ++Piece)
@@ -578,6 +651,7 @@ int main(int Many, char** Given)
 	PaintLists(Given[1]);
 	Corners(Given[1]);
 	Names(Given[2]);
+	Boats(Given[2]);
 	Forms();
 	Turrets();
 	std::printf("fine ships: %d checks, %d failed\n", Checks, Failed);

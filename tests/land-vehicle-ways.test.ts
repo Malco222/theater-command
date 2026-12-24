@@ -135,6 +135,25 @@ describe("vehicles' ways: through the gaps in the hedges and over the bridges (G
     }
   });
 
+  it('never pulls a tank into the river after a block that went on without her where no bridge stands', () => {
+    // (Vinnitsa, June 1944, its one bridge blown: her block 340 m off on the far bank and still going, and at the ring
+    // round it she was drawn after it, half a metre a step, 4 s in the water)
+    const L = livePiece('prokhorovka-1943', 14, ROWS as never), f = L.sim.field, r0 = Math.floor(f.rows / 2), y0 = r0 * f.cell;
+    f.ground.fill(GROUNDS.indexOf('open'));
+    for (let c = 0; c < f.cols; c++) f.ground[r0 * f.cols + c] = GROUNDS.indexOf(c === 20 ? 'blown' : 'water');
+    expect(L.decks([{ ax: 20.5 * f.cell, ay: y0, bx: 20.5 * f.cell, by: y0 + f.cell, half: 3, blown: true }])).toBe(0);
+    const D = L.drill as unknown as { squads: Map<number, { u: { x: number; y: number; w: number; d: number }; men: InMan[] }>; ford: { wet(x: number, y: number): boolean }; ring(sq: unknown, m: InMan, extra: number): void };
+    const sq = [...D.squads.values()].find((q) => q.men.some((m) => m.role === 'tank'))!, m = sq.men.find((q) => q.role === 'tank')!, u = sq.u;
+    m.x = 1200; m.y = y0 - 25;
+    expect(D.ford.wet(m.x, m.y)).toBe(false);
+    u.x = 1200; u.y = m.y + Math.hypot(u.w / 2 + 70, u.d / 2 + 70);
+    for (let i = 0; i < 1500; i++) {
+      u.y = Math.min(f.h, u.y + 0.4);
+      D.ring(sq, m, 0);
+      if (D.ford.wet(m.x, m.y)) throw new Error(`in the river after ${i} steps, at ${m.y - y0} m from its edge`);
+    }
+  });
+
   it('takes every vehicle over the river on a deck as the 3D game drew it, and nowhere else', () => {
     // (a bridge of one lane, one of two that runs slantwise, and one blown, in the rules as on the 3D field; and the slantwise
     // one among big trees on both banks, which they go round without going into the water: bigtrees)

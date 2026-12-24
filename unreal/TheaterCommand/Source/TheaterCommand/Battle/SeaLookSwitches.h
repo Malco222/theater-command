@@ -95,6 +95,8 @@ namespace SeaLookSwitches
 		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
 		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
+		// (the real water, Battle/FleetSea.h: waves that rise, bow waves and wakes that are part of them, fires mirrored on them)
+		{ "TheaterSeaRealWater=", "0", "own", "real water", true },
 		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
@@ -104,6 +106,16 @@ namespace SeaLookSwitches
 		// for the Mac's frame check; and, above, the turrets of those ships trained on what they fire at, step 16)
 		{ "TheaterSeaFineShips=", "0", "own", "fine ships", true },
 		{ "TheaterSeaFineNear=", "2", "with FineShips", "fine ships", true },
+		// (and their steel worn by the sea, Battle/ShipGritInk.inl: plates, rust, grime, salt, a deck's planks)
+		{ "TheaterSeaShipGrit=", "0", "with FineShips", "ship grit", true },
+		// (and what hits leave on it, Battle/ShipScarCore.h: torn holes, burnt paint and soot where each struck)
+		{ "TheaterSeaShipScars=", "0", "with FineShips", "ship scars", true },
+		// (what the owner saw in his sea battles on 23 December: the anti-aircraft tracers fat yellow blocks from a way off, now the
+		// thin red streaks of the air battles, battle-fx-sea-tracers.json; and no flag on any ship, Battle/SeaFlags.h)
+		{ "TheaterSeaTracers=", "0", "own", "tracers", true },
+		{ "TheaterSeaFlags=", "0", "own", "flags", true },
+		// (and "the fire in the water doesnt look real": burning oil and burning ships as moving pictures, FBattleEffects::SetFilm)
+		{ "TheaterSeaFire=", "0", "own", "fire", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

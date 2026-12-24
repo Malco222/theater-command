@@ -26,6 +26,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `LandAir.h/.cpp` | The fighters on call (release 2, `-TheaterLandAirSupport`): each leg's planes down their run, the ground's guns and the lost plane's fall, from the rules' air notes. Plain C++; drawn by `LandBattleAir.cpp`. |
 | `LandWeather.h/.cpp` | Rain and snow seen falling (release 2, `-TheaterLandFalling`): what falls over a battle and how hard, from the campaign's weather word and the day's sky (no new draw), and the day's changes for it (haze, light, wet ground, sheen, rain heard). Plain C++; numbers in `Content/Effects/land-weather.json`. |
 | `LandBattleWeather.cpp` | `ALandBattle`'s side of it: reads the switches and the recording's sky, lays the wet inks and the rain bed, makes and ticks the drops. |
+| `LandDome.h/.cpp` | The film sky (release 2, the row `filmsky`): which of the four drawn skies a day gets, the dome it hangs on and the light on it. Engine-free; `Tools/film_sky/make.sh check`. |
 | `../Effects/WeatherFall.h/.cpp`, `WeatherFallCore.h/.cpp`, `WeatherFallChip.inl` | The falling drops: one mesh per layer round the eye, made once, every drop placed on the graphics card each frame by `M_LandFall` (`Tools/build_content.py`, `build_land_fall`), whose arithmetic is `WeatherFallChip.inl`, shared word for word with the cloud test. |
 | `../../../Tools/land_weather/` | The cloud test of what falls (the pick, the recipe file, each layer's drops, wind, fades, counts in a picture), built with both compilers' strict flags; `weather_fall_picture` lays the drops over `Tools/land_field`'s pictures (`LAND_FIELD_FALL=rain,0.8`). |
 | `LandBattleState.h` | The plain state above, kept out of the actor's header so the standard library never meets Unreal's header tool. |
@@ -34,6 +35,8 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `../../../Tools/land_play/` | The cloud test of the fire, sound, camera (over the laid field), words and shell holes: `run.sh` builds it with both compilers' strict flags and plays the recording at 60 frames a second. |
 | `../../../Tools/land_look/` | The ground's own detail pictures, made by `make_ground_textures.py` from numbers with a fixed seed (nothing fetched or copied): `T_LandGrain.png` (a grazed sward and a loam's clods, about 2 m a repeat), `T_LandBump.png` (which way each leans) and `T_LandPatch.png` (the broad lie of a field, about 40 m: value, warmth, trodden places, and where the tussocks gather, which the material lays on grass only, never on soil). |
 | `M_LandSurface` (`Tools/build_content.py`, `build_land_surface`) | The ground tiles' material (near, far and the ring): M_MapSurface's vertex colours with that grain over them, strong close by and calm far off, only where the ground faces up. The hedges, trees, grass, houses, tanks and men stay on M_MapSurface, and the campaign map never uses it. Without it the ground falls back to M_MapSurface and the log says so once. |
+| `M_LandFields` (the same function, `rows=True`; `LandRowsChip.inl`, `LandRowsChip.h`) | The same ground with what each field was worked into (release 2, the row `fieldrows`): drill rows, swaths, furrows and plants in rows, turned the field's own way, the rough edge of a field, a lane's two wheel tracks and the grass between them; a finer picture of the lie (`T_LandLie.png`) and the rows' own (`T_LandRows.png`, 24 by 64 m), both by `make_field_textures.py`. Where what lies comes from `Ground::MapFields`, a map of the field at 2 m a point that `ALandBattle::LayFieldRows` hands in as the battle opens; each region says what its crops lie like (`LandScape::Region::LiesOf`, `LiesAt`, `LaneRutted`, `LaneGreen`). The arithmetic is one text for the Custom node and the cloud's painter (`Tools/land_field/land_surface_picture.h`, `LAND_FIELD_SURFACE=1`); `Tools/land_field/rows_chip_check.py` compiles it as a shader. Without the material, or under snow, the ground is on M_LandSurface as before. |
+| `LandGrass.h/.cpp`, `M_LandGrass`, `T_LandGrass.png` (`make_grass_textures.py`) | Grass and corn as slabs of the field (release 2, the row `thickgrass`): a clump is a few standing cards a metre across, each a picture of a hundred blades or forty stalks with ears, and a few solid blades over them. Laid to 62 m and sunk into the field from 34 m on. With snow lying a tuft is a bunch of thirty dead blades, no cards. A region says which of its clutter is grass (`LandScape::Region::SlabOf`). |
 | `Content/Data/LandBattles/normandy-1944.json` | The dry run: Le Mesnil, July 1944, a 3 by 2 km field; 113 tracks, 3,725 rounds; American infantry, Shermans and 105 mm howitzers against German infantry dug in, a Tiger platoon beside Panzer IVs, and leFH 18s. (Tigers in Normandy mostly faced the British; the platoon is kept small for that reason.) |
 | `Sounds/Real/*.wav` (95 new) | The ground recordings of the approved battle pack: each army's rifles, machine guns and sub-machine guns, tank guns and engines, artillery and mortars, shells landing, the men's falls, orders and kit. Credits are in `credits.json` and `CREDITS.md`. |
 
@@ -48,7 +51,8 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
    If the pictures are painted again (`python3 Tools/land_look/make_ground_textures.py`), or M_LandSurface was built
    before from an earlier commit (the tussocks moved to `T_LandPatch`'s alpha after the first one), run it as
    `TC_REBUILD=M_LandSurface Tools/build_content.sh` to bring them in again. Should anything in it fail, the log says
-   so and the rest of `build_content.py` goes on; the battle then draws its ground on M_MapSurface.
+   so and the rest of `build_content.py` goes on; the battle then draws its ground on M_MapSurface. `M_LandFields` with
+   `T_LandLie` and `T_LandRows` is made the same way when it is missing; `TC_REBUILD=M_LandFields` after a change to it.
 3. `-TheaterLandBattle=normandy-1944` on the command line plays the recorded battle once the table is up. The table is
    hidden while it plays. The clock runs at twice life until the armies are about to meet, then at life.
 4. Adding `-TheaterLandBattleShots=<folder>` takes the art director's pictures and then quits: `01-opening`,
@@ -457,11 +461,49 @@ their own copy of the leaf ink, so they sway with their wood. Things bend only w
 (`-TheaterLandSwayTo=`; the clutter within 120 m). Each swaying copy's shadow is kept as cached (VSM `Rigid`), so the
 shadows are not redrawn for every leaf. With the wind off, the leaves' and stalks' copies are told not to move.
 
+### The opening shot (release 2, the row `openshot`)
+
+After BEGIN THE BATTLE the general's view comes down from the map to 35 to 50 m over the ground behind a part of his
+line, his men below and the enemy's ground ahead under the sky, in about six seconds (`LandGeneralEye`: `FindOpening`
+tries every unit of his from seven sides and three heights and takes the view with the most of his men, the most open
+ground ahead and the least turn from his front; `FlyToView`, `OpenPace`). Any move of the view ends it. The bench:
+`LAND_PLAY_ONLY_OPEN=1 Tools/land_play` (both sides of both battles, never lower than a tree or a roof).
+
+### The film sky (release 2, the row `filmsky`)
+
+Real-looking clouds in place of the air battle's puffs, which from the ground are hard-edged lumps of one kind. A film
+hangs a painted sky behind its set; so does this.
+
+- `Tools/film_sky/film_sky.cpp` works a whole sky out off the Mac, a ray for each dot: piles of balls over a flat base,
+  broken by billows of five sizes, some sides torn to wisps, the sun's light followed through them, thin ice cloud high
+  behind. `make.sh` draws the four skies (two to three minutes each) and `pack.py` packs them into `Tools/land_look`:
+  `T_LandSkyFair`, `T_LandSkyTowers`, `T_LandSkyLow` (a sun 15 degrees up; the others 40) and `T_LandSkyDeck`.
+  `make.sh check` checks them, and `Battle/LandDome` against the tool.
+- The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
+  picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
+  and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
+- The dome is 12,288 triangles 14 km round the eye, one coat (the puffs were 230,000), and goes with it. Its picture
+  begins at the sun, so the lit sides face the sun that lights the field, and no cloud stands before it; every second
+  battle has it mirrored. The wind turns it half a degree a minute, 12 at the most (`TurnAt`).
+- The puffs are still laid out (not drawn): the clouds' shade on the field drifts by their wind.
+- Without `M_LandFilmSky` or the day's picture the puffs are drawn, with a warning. `TC_REBUILD=M_LandFilmSky`.
+- `-TheaterLandFilmSky=sun,sky,haze,depth,turn` tries other lights (1, 1, 0.4, 1.5, 1): too white, `0.8`; flat and
+  grey, a depth of 1.8; `-TheaterLandFilmSkyPicture=Fair` (Towers, Low, Deck) another picture; `-TheaterLandWeather=`
+  another day.
+
 ### The clouds' shadows
 
-`-TheaterLandCloudShadows`, or `=darkness`: the sun's share left under a cloud, 0.2. That leaves a shadowed field about
-0.49 of sunlit in game: the sky's light of 0.36, plus 0.2 of the sun's remaining 0.64. A tree's cast shadow stays
-darker, at 0.36, and cast shadows fade under a cloud as they should.
+`-TheaterLandCloudShadows`, or `=darkness`: the sun's share left under a cloud. By itself 0.26 where the ground's paint
+answers the shade (below), 0.42 where it was built before that. A tree's cast shadow stays darker, and cast shadows fade
+under a cloud as they should.
+
+- The ground's and the grass's paints answer the shade (`cloud_tone` in `build_content.py`, 24 December 2026): the light
+  function can only take the sun away, and what is left is the sky's light, blue, so a summer pasture under a cloud read
+  as a lake at Vinnitsa. Where the shadow lies (the light function's own sum, `clouds_over`, given the same numbers under
+  names that begin with `Clouds`) the paint is times `CloudsTone`, 1.13, 1.08, 0.82, less of it under snow.
+  `-TheaterLandCloudTone=r,g,b` tries others. Needs `TC_REBUILD=M_LandCloudShade,M_LandSurface,M_LandFields,M_LandGrass`.
+- The cover is kept halfway between two clouds' numbers, and `T_LandCloudWind` is imported unpacked. A cover on a cloud's
+  own number let that cloud through block by block where BC7 had put the number one off: dark square tiles 16 m wide.
 
 - The light function `M_LandCloudShade` on the battle's sun lays the fair-weather cumulus seen from below. The clouds
   are lobed, cauliflower outlines 150 to 600 m across with a 30 m soft edge, with sun between.
@@ -2364,6 +2406,9 @@ section gunner with his gun, `soldier_<ARMY>_lmg.json` (the German MG 42) and th
 MG 34), the scene reads those files (`MakeMen`'s list) and `LandMen` draws a section's `mg` man from them: `_lmg34`
 before July 1942 where it is made, else `_lmg`, else the American's `_bar` as before. Off, the files are not read and he
 is the rifleman he was. The men's test plays one of each date (`Tools/land_show`).
+Since 24 December every army with a body of its own has its gunner: the Soviet DP (also in the winter dress), the Bren,
+the Japanese Type 96, the Italian Breda 30 (also in the desert dress), the French FM 24/29, the Polish Browning wz. 1928
+and the Chinese ZB vz. 26; the American keeps his BAR. An army drawn on another's body has that army's gunner.
 Halted in the open (the rules' `wait`, or `fire_kneel`, with no works, building, woods, rock or wreck for his cover)
 he lies behind his gun on its bipod, `fire_prone`, and kneels only where low cover stands before him; on his feet he
 fires from the hip as before (Brian, 25 November 16:06Z: a gunner never shoulders the gun like a rifle).

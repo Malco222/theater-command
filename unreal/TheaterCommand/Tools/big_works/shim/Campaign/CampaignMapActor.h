@@ -1,0 +1,104 @@
+#pragma once
+
+// The table's actor as far as Campaign/CampaignBigWorks.cpp knows it. Its own part of the class is cut out of the game's
+// header by run.sh (big_works_members.inc), so a name or a type that no longer agrees does not compile.
+
+#include "engine.h"
+
+struct FMiniatureMesh
+{
+	TArray<FVector> Vertices;
+	TArray<int32> Triangles;
+	TArray<FVector> Normals;
+	TArray<FColor> Colors;
+};
+struct UProceduralMeshComponent
+{
+	FMiniatureMesh Laid;
+	int32 Sections = 0, Stood = 0;
+	void ClearAllMeshSections() { Laid = FMiniatureMesh(); Sections = 0; }
+	void CreateMeshSection(int32, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>&, const TArray<FColor>& C, const TArray<FProcMeshTangent>&, bool)
+	{
+		Laid.Vertices = V;
+		Laid.Triangles = T;
+		Laid.Normals = N;
+		Laid.Colors = C;
+		++Sections;
+		++Stood;
+	}
+	void SetMaterial(int32, UMaterialInterface*) {}
+};
+struct FCampaignRegion
+{
+	int32 Id = 0, Factories = 0, VictoryPoints = 0;
+	bool bOil = false;
+	FVector2D Center;
+	TArray<int32> Neighbors;
+	std::string Name;
+};
+struct FCampaignMapData
+{
+	TArray<FCampaignRegion> Regions;
+	bool IsLoaded() const { return Regions.Num() > 0; }
+	int32 FindRegionAt(double X, double Y) const;
+};
+struct FLandRail
+{
+	int32 A = INDEX_NONE, B = INDEX_NONE;
+	FVector2D At;
+};
+struct FLandFeatures
+{
+	TArray<FLandRail> Rails;
+};
+namespace TheaterSpeed
+{
+	inline double TreesSpread() { return 4.0; }
+}
+
+struct ACampaignMapActor
+{
+	FCampaignMapData Data;
+	FLandFeatures Land;
+	bool bLandLaid = true;
+	double UnitScale = 10.0, TreeSquare = 1300.0;
+	TArray<FIntVector4> LastWorks;
+	TMap<int32, int32> WreckedIn;
+	TMap<int32, FVector2D> TownQuays;
+	TArray<TArray<FVector2D>> RiverPaths;
+	TArray<double> RiverBroad;
+	TArray<UProceduralMeshComponent*> TreeMeshes;
+	TArray<FIntPoint> TreeSquareOf;
+	TArray<int32> TreesDue;
+	TArray<TArray<FVector2D>> TreeClearingsKept;
+	UProceduralMeshComponent TownsStand, WorksStand;
+	UProceduralMeshComponent* TownMesh = &TownsStand;
+	UProceduralMeshComponent* BigWorksMesh = &WorksStand;
+	UMaterialInterface* SceneryMaterial = nullptr;
+	float ShownNight = 0.0f, NightNow = 0.0f;
+	bool bLamplightNow = false;
+	double Roll = 0.0; // how far the ground rises and falls, for a look at the footings
+	std::map<int32, double> RoofsOf;
+	int32 TownsBuilt = 0;
+	TArray<int32> MapWords;
+	int32 WordsBuilt = 0;
+
+	double TownRadius(int32 RegionId) const { return RoofsOf.at(RegionId); }
+	double TownSpread(int32) const { return 1.0; }
+	double CivicTurn(int32) const { return 0.0; }
+	double CivicNear(int32 RegionId) const { return RoofsOf.at(RegionId) + 2.4; }
+	double GroundAt(double X, double Y) const { return 1.0 + Roll * std::sin(X * 0.21) * std::cos(Y * 0.17); }
+	FVector MapToWorld(double X, double Y, double Up) const { return FVector(-Y * UnitScale, X * UnitScale, Up * UnitScale); }
+	FVector2D WorldToMap(const FVector& At) const { return FVector2D(At.Y / UnitScale, -At.X / UnitScale); }
+	FVector SurfacePoint(double X, double Y, double Lift) const { return MapToWorld(X, Y, GroundAt(X, Y) + Lift); }
+	FVector ArmySpot(int32 RegionId, int32 Slot, int32 Count = 1) const;
+	void BuildTowns() { ++TownsBuilt; TownsBuiltForWorks = BigWorksTownStamp(); }
+	void BuildWords() { ++WordsBuilt; }
+	void SetNight(float, bool) {}
+	void BuildTrees(const TSet<FIntPoint>*) {}
+	void SeamLaidAgain(const UProceduralMeshComponent*) {}
+	static bool BigWorksWanted();
+	void ShowFactories(const TMap<int32, int32>& FromRules);
+	int32 FactoriesAt(int32 RegionId) const;
+#include "big_works_members.inc"
+};

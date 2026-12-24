@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/AirFeed.h"
+#include "Battle/AirHudWords.h"
 #include "Battle/AirShow.h"
 
 #include <functional>
@@ -153,6 +154,9 @@ namespace AirDesk
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
+		/** (Release 2, the plainer screen, the row flyClearHud) The same news gathered, several of a kind in one line
+		 * (AirHudWords::Feed). The older screen draws Dispatches. */
+		std::vector<AirHudWords::Told> Heard;
 		bool bOver = false;
 	};
 
@@ -163,6 +167,11 @@ namespace AirDesk
 		std::vector<std::string> Lines;
 		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
 		std::vector<Row> Rows;
+		/** What each side sent up and lost, fighters and bombers: [0] his, [1] the enemy's. bTally: the groups' own
+		 * figures add up to the rules' count of the day, so they may be shown side by side (row flyClearHud). */
+		struct Count { int Flew = 0, Lost = 0; };
+		Count Fighters[2], Bombers[2];
+		bool bTally = false;
 	};
 
 	/**
@@ -300,6 +309,10 @@ namespace AirDesk
 		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
+		/** The ships under attack that are hit, and those of them lost, in the latest view the battle shown has reached
+		 * (none where the raid is not on ships). */
+		int ShipsHit() const { return HitNow; }
+		int ShipsSunk() const { return SunkNow; }
 		/**
 		 * (Release 1.5; the playtester's finding 2 on FLY IT YOURSELF, 23 November) The battle's end as its after card
 		 * books it. The view's stamp (over.winner) is the battle's own judgement, but the card is the campaign's: a raid
@@ -336,6 +349,9 @@ namespace AirDesk
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
 		std::map<int, AirFeed::Label> LabelsNow;
 		std::vector<Dispatch> Said;
+		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
+		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
+		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
 		std::map<int, bool> EngagedOnce;       // air:engage shown once for each escort group (UI director, 21:19Z)
 		std::vector<AirFeed::Frame> Ahead;     // views taken, not yet reached
 		// (release 2, a raid on troops) the column as the show has drawn it struck (Struck): its vehicles and guns
@@ -447,8 +463,9 @@ namespace AirDesk
 			double TypeAway = 800.0; // the eye's distance at the player's own 800 m, eased
 		};
 		/** This frame's aim on the aircraft of the groups Picked, Real seconds after the last; Anchor as CrowdOf's. bCut:
-		 * a cut, and the look and the framing start afresh. */
-		Aim Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut);
+		 * a cut, and the look and the framing start afresh. Framed: the distance to stand at in place of TypeAwayOf's
+		 * (the row flyHoldFight, AirHold), eased the same; under 0, TypeAwayOf's. */
+		Aim Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut, double Framed = -1.0);
 		/** Where the look is drawn this frame, from where it was (Was): going with the knot Wanted (Step's Focus) is the
 		 * middle of, and eased on to it. A look set otherwise since its last (a picture's, a cut's) starts from where it
 		 * is. */
@@ -596,7 +613,7 @@ namespace AirDesk
 		bool Climbing() const { return bClimb; }
 		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
 		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
-		std::vector<AirShow::PlaneOut> Climbers(double T) const;
+		std::vector<AirShow::PlaneOut> Climbers(double T, double Past = 0.0) const;
 		static constexpr int ClimbKey = 900000;
 		/**
 		 * (23 December 2026, Brian: "why does the scramble fighters clip new show the fighters"; the same row.) The
@@ -622,6 +639,39 @@ namespace AirDesk
 		 * ScrambleClear metres of the ground it flies over, and the eye ScrambleEyeClear over its own.
 		 */
 		bool Scrambling() const { return bClimb && bScramble; }
+		/**
+		 * (23 December 2026, the Mac's own pictures of that shot: near black, the ground smeared, no airfield) The
+		 * scramble's field, for the scene to build there (Battle/AirField) and to let the sun through to: where the
+		 * squadron stood, the way it took off and its fighter, and where the shot's eye is halfway through and what it
+		 * looks at. False where the third shot is no scramble. HomeSeen: that shot is on, T real seconds after Begin.
+		 */
+		struct Field
+		{
+			AirShow::Vec At, Eye, Look;
+			double Heading = 0.0, Span = 11.0;
+			std::string Model, Nation;
+		};
+		bool Home(Field& Out) const;
+		/**
+		 * A runway laid on the ground the battle is fought over (a stage's: Oahu's Wheeler Field), its middle and heading as
+		 * the board's (radians, clockwise from its north), Long metres. A squadron that stands within OnStrip metres of one's
+		 * middle takes off along it, by the end nearer the way it means to go, and not straight at the target: Wheeler's lies
+		 * 70 degrees by the compass, the harbour at 146. Given before BeginClimb; none, as it was.
+		 */
+		struct Strip
+		{
+			double X = 0.0, Y = 0.0, Heading = 0.0, Long = 0.0;
+		};
+		void SetStrips(const std::vector<Strip>& Given) { Strips = Given; }
+		static constexpr double OnStrip = 400.0;
+		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidLong + TargetLong && T < RaidLong + TargetLong + ClimbLong; }
+		/**
+		 * The shots' clock, Real seconds on from T. It waits for the take-off's field (AIR-SCENE.md item 143): with one still
+		 * being made (bMaking), the target's shot stays on its last picture, its eye come to rest, FieldWait seconds at most.
+		 * Waited: how long it has, the scene's to keep, 0 as the flyover begins.
+		 */
+		static constexpr double FieldWait = 3.0;
+		double Clock(double T, double Real, bool bMaking, double& Waited) const;
 		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
 		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
 		static constexpr double ScrambleQuarter = 35.0, ScrambleLookDown = 10.0, ScrambleShare = 175.0 / 2881.0;
@@ -649,6 +699,7 @@ namespace AirDesk
 		bool bScramble = false;
 		int ScramblePer = 3;
 		std::function<double(double, double)> ClimbGround;
+		std::vector<Strip> Strips;
 		/** The leader of a section of the scramble (0 its lead) Into seconds into the shot, and his speed over the
 		 * ground and up. */
 		AirShow::Vec ScrambleLeader(int Section, double Into, double* Over = nullptr, double* Rise = nullptr) const;
@@ -716,6 +767,7 @@ namespace AirDesk
 			AirShow::Vec Eye, Look; // board metres
 			double Lens = 55.0;     // degrees across
 			bool bCut = false;      // a new part, or a new bomber to go with: a cut, no ease from the last
+			double OverGround = 60.0; // metres: the scene keeps the eye this high over the ground or the sea
 		};
 		/** The run's eye, in the bomber's spans (at least RunLeastM) ahead of her, out to the side away from her box's
 		 * middle and under her, and its lens. */

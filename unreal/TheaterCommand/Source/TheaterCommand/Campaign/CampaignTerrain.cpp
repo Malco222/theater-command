@@ -195,6 +195,13 @@ void FCampaignTerrain::Smooth(TArray<float>& Field, int32 Columns, int32 Rows, i
 	}
 	TArray<float> Temp;
 	Temp.SetNumUninitialized(Field.Num());
+	// (Speed, 24 December 2026.) Down the columns the field was walked a column at a time, each step a whole row on in
+	// memory: on a field as large as the weather's sky over the whole world (2315 by 1274) that was most of the 40 to 50
+	// ms a field took. It is walked a row at a time now, each column's running sum kept in a row of sums. Every column
+	// still adds and takes away the same numbers in the same order, so every point comes out the same to the bit
+	// (tried on 600 fields of every kind against the walk as it was), in about a quarter of the time.
+	TArray<float> Sums;
+	Sums.SetNumUninitialized(Columns);
 	const float Norm = 1.0f / (2 * Radius + 1);
 	for (int32 Pass = 0; Pass < Passes; ++Pass)
 	{
@@ -215,15 +222,25 @@ void FCampaignTerrain::Smooth(TArray<float>& Field, int32 Columns, int32 Rows, i
 		}
 		for (int32 I = 0; I < Columns; ++I)
 		{
-			float Sum = 0.0f;
-			for (int32 K = -Radius; K <= Radius; ++K)
+			Sums[I] = 0.0f;
+		}
+		for (int32 K = -Radius; K <= Radius; ++K)
+		{
+			const float* Row = Temp.GetData() + FMath::Clamp(K, 0, Rows - 1) * Columns;
+			for (int32 I = 0; I < Columns; ++I)
 			{
-				Sum += Temp[FMath::Clamp(K, 0, Rows - 1) * Columns + I];
+				Sums[I] += Row[I];
 			}
-			for (int32 J = 0; J < Rows; ++J)
+		}
+		for (int32 J = 0; J < Rows; ++J)
+		{
+			float* Out = Field.GetData() + J * Columns;
+			const float* Coming = Temp.GetData() + FMath::Min(J + Radius + 1, Rows - 1) * Columns;
+			const float* Going = Temp.GetData() + FMath::Max(J - Radius, 0) * Columns;
+			for (int32 I = 0; I < Columns; ++I)
 			{
-				Field[J * Columns + I] = Sum * Norm;
-				Sum += Temp[FMath::Min(J + Radius + 1, Rows - 1) * Columns + I] - Temp[FMath::Max(J - Radius, 0) * Columns + I];
+				Out[I] = Sums[I] * Norm;
+				Sums[I] += Coming[I] - Going[I];
 			}
 		}
 	}

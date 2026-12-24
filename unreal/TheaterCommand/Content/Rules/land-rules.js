@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 3782280bc 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 4131a427c 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -452,6 +452,13 @@
       // Anti-tank batteries (release 2, LAND.atguns): guns laid straight at what they see, tanks first.
       atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 }
     },
+    /**
+     * The crews of support weapons under bombs and shells (release 2, sim.shelled; only blocks the `teams` and `atguns`
+     * switches put on the field): men who serve a gun in the open are neutralised long before they are killed. Struck by a
+     * mortar team or by artillery, their own blows weaken by 'fire' at the most, for 'secs' after each strike: in full where
+     * the striker weighs 'bite' of them or more, less where it is lighter.
+     */
+    crews: { fire: 0.5, secs: 6, bite: 0.6 },
     /**
      * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
      * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
@@ -1237,6 +1244,9 @@
      *     out, back: their pace going and coming back, times the foot's (LAND.speed.inf), read only where at > 0:
      *       knobs (DD 18:36Z).
      *     dress: battle seconds to dress a wound: knob (DD 18:36Z).
+     *   tell: the share of its strength at the start a block has lost when his staff first speak of its bearers (words only):
+     *     a knob, a man in thirty. The first trip goes out with the first man hit, two seconds into a battle, and the Mac's
+     *     pictures of 24 December opened on "stretcher bearers are carrying the wounded back" over a whole army.
      */
     bearers: {
       killed: { USA: 0.192, UK: 0.23, CAN: 0.23, AUS: 0.23, NZL: 0.23, SAF: 0.23, IND: 0.23, GER: 0.279, JAP: 0.271, _: 0.227 },
@@ -1244,7 +1254,8 @@
       litter: 4,
       aid: 503,
       pace: 3.048,
-      light: { share: 0.17, at: 0, out: 0.5, back: 1, dress: 30 }
+      light: { share: 0.17, at: 0, out: 0.5, back: 1, dress: 30 },
+      tell: 0.03
     }
   };
   var phoneLines = (nat) => LAND.phones.lines[nat] ?? LAND.phones.lines._;
@@ -1708,12 +1719,12 @@
       let xr = null, least = Infinity;
       for (const side of [pref, -pref]) for (let off = 200; off <= 400; off += 25) {
         const f = line(heart.x + side * off);
-        let ok2 = true;
-        for (let y = -50; y <= h + 50 && ok2; y += cell) {
+        let ok4 = true;
+        for (let y = -50; y <= h + 50 && ok4; y += cell) {
           const x = f(y);
-          ok2 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
+          ok4 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
         }
-        const n = ok2 ? drowns(f, true) : Infinity;
+        const n = ok4 ? drowns(f, true) : Infinity;
         if (n < least) {
           least = n;
           xr = f;
@@ -2267,6 +2278,390 @@
     });
   }
 
+  // ../../src/core/ticket.ts
+  function turnToDate(turn3) {
+    const idx = 8 + (turn3 - 1);
+    const year = 1939 + Math.floor(idx / 12);
+    const month = idx % 12;
+    const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    return { year, month, label: `${names[month]} ${year}` };
+  }
+
+  // ../../data/battle/armour.json
+  var armour_default = { _about: ["Measured armour and guns (release 2; Brian, 22 November 04:03Z to 04:16Z: 'the named tanks have real advantages from their measured performance against their peers; German tanks are far weaker at the back, so hits there pay'). Built by tools/build-armour.mjs from the land vehicle modeller's sheet (performance-land.json); the historian checks the figures (sure: high, medium, low, or design for our own inventions). Do not edit by hand: rebuild.", "ranges: metres. duels[shooter][target][face]: the chance a hit on that face comes through at each range (before: the same before the shooter had its hollow-charge round, from the month models[shooter].heat). models[name]: kills, the share of the hits that come through that put her out of the fight (the shooter's gun); fire, how often one that comes through sets her burning, by face; explodes, how often a fire reaches her ammunition; radio, the share of her kind with a set that talks (orders reach her the sooner)."], source: "performance-land.json", ranges: [100, 500, 1e3, 1500, 2e3], models: { Tiger: { kills: 0.85, fire: { front: 0.45, side: 0.65, rear: 0.75 }, explodes: 0.25, radio: 1, sure: "high" }, Panther: { kills: 0.75, fire: { front: 0.45, side: 0.65, rear: 0.8 }, explodes: 0.3, radio: 1, sure: "high" }, PanzerIV: { kills: 0.75, fire: { front: 0.5, side: 0.7, rear: 0.75 }, explodes: 0.3, radio: 1, sure: "high" }, "PanzerIV:short": { kills: 0.75, fire: { front: 0.5, side: 0.7, rear: 0.75 }, explodes: 0.3, heat: "1942-03", radio: 1, sure: "high" }, StuG3: { kills: 0.75, fire: { front: 0.5, side: 0.65, rear: 0.75 }, explodes: 0.3, radio: 1, sure: "high" }, Hummel: { kills: 0.95, fire: { front: 0.6, side: 0.7, rear: 0.75 }, explodes: 0.45, radio: 1, sure: "medium" }, Hanomag: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.8, sure: "high" }, SdKfz222: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "medium" }, FlakHalftrack: { kills: 0.28, fire: { front: 0.6, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.5, sure: "medium" }, Pak40: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, leFH18: { kills: 0.95, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, heat: "1942-01", radio: 0, sure: "high" }, T34: { kills: 0.75, fire: { front: 0.45, side: 0.65, rear: 0.55 }, explodes: 0.35, radio: 0.4, sure: "high" }, "T34-85": { kills: 0.85, fire: { front: 0.45, side: 0.65, rear: 0.55 }, explodes: 0.35, radio: 1, sure: "high" }, KV1: { kills: 0.75, fire: { front: 0.25, side: 0.4, rear: 0.45 }, explodes: 0.35, radio: 0.4, sure: "medium" }, SU85: { kills: 0.85, fire: { front: 0.3, side: 0.5, rear: 0.45 }, explodes: 0.45, radio: 1, sure: "medium" }, SU76: { kills: 0.75, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, radio: 0.6, sure: "medium" }, ZiS3: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, Sherman: { kills: 0.75, fire: { front: 0.6, side: 0.8, rear: 0.7 }, explodes: 0.25, radio: 1, sure: "high" }, M10: { kills: 0.75, fire: { front: 0.35, side: 0.5, rear: 0.45 }, explodes: 0.25, radio: 1, sure: "high" }, M7: { kills: 0.95, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, heat: "1942-06", radio: 1, sure: "high" }, M3Halftrack: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "high" }, M16: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "high" }, M8: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.2, radio: 1, sure: "high" }, Howitzer105: { kills: 0.95, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, heat: "1942-06", radio: 0, sure: "high" }, Matilda: { kills: 0.38, fire: { front: 0.2, side: 0.3, rear: 0.4 }, explodes: 0.2, radio: 1, sure: "medium" }, Sexton: { kills: 0.73, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, radio: 1, sure: "medium" }, "25pdr": { kills: 0.73, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, CharB1: { kills: 0.6, fire: { front: 0.4, side: 0.55, rear: 0.6 }, explodes: 0.25, radio: 0.7, sure: "medium" }, Gun75: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "medium" }, M13: { kills: 0.6, fire: { front: 0.35, side: 0.45, rear: 0.5 }, explodes: 0.25, radio: 0.5, sure: "medium" }, Semovente: { kills: 0.75, fire: { front: 0.35, side: 0.45, rear: 0.5 }, explodes: 0.25, heat: "1942-04", radio: 0.7, sure: "medium" }, L3: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.1, sure: "medium" }, Type97: { kills: 0.6, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.25, radio: 0.3, sure: "medium" }, "Type97:47": { kills: 0.6, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.25, radio: 0.3, sure: "low" }, "7TP": { kills: 0.38, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.2, radio: 0.3, sure: "medium" }, LightTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.4, sure: "design" }, MediumTank: { kills: 0.6, fire: { front: 0.45, side: 0.6, rear: 0.7 }, explodes: 0.25, radio: 0.8, sure: "design" }, AssaultGun: { kills: 0.75, fire: { front: 0.45, side: 0.6, rear: 0.7 }, explodes: 0.25, radio: 0.8, sure: "design" }, SelfPropelledGun: { kills: 0.75, fire: { front: 0.55, side: 0.65, rear: 0.7 }, explodes: 0.35, radio: 0.6, sure: "design" }, ArmouredCar: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.15, radio: 0.6, sure: "design" }, AntiTankGun: { kills: 0.48, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "medium" }, Truck: { kills: 0, fire: { front: 0.4, side: 0.4, rear: 0.4 }, explodes: 0.05, radio: 0, sure: "design" }, FlakTruck: { kills: 0.28, fire: { front: 0.5, side: 0.5, rear: 0.5 }, explodes: 0.1, radio: 0.3, sure: "design" }, WhatIf_BreakthroughTank: { kills: 0.75, fire: { front: 0.4, side: 0.55, rear: 0.7 }, explodes: 0.25, radio: 1, sure: "design" }, WhatIf_TankHunterCar: { kills: 0.75, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.25, radio: 1, sure: "design" }, WhatIf_FlameTank: { kills: 0.28, fire: { front: 0.55, side: 0.75, rear: 0.85 }, explodes: 0.35, radio: 0.8, sure: "design" }, WhatIf_AmphibiousTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" }, WhatIf_SnowTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" }, WhatIf_GliderTank: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" } }, duels: { Tiger: { Tiger: { front: [0.95, 0.95, 0.85, 0.53, 0.21], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Panther: { front: [0.53, 0.5, 0.46, 0.3, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 1, 1, 0.87], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [1, 0.92, 0.56, 0.17, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Panther: { Tiger: { front: [0.95, 0.95, 0.95, 0.81, 0.42], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Panther: { front: [0.72, 0.52, 0.5, 0.42, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 1, 1, 0.94], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [1, 1, 0.91, 0.47, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, PanzerIV: { Tiger: { front: [0.93, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.48, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.77, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.4, 0.4, 0, 0, 0], rear: [0.17, 0.17, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.26, 0.16, 0.03], rear: [1, 1, 0.05, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.47, 0.41, 0.26, 0.16, 0.03], rear: [0.64, 0.4, 0.05, 0, 0] } }, PanzerIV: { front: [0.42, 0.42, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [0.1, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [0.3, 0.12, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, StuG3: { front: [0.07, 0.07, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.3, 0.3, 0.3], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [0.54, 0.4, 0.3, 0.3, 0.3] } }, Hummel: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.35, 0.35, 0, 0, 0], side: [1, 1, 0.07, 0.01, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.36, 0.25, 0.07, 0.01, 0], rear: [0.01, 0, 0, 0, 0] } }, "T34-85": { front: [0.05, 0.05, 0, 0, 0], side: [0.7, 0.7, 0.07, 0.01, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.32, 0.24, 0.07, 0.01, 0], rear: [0.06, 0.01, 0, 0, 0] } }, KV1: { front: [0.01, 0.01, 0, 0, 0], side: [0.43, 0.43, 0, 0, 0], rear: [0.51, 0.51, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [0.7, 0.7, 0, 0, 0], side: [1, 1, 0.1, 0.01, 0], rear: [0.9, 0.9, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.76, 0.53, 0.1, 0.01, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 0.58, 0.53, 0.46], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.8, 0.72, 0.58, 0.53, 0.46], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.22, 0.22, 0, 0, 0], side: [1, 1, 0.66, 0.49, 0.17], rear: [1, 1, 0.62, 0.44, 0.13], before: { front: [0, 0, 0, 0, 0], side: [0.79, 0.73, 0.66, 0.49, 0.17], rear: [0.8, 0.74, 0.62, 0.44, 0.13] } }, M10: { front: [0.64, 0.64, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [0.3, 0.3, 0, 0, 0], side: [0.71, 0.71, 0, 0, 0], rear: [0.83, 0.83, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.04, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.85, 0.62], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.85, 0.62] } }, CharB1: { front: [0.55, 0.55, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0.01, 0, 0, 0, 0], side: [0.04, 0, 0, 0, 0], rear: [0.32, 0.15, 0, 0, 0] } }, M13: { front: [1, 1, 0.97, 0.88, 0.72], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 0.97, 0.88, 0.72], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 0.5, 0.41, 0.4], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.93, 0.8, 0.5, 0.41, 0.4], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.11, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.59, 0.59, 0, 0, 0], rear: [0.91, 0.91, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.22, 0.09, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [0.84, 0.84, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 0.64, 0.45, 0.18], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.96, 0.64, 0.45, 0.18], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, StuG3: { Tiger: { front: [0.93, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.48, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.77, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.6, 0.41, 0, 0], rear: [1, 0.5, 0.4, 0, 0] }, Hanomag: { front: [1, 0.4, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.13, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.33, 0, 0], rear: [1, 0.98, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.2, 0, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, M7: { front: [0.5, 0.46, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0, 0, 0, 0], side: [1, 0.65, 0.48, 0, 0], rear: [1, 0.66, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.48, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0.38, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.4, 0, 0, 0], side: [1, 0.98, 0, 0, 0], rear: [1, 0.98, 0.6, 0, 0] }, LightTank: { front: [0.15, 0, 0, 0, 0], side: [1, 0.96, 0, 0, 0], rear: [1, 0.98, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.34, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 0.97, 0.05, 0, 0], rear: [1, 0.97, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [1, 0.63, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.59, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, FlakHalftrack: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.6, 0.41, 0, 0], rear: [1, 0.5, 0.4, 0, 0] }, Hanomag: { front: [1, 0.4, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.13, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.33, 0, 0], rear: [1, 0.98, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.2, 0, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, M7: { front: [0.5, 0.46, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0, 0, 0, 0], side: [1, 0.65, 0.48, 0, 0], rear: [1, 0.66, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.48, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0.38, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.4, 0, 0, 0], side: [1, 0.98, 0, 0, 0], rear: [1, 0.98, 0.6, 0, 0] }, LightTank: { front: [0.15, 0, 0, 0, 0], side: [1, 0.96, 0, 0, 0], rear: [1, 0.98, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.34, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 0.97, 0.05, 0, 0], rear: [1, 0.97, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [1, 0.63, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.59, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, Pak40: { Tiger: { front: [0.94, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.49, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.83, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, leFH18: { Tiger: { front: [0.19, 0.19, 0.19, 0, 0], side: [1, 1, 1, 0.03, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.24, 0.17, 0.1, 0.03, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.13, 0.13, 0.13, 0, 0], side: [1, 1, 1, 0.73, 0.57], rear: [1, 1, 1, 0.98, 0.87], before: { front: [0, 0, 0, 0, 0], side: [1, 0.95, 0.85, 0.73, 0.57], rear: [1, 1, 1, 0.98, 0.87] } }, PanzerIV: { front: [1, 1, 1, 0.27, 0.17], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.33, 0.32, 0.3, 0.27, 0.17], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { front: [1, 1, 1, 0.83, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.98, 0.97, 0.95, 0.83, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.7], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.7] } }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0.74, 0.53], rear: [1, 1, 1, 0.32, 0.09], before: { front: [0.23, 0.11, 0.04, 0, 0], side: [1, 0.99, 0.92, 0.74, 0.53], rear: [0.99, 0.86, 0.61, 0.32, 0.09] } }, "T34-85": { front: [0.9, 0.9, 0.9, 0, 0], side: [1, 1, 1, 0.41, 0.36], rear: [1, 1, 1, 0.41, 0.16], before: { front: [0.01, 0, 0, 0, 0], side: [0.65, 0.58, 0.5, 0.41, 0.36], rear: [0.99, 0.87, 0.68, 0.41, 0.16] } }, KV1: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.04, 0, 0, 0, 0], rear: [0.1, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0.03, 0], side: [1, 1, 1, 1, 0.92], rear: [1, 1, 1, 0, 0], before: { front: [0.42, 0.17, 0.08, 0.03, 0], side: [1, 1, 1, 1, 0.92], rear: [0.58, 0.24, 0.06, 0, 0] } }, SU76: { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.87, 0.87, 0.87, 0.04, 0], side: [1, 1, 1, 0.96, 0.86], rear: [1, 1, 1, 0.96, 0.87], before: { front: [0.22, 0.17, 0.1, 0.04, 0], side: [1, 1, 1, 0.96, 0.86], rear: [1, 1, 1, 0.96, 0.87] } }, M10: { front: [1, 1, 1, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.48, 0.27, 0.12, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 1, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.88, 0.73, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0.34, 0.14], before: { front: [0.02, 0, 0, 0, 0], side: [0.22, 0.03, 0, 0, 0], rear: [0.67, 0.65, 0.53, 0.34, 0.14] } }, Sexton: { front: [1, 1, 1, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.88, 0.73, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, CharB1: { front: [1, 1, 1, 0.11, 0.04], side: [1, 1, 1, 0.41, 0.16], rear: [1, 1, 1, 0.73, 0.49], before: { front: [0.37, 0.26, 0.19, 0.11, 0.04], side: [0.99, 0.9, 0.7, 0.41, 0.16], rear: [0.99, 0.91, 0.84, 0.73, 0.49] } }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 1, 0.47, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.9, 0.72, 0.47, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { front: [1, 1, 1, 0.11, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.84, 0.55, 0.3, 0.11, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { front: [1, 1, 1, 0.63, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.92, 0.78, 0.63, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0.02, 0.02, 0.02, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0.58, 0.38], before: { front: [0, 0, 0, 0, 0], side: [0.2, 0.03, 0, 0, 0], rear: [0.73, 0.66, 0.65, 0.58, 0.38] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.51, 0.23, 0.1, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, T34: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.59, 0.28, 0.13, 0, 0], rear: [0.4, 0.02, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.86, 0.55, 0.34], rear: [1, 1, 1, 0.84, 0.19] }, PanzerIV: { front: [0.56, 0.35, 0.31, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.96, 0.52, 0.01], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.23, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.31] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.41, 0.29, 0.05, 0, 0], side: [1, 1, 0.94, 0.5, 0.15], rear: [1, 1, 0.62, 0.07, 0] }, "T34-85": { front: [0.11, 0.02, 0, 0, 0], side: [0.78, 0.65, 0.49, 0.35, 0.15], rear: [1, 1, 0.68, 0.15, 0] }, KV1: { front: [0.05, 0, 0, 0, 0], side: [0.69, 0.18, 0, 0, 0], rear: [0.76, 0.25, 0, 0, 0] }, SU85: { front: [0.9, 0.48, 0.1, 0, 0], side: [1, 1, 1, 0.91, 0.29], rear: [0.99, 0.68, 0.05, 0, 0] }, SU76: { front: [1, 1, 1, 0.88, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.22, 0.11, 0, 0], side: [1, 1, 1, 0.86, 0.7], rear: [1, 1, 1, 0.87, 0.7] }, M10: { front: [0.72, 0.53, 0.12, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.54, 0.12, 0, 0, 0], side: [0.91, 0.44, 0, 0, 0], rear: [0.92, 0.73, 0.58, 0.14, 0] }, Sexton: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.64, 0.44, 0.21, 0.04, 0], side: [1, 1, 0.78, 0.16, 0], rear: [1, 1, 0.85, 0.49, 0.03] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.74, 0.2, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.95, 0.34, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.8, 0.51, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.77, 0.37, 0, 0, 0], rear: [0.98, 0.81, 0.65, 0.37, 0.01] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.97, 0.65, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.82], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "T34-85": { Tiger: { front: [0.77, 0.52, 0.17, 0.01, 0], side: [1, 1, 1, 0.99, 0.75], rear: [1, 1, 1, 0.96, 0.62] }, Panther: { front: [0.42, 0.29, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.94, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.81, 0.43], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.64, 0.48], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.82, 0.43, 0.19], side: [1, 1, 1, 0.98, 0.86], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.9, 0.5, 0.17], side: [1, 1, 1, 1, 0.88], rear: [1, 1, 1, 1, 0.92] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.78, 0.41, 0.24], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.94, 0.8], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.96, 0.74], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.84, 0.71], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.41, 0.16, 0.01, 0, 0], side: [1, 1, 1, 0.98, 0.85], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, KV1: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.59, 0.28, 0.13, 0, 0], rear: [0.4, 0.02, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.86, 0.55, 0.34], rear: [1, 1, 1, 0.84, 0.19] }, PanzerIV: { front: [0.56, 0.35, 0.31, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.96, 0.52, 0.01], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.23, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.31] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.41, 0.29, 0.05, 0, 0], side: [1, 1, 0.94, 0.5, 0.15], rear: [1, 1, 0.62, 0.07, 0] }, "T34-85": { front: [0.11, 0.02, 0, 0, 0], side: [0.78, 0.65, 0.49, 0.35, 0.15], rear: [1, 1, 0.68, 0.15, 0] }, KV1: { front: [0.05, 0, 0, 0, 0], side: [0.69, 0.18, 0, 0, 0], rear: [0.76, 0.25, 0, 0, 0] }, SU85: { front: [0.9, 0.48, 0.1, 0, 0], side: [1, 1, 1, 0.91, 0.29], rear: [0.99, 0.68, 0.05, 0, 0] }, SU76: { front: [1, 1, 1, 0.88, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.22, 0.11, 0, 0], side: [1, 1, 1, 0.86, 0.7], rear: [1, 1, 1, 0.87, 0.7] }, M10: { front: [0.72, 0.53, 0.12, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.54, 0.12, 0, 0, 0], side: [0.91, 0.44, 0, 0, 0], rear: [0.92, 0.73, 0.58, 0.14, 0] }, Sexton: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.64, 0.44, 0.21, 0.04, 0], side: [1, 1, 0.78, 0.16, 0], rear: [1, 1, 0.85, 0.49, 0.03] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.74, 0.2, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.95, 0.34, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.8, 0.51, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.77, 0.37, 0, 0, 0], rear: [0.98, 0.81, 0.65, 0.37, 0.01] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.97, 0.65, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.82], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SU85: { Tiger: { front: [0.77, 0.52, 0.17, 0.01, 0], side: [1, 1, 1, 0.99, 0.75], rear: [1, 1, 1, 0.96, 0.62] }, Panther: { front: [0.42, 0.29, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.94, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.81, 0.43], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.64, 0.48], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.82, 0.43, 0.19], side: [1, 1, 1, 0.98, 0.86], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.9, 0.5, 0.17], side: [1, 1, 1, 1, 0.88], rear: [1, 1, 1, 1, 0.92] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.78, 0.41, 0.24], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.94, 0.8], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.96, 0.74], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.84, 0.71], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.41, 0.16, 0.01, 0, 0], side: [1, 1, 1, 0.98, 0.85], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SU76: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.7, 0.34, 0.17, 0.02, 0], rear: [0.55, 0.09, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0.65, 0.38], rear: [1, 1, 1, 0.95, 0.29] }, PanzerIV: { front: [0.65, 0.38, 0.32, 0.24, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.97, 0.73, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.35, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.85, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.44, 0.33, 0.1, 0, 0], side: [1, 1, 0.99, 0.63, 0.2], rear: [1, 1, 0.79, 0.18, 0] }, "T34-85": { front: [0.14, 0.04, 0, 0, 0], side: [0.83, 0.68, 0.55, 0.37, 0.2], rear: [1, 1, 0.8, 0.27, 0] }, KV1: { front: [0.11, 0, 0, 0, 0], side: [0.82, 0.31, 0, 0, 0], rear: [0.87, 0.39, 0, 0, 0] }, SU85: { front: [0.97, 0.61, 0.14, 0.01, 0], side: [1, 1, 1, 0.99, 0.41], rear: [1, 0.82, 0.13, 0, 0] }, SU76: { front: [1, 1, 1, 0.95, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.23, 0.22, 0.15, 0.02, 0], side: [1, 1, 1, 0.93, 0.71], rear: [1, 1, 1, 0.93, 0.72] }, M10: { front: [0.76, 0.6, 0.21, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.67, 0.21, 0, 0, 0], side: [0.96, 0.6, 0.03, 0, 0], rear: [0.96, 0.78, 0.65, 0.27, 0] }, Sexton: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.67, 0.5, 0.25, 0.08, 0], side: [1, 1, 0.89, 0.32, 0], rear: [1, 1, 0.9, 0.65, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.86, 0.35, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.99, 0.51, 0.05, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.89, 0.57, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.82, 0.49, 0.03, 0, 0], rear: [1, 0.87, 0.66, 0.51, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.76, 0.21, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ZiS3: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.7, 0.34, 0.17, 0.02, 0], rear: [0.55, 0.09, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0.65, 0.38], rear: [1, 1, 1, 0.95, 0.29] }, PanzerIV: { front: [0.65, 0.38, 0.32, 0.24, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.97, 0.73, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.35, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.85, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.44, 0.33, 0.1, 0, 0], side: [1, 1, 0.99, 0.63, 0.2], rear: [1, 1, 0.79, 0.18, 0] }, "T34-85": { front: [0.14, 0.04, 0, 0, 0], side: [0.83, 0.68, 0.55, 0.37, 0.2], rear: [1, 1, 0.8, 0.27, 0] }, KV1: { front: [0.11, 0, 0, 0, 0], side: [0.82, 0.31, 0, 0, 0], rear: [0.87, 0.39, 0, 0, 0] }, SU85: { front: [0.97, 0.61, 0.14, 0.01, 0], side: [1, 1, 1, 0.99, 0.41], rear: [1, 0.82, 0.13, 0, 0] }, SU76: { front: [1, 1, 1, 0.95, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.23, 0.22, 0.15, 0.02, 0], side: [1, 1, 1, 0.93, 0.71], rear: [1, 1, 1, 0.93, 0.72] }, M10: { front: [0.76, 0.6, 0.21, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.67, 0.21, 0, 0, 0], side: [0.96, 0.6, 0.03, 0, 0], rear: [0.96, 0.78, 0.65, 0.27, 0] }, Sexton: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.67, 0.5, 0.25, 0.08, 0], side: [1, 1, 0.89, 0.32, 0], rear: [1, 1, 0.9, 0.65, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.86, 0.35, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.99, 0.51, 0.05, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.89, 0.57, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.82, 0.49, 0.03, 0, 0], rear: [1, 0.87, 0.66, 0.51, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.76, 0.21, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.53, 0.28, 0.22, 0.1], rear: [0.82, 0.33, 0.02, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.98, 0.82], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [0.83, 0.51, 0.35, 0.33, 0.3], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.62, 0.18, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.52, 0.39, 0.29, 0.15, 0.03], side: [1, 1, 1, 1, 0.89], rear: [1, 1, 1, 0.9, 0.53] }, "T34-85": { front: [0.25, 0.09, 0.01, 0, 0], side: [0.93, 0.76, 0.65, 0.6, 0.46], rear: [1, 1, 1, 0.9, 0.6] }, KV1: { front: [0.3, 0.03, 0, 0, 0], side: [0.98, 0.62, 0.18, 0, 0], rear: [0.98, 0.69, 0.25, 0.03, 0] }, SU85: { front: [1, 0.85, 0.47, 0.2, 0.08], side: [1, 1, 1, 1, 1], rear: [1, 0.98, 0.67, 0.26, 0.02] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.28, 0.22, 0.22, 0.19, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [0.85, 0.7, 0.53, 0.3, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.93, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.87, 0.47, 0.12, 0, 0], side: [1, 0.87, 0.44, 0.11, 0], rear: [1, 0.89, 0.73, 0.65, 0.53] }, Sexton: { front: [1, 1, 1, 0.93, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.74, 0.61, 0.44, 0.29, 0.19], side: [1, 1, 1, 0.94, 0.69], rear: [1, 1, 1, 0.94, 0.83] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.95, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.95, 0.68, 0.26], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.96, 0.75], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.72, 0.37, 0.1, 0], rear: [1, 0.97, 0.81, 0.68, 0.65] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.94, 0.65, 0.33, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M10: { Tiger: { front: [0.79, 0.56, 0.33, 0.11, 0.01], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 0.92] }, Panther: { front: [0.41, 0.3, 0.18, 0.07, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 0.91], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.98, 0.74], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.94, 0.78, 0.57], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.93, 0.68, 0.34], side: [1, 1, 1, 1, 0.97], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.98, 0.81, 0.42], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.89, 0.64, 0.34], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 0.94, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.43, 0.18, 0.06, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { Tiger: { front: [0.26, 0.26, 0.26, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.17, 0.17, 0.17, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, PanzerIV: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "PanzerIV:short": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hummel: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hanomag: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SdKfz222: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, T34: { front: [0.99, 0.99, 0.99, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "T34-85": { front: [0.95, 0.95, 0.95, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, KV1: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sherman: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M10: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M7: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M8: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, CharB1: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M13: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Semovente: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, L3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Type97: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "Type97:47": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "7TP": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, LightTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, MediumTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, AssaultGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SelfPropelledGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, ArmouredCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_BreakthroughTank: { front: [0.03, 0.03, 0.03, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_SnowTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_GliderTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } } }, M3Halftrack: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.07, 0, 0], rear: [1, 0.51, 0.11, 0, 0] }, Hanomag: { front: [1, 0.6, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.61, 0, 0] }, SdKfz222: { front: [1, 0.23, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.31, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.12, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.14, 0, 0, 0, 0], rear: [0.21, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0.03, 0, 0, 0], side: [1, 0.68, 0.1, 0, 0], rear: [1, 0.74, 0.36, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.45, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.59, 0, 0, 0, 0], rear: [0.36, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.56, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.81, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.57, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.21, 0, 0] }, LightTank: { front: [0.14, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.14, 0, 0], rear: [0.5, 0.5, 0.15, 0, 0] }, ArmouredCar: { front: [1, 0.56, 0, 0, 0], side: [1, 1, 0.15, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.82, 0, 0, 0], side: [1, 1, 0.21, 0, 0], rear: [1, 1, 0.65, 0, 0] } }, M16: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.07, 0, 0], rear: [1, 0.51, 0.11, 0, 0] }, Hanomag: { front: [1, 0.6, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.61, 0, 0] }, SdKfz222: { front: [1, 0.23, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.31, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.12, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.14, 0, 0, 0, 0], rear: [0.21, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0.03, 0, 0, 0], side: [1, 0.68, 0.1, 0, 0], rear: [1, 0.74, 0.36, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.45, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.59, 0, 0, 0, 0], rear: [0.36, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.56, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.81, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.57, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.21, 0, 0] }, LightTank: { front: [0.14, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.14, 0, 0], rear: [0.5, 0.5, 0.15, 0, 0] }, ArmouredCar: { front: [1, 0.56, 0, 0, 0], side: [1, 1, 0.15, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.82, 0, 0, 0], side: [1, 1, 0.21, 0, 0], rear: [1, 1, 0.65, 0, 0] } }, M8: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.84, 0.57, 0.38, 0.21], rear: [1, 1, 0.87, 0.24, 0] }, PanzerIV: { front: [0.34, 0.3, 0.23, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [0.98, 0.95, 0.7, 0.1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.84, 0.38, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.27, 0.07, 0, 0, 0], side: [1, 0.91, 0.48, 0.24, 0.03], rear: [0.89, 0.46, 0.08, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.63, 0.43, 0.35, 0.24, 0.03], rear: [0.89, 0.49, 0.2, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.29, 0, 0, 0, 0] }, SU85: { front: [0.2, 0.14, 0.01, 0, 0], side: [1, 1, 0.96, 0.48, 0.05], rear: [0.22, 0, 0, 0, 0] }, SU76: { front: [1, 1, 0.79, 0.64, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.1, 0, 0, 0], side: [1, 1, 0.93, 0.73, 0.59], rear: [1, 1, 0.93, 0.74, 0.53] }, M10: { front: [0.27, 0.1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.72, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.72, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.92] }, CharB1: { front: [0.39, 0.24, 0.08, 0, 0], side: [1, 0.86, 0.31, 0, 0], rear: [1, 0.87, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.92], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.71, 0.26, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.94, 0.37, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.77, 0.51, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.83, 0.65, 0.5, 0.08, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.57, 0.19, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.76, 0.39], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Howitzer105: { Tiger: { front: [0.26, 0.26, 0.26, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.17, 0.17, 0.17, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, PanzerIV: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "PanzerIV:short": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hummel: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hanomag: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SdKfz222: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, T34: { front: [0.99, 0.99, 0.99, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "T34-85": { front: [0.95, 0.95, 0.95, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, KV1: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sherman: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M10: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M7: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M8: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, CharB1: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M13: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Semovente: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, L3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Type97: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "Type97:47": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "7TP": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, LightTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, MediumTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, AssaultGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SelfPropelledGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, ArmouredCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_BreakthroughTank: { front: [0.03, 0.03, 0.03, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_SnowTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_GliderTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } } }, Matilda: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.2, 0.03, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.89, 0.63, 0.36, 0.06, 0], rear: [1, 0.94, 0.17, 0, 0] }, PanzerIV: { front: [0.31, 0.26, 0.02, 0, 0], side: [1, 1, 1, 0.97, 0.36], rear: [1, 1, 1, 1, 0.76] }, "PanzerIV:short": { front: [0.96, 0.8, 0.04, 0, 0], side: [1, 1, 1, 0.97, 0.36], rear: [1, 1, 1, 1, 0.76] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [1, 0.9, 0.34, 0.3, 0.15] }, Hummel: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.1, 0, 0, 0, 0], side: [0.97, 0.56, 0.2, 0, 0], rear: [0.57, 0.13, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.47, 0.35, 0.2, 0, 0], rear: [0.58, 0.25, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.16, 0.03, 0, 0, 0], side: [1, 0.99, 0.37, 0, 0], rear: [0.01, 0, 0, 0, 0] }, SU76: { front: [1, 0.86, 0.63, 0.46, 0.34], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.13, 0.01, 0, 0, 0], side: [1, 0.95, 0.71, 0.28, 0], rear: [1, 0.96, 0.72, 0.21, 0] }, M10: { front: [0.13, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [0.79, 0.51, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0.06, 0, 0, 0, 0], rear: [0.65, 0.34, 0, 0, 0] }, Sexton: { front: [0.79, 0.51, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.5] }, CharB1: { front: [0.25, 0.11, 0, 0, 0], side: [0.89, 0.4, 0, 0, 0], rear: [0.89, 0.71, 0.08, 0, 0] }, M13: { front: [1, 1, 1, 0.76, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 0.72, 0.4, 0.26], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.98], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 0.98], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.79, 0.34, 0.01, 0, 0], side: [1, 1, 1, 1, 0.44], rear: [1, 1, 1, 1, 0.37] }, AssaultGun: { front: [0.47, 0.03, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.62] }, SelfPropelledGun: { front: [0.84, 0.54, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.06, 0, 0, 0, 0], rear: [0.67, 0.56, 0.04, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.96, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.22, 0.02, 0, 0, 0], side: [1, 1, 1, 1, 0.44], rear: [1, 1, 1, 1, 0.37] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.71, 0.23, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sexton: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.59, 0.23, 0.03, 0], rear: [0.82, 0.4, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.71, 0.38], rear: [1, 1, 1, 0.98, 0.31] }, PanzerIV: { front: [0.84, 0.56, 0.33, 0.26, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.98, 0.82, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.63, 0.24, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.57, 0.43, 0.19, 0, 0], side: [1, 1, 1, 0.72, 0.2], rear: [1, 1, 0.96, 0.29, 0] }, "T34-85": { front: [0.31, 0.13, 0, 0, 0], side: [0.93, 0.79, 0.63, 0.4, 0.2], rear: [1, 1, 0.96, 0.38, 0] }, KV1: { front: [0.33, 0.06, 0, 0, 0], side: [0.98, 0.69, 0.02, 0, 0], rear: [0.98, 0.77, 0.06, 0, 0] }, SU85: { front: [1, 0.95, 0.29, 0.03, 0], side: [1, 1, 1, 1, 0.41], rear: [1, 1, 0.41, 0, 0] }, SU76: { front: [1, 1, 1, 0.98, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.31, 0.22, 0.21, 0.03, 0], side: [1, 1, 1, 0.96, 0.71], rear: [1, 1, 1, 0.96, 0.72] }, M10: { front: [0.88, 0.74, 0.4, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.89, 0.55, 0.01, 0, 0], side: [1, 0.91, 0.16, 0, 0], rear: [1, 0.92, 0.66, 0.34, 0] }, Sexton: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.77, 0.65, 0.33, 0.11, 0], side: [1, 1, 0.97, 0.41, 0], rear: [1, 1, 0.97, 0.73, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.99, 0.45, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.77, 0.09, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.99, 0.62, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.77, 0.15, 0, 0], rear: [1, 0.98, 0.71, 0.57, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.98, 0.41, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "25pdr": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.59, 0.23, 0.03, 0], rear: [0.82, 0.4, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.71, 0.38], rear: [1, 1, 1, 0.98, 0.31] }, PanzerIV: { front: [0.84, 0.56, 0.33, 0.26, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.98, 0.82, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.63, 0.24, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.57, 0.43, 0.19, 0, 0], side: [1, 1, 1, 0.72, 0.2], rear: [1, 1, 0.96, 0.29, 0] }, "T34-85": { front: [0.31, 0.13, 0, 0, 0], side: [0.93, 0.79, 0.63, 0.4, 0.2], rear: [1, 1, 0.96, 0.38, 0] }, KV1: { front: [0.33, 0.06, 0, 0, 0], side: [0.98, 0.69, 0.02, 0, 0], rear: [0.98, 0.77, 0.06, 0, 0] }, SU85: { front: [1, 0.95, 0.29, 0.03, 0], side: [1, 1, 1, 1, 0.41], rear: [1, 1, 0.41, 0, 0] }, SU76: { front: [1, 1, 1, 0.98, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.31, 0.22, 0.21, 0.03, 0], side: [1, 1, 1, 0.96, 0.71], rear: [1, 1, 1, 0.96, 0.72] }, M10: { front: [0.88, 0.74, 0.4, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.89, 0.55, 0.01, 0, 0], side: [1, 0.91, 0.16, 0, 0], rear: [1, 0.92, 0.66, 0.34, 0] }, Sexton: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.77, 0.65, 0.33, 0.11, 0], side: [1, 1, 0.97, 0.41, 0], rear: [1, 1, 0.97, 0.73, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.99, 0.45, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.77, 0.09, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.99, 0.62, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.77, 0.15, 0, 0], rear: [1, 0.98, 0.71, 0.57, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.98, 0.41, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, CharB1: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.6, 0.44, 0.26, 0, 0], rear: [0.91, 0.52, 0.05, 0, 0] }, PanzerIV: { front: [0.23, 0.07, 0, 0, 0], side: [1, 1, 1, 0.1, 0], rear: [1, 1, 1, 0.66, 0.52] }, "PanzerIV:short": { front: [0.71, 0.2, 0, 0, 0], side: [1, 1, 1, 0.1, 0], rear: [1, 1, 1, 0.66, 0.52] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [0.84, 0.46, 0.3, 0.04, 0] }, Hummel: { front: [1, 1, 1, 0.5, 0.5], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.9] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0.07, 0, 0], rear: [0.11, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.28, 0.07, 0, 0], rear: [0.21, 0.03, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.97, 0.65, 0.1, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.88, 0.76, 0.58, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.93, 0.76, 0.66, 0, 0], rear: [0.93, 0.77, 0.62, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.92, 0.03], rear: [1, 1, 1, 0.96, 0.03] }, M7: { front: [0.51, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 0.51, 0.32], side: [1, 1, 1, 1, 0.97], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.27, 0.01, 0, 0, 0] }, Sexton: { front: [0.51, 0.5, 0.5, 0.5, 0.32], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.5, 0.5] }, CharB1: { front: [0.08, 0, 0, 0, 0], side: [0.31, 0.01, 0, 0, 0], rear: [0.65, 0.23, 0, 0, 0] }, M13: { front: [1, 1, 0.97, 0.21, 0], side: [1, 1, 1, 1, 0.19], rear: [1, 1, 1, 1, 0.07] }, Semovente: { front: [1, 0.88, 0.5, 0.11, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.16] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.74, 0], side: [1, 1, 1, 0.75, 0.26], rear: [1, 1, 1, 0.96, 0.5] }, "Type97:47": { front: [1, 1, 1, 0.74, 0], side: [1, 1, 1, 0.75, 0.26], rear: [1, 1, 1, 0.96, 0.5] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.83, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.29, 0.07, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.07, 0] }, AssaultGun: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.38, 0] }, SelfPropelledGun: { front: [0.53, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.66, 0.6], rear: [1, 1, 1, 0.54, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.5, 0.15, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.07, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0.26, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.99, 0.64, 0, 0], side: [1, 1, 1, 1, 0.83], rear: [1, 1, 1, 1, 0.93] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Gun75: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.92, 0.65, 0.41, 0.16], rear: [1, 1, 0.95, 0.4, 0] }, PanzerIV: { front: [0.36, 0.32, 0.24, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 0.97, 0.73, 0.12, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.4, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.31, 0.1, 0, 0, 0], side: [1, 0.99, 0.63, 0.25, 0.01], rear: [1, 0.78, 0.18, 0, 0] }, "T34-85": { front: [0.02, 0, 0, 0, 0], side: [0.66, 0.55, 0.37, 0.24, 0.01], rear: [1, 0.8, 0.27, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.32, 0, 0, 0, 0] }, SU85: { front: [0.54, 0.14, 0.01, 0, 0], side: [1, 1, 0.99, 0.53, 0.01], rear: [0.75, 0.13, 0, 0, 0] }, SU76: { front: [1, 1, 0.95, 0.72, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.15, 0.02, 0, 0], side: [1, 1, 0.93, 0.73, 0.49], rear: [1, 1, 0.93, 0.74, 0.44] }, M10: { front: [0.56, 0.2, 0.02, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.85] }, CharB1: { front: [0.47, 0.25, 0.08, 0, 0], side: [1, 0.89, 0.32, 0, 0], rear: [1, 0.9, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.86, 0.35, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.98, 0.51, 0.05, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.89, 0.56, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.84, 0.66, 0.51, 0.09, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.71, 0.21, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.96, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M13: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.03, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.65, 0.34, 0, 0, 0], rear: [0.95, 0.12, 0, 0, 0] }, PanzerIV: { front: [0.26, 0, 0, 0, 0], side: [1, 1, 0.82, 0, 0], rear: [1, 1, 0.95, 0.65, 0.15] }, "PanzerIV:short": { front: [0.8, 0.01, 0, 0, 0], side: [1, 1, 0.82, 0, 0], rear: [1, 1, 0.95, 0.65, 0.15] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.91, 0.31, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.86, 0.5, 0.5], side: [1, 1, 1, 1, 0.72], rear: [1, 1, 1, 1, 0.62] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.6, 0.15, 0, 0, 0], rear: [0.15, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.15, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.03, 0, 0, 0, 0], side: [1, 0.27, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.92, 0.62, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.01, 0, 0, 0, 0], side: [0.96, 0.7, 0.03, 0, 0], rear: [0.96, 0.7, 0.01, 0, 0] }, M10: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 0.56, 0], rear: [1, 1, 1, 0.6, 0] }, M7: { front: [0.53, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.9, 0.4, 0.13], side: [1, 1, 1, 1, 0.78], rear: [1, 1, 1, 1, 0.84] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.34, 0, 0, 0, 0] }, Sexton: { front: [0.53, 0.5, 0.5, 0.5, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.11, 0, 0, 0, 0], side: [0.4, 0, 0, 0, 0], rear: [0.71, 0.03, 0, 0, 0] }, M13: { front: [1, 1, 0.6, 0.05, 0], side: [1, 1, 1, 0.86, 0], rear: [1, 1, 1, 0.73, 0] }, Semovente: { front: [1, 0.65, 0.4, 0.01, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.86, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.31, 0], side: [1, 1, 1, 0.47, 0.09], rear: [1, 1, 1, 0.83, 0.11] }, "Type97:47": { front: [1, 1, 1, 0.31, 0], side: [1, 1, 1, 0.47, 0.09], rear: [1, 1, 1, 0.83, 0.11] }, "7TP": { front: [1, 1, 1, 1, 0.86], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.39, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.36, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0.04, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.55, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.56, 0.01, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.97, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.69, 0.07, 0, 0], side: [1, 1, 1, 1, 0.28], rear: [1, 1, 1, 1, 0.73] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.26, 0.26, 0, 0, 0], rear: [0.01, 0.01, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.16, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.51, 0.38, 0.16, 0, 0], rear: [0.75, 0.29, 0, 0, 0] } }, PanzerIV: { front: [0.34, 0.34, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77], before: { front: [0.14, 0.02, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77] } }, "PanzerIV:short": { front: [0.99, 0.99, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77], before: { front: [0.41, 0.05, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77] } }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [1, 1, 0.3, 0.3, 0.15], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [0.62, 0.34, 0.3, 0.3, 0.15] } }, Hummel: { front: [1, 1, 1, 0.95, 0.61], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.95, 0.61], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.27, 0.27, 0, 0, 0], side: [1, 1, 0.01, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.43, 0.2, 0.01, 0, 0], rear: [0.03, 0, 0, 0, 0] } }, "T34-85": { front: [0.01, 0.01, 0, 0, 0], side: [0.65, 0.65, 0.01, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.34, 0.2, 0.01, 0, 0], rear: [0.1, 0, 0, 0, 0] } }, KV1: { front: [0, 0, 0, 0, 0], side: [0.14, 0.14, 0, 0, 0], rear: [0.21, 0.21, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [0.43, 0.43, 0, 0, 0], side: [1, 1, 0.01, 0, 0], rear: [0.62, 0.62, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.85, 0.4, 0.01, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 0.53, 0.45, 0.37], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.84, 0.68, 0.53, 0.45, 0.37], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.22, 0.22, 0, 0, 0], side: [1, 1, 0.49, 0.09, 0], rear: [1, 1, 0.44, 0.05, 0], before: { front: [0, 0, 0, 0, 0], side: [0.83, 0.71, 0.49, 0.09, 0], rear: [0.83, 0.72, 0.44, 0.05, 0] } }, M10: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 0.96, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.96, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [0.09, 0.09, 0, 0, 0], side: [0.39, 0.39, 0, 0, 0], rear: [0.72, 0.72, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.08, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.56, 0.5], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.56, 0.5] } }, CharB1: { front: [0.41, 0.41, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0.02, 0, 0, 0, 0], side: [0.09, 0, 0, 0, 0], rear: [0.4, 0.08, 0, 0, 0] } }, M13: { front: [1, 1, 0.88, 0.67, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 0.88, 0.67, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 0.41, 0.4, 0.29], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.98, 0.73, 0.41, 0.4, 0.29], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39], before: { front: [0.15, 0.02, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39] } }, AssaultGun: { front: [0.92, 0.92, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.63], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.63] } }, SelfPropelledGun: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.33, 0.33, 0, 0, 0], rear: [0.79, 0.79, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.29, 0.04, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.84, 0.16], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.84, 0.16], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [0.61, 0.61, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 0.45, 0.13, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.9, 0.45, 0.13, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, Type97: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0.37, 0, 0, 0, 0], rear: [0.76, 0.65, 0.03, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0.37, 0, 0, 0, 0], rear: [0.76, 0.65, 0.03, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.15, 0, 0, 0, 0] }, Hummel: { front: [0.6, 0.5, 0.5, 0.5, 0], side: [1, 1, 0.63, 0.6, 0], rear: [1, 1, 0.52, 0.5, 0] }, Hanomag: { front: [1, 1, 0.84, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, SdKfz222: { front: [1, 1, 0.58, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.37, 0, 0, 0, 0], side: [1, 1, 1, 0.65, 0], rear: [1, 1, 1, 0.58, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 0.33, 0, 0, 0], rear: [1, 0.37, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.15, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.95, 0] }, M8: { front: [0.67, 0.36, 0.04, 0, 0], side: [1, 1, 0.69, 0.65, 0], rear: [1, 1, 0.74, 0.65, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [0.5, 0.5, 0.5, 0.47, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.43, 0.01, 0, 0, 0], side: [1, 0.66, 0, 0, 0], rear: [1, 0.51, 0, 0, 0] }, Semovente: { front: [0.28, 0, 0, 0, 0], side: [1, 0.77, 0, 0, 0], rear: [1, 0.65, 0, 0, 0] }, L3: { front: [1, 1, 1, 0.47, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, Type97: { front: [0.99, 0.13, 0, 0, 0], side: [0.95, 0.37, 0.02, 0, 0], rear: [1, 0.76, 0.01, 0, 0] }, "Type97:47": { front: [0.99, 0.13, 0, 0, 0], side: [0.95, 0.37, 0.02, 0, 0], rear: [1, 0.76, 0.01, 0, 0] }, "7TP": { front: [1, 1, 0.66, 0.08, 0], side: [1, 1, 1, 0.73, 0], rear: [1, 1, 1, 0.77, 0] }, LightTank: { front: [1, 0.19, 0, 0, 0], side: [1, 1, 1, 0.29, 0], rear: [1, 1, 1, 0.73, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.39, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0.46, 0, 0, 0, 0], rear: [0.62, 0.11, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.44, 0], side: [0.8, 0.6, 0.6, 0.6, 0], rear: [0.71, 0.5, 0.5, 0.5, 0] }, ArmouredCar: { front: [1, 1, 0.69, 0.01, 0], side: [1, 1, 1, 0.94, 0], rear: [1, 1, 1, 0.96, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0.15, 0, 0, 0, 0], side: [1, 1, 1, 0.76, 0], rear: [1, 1, 1, 1, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.39, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0.65, 0, 0, 0, 0], side: [1, 1, 1, 0.76, 0], rear: [1, 1, 1, 0.73, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.06, 0, 0], rear: [1, 1, 0.66, 0.2, 0] }, WhatIf_GliderTank: { front: [1, 1, 0.95, 0.04, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] } }, "Type97:47": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.42, 0.06, 0], rear: [1, 1, 0.42, 0, 0] }, PanzerIV: { front: [0.36, 0.31, 0.07, 0, 0], side: [1, 1, 1, 0.98, 0.21], rear: [1, 1, 1, 1, 0.7] }, "PanzerIV:short": { front: [1, 0.96, 0.19, 0, 0], side: [1, 1, 1, 0.98, 0.21], rear: [1, 1, 1, 1, 0.7] }, StuG3: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 0.45, 0.3, 0.09] }, Hummel: { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.28, 0.08, 0, 0, 0], side: [1, 0.96, 0.28, 0, 0], rear: [0.97, 0.59, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.66, 0.48, 0.28, 0, 0], rear: [0.97, 0.61, 0.03, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.29, 0, 0, 0, 0] }, SU85: { front: [0.28, 0.14, 0, 0, 0], side: [1, 1, 0.62, 0, 0], rear: [0.43, 0.02, 0, 0, 0] }, SU76: { front: [1, 1, 0.69, 0.46, 0.27], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.12, 0, 0, 0], side: [1, 1, 0.76, 0.28, 0], rear: [1, 1, 0.77, 0.22, 0] }, M10: { front: [0.38, 0.12, 0, 0, 0], side: [1, 1, 1, 1, 0.99], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.77, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.01, 0, 0] }, Sexton: { front: [1, 0.77, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.5] }, CharB1: { front: [0.4, 0.24, 0, 0, 0], side: [1, 0.87, 0.01, 0, 0], rear: [1, 0.88, 0.23, 0, 0] }, M13: { front: [1, 1, 1, 0.77, 0.31], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 0.87, 0.4, 0.19], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 0.87], rear: [1, 1, 1, 1, 0.99] }, "Type97:47": { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 0.87], rear: [1, 1, 1, 1, 0.99] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.77, 0.06, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.2] }, AssaultGun: { front: [0.95, 0.42, 0, 0, 0], side: [1, 1, 1, 1, 0.27], rear: [1, 1, 1, 1, 0.5] }, SelfPropelledGun: { front: [1, 0.82, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.72], rear: [1, 1, 1, 1, 0.62] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.83, 0.65, 0.14, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.98, 0.03], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.6, 0.19, 0, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.2] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.92, 0.24, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.4, 0.03, 0, 0, 0], rear: [0.35, 0, 0, 0, 0] }, PanzerIV: { front: [0.06, 0, 0, 0, 0], side: [1, 0.93, 0.02, 0, 0], rear: [1, 1, 0.65, 0.02, 0] }, "PanzerIV:short": { front: [0.18, 0, 0, 0, 0], side: [1, 0.93, 0.02, 0, 0], rear: [1, 1, 0.65, 0.02, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.45, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.98, 0.5, 0.5, 0.15], side: [1, 1, 1, 0.63, 0.6], rear: [1, 1, 1, 0.52, 0.5] }, Hanomag: { front: [1, 1, 1, 0.84, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.58, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.28, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.28, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.66, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.5], rear: [1, 1, 1, 1, 0.4] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.76, 0.17, 0, 0, 0], rear: [0.77, 0.12, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 0.15], rear: [1, 1, 1, 1, 0.15] }, M8: { front: [1, 0.98, 0.43, 0.04, 0], side: [1, 1, 1, 0.69, 0.65], rear: [1, 1, 1, 0.74, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.01, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0, 0], side: [1, 1, 1, 1, 0.15], rear: [1, 0.62, 0.5, 0.5, 0.07] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0.23, 0, 0, 0, 0] }, M13: { front: [1, 0.71, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.87, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.02, 0], rear: [1, 1, 0.89, 0.01, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.02, 0], rear: [1, 1, 0.89, 0.01, 0] }, "7TP": { front: [1, 1, 1, 0.65, 0], side: [1, 1, 1, 1, 0.1], rear: [1, 1, 1, 1, 0.7] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0.1] }, MediumTank: { front: [0.06, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.05], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.69, 0], side: [1, 1, 1, 1, 0.67], rear: [1, 1, 1, 1, 0.69] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.14, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.85, 0, 0, 0], side: [1, 1, 1, 1, 0.14], rear: [1, 1, 1, 1, 0.8] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.35], rear: [1, 1, 1, 1, 0.65] }, WhatIf_SnowTank: { front: [0.84, 0.18, 0, 0, 0], side: [1, 1, 1, 0.06, 0], rear: [1, 1, 1, 0.66, 0] }, WhatIf_GliderTank: { front: [1, 1, 1, 0.95, 0], side: [1, 1, 1, 1, 0.82], rear: [1, 1, 1, 1, 0.8] } }, LightTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.3, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.3, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.92, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.72, 0.6], rear: [1, 1, 1, 0.62, 0.5] }, Hanomag: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.88, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.17, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.58, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.65], rear: [1, 1, 1, 1, 0.58] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.7, 0.09, 0, 0, 0], rear: [0.67, 0.05, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.15], side: [1, 1, 1, 1, 0.95], rear: [1, 1, 1, 1, 0.95] }, M8: { front: [1, 0.94, 0.43, 0.13, 0], side: [1, 1, 1, 0.78, 0.65], rear: [1, 1, 1, 0.84, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.05, 0], side: [1, 1, 1, 1, 0.95], rear: [1, 0.56, 0.5, 0.5, 0.47] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.99, 0.65, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.57, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "7TP": { front: [1, 1, 1, 0.86, 0.08], side: [1, 1, 1, 1, 0.73], rear: [1, 1, 1, 1, 0.77] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0.29], rear: [1, 1, 1, 1, 0.73] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.44], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.87, 0.01], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.96] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.71, 0, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 0.73] }, WhatIf_SnowTank: { front: [0.51, 0.12, 0, 0, 0], side: [1, 1, 1, 0.28, 0], rear: [1, 1, 1, 0.73, 0.2] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.22, 0.03, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.95, 0.66, 0.3, 0, 0], rear: [1, 0.96, 0.07, 0, 0] }, PanzerIV: { front: [0.33, 0.26, 0, 0, 0], side: [1, 1, 1, 0.82, 0.02], rear: [1, 1, 1, 0.95, 0.65] }, "PanzerIV:short": { front: [0.98, 0.81, 0, 0, 0], side: [1, 1, 1, 0.82, 0.02], rear: [1, 1, 1, 0.95, 0.65] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.95, 0.02], rear: [1, 0.91, 0.3, 0.29, 0.01] }, Hummel: { front: [1, 1, 1, 0.86, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.13, 0, 0, 0, 0], side: [1, 0.62, 0.11, 0, 0], rear: [0.76, 0.16, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.55, 0.36, 0.11, 0, 0], rear: [0.76, 0.27, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.02, 0, 0, 0, 0] }, SU85: { front: [0.17, 0.03, 0, 0, 0], side: [1, 1, 0.17, 0, 0], rear: [0.08, 0, 0, 0, 0] }, SU76: { front: [1, 0.93, 0.59, 0.45, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.17, 0.01, 0, 0, 0], side: [1, 0.96, 0.7, 0.03, 0], rear: [1, 0.96, 0.68, 0.01, 0] }, M10: { front: [0.18, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 0.77], rear: [1, 1, 1, 1, 0.82] }, M7: { front: [0.88, 0.53, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 0.9, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0.65, 0.34, 0, 0, 0] }, Sexton: { front: [0.88, 0.53, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.52, 0.5] }, CharB1: { front: [0.26, 0.11, 0, 0, 0], side: [0.93, 0.4, 0, 0, 0], rear: [0.93, 0.71, 0, 0, 0] }, M13: { front: [1, 1, 0.99, 0.6, 0.12], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 0.92] }, Semovente: { front: [1, 1, 0.57, 0.4, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.99] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 0.61], rear: [1, 1, 1, 1, 0.9] }, "Type97:47": { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 0.61], rear: [1, 1, 1, 1, 0.9] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.9, 0.37, 0, 0, 0], side: [1, 1, 1, 0.94, 0.02], rear: [1, 1, 1, 0.9, 0] }, AssaultGun: { front: [0.61, 0.05, 0, 0, 0], side: [1, 1, 1, 0.95, 0.02], rear: [1, 1, 1, 0.95, 0.27] }, SelfPropelledGun: { front: [0.92, 0.56, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.99, 0.61], rear: [1, 1, 1, 0.96, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.1, 0, 0, 0, 0], rear: [0.68, 0.57, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.63, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.28, 0.02, 0, 0, 0], side: [1, 1, 1, 0.94, 0.02], rear: [1, 1, 1, 0.9, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0.97, 0.12], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.62, 0.07, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { Tiger: { front: [0.05, 0, 0, 0, 0], side: [1, 0.81, 0.38, 0.23, 0.08], rear: [1, 0.69, 0.14, 0, 0] }, Panther: { front: [0.03, 0, 0, 0, 0], side: [1, 1, 1, 0.99, 0.79], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [0.99, 0.74, 0.41, 0.33, 0.3], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.94], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.92, 0.49, 0.06, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.99] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.68, 0.47, 0.35, 0.18, 0.02], side: [1, 1, 1, 1, 0.83], rear: [1, 1, 1, 0.94, 0.43] }, "T34-85": { front: [0.52, 0.19, 0.05, 0, 0], side: [1, 0.88, 0.69, 0.62, 0.43], rear: [1, 1, 1, 0.94, 0.51] }, KV1: { front: [0.66, 0.19, 0, 0, 0], side: [1, 0.92, 0.39, 0.02, 0], rear: [1, 0.94, 0.47, 0.05, 0] }, SU85: { front: [1, 1, 0.67, 0.25, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.87, 0.34, 0.01] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.5, 0.24, 0.22, 0.2, 0.07], side: [1, 1, 1, 1, 0.99], rear: [1, 1, 1, 1, 1] }, M10: { front: [0.97, 0.8, 0.63, 0.35, 0.07], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.96, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.99, 0.79, 0.27, 0.01, 0], side: [1, 0.99, 0.68, 0.16, 0], rear: [1, 0.99, 0.81, 0.66, 0.47] }, Sexton: { front: [1, 1, 1, 0.96, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.88, 0.7, 0.53, 0.31, 0.16], side: [1, 1, 1, 0.96, 0.6], rear: [1, 1, 1, 0.96, 0.81] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.98, 0.6], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 0.75, 0.19], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.99, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [1, 0.87, 0.56, 0.15, 0], rear: [1, 1, 0.9, 0.7, 0.64] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 0.81, 0.39, 0.07], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.92, 0.65, 0.41, 0.16], rear: [1, 1, 0.95, 0.4, 0] }, PanzerIV: { front: [0.36, 0.32, 0.24, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 0.97, 0.73, 0.12, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.4, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.31, 0.1, 0, 0, 0], side: [1, 0.99, 0.63, 0.25, 0.01], rear: [1, 0.78, 0.18, 0, 0] }, "T34-85": { front: [0.02, 0, 0, 0, 0], side: [0.66, 0.55, 0.37, 0.24, 0.01], rear: [1, 0.8, 0.27, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.32, 0, 0, 0, 0] }, SU85: { front: [0.54, 0.14, 0.01, 0, 0], side: [1, 1, 0.99, 0.53, 0.01], rear: [0.75, 0.13, 0, 0, 0] }, SU76: { front: [1, 1, 0.95, 0.72, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.15, 0.02, 0, 0], side: [1, 1, 0.93, 0.73, 0.49], rear: [1, 1, 0.93, 0.74, 0.44] }, M10: { front: [0.56, 0.2, 0.02, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.85] }, CharB1: { front: [0.47, 0.25, 0.08, 0, 0], side: [1, 0.89, 0.32, 0, 0], rear: [1, 0.9, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.86, 0.35, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.98, 0.51, 0.05, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.89, 0.56, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.84, 0.66, 0.51, 0.09, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.71, 0.21, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.96, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.3, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.3, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.92, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.72, 0.6], rear: [1, 1, 1, 0.62, 0.5] }, Hanomag: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.88, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.17, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.58, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.65], rear: [1, 1, 1, 1, 0.58] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.7, 0.09, 0, 0, 0], rear: [0.67, 0.05, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.15], side: [1, 1, 1, 1, 0.95], rear: [1, 1, 1, 1, 0.95] }, M8: { front: [1, 0.94, 0.43, 0.13, 0], side: [1, 1, 1, 0.78, 0.65], rear: [1, 1, 1, 0.84, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.05, 0], side: [1, 1, 1, 1, 0.95], rear: [1, 0.56, 0.5, 0.5, 0.47] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.99, 0.65, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.57, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "7TP": { front: [1, 1, 1, 0.86, 0.08], side: [1, 1, 1, 1, 0.73], rear: [1, 1, 1, 1, 0.77] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0.29], rear: [1, 1, 1, 1, 0.73] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.44], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.87, 0.01], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.96] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.71, 0, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 0.73] }, WhatIf_SnowTank: { front: [0.51, 0.12, 0, 0, 0], side: [1, 1, 1, 0.28, 0], rear: [1, 1, 1, 0.73, 0.2] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AntiTankGun: { Tiger: { front: [0.28, 0.05, 0, 0, 0], side: [1, 1, 0.59, 0.24, 0.05], rear: [1, 1, 0.39, 0, 0] }, Panther: { front: [0.15, 0.03, 0, 0, 0], side: [1, 1, 1, 0.99, 0.72], rear: [1, 1, 1, 1, 0.99] }, PanzerIV: { front: [1, 0.99, 0.55, 0.33, 0.28], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 0.89, 0.21, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.96] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.75, 0.55, 0.36, 0.2, 0], side: [1, 1, 1, 1, 0.71], rear: [1, 1, 1, 0.91, 0.26] }, "T34-85": { front: [0.74, 0.4, 0.06, 0, 0], side: [1, 1, 0.76, 0.61, 0.38], rear: [1, 1, 1, 0.91, 0.36] }, KV1: { front: [0.95, 0.59, 0.03, 0, 0], side: [1, 1, 0.68, 0.04, 0], rear: [1, 1, 0.74, 0.08, 0] }, SU85: { front: [1, 1, 0.75, 0.22, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.94, 0.27, 0] }, SU76: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.71, 0.4, 0.22, 0.2, 0.03], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, M10: { front: [1, 0.91, 0.66, 0.31, 0.03], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.96, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 0.97, 0.52, 0.02, 0], side: [1, 1, 0.91, 0.22, 0], rear: [1, 1, 0.92, 0.67, 0.41] }, Sexton: { front: [1, 1, 1, 0.96, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.96, 0.8, 0.61, 0.31, 0.13], side: [1, 1, 1, 0.97, 0.5], rear: [1, 1, 1, 0.97, 0.77] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.99, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 0.78, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.99, 0.62], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.04, 0, 0, 0, 0], side: [1, 1, 0.76, 0.2, 0], rear: [1, 1, 0.98, 0.72, 0.61] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 0.93, 0.41, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, FlakTruck: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0.01, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.41, 0, 0], rear: [1, 0.52, 0.4, 0, 0] }, Hanomag: { front: [1, 0.74, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.42, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.03, 0, 0, 0, 0], side: [1, 1, 0.33, 0, 0], rear: [1, 1, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.64, 0, 0, 0, 0], rear: [0.72, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.36, 0.03, 0, 0, 0], side: [1, 0.68, 0.48, 0, 0], rear: [1, 0.74, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.11, 0, 0, 0, 0], side: [0.93, 0, 0, 0, 0], rear: [0.84, 0, 0, 0, 0] }, Semovente: { front: [0.02, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [0.97, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.45, 0, 0, 0, 0], side: [0.54, 0.02, 0, 0, 0], rear: [0.88, 0, 0, 0, 0] }, "Type97:47": { front: [0.45, 0, 0, 0, 0], side: [0.54, 0.02, 0, 0, 0], rear: [0.88, 0, 0, 0, 0] }, "7TP": { front: [1, 0.61, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.6, 0, 0] }, LightTank: { front: [0.57, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.27, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.61, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.64, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.9, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, WhatIf_BreakthroughTank: { Tiger: { front: [0.91, 0.65, 0.17, 0, 0], side: [1, 1, 1, 0.9, 0.38], rear: [1, 1, 1, 0.82, 0.14] }, Panther: { front: [0.46, 0.34, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.83, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.62, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.83, 0.52, 0.35], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.76, 0.25, 0.05], side: [1, 1, 1, 0.93, 0.69], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.89, 0.3, 0], side: [1, 1, 1, 0.98, 0.39], rear: [1, 1, 1, 0.98, 0.47] }, SU85: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.87] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.73, 0.28, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.85, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.87, 0.27], side: [1, 1, 1, 1, 0.68], rear: [1, 1, 1, 1, 0.81] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.97, 0.74, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.69, 0.25, 0.01, 0, 0], side: [1, 1, 1, 0.92, 0.56], rear: [1, 1, 1, 1, 0.9] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.81], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_TankHunterCar: { Tiger: { front: [0.91, 0.65, 0.17, 0, 0], side: [1, 1, 1, 0.9, 0.38], rear: [1, 1, 1, 0.82, 0.14] }, Panther: { front: [0.46, 0.34, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.83, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.62, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.83, 0.52, 0.35], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.76, 0.25, 0.05], side: [1, 1, 1, 0.93, 0.69], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.89, 0.3, 0], side: [1, 1, 1, 0.98, 0.39], rear: [1, 1, 1, 0.98, 0.47] }, SU85: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.87] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.73, 0.28, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.85, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.87, 0.27], side: [1, 1, 1, 1, 0.68], rear: [1, 1, 1, 1, 0.81] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.97, 0.74, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.69, 0.25, 0.01, 0, 0], side: [1, 1, 1, 0.92, 0.56], rear: [1, 1, 1, 1, 0.9] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.81], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } } };
+
+  // ../../src/battle/land/shells.ts
+  var REACH = { light: 4, mortar: 9, field: 11, howitzer: 15, heavy: 23, bomb: 45 };
+  var CRATER = { light: 0.5, mortar: 0.8, field: 1, howitzer: 1.5, heavy: 3, bomb: 7 };
+  var SHELLS_FROM = ["art", "arm"];
+  var MORTARS = ["inf", "mtn", "mot"];
+  var MODEL_CAL = {
+    Gun75: "field",
+    ZiS3: "field",
+    "25pdr": "field",
+    Pak40: "field",
+    AntiTankGun: "light",
+    leFH18: "howitzer",
+    Howitzer105: "howitzer",
+    PanzerIV: "field",
+    Panther: "field",
+    StuG3: "field",
+    Tiger: "field",
+    T34: "field",
+    "T34-85": "field",
+    Sherman: "field",
+    CharB1: "field",
+    MediumTank: "field",
+    SU76: "field",
+    SU85: "field",
+    M10: "field",
+    Sexton: "field",
+    LightTank: "light",
+    "7TP": "light",
+    Matilda: "light",
+    M13: "light",
+    Type97: "light",
+    M7: "howitzer",
+    Hummel: "heavy"
+  };
+  var GENERIC = { gun: "Gun75", tank: [["LightTank", 0], ["MediumTank", 1942]] };
+  var BRITISH = { gun: "25pdr", tank: [["Matilda", 0], ["Sherman", 1943]] };
+  var FRENCH = { gun: "Gun75", tank: [["CharB1", 0]] };
+  var DRAWN = {
+    GER: { gun: "leFH18", tank: [["PanzerIV", 0], ["Panther", 1944]] },
+    UK: BRITISH,
+    CAN: BRITISH,
+    NZL: BRITISH,
+    SAF: BRITISH,
+    IND: BRITISH,
+    AUS: { gun: "25pdr", tank: [["Matilda", 0]] },
+    USA: { gun: "Howitzer105", tank: [["LightTank", 0], ["Sherman", 1942]] },
+    SOV: { gun: "ZiS3", tank: [["LightTank", 0], ["T34", 1941], ["T34-85", 1944]] },
+    FRA: FRENCH,
+    VIC: FRENCH,
+    FFR: FRENCH,
+    ITA: { gun: "Gun75", tank: [["M13", 0]] },
+    JAP: { gun: "Gun75", tank: [["Type97", 0]] },
+    POL: { gun: "Gun75", tank: [["7TP", 0]] }
+  };
+  function modelOf(kind, nat, year) {
+    const d = DRAWN[nat] ?? GENERIC;
+    if (kind === "art") return d.gun;
+    if (kind !== "arm") return null;
+    let m = d.tank[0][0];
+    for (const [name, from] of d.tank) if (year >= from) m = name;
+    return m;
+  }
+  function calFor(kind, nat, turn3, armour) {
+    if (MORTARS.includes(kind)) return "mortar";
+    const year = kind === "arm" && armour ? armour : turnToDate(turn3).year;
+    const m = modelOf(kind, nat, year);
+    if (!m) return void 0;
+    return MODEL_CAL[m] ?? MODEL_CAL[modelOf(kind, "", year)];
+  }
+
+  // ../../src/battle/land/armour.ts
+  var ARMOUR = armour_default;
+  var faceOfAspect = (a) => a === "flank" ? "side" : a;
+  var DRAWN_TANKS = ["PanzerIV:short", "PanzerIV", "Panther", "Matilda", "Sherman", "LightTank", "T34", "T34-85", "CharB1", "M13", "Type97", "7TP", "MediumTank"];
+  var PAR = (() => {
+    const out = { front: 0, side: 0, rear: 0 };
+    for (const f of ["front", "side", "rear"]) {
+      let sum = 0, n = 0;
+      for (const s of DRAWN_TANKS) for (const t of DRAWN_TANKS) {
+        const c = ARMOUR.duels[s]?.[t];
+        if (c) {
+          sum += c[f][1] * ARMOUR.models[s].kills;
+          n++;
+        }
+      }
+      out[f] = n ? sum / n : 1;
+    }
+    return out;
+  })();
+  function vehicleOf(kind, nat, turn3) {
+    const d = turnToDate(turn3);
+    let m = modelOf(kind, nat, d.year);
+    if (m === "PanzerIV" && d.year * 12 + d.month + 1 < 1942 * 12 + 3) m = "PanzerIV:short";
+    if (m === "Type97" && d.year * 12 + d.month + 1 >= 1942 * 12 + 4 && ARMOUR.models["Type97:47"]) m = "Type97:47";
+    return m && ARMOUR.models[m] && (kind !== "arm" || ARMOUR.duels[m]) ? m : null;
+  }
+  var PEER_LINE = GENERIC.tank;
+  function ownLine(nat) {
+    const out = [];
+    for (const [m, from] of (DRAWN[nat] ?? GENERIC).tank) {
+      if (m === "PanzerIV") out.push(["PanzerIV:short", from], ["PanzerIV", Math.max(from, 1942)]);
+      else if (m === "Type97" && ARMOUR.models["Type97:47"]) out.push(["Type97", from], ["Type97:47", Math.max(from, 1942)]);
+      else out.push([m, from]);
+    }
+    return out;
+  }
+  function lineAt(line, year) {
+    let nth = 0;
+    for (let i = 0; i < line.length; i++) if (year >= line[i][1]) nth = i;
+    return { model: line[nth][0], from: line[nth][1], nth };
+  }
+  function kitTankOf(nat, year) {
+    const own = lineAt(ownLine(nat), year), peer = lineAt(PEER_LINE, year);
+    return own.nth === 0 && peer.from > own.from ? peer.model : own.model;
+  }
+  var AT_GUNS = { GER: [["Pak40", 1942]], SOV: [["ZiS3", 1942]] };
+  function atGunOf(nat, year) {
+    let m = "AntiTankGun";
+    for (const [name, from] of AT_GUNS[nat] ?? []) if (year >= from) m = name;
+    return m;
+  }
+  function kitVehicleOf(kind, nat, year) {
+    const m = kind === "arm" ? kitTankOf(nat, year) : modelOf(kind, nat, year);
+    return m && ARMOUR.models[m] && (kind !== "arm" || ARMOUR.duels[m]) ? m : null;
+  }
+  function through(shooter, target, face, range, turn3, own) {
+    const row = ARMOUR.duels[shooter]?.[target];
+    if (!row) return null;
+    const heat = ARMOUR.models[shooter]?.heat;
+    const d = turnToDate(turn3);
+    const before = heat && row.before && (own !== void 0 ? own < Number(heat.slice(0, 4)) : d.year * 100 + d.month + 1 < Number(heat.slice(0, 4)) * 100 + Number(heat.slice(5, 7)));
+    const c = (before ? row.before : row)[face], R = ARMOUR.ranges;
+    if (range <= R[0]) return c[0];
+    for (let i = 1; i < R.length; i++) if (range <= R[i]) return c[i - 1] + (c[i] - c[i - 1]) * (range - R[i - 1]) / (R[i] - R[i - 1]);
+    return c[R.length - 1];
+  }
+  function armourWeight(shooter, target, face, range, turn3, lo, hi, own) {
+    const c = through(shooter, target, face, range, turn3, own);
+    if (c === null) return null;
+    return Math.min(hi, Math.max(lo, c * ARMOUR.models[shooter].kills / PAR[face]));
+  }
+  function fateOf(target, face, r13, r22) {
+    const m = target ? ARMOUR.models[target] : void 0;
+    const fire = m?.fire?.[face] ?? 0.5;
+    if (r13 >= fire) return "out";
+    return r22 < (m?.explodes ?? 0.2) ? "blow" : "burn";
+  }
+
+  // ../../src/battle/land/staffguns.ts
+  var GUNWISE = {
+    up: { behind: 40, bound: 60, edge: 0.92, again: 4 },
+    /**
+     * A battery with no tank to fire on goes to the tanks: 'far', the furthest it is sent (metres; at a gun's pace more is
+     * the battle over); 'out', how far to a flank of the tank it looks for a place, from 'from' in steps of 'step' (a
+     * side shot wants 60 degrees off her bow: about 350 m aside when she fights a block 200 m before it).
+     */
+    shift: { far: 500, from: 350, out: 600, step: 50 },
+    /** 'onGuns': the mortar teams a staff lays on one found battery that has its tanks under its guns (0: none). */
+    fire: { onGuns: 1 }
+  };
+  var ok = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ofLine = (u) => !u.team && u.kind !== "art" && u.kind !== "fort";
+  var gunwise = (b, side) => b.gunwise && (b.gunwiseOnly === null || b.gunwiseOnly === side);
+  function tell(b, side, u, x, y, why, face) {
+    const was = b.gunNotes.get(u.id);
+    if (was && b.t - was.at < GUNWISE.up.again && was.why === why && dist(was.x, was.y, x, y) < GUNWISE.up.bound) return;
+    b.gunNotes.set(u.id, { at: b.t, x, y, why });
+    b.command({ do: "move", units: [u.id], x, y, ...face !== void 0 ? { face } : {} }, side);
+  }
+  function footOf(b, side, u) {
+    const all = b.units.filter((f) => f.side === side && ok(f) && ofLine(f) && f.kind !== "arm" && f.reserve !== "held");
+    const own = u.team === "atg" ? all.filter((f) => f.corps === u.corps) : b.ownLine(u).filter((f) => all.includes(f));
+    const line = own.length ? own : all;
+    return line.reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) || Math.abs(f.x - u.x) === Math.abs(m.x - u.x) && f.id < m.id ? f : m, null);
+  }
+  function toTheTanks(b, side, u, foes) {
+    if (u.team !== "atg" || !b.sight || u.order?.kind === "withdraw" || u.waits && !u.waits.free) return false;
+    const S = GUNWISE.shift, reach = reachOf(u), dir = side === "att" ? 1 : -1;
+    const tanks = foes.filter((f) => f.kind === "arm" && !f.hid);
+    if (!tanks.length || tanks.some((t) => b.gap(u, t) <= reach)) return false;
+    const note = b.gunNotes.get(u.id);
+    if (u.order && note?.why === "tanks") return true;
+    let best = null;
+    for (const t of tanks) {
+      const o = b.units.find((q) => q.side === side && ok(q) && ofLine(q) && (q.engaged === t.id || t.engaged === q.id));
+      if (!o) continue;
+      const y = o.y - dir * ((o.d + u.d) / 2 + GUNWISE.up.behind);
+      for (let out = S.from; out <= S.out; out += S.step) for (const sgn of [-1, 1]) {
+        const x = t.x + sgn * out;
+        if (x < u.w / 2 + 10 || x > b.field.w - u.w / 2 - 10) continue;
+        const d = dist(u.x, u.y, x, y);
+        if (d > S.far) continue;
+        const flank = aspectOf(t.face, t.x, t.y, x, y) !== "front";
+        if (best && (best.side && !flank || best.side === flank && best.d <= d)) continue;
+        if (!b.wouldSee(u, x, y, t) || !b.roomAt(u, x, y)) continue;
+        best = { x, y, d, side: flank };
+      }
+    }
+    if (!best || best.d < GUNWISE.up.bound) return false;
+    tell(b, side, u, best.x, best.y, "tanks", dir > 0 ? 0 : Math.PI);
+    return true;
+  }
+  var worth = (u, f) => f.kind !== "fort" && (u.team === "atg" || f.kind !== "arm");
+  function supportUp(b, side, u, foes) {
+    if (side !== "att" || !b.sight || u.team !== "mg" && u.team !== "atg") return false;
+    if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) return true;
+    const G2 = GUNWISE.up, reach = reachOf(u), dir = 1;
+    const sees = (within) => foes.some((f) => !f.hid && worth(u, f) && b.gap(u, f) <= within && b.canSee(u, f));
+    const marching = !!u.order && u.path.length > 0;
+    if (toTheTanks(b, side, u, foes)) return true;
+    if (!marching && sees(reach)) return true;
+    if (marching && sees(reach * G2.edge)) {
+      tell(b, side, u, u.x, u.y, "halt");
+      return true;
+    }
+    const lead = footOf(b, side, u);
+    if (!lead) return false;
+    const off = (u.team === "atg" ? 1 : -1) * Math.min(lead.w / 4, 60);
+    let x = Math.min(b.field.w - u.w / 2 - 10, Math.max(u.w / 2 + 10, lead.x + off)), y = lead.y - dir * ((lead.d + u.d) / 2 + G2.behind);
+    if (lead.engaged !== void 0) {
+      const near = foes.filter((f) => !f.hid && worth(u, f) && b.gap(lead, f) <= reach), from = (px, py) => near.some((f) => b.wouldSee(u, px, py, f));
+      if (near.length && !from(x, y)) {
+        const out = (lead.w + u.w) / 2 + 12, first = u.x < lead.x ? -1 : 1;
+        const bx = [lead.x + first * out, lead.x - first * out].find((q) => b.roomAt(u, q, lead.y) && from(q, lead.y));
+        if (bx !== void 0) {
+          x = bx;
+          y = lead.y;
+        }
+      }
+    }
+    const on = dir * (y - u.y);
+    if (on < G2.bound && !(on > -G2.bound && Math.abs(x - u.x) >= 2 * G2.bound)) return true;
+    if (marching && u.order && dist(u.order.x, u.order.y, x, y) < G2.bound) return true;
+    tell(b, side, u, x, y, "up", 0);
+    return true;
+  }
+  function quarry(b, lead, foes) {
+    if (!lead) return null;
+    const id = lead.engaged ?? (lead.order?.kind === "attack" ? lead.order.target : void 0);
+    const t = id === void 0 ? void 0 : foes.find((f) => f.id === id);
+    return t && !t.hid ? t : null;
+  }
+  function shotAt(b, u, t) {
+    const aspect = aspectOf(t.face, t.x, t.y, u.x, u.y);
+    return LAND.aspect[aspect][0] * (b.measured ? b.armourAt(u, t, faceOfAspect(aspect), b.gap(u, t)) ?? 1 : 1);
+  }
+  function fireWhereTheFightIs(b, side, mine, foes, main) {
+    const human = !!b.ticket[side].human;
+    const want = /* @__PURE__ */ new Map();
+    const live4 = (g) => g.order?.kind !== "withdraw" && g.hunts === void 0;
+    const inReach = (g, t) => !t.hid && b.gap(g, t) <= reachOf(g);
+    const tanks = b.units.filter((u) => u.side === side && ok(u) && u.kind === "arm");
+    const mortars = mine.filter((g) => g.team === "mor" && live4(g));
+    if (tanks.length && GUNWISE.fire.onGuns > 0) {
+      const guns = foes.filter((f) => f.team === "atg" && !f.hid && tanks.some((t) => b.gap(f, t) <= reachOf(f))).sort((a, c) => a.id - c.id);
+      for (const f of guns) {
+        const m = mortars.filter((g) => !want.has(g.id) && inReach(g, f)).reduce((x, g) => !x || b.gap(g, f) < b.gap(x, f) ? g : x, null);
+        if (m) want.set(m.id, f.id);
+      }
+    }
+    for (const g of mine) {
+      if (!live4(g) || want.has(g.id)) continue;
+      if (g.team === "mg" || g.team === "mor") {
+        const own = quarry(b, footOf(b, side, g), foes);
+        const t = [g.team === "mor" ? main : null, own].find((x) => !!x && x.kind !== "arm" && x.kind !== "fort" && inReach(g, x) && (g.team === "mor" || b.canSee(g, x)));
+        if (t) want.set(g.id, t.id);
+      } else if (g.team === "atg") {
+        const hold = g.hid && g.order?.kind !== "attack" ? LAND.atguns.hold.wheels : Infinity;
+        let best = null, worth2 = 0;
+        for (const t of foes) {
+          if (t.kind !== "arm" || !inReach(g, t) || !b.canSee(g, t)) continue;
+          if (b.gap(g, t) > hold && !b.units.some((o) => o.side === side && ok(o) && ofLine(o) && (o.engaged === t.id || t.engaged === o.id))) continue;
+          const w = shotAt(b, g, t);
+          if (w > worth2 + 1e-9 || Math.abs(w - worth2) <= 1e-9 && best && b.gap(g, t) < b.gap(g, best)) {
+            best = t;
+            worth2 = w;
+          }
+        }
+        if (best) want.set(g.id, best.id);
+      }
+    }
+    for (const g of mine) {
+      if (!g.team || g.team === "snp") continue;
+      const was = b.gunAims.get(g.id);
+      if (g.hunts !== void 0 || g.order?.kind === "withdraw") {
+        b.gunAims.delete(g.id);
+        continue;
+      }
+      if (g.aim !== void 0 && g.aim !== was && human) continue;
+      const t = want.get(g.id);
+      if (t !== void 0) {
+        g.aim = t;
+        b.gunAims.set(g.id, t);
+      } else if (was !== void 0) {
+        if (g.aim === was) delete g.aim;
+        b.gunAims.delete(g.id);
+      }
+    }
+  }
+
+  // ../../src/battle/land/stafftanks.ts
+  var TANKWISE = {
+    answer: { on: true, call: 600, clear: 250, dug: true },
+    foot: { across: 9999 },
+    pin: { on: true }
+  };
+  var ok2 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ofLine2 = (u) => !u.team && u.kind !== "art" && u.kind !== "fort";
+  var tankwise = (b, side) => b.tankwise && b.pierce && b.pierceStaff && (b.tankwiseOnly === null || b.tankwiseOnly === side);
+  function tankFights(b, side, foes) {
+    const out = [];
+    const foot = b.units.filter((f) => f.side === side && ok2(f) && ofLine2(f) && LAND.pierce.foot.includes(f.kind));
+    for (const t of foes) {
+      if (t.kind !== "arm" || t.team || t.hid) continue;
+      const f = foot.filter((q) => q.engaged === t.id || t.engaged === q.id).reduce((m, q) => !m || q.str / q.str0 < m.str / m.str0 ? q : m, null);
+      if (f) out.push({ tank: t, foot: f });
+    }
+    return out;
+  }
+  function answerTanks(b, side, u, foes, barred) {
+    const A = TANKWISE.answer;
+    if (!A.on || u.kind !== "arm" || u.team || u.reserve !== void 0) return false;
+    if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) {
+      b.tankCalls.delete(u.id);
+      return false;
+    }
+    const fights = tankFights(b, side, foes).filter((p) => !barred(p.tank) && dist(p.tank.x, p.tank.y, u.home[0], u.home[1]) <= A.call);
+    const was = b.tankCalls.get(u.id);
+    if (was !== void 0) {
+      const still = fights.some((p) => p.tank.id === was) || u.engaged === was && foes.some((f) => f.id === was && !barred(f) && dist(f.x, f.y, u.home[0], u.home[1]) <= A.call);
+      if (still) {
+        if (!(u.order?.kind === "attack" && u.order.target === was)) b.command({ do: "attack", units: [u.id], target: was }, side);
+        return true;
+      }
+      b.tankCalls.delete(u.id);
+      if (u.order?.kind === "attack" && u.order.target === was && u.engaged !== was) b.command({ do: "move", units: [u.id], x: u.home[0], y: u.home[1], face: Math.PI }, side);
+    }
+    if (!fights.length || u.engaged !== void 0 || u.order) return false;
+    if (!A.dug && u.dug) return false;
+    if (foes.some((f) => !f.hid && b.gap(u, f) <= A.clear)) return false;
+    const on = (t) => {
+      let n = 0;
+      for (const id of b.tankCalls.values()) if (id === t.id) n++;
+      return n;
+    };
+    const pick = fights.reduce((m, p) => {
+      const dm = dist(m.tank.x, m.tank.y, u.x, u.y), dp = dist(p.tank.x, p.tank.y, u.x, u.y);
+      return on(p.tank) < on(m.tank) || on(p.tank) === on(m.tank) && (dp < dm - 1e-9 || Math.abs(dp - dm) <= 1e-9 && p.tank.id < m.tank.id) ? p : m;
+    });
+    b.tankCalls.set(u.id, pick.tank.id);
+    b.command({ do: "attack", units: [u.id], target: pick.tank.id }, side);
+    return true;
+  }
+  function tanksForTanks(b, side, u, partner, foes) {
+    if (!TANKWISE.pin.on || u.kind !== "arm" || u.team) return null;
+    const mine = b.units.filter((q) => q.side === side && ok2(q) && q !== u);
+    const free = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
+    if (!free.length) return null;
+    const foot = partner ? [partner] : mine.filter((q) => ofLine2(q) && LAND.pierce.foot.includes(q.kind));
+    const shy = (f) => foot.some((q) => b.pierceShare(q, f, reachOf(q)) < LAND.pierce.shy);
+    const need2 = free.filter(shy);
+    if (!need2.length) return null;
+    return need2.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, need2[0]);
+  }
+  function footElsewhere(b, u, foes) {
+    const across = TANKWISE.foot.across;
+    if (!(across > 0) || !tankwise(b, u.side)) return null;
+    const wide = foes.filter((f) => f.kind !== "arm" && ofLine2(f) && Math.abs(f.x - u.x) < across);
+    if (!wide.length) return null;
+    return wide.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, wide[0]);
+  }
+
   // ../../data/battle/land-styles.json
   var land_styles_default = {
     _doc: [
@@ -2376,7 +2771,7 @@
   }
 
   // ../../src/battle/land/ai.ts
-  var ok = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ok3 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
   var isFoot = (u) => MOTION[u.kind] === "foot";
   var isMobile = (u) => u.kind === "arm" || u.kind === "mot";
   var ownArm = (u) => u.team === "mg" || u.team === "mor";
@@ -2385,10 +2780,10 @@
   var MAIN = 1e5;
   function thinkFor(b, side) {
     const round = b.measured ? flanksNow(b, side) : null;
-    const mine = b.units.filter((u) => u.side === side && ok(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
-    const foes = b.units.filter((u) => u.side !== side && ok(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
+    const mine = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
+    const foes = b.units.filter((u) => u.side !== side && ok3(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
     if (!foes.length) {
-      if (side === "att" && b.units.some((u) => u.side !== side && ok(u))) probe(b, side, mine);
+      if (side === "att" && b.units.some((u) => u.side !== side && ok3(u))) probe(b, side, mine);
       if (side === "att" && b.hide && b.ambushed.has(side)) searchCover(b, side, mine);
       return;
     }
@@ -2404,11 +2799,13 @@
       if (b.smoke) smokeIn(b, side, mine, foes);
       if (b.hide) counterSnipers(b, mine, foes);
       if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+      if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, style?.plan && b.plan[side] ? mainNow(b, b.plan[side]) : null);
       return;
     }
     defend(b, side, style, mine, foes, stand);
     if (b.hide) counterSnipers(b, mine, foes);
     if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+    if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, null);
     if (b.measured) seekFlanks(b, side, mine.filter((u) => u.reserve === "sent"));
     if (b.smoke) smokeIn(b, side, mine, foes);
   }
@@ -2460,7 +2857,7 @@
     for (const u of mine) {
       if (u.kind !== "arm" || u.order?.kind !== "attack" || u.order.target === void 0 || b.flanking.has(u.id)) continue;
       const t = b.unit(u.order.target);
-      if (!t || t.kind !== "arm" || !ok(t) || t.hid) continue;
+      if (!t || t.kind !== "arm" || !ok3(t) || t.hid) continue;
       const front = b.armourAt(u, t, "front", A.flankAt), sideW = b.armourAt(u, t, "side", A.flankAt), rear = b.armourAt(u, t, "rear", A.flankAt);
       if (front === null || sideW === null || rear === null || front >= A.flankBelow || Math.max(sideW, rear) < A.flankBetter * front) continue;
       const flank = Math.sign(u.x - t.x) || 1, deep = rear > sideW ? dir * (t.d / 2 + u.d / 2 + 60) : 0;
@@ -2476,11 +2873,11 @@
     for (const [id, f] of b.flanking) {
       const u = b.unit(id), t = b.unit(f.target);
       if (!u || u.side !== side) continue;
-      if (!ok(u) || u.taken || u.order?.kind === "withdraw") {
+      if (!ok3(u) || u.taken || u.order?.kind === "withdraw") {
         b.flanking.delete(id);
         continue;
       }
-      if (!t || !ok(t)) {
+      if (!t || !ok3(t)) {
         b.flanking.delete(id);
         continue;
       }
@@ -2512,7 +2909,8 @@
     const t = inLane(u, foes);
     if (!knowsKit(b) || t.kind !== "arm" || bite(b, u, t) >= LAND.pierce.shy) return t;
     const others = foes.filter((f) => f.kind !== "arm" && Math.abs(f.x - u.x) < LAND.quiet);
-    return others.length ? inLane(u, others) : t;
+    if (others.length) return inLane(u, others);
+    return footElsewhere(b, u, foes) ?? t;
   }
   function stretchFor(b, u, struck, turn3, foes) {
     const n = struck.length, first = struck[turn3 % n];
@@ -2524,7 +2922,7 @@
     return first;
   }
   function gunsOnTanks(b, side, mine, foes) {
-    const own = b.units.filter((u) => u.side === side && ok(u) && u.kind !== "art");
+    const own = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "art");
     const need2 = [];
     for (const t of foes) {
       if (t.kind !== "arm" || t.hid) continue;
@@ -2552,8 +2950,8 @@
   function teamUp(b, side, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
-    const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
     if (b.teamsRule && ownArm(u)) {
@@ -2571,8 +2969,8 @@
   }
   function goIn(b, side, u, t, foes, together) {
     const F = LAND.los.front;
-    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine).length < 0.5 * b.units.filter((f) => f.side !== side && ok(f) && ofLine(f)).length) {
-      const met = foes.find((f) => f.id === u.engaged && ofLine(f)), near = foes.filter((f) => ofLine(f) && Math.abs(f.x - u.x) <= F);
+    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine3).length < 0.5 * b.units.filter((f) => f.side !== side && ok3(f) && ofLine3(f)).length) {
+      const met = foes.find((f) => f.id === u.engaged && ofLine3(f)), near = foes.filter((f) => ofLine3(f) && Math.abs(f.x - u.x) <= F);
       if (met || near.length) {
         by(b, side, u, met ?? laneFor(b, u, near), together);
         return;
@@ -2585,8 +2983,9 @@
     }
     by(b, side, u, t, together);
   }
-  var ofLine = (f) => f.kind !== "art" && f.kind !== "fort";
+  var ofLine3 = (f) => f.kind !== "art" && f.kind !== "fort";
   function gunsUp(b, side, u, foes) {
+    if (gunwise(b, side) && supportUp(b, side, u, foes)) return;
     const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
     const reach = reachOf(u);
     if (near > reach * 0.9 && !u.order) {
@@ -2676,7 +3075,7 @@
   function relieve(b, side, mine, foes) {
     const skip = /* @__PURE__ */ new Set();
     for (const u of struckOf(mine, foes)) if (b.waitWhy(u) === null) b.command({ do: "land:wait", units: [u.id] }, side);
-    const waiting = b.units.filter((u) => u.side === side && ok(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
+    const waiting = b.units.filter((u) => u.side === side && ok3(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
     for (const w of waiting) {
       skip.add(w.id);
       const near = (r4) => dist(r4.x, r4.y, w.x, w.y);
@@ -2774,9 +3173,9 @@
     }
     return best;
   }
-  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok(f)) ?? null;
+  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok3(f)) ?? null;
   function mainTarget(b, P, u, foes) {
-    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok(f) && (!b.sight || foes.includes(f)));
+    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok3(f) && (!b.sight || foes.includes(f)));
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
     return laneFor(b, u, foes);
   }
@@ -2826,7 +3225,12 @@
       const r = role(u);
       if (r === "pin" && isMobile(u)) {
         if (hasTarget(u, foes)) continue;
-        const partner = pinFoot.filter((f) => ok(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const partner = pinFoot.filter((f) => ok3(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const hers = tankwise(b, side) ? tanksForTanks(b, side, u, partner, foes) : null;
+        if (hers) {
+          goIn(b, side, u, hers, foes);
+          continue;
+        }
         const t2 = partner ? foes.find((f) => f.id === partner.order.target) : void 0;
         if (partner && t2) {
           P.group[u.id] = partner.id;
@@ -2838,7 +3242,7 @@
         if (P.hook[u.id]) continue;
         if (hasTarget(u, foes)) continue;
         if (isMobile(u)) {
-          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok(f));
+          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok3(f));
           const partner = foot.reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
           const t2 = partner?.order?.kind === "attack" ? foes.find((f) => f.id === partner.order.target) : void 0;
           if (t2) by(b, side, u, t2, MAIN);
@@ -2871,9 +3275,9 @@
     }
     for (const [id, h] of Object.entries(P.hook)) {
       const u = b.unit(Number(id));
-      if (!u || !ok(u) || u.order?.kind === "withdraw") continue;
+      if (!u || !ok3(u) || u.order?.kind === "withdraw") continue;
       const tg = b.unit(h.target);
-      if (!tg || !ok(tg)) {
+      if (!tg || !ok3(tg)) {
         if (!hasTarget(u, foes)) by(b, side, u, mainTarget(b, P, u, foes));
         continue;
       }
@@ -2929,6 +3333,7 @@
         continue;
       }
       if (u.team === "mg" && u.order?.kind !== "withdraw" && !skip?.has(u.id)) teamUp(b, side, u, foes);
+      if (u.team === "atg" && !skip?.has(u.id) && gunwise(b, side)) toTheTanks(b, side, u, foes);
       if (u.kind === "art" || u.order?.kind === "withdraw" || skip?.has(u.id)) continue;
       if (u.hid && u.reserve !== "held") continue;
       if (u.reserve === "held") {
@@ -2940,6 +3345,7 @@
         if (!hasTarget(u, foes) && struck.length) sendTo(u);
         continue;
       }
+      if (tankwise(b, side) && answerTanks(b, side, u, foes, outside)) continue;
       if (struck.length && !hasTarget(u, foes) && u.engaged === void 0 && !foes.some((f) => Math.abs(f.x - u.home[0]) < LAND.quiet)) {
         sendTo(u);
         continue;
@@ -3028,166 +3434,6 @@
   }
   function crewFor(u, battles) {
     return crewMarks(u.nat, u.kind, battles, u.figures0, `${u.corps}:${u.name}`);
-  }
-
-  // ../../src/core/ticket.ts
-  function turnToDate(turn3) {
-    const idx = 8 + (turn3 - 1);
-    const year = 1939 + Math.floor(idx / 12);
-    const month = idx % 12;
-    const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    return { year, month, label: `${names[month]} ${year}` };
-  }
-
-  // ../../src/battle/land/shells.ts
-  var REACH = { light: 4, mortar: 9, field: 11, howitzer: 15, heavy: 23, bomb: 45 };
-  var CRATER = { light: 0.5, mortar: 0.8, field: 1, howitzer: 1.5, heavy: 3, bomb: 7 };
-  var SHELLS_FROM = ["art", "arm"];
-  var MORTARS = ["inf", "mtn", "mot"];
-  var MODEL_CAL = {
-    Gun75: "field",
-    ZiS3: "field",
-    "25pdr": "field",
-    Pak40: "field",
-    AntiTankGun: "light",
-    leFH18: "howitzer",
-    Howitzer105: "howitzer",
-    PanzerIV: "field",
-    Panther: "field",
-    StuG3: "field",
-    Tiger: "field",
-    T34: "field",
-    "T34-85": "field",
-    Sherman: "field",
-    CharB1: "field",
-    MediumTank: "field",
-    SU76: "field",
-    SU85: "field",
-    M10: "field",
-    Sexton: "field",
-    LightTank: "light",
-    "7TP": "light",
-    Matilda: "light",
-    M13: "light",
-    Type97: "light",
-    M7: "howitzer",
-    Hummel: "heavy"
-  };
-  var GENERIC = { gun: "Gun75", tank: [["LightTank", 0], ["MediumTank", 1942]] };
-  var BRITISH = { gun: "25pdr", tank: [["Matilda", 0], ["Sherman", 1943]] };
-  var FRENCH = { gun: "Gun75", tank: [["CharB1", 0]] };
-  var DRAWN = {
-    GER: { gun: "leFH18", tank: [["PanzerIV", 0], ["Panther", 1944]] },
-    UK: BRITISH,
-    CAN: BRITISH,
-    NZL: BRITISH,
-    SAF: BRITISH,
-    IND: BRITISH,
-    AUS: { gun: "25pdr", tank: [["Matilda", 0]] },
-    USA: { gun: "Howitzer105", tank: [["LightTank", 0], ["Sherman", 1942]] },
-    SOV: { gun: "ZiS3", tank: [["LightTank", 0], ["T34", 1941], ["T34-85", 1944]] },
-    FRA: FRENCH,
-    VIC: FRENCH,
-    FFR: FRENCH,
-    ITA: { gun: "Gun75", tank: [["M13", 0]] },
-    JAP: { gun: "Gun75", tank: [["Type97", 0]] },
-    POL: { gun: "Gun75", tank: [["7TP", 0]] }
-  };
-  function modelOf(kind, nat, year) {
-    const d = DRAWN[nat] ?? GENERIC;
-    if (kind === "art") return d.gun;
-    if (kind !== "arm") return null;
-    let m = d.tank[0][0];
-    for (const [name, from] of d.tank) if (year >= from) m = name;
-    return m;
-  }
-  function calFor(kind, nat, turn3, armour) {
-    if (MORTARS.includes(kind)) return "mortar";
-    const year = kind === "arm" && armour ? armour : turnToDate(turn3).year;
-    const m = modelOf(kind, nat, year);
-    if (!m) return void 0;
-    return MODEL_CAL[m] ?? MODEL_CAL[modelOf(kind, "", year)];
-  }
-
-  // ../../data/battle/armour.json
-  var armour_default = { _about: ["Measured armour and guns (release 2; Brian, 22 November 04:03Z to 04:16Z: 'the named tanks have real advantages from their measured performance against their peers; German tanks are far weaker at the back, so hits there pay'). Built by tools/build-armour.mjs from the land vehicle modeller's sheet (performance-land.json); the historian checks the figures (sure: high, medium, low, or design for our own inventions). Do not edit by hand: rebuild.", "ranges: metres. duels[shooter][target][face]: the chance a hit on that face comes through at each range (before: the same before the shooter had its hollow-charge round, from the month models[shooter].heat). models[name]: kills, the share of the hits that come through that put her out of the fight (the shooter's gun); fire, how often one that comes through sets her burning, by face; explodes, how often a fire reaches her ammunition; radio, the share of her kind with a set that talks (orders reach her the sooner)."], source: "performance-land.json", ranges: [100, 500, 1e3, 1500, 2e3], models: { Tiger: { kills: 0.85, fire: { front: 0.45, side: 0.65, rear: 0.75 }, explodes: 0.25, radio: 1, sure: "high" }, Panther: { kills: 0.75, fire: { front: 0.45, side: 0.65, rear: 0.8 }, explodes: 0.3, radio: 1, sure: "high" }, PanzerIV: { kills: 0.75, fire: { front: 0.5, side: 0.7, rear: 0.75 }, explodes: 0.3, radio: 1, sure: "high" }, "PanzerIV:short": { kills: 0.75, fire: { front: 0.5, side: 0.7, rear: 0.75 }, explodes: 0.3, heat: "1942-03", radio: 1, sure: "high" }, StuG3: { kills: 0.75, fire: { front: 0.5, side: 0.65, rear: 0.75 }, explodes: 0.3, radio: 1, sure: "high" }, Hummel: { kills: 0.95, fire: { front: 0.6, side: 0.7, rear: 0.75 }, explodes: 0.45, radio: 1, sure: "medium" }, Hanomag: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.8, sure: "high" }, SdKfz222: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "medium" }, FlakHalftrack: { kills: 0.28, fire: { front: 0.6, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.5, sure: "medium" }, Pak40: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, leFH18: { kills: 0.95, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, heat: "1942-01", radio: 0, sure: "high" }, T34: { kills: 0.75, fire: { front: 0.45, side: 0.65, rear: 0.55 }, explodes: 0.35, radio: 0.4, sure: "high" }, "T34-85": { kills: 0.85, fire: { front: 0.45, side: 0.65, rear: 0.55 }, explodes: 0.35, radio: 1, sure: "high" }, KV1: { kills: 0.75, fire: { front: 0.25, side: 0.4, rear: 0.45 }, explodes: 0.35, radio: 0.4, sure: "medium" }, SU85: { kills: 0.85, fire: { front: 0.3, side: 0.5, rear: 0.45 }, explodes: 0.45, radio: 1, sure: "medium" }, SU76: { kills: 0.75, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, radio: 0.6, sure: "medium" }, ZiS3: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, Sherman: { kills: 0.75, fire: { front: 0.6, side: 0.8, rear: 0.7 }, explodes: 0.25, radio: 1, sure: "high" }, M10: { kills: 0.75, fire: { front: 0.35, side: 0.5, rear: 0.45 }, explodes: 0.25, radio: 1, sure: "high" }, M7: { kills: 0.95, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, heat: "1942-06", radio: 1, sure: "high" }, M3Halftrack: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "high" }, M16: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 1, sure: "high" }, M8: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.2, radio: 1, sure: "high" }, Howitzer105: { kills: 0.95, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, heat: "1942-06", radio: 0, sure: "high" }, Matilda: { kills: 0.38, fire: { front: 0.2, side: 0.3, rear: 0.4 }, explodes: 0.2, radio: 1, sure: "medium" }, Sexton: { kills: 0.73, fire: { front: 0.55, side: 0.65, rear: 0.65 }, explodes: 0.35, radio: 1, sure: "medium" }, "25pdr": { kills: 0.73, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "high" }, CharB1: { kills: 0.6, fire: { front: 0.4, side: 0.55, rear: 0.6 }, explodes: 0.25, radio: 0.7, sure: "medium" }, Gun75: { kills: 0.75, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "medium" }, M13: { kills: 0.6, fire: { front: 0.35, side: 0.45, rear: 0.5 }, explodes: 0.25, radio: 0.5, sure: "medium" }, Semovente: { kills: 0.75, fire: { front: 0.35, side: 0.45, rear: 0.5 }, explodes: 0.25, heat: "1942-04", radio: 0.7, sure: "medium" }, L3: { kills: 0.28, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.1, radio: 0.1, sure: "medium" }, Type97: { kills: 0.6, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.25, radio: 0.3, sure: "medium" }, "Type97:47": { kills: 0.6, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.25, radio: 0.3, sure: "low" }, "7TP": { kills: 0.38, fire: { front: 0.3, side: 0.4, rear: 0.45 }, explodes: 0.2, radio: 0.3, sure: "medium" }, LightTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.4, sure: "design" }, MediumTank: { kills: 0.6, fire: { front: 0.45, side: 0.6, rear: 0.7 }, explodes: 0.25, radio: 0.8, sure: "design" }, AssaultGun: { kills: 0.75, fire: { front: 0.45, side: 0.6, rear: 0.7 }, explodes: 0.25, radio: 0.8, sure: "design" }, SelfPropelledGun: { kills: 0.75, fire: { front: 0.55, side: 0.65, rear: 0.7 }, explodes: 0.35, radio: 0.6, sure: "design" }, ArmouredCar: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.15, radio: 0.6, sure: "design" }, AntiTankGun: { kills: 0.48, fire: { front: 0, side: 0, rear: 0 }, explodes: 0, radio: 0, sure: "medium" }, Truck: { kills: 0, fire: { front: 0.4, side: 0.4, rear: 0.4 }, explodes: 0.05, radio: 0, sure: "design" }, FlakTruck: { kills: 0.28, fire: { front: 0.5, side: 0.5, rear: 0.5 }, explodes: 0.1, radio: 0.3, sure: "design" }, WhatIf_BreakthroughTank: { kills: 0.75, fire: { front: 0.4, side: 0.55, rear: 0.7 }, explodes: 0.25, radio: 1, sure: "design" }, WhatIf_TankHunterCar: { kills: 0.75, fire: { front: 0.5, side: 0.6, rear: 0.6 }, explodes: 0.25, radio: 1, sure: "design" }, WhatIf_FlameTank: { kills: 0.28, fire: { front: 0.55, side: 0.75, rear: 0.85 }, explodes: 0.35, radio: 0.8, sure: "design" }, WhatIf_AmphibiousTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" }, WhatIf_SnowTank: { kills: 0.38, fire: { front: 0.45, side: 0.55, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" }, WhatIf_GliderTank: { kills: 0.38, fire: { front: 0.5, side: 0.6, rear: 0.65 }, explodes: 0.2, radio: 0.8, sure: "design" } }, duels: { Tiger: { Tiger: { front: [0.95, 0.95, 0.85, 0.53, 0.21], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Panther: { front: [0.53, 0.5, 0.46, 0.3, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 1, 1, 0.87], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [1, 0.92, 0.56, 0.17, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Panther: { Tiger: { front: [0.95, 0.95, 0.95, 0.81, 0.42], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Panther: { front: [0.72, 0.52, 0.5, 0.42, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 1, 1, 0.94], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [1, 1, 0.91, 0.47, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, PanzerIV: { Tiger: { front: [0.93, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.48, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.77, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.4, 0.4, 0, 0, 0], rear: [0.17, 0.17, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.26, 0.16, 0.03], rear: [1, 1, 0.05, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.47, 0.41, 0.26, 0.16, 0.03], rear: [0.64, 0.4, 0.05, 0, 0] } }, PanzerIV: { front: [0.42, 0.42, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [0.1, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [0.3, 0.12, 0, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, StuG3: { front: [0.07, 0.07, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.3, 0.3, 0.3], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [0.54, 0.4, 0.3, 0.3, 0.3] } }, Hummel: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.35, 0.35, 0, 0, 0], side: [1, 1, 0.07, 0.01, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.36, 0.25, 0.07, 0.01, 0], rear: [0.01, 0, 0, 0, 0] } }, "T34-85": { front: [0.05, 0.05, 0, 0, 0], side: [0.7, 0.7, 0.07, 0.01, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.32, 0.24, 0.07, 0.01, 0], rear: [0.06, 0.01, 0, 0, 0] } }, KV1: { front: [0.01, 0.01, 0, 0, 0], side: [0.43, 0.43, 0, 0, 0], rear: [0.51, 0.51, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [0.7, 0.7, 0, 0, 0], side: [1, 1, 0.1, 0.01, 0], rear: [0.9, 0.9, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.76, 0.53, 0.1, 0.01, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 0.58, 0.53, 0.46], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.8, 0.72, 0.58, 0.53, 0.46], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.22, 0.22, 0, 0, 0], side: [1, 1, 0.66, 0.49, 0.17], rear: [1, 1, 0.62, 0.44, 0.13], before: { front: [0, 0, 0, 0, 0], side: [0.79, 0.73, 0.66, 0.49, 0.17], rear: [0.8, 0.74, 0.62, 0.44, 0.13] } }, M10: { front: [0.64, 0.64, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [0.3, 0.3, 0, 0, 0], side: [0.71, 0.71, 0, 0, 0], rear: [0.83, 0.83, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.04, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.85, 0.62], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.85, 0.62] } }, CharB1: { front: [0.55, 0.55, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0.01, 0, 0, 0, 0], side: [0.04, 0, 0, 0, 0], rear: [0.32, 0.15, 0, 0, 0] } }, M13: { front: [1, 1, 0.97, 0.88, 0.72], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 0.97, 0.88, 0.72], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 0.5, 0.41, 0.4], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.93, 0.8, 0.5, 0.41, 0.4], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.11, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.59, 0.59, 0, 0, 0], rear: [0.91, 0.91, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.22, 0.09, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [0.84, 0.84, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 0.64, 0.45, 0.18], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.96, 0.64, 0.45, 0.18], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, StuG3: { Tiger: { front: [0.93, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.48, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.77, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.6, 0.41, 0, 0], rear: [1, 0.5, 0.4, 0, 0] }, Hanomag: { front: [1, 0.4, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.13, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.33, 0, 0], rear: [1, 0.98, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.2, 0, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, M7: { front: [0.5, 0.46, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0, 0, 0, 0], side: [1, 0.65, 0.48, 0, 0], rear: [1, 0.66, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.48, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0.38, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.4, 0, 0, 0], side: [1, 0.98, 0, 0, 0], rear: [1, 0.98, 0.6, 0, 0] }, LightTank: { front: [0.15, 0, 0, 0, 0], side: [1, 0.96, 0, 0, 0], rear: [1, 0.98, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.34, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 0.97, 0.05, 0, 0], rear: [1, 0.97, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [1, 0.63, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.59, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, FlakHalftrack: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.6, 0.41, 0, 0], rear: [1, 0.5, 0.4, 0, 0] }, Hanomag: { front: [1, 0.4, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.13, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.33, 0, 0], rear: [1, 0.98, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.2, 0, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, M7: { front: [0.5, 0.46, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0, 0, 0, 0], side: [1, 0.65, 0.48, 0, 0], rear: [1, 0.66, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.48, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0.38, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.4, 0, 0, 0], side: [1, 0.98, 0, 0, 0], rear: [1, 0.98, 0.6, 0, 0] }, LightTank: { front: [0.15, 0, 0, 0, 0], side: [1, 0.96, 0, 0, 0], rear: [1, 0.98, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.34, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 0.97, 0.05, 0, 0], rear: [1, 0.97, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [1, 0.63, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.59, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, Pak40: { Tiger: { front: [0.94, 0.72, 0.24, 0.01, 0], side: [1, 1, 1, 0.96, 0.48], rear: [1, 1, 1, 0.92, 0.26] }, Panther: { front: [0.49, 0.37, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.91, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.74, 0.13], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.57, 0.38], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.85, 0.34, 0.08], side: [1, 1, 1, 0.97, 0.73], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.95, 0.42, 0.02], side: [1, 1, 1, 1, 0.54], rear: [1, 1, 1, 1, 0.62] }, SU85: { front: [1, 1, 1, 1, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.95] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.81, 0.34, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.89, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.93, 0.4], side: [1, 1, 1, 1, 0.81], rear: [1, 1, 1, 1, 0.87] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.78, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.83, 0.34, 0.03, 0, 0], side: [1, 1, 1, 0.96, 0.67], rear: [1, 1, 1, 1, 0.95] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, leFH18: { Tiger: { front: [0.19, 0.19, 0.19, 0, 0], side: [1, 1, 1, 0.03, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.24, 0.17, 0.1, 0.03, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.13, 0.13, 0.13, 0, 0], side: [1, 1, 1, 0.73, 0.57], rear: [1, 1, 1, 0.98, 0.87], before: { front: [0, 0, 0, 0, 0], side: [1, 0.95, 0.85, 0.73, 0.57], rear: [1, 1, 1, 0.98, 0.87] } }, PanzerIV: { front: [1, 1, 1, 0.27, 0.17], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.33, 0.32, 0.3, 0.27, 0.17], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "PanzerIV:short": { front: [1, 1, 1, 0.83, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.98, 0.97, 0.95, 0.83, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.7], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.7] } }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0.74, 0.53], rear: [1, 1, 1, 0.32, 0.09], before: { front: [0.23, 0.11, 0.04, 0, 0], side: [1, 0.99, 0.92, 0.74, 0.53], rear: [0.99, 0.86, 0.61, 0.32, 0.09] } }, "T34-85": { front: [0.9, 0.9, 0.9, 0, 0], side: [1, 1, 1, 0.41, 0.36], rear: [1, 1, 1, 0.41, 0.16], before: { front: [0.01, 0, 0, 0, 0], side: [0.65, 0.58, 0.5, 0.41, 0.36], rear: [0.99, 0.87, 0.68, 0.41, 0.16] } }, KV1: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.04, 0, 0, 0, 0], rear: [0.1, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0.03, 0], side: [1, 1, 1, 1, 0.92], rear: [1, 1, 1, 0, 0], before: { front: [0.42, 0.17, 0.08, 0.03, 0], side: [1, 1, 1, 1, 0.92], rear: [0.58, 0.24, 0.06, 0, 0] } }, SU76: { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.87, 0.87, 0.87, 0.04, 0], side: [1, 1, 1, 0.96, 0.86], rear: [1, 1, 1, 0.96, 0.87], before: { front: [0.22, 0.17, 0.1, 0.04, 0], side: [1, 1, 1, 0.96, 0.86], rear: [1, 1, 1, 0.96, 0.87] } }, M10: { front: [1, 1, 1, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.48, 0.27, 0.12, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 1, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.88, 0.73, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0.34, 0.14], before: { front: [0.02, 0, 0, 0, 0], side: [0.22, 0.03, 0, 0, 0], rear: [0.67, 0.65, 0.53, 0.34, 0.14] } }, Sexton: { front: [1, 1, 1, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.88, 0.73, 0.59, 0.51], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, CharB1: { front: [1, 1, 1, 0.11, 0.04], side: [1, 1, 1, 0.41, 0.16], rear: [1, 1, 1, 0.73, 0.49], before: { front: [0.37, 0.26, 0.19, 0.11, 0.04], side: [0.99, 0.9, 0.7, 0.41, 0.16], rear: [0.99, 0.91, 0.84, 0.73, 0.49] } }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 1, 0.47, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.9, 0.72, 0.47, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { front: [1, 1, 1, 0.11, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.84, 0.55, 0.3, 0.11, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { front: [1, 1, 1, 0.63, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.92, 0.78, 0.63, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0.02, 0.02, 0.02, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0.58, 0.38], before: { front: [0, 0, 0, 0, 0], side: [0.2, 0.03, 0, 0, 0], rear: [0.73, 0.66, 0.65, 0.58, 0.38] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.51, 0.23, 0.1, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, T34: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.59, 0.28, 0.13, 0, 0], rear: [0.4, 0.02, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.86, 0.55, 0.34], rear: [1, 1, 1, 0.84, 0.19] }, PanzerIV: { front: [0.56, 0.35, 0.31, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.96, 0.52, 0.01], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.23, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.31] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.41, 0.29, 0.05, 0, 0], side: [1, 1, 0.94, 0.5, 0.15], rear: [1, 1, 0.62, 0.07, 0] }, "T34-85": { front: [0.11, 0.02, 0, 0, 0], side: [0.78, 0.65, 0.49, 0.35, 0.15], rear: [1, 1, 0.68, 0.15, 0] }, KV1: { front: [0.05, 0, 0, 0, 0], side: [0.69, 0.18, 0, 0, 0], rear: [0.76, 0.25, 0, 0, 0] }, SU85: { front: [0.9, 0.48, 0.1, 0, 0], side: [1, 1, 1, 0.91, 0.29], rear: [0.99, 0.68, 0.05, 0, 0] }, SU76: { front: [1, 1, 1, 0.88, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.22, 0.11, 0, 0], side: [1, 1, 1, 0.86, 0.7], rear: [1, 1, 1, 0.87, 0.7] }, M10: { front: [0.72, 0.53, 0.12, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.54, 0.12, 0, 0, 0], side: [0.91, 0.44, 0, 0, 0], rear: [0.92, 0.73, 0.58, 0.14, 0] }, Sexton: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.64, 0.44, 0.21, 0.04, 0], side: [1, 1, 0.78, 0.16, 0], rear: [1, 1, 0.85, 0.49, 0.03] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.74, 0.2, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.95, 0.34, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.8, 0.51, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.77, 0.37, 0, 0, 0], rear: [0.98, 0.81, 0.65, 0.37, 0.01] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.97, 0.65, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.82], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "T34-85": { Tiger: { front: [0.77, 0.52, 0.17, 0.01, 0], side: [1, 1, 1, 0.99, 0.75], rear: [1, 1, 1, 0.96, 0.62] }, Panther: { front: [0.42, 0.29, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.94, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.81, 0.43], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.64, 0.48], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.82, 0.43, 0.19], side: [1, 1, 1, 0.98, 0.86], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.9, 0.5, 0.17], side: [1, 1, 1, 1, 0.88], rear: [1, 1, 1, 1, 0.92] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.78, 0.41, 0.24], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.94, 0.8], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.96, 0.74], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.84, 0.71], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.41, 0.16, 0.01, 0, 0], side: [1, 1, 1, 0.98, 0.85], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, KV1: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.59, 0.28, 0.13, 0, 0], rear: [0.4, 0.02, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.86, 0.55, 0.34], rear: [1, 1, 1, 0.84, 0.19] }, PanzerIV: { front: [0.56, 0.35, 0.31, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.96, 0.52, 0.01], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.23, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.31] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.41, 0.29, 0.05, 0, 0], side: [1, 1, 0.94, 0.5, 0.15], rear: [1, 1, 0.62, 0.07, 0] }, "T34-85": { front: [0.11, 0.02, 0, 0, 0], side: [0.78, 0.65, 0.49, 0.35, 0.15], rear: [1, 1, 0.68, 0.15, 0] }, KV1: { front: [0.05, 0, 0, 0, 0], side: [0.69, 0.18, 0, 0, 0], rear: [0.76, 0.25, 0, 0, 0] }, SU85: { front: [0.9, 0.48, 0.1, 0, 0], side: [1, 1, 1, 0.91, 0.29], rear: [0.99, 0.68, 0.05, 0, 0] }, SU76: { front: [1, 1, 1, 0.88, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.22, 0.11, 0, 0], side: [1, 1, 1, 0.86, 0.7], rear: [1, 1, 1, 0.87, 0.7] }, M10: { front: [0.72, 0.53, 0.12, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.54, 0.12, 0, 0, 0], side: [0.91, 0.44, 0, 0, 0], rear: [0.92, 0.73, 0.58, 0.14, 0] }, Sexton: { front: [1, 1, 0.75, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.64, 0.44, 0.21, 0.04, 0], side: [1, 1, 0.78, 0.16, 0], rear: [1, 1, 0.85, 0.49, 0.03] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.74, 0.2, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.95, 0.34, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.8, 0.51, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.77, 0.37, 0, 0, 0], rear: [0.98, 0.81, 0.65, 0.37, 0.01] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.97, 0.65, 0.13, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.82], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SU85: { Tiger: { front: [0.77, 0.52, 0.17, 0.01, 0], side: [1, 1, 1, 0.99, 0.75], rear: [1, 1, 1, 0.96, 0.62] }, Panther: { front: [0.42, 0.29, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.94, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.81, 0.43], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.89, 0.64, 0.48], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.82, 0.43, 0.19], side: [1, 1, 1, 0.98, 0.86], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.9, 0.5, 0.17], side: [1, 1, 1, 1, 0.88], rear: [1, 1, 1, 1, 0.92] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.78, 0.41, 0.24], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.94, 0.8], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.96, 0.74], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.99, 0.84, 0.71], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.41, 0.16, 0.01, 0, 0], side: [1, 1, 1, 0.98, 0.85], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SU76: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.7, 0.34, 0.17, 0.02, 0], rear: [0.55, 0.09, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0.65, 0.38], rear: [1, 1, 1, 0.95, 0.29] }, PanzerIV: { front: [0.65, 0.38, 0.32, 0.24, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.97, 0.73, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.35, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.85, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.44, 0.33, 0.1, 0, 0], side: [1, 1, 0.99, 0.63, 0.2], rear: [1, 1, 0.79, 0.18, 0] }, "T34-85": { front: [0.14, 0.04, 0, 0, 0], side: [0.83, 0.68, 0.55, 0.37, 0.2], rear: [1, 1, 0.8, 0.27, 0] }, KV1: { front: [0.11, 0, 0, 0, 0], side: [0.82, 0.31, 0, 0, 0], rear: [0.87, 0.39, 0, 0, 0] }, SU85: { front: [0.97, 0.61, 0.14, 0.01, 0], side: [1, 1, 1, 0.99, 0.41], rear: [1, 0.82, 0.13, 0, 0] }, SU76: { front: [1, 1, 1, 0.95, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.23, 0.22, 0.15, 0.02, 0], side: [1, 1, 1, 0.93, 0.71], rear: [1, 1, 1, 0.93, 0.72] }, M10: { front: [0.76, 0.6, 0.21, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.67, 0.21, 0, 0, 0], side: [0.96, 0.6, 0.03, 0, 0], rear: [0.96, 0.78, 0.65, 0.27, 0] }, Sexton: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.67, 0.5, 0.25, 0.08, 0], side: [1, 1, 0.89, 0.32, 0], rear: [1, 1, 0.9, 0.65, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.86, 0.35, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.99, 0.51, 0.05, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.89, 0.57, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.82, 0.49, 0.03, 0, 0], rear: [1, 0.87, 0.66, 0.51, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.76, 0.21, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ZiS3: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.7, 0.34, 0.17, 0.02, 0], rear: [0.55, 0.09, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0.65, 0.38], rear: [1, 1, 1, 0.95, 0.29] }, PanzerIV: { front: [0.65, 0.38, 0.32, 0.24, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.97, 0.73, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.35, 0.04, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.85, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.44, 0.33, 0.1, 0, 0], side: [1, 1, 0.99, 0.63, 0.2], rear: [1, 1, 0.79, 0.18, 0] }, "T34-85": { front: [0.14, 0.04, 0, 0, 0], side: [0.83, 0.68, 0.55, 0.37, 0.2], rear: [1, 1, 0.8, 0.27, 0] }, KV1: { front: [0.11, 0, 0, 0, 0], side: [0.82, 0.31, 0, 0, 0], rear: [0.87, 0.39, 0, 0, 0] }, SU85: { front: [0.97, 0.61, 0.14, 0.01, 0], side: [1, 1, 1, 0.99, 0.41], rear: [1, 0.82, 0.13, 0, 0] }, SU76: { front: [1, 1, 1, 0.95, 0.68], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.23, 0.22, 0.15, 0.02, 0], side: [1, 1, 1, 0.93, 0.71], rear: [1, 1, 1, 0.93, 0.72] }, M10: { front: [0.76, 0.6, 0.21, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.67, 0.21, 0, 0, 0], side: [0.96, 0.6, 0.03, 0, 0], rear: [0.96, 0.78, 0.65, 0.27, 0] }, Sexton: { front: [1, 1, 0.85, 0.54, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.67, 0.5, 0.25, 0.08, 0], side: [1, 1, 0.89, 0.32, 0], rear: [1, 1, 0.9, 0.65, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.86, 0.35, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 0.99, 0.51, 0.05, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.89, 0.57, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.82, 0.49, 0.03, 0, 0], rear: [1, 0.87, 0.66, 0.51, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.76, 0.21, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.53, 0.28, 0.22, 0.1], rear: [0.82, 0.33, 0.02, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.98, 0.82], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [0.83, 0.51, 0.35, 0.33, 0.3], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.62, 0.18, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.52, 0.39, 0.29, 0.15, 0.03], side: [1, 1, 1, 1, 0.89], rear: [1, 1, 1, 0.9, 0.53] }, "T34-85": { front: [0.25, 0.09, 0.01, 0, 0], side: [0.93, 0.76, 0.65, 0.6, 0.46], rear: [1, 1, 1, 0.9, 0.6] }, KV1: { front: [0.3, 0.03, 0, 0, 0], side: [0.98, 0.62, 0.18, 0, 0], rear: [0.98, 0.69, 0.25, 0.03, 0] }, SU85: { front: [1, 0.85, 0.47, 0.2, 0.08], side: [1, 1, 1, 1, 1], rear: [1, 0.98, 0.67, 0.26, 0.02] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.28, 0.22, 0.22, 0.19, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [0.85, 0.7, 0.53, 0.3, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.93, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.87, 0.47, 0.12, 0, 0], side: [1, 0.87, 0.44, 0.11, 0], rear: [1, 0.89, 0.73, 0.65, 0.53] }, Sexton: { front: [1, 1, 1, 0.93, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.74, 0.61, 0.44, 0.29, 0.19], side: [1, 1, 1, 0.94, 0.69], rear: [1, 1, 1, 0.94, 0.83] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.95, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.95, 0.68, 0.26], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.96, 0.75], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.72, 0.37, 0.1, 0], rear: [1, 0.97, 0.81, 0.68, 0.65] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.94, 0.65, 0.33, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M10: { Tiger: { front: [0.79, 0.56, 0.33, 0.11, 0.01], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 0.92] }, Panther: { front: [0.41, 0.3, 0.18, 0.07, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 1, 0.91], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.98, 0.74], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.94, 0.78, 0.57], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.93, 0.68, 0.34], side: [1, 1, 1, 1, 0.97], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.98, 0.81, 0.42], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU85: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 0.99, 0.89, 0.64, 0.34], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 1, 0.93], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 1, 0.94, 0.79], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.43, 0.18, 0.06, 0, 0], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { Tiger: { front: [0.26, 0.26, 0.26, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.17, 0.17, 0.17, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, PanzerIV: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "PanzerIV:short": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hummel: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hanomag: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SdKfz222: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, T34: { front: [0.99, 0.99, 0.99, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "T34-85": { front: [0.95, 0.95, 0.95, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, KV1: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sherman: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M10: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M7: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M8: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, CharB1: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M13: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Semovente: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, L3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Type97: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "Type97:47": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "7TP": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, LightTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, MediumTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, AssaultGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SelfPropelledGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, ArmouredCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_BreakthroughTank: { front: [0.03, 0.03, 0.03, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_SnowTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_GliderTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } } }, M3Halftrack: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.07, 0, 0], rear: [1, 0.51, 0.11, 0, 0] }, Hanomag: { front: [1, 0.6, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.61, 0, 0] }, SdKfz222: { front: [1, 0.23, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.31, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.12, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.14, 0, 0, 0, 0], rear: [0.21, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0.03, 0, 0, 0], side: [1, 0.68, 0.1, 0, 0], rear: [1, 0.74, 0.36, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.45, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.59, 0, 0, 0, 0], rear: [0.36, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.56, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.81, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.57, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.21, 0, 0] }, LightTank: { front: [0.14, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.14, 0, 0], rear: [0.5, 0.5, 0.15, 0, 0] }, ArmouredCar: { front: [1, 0.56, 0, 0, 0], side: [1, 1, 0.15, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.82, 0, 0, 0], side: [1, 1, 0.21, 0, 0], rear: [1, 1, 0.65, 0, 0] } }, M16: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.07, 0, 0], rear: [1, 0.51, 0.11, 0, 0] }, Hanomag: { front: [1, 0.6, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.61, 0, 0] }, SdKfz222: { front: [1, 0.23, 0, 0, 0], side: [1, 1, 0.31, 0, 0], rear: [1, 1, 0.31, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.12, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.14, 0, 0, 0, 0], rear: [0.21, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.35, 0.03, 0, 0, 0], side: [1, 0.68, 0.1, 0, 0], rear: [1, 0.74, 0.36, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.45, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0, 0, 0, 0, 0], side: [0.59, 0, 0, 0, 0], rear: [0.36, 0, 0, 0, 0] }, Semovente: { front: [0, 0, 0, 0, 0], side: [0.75, 0, 0, 0, 0], rear: [0.56, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.81, 0, 0] }, Type97: { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "Type97:47": { front: [0.09, 0, 0, 0, 0], side: [0.36, 0.02, 0, 0, 0], rear: [0.75, 0, 0, 0, 0] }, "7TP": { front: [1, 0.57, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.21, 0, 0] }, LightTank: { front: [0.14, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.11, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.6, 0.6, 0.14, 0, 0], rear: [0.5, 0.5, 0.15, 0, 0] }, ArmouredCar: { front: [1, 0.56, 0, 0, 0], side: [1, 1, 0.15, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.2, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.82, 0, 0, 0], side: [1, 1, 0.21, 0, 0], rear: [1, 1, 0.65, 0, 0] } }, M8: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.84, 0.57, 0.38, 0.21], rear: [1, 1, 0.87, 0.24, 0] }, PanzerIV: { front: [0.34, 0.3, 0.23, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [0.98, 0.95, 0.7, 0.1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.84, 0.38, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.27, 0.07, 0, 0, 0], side: [1, 0.91, 0.48, 0.24, 0.03], rear: [0.89, 0.46, 0.08, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.63, 0.43, 0.35, 0.24, 0.03], rear: [0.89, 0.49, 0.2, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.29, 0, 0, 0, 0] }, SU85: { front: [0.2, 0.14, 0.01, 0, 0], side: [1, 1, 0.96, 0.48, 0.05], rear: [0.22, 0, 0, 0, 0] }, SU76: { front: [1, 1, 0.79, 0.64, 0.52], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.1, 0, 0, 0], side: [1, 1, 0.93, 0.73, 0.59], rear: [1, 1, 0.93, 0.74, 0.53] }, M10: { front: [0.27, 0.1, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.72, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.72, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.92] }, CharB1: { front: [0.39, 0.24, 0.08, 0, 0], side: [1, 0.86, 0.31, 0, 0], rear: [1, 0.87, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.92], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.71, 0.26, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.94, 0.37, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.77, 0.51, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.83, 0.65, 0.5, 0.08, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.57, 0.19, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.76, 0.39], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Howitzer105: { Tiger: { front: [0.26, 0.26, 0.26, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0.17, 0.17, 0.17, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, PanzerIV: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "PanzerIV:short": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, StuG3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hummel: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Hanomag: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SdKfz222: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, T34: { front: [0.99, 0.99, 0.99, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "T34-85": { front: [0.95, 0.95, 0.95, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, KV1: { front: [0.96, 0.96, 0.96, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sherman: { front: [0.93, 0.93, 0.93, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M10: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M7: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M8: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Matilda: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, CharB1: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, M13: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Semovente: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, L3: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Type97: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "Type97:47": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, "7TP": { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, LightTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, MediumTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, AssaultGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SelfPropelledGun: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, ArmouredCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_BreakthroughTank: { front: [0.03, 0.03, 0.03, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_FlameTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_SnowTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, WhatIf_GliderTank: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } } }, Matilda: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.2, 0.03, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.89, 0.63, 0.36, 0.06, 0], rear: [1, 0.94, 0.17, 0, 0] }, PanzerIV: { front: [0.31, 0.26, 0.02, 0, 0], side: [1, 1, 1, 0.97, 0.36], rear: [1, 1, 1, 1, 0.76] }, "PanzerIV:short": { front: [0.96, 0.8, 0.04, 0, 0], side: [1, 1, 1, 0.97, 0.36], rear: [1, 1, 1, 1, 0.76] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [1, 0.9, 0.34, 0.3, 0.15] }, Hummel: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.1, 0, 0, 0, 0], side: [0.97, 0.56, 0.2, 0, 0], rear: [0.57, 0.13, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.47, 0.35, 0.2, 0, 0], rear: [0.58, 0.25, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.16, 0.03, 0, 0, 0], side: [1, 0.99, 0.37, 0, 0], rear: [0.01, 0, 0, 0, 0] }, SU76: { front: [1, 0.86, 0.63, 0.46, 0.34], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.13, 0.01, 0, 0, 0], side: [1, 0.95, 0.71, 0.28, 0], rear: [1, 0.96, 0.72, 0.21, 0] }, M10: { front: [0.13, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [0.79, 0.51, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0.06, 0, 0, 0, 0], rear: [0.65, 0.34, 0, 0, 0] }, Sexton: { front: [0.79, 0.51, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.5] }, CharB1: { front: [0.25, 0.11, 0, 0, 0], side: [0.89, 0.4, 0, 0, 0], rear: [0.89, 0.71, 0.08, 0, 0] }, M13: { front: [1, 1, 1, 0.76, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 0.72, 0.4, 0.26], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.98], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 0.98], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.79, 0.34, 0.01, 0, 0], side: [1, 1, 1, 1, 0.44], rear: [1, 1, 1, 1, 0.37] }, AssaultGun: { front: [0.47, 0.03, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.62] }, SelfPropelledGun: { front: [0.84, 0.54, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.06, 0, 0, 0, 0], rear: [0.67, 0.56, 0.04, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.96, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.22, 0.02, 0, 0, 0], side: [1, 1, 1, 1, 0.44], rear: [1, 1, 1, 1, 0.37] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.71, 0.23, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sexton: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.59, 0.23, 0.03, 0], rear: [0.82, 0.4, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.71, 0.38], rear: [1, 1, 1, 0.98, 0.31] }, PanzerIV: { front: [0.84, 0.56, 0.33, 0.26, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.98, 0.82, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.63, 0.24, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.57, 0.43, 0.19, 0, 0], side: [1, 1, 1, 0.72, 0.2], rear: [1, 1, 0.96, 0.29, 0] }, "T34-85": { front: [0.31, 0.13, 0, 0, 0], side: [0.93, 0.79, 0.63, 0.4, 0.2], rear: [1, 1, 0.96, 0.38, 0] }, KV1: { front: [0.33, 0.06, 0, 0, 0], side: [0.98, 0.69, 0.02, 0, 0], rear: [0.98, 0.77, 0.06, 0, 0] }, SU85: { front: [1, 0.95, 0.29, 0.03, 0], side: [1, 1, 1, 1, 0.41], rear: [1, 1, 0.41, 0, 0] }, SU76: { front: [1, 1, 1, 0.98, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.31, 0.22, 0.21, 0.03, 0], side: [1, 1, 1, 0.96, 0.71], rear: [1, 1, 1, 0.96, 0.72] }, M10: { front: [0.88, 0.74, 0.4, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.89, 0.55, 0.01, 0, 0], side: [1, 0.91, 0.16, 0, 0], rear: [1, 0.92, 0.66, 0.34, 0] }, Sexton: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.77, 0.65, 0.33, 0.11, 0], side: [1, 1, 0.97, 0.41, 0], rear: [1, 1, 0.97, 0.73, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.99, 0.45, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.77, 0.09, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.99, 0.62, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.77, 0.15, 0, 0], rear: [1, 0.98, 0.71, 0.57, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.98, 0.41, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "25pdr": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.9, 0.59, 0.23, 0.03, 0], rear: [0.82, 0.4, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.71, 0.38], rear: [1, 1, 1, 0.98, 0.31] }, PanzerIV: { front: [0.84, 0.56, 0.33, 0.26, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 0.98, 0.82, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.63, 0.24, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.92, 0.35] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.57, 0.43, 0.19, 0, 0], side: [1, 1, 1, 0.72, 0.2], rear: [1, 1, 0.96, 0.29, 0] }, "T34-85": { front: [0.31, 0.13, 0, 0, 0], side: [0.93, 0.79, 0.63, 0.4, 0.2], rear: [1, 1, 0.96, 0.38, 0] }, KV1: { front: [0.33, 0.06, 0, 0, 0], side: [0.98, 0.69, 0.02, 0, 0], rear: [0.98, 0.77, 0.06, 0, 0] }, SU85: { front: [1, 0.95, 0.29, 0.03, 0], side: [1, 1, 1, 1, 0.41], rear: [1, 1, 0.41, 0, 0] }, SU76: { front: [1, 1, 1, 0.98, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.31, 0.22, 0.21, 0.03, 0], side: [1, 1, 1, 0.96, 0.71], rear: [1, 1, 1, 0.96, 0.72] }, M10: { front: [0.88, 0.74, 0.4, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.89, 0.55, 0.01, 0, 0], side: [1, 0.91, 0.16, 0, 0], rear: [1, 0.92, 0.66, 0.34, 0] }, Sexton: { front: [1, 1, 0.97, 0.58, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.77, 0.65, 0.33, 0.11, 0], side: [1, 1, 0.97, 0.41, 0], rear: [1, 1, 0.97, 0.73, 0.08] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 0.73], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 0.99, 0.45, 0.02], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 0.77, 0.09, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 0.99, 0.62, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.92, 0.77, 0.15, 0, 0], rear: [1, 0.98, 0.71, 0.57, 0.04] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 0.98, 0.41, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, CharB1: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.6, 0.44, 0.26, 0, 0], rear: [0.91, 0.52, 0.05, 0, 0] }, PanzerIV: { front: [0.23, 0.07, 0, 0, 0], side: [1, 1, 1, 0.1, 0], rear: [1, 1, 1, 0.66, 0.52] }, "PanzerIV:short": { front: [0.71, 0.2, 0, 0, 0], side: [1, 1, 1, 0.1, 0], rear: [1, 1, 1, 0.66, 0.52] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [0.84, 0.46, 0.3, 0.04, 0] }, Hummel: { front: [1, 1, 1, 0.5, 0.5], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.9] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0.07, 0, 0], rear: [0.11, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.28, 0.07, 0, 0], rear: [0.21, 0.03, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.97, 0.65, 0.1, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.88, 0.76, 0.58, 0.17, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.93, 0.76, 0.66, 0, 0], rear: [0.93, 0.77, 0.62, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.92, 0.03], rear: [1, 1, 1, 0.96, 0.03] }, M7: { front: [0.51, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 0.51, 0.32], side: [1, 1, 1, 1, 0.97], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.27, 0.01, 0, 0, 0] }, Sexton: { front: [0.51, 0.5, 0.5, 0.5, 0.32], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.97, 0.5, 0.5] }, CharB1: { front: [0.08, 0, 0, 0, 0], side: [0.31, 0.01, 0, 0, 0], rear: [0.65, 0.23, 0, 0, 0] }, M13: { front: [1, 1, 0.97, 0.21, 0], side: [1, 1, 1, 1, 0.19], rear: [1, 1, 1, 1, 0.07] }, Semovente: { front: [1, 0.88, 0.5, 0.11, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.16] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.74, 0], side: [1, 1, 1, 0.75, 0.26], rear: [1, 1, 1, 0.96, 0.5] }, "Type97:47": { front: [1, 1, 1, 0.74, 0], side: [1, 1, 1, 0.75, 0.26], rear: [1, 1, 1, 0.96, 0.5] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.83, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.29, 0.07, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.07, 0] }, AssaultGun: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.38, 0] }, SelfPropelledGun: { front: [0.53, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.66, 0.6], rear: [1, 1, 1, 0.54, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.5, 0.15, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 0.11, 0], rear: [1, 1, 1, 0.07, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0.26, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.99, 0.64, 0, 0], side: [1, 1, 1, 1, 0.83], rear: [1, 1, 1, 1, 0.93] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Gun75: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.92, 0.65, 0.41, 0.16], rear: [1, 1, 0.95, 0.4, 0] }, PanzerIV: { front: [0.36, 0.32, 0.24, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 0.97, 0.73, 0.12, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.4, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.31, 0.1, 0, 0, 0], side: [1, 0.99, 0.63, 0.25, 0.01], rear: [1, 0.78, 0.18, 0, 0] }, "T34-85": { front: [0.02, 0, 0, 0, 0], side: [0.66, 0.55, 0.37, 0.24, 0.01], rear: [1, 0.8, 0.27, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.32, 0, 0, 0, 0] }, SU85: { front: [0.54, 0.14, 0.01, 0, 0], side: [1, 1, 0.99, 0.53, 0.01], rear: [0.75, 0.13, 0, 0, 0] }, SU76: { front: [1, 1, 0.95, 0.72, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.15, 0.02, 0, 0], side: [1, 1, 0.93, 0.73, 0.49], rear: [1, 1, 0.93, 0.74, 0.44] }, M10: { front: [0.56, 0.2, 0.02, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.85] }, CharB1: { front: [0.47, 0.25, 0.08, 0, 0], side: [1, 0.89, 0.32, 0, 0], rear: [1, 0.9, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.86, 0.35, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.98, 0.51, 0.05, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.89, 0.56, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.84, 0.66, 0.51, 0.09, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.71, 0.21, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.96, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M13: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.03, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.65, 0.34, 0, 0, 0], rear: [0.95, 0.12, 0, 0, 0] }, PanzerIV: { front: [0.26, 0, 0, 0, 0], side: [1, 1, 0.82, 0, 0], rear: [1, 1, 0.95, 0.65, 0.15] }, "PanzerIV:short": { front: [0.8, 0.01, 0, 0, 0], side: [1, 1, 0.82, 0, 0], rear: [1, 1, 0.95, 0.65, 0.15] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.91, 0.31, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.86, 0.5, 0.5], side: [1, 1, 1, 1, 0.72], rear: [1, 1, 1, 1, 0.62] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.6, 0.15, 0, 0, 0], rear: [0.15, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.15, 0, 0, 0], rear: [0.26, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.03, 0, 0, 0, 0], side: [1, 0.27, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.92, 0.62, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.01, 0, 0, 0, 0], side: [0.96, 0.7, 0.03, 0, 0], rear: [0.96, 0.7, 0.01, 0, 0] }, M10: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 0.56, 0], rear: [1, 1, 1, 0.6, 0] }, M7: { front: [0.53, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.9, 0.4, 0.13], side: [1, 1, 1, 1, 0.78], rear: [1, 1, 1, 1, 0.84] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.34, 0, 0, 0, 0] }, Sexton: { front: [0.53, 0.5, 0.5, 0.5, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.11, 0, 0, 0, 0], side: [0.4, 0, 0, 0, 0], rear: [0.71, 0.03, 0, 0, 0] }, M13: { front: [1, 1, 0.6, 0.05, 0], side: [1, 1, 1, 0.86, 0], rear: [1, 1, 1, 0.73, 0] }, Semovente: { front: [1, 0.65, 0.4, 0.01, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.86, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.31, 0], side: [1, 1, 1, 0.47, 0.09], rear: [1, 1, 1, 0.83, 0.11] }, "Type97:47": { front: [1, 1, 1, 0.31, 0], side: [1, 1, 1, 0.47, 0.09], rear: [1, 1, 1, 0.83, 0.11] }, "7TP": { front: [1, 1, 1, 1, 0.86], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.39, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.36, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0.04, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.55, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.56, 0.01, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.97, 0.03, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.69, 0.07, 0, 0], side: [1, 1, 1, 1, 0.28], rear: [1, 1, 1, 1, 0.73] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.26, 0.26, 0, 0, 0], rear: [0.01, 0.01, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.16, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.51, 0.38, 0.16, 0, 0], rear: [0.75, 0.29, 0, 0, 0] } }, PanzerIV: { front: [0.34, 0.34, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77], before: { front: [0.14, 0.02, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77] } }, "PanzerIV:short": { front: [0.99, 0.99, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77], before: { front: [0.41, 0.05, 0, 0, 0], side: [1, 1, 1, 0.91, 0.37], rear: [1, 1, 1, 0.99, 0.77] } }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [1, 1, 0.3, 0.3, 0.15], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.45], rear: [0.62, 0.34, 0.3, 0.3, 0.15] } }, Hummel: { front: [1, 1, 1, 0.95, 0.61], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.95, 0.61], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, T34: { front: [0.27, 0.27, 0, 0, 0], side: [1, 1, 0.01, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.43, 0.2, 0.01, 0, 0], rear: [0.03, 0, 0, 0, 0] } }, "T34-85": { front: [0.01, 0.01, 0, 0, 0], side: [0.65, 0.65, 0.01, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.34, 0.2, 0.01, 0, 0], rear: [0.1, 0, 0, 0, 0] } }, KV1: { front: [0, 0, 0, 0, 0], side: [0.14, 0.14, 0, 0, 0], rear: [0.21, 0.21, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU85: { front: [0.43, 0.43, 0, 0, 0], side: [1, 1, 0.01, 0, 0], rear: [0.62, 0.62, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0.85, 0.4, 0.01, 0, 0], rear: [0, 0, 0, 0, 0] } }, SU76: { front: [1, 1, 0.53, 0.45, 0.37], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.84, 0.68, 0.53, 0.45, 0.37], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Sherman: { front: [0.22, 0.22, 0, 0, 0], side: [1, 1, 0.49, 0.09, 0], rear: [1, 1, 0.44, 0.05, 0], before: { front: [0, 0, 0, 0, 0], side: [0.83, 0.71, 0.49, 0.09, 0], rear: [0.83, 0.72, 0.44, 0.05, 0] } }, M10: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M7: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, M8: { front: [1, 1, 1, 0.96, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.96, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Matilda: { front: [0.09, 0.09, 0, 0, 0], side: [0.39, 0.39, 0, 0, 0], rear: [0.72, 0.72, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.08, 0, 0, 0, 0] } }, Sexton: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.56, 0.5], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.56, 0.5] } }, CharB1: { front: [0.41, 0.41, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0], before: { front: [0.02, 0, 0, 0, 0], side: [0.09, 0, 0, 0, 0], rear: [0.4, 0.08, 0, 0, 0] } }, M13: { front: [1, 1, 0.88, 0.67, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 0.88, 0.67, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Semovente: { front: [1, 1, 0.41, 0.4, 0.29], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [0.98, 0.73, 0.41, 0.4, 0.29], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, Type97: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "Type97:47": { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 1] } }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39], before: { front: [0.15, 0.02, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39] } }, AssaultGun: { front: [0.92, 0.92, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.63], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.46], rear: [1, 1, 1, 1, 0.63] } }, SelfPropelledGun: { front: [1, 1, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71], before: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.8], rear: [1, 1, 1, 1, 0.71] } }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.33, 0.33, 0, 0, 0], rear: [0.79, 0.79, 0, 0, 0], before: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.29, 0.04, 0, 0, 0] } }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.84, 0.16], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 0.84, 0.16], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_FlameTank: { front: [0.61, 0.61, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39], before: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.99, 0.45], rear: [1, 1, 1, 0.99, 0.39] } }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { front: [1, 1, 0.45, 0.13, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 0.9, 0.45, 0.13, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1], before: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } }, Type97: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0.37, 0, 0, 0, 0], rear: [0.76, 0.65, 0.03, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0.37, 0, 0, 0, 0], rear: [0.76, 0.65, 0.03, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.15, 0, 0, 0, 0] }, Hummel: { front: [0.6, 0.5, 0.5, 0.5, 0], side: [1, 1, 0.63, 0.6, 0], rear: [1, 1, 0.52, 0.5, 0] }, Hanomag: { front: [1, 1, 0.84, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, SdKfz222: { front: [1, 1, 0.58, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.37, 0, 0, 0, 0], side: [1, 1, 1, 0.65, 0], rear: [1, 1, 1, 0.58, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 0.33, 0, 0, 0], rear: [1, 0.37, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.15, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.95, 0] }, M8: { front: [0.67, 0.36, 0.04, 0, 0], side: [1, 1, 0.69, 0.65, 0], rear: [1, 1, 0.74, 0.65, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [0.5, 0.5, 0.5, 0.47, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.43, 0.01, 0, 0, 0], side: [1, 0.66, 0, 0, 0], rear: [1, 0.51, 0, 0, 0] }, Semovente: { front: [0.28, 0, 0, 0, 0], side: [1, 0.77, 0, 0, 0], rear: [1, 0.65, 0, 0, 0] }, L3: { front: [1, 1, 1, 0.47, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] }, Type97: { front: [0.99, 0.13, 0, 0, 0], side: [0.95, 0.37, 0.02, 0, 0], rear: [1, 0.76, 0.01, 0, 0] }, "Type97:47": { front: [0.99, 0.13, 0, 0, 0], side: [0.95, 0.37, 0.02, 0, 0], rear: [1, 0.76, 0.01, 0, 0] }, "7TP": { front: [1, 1, 0.66, 0.08, 0], side: [1, 1, 1, 0.73, 0], rear: [1, 1, 1, 0.77, 0] }, LightTank: { front: [1, 0.19, 0, 0, 0], side: [1, 1, 1, 0.29, 0], rear: [1, 1, 1, 0.73, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.39, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0.46, 0, 0, 0, 0], rear: [0.62, 0.11, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.44, 0], side: [0.8, 0.6, 0.6, 0.6, 0], rear: [0.71, 0.5, 0.5, 0.5, 0] }, ArmouredCar: { front: [1, 1, 0.69, 0.01, 0], side: [1, 1, 1, 0.94, 0], rear: [1, 1, 1, 0.96, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0.15, 0, 0, 0, 0], side: [1, 1, 1, 0.76, 0], rear: [1, 1, 1, 1, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0.45, 0, 0, 0, 0], rear: [0.39, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0.65, 0, 0, 0, 0], side: [1, 1, 1, 0.76, 0], rear: [1, 1, 1, 0.73, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.06, 0, 0], rear: [1, 1, 0.66, 0.2, 0] }, WhatIf_GliderTank: { front: [1, 1, 0.95, 0.04, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0] } }, "Type97:47": { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.42, 0.06, 0], rear: [1, 1, 0.42, 0, 0] }, PanzerIV: { front: [0.36, 0.31, 0.07, 0, 0], side: [1, 1, 1, 0.98, 0.21], rear: [1, 1, 1, 1, 0.7] }, "PanzerIV:short": { front: [1, 0.96, 0.19, 0, 0], side: [1, 1, 1, 0.98, 0.21], rear: [1, 1, 1, 1, 0.7] }, StuG3: { front: [0.01, 0, 0, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 0.45, 0.3, 0.09] }, Hummel: { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.28, 0.08, 0, 0, 0], side: [1, 0.96, 0.28, 0, 0], rear: [0.97, 0.59, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.66, 0.48, 0.28, 0, 0], rear: [0.97, 0.61, 0.03, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.29, 0, 0, 0, 0] }, SU85: { front: [0.28, 0.14, 0, 0, 0], side: [1, 1, 0.62, 0, 0], rear: [0.43, 0.02, 0, 0, 0] }, SU76: { front: [1, 1, 0.69, 0.46, 0.27], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.12, 0, 0, 0], side: [1, 1, 0.76, 0.28, 0], rear: [1, 1, 0.77, 0.22, 0] }, M10: { front: [0.38, 0.12, 0, 0, 0], side: [1, 1, 1, 1, 0.99], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.77, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 0.59], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.01, 0, 0] }, Sexton: { front: [1, 0.77, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.7, 0.5] }, CharB1: { front: [0.4, 0.24, 0, 0, 0], side: [1, 0.87, 0.01, 0, 0], rear: [1, 0.88, 0.23, 0, 0] }, M13: { front: [1, 1, 1, 0.77, 0.31], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 0.87, 0.4, 0.19], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 0.87], rear: [1, 1, 1, 1, 0.99] }, "Type97:47": { front: [1, 1, 1, 1, 0.9], side: [1, 1, 1, 1, 0.87], rear: [1, 1, 1, 1, 0.99] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 0.97], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.77, 0.06, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.2] }, AssaultGun: { front: [0.95, 0.42, 0, 0, 0], side: [1, 1, 1, 1, 0.27], rear: [1, 1, 1, 1, 0.5] }, SelfPropelledGun: { front: [1, 0.82, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 0.72], rear: [1, 1, 1, 1, 0.62] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.83, 0.65, 0.14, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.98, 0.03], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.6, 0.19, 0, 0, 0], side: [1, 1, 1, 1, 0.26], rear: [1, 1, 1, 1, 0.2] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 0.44], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.92, 0.24, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, "7TP": { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.4, 0.03, 0, 0, 0], rear: [0.35, 0, 0, 0, 0] }, PanzerIV: { front: [0.06, 0, 0, 0, 0], side: [1, 0.93, 0.02, 0, 0], rear: [1, 1, 0.65, 0.02, 0] }, "PanzerIV:short": { front: [0.18, 0, 0, 0, 0], side: [1, 0.93, 0.02, 0, 0], rear: [1, 1, 0.65, 0.02, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.45, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.98, 0.5, 0.5, 0.15], side: [1, 1, 1, 0.63, 0.6], rear: [1, 1, 1, 0.52, 0.5] }, Hanomag: { front: [1, 1, 1, 0.84, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.58, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.28, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.28, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.6, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.66, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.5], rear: [1, 1, 1, 1, 0.4] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.76, 0.17, 0, 0, 0], rear: [0.77, 0.12, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 0.15], rear: [1, 1, 1, 1, 0.15] }, M8: { front: [1, 0.98, 0.43, 0.04, 0], side: [1, 1, 1, 0.69, 0.65], rear: [1, 1, 1, 0.74, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.01, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0, 0], side: [1, 1, 1, 1, 0.15], rear: [1, 0.62, 0.5, 0.5, 0.07] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0.23, 0, 0, 0, 0] }, M13: { front: [1, 0.71, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.87, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.02, 0], rear: [1, 1, 0.89, 0.01, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.02, 0], rear: [1, 1, 0.89, 0.01, 0] }, "7TP": { front: [1, 1, 1, 0.65, 0], side: [1, 1, 1, 1, 0.1], rear: [1, 1, 1, 1, 0.7] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0], rear: [1, 1, 1, 1, 0.1] }, MediumTank: { front: [0.06, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.05], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.69, 0], side: [1, 1, 1, 1, 0.67], rear: [1, 1, 1, 1, 0.69] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.14, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.85, 0, 0, 0], side: [1, 1, 1, 1, 0.14], rear: [1, 1, 1, 1, 0.8] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.35], rear: [1, 1, 1, 1, 0.65] }, WhatIf_SnowTank: { front: [0.84, 0.18, 0, 0, 0], side: [1, 1, 1, 0.06, 0], rear: [1, 1, 1, 0.66, 0] }, WhatIf_GliderTank: { front: [1, 1, 1, 0.95, 0], side: [1, 1, 1, 1, 0.82], rear: [1, 1, 1, 1, 0.8] } }, LightTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.3, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.3, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.92, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.72, 0.6], rear: [1, 1, 1, 0.62, 0.5] }, Hanomag: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.88, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.17, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.58, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.65], rear: [1, 1, 1, 1, 0.58] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.7, 0.09, 0, 0, 0], rear: [0.67, 0.05, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.15], side: [1, 1, 1, 1, 0.95], rear: [1, 1, 1, 1, 0.95] }, M8: { front: [1, 0.94, 0.43, 0.13, 0], side: [1, 1, 1, 0.78, 0.65], rear: [1, 1, 1, 0.84, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.05, 0], side: [1, 1, 1, 1, 0.95], rear: [1, 0.56, 0.5, 0.5, 0.47] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.99, 0.65, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.57, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "7TP": { front: [1, 1, 1, 0.86, 0.08], side: [1, 1, 1, 1, 0.73], rear: [1, 1, 1, 1, 0.77] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0.29], rear: [1, 1, 1, 1, 0.73] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.44], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.87, 0.01], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.96] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.71, 0, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 0.73] }, WhatIf_SnowTank: { front: [0.51, 0.12, 0, 0, 0], side: [1, 1, 1, 0.28, 0], rear: [1, 1, 1, 0.73, 0.2] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, MediumTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.22, 0.03, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.95, 0.66, 0.3, 0, 0], rear: [1, 0.96, 0.07, 0, 0] }, PanzerIV: { front: [0.33, 0.26, 0, 0, 0], side: [1, 1, 1, 0.82, 0.02], rear: [1, 1, 1, 0.95, 0.65] }, "PanzerIV:short": { front: [0.98, 0.81, 0, 0, 0], side: [1, 1, 1, 0.82, 0.02], rear: [1, 1, 1, 0.95, 0.65] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.95, 0.02], rear: [1, 0.91, 0.3, 0.29, 0.01] }, Hummel: { front: [1, 1, 1, 0.86, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.13, 0, 0, 0, 0], side: [1, 0.62, 0.11, 0, 0], rear: [0.76, 0.16, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.55, 0.36, 0.11, 0, 0], rear: [0.76, 0.27, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.02, 0, 0, 0, 0] }, SU85: { front: [0.17, 0.03, 0, 0, 0], side: [1, 1, 0.17, 0, 0], rear: [0.08, 0, 0, 0, 0] }, SU76: { front: [1, 0.93, 0.59, 0.45, 0.09], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.17, 0.01, 0, 0, 0], side: [1, 0.96, 0.7, 0.03, 0], rear: [1, 0.96, 0.68, 0.01, 0] }, M10: { front: [0.18, 0.01, 0, 0, 0], side: [1, 1, 1, 1, 0.77], rear: [1, 1, 1, 1, 0.82] }, M7: { front: [0.88, 0.53, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 0.9, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0.65, 0.34, 0, 0, 0] }, Sexton: { front: [0.88, 0.53, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 0.52, 0.5] }, CharB1: { front: [0.26, 0.11, 0, 0, 0], side: [0.93, 0.4, 0, 0, 0], rear: [0.93, 0.71, 0, 0, 0] }, M13: { front: [1, 1, 0.99, 0.6, 0.12], side: [1, 1, 1, 1, 0.96], rear: [1, 1, 1, 1, 0.92] }, Semovente: { front: [1, 1, 0.57, 0.4, 0.05], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.99] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 0.61], rear: [1, 1, 1, 1, 0.9] }, "Type97:47": { front: [1, 1, 1, 1, 0.53], side: [1, 1, 1, 1, 0.61], rear: [1, 1, 1, 1, 0.9] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.9, 0.37, 0, 0, 0], side: [1, 1, 1, 0.94, 0.02], rear: [1, 1, 1, 0.9, 0] }, AssaultGun: { front: [0.61, 0.05, 0, 0, 0], side: [1, 1, 1, 0.95, 0.02], rear: [1, 1, 1, 0.95, 0.27] }, SelfPropelledGun: { front: [0.92, 0.56, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.99, 0.61], rear: [1, 1, 1, 0.96, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.1, 0, 0, 0, 0], rear: [0.68, 0.57, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 0.63, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.28, 0.02, 0, 0, 0], side: [1, 1, 1, 0.94, 0.02], rear: [1, 1, 1, 0.9, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 0.97, 0.12], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 0.62, 0.07, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AssaultGun: { Tiger: { front: [0.05, 0, 0, 0, 0], side: [1, 0.81, 0.38, 0.23, 0.08], rear: [1, 0.69, 0.14, 0, 0] }, Panther: { front: [0.03, 0, 0, 0, 0], side: [1, 1, 1, 0.99, 0.79], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [0.99, 0.74, 0.41, 0.33, 0.3], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.94], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.92, 0.49, 0.06, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.99] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.68, 0.47, 0.35, 0.18, 0.02], side: [1, 1, 1, 1, 0.83], rear: [1, 1, 1, 0.94, 0.43] }, "T34-85": { front: [0.52, 0.19, 0.05, 0, 0], side: [1, 0.88, 0.69, 0.62, 0.43], rear: [1, 1, 1, 0.94, 0.51] }, KV1: { front: [0.66, 0.19, 0, 0, 0], side: [1, 0.92, 0.39, 0.02, 0], rear: [1, 0.94, 0.47, 0.05, 0] }, SU85: { front: [1, 1, 0.67, 0.25, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.87, 0.34, 0.01] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.5, 0.24, 0.22, 0.2, 0.07], side: [1, 1, 1, 1, 0.99], rear: [1, 1, 1, 1, 1] }, M10: { front: [0.97, 0.8, 0.63, 0.35, 0.07], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.96, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.99, 0.79, 0.27, 0.01, 0], side: [1, 0.99, 0.68, 0.16, 0], rear: [1, 0.99, 0.81, 0.66, 0.47] }, Sexton: { front: [1, 1, 1, 0.96, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.88, 0.7, 0.53, 0.31, 0.16], side: [1, 1, 1, 0.96, 0.6], rear: [1, 1, 1, 0.96, 0.81] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.98, 0.6], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 0.75, 0.19], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.99, 0.7], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [1, 0.87, 0.56, 0.15, 0], rear: [1, 1, 0.9, 0.7, 0.64] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 0.81, 0.39, 0.07], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, SelfPropelledGun: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.31, 0.17, 0.02, 0, 0], rear: [0.05, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [1, 0.92, 0.65, 0.41, 0.16], rear: [1, 1, 0.95, 0.4, 0] }, PanzerIV: { front: [0.36, 0.32, 0.24, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 0.97, 0.73, 0.12, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [0.02, 0, 0, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.85, 0.4, 0.3] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.31, 0.1, 0, 0, 0], side: [1, 0.99, 0.63, 0.25, 0.01], rear: [1, 0.78, 0.18, 0, 0] }, "T34-85": { front: [0.02, 0, 0, 0, 0], side: [0.66, 0.55, 0.37, 0.24, 0.01], rear: [1, 0.8, 0.27, 0.01, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0.24, 0, 0, 0, 0], rear: [0.32, 0, 0, 0, 0] }, SU85: { front: [0.54, 0.14, 0.01, 0, 0], side: [1, 1, 0.99, 0.53, 0.01], rear: [0.75, 0.13, 0, 0, 0] }, SU76: { front: [1, 1, 0.95, 0.72, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.22, 0.15, 0.02, 0, 0], side: [1, 1, 0.93, 0.73, 0.49], rear: [1, 1, 0.93, 0.74, 0.44] }, M10: { front: [0.56, 0.2, 0.02, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [0.16, 0, 0, 0, 0], side: [0.52, 0.03, 0, 0, 0], rear: [0.76, 0.65, 0.27, 0, 0] }, Sexton: { front: [1, 0.84, 0.54, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.85] }, CharB1: { front: [0.47, 0.25, 0.08, 0, 0], side: [1, 0.89, 0.32, 0, 0], rear: [1, 0.9, 0.65, 0.15, 0] }, M13: { front: [1, 1, 1, 1, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 0.8, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 0.86, 0.35, 0.04, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [0.98, 0.51, 0.05, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 0.89, 0.56, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0.43, 0.03, 0, 0, 0], rear: [0.84, 0.66, 0.51, 0.09, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0.71, 0.21, 0.01, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 0.96, 0.45], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, ArmouredCar: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.3, 0, 0, 0, 0], rear: [0.03, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [1, 0.88, 0.02, 0, 0], rear: [1, 0.98, 0.65, 0.15, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [0.3, 0.3, 0.01, 0, 0] }, Hummel: { front: [1, 0.92, 0.5, 0.5, 0.5], side: [1, 1, 1, 0.72, 0.6], rear: [1, 1, 1, 0.62, 0.5] }, Hanomag: { front: [1, 1, 1, 1, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 0.88, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.11, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0.17, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.58, 0.45, 0.07, 0, 0], side: [1, 1, 1, 1, 0.65], rear: [1, 1, 1, 1, 0.58] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.7, 0.09, 0, 0, 0], rear: [0.67, 0.05, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.75, 0, 0], rear: [1, 1, 0.8, 0, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.15], side: [1, 1, 1, 1, 0.95], rear: [1, 1, 1, 1, 0.95] }, M8: { front: [1, 0.94, 0.43, 0.13, 0], side: [1, 1, 1, 0.78, 0.65], rear: [1, 1, 1, 0.84, 0.65] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.05, 0], side: [1, 1, 1, 1, 0.95], rear: [1, 0.56, 0.5, 0.5, 0.47] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.99, 0.65, 0.11, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.91, 0, 0] }, Semovente: { front: [0.57, 0.4, 0.04, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 0.98, 0, 0] }, L3: { front: [1, 1, 1, 1, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "Type97:47": { front: [1, 1, 0.51, 0, 0], side: [1, 1, 0.59, 0.09, 0], rear: [1, 1, 0.89, 0.11, 0] }, "7TP": { front: [1, 1, 1, 0.86, 0.08], side: [1, 1, 1, 1, 0.73], rear: [1, 1, 1, 1, 0.77] }, LightTank: { front: [1, 1, 0.61, 0, 0], side: [1, 1, 1, 1, 0.29], rear: [1, 1, 1, 1, 0.73] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.02, 0, 0], rear: [1, 1, 0.27, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.44], side: [1, 1, 0.61, 0.6, 0.6], rear: [1, 1, 0.5, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 0.87, 0.01], side: [1, 1, 1, 1, 0.94], rear: [1, 1, 1, 1, 0.96] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 0.71, 0, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 0.99, 0.02, 0, 0], rear: [1, 0.98, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.07, 0, 0], side: [1, 1, 1, 1, 0.76], rear: [1, 1, 1, 1, 0.73] }, WhatIf_SnowTank: { front: [0.51, 0.12, 0, 0, 0], side: [1, 1, 1, 0.28, 0], rear: [1, 1, 1, 0.73, 0.2] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, AntiTankGun: { Tiger: { front: [0.28, 0.05, 0, 0, 0], side: [1, 1, 0.59, 0.24, 0.05], rear: [1, 1, 0.39, 0, 0] }, Panther: { front: [0.15, 0.03, 0, 0, 0], side: [1, 1, 1, 0.99, 0.72], rear: [1, 1, 1, 1, 0.99] }, PanzerIV: { front: [1, 0.99, 0.55, 0.33, 0.28], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 0.98, 0.88], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 0.89, 0.21, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.96] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0.75, 0.55, 0.36, 0.2, 0], side: [1, 1, 1, 1, 0.71], rear: [1, 1, 1, 0.91, 0.26] }, "T34-85": { front: [0.74, 0.4, 0.06, 0, 0], side: [1, 1, 0.76, 0.61, 0.38], rear: [1, 1, 1, 0.91, 0.36] }, KV1: { front: [0.95, 0.59, 0.03, 0, 0], side: [1, 1, 0.68, 0.04, 0], rear: [1, 1, 0.74, 0.08, 0] }, SU85: { front: [1, 1, 0.75, 0.22, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.94, 0.27, 0] }, SU76: { front: [1, 1, 1, 1, 0.99], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0.71, 0.4, 0.22, 0.2, 0.03], side: [1, 1, 1, 1, 0.98], rear: [1, 1, 1, 1, 0.98] }, M10: { front: [1, 0.91, 0.66, 0.31, 0.03], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 0.96, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 0.97, 0.52, 0.02, 0], side: [1, 1, 0.91, 0.22, 0], rear: [1, 1, 0.92, 0.67, 0.41] }, Sexton: { front: [1, 1, 1, 0.96, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [0.96, 0.8, 0.61, 0.31, 0.13], side: [1, 1, 1, 0.97, 0.5], rear: [1, 1, 1, 0.97, 0.77] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 0.99, 0.47], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 0.78, 0.1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 0.99, 0.62], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.04, 0, 0, 0, 0], side: [1, 1, 0.76, 0.2, 0], rear: [1, 1, 0.98, 0.72, 0.61] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 0.93, 0.41, 0.04], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, FlakTruck: { Tiger: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, PanzerIV: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, "PanzerIV:short": { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.65, 0.02, 0, 0, 0] }, StuG3: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0.01, 0, 0, 0, 0] }, Hummel: { front: [0.5, 0.5, 0, 0, 0], side: [1, 0.63, 0.41, 0, 0], rear: [1, 0.52, 0.4, 0, 0] }, Hanomag: { front: [1, 0.74, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 1, 0, 0] }, SdKfz222: { front: [1, 0.42, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [1, 1, 0.94, 0, 0] }, T34: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.03, 0, 0, 0, 0], side: [1, 1, 0.33, 0, 0], rear: [1, 1, 0.34, 0, 0] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [0.64, 0, 0, 0, 0], rear: [0.72, 0, 0, 0, 0] }, M7: { front: [0.5, 0.5, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, M8: { front: [0.36, 0.03, 0, 0, 0], side: [1, 0.68, 0.48, 0, 0], rear: [1, 0.74, 0.65, 0, 0] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [0.5, 0.5, 0, 0, 0] }, CharB1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, M13: { front: [0.11, 0, 0, 0, 0], side: [0.93, 0, 0, 0, 0], rear: [0.84, 0, 0, 0, 0] }, Semovente: { front: [0.02, 0, 0, 0, 0], side: [1, 0, 0, 0, 0], rear: [0.97, 0, 0, 0, 0] }, L3: { front: [1, 1, 0, 0, 0], side: [1, 1, 1, 0, 0], rear: [1, 1, 1, 0, 0] }, Type97: { front: [0.45, 0, 0, 0, 0], side: [0.54, 0.02, 0, 0, 0], rear: [0.88, 0, 0, 0, 0] }, "Type97:47": { front: [0.45, 0, 0, 0, 0], side: [0.54, 0.02, 0, 0, 0], rear: [0.88, 0, 0, 0, 0] }, "7TP": { front: [1, 0.61, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.6, 0, 0] }, LightTank: { front: [0.57, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0, 0, 0] }, MediumTank: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0.27, 0, 0, 0, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0, 0, 0], side: [0.61, 0.6, 0.48, 0, 0], rear: [0.5, 0.5, 0.43, 0, 0] }, ArmouredCar: { front: [1, 0.64, 0, 0, 0], side: [1, 1, 0.52, 0, 0], rear: [1, 1, 0.65, 0, 0] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [0, 0, 0, 0, 0], side: [1, 1, 0, 0, 0], rear: [1, 1, 0.57, 0, 0] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [0.02, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, WhatIf_AmphibiousTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.05, 0, 0], rear: [1, 1, 0.56, 0, 0] }, WhatIf_SnowTank: { front: [0, 0, 0, 0, 0], side: [1, 0.06, 0, 0, 0], rear: [1, 0.66, 0, 0, 0] }, WhatIf_GliderTank: { front: [1, 0.9, 0, 0, 0], side: [1, 1, 0.61, 0, 0], rear: [1, 1, 0.66, 0, 0] } }, WhatIf_BreakthroughTank: { Tiger: { front: [0.91, 0.65, 0.17, 0, 0], side: [1, 1, 1, 0.9, 0.38], rear: [1, 1, 1, 0.82, 0.14] }, Panther: { front: [0.46, 0.34, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.83, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.62, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.83, 0.52, 0.35], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.76, 0.25, 0.05], side: [1, 1, 1, 0.93, 0.69], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.89, 0.3, 0], side: [1, 1, 1, 0.98, 0.39], rear: [1, 1, 1, 0.98, 0.47] }, SU85: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.87] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.73, 0.28, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.85, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.87, 0.27], side: [1, 1, 1, 1, 0.68], rear: [1, 1, 1, 1, 0.81] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.97, 0.74, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.69, 0.25, 0.01, 0, 0], side: [1, 1, 1, 0.92, 0.56], rear: [1, 1, 1, 1, 0.9] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.81], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_TankHunterCar: { Tiger: { front: [0.91, 0.65, 0.17, 0, 0], side: [1, 1, 1, 0.9, 0.38], rear: [1, 1, 1, 0.82, 0.14] }, Panther: { front: [0.46, 0.34, 0.1, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, PanzerIV: { front: [1, 1, 1, 0.83, 0.41], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "PanzerIV:short": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, StuG3: { front: [1, 1, 1, 0.62, 0.06], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hummel: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Hanomag: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [1, 1, 0.83, 0.52, 0.35], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "T34-85": { front: [1, 1, 0.76, 0.25, 0.05], side: [1, 1, 1, 0.93, 0.69], rear: [1, 1, 1, 1, 1] }, KV1: { front: [1, 1, 0.89, 0.3, 0], side: [1, 1, 1, 0.98, 0.39], rear: [1, 1, 1, 0.98, 0.47] }, SU85: { front: [1, 1, 1, 1, 0.67], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 0.87] }, SU76: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [1, 1, 0.73, 0.28, 0.22], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M10: { front: [1, 1, 1, 0.85, 0.63], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M7: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Matilda: { front: [1, 1, 1, 0.87, 0.27], side: [1, 1, 1, 1, 0.68], rear: [1, 1, 1, 1, 0.81] }, Sexton: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, CharB1: { front: [1, 1, 0.97, 0.74, 0.53], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M13: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Semovente: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "Type97:47": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, "7TP": { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, AssaultGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SelfPropelledGun: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, ArmouredCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0.69, 0.25, 0.01, 0, 0], side: [1, 1, 1, 0.92, 0.56], rear: [1, 1, 1, 1, 0.9] }, WhatIf_TankHunterCar: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [1, 1, 1, 1, 0.81], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_AmphibiousTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_AmphibiousTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_SnowTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } }, WhatIf_GliderTank: { Tiger: { front: [0, 0, 0, 0, 0], side: [0.01, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, Panther: { front: [0, 0, 0, 0, 0], side: [0.53, 0.3, 0, 0, 0], rear: [0.79, 0.03, 0, 0, 0] }, PanzerIV: { front: [0.2, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, "PanzerIV:short": { front: [0.6, 0, 0, 0, 0], side: [1, 1, 0.81, 0, 0], rear: [1, 1, 0.94, 0.65, 0.02] }, StuG3: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.94, 0, 0], rear: [0.76, 0.3, 0.29, 0, 0] }, Hummel: { front: [1, 1, 0.85, 0.5, 0.5], side: [1, 1, 1, 1, 0.63], rear: [1, 1, 1, 1, 0.52] }, Hanomag: { front: [1, 1, 1, 1, 0.84], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, SdKfz222: { front: [1, 1, 1, 1, 0.58], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, T34: { front: [0, 0, 0, 0, 0], side: [0.43, 0.11, 0, 0, 0], rear: [0.05, 0, 0, 0, 0] }, "T34-85": { front: [0, 0, 0, 0, 0], side: [0.35, 0.11, 0, 0, 0], rear: [0.16, 0, 0, 0, 0] }, KV1: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU85: { front: [0.01, 0, 0, 0, 0], side: [0.92, 0.17, 0, 0, 0], rear: [0, 0, 0, 0, 0] }, SU76: { front: [0.76, 0.58, 0.45, 0.02, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Sherman: { front: [0, 0, 0, 0, 0], side: [0.89, 0.7, 0.03, 0, 0], rear: [0.9, 0.67, 0.01, 0, 0] }, M10: { front: [0, 0, 0, 0, 0], side: [1, 1, 1, 0.53, 0], rear: [1, 1, 1, 0.58, 0] }, M7: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, M8: { front: [1, 1, 0.87, 0.38, 0.04], side: [1, 1, 1, 1, 0.69], rear: [1, 1, 1, 1, 0.74] }, Matilda: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.2, 0, 0, 0, 0] }, Sexton: { front: [0.5, 0.5, 0.5, 0.5, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 0.52, 0.5, 0.5] }, CharB1: { front: [0.06, 0, 0, 0, 0], side: [0.23, 0, 0, 0, 0], rear: [0.58, 0, 0, 0, 0] }, M13: { front: [1, 0.99, 0.59, 0.05, 0], side: [1, 1, 1, 0.85, 0], rear: [1, 1, 1, 0.71, 0] }, Semovente: { front: [1, 0.57, 0.4, 0, 0], side: [1, 1, 1, 0.95, 0], rear: [1, 1, 1, 0.85, 0] }, L3: { front: [1, 1, 1, 1, 1], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, Type97: { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "Type97:47": { front: [1, 1, 1, 0.3, 0], side: [1, 1, 1, 0.46, 0.02], rear: [1, 1, 1, 0.82, 0.01] }, "7TP": { front: [1, 1, 1, 1, 0.65], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, LightTank: { front: [1, 1, 1, 0.38, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, MediumTank: { front: [0.21, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, AssaultGun: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.95, 0, 0], rear: [1, 1, 0.95, 0.19, 0] }, SelfPropelledGun: { front: [0.5, 0.5, 0.5, 0.5, 0.5], side: [1, 1, 0.99, 0.6, 0.6], rear: [1, 1, 0.96, 0.5, 0.5] }, ArmouredCar: { front: [1, 1, 1, 1, 0.69], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_BreakthroughTank: { front: [0, 0, 0, 0, 0], side: [0, 0, 0, 0, 0], rear: [0.43, 0, 0, 0, 0] }, WhatIf_TankHunterCar: { front: [1, 1, 0.54, 0, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_FlameTank: { front: [0, 0, 0, 0, 0], side: [1, 1, 0.93, 0, 0], rear: [1, 1, 0.9, 0, 0] }, WhatIf_AmphibiousTank: { front: [1, 1, 0.96, 0.01, 0], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] }, WhatIf_SnowTank: { front: [1, 0.51, 0.07, 0, 0], side: [1, 1, 1, 1, 0.06], rear: [1, 1, 1, 1, 0.66] }, WhatIf_GliderTank: { front: [1, 1, 1, 1, 0.95], side: [1, 1, 1, 1, 1], rear: [1, 1, 1, 1, 1] } } } };
-
-  // ../../src/battle/land/armour.ts
-  var ARMOUR = armour_default;
-  var faceOfAspect = (a) => a === "flank" ? "side" : a;
-  var DRAWN_TANKS = ["PanzerIV:short", "PanzerIV", "Panther", "Matilda", "Sherman", "LightTank", "T34", "T34-85", "CharB1", "M13", "Type97", "7TP", "MediumTank"];
-  var PAR = (() => {
-    const out = { front: 0, side: 0, rear: 0 };
-    for (const f of ["front", "side", "rear"]) {
-      let sum = 0, n = 0;
-      for (const s of DRAWN_TANKS) for (const t of DRAWN_TANKS) {
-        const c = ARMOUR.duels[s]?.[t];
-        if (c) {
-          sum += c[f][1] * ARMOUR.models[s].kills;
-          n++;
-        }
-      }
-      out[f] = n ? sum / n : 1;
-    }
-    return out;
-  })();
-  function vehicleOf(kind, nat, turn3) {
-    const d = turnToDate(turn3);
-    let m = modelOf(kind, nat, d.year);
-    if (m === "PanzerIV" && d.year * 12 + d.month + 1 < 1942 * 12 + 3) m = "PanzerIV:short";
-    if (m === "Type97" && d.year * 12 + d.month + 1 >= 1942 * 12 + 4 && ARMOUR.models["Type97:47"]) m = "Type97:47";
-    return m && ARMOUR.models[m] && (kind !== "arm" || ARMOUR.duels[m]) ? m : null;
-  }
-  var PEER_LINE = GENERIC.tank;
-  function ownLine(nat) {
-    const out = [];
-    for (const [m, from] of (DRAWN[nat] ?? GENERIC).tank) {
-      if (m === "PanzerIV") out.push(["PanzerIV:short", from], ["PanzerIV", Math.max(from, 1942)]);
-      else if (m === "Type97" && ARMOUR.models["Type97:47"]) out.push(["Type97", from], ["Type97:47", Math.max(from, 1942)]);
-      else out.push([m, from]);
-    }
-    return out;
-  }
-  function lineAt(line, year) {
-    let nth = 0;
-    for (let i = 0; i < line.length; i++) if (year >= line[i][1]) nth = i;
-    return { model: line[nth][0], from: line[nth][1], nth };
-  }
-  function kitTankOf(nat, year) {
-    const own = lineAt(ownLine(nat), year), peer = lineAt(PEER_LINE, year);
-    return own.nth === 0 && peer.from > own.from ? peer.model : own.model;
-  }
-  var AT_GUNS = { GER: [["Pak40", 1942]], SOV: [["ZiS3", 1942]] };
-  function atGunOf(nat, year) {
-    let m = "AntiTankGun";
-    for (const [name, from] of AT_GUNS[nat] ?? []) if (year >= from) m = name;
-    return m;
-  }
-  function kitVehicleOf(kind, nat, year) {
-    const m = kind === "arm" ? kitTankOf(nat, year) : modelOf(kind, nat, year);
-    return m && ARMOUR.models[m] && (kind !== "arm" || ARMOUR.duels[m]) ? m : null;
-  }
-  function through(shooter, target, face, range, turn3, own) {
-    const row = ARMOUR.duels[shooter]?.[target];
-    if (!row) return null;
-    const heat = ARMOUR.models[shooter]?.heat;
-    const d = turnToDate(turn3);
-    const before = heat && row.before && (own !== void 0 ? own < Number(heat.slice(0, 4)) : d.year * 100 + d.month + 1 < Number(heat.slice(0, 4)) * 100 + Number(heat.slice(5, 7)));
-    const c = (before ? row.before : row)[face], R = ARMOUR.ranges;
-    if (range <= R[0]) return c[0];
-    for (let i = 1; i < R.length; i++) if (range <= R[i]) return c[i - 1] + (c[i] - c[i - 1]) * (range - R[i - 1]) / (R[i] - R[i - 1]);
-    return c[R.length - 1];
-  }
-  function armourWeight(shooter, target, face, range, turn3, lo, hi, own) {
-    const c = through(shooter, target, face, range, turn3, own);
-    if (c === null) return null;
-    return Math.min(hi, Math.max(lo, c * ARMOUR.models[shooter].kills / PAR[face]));
-  }
-  function fateOf(target, face, r13, r22) {
-    const m = target ? ARMOUR.models[target] : void 0;
-    const fire = m?.fire?.[face] ?? 0.5;
-    if (r13 >= fire) return "out";
-    return r22 < (m?.explodes ?? 0.2) ? "blow" : "burn";
   }
 
   // ../../src/battle/land/units.ts
@@ -3693,8 +3939,8 @@
     ways: {
       _about: "Vehicles' ways (GROUND-4, GROUND-6): a tank, half-track, lorry, car or gun goes through a hedge by a gap in it (a gate, or a cut the cutters made), square through its middle, and never stands on a bank; where the river is in her way she goes round it by the rules' 25 m cells and over a bridge, lined up on it a cell before and after, and never stands in it. One left outside the ring round her block's box (where it went on without her) is carried to it only where that is dry, unless she is more than 'ringRiver' metres outside it. Looks only.",
       ringRiver: 250,
-      _deck: "Where the 3D game has laid its river and its bridges' decks (ford.ts; Brian, 23 December 2026: 'they should only go over bridges'): a vehicle's middle keeps 'bank' metres off the river's squares (the drawn water runs up to 10 m past them). A deck's run begins 'lead' metres before its bank is behind her; short of it by 'up' metres the vehicles stand in line for it in three 'files' (metres right of its middle: tanks, tanks, the rest), 'gap' metres apart; the next goes when the one before is 'go' metres along the run (less than 0: short of it), making for the point of her lane 'look' metres ahead, at 'pace' metres a second at least, however her block halts ('swing' at most till she is on its line). A deck 'two' metres and more either side of its middle has two lanes, and those at one end take both while nobody waits at the other; a narrower one has one, and while others wait at the far end each end has it 'turn' seconds at a time; at one end those who came first go first, a tank as if she had come 'tank' seconds sooner. No vehicle stands within 'aside' metres of a run's sides, or before its ends as far off as the line begins. Where a deck has two lanes nobody starts before the one ahead in the other lane is 'abreast' metres along, or the two swing onto the bridge through each other. By a wreck on the run or the way onto it a vehicle's lane bends from 'ahead' metres off, to pass it with 'past' metres between them: up to 'round' metres outside the deck's sides on the dry ground before it, on the deck never over its side; and a wreck that leaves one lane free makes a deck of two lanes one of a single lane.",
-      deck: { bank: 11, lead: 8, look: 7, pace: 8, swing: 5, two: 4.2, turn: 25, tank: 10, aside: 3, up: 12, files: [7, 12.5, 18], gap: 3, go: -5, abreast: -13, ahead: 14, past: 0.4, round: 5 },
+      _deck: "Where the 3D game has laid its river and its bridges' decks (ford.ts; Brian, 23 December 2026: 'they should only go over bridges'): a vehicle's middle keeps 'bank' metres off the river's squares (the drawn water runs up to 10 m past them). A deck's run begins 'lead' metres before its bank is behind her; short of it the vehicles stand in line for it along the road (line.ts) in 'files' so many metres right of its middle (less than 0: left of it, taken only while nobody comes the other way), one behind the other with 'gap' metres between them, each file's first 'up' metres back and 'slope' more for each metre further out than the first file; none more than 'most' metres back; she takes 'run' metres (wheels, tracks) to come into her file straight; the next goes when the one before is 'go' metres along the run (less than 0: short of it), making for the point of her lane 'look' metres ahead, at 'pace' metres a second at least, however her block halts ('swing' at most till she is on its line). A deck 'two' metres and more either side of its middle has two lanes, and those at one end take both while nobody waits at the other; a narrower one has one, and while others wait at the far end each end has it 'turn' seconds at a time; at one end those who came first go first, a tank as if she had come 'tank' seconds sooner. No vehicle stands within 'aside' metres of a run's sides, or before its ends as far off as the line begins. Where a deck has two lanes nobody starts before the one ahead in the other lane is 'abreast' metres along, or the two swing onto the bridge through each other. By a wreck on the run or the way onto it a vehicle's lane bends from 'ahead' metres off, to pass it with 'past' metres between them: up to 'round' metres outside the deck's sides on the dry ground before it, on the deck never over its side; and a wreck that leaves one lane free makes a deck of two lanes one of a single lane.",
+      deck: { bank: 11, lead: 8, look: 7, pace: 8, swing: 5, two: 4.2, turn: 25, tank: 10, aside: 3, up: 12, line: { files: [7, 12.5, 18, -7, -12.5], up: 12, slope: 0.7, gap: 3, run: [10, 6], most: 170 }, go: -5, abreast: -13, ahead: 14, past: 0.4, round: 5 },
       _lead: "A vehicle out of line with a gap she makes for lines up on it 'lead' metres further out than its mouth (her half length and 3 m out) first. She counts a point of her way passed within 'reach' metres of it: [through a hedge, round the river].",
       lead: 8,
       reach: [2, 3],
@@ -3730,10 +3976,11 @@
       pad: 0.3,
       look: 3,
       clear: 1.2,
+      leaves: 2,
       steer: 0.9,
       most: 0.6,
       _men: "Infantry with tanks on (LandBattle.escort): a vehicle on the move, forward or backing, waits while a man of her own side on his feet stands within 'ahead' metres of her nose (or her tail, backing) and 'half' metres of her side on the way she goes, stopping 'short' metres short of him, till he steps out of her way.",
-      men: { ahead: 3, half: 0.6, short: 0.8 },
+      men: { ahead: 3, half: 0.6, short: 0.8, wait: 3, round: [0.5, -0.5, 0.9, -0.9, 1.3, -1.3], patience: 1.5, aside: 7 },
       tank: [6.4, 3.3],
       lorry: [6.2, 2.3],
       gun: [4.6, 2],
@@ -3794,7 +4041,7 @@
         "rush: seconds a man is up in a rush [raw, regular, veteran] (the general: up 3 to 5 s, 10 to 20 m); gap: seconds between one turn's rush and the next's; stagger: the most seconds a pair rises after the first of its turn (by twos and threes; the leaders first). aside: after a rush, the share of men who crawl [least, most] metres aside before they fire (the enemy is aiming where they dropped).",
         "suppress: a round landing near a group of men (a squad, a section, a crew) adds to its suppression [metres it reaches, how much it adds] by weapon; it halves every 'half' seconds [raw, regular, veteran]; above 'down' the group's men keep their heads down and its rushes wait, but for its gunner and a share 'keep' who go on firing; above 'heavy' those in the open crawl for cover. rapid: the time between shots of men covering their mates' rushes, as a share of their usual (rapid fire).",
         "lift: metres from friendly foot within which the guns' and the mortars' rounds lift off a target into its depth ('deep' metres beyond its far side), and the support teams' machine guns shift to its far half. mission: a battery's or a mortar team's shoot at a new target, its spotter's signaller calling it on his radio: the call [least, most] seconds, one ranging round over the target ('range' metres off), a call, a second short of it, a call, then fire for effect, 'salvos' [least, most] every 'every' [least, most] seconds, then quiet [least, most] seconds and again (a call of 'again' seconds, no ranging); a mortar team's calls and quiet as a share 'mortar'. Fire over open sights is no mission.",
-        "tank: battle seconds between a tank's own aimed rounds in a fight [least, most] (the general: a round every 15 to 30 s at a weapon). tankMg (Brian, 22 November 04:10Z: 'make sure the machine gun from the gunner inside the tank also shoots some times at infantry', and 'the top machine gun cant be used unless the tank commander mans the gun'): of the men a tank block takes off the enemy's foot, the share that fall to her machine guns rather than her main gun's shells, in the open and in cover (woods, streets, works: there high explosive does more of it); each machine-gun round names its gun (g): the commander's 'roof' gun (only in the armies named, only with him up in the hatch, 'roofShare' of his tank's bursts), the hull gunner's when the target is within 'hullArc' degrees of her bow, else the 'coax' beside the main gun. A commander up in his hatch is exposed: a small-arms round that strikes his tank strikes him 'commander' of the time, a shell bursting on her 'splinter' of the time (the round carries cm: 1); she fights buttoned up from then, and her roof gun is silent. hold: metres to which a defence holds its fire: its machine guns, its riflemen [raw, regular, veteran] (the general: machine guns 300 to 400 m, rifles 200, veterans 100, raw troops open at 600 to 800 and give themselves away). counter: a defence counter-attacks once the enemy is within 'at' metres of its line, its rear platoons going 'ahead' metres forward of their places; xp: its pause times this [raw, regular, veteran]. flank: metres [least, most] the assault's men swing out toward the flank on a rush ('rush'), and the most they swing out from their places in the line ('out': the general, inside a platoon 40 to 60 m). smoke: as an assault goes out its platoons lay the school's 'smoke' rounds (a British platoon's 2-inch mortar 3; none for the Soviets) side by side 'spread' metres apart on the enemy's front corner on its flank, again every 'every' seconds while it is out; no harm (the 3D draws a screen drifting with the battle's wind); off ('on' false) until the 3D scene draws smoke rounds. With smoke on call (the battle's smoke switch, release 2, ruling 242 S6) the platoons lay none of these: each screen the rules lay (LandBattle.screens) is drawn as rounds from the block's base of fire, one each 'per' metres of its line, at most 'most' (the design director's looks-only knobs), each hanging ('hang') till the screen's end."
+        "tank: battle seconds between a tank's own aimed rounds in a fight [least, most] (the general: a round every 15 to 30 s at a weapon). tankMg (Brian, 22 November 04:10Z: 'make sure the machine gun from the gunner inside the tank also shoots some times at infantry', and 'the top machine gun cant be used unless the tank commander mans the gun'): of the men a tank block takes off the enemy's foot, the share that fall to her machine guns rather than her main gun's shells, in the open and in cover (woods, streets, works: there high explosive does more of it); each machine-gun round names its gun (g): the commander's 'roof' gun (only in the armies named, only with him up in the hatch, 'roofShare' of his tank's bursts), the hull gunner's when the target is within 'hullArc' degrees of her bow, else the 'coax' beside the main gun. A commander up in his hatch is exposed: a small-arms round that strikes his tank strikes him 'commander' of the time, a shell bursting on her 'splinter' of the time (the round carries cm: 1); she fights buttoned up from then, and her roof gun is silent. hold: metres to which a defence holds its fire: its machine guns, its riflemen [raw, regular, veteran] (the general: machine guns 300 to 400 m, rifles 200, veterans 100, raw troops open at 600 to 800 and give themselves away). counter: a defence counter-attacks once the enemy is within 'at' metres of its line, its rear platoons going 'ahead' metres forward of their places; xp: its pause times this [raw, regular, veteran]. flank: metres [least, most] the assault's men swing out toward the flank on a rush ('rush'), and the most they swing out from their places in the line ('out': the general, inside a platoon 40 to 60 m); 'deep': the most a rear rank stays behind the front one where they halt before the enemy. smoke: as an assault goes out its platoons lay the school's 'smoke' rounds (a British platoon's 2-inch mortar 3; none for the Soviets) side by side 'spread' metres apart on the enemy's front corner on its flank, again every 'every' seconds while it is out; no harm (the 3D draws a screen drifting with the battle's wind); off ('on' false) until the 3D scene draws smoke rounds. With smoke on call (the battle's smoke switch, release 2, ruling 242 S6) the platoons lay none of these: each screen the rules lay (LandBattle.screens) is drawn as rounds from the block's base of fire, one each 'per' metres of its line, at most 'most' (the design director's looks-only knobs), each hanging ('hang') till the screen's end."
       ],
       schools: {
         GER: { bound: "body", crawl: 0.1, final: "grenade", gunStays: false, counter: 10, smoke: 2 },
@@ -3857,7 +4104,7 @@
       tankMg: { kill: { open: 0.5, cover: 0.25 }, roof: ["USA", "GER"], roofShare: 0.33, hullArc: 25, commander: 0.02, splinter: 0.25 },
       hold: { mg: 350, rifle: [700, 200, 100] },
       counter: { at: 45, ahead: 12, xp: [2, 1, 0.6] },
-      flank: { rush: [14, 26], out: 45 },
+      flank: { rush: [14, 26], out: 45, deep: 14 },
       smoke: { on: true, every: 60, spread: 10, per: 15, most: 12 }
     },
     life: {
@@ -3961,7 +4208,7 @@
       kneeling: 0.75
     },
     escort: {
-      _about: "Infantry with tanks (release 2; Brian, 23 November 05:05Z: 'have them advance behind the tank using it as cover like they would in real life ... make sure their players cant be run over by their own vechiles and they get out of the way. vechiles can run over enemy soldiers though which would kill them'). Looks only (LandBattle.escort, Drill.escort and clearOfVehicles): a foot block deploying or bounding forward with a friendly tank within 'near' metres sends up to 'men' riflemen within 'reach' of her to file in behind her, 'gap' metres back, 'file' apart, 'side' either side of her tracks, at her pace plus a little ('pace' its least and most, m/s); a tank or lorry is moving over 'moving' m/s. 'clear': a man of her side within 'ahead' metres of her nose (or 'behind' of her middle) and 'half' of her middle line steps out to 'out' metres of it at a run, not again for 'dodge' seconds; an enemy only once within 'enemyAhead', and never while lying pinned; a man the rules take from his block while within 'crush' ahead and 'crushHalf' aside of an enemy tank's middle on the move is run over. 'within': blocks this far beyond a vehicle are not looked at.",
+      _about: "Infantry with tanks (release 2; Brian, 23 November 05:05Z: 'have them advance behind the tank using it as cover like they would in real life ... make sure their players cant be run over by their own vechiles and they get out of the way. vechiles can run over enemy soldiers though which would kill them'). Looks only (LandBattle.escort, Drill.escort and clearOfVehicles): a foot block deploying or bounding forward with a friendly tank within 'near' metres sends up to 'men' riflemen within 'reach' of her to file in behind her, 'gap' metres back, 'file' apart, 'side' either side of her tracks, at her pace plus a little ('pace' its least and most, m/s); a tank or lorry is moving over 'moving' m/s. 'clear': a man of her side within 'ahead' metres of her nose (or 'behind' of her middle) and 'half' of her middle line steps out to 'out' metres of it at a run, not again for 'dodge' seconds; on a bridge she waits only for one within 'deck' metres of her side; an enemy only once within 'enemyAhead', and never while lying pinned; a man the rules take from his block while within 'crush' ahead and 'crushHalf' aside of an enemy tank's middle on the move is run over. 'within': blocks this far beyond a vehicle are not looked at.",
       near: 60,
       men: 6,
       reach: 45,
@@ -3970,7 +4217,7 @@
       side: 1.4,
       moving: 0.4,
       pace: [1.2, 4.5],
-      clear: { ahead: 10, behind: 3, half: 2.3, out: 3.6, enemyAhead: 2.5, crush: 4, crushHalf: 1.4, dodge: 1.5, within: 60 }
+      clear: { ahead: 10, behind: 3, half: 2.3, out: 3.6, enemyAhead: 2.5, crush: 4, crushHalf: 1.4, dodge: 1.5, deck: 0.25, within: 60 }
     },
     mech: {
       _about: "Armoured infantry (release 2; Brian, 23 November 07:01Z, yes to 'half-tracks carrying armoured infantry'; LandBattle.mech, off unless turned on; looks only). An armoured block draws the riflemen of its division riding behind its tanks, a section to each carrier, who get down near the enemy as lorried infantry do. 'rows': the historian's (23 November 07:05Z, historian/halftracks-td-spg-movers-1123.md, M unless said), each army's carriers to a block of four tanks, [from, until, models] by the battle's year (a fraction for the month), drawn in that order and as many as the block's tray over four of them (one at least); an army with no row draws none. Britain's Universal Carrier is not modelled: its row draws the lorries beside it (the known list). The Soviet tank riders and the minor armies wait for their own rows. Units decide (the design director, 07:19Z): these rows are only the history start's mix; where the campaign says what a corps carries, 'kit' draws it. 'commonwealth': drawn as Britain's. 'armoured': carriers whose riders a bullet cannot reach while they are aboard (the design director, 07:06Z(2): struck through the vehicle's armour; a man aboard is not the next to fall to small arms). 'share': the riflemen's share of an armoured block's men, so a scaled battle draws as many as its men at that scale (an armoured division about 0.3, M). 'back': metres behind the block's tray their middle keeps. 'base': their k from this up (the 3D game tells a man by block, k and j).",
@@ -4539,9 +4786,9 @@
     }
     /** Undefined where the field has no river, or no deck stands over it (the drill then keeps to the squares, as before). */
     static of(f, decks, n) {
-      const ok2 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
-      if (!ok2.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
-      return new _Ford(f, ok2, n);
+      const ok4 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
+      if (!ok4.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
+      return new _Ford(f, ok4, n);
     }
     /** Whether a point is in the river or within 'bank' metres of its squares: where no vehicle goes but over a deck. */
     wet(x, y) {
@@ -4774,6 +5021,387 @@
     }
   };
 
+  // ../../src/battle/land/line.ts
+  var IN = 1.6;
+  var OUT = 5;
+  var HELD = 1.5;
+  var NEAR = 2.8;
+  var ROAD = 4.4;
+  var MOVE_UP = 2.5;
+  var BridgeLine = class {
+    constructor(n, shut) {
+      __publicField(this, "n", n);
+      __publicField(this, "all", []);
+      /** Per file, metre by metre back from the bridge: where nobody can stand (the river, a house). */
+      __publicField(this, "shut");
+      __publicField(this, "blocks", []);
+      this.shut = n.files.map((v) => Uint8Array.from({ length: n.most + 1 }, (_, i) => shut(-i, v) ? 1 : 0));
+    }
+    /** How far back from the bridge a file's first vehicle stands: the outer files' further, so that she comes in at a slant. */
+    up(f) {
+      return this.n.up + this.n.slope * (Math.abs(this.n.files[f]) - Math.abs(this.n.files[0]));
+    }
+    /** The nearest place in a file from 'back' metres on that has room for her: no wreck there, nor water, nor a house; Infinity for none. */
+    free(f, back, hl, hw) {
+      const v = this.n.files[f], shut = this.shut[f];
+      for (let b = back; b + hl <= this.n.most; ) {
+        let to = b;
+        for (const q of this.blocks) {
+          const r = q.rs + hl + 0.4;
+          if (Math.abs(q.v - v) < q.rv + hw + 0.4 && Math.abs(q.s + b) < r - 1e-6) to = Math.max(to, r - q.s);
+        }
+        if (to === b) {
+          for (let i = Math.min(this.n.most, Math.ceil(b + hl)); i >= Math.max(0, Math.floor(b - hl)); i--) if (shut[i]) {
+            to = i + hl + 1;
+            break;
+          }
+        }
+        if (to === b) return b;
+        b = to;
+      }
+      return Infinity;
+    }
+    /** How far back a file's tail is: the place the next to come would have. */
+    tail(f, hl, hw, but) {
+      let b = this.up(f);
+      for (const q of this.all) if (q !== but && q.file === f && Number.isFinite(q.back)) b = Math.max(b, q.back + q.long);
+      return this.free(f, b, hl, hw);
+    }
+    /** The file whose line she stands by; -1 for none. */
+    nearest(v) {
+      let best = -1, least = Infinity;
+      this.n.files.forEach((off, f) => {
+        const d = Math.abs(v - off), inner = !this.n.files.some((o) => o * off > 0 && Math.abs(o) < Math.abs(off));
+        if (d < (inner && Math.abs(v) < Math.abs(off) ? ROAD : NEAR) && d < least) {
+          least = d;
+          best = f;
+        }
+      });
+      return best;
+    }
+    /** The file a newcomer at (s, v) takes: the one she is soonest in; tanks near the road, the rest outside them; one on the other side of the road only where 'both' sides are free. */
+    pick(tank, s, v, hl, hw, both) {
+      let best = 0, least = Infinity;
+      this.n.files.forEach((off, f) => {
+        if (off < 0 && !both) return;
+        const b = this.tail(f, hl, hw);
+        const outer = this.n.files.some((o) => o * off > 0 && Math.abs(o) > Math.abs(off)), side = off * v < 0 ? 25 : 0;
+        const cost = (Number.isFinite(b) ? b : 1e3) + 0.4 * Math.abs(v - off) + side + (tank === outer || off === this.n.files[1] ? 0 : 12);
+        if (cost < least) {
+          least = cost;
+          best = f;
+        }
+      });
+      return best;
+    }
+    /** Takes a newcomer in. */
+    join(m, file, tank, t, long, hl, hw, s, v) {
+      const q = { m, file, tank, since: t, seen: t, long, hl, hw, back: this.tail(file, hl, hw), s, v, in: false };
+      this.all.push(q);
+      return q;
+    }
+    /** Each step ('blocks': the wrecks and whoever else stands in the way): who is in her file, in the order they stand there, then those on their way to it, the nearest first; and everyone's place. */
+    arrange(t, blocks) {
+      this.blocks = blocks;
+      for (const q of this.all) {
+        const dv = Math.abs(q.v - this.n.files[q.file]);
+        q.in = q.in ? dv < OUT && q.s < 6 : dv < IN && q.s < 1 && q.s > -q.back - 25;
+        if (!q.in && q.still !== void 0 && t - q.still > HELD && q.s < 4 && q.s > -this.n.most) {
+          const f = this.nearest(q.v);
+          if (f >= 0) {
+            q.file = f;
+            q.in = true;
+          }
+        }
+      }
+      this.n.files.forEach((v, f) => {
+        const file = this.all.filter((q) => q.file === f), far = (q) => Math.hypot(q.s + q.back, q.v - v);
+        if (!file.length) return;
+        file.sort((a, b) => a.in !== b.in ? a.in ? -1 : 1 : a.in ? b.s - a.s : far(a) - far(b) || a.since - b.since);
+        let back = this.up(f);
+        file.forEach((q, i) => {
+          q.back = this.free(f, back, q.hl, q.hw);
+          if (Number.isFinite(q.back)) back = q.back + q.long;
+          q.first = i ? void 0 : q.first ?? t;
+        });
+      });
+    }
+    /** Whether she heads her file and has come up to the bridge: in her place; or anywhere near it once she has headed it for a while (something stands where she should). */
+    ready(q, t) {
+      if (q.first === void 0) return false;
+      const dv = Math.abs(q.v - this.n.files[q.file]), b = Math.min(q.back, this.n.up + 25);
+      if (q.in && q.s > -b - 4) return true;
+      return t - q.first > 6 && q.s > -b - 10 && q.s < 6 && dv < 12;
+    }
+    /** Where she makes for next: her place by the way into her file from behind, or undefined where she stands (in it, up to those before her). */
+    next(q) {
+      const n = this.n, off = n.files[q.file], dv = q.v - off;
+      if (q.in) {
+        if (!Number.isFinite(q.back)) return void 0;
+        return q.s >= -q.back - MOVE_UP ? void 0 : [Math.min(q.s + 8, -q.back), off];
+      }
+      if (!Number.isFinite(q.back)) return void 0;
+      let deep = q.back, out;
+      n.files.forEach((w, f) => {
+        if (f === q.file || (w - off) * dv <= 0 || Math.abs(w - off) > Math.abs(dv) + 3) return;
+        let b = -Infinity;
+        for (const o of this.all) if (o.file === f && o.in) b = Math.max(b, -o.s + o.hl);
+        if (b > -Infinity) {
+          deep = Math.max(deep, b + q.hl);
+          out = out === void 0 || Math.abs(w - off) > Math.abs(out - off) ? w : out;
+        }
+      });
+      const run = n.run[q.tank ? 1 : 0], from = -deep - run, side = Math.sign(dv) || 1;
+      if (out === void 0 && q.s > -q.back && this.all.some((o) => o !== q && o.file === q.file && o.in)) out = off;
+      if (q.s > from + 2 && out !== void 0) {
+        const lane = out + side * 5.5;
+        return [from - 2, side * (q.v - lane) > 0 ? q.v : lane];
+      }
+      if (q.s > from) return [from - 1, off];
+      return [Math.min(q.s + Math.max(8, 1.2 * Math.abs(dv)), Math.abs(dv) > IN ? from + run / 2 : -q.back), off];
+    }
+  };
+
+  // ../../src/battle/land/round.ts
+  var BOX_CELL = 8;
+  var boxKey = (x, y) => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
+  var CORNERS = 40;
+  var AGAIN = 6;
+  var Houses = class {
+    constructor(boxes, at) {
+      __publicField(this, "boxes", boxes);
+      __publicField(this, "at", at);
+      /** The wrecks and those at a halt, numbered on from the last house, and the squares they stand in. */
+      __publicField(this, "wrecks", []);
+      __publicField(this, "wreckAt", /* @__PURE__ */ new Map());
+    }
+    /**
+     * The wrecks on the field and the vehicles at a halt, as they stand now. A vehicle goes round one in the open by herself
+     * (Drill.steer); one that stands on a house's corner is a part of the house for her, or she would nose in between the two
+     * and stand there. Given each step.
+     */
+    hulks(list) {
+      const was = this.wrecks;
+      if (list.length === was.length && list.every((b, i) => b.x === was[i].x && b.y === was[i].y)) return;
+      this.wrecks = list;
+      this.wreckAt.clear();
+      list.forEach((b, i) => {
+        const R = Math.hypot(b.hl, b.hd) + 3;
+        for (let gx = Math.floor((b.x - R) / BOX_CELL); gx <= Math.floor((b.x + R) / BOX_CELL); gx++)
+          for (let gy = Math.floor((b.y - R) / BOX_CELL); gy <= Math.floor((b.y + R) / BOX_CELL); gy++) {
+            const k = boxKey(gx * BOX_CELL, gy * BOX_CELL), l = this.wreckAt.get(k);
+            if (l) l.push(this.boxes.length + i);
+            else this.wreckAt.set(k, [this.boxes.length + i]);
+          }
+      });
+    }
+    box(j) {
+      return j < this.boxes.length ? this.boxes[j] : this.wrecks[j - this.boxes.length];
+    }
+    /** The first house a straight run comes to, r metres of room either side of it; -1 for none. One he stands in already (put out of it by Drill.clearOf) is no matter. 'hulks': or the first wreck. */
+    first(x0, y0, x1, y1, r, hulks = false) {
+      const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (BOX_CELL / 2)));
+      let best = -1, bt = 1, last = -1;
+      for (let i = 0; i <= n; i++) {
+        const key = boxKey(x0 + dx * i / n, y0 + dy * i / n);
+        if (key === last) continue;
+        last = key;
+        for (const l of hulks ? [this.at.get(key), this.wreckAt.get(key)] : [this.at.get(key)]) if (l) for (const j of l) {
+          const b = this.box(j);
+          if (b.wall || j === best) continue;
+          const ax = x0 - b.x, ay = y0 - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, U = b.hl + r, V = b.hd + r;
+          if (Math.abs(u) < U && Math.abs(v) < V) continue;
+          const du = dx * b.c + dy * b.s, dv = -dx * b.s + dy * b.c;
+          let t0 = 0, t1 = bt;
+          if (Math.abs(du) < 1e-9) {
+            if (Math.abs(u) >= U) continue;
+          } else {
+            const p = (-U - u) / du, q = (U - u) / du;
+            t0 = Math.max(t0, Math.min(p, q));
+            t1 = Math.min(t1, Math.max(p, q));
+          }
+          if (Math.abs(dv) < 1e-9) {
+            if (Math.abs(v) >= V) continue;
+          } else {
+            const p = (-V - v) / dv, q = (V - v) / dv;
+            t0 = Math.max(t0, Math.min(p, q));
+            t1 = Math.min(t1, Math.max(p, q));
+          }
+          if (t0 < t1 - 1e-9) {
+            best = j;
+            bt = t0;
+          }
+        }
+      }
+      return best;
+    }
+    /**
+     * The nearest place to a point that is in no house and r metres clear of every one: out by the wall of the one it is in,
+     * and of the next where that leads into another built against it. Walls of stone count where 'walls' says so (out on the
+     * side he is on). The point itself where it is in none; undefined where no way out of the lot is found.
+     */
+    out(x, y, r, walls) {
+      let best, least = Infinity;
+      const E = 0.02;
+      const go = (px, py, deep) => {
+        let inn;
+        const l = this.at.get(boxKey(px, py));
+        if (l) for (const j of l) {
+          const b2 = this.boxes[j];
+          if (b2.wall && !walls) continue;
+          const ax2 = px - b2.x, ay2 = py - b2.y;
+          if (Math.abs(ax2 * b2.c + ay2 * b2.s) < b2.hl + r && Math.abs(-ax2 * b2.s + ay2 * b2.c) < b2.hd + r) {
+            inn = b2;
+            if (!b2.wall) break;
+          }
+        }
+        const d = Math.hypot(px - x, py - y);
+        if (d >= least) return;
+        if (!inn) {
+          best = [px, py];
+          least = d;
+          return;
+        }
+        if (deep <= 0) return;
+        const b = inn, ax = px - b.x, ay = py - b.y, u = ax * b.c + ay * b.s, v = -ax * b.s + ay * b.c, su = u < 0 ? -1 : 1, sv = v < 0 ? -1 : 1, U = b.hl + r + E, V = b.hd + r + E;
+        const ways = b.wall ? [[u, sv * V]] : [[su * U, v], [u, sv * V], [-su * U, v], [u, -sv * V]];
+        if (!b.wall) ways.sort((p, q) => Math.abs(p[0] - u) + Math.abs(p[1] - v) - Math.abs(q[0] - u) - Math.abs(q[1] - v));
+        for (const [nu, nv] of ways) go(b.x + nu * b.c - nv * b.s, b.y + nu * b.s + nv * b.c, deep - 1);
+      };
+      go(x, y, 4);
+      return best;
+    }
+    /** Corner c of a house, e metres out from its walls (0 to 3, against the clock). */
+    corner(b, c, e) {
+      const q = this.box(b), u = (c === 0 || c === 3 ? 1 : -1) * (q.hl + e), v = (c < 2 ? 1 : -1) * (q.hd + e);
+      return [q.x + u * q.c - v * q.s, q.y + u * q.s + v * q.c];
+    }
+    /** The corner he passes a house by from (x, y), keeping it on his left (side 1) or his right: the outermost one he sees on that side. */
+    outer(b, side, x, y, e) {
+      const q = this.box(b), dx = q.x - x, dy = q.y - y;
+      let best = 0, most = -Infinity;
+      for (let c = 0; c < 4; c++) {
+        const [cx, cy] = this.corner(b, c, e), ex = cx - x, ey = cy - y, a = -side * Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey);
+        if (a > most) {
+          most = a;
+          best = c;
+        }
+      }
+      return best;
+    }
+    /** Round house b and those that stand in the way to its corner c: the first house and corner he can walk straight to. */
+    open(b, c, side, x, y, g) {
+      for (let k = 0; k < 5; k++) {
+        const [cx, cy] = this.corner(b, c, g.r + g.gap), q = this.first(x, y, cx, cy, g.r, g.hulks);
+        if (q < 0) break;
+        const o = this.outer(q, side, x, y, g.r + g.gap);
+        if (q === b && o === c) break;
+        b = q;
+        c = o;
+      }
+      return [b, c];
+    }
+    /** The corners from (x, y) round house 'hit' on one hand till (tx, ty) lies clear ahead, and how long that way is; undefined where it leads back to where it began, or into ground he keeps off (bad). 'on': at a corner from which another house stands before his place, on to that one (else round and round the first). */
+    way(hit, side, x, y, tx, ty, g, bad, on = false) {
+      const e = g.r + g.gap, d0 = Math.hypot(tx - x, ty - y), look = Math.max(8, g.look), pts = [];
+      let b = hit, c = this.outer(hit, side, x, y, e), px = x, py = y, len = 0;
+      for (let n = 0; n < CORNERS; n++) {
+        [b, c] = this.open(b, c, side, px, py, g);
+        const [cx, cy] = this.corner(b, c, e);
+        if (bad?.(cx, cy) || pts.length > 2 && pts.some((q2) => Math.hypot(q2[0] - cx, q2[1] - cy) < 0.1)) return void 0;
+        len += Math.hypot(cx - px, cy - py);
+        px = cx;
+        py = cy;
+        pts.push([cx, cy]);
+        if (len > g.far + 3 * d0) return void 0;
+        const d = Math.hypot(tx - px, ty - py), k = Math.min(1, look / Math.max(d, 1e-6));
+        const q = this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g.r, g.hulks);
+        if (q < 0 && (d < d0 - 0.3 || d < 60 && this.first(px, py, tx, ty, g.r, g.hulks && g.open) < 0)) return this.taut(pts, x, y, tx, ty, g, bad);
+        if ((on || q >= this.boxes.length) && q >= 0 && q !== b) {
+          b = q;
+          c = this.outer(q, side, px, py, e);
+        } else c = (c + side + 4) % 4;
+      }
+      return void 0;
+    }
+    /** Whether a straight run comes to a house, r metres of room either side of it. */
+    meets(x0, y0, x1, y1, r) {
+      return this.first(x0, y0, x1, y1, r) >= 0;
+    }
+    /** The way by those corners pulled straight, past each he need not touch (all along the inside of a yard, say), and its length. */
+    taut(way, x, y, tx, ty, g, bad) {
+      const pts = [];
+      let ax = x, ay = y, len = 0;
+      way.forEach((p, i) => {
+        if (i < way.length - 1 && this.sees(ax, ay, way[i + 1][0], way[i + 1][1], g, bad)) return;
+        len += Math.hypot(p[0] - ax, p[1] - ay);
+        [ax, ay] = p;
+        pts.push(p);
+      });
+      return { pts, len: len + Math.hypot(tx - ax, ty - ay) };
+    }
+    /** Whether a straight line lies clear of every house (and wreck), and over no ground he keeps off. */
+    sees(x0, y0, x1, y1, g, bad) {
+      if (this.first(x0, y0, x1, y1, g.r, g.hulks) >= 0) return false;
+      if (bad) {
+        for (let n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 4), i = 1; i < n; i++) if (bad(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+      }
+      return true;
+    }
+    /**
+     * Where he makes for next on his way from (x, y) to (tx, ty): null, straight there, or the corner of a house; his own
+     * place, where he stays on this side of the houses. 'who' keeps the way round he has taken (turn).
+     */
+    next(who, x, y, tx, ty, g, bad) {
+      const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy), T = who.turn;
+      if (d < 0.3) {
+        who.turn = void 0;
+        return null;
+      }
+      const ahead2 = () => {
+        const k = Math.min(1, g.look / d);
+        return this.first(x, y, x + dx * k, y + dy * k, g.r, g.hulks && (g.open || !!T));
+      };
+      let hit = -1;
+      if (T) {
+        const moved = Math.hypot(T.to[0] - tx, T.to[1] - ty) > (T.pts.length ? Math.max(AGAIN, d / 4) : AGAIN);
+        if (!T.pts.length && !moved) return [x, y];
+        let on = T.n++ % 5 === 0;
+        while (T.pts.length && Math.hypot(T.pts[0][0] - x, T.pts[0][1] - y) < g.reach) {
+          T.pts.shift();
+          on = true;
+        }
+        if (!on && !moved) return T.pts[0];
+        hit = ahead2();
+        if (hit < 0 && (d < Math.hypot(T.x - tx, T.y - ty) - 0.3 || d < 60 && this.first(x, y, tx, ty, g.r, g.hulks && g.open) < 0)) {
+          who.turn = void 0;
+          return null;
+        }
+        while (T.pts.length > 1 && this.sees(x, y, T.pts[1][0], T.pts[1][1], g, bad)) T.pts.shift();
+        if (T.pts.length && !moved && this.first(x, y, T.pts[0][0], T.pts[0][1], g.r, g.hulks) < 0) return T.pts[0];
+      } else hit = ahead2();
+      if (hit < 0) {
+        who.turn = void 0;
+        return null;
+      }
+      let best, side = 1, least = Infinity;
+      for (const q of [1, -1]) {
+        const w = this.way(hit, q, x, y, tx, ty, g, bad) ?? this.way(hit, q, x, y, tx, ty, g, bad, true), len = w ? w.len * (T?.side === q ? 0.8 : 1) : Infinity;
+        if (w && len < least) {
+          best = w;
+          least = len;
+          side = q;
+        }
+      }
+      if (!best && g.far === Infinity) {
+        who.turn = void 0;
+        return null;
+      }
+      who.turn = { side, pts: best?.pts ?? [], x, y, to: [tx, ty], n: 1 };
+      return best ? best.pts[0] : [x, y];
+    }
+  };
+
   // ../../src/battle/land/nearer.ts
   var UNDER = 1 - 1e-9;
   var OVER = 1 + 1e-9;
@@ -4807,6 +5435,7 @@
     shots: void 0,
     cyc: void 0,
     via: void 0,
+    turn: void 0,
     wind: void 0,
     jam: void 0,
     viaFor: void 0,
@@ -4815,10 +5444,12 @@
     deck: void 0,
     legs: void 0,
     lined: void 0,
+    road1: void 0,
     late: void 0,
     shore: void 0,
     gapFor: void 0,
     gapAt: void 0,
+    mouth: void 0,
     lvTo: void 0,
     aim: void 0,
     shot: void 0,
@@ -4844,6 +5475,8 @@
     roadF: void 0,
     fired: void 0,
     burst: void 0,
+    bar: void 0,
+    shoved: void 0,
     marks: void 0,
     el: void 0,
     rapid: void 0,
@@ -4865,6 +5498,9 @@
     behind: void 0,
     esc: void 0,
     dodged: void 0,
+    manned: void 0,
+    mannedTo: void 0,
+    aside: void 0,
     lagTo: void 0,
     riseAt: void 0,
     sentry: void 0,
@@ -4878,9 +5514,20 @@
     doomAt: void 0,
     hug: void 0,
     hp: void 0,
+    kept: void 0,
+    stay: void 0,
+    hunt: void 0,
     low: void 0,
     lowAt: void 0,
-    closing: void 0
+    tall: void 0,
+    tallAt: void 0,
+    sank: void 0,
+    rose: void 0,
+    closing: void 0,
+    astray: void 0,
+    bend: void 0,
+    beside: void 0,
+    climbs: void 0
   };
   var DR = drill_default;
   var mix = (n) => {
@@ -4907,6 +5554,7 @@
   var CLOSE2 = ["woods", "buildings", "industry", "suburb"];
   var BUILT = ["buildings", "industry", "suburb"];
   var MOVING = /* @__PURE__ */ new Set(["walk", "run", "advance", "creep", "crawl", "flee", "drive", "reverse", "towed", "stretcher_front", "stretcher_rear"]);
+  var lastStep = (m, t) => m.v > 0 && t < m.until && MOVING.has(m.pose) && m.pose !== "creep" && m.pose !== "crawl";
   var CARRIED = /* @__PURE__ */ new Set(["ride", "mounted", "horses"]);
   var LYING = /* @__PURE__ */ new Set(["fire_prone", "hide", "crawl", "observe", "cower", "lmg_burst"]);
   var WATCHING = /* @__PURE__ */ new Set(["wait", "hide", "idle", "observe"]);
@@ -4917,6 +5565,15 @@
   var SNIPER_DRILL = { first: 15, every: [20, 45], hold: 1.5, range: 800 };
   var gauss = (a, b) => Math.sqrt(-2 * Math.log(Math.max(1e-9, a))) * Math.cos(2 * Math.PI * b);
   var CATCH_UP = 7.5;
+  var ON_THE_MOVE = /* @__PURE__ */ new Set(["column", "deploy", "bound", "limbered"]);
+  var STEP2 = { ahead: 0.75, least: 0.7, on: 0.6 };
+  var TALL = /* @__PURE__ */ new Map([["crawl", 0], ["hide", 0], ["fire_prone", 0], ["lmg_burst", 0], ["observe", 0], ["creep", 1], ["wait", 1], ["fire_kneel", 1], ["cower", 1]]);
+  var tallOf = (p) => TALL.get(p) ?? 2;
+  var whatHeIsAt = (m) => ({ pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry });
+  var BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
+  var LANE = { long: 15, man: 0.35, off: 0.7, again: 0.3, wait: 1.2, by: [0.9, 1.4, 2, 2.8] };
+  var RING = 45;
+  var LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
   var UP_AGAIN = 20;
   var KILLED_MEAN = (() => {
     const v = Object.values(LAND.bearers.killed);
@@ -4924,11 +5581,19 @@
   })();
   var AIR = -1;
   var TANK_TOP = 12;
+  var TOP = { wheels: 16.9, ride: 15, foot: 9 };
+  var topOf = (m) => m.role === "tank" || m.role === "lorry" || m.role === "gun" ? Math.max(TOP.wheels, m.v) : m.pose === "ride" || m.pose === "horses" || m.pose === "mounted" ? TOP.ride : TOP.foot;
   var TANK_GAIN = 3;
   var TANK_SHED = 6;
   var tankTop = (sq) => Math.max(TANK_TOP, Math.min(sq.speed, sq.u.speed ?? 0));
-  var MOUNT = { down: 4.5, downAfter: 1, up: 5.5, upAfter: 6, stayAfter: 3, climb: 0.05, saddle: 1, span: 3 };
-  var HOP = { hop: 0.65, same: 1.05, takes: 2.8, most: 15, tail: 4.1, abreast: 0.35, clear: 2.5, ring: 100 };
+  var MOUNT = { off: 40, await: 30, held: 4, gone: 60, goneAfter: 2, down: 4.5, downAfter: 1, up: 5.5, upAfter: 6, stayAfter: 3, climb: 0.05, saddle: 1, span: 3 };
+  var JAM = { pace: 0.4, on: 0.5, off: 0.75, after: 1.7, clear: 0.85, sure: 0.5 };
+  var HOP = { hop: 0.65, same: 1.05, takes: 2.8, most: 15, tail: 4.1, abreast: 0.35, clear: 2.5, ring: 100, room: 7, wait: 12 };
+  var TAIL_WAY = { by: 0.9, out: 0.6, past: 0.6 };
+  var GUN_LANE = { long: 90, fan: 0.14, by: 24, on: [0, 8, -8, 16], step: 4, apart: 12, again: 30, wheel: 1.05, moved: 12 };
+  var TRAIL = { off: 0.3, wait: 3, pace: 6, near: 0.03 };
+  var PARK = 40;
+  var HEDGE_WALK = { off: 2.2, most: 0.7, across: [0.4, 0.65], last: 3, bend: 0.85 };
   var RIDERS_RING = 120;
   var COVER_OF = { works: "works", bunker: "works", buildings: "building", industry: "building", suburb: "building", woods: "woods", rock: "rock", rough: "rough", field: "field" };
   var fwd = (f) => [Math.sin(f), Math.cos(f)];
@@ -4965,10 +5630,23 @@
   };
   var TURN = { foot: 8, ride: 4, tank: 0.8, wheels: 1.5 };
   var OPEN_GROUND = /* @__PURE__ */ new Set(["open", "field", "road", "park", "blown"]);
-  var BOX_CELL = 8;
   var DOOM_SNAP = 3;
-  var boxKey = (x, y) => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
-  var CLEAR = { man: 0.45, lorry: 1.6, gun: 1.3 };
+  var CLEAR = {
+    man: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 40 },
+    lorry: { r: 1.6, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
+    gun: { r: 1.3, gap: 0.8, look: 12, reach: 2.5, far: Infinity, hulks: true },
+    tank: { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity, hulks: true },
+    // (one who runs for his life, leaves the field or comes after his block: whatever the way round)
+    gone: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: Infinity },
+    // (and both round the vehicles that stand and the wrecks: they ran through a parked lorry from tail to bonnet)
+    by: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 40, hulks: true, open: true },
+    goneBy: { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: Infinity, hulks: true, open: true }
+  };
+  var SWING2 = 1.5;
+  var DECK_EDGE = 0.6;
+  var LITTER = { r: 0.8, gap: 0.8, look: 8, reach: 0.5, far: Infinity };
+  var girthOf = (m) => m.role === "lorry" || m.role === "gun" || m.role === "tank" ? CLEAR[m.role] : CLEAR.man;
+  var COME_OUT = 2.5;
   var groundOf = (f, x, y) => {
     const c = clamp2(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp2(Math.floor(y / f.cell), 0, f.rows - 1);
     return GROUNDS[f.ground[r * f.cols + c]];
@@ -5002,7 +5680,7 @@
     return [least, nx, ny];
   }
   var LEADS = { loader: ["mg", "at", "hmg", "mortar"], crew: ["gun"], rifle: ["officer"], holder: ["holder"], spotter: ["sniper"] };
-  var SPACE = { men: 1.6, crew: 1.1, cell: 2 };
+  var SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
   var NOBODY = [];
   var GUN_CREW = [[-1.4, -1.6], [1.4, -1.9], [-0.9, -3.4], [1, -3.8], [-2.4, -4.6], [2.2, -5.3], [0, -7.5], [-3, -8]];
   var Drill = class _Drill {
@@ -5039,6 +5717,7 @@
       __publicField(this, "landAt", /* @__PURE__ */ new Map());
       /** The 3D field's houses and stone walls (solidsOn), filed by BOX_CELL square: the drawn men keep clear of them. */
       __publicField(this, "boxes", []);
+      __publicField(this, "houses", null);
       __publicField(this, "boxAt", /* @__PURE__ */ new Map());
       /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
       __publicField(this, "trunks", null);
@@ -5199,6 +5878,8 @@
       /** Each side's tanks standing this step, and each block's most dangerous men (its guns), worked out once a step. */
       __publicField(this, "tankMemo", { t: -1, at: {} });
       __publicField(this, "priMemo", /* @__PURE__ */ new Map());
+      /** The way what goes with a block trails it (TRAIL), by the block's id. */
+      __publicField(this, "trails", /* @__PURE__ */ new Map());
       // ---- Men who leave the field are seen leaving (Drill.exits) ----
       //
       // Brian, 25 November 2026, 17:11Z: "some soldiers freeze and then disapear". The rules take a block out of the fight
@@ -5281,12 +5962,13 @@
       if (!this.b.mech || u.kind !== "arm") return;
       const carriers = this.mechOf(u);
       if (!carriers.length) return;
+      this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
       const M = DR.mech, c = carriers.length, base = M.base, back = () => u.d / 2 + M.back;
       const v = Object.create(u);
       Object.defineProperties(v, {
         kind: { value: "mot", enumerable: true },
-        x: { get: () => u.x - Math.sin(u.face) * back(), enumerable: true },
-        y: { get: () => u.y - Math.cos(u.face) * back(), enumerable: true },
+        x: { get: () => u.x - Math.sin(this.trail(u)) * back(), enumerable: true },
+        y: { get: () => u.y - Math.cos(this.trail(u)) * back(), enumerable: true },
         figures0: { value: base + c, enumerable: true },
         figures: { get: () => u.figures <= 0 ? 0 : base + Math.min(c, Math.ceil(c * u.figures / Math.max(1, u.figures0))), enumerable: true },
         tray: { value: c, enumerable: true },
@@ -5474,6 +6156,7 @@
         const light = what === "light" ? this.lightOf(u) : [];
         const models = what === "light" ? light.map((x) => x.ml) : this.escortOf(u, what);
         if (!models.length) continue;
+        this.trails.set(u.id, { u, h: u.face, x: u.x, y: u.y, off: 0 });
         const c = models.length, base = DR.mech.base + (what === "cars" ? 100 : what === "aa" ? 200 : 300), L2 = DR.light;
         const reach = what === "cars" ? DR.cars.ahead + DR.cars.side + 40 : what === "aa" ? DR.aa.back + DR.aa.battery + 40 : Math.max(L2.ahead + L2.side, L2.back + L2.run) + 40;
         const v = Object.create(u);
@@ -5522,10 +6205,15 @@
           lastY: u.y,
           heading: u.face,
           speed: 0,
+          vx: 0,
+          vy: 0,
+          pushed: false,
           track: [],
           wx: 0,
           wy: 0,
           net: 0,
+          trod: 0,
+          jam: 0,
           down: true,
           fast: 0,
           slow: 0,
@@ -5552,6 +6240,22 @@
         this.squads.set(key, sq);
       }
     }
+    trail(u) {
+      return this.trails.get(u.id)?.h ?? u.face;
+    }
+    /** Those trailing drawn on a step: after the block over the ground it made, then round behind it where it stands turned from them. */
+    drawOn() {
+      for (const T of this.trails.values()) {
+        const u = T.u, R = u.d / 2 + DR.mech.back, dx = u.x - T.x + Math.sin(T.h) * R, dy = u.y - T.y + Math.cos(T.h) * R;
+        if (Math.hypot(dx, dy) > 1) T.h = Math.atan2(dx, dy);
+        T.x = u.x;
+        T.y = u.y;
+        const off = wrap(u.face - T.h);
+        if (Math.abs(off) < TRAIL.near) T.off = 0;
+        else if (T.off > 0 || Math.abs(off) > TRAIL.off) T.off += DT;
+        if (T.off > TRAIL.wait) T.h = wrap(T.h + clamp2(off, -TRAIL.pace / R * DT, TRAIL.pace / R * DT));
+      }
+    }
     /** Whether a block's armoured cars are out ahead as its screen: it has not met the enemy (DR.cars.contact), nor fights, holds or goes back. */
     screening(sq, own) {
       const ph = this.squads.get(own.id)?.phase ?? "rest", e = this.threat(own);
@@ -5559,18 +6263,19 @@
     }
     /** Where a block's i-th car or AA vehicle keeps: cars on its flanks, out ahead or back behind; AA in a row behind it (a battery's behind its tractors). */
     escortSpot(sq, i, own, ahead2) {
+      const h = this.trail(own);
       if (sq.esc === "light") {
         const L2 = DR.light, m = sq.men[i], s = i % 2 ? 1 : -1;
-        if (m.duty === "ahead" && ahead2) return toWorld(own, own.face, s * (own.w / 2 + L2.side), own.d / 2 + L2.ahead);
+        if (m.duty === "ahead" && ahead2) return toWorld(own, h, s * (own.w / 2 + L2.side), own.d / 2 + L2.ahead);
         const p = m.duty === "despatch" ? (this.b.t + roll(this.seed, own.id, m.k, 7) * L2.every) % L2.every / L2.every : 0;
-        return toWorld(own, own.face, s * (own.w / 2 + 8), -own.d / 2 - L2.back - (p >= 0.35 && p < 0.7 ? L2.run : 0));
+        return toWorld(own, h, s * (own.w / 2 + 8), -own.d / 2 - L2.back - (p >= 0.35 && p < 0.7 ? L2.run : 0));
       }
       if (sq.esc === "cars") {
         const C = DR.cars, s = i % 2 ? 1 : -1, row = Math.floor(i / 2);
-        return toWorld(own, own.face, s * (own.w / 2 + C.side + row * 20), ahead2 ? own.d / 2 + C.ahead + row * 25 : -own.d / 2 - C.back - row * 20);
+        return toWorld(own, h, s * (own.w / 2 + C.side + row * 20), ahead2 ? own.d / 2 + C.ahead + row * 25 : -own.d / 2 - C.back - row * 20);
       }
       const A = DR.aa, n = sq.men.length;
-      return toWorld(own, own.face, (i - (n - 1) / 2) * 22, -own.d / 2 - A.back - (own.kind === "art" ? A.battery : 0));
+      return toWorld(own, h, (i - (n - 1) / 2) * 22, -own.d / 2 - A.back - (own.kind === "art" ? A.battery : 0));
     }
     /**
      * A block's armoured cars or AA vehicles, each half second: each drives to her place (escortSpot) at the block's pace
@@ -5697,10 +6402,15 @@
         lastY: u.y,
         heading: u.face,
         speed: 0,
+        vx: 0,
+        vy: 0,
+        pushed: false,
         track: [],
         wx: 0,
         wy: 0,
         net: 0,
+        trod: 0,
+        jam: 0,
         down: u.kind !== "mot" && u.kind !== "cav",
         fast: 0,
         slow: 0,
@@ -5805,8 +6515,10 @@
       while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
       if (old) this.shots.splice(0, old);
       this.hullGrid = this.hullsNow();
+      if (this.houses && this.hullGrid) this.houses.hulks(this.hulksNow(this.hullGrid));
       if (this.ford) this.deckBook();
       this.footGrid = b.escort && this.hullGrid ? this.footNow() : null;
+      this.drawOn();
       for (let i = this.bursts.length - 1; i >= 0; i--) if (this.bursts[i][2] <= t + 1e-6) {
         const [x, y] = this.bursts[i];
         this.bursts.splice(i, 1);
@@ -5818,16 +6530,22 @@
         sq.harm = sq.harm * 0.95 + lost / DT * 0.05;
         sq.lastStr = u.str;
         const moved = Math.hypot(u.x - sq.lastX, u.y - sq.lastY);
-        sq.speed = sq.speed * 0.8 + moved / DT * 0.2;
-        if (moved > 0.05) sq.heading = bearing2(sq.lastX, sq.lastY, u.x, u.y);
+        sq.vx = sq.vx * 0.8 + (u.x - sq.lastX) / DT * 0.2;
+        sq.vy = sq.vy * 0.8 + (u.y - sq.lastY) / DT * 0.2;
         sq.lastX = u.x;
         sq.lastY = u.y;
         sq.track.push(u.x, u.y);
-        if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) sq.track.splice(0, 2);
+        if (sq.track.length > 2) sq.trod += moved;
+        if (sq.track.length > 2 * (Math.round(MOUNT.span / DT) + 1)) {
+          const [x0, y0, x1, y1] = sq.track;
+          sq.trod = Math.max(0, sq.trod - Math.hypot(x1 - x0, y1 - y0));
+          sq.track.splice(0, 2);
+        }
         const span2 = (sq.track.length / 2 - 1) * DT;
         sq.wx = span2 > 0 ? (u.x - sq.track[0]) / span2 : 0;
         sq.wy = span2 > 0 ? (u.y - sq.track[1]) / span2 : 0;
         sq.net = Math.hypot(sq.wx, sq.wy);
+        this.gait(sq, span2, moved);
         sq.slow = sq.speed < MOUNT.down || sq.net < MOUNT.down ? sq.slow + DT : 0;
         sq.fast = sq.net > MOUNT.up && sq.speed > MOUNT.up ? sq.fast + DT : sq.slow >= 1 ? 0 : Math.max(0, sq.fast - 2 * DT);
         this.dooms(sq);
@@ -5839,17 +6557,21 @@
           this.outriders(sq);
         } else if (t >= sq.nextThink) {
           sq.nextThink = t + 0.5;
+          const lately = this.lately(sq);
           if (this.byBook) this.feel(sq);
           this.think(sq);
           this.pairs(sq, this.space(sq));
           if (b.escort) this.escort(sq);
           if (sq.screenQ) this.screenRound(sq);
+          if (lately) this.keepsTo(sq, lately);
         }
         if (this.tankmind && u.kind === "arm" && !sq.esc && sq.phase !== "gone") this.minds(sq);
         if (this.hatches && u.kind === "arm" && !sq.esc) this.hatchNow(sq);
         if (this.shellwise) this.heeds(sq);
+        if (isFoot2(u)) this.fronts(sq);
         this.walk(sq);
         if (this.life) this.lowNow(sq);
+        this.heights(sq);
         this.fire(sq);
       }
       this.shellKills.clear();
@@ -6110,9 +6832,17 @@
         const river = veh && this.ford ? this.leaveVia(sq, m, gun) : null;
         const halt = river !== null && Math.hypot(river[0] - m.x, river[1] - m.y) < 0.05;
         let want = halt ? m.face : river ? bearing2(m.x, m.y, river[0], river[1]) : gun ? bearing2(m.x, m.y, gun.x, gun.y) : (m.lvDir > 0 ? 0 : Math.PI) + m.lvA;
-        if (veh && this.trunks && !m.deck && !halt) {
-          const to = river ?? (gun ? [gun.x, gun.y] : void 0), far = to ? Math.hypot(to[0] - m.x, to[1] - m.y) : DR.trunks.look;
-          const p = this.wind(sq, m, to ?? [m.x + Math.sin(want) * far, m.y + Math.cos(want) * far]);
+        if (!m.deck && !halt && (this.houses || veh && this.trunks)) {
+          const on = (d) => [m.x + Math.sin(want) * d, m.y + Math.cos(want) * d];
+          let to = river ?? (gun ? [gun.x, gun.y] : void 0);
+          if (this.houses) {
+            const [hx, hy] = to ?? on(60), h = this.roundTo(m, hx, hy, true);
+            if (h) {
+              to = h;
+              want = bearing2(m.x, m.y, h[0], h[1]);
+            }
+          }
+          const p = veh && this.trunks ? this.wind(sq, m, to ?? on(DR.trunks.look)) : null;
           if (p) want = bearing2(m.x, m.y, p[0], p[1]);
         }
         const rate = (m.role === "tank" ? TURN.tank : veh ? TURN.wheels : m.pose === "ride" ? TURN.ride : TURN.foot) * DT;
@@ -6522,12 +7252,17 @@
       for (const m of sq.men) if (m.esc !== void 0 && (!keys.has(m.esc) || !this.stands(sq, m))) m.esc = void 0;
       for (const [k, list] of this.escorts) this.escorts.set(k, list.filter((m) => m.esc === k && m.fell === void 0));
       if (!tanks.length) return;
-      const free = (m) => this.stands(sq, m) && m.esc === void 0 && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
+      const within = (x, y, more) => {
+        const q = [x, y];
+        return this.leash(sq, q, more) === q;
+      };
+      const free = (m) => this.stands(sq, m) && m.esc === void 0 && !m.astray && !m.pr && !m.aid && !m.scout && m.role === "rifle" && !CARRIED.has(m.pose);
       for (const [v, k] of tanks) {
         const list = this.escorts.get(k) ?? [];
         if (list.length < E.men) {
           const [bx, by2] = fwd(v.face), back = [v.x - bx * E.gap, v.y - by2 * E.gap];
-          const cand = sq.men.filter((m) => free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
+          const ways = sq.speed > E.moving ? [fwd(u.face), fwd(sq.heading)] : [fwd(u.face)], near = within(back[0], back[1], -4);
+          const cand = sq.men.filter((m) => near && free(m) && Math.hypot(m.x - back[0], m.y - back[1]) < E.reach && ways.every(([x, y]) => (back[0] - m.x) * x + (back[1] - m.y) * y > -E.gap)).sort((a, c) => Math.hypot(a.x - back[0], a.y - back[1]) - Math.hypot(c.x - back[0], c.y - back[1]) || a.n - c.n);
           for (const m of cand.slice(0, E.men - list.length)) {
             m.esc = k;
             list.push(m);
@@ -6537,15 +7272,22 @@
         const [fx, fy] = fwd(v.face), [rx, ry] = right(v.face), moving = (v.went ?? 0) > E.moving;
         list.forEach((m, i) => {
           if (m.esc !== k || !sq.men.includes(m)) return;
-          const back = E.gap + E.file * Math.floor(i / 2), side = (i % 2 ? 1 : -1) * E.side;
-          const p = [v.x - fx * back + rx * side, v.y - fy * back + ry * side];
-          m.spot = p;
+          const rev = v.pose === "reverse" && moving, dodge = m.dodged !== void 0 && t - m.dodged < E.clear.dodge;
+          const hand = dodge ? Math.sign((m.x - v.x) * rx + (m.y - v.y) * ry) || 1 : i % 2 ? 1 : -1;
+          const back = (rev ? 0 : E.gap) + E.file * Math.floor(i / 2), side = hand * (rev || dodge ? E.clear.out : E.side);
+          const on2 = moving ? (v.went ?? 0) * (rev ? -1 : 1) : 0;
+          const p = [v.x + fx * (on2 * STEP2.ahead - back) + rx * side, v.y + fy * (on2 * STEP2.ahead - back) + ry * side], d = Math.hypot(p[0] - m.x, p[1] - m.y);
+          if (m.astray || !within(p[0], p[1], 0)) {
+            m.esc = void 0;
+            return;
+          }
+          m.spot = [p[0] + fx * on2 * STEP2.on, p[1] + fy * on2 * STEP2.on];
           m.slotAt = p;
           m.cover = "wreck";
           m.aim = void 0;
-          if (moving || Math.hypot(m.x - p[0], m.y - p[1]) > 1.5) {
+          if (moving || d > 1.5) {
             m.pose = "advance";
-            m.v = clamp2((v.went ?? 0) + 0.8, E.pace[0], E.pace[1]);
+            m.v = clamp2(moving ? d / STEP2.ahead : E.pace[1], Math.max(E.pace[0], Math.abs(on2) * STEP2.least), CATCH_UP);
             m.until = t + 1;
           }
         });
@@ -6562,11 +7304,13 @@
       const movers = [];
       for (const vq of this.squads.values()) {
         if (!live(vq.u)) continue;
-        for (const v of vq.men) {
-          if (v.role !== "tank" && v.role !== "lorry" || v.fell !== void 0 || (v.went ?? 0) <= DR.escort.moving) continue;
+        for (const list of [vq.men, vq.veh]) for (const v of list) {
+          if (v.role !== "tank" && v.role !== "lorry" || v.fell !== void 0) continue;
+          const held2 = v.v > 0 && MOVING.has(v.pose) && v.road1 === void 0;
+          if (!held2 && (list === vq.veh || (v.went ?? 0) <= DR.escort.moving)) continue;
           const f = v.pose === "reverse" ? v.face + Math.PI : v.face;
           const [fx, fy] = fwd(f), [rx, ry] = right(f);
-          movers.push({ v, side: vq.u.side, fx, fy, rx, ry });
+          movers.push({ v, half: this.hullOf(vq, v)[1] / 2 + DR.hulls.pad + (v.deck ? C.deck : DR.hulls.men.half) + 0.05, side: vq.u.side, fx, fy, rx, ry });
         }
       }
       if (!movers.length) return;
@@ -6575,6 +7319,8 @@
         if (!live(u) || u.kind === "arm" || u.kind === "art") continue;
         const near = movers.filter((o) => Math.hypot(o.v.x - u.x, o.v.y - u.y) < C.within + Math.max(u.w, u.d) / 2);
         if (!near.length) continue;
+        const outs = [];
+        for (const m of sq.men) if (m.dodged !== void 0 && t - m.dodged < 2 * C.dodge && m.fell === void 0) outs.push(m.spot);
         for (const m of sq.men) {
           if (!this.stands(sq, m) || VEHICLE.has(m.role) || CARRIED.has(m.pose) || m.pose === "wounded") continue;
           if (m.dodged !== void 0 && t - m.dodged < C.dodge) continue;
@@ -6583,11 +7329,11 @@
             const a = dx * o.fx + dy * o.fy, l = dx * o.rx + dy * o.ry;
             if (o.side !== u.side && LYING.has(m.pose)) continue;
             const ahead2 = o.side === u.side ? C.ahead : C.enemyAhead;
-            if (a < -C.behind || a > ahead2 || Math.abs(l) >= C.half) continue;
-            const s = l >= 0 ? 1 : -1, go = C.out - Math.abs(l);
+            if (a < -C.behind || a > ahead2 || Math.abs(l) >= (o.v.deck || o.side !== u.side ? Math.min(C.half, o.half) : Math.max(C.half, o.half))) continue;
+            const s = l >= 0 ? 1 : -1, wide = o.v.deck ? o.half + 0.1 : C.out, go = wide - Math.abs(l);
             const out = [m.x + o.rx * s * go, m.y + o.ry * s * go];
             const sa = (m.spot[0] - o.v.x) * o.fx + (m.spot[1] - o.v.y) * o.fy, sl = (m.spot[0] - o.v.x) * o.rx + (m.spot[1] - o.v.y) * o.ry;
-            m.spot = sa > -C.behind && sa < 30 && Math.abs(sl) < C.out ? [m.spot[0] + o.rx * (s * C.out - sl), m.spot[1] + o.ry * (s * C.out - sl)] : m.spot;
+            m.spot = sa > -C.behind && sa < 30 && Math.abs(sl) < wide ? [m.spot[0] + o.rx * (s * wide - sl), m.spot[1] + o.ry * (s * wide - sl)] : m.spot;
             m.slotAt = m.spot;
             m.pose = "run";
             m.v = Math.max(m.v, 4.5);
@@ -6596,6 +7342,9 @@
             m.dodged = t;
             m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
             if (m.esc === void 0) m.spot = out;
+            for (let i = 0; i < 3 && outs.some((q) => nearer(q[0] - m.spot[0], q[1] - m.spot[1], SPACE.crew)); i++) m.spot = [m.spot[0] - o.fx * SPACE.crew, m.spot[1] - o.fy * SPACE.crew];
+            outs.push(m.spot);
+            if (m.aside || o.v.mannedTo !== void 0 && t - o.v.mannedTo < 0.5 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
             break;
           }
         }
@@ -6632,6 +7381,19 @@
         for (const v of sq.veh) if (up || this.leavingNow(v)) add(sq, v, false);
       }
       return i > 1 ? g : null;
+    }
+    /** A wreck, or a vehicle that has halted for good or ill: not one on the move, nor one in the line before a bridge. */
+    static rests(h) {
+      return h.fixed || h.m.v === 0 && !h.m.lined && !h.m.deck && !MOVING.has(h.m.pose);
+    }
+    /** The wrecks and the vehicles at a halt as boxes, for the way round a house (Houses.hulks). */
+    hulksNow(g) {
+      const out = [];
+      for (const l of g.values()) for (const h of l) if (_Drill.rests(h)) {
+        const f = this.hullFace(h.m);
+        out.push({ x: h.m.x, y: h.m.y, c: Math.sin(f), s: Math.cos(f), hl: h.l, hd: h.w, wall: false });
+      }
+      return out;
     }
     /** The men on their feet (footGrid), as clearOfVehicles moves them out of a vehicle's way. */
     footNow() {
@@ -6688,10 +7450,11 @@
         const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
         const ra = Math.abs(fs * ux + fc * uy) * o.l + Math.abs(fc * ux - fs * uy) * o.w, rc = Math.abs(fs * px + fc * py) * o.l + Math.abs(fc * px - fs * py) * o.w;
         if (along - ra > look) continue;
-        const room = hw + rc + H.clear;
+        const room = hw + rc + (m.turn?.pts.length && _Drill.rests(o) ? -0.1 : H.clear);
         if (Math.abs(across) >= room) continue;
         const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === "reverse" ? om.face + Math.PI : om.face) - way)) > 0.7;
-        if (goes || last && !(D2 && o.fixed) && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
+        const leaves = !o.fixed && !m.lined && !om.lined && !D2 && !om.deck && om.v > 0 && MOVING.has(om.pose) && Math.hypot(om.spot[0] - om.x, om.spot[1] - om.y) > H.leaves;
+        if (goes || last && !leaves && !(D2 && o.fixed) && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
           const gap = along - ra - hl - (goes ? 1.5 : 0.5);
           out.cap = Math.min(out.cap, Math.max(0, gap));
           if (!goes && gap < 0.05) out.stop = true;
@@ -6723,13 +7486,40 @@
       }
       const fg = this.footGrid;
       if (fg) {
-        const [vx, vy] = fwd(way + turn3), [qx, qy] = right(way + turn3), reach = hl + H.men.ahead;
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [om, side] of fg.get((cx + i) * 65536 + cy + j) ?? []) {
-          if (side !== sq.u.side) continue;
-          const ox = om.x - m.x, oy = om.y - m.y, along = ox * vx + oy * vy;
-          if (along <= 0 || along > reach || Math.abs(ox * qx + oy * qy) >= hw + H.men.half) continue;
-          out.cap = Math.min(out.cap, Math.max(0, along - hl - H.men.short));
+        const reach = hl + H.men.ahead, half = hw + (D2 ? DR.escort.clear.deck : H.men.half);
+        let who;
+        const room = (a) => {
+          const [vx, vy] = fwd(a), [qx, qy] = right(a);
+          let cap2 = Infinity;
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [om, side] of fg.get((cx + i) * 65536 + cy + j) ?? []) {
+            if (side !== sq.u.side) continue;
+            const ox = om.x - m.x, oy = om.y - m.y, along = ox * vx + oy * vy;
+            if (along <= 0 || along > reach || Math.abs(ox * qx + oy * qy) >= half) continue;
+            const c = Math.max(0, along - hl - H.men.short);
+            if (c < cap2) {
+              cap2 = c;
+              who = om;
+            }
+          }
+          return cap2;
+        };
+        let cap = room(way + turn3);
+        if (cap <= 0.05 && !D2 && m.lined === void 0) {
+          const t = this.b.t;
+          if (m.mannedTo === void 0 || t - m.mannedTo > 1) m.manned = t;
+          m.mannedTo = t;
+          if (t - m.manned > H.men.wait) {
+            if (last && Math.hypot(who.x - m.spot[0], who.y - m.spot[1]) < half + 0.5) out.stop = true;
+            else for (const a of H.men.round) {
+              const on = hl + H.men.ahead;
+              if (room(way + a) < Infinity || this.wet && !(this.ford ? this.ford.clear(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on) : this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, hw)) || T && !T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, this.pushes(sq, m), m.wind?.thru)) continue;
+              turn3 = a;
+              cap = Infinity;
+              break;
+            }
+          }
         }
+        out.cap = Math.min(out.cap, cap);
       }
       out.way = way + turn3;
       return out;
@@ -6757,7 +7547,7 @@
         }
         pushed.set(m, was + d0 * k);
         m.x = clamp2(m.x + dx, 1, f.w - 1);
-        m.y = this.trunks && m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
+        m.y = m.lv !== void 0 || m.y < 0 || m.y > f.h ? m.y + dy : clamp2(m.y + dy, 1, f.h - 1);
         const ddx = m.x - x0, ddy = m.y - y0;
         if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
         if (m.role === "lorry" && h.sq.veh.includes(m)) {
@@ -7124,8 +7914,8 @@
         const free = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
         for (let i = 0; i + 1 < free.length && sq.lying.length; i += 2) {
           const man = sq.lying.shift(), [ax, ay] = b.aidOf(u);
-          const to = [clamp2(ax, 3, f.w - 3), clamp2(ay, 3, f.h - 3)], way = bearing2(man.x, man.y, to[0], to[1]);
-          const c = { man, front: free[i], rear: free[i + 1], stage: "fetch", from: [man.x, man.y], to, way, t0: t, t1: t };
+          const by2 = this.litterWay([man.x, man.y], [clamp2(ax, 3, f.w - 3), clamp2(ay, 3, f.h - 3)]), to = by2[by2.length - 1];
+          const c = { man, front: free[i], rear: free[i + 1], stage: "fetch", from: [man.x, man.y], to, way: bearing2(man.x, man.y, by2[0][0], by2[0][1]), t0: t, t1: t, by: by2, on: [[], []] };
           for (const m of [c.front, c.rear]) {
             m.job = c;
             m.aim = void 0;
@@ -7140,16 +7930,75 @@
       for (const c of carries) this.carryStep(sq, c);
       if (carries.some((c) => c.front.job !== c && c.rear.job !== c)) sq.carries = carries.filter((c) => c.front.job === c || c.rear.job === c);
     }
+    /**
+     * A stretcher's way from where he lies to the aid post, or its bearers' to him or home: over a river by a deck that
+     * stands (Ford.way), along the edge of it, and clear of the 3D field's houses; the corners it passes, the place it goes
+     * to last (the aid post beside a house it would lie in). Walked through once as they set out, so the carry's length, and
+     * so the time it gets there, is known when he is lifted, as the 3D game is told it. No river and no houses: straight.
+     */
+    litterWay(from, to, G2 = LITTER) {
+      const H = this.houses, F = this.ford, end = H?.out(to[0], to[1], G2.r + G2.gap, false) ?? to, legs = [];
+      if (F) {
+        let [x, y] = from, kept;
+        for (let n = 0; n < 12; n++) {
+          const w = F.way(x, y, end[0], end[1], kept);
+          kept = w.kept;
+          if (!w.legs) break;
+          for (const l2 of w.legs) {
+            if (l2.k !== void 0 && l2.dir !== void 0 && legs.length) {
+              const R = F.runs[l2.k], v = Math.max(0, R.half - DECK_EDGE);
+              legs[legs.length - 1] = F.at(l2.k, l2.dir, 0, v);
+              legs.push(F.at(l2.k, l2.dir, R.len, v));
+            } else legs.push([l2.x, l2.y]);
+          }
+          const l = w.legs[w.legs.length - 1];
+          if (Math.hypot(l.x - x, l.y - y) < 0.5) break;
+          [x, y] = [l.x, l.y];
+        }
+      }
+      legs.push([end[0], end[1]]);
+      if (!H) return legs;
+      const by2 = [];
+      let at = from;
+      for (const l of legs) {
+        by2.push(...this.pastHouses(at, l, G2));
+        at = by2[by2.length - 1];
+      }
+      return by2;
+    }
+    /** The corners of the 3D field's houses passed on foot from one place to another, that place last. Straight there where no way leads round. */
+    pastHouses(from, to, G2) {
+      const by2 = [], who = {};
+      let [x, y] = from, last = null;
+      for (let n = Math.ceil(4 * Math.hypot(to[0] - x, to[1] - y)) + 200; ; n--) {
+        const h = this.houses.next(who, x, y, to[0], to[1], G2), p = h ?? to, d = Math.hypot(p[0] - x, p[1] - y);
+        if (n < 0 || h && d < 1e-9) return [to];
+        if (last && (last[0] !== p[0] || last[1] !== p[1])) by2.push([x, y]);
+        last = [p[0], p[1]];
+        if (d > 0.5) {
+          x += (p[0] - x) / d * 0.5;
+          y += (p[1] - y) / d * 0.5;
+          continue;
+        }
+        [x, y] = p;
+        if (!h) break;
+      }
+      by2.push(to);
+      return by2.filter((p, i) => i === by2.length - 1 || Math.hypot(p[0] - (i ? by2[i - 1][0] : from[0]), p[1] - (i ? by2[i - 1][1] : from[1])) > 0.3);
+    }
     /** A carry's step: the bearers walk to the man, lift him, carry him to the aid post and walk home. */
     carryStep(sq, c) {
       var _a;
       const u = sq.u, t = this.b.t, B = LAND.bearers, rate = TURN.foot * DT, [wx, wy] = fwd(c.way);
       const FRONT2 = 1.12, REAR = 1.35;
       const stride = (m, p, v) => {
-        const ddx = p[0] - m.x, ddy = p[1] - m.y, d = Math.hypot(ddx, ddy);
+        const on = c.on[m === c.front ? 0 : 1];
+        if (!on.length && (this.ford && !this.ford.clear(m.x, m.y, p[0], p[1]) || this.houses?.next({}, m.x, m.y, p[0], p[1], { ...CLEAR.gone, look: 2 * CLEAR.gone.look }))) on.push(...this.litterWay([m.x, m.y], p, CLEAR.gone));
+        const q = on[0] ?? p, ddx = q[0] - m.x, ddy = q[1] - m.y, d = Math.hypot(ddx, ddy);
         if (d < 0.05) {
           m.went = 0;
-          return true;
+          on.shift();
+          return !on.length && Math.hypot(p[0] - m.x, p[1] - m.y) < 0.05;
         }
         const want = Math.atan2(ddx, ddy);
         m.face = turnTo(m.face, want, rate);
@@ -7157,13 +8006,20 @@
         m.x += ddx / d * s;
         m.y += ddy / d * s;
         m.went = s / DT;
-        return s >= d - 1e-9;
+        if (s < d - 1e-9) return false;
+        on.shift();
+        return !on.length && Math.hypot(p[0] - m.x, p[1] - m.y) < 0.05;
       };
       const bearers = [c.front, c.rear];
       if (c.stage === "fetch") {
         const at = (m) => m === c.front ? [c.man.x + wx * FRONT2, c.man.y + wy * FRONT2] : [c.man.x - wx * REAR, c.man.y - wy * REAR];
         let there = 0;
-        for (const m of bearers) if (stride(m, at(m), B.pace)) there++;
+        for (const m of bearers) {
+          const by2 = stride(m, at(m), B.pace);
+          if (by2) there++;
+          m.pose = by2 ? "wait" : "walk";
+          m.v = by2 ? 0 : B.pace;
+        }
         if (there === 2) {
           c.stage = "lift";
           for (const m of bearers) {
@@ -7179,7 +8035,13 @@
         if (![...bearers, c.man].every((m) => Math.abs(wrap(m.face - c.way)) < 1e-6)) return;
         c.stage = "carry";
         c.t0 = t;
-        c.t1 = Math.round((t + Math.hypot(c.to[0] - c.man.x, c.to[1] - c.man.y) / B.pace) * 1e3) / 1e3;
+        let far = 0, px = c.man.x, py = c.man.y;
+        for (const [x, y] of c.by) {
+          far += Math.hypot(x - px, y - py);
+          px = x;
+          py = y;
+        }
+        c.t1 = Math.round((t + far / B.pace) * 1e3) / 1e3;
         c.from = [c.man.x, c.man.y];
         ((_a = c.man).cy ?? (_a.cy = [])).push([c.t0, c.t1, this.byId(c.front), this.byId(c.rear)]);
         c.man.pose = "carried";
@@ -7189,22 +8051,35 @@
         return;
       }
       if (c.stage === "carry") {
-        const left = Math.hypot(c.to[0] - c.man.x, c.to[1] - c.man.y), s = Math.min(left, B.pace * DT);
-        c.man.x += wx * s;
-        c.man.y += wy * s;
+        let go = B.pace * DT;
+        while (go > 1e-9 && c.by.length) {
+          const [x, y] = c.by[0], left = Math.hypot(x - c.man.x, y - c.man.y), s = Math.min(left, go);
+          if (left > 1e-9) {
+            c.man.x += (x - c.man.x) / left * s;
+            c.man.y += (y - c.man.y) / left * s;
+          }
+          go -= s;
+          if (s < left - 1e-9) break;
+          c.by.shift();
+        }
+        const next = c.by[0] ?? c.to;
+        if (Math.hypot(next[0] - c.man.x, next[1] - c.man.y) > 0.1) c.way = turnTo(c.way, bearing2(c.man.x, c.man.y, next[0], next[1]), SWING2 * DT);
+        const [ax, ay] = fwd(c.way);
         c.man.spot = [c.man.x, c.man.y];
-        c.front.x = c.man.x + wx * FRONT2;
-        c.front.y = c.man.y + wy * FRONT2;
-        c.rear.x = c.man.x - wx * REAR;
-        c.rear.y = c.man.y - wy * REAR;
+        c.man.face = c.way;
+        c.front.x = c.man.x + ax * FRONT2;
+        c.front.y = c.man.y + ay * FRONT2;
+        c.rear.x = c.man.x - ax * REAR;
+        c.rear.y = c.man.y - ay * REAR;
         for (const m of bearers) {
           m.face = c.way;
-          m.went = s / DT;
+          m.went = B.pace;
         }
-        if (s < left - 1e-9) return;
+        if (c.by.length) return;
         c.man.gone = t;
         c.man.pose = "wounded";
         c.stage = "home";
+        c.on = [[], []];
         for (const m of bearers) {
           m.pose = "walk";
           m.v = B.pace;
@@ -7227,15 +8102,45 @@
       }
     }
     // ---- What the block is doing ------------------------------------------------------------------------------------
+    /**
+     * A block's way and pace as its men see them. On a clear march they are the ground of the last half second. A block
+     * jostled by those about it makes its ground in shoves, to and fro: its way and pace are what it made over all of
+     * MOUNT.span. One held up (ordered on, but the block in front stands or crosses its way, and the rules shove the two of
+     * them about; JAM) makes next to none: its men halt till it gets on. (They took each shove for a march: every one of
+     * them ran three steps to the rear, three to a flank and three on, for as long as the tanks before them stood.)
+     */
+    gait(sq, span2, moved) {
+      const pace = span2 > 0 ? sq.trod / span2 : 0, straight = pace >= JAM.pace && sq.phase !== "flee" ? sq.net / pace : 1;
+      if (straight > (sq.stuck ? JAM.off : JAM.on)) {
+        sq.jam = Math.max(0, sq.jam - DT);
+        sq.stuck = false;
+      } else if ((sq.jam += DT) > JAM.after) {
+        sq.stuck = true;
+        sq.jam = JAM.after;
+      }
+      const [x, y] = straight < JAM.clear && !this.setOff(sq) ? [sq.wx, sq.wy] : [sq.vx, sq.vy], v = Math.hypot(x, y);
+      sq.speed = sq.stuck ? 0 : v;
+      if (moved > 0.05 && sq.speed > 0.1) sq.heading = Math.atan2(x, y);
+    }
+    /**
+     * Whether a block has gone one way for JAM.sure seconds now: it has turned about, or is driven straight back, and its
+     * men are to see that at once. Over all of MOUNT.span a single turn looks like shoves to and fro.
+     */
+    setOff(sq) {
+      const g = sq.track, n = g.length, k = Math.max(0, n - 2 * (Math.round(JAM.sure / DT) + 1));
+      let trod = 0;
+      for (let i = k; i + 3 < n; i += 2) trod += Math.hypot(g[i + 2] - g[i], g[i + 3] - g[i + 1]);
+      return trod >= JAM.pace * JAM.sure && Math.hypot(g[n - 2] - g[k], g[n - 1] - g[k + 1]) >= JAM.clear * trod;
+    }
     phaseOf(sq) {
       const b = this.b, u = sq.u;
       if (!live(u)) return "gone";
       if (u.state === "routing") return "flee";
       if (u.order?.kind === "withdraw" || u.gives || u.fellBack) return "fallback";
       if (sq.ran && u.state === "wavering") return "rally";
-      const moving = sq.speed > 0.6 && !!u.order;
+      const moving = !!u.order && sq.speed > (ON_THE_MOVE.has(sq.phase) ? 0.4 : 0.8);
       const near = this.nearestGap(u);
-      if (u.kind === "art") return moving ? "limbered" : "battery";
+      if (u.kind === "art") return moving || this.swept(sq) ? "limbered" : "battery";
       const hot = sq.harm > DR.pin.harm * this.pinScale(u) || b.t - sq.shelledAt < DR.pin.shelled;
       if (u.state === "wavering" && (u.engaged !== void 0 || hot)) return "pinned";
       if (hot && !moving && u.kind !== "arm") return this.byBook && u.engaged !== void 0 && u.state === "steady" ? "fight" : "pinned";
@@ -7248,6 +8153,22 @@
       if (P && P.phase === "guns" && P.role[u.id] === "main" && !u.taken && near < DR.ranges.column) return "startline";
       if (u.reserve === "held" && near > 250) return "rest";
       return near < DR.ranges.column || u.side === "def" ? "hold" : "rest";
+    }
+    /**
+     * A support team at work whose block goes on with no order: friends coming through it push it along with them, up to a
+     * hundred metres (sim.spread). Once its weapons stand well off their places in its line, its crews take them up and go
+     * with it, and set them up where it comes to rest. (Left at work, each made for the place it had been set up at while
+     * the block's ring drew it after the block, so its crew ran three steps and dropped on one knee twice a second.)
+     */
+    swept(sq) {
+      const u = sq.u;
+      if (!this.teamwork || u.team !== "mg" && u.team !== "mor" || u.order || sq.speed <= (sq.phase === "limbered" ? 0.4 : 0.8)) return false;
+      if (sq.phase === "limbered") return true;
+      return this.up(sq).some((g) => {
+        if (!CREWED.has(g.role)) return false;
+        const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
+        return Math.hypot(s[0] - g.x, s[1] - g.y) > DR.teamwork.lag;
+      });
     }
     /** How readily its men go to ground: raw troops sooner, veterans later. */
     pinScale(u) {
@@ -7608,9 +8529,43 @@
           this.freshNow.add(m);
           continue;
         }
-        (held2 ?? (held2 = [])).push([m, { pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry }]);
+        (held2 ?? (held2 = [])).push([m, whatHeIsAt(m)]);
       }
       return held2;
+    }
+    /**
+     * The men of a block who went to ground or got up a moment ago (BODY), and what each is at: put back to it where this
+     * look would have them up or down again at once (keepsTo). A block's looks come twice a second, and a man who dropped
+     * at one and was called on at the next threw himself down and was on his feet again within half a second, thousands of
+     * times a battle.
+     */
+    lately(sq) {
+      if (!isFoot2(sq.u) || sq.boarding !== void 0 || sq.hop !== void 0 || sq.phase === "flee") return null;
+      const t = this.b.t;
+      let list = null;
+      for (const m of sq.men) if (m.tallAt !== void 0 && m.fell === void 0 && !m.job && t - m.tallAt < (m.sank ? BODY.down : m.rose ? BODY.up : 0)) (list ?? (list = [])).push([m, whatHeIsAt(m)]);
+      return list;
+    }
+    keepsTo(sq, lately) {
+      if (sq.phase === "flee" || sq.phase === "gone" || sq.boarding !== void 0 || sq.hop !== void 0) return;
+      const t = this.b.t, hit = sq.phase === "pinned";
+      for (const [m, was] of lately) {
+        if (m.fell !== void 0 || m.job || CARRIED.has(m.pose) || (m.sank ? tallOf(m.pose) <= m.tall : hit || tallOf(m.pose) >= m.tall)) continue;
+        if (this.life && this.fresh(sq, m)) m.lagTo = t + 0.5;
+        Object.assign(m, was);
+      }
+    }
+    /** How high each man on foot is drawn now, since when, and whether he went down or got up to it (keepsTo). */
+    heights(sq) {
+      if (!isFoot2(sq.u)) return;
+      for (const m of sq.men) {
+        const h = tallOf(m.pose);
+        if (h === m.tall) continue;
+        m.sank = m.tall !== void 0 && h < m.tall && !CARRIED.has(m.pose);
+        m.rose = m.tall !== void 0 && h > m.tall && !CARRIED.has(m.pose);
+        m.tall = h;
+        m.tallAt = this.b.t;
+      }
     }
     /** Whether a man takes his block's phase up this think: its first, or (squad life) his own moment for it just come. */
     fresh(sq, m) {
@@ -7677,7 +8632,7 @@
       const [e0, e1] = gun ? P.gun : P.every, [f0, f1] = gun ? P.gunFor : P.for;
       const every = e0 + (e1 - e0) * roll(this.seed, u.id, m.n, 141), at = t + every * roll(this.seed, u.id, m.n, 142), win = Math.floor(at / every);
       const len = f0 + (f1 - f0) * roll(this.seed, u.id, m.n, win, 143), ph = at - win * every;
-      return ph < len ? t + (len - ph) : void 0;
+      return ph < len && len - ph > 0.8 ? t + (len - ph) : void 0;
     }
     /**
      * Squad life: no line on the move is dressed as on parade. Each man drifts a few paces ahead of and behind his place
@@ -7736,10 +8691,12 @@
       const u = sq.u, t = this.b.t;
       const was = sq.phase;
       let ph = this.phaseOf(sq);
+      if ((ph === "fight" && was === "bound" || ph === "bound" && was === "fight") && t - sq.since < 2) ph = was;
       let got = false;
       const hulls = sq.of !== void 0 && sq.veh.length > 0 && sq.veh.every((v) => DR.mech.armoured.includes(v.ml ?? ""));
       const cue = hulls ? this.b.hullThreat(u) : ph === "fight" || ph === "pinned" || ph === "hold" || ph === "startline" || this.nearestGap(u) < DR.ranges.debus || sq.harm > 0;
-      if (!sq.down && sq.slow >= MOUNT.downAfter && cue) {
+      const sure = u.kind === "mot" && (ph === "column" || ph === "deploy") && sq.harm <= 5e-4 ? MOUNT.held : 0;
+      if (!sq.down && this.slowed(sq) >= Math.max(MOUNT.downAfter, sure) && cue) {
         if (u.kind === "mot" || u.kind === "cav" && this.nearestGap(u) < DR.ranges.debus * 0.85) {
           got = sq.down = true;
           this.alight(sq);
@@ -7747,8 +8704,8 @@
       }
       if (sq.down && ph !== "gone" && (u.kind === "cav" || u.kind === "mot" && sq.veh.length)) {
         sq.close = sq.fast >= 1 ? true : sq.slow >= 3 ? false : sq.close;
-        if (sq.boarding === void 0 && sq.fast >= MOUNT.upAfter && sq.hop === void 0) this.mountUp(sq);
-        else if (sq.boarding !== void 0 && sq.slow >= MOUNT.stayAfter) {
+        if (sq.boarding === void 0 && sq.hop === void 0 && (sq.fast >= MOUNT.upAfter || sq.fast >= MOUNT.goneAfter && this.outrun(sq))) this.mountUp(sq);
+        else if (sq.boarding !== void 0 && this.slowed(sq) >= Math.max(MOUNT.stayAfter, sure)) {
           got = true;
           this.alight(sq);
         }
@@ -7829,6 +8786,27 @@
       for (const m of sq.men) if (m.fell === void 0 && !m.job && MOVING.has(m.pose) && Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) < 0.3) this.arrive(sq, m);
     }
     /**
+     * How long lorried infantry's block has gone slowly enough to get down (sq.slow), as its men see it: not at all while one
+     * of its lorries with men aboard, or on its way to them, is still far behind it, held up at a bridge or among houses: they
+     * ride up to it first. After MOUNT.await seconds they get down where they are.
+     */
+    slowed(sq) {
+      if (sq.u.kind !== "mot" || !sq.slow || sq.slow >= MOUNT.await) return sq.slow;
+      return sq.veh.some((v) => {
+        const [x, y] = this.leash(sq, [v.x, v.y], 0);
+        return Math.hypot(v.x - x, v.y - y) > MOUNT.off && sq.men.some((m) => this.stands(sq, m) && this.lorryOf(sq, m) === v);
+      }) ? 0 : sq.slow;
+    }
+    /** Whether a block has left its men on foot behind it: on the whole more than MOUNT.gone metres past its edge. */
+    outrun(sq) {
+      let n = 0, far = 0;
+      for (const m of sq.men) if (this.stands(sq, m)) {
+        n++;
+        far += Math.hypot(m.x - sq.u.x, m.y - sq.u.y);
+      }
+      return n > 0 && far / n > Math.hypot(sq.u.w, sq.u.d) / 2 + MOUNT.gone;
+    }
+    /**
      * He has reached his place: off his feet into the pose for it (no man runs on the spot). A rifleman with a target
      * fires from it, without one he kneels watching; a routing man crouches where he got to; a tank halts, a gun towed
      * into the line unhooks, a lorry parks.
@@ -7844,7 +8822,8 @@
       m.v = 0;
       const routed = m.pose === "flee" || this.life && sq.phase === "flee";
       if (m.pr) {
-        m.pose = routed ? "cower" : "wait";
+        const L2 = routed ? void 0 : this.leadOf(sq, m);
+        m.pose = routed ? "cower" : L2 && !(L2.v > 0 && MOVING.has(L2.pose)) ? this.besides(sq.u, L2, 1) : m.pose === "crawl" ? "hide" : "wait";
         return;
       }
       switch (m.role) {
@@ -7864,6 +8843,20 @@
           m.pose = routed ? "cower" : sq.phase === "battery" && !this.teamwork ? "deployed" : "wait";
           return;
         default: {
+          if (m.pose === "walk" && sq.phase === "fight" && m.role !== "officer" && m.aid === void 0 && !routed) {
+            m.aim = this.aimAt(m, this.threat(sq.u));
+            if (m.aim) {
+              m.pose = "fire_stand";
+              m.until = this.b.t + 0.6;
+              return;
+            }
+          }
+          if (!routed && m.dodged !== void 0 && this.b.t - m.dodged < DR.escort.clear.dodge && sq.harm < DR.pin.harm * 0.5) {
+            m.pose = "wait";
+            m.aim = void 0;
+            m.until = this.b.t + 0.5;
+            return;
+          }
           m.until = Math.max(m.until, this.b.t + 1.5);
           if (routed) {
             m.pose = "cower";
@@ -7877,7 +8870,7 @@
           if (!m.aim && m.role !== "officer" && (sq.phase === "fight" || sq.phase === "pinned")) m.aim = this.aimAt(m, this.threat(sq.u));
           if (m.aim && m.role !== "officer") m.pose = this.firePose(m);
           else {
-            m.pose = m.role === "mg" && sq.phase !== "fight" ? "hide" : "wait";
+            m.pose = m.role === "mg" && sq.phase !== "fight" || m.pose === "crawl" ? "hide" : "wait";
             if (this.life && (sq.phase === "hold" || sq.phase === "startline")) m.pose = this.watchPose(sq, m, this.nearestGap(sq.u), m.pose);
           }
         }
@@ -8024,18 +9017,19 @@
           m.hand = void 0;
         }
         const [oa, ol] = L2.role === "gun" ? GUN_CREW[i % GUN_CREW.length] : L2.role === "officer" ? [[-2.5, -1.2], [2.2, -2.2], [0.6, -4]][i % 3] : L2.role === "holder" ? [i % 2 ? 3 : -3, -1] : CREWED.has(L2.role) ? [i % 2 ? 2 : -2, -4 - 2.5 * Math.floor(i / 2)] : L2.role === "at" ? i ? [-1.5, -3] : [1.3, -0.6] : ((o) => [o[0], o[1] - 3 * Math.floor(i / 3)])([[-1.6, -0.6], [1.5, -3.5], [-2, -5.5]][i % 3]);
-        const moving = MOVING.has(L2.pose) && L2.v > 0;
-        const lw = Math.hypot(L2.spot[0] - L2.x, L2.spot[1] - L2.y), la = moving && lw > 0 ? Math.min(lw, L2.v * 0.75) / lw : 0;
+        const moving = MOVING.has(L2.pose) && L2.v > 0 && !L2.hp;
+        const lw = Math.hypot(L2.spot[0] - L2.x, L2.spot[1] - L2.y), [lx, ly] = this.wayOf(L2), la = moving ? Math.min(lw, L2.v * STEP2.ahead) : 0;
         const toSeat = moving && this.teamwork && CREWED.has(L2.role) && sq.phase === "battery";
-        const anchor = toSeat ? { x: L2.spot[0], y: L2.spot[1] } : moving ? { x: L2.x + (L2.spot[0] - L2.x) * la, y: L2.y + (L2.spot[1] - L2.y) * la } : L2;
+        const anchor = toSeat ? { x: L2.spot[0], y: L2.spot[1] } : moving ? { x: L2.x + lx * la, y: L2.y + ly * la } : L2;
         let lie = L2.face;
+        const [by2, side] = this.keptBy(L2, moving && lw > 2.5, i === 0);
         if (toSeat) {
           const te = this.aimOf(u);
           const dir = te ? null : this.threatDir(sq);
           lie = te ? bearing2(anchor.x, anchor.y, te.x, te.y) : Math.atan2(dir[0], dir[1]);
         }
         const carried = L2.pose === "mounted" || L2.pose === "ride" || L2.pose === "horses";
-        let p = this.leash(sq, toSeat ? toWorld(anchor, lie, ...this.post(sq, m, L2, i)) : toWorld(anchor, L2.face, oa, ol), -4);
+        let p = this.leash(sq, toSeat ? toWorld(anchor, lie, ...this.post(sq, m, L2, i)) : toWorld(anchor, by2, oa * side, ol), -4);
         if (room && !carried) {
           if (moving && !booked.has(L2)) {
             booked.add(L2);
@@ -8051,6 +9045,12 @@
         m.cover = L2.cover;
         m.until = t + 0.5;
         m.spot = p;
+        if (carried && sq.hop !== void 0 && !CARRIED.has(m.pose)) {
+          m.pose = "wait";
+          m.v = 0;
+          m.spot = [m.x, m.y];
+          continue;
+        }
         if (carried) {
           m.pose = L2.pose;
           m.v = L2.pose === "mounted" ? 0 : Math.min(14, Math.max(L2.v, d));
@@ -8079,11 +9079,17 @@
           continue;
         }
         if (moving) {
+          const had = m.pose;
           m.pose = L2.pose === "towed" ? "walk" : L2.pose;
-          m.v = Math.min(CATCH_UP, Math.max(L2.v, d / 1.2));
+          if (lw > L2.v * STEP2.ahead + 0.05) {
+            m.v = clamp2(d / STEP2.ahead, L2.v * STEP2.least, CATCH_UP);
+            m.spot = this.leash(sq, [p[0] + lx * L2.v * STEP2.on, p[1] + ly * L2.v * STEP2.on], -4);
+          } else m.v = Math.min(CATCH_UP, Math.max(L2.v, d / 1.2));
+          if (m.pose === "crawl" && m.v > (had === "creep" ? 1.4 : 1.8)) m.pose = m.v > (had === "advance" ? 2.2 : 2.8) ? "advance" : "creep";
+          else if (m.pose === "creep" && m.v > (had === "advance" ? 2.2 : 3)) m.pose = "advance";
           continue;
         }
-        const still = L2.hidden && (L2.role === "gun" || CREWED.has(L2.role)) || L2.pose === "cower" ? "cower" : L2.role === "gun" ? L2.pose === "fire" ? "fire" : i === 0 && u.engaged === void 0 ? "idle" : "wait" : L2.role === "sniper" ? "observe" : L2.pose === "lmg_burst" || L2.pose === "fire_prone" || L2.pose === "hide" ? "hide" : L2.pose === "idle" && L2.role === "officer" ? "wait" : L2.pose === "idle" ? "idle" : "wait";
+        const still = this.besides(u, L2, i);
         if (d > 0.45) {
           const far = d > 8;
           m.pose = far ? "run" : still === "hide" || still === "cower" ? "crawl" : "creep";
@@ -8094,6 +9100,43 @@
         }
       }
     }
+    /** The pose of one who keeps by a man (the i-th of them) while that man stays where he is. */
+    besides(u, L2, i) {
+      if (L2.hp) return "hide";
+      const gun = L2.role === "gun" || CREWED.has(L2.role);
+      if (L2.hidden && gun || L2.pose === "cower") return "cower";
+      if (L2.role === "gun") return L2.pose === "fire" ? "fire" : i === 0 && u.engaged === void 0 ? "idle" : "wait";
+      if (L2.role === "sniper") return "observe";
+      if (L2.pose === "lmg_burst" || L2.pose === "fire_prone" || L2.pose === "hide") return "hide";
+      return L2.pose === "idle" && L2.role !== "officer" ? "idle" : "wait";
+    }
+    /** The way one goes, a step of 1: to the next point of his way round (Man.bend) where he is on one, else straight to his spot. */
+    wayOf(m) {
+      const near = !m.bend || !farther(m.bend[0] - m.x, m.bend[1] - m.y, 0.5), [tx, ty] = near ? m.spot : m.bend;
+      const dx = tx - m.x, dy = ty - m.y, d = Math.hypot(dx, dy);
+      return d > 1e-6 ? [dx / d, dy / d] : [0, 0];
+    }
+    /**
+     * How the men who keep by one stand by him (pairs): the way their places are laid out from, and which side of him they
+     * lie. While he goes (more than a hop), his way; while he stays, the way he settled on, whatever way he looks round, till he has turned
+     * well off it and stays so: laid out from his face at each look, his men went round him with it, a step every half
+     * second. An officer who turns about keeps his runners on the side of the field they are on. At a gun, the way her
+     * trails lie: laid afresh for each round, a few degrees over and back, she does not send her crew half a metre over
+     * and back with her.
+     */
+    keptBy(L2, going, look) {
+      const K = L2.kept ?? (L2.kept = [L2.face, 1, L2.face]);
+      if (look) {
+        const gun = L2.role === "gun" || CREWED.has(L2.role);
+        const way = going && !gun ? Math.atan2(...this.wayOf(L2)) : L2.face, off = Math.abs(wrap(way - K[0]));
+        if (going || off > (gun ? 0.2 : 0.7) && Math.abs(wrap(L2.face - K[2])) < 0.1) {
+          if (L2.role === "officer" && off > Math.PI / 2) K[1] = K[1] === 1 ? -1 : 1;
+          K[0] = gun && !going && off < 0.6 ? wrap(way - Math.sign(wrap(way - K[0])) * 0.2) : way;
+        }
+        K[2] = L2.face;
+      }
+      return [K[0], K[1]];
+    }
     /**
      * Room between the men of a section block (SPACE): the key men's and the rest's places (all but those who keep by a
      * weapon or an officer, whom pairs places after), each kept clear of the places of those before him (key men first,
@@ -8103,33 +9146,69 @@
      */
     space(sq) {
       if (sq.tier < 1) return void 0;
-      const M = this.memo(sq), t = this.b.t, room = /* @__PURE__ */ new Map();
+      const M = this.memo(sq), t = this.b.t, ways = /* @__PURE__ */ new Map(), room = this.others(sq, ways);
       const order = [...M.up].sort((a, c) => (a.j === void 0 ? 0 : 1) - (c.j === void 0 ? 0 : 1) || (a.sec ?? a.k) - (c.sec ?? c.k) || (a.j ?? 0) - (c.j ?? 0));
       for (const m of order) {
         if (VEHICLE.has(m.role) || CARRIED.has(m.pose) || sq.boarding !== void 0) continue;
         const going = MOVING.has(m.pose) && m.v > 0, at = going ? m.spot : [m.x, m.y];
         const tw = this.teamwork && !going && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t;
-        const p = planted ? at : this.leash(sq, this.clear(room, sq, m, at), -4);
+        const p = planted ? at : this.clear(room, sq, m, this.leash(sq, at, -4));
         if (Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.05) {
           m.spot = p;
           if (!going) {
             const low = m.pose === "fire_prone" || m.pose === "hide" || m.pose === "cower" || m.pose === "lmg_burst" || m.pose === "observe";
-            m.pose = low ? "crawl" : "creep";
-            m.v = low ? 1.2 : 2;
+            m.pose = low ? "crawl" : tallOf(m.pose) === 2 ? "walk" : "creep";
+            m.v = low ? 1.2 : m.pose === "walk" ? 1.4 : 2;
             m.until = t + 1;
             m.aim = void 0;
           }
         }
         this.bookRoom(room, m, p);
+        if (going) {
+          if (this.within(ways, m)) m.v *= 0.85;
+          this.bookRoom(ways, m, [m.x, m.y]);
+        }
+      }
+      return room;
+    }
+    /** Whether a man stands in one of those booked in a room. */
+    within(room, m) {
+      const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) if (q.m !== m && nearer(q.x - m.x, q.y - m.y, 0.65)) return true;
+      return false;
+    }
+    /**
+     * The room as it stands before a block's own men are placed: the men of the blocks of its side beside it or among it,
+     * and their batteries' spotters, each where he is or is going. (Two blocks drawn up over each other had men lie in one
+     * another for as long as both kept still, and their runners run in step inside each other.) In 'ways', where those on
+     * their way are now, of the blocks before it in the list.
+     */
+    others(sq, ways) {
+      const room = /* @__PURE__ */ new Map(), u = sq.u, r = Math.hypot(u.w, u.d) / 2 + 10;
+      for (const o of this.squads.values()) {
+        if (o === sq || o.u.side !== u.side || !live(o.u)) continue;
+        if (o.fo) {
+          for (const m of o.fo) if (nearer(m.spot[0] - u.x, m.spot[1] - u.y, r)) this.bookRoom(room, m, m.spot);
+        }
+        if (o.tier < 1 || o.boarding !== void 0 || !nearer(o.u.x - u.x, o.u.y - u.y, r + Math.hypot(o.u.w, o.u.d) / 2)) continue;
+        for (const m of this.memo(o).stand) {
+          if (VEHICLE.has(m.role) || CARRIED.has(m.pose)) continue;
+          const going = m.v > 0 && MOVING.has(m.pose), at = going ? m.spot : [m.x, m.y];
+          if (nearer(at[0] - u.x, at[1] - u.y, r)) this.bookRoom(room, m, at);
+          if (going && o.u.id < u.id && nearer(m.x - u.x, m.y - u.y, r)) this.bookRoom(ways, m, [m.x, m.y]);
+        }
       }
       return room;
     }
     /**
-     * The nearest place to p clear of every man booked in the room (SPACE): p itself, or the first free of the points on
-     * rings round it (0.8 to 4 m out, nearest first, from a turn of his own); in a crowd beyond that, p.
+     * The nearest place to p clear of every man booked in the room (SPACE), and of the vehicles that stand: p itself, or the first free of the points on
+     * rings round it (0.8 to 4 m out, nearest first, from a turn of his own) within the block's ring; in a crowd beyond
+     * that, p. (Brought back onto the ring after, men at its edge all came to lie on one line, in each other.)
      */
     clear(room, sq, m, p) {
+      const hulls = !!this.houses && this.clearsHulls(sq, m);
       const free = (x, y) => {
+        if (hulls && this.inHull(x, y)) return false;
         const cx = Math.floor(x / SPACE.cell), cy = Math.floor(y / SPACE.cell);
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
           const min = m.role === "crew" && q.m.role === "crew" && (m.sec ?? m.k) === (q.m.sec ?? q.m.k) ? SPACE.crew : m.cj === "two" && CREWED.has(q.m.role) && (m.sec ?? m.k) === q.m.k ? DR.teamwork.seat.near : m.hand && (m.sec ?? m.k) === (q.m.sec ?? q.m.k) && (q.m.cj === "two" || CREWED.has(q.m.role)) ? DR.teamwork.seat.near : q.m.fell !== void 0 ? DR.teamwork.seat.near : SPACE.men;
@@ -8143,7 +9222,10 @@
         const n = Math.max(8, Math.round(r * 6));
         for (let i = 0; i < n; i++) {
           const a = a0 + i * 2 * Math.PI / n, x = p[0] + Math.sin(a) * r, y = p[1] + Math.cos(a) * r;
-          if (free(x, y)) return [x, y];
+          if (free(x, y)) {
+            const q = [x, y];
+            if (this.leash(sq, q, -4) === q) return q;
+          }
         }
       }
       return p;
@@ -8250,6 +9332,10 @@
       }
       const span2 = rings[rings.length - 1] + sep + 1;
       const near = mates.filter((o) => o !== m && o.fell === void 0 && !o.pr && Math.abs(o.spot[0] - p[0]) < span2 && Math.abs(o.spot[1] - p[1]) < span2);
+      const hulks = [], off = VEHICLE.has(m.role) ? this.hullOf(sq, m)[0] : 0;
+      if (off) {
+        for (const q of this.squads.values()) for (const o of q.men) if (o.fell !== void 0 && (o.role === "tank" || o.role === "lorry") && Math.abs(o.x - p[0]) < span2 && Math.abs(o.y - p[1]) < span2) hulks.push(o);
+      }
       let best = { x: p[0], y: p[1], kind: "none", v: -Infinity };
       for (const [cx0, cy0] of cand) {
         const cx = clamp2(cx0, 3, f.w - 3), cy = clamp2(cy0, 3, f.h - 3);
@@ -8261,6 +9347,7 @@
         let s = c.v - (settle ? 8e-3 : 0.015) * Math.hypot(cx - p[0], cy - p[1]);
         if (!(s > best.v)) continue;
         for (const o of near) if (nearer(o.spot[0] - cx, o.spot[1] - cy, sep)) s -= 0.3;
+        if (hulks.some((o) => nearer(o.x - cx, o.y - cy, off))) s -= 2;
         if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
       }
       if (best.v === -Infinity) best = { x: clamp2(p[0], 3, f.w - 3), y: clamp2(p[1], 3, f.h - 3), kind: "none", v: 0 };
@@ -8375,6 +9462,44 @@
       const nl = Math.hypot(nx, ny) || 1, to = [clamp2(bx + nx / nl * r, 1, this.b.field.w - 1), clamp2(by2 + ny / nl * r, 1, this.b.field.h - 1)];
       if (still) this.settle1(m, to);
       else m.spot = to;
+    }
+    /**
+     * On foot along a hedge: beside it, not down the middle of its bank, where he had to climb at every step (HEDGE_WALK).
+     * His way there, as a heading; undefined where no hedge is by him, he is at a gate or a gap in it, he makes across it, or
+     * his place is a few steps off.
+     */
+    byHedge(m, dx, dy, d) {
+      const H = HEDGE_WALK, was = m.beside;
+      if (was) m.beside = void 0;
+      if (d < H.last || !this.b.onHedge(m.x, m.y)) return void 0;
+      const g = this.bankSegs();
+      if (!g) return void 0;
+      const c0 = Math.floor(m.x / 25), r0 = Math.floor(m.y / 25);
+      let best = H.off, at, corner = false;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [ax, ay, bx, by2] of g.get((c0 + i) * 4096 + r0 + j) ?? NOBODY) {
+        const ex = bx - ax, ey = by2 - ay, l = Math.hypot(ex, ey), k = l > 0 ? clamp2(((m.x - ax) * ex + (m.y - ay) * ey) / (l * l), 0, 1) : 0;
+        const qx2 = ax + ex * k, qy2 = ay + ey * k, off = Math.hypot(m.x - qx2, m.y - qy2);
+        if (off >= H.off || l < 0.1) continue;
+        if (at && Math.abs((at[2] * ex + at[3] * ey) / l) < H.bend) corner = true;
+        if (off < best) {
+          best = off;
+          at = [qx2, qy2, ex / l, ey / l];
+        }
+      }
+      if (!at || corner || this.b.climbAt(at[0], at[1], this.trodden) >= 1) return void 0;
+      const [qx, qy, hx, hy] = at;
+      let side = (m.x - qx) * -hy + (m.y - qy) * hx;
+      if (Math.abs(side) < 0.05) side = dx * -hy + dy * hx;
+      const nx = side < 0 ? hy : -hy, ny = side < 0 ? -hx : hx, out = (dx * nx + dy * ny) / d, want = Math.min(H.most, H.off - best);
+      if (Math.abs(out) > (was ? H.across[1] : H.across[0])) return void 0;
+      m.beside = true;
+      if (out >= want) return void 0;
+      const on = dx * hx + dy * hy < 0 ? -1 : 1, go = Math.sqrt(1 - want * want) * on, wx = hx * go + nx * want, wy = hy * go + ny * want;
+      if (this.houses) {
+        const x = m.x + wx, y = m.y + wy, clear = this.houses.out(x, y, girthOf(m).r, false);
+        if (!clear || clear[0] !== x || clear[1] !== y || this.inHull(x, y)) return void 0;
+      }
+      return Math.atan2(wx, wy);
     }
     /** A vehicle standing where she cannot stand (a bank, the river) eases off it, a little each step, her place with her. */
     settle1(m, to) {
@@ -8591,18 +9716,20 @@
     /** Who is in each lane of each deck and how far the last of them has got, and who still waits for it (each step, before anyone moves). */
     deckBook() {
       const F = this.ford, t = this.b.t, N = DR.ways.deck;
-      const wrecks = [];
+      const still = [];
       if (this.hullGrid) {
-        for (const cell of this.hullGrid.values()) for (const h of cell) if (h.fixed) wrecks.push(h);
+        for (const cell of this.hullGrid.values()) for (const h of cell) if (h.fixed || h.m.v === 0 && !MOVING.has(h.m.pose) && !h.m.lined && !h.m.deck) still.push(h);
       }
       F.runs.forEach((R, k) => {
         var _a;
         const w = R.half / 2, B = this.blocks[k] = [];
-        for (const h of wrecks) {
+        const stand = [];
+        for (const h of still) {
           const [s, v] = F.along(k, 1, h.m.x, h.m.y);
-          if (s < -60 || s > R.len + 60 || Math.abs(v) > 30) continue;
+          if (s < -100 || s > R.len + 100 || Math.abs(v) > 30) continue;
           const f = this.hullFace(h.m), c = Math.abs(Math.sin(f) * R.ux + Math.cos(f) * R.uy), q = Math.abs(Math.cos(f) * R.ux - Math.sin(f) * R.uy);
-          B.push({ s, v, rs: c * h.l + q * h.w, rv: q * h.l + c * h.w });
+          stand.push({ s, v, rs: c * h.l + q * h.w, rv: q * h.l + c * h.w });
+          if (h.fixed) B.push(stand[stand.length - 1]);
         }
         this.narrow[k] = B.some((b) => Math.abs(b.v) < R.half + b.rv && b.s > N.lead - b.rs && b.s < R.len - N.lead + b.rs);
         (_a = this.lanes)[k] ?? (_a[k] = (R.half >= DR.ways.deck.two ? [w, -w] : [0]).map((off) => ({ off, on: [0, 0], last: [Infinity, Infinity] })));
@@ -8610,7 +9737,7 @@
           L2.on = [0, 0];
           L2.last = [Infinity, Infinity];
         }
-        for (const e of [2 * k, 2 * k + 1]) this.crossings[e] = (this.crossings[e] ?? []).filter((q) => q.m.fell === void 0 && !q.m.deck && t - q.seen < 1);
+        for (const dir of [1, -1]) this.lineUp(k, dir, stand);
       });
       for (const sq of this.squads.values()) for (const list of [sq.men, sq.veh]) for (const m of list) {
         if (!m.deck || m.fell !== void 0 || !(live(sq.u) || this.leavingNow(m))) continue;
@@ -8619,6 +9746,32 @@
         L2.last[e] = Math.min(L2.last[e], F.along(k, dir, m.x, m.y)[0]);
         m.late = true;
       }
+    }
+    /** The line at one end of a deck (BridgeLine), each step: who is gone from it, where the rest are, and everyone's place. */
+    lineUp(k, dir, stand) {
+      var _a;
+      const F = this.ford, t = this.b.t, N = DR.ways.deck, e = 2 * k + (dir > 0 ? 0 : 1), R = F.runs[k], f = this.b.field;
+      const L2 = (_a = this.crossings)[e] ?? (_a[e] = new BridgeLine(N.line, (s, v) => {
+        const [x, y] = F.at(k, dir, s, v);
+        if (x < 4 || y < 4 || x > f.w - 4 || y > f.h - 4 || F.wet(x, y)) return true;
+        if (this.trunks?.off(x, y, Math.atan2(R.ux, R.uy), 0.5, 1.9, DR.trunks.tracks, 1)) return true;
+        const o = this.houses?.out(x, y, 2, true);
+        return !!this.houses && (!o || o[0] !== x || o[1] !== y);
+      }));
+      for (let i = L2.all.length - 1; i >= 0; i--) {
+        const q = L2.all[i], m = q.m;
+        if (m.fell === void 0 && !m.deck && t - q.seen < 1) {
+          [q.s, q.v] = F.along(k, dir, m.x, m.y);
+          q.still = (m.went ?? 0) < 1 ? q.still ?? t : void 0;
+          continue;
+        }
+        if (!m.deck) {
+          m.lined = void 0;
+          m.road1 = void 0;
+        }
+        L2.all.splice(i, 1);
+      }
+      if (L2.all.length) L2.arrange(t, dir > 0 ? stand : stand.map((b) => ({ s: R.len - b.s, v: -b.v, rs: b.rs, rv: b.rv })));
     }
     /**
      * How far to the right of a deck's middle a vehicle on her way over it keeps, and how far along the run she has to be
@@ -8672,87 +9825,66 @@
       return F.at(k, dir, Math.abs(v - off) > 1 ? Math.min(to, by2) : to, off);
     }
     /**
-     * A vehicle come to deck k's near end takes her place in the line for it: three files to the right of the way onto it,
-     * clear of those coming off it, tanks in the first two, the rest in the third, each behind those who came before her.
-     * Undefined when it is her turn and she is on her way over it: she heads a file and is up to it, nobody who heads
-     * another has waited longer (a tank counts DR.ways.deck.tank seconds more), and there is a lane for her with nobody
-     * coming the other way and the one before her well on. On a deck of two lanes that is the right one, and the left too
-     * while nobody waits at the far end; one of a single lane goes by turns, DR.ways.deck.turn seconds to each end while
-     * others wait at the other. Else her place in the file, or where she stands once she is up to it.
+     * A vehicle come to deck k's near end takes her place in the line for it (BridgeLine): in a file along the road, into it
+     * from behind. Undefined when it is her turn and she is on her way over it: she heads a file and is up to it, nobody who
+     * heads another and would take the same lane has waited longer (a tank counts DR.ways.deck.tank seconds more), and there
+     * is a lane for her with nobody coming the other way and the one before her well on. On a deck of two lanes those on
+     * the right of the road take the right one, and the left too while nobody waits at the far end nor to the left of the
+     * road; those on the left the left one, while nobody waits at the far end. One of a single lane goes by turns,
+     * DR.ways.deck.turn seconds to each end while others wait at the other. Else the point she makes for, or where she stands.
      */
     inLine(sq, m, k, dir) {
       const F = this.ford, N = DR.ways.deck, t = this.b.t, e = dir > 0 ? 0 : 1, line = this.crossings[2 * k + e], far = this.crossings[2 * k + 1 - e], lanes = this.lanes[k];
-      const tank = m.role === "tank", files = N.files;
-      let me = line.find((q) => q.m === m);
+      const tank = m.role === "tank", theirs = far.all.some((q) => far.ready(q, t));
+      let me = line.all.find((q) => q.m === m);
       if (!me) {
-        const [x, y] = F.at(k, dir, 0);
-        if (Math.hypot(x - m.x, y - m.y) > 60 + 3.5 * line.length) return F.at(k, dir, -N.up - 4 * line.length, files[tank ? 0 : 2]);
-        const n = (f) => line.reduce((a, q) => a + (q.file === f ? 1 : 0), 0), file = tank ? n(1) < n(0) ? 1 : 0 : 2;
+        const [s, v] = F.along(k, dir, m.x, m.y), [L2, W] = this.hullOf(sq, m), both = !far.all.length && lanes.every((q) => q.on[1 - e] === 0);
+        const file = line.pick(tank, s, v, L2 / 2, W / 2, both);
+        if (Math.hypot(s, v) > 60 + 3.5 * line.all.length) return this.dryAt(k, dir, -N.up - 10 - 4 * line.all.length, N.line.files[file], m);
         const tows = m.role === "lorry" && sq.men.some((g) => g.role === "gun" && !g.ml && g.pose === "towed" && g.fell === void 0 && this.tractorOf(sq, g) === m);
-        line.push(me = { m, file, tank, since: t, seen: t, long: this.hullOf(sq, m)[0] + N.gap + (tows ? 6 : 0), back: N.up });
+        me = line.join(m, file, tank, t, L2 + N.line.gap + (tows ? 6 : 0), L2 / 2, W / 2, s, v);
       }
       me.seen = t;
       m.lined = m.late = true;
-      const [s, v] = F.along(k, dir, m.x, m.y), off = files[me.file], [L2, W] = this.hullOf(sq, m), R = F.runs[k];
-      let back = N.up, head = true;
-      const clear = () => {
-        for (let any = true, n = 0; any && n < 9; n++) {
-          any = false;
-          for (const b of this.blocks[k]) {
-            const bs = dir > 0 ? b.s : R.len - b.s, r = b.rs + L2 / 2 + N.past;
-            if (Math.abs(b.v * dir - off) < b.rv + W / 2 + N.past && Math.abs(bs + back) < r - 1e-6) {
-              back = r - bs;
-              any = true;
-            }
-          }
-        }
-      };
-      clear();
-      for (const q of line) {
-        if (q === me) break;
-        if (q.file === me.file) {
-          back += q.long;
-          head = false;
-          clear();
-        }
-      }
-      me.back = back;
-      const up = (q, way = dir) => {
-        const [a, w] = F.along(k, way, q.m.x, q.m.y);
-        return a > -q.back - 8 && a < 6 && Math.abs(w - files[q.file]) < 12;
-      };
-      if (head && up(me)) {
-        const due = (q) => q.since - (q.tank ? N.tank : 0), seen = /* @__PURE__ */ new Set([me.file]);
-        let first = true;
-        for (const q of line) {
-          if (seen.has(q.file)) continue;
-          seen.add(q.file);
-          if (up(q) && due(q) < due(me)) {
-            first = false;
-            break;
-          }
-        }
-        const room = (l2) => lanes[l2].on[1 - e] === 0 && lanes.every((q, i) => q.last[e] > (i === l2 ? N.go : N.abreast)), theirs = far.some((q) => up(q, -dir));
-        let l = -1;
-        if (lanes.length > 1 && !this.narrow[k]) l = room(e) ? e : !theirs && room(1 - e) ? 1 - e : -1;
-        else {
+      if (line.ready(me, t)) {
+        const ready = (q) => t - q.seen < 0.3 && line.ready(q, t), left = (q) => N.line.files[q.file] < 0;
+        const due = (q) => q.since - (q.tank ? N.tank : 0), one = lanes.length < 2 || this.narrow[k], lefts = line.all.some((q) => left(q) && ready(q));
+        const may = (q) => one ? [lanes.length > 1 ? e : 0] : left(q) ? theirs ? [e] : [1 - e] : theirs || lefts ? [e] : [e, 1 - e];
+        const by2 = me.s > -N.lead && Math.abs(me.v) < F.runs[k].half + 2;
+        const room = (l2) => lanes[l2].on[1 - e] === 0 && (by2 || lanes.every((q, i) => q.last[e] > (i === l2 ? Math.min(N.go, me.s + 9) : N.abreast)));
+        let l = may(me).find((q) => room(q)) ?? -1;
+        if (l >= 0 && !by2 && line.all.some((q) => q !== me && q.file !== me.file && may(q).includes(l) && ready(q) && due(q) < due(me))) l = -1;
+        if (l >= 0 && one) {
           const own = this.turnsAt[k] ?? (this.turnsAt[k] = [dir, t]), ours = own[0] === dir;
-          if (lanes.every((_, i) => room(i)) && !(theirs && t - own[1] > N.turn === ours)) {
-            l = lanes.length > 1 ? e : 0;
-            if (first && !ours) this.turnsAt[k] = [dir, t];
-          }
+          if (!lanes.every((_, i) => room(i)) || theirs && t - own[1] > N.turn === ours) l = -1;
+          else if (!ours) this.turnsAt[k] = [dir, t];
         }
-        if (first && l >= 0) {
-          line.splice(line.indexOf(me), 1);
+        if (l >= 0) {
+          line.all.splice(line.all.indexOf(me), 1);
           lanes[l].on[e]++;
-          lanes[l].last[e] = s;
+          lanes[l].last[e] = F.along(k, dir, m.x, m.y)[0];
           m.deck = [k, dir, l];
           m.lined = void 0;
+          m.road1 = void 0;
           return void 0;
         }
       }
-      if (s > -back - 2.5 && s < -back + 4 && Math.abs(v - off) < 3) return [m.x, m.y];
-      return F.at(k, dir, -back, off);
+      const to = line.next(me);
+      if (to) {
+        m.road1 = void 0;
+        return this.dryAt(k, dir, to[0], to[1], m, -me.back, N.line.files[me.file]);
+      }
+      m.road1 = me.in ? Math.atan2(F.runs[k].ux * dir, F.runs[k].uy * dir) : void 0;
+      return [m.x, m.y];
+    }
+    /** A point of the way into the line before deck k: itself, or where that is in the river her place, or else where she is. */
+    dryAt(k, dir, s, v, m, ps = s, pv = v) {
+      const F = this.ford, f = this.b.field;
+      for (const [a, b] of [[s, v], [ps, pv]]) {
+        const p = F.at(k, dir, a, b);
+        if (p[0] > 2 && p[1] > 2 && p[0] < f.w - 2 && p[1] < f.h - 2 && F.clear(m.x, m.y, p[0], p[1])) return p;
+      }
+      return [m.x, m.y];
     }
     /**
      * Where a vehicle makes for next where the river is on her way (Ford.way): round it to a deck's near end, there in line
@@ -8897,7 +10029,8 @@
         m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
       }
       while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length || this.b.lanes.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
-        m.via.shift();
+        const by2 = m.via.shift();
+        if (veh) m.mouth = by2;
         if (!m.via.length) {
           m.viaAt = [m.x, m.y];
           m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
@@ -8915,7 +10048,7 @@
         m.via = this.gateFor(sq, m, true);
       }
       while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < DR.ways.reach[0]) {
-        m.via.shift();
+        m.mouth = m.via.shift();
         if (!m.via.length) {
           m.gapAt = [m.x, m.y];
           m.via = this.gateFor(sq, m, true);
@@ -8936,7 +10069,7 @@
       if (!this.trodden.some((g) => Math.abs(g.x - k.x) < 2 && Math.abs(g.y - k.y) < 2)) this.trodden.push({ x: k.x, y: k.y, width: LAND.crossing.width });
     }
     gateFor(sq, m, veh = false) {
-      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, veh);
+      const long = veh ? this.hullOf(sq, m)[0] / 2 : 0, g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, long);
       if (!g) return void 0;
       const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
       if (Math.hypot(lx - g.x, ly - g.y) > 0.5) return void 0;
@@ -8951,17 +10084,19 @@
         nx = -nx;
         ny = -ny;
       }
-      const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = veh ? 0 : (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = veh ? this.hullOf(sq, m)[0] / 2 + 3 : 1.5;
+      const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = veh ? 0 : (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = veh ? long + 3 : 1.5;
       const cx = g.x + hx * o, cy = g.y + hy * o, at = (m.x - g.x) * nx + (m.y - g.y) * ny;
       const inGap = Math.abs((m.x - cx) * hx + (m.y - cy) * hy) <= half + 0.5;
       const way = [];
+      const mouth = [cx - nx * S, cy - ny * S];
+      if (veh && !inGap && m.mouth && !farther(m.mouth[0] - mouth[0], m.mouth[1] - mouth[1], 0.5) && at > -S - DR.ways.reach[1] && at < S - 0.3 && Math.abs((m.x - cx) * hx + (m.y - cy) * hy) <= half + DR.ways.reach[1]) return [[cx + nx * S, cy + ny * S]];
       if (veh && !inGap && at < -S - DR.ways.lead + 1) way.push([cx - nx * (S + DR.ways.lead), cy - ny * (S + DR.ways.lead)]);
-      if (!inGap || at < -S + 0.3) way.push([cx - nx * S, cy - ny * S]);
+      if (!inGap || at < -S + 0.3) way.push(mouth);
       if (!inGap || at < S - 0.3) way.push([cx + nx * S, cy + ny * S]);
       return way.length ? way : void 0;
     }
     leash(sq, p, extra = 0) {
-      const u = sq.u, m = (sq.phase === "flee" ? 70 : 45) + extra;
+      const u = sq.u, m = (sq.phase === "flee" ? 70 : RING) + extra;
       if (!sq.ax || sq.ax[0] !== u.face) {
         const [rx0, ry0] = right(u.face), [fx0, fy0] = fwd(u.face);
         sq.ax = [u.face, rx0, ry0, fx0, fy0];
@@ -8972,11 +10107,19 @@
       return a === a0 && l === l0 ? p : [u.x + a * rx + l * fx, u.y + a * ry + l * fy];
     }
     /**
+     * The way a block's vehicles go: the ground it made over the last few seconds (MOUNT.span). Its way of the moment
+     * swings by ten degrees and back at every look as it wheels or is shoved, and a lorry that steers for a point a second
+     * ahead along that wove from side to side down the road.
+     */
+    bearing(sq) {
+      return sq.net > 0.5 ? Math.atan2(sq.wx, sq.wy) : sq.heading;
+    }
+    /**
      * Keeps a man (a tank, a lorry) at a place that moves with his block: he heads a little ahead of it, so he keeps its
      * pace and never stops short; one left behind closes up faster. When the block halts he reaches it and settles.
      */
     follow(sq, m, s, pose, mul = 1, pace = sq.speed, slack = 0) {
-      const v = pace, on = v > 0.4, [hx, hy] = fwd(sq.heading);
+      const v = pace, on = v > 0.4, [hx, hy] = fwd(VEHICLE.has(m.role) ? this.bearing(sq) : sq.heading);
       if (!on && this.trunks && VEHICLE.has(m.role)) s = this.stand(sq, m, s);
       const off = Math.hypot(s[0] - m.x, s[1] - m.y), behind = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
       const lead = on ? v * 1.5 + clamp2(-behind, 0, 10) : 0;
@@ -8988,7 +10131,9 @@
       if (ahead2 && jog > 0) m.spot = [m.x + hx * (jog * 1.5 + 3), m.y + hy * (jog * 1.5 + 3)];
       const own = this.ownpace && on && !ahead2 && !VEHICLE.has(m.role) && !CREWED.has(m.role) && !CARRIED.has(pose) && !m.pr;
       m.v = own ? v * this.paceOf(sq, m, behind, mul) : on ? ahead2 ? jog : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1) : off > 1 ? 2.5 : 0;
-      m.pose = pose === "walk" && m.v > 2.5 ? "run" : pose === "creep" && m.v > 2.8 ? "advance" : pose === "crawl" && m.v > 1.6 ? "creep" : pose;
+      const was = m.pose;
+      m.pose = pose === "walk" && m.v > (was === "run" ? 2 : 2.8) ? "run" : pose === "creep" && m.v > (was === "advance" ? 2.2 : 3) ? "advance" : pose === "crawl" && m.v > (was === "creep" ? 1.4 : 1.8) ? "creep" : pose;
+      if (!on && m.role === "lorry") m.v = clamp2(off / 6, m.v, 10);
       m.v = Math.min(m.v, m.role === "tank" ? tankTop(sq) : m.role === "lorry" || m.role === "gun" ? 16 : pose === "ride" ? 14 : CATCH_UP);
       if (m.v === 0) {
         m.spot = [m.x, m.y];
@@ -9018,13 +10163,20 @@
     /** Sends a man to a place near p (the best shelter there unless 'open'), at a pace, in a pose. */
     go(sq, m, p, pose, pace, until, dir, reach) {
       p = this.leash(sq, p, -4);
-      const best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
+      const low = tallOf(m.pose) === 0, best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
       m.spot = [best.x, best.y];
       m.cover = best.kind;
       m.slotAt = p;
       m.pose = pose;
       m.v = pace;
       m.until = until;
+      if (VEHICLE.has(m.role) || pose === "crawl") return;
+      const d = Math.hypot(best.x - m.x, best.y - m.y);
+      if (low && d < BODY.crawl) {
+        m.pose = "crawl";
+        m.v = BODY.pace;
+        m.until = Math.max(until, this.b.t + d / BODY.pace + 0.5);
+      } else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
     }
     /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
     firePose(m) {
@@ -9099,6 +10251,26 @@
       }
     }
     /**
+     * The way the men's line faces as it comes on (advance). The rules wheel a block toward wherever it marches, in a
+     * second or two: where it went round a wood or along the front, every man's place swung round with it, both ends of a
+     * line a hundred metres long cut across its middle, and it came on as a crowd with its back half to the enemy. The line
+     * comes round no faster than the men at its ends can walk it (LINE_FRONT.pace), and in sight of an enemy it keeps its front
+     * to within LINE_FRONT.side of him, whichever way it goes.
+     */
+    fronts(sq) {
+      const u = sq.u, on = sq.phase === "deploy" || sq.phase === "bound";
+      let to = u.face;
+      if (on) {
+        const e = this.threat(u);
+        if (e && this.b.gap(u, e) < DR.ranges.column) {
+          const at = Math.atan2(e.x - u.x, e.y - u.y);
+          to = at + clamp2(wrap(u.face - at), -LINE_FRONT.side, LINE_FRONT.side);
+        }
+      }
+      const was = sq.front ?? u.face, step = (on ? LINE_FRONT.pace : LINE_FRONT.halted) / Math.max(10, u.w / 2) * DT;
+      sq.front = wrap(was + clamp2(wrap(to - was), -step, step));
+    }
+    /**
      * On the march toward the enemy, in open order across the block's front. Within striking range or under fire it goes
      * by fire and movement: where the block itself goes slowly, the two teams leapfrog, one rushing to the next cover while
      * the other lies firing; where it goes fast, all advance at the crouch and a rolling few drop to fire a moment, then
@@ -9114,6 +10286,7 @@
       const vLeap = book ? CATCH_UP * 0.85 * bk.rush / bk.cyc : 4.7 * N.rush / (N.rush + N.halt);
       sq.leap = sq.leap ? v < vLeap * 1.1 : v < vLeap * 0.9;
       const dbl = u.order?.kind === "move" && !!u.order.run;
+      const pushed = sq.pushed = under && !dbl && Math.cos(h - u.face) < (sq.pushed ? 0.2 : -0.2);
       for (const m of this.up(sq)) {
         let [a, l] = this.slot(sq, m, "line");
         if (this.life && !VEHICLE.has(m.role) && !CREWED.has(m.role)) {
@@ -9121,7 +10294,7 @@
           a += da;
           l += dl;
         }
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(u, sq.front ?? u.face, a, l);
         if (!under || dbl) {
           m.aim = void 0;
           m.until = t + 1;
@@ -9136,7 +10309,7 @@
           m.el = void 0;
           continue;
         }
-        if (sq.leap) {
+        if (sq.leap && !pushed) {
           let cyc = N.rush + N.halt, off = N.wave ? 0 : m.team === 2 ? cyc / 2 : 0, rush = N.rush;
           if (book) {
             const first = m.lead || m.j === void 0 && m.role === "rifle" || bound === "body" && m.role === "mg";
@@ -9154,7 +10327,7 @@
             rush = len;
           }
           const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > 30;
-          const lead = v * (rush + (cyc - rush) / 2);
+          const lead = v * (rush + (cyc - rush) / 2) * clamp2(1.5 * Math.cos(h - u.face), 0, 1);
           if (rushing && m.rushed !== n && gain + lead < 3) m.rushed = n;
           if (book && rushing && m.rushed !== n && !behind && !MOVING.has(m.pose) && this.downed(sq, m)) {
             m.rushed = n;
@@ -9218,8 +10391,9 @@
             ph = (ph - this.teamShare(sq, m) * DR.life.rush.roll + 600) % 6;
             drop = 1.2 + roll(this.seed, u.id, m.n, Math.floor((t - this.turnFor(sq, m, bound) * 2 + 600) / 6), 107);
           }
-          const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > 12;
-          if (ph < drop && m.role !== "officer" && !behind) {
+          const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > (pushed && MOVING.has(m.pose) ? 3 : 12);
+          const worth2 = pushed || !MOVING.has(m.pose) || drop - ph >= BODY.down * 0.75 && gain + v * BODY.down < 12;
+          if ((pushed || ph < drop) && worth2 && m.role !== "officer" && !behind) {
             if (m.pose !== "fire_prone" && m.pose !== "lmg_burst" && m.pose !== "fire_kneel") {
               m.spot = [m.x, m.y];
               m.cover = "none";
@@ -9329,9 +10503,9 @@
           m.aim = void 0;
           continue;
         }
-        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
         m.v = 0;
-        if (t < m.until && m.pose !== "creep" && m.pose !== "crawl") continue;
+        if (t < m.until && !MOVING.has(m.pose)) continue;
         const aim = this.aimAt(m, e), near = aim ? Math.hypot(aim[0] - m.x, aim[1] - m.y) : 999;
         const r = roll(this.seed, u.id, m.n, t, 6);
         if (sq.harm > DR.pin.harm * 0.5 && m.role !== "mg" && r < 0.25) {
@@ -9401,6 +10575,7 @@
       }
       for (const m of men) {
         if (m.role === "officer") continue;
+        if (m.hunt && m.hunt[0] >= t) continue;
         const [a, l] = this.slot(sq, m, "line");
         const s = toWorld(u, u.face, a, l);
         const lv = this.supOf(sq, m), down = lv > BOOK.suppress.down;
@@ -9416,10 +10591,10 @@
             m.el = 2;
             continue;
           }
-          if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+          if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
           m.v = 0;
           m.el = 2;
-          if (t >= m.until) {
+          if (t >= m.until || MOVING.has(m.pose)) {
             m.aim = this.aimFor(sq, m, e);
             m.pose = m.aim ? this.firePose(m) : "wait";
             m.until = t + 2 + 2 * roll(this.seed, u.id, m.n, t, 6);
@@ -9427,9 +10602,12 @@
           continue;
         }
         const first = this.life ? this.fresh(sq, m) : fresh;
-        const moved = first || Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 6 + (this.life ? 6 * roll(this.seed, u.id, m.n, 158) : 0) && (first || this.rises(sq, m));
+        if (first) m.stay = home || VEHICLE.has(m.role) || CREWED.has(m.role) ? void 0 : this.stayOf(u, m, s);
+        const [bx, by2] = m.stay ? [s[0] + m.stay[0], s[1] + m.stay[1]] : s;
+        const moved = first || Math.hypot(bx - m.slotAt[0], by2 - m.slotAt[1]) > 6 + (this.life ? 6 * roll(this.seed, u.id, m.n, 158) : 0) && (first || this.rises(sq, m));
         if (moved || t >= m.until + (m.role === "mg" ? 20 : 30) * (0.6 + 0.8 * roll(this.seed, u.id, m.n, Math.floor(t / 20)))) {
-          this.go(sq, m, s, down ? "crawl" : "creep", down ? 1.2 : 2.5, t + 1, dir);
+          if (!moved && m.stay) m.stay = Math.hypot(m.stay[0], m.stay[1]) < 4 ? void 0 : [m.stay[0] / 2, m.stay[1] / 2];
+          this.go(sq, m, m.stay ? [s[0] + m.stay[0], s[1] + m.stay[1]] : s, down ? "crawl" : "creep", down ? 1.2 : 2.5, t + 1, dir, first && !home ? 10 : void 0);
           if (this.life && !down) {
             const far = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) > DR.life.rush.sprint * 2;
             m.pose = far ? this.upright(sq, m) ? "run" : "advance" : "creep";
@@ -9439,10 +10617,10 @@
           m.el = 1;
           continue;
         }
-        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
         m.v = 0;
         m.el = home && !out ? void 0 : 1;
-        if (t < m.until && m.pose !== "creep" && m.pose !== "crawl") continue;
+        if (t < m.until && !MOVING.has(m.pose)) continue;
         const r = roll(this.seed, u.id, m.n, t, 6);
         if (home && e && gap > (S.hold ?? (m.role === "mg" ? BOOK.hold.mg : BOOK.hold.rifle[band]))) {
           m.pose = this.watchPose(sq, m, gap, m.role === "mg" ? "hide" : "wait");
@@ -9479,6 +10657,17 @@
         }
         if (home && m.cover === "none" && u.dug) m.until = Math.min(m.until, t + 1);
       }
+    }
+    /**
+     * A block's advance halted by a fight: how far from his place in its line (s) a man of the base of fire goes to ground.
+     * His last rush took him ahead of it or left him short: he fires from about where he is, and works his way into the line
+     * as he shifts his place, where once every man ahead of it got up and ran back 20 m under the enemy's rifles.
+     */
+    stayOf(u, m, s) {
+      const [hx, hy] = m.v > 0 && Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 8 ? m.spot : [m.x, m.y];
+      const [rx, ry] = right(u.face), [fx, fy] = fwd(u.face), dx = hx - s[0], dy = hy - s[1];
+      const a = clamp2(dx * rx + dy * ry, -12, 12), l = clamp2(dx * fx + dy * fy, -8, 30);
+      return Math.hypot(a, l) < 3 ? void 0 : [rx * a + fx * l, ry * a + fy * l];
     }
     /**
      * Where a man just down crawls aside to (the drill book: the enemy is aiming where he dropped): a metre or three to
@@ -9585,10 +10774,11 @@
       m.el = 2;
       if (MOVING.has(m.pose) && Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 && t < m.until + 1) return;
       const dE = this.toBox(m, e), down = lv > BOOK.suppress.down;
-      const [a] = this.slot(sq, m, "line"), mx = m.x - u.x, my = m.y - u.y;
+      const [a, l] = this.slot(sq, m, "line"), mx = m.x - u.x, my = m.y - u.y;
       const da = a + sq.flank * BOOK.flank.out - (mx * rx + my * ry), edge = (e.x - m.x) * fx + (e.y - m.y) * fy - e.d / 2;
-      if (wavering && !down) {
-        const sa = clamp2(da, -8, 8), p = [m.x + rx * sa + fx * (edge + 4), m.y + ry * sa + fy * (edge + 4)];
+      const back = Math.max(0, u.d / 2 - 4 - l), room = u.d / 2 + RING - 4 - back - (mx * fx + my * fy);
+      if (wavering && !down && Math.min(edge + 4, room) > 2) {
+        const sa = clamp2(da, -8, 8), sl = Math.min(edge + 4, room), p = [m.x + rx * sa + fx * sl, m.y + ry * sa + fy * sl];
         if (final === "grenade" && dE < G2 && m.pose !== "throw_grenade" && (m.shot === void 0 || t - m.shot > 6) && roll(this.seed, u.id, m.n, Math.floor(t / 3), 98) < 0.5) {
           m.v = 0;
           m.spot = [m.x, m.y];
@@ -9630,7 +10820,7 @@
         rushing = p0 >= d0 && p0 < d0 + len;
         rush = len;
       }
-      const dl = edge - G2 * 0.7;
+      const dl = Math.min(edge - G2 * 0.7 - Math.min(back, BOOK.flank.deep), room);
       if (rushing && m.rushed !== n && !down && dl > 2) {
         const F = BOOK.flank.rush, swing = F[0] + (F[1] - F[0]) * roll(this.seed, u.id, m.n, n, 3), step = 10 + 10 * roll(this.seed, u.id, m.n, n, 4);
         const sa = clamp2(da, -swing, swing), sl = clamp2(dl, 0, Math.max(3, step - Math.abs(sa) * 0.5));
@@ -9702,12 +10892,13 @@
         const s = toWorld(u, u.face, a, l);
         if (this.fresh(sq, m) || Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 5 + (this.life ? 5 * roll(this.seed, u.id, m.n, 158) : 0) && this.rises(sq, m) || m.v > 0 && t >= m.until) {
           this.go(sq, m, s, "creep", 2.5, t + 1, dir);
+          m.aim = void 0;
           continue;
         }
         if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
         m.v = 0;
         m.aim = void 0;
-        if (m.role === "at" && m.hidden) continue;
+        if (m.role === "at" && (m.hidden || m.hunt && m.hunt[0] >= t)) continue;
         m.pose = this.watchPose(sq, m, near, m.role === "mg" ? "hide" : near < 600 ? "wait" : roll(this.seed, u.id, m.n, Math.floor(t / 8)) < 0.3 ? "idle" : "wait");
       }
     }
@@ -9852,7 +11043,7 @@
       const u = sq.u, t = this.b.t;
       if (u.kind === "mot") {
         sq.veh.forEach((v, i) => {
-          const s = toWorld(u, sq.heading, 0, u.d / 2 - 8 - i * 18);
+          const s = toWorld(u, this.bearing(sq), 0, u.d / 2 - 8 - i * 18);
           this.follow(sq, v, s, "drive");
           v.until = t + 1;
         });
@@ -10097,7 +11288,7 @@
         m.cover = "none";
         m.until = t + 1;
         const by2 = !!at && Math.hypot(at[0] - m.x, at[1] - m.y) < 2;
-        const go = sq.slow < MOUNT.downAfter ? sq.phase === "flee" || m.pose === run || Math.hypot(dx, dy) < 30 || to.v === 0 || sq.net > 1 && (dx * sq.wx + dy * sq.wy) / sq.net > 5 : sq.phase === "flee" && !by2;
+        const go = this.slowed(sq) < MOUNT.downAfter ? sq.phase === "flee" || m.pose === run || Math.hypot(dx, dy) < 30 || to.v === 0 || sq.net > 1 && (dx * sq.wx + dy * sq.wy) / sq.net > 5 : sq.phase === "flee" && !by2;
         if (go) {
           m.pose = run;
           m.v = 6;
@@ -10114,12 +11305,16 @@
           v.cover = "none";
           v.until = t + 1;
           if (!off.length) {
-            this.follow(sq, v, toWorld(u, sq.heading, 0, u.d / 2 - 8 - i * 18), "drive");
+            this.follow(sq, v, toWorld(u, this.bearing(sq), 0, u.d / 2 - 8 - i * 18), "drive");
             return;
           }
           all = false;
           const cx = off.reduce((a, m) => a + m.x, 0) / off.length, cy = off.reduce((a, m) => a + m.y, 0) / off.length, d = Math.hypot(cx - v.x, cy - v.y);
-          if (d > 6 && v.pose !== "parked") {
+          const up = off.some((m) => {
+            const at = this.mountAt(sq, m);
+            return !!at && Math.hypot(at[0] - m.x, at[1] - m.y) < 1;
+          });
+          if (d > 6 && v.pose !== "parked" && !up) {
             v.spot = [cx, cy];
             v.slotAt = v.spot;
             v.pose = "drive";
@@ -10187,15 +11382,18 @@
           }
         }
       }
-      if (all && sq.slow === 0) {
+      if (all && this.slowed(sq) === 0) {
         sq.down = false;
         sq.boarding = void 0;
       }
     }
     /** A man mounting may climb in or swing up now: his lorry halted (his horse held still) and his block still going. */
     mayMount(sq, m) {
-      if (sq.slow >= MOUNT.downAfter) return false;
-      if (sq.u.kind === "mot") return this.lorryOf(sq, m).pose === "parked";
+      if (this.slowed(sq) >= MOUNT.downAfter) return false;
+      if (sq.u.kind === "mot") {
+        const v = this.lorryOf(sq, m);
+        return v.pose === "parked" || v.deck !== void 0 && (v.went ?? 0) < 0.5;
+      }
       const h = this.busOf(sq, m);
       return !!h && h.v === 0;
     }
@@ -10226,6 +11424,7 @@
         return;
       }
       sq.veh.forEach((v, i) => {
+        if (sq.left !== void 0 && t < sq.left + HOP.wait && sq.phase !== "flee" && v.pose === "parked" && sq.men.some((m) => this.stands(sq, m) && !CARRIED.has(m.pose) && nearer(m.x - v.x, m.y - v.y, HOP.room))) return;
         if (sq.phase === "flee" || sq.phase === "fallback" || sq.close) {
           const s2 = toWorld(u, u.face, (i - 0.5) * 20, -u.d / 2 - (sq.close ? 30 : 40));
           this.follow(sq, v, s2, "drive", 1.2);
@@ -10234,7 +11433,7 @@
         const s = toWorld(u, u.face, (i - (sq.veh.length - 1) / 2) * 24, -u.d / 2 - 110);
         if (Math.hypot(s[0] - v.slotAt[0], s[1] - v.slotAt[1]) > 25 || t < 0.2) {
           const best = this.seek(sq, v, s, this.threatDir(sq), sq.veh, 30);
-          v.spot = [best.x, best.y];
+          v.spot = this.thisSide(sq, v, [best.x, best.y]);
           v.slotAt = s;
           v.cover = best.kind;
           v.pose = "drive";
@@ -10244,6 +11443,29 @@
           v.v = 0;
         }
       });
+    }
+    /**
+     * Where a lorry parks that is bound for p: there, or this side of the first hedge or wall on her way with no gate in it
+     * for her (a lorry does not climb a bank), so long as that is PARK metres behind her block's line at least.
+     */
+    thisSide(sq, v, p) {
+      if (!this.b.hedges.length) return p;
+      const u = sq.u, half = this.hullOf(sq, v)[0] / 2, [fx, fy] = fwd(u.face);
+      let x = v.x, y = v.y;
+      for (let i = 0; i < 4; i++) {
+        const k = this.b.hedgeMeet(x, y, p[0], p[1]);
+        if (!k) return p;
+        const side = (p[0] - k.x) * -k.hy + (p[1] - k.y) * k.hx < 0 ? -1 : 1, nx = -k.hy * side, ny = k.hx * side, g = this.b.gateOn(x, y, p[0], p[1], 0, half);
+        if (g) {
+          x = g.x + nx * (half + 3);
+          y = g.y + ny * (half + 3);
+          continue;
+        }
+        const l = Math.hypot(k.x - x, k.y - y), ux = (k.x - x) / l, uy = (k.y - y) / l, to = l - (half + 2.5) / Math.max(0.25, ux * nx + uy * ny);
+        const at = to > 0 ? [x + ux * to, y + uy * to] : [x, y];
+        return (at[0] - u.x) * fx + (at[1] - u.y) * fy < -u.d / 2 - PARK ? at : p;
+      }
+      return p;
     }
     /**
      * The anti-tank team's ambush: once enemy tanks come within range of a block holding or fighting where it stands, its
@@ -10257,10 +11479,12 @@
       const at = this.up(sq).find((m) => m.role === "at");
       const tanks = b.units.filter((e) => e.side !== u.side && e.kind === "arm" && fighting(e) && !e.hid && b.gap(u, e) < DR.ranges.ambush);
       if (at) {
-        if (!tanks.length || sq.speed > 0.6) at.hidden = void 0;
+        if (!tanks.length || ON_THE_MOVE.has(sq.phase)) at.hidden = void 0;
         else {
           const tk = tanks.reduce((m, e) => b.gap(u, e) < b.gap(u, m) ? e : m, tanks[0]);
-          const [rx, ry] = right(u.face), side = Math.sign((tk.x - u.x) * rx + (tk.y - u.y) * ry) || 1;
+          const [rx, ry] = right(u.face), off = (tk.x - u.x) * rx + (tk.y - u.y) * ry;
+          const side = at.hunt && Math.abs(off) < u.w / 4 ? at.hunt[1] : Math.sign(off) || 1;
+          at.hunt = [t + 1, side];
           const end = toWorld(u, u.face, side * (u.w / 2 - 4), u.d / 2 - 6);
           const dir = [(tk.x - end[0]) / (Math.hypot(tk.x - end[0], tk.y - end[1]) || 1), (tk.y - end[1]) / (Math.hypot(tk.x - end[0], tk.y - end[1]) || 1)];
           const close = b.gap(u, tk) < 150 || tk.engaged === u.id;
@@ -10319,12 +11543,12 @@
       if (sq.phase !== "fight" && sq.phase !== "hold" && sq.phase !== "startline") return;
       const o = this.up(sq).find((m) => m.role === "officer");
       if (!o || t < sq.officerAt) return;
-      sq.officerAt = t + 8 + 8 * roll(this.seed, u.id, t);
       const team = Math.floor(t / 8) % 3;
       const mates = this.up(sq).filter((m) => m.team === team && m !== o);
       const by2 = mates.length ? mates[Math.floor(roll(this.seed, u.id, t, 1) * mates.length)] : null;
       const p = by2 ? [by2.spot[0] - Math.sin(u.face) * 4, by2.spot[1] - Math.cos(u.face) * 4] : toWorld(u, u.face, 0, -u.d / 2 + 6);
       this.go(sq, o, p, "creep", 2.5, t + 6, void 0, 5);
+      sq.officerAt = t + Math.hypot(o.spot[0] - o.x, o.spot[1] - o.y) / 2.5 + 6 + 8 * roll(this.seed, u.id, t);
     }
     // ---- Tanks --------------------------------------------------------------------------------------------------------
     /**
@@ -10400,19 +11624,32 @@
         if (m.pose === "halt" && m.shot !== void 0 && t - m.shot < 1.5) m.pose = "fire";
       }
     }
-    /** Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point. */
+    /**
+     * Where a tank left behind by her block makes for: the place her own orders give her (mind, tanks). Sent to a rifleman's
+     * place in the line instead, at the other end of the block, she swung about at every order till she had caught up.
+     */
+    tankPlace(sq, m) {
+      const u = sq.u, ph = m.tm?.ph ?? sq.phase;
+      if (ph === "column") return toWorld(u, sq.heading, 0, u.d / 2 - 10 - Math.max(0, this.up(sq).filter((x) => x.role === "tank").indexOf(m)) * 22);
+      const [a, l] = m.tm ? this.mindPlace(u, m, ph === "deploy" || ph === "bound" ? "wedge" : "line") : this.placeOf(u, u.figures0 - 1 - m.k);
+      return toWorld(u, u.face, a, l);
+    }
+    /**
+     * Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point.
+     * She keeps to the same side of him in both: the fourth tank crossed the whole block behind her mates each time it
+     * went from the one to the other. (The wedge is the one the rules lay their lanes through the hedges by: sim laneOn.)
+     */
     mindPlace(u, m, form) {
       const T = DR.tankmind, n0 = Math.max(1, u.figures0), gap = n0 > 1 ? clamp2((u.w - 20) / (n0 - 1), T.gap[0], T.gap[1]) : 0;
       const ja = T.jit * (2 * roll(this.seed, u.id, m.n, 211) - 1), jl = T.jit * (2 * roll(this.seed, u.id, m.n, 212) - 1);
+      const r = (m.k % 2 ? -1 : 1) * Math.ceil(m.k / 2);
       let a, l;
       if (form === "line") {
-        const j = m.k === 0 ? Math.min(1, n0 - 1) : m.k === 1 ? 0 : m.k;
-        a = (j - (n0 - 1) / 2) * gap;
+        a = (r + Math.floor(n0 / 2) - (n0 - 1) / 2) * gap;
         l = u.d * 0.15;
       } else {
-        const r = Math.ceil(m.k / 2);
-        a = m.k === 0 ? 0 : (m.k % 2 ? -1 : 1) * gap * r * 0.75;
-        l = u.d * 0.3 - r * 14;
+        a = r * gap * 0.75;
+        l = u.d * 0.3 - Math.abs(r) * 14;
       }
       return [clamp2(a + ja, -u.w * 0.45, u.w * 0.45), clamp2(l + jl, -u.d * 0.4, u.d * 0.4)];
     }
@@ -10800,6 +12037,7 @@
       const guns = this.up(sq).filter((m) => m.role === "gun"), tractor = sq.veh[0];
       const own = sq.tier >= 1 && sq.veh.length > 1;
       if (sq.phase === "limbered" || sq.phase === "flee" || sq.phase === "fallback") {
+        sq.gunsAt = void 0;
         guns.forEach((g, i) => {
           g.aim = void 0;
           this.follow(sq, g, toWorld(u, h, 0, -10 - i * (own ? 26 : 18)), "towed");
@@ -10852,11 +12090,14 @@
           fireNow = (g) => g.shot === void 0 || t - g.shot >= N.gunEvery * (0.7 + 0.3 * roll(this.seed, u.id, g.n, Math.floor(t / 10)));
         }
       }
+      const G2 = GUN_LANE, now = sq.gunsAt;
+      const set = now && Math.hypot(u.x - now.x, u.y - now.y) <= G2.moved && Math.abs(wrap(u.face - now.face)) <= G2.wheel ? now : sq.gunsAt = { x: u.x, y: u.y, face: u.face };
       guns.forEach((g, i) => {
         const [a, l] = this.slot(sq, g, "line");
-        const s = toWorld(u, u.face, a, l);
+        const s = toWorld(set, set.face, a, l);
         if (Math.hypot(s[0] - g.slotAt[0], s[1] - g.slotAt[1]) > 12) {
           this.go(sq, g, s, "towed", 3, t + 4, dir);
+          g.spot = this.openLane(sq, g, g.spot);
           g.aim = void 0;
           return;
         }
@@ -10876,6 +12117,19 @@
         } else if (g.pose !== "fire" || g.shot !== void 0 && t - g.shot > 2.5) g.pose = "deployed";
         g.aim = !e ? void 0 : ranging?.[0] === g ? ranging[1] : this.liftAim(sq, g, e, "gun");
         g.buttoned = direct || void 0;
+        if (firing && g.aim && this.houses && g.pose === "deployed" && t - (g.shoved ?? -G2.again) >= G2.again) {
+          const d = Math.hypot(g.aim[0] - g.x, g.aim[1] - g.y) || 1, ux = (g.aim[0] - g.x) / d, uy = (g.aim[1] - g.y) / d, on = Math.min(d - 5, G2.long);
+          if (on > 5 && this.houses.meets(g.x, g.y, g.x + ux * on, g.y + uy * on, 0.5)) {
+            const p = this.openLane(sq, g, [g.x, g.y], [ux, uy]);
+            g.shoved = t;
+            if (Math.hypot(p[0] - g.x, p[1] - g.y) > 1.5) {
+              g.spot = p;
+              g.pose = "towed";
+              g.v = 3;
+              g.until = t + 4;
+            }
+          }
+        }
       });
       this.spotter(sq, e, !atg && firing && !!e && b.gap(u, e) > DR.ranges.fo);
     }
@@ -10984,9 +12238,10 @@
         w.pick = void 0;
         const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
         const moved = !w.slot || Math.hypot(s[0] - w.slot[0], s[1] - w.slot[1]) > 12;
-        if (w.at && !moved) continue;
-        if (w.at && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
-        if (w.at && w.set <= t) {
+        const lost = !!w.at && this.leash(sq, w.at) !== w.at;
+        if (w.at && !moved && !lost) continue;
+        if (w.at && !lost && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
+        if (w.at && !lost && w.set <= t) {
           if (Math.hypot(w.at[0] - s[0], w.at[1] - s[1]) <= C.site.reach) {
             w.slot = s;
             w.resite = void 0;
@@ -11804,10 +13059,16 @@
           return;
         }
         const x0 = m.x, y0 = m.y;
+        if (this.houses && m.v > 0 && !m.job && MOVING.has(m.pose) && !VEHICLE.has(m.role)) this.clearSpot(m, girthOf(m).r, true);
         walkOne(m);
-        if (this.boxes.length) this.clearOf(m);
+        if (this.houses) this.clearOf(m, x0, y0);
         if (this.trunks && VEHICLE.has(m.role)) this.offTrunks(sq, m, x0, y0);
-        m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
+        const most = topOf(m) * DT, gone = Math.hypot(m.x - x0, m.y - y0);
+        if (gone > most) {
+          m.x = x0 + (m.x - x0) * most / gone;
+          m.y = y0 + (m.y - y0) * most / gone;
+        }
+        m.went = Math.min(gone, most) / DT;
         if (m.role === "tank") m.way = Math.max(m.went, (m.way ?? 0) - TANK_SHED * DT);
         if (this.b.trucks && m.role === "lorry") {
           if (!m.road) m.road = [x0, y0];
@@ -11819,6 +13080,19 @@
       };
       const walkOne = (m) => {
         if (m.role === "gun" && this.ford && this.onHitch(sq, m)) return;
+        if (m.aside) {
+          if (t >= m.aside[2] || m.fell !== void 0 || CARRIED.has(m.pose)) m.aside = void 0;
+          else if (Math.hypot(m.aside[0] - m.x, m.aside[1] - m.y) > 0.4) {
+            m.pose = "run";
+            m.v = Math.max(m.v, 3.5);
+            m.aim = void 0;
+            m.spot = [m.aside[0], m.aside[1]];
+          } else if (MOVING.has(m.pose)) {
+            m.pose = "wait";
+            m.v = 0;
+            m.spot = [m.x, m.y];
+          }
+        }
         if (m.v > 0 && !MOVING.has(m.pose) && !CARRIED.has(m.pose)) {
           m.v = 0;
           m.spot = [m.x, m.y];
@@ -11845,16 +13119,40 @@
           else if (this.wet) this.offWater(m);
         }
         const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
-        const gap = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
+        let gap = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
+        let corner = !!gap && !m.deck && !m.lined && !!m.legs?.length && m.legs[0].k === void 0 && gap[0] === m.legs[0].x && gap[1] === m.legs[0].y;
+        if (this.houses && m.v > 0 && MOVING.has(m.pose) && !m.deck && m.pose !== "mounted") {
+          const tail = gap ? null : this.toTail(sq, m);
+          gap ?? (gap = tail);
+          const [tx, ty] = gap ?? m.spot, anyWay = sq.phase === "flee" || !!m.astray, hulks = this.clearsHulls(sq, m);
+          let p = this.roundTo(m, tx, ty, anyWay, hulks);
+          if (hulks && p && p[0] === m.x && p[1] === m.y) {
+            m.turn = void 0;
+            p = this.roundTo(m, tx, ty, anyWay);
+          }
+          if (p && p[0] === m.x && p[1] === m.y) {
+            if (tail) m.turn = void 0;
+            else m.spot = p;
+            gap = null;
+          } else if (p) {
+            gap = p;
+            corner = true;
+          }
+        }
         const bend = veh && this.trunks && !m.deck && m.v > 0 && MOVING.has(m.pose) && !(m.role === "lorry" && sq.hop !== void 0) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
+        if (!veh) m.bend = via ? [via[0], via[1]] : void 0;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
         if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
           let s = Math.min(d, m.v * DT);
           let sw, cap = Infinity, stop = false;
           if (d > 0.3) {
             let way = Math.atan2(dx, dy);
+            if (!veh && this.b.crossing) {
+              const by2 = this.byHedge(m, dx, dy, d);
+              if (by2 !== void 0) sw = way = by2;
+            }
             if (veh && this.hullGrid) {
-              const st = this.steer(sq, m, way, d, !bend);
+              const st = this.steer(sq, m, way, d, !bend && !corner);
               if (st.way !== way) sw = way = st.way;
               cap = st.cap;
               stop = st.stop;
@@ -11892,7 +13190,7 @@
               }
             }
             if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
-              let rx = 0, ry = 0, slow = 1;
+              let rx = 0, ry = 0, slow = 1, lim = Math.PI / 6;
               const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
               for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of crowd.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
                 if (q === m || q.fell !== void 0) continue;
@@ -11914,7 +13212,8 @@
                 rx += px * w;
                 ry += py * w;
                 const mj = m.j ?? 0, qj = q.j ?? 0;
-                if (ox * ux + oy * uy < 0 && (mj > qj || mj === qj && m.n > q.n)) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
+                if (q.v > 0 && (q.went ?? 0) < SPACE.pass * m.v) lim = Math.PI / 3;
+                else if (ox * ux + oy * uy < 0 && (mj > qj || mj === qj && m.n > q.n)) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
               }
               s *= slow;
               if (rx || ry) {
@@ -11922,7 +13221,7 @@
                 const bl = Math.hypot(bx, by2) || 1;
                 bx /= bl;
                 by2 /= bl;
-                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), lim = Math.PI / 6, a = clamp2(turnBy, -lim, lim);
+                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), a = clamp2(turnBy, -lim, lim);
                 const ca = Math.cos(a), sa = Math.sin(a);
                 [ux, uy] = [ux * ca - uy * sa, ux * sa + uy * ca];
               }
@@ -11938,14 +13237,17 @@
               this.arrive(sq, m);
             }
           }
+          if (m.road1 !== void 0 && d < 0.3 && m.role === "tank") m.face = turnTo(m.face, m.road1, rate);
           if ((stop || s >= d - 1e-9) && !via && MOVING.has(m.pose) && m.role !== "lorry" && sq.phase !== "column" && sq.phase !== "limbered" && sq.boarding === void 0) this.arrive(sq, m);
         } else {
+          m.turn = void 0;
           let want;
           let turn3 = rate;
           if (m.lay !== void 0) {
             want = m.lay;
             if (CREWED.has(m.role)) turn3 = Math.min(rate, DR.teamwork.sweep.turn * DT);
-          } else if (m.hull !== void 0) want = m.hull;
+          } else if (m.road1 !== void 0) want = m.road1;
+          else if (m.hull !== void 0) want = m.hull;
           else if (m.aim) want = bearing2(m.x, m.y, m.aim[0], m.aim[1]);
           else if (m.v === 0 && fighting(u)) {
             if (e === void 0) e = this.threat(u);
@@ -11962,16 +13264,22 @@
         const slack = this.life && !veh && !CREWED.has(m.role) ? DR.life.react.leash * roll(this.seed, u.id, m.n, 153) : 0;
         const here = [m.x, m.y], in1 = this.leash(sq, here, extra + slack);
         if (in1 === here) {
-          m.late = void 0;
+          m.late = m.astray = void 0;
           return;
         }
         const gd = Math.hypot(in1[0] - m.x, in1[1] - m.y);
         if (gd === 0) return;
+        m.astray = gd > 2;
+        if (m.aside) return;
         const fast = m.role === "tank" ? tankTop(sq) : veh ? 16 : m.pose === "ride" || m.pose === "mounted" ? 14 : CATCH_UP, need2 = m.late ? fast : Math.min(fast, Math.max(3, sq.speed * 1.25));
         const own = m.role !== "holder" && m.pose !== "ride" && m.pose !== "mounted" && sq.boarding === void 0;
         if (own && gd > 2 && m.role !== "lorry") {
-          const [a, l] = this.slot(sq, m, sq.phase === "rest" ? "rest" : "line");
-          m.slotAt = toWorld(u, u.face, a, l);
+          if (m.role === "tank") {
+            if (!sq.esc) m.slotAt = this.tankPlace(sq, m);
+          } else {
+            const [a, l] = this.slot(sq, m, sq.phase === "rest" ? "rest" : "line");
+            m.slotAt = toWorld(u, sq.phase === "deploy" || sq.phase === "bound" ? sq.front ?? u.face : u.face, a, l);
+          }
           m.spot = this.leash(sq, m.slotAt, -4);
         } else if (sq.boarding === void 0) m.spot = this.leash(sq, m.spot, extra ? extra - 4 : -4);
         const back = (p) => m.role === "tank" && !m.deck && !m.lined && Math.hypot(p[0] - m.x, p[1] - m.y) < 30 && Math.abs(wrap(Math.atan2(p[0] - m.x, p[1] - m.y) - m.face)) > 1.9;
@@ -11981,7 +13289,7 @@
           m.hidden = void 0;
           const rev = back(m.spot);
           m.v = rev ? Math.min(need2, 4) : need2;
-          m.pose = rev ? "reverse" : m.role === "tank" || m.role === "lorry" ? "drive" : m.role === "gun" ? "towed" : sq.phase === "flee" ? "flee" : (sq.phase === "bound" || sq.phase === "fight") && !(this.life && m.pose === "run") ? "advance" : "run";
+          m.pose = rev ? "reverse" : m.role === "tank" || m.role === "lorry" ? "drive" : m.role === "gun" ? "towed" : sq.phase === "flee" ? "flee" : m.pose === "run" || m.pose === "advance" ? m.pose : sq.phase === "bound" || sq.phase === "fight" ? "advance" : "run";
           m.until = t + 1;
         }
         this.ring(sq, m, extra || (u.kind === "mot" || u.kind === "cav" ? RIDERS_RING + (this.b.trucks && u.kind === "mot" && m.role !== "lorry" ? HOP.ring : 0) : 0));
@@ -12053,63 +13361,103 @@
             m.until = t + 1;
           }
         } else if (m.aim) m.face = turnTo(m.face, bearing2(m.x, m.y, m.aim[0], m.aim[1]), TURN.foot * DT);
-        if (this.boxes.length) this.clearOf(m);
+        if (this.houses) this.clearOf(m, m.x, m.y);
       }
     }
     /**
-     * Keeps a man (a lorry, a gun) out of the 3D field's houses and stone walls (solidsOn; GROUND-5, GROUND-13): one
-     * inside a house's box, or within his breadth of its wall, is put out by its nearest face; a man at rest in a stone
-     * wall's line is put out on his own side of it (a man on the move steps over a wall, as a man does). On the move he
-     * slides along the house's face toward its corner nearer his way, so he goes round it, never stuck square on to it; a
-     * spot of his inside a house is brought out to its face. Tanks are left as they are (the tanks' own). Looks only.
+     * A lorried man bound for his seat: his lorry's tail first (landing), to climb in there, never through her side: close by
+     * her (TAIL_WAY) he goes along her side to her back corner and round it. Null once he is at her tail, or in her.
      */
-    clearOf(m) {
-      if (!this.boxes.length || m.fell !== void 0 || m.job || m.role === "tank" || m.role === "gun" && m.pose === "towed" || m.pose === "mounted") return;
-      const r = m.role === "lorry" ? CLEAR.lorry : m.role === "gun" ? CLEAR.gun : CLEAR.man;
-      const moving = MOVING.has(m.pose) && m.v > 0;
-      const out = (b, x, y, rr, slide) => {
-        const dx = x - b.x, dy = y - b.y, u = dx * b.c + dy * b.s, v = -dx * b.s + dy * b.c;
-        const eu = b.hl + rr - Math.abs(u), ev = b.hd + rr - Math.abs(v);
-        if (eu <= 0 || ev <= 0) return void 0;
-        let nu = u, nv = v;
-        if (!b.wall && eu < ev) {
-          nu = (u < 0 ? -1 : 1) * (b.hl + rr + 0.02);
-          if (slide > 0) {
-            const [, sv] = this.inBox(b, m.spot);
-            nv += (Math.abs(sv) > b.hd ? Math.sign(sv) : Math.sign(v) || 1) * slide;
-          }
-        } else {
-          nv = (v < 0 ? -1 : 1) * (b.hd + rr + 0.02);
-          if (slide > 0 && !b.wall) {
-            const [su] = this.inBox(b, m.spot);
-            nu += (Math.abs(su) > b.hl ? Math.sign(su) : Math.sign(u) || 1) * slide;
+    toTail(sq, m) {
+      if (sq.boarding === void 0 || sq.u.kind !== "mot" || VEHICLE.has(m.role) || !sq.veh.length) {
+        if (m.climbs) m.climbs = void 0;
+        return null;
+      }
+      const v = this.lorryOf(sq, m), [L2, W] = this.hullOf(sq, v), f = this.hullFace(v), ox = m.x - v.x, oy = m.y - v.y, sn = Math.sin(f), cs = Math.cos(f);
+      const on = ox * sn + oy * cs, l = ox * cs - oy * sn, across = Math.abs(l), T = TAIL_WAY;
+      m.climbs = on < L2 / 2 && on > -HOP.tail - 1 && across < W / 2 + (m.climbs ? T.by : 0);
+      if (m.climbs) return null;
+      if (on > -L2 / 2 - 0.1 && on < L2 / 2 + T.by && across < W / 2 + T.by) {
+        const s = l < 0 ? -1 : 1, out = W / 2 + T.out, at = on > L2 / 2 && across < W / 2 + T.out / 2 ? L2 / 2 + 0.1 : -L2 / 2 - T.past;
+        return [v.x + at * sn + s * out * cs, v.y + at * cs - s * out * sn];
+      }
+      return this.landing(sq, m);
+    }
+    /** Whether a man on foot keeps clear of the vehicles that stand and the wrecks: all but gun crews about their gun, and lorried men climbing in. */
+    clearsHulls(sq, m) {
+      return !VEHICLE.has(m.role) && sq.u.kind !== "art" && !CARRIED.has(m.pose) && (sq.boarding === void 0 || sq.u.kind === "cav" || this.toTail(sq, m) !== null);
+    }
+    /** Whether a point lies in a vehicle that stands or a wreck, or within a man's breadth of it. */
+    inHull(x, y) {
+      const g = this.hullGrid;
+      if (!g) return false;
+      const cx = Math.floor(x / 10), cy = Math.floor(y / 10), r = CLEAR.by.r;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const h of g.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
+        if (!_Drill.rests(h)) continue;
+        const f = this.hullFace(h.m), sn = Math.sin(f), cs = Math.cos(f), ox = x - h.m.x, oy = y - h.m.y;
+        if (Math.abs(ox * sn + oy * cs) < h.l + r && Math.abs(ox * cs - oy * sn) < h.w + r) return true;
+      }
+      return false;
+    }
+    /** Where he makes for next on his way to a point where houses stand in it (Houses.next), a vehicle never by the river's edge: null, straight there. */
+    roundTo(m, x, y, on = false, hulks = false) {
+      const F = VEHICLE.has(m.role) ? this.ford : void 0;
+      return this.houses.next(m, m.x, m.y, x, y, VEHICLE.has(m.role) ? girthOf(m) : hulks ? on ? CLEAR.goneBy : CLEAR.by : on ? CLEAR.gone : CLEAR.man, F ? (a, b) => F.bars(a, b) : void 0);
+    }
+    /**
+     * Keeps a man, a vehicle or a gun out of the 3D field's houses and stone walls (solidsOn; GROUND-5, GROUND-13): one inside
+     * a house's box, or within his breadth of its wall, is put out by its nearest face, and a man at rest in a stone wall's
+     * line on his own side of it (a man on the move steps over a wall, as a man does); a spot of his inside a house is brought
+     * out to its face. The way round a house is Houses.next's, so on his feet he hardly ever touches one. Given where he
+     * stood as the step began, he gets no further from there than he walked, or than COME_OUT: one who finds himself deep in
+     * a house comes out of it over some steps, never at a jump. Looks only.
+     */
+    clearOf(m, x0, y0) {
+      if (!this.houses || m.fell !== void 0 || m.job || m.pose === "mounted") return;
+      const H = this.houses, r = girthOf(m).r, still = !(MOVING.has(m.pose) && m.v > 0), at = H.out(m.x, m.y, r, still);
+      if (at && (at[0] !== m.x || at[1] !== m.y)) {
+        if (x0 !== void 0 && y0 !== void 0) {
+          const most = Math.max(Math.hypot(m.x - x0, m.y - y0), COME_OUT * DT), d = Math.hypot(at[0] - x0, at[1] - y0);
+          if (d > most) {
+            at[0] = x0 + (at[0] - x0) * most / d;
+            at[1] = y0 + (at[1] - y0) * most / d;
           }
         }
-        return [b.x + nu * b.c - nv * b.s, b.y + nu * b.s + nv * b.c];
-      };
-      for (let pass = 0; pass < 3; pass++) {
-        const l = this.boxAt.get(boxKey(m.x, m.y));
-        if (!l) break;
-        let moved = false;
-        for (const i of l) {
-          const b = this.boxes[i];
-          if (b.wall && moving) continue;
-          const p = out(b, m.x, m.y, r, moving ? m.v * DT * 0.8 : 0);
-          if (p) {
-            m.x = p[0];
-            m.y = p[1];
-            moved = true;
-          }
+        m.x = at[0];
+        m.y = at[1];
+      }
+      this.clearSpot(m, r, still);
+    }
+    /**
+     * The place nearest to p from where a gun's shells clear the houses in front of her (GUN_LANE), or one of those with the
+     * most of her front clear.
+     */
+    openLane(sq, g, p, [dx, dy] = this.threatDir(sq)) {
+      const H = this.houses;
+      if (!H) return p;
+      const G2 = GUN_LANE, way = Math.atan2(dx, dy), [px, py] = right(way), r = girthOf(g).r;
+      const shut = (x, y) => [0, G2.fan, -G2.fan].reduce((n, a, i) => n + (H.meets(x, y, x + Math.sin(way + a) * G2.long, y + Math.cos(way + a) * G2.long, 0.5) ? i ? 1 : 3 : 0), 0);
+      let best = p, least = shut(p[0], p[1]);
+      if (!least) return p;
+      const at = [];
+      for (const on of G2.on) for (let by2 = -G2.by; by2 <= G2.by; by2 += G2.step) at.push([p[0] + px * by2 + dx * on, p[1] + py * by2 + dy * on, Math.hypot(by2, on)]);
+      for (const q of at.sort((a, b) => a[2] - b[2])) {
+        const [x, y] = this.leash(sq, [q[0], q[1]], -4), out = H.out(x, y, r, true);
+        if (out && (out[0] !== x || out[1] !== y) || LAND.pace.foot[groundOf(this.b.field, x, y)] <= 0 || this.river(x, y)) continue;
+        if (this.up(sq).some((o) => o !== g && o.role === "gun" && nearer(o.spot[0] - x, o.spot[1] - y, G2.apart))) continue;
+        const n = shut(x, y);
+        if (n < least) {
+          best = [x, y];
+          least = n;
+          if (!n) break;
         }
-        if (!moved) break;
       }
-      const ls = this.boxAt.get(boxKey(m.spot[0], m.spot[1]));
-      if (ls) for (const i of ls) {
-        const b = this.boxes[i];
-        if (b.wall && moving) continue;
-        const p = out(b, m.spot[0], m.spot[1], r, 0);
-        if (p) m.spot = p;
-      }
+      return best;
+    }
+    /** Where he is going, brought out of a house, and out of a stone wall's line where 'walls' says so (Houses.out). */
+    clearSpot(m, r, walls) {
+      const to = this.houses.out(m.spot[0], m.spot[1], r, walls);
+      if (to && (to[0] !== m.spot[0] || to[1] !== m.spot[1])) m.spot = to;
     }
     /** A place in a box's own frame: along its length, across it. */
     inBox(b, p) {
@@ -12118,7 +13466,18 @@
     }
     /** Every man of a block (its vehicles, its spotters) put clear of the houses and walls where they stand (clearOf). */
     clearAll(sq) {
-      if (!this.boxes.length) return;
+      if (!this.houses) return;
+      if (sq.u.kind === "art") for (const g of sq.men) {
+        if (g.role !== "gun" || g.pose !== "deployed") continue;
+        const [x, y] = this.openLane(sq, g, [g.x, g.y]), dx = x - g.x, dy = y - g.y;
+        if (dx || dy) {
+          for (const m of sq.men) if (m === g || m.j !== void 0 && (m.sec ?? m.k) === g.k) {
+            m.x += dx;
+            m.y += dy;
+            m.spot = [m.spot[0] + dx, m.spot[1] + dy];
+          }
+        }
+      }
       for (const m of sq.men) this.clearOf(m);
       for (const m of sq.veh) this.clearOf(m);
       if (sq.fo) for (const m of sq.fo) this.clearOf(m);
@@ -12132,7 +13491,7 @@
       }
       if (m.behind) return;
       const x = u.x + cx * R / r, y = u.y + cy * R / r;
-      if (this.ford?.runs.length && VEHICLE.has(m.role) && (m.deck || m.late || !this.ford.clear(m.x, m.y, x, y))) return;
+      if (this.ford && VEHICLE.has(m.role) && (this.ford.runs.length && (m.deck || m.late) || !this.ford.clear(m.x, m.y, x, y))) return;
       if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
       m.x = x;
       m.y = y;
@@ -12196,12 +13555,14 @@
           } else w = m.wind = void 0;
         }
       }
+      const shut = (p) => this.houses?.meets(m.x, m.y, p[0], p[1], girthOf(m).r) === true;
+      if (w && shut(w.pts[0])) w = m.wind = void 0;
       if (!w) {
         const e = end();
         if (T.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
         const found = this.windFrom(m, e, half, lim);
         if (!found) return null;
-        w = m.wind = { ...found, to: [to[0], to[1]] };
+        w = m.wind = shut(found.pts[0]) && !shut(to) ? { pts: [[to[0], to[1]]], thru: /* @__PURE__ */ new Set(), to: [to[0], to[1]] } : { ...found, to: [to[0], to[1]] };
       }
       return w.pts[0];
     }
@@ -12285,6 +13646,7 @@
     trunksOn(list) {
       const f = this.b.field, T = new Trunks(list, f.w, f.h);
       this.trunks = T.n ? T : null;
+      this.crossings = [];
       for (const sq of this.squads.values()) {
         for (const m of [...sq.men, ...sq.veh]) m.wind = void 0;
         if (this.trunks) this.clearTrunks(sq);
@@ -12347,11 +13709,87 @@
           const k = tw ? 1 : (coax ? 2 : 1) * (quick ? BOOK.rapid : 1);
           if (m.burst === void 0) m.burst = t + k * (short ? lo * 0.3 : hi) * roll(this.seed, u.id, m.n, t * 10, 41);
           else if (t >= m.burst) {
+            if (!coax && !hmg && this.holds(sq, m, m.aim)) continue;
             m.burst = t + k * (lo + (hi - lo) * roll(this.seed, u.id, m.n, t * 10, 42));
             this.round(sq, m, w, m.aim);
           }
         } else m.burst = void 0;
       }
+    }
+    /** Whether a man holds his next burst (LANE): not turned to his target yet, or a friend in the way; he may step across to a clear line then. */
+    holds(sq, m, aim) {
+      const t = this.b.t, dx = aim[0] - m.x, dy = aim[1] - m.y, d = Math.hypot(dx, dy);
+      if (d < 1) return false;
+      if (Math.abs(wrap(Math.atan2(dx, dy) - m.face)) > LANE.off) {
+        m.burst = t + DT;
+        return true;
+      }
+      const far = Math.min(d - 1, LANE.long), tall = Math.max(1, tallOf(m.pose)), o = this.barred(m, sq.u.side, m.x, m.y, dx / d, dy / d, far, tall);
+      if (!o) {
+        m.bar = void 0;
+        return false;
+      }
+      m.burst = t + LANE.again;
+      m.bar ?? (m.bar = t);
+      if (t - m.bar < LANE.wait || o !== "house" && o.v > 0 || m.v > 0 || m.pr || m.esc || m.hand || CREWED.has(m.role) || m.cover === "building" || m.cover === "works" || sq.boarding !== void 0) return true;
+      const side = roll(this.seed, sq.u.id, m.n, 631) < 0.5 ? 1 : -1;
+      for (const by2 of LANE.by) for (const a of [by2 * side, -by2 * side]) {
+        const x = m.x + dy / d * a, y = m.y - dx / d * a, p = this.leash(sq, [x, y], -4);
+        if (p[0] !== x || p[1] !== y || LAND.pace.foot[groundOf(this.b.field, x, y)] <= 0 || this.houses?.meets(m.x, m.y, x, y, 0.4) || !this.roomAt(m, x, y)) continue;
+        const ax = aim[0] - x, ay = aim[1] - y, l = Math.hypot(ax, ay);
+        if (this.barred(m, sq.u.side, x, y, ax / l, ay / l, far, tall)) continue;
+        const low = tallOf(m.pose) === 0;
+        m.spot = [x, y];
+        m.pose = low ? "crawl" : tallOf(m.pose) === 2 ? "walk" : "creep";
+        m.v = low ? BODY.pace : 1.4;
+        m.until = t + by2 / m.v + 0.3;
+        m.aim = void 0;
+        m.burst = void 0;
+        m.bar = void 0;
+        return true;
+      }
+      m.bar = t;
+      return true;
+    }
+    /** Whether a place is SPACE.men clear of every mate, and of where he is going. */
+    roomAt(m, x, y) {
+      for (const o of this.squads.values()) {
+        if (!live(o.u) || !nearer(o.u.x - x, o.u.y - y, Math.hypot(o.u.w, o.u.d) / 2 + RING + 2)) continue;
+        for (const q of this.memo(o).stand) if (q !== m && (nearer(q.x - x, q.y - y, SPACE.men) || nearer(q.spot[0] - x, q.spot[1] - y, SPACE.men))) return false;
+      }
+      return true;
+    }
+    /**
+     * Who of a man's own side is in his line of fire from (x, y) along (ux, uy), 'far' metres out (LANE): a man on his feet
+     * or, for one who fires from a knee or lying, on his knee; or a vehicle that is no wreck. Or a house, whosever it is.
+     */
+    barred(m, side, x, y, ux, uy, far, tall) {
+      if (m.cover !== "building" && this.houses?.meets(x, y, x + ux * far, y + uy * far, 0)) return "house";
+      const mx = x + ux * far / 2, my = y + uy * far / 2;
+      for (const o of this.squads.values()) {
+        if (o.u.side !== side || !live(o.u) || !nearer(o.u.x - mx, o.u.y - my, Math.hypot(o.u.w, o.u.d) / 2 + RING + far / 2)) continue;
+        for (const q of this.memo(o).stand) {
+          const ox = q.x - x, oy = q.y - y, along = ox * ux + oy * uy;
+          if (along < 0.6 || along > far || q === m || Math.abs(ox * uy - oy * ux) > LANE.man || VEHICLE.has(q.role) || CARRIED.has(q.pose) || tallOf(q.pose) < tall) continue;
+          return q;
+        }
+      }
+      if (this.hullGrid) for (let i = Math.floor((mx - far / 2 - 5) / 10), i1 = Math.floor((mx + far / 2 + 5) / 10); i <= i1; i++) for (let j = Math.floor((my - far / 2 - 5) / 10), j1 = Math.floor((my + far / 2 + 5) / 10); j <= j1; j++) for (const h of this.hullGrid.get(i * 65536 + j) ?? NOBODY) {
+        if (h.fixed || h.sq.u.side !== side || h.m === m) continue;
+        const f = this.hullFace(h.m), s = Math.sin(f), c = Math.cos(f), ox = x - h.m.x, oy = y - h.m.y;
+        let k0 = 0.3, k1 = far;
+        for (const [o, v, e] of [[ox * s + oy * c, ux * s + uy * c, h.l], [ox * c - oy * s, ux * c - uy * s, h.w]]) {
+          if (Math.abs(v) < 1e-6) {
+            if (Math.abs(o) > e) k1 = -1;
+            continue;
+          }
+          const a = (-e - o) / v, z = (e - o) / v;
+          k0 = Math.max(k0, Math.min(a, z));
+          k1 = Math.min(k1, Math.max(a, z));
+        }
+        if (k0 < k1) return h.m;
+      }
+      return void 0;
     }
     /** The enemy block a point is in (or nearest, within 60 m of its ground). */
     blockAt(side, p) {
@@ -12718,7 +14156,7 @@
         const { x, y, yaw, long, deep } = q;
         if (![x, y, yaw, long, deep].every((v) => typeof v === "number" && Number.isFinite(v)) || !(long > 0) || !(deep > 0) || long > 500 || deep > 500) continue;
         const i = this.boxes.push({ x, y, c: Math.cos(yaw), s: Math.sin(yaw), hl: long / 2, hd: deep / 2, wall: q.wall === true }) - 1;
-        const R = Math.hypot(long, deep) / 2 + CLEAR.lorry + 0.1;
+        const R = Math.hypot(long, deep) / 2 + CLEAR.tank.r + CLEAR.tank.gap + 0.1;
         for (let gx = Math.floor((x - R) / BOX_CELL); gx <= Math.floor((x + R) / BOX_CELL); gx++)
           for (let gy = Math.floor((y - R) / BOX_CELL); gy <= Math.floor((y + R) / BOX_CELL); gy++) {
             const k = boxKey(gx * BOX_CELL, gy * BOX_CELL);
@@ -12727,6 +14165,8 @@
             l.push(i);
           }
       }
+      this.houses = new Houses(this.boxes, this.boxAt);
+      this.crossings = [];
       for (const sq of this.squads.values()) this.clearAll(sq);
       return this.boxes.length;
     }
@@ -13425,10 +14865,12 @@
 
   // ../../src/battle/land/sim.ts
   var other = (s) => s === "att" ? "def" : "att";
+  var lower = (t) => t[0].toLowerCase() + t.slice(1);
   var HEDGE_CELL = 10;
   var OPEN_GROUND2 = ["open", "field", "road", "bridge", "marsh"];
   var GATE_CELL = 25;
   var GATE_REACH = 120;
+  var GATE_ROUND = 35;
   var HEDGE_KINDS = ["hedgerow", "bank", "garden", "wall"];
   var kindOf = (k) => Math.max(0, HEDGE_KINDS.indexOf(k));
   var NO_SEGS = [];
@@ -13611,6 +15053,19 @@
       /** True while a staff (ai.ts) is giving its orders: those are the computer's, never taken in hand nor sent by radio. */
       __publicField(this, "staffing", false);
       /**
+       * Fighting on after the break (release 2; Brian, 26 November 2026, 03:53Z: "i feel like the battles end abruptly" and
+       * "if the enemy retreats, i have the option to continue on with the battle or end it"; the design director's rulings
+       * of 03:58Z, 06:36Z, 12:16Z, 12:37Z and 18:04Z; "After the break" below). Off (the default): an army's break ends the
+       * battle at that instant, as ever, and nothing below is read. On (the bridge's { pursue: true }), where a player
+       * fights the battle: at the break the winner chooses. END there is the battle as it ends with the switch off, to the
+       * last figure. PURSUE fights on with the verdict fixed: the broken army's runners run and its blocks in order fall
+       * back, never forward; it ends when the last of them has left the field, when it is called off, or by the pursuit's
+       * own clock. With nobody playing nothing changes.
+       */
+      __publicField(this, "pursue", false);
+      /** The break as it stood, with `pursue` on and the winner still to choose or fighting on: null otherwise. */
+      __publicField(this, "aftermath", null);
+      /**
        * Hidden in the woods (release 2; Brian, 22 November 04:18Z: ambushes; LAND.hide): off unless whoever opens the field
        * turns it on (hideOn). Off, no block is ever hidden and nothing here is read.
        */
@@ -13726,6 +15181,8 @@
        * comes, and then nothing below reads it.
        */
       __publicField(this, "coming", []);
+      /** The broken army's corps from next door that turned back with it (pursue, "After the break"): never on the field, and nothing lost there. */
+      __publicField(this, "turned", []);
       /** The battle second each joining corps came on. */
       __publicField(this, "joinedAt", /* @__PURE__ */ new Map());
       /** The corps that come up from next door. */
@@ -13851,6 +15308,32 @@
       __publicField(this, "pierceStaff", true);
       /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
       __publicField(this, "tankAims", /* @__PURE__ */ new Map());
+      /**
+       * The general uses his guns well (release 2; Brian, 23 December 2026: "teach the computer to fight well with the new
+       * pieces: anti-tank guns, machine gun and mortar teams, and tanks that rifles can't destroy"; staffguns.ts): the habits
+       * of a staff with its anti-tank batteries, its machine-gun and mortar teams and, before their guns, its tanks. Staff
+       * orders only: no weapon's figure, no die, and nothing a staff's side has not found. A real rule (it changes who
+       * wins), so off unless turned on, and with it off every staff orders as it did, to the last figure.
+       * gunwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+       */
+      __publicField(this, "gunwise", false);
+      __publicField(this, "gunwiseOnly", null);
+      /** (gunwise) What each of a staff's blocks was last told by these habits, and when: so an order is given once, not every second. */
+      __publicField(this, "gunNotes", /* @__PURE__ */ new Map());
+      /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
+      __publicField(this, "gunAims", /* @__PURE__ */ new Map());
+      /**
+       * The general plans around tanks (release 2; the coordinator's job of 24 December 2026 for the computer opponent
+       * thread, after Brian's pick of 22 December on only anti-tank weapons taking a tank: "the computer's army doesn't
+       * plan around it yet"; stafftanks.ts): what a staff that knows what stops a tank (pierce, pierceStaff) does beyond
+       * its four older readings. Staff orders only: no weapon's figure, no die, nothing its side has not found. A real
+       * rule, so off unless turned on, and with it off every staff orders as it did, to the last figure.
+       * tankwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+       */
+      __publicField(this, "tankwise", false);
+      __publicField(this, "tankwiseOnly", null);
+      /** (tankwise) The enemy tank block a tank block of the line was called out to, by its own id (stafftanks.ts answerTanks). */
+      __publicField(this, "tankCalls", /* @__PURE__ */ new Map());
       /**
        * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
        * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
@@ -14201,7 +15684,11 @@
     /** The joiners whose time has come: each corps' blocks walk on together, and its coming is told. */
     arrive() {
       const due = [];
-      while (this.coming.length && this.t >= this.coming[0].at - 1e-9) due.push(this.coming.shift());
+      while (this.coming.length && this.t >= this.coming[0].at - 1e-9) {
+        const c = this.coming.shift();
+        if (this.aftermath && c.u.side === this.aftermath.side) this.turned.push(c);
+        else due.push(c);
+      }
       for (const corps of [...new Set(due.map((c) => c.u.corps))]) {
         const g = due.filter((c) => c.u.corps === corps);
         for (const c of g) this.walkOn(c);
@@ -14262,16 +15749,16 @@
     /** Where a rider stands: the nearest point to (x, y), outward a half cell at a time, out of the water and off a bridge, clear of every block. */
     riderSpot(x, y) {
       const F = this.field, c = LAND.placeClear;
-      const ok2 = (px, py) => {
+      const ok4 = (px, py) => {
         if (px < 10 || py < 10 || px > F.w - 10 || py > F.h - 10) return false;
         const g = groundAt(F, px, py);
         return !inRiver(g) && g !== "bridge" && !this.units.some((o) => live2(o) && Math.abs(o.x - px) < o.w / 2 + c && Math.abs(o.y - py) < o.d / 2 + c);
       };
       const r13 = (v) => Math.round(v * 10) / 10;
-      if (ok2(r13(x), r13(y))) return [r13(x), r13(y)];
+      if (ok4(r13(x), r13(y))) return [r13(x), r13(y)];
       for (let r = F.cell / 2; r <= 1e3; r += F.cell / 2) for (let a = 0; a < 16; a++) {
         const px = r13(x + Math.sin(a * Math.PI / 8) * r), py = r13(y + Math.cos(a * Math.PI / 8) * r);
-        if (ok2(px, py)) return [px, py];
+        if (ok4(px, py)) return [px, py];
       }
       return [r13(x), r13(y)];
     }
@@ -14725,6 +16212,13 @@
     /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
     afoot(u) {
       return !!u.team && u.team !== "atg" || motionOf(u) === "foot" || u.kind === "mot" && !!u.met;
+    }
+    /**
+     * How a block goes over the ground. Support teams in battle (teamsRule): a machine-gun or a mortar team carries its
+     * weapon on its shoulders and goes where men on foot go, at their pace there; a gun on wheels is held up by woods.
+     */
+    goes(u) {
+      return this.teamsRule && ownArm2(u) ? "foot" : motionOf(u);
     }
     /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
     drives(u) {
@@ -15256,11 +16750,15 @@
     }
     command(c, by2) {
       if (this.over) return false;
+      if (this.aftermath) {
+        const done = this.afterCommand(c, by2);
+        if (done !== null) return done;
+      }
       if (this.falling[by2] !== null && c.do !== "auto" && c.do !== "dice" && c.do !== "withdrawAll") return false;
       const mine = (ids) => ids.map((i) => this.unit(i)).filter((u) => !!u && u.side === by2 && fighting2(u) && u.kind !== "fort" && !(this.staffing && u.waits && !u.waits.free));
       const player = !this.staffing && this.ticket[by2].human;
       const hands = (us) => {
-        if (this.perUnit && player) for (const u of us) this.take(u);
+        if ((this.perUnit || this.aftermath) && player) for (const u of us) this.take(u);
       };
       const air = this.radio && player && this.t > 0;
       const said = c.at, from = typeof said === "number" && Number.isFinite(said) ? Math.min(this.t, said) : this.t;
@@ -15271,8 +16769,9 @@
           if (!us.length) return false;
           hands(us);
           const cx = us.reduce((s, u) => s + u.x, 0) / us.length, cy = us.reduce((s, u) => s + u.y, 0) / us.length;
+          const back = !!this.aftermath && by2 === this.aftermath.side;
           for (const u of us) {
-            const o = { kind: "move", x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...c.run ? { run: true } : {} };
+            const o = back ? { kind: "withdraw", x: c.x + (us.length > 1 ? u.x - cx : 0), y: by2 === "att" ? 0 : this.field.h, via: true, ...c.run ? { run: true } : {} } : { kind: "move", x: c.x + (us.length > 1 ? u.x - cx : 0), y: c.y + (us.length > 1 ? u.y - cy : 0), face: c.face, ...c.run ? { run: true } : {} };
             give(u, () => this.send(u, o));
           }
           this.say({ what: "contact", side: by2, text: "" });
@@ -15381,6 +16880,16 @@
             return r.every(Number.isFinite) && this.callAir(by2, r);
           }
           if (c.do === "land:place") {
+            const many = c.places;
+            if (Array.isArray(many)) {
+              const us = (c.units ?? []).map((id) => this.unit(Number(id))), at = many.map((p) => Array.isArray(p) ? p.map(Number) : []);
+              if (by2 !== this.setup || us.some((v) => !v) || this.placeManyWhy(us, at) !== null) return false;
+              us.forEach((v, i) => {
+                const f2 = at[i][2];
+                this.place(v, at[i][0], at[i][1], f2 !== void 0 && Number.isFinite(f2) ? f2 : void 0);
+              });
+              return true;
+            }
             const u = this.unit(Number(c.units?.[0])), x = Number(c.x), y = Number(c.y);
             if (!u || this.placeWhy(u, x, y) !== null || by2 !== this.setup) return false;
             const f = c.face === void 0 ? void 0 : Number(c.face);
@@ -15576,7 +17085,7 @@
     // (A joiner over dry ground keeps off the water only where the river bends away from the dry lanes; with no bend it wades.)
     going(u) {
       if (this.bocage && this.heldBack(u)) return "hedged";
-      return u.dry && motionOf(u) === "foot" && (u.joined === void 0 || this.field.bend) ? "ashore" : motionOf(u);
+      return u.dry && motionOf(u) === "foot" && (u.joined === void 0 || this.field.bend) ? "ashore" : this.goes(u);
     }
     paceOf(m) {
       return m === "ashore" ? this.ashore ?? (this.ashore = { ...LAND.pace.foot, water: 0, blown: 0 }) : m === "hedged" ? LAND.pace.tracks : LAND.pace[m];
@@ -15825,15 +17334,42 @@
     setupRoom() {
       return this.room ? [...this.room] : null;
     }
-    /** Why a block may not stand there in the setup step, or null where it may (release 2). */
-    placeWhy(u, x, y) {
+    /**
+     * Why a block may not stand there in the setup step, or null where it may (release 2). 'but': blocks placed in the
+     * same act, which are not counted where they stand now (placeManyWhy counts them where they will stand).
+     */
+    placeWhy(u, x, y, but) {
+      return this.placeable(u) ?? this.standWhy(u, x, y, this.room, but);
+    }
+    /** Why a block may not be placed at all in the setup step, wherever it would stand, or null where it may be (release 2). */
+    placeable(u) {
       if (!this.setup || u.side !== this.setup) return "The battle has begun.";
       if (this.placeAll ? u.kind === "fort" || !fighting2(u) : u.kind !== "art" || !fighting2(u)) return this.placeAll ? "Fortifications stay where they are built." : "Only guns and support teams are placed.";
       if (u.dug || u.waits) return "It is dug in where it stands.";
-      return this.standWhy(u, x, y, this.room);
+      return null;
+    }
+    /**
+     * Why several blocks may not be placed as one act in the setup step (release 2), or null where they all may: each
+     * block by its own checks (placeWhy), the others of the act counted where they would stand and not where they stand
+     * now. Names the first block that cannot go. A control of the setup step: nothing in the fight reads it.
+     */
+    placeManyWhy(us, at) {
+      if (!us.length || us.length !== at.length) return { id: us[0]?.id ?? -1, why: "Nothing to place." };
+      const act = new Set(us);
+      if (act.size !== us.length) return { id: us[0].id, why: "A block stands in one place only." };
+      for (let i = 0; i < us.length; i++) {
+        const u = us[i], x = Number(at[i][0]), y = Number(at[i][1]);
+        const why = this.placeWhy(u, x, y, act);
+        if (why !== null) return { id: u.id, why };
+        for (let j = 0; j < i; j++) {
+          const o = us[j];
+          if (Math.abs(at[j][0] - x) < (o.w + u.w) / 2 + LAND.placeClear && Math.abs(at[j][1] - y) < (o.d + u.d) / 2 + LAND.placeClear) return { id: u.id, why: "Another block stands there." };
+        }
+      }
+      return null;
     }
     /** Why a block may not stand there inside its side's ground 'r' (the setup step's own checks), or null where it may. */
-    standWhy(u, x, y, r) {
+    standWhy(u, x, y, r, but) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "Off the field.";
       const hw = u.w / 2, hd = u.d / 2;
       if (x - hw < r[0] || x + hw > r[2] || y - hd < r[1] || y + hd > r[3]) return "Outside your ground.";
@@ -15846,7 +17382,7 @@
         if (Math.sign(x - xAt(y)) !== Math.sign(u.x - xAt(u.y))) return "It stays on its own bank of the river.";
       }
       for (const o of this.units) {
-        if (o === u || !live2(o)) continue;
+        if (o === u || !live2(o) || but?.has(o)) continue;
         if (Math.abs(o.x - x) < (o.w + u.w) / 2 + LAND.placeClear && Math.abs(o.y - y) < (o.d + u.d) / 2 + LAND.placeClear) return "Another block stands there.";
       }
       return null;
@@ -15993,10 +17529,11 @@
     }
     /**
      * The gate a man going from (x0, y0) to (x1, y1) goes through, where his straight way meets a hedge (more than 'skip'
-     * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight. Null where his way
-     * meets no hedge, or no gate serves: he climbs the bank there.
+     * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight and is not far out of
+     * his way (GATE_ROUND, on foot). Null where his way meets no hedge, or no gate serves: he climbs the bank there.
+     * 'drives' is half a vehicle's length, 0 for a man on foot.
      */
-    gateOn(x0, y0, x1, y1, skip = 0, drives = false) {
+    gateOn(x0, y0, x1, y1, skip = 0, drives = 0) {
       const at = this.hedgeCross(x0, y0, x1, y1, skip);
       if (!at || Math.hypot(at[0] - x1, at[1] - y1) < 0.75) return null;
       const near = [];
@@ -16009,11 +17546,29 @@
         if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
       }
       near.sort((a, b) => a.d - b.d);
-      for (const { g } of near) {
+      for (const { g, d } of near) {
+        if (!drives && d > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1, drives)) continue;
         const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
         if (!to || Math.hypot(to[0] - g.x, to[1] - g.y) <= LAND.hide.hedge.gap) return g;
       }
       return null;
+    }
+    /**
+     * Whether a man at (x0, y0) bound for (x1, y1) has gate g behind him: he stands on his place's side of its hedge, and
+     * nothing lies between him and the gate's mouth on that side. Where two hedges meet by a gate his straight way met the
+     * second as he came out of it, the same gate was still the nearest, and he ran back in and out of it for good; so did a
+     * lorry, round and round by the gate for as long as the battle lasted. A vehicle is through once her tail is clear.
+     */
+    throughAlready(g, x0, y0, x1, y1, drives) {
+      const h = this.hedgeDir(g.x, g.y);
+      if (!h) return false;
+      let nx = -h[1], ny = h[0];
+      if ((x1 - g.x) * nx + (y1 - g.y) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const by2 = (x0 - g.x) * nx + (y0 - g.y) * ny, inLine = Math.abs((x0 - g.x) * h[0] + (y0 - g.y) * h[1]) <= (g.width ?? 3) / 2;
+      return by2 > (inLine ? 1.2 : 0.2) + drives && !this.hedgeCross(x0, y0, g.x + nx * 1.5, g.y + ny * 1.5);
     }
     /** The way the hedge line nearest (x, y) runs there, a unit vector: null where none passes within LAND.hide.hedge.near. */
     hedgeDir(x, y) {
@@ -16179,6 +17734,17 @@
       const pin = 1 - S.pin.pace * b;
       t.pinK = t.pinTo !== void 0 && this.t < t.pinTo ? Math.min(t.pinK ?? 1, pin) : pin;
       t.pinTo = at(S.pin.secs);
+    }
+    /**
+     * The crews at their weapons under bombs and shells (LAND.crews): struck by a mortar team or by artillery, they keep
+     * their heads down, and for a while their own fire is the weaker, by the weight of what falls on them. An anti-tank
+     * battery, and with support teams in battle (teamsRule) a machine-gun or a mortar team.
+     */
+    shelled(u, t) {
+      if (!(t.team === "atg" || this.teamsRule && ownArm2(t)) || !(u.team === "mor" || u.kind === "art" && !u.team)) return;
+      const C = LAND.crews, k = 1 - C.fire * Math.min(1, u.power0 * (0.35 + 0.65 * (u.str / u.str0)) / Math.max(1e-9, t.power0) / C.bite);
+      t.downK = t.downTo !== void 0 && this.t < t.downTo ? Math.min(t.downK ?? 1, k) : k;
+      t.downTo = Math.round((this.t + C.secs) * 1e3) / 1e3;
     }
     /** A sniper team at half strength or the rout nerve (LAND.snipers.back): it withdraws to its own edge, never routs. */
     sniperBack(u) {
@@ -16671,6 +18237,7 @@
         this.drill?.step();
         return;
       }
+      if (this.aftermath?.phase === "ask") return;
       if (this.hide && !this.hidStarted) this.hideStart();
       if (this.phones) this.phonesOn();
       if (this.coming.length && this.t >= this.coming[0].at - 1e-9) this.arrive();
@@ -16679,7 +18246,8 @@
       if (this.t >= this.nextThink) {
         this.nextThink = this.t + LAND.think;
         this.staffing = true;
-        for (const s of ["att", "def"]) if (this.ai[s]) thinkFor(this, s);
+        if (this.aftermath) this.chase();
+        else for (const s of ["att", "def"]) if (this.ai[s]) thinkFor(this, s);
         this.staffing = false;
       }
       for (const u of this.units) {
@@ -16752,6 +18320,7 @@
           if (!top || cost > top.cost) this.costliest.set(t.id, { by: u.id, cost, front: blow.front });
         } else if (blow.front) t.pinned = true;
         if (u.team === "snp" && !blind) this.sniped(u, t);
+        if (!blind) this.shelled(u, t);
         if (blow.aspect !== "front" && this.t - t.flankedAt > 20) {
           t.flankedAt = this.t;
           if (t.side === "att" ? this.ticket.att.human : this.ticket.def.human) this.say({ what: "flanked", unit: t.id, side: t.side, text: `${this.named(t)} is hit from the ${blow.aspect === "rear" ? "rear" : "flank"}.`, x: t.x, y: t.y });
@@ -16814,7 +18383,7 @@
     spread() {
       const us = this.units.filter((u) => fighting2(u) && u.kind !== "fort");
       const can = (u, ux, uy, push) => {
-        const x = clamp(u.x + ux * push, 5, this.field.w - 5), y = clamp(u.y + uy * push, 5, this.field.h - 5), pace = LAND.pace[motionOf(u)];
+        const x = clamp(u.x + ux * push, 5, this.field.w - 5), y = clamp(u.y + uy * push, 5, this.field.h - 5), pace = LAND.pace[this.goes(u)];
         const there = groundAt(this.field, x, y), here = groundAt(this.field, u.x, u.y);
         if (inRiver(there) && !inRiver(here)) return false;
         const to = pace[there];
@@ -17438,6 +19007,7 @@
       if (u.team === "mor" && this.hide && this.units.some((f2) => f2.side === u.side && f2.sprung !== void 0 && this.t - f2.sprung < SP.secs && f2.engaged === t.id)) p *= SP.mortar;
       const vague = t.unloc !== void 0 && this.t < t.unloc;
       if (vague) p *= t.ranged ? rangedAt(t.unloc - this.t).share : LAND.hide.locate.fire;
+      if (u.downTo !== void 0 && this.t < u.downTo) p *= u.downK ?? 1;
       const screen = this.smoke && !vague && !t.hid && this.screens.length && this.direct(u, t) && this.screened(u.x, u.y, t.x, t.y) ? LAND.smoke.share : 1;
       p *= screen;
       if (u.kind === "art") {
@@ -17462,7 +19032,7 @@
       let take = ground;
       if (t.kind === "arm" && LAND.alone.on) take *= this.alone(t, u);
       if (t.side === "def" && dist(t.x, t.y, t.home[0], t.home[1]) < LAND.hold.within) take *= this.holdTake(u, t);
-      if (t.order?.kind === "move" && t.order.run && t.speed > 0.5) take *= LAND.double.exposed;
+      if ((t.order?.kind === "move" || t.order?.kind === "withdraw") && t.order.run && t.speed > 0.5) take *= LAND.double.exposed;
       if (t.team === "snp" && !t.hid && !vague) {
         take *= LAND.snipers.take.fragile;
         if (u.team === "mor" || u.kind === "art" && !u.team || u.kind === "arm") take *= LAND.snipers.take.blast;
@@ -17658,7 +19228,7 @@
         to = [u.x, u.side === "att" ? -50 : this.field.h + 50];
         run = true;
       } else if (u.order?.kind === "withdraw") {
-        u.path = this.dry(this.going(u), u.x, u.y, u.x, u.order.y) && !this.exit(this.going(u), u.x, u.y) ? [[u.x, u.order.y]] : this.route(u, u.order.x, u.order.y);
+        u.path = !u.order.via && this.dry(this.going(u), u.x, u.y, u.x, u.order.y) && !this.exit(this.going(u), u.x, u.y) ? [[u.x, u.order.y]] : this.route(u, u.order.x, u.order.y);
         to = u.path[0];
       } else if (u.order?.kind === "attack") {
         let t = this.unit(u.order.target);
@@ -17770,14 +19340,14 @@
       }
       if (run) u.face = head;
       else this.turnTo(u, head);
-      const m = motionOf(u);
+      const m = this.goes(u);
       const g = groundAt(this.field, u.x, u.y);
       let pace = LAND.pace[m][g];
       if (k === "mtn" && (g === "rough" || g === "rock")) pace = Math.min(1, pace * LAND.mountainFoot);
       const up = inRiver(g) ? 0 : heightAt(this.field, u.x + Math.sin(head) * 20, u.y + Math.cos(head) * 20) - heightAt(this.field, u.x, u.y);
       pace *= up > 0 ? Math.max(0.4, 1 - up / 20 * 1.5) : 1;
       const top = u.team ? LAND.teams[u.team].speed : LAND.speed[k];
-      const double = !run && u.order?.kind === "move" && !!u.order.run;
+      const double = !run && (u.order?.kind === "move" || u.order?.kind === "withdraw") && !!u.order.run;
       if (double) u.winded = this.t + LAND.double.winded;
       let v = top * Math.max(0.12, pace) * (run ? 1.15 : 1) * (double ? LAND.double.pace[m] : 1) * (u.state === "wavering" ? 0.85 : 1);
       if (u.pinTo !== void 0 && this.t < u.pinTo && m === "foot" && !run && u.order?.kind !== "withdraw" && (u.pinSpent ?? 0) < LAND.pin.most) {
@@ -17954,7 +19524,7 @@
     wet(u, x, y, mouth = true) {
       if (motionOf(u) === "fixed") return false;
       const g = groundAt(this.field, clamp(x, 5, this.field.w - 5), clamp(y, 5, this.field.h - 5));
-      if (g === "bridge" || g === "water" || g === "blown" || LAND.pace[motionOf(u)][g] <= LAND.queue.hard) return true;
+      if (g === "bridge" || g === "water" || g === "blown" || LAND.pace[this.goes(u)][g] <= LAND.queue.hard) return true;
       if (!mouth) return false;
       if (!this.mouths) {
         const f = this.field, C = f.cols, R = f.rows, n = Math.round(LAND.mouth / f.cell);
@@ -17974,17 +19544,17 @@
      * wades, none once the battle is over, so it is set down on the nearest bank). Where it stands already, that point.
      */
     shore(u, perTurn = 30) {
-      const pace = LAND.pace[motionOf(u)], f = this.field;
-      const ok2 = (x, y) => {
+      const pace = LAND.pace[this.goes(u)], f = this.field;
+      const ok4 = (x, y) => {
         const g = groundAt(f, x, y);
         return !inRiver(g) && pace[g] > 0;
       };
-      if (ok2(u.x, u.y)) return [u.x, u.y];
+      if (ok4(u.x, u.y)) return [u.x, u.y];
       let best = [u.x, u.y], score = Infinity;
       for (let r = 8; r <= 240 && r < score; r += 8) for (let a = 0; a < 16; a++) {
         const b = u.face + a * Math.PI / 8, x = clamp(u.x + Math.sin(b) * r, 5, f.w - 5), y = clamp(u.y + Math.cos(b) * r, 5, f.h - 5);
         const sc = r + perTurn * Math.abs(turn(u.face, b));
-        if (sc < score && ok2(x, y)) {
+        if (sc < score && ok4(x, y)) {
           score = sc;
           best = [x, y];
         }
@@ -18008,8 +19578,9 @@
     // a block still fighting sends a trip, litter bearers a case, out to its aid post (LAND.bearers.aid behind where it
     // started, toward its own edge) and back at LAND.bearers.pace: 2 x aid / pace, 330 s. Bearers out are still counted in
     // its strength, its nerve, the day's count and its size: they only weaken its own blows, by the share of its strength
-    // away (atHand). One land:bearers event a block, to the player's own side, as its bearers first go out. Nothing here
-    // draws on the dice. The drill draws the men (drill.ts): the wounded, the bearers and the carries, looks only.
+    // away (atHand). One land:bearers event a block, to the player's own side, with them out and
+    // LAND.bearers.tell of its strength lost. Nothing here draws on the dice. The drill draws the men (drill.ts): the wounded,
+    // the bearers and the carries, looks only.
     /** Where a block's aid post stands: LAND.bearers.aid metres behind its start place, toward its own back edge, on the field. */
     aidOf(u) {
       const back = u.side === "att" ? -1 : 1;
@@ -18059,6 +19630,10 @@
           if (r && Math.floor(r.t + 1e-9) === Math.floor(t + 1e-9)) r.n += u.str - was;
           else this.returns.push({ t: Math.round(t * 1e3) / 1e3, unit: u.id, n: u.str - was });
         }
+        if (!l.told && l.trips.length && fighting2(u) && u.str <= u.str0 * (1 - B.tell)) {
+          l.told = true;
+          if (this.ticket[u.side].human) this.say({ what: "land:bearers", unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
+        }
         if (!fighting2(u) || l.waiting <= 1e-12) continue;
         const home = l.all - l.out;
         if (home <= 1e-12) continue;
@@ -18066,10 +19641,6 @@
         l.waiting -= cases;
         l.out += by2;
         l.trips.push({ back: Math.round((t + trip) * 1e3) / 1e3, by: by2 });
-        if (!l.told) {
-          l.told = true;
-          if (this.ticket[u.side].human) this.say({ what: "land:bearers", unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
-        }
       }
     }
     /** The share of a block's strength at hand to strike with: all of it, less its bearers out carrying (none below nothing). */
@@ -18355,13 +19926,233 @@
       const up = this.units.some((u) => u.side === "att" && u.kind !== "art" && fighting2(u) && this.units.some((e) => e.side === "def" && e.kind !== "art" && fighting2(e) && this.gap(u, e) <= N.near));
       return up ? "att" : "def";
     }
+    // ---- After the break (release 2, pursue) ------------------------------------------------------------------------
+    //
+    // Brian, 26 November 2026, 03:53Z: "i feel like the battles end abruptly" and "if the enemy retreats, i have the
+    // option to continue on with the battle or end it". The design director, 03:58Z, 06:36Z, 12:16Z, 12:37Z and 18:04Z.
+    // With the switch off an army's break ends the battle at that instant (judge, finish). With it on, where a player
+    // fights the battle (with nobody playing it ends as ever):
+    //   - At the break the winner, the ratio and so the verdict are fixed, and the winner chooses. A player who won is
+    //     asked, and the battle does not step until he answers ({ do: 'land:pursue' } or { do: 'land:end' }). A computer
+    //     general chooses at its own sight: PURSUE where one of its blocks can still reach one of his before it is off
+    //     the field (quarry), END where none can. Never by the bill.
+    //   - END at the break is finish() as it runs with the switch off, at the same instant: the same result to the last
+    //     figure.
+    //   - PURSUE fights on. The broken army gives no fight: its runners run and do not rally, and its blocks in order
+    //     fall back to their own edge and strike nothing (a block under 'withdraw' never strikes: targetOf). Its player
+    //     may pick a block's way back ('move': by that point to its own edge, never forward) and hurry it (run), and no
+    //     more; its corps still coming up turn back. The winner's blocks each go after the nearest block of theirs they
+    //     can catch, and halt when they can catch none (chase): the whole army at the player's one word, and then those
+    //     he orders himself are his.
+    //   - The pursuit ends when the last of the broken army has left the field, when the winner calls it off (the
+    //     player's { do: 'land:end' }; a computer general when nothing more can be caught), when the winner's own bar
+    //     fills, or by a clock of its own, a day's length from the break at the latest. The player whose army broke may
+    //     end the battle at any moment too: the rest of the pursuit is fought out at once, unseen (fightOut), so it costs
+    //     him what staying would have. Neither side may hand the day to the staff or pull its whole army out: the day is
+    //     decided.
+    //   - The bill (kept): each block of the broken army on the field at the break counts what it has when it leaves,
+    //     with no flat share on top; one still on the field when the pursuit ends counts no more than END would have left
+    //     it, so a pursuit called off early never lets the broken army off lighter than none at all; one that had left
+    //     before the break keeps its share as under END. The result carries `pursued` for the campaign.
+    // No figure is new: a runner's pace is move's, the double is LAND.double, the clock is the day's own length, and a
+    // block falling back is struck as one always was. The winner's sight (quarry) draws on no dice.
+    /**
+     * The break with `pursue` on: fixes the winner and has it choose. True where the battle goes on (a player is asked,
+     * or a computer general pursues one); false where it ends here as with the switch off: nobody is playing, none of the
+     * broken army is left on the field, the winner's own army is falling back or its bar full, or its computer general
+     * sees nothing it can catch.
+     */
+    breakOpens(s, how, why, line) {
+      const winner = other(s), k = this.ticket.reckoning;
+      if (!this.ticket.att.human && !this.ticket.def.human) return false;
+      const on = /* @__PURE__ */ new Map();
+      for (const u of this.units) if (u.side === s && live2(u)) on.set(u.id, { str: u.str, kept: this.kept(u) });
+      if (![...on.keys()].some((id) => this.unit(id).kind !== "fort") || this.falling[winner] !== null || this.brink(winner).bar >= 1) return false;
+      this.aftermath = { side: s, winner, how, why, t: this.t, R: clampToDice(fieldRatio(winner, this.lostShares()), k.odds, k.dice, winner), phase: "ask", on };
+      const tell2 = () => {
+        if (line) this.say({ what: "broken", side: s, text: line, brokeBy: { ...why } });
+      };
+      if (this.ticket[winner].human) {
+        tell2();
+        return true;
+      }
+      if (!this.units.some((u) => this.quarry(u))) {
+        this.aftermath = null;
+        this.say({ what: "land:pursuit", side: winner, text: `${this.army(winner)} does not pursue, and the battle ends.` });
+        return false;
+      }
+      tell2();
+      this.pursueOn();
+      return true;
+    }
+    /**
+     * The winner fights on. The broken army's blocks in order are already under the order to fall back: the break's own
+     * line gave it to every one of them (judge, "the rest fall back in order with their army"), and from here nothing
+     * takes it away: the orders still on the air to that army are void (here), its player's are refused or turned into a
+     * way back (afterCommand, command 'move'), its staff gives none (chase), no runner of it rallies into the fight
+     * (nerve, by `broke`) and no corps comes up to it (arrive). So the hold is read once, at its source, and never mended
+     * tick by tick (the design director, 13:30Z). A block of it waiting for help gives the wait up. The winner's blocks
+     * are all the pursuit's, whoever had them in hand before.
+     */
+    pursueOn() {
+      const A = this.aftermath;
+      A.phase = "pursue";
+      this.broke[A.side] = true;
+      this.pending = this.pending.filter((p) => this.unit(p.id)?.side !== A.side);
+      for (const u of this.units) {
+        if (u.side === A.winner) delete u.taken;
+        else if (u.waits) this.endWait(u, "gives");
+      }
+      this.nextThink = this.t;
+      this.say({ what: "land:pursuit", side: A.winner, text: this.ticket[A.winner].human ? "Your army takes up the pursuit." : `${this.army(A.winner)} takes up the pursuit.${this.ticket[A.side].human ? " Get your men back to your own edge of the field." : ""}` });
+    }
+    /**
+     * The block of the broken army this one of the winner's can still catch, as its staff judges by sight: the nearest in
+     * its reach now, or one it gains on and closes with before that block is off the field, both going straight for the
+     * block's own edge at their kinds' paces over open ground (a runner at move's own 1.15). Guns and teams catch only
+     * what is in their reach; a wavering block and a fort catch nothing. Null where none.
+     */
+    quarry(u) {
+      const A = this.aftermath;
+      if (!A || u.side !== A.winner || !fighting2(u) || u.kind === "fort" || u.state === "wavering") return null;
+      const reach = reachOf(u), mine = u.team ? LAND.teams[u.team].speed : LAND.speed[u.kind];
+      let best = null, least = Infinity;
+      for (const e of this.units) {
+        if (e.side !== A.side || !live2(e) || e.hid) continue;
+        const gap = this.gap(u, e);
+        const theirs = (e.team ? LAND.teams[e.team].speed : LAND.speed[e.kind]) * (e.state === "routing" ? 1.15 : 1);
+        const left = theirs > 0 ? (e.side === "att" ? e.y : this.field.h - e.y) / theirs : Infinity;
+        const closes = gap <= reach ? 0 : u.kind !== "art" && mine > theirs ? (gap - reach) / (mine - theirs) : Infinity;
+        if (closes < left && gap < least) {
+          least = gap;
+          best = e;
+        }
+      }
+      return best;
+    }
+    /**
+     * The pursuit's own thought, at the staffs' hour: each block of the winner's that is its to send (not guns or teams,
+     * which fire from where they stand; not one the player has ordered since; not one waiting for help) goes after the
+     * nearest block it can catch, and one that can catch none halts. A computer general with nothing left to catch calls
+     * the pursuit off (judged at the tick's end); a player's army never ends his battle for him. The broken army's staff
+     * gives no orders.
+     */
+    chase() {
+      const A = this.aftermath, s = A.winner;
+      if (A.phase !== "pursue") return;
+      let any = false;
+      for (const u of this.units) {
+        if (u.side !== s || !fighting2(u)) continue;
+        const e = this.quarry(u);
+        if (e) any = true;
+        if (u.kind === "art" || u.kind === "fort" || u.taken || u.waits && !u.waits.free) continue;
+        if (!e) {
+          if (u.order?.kind === "attack") this.command({ do: "hold", units: [u.id] }, s);
+          continue;
+        }
+        if (u.order?.kind === "attack" && u.order.target === e.id) continue;
+        if (u.reserve === "held") u.reserve = "sent";
+        this.command({ do: "attack", units: [u.id], target: e.id }, s);
+      }
+      if (!any && !this.ticket[s].human) A.off = true;
+    }
+    /**
+     * An order given after the break: true or false where it is the aftermath's to answer, null where it goes on to the
+     * rules as ever. The winner's { do: 'land:pursue' }, and { do: 'land:end' } from either player (never a staff's: the
+     * winner's ends or calls off the pursuit, the broken army's has it fought out); while a player is choosing, nothing
+     * else, so END then is the battle exactly as it stood at the break; never the staff's dice, nor a whole army pulled
+     * out or falling back; and of the broken army only a way back ('move', 'withdraw'), its fighters on call, and its
+     * staff's seat.
+     */
+    afterCommand(c, by2) {
+      const A = this.aftermath, what = c.do;
+      if (what === "land:pursue") {
+        if (by2 !== A.winner || A.phase !== "ask") return false;
+        this.pursueOn();
+        return true;
+      }
+      if (what === "land:end") {
+        if (this.staffing || by2 !== A.winner && A.phase === "ask") return false;
+        if (by2 === A.winner) this.endAfter("off");
+        else this.fightOut();
+        return true;
+      }
+      if (A.phase === "ask" || what === "dice" || what === "withdrawAll" || what === "land:fallBack") return false;
+      if (by2 !== A.side) return null;
+      return what === "move" || what === "withdraw" || what === "land:air" || what === "auto" ? null : false;
+    }
+    /**
+     * Why an order of that side's was not taken after the break, for the general's note (the UI director's words,
+     * 13:32Z): the player who won still has to choose, or his army has broken and can only fall back. Null where the
+     * aftermath is not the reason (none, or the winner's own orders in a pursuit).
+     */
+    afterWhy(by2) {
+      const A = this.aftermath;
+      if (!A) return null;
+      if (A.phase === "ask") return by2 === A.winner ? `Choose first: pursue ${lower(this.army(A.side))}, or end the battle.` : null;
+      return by2 === A.side ? "Your army has broken: it can only fall back. Choose its way back, or hurry it." : null;
+    }
+    /** After the break, each tick of the pursuit: it ends by one of its ways. (A fort of the broken army's cannot leave: the pursuit does not wait for it.) */
+    judgeAfter() {
+      const A = this.aftermath;
+      if (A.phase !== "pursue") return;
+      const b = this.brink(A.winner);
+      this.bar[A.winner] = b.bar;
+      const ended = !this.units.some((u) => u.side === A.side && live2(u) && u.kind !== "fort") ? "left" : A.off ? "off" : b.bar >= 1 || !this.units.some((u) => u.side === A.winner && fighting2(u)) ? "spent" : this.t >= this.afterLimit() ? "time" : null;
+      if (ended) this.endAfter(ended);
+    }
+    /**
+     * The battle second at which a pursuit ends at the latest: the ticket's own day, over again from the break (the design
+     * director, 26 November 2026, 18:04Z). The day's own clock cut nearly every pursuit short; by this one the field ends
+     * it, and the clock only closes a battle that a block stuck on the field would hold open.
+     */
+    afterLimit() {
+      return this.aftermath.t + this.ticket.limit;
+    }
+    /** The day ends after the break: END at the break (a player's answer) exactly as with the switch off; else by the pursuit's own count. */
+    endAfter(ended) {
+      const A = this.aftermath;
+      if (A.phase === "ask") this.aftermath = null;
+      else {
+        A.ended = ended;
+        const text = ended === "off" ? `${this.whose(A.winner)} calls off the pursuit.` : ended === "left" ? `The last of ${lower(this.whose(A.side))} has left the field.` : ended === "time" ? "The pursuit has run its course." : `${this.whose(A.winner)} can pursue no further, and the pursuit ends.`;
+        this.say({ what: "land:pursuit", side: A.winner, text });
+      }
+      this.finish(A.winner, A.how, void 0, A.why);
+    }
+    /**
+     * The player whose army broke ends the battle while it is pursued: the rest of the pursuit is fought out here, at
+     * once, by the same rules, and the result is the one he would have come to by staying and giving no more orders. The
+     * field is left as he last saw it, at the second he left it (the men with it: the drill does not walk), and of what
+     * was said in the time he did not see only the last word is kept.
+     */
+    fightOut() {
+      const drill = this.drill, t = this.t, said = this.log.length, heard = this.events.length;
+      const was = this.units.map((u) => ({ ...u })), marks = [this.wrecks, this.craters, this.cuts].map((l) => [l, l.length]);
+      this.drill = null;
+      while (!this.over) this.step();
+      this.drill = drill;
+      this.t = t;
+      this.units.forEach((u, i) => {
+        Object.assign(u, was[i], fighting2(was[i]) ? { act: "idle", speed: 0, engaged: void 0 } : {});
+      });
+      for (const [l, n] of marks) l.length = n;
+      for (const [l, n] of [[this.log, said], [this.events, heard]]) {
+        l.push(...l.splice(n).filter((e) => e.what === "land:pursuit" || e.what === "end").map((e) => ({ ...e, t: Math.round(t * 10) / 10 })));
+      }
+    }
     judge() {
+      if (this.aftermath) {
+        this.judgeAfter();
+        return;
+      }
       for (const s of ["att", "def"]) {
         const fall = this.falling[s] !== null;
         const left = this.units.filter((u) => u.side === s && fighting2(u) && !(fall && u.kind === "fort"));
         if (!left.length) {
           const out = this.units.some((u) => u.side === s && u.state === "withdrawn");
           const how = out && (fall || !this.units.some((u) => u.side === s && u.state === "routing")) ? "withdrew" : "destroyed";
+          if (this.pursue && how === "destroyed" && this.breakOpens(s, "destroyed", this.breakCause(s), `${this.whose(s)} is driven from the field.`)) return;
           this.finish(other(s), how, void 0, how === "destroyed" ? this.breakCause(s) : void 0);
           return;
         }
@@ -18387,7 +20178,9 @@
             u.engaged = void 0;
           }
           this.say({ what: "broken", side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
-          this.finish(other(s), why.by === "running" ? "rout" : "spent", void 0, why);
+          const how = why.by === "running" ? "rout" : "spent";
+          if (this.pursue && this.breakOpens(s, how, why)) return;
+          this.finish(other(s), how, void 0, why);
           return;
         }
       }
@@ -18404,6 +20197,8 @@
     fallBackWhy(s) {
       if (this.over) return "The battle is over.";
       if (this.setup !== null) return "The battle has not begun.";
+      const A = this.aftermath;
+      if (A) return s === A.side ? "Your army has broken and is already falling back." : A.phase === "ask" ? `${this.army(A.side)} has broken: pursue it, or end the battle.` : "Your army is pursuing: to stop, call off the pursuit.";
       if (this.falling[s] !== null) return "Your army is already falling back.";
       if (!this.units.some((u) => u.side === s && fighting2(u) && u.kind !== "fort")) return "No unit of yours can fall back.";
       return null;
@@ -18428,6 +20223,8 @@
      * the break. An attack's runner back in a river it came over counts as before: the card's crossing prices that.
      */
     kept(u) {
+      const P = this.aftermath?.phase === "pursue" ? this.aftermath.on.get(u.id) : void 0;
+      if (P) return live2(u) ? Math.min(u.str, P.kept) : u.str;
       const caught = u.side === "def" && u.state === "routing" && inRiver(groundAt(this.field, u.x, u.y));
       return u.state === "gone" || caught ? u.str * (1 - LAND.count.gone[u.side]) : u.state === "routing" || u.fellBack ? u.str * (1 - LAND.count.routing[u.side]) : u.str;
     }
@@ -18451,7 +20248,8 @@
         men[u.side] += Math.round(u.men0 * (1 - kept / u.str0));
       }
       const k = this.ticket.reckoning;
-      const r = R ?? clampToDice(fieldRatio(winner, lost), k.odds, k.dice, winner);
+      const A = this.aftermath?.phase === "pursue" ? this.aftermath : null;
+      const r = R ?? A?.R ?? clampToDice(fieldRatio(winner, lost), k.odds, k.dice, winner);
       const verdict = r >= RATIO.carry ? "att" : "def";
       const forces = /* @__PURE__ */ new Map();
       for (const u of this.units) {
@@ -18460,8 +20258,17 @@
         f.p += u.power0;
         forces.set(u.corps, f);
       }
-      for (const c of this.coming) if (!forces.has(c.u.corps)) forces.set(c.u.corps, { corps: c.u.corps, side: c.u.side, lost: 0, p: 0 });
+      for (const c of [...this.coming, ...this.turned]) if (!forces.has(c.u.corps)) forces.set(c.u.corps, { corps: c.u.corps, side: c.u.side, lost: 0, p: 0 });
       const loser = other(winner);
+      let took = 0, tookMen = 0;
+      if (A) for (const u of this.units) {
+        const was = A.on.get(u.id);
+        if (was === void 0) continue;
+        const since = Math.max(0, was.str - u.str) / u.str0;
+        took += u.power0 * since;
+        tookMen += Math.round(u.men0 * since);
+      }
+      if (A) took /= this.power[A.side];
       const pct = (p) => p < 1e-4 ? "none" : p < 5e-3 ? "less than 1%" : `about ${Math.round(p * 100)}%`;
       const cap = (t) => t[0].toUpperCase() + t.slice(1);
       const line = this.practice && this.ticket.def.human ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
@@ -18469,7 +20276,14 @@
       const lines = [
         how === "rout" ? this.brokeAfter(loser, told ? why : void 0) : how === "spent" ? this.spentAfter(loser, why) : how === "withdrew" && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.` : how === "withdrew" ? `${this.army(loser)} withdrew from the field.` : how === "time" && winner === "att" ? `${line} was close to breaking when the day was done, and gave up its ground in the night.` : how === "time" ? `${line} held until the day was done.` : how === "destroyed" ? `${this.army(loser)} was driven from the field.` : this.staffLine()
       ];
-      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? "counting the rout, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
+      if (A) {
+        const halves = Math.max(1, Math.round((this.t - A.t) / 30)), m = Math.floor(halves / 2), half = halves % 2 === 1;
+        const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
+        const span2 = m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`;
+        const head = this.ticket[loser].human ? `${this.army(winner)} pursued yours for ${span2}` : `${this.whose(winner)} pursued ${lower(this.army(loser))} for ${span2}`;
+        lines.push(took < 1e-4 ? `${head} but did it no more harm.` : tookMen < 1 ? `${head} and cost it ${pct(took)} more of its strength.` : `${head} and cost it ${tookMen.toLocaleString("en-GB")} more men, ${pct(took)} of its strength.`);
+      }
+      if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? `counting the rout${A ? " and the pursuit" : ""}, ` : A ? "counting the pursuit, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
       else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
       for (const u of this.units) if (live2(u) && u.state !== "routing") {
         u.act = "idle";
@@ -18498,7 +20312,9 @@
         ...how === "withdrew" && this.contactAt !== null ? { pulled: { side: loser, bar: Math.round(Math.min(1, this.falling[loser] !== null ? Math.max(this.fallBar[loser], this.bar[loser]) : this.bar[loser]) * 1e3) / 1e3 } } : {},
         ...how === "withdrew" && this.falling[loser] !== null ? { fellBack: loser } : {},
         // What the fighters on call flew and lost, by group, for the campaign's bill (air support).
-        ...this.airOn.att || this.airOn.def ? { air: this.airBill() } : {}
+        ...this.airOn.att || this.airOn.def ? { air: this.airBill() } : {},
+        // Fought on after the break (pursue): how the pursuit went, for the after card and the campaign's line (ticket.ts pursuitLine).
+        ...A ? { pursued: { at: Math.round(A.t * 10) / 10, seconds: Math.round(this.t - A.t), took: Math.round(took * 1e3) / 1e3, men: tookMen, ended: A.ended ?? "off" } } : {}
       };
       this.strikes = [];
       if (verdict !== winner) this.over.lines.push("The day went their way, but the campaign counts it as close as the odds allowed.");
@@ -18517,6 +20333,10 @@
       const moved = bal[me] / Math.max(1e-9, bal.att + bal.def) >= this.power[me] / tot + 0.05;
       return `The staff settled the rest of the ${what} from where it stood${moved ? ": what you had won stays won" : ""}.`;
     }
+    /** The battle second an army broke at, as the day is told: now, or after a pursuit (release 2, pursue) the break's own. */
+    brokeAt() {
+      return this.aftermath?.phase === "pursue" ? this.aftermath.t : this.t;
+    }
     /**
      * How long it broke after: the field's own time from the first contact to the break (ruling 226(6)), to the half
      * minute (b464(6)). Whole minutes made everything from half a minute to a minute and a half "a minute", the span most
@@ -18527,7 +20347,7 @@
      * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
      */
     spentAfter(s, why) {
-      const sec = this.t - (this.contactAt ?? this.t), side = this.sideOf(s, s === "att" ? "attack" : "defence");
+      const at = this.brokeAt(), sec = at - (this.contactAt ?? at), side = this.sideOf(s, s === "att" ? "attack" : "defence");
       const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
@@ -18537,7 +20357,7 @@
       return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? "all it would pay that day" : `as much as ${s === "att" ? "an attack" : "a defence"} will pay`}${still}.`;
     }
     brokeAfter(s, why) {
-      const sec = this.t - (this.contactAt ?? this.t), who = this.army(s);
+      const at = this.brokeAt(), sec = at - (this.contactAt ?? at), who = this.army(s);
       const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
       const n = ["", "a", "two", "three", "four", "five", "six"][m] ?? `${m}`;
       const span2 = halves === 0 ? "within half a minute" : `after ${m === 0 ? "half a minute" : m === 1 ? half ? "a minute and a half" : "a minute" : `${n}${half ? " and a half" : ""} minutes`}`;
@@ -18740,9 +20560,9 @@
           const under = new Set(this.runPoints(run, 20).flatMap(([x, y]) => this.underRun(s, x, y).map((e) => e.id)));
           const on = left.filter(([id]) => under.has(id)), clear = this.clearShare(s, run);
           if (i && clear < A.least) return;
-          const worth = on.reduce((n, [, v]) => n + v, 0) * clear;
-          if (on.length && worth > most) {
-            most = worth;
+          const worth2 = on.reduce((n, [, v]) => n + v, 0) * clear;
+          if (on.length && worth2 > most) {
+            most = worth2;
             best = { run, on: on.map(([id]) => id) };
           }
         });
@@ -19114,7 +20934,12 @@
     view(as) {
       const ev = this.events;
       this.events = [];
-      return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
+      return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as), ...this.afterView() };
+    }
+    /** After the break (pursue): who broke, who chooses or pursues, the break's second, the phase, and the second the pursuit ends at the latest. Nothing before it, nor with the switch off. */
+    afterView() {
+      const A = this.aftermath;
+      return A ? { after: { side: A.side, winner: A.winner, t: Math.ceil(A.t * 100) / 100, phase: A.phase, broke: this.army(A.side), by: this.army(A.winner), ...A.phase === "pursue" ? { until: Math.round(this.afterLimit() * 100) / 100 } : {} } } : {};
     }
     /** Air support's part of the view, only where a side has fighters on call. */
     airView() {
@@ -19128,6 +20953,90 @@
       return { flights: this.flightsNow(), air };
     }
   };
+
+  // ../../src/battle/land/formation.ts
+  var FORMATIONS = ["line", "two", "wedge", "column"];
+  var ROW = 110;
+  var STEP3 = 60;
+  var widthOf = (us) => us.reduce((a, u) => a + u.w, 0) + GAP * Math.max(0, us.length - 1);
+  var byX = (a, b) => a.x - b.x || a.id - b.id;
+  function wrap2(us, wide) {
+    const rows = [];
+    for (const u of us) {
+      const r = rows[rows.length - 1];
+      if (r && widthOf([...r, u]) <= wide) r.push(u);
+      else rows.push([u]);
+    }
+    return rows;
+  }
+  function drawnUp(kind, blocks, dir, room) {
+    if (!blocks.length) return [];
+    const wide = room[2] - room[0] - 0.1, deep = room[3] - room[1] - 0.1;
+    const ahead2 = (a, b) => dir * (b.y - a.y) || byX(a, b);
+    let front = blocks.filter((u) => !u.rear).sort(byX), rear = blocks.filter((u) => u.rear).sort(byX);
+    if (!front.length) {
+      front = rear;
+      rear = [];
+    }
+    const maxD = Math.max(...blocks.map((u) => u.d)), close = maxD + LAND.placeClear + 1;
+    const rows = [];
+    let pitch = ROW;
+    if (kind === "column") {
+      const file = [...[...front].sort(ahead2), ...[...rear].sort(ahead2)];
+      pitch = maxD + GAP;
+      const perFile = Math.max(1, Math.floor((deep - maxD) / pitch) + 1), files = Math.ceil(file.length / perFile);
+      for (let k = 0; k < file.length; k += files) rows.push({ us: file.slice(k, k + files).sort(byX), back: 0 });
+    } else {
+      if (kind === "wedge" && widthOf(front) <= wide && front.length >= 3) {
+        const mid = Math.floor((front.length - 1) / 2);
+        rows.push({ us: front, back: 0, steps: front.map((_, i) => Math.abs(i - mid)) });
+      } else if (kind === "two" && front.length >= 2) {
+        const order = [...front].sort(ahead2), n = Math.ceil(front.length / 2);
+        for (const r of wrap2(order.slice(0, n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+        for (const r of wrap2(order.slice(n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+      } else {
+        for (const r of wrap2(front, wide)) rows.push({ us: r, back: 0 });
+      }
+      for (const r of wrap2(rear, wide)) rows.push({ us: r, back: 0 });
+    }
+    const wedge = rows.find((r) => r.steps), most = wedge ? Math.max(...wedge.steps) : 0;
+    let step = most > 0 ? STEP3 : 0;
+    const need2 = () => maxD + most * step + pitch * (rows.length - 1);
+    if (need2() > deep && most > 0) step = Math.max(0, (deep - maxD - pitch * (rows.length - 1)) / most);
+    if (need2() > deep && rows.length > 1) pitch = (deep - maxD - most * step) / (rows.length - 1);
+    if (need2() > deep + 1e-6 || rows.length > 1 && pitch < close) return null;
+    const slots = [];
+    let back = 0;
+    for (const r of rows) {
+      let x = -widthOf(r.us) / 2;
+      r.us.forEach((u, i) => {
+        slots.push({ id: u.id, x: x + u.w / 2, y: -dir * (back + (r.steps ? r.steps[i] * step : 0)) });
+        x += u.w + GAP;
+      });
+      back += pitch + (r.steps ? most * step : 0);
+    }
+    const size = new Map(blocks.map((u) => [u.id, u]));
+    const box = () => [
+      Math.min(...slots.map((s) => s.x - size.get(s.id).w / 2)),
+      Math.min(...slots.map((s) => s.y - size.get(s.id).d / 2)),
+      Math.max(...slots.map((s) => s.x + size.get(s.id).w / 2)),
+      Math.max(...slots.map((s) => s.y + size.get(s.id).d / 2))
+    ];
+    const cx = blocks.reduce((a, u) => a + u.x, 0) / blocks.length, cy = blocks.reduce((a, u) => a + u.y, 0) / blocks.length;
+    const b0 = box(), mx = (b0[0] + b0[2]) / 2, my = (b0[1] + b0[3]) / 2;
+    for (const s of slots) {
+      s.x += cx - mx;
+      s.y += cy - my;
+    }
+    const b1 = box(), E = 0.02;
+    const sx = b1[0] < room[0] + E ? room[0] + E - b1[0] : b1[2] > room[2] - E ? room[2] - E - b1[2] : 0;
+    const sy = b1[1] < room[1] + E ? room[1] + E - b1[1] : b1[3] > room[3] - E ? room[3] - E - b1[3] : 0;
+    for (const s of slots) {
+      s.x = Math.round((s.x + sx) * 100) / 100;
+      s.y = Math.round((s.y + sy) * 100) / 100;
+    }
+    return slots;
+  }
 
   // ../../src/battle/land/pieces.ts
   var NORMANDY = {
@@ -20233,6 +22142,7 @@
     if (!more.length) return null;
     return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
   }
+  var DRAW = { reach: 400, step: 20 };
   var LiveBattle = class {
     constructor(ticket, piece, opts = {}) {
       __publicField(this, "ticket", ticket);
@@ -20265,6 +22175,8 @@
       /** The hedge cutters' gaps already sent (the rules' cuts, in the order begun). */
       __publicField(this, "cutsSent", 0);
       __publicField(this, "lastView", -1);
+      /** The aftermath's phase at the last view ('' with none): a view goes out when it changes (after the break, pursue). */
+      __publicField(this, "lastPhase", "");
       __publicField(this, "placed", false);
       __publicField(this, "sentOver", false);
       this.me = opts.me ?? null;
@@ -20307,6 +22219,7 @@
       if (opts.crossing === true) sim.crossing = true;
       if (opts.phones !== false) sim.phones = true;
       if (opts.bearers !== false) sim.bearers = true;
+      if (opts.pursue === true) sim.pursue = true;
       if (opts.stand === true) sim.standRule = true;
       if (opts.facing === true && opts.stand === true) sim.faceRule = true;
       if (opts.teams === true && opts.facing === true && opts.stand === true) sim.teamsRule = true;
@@ -20316,6 +22229,8 @@
       if (opts.runs === true) sim.runs = true;
       if (opts.longshot === true) sim.long = true;
       if (opts.sight === true) sim.sight = true;
+      if (opts.gunwise === true) sim.gunwise = true;
+      if (opts.tankwise === true) sim.tankwise = true;
       sim.siteTeams();
       if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
       if (opts.trucks === true) sim.trucks = true;
@@ -20472,34 +22387,42 @@
       }
       const v = this.sim.view();
       for (const e of v.events) this.events.push(e);
-      if (Math.floor(t) !== this.lastView || v.over) {
+      const phase = v.after?.phase ?? "";
+      if (Math.floor(t) !== this.lastView || v.over || phase !== this.lastPhase) {
         this.lastView = Math.floor(t);
-        this.views.push({
-          t: r2(t),
-          units: v.units.map((u) => landUnitOut(u, v.t, !this.me || this.sim.known(u), !!this.me && u.side === this.me, this.sim)),
-          balance: v.balance,
-          zones: v.zones,
-          // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
-          // nobody playing, or no spread, the true ones, as the view above read them)
-          ...v.breaking ? { breaking: { att: r32(this.sim.shownBar("att", this.me)), def: r32(this.sim.shownBar("def", this.me)) } } : {},
-          ...v.contact !== void 0 ? { contact: v.contact } : {},
-          ...v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p.phase, main: p.main ?? [], startY: p.startY ?? null }])) } : {},
-          ...v.setup ? { setup: v.setup } : {},
-          // (the corps still coming up from next door that the player may know of: where on its edge and when)
-          ...v.coming?.length ? { coming: v.coming.map((c) => ({ id: c.id, side: c.side, corps: c.corps, kind: c.kind, at: r12(c.at), edge: c.edge, x: r12(c.x), y: r12(c.y), ...c.arrive ? { arrive: c.arrive } : {} })) } : {},
-          // (the rider ahead: his own corps' despatch riders, riding in before it)
-          ...v.riders?.length ? { riders: v.riders } : {},
-          // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
-          // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-          ...this.sim.screenView(this.me ?? void 0),
-          // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
-          // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-          ...this.sim.phonesView(this.me ?? void 0),
-          ...this.sim.bearerView(this.me ?? void 0),
-          ...this.sim.patrolView(this.me ?? void 0),
-          ...v.over ? { over: v.over } : {}
-        });
+        this.lastPhase = phase;
+        this.views.push(this.row(v, t));
       }
+    }
+    /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
+    row(v, t) {
+      return {
+        t: r2(t),
+        units: v.units.map((u) => landUnitOut(u, v.t, !this.me || this.sim.known(u), !!this.me && u.side === this.me, this.sim)),
+        balance: v.balance,
+        zones: v.zones,
+        // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
+        // nobody playing, or no spread, the true ones, as the view above read them)
+        ...v.breaking ? { breaking: { att: r32(this.sim.shownBar("att", this.me)), def: r32(this.sim.shownBar("def", this.me)) } } : {},
+        ...v.contact !== void 0 ? { contact: v.contact } : {},
+        ...v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p.phase, main: p.main ?? [], startY: p.startY ?? null }])) } : {},
+        ...v.setup ? { setup: v.setup } : {},
+        // (the corps still coming up from next door that the player may know of: where on its edge and when)
+        ...v.coming?.length ? { coming: v.coming.map((c) => ({ id: c.id, side: c.side, corps: c.corps, kind: c.kind, at: r12(c.at), edge: c.edge, x: r12(c.x), y: r12(c.y), ...c.arrive ? { arrive: c.arrive } : {} })) } : {},
+        // (the rider ahead: his own corps' despatch riders, riding in before it)
+        ...v.riders?.length ? { riders: v.riders } : {},
+        // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
+        // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
+        ...this.sim.screenView(this.me ?? void 0),
+        // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
+        // by its t and unit; the night patrol: the attack's own route, and where it was caught)
+        ...this.sim.phonesView(this.me ?? void 0),
+        ...this.sim.bearerView(this.me ?? void 0),
+        ...this.sim.patrolView(this.me ?? void 0),
+        // (after the break, pursue: who broke, who chooses or pursues, and the phase)
+        ...v.after ? { after: v.after } : {},
+        ...v.over ? { over: v.over } : {}
+      };
     }
     /**
      * Fights on for up to `seconds` of battle time (none while the setup step is open) and says what happened since the
@@ -20507,7 +22430,7 @@
      */
     tick(seconds, maxSteps = 50) {
       const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
-      for (let i = 0; i < steps && !this.sim.over && !this.sim.setup; i++) {
+      for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== "ask"; i++) {
         this.sim.step();
         this.look();
       }
@@ -20523,7 +22446,7 @@
       const last = !!over && !this.sentOver;
       const d = {
         t: r2(this.sim.t),
-        ...last ? { end: r2(this.sim.t) } : {},
+        ...last ? { end: r2(this.sim.t) } : this.sim.aftermath?.phase === "ask" ? { ask: true } : {},
         ...this.placed ? { reset: true } : {},
         ...this.keeper.drain(),
         rounds: this.roundsNew.sort((a, b) => a.n - b.n),
@@ -20549,7 +22472,17 @@
     /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
     order(c) {
       if (!this.me) return false;
-      return this.sim.command(c, this.me);
+      const was = this.sim.aftermath?.phase, ok4 = this.sim.command(c, this.me);
+      if (ok4 && was && this.sim.over) {
+        const v = this.sim.view();
+        for (const e of v.events) this.events.push(e);
+        this.views.push(this.row(v, this.sim.t));
+      }
+      return ok4;
+    }
+    /** After the break (pursue): why an order of his was not taken, where the aftermath is why (sim.afterWhy); else null. */
+    afterWhy() {
+      return this.me ? this.sim.afterWhy(this.me) : null;
     }
     /** Why an order of his naming blocks was refused, in plain words (AI-13), or null where the rules say nothing more. */
     orderWhy(c) {
@@ -20627,9 +22560,9 @@
     /** Places one of the player's blocks in the setup step (and, where the rules take it, turns it to face). */
     place(id, x, y, face) {
       if (!this.me || !this.sim.setup) return false;
-      const ok2 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
-      if (ok2) this.replace();
-      return ok2;
+      const ok4 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /**
      * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
@@ -20648,8 +22581,8 @@
     }
     /**
      * The 3D field's bridges as it drew them over its river (Brian, 23 December 2026: "they should only go over bridges"),
-     * for the drawn vehicles only: the drill takes them over their decks and keeps them off the water. The fight never reads
-     * them. How many can be crossed.
+     * for the drawn vehicles and stretchers only: the drill takes them over their decks and keeps them off the water. The
+     * fight never reads them. How many can be crossed.
      */
     decks(list) {
       return this.drill.decksOn(list);
@@ -20660,16 +22593,98 @@
      * has run. The men stand again (a reset piece), as their hiding may have changed.
      */
     hedges(hedges, gates) {
-      const ok2 = this.sim.hedgesOn(hedges, gates);
-      if (ok2) this.replace();
-      return ok2;
+      const ok4 = this.sim.hedgesOn(hedges, gates);
+      if (ok4) this.replace();
+      return ok4;
+    }
+    /**
+     * Why several of his blocks, each [id, x, y, face?], may not be placed as one act in the setup step: the block that
+     * cannot go (its id and name) and why, or null where they all may.
+     */
+    canPlaceMany(list) {
+      if (!this.me || !this.sim.setup) return { id: -1, who: "", why: "Not now: the battle has begun." };
+      if (!list.length) return { id: -1, who: "", why: "Nothing to place." };
+      const us = list.map((p) => this.sim.units.find((v) => v.id === Number(p[0])));
+      const lost = us.findIndex((u) => !u || u.side !== this.me);
+      if (lost >= 0) return { id: Number(list[lost][0]), who: "", why: us[lost] ? "Only your own troops take your orders." : "No such block." };
+      const no = this.sim.placeManyWhy(us, list.map((p) => p.slice(1)));
+      return no ? { ...no, who: this.whoIs(no.id) } : null;
+    }
+    /**
+     * The ground that bars a block from standing at a place in the setup step, for the screen's sentence when the rules
+     * refuse it there (sim.standWhy's water line): a bridge under any of it, else the water (a blown bridge is in the
+     * river), else the ground under its middle, which it can hardly cross (a marsh, bare rock or a bunker, to wheels,
+     * tracks and guns). Null where there is no such block or place. Words only: no rule reads it.
+     */
+    barredBy(id, x, y) {
+      const u = this.sim.units.find((v) => v.id === id), f = this.sim.field;
+      if (!u || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+      const hw = u.w / 2, hd = u.d / 2, nx = Math.max(1, Math.ceil(2 * hw / (f.cell / 2))), ny = Math.max(1, Math.ceil(2 * hd / (f.cell / 2)));
+      let wet = false;
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+        const c = Math.floor((x - hw + 2 * hw * i / nx) / f.cell), r = Math.floor((y - hd + 2 * hd * j / ny) / f.cell);
+        if (c < 0 || r < 0 || c >= f.cols || r >= f.rows) continue;
+        const k = GROUNDS[f.ground[r * f.cols + c]];
+        if (k === "bridge") return "bridge";
+        wet = wet || k === "water" || k === "blown";
+      }
+      const g = groundAt(f, Math.min(Math.max(x, 5), f.w - 5), Math.min(Math.max(y, 5), f.h - 5));
+      if (g === "bridge") return "bridge";
+      if (wet || g === "water" || g === "blown") return "water";
+      return g === "marsh" || g === "rock" || g === "bunker" ? g : null;
+    }
+    /** Places several of the player's blocks as one act in the setup step, each [id, x, y, face?]: all of them or none. */
+    placeMany(list) {
+      if (this.canPlaceMany(list) !== null) return false;
+      const ok4 = this.sim.command({ do: "land:place", units: list.map((p) => Number(p[0])), places: list.map((p) => p.slice(1)) }, this.me);
+      if (ok4) this.replace();
+      return ok4;
+    }
+    /**
+     * Draws his blocks up in the setup step (formation.ts; Brian, 26 November 2026): those named, or with none named
+     * every block of his that may be placed, in a line, two lines, a wedge or a column about the middle of where they
+     * stand, facing the enemy, guns and support teams behind. Where a place of it is barred (water, a block that stays, a
+     * fort), the whole formation is tried a little to every side, the nearest first, and stands on the first ground that
+     * takes all of it: never outside his own ground. Says where each was placed and how far off the place worked out
+     * (off, metres), and those named that stay where they are (left: dug in, each with its name); or why none was:
+     * 'begun', 'nothing' (none of his to draw up), 'stay' (every one named stays where it is: id, who and why the
+     * first's), 'room' (his ground cannot hold them so).
+     */
+    drawUp(kind, ids = []) {
+      const none2 = (no, why, id) => ({ ok: false, why, none: no, ...id !== void 0 && id >= 0 ? { id, who: this.whoIs(id) } : {}, placed: [], left: [], off: 0 });
+      const room = this.sim.setupRoom();
+      if (!this.me || !this.sim.setup || !room) return none2("begun", "Not now: the battle has begun.");
+      const me = this.me, mine = this.sim.units.filter((u) => u.side === me);
+      const named = ids.length ? mine.filter((u) => ids.includes(u.id)) : mine;
+      const us = named.filter((u) => this.sim.placeable(u) === null);
+      const left = ids.length ? named.filter((u) => !us.includes(u)).map((u) => ({ id: u.id, who: this.sim.named(u), why: this.sim.placeable(u) })) : [];
+      if (!us.length) return left.length ? { ...none2("stay", left[0].why, left[0].id), left } : none2("nothing", "Nothing to draw up.");
+      const dir = me === "att" ? 1 : -1, face = me === "att" ? 0 : Math.PI;
+      const slots = drawnUp(kind, us.map((u) => ({ id: u.id, x: u.x, y: u.y, w: u.w, d: u.d, rear: u.kind === "art" })), dir, room);
+      if (!slots) return none2("room", "Your ground has no room to draw them up so.");
+      const order = slots.map((s) => us.find((u) => u.id === s.id));
+      const shifts = [];
+      for (let dx = -DRAW.reach; dx <= DRAW.reach; dx += DRAW.step) for (let dy = -DRAW.reach; dy <= DRAW.reach; dy += DRAW.step) shifts.push([dx, dy]);
+      shifts.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[1] - b[1] || a[0] - b[0]);
+      for (const [dx, dy] of shifts) {
+        const at = slots.map((s) => [s.x + dx, s.y + dy, face]);
+        if (this.sim.placeManyWhy(order, at)) continue;
+        const list = slots.map((s, i) => [s.id, at[i][0], at[i][1], face]);
+        return this.placeMany(list) ? { ok: true, why: "", placed: list, left, off: Math.hypot(dx, dy) } : none2("begun", "Not now: the battle has begun.");
+      }
+      return none2("room", "Your ground has no room to draw them up so.");
+    }
+    /** A block's name as the player reads it ('' for none). */
+    whoIs(id) {
+      const u = this.sim.units.find((v) => v.id === id);
+      return u ? this.sim.named(u) : "";
     }
     /** Ends the setup step: the clock may run. */
     begin() {
       if (!this.me || !this.sim.setup) return false;
-      const ok2 = this.sim.command({ do: "land:begin" }, this.me);
-      if (ok2) this.replace();
-      return ok2;
+      const ok4 = this.sim.command({ do: "land:begin" }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /** The men stand somewhere new before the clock has run: every track starts again from where they stand now. */
     replace() {
@@ -20698,6 +22713,27 @@
   function need() {
     if (!live3) throw new Error("No ground battle is being fought: TC.landStart first.");
     return live3;
+  }
+  var DUG = "It is dug in where it stands.";
+  var DRAWN2 = { line: "in a line", two: "in two lines", wedge: "in a wedge", column: "in a column" };
+  var COUNTED = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+  var BARRED = {
+    water: "it cannot stand in the water",
+    bridge: "it cannot stand on a bridge",
+    marsh: "it cannot stand in a marsh",
+    rock: "it cannot stand on bare rock",
+    bunker: "a bunker stands on that spot"
+  };
+  var theName = (who) => /^\d/.test(who) ? `The ${who}` : who;
+  function cannotGo(who, why, on) {
+    if (!who) return why;
+    const name = theName(who);
+    if (why === DUG) return `${name} is dug in where it stands.`;
+    if (why === "Outside your ground.") return `${name} cannot go there: it would stand outside your ground.`;
+    if (why === "Another block stands there.") return `${name} cannot go there: another unit already stands there.`;
+    if (why === "Off the field.") return `${name} cannot go there: it would stand off the field.`;
+    if (why === "Not on water, a bridge or ground it cannot stand on.") return `${name} cannot go there: ${on ? BARRED[on] : "it cannot stand in the water or on a bridge"}.`;
+    return `${name} cannot go there. ${why}`;
   }
   globalThis.TC = {
     landPieces() {
@@ -20730,6 +22766,7 @@
         teams: opts?.teams === true,
         facing: opts?.facing === true,
         stand: opts?.stand === true,
+        pursue: opts?.pursue === true,
         patrol: opts?.patrol !== false,
         captured: opts?.captured !== false,
         worn: opts?.worn !== false,
@@ -20762,6 +22799,8 @@
         japan: opts?.japan === true,
         snipers: opts?.snipers === true,
         atguns: opts?.atguns === true,
+        gunwise: opts?.gunwise === true,
+        tankwise: opts?.tankwise === true,
         ownkit: opts?.ownkit === true,
         soundranging: opts?.soundranging === true,
         shellwise: opts?.shellwise === true,
@@ -20802,6 +22841,7 @@
         teams: o.teams === true,
         facing: o.facing === true,
         stand: o.stand === true,
+        pursue: o.pursue === true,
         patrol: o.patrol !== false,
         captured: o.captured !== false,
         worn: o.worn !== false,
@@ -20836,6 +22876,8 @@
         island: o.island === true,
         snipers: o.snipers === true,
         atguns: o.atguns === true,
+        gunwise: o.gunwise === true,
+        tankwise: o.tankwise === true,
         fog: !!o.fog,
         seen: o.seen ?? [],
         designYears: o.designYears ?? {},
@@ -20858,22 +22900,24 @@
       return live3 ? live3.to(t, maxSteps ?? 50) : none;
     },
     landOrder(c) {
-      const ok2 = need().order(c);
+      const ok4 = need().order(c);
       const o = c;
-      if (!ok2 && o.do === "land:wait" && o.units?.length) return { ok: ok2, why: need().waitWhy(Number(o.units[0])).why ?? "" };
+      const after = !ok4 && o.do !== "land:pursue" && o.do !== "land:end" ? need().afterWhy() : null;
+      if (after) return { ok: ok4, why: after };
+      if (!ok4 && o.do === "land:wait" && o.units?.length) return { ok: ok4, why: need().waitWhy(Number(o.units[0])).why ?? "" };
       const p = c;
-      if (!ok2 && o.do === "land:cut" && o.units?.length) return { ok: ok2, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
-      if (!ok2 && o.do === "land:smoke" && o.units?.length) return { ok: ok2, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
-      if (!ok2 && o.do === "land:fallBack") return { ok: ok2, why: need().fallBackWhy() ?? "" };
-      if (!ok2 && need().fallingBack()) return { ok: ok2, why: "Your army is falling back: it takes no new orders." };
+      if (!ok4 && o.do === "land:cut" && o.units?.length) return { ok: ok4, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
+      if (!ok4 && o.do === "land:smoke" && o.units?.length) return { ok: ok4, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
+      if (!ok4 && o.do === "land:fallBack") return { ok: ok4, why: need().fallBackWhy() ?? "" };
+      if (!ok4 && need().fallingBack()) return { ok: ok4, why: "Your army is falling back: it takes no new orders." };
       const n = c;
-      if (!ok2 && o.do === "land:patrol") return { ok: ok2, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
-      if (!ok2) {
+      if (!ok4 && o.do === "land:patrol") return { ok: ok4, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
+      if (!ok4) {
         const why = need().orderWhy(c);
-        return why ? { ok: ok2, why } : { ok: ok2 };
+        return why ? { ok: ok4, why } : { ok: ok4 };
       }
       const note = need().orderNote(c);
-      return note ? { ok: ok2, note } : { ok: ok2 };
+      return note ? { ok: ok4, note } : { ok: ok4 };
     },
     landWaitWhy(id) {
       return need().waitWhy(Number(id));
@@ -20893,8 +22937,31 @@
     },
     landPlace(id, x, y, face) {
       const why = need().canPlace(id, x, y);
-      const ok2 = need().place(id, x, y, face ?? void 0);
-      return { ok: ok2, why: ok2 ? "" : why ?? "Not now: the battle has begun." };
+      const ok4 = need().place(id, x, y, face ?? void 0);
+      return { ok: ok4, why: ok4 ? "" : why ?? "Not now: the battle has begun." };
+    },
+    landPlaceMany(list) {
+      const l = need(), rows = Array.isArray(list) ? list.filter((p) => Array.isArray(p)).map((p) => p.map(Number)) : [];
+      const no = l.canPlaceMany(rows);
+      const ok4 = no === null && l.placeMany(rows);
+      const at = no ? rows.find((p) => p[0] === no.id) : void 0;
+      return { ok: ok4, why: ok4 ? "" : no ? cannotGo(no.who, no.why, at ? l.barredBy(no.id, at[1], at[2]) : null) : "Not now: the battle has begun.", ...no && no.id >= 0 ? { id: no.id, who: no.who } : {} };
+    },
+    landDrawUp(kind, ids) {
+      const k = FORMATIONS.find((f) => f === kind);
+      if (!k) return { ok: false, why: "No such formation.", placed: 0 };
+      const named = Array.isArray(ids) ? ids.map(Number) : [];
+      const r = need().drawUp(k, named);
+      const dug = r.left.filter((b) => b.why === DUG);
+      if (!r.ok) {
+        const why = r.none === "room" ? `Your ground has no room to draw them up ${DRAWN2[k]}.` : r.none === "stay" && dug.length === r.left.length && dug.length > 1 ? "They are all dug in where they stand." : r.none === "stay" ? cannotGo(r.who ?? "", r.why) : r.why;
+        return { ok: false, why, ...r.id !== void 0 ? { id: r.id, who: r.who ?? "" } : {}, placed: 0 };
+      }
+      const notes = [];
+      if (dug.length === 1) notes.push(`${theName(dug[0].who)} is dug in and stays where it stands.`);
+      else if (dug.length > 1) notes.push(`${COUNTED[dug.length] ?? dug.length} of them are dug in and stay where they stand.`);
+      if (r.off >= 50) notes.push(`Drawn up ${Math.round(r.off / 10) * 10} m off, on the nearest ground that holds them all.`);
+      return { ok: true, why: "", placed: r.placed.length, ...notes.length ? { note: notes.join(" ") } : {} };
     },
     landBegin() {
       return { ok: need().begin() };
@@ -20903,9 +22970,9 @@
       const l = need();
       const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
       const over = Array.isArray(decks) ? l.decks(decks) : 0;
-      const ok2 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
+      const ok4 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
       const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-      return { ok: ok2, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
+      return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
     },
     landResult() {
       return { over: live3?.sim.over ?? null };

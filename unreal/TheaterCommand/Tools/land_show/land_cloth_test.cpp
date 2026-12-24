@@ -7,6 +7,8 @@
 //   - how they move: which gaits they go by, how far a planted foot slides beside the plain men's;
 //   - the bones handed to the chip: finite, near, and a point bent by the chip's own text where LandMen's bones put it,
 //     its place a frame before the place it was sent the frame before;
+//   - a man a shell takes an arm or a leg off (his file's gore twin) stays dressed: the same man, his own set's heads, each
+//     limb drawn whole or torn as its bones lie, never both and never neither;
 //   - the cost: Update, the bones' packing, the lines and runs sent a frame, and the triangles in the picture at Brian's
 //     window (1,436 lines).
 // Usage: land_cloth_test <recording.json> <soldiers folder> <armies.json> [USA=JAP,GER=CHN]
@@ -77,6 +79,8 @@ namespace
 		for (const auto& F : std::filesystem::directory_iterator(Folder, None))
 		{
 			const std::string Name = F.path().filename().string();
+			// (a gore twin's is its army's, read with it)
+			if (Name.find("_gore.") != std::string::npos) continue;
 			if (Name.rfind("soldier_", 0) == 0 && F.path().extension() == ".json") Out.push_back(Name.substr(8, Name.size() - 13));
 		}
 		std::sort(Out.begin(), Out.end());
@@ -219,6 +223,7 @@ int main(int Argc, char** Argv)
 	std::string Err;
 	if (RecText.empty() || !LandJson::Parse(RecText, Rec)) { std::printf("cannot read %s\n", Argv[1]); return 1; }
 	std::map<std::string, std::shared_ptr<Soldier>> Plain, Cloths;
+	std::map<std::string, std::pair<Soldier, Soldier>> Twins; // (as before, and dressed)
 	int DressedFiles = 0;
 	for (const std::string& Army : DressedArmies(std::string(Argv[2]) + "/Cloth"))
 	{
@@ -239,6 +244,27 @@ int main(int Argc, char** Argv)
 				D->Dressed->Body[0].Points, D->Dressed->Body[1].Points, D->Dressed->Body[2].Points, D->Dressed->Body[3].Points, D->Dressed->Heads[0].size());
 			if (static_cast<int>(D->Bones.size()) > LandClothPack::MostBones) Fail("%s has %d bones, more than a line holds", Army.c_str(), static_cast<int>(D->Bones.size()));
 			++DressedFiles;
+			// His gore twin.
+			const std::string Gore = "/soldier_" + Army + "_gore.json", GoreText = ReadFile(Argv[2] + Gore);
+			if (!GoreText.empty())
+			{
+				auto& [Before, Twin] = Twins[Army];
+				if (!Before.Load(GoreText, Err) || !Twin.Load(GoreText, Err)) { std::printf("cannot read %s: %s\n", Gore.c_str(), Err.c_str()); return 1; }
+				if (Twin.DressTorn(*D, "{\"levels\": {}}", No) || Twin.Dressed) Fail("an empty torn file was taken");
+				if (!Twin.DressTorn(*D, ReadFile(std::string(Argv[2]) + "/Cloth" + Gore), Err)) { std::printf("cannot dress %s's gore twin: %s\n", Army.c_str(), Err.c_str()); return 1; }
+				const LandMen::Cloth& Torn = *Twin.Dressed;
+				if (Torn.Limbs.size() != 4) Fail("%s's twin has %d limbs", Army.c_str(), static_cast<int>(Torn.Limbs.size()));
+				for (int Lv = 0; Lv < LandMen::Cloth::Levels; ++Lv)
+				{
+					const ClothLevel& B = Torn.Body[Lv];
+					const size_t P = static_cast<size_t>(B.Points);
+					bool bWhole = B.At.size() == P * 3 && B.Facing.size() == P * 3 && B.Uv.size() == (Lv < 3 ? P * 2 : 0) && B.Part.size() == P && B.Part2.size() == P && B.W2.size() == P && B.Paint.size() == P && B.Kit.size() == P
+						&& B.Kind.size() == P && B.Tint.size() == P * 3 && (B.Mul.empty() || B.Mul.size() == P * 4);
+					for (const uint32_t T : B.Triangles) bWhole = bWhole && T < P;
+					for (const uint8_t K : B.Kit) bWhole = bWhole && (K == 255 || K < Torn.Kits.size());
+					if (!bWhole) Fail("%s's twin at level %d is not whole", Army.c_str(), Lv);
+				}
+			}
 		}
 		Plain[Army] = S;
 		Cloths[Army] = D;
@@ -262,6 +288,12 @@ int main(int Argc, char** Argv)
 		Crowd& One = K ? L : C;
 		One.SetLife(Life);
 		for (const auto& KV : K ? Plain : Cloths) One.AddSoldier(KV.first, KV.second);
+		for (const auto& KV : Twins)
+		{
+			std::string Why;
+			if (!One.AddGore(KV.first, K ? KV.second.first : KV.second.second, Why)) Fail("%s's gore twin was not taken: %s", KV.first.c_str(), Why.c_str());
+		}
+		One.SetGore(true);
 		if (!One.ReadArmies(ReadFile(Argv[3]), Err)) { std::printf("cannot read %s: %s\n", Argv[3], Err.c_str()); return 1; }
 		One.SetRunStyles(true);
 		if (K == 0) One.SetCloth(true);
@@ -351,7 +383,11 @@ int main(int Argc, char** Argv)
 	// (a point of a few men's followed a frame: the place it is said to have had against the place it had)
 	std::vector<Chip::float3> Followed(static_cast<size_t>(N));
 	std::vector<uint8_t> HaveFollowed(static_cast<size_t>(N), 0);
+	std::vector<int> FollowedSet(static_cast<size_t>(N), -1);
 	double BentWorst = 0.0, ThenWorst = 0.0, FarWorst = 0.0, Reach = 0.0, PlaceWorst = 0.0;
+	const int SetsAtFirst = C.ClothSets();
+	std::map<int, int> GoredMen; // (a gored man, and his limbs off)
+	double Thrown = 0.0;
 	long BentPoints = 0, EventsC = 0, EventsOff = 0, Held = 0, Posed = 0, LeftUnkit = 0;
 	double EyeX = 0, EyeY = 0, EyeF = 0;
 	std::vector<Event> Fc, Fl;
@@ -422,6 +458,7 @@ int main(int Argc, char** Argv)
 		{
 			const size_t Iz = static_cast<size_t>(I);
 			if (C.Visible(I) != L.Visible(I)) { Fail("man %d seen in one and not the other at %.2f s", I, T); continue; }
+			if (C.Visible(I) && !C.Dressed(I) && C.ClothSet(I) < 0 && Twins.count(C.Info(I).FileArmy)) Fail("man %d is undressed at %.2f s", I, T);
 			if (!C.Visible(I) || !C.Dressed(I)) { At[Iz].bLive = false; HaveFollowed[Iz] = 0; TrodC[Iz].bHave = TrodL[Iz].bHave = false; Level[Iz] = -1; continue; }
 			double X, Y, Z, X2, Y2, Z2;
 			float F, F2;
@@ -433,6 +470,29 @@ int main(int Argc, char** Argv)
 			const Soldier& S = *C.ClothSetFile(C.ClothSet(I));
 			const Cloth& File = *S.Dressed;
 			const int NB = static_cast<int>(S.Bones.size());
+			const size_t HeadSet = static_cast<size_t>(C.ClothHeadSet(C.ClothSet(I)));
+			const std::vector<ClothLevel>* Heads = C.ClothSetFile(static_cast<int>(HeadSet))->Dressed->Heads;
+			if (Heads[0].empty()) Fail("man %d has no head", I);
+			// Struck by a shell: each limb whole or torn, as its bones lie.
+			if (!File.Limbs.empty())
+			{
+				int Off = 0;
+				for (const Cloth::Limb& Limb : File.Limbs)
+				{
+					uint32_t Want = Limb.Whole, All = Limb.Whole;
+					for (const auto& [Bone, Bit] : Limb.Off)
+					{
+						All |= Bit;
+						const LandMen::Bone& B = S.Bones[static_cast<size_t>(Bone)];
+						const Vec3 P = M[Bone].Point(B.Head), Q = M[B.Parent].Point(B.Head);
+						if (Want == Limb.Whole && std::hypot(P.X - Q.X, P.Y - Q.Y, P.Z - Q.Z) > 0.01f) Want = Bit;
+					}
+					Off += Want != Limb.Whole;
+					if ((C.ClothOf(I).Kit & All) != Want) Fail("man %d's limb is drawn wrong at %.2f s: %06x of %06x, not %06x", I, T, C.ClothOf(I).Kit & All, All, Want);
+				}
+				int& Most = GoredMen[I];
+				Most = std::max(Most, Off);
+			}
 			const uint32_t Before = At[Iz].PoseNo;
 			const bool bLive = At[Iz].bLive;
 			const auto P0 = std::chrono::steady_clock::now();
@@ -450,7 +510,7 @@ int main(int Argc, char** Argv)
 				const double DX = X - EyeX, DY = Y - EyeY, D = std::max(0.1, std::hypot(DX, DY));
 				if ((DX * std::sin(EyeF) + DY * std::cos(EyeF)) / D > 0.7986)
 				{
-					Drawn += static_cast<double>(File.Body[Lv].Triangles.size() / 3 + (File.Heads[Lv].empty() ? 0 : File.Heads[Lv][0].Triangles.size() / 3));
+					Drawn += static_cast<double>(File.Body[Lv].Triangles.size() / 3 + (Heads[Lv].empty() ? 0 : Heads[Lv][0].Triangles.size() / 3));
 					Close += Lv < 2;
 				}
 			}
@@ -493,6 +553,7 @@ int main(int Argc, char** Argv)
 				// (a man thrown by a shell flies metres from where he stood)
 				const bool bFell = C.Info(I).Dead >= 0.0 && T >= C.Info(I).Dead;
 				if (!bFell) Reach = std::max(Reach, Far);
+				else if (!File.Limbs.empty()) Thrown = std::max(Thrown, Far);
 				// (the radio man's whip stands well over his head)
 				const double Most = bFell ? 14.0 : S.Bones[static_cast<size_t>(B)].Name.rfind("whip", 0) == 0 ? 4.6 : 3.5;
 				if (!(Sum > 2.4 && Sum < 3.7) || !(Far < Most)) { Fail("man %d's bone %d is wild at %.2f s (%s): %.3f, %.2f m", I, B, T, P.Clip.c_str(), Sum, Far); break; }
@@ -507,13 +568,15 @@ int main(int Argc, char** Argv)
 				const int Pt = static_cast<int>((static_cast<unsigned>(I) * 7919u) % static_cast<unsigned>(Same.Points));
 				const Chip::float3 Then = Bent(Same, Pt, Line, G.Half, G.Before, false, nullptr, 0.f);
 				const Chip::float3 Now = Bent(Same, Pt, Line, G.Half, G.W, false, nullptr, 0.f);
-				if (HaveFollowed[Iz])
+				// (a man a shell strikes goes on in his gore twin's points, another list)
+				if (HaveFollowed[Iz] && FollowedSet[Iz] == C.ClothSet(I))
 				{
 					const Chip::float3& Was = Followed[Iz];
 					ThenWorst = std::max(ThenWorst, static_cast<double>(std::sqrt((Then.x - Was.x) * (Then.x - Was.x) + (Then.y - Was.y) * (Then.y - Was.y) + (Then.z - Was.z) * (Then.z - Was.z))));
 				}
 				Followed[Iz] = Now;
 				HaveFollowed[Iz] = 1;
+				FollowedSet[Iz] = C.ClothSet(I);
 			}
 			if ((Fr + I) % 30 == 0 && G.W >= 1.f)
 			{
@@ -548,6 +611,18 @@ int main(int Argc, char** Argv)
 	if (EventsOff) Fail("%ld frames' shots, throws or falls differ", EventsOff);
 	if (PlaceWorst > 1e-6) Fail("a man is %.3f m from his place", PlaceWorst);
 	if (EventsC == 0) Fail("no shot was fired");
+	int LimbsOff = 0;
+	for (const auto& KV : GoredMen)
+	{
+		LimbsOff += KV.second;
+		if (KV.second == 0) Fail("man %d fell by his gore twin with every limb on", KV.first);
+	}
+	std::printf("struck by shells: %d men fell with a limb off (%d by the crowd's count, %d as before), %d limbs, all in their own uniforms; none of them over %.1f m from where he was\n", static_cast<int>(GoredMen.size()), C.Gored(), L.Gored(), LimbsOff, Thrown);
+	std::printf("  they fell at (battle seconds, for -TheaterLandShotFall):");
+	for (const auto& KV : GoredMen) std::printf(" %.2f", C.Info(KV.first).Dead);
+	std::printf("\n");
+	if (C.Gored() != L.Gored() || static_cast<int>(GoredMen.size()) != C.Gored()) Fail("not the same men lost a limb, or one of them was undressed");
+	if (C.ClothSets() != SetsAtFirst) Fail("%d sets of men were made while they fought", C.ClothSets() - SetsAtFirst);
 	long AllGait = 0;
 	for (const auto& KV : GaitTime) AllGait += KV.second;
 	std::printf("their gaits (share of the time on the move; how fast each is played against its own pace, p5 to p95):\n ");

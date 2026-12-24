@@ -53,13 +53,113 @@ namespace AirLand
 			const double C = Unit(Hash(IX, IY + 1, S)), D = Unit(Hash(IX + 1, IY + 1, S));
 			return 2.0 * Lerp(Lerp(A, B, TX), Lerp(C, D, TX), TY) - 1.0;
 		}
+
+		/**
+		 * What a painter keeps by it along the rows it paints (PaintRows makes one for its own rows; no two threads share
+		 * one): the hashes that hold for many texels in a row. A texel's neighbour is most often in the same cell of a
+		 * noise, the same block, strip and field, and asked for the same numbers over again, some 35 noises of four hashes
+		 * each and three patterns of 33 cells a texel. It is a saving and nothing else: every number out of it is the one
+		 * that would have been worked out, so the pictures are the same to the byte, with it or without (air_ground's
+		 * painted lines, made before there was one, hold it to that). Every table is one entry deep: another cell's in the
+		 * same place puts the last one out.
+		 */
+		struct Memo
+		{
+			static constexpr int64_t None = std::numeric_limits<int64_t>::min();
+			static size_t Place(int64_t A, int64_t B, uint64_t C, int Bits)
+			{
+				return static_cast<size_t>((static_cast<uint64_t>(A) * 0x9E3779B97F4A7C15ull + static_cast<uint64_t>(B) * 0xC2B2AE3D27D4EB4Full + C * 0xD6E8FEB86659FD93ull) >> (64 - Bits));
+			}
+
+			/** A noise's cell: its four corners. */
+			struct Corners
+			{
+				int64_t IX = None, IY = 0;
+				uint64_t S = 0;
+				double A = 0.0, B = 0.0, C = 0.0, D = 0.0;
+				/** The noise there, its place in the cell already eased (Fade). */
+				double Of(double TX, double TY) const { return 2.0 * Lerp(Lerp(A, B, TX), Lerp(C, D, TX), TY) - 1.0; }
+			};
+			static constexpr int CornerBits = 9;
+			Corners Noises[1 << CornerBits];
+			const Corners& At(int64_t IX, int64_t IY, uint64_t S)
+			{
+				Corners& Here = Noises[Place(IX, IY, S, CornerBits)];
+				if (Here.IX != IX || Here.IY != IY || Here.S != S)
+				{
+					Here.IX = IX;
+					Here.IY = IY;
+					Here.S = S;
+					Here.A = Unit(Hash(IX, IY, S));
+					Here.B = Unit(Hash(IX + 1, IY, S));
+					Here.C = Unit(Hash(IX, IY + 1, S));
+					Here.D = Unit(Hash(IX + 1, IY + 1, S));
+				}
+				return Here;
+			}
+
+			/** A pattern's cell (Voronoi): the seeds of the 25 round it, and each one's way from its own. */
+			struct Round
+			{
+				int64_t IX = None, IY = 0;
+				uint64_t S = 0;
+				double Jitter = 0.0;
+				double SX[25], SY[25], DX[25], DY[25], L[25];
+			};
+			static constexpr int RoundBits = 5;
+			Round Rounds[1 << RoundBits];
+
+			/** A block of the farmland: the fields' lie at its seed, and the river's way there (a meadow's strips stand
+			 * square to it; asked for only by a meadow). */
+			struct Block
+			{
+				int64_t IX = None, IY = 0;
+				double Lie = 0.0, Width = 0.0;
+				double Angle = 1.0e9, Cos = 0.0, Sin = 0.0; // (its strips' way as last asked: a meadow's is not a field's)
+				bool bRiverAsked = false, bRiver = false;
+				double RiverAngle = 0.0;
+			};
+			static constexpr int BlockBits = 4;
+			Block Blocks[1 << BlockBits];
+
+			/** A strip of a block, by its number: the four draws from its own hashes (0 to 1) that lay it out. */
+			struct Strip
+			{
+				int64_t IX = None, IY = 0, K = 0;
+				double Edge = 0.0, Gone = 0.0, Long = 0.0, Off = 0.0;
+			};
+			static constexpr int StripBits = 7;
+			Strip Strips[1 << StripBits];
+
+			/** A field, by its strip and its place along it: whether the forest has it. */
+			struct Field
+			{
+				int64_t IX = None, IY = 0, K = 0;
+				double C = 0.0;
+				bool bWood = false;
+			};
+			static constexpr int FieldBits = 8;
+			Field Fields[1 << FieldBits];
+		};
+
+		double Noise(double X, double Y, uint64_t S, Memo* Kept)
+		{
+			if (!Kept)
+			{
+				return Noise(X, Y, S);
+			}
+			const double FX = std::floor(X), FY = std::floor(Y);
+			return Kept->At(static_cast<int64_t>(FX), static_cast<int64_t>(FY), S).Of(Fade(X - FX), Fade(Y - FY));
+		}
+
+
 		/** Noise at several sizes, each half the last and turned a little so no grid shows; about -1 to 1. */
-		double Fbm(double X, double Y, uint64_t S, int Octaves)
+		double Fbm(double X, double Y, uint64_t S, int Octaves, Memo* Kept = nullptr)
 		{
 			double Sum = 0.0, Amp = 0.5, Norm = 0.0;
 			for (int K = 0; K < Octaves; ++K)
 			{
-				Sum += Amp * Noise(X, Y, S + static_cast<uint64_t>(K) * 7919u);
+				Sum += Amp * Noise(X, Y, S + static_cast<uint64_t>(K) * 7919u, Kept);
 				Norm += Amp;
 				const double NX = X * 1.6 - Y * 1.2, NY = X * 1.2 + Y * 1.6; // (x2, turned 37 degrees)
 				X = NX + 17.3;
@@ -67,6 +167,27 @@ namespace AirLand
 				Amp *= 0.5;
 			}
 			return Sum / Norm;
+		}
+
+		/** Two Fbm over the same ground, each by its own salt: their waves lie alike, so each octave's cell is found once. */
+		void FbmTwo(double X, double Y, uint64_t S, uint64_t S2, int Octaves, Memo& Kept, double& Out, double& Out2)
+		{
+			double Sum = 0.0, Sum2 = 0.0, Amp = 0.5, Norm = 0.0;
+			for (int K = 0; K < Octaves; ++K)
+			{
+				const double FX = std::floor(X), FY = std::floor(Y);
+				const int64_t IX = static_cast<int64_t>(FX), IY = static_cast<int64_t>(FY);
+				const double TX = Fade(X - FX), TY = Fade(Y - FY);
+				Sum += Amp * Kept.At(IX, IY, S + static_cast<uint64_t>(K) * 7919u).Of(TX, TY);
+				Sum2 += Amp * Kept.At(IX, IY, S2 + static_cast<uint64_t>(K) * 7919u).Of(TX, TY);
+				Norm += Amp;
+				const double NX = X * 1.6 - Y * 1.2, NY = X * 1.2 + Y * 1.6; // (as Fbm turns them)
+				X = NX + 17.3;
+				Y = NY - 9.1;
+				Amp *= 0.5;
+			}
+			Out = Sum / Norm;
+			Out2 = Sum2 / Norm;
 		}
 
 		/** How much of a texel T wide a line Half each side of its middle covers, D from its middle. */
@@ -747,49 +868,75 @@ namespace AirLand
 			double Border = 0.0;         // distance to the nearest border with another cell, units
 			int64_t OX = 0, OY = 0;      // the cell across that border
 		};
-		Cell Voronoi(double X, double Y, uint64_t S, double Jitter = 0.8)
+		/** The seeds of the 25 cells round one (row by row, its own the 13th), and each one's way from its own. */
+		void RoundOf(int64_t IX, int64_t IY, uint64_t S, double Jitter, Memo::Round& Out)
 		{
+			Out.IX = IX;
+			Out.IY = IY;
+			Out.S = S;
+			Out.Jitter = Jitter;
+			for (int K = 0; K < 25; ++K)
+			{
+				const int64_t CX = IX + K % 5 - 2, CY = IY + K / 5 - 2;
+				const uint64_t H = Hash(CX, CY, S);
+				Out.SX[K] = CX + 0.5 + Jitter * (Unit(H, 1) - 0.5);
+				Out.SY[K] = CY + 0.5 + Jitter * (Unit(H, 2) - 0.5);
+			}
+			for (int K = 0; K < 25; ++K)
+			{
+				Out.DX[K] = Out.SX[K] - Out.SX[12];
+				Out.DY[K] = Out.SY[K] - Out.SY[12];
+				Out.L[K] = std::sqrt(Out.DX[K] * Out.DX[K] + Out.DY[K] * Out.DY[K]);
+			}
+		}
+		Cell Voronoi(double X, double Y, uint64_t S, double Jitter = 0.8, Memo* Kept = nullptr)
+		{
+			Memo::Round Own; // (with nothing kept by: worked out here)
+			auto Round = [&](int64_t IX, int64_t IY) -> const Memo::Round&
+			{
+				Memo::Round& Of = Kept ? Kept->Rounds[Memo::Place(IX, IY, S, Memo::RoundBits)] : Own;
+				if (Of.IX != IX || Of.IY != IY || Of.S != S || Of.Jitter != Jitter)
+				{
+					RoundOf(IX, IY, S, Jitter, Of);
+				}
+				return Of;
+			};
 			const int64_t BX = static_cast<int64_t>(std::floor(X)), BY = static_cast<int64_t>(std::floor(Y));
 			Cell Best;
 			double Md = Far;
-			for (int64_t J = -1; J <= 1; ++J)
 			{
-				for (int64_t I = -1; I <= 1; ++I)
+				const Memo::Round& About = Round(BX, BY);
+				for (int J = 1; J <= 3; ++J)
 				{
-					const uint64_t H = Hash(BX + I, BY + J, S);
-					const double SX = BX + I + 0.5 + Jitter * (Unit(H, 1) - 0.5), SY = BY + J + 0.5 + Jitter * (Unit(H, 2) - 0.5);
-					const double D = (SX - X) * (SX - X) + (SY - Y) * (SY - Y);
-					if (D < Md)
+					for (int I = 1; I <= 3; ++I)
 					{
-						Md = D;
-						Best.IX = BX + I;
-						Best.IY = BY + J;
-						Best.SX = SX;
-						Best.SY = SY;
+						const double SX = About.SX[J * 5 + I], SY = About.SY[J * 5 + I];
+						const double D = (SX - X) * (SX - X) + (SY - Y) * (SY - Y);
+						if (D < Md)
+						{
+							Md = D;
+							Best.IX = BX + I - 2;
+							Best.IY = BY + J - 2;
+							Best.SX = SX;
+							Best.SY = SY;
+						}
 					}
 				}
 			}
+			const Memo::Round& About = Round(Best.IX, Best.IY);
 			double Mb = Far;
-			for (int64_t J = -2; J <= 2; ++J)
+			for (int K = 0; K < 25; ++K)
 			{
-				for (int64_t I = -2; I <= 2; ++I)
+				if (K == 12)
 				{
-					const int64_t CX = Best.IX + I, CY = Best.IY + J;
-					if (CX == Best.IX && CY == Best.IY)
-					{
-						continue;
-					}
-					const uint64_t H = Hash(CX, CY, S);
-					const double SX = CX + 0.5 + Jitter * (Unit(H, 1) - 0.5), SY = CY + 0.5 + Jitter * (Unit(H, 2) - 0.5);
-					const double DX = SX - Best.SX, DY = SY - Best.SY;
-					const double L = std::sqrt(DX * DX + DY * DY);
-					const double B = ((X - (Best.SX + SX) * 0.5) * DX + (Y - (Best.SY + SY) * 0.5) * DY) / L;
-					if (-B < Mb)
-					{
-						Mb = -B;
-						Best.OX = CX;
-						Best.OY = CY;
-					}
+					continue;
+				}
+				const double B = ((X - (Best.SX + About.SX[K]) * 0.5) * About.DX[K] + (Y - (Best.SY + About.SY[K]) * 0.5) * About.DY[K]) / About.L[K];
+				if (-B < Mb)
+				{
+					Mb = -B;
+					Best.OX = Best.IX + K % 5 - 2;
+					Best.OY = Best.IY + K / 5 - 2;
 				}
 			}
 			Best.Border = Mb;
@@ -1456,14 +1603,14 @@ namespace AirLand
 		// ---- Each texel ---------------------------------------------------------------------------------------------
 
 		/** The general lie of the fields round a place (radians): it wanders slowly, so neighbours share it. */
-		double Lie(double X, double Y) const { return Pi * Unit(Seed, 0x1E) + 0.6 * Fbm(X / 16000.0, Y / 16000.0, Seed ^ 0x1E, 2); }
+		double Lie(double X, double Y, Memo* Kept = nullptr) const { return Pi * Unit(Seed, 0x1E) + 0.6 * Fbm(X / 16000.0, Y / 16000.0, Seed ^ 0x1E, 2, Kept); }
 
 		/** How far over the forest's mark the ground is at a point (> 0: wood), the same in every picture: a field is
 		 * wood or not by its middle (Farmland), so a wood's edges keep to the fields' lines. */
-		double WoodLean(double X, double Y) const
+		double WoodLean(double X, double Y, Memo* Kept = nullptr) const
 		{
-			const double F = 0.62 * Fbm(X / 3400.0, Y / 3400.0, Seed ^ 0xF0, 4) + 0.28 * Fbm(X / 900.0, Y / 900.0, Seed ^ 0xF1, 3)
-				+ 0.1 * Noise(X / 110.0, Y / 110.0, Seed ^ 0xF4);
+			const double F = 0.62 * Fbm(X / 3400.0, Y / 3400.0, Seed ^ 0xF0, 4, Kept) + 0.28 * Fbm(X / 900.0, Y / 900.0, Seed ^ 0xF1, 3, Kept)
+				+ 0.1 * Noise(X / 110.0, Y / 110.0, Seed ^ 0xF4, Kept);
 			return F - (0.2 * (1.0 - 2.4 * ForestShare) + 0.02);
 		}
 
@@ -1477,12 +1624,12 @@ namespace AirLand
 			double Ride = 1.0e9;
 			uint64_t H = 0;
 		};
-		Stand StandAt(double X, double Y) const
+		Stand StandAt(double X, double Y, Memo* Kept) const
 		{
 			// (each 4 km of country its own grid, on the lie there: rides every 400 to 500 m, both ways)
-			const Cell R = Voronoi(X / 4000.0, Y / 4000.0, Seed ^ 0xC4, 0.6);
+			const Cell R = Voronoi(X / 4000.0, Y / 4000.0, Seed ^ 0xC4, 0.6, Kept);
 			const double OX = R.SX * 4000.0, OY = R.SY * 4000.0;
-			const double RA = Lie(OX, OY) + 0.25 * (Unit(Hash(R.IX, R.IY, Seed ^ 0xC5), 1) - 0.5);
+			const double RA = Lie(OX, OY, Kept) + 0.25 * (Unit(Hash(R.IX, R.IY, Seed ^ 0xC5), 1) - 0.5);
 			const double RU = (X - OX) * std::cos(RA) + (Y - OY) * std::sin(RA) + 5000.0, RV = -(X - OX) * std::sin(RA) + (Y - OY) * std::cos(RA) + 5000.0;
 			const double A = 410.0, B = 470.0;
 			Stand S;
@@ -1492,7 +1639,7 @@ namespace AirLand
 			return S;
 		}
 
-		Ink Woods(double X, double Y, double T, bool bPlanted, uint64_t BlockHash) const
+		Ink Woods(double X, double Y, double T, bool bPlanted, uint64_t BlockHash, const Stand& In, Memo* Kept) const
 		{
 			// A forest is one dark mass of bare crowns with darker clumps of pine and spruce in it, some stands more than
 			// others (the art director, 20 November 19:31Z: not a two-colour camouflage); a plantation is most often all
@@ -1505,18 +1652,20 @@ namespace AirLand
 			}
 			else
 			{
-				HS = StandAt(X, Y).H;
+				HS = In.H;
 				// (some stands mostly pine and spruce, most mostly bare oak and beech: the clumps a few hundred metres across)
 				const double Lean = 0.36 * (Unit(HS, 31) - 0.5);
-				const double Clump = Fbm(X / 420.0, Y / 420.0, Seed ^ 0xC7, 3) + 0.2 * Shows(30.0, T) * Noise(X / 60.0, Y / 60.0, Seed ^ 0xC8) + Lean;
+				const double Small = Shows(30.0, T);
+				const double Clump = Fbm(X / 420.0, Y / 420.0, Seed ^ 0xC7, 3, Kept) + (Small > 0.0 ? 0.2 * Small * Noise(X / 60.0, Y / 60.0, Seed ^ 0xC8, Kept) : 0.0) + Lean;
 				Conifer = SmoothStep(0.17, 0.24, Clump);
 			}
 			const double Mixed = 1.0 - Conifer;
 			Ink W = Over(Sea4.Conifer, Bright(Sea4.Broadleaf, 0.9), Mixed);
 			W = Vary(W, HS, 0.04, 0.015);
 			// crowns: light and dark at 8 and 20 m (a texel much larger sees their average)
-			const double Crowns = 0.16 * Shows(8.0, T) * Noise(X / 7.0, Y / 7.0, Seed ^ 0xC1) + 0.1 * Shows(20.0, T) * Noise(X / 19.0, Y / 19.0, Seed ^ 0xC2)
-				+ 0.08 * Noise(X / 140.0, Y / 140.0, Seed ^ 0xC3);
+			const double One = Shows(8.0, T), Several = Shows(20.0, T);
+			const double Crowns = (One > 0.0 ? 0.16 * One * Noise(X / 7.0, Y / 7.0, Seed ^ 0xC1, Kept) : 0.0) + (Several > 0.0 ? 0.1 * Several * Noise(X / 19.0, Y / 19.0, Seed ^ 0xC2, Kept) : 0.0)
+				+ 0.08 * Noise(X / 140.0, Y / 140.0, Seed ^ 0xC3, Kept);
 			W = Bright(W, 1.0 + Crowns);
 			return Tall(W, TreeHigh(18.0 + 4.0 * Mixed));
 		}
@@ -1547,14 +1696,16 @@ namespace AirLand
 			return Out;
 		}
 
-		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& Nr) const
+		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& Nr, Memo* Kept) const
 		{
 			// (the ground pulled about by slow noise, so the blocks' borders bend)
-			const double WX = X + 150.0 * Fbm(X / 1100.0, Y / 1100.0, Seed ^ 0xA0, 3);
-			const double WY = Y + 150.0 * Fbm(X / 1100.0, Y / 1100.0, Seed ^ 0xA1, 3);
+			double PullX = 0.0, PullY = 0.0;
+			FbmTwo(X / 1100.0, Y / 1100.0, Seed ^ 0xA0, Seed ^ 0xA1, 3, *Kept, PullX, PullY);
+			const double WX = X + 150.0 * PullX;
+			const double WY = Y + 150.0 * PullY;
 			// (one size everywhere: a size that wandered would move each block's seed, in metres, from texel to texel)
 			const double Size = BlockSize;
-			const Cell B = Voronoi(WX / Size, WY / Size, Seed ^ 0xA3, 0.85);
+			const Cell B = Voronoi(WX / Size, WY / Size, Seed ^ 0xA3, 0.85, Kept);
 			const uint64_t HB = Hash(B.IX, B.IY, Seed ^ 0xA4);
 			const double Border = B.Border * Size;
 			const double SX = B.SX * Size, SY = B.SY * Size;
@@ -1564,27 +1715,65 @@ namespace AirLand
 			const bool bMeadow = bMarsh ? Unit(HB, 3) < 0.7 : Unit(HB, 3) < 0.9 * Wet;
 
 			// Woods: a forest (none in a meadow), or plantations of a few strips' width in some blocks.
-			const bool bPlantBlock = !bMeadow && Unit(HB, 4) < PlantShare * 1.5 * (0.6 + 0.8 * (0.5 + 0.5 * Fbm(X / 7000.0, Y / 7000.0, Seed ^ 0xA5, 2)));
+			// (the noise asked only where it can tell: it never takes the share past 1.4 of itself)
+			const bool bPlantBlock = !bMeadow && Unit(HB, 4) < PlantShare * 1.5 * 1.41 && Unit(HB, 4) < PlantShare * 1.5 * (0.6 + 0.8 * (0.5 + 0.5 * Fbm(X / 7000.0, Y / 7000.0, Seed ^ 0xA5, 2, Kept)));
 
 			// The block's strips: straight, on the region's lie or square to it (a little off either), their widths and
 			// lengths; a meadow's strips square to the river by its seed. (The block's edges bend with the warped
 			// ground; the strips inside do not.)
-			double Angle = Lie(SX, SY) + (Unit(HB, 5) < 0.4 ? Pi * 0.5 : 0.0) + (Unit(HB, 11) - 0.5) * 0.3;
+			Memo::Block& Of = Kept->Blocks[Memo::Place(B.IX, B.IY, 0, Memo::BlockBits)];
+			if (Of.IX != B.IX || Of.IY != B.IY)
+			{
+				Of = Memo::Block();
+				Of.IX = B.IX;
+				Of.IY = B.IY;
+				Of.Lie = Lie(SX, SY, Kept);
+				Of.Width = Lerp(StripMin, StripMax, std::pow(Unit(HB, 6), 1.3));
+			}
+			double Angle = Of.Lie + (Unit(HB, 5) < 0.4 ? Pi * 0.5 : 0.0) + (Unit(HB, 11) - 0.5) * 0.3;
 			if (bMeadow && Nr.S[0])
 			{
-				Near AtSeed;
-				L.QueryAround(SX, SY, 2, AtSeed);
-				if (AtSeed.S[0])
+				if (!Of.bRiverAsked)
 				{
-					Angle = std::atan2(AtSeed.DirY[0], AtSeed.DirX[0]) + (Unit(HB, 11) - 0.5) * 0.12;
+					Of.bRiverAsked = true;
+					Near AtSeed;
+					L.QueryAround(SX, SY, 2, AtSeed);
+					Of.bRiver = AtSeed.S[0] != nullptr;
+					Of.RiverAngle = Of.bRiver ? std::atan2(AtSeed.DirY[0], AtSeed.DirX[0]) : 0.0;
+				}
+				if (Of.bRiver)
+				{
+					Angle = Of.RiverAngle + (Unit(HB, 11) - 0.5) * 0.12;
 				}
 			}
-			const double CA = std::cos(Angle), SA = std::sin(Angle);
+			if (Of.Angle != Angle)
+			{
+				Of.Angle = Angle;
+				Of.Cos = std::cos(Angle);
+				Of.Sin = std::sin(Angle);
+			}
+			const double CA = Of.Cos, SA = Of.Sin;
 			const double U = (X - SX) * CA + (Y - SY) * SA, V = -(X - SX) * SA + (Y - SY) * CA;
-			const double Wd = bMeadow ? Lerp(22.0, 45.0, Unit(HB, 6)) : Lerp(StripMin, StripMax, std::pow(Unit(HB, 6), 1.3));
+			const double Wd = bMeadow ? Lerp(22.0, 45.0, Unit(HB, 6)) : Of.Width;
 			const double K0 = std::floor(U / Wd);
 			// (each strip's edge moved a little, so no two are quite alike)
-			auto EdgeAt = [&](double K) { return (K + 0.35 * (Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(K), Seed ^ 0xA6)) - 0.5)) * Wd; };
+			// (by value: another strip in the same place of the memo puts the last one out)
+			auto StripAt = [&](int64_t Kq) -> Memo::Strip
+			{
+				Memo::Strip& Here = Kept->Strips[Memo::Place(B.IX, B.IY, static_cast<uint64_t>(Kq), Memo::StripBits)];
+				if (Here.IX != B.IX || Here.IY != B.IY || Here.K != Kq)
+				{
+					Here.IX = B.IX;
+					Here.IY = B.IY;
+					Here.K = Kq;
+					Here.Edge = Unit(Hash3(B.IX, B.IY, Kq, Seed ^ 0xA6));
+					Here.Gone = Unit(Hash3(B.IX, B.IY, Kq, Seed ^ 0xA7));
+					Here.Long = Unit(Hash3(B.IX, B.IY, Kq, Seed ^ 0xA8));
+					Here.Off = Unit(Hash3(B.IX, B.IY, Kq, Seed ^ 0xA9));
+				}
+				return Here;
+			};
+			auto EdgeAt = [&](double K) { return (K + 0.35 * (StripAt(static_cast<int64_t>(K)).Edge - 0.5)) * Wd; };
 			double K = K0;
 			double Lo = EdgeAt(K), Hi = EdgeAt(K + 1.0);
 			if (U < Lo)
@@ -1600,11 +1789,12 @@ namespace AirLand
 				Hi = EdgeAt(K + 1.0);
 			}
 			// (one edge in four is not there: two strips are one field)
-			const bool bLoGone = !bMeadow && Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(K), Seed ^ 0xA7)) < 0.25;
-			const bool bHiGone = !bMeadow && Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(K + 1.0), Seed ^ 0xA7)) < 0.25;
+			const bool bLoGone = !bMeadow && StripAt(static_cast<int64_t>(K)).Gone < 0.25;
+			const bool bHiGone = !bMeadow && StripAt(static_cast<int64_t>(K + 1.0)).Gone < 0.25;
 			const int64_t Strip = static_cast<int64_t>(bLoGone ? K - 1.0 : K);
-			const double Len = bMeadow ? Lerp(400.0, 1000.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8))) : Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8))) * Ly.Lengths;
-			const double VOff = Unit(HB, 7) < 0.5 ? 0.0 : Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA9)) * Len;
+			const Memo::Strip Mine = StripAt(Strip);
+			const double Len = bMeadow ? Lerp(400.0, 1000.0, Mine.Long) : Lerp(160.0, 650.0, Mine.Long) * Ly.Lengths;
+			const double VOff = Unit(HB, 7) < 0.5 ? 0.0 : Mine.Off * Len;
 			const double C = std::floor((V + VOff) / Len);
 			const double FV = (V + VOff) / Len - C;
 			const uint64_t HF = Hash3(Hash(B.IX, B.IY, 3), Strip, static_cast<int64_t>(C), Seed ^ 0xAA);
@@ -1625,12 +1815,24 @@ namespace AirLand
 				{
 					return false;
 				}
-				const bool bGone = Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(Kq), Seed ^ 0xA7)) < 0.25;
-				const int64_t Sq = static_cast<int64_t>(bGone ? Kq - 1.0 : Kq);
-				const double LenQ = Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Sq, Seed ^ 0xA8))) * Ly.Lengths;
-				const double VOffQ = Unit(HB, 7) < 0.5 ? 0.0 : Unit(Hash3(B.IX, B.IY, Sq, Seed ^ 0xA9)) * LenQ;
-				const double MU = 0.5 * (EdgeAt(Kq) + EdgeAt(Kq + 1.0)), MV = (std::floor((Vq + VOffQ) / LenQ) + 0.5) * LenQ - VOffQ;
-				return WoodLean(SX + MU * CA - MV * SA, SY + MU * SA + MV * CA) > 0.0;
+				const bool bGone = StripAt(static_cast<int64_t>(Kq)).Gone < 0.25;
+				const Memo::Strip Its = StripAt(static_cast<int64_t>(bGone ? Kq - 1.0 : Kq));
+				const double LenQ = Lerp(160.0, 650.0, Its.Long) * Ly.Lengths;
+				const double VOffQ = Unit(HB, 7) < 0.5 ? 0.0 : Its.Off * LenQ;
+				const double Cq = std::floor((Vq + VOffQ) / LenQ);
+				// (out of a meadow a block's strips lie one way, so its strip and its place along it are a field's whole name)
+				const int64_t KI = static_cast<int64_t>(Kq);
+				Memo::Field& Here = Kept->Fields[Memo::Place(B.IX * 7919 + B.IY, KI, static_cast<uint64_t>(static_cast<int64_t>(Cq)), Memo::FieldBits)];
+				if (Here.IX != B.IX || Here.IY != B.IY || Here.K != KI || Here.C != Cq)
+				{
+					const double MU = 0.5 * (EdgeAt(Kq) + EdgeAt(Kq + 1.0)), MV = (Cq + 0.5) * LenQ - VOffQ;
+					Here.bWood = WoodLean(SX + MU * CA - MV * SA, SY + MU * SA + MV * CA, Kept) > 0.0;
+					Here.IX = B.IX;
+					Here.IY = B.IY;
+					Here.K = KI;
+					Here.C = Cq;
+				}
+				return Here.bWood;
 			};
 			const bool bWooded = FieldWooded(K, V);
 			double Forest = bWooded ? 1.0 : 0.0;
@@ -1686,7 +1888,8 @@ namespace AirLand
 				}
 			}
 			// within a field: slow patches of wetter and drier ground
-			F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2) + 0.04 * Shows(30.0, T) * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC));
+			const double Fine = Shows(30.0, T);
+			F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2, Kept) + (Fine > 0.0 ? 0.04 * Fine * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC, Kept) : 0.0));
 
 			// The strips' edges: a balk of rough grass, or a ditch in a meadow.
 			const double DU = std::min(bLoGone ? Far : U - Lo, bHiGone ? Far : Hi - U);
@@ -1700,7 +1903,8 @@ namespace AirLand
 			// Woods over the fields.
 			if (bPlanted || Forest > 0.0)
 			{
-				Ink W = Woods(X, Y, T, bPlanted, HB);
+				const Stand In = bPlanted ? Stand() : StandAt(X, Y, Kept);
+				Ink W = Woods(X, Y, T, bPlanted, HB, In, Kept);
 				double Amount = bPlanted ? Clamp01(std::min({ Border - 5.0, U - RunLo, RunHi - U, RunLong - std::fabs(V - RunMid) }) / std::max(1.0, T) + 0.5) : Forest;
 				if (bPlanted && Forest > Amount)
 				{
@@ -1709,7 +1913,7 @@ namespace AirLand
 				if (!bPlanted)
 				{
 					// rides cut straight through a forest, both ways, every 400 m or so: a pale track in a cut of grass
-					const double Ride = Cover(StandAt(X, Y).Ride, 3.5, T);
+					const double Ride = Cover(In.Ride, 3.5, T);
 					W = Over(W, InkOf(Ly.Ride), Ride * 0.85);
 					W.H = static_cast<float>(Lerp(W.H, 0.0, Ride));
 				}
@@ -1726,10 +1930,14 @@ namespace AirLand
 				}
 			}
 
-			// The block's border: a hedgerow on its bank, or a ditch, or a farm track.
+			// The block's border: a hedgerow on its bank, or a ditch, or a farm track (none of them wider than 3.2 m each side).
+			if (Border >= 3.3 + 0.5 * T)
+			{
+				return F;
+			}
 			const uint64_t HE = Hash(std::min(Hash(B.IX, B.IY, 1), Hash(B.OX, B.OY, 1)) & 0xFFFFFFFF, std::max(Hash(B.IX, B.IY, 1), Hash(B.OX, B.OY, 1)) & 0xFFFFFFFF, Seed ^ 0xAD);
 			const double Kind = Unit(HE, 1);
-			const double Hedges = bMeadow ? 0.1 : HedgeShare * (0.6 + 0.8 * (0.5 + 0.5 * Fbm(X / 6000.0, Y / 6000.0, Seed ^ 0xAE, 2)));
+			const double Hedges = bMeadow ? 0.1 : HedgeShare * (0.6 + 0.8 * (0.5 + 0.5 * Fbm(X / 6000.0, Y / 6000.0, Seed ^ 0xAE, 2, Kept)));
 			if (!bMeadow && Unit(HE, 3) < 0.4)
 			{
 				// (no hedge, ditch or track here: the two blocks' strips just meet, so the blocks' polygons don't make a net)
@@ -1738,7 +1946,7 @@ namespace AirLand
 			{
 				// (a hedgerow's trees in clumps along it, gaps here and there)
 				const double Along = (X * -SA + Y * CA) / 9.0;
-				const double Clumps = 0.75 + 0.25 * Noise(Along, Unit(HE, 2) * 50.0, Seed ^ 0xAF);
+				const double Clumps = 0.75 + 0.25 * Noise(Along, Unit(HE, 2) * 50.0, Seed ^ 0xAF, Kept);
 				F = Over(F, Tall(Vary(Sea4.Hedge, HE, 0.08, 0.02), Lerp(7.0 + 4.0 * Clumps, 5.0, 0.5 * Sea4.Bare)), Cover(Border, 3.2 * Clumps, T) * 0.92);
 			}
 			else if (Kind < Hedges + 0.35)
@@ -1850,12 +2058,12 @@ namespace AirLand
 			double Angle = 0.0;
 			uint64_t H = 0;
 		};
-		Super SuperAt(const Town& Tn, double E, double N) const
+		Super SuperAt(const Town& Tn, double E, double N, Memo* Kept) const
 		{
 			const double Size = 640.0;
-			const double WE = E + 45.0 * Noise(E / 420.0, N / 420.0, Seed ^ 0xD0), WN = N + 45.0 * Noise(E / 420.0, N / 420.0, Seed ^ 0xD1);
+			const double WE = E + 45.0 * Noise(E / 420.0, N / 420.0, Seed ^ 0xD0, Kept), WN = N + 45.0 * Noise(E / 420.0, N / 420.0, Seed ^ 0xD1, Kept);
 			Super S;
-			S.C = Voronoi(WE / Size, WN / Size, Seed ^ 0xD2, 0.7);
+			S.C = Voronoi(WE / Size, WN / Size, Seed ^ 0xD2, 0.7, Kept);
 			S.SE = S.C.SX * Size;
 			S.SN = S.C.SY * Size;
 			S.C.Border *= Size;
@@ -1871,7 +2079,7 @@ namespace AirLand
 				S.Angle = Along + (Unit(S.H, 12) < 0.3 ? Pi * 0.5 : 0.0) + (Unit(S.H, 2) - 0.5) * 0.06;
 				return S;
 			}
-			const Cell D = Voronoi(E / 1700.0, N / 1700.0, Seed ^ 0xD4, 0.8);
+			const Cell D = Voronoi(E / 1700.0, N / 1700.0, Seed ^ 0xD4, 0.8, Kept);
 			const uint64_t HD = Hash(D.IX, D.IY, Seed ^ 0xD8);
 			const double Out = std::atan2(D.SY * 1700.0 - Tn.CoreN, D.SX * 1700.0 - Tn.CoreE);
 			S.Angle = Out + (Unit(HD, 1) < 0.5 ? 0.0 : Pi * 0.5) + (Unit(HD, 2) - 0.5) * 0.3 + (Unit(S.H, 2) - 0.5) * 0.1;
@@ -2222,7 +2430,7 @@ namespace AirLand
 		Ink Docks(const Town& Tn, double E, double N, double T) const
 		{
 			// quays of pale stone and setts, the sheds in rows along them
-			const Super S = SuperAt(Tn, E, N);
+			const Super S = SuperAt(Tn, E, N, nullptr);
 			const double CA = std::cos(S.Angle), SA = std::sin(S.Angle);
 			const double U = (E - S.SE) * CA + (N - S.SN) * SA, V = -(E - S.SE) * SA + (N - S.SN) * CA;
 			const double FV = V - std::floor(V / 70.0) * 70.0, FU = U - std::floor(U / 160.0) * 160.0;
@@ -2316,7 +2524,7 @@ namespace AirLand
 		}
 
 		/** The town at a point: which ground, then that ground's pattern. Returns false where the town is not. */
-		bool TownAt(double X, double Y, double T, const Near& Nr, Ink& Out) const
+		bool TownAt(double X, double Y, double T, const Near& Nr, Ink& Out, Memo* Kept = nullptr) const
 		{
 			if (X < TownMinX || X > TownMaxX || Y < TownMinY || Y > TownMaxY)
 			{
@@ -2348,7 +2556,7 @@ namespace AirLand
 						break;
 					case Ground::Works:
 					case Ground::Shipyard:
-						Out = Works(SuperAt(Tn, E, N), E, N, T);
+						Out = Works(SuperAt(Tn, E, N, Kept), E, N, T);
 						break;
 					case Ground::Park:
 						Out = ParkAt(E, N, T, false);
@@ -2372,7 +2580,7 @@ namespace AirLand
 						return false;
 					default:
 					{
-						const Super S = SuperAt(Tn, E, N);
+						const Super S = SuperAt(Tn, E, N, Kept);
 						Out = Z.Kind == Ground::Old ? OldTown(Tn, E, N, T)
 							: Z.Kind == Ground::Block ? Blocks(S, E, N, T, 13.0, 17.0, 110.0, 85.0, 7.5)
 							: Z.Kind == Ground::Terrace ? Rows(S, E, N, T, 58.0, 280.0, 5.5, 7.5, 6.8, 12.0, 2.0, 10.0, false)
@@ -2386,12 +2594,17 @@ namespace AirLand
 				const double DE = E - Tn.E, DN = N - Tn.N;
 				const double UA = DE * std::sin(Tn.Axis) + DN * std::cos(Tn.Axis), VA = DE * std::cos(Tn.Axis) - DN * std::sin(Tn.Axis);
 				double R = std::hypot(UA / Tn.Along, VA / Tn.Across);
-				R += 0.22 * Fbm(E / 1400.0, N / 1400.0, Seed ^ 0xF2, 3) + 0.06 * Noise(E / 250.0, N / 250.0, Seed ^ 0xF3);
+				const double Middle = Tn.CoreReach(E, N);
+				if (R > 1.47 && Middle * 0.89 > Tn.CoreR)
+				{
+					return false; // (out of it, whatever the noises say: they and a road take 0.46 off R at most, and a tenth off the middle's)
+				}
+				R += 0.22 * Fbm(E / 1400.0, N / 1400.0, Seed ^ 0xF2, 3, Kept) + 0.06 * Noise(E / 250.0, N / 250.0, Seed ^ 0xF3, Kept);
 				if (Nr.S[1] && Nr.S[1]->Kind == LineKind::MainRoad)
 				{
 					R -= 0.18 * Clamp01(1.0 - Nr.D[1] / 450.0);
 				}
-				const double Core = Tn.CoreReach(E, N) * (1.0 + 0.1 * Fbm(E / 260.0, N / 260.0, Seed ^ 0xF5, 2));
+				const double Core = Middle * (1.0 + 0.1 * Fbm(E / 260.0, N / 260.0, Seed ^ 0xF5, 2, Kept));
 				if (Core < Tn.CoreR)
 				{
 					Out = OldTown(Tn, E, N, T);
@@ -2401,7 +2614,7 @@ namespace AirLand
 				{
 					return false;
 				}
-				const Super S = SuperAt(Tn, E, N);
+				const Super S = SuperAt(Tn, E, N, Kept);
 				// (a super-block's own pick, so a street of houses is not half villas and half rows)
 				const double Kind = R + 0.12 * (Unit(S.H, 9) - 0.5);
 				if (Kind < 0.42)
@@ -2542,7 +2755,7 @@ namespace AirLand
 			return WoodLean(X, Y) > 0.0 ? 2 : 1;
 		}
 
-		Ink Sample(double X, double Y, double T) const
+		Ink Sample(double X, double Y, double T, Memo* Kept) const
 		{
 			Near Nr;
 			L.Query(X, Y, Nr);
@@ -2553,16 +2766,16 @@ namespace AirLand
 				// The sea: the scene's own paint offshore, lighter and greener over the shallows by the coast.
 				const double Shallow = Clamp01(1.0 + Coast / 2500.0);
 				Out = Over(InkOf(Ly.SeaDeep), InkOf(Ly.SeaShallow), Shallow * Shallow);
-				Out = Bright(Out, 1.0 + 0.05 * Fbm(X / 900.0, Y / 900.0, Seed ^ 0x5E, 3));
+				Out = Bright(Out, 1.0 + 0.05 * Fbm(X / 900.0, Y / 900.0, Seed ^ 0x5E, 3, Kept));
 				// mud flats and sand at the water's edge
-				Out = Over(Out, InkOf(Ly.Flats), SmoothStep(-260.0, -40.0, Coast) * (0.5 + 0.5 * SmoothStep(-0.2, 0.3, Fbm(X / 700.0, Y / 700.0, Seed ^ 0x5F, 3))));
+				Out = Over(Out, InkOf(Ly.Flats), SmoothStep(-260.0, -40.0, Coast) * (0.5 + 0.5 * SmoothStep(-0.2, 0.3, Fbm(X / 700.0, Y / 700.0, Seed ^ 0x5F, 3, Kept))));
 				return Out;
 			}
 			// The land: the town, a village, or the farmland and woods.
 			const double RiverReach = Nr.S[0] ? (Nr.D[0] - Nr.Half[0]) / std::max(250.0, Nr.Half[0] * 9.0) : 9.0;
-			if (!TownAt(X, Y, T, Nr, Out))
+			if (!TownAt(X, Y, T, Nr, Out, Kept))
 			{
-				Out = Farmland(X, Y, T, RiverReach, Nr);
+				Out = Farmland(X, Y, T, RiverReach, Nr, Kept);
 			}
 			{
 				Ink Ramparts;
@@ -2602,7 +2815,8 @@ namespace AirLand
 				Out = Over(Out, InkOf(Ly.Shore), SmoothStep(80.0, 10.0, Coast) * 0.7);
 			}
 			// The river: its water, its banks, quays in the town, groynes outside it.
-			if (Nr.S[0])
+			// (its banks reach 11 m past its water: farther off there is nothing to lay)
+			if (Nr.S[0] && Nr.D[0] < Nr.Half[0] + 11.1 + 0.5 * T)
 			{
 				const double D = Nr.D[0], Half = Nr.Half[0];
 				const bool bInTown = TownReach(X, Y) < 0.75;
@@ -2612,7 +2826,7 @@ namespace AirLand
 				const Ink Bank = bInTown ? Rgb(142, 138, 130) : Rgb(130, 126, 108);
 				Out = Over(Out, Bank, Cover(std::fabs(D - Half - 5.0), 6.0, T) * (D > Half ? 0.85 : 0.0));
 				Ink Water = InkOf(Ly.River);
-				Water = Bright(Water, 1.0 + 0.05 * Fbm(X / 400.0, Y / 400.0, Seed ^ 0x6A, 2));
+				Water = Bright(Water, 1.0 + 0.05 * Fbm(X / 400.0, Y / 400.0, Seed ^ 0x6A, 2, Kept));
 				// groynes: short stone spurs out from both banks every ~110 m, outside the town on a wide river
 				if (!bInTown && Half > 50.0)
 				{
@@ -2629,7 +2843,8 @@ namespace AirLand
 				Out = Over(Out, Rgb(102, 94, 86), Cover(D, Nr.Half[2] + 2.0, T) * 0.7);
 				Out = Over(Out, Tall(Rgb(64, 60, 58), Nr.D[0] < Nr.Half[0] ? 8.0 : 0.0), Cover(D, 4.5, T) * 0.75);
 			}
-			if (Nr.S[1])
+			// (an avenue's crowns reach 8.5 m past the road)
+			if (Nr.S[1] && Nr.D[1] < Nr.Half[1] + 8.6 + 0.5 * std::max(1.0, T))
 			{
 				const Seg& S = *Nr.S[1];
 				const double D = Nr.D[1], Half = Nr.Half[1];
@@ -2695,6 +2910,30 @@ namespace AirLand
 			}
 			return Out;
 		}
+		/** Texels [Col0, Col1) of one row of a picture (Painter::PaintSpan), with what the thread keeps by. */
+		void Span(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights, Memo* Kept) const
+		{
+			if (Row < 0 || Row >= F.H)
+			{
+				return;
+			}
+			const double Y = F.Y0 + (F.H - Row - 0.5) * F.Step;
+			for (int K = std::max(0, Col0); K < std::min(F.W, Col1); ++K)
+			{
+				const double X = F.X0 + (K + 0.5) * F.Step;
+				const Ink C = Sample(X, Y, F.StepAt(X, Y), Kept);
+				uint8_t* Out = Rgba + (static_cast<size_t>(Row) * F.W + K) * 4;
+				Out[0] = static_cast<uint8_t>(std::clamp(C.R + 0.5f, 0.0f, 255.0f));
+				Out[1] = static_cast<uint8_t>(std::clamp(C.G + 0.5f, 0.0f, 255.0f));
+				Out[2] = static_cast<uint8_t>(std::clamp(C.B + 0.5f, 0.0f, 255.0f));
+				Out[3] = 255;
+				if (Heights)
+				{
+					Heights[static_cast<size_t>(Row) * F.W + K] = C.H;
+				}
+			}
+		}
+
 
 	};
 
@@ -2705,8 +2944,11 @@ namespace AirLand
 		// finer one's edges fall on whole cells of the coarser one's sheet, 2,048 m and 8,192 m, so the scene lays each
 		// coarser sheet with a hole where the finer one lies.)
 		std::vector<Frame> Out(3);
-		Out[0] = { P.AimX - 8192.0, P.AimY - 24576.0, 8.0, 2048, 4096 };
-		Out[1] = { P.AimX - 24576.0, P.AimY - 34816.0, 24.0, 2048, 2048 };
+		// (each finer one's last kilometres painted ever coarser, to the step of the one that carries on there: the Mac's
+		// live raid of 23 December, its picture 22, had a hard straight line across the ground where the 8 m picture
+		// ended and the 24 m one lay blurred beside it)
+		Out[0] = { P.AimX - 8192.0, P.AimY - 24576.0, 8.0, 2048, 4096, 3000.0, 24.0 };
+		Out[1] = { P.AimX - 24576.0, P.AimY - 34816.0, 24.0, 2048, 2048, 9000.0, 96.0 };
 		Out[2] = { P.AimX - 98304.0, P.AimY - 116736.0, 96.0, 2048, 2048 };
 		return Out;
 	}
@@ -2738,45 +2980,108 @@ namespace AirLand
 
 	const Tally& Painter::Laid() const { return Inner->Count; }
 
+	void Painter::GrassInk(uint8_t Rgb[3]) const
+	{
+		const Ink G = Inner->Sea4.Grass;
+		Rgb[0] = static_cast<uint8_t>(std::clamp(G.R + 0.5f, 0.0f, 255.0f));
+		Rgb[1] = static_cast<uint8_t>(std::clamp(G.G + 0.5f, 0.0f, 255.0f));
+		Rgb[2] = static_cast<uint8_t>(std::clamp(G.B + 0.5f, 0.0f, 255.0f));
+	}
+
 	int Painter::What(double X, double Y) const { return Inner->What(X, Y); }
+
+	const char* BurstsOn(int What)
+	{
+		return What == 0 || What == 3 ? "water" : What == 2 ? "woods" : What >= 4 ? "town" : "earth";
+	}
+
+	void Painter::PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const
+	{
+		if (Col1 <= Col0)
+		{
+			return; // (Battle/AirField asks for many an empty one: no memo for those)
+		}
+		const std::unique_ptr<Memo> Kept(new Memo);
+		Inner->Span(F, Row, Col0, Col1, Rgba, Heights, Kept.get());
+	}
 
 	void Painter::PaintRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights) const
 	{
+		const std::unique_ptr<Memo> Kept(new Memo); // (50 KB: off a pool thread's small stack)
 		for (int J = std::max(0, Row0); J < std::min(F.H, Row1); ++J)
 		{
-			const double Y = F.Y0 + (F.H - J - 0.5) * F.Step;
-			for (int K = 0; K < F.W; ++K)
-			{
-				const double X = F.X0 + (K + 0.5) * F.Step;
-				const Ink C = Inner->Sample(X, Y, F.Step);
-				uint8_t* Out = Rgba + (static_cast<size_t>(J) * F.W + K) * 4;
-				Out[0] = static_cast<uint8_t>(std::clamp(C.R + 0.5f, 0.0f, 255.0f));
-				Out[1] = static_cast<uint8_t>(std::clamp(C.G + 0.5f, 0.0f, 255.0f));
-				Out[2] = static_cast<uint8_t>(std::clamp(C.B + 0.5f, 0.0f, 255.0f));
-				Out[3] = 255;
-				if (Heights)
-				{
-					Heights[static_cast<size_t>(J) * F.W + K] = C.H;
-				}
-			}
+			Inner->Span(F, J, 0, F.W, Rgba, Heights, Kept.get());
 		}
 	}
 
 	void Painter::ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const
 	{
+		CastShadows(F, Row0, Row1, Rgba, Heights, Inner->SunDX, Inner->SunDY, Inner->TanSun);
+	}
+
+	void CastShadows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights, double SunDX, double SunDY, double TanSun)
+	{
 		// Each texel looks toward the sun along the ground, a texel at a time: anything there taller than the sun's
 		// line over this texel shades it, by how far it reaches over that line (a soft edge a texel wide).
-		const double Rise = Inner->TanSun * F.Step; // (the sun's line climbs this much a texel)
-		const double DX = Inner->SunDX, DY = -Inner->SunDY; // (rows run south: the picture's y is the board's -y)
+		const double Rise = TanSun * F.Step; // (the sun's line climbs this much a texel)
+		const double DX = SunDX, DY = -SunDY; // (rows run south: the picture's y is the board's -y)
 		const int Most = std::min(40, static_cast<int>(std::ceil(100.0 / Rise)));
+		// A picture finer than any of the three (the take-off field's, half a metre a texel): 40 texels would cut a
+		// hangar's shadow off 20 m out, so there it looks up to 90 m; block by block only as far as the tallest thing
+		// that way can shade, which over open grass is not at all.
+		const bool bFar = F.Step < 4.0;
+		constexpr int Block = 32;
+		const int Reach = bFar ? std::min(static_cast<int>(std::ceil(90.0 / F.Step)), static_cast<int>(std::ceil(100.0 / Rise))) : Most;
+		const int Wide = (F.W + Block - 1) / Block, Tall = (F.H + Block - 1) / Block;
+		std::vector<float> Peaks;
+		std::vector<int> Looks;
+		int LooksRow = -1;
+		if (bFar)
+		{
+			Peaks.assign(static_cast<size_t>(Wide) * Tall, -1.0f); // (-1: not read yet)
+			Looks.assign(static_cast<size_t>(Wide), 0);
+		}
+		auto Peak = [&](int BX, int BY)
+		{
+			float& P = Peaks[static_cast<size_t>(BY) * Wide + BX];
+			if (P < 0.0f)
+			{
+				P = 0.0f;
+				for (int J = BY * Block; J < std::min(F.H, (BY + 1) * Block); ++J)
+				{
+					for (int K = BX * Block; K < std::min(F.W, (BX + 1) * Block); ++K)
+					{
+						P = std::max(P, Heights[static_cast<size_t>(J) * F.W + K]);
+					}
+				}
+			}
+			return P;
+		};
 		for (int J = std::max(0, Row0); J < std::min(F.H, Row1); ++J)
 		{
+			if (bFar && J / Block != LooksRow)
+			{
+				LooksRow = J / Block;
+				for (int B = 0; B < Wide; ++B)
+				{
+					float High = 0.0f;
+					const int AX = static_cast<int>(std::lround(DX * Reach)), AY = static_cast<int>(std::lround(DY * Reach));
+					const int BX0 = std::max(0, B * Block + std::min(0, AX)) / Block, BX1 = std::min(F.W - 1, (B + 1) * Block - 1 + std::max(0, AX)) / Block;
+					const int BY0 = std::max(0, LooksRow * Block + std::min(0, AY)) / Block, BY1 = std::min(F.H - 1, (LooksRow + 1) * Block - 1 + std::max(0, AY)) / Block;
+					for (int BY = BY0; BY <= BY1; ++BY)
+					{
+						for (int BX = BX0; BX <= BX1; ++BX) High = std::max(High, Peak(BX, BY));
+					}
+					Looks[static_cast<size_t>(B)] = High < 0.8f ? 0 : std::min(Reach, static_cast<int>(std::ceil(High / Rise)) + 1);
+				}
+			}
 			for (int K = 0; K < F.W; ++K)
 			{
+				const int Looked = bFar ? Looks[static_cast<size_t>(K / Block)] : Most;
 				const size_t At = static_cast<size_t>(J) * F.W + K;
 				const double H0 = Heights[At];
 				double Shade = 0.0;
-				for (int S = 1; S <= Most; ++S)
+				for (int S = 1; S <= Looked; ++S)
 				{
 					const int KX = K + static_cast<int>(std::lround(DX * S)), JY = J + static_cast<int>(std::lround(DY * S));
 					if (KX < 0 || JY < 0 || KX >= F.W || JY >= F.H)

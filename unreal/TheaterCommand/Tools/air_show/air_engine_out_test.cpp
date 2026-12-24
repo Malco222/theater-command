@@ -18,13 +18,17 @@
 //    - a bomber out of her box is a length (25 m) behind it, and 60 m, in less of the time she took before;
 //    - each dead engine has its run down told, hidden then turning then still, never back, never a jump between frames;
 //    - as many bombers fall from each formation as with the row off: who is lost is the battle's;
-// T3 with the row off nothing is told and nothing counted, and a show never told of the row and one told it is off are
-//    the same in every aircraft and effect;
-// T4 the Unreal side's lines, read from their source.
+//    - the picture run's "10b-engine-dies" (Battle/AirDiesShot.h) finds a bomber whose first engine dies, and as her
+//      picture is taken her wing is down toward it and its airscrew's blades are seen, still turning; the raid has
+//      three such moments or more;
+// T3 with the row off nothing is told and nothing counted, no such picture is taken, and a show never told of the row
+//    and one told it is off are the same in every aircraft and effect;
+// T4 the Unreal side's lines, read from their source, the picture run's among them.
 //
 //   air_engine_out_test <Source/TheaterCommand> <recording.json> ...    the checks
 //   air_engine_out_test --table <recording.json> ...                    each flown with the row off and on: the figures, no checks
 
+#include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirShow.h"
@@ -139,6 +143,18 @@ namespace
 		double StepMost = 0.0;                  // the most an airscrew's blades turned between two frames, degrees
 		double BayBank = 0.0;                   // the most bank of a bomber with an engine dead, her doors open and her stick aboard
 		int BayFrames = 0;
+		// (the picture of an engine dying, Battle/AirDiesShot.h: the bomber found and how she stands as it is taken)
+		struct Picture
+		{
+			AirDiesShot::Found Of;
+			bool bFound = false, bTaken = false, bNext = false;
+			int Lost = 0;             // found before her and let go: fallen, out of sight, or not the picture it is for
+			double Toward = 0.0;      // her wing down toward the dead engine as the picture is taken, degrees
+			double Turned = -2.0;     // her dead airscrew then (PlaneOut::DeadTurned), and a frame on
+			double TurnedNext = -2.0;
+			double MetAfter = 0.0;    // air seconds from the end of the run up to her engine's death
+			int Moments = 0;          // such pictures the raid has in all, were each taken as it came
+		} Dies;
 		std::uint64_t Digest = 1469598103934665603ull;
 	};
 
@@ -192,6 +208,10 @@ namespace
 		std::map<std::pair<int, int>, Screw> Screws;
 		std::map<int, AirShow::Shape> Shapes;
 		std::map<int, bool> FellSeen;
+		AirDiesShot::Watch DiesWatch, MomentsWatch;
+		AirDiesShot::Found MomentOf;
+		bool bMoment = false;
+		double MetAir = -1.0;
 		while (T < End - 1e-9)
 		{
 			const bool bFast = T < FirstHit - 5.0;
@@ -207,6 +227,56 @@ namespace
 				for (const double V : { static_cast<double>(E.Kind), static_cast<double>(E.Key), E.At.X, E.At.Y, E.At.Z, E.Tof }) Mix(Out.Digest, V);
 			Show.Effects.clear();
 			if (bFast) continue;
+			// (the picture run's "10b-engine-dies" as AAirBattle asks for it: the first bomber seen to lose an engine
+			// once the run up is over, and her picture AirDiesShot::After air seconds on; one that falls or goes out
+			// of sight first is let go and the next looked for)
+			if (MetAir < 0.0) MetAir = Air;
+			{
+				AirDiesShot::Found Got;
+				if (DiesWatch.See(Planes, Air, true, Got) && !Out.Dies.bTaken)
+				{
+					Out.Dies.Of = Got;
+					Out.Dies.bFound = true;
+					Out.Dies.MetAfter = Air - MetAir;
+				}
+				if (Out.Dies.bFound && !Out.Dies.bTaken)
+				{
+					const AirDiesShot::Step Do = AirDiesShot::Due(Planes, Out.Dies.Of, Air, AirDiesShot::After(Show), Out.Dies.Toward, Out.Dies.Turned);
+					if (Do == AirDiesShot::Step::Take) Out.Dies.bTaken = true;
+					else if (Do == AirDiesShot::Step::LetGo)
+					{
+						Out.Dies.bFound = false;
+						++Out.Dies.Lost;
+						DiesWatch.Again();
+					}
+				}
+				else if (Out.Dies.bTaken && !Out.Dies.bNext)
+				{
+					Out.Dies.bNext = true;
+					const AirShow::PlaneOut* Her = nullptr;
+					int Nth = -1;
+					if (AirDiesShot::Flies(Planes, Out.Dies.Of, Her, Nth) && Nth >= 0 && Nth < static_cast<int>(Her->DeadTurned.size()))
+						Out.Dies.TurnedNext = Her->DeadTurned[static_cast<size_t>(Nth)];
+				}
+				// (and every such moment of the raid, one after another: the run's eye may be another picture's as
+				// the first comes)
+				if (MomentsWatch.See(Planes, Air, true, Got))
+				{
+					MomentOf = Got;
+					bMoment = true;
+				}
+				if (bMoment)
+				{
+					double Toward = 0.0, Turned = 0.0;
+					const AirDiesShot::Step Do = AirDiesShot::Due(Planes, MomentOf, Air, AirDiesShot::After(Show), Toward, Turned);
+					if (Do == AirDiesShot::Step::Take) ++Out.Dies.Moments;
+					if (Do != AirDiesShot::Step::Wait)
+					{
+						bMoment = false;
+						MomentsWatch.Again();
+					}
+				}
+			}
 			// (each formation's bombers with every engine: their middle and their way)
 			struct Box
 			{
@@ -452,6 +522,13 @@ namespace
 		Check(On.Hid > 0 && On.Turned > 0 && On.Stood > 0, "airscrews seen hidden in their disc, then turning, then still", Say("%.0f, %.0f and %.0f", On.Hid, On.Turned, On.Stood));
 		Check(On.WentBack == 0 && On.MovedAgain == 0 && On.StepMost <= 30.0, "none turns back, starts again, or jumps between two frames",
 		      Say("%.0f back, %.0f again, %.1f deg the most in a frame", On.WentBack, On.MovedAgain, On.StepMost));
+		// (the picture run's "10b-engine-dies", Battle/AirDiesShot.h)
+		Check(On.Dies.bTaken, "the picture of an engine dying finds its bomber",
+		      Say("engine %.0f of %.0f, %.0f air s after the run up, %.0f let go before her", On.Dies.Of.Engine, On.Dies.Of.Engines, On.Dies.MetAfter, On.Dies.Lost));
+		Check(On.Dies.bTaken && On.Dies.Toward >= AirDiesShot::WingLeast && On.Dies.Turned >= 0.0 && On.Dies.TurnedNext > On.Dies.Turned + 1.0 && On.Dies.TurnedNext < On.Dies.Turned + 30.0,
+		      "as it is taken her wing is down toward the dead engine and its airscrew's blades are seen, still turning",
+		      Say("%.1f deg down; its blades %.0f deg round since they showed, %.1f more a frame on", On.Dies.Toward, On.Dies.Turned, On.Dies.TurnedNext - On.Dies.Turned));
+		Check(On.Dies.Moments >= 3, "and the raid has more such moments than one, should the eye be another picture's at the first", Say("%.0f", On.Dies.Moments));
 		bool bSame = Off.Fell.size() == On.Fell.size();
 		int FellOff = 0, FellOn = 0;
 		for (const auto& Pair : Off.Fell)
@@ -463,6 +540,7 @@ namespace
 		for (const auto& Pair : On.Fell) FellOn += Pair.second;
 		Check(bSame, "as many bombers fall from each formation as before", Say("%.0f with the row off, %.0f on, over %.0f formations", FellOff, FellOn, static_cast<double>(Off.Fell.size())));
 		std::printf("T3 %s, the row off\n", Name.c_str());
+		Check(!Off.Dies.bTaken, "no picture of an engine dying, for there is no run down to see", Say("%.0f found and let go", Off.Dies.Lost));
 		Check(Off.Told == 0 && Off.WingDrops == 0 && Off.Staggers == 0, "nothing told and nothing counted", Say("%.0f frames with a run down, %.0f wings, %.0f staggers", Off.Told, Off.WingDrops, Off.Staggers));
 		if (bFirst)
 		{
@@ -521,6 +599,14 @@ namespace
 		      && Count(Rules, "TEXT(\"TheaterAirNoEngineOut\"), false, TEXT(\"TheaterAirEngineOut\") },") == 1,
 		      "the Battle rules card has the row, off unless shipped on, with a switch each way", "flyEngineOut");
 		Check(Count(Ship, "{ TEXT(\"flyEngineOut\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyEngineOut\"), ") == 1, "the ship list names it", "Release2Ship.cpp");
+		// (the picture run's "10b-engine-dies": the moment is AirDiesShot's, the same law these checks fly)
+		Check(Count(Scene, "{ TEXT(\"10b-engine-dies\"), 0.0, true, false, false, false, false, false, false, false, false, false, true },") == 1
+		      && Count(Scene, "if (S.DiesWatch.See(S.Show.Planes(), S.Show.AirNow(), bDiesWanted && bEyeFree, Got))") == 1
+		      && Count(Scene, "AirDiesShot::Step Do = AirDiesShot::Due(S.Show.Planes(), S.DiesOf, S.Show.AirNow(), AirDiesShot::After(S.Show), Toward, Turned);") == 1,
+		      "the picture run has the picture of an engine dying, found and timed by AirDiesShot", "10b-engine-dies");
+		Check(Count(Scene, "bool bEyeFree = MetRealT >= 0.0 && DiesRealT < 0.0 && S.Show.EngineOut() && !S.bClose && ShipsLook < 0 && GunsLook < 0 && !bChutesLook;") == 1
+		      && Count(Scene, "if (!Shot.bDies && DiesEyeKey != INDEX_NONE && RealT >= Due - 2.0)") == 1 && Count(Scene, "if (Shot.bDies && !bDiesTake)") == 1,
+		      "only with the row on and the eye free, and it holds the eye from every other picture until it is taken or let go", "bEyeFree, DiesEyeKey");
 	}
 }
 

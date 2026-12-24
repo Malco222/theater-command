@@ -841,6 +841,40 @@ namespace AirSky
 		return Here + (1.0 - Here) * Over;
 	}
 
+	void OpenOver(DeckShade& S, const Vec& P, const Vec& Sun, double Whole, double Fade)
+	{
+		if (S.Side <= 0 || S.Period <= 0.0 || S.Light.size() != static_cast<size_t>(S.Side) * static_cast<size_t>(S.Side))
+		{
+			return;
+		}
+		// (where the ray from the place to the sun crosses the deck's middle, as At reads it; the way round the square)
+		const double Along = std::max(0.0, (S.Z - P.Z) / std::max(0.05, Sun.Z));
+		const double X = P.X + Sun.X * Along - S.Origin.X, Y = P.Y + Sun.Y * Along - S.Origin.Y;
+		const double Step = S.Period / S.Side;
+		auto Round = [&S](double D) { return D - S.Period * std::floor(D / S.Period + 0.5); };
+		for (int J = 0; J < S.Side; ++J)
+		{
+			for (int I = 0; I < S.Side; ++I)
+			{
+				const double Away = std::hypot(Round((I + 0.5) * Step - X), Round((J + 0.5) * Step - Y));
+				const double Open = 1.0 - Smooth((Away - Whole) / std::max(1.0, Fade));
+				uint8_t& Light = S.Light[static_cast<size_t>(J) * S.Side + I];
+				Light = std::max(Light, static_cast<uint8_t>(std::clamp(Light + (255.0 - Light) * Open + 0.5, 0.0, 255.0)));
+			}
+		}
+	}
+
+	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun)
+	{
+		if (!F.bBreak || !F.Sky.bDeck || S.Side <= 0)
+		{
+			return false;
+		}
+		const double Ground = F.Ground ? F.Ground(F.TargetX, F.TargetY) : 0.0;
+		OpenOver(S, Vec(F.TargetX, F.TargetY, Ground), Sun, TargetSunWhole, TargetSunFade);
+		return true;
+	}
+
 	double DeckShade::Mean() const
 	{
 		if (Light.empty())
@@ -882,6 +916,7 @@ namespace AirSky
 		F.TargetY = P.TargetY;
 		F.Band = P.Band;
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
+		F.bBreak = P.bBreak;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1486,11 +1521,12 @@ namespace AirSky
 		}
 	}
 
-	std::vector<int> Painter::Triangles(int Count) const
+	std::vector<int> Painter::Triangles(int Count, bool bOneFace) const
 	{
-		// (the effects kit's own shape: a middle, a heart ring and a rim ring, both faces of every triangle)
+		// (the effects kit's own shape: a middle, a heart ring and a rim ring, both faces of every triangle, or the first
+		// face of each alone)
 		std::vector<int> Out;
-		Out.reserve(static_cast<size_t>(std::max(0, Count)) * SideCount * 18);
+		Out.reserve(static_cast<size_t>(std::max(0, Count)) * SideCount * (bOneFace ? 9 : 18));
 		const int Per = PerPuff();
 		for (int Each = 0; Each < Count; ++Each)
 		{
@@ -1500,7 +1536,10 @@ namespace AirSky
 				const int Next = (K + 1) % SideCount;
 				const int In0 = First + 1 + K, In1 = First + 1 + Next, Out0 = First + 1 + SideCount + K, Out1 = First + 1 + SideCount + Next;
 				const int Tris[18] = { First, In1, In0, First, In0, In1, In0, In1, Out1, In0, Out1, In1, In0, Out1, Out0, In0, Out0, Out1 };
-				Out.insert(Out.end(), Tris, Tris + 18);
+				for (int Face = 0; Face < 6; Face += bOneFace ? 2 : 1)
+				{
+					Out.insert(Out.end(), Tris + Face * 3, Tris + Face * 3 + 3);
+				}
 			}
 		}
 		return Out;
@@ -2362,9 +2401,9 @@ namespace AirSky
 		return Painter(SideCount).Triangles(RoomSlots);
 	}
 
-	std::vector<int> Chip::PieceTriangles(int Piece) const
+	std::vector<int> Chip::PieceTriangles(int Piece, bool bOneFace) const
 	{
-		return Painter(SideCount).Triangles(SlotsIn(Piece));
+		return Painter(SideCount).Triangles(SlotsIn(Piece), bOneFace);
 	}
 
 	void Chip::PointPlaces(std::vector<float>& OutRing, std::vector<float>& OutSlot) const

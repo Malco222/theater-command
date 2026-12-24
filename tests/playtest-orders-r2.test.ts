@@ -89,7 +89,9 @@ describe('a march ordered to a province that is full says so with the order (the
     throw new Error('no ground beyond a month');
   }
 
-  it('a kept march to ground with room says only how long; to ground that is full it adds that it will halt short', () => {
+  // (Re-pinned for the campaign playtest of 24 December 2026: a march to a full province no longer halts short with
+  // its order dropped. It ends as near to the place as there is room, and the order says that.)
+  it('a kept march to ground with room says only how long; to ground that is full it adds where the march will end', () => {
     const open = playing();
     const a = farGround(open);
     TC.load(saveGame(open));
@@ -104,6 +106,6 @@ describe('a march ordered to a province that is full says so with the order (the
     TC.load(saveGame(g));
     const note = TC.move([c.id], goal.id).note;
     expect(note).toMatch(/march to /);
-    expect(note.endsWith(`${placeName(goal.name, true)} is full as things stand: the march will halt short of it unless a corps there moves on.`)).toBe(true);
+    expect(note.endsWith(`${placeName(goal.name, true)} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`)).toBe(true);
   });
 });

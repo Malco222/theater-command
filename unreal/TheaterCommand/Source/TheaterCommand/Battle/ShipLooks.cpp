@@ -1,6 +1,8 @@
 #include "Battle/ShipLooks.h"
 
 #include "Battle/ConvoyLooksCore.h"
+#include "Battle/ShipDecks.h"
+#include "Battle/ShipScarCore.h"
 #include "Battle/ShipTrueSide.h"
 #include "Effects/BattleEffects.h"
 #include "Misc/FileHelper.h"
@@ -218,6 +220,24 @@ namespace ShipLookParts
 		if (At == TEXT("waterline")) return 0.5;
 		return Deck;
 	}
+
+	/** Her place X metres along her for what a look has there, in her own frame: on her real plating (Battle/ShipDecks, from
+	 * the model she is drawn with), and only where that is not known at the height it was put before, Up. */
+	static FVector Placed(const FShipLie& Lie, ShipDecks::Look What, double X, double Across, double Hand, const FVector& Before)
+	{
+		ShipDecks::Place Found;
+		if (Lie.Decks && ShipDecks::For(*Lie.Decks, What, X, Across, 0.04 * Lie.Long, Hand, Found))
+		{
+			return FVector(Found.X, Found.Y, Found.Z);
+		}
+		return Before;
+	}
+
+	/** Her hull's turn as she is drawn, for a place X metres along her: a ship broken in two has two. */
+	static FQuat TurnOf(const FShipLie& Lie, double X)
+	{
+		return FRotator(Lie.bBroken && X < Lie.CutAt ? Lie.ForePitch : Lie.Pitch, Lie.Yaw, Lie.Roll).Quaternion();
+	}
 }
 
 bool FShipLooks::Begin(uint64 Seed)
@@ -311,7 +331,7 @@ void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool
 	{
 		// A hit that lands after her end (each strike's own wait: a dive bomber's 16 s after a torpedo has ended her):
 		// its burst only, on a ship burning, settled at her berth or going down; her end keeps her pose and her fires.
-		Queue(Id, Look, Now, true);
+		Queue(Id, Look, Now, true, Blow.Weapon);
 		UE_LOG(LogTheater, Log, TEXT("Ship looks: ship %d, %s after her end, %s (its burst only)."), Id, *Strike, UTF8_TO_TCHAR(Look.Key.c_str()));
 		return;
 	}
@@ -326,7 +346,7 @@ void FShipLooks::Hit(int32 Id, const FString& Class, const FString& Strike, bool
 	{
 		Sides.Add(Id, Look.Dial("side", 1.0) < 0.0 ? -1.0 : 1.0);
 	}
-	Queue(Id, Look, Now);
+	Queue(Id, Look, Now, false, Blow.Weapon);
 	UE_LOG(LogTheater, Log, TEXT("Ship looks: ship %d, %s, %s."), Id, *Strike, UTF8_TO_TCHAR(Look.Key.c_str()));
 }
 
@@ -469,7 +489,7 @@ bool FShipLooks::IsBurst(const Fates::Beat& Step)
 	return Step.Do == "blast" || Step.Do == "column" || Step.Do == "spark" || Step.Do == "glance";
 }
 
-void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly)
+void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly, const std::string& Weapon)
 {
 	uint32 Mix = static_cast<uint32>(Fates::NameKey(Look.Key) ^ static_cast<uint64>(Id) * 2654435761ull ^ static_cast<uint64>(Due.Num() + 1) * 40503ull);
 	for (const Fates::Beat& Step : Look.Beats)
@@ -488,6 +508,52 @@ void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurs
 		D.Step = Step;
 		Mix = Mix * 1664525u + 1013904223u;
 		D.Mix = Mix >> 8;
+		D.bShell = Weapon.rfind("shell_", 0) == 0;
+		D.bTorpedo = Weapon == "torpedo";
+		D.bHolds = Look.Key == "ship.armour_holds";
+	}
+}
+
+void FShipLooks::Mark(const FDue& Item, const FShipLie& Lie, const FVector& Mine, const FVector& Before, double Side)
+{
+	// (her real decks and sides alone: without them there is no plating to put a hole in)
+	if (!bMarks || !Lie.Decks)
+	{
+		return;
+	}
+	const FString Do = UTF8_TO_TCHAR(Item.Step.Do.c_str());
+	FMark Left;
+	Left.Ship = Item.Ship;
+	Left.Row = Item.Step.Kind.empty() ? FString(TEXT("bomb250")) : FString(UTF8_TO_TCHAR(Item.Step.Kind.c_str())); // (as Play bursts it)
+	Left.bHolds = Item.bHolds;
+	Left.Chance = static_cast<double>((Item.Mix >> 3) % 1000u) / 999.0;
+	Left.Mine = Mine;
+	ShipDecks::Place Found;
+	if (Do == TEXT("blast") || Do == TEXT("spark"))
+	{
+		Left.Row = Do == TEXT("spark") ? FString(TEXT("light")) : Left.Row;
+		Marks.Add(Left);
+		// A shell came in over the water: through her side somewhere under where it burst.
+		const double Share = static_cast<double>((Item.Mix >> 5) % 1000u) / 999.0;
+		const double X = Mine.X + (static_cast<double>((Item.Mix >> 7) % 1000u) / 999.0 - 0.5) * 0.12 * Lie.Long;
+		if (Do == TEXT("blast") && Item.bShell && !Item.bHolds && ShipDecks::Plating(*Lie.Decks, X, ShipScarCore::EntryHigh(FMath::Min(Mine.Z, 0.12 * Lie.Long), Share), Side, Found))
+		{
+			Left.What = FMark::EWhat::Side;
+			Left.Mine = FVector(Found.X, Found.Y - ShipScarCore::SideIn * (Side > 0.0 ? 1.0 : -1.0), Found.Z);
+			Marks.Add(Left);
+		}
+	}
+	else if (Do == TEXT("fire"))
+	{
+		Left.What = FMark::EWhat::Fire;
+		Left.Across = FMath::Clamp(Item.Step.A, 0.05, 0.6) * Lie.Beam;
+		Marks.Add(Left);
+	}
+	else if (Do == TEXT("column") && Item.bTorpedo && ShipDecks::Plating(*Lie.Decks, Before.X, 0.5, Side, Found))
+	{
+		Left.What = FMark::EWhat::Torpedo;
+		Left.Mine = FVector(Found.X, Found.Y - ShipScarCore::SideIn * (Side > 0.0 ? 1.0 : -1.0), -ShipScarCore::TorpedoDeep);
+		Marks.Add(Left);
 	}
 }
 
@@ -533,7 +599,21 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 		{
 			continue;
 		}
-		const FVector At = InWorld(Lie, Rider.Mine), Way = WayInWorld(Lie, Rider.Way);
+		FVector At = InWorld(Lie, Rider.Mine);
+		const FVector Way = WayInWorld(Lie, Rider.Way);
+		const double Over = Lie.Decks ? OverSea(Lie, Rider.Mine) : 1.0;
+		if (Over < 0.1)
+		{
+			// (the sea has reached it. In harbour, where she sits on the bottom upright, her oil burns on over the place, on the
+			// water; anywhere else, and under a hull that has rolled over, it is out, and does not hang where her deck was)
+			if (Lie.bAtSea || FMath::Abs(Lie.Roll) > 60.0 || Rider.What != 0)
+			{
+				Drown(Rider, Effects);
+				Riders.RemoveAtSwap(K, 1, EAllowShrinking::No);
+				continue;
+			}
+			At += Lie.World.TransformVector(FVector(0.0, 0.0, (0.1 - Over) * Lie.UnitsPerMetre));
+		}
 		const FVector Velocity = (At - Rider.Last) / Since;
 		const bool bMoves = Velocity.SizeSquared() > FMath::Square(0.05 * Lie.UnitsPerMetre);
 		if (bMoves || Rider.bMoving)
@@ -549,19 +629,74 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 
 FVector FShipLooks::InWorld(const FShipLie& Lie, const FVector& Mine)
 {
-	const FRotator Turned(0.0, Lie.Yaw, 0.0);
-	const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
-	return Lie.World.TransformPosition(Lie.Base + (Along * Mine.X + Abeam * Mine.Y + FVector(0.0, 0.0, Mine.Z)) * Lie.UnitsPerMetre);
+	return Lie.World.TransformPosition(Lie.Base + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine) * Lie.UnitsPerMetre);
+}
+
+double FShipLooks::OverSea(const FShipLie& Lie, const FVector& Mine)
+{
+	return (Lie.Base.Z - Lie.SeaZ) / FMath::Max(Lie.UnitsPerMetre, 0.001) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine).Z;
 }
 
 FVector FShipLooks::WayInWorld(const FShipLie& Lie, const FVector& Mine)
 {
-	const FRotator Turned(0.0, Lie.Yaw, 0.0);
-	const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
-	return Lie.World.TransformVectorNoScale(Along * Mine.X + Abeam * Mine.Y + FVector(0.0, 0.0, Mine.Z)).GetSafeNormal();
+	return Lie.World.TransformVectorNoScale(ShipLookParts::TurnOf(Lie, 0.0).RotateVector(Mine)).GetSafeNormal();
 }
 
-void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until)
+FVector FShipLooks::FireSeat(const FShipLie& Lie, double Share, double Across)
+{
+	const double X = Share * Lie.Long;
+	return ShipLookParts::Placed(Lie, ShipDecks::Look::Fire, X, Across, 1.0, FVector(X, 0.0, ShipLookParts::HeightOf(TEXT("deck"), Lie.High)));
+}
+
+void FShipLooks::Light(int32 Id, const FShipLie& Lie, double Share, double Across, double Seconds, double Now, FBattleEffects* Effects, bool bCounts)
+{
+	const FVector Mine = FireSeat(Lie, Share, Across);
+	if (!Effects || (Lie.Decks && Lie.bAtSea && OverSea(Lie, Mine) < 0.1))
+	{
+		return;
+	}
+	const int32 Burn = 239000 + (NextBurn++ % 4000);
+	if (ShipLookParts::BurnWithId(Effects, InWorld(Lie, Mine), static_cast<float>(Across), static_cast<float>(Seconds), Burn))
+	{
+		Burns.FindOrAdd(Id).Add(Burn);
+		Ride(Id, 0, Burn, Lie, Mine, FVector::UpVector, Now, Now + Seconds + FireSmokeSeconds, bCounts ? Now + Seconds : 0.0);
+	}
+	else
+	{
+		Effects->Burn(InWorld(Lie, Mine), static_cast<float>(Across), static_cast<float>(Seconds), -1, true);
+	}
+	if (bCounts)
+	{
+		AddFire(Id, Now + Seconds);
+	}
+}
+
+void FShipLooks::Drown(const FRider& Rider, FBattleEffects* Effects)
+{
+	if (Rider.bMoving)
+	{
+		ShipLookParts::Move(Effects, Rider.What, Rider.Id, Rider.Last, Rider.LastWay, FVector::ZeroVector);
+	}
+	if (Rider.What == 0)
+	{
+		// (a burst of steam as the water comes over it: the kit's)
+		ShipLookParts::BurnOut(Effects, Rider.Id, 1.5f);
+		if (TArray<double>* Until = Fires.Find(Rider.Ship))
+		{
+			Until->RemoveSingle(Rider.Stops);
+		}
+		if (TArray<int32>* Lit = Burns.Find(Rider.Ship))
+		{
+			Lit->RemoveSingle(Rider.Id);
+		}
+	}
+	else if (Rider.What == 1)
+	{
+		ShipLookParts::SteamStop(Effects, Rider.Id);
+	}
+}
+
+void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops)
 {
 	if (!ShipLookParts::Rides<FBattleEffects>(What))
 	{
@@ -575,6 +710,7 @@ void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, con
 	Rider.Mine = Mine;
 	Rider.Way = Way;
 	Rider.Until = Until;
+	Rider.Stops = Stops;
 	Rider.Last = InWorld(Lie, Mine);
 	Rider.LastWay = WayInWorld(Lie, Way);
 	Rider.LastAt = Now;
@@ -596,14 +732,19 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 	const double Side = SideOf(Item.Ship) != 0.0 ? SideOf(Item.Ship) : ((Item.Mix & 1u) ? 1.0 : -1.0);
 	// (a place in her own frame, metres: along her from amidships, plus toward her stern; across, plus to starboard; up
 	// from her waterline)
-	const FVector Mine(ShipLookParts::AlongOf(At, Item.Mix) * Lie.Long, 0.0, ShipLookParts::HeightOf(At, Lie.High));
-	const FVector Place = InWorld(Lie, Mine);
+	const FVector Before(ShipLookParts::AlongOf(At, Item.Mix) * Lie.Long, 0.0, ShipLookParts::HeightOf(At, Lie.High));
+	// (a burst, a leak or a cook-off: on the deck or the roof that stands there, and never deeper than the sea's face)
+	FVector Mine = ShipLookParts::Placed(Lie, ShipDecks::Look::OnDeck, Before.X, 2.0, Side, Before);
+	FVector Place = InWorld(Lie, Mine);
+	const double Under = Lie.Decks ? FMath::Max(0.0, -OverSea(Lie, Mine)) : 0.0;
+	Place += Lie.World.TransformVector(FVector(0.0, 0.0, Under * U));
 	if (Do == TEXT("blast"))
 	{
 		// (a burst on her bridge, funnel or a turret is on steel, where it is put: the kit lays any other burst at the
 		// ground under it, which a scene makes her deck)
 		const bool bAbove = At == TEXT("bridge") || At == TEXT("funnel") || At.StartsWith(TEXT("turret"));
 		Effects->ShellOfSize(Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, TEXT("town"), Step.A > 0.5 || bAbove);
+		Mark(Item, Lie, Mine, Before, Side);
 	}
 	else if (Do == TEXT("column"))
 	{
@@ -615,6 +756,7 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// no lean and draws as it did)
 		Effects->ShellOfSize(Lie.World.TransformPosition(Beside), Kind.IsEmpty() ? FString(TEXT("bomb500")) : Kind, TEXT("water"), false,
 			Lie.World.TransformVectorNoScale(-Abeam * Toward));
+		Mark(Item, Lie, Mine, Before, Toward);
 	}
 	else if (Do == TEXT("fire"))
 	{
@@ -629,13 +771,19 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// go out as she goes under (Settle). (a beaten fire burns a little past its time, for the crew to end it)
 		const int32 Burn = 239000 + (NextBurn++ % 4000);
 		// (kind "side": in her side under the deck's edge, on the side she was hit, as out of a carrier's hangar openings)
-		const FVector FireMine = Kind == TEXT("side") ? FVector(Mine.X, (Lie.Beam * 0.5 + 1.0) * Side, Mine.Z * 0.7) : Mine;
+		const FVector FireMine = Kind == TEXT("side")
+			? ShipLookParts::Placed(Lie, ShipDecks::Look::SideFire, Before.X, Across, Side, FVector(Before.X, (Lie.Beam * 0.5 + 1.0) * Side, Before.Z * 0.7))
+			: ShipLookParts::Placed(Lie, ShipDecks::Look::Fire, Before.X, Across, Side, Before);
+		if (Lie.Decks && Lie.bAtSea && OverSea(Lie, FireMine) < 0.1)
+		{
+			return; // (under the sea already)
+		}
 		const FVector FirePlace = InWorld(Lie, FireMine);
 		if (ShipLookParts::BurnWithId(Effects, FirePlace, Across, bBeaten ? Seconds + 60.0f : Seconds, Burn))
 		{
 			Burns.FindOrAdd(Item.Ship).Add(Burn);
 			// (its smoke outlasts its flames by the kit's fire.column_s: it rides with her until that is gone too)
-			Ride(Item.Ship, 0, Burn, Lie, FireMine, FVector::UpVector, Now, Now + (bBeaten ? Seconds + 60.0 : Seconds) + FireSmokeSeconds);
+			Ride(Item.Ship, 0, Burn, Lie, FireMine, FVector::UpVector, Now, Now + (bBeaten ? Seconds + 60.0 : Seconds) + FireSmokeSeconds, Now + Seconds);
 			if (bBeaten)
 			{
 				Fates::Beat Out;
@@ -653,6 +801,7 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 			Effects->Burn(FirePlace, Across, Seconds, -1, true);
 		}
 		AddFire(Item.Ship, Now + Seconds);
+		Mark(Item, Lie, FireMine, Before, Side);
 	}
 	else if (Do == TEXT("burnout"))
 	{
@@ -679,6 +828,19 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 			return;
 		}
 		const bool bFunnel = Kind != TEXT("side") && At == TEXT("funnel");
+		if (bFunnel && Lie.bFunnel && Lie.Decks)
+		{
+			Mine = Lie.Funnel;
+		}
+		else if (Kind == TEXT("side"))
+		{
+			Mine = ShipLookParts::Placed(Lie, ShipDecks::Look::AtSide, Before.X, 2.0, Side, Before);
+		}
+		if (Lie.Decks && OverSea(Lie, Mine) < 0.1)
+		{
+			return; // (under the sea)
+		}
+		Place = InWorld(Lie, Mine);
 		const FVector WayMine = Kind == TEXT("side") ? FVector(0.0, Side * 0.8, 0.6).GetSafeNormal() : FVector::UpVector;
 		const int32 Leak = 300000 + Item.Ship * 4 + (bFunnel ? 0 : Kind == TEXT("side") ? 1 : 2);
 		if (ShipLookParts::Steam(Effects, Leak, Place, WayInWorld(Lie, WayMine), static_cast<float>(FMath::Clamp(Step.A, 0.2, 4.0)), static_cast<float>(FMath::Clamp(Step.B, 2.0, 60.0)), bFunnel ? FString(TEXT("funnel")) : FString(TEXT("vent"))))
@@ -726,11 +888,16 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 	else if (Do == TEXT("spark"))
 	{
 		Effects->ShellOfSize(Place, TEXT("light"), TEXT("town"), true);
+		Mark(Item, Lie, Mine, Before, Side);
 	}
 	else if (Do == TEXT("glance"))
 	{
 		// (a shell off her armour; a bomb has no glance, its look's burst on her armour is the blast)
 		const FVector Normal = (Abeam * Side).GetSafeNormal();
+		if (!At.StartsWith(TEXT("turret")) && Lie.Decks)
+		{
+			Place = InWorld(Lie, ShipLookParts::Placed(Lie, ShipDecks::Look::AtSide, Before.X, 2.0, Side, Before));
+		}
 		ShipLookParts::Glance(Effects, Place, -Normal + FVector(0.0, 0.0, -0.2), Normal, Kind);
 	}
 	// ("smoke" and "silence" have no call on the stage: a fire's own smoke stands for the one, and the stage's ships
