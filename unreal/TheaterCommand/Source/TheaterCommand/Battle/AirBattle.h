@@ -174,6 +174,27 @@ public:
 	/** The question standing answered: yes (HAND IT OVER, BREAK OFF ALL) or no (KEEP FIGHTING, Esc). */
 	void Answer(bool bYes);
 
+	// ---- What the plainer screen asks besides (release 2, the row "flyClearHud"; Battle/AirBattleHud.cpp). With the row
+	// off none of it is called. ----
+	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
+	static bool ClearHudOn();
+	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
+	 * hand); one of the enemy's is watched, never taken. */
+	void TakeSquadron(int32 Id, bool bAdd);
+	/** The hand emptied (Esc). */
+	void LetGoOfHand();
+	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */
+	void RideSquadron(int32 Id);
+	/** LOCK ON: flying with the leader of the squadron in hand (else the one followed or ridden, else his first); again,
+	 * let go. Needs the row flyLockOn. */
+	void LockSquadron();
+	/** A right click on the map of the sky: attack the enemy's squadron Target, or patrol at the board's place. */
+	void OrderOnBoard(double X, double Y, int32 Target);
+	/** Where the eye is over the board (metres) and which way it looks (degrees, 0 north, clockwise). */
+	bool EyeOnBoard(double& OutX, double& OutY, double& OutHeading) const;
+	/** A line said in the orders' own place, as "That order cannot be given now." is. */
+	void Tell(const FString& Words);
+
 private:
 	TSharedPtr<FAirBattleState> State;
 	FCampaignSession* Session = nullptr;

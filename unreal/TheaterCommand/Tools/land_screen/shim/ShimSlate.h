@@ -227,6 +227,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual FReply OnKeyUp(const FGeometry&, const FKeyEvent&) { return {}; }
 	virtual void OnFocusLost(const FFocusEvent&) {}
+	virtual void Tick(const FGeometry&, const double, const float) {}
 };
 #define SLATE_BEGIN_ARGS(Name) struct FArguments { using Self = FArguments; FArguments()
 #define SLATE_ARGUMENT(Type, Name) Type _##Name{}; Self& Name(Type Of) { _##Name = Of; return *this; }
