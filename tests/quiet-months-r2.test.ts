@@ -134,8 +134,10 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (45 since finds J53 and J63 of the Pacific playtest of the same day: the oil and the supplies each stop a run once
     // when they are nearly out and once when they are, and the row months ahead of that, which stops none, is told)
     // (47 since find 6 of the campaign playtest of the same day: money that lies idle stops a run once, and then stands)
-    expect(QUIET_ROWS.length).toBe(47);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(47);
+    // (48 since find 1 of the campaign playtest of the same day: two provinces or more that lie open are one row, which
+    // opens MOVE THE ARMY)
+    expect(QUIET_ROWS.length).toBe(48);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(48);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -165,6 +167,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(cls('page:cabinet', 'YOUR PROMISE IS DUE THIS MONTH')).toBe('promise-due');
     expect(cls('siege:4', 'THE ENEMY IS BESIDE SALONIKA')).toBe('woken');
     expect(cls('siege:4', 'YOU BESIEGE PLOVDIV')).toBe('besieging');
+    expect(cls('page:moves', '3 PROVINCES LIE OPEN')).toBe('open-ground');
     expect(cls('generals', '2 GENERALS HAVE NO COMMAND')).toBe('generals');
     expect(cls('research', 'A DESIGN TEAM IS IDLE')).toBe('idle');
     expect(cls('arsenal', 'NOTHING IS ON ORDER')).toBe('order');
