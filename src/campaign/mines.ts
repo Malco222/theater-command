@@ -14,8 +14,8 @@
 // off the harbour of the strongest enemy fleet they reach, or else across a narrow sea an enemy sails. Every draw is the
 // campaign's seed's own, never the game's dice.
 
-import data from '../../data/campaign/mines.json';
 import { aAn } from './articles';
+import data from '../../data/campaign/mines.json';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, headline } from './game';
 import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount } from './navy';

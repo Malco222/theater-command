@@ -3,8 +3,8 @@
 // knows (ships by class, aircraft on the coasts, admirals, readiness), and every number
 // lives in data/campaign/navy.json and data/campaign/seas.json.
 
+import { AAn, aAn } from './articles';
 import { chartDist, seaDist } from './wrap';
-import { aAn } from './articles';
 import { byHand } from './depth';
 import { SIGHT, fogOn, sightOf } from './intel';
 import { STAFF_FOG, underFog } from './staffknows';
@@ -2162,8 +2162,8 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     if (taken && to.ctrl !== held) g.flags[`isleTook:${to.id}`] = (g.flags[`isleTook:${to.id}`] ?? 0) + 1;
   }
   const adj = g.nations[nat].adj;
-  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `${aAn(adj, true)} ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
-  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `${aAn(adj, true)} ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `${AAn(adj)} ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
+  else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `${AAn(adj)} ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
   return { ok: true, taken, lostAtSea, report, surprise, air };
 }
 

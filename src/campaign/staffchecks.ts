@@ -20,8 +20,8 @@
 // release 2 ship list sets it, Options turns it off or on in any month; it works only while his Dummy armies rule
 // is on. With it off nothing here is read, no die is thrown, and every war plays out exactly as before.
 
-import data from '../../data/campaign/staffchecks.json';
 import { aAn } from './articles';
+import data from '../../data/campaign/staffchecks.json';
 import type { Corps, DummyArmy, FoeAgent, Game, Region } from './types';
 import { DEFENCE, allied, atWar, fights, headline, hostileUnits, probeLine, probeWeight, whyNoProbe } from './game';
 import { inOrAt } from './towns';

@@ -8,7 +8,7 @@ import { turnToDate } from '../src/core/ticket';
 import { carrierRules } from '../src/campaign/air';
 import { AIR } from '../src/campaign/air';
 import { UNOPPOSED_SKY, planRaid } from '../src/campaign/airwar';
-import { aAn } from '../src/campaign/articles';
+import { AAn, aAn } from '../src/campaign/articles';
 import { fleetKnown } from '../src/campaign/carriers';
 import { fogOn } from '../src/campaign/intel';
 import { afterCrossing, closedTo, fleetPower, landCorps, landingOpts, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
@@ -266,7 +266,7 @@ describe('mend 4: "a" or "an" before a nation\'s name', () => {
   it('goes by the sound of the word', () => {
     expect(['American', 'Italian', 'Indian', 'Australian', 'Egyptian', 'Iraqi', 'Ethiopian', 'Omani'].map((w) => aAn(w))).toEqual(Array(8).fill('an'));
     expect(['British', 'Japanese', 'German', 'French', 'Ukrainian', 'Uruguayan', 'European', 'Soviet', 'Chinese', 'Dutch'].map((w) => aAn(w))).toEqual(Array(10).fill('a'));
-    expect([aAn('American', true), aAn('British', true)]).toEqual(['An', 'A']);
+    expect([AAn('American'), AAn('British')]).toEqual(['An', 'A']);
   });
 
   it('a landing thrown back is "An Italian landing", and every nation\'s article fits its name', () => {

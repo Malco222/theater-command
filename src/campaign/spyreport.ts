@@ -19,8 +19,8 @@
 // checked; the month: plants and second agents), turn.ts (the attack card's odds), the 3D bridge (the map's ghosts,
 // the report page).
 
-import data from '../../data/campaign/spyreport.json';
 import { aAn } from './articles';
+import data from '../../data/campaign/spyreport.json';
 import { Rng, hashString } from '../core/rng';
 import type { Agent, Corps, Game, Ghost } from './types';
 import type { TicketLine } from '../core/ticket';

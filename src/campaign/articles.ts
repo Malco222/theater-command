@@ -1,9 +1,14 @@
-// "A" or "an" before a word, by its sound (the Pacific playtest, 24 December 2026: "A American corps has taken Marcus
-// Island", "A Italian landing"). One helper for every sentence that puts the article before a nation's adjective.
+// "A" or "an" before a word or a figure, by its sound, for every sentence the player reads.
+//
+// (The campaign playtest of 24 December 2026: the red alarm said "A Italian corps has taken Ioannina.") The sentences that
+// put a country's name after "a" were written with "a" and read wrong for Italy, America, Ireland and Iraq. They ask here
+// now, and so do the chances in figures ("an 8% chance", "an 80% chance").
 
-/** The article a word takes: an American, an Italian, an Indian; a British, a Ukrainian, a Uruguayan, a European. */
-export function aAn(word: string, capital = false): string {
-  const w = word.trim().toLowerCase();
-  const an = /^[aio]/.test(w) ? !/^on(e|ce)\b/.test(w) : /^e/.test(w) ? !/^eu/.test(w) : /^u/.test(w) ? !/^(uni|ukr|uru|uga|uzb|us[aeu]|ute|utop)/.test(w) : /^(hono|hones|hour|heir)/.test(w);
-  return capital ? (an ? 'An' : 'A') : an ? 'an' : 'a';
-}
+/** Whether a word (or a figure) opens with a vowel's sound: Italian, 8%, 11, 80%; not Uruguayan, not 100%. */
+const vowel = (word: string): boolean =>
+  /^\d/.test(word) ? /^(8|11(?!\d)|18(?!\d))/.test(word) : /^[AEIOU]/i.test(word) && !/^(Uru|Ukr|Uni|Eu|Use|Usu)/i.test(word);
+
+/** 'a' or 'an' before a word: an Italian, a Uruguayan. */
+export const aAn = (word: string): string => (vowel(word) ? 'an' : 'a');
+/** The same at the head of a sentence. */
+export const AAn = (word: string): string => (vowel(word) ? 'An' : 'A');

@@ -23,8 +23,8 @@
 // marks (staff.ts keeps its choices in flags), so the note is taken there and only read here. Nothing here is read
 // with the switch off, and nothing is written.
 
-import data from '../../data/campaign/captured.json';
 import { aAn } from './articles';
+import data from '../../data/campaign/captured.json';
 import { turnToDate } from '../core/ticket';
 import { allied, atWar, headline, theWords } from './game';
 import { identify } from './intel';
