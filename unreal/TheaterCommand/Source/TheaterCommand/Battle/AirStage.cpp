@@ -1,6 +1,7 @@
 #include "Battle/AirStage.h"
 
 #include "Battle/AirCaps.h"
+#include "Battle/AirShine.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/FleetSwell.h"
@@ -3675,6 +3676,36 @@ void AAirStage::AirWaves()
 	SeaInk->SetScalarParameterValue(TEXT("TailShare"), static_cast<float>(bTears ? 1.0 : AirCaps::FoamWhole));
 	UE_LOG(LogTheater, Display, TEXT("Stage: the breaking waves of many sizes, for an eye in the air (AIR-SCENE.md item 159; -TheaterAirOldCaps: as before), %s."),
 		bTears ? TEXT("torn into foam") : TEXT("whole: M_StageSea was made before it could tear them (TC_REBUILD=M_StageSea)"));
+}
+
+void AAirStage::AirShine()
+{
+	const FLinearColor Fine = SeaInk ? SeaInk->K2_GetVectorParameterValue(TEXT("RippleA")) : FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	if (Fine.A <= 0.0f || (Fine.R == 0.0f && Fine.G == 0.0f))
+	{
+		return; // (a still sea, or the plain sheet drawn where M_StageSea is missing: nothing on it leans)
+	}
+	// (a read's last number is how much it leans the water)
+	auto Leans = [this](const TCHAR* Name, double Times)
+	{
+		FLinearColor Read = SeaInk->K2_GetVectorParameterValue(Name);
+		Read.A *= static_cast<float>(Times);
+		SeaInk->SetVectorParameterValue(Name, Read);
+	};
+	Leans(TEXT("ChopA"), AirShine::Chop);
+	Leans(TEXT("ChopB"), AirShine::Chop);
+	Leans(TEXT("RippleA"), AirShine::Ripples);
+	Leans(TEXT("RippleB"), AirShine::Ripples);
+	const double WorldPerMetre = UnitsPerMetre * FMath::Max(GetActorScale3D().X, 0.0001);
+	SeaInk->SetScalarParameterValue(TEXT("Roughness"), static_cast<float>(AirShine::Rough));
+	SeaInk->SetScalarParameterValue(TEXT("RoughFar"), static_cast<float>(AirShine::RoughFar));
+	SeaInk->SetScalarParameterValue(TEXT("FarDepth"), static_cast<float>(AirShine::Far * WorldPerMetre));
+	SeaInk->SetScalarParameterValue(TEXT("FarLean"), static_cast<float>(AirShine::FarLean));
+	SeaInk->SetScalarParameterValue(TEXT("SlickRough"), static_cast<float>(AirShine::Slick));
+	SeaInk->SetScalarParameterValue(TEXT("GustRough"), static_cast<float>(AirShine::Gust));
+	SeaInk->SetScalarParameterValue(TEXT("SlickSpecular"), static_cast<float>(AirShine::SlickGives));
+	SeaInk->SetScalarParameterValue(TEXT("GustSpecular"), static_cast<float>(AirShine::GustGives));
+	UE_LOG(LogTheater, Display, TEXT("Stage: the sun on the sea in fine sparkle, for an eye in the air (AIR-SCENE.md item 167; -TheaterAirOldShine: as before)."));
 }
 
 void AAirStage::Steer(int32 Id, const FVector2D& At, double Face, double Heel, double Pitch, double Heave)

@@ -2410,6 +2410,11 @@ void AAirBattle::Raise()
 			{
 				Stage->AirWaves();
 			}
+			// (AIR-SCENE.md item 167: the sun on it as sparkle, not white lumps)
+			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldShine")))
+			{
+				Stage->AirShine();
+			}
 			// (AIR-SCENE.md item 152, before the ships are laid. The rows are the ones AirRowsRead has read, or reads the same)
 			Stage->SetWholeFires(FLandLive::RuleNow(TEXT("flyGroundFire")));
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))

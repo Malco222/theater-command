@@ -4623,3 +4623,20 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: "made ready under the opening's black ... in N ms" well under the 3,300 to 3,600 of 24 December, "the opening held" under its
    5.1 to 6.5 s, and no "was read late" with an aircraft's name. Wrong: an aircraft that is missing or is a plain stand-in, or a
    longer black than with -TheaterAirReadLate.
+167. **The sun on the sea** (release 2, 24 December 2026; Battle/AirShine.h, `AAirStage::AirShine`). What was wrong, on the Mac's Midway of 24
+   December: over the diving bombers' shoulders the sun lay on the sea as a patch of hard white lumps some metres across, with dead dark
+   water round it, and from a bomber's height as a white disc. M_StageSea's drawn waves lean a sixth as much as a fresh breeze's (mean square
+   slope 0.006, against Cox and Munk's 0.041), the water between them was as smooth as glass, and it gave back three times what
+   water does. Now, for an air battle's sea only:
+   - the drawn chop leans 1.6 times as much and the ripples three times: the patch is wider, made of fine points, and thins out into
+     single sparks;
+   - the water between them is rougher, and more so the farther off (from 2.5 km on), so that the gleam is soft where the waves are too
+     fine to draw; a slick is no longer a mirror;
+   - looked at straight down it gives back a fiftieth of the light, as water does.
+   Pearl Harbor, Midway's set piece and the sea battles keep theirs. Off: -TheaterAirOldShine. TC_REBUILD: nothing (all of it numbers the
+   material has had since November). The log: "Stage: the sun on the sea in fine sparkle".
+   Tests: air_shine_test (the water's slopes at five distances against a real sea's; how much of the sun's patch is burnt white; the
+   names of its numbers against Tools/build_content.py). Picture: 24 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   Look for: at Midway, in the dive bombers' shot from above and in any view toward the sun, a silver field of small points, brightest in its
+   middle and fading outward, the ships and aircraft dark and easy to see against it. Wrong: white lumps, a milky grey sheet, points that
+   crawl or flicker so that the eye tires, or a sea that looks like crumpled foil from low down.
