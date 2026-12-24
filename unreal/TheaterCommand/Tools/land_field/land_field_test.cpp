@@ -2351,7 +2351,8 @@ int main(int Argc, char** Argv)
 			{ "gun", LandShade::Gun(-3.5, -0.9, 1.2, 0.9) },
 			{ "worn tank", LandShade::Softer(LandShade::Tank(-3.2, -1.85, 3.2, 1.85)) }, { "worn car", LandShade::Softer(LandShade::Car(-1.7, -0.8, 1.7, 0.8)) },
 			{ "worn gun", LandShade::Softer(LandShade::Gun(-3.5, -0.9, 1.2, 0.9)) },
-			{ "standing man", LandShade::Standing() }, { "prone man", LandShade::Prone() }, { "body", LandShade::Body() } };
+			{ "standing man", LandShade::Standing() }, { "prone man", LandShade::Prone() }, { "body", LandShade::Body() },
+			{ "far man's sun shadow", LandShade::Cast(LandShade::Sunlit(0.36, 0.0)) } };
 		for (const Kind& K : Kinds)
 		{
 			LandShade::Mesh M;
@@ -2414,6 +2415,17 @@ int main(int Argc, char** Argv)
 			}
 			Check(After < 0.5 * Before && After > 0.2 * Before && Now.Belly == Was.Belly, "a worn tank's footprint shade shows under half the rim from above, as deep under her",
 				Fmt("%.2f of what it was", After / Before));
+		}
+		// (the row "longshadows", a far man's shadow in the sun: a July noon's is shorter than he is, a winter afternoon's
+		// four times his height and no more; about 0.6 of the open ground's brightness on a fair day, and none under a closed
+		// sky; at a mid morning's 35 degrees it covers more of the picture from above than the man does)
+		{
+			const double Noon = LandShade::CastLength(std::sin(0.45 * 3.14159265)), Morning = LandShade::CastLength(std::sin(35.0 * 3.14159265 / 180.0));
+			const double Winter = LandShade::CastLength(std::sin(8.0 * 3.14159265 / 180.0)), Fair = LandShade::Sunlit(0.36, 0.0), Dull = LandShade::Sunlit(0.62, 1.0);
+			Check(Noon < 1.7 && Noon >= 0.5 && Morning > 2.0 && Morning < 3.0 && Winter <= 7.0 && Winter > Morning, "a far man's sun shadow is as long as the sun is low, and never past 7 m",
+				Fmt("noon %.2f m, ", Noon) + Fmt("morning %.2f, ", Morning) + Fmt("winter %.2f", Winter));
+			Check(Fair > 0.55 && Fair < 0.7 && Dull == 1.0, "a far man's sun shadow is about 0.6 as bright as the open ground, and there is none under a closed sky",
+				Fmt("fair %.2f, ", Fair) + Fmt("overcast %.2f", Dull));
 		}
 		// (a car's whole shade no longer than 1.2 of her, and on full snow no share darker than L 100 on snow at L 158:
 		// the art director's Mac pass 1, B4)

@@ -560,6 +560,8 @@ private:
 		 * keeps the body he had, and it must not be left standing where the picture next looks. */
 		bool bDrawnAt = false;
 		double DrawnAt[3] = { 0.0, 0.0, 0.0 };
+		/** How much bigger than life he was last drawn (the general's view and the mass shot; 1 his own size). */
+		float Grow = 1.0f;
 	};
 	TArray<FManDrawn> MenDrawn;
 	/** Men who leave with their block walk or run off; no body left where the camera last saw it (trial word "leave"). */
@@ -688,6 +690,8 @@ private:
 		int32 Kind = -1, Slot = -1;
 		FVector At = FVector::ZeroVector;
 		float Yaw = 0.0f;
+		/** Its size as laid (the man's Grow). */
+		float Size = 1.0f;
 		/** His place as last posed (field metres, PlaceAsPosed): unchanged, nothing of the ground is asked. */
 		FVector Gate = FVector(1e30);
 		/** The ground's up where it was last read (field metres), read again once he is half a metre from there. */
@@ -697,6 +701,11 @@ private:
 	TArray<FManShade> ManShades;
 	TArray<TArray<int32>> ManShadeFree;
 	bool bManShadesMade = false;
+	/** From the general's view every man has his shade, however far, and one too far off to throw a real shadow lies in
+	 * the sun's own (release 2, the trial word "longshadows"; LandShade::Cast). SunShadeLight: the light left in it, as
+	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
+	bool bLongShadows = false;
+	double SunShadeLight = 1.0;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;

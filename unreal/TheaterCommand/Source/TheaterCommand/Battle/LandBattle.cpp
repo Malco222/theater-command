@@ -4548,8 +4548,11 @@ void ALandBattle::MakeMen()
 		float MinPx = 2.0f;
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandMassMinPx="), MinPx);
 		MassMinPx = FMath::Clamp(static_cast<double>(MinPx), 0.0, 50.0);
-		// (and in the general's own view, "-TheaterLandGeneralMinPx=" (4): about two by four of the picture's points)
-		float GeneralPx = 4.0f;
+		// (and in the general's own view, "-TheaterLandGeneralMinPx=" (4): about two by four of the picture's points; with
+		// the trial word "longshadows" 6.5, so that from 250 m he is grown by a third as the tanks beside him are by a
+		// half: "the men are nowhere to be seen", the Mac's stills of 24 December)
+		bLongShadows = LandParts::OnTrial("longshadows") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoLongShadows"));
+		float GeneralPx = bLongShadows ? 6.5f : 4.0f;
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandGeneralMinPx="), GeneralPx);
 		GeneralMinPx = FMath::Clamp(static_cast<double>(GeneralPx), 0.0, 50.0);
 	}
@@ -4781,6 +4784,7 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 			}
 			continue;
 		}
+		D.Grow = 1.0f;
 		// Dressed in cloth (release 2, Battle/LandCloth): an instance at his own size in the picture, bent by his bones on
 		// the card, near or far; grown in the mass shot and the general's view as a far man is below. (One who falls as his
 		// file's gore twin wears its torn cloth from then, or is drawn as before where it has none.)
@@ -4804,6 +4808,7 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 				if (Grow > 1.0)
 				{
 					Body.SetScale3D(Body.GetScale3D() * Grow);
+					D.Grow = static_cast<float>(Grow);
 					++MassGrown;
 					MostGrow = FMath::Max(MostGrow, Grow);
 				}
@@ -4855,6 +4860,7 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 			{
 				const FVector Feet = Body.GetLocation();
 				Body.SetScale3D(Body.GetScale3D() * Grow);
+				D.Grow = static_cast<float>(Grow);
 				if (bHelmet)
 				{
 					Helmet.SetLocation(Feet + (Helmet.GetLocation() - Feet) * Grow);
@@ -6808,8 +6814,9 @@ void ALandBattle::DrawManShades()
 	if (!bManShadesMade)
 	{
 		bManShadesMade = true;
-		const LandShade::Shape Shapes[3] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body() };
-		for (int32 K = 0; K < 3; ++K)
+		// (the fourth the sun's shadow of a man far off, laid only from the general's view: the trial word "longshadows")
+		const LandShade::Shape Shapes[4] = { LandShade::Standing(), LandShade::Prone(), LandShade::Body(), LandShade::Cast(SunShadeLight) };
+		for (int32 K = 0; K < 4; ++K)
 		{
 			LandShade::Shape Shape = Shapes[K];
 			Shape.Seed = 7u + static_cast<uint32>(K);
@@ -6834,9 +6841,9 @@ void ALandBattle::DrawManShades()
 			Copies->RegisterComponent();
 			ManShadeCopies.Add(Copies);
 		}
-		ManShadeFree.SetNum(3);
+		ManShadeFree.SetNum(4);
 	}
-	if (ManShadeCopies.Num() != 3)
+	if (ManShadeCopies.Num() != 4)
 	{
 		return;
 	}
@@ -6844,9 +6851,17 @@ void ALandBattle::DrawManShades()
 	// blob while he stands, kneels or runs, his body's length while he lies (along his heading, his root at his hips),
 	// a wider blob once he lies dead; tilted to the ground under him, moved only when he has moved a centimetre or (lying)
 	// turned a degree. A shade given back is shrunk to nothing and used again for the next man of that kind.
+	// From the general's view (release 2, the trial word "longshadows") every man has his shade, as far as the eye looks
+	// over the field, grown as he is; and one on his feet who is drawn too far off to throw a shadow of his own (Far, past
+	// about 80 m) has the sun's, along the ground away from it: from up there a section is seen by its shadows.
 	LandMen::Crowd& Crowd = *S.Men;
 	const int32 Count = Crowd.Count();
-	bool Touched[3] = { false, false, false };
+	bool Touched[4] = { false, false, false, false };
+	const bool bHigh = bLongShadows && S.General.bOn && !S.General.bFilm;
+	const float Reach = bHigh ? 3000.0f : 150.0f;
+	const bool bCast = bHigh && SunShadeLight < 0.9 && TowardSun.Z > 0.02;
+	const double CastYaw = FMath::Atan2(-TowardSun.Y, -TowardSun.X);
+	const double CastStretch = LandShade::CastLength(TowardSun.Z) / LandShade::CastLong;
 	// (fewer men than shades after a live battle's reset: the rest given back)
 	for (int32 Man = Count; Man < ManShades.Num(); ++Man)
 	{
@@ -6867,9 +6882,9 @@ void ALandBattle::DrawManShades()
 		float Facing = 0.0f;
 		// (his place as last posed: a living man's height is the ground's under him then, so nothing of the ground is
 		// asked for the some thousand men near enough each frame; the frame-rate lane, 22 November)
-		if (Crowd.Visible(Man) && Crowd.Fade(Man) >= 0.5f && Crowd.SeenDistance(Man) < 150.0f && !HiddenMan(Man) && !Crowd.IsRider(Man) && Crowd.PlaceAsPosed(Man, X, Y, Z, Facing))
+		if (Crowd.Visible(Man) && Crowd.Fade(Man) >= 0.5f && Crowd.SeenDistance(Man) < Reach && !HiddenMan(Man) && !Crowd.IsRider(Man) && Crowd.PlaceAsPosed(Man, X, Y, Z, Facing))
 		{
-			Kind = Crowd.Frozen(Man) ? 2 : Crowd.LieOf(Man) > 0.5f ? 1 : 0;
+			Kind = Crowd.Frozen(Man) ? 2 : Crowd.LieOf(Man) > 0.5f ? 1 : bCast && Crowd.LodOf(Man) == LandMen::Far ? 3 : 0;
 		}
 		if (Kind != D.Kind)
 		{
@@ -6895,7 +6910,12 @@ void ALandBattle::DrawManShades()
 		// (his heading is clockwise from north, the field's y: in Unreal's frame, x north and y east, that is a yaw)
 		const float Yaw = FMath::RadiansToDegrees(Facing);
 		const FVector Gate(X, Y, Z);
-		if (Gate.Equals(D.Gate, 0.01) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
+		// (grown as he is, in steps of a sixteenth, so a camera on the move does not lay every man's again each frame; a
+		// far man's cast shadow is laid again every 5 cm of his way, a quarter of a point of the picture)
+		const float Size = bHigh && MenDrawn.IsValidIndex(Man) ? FMath::RoundToFloat(MenDrawn[Man].Grow * 16.0f) / 16.0f : 1.0f;
+		const bool bSameSize = FMath::IsNearlyEqual(Size, D.Size, 0.01f);
+		const double Still = Kind == 3 ? 0.05 : 0.01;
+		if (bSameSize && Gate.Equals(D.Gate, Still) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
 		{
 			continue;
 		}
@@ -6906,11 +6926,12 @@ void ALandBattle::DrawManShades()
 			Crowd.PlaceOf(Man, X, Y, Z, Facing);
 		}
 		const FVector At = World(X, Y, Z);
-		if (At.Equals(D.At, 1.0) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
+		if (bSameSize && At.Equals(D.At, 1.0) && (Kind != 1 || FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, D.Yaw)) < 1.0f))
 		{
 			continue;
 		}
 		D.At = At;
+		D.Size = Size;
 		D.Yaw = Yaw;
 		// (the ground's up read again once he is half a metre on from where it was last read, and for a body)
 		FVector Up = D.Up;
@@ -6921,11 +6942,12 @@ void ALandBattle::DrawManShades()
 			Up = FVector(Under.NY, Under.NX, Under.NZ).GetSafeNormal(1e-6, FVector::UpVector);
 			D.Up = Up;
 		}
-		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, static_cast<double>(Facing));
-		ManShadeCopies[Kind]->UpdateInstanceTransform(D.Slot, FTransform(Q, At, FVector::OneVector), true, false, true);
+		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, Kind == 3 ? CastYaw : static_cast<double>(Facing));
+		const FVector Scale = Kind == 3 ? FVector(CastStretch * Size, Size, Size) : FVector(static_cast<double>(Size));
+		ManShadeCopies[Kind]->UpdateInstanceTransform(D.Slot, FTransform(Q, At, Scale), true, false, true);
 		Touched[Kind] = true;
 	}
-	for (int32 K = 0; K < 3; ++K)
+	for (int32 K = 0; K < 4; ++K)
 	{
 		if (Touched[K])
 		{
@@ -7141,6 +7163,8 @@ void ALandBattle::HideTheTable()
 		LandLook::Asked(TEXT("TheaterLandSkyShare="), { &SkyShare });
 		SkyShare = FMath::Clamp(SkyShare, 0.0, 0.95);
 		Day.Shade = FMath::Clamp(FMath::Lerp(ShadeFair, ShadeDull, Day.Overcast), 0.02, 0.95);
+		// (what a far man's shadow leaves of it, DrawManShades)
+		SunShadeLight = LandShade::Sunlit(Day.Shade, Day.Overcast);
 		const double SunUp = FMath::Max(TowardSun.Z, FMath::Sin(FMath::DegreesToRadians(8.0)));
 		const double Whole = (7.0 - 2.5 * Day.Cover) * SunUp + 0.5;
 		Day.Key = static_cast<float>((1.0 - Day.Shade) * Whole / SunUp);
