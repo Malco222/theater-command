@@ -17,8 +17,9 @@ import berthsData from '../data/campaign/berths.json';
 import { CARRIERS, assessAir, forecastAir, shipHits, shipHitsBy, shipLaw, shipsInPort, type ShipLaw } from '../src/campaign/air';
 import { ShipBook, shipPlace } from '../src/battle/air/ships';
 import { BERTHS, berthsLaw, berthsOn, berthsSet, setBerths } from '../src/campaign/berths';
-import { berthChance, berthCruise, berthWatched, berthsTold } from '../src/campaign/berthsea';
-import { createGame, declareWar } from '../src/campaign/game';
+import { berthChance, berthCruise, berthWatched, berthsNews, berthsTold } from '../src/campaign/berthsea';
+import { createGame, declareWar, headline } from '../src/campaign/game';
+import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { atSea, navalUpkeep, zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -364,6 +365,44 @@ describe('the telling', () => {
     berthsTold(g);
     expect(g.headlines.length).toBe(n + 2);
     expect(g.flags['berths:seen']).toBe(9001);
+  });
+
+  it('the month card says it under the raid\'s own story, to the fleet\'s country and to the raider, and not a second time at its foot', () => {
+    // (The Mac's pictures of 24 December 2026: "Six battleships, 2 cruisers and 5 destroyers of the Pacific Fleet are
+    // sunk at anchor." stood alone on America's card. The carriers' line was written, but as one of a dozen lines of
+    // small news in a month whose card has room for three.)
+    const { g, battle, decks, pearl } = forward();
+    setBerths(g, true);
+    g.turn = 5;
+    while (berthCruise(g, decks)!.z < 0) g.turn++;
+    decks.zone = berthCruise(g, decks)!.z; decks.stance = 'patrol'; decks.cruised = g.turn;
+    declareWar(g, 'JAP', 'USA');
+    const markUs = monthMark(g, 'USA'), markThem = monthMark(g, 'JAP');
+    const rep = raid(g, pearl, 9001, [{ ...battle.ships }]);
+    (rep as { result: string }).result = 'Six battleships of the Pacific Fleet are sunk at anchor.';
+    g.airReports.push(rep);
+    // (small news of the same month, as a great raid's month has: the foot has room for three)
+    for (let k = 0; k < 6; k++) headline(g, 'info', `A new formation, number ${k + 1}, joins your army at no cost to you.`, 'USA', pearl);
+    berthsTold(g);
+    const own = berthsNews(g.headlines, 'USA', pearl), theirs = berthsNews(g.headlines, 'JAP', pearl);
+    expect(own).toHaveLength(1);
+    expect(theirs).toHaveLength(1);
+    expect(berthsNews(g.headlines, 'USA', pearl + 1)).toHaveLength(0);
+    const us = monthCard(g, markUs, 'USA');
+    expect(us.lead?.head).toBe('Pearl Harbor is bombed');
+    expect(us.lead?.follows).toBe(`Six battleships of the Pacific Fleet are sunk at anchor. ${own[0].text}`);
+    expect(JSON.stringify({ ...us, lead: null }).includes('was at sea when')).toBe(false);
+    const them = monthCard(g, markThem, 'JAP');
+    expect(them.lead?.follows).toBe('Six battleships of the Pacific Fleet are sunk at anchor. The raid on Pearl Harbor found no carriers there. The American carriers had put to sea.');
+    // (with the switch off nothing was told, and the story is the raid's own sentence)
+    const off = forward();
+    declareWar(off.g, 'JAP', 'USA');
+    const mark = monthMark(off.g, 'USA');
+    const plain = raid(off.g, off.pearl, 9001, [{ ...off.battle.ships }]);
+    (plain as { result: string }).result = 'Six battleships of the Pacific Fleet are sunk at anchor.';
+    off.g.airReports.push(plain);
+    berthsTold(off.g);
+    expect(monthCard(off.g, mark, 'USA').lead?.follows).toBe('Six battleships of the Pacific Fleet are sunk at anchor.');
   });
 
   it('says nothing where every fleet lay in harbour, and nothing at all with the switch off', () => {

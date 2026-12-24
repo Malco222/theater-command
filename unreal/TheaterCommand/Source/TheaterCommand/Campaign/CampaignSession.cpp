@@ -1533,8 +1533,26 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
 	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
+	Object->TryGetBoolField(TEXT("neutralports"), Out.bNeutralPorts); // (release 2, neutralports.ts)
+	Object->TryGetBoolField(TEXT("postRoom"), Out.bPostRoom); // (release 2, postroom.ts)
+	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
+	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.
+	Out.SeatsMoved.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* SeatRows = nullptr;
+	if (Object->TryGetArrayField(TEXT("seats"), SeatRows))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *SeatRows)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			double From = -1.0, To = -1.0;
+			if (Entry.IsValid() && Entry->TryGetNumberField(TEXT("from"), From) && Entry->TryGetNumberField(TEXT("to"), To))
+			{
+				Out.SeatsMoved.Add(FIntPoint(FMath::RoundToInt32(From), FMath::RoundToInt32(To)));
+			}
+		}
+	}
 	Object->TryGetBoolField(TEXT("roads"), Out.bRoads); // (release 2, roads.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
@@ -4095,7 +4113,7 @@ void FCampaignSession::SeaReach(const TArray<int32>& CorpsIds, TArray<int32>& Ou
 	}
 }
 
-TArray<FCorpsMove> FCampaignSession::Ship(const TArray<int32>& CorpsIds, int32 RegionId)
+TArray<FCorpsMove> FCampaignSession::Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid)
 {
 	TSharedPtr<FJsonObject> Object;
 	if (CorpsIds.Num() == 0 || !CallRules(TEXT("ship"), FString::Printf(TEXT("[[%s],%d]"), *IdList(CorpsIds), RegionId), Object))
@@ -4103,6 +4121,12 @@ TArray<FCorpsMove> FCampaignSession::Ship(const TArray<int32>& CorpsIds, int32 R
 		return TArray<FCorpsMove>();
 	}
 	TArray<FCorpsMove> Out = ReadMoves(Object);
+	// (Release 2; the Pacific playtest of 24 December 2026: five corps were ordered across, three sailed and nothing said
+	// of the two left behind.) The rules' own answer, for the caller to show: who went, who stayed and why.
+	if (OutSaid)
+	{
+		Object->TryGetStringField(TEXT("said"), *OutSaid);
+	}
 	TakeView(Object);
 	return Out;
 }

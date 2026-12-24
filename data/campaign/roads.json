@@ -103,6 +103,7 @@
     "says": {
       "title": "THE SOUTHERN ARMY",
       "news": "Your staff has a plan for a southern army: landing forces for Malaya, the Philippines and the islands, and the ships to carry them. It gathers when you order it. Open THE SOUTHERN ARMY.",
+      "idleHead": "The southern army waits for your order.",
       "idle": "Your landing forces for the south, and the ships to carry them, are gathered when you give the order.",
       "gathering": "The southern army is gathering.",
       "gathered": "The southern army is gathered.",

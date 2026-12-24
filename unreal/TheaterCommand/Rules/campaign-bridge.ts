@@ -170,8 +170,11 @@ import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parl
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
+import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
+import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
+import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { CUTOFF } from '../../../src/campaign/cutoff';
-import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
+import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
@@ -1300,10 +1303,19 @@ function drawView(step = false) {
     takenHeld: takenSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
+    // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
+    neutralports: neutralSet(s),
+    // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
+    postRoom: postroomSet(s),
+    // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
+    armclock: armclockSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
     exile: exileSet(s),
+    // (Release 2, exile.ts) The governments that sit away from their capital: the capital each left ('from') and the town it
+    // sits in now ('to'), so that the map moves the capital's mark. Empty with nobody in exile.
+    seats: seatsMoved(s),
     // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
     roads: roadsSet(s),
     wingByDate: wingByDateOn(s),
@@ -1838,10 +1850,14 @@ function glanceShelves(s: Game, id: number) {
       const rows = [...((setupBook as { reinforcements?: unknown[][] }).reinforcements ?? []), ...((setupBook as { formations?: unknown[][] }).formations ?? [])];
       for (const row of rows) {
         const turn = Number(row[0]), opts = (row[6] ?? {}) as { open?: boolean };
-        if (row[1] !== me || turn <= s.turn || turn > s.turn + 6 || s.byName[String(row[5])]?.id !== id) continue;
+        // (Release 2, armclock.ts: where America arms as the war comes closer, its rows come by the army's clock, so the
+        // card lists those within half a year of the clock and gives no month it cannot keep. Null with that switch off.)
+        const arm = armArrives(s, me, turn);
+        if (row[1] !== me || (arm ? !arm.soon : turn <= s.turn || turn > s.turn + 6) || s.byName[String(row[5])]?.id !== id) continue;
         if (opts.open && s.flags.open !== 1) continue;
         const divs = Number(row[4]) || 0;
-        arriving.push({ name: String(row[2]), line: `${KIND[row[3] as Kind]?.label ?? 'Corps'}${divs ? `, ${divs} division${divs === 1 ? '' : 's'}` : ''}`, when: turnToDate(turn).label });
+        const when = !arm ? turnToDate(turn).label : arm.months < 0 ? ARMCLOCK.says.when : turnToDate(s.turn + Math.max(1, arm.months)).label;
+        arriving.push({ name: String(row[2]), line: `${KIND[row[3] as Kind]?.label ?? 'Corps'}${divs ? `, ${divs} division${divs === 1 ? '' : 's'}` : ''}`, when });
       }
     } catch { /* a book without dated rows */ }
   }
@@ -2851,13 +2867,16 @@ function save() {
 /**
  * The month's mark a save carries (see save), or null where the save has none or it does not read right: a save from
  * before the mark was kept, or one whose mark is not of this map, closes its month from the file as before (markBackTo).
+ * (The Pacific's saved picture wars on the Mac, 24 December 2026: a mark two months old was believed, and the card that
+ * closed May 1940 was headed "March 1940" and told three months as one.) The mark is always the open month's: a save is
+ * made in the month its mark was set, so a mark of any other month is no mark of this one.
  */
 function bookOfSave(s: Game): MonthMark | null {
   const flags = s.flags as Record<string, unknown>;
   const b = flags.monthBook as MonthMark | undefined;
   delete flags.monthBook;
   const count = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0;
-  const fine = !!b && count(b.turn) && b.turn <= s.turn
+  const fine = !!b && b.turn === s.turn
     && count(b.h) && b.h <= s.headlines.length && count(b.r) && b.r <= s.reports.length && count(b.s) && b.s <= s.seaReports.length
     && count(b.a) && b.a <= s.airReports.length && count(b.shore) && b.shore <= (s.shoreReports ?? []).length
     && Array.isArray(b.before) && b.before.length === s.regions.length && b.before.every((x) => typeof x === 'string')
@@ -2938,7 +2957,10 @@ function load(text: string) {
   todoStood = stoodOfSave(g);
   lastMonth = kept.report;
   lastReel = -9;
-  monthBook = bookKept;
+  // (24 December 2026: a save without its mark had one made only as the month ended, when who held what before was
+  // already gone, so the card that closed it could not tell of ground that changed hands. It is made here, from the
+  // map as the save shows it; the month's earlier reports count as they did.)
+  monthBook = bookKept ?? lateMark(g);
   lastCard = kept.card;
   quietRun = null; quietMark = null; quietCard = null; // (release 2, "run the quiet months": a loaded war begins with no run in hand)
   if (g.human && !humanUp(g)) {
@@ -3599,6 +3621,11 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
     // (those whose march would be kept, for what the place has room for: below)
     const keptOf: Corps[] = p.ok && !p.now ? [lead] : [];
+    // (an army with no moves left, asked for ground of his side across the water: no road ever leads there, and BY SEA does)
+    if (!p.ok && p.spent && to !== lead.reg && lead.town === undefined && !onEve(s) && allied(s, lead.nat, s.regions[to].ctrl) && !landJoins(s, lead.reg, to)) {
+      const name = s.regions[to].name;
+      return { ...none, spent: true, line: `No moves left this month, and ${name} lies across the water. Next month press BY SEA on the army's card, then right-click ${name}.` };
+    }
     if (p.ok && !p.now && cs.length > 1) {
       for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) { months = Math.max(months, q.months); keptOf.push(c); } }
       const all = cs.every((c) => c.ap <= 0);
@@ -4298,6 +4325,32 @@ const approachRule = rulesByName['approaches'] as ((g: Game, corps: Corps[], tar
 type ArmySeen = { name: string; known: string; corpsCount: number; divs: number; men: number; line: string };
 const armyAtRule = rulesByName['armyAt'] as ((g: Game, region: number, nat: string) => ArmySeen | null) | undefined;
 
+/** True where a road over land joins two provinces, whoever holds the ground between: false for an island from the mainland. */
+function landJoins(s: Game, from: number, to: number): boolean {
+  if (from === to) return true;
+  const seen = new Set([from]), queue = [from];
+  for (let i = 0; i < queue.length; i++) for (const j of s.regions[queue[i]].nb) {
+    if (j === to) return true;
+    if (!seen.has(j)) { seen.add(j); queue.push(j); }
+  }
+  return false;
+}
+
+/**
+ * (The Mac's pictures of the Pacific, 24 December 2026: a right-click on an island said "They cannot get there this
+ * month", and never that BY SEA is how an army goes there.) What a right-click by land is told of a place that lies
+ * across the water from the army in hand: the button to press where the ships can take it this month, and the ships'
+ * own refusal where they cannot. Empty where a road over land joins the two, on ground neither the player's side's nor
+ * an enemy's, and for airborne troops, whose own order says how they go. Words only.
+ */
+function overWater(s: Game, cs: Corps[], to: Region): string {
+  const lead = cs[0];
+  if (!lead || (!allied(s, lead.nat, to.ctrl) && !atWar(s, lead.nat, to.ctrl)) || cs.every((c) => !!c.airborne) || landJoins(s, lead.reg, to.id)) return '';
+  if (!to.seas.length) return `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
+  const why = bySeaWhy(cs.map((c) => c.id), to.id).why;
+  return why ? `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
+}
+
 function approach(ids: number[], to: number) {
   const s = game();
   const target = s.regions[to];
@@ -4307,8 +4360,8 @@ function approach(ids: number[], to: number) {
   const me = s.human;
   try {
     if (!target || !me || !humanUp(s) || onEve(s)) return out;
-    if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return out;
     const cs = corpsById(s, ids).filter((c) => canOrder(s, c) && !(c as { town?: unknown }).town);
+    if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return { ...out, none: overWater(s, cs, target) };
     if (!cs.length || cs.some((c) => c.ap > 0 && s.regions[c.reg].nb.includes(to))) return out; // (next door already: the attack card is the order)
     const reaches = cs.map((c) => ({ c, m: reach(s, c) }));
     // One row: a province beside the enemy, the corps of the hand that reach it this month, and what is left on arrival.
@@ -4369,6 +4422,9 @@ function approach(ids: number[], to: number) {
       out.foeLine = !seen ? '' : seen.known === 'full' ? `${seen.corpsCount} corps \u00B7 ${divs(seen.divs)} \u00B7 ${num(seen.men)} men` : seen.line || `${seen.corpsCount} corps not identified`;
       return { ...out, ok: true, rows };
     }
+    // (Across the water no ground beside it will ever be reached: the ships are the way, and are named.)
+    out.none = overWater(s, cs, target);
+    if (out.none) return out;
     // Nothing beside the enemy can be reached this month: the fact first, then the cure (sheet 34), the nearest
     // ground of his side beside it by the kept march's own reckoning.
     let best: { name: string; months: number } | null = null;
@@ -4795,6 +4851,12 @@ const cardNum = (n: number): string => Math.round(n).toLocaleString('en-US');
 function markBackTo(s: Game, month0: number): MonthMark {
   const before = <T extends { turn: number }>(list: T[]): number => { const i = list.findIndex((x) => x.turn >= month0); return i < 0 ? list.length : i; };
   return { ...monthMark(s), turn: month0, h: before(s.headlines), r: before(s.reports), s: before(s.seaReports), a: before(s.airReports), shore: before(s.shoreReports ?? []), orders: [] };
+}
+
+/** The mark for a war picked up in its open month from a file that carries none; null where nobody plays it or it does not read. */
+function lateMark(s: Game): MonthMark | null {
+  if (!s.human || !s.nations[s.human]) return null;
+  try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
 /** The rules' card in the shape the screen reads. */
@@ -5575,7 +5637,11 @@ function roomWho(s: Game, why: string, r: Region, nat: string): string {
   if (why !== `${r.name} has no room for another corps.`) return why;
   let who = '';
   try { who = holdersLine(s, r, nat); } catch { who = ''; }
-  return who ? `${why.slice(0, -1)}: ${who}.` : why;
+  // (Release 2, postroom.ts, behind its switch: where guard posts of his side stand there too and take none of the
+  // five places, the line ends by saying so, "The guard post there, 750 men, takes no room." Empty with it off.)
+  let posts = '';
+  try { posts = postsSay(s, r, nat); } catch { posts = ''; }
+  return who ? `${why.slice(0, -1)}: ${who}.${posts ? ` ${posts}` : ''}` : why;
 }
 /**
  * (The Pacific playtest of 24 December 2026: "a ship order for five corps moves three and says nothing of the two left
@@ -6464,7 +6530,9 @@ function forceOrder(key: string) {
   else if (what === 'fleetbase') ok = orderRebase(s, Number(id), Number(a));
   else if (what === 'air') ok = orderAir(s, Number(id), a as AirMission, Number(b));
   else if (what === 'airbase') ok = orderAirBase(s, Number(id), Number(a));
-  return { ok, note: ok ? 'The order is given.' : (((what === 'fleet' && a !== 'staff') || what === 'fleetbase') && fleetWhyId(s, Number(id))) || 'That order cannot be given now.', view: view() };
+  // (Release 2, neutralports.ts: a base refused because its holder has shut the harbour to this navy says so. Null with that switch off.)
+  const shutWhy = !ok && what === 'fleetbase' ? shutLine(s, s.human ?? '', s.regions[Number(a)]) : null;
+  return { ok, note: ok ? 'The order is given.' : shutWhy || (((what === 'fleet' && a !== 'staff') || what === 'fleetbase') && fleetWhyId(s, Number(id))) || 'That order cannot be given now.', view: view() };
 }
 
 /** Every province's chief town with what the province pays a month and how that ranks (0 to 5), for the map's labels and its wealth view. */
@@ -6798,7 +6866,7 @@ function peacePage(s: Game): Page | null {
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
     const costs = goal ? parleyWords(P.goalCost, { goal, name: c.name }) : '';
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.`, c.offer ? parleyWords(P.offered, { Name: c.name }) : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
+    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? parleyWords(P.offered, { Name: c.name }) : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
     const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), '', open ? 'amber' : '', ...(open ? c.terms.map(() => 'muted') : []), ...(costs ? ['amber'] : [])];
     const button: PageButton = c.offer
       ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ''}`, danger: true }
@@ -6808,7 +6876,7 @@ function peacePage(s: Game): Page | null {
   });
   const truces: PageRow[] = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [''], buttons: [] }));
   const willing = v.cards.filter((c) => c.signs || c.offer);
-  const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.offered : P.pageSign, { Name: willing[0].name })
+  const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
   const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: PARLEY.months, truce: PARLEY.truce })}`;
@@ -6897,7 +6965,7 @@ function southPage(s: Game): Page | null {
   const left = v.state === 'gathered' ? (v.waits ? [P.leftWaits] : []) : [parleyWords(P.left, { rows: `${v.left.rows} ${v.left.rows === 1 ? 'force' : 'forces'}`, men: num(Math.round(v.left.men * MEN_PER_DIV / 100) * 100), pp: cost(v.left.pp) })];
   const short = v.state === 'gathering' && me.pp < U.lift.pp ? [parleyWords(P.short, { have: num(inHand(me.pp)) })] : [];
   return {
-    id: 'south', title: P.title, headline: P[v.state], note: [...(up ? [] : [P.notMonth]), ...short, ...left, ...(v.ordered ? [] : [P.note])].join('\n'), top: [go],
+    id: 'south', title: P.title, headline: v.state === 'idle' ? P.idleHead : P[v.state], note: [...(up ? [] : [P.notMonth]), ...(v.state === 'idle' ? [P.idle] : []), ...short, ...left, ...(v.ordered ? [] : [P.note])].join('\n'), top: [go],
     // (The playtest of 24 December 2026: where the formed forces could land, and the islands they leave bare. Each
     // answers for itself: a fault in either leaves the page as it was.)
     sections: [{ heading: '', text: '', rows: [ships, ...groups, ...[() => southLanding(s), () => southBare(s, v)].flatMap((f) => { try { const r = f(); return r ? [r] : []; } catch { return []; } })] }],
@@ -6914,9 +6982,10 @@ function southPage(s: Game): Page | null {
 function patiencePage(s: Game): Page | null {
   const v = s.human ? rousedView(s) : null;
   if (!v) return null;
-  const rest = v.lines.slice(1);
+  // (the headline is one line on the 3D page: once the count is over, its short form there and the whole sentence below)
+  const rest = v.over ? v.lines : v.lines.slice(1);
   return {
-    id: 'patience', title: v.title, headline: v.lines[0], note: '', top: [],
+    id: 'patience', title: v.title, headline: v.head, note: '', top: [],
     sections: rest.length || !v.over ? [{ heading: '', text: '', rows: [{ nat: v.nation, title: theName(s, v.nation).replace(/^the /, 'The '), lines: rest, tones: rest.map(() => ''), buttons: [], ...(v.over ? {} : { meter: Math.max(0, Math.min(1, v.at / 100)) }) }] }] : [],
   };
 }
@@ -11267,6 +11336,27 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'neutralportsrule') {
+    // (Release 2, neutralports.ts) Neutral harbours are closed, switched in any month.
+    setNeutral(s, part[1] === 'on');
+    ok = true;
+    note = neutralSays(neutralSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'postroomrule') {
+    // (Release 2, postroom.ts) Guard posts take no room, switched in any month.
+    setPostroom(s, part[1] === 'on');
+    ok = true;
+    note = postroomSays(postroomSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'armclockrule') {
+    // (Release 2, armclock.ts) America arms as the war comes closer, switched in any month. Built switched off, for Brian to choose.
+    setArmclock(s, part[1] === 'on');
+    ok = true;
+    note = armclockSet(s) ? ARMCLOCK.says.on : ARMCLOCK.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'widerrule') {
     // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
     setWider(s, part[1] === 'on');
@@ -11325,7 +11415,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const id = Number(part[1]), f = s.fleets.find((x) => x.id === id);
     const to = f ? bookBaseOf(s, f) : null;
     ok = !!to && orderRebase(s, id, to.region.id);
-    note = ok ? `Its new home port is ${to!.region.name}.` : 'It cannot move its base there now.';
+    note = ok ? `Its new home port is ${to!.region.name}.` : (to && shutLine(s, s.human ?? '', to.region)) || 'It cannot move its base there now.';
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
   if (part[0] === 'fleetscuttle') {
@@ -11347,7 +11437,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, harbourstrike.ts) 'fleetstrikebase:<fleet>:<port>' moves its base forward, to where its aircraft reach the harbour.
     const id = Number(part[1]), r = Number(part[2]);
     ok = orderRebase(s, id, r);
-    note = ok ? `Its new home port is ${s.regions[r]?.name ?? 'there'}.` : 'It cannot move its base there now.';
+    note = ok ? `Its new home port is ${s.regions[r]?.name ?? 'there'}.` : shutLine(s, s.human ?? '', s.regions[r]) || 'It cannot move its base there now.';
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
   if (part[0] === 'fleetmines') {
@@ -13790,6 +13880,12 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
+  // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
+  // day; the rules themselves are off until these or the options rows turn them on.)
+  neutralportsrule: (s) => setNeutral(s, true),
+  postroomrule: (s) => setPostroom(s, true),
+  armclockrule: (s) => setArmclock(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),

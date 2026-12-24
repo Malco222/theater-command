@@ -30,6 +30,7 @@ import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
 import { truceBars } from './parley';
 import { remnant, shippedOut } from './twooceans';
+import { armHooks } from './armhooks';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -405,6 +406,10 @@ export function worldMonth(g: Game): void {
 export function peaceFooting(g: Game, nat: string): number | null {
   const rows = worldOn(g) ? WORLD.peace[nat] : undefined;
   if (!rows) return null;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, America's table takes its rows as its
+  // patience passes that rule's marks, in the place of the rows' months. `armHooks`: null with that switch off.)
+  const own = armHooks.peace?.(g, nat, rows) ?? null;
+  if (own !== null) return own;
   let share = rows[0][1];
   for (const [from, s] of rows) if (g.turn >= from) share = s;
   return share;
