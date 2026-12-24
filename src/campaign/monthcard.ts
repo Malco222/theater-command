@@ -40,7 +40,7 @@ import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './d
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
 import { allied, atWar, isPluralPlace, men, placeName, theName } from './game';
-import { loweredOf, loweredShort, loweredSum } from './air';
+import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
 import { besieged, garrisonOf, guardMen } from './siege';
@@ -734,7 +734,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const worth = (gone: boolean): string => {
       if (!prize) return '';
       if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
-      if (prize.factories > 0) return gone ? `Its ${plural(prize.factories, 'factory', 'factories')} ${prize.factories === 1 ? 'is' : 'are'} lost to you.` : `Its ${plural(prize.factories, 'factory', 'factories')} now ${prize.factories === 1 ? 'works' : 'work'} for you.`;
+      if (prize.factories > 0) {
+        // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
+        const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;
+        return gone ? `${its} ${prize.factories === 1 ? 'is' : 'are'} lost to you.` : `${its} now ${prize.factories === 1 ? 'works' : 'work'} for you.`;
+      }
       // (A field on colony ground gives nothing at home, to owner or conqueror: resources.ts fieldOverseas.)
       if (prize.oil > 0 && !reg!.overseas) return gone ? 'Its oil is lost to you.' : 'Its oil now flows to your depots.';
       if (prize.harbour) return gone ? 'Its harbour is closed to your ships.' : 'Its harbour is open to your ships.';
@@ -1102,6 +1106,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         : ['factories', named ? placeName(r.place, true) : r.place, `${what} hit its factories${r.mission === 'night' ? ' by night' : ''}.`, 'The bombers were beaten off.'];
       row.picture = pic; row.place = place;
       row.line = r.won ? (att ? hit : hit.replace(/^([\d,]+) (bombers|aircraft)/, 'Their $2')) : miss;
+      // (The same look: a raid stamped HIT with 69 of its 225 bombers lost read as a success. Where a raid that hit cost
+      // his side a larger share of its bombers than a staff will bear, the staff's own figure for planning a raid
+      // (airwar.json ai.raids.loss), the line says the price.)
+      const down = r.att.reduce((t, u) => t + u.lostBmr, 0);
+      if (att && r.won && bombers > 0 && down / bombers > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} of them did not come back.`;
       const low = place.replace(/^The /, 'the ');
       // The same place inside a sentence. A name that carries its own "The" keeps it: "The raid on The Pas fails".
       const said = !named ? place : pic === 'harbour' ? harbourOf(placeName(r.place)) : pic === 'troops' || pic === 'factories' ? placeName(r.place)
@@ -1119,8 +1128,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.follows = r.result;
     const sunkHere = shipsHit ? shipCount(shipsHit) : 0;
     row.figures = sunkHere ? [{ n: String(sunkHere), label: `${classWord(shipsHit!)} ${att ? 'sunk' : 'lost'}` }]
-      : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? 'bombers lost' : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])
-      : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : ourLost ? [{ n: num(ourLost), label: 'fighters lost' }] : [];
+      : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])
+      : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : ourLost ? [{ n: num(ourLost), label: ourLost === 1 ? 'fighter lost' : 'fighters lost' }] : [];
     row.facts = [{ n: num(flown), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ourLost), label: 'lost' }, { n: num(theirLost), label: 'of theirs shot down' }];
     ranked.push({ row, sub: 0, weight: (flown / 20 + ourLost + theirLost) * PLANE_MEN + (shipsHit ? shipsWeight(shipsHit) : 0), great: !!shipsHit && greatShips(shipsHit) });
   }
