@@ -219,7 +219,7 @@ namespace AirHudWords
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },
-			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer." },
+			{ "lock", "Fly with the squadron's leader. Drag to look all the way round it, scroll to come closer. A click on any aircraft or ship does the same." },
 			{ "map", "Show or hide the small map of the sky." },
 			{ "speed:0", "Stop the clock. You can look round and give orders while it stands." },
 			{ "speed:0.5", "Half pace, for the thick of the fight." },

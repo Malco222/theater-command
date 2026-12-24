@@ -326,6 +326,8 @@ namespace AirDesk
 		 * (none where the raid is not on ships). */
 		int ShipsHit() const { return HitNow; }
 		int ShipsSunk() const { return SunkNow; }
+		/** One ship, as the counts above have her: 0 not hit, 1 hit, 2 lost. */
+		int ShipSeen(int Id) const { const auto Her = ShipsNow.find(Id); return Her == ShipsNow.end() ? 0 : Her->second; }
 		/**
 		 * (Release 1.5; the playtester's finding 2 on FLY IT YOURSELF, 23 November) The battle's end as its after card
 		 * books it. The view's stamp (over.winner) is the battle's own judgement, but the card is the campaign's: a raid
@@ -365,6 +367,7 @@ namespace AirDesk
 		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
 		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
 		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
+		std::map<int, int> ShipsNow;           // (ShipSeen)
 		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
 		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
 		bool bLanded = false, bHeld = false;
