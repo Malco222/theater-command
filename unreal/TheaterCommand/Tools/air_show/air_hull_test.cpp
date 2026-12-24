@@ -18,7 +18,7 @@
 //   K10 any other aircraft in painted sheets (Battle/AirHullKinds.h, AirBattleSkins.inl): the finish and the dirt each wears,
 //      its sheets' names, and from the source that the new B-17's code is as it was and nothing of it runs switched off.
 //   K11 each pack of theirs in Content/Models/Hull (tools/plane-skins): its points its json's, whole at every level, and its
-//      country's marks and a group's colours laid on it as on her.
+//      country's marks and a group's colours laid on it as on her, a marking on its own side of her alone, whole.
 //   air_hull_test --lay <Content> <level> <scheme> <out> [<group> <nth> [<name>]]   her stars and a group's colours (scheme, -1 none)
 //      as they are laid on her at that level, and what the nth bomber of a group wears, for a picture (tools/b17-next/look.py)
 #include "Battle/AirHullPack.h"
@@ -248,10 +248,10 @@ namespace
 	};
 
 	/** Every star and bar of hers handed over as the game does (Battle/AirBattleHull.inl): thin slabs one on another, each
-	 * with its top, its underside and its rim, every triangle facing its own way; three corners each, in the order painted. */
-	std::vector<Painted> StarsGiven(const AirUnitColours::Model& M, std::vector<Set>& Sets)
+	 * with its top, its underside and its rim, every triangle facing its own way; three corners each, in the order painted.
+	 * (or slabs of other shapes, and in the places of her numbers and a group's squares too) */
+	std::vector<Painted> StarsGiven(const AirUnitColours::Model& M, std::vector<Set>& Sets, const std::vector<Flat>& Coats = StarAndBar(), bool bEveryPlace = false)
 	{
-		const std::vector<Flat> Coats = StarAndBar();
 		std::vector<Painted> All;
 		std::vector<AirLooks::Vec3> Points, Facings;
 		for (size_t K = 0; K < M.Near.Count(); ++K)
@@ -262,7 +262,7 @@ namespace
 		}
 		for (const AirUnitColours::MarkPlace& K : M.Marks)
 		{
-			if (K.Tag == "#" || K.Tag == "USA-GROUP") continue;
+			if (!bEveryPlace && (K.Tag == "#" || K.Tag == "USA-GROUP")) continue;
 			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
 			{
 				const double Hand = Way == 0 ? 1.0 : -1.0;
@@ -323,6 +323,60 @@ namespace
 			}
 		}
 		return All;
+	}
+
+	/** In each place a type is marked (her port side's where both are), a disc and a bar laid as the game lays a marking, slabs
+	 * with an inner face and a rim: how much of what lies over her skin there is laid on it at the worst (Kept, of one), and
+	 * how much is laid on skin that faces the other way (Ghost, square metres), and where. */
+	void OwnSideAlone(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Kept, double& Ghost, std::string& Where)
+	{
+		AirUnitColours::Model One = M;
+		for (AirUnitColours::MarkPlace& K : One.Marks) K.bBoth = false;
+		std::vector<Flat> Coats = StarAndBar();
+		Coats = { Coats[0], Coats[2] };
+		std::vector<Set> Sets;
+		const std::vector<Painted> All = StarsGiven(One, Sets, Coats, true);
+		const size_t Each = Sets.empty() ? 0 : All.size() / Sets.size();
+		Kept = 1.0;
+		Ghost = 0.0;
+		for (size_t N = 0; N < Sets.size(); ++N)
+		{
+			double Due = 0.0, Own = 0.0, Other = 0.0;
+			Ink I;
+			{
+				Layer On(H, S, I);
+				for (size_t T = N * Each; T + 2 < (N + 1) * Each; T += 3)
+				{
+					On.LayMark(All[T], All[T + 1], All[T + 2], 0);
+					if (All[T].Out.Dot(Sets[N].Out) < 0.5) continue;
+					constexpr int Fine = 9;
+					for (int A = 0; A < Fine; ++A)
+					{
+						for (int B = 0; B < Fine - A; ++B)
+						{
+							const double Sb = (A + 1.0 / 3.0) / Fine, Sc = (B + 1.0 / 3.0) / Fine;
+							const V3 P = All[T].At * (1.0 - Sb - Sc) + All[T + 1].At * Sb + All[T + 2].At * Sc;
+							Skin::Place Here;
+							if (S.On(P, All[T].Out, 0.04, Here) && Here.Out.Dot(All[T].Out) > 0.5) Due += AreaOf(All[T].At, All[T + 1].At, All[T + 2].At) / (Fine * (Fine + 1) * 0.5);
+						}
+					}
+				}
+			}
+			for (int G = 0; G < Glass; ++G)
+			{
+				const Ink::Laid& P = I.Of[G];
+				for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
+				{
+					const V3 A = P.At[P.Corners[C]], B = P.At[P.Corners[C + 1]], D = P.At[P.Corners[C + 2]];
+					const double Faces = (B - A).Cross(D - A).Unit({}).Dot(Sets[N].Out);
+					(Faces < -0.35 ? Other : Own) += AreaOf(A, B, D);
+				}
+			}
+			const double Share = Own / std::max(1e-9, Due);
+			if (Share < Kept || Other > Ghost) Where = One.Marks[N].Tag + Said(" at %.2f, %.2f", Sets[N].At.X, Sets[N].At.Z);
+			Kept = std::min(Kept, Share);
+			Ghost = std::max(Ghost, Other);
+		}
 	}
 
 	/** Each of them looked at from outside, at every level, point by point: the coat seen is the coat painted last there,
@@ -1390,6 +1444,14 @@ int main(int Argc, char** Argv)
 				const Laid L = Look(I, On);
 				Check(I.Off == 0 && std::fabs(L.Area / Given - 1.0) < 0.02 && L.Farthest < 0.004 && L.Torn < L.Area * 0.002 && L.Backward < L.Area * 0.0002, Kind + ": its country's marks whole on its skin",
 					Said("%.3f square metres of %.3f, %.2f mm off it at most, %.0f triangles off it", L.Area, Given, L.Farthest * 1000.0, static_cast<double>(I.Off)));
+			}
+			if (!Json.Marks.empty())
+			{
+				double Kept = 1.0, Ghost = 0.0;
+				std::string Where;
+				OwnSideAlone(Json, Its, On, Kept, Ghost, Where);
+				// (laid flat on her curve, a slab lifted off it comes out up to a twentieth smaller)
+				Check(Kept > 0.94 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
 			}
 			// (one scheme of each pattern: the rest differ in colour alone)
 			const AirUnitColours::Found Places = AirUnitColours::Find(Json);
