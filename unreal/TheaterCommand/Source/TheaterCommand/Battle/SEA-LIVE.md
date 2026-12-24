@@ -9,7 +9,7 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 
 | Piece | Files | What it is |
 |---|---|---|
-| The way in | `Rules/custom-bridge.ts`, `Rules/battle-bridge.ts`, `Campaign/CampaignCustomBattle.cpp`, `Campaign/CampaignPlayerController.*`, `Campaign/CampaignHUD.cpp`, `Release2Ship.cpp` | the SEA chip on the page for a battle of his own; the card at the month's end when his fleet meets the enemy |
+| The way in | `Rules/custom-bridge.ts`, `Rules/battle-bridge.ts`, `Rules/sea-offer.ts`, `Campaign/CampaignCustomBattle.cpp`, `Campaign/CampaignSeaOffer.cpp`, `Campaign/CampaignSession.*`, `Campaign/CampaignHUD.cpp`, `Release2Ship.cpp`, `Tools/sea_offer/` | the SEA chip on the page for a battle of his own; the card at the month's end when his fleet meets the enemy |
 | The desk | `Battle/SeaAdmiral.{h,cpp}`, `Battle/SeaAdmiralPaint.{h,cpp}`, `Battle/SeaAdmiralScreen.{h,cpp}`, `Tools/sea_admiral/` | plain C++: picks, orders, words, the plot, and the whole screen as a list of boxes, lines and words, which Slate draws in the game and a cloud tool draws as a PNG |
 | The scene | `Battle/SeaBattle.{h,cpp}`, `Battle/SeaDirector.{h,cpp}`, `Tools/sea_director/` | the live feed, the camera in his hands, the film camera that finds its own shots, the hand back |
 
@@ -93,6 +93,14 @@ sea: {
 bool BeginLiveCall(FCampaignSession* InSession, const FString& Function, const FString& ArgumentsJson);
 TFunction<void(const FString& EndJson)> HandBack;    // once, as it closes; TC.battleEnd()'s answer, empty if its rules failed
 static bool CommandOn();                             // the row "seacommand", or -TheaterSeaCommand=1
+// (the two ways in call them so, and hold the scene in ACampaignPlayerController::LiveSea while it is open, which keeps
+//  every key off the map behind it:
+//   customSeaStart  [spec]    a battle of his own; there may be no war running (FCampaignSession::CallBattle's IsOwnBattle
+//                             names the calls that then pass: customSeaStart, battleTick, -Speed, -Order, -View, -End)
+//   seaStart        ["key"]   the month's action (TC.endMonth's sea.key)
+//  BeginLiveCall false: nothing is on the screen; the door takes the actor away, and HandBack is not called.
+//  HandBack("") or HandBack("null"): the action is the staff's, and the month goes on. CommandOn is asked again at each
+//  month's end and each time the page is drawn, so the row counts at once: the command line read afresh, never kept.)
 
 // SeaAdmiral.h (the desk; namespace SeaAdmiral, class Desk; plain C++)
 void Begin(const SeaFeed::Json& Opened);             // { field, head, view }
