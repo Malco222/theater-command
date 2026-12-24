@@ -6878,6 +6878,9 @@ export class Drill {
       if (m.fell !== undefined) { m.went = 0; return; }
       if (m.hp) { m.went = 0; return; } // (under a far gun's shell: heeds)
       const x0 = m.x, y0 = m.y;
+      // (a man on foot steps over a stone wall but never means to stop in its line: bound for a place there he was put out
+      // of it as he halted, and went back in with his next order, over and over)
+      if (this.houses && m.v > 0 && !m.job && MOVING.has(m.pose) && !VEHICLE.has(m.role)) this.clearSpot(m, girthOf(m).r, true);
       walkOne(m);
       // (never inside a house or a wall of the 3D field: GROUND-5, GROUND-13)
       if (this.houses) this.clearOf(m, x0, y0);
@@ -7150,7 +7153,12 @@ export class Drill {
       m.x = at[0]; m.y = at[1];
     }
     // (and where he is going, if it is inside a house: to its face)
-    const to = H.out(m.spot[0], m.spot[1], r, still);
+    this.clearSpot(m, r, still);
+  }
+
+  /** Where he is going, brought out of a house, and out of a stone wall's line where 'walls' says so (Houses.out). */
+  private clearSpot(m: Man, r: number, walls: boolean): void {
+    const to = this.houses!.out(m.spot[0], m.spot[1], r, walls);
     if (to && (to[0] !== m.spot[0] || to[1] !== m.spot[1])) m.spot = to;
   }
 
@@ -7175,8 +7183,9 @@ export class Drill {
     if (m.behind) return; // (he lay while they went on: back on his own feet, never thrown)
     const x = u.x + (cx * R) / r, y = u.y + (cy * R) / r;
     // (a vehicle is never carried over the river, GROUND-6: she comes round by her bridge, unless she is far behind)
-    // (nor ever, where the 3D game's bridges are known and one stands: she comes over it on her own tracks or wheels)
-    if (this.ford?.runs.length && VEHICLE.has(m.role) && (m.deck || m.late || !this.ford.clear(m.x, m.y, x, y))) return;
+    // (nor ever, where the 3D game's bridges are known: she comes over one on her own tracks or wheels, and where none
+    // stands she stays on her bank, for the ring drew her into the water at its edge, a step at a time)
+    if (this.ford && VEHICLE.has(m.role) && ((this.ford.runs.length && (m.deck || m.late)) || !this.ford.clear(m.x, m.y, x, y))) return;
     if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
     m.x = x; m.y = y;
   }
