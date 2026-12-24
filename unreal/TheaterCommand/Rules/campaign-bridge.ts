@@ -7970,6 +7970,9 @@ function seatsRow(s: Game): TodoRow | null {
  * ORDER... Open BUILD".) The row that stands in its place while the treasury could pay for a corps and the reserve has not
  * the men for one division: what money cannot buy, how the men come back, and what can still be ordered without them. A
  * press opens the reserve, where his own say over the call-up is.
+ * (The check of the staff that spends, 24 December 2026: Bulgaria's staff had 12,000 in hand and no men for two years,
+ * and the row was left out as the staff's own business.) A call-up is his alone to order, so with his staff raising the
+ * army the row stands in the months he can order one, and only then.
  */
 function menRow(s: Game, me: Nation): TodoRow | null {
   const m = pictureMen(s);
@@ -7977,12 +7980,14 @@ function menRow(s: Game, me: Nation): TodoRow | null {
   const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:'));
   if (corps.some((o) => !o.why) || !corps.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
   const c = callUpOf(s), early = !!c && !c.early.why && c.early.men >= 1000;
+  const w = widerView(s), wide = w && !w.why ? w : null, theirs = staffRunsDesk(s, 'build');
+  if (theirs && !early && !wide) return null;
   const men = (n: number): string => (Math.round(n / 1000) * 1000 || Math.round(n)).toLocaleString('en-US');
   const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
     : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
   return {
     k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
-    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
+    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
   };
 }
 
@@ -8288,7 +8293,7 @@ function todoRows(s: Game): TodoRow[] {
   if (!aimSaid) { try { const row = aimRow(s, me, null); if (row) out.push(row); } catch { /* rules without the aims */ } }
   // (Version 66) What belongs to a desk the staff runs is the staff's to deal with: it does not ask for the player's attention.
   // (Release 2, the desk split: trade, repairs and the towns' building are towns and trade's.)
-  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns', 'page:men': 'build' };
+  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns' };
   // (a crowded field is the air desk's, as in the browser: its row is not shown while the staff runs the air war)
   return out.filter((t) => { const desk = t.k.startsWith('field:') ? ('air' as DeskId) : theirs[t.k]; try { return !(desk && staffRunsDesk(s, desk)); } catch { return true; } });
 }
