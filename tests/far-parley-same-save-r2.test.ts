@@ -38,6 +38,12 @@
 // fellow, field by field: seated Japan's differ in flags.todoStood, and from month three in the town of one directive
 // (Linchwan, not Ningpo: gov.dir, gov.asked, gov.log, the two headlines and the month card's line that name it), and
 // in nothing else; the war nobody plays is the same to the byte. So only seated Japan's fingerprints were taken again.
+// Retaken on the campaign feel's fifth round (24 December 2026, the playtester's third look, be659d26c). One of its mends
+// has no switch: an order of the war cabinet to take a town remembers how many troops held it on the day it was given
+// (government.ts, gov.dir.foes), so that it can be withdrawn once no attack can win. Both wars were played on that
+// round's joined tree, and seated Japan's months three to seven, while such an order stood, differ from the old
+// fingerprints in that one field: with "foes":0 taken out of them all thirteen saves are the same to the byte. The war
+// nobody plays is the same as it was. So only seated Japan's fingerprints three to seven were taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
