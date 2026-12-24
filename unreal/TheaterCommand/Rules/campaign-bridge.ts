@@ -3912,32 +3912,43 @@ function costLines(look: Look | null): string[] {
  * Null where the attack empties nothing an enemy he can see stands beside. It reads the map only.
  */
 function emptiesWords(s: Game, p: LeftEmpty): string {
-  const name = s.regions[p.region].name, lines = `takes the last of your army from the lines round ${townIn(s, p.region)?.name ?? name}`;
+  // (His capital is named as such: of all the places an attack can leave it is the one he must not read past.)
+  const seat = !!s.human && p.region === s.nations[s.human].capital;
+  const name = seat ? `${s.regions[p.region].name}, your capital,` : s.regions[p.region].name, lines = `takes the last of your army from the lines round ${townIn(s, p.region)?.name ?? name}`;
   if (p.siege && !p.foes) return `${lines}: the siege is raised, and that ground is the garrison's again.`;
   const stand = `${p.atLeast ? 'at least ' : ''}${p.foes === 1 ? 'one enemy corps stands' : `${p.foes} enemy corps stand`} beside it, at ${listNames(p.from.map((j) => s.regions[j].name))}`;
   const told = !p.reported ? '' : p.reported === p.foes ? (p.foes === 1 ? ', by a report nobody has confirmed' : ', all by reports nobody has confirmed') : `, ${p.reported} of them by reports nobody has confirmed`;
   // (Somebody stays, and is outweighed: said by name where it is one corps, so he knows which.)
   if (p.stay.length) return `leaves ${p.siege ? `the lines round ${townIn(s, p.region)?.name ?? name}` : name} to ${p.stay.length === 1 ? `${glanceName(s, p.stay[0])} alone` : `${p.stay.length} corps`}: ${stand}${told}, and ${p.foes === 1 ? 'outweighs' : 'outweigh'} ${p.stay.length === 1 ? 'it' : 'them'}.`;
-  return p.siege ? `${lines}: the siege is raised, and ${stand}${told}.` : `empties ${name}${p.garrison ? ' but for the garrison in its town' : ''}: ${stand}${told}.`;
+  return p.siege ? `${lines}: the siege is raised, and ${stand}${told}.` : `empties ${seat && !p.garrison ? name.slice(0, -1) : name}${p.garrison ? ' but for the garrison in its town' : ''}: ${stand}${told}.`;
 }
-function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | undefined, to: number): { red: boolean; text: string; label: string; guard: string; ids: number[] } | null {
+// (24 December 2026, seen on Brian's Mac: France, June 1940, the army in Paris picked for Aube. The card said "88%" and
+// "every corps the roads will carry"; that the army of his CAPITAL would follow up out of the city stood on the ticket's
+// twelfth line, folded away behind SHOW ALL 12 LINES. So the row says it, first and in red: the capital's place leads
+// the others here, and `seat`, the ticket's own sentence, is said where the province itself is not among them because
+// part of its army stays.)
+function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | undefined, to: number, seat = ''): { red: boolean; text: string; label: string; guard: string; ids: number[] } | null {
   const me = s.human;
   if (!me || !corps.length) return null;
   const target = s.regions[to], seen = sightOf(s, me);
   const all = leftEmpty(s, me, corps, target, seen);
-  if (!all.places.length) return null;
-  const shown = all.places.slice(0, 2), more = all.places.length - shown.length;
+  const cap = s.nations[me].capital;
+  const ofSeat = all.places.some((p) => p.region === cap), alone = seat && !ofSeat ? seat : '';
+  if (!all.places.length) return alone ? { red: true, text: alone, label: '', guard: '', ids: [] } : null;
+  const inOrder = ofSeat ? [...all.places].sort((a, b) => Number(b.region === cap) - Number(a.region === cap)) : all.places;
+  const shown = inOrder.slice(0, alone ? 1 : 2), more = all.places.length - shown.length;
   const names = shown.map((p) => s.regions[p.region].name);
   // (Said of a win: an attack that is held moves nobody, and the province is as it was.)
-  const lines = shown.map((p, i) => `${i ? 'It also' : 'If this attack wins, it'} ${emptiesWords(s, p)}`);
+  const lines = shown.map((p, i) => `${i || alone ? 'It also' : 'If this attack wins, it'} ${emptiesWords(s, p)}`);
+  if (alone) lines.unshift(alone);
   if (more > 0) lines.push(`${more === 1 ? 'One more province' : `${more} more provinces`} would be left the same way.`);
   // What losing it would do: said once, of the worst, or of them together where only together they close the road.
-  const worstOf = all.places[0], left = worstOf.strands;
-  const red = worstOf.cut || !!left || all.cutTogether;
+  const worstOf = inOrder.find((p) => p.cut || p.strands) ?? inOrder[0], worstName = s.regions[worstOf.region].name, left = worstOf.strands;
+  const red = ofSeat || !!alone || worstOf.cut || !!left || all.cutTogether;
   const leftWords = left ? `your ${left.corps === 1 ? 'corps' : `${left.corps} corps`} at ${s.regions[left.region].name}` : '';
   // (Round a town he has not taken it is the ground that is lost, not the town, which was never his.)
-  const lost = worstOf.siege ? 'With that ground lost' : `If ${names[0]} then falls`;
-  const lines0 = worstOf.siege ? `the lines round ${townIn(s, worstOf.region)?.name ?? names[0]}` : names[0];
+  const lost = worstOf.siege ? 'With that ground lost' : `If ${worstName} then falls`;
+  const lines0 = worstOf.siege ? `the lines round ${townIn(s, worstOf.region)?.name ?? worstName}` : worstName;
   if (worstOf.cut) lines.push(`${lost}, the troops that take ${target.name}${left ? ` and ${leftWords}` : ''} have no road back.`);
   else if (left) lines.push(`${lost}, ${leftWords} ${left.corps === 1 ? 'has' : 'have'} no road back.`);
   else if (all.cutTogether) lines.push(`If ${all.places.length === 2 ? 'both then fall' : 'they all then fall'}, the troops that take ${target.name} have no road back.`);
@@ -3961,10 +3972,10 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
     };
   }
   // No guard to offer, and why: outweighed whatever stays, or it would take the whole attack.
-  const worst = plan?.posts.find((q) => q.region === all.places[0].region);
+  const worst = plan?.posts.find((q) => q.region === worstOf.region);
   const why = worst?.short ? `No guard you could leave would hold ${lines0}: the enemy beside ${worstOf.siege ? 'them' : 'it'} outweighs everything you have there together.`
-    : all.places[0].siege && !all.places[0].foes ? `Keeping the siege would leave you nothing to attack ${target.name} with.`
-      : `Holding ${names[0]} would leave you nothing to attack ${target.name} with.`;
+    : worstOf.siege && !worstOf.foes ? `Keeping the siege would leave you nothing to attack ${target.name} with.`
+      : `Holding ${worstName} would leave you nothing to attack ${target.name} with.`;
   // (Read on the saved wars before it went to his Mac: on a full front the row stood on 9 of 9 opened cards in April 1940
   // and 17 of 18 in December 1941, and most were this one, amber with no guard to offer: a province the enemy beside it
   // outweighs whatever he leaves there, so with the attack or without it. A line on every card is read on none. So the
@@ -4125,23 +4136,6 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     opened = `The staff has brought in every corps the roads will carry. ${corps.length === 1 ? 'One corps goes' : `${corps.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine.length === 1 ? 'corps' : `${mine.length} corps`} you picked ${mine.length === 1 ? 'reads' : 'read'} ${mineLook.odds.toFixed(2)} to 1` : ''}.`;
     if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except ${part ? 'the rest of your army' : 'your army'} in ${seat}: it holds your capital, and ${seatWhy}.`);
   }
-  const pct = {
-    chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],
-    // (Version 63) the chance in words, the likely cost in men either way, and the corps the card opened with
-    // (Release 2, the intelligence report) ...and both chances, where they turn on a report nobody has checked
-    chanceWords: look ? chanceWords(look) : '', oddsSaid: oddsSaid(look, s.regions[to].name), cost: costLines(look), ids, opened, pickedIds,
-    tone: look ? verdictOf(look).tone : '', verdict: look ? verdictOf(look).word : '',
-    // (Release 2, leftempty.ts; the playtest of 24 December 2026) what this attack would leave empty behind it, and the guard that could stay
-    empties: glance ? null : (() => { try { return emptiesRow(s, corps, ids, (pickedIds.length ? pickedIds : ids)[0], to); } catch { return null; } })(),
-    // (Version 64) soften the line first: a probe by one corps, or the bombers on its fieldworks
-    soften: glance ? null : softenRow(s, corps, to),
-    // (Release 2, stormwait.ts) or wait for the month a storm grounds the enemy's aircraft
-    wait: glance ? null : waitRow(s, corps, pickedIds.length ? pickedIds : ids, to, look),
-    // (Version 84; rulings 149(d), 164(f) and 174) WHAT YOU FACE: a sign and a sentence for each thing the defence will
-    // do to what he brings, four at most, and one more for what is not scouted. Empty in a history campaign.
-    face: (look?.face ?? []).map((l) => ({ sign: l.sign, text: l.text, unknown: !!l.unknown })),
-  };
-  const evenLine = even > 1.21 && !saidAlready ? [{ label: 'An even chance', value: `${even.toFixed(1)} to 1`, effect: 'Luck runs wider in the streets of a town than in the open, and mostly against the attacker: it takes better odds here than in the field to make it an even chance.' }] : [];
   // (Release 2, seat.ts) His own order takes troops out of his capital while an enemy army is near the city (picked by
   // hand, or by the offer to send everyone): the ticket says what a win would do, since every corps that fights follows up.
   let ownSeat: SeatOpen | null = null, someStay = false;
@@ -4151,7 +4145,25 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     // (A part of it, where the rest stays: kept at home by the staff, not picked, or waiting behind a narrow front.)
     someStay = !!ownSeat && candidates(s, s.regions[to]).some((c) => c.reg === s.nations[s.human!].capital && !going.includes(c));
   } catch { ownSeat = null; }
-  if (ownSeat) evenLine.push({ label: 'Your capital', value: someStay ? 'part of its army goes' : 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
+  const seatWords = ownSeat ? `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` : '';
+  const pct = {
+    chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],
+    // (Version 63) the chance in words, the likely cost in men either way, and the corps the card opened with
+    // (Release 2, the intelligence report) ...and both chances, where they turn on a report nobody has checked
+    chanceWords: look ? chanceWords(look) : '', oddsSaid: oddsSaid(look, s.regions[to].name), cost: costLines(look), ids, opened, pickedIds,
+    tone: look ? verdictOf(look).tone : '', verdict: look ? verdictOf(look).word : '',
+    // (Release 2, leftempty.ts; the playtest of 24 December 2026) what this attack would leave empty behind it, and the guard that could stay
+    empties: glance ? null : (() => { try { return emptiesRow(s, corps, ids, (pickedIds.length ? pickedIds : ids)[0], to, seatWords.replace(` from ${seat} `, ` from ${seat}, your capital, `)); } catch { return null; } })(),
+    // (Version 64) soften the line first: a probe by one corps, or the bombers on its fieldworks
+    soften: glance ? null : softenRow(s, corps, to),
+    // (Release 2, stormwait.ts) or wait for the month a storm grounds the enemy's aircraft
+    wait: glance ? null : waitRow(s, corps, pickedIds.length ? pickedIds : ids, to, look),
+    // (Version 84; rulings 149(d), 164(f) and 174) WHAT YOU FACE: a sign and a sentence for each thing the defence will
+    // do to what he brings, four at most, and one more for what is not scouted. Empty in a history campaign.
+    face: (look?.face ?? []).map((l) => ({ sign: l.sign, text: l.text, unknown: !!l.unknown })),
+  };
+  const evenLine = even > 1.21 && !saidAlready ? [{ label: 'An even chance', value: `${even.toFixed(1)} to 1`, effect: 'Luck runs wider in the streets of a town than in the open, and mostly against the attacker: it takes better odds here than in the field to make it an even chance.' }] : [];
+  if (ownSeat) evenLine.push({ label: 'Your capital', value: someStay ? 'part of its army goes' : 'its army goes', effect: seatWords });
   const allies = [...new Set(corps.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))];
   const named = (c: Corps) => {
     const kn = c.nat !== s.human && s.human && !allied(s, c.nat, s.human) ? knowledgeOf(s, c) : { level: 'exact' as const, age: 0 };
