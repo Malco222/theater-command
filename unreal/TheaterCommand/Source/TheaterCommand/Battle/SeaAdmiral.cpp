@@ -1040,8 +1040,9 @@ namespace SeaAdmiral
 			return;
 		}
 		const std::vector<int> All = Trayed();
-		int Id = Hand.empty() ? -1 : Hand.front();
-		// (nothing in hand: his heaviest ship still fighting)
+		const Piece* Kept = Find(Lock);
+		int Id = !Hand.empty() ? Hand.front() : Kept && Kept->bMine && Kept->Live() ? Lock : -1;
+		// (nothing in hand: the ship he follows, else his heaviest still fighting)
 		for (const int A : All)
 			if (Id < 0 && Find(A)->Live() && Find(A)->bSeen) Id = A;
 		if (Id < 0) { Say("No ship of yours is left to ride with."); return; }
@@ -1403,6 +1404,15 @@ namespace SeaAdmiral
 		}
 		if (B == "film") { ToFilm(Eye != View::Film); return true; }
 		if (B == "ride") { ToRide(Eye != View::Ride); return true; }
+		if (B == "low")
+		{
+			if (Eye == View::Film) ToFilm(false);
+			else if (Eye == View::Ride) ToRide(false);
+			else Ring("click");
+			bLarge = false;
+			bLow = true;
+			return true;
+		}
 		if (B == "back") { if (Eye == View::Film) ToFilm(false); else if (Eye == View::Ride) ToRide(false); else return false; return true; }
 		if (B == "plot") { bLarge = !bLarge; Large.bHis = false; Large.bSet = false; if (bLarge) Learn(3); Ring("click"); return true; }
 		if (B == "fold") { bFolded = !bFolded; Ring("click"); return true; }
@@ -1463,7 +1473,7 @@ namespace SeaAdmiral
 	{
 		struct Bind { const char* Key; const char* Button; };
 		static const Bind Binds[] = { { "Space", "pause" }, { "Minus", "slower" }, { "Plus", "faster" }, { "H", "hold" }, { "R", "breakoff" }, { "L", "allbreak" }, { "G", "full" },
-			{ "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
+			{ "F", "main" }, { "K", "strike" }, { "J", "lock" }, { "V", "ride" }, { "I", "low" }, { "O", "plot" }, { "M", "fold" }, { "C", "film" }, { "Tab", "next" } };
 		const bool bDigit = Name.size() == 1 && Name[0] >= '1' && Name[0] <= '9';
 		const char* Button = nullptr;
 		for (const Bind& B : Binds)
@@ -1529,8 +1539,9 @@ namespace SeaAdmiral
 	bool Desk::Inner::Down(int Button, double X, double Y, bool bShift, bool bChord, bool bTwice)
 	{
 		if (Button != 0 && Button != 1) return false;
-		Mx = X;
-		My = Y;
+		if (!std::isfinite(X) || !std::isfinite(Y)) return true;
+		Mx = X = std::clamp(X, -W, 2.0 * W);
+		My = Y = std::clamp(Y, -H, 2.0 * H);
 		bPointer = true;
 		MovedAt = Now;
 		Grip& G = Button == 0 ? Left : Right;
@@ -1551,6 +1562,9 @@ namespace SeaAdmiral
 	void Desk::Inner::Move(double X, double Y)
 	{
 		if (!std::isfinite(X) || !std::isfinite(Y)) return;
+		// (a drag may leave the window: no farther than its own size)
+		X = std::clamp(X, -W, 2.0 * W);
+		Y = std::clamp(Y, -H, 2.0 * H);
 		if (std::hypot(X - Mx, Y - My) > 1.5) MovedAt = Now;
 		Mx = X;
 		My = Y;
@@ -1862,6 +1876,14 @@ namespace SeaAdmiral
 		In->bLook = false;
 		X = In->LookX;
 		Y = In->LookY;
+		return true;
+	}
+
+	bool Desk::TakeLow(int& Piece)
+	{
+		if (!In->bLow) return false;
+		In->bLow = false;
+		Piece = In->Hand.empty() ? In->Lock : In->Hand.front();
 		return true;
 	}
 

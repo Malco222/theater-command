@@ -228,6 +228,7 @@ namespace SeaAdmiral
 		int Riding = -1, Lock = -1;
 		bool bLook = false;
 		double LookX = 0.0, LookY = 0.0;
+		bool bLow = false;
 		bool bLarge = false, bFolded = false;
 		Chart Small, Large;
 		bool bCardFolded = false;
