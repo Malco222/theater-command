@@ -1,0 +1,36 @@
+# shade.steps.txt: the speed thread's timing of the campaign map's shadows (tc.Speed.StillShade, tc.Speed.PieceShade,
+# tc.Speed.PieceStill; 24 December 2026). Played by the speed thread's shade-test.sh with -TheaterWorld: with the game
+# as built, and again with those switches off (-TheaterSet=tc.Speed.StillShade=0,tc.Speed.PieceShade=0,tc.Speed.PieceStill=0).
+# Nothing is switched on by it and no picture of it is judged; its logs are read look by look (shadebill.py).
+# The saved war is the computer opponent's (Tools/general); it is only read.
+#
+# Why months are played first: an army's model is made again when its strength changes by a thousand men, and a model
+# made again threw a shadow from any height until the eye had been close to it (what tc.Speed.PieceShade mends). A run
+# that only loads a war and looks cannot show that: every piece is new there. Each look is the same place and height
+# two or three times over, ten seconds a step, so that two or more of the speed log's 5 s windows lie wholly inside it.
+
+# 001: a great war late on (Poland's, December 1942): many armies on the table
+load	../general/general-help-pol-dec1942.save.json
+# 002-009: the month ended four times, anything it opens closed (a press that only says why not is one press lost: at
+# least two months are played, the same ones every run)
+end-month
+close
+end-month
+close
+end-month
+close
+end-month
+close
+# 010-012: thirty seconds high over Poland (eye 14,345). Every army in sight is far from the eye: none should throw a shadow
+pan-zoom	Warsaw far
+pan-zoom	Warsaw far
+pan-zoom	Warsaw far
+# 013-014: working height (eye 3,944): the armies near what the eye looks at throw shadows, and stand still
+pan-zoom	Warsaw middle
+pan-zoom	Warsaw middle
+# 015-016: high over Germany
+pan-zoom	Bavaria far
+pan-zoom	Bavaria far
+# 017-018: close to (eye 1,568)
+pan-zoom	Warsaw near
+pan-zoom	Warsaw near
