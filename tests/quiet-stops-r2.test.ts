@@ -159,7 +159,8 @@ describe('Greece from September 1939, by the run alone', () => {
 
   it('what did not stop it is told under the next stop, each with its month', () => {
     const lines = presses.flatMap((p) => p.list);
-    expect(lines).toContain("September 1940: Greece's next aim was not taken up: New research. Greece's next aim is set: Build at home.");
+    // (The third round's find 8, the same day: a league with a neighbour that says yes comes before one more building.)
+    expect(lines).toContain("September 1940: Greece's next aim was not taken up: New research. Greece's next aim is set: A league with Yugoslavia.");
     expect(lines).toContain('July 1941: A country was ready to sign a trade agreement, and a trading house of yours was free.');
   });
 
