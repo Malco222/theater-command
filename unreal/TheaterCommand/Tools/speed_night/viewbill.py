@@ -12,6 +12,8 @@ Why it exists: readers that labelled a window by the film's last cut alone (24 D
 the fight for one long tracking shot, and the opening for the whole general's view.
 Since 24 December a view's second line gives its draw and RHI threads and, from a game with the speed log's
 "sent to the graphics chip" line, its draw calls and triangles a frame (a view held by many separate parts, not by pixels).
+From a game with the line "its threads at work" (24 December) a third line gives what each of its threads had of a core a
+frame, their waiting left out: a draw thread of 30 ms with 12 ms of work waits for the chip, one of 28 holds the view back.
 --windows also prints each 5 s window. Run with python3 -I. Standard library only.
 """
 import re, sys, statistics as st
@@ -23,6 +25,8 @@ STEP = re.compile(r"Steps: (\d+) \(line \d+\) (.*?): ")
 HEAT = re.compile(r"Speed: the machine: heat (\w+) \((\d) of 4\)")
 RHI = re.compile(r"Speed: RHI thread ([\d.]+) ms a frame")
 SENT = re.compile(r"Speed: sent to the graphics chip a frame: (\d+) draw calls, (\d+) thousand triangles")
+WORK = re.compile(r"Speed: its threads at work, ms of a core a frame, their waiting left out: (.+)$")
+KIND = re.compile(r"(?:^|, )(?:(\d+) of )?([^,;]+?) ([\d.]+)(?=, |;|$)")
 def secs(m): return int(m[4]) * 3600 + int(m[5]) * 60 + int(m[6]) + int(m[7]) / 1000
 view, shot, at, step, heat, seen_film, speed = None, "", 0.0, "", "?", False, "x1"
 wins, fives = [], []
@@ -48,6 +52,8 @@ for line in open(sys.argv[1], errors="replace"):
     if m and fives and abs(fives[-1]["s"] - s) < 0.01: fives[-1]["rhi"] = float(m[1]); continue
     m = SENT.search(line)
     if m and fives and abs(fives[-1]["s"] - s) < 0.01: fives[-1]["calls"], fives[-1]["tris"] = int(m[1]), int(m[2]); continue
+    m = WORK.search(line)
+    if m and fives and abs(fives[-1]["s"] - s) < 0.05: fives[-1]["work"] = {k[1]: float(k[2]) for k in KIND.findall(m[1].strip())}; continue
     m = W.search(line)
     if m and view: wins.append(dict(s=s, n=int(m[1]), name=m[2], fps=float(m[3]), chip=float(m[6]), view=view, shot=shot, at=at, heat=heat, speed=speed)); continue
     m = S5.search(line)
@@ -65,6 +71,10 @@ for v in order:
         r, c = [f["rhi"] for f in mine if "rhi" in f], [f for f in mine if "calls" in f]
         if r or c:
             print(f"      {'':<39}draw thread {st.mean(f['draw'] for f in mine):>5.1f} ms" + (f", RHI thread {st.mean(r):>5.1f}" if r else "") + (f"; sent to the chip a frame: {st.mean(f['calls'] for f in c):>6.0f} draw calls (most {max(f['calls'] for f in c)}), {st.mean(f['tris'] for f in c):>5.0f} thousand triangles" if c else "; no count of draw calls in this log"))
+        k = [f["work"] for f in mine if "work" in f]
+        if k:
+            sums = {n: st.mean(w.get(n, 0.0) for w in k) for n in set(n for w in k for n in w)}
+            print(f"      {'':<39}work without waiting, ms of a core a frame: " + ", ".join(f"{n} {ms:.1f}" for n, ms in sorted(sums.items(), key=lambda x: -x[1])[:9]))
 if wins:
     base = "base" if any(w["name"] == "base" for w in wins) else wins[0]["name"]
     for v in order:
