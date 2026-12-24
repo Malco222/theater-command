@@ -128,6 +128,37 @@ class APlayerController;
  *                         in ten stand empty), and not at all in a frame whose picture no puff can stand in, as when the
  *                         eye looks down on the field (AirSky::Chip::AnySeen; the battle's log says how many frames had
  *                         none). 0: the whole mesh every frame, as before. The same picture either way.
+ *   tc.Speed.SkyOnce      0 (default). 1: each puff of a land battle's clouds is painted once. The clouds' mesh holds both
+ *                         faces of every triangle, one straight after the other, and their material is seen from both
+ *                         sides, so each dot was painted twice running, the same colour at the same strength s; one coat
+ *                         at 1 - (1 - s)^2 leaves the same picture for half the triangles and half the dots (a film shot's
+ *                         clouds come to 0.9 of a whole picture painted, 2.8 at most, over Vinnitsa's 31 shots). It
+ *                         needs M_CloudTurned made since 24 December 2026 (its "Twice"); an older one is painted twice,
+ *                         and the log says so. May be turned while a battle stands. STILL FOR MEASURING.
+ *   tc.Speed.StraightMesh 0 (default). 1: a land battle's ground, its trees, hedges, houses and clutter, its old wrecks'
+ *                         root plates and each settled piece of its torn ground go straight into the buffers Unreal draws
+ *                         from (Battle/StraightMesh.h), and no longer through Unreal's editing format, which a game never
+ *                         needs. A patch of shell holes is made again as a whole each time one more shell lands in it and
+ *                         it settles: 21 ms on average and 46 at most in one frame at Normandy (the Mac, 24 December
+ *                         2026), most of the late frames there that are the game thread's; and it is part of the seconds a
+ *                         battle takes to open. Read as each mesh is made. The same points, triangles, colours and
+ *                         settings, so the same picture, on half the memory a point. STILL FOR MEASURING.
+ *   tc.Speed.LeanPuffs    0 (default). 1: the points of a battle's smoke, fire, dust and tracers (land, sea and air) are
+ *                         written once, by the worker that draws them, in the form the graphics chip holds them, and sent
+ *                         as two blocks only as long as there are puffs (Effects/TheaterPuffMesh.h). Before, each went
+ *                         through Unreal's procedural mesh: some 150 bytes a point, 16 of them new, copied twice by the
+ *                         game thread and turned over one by one by the drawing thread. At Normandy's thickest that is
+ *                         most of the 7 to 8 ms a frame the kit takes of the game thread on a warm Mac (24 December
+ *                         2026). Read each frame, so it may be turned while a battle stands. The same points, colours,
+ *                         order and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
+ *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
+ *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
+ *                         150 bytes, 12 of them new, copied twice by the game thread and turned over one by one by the
+ *                         drawing thread. In the film's close shots at Vinnitsa up to nine tracks are posed a frame, and
+ *                         the vehicles take 3.4 ms of the game thread against 0.7 in the general's view (the Mac, 24
+ *                         December 2026). A tank that burns is sent whole. Read each frame, so it may be turned while a
+ *                         battle stands. The same points, colours and bounds, so the same picture. STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -437,6 +468,10 @@ class APlayerController;
  *                         sun (Tools/far_shade/run.sh checks every model). 2: a bolder copy, a third of the
  *                         triangles. 9: the piece's box, to measure what the shadow pages cost apart from the
  *                         triangles. Read every frame.
+ *   tc.Speed.FarShadeTurns 1 (default): with tc.Speed.FarShade, every coarse copy is given its new places every frame.
+ *                         2 to 4: the copies take turns, one in so many a frame, so that as small a share of the
+ *                         shadow pages under driving vehicles is drawn again in a frame; a shadow is then a frame or
+ *                         more behind her vehicle (some 15 cm a frame at x1, 60 at x4). STILL FOR MEASURING.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -509,12 +544,17 @@ namespace TheaterSpeed
 	int32 QuietModel(); // 0 as before, 1 one thread a sheet, 2 the background's priority, 3 its own lowest thread, 4 and background work on a Mac
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
+	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
+	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
+	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
+	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before
 	bool PlainPiece(); // (tc.Speed.PlainPiece) a live land battle's pieces: their two long lists read as they go (LandFeed::AppendDelta): false whole into a tree, as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 FarShade(); // (tc.Speed.FarShade) a far vehicle's shadow thrown by a coarse copy of her pieces, and how coarse (1, 2; 9 her box): 0 by the pieces, as before
+	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before

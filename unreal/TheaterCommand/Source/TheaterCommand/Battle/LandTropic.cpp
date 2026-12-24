@@ -368,6 +368,7 @@ namespace LandScape
 				const double Hills = 22.0 + 55.0 * (0.5 + 0.5 * Fbm(X, Y, 2300.0, 3, Seed ^ 0xB3));
 				return MeanZ + 7.0 * Fbm(X, Y, 650.0, 2, Seed ^ 0xB1) + Smooth(350.0, 4200.0, D) * Hills;
 			}
+			double Rises() const override { return bIsland ? 0.4 : bMainland ? 0.3 : 1.0; } // (an atoll lies low and level; the mainland's fields are paddies)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return bIsland ? 0.05 : 0.16; }
 			double LaneHalf(bool bVillage, double U) const override { return bIsland ? (bVillage ? 3.0 : 2.7) + 0.6 * U : (bVillage ? 2.6 : 2.1) + 0.7 * U; }
 

@@ -6444,6 +6444,27 @@ namespace TheaterFx
 		Du->Owed = std::fmod(Du->Owed + Long, Spacing);
 	}
 
+	double Battle::OverGround(const Vec& From, const Vec& To) const
+	{
+		// (asked every 10 m or so; the first and last 8% of the way are the gun's own and the target's: a man lying behind
+		// his crest shoots over it, and no arc could lift him clear of the ground he lies on)
+		const Vec Line = To - From;
+		const double Dist = Line.Length();
+		const int N = std::clamp(static_cast<int>(Dist / 10.0), 6, 48);
+		double Most = 0.0;
+		for (int K = 1; K < N; ++K)
+		{
+			const double U = static_cast<double>(K) / N;
+			if (U < 0.08 || U > 0.92) continue;
+			const Vec P = From + Line * U;
+			const double Arc = 4.0 * U * (1.0 - U); // (the arc's height here, of its middle's)
+			const double Short = Height(P.X, P.Y) - P.Z;
+			if (Short > 0.0) Most = std::max(Most, Short / Arc + 0.25);
+		}
+		// (never more than a gun laid a degree or so high: past that the ground is a hill, and the fight's business)
+		return std::min(Most, 0.008 * Dist);
+	}
+
 	void Battle::Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* GroundIn)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
@@ -6502,6 +6523,7 @@ namespace TheaterFx
 		const double SpurtChance = bOnGround ? Num("bullet_strike.spurt_chance", 0.5) : 0.0;
 		const double Scatter = 0.4 + Dist * Num("bullet_strike.spread_mil", 12.0) * 0.001;
 		const double Reach = Dist / std::max(Speed, 1.0);
+		double Over = -1.0; // (SetTracersOver: how high this burst's tracers arc over the ground between; not asked yet)
 		// (art director: the grit up close. Within ground_cases.within_m of the eye a machine gun throws its spent brass out
 		// of its right side every round, flicking, tumbling and glinting, to lie a moment in the dirt beside it. Its own
 		// dice, so the rounds and strikes fall as they always did)
@@ -6714,7 +6736,18 @@ namespace TheaterFx
 			}
 			else
 			{
-				Streak(T, From, Aim, Speed, std::min(Life, Reach));
+				if (bTracersOver && Over < 0.0) Over = OverGround(From, To); // (once a burst: the way to the mark, not each round's own scatter)
+				if (Over > 0.0)
+				{
+					// (thrown Over metres up at its middle and back to the strike: the climb and the pull that does it)
+					const double Pull = 8.0 * Over / (Reach * Reach);
+					const Vec Vel = Aim * Speed + ZUp * (0.5 * Pull * Reach);
+					Tracer(T, From, Vel.Unit(Aim), Vel, std::min(Life, Reach), 0.0, Pull);
+				}
+				else
+				{
+					Streak(T, From, Aim, Speed, std::min(Life, Reach));
+				}
 			}
 			// (a tracer striking the ground or armour sometimes skips up at an angle)
 			if (Reach < Life && D.U() < Num("tracer.ricochet.chance", 0.18))

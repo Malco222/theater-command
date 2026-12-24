@@ -193,6 +193,16 @@ FLandCloth::FLandCloth(AActor* InOwner, USceneComponent* InParent, UMaterialInte
 	, U(InUnitsPerMetre)
 	, Keep(&InKeep)
 {
+	// (Its two inks held from here on. In a live battle no man is there yet and no ink of theirs is made: held by nothing,
+	// both were freed whenever the engine's clear-out ran between the field's opening and the first piece, and every man
+	// of that battle was drawn undressed: 32 of the 65 live land battles in the logs of the Mac of 23 and 24 December 2026.)
+	for (UMaterialInterface* Held : { InNear, InFar })
+	{
+		if (Held)
+		{
+			Keep->AddUnique(Held);
+		}
+	}
 	OneAt.SetNum(1);
 	OneBefore.SetNum(1);
 }

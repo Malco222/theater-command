@@ -387,8 +387,10 @@ namespace AirSky
 		explicit Painter(int InSides = 16);
 		int Sides() const { return SideCount; }
 		int PerPuff() const { return 1 + 2 * SideCount; }
-		/** The triangles for Count puffs (fixed: a puff's slot keeps its triangles, only its points change). */
-		std::vector<int> Triangles(int Count) const;
+		/** The triangles for Count puffs (fixed: a puff's slot keeps its triangles, only its points change): both faces of
+		 * each, one straight after the other, so that a material seen from both sides paints every puff twice over; or,
+		 * bOneFace, the first face of each alone, in the same order. */
+		std::vector<int> Triangles(int Count, bool bOneFace = false) const;
 		/** Lays the field for an eye. The points are in the field's own frame: Drift is the wind's carry so far
 		 * (Field::DriftAt), which the caller adds to the whole (the scene moves the mesh by it), and the eye is turned
 		 * back by it here. Sun is the way toward the sun; Light the hour's light on cloud (white by day). Returns the
@@ -614,7 +616,7 @@ namespace AirSky
 		static constexpr int PieceSlots = 400;
 		int Pieces() const { return (RoomSlots + PieceSlots - 1) / PieceSlots; }
 		int SlotsIn(int Piece) const { return Piece < 0 || Piece >= Pieces() ? 0 : std::min(PieceSlots, RoomSlots - Piece * PieceSlots); }
-		std::vector<int> PieceTriangles(int Piece) const;
+		std::vector<int> PieceTriangles(int Piece, bool bOneFace = false) const;
 		int PiecesLaid() const { return (LastLaid + PieceSlots - 1) / PieceSlots; }
 		/** Each point's two texture coordinates, two numbers each, a slot's points in a row: its place round its puff
 		 * (OutRing: the point round the ring, 0 to Sides - 1, and which ring, 0 the middle, 1 the heart, 2 the rim) and its

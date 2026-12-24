@@ -636,6 +636,44 @@ int main(int Argc, char** Argv)
 		Limits.push_back({ "the mesh in pieces is the mesh whole", bHeld && Joined == All, std::to_string(Ch.Pieces()) + " pieces, " + std::to_string(Joined.size() / 3) + " triangles of " + std::to_string(All.size() / 3),
 		                   "the same triangles in the same order, every puff laid in a piece drawn" });
 	}
+	{
+		// (tc.Speed.SkyOnce: the mesh in one face. Both faces of a triangle lie one straight after the other in the mesh as
+		// it was, so that nothing is painted between a dot's two coats; the mesh in one face is the first of each, in order)
+		AirSky::Chip Ch;
+		bool bHeld = true;
+		size_t One = 0, Two = 0;
+		for (int Piece = 0; Piece < Ch.Pieces(); ++Piece)
+		{
+			const std::vector<int> Both = Ch.PieceTriangles(Piece), Face = Ch.PieceTriangles(Piece, true);
+			bHeld = bHeld && Both.size() == Face.size() * 2 && Face.size() == static_cast<size_t>(Ch.SlotsIn(Piece)) * Ch.Sides() * 9;
+			for (size_t T = 0; bHeld && T + 2 < Face.size(); T += 3)
+			{
+				const int* F = &Face[T];
+				const int* B = &Both[T * 2];
+				bHeld = F[0] == B[0] && F[1] == B[1] && F[2] == B[2] && B[3] == F[0] && B[4] == F[2] && B[5] == F[1];
+			}
+			One += Face.size() / 3;
+			Two += Both.size() / 3;
+		}
+		Limits.push_back({ "the mesh in one face is each triangle once", bHeld, std::to_string(One) + " triangles of " + std::to_string(Two), "the first face of each, in the same order, its other face next to it in the whole mesh" });
+		// (and one coat at s + s (1 - s) (1 - Twice), as M_CloudTurned's pixels have it, leaves what two coats at s leave)
+		double MostApart = 0.0, MostAsBefore = 0.0;
+		for (int Step = 0; Step <= 1000; ++Step)
+		{
+			const float S = static_cast<float>(Step) / 1000.0f;
+			const auto Strength = [S](float Twice) { return S * ((1.0f - S) * (1.0f - Twice) + 1.0f); };
+			for (const float Behind : { 0.0f, 0.3f, 1.0f, 4.0f })
+			{
+				const float Paint = 1.7f;
+				const float First = Paint * S + Behind * (1.0f - S), Both = Paint * S + First * (1.0f - S);
+				const float Once = Paint * Strength(0.0f) + Behind * (1.0f - Strength(0.0f));
+				MostApart = std::max(MostApart, static_cast<double>(std::fabs(Both - Once)));
+			}
+			MostAsBefore = std::max(MostAsBefore, static_cast<double>(std::fabs(Strength(1.0f) - S)));
+		}
+		Limits.push_back({ "one coat at two coats' strength is two coats", MostApart < 2e-6 && MostAsBefore == 0.0, Num(MostApart * 1e6, 2) + " millionths apart at most; painted twice, " + Num(MostAsBefore, 6) + " off as before",
+		                   "under 2 millionths of the light, and nothing changed while painted twice" });
+	}
 	Limits.push_back({ "the chip's table has room", MostDropped == 0, std::to_string(MostLaid) + " puffs at most of " + std::to_string(AirSky::Chip().Room()) + ", " + std::to_string(MostDropped) + " left out",
 	                   "none left out" });
 	Limits.push_back({ "the chip's table laid within budget", WorstLayMs < 2.5, Num(WorstLayMs, 2) + " ms", "under 2.5 ms (the least of three middles of 15; the painter's turn is under 5)" });

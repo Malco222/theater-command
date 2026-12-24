@@ -1399,6 +1399,8 @@ export interface PlanPhase {
   staging?: Record<string, number>;
   /** Staging places that are a coast watch (the grand campaign): one with no corps within three marches is sent one by rail. */
   watch?: string[];
+  /** Harbours of the homeland the coast watch has stood down this month for a harbour it has taken (coastheld.ts, `lend`): a corps standing there goes to it. */
+  lent?: string[];
   /**
    * The capitals of allies this staff guards while their leaving is in play, and the corps each is to have (ruling 233,
    * riders b612 and b627). A guard is named once and kept: it goes by rail as far as the trains run and marches on.
@@ -2524,6 +2526,12 @@ export interface Intel {
    * day the lesson was drawn, and that month). `swept`: the month old hits were last dropped.
    */
   foreseen?: { hits: Record<number, { t: number; by: string; def: string }[]>; kept?: Record<string, { want: number; had: number; since: number }>; swept?: number };
+  /**
+   * (Release 2, frontier.ts 'Frontier posts', behind its switch.) By country at peace with the player: what his posts
+   * counted of its army near his ground in the last months (the newest last), the month of the last count, and, once
+   * he has been warned of it, the count he was warned of and the month.
+   */
+  frontier?: Record<string, { seen: number[]; at: number; told?: number; since?: number }>;
   /**
    * Cut railways as the player last knew them (rulings 113 and 114): the month, whether he saw the cut or has it by
    * the report of his own raid, agent or troops, and the cause where it was known. One record a province.

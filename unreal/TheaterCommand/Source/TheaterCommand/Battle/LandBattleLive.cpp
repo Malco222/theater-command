@@ -14,6 +14,7 @@
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandArmourInk.h"
+#include "Battle/LandCrewEye.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -222,7 +223,7 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
 	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
-	// between two; PlacedEye in LandBattle.cpp)
+	// between two; PlacedEye in LandBattle.cpp; or "mg/<battle s>/<seconds>": by the first such crew at work then)
 	PlacedEyes.Reset();
 	PlacedEyeNow = -1;
 	PlacedPace = 1.0;
@@ -235,6 +236,21 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 		{
 			TArray<FString> N;
 			One.ParseIntoArray(N, TEXT("/"), false);
+			// (by a crew at work, wherever it stands then)
+			if (N.Num() >= 3 && LandCrewEye::Names(TCHAR_TO_UTF8(*N[0])))
+			{
+				FPlacedEye E;
+				E.By = N[0];
+				E.At = FMath::Max(0.0, FCString::Atod(*N[1]));
+				E.For = FMath::Clamp(FCString::Atod(*N[2]), 1.0, 180.0);
+				const double Far = N.Num() > 3 ? FCString::Atod(*N[3]) : 0.0, Up = N.Num() > 4 ? FCString::Atod(*N[4]) : 0.0, Turn = N.Num() > 5 ? FCString::Atod(*N[5]) : 0.0;
+				E.Far = Far > 0.0 ? FMath::Clamp(Far, 1.5, 60.0) : LandCrewEye::FarFor(TCHAR_TO_UTF8(*N[0]));
+				E.Up = Up > 0.0 ? FMath::Clamp(Up, 0.3, 60.0) : 1.4;
+				E.Turn = Turn != 0.0 ? Turn : LandCrewEye::Stand::Own;
+				E.Fov = N.Num() > 6 ? FMath::Clamp(FCString::Atod(*N[6]), 5.0, 90.0) : 45.0;
+				PlacedEyes.Add(E);
+				continue;
+			}
 			if (N.Num() < 8)
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
@@ -448,9 +464,25 @@ void ALandBattle::PumpLive()
 		{
 			S.General.bAllBack = false;
 		}
+		// (after the break, release 2 `pursue`: an answer the rules would not take may be given again)
+		if (!A.bOk && A.Kind == TEXT("order") && (A.Asked.Contains(TEXT("land:pursue")) || A.Asked.Contains(TEXT("land:end"))))
+		{
+			S.AfterSent = 0;
+		}
 		if (!A.bOk && A.Kind != TEXT("hedges"))
 		{
 			S.Note = NoteOf(!A.Why.IsEmpty() ? A.Why : A.Kind == TEXT("place") ? FString(TEXT("The block cannot stand there")) : FString(TEXT("The order was not taken")));
+			S.NoteAge = 0.0;
+			// (a formation the rules would not draw up is not lit)
+			if (A.Kind == TEXT("drawup"))
+			{
+				S.General.DrawnUp.clear();
+			}
+		}
+		else if (A.bOk && !A.Note.IsEmpty())
+		{
+			// (a yes with a word to it: some units left where they are dug in, or the formation stood a way off)
+			S.Note = NoteOf(A.Note);
 			S.NoteAge = 0.0;
 		}
 		// (an order taken with the rules' word on it: a block held in close combat pulls out only slowly, AI-8)
@@ -513,6 +545,16 @@ void ALandBattle::PumpLive()
 		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
 		S.Play.Extend(G);
+		// (after the break, release 2 `pursue`: the phase moved on, so his answer was taken; said once in the log. An army
+		// that pursues, or is pursued, is not asked whether it all falls back)
+		if (S.Rec.After != S.AfterSeen)
+		{
+			S.AfterSeen = S.Rec.After;
+			S.AfterSent = 0;
+			S.General.bAllBackAsk = S.General.bAllBackAsk && S.Rec.After == 0;
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): after the break at %.1f s: %s"), S.Rec.AfterAt,
+				S.Rec.After == 1 ? TEXT("the player who won is asked, PURSUE or END; the clock stands") : S.Rec.After == 2 ? TEXT("the winner pursues") : TEXT("over"));
+		}
 		Lap(MsPlay);
 		LandFell::Phase("live: the men grown", G.bReset ? 1 : 0);
 		if (S.Men && !S.Men->Extend(Delta, Error))
@@ -536,6 +578,7 @@ void ALandBattle::PumpLive()
 			LandFell::Phase("live: the dressed men grown");
 			if (!Cloth->Grow(*S.Men, G.bReset))
 			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the dressed men could not be made at %.1f s: all %d men are drawn undressed, as before"), G.T, S.Men->Count());
 				S.Men->SetCloth(false);
 				Cloth->OutAll();
 			}
@@ -711,7 +754,8 @@ void ALandBattle::StallDo(const FString& What)
 		LiveStaffAt = RealT;
 		S.Note = "YOUR STAFF ARE FINISHING THE BATTLE";
 		S.NoteAge = -1.0;
-		OrderLive(TEXT("{\"do\":\"dice\"}"));
+		// (once an army has broken the day is decided and there is nothing to roll: his staff end the pursuit, `pursue`)
+		OrderLive(S.Rec.After != 0 ? TEXT("{\"do\":\"land:end\"}") : TEXT("{\"do\":\"dice\"}"));
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %s: handed to his staff to finish (dice)"), *Key);
 		return;
 	}
@@ -849,11 +893,14 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 	if (!S.Rec.bOver)
 	{
 		// Never past what the rules have decided, less the margin: the clock waits there for them (forward only).
-		const double Cap = FMath::Max(From, S.Rec.Fought - LiveMargin);
+		// (After the break, release 2 `pursue`: while the player who won is asked nothing more is decided until he
+		// answers, so the clock comes right up to the break, where the battle's last words are, and stands there for him:
+		// no wait on the rules, so neither the note below nor the question of a battle that stopped coming through.)
+		const double Cap = FMath::Max(From, S.Rec.After == 1 ? S.Rec.AfterAt : S.Rec.Fought - LiveMargin);
 		if (To > Cap + 1e-9)
 		{
 			To = Cap;
-			LiveHeld += Real;
+			LiveHeld = S.Rec.After == 1 && S.AfterSent == 0 ? 0.0 : LiveHeld + Real;
 		}
 		else
 		{
@@ -870,6 +917,29 @@ double ALandBattle::LiveClock(double From, double To, double Real)
 		{
 			S.Note.clear();
 			S.NoteAge = -1.0;
+		}
+	}
+	const bool bAskUp = !S.Rec.bOver && !bLiveBroken && S.Rec.After == 1 && S.Rec.AfterWinner == S.Rec.Me && S.AfterSent == 0 && To >= S.Rec.AfterAt - 1e-6;
+	S.AfterUp = bAskUp ? S.AfterUp + FMath::Max(Real, 1e-4) : 0.0;
+	// (a run with nobody at the keys must not stand at the question for ever: "-TheaterLandAfterBreak=pursue" or "=end"
+	// answers it in code once it has stood four seconds; a picture run and the walk pressed in code, -TheaterLandScript,
+	// pursue where that is not given, the walk with a still of the question and one of the pursuit 15 battle seconds on)
+	static const FString InCode = [] { FString Given; FParse::Value(FCommandLine::Get(), TEXT("TheaterLandAfterBreak="), Given); return Given; }();
+	if ((!InCode.IsEmpty() || !ScriptFolder.IsEmpty() || !ShotFolder.IsEmpty()) && S.Rec.Me >= 0)
+	{
+		if (S.AfterStills == 0 && S.AfterUp > 2.0)
+		{
+			S.AfterStills = 1;
+			ScriptStill(TEXT("break-asked"));
+		}
+		else if (S.AfterStills < 2 && !S.Rec.bOver && S.Rec.After == 2 && To >= S.Rec.AfterAt + 15.0)
+		{
+			S.AfterStills = 2;
+			ScriptStill(TEXT("break-pursuit"));
+		}
+		if (S.AfterUp > 4.0)
+		{
+			GeneralDo(InCode == TEXT("end") ? TEXT("endbattle") : TEXT("pursue"));
 		}
 	}
 	if (Live.IsValid())
@@ -905,6 +975,24 @@ void ALandBattle::PlaceLive(int32 Block, double X, double Y, double Face)
 		{
 			++State->FieldPlaced; // (field notes: a unit set down)
 		}
+	}
+}
+
+void ALandBattle::PlaceManyLive(const FString& ListJson)
+{
+	if (Live.IsValid() && !ListJson.IsEmpty())
+	{
+		Live->PlaceMany(ListJson);
+	}
+}
+
+void ALandBattle::DrawUpLive(const FString& Kind)
+{
+	if (Live.IsValid() && State.IsValid())
+	{
+		Live->DrawUp(WideOf(State->General.Clipboard.DrawUp(NarrowOf(Kind))), Kind);
+		// (lit at once; put out again if the rules refuse it, PumpLive)
+		State->General.DrawnUp = NarrowOf(Kind);
 	}
 }
 

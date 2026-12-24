@@ -316,6 +316,8 @@ private:
 	// places given to twins and the frames a twin threw a shadow)
 	bool bTwinsEver = false;
 	int32 TwinsLevel = 0;
-	int64 TwinPlaces = 0, TwinFrames = 0;
+	int64 TwinPlaces = 0, TwinFrames = 0, TwinWaits = 0;
+	// (tc.Speed.FarShadeTurns: the frame's number for whose turn it is)
+	int32 TwinTurn = 0;
 	FTSTicker::FDelegateHandle HeldClock;
 };
