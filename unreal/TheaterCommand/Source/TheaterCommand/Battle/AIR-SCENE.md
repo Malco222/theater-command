@@ -4139,7 +4139,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
    made is 3 s, also at a picture a second.
 144. **The dark film look in the air** (release 2, 24 December 2026; row "flyFilmLook", "The dark film look in the air", OFF
-   until Brian's pick; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
+   by Brian's pick of 24 December, "Keep today's look"; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
    pristine", "like a 3d movie production". What the Mac's pictures of 24 December measure: half of a raid's picture over Bremen
    lies above 204 to 221 of 255; the silver Mustang's side is 226 to 240, white paint; Oahu's Zero 235 on a paint of 143. The
    battles' grade leaves the light as it comes (0 stops) at a contrast of 1.42; the land battles were taken half a stop down on
