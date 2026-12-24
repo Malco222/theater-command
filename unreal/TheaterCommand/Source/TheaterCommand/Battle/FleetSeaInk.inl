@@ -154,14 +154,14 @@ struct FleetSeaFns
 		float T0 = -(G0 / sqrt(1.0f + G0 * G0) + Aside) / Kz, T1 = -(G1 / sqrt(1.0f + G1 * G1) + Aside) / Kz;
 		float Hid = 0.25f * (1.0f - Under((B0 - Along) / Width)) * abs(Under((T0 - Across) / Width) - Under((T1 - Across) / Width));
 		Hid = 0.92f * Hid * saturate(2.5f * Fire.w) * Shown;
-		// (the flames as the effects kit draws them: yellow at the foot, red at their tips, with dark gaps between. On rough
-		// water each bit of it mirrors many of them at once, and only their mean is left)
+		// (the flames as the effects kit draws them: brightest and yellow at the foot, dim and red at their tips, with dark
+		// gaps between. On rough water each bit of it mirrors many of them at once, and only their mean is left)
 		float Blur = 2.0f * Width * Mean / Fire.z, Fine = exp(-1.4f * Blur), Tip = clamp(High / max(Tall, 0.5f), 0.0f, 1.0f);
 		Tip = 0.45f + (Tip - 0.45f) * Fine;
 		float Gaps = 0.5f + 0.5f * sin(Beat * 3.7f + 6.0f * Fire.w + Rw) * sin(Beat * 8.3f + 2.5f * Tip - 9.0f * Fire.w);
 		float Fills = min(1.1f * Fire.z * Rw / (Mean * Mean + 0.2f * Fire.z * Fire.z), 1.6f);
 		float Much = (1.0f - White) * Mirror * Turned * (0.75f + Fine * (2.2f * Gaps * Gaps - 0.65f)) * Fire.w * Shown, Cloth = (0.10f * White + 0.006f) * Fills * Fire.w;
-		return float4((2.5f - 0.7f * Tip) * Much + 1.9f * Cloth, (1.05f - 0.75f * Tip) * Much + 0.8f * Cloth, (0.13f - 0.12f * Tip) * Much + 0.12f * Cloth, Hid);
+		return float4((2.75f - 1.25f * Tip) * Much + 1.9f * Cloth, (1.40f - 1.10f * Tip) * Much + 0.92f * Cloth, (0.11f - 0.10f * Tip) * Much + 0.08f * Cloth, Hid);
 	}
 
 	// ---- A point of the picture.
