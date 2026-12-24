@@ -20,6 +20,7 @@ import { tiedPair } from '../src/campaign/far';
 import { allied, capitulate, createGame } from '../src/campaign/game';
 import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, leaderOf, levelArmy, mapStrength, matches, noScript, noscriptSet, scriptDraw, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
+import { rousedMonth, rousedOn, rousedSet, rousedView, setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { claimKeys } from '../src/campaign/noscript';
 import { moment } from '../src/campaign/claims';
@@ -351,6 +352,25 @@ describe('nothing comes by the calendar', () => {
     if (t) expect(monthsFor(t, 999)).toBeLessThanOrEqual(monthsFor(t, 1));
     expect(peaceFooting(level, 'USA')).toBeNull();
   });
+});
+
+describe('America\'s patience (roused.ts) at Anything goes', () => {
+  it('is neither counted nor shown there, and reads as it did at the stop below and with the sandbox off', () => {
+    const at = (stop: number, on: boolean): Game => { const g = begin(11, stop, on, 'BRA'); setRoused(g, true); return g; };
+    const sand = at(5, true);
+    expect([noScript(sand), rousedSet(sand), rousedOn(sand), rousedView(sand)]).toEqual([true, true, false, null]);
+    rousedMonth(sand);
+    expect(Object.keys(sand.flags).filter((k) => k.startsWith('roused:'))).toEqual([]);
+    for (const g of [at(5, false), at(4, true)]) {
+      expect(rousedOn(g)).toBe(true);
+      expect(rousedView(g)?.title).toBe('AMERICA\'S PATIENCE');
+    }
+    // (the screen: no room PATIENCE on the list of rooms, and no sentence of the meter on any page a seat is given)
+    const rooms = (g: Game): string[] => { TC.load(saveGame(g)); return (TC.view() as unknown as { pages: { id: string }[] }).pages.map((x) => x.id); };
+    expect(rooms(sand)).not.toContain('patience');
+    expect(JSON.stringify((TC as unknown as { diplomacy(): unknown }).diplomacy())).not.toMatch(/patience/i);
+    expect(rooms(at(4, true))).toContain('patience');
+  }, 600000);
 });
 
 describe('claims, trade and goals', () => {

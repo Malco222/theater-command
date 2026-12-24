@@ -7,11 +7,13 @@
 //   at=<battle seconds>, w=, h=, scale= (the window in the screen's units and the Mac's pixels to one: on the MacBook Air's
 //   2,882 by 1,786 pixels the game-screen size is 1.65 and the screen's own letters 1.25 of it), rows=<row,row>, live (his to fight, not a recording's), me=att|def, hand=<how many of his
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
-//   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=
+//   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
+//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
+#include "Battle/AirShipStay.h"
 #include "Battle/LandLive.h"
 
 #include <fstream>
@@ -190,6 +192,15 @@ int main(int Argc, char** Argv)
 		}
 	}
 	const double Rad = UE_DOUBLE_PI / 180.0;
+	if (const AirShow::Ship* Her = AirShipStay::ShipOf(S.Show, AirShipStay::KeyOf(static_cast<int>(Num("ship", -1.0)))))
+	{
+		S.LockKey = AirShipStay::KeyOf(Her->Id);
+		S.LockLabel = AirShipStay::Words(*Her, S.Desk.ShipSeen(Her->Id), " \xC2\xB7 ");
+		Focus = Her->At;
+		Yaw = Num("yaw", Her->Face / Rad + 60.0);
+		Pitch = Num("pitch", -13.0);
+		Away = Num("away", AirShipStay::Arm(*Her));
+	}
 	const AirShow::Vec Ahead(std::sin(Yaw * Rad) * std::cos(Pitch * Rad), std::cos(Yaw * Rad) * std::cos(Pitch * Rad), std::sin(Pitch * Rad));
 	const AirShow::Vec Right(std::cos(Yaw * Rad), -std::sin(Yaw * Rad), 0.0);
 	const AirShow::Vec Up(-std::sin(Yaw * Rad) * std::sin(Pitch * Rad), -std::cos(Yaw * Rad) * std::sin(Pitch * Rad), std::cos(Pitch * Rad));
@@ -220,6 +231,14 @@ int main(int Argc, char** Argv)
 	Scene.EyeX = Eye.X;
 	Scene.EyeY = Eye.Y;
 	Scene.EyeWay = Yaw;
+	if (S.LockKey >= 0)
+	{
+		Pixel(Focus, S.LockLabelAt);
+	}
+	if (const AirShow::Ship* Under = AirShipStay::ShipOf(S.Show, AirShipStay::KeyOf(static_cast<int>(Num("over", -1.0)))))
+	{
+		Scene.OverShip = FString(UTF8_TO_TCHAR(AirShipStay::Words(*Under, S.Desk.ShipSeen(Under->Id), ", ").c_str())) + TEXT(". Click to stay with her.");
+	}
 
 	SAirBattleScreen Screen;
 	SAirBattleScreen::FArguments Args;
@@ -235,6 +254,7 @@ int main(int Argc, char** Argv)
 		FPointerEvent Move;
 		Move.At = FVector2D(Num("x", 0.0), Num("y", 0.0)) * Scale;
 		Screen.OnMouseMove(Geometry, Move);
+		FPlatformTime::Now += Asked.count("over") ? 1.0 : 0.0;
 	}
 	for (const char* const Kind : { "click", "right" })
 	{

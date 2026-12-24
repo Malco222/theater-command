@@ -240,6 +240,55 @@ static void EyeByCrew(const LandFeed::Recording& Rec)
 	}
 }
 
+/** The Mac's eye by a vehicle or a section on the move: found where the ground slopes under its way and not on level
+ * ground, the eye square off the way she goes, nothing between it and her. */
+static void EyeOnTheMove(const LandFeed::Recording& Rec)
+{
+	double End = 0.0;
+	for (const LandFeed::Track& Tr : Rec.Tracks)
+	{
+		if (!Tr.At.empty()) End = std::max(End, Tr.At.back().T);
+	}
+	LandEye::World Level, Rolling;
+	Level.Height = [](double, double) { return 3.0; };
+	Rolling.Height = [](double X, double Y) { return 1.2 * std::sin(X / 9.0) * std::cos(Y / 8.0); };
+	for (const std::string What : { "drive", "march", "drive-att", "march-def" })
+	{
+		if (!LandCrewEye::Names(What)) Fail("the eye on the move does not know \"%s\"", What.c_str());
+		LandCrewEye::Stand From;
+		From.Far = LandCrewEye::FarFor(What);
+		int Asked = 0, Seen = 0;
+		double First = -1.0, Least = 1e9;
+		for (double T = 20.0; T < End; T += 5.0)
+		{
+			++Asked;
+			LandCrewEye::Post On;
+			LandPlay::Vec Eye, Look;
+			const std::vector<LandCrewEye::Post> Posts = LandCrewEye::AtWork(Rec, What, T);
+			if (LandCrewEye::Beside(Level, Posts, From, On, Eye, Look)) Fail("the eye by a %s at %.0f s takes level ground for a slope", What.c_str(), T);
+			if (!LandCrewEye::Beside(Rolling, Posts, From, On, Eye, Look)) continue;
+			++Seen;
+			if (First < 0.0) First = T;
+			Least = std::min(Least, std::fabs(LandCrewEye::SlopeUnder(Rolling, On)));
+			const LandFeed::Track& Tr = Rec.Tracks[static_cast<size_t>(On.Track)];
+			const LandFeed::Block* Of = Rec.BlockOf(Tr.Block);
+			if (What.find("-att") != std::string::npos && (!Of || Of->Side != 0)) Fail("a %s at %.0f s is not the attacker's", What.c_str(), T);
+			if (What.find("-def") != std::string::npos && (!Of || Of->Side != 1)) Fail("a %s at %.0f s is not the defender's", What.c_str(), T);
+			if (LandFeed::SpotAt(Tr, T).V < 1.0) Fail("the %s looked at from %.0f s stands still", What.c_str(), T);
+			// (off the place she comes to: before her now, and as far to her side as asked)
+			const double Dx = Eye.X - On.X, Dy = Eye.Y - On.Y, Side = std::fabs(Dx * std::cos(On.Facing) - Dy * std::sin(On.Facing));
+			if (Side < 0.88 * From.Far || Side > From.Far + 0.01) Fail("the eye by a %s at %.0f s stands %.1f m to her side", What.c_str(), T, Side);
+			LandEye::World Shut = Rolling;
+			const LandPlay::Vec Was = Eye;
+			Shut.Open = [Was](const LandPlay::Vec& A, const LandPlay::Vec&) { return std::hypot(A.X - Was.X, A.Y - Was.Y) > 1.0; };
+			if (!LandCrewEye::Beside(Shut, { On }, From, On, Eye, Look) || std::hypot(Eye.X - Was.X, Eye.Y - Was.Y) < 1.0) Fail("the eye by a %s at %.0f s looks through a hedge", What.c_str(), T);
+		}
+		std::printf("the eye by one on the move, %s: found in %d of %d looks, the first at %.0f s, the ground under her climbing or falling %.0f in a hundred at the least\n", What.c_str(), Seen, Asked, First, Seen ? 100.0 * Least : 0.0);
+		if (Seen == 0 && What.find('-') == std::string::npos) Fail("no %s over a slope in the whole battle", What.c_str());
+		if (Seen > 0 && Least < LandCrewEye::Steep) Fail("a %s on ground that climbs %.1f in a hundred", What.c_str(), 100.0 * Least);
+	}
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 3)
@@ -314,6 +363,7 @@ int main(int Argc, char** Argv)
 	if (!LandFeed::ReadRecording(Whole, Rec, Error)) { std::printf("FAIL: the recording: %s\n", Error.c_str()); return 1; }
 
 	EyeByCrew(Rec);
+	EyeOnTheMove(Rec);
 
 	LandKit::Battle Kit;
 	Kit.Life = 2.0;

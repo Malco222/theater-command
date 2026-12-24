@@ -359,6 +359,7 @@ namespace LandScape
 			case B::Stubble: return 0.13;
 			case B::Sward: return 0.1;
 			case B::Rosette: return 0.08;
+			case B::Reed: return 2.0;
 			default: break;
 			}
 			if (K >= B::Clut0 && K <= B::Clut5)

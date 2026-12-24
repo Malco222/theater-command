@@ -354,6 +354,9 @@ export function riflesTakes(g: Game, nat: string, divs: number): string | null {
  */
 export const orderNoun = (kind?: string): string => (kind !== undefined && isTeam({ kind }) ? TEAMS[kind as TeamKind].label.split(' ').pop()!.toLowerCase() : 'corps');
 
+/** How the store's refusal opens. */
+export const NO_RIFLES = 'Not enough rifles';
+
 /**
  * Why the store refuses an order of this many divisions, or null where it does not. The UI director's line 9 of 25
  * November 2026: "Not enough rifles: this corps takes 64,000 and 21,000 are in store. 8,300 come in each month, so it
@@ -372,7 +375,17 @@ export function noRifles(g: Game, nat: string, divs: number, kind?: string): str
   // (The store to the hundred, but never shown at the need: a store just short of it reads the hundred below, so the
   // cost and the store add up.)
   const held = Math.max(0, Math.min(Math.round(stock / 100) * 100, Math.round(need / 100) * 100 - 100));
-  return `Not enough rifles: this ${orderNoun(kind)} takes ${n100(need)} and ${n0(held)} are in store.${when}`;
+  return `${NO_RIFLES}: this ${orderNoun(kind)} takes ${n100(need)} and ${n0(held)} are in store.${when}`;
+}
+
+/**
+ * How the store stands to an order of this many divisions, in whole rifles: what it takes, what is in store and what
+ * comes in a month. Null for a nation whose store refuses nothing. (The BUILD screen's own line for it, raiseboard.ts.)
+ */
+export function riflesStand(g: Game, nat: string, divs: number): { need: number; stock: number; inflow: number; ok: boolean } | null {
+  if (!binds(g, nat)) return null;
+  const per = riflesRow(g, nat)!.perDiv;
+  return { need: divs * per, stock: stockOf(g, nat, 'rifles') * per, inflow: Math.max(0, inflowOf(g, nat).total), ok: canArm(g, nat, divs) };
 }
 
 /**

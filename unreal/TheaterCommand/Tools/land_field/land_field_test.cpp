@@ -10,6 +10,7 @@
 #include "Battle/LandShade.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandField.h"
+#include "Battle/LandDay.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandScape.h"
 #include "Battle/LandTrench.h"
@@ -217,7 +218,7 @@ namespace
 		return Buf;
 	}
 
-	const char* const BaseNames[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5" };
+	const char* const BaseNames[] = { "ShrubA", "ShrubB", "ShrubC", "Bramble", "Oak", "Elm", "Ash", "Beech", "Pollard", "Apple", "Gate", "Well", "Cart", "Khata", "Chimney", "Pole", "Wattle", "Sweep", "Haystack", "Birch", "Kit0", "Kit1", "Kit2", "Kit3", "Kit4", "Kit5", "Kit6", "Kit7", "Kit8", "Kit9", "Kit10", "Kit11", "Kit12", "Kit13", "Kit14", "Kit15", "Kit16", "Kit17", "Kit18", "Kit19", "Kit20", "Kit21", "Kit22", "Kit23", "Kit24", "Kit25", "Kit26", "Kit27", "Kit28", "Kit29", "Kit30", "Kit31", "Kit32", "Kit33", "Kit34", "Kit35", "Kit36", "Kit37", "Kit38", "Kit39", "Kit40", "Kit41", "Kit42", "Kit43", "Kit44", "Kit45", "Kit46", "Kit47", "Kit48", "Kit49", "Kit50", "Kit51", "Kit52", "Kit53", "Kit54", "Kit55", "Kit56", "Kit57", "Kit58", "Kit59", "Kit60", "Kit61", "Kit62", "Kit63", "Haycock", "Tuft", "TallGrass", "Wheat", "Poppies", "Flowers", "Stone", "Fern", "Stubble", "Sward", "Trodden", "Stalks", "Rosette", "Reed", "Clut0", "Clut1", "Clut2", "Clut3", "Clut4", "Clut5" };
 	static_assert(sizeof(BaseNames) / sizeof(BaseNames[0]) == static_cast<size_t>(LandField::Base::Count), "a name for every base");
 	const char* const DrawnNames[] = { "pasture", "crop", "woods", "rough", "works", "village", "yard", "lane", "bank", "floor", "wall", "water", "marsh", "beyond" };
 
@@ -286,6 +287,150 @@ namespace
 		if (V.empty()) return 0.0;
 		std::sort(V.begin(), V.end());
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
+	}
+
+	// A river with water in it (the trial "riverwater": LandRiver; Brian, 23 December: "the tanks are driving in the water",
+	// 24 December: "Make it look great"): the water stands level between its banks and hides its bed; no square the rules
+	// call dry is under it; nothing but reeds grows in it; the bridges clear it; and its pictures say what is there.
+	void CheckRiver(const LandField::Field& F, const LandField::Ground& G)
+	{
+		if (!F.Tried("riverwater")) return;
+		const LandField::Mesh& Sheet = G.WaterSheet();
+		auto WordOf = [&F](double X, double Y) -> std::string {
+			const int I = std::clamp(static_cast<int>(X / F.Cell), 0, F.Cols - 1), J = std::clamp(static_cast<int>(Y / F.Cell), 0, F.Rows - 1);
+			const int K = F.Ground[static_cast<size_t>(J) * static_cast<size_t>(F.Cols) + static_cast<size_t>(I)];
+			return K >= 0 && static_cast<size_t>(K) < F.Grounds.size() ? F.Grounds[static_cast<size_t>(K)] : std::string();
+		};
+		auto WetWord = [](const std::string& W) { return W == "water" || W == "blown" || W == "bridge"; };
+		int Wet = 0;
+		for (const int K : F.Ground) Wet += K >= 0 && static_cast<size_t>(K) < F.Grounds.size() && WetWord(F.Grounds[static_cast<size_t>(K)]) ? 1 : 0;
+		if (Sheet.Empty())
+		{
+			std::printf("  river: no water laid (%d wet squares)\n", Wet);
+			return;
+		}
+		const LandField::Ground::RiverMap Map = G.MapRiver();
+		// (the water's edge, the depth and the height over it at a place, as the paint reads them)
+		auto Read = [&Map](double X, double Y, int C) -> double {
+			const int I = static_cast<int>(std::floor((X - Map.X0) / Map.Metre)), J = static_cast<int>(std::floor((Y - Map.Y0) / Map.Metre));
+			if (I < 0 || J < 0 || I >= Map.W || J >= Map.H) return -1.0;
+			return Map.Lies[(static_cast<size_t>(J) * static_cast<size_t>(Map.W) + static_cast<size_t>(I)) * 4 + static_cast<size_t>(C)];
+		};
+		// The sheet from above: each triangle in the field, its level, and the ground under it.
+		long Seen = 0, Tilted = 0, Bare = 0, DryUnder = 0, DrySquares = 0;
+		double Steepest = 0.0;
+		for (size_t K = 0; K + 2 < Sheet.Triangles.size(); K += 3)
+		{
+			double P[3][3], Mx = 0.0, My = 0.0, Mz = 0.0;
+			for (size_t C = 0; C < 3; ++C)
+			{
+				for (size_t A = 0; A < 3; ++A) P[C][A] = Sheet.Positions[Sheet.Triangles[K + C] * 3 + A];
+				Mx += P[C][0] / 3.0;
+				My += P[C][1] / 3.0;
+				Mz += P[C][2] / 3.0;
+			}
+			if (Mx < 0.0 || My < 0.0 || Mx >= F.Width() || My >= F.Depth()) continue;
+			++Seen;
+			const double Wide = std::max({ std::hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]), std::hypot(P[1][0] - P[2][0], P[1][1] - P[2][1]), 1.0 });
+			const double Rise = (std::max({ P[0][2], P[1][2], P[2][2] }) - std::min({ P[0][2], P[1][2], P[2][2] })) / Wide;
+			Steepest = std::max(Steepest, Rise);
+			if (Rise > 0.03) ++Tilted;
+			LandField::Drawn What = LandField::Drawn::Pasture;
+			const double Top = G.HeightAt(Mx, My, &What);
+			// (where the ground's own surface says water, it stands at the sheet's level)
+			if (What == LandField::Drawn::Water && std::fabs(Top - Mz) > 0.12) ++Bare;
+		}
+		Check(Seen > 100 && Tilted == 0, "the river's water lies level", Fmt("%.0f triangles in the field, the steepest climbs %.3f m a metre", static_cast<double>(Seen), Steepest));
+		Check(Bare == 0, "who asks for the ground's height on the water gets the water's", Fmt("%.0f of %.0f places off by more than 12 cm", static_cast<double>(Bare), static_cast<double>(Seen)));
+		for (int J = 0; J < F.Rows; ++J)
+			for (int I = 0; I < F.Cols; ++I)
+			{
+				const double X = (I + 0.5) * F.Cell, Y = (J + 0.5) * F.Cell;
+				if (WetWord(WordOf(X, Y))) continue;
+				++DrySquares;
+				LandField::Drawn What = LandField::Drawn::Pasture;
+				G.HeightAt(X, Y, &What);
+				DryUnder += What == LandField::Drawn::Water ? 1 : 0;
+			}
+		Check(DryUnder == 0, "no square the rules call dry has its middle in the water", Fmt("%.0f of %.0f", static_cast<double>(DryUnder), static_cast<double>(DrySquares)));
+		// The banks: an edge crossed anywhere is met by rising ground, and the water is deeper a few metres in.
+		long Edges = 0, High = 0, Shallow = 0, Sprays = 0, Earths = 0;
+		for (double Y = 1.0; Y < F.Depth(); Y += 7.3)
+			for (double X = 1.0; X < F.Width(); X += 7.3)
+			{
+				const double In = Read(X, Y, 0);
+				if (In <= 0.0) continue;
+				const LandField::Surface S = G.At(X, Y);
+				const bool bWet = std::string(S.Fx) == "water";
+				if (In > 128 + 24 && S.What != LandField::Drawn::Lane) Sprays += bWet ? 0 : 1;
+				if (In < 128 - 24) Earths += bWet ? 1 : 0;
+				if (In > 128 - 8 && In < 128 + 8) ++Edges;
+				if (In > 128 + 16 * 6)
+				{
+					++High;
+					Shallow += Read(X, Y, 3) < 60.0 ? 1 : 0;
+				}
+			}
+		Check(Edges > 5 && Sprays == 0 && Earths == 0, "a shell throws spray where the water is drawn and earth where it is not", Fmt("%.0f places on the edge; %.0f wet ones dry, %.0f dry ones wet", static_cast<double>(Edges), static_cast<double>(Sprays), static_cast<double>(Earths)));
+		Check(High > 0 && Shallow <= High / 20, "six metres in, the water is deeper than a man's knees", Fmt("%.0f of %.0f places under 0.6 m", static_cast<double>(Shallow), static_cast<double>(High)));
+		// What stands in it: nothing but the bridges' own piers.
+		long Wading = 0, Things = 0;
+		std::string First;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Tuft); ++B)
+			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
+			{
+				const double In = Read(P.X, P.Y, 0);
+				if (In < 0.0) continue;
+				++Things;
+				if (In <= 128 + 12) continue;
+				if (Wading < 4) First += (Wading ? ", " : "") + G.BaseOf(P.Kind).Name + Fmt(" at %.0f, %.0f (%.1f m in)", P.X, P.Y, (In - 128.0) / 16.0);
+				++Wading;
+			}
+		Check(Wading == 0, "no tree, bush, house or post stands in the river", Fmt("%.0f of %.0f; ", static_cast<double>(Wading), static_cast<double>(Things)) + First);
+		long Reeds = 0, Others = 0, Corn = 0, Sown = 0;
+		for (int K = 0; K < 40; ++K)
+		{
+			// (squares of growth along the river: the eye walks its middle)
+			const double X = F.Width() * (K + 0.5) / 40.0;
+			double Y = -1.0;
+			for (double Try = 0.0; Try < F.Depth(); Try += 3.0)
+				if (Read(X, Try, 0) > 128 + 16)
+				{
+					Y = Try;
+					break;
+				}
+			if (Y < 0.0) continue;
+			std::vector<LandField::Placed> Out;
+			G.Clutter(X - 24.0, Y - 24.0, X + 24.0, Y + 24.0, Out);
+			for (const LandField::Placed& P : Out)
+			{
+				const double In = Read(P.X, P.Y, 0);
+				if (In < 0.0) continue;
+				if (P.Kind == LandField::Base::Reed) ++Reeds;
+				else if (In > 128 + 24) ++Others; // (the pictures' points are 2 m wide)
+				Sown += P.Kind == LandField::Base::Wheat || P.Kind == LandField::Base::Stalks ? 1 : 0;
+				Corn += (P.Kind == LandField::Base::Wheat || P.Kind == LandField::Base::Stalks) && In > 1.0 ? 1 : 0;
+			}
+		}
+		Check(Others == 0 && Corn == 0, "only reeds grow in the water, and no corn within eight metres of it", Fmt("%.0f reeds, %.0f other plants in it, %.0f of %.0f corn plants too near", static_cast<double>(Reeds), static_cast<double>(Others), static_cast<double>(Corn), static_cast<double>(Sown)));
+		// The bridges: a deck is over the water all along, and a man on it is not in the river.
+		long OnDeck = 0, Low = 0;
+		double Least = 1e9;
+		for (const LandField::Deck& D : G.Decks())
+			for (double T = 0.1; T < 0.95; T += 0.1)
+			{
+				const double X = D.AX + (D.BX - D.AX) * T, Y = D.AY + (D.BY - D.AY) * T;
+				if (D.bBlown || Read(X, Y, 0) <= 128 + 8) continue;
+				// (the water's level a few metres beside it)
+				const double Long = std::max(1.0, std::hypot(D.BX - D.AX, D.BY - D.AY)), Out = D.Half + 5.0, WX = X - (D.BY - D.AY) / Long * Out, WY = Y + (D.BX - D.AX) / Long * Out;
+				if (Read(WX, WY, 0) <= 128 + 24) continue;
+				const double Over = G.At(X, Y).Z - G.HeightAt(WX, WY);
+				++OnDeck;
+				Least = std::min(Least, Over);
+				Low += Over < 0.9 ? 1 : 0;
+			}
+		if (OnDeck > 0) Check(Low == 0, "the bridges clear the water", Fmt("%.0f places on them, the lowest %.2f m over it", static_cast<double>(OnDeck), Least));
+		std::printf("  river: %d wet squares, %zu triangles of water, pictures %d x %d of %.0f m, %ld reeds in forty squares along it\n", Wet, Sheet.Tris(), Map.W, Map.H, Map.Metre, Reeds);
 	}
 
 	// The trenches of a dug-in line (the trial "trenches": LandTrench; Brian, 24 December: "realistic like I'm watching a
@@ -1147,6 +1292,51 @@ namespace
 	}
 }
 
+/** The day's light (Battle/LandDay): a high sun keeps the numbers that every battle was lit by, a low one opens the field
+ * to them without a jump on the way down, and the hours stand where a sun is up. */
+void CheckDay()
+{
+	const double Rad = 3.14159265358979323846 / 180.0;
+	double Off = 0.0, Darkest = 1e9, Jump = 0.0;
+	for (const double Cover : { 0.1, 0.45, 0.7 })
+	{
+		LandDay::Lamps Last;
+		for (int Tenths = 900; Tenths >= 80; --Tenths)
+		{
+			LandDay::Ask A;
+			A.Cover = Cover;
+			A.SunZ = std::sin(Tenths / 10.0 * Rad);
+			// (HideTheTable's own sums, as they stood before LandDay)
+			const double Whole = (7.0 - 2.5 * Cover) * A.SunZ + 0.5, Key = 0.64 * Whole / A.SunZ, Sky = std::max(0.72 + 0.25 * Cover, 0.6 * 0.36 * Whole / 0.15);
+			const double Fill = std::max(0.05, (0.36 * Whole - 0.15 * Sky) / std::sin(60.0 * Rad));
+			const LandDay::Lamps Was = LandDay::LampsOf(A);
+			Off = std::max({ Off, std::fabs(Was.Key - Key), std::fabs(Was.SkyLight - Sky), std::fabs(Was.Fill - Fill) });
+			A.bLow = true;
+			const LandDay::Lamps Now = LandDay::LampsOf(A);
+			if (Tenths >= 400) Off = std::max({ Off, std::fabs(Now.Key - Key), std::fabs(Now.SkyLight - Sky), std::fabs(Now.Fill - Fill), std::fabs(Now.KeyKelvin - 5200.0) });
+			Darkest = std::min(Darkest, Now.Whole / ((7.0 - 2.5 * Cover) * std::sin(40.0 * Rad) + 0.5));
+			if (Tenths < 900) Jump = std::max({ Jump, std::fabs(Now.Key - Last.Key), std::fabs(Now.Shade - Last.Shade) * 10.0, std::fabs(Now.KeyKelvin - Last.KeyKelvin) / 200.0 });
+			Last = Now;
+		}
+	}
+	Check(Off < 1e-9, "a high sun's lamps are what they were", Fmt("%.12f off at the most", Off));
+	Check(Darkest > 0.8 && Jump < 0.2, "a low sun lights the field, and sinks without a jump", Fmt("%.2f of a high sun's light at the least; %.3f the most a tenth of a degree changes", Darkest, Jump));
+	int Lows = 0, Kept = 0, All = 0;
+	double Least = 90.0;
+	for (int Month = 1; Month <= 12; ++Month)
+		for (uint64_t Seed = 1; Seed <= 200; ++Seed)
+		{
+			const double Hour = LandDay::HourOf(Seed * 7919, 49.0, Month, 0.3, false, 10.0), Height = LandDay::SunHeight(49.0, Month, Hour);
+			++All;
+			Kept += Hour == 10.0 ? 1 : 0;
+			Lows += Height < 18.0 ? 1 : 0;
+			Least = std::min(Least, Height);
+		}
+	Check(Least > LandDay::LeastSun && Lows > All / 4 && Kept > All / 5 && Kept < All * 2 / 5, "the campaign's battles are fought from the first light to the last sun",
+		Fmt("the lowest sun %.0f degrees; %.0f in a hundred under 18", Least, 100.0 * Lows / All) + Fmt(", %.0f at ten as before", 100.0 * Kept / All));
+	Check(LandDay::HourOf(5, 49.0, 7, 0.3, false, 9.5) == 9.5 && LandDay::HourOf(5, 49.0, 7, 0.9, true, 11.0) == 11.0, "a recording's own hour and a closed sky's stay", "");
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2)
@@ -1154,6 +1344,7 @@ int main(int Argc, char** Argv)
 		std::fprintf(stderr, "usage: land_field_test <recording.json> [picture folder]\n");
 		return 2;
 	}
+	CheckDay();
 	std::ifstream In(Argv[1], std::ios::binary);
 	std::stringstream Buf;
 	Buf << In.rdbuf();
@@ -1591,6 +1782,7 @@ int main(int Argc, char** Argv)
 	}
 	CheckSlabs(F, G);
 	CheckTrenches(F, G);
+	CheckRiver(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{
@@ -4745,7 +4937,9 @@ int main(int Argc, char** Argv)
 			Fmt("edge to band %.1f, band to pressed %.1f, lit 95%% %.2f degrees off", Eb, Bp, Pctl(Lit, 0.95)));
 		Check(Over.size() > (bCity ? 300u : 1000u) && Buried < (bCity ? 0.05 : 0.03) && Pctl(Over, 0.95) < 0.12, "a track mark lies on the ground drawn, not under it",
 			Fmt("%.1f%% under, 95%% %.3f m over, %zu points measured", 100.0 * Buried, Pctl(Over, 0.95), Over.size()));
-		Check(((bRegion && CornMid == 0) || (CornMid > 50 && CornMidFlat >= CornMid * 0.98)) && OtherMid > 50 && OtherMidFlat <= OtherMid * 0.03 && UnderFlat >= Under_ * 0.98 && BeyondFlat <= Beyond * 0.03,
+		// (a river of water keeps the corn off its banks, so fewer of these tanks' ways cross any)
+		const int CornLeast = G.WaterSheet().Empty() ? 50 : 20;
+		Check(((bRegion && CornMid == 0) || (CornMid > CornLeast && CornMidFlat >= CornMid * 0.98)) && OtherMid > 50 && OtherMidFlat <= OtherMid * 0.03 && UnderFlat >= Under_ * 0.98 && BeyondFlat <= Beyond * 0.03,
 			"the corn between a tank's tracks lies flat, and only there", Fmt("corn %.0f of %.0f, grass %.0f of %.0f, ", CornMidFlat, CornMid, OtherMidFlat, OtherMid) + Fmt("under %.0f of %.0f, beyond %.0f of ", UnderFlat, Under_, BeyondFlat) + Fmt("%.0f", Beyond));
 		// (on the steppe most of the ground is standing corn, so nearly every piece lays its flattened strip as well: a
 		// little more a frame, still a quarter of a millisecond for forty tanks)

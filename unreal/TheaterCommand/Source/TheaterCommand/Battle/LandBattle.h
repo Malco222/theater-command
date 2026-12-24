@@ -226,6 +226,9 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** The river's water (release 2, "riverwater": LayRiver): the film sky's clouds are turned in it as they turn. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RiverInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
@@ -754,6 +757,9 @@ private:
 	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
 	bool bLongShadows = false;
 	double SunShadeLight = 1.0;
+	/** How much of an evening it is (Battle/LandDay, the row "hours"; 0 by day or without it) and how much of the picture's
+	 * colour the eye's lens keeps then: HideTheTable's, for the lens that is graded after it. */
+	double SunLate = 0.0, SunLateColour = 0.8;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;
@@ -832,7 +838,7 @@ private:
 		// (the wind and the clouds' shadows, 23 November: the sun's light function and shafts as the table had them)
 		TWeakObjectPtr<UMaterialInterface> Function; float FunctionFade = 0.0f, FunctionDisabled = 0.0f; bool bShaftBloom = false, bShaftOcclusion = false; float BloomScale = 0.0f, BloomThreshold = 0.0f, ShaftDark = 0.0f; FColor BloomTint = FColor::White; };
 	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour; bool bLowerBlack = true; FLinearColor Lower = FLinearColor::Black; };
-	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; };
+	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; FLinearColor Toward = FLinearColor::Black; float TowardTight = 4.0f, TowardStart = 10000.0f; };
 	TArray<FKeptLamp> KeptLamps;
 	TArray<FKeptSky> KeptSkies;
 	TArray<FKeptHaze> KeptHazes;
@@ -927,7 +933,8 @@ private:
 	 * Or by a crew at work, wherever it is then ("mg", "mortar", "atgun", "gun", or "lmg" for a rifle section's own gunner,
 	 * and "-att" or "-def" behind it for one side's alone, for the first word: <what>/<battle s>/
 	 * <seconds>[/<metres from her>[/<up>[/<degrees to the right of the way she points>[/<fov>]]]], a 0 for any of the three
-	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one.
+	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one. "drive" and "march" the same way: by a
+	 * vehicle or a rifle section on the move over sloping ground, square off its way, and the eye turns with it.
 	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
 	struct FPlacedEye
 	{
@@ -936,6 +943,8 @@ private:
 		FString By;
 		double Far = 0.0, Turn = 0.0, Waited = 0.0;
 		bool bFound = false;
+		/** The track the eye turns with ("drive", "march"), -1 none. */
+		int32 With = -1;
 	};
 	TArray<FPlacedEye> PlacedEyes;
 	int32 PlacedEyeNow = -1, PlacedStills = 0;
@@ -1292,6 +1301,8 @@ private:
 	void LaySky();
 	/** The film sky in place of its puffs (the trial "filmsky"); false when it cannot be hung. */
 	bool LayFilmSky();
+	/** The river's water (the trial "riverwater"), once the day's lamps and sky are known. */
+	void LayRiver();
 	void DrawSky();
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */
@@ -1361,6 +1372,28 @@ private:
 	TArray<TObjectPtr<UProceduralMeshComponent>> WarmSheets;
 	UPROPERTY()
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> WarmCopies;
+	/**
+	 * tc.Speed.WarmTell (a measurement's tool, off as it comes; LandBattleTell.cpp, where the why and the how stand).
+	 * The kinds of mesh and paint the Mac draws for the first time after the battle's opening, named in the log as
+	 * they come, so that a freeze the frame recorder shows in the fight has the names of what was new there.
+	 * BeginWarmTell, as a battle opens: what an earlier one on this actor left. WarmTell, each frame after WarmField:
+	 * on its first frame the switch is read; through the opening the kinds are only counted (the shelf's own sheets
+	 * among them), and from then on, twice a second, each kind drawn for the first time has its line. WarmStill, from
+	 * WarmField while the shelf hangs (the switch at 2): one still of the picture with the shelf round the eye.
+	 */
+	void BeginWarmTell();
+	void WarmTell();
+	void WarmStill();
+	/** The switch as the battle's first frame read it: -1 not read yet. */
+	int32 WarmTelling = -1;
+	int32 WarmTellFrames = 0, WarmTold = 0;
+	/** The first frame by the processor's clock, the next look by it, and the first frame by the world's clock (the
+	 * renderer's stamps on a part are the world's seconds). */
+	double WarmTellBegan = -1.0, WarmTellNext = 0.0, WarmTellSince = 0.0;
+	bool bWarmTellOpening = true, bWarmStillTaken = false;
+	/** The kinds (a part's class, a paint, its shadow and its custom depth, hashed to one number) on the field
+	 * through the opening, drawn at all so far, and drawn in the picture so far. */
+	TSet<uint64> WarmThere, WarmDrawn, WarmSeen;
 	/** A fall's standing copy put away and its own copy set up, falling from now. */
 	void RaiseFelled(int32 Which);
 	/** The shadow of a thing of this mesh that stood here is drawn again without it (tc.Speed.KeepShade). */

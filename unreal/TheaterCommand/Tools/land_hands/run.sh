@@ -14,7 +14,7 @@ OUT="${LAND_HANDS_OUT:-${TMPDIR:-/tmp}/land_hands}"
 mkdir -p "$OUT"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
 STRICT="-Wconversion -Wno-sign-conversion"
-FIELD="LandField LandHouse LandTree LandGrass LandTrench LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
+FIELD="LandField LandHouse LandTree LandGrass LandTrench LandRiver LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
 SOURCES="LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun $FIELD"
 # (each file its own compiler, four side by side; only what changed)
 build() {

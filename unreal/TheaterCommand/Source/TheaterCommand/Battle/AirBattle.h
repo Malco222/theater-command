@@ -27,7 +27,7 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
-namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Thing; }
+namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Ship; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
@@ -189,6 +189,9 @@ public:
 	/** LOCK ON: flying with the leader of the squadron in hand (else the one followed or ridden, else his first); again,
 	 * let go. Needs the row flyLockOn. */
 	void LockSquadron();
+	/** The words under a pointer that rests on a ship: what she is, and that a click stays with her (none: no ship there, or
+	 * the camera is not free to go to her). */
+	FString ShipHint(const FVector2D& Pixel) const;
 	/** A right click on the map of the sky: attack the enemy's squadron Target, or patrol at the board's place. */
 	void OrderOnBoard(double X, double Y, int32 Target);
 	/** Where the eye is over the board (metres) and which way it looks (degrees, 0 north, clockwise). */
@@ -1445,8 +1448,14 @@ private:
 	int32 TagBoxUnder(const FVector2D& Pixel) const;
 	/** The aircraft drawn under the pixel, flying and shown (AirDesk::PlaneAt on each one's spot): its key, -1 none. */
 	int32 PlaneUnder(const FVector2D& Pixel) const;
-	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip. */
+	/** (AIR-SCENE.md item 158) The ship under the pixel, by her lock's key (AirShipStay::KeyOf), -1 none. */
+	int32 ShipUnder(const FVector2D& Pixel) const;
+	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip.
+	 * A ship's key: the eye goes to her and round her (AimShip). */
 	void LockOn(int32 Key);
+	/** AimLock's for a ship: her frame, and the first look at her (heading, height and distance: AirShipStay::ViewOf). */
+	bool AimShip(double Real);
+	void WantShip(const AirShow::Ship& Her);
 	/** Let go of the aircraft flown with: the eye glides back into the strategy view (LockGlide), on its squadron with
 	 * the follow's row on. Why, for the log. */
 	void LockLetGo(const TCHAR* Why);

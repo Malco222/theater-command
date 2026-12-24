@@ -483,6 +483,8 @@ export interface Build {
   vetLost?: [number, number];
   /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
   line?: number;
+  /** (Release 2, arsenal.ts harbourSite, behind the switch 'Quick building') A shipyard ordered where there was no harbour: one is built with it. */
+  harbour?: boolean;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;

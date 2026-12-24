@@ -171,7 +171,7 @@ export function readable(g: Game, a: Ambition): boolean {
  * ground lies on, and whether the odds a claim needs are there. Ground across the sea has no front to weigh: it is
  * weakly held when few stand on it.
  */
-function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fronts>[number] | undefined; good: boolean } {
+function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fronts>[number] | undefined; good: boolean; stand: number } {
   // (Anything goes has no script, noscript.ts: a demand for ground of the player's is weighed by the troops that stand
   // on that frontier, not by the claimant's fogged count of them, which moves a quarter up or down by the month's draw.
   // The playtest of 24 December 2026, Bolivia: with the divisions brought that held Argentina off for three months it
@@ -186,8 +186,10 @@ function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fro
   const standing = (r: Region): number => (eye
     ? reckonSeen(g, eye, r, (u) => u.nat === a.on).reduce((s, x) => s + x.divs, 0) + (eye.sight[r.id] === SIGHT.none ? unseenAt(g, eye, a.on, r.id) : 0)
     : r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0));
-  const thin = !keepsWatch(g, a.on) && held.every((r) => standing(r) <= C.thin);
-  return { f, good: f ? f.near >= C.odds * watchOdds(g, a.on) : thin };
+  // (The most that stand on any one province of it: what a claim with no front goes by.)
+  const stand = Math.max(0, ...held.map(standing));
+  const thin = !keepsWatch(g, a.on) && stand <= C.thin;
+  return { f, good: f ? f.near >= C.odds * watchOdds(g, a.on) : thin, stand };
 }
 
 /**
@@ -208,12 +210,16 @@ function anotherOnPlayer(g: Game, a: Ambition): boolean {
  * where his is none): the neighbour that demands his land is about his size (the owner's pick of 24 December 2026), and
  * sandclaims.ts claimOnPlayer sends him no other. (The playtester's seats that day, Finland: the Soviet Union pressed a
  * claim to Kuopio in month 5 and the country was gone in month 14.) And any claim in the campaign's first 'year' months,
- * in the campaigns whose seed deals him no neighbour ('share'): there nobody comes for him that year.
+ * in the campaigns whose seed deals him no neighbour ('share'): there nobody comes for him that year. And one for his
+ * capital, in any year.
  */
 function notOnPlayer(g: Game, a: Ambition): boolean {
   if (!g.human || a.on !== g.human) return false;
   const P = SANDBOX.claims.player, great = majorsOf(g);
   if (mapStrength(g, a.nat) * P.even > mapStrength(g, a.on) || (great.includes(a.nat) && !great.includes(a.on))) return true;
+  // (Nor one for his capital: what a neighbour demands of him is a border province. The playtester's first years of 24
+  // December 2026: Lithuania and Luxembourg, of one province each, were asked for it, and with it for all they have.)
+  if (groundOf(g, a).some((r) => r.cap && r.owner === a.on)) return true;
   return P.share > 0 && g.turn < P.year && scriptDraw(g, 'onplayer') >= P.share;
 }
 
@@ -225,21 +231,34 @@ export interface ClaimGuard {
   more: number; watched: number;
   /** True where he could keep a border watch and keeps none. */
   watch: boolean;
+  /**
+   * Where no front is weighed (a colony or an island the claimant's own army does not stand against): the divisions of
+   * his that stand on the ground, and the most that may stand there for it to go all the same. 'near' and 'want' are
+   * nought then.
+   */
+  apart?: { stand: number; most: number };
 }
 
 /**
  * (Anything goes has no script, noscript.ts.) What would hold a neighbour off that claims ground of the player's: the
  * odds its staff counts on the front the ground lies on against the odds a claim needs, and the divisions that would
  * make up the difference with a little to spare ('spare' of the odds it wants), as both armies stand today. A division
- * is counted as one of the weakest of his own field corps, on the claimed ground, so that any he brings will do. Null
- * where no front is weighed (ground across the sea). (The playtester's Bolivia of 24 December 2026: guarding the border works if enough is brought, and
- * the game never said how much. War with 6 divisions at Tarija, none with 9, or with 6 and a watch.)
+ * is counted as one of the weakest of his own field corps, on the claimed ground, so that any he brings will do.
+ * (The playtester's Bolivia of 24 December 2026: guarding the border works if enough is brought, and the game never said
+ * how much. War with 6 divisions at Tarija, none with 9, or with 6 and a watch.)
+ * Where no front is weighed, a colony or an island, the claimant goes by the troops on the ground alone (weigh: no more
+ * than 'thin' divisions on any province of it, and no border watch), so the count is of divisions there, and a watch
+ * alone holds it off. (The playtester's Portugal of that day: "Belgium demands Luso ... It weighs the troops you keep
+ * at Luso", no number, the watch not named, and war in month 6.)
  */
 export function claimGuard(g: Game, a: Ambition): ClaimGuard | null {
   const held = stillHeld(g, a);
   if (!held.length) return null;
-  const { f } = weigh(g, a, held);
-  if (!f) return null;
+  const { f, stand } = weigh(g, a, held);
+  if (!f) {
+    const kept = keepsWatch(g, a.on);
+    return { near: 0, want: 0, more: kept ? 0 : Math.max(0, Math.floor(C.thin - stand) + 1), watched: 0, watch: !kept && whyNoWatch(g, a.on) === null, apart: { stand, most: C.thin } };
+  }
   const at = held[0], field = g.corps.filter((c) => c.nat === a.on && !c.dead && c.kind !== 'fort' && c.divs > 0);
   const own = field.length ? Math.min(...field.map((c) => (corpsBase(g, c) * KIND[c.kind].def) / c.divs)) : genericDiv(g, a.on) * KIND.inf.def;
   // (The claimant's staff takes off the defence what its lead in the air is worth, staff.ts fronts: so does this count.)
@@ -455,7 +474,9 @@ export function claimsMonth(g: Game): void {
       // on, and he reads what holds it off. The playtester's 57 first years of 24 December 2026: a third of the claims
       // due on the player were never seen by him.)
       g.flags[`amb:ask:${a.id}`] = g.turn;
-      warning(g, 'A neighbour demands your ground', `${n.name} demands ${a.name} of you. ${cap(a.why)}. It does not march while that frontier is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf(g, a)[0]?.id, a.nat);
+      // (Ground no front reaches, a colony or an island, is no frontier: it is named.)
+      const where = weigh(g, a, stillHeld(g, a)).f ? 'that frontier' : a.name;
+      warning(g, 'A neighbour demands your ground', `${n.name} demands ${a.name} of you. ${cap(a.why)}. It does not march while ${where} is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf(g, a)[0]?.id, a.nat);
     }
   }
   if (live) g.flags['hist:live'] = 1; else delete g.flags['hist:live'];

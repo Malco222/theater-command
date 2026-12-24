@@ -65,7 +65,7 @@ static const FRaiseLook& RaiseLook()
 static int32 RaiseSign(const FString& Kind)
 {
 	static const TMap<FString, int32> Signs = {
-		{ TEXT("works"), 41 }, { TEXT("tech"), 42 }, { TEXT("yard"), 43 }, { TEXT("town"), 31 }, { TEXT("line"), 11 }, { TEXT("men"), 18 }, { TEXT("money"), 12 },
+		{ TEXT("works"), 41 }, { TEXT("tech"), 42 }, { TEXT("yard"), 43 }, { TEXT("town"), 31 }, { TEXT("line"), 11 }, { TEXT("men"), 18 }, { TEXT("money"), 12 }, { TEXT("rifles"), 52 },
 		{ TEXT("friend"), 3 }, { TEXT("field"), 46 }, { TEXT("limit"), 10 }, { TEXT("other"), 10 },
 		{ TEXT("break"), 48 }, { TEXT("hold"), 47 }, { TEXT("sky"), 46 }, { TEXT("sea"), 49 }, { TEXT("shore"), 50 },
 		{ TEXT("foot"), 18 }, { TEXT("slip"), 43 }, { TEXT("new"), 41 } };
@@ -108,6 +108,12 @@ static FString RaiseModel(const FString& Tag, const FString& Id)
 static FString RaiseTurns(int32 Count)
 {
 	return Count == 1 ? FString(TEXT("1 turn")) : FString::Printf(TEXT("%d turns"), Count);
+}
+
+/** What a unit costs: money, or for China's corps rifles from its store ("21,300 rifles"). */
+static FString RaisePrice(const FRaiseUnit& Unit)
+{
+	return Unit.Pays.IsEmpty() ? Cash(Unit.Cost) : Unit.Pays;
 }
 
 /** A unit's picture at a size, the larger one of the studio's two so that it is sharp on the Mac's screen; dimmed while the unit is out of reach. */
@@ -259,7 +265,9 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 	// (The price and the turns stand in words and never touch: on the Mac of 24 December the hourglass between them lay
 	// on the price's last figure, and on Greece's eight narrow cards on the whole of it. One size for all cards of a row.)
 	const float Letters = Room < 104.0f ? 10.0f : 11.0f;
-	const FString Price = Cash(Unit.Cost), Turns = RaiseTurns(Unit.Turns);
+	const FString Price = RaisePrice(Unit), Turns = RaiseTurns(Unit.Turns);
+	const FSlateFontInfo PriceFace = Serif(TEXT("Bold"), Letters);
+	const FLinearColor PriceInk = bPoor ? Amber : bLocked ? Brass : BrightBrass;
 
 	TSharedRef<SWidget> CornerPiece = SNullWidget::NullWidget;
 	if (bReady)
@@ -267,7 +275,7 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 		TSharedRef<SWidget> Plus = SNew(SBox).WidthOverride(24.0f).HeightOverride(24.0f)
 			[
 				SNew(SButton).ButtonStyle(&Look.Plus).ContentPadding(FMargin(0.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
-				.ToolTipText(FText::FromString(FString::Printf(TEXT("Order one now: %s, %s, built in %s, ready %s."), *Unit.Name, *Cash(Unit.Cost), *Unit.Where, *Unit.Ready)))
+				.ToolTipText(FText::FromString(FString::Printf(TEXT("Order one now: %s, %s, built in %s, ready %s."), *Unit.Name, *RaisePrice(Unit), *Unit.Where, *Unit.Ready)))
 				.OnClicked_Lambda([this, Key]() { if (Controller.IsValid()) { Controller->OrderRaise(Key, 1); } return FReply::Handled(); })
 				[
 					SNew(SLineIcon).Kind(51).Size(14.0f).Weight(2.2f).Ink(OnBrass)
@@ -296,10 +304,11 @@ TSharedRef<SWidget> RaiseCard(const FRaiseUnit& Unit, const FString& Tag, const 
 			SNew(SBox).HeightOverride(18.0f)
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SLineIcon).Kind(12).Size(Letters + 1.0f).Weight(1.3f).Ink(bPoor ? Amber : Brass)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SLineIcon).Kind(Unit.Pays.IsEmpty() ? 12 : 52).Size(Letters + 1.0f).Weight(1.3f).Ink(bPoor ? Amber : Brass)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3.0f, 0.0f, 0.0f, 0.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(Price)).Font(Serif(TEXT("Bold"), Letters)).ColorAndOpacity(bPoor ? Amber : bLocked ? Brass : BrightBrass)
+					// (rifles, beside their own sign, stand as the bare figure: the word would not fit beside the turns)
+					SNew(STextBlock).Text(FText::FromString(Unit.Pays.IsEmpty() ? Price : Price.Left(Price.Find(TEXT(" "))))).Font(PriceFace).ColorAndOpacity(PriceInk)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
 				[
@@ -484,11 +493,11 @@ TSharedRef<SWidget> RaiseDetail(const FRaiseScreen& Screen, const FRaiseUnit& Un
 		for (int32 Count = 1; Count <= FMath::Clamp(Unit.Most, 1, 3); ++Count)
 		{
 			TSharedRef<SWidget> Press = SNew(SButton).ButtonStyle(Count == 1 ? &Town.Build : &Town.Seg).ContentPadding(FMargin(Count == 1 ? 10.0f : 12.0f, 9.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
-				.ToolTipText(FText::FromString(Count == 1 ? FString::Printf(TEXT("%s, taken from the treasury now."), *Cash(Unit.Cost)) : FString::Printf(TEXT("%d of them for %s, each in a free place of its own."), Count, *Cash(Unit.Cost * Count))))
+				.ToolTipText(FText::FromString(!Unit.Pays.IsEmpty() ? FString::Printf(TEXT("%s for each, taken from the store of rifles now."), *Unit.Pays) : Count == 1 ? FString::Printf(TEXT("%s, taken from the treasury now."), *Cash(Unit.Cost)) : FString::Printf(TEXT("%d of them for %s, each in a free place of its own."), Count, *Cash(Unit.Cost * Count))))
 				.OnClicked_Lambda([this, Key, Count]() { if (Controller.IsValid()) { Controller->OrderRaise(Key, Count); } return FReply::Handled(); })
 				[
 					Count == 1
-						? RaiseFit(FString::Printf(TEXT("BUILD  \u00B7  %s"), *Cash(Unit.Cost)), Font(TEXT("Bold"), 12, 160), OnBrass)
+						? RaiseFit(FString::Printf(TEXT("BUILD  \u00B7  %s"), *RaisePrice(Unit)), Font(TEXT("Bold"), 12, 160), OnBrass)
 						: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("\u00D7%d"), Count))).Font(Font(TEXT("Bold"), 12, 60)).ColorAndOpacity(Cream))
 				];
 			if (Count == 1)

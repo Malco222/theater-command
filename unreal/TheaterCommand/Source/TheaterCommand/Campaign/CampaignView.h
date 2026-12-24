@@ -1023,7 +1023,7 @@ struct FHomeDesk
 /** One thing a unit needs, met or not, and what one press does about it where it is missing. */
 struct FRaiseNeed
 {
-	FString Kind; // its sign: works, yard, town, line, tech, men, money, friend, field, limit, other
+	FString Kind; // its sign: works, yard, town, line, tech, men, money, rifles, friend, field, limit, other
 	FString Text, Tail; // "1 factory", "Berlin has 4"
 	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
 	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
@@ -1039,6 +1039,7 @@ struct FRaiseUnit
 	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
 	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
 	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	FString Pays; // "21,300 rifles", where that is the price and not money (China's corps); empty everywhere else
 	int32 Away = 0; // turns until the first could stand, with every missing need begun today
 	int32 Most = 0; // how many could be ordered at once now
 	int32 Save = 0; // turns of saving to its price: 0 where the treasury holds it, -1 where the treasury does not grow
@@ -2074,6 +2075,36 @@ struct FScrambleOffer
 	bool bDemo = false;
 };
 
+/** One side of the card below: whose ships ("German"), its fleets as said ("the Home Fleet"), and its ships in a line ("2 battleships, 1 aircraft carrier and 8 destroyers"). */
+struct FSeaOfferSide
+{
+	FString Nation;
+	FString Adjective;
+	FString Name;
+	FString Ships;
+};
+
+/**
+ * (Release 2, the row seacommand; Battle/SEA-LIVE.md.) The month stopped where a fleet of his meets the enemy: the rules'
+ * "sea" object (Rules/sea-offer.ts), carried by TC.endMonth's answer in place of the month's. The action's key, which is
+ * all that is needed to answer it; and the card's own words and figures: its title and date, the zone of the sea it is in,
+ * who has met whom and where, the two sides, his staff's chance (0 to 1) and what they say of it.
+ */
+struct FSeaOffer
+{
+	bool bValid = false;
+	FString Key;
+	FString Title;
+	FString Date;
+	int32 Zone = INDEX_NONE;
+	FString ZoneName;
+	FString Words;
+	FSeaOfferSide Mine;
+	FSeaOfferSide Theirs;
+	float Chance = 0.5f;
+	FString Staff;
+};
+
 struct FMonthResult
 {
 	TArray<FMonthStep> Steps;
@@ -2087,6 +2118,7 @@ struct FMonthResult
 	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
 	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
+	FSeaOffer Sea; // (release 2, the row seacommand) set when the month stopped where his fleet meets the enemy: the whole month waits on it
 };
 
 /** One way into a campaign: a nation to lead (or nobody, to watch), with a line about what lies ahead. */
