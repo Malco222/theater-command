@@ -214,7 +214,7 @@ import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
-import { attackHalf, attacksRow, strike, type Struck } from './moves-attacks';
+import { attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
@@ -15551,6 +15551,7 @@ function r2Ship(ids: string[]) {
   if (!annexAsksOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:annexasksrule']; // (annexasks.ts, the same)
   if (!staffSpendsOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:staffspendsrule']; // (staffspends.ts, the same)
   aimsTend(s);
+  if (took > 0) forgetOpened(); // (the attacks worth making were read on odds without these switches)
   return took > 0 ? view() : null;
 }
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).r2Ship = r2Ship;

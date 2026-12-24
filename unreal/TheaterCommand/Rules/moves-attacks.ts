@@ -112,6 +112,8 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
 
 /** The sure attacks as his month opened, kept for the chief's row: the list is drawn after every order, and the front is read once. */
 let opened: { s: Game; turn: number; list: GoodAttack[] } | null = null;
+/** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
+export const forgetOpened = (): void => { opened = null; };
 
 /**
  * The chief's row while an attack of SURE or better that stood on the page as his month opened can still be ordered as it

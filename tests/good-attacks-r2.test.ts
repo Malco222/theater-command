@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { atWar, computeSupply, hostileUnits } from '../src/campaign/game';
+import { addCorps, atWar, computeSupply, hostileUnits } from '../src/campaign/game';
 import { SURE, SURE_LOW, attacksNow, readAgain, type GoodAttack } from '../src/campaign/goodattacks';
 import { leftEmpty } from '../src/campaign/leftempty';
 import { FAIR } from '../src/campaign/openground';
@@ -13,6 +13,7 @@ import { loadGame, saveGame } from '../src/campaign/save';
 import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { attacksRow, forgetOpened } from '../unreal/TheaterCommand/Rules/moves-attacks';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
@@ -164,6 +165,19 @@ describe("the chief's list", () => {
     expect(t.tip).toContain('70% or better');
     expect(sure.length).toBeGreaterThan(0);
     expect(row(act('strike:all'))).toBeUndefined();
+  });
+
+  it('keeps to the month as it opened, until the war\'s switches are set: then the front is read again', () => {
+    const g = open(SOV), vologda = g.regions.find((r) => r.name === 'Vologda')!;
+    const said = (): string => attacksRow(g, true)!.tip;
+    expect(said()).toContain('Viipuri, Vologda, Uman');
+    for (let i = 0; i < 4; i++) addCorps(g, 'GER', `Test wall ${i}`, 'inf', 3, vologda.name, {});
+    computeSupply(g);
+    expect(attacksNow(g).some((x) => x.at === vologda.id && x.sure)).toBe(false);
+    expect(said()).toContain('Vologda');
+    forgetOpened();
+    expect(said()).not.toContain('Vologda');
+    expect(attacksRow(g, false)).toBeNull();
   });
 
   it('is silent where no attack is safe', () => {
