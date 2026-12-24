@@ -130,7 +130,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -176,7 +176,7 @@ import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, townName } from '../../../src/campaign/towns';
-import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
+import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
@@ -3562,16 +3562,35 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
+    // (those whose march would be kept, for what the place has room for: below)
+    const keptOf: Corps[] = p.ok && !p.now ? [lead] : [];
     if (p.ok && !p.now && cs.length > 1) {
-      for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) months = Math.max(months, q.months); }
+      for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) { months = Math.max(months, q.months); keptOf.push(c); } }
       const all = cs.every((c) => c.ap <= 0);
       // (One voice after a press) named as the order's own sentence will name them: the army, or so many corps of it
       const { who, many } = whoOf(cs, army, armyIds);
       line = all ? `${leading(who)} ${many ? 'march' : 'marches'} here from next month, ${inMonths(months)}.`
         : `${leading(who)} ${many ? 'march' : 'marches'} here over ${inMonths(months)}, going on by ${many ? 'themselves' : 'itself'} as each month opens.`;
     }
+    // (The playtest of 24 December 2026.) Before the order, where the place cannot hold all whose march would be kept.
+    if (keptOf.length) { try { const crowd = roomLine(s, keptOf, to); if (crowd) line = `${line} ${crowd}`; } catch { /* the march's own line stands */ } }
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
+}
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026: one order sent 33 corps to Warsaw, a province holds five, and
+ * nothing said so before or after the order.) For corps whose march to a place would be kept: where the place has not
+ * room for them all as things stand, how many it has room for and what the others will do; '' where they all fit.
+ */
+function roomLine(s: Game, cs: Corps[], to: number): string {
+  const going = cs.filter((c) => c.reg !== to);
+  const fit = roomAtGoal(s, to, going);
+  if (!going.length || fit >= going.length) return '';
+  const place = placeName(s.regions[to].name, true);
+  if (going.length === 1) return `${place} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
+  return fit === 0 ? `${place} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`
+    : `${place} has room for ${fit} of these ${going.length} corps as things stand: the others will end their march as near to it as there is room.`;
 }
 
 /** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */
@@ -3728,10 +3747,12 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
       : `${leading(who)} will march to ${place} from next month, ${inMonths(keptMonths)}. Any other order ends the march.`;
     note = note ? `${said} ${note}` : said;
     // (The playtest, 22 December 2026: corps ordered to a province that already held all it has room for were told
-    // "about 2 months more", and halted on the road.) Said with the order, while he can still make room.
-    let full = false;
-    try { full = kept.some((c) => !hasRoom(s, s.regions[to], c)); } catch { full = false; }
-    if (full) note = `${note} ${placeName(place, true)} is full as things stand: the march will halt short of it unless a corps there moves on.`;
+    // "about 2 months more", and halted on the road. The playtest of 24 December: 33 corps sent to Warsaw, which holds
+    // five.) Said with the order, while he can still send some of them elsewhere: how many of them the place has room
+    // for, and where the others will end their march (marches.ts: the nearest ground to it that has room).
+    let crowd = '';
+    try { crowd = roomLine(s, kept, to); } catch { crowd = ''; }
+    if (crowd) note = `${note} ${crowd}`;
   }
   // (Rules 84.2.5; ruling 211(a).) His order has left only guns round a town he was besieging: the rules' line, as the infantry leave.
   for (const r of from) {
@@ -4738,9 +4759,11 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       const out = advanceMarches(s);
-      marched = out.ended;
-      const said = [out.went.length ? `${out.went.length === 1 ? 'One of your corps is' : `${out.went.length} of your corps are`} on the march.` : '', ...out.ended.slice(0, 2).map((x) => x.note)].filter(Boolean).join(' ');
-      if (said) steps.push({ nat: s.human, note: said, taken: [], battles: [], focus: [...out.ended.map((x) => x.region), ...out.went].slice(0, 6), mine: false, moved: true, view: view(true) });
+      // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
+      // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
+      marched = out.told;
+      const said = [out.went.length ? `${out.went.length === 1 ? 'One of your corps is' : `${out.went.length} of your corps are`} on the march.` : '', ...out.told.slice(0, 2).map((x) => x.note)].filter(Boolean).join(' ');
+      if (said) steps.push({ nat: s.human, note: said, taken: [], battles: [], focus: [...new Set([...out.told.map((x) => x.region), ...out.went])].slice(0, 6), mine: false, moved: true, view: view(true) });
     }
   }
   // Fights at sea that no nation's own move accounts for (they are settled as a month opens): shown last.
@@ -6372,6 +6395,57 @@ function wokenRow(s: Game): TodoRow | null {
   };
 }
 
+/** (The rear row.) A corps this many provinces or more from enemy ground, by friendly land, stands far from the front. */
+const REAR_FAR = 4;
+/** The row stands once this many of his corps are idle that far back, and they are this share of his fighting corps in the field. */
+const REAR_CORPS = 5, REAR_SHARE = 1 / 3;
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026: in August 1941 31 of Germany's 60 corps stood in Germany and
+ * Bohemia, months from the front, and nothing on the screen said so.) The row of the chief's list for his corps that
+ * stand far from the fighting with nothing to do: his own fighting corps in the field (no forts, no engineers, none
+ * put into a town), four provinces or more by friendly land from any ground of a country he is at war with, with no
+ * march ordered, no work and no order to hold their line. Two kinds are not counted. Corps with no friendly land
+ * between them and the front (over the sea, or cut off): no march could take them there. And corps on a frontier,
+ * beside the ground of any country that is not his ally: an army that watches a neutral's border is posted, not
+ * idle (France's on the Belgian border and the Alps in 1939). It stands only where his army touches the enemy
+ * somewhere by land (with no front there is nowhere to send them), and only once they are five corps and a third of
+ * his field army: a country that keeps a few garrisons at home is not nagged. A standing job (`cls`): left as it is
+ * for three months it folds away with the others, and it is news again when a quarter more stand idle. A press takes
+ * the largest group in hand. It reads the game and orders nothing.
+ */
+function rearRow(s: Game, me: Nation): TodoRow | null {
+  if (!me.atWar.some((id) => s.nations[id]?.alive)) return null;
+  // How far each friendly province lies from enemy-held ground, going by friendly land only: 1 beside it (the front),
+  // and so on back. Ground no friendly land joins to the front has no number.
+  const far = new Map<number, number>();
+  let ring: number[] = [];
+  for (const r of s.regions) if (r.ctrl && r.ctrl !== me.id && atWar(s, me.id, r.ctrl)) { far.set(r.id, 0); ring.push(r.id); }
+  for (let d = 1; ring.length; d++) {
+    const next: number[] = [];
+    for (const a of ring) for (const j of s.regions[a].nb) {
+      const r = s.regions[j];
+      if (far.has(j) || !r || !(r.ctrl === me.id || allied(s, me.id, r.ctrl))) continue;
+      far.set(j, d); next.push(j);
+    }
+    ring = next;
+  }
+  const field = s.corps.filter((c) => !c.dead && c.nat === me.id && c.kind !== 'fort' && c.kind !== 'eng' && c.town === undefined);
+  if (!field.some((c) => far.get(c.reg) === 1)) return null;
+  const frontier = (reg: number): boolean => s.regions[reg].nb.some((j) => { const o = s.regions[j]?.ctrl; return !!o && o !== me.id && !allied(s, me.id, o); });
+  const idle = field.filter((c) => (far.get(c.reg) ?? 0) >= REAR_FAR && !frontier(c.reg) && canOrder(s, c) && !c.job && marchOf(s, c) < 0 && !holdsLine(s, c));
+  if (idle.length < REAR_CORPS || idle.length < field.length * REAR_SHARE) return null;
+  const at = new Map<number, number>();
+  for (const c of idle) at.set(c.reg, (at.get(c.reg) ?? 0) + 1);
+  const places = [...at.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const named = places.slice(0, 3).map(([reg, n]) => `${n} ${inOrAt(s.regions[reg])}`), rest = places.slice(3).reduce((n, x) => n + x[1], 0);
+  const n = idle.length;
+  return {
+    k: `siege:${places[0][0]}`, t: `${n} CORPS STAND FAR FROM THE FRONT`, cls: 'rear', n, said: `${n} corps stand far from the front`,
+    tip: `${n} of your ${field.length} fighting corps in the field stand ${inWords(REAR_FAR)} provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: ${listNames(rest ? [...named, `${rest} elsewhere`] : named)}. A press takes the largest group in hand. Right-click ground near the front and it marches there, going on by itself as each month opens.${holdOrderOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
+  };
+}
+
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const roads = openRoads(s, me);
@@ -6490,6 +6564,8 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
+  // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
+  try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
