@@ -28,6 +28,7 @@
 #include "ProceduralMeshComponent.h"
 #include "RenderTimer.h"
 #include "RHI.h"
+#include "RHIStats.h" // (GNumDrawCallsRHI, GNumPrimitivesDrawnRHI: what the chip was sent a frame, the speed log's own line)
 #include "UObject/UObjectGlobals.h" // (FCoreUObjectDelegates: the engine's clearing out of what is no longer used)
 #include "UObject/UObjectIterator.h"
 #include <atomic>
@@ -382,6 +383,7 @@ namespace
 	double WindowWorst = 0.0;
 	double WindowGame = 0.0, WindowDraw = 0.0, WindowChip = 0.0;
 	double WindowRHI = 0.0; // (the RHI thread's, where there is one: none, and its work is the draw thread's)
+	double WindowSent = 0.0, WindowSentTriangles = 0.0; // (draw calls and triangles sent to the chip, the engine's own count of the last frame it has read)
 	double WindowIdle = 0.0, WindowOverslept = 0.0; // (ms the engine waited to keep to a cap, and by how much its waits overran what it asked)
 	int32 WindowInFront = 0; // (frames in which the game's window was the one in front)
 	int32 CapInForce = 0; // (tc.Speed.FrameCap: what this file last put in force: 0 nothing, N frames a second, -1 the screen's refresh)
@@ -2399,7 +2401,7 @@ namespace TheaterSpeed
 				Slot = FSlot{ Slot.Name };
 			}
 			RulesTallies().Reset();
-			WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = 0.0;
+			WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = WindowSent = WindowSentTriangles = 0.0;
 			WindowFrames = WindowSlow = WindowSlowBeside = 0;
 			WindowIdle = WindowOverslept = 0.0;
 			WindowInFront = 0;
@@ -2551,6 +2553,9 @@ namespace TheaterSpeed
 		WindowDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 		WindowRHI += FPlatformTime::ToMilliseconds(GRHIThreadTime);
 		WindowChip += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		// (plain numbers the draw thread writes once a frame; read here a frame or two late, which a five seconds' mean does not see)
+		WindowSent += GNumDrawCallsRHI[0];
+		WindowSentTriangles += GNumPrimitivesDrawnRHI[0];
 		{
 			// (the engine's own wait to keep to a cap, in the frame just ended, and by how much the system's sleep overran it)
 			const double Idle = FApp::GetIdleTime();
@@ -2573,6 +2578,14 @@ namespace TheaterSpeed
 		// its own, or the RHI's too? With no RHI thread, the RHI's work is done on the draw thread and counted there.)
 		UE_LOG(LogTheater, Display, TEXT("Speed: RHI thread %.1f ms a frame%s"), WindowRHI / Frames,
 			GRHIThreadTime == 0 && WindowRHI <= 0.0 ? TEXT(" (none: its work is in the draw thread's time)") : TEXT(""));
+		// (Speed, 24 December 2026: how much the chip was sent, a line of its own. The film's close shots held the draw and RHI
+		// threads as long as the chip (draw 32 ms, RHI 12, chip 33 at 30 frames a second), where the general's high view does
+		// not: a frame of many separate parts is held by their number, not by its pixels, and only this count tells the two
+		// apart in a log. The engine's own count of the last frame it has read, every pass together, shadows too.)
+		if (WindowSent > 0.0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: sent to the graphics chip a frame: %.0f draw calls, %.0f thousand triangles"), WindowSent / Frames, WindowSentTriangles / Frames / 1000.0);
+		}
 		{
 			// (The machine's line, a line of its own as the RHI thread's is: see ReadMachine. Nothing where neither is told.)
 			const FMachineReading Machine = ReadMachine();
@@ -2674,7 +2687,7 @@ namespace TheaterSpeed
 			Slot = FSlot{ Slot.Name };
 		}
 		RulesTallies().Reset();
-		WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = 0.0;
+		WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = WindowSent = WindowSentTriangles = 0.0;
 		WindowFrames = WindowSlow = WindowSlowBeside = 0;
 		WindowIdle = WindowOverslept = 0.0;
 		WindowInFront = 0;
