@@ -1882,6 +1882,21 @@ bool ALandBattle::Open()
 	S.TeamGuns.clear();
 	S.TeamGunOf.clear();
 	S.TeamFilesBad.clear();
+	S.TeamPlans.clear();
+	S.TeamPlanned.clear();
+	S.CrewGuns.clear();
+	S.CrewGunsSeen = 0;
+	for (const TObjectPtr<UInstancedStaticMeshComponent>& Old : RoundCopies)
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	RoundCopies.Reset();
+	RoundPlaces[0].Reset();
+	RoundPlaces[1].Reset();
+	bRoundsTried = false;
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the support teams' machine guns and mortars %s"), S.bTeamGuns ? TEXT("ON (-TheaterLandTrial=teamguns, release 2)") : TEXT("off"));
 
 	// The men (LandMen) and the tanks (LandKit), each reading the recording for itself.
@@ -4098,6 +4113,16 @@ void ALandBattle::MakeMen()
 	if (bWornMen)
 	{
 		Crowd->SetWearMix(FieldMix);
+	}
+	// Crews whose hands do the work (release 2, on trial: "-TheaterLandTrial=crewhands"; Battle/LandHands): the men who
+	// serve a gun, a machine gun or a mortar with their fists on her wheels, her grips, her belt and her rounds, their
+	// rifles on their backs. Off: they kneel by her with their rifles at the ready and their hands in the air, as before;
+	// "-TheaterLandNoCrewHands" off whatever the trial (the player's switch).
+	S.bCrewHands = LandParts::OnTrial("crewhands") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrewHands"));
+	if (S.bCrewHands)
+	{
+		Crowd->SetHands(LandHands::Put);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: crews whose hands do the work ON"));
 	}
 	// Run styles (release 2, on trial: "-TheaterLandTrial=runs"; Brian's 23 Nov "not all players are running exactly the
 	// same at the same time"): each man runs and advances as his own one of his file's four runners, so a squad on the
@@ -8267,6 +8292,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 		RideLorries();
 		// (the torn ground as it now is: a man standing still is not asked for again until it changes, tc.Speed.SpareMen)
 		S.Men->SetGroundNo(S.Holes.Edits());
+		// (release 2, "crewhands": what the hands of the guns' crews do, by the guns as just posed)
+		WorkCrews(Real * S.SpeedNow);
 		S.Men->Update(Shown);
 		// (release 2, "teamguns": the support teams' weapons at their key men as just posed, before the fire below,
 		// whose flashes leave their muzzles; their swing and lay by life's clock)
@@ -10081,6 +10108,14 @@ int32 ALandBattle::TeamGunKind(const std::string& File)
 		FreeTeamGunCopies.AddDefaulted();
 	}
 	S.TeamKinds.push_back(Kind);
+	LandHands::TeamPlan Plan;
+	const bool bPlanned = S.bCrewHands && Plan.Read(Kind, Prop);
+	S.TeamPlans.push_back(Plan);
+	S.TeamPlanned.push_back(bPlanned ? 1 : 0);
+	if (S.bCrewHands && !bPlanned)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: %s.json lacks what her crew's hands hold: they serve her as before"), *Name);
+	}
 	UE_LOG(LogTheater, Log, TEXT("Land battle: a support weapon read, %s (%s): %s%s, fed from the %s, swings %.0f left and %.0f right"), *Name, *LandParts::Wide(Kind.Title),
 		Kind.bMortar ? TEXT("a mortar") : TEXT("a machine gun"), Kind.bWheeled ? TEXT(" on wheels") : TEXT(""), Kind.FeedSide < 0 ? TEXT("left") : Kind.FeedSide > 0 ? TEXT("right") : TEXT("muzzle"),
 		Kind.Left, Kind.Right);
@@ -10173,6 +10208,8 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		}
 		const LandFeed::Track& Tr = S.Rec.Tracks[T];
 		const LandTeamGun::Kind& Kind = S.TeamKinds[static_cast<size_t>(G.Kind)];
+		// (her crew's hands at work on her: WorkCrews tells them that they serve her)
+		const bool bHands = S.bCrewHands && S.TeamPlanned[static_cast<size_t>(G.Kind)] != 0;
 		const int32 Man = T < S.ManOf.size() ? S.ManOf[T] : -1;
 		// What her gunner is doing: the rules' pose and aim; his place and facing where the crowd draws him.
 		LandTeamGun::Crew C;
@@ -10192,13 +10229,13 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		{
 			// (her gunner serves her from the first frame he is in the crowd: his rifle laid down, lying behind a low
 			// gun, kneeling at a high one or at his tube)
-			if (!G.bServed)
+			if (!bHands && !G.bServed)
 			{
 				S.Men->Serve(Man, Kind.bKneels ? 2 : 1);
 				G.bServed = true;
 			}
 			// (and her crew, as each comes into the crowd: her number two at his work holds no rifle)
-			for (int Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1); Mate >= 0; Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1))
+			for (int Mate = bHands ? -1 : S.Men->Find(Tr.Block, Tr.K, G.Mates + 1); Mate >= 0; Mate = S.Men->Find(Tr.Block, Tr.K, G.Mates + 1))
 			{
 				S.Men->Serve(Mate, Kind.bKneels ? 2 : 1);
 				++G.Mates;
@@ -10207,7 +10244,13 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 			C.bShown = S.Men->Visible(Man) && S.Men->Fade(Man) >= 0.5f && !HiddenMan(Man);
 			const LandMen::Xform& Frame = S.Men->WorldFrame(Man);
 			C.Frame = &Frame;
-			if (!C.bDown)
+			float Facing = 0.f;
+			if (!C.bDown && bHands && S.Men->RulesPlaceOf(Man, C.X, C.Y, Facing))
+			{
+				// (where the rules have him: he is drawn at her grips, a step from it, and she does not follow him there)
+				C.Facing = static_cast<double>(Facing);
+			}
+			else if (!C.bDown)
 			{
 				const LandMen::Vec3 Ahead = Frame.Turn(LandMen::Vec3{ 1.f, 0.f, 0.f });
 				C.X = Frame.T[0];
@@ -10247,6 +10290,158 @@ void ALandBattle::MakeTeamGuns(double LifeDt)
 		if (Touched[Mesh] && TeamGunCopies.IsValidIndex(Mesh) && TeamGunCopies[Mesh])
 		{
 			TeamGunCopies[Mesh]->MarkRenderInstancesDirty();
+		}
+	}
+}
+
+bool ALandBattle::MakeRoundCopies()
+{
+	if (RoundCopies.Num() == 2)
+	{
+		return true;
+	}
+	if (bRoundsTried || !ThingInk)
+	{
+		return false;
+	}
+	bRoundsTried = true;
+	UStaticMesh* Made[2] = { nullptr, nullptr };
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		std::vector<float> At, Facing;
+		LandMen::Look Paint;
+		(Kind == 0 ? LandHands::ShellMesh : LandHands::BombMesh)(1.0f, 1.0f, At, Facing, Paint.Rgb, Paint.Triangles);
+		Paint.Points = static_cast<int32>(At.size() / 3);
+		// (each triangle's last two corners swapped, as PropMesh's: KitFront)
+		for (size_t K = 0; K + 2 < Paint.Triangles.size(); K += 3)
+		{
+			std::swap(Paint.Triangles[K + 1], Paint.Triangles[K + 2]);
+		}
+		Made[Kind] = LandParts::BankManMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), Kind == 0 ? TEXT("LandShell") : TEXT("LandMortarBomb")), At, Facing, Paint, ThingInk, UnitsPerMetre);
+		if (!Made[Kind])
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: the crews' rounds could not be made: their hands are drawn empty"));
+			return false;
+		}
+	}
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		PropMeshes.Add(Made[Kind]);
+		UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), Kind == 0 ? TEXT("LandShells") : TEXT("LandMortarBombs")));
+		Copies->SetupAttachment(Root);
+		Copies->SetStaticMesh(Made[Kind]);
+		Copies->SetMaterial(0, ThingInk);
+		Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copies->SetCanEverAffectNavigation(false);
+		Copies->SetCullDistances(FMath::RoundToInt32(380.0 * UnitsPerMetre), FMath::RoundToInt32(460.0 * UnitsPerMetre));
+		Copies->RegisterComponent();
+		RoundCopies.Add(Copies);
+	}
+	return true;
+}
+
+void ALandBattle::WorkCrews(double LifeDt)
+{
+	FLandBattleState& S = *State;
+	if (!S.bCrewHands || !S.Men || !S.Field)
+	{
+		return;
+	}
+	LAND_SCOPE(CrewHands);
+	LandHands::Moment Now;
+	Now.T = S.Battle;
+	Now.Life = S.Life;
+	Now.LifeDt = LifeDt;
+	const LandHands::HeightFn Height = [this](double X, double Y) { return GroundZ(X, Y); };
+	// Rounds are drawn by the crews the lens sees as nearer than this (a shell is 0.7 m long).
+	constexpr float RoundsTo = 160.0f;
+	TArray<FTransform> Places[2];
+	const auto Lay = [&Places, &S](int32 Kind, const std::vector<LandHands::RoundNow>& Rounds, const std::vector<LandHands::CrewNow>& Crew, float Long, float Thick)
+	{
+		if (Rounds.empty() || Crew.empty() || S.Men->SeenDistance(Crew[0].Man) > RoundsTo)
+		{
+			return;
+		}
+		for (const LandHands::RoundNow& R : Rounds)
+		{
+			FTransform At = LandParts::BankedAt(LandHands::RoundFrame(R), UnitsPerMetre);
+			At.SetScale3D(FVector(Long, Thick, Thick));
+			Places[Kind].Add(At);
+		}
+	};
+	// The field guns and the anti-tank guns, each met as she comes (a live battle's come with its pieces).
+	if (S.Armour)
+	{
+		const std::vector<LandKit::Vehicle>& All = S.Armour->Vehicles();
+		for (; S.CrewGunsSeen < All.size(); ++S.CrewGunsSeen)
+		{
+			if (All[S.CrewGunsSeen].Words().Role == "gun")
+			{
+				S.CrewGuns.emplace_back();
+				S.CrewGuns.back().Vehicle = static_cast<int>(S.CrewGunsSeen);
+			}
+		}
+		for (FLandBattleState::FCrewGun& G : S.CrewGuns)
+		{
+			const size_t V = static_cast<size_t>(G.Vehicle);
+			const int Track = V < S.TrackOfVehicle.size() ? S.TrackOfVehicle[V] : -1;
+			if (V < All.size() && G.Served.Step(All[V], Track, S.Rec, *S.Men, Now, Height) && All[V].Fade >= 0.5 && !HiddenVehicle(G.Vehicle))
+			{
+				Lay(0, G.Served.Crew.Rounds(), G.Served.Seen, G.Served.Plan.Long, G.Served.Plan.Thick);
+			}
+		}
+	}
+	// The teams' weapons, as they were last stepped (MakeTeamGuns, after the men; those of tracks made again since are
+	// put away there first).
+	if (TeamGunTracksSeen <= static_cast<int32>(S.Rec.Tracks.size()))
+	{
+		for (FLandBattleState::FTeamGun& G : S.TeamGuns)
+		{
+			const size_t Kind = static_cast<size_t>(G.Kind);
+			if (G.Kind < 0 || Kind >= S.TeamPlans.size() || S.TeamPlanned[Kind] == 0)
+			{
+				continue;
+			}
+			const LandHands::TeamPlan& Plan = S.TeamPlans[Kind];
+			if (G.Served.Step(Plan, S.TeamKinds[Kind], G.Gun, G.Track, S.Rec, *S.Men, Now, Height) && Plan.bMortar && G.bMountShown)
+			{
+				Lay(1, G.Served.Crew.Rounds(), G.Served.Seen, Plan.Long, Plan.Thick);
+			}
+		}
+	}
+	// Their copies: those that moved since the last frame sent, the rest put away.
+	if (Places[0].Num() + Places[1].Num() > 0 && !MakeRoundCopies())
+	{
+		return;
+	}
+	const FTransform Gone(FQuat::Identity, FVector::ZeroVector, FVector(1e-3));
+	for (int32 Kind = 0; Kind < RoundCopies.Num(); ++Kind)
+	{
+		UInstancedStaticMeshComponent* Copies = RoundCopies[Kind].Get();
+		TArray<FTransform>& Was = RoundPlaces[Kind];
+		if (!Copies)
+		{
+			continue;
+		}
+		while (Was.Num() < Places[Kind].Num())
+		{
+			Copies->AddInstance(Gone, true);
+			Was.Add(Gone);
+		}
+		bool bTouched = false;
+		for (int32 K = 0; K < Was.Num(); ++K)
+		{
+			const FTransform& At = K < Places[Kind].Num() ? Places[Kind][K] : Gone;
+			if (!Was[K].Equals(At, 1e-3))
+			{
+				Copies->UpdateInstanceTransform(K, At, true, false, true);
+				Was[K] = At;
+				bTouched = true;
+			}
+		}
+		if (bTouched)
+		{
+			Copies->MarkRenderInstancesDirty();
 		}
 	}
 }

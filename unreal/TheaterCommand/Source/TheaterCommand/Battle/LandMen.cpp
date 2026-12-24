@@ -1162,6 +1162,100 @@ namespace LandMen
 			}
 			if (!bOk) Jn = Joined();
 		}
+		// The bones he reaches with, and his rifle on his back for hands at other work (Work).
+		Reach = ReachBones();
+		Reach.Low = BoneIndex("spine_01");
+		Reach.Mid = BoneIndex("spine_02");
+		Reach.Chest = BoneIndex("chest");
+		Reach.Neck = BoneIndex("neck");
+		Reach.Head = BoneIndex("head");
+		Reach.bAll = Reach.Low >= 0 && Reach.Mid >= 0 && Reach.Chest >= 0 && Reach.Neck >= 0 && Reach.Head >= 0;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const std::string End = Side == 0 ? "_l" : "_r";
+			ReachBones::Arm& A = Reach.Arms[Side];
+			A.Upper = BoneIndex("upperarm" + End);
+			A.Fore = BoneIndex("lowerarm" + End);
+			A.Hand = BoneIndex("hand" + End);
+			A.Fingers = BoneIndex("fingers" + End);
+			A.Thumb = BoneIndex("thumb" + End);
+			Reach.bAll = Reach.bAll && A.Upper >= 0 && A.Fore >= 0 && A.Hand >= 0 && A.Fingers >= 0 && A.Thumb >= 0;
+			Reach.bAll = Reach.bAll && Bones[static_cast<size_t>(A.Fore)].Parent == A.Upper && Bones[static_cast<size_t>(A.Hand)].Parent == A.Fore
+				&& Bones[static_cast<size_t>(A.Fingers)].Parent == A.Hand && Bones[static_cast<size_t>(A.Thumb)].Parent == A.Hand;
+		}
+		if (Reach.bAll)
+		{
+			for (size_t B = 0; B < Bones.size(); ++B)
+			{
+				for (int P = static_cast<int>(B); P >= 0; P = Bones[static_cast<size_t>(P)].Parent)
+				{
+					const uint64_t Bit = 1ull << B;
+					if (P == Reach.Low) Reach.OnLow |= Bit;
+					if (P == Reach.Mid) Reach.OnMid |= Bit;
+					if (P == Reach.Chest) Reach.OnChest |= Bit;
+					if (P == Reach.Neck) Reach.OnNeck |= Bit;
+					if (P == Reach.Head) Reach.OnHead |= Bit;
+				}
+			}
+		}
+		const int Splice = ClipIndex("splice_kneel"), Chest = Reach.Chest;
+		if (Splice >= 0 && Chest >= 0 && Gun >= 0)
+		{
+			Pose P;
+			RestPose(P);
+			Sample(Clips[static_cast<size_t>(Splice)], 0.f, P);
+			Xform F[MaxBones];
+			BoneFrames(*this, P, F);
+			const Xform& C = F[Chest];
+			Xform Back;
+			for (int R = 0; R < 3; ++R)
+			{
+				for (int K = 0; K < 3; ++K) Back.R[R * 3 + K] = C.R[K * 3 + R];
+			}
+			const Vec3 T = Back.Turn({ C.T[0], C.T[1], C.T[2] });
+			Back.T[0] = -T.X;
+			Back.T[1] = -T.Y;
+			Back.T[2] = -T.Z;
+			Slung = Compose(Back, F[Gun]);
+			// (where it lies on his shoulder blade and on his loins, on the line from its butt to its muzzle)
+			const Mesh& Its = Meshes[Near];
+			Vec3 Butt, Tip;
+			bool bAny = false;
+			for (size_t P0 = 0; P0 < Its.Part.size(); ++P0)
+			{
+				if (!OnWeapon(static_cast<int>(Its.Part[P0]))) continue;
+				const Vec3 At = Slung.Point({ Its.At[P0 * 3], Its.At[P0 * 3 + 1], Its.At[P0 * 3 + 2] });
+				if (!bAny || At.Z < Butt.Z) Butt = At;
+				if (!bAny || At.Z > Tip.Z) Tip = At;
+				bAny = true;
+			}
+			const auto At = [&](float Z)
+			{
+				const float K = (Z - Butt.Z) / std::max(0.2f, Tip.Z - Butt.Z);
+				return Vec3 { Butt.X + (Tip.X - Butt.X) * K, Butt.Y + (Tip.Y - Butt.Y) * K, Z };
+			};
+			// (the clip's sling hangs it clear of any pack: in as far as his own file's back and pack leave room)
+			const float From = Bones[static_cast<size_t>(Chest)].Head.Z - 0.4f, To = Bones[static_cast<size_t>(Chest)].Head.Z + 0.12f;
+			float Room = 0.1f;
+			for (size_t P0 = 0; P0 < Its.Part.size(); ++P0)
+			{
+				const int On = static_cast<int>(Its.Part[P0]);
+				const Vec3 V { Its.At[P0 * 3], Its.At[P0 * 3 + 1], Its.At[P0 * 3 + 2] };
+				if (V.X > -0.02f || V.Z < From || V.Z > To || On >= static_cast<int>(Bones.size()) || OnWeapon(On)) continue;
+				if (On != Chest && On != Reach.Mid && On != Reach.Low) continue;
+				const Vec3 Line = At(V.Z);
+				if (std::fabs(V.Y - Line.Y) < 0.05f) Room = std::min(Room, V.X - Line.X - 0.025f);
+			}
+			if (Room > 0.f)
+			{
+				Slung.T[0] += Room;
+				Butt.X += Room;
+				Tip.X += Room;
+			}
+			SlungHigh = At(Bones[static_cast<size_t>(Chest)].Head.Z + 0.08f);
+			SlungLow = At(Bones[static_cast<size_t>(Chest)].Head.Z - 0.4f);
+			bSlung = bAny;
+		}
 		return true;
 	}
 
@@ -1896,6 +1990,7 @@ namespace LandMen
 			Class Cl = Up;
 			bool bRifleDown = false;
 			bool bFiring = false;           // a firing pose: its clip's shots come from the rounds
+			bool bHands = false;            // at a gun with his hands free for their planned work (Crowd::Serve 3 and 4)
 			bool bMoving = false;           // he moved just after the change (a horse holder walks his horses)
 			float Lift = 0.f;               // carried on a stretcher: the canvas's height over the ground, metres
 			bool bUnderCanvas = false;      // riding in a lorry (pose mounted): under her canvas, not drawn (Crowd::Visible) unless seated (SeatFn)
@@ -2494,8 +2589,14 @@ namespace LandMen
 			// bIdle: he had no change yet, so his one stance is the idle Build gives such a man.
 			size_t Firm = 0;
 			bool bIdle = false;
-			/** He serves a support team's weapon drawn at his place, or is of her crew (Crowd::Serve): 1 lying at it, 2 kneeling. */
+			/** He serves a support team's weapon drawn at his place, or is of her crew (Crowd::Serve): 1 lying at it, 2 kneeling;
+			 * 3 lying and 4 kneeling with his hands' work planned. */
 			uint8_t Serves = 0;
+			/** What his hands do (SetWork), while he has any, and where the rules have him without its step aside. */
+			Work Do;
+			bool bWorks = false;
+			double RuleX = 0.0, RuleY = 0.0;
+			float RuleF = 0.f;
 
 			// Now.
 			enum Life : uint8_t { Alive, Falling, Settling, Rest } State = Alive;
@@ -2595,6 +2696,7 @@ namespace LandMen
 			int Held = 1;
 		};
 
+		Crowd::HandsFn HandsPut;    // who bends a man's hands to his work (SetHands), or none
 		std::map<std::string, std::shared_ptr<const Soldier>> Soldiers;
 		// Effects (R2): each file's gore twin as the crowd keeps it (AddGore: the twin's mesh with the file's clips), on
 		// or off (SetGore), and the men gored this play.
@@ -3599,6 +3701,22 @@ namespace LandMen
 				St.Cl = Cl;
 			};
 			const bool bGunner = S.Weapon == "lmg";
+			if (Serves >= 3)
+			{
+				// (release 2's "crewhands": his hands are put to his work after his bones are posed (SetWork), so he only needs
+				// to lie or kneel there with his rifle on his back: a file with no kneeling of that kind lays it down)
+				if (Pose == "fire" || Pose == "deployed" || Pose == "wait")
+				{
+					if (Serves == 3) Use("fire_prone", Stance::Hold, Prone);
+					else if (S.ClipIndex("splice_kneel") >= 0) Use("splice_kneel", Stance::Loop, Kneel);
+					else Use("fire_kneel", Stance::Hold, Kneel);
+					St.bRifleDown = !S.bSlung;
+					St.bHands = true;
+					if (St.Clip >= 0) return St;
+					St.bHands = false;
+				}
+				Serves -= 2;
+			}
 			if (Serves != 0 && Pose == "wait" && (Role == "hmg" || Role == "mortar"))
 			{
 				// (release 2's "teamguns": set down a moment, he is at his weapon still, as deployed, not kneeling apart
@@ -4751,6 +4869,7 @@ namespace LandMen
 			}
 			while (M.RiseN < Tr.Rises.size() && Now >= Tr.Rises[M.RiseN].Rose) ++M.RiseN;
 			M.HurtShown = M.FallClip = -1;
+			M.bWorks = false;
 			M.Info.bHurt = false;
 			M.Info.FallClip.clear();
 			M.Info.FallKind.clear();
@@ -5150,6 +5269,16 @@ namespace LandMen
 					M.X += M.OffX;
 					M.Y += M.OffY;
 				}
+				M.RuleX = M.X;
+				M.RuleY = M.Y;
+				M.RuleF = M.F;
+				if (M.bWorks && !M.Info.bHurt)
+				{
+					// (a step from there, to where his work is: he is hit and falls where he is drawn)
+					M.X += M.Do.OffX;
+					M.Y += M.Do.OffY;
+					M.F += M.Do.Turn;
+				}
 			}
 			if (M.State == Man::Alive && !M.Info.bHurt && M.Info.Dead >= 0.0 && Now >= M.Info.Dead)
 			{
@@ -5504,6 +5633,7 @@ namespace LandMen
 			M.Place = Pl;
 			M.World = bSpare ? WorldBy(Pl, GroundAt, &M.Footing, &HeightAt, &M.Stood, GroundNo) : WorldOf(Pl, GroundAt, &M.Footing);
 			M.bFooting = true;
+			if (M.bWorks && HandsPut && !bHeld && BankK < 0) WorkHands(M, Now);
 			LayFrames(M);
 			if (!bQuiet) ShotEvents(M, M.Last, Now, Out);
 			else
@@ -5531,9 +5661,40 @@ namespace LandMen
 			if (!bSameBank && !bHeld) ++M.Stamp;
 		}
 
+		/** In a stance whose hands are free for their work (Stance::bHands), and down in it. */
+		bool HandsAreFree(const Man& M) const
+		{
+			if (M.Shown < 0 || M.Shown >= static_cast<int>(M.Stances.size()) || !M.Stances[static_cast<size_t>(M.Shown)].bHands) return false;
+			return M.Queue.empty() && M.Cur.How != Segment::Once && (!M.bPrev || M.Prev.Clip == M.Cur.Clip || (Clock - M.Cur.Start) * Life > 0.6 * static_cast<double>(M.Cur.BlendIn));
+		}
+
+		/** His hands put to his work (SetWork); a man hit lets go of it over the first moment of his fall. */
+		void WorkHands(Man& M, double Now) const
+		{
+			if (M.State == Man::Alive)
+			{
+				if (!M.Info.bHurt) HandsPut(*M.S, M.Model, M.World, M.Do);
+				return;
+			}
+			const float Keep = M.State == Man::Rest ? 0.f : 1.f - Smooth(static_cast<float>((Now - M.FallAt) * Life / 0.18));
+			if (Keep <= 0.f)
+			{
+				M.bWorks = false;
+				return;
+			}
+			Work Lets = M.Do;
+			Lets.Left.W *= Keep;
+			Lets.Right.W *= Keep;
+			Lets.LookW *= Keep;
+			Lets.Bow *= Keep;
+			Lets.Sling *= Keep;
+			HandsPut(*M.S, M.Model, M.World, Lets);
+		}
+
 		/** One man back to the start of the battle (a man new to a live battle starts there too). */
 		void ResetMan(Man& M)
 		{
+			M.bWorks = false;
 			if (M.RiseN > 0)
 			{
 				// (his first fall again)
@@ -6705,7 +6866,7 @@ namespace LandMen
 			return;
 		}
 		Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
-		const uint8_t Now = static_cast<uint8_t>(How < 0 ? 0 : How > 2 ? 2 : How);
+		const uint8_t Now = static_cast<uint8_t>(How < 0 ? 0 : How > 4 ? 4 : How);
 		if (Mn.Serves == Now)
 		{
 			return;
@@ -6719,6 +6880,38 @@ namespace LandMen
 		Mn.Shown = -1;
 		Mn.ChCursor = 0;
 		Inner->MakeStances(Mn);
+	}
+	void Crowd::SetHands(HandsFn Put) { Inner->HandsPut = std::move(Put); }
+	void Crowd::SetWork(int Man, const Work& Do)
+	{
+		if (!Able(Man)) return;
+		Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		Mn.Do = Do;
+		Mn.bWorks = true;
+	}
+	void Crowd::EndWork(int Man)
+	{
+		if (Able(Man)) Inner->Men[static_cast<size_t>(Man)].bWorks = false;
+	}
+	bool Crowd::Able(int Man) const
+	{
+		if (Man < 0 || Man >= Count()) return false;
+		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		return !Mn.bRider && Mn.State == Impl::Man::Alive && !Mn.Info.bHurt;
+	}
+	bool Crowd::HandsFree(int Man) const
+	{
+		if (!Able(Man)) return false;
+		return Inner->HandsAreFree(Inner->Men[static_cast<size_t>(Man)]);
+	}
+	bool Crowd::RulesPlaceOf(int Man, double& OutX, double& OutY, float& OutFacing) const
+	{
+		if (Man < 0 || Man >= Count()) return false;
+		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
+		OutX = Mn.RuleX;
+		OutY = Mn.RuleY;
+		OutFacing = Mn.RuleF;
+		return true;
 	}
 	void Crowd::SetThrift(bool bOn) { Inner->bThrift = bOn; }
 	void Crowd::SetRun(RunFn Run) { Inner->Run = std::move(Run); }
