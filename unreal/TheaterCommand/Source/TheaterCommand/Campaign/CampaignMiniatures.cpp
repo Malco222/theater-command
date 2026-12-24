@@ -2468,6 +2468,31 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 	});
 }
 
+bool FMiniatureMesh::WarmFile(const FString& Name)
+{
+	if ((Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far"))) || TheaterSpeed::ModelWarm() == 0)
+	{
+		return true;
+	}
+	if (WarmRunning.IsValid() && WarmRunning->Name == Name)
+	{
+		return false; // (being read now)
+	}
+	if (WarmQueue.Num() > 0 && WarmQueue[0] == Name)
+	{
+		return false; // (the next)
+	}
+	if (!FPaths::FileExists(ModelPath(Name, OldVehiclesFlag())))
+	{
+		return true;
+	}
+	WarmQueue.Remove(Name);
+	WarmLate.Remove(Name);
+	WarmQueue.Insert(Name, 0);
+	WarmAsked.Add(Name);
+	return false;
+}
+
 void FMiniatureMesh::StopWarm()
 {
 	WarmQueue.Reset();

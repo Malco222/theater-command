@@ -265,6 +265,9 @@ struct FMiniatureMesh
 	static void WarmModels(const TArray<FString>& Nations, int32 CalendarYear, const TMap<FString, FIntVector>& Designs);
 	/** One file read is put in the table, and the next begun, once a frame. Game thread only. */
 	static void PumpWarm(float DeltaSeconds);
+	/** (Release 2, tc.UI.WornCards.) Whether a model's file has been read, or need not be waited for (none of that name, or
+	 * tc.Speed.ModelWarm at 0): Sculpted then has it without a late read. Else it is the next file the thread reads. Game thread. */
+	static bool WarmFile(const FString& Name);
 	/** Drops the queue and waits for the file in flight (a table's end of play). */
 	static void StopWarm();
 	/** Every model name the tables give, the aircraft apart, with any ":Nation" left on. */
