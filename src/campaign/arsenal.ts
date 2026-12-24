@@ -98,14 +98,22 @@ export function yardLevel(g: Game, r: Region): number {
   return r.port ? Math.max(g.flags[`wk:yard:${r.id}`] ?? 0, ARSENAL.yards[r.name] ?? 0) : 0;
 }
 
+/** Whether a country holds a harbour of its own at home. */
+export const homePort = (g: Game, nat: string): boolean => g.regions.some((x) => x.port && !x.overseas && isHome(g, nat, x));
+
 /**
- * (Release 2, quickbuild.ts, behind its switch; the playtest of 24 December 2026: "Sweden and Portugal can never build a
- * ship", for the chart marks no harbour in any province of theirs.) True where a country with a coast and no harbour of
- * its own at home may build one: its first shipyard brings the harbour with it. A harbour built stays with the place,
- * whoever holds it afterwards (the mark 'harbour:<region>', which save.ts reads back).
+ * (Release 2, quickbuild.ts, behind its switch; the playtests of 24 December 2026: "Sweden and Portugal can never build a
+ * ship", for the chart marks no harbour in any province of theirs, and "Finland builds its navy at Petsamo, on the
+ * Arctic", its only one.) True where the player may build a harbour: at home, in a seaport the chart draws none in
+ * (quickbuild.json 'harbours'), or, where his country has neither a harbour nor such a town, anywhere on its coast. The
+ * first shipyard brings the harbour with it. One built stays with the place, whoever holds it afterwards (the mark
+ * 'harbour:<region>', which save.ts reads back). The computer's countries keep to the harbours they have (sandstaff.ts).
  */
-export const harbourSite = (g: Game, nat: string, r: Region): boolean =>
-  quick(g) && !r.port && !r.overseas && r.seas.length > 0 && isHome(g, nat, r) && !g.regions.some((x) => x.port && !x.overseas && isHome(g, nat, x));
+export const harbourSite = (g: Game, nat: string, r: Region): boolean => {
+  const coast = (x: Region): boolean => !x.port && !x.overseas && x.seas.length > 0 && isHome(g, nat, x);
+  if (!quick(g) || !coast(r)) return false;
+  return QUICK.harbours.includes(r.name) || (!homePort(g, nat) && !g.regions.some((x) => QUICK.harbours.includes(x.name) && coast(x)));
+};
 
 /** What the next `steps` levels of a shipyard, or factories, in a province cost together, those on order there counted as built. */
 export function stepsCost(g: Game, nat: string, what: 'factory' | 'yard', r: Region, steps: number): number {
