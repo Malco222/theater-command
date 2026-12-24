@@ -20,7 +20,7 @@ import { foundFleet, openingStations } from './navy';
 import { mendStars } from './stars';
 import { roomForDivision } from './islands';
 import { openGoals } from './goals';
-import { dealClaims } from './sandclaims';
+import { claimOnPlayer, dealClaims } from './sandclaims';
 import { pinQuarrel } from './sandgoals';
 import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, scriptDraw, shoresNear } from './noscript';
 
@@ -306,8 +306,11 @@ export function dealLevel(g: Game): boolean {
   for (const f of g.fleets) if (!g.nations[f.nat].atWar.length && f.base >= 0) { f.stance = 'port'; f.zone = g.regions[f.base].seas[0] ?? f.zone; }
   openingStations(g);
   // (What the player plays for is counted from the country as it was dealt.)
+  // (the player's own quarrel is noted first: a neighbour that turns his way does not change whom his goals name)
   if (g.human) { pinQuarrel(g, g.human); openGoals(g, g.human, g.turn); }
   // (The supply picture is drawn at once: a country that had no army before the deal had none to save.)
   computeSupply(g);
+  // (and with the armies placed and supplied, the neighbour that may come for the player is chosen: sandclaims.ts)
+  if (g.human) claimOnPlayer(g, g.human);
   return true;
 }

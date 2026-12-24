@@ -5,16 +5,25 @@
 // somebody else has taken the ground, or when a year of peace has passed and its moment never came, the country looks round
 // and finds another. So the world does not fall quiet once the first claims are settled, and whom a country turns on
 // follows from who holds the ground beside it now. claims.ts presses them by its own rules. No more than 'each' countries
-// hold a claim on the same country at one time.
+// hold a claim on the same country at one time, and which neighbours get along is the campaign's own: in 'calm' of all
+// campaigns two countries press no claim on each other from the first day to the last.
 //
 // Every number is in data/campaign/sandbox.json, 'claims'. No dice of the war are drawn.
 
+import { moment } from './claims';
 import { allied, atWar } from './game';
-import { SANDBOX, claimKeys, dealtClaim, mapStrength, matches, scriptDraw } from './noscript';
+import { SANDBOX, claimKeys, dealtClaim, mapStrength, matches, scriptDraw, type DealtClaim } from './noscript';
 import { pinQuarrel } from './sandgoals';
 import type { Game, Region } from './types';
 
 const up = (g: Game, nat: string): boolean => { const n = g.nations[nat]; return !!n?.alive && !n.dormant; };
+
+/**
+ * Two countries that get along in this campaign: neither presses a claim on the other, whatever comes. The draw is the
+ * campaign's, not the month's, so the same pairs do not quarrel in every campaign (the playtester's six wars of 24
+ * December 2026: 42 claims in 100 were pressed by a pair seen in three or more of the six, Yemen on Saudi Arabia in all).
+ */
+export const getAlong = (g: Game, a: string, b: string): boolean => scriptDraw(g, 'terms', ...[a, b].sort()) < SANDBOX.claims.calm;
 
 /** The countries whose ground lies along a country's own, as the map stands: their provinces on the line, and how much of a home border it is. */
 function besides(g: Game, nat: string): Map<string, { line: Region[]; home: boolean }> {
@@ -44,7 +53,7 @@ export function dealClaim(g: Game, nat: string, nth: number, wakes: number): boo
   const ids = Object.keys(g.nations), wanted = new Map<string, number>();
   for (const x of ids) { const i = g.flags[claimKeys(x).on]; if (x !== nat && i && up(g, x)) wanted.set(ids[i - 1], (wanted.get(ids[i - 1]) ?? 0) + 1); }
   for (const [on, b] of [...besides(g, nat)].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
-    if (allied(g, nat, on) || !matches(g, nat, on) || (wanted.get(on) ?? 0) >= SANDBOX.claims.each) continue;
+    if (allied(g, nat, on) || getAlong(g, nat, on) || !matches(g, nat, on) || (wanted.get(on) ?? 0) >= SANDBOX.claims.each) continue;
     const his = mapStrength(g, on);
     // (A capital is claimed only where it is all that lies along the border.)
     const open = b.line.filter((x) => !x.cap);
@@ -68,6 +77,46 @@ export function dealClaims(g: Game): void {
   // (In an order of the seed's own: who is dealt first finds a country's 'each' places free, and that is not the alphabet's to say.)
   const turn = new Map(Object.keys(g.nations).map((nat) => [nat, scriptDraw(g, 'turn', nat)]));
   for (const nat of Object.keys(g.nations).sort((x, y) => turn.get(x)! - turn.get(y)! || (x < y ? -1 : 1))) if (up(g, nat)) dealClaim(g, nat, 0, g.turn + C.first + Math.floor(scriptDraw(g, 'wakes', nat, 0) * C.wait));
+}
+
+/**
+ * A neighbour for the player's own country (sandbox.json claims.player). In 'share' of all campaigns, by the seed, one
+ * country beside him that is a match for him, and no more than 1/'even' times his strength, holds its first claim on his
+ * ground and wakes between the months 'from' and 'to' (a great power beside Denmark is nobody's fair fight, and is not
+ * sent). Chosen first among those whose moment would have come as the armies stand on the first day, a frontier thinly
+ * held, and among them one that was dealt a claim on him already before one whose claim has to be turned his way. He is
+ * warned before it marches, and what it weighs is the troops he keeps on that border (claims.ts). With 'share' 0 nothing
+ * is done here and who looks his way is left to the claims as they fell. Nothing for a player the first day deals a war.
+ * (The playtester's 57 first years in small countries' seats, 24 December 2026: 48 at peace all year.)
+ */
+export function claimOnPlayer(g: Game, me: string): void {
+  const P = SANDBOX.claims.player, ids = Object.keys(g.nations);
+  if (!(P.share > 0) || !up(g, me) || g.nations[me].atWar.length || scriptDraw(g, 'onplayer') >= P.share) return;
+  const wakes = g.turn + P.from - 1 + Math.floor(scriptDraw(g, 'onplayer', 'wakes') * (P.to - P.from + 1));
+  const own = mapStrength(g, me), rows: { claim: DealtClaim; held: boolean; weight: number }[] = [];
+  for (const x of ids.slice().sort()) {
+    if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own) continue;
+    const c = dealtClaim(g, x);
+    if (c?.on === me) { rows.push({ claim: c, held: true, weight: 1 }); continue; }
+    if (g.nations[x].atWar.length || allied(g, x, me) || !matches(g, x, me)) continue;
+    const b = besides(g, x).get(me);
+    if (!b) continue;
+    const his = mapStrength(g, x), open = b.line.filter((r) => !r.cap), line = (open.length ? open : b.line).sort((p, q) => p.id - q.id);
+    const at = line[Math.floor(scriptDraw(g, 'onplayer', 'ground', x) * line.length)];
+    rows.push({ claim: { id: `ns-${x}-${me}-${g.flags[claimKeys(x).nth] ?? 0}`, nat: x, on: me, ground: [at.name], name: at.name, why: '', wakes }, held: false, weight: (Math.min(own, his) / Math.max(own, his, 1)) * (b.home ? SANDBOX.claims.home : 1) });
+  }
+  const today = (c: DealtClaim): DealtClaim => ({ ...c, wakes: 0 });
+  const ready = rows.filter((r) => moment(g, today(r.claim)) !== null), pool = ready.length ? ready : rows;
+  const held = pool.filter((r) => r.held).sort((x, y) => x.claim.wakes - y.claim.wakes || (x.claim.nat < y.claim.nat ? -1 : 1))[0];
+  if (held) { g.flags[claimKeys(held.claim.nat).wakes] = Math.min(held.claim.wakes, wakes); return; }
+  let left = scriptDraw(g, 'onplayer', 'who') * pool.reduce((t, r) => t + r.weight, 0);
+  const row = pool.find((r) => (left -= r.weight) < 0);
+  if (!row) return;
+  const k = claimKeys(row.claim.nat);
+  g.flags[k.at] = g.byName[row.claim.name].id;
+  g.flags[k.on] = ids.indexOf(me) + 1;
+  g.flags[k.nth] = g.flags[k.nth] ?? 0;
+  g.flags[k.wakes] = wakes;
 }
 
 /** The month's reading of every claim: one that is settled or has come to nothing is put away, and its country finds another. */

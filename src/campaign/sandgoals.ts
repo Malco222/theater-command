@@ -4,11 +4,13 @@
 // end of 1940, France's to beat Germany. At Anything goes the wars and the strengths are dealt afresh, so the goals are
 // too, for every country alike and by the war's seed: the ground it wants from a neighbour, a larger country than it
 // began as, and the bold one, to beat that neighbour. The neighbour is the one it is at war with on the first day, else
-// the one its dealt claim is on, else for an island a country of about its own strength on a shore within reach. A country
-// with none of these plays to keep every province and to raise an army worth leaving alone. goals.ts judges them as it judges all others.
+// the one its dealt claim is on, else a country of about its own strength beside it at home (it may get along with every
+// neighbour its claim could have fallen on, sandclaims.ts, and still has a rival to measure itself against), else for an
+// island one on a shore within reach. A country with none of these plays to keep every province and to raise an army
+// worth leaving alone. goals.ts judges them as it judges all others.
 
 import type { Goal, GoalKey } from './goals';
-import { theName } from './game';
+import { allied, theName } from './game';
 import { SANDBOX, borders, dealtClaim, firstHome, mapStrength, scriptDraw, shoresNear } from './noscript';
 import type { Game, Region } from './types';
 
@@ -43,7 +45,9 @@ function findQuarrel(g: Game, nat: string): { foe: string; ground: string } | nu
   const near = next.size ? next : shoresNear(g, nat, SANDBOX.goals.seas), own = mapStrength(g, nat);
   const even = (b: string): number => { const his = mapStrength(g, b); return Math.min(own, his) / Math.max(own, his, 1); };
   const all = [...near.keys()].filter((b) => mapStrength(g, b) > 0).sort(), fair = all.filter((b) => even(b) >= SANDBOX.claims.peer);
-  const foe = fights ?? (fair.length ? fair[Math.floor(scriptDraw(g, 'quarrel', nat) * fair.length)] : all.sort((x, y) => even(y) - even(x))[0]);
+  // (the rival at home: a living country along its own border, about as strong as itself, that it is not allied to)
+  const rivals = [...(borders(g).get(nat)?.keys() ?? [])].filter((b) => g.nations[b]?.alive && !g.nations[b].dormant && !allied(g, nat, b) && even(b) >= SANDBOX.claims.peer).sort();
+  const foe = fights ?? (rivals.length ? rivals[Math.floor(scriptDraw(g, 'rival', nat) * rivals.length)] : fair.length ? fair[Math.floor(scriptDraw(g, 'quarrel', nat) * fair.length)] : all.sort((x, y) => even(y) - even(x))[0]);
   if (!foe) return null;
   // The ground nearest to its own: along the border at home, then where their colonies meet, then the nearest shore, then
   // any harbour. A capital is asked for only where there is nothing else.
