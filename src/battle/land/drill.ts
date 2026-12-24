@@ -329,6 +329,11 @@ export interface Man {
   /** Squad life: bent low under the enemy's rifles in the open (AI-15, Drill.lowNow), and since when it has wanted to change. */
   low?: boolean;
   lowAt?: number;
+  /** How high he is drawn (TALL), since when, and whether he went down or got up to it (Drill.keepsTo). */
+  tall?: number;
+  tallAt?: number;
+  sank?: boolean;
+  rose?: boolean;
 }
 
 /** Every field of T that may be left out, there and undefined. A field missing from such a list doesn't compile. */
@@ -348,7 +353,7 @@ const NO_MAN_YET: Blank<Man> = {
   short: undefined, callAt: undefined, due: undefined, coax: undefined, cmdDown: undefined, shutAt: undefined, shutTo: undefined, wd: undefined,
   light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined, manned: undefined, mannedTo: undefined, aside: undefined,
   lagTo: undefined, riseAt: undefined, sentry: undefined, lay: undefined, cj: undefined, feed: undefined, hand: undefined, dn: undefined,
-  dk: undefined, doom: undefined, doomAt: undefined, hug: undefined, hp: undefined, kept: undefined, stay: undefined, hunt: undefined, low: undefined, lowAt: undefined, closing: undefined,
+  dk: undefined, doom: undefined, doomAt: undefined, hug: undefined, hp: undefined, kept: undefined, stay: undefined, hunt: undefined, low: undefined, lowAt: undefined, tall: undefined, tallAt: undefined, sank: undefined, rose: undefined, closing: undefined,
 };
 
 /**
@@ -597,6 +602,11 @@ const CLOSE: Ground[] = ['woods', 'buildings', 'industry', 'suburb'];
 const BUILT: Ground[] = ['buildings', 'industry', 'suburb'];
 /** Poses that carry a man over the ground: the 3D plays them only while he moves (walk: one he reaches his place in ends). */
 const MOVING: ReadonlySet<Pose> = new Set<Pose>(['walk', 'run', 'advance', 'creep', 'crawl', 'flee', 'drive', 'reverse', 'towed', 'stretcher_front', 'stretcher_rear']);
+/**
+ * Within a metre of his place in a fight, on his feet and still on his way: he goes that metre too, and halts as he gets
+ * there (arrive). Told to stand there and then, he went on in the pose of his walk, on one spot, till his time was up.
+ */
+const lastStep = (m: Man, t: number): boolean => m.v > 0 && t < m.until && MOVING.has(m.pose) && m.pose !== 'creep' && m.pose !== 'crawl';
 /** Poses that go with whatever carries him (a horse, a lorry, the horses he leads): they move at any speed. */
 const CARRIED: ReadonlySet<Pose> = new Set<Pose>(['ride', 'mounted', 'horses']);
 /** A man lying down (shell blasts find less of him; an enemy tank's crew may not see him in her path). */
@@ -627,6 +637,24 @@ const CATCH_UP = 7.5;
 const ON_THE_MOVE = new Set<Phase | undefined>(['column', 'deploy', 'bound', 'limbered']);
 /** One who keeps by another on the move (pairs, escort): seconds on his place lies ahead of the other, the least share of his pace he falls back at, and seconds more his spot runs on. */
 const STEP = { ahead: 0.75, least: 0.7, on: 0.6 };
+/** How high a man holds himself in a pose: 0 lying, 1 on a knee or bent low, 2 (any other) on his feet. */
+const TALL: ReadonlyMap<Pose, number> = new Map<Pose, number>([['crawl', 0], ['hide', 0], ['fire_prone', 0], ['lmg_burst', 0], ['observe', 0], ['creep', 1], ['wait', 1], ['fire_kneel', 1], ['cower', 1]]);
+const tallOf = (p: Pose): number => TALL.get(p) ?? 2;
+/** What a man is at, to put him back to (Drill.lags, Drill.keepsTo). */
+const whatHeIsAt = (m: Man): Partial<Man> => ({ pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry });
+/**
+ * A man's body takes its time (Drill.keepsTo, go): who has gone to ground is not told to get up again within 'down'
+ * seconds of it, nor one just up to go down within 'up', unless his block comes under fire; who is lying goes up to
+ * 'crawl' metres on his belly, at 'pace' (not up, a stride and down again); and a rush, however short, takes 'rush' seconds.
+ */
+const BODY = { down: 1.2, up: 0.9, crawl: 3.5, pace: 1.4, rush: 1.2 };
+/** How far outside his block's box a man may be (Drill.leash), metres; one in flight, further. */
+const RING = 45;
+/**
+ * The front of a line on foot (Drill.fronts): metres a second its outer men have in hand to swing it, on the move and
+ * halted, and how far off the enemy's way (radians) it may face with him in sight.
+ */
+const LINE_FRONT = { pace: 2.5, halted: 8, side: 0.5 };
 /**
  * Battle seconds a light case up again is passed over for the next to fall while another man can be (thinBy): he gets up
  * where the last round found him, the man nearest the enemy, and would be shot down again as he rose, every time.
@@ -841,6 +869,8 @@ interface Squad {
   speed: number;
   /** Jostled back, against the way it faces, by the blocks beside it (advance). */
   pushed: boolean;
+  /** The way its men's line faces as it comes on (Drill.fronts); none yet, the way the block does. */
+  front?: number;
   /** Where it stood each step of the last MOUNT.span seconds (x, y pairs, oldest first), and the ground it made over
    * them: its way (wx, wy, a m/s vector) and pace (net). */
   track: number[];
@@ -1003,8 +1033,9 @@ const LEADS: Partial<Record<Role, Role[]>> = { loader: ['mg', 'at', 'hmg', 'mort
 /**
  * Room between men (drawn as sections): no man's place within SPACE.men metres of a mate's, a gun's crew SPACE.crew of
  * each other at their gun (the 3D ground battle scene, 21 November 21:17Z: two riflemen drawn one inside the other).
+ * pass: one who goes at less than this share of a man's own pace is stepped past, not waited for (walk).
  */
-const SPACE = { men: 1.6, crew: 1.1, cell: 2 };
+const SPACE = { men: 1.6, crew: 1.1, cell: 2, pass: 0.6 };
 /** No one in that cell (crowd, room): nothing made for an empty one. */
 const NOBODY: never[] = [];
 /** The places booked so far, by 2 m cell: each man where he is going, or where he is if still. */
@@ -1726,12 +1757,22 @@ export class Drill {
       if (b.bearers && !sq.esc) this.litters(sq);
       // (a block's armoured cars and AA vehicles: their own drive, outriders)
       if (t >= sq.nextThink && sq.esc) { sq.nextThink = t + 0.5; this.outriders(sq); }
-      else if (t >= sq.nextThink) { sq.nextThink = t + 0.5; if (this.byBook) this.feel(sq); this.think(sq); this.pairs(sq, this.space(sq)); if (b.escort) this.escort(sq); if (sq.screenQ) this.screenRound(sq); }
+      else if (t >= sq.nextThink) {
+        sq.nextThink = t + 0.5;
+        const lately = this.lately(sq);
+        if (this.byBook) this.feel(sq);
+        this.think(sq); this.pairs(sq, this.space(sq));
+        if (b.escort) this.escort(sq);
+        if (sq.screenQ) this.screenRound(sq);
+        if (lately) this.keepsTo(sq, lately);
+      }
       if (this.tankmind && u.kind === 'arm' && !sq.esc && sq.phase !== 'gone') this.minds(sq);
       if (this.hatches && u.kind === 'arm' && !sq.esc) this.hatchNow(sq);
       if (this.shellwise) this.heeds(sq);
+      if (isFoot(u)) this.fronts(sq);
       this.walk(sq);
       if (this.life) this.lowNow(sq);
+      this.heights(sq);
       this.fire(sq);
     }
     this.shellKills.clear(); this.byOf.clear(); this.landAt.clear();
@@ -3537,9 +3578,46 @@ export class Drill {
     for (const m of up) {
       if (m.lagTo === undefined) continue;
       if (t >= m.lagTo - 1e-6) { m.lagTo = undefined; this.freshNow.add(m); continue; }
-      (held ??= []).push([m, { pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry }]);
+      (held ??= []).push([m, whatHeIsAt(m)]);
     }
     return held;
+  }
+
+  /**
+   * The men of a block who went to ground or got up a moment ago (BODY), and what each is at: put back to it where this
+   * look would have them up or down again at once (keepsTo). A block's looks come twice a second, and a man who dropped
+   * at one and was called on at the next threw himself down and was on his feet again within half a second, thousands of
+   * times a battle.
+   */
+  private lately(sq: Squad): [Man, Partial<Man>][] | null {
+    if (!isFoot(sq.u) || sq.boarding !== undefined || sq.hop !== undefined || sq.phase === 'flee') return null;
+    const t = this.b.t;
+    let list: [Man, Partial<Man>][] | null = null;
+    for (const m of sq.men) if (m.tallAt !== undefined && m.fell === undefined && !m.job && t - m.tallAt < (m.sank ? BODY.down : m.rose ? BODY.up : 0)) (list ??= []).push([m, whatHeIsAt(m)]);
+    return list;
+  }
+  private keepsTo(sq: Squad, lately: [Man, Partial<Man>][]): void {
+    if (sq.phase === 'flee' || sq.phase === 'gone' || sq.boarding !== undefined || sq.hop !== undefined) return;
+    // (one just up goes down again at once only where the fire is on his block)
+    const t = this.b.t, hit = sq.phase === 'pinned';
+    for (const [m, was] of lately) {
+      if (m.fell !== undefined || m.job || CARRIED.has(m.pose) || (m.sank ? tallOf(m.pose) <= m.tall! : hit || tallOf(m.pose) >= m.tall!)) continue;
+      // (told to take his block's new phase up: he is told again at his next look, as if his moment for it came then)
+      if (this.life && this.fresh(sq, m)) m.lagTo = t + 0.5;
+      Object.assign(m, was);
+    }
+  }
+
+  /** How high each man on foot is drawn now, since when, and whether he went down or got up to it (keepsTo). */
+  private heights(sq: Squad): void {
+    if (!isFoot(sq.u)) return;
+    for (const m of sq.men) {
+      const h = tallOf(m.pose);
+      if (h === m.tall) continue;
+      m.sank = m.tall !== undefined && h < m.tall && !CARRIED.has(m.pose);
+      m.rose = m.tall !== undefined && h > m.tall && !CARRIED.has(m.pose);
+      m.tall = h; m.tallAt = this.b.t;
+    }
   }
 
   /** Whether a man takes his block's phase up this think: its first, or (squad life) his own moment for it just come. */
@@ -3607,7 +3685,8 @@ export class Drill {
     const [e0, e1] = gun ? P.gun : P.every, [f0, f1] = gun ? P.gunFor : P.for;
     const every = e0 + (e1 - e0) * roll(this.seed, u.id, m.n, 141), at = t + every * roll(this.seed, u.id, m.n, 142), win = Math.floor(at / every);
     const len = f0 + (f1 - f0) * roll(this.seed, u.id, m.n, win, 143), ph = at - win * every;
-    return ph < len ? t + (len - ph) : undefined;
+    // (what is left of it when he comes to look is not worth coming off his sights for)
+    return ph < len && len - ph > 0.8 ? t + (len - ph) : undefined;
   }
 
   /**
@@ -3760,7 +3839,7 @@ export class Drill {
     const routed = m.pose === 'flee' || (this.life && sq.phase === 'flee');
     // One who keeps by a weapon or an officer waits there for it (pairs gives him his pose).
     // (straight into the pose he will keep there, where his man is down already: not up on a knee first for a moment)
-    if (m.pr) { const L = routed ? undefined : this.leadOf(sq, m); m.pose = routed ? 'cower' : L && !(L.v > 0 && MOVING.has(L.pose)) ? this.besides(sq.u, L, 1) : 'wait'; return; }
+    if (m.pr) { const L = routed ? undefined : this.leadOf(sq, m); m.pose = routed ? 'cower' : L && !(L.v > 0 && MOVING.has(L.pose)) ? this.besides(sq.u, L, 1) : m.pose === 'crawl' ? 'hide' : 'wait'; return; }
     switch (m.role) {
       case 'tank': m.pose = 'halt'; return;
       case 'lorry': m.pose = 'parked'; return;
@@ -3769,13 +3848,19 @@ export class Drill {
       // (support teams at work: its gunner kneels by it while it is set up, then lies behind it: atWork)
       case 'hmg': case 'mortar': m.pose = routed ? 'cower' : sq.phase === 'battery' && !this.teamwork ? 'deployed' : 'wait'; return;
       default: {
+        // (walking forward firing: at the end of his few steps he halts on his feet for his shot, never goes to ground)
+        if (m.pose === 'walk' && sq.phase === 'fight' && m.role !== 'officer' && m.aid === undefined && !routed) {
+          m.aim = this.aimAt(m, this.threat(sq.u));
+          if (m.aim) { m.pose = 'fire_stand'; m.until = this.b.t + 0.6; return; }
+        }
         m.until = Math.max(m.until, this.b.t + 1.5);
         if (routed) { m.pose = 'cower'; return; }
         if (m.aid !== undefined) { m.pose = 'wait'; m.aim = undefined; return; } // kneeling over his fallen mate
         if (!m.aim && m.role !== 'officer' && (sq.phase === 'fight' || sq.phase === 'pinned')) m.aim = this.aimAt(m, this.threat(sq.u));
         if (m.aim && m.role !== 'officer') m.pose = this.firePose(m);
         else {
-          m.pose = m.role === 'mg' && sq.phase !== 'fight' ? 'hide' : 'wait';
+          // (one who came on his belly stays on it)
+          m.pose = (m.role === 'mg' && sq.phase !== 'fight') || m.pose === 'crawl' ? 'hide' : 'wait';
           // (squad life: straight into his own stance for the watch, where his block holds or waits)
           if (this.life && (sq.phase === 'hold' || sq.phase === 'startline')) m.pose = this.watchPose(sq, m, this.nearestGap(sq.u), m.pose);
         }
@@ -3950,6 +4035,7 @@ export class Drill {
         continue;
       }
       if (moving) {
+        const had = m.pose;
         m.pose = L.pose === 'towed' ? 'walk' : L.pose;
         // In step with one who goes on past his next look, and his own spot run on ahead of his place as the other's
         // does (never slower than 'least' of his pace, to fall back beside him): bound for the place alone he was there
@@ -3959,8 +4045,9 @@ export class Drill {
           m.spot = this.leash(sq, [p[0] + ((L.spot[0] - L.x) / lw) * L.v * STEP.on, p[1] + ((L.spot[1] - L.y) / lw) * L.v * STEP.on], -4);
         } else m.v = Math.min(CATCH_UP, Math.max(L.v, d / 1.2));
         // (left behind, he makes it up on his feet: nobody crawls at a run)
-        if (m.pose === 'crawl' && m.v > 1.8) m.pose = m.v > 2.8 ? 'advance' : 'creep';
-        else if (m.pose === 'creep' && m.v > 3) m.pose = 'advance';
+        // (and keeps the gait he is at till his pace is well past it, as in follow)
+        if (m.pose === 'crawl' && m.v > (had === 'creep' ? 1.4 : 1.8)) m.pose = m.v > (had === 'advance' ? 2.2 : 2.8) ? 'advance' : 'creep';
+        else if (m.pose === 'creep' && m.v > (had === 'advance' ? 2.2 : 3)) m.pose = 'advance';
         continue;
       }
       const still = this.besides(u, L, i);
@@ -4028,7 +4115,8 @@ export class Drill {
         m.spot = p;
         if (!going) {
           const low = m.pose === 'fire_prone' || m.pose === 'hide' || m.pose === 'cower' || m.pose === 'lmg_burst' || m.pose === 'observe';
-          m.pose = low ? 'crawl' : 'creep'; m.v = low ? 1.2 : 2; m.until = t + 1; m.aim = undefined;
+          // (on his feet he steps across on his feet)
+          m.pose = low ? 'crawl' : tallOf(m.pose) === 2 ? 'walk' : 'creep'; m.v = low ? 1.2 : m.pose === 'walk' ? 1.4 : 2; m.until = t + 1; m.aim = undefined;
         }
       }
       this.bookRoom(room, m, p);
@@ -4787,7 +4875,7 @@ export class Drill {
   }
 
   private leash(sq: Squad, p: [number, number], extra = 0): [number, number] {
-    const u = sq.u, m = (sq.phase === 'flee' ? 70 : 45) + extra;
+    const u = sq.u, m = (sq.phase === 'flee' ? 70 : RING) + extra;
     if (!sq.ax || sq.ax[0] !== u.face) { const [rx0, ry0] = right(u.face), [fx0, fy0] = fwd(u.face); sq.ax = [u.face, rx0, ry0, fx0, fy0]; }
     const ax = sq.ax, rx = ax[1], ry = ax[2], fx = ax[3], fy = ax[4];
     const dx = p[0] - u.x, dy = p[1] - u.y, a0 = dx * rx + dy * ry, l0 = dx * fx + dy * fy;
@@ -4848,9 +4936,14 @@ export class Drill {
   /** Sends a man to a place near p (the best shelter there unless 'open'), at a pace, in a pose. */
   private go(sq: Squad, m: Man, p: [number, number], pose: Pose, pace: number, until: number, dir?: [number, number], reach?: number): void {
     p = this.leash(sq, p, -4);
-    const best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
+    const low = tallOf(m.pose) === 0, best = this.seek(sq, m, p, dir ?? this.threatDir(sq), sq.men, reach);
     m.spot = [best.x, best.y]; m.cover = best.kind; m.slotAt = p;
     m.pose = pose; m.v = pace; m.until = until;
+    // (a short way: on his belly where he is lying, else at a pace that makes it more than a stride; BODY)
+    if (VEHICLE.has(m.role) || pose === 'crawl') return;
+    const d = Math.hypot(best.x - m.x, best.y - m.y);
+    if (low && d < BODY.crawl) { m.pose = 'crawl'; m.v = BODY.pace; m.until = Math.max(until, this.b.t + d / BODY.pace + 0.5); }
+    else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
   }
 
   /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
@@ -4904,6 +4997,24 @@ export class Drill {
   }
 
   /**
+   * The way the men's line faces as it comes on (advance). The rules wheel a block toward wherever it marches, in a
+   * second or two: where it went round a wood or along the front, every man's place swung round with it, both ends of a
+   * line a hundred metres long cut across its middle, and it came on as a crowd with its back half to the enemy. The line
+   * comes round no faster than the men at its ends can walk it (LINE_FRONT.pace), and in sight of an enemy it keeps its front
+   * to within LINE_FRONT.side of him, whichever way it goes.
+   */
+  private fronts(sq: Squad): void {
+    const u = sq.u, on = sq.phase === 'deploy' || sq.phase === 'bound';
+    let to = u.face;
+    if (on) {
+      const e = this.threat(u);
+      if (e && this.b.gap(u, e) < DR.ranges.column) { const at = Math.atan2(e.x - u.x, e.y - u.y); to = at + clamp(wrap(u.face - at), -LINE_FRONT.side, LINE_FRONT.side); }
+    }
+    const was = sq.front ?? u.face, step = ((on ? LINE_FRONT.pace : LINE_FRONT.halted) / Math.max(10, u.w / 2)) * DT;
+    sq.front = wrap(was + clamp(wrap(to - was), -step, step));
+  }
+
+  /**
    * On the march toward the enemy, in open order across the block's front. Within striking range or under fire it goes
    * by fire and movement: where the block itself goes slowly, the two teams leapfrog, one rushing to the next cover while
    * the other lies firing; where it goes fast, all advance at the crouch and a rolling few drop to fire a moment, then
@@ -4928,7 +5039,7 @@ export class Drill {
     for (const m of this.up(sq)) {
       let [a, l] = this.slot(sq, m, 'line');
       if (this.life && !VEHICLE.has(m.role) && !CREWED.has(m.role)) { const [da, dl] = this.drift(sq, m); a += da; l += dl; }
-      const s = toWorld(u, u.face, a, l);
+      const s = toWorld(u, sq.front ?? u.face, a, l);
       if (!under || dbl) {
         m.aim = undefined; m.until = t + 1; m.el = undefined;
         // Squad life: each man comes to the ready at his own distance from the enemy (its scouts first), not the line as one.
@@ -5017,7 +5128,10 @@ export class Drill {
           drop = 1.2 + roll(this.seed, u.id, m.n, Math.floor((t - this.turnFor(sq, m, bound) * 2 + 600) / 6), 107);
         }
         const gain = (s[0] - m.x) * hx + (s[1] - m.y) * hy, behind = gain > (pushed && MOVING.has(m.pose) ? 3 : 12);
-        if ((pushed || ph < drop) && m.role !== 'officer' && !behind) {
+        // (one on his feet drops only where he can lie a moment before the block has left him behind: with a block that
+        // goes on as fast as he can run he would have to be up again at once)
+        const worth = pushed || !MOVING.has(m.pose) || (drop - ph >= BODY.down * 0.75 && gain + v * BODY.down < 12);
+        if ((pushed || ph < drop) && worth && m.role !== 'officer' && !behind) {
           if (m.pose !== 'fire_prone' && m.pose !== 'lmg_burst' && m.pose !== 'fire_kneel') { m.spot = [m.x, m.y]; m.cover = 'none'; }
           // (squad life: for so short a halt some only drop to a knee, fire and are up again)
           const knee = life && roll(this.seed, u.id, m.n, 110) < DR.life.rush.knee;
@@ -5113,9 +5227,9 @@ export class Drill {
         m.aim = undefined;
         continue;
       }
-      if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+      if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
       m.v = 0;
-      if (t < m.until && m.pose !== 'creep' && m.pose !== 'crawl') continue;
+      if (t < m.until && !MOVING.has(m.pose)) continue;
       const aim = this.aimAt(m, e), near = aim ? Math.hypot(aim[0] - m.x, aim[1] - m.y) : 999;
       // Heads down a moment when the fire on them is heavy; a grenade when theirs are close; else fire, in bursts.
       const r = roll(this.seed, u.id, m.n, t, 6);
@@ -5183,9 +5297,9 @@ export class Drill {
         // The counter-attack: up and forward to their old line, firing from it.
         const p = toWorld(u, u.face, a, l + BOOK.counter.ahead);
         if (Math.hypot(p[0] - m.slotAt[0], p[1] - m.slotAt[1]) > 3) { this.go(sq, m, p, 'advance', 4.5, t + 3, dir); m.aim = undefined; m.el = 2; continue; }
-        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+        if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
         m.v = 0; m.el = 2;
-        if (t >= m.until) { m.aim = this.aimFor(sq, m, e); m.pose = m.aim ? this.firePose(m) : 'wait'; m.until = t + 2 + 2 * roll(this.seed, u.id, m.n, t, 6); }
+        if (t >= m.until || MOVING.has(m.pose)) { m.aim = this.aimFor(sq, m, e); m.pose = m.aim ? this.firePose(m) : 'wait'; m.until = t + 2 + 2 * roll(this.seed, u.id, m.n, t, 6); }
         continue;
       }
       // The base of fire: its place at the front, in cover (sought afresh as the block halts to fight); a fresh place now
@@ -5203,9 +5317,9 @@ export class Drill {
         m.aim = undefined; m.el = 1;
         continue;
       }
-      if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
+      if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 || lastStep(m, t)) continue;
       m.v = 0; m.el = home && !out ? undefined : 1;
-      if (t < m.until && m.pose !== 'creep' && m.pose !== 'crawl') continue;
+      if (t < m.until && !MOVING.has(m.pose)) continue;
       const r = roll(this.seed, u.id, m.n, t, 6);
       // Home in its works: its fire held till the enemy is within its weapons' reach (then all at once).
       if (home && e && gap > (S.hold ?? (m.role === 'mg' ? BOOK.hold.mg : BOOK.hold.rifle[band]))) { m.pose = this.watchPose(sq, m, gap, m.role === 'mg' ? 'hide' : 'wait'); m.aim = undefined; m.until = t + 1; continue; }
@@ -5335,12 +5449,15 @@ export class Drill {
     if (MOVING.has(m.pose) && Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1 && t < m.until + 1) return;
     const dE = this.toBox(m, e), down = lv > BOOK.suppress.down;
     // Where he is going: his own place in the line swung out onto the flank (BOOK.flank.out), each man keeping his
-    // room in it; forward to within a grenade's throw of the enemy's near edge.
-    const [a] = this.slot(sq, m, 'line'), mx = m.x - u.x, my = m.y - u.y;
+    // room in it; forward to within a grenade's throw of the enemy's near edge, or as far as his block's ring lets him go
+    // (room). The front rank goes furthest and the rest lie behind it, as deep as they are in the line: all bound for one
+    // distance, they lay there on top of each other in one straight row.
+    const [a, l] = this.slot(sq, m, 'line'), mx = m.x - u.x, my = m.y - u.y;
     const da = a + sq.flank * BOOK.flank.out - (mx * rx + my * ry), edge = (e.x - m.x) * fx + (e.y - m.y) * fy - e.d / 2;
-    if (wavering && !down) {
+    const back = Math.max(0, u.d / 2 - 4 - l), room = u.d / 2 + RING - 4 - back - (mx * fx + my * fy);
+    if (wavering && !down && Math.min(edge + 4, room) > 2) {
       // In: the enemy wavers. Grenades first from cover, then the rush; walking forward firing; or the rush with a shout.
-      const sa = clamp(da, -8, 8), p: [number, number] = [m.x + rx * sa + fx * (edge + 4), m.y + ry * sa + fy * (edge + 4)];
+      const sa = clamp(da, -8, 8), sl = Math.min(edge + 4, room), p: [number, number] = [m.x + rx * sa + fx * sl, m.y + ry * sa + fy * sl];
       if (final === 'grenade' && dE < G && m.pose !== 'throw_grenade' && (m.shot === undefined || t - m.shot > 6) && roll(this.seed, u.id, m.n, Math.floor(t / 3), 98) < 0.5) {
         m.v = 0; m.spot = [m.x, m.y]; m.pose = 'throw_grenade'; m.shot = t; m.aim = this.aimFor(sq, m, e); m.until = t + 1.6;
         return;
@@ -5368,7 +5485,7 @@ export class Drill {
       const [d0, len] = this.rushOf(sq, m, n, bk, bound), p0 = at - n * bk.cyc;
       rushing = p0 >= d0 && p0 < d0 + len; rush = len;
     }
-    const dl = edge - G * 0.7;
+    const dl = Math.min(edge - G * 0.7 - Math.min(back, BOOK.flank.deep), room);
     if (rushing && m.rushed !== n && !down && dl > 2) {
       // Up and on: out to the flank where it is far, then in; a crouched creep where the army infiltrates, a crawl
       // under heavy fire.
@@ -5413,7 +5530,7 @@ export class Drill {
       if (m.role === 'officer') continue; // he walks his line (officer)
       const [a, l] = this.slot(sq, m, 'line');
       const s = toWorld(u, u.face, a, l);
-      if (this.fresh(sq, m) || (Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 5 + (this.life ? 5 * roll(this.seed, u.id, m.n, 158) : 0) && this.rises(sq, m)) || (m.v > 0 && t >= m.until)) { this.go(sq, m, s, 'creep', 2.5, t + 1, dir); continue; }
+      if (this.fresh(sq, m) || (Math.hypot(s[0] - m.slotAt[0], s[1] - m.slotAt[1]) > 5 + (this.life ? 5 * roll(this.seed, u.id, m.n, 158) : 0) && this.rises(sq, m)) || (m.v > 0 && t >= m.until)) { this.go(sq, m, s, 'creep', 2.5, t + 1, dir); m.aim = undefined; continue; }
       if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1) continue;
       m.v = 0; m.aim = undefined;
       if (m.role === 'at' && (m.hidden || (m.hunt && m.hunt[0] >= t))) continue;
@@ -7137,9 +7254,10 @@ export class Drill {
           // way bends (at most a third of a right angle; the room pass keeps their places apart). Only the push across his
           // way bends it; a mate dead ahead (two men running in file for far places) sends him out by a side of his own.
           // Where their ways cross (a loader whose place is on the far side of his running gunner), the lesser man (the
-          // later in his section, the key man never) checks his pace and lets the other by.
+          // later in his section, the key man never) checks his pace and lets the other by; but one who only crawls or creeps
+          // on (under SPACE.pass of his own pace) he steps past, or he would go at his elbow all the way.
           if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
-            let rx = 0, ry = 0, slow = 1;
+            let rx = 0, ry = 0, slow = 1, lim = Math.PI / 6;
             const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
             for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of crowd.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
               if (q === m || q.fell !== undefined) continue;
@@ -7154,13 +7272,14 @@ export class Drill {
               else { px /= pl; py /= pl; }
               rx += px * w; ry += py * w;
               const mj = m.j ?? 0, qj = q.j ?? 0;
-              if (ox * ux + oy * uy < 0 && (mj > qj || (mj === qj && m.n > q.n))) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
+              if (q.v > 0 && (q.went ?? 0) < SPACE.pass * m.v) lim = Math.PI / 3;
+              else if (ox * ux + oy * uy < 0 && (mj > qj || (mj === qj && m.n > q.n))) slow = Math.min(slow, Math.max(0.35, od / SPACE.men));
             }
             s *= slow;
             if (rx || ry) {
               let bx = ux + rx * 1.5, by = uy + ry * 1.5;
               const bl = Math.hypot(bx, by) || 1; bx /= bl; by /= bl;
-              const turnBy = Math.atan2(ux * by - uy * bx, ux * bx + uy * by), lim = Math.PI / 6, a = clamp(turnBy, -lim, lim);
+              const turnBy = Math.atan2(ux * by - uy * bx, ux * bx + uy * by), a = clamp(turnBy, -lim, lim);
               const ca = Math.cos(a), sa = Math.sin(a);
               [ux, uy] = [ux * ca - uy * sa, ux * sa + uy * ca];
             }
@@ -7222,7 +7341,7 @@ export class Drill {
       // would bunch on it); just outside, for his spot brought inside.
       if (own && gd > 2 && m.role !== 'lorry') {
         const [a, l] = this.slot(sq, m, sq.phase === 'rest' ? 'rest' : 'line');
-        m.slotAt = toWorld(u, u.face, a, l); m.spot = this.leash(sq, m.slotAt, -4);
+        m.slotAt = toWorld(u, sq.phase === 'deploy' || sq.phase === 'bound' ? sq.front ?? u.face : u.face, a, l); m.spot = this.leash(sq, m.slotAt, -4);
       } else if (sq.boarding === undefined) m.spot = this.leash(sq, m.spot, extra ? extra - 4 : -4);
       // A tank backs into a place close behind her (no faster than 4), as in walk's own switch.
       const back = (p: [number, number]): boolean => m.role === 'tank' && !m.deck && !m.lined && Math.hypot(p[0] - m.x, p[1] - m.y) < 30 && Math.abs(wrap(Math.atan2(p[0] - m.x, p[1] - m.y) - m.face)) > 1.9;

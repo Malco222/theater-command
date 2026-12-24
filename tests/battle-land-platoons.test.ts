@@ -107,7 +107,8 @@ describe('the men of a platoon move as men, step by step, and keep their room (t
       for (const u of b.units) {
         const sq = d.squad(u.id)!;
         if (u.state !== 'withdrawn' && u.state !== 'gone') {
-          const up = sq.men.filter((m) => m.fell === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
+          // (a man whose killing round is still in the air is lost to the count already, as Drill.thin has it)
+          const up = sq.men.filter((m) => m.fell === undefined && m.doom === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
           t.gap = Math.max(t.gap, Math.abs(up - want));
         }
         for (const m of sq.men) if (m.fell === undefined && m.j !== undefined && u.state !== 'gone' && !sq.men.some((x) => x.j === undefined && x.k === (m.sec ?? m.k) && x.fell === undefined)) t.orphans++;
