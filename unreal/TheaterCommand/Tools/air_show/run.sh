@@ -1108,5 +1108,23 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The breaking waves under an air battle (AIR-SCENE.md item 159, release 2, 24 December 2026). air_caps_test: M_StageSea's
+# whitecaps worked out over 300 m of open sea, as the sea was made and as an air battle has it: fewer great white places, many
+# more small ones, torn, and some thousandths of the sea foam; and the scene's side, read from its source and the material's
+# (Tools/build_content.py). A few seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_caps_test.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" -lpthread \
+    -o "$OUT/air_caps_test"; then echo "FAIL: air_caps_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_caps_test" "$OUT/air_caps.ppm" > "$OUT/air_caps_test.txt" \
+    && "$OUT/air_caps_test" --source "$SRC" >> "$OUT/air_caps_test.txt"; then
+    echo "pass: the breaking waves under an air battle ($C)"
+  else
+    echo "FAIL: the breaking waves under an air battle ($C; $OUT/air_caps_test.txt):"
+    grep "FAIL" "$OUT/air_caps_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS
