@@ -10,12 +10,15 @@
 //    where both bid, and nowhere else; his list and the staff's page tell him beforehand, the month's news afterwards.
 // 4. A run of quiet months says what the staff spent, on what, and what it saves for.
 // 5. "N DIVISIONS SHORT OF YOUR GOAL" stands on his list only once the time left is about what raising them takes.
+// 6. With money in hand and no men left his list says so though the staff raises his army, in the months he can call up
+//    more of his people, and names what they cost him; in the others the row is left to the staff.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { chooseBuyer, heldOf } from '../src/campaign/bargains';
-import { PRODUCTION, income } from '../src/campaign/economy';
+import { PRODUCTION, income, specOf } from '../src/campaign/economy';
 import { capture } from '../src/campaign/game';
+import { goalOf } from '../src/campaign/goals';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { spentOf, staffReserve } from '../src/campaign/staffspends';
 import type { Game } from '../src/campaign/types';
@@ -46,8 +49,7 @@ describe('what a small country keeps back', () => {
   it('two months of its income, a great one the sum every staff keeps, and nothing with the enemy in the country', () => {
     start('BUL');
     const g = game();
-    expect(income(g, 'BUL') * 2).toBeLessThan(PRODUCTION.aiReserve);
-    expect(staffReserve(g, 'BUL')).toBeCloseTo(income(g, 'BUL') * 2, 6);
+    expect(staffReserve(g, 'BUL')).toBeCloseTo(Math.min(PRODUCTION.aiReserve, income(g, 'BUL') * 2), 6);
     start('GER');
     expect(staffReserve(game(), 'GER')).toBeGreaterThanOrEqual(PRODUCTION.aiReserve);
     // (An enemy army in Bulgaria: the war is on the map, not on the calendar.)
@@ -155,8 +157,39 @@ describe('"divisions short of your goal"', () => {
     act('desk:build:staff');
     expect(short()).toBe(false);
     expect(words('goals')).toBe(says);
-    // Fifteen divisions are more than Romania can pay for in the time there is: that he is told.
-    start('ROM');
-    expect(todo().some((r) => r.t === '15 DIVISIONS SHORT OF YOUR GOAL')).toBe(true);
+    // With no more time left than an infantry corps takes to raise he is told, staff or no staff.
+    const g = game();
+    g.turn = goalOf(g, 'HUN', 'short')!.until! + 1 - specOf(g, 'inf')!.months;
+    load(g);
+    expect(short()).toBe(true);
+  }, 60_000);
+});
+
+describe('money in hand and no men for a corps, with the staff raising the army', () => {
+  const NO_MEN = 'NO MEN LEFT FOR A NEW CORPS';
+  const spent = (pc: number, build = 'staff'): Row | undefined => {
+    start('BUL', 'staff', build);
+    const g = game();
+    g.nations.BUL.pp = 120; g.nations.BUL.pc = pc; g.nations.BUL.queue = []; g.flags['mp:BUL'] = 0.2;
+    load(g);
+    return todo().find((r) => r.t === NO_MEN);
+  };
+  it('the list tells him while a call-up is his to order, and what it brings; ordered, the men are there and the row goes', () => {
+    const r = spent(30);
+    expect(r, todo().map((x) => x.t).join(' | ')).toBeDefined();
+    expect(r!.k).toBe('page:men');
+    expect(r!.tone).toBeUndefined();
+    expect(r!.tip).toMatch(/^The treasury holds 12,000, but money buys no men and the reserve is spent, so your staff can raise no new corps\. /);
+    expect(r!.tip).toMatch(/ You can call up more of your people: 30,000 men for \d+ political capital, of the 30 you hold\. /);
+    // (Asked twice, as the page's own button does.)
+    act('men:wider');
+    expect(act('men:wider').ok).toBe(true);
+    expect(todo().some((x) => x.t === NO_MEN)).toBe(false);
+  }, 60_000);
+  it('with nothing he can order the row is the staff\'s business, and his own where he raises the army himself', () => {
+    expect(spent(0)).toBeUndefined();
+    const own = spent(0, 'own');
+    expect(own, todo().map((x) => x.t).join(' | ')).toBeDefined();
+    expect(own!.tip).not.toMatch(/your staff|call up more/);
   }, 60_000);
 });

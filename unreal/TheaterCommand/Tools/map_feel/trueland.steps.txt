@@ -1,0 +1,35 @@
+# The land as it lies on the campaign map (release 2, rows "truewoods", "truefields", "truerivers" and "truesmoke"; Brian,
+# 24 December 2026, of all the game's graphics: "Make it look great"; his pick that day: "Add the realistic look"). How to run
+# it, what to time and what keeps each row off: NOTES-trueland.md beside this.
+# Played with the four rows on, and with -TheaterR2Without=truewoods,truefields,truerivers,truesmoke for the pictures
+# "before"; both times with "-TheaterBombedAt=Berlin:hard;Magdeburg", which stands a raid's smoke over those two places.
+# Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Brandenburg at the height he plays at, east of Berlin. Must show: woods as dark, broken stands with glades and ragged
+# edges, copses in the fields; farmland in strips with hedges and tracks, no quilt of blocks and no netting; rivers blue, of
+# uneven breadth, with dark damp ground beside them; black billows leaning off Berlin with flame at the foot; armies, names,
+# tags and tracks as easy to read as "before"
+look-at	Berlin middle
+# 005: the same close to: trees with leaves on them, none cut off, floating, upside down or seen from the side as a card;
+# each on its own soft shade; chimneys' smoke in small billows; no picture frame round any puff
+look-at	Berlin near
+# 006: a wooded country close to: Thuringia's hills, firs on the high ground; the trees stand on the slope, not in it
+look-at	Franconia near
+# 007: the Vistula: sand inside its bends, no gap, no step and no fold in the ribbon; the front line beside it plain
+look-at	Warsaw near
+# 008: the Rhine and the Ruhr's halls: their smoke (row bigworks) beside the towns' own in one style
+look-at	Ruhr near
+# 009: Champagne under the fog of war: fields and trees dim and grey, the woods' shade no blacker than the ground round it
+look-at	Champagne middle
+# 010: from high up: no moire and no crawling net over the farmland, no hard edge where the shade under the woods begins
+look-at	Berlin far
+# 011: Pomerania at the height where the trees come in: woods, not a sheet of black
+look-at	Stettin middle
+# 012-014: ten seconds each of moving and zooming, for the frame rate: high up, at working height, and close over the woods
+pan-zoom	Berlin far
+pan-zoom	Berlin middle
+pan-zoom	Franconia near
