@@ -615,6 +615,10 @@ namespace AirHullPack
 			Skin::Place Here;
 			const bool bOn = On.On(Mid, Out, bMark ? MarkReach : InkReach, Here);
 			if (bMark && (!bOn || Here.Out.Dot(Out) < 0.5)) return;
+			// (a marking is a slab: where her wing or fin is thinner than MarkReach, the slab's inner face finds the skin of the
+			// far side, and the marking showed there too; her skin on this side, turned the other way, is nearer to it)
+			Skin::Place Nearer;
+			if (bMark && On.On(Mid, {}, Here.Away, Nearer) && Nearer.Out.Dot(Out) < 0.0) return;
 			const int Kind = bOn ? Here.Kind : 1;
 			uint32_t Corner[3];
 			V3 At[3];
