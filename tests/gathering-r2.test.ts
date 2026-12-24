@@ -5,7 +5,10 @@
 //
 // What is pinned here: the view stands from the month the army starts until war or the stand-down and changes nothing;
 // the divisions it counts do hold that staff off, however low its fog reads them; the row's titles, tones and words in
-// each case; and the card that now points to the list.
+// each case; and the card that now points to the list. And, from the playtester's replay of the same evening: what he
+// could still raise is his own treasury's and reserve's to say (Bulgaria: "too strong" with 20,874 in hand, and three
+// corps ordered that month held Romania off), no count larger than the army that is coming (Portugal: "about 20
+// divisions to your 8 ... 28 more"), and a country's article within a sentence.
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { aside } from '../src/campaign/ai';
@@ -14,6 +17,8 @@ import { gatheringOnPlayer } from '../src/campaign/gathering';
 import { ANYTHING } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
 import { OWN, OWN_OP, acrossSea, beachMost, beachesOf, isOwnOp, markOf, shoresOf, willOf } from '../src/campaign/ownwars';
+import { corpsCost, specOf } from '../src/campaign/economy';
+import { menLeft } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, opsOf, prospect, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -203,13 +208,14 @@ describe('the row on the chief\'s list', () => {
     const rn = row(near)!;
     expect(rn.k).toBe(`goto:${G.at[0]}`);
     expect(rn.tone).toBe(1);
-    expect(rn.tip).toMatch(new RegExp(`As both armies stand today, your staff reckons ${N.more} more divisions? on that frontier, at .+ would hold it off\\. You have \\d+ elsewhere to bring\\. A press shows you ${first}\\.$`));
-    // (A little short even with all he has elsewhere: the rest would have to be raised.)
+    expect(rn.tip).toMatch(new RegExp(`As both armies stand today, your staff reckons ${N.more} more divisions? on that frontier, at .+, would hold it off\\. You have \\d+ elsewhere to bring\\. A press shows you ${first}\\.$`));
+    // (A little short even with all he has elsewhere, and a corps takes five months to raise: too late for that.)
     expect(G.more! - G.free).toBeGreaterThan(3);
     const short = with_(g, G.at[G.at.length - 1], G.more! - G.free - 3), S = gatheringOnPlayer(short)[0];
     expect(S.more!).toBeGreaterThan(S.free);
-    expect(S.more! - S.free).toBeLessThanOrEqual(OWN.player.raise);
-    expect(row(short)!.tip).toMatch(new RegExp(`your staff reckons ${S.more} more divisions on that frontier, at .+ would hold it off\\. You have only ${S.free} elsewhere to bring: the rest would have to be raised\\. A press shows you ${first}\\.$`));
+    expect(specOf(short, 'inf')!.months).toBeGreaterThan(S.from - short.turn);
+    expect(S.levy).toEqual({ divs: 0, late: true });
+    expect(row(short)!.tip).toContain(`your staff reckons that would take ${S.more} more divisions there. You have ${S.free} elsewhere to bring, and it is too late to raise more.`);
     // (The frontier held as it stands: said so until the army goes home.)
     const held = with_(g, G.at[G.at.length - 1], G.more!);
     expect(gatheringOnPlayer(held)[0].more).toBe(0);
@@ -223,11 +229,14 @@ describe('the row on the chief\'s list', () => {
     const g = fresh();
     army(g, ME, 6); army(g, 'GER', 300);
     const G = gatheringOnPlayer(g)[0];
-    expect(G.more! - G.free).toBeGreaterThan(OWN.player.raise);
+    expect(G.more! - G.free).toBeGreaterThan(G.levy!.divs);
+    expect(G.more!).toBeLessThanOrEqual(G.theirs.divs);
     const r = row(g)!;
     expect(r.t).toMatch(/^GERMANY MAY ATTACK /);
-    expect(r.tip).toMatch(/Its army is (about )?\d+ divisions to your 6, too strong for a frontier guard to hold off: your staff reckons that would take \d+ more divisions there\./);
-    expect(r.tip).toContain('Raise what you can and gather your army on your strongest ground.');
+    expect(r.tip).toMatch(/Its army is (about )?\d+ divisions to your 6, too strong for a frontier guard to hold off: your staff reckons that would take \d+ more divisions there[.,] /);
+    // (Five months to raise a corps, and war in three: he is not told to raise what could not come in time.)
+    expect(G.levy!.late).toBe(true);
+    expect(r.tip).toMatch(/ Gather your army on your strongest ground\.$/);
     expect(G.friends).toBe(true);
     expect(r.k).toBe('diplomacy');
     expect(r.tip).toContain("A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is.");
@@ -263,6 +272,110 @@ describe('the row on the chief\'s list', () => {
       expect(r.tip).toContain(g.regions[G.at[0]].name);
       expect(r.k).toBe(`goto:${G.at[0]}`);
     } else expect(r.t).toMatch(/IS HELD OFF FOR NOW$/);
+  });
+});
+
+describe('what he could still raise before war may be declared', () => {
+  /** The same war with Quick building on (a corps of infantry in one month), so much in the treasury and so many divisions' worth of men in reserve. */
+  const means = (g: Game, pp: number, men: number): Game => { const h = clone(g); h.flags.quick = 1; h.nations[ME].pp = pp; h.flags[`mp:${ME}`] = men; return h; };
+  /** A frontier that asks `rest` divisions more than he has elsewhere. */
+  const lacking = (rest: number): Game => {
+    const g = fresh(), G = gatheringOnPlayer(g)[0];
+    const h = with_(g, G.at[G.at.length - 1], G.more! - G.free - rest), H = gatheringOnPlayer(h)[0];
+    expect(H.more! - H.free).toBeGreaterThan(0);
+    return h;
+  };
+
+  it('is what his treasury and the months\' income pay for, his reserve of men fills, and a month\'s raising allows', () => {
+    const g = lacking(3), each = corpsCost(g, ME, 'inf') / specOf(g, 'inf')!.divs;
+    // (A corps of infantry takes five months as the rules stand, and war may be declared in three: none in time.)
+    expect(gatheringOnPlayer(g)[0].levy).toEqual({ divs: 0, late: true });
+    const rich = means(g, each * 40, 40), R = gatheringOnPlayer(rich)[0];
+    expect(specOf(rich, 'inf')!.months).toBe(1);
+    expect(menLeft(rich, ME)).toBe(40);
+    expect(R.levy!.late).toBe(false);
+    expect(R.levy!.divs).toBeGreaterThanOrEqual(R.more! - R.free);
+    // (Whole corps of the arm's own size: money for seven divisions raises two corps.)
+    const size = specOf(rich, 'inf')!.divs;
+    expect(gatheringOnPlayer(means(g, each * (2 * size + 1), 40))[0].levy!.divs).toBeLessThanOrEqual(2 * size);
+    // (No money and nothing coming in, or no men: none.)
+    const poor = means(g, 0, 40);
+    poor.nations[ME].pp = -1e6;
+    expect(gatheringOnPlayer(poor)[0].levy).toEqual({ divs: 0, late: false });
+    expect(gatheringOnPlayer(means(g, each * 40, 0))[0].levy!.divs).toBe(0);
+    expect(gatheringOnPlayer(means(g, each * 40, size))[0].levy!.divs).toBe(size);
+    // (Asked only where he has not enough elsewhere: a frontier that holds, or that he can man, reads no books.)
+    const G = gatheringOnPlayer(fresh())[0];
+    expect(gatheringOnPlayer(means(with_(fresh(), G.at[G.at.length - 1], G.more!), each * 40, 40))[0].levy).toBeNull();
+  });
+
+  it('with the money, the men and the time for the rest the row says so, and "too strong" only where he has not', () => {
+    const g = lacking(3), each = corpsCost(g, ME, 'inf') / specOf(g, 'inf')!.divs;
+    const first = g.regions[gatheringOnPlayer(g)[0].at[0]].name;
+    const rich = means(g, each * 40, 40), R = gatheringOnPlayer(rich)[0], rest = R.more! - R.free;
+    const r = row(rich)!;
+    expect(r.k).toBe(`goto:${R.at[0]}`);
+    expect(r.tone).toBe(1);
+    expect(r.tip).toMatch(new RegExp(`your staff reckons ${R.more} more divisions on that frontier, at .+, would hold it off\\. You have only ${R.free} elsewhere to bring\\. The other ${rest} would have to be raised: you have the money, the men and the time for them\\. A press shows you ${first}\\.$`));
+    expect(r.tip).not.toContain('too strong');
+    // (The month before war may be declared. A corps ordered now is handed over as his own month opens: in time if that
+    // staff moves after him in a month, and too late if it moves first.)
+    const seat = (h: Game, first: boolean): Game => { const o = h.order.filter((x) => x !== 'GER' && x !== ME); h.order = first ? ['GER', ...o, ME] : [ME, ...o, 'GER']; h.phase = h.order.indexOf(ME); return h; };
+    const after = seat(clone(rich), false); after.turn = R.from - 1;
+    const A = gatheringOnPlayer(after)[0];
+    expect(A.levy!.late).toBe(false);
+    expect(A.more! - A.free).toBeGreaterThan(0);
+    expect(A.more! - A.free).toBeLessThanOrEqual(A.levy!.divs);
+    expect(row(after)!.tip).toMatch(/It may declare war next month\. .+ would have to be raised: you have the money, the men and the time for (it|them)\. A press shows you /);
+    const before = seat(clone(rich), true); before.turn = R.from - 1;
+    const B4 = gatheringOnPlayer(before)[0];
+    expect(B4.levy).toEqual({ divs: 0, late: true });
+    expect(row(before)!.tip).toContain(`your staff reckons that would take ${B4.more} more divisions there. You have ${B4.free} elsewhere to bring, and it is too late to raise more.`);
+    expect(row(before)!.tip).toContain('Gather your army on your strongest ground.');
+    expect(row(before)!.tip).not.toContain('Raise what you can');
+    // (And with months in hand the seat costs him one of them.)
+    const m = (first: boolean): number => { const h = means(seat(clone(g), first), each * 400, 400); h.nations[ME].pp = each * 400; return gatheringOnPlayer(h)[0].levy!.divs; };
+    expect(m(true)).toBeLessThanOrEqual(m(false));
+    // (The money for one corps only: said, with how far it goes.)
+    const size = specOf(g, 'inf')!.divs;
+    const far = lacking(size + 2), thin = means(far, each * size, 40), T = gatheringOnPlayer(thin)[0];
+    expect(T.levy).toEqual({ divs: size, late: false });
+    expect(T.more! - T.free).toBeGreaterThan(size);
+    expect(row(thin)!.tip).toContain(`too strong for a frontier guard to hold off: your staff reckons that would take ${T.more} more divisions there. You have ${T.free} elsewhere to bring, and the money and the men for only ${size} more before then.`);
+    expect(row(thin)!.tip).toContain('Raise what you can and gather your army on your strongest ground.');
+    // (Nothing elsewhere and nothing to raise with.)
+    const bare = means(fresh(), 0, 0);
+    army(bare, ME, 6); army(bare, 'GER', 300);
+    for (const c of fieldOf(bare, ME)) c.reg = gatheringOnPlayer(bare)[0].at[0];
+    const B = gatheringOnPlayer(clone(bare))[0];
+    expect(B.free).toBe(0);
+    expect(B.more!).toBeLessThanOrEqual(B.theirs.divs);
+    expect(row(bare)!.tip).toContain(`your staff reckons that would take ${B.more} more divisions there, and you have the money and the men for none of them before then.`);
+  });
+
+  it('never names a count larger than the whole army that is coming', () => {
+    const g = fresh();
+    // (His divisions weigh far less than theirs one for one: worn down to a fifth of their strength.)
+    army(g, ME, 6);
+    for (const c of fieldOf(g, ME)) c.str = 0.2;
+    const G = gatheringOnPlayer(clone(g))[0];
+    expect(G.more!).toBeGreaterThan(G.theirs.divs);
+    const r = row(g)!;
+    expect(r.tip).toMatch(/Its army is (about )?\d+ divisions to your 6, too strong for a frontier guard to hold off: that would take more divisions than you could bring and raise( in time)?\. /);
+    expect(r.tip).not.toMatch(/\d+ more divisions/);
+    expect(r.tip).toContain('Gather your army on your strongest ground.');
+  });
+
+  it('gives a country its article within a sentence and at its head, and none in the title', () => {
+    const g = fresh();
+    g.nations.GER.name = 'Soviet Union';
+    const r = row(g)!;
+    expect(r.tip).toMatch(/^The Soviet Union is bringing its army up to your frontier: /);
+    const G = gatheringOnPlayer(g)[0];
+    const eve = clone(g); eve.turn = G.from - 1;
+    expect(row(eve)!.t).toBe('SOVIET UNION MAY ATTACK NEXT MONTH');
+    const held = with_(g, G.at[G.at.length - 1], G.more!);
+    expect(row(held)!.tip).toContain('Keep it so and the Soviet Union will stand its army down.');
   });
 });
 

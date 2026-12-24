@@ -5037,6 +5037,86 @@ int main(int Argc, char** Argv)
 			Fmt("%.0f under and %.0f over, the short ones ", A1.Under, A1.Over) + Fmt("%.0f and %.0f", A0.Under, A0.Over));
 	}
 
+	// The marks as real prints (Ruts::bPrints, "trackprints"): the very pieces the painted marks have, each point with its
+	// mark and its place on it, the ground's own paint on every one, the links counted on along her track without a break.
+	{
+		LandCrater::Ruts Painted, Printed;
+		const LandCrater::Ruts::KindFn Kind = LandCrater::Ruts::KindOn(G);
+		for (LandCrater::Ruts* R : { &Painted, &Printed })
+		{
+			R->Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, [&G](double X, double Y) { return G.ColourAt(X, Y); }, Kind);
+			R->Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
+			R->Snow = G.SnowLying();
+		}
+		Printed.bPrints = true;
+		const std::pair<const char*, const char*> Who[4] = { { "Panzer IV", "tank" }, { "T-34", "tank" }, { "M4 Sherman", "tank" }, { "Opel Blitz", "truck" } };
+		for (int V = 0; V < 12; ++V)
+		{
+			const auto& Her = Who[V % 4];
+			const double Width = LandCrater::Ruts::TrackWidthOf(Her.first, Her.second);
+			double X = F.Width() * (0.2 + 0.05 * V), Y = F.Depth() * (0.15 + 0.06 * V), Head = 0.9 * V;
+			for (int K = 0; K < 900; ++K)
+			{
+				Head += 0.012 * std::sin(0.01 * K + V);
+				X += 0.25 * std::cos(Head);
+				Y += 0.25 * std::sin(Head);
+				if (X < 20.0 || Y < 20.0 || X > F.Width() - 20.0 || Y > F.Depth() - 20.0) break;
+				const double Nx = -std::sin(Head) * 1.2, Ny = std::cos(Head) * 1.2;
+				for (LandCrater::Ruts* R : { &Painted, &Printed }) R->Drive(V, X + Nx, Y + Ny, X - Nx, Y - Ny, Width, LandCrater::Ruts::PrintOf(Her.first, Her.second));
+			}
+		}
+		const auto Diff3 = [](const LandField::Rgb8& A, const LandField::Rgb8& B) { return std::abs(A.R - B.R) + std::abs(A.G - B.G) + std::abs(A.B - B.B); };
+		long Points = 0, Told = 0, Tint = 0, Kinds = 0, Codes = 0, Broken = 0, Pieces = 0, Tris[2] = {}, Seen[6] = {};
+		constexpr size_t Across = static_cast<size_t>(LandCrater::Ruts::StripAcross);
+		for (int Of = 0; Of < 2; ++Of)
+		{
+			const LandCrater::Ruts& R = Of ? Printed : Painted;
+			for (int P = 0; P < R.Patches(); ++P)
+				for (const LandField::Mesh& M : R.PatchAt(P).Sections)
+				{
+					Tris[Of] += static_cast<long>(M.Tris());
+					if (!Of)
+					{
+						Told += static_cast<long>(M.Marks.size() + M.Uvs.size()); // (a painted mark says nothing)
+						continue;
+					}
+					Points += static_cast<long>(M.Points());
+					Told += M.Marks.size() == M.Points() && M.Uvs.size() == 2 * M.Points() ? 0 : 1;
+					for (size_t A = 0; Told == 0 && A + 2 * Across <= M.Points(); A += 2 * Across)
+					{
+						const size_t B = A + Across;
+						const int Code = M.Marks[A], Ground = (Code / 8) % 4, What = Code / 32;
+						if (Code == 255) continue;
+						++Pieces;
+						Seen[std::min(What, 5)]++;
+						Codes += Code % 8 != 4 || M.Marks[B] != Code || M.Marks[B + Across - 1] != Code;
+						const double MX = 0.25 * (M.Positions[(A + 2) * 3] + M.Positions[(A + 3) * 3] + M.Positions[(B + 2) * 3] + M.Positions[(B + 3) * 3]);
+						const double MY = 0.25 * (M.Positions[(A + 2) * 3 + 1] + M.Positions[(A + 3) * 3 + 1] + M.Positions[(B + 2) * 3 + 1] + M.Positions[(B + 3) * 3 + 1]);
+						const LandCrater::Ruts::Under Mid = Kind(MX, MY);
+						Kinds += What != LandCrater::Ruts::Mat && Ground != 3 && (Mid == LandCrater::Ruts::Under::Corn) != (Ground == 1);
+						for (size_t K = 0; K < 2 * Across; ++K)
+						{
+							const LandField::Rgb8 Own = G.ColourAt(M.Positions[(A + K) * 3], M.Positions[(A + K) * 3 + 1]);
+							Tint += Diff3(Own, M.Colours[A + K]) > 6;
+						}
+						if (What < LandCrater::Ruts::Mat)
+						{
+							const double Long = std::hypot(0.5 * (M.Positions[(B + 2) * 3] + M.Positions[(B + 3) * 3] - M.Positions[(A + 2) * 3] - M.Positions[(A + 3) * 3]),
+								0.5 * (M.Positions[(B + 2) * 3 + 1] + M.Positions[(B + 3) * 3 + 1] - M.Positions[(A + 2) * 3 + 1] - M.Positions[(A + 3) * 3 + 1]));
+							Broken += std::fabs((M.Uvs[B * 2 + 1] - M.Uvs[A * 2 + 1]) * LandCrater::Ruts::LinkOf(What) - Long) > 0.03 || !(M.Uvs[A * 2] < -2.0 && M.Uvs[(A + Across - 1) * 2] > 2.0);
+						}
+					}
+				}
+		}
+		std::printf("  the marks as prints: %ld pieces (%ld with bars, %ld a waffle, %ld chevrons, %ld a tyre's), %ld triangles for the painted ones' %ld; points off the ground's paint %ld of %ld\n",
+			Pieces, Seen[0], Seen[1], Seen[2], Seen[3], Tris[1], Tris[0], Tint, Points);
+		Check(Told == 0 && Pieces > 1000 && Seen[0] && Seen[1] && Seen[2] && Seen[3], "every point of a print says its mark and its place on it, a painted mark's none", Fmt("%.0f pieces", static_cast<double>(Pieces)));
+		Check(Tris[1] == Tris[0], "a print takes no triangle more than the painted mark", Fmt("%.0f for %.0f", static_cast<double>(Tris[1]), static_cast<double>(Tris[0])));
+		Check(Codes == 0 && Broken == 0, "one mark a piece, and its links as many as its metres hold", Fmt("%.0f and %.0f wrong", static_cast<double>(Codes), static_cast<double>(Broken)));
+		Check(Kinds <= Pieces / 50, "a print knows corn from grass and earth", Fmt("%.0f of %.0f wrong", static_cast<double>(Kinds), static_cast<double>(Pieces)));
+		Check(Tint <= Points / 200, "a print carries the ground's own paint", Fmt("%.0f of %.0f points off", static_cast<double>(Tint), static_cast<double>(Points)));
+	}
+
 	if (Argc >= 3)
 	{
 		const auto P0 = std::chrono::steady_clock::now();

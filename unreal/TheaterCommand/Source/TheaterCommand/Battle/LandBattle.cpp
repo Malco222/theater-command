@@ -254,6 +254,26 @@ namespace LandParts
 		return Rowed;
 	}
 
+	/** The ground's surface under the vehicles' marks (release 2, "trackprints": M_LandTracks, or M_LandFieldTracks where the
+	 * fields have their rows, build_content.py); none with the word off, or without it, said once. */
+	static UMaterialInterface* TrackedGround(bool bRows)
+	{
+		if (!OnTrial("trackprints"))
+		{
+			return nullptr;
+		}
+		UMaterialInterface* Tracked = LoadObject<UMaterialInterface>(nullptr, bRows ? TEXT("/Game/Campaign/Materials/M_LandFieldTracks.M_LandFieldTracks")
+			: TEXT("/Game/Campaign/Materials/M_LandTracks.M_LandTracks"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		static bool bToldNoPrints = false;
+		if (!Tracked && !bToldNoPrints)
+		{
+			bToldNoPrints = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/%s is missing (run Tools/build_content.sh): the vehicles' marks are painted as before \"trackprints\"."),
+				bRows ? TEXT("M_LandFieldTracks") : TEXT("M_LandTracks"));
+		}
+		return Tracked;
+	}
+
 	/** The rivers' water (release 2, "riverwater": M_LandRiver, build_content.py); none with the word off, or without it, said
 	 * once. */
 	static UMaterialInterface* RiverPaint()
@@ -382,8 +402,10 @@ namespace LandParts
 
 	/** A mesh of the ground's (field frame, metres) as the engine takes it: the field's x and y swapped (x east is
 	 * Unreal's Y), which keeps each triangle facing the same way. */
-	static void FromField(const LandField::Mesh& M, double U, TArray<FVector>& P, TArray<FVector>& N, TArray<FColor>& C, TArray<int32>& T)
+	static void FromField(const LandField::Mesh& M, double U, TArray<FVector>& P, TArray<FVector>& N, TArray<FColor>& C, TArray<int32>& T, TArray<FVector2D>* Uvs = nullptr)
 	{
+		// (a vehicle's marks, "trackprints": what mark each point is of in its colour's alpha, its place on it in Uvs)
+		const bool bMarks = Uvs && M.Marks.size() == M.Points() && M.Uvs.size() == 2 * M.Points();
 		const int32 Count = static_cast<int32>(M.Points());
 		P.SetNumUninitialized(Count);
 		N.SetNumUninitialized(Count);
@@ -395,7 +417,15 @@ namespace LandParts
 			P[I] = FVector(At[1] * U, At[0] * U, At[2] * U);
 			N[I] = FVector(Way[1], Way[0], Way[2]);
 			const LandField::Rgb8& Paint = M.Colours[static_cast<size_t>(I)];
-			C[I] = FColor(Paint.R, Paint.G, Paint.B, 255);
+			C[I] = FColor(Paint.R, Paint.G, Paint.B, bMarks ? M.Marks[static_cast<size_t>(I)] : 255);
+		}
+		if (Uvs)
+		{
+			Uvs->SetNumUninitialized(bMarks ? Count : 0);
+			for (int32 I = 0; I < Uvs->Num(); ++I)
+			{
+				(*Uvs)[I] = FVector2D(M.Uvs[static_cast<size_t>(I) * 2], M.Uvs[static_cast<size_t>(I) * 2 + 1]);
+			}
 		}
 		T.SetNumUninitialized(static_cast<int32>(M.Triangles.size()));
 		for (int32 I = 0; I < T.Num(); ++I)
@@ -693,8 +723,9 @@ namespace LandParts
 		return Made;
 	}
 
-	/** A point of the ground's mesh as Unreal takes it: its paint's bytes as they are, no place on a picture, the tangent
-	 * along Unreal's x laid flat on the normal. */
+	/** A point of the ground's mesh as Unreal takes it: its paint's bytes as they are, no place on a picture (a vehicle's
+	 * marks have one, and what mark it is in the alpha: "trackprints"), the tangent along Unreal's x laid flat on the
+	 * normal. */
 	static StraightMesh::FPoint GroundPoint(const LandField::Mesh& M, size_t K, double U)
 	{
 		const float* At = &M.Positions[K * 3];
@@ -708,7 +739,12 @@ namespace LandParts
 			P.Along = FVector3f::RightVector;
 		}
 		const LandField::Rgb8& Paint = M.Colours[K];
-		P.Colour = FColor(Paint.R, Paint.G, Paint.B, 255);
+		const bool bMarks = M.Marks.size() == M.Points() && M.Uvs.size() == 2 * M.Points();
+		P.Colour = FColor(Paint.R, Paint.G, Paint.B, bMarks ? M.Marks[K] : 255);
+		if (bMarks)
+		{
+			P.Uv = FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]);
+		}
 		return P;
 	}
 
@@ -2923,6 +2959,7 @@ bool ALandBattle::Open()
 		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Snow = FieldPtr->SnowLying();
+	S.Ruts.bPrints = MakeTracksInk(); // (before any is laid: mud memory's below, and the fight's)
 	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
 	bTornShade = TheaterSpeed::TornShade();
 	bRutsShade = !bTornShade || S.Ruts.Snow >= 0.5;
@@ -3273,6 +3310,21 @@ void ALandBattle::LayFieldRows()
 	GroundInk = Made;
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the fields' rows and the lanes' tracks (\"fieldrows\") on M_LandFields: a map of %d x %d points, %.1f m apart, in %.0f ms"),
 		Map.W, Map.H, Map.Metre, (LandParts::Seconds() - From) * 1000.0);
+}
+
+bool ALandBattle::MakeTracksInk()
+{
+	TracksInk = nullptr;
+	UMaterialInterface* Tracked = GroundInk ? LandParts::TrackedGround(FieldRowsMap != nullptr) : nullptr;
+	if (!Tracked)
+	{
+		return false;
+	}
+	// The ground's own paint as it stands by now (the wind, the wear, the fields' map), under the marks.
+	TracksInk = UMaterialInstanceDynamic::Create(Tracked, this);
+	TracksInk->CopyParameterOverrides(GroundInk);
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks as real prints (\"trackprints\") on %s"), *Tracked->GetName());
+	return true;
 }
 
 void ALandBattle::LayField()
@@ -7891,7 +7943,7 @@ void ALandBattle::HideTheTable()
 						LandLook::Asked(TEXT("TheaterLandCloudTone="), { &ToneR, &ToneG, &ToneB });
 						const float ToneShare = static_cast<float>(1.0 - (State->Field ? FMath::Clamp(State->Field->SnowLying(), 0.0, 1.0) : 0.0));
 						bCloudToned = false;
-						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
 						{
 							if (!Paint || Paint->K2_GetScalarParameterValue(TEXT("CloudsFullCover")) <= 0.0f)
 							{
@@ -8610,7 +8662,7 @@ void ALandBattle::DrawSky()
 		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), Carry);
 		if (bCloudToned)
 		{
-			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), TracksInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
 			{
 				if (Paint)
 				{
@@ -12372,7 +12424,7 @@ void ALandBattle::MakeRuts()
 	{
 		return;
 	}
-	// Each tank, lorry and towed gun that moves on the ground leaves her tracks' marks behind her (laid from the front of
+	// Each tank, lorry and towed gun that moves on the ground leaves her tracks' marks behind her (laid from the middle of
 	// her tracks' ground, under her: Vehicle::TreadLeft): pressed grass, torn stubble or plough, and in standing corn the
 	// corn between her tracks laid flat. A knocked-out tank, or one gone from the field, lays none; seen to jump (a seek), her
 	// marks start afresh. (told where the eye is: past the battle's first marks they are laid short round it only, and the
@@ -12386,12 +12438,12 @@ void ALandBattle::MakeRuts()
 			S.Ruts.Lift(V.Index);
 			continue;
 		}
-		if (!V.bMoving)
-		{
-			continue;
-		}
 		const double Width = LandCrater::Ruts::TrackWidthOf(V.Look().Name, V.Look().Kind);
-		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width))
+		if (!V.bMoving && Width < LandCrater::Ruts::TrackLeast)
+		{
+			continue; // (a tank at rest is still asked: turning on the spot she tears the ground)
+		}
+		if (S.Ruts.Drive(V.Index, V.TreadLeft.X, V.TreadLeft.Y, V.TreadRight.X, V.TreadRight.Y, Width, LandCrater::Ruts::PrintOf(V.Look().Name, V.Look().Kind)))
 		{
 			// (the grass and corn squares under her laid again, without what she flattened, LandCarpet)
 			if (Carpet.IsValid())
@@ -12412,8 +12464,10 @@ void ALandBattle::MakeRuts()
 	}
 	RutsSentAt = RealT;
 	TArray<FVector> P, N;
+	TArray<FVector2D> Uvs;
 	TArray<FColor> C;
 	TArray<int32> T;
+	UMaterialInstanceDynamic* const Ink = S.Ruts.bPrints && TracksInk ? TracksInk.Get() : GroundInk.Get();
 	for (const LandCrater::Ruts::Place& Where : Changed)
 	{
 		while (RutMeshes.Num() <= Where.Patch)
@@ -12432,9 +12486,9 @@ void ALandBattle::MakeRuts()
 			TornChanged(1, Where.Patch, Where.Section);
 			continue;
 		}
-		LandParts::FromField(S.Ruts.Section(Where), UnitsPerMetre, P, N, C, T);
-		Mesh->CreateMeshSection(Where.Section, P, T, N, TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(Where.Section, GroundInk);
+		LandParts::FromField(S.Ruts.Section(Where), UnitsPerMetre, P, N, C, T, &Uvs);
+		Mesh->CreateMeshSection(Where.Section, P, T, N, Uvs, C, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(Where.Section, Ink);
 		TornChanged(1, Where.Patch, Where.Section);
 	}
 }
@@ -12522,7 +12576,8 @@ void ALandBattle::SettleTorn()
 		if (!M->Empty())
 		{
 			const FString Name = FString::Printf(TEXT("LandTorn%d_%d_%d"), Piece->Kind, Piece->A, Piece->B);
-			UStaticMesh* Shape = LandParts::GroundMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh")))), *M, GroundInk,
+			UMaterialInstanceDynamic* const Ink = Piece->Kind == 1 && S.Ruts.bPrints && TracksInk ? TracksInk.Get() : GroundInk.Get();
+			UStaticMesh* Shape = LandParts::GroundMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), FName(*(Name + TEXT("_Mesh")))), *M, Ink,
 				UnitsPerMetre);
 			if (!Shape)
 			{
@@ -12531,7 +12586,7 @@ void ALandBattle::SettleTorn()
 			UStaticMeshComponent* Baked = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), FName(*Name)));
 			Baked->SetupAttachment(Root);
 			Baked->SetStaticMesh(Shape);
-			Baked->SetMaterial(0, GroundInk);
+			Baked->SetMaterial(0, Ink);
 			Baked->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Baked->SetCanEverAffectNavigation(false);
 			Baked->SetCastShadow(Piece->Kind != 1 || bRutsShade);

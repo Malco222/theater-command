@@ -19,6 +19,7 @@ import { addCorps } from '../src/campaign/game';
 import { busyLines } from '../src/campaign/lines';
 import { menLeft } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { townName } from '../src/campaign/towns';
 import { MEN_PER_DIV, type Game, type Kind } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -80,7 +81,7 @@ describe('an order with no room at home', () => {
     load(g);
     const before = corps(g).length, u = unit('inf');
     expect([u.key, u.state, u.most]).toEqual(['corps:inf@1', 'ready', 1]);
-    const joins = `Every province is full: the division joins ${host.name} at ${g.regions[host.reg].name}.`;
+    const joins = `Every province is full: the division joins ${host.name} at ${townName(g.regions[host.reg])}.`;
     expect(u.note).toContain(joins);
     const done = act(`raise:order:1:-1:${u.key}`);
     expect(done.ok).toBe(true);

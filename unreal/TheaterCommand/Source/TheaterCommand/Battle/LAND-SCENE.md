@@ -517,6 +517,30 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 - The log: `Land battle: trenches dug (...): N runs, N places for men`, `men stand to at a trench's wall (16 of 16
   soldier files)`, `N places in the trenches handed to the rules, N of them for machine guns`.
 
+### The vehicles' marks as real prints (release 2, the row `trackprints`)
+
+OFF until Brian has seen it. (Brian, 24 December 2026: "improving the graphics", "Make it look great"; the Mac's pictures of that
+noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Two things, the first with no word:
+
+- **The kites.** A mark began at the front corners of a hull, which swing out sideways as she turns, and went on in straight
+  pieces 1.2 m long. `Vehicle::TreadLeft/Right` are the middles of her tracks' length on the ground now; in a turn a piece is laid
+  each 0.4 m or 0.12 of a turn, each ends on the line across her hull that the next begins on, and a tank that turns on the spot
+  tears both her tracks' prints there each 0.3 of a turn (`Ruts::Bend`, `BendTurn`, `PrintTurn`).
+- **The prints**, with the word. `Ruts::bPrints` lays the very pieces the painted marks have, no triangle more, each as wide as
+  the clods fly (2.3 half widths) and in the ground's own paint, and says what lies there: `Mesh::Marks` (the ground, grass, corn,
+  earth or snow, and the print, bars, waffle, chevrons, a tyre's lugs, stalks laid flat, earth churned) goes into the colour's
+  alpha, `Mesh::Uvs` how far across her track and how many links down it. `M_LandTracks` (`M_LandFieldTracks` where `fieldrows` has
+  its map) is the ground's own surface whose paint `Battle/LandTrackInk.inl` works out first: the print, soil where the bars bit,
+  turf rolled up beside it, straw kicked aside, snow packed blue-grey with a white lip. Where nothing was thrown the strip is
+  cut away (masked), so an older mark or the ground shows; the newest lies on top.
+- `MakeTracksInk` copies all that the ground's paint was told, after the fields' map; whatever `GroundInk` is told later (the
+  clouds, the rain) `TracksInk` is told too. Without the material the marks are painted as before, said once in the log.
+- The pictures: `Tools/land_look/make_track_textures.py` (`T_LandTracks`, four prints of 16 links side by side; `T_LandTorn`, clods and
+  pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
+  `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
+- "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
+
 ### The hours of the day and the low sun (release 2, the row `hours`)
 
 OFF until Brian has seen it. (Brian, 24 December 2026: "realistic like I'm watching a World War II movie", "Make it look great";

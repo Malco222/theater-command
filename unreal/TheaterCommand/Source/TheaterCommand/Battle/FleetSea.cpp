@@ -26,6 +26,9 @@ namespace FleetSeaParts
 	/** How often a wake window is drawn (seconds): the fine one thirty times a second while it is close, and the wider it lies
 	 * the less often, for a ship then moves less across the picture between two; the broad one. */
 	static constexpr double FineNear = 1.0 / 30.0, FineClose = 335.0, FineFar = 1.0 / 8.0, BroadEvery = 0.33;
+	/** The fine window's drawing may keep a hand busy for this share of the time and no more: when one takes long (many ships close
+	 * by, a hot machine) the next comes later. */
+	static constexpr double FineShare = 0.5, FineSlowest = 0.25;
 	/** The waves run no faster than this many times real time, however fast the battle does. */
 	static constexpr double MostRate = 2.0;
 
@@ -303,6 +306,12 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	Sent = Nums;
 	Beat = 0;
 	// (each battle begins at its own moment of the sea)
+	Keeping = FKeeping();
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaWakesWhole"))) // (to compare: every picture drawn whole)
+	{
+		Keeping.Turns = std::make_unique<FleetWake::Rota>(Wins[0].Side);
+	}
+	bLaid = false;
 	SeaT = static_cast<double>((Room.Seed * 40503ull) % 3600ull) * 0.1;
 	LastRealT = -1.0;
 	Rate = 1.0;
@@ -319,13 +328,13 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 double FFleetSeaSheet::FineEvery() const
 {
 	using namespace FleetSeaParts;
-	return FMath::Clamp(FineNear * Fine.Shown.Size / FineClose, FineNear, FineFar);
+	return FMath::Max(FMath::Clamp(FineNear * Fine.Shown.Size / FineClose, FineNear, FineFar), FMath::Min(Fine.Took / FineShare, FineSlowest));
 }
 
 bool FFleetSeaSheet::WantsScene(double RealNow, bool bCut) const
 {
 	return bOn && (bCut || !Fine.bEver || !Broad.bEver || (!Fine.bDrawing && RealNow - Fine.BegunAt >= FineEvery()) ||
-		(!Broad.bDrawing && RealNow - Broad.BegunAt >= FleetSeaParts::BroadEvery));
+		(!Broad.bDrawing && RealNow - Broad.BegunAt >= FleetSeaParts::BroadEvery) || Keeping.bDue);
 }
 
 void FFleetSeaSheet::BeginBands(double T, double Lead, bool bAll)
@@ -394,7 +403,7 @@ void FFleetSeaSheet::EndBands()
 	}
 }
 
-void FFleetSeaSheet::BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead)
+void FFleetSeaSheet::BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead, bool bNow)
 {
 	const std::shared_ptr<FHand>& Hand = Pane.Hands[1 - Pane.Showing];
 	if (Hand->Reading.load() != 0)
@@ -402,39 +411,84 @@ void FFleetSeaSheet::BeginPane(FPane& Pane, const FleetSea::Window& Where, doubl
 		return; // (the renderer has not read it yet: the next frame)
 	}
 	Pane.Next = Where;
-	// (drawn for the middle of the time it will be seen: each ship a little further along her way)
+	// (drawn for the middle of the time it will be seen: each ship a little further along her way than when the scene was laid)
 	*Pane.Of = Laying;
-	Pane.Of->Now = LastBattleT + Lead;
-	for (FleetWake::Ship& Ship : Pane.Of->Ships)
+	FleetWake::Ahead(*Pane.Of, LastBattleT + Lead - Laying.Now);
+	FleetWake::Rota::Pair Over;
+	if (&Pane == &Fine && Keeping.Turns)
 	{
-		if (!Ship.bUnderWay)
-		{
-			continue;
-		}
-		const double Far = Ship.Speed * Lead;
-		Ship.X += Ship.AheadX * Far;
-		Ship.Y += Ship.AheadY * Far;
-		if (!Ship.Path.empty())
-		{
-			FleetWake::Step& Stern = Ship.Path.back();
-			Stern.X += Ship.AheadX * Far;
-			Stern.Y += Ship.AheadY * Far;
-			Stern.Along += Far;
-			Stern.T += Lead;
-		}
+		Over = Keeping.Turns->For(Pane.Of->Now, Where.X, Where.Y, Where.Size);
+		Pane.Over += Over.Any() ? 1 : 0;
 	}
 	Pane.bDrawing = true;
-	Pane.Work = UE::Tasks::Launch(TEXT("Fleet sea: a picture of the wakes"), [Hand, Of = Pane.Of, Where]()
+	Pane.AskedAt = FPlatformTime::Seconds();
+	// (four hands where the frame waits for it, or where the whole of the fine one is to be drawn; else one, when nothing else is to do)
+	const int32 Strips = bNow || (&Pane == &Fine && !Over.Any()) ? 4 : 1;
+	Pane.Work = UE::Tasks::Launch(TEXT("Fleet sea: a picture of the wakes"), [Hand, Of = Pane.Of, Where, Over, Strips, bNow]()
 	{
 		const double Began = FPlatformTime::Seconds();
-		constexpr int32 Strips = 4;
-		FleetWake::Window::Strip Strip[Strips];
+		FleetWake::Window::Strip Strip[4];
 		Hand->Drawn.Begin(Where.X, Where.Y, Where.Size);
 		const int32 Side = Hand->Drawn.Side();
-		ParallelFor(Strips, [&](int32 K) { Hand->Drawn.Lay(*Of, Side * K / Strips, Side * (K + 1) / Strips, Strip[K]); });
+		const FleetWake::Parting Shared = Over.Any() ? Over.Shared() : FleetWake::Parting();
+		ParallelFor(Strips, [&](int32 K)
+		{
+			Hand->Drawn.Lay(*Of, Side * K / Strips, Side * (K + 1) / Strips, Strip[K], Over.Any() ? &Shared : nullptr);
+			if (Over.Any())
+			{
+				Hand->Drawn.LayKept(*Over.First, *Over.Second, Over.Share, Strip[K]);
+			}
+		}, bNow ? EParallelForFlags::None : EParallelForFlags::BackgroundPriority);
 		Hand->Drawn.Finish(Strip, Strips);
 		return 1000.0 * (FPlatformTime::Seconds() - Began);
-	});
+	}, bNow ? UE::Tasks::ETaskPriority::Normal : UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
+void FFleetSeaSheet::TickKeeping(const FleetSea::Window& Want, double Real, bool bCut)
+{
+	FKeeping& K = Keeping;
+	if (!K.Turns)
+	{
+		return;
+	}
+	if (K.Making && K.Work.IsCompleted())
+	{
+		const double Took = K.Work.GetResult();
+		K.Total += Took;
+		K.Longest = FMath::Max(K.Longest, Took);
+		++K.Count;
+		K.Turns->Done(K.Making);
+		K.Making.reset();
+		K.Work = UE::Tasks::TTask<double>();
+	}
+	if (bCut)
+	{
+		// (the kept ones are of another place. One still being drawn is let go of: it holds all it needs itself)
+		K.Turns->Clear();
+		K.Making.reset();
+		K.Work = UE::Tasks::TTask<double>();
+		K.MoveX = K.MoveY = 0.0;
+	}
+	else if (Real > 1.0e-4)
+	{
+		K.MoveX = FMath::Lerp(K.MoveX, (Want.X - K.Last.X) / Real, 0.25);
+		K.MoveY = FMath::Lerp(K.MoveY, (Want.Y - K.Last.Y) / Real, 0.25);
+	}
+	K.Last = Want;
+	if (!K.Making && bLaid)
+	{
+		K.Making = K.Turns->Next(LastBattleT, FMath::Min(Rate, 16.0), Want.X, Want.Y, Want.Size, K.MoveX, K.MoveY, Laying);
+		if (K.Making)
+		{
+			K.Work = UE::Tasks::Launch(TEXT("Fleet sea: the wakes astern"), [Job = K.Making]()
+			{
+				const double Began = FPlatformTime::Seconds();
+				Job->Draw();
+				return 1000.0 * (FPlatformTime::Seconds() - Began);
+			}, UE::Tasks::ETaskPriority::BackgroundNormal);
+		}
+	}
+	K.bDue = !K.Making && K.Turns->Wants(LastBattleT, Want.X, Want.Y, Want.Size);
 }
 
 void FFleetSeaSheet::EndPane(FPane& Pane)
@@ -450,6 +504,8 @@ void FFleetSeaSheet::EndPane(FPane& Pane)
 	Pane.Total += Took;
 	Pane.Longest = FMath::Max(Pane.Longest, Took);
 	++Pane.Count;
+	Pane.Took = FMath::Lerp(Pane.Took, 0.001 * Took, 0.2);
+	Pane.Late = FMath::Lerp(Pane.Late, FMath::Min(FPlatformTime::Seconds() - Pane.AskedAt, 0.25), 0.2);
 	Pane.Showing = 1 - Pane.Showing;
 	const std::shared_ptr<FHand>& Hand = Pane.Hands[Pane.Showing];
 	Pane.Shown = Pane.Next;
@@ -528,6 +584,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 		EndBands();
 		EndPane(Fine);
 		EndPane(Broad);
+		bLaid = false;
 		return;
 	}
 	const bool bCut = Eye.bCut || !bWasShown;
@@ -552,6 +609,7 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 	// The wakes: a picture done is shown, one that is due begun. A cut waits for both.
 	FleetSea::Window Wins[2];
 	FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, Eye.Subject, Wins);
+	TickKeeping(Wins[0], Real, bCut);
 	for (FPane* Pane : { &Fine, &Broad })
 	{
 		const FleetSea::Window& Want = Wins[Pane == &Broad ? 1 : 0];
@@ -566,17 +624,18 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 		}
 		if (bCut || !Pane->bEver)
 		{
-			BeginPane(*Pane, Want, 0.0);
+			BeginPane(*Pane, Want, 0.0, true);
 			EndPane(*Pane);
 			Pane->BegunAt = RealNow;
 		}
 		else if (RealNow - Pane->BegunAt >= Every)
 		{
-			BeginPane(*Pane, Want, FMath::Min(Rate, 16.0) * (0.5 * Every + 1.5 * Step));
+			BeginPane(*Pane, Want, FMath::Min(Rate, 16.0) * (0.5 * Every + Pane->Late), false);
 			// (kept to its beat, not a frame later each time)
 			Pane->BegunAt = FMath::Max(Pane->BegunAt + Every, RealNow - Every);
 		}
 	}
+	bLaid = false;
 
 	// The numbers of the frame.
 	const FleetSwell::Fan Laid = FleetSwell::FanFor(EyeUp, Facing, Pitch, HalfWide, HalfHigh, 1.2 * Swell.Significant());
@@ -627,9 +686,9 @@ void FFleetSeaSheet::SayTimes()
 		return;
 	}
 	auto Mean = [](double Total, int32 Count) { return Count > 0 ? Total / Count : 0.0; };
-	UE_LOG(LogTheater, Display, TEXT("Fleet sea: %d frames, on the game's thread %.2f ms each (longest %.1f, cuts apart); beside it the waves %.2f ms (longest %.1f), the wakes near %d times %.1f ms (longest %.1f), far %d times %.1f ms (longest %.1f)."),
+	UE_LOG(LogTheater, Display, TEXT("Fleet sea: %d frames, on the game's thread %.2f ms each (longest %.1f, cuts apart); beside it the waves %.2f ms (longest %.1f), the wakes near %d times %.1f ms (longest %.1f), %d of them over the wakes astern kept %d times %.1f ms (longest %.1f), far %d times %.1f ms (longest %.1f)."),
 		TickCount, Mean(TickTotal, TickCount), TickLongest, Mean(BandTotal, BandCount), BandLongest, Fine.Count, Mean(Fine.Total, Fine.Count), Fine.Longest,
-		Broad.Count, Mean(Broad.Total, Broad.Count), Broad.Longest);
+		Fine.Over, Keeping.Count, Mean(Keeping.Total, Keeping.Count), Keeping.Longest, Broad.Count, Mean(Broad.Total, Broad.Count), Broad.Longest);
 }
 
 void FFleetSeaSheet::End()
@@ -651,6 +710,11 @@ void FFleetSeaSheet::End()
 		}
 		*Pane = FPane();
 	}
+	if (Keeping.Work.IsValid())
+	{
+		Keeping.Work.Wait();
+	}
+	Keeping = FKeeping();
 	if (UTheaterStillMesh* Made = Sheet.Get())
 	{
 		Made->DestroyComponent();

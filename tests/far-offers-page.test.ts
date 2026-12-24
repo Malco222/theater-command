@@ -140,18 +140,18 @@ describe('the offers page', () => {
     const on = (name: string): string => `offers:take:${index(name)}`, off = (name: string): string => `offers:decline:${index(name)}`;
     const lit = (name: string): string[] => [`FORM IT lit -> ${on(name)}`, `DECLINE lit -> ${off(name)}`];
     expect(p.sections[0].rows.map(words)).toEqual([
-      [NOV41[0], ['plain: Infantry, 10,000 men, to form at Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,000 are lost with the old corps.',
+      [NOV41[0], ['plain: Infantry, 9,800 men, to form at Hainan.', 'plain: Takes your 21st Army (18th Division) at Tungkun, 15,000 men.', 'plain: The other 5,300 are lost with the old corps.',
         'plain: Declining it also gives up 18th Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[0])],
       [NOV41[1], ['plain: Infantry, 12,000 men, to form at Formosa.', 'plain: Takes your Formosa Army at Taihoku, 15,000 men.', 'plain: The other 3,000 are lost with the old corps.',
         'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[1])],
       // (Okinawa has no land neighbour: "on", the design director's island test.)
-      [NOV41[2], ['plain: Infantry, 8,000 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.', 'plain: The other 8,000 are lost with the old corps.',
+      [NOV41[2], ['plain: Infantry, 7,500 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.', 'plain: The other 7,500 are lost with the old corps.',
         'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[2])],
       [NOV41[3], ['plain: Infantry, 15,000 men, to form at Sendai.', 'plain: Takes your 3rd Army (2nd Division) at Mutankiang, 15,000 men.',
         'plain: Declining it also gives up 2nd Division, which would later be formed out of it.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[3])],
       // ("Armoured", not "Armor": the division words.)
-      [NOV41[4], ['plain: Armoured, 4,000 men, to form at Formosa.', 'plain: Takes your 4th Tank Regiment at Szepingkai, 4,000 men.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[4])],
-      [GARRISON, ['plain: Infantry, 10,000 men, to form at Hsuchow.', 'plain: Takes your Tientsin-Pukow railway garrison (21st Division) at Hsuchow, 15,000 men.', 'plain: The other 5,000 are lost with the old corps.',
+      [NOV41[4], ['plain: Armoured, 3,800 men, to form at Formosa.', 'plain: Takes your 4th Tank Regiment at Szepingkai, 3,800 men.', 'muted: Offered in November 1941, open until May 1942.'], lit(NOV41[4])],
+      [GARRISON, ['plain: Infantry, 9,800 men, to form at Hsuchow.', 'plain: Takes your Tientsin-Pukow railway garrison (21st Division) at Hsuchow, 15,000 men.', 'plain: The other 5,300 are lost with the old corps.',
         'plain: Declining it also gives up 21st Division detachment (for Bataan), which would later be formed out of it.', 'muted: Offered in February 1942, open until August 1942.'], lit(GARRISON)],
     ]);
     // (The design director's point 2: the loans not offered leave as today, and the page says so. Its lines stand by the second marks, section 6.)
@@ -177,8 +177,8 @@ describe('the offers page', () => {
     // line does: the UI director's small mend of 18:04Z, 27 November 2026. "at" for a place on land: far-lapse, Taihoku.)
     const why = 'There is no room for another corps on Okinawa, or near it.';
     const r = open(g).sections[0].rows.find((x: any) => x.title === NOV41[2]);
-    expect(words(r)).toEqual([NOV41[2], ['plain: Infantry, 8,000 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
-      'plain: The other 8,000 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.', `muted: ${why}`],
+    expect(words(r)).toEqual([NOV41[2], ['plain: Infantry, 7,500 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
+      'plain: The other 7,500 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.', `muted: ${why}`],
     [`FORM IT grey (${why}) -> offers:take:${index(NOV41[2])}`, `DECLINE lit -> offers:decline:${index(NOV41[2])}`]]);
   }, 600000);
 
@@ -223,8 +223,8 @@ describe('the offers page', () => {
     expect([fits(g, okinawa, 'JAP', going, { out }), roomLeft(g, okinawa, 'JAP') * MEN_PER_DIV < men(going[0]), standing(g, okinawa), fits(g, kagoshima, 'JAP', going, { rows: standing(g, kagoshima), out })]).toEqual([false, true, STACK, true]);
     const r = open(g).sections[0].rows.find((x: any) => x.title === NOV41[2]);
     // (The second line is the UI director's, 18:04Z, 27 November 2026: why the place moved.)
-    expect(words(r)).toEqual([NOV41[2], ['plain: Infantry, 8,000 men, to form at Kagoshima.', `plain: ${MOVED_LINE}`, 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
-      'plain: The other 8,000 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.'],
+    expect(words(r)).toEqual([NOV41[2], ['plain: Infantry, 7,500 men, to form at Kagoshima.', `plain: ${MOVED_LINE}`, 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
+      'plain: The other 7,500 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.'],
     [`FORM IT lit -> offers:take:${index(NOV41[2])}`, `DECLINE lit -> offers:decline:${index(NOV41[2])}`]]);
     expect(TC().act('offers:ask:take')).toMatchObject({ ok: true });
     let p = TC().page('offers');
@@ -318,7 +318,7 @@ describe('an offer sent on by sea: card and result agree, in every seat', () => 
     okinawaFull(g);
     months(g, 27, 27);
     const r = open(g).sections[0].rows.find((x: any) => x.title === NOV41[2]);
-    expect([r?.lines[0], r?.buttons[0].label, r?.buttons[0].ok]).toEqual(['Infantry, 8,000 men, to form at Kagoshima.', 'FORM IT', true]);
+    expect([r?.lines[0], r?.buttons[0].label, r?.buttons[0].ok]).toEqual(['Infantry, 7,500 men, to form at Kagoshima.', 'FORM IT', true]);
     expect(TC().act(`offers:take:${index(NOV41[2])}`)).toMatchObject({ ok: true, note: `${NOV41[2]} is formed.` });
     const h = loadGame(TC().save().text)!;
     const at = (x: Game): string[] => x.corps.filter((c) => c.nat === 'JAP' && !c.dead && c.name === NOV41[2]).map((c) => x.regions[c.reg].name);
@@ -351,7 +351,7 @@ describe('an offer sent on by sea: card and result agree, in every seat', () => 
     const why = 'There is no room for another corps on Okinawa, or near it.';
     expect(of(n)).toMatchObject({ region: okinawa.id, why, moved: null });
     const r = open(n).sections[0].rows.find((x: any) => x.title === NOV41[2]);
-    expect([r.lines[0], r.buttons[0]]).toEqual(['Infantry, 8,000 men, to form on Okinawa.', { label: 'FORM IT', act: `offers:take:${index(NOV41[2])}`, ok: false, tip: why }]);
+    expect([r.lines[0], r.buttons[0]]).toEqual(['Infantry, 7,500 men, to form on Okinawa.', { label: 'FORM IT', act: `offers:take:${index(NOV41[2])}`, ok: false, tip: why }]);
   }, 600000);
 
   // (The sceptic's F3, 27 November 2026: the fact was set from whatever place the rule had reached, so a row whose own
@@ -368,17 +368,17 @@ describe('an offer sent on by sea: card and result agree, in every seat', () => 
     const lines = (): string[] => offerLines(g, of(g)).map((l) => l.text);
     const at = (): string => g.regions[of(g).region].name;
     expect([of(g).why, of(g).region === okinawa.id, g.regions[of(g).region].ctrl]).toEqual([null, false, 'JAP']);
-    expect([of(g).moved, lines()[0], lines().some((l) => /has no room for it/.test(l))]).toEqual([null, `Infantry, 8,000 men, to form at ${at()}.`, false]);
+    expect([of(g).moved, lines()[0], lines().some((l) => /has no room for it/.test(l))]).toEqual([null, `Infantry, 7,500 men, to form at ${at()}.`, false]);
     // Its fallback place full too: the rule sends it on again, and still nothing is told as moved.
     const first = g.byName[at()], { going } = sixteenth(g);
     for (let k = 0; standing(g, first) < STACK || fits(g, first, 'JAP', going, {}); k++) addCorps(g, 'JAP', `Test fallback ${k}`, 'inf', 1, first.id, {});
-    expect([of(g).why, at() === first.name, of(g).moved, lines()[0], lines().some((l) => /has no room for it/.test(l))]).toEqual([null, false, null, `Infantry, 8,000 men, to form at ${at()}.`, false]);
+    expect([of(g).why, at() === first.name, of(g).moved, lines()[0], lines().some((l) => /has no room for it/.test(l))]).toEqual([null, false, null, `Infantry, 7,500 men, to form at ${at()}.`, false]);
     // (The design director's check of 20:19Z, 27 November 2026, on F3: "No moved line is right if the card's "to form
     // at X" names the fallback place, read from the same function that forms it. Pin one such card. If a card names its
     // own unheld place, that is a fault.") The page's card names the place, no card names Okinawa, and FORM IT pressed
     // forms the corps there and nowhere else.
     const there = at(), r = open(g).sections[0].rows.find((x: any) => x.title === NOV41[2]);
-    expect([r.lines[0], r.buttons[0].label, r.buttons[0].ok]).toEqual([`Infantry, 8,000 men, to form at ${there}.`, 'FORM IT', true]);
+    expect([r.lines[0], r.buttons[0].label, r.buttons[0].ok]).toEqual([`Infantry, 7,500 men, to form at ${there}.`, 'FORM IT', true]);
     expect(open(g).sections.flatMap((sec: any) => sec.rows).filter((x: any) => x.lines.some((l: string) => /Okinawa/.test(l))).map((x: any) => x.title)).toEqual([]);
     expect(TC().act(`offers:take:${index(NOV41[2])}`)).toMatchObject({ ok: true, note: `${NOV41[2]} is formed.` });
     const h = loadGame(TC().save().text)!;
@@ -398,14 +398,14 @@ describe("the UI director's line for an offer sent on by sea", () => {
     const lines = (): unknown[] => { const r = open(g).sections[0].rows.find((x: any) => x.title === NOV41[2]); return words(r)[1] as unknown[]; };
     for (const t of [27, 28]) {
       months(g, t, t);
-      expect([t, ...lines().slice(0, 2)]).toEqual([t, 'plain: Infantry, 8,000 men, to form at Kagoshima.', `plain: ${MOVED_LINE}`]);
+      expect([t, ...lines().slice(0, 2)]).toEqual([t, 'plain: Infantry, 7,500 men, to form at Kagoshima.', `plain: ${MOVED_LINE}`]);
     }
     // Room on Okinawa again in month 29: the first line reads "on Okinawa", and the line is gone.
     for (const c of g.corps.filter((x) => /^Test garrison/.test(x.name) && !x.dead)) removeCorps(g, c);
     months(g, 29, 29);
     expect(of(g).moved).toBeNull();
-    expect(lines()).toEqual(['plain: Infantry, 8,000 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
-      'plain: The other 8,000 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.']);
+    expect(lines()).toEqual(['plain: Infantry, 7,500 men, to form on Okinawa.', 'plain: Takes your General reserve (16th Division, home from China) at Osaka, 15,000 men.',
+      'plain: The other 7,500 are lost with the old corps.', 'muted: Offered in November 1941, open until May 1942.']);
   }, 600000);
 
   // (Her fact to confirm, by a run: "'with room' must mean room for the whole formation ... If the rule can choose a
@@ -432,7 +432,7 @@ describe("the UI director's line for an offer sent on by sea", () => {
     const { going, out } = sixteenth(a), whole = men(going[0]);
     for (let k = 0; standing(a, k1) < STACK || fits(a, k1, 'JAP', going, { rows: standing(a, k1), out }); k++) addCorps(a, 'JAP', `Pack ${k}`, 'inf', 1, k1.id, {});
     expect([standing(a, k1), fits(a, k1, 'JAP', going, { rows: standing(a, k1), out }), fits(a, t1, 'JAP', going, { rows: standing(a, t1), out }), roomLeft(a, t1, 'JAP') * MEN_PER_DIV >= whole]).toEqual([STACK, false, true, true]);
-    expect(formed(a, NOV41[2])).toEqual([['plain: Infantry, 8,000 men, to form at Taihoku.', 'plain: Okinawa has no room for it. Taihoku is your nearest harbour with room.'], true, [['Taihoku', whole]]]);
+    expect(formed(a, NOV41[2])).toEqual([['plain: Infantry, 7,500 men, to form at Taihoku.', 'plain: Okinawa has no room for it. Taihoku is your nearest harbour with room.'], true, [['Taihoku', whole]]]);
     // (b) And an island harbour of the table with room for one man fewer than the formation takes: Taihoku, the next
     // after Kagoshima, so filled by men that its room left is the row's men less one. It is passed over too, for the
     // next harbour, Nagasaki, which has room for the whole formation; the corps forms there whole.
@@ -442,7 +442,7 @@ describe("the UI director's line for an offer sent on by sea", () => {
     const left = roomLeft(b, t2, 'JAP') * MEN_PER_DIV, fill = addCorps(b, 'JAP', 'Fill Taihoku', 'inf', 1, t2.id, {});
     fill.str = (left - (whole - 1)) / MEN_PER_DIV;
     expect([t2.name, Math.round(roomLeft(b, t2, 'JAP') * MEN_PER_DIV), fits(b, t2, 'JAP', going, { rows: standing(b, t2), out }), n2.name, fits(b, n2, 'JAP', going, { rows: standing(b, n2), out })]).toEqual(['Taihoku', whole - 1, false, 'Nagasaki', true]);
-    expect(formed(b, NOV41[2])).toEqual([['plain: Infantry, 8,000 men, to form at Nagasaki.', 'plain: Okinawa has no room for it. Nagasaki is your nearest harbour with room.'], true, [['Nagasaki', whole]]]);
+    expect(formed(b, NOV41[2])).toEqual([['plain: Infantry, 7,500 men, to form at Nagasaki.', 'plain: Okinawa has no room for it. Nagasaki is your nearest harbour with room.'], true, [['Nagasaki', whole]]]);
   }, 600000);
 });
 

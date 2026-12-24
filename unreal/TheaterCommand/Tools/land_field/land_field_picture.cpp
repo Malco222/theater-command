@@ -236,6 +236,42 @@ namespace LandFieldPicture
 			return Of;
 		}
 
+		// A vehicle's marks as M_LandTracks draws them ("trackprints"): the same text (Battle/LandTrackInk.inl) over the same two
+		// pictures (Tools/land_look/make_track_textures.py). LAND_TRACK_HOW: its four numbers.
+#define LT_TEXTURE(Name) const Picture& Name
+#define LT_READ(Name, Uv, X, Y) (Name).Grad(Uv, X, Y)
+#define LT_READ_LOD(Name, Uv, L) (Name).Level(Uv, L)
+		namespace TrackInk
+		{
+			using namespace Chip;
+#include "Battle/LandTrackInk.inl"
+		}
+		struct TrackPictures
+		{
+			bool bOk = false;
+			Chip::Picture Prints, Torn;
+			Chip::float4 How{ 1.0f, 1.0f, 1.0f, 0.0f };
+			TrackPictures()
+			{
+				const LandSurfacePicture::Tiled P = LandSurfacePicture::Read("T_LandTracks.png"), T = LandSurfacePicture::Read("T_LandTorn.png");
+				bOk = P.Ok() && T.Ok();
+				if (!bOk) return;
+				for (const auto& [From, To] : { std::pair<const LandSurfacePicture::Tiled*, Chip::Picture*>{ &P, &Prints }, { &T, &Torn } })
+				{
+					const std::vector<uint8_t>& Px = From->Sizes[0].Px;
+					To->Shape(From->Sizes[0].N, 11, true);
+					for (size_t K = 0; K < Px.size(); ++K) To->At[K] = static_cast<float>(Px[K]) / 255.0f;
+					To->Shrink();
+				}
+				if (const char* Asked = std::getenv("LAND_TRACK_HOW")) std::sscanf(Asked, "%f %f %f %f", &How.x, &How.y, &How.z, &How.w);
+			}
+		};
+		const TrackPictures& TracksOf()
+		{
+			static const TrackPictures Of;
+			return Of;
+		}
+
 		LandSurfacePicture::Surface& GroundSurface()
 		{
 			static LandSurfacePicture::Surface S = [] {
@@ -545,6 +581,7 @@ namespace LandFieldPicture
 			double X, Y, Z; // view space
 			float C[3], N[3];
 			float U = 0.0f, V = 0.0f;
+			int Mark = -1; // (a vehicle's mark on the ground: LandField::Mesh's Marks; -1 none of them)
 		};
 
 		/** How far a leaf's own lean turns the light on it (M_LandBoughs' "LeafLean"). */
@@ -630,6 +667,15 @@ namespace LandFieldPicture
 				Fine = std::clamp(0.5 * std::log2(std::max(1e-9, std::fabs(Det) * 448.0 * 448.0 / std::fabs(Area))) + 0.7, 0.0, 4.5);
 			}
 			const double IA = bPersp ? 1.0 / A.Z : 1.0, IB = bPersp ? 1.0 / B.Z : 1.0, IC = bPersp ? 1.0 / C.Z : 1.0;
+			// (a vehicle's mark: its place on it and on the ground, a sample to the right and one down, for the chip's own slopes)
+			const bool bMark = A.Mark >= 0 && !T.bDepthOnly && bPersp && TracksOf().bOk;
+			auto OnMark = [&](double PX, double PY, Chip::float2& Uv, Chip::float2& At) {
+				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
+				const double Zm = 1.0 / (M0 * IA + M1 * IB + M2 * IC), G0 = M0 * IA * Zm, G1 = M1 * IB * Zm, G2 = M2 * IC * Zm;
+				const V3 Q = V.FromSample(PX, PY, Zm);
+				Uv = { static_cast<float>(G0 * A.U + G1 * B.U + G2 * C.U), static_cast<float>(G0 * A.V + G1 * B.V + G2 * C.V) };
+				At = { static_cast<float>(Q.X), static_cast<float>(Q.Y) };
+			};
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
 				if ((Y / Strip) % Of != Me)
@@ -693,6 +739,18 @@ namespace LandFieldPicture
 						if (Leaf[3] < Clip) continue; // (between the leaves)
 						if (bNearFade && Z < 1.5 && (Z - 0.7) / 0.8 <= ((X * 7 + Y * 13) % 16 + 0.5) / 16.0) continue;
 					}
+					TrackInk::LandTrackLook Marked;
+					if (bMark)
+					{
+						Chip::float2 Uv, UvX, UvY, At, AtX, AtY;
+						OnMark(PX, PY, Uv, At);
+						OnMark(PX + 1.0, PY, UvX, AtX);
+						OnMark(PX, PY + 1.0, UvY, AtY);
+						float Own[3];
+						for (int Q = 0; Q < 3; ++Q) Own[Q] = static_cast<float>(std::pow(std::max(0.0, W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q]), 1.0 / 2.2));
+						Marked = TrackInk::LandTrackFns().Look(Uv, UvX - Uv, UvY - Uv, At, AtX - At, AtY - At, static_cast<float>(A.Mark) / 255.0f, { Own[0], Own[1], Own[2] }, TracksOf().How, TracksOf().Prints, TracksOf().Torn);
+						if (Marked.Keep < 0.12f) continue; // (as M_LandTracks' mask: the ground under it shows)
+					}
 					T.Depth[K] = static_cast<float>(Z);
 					if (T.bDepthOnly) continue;
 					for (int Q = 0; Q < 3; ++Q)
@@ -700,6 +758,13 @@ namespace LandFieldPicture
 						const double Paint = W0 * A.C[Q] + W1 * B.C[Q] + W2 * C.C[Q];
 						T.Albedo[K * 3 + Q] = static_cast<float>(Leaf ? Paint * (2.0 / 255.0) * Leaf[Q] : Paint);
 						T.Normal[K * 3 + Q] = static_cast<float>(W0 * A.N[Q] + W1 * B.N[Q] + W2 * C.N[Q]);
+					}
+					if (bMark)
+					{
+						const float Paint[3] = { Marked.Paint.x, Marked.Paint.y, Marked.Paint.z };
+						for (int Q = 0; Q < 3; ++Q) T.Albedo[K * 3 + Q] = std::pow(std::max(0.0f, Paint[Q]), 2.2f);
+						T.Normal[K * 3] += Marked.Lean.x;
+						T.Normal[K * 3 + 1] += Marked.Lean.y;
 					}
 					if (Lean)
 					{
@@ -742,6 +807,7 @@ namespace LandFieldPicture
 			}
 			O.U = static_cast<float>(A.U + (B.U - A.U) * T);
 			O.V = static_cast<float>(A.V + (B.V - A.V) * T);
+			O.Mark = A.Mark;
 			return O;
 		}
 
@@ -772,11 +838,12 @@ namespace LandFieldPicture
 						O.X = Q.X;
 						O.Y = Q.Y;
 						O.Z = Q.Z;
-						if (D.Cards && M.Uvs.size() >= 2 * N)
+						if ((D.Cards || !M.Marks.empty()) && M.Uvs.size() >= 2 * N)
 						{
 							O.U = M.Uvs[K * 2];
 							O.V = M.Uvs[K * 2 + 1];
 						}
+						O.Mark = M.Marks.empty() ? -1 : M.Marks[K];
 						if (!T.bDepthOnly)
 						{
 							const LandField::Rgb8 Cl = M.Colours[K];
@@ -1090,9 +1157,10 @@ namespace LandFieldPicture
 			Out[2] = std::max(0.0, 0.0556434 * Bx - 0.2040259 + 1.0572252 * Bz);
 		}
 
-		/** What the picture makes of a light in the game: its stop down and the curve's own measure together (found from the
-		 * Mac's stills of 24 December: the horizon's haze at 175 of 255, evening ground at 14). */
-		constexpr double GameStop = 0.39;
+		/** What the picture makes of a light in the game: the lamps' by its half stop down and the engine's own measure (0.707 /
+		 * 1.2; the Mac's stills of 24 December, one meadow at 103 of 255 by day and 17 at seven in the evening, lie on that
+		 * curve), the haze's found from the same stills (the evening's horizon at 175). */
+		constexpr double GameStop = 0.589, GameHaze = 0.39;
 
 		/** LAND_FIELD_LAMPS=1: the picture lit as the game lights the battle, by the same sums (LandDay), its haze, its film sky
 		 * (LandDome's pictures) and its grade, with the words on trial ("lowsun", "hours"). LAND_FIELD_HOUR=19: at another hour
@@ -1134,8 +1202,8 @@ namespace LandFieldPicture
 				L.SunCol[C] = GameStop * Lit.Key * Warm[C] / Pi;
 				L.Sky[C] = GameStop * Lit.Shade * Lit.Whole * Cool[C] / Pi;
 				L.Bounce[C] = 0.10 * GameStop * Lit.Whole * Warm[C] / Pi;
-				L.HazeCol[C] = GameStop * Air.Ink[C];
-				L.HazeSun[C] = GameStop * (Air.Ink[C] + Air.Toward[C]);
+				L.HazeCol[C] = GameHaze * Air.Ink[C];
+				L.HazeSun[C] = GameHaze * (Air.Ink[C] + Air.Toward[C]);
 				L.CloudSun[C] = Clouds.Sun[C];
 				L.CloudSky[C] = Clouds.Sky[C];
 			}
@@ -1227,9 +1295,9 @@ namespace LandFieldPicture
 				for (int C = 0; C < 3; ++C)
 				{
 					const double Sheer = L.Overhead * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
-					const double Cloud = GameStop * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
+					const double Cloud = GameHaze * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
 					const double Seen = Haze[C] + (Cloud - Haze[C]) * Clear;
-					Out[C] = (GameStop * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;
+					Out[C] = (GameHaze * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;
 				}
 				return;
 			}

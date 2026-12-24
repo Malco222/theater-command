@@ -24,6 +24,7 @@ import { divisionsOf, growCorps } from './armies';
 import { islandOf, roomLeft } from './islands';
 import { binds } from './rifles';
 import { isTeam } from './teams';
+import { townName } from './towns';
 import { RETRAIN, SIZES, ownCorpsOn, retrainOn } from './unitcards';
 import type { Build, Corps, Game, Kind, Region } from './types';
 
@@ -105,7 +106,7 @@ export const noRoomAtAll = (g: Game, nat: string, kind: Kind, divs: number, regi
 /** What the BUILD board says in place of where a corps forms up, when its divisions will join one that stands; '' otherwise. */
 export function joinsWords(g: Game, nat: string, kind: Kind, divs: number, region: number): string {
   const c = billeted(g, nat) && divs > 0 && joinsOne(g, nat, kind, divs, region) ? hosts(g, nat, kind, divs, region)[0] : undefined;
-  return c ? `Every province is full: ${divs === 1 ? 'the division joins' : 'the divisions join'} ${c.name} at ${g.regions[c.reg].name}.` : '';
+  return c ? `Every province is full: ${divs === 1 ? 'the division joins' : 'the divisions join'} ${c.name} at ${townName(g.regions[c.reg])}.` : '';
 }
 
 /** Makes an order of divisions for a corps that stands: it bears that corps' name, and forms none of its own. `full`: every place at home is taken; otherwise it is his staff's, up to the arm's own size. */
@@ -137,7 +138,7 @@ export function joinHome(g: Game, nat: string, b: Build, xp: number, org: number
   c.xp = mix(c.xp, Math.max(xp, b.vetXp ?? 0)); c.org = mix(c.org, org); c.str = mix(c.str, 1);
   growCorps(g, c, b.divs, b.kind);
   const fresh = divisionsOf(g, c).slice(was).map((d) => `the ${d.name}`), who = fresh.length > 1 ? `${fresh.slice(0, -1).join(', ')} and ${fresh[fresh.length - 1]}` : fresh[0];
-  headline(g, 'info', `${upOne(who)} ${fresh.length > 1 ? 'have' : 'has'} joined ${c.name} at ${g.regions[c.reg].name}, now ${some(c.divs)} strong${full ? ': no province at home has room for one more corps' : ''}.`, nat, c.reg);
+  headline(g, 'info', `${upOne(who)} ${fresh.length > 1 ? 'have' : 'has'} joined ${c.name} at ${townName(g.regions[c.reg])}, now ${some(c.divs)} strong${full ? ': no province at home has room for one more corps' : ''}.`, nat, c.reg);
   return true;
 }
 

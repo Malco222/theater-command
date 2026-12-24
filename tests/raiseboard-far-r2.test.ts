@@ -4,7 +4,7 @@
 // counted as one, and a rich country at peace that is not told why it has so little to spend.
 import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; }); // (the whole-world map: China, Nepal)
-import { offers } from '../src/campaign/arsenal';
+import { harbourSite, offers } from '../src/campaign/arsenal';
 import { canRaiseKind } from '../src/campaign/economy';
 import { FAR } from '../src/campaign/raiseboard';
 import { loadGame } from '../src/campaign/save';
@@ -59,7 +59,7 @@ describe('the BUILD screen, as 65 countries played it', () => {
     expect([yard.ok, yard.tail, yard.fix, yard.can]).toEqual([false, 'you have no harbour yet', 'Build a harbour at Stockholm', true]);
     expect(dd.away).toBe(5); // (three turns for the harbour and its shipyard, two for the ship)
     const done = press(yard.act);
-    expect([done.ok, /going up in Stockholm/.test(done.note)]).toEqual([true, true]);
+    expect([done.ok, done.note.startsWith('A harbour with a shipyard is going up in Stockholm: ready ')]).toEqual([true, true]);
     // (ordered, saved and read in again half way: the harbour still comes)
     wait(1);
     TC().load((TC().save() as { text: string }).text);
@@ -72,6 +72,28 @@ describe('the BUILD screen, as 65 countries played it', () => {
     const had = war().fleets.filter((f) => f.nat === 'SWE').reduce((t, f) => t + (f.ships.dd ?? 0), 0);
     wait(2);
     expect(war().fleets.filter((f) => f.nat === 'SWE').reduce((t, f) => t + (f.ships.dd ?? 0), 0)).toBeGreaterThan(had);
+  }, 60_000);
+
+  it('puts the harbour where the seaport is: the capital by the sea before a far port, Split before Zagreb', () => {
+    // (The second round: Finland's navy was built at Petsamo on the Arctic, its only port on the chart; Turkey had none at
+    // Istanbul; and Yugoslavia was offered a harbour at Zagreb, a hundred kilometres inland.)
+    const yard = (human: string): Need => need(of(begin(human), 'dd'), 'yard');
+    expect(yard('YUG').fix).toBe('Build a harbour at Split');
+    expect(yard('TUR').fix).toBe('Build a harbour at Istanbul');
+    const fin = yard('FIN');
+    expect([fin.fix, fin.tail]).toEqual(['Build a harbour at Helsinki', 'you have none yet']);
+    paid('FIN', 60);
+    expect(press(need(of(board(), 'dd'), 'yard').act)).toMatchObject({ ok: true, note: expect.stringMatching(/^A harbour with a shipyard is going up in Helsinki: ready /) });
+    wait(3);
+    expect([of(board(), 'dd').state, of(board(), 'dd').where]).toEqual(['ready', 'Helsinki']);
+    // (No seaport of its own left and no harbour: any coast will do. And with the switch off, none but the chart's.)
+    const g = war(), at = (name: string) => g.regions.find((r) => r.name === name)!;
+    expect(harbourSite(g, 'FIN', at('Turku'))).toBe(true);
+    expect(harbourSite(g, 'YUG', at('Croatia'))).toBe(false);
+    at('Dalmatia').ctrl = 'ITA';
+    expect(harbourSite(g, 'YUG', at('Croatia'))).toBe(true);
+    g.flags.quick = 0;
+    expect(harbourSite(g, 'FIN', at('Turku'))).toBe(false);
   }, 60_000);
 
   it('says of a country with no coast that it has none, and promises it no ship', () => {
@@ -116,7 +138,7 @@ describe('the BUILD screen, as 65 countries played it', () => {
     expect([arms.ok, arms.text]).toEqual([false, '21,300 rifles']);
     expect(arms.tail).toMatch(/in store, [\d,]+ more come in each turn$/);
     expect(inf.needs.some((x) => x.k === 'money')).toBe(false);
-    expect(inf.why).toMatch(/^Not enough rifles: this corps takes 21,300 /);
+    expect(inf.why).toMatch(/^Not enough rifles: this corps takes 21,300 .* come in each turn, so it can be ordered in \w+ turns?\.$/); // (one word for it, as the screen has it)
     expect(inf.away).toBeLessThan(FAR);
     // The turn it names is the turn it can be ordered.
     wait(inf.away - inf.turns);

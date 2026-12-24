@@ -226,6 +226,10 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** The ground's paint under the vehicles' marks (release 2, "trackprints": MakeTracksInk); none, and they are painted
+	 * strips on GroundInk. Whatever GroundInk is told once the battle stands, it is told too. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> TracksInk;
 	/** The river's water (release 2, "riverwater": LayRiver): the film sky's clouds are turned in it as they turn. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> RiverInk;
@@ -1218,6 +1222,9 @@ private:
 	/** Release 2's "fieldrows": the ground's paint changed for M_LandFields and handed this field's own map, once the
 	 * field is built and before its tiles are laid. Nothing with the word off, the material missing or snow lying. */
 	void LayFieldRows();
+	/** Release 2's "trackprints": the paint the vehicles' marks are drawn on as real prints (M_LandTracks), told all that the
+	 * ground's is. Whether there is one: false with the word off or the material missing. */
+	bool MakeTracksInk();
 	void LayField();
 	/** Scarred ground (release 2): the old holes of the battles fought here before, laid as the battle opens. */
 	void LayScars();
