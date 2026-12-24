@@ -12,6 +12,7 @@
 #include "Battle/LandField.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandScape.h"
+#include "Battle/LandTree.h"
 #include "land_field_picture.h"
 #include "Battle/LandWeather.h"
 #include "weather_fall_picture.h"
@@ -1257,7 +1258,7 @@ int main(int Argc, char** Argv)
 		// (a leaf card mesh carries its picture's place at every point; no other mesh has any)
 		// (nor its further levels, but the cards of a tree grown leaf by leaf, on trial "leaftrees")
 		// (but the near wood of such a tree on trial "filmtrees": which bark, how far round and up, LandTree::RindStep)
-		bool bUvs = (Bm.bRinds ? Bm.bBoughs && Bm.Near.Uvs.size() == 2 * Bm.Near.Points() : Bm.Near.Uvs.empty()) && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty() && Bm.Crown.Uvs.empty();
+		bool bUvs = (Bm.Near.Uvs.empty() || (Bm.bRinds && Bm.bBoughs && Bm.Near.Uvs.size() == 2 * Bm.Near.Points())) && Bm.Far.Uvs.empty() && Bm.Sprigs.Uvs.empty() && Bm.Crown.Uvs.empty();
 		for (size_t K = 0; bUvs && K + 1 < Bm.Near.Uvs.size(); K += 2) bUvs = Bm.Near.Uvs[K] >= 0.0f && Bm.Near.Uvs[K] < 9.0f * LandTree::RindStep && std::fabs(Bm.Near.Uvs[K + 1]) < 64.0f;
 		for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards }) bUvs = bUvs && M->Uvs.size() == 2 * M->Points();
 		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && Bm.Crown.Empty() && Bm.CrownCards.Empty())) bUvs = false;

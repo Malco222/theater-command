@@ -105,13 +105,23 @@ def furrowed(rng):
 
 
 def netted(rng):
-    # an ash or an elm: a net of ridges crossing slantwise, a pit in every mesh of it
-    bx, by = 0.018 * noise(rng, 4, 3) + 0.006 * noise(rng, 16, 9, 2), 0.02 * noise(rng, 4, 3)
-    rim, own, _, _ = cells(rng, 8, 4, bx, by, 0.24, 0.5)
-    high = 1.0 - step(0.05, 0.62, rim)
-    high = high * (0.82 + 0.2 * noise(rng, 30, 12, 2).clip(-1.5, 1.5)) + 0.05 * noise(rng, 40, 14, 3)
-    tone = 0.2 + 0.36 * np.clip(high, 0, 1) + 0.05 * (own - 0.5) + 0.028 * noise(rng, 60, 24, 3)
-    return high * 0.034, tone
+    # an ash or an elm: two sets of sharp ridges that cross aslant, tall narrow lozenges of dark between them
+    yy, xx = np.mgrid[0:S, 0:S] / S
+    ridge = np.zeros((S, S))
+    for way in (1, -1):
+        bend = 0.17 * noise(rng, 3, 2, 3) + 0.07 * noise(rng, 12, 7, 2)
+        at = (9 * xx + way * 2 * yy + bend) % 1.0
+        # (broad and narrow by turns, and broken off here and there)
+        wide = 0.225 + 0.05 * noise(rng, 6, 4, 2)
+        stands = 0.86 + 0.14 * noise(rng, 5, 6, 2)
+        ridge = np.maximum(ridge, step(1.0, 0.0, np.abs(at - 0.5) / wide.clip(0.1, 0.36)) ** 0.7 * stands.clip(0.35, 1.1))
+    grain = noise(rng, 34, 5, 3)
+    high = ridge + 0.09 * grain + 0.02 * noise(rng, 90, 50, 2)
+    # (a thin crack across a ridge now and then)
+    rim2, own2, _, _ = cells(rng, 13, 11, 0.01 * noise(rng, 14, 8, 2), 0.01 * noise(rng, 6, 6, 2), 0.42)
+    high -= 0.1 * (1.0 - step(0.0, 0.1, rim2)) * ridge
+    tone = (0.2 + 0.3 * step(0.05, 0.75, ridge)) * (0.88 + 0.24 * own2) + 0.03 * grain + 0.025 * noise(rng, 60, 24, 3)
+    return high * 0.036, tone + 0.05 * step(0.6, 1.8, noise(rng, 3, 3, 4))
 
 
 def smooth(rng):

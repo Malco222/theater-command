@@ -846,12 +846,51 @@ def fir_bough(rng):
     b.twigs.append((np.array([0.0, size * 0.12, -0.3]), np.array([0.0, size * 0.84, -0.1]), 0.045, 0.015))
     return b
 
+
+def tufted(rng, make, size, heads=44, per=5, scale=0.5, wide=1.0, round_=0.6):
+    """A whole bough as the eye has it from a hundred metres off: a score and more of tufts, each a dome of short sprays
+    (made by make) that is lit on its top and dark at its foot, big ones and small, and between them the dark of others
+    further in (not the sky: a bough full of holes has the outline of one big lobed leaf in the smaller pictures). Every leaf is turned round_ of
+    the way to look out of its own tuft, so that a tuft keeps its light and its shade in the smaller pictures, where the
+    leaves themselves run together: without that a crown far off is one flat green."""
+    b = Branch()
+    centre = np.array([0.0, 0.5 * size, 0.0])
+    for q in range(heads):
+        r = 0.42 * size * math.sqrt((q + 0.5) / heads) * (0.92 + 0.16 * rng.random())
+        a = q * 2.39996 + 0.3 * rng.standard_normal()
+        head = centre + np.array([wide * r * math.cos(a), r * math.sin(a), 0.2 * size * (1.0 - (r / (0.42 * size)) ** 2) + 0.05 * size * rng.standard_normal()])
+        big = 0.42 + 0.75 * rng.random() ** 1.6
+        behind = q % 4 == 3
+        if behind:  # (one further in, wide and in the shade)
+            head = centre + (head - centre) * np.array([0.8, 0.8, 0.0]) - np.array([0.0, 0.0, 0.1 * size])
+            big = 1.15
+        foot = centre + (head - centre) * 0.72 + np.array([0.0, -0.05 * size, -0.12 * size])
+        b.twigs.append((foot, head, 0.0045 * size, 0.002 * size))
+        away = unit(head - centre + np.array([0.0, 0.1 * size, 0.16 * size]))
+        tone = (0.6 if behind else 1.0) + 0.1 * rng.standard_normal()
+        first = len(b.leaves)
+        for k in range(max(3, int(round(per * big * big)))):
+            out = unit(rng.standard_normal(3) + 0.8 * away + np.array([0.0, 0.35, 0.2]))
+            z = unit(np.array([0.0, 0.45, 1.0]) + 0.5 * rng.standard_normal(3))
+            z = unit(z - out * float(np.dot(z, out)))
+            b.put(make(rng), head - out * 0.12 * scale, np.cross(out, z), out, z, scale * big * (0.8 + 0.4 * rng.random()), tone * (1.0 + 0.06 * rng.standard_normal()))
+        for k in range(first, len(b.leaves)):
+            leaf = b.leaves[k]
+            dome = unit(leaf[0] + 0.5 * leaf[3] * leaf[1] - head + 0.25 * scale * np.array([0.0, 0.0, 1.0]))
+            b.leaves[k] = leaf[:2] + (unit(round_ * dome + (1.0 - round_) * leaf[2]),) + leaf[3:]
+    return b
+
 # The cells drawn anew for the trial "filmtrees" (T_LandBoughsFilm.png: every other cell as in T_LandBoughs.png).
 FILM = {
     6: ("fir", lambda r: spruce(r)),
+    8: ("bough", lambda r: tufted(r, oak, 4.6)),
+    9: ("bough2", lambda r: tufted(r, oval, 4.6, 62)),
+    10: ("airybough", lambda r: tufted(r, airy, 4.6, 54)),
     11: ("firbough", lambda r: spruce_tiers(r)),
+    13: ("olivebough", lambda r: tufted(r, lambda q: broadleaf(q, "narrow", 1.2, 0.09, 0.027, 11, 18, droop=0.1), 3.6, 46, 6, 0.44)),
     20: ("snowfir", lambda r: spruce(r, snow=0.03)),
     21: ("snowfirlimb", lambda r: spruce(r, 4.4, 21, 0.036, snow=0.034)),
+    24: ("bigbough", lambda r: tufted(r, lambda q: big_leaves(q, 1.5, 0.3), 5.2, 40, 4, 0.56)),
     27: ("firlimb", lambda r: spruce(r, 4.4, 21, 0.036)),
 }
 
