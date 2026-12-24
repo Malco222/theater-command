@@ -3761,6 +3761,48 @@ with what they send (nothing of it is in any recording today, so every golden st
    kit pass unchanged (air_show's ship flak test, fx_lamps, air_ground, convoy_looks, sea_show, sea_waves). Look for, on
    the Mac: a burning bomber ridden inside a bomber stream (the Lancaster's ride stills, Bremen's `10-dead-engine`): thin
    haze low in the picture where the boards were; the smoke of the ridden bomber herself as before. Not yet seen there.
+130. **Old smoke as a rope of billows** (release 2, 24 December 2026; no row and no engine call: four keys a row of
+   `air_trails` in `Content/Effects/battle-fx.json`, read by the effects kit as the battle opens). What item 129 left:
+   from a few hundred metres to one side, the old smoke of a burning bomber was a flat paper fan. After `thin_after_s` a
+   trail is its long bars, one piece in six, each one smooth strip 50 m long (192 m where it was laid with its aircraft
+   over 1.2 km from the eye), with ruled sides and an angular fold at every join.
+   The rule: `old_lumps` 5 (on `fire`, `fuel`, `smoke` and `oil`; no other row has it) lays round lumps along each such
+   bar, more on a far-form bar by its length, never over 8. Each sits at its own place in the strip's length, on the
+   strip's own bowed line, the one to the one side of it and the next to the other by `old_lumps_off` [0.1, 0.45] of the
+   strip's half width there; it is `old_lumps_r` [0.5, 0.85] of that half width in size, `old_lumps_alpha` 0.55 as dense
+   as the strip is there and of the colour it is there, and comes in once the strip is `old_lumps_px` 40 pixels wide.
+   They are the kit's own lumps (`Bit::Lumps`, here `bLumpsAlong`), counted and thinned by the pool every puff's lumps
+   share (`game.lumps_most` 48 pieces, the widest first; `lumps_px_most`; `lumps_least_ink`): no new cost law, and never
+   more than 8 on each of 48 pieces in a frame.
+   Where they are not: on the young trail (they come in between a bar showing whole, `join_by` of `thin_after_s` old,
+   and as long again, so the trail as tuned is as it was); on a bar seen end on (`AlongSeen`: none within 7 degrees of
+   the trail's line, all from 30: the strip is drawn short and thin there, and round lumps, which no angle shortens,
+   piled from every bar down the trail into a black ball round the aircraft ahead, the view an eye in a bomber stream has
+   all the time); where item 129's rule or the distance rule has taken the strip from near the eye; and at an end of a
+   bar that has begun to let go of the piece next to it (gone by a tenth of the way: the far end lets go by the older
+   piece's clock, and the test found faint lumps left standing up to 108 m off the end of a bar that had shortened).
+   They melt as any lumps do before the bar itself draws in (`lumps_from`).
+   Nothing else is laid differently: every piece laid before is laid still, where it was and as dense. Without the keys,
+   or with `old_lumps` 0, every frame is as it was (the kit's code with the keys out passes parts A to G unchanged, and
+   part H lays the two frames). To leave it out of a build: take the four `old_lumps` keys out of a row.
+   Measured by the kit's own test (`Tools/fx_air_ten`, part H; what each check measured is in `old-lumps.txt`, the same
+   counts from g++ and clang++): 250 m abeam of a bomber burning on two engines, looking at her smoke 800 m behind her, 33
+   pieces before and 178 now, 145 of them lumps on 33 strips, the densest 0.49, the nearest 501 m behind her; a smoking
+   bomber's, 31 and 121; smoke laid in its far form, from 300 m, 29 and 117. Down the trail from 16 m over it: 5 lumps,
+   none over 200 m ahead, under a five-hundredth of the ink they have abeam (with the end-on guard out: 105 lumps, 47 of them
+   over 200 m ahead, seven tenths of that ink). Riding 16 m over it: none within 40 m of the eye. From 60 m beside the
+   young trail: none nearer than 341 m behind her (with the guard out: 160 m).
+   What it does not do: seen from just over a trail and along it, the old smoke is the soft fan it was (the lumps are out,
+   end on); each lump is a round fan flat to the screen, as every puff of the kit is; where lumps ride, the old trail is
+   a little darker than before. The bars' lumps take places in the pool of 48: in a frame with more wide puffs than that,
+   the widest keep theirs, as before.
+   Tried and dropped the same day: swelling a near-form bar's two sides point by point (`Bit::Billow`, which the far form
+   has): thorns, a triangle at every point, and a dark line down the middle.
+   Tests: `bash Tools/fx_air_ten/run.sh` (141 checks; g++ and clang++ print the same lines). With `AlongSeen` and the
+   young trail's guard taken out of a copy of the kit, three of part H's checks fail: down the trail, riding over it,
+   beside the young trail. Look for, on the Mac: a bomber burning a few hundred metres off in the stream, seen from the
+   side or from a rear quarter: her old smoke a lumpy rope with a broken edge where the smooth wedge was; the aircraft
+   straight ahead not ringed in black. Not yet seen there.
 125. **The other aircraft painted the new B-17's way** (release 2, 23 December 2026; the row `flyPlaneSkins`, shipped ON
    since Brian's yes, 23 December: "Add the repainted planes", if they look right and big raids stay smooth on his Mac; the game's half is item 120's "Any other aircraft"). Brian, 23
    December, right after "much better" on the calmer bombers: "make sure all the planes have the same level of detail

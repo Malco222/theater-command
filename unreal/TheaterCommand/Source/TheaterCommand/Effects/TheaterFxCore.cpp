@@ -8458,6 +8458,16 @@ namespace TheaterFx
 			R.ThinAlpha = std::max(0.0, Num(P + "thin_alpha", 1.0));
 			R.ThinHold = Num(P + "thin_hold", -1.0);
 			R.ThinRagged = Clamp01(Num(P + "thin_ragged", 0.0));
+			R.OldLumps = static_cast<int>(SafeNum(Num(P + "old_lumps", 0.0), 0.0, 8.0, 0.0));
+			R.OldLumpsPx = SafeNum(Num(P + "old_lumps_px", 60.0), 1.0, 1.0e5, 60.0);
+			R.OldLumpsAlpha = SafeNum(Num(P + "old_lumps_alpha", 0.6), 0.0, 1.0, 0.6);
+			R.OldLumpsInner = SafeNum(Num(P + "old_lumps_inner", 0.6), 0.0, 0.95, 0.6);
+			R.OldLumpsR = Range(P + "old_lumps_r", 0.5, 0.85);
+			R.OldLumpsOff = Range(P + "old_lumps_off", 0.1, 0.6);
+			R.OldLumpsR.A = SafeNum(R.OldLumpsR.A, 0.05, 1.0, 0.5);
+			R.OldLumpsR.B = SafeNum(R.OldLumpsR.B, R.OldLumpsR.A, 1.0, R.OldLumpsR.A);
+			R.OldLumpsOff.A = SafeNum(R.OldLumpsOff.A, 0.0, 1.0, 0.1);
+			R.OldLumpsOff.B = SafeNum(R.OldLumpsOff.B, R.OldLumpsOff.A, 1.0, R.OldLumpsOff.A);
 			R.LeastPx = std::max(0.0, Num(P + "least_px", 0.0));
 			R.LeastKeep = Clamp01(Num(P + "least_keep", 0.0));
 			R.Core = Has(P + "ribbon") && Num(P + "ribbon", 0.0) > 0.0 ? SafeNum(Num(P + "core", 0.15), 0.1, 0.9, 0.15) : 0.0;
@@ -9155,6 +9165,21 @@ namespace TheaterFx
 						C.Billow = FarTrailBillow * Clamp01(Tr.FarK - 1.0); // (the art director's mend of 18:44Z: never smooth as a contrail)
 						C.bShowEach = true;
 						C.bFarLong = true;
+					}
+					if (Row.OldLumps > 0)
+					{
+						// (old_lumps: the old smoke a rope of billows, Bit::bLumpsAlong. The far form's bars too, as many more
+						// as each is longer, up to the eight a piece can carry: laid while its aircraft was far off, a bar
+						// hangs where the eye may come by it half a minute on)
+						C.Lumps = static_cast<int>(std::min(8l, std::lround(Row.OldLumps * std::max(1.0, Tr.FarK * Every / std::max(Row.ThinKeep, 1)))));
+						C.LumpsPx = Row.OldLumpsPx;
+						C.LumpsAlpha = Row.OldLumpsAlpha;
+						C.LumpsInner = Row.OldLumpsInner;
+						C.LumpsR0 = Row.OldLumpsR.A;
+						C.LumpsR1 = Row.OldLumpsR.B;
+						C.LumpsOut0 = Row.OldLumpsOff.A;
+						C.LumpsOut1 = Row.OldLumpsOff.B;
+						C.bLumpsAlong = true;
 					}
 					C.FadeIn = 0.0;
 					C.LumpSeed = B.LumpSeed * 2654435761u + 1u;
@@ -10694,6 +10719,20 @@ namespace TheaterFx
 	static double LumpsWorth(double Px, double BigA, double BigB)
 	{
 		return BigB > 0.0 && Px > BigA ? BigA * std::max(0.0, BigB - Px) / std::max(BigB - BigA, 1e-6) : Px;
+	}
+
+	// (Bit::bLumpsAlong: how much of its lumps an old trail's bar shows by the angle it is seen at. Way: the way its
+	// aircraft flew there; Off: from the eye to it. All of them seen from 30 degrees off its line or more, none within
+	// 7 degrees of it; no way known: all)
+	static double AlongSeen(const Vec& Way, const Vec& Off)
+	{
+		const double Long = Way.Length() * Off.Length();
+		if (!(Long > 1e-9))
+		{
+			return 1.0;
+		}
+		const double T = Clamp01((Way.Cross(Off).Length() / Long - 0.12) / (0.5 - 0.12));
+		return T * T * (3.0 - 2.0 * T);
 	}
 
 	static double LumpsLeft(double Hold, double F)
@@ -17240,6 +17279,11 @@ namespace TheaterFx
 			}
 		}
 		Vec TaperB; // (a tracer: how its width runs along it, so it is as wide on the screen at both ends)
+		// (Bit::bLumpsAlong: the strip as it is laid, for the lumps along it: the side across it at its far end and here,
+		// and how wide it is there; its line is Lay's own, Middle, LayLong and the two bends)
+		bool bAlongLaid = false;
+		Vec AlongSide, AlongSideFar;
+		double AlongRadFar = 0.0;
 		double PointNow = B.Point, TailNow = B.Tail; // (a tracer cut short at an end is blunter there)
 		double RimNow = B.Rim, InnerNow = InnerOwn, HeartUp = 0.0; // (a tracer by day is solid across: its edge and heart brought up)
 		switch (B.Form)
@@ -17315,6 +17359,10 @@ namespace TheaterFx
 						LayLong = Run * 0.5;
 						LayFar = SideT * RadT;
 						bLayLong = true;
+						bAlongLaid = true;
+						AlongSide = Side;
+						AlongSideFar = SideT;
+						AlongRadFar = RadT;
 						LayTailAlpha = TailA / A;
 						if (B.bSoft && !B.bLight)
 						{
@@ -17780,7 +17828,7 @@ namespace TheaterFx
 		LaySix = false;
 		B.bShown = true;
 		const int LumpsNow = std::min(B.Lumps, 8);
-		const double LumpsStay = LumpsNow > 0 && !B.InTail(Shown) ? LumpsLeft(B.HoldOfLooks(), F) : 0.0;
+		const double LumpsStay = LumpsNow > 0 && !B.InTail(Shown) && (!B.bLumpsAlong || bAlongLaid) ? LumpsLeft(B.LumpsHold(), F) : 0.0; // (bLumpsAlong: none on a piece too short to lay as a strip)
 		// (the lumps' cost held, see LumpsMostPuffs: with too many puffs wide enough, only the widest carry lumps
 		// (LumpsTight); one as wide as the screen carries none; and lumps too thin to be seen are not laid)
 		// LumpsBig: how much of its lumps a puff wider than lumps_px_most.0 keeps: all at that width, none by the width
@@ -17791,7 +17839,14 @@ namespace TheaterFx
 		const double LumpsWorthNow = bLumpsWide ? LumpsWorth(LumpsPxNow, LumpsBigA, LumpsBigB) : LumpsPxNow;
 		const double LumpsBig = bLumpsWide ? Clamp01((LumpsWorthNow - B.LumpsPx) / std::max(LumpsBigA - B.LumpsPx, 1e-6)) : 1.0;
 		const double LumpsCame = bLumpsWide ? Clamp01((LumpsWorthNow - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6)) : Clamp01((2.0 * Rad / std::max(MetresAPixel, 1e-9) - LumpsFromPx) / std::max(LumpsBand * LumpsFromPx, 1e-6));
-		const double LumpsInk = LumpsNow > 0 ? A * (B.LumpsAlpha == B.LumpsAlpha ? Clamp01(B.LumpsAlpha) : 1.0) * LumpsCame * LumpsStay * LumpsRoom * LumpsBig : 0.0;
+		// (Bit::bLumpsAlong: a bar's lumps come in as the short pieces laid over it go, between ShowBy, when it is in
+		// sight whole itself, and as long again; the young trail over it is as it was)
+		const double AlongT = B.bLumpsAlong && B.ShowBy > 0.0 ? Clamp01((Age - B.ShowBy) / B.ShowBy) : 1.0;
+		// (and never on a bar seen end on, AlongSeen: there the strip itself is drawn short and thin, and round lumps, which
+		// no angle shortens, would pile one on another from every bar down the trail into a black ball round the aircraft
+		// ahead; the eye in a bomber stream looks along the trails of those ahead all the time)
+		const double AlongIn = AlongT * AlongT * (3.0 - 2.0 * AlongT) * (B.bLumpsAlong ? AlongSeen(B.Along, P - Eye.Eye) : 1.0);
+		const double LumpsInk = LumpsNow > 0 ? A * (B.LumpsAlpha == B.LumpsAlpha ? Clamp01(B.LumpsAlpha) : 1.0) * LumpsCame * LumpsStay * LumpsRoom * LumpsBig * AlongIn : 0.0;
 		if (LumpsNow > 0 && B.LumpsPx > 0.0 && LumpsStay > 0.0 && LumpsRoom > 0.0 && Room >= Used + LumpsNow && (bLumpsWide ? LumpsWorthNow >= LumpsFromPx && LumpsBig > 0.0 : 2.0 * Rad >= LumpsFromPx * MetresAPixel) && (!(LumpsLeastInk > 0.0) || LumpsInk >= LumpsLeastInk))
 		{
 			// (Bit::Lumps, the art director on build 1766's Midway ships picture: Akagi's column was the right shape and
@@ -17811,6 +17866,24 @@ namespace TheaterFx
 				Round.Rim = B.LumpsRim == B.LumpsRim ? std::clamp(B.LumpsRim, 0.0, 1.0) : 0.8;
 			}
 			LayHub = Vec();
+			// (Bit::bLumpsAlong: the strip is laid; its lumps are round fans, laid as any puff's, so what it was laid long
+			// by is put by. The colour its far end runs to is kept for them)
+			const bool bAlongFarCol = bLayLong && bLayFarCol;
+			const Rgb AlongFarBy = LayFarBy;
+			// (and how far each of its ends has let go of the piece next to it, LayLump: the far end by the piece behind's
+			// own clock, which is the older and, thin_ragged, may let go well before this one does)
+			const double AlongLet = LayLump, AlongLetFar = LayLumpFar;
+			if (B.bLumpsAlong)
+			{
+				bLayLong = false;
+				bLayFarCol = false;
+				bLayLean = false;
+				bLayShowEach = false;
+				LayTailAlpha = 1.0;
+				LayLump = LayLumpFar = 0.0;
+				LayWob = 1.0;
+				LayBillow = 0.0;
+			}
 			// (the art director, 11:29Z: no two puffs the same pattern. The sizes are dealt: lumps_r is cut in as many
 			// steps as there are lumps and each lump takes one, by the puff's own seed, so every puff carries a big
 			// lump, small ones and the sizes between, and which stands where differs from puff to puff)
@@ -17834,11 +17907,35 @@ namespace TheaterFx
 					return (Mixed & 0xFFFFFFu) / 16777216.0;
 				};
 				Next();
-				const double Angle = Turned + 2.0 * Pi * (K + 0.8 * (Next() - 0.5)) / LumpsNow;
+				const double Spot = Next();
+				const double Angle = Turned + 2.0 * Pi * (K + 0.8 * (Spot - 0.5)) / LumpsNow;
 				const double OutShare = Out0Of + (Out1Of - Out0Of) * Next();
 				const double Size = R0Of + (R1Of - R0Of) * (Deal[K] + Next()) / LumpsNow;
 				const double OutBy = (1.0 - Size) * OutShare; // (never past the puff's own radius: no lump stands free of it)
 				const float Tone = static_cast<float>(0.88 + 0.24 * Next());
+				if (B.bLumpsAlong)
+				{
+					// (Bit::bLumpsAlong, an old trail's bar: each lump at its own place in the strip's length, 0 its near end
+					// and 1 its far, the one leaning to the one side of its middle line and the next to the other; round,
+					// as big as its share of the strip's half width there, as dense and of the colour the strip is there.
+					// Its near end's lumps go with the eye as the strip does: A has TrailNearK in it already)
+					const double S = (K + 0.5 + 0.7 * (Spot - 0.5)) / LumpsNow;
+					const double HalfAt = Rad + (AlongRadFar - Rad) * S;
+					const Vec SideAt = (AlongSide + (AlongSideFar - AlongSide) * S).Unit(AlongSide);
+					const Vec RunAt = Eye.Forward.Cross(SideAt).Unit(Eye.Right);
+					const double Lean = ((K ^ static_cast<int>((B.LumpSeed >> 9) & 1u)) & 1) ? -1.0 : 1.0;
+					const double LumpR = HalfAt * Size;
+					// (gone from an end by the time it begins to draw in, a tenth of the way let go, as the strip pales to
+					// that edge: no lump is left standing off the end of a bar that has shortened under it)
+					const double LetAt = Clamp01((AlongLet + (AlongLetFar - AlongLet) * S) / 0.1);
+					const double AK = std::min(1.0, AOf * std::max(0.0, 1.0 + (TailA / std::max(A, 1e-9) - 1.0) * S)) * (1.0 - LetAt * LetAt * (3.0 - 2.0 * LetAt));
+					const Rgb ColAt = bAlongFarCol ? Rgb(std::max(0.0f, Col.R + static_cast<float>(S) * AlongFarBy.R), std::max(0.0f, Col.G + static_cast<float>(S) * AlongFarBy.G), std::max(0.0f, Col.B + static_cast<float>(S) * AlongFarBy.B)) : Col;
+					// (on the strip's own middle line there, bowed as Lay bows it between its two ends)
+					const double U = 1.0 - S;
+					const Vec OnStrip = Middle + LayLong * (1.0 - 2.0 * S) + LayBendFar * (((U - 2.0) * U + 1.0) * U - 0.125) + LayBendNear * ((U - 1.0) * U * U + 0.125);
+					Lay(Slot + Used + K, OnStrip + SideAt * (Lean * OutShare * HalfAt), RunAt * (LumpR * (1.0 + 0.3 * Spot)), SideAt * LumpR, ColAt * Tone, AK, AK * Heart, 0.0, InnerOf, 0.0, 0.0, ShadeNow, Eye, B.Rough, Mixed, Angle, Floor, Through, Outward, Lift);
+					continue;
+				}
 				const Vec LumpAt = Middle + (AxA * std::cos(Angle) + AxB * std::sin(Angle)) * OutBy;
 				Lay(Slot + Used + K, LumpAt, AxA * Size, AxB * Size, Col * Tone, AOf, AOf * Heart, 0.0, InnerOf, 0.0, 0.0, ShadeNow, Eye, B.Rough, Mixed, Angle, Floor, Through, Outward, Lift);
 			}
@@ -18400,6 +18497,23 @@ namespace TheaterFx
 			}
 			return bMayTwin ? 2u : 1u;
 		};
+		// (how wide a piece that carries lumps is now, for their count: as it grows, R0 to R1; an old trail's bar,
+		// Bit::bLumpsAlong, as LayBit widens it, in its two stages and in its aircraft's wake)
+		auto LumpsRadOf = [](const Bit& Piece, double Age_, double Grown_)
+		{
+			if (!Piece.bLumpsAlong)
+			{
+				return Piece.R0 + (Piece.R1 - Piece.R0) * std::pow(Grown_, Piece.Grow);
+			}
+			double R = Piece.GrowBy > 0.0
+				? Piece.R0 + (Piece.RMid - Piece.R0) * std::pow(Clamp01(Age_ / Piece.GrowBy), Piece.GrowEarly) + (Piece.R1 - Piece.RMid) * std::pow(Clamp01((Age_ - Piece.GrowBy) / std::max(Piece.Life - Piece.GrowBy, 1e-6)), Piece.Grow)
+				: Piece.R0 + (Piece.R1 - Piece.R0) * std::pow(Grown_, Piece.Grow);
+			if (Piece.WakeBy > 0.0)
+			{
+				R = std::max(R, WakeWide(Piece.R0, Piece.WakeR, Piece.WakeBy, Piece.WakeOn, Age_));
+			}
+			return R;
+		};
 		// (Bit::Lumps: the lumps a big puff may lay on its face, each a slot, counted as a twin is: by its size now, at
 		// the most, against its depth, so the count never comes short)
 		auto MayLump = [&](const Order& O) -> size_t
@@ -18410,14 +18524,18 @@ namespace TheaterFx
 				return 0u;
 			}
 			const double Grown = Clamp01((Now - Piece.Born) / std::max(Piece.LifeOfLooks(), 1e-6));
-			const double RadNow = Piece.R0 + (Piece.R1 - Piece.R0) * std::pow(Grown, Piece.Grow);
+			const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
 			const double Most = std::max(Piece.R0, RadNow);
+			if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+			{
+				return 0u; // (an old trail's bar the eye is upon: gone, TrailNearK, and its lumps with it; one still under its young trail, or seen end on: none)
+			}
 			if (LumpsBigB > 0.0 && 1.1 * LumpsWorth(2.0 * RadNow * std::max(Eye.PixelsPerRadian, 1.0) / std::max(O.Far, 1e-3), LumpsBigA, LumpsBigB) < Piece.LumpsPx * LumpsTight)
 			{
 				// (too wide on the screen to be worth its lumps now, with a tenth to spare: see LumpsWorth)
 				return 0u;
 			}
-			return LumpsLeft(Piece.HoldOfLooks(), Grown) > 0.0 && !Piece.InTail(Now - Piece.Born) && 2.0 * Most * std::max(Eye.PixelsPerRadian, 1.0) >= Piece.LumpsPx * LumpsTight * O.Deep ? static_cast<size_t>(std::min(Piece.Lumps, 8)) : 0u;
+			return LumpsLeft(Piece.LumpsHold(), Grown) > 0.0 && !Piece.InTail(Now - Piece.Born) && 2.0 * Most * std::max(Eye.PixelsPerRadian, 1.0) >= Piece.LumpsPx * LumpsTight * O.Deep ? static_cast<size_t>(std::min(Piece.Lumps, 8)) : 0u;
 		};
 		// (what is kept, an oil fire's column or a light, is counted first, so a far column on the horizon never blinks
 		// out and a far fight keeps its fires and flashes)
@@ -18485,11 +18603,16 @@ namespace TheaterFx
 					continue;
 				}
 				const double Grown = Clamp01((Now - Piece.Born) / std::max(Piece.LifeOfLooks(), 1e-6));
-				if (!(LumpsLeft(Piece.HoldOfLooks(), Grown) > 0.0) || Piece.InTail(Now - Piece.Born))
+				if (!(LumpsLeft(Piece.LumpsHold(), Grown) > 0.0) || Piece.InTail(Now - Piece.Born))
 				{
 					continue;
 				}
-				const double Worth = LumpsWorth(2.0 * (Piece.R0 + (Piece.R1 - Piece.R0) * std::pow(Grown, Piece.Grow)) * std::max(Eye.PixelsPerRadian, 1.0) / std::max(O.Far, 1e-3), LumpsBigA, LumpsBigB);
+				const double RadNow = LumpsRadOf(Piece, Now - Piece.Born, Grown);
+				if (Piece.bLumpsAlong && (!(TrailNearK(O.Far, RadNow) > 0.0) || !(Now - Piece.Born > Piece.ShowBy) || !(AlongSeen(Piece.Along, Where(Piece, Now - Piece.Born) - Eye.Eye) > 0.0)))
+				{
+					continue; // (an old trail's bar the eye is upon is gone, TrailNearK; one under its young trail, or seen end on, has none: such a bar takes no other puff's lumps)
+				}
+				const double Worth = LumpsWorth(2.0 * RadNow * std::max(Eye.PixelsPerRadian, 1.0) / std::max(O.Far, 1e-3), LumpsBigA, LumpsBigB);
 				if (Worth >= Piece.LumpsPx)
 				{
 					LumpSizes.push_back(Worth / Piece.LumpsPx);
