@@ -24,6 +24,7 @@
 // ladder), game.ts (political capital each month), diplomacy.ts (the month), staff.ts (the switch, as a campaign
 // opens), turn.ts (the player's orders).
 
+import { claimsList } from './noscript';
 import data from '../../data/campaign/footing.json';
 import { collapseScore, headline, homeLost, theName } from './game';
 import { GOV } from './government';
@@ -374,7 +375,7 @@ function staffFooting(g: Game, n: Nation, near: Set<string>): void {
   if (!war) {
     if (now === 'rearm') return;
     const want = book ? (bookOf(g, nat)?.rearm ?? Infinity) <= g.turn
-      : FOOTING.judge.rearmStops.includes(stopOf(g)) && !FOOTING.judge.peaceKept.includes(nat) && (near.has(nat) || HISTORY.ambitions.some((a) => a.nat === nat && readable(g, a)));
+      : FOOTING.judge.rearmStops.includes(stopOf(g)) && !FOOTING.judge.peaceKept.includes(nat) && (near.has(nat) || claimsList(g, HISTORY.ambitions).some((a) => a.nat === nat && readable(g, a)));
     if (want && affords(g, nat, 'rearm')) orderFooting(g, nat, 'rearm');
     return;
   }

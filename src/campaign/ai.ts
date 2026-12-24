@@ -17,6 +17,7 @@ import { staffRetrains, staffSurplus } from './staffretools';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
+import { idleOrder } from './sandstaff';
 import { blocked as groundBars, blowBridges } from './rivers';
 import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
@@ -24,19 +25,23 @@ import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
+import { WAVE, beachOpen, waveOn } from './secondwave';
+import { cratesLeft, cratesSailed } from './cratedair';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
+import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
 import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, type OverseasRules } from './world';
 import { heldFirst } from './far';
 import { countField, homeThreat, homeland, leavesHome, mayLeave, reinforceRules, theatreFront } from './middleeast';
 import { foldCorps, foldRules, foldView, whyNotFold } from './fold';
+import { claimShut } from './parley';
 import { frontArmys, lineAny, lineGives, lineKeepWatch, lineKeeps, lineLeaves, lineOf, lineShut } from './line';
 import { alongside, bookAttacks, bookFleets, bookKept, bookReckoning, bookSails, bookStations, bookedAhead, ceilinged, goesWith, ridersOf } from './stations';
 import { byThePlan, followKey, frontsAgain, frontsClear, frontsNow, frontsTick, hopMade, hopsRead, offFront, onFront, planWaits, plansHold, plansKeep, sailedKey, walkedKey, type FollowOn, type FrontsNow } from './planfronts';
@@ -56,16 +61,22 @@ import {
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
+import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
+import { noScript } from './noscript';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
 /** A computer staff's march: by the book none goes into ground the record's line shuts to it this month (line.ts). */
 // (Release 2, stormwait.ts) A corps that hides and waits for a storm stays where it is, and joins no other attack: false for all with the switch off.
 const waits = (g: Game, c: Corps): boolean => g.waits !== undefined && waitsForStorm(g, c);
-/** True where a staff's army may not go this month: beyond the book's line (line.ts), or on enemy ground its stores could never reach (game.ts pastStores). */
-const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r)));
+/**
+ * True where a staff's army may not go this month: beyond the book's line (line.ts), on enemy ground its stores could never
+ * reach (game.ts pastStores), or, where nothing is scripted, on ground of the player's that a neighbour which marched on him
+ * for one province leaves alone while its offer of peace is young (parley.ts claimShut).
+ */
+const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r))) || claimShut(g, nat, r);
 /** True for a march out of ground where a corps is fed onto friendly ground where it would not be (the whole-world map; toStores brings back whoever is caught out there). */
 const strays = (g: Game, c: Corps, to: Region): boolean => pastStores(g, c.nat, to) && !pastStores(g, c.nat, g.regions[c.reg]);
 const moveCorps = (g: Game, c: Corps, to: Region): boolean => !shutTo(g, c.nat, to) && !strays(g, c, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && !waits(g, c) && moveTo(g, c, to);
@@ -280,7 +291,8 @@ export function phaseFor(g: Game, nat: string): PlanPhase | null {
   if (isOpen(g)) {
     // History sets the start: the campaign in Poland was already ordered when the war began, and is fought as it was planned.
     const first = phases(nat)[0];
-    if (first?.from === 1 && first.posture === 'attack' && g.turn <= first.to && nat !== g.human && (first.enemies ?? []).some((e) => g.nations[e]?.alive && atWar(g, nat, e))) return first;
+    // (Anything goes has no script, noscript.ts: no plan of history's is fought there, the first month's neither.)
+    if (!noScript(g) && first?.from === 1 && first.posture === 'attack' && g.turn <= first.to && nat !== g.human && (first.enemies ?? []).some((e) => g.nations[e]?.alive && atWar(g, nat, e))) return first;
     return staffPhase(g, nat, (r) => aside(g, r, nat));
   }
   return phases(nat).find((p) => g.turn >= p.from && g.turn <= p.to) ?? null;
@@ -383,6 +395,8 @@ export function runAI(g: Game, nat: string): void {
   aiFortify(g, nat, Object.keys(coastWatch(g, nat)), coastRules());
   // Its ships and aircraft come last of all (rulings 68(b) and 70(a)): after the corps, the guns and the works.
   aiProgramme(g, nat);
+  // (Anything goes has no script, sandstaff.ts: no ship, wing or factory comes by the calendar there, so a staff builds them with its idle money, in peace too.)
+  idleOrder(g, nat);
   civicAI(g, nat, income(g, nat), keepsStores(g, nat), gunsWanted(g, nat) || armyWorn(g, nat));
 }
 
@@ -1208,7 +1222,7 @@ function mainCampaign(g: Game, nat: string): void {
   const owed = FR && !ph?.landings ? owedLandings(g, nat, FR) : null;
   if (owed) landings(g, nat, owed);
   const sea = FR ? frontsMonth(g, nat, FR, ph?.landings ? ph : owed, ph) : ph;
-  if (open) { descent(g, nat); hop(g, nat, sea); ferry(g, nat); reinforce(g, nat); }
+  if (open) { descent(g, nat); hop(g, nat, sea); followAshore(g, nat); ferry(g, nat); reinforce(g, nat); overToTheLine(g, nat); }
   if (ph?.release) release(g, nat, ph.release);
   const posture = ph?.posture ?? 'defend';
   entrusted = handedOver(g, nat, ph);
@@ -1497,6 +1511,13 @@ export function keepWards(g: Game, nat: string, ph: PlanPhase | null, held: Set<
   }
 }
 
+/** True where an enemy's ground touches the land a harbour stands on, as far as the staff's own and its allies' ground runs from it. */
+function frontOnLand(g: Game, nat: string, quay: Region): boolean {
+  const d = hops(g, quay.id, (x) => allied(g, nat, ctl(g, x)));
+  for (const r of g.regions) if (d[r.id] >= 0 && r.nb.some((j) => atWar(g, nat, ctl(g, g.regions[j])))) return true;
+  return false;
+}
+
 /** A home command that holds in place, on a quay a floor binds (ruling 229, 1b): it never sails, so it fills no place in a force that would. */
 const commandAtHome = (g: Game, nat: string, r: Region, u: Corps): boolean => u.hold && leavesHome(g, nat, r);
 
@@ -1512,10 +1533,13 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
   if (!ph?.staging || ph.posture === 'redeploy') return;
   const own = (r: Region): Corps[] => r.units.filter((u) => u.nat === nat && u.kind !== 'fort');
   // (The quay for an enemy on the staff's own side of the ocean: its force comes by rail, as the coast watch does. Version 81.)
-  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) : null;
+  // (Anything goes with no script, ownwars.ts: a staff that picks its own wars fills the quay for a war across the sea
+  // the same way. Its army at home stands a corps to a place there, nobody is marched away from a place he holds alone,
+  // and so three corps never met at one harbour: Britain sat at war with Spain for two years and landed nobody.)
+  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) ? seaBase(g, nat) : null) : null;
   // With no enemy ashore and none across a land frontier, the army at home has no front to thin: for that quay a
   // corps may leave its place empty behind it, unless the place is on the coast watch or is itself a staging place.
-  const loose = !!door && !enemyAtTheDoor(g, nat);
+  const loose = !!door && (keepsDoor(g, nat) ? !enemyAtTheDoor(g, nat) : !frontOnLand(g, nat, door));
   const spare = (c: Corps, least: number): boolean => {
     const at = g.regions[c.reg];
     return own(at).length >= least || (loose && !ph.watch?.includes(at.name) && !(at.name in ph.staging!));
@@ -2613,6 +2637,22 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       g.flags[cnt] = k + 1;
       g.flags[at] = g.turn;
     } else { delete g.flags[cnt]; delete g.flags[at]; }
+    // (Release 2, twooceans.ts, behind its switch: so does a shore whose sea the enemy's fleet keeps closed to the troopships.)
+    if (twoOceansOn(g)) {
+      const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
+      if (plan?.bar) {
+        const k = g.flags[sa] === g.turn - 1 ? g.flags[sk] ?? 0 : 0;
+        if (k >= TWO.shut) {
+          delete g.flags[sk];
+          delete g.flags[sa];
+          g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
+          hopWatch.tell?.({ nat, kind: 'aside', to: r, from: pick.q, force: pick.w, why: 'closed sea' });
+          continue;
+        }
+        g.flags[sk] = k + 1;
+        g.flags[sa] = g.turn;
+      } else { delete g.flags[sk]; delete g.flags[sa]; }
+    }
     aim(pick.q, r);
     taken(pick.w);
     if (hopWatch.tell) {
@@ -2636,7 +2676,8 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     near.sort(byWorth); far.sort(byWorth);
     const havens = g.regions
       .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
-      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: true })?.length ?? Infinity }))
+      // (Release 2, twooceans.ts, behind its switch: only to a harbour with a way to that shore open to the troopships now.)
+      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: !twoOceansOn(g) })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
       .sort((a, b) => a.far - b.far || a.p.id - b.p.id);
     const room = (p: Region): number => roomLeft(g, p, nat, friendlyUnits(g, p, nat).length);
@@ -2779,7 +2820,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) return;
   // The men already ashore come first: while their harbour is still a front, the next lift goes to them.
   const lodged = g.regions[(g.flags[`st:lodged:${nat}${sfx}`] ?? 0) - 1];
-  if (lodged && lodged.ctrl === nat && lodged.port && lodged.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) {
+  // (Release 2, secondwave.ts: its beach too, for the months it takes ships. Never with that switch off.)
+  if (lodged && lodged.ctrl === nat && (lodged.port || beachOpen(g, nat, lodged)) && lodged.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) {
     let sent = 0;
     for (const c of force) if (c.nat === nat && fits(g, lodged, nat, [c], { rows: placed(g, lodged, nat).length }) && holdsAshore(g, nat, lodged, [c], followUp(g, nat, quay, [c], lodged)) && shipMove(g, c, lodged)) sent++;
     if (sent) { went(2); return; }
@@ -2997,7 +3039,8 @@ export function ferry(g: Game, nat: string): void {
   }
   // The ocean runs. (Ruling 190, point 5: the special formation a run of the Pacific's names sails on that run
   // before any other corps, and on no other run while that one is worked: the Marines. None with the far side off.)
-  const runs = oceanRuns(g, nat);
+  // (Release 2, twooceans.ts, behind its switch: the run whose ships have waited longest has the first call on the next corps.)
+  const runs = twoOceansOn(g) ? longestWaiting(g, nat, oceanRuns(g, nat)) : oceanRuns(g, nat);
   const leads = new Set(runs.map((r) => firstOnRun(r.ocean)).filter((x): x is string => !!x));
   const quays = new Set(runs.map((r) => r.from.id));
   for (const run of runs) {
@@ -3034,7 +3077,8 @@ export function ferry(g: Game, nat: string): void {
     // run brings it to its quay. The formation a run of the Pacific's names comes down first, whoever already stands
     // on the quay, until one of it is there: ruling 190, point 5.)
     const want = Math.min(spare, Math.ceil(2 * run.share * n.sealift));
-    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u)).length;
+    // (Release 2, twooceans.ts: nor a beaten garrison's remnant, which no ship will carry. None with the switch off.)
+    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u) && !remnant(g, u)).length;
     for (const u of run.from.units) if (u.nat === nat && !u.hold && !theirs(u)) massed.add(u.id);
     let lacks = !!lead && !run.from.units.some((u) => u.nat === nat && !u.dead && u.elite === lead);
     if (have >= want && !lacks) continue;
@@ -3143,6 +3187,81 @@ function reinforce(g: Game, nat: string): void {
 }
 
 /**
+ * Follow the first wave ashore (release 2, secondwave.ts; nothing with that switch off). A coast this staff has just
+ * taken from the sea takes more of its troops for some months, port or no port. While the enemy holds ground next door
+ * to it, the staff sends what stands ready in a harbour within a landing's reach: the strongest first, up to the
+ * table's number a month, by a crossing no riskier than its own landings ask, and never the corps the floor at home
+ * keeps. The descent's own beachhead is fed by its own row (`crossSea`, `lodged`); this one feeds the others, those of
+ * the Pacific's hops above all. A corps the staff has on hold, on a quay, in a town or beside a front is not asked.
+ */
+function followAshore(g: Game, nat: string): void {
+  if (!waveOn(g) || liftLeft(g, nat) < 1) return;
+  const D = descentAsks();
+  if (!D) return;
+  const shores = g.regions.filter((r) => beachOpen(g, nat, r) && r.nb.some((j) => atWar(g, nat, g.regions[j].ctrl)));
+  if (!shores.length) return;
+  const ready = g.corps
+    .filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng' && !c.hold && !c.airborne && !c.town && c.joint === undefined && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !onFront(c) && !lentOut(g, c))
+    .filter((c) => { const q = g.regions[c.reg]; return q.port && !q.nb.some((j) => atWar(g, nat, g.regions[j].ctrl)); })
+    .sort((a, b) => atkPower(g, b) - atkPower(g, a) || a.id - b.id);
+  for (const r of shores) {
+    let sent = 0;
+    for (let i = 0; i < ready.length && sent < WAVE.staff && liftLeft(g, nat) >= 1;) {
+      const c = ready[i], q = g.regions[c.reg];
+      const path = seaPath(g, nat, q, r, { max: NAVY.landing.range });
+      if (path && crossingRisk(g, nat, path) <= D.risk && !(leavesHome(g, nat, q) && mayLeave(g, nat) < 1) && shipMove(g, c, r)) { ready.splice(i, 1); sent++; } else i++;
+    }
+  }
+}
+
+/**
+ * The army shipped to a colony's frontier (anything goes with no script, ownwars.ts `stagesFor`): a staff that is
+ * bringing its army up against a neighbour of a colony close by, or is at war with one there, sends its field corps over
+ * from its harbours at home, the best first, as many a month as its ships carry, all but the share it keeps at home. The
+ * next to sail are brought to the harbour nearest that shore by rail. From there they march to the line like any army.
+ * The force for a landing comes first: while the quay its staff keeps for one (staff.ts seaBase) is short of that force
+ * no infantry is sent, and the force that stands there stays. (In a test war Britain's corps for Spain went to
+ * Gibraltar one by one as they were raised, and the three a landing asks never stood together at Cornwall.)
+ */
+function overToTheLine(g: Game, nat: string): void {
+  if (!choosesOwn(g, nat) || liftLeft(g, nat) < 1) return;
+  const to = stagesFor(g, nat, opsOf(g, nat)[(g.flags[`st:op:${nat}`] ?? 0) - 1] ?? null);
+  if (!to) return;
+  const field = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng' && c.reg >= 0);
+  const worth = (cs: Corps[]): number => cs.reduce((s, c) => s + c.divs * c.str, 0);
+  const atHome = field.filter((c) => homeland(g.regions[c.reg], nat));
+  let spare = worth(atHome) - OWN.sea.keep * worth(field);
+  const watch = coastWatch(g, nat);
+  const sea = seaFoe(g, nat), quay = sea ? seaBase(g, nat) : null;
+  const force = quay ? quay.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng').sort((a, b) => atkPower(g, b) - atkPower(g, a) || a.id - b.id).slice(0, sea!.L.force) : [];
+  const short = !!quay && force.length < sea!.L.force;
+  const pool = atHome
+    .filter((c) => !c.hold && !c.airborne && !c.town && c.joint === undefined && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !lentOut(g, c) && !force.includes(c) && !(short && !KIND[c.kind].mobile)
+      && !(g.regions[c.reg].name in watch && g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2))
+    .sort((a, b) => atkPower(g, b) - atkPower(g, a) || a.id - b.id);
+  const way = (from: Region, p: Region): number => { const path = seaPath(g, nat, from, p); return path && crossingRisk(g, nat, path) <= OPEN.descent.risk ? path.length : Infinity; };
+  const room = (p: Region, c: Corps): boolean => fits(g, p, nat, [c], { rows: placed(g, p, nat).length });
+  const waiting: Corps[] = [];
+  for (const c of pool) {
+    if (liftLeft(g, nat) < 1 || mayLeave(g, nat) < 1) break;
+    if (spare < c.divs * c.str) continue;
+    const here = g.regions[c.reg];
+    if (here.port && to.ports.some((p) => room(p, c) && way(here, p) < Infinity && shipMove(g, c, p))) spare -= c.divs * c.str;
+    else waiting.push(c);
+  }
+  const dest = to.ports.find((p) => roomForDivision(g, p, nat, placed(g, p, nat).length));
+  if (!dest) return;
+  const quays = g.regions.filter((r) => homeland(r, nat) && r.port && r.ctrl === nat).map((r) => ({ r, far: way(r, dest) })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.r.id - b.r.id);
+  let sent = 0;
+  for (const c of waiting) {
+    if (sent >= g.nations[nat].sealift || spare < c.divs * c.str) break;
+    const q = quays.find((x) => x.r.id === c.reg || room(x.r, c))?.r;
+    if (!q) break;
+    if (c.reg === q.id || railToward(g, c, q)) { sent++; spare -= c.divs * c.str; }
+  }
+}
+
+/**
  * Where a country's army has gone across an ocean, its fleet and its air groups go too (world.json 'overseas'). Once
  * the first corps is across: each fleet named under 'fleet' moves its base to the harbour where the army is built
  * up (or the port of its side's nearest to it that the ships can reach) and takes the sea off it for its beat, so
@@ -3174,9 +3293,12 @@ function follow(g: Game, nat: string, O: OverseasRules): void {
     holdTo(g, f, 1);
     headline(g, 'event', `The ${f.name} crosses the ocean to ${to.name}: the ${n.adj} fleet goes where its army has gone, to cover the crossings still to come.`, nat, to.id);
   }
-  if (O.air === undefined || g.flags[`fy:air:${nat}`] === g.turn) return;
+  // (Release 2, cratedair.ts: with that switch on more groups follow the first in what shipping the army has left over
+  // this month, never one more than stand at home beyond those kept there. Off: one, as before.)
+  if (O.air === undefined || (g.flags[`fy:air:${nat}`] === g.turn && !cratesLeft(g, nat))) return;
   const home = airFleetsOf(g, nat).filter((f) => !afloat(f) && beyondEurope(f.base) && !homeCommand(f)).sort((a, b) => b.ftr + b.bmr - (a.ftr + a.bmr) || a.id - b.id);
-  if (home.length <= O.air) return;
+  let spare = home.length - O.air;
+  if (spare <= 0) return;
   for (const f of home) {
     let to: Region | null = null, bd = Infinity;
     for (const r of g.regions) {
@@ -3185,9 +3307,9 @@ function follow(g: Game, nat: string, O: OverseasRules): void {
       if (d < bd) { bd = d; to = r; }
     }
     if (!to || !rebaseAir(g, f, to, true)) continue;
-    g.flags[`fy:air:${nat}`] = g.turn;
+    cratesSailed(g, nat);
     if (g.human !== null && (allied(g, g.human, nat) || atWar(g, g.human, nat))) headline(g, 'info', `${f.name} of the ${n.adj} air force has crossed the ocean with the army, to the airfields of ${to.name}.`, nat, to.id);
-    break;
+    if (--spare <= 0 || !cratesLeft(g, nat)) break;
   }
 }
 

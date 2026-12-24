@@ -25,6 +25,7 @@ import { CHART_NOW, CHART_REGIONS, WORLD_REGIONS, WORLD_STAGES, attachWorld, set
 import { openWinter } from './winter';
 import { unitsDecide } from './units';
 import type { Corps, Game, General } from './types';
+import { restoreDealt } from './noscript';
 
 /** A save is laid over the map it was played on, region by region. */
 const MAP_REGIONS = (mapData as any).regions.length as number;
@@ -257,6 +258,7 @@ function readSave(text: string, promote: boolean): Game | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('harbour:') && g.regions[+k.slice(8)]) g.regions[+k.slice(8)].port = true;
   // And what the player's treasury has built on it: the factories added since the game began.
   restoreWorks(g);
+  restoreDealt(g);
   restoreEvacs(g);
   // A save from an older build may lack fields added since; the fresh game fills them in.
   for (const [id, n] of Object.entries(d.nations as Record<string, any>)) g.nations[id] = { ...g.nations[id], ...n };

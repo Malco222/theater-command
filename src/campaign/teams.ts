@@ -11,28 +11,38 @@
 // Off unless switched on: the grand campaign with the flag 'teams' set (absent means off, so a save without it is the
 // game it always was). Release 1 never sets it (TEAMS_RELEASE false); the test kitchen and the tests set it themselves.
 // With it off no team can be ordered, so none exists and every rule keyed on their kinds is never reached.
+//
+// Quick building (release 2, quickbuild.ts; Brian, 24 December 2026, 13:03Z: "are you able to build specific infantry
+// units, machine gun, cruise, mortar, cruise, and anti-tank cannons?") brings both brigades and a third, the anti-tank
+// brigade ('at'): on the card its guns count in the defence's anti-tank strength (support.ts antiTank), and on the field
+// it is an anti-tank battery (LAND.teams.atg).
 
 import arsenalData from '../../data/campaign/arsenal.json';
+import { quick } from './quickbuild';
 import type { Corps, Game, Kind } from './types';
 
 /** Whether a new grand campaign offers the support teams (release 2 turns this on; release 1 never does). */
 export const TEAMS_RELEASE = false;
 
-export type TeamKind = Extract<Kind, 'mg' | 'mor'>;
+export type TeamKind = Extract<Kind, 'mg' | 'mor' | 'at'>;
 export const TEAM_KINDS: readonly TeamKind[] = ['mg', 'mor'];
-export const isTeam = (c: { kind: string }): boolean => c.kind === 'mg' || c.kind === 'mor';
+const QUICK_KINDS: readonly TeamKind[] = [...TEAM_KINDS, 'at'];
+export const isTeam = (c: { kind: string }): boolean => c.kind === 'mg' || c.kind === 'mor' || c.kind === 'at';
 
 /** The teams' numbers (data/campaign/arsenal.json "teams"). */
 export interface TeamSpec { label: string; divs: number; cost: number; months: number; blurb: string; name: string }
 export const TEAMS = (arsenalData as unknown as {
   teams: Record<TeamKind, TeamSpec> & {
-    card: { mg: { perDiv: number; most: number }; mor: { perDiv: number; most: number } };
+    card: Record<TeamKind, { perDiv: number; most: number }>;
     frontage: number;
   };
 }).teams;
 
 /** The support teams are in this game: the grand campaign with the flag set. */
 export const teamsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.teams === 1;
+
+/** The teams that can be ordered in this game: none while they are off, the anti-tank brigade only with Quick building. */
+export const teamKinds = (g: Game): readonly TeamKind[] => (!teamsOn(g) ? [] : quick(g) ? QUICK_KINDS : TEAM_KINDS);
 
 /** Turns them on or off in a game; off deletes the flag, so the save is as one that never had them. */
 export function setTeams(g: Game, on: boolean): void {

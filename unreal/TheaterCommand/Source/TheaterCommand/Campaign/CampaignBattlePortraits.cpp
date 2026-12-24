@@ -1,6 +1,8 @@
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/TheaterSpeed.h"
+#include "Battle/LandCrewPicture.h"
+#include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
 #include "Battle/LandScape.h"
 #include "TheaterCommand.h"
@@ -49,6 +51,11 @@
  * takes pictures (TheaterSpeed::PictureRun) makes him at once; a step run's step waits for him (AreBattlePortraitsComing,
  * FStepPlayer). The last three files read are kept.
  *
+ * A gun's crew ("Team:GER:HmgMG34", release 2's Quick building; Brian, 24 December 2026: "are you able to build specific
+ * infantry units, machine gun crews, mortar crews and anti-tank cannons?") is made the same way, with the weapon's own
+ * battle model set up on the patch and two or four men of the army at it (Battle/LandCrewPicture). It is always the
+ * battle's, whatever tc.UI.BattlePortraits says: there is no painted one.
+ *
  * Behind him, the studio's backdrop: a photographer's sweep of floor, cove and wall, painted in the battle's own pasture
  * and fair-day haze (LayBackdrop), so the picture is ground and sky, not the studio's black.
  */
@@ -88,7 +95,8 @@ namespace BattleStudio
 
 	bool IsFigure(const FString& Model)
 	{
-		return Model.StartsWith(TEXT("Soldier:")) || Model.StartsWith(TEXT("Rider:")) || Model.StartsWith(TEXT("Pioneer:"));
+		return Model.StartsWith(TEXT("Soldier:")) || Model.StartsWith(TEXT("Rider:")) || Model.StartsWith(TEXT("Pioneer:")) || Model.StartsWith(TEXT("Alpine:"))
+			|| Model.StartsWith(TEXT("Airborne:"));
 	}
 
 	/**
@@ -272,6 +280,10 @@ namespace BattleStudio
 		std::string Clip;
 		float At = 0.0f;
 		uint64_t Seed = 1;
+		// (a gun's crew: her battle model's file, the coat she wears, and how far she is turned for her picture, degrees)
+		FString Weapon;
+		LandKit::Dress Dress;
+		float Turn = 0.0f;
 	};
 
 	/** The soldier files read, the last three kept (a file is some megabytes held): read on any thread, one at a time. */
@@ -333,6 +345,44 @@ namespace BattleStudio
 		return Read;
 	}
 
+	/** The gun and her crew into Out, in Unreal's terms; false, and why. (Any thread; Crowd built, the men's file in it.) */
+	bool MakeCrew(const FOrder& O, LandMen::Crowd& Crowd, const LandMen::Soldier& Men, FFigure& Out, FString& OutWhy)
+	{
+		FString Text;
+		if (!FFileHelper::LoadFileToString(Text, *O.Weapon))
+		{
+			OutWhy = FString::Printf(TEXT("%s could not be read"), *FPaths::GetCleanFilename(O.Weapon));
+			return false;
+		}
+		LandCrewPicture::Picture Made;
+		std::string Error;
+		if (!LandCrewPicture::Make(Crowd, Men, O.FileArmy, O.Row, O.Seed, Narrow(Text), O.Dress, Made, Error))
+		{
+			OutWhy = FString::Printf(TEXT("%s: %s"), *FPaths::GetCleanFilename(O.Weapon), *Wide(Error));
+			return false;
+		}
+		Made.Settle(O.Turn, 1.2f); // (onto LayPatch's ground, 1.25 m about the middle, and clear of the backdrop's cove)
+		// (the weapon's own axes, x the way she fires, y her right, z up, metres: a front toward -X and a right toward -Y)
+		const int32 Points = static_cast<int32>(Made.Points.size() / 3);
+		Out.Points.SetNumUninitialized(Points);
+		Out.Normals.SetNumUninitialized(Points);
+		Out.Colours.SetNumUninitialized(Points);
+		for (int32 P = 0; P < Points; ++P)
+		{
+			const size_t K = static_cast<size_t>(P) * 3, C = static_cast<size_t>(P) * 4;
+			Out.Points[P] = FVector(Made.Points[K] * -100.0, Made.Points[K + 1] * -100.0, Made.Points[K + 2] * 100.0);
+			Out.Normals[P] = FVector(-Made.Facings[K], -Made.Facings[K + 1], Made.Facings[K + 2]);
+			Out.Colours[P] = FColor(Made.Colours[C], Made.Colours[C + 1], Made.Colours[C + 2], Made.Colours[C + 3]);
+		}
+		Out.Triangles.Reserve(static_cast<int32>(Made.Triangles.size()));
+		for (const uint32_t Corner : Made.Triangles)
+		{
+			Out.Triangles.Add(static_cast<int32>(Corner));
+		}
+		Out.Said = FString::Printf(TEXT("%s, %d men"), *Wide(Made.Title), Made.Men);
+		return Points > 0;
+	}
+
 	/** The man made, as the battle makes him (any thread: his own crowd, the shelf's file read only). */
 	FFigureRef MakeFigure(const FOrder& O)
 	{
@@ -371,6 +421,13 @@ namespace BattleStudio
 		if (!Crowd.Build("{\"seed\": 1, \"date\": \"June 1943\", \"blocks\": [], \"men\": []}", Flat, With, Error))
 		{
 			Out->Said = FString::Printf(TEXT("the crowd: %s"), *Wide(Error));
+			return Out;
+		}
+		if (!O.Weapon.IsEmpty())
+		{
+			Out->bOk = MakeCrew(O, Crowd, *File, *Out, Why);
+			Out->Said = Out->bOk ? FString::Printf(TEXT("%s of %s (%s), painted by %s: %d points, %d triangles, made in %.0f ms"), *Out->Said, *FPaths::GetCleanFilename(Path), *O.How, *Wide(O.Row),
+				Out->Points.Num(), Out->Triangles.Num() / 3, (FPlatformTime::Seconds() - Began) * 1000.0) : Why;
 			return Out;
 		}
 		const int Man = Crowd.AddRider(O.FileArmy, O.Row, O.Seed, O.Row);
@@ -594,6 +651,16 @@ namespace BattleStudio
 			OutClip = "splice_kneel"; // (kneeling at his work, his rifle slung: the field clips' signaller and sapper)
 			OutAt = 1.0f;
 		}
+		else if (Kind == TEXT("Alpine"))
+		{
+			OutClip = "fire_kneel"; // (a mountain rifleman: down on one knee, his rifle at his shoulder)
+			OutAt = 0.0f;
+		}
+		else if (Kind == TEXT("Airborne"))
+		{
+			OutClip = "run"; // (a paratrooper: on the ground and off at a run)
+			OutAt = 0.2f;
+		}
 		else
 		{
 			OutClip = "idle"; // (standing at ease with his rifle)
@@ -601,9 +668,23 @@ namespace BattleStudio
 		}
 	}
 
-	bool OrderFor(FStudio& S, const FString& Model, const FString& Kind, const FString& Tag, FOrder& Out, FString& OutWhy)
+	/** How far a crew's gun is turned clockwise from the way every model faces, so that her men are seen beside her and not
+	 * behind her (degrees; chosen by eye from Tools/crew_pictures' paintings). */
+	float TurnOf(const FString& Weapon)
+	{
+		return Weapon.StartsWith(TEXT("Mortar")) ? 45.0f : Weapon.StartsWith(TEXT("Hmg")) ? 52.0f : 22.0f;
+	}
+
+	bool OrderFor(FStudio& S, const FString& Model, const FString& Kind, const FString& Whose, FOrder& Out, FString& OutWhy)
 	{
 		ReadArmiesOnce(S);
+		// (a crew's: the nation and the weapon's file, "GER:HmgMG34")
+		FString Tag = Whose, Weapon;
+		if (Kind == TEXT("Team") && !Whose.Split(TEXT(":"), &Tag, &Weapon))
+		{
+			OutWhy = TEXT("no weapon named");
+			return false;
+		}
 		const FString Folder = FPaths::ProjectContentDir() / TEXT("Models/Soldiers");
 		auto FileOf = [&Folder](const FString& Army) { return Folder / (TEXT("soldier_") + Army + TEXT(".json")); };
 		auto Has = [&FileOf](const FString& Army) { return !Army.IsEmpty() && FPaths::FileExists(FileOf(Army)); };
@@ -642,7 +723,7 @@ namespace BattleStudio
 		// (soldiers at the vehicles' detail, as the battle reads them under -TheaterLandDetailMen: the detailed man where
 		// the soldiers thread has made him, the usual one if he will not load)
 		const FString Detail = Folder / TEXT("Detail") / (TEXT("soldier_") + File + TEXT(".json"));
-		if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen")) && FPaths::FileExists(Detail))
+		if (Weapon.IsEmpty() && FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen")) && FPaths::FileExists(Detail))
 		{
 			Out.Fallback = Out.Path;
 			Out.Path = Detail;
@@ -662,6 +743,17 @@ namespace BattleStudio
 		}
 		PoseOf(Kind, Out.Clip, Out.At);
 		Out.Seed = static_cast<uint64_t>(GetTypeHash(Tag)) * 2654435761ull + 17ull;
+		if (Kind == TEXT("Alpine")) { Out.Seed += 101ull; }        // (another man than the infantry's)
+		else if (Kind == TEXT("Airborne")) { Out.Seed += 202ull; }
+		if (!Weapon.IsEmpty())
+		{
+			Out.Weapon = FPaths::ProjectContentDir() / TEXT("Models/Battle") / (Weapon + TEXT(".json"));
+			Out.Turn = TurnOf(Weapon);
+			Out.Seed += static_cast<uint64_t>(GetTypeHash(Weapon)) * 40503ull; // (each gun has a crew of its own)
+			Out.Dress.Nation = Narrow(Army);
+			Out.Dress.Year = FMiniatureMesh::Year;
+			Out.Dress.Month = 7;
+		}
 		return true;
 	}
 

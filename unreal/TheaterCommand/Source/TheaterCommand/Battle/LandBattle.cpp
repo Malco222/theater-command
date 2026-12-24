@@ -21,6 +21,7 @@
 #include "Battle/LandShade.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTrackMesh.h"
+#include "Battle/LandTree.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h" // SO1
 #include "Battle/StraightMesh.h"
@@ -407,8 +408,9 @@ namespace LandParts
 	}
 
 	/** A point of a thing's mesh (LandField's, x east, y north, z up, metres) as Unreal takes it: its paint times the
-	 * shade's tint, and its place on the leaves' card where it is on one. */
-	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, double U)
+	 * shade's tint, and its place on the leaves' card where it is on one. bRinds: wood painted on M_LandBark, whose bark
+	 * (LandTree::Rind) stands in the colour's alpha, 20 less for each, and how far round and up it in the place. */
+	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, bool bRinds, double U)
 	{
 		const float* At = &M.Positions[K * 3];
 		const float* Way = &M.Normals[K * 3];
@@ -423,6 +425,12 @@ namespace LandParts
 			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.G * Tint.Y), 0, 255)),
 			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.B * Tint.Z), 0, 255)), 255);
 		P.Uv = bOnCards ? FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]) : FVector2f::ZeroVector;
+		if (bRinds)
+		{
+			const int32 Rind = FMath::Clamp(FMath::FloorToInt32(M.Uvs[K * 2] / LandTree::RindStep), 0, 8);
+			P.Colour.A = static_cast<uint8>(255 - 20 * Rind);
+			P.Uv = FVector2f(M.Uvs[K * 2] - LandTree::RindStep * Rind, M.Uvs[K * 2 + 1]);
+		}
 		return P;
 	}
 
@@ -438,8 +446,10 @@ namespace LandParts
 	}
 
 	static UStaticMesh* ThingMesh(UObject* Owner, const FName& Name, const LandField::BaseMesh& Base, const FVector3f& Tint, UMaterialInterface* Ink, UMaterialInterface* LeafInk, double U,
-		const TArray<FThingLevel>& Further)
+		const TArray<FThingLevel>& Further, bool bOnBark)
 	{
+		// (its wood's bark where its paint is M_LandBark, near the eye alone: the levels further off have none)
+		const bool bRinds = bOnBark && !Base.Near.Uvs.empty() && Base.Near.Uvs.size() == 2 * Base.Near.Points();
 		TArray<const LandField::Mesh*> Levels;
 		Levels.Add(&Base.Near);
 		for (const FThingLevel& Level : Further)
@@ -490,7 +500,7 @@ namespace LandParts
 					const uint32 First = static_cast<uint32>(To.Points.Num());
 					for (size_t K = 0; K < M.Points(); ++K)
 					{
-						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, U));
+						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, bRinds && L == 0 && Part == 0, U));
 					}
 					CornersOf(M, First, To.Corners);
 				}
@@ -538,7 +548,7 @@ namespace LandParts
 				Corners.SetNum(Count);
 				for (int32 I = 0; I < Count; ++I)
 				{
-					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, U);
+					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, bRinds && L == 0 && Part == 0, U);
 					const FVertexID Vertex = D.CreateVertex();
 					Positions[Vertex] = P.At;
 					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
@@ -1547,6 +1557,32 @@ void ALandBattle::LoadInks()
 			}
 		}
 	}
+	// The same trees as a film shows them (release 2, the trial "filmtrees"; Brian, 24 December 2026, on all graphics:
+	// "Make it look great"): each leaf lit by its own lean and each tree its own shade (M_LandBoughsFilm in M_LandBoughs'
+	// place), and bark on the wood (M_LandBark). Both, or the trees of "leaftrees" (Open takes the word off the field),
+	// said once.
+	BarkInk = nullptr;
+	if (BoughInk && LandParts::OnTrial("filmtrees"))
+	{
+		UMaterialInterface* Film = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBoughsFilm.M_LandBoughsFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* Bark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBark.M_LandBark"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Film && Bark)
+		{
+			BoughInk = UMaterialInstanceDynamic::Create(Film, this);
+			BarkInk = UMaterialInstanceDynamic::Create(Bark, this);
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the trees as a film shows them (\"filmtrees\"), on M_LandBoughsFilm and M_LandBark"));
+		}
+		else
+		{
+			static bool bToldNoFilmTrees = false;
+			if (!bToldNoFilmTrees)
+			{
+				bToldNoFilmTrees = true;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/%s is missing (run Tools/build_content.sh with TC_REBUILD=M_LandBoughsFilm,M_LandBark): the trees are drawn as without \"filmtrees\"."),
+					Film ? TEXT("M_LandBark") : TEXT("M_LandBoughsFilm"));
+			}
+		}
+	}
 	// The grass and the corn as slabs of the field, each card a picture of a hundred blades (release 2, the trial
 	// "thickgrass": LandGrass; M_LandGrass, build_content.py). Without it the battle keeps the clumps before them (Open
 	// takes the word off the field), said once.
@@ -1711,6 +1747,8 @@ void ALandBattle::LoadInks()
 			PalmLeafInk = LeavesLike(LeafInk.Get());
 			LivelyBoughInk = LeavesLike(BoughInk.Get());
 			PalmBoughInk = LeavesLike(BoughInk.Get());
+			LivelyBarkInk = LeavesLike(BarkInk.Get());
+			PalmBarkInk = LeavesLike(BarkInk.Get());
 			// The grass leans from its root, about 8 degrees in a gust at a fresh breeze, its sheen 6 per cent. The ripe
 			// wheat bends toward the ear and nods back over 1.7 s, its sheen 11 per cent; the corn's and gaoliang's
 			// stalks alike, taller. A bush less. An oak bends toward its top, some 20 cm at 18 m, slowly, its leaves
@@ -1743,6 +1781,9 @@ void ALandBattle::LoadInks()
 			Blow(BoughInk, OfLeaf);
 			Blow(LivelyBoughInk, OfLivelyLeaf);
 			Blow(PalmBoughInk, OfPalmLeaf);
+			Blow(BarkInk, OfWood);
+			Blow(LivelyBarkInk, OfLively);
+			Blow(PalmBarkInk, OfPalm);
 			Blow(GroundInk, OfGround);
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the wind ON (-TheaterLandWind=%.2f): %.1f m/s toward %.0f degrees, the gusts run %.1f m/s, %.2f of a full sway"),
 				WindAsked, Speed, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), Travel, Gusty);
@@ -1958,6 +1999,8 @@ bool ALandBattle::Open()
 			Lay.Trial = LandParts::TrialWords();
 			// ("leaftrees" without its boughs' material, said by LoadInks: the trees as before it)
 			Lay.bNoBoughs = !BoughInk;
+			// (and "filmtrees" without its two: the trees of "leaftrees")
+			Lay.bNoRinds = !BarkInk;
 			// (and "fieldrows" without its surface: the fields' paint as before it)
 			Lay.bNoRows = !LandParts::RowedGround();
 			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
@@ -3126,6 +3169,7 @@ bool ALandBattle::Open()
 		Shots.Sort([](const FShot& A, const FShot& B) { return A.At < B.At; });
 	}
 
+	BeginWarmField();
 	ShowScreen();
 	bBegun = true;
 	SetActorTickEnabled(true);
@@ -3529,9 +3573,10 @@ void ALandBattle::LayThings()
 		using LB = LandField::Base;
 		const auto Named = [&Shape](const char* Word) { return Shape.Name.find(Word) != std::string::npos; };
 		const auto LeavesOn = [&Shape](UMaterialInstanceDynamic* Leaves, UMaterialInstanceDynamic* Boughs) -> UMaterialInterface* { return Shape.bBoughs ? Boughs : Leaves; };
-		const FWindPaint AsTree{ WoodInk.Get(), LeavesOn(LeafInk.Get(), BoughInk.Get()) };
-		const FWindPaint AsLively{ LivelyInk.Get(), LeavesOn(LivelyLeafInk ? LivelyLeafInk.Get() : LeafInk.Get(), LivelyBoughInk ? LivelyBoughInk.Get() : BoughInk.Get()) };
-		const FWindPaint AsPalm{ PalmInk.Get(), LeavesOn(PalmLeafInk ? PalmLeafInk.Get() : LeafInk.Get(), PalmBoughInk ? PalmBoughInk.Get() : BoughInk.Get()) };
+		const auto WoodOn = [&Shape](UMaterialInstanceDynamic* Wood, UMaterialInstanceDynamic* Bark) { return Shape.bRinds && Bark ? Bark : Wood; };
+		const FWindPaint AsTree{ WoodOn(WoodInk.Get(), BarkInk.Get()), LeavesOn(LeafInk.Get(), BoughInk.Get()) };
+		const FWindPaint AsLively{ WoodOn(LivelyInk.Get(), LivelyBarkInk.Get()), LeavesOn(LivelyLeafInk ? LivelyLeafInk.Get() : LeafInk.Get(), LivelyBoughInk ? LivelyBoughInk.Get() : BoughInk.Get()) };
+		const FWindPaint AsPalm{ WoodOn(PalmInk.Get(), PalmBarkInk.Get()), LeavesOn(PalmLeafInk ? PalmLeafInk.Get() : LeafInk.Get(), PalmBoughInk ? PalmBoughInk.Get() : BoughInk.Get()) };
 		switch (B)
 		{
 		case LB::Wheat:
@@ -3824,11 +3869,13 @@ void ALandBattle::LayThings()
 			const FString Name = FString::Printf(TEXT("LandThing_%s_%d_%d"), *LandParts::Wide(Shape.Name), Kind, Shade);
 			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
 			UMaterialInstanceDynamic* Blown = Wind.Paint;
-			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : ThingInk.Get();
+			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : ThingInk.Get();
+			// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
+			const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
 			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
 			// (what the wind moves: its own paint, its leaves' cards, the stalks)
 			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
-			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further);
+			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);
 			if (!Mesh)
 			{
 				continue;
@@ -9193,6 +9240,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	}
 	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
 	TurnStillLeaves();
+	// (tc.Speed.WarmField: the paints of the battle's own meshes hung round the eye as the field comes up, LandBattleWarm.cpp)
+	WarmField(DeltaSeconds); // (the frame's whole time, not the battle's clamped step)
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");

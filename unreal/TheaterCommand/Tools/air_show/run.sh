@@ -1006,7 +1006,7 @@ done
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
-    "$HERE/air_city_burn_test.cpp" "$SRC/Battle/AirCityFire.cpp" "$SRC/Battle/AirLookBack.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    "$HERE/air_city_burn_test.cpp" "$SRC/Battle/AirCityBlaze.cpp" "$SRC/Battle/AirCityFire.cpp" "$SRC/Battle/AirLookBack.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/AirLand.cpp" "$SRC/Battle/AirLandClimate.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_city_burn_test" -pthread; then echo "FAIL: air_city_burn_test does not build with $C"; STATUS=1; continue; fi
   if "$OUT/air_city_burn_test" "$ROOT/Content/Data/AirGround/towns.json" "$ROOT/Content/Effects/battle-fx.json" "$ROOT"/Content/Data/AirBattles/*.json "$HERE"/data/*.json > "$OUT/air_city_burn_test.txt" \
     && "$OUT/air_city_burn_test" --source "$SRC" >> "$OUT/air_city_burn_test.txt"; then

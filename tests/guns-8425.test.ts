@@ -260,10 +260,10 @@ describe('Britain may stand by its dominions: six times in ten (Version 84.2.5, 
     expect(atWar(g, 'USA', 'FRA')).toBe(false);
     expect(g.nations.USA.align).toBe(align);
     expect(standsByWhom(g, 'USA', 'CAN')).toBeNull();
-    // On the month card it is a band of war, headed by its title, under Britain's flag.
-    const band = monthCard(g, mark).bands.find((x) => x.head === ANSWERS)!;
-    expect(band).toBeDefined();
-    expect([band.word, band.nats[0]]).toEqual(['WAR', 'UK']);
+    // On the month card it is news of war, headed by its title, under Britain's flag. (No battle was fought and a war on
+    // him opened, so it leads the card: release 2, campaign feel round three.)
+    const lead = monthCard(g, mark).lead!;
+    expect([lead.head, lead.tag, lead.theirs, lead.tone]).toEqual([ANSWERS, 'WAR', 'UK', 'bad']);
   });
 
   it('she stays out: no war, news the same month in the brass band, and no second roll while that war lasts', () => {

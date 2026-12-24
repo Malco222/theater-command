@@ -1,0 +1,35 @@
+# A first look on the Mac at an Anything goes campaign (rows noscript, cratedair, secondwave; Brian's picks of 24 December
+# 2026: "Different wars every time", "Yes, in most games", "Add both rules"). ONE launch, 18 steps, about three minutes.
+# Launch words: -TheaterHistory=5 -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441
+# by 878, -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# Right: no war with Poland nobody dealt, no siege of Warsaw, no ERROR in the log at a month's end, no blank page.
+# (The Pacific thread's own, longer file with saved games comes with its next head.)
+
+# 001: Sweden's first day. The seed deals Britain and Spain, Belgium and the Netherlands, Haiti and the Dominican Republic
+start	SWE 1939-09 seed 22
+# 002: the opening flight skipped
+key	space
+# 003: the first card put down: Sweden at peace, its own factories and army
+close
+# 004 and 005: a month ends (armies without orders ask once more)
+end-month
+end-month
+# 006: the map after it
+close
+# 007 to 009: one month more
+end-month
+end-month
+close
+# 010 to 012: OPTIONS, COMPUTER COUNTRIES: "Anything goes has no script" reads ON
+press	MENU
+press	OPTIONS
+press	COMPUTER COUNTRIES
+# 013
+press	BACK TO THE WAR
+# 014 to 016: Germany's first day: no air strikes flown on Poland or France, no war with them unless the seed dealt one
+start	GER 1939-09 seed 5
+key	space
+close
+# 017 and 018: a month ends
+end-month
+end-month

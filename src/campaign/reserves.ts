@@ -38,6 +38,10 @@ export const RESERVE_WORN = 0.5;
 export const RESERVE_FAR = 6;
 /** The most corps, those there and on their way counted, that one press brings to a place with nobody seen beside it; and where he cannot see into all the enemy ground beside it. (The Soviet Union, April 1942: the front full, and six corps marched to the Arctic to look at nobody.) */
 export const RESERVE_QUIET = 1, RESERVE_DARK = 2;
+/** The most corps kept in one province just behind a front that has no room for them: the roads through it stay open. */
+export const RESERVE_BEHIND = 3;
+/** For so many months after the coast watch has named a coast of his, a corps is wanted there. */
+export const RESERVE_COAST = 6;
 
 /** A place at the front a corps could be sent to: his own ground, or a friend's. */
 export interface FrontPlace {
@@ -52,6 +56,10 @@ export interface FrontPlace {
   /** His side's corps in the field there, and his own already on the march to it. */
   held: Corps[];
   coming: Corps[];
+  /** A province just behind the front, for corps the front has no room for: the places at the front it stands behind, the thinnest first. Absent for a place at the front itself. */
+  behind?: number[];
+  /** A coast of his that the coast watch has named as within an enemy's reach, with nobody on it: it wants one corps, before any other place. */
+  coast?: true;
 }
 
 /** Why a corps stays where it is. */
@@ -66,6 +74,10 @@ export interface Reserves {
   /** Those of them that have room for one more corps and that a friendly road joins to a corps that waits; and how many corps they have room for together. */
   room: FrontPlace[];
   places: number;
+  /** Where the front has no room for all of them: the provinces just behind it, room or none; how many more corps those have room for; and how many of the waiting stand there already, at hand when ground opens, and need no order. */
+  behind: FrontPlace[];
+  close: number;
+  ready: number;
   /** The corps left where they are, by the reason and the place. */
   stays: StayPut[];
   /** No enemy stands beside his side's ground where his corps could march: the places are the border of a country he is at peace with (`FrontPlace.war` false). */
@@ -74,7 +86,7 @@ export interface Reserves {
 
 const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
 /** How badly a place wants another corps: the enemy's weight beside it over what stands there or is on its way. Ground he cannot see into comes after every enemy he can, and a place with nobody beside it last. */
-const wants = (f: FrontPlace, more: Corps[] = []): number => (f.weight > 0 ? f.weight : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
+const wants = (f: FrontPlace, more: Corps[] = []): number => (f.coast ? 1e6 : f.weight > 0 ? f.weight : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
 
 /** The countries one of his open campaigns asks him to beat, or whose flag flies where his must, and that he is at peace with. */
 function aimedAt(g: Game, me: string): Set<string> {
@@ -134,8 +146,10 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
   return out;
 }
 
+/** How many more corps a province behind the front keeps: up to RESERVE_BEHIND of them, and a guard behind a place with nobody seen beside it. */
+const spareBehind = (f: FrontPlace): number => Math.max(0, (f.weight > 0 ? RESERVE_BEHIND : RESERVE_QUIET) - f.held.filter(fights).length - f.coming.length);
 /** Whether a place has room for this corps beside those there, those on their way and these; a quiet place is asked for a guard only. */
-const roomAt = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
+const roomAt = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
   && roomForAll(g, g.regions[f.region], [...f.coming, ...more, c]);
 
 /** The friendly provinces a road joins to any of these places. */
@@ -162,6 +176,15 @@ function coastAsks(g: Game, me: string, reg: number, go: Corps[], seen: Uint8Arr
   const out = !bare ? '' : bare.comer.how === 'landed' || bare.comer.how === 'shelled' ? 'all' : 'one';
   kept.by.set(key, out);
   return out;
+}
+/** The coasts of his country that the coast watch has named in the last `months` months (navy.ts, its warning's place), still his own. */
+export function coastsNamed(g: Game, me: string, months = RESERVE_COAST): number[] {
+  const out = new Set<number>();
+  for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn > g.turn - months; i--) {
+    const h = g.headlines[i];
+    if (h.warn === 'Coast watch' && h.nat === me && h.region !== undefined && g.regions[h.region]?.ctrl === me) out.add(h.region);
+  }
+  return [...out];
 }
 /** A cheap count of what the reading rests on: the month, the battles fought, and how each of his own corps stands. */
 function markOf(g: Game, me: string): string {
@@ -227,6 +250,11 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     const at = aimedAt(g, me), border = at.size ? frontsOf(g, me, seen, bound, at) : [];
     if (border.length) { eve = true; fronts = border; pool = pools(new Set(border.map((f) => f.region))); room = open(fronts); road = joined(g, me, fronts.map((f) => f.region)); }
   }
+  // (The playtest of round five, find 7: the coast watch named Hamburg twice, "a landing as soon as next month", nobody
+  // stood there, and the page sent nobody.) A coast so named asks for a corps while nobody of his side holds it.
+  const coasts = coastsNamed(g, me).filter((id) => !fronts.some((f) => f.region === id)), guard = (id: number): boolean => [...g.regions[id].units, ...(g.regions[id].garr ?? [])].some((u) => u.kind !== 'fort' && allied(g, u.nat, me) && realUnit(u));
+  for (const id of coasts) if (probe && !guard(id)) room.push({ region: id, war: true, foes: 0, weight: 0, dark: false, held: [], coming: bound.get(id) ?? [], coast: true });
+  room = room.filter((f) => !f.coast || roomAt(g, f, [], probe!));
   const leaving = new Set<Corps>(), waiting: Corps[] = [];
   // (Who is asked to stay first: the lightest, and tanks and motorized troops last.)
   const quick = (c: Corps): number => (c.kind === 'arm' || c.kind === 'mot' ? 1 : 0);
@@ -235,6 +263,22 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const nearSeat = cap >= 0 && new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb])).size > 0
     && [...new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]))].some((j) => j !== cap && !!seen[j] && g.regions[j].units.some(threat));
   const taken = takenOn(g);
+  // A neutral's border: all he can see of its troops beside his ground, against his own that stay on that border.
+  const borders = new Map<string, { across: number; at: number[] }>();
+  const border = (o: string): { across: number; at: number[] } => {
+    let b = borders.get(o);
+    if (b) return b;
+    borders.set(o, (b = { across: 0, at: [] }));
+    for (const r of g.regions) {
+      if (r.ctrl === me && r.nb.some((j) => g.regions[j].ctrl === o)) b.at.push(r.id);
+      else if (r.ctrl === o && seen[r.id] && r.nb.some((j) => g.regions[j].ctrl === me)) b.across += weigh(r.units.filter((u) => !u.dead && u.nat === o && u.kind !== 'fort'));
+    }
+    return b;
+  };
+  const watched = (o: string): boolean => {
+    const b = border(o), there = b.at.flatMap((id) => g.regions[id].units).filter((u) => !u.dead && allied(g, u.nat, me) && !leaving.has(u) && !(pool.get(u.reg)?.includes(u) && !stays.some((x) => x.corps.includes(u))));
+    return there.some(realUnit) && weigh(there) * YIELD_ODDS >= b.across;
+  };
   for (const [reg, cs] of pool) {
     const r = g.regions[reg];
     const holds = cs.filter((c) => holdsLine(g, c));
@@ -257,6 +301,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (go.length && r.seas.length) {
       const asks = coastAsks(g, me, reg, go, seen);
       if (asks) keep('coast', asks === 'all' ? go : go.filter(realUnit).slice(0, 1));
+      else if (coasts.includes(reg) && !left().some(realUnit)) keep('coast', go.filter(realUnit).slice(0, 1));
     }
     // Ground he has taken goes back to its people where nobody of his side stands in it or beside it (takenheld.ts).
     if (go.length && taken) {
@@ -266,10 +311,12 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     }
     // On the border of a country that is no friend of his: enough of them not to be outweighed by the troops he can see across it.
     if (go.length) {
+      // (The playtest of round five, find 7: nine German corps watched Switzerland's three divisions, one in every province
+      // of the border. A country that shows so little is watched by those who stand there already, wherever on that border.)
       let across = 0, edge = false;
       for (const j of r.nb) {
         const o = g.regions[j].ctrl;
-        if (!o || allied(g, me, o) || atWar(g, me, o) || !g.nations[o]?.alive) continue;
+        if (!o || allied(g, me, o) || atWar(g, me, o) || !g.nations[o]?.alive || watched(o)) continue;
         edge = true;
         if (seen[j]) across += weigh(g.regions[j].units.filter((u) => !u.dead && u.nat === o && u.kind !== 'fort'));
       }
@@ -281,10 +328,33 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     for (const c of go) { leaving.add(c); waiting.push(c); }
   }
   const thin = (a: FrontPlace, b: FrontPlace): number => wants(b) - wants(a) || Number(g.regions[b.region].ctrl === me) - Number(g.regions[a.region].ctrl === me) || a.region - b.region;
-  if (waiting.length) { const near = joined(g, me, [...new Set(waiting.map((c) => c.reg))]); room = room.filter((f) => near[f.region]); }
+  const near = waiting.length ? joined(g, me, [...new Set(waiting.map((c) => c.reg))]) : null;
+  if (near) room = room.filter((f) => near[f.region]);
   let places = 0;
   if (probe) for (const f of room) { const more: Corps[] = []; while (more.length < 5 && roomAt(g, f, more, probe)) more.push(probe); places += more.length; }
-  return { waiting, fronts: fronts.sort(thin), room: room.sort(thin), places, stays, eve };
+  fronts.sort(thin);
+  const behind = near && places < waiting.length ? behindOf(g, me, fronts, bound, waiting).filter((b) => near[b.region]) : [];
+  let close = 0, at = 0;
+  for (const b of behind) { const here = waiting.filter((c) => c.reg === b.region).length, spare = spareBehind(b); at += Math.min(here, spare); close += Math.max(0, spare - here); }
+  return { waiting, fronts, room: room.sort(thin), places, behind, close, ready: Math.max(0, Math.min(at, waiting.length - places)), stays, eve };
+}
+
+/**
+ * The provinces just behind these places at the front (the playtest of round five, find 2: September 1941, the front full,
+ * and 22 corps left on the Saar and at Warsaw, three to five months from the ground that opened next): his side's, no
+ * front themselves, a road away from one. Each is as urgent as what its place at the front is short of against the enemy
+ * beside it. `held` leaves the corps that wait out: where they go is what is being asked.
+ */
+function behindOf(g: Game, me: string, fronts: FrontPlace[], bound: Map<number, Corps[]>, waiting: Corps[]): FrontPlace[] {
+  const line = new Set(fronts.map((f) => f.region)), by = new Map<number, FrontPlace>(), waits = new Set(waiting);
+  for (const f of fronts) for (const j of g.regions[f.region].nb) {
+    const r = g.regions[j], had = by.get(j);
+    const weight = f.weight > 0 ? Math.max(0.5, f.weight - weigh(f.held) - weigh(f.coming)) : 0;
+    if (had) { had.behind!.push(f.region); had.foes = Math.max(had.foes, f.foes); had.weight = Math.max(had.weight, weight); had.dark ||= f.dark; continue; }
+    if (line.has(j) || !allied(g, me, r.ctrl) || !allied(g, me, fieldCtrl(g, r)) || hostileUnits(g, r, me).length) continue;
+    by.set(j, { region: j, war: f.war, foes: f.foes, weight, dark: f.dark, held: r.units.filter((u) => !u.dead && allied(g, u.nat, me) && !waits.has(u)), coming: (bound.get(j) ?? []).filter((c) => c.reg !== j), behind: [f.region] });
+  }
+  return [...by.values()];
 }
 
 /** One corps' way to a place: the weeks its road takes, and the months from this one (0: there this month). */
@@ -294,6 +364,9 @@ export interface ReserveGoal { front: FrontPlace; send: ReserveWay[]; /** The la
 export interface ReservePlan {
   now: Reserves;
   goals: ReserveGoal[];
+  /** Where those go that the front has no room for: the provinces just behind it (`front.behind`). And those that stand there already. */
+  close: ReserveGoal[];
+  ready: Corps[];
   /** Waiting corps the plan has no place for: every place full, or none within RESERVE_FAR months. */
   full: Corps[];
   far: Corps[];
@@ -371,13 +444,27 @@ export function planReserves(g: Game, seen?: Uint8Array, named: readonly number[
   if (!now) return null;
   // (Those whose road leads to no place with room find none, however much there is beyond the sea.)
   const road = joined(g, g.human!, now.room.map((f) => f.region)), plan = shareOut(g, now.waiting.filter((c) => road[c.reg]), now.room);
-  return { now, goals: plan.goals, full: [...plan.full, ...now.waiting.filter((c) => !road[c.reg])], far: plan.far };
+  const back = closeUp(g, [...plan.full, ...now.waiting.filter((c) => !road[c.reg])], now.behind);
+  return { now, goals: plan.goals, close: back.goals, ready: back.ready, full: back.full, far: [...plan.far, ...back.far] };
+}
+
+/** The corps the front has no room for, brought up close behind it: those that stand there stay, up to what a province keeps, and the rest are shared out as at the front, the most urgent place first and the shortest road to it. */
+function closeUp(g: Game, pool: Corps[], behind: FrontPlace[]): { goals: ReserveGoal[]; ready: Corps[]; full: Corps[]; far: Corps[] } {
+  if (!pool.length || !behind.length) return { goals: [], ready: [], full: pool, far: [] };
+  const ready: Corps[] = [], places = behind.map((b) => {
+    const here = pool.filter((c) => c.reg === b.region).slice(0, spareBehind(b));
+    ready.push(...here);
+    return { ...b, held: [...b.held, ...here] };
+  });
+  const rest = pool.filter((c) => !ready.includes(c)), road = joined(g, g.human!, behind.map((b) => b.region));
+  const out = shareOut(g, rest.filter((c) => road[c.reg]), places);
+  return { goals: out.goals, ready, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far };
 }
 
 /** Orders the plan, or the part of it for one place: each corps a march by the order a click on the map gives. What came of it: who set out or arrived, and who could not. */
 export function sendReserves(g: Game, plan: ReservePlan, only = -1): { went: ReserveWay[]; goals: ReserveGoal[]; stayed: { c: Corps; why: string }[] } {
   const went: ReserveWay[] = [], stayed: { c: Corps; why: string }[] = [], goals: ReserveGoal[] = [];
-  for (const goal of plan.goals) {
+  for (const goal of [...plan.goals, ...plan.close]) {
     if (only >= 0 && goal.front.region !== only) continue;
     const send: ReserveWay[] = [];
     for (const x of goal.send) {
@@ -434,10 +521,10 @@ export function sendNewCorps(g: Game): MarchLine | null {
   for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn === g.turn; i--) { const h = g.headlines[i]; if (h.ready === 'corps' && h.nat === me && h.unit !== undefined) ready.set(h.unit, h.region); }
   const born = g.corps.filter((c) => ready.has(c.id) && (ready.get(c.id) ?? c.reg) === c.reg && !c.dead && c.nat === me && c.kind !== 'fort' && c.town === undefined && !c.job && canOrder(g, c) && marchOf(g, c) < 0);
   if (!born.length) return null;
-  const gone: { c: Corps; region: number; months: number }[] = [];
-  const send = (c: Corps, to: number): boolean => {
+  const gone: { c: Corps; region: number; months: number; close: boolean }[] = [];
+  const send = (c: Corps, to: number, close = false): boolean => {
     const done = orderMarch(g, c, to);
-    if (!done.why) gone.push({ c, region: to, months: done.kept ? Math.max(1, done.months) : 0 });
+    if (!done.why) gone.push({ c, region: to, months: done.kept ? Math.max(1, done.months) : 0, close });
     return !done.why;
   };
   let left = born, because = '', there = 0;
@@ -463,6 +550,9 @@ export function sendNewCorps(g: Game): MarchLine | null {
     const out = now ? shareOut(g, pool, now.room.filter((f) => f.region !== (order.to === 'place' ? order.region : -1))) : null;
     for (const goal of out?.goals ?? []) for (const x of goal.send) send(x.c, goal.front.region);
     left = pool.filter((c) => !gone.some((x) => x.c === c));
+    // (Where the front is full they come up close behind it, as the reserves do.)
+    for (const goal of now && left.length ? closeUp(g, left, now.behind).goals : []) for (const x of goal.send) send(x.c, goal.front.region, true);
+    left = left.filter((c) => !gone.some((x) => x.c === c));
     why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : 'no road of a few months leads to the front';
   }
   const by = new Map<number, { region: number; n: number; months: number }>();
@@ -476,6 +566,8 @@ export function sendNewCorps(g: Game): MarchLine | null {
     parts.push(near ? `${who} ${n === 1 ? 'has' : 'have'} marched ${where ? `to ${where}` : `up: ${sharesOf(g, goals)}`}.`
       : `${who} ${are} on the road ${where ? `to ${where}` : `to the front, ${sharesOf(g, goals)}`}: ${aboutMonths(last)}.`);
     if (because) parts.push(`${because[0].toUpperCase()}${because.slice(1)}, so ${n === 1 ? 'it goes' : 'the others go'} to the thinnest front.`.replace('the others go', goals.some((x) => order.to === 'place' && x.region === order.region) ? 'the others go' : 'they go'));
+    const close = gone.filter((x) => x.close).length;
+    if (close) parts.push(`The front has no room for ${close < n ? `${close} of them` : n === 1 ? 'it' : 'them'} yet: ${close === 1 ? 'it stands' : 'they stand'} ready just behind.`);
   }
   if (left.length) {
     const at = [...new Set(left.map((c) => placeName(g.regions[c.reg].name)))];

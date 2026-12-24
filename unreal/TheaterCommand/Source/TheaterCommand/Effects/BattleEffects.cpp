@@ -732,6 +732,32 @@ void FBattleEffects::OilFire(int32 Id, const FVector& WorldAt, float ReachMetres
 	});
 }
 
+void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds, float SinceSeconds)
+{
+	Do([=, this]()
+	{
+		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds);
+	});
+}
+
+void FBattleEffects::BlockFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const TArray<FBurningHouse>& Houses, double UntilSeconds, float SinceSeconds)
+{
+	Do([=, this]()
+	{
+		std::vector<TheaterFx::Battle::FireSeat> Seats;
+		Seats.reserve(static_cast<size_t>(Houses.Num()));
+		for (const FBurningHouse& House : Houses)
+		{
+			TheaterFx::Battle::FireSeat Seat;
+			Seat.At = ToFx(House.At);
+			Seat.Size = House.Size;
+			Seat.After = House.AfterSeconds;
+			Seats.push_back(Seat);
+		}
+		Core.BlockFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), Seats, UntilSeconds, SinceSeconds);
+	});
+}
+
 void FBattleEffects::OilStop(int32 Id)
 {
 	Do([=, this]()

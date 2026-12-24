@@ -1,0 +1,111 @@
+# The sea battle he commands (release 2, row `seacommand`, OFF until the owner and the Mac say yes)
+
+The owner, 24 November 2026: "an option on the screen just to do an air, land, sea battle"; 24 December: "making sure the
+gameplay during the battles is easy and fun yet realistic like I'm watching a World War II movie". Until now
+`ASeaBattle` only played recordings. Here he commands a live one: his fleet in his month's action, or a battle of his own.
+
+The rules decide the battle (`src/battle/sea`), the scene shows it (`ASeaBattle`, `SeaShow`), the desk is his hands and
+what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on keys and clicks.
+
+| Piece | Files | What it is |
+|---|---|---|
+| The way in | `Rules/custom-bridge.ts`, `Rules/battle-bridge.ts`, `Campaign/CampaignCustomBattle.cpp`, `Campaign/CampaignPlayerController.*`, `Campaign/CampaignHUD.cpp`, `Release2Ship.cpp` | the SEA chip on the page for a battle of his own; the card at the month's end when his fleet meets the enemy |
+| The desk | `Battle/SeaAdmiral.{h,cpp}`, `Battle/SeaAdmiralPaint.{h,cpp}`, `Battle/SeaAdmiralScreen.{h,cpp}`, `Tools/sea_admiral/` | plain C++: picks, orders, words, the plot, and the whole screen as a list of boxes, lines and words, which Slate draws in the game and a cloud tool draws as a PNG |
+| The scene | `Battle/SeaBattle.{h,cpp}`, `Battle/SeaDirector.{h,cpp}`, `Tools/sea_director/` | the live feed, the camera in his hands, the film camera that finds its own shots, the hand back |
+
+## How he plays it (the same hands as a land battle)
+
+- It opens PAUSED over his fleet, the enemy on the horizon, with three plain lines on what to do. Space begins.
+- Left click picks a ship (her tag, her hull, her card in the tray or her mark on the plot); Shift or Control click adds
+  or drops one; a drag on the sea draws a box; a double click picks every ship of that kind. Esc lets go (first of the
+  ship followed, then of those in hand). Tab the next, Shift+Tab the one before.
+- Right click on an enemy: ENGAGE her. On the sea: steer there. A right drag: form a line along it.
+- H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
+  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
+- Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
+  (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them).
+- W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
+  (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
+  VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
+- One line at the top centre says THE AIM: what wins.
+- Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+- The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
+- WITHDRAW and HAND IT TO THE STAFF each ask once, and say what the answer costs.
+- At the end a card: who holds the sea, what each side lost, against what the staff expected. CONTINUE (Enter).
+
+Every order works from every place he can see a ship: her hull, her tag, her card, her mark on the plot.
+
+## What the rules give (TC)
+
+- `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all. Only then `TC.seaLook()` is asked.
+- `TC.seaLook()`, `TC.seaStart(key)`: as in `battle-bridge.ts`. `TC.customSeaStart(spec)`: a battle of his own; null, and
+  `TC.customWhy()` says why.
+- Both starts answer `{ field, head, view }`: `field` as before (size, edge, zoneName, ownWater?), and
+  `head: { title, date, zoneName, odds, chance, att: { nat, adj, human, fleets: [name] }, def: {...} }`.
+  (`chance` is his side's, 0 to 1, as the staff has it before a shot.)
+- Every view of a fleet action has `sea` beside the shared fields (looks only: nothing in the fight reads it):
+
+```
+sea: {
+  quiet: bool,                    // no gun in range yet: the scene may run the approach fast
+  broken: 'att' | 'def' | null,   // the side that has broken off
+  near: { att, def },             // 0 to 1, how near each is to breaking off
+  odds: number,                   // the card's odds moved by what each side has lost, attacker to defender
+  chance: number,                 // his chance if he hands it to the staff now
+  minutes: number,                // about how many minutes to range; 0 in range or unknown
+  orders: { "<id>": { kind: 'move'|'attack'|'hold'|'leave'|'rescue', x?, y?, target?, fleet? } },   // his own pieces only
+  called: { "<id>": "Destroyers 4 · 3 of 4" },   // the name with what it has lost
+  strike: { "<id>": { ready: bool, in: seconds, why?: string } }    // his carriers
+}
+```
+- Orders: `TC.battleOrder(command)`: `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
+  main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll'}`,
+  `{do:'dice'}`, `{do:'sea:speed',units,speed:'slow'|'cruise'|'flank'}`, the strike `{do:'ability',key:'strike',...}` as `sea-page.ts` sends it.
+- `TC.battleTick(battleSeconds)` answers the view. `battleSpeed [1]` first, so that a battle second asked is one given.
+- `TC.battleEnd()` -> as before, and `after: { won, level, title, kicker, lines: [], mine: {bb,cv,ca,dd}, theirs: {...}, expected }`:
+  `level` from HIS side ("Close victory"), `mine`/`theirs` the ships sunk, `expected` one line against the staff's reckoning.
+  The words follow `sea-page.ts` showAfter.
+
+## What the pieces give each other (C++)
+
+```cpp
+// SeaBattle.h (the scene)
+bool BeginLiveCall(FCampaignSession* InSession, const FString& Function, const FString& ArgumentsJson);
+TFunction<void(const FString& EndJson)> HandBack;    // once, as it closes; TC.battleEnd()'s answer, empty if its rules failed
+static bool CommandOn();                             // the row "seacommand", or -TheaterSeaCommand=1
+
+// SeaAdmiral.h (the desk; namespace SeaAdmiral, class Desk; plain C++)
+void Begin(const SeaFeed::Json& Opened);             // { field, head, view }
+void Take(const SeaFeed::Json& View);                // every battleTick's answer
+void Ended(const SeaFeed::Json& End);                // battleEnd's answer; the card stands
+void Failed(const std::string& Why);                 // the rules failed: the card says so
+struct Stand { int Piece; double X, Y, Face, Long; bool bShown; };       // a piece's leading ship as drawn (board metres; Face degrees clockwise from north)
+struct Lens {                                        // the picture as drawn, for tags and pointing
+    std::function<bool(double X, double Y, double Up, double& U, double& V, double& Deep)> OnScreen;   // shares 0 to 1, from the top left; Deep metres; false behind the eye
+    std::function<bool(double U, double V, double& X, double& Y)> SeaUnder;                             // the board point under a point of the picture; false in the sky
+};
+void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale);   // each frame, before Paint; screen units
+bool Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat);   // true: his desk took it; false: the camera's or nobody's
+bool Down(int Button, double X, double Y, bool bShift, bool bChord);  void Move(double X, double Y);  bool Up(int Button, double X, double Y);  bool Double(int Button, double X, double Y);
+bool Wheel(double X, double Y, double Notches);      // true over the large plot (it zooms); else the camera's
+bool Press(const std::string& Button);               // a button by its name, as a click on it: "pause", "speed:2", "hold", "breakoff", "strike", "film", "plot", ...
+std::vector<std::string> TakeOrders();               // the rules' command JSONs since last asked, in order
+void Answered(bool bOk);                             // the last one's answer
+double Pace() const;                                 // battle seconds a real second now: 0 held; with the approach's and the chase's rush
+enum class View { Fleet, Film, Ride };  View Looking() const;   int RideOn() const;    // the piece he rides with (-1)
+int Locked() const;                                  // the piece the camera follows (J), -1 none
+bool TakeLook(double& X, double& Y);                 // once: he asked to be taken to a place (a double click on the plot or a card)
+bool Closed() const;                                 // CONTINUE was pressed: the scene hands back
+std::vector<std::string> TakeSounds();               // "click", "stamp", "bell", ...: CampaignSounds' names
+
+// SeaDirector.h (the film camera of a live battle; namespace SeaDirector; plain C++): from the show's ships and what has
+// just happened, which shot to cut to now: ASeaBattle::ShotEye's own kinds.
+```
+
+The desk never sends an order twice and never answers one itself: the tray shows an order only when the view says so.
+
+## Switches
+
+Row `seacommand`, "Command your own sea battles", OFF in the ship list with this note: "off until the Mac has run one and
+the owner has said yes". `-TheaterSeaCommand=1` turns it on for one run. `-TheaterSeaLive=<spec json or a practice key>`
+opens a battle of his own straight from the command line, `-TheaterSeaLiveDrive=<file>` presses keys and takes pictures by itself.

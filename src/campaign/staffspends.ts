@@ -15,9 +15,13 @@
 //    a month's replacements for the whole army. The rest of the month's gain is the player's to spend; what he leaves
 //    lying goes to work the month after. Where he runs his towns himself, the staff takes only its share of what lies
 //    over the reserve too: the rest is what he saves for them.
+//    (Round five's playtest, find 3: for a small country that reserve is two months of its income, and with an enemy on
+//    his own ground there is none.)
 // 2. The next corps too dear or too big for the men there are is raised smaller, by the order the BUILD board's card for a
 //    smaller corps gives (unitcards.ts sizeTerms), of the kind his staff would raise next (economy.ts buildPick). For a
-//    corps of full size it saves two months at most.
+//    corps of full size it saves two months at most, unless that much comes in within two months anyway. With an
+//    enemy at his door the corps comes before the towns, and up to a year is saved for one; in peace while a goal of his
+//    asks for divisions, and in a war nobody brings to him, it does too, and after each the towns have some months.
 // 3. What recruitment leaves goes into the home towns where those are with the staff too: the staff's own building plan
 //    (buildings.ts civicPlan), the building that pays for itself soonest first; for one of those it saves two months too.
 // 4. The month's one line of news says what was spent, on what, and what is left.
@@ -25,17 +29,20 @@
 // Nothing here is a rule of the calendar: it reads the treasury, the men and the towns as they stand.
 
 import { byHand, capOf, capPct, depthRules, DEPTH, staffRuns } from './depth';
-import { armySize } from './game';
+import { armySize, atWar } from './game';
+import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, specOf, upkeepTotal } from './economy';
 import { menLeft, menSpare } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
 import { isTeam } from './teams';
 import { armyIdle } from './world';
+import { staffSells } from './staffsells';
+import { coastsNamed } from './reserves';
 import type { Build, Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
-const S = (DEPTH as unknown as { spends: { months: number; save: number; pays: number; window: number } }).spends;
+const S = (DEPTH as unknown as { spends: { months: number; save: number; pays: number; window: number; keep: number; first: number; turn: number } }).spends;
 
 export const staffSpendsOn = (g: Game): boolean => g.flags.open === 1 && g.flags['spend:on'] === 1;
 
@@ -57,10 +64,38 @@ export const spendsNow = (g: Game, nat: string): boolean => staffSpendsOn(g) && 
 /** What the treasury gains in a month: what comes in, less what the forces cost to keep. */
 const gainOf = (g: Game, nat: string): number => Math.max(0, income(g, nat) - upkeepTotal(g, nat));
 
-/** What the staff never touches: the reserve every staff keeps, and never less than a month's replacements for the whole army. */
-const staffFloor = (g: Game, nat: string): number => Math.max(PRODUCTION.aiReserve, PRODUCTION.manpower * armySize(g, nat) * PRODUCTION.replacementCost);
-/** What it leaves lying out of earlier months: about three months of the forces' upkeep. */
-export const staffReserve = (g: Game, nat: string): number => Math.max(staffFloor(g, nat), S.months * upkeepTotal(g, nat));
+/** Whether an enemy stands on his own ground: a province of his country that a country at war with him holds, or whose town its army stands round. */
+const invaded = (g: Game, nat: string): boolean => g.nations[nat].atWar.length > 0 && g.regions.some((r) => r.owner === nat && !r.overseas && (atWar(g, nat, r.ctrl) || r.units.some((u) => !u.dead && atWar(g, nat, u.nat))));
+
+/**
+ * What the staff never touches: the reserve every staff keeps, and never less than a month's replacements for the whole
+ * army. (The playtest of round five, find 3: that reserve is one sum for every country, two months of what Romania earns
+ * and ten of Bulgaria's, the price of a small corps. So for a small country it is two months of its income; and with the
+ * enemy on his own ground there is nothing to keep it for.)
+ */
+const staffFloor = (g: Game, nat: string): number => Math.max(invaded(g, nat) ? 0 : Math.min(PRODUCTION.aiReserve, S.keep * income(g, nat)), PRODUCTION.manpower * armySize(g, nat) * PRODUCTION.replacementCost);
+/** What it leaves lying out of earlier months: about three months of the forces' upkeep, unless the enemy is in the country. */
+export const staffReserve = (g: Game, nat: string): number => Math.max(staffFloor(g, nat), invaded(g, nat) ? 0 : S.months * upkeepTotal(g, nat));
+
+/** Whether a campaign goal of his that is still open asks for more divisions than he has. */
+const goalAsks = (g: Game, nat: string): boolean => nat === g.human && GOAL_KEYS.some((key) => {
+  const goal = goalOf(g, nat, key);
+  return !!goal && goalState(g, key) === 'open' && goalChecks(g, nat, goal).some((c) => c.kind === 'div' && !c.done);
+});
+/** Whether an enemy is at his door: on or beside ground of his or beside an army of his, or named by the coast watch, this month or last, as within reach of a coast of his. */
+const atTheDoor = (g: Game, nat: string): boolean => {
+  const foe = (id: number): boolean => atWar(g, nat, g.regions[id].ctrl) || g.regions[id].units.some((u) => !u.dead && atWar(g, nat, u.nat));
+  return invaded(g, nat) || coastsNamed(g, nat, 2).length > 0 || g.regions.some((r) => (r.ctrl === nat || r.units.some((u) => !u.dead && u.nat === nat)) && (foe(r.id) || r.nb.some(foe)));
+};
+/**
+ * Whether the army comes before the towns this month, however many months of saving a corps takes (the same find: Greece
+ * had its first corps in month 29 and eight new buildings, Yugoslavia and Portugal none in 36 months, because whatever
+ * gathered went into a farm before it reached a corps' price). With an enemy at his door, always; otherwise while he is at
+ * war or a goal of his asks for divisions, and not for some months after each new corps: those are the towns'.
+ * (The replay of that playtest, find 1: Norway, at war with Germany from its eighth month and never attacked, had five new
+ * corps in 34 months and not one building. A war nobody brings to him leaves the towns their months, as peace does.)
+ */
+export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWar.length > 0 && atTheDoor(g, nat)) || (g.turn - (g.flags['spend:corps'] ?? -99) >= S.turn && (g.nations[nat].atWar.length > 0 || goalAsks(g, nat)));
 
 /** What the staff may spend in a month that begins with `had` in the treasury and brings `gain` more: its share of the gain, and what `had` holds over the reserve; never a coin of what it never touches. */
 function mayOf(g: Game, nat: string, had: number, gain: number): number {
@@ -82,12 +117,14 @@ const forming = (g: Game, nat: string): Build[] => g.nations[nat].queue.filter((
  * After the staff's own production has run (economy.ts aiProduction, which buys corps of full size alone): the next corps
  * it would raise, at the size the money and the men there are allow, where little is forming: nothing at all in peace,
  * fewer than its production has in hand at a time in war. `free` is what is left of the month's money and `all` the
- * whole treasury. Returns true while recruitment is saving for a corps no more than two months away: the towns then wait.
+ * whole treasury. Returns true while recruitment is saving for a corps no more than two months away, or, where the army comes
+ * first (armyFirst), up to a year: the towns then wait.
  * `bought`: production has ordered a corps this month, and any saving begins anew.
  */
 export function smallerCorps(g: Game, nat: string, free: number, all: number, bought: boolean): boolean {
   // The month it began to save for the corps of full size it is saving for.
   const since = bought ? g.turn : g.flags['spend:since'] ?? g.turn;
+  if (bought) g.flags['spend:corps'] = g.turn;
   delete g.flags['spend:near']; delete g.flags['spend:since'];
   const n = g.nations[nat], cap = g.regions[n.capital];
   if (!cap || byHand(g, nat, 'build') || !isHome(g, nat, cap) || armyIdle(g, nat)) return false;
@@ -109,13 +146,15 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number, bo
   // country that earns a corps of full size in so many months raises no smaller one for want of money: it waits while its reserve fills.)
   const whole = corpsCost(g, nat, kind), earns = gain * S.save >= whole;
   if (fits(own) && whole > free && (earns || g.turn - since < S.save) && near(whole, earns ? 12 : S.save)) { g.flags['spend:since'] = since; return true; }
+  // (In a war nobody brings to him the towns' months after a corps are theirs: a smaller one, always within reach, would take each of them.)
+  if (n.atWar.length && staffRuns(g, nat, 'towns') && !armyFirst(g, nat)) return false;
   if (!ownCorpsOn(g)) return false;
   for (let d = Math.min(own - 1, SIZES.most); d >= SIZES.least; d--) {
     const t = sizeTerms(g, nat, kind, d);
-    if (t && fits(d) && t.cost <= free && orderCorps(g, nat, kind, at, undefined, t)) return false;
+    if (t && fits(d) && t.cost <= free && orderCorps(g, nat, kind, at, undefined, t)) { g.flags['spend:corps'] = g.turn; return false; }
   }
   const least = sizeTerms(g, nat, kind, SIZES.least);
-  return !!least && fits(SIZES.least) && near(least.cost, S.save);
+  return !!least && fits(SIZES.least) && near(least.cost, armyFirst(g, nat) ? S.first : S.save);
 }
 
 // ---- The towns -------------------------------------------------------------------------------------------
@@ -199,6 +238,12 @@ export function spentLine(g: Game, nat: string, spent: number, bought: string[],
   return `spent ${money(spent)}${things.length ? `: ${listAnd(things)}` : ' in your towns'}. ${inHand(g.nations[nat].pp)} kept back.${also.length ? ` It also ${listAnd(also)}.` : ''}`;
 }
 
+/** What a line of spentLine's says was spent, and on what, for the lines that a run of quiet months leaves him with; null for any other line. */
+export function spentOf(text: string): { sum: number; on: string } | null {
+  const m = / spent ([\d,]+)(?:: (.+?)| in your towns)\. [\d,]+ kept back\./.exec(text);
+  return m ? { sum: Number(m[1].replace(/,/g, '')), on: m[2] ?? '' } : null;
+}
+
 /** Whether recruitment is saving for a corps just now, for its row on the staff's page; '' when it is not. */
 export function savingWords(g: Game): string {
   const k = g.flags['spend:near'];
@@ -219,7 +264,8 @@ export const shareNote = (pct: number): string => `Your staff may spend up to ${
 export function runsTrue(g: Game, nat: string | null, text: string): string {
   if (!nat || !staffSpendsOn(g)) return text;
   return text.replace(/, inside the share of the treasury you allow it\.$/, '. It spends the share of the month\'s money you allow it, raises a smaller corps where a full one is out of reach, and lets no money pile up beyond a reserve.')
-    .replace(/, inside the same share of the treasury\.$/, spendsNow(g, nat) ? ', with what recruitment leaves of the same share.' : ', inside the share of the treasury you allow them.');
+    .replace(/, inside the same share of the treasury\.$/, `${spendsNow(g, nat) ? ', with what recruitment leaves of the same share.' : ', inside the share of the treasury you allow them.'}${
+      staffRuns(g, nat, 'towns') ? staffSells(g) ? ' Bids for goods of yours that you leave standing for a month they take, half to each side of the war where both have bid.' : '' : ''}`);
 }
 
 /** The governors a staff has named since `was`, for its line. */

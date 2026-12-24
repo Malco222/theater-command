@@ -5107,6 +5107,8 @@ namespace LandMen
 			++M.PoseNo;
 			M.Held = 1;
 			M.World = R.Seat;
+			// (a rider told of his hands' work: the crews of the campaign's card pictures, Battle/LandCrewPicture)
+			if (M.bWorks && HandsPut) HandsPut(S, M.Model, M.World, M.Do);
 			// (his gun put away under his feet while a tank clip plays: its bones drawn to a point, so not drawn at all)
 			const bool bStowed = C.Weapon == "none" || R.bUnarmed; // (Effects (R2): a bailing crewman, unarmed)
 			M.bGunAway = bStowed;
@@ -6900,14 +6902,14 @@ namespace LandMen
 	void Crowd::SetHands(HandsFn Put) { Inner->HandsPut = std::move(Put); }
 	void Crowd::SetWork(int Man, const Work& Do)
 	{
-		if (!Able(Man)) return;
+		if (!Able(Man) && !IsRider(Man)) return;
 		Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
 		Mn.Do = Do;
 		Mn.bWorks = true;
 	}
 	void Crowd::EndWork(int Man)
 	{
-		if (Able(Man)) Inner->Men[static_cast<size_t>(Man)].bWorks = false;
+		if (Able(Man) || IsRider(Man)) Inner->Men[static_cast<size_t>(Man)].bWorks = false;
 	}
 	bool Crowd::Able(int Man) const
 	{

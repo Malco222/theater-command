@@ -37,10 +37,10 @@ namespace OptionShelves
 	{
 		static const FShelf List[] = {
 			{ TEXT("war"), TEXT("THIS WAR"), TEXT("Choices that belong to the war you are playing and are saved with it: the cabinet, your office, how much of the war is on your own desk.") },
-			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, and the adviser.") },
+			{ TEXT("screen"), TEXT("THE SCREEN"), TEXT("How big the screen's parts stand, the small map and the compass, how the map slides, the adviser, and the notes a battle gives a general.") },
 			{ TEXT("map"), TEXT("THE CAMPAIGN MAP"), TEXT("How the map of the war looks and what stands on it: its light and colours, ships under way, and the map's own pieces of release 2.") },
 			{ TEXT("month"), TEXT("THE MONTH'S END"), TEXT("What you are shown and asked as a month ends: the other nations' moves, the month's report, the stops near you.") },
-			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, the narrator, the newsreels and the short flights over the map.") },
+			{ TEXT("sound"), TEXT("SOUND AND FILM"), TEXT("Music, sounds, the narrator, the newsreels, the short flights over the map and a battle's film shots.") },
 			{ TEXT("armies"), TEXT("ARMIES"), TEXT("The rules of the armies in a grand war: corps and their names, ribbons and traits, tanks and guns, the line and its rearguards.") },
 			{ TEXT("supply"), TEXT("SUPPLY"), TEXT("How armies are fed: supply columns, lorries and wagons, dumps, and the ships that must get through.") },
 			{ TEXT("towns"), TEXT("TOWNS AND TRADE"), TEXT("Towns and what they build, occupied land, and trade between countries at war and at peace.") },
@@ -48,8 +48,8 @@ namespace OptionShelves
 			{ TEXT("air"), TEXT("THE AIR"), TEXT("Air units and their crews, raids and what meets them over a town, and the weather they fly in.") },
 			{ TEXT("spies"), TEXT("THE SECRET WAR"), TEXT("Your secret service and what it can do: agents, dummy armies, prisoners, patrols and intercepts.") },
 			{ TEXT("rivals"), TEXT("COMPUTER COUNTRIES"), TEXT("How the countries the computer plays think and what they may know: their preparations, their spies, their fog, their chances taken.") },
-			{ TEXT("battle"), TEXT("BATTLE LOOKS"), TEXT("How a battle you watch or fight looks: the ground, the soldiers and tanks, the camera and the names on the field.") },
-			{ TEXT("effects"), TEXT("BATTLE EFFECTS"), TEXT("Smoke, fire and wreckage in a battle, and the sound of it.") },
+			{ TEXT("battle"), TEXT("BATTLE LOOKS"), TEXT("How a battle on land looks: its country, hills and hedges, trees and villages, the soldiers and the tanks.") },
+			{ TEXT("effects"), TEXT("BATTLE EFFECTS"), TEXT("Wind, sun and cloud, smoke, fire and wreckage in a battle, and the sound of it.") },
 			{ TEXT("speed"), TEXT("SPEED"), TEXT("Choices that trade a little of the picture for a smoother game.") },
 			{ TEXT("other"), TEXT("OTHER RULES"), TEXT("Rows that stand on no other shelf yet.") },
 		};
@@ -78,7 +78,7 @@ namespace OptionShelves
 			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
 			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },
 			// ---- ARMIES
-			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
+			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("quickbuildrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
 			{ TEXT("rearbridgesrule"), TEXT("armies") }, { TEXT("heldlinerule"), TEXT("armies") }, { TEXT("armisticearmyrule"), TEXT("armies") }, { TEXT("wornoutrule"), TEXT("armies") },
 			{ TEXT("hospitalsrule"), TEXT("armies") }, { TEXT("vetcadresrule"), TEXT("armies") }, { TEXT("rushrule"), TEXT("armies") }, { TEXT("refillrule"), TEXT("armies") },
 			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
@@ -98,9 +98,10 @@ namespace OptionShelves
 			{ TEXT("sailorsrule"), TEXT("sea") }, { TEXT("ownwaterrule"), TEXT("sea") }, { TEXT("seaminesrule"), TEXT("sea") }, { TEXT("heavyseasrule"), TEXT("sea") },
 			{ TEXT("shadowrelayrule"), TEXT("sea") }, { TEXT("seekoncerule"), TEXT("sea") }, { TEXT("beatreachrule"), TEXT("sea") }, { TEXT("carrierstrikerule"), TEXT("sea") },
 			{ TEXT("wingbydaterule"), TEXT("sea") }, { TEXT("fleetwhyrule"), TEXT("sea") }, { TEXT("shorefreerule"), TEXT("sea") }, { TEXT("berthsrule"), TEXT("sea") }, { TEXT("neutralportsrule"), TEXT("sea") },
+			{ TEXT("secondwaverule"), TEXT("sea") },
 			// ---- THE AIR
 			{ TEXT("airnames"), TEXT("air") }, { TEXT("crewrollrule"), TEXT("air") }, { TEXT("raidfogrule"), TEXT("air") }, { TEXT("citydefencesrule"), TEXT("air") },
-			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") },
+			{ TEXT("sheltersrule"), TEXT("air") }, { TEXT("bombedbuildingsrule"), TEXT("air") }, { TEXT("weatherrule"), TEXT("air") }, { TEXT("stormwaitrule"), TEXT("air") }, { TEXT("wxstationsrule"), TEXT("air") }, { TEXT("cratedairrule"), TEXT("air") },
 			// ---- THE SECRET WAR
 			{ TEXT("secretwar"), TEXT("spies") }, { TEXT("spydroprule"), TEXT("spies") }, { TEXT("spycoverrule"), TEXT("spies") }, { TEXT("spyradiorule"), TEXT("spies") },
 			{ TEXT("dummyrule"), TEXT("spies") }, { TEXT("armsrule"), TEXT("spies") }, { TEXT("swaprule"), TEXT("spies") }, { TEXT("liesrule"), TEXT("spies") },
@@ -108,9 +109,11 @@ namespace OptionShelves
 			{ TEXT("silencerule"), TEXT("spies") }, { TEXT("escaperule"), TEXT("spies") },
 			// ---- COMPUTER COUNTRIES
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
-			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") },
+			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
-			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") },
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") },
+			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
+			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;
@@ -201,11 +204,12 @@ namespace OptionShelves
 				}
 			}
 		}
-		// (The longer beginnings first: "Battle sound:" before "Battle".)
+		// (The longer beginnings first: "Battle sound:" before "Battle". "Battle:" is a note or a map a general is handed.)
 		static const TCHAR* const Subjects[][2] = {
 			{ TEXT("Map:"), TEXT("map") }, { TEXT("Front door:"), TEXT("screen") }, { TEXT("Speed:"), TEXT("speed") },
 			{ TEXT("Sea looks:"), TEXT("sea") }, { TEXT("Sea battle"), TEXT("sea") }, { TEXT("Air looks:"), TEXT("air") }, { TEXT("Air battle"), TEXT("air") },
-			{ TEXT("Battle sound:"), TEXT("effects") }, { TEXT("Battle effects:"), TEXT("effects") }, { TEXT("Battle"), TEXT("battle") },
+			{ TEXT("Battle sound:"), TEXT("effects") }, { TEXT("Battle effects:"), TEXT("effects") }, { TEXT("Battle camera:"), TEXT("sound") },
+			{ TEXT("Battle screen:"), TEXT("screen") }, { TEXT("Battle:"), TEXT("screen") }, { TEXT("Battle"), TEXT("battle") },
 		};
 		for (const auto& Subject : Subjects)
 		{

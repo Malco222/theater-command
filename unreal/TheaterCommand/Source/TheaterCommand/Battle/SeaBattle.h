@@ -156,7 +156,8 @@ private:
 		int32 Other = -1;        // the ship she fires on (Broadside), her piece (Fleets), the side (Line), 1 for a salvo
 		                         // from a boat the player has not found (Tracks: a lookout's view), or -1
 		FVector2D Spot = FVector2D::ZeroVector; // board metres: where it happens (a splash, a track's start, an oil fire)
-		FVector2D Way = FVector2D::ZeroVector;  // a track's way; a ridden shot's (BothLines) speed, board metres a second
+		FVector2D Way = FVector2D::ZeroVector;  // a track's way; a ridden shot's (BothLines) speed, board metres a second;
+		                                        // the Broadside's, not a way: the end and the side of her its camera took
 		/** A shot PlanShots weighed whole (BothLines): the eye and the point it looks at as it cuts in (board metres, Z up),
 		 * the lens, and how long it holds (seconds from the cut) before the camera goes up to the whole battle. */
 		FVector EyeFrom = FVector::ZeroVector, LookAt = FVector::ZeroVector;
@@ -485,6 +486,14 @@ private:
 	bool bTurrets = false;
 	void TrainTurrets(const SeaShow::ShipOut& Ship);
 	void FlashTurrets();
+	/** -TheaterSeaBroadside=1 (row "seabroadside"; the owner, 24 December 2026: "should they rock back a little bit"), only
+	 * with the filmed fire, whose smoke it is made of: a big gun's fireball turns into its own rolling smoke and beats the sea
+	 * under it white (battle-fx-sea-broadside.json), her turrets fire a few hundredths of a second apart and run back in their
+	 * true time, and she leans about a degree away from it and settles (Battle/SeaBroadside.h). By default, as today. */
+	bool bBroadside = false;
+	/** Her lean from her own guns now (degrees, as the show's Heel), and Share of her broadside fired at Bearing off her bow. */
+	double LeanOf(const SeaShow::ShipOut& Ship);
+	void LeanFrom(int32 Key, double Share, double CalibreMm, double Bearing);
 	/** The side of her that a hit's Fx (its Normal) names, as the stage draws her (AAirStage::SideOf): 0 where none. */
 	double StruckSide(const SeaShow::Fx& E) const;
 	TArray<TPair<FString, FString>> KeptShipShade;

@@ -23,7 +23,7 @@ import { quietWith } from './staff';
 import { capitalNear } from './staffcards';
 import { isTeam } from './teams';
 import { asStaffUnder, orderRetrain, retrainOn, retrainTerms, whyNoRetrain } from './unitcards';
-import { SURPLUS, asSurplusStaff, onTheWay, orderSurplus, surplusOn, surplusPrice, surplusSellers, whyNoSurplus, type SurplusKind } from './surplus';
+import { SURPLUS, asSurplusStaff, onTheWay, orderSurplus, surplusMonths, surplusOn, surplusPrice, surplusSellers, whyNoSurplus, type SurplusKind } from './surplus';
 import { airFleetsOf } from './air';
 import { stationSite } from './arsenal';
 import { turnToDate } from '../core/ticket';
@@ -198,7 +198,7 @@ export function staffSurplus(g: Game, nat: string): { seller: string; kind: Surp
   const me = g.human;
   if (me && g.nations[me]?.alive && (atWar(g, nat, me) || (pick.why.why === 'border' && pick.why.by === me))) {
     const what = pick.kind === 'arm' ? "a corps' worth of older tanks" : 'a wing of older fighters';
-    const due = turnToDate(g.turn + SURPLUS.months[pick.kind]).label;
+    const due = turnToDate(g.turn + surplusMonths(g, pick.kind)).label;
     const cause = atWar(g, nat, me) ? 'It is arming against you with what it can get.' : 'Your army on its border did not go unnoticed.';
     headline(g, 'info', `${theName(n, true)} has bought ${what} from the old stocks of ${theName(g.nations[pick.seller])}, to arrive in ${due}. ${cause}`, me, n.capital >= 0 ? n.capital : undefined);
   }

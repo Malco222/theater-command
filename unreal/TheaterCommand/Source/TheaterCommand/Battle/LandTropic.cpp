@@ -1257,7 +1257,7 @@ namespace LandScape
 			}
 
 			/** A piece of the forest's edge grown leaf by leaf in place of its lumps, on trial (LandTree). */
-			bool Leafed(LandField::BaseMesh& M, const char* As, uint64_t Key) const { return Fd.LeafTrees() && LandTree::Regrow(M, As, Key, LandTree::Season::Leaf); }
+			bool Leafed(LandField::BaseMesh& M, const char* As, uint64_t Key) const { return Fd.LeafTrees() && LandTree::Regrow(M, As, Key, LandTree::Season::Leaf, Fd.FilmTrees()); }
 
 			void KitLook(int K, LandField::BaseMesh& M) const override
 			{

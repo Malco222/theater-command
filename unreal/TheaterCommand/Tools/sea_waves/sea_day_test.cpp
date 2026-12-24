@@ -17,6 +17,7 @@
 // Usage: sea_day_test <Source/TheaterCommand> <out dir> <recording.json ...>
 
 #include "Battle/AirFeed.h"
+#include "Battle/SeaBroadside.h"
 #include "Battle/SeaDayCore.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
@@ -552,14 +553,14 @@ namespace
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;
-		// or under -TheaterSeaGunSmoke=1, the naval rows' hanging smoke alone; the turrets that turn, -TheaterSeaTurrets=1,
+		// or under -TheaterSeaGunSmoke=1, the naval rows' hanging smoke alone, or -TheaterSeaBroadside=1, their blast; the turrets that turn, -TheaterSeaTurrets=1,
 		// flash at their own barrels by the very same rule, and then her deck has no flash of its own: bOwnFlash)
-		const std::string RowLine = "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :\n"
+		const std::string RowLine = "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(E.Size, E.What) :\n"
 			"\t\t\t\t\tE.Size >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
-		const std::string TurretLine = "const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :\n"
+		const std::string TurretLine = "const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :\n"
 			"\t\t\t\tHers.Calibre >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
 		const std::string AskLine = "if (bFieldDay)\n\t\t{\n\t\t\tSeaParts::AskSeaLamps(Effects.Get());";
-		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1), the same rule along her deck and at a turret's own barrels",
+		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1 and -TheaterSeaBroadside=1), the same rule along her deck and at a turret's own barrels",
 			CountOf(Sea, RowLine) == 1 && CountOf(Sea, TurretLine) == 1 && CountOf(Sea, AskLine) == 1 && CountOf(Sea, "AskSeaLamps(") == 2 && CountOf(Sea, "TEXT(\"howitzer\")") == 2 &&
 				CountOf(Sea, "From && Kit && !bOwnFlash)") == 1,
 			std::to_string(CountOf(Sea, RowLine) + CountOf(Sea, TurretLine)) + " row lines, " + std::to_string(CountOf(Sea, "AskSeaLamps(")) + " AskSeaLamps");
@@ -582,6 +583,19 @@ namespace
 			// (an eye OverviewHeight sets: its least and most must be planned, and Fits sweeps every metre between)
 			double Least = -1.0, Most = -1.0;
 			if (!OverviewRange(Src, Least, Most)) Least = Most = -1.0;
+			Named.insert(Least);
+			Named.insert(Most);
+		}
+		if (Sea.find("OutEye = World(Stands.At.X, Stands.At.Y, Stands.Up);") != std::string::npos)
+		{
+			// (the broadside's eye goes by her length, SeaBroadside::EyeOf: its lowest and its highest, over every length)
+			double Least = 1.0e9, Most = -1.0e9;
+			for (double Long = 20.0; Long <= 400.0; Long += 1.0)
+			{
+				const double Up = SeaBroadside::EyeOf({ { 0.0, 0.0 }, 0.0, Long, { 9000.0, 0.0 }, 0.0 }, 1).Up;
+				Least = std::min(Least, Up);
+				Most = std::max(Most, Up);
+			}
 			Named.insert(Least);
 			Named.insert(Most);
 		}

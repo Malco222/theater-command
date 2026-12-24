@@ -22,6 +22,7 @@ import { byHand } from './depth';
 import { drawMen, raisable, returnMen } from './manpower';
 import { fighterTypesOn, olderSellerType } from './fighters';
 import { turnToDate } from '../core/ticket';
+import { QUICK, quick } from './quickbuild';
 import type { Build, Game } from './types';
 
 export const SURPLUS = (data as unknown as { surplus: { price: number; months: Record<SurplusKind, number>; worn: number } }).surplus;
@@ -85,6 +86,9 @@ function newPrice(g: Game, nat: string, kind: SurplusKind): number {
 /** What a surplus order costs, in production points: a share of the new price, to a tenth. */
 export const surplusPrice = (g: Game, nat: string, kind: SurplusKind): number => Math.round(SURPLUS.price * newPrice(g, nat, kind) * 10) / 10;
 
+/** The months from order to arrival. (With Quick building no more than any other order takes: quickbuild.ts.) */
+export const surplusMonths = (g: Game, kind: SurplusKind): number => (quick(g) ? Math.min(QUICK.most, SURPLUS.months[kind]) : SURPLUS.months[kind]);
+
 /** The machines that arrive fit: aircraft of a wing, or the strength of a tank corps (0 to 1). */
 export const surplusCount = (): number => Math.round(ARSENAL.air.ftr.count * SURPLUS.worn);
 
@@ -120,8 +124,8 @@ export function orderSurplus(g: Game, nat: string, seller: string, kind: Surplus
   const n = g.nations[nat], at = siteOf(g, nat, kind), cost = surplusPrice(g, nat, kind), S = g.nations[seller];
   n.pp -= cost;
   const b: Build = kind === 'ftr'
-    ? { id: g.nextBuild++, what: 'air', item: 'ftr', count: surplusCount(), name: `Older fighters from ${theName(S)} for ${g.regions[at].name}`, region: at, ordered: g.turn, eta: g.turn + SURPLUS.months.ftr, cost, from: seller, surplus: seller }
-    : { id: g.nextBuild++, what: 'corps', kind: 'arm', divs: specOf(g, 'arm')!.divs, name: corpsName(nat, 'arm', n.corpsNo++), region: at, ordered: g.turn, eta: g.turn + SURPLUS.months.arm, cost, surplus: seller };
+    ? { id: g.nextBuild++, what: 'air', item: 'ftr', count: surplusCount(), name: `Older fighters from ${theName(S)} for ${g.regions[at].name}`, region: at, ordered: g.turn, eta: g.turn + surplusMonths(g, 'ftr'), cost, from: seller, surplus: seller }
+    : { id: g.nextBuild++, what: 'corps', kind: 'arm', divs: specOf(g, 'arm')!.divs, name: corpsName(nat, 'arm', n.corpsNo++), region: at, ordered: g.turn, eta: g.turn + surplusMonths(g, 'arm'), cost, surplus: seller };
   if (kind === 'ftr' && fighterTypesOn(g)) { const mk = olderSellerType(g, seller); if (mk) b.mark = mk; }
   if (kind === 'arm') drawMen(g, nat, b.divs!);
   n.queue.push(b);
@@ -155,7 +159,7 @@ export function surplusDue(g: Game, nat: string): void {
 export function surplusOffers(g: Game, nat: string): { seller: string; kind: SurplusKind; cost: number; months: number; why: string | null }[] {
   if (!surplusBuyer(g, nat)) return [];
   const out: { seller: string; kind: SurplusKind; cost: number; months: number; why: string | null }[] = [];
-  for (const seller of surplusSellers(g, nat)) for (const kind of SURPLUS_KINDS) out.push({ seller, kind, cost: surplusPrice(g, nat, kind), months: SURPLUS.months[kind], why: whyNoSurplus(g, nat, seller, kind) });
+  for (const seller of surplusSellers(g, nat)) for (const kind of SURPLUS_KINDS) out.push({ seller, kind, cost: surplusPrice(g, nat, kind), months: surplusMonths(g, kind), why: whyNoSurplus(g, nat, seller, kind) });
   return out;
 }
 

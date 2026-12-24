@@ -30,12 +30,13 @@ public:
 	static constexpr int FiresLeast = 2;
 	/** The eye, in the bomber's spans (at least LeastSpan metres): beyond her on the line from the city, and off that line
 	 * to one side or the other and up, so that she stands low and beside the middle, the city and its smoke by her. */
-	static constexpr double Beyond = 8.0, Aside = 0.9, Above = 0.8, LeastSpan = 20.0;
+	static constexpr double Beyond = 12.0, Aside = 1.05, Above = 0.62, LeastSpan = 20.0;
 	/** Which bomber, and which side: of those within Foremost metres of the farthest from the city, the one with the most
 	 * others in the picture round her; none that would have another nearer the eye than Clear spans. */
 	static constexpr double Foremost = 220.0, Clear = 3.0;
-	/** The lens as it opens and as it ends, degrees across: a slow push in on the city. */
-	static constexpr double LensFrom = 38.0, LensTo = 32.0;
+	/** The lens as it opens and as it ends, degrees across: a push in on the city until its fires fill a good third of the
+	 * picture (AIR-SCENE.md item 153: at 38 to 32 they were a sixth of it, five kilometres off), she still beside them. */
+	static constexpr double LensFrom = 34.0, LensTo = 18.0;
 
 	/** What the scene tells it each frame. */
 	struct Told

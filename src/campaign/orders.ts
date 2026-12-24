@@ -20,7 +20,7 @@ import { CIVIC } from './buildings';
 import { PRODUCTION } from './economy';
 import { agentAt } from './intel';
 import { townName } from './towns';
-import { eliteOf } from './traits';
+import { formationOf } from './traits';
 import { KIND, type Build, type Game } from './types';
 import { turnToDate } from '../core/ticket';
 
@@ -108,7 +108,7 @@ function lineOf(g: Game, b: Build, nat: string): OrderLine {
   if (b.what === 'corps') {
     sign = b.airborne ? 'para' : b.kind ?? 'inf';
     // A nation's special formation goes by its own name: "heavy tank corps", "Commonwealth corps".
-    const own = b.elite ? eliteOf(nat) : null;
+    const own = b.elite ? formationOf(nat, b.elite) : null;
     label = b.airborne ? 'airborne corps' : own && own.id === b.elite ? (/^(Commonwealth|Guards|Ardennes|Evzone|Legion|Alpine)\b/.test(own.label) ? own.label : low(own.label)) : low(PRODUCTION.builds[b.kind ?? 'inf']?.label ?? (ARSENAL as unknown as { land?: Record<string, { label: string }> }).land?.[b.kind ?? 'inf']?.label ?? (ARSENAL as unknown as { teams?: Record<string, { label: string }> }).teams?.[b.kind ?? 'inf']?.label ?? `${KIND[b.kind ?? 'inf']?.label ?? 'Infantry'} corps`);
   } else if (b.what === 'air') {
     sign = b.item ?? 'ftr';

@@ -166,6 +166,11 @@ namespace LandField
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+		/** The game has no material for the barks (M_LandBark not built): the trees' wood in plain paint, as before the trial
+		 * "filmtrees", also where it is asked for. */
+		bool bNoRinds = false;
+		/** Whether those trees wear their bark (LandTree::Rind; the trial "filmtrees"). */
+		bool FilmTrees() const { return LeafTrees() && Tried("filmtrees") && !bNoRinds; }
 
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
@@ -430,6 +435,9 @@ namespace LandField
 		 */
 		Mesh FarCards, Crown, CrownCards;
 		bool bBoughs = false;
+		/** Its wood near the eye wears its bark, and the dark within it dead twigs (release 2, the trial "filmtrees"): Near's
+		 * Uvs are its places on the barks' picture (LandTree::RindStep; T_LandBark, M_LandBark). Set before it is grown. */
+		bool bRinds = false;
 		/** A clump of grass or corn of LandGrass's (release 2, the trial "thickgrass"): its cards carry the grass's picture
 		 * (T_LandGrass, M_LandGrass). */
 		bool bGrass = false;

@@ -28,6 +28,7 @@ class AArmyPiece;
 struct FSeasonTurnTable; // (release 2, the season turns: Campaign/CampaignSeasonTurn.cpp)
 class UTexture2D;
 struct FCampaignMeshBuffers;
+struct FTrueSquare; // (release 2, the land as it lies: Campaign/CampaignTrueWoods.h)
 
 /**
  * The campaign table: Europe as a relief model set into a table, with the
@@ -488,7 +489,7 @@ public:
 	/**
 	 * A picture of one of the game's own models, for a unit's card: taken once for each model and kept. The name is
 	 * a vehicle's, an aircraft's or a ship's ("PanzerIV", "B17", "Battleship:UK"), or a figure's ("Soldier:GER",
-	 * "Rider:POL", "Pioneer:GER").
+	 * "Rider:POL", "Pioneer:GER"), or a gun's with her crew ("Team:GER:HmgMG34": the nation and the weapon's file).
 	 */
 	UTextureRenderTarget2D* GetPortrait(const FString& Model, bool bLarge = false); // (the large one is for the bigger unit card)
 	/** (Release 2, tc.Speed.PicturesAside) Whether GetPortrait has been asked for this one already (it answers at once). */
@@ -977,6 +978,18 @@ private:
 	float TreeSquareMs = 0.5f;
 	TArray<TArray<FVector2D>> TreeClearingsKept; // where each province's pieces stand, kept clear of trees: laid at a whole planting
 	void PlantTreesDue(const FVector& CameraFocus);
+	// ---- (release 2, the land as it lies, tc.Map.TrueWoods: Campaign/CampaignTrueWoods.cpp) ----
+	bool bTrueWoods = false; // the switch is on and its material is there: the trees are painted cards on their own shade
+	/** What one square of country holds, worked out on any thread; many at once; and one made a mesh (null for one with no tree). */
+	void LayTrueSquare(const FIntPoint& Of, double Side, const TArray<double>& TownRounds, FTrueSquare& Out) const;
+	void LayTrueSquares(const TArray<FIntPoint>& Of, double Side, TArray<FTrueSquare>& Out);
+	UProceduralMeshComponent* StandTrueSquare(const FTrueSquare& From);
+	/** Owes every square a second planting, now that the rivers and the railways are laid. */
+	void PlantBanks();
+	/** How strongly the woods' shade is drawn from this height, by day and by moonlight. */
+	void FadeTreeShade(float CameraDistance);
+	float TreeShadeShown = -1.0f, RiverShadeShown = -1.0f;
+	// ---- (end release 2) ----
 	void RebuildHighlight();
 	void AddRegionOverlay(int32 RegionId, const FLinearColor& Fill, const FLinearColor& Outline, int32 FirstSection, double HalfLine = 0.42, const FLinearColor& Under = FLinearColor::Transparent, double UnderHalf = 0.0);
 	void AppendRegionFill(FCampaignMeshBuffers& Buffers, int32 RegionId, const FLinearColor& Fill) const;
@@ -1011,6 +1024,9 @@ private:
 	/** Rivers; railways; and the bridges and breaks in the line, which change as the war goes. */
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> RiverMesh;
+	/** (Release 2, the land as it lies, tc.Map.TrueRivers.) The damp ground along Europe's rivers; none with the switch off. */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> RiverDampMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> RailMesh;
 	UPROPERTY()
@@ -1667,6 +1683,19 @@ private:
 	TArray<FVector2D> FlakPlaces; // where on the sheet each corner is
 	TArray<FColor> FlakColours;
 	bool bFlakSmokeMade = false;
+	// (Release 2, tc.Map.TrueSmoke; Campaign/MapSmoke.h.) The map's smoke and flames as pictures of a painted sheet that
+	// face the eye, in a mesh of their own; without the switch or the flak's material the table's puffs are drawn.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BillowMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BillowInk;
+	TArray<FVector> BillowPoints;
+	TArray<FVector2D> BillowPlaces;
+	TArray<FColor> BillowColours;
+	int32 BillowRoom = 0, BillowRoomSpare = 0; // how many pictures the mesh has room for, and for how many frames it has had too much
+	bool bBillowsAsked = false;
+	/** Whether smoke is drawn so: makes its material the first time it is asked. */
+	bool TakeBillows();
 	void UpdateSmoke(float CameraDistance, const FVector& CameraFocus);
 	/**
 	 * (The effects thread's battle effects kit, 18 November 2026; Brian wants explosions "very dramatic and life like".)
@@ -1987,6 +2016,11 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> SceneryMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	/** (Release 2, the land as it lies.) The dark laid on the ground: under the woods, and along the rivers. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TreeShadeInk;
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> RiverShadeInk;
 	bool bStandsInMist = false; // (tc.Map.SoftFog: the two of them are made from M_MapShroud, which lays the haze over them)
 
 	/** The towns, all in one mesh. */
@@ -2105,6 +2139,12 @@ private:
 	TObjectPtr<UTexture2D> CoverPicture; // farmland, the size of its fields, the rims of the woods, and where they are fir
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> FieldsPicture; // the tones of the fields, one pixel a field
+	/** (Release 2, the land as it lies, tc.Map.TrueFields.) Europe's farmland, and the mean of it; the world beyond keeps the quilt. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> TrueFieldsPicture;
+	FLinearColor TrueFieldsMean = FLinearColor::White;
+	bool bTrueFields = false; // the switch is on and M_Land can lay it
+	float TrueFieldsShown = -1.0f;
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> LiePicture; // how the fields lie in each province: the turn of its grid and the size of its blocks
 

@@ -9,7 +9,7 @@
 // counted, an offer that stands, a truce) is kept in the campaign's flags, so a save has no new field.
 // Behind its own switch (the flag 'parley'), and only in the grand campaign before its last act, at the stops that
 // keep no book, on the chart that reaches the far side, for a war the player's own country fights against a country
-// the computer runs, where Japan is one of the two. With the switch off, or with nobody at the table, nothing here
+// the computer runs, where Japan is one of the two (at Anything goes with nothing scripted: any war of his, below). With the switch off, or with nobody at the table, nothing here
 // is read or written and every war is what it was.
 
 import data from '../../data/campaign/parley.json';
@@ -22,10 +22,12 @@ import { fleetPower } from './navy';
 import { stopOf } from './history';
 import { farOn } from './world';
 import { ROUSED, rousedOn } from './roused';
+import { claimKeys, dealtClaim, noScript } from './noscript';
 
 interface Rules {
   power: string; stops: number[];
   sea: number; land: number; lead: number; months: number; truce: number; roused: number;
+  sand: { months: number; fleet: number; share: number; held: number; stand: number; tired: number };
   names: Record<string, string>;
   far: { sea: [number, string][]; land: [number, string][] };
   says: Record<string, string>;
@@ -49,13 +51,32 @@ export function setParley(g: Game, on: boolean): boolean {
   if (on) { g.flags.parley = 1; if (parleyOn(g)) layBases(g); }
   else {
     delete g.flags.parley;
-    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:n:') || k.startsWith('parley:offer:') || k.startsWith('parley:base:')) delete g.flags[k];
+    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:n:') || k.startsWith('parley:offer:') || k.startsWith('parley:base:') || k.startsWith('parley:held:') || k.startsWith('parley:why:')) delete g.flags[k];
   }
   return parleySet(g);
 }
 /** True where the rule reads: the switch on, the grand campaign before its last act, a stop that keeps no book, the far side on the chart. */
 export const parleyOn = (g: Game): boolean =>
   g.flags.parley === 1 && g.flags.open === 1 && !((g.flags.dom ?? 0) > 0) && PARLEY.stops.includes(stopOf(g)) && farOn(g);
+
+// ---- Where nothing is scripted ----------------------------------------------------------------------------
+
+// (Late December 2026.) At Anything goes with its switch on (noscript.ts) the wars are dealt by the seed and any two
+// countries may be in one, so the rule reads every war of the player's own country there, by three numbers of its own
+// (parley.json 'sand'). The playtester's Bolivia had the ground its goal named in the second month and then no way to
+// end the war for fourteen: Paraguay was not Japan, its one place of any worth was its capital, and no peace was to be had.
+
+/** The months running that all three must hold before a country signs. */
+export const parleyNeed = (g: Game): number => (noScript(g) ? PARLEY.sand.months : PARLEY.months);
+/** What a province counts for as ground lost or taken: its worth, and where nothing is scripted 1 for a province that has none. */
+const worth = (g: Game, r: Region): number => (noScript(g) ? Math.max(1, r.vp || 0) : r.vp || 0);
+/** How much more y must have lost than taken: 'lead', and where nothing is scripted a share of all it owns, never less than 1 nor more than 'lead'. */
+export function parleyLead(g: Game, y: string): number {
+  if (!noScript(g)) return PARLEY.lead;
+  let all = 0;
+  for (const r of g.regions) if (r.owner === y) all += worth(g, r);
+  return Math.max(1, Math.min(PARLEY.lead, Math.round(PARLEY.sand.share * all)));
+}
 
 // ---- Who is read ----------------------------------------------------------------------------------------
 
@@ -72,10 +93,10 @@ function player(g: Game): Nation | null {
   return me && me.alive && !me.dormant ? me : null;
 }
 
-/** True for a war the rule reads: the player's country x against a standing country y the computer runs, Japan one of the two, and no client's war that ends only with its patron's. */
+/** True for a war the rule reads: the player's country x against a standing country y the computer runs, Japan one of the two (any two where nothing is scripted), and no client's war that ends only with its patron's. */
 function covered(g: Game, x: string, y: string): boolean {
   const Y = g.nations[y];
-  return !!Y && Y.alive && !Y.dormant && y !== x && y !== g.human && (x === PARLEY.power || y === PARLEY.power) && atWar(g, x, y) && !tieWar(g, x, y);
+  return !!Y && Y.alive && !Y.dormant && y !== x && y !== g.human && (x === PARLEY.power || y === PARLEY.power || noScript(g)) && atWar(g, x, y) && !tieWar(g, x, y);
 }
 
 /** The countries the rule reads against the player this month, the largest army first. None where it does not read. */
@@ -115,10 +136,15 @@ function seaPower(g: Game, nat: string): number {
   return p;
 }
 
-/** By sea: what y's fleets and x's are worth. Met where y has none, or at most 'sea' of x's. */
+/**
+ * By sea: what y's fleets and x's are worth. Met where y has none, or at most 'sea' of x's. Where nothing is scripted
+ * it is met too where y's navy is worth less than 'sand.fleet' (a few small ships carry no army over), and where x
+ * holds no province on any sea (nobody comes at Bolivia by sea, whatever Chile has afloat).
+ */
 export function parleySea(g: Game, x: string, y: string): { his: number; yours: number; met: boolean } {
   const his = seaPower(g, y), yours = seaPower(g, x);
-  return { his, yours, met: his <= 0 || his <= PARLEY.sea * yours };
+  const safe = noScript(g) && (his < PARLEY.sand.fleet || !g.regions.some((r) => r.ctrl === x && r.seas.length > 0));
+  return { his, yours, met: his <= 0 || his <= PARLEY.sea * yours || safe };
 }
 
 /**
@@ -177,18 +203,19 @@ export const parleyOld = (g: Game, x: string, y: string): boolean =>
 /**
  * Ground: the worth of the ground y owned that x's side holds ('lost'), and of the ground x owned that y's side
  * holds ('taken'), and what of that lead stood before the war was this campaign's ('before', groundBefore). Met where
- * lost less taken, less what stood before, is at least 'lead'.
+ * lost less taken, less what stood before, is at least 'lead' (parleyLead: less for a small country where nothing is scripted).
  */
 export function parleyGround(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
   const sx = side(g, x, y), sy = side(g, y, x);
   let lost = 0, taken = 0;
   for (const r of g.regions) {
-    if (!r.vp || r.ctrl === r.owner) continue;
-    if (r.owner === y && sx.has(r.ctrl)) lost += r.vp;
-    else if (r.owner === x && sy.has(r.ctrl)) taken += r.vp;
+    const w = worth(g, r);
+    if (!w || r.ctrl === r.owner) continue;
+    if (r.owner === y && sx.has(r.ctrl)) lost += w;
+    else if (r.owner === x && sy.has(r.ctrl)) taken += w;
   }
   const before = groundBefore(g, x, y, lost - taken);
-  return { lost, taken, before, met: lost - taken - before >= PARLEY.lead };
+  return { lost, taken, before, met: lost - taken - before >= parleyLead(g, y) };
 }
 
 /** Notes, for each war of the player's that is older than the campaign and was not read before, the lead as it stands: that is what stood before. */
@@ -214,6 +241,76 @@ export function parleyRead(g: Game, x: string, y: string): ParleyRead {
 const nKey = (x: string, y: string): string => `parley:n:${x}:${y}`;
 const oKey = (x: string, y: string): string => `parley:offer:${x}:${y}`;
 const tKey = (a: string, b: string): string => (a < b ? `parley:truce:${a}:${b}` : `parley:truce:${b}:${a}`);
+const hKey = (x: string, y: string): string => `parley:held:${x}:${y}`;
+const wKey = (x: string, y: string): string => `parley:why:${x}:${y}`;
+
+// ---- A war over a claim (where nothing is scripted) ---------------------------------------------------------
+// (Late December 2026.) At Anything goes a neighbour may march on the player for a province it claims (claims.ts,
+// sandclaims.ts). Between two countries the computer runs such a war ends by treaty once the claimant has held the
+// ground for a season. The player's did not end at all unless he won it: tried in 40 seats, a player who lost the
+// province lost the country after it, some within two months. So the claimant offers him what it would sign with
+// anybody, and sooner (as its own month ends, the month it takes the ground: 'held'): the province it claimed and nothing
+// more, everything else either side has taken going back; and where its war is 'tired' months old with nothing of his
+// in its hands, a peace for no ground. He may take it or fight on. And while it fights him alone, its army attacks
+// nothing of his but that province and stands on it for 'stand' months (claimAims): Iraq took Buraida, which it claimed,
+// and Riyadh the month after, before Saudi Arabia's player had a turn to answer; Manchukuo did the same to Mongolia.
+
+/** What a neighbour that marched for a claim would sign for today: the ground it claimed ('claim') or nothing ('tired'). */
+export interface ParleySettle { kind: 'claim' | 'tired'; id: string; ground: Region[] }
+const kinds: ParleySettle['kind'][] = ['claim', 'tired'];
+/** The claim y marched on x for, in a war still under way: null anywhere but where nothing is scripted. */
+function claimWar(g: Game, x: string, y: string): { id: string; ground: Region[]; since: number } | null {
+  if (!noScript(g)) return null;
+  const c = dealtClaim(g, y), since = c ? g.flags[`amb:go:${c.id}`] : undefined;
+  if (!c || c.on !== x || since === undefined || g.flags[`amb:done:${c.id}`] !== undefined) return null;
+  return { id: c.id, ground: c.ground.map((n) => g.byName[n]).filter((r): r is Region => !!r), since };
+}
+function settleOf(g: Game, x: string, y: string): ParleySettle | null {
+  const c = claimWar(g, x, y);
+  if (!c) return null;
+  if (c.ground.length && c.ground.every((r) => r.ctrl === y) && (g.flags[hKey(x, y)] ?? 0) >= PARLEY.sand.held) return { kind: 'claim', id: c.id, ground: c.ground };
+  if (g.turn - c.since >= PARLEY.sand.tired && !g.regions.some((r) => r.owner === x && r.ctrl === y)) return { kind: 'tired', id: c.id, ground: c.ground };
+  return null;
+}
+/**
+ * Where a neighbour that marched on the player for a claim may still attack him: the ground it claimed while he holds
+ * it, and nowhere once it holds all of it, until it has held it at 'stand' openings of a month. Null where it fights the
+ * war in full: no such war, the offer grown old, another war beside this one, or ground of its own in his hands (he has
+ * made it a war for more).
+ */
+export function claimAims(g: Game, y: string): string[] | null {
+  const me = player(g);
+  if (!me || !parleyOn(g) || !covered(g, me.id, y)) return null;
+  const c = claimWar(g, me.id, y);
+  if (!c || !c.ground.length || (g.flags[hKey(me.id, y)] ?? 0) >= PARLEY.sand.stand) return null;
+  if (g.nations[y].atWar.some((e) => e !== me.id) || g.regions.some((r) => r.owner === y && r.ctrl === me.id)) return null;
+  return c.ground.filter((r) => r.ctrl !== y).map((r) => r.name);
+}
+/** True for ground of the player's that such a neighbour's army leaves alone this month (ai.ts shutTo): all he holds but what it marched for. */
+export function claimShut(g: Game, y: string, r: Region): boolean {
+  if (!g.human || r.ctrl !== g.human || g.flags[claimKeys(y).at] === undefined) return false;
+  const aims = claimAims(g, y);
+  return !!aims && !aims.includes(r.name);
+}
+/** What the card says of its army beside an offer for the ground it claimed: how long it still stands, or that it no longer does. */
+function standWords(g: Game, x: string, y: string): string {
+  const S = PARLEY.says, aims = claimAims(g, y);
+  if (!aims) return S.claimStandOver;
+  if (aims.length) return '';
+  const more = PARLEY.sand.stand - (g.flags[hKey(x, y)] ?? 0) - 1;
+  return more <= 0 ? S.claimStand : more === 1 ? S.claimStandNext : fill(S.claimStandMore, { n: more });
+}
+/** What y, having marched on the player for a claim, would sign for today; null where it would not, or the war is no such war. */
+export function parleySettle(g: Game, y: string): ParleySettle | null {
+  const me = player(g);
+  return me && parleyOn(g) && covered(g, me.id, y) ? settleOf(g, me.id, y) : null;
+}
+/** The terms a peace between the player's x and y would be made on today: each keeps what it holds, a claim's settling, or none. */
+function termsNow(g: Game, x: string, y: string): 'hold' | ParleySettle | null {
+  const due = (g.flags[nKey(x, y)] ?? 0) >= parleyNeed(g), plain = g.flags[oKey(x, y)] !== undefined && !g.flags[wKey(x, y)];
+  if ((due || plain) && parleyRead(g, x, y).all) return 'hold';
+  return settleOf(g, x, y);
+}
 
 /** The months running that all three have held of y against the player, as the months' openings counted them. */
 export function parleyMonths(g: Game, y: string): number {
@@ -225,7 +322,7 @@ export function parleyMonths(g: Game, y: string): number {
 export function parleySigns(g: Game, y: string): boolean {
   const me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return false;
-  return parleyMonths(g, y) >= PARLEY.months && parleyRead(g, me.id, y).all;
+  return (parleyMonths(g, y) >= parleyNeed(g) && parleyRead(g, me.id, y).all) || !!settleOf(g, me.id, y);
 }
 
 /** True while an offer of peace from y to the player stands. */
@@ -281,7 +378,7 @@ export function parleyMonth(g: Game): void {
   const foes = me ? parleyFoes(g) : [];
   // The count of a war that is over, or no longer the player's, is struck.
   for (const k of Object.keys(g.flags)) {
-    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:') && !k.startsWith('parley:base:')) continue;
+    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:') && !k.startsWith('parley:base:') && !k.startsWith('parley:held:') && !k.startsWith('parley:why:')) continue;
     const [, , x, y] = k.split(':');
     if (!me || x !== me.id || !foes.includes(y)) delete g.flags[k];
   }
@@ -291,15 +388,42 @@ export function parleyMonth(g: Game): void {
     const read = parleyRead(g, me.id, y);
     if (read.all) g.flags[nKey(me.id, y)] = (g.flags[nKey(me.id, y)] ?? 0) + 1;
     else delete g.flags[nKey(me.id, y)];
-    const offered = g.flags[oKey(me.id, y)] !== undefined;
-    if (offered && !read.all) {
+    // (A war over a claim, above: the months the claimant has held all it marched for, counted as the months turn.)
+    const c = claimWar(g, me.id, y);
+    if (c && c.ground.length && c.ground.every((r) => r.ctrl === y)) g.flags[hKey(me.id, y)] = (g.flags[hKey(me.id, y)] ?? 0) + 1;
+    else delete g.flags[hKey(me.id, y)];
+    const settle = settleOf(g, me.id, y), due = read.all && (g.flags[nKey(me.id, y)] ?? 0) >= parleyNeed(g);
+    const offered = g.flags[oKey(me.id, y)] !== undefined, was = kinds[(g.flags[wKey(me.id, y)] ?? 0) - 1];
+    if (offered && !read.all && !settle) {
       delete g.flags[oKey(me.id, y)];
-      say(g, fill(S.lapseHead, { Name: nameOf(g, y, true) }), fill(S.lapse, { Name: nameOf(g, y, true), why: lapseWhy(read) }), y);
-    } else if (!offered && read.all && (g.flags[nKey(me.id, y)] ?? 0) >= PARLEY.months) {
+      delete g.flags[wKey(me.id, y)];
+      const why = was === 'claim' ? fill(S.lapseClaim, { places: places(c?.ground ?? []) }) : was === 'tired' ? S.lapseTired : lapseWhy(read);
+      say(g, fill(S.lapseHead, { Name: nameOf(g, y, true) }), fill(S.lapse, { Name: nameOf(g, y, true), why }), y);
+    } else if (!offered && due) {
       g.flags[oKey(me.id, y)] = g.turn;
       say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), fill(S.offer, { Name: nameOf(g, y, true) }), y);
-    }
+    } else if (!offered && settle) offerSettle(g, me.id, y, settle);
   }
+}
+
+/** y's offer to settle its claim is made: marked, and told with what it asks. */
+function offerSettle(g: Game, x: string, y: string, settle: ParleySettle): void {
+  const S = PARLEY.says, waits = settle.kind === 'claim' && claimAims(g, y) !== null ? ` ${S.claimWaits}` : '';
+  g.flags[oKey(x, y)] = g.turn;
+  g.flags[wKey(x, y)] = kinds.indexOf(settle.kind) + 1;
+  say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), `${fill(settle.kind === 'claim' ? S.claimOffer : S.tiredOffer, { Name: nameOf(g, y, true), places: places(settle.ground) })}${waits}`, y);
+}
+
+/**
+ * As a computer country's own month ends (turn.ts): where it has just taken all it marched on the player for, its offer
+ * is made there and then, and he reads it in his next turn, before its army moves again.
+ */
+export function parleyTaken(g: Game, y: string): void {
+  if (!g.human || g.flags.parley !== 1 || g.flags[claimKeys(y).at] === undefined) return;
+  const me = player(g);
+  if (!me || !parleyOn(g) || !covered(g, me.id, y) || g.flags[oKey(me.id, y)] !== undefined) return;
+  const settle = settleOf(g, me.id, y);
+  if (settle?.kind === 'claim') offerSettle(g, me.id, y, settle);
 }
 
 // ---- The peace ------------------------------------------------------------------------------------------
@@ -325,6 +449,10 @@ function changes(g: Game, x: string, y: string): { r: Region; from: string; to: 
   return out;
 }
 
+/** Ground that changes owner by a claim's settling: what y claimed of x's and holds, where it signs for its claim; none where it signs for nothing. */
+const settleMoves = (x: string, y: string, t: ParleySettle): { r: Region; from: string; to: string }[] =>
+  (t.kind === 'claim' ? t.ground.filter((r) => r.owner === x && r.ctrl === y).map((r) => ({ r, from: x, to: y })) : []);
+
 /** The largest places of a list, by worth and then by name: three named, then "and N more". */
 function places(rs: Region[]): string {
   const by = [...rs].sort((a, b) => b.vp - a.vp || (a.name < b.name ? -1 : 1));
@@ -339,12 +467,13 @@ function places(rs: Region[]): string {
  * back but a country's own capital; nobody stays on the other's ground (signPeace); the client states tied to
  * either leave the war with it; no third country's ground changes. A truce is written, the months counted and the
  * offer are struck, and the news is told under each flag. False if the two were not at war.
+ * (A claim's settling, `settle`: only the ground y claimed and holds becomes its own, or none; the signing hands the rest back.)
  */
-function makePeace(g: Game, x: string, y: string): boolean {
+function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = null): boolean {
   const S = PARLEY.says;
   const pairs = wars(g, x, y);
   if (!pairs.some(([a, b]) => a === x && b === y)) return false;
-  const moved = changes(g, x, y);
+  const moved = settle ? settleMoves(x, y, settle) : changes(g, x, y);
   const cx = camp(g, x);
   for (const m of moved) transfer(g, m.r, m.to);
   const signed: [string, string][] = [];
@@ -367,6 +496,10 @@ function makePeace(g: Game, x: string, y: string): boolean {
   g.flags[tKey(x, y)] = g.turn;
   delete g.flags[nKey(x, y)];
   delete g.flags[oKey(x, y)];
+  delete g.flags[hKey(x, y)];
+  delete g.flags[wKey(x, y)];
+  // (the claim it marched for is settled, or has come to nothing: its country looks round for another in time, sandclaims.ts)
+  if (settle) g.flags[`amb:done:${settle.id}`] = g.turn;
   // America's patience (roused.ts), on a peace between Japan and America: what is used up is set down to what one
   // blow costs, and never left at 'roused' or above. Nothing else of that rule is touched.
   const R = ROUSED;
@@ -395,10 +528,10 @@ export interface ParleyAnswer { ok: boolean; said: string }
 /** Why y will not sign today, in the words of its refusal. */
 function refusal(g: Game, x: string, y: string): string {
   const S = PARLEY.says, read = parleyRead(g, x, y), n = parleyMonths(g, y);
-  const count = fill(S.count, { n: Math.min(n, PARLEY.months), months: PARLEY.months });
+  const count = fill(S.count, { n: Math.min(n, parleyNeed(g)), months: parleyNeed(g) });
   const why = [...(read.sea ? [] : [S.whySea]), ...(read.land ? [] : [S.whyLand]), ...(read.ground ? [] : [parleyOld(g, x, y) ? S.whyGroundOld : S.whyGround])];
   if (!why.length) return fill(S.refuseMonths, { Name: nameOf(g, y, true), count });
-  return fill(S.refuse, { Name: nameOf(g, y, true), why: why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0], months: PARLEY.months, count });
+  return fill(S.refuse, { Name: nameOf(g, y, true), why: why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0], months: parleyNeed(g), count });
 }
 
 /**
@@ -411,8 +544,8 @@ export function parleyAsk(g: Game, y: string, up = true): ParleyAnswer {
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return { ok: false, said: S.notCovered };
   if (!up) return { ok: false, said: S.notMonth };
   if (!parleySigns(g, y)) return { ok: false, said: refusal(g, me.id, y) };
-  const at = g.headlines.length;
-  if (!makePeace(g, me.id, y)) return { ok: false, said: S.notCovered };
+  const at = g.headlines.length, terms = termsNow(g, me.id, y);
+  if (!makePeace(g, me.id, y, terms === 'hold' ? null : terms)) return { ok: false, said: S.notCovered };
   return { ok: true, said: g.headlines[at]?.text ?? '' };
 }
 
@@ -425,15 +558,18 @@ export function parleyAccept(g: Game, y: string, up = true): ParleyAnswer {
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return { ok: false, said: S.notCovered };
   if (!up) return { ok: false, said: S.notMonth };
   if (g.flags[oKey(me.id, y)] === undefined) return { ok: false, said: fill(S.noOffer, { Name: nameOf(g, y, true) }) };
-  const read = parleyRead(g, me.id, y);
-  if (!read.all) {
+  const read = parleyRead(g, me.id, y), terms = termsNow(g, me.id, y);
+  if (!terms) {
+    const was = kinds[(g.flags[wKey(me.id, y)] ?? 0) - 1];
     delete g.flags[oKey(me.id, y)];
-    const text = fill(S.lapse, { Name: nameOf(g, y, true), why: lapseWhy(read) });
+    delete g.flags[wKey(me.id, y)];
+    const why = was === 'claim' ? fill(S.lapseClaim, { places: places(claimWar(g, me.id, y)?.ground ?? []) }) : was === 'tired' ? S.lapseTired : lapseWhy(read);
+    const text = fill(S.lapse, { Name: nameOf(g, y, true), why });
     say(g, fill(S.lapseHead, { Name: nameOf(g, y, true) }), text, y);
     return { ok: false, said: theWords(text) };
   }
   const at = g.headlines.length;
-  if (!makePeace(g, me.id, y)) return { ok: false, said: S.notCovered };
+  if (!makePeace(g, me.id, y, terms === 'hold' ? null : terms)) return { ok: false, said: S.notCovered };
   return { ok: true, said: g.headlines[at]?.text ?? '' };
 }
 
@@ -496,6 +632,10 @@ export interface ParleyCard {
   then: string; signs: boolean;
   /** True while its offer of peace stands. */
   offer: boolean;
+  /** The line that says its offer stands, and while what. */
+  offered: string;
+  /** Where it would sign for a claim's settling (a war it began for a province, where nothing is scripted): the words of the buttons and the chip, which say those terms. Absent for a peace in which each side keeps what it holds. */
+  tips?: { ask: string; accept: string; chip: string };
   /** What a peace today would do, in plain lines: each side keeps what it holds, and the largest places each would keep. */
   terms: string[];
   /** The whole of it in plain lines, for an interface that draws lines. */
@@ -521,26 +661,26 @@ function howFar(g: Game, x: string, y: string, read: ParleyRead): { sea: string;
   if (!read.sea) { const s = parleySea(g, x, y); out.sea = fill(S.seaNow, { far: far(PARLEY.far.sea, s.his, s.yours) }); }
   if (!read.land) { const l = parleyLand(g, x, y); out.land = fill(S.landNow, { far: far(PARLEY.far.land, l.his, l.yours) }); }
   if (!read.ground) {
-    const q = parleyGround(g, x, y), n = PARLEY.lead - (q.lost - q.taken - q.before);
+    const q = parleyGround(g, x, y), n = parleyLead(g, y) - (q.lost - q.taken - q.before);
     const sx = side(g, x, y), sy = side(g, y, x);
     // (The Pacific playtest of December 2026: Japan, three short against America, was told "New York (6), Chicago (5),
     // Detroit (4)". What would close the gap for this player: first what he has lost himself, then the enemy's own
     // ground beside ground his side holds, or failing that its coasts nearest a port of his side on the map; and the
     // one place that counts most where none of those names it. Words only: the count is parleyGround's.)
-    const worth = (rs: Region[]): string => rs.map((r) => `${r.name} (${r.vp})`).join(', ');
-    const byWorth = (a: Region, b: Region): number => b.vp - a.vp || (a.name < b.name ? -1 : 1);
-    const own = g.regions.filter((r) => r.vp > 0 && r.owner === x && sy.has(r.ctrl)).sort(byWorth).slice(0, 4);
-    const theirs = g.regions.filter((r) => r.vp > 0 && r.owner === y && !sx.has(r.ctrl));
+    const said = (rs: Region[]): string => rs.map((r) => `${r.name} (${worth(g, r)})`).join(', ');
+    const byWorth = (a: Region, b: Region): number => worth(g, b) - worth(g, a) || (a.name < b.name ? -1 : 1);
+    const own = g.regions.filter((r) => worth(g, r) > 0 && r.owner === x && sy.has(r.ctrl)).sort(byWorth).slice(0, 4);
+    const theirs = g.regions.filter((r) => worth(g, r) > 0 && r.owner === y && !sx.has(r.ctrl));
     const near = theirs.filter((r) => r.nb.some((j) => sx.has(g.regions[j].ctrl))).sort(byWorth).slice(0, 4);
     const ports = g.regions.filter((r) => r.port && sx.has(r.ctrl));
     const away = (r: Region): number => ports.reduce((d, q) => Math.min(d, Math.hypot(q.x - r.x, q.y - r.y)), Infinity);
     const sea = near.length >= 2 || !ports.length ? [] : theirs.filter((r) => r.seas.length > 0 && !near.includes(r)).sort((a, b) => away(a) - away(b) || byWorth(a, b)).slice(0, 3);
     const top = theirs.slice().sort(byWorth)[0];
     const parts = [
-      ...(own.length ? [fill(S.groundOwn, { places: worth(own) })] : []),
-      ...(near.length ? [fill(S.groundNear, { places: worth(near) })] : []),
-      ...(sea.length ? [fill(S.groundSea, { places: worth(sea) })] : []),
-      ...(top && ![...near, ...sea].includes(top) ? [fill(S.groundTop, { places: worth([top]) })] : []),
+      ...(own.length ? [fill(S.groundOwn, { places: said(own) })] : []),
+      ...(near.length ? [fill(S.groundNear, { places: said(near) })] : []),
+      ...(sea.length ? [fill(S.groundSea, { places: said(sea) })] : []),
+      ...(top && ![...near, ...sea].includes(top) ? [fill(S.groundTop, { places: said([top]) })] : []),
     ];
     out.ground = parts.length ? fill(S.groundNow, { n, places: parts.join(' ') }) : fill(S.groundNone, { n });
   }
@@ -552,26 +692,33 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return null;
   const S = PARLEY.says, Name = nameOf(g, y, true);
-  const read = parleyRead(g, me.id, y), n = Math.min(parleyMonths(g, y), PARLEY.months);
-  const signs = n >= PARLEY.months && read.all, offer = g.flags[oKey(me.id, y)] !== undefined;
+  const need = parleyNeed(g), read = parleyRead(g, me.id, y), n = Math.min(parleyMonths(g, y), need);
+  const offer = g.flags[oKey(me.id, y)] !== undefined, now = termsNow(g, me.id, y), settle = now && now !== 'hold' ? now : null;
+  const signs = (n >= need && read.all) || !!settle;
   const moved = changes(g, me.id, y), cx = camp(g, me.id);
   const mine = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
-  const terms = [S.terms, ...(mine.length ? [fill(S.termsKeep, { places: places(mine) })] : []), ...(his.length ? [fill(S.termsGive, { Name, places: places(his) })] : [])];
+  const claimed = settle ? places(settle.ground) : '', words = { Name, name: nameOf(g, y), places: claimed, truce: PARLEY.truce };
+  const terms = settle ? [fill(settle.kind === 'claim' ? S.claimTerms : S.tiredTerms, words)]
+    : [S.terms, ...(mine.length ? [fill(S.termsKeep, { places: places(mine) })] : []), ...(his.length ? [fill(S.termsGive, { Name, places: places(his) })] : [])];
+  const stands = settle?.kind === 'claim' ? standWords(g, me.id, y) : '';
+  const offered = `${fill(settle ? (settle.kind === 'claim' ? S.claimOffered : S.tiredOffered) : S.offered, words)}${stands ? ` ${stands}` : ''}`;
+  const tip = settle ? fill(settle.kind === 'claim' ? S.claimTip : S.tiredTip, words) : '';
+  const tips = settle ? { ask: tip, accept: tip, chip: `${fill(settle.kind === 'claim' ? S.claimChipTip : S.tiredChipTip, words)}${stands ? ` ${stands}` : ''}` } : undefined;
   const off = howFar(g, me.id, y, read);
   const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground, now: off.ground }];
-  const months = fill(S.count, { n, months: PARLEY.months });
-  const label = fill(S.label, { Name, months: PARLEY.months });
+  const months = fill(S.count, { n, months: need });
+  const label = fill(S.label, { Name, months: need });
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
   const late = !n && read.all ? S.countLate : '';
-  const then = fill(signs ? S.willSign : S.wontTalk, { Name });
+  const then = fill(settle ? (settle.kind === 'claim' ? S.claimSign : S.tiredSign) : signs ? S.willSign : S.wontTalk, words);
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
     `${cap(months)}.${late ? ` ${late}` : ''}`,
-    offer ? fill(S.offered, { Name }) : then,
+    offer ? offered : then,
     ...(signs || offer ? terms : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: PARLEY.months, months, late, then, signs, offer, terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, offer, offered, ...(tips ? { tips } : {}), terms, lines };
 }
 
 /** True where the player has something to read of it: a war the rule reads, or a truce he stands in. Cheap, for the list of rooms. */
