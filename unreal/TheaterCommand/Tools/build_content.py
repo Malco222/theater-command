@@ -1077,7 +1077,9 @@ def build_cloud_turned():
     to near: AirSky::Chip). Where the points are placed (the vertex shader) the Custom node runs Battle/AirSkyChip.inl,
     the painter's own arithmetic, for the eye as it is this frame ("UnitsPerMetre": the scene's), and the point is
     moved there; its colour and its place on the sheet are carried to the pixels, which are M_Cloud's (the "Sheet" of
-    shapes, "Brightness", "Tint", "Opacity"). Light of its own, see-through, seen from both sides."""
+    shapes, "Brightness", "Tint", "Opacity"). Light of its own, see-through, seen from both sides.
+    "Twice" (1): the mesh holds both faces of every triangle, so each dot is painted twice running at its strength s.
+    0: the mesh holds one face, painted once at 1 - (1 - s)^2, which is what two coats leave (tc.Speed.SkyOnce)."""
     m = new_material("M_CloudTurned")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -1147,7 +1149,11 @@ def build_cloud_turned():
     tinted = times(m, lit, vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), -150, -400), 250, -250)
     to_property(tinted, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     shown = times(m, times(m, alpha, (sheet, "A"), -450, 650), scalar(m, "Opacity", 1.0, -450, 780), -250, 650)
-    to_property(one_in(m, unreal.MaterialExpressionSaturate, shown, -50, 650), "", unreal.MaterialProperty.MP_OPACITY)
+    # (one coat's strength s; painted once in place of twice, s + s (1 - s) = 1 - (1 - s)^2: exactly s where "Twice" is 1)
+    coat = one_in(m, unreal.MaterialExpressionSaturate, shown, -50, 650)
+    second = times(m, one_in(m, unreal.MaterialExpressionOneMinus, coat, 100, 780),
+                   one_in(m, unreal.MaterialExpressionOneMinus, scalar(m, "Twice", 1.0, -50, 900), 100, 900), 250, 820)
+    to_property(times(m, coat, plus(m, second, 1.0, 400, 780), 550, 650), "", unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     try:  # (what the points' shader costs, for the next Mac run's notes; an engine without the call says nothing)
         stats = mel.get_statistics(m)

@@ -11,6 +11,7 @@
 #include "Effects/BattleEffects.h"
 
 #include <functional>
+#include <memory>
 #include "GameFramework/Actor.h"
 #include "AirStage.generated.h"
 
@@ -25,6 +26,10 @@ class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
+namespace AirGround
+{
+	struct Drawn;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -44,6 +49,15 @@ struct FStageTurret
 {
 	FString Mount;
 	double Rest = 0.0, Least = -140.0, Most = 140.0;
+};
+
+/** One of a stage's runways, as its file gives it. */
+struct FStageRunway
+{
+	FString Name;
+	FVector2D At = FVector2D::ZeroVector; // its middle: stage metres, or the board's (RunwaysOnBoard)
+	double Heading = 0.0;                 // radians clockwise from north: the compass's, or the board's
+	double Long = 0.0;                    // metres
 };
 
 /**
@@ -215,6 +229,15 @@ public:
 	 * engine sweeps). 0 everywhere while the stage is not raised.
 	 */
 	std::function<double(double, double)> GroundAside() const;
+	/** The stage's runways on the board (metres; headings 0 up the board and clockwise): a squadron that takes off from one
+	 * of them runs along it (AirDesk::Flyover::SetStrips). */
+	TArray<FStageRunway> RunwaysOnBoard() const;
+	/** The stage's land as it is drawn, stage metres, never changed once made: for the painter of the take-off's field, on
+	 * any thread (AirStageLand; AIR-SCENE.md item 142). None where no land is drawn, as on the open sea (RaiseSea). */
+	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") ? nullptr : Land; }
+	/** The stage's own runway by a board point, a bare strip, drawn or not: left out while the take-off's field, runway and
+	 * all, lies over it. */
+	void ShowRunwayBy(double X, double Y, bool bShown);
 	/** Where ship Id lies now (world), at her waterline amidships; false if there is no such ship. */
 	bool ShipAt(int32 Id, FVector& Out) const;
 	/** Ship Id's length (metres), the level way her bow points (world), and whether she lies in harbour (land within
@@ -384,6 +407,10 @@ private:
 	TArray<FString> PaletteNames; // (the ground pass finds its paints by name: AirGround)
 	TArray<FMeshPart> Parts;
 	TArray<TArray<double>> Tanks, Hangars, Palms, Yard; // as the file gives them (the yard: the historian's 1941 blocks)
+	TArray<FStageRunway> Runways; // stage metres, the compass's headings
+	/** The land as drawn (LandDrawn), and each runway's own mesh, by its place in Runways (ShowRunwayBy): BuildGround's. */
+	std::shared_ptr<const AirGround::Drawn> Land;
+	TArray<TWeakObjectPtr<UTheaterStillMesh>> RunwayMeshes;
 	double SunAzimuth = 120.0, SunElevation = 25.0;
 	// The ground's height on a coarse grid, in whole metres (stage metres east and north).
 	double GridE0 = 0.0, GridN0 = 0.0, GridCell = 100.0;

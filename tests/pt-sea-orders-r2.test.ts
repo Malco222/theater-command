@@ -11,6 +11,8 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { addCorps, allied, createGame, men, placeName, placed, removeCorps } from '../src/campaign/game';
 import { setDesk } from '../src/campaign/depth';
 import { islandOf } from '../src/campaign/islands';
@@ -113,6 +115,53 @@ describe('mend 1: a ship order says what was done', () => {
     expect(was - now).toBeGreaterThan(0);
     expect(out.said).toBe(`First (a test row) goes to ${placeName(to!.name)} by sea: there this month, the whole month spent. It lost ${(was - now).toLocaleString('en-US')} men to enemy ships and aircraft on the crossing.`);
   }, 600000);
+
+  it('a right-click by land on a place across the water names BY SEA, or why no ship goes there', () => {
+    // (The Mac's pictures, 24 December 2026: a right-click on Wake said "They cannot get there this month" and no more.)
+    const g = war('UK');
+    const from = g.byName['Hampshire'], a = corps(g, 'UK', 'First (a test row)', from);
+    const none = (to: Region): string => (TC().approach([a.id], to.id) as { ok: boolean; none: string }).none;
+    const kept = (to: Region): string => (TC().marchPlan([a.id], to.id) as { line: string }).line;
+    const byLand = new Set([from.id]);
+    for (const q = [from.id]; q.length;) for (const j of g.regions[q.pop()!].nb) if (!byLand.has(j)) { byLand.add(j); q.push(j); }
+    // a friendly port the ships can take it to this month, across the water
+    const port = g.regions.find((r) => r.port && r.ctrl === 'UK' && !byLand.has(r.id) && whyNotShip(g, a, r) === null)!;
+    // Germany's shore, which it may land on or not: the sentence is the ships' own
+    const shore = g.regions.find((r) => r.ctrl === 'GER' && r.seas.length && !byLand.has(r.id))!;
+    const inland = g.regions.find((r) => r.ctrl === 'GER' && !r.seas.length && !byLand.has(r.id))!;
+    // and a place of his own he can walk to, however far: nothing is said of ships
+    const road = g.regions.find((r) => r.ctrl === 'UK' && r.id !== from.id && byLand.has(r.id) && !from.nb.includes(r.id))!;
+    TC().load(saveGame(g));
+    expect(none(port)).toBe(`${port.name} lies across the water. Press BY SEA on the army's card, then right-click ${port.name} again.`);
+    const why = (TC().bySeaWhy([a.id], shore.id) as { why: string }).why;
+    say('an enemy shore', none(shore));
+    expect(none(shore)).toBe(why ? `Only ships can take this army to ${shore.name}. ${why}` : `${shore.name} lies across the water. Press BY SEA on the army's card, then right-click ${shore.name} again.`);
+    expect(none(inland)).toBe(`${inland.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`);
+    expect(none(road)).toBe('');
+    // a country at peace is no place to send ships: the old answer stands
+    const calm = g.regions.find((r) => r.ctrl === 'SWE' && r.seas.length)!;
+    expect(none(calm)).toBe('');
+    // the army's month spent: next month, by sea
+    a.ap = 0;
+    TC().load(saveGame(g));
+    expect(kept(port)).toBe(`No moves left this month, and ${port.name} lies across the water. Next month press BY SEA on the army's card, then right-click ${port.name}.`);
+    expect(kept(road)).not.toMatch(/BY SEA/);
+  });
+
+  it('the 3D game reads the answer and shows it (C++ rows, NOT COMPILED where they were written)', () => {
+    // (The update manager's read of 24 December 2026: nothing on the C++ side read `said`, so the answer was written
+    // and never shown.) The session hands it to the order's caller, who shows it in the place of the one fixed line
+    // "No corps could sail" and after an order that went in part.
+    const dir = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/';
+    expect(readFileSync(`${dir}CampaignSession.h`, 'utf8') as string).toContain('TArray<FCorpsMove> Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid = nullptr);');
+    const session = readFileSync(`${dir}CampaignSession.cpp`, 'utf8') as string;
+    expect(session).toContain('TArray<FCorpsMove> FCampaignSession::Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid)');
+    expect(session).toContain('Object->TryGetStringField(TEXT("said"), *OutSaid);');
+    const hand = readFileSync(`${dir}CampaignPlayerController.cpp`, 'utf8') as string;
+    expect(hand).toContain('const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId, &ShipSaid);');
+    expect(hand).toContain('Notify(ShipSaid.IsEmpty() ? FString(TEXT("No corps could sail: there is no room there, or no shipping left this month.")) : ShipSaid, ShipSaid.IsEmpty() ? 5.0 : 9.0);');
+    expect(hand).toContain('Notify(ShipSaid, 9.0);');
+  });
 
   it("an island's room is said in the island's own sentence: three divisions for Kwajalein", () => {
     const g = war('JAP');

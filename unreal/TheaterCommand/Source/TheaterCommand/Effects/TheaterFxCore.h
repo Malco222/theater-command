@@ -218,6 +218,12 @@ namespace TheaterFx
 			double PaleTo = -1.0; // (0 and over: how far that piece pales with age, its own PaleTo, 1 not at all; under 0: as the piece reaching back to it does)
 			double Lean = 0.0; // (and how much thinner its one side is: see Bit::Lean)
 			double CutAt = 1.0e18; // (and that piece's own cut: see Bit::CutAt)
+			uint32_t Run = 0; // (and the run of a trail it is of: Bit::TrailRun)
+			// (and by which clocks it pales, comes into sight and goes, and how much of its width is dense; under 0: as the piece
+			// reaching back to it. A trail that changes kind goes over along one length: with the new kind's clocks at the old
+			// kind's end too, a fire's black smoke began in a straight cut across the grey smoke before it)
+			double PaleFrom = -1.0, PaleBy = -1.0, ShowFrom = -1.0, ShowBy = -1.0, Hold = -1.0, Core = -1.0;
+			double StandA = 0.0, StandFrom = 0.0, StandBy = 0.0; unsigned StandBars = 0; // (and what it stands in for: Bit::StandA)
 			bool bOn = false;
 		};
 		double Ribbon = 0.0, ShowFrom = 0.0, ShowBy = 0.0, SmearHold = -1.0;
@@ -553,7 +559,7 @@ namespace TheaterFx
 		 * through, so a stopped ship smokes on, straight up; they keep none of her speed. */
 		void TrailStart(double Now, int Id, const Vec& At, const Vec& Carry, const char* Kind, double SpanM = 0.0, int Look = -1);
 		void TrailMove(double Now, int Id, const Vec& At, const Vec& Carry, double Power = -1.0);
-		void TrailStop(int Id);
+		void TrailStop(int Id, bool bGoesOn = false);
 		/** A falling aircraft's debris row (art director 04:40Z). Kind: "explode" sheds every piece at once with a short
 		 * torn fireball; "burn" sheds 5 to 10 over its fall; "spin" a few, sometimes a wing. Mostly light torn skin plates
 		 * that flutter and glint, with a few heavy dark pieces that drop straight. AirFall once as the fall starts, with
@@ -1142,6 +1148,7 @@ namespace TheaterFx
 			unsigned Puffs = 0, NextKept = 0, KeptGap = 0; // (puffs laid, counted only when the row thins its old puffs; the next to hang on, and how many back the last one kept was)
 			Vec At, Carry, LastPuffAt;
 			Vec KeptAt; bool bKeptAt = false; // (where the last puff kept to hang was laid)
+			double PuffReach = 0.0; // (a ribbon: how far on from the last puff the next may still reach back to it: a far trail's stand further apart than the kind it goes over to)
 			Vec PuffAt, KeptWay; bool bPuffAt = false; // (a ribbon: where the last puff was laid, and the way the path ran at the last one kept)
 			Bit::Reach Prev, Kept; // (a ribbon: the last piece laid and the last length that hangs on, for the next of each to reach back to)
 			Vec Wander; double RiseK = 1.0; bool bWander = false; // (a ribbon: the drift and rise its last piece took, which the next takes most of, so the strip meanders and never zig-zags)
@@ -1458,7 +1465,7 @@ namespace TheaterFx
 		// edge's; LayLump, LayLumpFar: how far its near and far ends have drawn in to a round lump, 0 a link of the
 		// strip and 1 a round puff)
 		std::vector<std::pair<uint32_t, unsigned>> RunBars; // (set by Draw: each trail run's Trailing::BarsLaid, by run, for Bit::StandBars)
-		Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0;
+		Vec LayLong, LayFar, LayBendFar, LayBendNear; bool bLayLong = false; double LayTailAlpha = 1.0, LayLump = 0.0, LayLumpFar = 0.0, LayWob = 1.0, LayBillow = 0.0; uint32_t LayBillowSeed = 0; bool bLayShowEach = false; double LayShowFrom = 0.0, LayShowBy = 0.0, LayAgeNear = 0.0, LayAgeFar = 0.0; double LayShowFromBy = 0.0, LayShowByBy = 0.0, LayInnerFarBy = 0.0; // (the last three: how far those two clocks, and the share of it that is dense, are off at the strip's far end, Bit::Reach)
 		bool bLayFarCol = false; Rgb LayFarBy, LayFarFloor; bool bLayLean = false; double LayLean = 0.0, LayLeanFar = 0.0; // (Bit::bSoft: how its far edge's colour differs from its near edge's, in the hour's light)
 		// (while laying one bit: bLayGlare, its Lift is its burst's flash and not the sun, Bit::GlareK: each point lit by how
 		// far it is round toward LayGlareWay, the way to the flash; LayGlareAll: 1 the eye sees the face the flash lights and
@@ -1640,6 +1647,31 @@ namespace TheaterFx
 		};
 		uint32_t TrailRuns = 0;
 		std::vector<TrailCut> TrailCuts;
+		/** Where a trail left off (game.trail_fray; TrailStop, and a kind that lays no lengths of its own after one that
+		 * did): from At on, the smoke of that run thins toward its last piece, so it peters out and never ends square. */
+		struct TrailEnd
+		{
+			uint32_t Run = 0;
+			double At = 0.0, LastPuff = 0.0, LastBar = 0.0; // (when it begins to fray; when its last short piece and its last length that hangs on were laid)
+			bool bStoodIn = false; // (its last short pieces stood in for a bar, Bit::StandA)
+			bool bAhead = false; // (this is the run that came after, a kind that lays no lengths that hang on: its first pieces, still part of the way from the old kind's smoke, thin away with that one's end, or they stood by themselves as a dark block)
+		};
+		std::vector<TrailEnd> TrailEnds; // (by Run)
+		Span TrailFray; // (how many seconds of flight back from its end it has thinned over, at first and once frayed; 0: every trail ends as it was cut)
+		double TrailFrayIn = 2.0;
+		/** A run its trail has gone on from, to another kind or a new start, and how many bars were laid over it. Bit::StandBars
+		 * asks after it as long as its short pieces live: forgotten, those that a bar had long taken over from all stood in
+		 * for it again, twice as dark in square steps, the moment a crew put out a fire. */
+		struct RunGone
+		{
+			uint32_t Run = 0;
+			unsigned Bars = 0;
+			double At = 0.0;
+		};
+		std::vector<RunGone> RunsGone;
+		void NewRun(Trailing& Tr, double Now);
+		void EndTrail(const Trailing& Tr, double At, uint32_t NextRun = 0);
+		double Frayed(uint32_t Run, double Born, bool bBar, double Now) const;
 		double TrailCutFade = 3.0;
 		void CutTrails();
 		double CutOf(uint32_t Run_, double Born, double Was) const;
@@ -2092,6 +2124,13 @@ namespace TheaterFx
 			double LeastPx = 0.0, Keep = 0.5; // (never under LeastPx across on the screen, keeping at least Keep of its opacity there)
 			double LifeS = 0.0, LifeThick = 0.0; // (its own life in seconds, or that share of its linger row's thick time; neither, it lingers as its cloud does)
 			double Third = 0.0, TwoThirds = 0.0; // (lingering, how thick it looks a third and two thirds through its tail, shares of how thick it looked: one far piece is one layer, not the near cloud's many; 0: the row's smoke left)
+			// (no two alike, `loose`; every number 0, the part as it always was. Its own width, Small to Big times the others';
+			// its middle off the spot by up to Aside of its cloud's width; its colour up to Tint darker or lighter; its climb
+			// and drift up to Stir of themselves more or less; and Lobes smaller clouds of its own rolling out of it, each
+			// LobeR.0 to LobeR.1 of its width, LobeOut of its width out from its middle, over its first LobeS seconds)
+			bool bLoose = false;
+			double Small = 1.0, Big = 1.0, Aside = 0.0, Tint = 0.0, Stir = 0.0;
+			double LobesFrom = 0.0, LobesTo = 0.0, LobeR0 = 0.5, LobeR1 = 0.5, LobeOut = 0.8, LobeS = 0.0;
 		};
 		struct FarRow
 		{

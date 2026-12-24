@@ -275,6 +275,10 @@ UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandSteel is missing (run Tools/build_content.sh): far tanks, guns and lorries are drawn on the steel's own ink, and a far wreck shows her paint unburnt."));
 		}
+		else
+		{
+			Keep->AddUnique(SootParent.Get()); // (looked for once a battle, and kinds that come later are inked on it too)
+		}
 	}
 	UMaterialInterface* Sooty = SootParent.Get();
 	// (release 2, the whole picture's worn paint, tc.Look.Worn: while the battle wears its paint the far pieces are inked
@@ -1031,6 +1035,11 @@ void FLandCrowd::ShadeTwins(bool bFrame)
 	}
 	bTwinsEver = true;
 	bool bThrown = false;
+	// (tc.Speed.FarShadeTurns: the copies that throw take turns at their new places, one in so many each frame, so that the
+	// pages under a half of them, or a third, are drawn again in a frame, the same share every frame; 1: all, every frame)
+	const int32 Turns = bFrame ? TheaterSpeed::FarShadeTurns() : 1;
+	TwinTurn += bFrame ? 1 : 0;
+	int32 Order = 0;
 	for (FKind& Kind : Kinds)
 	{
 		if (!Kind.bMade)
@@ -1076,7 +1085,8 @@ void FLandCrowd::ShadeTwins(bool bFrame)
 			// Which of the two throws the piece's shadows: the twin while it is of the level wanted, else the piece.
 			UInstancedStaticMeshComponent* Thrower = Kind.Twin[Piece].Get();
 			const bool bBy = Level != 0 && Thrower && Kind.TwinLevel[Piece] == Level;
-			if (bBy != Kind.bTwinBy[Piece])
+			const bool bHanded = bBy != Kind.bTwinBy[Piece];
+			if (bHanded)
 			{
 				Kind.bTwinBy[Piece] = bBy;
 				Copies->SetCastShadow(!bBy);
@@ -1091,8 +1101,15 @@ void FLandCrowd::ShadeTwins(bool bFrame)
 				continue;
 			}
 			bThrown = bThrown || Kind.Holder[Piece].Num() > 0;
+			const bool bHerTurn = bHanded || Turns <= 1 || (TwinTurn + Order) % Turns == 0;
+			++Order;
 			if (!Kind.bTwinStale[Piece])
 			{
+				continue;
+			}
+			if (!bHerTurn)
+			{
+				++TwinWaits; // (still owed: her shadows stand where they were for a frame or two, a hand's breadth behind)
 				continue;
 			}
 			// A place of the piece's changed: the twin given them all anew, in the piece's own order (instance I is
@@ -1173,12 +1190,12 @@ void FLandCrowd::Tell(int32 Shown)
 				(Kind.bTwinBy[Piece] ? ByCopies : ByPieces) += Kind.Holder[Piece].Num();
 			}
 		}
-		UE_LOG(LogTheater, Display, TEXT("Land battle crowd, far shadows (tc.Speed.FarShade %d): %d instances' shadows thrown by the coarse copies of %d meshes now, %d by their own pieces; a copy threw one in %.0f%% of the frames, %.1f places given to the copies a frame"),
-			TwinsLevel, ByCopies, Copied, ByPieces, 100.0 * TwinFrames * PerFrame, TwinPlaces * PerFrame);
+		UE_LOG(LogTheater, Display, TEXT("Land battle crowd, far shadows (tc.Speed.FarShade %d): %d instances' shadows thrown by the coarse copies of %d meshes now, %d by their own pieces; a copy threw one in %.0f%% of the frames, %.1f places given to the copies a frame, %.1f meshes a frame waiting their turn (tc.Speed.FarShadeTurns %d)"),
+			TwinsLevel, ByCopies, Copied, ByPieces, 100.0 * TwinFrames * PerFrame, TwinPlaces * PerFrame, TwinWaits * PerFrame, TheaterSpeed::FarShadeTurns());
 	}
 	TellAt = Now;
 	Frames = HeldFrames = OwnFarFrames = LinksPosed = LinksHeld = SentMoving = MadeStill = 0;
 	HighFrames = Grown = Sticks = 0;
 	GrowSum = 0.0;
-	TwinPlaces = TwinFrames = 0;
+	TwinPlaces = TwinFrames = TwinWaits = 0;
 }

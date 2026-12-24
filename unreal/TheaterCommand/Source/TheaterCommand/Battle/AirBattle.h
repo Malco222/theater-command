@@ -873,6 +873,9 @@ private:
 	TArray<FColor> LandNear;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
+	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
+	 * painted country's own painter; earth where there is none (AirLand::BurstsOn; AIR-SCENE.md item 140). */
+	FString BombGround(double X, double Y) const;
 	/** An airscrew turning: a see-through disc, its blades a blur (M_Highlight, unlit, by each point's alpha). */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DiscInk;
@@ -1259,6 +1262,8 @@ private:
 	bool HomeLay(int32 Piece);
 	void HomeGone();
 	double HomeInto() const;
+	/** It is being painted or laid: the target's shot waits for it a while (AirDesk::Flyover::Clock). */
+	bool HomeMaking() const { return !bHomeDone && HomeMade.IsValid() && (HomePainting.IsValid() || HomeLaid >= 0); }
 	void HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) const;
 	void HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const;
 	/** The deck carried on past the drawn tiles to the horizon as one smooth sheet (the art director, 22:37Z: the far

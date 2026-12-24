@@ -632,6 +632,16 @@ public:
 	void ShowWorksLeft(const TArray<int32>& FromRules);
 	/** Factories that are not working (bombed, sabotaged, burnt): pairs, the region and how many. Their works stand as wrecks and their chimneys are cold. */
 	void ShowWrecked(const TArray<int32>& FromRules);
+	/** (Release 2) True while "tc.Map.BigWorks" is on, or the game was started with -TheaterBigWorks: the great works beside the towns. */
+	static bool BigWorksWanted();
+	/**
+	 * (Release 2, tc.Map.BigWorks.) How many factories each province has now, by the rules' own list of towns: the great
+	 * works stand one hall for each. Where it is not told, the map's own count and what was built since stands for it.
+	 */
+	void ShowFactories(const TMap<int32, int32>& FromRules);
+	/** How many factories a province has, as far as the table has been told; and how many of them the player knows to be out of use (ShowWrecked). */
+	int32 FactoriesAt(int32 RegionId) const;
+	int32 FactoriesLostAt(int32 RegionId) const { return FMath::Clamp(WreckedIn.FindRef(RegionId), 0, FactoriesAt(RegionId)); }
 	/** Provinces with factories and nothing on order: their chimneys stand cold, the town's own and those of works built since. */
 	void ShowIdle(const TArray<int32>& FromRules);
 	/** Works going up from the arsenal: pairs, the region and what. A builder's yard in scaffolding stands there meanwhile. Call it before ShowBuildings. With bStandAgain false the works are not stood again here: ShowBuildings, called next, does it. */
@@ -906,6 +916,48 @@ private:
 	static bool GrandCitiesWanted();
 	/** (And the far side's kits.) True while "tc.Map.GrandCitiesFar" is on, or the game was started with -TheaterGrandCitiesFar. */
 	static bool GrandCitiesFarWanted();
+	// ---- (release 2, the great works: Campaign/CampaignBigWorks.cpp and Campaign/BigWorks.h; Brian, 24 December 2026:
+	// "Make factories more noticeable on the map because they are strategic assets to attack or try to capture")
+	/** How thick their smoke is drawn beside what it was drawn for ("tc.Map.BigWorksSmoke"). */
+	static double BigWorksSmokeThick();
+	/** The yard beside a town that its factories stand in: its middle and its half breadths on the map, what it is laid out for, and whether there was ground for it at all. */
+	struct FBigWorksYard
+	{
+		FVector2D Middle = FVector2D::ZeroVector;
+		double HalfWide = 0.0, HalfDeep = 0.0, Size = 1.0;
+		int32 PlannedFor = 0, Rows = 1;
+		bool bStands = false;
+	};
+	/** One smoking stack: its mouth and its hall's gate on the table, its province, the size it is built to, and how many stand with it. */
+	struct FBigWorksStack
+	{
+		FVector Top = FVector::ZeroVector, Gate = FVector::ZeroVector;
+		int32 Region = INDEX_NONE, Of = 1;
+		double Size = 1.0;
+		bool bMiddle = true;
+	};
+	/** Seats the yards that are missing or outgrown, has the towns built again where a yard stands among their roofs, clears the trees and stands the halls. True where a yard came, moved or went, so that the province's other works are to be stood again. */
+	bool TendBigWorks();
+	void SeatBigWorks(int32 RegionId, int32 PlannedFor);
+	void StandBigWorks();
+	void ClearBigWorksTrees();
+	/** How far a point of the map lies outside a province's yard (nought in it, very far where it has none). */
+	double OffBigWorks(int32 RegionId, const FVector2D& Spot) const;
+	/** Whether the yard stands in among the town's roofs, so that the town leaves it clear. */
+	bool BigWorksInTown(int32 RegionId) const;
+	/** The yard as a row of round places so far apart, for what keeps off round places (trees, agents, guns). None where there is no yard. */
+	void BigWorksSpots(int32 RegionId, double Apart, TArray<FVector2D>& OutSpots) const;
+	/** What of all this the towns' builder goes by: the towns are built again when it is not what they were built for. */
+	uint32 BigWorksTownStamp() const;
+	TMap<int32, FBigWorksYard> BigWorksYards;
+	TArray<FBigWorksStack> BigWorksStacks;
+	TMap<int32, int32> FactoriesTold; // by region: its factories by the rules' list of towns
+	TMap<int32, int32> BigWorksCleared; // by region: how many of its tree clearings, the last ones, are its yard's
+	uint32 TownsBuiltForWorks = 0, BigWorksStood = 0;
+	int32 BigWorksShown = -1; // 1 while they stand, 0 taken down again, -1 never stood
+	bool bBigWorksStale = false; // a count or a wreck changed: tended in the next frame
+	// ---- (end release 2)
+
 	/** What the builder of a town is told of the place: its size, its works, its kit, its quay. (The table's towns and the studio's picture of one are built from the same.) */
 	void FillTownSite(const FCampaignRegion& Region, FMiniatureMesh::FTownSite& Site);
 
@@ -1367,6 +1419,8 @@ private:
 	TObjectPtr<UProceduralMeshComponent> RoomMesh;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> BuildingsMesh;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> BigWorksMesh; // (release 2, tc.Map.BigWorks: the great works beside the towns)
 
 	// Smoke: puffs that rise from the chimneys of works, and for a few seconds from a battlefield. Each puff is a
 	// small fan of triangles turned to face the eye, dense in the middle and clear at the rim.

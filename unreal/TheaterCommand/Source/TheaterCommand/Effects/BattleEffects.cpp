@@ -555,11 +555,11 @@ void FBattleEffects::TrailMove(double Now, int32 Id, const FVector& At, const FV
 	});
 }
 
-void FBattleEffects::TrailStop(int32 Id)
+void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 {
 	Do([=, this]()
 	{
-		Core.TrailStop(Id);
+		Core.TrailStop(Id, bGoesOn);
 	});
 }
 

@@ -121,6 +121,12 @@ FLandVat::FLandVat(AActor* InOwner, USceneComponent* InParent, UMaterialInterfac
 	, U(InUnitsPerMetre)
 	, Keep(&InKeep)
 {
+	// (the crowd's ink held from here on: a live battle makes its first set after the engine may have cleared out, as
+	// FLandCloth's)
+	if (InCrowd)
+	{
+		Keep->AddUnique(InCrowd);
+	}
 	OneAt.SetNum(1);
 	OneBefore.SetNum(1);
 }

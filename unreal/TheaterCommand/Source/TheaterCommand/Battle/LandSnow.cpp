@@ -126,9 +126,10 @@ namespace LandScape
 	class Winter final : public Snow
 	{
 	public:
-		Winter(double InCover, Look L, uint64_t InSeed, bool bInGrassTrial) : Snow(InCover, L, InSeed)
+		Winter(double InCover, Look L, uint64_t InSeed, bool bInGrassTrial, bool bInGritty) : Snow(InCover, L, InSeed)
 		{
 			bGrassTrial = bInGrassTrial;
+			bGritty = bInGritty;
 			// How much of the ground the snow hides on the whole, and how much its thin patches and drifts still show:
 			// a dusting patchy, deep snow even.
 			Lay = Lerp(0.42, 1.0, Smooth(0.06, 0.62, Cover));
@@ -453,12 +454,14 @@ namespace LandScape
 		}
 
 		/** A tuft's snow tail: a low ridge of drifted snow from its foot some half a metre downwind (its mesh's +X, the way the
-		 * wind bends it), its two flanks catching and losing the light. */
+		 * wind bends it), its two flanks catching and losing the light. On worn ground ("gritty") as grey at its rim as the
+		 * snow round it, a little lighter along its crest: fresh, it stands on the dark ground as a white wedge. */
 		void Tail(LandField::Mesh& M) const
 		{
 			if (M.Normals.size() < M.Positions.size() || M.Positions.size() != 3 * M.Points()) return;
 			const uint32_t First = static_cast<uint32_t>(M.Points());
 			const float Pts[5][3] = { { -0.03f, -0.08f, 0.0f }, { -0.03f, 0.08f, 0.0f }, { 0.06f, 0.0f, 0.045f }, { 0.48f, 0.0f, 0.0f }, { 0.06f, 0.0f, 0.045f } };
+			const Tone Rim = Rgb(136, 131, 124), Crest = Rgb(164, 162, 159);
 			const float Nrm[5][3] = { { -0.15f, -0.35f, 0.92f }, { -0.15f, 0.35f, 0.92f }, { 0.0f, -0.3f, 0.95f }, { 0.1f, 0.0f, 0.99f }, { 0.0f, 0.3f, 0.95f } };
 			for (int K = 0; K < 5; ++K)
 			{
@@ -467,7 +470,7 @@ namespace LandScape
 					M.Positions.push_back(Pts[K][C]);
 					M.Normals.push_back(Nrm[K][C]);
 				}
-				M.Colours.push_back(Byte(Fresh));
+				M.Colours.push_back(Byte(!bGritty ? Fresh : Pts[K][2] > 0.0f ? Crest : Rim));
 			}
 			// (the south flank, the north flank, the front; both windings, the painter culling either)
 			const uint32_t Tri[3][3] = { { 0, 3, 2 }, { 1, 4, 3 }, { 0, 2, 1 } };
@@ -868,11 +871,13 @@ namespace LandScape
 		bool bOpenCountry = false, bBroadleafWoods = true;
 		/** On trial, "wintergrass": the farmland's dry stalks dressed as its grass is. */
 		bool bGrassTrial = false;
+		/** On trial, "gritty": the snow worn grey and trodden by the men who fought over it (LandField's GrittySnow). */
+		bool bGritty = false;
 		Tone Dirt = Loam;
 	};
 
-	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t S, bool bGrassTrial)
+	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t S, bool bGrassTrial, bool bGritty)
 	{
-		return std::make_unique<Winter>(Cover, L, S, bGrassTrial);
+		return std::make_unique<Winter>(Cover, L, S, bGrassTrial, bGritty);
 	}
 }

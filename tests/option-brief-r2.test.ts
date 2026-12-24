@@ -59,10 +59,10 @@ describe('the switch', () => {
     expect(controllerH).toContain('static bool IsOptionBriefStyle();');
   });
 
-  it('waits for Brian (OFF), as a row of its own that the page lists under THE SCREEN', () => {
+  it('ships on, as a row of its own that the page lists under THE SCREEN', () => {
     const row = ship.split('\n').find((l) => l.includes('TEXT("optionbrief")')) ?? '';
     expect(row).toContain('{ TEXT("optionbrief"), EKind::Variable, TEXT("Front door: short switch cards on OPTIONS"), ');
-    expect(row).toContain('TEXT("tc.UI.OptionBrief"), false, ');
+    expect(row).toContain('TEXT("tc.UI.OptionBrief"), true, ');
     expect(row.trimEnd().endsWith('false },')).toBe(true);
     // Its own words say what is seen, how the rest is read, and what off gives.
     expect(row).toContain('Rest the pointer on a card to read all that the switch does.');

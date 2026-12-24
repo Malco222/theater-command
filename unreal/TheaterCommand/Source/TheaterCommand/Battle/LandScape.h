@@ -466,7 +466,7 @@ namespace LandScape
 	/** Whether the rules laid a town or a city here big enough to fight in its streets: any suburb, industry or park
 	 * cell, or enough built cells (the city look's test; release 2, on trial "city"). */
 	bool IsCityField(const LandField::Field& F);
-	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t Seed, bool bGrassTrial = false);
+	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t Seed, bool bGrassTrial = false, bool bGritty = false);
 
 	/** A small mesh writer for regions' own meshes (clutter, plain kit): points with normals and colours. */
 	struct Writer

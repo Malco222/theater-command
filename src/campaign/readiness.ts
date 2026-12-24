@@ -48,6 +48,7 @@ import { PACIFIC, freezeAt, readyRules, type ReadyRules } from './pacific';
 import { RIVALS, asGoes, characterOf, monthly, ops, strengthAsked, type Op } from './staff';
 import { leash, stopDef, stopOf } from './history';
 import { FLEETS, NAVY, fleetReach, fleetsOf, holdTo, inPassage, orderedTo, plannedCrossing, seaPath, shipCount } from './navy';
+import { harbourShut } from './neutralports';
 import { followUp, reckon } from './ashore';
 import { WORLD } from './world';
 import { allied, atWar } from './game';
@@ -104,7 +105,7 @@ function forces(g: Game, nat: string, op: Op, foe: (id: string) => boolean): { c
     const beach = L.to.map((nm) => g.byName[nm]).find((r) => !!r && foe(r.ctrl));
     if (!c || !beach) continue;
     const q = g.regions[c.reg];
-    const quay = q.port && q.seas.length > 0 && allied(g, nat, q.ctrl) && !!seaPath(g, nat, q, beach, { max: NAVY.landing.range, surprise: true });
+    const quay = q.port && q.seas.length > 0 && allied(g, nat, q.ctrl) && !harbourShut(g, nat, q) && !!seaPath(g, nat, q, beach, { max: NAVY.landing.range, surprise: true });
     out.push({ c, beach, quay });
   }
   return out;
