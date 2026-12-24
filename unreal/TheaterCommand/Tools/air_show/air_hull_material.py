@@ -196,7 +196,8 @@ def main(argv):
     sways = [share(dict(soot, points=(0.5, 0.25, 1.0, k / 200.0)), HullLean=0.5, HullPhase=0.2) for k in range(201)]
     turns = sum(1 for a, b, c in zip(sways, sways[1:], sways[2:]) if b > a and b >= c)
     check(turns in (5, 6) and 1.5 < max(sways) < 1.72 and 0.58 < min(sways) < 0.65, "and swayed across her: %d clean places from tip to tip, her soot %.2f to %.2f of itself" % (turns, min(sways), max(sways)))
-    check(all(abs(a - b) < 1e-12 for a, b in zip(of(plain, HullTint=(0.9, 1.0, 0.8, 1.0))["colour"], (plain["Colour"][k] * linear[k] * (0.9, 1.0, 0.8)[k] for k in range(3)))), "her tint is times her colour")
+    check(all(abs(a - b) < 1e-12 for a, b in zip(of(plain, HullTint=(0.9, 1.0, 0.8, 1.0))["colour"], (plain["Colour"][k] * linear[k] * (0.9, 1.0, 0.8)[k] for k in range(3))))
+          and near(of(hub, HullTint=(0.9, 1.0, 0.8, 1.0))["colour"], run(hull, hub)["colour"]), "her tint is times her colour, and the bare metal has none of it")
     seam = dict(plain, Colour=(0.012, 0.012, 0.008))
     edge = dict(plain, Colour=(0.5, 0.5, 0.5))
     even, dark, pale = (run(ink, c)["colour"] for c in (plain, seam, edge))

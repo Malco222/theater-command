@@ -196,13 +196,17 @@ namespace NationKit
 	}
 	/** What a coat's three colours (linear light) are multiplied by to come out in a country's paint: its hue whole, but its
 	 * lightness only part of the way, so that a coat stays as dark and dirty as it was painted: the desert's sand on an olive
-	 * drab machine makes a dusty tan one, not a pale one. */
+	 * drab machine makes a dusty tan one, not a pale one. And never more red and more blue than green at once by over a
+	 * twentieth, or by over a quarter for the bluer: the sheet's greys and its pale blue belly take the tint too, and a khaki's
+	 * turned them lilac. */
 	inline std::array<double, 3> Tint(const std::array<double, 3>& Coat, const std::array<double, 3>& Country)
 	{
 		const auto Light = [](const std::array<double, 3>& C) { return std::max(0.002, 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2]); };
 		const double Lighter = Light(Country) / Light(Coat), Kept = std::min(1.35, std::max(0.85, std::pow(Lighter, 0.4)));
 		std::array<double, 3> Out{};
 		for (size_t K = 0; K < 3; ++K) Out[K] = Kept * std::min(1.6, std::max(0.6, Country[K] / std::max(0.002, Coat[K]) / Lighter));
+		const double Lilac = std::min(Out[0], Out[2]) / Out[1];
+		for (const size_t K : { size_t{ 0 }, size_t{ 2 } }) Out[K] = std::min(1.25 * Out[1], Lilac > 1.05 ? Out[K] * 1.05 / Lilac : Out[K]);
 		return Out;
 	}
 
