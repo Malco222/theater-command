@@ -326,29 +326,31 @@ namespace
 	}
 
 	/** In each place a type is marked (her port side's where both are), a disc and a bar laid as the game lays a marking, slabs
-	 * with an inner face and a rim: how much of what lies over her skin there is laid on it at the worst (Kept, of one), and
-	 * how much is laid on skin that faces the other way (Ghost, square metres), and where. */
-	void OwnSideAlone(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Kept, double& Ghost, std::string& Where)
+	 * with an inner face and a rim (a number's radius is its whole height, as PaintedNumerals has it, so the disc there has half
+	 * of it): how much of what lies over her skin there is laid on it at the worst (Kept, of one), and how much is laid on skin
+	 * that faces the other way (Ghost, square metres), and where. */
+	void OwnSideAlone(const AirUnitColours::Model& M, const Hull& H, const Skin& S, const std::vector<AirUnitColours::MarkPlace>& Places, double& Kept, double& Ghost, std::string& Where)
 	{
-		AirUnitColours::Model One = M;
-		for (AirUnitColours::MarkPlace& K : One.Marks) K.bBoth = false;
 		std::vector<Flat> Coats = StarAndBar();
 		Coats = { Coats[0], Coats[2] };
-		std::vector<Set> Sets;
-		const std::vector<Painted> All = StarsGiven(One, Sets, Coats, true);
-		const size_t Each = Sets.empty() ? 0 : All.size() / Sets.size();
+		AirUnitColours::Model One = M;
 		Kept = 1.0;
 		Ghost = 0.0;
-		for (size_t N = 0; N < Sets.size(); ++N)
+		for (const AirUnitColours::MarkPlace& K : Places)
 		{
+			One.Marks = { K };
+			One.Marks[0].bBoth = false;
+			if (K.Tag == "#") One.Marks[0].Radius *= 0.5;
+			std::vector<Set> Sets;
+			const std::vector<Painted> All = StarsGiven(One, Sets, Coats, true);
 			double Due = 0.0, Own = 0.0, Other = 0.0;
 			Ink I;
 			{
 				Layer On(H, S, I);
-				for (size_t T = N * Each; T + 2 < (N + 1) * Each; T += 3)
+				for (size_t T = 0; T + 2 < All.size(); T += 3)
 				{
 					On.LayMark(All[T], All[T + 1], All[T + 2], 0);
-					if (All[T].Out.Dot(Sets[N].Out) < 0.5) continue;
+					if (All[T].Out.Dot(Sets[0].Out) < 0.5) continue;
 					constexpr int Fine = 9;
 					for (int A = 0; A < Fine; ++A)
 					{
@@ -368,12 +370,12 @@ namespace
 				for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
 				{
 					const V3 A = P.At[P.Corners[C]], B = P.At[P.Corners[C + 1]], D = P.At[P.Corners[C + 2]];
-					const double Faces = (B - A).Cross(D - A).Unit({}).Dot(Sets[N].Out);
+					const double Faces = (B - A).Cross(D - A).Unit({}).Dot(Sets[0].Out);
 					(Faces < -0.35 ? Other : Own) += AreaOf(A, B, D);
 				}
 			}
 			const double Share = Own / std::max(1e-9, Due);
-			if (Share < Kept || Other > Ghost) Where = One.Marks[N].Tag + Said(" at %.2f, %.2f", Sets[N].At.X, Sets[N].At.Z);
+			if (Share < Kept || Other > Ghost) Where = K.Tag + Said(" at %.2f, %.2f", K.At[0], K.At[2]);
 			Kept = std::min(Kept, Share);
 			Ghost = std::max(Ghost, Other);
 		}
@@ -1449,9 +1451,21 @@ int main(int Argc, char** Argv)
 			{
 				double Kept = 1.0, Ghost = 0.0;
 				std::string Where;
-				OwnSideAlone(Json, Its, On, Kept, Ghost, Where);
-				// (laid flat on her curve, a slab lifted off it comes out up to a twentieth smaller)
-				Check(Kept > 0.94 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
+				std::vector<AirUnitColours::MarkPlace> At = Json.Marks;
+				if (Kind == "Zero")
+				{
+					// (and where her number was until 24 December 2026: over her tailplane's root, a ledge that once cost a
+					// marking beside it a strip)
+					for (const AirUnitColours::MarkPlace& K : Json.Marks) if (K.Tag == "#") At.push_back(K);
+					At.back().At[0] = -3.35;
+					At.back().At[1] = 0.328;
+					At.back().At[2] = 0.015;
+					At.back().Tag = "the number's old place";
+				}
+				OwnSideAlone(Json, Its, On, At, Kept, Ghost, Where);
+				// (laid flat on her curve, a slab lifted off it comes out up to a twentieth smaller; a Wellington's a little more,
+				// which leaves a line bare beside each of her ribs)
+				Check(Kept > 0.93 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
 			}
 			// (one scheme of each pattern: the rest differ in colour alone)
 			const AirUnitColours::Found Places = AirUnitColours::Find(Json);

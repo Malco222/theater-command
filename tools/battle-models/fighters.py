@@ -670,7 +670,7 @@ ZERO = {
         ([(2.56, -0.665, 0.09, 0.05), (2.50, -0.685, 0.13, 0.07), (2.40, -0.68, 0.14, 0.072), (2.20, -0.668, 0.13, 0.062), (2.00, -0.645, 0.10, 0.04),
           (1.85, -0.625, 0.05, 0.02)], 0.0, 2.6)],
     "mast": (-0.515, 0.79, 1.52, -0.123),
-    "side_marks": [(-2.3, 0.3, "JAP-PLAIN")], "wing_marks": [(3.9, 0.15, 0.55, "JAP-PLAIN", "JAP-PLAIN", True, True)], "code": (-3.35, 0.36),
+    "side_marks": [(-2.3, 0.3, "JAP-PLAIN")], "wing_marks": [(3.9, 0.15, 0.55, "JAP-PLAIN", "JAP-PLAIN", True, True)], "code": (-4.05, 0.36, 0.8),
 }
 
 FIGHTERS = {"Mustang": MUSTANG, "Spitfire": SPITFIRE, "Bf109": BF109, "Zero": ZERO}

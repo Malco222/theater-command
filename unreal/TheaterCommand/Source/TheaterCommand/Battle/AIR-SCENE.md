@@ -3946,3 +3946,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for on the Mac: "wreckage cut from the aircraft: ... in her painted sheets" with its times (a mesh well under 5 ms); a
    Lancaster's or a Heinkel's wing falling near the eye in the same green and brown as the rest of her, her cross or roundel on
    it, its airscrew still.
+134. **The Zero's number is on her fin** (release 2, 24 December 2026; her model file's own list of marks, nothing else: no row, no
+   new pack, no asset). It stood on her rear fuselage behind the tailplane's root: 4 parts in 10 of it hidden from straight
+   abeam and nearly all from a little above, in the plain paint as in the new. It is now where hers were worn, the middle of
+   the fin ahead of the rudder's hinge, as high as before. Looked at the same way, from abeam and 20 degrees up, down, ahead
+   and behind, no other painted type hides any of its number from abeam.
+   `build_plane.py` takes a third figure in a type's `code` for a number on the fin, its height.
+   With it: air_hull_test's own-side check (K11) had laid a number's place at twice its size (a number's radius is its whole
+   height), and keeps the old place too, for the ledge beside it. `shot.py` draws a number in the type's own ink.
+   Look for: a black number on a grey Zero's fin, both sides, whole; white on a green one.
