@@ -7223,6 +7223,27 @@ namespace AirParts
 		}
 	}
 
+	/** An airscrew standing still, about its hub: those blades, or (bFilm, the row "flyPropFilm") the same with their tips in
+	 * their paint, as the finer B-17's are painted (Battle/AirLooks.h's MakeFeathered). */
+	static void StoppedScrew(const FShape::FScrewAt& Screw, bool bFilm, TArray<FVector>& Points, TArray<int32>& Triangles, TArray<FVector>& Normals, TArray<FColor>& Colours)
+	{
+		if (!bFilm)
+		{
+			BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
+			return;
+		}
+		const unsigned char Tip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
+		const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? Tip : nullptr);
+		for (int32 StillPoint = 0; StillPoint < Feathered.Count(); ++StillPoint)
+		{
+			const size_t StillFrom = static_cast<size_t>(StillPoint) * 3;
+			Points.Add(FVector(Feathered.Points[StillFrom], Feathered.Points[StillFrom + 1], Feathered.Points[StillFrom + 2]));
+			Normals.Add(FVector(Feathered.Normals[StillFrom], Feathered.Normals[StillFrom + 1], Feathered.Normals[StillFrom + 2]));
+			Colours.Add(FColor(Feathered.Rgb[StillFrom], Feathered.Rgb[StillFrom + 1], Feathered.Rgb[StillFrom + 2], 255));
+		}
+		Triangles.Append(Feathered.Triangles.data(), static_cast<int32>(Feathered.Triangles.size()));
+	}
+
 	/**
 	 * A stand-in's coat in the paint its navy flew (the art director's note on the first Mac run: three orange-yellow
 	 * aircraft over Oahu, whose side could not be told). The plain machines wear their country's colour on the map; the
@@ -7999,24 +8020,7 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Normals.Reset();
 			Triangles.Reset();
 			Colours.Reset();
-			// (the row "flyPropFilm": the same blades with their tips in their paint, as the finer B-17's are painted;
-			// Battle/AirLooks.h's MakeFeathered)
-			if (bFilm)
-			{
-				const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr);
-				for (int32 StillPoint = 0; StillPoint < Feathered.Count(); ++StillPoint)
-				{
-					const size_t StillFrom = static_cast<size_t>(StillPoint) * 3;
-					Points.Add(FVector(Feathered.Points[StillFrom], Feathered.Points[StillFrom + 1], Feathered.Points[StillFrom + 2]));
-					Normals.Add(FVector(Feathered.Normals[StillFrom], Feathered.Normals[StillFrom + 1], Feathered.Normals[StillFrom + 2]));
-					Colours.Add(FColor(Feathered.Rgb[StillFrom], Feathered.Rgb[StillFrom + 1], Feathered.Rgb[StillFrom + 2], 255));
-				}
-				Triangles.Append(Feathered.Triangles.data(), static_cast<int32>(Feathered.Triangles.size()));
-			}
-			else
-			{
-				AirParts::BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
-			}
+			AirParts::StoppedScrew(Screw, bFilm, Points, Triangles, Normals, Colours);
 			Disc->CreateMeshSection(1, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 			Disc->SetMaterial(1, PlainInk);
 			Disc->SetMeshSectionVisible(1, false);

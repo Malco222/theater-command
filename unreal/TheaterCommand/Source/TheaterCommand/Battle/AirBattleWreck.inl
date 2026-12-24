@@ -6,26 +6,71 @@
 // shape its aircraft was drawn by, on the pool's threads, and it hangs on a mesh of its own that is only moved from then on. A
 // piece is not drawn until it is cut, a few frames inside the burst that threw it. Every aircraft that breaks up the same way
 // shares one cut, and its scraps are four of each kind. An aircraft that lost a wing or her tail and still falls (PlaneOut::Gone)
-// is drawn as what is left of her, cut at the same line. The new B-17 has breaks of her own (HullPiece): with "flyTornOff" on
+// is drawn as what is left of her, cut at the same line. One that wears painted sheets (AirBattleSkins.inl; AIR-SCENE.md item
+// 133) is cut out of the mesh that wears them, her stars with it, and drawn in her own inks: a wing falls in the paint it flew
+// in, and with the airscrews of its engines, standing still. The new B-17 has breaks of her own (HullPiece): with "flyTornOff" on
 // only her scraps are these. Off, the boxes, and nothing here does anything.
 
 #pragma once
 
 #include "Battle/AirWreck.h"
+#include "Misc/ScopeLock.h"
 
 #include <atomic>
 
-/** One cut: her part or scrap, made on a thread, in the engine's units about its own weight. */
+/** One cut: her part or scrap, made on a thread, in the engine's units about its own weight. One in plain paint is all in the
+ * first of its sections; of one that wears sheets each is an ink's (AirWreck::Ink). */
 struct AAirBattle::FWreckCut
 {
-	TArray<FVector> Points, Normals;
-	TArray<int32> Triangles;
-	TArray<FColor> Colours;
+	struct FSection
+	{
+		TArray<FVector> Points, Normals;
+		TArray<int32> Triangles;
+		TArray<FColor> Colours;
+		TArray<FVector2D> Sheet;
+		TArray<FProcMeshTangent> Along;
+	};
+	FSection Of[AirWreck::InksAll];
 	/** Where its weight is in her shape's frame. */
 	FVector Heart = FVector::ZeroVector;
+	int32 Points = 0, Faces = 0;
 	double Ms = 0.0;
 	std::atomic<bool> bDone{ false };
 	uint64 Asked = 0;
+};
+
+/** What she is cut from, in metres, X ahead and Y to starboard, and her airscrews standing still. Of one that wears sheets her
+ * pack and what is laid on it, which the first thread to cut her reads into Mesh. */
+struct AAirBattle::FWreckWhole
+{
+	AirWreck::Mesh Mesh;
+	std::vector<AirWreck::Screw> Screws;
+	AirHull::FPackRef Pack;
+	TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Laid;
+	int32 Level = 0;
+	AirWreck::Vec Middle;
+	/** How far she reaches to one side on the slant, for M_AirHull's sway (AirHullOwn::Across). */
+	double Half = 24.0;
+	FCriticalSection Reading;
+	bool bRead = false;
+
+	void Read()
+	{
+		FScopeLock Lock(&Reading);
+		if (bRead)
+		{
+			return;
+		}
+		bRead = true;
+		if (Pack.IsValid())
+		{
+			AirWreck::TakeHull(Mesh, Pack->Hull, Level, Middle);
+			if (Laid.IsValid())
+			{
+				AirWreck::TakeInk(Mesh, Level == 0 ? Laid->Ink : Laid->Far, Level, Middle);
+			}
+		}
+	}
 };
 
 void AAirBattle::WreckRead()
@@ -52,76 +97,181 @@ void AAirBattle::WreckRead()
 	}
 }
 
-AAirBattle::FWreckCut* AAirBattle::WreckCutOf(const FString& Shape, int32 Mask, double Share, int32 Kind, int32 Variant)
+void AAirBattle::WreckPaint(FWreckPiece& Piece, const FPlaneMade& Made, int32 Key, double Away) const
+{
+	// (only one that has been drawn close to in her sheets, and falls that near: past it her far shape's paint is what was seen)
+	if (!Piece.bNear || !Made.bHull)
+	{
+		return;
+	}
+	const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Laid = nullptr;
+	if (Made.Skin.IsValid())
+	{
+		const int32 From = AirGrit::OwnOf(Key, State->PlaneGritOn == 1 ? State->PlaneGritOwns : AirGrit::OwnMany) * AirParts::HullGlass;
+		for (int32 K = 0; K < AirWreck::InksAll && Made.Skin->Worn.IsValidIndex(From + K); ++K)
+		{
+			Piece.Inks.Add(Made.Skin->Worn[From + K]);
+		}
+		Laid = SkinLayings.Find(AirParts::Wide(AirHullKinds::LaidKey(AirParts::Narrow(Made.Shape))));
+	}
+	else
+	{
+		const int32 From = AirHullOwn::DirtFor(Key) * AirParts::HullGlass;
+		for (int32 K = 0; K < AirWreck::InksAll && HullDirts.IsValidIndex(From + K); ++K)
+		{
+			Piece.Inks.Add(HullDirts[From + K].Get());
+		}
+		Laid = HullLayings.Find(Made.Shape);
+	}
+	if (Piece.Inks.Num() != AirWreck::InksAll)
+	{
+		Piece.Inks.Reset(); // (in her file's paint, as one that wears no sheets)
+		return;
+	}
+	Piece.Pack = HullPackOf(Made);
+	// (her stars once they are laid; one shot down before that falls without them)
+	if (Laid && (*Laid)->bMade)
+	{
+		Piece.Laid = *Laid;
+	}
+	// (the new B-17 at her finest is a quarter of a million triangles: never cut out of that)
+	Piece.Level = Made.Skin.IsValid() && Away < AirHull::LevelFromM[1] ? 0 : 1;
+}
+
+AAirBattle::FWreckCut* AAirBattle::WreckCutOf(const FWreckPiece& Piece)
 {
 	// (a wing parts at one of three places: near enough the same place is the same cut)
-	const int32 At = FMath::RoundToInt32(Share * 100.0);
-	const FString Key = Mask != 0 ? FString::Printf(TEXT("%s|part%d at %d"), *Shape, Mask, At) : FString::Printf(TEXT("%s|scrap%d %d"), *Shape, Kind, Variant);
+	const int32 At = FMath::RoundToInt32(Piece.Share * 100.0), Mask = Piece.Mask, Kind = Piece.Kind, Variant = Piece.Variant;
+	const FString Source = Piece.Pack.IsValid() ? FString::Printf(TEXT("%s|sheets %d%s"), *Piece.Shape, Piece.Level, Piece.Laid.IsValid() ? TEXT("") : TEXT(" bare")) : Piece.Shape;
+	// (what falls takes the airscrews of its engines along; those on what is left of her turn as discs of their own, WreckRest)
+	const FString Key = Mask != 0 ? FString::Printf(TEXT("%s|%s%d at %d"), *Source, Piece.bRest ? TEXT("rest") : TEXT("part"), Mask, At) : FString::Printf(TEXT("%s|scrap%d %d"), *Source, Kind, Variant);
 	if (const TSharedPtr<FWreckCut, ESPMode::ThreadSafe>* Have = WreckCuts.Find(Key))
 	{
 		(*Have)->Asked = WreckFrame;
 		return Have->Get();
 	}
-	const AirParts::FShape* From = AirParts::Shapes().Find(Shape);
+	const AirParts::FShape* From = AirParts::Shapes().Find(Piece.Shape);
 	if (!From || From->Points.Num() == 0 || From->Colors.Num() != From->Points.Num() || From->Normals.Num() != From->Points.Num())
 	{
 		return nullptr;
 	}
-	// (her shape in metres, X ahead and Y to starboard: once for all the pieces asked of it together)
-	TSharedPtr<AirWreck::Mesh, ESPMode::ThreadSafe>& Whole = WreckFrom.FindOrAdd(Shape);
+	// (her shape once for all the pieces asked of it together)
+	TSharedPtr<FWreckWhole, ESPMode::ThreadSafe>& Whole = WreckFrom.FindOrAdd(Source);
 	if (!Whole.IsValid())
 	{
-		Whole = MakeShared<AirWreck::Mesh, ESPMode::ThreadSafe>();
-		const auto Take = [this, &Whole](const TArray<FVector>& Points, const TArray<FVector>& Normals, const TArray<FColor>& Colours, const TArray<int32>& Triangles)
+		Whole = MakeShared<FWreckWhole, ESPMode::ThreadSafe>();
+		const auto Take = [this](AirWreck::Mesh& Into, const FVector& Off, const TArray<FVector>& Points, const TArray<FVector>& Normals, const TArray<FColor>& Colours, const TArray<int32>& Triangles)
 		{
 			if (Normals.Num() != Points.Num() || Colours.Num() != Points.Num())
 			{
 				return;
 			}
-			const int32 First = static_cast<int32>(Whole->Count());
+			const int32 First = static_cast<int32>(Into.Count());
 			for (int32 K = 0; K < Points.Num(); ++K)
 			{
-				const FVector P = Points[K] / UnitsPerMetre;
-				Whole->Points.insert(Whole->Points.end(), { static_cast<float>(-P.X), static_cast<float>(-P.Y), static_cast<float>(P.Z) });
-				Whole->Normals.insert(Whole->Normals.end(), { static_cast<float>(-Normals[K].X), static_cast<float>(-Normals[K].Y), static_cast<float>(Normals[K].Z) });
-				Whole->Colours.insert(Whole->Colours.end(), { Colours[K].R, Colours[K].G, Colours[K].B });
+				const FVector P = (Points[K] + Off) / UnitsPerMetre;
+				Into.Points.insert(Into.Points.end(), { static_cast<float>(-P.X), static_cast<float>(-P.Y), static_cast<float>(P.Z) });
+				Into.Normals.insert(Into.Normals.end(), { static_cast<float>(-Normals[K].X), static_cast<float>(-Normals[K].Y), static_cast<float>(Normals[K].Z) });
+				Into.Colours.insert(Into.Colours.end(), { Colours[K].R, Colours[K].G, Colours[K].B });
 			}
 			for (const int32 Corner : Triangles)
 			{
-				Whole->Triangles.push_back(First + Corner);
+				Into.Triangles.push_back(First + Corner);
 			}
 		};
-		Take(From->Points, From->Normals, From->Colors, From->Triangles);
-		// (what her near shape has as pieces of their own: her bay's doors and her turrets and guns. Her panes are blown out.)
-		for (const AirParts::FShape::FPiece& Door : From->Doors)
+		if (Piece.Pack.IsValid())
 		{
-			Take(Door.Points, Door.Normals, Door.Colors, Door.Triangles);
+			// (in her pack's own metres, about her shape's middle)
+			const AirHullPack::Group* Body = Piece.Pack->Hull.Find("body");
+			Whole->Pack = Piece.Pack;
+			Whole->Laid = Piece.Laid;
+			Whole->Level = Piece.Level;
+			Whole->Middle = AirWreck::Vec{ -From->Middle.X / UnitsPerMetre, -From->Middle.Y / UnitsPerMetre, From->Middle.Z / UnitsPerMetre };
+			Whole->Half = Body && !From->Skin.IsEmpty() ? AirHullKinds::HalfOf(Body->Low, Body->High) : Whole->Half;
 		}
-		for (const AirParts::FShape::FPiece& Gun : From->Guns)
+		else
 		{
-			Take(Gun.Points, Gun.Normals, Gun.Colors, Gun.Triangles);
+			Take(Whole->Mesh, FVector::ZeroVector, From->Points, From->Normals, From->Colors, From->Triangles);
+			// (what her near shape has as pieces of their own: her bay's doors and her turrets and guns. Her panes are blown out.)
+			for (const AirParts::FShape::FPiece& Door : From->Doors)
+			{
+				Take(Whole->Mesh, FVector::ZeroVector, Door.Points, Door.Normals, Door.Colors, Door.Triangles);
+			}
+			for (const AirParts::FShape::FPiece& Gun : From->Guns)
+			{
+				Take(Whole->Mesh, FVector::ZeroVector, Gun.Points, Gun.Normals, Gun.Colors, Gun.Triangles);
+			}
+		}
+		for (int32 K = 0; Piece.bNear && K < From->Screws.Num(); ++K)
+		{
+			TArray<FVector> Points, Normals;
+			TArray<int32> Triangles;
+			TArray<FColor> Colours;
+			AirParts::StoppedScrew(From->Screws[K], PropFilmOn(), Points, Triangles, Normals, Colours);
+			// (each stopped where it happened to)
+			const FQuat Stopped = FRotator(0.0, 0.0, 23.0 + 47.0 * K).Quaternion();
+			for (int32 I = 0; I < Points.Num(); ++I)
+			{
+				Points[I] = Stopped.RotateVector(Points[I]);
+				Normals[I] = Stopped.RotateVector(Normals[I]);
+			}
+			const FVector Hub = From->Screws[K].Hub;
+			AirWreck::Screw& Still = Whole->Screws.emplace_back();
+			Still.Hub = AirWreck::Vec{ -Hub.X / UnitsPerMetre, -Hub.Y / UnitsPerMetre, Hub.Z / UnitsPerMetre };
+			Take(Still.Blades, Hub, Points, Normals, Colours, Triangles);
 		}
 	}
 	const TSharedPtr<FWreckCut, ESPMode::ThreadSafe> Cut = MakeShared<FWreckCut, ESPMode::ThreadSafe>();
 	Cut->Asked = WreckFrame;
 	WreckCuts.Add(Key, Cut);
-	Async(EAsyncExecution::ThreadPool, [Cut, Whole, Mask, Kind, Variant, PartsAt = At * 0.01, Units = UnitsPerMetre]()
+	Async(EAsyncExecution::ThreadPool, [Cut, Whole, Mask, Kind, Variant, bRest = Piece.bRest, PartsAt = At * 0.01, Units = UnitsPerMetre]()
 	{
 		const double Began = FPlatformTime::Seconds();
+		Whole->Read();
 		AirWreck::Vec Heart;
-		const AirWreck::Mesh Made = Mask != 0 ? AirWreck::CutPart(*Whole, Mask, PartsAt, Heart) : AirWreck::CutScrap(*Whole, Kind, Variant, Heart);
+		const AirWreck::Mesh Made = Mask == 0 ? AirWreck::CutScrap(Whole->Mesh, Kind, Variant, Heart)
+			: bRest ? AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart) : AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart, Whole->Screws);
 		Cut->Heart = FVector(-Heart.X, -Heart.Y, Heart.Z) * Units;
-		const int32 Many = static_cast<int32>(Made.Count());
-		Cut->Points.Reserve(Many);
-		Cut->Normals.Reserve(Many);
-		Cut->Colours.Reserve(Many);
-		for (size_t K = 0; K < static_cast<size_t>(Many) * 3; K += 3)
+		Cut->Points = static_cast<int32>(Made.Count());
+		Cut->Faces = static_cast<int32>(Made.Triangles.size() / 3);
+		const auto Lay = [&Cut, &Whole, Units](const AirWreck::Mesh& Each, int32 Ink)
 		{
-			Cut->Points.Add(FVector(-Made.Points[K], -Made.Points[K + 1], Made.Points[K + 2]) * Units - Cut->Heart);
-			Cut->Normals.Add(FVector(-Made.Normals[K], -Made.Normals[K + 1], Made.Normals[K + 2]));
-			Cut->Colours.Add(FColor(Made.Colours[K], Made.Colours[K + 1], Made.Colours[K + 2], 255));
+			FWreckCut::FSection& Into = Cut->Of[Ink];
+			const int32 Many = static_cast<int32>(Each.Count());
+			const bool bSheets = Each.Painted();
+			Into.Points.Reserve(Many);
+			Into.Normals.Reserve(Many);
+			Into.Colours.Reserve(Many);
+			Into.Sheet.Reserve(bSheets ? Many : 0);
+			Into.Along.Reserve(bSheets ? Many : 0);
+			for (size_t I = 0; I < static_cast<size_t>(Many); ++I)
+			{
+				const size_t K = I * 3;
+				Into.Points.Add(FVector(-Each.Points[K], -Each.Points[K + 1], Each.Points[K + 2]) * Units - Cut->Heart);
+				Into.Normals.Add(FVector(-Each.Normals[K], -Each.Normals[K + 1], Each.Normals[K + 2]));
+				// (on her painted sheets the alpha is her place across, by her file's own metres, for M_AirHull's sway)
+				Into.Colours.Add(FColor(Each.Colours[K], Each.Colours[K + 1], Each.Colours[K + 2],
+					bSheets && Ink < AirWreck::LaidA ? AirHullOwn::Across(Each.Points[K] + Whole->Middle.X, Each.Points[K + 1] + Whole->Middle.Y, Whole->Half) : 255));
+				if (bSheets)
+				{
+					Into.Sheet.Add(FVector2D(Each.Sheet[I * 2], Each.Sheet[I * 2 + 1]));
+					Into.Along.Add(FProcMeshTangent(FVector(-Each.Along[I * 4], -Each.Along[I * 4 + 1], Each.Along[I * 4 + 2]), Each.Along[I * 4 + 3] < 0.0f));
+				}
+			}
+			Into.Triangles.Append(Each.Triangles.data(), static_cast<int32>(Each.Triangles.size()));
+		};
+		if (Made.Painted())
+		{
+			const std::vector<AirWreck::Mesh> Inks = AirWreck::ByInk(Made);
+			for (int32 Ink = 0; Ink < AirWreck::InksAll; ++Ink)
+			{
+				Lay(Inks[static_cast<size_t>(Ink)], Ink);
+			}
 		}
-		Cut->Triangles.Append(Made.Triangles.data(), static_cast<int32>(Made.Triangles.size()));
+		else
+		{
+			Lay(Made, 0);
+		}
 		Cut->Ms = 1000.0 * (FPlatformTime::Seconds() - Began);
 		Cut->bDone.store(true, std::memory_order_release);
 	});
@@ -131,8 +281,8 @@ AAirBattle::FWreckCut* AAirBattle::WreckCutOf(const FString& Shape, int32 Mask, 
 UProceduralMeshComponent* AAirBattle::WreckMeshOf(FWreckPiece& Piece, USceneComponent* On, bool bShadow)
 {
 	// (as many a frame as two milliseconds hold: a piece waits its turn unseen)
-	FWreckCut* Cut = WreckCutOf(Piece.Shape, Piece.Mask, Piece.Share, Piece.Kind, Piece.Variant);
-	if (!Cut || !Cut->bDone.load(std::memory_order_acquire) || Cut->Triangles.Num() == 0 || WreckMs > 2.0)
+	FWreckCut* Cut = WreckCutOf(Piece);
+	if (!Cut || !Cut->bDone.load(std::memory_order_acquire) || Cut->Faces == 0 || WreckMs > 2.0)
 	{
 		return nullptr;
 	}
@@ -151,17 +301,28 @@ UProceduralMeshComponent* AAirBattle::WreckMeshOf(FWreckPiece& Piece, USceneComp
 		Mesh->SetUsingAbsoluteScale(true);
 	}
 	Mesh->RegisterComponent();
-	Mesh->CreateMeshSection(0, Cut->Points, Cut->Triangles, Cut->Normals, TArray<FVector2D>(), Cut->Colours, TArray<FProcMeshTangent>(), false);
-	Mesh->SetMaterial(0, SkinInk());
+	int32 Section = 0;
+	for (int32 Ink = 0; Ink < AirWreck::InksAll; ++Ink)
+	{
+		const FWreckCut::FSection& From = Cut->Of[Ink];
+		if (From.Triangles.Num() == 0)
+		{
+			continue;
+		}
+		UMaterialInterface* const Worn = Piece.Inks.IsValidIndex(Ink) ? Piece.Inks[Ink].Get() : nullptr;
+		Mesh->CreateMeshSection(Section, From.Points, From.Triangles, From.Normals, From.Sheet, From.Colours, From.Along, false);
+		Mesh->SetMaterial(Section, Worn ? Worn : SkinInk());
+		++Section;
+	}
 	Piece.Mesh = Mesh;
 	Piece.Heart = Cut->Heart;
 	WreckMs += 1000.0 * (FPlatformTime::Seconds() - Began);
 	if (WreckSaid < 12)
 	{
 		++WreckSaid;
-		UE_LOG(LogTheater, Display, TEXT("Air battle: wreckage cut from the aircraft: %s, %s: %d triangles, %.0f ms on a thread, its mesh %.1f ms."), *Piece.Shape,
+		UE_LOG(LogTheater, Display, TEXT("Air battle: wreckage cut from the aircraft: %s, %s: %d triangles in %s, %.0f ms on a thread, its mesh %.1f ms."), *Piece.Shape,
 			Piece.Mask != 0 ? *FString::Printf(TEXT("parts %d"), Piece.Mask) : *FString::Printf(TEXT("scrap %d.%d"), Piece.Kind, Piece.Variant),
-			Cut->Triangles.Num() / 3, Cut->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
+			Cut->Faces, Piece.Pack.IsValid() ? Piece.Laid.IsValid() ? TEXT("her painted sheets") : TEXT("her painted sheets, no markings laid yet") : TEXT("plain paint"), Cut->Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
 	}
 	return Mesh;
 }
@@ -216,6 +377,7 @@ bool AAirBattle::WreckPiece(const AirShow::Thing& T, const FVector& At, double A
 		Fresh.Stood = Made->Was.GetRotation();
 		Fresh.From = Made->Was;
 		Fresh.Born = At;
+		WreckPaint(Fresh, *Made, T.Key / 8, Away);
 		Piece = &WreckPieces.Add(Named, Fresh);
 	}
 	Piece->Drawn = WreckFrame;
@@ -275,6 +437,8 @@ bool AAirBattle::WreckRest(FPlaneMade& Made, UProceduralMeshComponent* Mesh, con
 		Fresh.bNear = !Fresh.Shape.EndsWith(TEXT("|far"));
 		Fresh.Mask = Left;
 		Fresh.Share = P.GoneAt > 0.0 ? P.GoneAt : 0.2;
+		Fresh.bRest = true;
+		WreckPaint(Fresh, Made, P.Key, Away);
 		Rest = &WreckPieces.Add(Named, Fresh);
 	}
 	Rest->Drawn = WreckFrame;
@@ -346,7 +510,7 @@ void AAirBattle::WreckTick()
 	{
 		const bool bDone = Cut.Value->bDone.load(std::memory_order_acquire);
 		bCutting = bCutting || !bDone;
-		Held += bDone ? Cut.Value->Points.Num() : 0;
+		Held += bDone ? Cut.Value->Points : 0;
 	}
 	if (!bCutting)
 	{
@@ -368,7 +532,7 @@ void AAirBattle::WreckTick()
 		{
 			break;
 		}
-		Held -= WreckCuts[Oldest]->Points.Num();
+		Held -= WreckCuts[Oldest]->Points;
 		WreckCuts.Remove(Oldest);
 	}
 }

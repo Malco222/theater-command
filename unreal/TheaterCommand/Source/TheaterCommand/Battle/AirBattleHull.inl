@@ -436,8 +436,12 @@ void AAirBattle::HullTick()
 		}
 		UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: the paint of %s laid on her skin: %d triangles close to and %d from %.0f m, %.0f ms on a thread, its mesh %.0f ms."), *Pair.Key,
 			static_cast<int32>(Laying.Ink.Triangles()), static_cast<int32>(Laying.Far.Triangles()), AirHull::LevelFromM[1], Laying.Ms, 1000.0 * (FPlatformTime::Seconds() - Began));
-		Laying.Ink = AirHullPack::Ink();
-		Laying.Far = AirHullPack::Ink();
+		if (!State || State->RealWreckOn != 1)
+		{
+			// (else kept: what falls off her wears it, AirBattleWreck.inl)
+			Laying.Ink = AirHullPack::Ink();
+			Laying.Far = AirHullPack::Ink();
+		}
 		Laying.Filled.Reset();
 		return;
 	}

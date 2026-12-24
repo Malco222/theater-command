@@ -3864,7 +3864,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    until now. Within 2,500 m she is drawn as what is left of her, cut at the same line, her strikes put by and the
    airscrews of the wing that went gone with it.
    The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
-   Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
+   (A painted type's piece wore her model file's paint, not her sheets', and a falling wing had no airscrew: item 133.)
    Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
    any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
    jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
@@ -3910,3 +3910,28 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: planes_fine, glass, turret, gunners, skins, looks, wreck, bombs, perf, unit colours, box apart, shots, engine out.
    Look for: the sky seen through her cabin from abeam, two pilots, a gunner behind the hump. Known: a hair line on the left of
    her deck ahead of the windscreen, where the new skin laps the old.
+133. **A painted aircraft's wing falls in the paint it flew in, with its airscrews** (release 2, 24 December 2026; inside the row
+   `flyRealWreck`, no new row, switch or asset). Item 125 painted the 29 types; item 128 cut their pieces out of the model
+   file's plain shape. So near the eye a wing changed its paint in the frame it parted: soft-edged camouflage for sharp, no
+   wear, no plate edges, and an engine with no airscrew on it.
+   **The cut** (`AirWreck::TakeHull`, `TakeInk`): out of the pack she is drawn by, each point keeping its place on her sheet, and
+   out of what is laid over her, so that a star that the tear runs through is torn with the skin under it. What is new (her
+   frames, bars, the insides of her plates) reads the sheet's one white square (`Hull.White`) in its own colour. The burnt edge
+   is laid over the sheet's colour, so it is a lighter black there than on a plain one. One mesh with a section an ink (`ByInk`).
+   **Its ink** (`WreckPaint`): the four she wears herself, with her own share of dirt, not copies. Only a piece first told of
+   within 350 m through the lens, cut from her first level within 24 m and from her second farther out; the new B-17's scraps
+   always from her second, her first is 259,000 triangles. One shot down before her marks are laid falls without them, and the
+   log says so.
+   **Airscrews** (`AirWreck::Screw`, `AirParts::StoppedScrew`): a part takes those whose hubs are on it, standing still, each
+   stopped at another angle: the same blades her near disc shows when an engine is out. On what is left of her they are discs
+   that turn, as before.
+   What is laid on her skin (`FLaying::Ink`, `Far`) is now kept while the row is on, where it was let go once its mesh was made.
+   Off, all of that as before; and the plain types' cuts are the same to the byte (40 of 40 compared, built with clang++), but
+   for the airscrews on them.
+   Tests: air_wreck_test (now over 16,000 checks) cuts all 29 painted types and the new B-17 with a mark on each wing: every
+   point on a sheet, her skin where it was on it, marks and airscrews on the right part and no other, all of it in its four
+   inks. `AirBattleWreck.inl` was built against a stand-in for the engine with g++ and clang++ and run on packs: 13 to 63 ms a
+   cut on a thread. Not built by Unreal yet.
+   Look for on the Mac: "wreckage cut from the aircraft: ... in her painted sheets" with its times (a mesh well under 5 ms); a
+   Lancaster's or a Heinkel's wing falling near the eye in the same green and brown as the rest of her, her cross or roundel on
+   it, its airscrew still.
