@@ -45,6 +45,8 @@ import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
 import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
+import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
+import { ANNEX_NEWS } from './annexasks';
 import { inOrAt, prizeOf, townName, townSize } from './towns';
 import { skyOf, skyView, weatherOn, zoneOfRegion, zoneOfSea, type SkyView } from './weather';
 import { menRules, raisable } from './manpower';
@@ -510,7 +512,16 @@ const GROUND_FRONT = -1;
 const HONOUR_ROWS = 3;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
-const NEWS_LANDING = 2, NEWS_SIEGE_LAID = 5;
+const NEWS_GATES = 1, NEWS_LANDING = 2, NEWS_AIRBORNE = 3, NEWS_SIEGE_LAID = 5;
+/**
+ * News of a province that changed hands with no battle, which tells how and not that it did: bridges taken intact or
+ * blown, the railway torn up, and the lines of ground its people took back (takenheld.ts). It is part of the place's one
+ * row (the Pacific playtest of 24 December 2026, J5: "Nanchang LOST: The bridges over the Yangtze were taken intact."
+ * and "Nanchang LOST: Japanese troops tear up the railway at Nanchang as they fall back.", two rows in the taker's words
+ * for one province he lost).
+ */
+const BRIDGES_TAKEN = /^(.+?) troops seize the bridges over (?:the )?(.+?) at .+ before they can be blown\.$/, BRIDGES_BLOWN = /^.+? troops blow the bridges over (?:the )?(.+?) at .+ as .+ forces reach the river\.$/;
+const RAILS_TORN = / troops tear up the railway at .+ as they fall back\.$/, TAKEN_BACK = / take(?:s)? back [^:]+: none of your troops /;
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
 interface Ranked {
@@ -688,8 +699,15 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   };
   const besiegedTowns = new Set<number>();
   const fought = new Set<number>();
-  /** What a place is worth to him, said as it is won or lost: the seat of a government, factories, oil or a harbour; '' where it has none. */
-  const worthOf = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
+  /** The campaign of his still open that names a place among the towns to hold: "Your long campaign asks for it.", or ''. (The Pacific playtest, J41: Saipan, one of four, fell with no word that it mattered.) */
+  const goalWords = (reg: Game['regions'][number] | undefined): string => {
+    const key = !reg ? undefined : GOAL_KEYS.find((k) => { const goal = goalState(g, k) === 'open' ? goalOf(g, me, k) : undefined; return !!goal && [...(goal.hold ?? []), ...(goal.own ?? [])].some((name) => g.byName[name]?.id === reg.id); });
+    return key ? `Your ${GOAL_NAME[key]} asks for it.` : '';
+  };
+  /** What a place is worth to him, said as it is won or lost, and the campaign that asks for it; '' where it has neither. */
+  const worthOf = (reg: Game['regions'][number] | undefined, gone: boolean): string => [prizeWords(reg, gone), goalWords(reg)].filter(Boolean).join(' ');
+  /** The seat of a government, factories, oil or a harbour; '' where it has none. */
+  const prizeWords = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
     const prize = reg ? prizeOf(g, reg.id, me) : null;
     if (!prize) return '';
     if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
@@ -1009,10 +1027,107 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     }
   }
 
+  // ---- One row a place that changed hands without a battle (the Pacific playtest of 24 December 2026, J5 and J27) ----
+  // Nanchang, lost with nobody in it, was three rows, two in the taker's words; and Canton, his port and the supply base
+  // of seven corps, was "The Chinese front LOST: No battle was fought.", which named no place. Such a province is one row
+  // in his own voice: how it went, what became of its bridges and its railway, and what it was worth to him. A city, a
+  // town a campaign of his asks for, and a province with news of its own have a row each; the others stay one count a
+  // front, as ruling 64 has it, and the count names them.
+  /** The news that is part of a place's one row, by province. */
+  const besideOf = new Map<number, Headline[]>();
+  /** Where any battle was fought or troops of his laid down their arms: nobody can say there that no corps of his stood in it. */
+  const stoodAt = new Set<number>(lands.map((r) => r.region));
+  for (const h of hs) {
+    if (h.arm !== 'land' || h.region === undefined || h.warn || (h.kind !== 'battle' && h.kind !== 'event')) continue;
+    const was = mark.before[h.region], now = g.regions[h.region]?.ctrl;
+    const part = [BRIDGES_TAKEN, BRIDGES_BLOWN, RAILS_TORN, TAKEN_BACK].some((re) => re.test(h.text));
+    if (!part && mine(h.lost)) stoodAt.add(h.region);
+    if (part && was !== undefined && was !== now && (was === me || now === me) && !fought.has(h.region)) { const at = besideOf.get(h.region); if (at) at.push(h); else besideOf.set(h.region, [h]); }
+  }
+  /** What the news beside a place adds to its row: whose troops have the bridges, and that the railway is torn up. */
+  const besideWords = (i: number): string => {
+    const out: string[] = [], hb = besideOf.get(i) ?? [];
+    const rivers = (re: RegExp, at: number): string[] => [...new Set(hb.map((h) => re.exec(h.text)?.[at]).filter((x): x is string => !!x))];
+    const taken = rivers(BRIDGES_TAKEN, 2), blown = rivers(BRIDGES_BLOWN, 1), captor = hb.find((h) => BRIDGES_TAKEN.test(h.text))?.won;
+    if (taken.length) out.push(`${mine(captor) ? 'Your' : captor && g.nations[captor] ? g.nations[captor].adj : 'Enemy'} troops took the ${listOf(taken)} bridges intact.`);
+    if (blown.length) out.push(`The ${listOf(blown)} bridges were blown first.`);
+    if (hb.some((h) => RAILS_TORN.test(h.text))) out.push('The railway there was torn up first.');
+    return out.join(' ');
+  };
+  // His cabinet's yes (annexasks.ts): the news of it is one line, "Our troops entered Estonia, Latvia and Lithuania.", and
+  // it was three rows, "The Latvian front WON: No battle was fought.". It is one row, in the words of his own order.
+  const marchedIn = new Set<number>();
+  for (const h of hs) {
+    if (h.kind !== 'event' || !mine(h.nat) || !h.text.startsWith(ANNEX_NEWS)) continue;
+    const what = first(h.text).slice(ANNEX_NEWS.length), ids: number[] = [];
+    for (const [nat, every] of Object.entries(wonFrom)) for (const i of every) if (what.indexOf(theName(g.nations[nat])) >= 0 || what.indexOf(g.regions[i].name) >= 0) ids.push(i);
+    if (!ids.length) continue;
+    for (const i of ids) marchedIn.add(i);
+    const row = blank();
+    row.arm = 'land'; row.sign = 'inf'; row.picture = 'troops'; row.kind = 'GROUND';
+    row.place = cap(what); row.tag = 'WON'; row.tone = 'good'; row.ours = me;
+    row.week = h.week; Object.assign(row, dated(h.turn));
+    row.figures = [{ n: String(ids.length), label: ids.length === 1 ? 'province' : 'provinces' }];
+    row.facts = row.figures;
+    row.line = 'Your troops marched in on your order to the cabinet. No shot was fired.';
+    row.head = `Your troops march into ${what}`;
+    row.region = [...ids].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b)[0];
+    used.add(h);
+    const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
+    ranked.push({ row, sub: GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN + moved, moved });
+  }
+  /** How a province changed hands with no battle of his: an enemy's by marching in, a country's he is at peace with by some other way. */
+  const howWent = (i: number, gain: boolean, nat: string): string => {
+    const back = (besideOf.get(i) ?? []).find((h) => TAKEN_BACK.test(h.text));
+    if (back) return `${first(back.text)}.`;
+    if (g.nations[nat]?.alive && !atWar(g, me, nat)) return gain ? 'It passed to you without a battle.' : `It passed to ${theName(g.nations[nat])} without a battle.`;
+    return gain ? 'Taken without a battle.' : stoodAt.has(i) ? 'Lost without a battle.' : 'Lost without a battle: no corps of yours stood there.';
+  };
+  const cityAt = (i: number): boolean => ['capital', 'city'].includes(townSize(g, g.regions[i]));
+  const sole = new Set<number>();
   for (const [gain, by] of [[true, wonFrom], [false, lostTo]] as const) {
     for (const [nat, every] of Object.entries(by)) {
-      // (A province a front's own row tells is not counted again under it.)
-      const ids = every.filter((i) => !inFront.has(i));
+      const other = g.nations[nat];
+      // (Of the provinces a front's own row tells, only one with news of its own or that a campaign asks for has a row beside it.)
+      const alone = every.filter((i) => !marchedIn.has(i) && !sole.has(i) && (besideOf.has(i) || !!goalWords(g.regions[i]) || (!inFront.has(i) && cityAt(i))));
+      for (let k = 0; k <= alone.length; k++) {
+        // (A province alone in its count, once those have their rows, is told as they are: its name says more than its front's.)
+        const rest = k < alone.length ? [] : every.filter((j) => !marchedIn.has(j) && !inFront.has(j) && !sole.has(j));
+        const i = k < alone.length ? alone[k] : rest.length === 1 ? rest[0] : -1;
+        if (i < 0 || sole.has(i)) continue;
+        sole.add(i);
+        const reg = g.regions[i], one = reg.name, city = cityAt(i);
+        // (Ground its people took back is one line of news for several places: those it names are in this row and its figure.)
+        const back = (besideOf.get(i) ?? []).find((h) => TAKEN_BACK.test(h.text));
+        const others = back ? every.filter((j) => j !== i && !sole.has(j) && !besideOf.has(j) && back.text.slice(0, back.text.indexOf(':')).indexOf(g.regions[j].name) >= 0) : [];
+        for (const j of others) sole.add(j);
+        const n = 1 + others.length;
+        const row = blank();
+        row.arm = 'land'; row.sign = 'inf'; row.picture = city ? 'town' : 'troops';
+        label(row, one, theAt(one));
+        row.tag = gain ? 'WON' : 'LOST'; row.tone = gain ? 'good' : 'bad';
+        row.ours = me; row.theirs = other ? nat : null;
+        if (other) row.join = { word: gain ? 'from' : 'to', name: theName(other) };
+        row.line = [howWent(i, gain, nat), besideWords(i), others.length ? '' : worthOf(reg, !gain)].filter(Boolean).join(' ');
+        row.figures = [{ n: String(n), label: n === 1 ? 'province' : 'provinces' }];
+        row.facts = row.figures;
+        row.region = i;
+        row.kind = 'GROUND';
+        // (The campaign playtest of 24 December 2026, find 2a: a count of provinces may lead the month, and over the
+        // picture "1 province lost to Italy" named no place. One province is named: "Sidi Barrani is lost to Italy".)
+        row.head = gain ? `${theAt(one)} ${be(one)} occupied` : `${theAt(one)} ${be(one)} lost${other ? ` to ${theName(other)}` : ''}`;
+        const told = besideOf.get(i)?.[0];
+        if (told) { row.week = told.week; Object.assign(row, dated(told.turn)); }
+        const moved = [i, ...others].reduce((sum, j) => sum + outcomeMen(j), 0);
+        // (Ruling 64: cities lost, then cities won, then provinces. A city stands among the fights by its weight.)
+        ranked.push({ row, sub: city ? GROUND_FIGHTING : GROUND_PROVINCES, weight: n * PROVINCE_MEN + moved, moved });
+      }
+    }
+  }
+  for (const [gain, by] of [[true, wonFrom], [false, lostTo]] as const) {
+    for (const [nat, every] of Object.entries(by)) {
+      // (A province a front's own row tells, or that has a row of its own, is not counted again under it.)
+      const ids = every.filter((i) => !inFront.has(i) && !sole.has(i) && !marchedIn.has(i));
       if (!ids.length) continue;
       const other = g.nations[nat];
       const best = [...ids].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b)[0];
@@ -1020,20 +1135,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.arm = 'land';
       row.sign = 'inf';
       row.picture = 'troops';
-      if (ids.length === 1) label(row, g.regions[ids[0]].name, theAt(g.regions[ids[0]].name)); else row.place = `The ${other?.adj ?? 'open'} front`;
+      row.place = `The ${other?.adj ?? 'open'} front`;
       row.tag = gain ? 'WON' : 'LOST'; row.tone = gain ? 'good' : 'bad';
       row.ours = me; row.theirs = other ? nat : null;
-      // ("Lost without a battle." after LOST says lost twice: both ways the line is "No battle was fought.", and the count is the figure.)
-      row.line = 'No battle was fought.';
+      // (The Pacific playtest, J27: "The Chinese front LOST: No battle was fought." named no place. The count names its provinces, the largest first.)
+      const names = [...ids].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b).map((i) => theIn(g.regions[i].name));
+      row.line = `${other?.alive && !atWar(g, me, nat) ? 'Without a battle' : gain ? 'Taken without a battle' : 'Lost without a battle'}: ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : listOf(names)}.`;
       if (other) row.join = { word: gain ? 'from' : 'to', name: theName(other) };
       row.figures = [{ n: String(ids.length), label: ids.length === 1 ? 'province' : 'provinces' }];
       row.region = best;
       row.kind = 'GROUND';
       row.head = gain ? `${plural(ids.length, 'province')} occupied${other ? ` from ${theName(other)}` : ''}` : `${plural(ids.length, 'province')} lost${other ? ` to ${theName(other)}` : ''}`;
-      // (The campaign playtest of 24 December 2026, find 2a: a count of provinces may now lead the month, and over the
-      // picture "1 province lost to Italy" named no place. One province is named: "Sidi Barrani is lost to Italy".)
-      if (ids.length === 1) { const one = g.regions[ids[0]].name; row.head = gain ? `${theAt(one)} ${be(one)} occupied` : `${theAt(one)} ${be(one)} lost${other ? ` to ${theName(other)}` : ''}`; }
-      row.follows = ids.length > 1 ? `The largest is ${g.regions[best].name}.` : '';
+      row.follows = `The largest is ${g.regions[best].name}.`;
       row.facts = row.figures;
       // (What the month came to, OUTCOME_MEN: the provinces are his now, or the enemy's, though nobody fought for them.)
       const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
@@ -1224,6 +1337,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const story = h.arm === 'land' && h.region !== undefined ? newsOf.get(h.region) : undefined;
     const own = !!story && story.h === h;
     if (story && !own && story.all.indexOf(h) >= 0) { used.add(h); continue; }
+    // (J5: and the news of its bridges and its railway is in that row, or in the row of a province nobody fought him for.)
+    if (h.arm === 'land' && h.region !== undefined && (besideOf.get(h.region)?.indexOf(h) ?? -1) >= 0) { used.add(h); continue; }
     const good = side(h.won) || (h.won === undefined && foe(h.lost)), bad = !good && (side(h.lost) || (h.lost === undefined && foe(h.won)));
     const bridges = /\bbridges?\b/.test(h.text);
     // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
@@ -1253,7 +1368,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const blocked = bridges && /\bblow\b/.test(h.text) && !mine(h.nat);
     row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
     row.tone = blocked ? 'warn' : good ? 'good' : bad && !slipped ? 'bad' : 'plain';
-    const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && x !== me && !!g.nations[x]);
+    // (The Pacific playtest's America war: "Australian troops land at Palawan from the sea", "United States against Australia". A friend is not the other side.)
+    const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && !side(x) && !!g.nations[x]);
     row.ours = me; row.theirs = other ?? null;
     const said = first(seaAt ? h.text.replace(seaAt.said, '') : where ? h.text.replace(where[0], '') : h.text);
     const river = bridges ? /bridges over (the [A-Z][A-Za-z' -]*?)(?= at | between | as | before |[.,]|$)/.exec(h.text) : null;
@@ -1282,11 +1398,24 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.facts = row.figures;
     }
     // (And in its sentence, what came before: the siege it ended, the landing that began it, the siege a landing laid.)
+    // (The Pacific playtest, J45: one unopposed landing at Davao was four rows, the last step first. The rules write its
+    // lines from the inside out, the gates before the landing, so the steps are put in the order they were taken.)
     if (own && story!.kinds.length > 1) {
-      const also = (k: number): boolean => story!.kind !== k && story!.kinds.indexOf(k) >= 0;
-      if (story!.kind < NEWS_LANDING && also(NEWS_SIEGE_LAID) && /^[A-Z]/.test(row.line) && story!.kind === 1) row.line = `Besieged this month, ${row.line}`;
-      else if (story!.kind < NEWS_LANDING && also(NEWS_LANDING)) row.line = `${row.line} The troops came from the sea.`;
-      else if (story!.kind === NEWS_LANDING && also(NEWS_SIEGE_LAID)) row.line = `${row.line} The town is besieged.`;
+      const step = (k: number): boolean => story!.kinds.indexOf(k) >= 0;
+      if (step(NEWS_LANDING) || step(NEWS_AIRBORNE)) {
+        const who = story!.all.find((x, k) => story!.kinds[k] === NEWS_LANDING || story!.kinds[k] === NEWS_AIRBORNE)!, adj = who.nat && g.nations[who.nat] ? g.nations[who.nat].adj : 'Enemy';
+        const came = step(NEWS_LANDING) ? 'landed from the sea' : 'came down from the air', ring = step(NEWS_SIEGE_LAID) ? ' and closed round the town' : '';
+        const fell = story!.kind === 0 ? 'was starved out' : step(NEWS_GATES) ? 'opened its gates without a fight' : '';
+        row.line = `${mine(who.nat) ? 'Your' : adj} troops ${came}${ring}${fell ? (ring ? `, which ${fell}` : `, and the town ${fell}`) : ring ? '' : ' and took it'}.`;
+        if (good || bad) row.head = good ? `${row.place} ${be(bare)} taken ${step(NEWS_LANDING) ? 'from the sea' : 'from the air'}` : `${row.place} ${be(bare)} lost to a landing ${step(NEWS_LANDING) ? 'from the sea' : 'from the air'}`;
+      }
+      else if (story!.kind === NEWS_GATES && step(NEWS_SIEGE_LAID)) row.line = `Besieged this month, ${row.line}`;
+    }
+    // (And what the news of its bridges and its railway adds, and what the place was worth to him.)
+    if (own && movedOf(h.region!)) {
+      const more = besideWords(h.region!), worth = worthOf(g.regions[h.region!], movedOf(h.region!) < 0);
+      if (more) row.line = `${row.line} ${more}`;
+      if (worth) row.follows = `${row.line} ${worth}`;
     }
     if (raised && !fought.has(h.region!)) {
       raisedAt.add(h.region!);

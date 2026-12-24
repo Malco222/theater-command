@@ -125,8 +125,9 @@ describe('the order of the rows (ruling 64)', () => {
     // A land battle carries two figures, ours first; the front's row carries its count.
     expect(rows[2].figures).toEqual([{ n: '9,000', label: 'lost' }, { n: '20,000', label: 'theirs' }]);
     expect(rows[3].figures).toEqual([{ n: '2', label: 'provinces' }]);
-    // (Version 84.2.6: "WON from ..." and the count as the figure; the line is "No battle was fought.")
-    expect(rows[3].line).toBe('No battle was fought.');
+    // (Version 84.2.6: "WON from ..." and the count as the figure. The Pacific playtest of 24 December 2026, J27: the line,
+    // "No battle was fought.", named no place; it names the provinces, cut here to the room of the browser's row.)
+    expect(rows[3].line).toMatch(/^Taken without a battle: .+/);
     expect(rows[3].figures[0].n).toBe('2');
     // Each battle row opens its battle report, and shows its place on the map.
     expect(rows[2].report).toEqual({ type: 'land', id: g.reports[g.reports.length - 3].id });
