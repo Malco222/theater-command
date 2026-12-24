@@ -20,7 +20,7 @@ import { stationed } from './far';
 import type { Game, Region } from './types';
 import { damageOf } from './citydamage';
 import { allied, atWar, placeName, theName } from './game';
-import { BUDGET, budgeted, colonyPurse, farColony, farShare, landFactor, landShare, provinceYield } from './economy';
+import { BUDGET, budgeted, colonyPurse, courtOf, farColony, farShare, landFactor, landShare, provinceYield } from './economy';
 import { workLevel, yardLevel } from './arsenal';
 import { railsAt, workingFactories } from './rails';
 import { fieldOverseas, fieldYield, resRules } from './resources';
@@ -135,7 +135,7 @@ export function worthOf(g: Game, r: Region): number {
   const k = colonyPurse(r) ? BUDGET.overseas : 1;
   const far = farColony(r) ? BUDGET.farColony : null;
   const seat = g.nations[r.owner];
-  const capital = r.cap && seat && seat.capital === r.id ? BUDGET.capital : 0;
+  const capital = r.cap && seat && seat.capital === r.id ? courtOf(g, r.owner) : 0;
   // Ruling 214: a smaller power's land and harbours pay by its worth, and the town shows what it truly pays: never
   // nothing where it pays something.
   // (One cut, not two: where the far colony's tenth is taken, the factor is not. Ruling 234(e)3; economy.ts.)

@@ -54,7 +54,7 @@ import { setTeamFire, teamFireOn } from '../../../src/campaign/teamfire';
 import { DEFENCE, allied, atWar, bloc, byLorry, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, storesEnd, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
-import { ARSENAL as arsenalBook, NO_MEN, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
+import { ARSENAL as arsenalBook, NO_MEN, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
 import { TECH as TECH_TREE, hasTech, idleSpyTeams, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
@@ -94,7 +94,7 @@ import {
   engineerJobs, orderBlowBridges, orderCutRailway, orderEngineers, orderStopWork, whyNotBlowBridges, whyNotCutRailway,
 } from '../../../src/campaign/turn';
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
-import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield } from '../../../src/campaign/economy';
+import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
@@ -243,7 +243,9 @@ import { bargainRules, heldOf, rowById, rowsOf as bargainRows, setBargains, setS
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
-import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
+import { quick, quickTurns } from '../../../src/campaign/quickbuild';
+import { corpsTurns, lineFree } from '../../../src/campaign/lines';
+import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
   CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
   vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
@@ -1265,6 +1267,8 @@ function drawView(step = false) {
     fleetWhy: fleetWhyOn(s),
     // (Release 2, teams.ts) Whether machine-gun and mortar brigades can be raised in this war (every power's, the computer's too).
     supportTeams: teamsOn(s),
+    // (Release 2, quickbuild.ts) Quick building: units in one to three turns, several at once in a big city, a factory for every country.
+    quickBuild: quick(s),
     // (Release 2, arrivalwaits.ts) Whether a dated arrival formed from corps in the field waits while they are at the front.
     fromWait: fromWaitOn(s),
     // (Release 2, rearguard.ts) Whether the player can order a small corps to hold as a rearguard.
@@ -5879,7 +5883,8 @@ function province(id: number) {
         const price = o?.cost ?? spec.cost;
         const here = !!o && o.at === id;
         const need = needsOf(s, kind);
-        const short = r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} it needs` : `${r.name} is too steep for tanks to form up`;
+        // (Release 2, lines.ts, behind the switch 'Quick building': a town whose lines are all at work.)
+        const short = r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} it needs` : quick(s) && me && !lineFree(s, me, kind, r) ? `${r.name} is busy with another unit` : `${r.name} is too steep for tanks to form up`;
         const why = !up ? 'It is not your month.'
           : !o ? 'It cannot be ordered now.'
             : o.poor && n ? `Needs ${shown(price).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.`
@@ -5890,7 +5895,7 @@ function province(id: number) {
         const vt = vetCadresOn(s) && me ? vetTerms(s, me, kind, id) : null;
         const vetNo = vetCadresOn(s) && me ? whyNoVet(s, me, kind) : null;
         return {
-          kind, label: spec.label, divs: spec.divs, cost: shown(price), months: spec.months, blurb: spec.blurb,
+          kind, label: spec.label, divs: spec.divs, cost: shown(price), months: (here ? o?.months : undefined) ?? specOf(s, kind)?.months ?? spec.months, blurb: spec.blurb,
           // What the new corps will cost to keep each month once it has arrived (nothing in the scenarios).
           keep: budgeted(s) ? shown(corpsUpkeep(kind, spec.divs, 1)) : 0,
           ok: up && !!o && !o.why && here,
@@ -5916,7 +5921,7 @@ function province(id: number) {
               const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) ? o.why : null;
               return {
                 // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
-                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: own ? spec.months : t?.months ?? spec.months,
+                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: corpsTurns(s, kind, id, own ? specOf(s, kind)?.months ?? spec.months : t?.months ?? spec.months),
                 keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                 // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
                 ok: own ? up && !!o && !o.why && here : up && !!o && !arms && here && !no,
@@ -5931,7 +5936,7 @@ function province(id: number) {
     // Fortifications: the next level, if there is one.
     // (fortCost is null off home ground, save a conquered town that has settled: release 2, buildings.ts.)
     fort: cost !== null ? {
-      level: level + 1, cost: shown(cost), months: PRODUCTION.fort.months,
+      level: level + 1, cost: shown(cost), months: quickTurns(s, 'fort', PRODUCTION.fort.months),
       ok: up && !!n && n.pp >= cost,
       why: !up ? 'It is not your month.' : n && n.pp < cost ? `Needs ${shown(cost).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.` : '',
     } : null,
@@ -9181,7 +9186,7 @@ function abroadPage(s: Game): Page | null {
     sections.push({
       heading: 'ARMS FROM ABROAD',
       text: sellers.length
-        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${SURPLUS.months.ftr} months (fighters) or ${SURPLUS.months.arm} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
+        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${surplusMonths(s, 'ftr')} months (fighters) or ${surplusMonths(s, 'arm')} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
         : 'No great power sells from its old stocks now: every one is at war, or stands with your enemies.',
       rows,
     });
@@ -11338,6 +11343,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Machine gun and mortar brigades are off: no new ones can be raised. Brigades already raised stay with their armies.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'quickbuildrule') {
+    // (Release 2, quickbuild.ts) Quick building, switched by the player in any month. What is on order keeps the month it
+    // was given; what was built, and the first factory a small country got, stay.
+    setQuick(s, part[1] === 'on');
+    ok = true;
+    note = quick(s)
+      ? 'Quick building is on: every unit takes one to three turns, and battleships and carriers six. Each factory builds one thing at a time, so big cities build several at once. Every country has a factory and can build more.'
+      : 'Quick building is off: orders take their old, longer times from now on. What is already on order arrives as promised.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fromwaitrule') {
     // (Release 2, arrivalwaits.ts) Arrivals wait while their corps are at the front, switched by the player in any month
     // of a grand campaign. Off, a row waiting this month forms next month wherever its corps stand.
@@ -11662,7 +11677,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, surplus.ts; Brian 8 December 2026 23:03Z) Surplus arms, switched in any month.
     ok = setSurplus(s, part[1] === 'on') === (part[1] === 'on');
     note = surplusOn(s)
-      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
+      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${surplusMonths(s, 'ftr') === surplusMonths(s, 'arm') ? '' : `${surplusMonths(s, 'ftr')} to `}${surplusMonths(s, 'arm')} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
       : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
     return { ok, note, fly, flies, open, view: view() };
   }
@@ -11817,7 +11832,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const nat = s.human;
     const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderSurplus(s, nat, part[2], part[3] as SurplusKind);
     ok = why === null;
-    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
+    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${surplusMonths(s, 'ftr')} months` : `a corps of tanks arrives in ${surplusMonths(s, 'arm')} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'bargainsrule') {
@@ -13494,6 +13509,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).fleetWhy = (on: boolean) => { const s = game(); setFleetWhy(s, !!on); return { on: fleetWhyOn(s) }; };
 // (Release 2, teams.ts) Machine-gun and mortar brigades: TC.supportTeams(on) at any time; the options page uses act('teamsrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).supportTeams = (on: boolean) => { const s = game(); setTeams(s, !!on); return { on: teamsOn(s) }; };
+// (Release 2, quickbuild.ts) Quick building: TC.quickBuild(on) at any time; the options page uses act('quickbuildrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).quickBuild = (on: boolean) => { const s = game(); setQuick(s, !!on); return { on: quick(s) }; };
 // (Release 2, teamfire.ts) Every infantry force's own teams on the battle card: TC.teamFire(on). The 3D game tells it as its
 // Battle rules card stands (the rows `teams`, `facing` and `stand` all on) when a war opens, when one is read in and when a row is
 // clicked (FCampaignSession::SyncBattleRules), so the card prices the teams exactly when the field brings them. Its own key,
@@ -13569,6 +13586,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   beatreachrule: (s) => { setBeatReach(s, true); return beatReachOn(s); },
   fleetwhyrule: (s) => { setFleetWhy(s, true); return fleetWhyOn(s); },
   teamsrule: (s) => { setTeams(s, true); return teamsOn(s); },
+  quickbuildrule: (s) => { setQuick(s, true); return quick(s); },
   settledtownsrule: (s) => { setSettledTowns(s, true); return settledTownsOn(s); },
   // (Release 2, battle/sea/ticket.ts ownWaterOn: the owner's ask of 25 November 2026, friendly ships no longer pass
   // right in front of torpedoes. Fleet actions fought live only, switched in any month, so an older war takes it too;

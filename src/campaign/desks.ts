@@ -81,7 +81,7 @@ function fromPurse(g: Game, nat: string, run: () => void): number {
 function research(g: Game, nat: string): string | null {
   const begun = staffTeams(g, nat);
   if (!begun.length) return null;
-  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn)))})`; });
+  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn, g)))})`; });
   return `put ${begun.length === 1 ? 'a research team' : `${begun.length} research teams`} to work on ${listAnd(names)}.`;
 }
 

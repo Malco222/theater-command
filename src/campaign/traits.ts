@@ -9,10 +9,12 @@ import { allied, atWar, headline, worksFor } from './game';
 import { homeShare, levyMen, menLeft, menWords, poolAtStart } from './manpower';
 import { farShare, provinceYield } from './economy';
 import type { LedgerLine } from './economy';
-import { techTraits } from './tech';
+import { hasTech, techById, techTraits } from './tech';
 import { beyondEurope } from './world';
 import type { Corps, Game, Kind, Region, Terrain } from './types';
 import { KIND, MEN_PER_DIV } from './types';
+import { noScript } from './noscript';
+import { QUICK, quick } from './quickbuild';
 
 /** When a trait counts in a battle. Everything listed must hold. */
 export interface When {
@@ -269,11 +271,22 @@ export function eliteCount(g: Game, nat: string): number {
   return k;
 }
 
+/** (Release 2, quickbuild.ts, behind its switch) The research a nation's own heavy tanks still wait on, in place of the year history raised them; null where nothing is missing. */
+export function eliteGate(g: Game, nat: string): { why: string; tech: string } | null {
+  const u = eliteOf(nat), t = techById(QUICK.heavy.tech);
+  if (!quick(g) || u?.kind !== 'arm' || !t || hasTech(g, nat, t.id)) return null;
+  return { why: `Needs the technology ${t.name}. Open Research to begin it.`, tech: t.id };
+}
+
 /** Why this nation cannot order its special formation now, apart from money and a place to raise it; null when it can. */
 export function whyNoElite(g: Game, nat: string): string | null {
   const u = eliteOf(nat);
   if (!traitRules(g) || !u) return 'This nation has no special formation.';
-  if (u.from !== undefined && sceneOf(g).year < u.from) return `Not before ${u.from}.`;
+  // (Release 2: with Quick building a country's heavy tanks wait on its own research, eliteGate, and at Anything goes with
+  // no script no formation waits on a year.)
+  const no = eliteGate(g, nat);
+  if (no) return no.why;
+  if (u.from !== undefined && sceneOf(g).year < u.from && !noScript(g) && !(quick(g) && u.kind === 'arm')) return `Not before ${u.from}.`;
   if (eliteCount(g, nat) >= u.most) return `The nation can keep ${u.most} of these at once, in the field and on order.`;
   return null;
 }

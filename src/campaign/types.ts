@@ -479,6 +479,8 @@ export interface Build {
   vetXp?: number;
   vetMen?: number;
   vetLost?: [number, number];
+  /** (Release 2, lines.ts, behind the switch 'Quick building') The city whose factory line, drill ground or slip it holds until it is handed over. */
+  line?: number;
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;

@@ -10,6 +10,7 @@ import { byHand } from './depth';
 import data from '../../data/campaign/buildings.json';
 import budgetData from '../../data/campaign/budget.json';
 import { townName, townSize, type TownSize } from './towns';
+import { quickTurns } from './quickbuild';
 import type { Build, Corps, Game, Nation, Region, Terrain } from './types';
 import { keepOf, lastHit } from './citydamage';
 import commandersData from '../../data/campaign/commanders.json';
@@ -186,6 +187,8 @@ export function civicPrice(g: Game, l: CivicLine, region: number, level: number)
   if (r && governorOf(g, r) === 'builder') months = Math.max(1, Math.round(months * CIVIC.governors.builder.time));
   // (Rail towns: materials by train make it cheaper, and sooner at a junction; a cut line makes it slower.)
   ({ cost, months } = railTerms(g, region, cost, months));
+  // (Release 2, quickbuild.ts, behind its switch: no building takes more than three turns.)
+  months = quickTurns(g, 'civic', months);
   return { cost, months, repair };
 }
 
