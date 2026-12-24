@@ -1163,6 +1163,14 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	Body = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), TEXT("Body"))); // (not still: its wake's sections are shown and hidden as it marches)
 	Body->SetupAttachment(Root);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (TheaterSpeed::PieceShade())
+	{
+		// (Speed, 24 December 2026: tc.Speed.PieceShade.) A model made again throws the shadow the table last gave this
+		// piece, as its camp and a fleet's own ships do. Left to itself a new body throws one, and SetShadows, asked
+		// for what the piece already remembers, changes nothing: so every piece made again away from the eye went on
+		// throwing a shadow from any height, its whole model drawn into the shadow maps every frame.
+		Body->SetCastShadow(bCastsShadows);
+	}
 	Body->RegisterComponent();
 	if (!bGlimpsed) // (ruling 154: an army he only glimpses has no base and no pieces)
 	{

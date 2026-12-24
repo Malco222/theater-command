@@ -175,6 +175,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStillShade(
 		TEXT("tc.Speed.StillShade"), 1,
 		TEXT("1 tells Unreal that a still model's shape cannot change while it stands (the campaign map's ground, towns, works, camps and flags), so that the shadows under it are drawn once and kept; 0 has every shadow under every still model drawn again every frame, as before. A model whose paint moves its points or cuts its shape out is left as before. A change is seen at once. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarPieceShade(
+		TEXT("tc.Speed.PieceShade"), 1,
+		TEXT("1 gives an army's or a fleet's model on the campaign map, when it is made again, the shadow the map last gave the piece (none from far off, none away from where the eye looks); 0 has every model made again throw a shadow from any height until the eye has been close to the piece and left it, as before. A piece the eye has just been close to is the same either way."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -835,6 +838,11 @@ namespace TheaterSpeed
 	{
 		// (read where a mesh's proxy is made, which may be off the game thread)
 		return CVarStillShade.GetValueOnAnyThread() != 0;
+	}
+
+	bool PieceShade()
+	{
+		return CVarPieceShade.GetValueOnGameThread() != 0;
 	}
 
 	float SidesFade()
