@@ -15,6 +15,7 @@
 // doorway the 3D game plays by. Display only: the card reads the game and changes nothing in it.
 import { describe, expect, it } from 'vitest';
 import { atWar, createGame, declareWar } from '../src/campaign/game';
+import { DIARY, diaryEntry } from '../src/campaign/diary';
 import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -350,6 +351,46 @@ describe('honours: three rows, and the rest one row that counts them', () => {
     const g = game(), mark = monthMark(g, ME);
     earn(g, 4);
     expect(monthCard(g, mark, ME, { whole: true }).rows.filter((r) => r.cls === 5).map((r) => r.line)).toEqual([1, 2, 3, 4].map((i) => `The Iron Cross for ${i} Corps.`));
+  });
+});
+
+describe('"Quiet on every front" only when nothing of his was fought (the war diary)', () => {
+  const WIDE = DIARY.quiet.find((q) => q.includes('every front'))!;
+  /** A war Germany plays, at the opening of a month whose quiet line is the one given (or is not). */
+  function quietMonth(wide: boolean): Game {
+    for (let turn = 3; turn < 200; turn++) {
+      const g = game();
+      g.human = ME;
+      g.turn = turn;
+      const said = diaryEntry(g)!;
+      if (DIARY.quiet.some((q) => said.endsWith(q)) && said.endsWith(WIDE) === wide) return g;
+    }
+    throw new Error('no such month');
+  }
+
+  it('a month with a fleet action of his takes another quiet line; a month without one keeps it', () => {
+    const g = quietMonth(true);
+    expect(diaryEntry(g)).toMatch(/Quiet on every front\. The men cleaned their rifles and wrote home\.$/);
+    sea(g, { turn: g.turn - 1, attNat: ME, defNat: 'UK', att: [fleet(ME, 'Baltic Fleet', { ca: 2 })], def: [fleet('UK', 'Home Fleet', { dd: 4 }, { dd: 1 })] });
+    const said = diaryEntry(g)!;
+    expect(said).not.toContain('every front');
+    expect(DIARY.quiet.some((q) => said.endsWith(q))).toBe(true);
+  });
+
+  it('a raid on his ground does the same, and a fight of somebody else does not', () => {
+    const g = quietMonth(true);
+    g.airReports.push({ id: 1, turn: g.turn - 1, mission: 'bomb', region: g.nations[ME].capital, zone: -1, place: 'Berlin', attNat: 'UK', defNat: ME, att: [], def: [], lines: [], odds: 1, level: 'win', won: true, sky: false, hold: 0, result: '' } as unknown as Game['airReports'][number]);
+    expect(diaryEntry(g)).not.toContain('every front');
+    const h = quietMonth(true);
+    sea(h, { turn: h.turn - 1, attNat: 'UK', defNat: 'ITA', att: [fleet('UK', 'Mediterranean Fleet', { ca: 2 })], def: [fleet('ITA', 'Regia Marina', { dd: 4 }, { dd: 1 })] });
+    expect(diaryEntry(h)).toContain('Quiet on every front');
+  });
+
+  it('every other quiet month reads as it did', () => {
+    const g = quietMonth(false);
+    const was = diaryEntry(g);
+    sea(g, { turn: g.turn - 1, attNat: ME, defNat: 'UK', att: [fleet(ME, 'Baltic Fleet', { ca: 2 })], def: [fleet('UK', 'Home Fleet', { dd: 4 }, { dd: 1 })] });
+    expect(diaryEntry(g)).toBe(was);
   });
 });
 
