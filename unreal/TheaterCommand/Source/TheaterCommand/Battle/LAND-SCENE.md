@@ -27,6 +27,8 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `LandWeather.h/.cpp` | Rain and snow seen falling (release 2, `-TheaterLandFalling`): what falls over a battle and how hard, from the campaign's weather word and the day's sky (no new draw), and the day's changes for it (haze, light, wet ground, sheen, rain heard). Plain C++; numbers in `Content/Effects/land-weather.json`. |
 | `LandBattleWeather.cpp` | `ALandBattle`'s side of it: reads the switches and the recording's sky, lays the wet inks and the rain bed, makes and ticks the drops. |
 | `LandDome.h/.cpp` | The film sky (release 2, the row `filmsky`): which of the four drawn skies a day gets, the dome it hangs on and the light on it. Engine-free; `Tools/film_sky/make.sh check`. |
+| `LandTrench.h/.cpp` | The trenches of a dug-in line (release 2, the row `trenches`): where they run, their height at any point, their mesh, their timber and sandbags, and the places in them for men. Engine-free; `LAND_FIELD_TRIAL=trenches Tools/land_field`. |
+| `LandMenTrench.h/.cpp`, `LandMenPose.h` | The two poses at a trench's front wall, made in every soldier file as it is read. Engine-free; `Tools/land_trench_men/run.sh`. |
 | `../Effects/WeatherFall.h/.cpp`, `WeatherFallCore.h/.cpp`, `WeatherFallChip.inl` | The falling drops: one mesh per layer round the eye, made once, every drop placed on the graphics card each frame by `M_LandFall` (`Tools/build_content.py`, `build_land_fall`), whose arithmetic is `WeatherFallChip.inl`, shared word for word with the cloud test. |
 | `../../../Tools/land_weather/` | The cloud test of what falls (the pick, the recipe file, each layer's drops, wind, fades, counts in a picture), built with both compilers' strict flags; `weather_fall_picture` lays the drops over `Tools/land_field`'s pictures (`LAND_FIELD_FALL=rain,0.8`). |
 | `LandBattleState.h` | The plain state above, kept out of the actor's header so the standard library never meets Unreal's header tool. |
@@ -490,6 +492,30 @@ hangs a painted sky behind its set; so does this.
 - `-TheaterLandFilmSky=sun,sky,haze,depth,turn` tries other lights (1, 1, 0.4, 1.5, 1): too white, `0.8`; flat and
   grey, a depth of 1.8; `-TheaterLandFilmSkyPicture=Fair` (Towers, Low, Deck) another picture; `-TheaterLandWeather=`
   another day.
+
+### Trenches (release 2, the row `trenches`)
+
+Where a block stands dug in, the ground is dug. Before, that was a brown patch with the men kneeling on it.
+
+- `LandTrench::Works` plans them when the field is laid (`LandField::Ground::Begin`): along each stretch of field works a
+  zigzag fire trench, crawl trenches back to a second line, rifle pits, and machine gun posts out before the line, clear of
+  hedges, lanes, houses, trees and water. None in the desert or on Mediterranean rock (stone sangars there, as before), in
+  a city, or in a battle played from a recording (`bNoTrenches`: its men know none).
+- `Rise(X, Y)` is the one height for all: the bank up to 0.3 m over the ground, the floor 1.05 m under it. The tiles' near
+  meshes are cut open there and given walls and floor, so nothing more is drawn a frame; the far meshes keep a brown strip.
+  `LandCrater::Field::Trench` gives it to the men's feet, the wires and the tracks; a shell in a trench digs no bowl.
+- Every machine gun post, and the fire trench every 15 to 24 m, has an opening through the bank for a gun (`Nests`), with
+  sandbags on either side; the ground there is 1.07 m over the floor (`GunRest`).
+- `Slots()` are the places where a man can stand. `TrenchesForTheRules` hands them to the rules' drill (`TC.landHedges`,
+  `src/battle/land/digs.ts`): gunners take the openings, each with his loader, the rest the trench and the pits, the
+  headquarters the second line, each man for himself, till the block marches. Looks only: `tests/land-trenches.test.ts`
+  holds the fight the same to the byte.
+- A man whose cover is `trench` leans on the front wall to aim (`trench_fire`), a gunner stands with his gun's bipod on the
+  bank (`trench_gun`), both ducks under fire (the old `cower`); `LandMen::StandTo` makes the poses from the files' own
+  firing clips. The film camera looks over his helmet (`InTrench` in LandEye.cpp).
+- The walls' grain runs along them (`Faces` 1 on the ground's paint). `TC_REBUILD=M_LandSurface,M_LandFields`.
+- The log: `Land battle: trenches dug (...): N runs, N places for men`, `men stand to at a trench's wall (16 of 16
+  soldier files)`, `N places in the trenches handed to the rules, N of them for machine guns`.
 
 ### The clouds' shadows
 

@@ -4171,16 +4171,19 @@ FReply SLandBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerE
 		if (FLandBattleState* S = Battle->EditState())
 		{
 			LandGeneralEye::Input& In = S->GeneralIn;
-			if (bSliding && Size.X > 0.0 && Size.Y > 0.0 && Event.IsAltDown())
+			// (the pointer goes by the screen's own dots, two to each of this widget's on a Retina screen: its slide is a
+			// share of the window in the same dots, or the ground would run off from under it)
+			const FVector2D Dots = Geometry.GetAbsoluteSize();
+			if (bSliding && Dots.X > 0.0 && Dots.Y > 0.0 && Event.IsAltDown())
 			{
 				// (the middle drag with Alt (Option) tilts and turns the view, as the trackpad's slide does)
-				In.Tilt -= Event.GetCursorDelta().Y / Size.Y * 120.0;
-				In.Turn -= Event.GetCursorDelta().X / Size.X * 180.0;
+				In.Tilt -= Event.GetCursorDelta().Y / Dots.Y * 120.0;
+				In.Turn -= Event.GetCursorDelta().X / Dots.X * 180.0;
 			}
-			else if (bSliding && Size.X > 0.0 && Size.Y > 0.0)
+			else if (bSliding && Dots.X > 0.0 && Dots.Y > 0.0)
 			{
-				In.SlideRight -= Event.GetCursorDelta().X / Size.X;
-				In.SlideAhead += Event.GetCursorDelta().Y / Size.Y;
+				In.SlideRight -= Event.GetCursorDelta().X / Dots.X;
+				In.SlideAhead += Event.GetCursorDelta().Y / Dots.Y;
 			}
 			// (the pointer at the very edge of the screen moves the view that way; not while he drags a box or a unit, nor
 			// while he holds the map of the field)

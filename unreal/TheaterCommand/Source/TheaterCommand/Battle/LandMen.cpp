@@ -3685,11 +3685,15 @@ namespace LandMen
 		// ---------------------------------------------------------------------------------------------------------
 		// Poses of the rules, drawn.
 		// ---------------------------------------------------------------------------------------------------------
-		/** The rules' cover a kneeling man fires over (drill.ts CoverKind): fieldworks, a wall or a window, a tree, a rock, a wreck. */
+		/** The rules' cover a kneeling man fires over (drill.ts CoverKind): fieldworks, a trench's wall, a wall or a window, a
+		 * tree, a rock, a wreck. */
 		static bool LowCover(const std::string& Cover)
 		{
-			return Cover == "works" || Cover == "building" || Cover == "woods" || Cover == "rock" || Cover == "wreck";
+			return Cover == "works" || Cover == "trench" || Cover == "building" || Cover == "woods" || Cover == "rock" || Cover == "wreck";
 		}
+		/** Whether a clip is one of a man at a trench's front wall (LandMenTrench.h), and whether a gun fires from her bipod in it. */
+		static bool AtWall(const std::string& Clip) { return Clip == "trench_fire" || Clip == "trench_gun"; }
+		static bool OnBipod(const std::string& Clip) { return Clip == "lmg_burst" || Clip == "trench_gun"; }
 
 		Stance StanceOf(const Soldier& S, const std::string& Role, const std::string& Pose, bool bMoving, int Serves = 0, const std::string& Cover = std::string()) const
 		{
@@ -3724,6 +3728,17 @@ namespace LandMen
 				Stance AtHer = StanceOf(S, Role, "deployed", bMoving, Serves, Cover);
 				AtHer.Pose = Pose;
 				return AtHer;
+			}
+			// In a trench (release 2's "trenches"; his file has the poses only with it on): up at its front wall, his rifle over
+			// the bank or his gun on her bipod on it, whichever way the rules have him fire; under fire he crouches down behind it
+			// (cower, below).
+			if (Cover == "trench" && !bMoving && Serves == 0 && (Pose == "wait" || Pose == "observe" || Pose == "fire_stand" || Pose == "fire_kneel" || Pose == "fire_prone" || Pose == "lmg_burst"))
+			{
+				Use(bGunner ? "trench_gun" : "trench_fire", Stance::Hold, Up);
+				St.bRifleDown = Pose == "observe";
+				St.bFiring = !St.bRifleDown;
+				if (St.Clip >= 0) return St;
+				St.bRifleDown = St.bFiring = false;
 			}
 			// A section's machine gunner halted (release 2; Brian, 25 November 16:06Z: "a soldier would never shoot this
 			// like a rifle position"): he is down behind his gun on her bipod, waiting as he fires (the rules have him
@@ -4319,11 +4334,12 @@ namespace LandMen
 				}
 				else
 				{
-					const char* ByClass = St.Cl == Prone ? "fire_prone" : St.Cl == Kneel ? "fire_kneel" : "fire_stand";
+					const std::string ByClass = St.Clip >= 0 && AtWall(S.Clips[static_cast<size_t>(St.Clip)].Name) ? S.Clips[static_cast<size_t>(St.Clip)].Name
+						: St.Cl == Prone ? "fire_prone" : St.Cl == Kneel ? "fire_kneel" : "fire_stand";
 					if (Sh.W == Weapon::Mg)
 					{
 						Sh.How = Shot::Burst;
-						Sh.ClipIx = S.ClipIndex(S.Weapon == "lmg" && St.Cl == Prone ? "lmg_burst" : ByClass);
+						Sh.ClipIx = S.ClipIndex(S.Weapon == "lmg" && St.Cl == Prone ? std::string("lmg_burst") : ByClass);
 					}
 					else
 					{
@@ -4402,7 +4418,7 @@ namespace LandMen
 			{
 				// Held on aim; each bullet kicks him back to the shot's own frame (the recoil) and he settles before the
 				// next. A gunner's lmg_burst plays itself (its shoulder shake).
-				if (C.Name == "lmg_burst") return static_cast<float>(std::min(Tau, static_cast<double>(C.Long)));
+				if (OnBipod(C.Name)) return static_cast<float>(std::min(Tau, static_cast<double>(C.Long)));
 				const double Since = (Now - Sh.T) * Life;
 				if (Since < 0.0) return 0.f;
 				const int B = static_cast<int>(std::floor(Since / 0.1));
@@ -4445,7 +4461,7 @@ namespace LandMen
 				{
 					if (C.T <= Now - M.Info.Delay + 1e-6) Cover = C.Cover;
 				}
-				if (Cover == "works" || Cover == "building" || Cover == "woods" || Cover == "rock" || Cover == "wreck" || Cover == "crater" || Cover == "crest")
+				if (LowCover(Cover) || Cover == "crater" || Cover == "crest")
 					St = "cover";
 			}
 			return St;
@@ -4958,7 +4974,7 @@ namespace LandMen
 				Ev.Fx = E.Fx;
 				Ev.Cue = E.Cue;
 				Ev.Army = M.Info.Army;
-				if (E.Fx == "muzzle_flash") Ev.Gun = C.Name == "lmg_burst" ? Weapon::Mg : Weapon::Rifle;
+				if (E.Fx == "muzzle_flash") Ev.Gun = OnBipod(C.Name) ? Weapon::Mg : Weapon::Rifle;
 				PointOf(M, E.Socket, E.Bone, E.Fx == "rifle_drop", Ev.At, Ev.Dir);
 				Out.push_back(Ev);
 			}
@@ -6091,7 +6107,7 @@ namespace LandMen
 					// (a gunner's waiting stance is by his cover too: lying in the open, kneeling behind something low)
 					// (and a man's under fire: flat in the open, crouched behind something)
 					const bool bByCover = S.Weapon == "lmg" || Cg.Pose == "cower";
-					if (O.bMoving == bMoving && O.Pose == Cg.Pose && (!bByCover || (LowCover(O.Cover) == LowCover(Cg.Cover) && (Cg.Pose != "cower" || (O.Cover == "rough") == (Cg.Cover == "rough"))))) Like = &O;
+					if (O.bMoving == bMoving && O.Pose == Cg.Pose && (O.Cover == "trench") == (Cg.Cover == "trench") && (!bByCover || (LowCover(O.Cover) == LowCover(Cg.Cover) && (Cg.Pose != "cower" || (O.Cover == "rough") == (Cg.Cover == "rough"))))) Like = &O;
 				}
 				Stance St = Like ? *Like : StanceOf(S, Tr.Role, Cg.Pose, bMoving, Mn.Serves, Cg.Cover);
 				St.T = Cg.T;

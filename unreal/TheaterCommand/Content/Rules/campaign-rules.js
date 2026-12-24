@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4a1a4ac5e 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 197669495 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -115530,6 +115530,92 @@
     }
   };
 
+  // ../../src/battle/land/digs.ts
+  var DIG_GUN = 8;
+  var COST = {
+    gun: [12, 60, Infinity, 20, 0],
+    rifle: [0, 22, Infinity, 3, 40],
+    staff: [14, 0, Infinity, 20, 60]
+  };
+  var BLIND = 45;
+  var HERS = 9;
+  var FAR2 = 45;
+  var WHIM = 5;
+  var Digs = class {
+    /** list: x, y, what it is in and which trench, of each, one after another; those off the field are left out. */
+    constructor(list10, w, h) {
+      __publicField(this, "slots", []);
+      /** Who has each, and the block he is of. */
+      __publicField(this, "has", []);
+      for (let i = 0; i + 3 < list10.length; i += 4) {
+        const x = list10[i], y = list10[i + 1], gun2 = list10[i + 2] >= DIG_GUN, what = list10[i + 2] - (gun2 ? DIG_GUN : 0), run = list10[i + 3];
+        if (!(x > 0 && y > 0 && x < w && y < h) || !(what >= 0 && what <= 4) || !Number.isFinite(run)) continue;
+        this.slots.push({ x, y, what, run, gun: gun2 });
+      }
+    }
+    get n() {
+      return this.slots.length;
+    }
+    /** A block's men give up their places. */
+    leave(id) {
+      for (let i = 0; i < this.has.length; i++) if (this.has[i]?.id === id) this.has[i] = void 0;
+    }
+    /**
+     * Shares the free places 'open' lets a block have out among its men, the guns first: who gets which. The nearest first,
+     * along the line before across it; 'whim' (0 to 1, by the man and the place) keeps them from filling it like a rank.
+     */
+    share(id, men2, open4, whim) {
+      const out = /* @__PURE__ */ new Map(), free2 = [];
+      this.slots.forEach((s, i) => {
+        if (!this.has[i] && open4(s)) free2.push(i);
+      });
+      const take3 = (who, i) => {
+        out.set(who, i);
+        this.has[i] = { who, id };
+      };
+      const cost = (g2, i, as) => {
+        const s = this.slots[i], dx = Math.abs(s.x - g2.x);
+        return dx > FAR2 ? Infinity : dx + 0.3 * Math.abs(s.y - g2.y) + COST[as][s.what] + (as === "gun" ? s.gun ? 0 : BLIND : s.gun ? HERS : 0);
+      };
+      const beside = (i, n) => {
+        const at5 = this.slots[i], near2 = [];
+        for (let d = 1; d <= 3 && near2.length < n; d++) for (const j of [i - d, i + d]) if (near2.length < n && !this.has[j] && this.slots[j]?.run === at5.run && Math.hypot(this.slots[j].x - at5.x, this.slots[j].y - at5.y) < 5) near2.push(j);
+        return near2.length === n ? near2 : void 0;
+      };
+      for (const g2 of men2) {
+        if (g2.as !== "gun") continue;
+        let best = -1, bc = Infinity;
+        for (const i of free2) {
+          if (this.has[i]) continue;
+          const c = cost(g2, i, "gun");
+          if (c < bc && beside(i, g2.by.length)) {
+            bc = c;
+            best = i;
+          }
+        }
+        if (best < 0) continue;
+        const by2 = beside(best, g2.by.length);
+        take3(g2.who, best);
+        g2.by.forEach((w, k) => take3(w, by2[k]));
+      }
+      const pairs3 = [];
+      for (const g2 of men2) if (!out.has(g2.who)) for (const i of free2) {
+        if (this.has[i]) continue;
+        const c = cost(g2, i, g2.as) + WHIM * whim(g2.who, i);
+        if (c < Infinity) pairs3.push([c, g2, i]);
+      }
+      pairs3.sort((a, b) => a[0] - b[0]);
+      for (const [, g2, i] of pairs3) {
+        if (this.has[i] || out.has(g2.who)) continue;
+        const by2 = g2.by.length ? beside(i, g2.by.length) : void 0;
+        if (g2.by.length && !by2) continue;
+        take3(g2.who, i);
+        by2?.forEach((j, k) => take3(g2.by[k], j));
+      }
+      return out;
+    }
+  };
+
   // ../../src/battle/land/trunks.ts
   var SQUARE = 8;
   var STEP = 0.75;
@@ -116622,6 +116708,7 @@
 
   // ../../src/battle/land/drill.ts
   var NO_MAN_YET = {
+    dig: void 0,
     tm: void 0,
     hull: void 0,
     j: void 0,
@@ -116927,6 +117014,8 @@
       __publicField(this, "boxAt", /* @__PURE__ */ new Map());
       /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
       __publicField(this, "trunks", null);
+      /** The 3D field's trenches' places (trenchesOn; none: men dug in lie and kneel about on their works, as they always did). */
+      __publicField(this, "digs", null);
       /** The thickest trunk each vehicle pushes over (its radius): pushes. */
       __publicField(this, "pushOf", /* @__PURE__ */ new Map());
       /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
@@ -117705,6 +117794,7 @@
       }
       this.clearAll(sq);
       this.dryAll(sq);
+      if (this.digs) this.digStart(sq);
     }
     // ---- Each step ----------------------------------------------------------------------------------------------------
     step() {
@@ -117767,6 +117857,7 @@
           if (this.byBook) this.feel(sq);
           this.think(sq);
           this.pairs(sq, this.space(sq));
+          if (this.digs) this.digIn(sq);
           if (b.escort) this.escort(sq);
           if (sq.screenQ) this.screenRound(sq);
           if (lately) this.keepsTo(sq, lately);
@@ -120357,7 +120448,7 @@
       for (const m of order2) {
         if (VEHICLE.has(m.role) || CARRIED.has(m.pose) || sq.boarding !== void 0) continue;
         const going2 = MOVING.has(m.pose) && m.v > 0, at5 = going2 ? m.spot : [m.x, m.y];
-        const tw = this.teamwork && !going2 && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t;
+        const tw = this.teamwork && !going2 && CREWED.has(m.role) ? sq.tw?.guns.get(m) : void 0, planted = !!tw?.at && tw.set <= t || m.dig !== void 0;
         const p = planted ? at5 : this.clear(room2, sq, m, this.leash(sq, at5, -4));
         if (Math.hypot(p[0] - at5[0], p[1] - at5[1]) > 0.05) {
           m.spot = p;
@@ -124466,6 +124557,10 @@
           if (want !== void 0 && !(this.b.trucks && m.role === "lorry")) m.face = turnTo(m.face, want, turn2);
         }
         if (m.role === "lorry" && (sq.hop !== void 0 || sq.left !== void 0 && t < sq.left + HOP.clear && sq.phase !== "flee")) return;
+        if (m.dig !== void 0) {
+          m.late = m.astray = void 0;
+          return;
+        }
         const extra = m.role === "lorry" ? 120 : 0;
         const slack = this.life && !veh && !CREWED.has(m.role) ? DR.life.react.leash * roll(this.seed, u.id, m.n, 153) : 0;
         const here = [m.x, m.y], in1 = this.leash(sq, here, extra + slack);
@@ -124863,6 +124958,139 @@
         for (const sq of this.squads.values()) this.clearTrunks(sq);
       }
       return T2.n;
+    }
+    // ---- Trenches (release 2): men dug in stand in them and fire over the bank -------------------------------------------
+    /**
+     * The places for men in the trenches the 3D field dug (LiveBattle.trenches): x, y, what each is in and which trench it is
+     * (digs.ts), one after another. From now on the men of a block dug in there hold their line in them; before the clock
+     * has run they stand there at once. Looks only: the fight never reads them. A list given again replaces the last. How
+     * many were taken.
+     */
+    trenchesOn(list10) {
+      const f = this.b.field, D4 = new Digs(list10, f.w, f.h);
+      this.digs = D4.n ? D4 : null;
+      for (const sq of this.squads.values()) {
+        sq.dig = void 0;
+        for (const m of sq.men) m.dig = void 0;
+        if (this.digs && this.b.t <= 0) this.digStart(sq);
+      }
+      return D4.n;
+    }
+    /** Whether a block holds its line in the trenches it dug. */
+    digsIn(sq) {
+      const u = sq.u;
+      return u.dug && isFoot4(u) && u.kind !== "cav" && !sq.esc && sq.boarding === void 0 && sq.hop === void 0 && (u.kind !== "mot" || sq.down) && live3(u) && Math.hypot(u.x - u.home[0], u.y - u.home[1]) <= LAND.dug.keep && (sq.phase === "hold" || sq.phase === "startline" || sq.phase === "fight" || sq.phase === "pinned" || sq.phase === "rest");
+    }
+    /** Gives the men of a block dug in their places in its trenches: once, till the block moves off or turns. */
+    digPlaces(sq) {
+      const D4 = this.digs, u = sq.u, was = sq.dig;
+      if (was && Math.hypot(u.x - was.x, u.y - was.y) < 4 && Math.abs(wrap(u.face - was.face)) < 0.3) return;
+      D4.leave(u.id);
+      for (const m of sq.men) m.dig = void 0;
+      const [rx, ry] = right(u.face), [fx, fy] = fwd(u.face), men2 = [], by2 = /* @__PURE__ */ new Map(), all = sq.men.filter((m) => this.stands(sq, m));
+      const mine6 = (m) => m.fell === void 0 && !m.job && !VEHICLE.has(m.role) && !CREWED.has(m.role) && m.role !== "holder" && m.role !== "crew" && m.role !== "fo";
+      for (const m of all) if (mine6(m) && m.pr) {
+        const L3 = this.leadOf(sq, m);
+        if (L3 && mine6(L3)) by2.set(L3, [...by2.get(L3) ?? [], m]);
+      }
+      const kept8 = new Set([...by2.values()].flat());
+      for (const m of all) if (mine6(m) && !kept8.has(m)) {
+        const [a, l] = this.slot(sq, m, "line"), [x, y] = toWorld(u, u.face, a, l);
+        men2.push({ who: m, x, y, as: m.role === "mg" ? "gun" : m.role === "officer" ? "staff" : "rifle", by: by2.get(m) ?? [] });
+      }
+      men2.sort((a, c) => (a.who.j === void 0 ? 0 : 1) - (c.who.j === void 0 ? 0 : 1));
+      const open4 = (s) => {
+        const dx = s.x - u.x, dy = s.y - u.y;
+        return Math.abs(dx * rx + dy * ry) < u.w / 2 + 3 && Math.abs(dx * fx + dy * fy) < u.d / 2 + 3;
+      };
+      const got = D4.share(u.id, men2, open4, (m, i) => roll(this.seed, u.id, m.n, i, 811));
+      for (const [m, i] of got) m.dig = i;
+      sq.dig = { x: u.x, y: u.y, face: u.face, n: got.size, hot: false };
+    }
+    /** As the field is laid: the men of a block dug in stand in their trenches from the first. */
+    digStart(sq) {
+      if (!this.digsIn(sq)) return;
+      sq.dig = void 0;
+      this.digPlaces(sq);
+      for (const m of sq.men) if (m.dig !== void 0) {
+        const s = this.digs.slots[m.dig];
+        m.x = s.x;
+        m.y = s.y;
+        m.spot = [s.x, s.y];
+        m.cover = "works";
+      }
+    }
+    /**
+     * After each look a block takes, while it holds its line in its trenches: each man at his place in them, whatever place
+     * on the works the drill found him, doing there as it told him; one away from it goes there. Not one with work of his
+     * own (a stretcher, a tank he lies in wait for, a comrade he helps), nor one gone out to counter-attack.
+     */
+    digIn(sq) {
+      const D4 = this.digs, u = sq.u, t = this.b.t;
+      if (!this.digsIn(sq)) {
+        if (!sq.dig) return;
+        D4.leave(u.id);
+        sq.dig = void 0;
+        for (const m of sq.men) m.dig = void 0;
+        return;
+      }
+      this.digPlaces(sq);
+      const e = this.threat(u), hold4 = schoolNums(u.nat).hold ?? BOOK2.hold.rifle[this.band(u)];
+      sq.dig.hot = sq.phase === "pinned" || sq.phase === "fight" && !!e && this.b.gap(u, e) <= hold4;
+      for (const m of sq.men) {
+        if (m.dig === void 0) continue;
+        if (m.fell !== void 0) {
+          m.dig = void 0;
+          continue;
+        }
+        if (m.job || m.hp || m.aside || m.aid !== void 0 || m.el === 2 || m.hidden || m.hunt && m.hunt[0] >= t) continue;
+        const s = D4.slots[m.dig], d = Math.hypot(s.x - m.x, s.y - m.y);
+        m.spot = [s.x, s.y];
+        if (d < 0.3) {
+          m.x = s.x;
+          m.y = s.y;
+          m.v = 0;
+          m.cover = "works";
+          if (MOVING.has(m.pose)) {
+            m.pose = "wait";
+            m.until = Math.min(m.until, t + 0.5);
+          }
+          continue;
+        }
+        m.aim = void 0;
+        m.until = t + 0.6;
+        m.pose = d > 6 ? "run" : d > 2 ? "advance" : "creep";
+        m.v = d > 6 ? 4.5 : d > 2 ? 3 : 1.6;
+      }
+    }
+    /**
+     * How a man at his place in a trench is drawn, whatever the drill has him at on open ground: on his feet at its front
+     * wall, his rifle over the bank, firing or standing to; ducked below it for a moment under fire, or with a fresh clip;
+     * standing easy while nothing is near. No one lies on its floor nor kneels aiming into its wall.
+     */
+    inTrench(sq, m, o) {
+      const s = this.digs?.slots[m.dig];
+      if (!s || Math.hypot(m.x - s.x, m.y - s.y) > 0.35 || CARRIED.has(m.pose) || m.job) return;
+      o.c = "trench";
+      const hot = !!sq.dig?.hot;
+      switch (o.p) {
+        case "fire_kneel":
+        case "fire_prone":
+          o.p = "fire_stand";
+          break;
+        case "hide":
+          o.p = hot || m.hp ? "cower" : m.role === "mg" ? "fire_stand" : "idle";
+          break;
+        // (a sentry, a leader and most of the rest stand to; some stand easy, each for a spell of his own)
+        case "wait":
+        case "creep":
+        case "crawl":
+          o.p = hot ? "cower" : m.sentry || m.role === "mg" || roll(this.seed, sq.u.id, m.n, Math.floor(this.b.t / 14 + roll(this.seed, sq.u.id, m.n, 813)), 812) < 0.7 ? "fire_stand" : "idle";
+          break;
+        default:
+          break;
+      }
+      o.v = 0;
     }
     // ---- What the 3D game reads ---------------------------------------------------------------------------------------
     /**
@@ -125428,6 +125656,7 @@
             o.v = 0;
             delete o.a;
           }
+          if (m.dig !== void 0 && m.fell === void 0) this.inTrench(sq, m, o);
           if (b.trucks && m.pose === "mounted" && m.fell === void 0 && sq.veh.length) o.sv = m.out !== void 0 ? [this.lorryOf(sq, m).k, this.seatNo(sq, m), Math.round(m.out * 100) / 100] : [this.lorryOf(sq, m).k, this.seatNo(sq, m)];
           if (mark3 !== void 0 && m.fell === void 0 && grp(m) === mark3 && m.role !== "lorry" && m.role !== "holder") o.ld = 1;
           men2.push(o);
@@ -152013,7 +152242,7 @@
 
   // ../../src/campaign/raiseboard.ts
   var BOARD = raiseboard_default;
-  var FAR2 = 100;
+  var FAR3 = 100;
   var plural9 = (n, one2, many2 = `${one2}s`) => `${n} ${n === 1 ? one2 : many2}`;
   var inTurns = (n) => n <= 1 ? "next turn" : `in ${n} turns`;
   function menNeed(g2, nat, heads, men2) {
@@ -152021,14 +152250,14 @@
     const need = { k: "men", ok: ok4, text: `${people(heads)} men`, tail: `you have ${people(men2 * MEN_PER_DIV)}`, n: 0, fix: null };
     if (ok4) return { need, turns: 0 };
     const month3 = classNow(g2, nat) * MEN_PER_DIV;
-    let turns3 = month3 > 0 ? Math.ceil(short / month3 - 1e-9) : FAR2;
+    let turns3 = month3 > 0 ? Math.ceil(short / month3 - 1e-9) : FAR3;
     const v = nat === g2.human ? widerView(g2) : null;
     if (v && v.men > 0 && (!v.why || v.wants)) {
       const first2 = v.wants === "months" ? Math.max(1, (g2.flags[`widet:${nat}`] ?? g2.turn) + WIDER.gap - g2.turn) : v.wants ? 1 : 0;
       turns3 = Math.min(turns3, first2 + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
       need.fix = { do: "callup", label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why };
     }
-    return { need, turns: Math.min(turns3, FAR2) };
+    return { need, turns: Math.min(turns3, FAR3) };
   }
   var people = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1e3 ? (Math.round(n / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(n)));
   function unitOf2(g2, nat, key10, kind) {
@@ -152188,7 +152417,7 @@
       const state = !why ? "ready" : missing.every((k) => k === "money") ? "poor" : missing.every((k) => k === "money" || k === "line") ? "busy" : "locked";
       const city = group === "air" ? o.line ?? -1 : o.at;
       const works2 = needs.reduce((sum4, x) => sum4 + (!x.ok && x.fix && "cost" in x.fix ? x.fix.cost : 0), 0);
-      const saved = needs.some((x) => !x.ok && (x.k === "limit" || x.k === "other" || x.k === "friend" || x.k === "field")) ? FAR2 : Math.min(FAR2, saving(cost + works2));
+      const saved = needs.some((x) => !x.ok && (x.k === "limit" || x.k === "other" || x.k === "friend" || x.k === "field")) ? FAR3 : Math.min(FAR3, saving(cost + works2));
       const each3 = heads / MEN_PER_DIV;
       const most = why ? 0 : group === "cadre" || abroad4 ? 1 : Math.max(1, Math.min(9, free2, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each3 > 0 && Number.isFinite(men2) ? Math.floor(men2 / each3 + 1e-9) : 9));
       units2.push({
@@ -152243,7 +152472,7 @@
       const tech2 = tanks.needs.find((x) => x.k === "tech" && !x.ok), works2 = tanks.needs.find((x) => x.k === "works" && !x.ok);
       const first2 = tanks.away - tanks.turns;
       const why = first2 > tanks.wait ? "to save up for them" : drafted2.has("corps:arm") ? "to gather the men for them" : tech2 && works2 ? "for the research and the factory together" : tech2 ? "to research them" : "to put up the factory";
-      if ((tech2 || works2) && tanks.away < FAR2) road = `Your first tanks are ${plural9(tanks.away, "turn")} away: ${first2} ${why}, ${tanks.turns} to build.`;
+      if ((tech2 || works2) && tanks.away < FAR3) road = `Your first tanks are ${plural9(tanks.away, "turn")} away: ${first2} ${why}, ${tanks.turns} to build.`;
     }
     return { units: units2, cities: cities.slice(0, BOARD.cities), road };
   }
@@ -161942,7 +162171,7 @@ ${standing8}`,
     const saves = (cost) => shown2(cost) <= money9 ? 0 : gain > 0 ? Math.ceil((shown2(cost) - money9) / gain - 1e-9) : -1;
     const b = quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => {
       const t = saves(cost);
-      return t < 0 ? FAR2 : t;
+      return t < 0 ? FAR3 : t;
     }) : null;
     if (!b) return null;
     const up3 = humanUp(s) && !onEve(s), n = (x) => x.toLocaleString("en-US");
