@@ -712,8 +712,9 @@ namespace AirHullPack
 					const V3 Down = Here.Out.Cross(Here.Along) * Here.Side;
 					Own = Here;
 					Own.At = Here.At + Flat;
-					Own.Uv[0] += Flat.Dot(Here.Along) * Here.Sheet;
-					Own.Uv[1] += Flat.Dot(Down) * Here.Sheet;
+					// (never off the sheet: a mark at its very edge would read the far side's paint)
+					Own.Uv[0] = std::clamp(Own.Uv[0] + Flat.Dot(Here.Along) * Here.Sheet, 0.0, 1.0);
+					Own.Uv[1] = std::clamp(Own.Uv[1] + Flat.Dot(Down) * Here.Sheet, 0.0, 1.0);
 				}
 				At[K] = Own.At;
 				Corner[K] = Point(Kind, Own, Is.Rgb);
