@@ -11,6 +11,8 @@
 //   S6 her box holds her, lies inside her file's, and is as wide as her file's (nothing of her skin left out);
 //   S7 a file with panes and a cockpit has glass at every level;
 //   S8 her three sheets are there, square, a power of two a side and alike, and the squares are the tool's row of eight.
+//   S9 a marking on one side of a wing is laid on that side alone: a star is a thin slab, and its inner face must not
+//      find the far side of a wing thinner than MarkReach (the Mac, 24 December 2026: a ghost star on a Mustang's right wing).
 //
 //   air_skins_test <Content>            every pack in Content/Models/Hull but the new B-17's
 #include <algorithm>
@@ -89,6 +91,113 @@ namespace
 		Wide = Big(16);
 		High = Big(20);
 		return true;
+	}
+
+	using AirHullPack::V3;
+
+	/** The triangles of her skin that a line across her at Y meets. */
+	std::vector<size_t> SkinAt(const AirHullPack::Piece& P, double Y)
+	{
+		std::vector<size_t> Out;
+		for (size_t T = 0; T + 2 < P.Corners.size(); T += 3)
+		{
+			const float A = P.At[P.Corners[T] * 3 + 1], C = P.At[P.Corners[T + 1] * 3 + 1], D = P.At[P.Corners[T + 2] * 3 + 1];
+			if (std::min({ A, C, D }) <= Y && std::max({ A, C, D }) >= Y) Out.push_back(T);
+		}
+		return Out;
+	}
+
+	/** The highest of those triangles (the lowest, where Up is -1) over a place seen from above; false where there is none. */
+	bool HeightAt(const AirHullPack::Piece& P, const std::vector<size_t>& Among, double X, double Y, double Up, double& Z)
+	{
+		bool bAny = false;
+		for (const size_t T : Among)
+		{
+			const float* A = &P.At[P.Corners[T] * 3];
+			const float* C = &P.At[P.Corners[T + 1] * 3];
+			const float* D = &P.At[P.Corners[T + 2] * 3];
+			const double Whole = (C[0] - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (C[1] - A[1]);
+			if (std::fabs(Whole) < 1e-10) continue;
+			const double Sc = ((X - A[0]) * (D[1] - A[1]) - (D[0] - A[0]) * (Y - A[1])) / Whole;
+			const double Sd = ((C[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (C[1] - A[1])) / Whole;
+			if (Sc < 0.0 || Sd < 0.0 || Sc + Sd > 1.0) continue;
+			const double Here = A[2] + Sc * (C[2] - A[2]) + Sd * (D[2] - A[2]);
+			if (!bAny || (Here - Z) * Up > 0.0) Z = Here;
+			bAny = true;
+		}
+		return bAny;
+	}
+
+	/** A round marking, a slab 2 cm thick standing 1 cm off her skin as a star does, laid on each side of each wing in turn:
+	 * how much of what it covers is painted on that side at the worst, and how much of it on the other. */
+	void MarksOnWings(const AirHullPack::Hull& H, const AirHullPack::Group& B, double& Kept, double& Ghost, int& Laid)
+	{
+		AirHullPack::Skin Skin;
+		Skin.Make(H);
+		Kept = 1e9;
+		Ghost = 0.0;
+		Laid = 0;
+		for (const double Share : { -0.72, -0.5, 0.5, 0.72 })
+		{
+			const double Y = Share * (Share < 0.0 ? -B.Low[1] : B.High[1]);
+			const std::vector<size_t> Among = SkinAt(B.Of[0][0], Y);
+			// (her wing there: the longest run of skin along her)
+			double From = 0.0, Long = 0.0, Began = 0.0;
+			bool bIn = false;
+			for (double X = B.Low[0]; X <= B.High[0] + 0.05; X += 0.05)
+			{
+				double Z = 0.0;
+				const bool bHere = HeightAt(B.Of[0][0], Among, X, Y, 1.0, Z);
+				if (bHere && !bIn) Began = X;
+				if (!bHere && bIn && X - Began > Long)
+				{
+					Long = X - Began;
+					From = Began;
+				}
+				bIn = bHere;
+			}
+			const double X = From + Long * 0.55, R = std::min(0.45, Long * 0.25);
+			for (const double Up : { 1.0, -1.0 })
+			{
+				double Z = 0.0;
+				AirHullPack::Skin::Place At;
+				if (Long < 0.5 || !HeightAt(B.Of[0][0], Among, X, Y, Up, Z) || !Skin.On({ X, Y, Z }, { 0.0, 0.0, Up }, 0.1, At)) continue;
+				const V3 Out = At.Out, Way = At.Along, Across = Out.Cross(Way);
+				constexpr int Rim = 24;
+				AirHullPack::Ink Ink;
+				AirHullPack::Layer Brush(H, Skin, Ink);
+				const auto Lay = [&Brush](const V3& P, const V3& Q, const V3& S, const V3& Facing)
+				{
+					const V3 Face = (Q - P).Cross(S - P).Unit({});
+					const V3 Turned = Face * (Face.Dot(Facing) < 0.0 ? -1.0 : 1.0);
+					const auto Put = [&Turned](const V3& C) { AirHullPack::Painted Each; Each.At = C; Each.Out = Turned; return Each; };
+					Brush.LayMark(Put(P), Put(Q), Put(S), 0);
+				};
+				const V3 Low = At.At + Out * 0.01, High = At.At + Out * 0.03;
+				for (int K = 0; K < Rim; ++K)
+				{
+					const double A0 = 6.283185307179586 * K / Rim, A1 = 6.283185307179586 * (K + 1) / Rim;
+					const V3 E0 = Way * (R * std::cos(A0)) + Across * (R * std::sin(A0)), E1 = Way * (R * std::cos(A1)) + Across * (R * std::sin(A1));
+					Lay(High, High + E0, High + E1, Out);
+					Lay(Low, Low + E0, Low + E1, Out * -1.0);
+					Lay(Low + E0, Low + E1, High + E1, E0 + E1);
+					Lay(Low + E0, High + E1, High + E0, E0 + E1);
+				}
+				double Right = 0.0, Wrong = 0.0;
+				for (const AirHullPack::Ink::Laid& L : Ink.Of)
+				{
+					for (size_t T = 0; T + 2 < L.Corners.size(); T += 3)
+					{
+						const V3 P = L.At[L.Corners[T]], Q = L.At[L.Corners[T + 1]], S = L.At[L.Corners[T + 2]];
+						(L.Out[L.Corners[T]].Dot(Out) > 0.0 ? Right : Wrong) += 0.5 * (Q - P).Cross(S - P).Size();
+					}
+				}
+				const double Disc = 0.5 * Rim * std::sin(6.283185307179586 / Rim) * R * R;
+				Kept = std::min(Kept, Right / Disc);
+				Ghost = std::max(Ghost, Wrong / Disc);
+				++Laid;
+			}
+		}
 	}
 
 	void One(const std::string& Models, const std::string& Kind)
@@ -228,6 +337,12 @@ namespace
 		const bool bAlike = bSheets && W >= 512 && (W & (W - 1)) == 0 && Side[0][1] == W && Side[1][0] == W && Side[1][1] == W && Side[2][0] == W && Side[2][1] == W;
 		Check(bAlike && std::fabs(H.SquaresU * W - 256.0) < 0.01 && std::fabs(H.SquaresV * W - 32.0) < 0.01 && std::fabs(H.White[0] * W - 16.0) < 0.01 && std::fabs(H.White[1] * W - 16.0) < 0.01,
 			"S8 three sheets, square and alike, and a row of eight squares 32 texels a side", bSheets ? Said("%u by %u", W, Side[0][1]) : "a sheet is missing");
+
+		double Kept = 0.0, Ghost = 0.0;
+		int Laid = 0;
+		MarksOnWings(H, B, Kept, Ghost, Laid);
+		Check(Laid >= 6 && Kept > 0.8 && Ghost < 0.02, "S9 a marking on one side of a wing is laid on that side alone",
+			Said("%d laid; at the worst %.0f%% of it on its own side and %.0f%% on the other", Laid, Kept * 100.0, Ghost * 100.0));
 	}
 }
 

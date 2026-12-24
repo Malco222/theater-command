@@ -923,7 +923,7 @@ done
 # with the game's reader and was written from the aircraft file beside it; one group, "body"; three levels, each coarser,
 # each with skin and fittings; skin on the sheet and never in the corner of squares; corners wound to face out; her box
 # inside her file's and as wide; glass at every level where the file has panes and a cockpit; three sheets, square and
-# alike. Built and run with clang++ too where it is. ----
+# alike; a marking on one side of a wing laid on that side alone. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
