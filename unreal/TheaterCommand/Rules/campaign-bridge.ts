@@ -95,7 +95,7 @@ import {
   engineerJobs, orderBlowBridges, orderCutRailway, orderEngineers, orderStopWork, whyNotBlowBridges, whyNotCutRailway,
 } from '../../../src/campaign/turn';
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
-import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield } from '../../../src/campaign/economy';
+import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
@@ -103,7 +103,7 @@ import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER, men1000, menLeft, menScale } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { arsenalTop } from '../../../src/campaign/rifles';
-import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
@@ -8791,11 +8791,27 @@ const goalBids = (s: Game, ids: string[]): { row: BargainRow; n: number } | unde
 const bidsWait = (b: { row: BargainRow; n: number }): string => `${b.n === 1 ? 'One bid stands' : `${upFirst(inWords(b.n))} bids stand`} for ${yourGoods(b.row)}, and nothing is sold until you choose: its trade card is at your capital on the map.`;
 
 /**
+ * (The campaign playtest of 24 December 2026, third round, find 10: "3 DIVISIONS SHORT OF YOUR GOAL ... Open BUILD to
+ * raise more", with fewer months left than a corps takes.) Why there is nothing left to order for the divisions a
+ * goal still lacks: those on order arrive in time and are enough, or a corps begun today comes after the day. '' while
+ * raising more helps. The months are the game's own for an infantry corps, whatever they are.
+ */
+function divsLate(s: Game, me: string, goal: Goal, c: GoalCheck): string {
+  const day = goalEndsIn(s, me, goal) + 1, left = day - s.turn, takes = specOf(s, 'inf')?.months ?? 0, short = (c.need ?? 0) - (c.have ?? 0);
+  let due = 0;
+  for (const b of s.nations[me]?.queue ?? []) if (b.what === 'corps' && b.kind !== 'fort' && b.eta <= day) due += b.divs ?? 0;
+  if (due >= short - 1e-9) return 'They are on order already, and arrive in time.';
+  if (takes <= left) return '';
+  const n = (x: number): string => (x === 1 ? 'a month' : `${inWords(x)} months`);
+  return `It is too late to raise them: an infantry corps takes ${n(takes)}, and this is decided ${left <= 1 ? 'when the next month opens' : `in ${n(left)}`}.`;
+}
+
+/**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
  * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
  * smaller countries ask for armies, leagues and trade contracts, which no "GO THERE" answers).
  */
-function goalLine(s: Game, me: string, c: GoalCheck): string {
+function goalLine(s: Game, me: string, c: GoalCheck, goal?: Goal): string {
   const r = c.place !== undefined ? s.regions[c.place] : undefined;
   const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
@@ -8807,7 +8823,10 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
       return c.done ? 'All of them are under your flag.' : `${listNames(lost)} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
     }
     case 'land': return c.done ? `${n(c.have ?? 0)} today.` : `${n(c.have ?? 0)} today: ${n((c.need ?? 0) - (c.have ?? 0))} more to take.`;
-    case 'div': return c.done ? `${n(c.have ?? 0)} today, forts not counted.` : `${n(c.have ?? 0)} today, forts not counted: ${n((c.need ?? 0) - (c.have ?? 0))} more to raise. Open ${orderDoor()} to raise them.`;
+    case 'div': {
+      const late = !c.done && goal ? divsLate(s, me, goal, c) : '', lack = n((c.need ?? 0) - (c.have ?? 0));
+      return `${n(c.have ?? 0)} today, forts not counted${c.done ? '.' : late ? `: ${lack} short. ${late}` : `: ${lack} more to raise. Open ${orderDoor()} to raise them.`}`;
+    }
     case 'league': {
       if (c.done) return `Both are members of ${LEAGUE.name}.`;
       const mine = !!s.nations[me]?.league, theirs = !!(c.who && s.nations[c.who]?.league);
@@ -8855,7 +8874,9 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
     if (open.every((c) => c.kind === 'trade')) continue;
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
-    if (div) {
+    // (Nothing is left to order for it: the next campaign, or his next aim, has the next step. The page says why.)
+    if (div && divsLate(s, me.id, goal, div)) { if (open.every((c) => c === div || c.kind === 'trade')) continue; }
+    else if (div) {
       const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
       return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.`, chore: 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})` };
     }
@@ -9026,7 +9047,7 @@ function goalsPage(s: Game): Page | null {
         const r = c.place !== undefined && (c.kind === 'hold' || c.kind === 'own' || !c.done) ? s.regions[c.place] : undefined;
         return {
           nat: r ? r.ctrl : '', title: `${c.done ? '\u2713' : '\u25CB'}  ${c.label}`,
-          lines: [goalLine(s, me, c)],
+          lines: [goalLine(s, me, c, goal)],
           buttons: r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : [],
         };
       }),
