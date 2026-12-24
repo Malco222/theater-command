@@ -237,6 +237,7 @@ import {
 import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
+import { sailFirst } from '../../../src/campaign/navy';
 import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
@@ -2220,6 +2221,10 @@ function approachHand(ids: number[], to: number) {
       const why = !hand.out.length || (plan.none === '' && !comesOutTo(hand, to)) ? stayLine(s, cs) : '';
       if (why) return { ...plan, rows: [], none: why };
     }
+    // (The Pacific playtest of 24 December 2026, its ask 8.) Friendly ground no road leads to: the pointer and the press say
+    // that ships go there, where they said "Out of this army's reach this month."
+    const lone = plan.ok || plan.none || cs.length ? undefined : corpsById(s, ids).find((c) => canOrder(s, c) && c.ap > 0), sea = lone ? seaInstead(s, lone, to) : '';
+    if (sea) return { ...plan, none: `No road of your side's leads to ${placeName(s.regions[to].name)}. ${sea}` };
   } catch { /* (the plan stands as the rules made it) */ }
   return plan;
 }
@@ -3608,8 +3613,10 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     }
     // (The playtest of 24 December 2026.) Before the order, where the place cannot hold all whose march would be kept.
     if (keptOf.length) { try { const crowd = roomLine(s, keptOf, to); if (crowd) line = `${line} ${crowd}`; } catch { /* the march's own line stands */ } }
-    // (The Pacific playtest of the same day.) A march of months that leaves a place open says so (A53, J32).
-    const more = p.ok ? behindMarch(s, keptOf, to) : '';
+    // (The Pacific playtest of the same day.) A march of months that leaves a place open says so (A53, J32); a march whose
+    // road ends at the water says which order goes on from there (its ask 8; for a hand with a move left it is approachHand's
+    // answer that the pointer shows).
+    const more = p.ok ? behindMarch(s, keptOf, to) : p.spent ? seaInstead(s, lead, to) : '';
     if (more) line = `${line} ${more}`;
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
@@ -3628,6 +3635,43 @@ function roomLine(s: Game, cs: Corps[], to: number): string {
   if (going.length === 1) return `${place} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
   return fit === 0 ? `${place} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`
     : `${place} has room for ${fit} of these ${going.length} corps as things stand: the others will end their march as near to it as there is room.`;
+}
+
+/**
+ * (Release 2; the Pacific playtest of 24 December 2026, its ask 8: "a kept march across water: point to the ships". The
+ * refusal said that there is no road, and never that ships go there.) For a corps no road of his side's leads to a
+ * friendly place: that the way is by sea, and the order that does it, by the rules BY SEA itself goes by (navy.ts
+ * whyNotShip): from the port it stands in or one next door, to the place, or to the port nearest to it by land; in two
+ * voyages where one month's sailing does not reach. '' where a road leads there, and where he has no ships for it.
+ */
+function seaInstead(s: Game, c: Corps, to: number): string {
+  try {
+    const r = s.regions[to], from = s.regions[c.reg];
+    if (!r || !from || to === c.reg || !allied(s, c.nat, r.ctrl) || !canOrder(s, c) || c.town !== undefined || onEve(s) || s.nations[c.nat].sealift <= 0) return '';
+    const quays = [...(from.port ? [from] : []), ...from.nb.map((j) => s.regions[j]).filter((q) => q.port && allied(s, c.nat, q.ctrl) && !blocked(s, c, q))];
+    if (!quays.length || farRoad(s, c, to)) return '';
+    // The place itself, or the friendly harbours nearest to it by land.
+    const ports: Region[] = r.port ? [r] : [], walk = [to];
+    for (let i = 0; !r.port && i < walk.length && i < 60 && ports.length < 3; i++) for (const j of s.regions[walk[i]].nb) {
+      if (walk.includes(j) || !allied(s, c.nat, s.regions[j].ctrl)) continue;
+      walk.push(j);
+      if (s.regions[j].port) ports.push(s.regions[j]);
+    }
+    if (!ports.length) return '';
+    return seaReading(s, () => {
+      const moved = c.ap < Math.min(4, c.apMax); // (a ship takes a corps with its whole month: asked of it rested)
+      let no = '';
+      for (const q of quays) for (const p of ports) {
+        const rested = { ...c, reg: q.id, ap: Math.max(c.ap, c.apMax) };
+        const why = whyNotShip(s, rested, p), first = why === null ? p : sailFirst(s, rested, p);
+        if (!first) { no ||= why ?? ''; continue; }
+        if (q !== from) return `The way there is by sea: march to ${placeName(q.name)}, the harbour next door, then press BY SEA in the army's tray.`;
+        const on = first !== p ? ', and sail on from there' : p !== r ? ', and march on from there' : '';
+        return `The way there is by sea: ${moved ? 'next month ' : ''}press BY SEA in the army's tray, then right-click ${placeName(first.name)}${on}.`;
+      }
+      return from.port && no ? `The way there is by sea, but no ship can take ${c.name.replace(/\s*\([^()]*\)\s*$/, '')} now. ${no}` : '';
+    });
+  } catch { return ''; }
 }
 
 /** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */

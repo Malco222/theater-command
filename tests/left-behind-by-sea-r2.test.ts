@@ -1,9 +1,9 @@
-// What a landing, a sailing and a march of months leave behind (release 2; the Pacific playtest
-// of 24 December 2026, its ask 1: A53, J19, J32).
+// What a landing, a sailing and a march of months leave behind, and the way over water (release 2; the Pacific playtest
+// of 24 December 2026, its asks 1 and 8: A53, J19, J32, J27).
 //
 // "Guam fell four months after I took its infantry for Marcus Island. Guam kept a guard post of 750 men." The attack card
 // had said since round one what an attack leaves empty (leftempty.ts leftEmpty); nothing said it of troops that go away
-// over the water or on a march of months. Now:
+// over the water or on a march of months. And a march refused for want of a road never said that ships go there. Now:
 //
 // 1. The landing's card says it in amber under its headline, the tray's foot says it BY SEA (a sailing has no card, and
 //    goes at the second click), and a march of more than a month says it in its plan and in the note after the order.
@@ -11,7 +11,8 @@
 //    several could stay and the rest still have better than an even chance, which.
 // 3. It is silent where a real unit stays, where nobody could come, for a march of a month, and of the enemy a landing
 //    goes to meet.
-// 4. It is words only: asking writes nothing in the war.
+// 4. A march refused at the water says that the way is by sea, and the order that does it.
+// 5. It is words only: asking writes nothing in the war.
 // The wars are started as the 3D game starts them on the whole-world map; nothing in them was set by hand.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
@@ -114,6 +115,26 @@ describe('Japan, September 1939: her garrisons on the coast of China', () => {
     expect(TC.move([army], at('Peiping')).note).not.toMatch(/real unit/);
   }, 60000);
 
+  it('a march refused at the water says that the way is by sea, and the order that does it', () => {
+    TC.load(war);
+    const army = one('Hangchow', /^13th Army/), TOKYO = at('Tokyo');
+    expect(TC.bySeaWhy([army], TOKYO).why).toBe('');
+    // A corps with a move left: the pointer's reason.
+    expect(TC.approach([army], TOKYO).none).toBe("No road of your side's leads to Tokyo. The way there is by sea: press BY SEA in the army's tray, then right-click Tokyo.");
+    // Where a road leads there, no word of ships.
+    expect(TC.approach([army], at('Mukden')).none).not.toMatch(/by sea/i);
+    // From Tokyo to a town inland: the harbour to sail to is one BY SEA lights for this corps, and the march goes on from there.
+    const guards = one('Tokyo', /^Imperial Guards/), none = TC.approach([guards], at('Mukden')).none;
+    expect(g.regions[at('Mukden')].port).toBe(false);
+    expect(none).toMatch(/^No road of your side's leads to Mukden\. The way there is by sea: press BY SEA in the army's tray, then right-click \w+, and march on from there\.$/);
+    expect(TC.seaReach([guards]).ports).toContain(at(/right-click (\w+),/.exec(none)![1]));
+    // A corps whose month is spent: the march's own refusal says it. From a harbour ships take it next month; from beside one, it marches there first.
+    const refusal = 'A kept march goes through friendly ground only, and there is no such road to Tokyo.';
+    const gone = (place: string, name: RegExp, to: string): number => { TC.load(war); const id = one(place, name); expect(TC.move([id], at(to)).moved.length).toBe(1); return id; };
+    expect(TC.marchPlan([gone('Hangchow', /^13th Army/, 'Tsingtao')], TOKYO)).toMatchObject({ ok: false, line: `${refusal} The way there is by sea: next month press BY SEA in the army's tray, then right-click Tokyo.` });
+    expect(TC.marchPlan([gone('Haichow', /^12th Army/, 'Peiping')], TOKYO)).toMatchObject({ ok: false, line: `${refusal} The way there is by sea: march to Tientsin, the harbour next door, then press BY SEA in the army's tray.` });
+  }, 60000);
+
   it('is words only: every one of these askings leaves the war as it was, to the byte of its save', () => {
     TC.load(war);
     const before = TC.save().text;
@@ -161,15 +182,26 @@ describe('Britain, August 1940: over the sea, by what his side can see', () => {
     expect(card.lines.slice(said, said + 3)).toEqual(['WHAT YOU LEAVE BEHIND', '\u00B7 This takes the last real unit out of Palestine: nobody stays to hold it. Palestine is your harbour, and the harbour of Rhodes, two seas away, is Italian: you cannot see what stands there.', '']);
     expect(said).toBe(3);
   }, 60000);
+
+  it('a corps no ship can take is told why; one beside a harbour whose sea is open is sent there first', () => {
+    TC.load(war);
+    const london = one('London', /^London District/), north = one('Yorkshire', /^Northern Command/), HOME = at('Alexandria');
+    // (The rules' own reason, the one BY SEA itself gives for that harbour.)
+    expect(TC.bySeaWhy([london], HOME).why).toBe('The enemy holds the sea between.');
+    expect(TC.approach([london], HOME).none).toBe("No road of your side's leads to Alexandria. The way there is by sea, but no ship can take London District now. The enemy holds the sea between.");
+    expect(TC.approach([north], HOME).none).toBe("No road of your side's leads to Alexandria. The way there is by sea: march to Lancashire, the harbour next door, then press BY SEA in the army's tray.");
+  }, 60000);
 });
 
 describe('where the 3D game shows the words (its sources, read as the Mac\'s build will compile them)', () => {
-  it('puts the tray\'s foot before its hint, asked after the seas are', () => {
+  it('puts the tray\'s foot before its hint, asked after the seas are; and the pointer gives a refusal\'s own reason', () => {
     const code = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp', 'utf8') as string;
     expect(code).toContain('const FString Left = Rules->GateLeft(PickedCorps);');
     expect(code).toContain('Tray.Hint = FText::FromString(Left + TEXT(" ") + Tray.Hint.ToString());');
     const seas = code.indexOf('Session->SeaReach(PickedCorps, Ports, Beaches);');
     expect(seas).toBeGreaterThan(0);
     expect(code.indexOf('SetPending(INDEX_NONE); // sets the line that says what to do next', seas)).toBeGreaterThan(seas);
+    expect(code).toContain('Road.None.IsEmpty() ? WhyNoAttackOn(TipRegion) : Road.None');
+    expect(code).toContain('Notify(Plan.None, 11.0);');
   });
 });
