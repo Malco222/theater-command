@@ -20,7 +20,7 @@ import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
-import { behind, covets, wants } from './ownwars';
+import { covets, wants } from './ownwars';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
 import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
@@ -624,9 +624,9 @@ export function backOf(g: Game, nat: string, x: string): string | null {
 export function pounceRead(g: Game, nat: string, x: string, keeping = false, own = false): Reason | null {
   return atOnce(g, () => (own ? covetNow(g, nat, x, keeping) : pounceNow(g, nat, x, keeping)));
 }
-/** A neighbour marked on the staff's own account (ownwars.ts), under the same two cautions as a chance: not the one who keeps a dangerous neighbour busy, and not with a strong one free to march behind it. */
+/** A neighbour marked on the staff's own account (ownwars.ts). */
 function covetNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
-  if (!covets(g, nat, x, keeping) || shieldOf(g, nat, x) || behind(g, nat, x)) return null;
+  if (!covets(g, nat, x, keeping)) return null;
   const r = tiedOf(g, nat, x);
   return { why: 'covet', tied: r.tied, with: busyWith(r), friend: null };
 }

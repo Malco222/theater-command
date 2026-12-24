@@ -12,7 +12,7 @@
     "prep": 3
   },
   "mark": {
-    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair, what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'rest': the months after a war of its own choosing in which a staff begins no other.",
+    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair, what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'rest': the months after a war of its own choosing in which a staff begins no other.",
     "grudge": 0.4,
     "prize": 0.4,
     "odds": 0.2,
@@ -23,6 +23,7 @@
     "friends": 0.3,
     "held": 0.75,
     "behind": 0.5,
+    "pass": 8,
     "rest": 10
   },
   "march": {
@@ -31,8 +32,9 @@
     "push": 4
   },
   "friend": {
-    "_about": "A friend's war. A member of an alliance whose fellow member is at war with a country it is itself at peace with may go to war beside it: each month with 'chance' times its loyalty (openings.json, 'taste'), times 'attacked' where the friend was the one attacked, and by 'need' more for a friend in the worst trouble. Only against a country it can come at: over a frontier, or by sea with shipping of its own ('sea' months or fewer is not asked: any coast will do).",
+    "_about": "A friend's war. A member of an alliance whose fellow member is at war with a country it is itself at peace with may go to war beside it: each month with 'chance' times its loyalty (openings.json, 'taste'), times 'attacked' where the friend was the one attacked, and by 'need' more for a friend in the worst trouble. Only against a country it can come at: over a frontier, or by sea with shipping of its own and an army of 'least' divisions or more, against the friend's chief enemy.",
     "chance": 0.1,
+    "least": 8,
     "attacked": 1.6,
     "need": 1.5,
     "push": 2

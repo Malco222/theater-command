@@ -24,16 +24,16 @@ import ownData from '../../data/campaign/ownwars.json';
 import type { Game } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
 import { noScript } from './noscript';
-import { friendNeed, readOn, tasteOf } from './opening';
+import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { monthly, type Op, type Temper } from './staff';
 
 type Span = [number, number];
 export const OWN = ownData as unknown as {
   leave: string[];
   will: { content: number; wakes: Span; early: number; keen: Span; bar: Span; prep: number };
-  mark: { grudge: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; rest: number };
+  mark: { grudge: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; pass: number; rest: number };
   march: { odds: number; push: number };
-  friend: { chance: number; attacked: number; need: number; push: number };
+  friend: { chance: number; least: number; attacked: number; need: number; push: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
 };
 
@@ -69,6 +69,11 @@ export function nerveDealt(g: Game, nat: string): Temper | null {
 /** True where a province this country holds touches one the other holds. */
 export function facing(g: Game, nat: string, x: string): boolean {
   for (const r of g.regions) if (r.ctrl === nat) for (const j of r.nb) if (g.regions[j].ctrl === x) return true;
+  return false;
+}
+/** The same from ground that is no colony: the frontier an army can march over without crossing the world first. */
+function bordering(g: Game, nat: string, x: string): boolean {
+  for (const r of g.regions) if (r.ctrl === nat && !r.overseas) for (const j of r.nb) if (g.regions[j].ctrl === x) return true;
   return false;
 }
 /** Whoever holds ground next to a country's own, in the order of the map. */
@@ -107,26 +112,36 @@ function open(g: Game, nat: string, x: string): boolean {
   return !!n?.alive && !n.dormant && !n.league && !!X?.alive && !X.dormant && x !== nat && !allied(g, nat, x) && !atWar(g, nat, x);
 }
 
-/** The neighbour a staff has its eye on this month, or null: the best mark by grudge, prize and numbers, if any is good enough. */
+/**
+ * The neighbour a staff has its eye on this month, or null: the best mark by grudge, prize and numbers, if any is good
+ * enough. Passed over are a neighbour beyond a colony's frontier alone, one the staff found too strong on the ground
+ * not long ago (`passOver`), the one who keeps a dangerous neighbour busy (opening.ts shieldOf), and any while a strong
+ * one stands free to march behind the staff's back.
+ */
 export function markOf(g: Game, nat: string): string | null {
   const W = willOf(g, nat), M = OWN.mark, last = g.flags[`own:last:${nat}`];
   if (!choosesOwn(g, nat) || W.content || g.turn < W.wakes || (last !== undefined && g.turn - last < M.rest)) return null;
   const home = Math.max(1, worthOf(g, nat));
   let best: string | null = null, top = M.least;
   for (const x of neighbours(g, nat)) {
-    if (!open(g, nat, x)) continue;
+    const passed = g.flags[`own:pass:${nat}:${x}`];
+    if (!open(g, nat, x) || (passed !== undefined && g.turn - passed < M.pass) || !bordering(g, nat, x)) continue;
     const k = numbersOn(g, nat, x);
     if (k < W.bar) continue;
     const score = M.grudge * deal(g, nat, `grudge:${x}`) + M.prize * Math.min(1, worthOf(g, x) / home) + M.odds * Math.min(1, (k - 1) / 2);
-    if (score > top) { top = score; best = x; }
+    if (score > top && !shieldOf(g, nat, x) && !behind(g, nat, x)) { top = score; best = x; }
   }
   return best;
 }
 
+/** Notes that a staff has looked its mark over on the ground and found the odds too long: it looks elsewhere for a while. */
+export const passOver = (g: Game, nat: string, x: string): void => { g.flags[`own:pass:${nat}:${x}`] = g.turn; };
+
 /** True where a staff goes for this neighbour on its own account; `keeping` while its army is already coming up for it. */
 export function covets(g: Game, nat: string, x: string, keeping: boolean): boolean {
-  if (!choosesOwn(g, nat) || !open(g, nat, x) || !facing(g, nat, x)) return false;
-  return keeping ? numbersOn(g, nat, x) >= willOf(g, nat).bar * OWN.mark.held : markOf(g, nat) === x;
+  if (!choosesOwn(g, nat) || !open(g, nat, x) || !bordering(g, nat, x)) return false;
+  if (!keeping) return markOf(g, nat) === x;
+  return numbersOn(g, nat, x) >= willOf(g, nat).bar * OWN.mark.held && !shieldOf(g, nat, x) && !behind(g, nat, x);
 }
 
 /**
@@ -159,7 +174,7 @@ export function friendCalls(g: Game, nat: string, x: string): string | null {
   if (best === null) return null;
   if (facing(g, nat, x)) return best;
   // Across the sea only against the friend's chief enemy, the one with the greatest army: nobody crosses an ocean to fight the least of them.
-  if (!(n.sealift > 0) || !g.regions.some((r) => r.ctrl === x && r.port && !r.overseas)) return null;
+  if (!(n.sealift > 0) || fieldArmy(g, nat) < OWN.friend.least || !g.regions.some((r) => r.ctrl === x && r.port && !r.overseas)) return null;
   const his = readOn(g, nat, x).army;
   return g.nations[best].atWar.every((e) => e === x || !g.nations[e]?.alive || sameSide(g, nat, e) || readOn(g, nat, e).army <= his) ? best : null;
 }
