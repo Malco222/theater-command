@@ -160,6 +160,8 @@ namespace LandField
 		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
 		 * before the trial "thickgrass", also where it is asked for. */
 		bool bNoGrass = false;
+		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
+		bool bNoTrenches = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */

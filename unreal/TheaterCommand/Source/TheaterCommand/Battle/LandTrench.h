@@ -62,6 +62,19 @@ namespace LandTrench
 		double X0 = 0.0, X1 = 0.0, Y = 0.0, Front = -1.0, Ahead = 50.0, Behind = 50.0;
 	};
 
+	/** From the floor a machine gunner stands on up to where his gun's bipod does: the earth's own level before the trench,
+	 * its bank scraped away there (Battle/LandMenTrench makes his pose for this height). */
+	constexpr double GunRest = 1.07;
+
+	/** An opening for a machine gun through a front bank: At, the edge of the trench there; Out, the way she fires; Half,
+	 * half its width. Sandbags stand on either side of it. */
+	struct Nest
+	{
+		Pt At, Out;
+		int Run = 0;
+		double Half = 0.5;
+	};
+
 	/** A place for a man: on the trench's floor, close up to its front wall. */
 	struct Slot
 	{
@@ -70,6 +83,8 @@ namespace LandTrench
 		/** Which run, and the way that run goes there (radians from east). */
 		int Run = 0;
 		double Along = 0.0;
+		/** Whether a machine gun has her opening before it. */
+		bool bGun = false;
 	};
 
 	/** Colours, 8-bit sRGB in doubles. */
@@ -117,6 +132,9 @@ namespace LandTrench
 		/** Whether anything stands here to be stood on but the field itself: Z the field's height in, the trench's out. */
 		bool StandsAt(double X, double Y, double& Z, bool& bIn) const;
 
+		/** The machine guns' openings: one in each pit of theirs, and some along the front line. */
+		const std::vector<Nest>& Nests() const { return Nests_; }
+
 		/** The men's places, each run's in order along it. */
 		std::vector<Slot> Slots() const;
 
@@ -139,7 +157,10 @@ namespace LandTrench
 		std::unordered_map<int64_t, std::vector<int>> Squares;
 		uint64_t Seed = 1;
 		std::vector<double> FrontOf; // each run's Front
+		std::vector<Nest> Nests_;
 		void File();
+		void Open();
+		double Bared(double X, double Y) const;
 		const std::vector<int>* Near(double X, double Y) const;
 		void Mound(double X, double Y, double& Void, double& High) const;
 		void DigRun(size_t K, const Land& L) const;

@@ -6,7 +6,7 @@
 // (The figures as his game draws them: the platoon-sized crowds are held off, and would have places for about half.)
 import { describe, expect, it } from 'vitest';
 import { livePiece, type LiveBattle } from '../src/battle/land/live';
-import { DIG, Digs, type Digger, type DigSlot } from '../src/battle/land/digs';
+import { DIG, DIG_GUN, Digs, type Digger, type DigSlot } from '../src/battle/land/digs';
 
 const ROWS = {
   me: null, setup: false, platoons: false, staff: true, armour: true, cutters: true, blast: true, escort: true, trucks: true, mech: true,
@@ -19,17 +19,17 @@ interface InDrill { digs: Digs<InMan> | null; squads: Map<number, InSquad>; view
 const drillOf = (L: LiveBattle): InDrill => L.drill as unknown as InDrill;
 const dugIn = (L: LiveBattle): InSquad[] => [...drillOf(L).squads.values()].filter((s) => s.u.dug && s.u.kind === 'inf');
 
-/** Places as LandTrench digs them for every block dug in: a zigzag fire trench 12 m before its middle, a second line behind, two machine gun pits out before the line, five rifle pits. */
+/** Places as LandTrench digs them for every block dug in: a zigzag fire trench 12 m before its middle, a second line behind, two machine gun pits out before the line, five rifle pits; openings for machine guns in the pits and every 19 m of the fire trench. */
 function dug(L: LiveBattle): number[] {
   const out: number[] = [];
   let run = 0;
   for (const { u } of dugIn(L)) {
     const fy = Math.cos(u.face) < 0 ? -1 : 1, put = (l: number, a: number, what: number): void => { out.push(u.x + l, u.y + fy * a, what, run); };
-    for (let l = -u.w / 2 + 2; l < u.w / 2; l += 1.9) put(l, 12 + 1.8 * Math.sin(l / 3), DIG.fire);
+    for (let l = -u.w / 2 + 2, i = 0; l < u.w / 2; l += 1.9, i++) put(l, 12 + 1.8 * Math.sin(l / 3), DIG.fire + (i % 10 === 4 ? DIG_GUN : 0));
     run++;
     for (let l = -20; l <= 20; l += 1.9) put(l, -10, DIG.support);
     run++;
-    for (const l of [-u.w / 4, u.w / 4]) { for (const d of [-0.7, 0, 0.7]) put(l + d, 17.5, DIG.post); run++; }
+    for (const l of [-u.w / 4, u.w / 4]) { for (const d of [-0.7, 0, 0.7]) put(l + d, 17.5, DIG.post + (d === 0 ? DIG_GUN : 0)); run++; }
     for (const l of [-60, -35, 5, 33, 58]) { for (const d of [-0.45, 0.45]) put(l + d, -2, DIG.pit); run++; }
   }
   return out;
@@ -46,12 +46,12 @@ describe('the places in a trench are shared out', () => {
   const all = (): boolean => true, none = (): number => 0;
 
   it('takes the list as the 3D game sends it, without what lies off the field or is no place', () => {
-    const D = new Digs<string>([10, 20, 0, 3, -4, 20, 0, 3, 10, 2000, 0, 3, 10, 20, 9, 3, 30, 40, 4, 5, 7], 1000, 1000);
-    expect(D.slots).toEqual([{ x: 10, y: 20, what: 0, run: 3 }, { x: 30, y: 40, what: 4, run: 5 }]);
+    const D = new Digs<string>([10, 20, 0, 3, -4, 20, 0, 3, 10, 2000, 0, 3, 10, 20, 7, 3, 30, 40, 4 + DIG_GUN, 5, 7], 1000, 1000);
+    expect(D.slots).toEqual([{ x: 10, y: 20, what: 0, run: 3, gun: false }, { x: 30, y: 40, what: 4, run: 5, gun: true }]);
   });
 
   it('puts a machine gunner in the pit made for him, his loaders beside him, and nobody twice', () => {
-    const D = new Digs<string>([...line(20, 100, DIG.fire, 0), 118, 105, DIG.post, 1, 119, 105, DIG.post, 1, 120, 105, DIG.post, 1], 1000, 1000);
+    const D = new Digs<string>([...line(20, 100, DIG.fire, 0), 118, 105, DIG.post, 1, 119, 105, DIG.post + DIG_GUN, 1, 120, 105, DIG.post, 1], 1000, 1000);
     const got = D.share(1, [man('r1', 104, 'rifle'), man('gun', 110, 'gun', 'l1', 'l2'), man('r2', 118, 'rifle'), man('boss', 120, 'staff')], all, none);
     expect(D.slots[got.get('gun')!]).toMatchObject({ x: 119, what: DIG.post });
     for (const l of ['l1', 'l2']) expect(D.slots[got.get(l)!].what).toBe(DIG.post);

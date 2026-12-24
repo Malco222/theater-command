@@ -356,7 +356,7 @@ namespace LandPlay
 		else if (Tr.Role == "tank") { Up = 2.2; Ahead = 4.0; }
 		else if (Tr.Role == "gun") { Up = 1.2; Ahead = 2.0; }
 		else if (Weapon == "mortar" || Weapon == "smoke") { Up = 0.7; Ahead = 0.3; } // (a smoke round: the light mortar's)
-		else Up = MuzzleHeight(Pose);
+		else Up = C && C->Cover == "trench" ? 0.35 : MuzzleHeight(Pose); // (over the bank before a dug trench, his feet a metre down)
 		At = Vec(S.X + Fx * Ahead, S.Y + Fy * Ahead, Ground + Up);
 		// A mortar and a howitzer firing far lay their tube high: the flash and smoke go up its line.
 		double Lift = 0.0;

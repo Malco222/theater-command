@@ -260,6 +260,8 @@ namespace LandTrench
 
 		/** How far in from its edge a wall's foot stands. */
 		constexpr double Batter = 0.19;
+		/** How close up to the front wall's foot a man stands, metres. */
+		constexpr double Close = 0.26;
 		/** The rings of points along a trench, metres out from its edge: its bank's, from the outermost to the edge. */
 		constexpr double BankRings[] = { Works::Reach, 2.3, 1.65, 1.15, 0.75, 0.38, 0.0 };
 		constexpr int NBank = 7;
@@ -357,6 +359,7 @@ namespace LandTrench
 	{
 		Runs_.clear();
 		FrontOf.clear();
+		Nests_.clear();
 		Segs.clear();
 		Squares.clear();
 		Seed = InSeed;
@@ -566,6 +569,76 @@ namespace LandTrench
 			R.Points = std::move(Round);
 		}
 		File();
+		Open();
+	}
+
+	/** Where the machine guns fire from: the front of each pit of theirs, and a place every 15 to 24 m of the front line, well
+	 * inside its leg, away from the ways in and with no other trench before it. */
+	void Works::Open()
+	{
+		std::vector<Pt> Mouths;
+		for (const Run& R : Runs_)
+		{
+			if (R.bJoinA) Mouths.push_back(R.Points.front());
+			if (R.bJoinB) Mouths.push_back(R.Points.back());
+		}
+		std::vector<Nest> Found;
+		std::vector<bool> Had(Runs_.size(), false);
+		for (const Slot& S : Slots())
+		{
+			const size_t K = static_cast<size_t>(S.Run);
+			const Run& R = Runs_[K];
+			if (R.What != Kind::Post && R.What != Kind::Fire) continue;
+			Nest N;
+			N.Out = { -std::sin(S.Along), std::cos(S.Along) };
+			if (N.Out.Y * FrontOf[K] < 0.0) N.Out = N.Out * -1.0;
+			N.Run = S.Run;
+			const Pt Man{ S.X, S.Y };
+			N.At = Man + N.Out * (Close + Batter);
+			if (R.What == Kind::Post)
+			{
+				// (the first of a pit's places is the gunner's)
+				if (Had[K]) continue;
+				Had[K] = true;
+				N.Half = 0.42;
+				Found.push_back(N);
+				continue;
+			}
+			double End = 1e9, Other = 1e9;
+			for (size_t I = 0; I + 1 < R.Points.size(); ++I)
+			{
+				Pt Q;
+				if (std::fabs(Unit2(R.Points[I + 1] - R.Points[I]).X) < 0.7 || SegDist(Man, R.Points[I], R.Points[I + 1], Q) > R.Half) continue;
+				End = std::min({ Len(Q - R.Points[I]), Len(Q - R.Points[I + 1]) });
+				break;
+			}
+			for (const Pt& M : Mouths) Other = std::min(Other, Len(M - Man));
+			if (End > 1e8 || End < 1.5 || Other < 2.3) continue;
+			bool bFree = true;
+			for (const double Ahead : { 0.8, 1.6, 2.6 })
+			{
+				const Pt P = N.At + N.Out * Ahead;
+				bFree = bFree && Off(P.X, P.Y) > 0.7 * Ahead;
+			}
+			const double Apart = 15.0 + 9.0 * Unit(Hash(R.Key, Found.size()));
+			for (const Nest& O : Found) bFree = bFree && Len(O.At - N.At) > Apart;
+			if (bFree) Found.push_back(N);
+		}
+		Nests_ = std::move(Found);
+	}
+
+	/** How far the bank is scraped away for a gun at a place, 0 to 1. */
+	double Works::Bared(double X, double Y) const
+	{
+		double Most = 0.0;
+		for (const Nest& N : Nests_)
+		{
+			const Pt D = Pt{ X, Y } - N.At;
+			const double Ahead = Dot(D, N.Out), Aside = std::fabs(Dot(D, Left(N.Out)));
+			if (Ahead < -0.3 || Ahead > Reach + 0.3 || Aside > N.Half + 0.4) continue;
+			Most = std::max(Most, Smooth(N.Half + 0.32, N.Half, Aside));
+		}
+		return Most;
 	}
 
 	void Works::File()
@@ -647,7 +720,10 @@ namespace LandTrench
 		if (High <= 0.0) return High;
 		// (shovelled earth: heaped here, thin there, its lumps a hand to a foot across)
 		const double Heap = 1.0 + 0.55 * Noise(X / 2.6, Y / 2.6, Seed ^ 0x7E2) + 0.34 * Noise(X / 0.85, Y / 0.85, Seed ^ 0x7E3);
-		return High * std::max(0.25, Heap);
+		// (patted down to where a rifle clears it from the floor, and gone before a machine gun)
+		constexpr double Clear = 0.28;
+		const double Up = High * std::max(0.25, Heap) * (1.0 - 0.95 * Bared(X, Y));
+		return Up > Clear ? Clear + 0.2 * (Up - Clear) : Up;
 	}
 
 	double Works::Worn(double X, double Y) const
@@ -678,7 +754,9 @@ namespace LandTrench
 				Pt N = Left(U);
 				if (N.Y * F < 0.0) N = N * -1.0;
 				const Pt P = C + N * Fore;
-				Out.push_back({ P.X, P.Y, R.What, static_cast<int>(I), std::atan2(U.Y, U.X) });
+				bool bGun = false;
+				for (const Nest& G : Nests_) bGun = bGun || (G.Run == static_cast<int>(I) && Len(G.At - G.Out * (Close + Batter) - P) < 0.01);
+				Out.push_back({ P.X, P.Y, R.What, static_cast<int>(I), std::atan2(U.Y, U.X), bGun });
 			};
 			if (R.What == Kind::Pit)
 			{
@@ -691,7 +769,7 @@ namespace LandTrench
 			{
 				// (the gunner at the front of it, his number two beside him, a third behind)
 				const Pt U = Unit2(R.Points[1] - R.Points[0]), C = Mid(R.Points[0], R.Points[1], 0.5);
-				Take(C - U * 0.1, U, 0.42);
+				Take(C - U * 0.1, U, R.Half - Batter - Close);
 				Take(C + U * 0.62, U, 0.22);
 				Take(C - U * 0.6, U, -0.3);
 				continue;
@@ -703,7 +781,7 @@ namespace LandTrench
 				const double L = Len(B - A);
 				if (std::fabs(U.X) < 0.7 || L < 2.4) continue;
 				const int N = std::max(1, static_cast<int>(std::floor((L - 1.6) / 1.7)));
-				for (int J = 0; J <= N; ++J) Take(A + U * (0.8 + (L - 1.6) * J / N), U, std::max(0.0, R.Half - Batter - 0.26));
+				for (int J = 0; J <= N; ++J) Take(A + U * (0.8 + (L - 1.6) * J / N), U, std::max(0.0, R.Half - Batter - Close));
 			}
 		}
 		return Out;
@@ -788,13 +866,31 @@ namespace LandTrench
 			{
 				const size_t K0 = bBack ? N - 1 - Q : Q, K1 = bBack ? K0 - 1 : K0 + 1;
 				const Pt A = R.Points[K0], B = R.Points[K1], MA = Mitre(K0) * Side, MB = Mitre(K1) * Side;
-				const int Count = std::max(1, static_cast<int>(std::lround(Len(B - A) / Step)));
-				for (int I = Q == 0 ? 0 : 1; I <= Count; ++I)
+				const double Long = Len(B - A);
+				const int Count = std::max(1, static_cast<int>(std::lround(Long / Step)));
+				std::vector<double> Shares;
+				for (int I = 0; I <= Count; ++I) Shares.push_back(static_cast<double>(I) / Count);
+				// (where the bank stops for a gun and starts again, places of its own, in the stead of those close by)
+				for (const Nest& G : Nests_)
+				{
+					Pt O;
+					if (G.Run != static_cast<int>(Which) || SegDist(G.At, A, B, O) > R.Half + 0.05) continue;
+					const double S0 = Len(O - A);
+					for (const double Aside : { -G.Half - 0.32, -G.Half - 0.16, -G.Half, G.Half, G.Half + 0.16, G.Half + 0.32 })
+					{
+						const double S1 = S0 + Aside;
+						if (S1 < 0.1 || S1 > Long - 0.1) continue;
+						Shares.erase(std::remove_if(Shares.begin(), Shares.end(), [&](double T) { return T > 0.0 && T < 1.0 && std::fabs(T * Long - S1) < 0.15; }), Shares.end());
+						Shares.push_back(S1 / Long);
+					}
+				}
+				std::sort(Shares.begin(), Shares.end());
+				for (size_t I = Q == 0 ? 0 : 1; I < Shares.size(); ++I)
 				{
 					Station S;
-					S.C = Mid(A, B, static_cast<double>(I) / Count);
-					S.Out = Mid(MA, MB, static_cast<double>(I) / Count);
-					const size_t End = I == 0 ? K0 : I == Count ? K1 : N;
+					S.C = Mid(A, B, Shares[I]);
+					S.Out = Mid(MA, MB, Shares[I]);
+					const size_t End = I == 0 ? K0 : I + 1 == Shares.size() ? K1 : N;
 					S.bMouth = (End == 0 && R.bJoinA) || (End == N - 1 && R.bJoinB);
 					if (S.bMouth) S.In = Unit2(I == 0 ? B - A : A - B);
 					Strips.back().push_back(S);
@@ -1079,31 +1175,63 @@ namespace LandTrench
 
 		if (R.What == Kind::Post)
 		{
-			// Round the front of the pit, in three courses, the top one short; the way in behind left open.
+			// Round the front of the pit, in three courses, the top one on its wings only, where nobody fires over it; none
+			// before the gun, and the way in behind left open.
 			const Pt U = Unit2(R.Points[1] - R.Points[0]), C = Mid(R.Points[0], R.Points[1], 0.5);
 			Pt N = Left(U);
 			if (N.Y * F < 0.0) N = N * -1.0;
 			const double Across = R.Half + 0.3 + 0.5 * Len(R.Points[1] - R.Points[0]), Fore = R.Half + 0.24, Mean = 0.5 * (Across + Fore);
 			for (int Row = 0; Row < 3; ++Row)
 			{
-				const double Half = Row == 0 ? 2.0 : Row == 1 ? 1.85 : 1.25, Off = Row == 1 ? 0.24 : 0.0;
+				const double Half = Row == 0 ? 2.0 : Row == 1 ? 1.85 : 1.7, Off = Row == 1 ? 0.24 : 0.0;
 				const auto Along = [&](double S, Pt& P, Pt& W)
 				{
 					const double T = S / Mean;
 					P = C + U * (std::sin(T) * Across) + N * (std::cos(T) * Fore);
 					W = Unit2(U * (std::cos(T) * Across) - N * (std::sin(T) * Fore));
 				};
-				// (a gap before the gun in the top course)
-				if (Row == 2)
-				{
-					Course(Along, -Half * Mean, -0.24, 0.07 + 0.145 * Row);
-					Course(Along, 0.24, Half * Mean, 0.07 + 0.145 * Row);
-				}
-				else Course(Along, -Half * Mean + Off, Half * Mean, 0.07 + 0.145 * Row);
+				// (the gunner stands a hand off the middle: her opening is where the bank is scraped away for her)
+				const double Gun = -0.1 / Across, Half2 = (0.42 + 0.1) / Across, Top = 1.05;
+				Course(Along, -Half * Mean + Off, (Row == 2 ? -Top : Gun - Half2) * Mean, 0.07 + 0.145 * Row);
+				Course(Along, (Row == 2 ? Top : Gun + Half2) * Mean, Half * Mean, 0.07 + 0.145 * Row);
 			}
 			return;
 		}
 		if (R.What == Kind::Pit) return;
+		// A gun's opening in the front line: a wing of bags along the lip on either side of it, and two cheeks out from it.
+		const auto Opening = [this, Which](Pt A, Pt B)
+		{
+			for (const Nest& G : Nests_)
+			{
+				Pt N;
+				if (G.Run == static_cast<int>(Which) && SegDist(G.At, A, B, N) < 2.9) return true;
+			}
+			return false;
+		};
+		for (const Nest& G : Nests_)
+		{
+			if (G.Run != static_cast<int>(Which)) continue;
+			for (const double Side : { -1.0, 1.0 })
+			{
+				const Pt W = Left(G.Out) * Side;
+				const auto Wing = [&](double S, Pt& P, Pt& Way)
+				{
+					P = G.At + W * S + G.Out * 0.2;
+					Way = W;
+				};
+				const auto Cheek = [&](double S, Pt& P, Pt& Way)
+				{
+					// (opening out a little: she swings)
+					Way = Unit2(G.Out + W * 0.22);
+					P = G.At + W * (G.Half + 0.17) + Way * S;
+				};
+				const double Long = Rand.Range(0.9, 1.7);
+				Course(Wing, G.Half + 0.05, G.Half + 0.05 + Long, 0.07);
+				Course(Wing, G.Half + 0.22, G.Half + 0.1 + 0.75 * Long, 0.215);
+				Course(Cheek, 0.42, 1.45, 0.07);
+				Course(Cheek, 0.36, 1.0, 0.215);
+			}
+		}
 
 		// (nothing across the way into another trench)
 		std::vector<Pt> Mouths;
@@ -1150,7 +1278,7 @@ namespace LandTrench
 					P = A + U * S + N * (R.Half + 0.21);
 					W = U;
 				};
-				if (S0 >= 0.0)
+				if (S0 >= 0.0 && !Opening(A + U * S0 + N * R.Half, A + U * (S0 + Wide) + N * R.Half))
 				{
 					Course(Along, S0, S0 + Wide, 0.06);
 					Course(Along, S0 + 0.24, S0 + Wide - 0.2, 0.205);
@@ -1189,8 +1317,8 @@ namespace LandTrench
 					const Pt O = A + U * (S0 + 0.12 + (Wide - 0.24) * St / (Stakes - 1)), Top = O + Out * (R.Half - 0.125), Low = O + Out * (R.Half - Batter - 0.135);
 					Mesh* Into = L.Built(O.X, O.Y);
 					if (!Into) continue;
-					const double Z = GroundAt(O);
-					Log(*Into, { Low.X, Low.Y, Z - R.Deep - 0.05 }, { Top.X, Top.Y, Z + Rand.Range(0.05, 0.22) }, Rand.Range(0.036, 0.05), Scaled(Timber, Old * Rand.Range(0.65, 0.9)), Scaled(Sawn, 0.8));
+					const double Z = GroundAt(O), Out2 = Rand.Range(0.05, 0.22);
+					Log(*Into, { Low.X, Low.Y, Z - R.Deep - 0.05 }, { Top.X, Top.Y, Z + (Side > 0.0 && Bared(Top.X, Top.Y) > 0.0 ? 0.02 : Out2) }, Rand.Range(0.036, 0.05), Scaled(Timber, Old * Rand.Range(0.65, 0.9)), Scaled(Sawn, 0.8));
 				}
 			};
 			const bool bPoles = Rand.Next() < 0.55;

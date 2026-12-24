@@ -14,6 +14,7 @@
 #include "Battle/LandGrass.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
+#include "Battle/LandMenTrench.h"
 #include "Battle/LandCrewEye.h"
 #include "Battle/LandCrowd.h" // TK1
 #include "Battle/LandScape.h"
@@ -1961,6 +1962,8 @@ bool ALandBattle::Open()
 			Lay.bNoRows = !LandParts::RowedGround();
 			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
 			Lay.bNoGrass = !SlabInk;
+			// (and "trenches" in a recorded battle: its men were drawn before there were any, and would stand about beside them)
+			Lay.bNoTrenches = !Rec.bLive;
 			if (!Lay.Trial.empty())
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: -TheaterLandTrial=%s: these looks on trial are ON"), *LandParts::Wide(Lay.Trial));
@@ -2435,6 +2438,14 @@ bool ALandBattle::Open()
 	{
 		LandEye::World EyeWorld;
 		EyeWorld.Height = PlayWorld.Height;
+		// (over the bank of a dug trench, never down in it: on trial "trenches")
+		if (const LandTrench::Works* Dug = FieldPtr->Trenches())
+		{
+			EyeWorld.Height = [Height = PlayWorld.Height, Dug](double X, double Y)
+			{
+				return Height(X, Y) + (Dug->Off(X, Y) < LandTrench::Works::Reach ? std::max(0.0, Dug->Rise(X, Y)) : 0.0);
+			};
+		}
 		EyeWorld.Free = [FieldPtr](const LandPlay::Vec& At)
 		{
 			LandField::Drawn What2 = LandField::Drawn::Pasture;
@@ -2766,7 +2777,7 @@ bool ALandBattle::Open()
 	}
 	UE_LOG(LogTheater, Log, TEXT("Land battle: trenches %s"),
 		Trenches ? *FString::Printf(TEXT("dug (-TheaterLandTrial=trenches, release 2): %d runs, %d places for men"), static_cast<int32>(Trenches->Runs().size()), static_cast<int32>(Trenches->Slots().size()))
-				 : LandParts::OnTrial("trenches") ? TEXT("on trial, but none on this field") : TEXT("off"));
+				 : LandParts::OnTrial("trenches") ? S.Rec.bLive ? TEXT("on trial, but none on this field") : TEXT("on trial, but a recorded battle has none") : TEXT("off"));
 	// (-TheaterLandCraterOldEdge: the crater's edge as before the art director's 23 November seam, for the A/B)
 	S.Holes.bOldEdge = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandCraterOldEdge"));
 	// Effects (R2): crater variety (-TheaterLandCraterVariety; Brian, 23 November: "make the explosion craters different
@@ -4572,6 +4583,10 @@ void ALandBattle::MakeMen()
 	// LandMenCrouch.h): two poses made from each file's own clips as it is read, before the crowd takes it.
 	const bool bCrouch = LandParts::OnTrial("crouch") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrouch"));
 	int32 Crouching = 0;
+	// Men up at a trench's front wall, and a gunner with his gun on its bank (release 2, the trial word "trenches";
+	// LandMenTrench.h): made the same way.
+	const bool bTrenchMen = LandParts::OnTrial("trenches");
+	int32 AtWall = 0;
 	TSet<FString> DetailArmies;
 	int32 Files = 0;
 	int32 DressedFiles = 0;
@@ -4590,6 +4605,7 @@ void ALandBattle::MakeMen()
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: %s from Models/Soldiers/Detail"), *Name);
 				Crouching += bCrouch && LandMen::CrouchLow(*Detail) ? 1 : 0;
+				AtWall += bTrenchMen && LandMen::StandTo(*Detail) ? 1 : 0;
 				Crowd->AddSoldier(LandParts::Narrow(Army), Detail);
 				DetailArmies.Add(Army);
 				++Files;
@@ -4605,6 +4621,7 @@ void ALandBattle::MakeMen()
 		std::string Error;
 		const bool bRead = One->Load(LandParts::Narrow(Text), Error, bWornMen);
 		Crouching += bRead && bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
+		AtWall += bRead && bTrenchMen && LandMen::StandTo(*One) ? 1 : 0;
 		if (!bRead)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
@@ -4639,6 +4656,10 @@ void ALandBattle::MakeMen()
 	if (bCrouch)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: men under fire crouch or lie flat (%d of %d soldier files)"), Crouching, Files);
+	}
+	if (bTrenchMen)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: men stand to at a trench's wall (%d of %d soldier files)"), AtWall, Files);
 	}
 	// Effects (R2): shell and tank hits throw men and take limbs off (-TheaterLandGore; Brian, 22 November: "make more
 	// graphic animations if a guy gets shot or blown up", "with limbs coming off"): each file's gore twin, where the

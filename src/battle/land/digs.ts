@@ -10,8 +10,12 @@
 /** What a place is in (LandTrench::Kind): the front trench, the second line, a crawl trench, a rifle pit, a machine gun's pit. */
 export const DIG = { fire: 0, support: 1, way: 2, pit: 3, post: 4 } as const;
 
-/** A place in a trench: metres from the field's corner, what it is in, and which trench (its places follow each other). */
-export interface DigSlot { x: number; y: number; what: number; run: number }
+/** Added to what a place is in where the bank has an opening before it for a machine gun (LandTrench::Nest). */
+export const DIG_GUN = 8;
+
+/** A place in a trench: metres from the field's corner, what it is in, which trench (its places follow each other), and
+ * whether a machine gun has her opening there. */
+export interface DigSlot { x: number; y: number; what: number; run: number; gun: boolean }
 
 /** One who wants a place: where his place in the line is, and what he is. */
 export interface Digger<T> { who: T; x: number; y: number; as: 'gun' | 'rifle' | 'staff'; /** Those who keep by him. */ by: T[] }
@@ -22,6 +26,8 @@ const COST: Record<'gun' | 'rifle' | 'staff', readonly number[]> = {
   rifle: [0, 22, Infinity, 3, 40],
   staff: [14, 0, Infinity, 20, 60],
 };
+/** What a gun gives for an opening through the bank, and how far another man would go round one, that she finds it free. */
+const BLIND = 45, HERS = 9;
 /** No man goes further along the line than this for one, metres; and how far they pass a near one by, each his own way. */
 const FAR = 45, WHIM = 5;
 
@@ -33,9 +39,9 @@ export class Digs<T> {
   /** list: x, y, what it is in and which trench, of each, one after another; those off the field are left out. */
   constructor(list: ArrayLike<number>, w: number, h: number) {
     for (let i = 0; i + 3 < list.length; i += 4) {
-      const x = list[i], y = list[i + 1], what = list[i + 2], run = list[i + 3];
+      const x = list[i], y = list[i + 1], gun = list[i + 2] >= DIG_GUN, what = list[i + 2] - (gun ? DIG_GUN : 0), run = list[i + 3];
       if (!(x > 0 && y > 0 && x < w && y < h) || !(what >= 0 && what <= 4) || !Number.isFinite(run)) continue;
-      this.slots.push({ x, y, what, run });
+      this.slots.push({ x, y, what, run, gun });
     }
   }
 
@@ -54,7 +60,7 @@ export class Digs<T> {
     const take = (who: T, i: number): void => { out.set(who, i); this.has[i] = { who, id }; };
     const cost = (g: { x: number; y: number }, i: number, as: Digger<T>['as']): number => {
       const s = this.slots[i], dx = Math.abs(s.x - g.x);
-      return dx > FAR ? Infinity : dx + 0.3 * Math.abs(s.y - g.y) + COST[as][s.what];
+      return dx > FAR ? Infinity : dx + 0.3 * Math.abs(s.y - g.y) + COST[as][s.what] + (as === 'gun' ? (s.gun ? 0 : BLIND) : s.gun ? HERS : 0);
     };
     // A gun, and those who keep by it beside it in the same trench: the middle of a pit, or a stretch of the line.
     const beside = (i: number, n: number): number[] | undefined => {
@@ -67,7 +73,7 @@ export class Digs<T> {
       let best = -1, bc = Infinity;
       for (const i of free) {
         if (this.has[i]) continue;
-        const c = cost(g, i, 'gun') + (this.slots[i].what === DIG.post && !(this.slots[i - 1]?.run === this.slots[i].run && this.slots[i + 1]?.run === this.slots[i].run) ? 3 : 0);
+        const c = cost(g, i, 'gun');
         if (c < bc && beside(i, g.by.length)) { bc = c; best = i; }
       }
       if (best < 0) continue;

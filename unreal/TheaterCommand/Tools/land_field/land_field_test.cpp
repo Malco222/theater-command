@@ -462,12 +462,18 @@ namespace
 				Filled += Holes.TopAt(S.X, S.Y, Found) && Found >= Z ? 0 : 1;
 				Floating += Found > Field + 0.35 ? 1 : 0;
 			}
+			// (one in the field beside it digs what it would with no trench there: a road's or a yard's hard ground takes none)
+			LandCrater::Field Bare;
+			Bare.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 7, [&G](double X, double Y) { return G.ColourAt(X, Y); });
+			Bare.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+			Bare.Dig = LandCrater::Field::DigOn(G);
 			int Beside = 0, Bowls = 0;
 			for (size_t K = 20; K < Slots.size(); K += 40)
 				for (double D = 6.0; D < 9.0; D += 0.5)
 				{
 					const double X = Slots[K].X, Y = Slots[K].Y + D;
 					if (W->Off(X, Y) < 5.2 || W->Off(X, Y) > 1e8) continue;
+					if (!Bare.Add(X, Y, "shell_105", 105.0, "earth") || Bare.All().back().Deep <= 0.0) continue;
 					if (!Holes.Add(X, Y, "shell_105", 105.0, "earth")) continue;
 					++Beside;
 					Bowls += Holes.All().back().Deep > 0.0 ? 1 : 0;
