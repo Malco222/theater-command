@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3190d9803 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1eb663527 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -71986,11 +71986,19 @@
     return out;
   }
   var keptBeside = /* @__PURE__ */ new WeakMap();
+  var sidesOf = (g2, me) => {
+    let w = "", a = "";
+    for (const n in g2.nations) if (n !== me) {
+      if (atWar(g2, me, n)) w += `${n}.`;
+      else if (allied(g2, me, n)) a += `${n}.`;
+    }
+    return `${w}/${a}`;
+  };
   function frontsOf2(g2, me, seen2, bound3, eve) {
     let ground = 0;
     for (const r of g2.regions) if (r.ctrl === me) ground = Math.imul(ground, 31) + r.id | 0;
     for (const c of g2.corps) if (c.nat === me && !c.dead && g2.regions[c.reg].ctrl !== me) ground = Math.imul(ground, 31) + c.reg * 7 + c.id | 0;
-    const mark3 = `${g2.turn}|${g2.reports.length}|${ground}|${eve ? [...eve].join() : ""}`;
+    const mark3 = `${g2.turn}|${g2.reports.length}|${ground}|${sidesOf(g2, me)}|${eve ? [...eve].join() : ""}`;
     let book3 = keptBeside.get(g2);
     if (!book3) keptBeside.set(g2, book3 = /* @__PURE__ */ new Map());
     let list10 = book3.get(mark3);
@@ -72051,8 +72059,9 @@
   var keptNow = /* @__PURE__ */ new WeakMap();
   var keptCoast = /* @__PURE__ */ new WeakMap();
   function coastAsks(g2, me, reg, go, seen2) {
+    const when2 = `${g2.turn}|${sidesOf(g2, me)}`;
     let kept8 = keptCoast.get(g2);
-    if (!kept8 || kept8.turn !== g2.turn) keptCoast.set(g2, kept8 = { turn: g2.turn, by: /* @__PURE__ */ new Map() });
+    if (!kept8 || kept8.when !== when2) keptCoast.set(g2, kept8 = { when: when2, by: /* @__PURE__ */ new Map() });
     const key10 = `${reg}|${go.map((c) => c.id).join(".")}|${g2.regions[reg].units.length}`, had = kept8.by.get(key10);
     if (had !== void 0) return had;
     const bare2 = leftBehind(g2, me, go, -1, seen2);
@@ -72074,7 +72083,7 @@
       if (c.nat !== me || c.dead) continue;
       h = Math.imul(h, 31) + c.id * 7 + c.reg * 1009 + (c.town !== void 0 ? 3 : 0) + (c.job ? 5 : 0) + (c.joint ? 11 : 0) + Math.round(c.str * 20) + (g2.flags[`march:${c.id}`] ?? 0) * 17 + (g2.flags[`held:${c.id}`] ?? 0) * 19 + (g2.flags[`stood:${c.id}`] ?? 0) * 23 | 0;
     }
-    return `${g2.turn}|${g2.reports.length}|${g2.waits?.length ?? 0}|${g2.flags[`st:quay:${me}`] ?? 0}|${h}`;
+    return `${g2.turn}|${g2.reports.length}|${sidesOf(g2, me)}|${g2.waits?.length ?? 0}|${g2.flags[`st:quay:${me}`] ?? 0}|${h}`;
   }
   function reservesOf(g2, seen2, named8 = []) {
     const me = g2.human;

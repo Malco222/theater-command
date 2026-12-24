@@ -148,6 +148,7 @@ void AAirBattle::TownStep()
 	TArray<FVector2D> Uv;
 	TArray<FColor> Colours;
 	TArray<int32> Triangles;
+	const FVector Faces = LandNormal(); // (lit as the country it lies on)
 	for (int32 J = 0; J <= NY; ++J)
 	{
 		for (int32 I = 0; I <= NX; ++I)
@@ -155,7 +156,7 @@ void AAirBattle::TownStep()
 			const double X = F.X0 + (F.X1() - F.X0) * I / NX, Y = F.Y0 + (F.Y1() - F.Y0) * J / NY;
 			Points.Add(World(X, Y, (Heights.IsEmpty() ? AirGround::BoardLand::LandHigh : Heights.At(X, Y)) + TownOver));
 			Uv.Add(FVector2D((X - F.X0) / (F.X1() - F.X0), (F.Y1() - Y) / (F.Y1() - F.Y0)));
-			Normals.Add(FVector::UpVector);
+			Normals.Add(Faces);
 			Colours.Add(FColor::White);
 		}
 	}
