@@ -77,3 +77,24 @@ describe('the goods a neutral sells take their own verb, and one possessive', ()
     }
   });
 });
+
+describe('an idle research team is named for whose it is', () => {
+  const row = (): { t: string; tip: string } | undefined => (TC().view() as { todo: { k: string; t: string; tip: string }[] }).todo.find((x) => x.k === 'research');
+  const begin = (intel: boolean): void => {
+    const { nodes } = TC().tech() as { nodes: { id: string; branch: string; can?: boolean; state: string }[] };
+    const node = nodes.find((n) => (n.branch === 'intel') === intel && (TC().techStart(n.id) as { ok: boolean }).ok);
+    expect(node).toBeTruthy();
+  };
+  it('both, then the spies\' own, then nobody', () => {
+    start('SWE');
+    expect(row()).toMatchObject({ t: '2 RESEARCH TEAMS ARE IDLE', tip: expect.stringMatching(/^One of them is the secret service's own, for the Intelligence branch alone\./) });
+    begin(false);
+    expect(row()).toMatchObject({ t: 'THE SPIES\' RESEARCH TEAM IS IDLE', tip: expect.stringMatching(/It works only on the Intelligence branch\. Open RESEARCH/) });
+    begin(true);
+    expect(row()).toBeUndefined();
+  });
+  it('a great power\'s teams are design teams, as before', () => {
+    start('GER');
+    expect(row()?.t).toMatch(/DESIGN TEAMS? (IS|ARE) IDLE$/);
+  });
+});

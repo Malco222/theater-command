@@ -55,7 +55,7 @@ import { DEFENCE, allied, atWar, bloc, byLorry, collapseScore, createGame, ensur
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
 import { ARSENAL as arsenalBook, NO_MEN, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
-import { TECH as TECH_TREE, hasTech, idleTeams, techOf } from '../../../src/campaign/tech';
+import { TECH as TECH_TREE, hasTech, idleSpyTeams, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
 import * as everyRule from '../../../src/campaign/turn';
@@ -6346,11 +6346,17 @@ function todoRows(s: Game): TodoRow[] {
     });
   }
   // Design teams with nothing to do: they never choose their own work.
-  const idle = pictureIdle(s, me.id);
+  // (The campaign playtest of 24 December 2026: a small country read "A DESIGN TEAM IS IDLE" with its one design team at
+  // work. The idle one was its secret service's own, which works the Intelligence branch alone: it is named for what it is.)
+  const idle = pictureIdle(s, me.id), spies = idle > 0 ? idleSpyTeams(s, me.id) : 0;
   if (idle > 0) {
     out.push({
-      k: 'research', t: idle === 1 ? 'A DESIGN TEAM IS IDLE' : `${idle} DESIGN TEAMS ARE IDLE`,
-      tip: 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
+      k: 'research',
+      t: spies === idle ? (spies === 1 ? 'THE SPIES\' RESEARCH TEAM IS IDLE' : `${spies} SPY RESEARCH TEAMS ARE IDLE`)
+        : spies > 0 ? `${idle} RESEARCH TEAMS ARE IDLE` : idle === 1 ? 'A DESIGN TEAM IS IDLE' : `${idle} DESIGN TEAMS ARE IDLE`,
+      tip: spies === idle ? `The secret service has ${spies === 1 ? 'a research team' : `${spies} research teams`} of its own, with nothing to do. ${spies === 1 ? 'It works' : 'They work'} only on the Intelligence branch. Open RESEARCH and choose a project there.`
+        : spies > 0 ? `${spies === 1 ? 'One of them is' : `${spies} of them are`} the secret service's own, for the Intelligence branch alone. A team with nothing to do finds nothing. Open RESEARCH and give them work.`
+        : 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
     });
   }
   // The cabinet (Version 57): a directive newly set or nearly due, or a cabinet about to fall.
