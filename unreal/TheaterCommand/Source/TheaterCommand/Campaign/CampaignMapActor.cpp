@@ -15930,6 +15930,8 @@ FString ACampaignMapActor::ModelFor(const FString& Nation, const FString& Kind)
 	if (Kind == TEXT("mot")) { return FMiniatureMesh::MainCarrierOf(Nation); }
 	if (Kind == TEXT("cav")) { return TEXT("Rider:") + Nation; }
 	if (Kind == TEXT("eng")) { return TEXT("Pioneer:") + Nation; }
+	// (release 2, Quick building's gun crews: "Team:GER:HmgMG34", so the picture changes with the weapon)
+	if (Kind == TEXT("mg") || Kind == TEXT("mor") || Kind == TEXT("at")) { return TEXT("Team:") + Nation + TEXT(":") + FMiniatureMesh::CrewGunOf(Nation, Kind); }
 	return TEXT("Soldier:") + Nation;
 }
 
@@ -15949,11 +15951,15 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	TArray<FVector> Framing;
 	bool bBattleLook = false;
 	SetStudioBackdrop(Stage, false, 0.0);
-	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer")))
+	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Team")))
 	{
-		bBattleLook = IsBattlePortraitStyle() && StageBattleFigure(Model, Kind, Tag, Built, Framing);
+		// (a gun's crew is always the battle's: there is no painted one. Where it cannot be had, a painted rifleman)
+		const bool bTeam = Kind == TEXT("Team");
+		bBattleLook = (bTeam || IsBattlePortraitStyle()) && StageBattleFigure(Model, Kind, Tag, Built, Framing);
 		if (!bBattleLook)
 		{
+			FString Nation, Weapon;
+			if (bTeam && Tag.Split(TEXT(":"), &Nation, &Weapon)) { Tag = Nation; }
 			if (Kind == TEXT("Rider")) { Built.Rider(Tag, FVector::ZeroVector, Metre, 0.0, true); }
 			else if (Kind == TEXT("Pioneer")) { Built.Pioneer(Tag, FVector::ZeroVector, Metre, 0.0, true); }
 			else { Built.Soldier(Tag, FVector::ZeroVector, Metre, 0.0, true); }
@@ -16322,7 +16328,7 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 		const FVector Middle = PortraitMesh->GetRelativeLocation(), Eye = Middle + From * Back;
 		PortraitCamera->SetRelativeLocationAndRotation(Eye, (Middle - Eye).Rotation());
 	}
-	else if (PortraitBackdrop && PortraitBackdrop->IsVisible())
+	else if (PortraitBackdrop && PortraitBackdrop->IsVisible() && !Model.StartsWith(TEXT("Team:")))
 	{
 		// (a battle figure, StageModel's backdrop out behind him: his head in his small picture, from the same quarter)
 		FrameStudioFigure(PortraitCamera, PortraitMesh->GetRelativeLocation(), 112.0 / 184.0, FVector(-0.78, -0.5, 0.36).GetSafeNormal(), PortraitBackdrop->GetRelativeLocation().Z - PortraitMesh->GetRelativeLocation().Z);
@@ -16350,6 +16356,11 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 			}
 		}
 		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, PlaneFill, PlaneFrom.GetSafeNormal());
+	}
+	else if (Model.StartsWith(TEXT("Team:")))
+	{
+		// (release 2, Quick building: a gun and her crew are wider than they are high, and all of them is the picture)
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.92, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
 	}
 	else if (Model.StartsWith(TEXT("Target:")))
 	{
@@ -16381,7 +16392,12 @@ void ACampaignMapActor::SetShowpiece(const FString& Model)
 		ShowTarget->UpdateResourceImmediate(true);
 	}
 	AimStudioCamera(ShowCamera, ShowMesh->GetRelativeLocation(), Radius);
-	if (ShowBackdrop && ShowBackdrop->IsVisible())
+	if (Model.StartsWith(TEXT("Team:")))
+	{
+		// (a gun and her crew, with room round them to turn)
+		FitStudioCamera(ShowCamera, ShowMesh->GetRelativeLocation(), 260.0 / 420.0, 0.8, FVector(-0.78, -0.5, 0.36).GetSafeNormal());
+	}
+	else if (ShowBackdrop && ShowBackdrop->IsVisible())
 	{
 		// (a battle figure turning in the tray: his head in the picture, as in his small one)
 		FrameStudioFigure(ShowCamera, ShowMesh->GetRelativeLocation(), 260.0 / 420.0, FVector(-0.78, -0.5, 0.36).GetSafeNormal(), ShowBackdrop->GetRelativeLocation().Z - ShowMesh->GetRelativeLocation().Z);

@@ -30,6 +30,7 @@ import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
 import { truceBars } from './parley';
 import { armHooks } from './armhooks';
+import { remnant, shippedOut } from './twooceans';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -526,18 +527,21 @@ export function armyIdle(g: Game, nat: string): boolean {
   if (enemyAtTheDoor(g, nat)) return false;
   // Corps on order count as if they had already formed.
   let home = n.queue.reduce((s, b) => s + (b.what === 'corps' && b.kind !== 'eng' ? 1 : 0), 0);
+  // (Release 2, twooceans.ts: a beaten garrison's remnant that came home guards it, and is no part of the army that waits to sail. None with the switch off.)
+  let left = 0;
   for (let i = WORLD_FIRST; i < g.regions.length; i++) {
     const r = g.regions[i];
     // A corps in an overseas possession is that place's garrison and not the army at home (as the ferry reckons it):
     // the Canal's division, infantry since Version 84.2, counts no more than the fortress troops it replaced.
     if (r.overseas) continue;
-    for (const c of r.units) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') home++;
-    for (const c of r.garr ?? []) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') home++;
+    // (Release 2, twooceans.ts: and a corps on somebody else's soil on this side of the world has sailed.)
+    if (shippedOut(g, nat, r)) continue;
+    for (const c of [...r.units, ...(r.garr ?? [])]) if (c.nat === nat && c.kind !== 'fort' && c.kind !== 'eng') { if (remnant(g, c)) left++; else home++; }
   }
   // A country that ships its army across the ocean raises corps as far ahead as its sailings will carry, and a guard besides.
   const O = overseasOf(g, nat);
-  if (O) return home >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
-  return home >= (WORLD.idle[nat] ?? WORLD.idle._default);
+  if (O) return home + Math.min(left, O.guard) >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
+  return home + left >= (WORLD.idle[nat] ?? WORLD.idle._default);
 }
 
 /**

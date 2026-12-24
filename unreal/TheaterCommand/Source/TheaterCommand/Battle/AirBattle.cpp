@@ -2275,6 +2275,16 @@ void AAirBattle::Raise()
 			{
 				GroundFx->SetSun(Stage->TowardSun());
 			}
+			// (AIR-SCENE.md item 152, before the ships are laid. The rows are the ones AirRowsRead has read, or reads the same)
+			Stage->SetWholeFires(FLandLive::RuleNow(TEXT("flyGroundFire")));
+			if (FLandLive::RuleNow(TEXT("flyFineShips")))
+			{
+				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the
+				// owner picked for the sea; struck ships keep their holes and their soot)
+				Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the sea battles' finer ships: on (the Battle rules card's row flyFineShips, or -TheaterAirFineShips); their hits %s."),
+					Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)
 			{

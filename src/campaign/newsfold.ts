@@ -6,8 +6,8 @@
 // names the first three. One or two keep their own sentences. Display only: the war's own list of news (g.headlines),
 // which a save keeps, is never touched, and no rule asks this file anything. So a war saved before it reads folded too.
 //
-// The kinds are known by the sentences that bargains.ts (openRound, patience) and watch.ts (watchMonth) write: a change
-// of words there is a change here (tests/news-floods-r2.test.ts holds the two together).
+// The kinds are known by the sentences that bargains.ts (openRound, patience), watch.ts (watchMonth) and staffretools.ts
+// (old arms bought abroad) write: a change of words there is a change here (tests/news-floods-r2.test.ts holds them together).
 
 import { theName, theWords } from './game';
 import type { Game, Headline, Nation } from './types';
@@ -38,6 +38,12 @@ const KINDS: Kind[] = [
     say: (n, names, power) => `${power} has lost patience with ${n.toLowerCase()} neutral countries, because they sell to its enemies: ${names}.` },
   { re: /^(?<who>.+) mans its frontier: a watch is kept on every road in\.$/,
     say: (n, names) => `${n} neutral countries man their frontiers and keep a watch on every road in: ${names}.` },
+  // (staffretools.ts, a small country's staff buying old arms abroad: with Quick building's money at home three and more
+  // buy in the war's first month, and their lines pushed the season's sales off the month's card.)
+  { re: /^(?<who>.+) has bought (?<goods>.+) from the old stocks of .+, to arrive in .+\. Your army on its border did not go unnoticed\.$/,
+    say: (n, names) => `${n} neutral countries have bought old arms abroad, because your armies stand on their borders: ${names}.` },
+  { re: /^(?<who>.+) has bought (?<goods>.+) from the old stocks of .+, to arrive in .+\. It is arming against you with what it can get\.$/,
+    say: (n, names) => `${n} countries at war with you have bought old arms abroad: ${names}.` },
 ];
 
 const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];

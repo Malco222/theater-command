@@ -14,6 +14,8 @@
 import data from '../../data/campaign/arsenal.json';
 import { atWar, headline, theWords } from './game';
 import { grantTech, hasTech, locked } from './tech';
+import { noScript } from './noscript';
+import { quick } from './quickbuild';
 import type { Game, PlanHeld, Region } from './types';
 
 export type PlanItem = PlanHeld['what'];
@@ -108,13 +110,14 @@ const howToGet = (them: string): string => `Take ground that belongs to one that
 
 /** Why the nation cannot lay down this hull for want of its plans, or null. */
 export function whyNoPlans(g: Game, nat: string, hull: string): string | null {
-  if (!planRules(g) || !isCapitalHull(hull) || plansFrom(g, nat, hull) !== null) return null;
+  // (Release 2, quickbuild.ts and noscript.ts: at Anything goes with no script every country draws its own ships.)
+  if (!planRules(g) || (quick(g) && noScript(g)) || !isCapitalHull(hull) || plansFrom(g, nat, hull) !== null) return null;
   return `Your shipyards hold no plans of ${PLAN_WORDS[hull].many}: only the great powers draw them. Take ground that belongs to one that builds them, in a war with it, or send an agent to steal its plans.`;
 }
 
 /** Why the nation cannot research one of the four locked technologies, or null: the great powers alone develop them. */
 export function whyNoTechPlans(g: Game, nat: string, id: string): string | null {
-  if (!planRules(g) || !isPlanTech(id) || PLANS.great.includes(nat)) return null;
+  if (!planRules(g) || (quick(g) && noScript(g)) || !isPlanTech(id) || PLANS.great.includes(nat)) return null;
   const W = PLAN_WORDS[id], mother = PLANS.kin[nat];
   if (mother !== undefined) {
     const M = g.nations[mother];

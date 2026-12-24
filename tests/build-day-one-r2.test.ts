@@ -17,7 +17,10 @@ interface View { todo: { k: string; t: string; tip: string }[] }
 
 // The switches the 3D game ships ON (Release2Ship.cpp): a campaign there is started, and then these are set.
 const SHIP = [...(readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8') as string)
-  .matchAll(/EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), true/g)].map((m) => m[1]);
+  .matchAll(/EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), true/g)].map((m) => m[1])
+  // (Without Quick building, which gives a small country money and pay to build with from its first day: what is asked here is
+  // what the board says where nothing can be paid for. tests/raiseboard-r2.test.ts asks after the screen that stands there with it.)
+  .filter((id) => id !== 'quickbuildrule');
 const begin = (human: string): void => { TC().start({ human, seed: 7, view: 'grand' }); TC().r2Ship(SHIP); };
 const page = (): Page => TC().page('home') as Page;
 const todo = (): View['todo'] => (TC().view() as View).todo;

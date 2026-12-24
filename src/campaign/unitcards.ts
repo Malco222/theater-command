@@ -31,6 +31,7 @@ import { locked } from './tech';
 import { riverBetween } from './rivers';
 import { turnToDate } from '../core/ticket';
 import { DIVISIONS, divisionsOf, stripesOf, type DivisionCard } from './armies';
+import { quick } from './quickbuild';
 import { KIND, MEN_PER_DIV, type Build, type Corps, type Game, type Kind, type Region } from './types';
 import { COMMAND, generalOf } from './commanders';
 import { techMul } from './research';
@@ -504,7 +505,8 @@ export function sizeTerms(g: Game, nat: string, kind: Kind, divs: number): { div
   return {
     divs,
     cost: tenth(corpsCost(g, nat, kind) * (divs / spec.divs)),
-    months: spec.months + Math.max(0, divs - spec.divs) * SIZES.slower,
+    // (Release 2, quickbuild.ts: with Quick building a bigger corps takes no longer; its price is the difference.)
+    months: quick(g) ? spec.months : spec.months + Math.max(0, divs - spec.divs) * SIZES.slower,
   };
 }
 

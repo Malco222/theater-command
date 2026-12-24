@@ -24,15 +24,15 @@ key	space
 # open by itself, headed October 1939 as the card of the month just ended always is, and directly under its title,
 # above the score boxes, one brass-edged block whose first line reads "Two quiet months passed: it is now November
 # 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports." and under it, smaller and muted,
-# three lines: "The treasury went from 235 to 706.", "Elsewhere one province changed hands: Germany took it." and
+# three lines: "The treasury went from 2,235 to 4,190.", "Elsewhere one province changed hands: Germany took it." and
 # "September 1939: Germany invades Poland." Nothing of the block is cut off, and the card's own bands and boxes
 # follow under it as on any month's card
 press	RUN QUIET MONTHS
 # 004: Esc puts the card away. Must show the map in November 1939, the chip reading RUN QUIET MONTHS again
 close
 # 005: pressed again. One month this time: must show the card headed November 1939 open by itself, its block reading
-# "One month passed: it is now December 1939. Stopped because: Nothing is on order, and the treasury can pay for
-# something." with no smaller lines under it (a run of one month has nothing he did not see: the card is that month)
+# "One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or
+# a market hall at Salonika." with no smaller lines under it (a run of one month has nothing he did not see: the card is that month)
 press	RUN QUIET MONTHS
 # 006: Esc puts the card away: the map in December 1939
 close

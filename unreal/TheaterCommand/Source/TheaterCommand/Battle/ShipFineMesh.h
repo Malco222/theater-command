@@ -34,6 +34,8 @@ struct FShipFineHead
 	/** What each of those paints is to the worn steel's ink (Battle/ShipGritCore). */
 	TArray<ShipGritCore::Kind> Kinds;
 	TArray<FShipFineTurret> Turrets;
+	/** Her length and beam in metres as her file says them ("length", "beam"); 0 where it does not. */
+	double Long = 0.0, Beam = 0.0;
 	/** Her box in metres, her middle form's: known once that form is in hand (Shape). */
 	FVector Least = FVector::ZeroVector, Most = FVector::ZeroVector;
 };

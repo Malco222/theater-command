@@ -12,6 +12,8 @@
 //   hand on the camera, and not begun while his hand was on it a moment ago;
 // - the filmed fire (item 151, the row "flyGroundFire"): with it off the frame as before to the byte; with it on, flames and
 //   smoke from the sea battles' sheet, seen from the bombers' height, on every frame of the look back, and room to spare;
+// - a ship ablaze from end to end (item 152, the kit's ShipFire and its row "wall"): flames along her and nowhere off her,
+//   one wall of smoke off all her length, small at first, and room to spare with every carrier of a fleet alight;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
 //
 // Usage: air_city_burn_test <towns.json> <battle-fx.json> <recording.json> ...
@@ -272,6 +274,93 @@ namespace
 		TheaterFx::Battle Kit;
 		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
 		Check(Most.Pieces <= Kit.Room() * 9 / 10, "the most fires a raid can light, all at their full height, still leave the kit room", Said("%.0f pieces at the most of %.0f", Most.Pieces, Kit.Room()));
+	}
+
+	// Ships Many, each Long by Beam metres with her deck Deck over the sea, bows to the east, alight from end to end: what is
+	// drawn of them after Seconds from Away metres to the south and half as high.
+	struct Ablaze
+	{
+		int Pieces = 0, Flames = 0, Smoke = 0;
+		double West = 1e9, East = -1e9, Upwind = 0.0, Down = 0.0;    // the flames' middles: along her, and off her middle line either way
+		double SmokeWest = 1e9, SmokeEast = -1e9, Top = 0.0; // the smoke within 40 m of her deck along her, and how high it stands
+		double Under = 0.0; // how far the smoke reaches into her deck, the empty edge of its picture left out
+		int Rounded = 0;    // flames whose foot comes round toward the eye by 2 m or more
+		bool bNumbers = true;
+	};
+	Ablaze AllAlight(const Recipe& Fx, int Many, double Long, double Beam, double Deck, double Seconds, double Away, bool bFilm = true)
+	{
+		TheaterFx::Battle Kit;
+		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+		Kit.SetWind(TheaterFx::Vec(0.0, 7.0, 0.0));
+		Kit.SetDrawBeyond(Kit.AirBeyond());
+		if (bFilm) Kit.SetFilm(true, true);
+		const TheaterFx::Battle::View Look = ViewFrom(TheaterFx::Vec(0.0, -Away, 0.5 * Away), TheaterFx::Vec(0.0, 0.0, 0.0));
+		for (int K = 0; K < Many; ++K) Kit.ShipFire(0.0, 900 + K, TheaterFx::Vec((K - 0.5 * (Many - 1)) * 900.0, 0.0, Deck), 0.6 * Long, "wall", TheaterFx::Vec(0.5 * Long, 0.0, 0.0), 0.42 * Beam);
+		Ablaze Out;
+		for (double T = 0.0; T <= Seconds + 1e-6; T += 0.1) Out.Pieces = std::max(Out.Pieces, Kit.Draw(T, Look));
+		const std::vector<float>& Films = Kit.Films();
+		const size_t Told = TheaterFx::Battle::FilmTold, Per = static_cast<size_t>(Kit.PerPuff());
+		for (const TheaterFx::Vec& P : Kit.Points()) Out.bNumbers = Out.bNumbers && std::isfinite(P.X) && std::isfinite(P.Y) && std::isfinite(P.Z);
+		for (size_t I = 0; I * Told < Films.size(); ++I)
+		{
+			TheaterFx::Vec At;
+			for (size_t J = 0; J < Per; ++J) At = At + Kit.Points()[I * Per + J] * (1.0 / static_cast<double>(Per));
+			double Lowest = 1e9, Near = 1e9, Far = -1e9;
+			for (size_t J = 0; J < Per; ++J) Lowest = std::min(Lowest, Kit.Points()[I * Per + J].Z);
+			for (size_t J = 0; J < Per; ++J)
+			{
+				const TheaterFx::Vec& P = Kit.Points()[I * Per + J];
+				if (P.Z > Lowest + 0.01) continue;
+				Near = std::min(Near, P.Y);
+				Far = std::max(Far, P.Y);
+			}
+			if (Films[I * Told] == 1.0f)
+			{
+				++Out.Flames;
+				Out.Rounded += Far - Near >= 2.0 ? 1 : 0;
+				Out.West = std::min(Out.West, At.X);
+				Out.East = std::max(Out.East, At.X);
+				Out.Upwind = std::max(Out.Upwind, -At.Y);
+				Out.Down = std::max(Out.Down, At.Y);
+			}
+			else if (Films[I * Told] == 2.0f)
+			{
+				++Out.Smoke;
+				Out.Top = std::max(Out.Top, At.Z);
+				// (its picture is a square, turned: half its side is how far the middles of its edges lie from its own)
+				double Reach = 1e9;
+				for (size_t J = Per / 2 + 1; J < Per; ++J) Reach = std::min(Reach, (Kit.Points()[I * Per + J] - At).Length());
+				Out.Under = std::max(Out.Under, Deck - (At.Z - 0.75 * Reach)); // (the smoke fills the middle three quarters of it)
+				if (At.Z < Deck + 40.0)
+				{
+					Out.SmokeWest = std::min(Out.SmokeWest, At.X);
+					Out.SmokeEast = std::max(Out.SmokeEast, At.X);
+				}
+			}
+		}
+		return Out;
+	}
+
+	void EndToEnd(const Recipe& Fx)
+	{
+		std::printf("a ship ablaze from end to end\n");
+		const double Half = 0.5 * 260.7, Beam = 31.3;
+		const Ablaze Akagi = AllAlight(Fx, 1, 260.7, Beam, 18.0, 90.0, 1500.0);
+		Check(Akagi.bNumbers && Akagi.Flames >= 15 && Akagi.West < -0.7 * Half && Akagi.East > 0.3 * Half, "a carrier's flames run along her deck", Said("%.0f flames from %.0f to %.0f m", Akagi.Flames, Akagi.West, Akagi.East));
+		Check(Akagi.West > -1.05 * Half && Akagi.East < 0.75 * Half && Akagi.Upwind < 0.5 * Beam + 4.0 && Akagi.Down < 0.5 * Beam + 14.0, "and none stands off her, but as the wind leans it", Said("%.1f m off her middle line upwind, %.1f m down it", Akagi.Upwind, Akagi.Down));
+		Check(Akagi.SmokeEast - Akagi.SmokeWest > Half, "her smoke rises off her length, not off one spot", Said("%.0f m of her", Akagi.SmokeEast - Akagi.SmokeWest));
+		Check(Akagi.Under < 0.1 && Akagi.Rounded >= Akagi.Flames / 2, "from above no smoke is cut by her deck, and her flames have no straight foot", Said("%.2f m into it, %.0f of %.0f flames rounded", Akagi.Under, Akagi.Rounded, Akagi.Flames));
+		const Ablaze Early = AllAlight(Fx, 1, 260.7, Beam, 18.0, 5.0, 1500.0);
+		Check(Early.Top < 0.5 * Akagi.Top && Akagi.Top > 150.0, "it grows from her deck as the eye watches", Said("%.0f m high after 5 s, %.0f m after 90", Early.Top, Akagi.Top));
+		const Ablaze Destroyer = AllAlight(Fx, 1, 118.5, 10.8, 5.0, 90.0, 1500.0);
+		Check(Destroyer.bNumbers && Destroyer.Upwind < 0.5 * 10.8 + 4.0 && Destroyer.Down < 0.5 * 10.8 + 8.0 && Destroyer.West > -1.1 * 59.0 && Destroyer.East < 59.0, "a destroyer's keeps to her too", Said("%.0f flames, %.1f m off her middle line upwind, %.1f m down it", Destroyer.Flames, Destroyer.Upwind, Destroyer.Down));
+		const Ablaze Drawn = AllAlight(Fx, 1, 260.7, Beam, 18.0, 30.0, 1500.0, false);
+		Check(Drawn.bNumbers && Drawn.Flames + Drawn.Smoke == 0 && Drawn.Pieces > 0, "without the filmed fire she has the old round one", Said("%.0f pieces", Drawn.Pieces));
+		// (Midway's four carriers at once, all old enough that each has her whole column)
+		const Ablaze Four = AllAlight(Fx, 4, 260.7, Beam, 18.0, 160.0, 4000.0);
+		TheaterFx::Battle Kit;
+		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+		Check(Four.Pieces <= Kit.Room() / 2, "four carriers alight at once leave the kit half its room", Said("%.0f pieces at the most of %.0f, %.0f for one", Four.Pieces, Kit.Room(), Akagi.Pieces));
 	}
 
 	// ---- A recorded raid ----
@@ -541,6 +630,16 @@ namespace
 			&& Count(Ship, "{ TEXT(\"flyGroundFire\"), EKind::LandRule") == 1 && Count(Scene, "S.GroundFireOn = FLandLive::RuleNow(TEXT(\"flyGroundFire\")) ? 1 : 0;") == 1, "the row flyGroundFire on the card and in the ship list, read by the air battle", "");
 		const size_t Begun = Scene.find("if (GroundFx->Begin(Root,"), Asked = Scene.find("GroundFx->SetFilm(true);"), Raised = Scene.find("\tRaise();", Begun);
 		Check(Begun < Asked && Asked < Raised && Raised != std::string::npos && Count(Scene, "if (S.GroundFireOn == 1)") == 2 && Count(Scene, "SetFilm(") == 1 && Count(Scene, "Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);") == 1, "the ground's kit alone takes the sea's film, after it begins and before anything is lit in it", "");
+		// (item 152: a ship burnt whole and the finer ships, both asked for before the ships are laid; the fleet action asks for no whole fires)
+		std::string Stage, Sea;
+		ReadText(Root + "/Battle/AirStage.cpp", Stage);
+		ReadText(Root + "/Battle/SeaBattle.cpp", Sea);
+		const std::string Lay = Body(Scene, "void AAirBattle::Raise()");
+		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
+		Check(WholeAt < FineAt && FineAt < LaidAt && LaidAt != std::string::npos && Count(Lay, "if (FLandLive::RuleNow(TEXT(\"flyFineShips\")))") == 1, "ships burnt whole and the finer ships are asked for before the ships are laid", "");
+		Check(!Sea.empty() && Count(Sea, "SetWholeFires") == 0 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as they did", "");
+		Check(Count(Rules, "{ TEXT(\"flyFineShips\"), TEXT(\"Detailed ships under the bombers\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoFineShips\"), false, TEXT(\"TheaterAirFineShips\") }") == 1
+			&& Count(Ship, "{ TEXT(\"flyFineShips\"), EKind::LandRule") == 1, "the row flyFineShips on the card and in the ship list", "");
 		const std::string Tick = Body(Scene, "void AAirBattle::Tick("), Aim = Body(Scene, "bool AAirBattle::BombEyeAim("), Play_ = Body(Scene, "void AAirBattle::PlayEffects()");
 		Check(Count(Body(Scene, "bool AAirBattle::BeginReplay("), "\tCityRead();") == 1 && Count(Body(Scene, "bool AAirBattle::BeginLiveCall("), "\tCityRead();") == 1, "read once as each battle opens, a recording's and a live one's", "");
 		const size_t Bombs = Tick.find("S.BombEye.Watch("), Look = Tick.find("CityLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
@@ -575,6 +674,7 @@ int main(int Argc, char** Argv)
 	Fx.Walk(Whole, "");
 	Choice();
 	Filmed(Fx);
+	EndToEnd(Fx);
 	for (int I = 3; I < Argc; ++I) Play(Argv[I], Towns, Fx);
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failed ? 1 : 0;

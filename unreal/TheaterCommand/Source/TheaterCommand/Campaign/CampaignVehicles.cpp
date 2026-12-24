@@ -1,6 +1,7 @@
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignMiniatureParts.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Battle/LandTeamGun.h"
 #include "TheaterCommand.h"
 #include "HAL/CriticalSection.h"
 #include "Misc/FileHelper.h"
@@ -1970,6 +1971,26 @@ FString FMiniatureMesh::MainCarrierOf(const FString& Tag)
 	if (Tag == TEXT("GER")) return TEXT("Hanomag");
 	if (Tag == TEXT("USA")) return TEXT("M3Halftrack");
 	return TEXT("Truck:") + Tag;
+}
+
+FString FMiniatureMesh::CrewGunOf(const FString& Tag, const FString& Kind)
+{
+	// (the land battle's own army for a campaign's nation: the Commonwealth fought with British weapons, Vichy and the Free
+	// French with French ones)
+	const TCHAR* Army = *Tag;
+	if (Tag == TEXT("JPN")) { Army = TEXT("JAP"); }
+	else if (Tag == TEXT("CAN") || Tag == TEXT("AUS") || Tag == TEXT("NZL") || Tag == TEXT("SAF") || Tag == TEXT("IND")) { Army = TEXT("UK"); }
+	else if (Tag == TEXT("VIC") || Tag == TEXT("FFR")) { Army = TEXT("FRA"); }
+	if (Kind == TEXT("at"))
+	{
+		// (src/battle/land/armour.ts, atGunOf: the gun the brigade has when it takes the field)
+		if (Year >= 1942 && Tag == TEXT("GER")) { return TEXT("Pak40"); }
+		if (Year >= 1942 && Tag == TEXT("SOV")) { return TEXT("ZiS3"); }
+		return TEXT("AntiTankGun");
+	}
+	// (the battle goes by the month, the cards by the year: a weapon that came during a year is shown from the next)
+	const std::string File = LandTeamGun::FileFor(TCHAR_TO_UTF8(Army), Kind == TEXT("mor") ? "mortar" : "hmg", Year, 1);
+	return FString(UTF8_TO_TCHAR(File.c_str()));
 }
 
 void FMiniatureMesh::AllModelNames(TArray<FString>& Aircraft, TArray<FString>& Others)

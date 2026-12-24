@@ -121,8 +121,10 @@ describe('a small country with recruitment and towns on the staff\'s desk, at th
       if (i > 5) expect(quiet).toBeLessThanOrEqual(3);
       endMonth();
     }
+    // (With Quick building, which ships on since 24 December 2026, more of its money goes to troops: it can raise them.)
     expect(corps).toBeGreaterThan(0);
-    expect(built).toBeGreaterThan(4);
+    expect(built).toBeGreaterThan(2);
+    expect(corps + built).toBeGreaterThan(6);
     // The dearest thing it ever saves for is a corps of full size, over its reserve and the player's own half of the month.
     const g = game();
     expect(most).toBeLessThanOrEqual(specOf(g, 'inf')!.cost + staffReserve(g, 'ROM') + 2 * income(g, 'ROM'));
@@ -180,11 +182,11 @@ describe('the share he sets', () => {
     start('ROM');
     act('desk:build:staff'); act('desk:towns:staff');
     const at = (): Page['sections'][number] => page().sections.find((x) => x.heading === 'WHAT YOUR STAFF MAY SPEND')!;
-    expect(at().text).toMatch(/^Your staff may spend 50% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,600, which it never touches\. The other 50% is left to you for the month\. [\d,]+ is left of this month's allowance\.$/);
+    expect(at().text).toMatch(/^Your staff may spend 50% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,596, which it never touches\. The other 50% is left to you for the month\. [\d,]+ is left of this month's allowance\.$/);
     expect(at().rows[0].title).toBe("The staff's share");
     expect(at().rows[0].buttons.find((b) => b.label === '75%')!.tip).toBe('Let the staff spend up to 75% of what comes in each month, and what is left over from earlier months, down to its reserve.');
     expect(act('cap:100').note).toBe('Your staff may spend up to 100% of what comes in each month, and what is left over from earlier months, down to its reserve.');
-    expect(at().text).toMatch(/^Your staff may spend 100% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,600, which it never touches\. [\d,]+ is left/);
+    expect(at().text).toMatch(/^Your staff may spend 100% of what comes in each month, once the forces are paid for, and what lies in the treasury from earlier months over a reserve of 1,596, which it never touches\. [\d,]+ is left/);
     const desk = page().sections.find((x) => x.heading === 'THE SIX DESKS')!.rows.find((r) => r.title.startsWith('Recruitment'))!;
     expect(desk.lines[0]).toMatch(/ orders aircraft\. It spends the share of the month's money you allow it, raises a smaller corps where a full one is out of reach, and lets no money pile up beyond a reserve\.$/);
   }, 60000);
@@ -196,15 +198,15 @@ describe('saving for a corps of full size', () => {
     act('desk:build:staff'); act('desk:towns:staff');
     const seen: string[] = [];
     for (let i = 0; i < 4 && !seen.some((x) => x.startsWith('corps')); i++) {
-      // Every month the treasury stands where a corps of full size is two months away.
+      // Every month the treasury stands where a corps of full size is two months away: two months' gain short.
       const was = game();
-      was.nations.ROM.pp = staffReserve(was, 'ROM') + specOf(was, 'inf')!.cost - 12;
+      was.nations.ROM.pp = staffReserve(was, 'ROM') + specOf(was, 'inf')!.cost - 2 * (income(was, 'ROM') - upkeepTotal(was, 'ROM'));
       expect((TC().load(saveGame(was)) as { ok?: boolean } | null)?.ok).not.toBe(false);
       endMonth();
       const g = game(), corps = fresh(g, 'ROM', 'corps');
       seen.push(corps.length ? `corps of ${corps[0].divs}` : `saving ${g.flags['spend:near']}`);
     }
-    expect(seen).toEqual(['saving 2', 'saving 2', 'corps of 2']);
+    expect(seen).toEqual(['saving 2', 'saving 2', expect.stringMatching(/^corps of [12]$/)]); // (three divisions are a whole one)
   }, 240000);
 });
 

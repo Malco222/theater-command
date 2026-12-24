@@ -199,6 +199,7 @@ namespace LandScape
 				if (bEast) return MeanZ + 8.0 * Fbm(X, Y, 3400.0, 3, Seed ^ 0xB1) + 2.5 * Fbm(X, Y, 900.0, 2, Seed ^ 0xB2);
 				return MeanZ + 16.0 * Fbm(X, Y, 2800.0, 3, Seed ^ 0xB1) + 4.0 * Fbm(X, Y, 750.0, 2, Seed ^ 0xB2);
 			}
+			double FarHills() const override { return bArdennes ? 40.0 : bEast ? 20.0 : 30.0; }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.1; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.3 : 2.5) + 0.7 * U; }
 

@@ -37,13 +37,13 @@ const SHIP: string[] = [];
 const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8') as string;
 for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
 
-function start(human: string, seed = 7): void {
+function start(human: string, seed = 7, ship = SHIP): void {
   const door = TC().starts() as { level: string; depth: string };
-  TC().start({ human, view: 'grand', seed, world: true, level: door.level, depth: door.depth, ship: SHIP });
-  TC().r2Ship(SHIP);
+  TC().start({ human, view: 'grand', seed, world: true, level: door.level, depth: door.depth, ship });
+  TC().r2Ship(ship);
 }
 /** The war as changed by the test, taken up again through the doorway: the aim is judged and the next one laid there. */
-function through(g: Game): void { TC().load(saveGame(g)); TC().r2Ship(SHIP); }
+function through(g: Game, ship = SHIP): void { TC().load(saveGame(g)); TC().r2Ship(ship); }
 /** A province handed to a country: its defenders gone, that flag over it. */
 function hand(g: Game, nat: string, r: Region): void {
   for (const c of g.corps) if (c.reg === r.id && !allied(g, c.nat, nat)) c.dead = true;
@@ -262,15 +262,17 @@ describe('aims the map offers', () => {
 
 describe('divisions a goal still lacks, with no time left to raise them', () => {
   it('Sweden: the row stands while a corps begun today arrives in time, and goes when it would not; the page says why', () => {
-    start('SWE');
+    // (Without Quick building, by which a corps of infantry takes one month: nothing is ever ordered too late by it.)
+    const slow = SHIP.filter((id) => id !== 'quickbuildrule');
+    start('SWE', 7, slow);
     const goal = goalOf(game(), 'SWE', 'short')!, months = specOf(game(), 'inf')!.months;
     const at = (left: number): Game => { const g = game(); g.turn = goal.until! + 1 - left; g.flags['goal:trade'] = 0; return g; };
     const row = (): string | undefined => view().todo.map((t) => t.t).find((t) => /SHORT OF YOUR GOAL/.test(t));
     const line = (): string => page()[0].rows.find((r) => /divisions/.test(r.title))!.lines[0];
-    through(at(months));
+    through(at(months), slow);
     expect(row()).toBe('3 DIVISIONS SHORT OF YOUR GOAL');
     expect(line()).toMatch(/3 more to raise\. Open .* to raise them\.$/);
-    through(at(months - 1));
+    through(at(months - 1), slow);
     // (the short campaign's divisions are past ordering: the list goes on to the long one's, which has years left)
     const now = view().todo.find((t) => /SHORT OF YOUR GOAL/.test(t.t));
     if (now) expect(now.tip).toMatch(/^The long campaign, /);
@@ -278,7 +280,7 @@ describe('divisions a goal still lacks, with no time left to raise them', () => 
     // On order and due in time: nothing is left to press either.
     const g = game();
     g.nations.SWE.queue.push({ id: g.nextBuild++, what: 'corps', kind: 'inf', divs: 3, name: 'XI Corps', region: g.nations.SWE.capital, ordered: g.turn - 1, eta: g.turn + 1, cost: 1 } as Game['nations'][string]['queue'][number]);
-    through(g);
+    through(g, slow);
     expect(line()).toMatch(/ 3 short\. They are on order already, and arrive in time\.$/);
   }, 120000);
 });

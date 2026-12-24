@@ -414,6 +414,8 @@ namespace
 	 * short hand stands at the hour it is given. (Release 2) 11 an hourglass (what is on order), 12 a coin (the
 	 * treasury on the date card's strip). (Release 2, tc.UI.MonthCard) 13 a snowflake, 14 rain on mud, 15 the sun (the
 	 * weather); 16 an oil drum, 17 a crate, 18 a helmet (the stores); 19 an officer's case (the staff); 20 a chevron up.
+	 * (Release 2, the BUILD screen) 41 a factory, 42 a flask, 43 an anchor, 44 a cross, 45 a padlock, 46 an aircraft, 47 a
+	 * shield, 48 an arrow through a line, 49 a warship, 50 a shore, 51 a plus.
 	 */
 	class SLineIcon : public SLeafWidget
 	{
@@ -605,6 +607,63 @@ namespace
 				break;
 			case 33: // (release 2, the home front) a chevron pointing down: unfold what lies under the row
 				Line({ { 0.25, 0.38 }, { 0.5, 0.63 }, { 0.75, 0.38 } });
+				break;
+			case 41: // (release 2, the BUILD screen) a factory: its saw-tooth roof, its chimney and two lights
+				Line({ { 0.125, 0.833 }, { 0.875, 0.833 } });
+				Line({ { 0.167, 0.833 }, { 0.167, 0.5 }, { 0.375, 0.625 }, { 0.375, 0.5 }, { 0.583, 0.625 }, { 0.583, 0.208 }, { 0.75, 0.208 }, { 0.75, 0.833 } });
+				Line({ { 0.317, 0.729 }, { 0.358, 0.729 } });
+				Line({ { 0.483, 0.729 }, { 0.525, 0.729 } });
+				break;
+			case 42: // (release 2, the BUILD screen) a chemist's flask: research
+				Line({ { 0.375, 0.125 }, { 0.625, 0.125 } });
+				Line({ { 0.417, 0.125 }, { 0.417, 0.375 }, { 0.208, 0.75 }, { 0.208, 0.833 }, { 0.283, 0.875 }, { 0.717, 0.875 }, { 0.792, 0.833 }, { 0.792, 0.75 }, { 0.583, 0.375 }, { 0.583, 0.125 } });
+				Line({ { 0.312, 0.625 }, { 0.688, 0.625 } });
+				break;
+			case 43: // (release 2, the BUILD screen) an anchor: a shipyard
+				Ring(0.5, 0.19, 0.085);
+				Line({ { 0.5, 0.275 }, { 0.5, 0.875 } });
+				Line({ { 0.354, 0.396 }, { 0.646, 0.396 } });
+				Ring(0.5, 0.5, 0.375, 105.0, 255.0);
+				Line({ { 0.0917, 0.517 }, { 0.137, 0.633 }, { 0.233, 0.558 } });
+				Line({ { 0.908, 0.517 }, { 0.862, 0.633 }, { 0.767, 0.558 } });
+				break;
+			case 44: // (release 2, the BUILD screen) a cross: what is missing
+				Line({ { 0.229, 0.229 }, { 0.771, 0.771 } });
+				Line({ { 0.771, 0.229 }, { 0.229, 0.771 } });
+				break;
+			case 45: // (release 2, the BUILD screen) a padlock
+				Line({ { 0.271, 0.458 }, { 0.729, 0.458 }, { 0.729, 0.833 }, { 0.271, 0.833 }, { 0.271, 0.458 } });
+				Line({ { 0.354, 0.458 }, { 0.354, 0.333 }, { 0.396, 0.233 }, { 0.5, 0.188 }, { 0.604, 0.233 }, { 0.646, 0.333 }, { 0.646, 0.458 } });
+				Line({ { 0.5, 0.604 }, { 0.5, 0.708 } });
+				break;
+			case 46: // (release 2, the BUILD screen) an aircraft from above, climbing
+				Line({ { 0.5, 0.104 }, { 0.55, 0.208 }, { 0.55, 0.396 }, { 0.896, 0.562 }, { 0.896, 0.646 }, { 0.55, 0.567 }, { 0.537, 0.767 }, { 0.65, 0.85 }, { 0.65, 0.9 }, { 0.5, 0.862 }, { 0.35, 0.9 }, { 0.35, 0.85 }, { 0.462, 0.767 }, { 0.45, 0.567 }, { 0.104, 0.646 }, { 0.104, 0.562 }, { 0.45, 0.396 }, { 0.45, 0.208 }, { 0.5, 0.104 } });
+				break;
+			case 47: // (release 2, the BUILD screen) a shield: holding ground
+				Line({ { 0.5, 0.125 }, { 0.792, 0.229 }, { 0.792, 0.458 }, { 0.746, 0.608 }, { 0.65, 0.75 }, { 0.5, 0.875 }, { 0.35, 0.75 }, { 0.254, 0.608 }, { 0.208, 0.458 }, { 0.208, 0.229 }, { 0.5, 0.125 } });
+				break;
+			case 48: // (release 2, the BUILD screen) an arrow driven through a line: breaking it
+				Line({ { 0.208, 0.792 }, { 0.771, 0.229 } });
+				Line({ { 0.521, 0.229 }, { 0.771, 0.229 }, { 0.771, 0.479 } });
+				Line({ { 0.167, 0.292 }, { 0.35, 0.475 } });
+				Line({ { 0.525, 0.65 }, { 0.708, 0.833 } });
+				break;
+			case 49: // (release 2, the BUILD screen) a warship
+				Line({ { 0.125, 0.625 }, { 0.875, 0.625 }, { 0.771, 0.812 }, { 0.229, 0.812 }, { 0.125, 0.625 } });
+				Line({ { 0.292, 0.625 }, { 0.292, 0.458 }, { 0.625, 0.458 }, { 0.708, 0.625 } });
+				Line({ { 0.417, 0.458 }, { 0.417, 0.292 }, { 0.542, 0.292 }, { 0.542, 0.458 } });
+				Line({ { 0.479, 0.292 }, { 0.479, 0.167 } });
+				break;
+			case 50: // (release 2, the BUILD screen) a shore: an arrow over the waves on to the beach
+				Line({ { 0.125, 0.396 }, { 0.583, 0.396 } });
+				Line({ { 0.438, 0.25 }, { 0.583, 0.396 }, { 0.438, 0.542 } });
+				Line({ { 0.75, 0.167 }, { 0.75, 0.542 }, { 0.896, 0.729 } });
+				Line({ { 0.104, 0.729 }, { 0.208, 0.667 }, { 0.312, 0.729 }, { 0.417, 0.667 }, { 0.521, 0.729 }, { 0.625, 0.667 }, { 0.708, 0.717 } });
+				Line({ { 0.188, 0.867 }, { 0.292, 0.804 }, { 0.396, 0.867 }, { 0.5, 0.804 }, { 0.604, 0.867 } });
+				break;
+			case 51: // (release 2, the BUILD screen) a plus: order one
+				Line({ { 0.5, 0.188 }, { 0.5, 0.812 } });
+				Line({ { 0.188, 0.5 }, { 0.812, 0.5 } });
 				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{
@@ -20507,7 +20566,21 @@ namespace
 			HomeLaidFilter = Filter;
 
 			// The card's head: the board's doors to its neighbours, beside CLOSE.
-			if (HomeHead.IsValid())
+			// ---- (release 2, Quick building) Over the board its three sides: UNITS (every unit there is, what each needs and the
+			// factory cities), CITIES (this board's towns) and ON ORDER. The board's other doors stand on CITIES alone.
+			const bool bUnits = Board.Raising.bValid;
+			const int32 UnitsSide = bUnits ? Controller->GetRaiseDesk().Tab : 1;
+			if (bUnits)
+			{
+				RaiseTabs(Board);
+				if (UnitsSide != 1)
+				{
+					LayOutRaise(Page);
+					return;
+				}
+			}
+			// ---- (end release 2)
+			if (HomeHead.IsValid() && !bUnits)
 			{
 				auto Head = [](const FString& Label, bool bOn, const FString& Tip, TFunction<void()> Do) -> TSharedRef<SWidget>
 				{
@@ -20729,7 +20802,7 @@ namespace
 			// everywhere, how this country gets them, a line each, as the arsenal's head says it. They scroll with the list.
 			bool bOrderAimed = false;
 			const bool bBuilders = bCardWhy && Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers;
-			if (bCardWhy)
+			if (bCardWhy && !bUnits) // (release 2, Quick building: the units have a side of their own)
 			{
 				for (int32 Family = 0; Family < 2; ++Family)
 				{
@@ -20747,6 +20820,10 @@ namespace
 			static const TCHAR* const Groups[][2] = { { TEXT("army"), TEXT("THE ARMY") }, { TEXT("air"), TEXT("THE AIR FORCE") }, { TEXT("navy"), TEXT("THE NAVY") } };
 			for (const auto& Group : Groups)
 			{
+				if (bUnits)
+				{
+					break; // (release 2, Quick building)
+				}
 				bool bHeaded = false;
 				for (int32 Pass = 0; Pass < 2; ++Pass)
 				{
@@ -20859,6 +20936,53 @@ namespace
 				Orders->AddSlot().AutoHeight()[HomeWords(TEXT("Nothing is being raised."), Faint)];
 			}
 
+			// ---- (release 2, Quick building) On the CITIES side the units have gone to their own side: here stand the way to them,
+			// the board's other doors, and what is on order.
+			if (bUnits)
+			{
+				auto Door = [&Look](const FString& Label, const FString& Words, bool bOn, TFunction<void()> Do) -> TSharedRef<SWidget>
+				{
+					return SNew(SButton).ButtonStyle(&Look.Quiet).ContentPadding(FMargin(14.0f, 8.0f)).IsFocusable(false).IsEnabled(bOn)
+						.OnClicked_Lambda([Do]() { Do(); return FReply::Handled(); })
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Label)).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(bOn ? BrightBrass : Faint)]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(Words)).Font(Serif(TEXT("Italic"), 10.5f)).ColorAndOpacity(Muted).AutoWrapText(true)]
+						];
+				};
+				TSharedRef<SVerticalBox> Doors = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Also for your cities"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)
+					[
+						Door(TEXT("FACTORIES, SHIPYARDS AND FORTS"), TEXT("The works a province can take, with anti-aircraft guns and airfields."), true, [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+					];
+				for (const FPageButton& Button : Page.Top)
+				{
+					Doors->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[Door(Button.Label, Button.Tip, Button.bOk, Go(Button.Act))];
+				}
+				Doors->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 7.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("On order"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+				];
+				Doors->AddSlot().FillHeight(1.0f)
+				[
+					SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Orders]
+				];
+				Whole->AddSlot().FillHeight(1.0f).Padding(0.0f, 14.0f, 0.0f, 0.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[Left]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)[SNew(SBox).WidthOverride(400.0f)[Doors]]
+				];
+				HomeBody->SetContent(Whole);
+				HomeTownsScroll->SetScrollOffset(TownsAt);
+				HomeOrdersScroll->SetScrollOffset(OrdersAt);
+				return;
+			}
+			// ---- (end release 2)
 			TSharedRef<SWidget> Right = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
 				[
@@ -20910,6 +21034,10 @@ namespace
 			HomeRaiseScroll->SetScrollOffset(RaiseAt);
 			HomeOrdersScroll->SetScrollOffset(OrdersAt);
 		}
+
+		// ---- (release 2, Quick building; Brian, 24 December 2026) The BUILD screen's UNITS and ON ORDER sides, a file of their own.
+#include "Campaign/CampaignRaiseBoard.inl"
+		// ---- (end release 2)
 
 		void LayOutPage(const FOfficePage& Page)
 		{
@@ -27337,6 +27465,10 @@ namespace
 		TSharedPtr<SBox> HomeBody;
 		TSharedPtr<SHorizontalBox> HomeHead;
 		TSharedPtr<SScrollBox> HomeTownsScroll, HomeRaiseScroll, HomeOrdersScroll;
+		// (Release 2, Quick building) The BUILD screen's lists, and for which opening of the board and which unit they were last laid out.
+		TSharedPtr<SScrollBox> RaiseUnitScroll, RaiseDetailScroll, RaiseCityScroll;
+		FString RaiseLaidUnit;
+		int32 RaiseLaidOpening = INDEX_NONE;
 		int32 HomeLaidOpening = -1, HomeLaidFilter = -1;
 		TSharedPtr<SVerticalBox> GeneralsList;
 		TSharedPtr<SVerticalBox> GeneralsVacant;

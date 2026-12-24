@@ -1168,6 +1168,27 @@ public:
 	void ShowMoreHomeTowns();
 	/** How many times the board has been opened: its lists start from their heads each time. */
 	int32 GetHomeOpenings() const { return HomeOpenings; }
+	/**
+	 * (Release 2, Quick building; Brian, 24 December 2026: "I want the player to be able to build what they want based on
+	 * how they want to attack or defend".) The BUILD screen that stands on the board while that switch is on: which of its
+	 * three sides is shown (0 the units, 1 the cities' buildings, 2 what is on order), the way of fighting picked, the
+	 * unit whose needs stand beside the cards, and the city that is to build it (none: the rules choose the best one).
+	 */
+	struct FRaiseDesk
+	{
+		int32 Tab = 0, City = INDEX_NONE;
+		FString Plan, Unit;
+	};
+	const FRaiseDesk& GetRaiseDesk() const { return RaiseDesk; }
+	bool IsRaiseScreen() const { return bPageOpen && Page.Home.bValid && Page.Home.Raising.bValid; }
+	void SetRaiseTab(int32 Tab);
+	/** A way of fighting picked, or put away by a second press. */
+	void PickRaisePlan(const FString& Plan);
+	void PickRaiseUnit(const FString& Key);
+	/** The city that builds what is ordered next, or none by a second press on it. */
+	void PickRaiseCity(int32 Region);
+	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
+	void OrderRaise(const FString& Key, int32 Count);
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -2486,6 +2507,7 @@ private:
 	// towns built in since it was opened.
 	int32 HomeFilter = 0, HomeUnfolded = INDEX_NONE, HomeRows = 40, HomeOpenings = 0;
 	TSet<int32> HomeKept;
+	FRaiseDesk RaiseDesk; // (release 2, Quick building) the BUILD screen's own state: the plan and the unit are kept from one opening to the next
 	// (Release 2, tc.UI.Ease: Esc steps back one screen at a time.) The pages this one was reached from by their own
 	// doors, the nearest last; and the town whose card was opened from THE HOME FRONT, whose Esc goes back to the board.
 	TArray<FString> PageTrail;
@@ -3046,7 +3068,12 @@ private:
 	 * the map; for the secret service with none picked, the province of the army in hand (taking up an army does not pick
 	 * its province, and every front province has an army on it, so a dummy army could never be set out there).
 	 */
-	int32 PageRegion(const FString& Id) const { return SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion; }
+	int32 PageRegion(const FString& Id) const
+	{
+		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
+		// the map. Its board asks for no province with that switch off.)
+		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+	}
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;
