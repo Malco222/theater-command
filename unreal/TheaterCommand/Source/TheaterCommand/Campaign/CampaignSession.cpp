@@ -1540,6 +1540,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("secondWave"), Out.bSecondWave); // (release 2, secondwave.ts)
 	Object->TryGetBoolField(TEXT("armclock"), Out.bArmClock); // (release 2, armclock.ts)
 	Object->TryGetBoolField(TEXT("noscript"), Out.bNoScript); // (release 2, noscript.ts)
+	Object->TryGetBoolField(TEXT("rival"), Out.bRival); // (release 2, noscript.ts rivalOn)
 	Object->TryGetBoolField(TEXT("widerCall"), Out.bWiderCall); // (release 2, wider.ts)
 	Object->TryGetBoolField(TEXT("exile"), Out.bExile); // (release 2, exile.ts)
 	// (Release 2, exile.ts) The governments that sit away from their capital: the capital each left, and its seat now.

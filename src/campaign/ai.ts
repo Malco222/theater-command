@@ -41,7 +41,7 @@ import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, 
 import { heldFirst } from './far';
 import { countField, homeThreat, homeland, leavesHome, mayLeave, reinforceRules, theatreFront } from './middleeast';
 import { foldCorps, foldRules, foldView, whyNotFold } from './fold';
-import { claimShut } from './parley';
+import { claimShut, rivalShut } from './parley';
 import { frontArmys, lineAny, lineGives, lineKeepWatch, lineKeeps, lineLeaves, lineOf, lineShut } from './line';
 import { alongside, bookAttacks, bookFleets, bookKept, bookReckoning, bookSails, bookStations, bookedAhead, ceilinged, goesWith, ridersOf } from './stations';
 import { byThePlan, followKey, frontsAgain, frontsClear, frontsNow, frontsTick, hopMade, hopsRead, offFront, onFront, planWaits, plansHold, plansKeep, sailedKey, walkedKey, type FollowOn, type FrontsNow } from './planfronts';
@@ -64,7 +64,7 @@ import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './
 import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
-import { noScript } from './noscript';
+import { noScript, rivalMuster } from './noscript';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
@@ -1210,7 +1210,14 @@ function mainCampaign(g: Game, nat: string): void {
   airAI(g, nat, ph, planSkies(g, nat, ph, FR));
   if (open) homeAgain(g, nat);
   // A nation at peace gives its army no orders, unless its staff is bringing it up for a war of its own choosing.
-  if (!n.atWar.length && !(open && ph?.posture === 'redeploy')) return;
+  // (A rival's demand, noscript.ts rivalMuster: or it has given the player notice that it may sail for ground of his.
+  // Then it brings a landing's force to the harbour it would sail from, as `mass` fills a quay, and gives no other
+  // order. Nothing with that rule's switch off.)
+  if (!n.atWar.length && !(open && ph?.posture === 'redeploy')) {
+    const quay = open && ph ? rivalMuster(g, nat) : null;
+    if (quay) { try { mass(g, nat, { ...ph!, staging: { [quay.name]: OPEN.descent.force } }); } finally { endStaffMonth(); } }
+    return;
+  }
   // (By the book the record's big attacks go in on their month, ahead of the plan's own landings and the staff's asks: stations.ts.)
   // (A corps the great blow's own landings still have to put ashore waits for its landing: no later row takes it. `blowOwes`.)
   blow = ph;
@@ -1536,7 +1543,8 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
   // (Anything goes with no script, ownwars.ts: a staff that picks its own wars fills the quay for a war across the sea
   // the same way. Its army at home stands a corps to a place there, nobody is marched away from a place he holds alone,
   // and so three corps never met at one harbour: Britain sat at war with Spain for two years and landed nobody.)
-  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) ? seaBase(g, nat) : null) : null;
+  // (A rival's demand, noscript.ts rivalMuster: so is the quay a great power gathers at in the months of its notice. Null with that rule's switch off.)
+  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) ? seaBase(g, nat) : null) ?? rivalMuster(g, nat) : null;
   // With no enemy ashore and none across a land frontier, the army at home has no front to thin: for that quay a
   // corps may leave its place empty behind it, unless the place is on the coast watch or is itself a staging place.
   const loose = !!door && (keepsDoor(g, nat) ? !enemyAtTheDoor(g, nat) : !frontOnLand(g, nat, door));
@@ -3328,6 +3336,8 @@ function takeAim(g: Game, nat: string, sfx: string, quay: Region, force: Corps[]
   const eye = eyeOf(g, nat);
   for (const r of g.regions) {
     if (r.ctrl !== you || !r.port || !r.seas.length || g.turn < (g.flags[`st:aimNo:${nat}:${r.id}`] ?? 0)) continue;
+    // (A rival's demand: the beach it has its eye on is the ground it named, while its offer of peace is young.)
+    if (rivalShut(g, nat, r)) continue;
     // (An island of the Pacific is reckoned for as many of the force as it has room for in men: `shoreWave`.)
     const sw = shoreWave(g, r, nat, all);
     if (sw.left < 1) continue;

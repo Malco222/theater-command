@@ -183,7 +183,7 @@ import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/c
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
-import { ANYTHING, noScript, noscriptSet } from '../../../src/campaign/noscript';
+import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { demandOnPlayer, type DemandView } from '../../../src/campaign/sandclaims';
 import { gatheringOnPlayer, type Gathering } from '../../../src/campaign/gathering';
@@ -1389,6 +1389,8 @@ function drawView(step = false) {
     armclock: armclockSet(s),
     // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
     noscript: noscriptSet(s),
+    // (Release 2, noscript.ts rivalOn) Whether another great power may demand far ground of a great power in the player's hands that no neighbour is a match for (the switch as set: it reads only at Anything goes with no script).
+    rival: rivalSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
@@ -7559,7 +7561,7 @@ function demandNeeds(d: DemandView): string {
   if (!G.more && d.state === 'pressing') return `It presses because ${d.why ?? 'its moment has come'}: troops at ${d.ground} alone will not hold it off.`;
   if (!G.more) return `Your staff reckons ${d.ground} is held strongly enough as it stands.`;
   // (Ground no front reaches, a colony or an island: it goes by the divisions that stand there, and a watch alone ends it.)
-  if (G.apart) return `It goes for ${d.ground} only while no more than ${G.apart.most === 1 ? '1 division stands' : `${G.apart.most} divisions stand`} there: your staff reckons ${divs(G.more)} there would hold it off${G.watch ? ', or a border watch alone' : ''}.`;
+  if (G.apart) return `It goes for ${d.ground} only while ${G.apart.most === 0 ? 'no division of yours stands' : G.apart.most === 1 ? 'no more than 1 division stands' : `no more than ${G.apart.most} divisions stand`} there: your staff reckons ${divs(G.more)} there would hold it off${G.watch ? ', or a border watch alone' : ''}.`;
   if (G.watch && G.watched < G.more) return G.watched ? `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or ${divs(G.watched)} with a border watch kept.` : `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or a border watch alone.`;
   return `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off.`;
 }
@@ -7574,6 +7576,8 @@ function demandRow(s: Game): TodoRow | null {
   if (!d || d.state === 'held') return null;
   const name = s.nations[d.nat]?.name ?? d.nat, NAME = name.toUpperCase(), AT = d.ground.toUpperCase();
   const fit = (long: string, short: string): string => (long.length <= 34 ? long : short);
+  // (A rival's demand, noscript.ts rivalOn: another great power's, which may come by ship.)
+  const KIN = d.rival ? 'RIVAL' : 'NEIGHBOUR', go = d.rival === 'sea' ? 'sail' : 'march';
   const k = d.guard?.watch && abroadPage(s) ? 'page:abroad' : d.region >= 0 ? `goto:${d.region}` : 'diplomacy';
   const press = k === 'page:abroad' ? ' A press opens ARMS AND THE BORDER, where a watch is kept.' : k.startsWith('goto:') ? ` A press shows you ${d.ground}.` : '';
   const rests = d.rests === 1 ? 'a month' : `${d.rests} months`;
@@ -7581,27 +7585,40 @@ function demandRow(s: Game): TodoRow | null {
     // (It has gone to war with somebody else, and a claimant marches from peace only.)
     const foes = listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e));
     return {
-      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} HAS ITS HANDS FULL`, 'YOUR NEIGHBOUR HAS ITS HANDS FULL'),
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} HAS ITS HANDS FULL`, `YOUR ${KIN} HAS ITS HANDS FULL`),
       tip: `${name} still demands ${d.ground}, but it is at war with ${foes} now and marches on nobody else meanwhile. If that lasts ${rests} it lets the demand rest.`,
+    };
+  }
+  if (d.state === 'eased' && d.shy) {
+    // (A rival that would come by ship, in a month it would not sail: its admirals would not risk the crossing, so
+    // his ships and aircraft hold it off; or they would, and it has no landing force at its harbour.)
+    const needs = d.guard?.more ? demandNeeds(d).replace(/^It goes/, 'it goes') : '';
+    if (d.shy === 'men') return {
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} IS NOT READY TO SAIL`, `YOUR ${KIN} IS NOT READY TO SAIL`),
+      tip: `${name} still demands ${d.ground}, but it has no landing force at the harbour it would sail from. If that lasts ${rests} it lets the demand rest.${needs ? ` Should it bring one up: ${needs}` : ''}`,
+    };
+    return {
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+      tip: `${name} still demands ${d.ground}, but its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do. If that lasts ${rests} it lets the demand rest.${needs ? ` Should they leave: ${needs}` : ''}`,
     };
   }
   if (d.state === 'eased' && d.guard?.more) {
     // (It has the odds and holds back for another reason: another neighbour's turn, a crowd of his enemies.)
     return {
-      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} STILL DEMANDS ${AT}`, fit(`${NAME} STILL DEMANDS`, 'YOUR NEIGHBOUR STILL DEMANDS')),
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} STILL DEMANDS ${AT}`, fit(`${NAME} STILL DEMANDS`, `YOUR ${KIN} STILL DEMANDS`)),
       tip: `${name} still demands ${d.ground}, but does not press it this month. If that lasts ${rests} it lets the demand rest. ${demandNeeds(d)}`,
     };
   }
   if (d.state === 'eased') {
     return {
-      k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, 'YOUR NEIGHBOUR IS HELD OFF')),
-      tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
+      k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+      tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to ${go} for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
     };
   }
   const when = s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`;
   return {
-    k, tone: s.turn + 1 >= d.from ? 2 : 1, t: fit(`${NAME} DEMANDS ${AT}`, fit(`A NEIGHBOUR DEMANDS ${AT}`, 'A NEIGHBOUR DEMANDS YOUR GROUND')),
-    tip: `${name} demands ${d.ground} and may march for it ${when}. ${demandNeeds(d)}${press}`,
+    k, tone: s.turn + 1 >= d.from ? 2 : 1, t: fit(`${NAME} DEMANDS ${AT}`, fit(`A ${KIN} DEMANDS ${AT}`, `A ${KIN} DEMANDS YOUR GROUND`)),
+    tip: `${name} demands ${d.ground} and may ${go} for it ${when}. ${demandNeeds(d)}${press}`,
   };
 }
 
@@ -10372,12 +10389,13 @@ function demandPageRows(s: Game): PageRow[] {
     const there = (n: number): string => (n === 0 ? 'none of your divisions' : n === 1 ? '1 division of yours' : `${n} divisions of yours`);
     const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.apart ? `Its staff counts ${there(G.apart.stand)} at ${d.ground}${keepsWatch(s, s.human ?? '') ? ', and a border watch kept' : ''}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
     // (Ground no front reaches is named: there is no frontier, and no odds, to speak of.)
-    const where = G?.apart ? d.ground : 'the frontier';
-    const lines = d.state === 'held' ? [`It does not march while ${where} is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
+    const where = G?.apart ? d.ground : 'the frontier', go = d.rival === 'sea' ? 'sail' : 'march';
+    const lines = d.shy && !d.busy.length ? [`${d.shy === 'men' ? 'It has no landing force at the harbour it would sail from.' : 'Its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do.'} ${counts}`, d.state === 'eased' ? `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.` : `Should ${d.shy === 'men' ? 'it bring one up' : 'they leave'}, what it weighs is the troops you keep there.`]
+      : d.state === 'held' ? [`It does not ${go} while ${where} is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
       : d.state === 'eased' && d.busy.length ? [`It is at war with ${listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
       : d.state === 'eased' && G?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
       : d.state === 'eased' ? [`${G?.apart ? `It no longer finds ${d.ground} thinly held.` : 'It no longer has the odds to march.'} ${counts}`, `Hold ${where} as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
-      : [`It may march ${s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
+      : [`It may ${go} ${s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
     return [{ nat: d.nat, title: `${name.toUpperCase()} DEMANDS ${d.ground.toUpperCase()}`, lines, buttons: [] }];
   } catch { return []; }
 }
@@ -12688,6 +12706,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setWave(s, part[1] === 'on');
     ok = true;
     note = waveSays(waveSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'rivalrule') {
+    // (Release 2, noscript.ts rivalOn and sandclaims.ts) A rival's demand, switched in any month: it is read on a campaign's
+    // first day and at each month's look for the player's neighbour in its first year. Built switched off.
+    setRival(s, part[1] === 'on');
+    ok = true;
+    note = !noScript(s) && part[1] === 'on' ? SANDBOX.rival.says.other : rivalSet(s) ? SANDBOX.rival.says.on : SANDBOX.rival.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'postroomrule') {
@@ -15286,6 +15312,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // 2026. Their ship list rows ship ON since the owner's pick "Add both rules" of that day.)
   cratedairrule: (s) => setCrated(s, true),
   secondwaverule: (s) => setWave(s, true),
+  // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Built switched off: its ship list row ships OFF
+  // until the owner has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  rivalrule: (s) => setRival(s, true),
   armclockrule: (s) => setArmclock(s, true),
   // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of
   // that day. A new campaign started at Anything goes is dealt its strengths and wars here, before the first view.)

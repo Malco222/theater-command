@@ -22,7 +22,7 @@ import { fleetPower } from './navy';
 import { stopOf } from './history';
 import { farOn } from './world';
 import { ROUSED, rousedOn } from './roused';
-import { claimKeys, dealtClaim, noScript } from './noscript';
+import { SANDBOX, claimKeys, dealtClaim, noScript, rivalOn } from './noscript';
 
 interface Rules {
   power: string; stops: number[];
@@ -269,7 +269,10 @@ function settleOf(g: Game, x: string, y: string): ParleySettle | null {
   const c = claimWar(g, x, y);
   if (!c) return null;
   if (c.ground.length && c.ground.every((r) => r.ctrl === y) && (g.flags[hKey(x, y)] ?? 0) >= PARLEY.sand.held) return { kind: 'claim', id: c.id, ground: c.ground };
-  if (g.turn - c.since >= PARLEY.sand.tired && !g.regions.some((r) => r.owner === x && r.ctrl === y)) return { kind: 'tired', id: c.id, ground: c.ground };
+  // (A rival's demand, noscript.ts rivalOn: one that came by sea gives it up sooner. A landing that has not come off in a
+  // season will not: Japan declared for Ketchikan in the seats played that December, never sailed, and stood at war a year.)
+  const tired = rivalOn(g) && g.flags[claimKeys(y).rival] === 2 ? SANDBOX.rival.tired : PARLEY.sand.tired;
+  if (g.turn - c.since >= tired && !g.regions.some((r) => r.owner === x && r.ctrl === y)) return { kind: 'tired', id: c.id, ground: c.ground };
   return null;
 }
 /**
@@ -292,6 +295,13 @@ export function claimShut(g: Game, y: string, r: Region): boolean {
   const aims = claimAims(g, y);
   return !!aims && !aims.includes(r.name);
 }
+/**
+ * (A rival's demand, noscript.ts rivalOn.) True for a shore of the player's that such a country's ships leave alone:
+ * claimShut, read for the sea only with that rule's switch on. A neighbour comes over a frontier; a rival may come by
+ * ship, and its staff looks at no other harbour of his (staff.ts opensOn), names no other beach (ai.ts takeAim) and puts
+ * nobody ashore anywhere else (navy.ts whyNotLand) while it fights him alone for the ground it named.
+ */
+export const rivalShut = (g: Game, y: string, r: Region): boolean => rivalOn(g) && claimShut(g, y, r);
 /** What the card says of its army beside an offer for the ground it claimed: how long it still stands, or that it no longer does. */
 function standWords(g: Game, x: string, y: string): string {
   const S = PARLEY.says, aims = claimAims(g, y);

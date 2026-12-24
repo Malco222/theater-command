@@ -47,6 +47,7 @@ import { whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
+import { rivalShut } from './parley';
 import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
 import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { lostOverSea } from './staff';
@@ -1583,6 +1584,10 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (gunsRule(g) && !cs.some(fights) && !allied(g, nat, to.ctrl) && !gunsMayFollow(g, cs[0], to)) return aloneLine(cs);
   // (By the book a computer staff lands nobody beyond the record's line: line.ts. Never the player's.)
   if (lineShut(g, nat, to)) return `By the book, ${to.name} lies beyond the record's line this month.`;
+  // (A rival's demand, noscript.ts rivalOn. A country that came for ground it named puts nobody ashore anywhere else on
+  // the player's coast while it fights him alone and its offer of peace is young: parley.ts rivalShut, as its army
+  // marches nowhere else, ai.ts shutTo. Never the player's own landings: the ground is his.)
+  if (rivalShut(g, nat, to)) return `${n.name} came for the ground it named, and lands nowhere else this month.`;
   if (airborne(cs)) {
     if (cs.some((c) => c.nat !== nat || c.reg !== from.id)) return 'An airborne force takes off from one place.';
     if (!allied(g, nat, from.ctrl)) return 'Airborne troops take off from friendly airfields.';
