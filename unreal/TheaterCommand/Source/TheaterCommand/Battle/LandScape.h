@@ -312,6 +312,9 @@ namespace LandScape
 		/** How much of the field's gentle rises and dips (LandField's Rise, on trial "rollingground") the region's land takes:
 		 * 1 as farmland does, 0 where it lies level (a city's streets, flooded paddies). */
 		virtual double Rises() const { return 1.0; }
+		/** How high the long low hills on its skyline stand at first, metres (on trial, "farhills"): 0 none, its country flat to
+		 * the sky or with hills of its own. Twice this at the ring's end. */
+		virtual double FarHills() const { return 0.0; }
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
