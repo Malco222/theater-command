@@ -96,6 +96,8 @@ namespace FleetSwell
 		 * whole: summed over the bands as 1 + the sum of FoamShare x (squeeze - 1). */
 		double FoamFrom() const { return FoamStart; }
 		double FoamWhole() const { return FoamFull; }
+		/** That sum in the mean, over the whole sea. */
+		double FoamMean() const { return FoamMid; }
 		/** The share of the sea to be white, as measured (Monahan's times Weather::Foam). */
 		double Cover() const { return Covered; }
 		const Weather& Told() const { return Sky; }
@@ -110,7 +112,7 @@ namespace FleetSwell
 		Weather Sky;
 		Wave Waves[Bands];
 		double Long[Bands] = {}, From[Bands] = {}, To[Bands] = {};
-		double Hs = 0.0, Mss = 0.0, MssRate = 0.0, FoamStart = 0.0, FoamFull = -1.0, Covered = 0.0;
+		double Hs = 0.0, Mss = 0.0, MssRate = 0.0, FoamStart = 0.0, FoamFull = -1.0, FoamMid = 1.0, Covered = 0.0;
 		std::vector<float> Sines; // one turn in 4096 steps, and a quarter more
 
 		void Lay(int B, double Share);

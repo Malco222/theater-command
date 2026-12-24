@@ -511,6 +511,8 @@ namespace FleetSwell
 			}
 			Out = static_cast<float>(Sum);
 		}
+		FoamMid = 0.0;
+		for (const float One : Squeezes) { FoamMid += One / static_cast<double>(Squeezes.size()); }
 		std::sort(Squeezes.begin(), Squeezes.end());
 		auto Under = [&Squeezes](double Share) { return static_cast<double>(Squeezes[static_cast<size_t>(std::clamp(Share, 0.0, 0.999) * static_cast<double>(Squeezes.size()))]); };
 		// (foam first shows over some three times the cover asked for, thin, and lies whole over a third of it: about the

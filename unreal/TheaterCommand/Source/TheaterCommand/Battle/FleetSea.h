@@ -132,7 +132,7 @@ private:
 	bool bOn = false, bShown = false;
 	FRoom Room;
 	FleetSwell::Field Swell;
-	FleetSea::Numbers Nums;
+	FleetSea::Numbers Nums, Sent; // (the frame's, and what the material was last told)
 	TStrongObjectPtr<UMaterialInstanceDynamic> Ink;
 	TWeakObjectPtr<UTheaterStillMesh> Sheet;
 	TStrongObjectPtr<UTexture2D> Place[FleetSwell::Bands], Lean[FleetSwell::Bands], Lace;

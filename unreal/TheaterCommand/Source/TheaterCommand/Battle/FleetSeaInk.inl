@@ -16,13 +16,15 @@
 //   Sky     the sky's light low over the sea, and how fast it falls off with height (1 / radians)
 //   High    the sky's light higher up, and the reflection's strength
 //   Deep    the water's own colour, and the light through a crest's strength
-//   Haze    how much of the sky the far sea takes, 1 / the distance it takes it over, its sharpness, the sun's bearing's use
+//   Haze    how much of the sky the far sea takes, 1 / the distance it takes it over (by the eye's height), its sharpness;
+//           and the water's squeeze in the mean, less one
 //   Sun     toward the sun (east, north, up), its light through the water
 //   Win0, Win1  a wake window: its middle from the eye (east, north), 1 / its size, 1 if it is on
 //   Fire0 to Fire3  a fire over the water: its foot from the eye (east, north), how high its flames stand, how bright (0: none);
 //           its smoke stands over it as broad as it is, and leans the way the waves run
 //   Fires   half how broad each of the four is as the eye sees it, Deeps half how deep along the eye's way (metres)
-//   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres)
+//   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres), and 1 / how much
+//           water a point covers when half the squeeze's spread is too fine for it
 struct FleetSeaFns
 {
 	float2 Two(float X, float Y) { return float2(X, Y); }
@@ -237,7 +239,15 @@ struct FleetSeaFns
 		float4 Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
 		float4 Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
 		float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
-		float Crest = saturate((Foam.x - Squeeze) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth);
+		// (seen from high up the smaller waves are too fine to draw, and what is left of the squeeze would hardly reach where foam
+		// begins, a sea without a crest on it: it is spread round its mean as wide again as the whole sea's, so that as much of
+		// the water breaks as near by, each crest a point or two large. Far enough off too little is left to go by, and it ends)
+		float Wider = min(1.0f + pow(Finer * Lift.w, 0.85f), 2.2f);
+		// (more of them break where a gust runs, which also keeps the waves' own squares, side by side to the horizon, from
+		// showing as rows; so does letting them go toward the far sea)
+		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
+		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
+		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
 		// (the wind's long streaks, thin and dull, where it blows)
 		float Streaks = Ease(0.80f, 1.0f, Large.z) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
@@ -256,6 +266,10 @@ struct FleetSeaFns
 		float Thin = saturate(Up * Lift.x + 0.15f) * saturate(1.0f - N.z + 0.25f) * (0.25f + 0.75f * Against * Against) * Deep.w * (1.0f - White);
 		float3 Through = float3(0.010f, 0.060f, 0.052f) * (Thin * Sun.w);
 		float Oil = saturate(Mark.w);
+		// (looked down on, the light that comes back up out of the deep shows through the mirror: bluer and stronger than along
+		// the water, and not the same everywhere, for clouds and gusts pass over it)
+		float Down = Ease(0.12f, 0.70f, Low);
+		Own = float3(Own.x * (1.0f + 0.45f * Down), Own.y * (1.0f + 1.05f * Down), Own.z * (1.0f + 1.50f * Down)) * (1.0f + 0.45f * Down * Gust);
 		Own = Own * (1.0f - 0.7f * Oil);
 
 		float Hz = Hazed(Off, Haze);
