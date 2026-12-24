@@ -85,19 +85,25 @@ namespace LandHouse
 		}
 		const V3 Up{ 0.0, 0.0, 1.0 };
 
-		/** A colour while it is mixed: sRGB 0 to 255, as the field's. */
+		/** A colour while it is mixed: sRGB 0 to 255, as the field's; and what wears it (LandField::Stuff, release 2,
+		 * "wallwork"), which it keeps however it is shaded, stained or sooted: what it is mixed with gives its own only where
+		 * it is the greater part. */
 		struct Col
 		{
 			double R = 0.0, G = 0.0, B = 0.0;
+			uint8_t Made = LandField::OfNone;
 		};
 		Col Rgb(double R, double G, double B) { return { R, G, B }; }
 		Col Mixed(const Col& A, const Col& B, double T)
 		{
 			T = Clamp01(T);
-			return { Lerp(A.R, B.R, T), Lerp(A.G, B.G, T), Lerp(A.B, B.B, T) };
+			return { Lerp(A.R, B.R, T), Lerp(A.G, B.G, T), Lerp(A.B, B.B, T), T > 0.5 && B.Made != LandField::OfNone ? B.Made : A.Made };
 		}
-		Col Scaled(const Col& A, double K) { return { A.R * K, A.G * K, A.B * K }; }
-		Col Varied(const Col& A, double L, double W) { return { A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W) }; }
+		Col Scaled(const Col& A, double K) { return { A.R * K, A.G * K, A.B * K, A.Made }; }
+		Col Varied(const Col& A, double L, double W) { return { A.R * L * (1.0 + W), A.G * L, A.B * L * (1.0 - W), A.Made }; }
+		Col As(const Col& A, uint8_t Made) { return { A.R, A.G, A.B, Made }; }
+		/** A plank's, a post's or a beam's own wood. */
+		Col Timber(double R, double G, double B) { return { R, G, B, LandField::OfWood }; }
 		LandField::Rgb8 Byte(const Col& C)
 		{
 			LandField::Rgb8 Out;
@@ -121,6 +127,7 @@ namespace LandHouse
 				M.Normals.push_back(static_cast<float>(N.Y));
 				M.Normals.push_back(static_cast<float>(N.Z));
 				M.Colours.push_back(Byte(C));
+				M.Marks.push_back(C.Made);
 				return static_cast<uint32_t>(M.Colours.size() - 1);
 			}
 			V3 PointOf(uint32_t I) const { return { M.Positions[I * 3], M.Positions[I * 3 + 1], M.Positions[I * 3 + 2] }; }
@@ -176,10 +183,12 @@ namespace LandHouse
 				if (!(Skip & 16)) Quad1(P[0], P[1], P[2], P[3], Under, AZ * -1.0);
 			}
 			/** A beam from A to B, W wide and H deep, its depth toward Hint's side (up where it lies level). */
-			void Beam(V3 A, V3 B, double W, double H, const Col& C, V3 Hint = Up, int Skip = 0)
+			void Beam(V3 A, V3 B, double W, double H, const Col& Paint, V3 Hint = Up, int Skip = 0)
 			{
 				const V3 Along = B - A;
 				const V3 Ax = Norm(Along);
+				// (its grain runs along it)
+				const Col C = Paint.Made == LandField::OfWood && std::fabs(Ax.Z) < 0.6 ? As(Paint, LandField::OfBeam) : Paint;
 				V3 Side = Cross(Hint, Ax);
 				if (Dot(Side, Side) < 1e-8) Side = Cross(V3{ 1.0, 0.0, 0.0 }, Ax);
 				Side = Norm(Side);
@@ -1188,6 +1197,13 @@ namespace LandHouse
 				static const Col Shops[5] = { Rgb(54, 78, 62), Rgb(106, 46, 40), Rgb(58, 72, 92), Rgb(72, 54, 40), Rgb(88, 104, 112) };
 				K.Shop = Shops[static_cast<size_t>(Unit(Mix(P.Key ^ 0x5400)) * 5.0) % 5];
 			}
+			// What each of them is ("wallwork"). The near level lays its stones and its slates one by one, so each is one piece of
+			// stone; the levels further off say courses of them (WallPlain, RoofPlain).
+			for (Col* One : { &K.Stone, &K.Dressed, &K.StoneMean, &K.Roof, &K.Ridge, &K.Pot }) One->Made = LandField::OfHewn;
+			for (Col* One : { &K.Mortar, &K.Plaster, &K.Render }) One->Made = LandField::OfRender;
+			for (Col* One : { &K.Deck, &K.Boards, &K.Shutter, &K.Door, &K.Frame, &K.Oak, &K.Shop }) One->Made = LandField::OfWood;
+			K.Char.Made = LandField::OfChar;
+			K.Wall.Made = P.Kind == 5 ? LandField::OfBlocks : LandField::OfFieldstone;
 			// (a church's three parts share their look; each lays its own stones, by its own key, from here)
 			if (P.Kind >= 3)
 			{
@@ -1207,7 +1223,7 @@ namespace LandHouse
 			}
 			// (a barn and a byre: no chimney, no plaster inside, their rubble bare; their stone a shade rougher than the house's)
 			if (P.Kind != 0) P.bChimney[0] = P.bChimney[1] = false;
-			if (P.Kind == 1 || P.Kind == 2) K.Plaster = Mixed(Mixed(K.Mortar, K.StoneMean, 0.5), Rgb(92, 86, 76), 0.35);
+			if (P.Kind == 1 || P.Kind == 2) K.Plaster = As(Mixed(Mixed(K.Mortar, K.StoneMean, 0.5), Rgb(92, 86, 76), 0.35), LandField::OfFieldstone);
 			P.HoleSide = R.Next() < 0.5 ? -1 : 1;
 			P.HoleX = R.Range(-0.5 * P.L + 2.6, 0.5 * P.L - 2.6);
 			P.HoleS = R.Range(0.38, 0.62) * P.Ls;
@@ -1481,14 +1497,14 @@ namespace LandHouse
 				Col C = Varied(P.K.Dressed, 0.87 + 0.15 * Unit(H), (Unit(Mix(H)) - 0.5) * 0.05);
 				if (U < 0.1) C = Mixed(C, Rgb(168, 150, 120), 0.35);
 				else if (U < 0.18) C = Mixed(C, Rgb(150, 150, 146), 0.35);
-				return C;
+				return As(C, LandField::OfHewn);
 			}
 			if (P.bLime)
 			{
 				Col C = Varied(P.K.Stone, 0.84 + 0.28 * Unit(H), (Unit(Mix(H)) - 0.5) * 0.08);
 				if (U < 0.12) C = Mixed(C, Rgb(152, 126, 94), 0.5);
 				else if (U < 0.2) C = Mixed(C, Rgb(150, 150, 146), 0.4);
-				return C;
+				return As(C, LandField::OfHewn);
 			}
 			Col C = Varied(P.K.Stone, 0.82 + 0.34 * Unit(H), (Unit(Mix(H)) - 0.5) * 0.1);
 			if (U < 0.12) C = Mixed(C, Rgb(138, 118, 96), 0.45);
@@ -1496,7 +1512,7 @@ namespace LandHouse
 			else if (U < 0.44) C = Mixed(C, Rgb(88, 86, 82), 0.5);
 			else if (U < 0.47) C = Mixed(C, Rgb(148, 110, 80), 0.4);
 			else if (U < 0.51) C = Mixed(C, P.K.Dressed, 0.5);
-			return C;
+			return As(C, LandField::OfHewn);
 		}
 
 		// ------------------------------------------------------------------ the walls, near
@@ -1631,7 +1647,7 @@ namespace LandHouse
 		/** A cart door's oak lintel's colour at a place along it (A along its face; H its own key). */
 		Col OakAt(const Plan& P, double A, uint64_t H)
 		{
-			const Col Oak = Mixed(Rgb(112, 94, 72), Rgb(132, 128, 118), 0.35 + 0.2 * Unit(H)); // (oak gone silver-grey in the weather)
+			const Col Oak = As(Mixed(Rgb(112, 94, 72), Rgb(132, 128, 118), 0.35 + 0.2 * Unit(H)), LandField::OfBeam); // (oak gone silver-grey in the weather)
 			return Varied(Oak, 0.9 + 0.14 * Noise01(A / 0.35, 3.0, P.Key ^ 0x0A7), 0.0);
 		}
 
@@ -2409,7 +2425,7 @@ namespace LandHouse
 					// (a shell's last gable: its ragged rake's top, the wall's core showing, sooted)
 					if (bBrokeSlope)
 					{
-						const Col CoreC = Mixed(Mixed(P.K.Mortar, Rgb(120, 110, 96), 0.5 + 0.3 * Noise01(AM / 0.3, 2.0, P.Key ^ 0xC0F)), P.K.Soot, 0.6);
+						const Col CoreC = As(Mixed(Mixed(P.K.Mortar, Rgb(120, 110, 96), 0.5 + 0.3 * Noise01(AM / 0.3, 2.0, P.Key ^ 0xC0F)), P.K.Soot, 0.6), LandField::OfRubble);
 						if (P.Kind == 1 || P.Kind == 2) StoneCap(B, P, Fc, F, A0, A1, L0, L1, Z0, Z1, CoreC);
 						else SlopeCap(B, Fc, A0, A1, L0, L1, Z0, Z1, P.Thick, CoreC);
 					}
@@ -2440,7 +2456,7 @@ namespace LandHouse
 					// (a broken top: the wall's rubble core, then the step down to the next cell)
 					if (bCut && J + 1 < ZB.size() && T0 < Z1 - 1e-6 && T0 > Z0 + 1e-6)
 					{
-						Col Core = Mixed(P.K.Mortar, Rgb(120, 110, 96), 0.45 + 0.3 * Noise01(AM / 0.3, 1.0, P.Key ^ 0xC0E));
+						Col Core = As(Mixed(P.K.Mortar, Rgb(120, 110, 96), 0.45 + 0.3 * Noise01(AM / 0.3, 1.0, P.Key ^ 0xC0E)), LandField::OfRubble);
 						if (P.Finish == 2) Core = Scaled(Core, 0.86); // (a rendered wall's core, between its top's stones)
 						B.Quad1(At(Fc, A0, T0, 0.0), At(Fc, A1, T0, 0.0), At(Fc, A1, T0, -P.Thick), At(Fc, A0, T0, -P.Thick), P.Hurt == 3 ? Mixed(Core, P.K.Soot, 0.3) : Core, Up);
 						if (P.Finish == 2) CapStones(B, P, Fc, F, A0, A1, T0);
@@ -2453,7 +2469,7 @@ namespace LandHouse
 					if (std::fabs(TN - TL) > 1e-6)
 					{
 						const double Lo = std::min(TN, TL), Hi = std::max(TN, TL);
-						const Col Core = Mixed(P.K.Mortar, Rgb(118, 108, 94), 0.5);
+						const Col Core = As(Mixed(P.K.Mortar, Rgb(118, 108, 94), 0.5), LandField::OfRubble);
 						B.Quad1(At(Fc, A1, Lo, 0.0), At(Fc, A1, Hi, 0.0), At(Fc, A1, Hi, -P.Thick), At(Fc, A1, Lo, -P.Thick), Scaled(Core, 0.9), Fc.T * (TN < TL ? 1.0 : -1.0));
 					}
 				}
@@ -2609,14 +2625,14 @@ namespace LandHouse
 					for (double A = R0; A < R1 - 1e-6; A += 1.2)
 					{
 						const double A1 = std::min(R1, A + 1.2);
-						auto PC = [&](double X, double Z) { return Weathered(P, Fc, F, X, Z, Varied(Rgb(140, 132, 116), 0.92 + 0.1 * Noise(X / 0.5, Z, P.Key ^ 0x9E), 0.0)); };
+						auto PC = [&](double X, double Z) { return Weathered(P, Fc, F, X, Z, As(Varied(Rgb(140, 132, 116), 0.92 + 0.1 * Noise(X / 0.5, Z, P.Key ^ 0x9E), 0.0), LandField::OfBlocks)); };
 						B.Quad(At(Fc, A, -P.S.Below, 0.05), At(Fc, A1, -P.S.Below, 0.05), At(Fc, A1, 0.3, 0.05), At(Fc, A, 0.3, 0.05), PC(A, -0.3), PC(A1, -0.3), PC(A1, 0.3), PC(A, 0.3), Fc.N);
 						B.Quad(At(Fc, A, 0.3, 0.05), At(Fc, A1, 0.3, 0.05), At(Fc, A1, 0.36, 0.0), At(Fc, A, 0.36, 0.0), PC(A, 0.33), PC(A1, 0.33), PC(A1, 0.33), PC(A, 0.33), Fc.N + Up);
 					}
 					if (R0 > 0.0)
-						B.Quad1(At(Fc, R0, -P.S.Below, 0.0), At(Fc, R0, -P.S.Below, 0.05), At(Fc, R0, 0.36, 0.0), At(Fc, R0, 0.3, 0.05), Rgb(120, 114, 100), Fc.T);
+						B.Quad1(At(Fc, R0, -P.S.Below, 0.0), At(Fc, R0, -P.S.Below, 0.05), At(Fc, R0, 0.36, 0.0), At(Fc, R0, 0.3, 0.05), As(Rgb(120, 114, 100), LandField::OfBlocks), Fc.T);
 					if (R1 < Fc.Len)
-						B.Quad1(At(Fc, R1, -P.S.Below, 0.0), At(Fc, R1, -P.S.Below, 0.05), At(Fc, R1, 0.36, 0.0), At(Fc, R1, 0.3, 0.05), Rgb(120, 114, 100), Fc.T * -1.0);
+						B.Quad1(At(Fc, R1, -P.S.Below, 0.0), At(Fc, R1, -P.S.Below, 0.05), At(Fc, R1, 0.36, 0.0), At(Fc, R1, 0.3, 0.05), As(Rgb(120, 114, 100), LandField::OfBlocks), Fc.T * -1.0);
 				}
 			}
 			// Iron anchors where the floor's beams are tied through the wall: an X at each end of the long walls.
@@ -2727,7 +2743,7 @@ namespace LandHouse
 					const double Z = High * (1.0 - T * T) * (0.75 + 0.35 * Noise01(A * 1.7, R * 0.7, Seed ^ 9)) - (R == NR ? 0.05 : 0.0);
 					Pt.push_back({ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Z });
 					// (each farm's hay its own: this year's paler, last year's greyer)
-					Col K = Varied(Rgb(172, 150, 96), (0.82 + 0.26 * Noise01(A * 2.3, R * 1.7, Seed ^ 3)) * (0.95 + 0.08 * Unit(Mix(P.Key ^ 0x4A))), (Noise01(A * 1.1, R * 2.9, Seed ^ 5) - 0.5) * 0.12);
+					Col K = Varied(As(Rgb(172, 150, 96), LandField::OfThatch), (0.82 + 0.26 * Noise01(A * 2.3, R * 1.7, Seed ^ 3)) * (0.95 + 0.08 * Unit(Mix(P.Key ^ 0x4A))), (Noise01(A * 1.1, R * 2.9, Seed ^ 5) - 0.5) * 0.12);
 					K = Mixed(K, Rgb(128, 120, 98), 0.3 * Noise01(A * 0.7, R * 0.9, Seed ^ 7));
 					Cl.push_back(Scaled(K, Shade * (0.7 + 0.3 * (1.0 - T))));
 				}
@@ -3012,9 +3028,9 @@ namespace LandHouse
 					B.Quad1(V3{ X, -IY, Ceil }, V3{ X1, -IY, Ceil }, V3{ X1, IY, Ceil }, V3{ X, IY, Ceil }, Scaled(P.K.Boards, 0.55 * StandK(X, 0.0)), Up * -1.0);
 				}
 				for (double X = -IX + 0.3; X < IX; X += 0.6)
-					B.Beam(V3{ X, -IY - 0.1, Ceil - 0.1 }, V3{ X, IY + 0.1, Ceil - 0.1 }, 0.12, 0.2, Scaled(Rgb(96, 78, 58), StandK(X, 0.0)), Up, 0);
+					B.Beam(V3{ X, -IY - 0.1, Ceil - 0.1 }, V3{ X, IY + 0.1, Ceil - 0.1 }, 0.12, 0.2, Scaled(Timber(96, 78, 58), StandK(X, 0.0)), Up, 0);
 			}
-			const Col Oak = Rgb(118, 104, 84);
+			const Col Oak = Timber(118, 104, 84);
 			Rng R(K0 ^ 0x9);
 			const DayLight& L0 = Ls.front();
 			if (P.Kind == 1)
@@ -3032,7 +3048,7 @@ namespace LandHouse
 					const double LX = std::clamp(L0.X - (L0.HW + 1.9), -IX + 0.6, IX - 0.6);
 					const V3 Foot{ LX, BY + L0.Side * 1.25, 0.02 }, Head{ LX, BY + L0.Side * 0.14, BZ + 0.3 };
 					const V3 Side{ 0.22, 0.0, 0.0 };
-					const Col LC = Scaled(Rgb(126, 110, 88), StandK(LX, BY + L0.Side * 0.7));
+					const Col LC = Scaled(Timber(126, 110, 88), StandK(LX, BY + L0.Side * 0.7));
 					B.Beam(Foot - Side, Head - Side, 0.05, 0.07, LC, V3{ 0.0, static_cast<double>(L0.Side), 0.0 }, 0);
 					B.Beam(Foot + Side, Head + Side, 0.05, 0.07, LC, V3{ 0.0, static_cast<double>(L0.Side), 0.0 }, 0);
 					for (double T = 0.1; T < 0.97; T += 0.11)
@@ -3046,7 +3062,7 @@ namespace LandHouse
 					const double WX = std::clamp(L0.X + L0.HW + 1.3, -IX + 0.8, IX - 0.8), WY = -L0.Side * (IY - 0.2), Rd = 0.62;
 					const V3 C{ WX, WY, Rd + 0.03 };
 					const V3 Ax{ 1.0, 0.0, 0.0 }, Az = Norm(V3{ 0.0, L0.Side * 0.17, 1.0 });
-					const Col WC = Scaled(Rgb(120, 102, 80), StandK(WX, WY));
+					const Col WC = Scaled(Timber(120, 102, 80), StandK(WX, WY));
 					const int NS = 14;
 					for (int K = 0; K < NS; ++K)
 					{
@@ -3068,7 +3084,7 @@ namespace LandHouse
 				// cows' standings, each ending in a post.
 				const int BS = -L0.Side; // (its back wall, across from its doors)
 				const double WY = BS * IY;
-				const Col Wood = Rgb(140, 120, 94);
+				const Col Wood = Timber(140, 120, 94);
 				for (double X = -IX + 0.3; X < IX - 0.3 - 1e-6; X += 1.2)
 				{
 					const double X1 = std::min(IX - 0.3, X + 1.2), XM = 0.5 * (X + X1);
@@ -3775,7 +3791,7 @@ namespace LandHouse
 		void EarthRamp(Pen& B, const Plan& P, const Face& Fc, double A0, double A1, uint64_t Seed)
 		{
 			const double Deep = P.S.Below, Run = 2.3 * Deep, Wide = 1.3 * Deep;
-			const Col Earth = Scaled(Rgb(110, 98, 80), 0.88);
+			const Col Earth = As(Scaled(Rgb(110, 98, 80), 0.88), LandField::OfLoose);
 			B.Quad1(At(Fc, A0, -Deep, 0.0), At(Fc, A1, -Deep, 0.0), At(Fc, A1, 0.02, 0.0), At(Fc, A0, 0.02, 0.0), Scaled(Earth, 0.8), Fc.N);
 			// (across it: the two sides' feet, its two edges and the ruts between them; down it six steps)
 			const int NA = std::max(5, static_cast<int>(std::ceil((A1 - A0) / 0.4)) + 3), NR = 6;
@@ -4160,7 +4176,7 @@ namespace LandHouse
 				{
 					if (!DeckThere(P, Side, X, 0.2)) continue;
 					const RoofPt A = RoofAt(P, Side, X, 0.03, -0.03), Bp = RoofAt(P, Side, X, SW + 0.05, -0.03);
-					B.Beam(A.P - A.N * 0.055, Bp.P - Bp.N * 0.055, 0.07, 0.11, Rgb(84, 66, 50), A.N, 0);
+					B.Beam(A.P - A.N * 0.055, Bp.P - Bp.N * 0.055, 0.07, 0.11, Timber(84, 66, 50), A.N, 0);
 				}
 				// Inside (only where the roof is open): the rafters, the battens across a hole, the purlins.
 				if (bInside && P.Hurt >= 1)
@@ -4183,7 +4199,7 @@ namespace LandHouse
 								{
 									const RoofPt A = RoofAt(P, Side, X, From, -0.03), Bp = RoofAt(P, Side, X, To, -0.03);
 									const double Burnt = std::max(Smooth(1.4, 0.5, HoleDist(P, Side, X, 0.5 * (From + To))), P.Hurt == 2 ? Smooth(CutAt(P, Side, To) - 1.5, CutAt(P, Side, To), P.Broken * X) : 0.0);
-									B.Beam(A.P - A.N * 0.07, Bp.P - Bp.N * 0.07, 0.075, 0.13, Mixed(Rgb(96, 76, 56), P.K.Char, 0.85 * Burnt), A.N, 0);
+									B.Beam(A.P - A.N * 0.07, Bp.P - Bp.N * 0.07, 0.075, 0.13, Mixed(Timber(96, 76, 56), P.K.Char, 0.85 * Burnt), A.N, 0);
 								}
 								From = -1.0;
 							}
@@ -4204,7 +4220,7 @@ namespace LandHouse
 									if (X > From + 0.06)
 									{
 										const RoofPt A = RoofAt(P, Side, From, S, -0.012), Bp = RoofAt(P, Side, X, S, -0.012);
-										B.Beam(A.P, Bp.P, 0.04, 0.024, Mixed(Rgb(110, 90, 66), P.K.Char, 0.6), A.N, 0);
+										B.Beam(A.P, Bp.P, 0.04, 0.024, Mixed(Timber(110, 90, 66), P.K.Char, 0.6), A.N, 0);
 									}
 									From = 1e9;
 								}
@@ -4221,7 +4237,7 @@ namespace LandHouse
 							const RoofPt M = RoofAt(P, Side, End - P.Broken * 1.2, S, -0.25);
 							RoofPt Bp = RoofAt(P, Side, End, S, -0.25);
 							if (K == 1) Bp.P = Bp.P - Up * 0.45;
-							const Col Wood = Mixed(Rgb(92, 72, 54), P.K.Char, 0.5);
+							const Col Wood = Mixed(Timber(92, 72, 54), P.K.Char, 0.5);
 							B.Beam(A.P, M.P, 0.16, 0.2, Wood, A.N, 0);
 							B.Beam(M.P, Bp.P, 0.16, 0.2, Mixed(Wood, P.K.Char, 0.6), A.N, 0);
 						}
@@ -4338,7 +4354,7 @@ namespace LandHouse
 				{
 					// The water butt: an oak cask on two stones, its iron hoops, the water dark in it.
 					const V3 C{ PX, Side * (WV + 0.3), -0.2 };
-					const Col Oak = Rgb(88, 72, 54);
+					const Col Oak = Timber(88, 72, 54);
 					// (over risen ground its two stones are a stand built up from the ground, as deep as the plinth)
 					if (OnRises(P))
 						for (int St = -1; St <= 1; St += 2)
@@ -4411,6 +4427,178 @@ namespace LandHouse
 			}
 		}
 
+		/** A lump of a broken wall: a rough block, no corner where a mason would have it, one of them knocked away, its under
+		 * side left out. Its middle and its three half extents. */
+		void Lump(Pen& B, V3 O, V3 AX, V3 AY, V3 AZ, const Col& C, uint64_t H, double Rough)
+		{
+			V3 P[8];
+			const int Gone = static_cast<int>(Unit(Mix(H ^ 0x61)) * 8.0) & 7;
+			for (int K = 0; K < 8; ++K)
+			{
+				const uint64_t Hk = Hash(H, 0x62, static_cast<uint64_t>(K));
+				const double Cut = K == Gone ? 0.25 + 0.35 * Unit(Hk) : 0.0;
+				const double KX = 1.0 - Rough * 0.3 * Unit(Mix(Hk ^ 1)) - Rough * Cut, KY = 1.0 - Rough * 0.3 * Unit(Mix(Hk ^ 2)) - Rough * Cut, KZ = 1.0 - Rough * 0.45 * Unit(Mix(Hk ^ 3)) - Rough * 0.5 * Cut;
+				P[K] = O + AX * ((K & 1 ? 1.0 : -1.0) * KX) + AY * ((K & 2 ? 1.0 : -1.0) * KY) + AZ * (K & 4 ? KZ : -1.0);
+			}
+			static const int Sides[5][4] = { { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 3, 7, 6 }, { 0, 2, 6, 4 }, { 1, 3, 7, 5 } };
+			for (int F = 0; F < 5; ++F)
+			{
+				const V3 Q[4] = { P[Sides[F][0]], P[Sides[F][1]], P[Sides[F][2]], P[Sides[F][3]] };
+				const V3 Out = (Q[0] + Q[1] + Q[2] + Q[3]) * 0.25 - O;
+				const uint64_t Hf = Hash(H, 0x63, static_cast<uint64_t>(F));
+				// (a face breaks along one of its two diagonals)
+				const int D = Unit(Hf) < 0.5 ? 0 : 1;
+				const Col C0 = Varied(C, 0.9 + 0.2 * Unit(Mix(Hf)), 0.0), C1 = Varied(C, 0.9 + 0.2 * Unit(Mix(Hf ^ 1)), 0.0);
+				B.Tri1(Q[D], Q[D + 1], Q[(D + 2) & 3], C0, Out);
+				B.Tri1(Q[D], Q[(D + 2) & 3], Q[(D + 3) & 3], C1, Out);
+			}
+		}
+
+		/**
+		 * What came down with a wall (release 2, "wallwork"; Brian, 24 December: "Make it look great"): a slope of broken stone,
+		 * lime and earth as loose stuff lies, ragged round its foot, humps and hollows in it; half sunk in it the wall's stones
+		 * at every size from a fist to a block two men lift, squared pieces of its corners among them, plates of its render,
+		 * slates or tiles, and the roof's timbers sticking out. Heap's place and size. Level 0 near, 1 middle, 2 far.
+		 */
+		void Rubble(Pen& B, const Plan& P, V3 O, double RX, double RY, double High, double Yaw, uint64_t Seed, int Level)
+		{
+			const double C = std::cos(Yaw), S = std::sin(Yaw);
+			const bool bOutside = O.Z < -0.05;
+			const double Lean = 1.0, Down = bOutside ? P.S.HeapBelow + O.Z + 0.35 : 0.3, Spill = Down / Lean;
+			// (inside, no one heap: several, the floor between them)
+			auto Ragged = [&](double Ang) { return 1.0 + 0.2 * Noise(2.0 * std::cos(Ang) + 7.0, 2.0 * std::sin(Ang), Seed) + 0.1 * Noise(5.0 * std::cos(Ang), 5.0 * std::sin(Ang) + 3.0, Seed ^ 1); };
+			auto Rise = [&](double X, double Y) {
+				const double Rr = std::hypot(X / RX, Y / RY), Ang = std::atan2(Y / RY, X / RX), Rg = Ragged(Ang);
+				const double T = Rr / Rg, Mean = Rg * RX * RY / std::max(1e-6, std::hypot(RY * std::cos(Ang), RX * std::sin(Ang)));
+				double Z = T < 1.0 ? 0.84 * High * (1.0 - std::pow(T, 1.6)) : -Lean * (T - 1.0) * Mean;
+				const double In = Smooth(1.25, 0.6, T);
+				if (!bOutside) Z *= 0.45 + 0.85 * Noise01(X / 1.3, Y / 1.3, Seed ^ 2);
+				Z += (0.10 + 0.16 * High) * Noise(X / 0.75, Y / 0.75, Seed ^ 3) + (Level < 2 ? 0.055 : 0.0) * Noise(X / 0.27, Y / 0.27, Seed ^ 4) + 0.06 * In;
+				return Z;
+			};
+			auto Out = [&](double X, double Y, double Dz) { return V3{ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Rise(X, Y) + Dz }; };
+			auto Facing = [&](double X, double Y) {
+				const double E = Level == 0 ? 0.12 : 0.3, Dx = (Rise(X + E, Y) - Rise(X - E, Y)) / (2.0 * E), Dy = (Rise(X, Y + E) - Rise(X, Y - E)) / (2.0 * E);
+				return Norm(V3{ -(Dx * C - Dy * S), -(Dx * S + Dy * C), 1.0 });
+			};
+			// Its stuff: the wall's stone ground small, its lime and its render's dust over it, soot where it burnt, earth at its foot.
+			const Col Dust = Mixed(Rgb(158, 148, 130), P.Finish == 2 ? P.K.Render : P.K.Mortar, 0.45);
+			auto Paint = [&](double X, double Y, double T) {
+				Col K = Mixed(P.K.StoneMean, Dust, 0.12 + 0.55 * Smooth(0.3, 0.8, Noise01(X / 0.9, Y / 0.9, Seed ^ 5)));
+				K = Mixed(K, Rgb(96, 86, 66), 0.15 + 0.6 * Smooth(0.8, 1.45, T));
+				if (P.Hurt == 3) K = Mixed(K, P.K.Soot, 0.12 + 0.5 * Smooth(0.45, 0.8, Noise01(X / 1.1 + 5.0, Y / 1.1, Seed ^ 6)));
+				return As(Scaled(K, 0.86 + 0.2 * Noise01(X / 0.3, Y / 0.3, Seed ^ 7)), LandField::OfRubble);
+			};
+			const double Mid = 0.5 * (RX + RY);
+			const int NIn = Level == 0 ? 5 : Level == 1 ? 3 : 2, NOut = Level == 0 ? std::max(2, static_cast<int>(std::ceil(Spill / 0.45))) : Level == 1 ? 2 : 1;
+			const int NA = Level == 0 ? std::clamp(static_cast<int>(2.0 * Pi * Mid / 0.42), 18, 40) : Level == 1 ? 12 : 8, NR = NIn + NOut;
+			std::vector<uint32_t> Ring;
+			for (int R = 0; R <= NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const double Ang = 2.0 * Pi * (A + 0.5 * (R % 2)) / NA, Rg = Ragged(Ang);
+					const double Rim = RX * RY / std::hypot(RY * std::cos(Ang), RX * std::sin(Ang)); // (its own reach that way)
+					const double Far = R <= NIn ? Rg * Rim * R / NIn : Rg * Rim + Spill * (R - NIn) / NOut;
+					const double X = Far * std::cos(Ang), Y = Far * std::sin(Ang);
+					Ring.push_back(B.Vert(Out(X, Y, 0.0), Facing(X, Y), Paint(X, Y, Far / Rim)));
+				}
+			for (int R = 0; R < NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const auto At3 = [&](int Rn, int An) { return Ring[static_cast<size_t>(Rn * NA + (An % NA))]; };
+					if (R % 2 == 0)
+					{
+						B.Tri(At3(R, A), At3(R, A + 1), At3(R + 1, A), Up);
+						B.Tri(At3(R, A + 1), At3(R + 1, A + 1), At3(R + 1, A), Up);
+					}
+					else
+					{
+						B.Tri(At3(R, A), At3(R + 1, A + 1), At3(R + 1, A), Up);
+						B.Tri(At3(R, A), At3(R, A + 1), At3(R + 1, A + 1), Up);
+					}
+				}
+			if (Level == 2) return;
+			// The stones and the rest of it.
+			Rng R(Seed ^ 0x7AB);
+			const double Reach = bOutside ? 0.85 * Spill : 0.1;
+			const double Room = Pi * (RX + Reach) * (RY + Reach);
+			const int N = Level == 0 ? std::min(static_cast<int>(Room * 9.0), 210) : std::min(static_cast<int>(Room * 1.3), 26);
+			for (int K = 0; K < N; ++K)
+			{
+				const double Ang = R.Range(0.0, 2.0 * Pi), Far = std::sqrt(R.Next());
+				const double X = (RX + Reach) * Far * std::cos(Ang), Y = (RY + Reach) * Far * std::sin(Ang);
+				const double Kind = R.Next(), Turn = R.Range(0.0, Pi), Big = R.Next();
+				const V3 Nm = Facing(X, Y);
+				// (it lies as it came to rest: along the slope, tipped a little its own way)
+				V3 AZ = Norm(Nm + V3{ R.Range(-0.4, 0.4), R.Range(-0.4, 0.4), 0.0 });
+				V3 AX = Norm(Cross(V3{ -std::sin(Turn), std::cos(Turn), 0.0 }, AZ));
+				const V3 AY = Cross(AZ, AX);
+				const uint64_t H = Hash(Seed, 0x7AC, static_cast<uint64_t>(K));
+				if (Kind < 0.16)
+				{
+					// (a slate or a tile, whole or half)
+					const double Wx = R.Range(0.08, 0.15), Wy = R.Range(0.07, 0.11);
+					B.Box(Out(X, Y, 0.02), AX * Wx, AY * Wy, AZ * 0.006, Mixed(P.K.Roof, Dust, R.Range(0.0, 0.35)), 16);
+				}
+				else if (Kind < 0.25 && P.Finish == 2)
+				{
+					// (a plate of its render)
+					const double Wx = R.Range(0.09, 0.22), Wy = R.Range(0.07, 0.15);
+					Lump(B, Out(X, Y, 0.02), AX * Wx, AY * Wy, AZ * 0.014, Scaled(P.K.Render, R.Range(0.8, 0.98)), H, 1.0);
+				}
+				else if (Kind < 0.32)
+				{
+					// (a piece of a corner or a sill, squared)
+					const double Wx = R.Range(0.14, 0.24), Wz = R.Range(0.09, 0.13);
+					Lump(B, Out(X, Y, 0.25 * Wz), AX * Wx, AY * R.Range(0.11, 0.16), AZ * Wz, P.Hurt == 3 ? Mixed(P.K.Dressed, P.K.Soot, 0.4 * R.Next()) : Scaled(P.K.Dressed, 0.92), H, 0.35);
+				}
+				else
+				{
+					const double Sz = (Level == 0 ? 0.07 : 0.13) + 0.19 * std::pow(Big, 1.6), Ly = R.Range(0.62, 0.95), Lz = R.Range(0.45, 0.85);
+					Col Own = Mixed(StoneOwn(P, H), Dust, 0.28 * R.Next());
+					if (P.Hurt == 3) Own = Mixed(Own, P.K.Soot, 0.45 * R.Next());
+					Lump(B, Out(X, Y, 0.3 * Sz * Lz), AX * Sz, AY * (Sz * Ly), AZ * (Sz * Lz), Own, H, 1.0);
+				}
+			}
+			// (near, the small stuff between them: shards of three faces)
+			if (Level == 0)
+				for (int K = 0; K < std::min(static_cast<int>(Room * 3.2), 80); ++K)
+				{
+					const double Ang = R.Range(0.0, 2.0 * Pi), Far = std::sqrt(R.Next());
+					const double X = (RX + 1.2 * Reach) * Far * std::cos(Ang), Y = (RY + 1.2 * Reach) * Far * std::sin(Ang);
+					const V3 Pl = Out(X, Y, -0.012);
+					const double Sz = 0.03 + 0.05 * R.Next(), Turn = R.Range(0.0, 2.0 * Pi);
+					V3 Foot[3];
+					for (int A = 0; A < 3; ++A)
+					{
+						const double Th = Turn + 2.0 * Pi * A / 3.0 + R.Range(-0.4, 0.4), Rd = Sz * R.Range(0.7, 1.3);
+						const double Dx = Rd * std::cos(Th), Dy = Rd * std::sin(Th);
+						Foot[A] = Out(X + Dx, Y + Dy, -0.012);
+					}
+					const V3 Tip = Pl + V3{ Sz * R.Range(-0.4, 0.4), Sz * R.Range(-0.4, 0.4), Sz * R.Range(0.5, 1.0) };
+					const Col Cs = Mixed(StoneOwn(P, Hash(Seed, 0x5E, static_cast<uint64_t>(K))), Dust, 0.4 * R.Next());
+					for (int A = 0; A < 3; ++A)
+					{
+						V3 Nm = Norm(Cross(Foot[(A + 1) % 3] - Foot[A], Tip - Foot[A]));
+						if (Nm.Z < 0.0) Nm = Nm * -1.0;
+						B.Tri1(Foot[A], Foot[(A + 1) % 3], Tip, Cs, Nm);
+					}
+				}
+			// (the roof came down with the wall: its rafters and laths, broken off, out of the heap at all angles)
+			const int Sticks = High < 0.35 ? 0 : static_cast<int>((Level == 0 ? 0.42 : 0.2) * RX * RY) + (Level == 0 ? 2 : 1);
+			for (int K = 0; K < Sticks; ++K)
+			{
+				const double Ang = R.Range(0.0, 2.0 * Pi), Far = 0.8 * std::sqrt(R.Next());
+				const double X = RX * Far * std::cos(Ang), Y = RY * Far * std::sin(Ang), Turn = Ang + R.Range(-1.1, 1.1), Tilt = R.Range(-0.12, 0.62);
+				const bool bLath = R.Next() < 0.4;
+				const double Ln = bLath ? R.Range(0.5, 1.1) : R.Range(0.9, 2.3);
+				const V3 Way{ std::cos(Turn) * std::cos(Tilt) * C - std::sin(Turn) * std::cos(Tilt) * S, std::cos(Turn) * std::cos(Tilt) * S + std::sin(Turn) * std::cos(Tilt) * C, std::sin(Tilt) };
+				const V3 From = Out(X, Y, -0.12);
+				const Col Wood = Mixed(Timber(116, 104, 88), P.K.Char, P.Hurt == 3 ? R.Range(0.55, 1.0) : R.Range(0.0, 0.35));
+				B.Beam(From - Way * 0.3, From + Way * Ln, bLath ? 0.045 : 0.085, bLath ? 0.025 : 0.13, Wood, Up, 0);
+			}
+		}
+
 		/**
 		 * A heap of fallen stone and earth, lumpy, its rim sunk well into the ground; stones and slates on it. Over risen
 		 * ground ("rollingground": HeapBelow as deep as the plinth) a heap outside the walls spills down and out to its rim
@@ -4419,6 +4607,11 @@ namespace LandHouse
 		 */
 		void Heap(Pen& B, const Plan& P, V3 O, double RX, double RY, double High, double Yaw, int NA, int NR, uint64_t Seed, bool bBlocks, double Many, double Big)
 		{
+			if (P.S.bWork)
+			{
+				Rubble(B, P, O, RX, RY, High, Yaw, Seed, bBlocks && Many > 9.0 ? 0 : NA >= 12 ? 1 : 2);
+				return;
+			}
 			const double C = std::cos(Yaw), S = std::sin(Yaw);
 			const int NRing = NR;
 			const bool bSpill = OnRises(P) && O.Z < -0.05; // (outside the walls: an inside one's rim is under the floor)
@@ -4542,7 +4735,7 @@ namespace LandHouse
 					{
 						const double X1 = std::min(IX, X + 1.0), Y1 = std::min(IY, Y + 1.0);
 						auto FC = [&](double A, double Bq) {
-							Col C = Varied(Rgb(96, 88, 76), 0.9 + 0.15 * Noise(A / 0.6, Bq / 0.6, P.Key ^ 0xF1), 0.0);
+							Col C = As(Varied(Rgb(96, 88, 76), 0.9 + 0.15 * Noise(A / 0.6, Bq / 0.6, P.Key ^ 0xF1), 0.0), LandField::OfLoose);
 							if (P.Hurt == 3) C = Mixed(C, Rgb(46, 42, 38), 0.6);
 							return C;
 						};
@@ -4573,7 +4766,7 @@ namespace LandHouse
 					double Y0 = -IY - 0.2, Y1 = IY + 0.2;
 					const double Past = P.Hurt == 2 ? P.Broken * X - (0.5 * P.L - (bAttic ? 2.7 : 2.2) - 0.9) : -1.0;
 					if (Past > 1.4) continue;
-					const Col Jc = Mixed(Rgb(88, 70, 52), P.K.Char, P.Hurt == 2 ? 0.4 * Smooth(-1.0, 1.0, Past) : 0.0);
+					const Col Jc = Mixed(Timber(88, 70, 52), P.K.Char, P.Hurt == 2 ? 0.4 * Smooth(-1.0, 1.0, Past) : 0.0);
 					if (Past > 0.0)
 					{
 						// (a joist past the boards' edge, broken, its end drooping)
@@ -4677,7 +4870,7 @@ namespace LandHouse
 					const V3 At3{ std::clamp(C.P.X + R.Range(-1.4, 1.4), -IX + 0.2, IX - 0.2), std::clamp(C.P.Y + R.Range(-1.0, 1.0), -IY + 0.2, IY - 0.2), Z + 0.01 };
 					const double Yw = R.Range(0.0, Pi);
 					const V3 AX{ std::cos(Yw), std::sin(Yw), 0.0 }, AY{ -std::sin(Yw), std::cos(Yw), 0.0 };
-					if (R.Next() < 0.3) B.Beam(At3, At3 + AX * R.Range(0.4, 1.0) + Up * 0.03, 0.04, 0.025, Mixed(Rgb(110, 90, 66), P.K.Char, 0.5), Up, 0);
+					if (R.Next() < 0.3) B.Beam(At3, At3 + AX * R.Range(0.4, 1.0) + Up * 0.03, 0.04, 0.025, Mixed(Timber(110, 90, 66), P.K.Char, 0.5), Up, 0);
 					else
 					{
 						const double Soot_ = R.Range(0.0, 0.5), Wy_ = R.Range(0.07, 0.11), Wx_ = R.Range(0.1, 0.15);
@@ -4875,7 +5068,7 @@ namespace LandHouse
 					std::sort(Cuts.begin() + 1, Cuts.end());
 					Cuts.push_back(Ru.A1);
 					const uint64_t H = Hash(P.Key ^ 0x31E, static_cast<uint64_t>(F * 4096) + I, static_cast<uint64_t>(std::llround(Ru.A0 * 100.0)));
-					Col Own = Ru.bDressed ? Varied(P.K.Dressed, 0.94 + 0.1 * Unit(H), 0.0) : Scaled(Mixed(StoneOwn(P, H), P.K.Mortar, WallMortar), WallMid);
+					Col Own = Ru.bDressed ? Varied(P.K.Dressed, 0.94 + 0.1 * Unit(H), 0.0) : As(Scaled(Mixed(StoneOwn(P, H), P.K.Mortar, WallMortar), WallMid), LandField::OfFieldstone);
 					// (a cart door's lintel: its oak beam)
 					for (const Opening& O : P.Ops)
 						if (Ru.bDressed && O.Face == F && O.What == OpCart && std::fabs(Z0 - O.Z1) < 1e-6 && Ru.A0 < O.A1 + LintelOf(O) && Ru.A1 > O.A0 - LintelOf(O)) Own = OakAt(P, 0.5 * (Ru.A0 + Ru.A1), H);
@@ -4997,7 +5190,7 @@ namespace LandHouse
 						ZT = Cz;
 						break;
 					}
-				const Col SC = Weathered(P, Fc, O.Face, AM, ZT, Scaled(Mixed(P.K.StoneMean, P.K.Mortar, WallMortar), WallMid));
+				const Col SC = Weathered(P, Fc, O.Face, AM, ZT, As(Scaled(Mixed(P.K.StoneMean, P.K.Mortar, WallMortar), WallMid), LandField::OfFieldstone));
 				std::vector<double> Ts;
 				for (int K = 0; K <= 8; ++K) Ts.push_back(Pi * K / 8);
 				Ts.push_back(std::atan2(ZT - SP, R));
@@ -5155,7 +5348,7 @@ namespace LandHouse
 			std::sort(ZB.begin(), ZB.end());
 			ZB.erase(std::unique(ZB.begin(), ZB.end(), [](double X, double Y) { return std::fabs(X - Y) < 0.03; }), ZB.end());
 			const bool bInner = P.Hurt >= 2;
-			const Col Core = Mixed(P.K.Mortar, Rgb(118, 108, 94), 0.5);
+			const Col Core = As(Mixed(P.K.Mortar, Rgb(118, 108, 94), 0.5), LandField::OfRubble);
 			for (size_t I = 0; I + 1 < AB.size(); ++I)
 			{
 				const double A0 = AB[I], A1 = AB[I + 1], AM = 0.5 * (A0 + A1);
@@ -5202,9 +5395,9 @@ namespace LandHouse
 					const bool bPlinth = bMid && ZM < 0.35;
 					auto WC = [&](double A, double Z) {
 						Col C = Varied(P.K.Wall, 0.97 + 0.06 * Noise(A / 0.9, Z / 0.8, P.Key ^ 0x3A1), 0.0);
-						if (P.Kind == 5) C = Varied(P.K.Dressed, 0.97 + 0.05 * Noise(A / 0.9, Z / 0.8, P.Key ^ 0x3A1), 0.0); // (a tower's ashlar)
-						if (bDressed) C = Varied(Mixed(P.K.Dressed, P.K.Wall, 0.25), 0.97, 0.0);
-						if (bPlinth) C = Varied(Rgb(140, 132, 116), 0.95, 0.0);
+						if (P.Kind == 5) C = As(Varied(P.K.Dressed, 0.97 + 0.05 * Noise(A / 0.9, Z / 0.8, P.Key ^ 0x3A1), 0.0), LandField::OfBlocks); // (a tower's ashlar)
+						if (bDressed) C = As(Varied(Mixed(P.K.Dressed, P.K.Wall, 0.25), 0.97, 0.0), LandField::OfBlocks);
+						if (bPlinth) C = As(Varied(Rgb(140, 132, 116), 0.95, 0.0), LandField::OfBlocks);
 						return Weathered(P, Fc, F, A, Z, C);
 					};
 					if (!bMid || bPlinth) Cut(B, Fc, A0, A1, Z0, Z1, L0, L1, bDressed ? 0.012 : 0.0, Fc.N, WC);
@@ -5320,7 +5513,7 @@ namespace LandHouse
 				{
 					const double A1 = std::min(Fc.Len + 0.05, A + 2.0);
 					if (HiddenAt(P, F, 0.5 * (A + A1), -0.3, 0.3)) continue; // (a church's: not behind another part's wall)
-					B.Quad1(At(Fc, A, -P.S.Below, 0.05), At(Fc, A1, -P.S.Below, 0.05), At(Fc, A1, 0.33, 0.05), At(Fc, A, 0.33, 0.05), Weathered(P, Fc, F, A, 0.1, Rgb(136, 128, 112)), Fc.N);
+					B.Quad1(At(Fc, A, -P.S.Below, 0.05), At(Fc, A1, -P.S.Below, 0.05), At(Fc, A1, 0.33, 0.05), At(Fc, A, 0.33, 0.05), Weathered(P, Fc, F, A, 0.1, As(Rgb(136, 128, 112), LandField::OfBlocks)), Fc.N);
 				}
 			}
 		}
@@ -5344,6 +5537,7 @@ namespace LandHouse
 		/** The roof in bands of courses (Rows of them to a band), cut where its hole and its broken end are. */
 		void RoofPlain(Pen& B, const Plan& P, int Rows, double CellX, bool bMid)
 		{
+			const uint8_t RoofMade = P.S.Roof == 1 ? LandField::OfTile : LandField::OfSlate;
 			if (P.Hurt == 3)
 			{
 				if (ChimneyAt(P, P.Keep)) StackPlain(B, P, P.Keep, bMid);
@@ -5389,8 +5583,8 @@ namespace LandHouse
 						if (Gone(Side, XM, SM)) continue;
 						// (its slates as the whole cell's, the band's lip and shading run on across it; sooted toward the hole)
 						const uint64_t H = Hash(P.Key, 0xBA4D, static_cast<uint64_t>(K * 256 + I * 2 + (Side > 0)));
-						Col C = Varied(P.K.Roof, (bMid ? 0.95 : 0.7) + 0.08 * Unit(H), 0.0);
-						if (!bMid && P.S.Roof == 0) C = Rgb(C.R, C.G * 1.01, C.B * 1.085);
+						Col C = As(Varied(P.K.Roof, (bMid ? 0.95 : 0.7) + 0.08 * Unit(H), 0.0), RoofMade);
+						if (!bMid && P.S.Roof == 0) C = As(Rgb(C.R, C.G * 1.01, C.B * 1.085), C.Made);
 						C = Mixed(C, Rgb(138, 140, 118), 0.2 * Smooth(2.2, 0.0, S0));
 						const double H0 = bMid ? 1.9 * P.SlateT : 0.02, Dim = bMid ? 0.82 : 0.95;
 						auto Lift = [&](double Sd) { return H0 + (0.02 - H0) * (Sd - S0) / (S1 - S0); };
@@ -5434,8 +5628,8 @@ namespace LandHouse
 						}
 						if (!bTruss && !DeckThere(P, Side, XM, SM)) continue;
 						const uint64_t H = Hash(P.Key, 0xBA4D, static_cast<uint64_t>(K * 256 + I * 2 + (Side > 0)));
-						Col C = Varied(P.K.Roof, (bMid ? 0.95 : P.Kind >= 3 ? 0.7 : 0.8) + 0.08 * Unit(H), 0.0); // (a church's steep slates darker far off, as near)
-						if (!bMid && P.S.Roof == 0) C = Rgb(C.R, C.G * 1.01, C.B * 1.085); // (the far slate keeps its blue: the art director's round 3)
+						Col C = As(Varied(P.K.Roof, (bMid ? 0.95 : P.Kind >= 3 ? 0.7 : 0.8) + 0.08 * Unit(H), 0.0), RoofMade); // (a church's steep slates darker far off, as near)
+						if (!bMid && P.S.Roof == 0) C = As(Rgb(C.R, C.G * 1.01, C.B * 1.085), C.Made); // (the far slate keeps its blue: the art director's round 3)
 						C = Mixed(C, P.S.Roof == 1 ? Rgb(96, 92, 62) : Rgb(138, 140, 118), 0.2 * Smooth(2.2, 0.0, S0));
 						if (P.Hurt == 1) C = Mixed(C, P.K.Soot, 0.7 * Smooth(1.8, 1.0, HoleDist(P, Side, XM, SM)));
 						if (P.Hurt == 2) C = Mixed(C, P.K.Soot, 0.6 * Smooth(CutAt(P, Side, SM) - 1.4, CutAt(P, Side, SM), P.Broken * XM));
@@ -5471,7 +5665,7 @@ namespace LandHouse
 			}
 			if (bTruss)
 			{
-				const Col Wood = Mixed(Rgb(92, 72, 54), P.K.Char, 0.5), Burnt = Mixed(Wood, P.K.Char, 0.6);
+				const Col Wood = Mixed(Timber(92, 72, 54), P.K.Char, 0.5), Burnt = Mixed(Wood, P.K.Char, 0.6);
 				for (int Side = -1; Side <= 1; Side += 2)
 				{
 					// (the purlins, from under the deck to where the near's end, the upper one sagging)
@@ -5540,7 +5734,7 @@ namespace LandHouse
 				// (a barn's or a byre's burnt floor: its fallen rubble and ash in patches, flat, as the near level's heaps
 				// read from 90 m)
 				const double CS = bMid ? 1.2 : 3.0;
-				auto FC = [&](double X, double Y) { return Mixed(Mixed(P.K.StoneMean, Rgb(150, 136, 118), 0.5), Rgb(70, 62, 54), 0.15 + 0.35 * Noise01(X / 1.1, Y / 1.1, P.Key ^ 0xF5)); };
+				auto FC = [&](double X, double Y) { return Mixed(As(Mixed(P.K.StoneMean, Rgb(150, 136, 118), 0.5), LandField::OfRubble), Rgb(70, 62, 54), 0.15 + 0.35 * Noise01(X / 1.1, Y / 1.1, P.Key ^ 0xF5)); };
 				for (double X = -IX; X < IX - 1e-6; X += CS)
 					for (double Y = -IY; Y < IY - 1e-6; Y += CS)
 					{
@@ -5548,7 +5742,7 @@ namespace LandHouse
 						B.Quad(V3{ X, Y, 0.02 }, V3{ X1, Y, 0.02 }, V3{ X1, Y1, 0.02 }, V3{ X, Y1, 0.02 }, FC(X, Y), FC(X1, Y), FC(X1, Y1), FC(X, Y1), Up);
 					}
 			}
-			else if (P.Hurt >= 2) B.Quad1(V3{ -IX, -IY, 0.02 }, V3{ IX, -IY, 0.02 }, V3{ IX, IY, 0.02 }, V3{ -IX, IY, 0.02 }, P.Hurt == 3 ? Rgb(60, 54, 48) : Rgb(96, 88, 76), Up);
+			else if (P.Hurt >= 2) B.Quad1(V3{ -IX, -IY, 0.02 }, V3{ IX, -IY, 0.02 }, V3{ IX, IY, 0.02 }, V3{ -IX, IY, 0.02 }, As(P.Hurt == 3 ? Rgb(60, 54, 48) : Rgb(96, 88, 76), LandField::OfLoose), Up);
 			if (P.Hurt == 1)
 			{
 				// (a church's: no loft, the dim of its nave under the hole, the rafters' black against it; its walls' inner
@@ -5985,6 +6179,7 @@ namespace LandHouse
 			}
 			To.Normals.insert(To.Normals.end(), From.Normals.begin(), From.Normals.end());
 			To.Colours.insert(To.Colours.end(), From.Colours.begin(), From.Colours.end());
+			To.Marks.insert(To.Marks.end(), From.Marks.begin(), From.Marks.end());
 			for (uint32_t T : From.Triangles) To.Triangles.push_back(T + Base);
 		}
 
@@ -6160,6 +6355,19 @@ namespace LandHouse
 				P.Sky = Rgb(150, 160, 170);
 				P.Door = Rgb(96, 78, 60);
 				P.Dark = Rgb(30, 26, 22);
+				// (what each is made of, for the surfaces that show it: LandWallInk)
+				P.Log.Made = LandField::OfWood;
+				P.LogEnd.Made = LandField::OfWood;
+				P.Paint.Made = LandField::OfWood;
+				P.Carve.Made = LandField::OfWood;
+				P.Shutter.Made = LandField::OfWood;
+				P.Mark.Made = LandField::OfWood;
+				P.Bare.Made = LandField::OfWood;
+				P.Plank.Made = LandField::OfWood;
+				P.Door.Made = LandField::OfWood;
+				P.Thatch.Made = LandField::OfThatch;
+				P.Stone.Made = LandField::OfHewn;
+				P.Brick.Made = UBrick < 0.55 ? LandField::OfBrick : LandField::OfDaub;
 				// The openings: the door near the front's -x end under its porch, two windows to its +x; three to the +x gable
 				// (the street's), one each to the -x gable and the back; an attic window in each gable.
 				const Wall WF = WallOf(P, 0), WB = WallOf(P, 2), WG = WallOf(P, 3), WH = WallOf(P, 1);
@@ -6306,7 +6514,7 @@ namespace LandHouse
 				C = Scaled(C, 0.8 + 0.2 * Smooth(-1.4, 0.2, Ang));                                                  // (the crease under it)
 				C = Mixed(C, Rgb(72, 64, 54), 0.35 * Smooth(1.0, 0.45, Z));                                          // (splash at the foot)
 				C = Mixed(C, Rgb(84, 92, 66), 0.25 * Smooth(0.9, 0.6, Z) * Smooth(0.55, 0.8, Noise01(T / 0.7, Z / 0.3, Seed ^ 21))); // (moss low down)
-				return C;
+				return As(C, LandField::OfBeam);
 			}
 			double LogRad(const Plan& P, uint64_t Seed, double T) { return P.R * (0.96 + 0.08 * Unit(Seed ^ 5)) * (1.0 + 0.045 * Noise(T / 1.1, 0.4, Seed ^ 0x77)); }
 			V3 LogBend(uint64_t Seed, double T, V3 Out) { return V3{ 0.0, 0.0, 0.007 * Noise(T / 1.7, 0.9, Seed ^ 0x51) } + Out * (0.006 * Noise(T / 1.3, 2.2, Seed ^ 0x52)); }
@@ -6705,13 +6913,15 @@ namespace LandHouse
 					const double D0 = F + Out * K / 5, D1 = F + Out * (K + 1) / 5;
 					WBox(B, W, G.U, Zf - 0.02, 0.5 * (D0 + D1), Hw, 0.5 * (D1 - D0) - 0.004, 0.022, Varied(Wd, 0.92 + 0.04 * (K % 3), 0.0), 0);
 				}
-				WBox(B, W, G.U, 0.5 * (Zf - 0.04), F + 0.5 * Out, Hw - 0.04, 0.5 * Out - 0.04, 0.5 * (Zf - 0.04), Scaled(Wd2, 0.7), 0);
+				// (its sills go down to the ground where that falls away before the door: they hung over the grass there)
+				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				WBox(B, W, G.U, 0.5 * (Zf - 0.04 + Foot), F + 0.5 * Out, Hw - 0.04, 0.5 * Out - 0.04, 0.5 * (Zf - 0.04 - Foot), Scaled(Wd2, 0.7), 0);
 				// (its steps down at its +x side, along the wall)
 				const int Steps = PorchSteps(Zf);
 				for (int K = 1; K <= Steps; ++K)
 				{
 					const double Ztop = Zf - Zf * K / (Steps + 1.0), Us = G.U + Hw + 0.13 + 0.26 * (K - 1);
-					WBox(B, W, Us, 0.5 * Ztop, F + 0.5 * (Out - 0.05), 0.13, 0.5 * (Out - 0.05), 0.5 * Ztop, Varied(Wd, 0.9 + 0.05 * K, 0.0), 0);
+					WBox(B, W, Us, 0.5 * (Ztop + Foot), F + 0.5 * (Out - 0.05), 0.13, 0.5 * (Out - 0.05), 0.5 * (Ztop - Foot), Varied(Wd, 0.9 + 0.05 * K, 0.0), 0);
 				}
 				// (its two posts at the floor's outer corners, a bulge carved midway up each)
 				const double Zr = std::min(G.Z1 + 0.42, P.Zt - 0.15), Zp = Zr, Zrl = Zf + 0.85;
@@ -7153,6 +7363,7 @@ namespace LandHouse
 					const bool bCap = K >= N - 2;
 					const double Hh = H + (bCap ? 0.035 : 0.0);
 					Col C = Varied(P.Brick, 0.88 + 0.18 * Unit(Hash(P.S.Key ^ 0xB71C, static_cast<uint64_t>(K))), 0.03);
+					if (C.Made == LandField::OfBrick) C.Made = LandField::OfHewn; // (its courses are built one by one)
 					C = Mixed(C, Rgb(40, 36, 32), 0.6 * Smooth(Top - 0.5, Top, Z1));
 					const Col Mortar = Mixed(Rgb(168, 160, 146), Rgb(50, 46, 42), 0.6 * Smooth(Top - 0.5, Top, Z1));
 					for (int F = 0; F < 4; ++F)
@@ -7170,14 +7381,15 @@ namespace LandHouse
 			}
 
 			/** Along the back wall: firewood split and stacked, its ends out, under two planks; a bench by the door; a barrel
-			 * at the porch's corner. */
+			 * at the porch's corner. All of it down to the ground where that falls away from the house ("wallwork"). */
 			void Yard(Pen& B, const Plan& P)
 			{
 				const Wall W = WallOf(P, 2);
 				Rng Rw(P.S.Key ^ 0x60D);
 				const double U0 = -0.8 * P.A, U1 = 0.1 * P.A, Hp = 1.35, D0 = P.R + 0.1, D1 = D0 + 0.38;
-				WBox(B, W, 0.5 * (U0 + U1), 0.5 * Hp, 0.5 * (D0 + D1), 0.5 * (U1 - U0), 0.5 * (D1 - D0) - 0.01, 0.5 * Hp, Rgb(48, 40, 32), 0);
-				for (double Z = 0.07; Z < Hp - 0.05; Z += 0.125)
+				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				WBox(B, W, 0.5 * (U0 + U1), 0.5 * (Hp + Foot), 0.5 * (D0 + D1), 0.5 * (U1 - U0), 0.5 * (D1 - D0) - 0.01, 0.5 * (Hp - Foot), Rgb(48, 40, 32), 0);
+				for (double Z = P.S.bWork ? 0.07 - 4.0 * 0.125 : 0.07; Z < Hp - 0.05; Z += 0.125)
 				{
 					double U = U0 + Rw.Range(0.0, 0.05);
 					while (U < U1 - 0.06)
@@ -7207,10 +7419,10 @@ namespace LandHouse
 					{
 						const double Ub = G.U + 0.82 + 0.26 * PorchSteps(G.Z0 - 0.02) + 0.75;
 						WBox(B, WF, Ub, 0.45, P.R + 0.25, 0.6, 0.15, 0.025, Rgb(116, 100, 82), 0);
-						for (int Side = -1; Side <= 1; Side += 2) WBox(B, WF, Ub + Side * 0.48, 0.21, P.R + 0.25, 0.03, 0.12, 0.21, Rgb(96, 84, 70), 16);
+						for (int Side = -1; Side <= 1; Side += 2) WBox(B, WF, Ub + Side * 0.48, 0.21 + 0.5 * Foot, P.R + 0.25, 0.03, 0.12, 0.21 - 0.5 * Foot, Rgb(96, 84, 70), 16);
 						// (and the barrel beyond the bench)
 						const V3 Bc = On(WF, Ub + 1.0, 0.0, P.R + 0.4);
-						B.Tube(Bc, Bc + V3{ 0.0, 0.0, 0.82 }, 0.3, 0.3, 10, Rgb(98, 80, 62), true);
+						B.Tube(Bc + V3{ 0.0, 0.0, Foot }, Bc + V3{ 0.0, 0.0, 0.82 }, 0.3, 0.3, 10, Rgb(98, 80, 62), true);
 						for (double Zh : { 0.16, 0.66 }) B.Tube(Bc + V3{ 0.0, 0.0, Zh }, Bc + V3{ 0.0, 0.0, Zh + 0.04 }, 0.305, 0.305, 10, Rgb(50, 46, 42), false);
 						B.Quad1(Bc + V3{ -0.26, -0.26, 0.76 }, Bc + V3{ 0.26, -0.26, 0.76 }, Bc + V3{ 0.26, 0.26, 0.76 }, Bc + V3{ -0.26, 0.26, 0.76 }, Rgb(24, 28, 30), Up);
 					}
@@ -7534,7 +7746,8 @@ namespace LandHouse
 						const Wall W = WallOf(P, 0);
 						const double F = P.R, Zf = G.Z0 - 0.02, Hw = 0.82, Out = PorchOut;
 						const Col Wd = Rgb(118, 104, 86), Wd2 = Rgb(104, 92, 78);
-						WBox(B, W, G.U, 0.5 * Zf, F + 0.5 * Out, Hw, 0.5 * Out, 0.5 * Zf, Scaled(Wd2, 0.7), 16);
+						const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+						WBox(B, W, G.U, 0.5 * (Zf + Foot), F + 0.5 * Out, Hw, 0.5 * Out, 0.5 * (Zf - Foot), Scaled(Wd2, 0.7), 16);
 						B.Quad1(On(W, G.U - Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F + Out), On(W, G.U - Hw, Zf + 0.002, F + Out), Wd, Up);
 						const double Sr = 0.26 * PorchSteps(Zf);
 						B.Quad1(On(W, G.U + Hw, Zf, F + 0.05), On(W, G.U + Hw, Zf, F + Out), On(W, G.U + Hw + Sr, 0.0, F + Out), On(W, G.U + Hw + Sr, 0.0, F + 0.05), Scaled(Wd, 0.85), W.T + Up);
@@ -7566,7 +7779,8 @@ namespace LandHouse
 				{
 					const Wall W = WallOf(P, 2);
 					const double U0 = -0.8 * P.A, U1 = 0.1 * P.A;
-					WBox(B, W, 0.5 * (U0 + U1), 0.675, P.R + 0.29, 0.5 * (U1 - U0), 0.19, 0.675, Rgb(132, 114, 90), 16);
+					const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+					WBox(B, W, 0.5 * (U0 + U1), 0.675 + 0.5 * Foot, P.R + 0.29, 0.5 * (U1 - U0), 0.19, 0.675 - 0.5 * Foot, Rgb(132, 114, 90), 16);
 					WBox(B, W, 0.5 * (U0 + U1), 1.39, P.R + 0.3, 0.5 * (U1 - U0) + 0.12, 0.21, 0.02, P.Plank, 16);
 				}
 				// (the footing: each boulder as the near lays it, its face, its crown and its ends in facets, the earth behind)
@@ -7867,6 +8081,15 @@ namespace LandHouse
 				P.Glass = Rgb(30, 34, 38);
 				P.Sky = Rgb(150, 160, 170);
 				P.Brick = Rgb(128, 82, 66);
+				// (what each is made of, for the surfaces that show it: LandWallInk)
+				P.Wash.Made = LandField::OfDaub;
+				P.Clay.Made = LandField::OfRender;
+				P.Plinth.Made = LandField::OfDaub;
+				P.Frame.Made = LandField::OfWood;
+				P.Bare.Made = LandField::OfWood;
+				P.Door.Made = LandField::OfWood;
+				P.Thatch.Made = LandField::OfThatch;
+				P.Brick.Made = LandField::OfBrick;
 				// The openings: the door into the passage near the front's middle; the living room's two windows to one side of
 				// it, two more in its end wall and one at the back; the store room's small window to the other side (the plan
 				// turned end for end on some, its chimney over the living room).
@@ -9072,6 +9295,15 @@ namespace LandHouse
 				P.Clay = Rgb(140, 115, 85);
 				P.Mortar = Rgb(98, 92, 84);
 				P.Earth = Rgb(86, 74, 60);
+				// (what each is made of, for the surfaces that show it: LandWallInk)
+				P.Wash.Made = LandField::OfDaub;
+				P.Soot.Made = LandField::OfChar;
+				P.Brick.Made = LandField::OfBrick;
+				P.Ash.Made = LandField::OfLoose;
+				P.Char.Made = LandField::OfChar;
+				P.Clay.Made = LandField::OfRender;
+				P.Mortar.Made = LandField::OfRender;
+				P.Earth.Made = LandField::OfLoose;
 				return P;
 			}
 
@@ -10082,7 +10314,7 @@ namespace LandHouse
 							const double Tone = 0.78 + 0.3 * Unit(Hash(Tn.Seed ^ 0xB1, Kb)), Sink = Dp - 0.004 - 0.003 * Unit(Hash(Tn.Seed ^ 0xB5, Kb));
 							// (sooted: more under the patch's top, where the smoke rolled up behind the plaster's edge)
 							const double Sk = 0.58 + 0.25 * Unit(Hash(Tn.Seed ^ 0xB2, Kb)) + 0.2 * Smooth(Tn.Z, Tn.Z1, B1);
-							const Col Bc = Mixed(Mixed(Scaled(P.Brick, Tone), Rgb(92, 84, 78), 0.25), P.Soot, Clamp01(Sk));
+							const Col Bc = As(Mixed(Mixed(Scaled(P.Brick, Tone), Rgb(92, 84, 78), 0.25), P.Soot, Clamp01(Sk)), LandField::OfHewn);
 							B.Quad(At(A0, B0) - Fc.N * Sink, At(A1, B0) - Fc.N * Sink, At(A1, B1) - Fc.N * Sink, At(A0, B1) - Fc.N * Sink, Bc, Bc, Scaled(Bc, 0.82), Scaled(Bc, 0.82), Fc.N);
 						}
 					}
@@ -10144,7 +10376,7 @@ namespace LandHouse
 					const double Streak = Smooth(0.42, 0.8, Noise01(U / 0.07 + 5.0 * F, Z / 1.7, P.S.Key ^ 0xB0B2));
 					C = Mixed(C, P.Soot, Clamp01(0.3 + 0.55 * Up_ + 0.38 * Roof + 0.4 * Streak * (0.45 + 0.55 * std::max(Up_, Roof) + (F == Fr ? 0.35 : 0.0)) + 0.15 * Unit(Hash(P.S.Key ^ 0xB0B3, K))));
 					const double Lime = Noise01(U / 0.35 + 2.0 * F, Z / 0.5, P.S.Key ^ 0xB0B5);
-					return Mixed(C, Mixed(P.Wash, P.Soot, 0.6), 0.32 * Smooth(0.72, 0.78, Lime) * (1.0 - Up_) * (1.0 - Roof));
+					return As(Mixed(C, Mixed(P.Wash, P.Soot, 0.6), 0.32 * Smooth(0.72, 0.78, Lime) * (1.0 - Up_) * (1.0 - Roof)), LandField::OfHewn);
 				};
 				for (int F = 0; F < 4; ++F)
 				{
@@ -10276,7 +10508,7 @@ namespace LandHouse
 					const double X = P.Cx + D * std::cos(An), Y = P.Cy + D * std::sin(An);
 					if (std::fabs(X - P.Sx) < P.Sa + 0.05 && std::fabs(Y - P.Sy) < P.Sb + 0.05) continue;
 					const double Z = AshAt(P, X, Y) + 0.02;
-					B.Box(V3{ X, Y, Z }, V3{ std::cos(Yw), std::sin(Yw), 0.0 } * 0.125, V3{ -std::sin(Yw), std::cos(Yw), 0.0 } * 0.06, V3{ 0.0, 0.0, 0.032 }, Mixed(Scaled(P.Brick, Tn), P.Soot, 0.3), 16);
+					B.Box(V3{ X, Y, Z }, V3{ std::cos(Yw), std::sin(Yw), 0.0 } * 0.125, V3{ -std::sin(Yw), std::cos(Yw), 0.0 } * 0.06, V3{ 0.0, 0.0, 0.032 }, As(Mixed(Scaled(P.Brick, Tn), P.Soot, 0.3), LandField::OfHewn), 16);
 				}
 			}
 
@@ -10305,7 +10537,7 @@ namespace LandHouse
 				const Col Stove = Mixed(P.Wash, P.Soot, 0.5);
 				B.Box(V3{ P.Sx, P.Sy, 0.5 * P.Sh }, V3{ P.Sa, 0.0, 0.0 }, V3{ 0.0, P.Sb, 0.0 }, V3{ 0.0, 0.0, 0.5 * P.Sh }, Stove, 16);
 				const double Lx = (P.Ct - P.Sh) * P.Lean * 0.5;
-				B.Box(V3{ P.Cx + Lx, P.Cy, 0.5 * (P.Sh + P.Ct) }, V3{ P.Cw, 0.0, 0.0 }, V3{ 0.0, P.Cw, 0.0 }, V3{ 0.0, 0.0, 0.5 * (P.Ct - P.Sh) }, Mixed(Mixed(P.Brick, Rgb(92, 84, 78), 0.25), P.Soot, 0.8), 16);
+				B.Box(V3{ P.Cx + Lx, P.Cy, 0.5 * (P.Sh + P.Ct) }, V3{ P.Cw, 0.0, 0.0 }, V3{ 0.0, P.Cw, 0.0 }, V3{ 0.0, 0.0, 0.5 * (P.Ct - P.Sh) }, As(Mixed(Mixed(P.Brick, Rgb(92, 84, 78), 0.25), P.Soot, 0.8), LandField::OfBrick), 16);
 				// (the walls' remains: an izba's a few broken dark lengths of its sill logs, no frame; a khata's clay walls
 				// standing, washed outside)
 				const double Lx_ = P.Hx - P.Wt, Ly = P.Hy - P.Wt;
@@ -10536,6 +10768,15 @@ namespace LandHouse
 				P.Wood = Rgb(128, 112, 92);
 				P.Dust = Rgb(214, 190, 146);
 				P.Earth = Rgb(170, 138, 98);
+				// (what each is made of, for the surfaces that show it: LandWallInk)
+				P.Wash.Made = LandField::OfRender;
+				P.Mud.Made = LandField::OfRender;
+				P.Brick.Made = LandField::OfRender;
+				P.Roof.Made = LandField::OfRender;
+				P.Paint.Made = LandField::OfWood;
+				P.Wood.Made = LandField::OfWood;
+				P.Dust.Made = LandField::OfLoose;
+				P.Earth.Made = LandField::OfLoose;
 				// The yard's wall round the footprint, a little inside the house's own faces.
 				P.Yard.bYard = true;
 				P.Yard.Hx = P.Hx - 0.07;

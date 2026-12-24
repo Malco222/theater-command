@@ -55,7 +55,7 @@ namespace LandScape
 		void KeepTris(LandField::Mesh& M, Fn&& Keep)
 		{
 			const size_t N = M.Points();
-			const bool bUv = M.Uvs.size() == 2 * N && N > 0;
+			const bool bUv = M.Uvs.size() == 2 * N && N > 0, bOf = M.Marks.size() == N && N > 0;
 			std::vector<int64_t> Map(N, -1);
 			LandField::Mesh Out;
 			for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
@@ -71,6 +71,7 @@ namespace LandScape
 						Out.Normals.insert(Out.Normals.end(), { M.Normals[3 * I], M.Normals[3 * I + 1], M.Normals[3 * I + 2] });
 						Out.Colours.push_back(M.Colours[I]);
 						if (bUv) Out.Uvs.insert(Out.Uvs.end(), { M.Uvs[2 * I], M.Uvs[2 * I + 1] });
+						if (bOf) Out.Marks.push_back(M.Marks[I]);
 					}
 					Out.Triangles.push_back(static_cast<uint32_t>(Map[I]));
 				}

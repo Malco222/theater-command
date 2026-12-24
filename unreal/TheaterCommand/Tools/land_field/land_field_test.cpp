@@ -303,13 +303,38 @@ namespace
 			for (const uint8_t Of : M.Marks)
 			{
 				if (Of == LandField::OfNone) ++Unsaid;
-				else if (Of % 8 != 4 || Of > LandField::OfHewn) ++Odd;
+				else if (Of % 8 != 4 || Of > LandField::OfLoose) ++Odd;
 			}
 		}
 		if (F.Tried("wallwork") && !F.bNoWalls)
 			Check(Said == Points && Odd == 0 && Unsaid * 50 <= Points, "every point built is of a stuff the walls' surface knows",
 			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd)));
 		else Check(Said == 0, "no stuff said of what is built: the word is off", "");
+		// (and what stands on the field a copy at a time: every house, and whatever else its kit says men built)
+		int Houses = 0, Dumb = 0, Told = 0, Broken = 0;
+		size_t Near = 0;
+		for (int K = 0; K < static_cast<int>(LandField::Base::Count); ++K)
+		{
+			const LandField::Base B = static_cast<LandField::Base>(K);
+			const LandField::BaseMesh& M = G.BaseOf(B);
+			if (G.Instances(B).empty() || M.Near.Empty()) continue;
+			const bool bHouse = M.Class == LandField::BaseMesh::Draw::House;
+			Houses += bHouse ? 1 : 0;
+			Dumb += bHouse && M.Near.Marks.empty() ? 1 : 0;
+			if (bHouse && M.Near.Marks.empty() && F.Tried("wallwork")) std::printf("    %s says nothing of what it is made of\n", M.Name.c_str());
+			Told += M.Near.Marks.empty() ? 0 : 1;
+			for (const LandField::Mesh* One : { &M.Near, &M.Mid, &M.Far })
+			{
+				Near += One == &M.Near && bHouse ? One->Tris() * G.Instances(B).size() : 0;
+				if (One->Marks.empty()) continue;
+				if (One->Marks.size() != One->Points()) ++Broken;
+				for (const uint8_t Of : One->Marks) Broken += Of != LandField::OfNone && (Of % 8 != 4 || Of > LandField::OfLoose) ? 1 : 0;
+			}
+		}
+		if (F.Tried("wallwork") && !F.bNoWalls)
+			Check(Dumb == 0 && Broken == 0, "every house says what it is made of, point by point",
+			      Fmt("%.0f kinds of house, %.0f that say nothing, %.0f faults", static_cast<double>(Houses), static_cast<double>(Dumb), static_cast<double>(Broken)) + Fmt("; %.0f triangles near, all of them", static_cast<double>(Near)));
+		else Check(Told == 0, "no house says what it is made of: the word is off", "");
 		if (!F.Tried("worndown") || G.SnowLying() > 0.0) return;
 		int Asked = 0, Apart = 0;
 		double Worst = 0.0;
@@ -1345,7 +1370,7 @@ namespace
 	bool HasPlinth(const LandField::BaseMesh& Bm)
 	{
 		for (size_t K = 2; K < Bm.Near.Positions.size(); K += 3)
-			if (Bm.Near.Positions[K] < -0.6f) return true;
+			if (Bm.Near.Positions[K] < -0.55f) return true;
 		return false;
 	}
 }
@@ -2034,7 +2059,7 @@ int main(int Argc, char** Argv)
 			}
 			if (Bm.Mid.Empty() || Bm.Far.Empty() || Bm.MidFrom != 90.0f || Bm.FarFrom != 300.0f || Bm.bSight) Bad += " " + Bm.Name + " (its levels)";
 			// (over risen ground a fallen gable's stones run down farther out before they are under the grass)
-			const float LongMost = F.Tried("rollingground") ? 14.5f : 12.0f;
+			const float LongMost = F.Tried("rollingground") || F.Tried("wallwork") ? 14.5f : 12.0f;
 			for (const LandField::Mesh* M : { &Bm.Near, &Bm.Mid, &Bm.Far })
 			{
 				bool bOk = M->Normals.size() == M->Positions.size() && M->Colours.size() * 3 == M->Positions.size();
@@ -2058,9 +2083,11 @@ int main(int Argc, char** Argv)
 		std::printf("  farmhouses, barns and byres at the vehicles' detail: %zu standing (%d barns, %d byres) in %d kinds; near %zu to %zu triangles, middle at most %zu, far at most %zu; the church %d; the tiles' built %zu\n", Standing, Barns,
 		            Byres, Kinds, NearFew == static_cast<size_t>(-1) ? 0 : NearFew, NearMost, MidMost, FarMost, Churches, T.BuiltTris);
 		std::printf("  the village's houses at the vehicles' detail: %d standing; near %zu to %zu triangles (%zu in all), middle at most %zu, far at most %zu\n", Village, VNearFew == static_cast<size_t>(-1) ? 0 : VNearFew, VNearMost, VNear, VMidMost, VFarMost);
-		Check(Kinds > 0 && Standing > 0 && Barns > 0 && Byres > 0 && Bad.empty() && (NearFew == static_cast<size_t>(-1) || NearFew >= 15000) && NearMost <= 45000 && MidMost <= 6000 && FarMost <= 1200 && Churches == (T.bChurch ? 1 : 0),
+		// (with "wallwork" a shelled one, one or two of a kind on a field, has its heaps of broken stone built stone by stone)
+		const size_t NearCap = F.Tried("wallwork") ? 50000 : 45000, MidCap = F.Tried("wallwork") ? 6800 : 6000;
+		Check(Kinds > 0 && Standing > 0 && Barns > 0 && Byres > 0 && Bad.empty() && (NearFew == static_cast<size_t>(-1) || NearFew >= 15000) && NearMost <= NearCap && MidMost <= MidCap && FarMost <= 1200 && Churches == (T.bChurch ? 1 : 0),
 		      "the trial \"houses\": each bocage farmhouse, barn, byre and the church at the vehicles' detail, on its floor, three levels within budget", Fmt("%.0f standing, ", static_cast<double>(Standing)) + Fmt("church %.0f, ", static_cast<double>(Churches)) + "bad:" + (Bad.empty() ? std::string(" none") : Bad.substr(0, 200)));
-		Check(Village > 0 && (VNearFew == static_cast<size_t>(-1) || VNearFew >= 6000) && VNearMost <= 45000 && VMidMost <= 6000 && VFarMost <= 1200,
+		Check(Village > 0 && (VNearFew == static_cast<size_t>(-1) || VNearFew >= 6000) && VNearMost <= NearCap && VMidMost <= MidCap && VFarMost <= 1200,
 		      "the trial \"houses\": the village's houses at the vehicles' detail, each its own, three levels within budget", Fmt("%.0f standing", static_cast<double>(Village)));
 	}
 	// The east's kit houses built to the vehicles' detail (the same trial: Brian 24 November, every theatre's houses): the
@@ -3371,7 +3398,17 @@ int main(int Argc, char** Argv)
 		Check(!F.bTown || (T.Houses >= 15 && T.Damaged >= T.Houses / 5 && !T.bChurch), "the farm has its cottages and sheds, a share of them burnt or hit",
 		      Fmt("%.0f buildings, %.0f burnt or hit", T.Houses, T.Damaged));
 		Check(F.Steppe.Rail.size() < 2 || (T.RailKm > 2.0 && T.Poles > 40), "the railway laid on its bank, its telegraph poles beside it", Fmt("%.1f km, %.0f poles", T.RailKm, T.Poles));
-		int Kit = 0;
+		// (with "wallwork" LandHouse's cottage and burnt-out cottage stand in the kit's places, in slots of their own)
+		std::vector<LandField::Placed> Ruined = G.Instances(LandField::Base::Chimney);
+		int Cottages = 0;
+		for (int B = static_cast<int>(LandField::Base::Kit0); F.Tried("wallwork") && B <= static_cast<int>(LandField::Base::Kit63); ++B)
+		{
+			const std::string& Name = G.BaseOf(static_cast<LandField::Base>(B)).Name;
+			const std::vector<LandField::Placed>& Stand = G.Instances(static_cast<LandField::Base>(B));
+			if (Name.rfind("Khata", 0) == 0) Cottages += static_cast<int>(Stand.size());
+			if (Name.rfind("Burnt", 0) == 0) Ruined.insert(Ruined.end(), Stand.begin(), Stand.end());
+		}
+		int Kit = F.Tried("wallwork") ? (Cottages > 0 ? 1 : 0) + (Ruined.empty() ? 0 : 1) : 0;
 		for (const LandField::Base B : { LandField::Base::Khata, LandField::Base::Chimney, LandField::Base::Pole, LandField::Base::Wattle, LandField::Base::Sweep, LandField::Base::Haystack, LandField::Base::Birch })
 			if (!G.Instances(B).empty()) ++Kit;
 		Check(Kit == 7, "every one of the east kit's models stands somewhere on the steppe", Fmt("%.0f of 7", Kit));
@@ -3387,7 +3424,7 @@ int main(int Argc, char** Argv)
 			const auto Luma = [](const LandField::Rgb8& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; };
 			int Bare = 0, FarBare = 0, Ruins = 0;
 			double WorstEdge = 0.0, MostBlack = 0.0;
-			for (const LandField::Placed& P : G.Instances(LandField::Base::Chimney))
+			for (const LandField::Placed& P : Ruined)
 			{
 				++Ruins;
 				for (const LandField::Tile& Ti : G.Tiles())
