@@ -799,6 +799,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UObject>> FineKeep;
 	void UpdateFineSheets(float CameraDistance, const FVector& CameraFocus);
+	static constexpr float FineSheetsBelow = 11000.0f; // the eye's distance from where the coarse sheet's cells no longer show
+	/** How far round what the eye looks at a fine sheet is wanted, in map units: a little more than the view shows. */
+	double SheetReach(float CameraDistance) const;
+	/** The colour of the snow that lies the whole year, on the summits. */
+	static FLinearColor SummitSnow();
+	/** The eye is down on the ground of another part of the world, with none of the map's own (Europe) in view. */
+	bool IsHomeOutOfView(float CameraDistance, const FVector& CameraFocus) const;
 	bool bFineSheetsComing = false; // the view wants fine ground that does not stand yet
 	bool bLandTilesComing = false; // (speed: tc.Speed.TileTime) ...or tiles of the map's own ground or the world's coarse sheet that are not stood up yet
 	bool bSquaresComing = false; // (speed: tc.Speed.ShowSpread) ...or squares of towns or trees that are not shown in their new form yet
