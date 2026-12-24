@@ -1,5 +1,6 @@
 // The small wrong words of the campaign playtest of 24 December 2026, each through the game's own doorway (display only:
 // no war plays out differently).
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AAn, aAn } from '../src/campaign/articles';
@@ -159,5 +160,39 @@ describe('a league member drawn into its partner\'s war is told so', () => {
     for (const x of ['GRE', 'DEN']) h.nations[x].league = true;
     declareWar(h, 'GER', 'DEN');
     expect(h.headlines.some((x) => /^You are at war/.test(x.head ?? ''))).toBe(false);
+  });
+});
+
+describe('a landing on a country at peace can be looked at (finding 13)', () => {
+  it('gives the card the day after would give, marks it as a look, and writes nothing', () => {
+    start('GER', { seed: 1, world: false });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const T = TC() as Record<string, (...a: unknown[]) => any>;
+    for (let i = 0; i < 6; i++) T.endMonth();
+    const v = T.view();
+    const by = new Map<number, number[]>();
+    for (const c of v.corps) if (c.nat === 'GER' && c.kind === 'inf' && !c.town) by.set(c.reg, [...(by.get(c.reg) ?? []), c.id]);
+    const coast = v.regions.filter((r: { ctrl: string }) => r.ctrl === 'NOR').map((r: { id: number }) => r.id);
+    const before = T.save().text;
+    const asked: { ids: number[]; to: number; l: any }[] = [];
+    for (const ids of by.values()) for (const to of coast) asked.push({ ids: ids.slice(0, 2), to, l: T.landingPlan(ids.slice(0, 2), to) });
+    expect(T.save().text).toBe(before);
+    expect(asked.every((a) => a.l.look && !a.l.ok && a.l.why.startsWith('You are not at war with Norway.'))).toBe(true);
+    const looks = asked.filter((a) => a.l.lines.length > 0), shut = asked.filter((a) => a.l.lines.length === 0);
+    expect(looks.length).toBeGreaterThan(0);
+    expect(shut.length).toBeGreaterThan(0);
+    expect(shut[0].l.why).toContain(' If you were: ');
+    expect(looks[0].l.lines[0]).toBe('You are not at war with Norway. If you were, and landed in the month you declared it:');
+    // The war declared in earnest: the same card for every one, but for the look's own words.
+    T.declare('NOR');
+    for (const a of asked) {
+      const real = T.landingPlan(a.ids, a.to);
+      expect(real.look).toBe(false);
+      expect(real.ok).toBe(a.l.lines.length > 0);
+      if (!real.ok) { expect(a.l.why.endsWith(` If you were: ${real.why}`)).toBe(true); continue; }
+      expect([a.l.verdict, a.l.tone]).toEqual([real.verdict, real.tone]);
+      const own = (l: string): boolean => !/caught unready/.test(l);
+      expect(a.l.lines.slice(2).filter(own)).toEqual(real.lines.filter(own));
+    }
   });
 });

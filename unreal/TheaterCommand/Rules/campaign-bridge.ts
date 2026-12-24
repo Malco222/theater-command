@@ -5092,10 +5092,42 @@ function ship(ids: number[], to: number) {
   return { moved, view: view() };
 }
 
-/** What a landing on an enemy coast would meet, before the order is given. */
+/**
+ * What a landing on an enemy coast would meet, before the order is given. (The campaign playtest of 24 December 2026,
+ * finding 13: Oslo could not be looked at before war was declared on Norway, the one step that cannot be taken back.) On
+ * the coast of a country he is at peace with and could declare war on, the same reckoning for the war as it would stand,
+ * marked as a look: `look` true, and `ok` false still, so no card offers to sail.
+ */
 function landingPlan(ids: number[], to: number) {
   const s = game();
   const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the force is the field army's, as seaReach offers the coast)
+  const on = s.regions[to]?.ctrl, me = s.human;
+  const f = me && on && cs.length && !atWar(s, me, on) && !allied(s, me, on) ? previewDeclare(s, on) : null;
+  if (!me || !f) return { ...landingCard(s, cs, to), look: false };
+  const peace = `You are not at war with ${theName(s, on)}.`;
+  const p = landingCard(ifAtWar(s, me, on, f), cs, to, true);
+  if (!p.ok) return { ...p, why: `${peace} If you were: ${p.why}`, look: true };
+  return { ...p, ok: false, why: peace, look: true, lines: [`${peace} If you were, and landed in the month you declared it:`, '', ...p.lines] };
+}
+
+/**
+ * The war as it would stand if `me` declared it on `on` this month: a second reading of the same campaign, with countries
+ * and flags of its own and the rest shared, so that nothing is written on the war being played. What declareWar decides
+ * for certain is in it (the League beside its member, the side an attacked neutral takes, the surprise); who else might
+ * answer is a matter of chance, and is not guessed at.
+ */
+function ifAtWar(s: Game, me: string, on: string, f: NonNullable<ReturnType<typeof previewDeclare>>): Game {
+  const foes = [on, ...f.league], nations = { ...s.nations }, flags = { ...s.flags };
+  nations[me] = { ...nations[me], atWar: [...nations[me].atWar, ...foes.filter((x) => !atWar(s, me, x))] };
+  for (const x of foes) if (!atWar(s, me, x)) nations[x] = { ...nations[x], atWar: [...nations[x].atWar, me] };
+  if (f.joins) nations[on].align = f.joins === 'axis' ? 'axis_cobelligerent' : 'allies';
+  flags[`war:${me}:${on}`] = s.turn;
+  if (f.sneak > 1) flags[`sneak:${me}:${on}`] = s.turn;
+  return { ...s, nations, flags };
+}
+
+/** The landing's card, on the war as it stands or (`look`) as it would stand. */
+function landingCard(s: Game, cs: Corps[], to: number, look = false) {
   const p = previewLanding(s, cs, to);
   const lines: string[] = [];
   if (!p.why) {
@@ -5134,7 +5166,7 @@ function landingPlan(ids: number[], to: number) {
     const under = lead ? `${lead.text}${next ? `\n${next.text}` : ''}` : next ? next.also : '';
     const underTone = lead ? (lead.tone === 'red' || next?.tone === 'red' ? 'red' : 'amber') : next ? next.tone : '';
     if (lead) lines.push(p.air ? 'THE FIGHT ON THE GROUND' : 'THE FIGHT FOR THE BEACH', `\u00B7 ${fight}${fought ? `: odds of ${fought.odds.toFixed(2)} to 1, about ${Math.round(chance * 100)} in 100 to take ${place}` : ''}`, '');
-    lines.push(p.air ? 'The force goes in by air.' : p.surprise ? 'War was declared this month: the defenders are caught unready, and no fleet can stop the crossing.'
+    lines.push(p.air ? 'The force goes in by air.' : p.surprise ? (look ? 'The defenders would be caught unready, and no fleet could stop the crossing. A month later both could be waiting.' : 'War was declared this month: the defenders are caught unready, and no fleet can stop the crossing.')
       // (Version 72: the danger is the share of the force caught at sea; the reckoning says what share of the men that costs.)
       : p.risk > 0.005 ? ((p as { account?: CrossAccount }).account
         ? `${p.risk >= 0.2 ? 'The crossing is dangerous' : 'The crossing carries some risk'}: about ${Math.max(1, Math.round(p.risk * 100))} in 100 of the force would be caught at sea by enemy ships and aircraft.`
