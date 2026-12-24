@@ -269,7 +269,9 @@ export interface MenView {
 }
 
 // (1.5.2, playtest #48: under a thousand men the figure is given whole, so a small nation's 235 a month never reads as 0.)
-const round = (men: number): number => (men >= 100000 ? Math.round(men / 10000) * 10000 : men >= 1000 ? Math.round(men / 1000) * 1000 : Math.round(men));
+// (The campaign playtest of 24 December 2026, third look: a small country's class of 1,512 men read as 2,000 beside a page
+// that counted 1,512. Under ten thousand the figure is given to the hundred.)
+const round = (men: number): number => (men >= 100000 ? Math.round(men / 10000) * 10000 : men >= 10000 ? Math.round(men / 1000) * 1000 : men >= 1000 ? Math.round(men / 100) * 100 : Math.round(men));
 
 /** The nation's own scale, men to one of its divisions' worth, where the rows lay one; else null. */
 export function menScale(nat: string): number | null {

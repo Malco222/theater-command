@@ -51,6 +51,7 @@ import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSale
 import { staffKnows } from './staffknows';
 import { QUICK, quick, quickNeeds, quickTurns, specialTurns } from './quickbuild';
 import { captured, corpsTurns, kindSlot, lineFree, pickSite } from './lines';
+import { billeted, joinHome, waitForRoom, whyNoPlace } from './billets';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -638,6 +639,8 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   if (!n.alive || !spec || !r || !canRaiseKind(g, nat, r, kind) || n.pp < cost || !lineFree(g, nat, kind, r)) return null;
   // In the grand campaign tanks and lorried infantry wait on the technology that makes them.
   if (locked(g, nat, `corps:${kind}`)) return null;
+  // (Release 2, billets.ts: the player pays for no corps that would find no room at home.)
+  if (whyNoPlace(g, nat, kind, divs, region) !== null) return null;
   // And every new corps is filled from the reserve of men: with none left, none is raised.
   if (raisable(g, nat, divs) < 1) return null;
   if (!canArm(g, nat, divs)) return null;
@@ -670,7 +673,7 @@ export function orderElite(g: Game, nat: string, region: number, id?: string): B
   const r = g.regions[region];
   const cost = u ? carved(g, nat, u.cost, u.divs) : 0;
   if (!n.alive || !u || whyNoElite(g, nat, id) !== null || locked(g, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g, nat, r, u.kind, eliteNeeds(g, u)) || !lineFree(g, nat, u.kind, r) || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
-  if (!canArm(g, nat, u.divs)) return null;
+  if (!canArm(g, nat, u.divs) || whyNoPlace(g, nat, u.kind, u.divs, region, true) !== null) return null;
   n.pp -= cost;
   drawMen(g, nat, u.divs);
   const rifles = armOrder(g, nat, u.divs);
@@ -693,7 +696,7 @@ export function orderPara(g: Game, nat: string, region: number): Build | null {
   const r = g.regions[region];
   const cost = carved(g, nat, priceOf(g, nat, 'para', u.cost), u.divs);
   if (!n.alive || whyNoPara(g, nat) !== null || !r || !canRaiseKind(g, nat, r, 'inf') || !lineFree(g, nat, 'inf', r) || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
-  if (!canArm(g, nat, u.divs)) return null;
+  if (!canArm(g, nat, u.divs) || whyNoPlace(g, nat, 'inf', u.divs, region, true) !== null) return null;
   n.pp -= cost;
   drawMen(g, nat, u.divs);
   const rifles = armOrder(g, nat, u.divs);
@@ -742,7 +745,7 @@ export function orderCadre(g: Game, nat: string, id: number, region: number): Bu
   const t = cadreTerms(g, nat, c);
   if (n.pp < t.cost || raisable(g, nat, t.divs) < 1) return null;
   // (A cadre comes back with new men, so it draws a new corps' rifles whole, and its old armed level is struck.)
-  if (!canArm(g, nat, t.divs)) return null;
+  if (!canArm(g, nat, t.divs) || whyNoPlace(g, nat, c.kind, t.divs, region, true) !== null) return null;
   n.pp -= t.cost;
   drawMen(g, nat, t.divs);
   const rifles = armOrder(g, nat, t.divs);
@@ -793,11 +796,13 @@ export function orderFort(g: Game, nat: string, region: number): Build | null {
   return b;
 }
 
-/** An order can be taken back for a full refund in the month it was placed. */
+/** An order can be taken back for a full refund in the month it was placed; so can a corps that is ready and has nowhere to form up (billets.ts). */
+export const canCancel = (g: Game, b: Build): boolean => b.ordered === g.turn || b.waits !== undefined;
 export function cancelBuild(g: Game, nat: string, id: number): boolean {
   const n = g.nations[nat];
   const i = n.queue.findIndex((b) => b.id === id);
-  if (i < 0 || n.queue[i].ordered !== g.turn) return false;
+  if (i < 0 || !canCancel(g, n.queue[i])) return false;
+  const late = n.queue[i].ordered !== g.turn;
   n.pp += n.queue[i].cost;
   // The men called up for a corps that was paid for, or that drew its rifles from the store, go back to the reserve,
   // and so do the rifles. (A cadre kept small drew only its own establishment's share, cadreTerms: that share goes back.
@@ -809,7 +814,7 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   if (n.queue[i].vet !== undefined) vetCancelled(g, nat, n.queue[i]);
   // (Release 2, unitcards.ts) The old guns it was raised on go back to the depot.
   if (n.queue[i].handDown !== undefined) handDownCancelled(g, nat, n.queue[i]);
-  if (n.queue[i].cadre !== undefined) { /* the cadre keeps its own name and number: nothing to hand back */ }
+  if (n.queue[i].cadre !== undefined || late) { /* the cadre keeps its own name and number, and so does a corps that waited, since others were numbered after it: nothing to hand back */ }
   else if (n.queue[i].elite) { const key = eliteKey(nat, n.queue[i].elite); g.flags[key] = (g.flags[key] ?? 1) - 1; }
   else if (n.queue[i].airborne) g.flags[`para:${nat}`] = (g.flags[`para:${nat}`] ?? 1) - 1;
   // A support team gives its own number back (release 2, src/campaign/teams.ts).
@@ -850,10 +855,17 @@ export function deliver(g: Game, nat: string): void {
     const room = (x: Region): boolean => (canRaise(g, nat, x) || (b.line === x.id && captured(g, nat, x))) && (islandOf(g, x)
       ? fits(g, x, nat, [{ nat, kind: b.kind!, divs: b.divs!, str: 1 } as Corps])
       : roomForDivision(g, x, nat, x.units.filter((u) => allied(g, u.nat, nat) && !roomless(g, u)).length));
+    // The player's new corps are as well trained as the instructors he has sent home can make them.
+    const drilled = (x: Region): number => (nat === g.human ? raisedXp(g, nat) : FRESH.xp) + campXp(g, x.id);
+    // (Release 2, billets.ts: his staff's smaller corps fill up those that stand; and where no place is left, a new corps' divisions join one too, or it waits.)
+    if (b.joins && joinHome(g, nat, b, drilled(r), FRESH.org, false)) continue;
     let at: Region | null = room(r) ? r : null;
     if (!at && n.capital >= 0 && room(g.regions[n.capital])) at = g.regions[n.capital];
     if (!at) at = g.regions.find((x) => room(x) && x.fac > 0) ?? g.regions.find(room) ?? null;
-    if (!at) continue; // nowhere left to form up
+    if (!at) {
+      if (billeted(g, nat) && !joinHome(g, nat, b, drilled(r), FRESH.org, true)) waitForRoom(g, nat, b);
+      continue; // nowhere left to form up
+    }
     if (b.cadre !== undefined) {
       const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
       if (i < 0) continue;
@@ -864,8 +876,7 @@ export function deliver(g: Game, nat: string): void {
       if (nat === g.human) headline(g, 'info', `${c.name} has been raised again round its cadre at ${at.name}, and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
       continue;
     }
-    // The player's new corps are as well trained as the instructors he has sent home can make them.
-    const c = addCorps(g, nat, b.name, b.kind!, b.divs!, at.id, { xp: (nat === g.human ? raisedXp(g, nat) : FRESH.xp) + campXp(g, at.id), airborne: b.airborne });
+    const c = addCorps(g, nat, b.name, b.kind!, b.divs!, at.id, { xp: drilled(at), airborne: b.airborne });
     c.org = FRESH.org;
     if (b.elite) c.elite = b.elite;
     // (Release 2, surplus arms: second-hand tanks from a great power's stocks, some worn out. surplus.ts.)

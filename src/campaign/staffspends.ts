@@ -31,7 +31,7 @@
 import { byHand, capOf, capPct, depthRules, DEPTH, staffRuns } from './depth';
 import { armySize, atWar } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
-import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, specOf, upkeepTotal } from './economy';
+import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, raiseSite, specOf, upkeepTotal } from './economy';
 import { menLeft, menSpare } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
@@ -39,6 +39,7 @@ import { isTeam } from './teams';
 import { armyIdle } from './world';
 import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
+import { fillsUp, whyNoPlace } from './billets';
 import type { Build, Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
@@ -131,12 +132,16 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number, bo
   const home = lineFactories(g, nat), most = n.atWar.length ? (PRODUCTION.aiLine ? Math.max(2, Math.floor(home / PRODUCTION.aiLine)) : 2) : 1;
   const now = forming(g, nat);
   if (now.length >= most) return false;
-  const { kind, at } = buildPick(g, nat, home, cap.id), own = specOf(g, kind)?.divs ?? 0;
+  let { kind, at } = buildPick(g, nat, home, cap.id);
+  // (Every place at home taken, and no corps of that arm for its divisions to join: infantry finds one sooner.)
+  if (kind !== 'inf' && whyNoPlace(g, nat, kind, SIZES.least, at) !== null) { kind = 'inf'; at = raiseSite(g, nat, kind, cap.id); }
+  const own = specOf(g, kind)?.divs ?? 0;
   if (own <= 0 || !canRaiseKind(g, nat, g.regions[at], kind)) return false;
   // As for every order of a staff's: nothing its treasury could not keep in the field afterwards, nor with men the armies in the field wait for.
   const gain = gainOf(g, nat), spare = income(g, nat) - upkeepTotal(g, nat) - n.queue.reduce((t, b) => t + (b.what === 'corps' ? corpsUpkeep(b.kind!, b.divs!) : 0), 0);
   const men = Math.min(menSpare(g, nat), menLeft(g, nat));
-  const fits = (d: number): boolean => men >= d - 1e-9 && spare >= corpsUpkeep(kind, d) * BUDGET.debt.aiMargin;
+  // (Nor one that would find no room at home: billets.ts.)
+  const fits = (d: number): boolean => men >= d - 1e-9 && spare >= corpsUpkeep(kind, d) * BUDGET.debt.aiMargin && whyNoPlace(g, nat, kind, d, at) === null;
   // In how many months the staff's money covers a price, if nothing else is bought: what staffMay will be then.
   const near = (price: number, most: number): boolean => {
     for (let k = 1; k <= most; k++) if (mayOf(g, nat, all + (k - 1) * gain, gain) >= price - 1e-9) { g.flags['spend:near'] = k; return true; }
@@ -151,7 +156,12 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number, bo
   if (!ownCorpsOn(g)) return false;
   for (let d = Math.min(own - 1, SIZES.most); d >= SIZES.least; d--) {
     const t = sizeTerms(g, nat, kind, d);
-    if (t && fits(d) && t.cost <= free && orderCorps(g, nat, kind, at, undefined, t)) { g.flags['spend:corps'] = g.turn; return false; }
+    const b = t && t.cost <= free && fits(d) ? orderCorps(g, nat, kind, at, undefined, t) : null;
+    if (!b) continue;
+    // (In a small country it fills up a corps that stands rather than take one of the last places: billets.ts.)
+    if (fillsUp(g, nat, kind, d, at)) b.joins = true;
+    g.flags['spend:corps'] = g.turn;
+    return false;
   }
   const least = sizeTerms(g, nat, kind, SIZES.least);
   return !!least && fits(SIZES.least) && near(least.cost, armyFirst(g, nat) ? S.first : S.save);
@@ -232,10 +242,10 @@ export function boughtWords(g: Game, fresh: Build[], single: (b: Build) => strin
     : /s$/.test(x.what) && !/^an? /.test(x.what) ? `${x.many} in ${count(x.at.size)} towns` : `${count(x.k)} ${x.many}${x.at.size === 1 ? ` at ${[...x.at][0]}` : ''}`));
 }
 
-/** "spent 4,200: an infantry corps at Bucharest and two market halls. 3,100 kept back.": the month's line of a desk, less who did it. `also` is what cost nothing. */
-export function spentLine(g: Game, nat: string, spent: number, bought: string[], also: string[]): string {
+/** "spent 4,200: an infantry corps at Bucharest and two market halls. 3,100 kept back.": the month's line of a desk, less who did it. `also` is what cost nothing, `later` what another desk spends after it in the same month. */
+export function spentLine(g: Game, nat: string, spent: number, bought: string[], also: string[], later = 0): string {
   const most = 4, things = bought.length > most ? [...bought.slice(0, most - 1), `${count(bought.length - most + 1)} more`] : bought;
-  return `spent ${money(spent)}${things.length ? `: ${listAnd(things)}` : ' in your towns'}. ${inHand(g.nations[nat].pp)} kept back.${also.length ? ` It also ${listAnd(also)}.` : ''}`;
+  return `spent ${money(spent)}${things.length ? `: ${listAnd(things)}` : ' in your towns'}. ${inHand(g.nations[nat].pp - later)} kept back.${also.length ? ` It also ${listAnd(also)}.` : ''}`;
 }
 
 /** What a line of spentLine's says was spent, and on what, for the lines that a run of quiet months leaves him with; null for any other line. */
