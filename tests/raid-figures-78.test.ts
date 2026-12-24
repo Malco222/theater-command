@@ -1,6 +1,7 @@
 // Version 78: what a raid should do, as numbers. The raid planner has always said it in sentences (`effects`); the 3D
 // game's raid card was reading its figures back out of those sentences by their wording. `figures` gives the same
 // numbers straight off the same forecast, so a card never depends on how a sentence is phrased. Display only.
+import { aAn } from '../src/campaign/articles';
 import { describe, expect, it } from 'vitest';
 import { planRaid, type RaidFigures, type RaidKind, type RaidPlan } from '../src/campaign/airwar';
 import { createGame, setWar, worksOf } from '../src/campaign/game';
@@ -61,9 +62,9 @@ describe('a raid plan gives its figures as numbers (Version 78)', () => {
       expect(words).toContain(`${(f.national! * 100).toFixed(1)}% of`);
       // The railway and the factory: a figure where the sentence is there, and none where it is not.
       expect(f.rail !== undefined).toBe(/cutting the railway/.test(words));
-      if (f.rail !== undefined) expect(words).toContain(`About a ${pct(f.rail)} chance of cutting the railway`);
+      if (f.rail !== undefined) expect(words).toContain(`About ${aAn(pct(f.rail))} ${pct(f.rail)} chance of cutting the railway`);
       expect(f.factory !== undefined).toBe(/wrecking a factory/.test(words));
-      if (f.factory !== undefined) expect(words).toContain(`About a ${pct(f.factory)} chance of wrecking a factory`);
+      if (f.factory !== undefined) expect(words).toContain(`About ${aAn(pct(f.factory))} ${pct(f.factory)} chance of wrecking a factory`);
     }
     // A place with no industry: no output figure, and the sentence says so.
     for (const p of all.filter((x) => g.regions[x.target].fac <= 0)) { expect(p.figures.output).toBeUndefined(); expect(p.effects[0]).toMatch(/no industry/); }

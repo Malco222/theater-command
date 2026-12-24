@@ -15,6 +15,7 @@
 // standing orders; raidKinds(), raidTargets() and planRaid() are the planner; launchRaid() flies it; scout()
 // is a reconnaissance flight; groupBases() says where a group could move. The engine is air.ts.
 
+import { aAn } from './articles';
 import { armedAt, strikeWords } from './atom';
 import { roleWord, shortName } from './airnames';
 import { calledName } from './airnicks';
@@ -997,8 +998,8 @@ function effectsOf(g: Game, kind: RaidKind, target: number, fc: ReturnType<typeo
   if (kind === 'bomb' || kind === 'night') {
     const r = g.regions[target];
     out.push(r.fac > 0 ? `Should stop about ${pct(fc.cut)} of ${named ? theWords(`${place}'s`, 'of ') : placeOwns(place)} output for a month: ${tenthPct(fc.nation)} of ${g.nations[r.ctrl].adj} production.` : `There is no industry at ${placeName(place)}: the bombers go for its rail yards.`);
-    if (fc.rail) out.push(`About a ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
-    if (fc.ruin) out.push(`About a ${pct(fc.ruin)} chance of wrecking a factory outright.`);
+    if (fc.rail) out.push(`About ${aAn(pct(fc.rail))} ${pct(fc.rail)} chance of cutting the railway through ${named ? theWords(place, 'through ') : placeName(place)}, which stays cut until engineers relay it.`);
+    if (fc.ruin) out.push(`About ${aAn(pct(fc.ruin))} ${pct(fc.ruin)} chance of wrecking a factory outright.`);
     if (fc.city) out.push(cityLine(g, target, fc.city));
   } else if (kind === 'superiority') {
     out.push(`Fighter odds ${fc.odds >= 9 ? 'overwhelming' : `${fc.odds.toFixed(1)} to 1`} going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up.`);
