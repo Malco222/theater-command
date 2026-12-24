@@ -576,6 +576,27 @@ namespace LandGeneralEye
 		return true;
 	}
 
+	bool Eye::BlockGoing(int Block, double Battle, double Back, double& OutVx, double& OutVy) const
+	{
+		OutVx = OutVy = 0.0;
+		auto It = std::lower_bound(ByBlock.begin(), ByBlock.end(), Block, [](const std::pair<int, std::vector<int>>& P, int B) { return P.first < B; });
+		if (It == ByBlock.end() || It->first != Block || Back <= 0.0) return false;
+		int N = 0;
+		for (const int I : It->second)
+		{
+			const LandFeed::Track& Tr = Rec->Tracks[static_cast<size_t>(I)];
+			if (Tr.At.empty() || Tr.Start() > Battle - Back || (Tr.Fell >= 0.0 && Tr.Fell <= Battle) || (Tr.Out >= 0.0 && Tr.Out <= Battle)) continue;
+			const LandFeed::Spot P = LandFeed::SpotAt(Tr, Battle), Was = LandFeed::SpotAt(Tr, Battle - Back);
+			OutVx += P.X - Was.X;
+			OutVy += P.Y - Was.Y;
+			++N;
+		}
+		if (N == 0) return false;
+		OutVx /= N * Back;
+		OutVy /= N * Back;
+		return true;
+	}
+
 	void Eye::ClampWanted()
 	{
 		const double M = Set.Margin;
@@ -601,6 +622,8 @@ namespace LandGeneralEye
 		GoS = 1.0;
 		FollowPt = FollowPtLeft = PtWasId = -1;
 		PtVx = PtVy = PtWasX = PtWasY = 0.0;
+		UnitWas = -1;
+		UnitX = UnitY = UnitVx = UnitVy = UnitOffX = UnitOffY = BattleWas = 0.0;
 		bHillBack = bHillWasOwn = bHillSwing = false;
 		HillWasS = 1.0;
 		HillWasTl = 0.0;
@@ -1588,9 +1611,35 @@ namespace LandGeneralEye
 			{
 				WantX = Bx;
 				WantY = By;
+				if (Set.bUnitLead)
+				{
+					// (led as a point is, below; its speed read off the battle, of those of it still there, and turned to
+					// real seconds by the clock's pace. The clock held, the lead dies away and the view stands over it)
+					if (UnitWas != Follow) UnitVx = UnitVy = UnitOffX = UnitOffY = 0.0;
+					double Gx = 0.0, Gy = 0.0;
+					const double Pace = UnitWas == Follow && Dt > 1e-6 ? std::clamp((Battle - BattleWas) / Dt, 0.0, 12.0) : 0.0;
+					if (Pace > 0.0) BlockGoing(Follow, Battle, 0.5, Gx, Gy);
+					if (UnitWas == Follow)
+					{
+						// (where its middle is not where its going would have it, one of it was lost: that leap taken in slowly)
+						const double Bled = std::exp(-1.5 * Dt);
+						UnitOffX = (UnitOffX + UnitX + Gx * Pace * Dt - Bx) * Bled;
+						UnitOffY = (UnitOffY + UnitY + Gy * Pace * Dt - By) * Bled;
+					}
+					UnitX = Bx;
+					UnitY = By;
+					const double K = Set.PointLearn > 0.0 ? 1.0 - std::exp(-Dt / Set.PointLearn) : 1.0;
+					UnitVx += (Gx * Pace - UnitVx) * K;
+					UnitVy += (Gy * Pace - UnitVy) * K;
+					const double Lead = 2.0 / (bGliding ? Set.Glide : Set.Ease);
+					WantX += UnitOffX + UnitVx * Lead;
+					WantY += UnitOffY + UnitVy * Lead;
+				}
 			}
 			else Follow = -1;
 		}
+		UnitWas = Follow;
+		BattleWas = Battle;
 		if (FollowPt >= 0)
 		{
 			// (the point's own speed over the ground by real seconds, learnt over PointLearn, and led by: the look-at's
@@ -1891,7 +1940,11 @@ namespace LandGeneralEye
 				Hill = std::min(Set.LowTilt * Rad, WantHill);
 				SwingHill = 0.0;
 			}
-			if (bGliding && std::hypot(WantX - Tx, WantY - Ty) < 1.0 && std::hypot(SwingX, SwingY) < 1.0) bGliding = false;
+			// (gliding to a unit it leads, the view is there once it rides over the unit at the unit's own speed: one on the
+			// move was never come up with, and the glide's slow spring trailed it for as long as it drove)
+			const bool bLed = Set.bUnitLead && Follow >= 0;
+			const double RideX = bLed ? UnitVx : 0.0, RideY = bLed ? UnitVy : 0.0, Ahead = 2.0 / Set.Glide;
+			if (bGliding && std::hypot(WantX - RideX * Ahead - Tx, WantY - RideY * Ahead - Ty) < 1.0 && std::hypot(SwingX - RideX, SwingY - RideY) < 1.0) bGliding = false;
 		}
 		if (Follow >= 0 && !bGliding && !In.bFollow) Follow = -1;
 		H = WrapNear(H, 0.0);

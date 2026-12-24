@@ -15,7 +15,7 @@ mkdir -p "$OUT/build"
 CORES="Battle/AirBattleScreen Battle/AirHudWords Battle/AirShow Battle/AirShowTroops Battle/AirMarks Battle/ShipGuns Battle/AirSky Battle/AirFeed Battle/AirDesk Battle/AirGround Battle/FreeEye Effects/TheaterFxCore ${AIR_SCREEN_MORE:-}"
 FLAGS="-std=c++20 -O1 -ffunction-sections -fdata-sections -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror -I$HERE/shim -I$LAND/shim -I$SRC"
 export HERE LAND SRC OUT FLAGS
-one() { local c="$1" o="$OUT/build/$(basename "$1" .cpp).o"; if [ ! -f "$o" ] || [ -n "$(find "$c" "$SRC/Battle/AirBattleScreen.h" "$SRC/Battle/AirHudWords.h" "$HERE/shim" -newer "$o" -type f 2>/dev/null | head -1)" ]; then clang++ $FLAGS -c "$c" -o "$o"; fi; }
+one() { local c="$1" o="$OUT/build/$(basename "$1" .cpp).o"; if [ ! -f "$o" ] || [ -n "$(find "$c" "$SRC/Battle" "$HERE/shim" -name "*.h" -newer "$o" -type f | head -1)$(find "$c" -newer "$o")" ]; then clang++ $FLAGS -c "$c" -o "$o"; fi; }
 export -f one
 { echo "$HERE/air_screen_look.cpp"; for c in $CORES; do [ -f "$SRC/$c.cpp" ] && echo "$SRC/$c.cpp"; done; } | xargs -P 4 -I{} bash -c 'one {}'
 if [ ! -f "$OUT/build/look" ] || [ -n "$(find "$OUT/build" -name '*.o' -newer "$OUT/build/look" | head -1)" ]; then

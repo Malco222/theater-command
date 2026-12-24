@@ -255,6 +255,11 @@ namespace LandGeneralEye
 		 * life's pace is 150). */
 		bool bPointLead = true;
 		double PointLearn = 0.25, PointLeap = 400.0;
+		/** A followed unit led in the same way, by the speed of the men and vehicles it still has (off: it trails, some
+		 * seven metres behind tanks at their pace with the clock at x4: the Mac's battle of 24 December); and one of them
+		 * lost, which moves the unit's middle at once, taken in over a second or so, not with a jolt. Off unless the scene
+		 * sets it (its free view's row). */
+		bool bUnitLead = false;
 		/** Flying to a kept view: the turn's fastest swing and hardest push, degrees a second and a second squared (half
 		 * a turn about the look-at takes some two and a half seconds; the zoom is held as with his own tilt). */
 		double TurnFastest = 90.0, TurnPush = 300.0;
@@ -343,6 +348,9 @@ namespace LandGeneralEye
 		double UpAt(double Zoom) const;
 		/** Where a block's men or vehicles stand on average at a battle time (those not fallen or gone); false if none. */
 		bool BlockAt(int Block, double Battle, double& OutX, double& OutY) const;
+		/** How fast it goes over the ground, metres a battle second: of those of it there now and Back seconds ago, so a
+		 * man who falls does not count as the unit moving. */
+		bool BlockGoing(int Block, double Battle, double Back, double& OutVx, double& OutVy) const;
 
 	private:
 		const LandFeed::Recording* Rec = nullptr;
@@ -419,6 +427,10 @@ namespace LandGeneralEye
 		 * point as it was fed last frame, with its speed over the ground as learnt, m by real seconds (the lead). */
 		int FollowPt = -1, FollowPtLeft = -1, PtWasId = -1;
 		double PtWasX = 0.0, PtWasY = 0.0, PtVx = 0.0, PtVy = 0.0;
+		/** The followed unit as it was last frame (Settings::bUnitLead): its id, its middle, its speed as learnt, how much
+		 * of a loss's leap of the middle is still to be taken in, and the battle clock. */
+		int UnitWas = -1;
+		double UnitX = 0.0, UnitY = 0.0, UnitVx = 0.0, UnitVy = 0.0, UnitOffX = 0.0, UnitOffY = 0.0, BattleWas = 0.0;
 		/** His kept views: the look-at, the heading, the zoom, his own tilt where he had one set, and the low look it
 		 * was kept with (radians, HillNone and over: none). */
 		struct View
