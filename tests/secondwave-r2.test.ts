@@ -1,5 +1,5 @@
-// Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built switched off on 24 December 2026 for Brian
-// to choose). The fault, found by playing America through a whole war on the whole-world map: four corps landed in
+// Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built 24 December 2026, on by Brian's pick that
+// day). The fault, found by playing America through a whole war on the whole-world map: four corps landed in
 // Normandy and took it, and no second force could follow them, for "Normandy has no port". Here: a second force behind
 // a landing, for how long, from how far, on whose beach, the refusals and their words, the computer's own second
 // force, where the rule reads, what the switch leaves alone when off, the bridge, and the C++ rows (NOT COMPILED where
@@ -152,10 +152,10 @@ describe('the bridge and the C++ rows', () => {
     const on = TC.act('secondwaverule:on');
     expect([on.ok, on.note]).toEqual([true, waveSays(true)]);
   });
-  it('ships off, with its row in Options', () => {
+  it('ships on, with its row in Options', () => {
     const at = (p: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${p}`, 'utf8');
     const row = at('Release2Ship.cpp').split('\n').find((l) => l.includes('TEXT("secondwave")'))!;
-    expect(row).toContain('TEXT("secondwaverule"), false,');
+    expect(row).toContain('TEXT("secondwaverule"), true,');
     expect(at('Campaign/CampaignPlayerController.cpp')).toContain('Add(TEXT("secondwaverule"), TEXT("Follow the first wave ashore")');
     expect(at('Campaign/CampaignSession.cpp')).toContain('TEXT("secondWave"), Out.bSecondWave');
     expect(waveSet(war(false))).toBe(false);

@@ -1,6 +1,6 @@
 {
   "_about": {
-    "what": "More air groups by sea (release 2, src/campaign/cratedair.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'cratedair', act 'cratedairrule:on' and 'cratedairrule:off', ship list row 'cratedair'). Found by playing America on the whole-world map: one air group a month crosses an ocean, whatever shipping stands idle, so in November 1943 22 of its 52 groups were still at home, and each month ended with the same order given to one group more.",
+    "what": "More air groups by sea (release 2, src/campaign/cratedair.ts; built 24 December 2026, on by Brian's pick that day). One rule behind one switch (the flag 'cratedair', act 'cratedairrule:on' and 'cratedairrule:off', ship list row 'cratedair'). Found by playing America on the whole-world map: one air group a month crosses an ocean, whatever shipping stands idle, so in November 1943 22 of its 52 groups were still at home, and each month ended with the same order given to one group more.",
     "reads": "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
     "off": "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
   },

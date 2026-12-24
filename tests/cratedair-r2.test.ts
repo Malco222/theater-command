@@ -1,5 +1,5 @@
-// More air groups by sea (release 2, src/campaign/cratedair.ts; built switched off on 24 December 2026 for Brian to
-// choose). The fault, found by playing America through a whole war on the whole-world map: one air group a month crosses
+// More air groups by sea (release 2, src/campaign/cratedair.ts; built 24 December 2026, on by Brian's pick that
+// day). The fault, found by playing America through a whole war on the whole-world map: one air group a month crosses
 // an ocean, however many ships there are, so 22 of 52 groups still stood at home in November 1943. Here: how many sail
 // with the ships a country has, what each costs, the words, the way by stages, the computer's own groups, where the
 // rule reads, what the switch leaves alone when off, the bridge, and the C++ rows (NOT COMPILED where they were written).
@@ -141,10 +141,10 @@ describe('the bridge and the C++ rows', () => {
     expect(TC.act('cratedairrule:off').note).toBe(cratedSays(false));
     expect(TC.view().cratedAir).toBe(false);
   });
-  it('ships off, with its row in Options', () => {
+  it('ships on, with its row in Options', () => {
     const at = (p: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${p}`, 'utf8');
     const row = at('Release2Ship.cpp').split('\n').find((l) => l.includes('TEXT("cratedair")'))!;
-    expect(row).toContain('TEXT("cratedairrule"), false,');
+    expect(row).toContain('TEXT("cratedairrule"), true,');
     expect(at('Campaign/CampaignPlayerController.cpp')).toContain('Add(TEXT("cratedairrule"), TEXT("More air groups by sea")');
     expect(at('Campaign/CampaignSession.cpp')).toContain('TEXT("cratedAir"), Out.bCratedAir');
     expect(cratedSet(war(false))).toBe(false);

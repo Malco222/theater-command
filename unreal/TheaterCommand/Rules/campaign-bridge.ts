@@ -10455,14 +10455,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'cratedairrule') {
-    // (Release 2, cratedair.ts) More air groups by sea, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, cratedair.ts) More air groups by sea, switched in any month. On since Brian chose it on 24 December 2026.
     setCrated(s, part[1] === 'on');
     ok = true;
     note = cratedSays(cratedSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'secondwaverule') {
-    // (Release 2, secondwave.ts) Follow the first wave ashore, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, secondwave.ts) Follow the first wave ashore, switched in any month. On since Brian chose it on 24 December 2026.
     setWave(s, part[1] === 'on');
     ok = true;
     note = waveSays(waveSet(s));

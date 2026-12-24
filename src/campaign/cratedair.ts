@@ -1,4 +1,4 @@
-// More air groups by sea (release 2; built switched off on 24 December 2026, for Brian to choose). Found by playing
+// More air groups by sea (release 2; built 24 December 2026, on by Brian's pick that day). Found by playing
 // America through a whole war on the whole-world map that day: one air group a month crosses an ocean, however many
 // ships a country has built, so in November 1943 22 of America's 52 groups still stood in Georgia, Louisiana,
 // Washington and Atlanta, and every month ended with the same order for one group more. What a country has on hand

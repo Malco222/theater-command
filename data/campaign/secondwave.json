@@ -1,6 +1,6 @@
 {
   "_about": {
-    "what": "Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'secondwave', act 'secondwaverule:on' and 'secondwaverule:off', ship list row 'secondwave'). Found by playing America on the whole-world map: four corps landed in Normandy in June 1943 and took it, and no second force could follow, because troops are shipped only from port to port and 'Normandy has no port'. The landing's own success shut the door behind it.",
+    "what": "Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built 24 December 2026, on by Brian's pick that day). One rule behind one switch (the flag 'secondwave', act 'secondwaverule:on' and 'secondwaverule:off', ship list row 'secondwave'). Found by playing America on the whole-world map: four corps landed in Normandy in June 1943 and took it, and no second force could follow, because troops are shipped only from port to port and 'Normandy has no port'. The landing's own success shut the door behind it.",
     "reads": "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
     "off": "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
   },

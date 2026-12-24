@@ -1,4 +1,4 @@
-// Follow the first wave ashore (release 2; built switched off on 24 December 2026, for Brian to choose). Found by
+// Follow the first wave ashore (release 2; built 24 December 2026, on by Brian's pick that day). Found by
 // playing America through a whole war on the whole-world map that day: four corps landed in Normandy and took it, and
 // no second force could follow them, for troops are shipped only from port to port: "Normandy has no port". A landing
 // that was still fighting could be joined; one that had won could not.
