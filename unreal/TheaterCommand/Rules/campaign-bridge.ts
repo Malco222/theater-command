@@ -251,7 +251,7 @@ import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { quick, quickTurns } from '../../../src/campaign/quickbuild';
-import { BOARD as RAISE_WORDS, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
+import { BOARD as RAISE_WORDS, FAR, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
 import { busyLines, corpsTurns, lineFree } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -9920,7 +9920,8 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * smaller size that can be ordered today; failing that, the biggest that six months of saving pays for; failing that,
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
  * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
- * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300.)
+ * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. An arm
+ * that waits on research is offered at a size too, where its own is more than two months of saving away.)
  */
 /** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
 const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
@@ -9928,7 +9929,8 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || o.at < 0) return null;
   const kind = o.key.slice(6) as Kind;
   const own = specDivs(o.size);
-  if (own <= SIZES.least || (!o.poor && !o.why.startsWith(NO_MEN))) return null;
+  const held = !o.poor && !o.why.startsWith(NO_MEN); // (something else than money or men: research, a factory, a free line)
+  if (own <= SIZES.least || (held && !quick(s))) return null;
   const n = s.nations[nat];
   const have = inHand(n.pp);
   const saving = (cost: number): number => { if (n.pp >= cost) return 0; const gain = shown(net()); return gain > 0 ? Math.max(1, Math.ceil((shown(cost) - have) / gain - 1e-9)) : Infinity; };
@@ -9943,6 +9945,7 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
     sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
+  // (With Quick building on, an arm still behind its research stands at the size that is saved up for by then.)
   const pick = sizes.find((x) => x.ok) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
   return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.ok, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
@@ -10091,14 +10094,16 @@ function raiseScreen(s: Game, sel: number) {
     if (!small) return null;
     return {
       divs: small.divs, cost: small.cost, months: small.months, ok: small.ok,
-      why: small.ok ? null : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
+      why: small.ok ? null : !o.poor && !(o.why ?? '').startsWith(NO_MEN) ? o.why : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
       note: `Smaller than the usual ${small.own} divisions, which cost ${shown(o.cost).toLocaleString('en-US')}.`,
     };
   };
-  const b: RaiseBoard | null = raiseBoard(s, me.id, sel, smaller);
+  const money = inHand(me.pp), gain = (() => { try { return shown(earns()); } catch { return 0; } })();
+  // (How many turns of saving a price is away: 0 where the treasury holds it, -1 where the treasury is not growing.)
+  const saves = (cost: number): number => (shown(cost) <= money ? 0 : gain > 0 ? Math.ceil((shown(cost) - money) / gain - 1e-9) : -1);
+  const b: RaiseBoard | null = quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => { const t = saves(cost); return t < 0 ? FAR : t; }) : null;
   if (!b) return null;
-  const up = humanUp(s) && !onEve(s), money = inHand(me.pp), n = (x: number): string => x.toLocaleString('en-US');
-  const gain = (() => { try { return shown(earns()); } catch { return 0; } })();
+  const up = humanUp(s) && !onEve(s), n = (x: number): string => x.toLocaleString('en-US');
   const saving = (cost: number): string => {
     const short = Math.max(1, shown(cost) - money);
     return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money)}, ${n(short)} short`;
@@ -10108,8 +10113,7 @@ function raiseScreen(s: Game, sel: number) {
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
     state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
-    // (How many turns of saving its price is away: 0 where the treasury holds it, -1 where the treasury is not growing.)
-    save: shown(u.cost) <= money ? 0 : gain > 0 ? Math.ceil((shown(u.cost) - money) / gain - 1e-9) : -1,
+    save: saves(u.cost),
     needs: u.needs.map((x) => {
       const f = x.fix;
       const price = f && 'cost' in f ? shown(f.cost) : 0;

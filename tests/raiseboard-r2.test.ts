@@ -66,10 +66,15 @@ describe('the BUILD screen', () => {
   });
 
   it('tells a small country how far off its first tanks are, and the road is that long', () => {
-    const b = screen('GRE');
+    // (With the arm's own size alone, two divisions at 6,600, the money is the long part of the road, and it says so.)
+    const whole = screen('GRE');
+    expect(whole.road).toMatch(/^Your first tanks are \d+ turns away: \d+ to save up for them, 2 to build\.$/);
+    TC().r2Ship(['owncorpsrule']);
+    const b = TC().raiseBoard(-1);
     expect(b.road).toBe('Your first tanks are 5 turns away: 3 to research them, 2 to build.');
     const arm = b.units.find((u: { id: string }) => u.id === 'arm');
-    expect(arm.state).toBe('locked');
+    expect([arm.state, arm.size, arm.cost, arm.save, arm.away]).toEqual(['locked', '1 division', 3300, 2, 5]);
+    expect(arm.why).not.toMatch(/treasury/);
     const tech = arm.needs.find((x: { k: string }) => x.k === 'tech');
     expect([tech.ok, tech.can, tech.fix]).toEqual([false, true, 'Research Tank arm']);
     expect((TC().act(tech.act) as { ok: boolean; note: string }).ok).toBe(true);
@@ -80,6 +85,15 @@ describe('the BUILD screen', () => {
     const now = unit(g, 'GRE', 'arm');
     expect([now.state, now.away]).toEqual(['ready', 2]);
     expect(raiseBoard(g, 'GRE')!.road).toBe('');
+  });
+
+  it('counts the saving up into how far away a unit is, and gives no number to what no press here brings', () => {
+    const b = screen('GRE');
+    const of = (id: string) => b.units.find((u: { id: string }) => u.id === id);
+    const heavy = of('heavy');
+    expect(heavy.away).toBe(Math.max(13, Math.ceil((8800 + 1500 - b.money) / b.net)) + 3); // (the tanks and the second factory)
+    expect(of('cv').needs.some((x: { k: string }) => x.k === 'limit')).toBe(true);
+    expect(of('cv').away).toBeGreaterThanOrEqual(100); // ("NOT YET" on the card)
   });
 
   it('walks the whole road to a unit two steps of research away', () => {

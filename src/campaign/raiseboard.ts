@@ -59,8 +59,10 @@ export interface BoardUnit {
   /** The city that builds it (-1 where none can now), and whether its many factories make it a turn quicker there. */
   city: number; faster: boolean;
   note: string;
-  /** The turns until the first one could stand, with every missing need begun today; the same as `turns` where nothing is missing. Money is left out. */
+  /** The turns until the first one could stand, with every missing need begun today and the price saved up beside it; the same as `turns` where nothing is missing. FAR or more where the treasury is not growing, or where something is missing that no press here brings. */
   away: number;
+  /** Of those, the turns until the last missing thing but money is there. */
+  wait: number;
   /** How many of them could be ordered at once now: by lines, money and men. */
   most: number;
   plans: string[];
@@ -79,6 +81,9 @@ export interface RaiseBoard {
 
 /** A corps the country can only raise at a smaller size than the arm's own (the bridge's boardSize). */
 export interface Smaller { divs: number; cost: number; months: number; ok: boolean; why: string | null; note: string }
+
+/** So many turns away that no number is said: the treasury never gets there as things stand. */
+export const FAR = 100;
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const inTurns = (n: number): string => (n <= 1 ? 'next turn' : `in ${n} turns`);
@@ -137,8 +142,12 @@ function techNeed(g: Game, nat: string, id: string): { need: BoardNeed; turns: n
 
 interface Work { region: number; have: number; cost: number; turns: number; why: string | null }
 
-/** Everything the BUILD screen shows, with the city picked on it (or -1). */
-export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) => Smaller | null = () => null): RaiseBoard | null {
+/**
+ * Everything the BUILD screen shows, with the city picked on it (or -1). `smaller` offers a corps at another size than
+ * its arm's own, and `saving` says how many turns of saving a price is away (0 where the treasury holds it), both in
+ * the player's own books, which the bridge keeps.
+ */
+export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) => Smaller | null = () => null, saving: (cost: number) => number = () => 0): RaiseBoard | null {
   const n = g.nations[nat];
   if (!n?.alive || !quick(g)) return null;
   const list = offers(g, nat, sel).filter((o) => o.group !== 'works');
@@ -248,6 +257,10 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const missing = needs.filter((x) => !x.ok).map((x) => x.k);
     const state = !why ? 'ready' : missing.every((k) => k === 'money') ? 'poor' : missing.every((k) => k === 'money' || k === 'line') ? 'busy' : 'locked';
     const city = group === 'air' ? o.line ?? -1 : o.at;
+    // (Whatever has to be put up first is paid for too, before the unit is.)
+    const works = needs.reduce((sum, x) => sum + (!x.ok && x.fix && 'cost' in x.fix ? x.fix.cost : 0), 0);
+    // (What nothing on this screen can bring, plans that no yard of the country holds or a limit reached, has no date.)
+    const saved = needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field')) ? FAR : Math.min(FAR, saving(cost + works));
     const each = heads / MEN_PER_DIV;
     const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
     units.push({
@@ -257,7 +270,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       best: words.best, beware: words.beware, own: group === 'elite' && (id !== 'heavy' || o.key === 'elite'),
       size: small ? plural(small.divs, 'division') : o.size, cost, turns, state, why,
       city, faster: slot === 'works' && !abroad && city >= 0 && g.regions[city].fac >= QUICK.big.factories && cityTurns(g.regions[city], turns + QUICK.big.faster) < turns + QUICK.big.faster,
-      note: small ? small.note : o.note, away: wait + turns, most, needs,
+      note: small ? small.note : o.note, away: Math.max(wait, saved) + turns, wait, most, needs,
       plans: BOARD.plans.filter((p) => p.picks.includes(id)).map((p) => p.id),
     });
   }
@@ -290,7 +303,10 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   let road = '';
   if (tanks && tanks.state === 'locked') {
     const tech = tanks.needs.find((x) => x.k === 'tech' && !x.ok), works = tanks.needs.find((x) => x.k === 'works' && !x.ok);
-    if (tech || works) road = `Your first tanks are ${plural(tanks.away, 'turn')} away: ${tech && works ? `${tanks.away - tanks.turns} for the research and the factory together` : `${tanks.away - tanks.turns} ${tech ? 'to research them' : 'to put up the factory'}`}, ${tanks.turns} to build.`;
+    const first = tanks.away - tanks.turns;
+    // (Where the money takes longer than the rest, the money is what the sentence speaks of.)
+    const why = first > tanks.wait ? 'to save up for them' : tech && works ? 'for the research and the factory together' : tech ? 'to research them' : 'to put up the factory';
+    if ((tech || works) && tanks.away < FAR) road = `Your first tanks are ${plural(tanks.away, 'turn')} away: ${first} ${why}, ${tanks.turns} to build.`;
   }
   return { units, cities: cities.slice(0, BOARD.cities), road };
 }
