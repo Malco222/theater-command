@@ -2918,7 +2918,7 @@ function stoodOfSave(s: Game): Record<string, number> {
   const kept = flags.todoStood as Record<string, unknown> | undefined;
   delete flags.todoStood;
   const out: Record<string, number> = {};
-  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 2000) out[k] = v;
+  if (kept && typeof kept === 'object' && !Array.isArray(kept)) for (const [k, v] of Object.entries(kept)) if (typeof v === 'number' && Number.isInteger(v) && v > 0 && (v < 2000 || k === 'idle:at')) out[k] = v; // ('idle:at' is a sum of money, noteIdle)
   return out;
 }
 
@@ -2983,6 +2983,7 @@ function load(text: string) {
   const bookKept = bookOfSave(g);
   const kept = reportOfSave(g);
   todoStood = stoodOfSave(g);
+  idleOpen = null;
   lastMonth = kept.report;
   lastReel = -9;
   monthBook = bookKept;
@@ -5042,6 +5043,8 @@ function quietMarkOf(s: Game): QuietMark | null {
   if (!me) return null;
   let rows: QuietRowMark[] = [];
   try { rows = quietRows(s).map(quietRowMark); } catch { rows = []; }
+  // (MONEY LIES IDLE stands in the place of NOTHING IS ON ORDER: when the one gives way to the other, that is no news.)
+  if (rows.some((r) => /^money/.test(r.id))) rows.push({ id: 'order', t: '', n: 1 });
   let offers = 0;
   try { offers = offersLook(s).count; } catch { offers = 0; }
   let front: number[] = [];
@@ -7194,7 +7197,51 @@ function noteTodoOpened(s: Game): void {
   // (The playtest of 24 December 2026, J53 and J63.) And how the oil and the supplies stand, so that a row of theirs is
   // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
   try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
+  noteIdle(s, next);
   todoStood = next;
+}
+
+/**
+ * MONEY LIES IDLE (release 2; the campaign playtest of 24 December 2026, find 6: Romania's treasury went from 5,743 to
+ * 13,591 in seventeen months with nothing on order, and RUN QUIET MONTHS went past every one of them). His treasury as
+ * the month opened and as he handed it over, whether it would have paid for something then and he had bought nothing: the
+ * count of the months it has grown with nothing bought is kept beside the list's others (todoStood 'idle', townworth.ts
+ * idleMonth), so a load keeps it.
+ */
+let idleOpen: { turn: number; pp: number } | null = null, idleHand: { turn: number; pp: number; spare: boolean } | null = null;
+const idleSpent = (s: Game, me: Nation): boolean => me.queue.length > 0 || (idleOpen?.turn === s.turn && me.pp < idleOpen.pp - 1e-9);
+function noteIdle(s: Game, next: Record<string, number>): void {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me?.alive) return;
+  const hand = idleHand?.turn === s.turn - 1 ? idleHand : null;
+  let i = idleMonth({ months: todoStood.idle ?? 0, at: todoStood['idle:at'] ?? 0, fresh: false }, (hand?.spare ?? (todoStood.idle ?? 0) > 0) && me.queue.length === 0, hand ? hand.pp : me.pp, me.pp);
+  idleOpen = { turn: s.turn, pp: me.pp };
+  if (i.months >= TOWN_WORTH.grown) { try { if (idleBuys(s, me)) i = idleTold(i, me.pp); } catch { /* told in a month that can be read */ } }
+  if (i.months) next.idle = i.months;
+  if (i.at) next['idle:at'] = i.at;
+  if (i.fresh) next['idle:new'] = 1;
+}
+/** What the money in his treasury would pay for today: the cheapest corps he may raise whole, with men and factories for it (or, with none, the cheapest wing or ship), and the best building worth its price. What a desk of his staff's buys is left out. Null for neither. */
+function idleBuys(s: Game, me: Nation): { words: string; k: string } | null {
+  const a = (label: string, size = ''): string => { const l = lowFirst(label); return (l.endsWith('s') && !l.endsWith('corps') ? l : `${aAn(l)} ${l}`) + size; };
+  const cheap = (all: ReturnType<typeof arsenalOffers>) => all.reduce<(typeof all)[number] | undefined>((x, y) => (x && x.cost <= y.cost ? x : y), undefined);
+  const open = staffRunsDesk(s, 'build') ? [] : pictureOffers(s).filter((o) => !o.why && o.cost <= me.pp);
+  const unit = cheap(open.filter((o) => o.key.startsWith('corps:') && o.key !== 'corps:eng')) ?? cheap(open.filter((o) => /^(air|ship):/.test(o.key)));
+  const place = staffRunsDesk(s, 'towns') ? undefined : pictureWorth(s).all.find((o) => o.cost <= me.pp);
+  if (!unit && !place) return null;
+  return { words: [unit ? a(unit.label) : '', place ? a(place.label, ` at ${place.town}`) : ''].filter(Boolean).join(', or '), k: unit ? 'arsenal' : 'page:home' };
+}
+/** The row for it: while nothing is on order, nothing was bought this month and the treasury has grown for three months or more. Its first sentence is the one a run of quiet months stops on, the month it is first told (`sort`). */
+function idleRow(s: Game, me: Nation): TodoRow | null {
+  const months = todoStood.idle ?? 0;
+  if (months < TOWN_WORTH.grown || idleSpent(s, me)) return null;
+  const buys = idleBuys(s, me);
+  if (!buys) return null;
+  return {
+    k: buys.k, t: 'MONEY LIES IDLE', sort: todoStood['idle:new'] ? 'new' : 'old',
+    tip: `${inHand(me.pp).toLocaleString('en-US')} lies idle: it would pay for ${buys.words}. Nothing is on order, and the treasury has grown for ${monthsWords(months)} with nothing bought. Open ${buys.k === 'arsenal' ? orderDoor() : townsDoor()} to spend it.`,
+    chore: 3, said: `money lies idle (${buys.k === 'arsenal' ? orderDoor() : townsDoor()})`,
+  };
 }
 
 /**
@@ -7204,6 +7251,8 @@ function noteTodoOpened(s: Game): void {
 function noteTodoDone(s: Game): void {
   const me = s.human;
   if (!me) return;
+  idleHand = { turn: s.turn, pp: s.nations[me].pp, spare: false }; // (noteIdle)
+  if (!idleSpent(s, s.nations[me])) { try { idleHand.spare = idleBuys(s, s.nations[me]) !== null; } catch { /* a month that cannot be read is not counted */ } }
   const forget = (cls: string): void => { delete todoStood[cls]; delete todoStood[`${cls}:at`]; };
   if (s.nations[me]?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn)) forget('towns');
   let mended = false;
@@ -7634,8 +7683,13 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = seatsRow(s); if (row) out.push(row); } catch { /* no government in this game */ }
   let noMen: TodoRow | null = null;
   try { noMen = menRow(s, me); } catch { noMen = null; }
+  // (Find 6 of the campaign playtest of 24 December 2026.) Money that has grown for three months with nothing bought says
+  // so, and what it would pay for: in the place of the row below, never beside it.
+  let lies: TodoRow | null = null;
+  try { lies = idleRow(s, me); } catch { lies = null; }
   if (noMen) out.push(noMen);
-  else if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
+  if (lies) out.push(lies);
+  if (noMen || lies) { /* said above */ } else if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
       tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`,
@@ -10019,6 +10073,12 @@ const planNames = (list: PlanBudget['list']): string => listNames(list.map((o) =
 function planRow(s: Game): HomeTown | null {
   const plan = moreShown === 'town' ? null : staffPlan(s);
   if (!plan) return null;
+  if (!plan.budgets.length) {
+    return {
+      region: -1, town: "The staff's plan", province: "The staff's plan", size: 'save for the best', own: true, pays: 0, state: 'ready',
+      plots: [], best: null, more: [], going: null, note: plan.save, queue: [], wait: '', then: [],
+    };
+  }
   const keeps = shown(plan.leave).toLocaleString('en-US');
   const rule = 'The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of.';
   const cards = plan.budgets.map((b, i): HomeBuild => ({
@@ -10045,8 +10105,16 @@ function outOfReach(s: Game, h: HomeBoard, w = pictureWorth(s)): { head: string;
   type Reach = { cost: number; words: string; region: number; act: string; back?: string };
   const units = h.raise.filter((o) => poor(o.why)).map((o): Reach => ({ cost: o.cost, words: thing(o.label), region: -1, act: o.act }));
   const least = (all: Reach[]): Reach | undefined => all.reduce<Reach | undefined>((a, b) => (a && a.cost <= b.cost ? a : b), undefined);
+  // (Find 5 of the same playtest: the cheapest building was the first thing named, farms for 480 that pay back in years.)
+  // Of the buildings worth their price, the best return that costs no more than three months of saving, or the cheapest of them; any building where none is.
+  const worth = w.all.filter((o) => h.towns.some((t) => t.region === o.region && [t.best, ...t.more].some((b) => b?.line === o.line && poor(b.why))));
+  const saves = netOf(s, me.id), pick = worth.find((o) => savedFor(o.cost, saves)) ?? worth.slice().sort((a, b) => a.cost - b.cost)[0];
+  const builds = h.towns.flatMap((t) => [t.best, ...t.more].filter((b): b is HomeBuild => !!b && poor(b.why) && (!pick || (t.region === pick.region && b.line === pick.line)))
+    .map((b): Reach => ({ cost: b.cost, words: `${thing(b.label)} at ${t.town}`, region: t.region, act: b.act, back: pick && !pick.need ? backSpan(pick.back) : '' })));
   const first = least([...builds, ...units]);
   if (!first) return null;
+  // (Something poorer may come into reach before it: then this is not called the first, but the first worth its price.)
+  const soonest = Math.min(first.cost, ...h.towns.flatMap((t) => [t.best, ...t.more].filter((b) => b && poor(b.why)).map((b) => b!.cost)));
   const cash = (n: number): string => n.toLocaleString('en-US');
   const gain = shown(netOf(s, me.id)), away = (cost: number): number => Math.max(1, Math.ceil((cost - h.money) / gain - 1e-9));
   const corps = least(units.filter((o) => /^home:(order:corps|raise):/.test(o.act)));
@@ -10071,12 +10139,6 @@ function headedBoard(h: HomeBoard, plan: HomeTown | null, far: ReturnType<typeof
   if (!far) return plan ? { ...h, towns: [plan, ...h.towns] } : h;
   // (The lists keep the order they had but for this one: the towns are richest first and the forces as the arsenal has
   // them, and neither says which is nearest. The town's cheapest building takes the place of the staff's own pick, which
-  if (!plan.budgets.length) {
-    return {
-      region: -1, town: "The staff's plan", province: "The staff's plan", size: 'save for the best', own: true, pays: 0, state: 'ready',
-      plots: [], best: null, more: [], going: null, note: plan.save, queue: [], wait: '', then: [],
-    };
-  }
   // stands with its others.)
   const towns = h.towns.filter((t) => t.region >= 0 && t.region === far.region).map((t): HomeTown => {
     const all = [t.best, ...t.more].filter((b): b is HomeBuild => !!b);
@@ -10106,20 +10168,12 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
     nat: '', title: `${t.town}${t.town === t.province ? '' : `, ${t.province}`}  ·  ${t.size}${t.pays ? `  ·  pays ${cash(t.pays)}` : ''}`,
     lines: [`${t.best!.name}: ${t.best!.label}  ·  ${cash(t.best!.cost)}  ·  ${monthsWords(t.best!.months)}`, t.best!.effect, queueWords(t)].filter(Boolean),
     buttons: [
-  // (Find 5 of the same playtest: the cheapest building was the first thing named, farms for 480 that pay back in years.)
-  // Of the buildings worth their price, the best return that costs no more than three months of saving, or the cheapest of them; any building where none is.
-  const worth = w.all.filter((o) => h.towns.some((t) => t.region === o.region && [t.best, ...t.more].some((b) => b?.line === o.line && poor(b.why))));
-  const saves = netOf(s, me.id), pick = worth.find((o) => savedFor(o.cost, saves)) ?? worth.slice().sort((a, b) => a.cost - b.cost)[0];
-  const builds = h.towns.flatMap((t) => [t.best, ...t.more].filter((b): b is HomeBuild => !!b && poor(b.why) && (!pick || (t.region === pick.region && b.line === pick.line)))
-    .map((b): Reach => ({ cost: b.cost, words: `${thing(b.label)} at ${t.town}`, region: t.region, act: b.act, back: pick && !pick.need ? backSpan(pick.back) : '' })));
       { label: 'BUILD', act: t.best!.act, ok: t.best!.ok, tip: t.best!.ok ? `${t.best!.label}: ${t.best!.effect}` : t.best!.why },
       ...(t.best!.ok ? [] : queueButton(t)),
-  // (Something poorer may come into reach before it: then this is not called the first, but the first worth its price.)
-  const soonest = Math.min(first.cost, ...h.towns.flatMap((t) => [t.best, ...t.more].filter((b) => b && poor(b.why)).map((b) => b!.cost)));
       { label: 'TOWN PLAN', act: `open:town:${t.region}`, ok: true, tip: 'Every plot of this town and everything that could be built there.' },
       { label: 'SHOW ON THE MAP', act: `goto:region:${t.region}`, ok: true, tip: 'Looks at the place on the map.' },
     ],
-  }));
+  });
   const goingRows: PageRow[] = h.towns.filter((t) => t.going).map((t) => ({
     nat: '', title: `${t.going!.name}  ·  ${t.town}`, lines: [`Due ${t.going!.due}.`, queueWords(t)].filter(Boolean),
     buttons: [...(t.going!.cancel ? [{ label: 'TAKE IT BACK', act: t.going!.act, ok: true, tip: 'The order is taken back and the money returned. Only in the month it was placed.' }] : []), ...queueButton(t)],
@@ -10138,7 +10192,7 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
   const orderRows: PageRow[] = h.orders.map((o) => ({
     nat: '', title: `${o.name}  ·  ${cash(o.cost)}`, lines: [`${o.where ? `${o.where}. ` : ''}Due ${o.due}.`],
     buttons: o.cancel ? [{ label: 'TAKE IT BACK', act: o.act, ok: true, tip: 'The order is taken back and the money returned. Only in the month it was placed.' }] : [],
-  });
+  }));
   const n = h.counts.ready, worth = small.length || pictureWorth(s).best.length ? can.length : 0;
   return {
     id: 'home', title: `THE HOME FRONT  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
@@ -11260,6 +11314,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const off = s.human ? was.filter((q) => !queueOf(s, s.human!).includes(q)).map((q) => queuedName(s, q)) : [];
       const offWords = off.length > 1 ? `${off.slice(0, -1).join(', ')} and ${off[off.length - 1]}` : off[0] ?? '';
       note = ok ? `The order is taken back and the money returned.${off.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off.length === 1 ? 'comes' : 'come'} off the queue too: nothing had been paid.` : ''}` : 'An order can only be taken back in the month it was placed.';
+    } else if (part[1] === 'factory') {
+      // ('home:factory:<region>': the factory the board offers where it is worth its price, worthBoard; the arsenal's own order.)
+      const at = Number(part[2]), offer = arsenalOffers(s, at).find((o) => o.key === 'work:factory');
+      const b = orderArsenal(s, 'work:factory', at);
+      ok = !!b;
+      note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? 'It is not your month.' : offer?.why ?? 'That cannot be ordered now.';
     } else if (part[1] === 'plan') {
       // ('home:plan:<share>': the staff's building plan, staffPlan. Worked out again from the same war the board was laid
       // out from, so it orders what the card named; each through the town plan's own order.)
@@ -11314,12 +11374,6 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const at = Number(part[1]), kind = part[3] as GovernorKind;
     const me = s.human, r = s.regions[at];
     const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotGovernor(s, me, at, kind) ?? (s.nations[me].pp < CIVIC.governors.cost ? 'The treasury cannot cover it.' : null);
-    } else if (part[1] === 'factory') {
-      // ('home:factory:<region>': the factory the board offers where it is worth its price, worthBoard; the arsenal's own order.)
-      const at = Number(part[2]), offer = arsenalOffers(s, at).find((o) => o.key === 'work:factory');
-      const b = orderArsenal(s, 'work:factory', at);
-      ok = !!b;
-      note = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? 'It is not your month.' : offer?.why ?? 'That cannot be ordered now.';
     ok = !why && !!me && appointGovernor(s, me, at, kind);
     const name = ok ? governorName(s, r) : '';
     note = ok ? `${name || 'A governor'}, a ${governorWord(kind)}, now governs ${townName(r)}.` : why ?? 'No governor can be named now.';

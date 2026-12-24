@@ -129,6 +129,10 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, find 6: "a run of quiet months went past 13,591 in hand".) Money that has
+  // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
+  { id: 'money', k: '', t: '^MONEY LIES IDLE$', key: 'afford', by: 'there', why: '{tip}.', sort: ['new'] },
+  { id: 'money-old', k: '', t: '^MONEY LIES IDLE$', key: null, by: 'there', why: '' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
   { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
