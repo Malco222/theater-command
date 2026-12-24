@@ -32,6 +32,7 @@ import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
 import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
+import { TWO, twoOceansOn } from './twooceans';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
@@ -3429,7 +3430,9 @@ function oceanBase(g: Game, nat: string, ocean: string, safe: (r: Region) => boo
   const holds = (p: Region): boolean => { let s = strong.get(p.id); if (s === undefined) { s = holdsAshore(g, nat, p, []); strong.set(p.id, s); } return s; };
   const serves = (p: Region): boolean => p.port && p.seas.length > 0 && acrossOcean(g, ocean, p) && allied(g, nat, p.ctrl)
     && (p.ctrl === nat || !!g.nations[p.ctrl]?.atWar.some((e) => n.atWar.includes(e))) && !hostileUnits(g, p, nat).length && safe(p)
-    && (!waits || based(P!, p)) && holds(p);
+    && (!waits || based(P!, p)) && holds(p)
+    // (Release 2, twooceans.ts: an army is not built up on an atoll that takes one corps more. Nothing with the switch off, nor on the Atlantic.)
+    && (ocean === 'atlantic' || !twoOceansOn(g) || roomLeft(g, p, nat) >= (islandOf(g, p) ? 2 : 1) * TWO.room);
   const kept = g.regions[flag(g, key) - 1];
   if (kept && serves(kept) && g.turn - flag(g, at) < 6) return kept;
   // (The shores history planned for it, where it has such a list and the enemy holds any of them: otherwise all his harbours.)
