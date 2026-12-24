@@ -7,8 +7,9 @@
 //  - nothing was ever built there: Battle/AirField lays the runway and all that stands on the field and round it.
 // Painted and built on the pool's threads once the battle's own ground is laid (some 9 s into the opening on the Mac;
 // the shot begins some 17 s in), then laid a piece a frame, out of sight; shown with the shot and gone once the eye has
-// glided off to the battle. Not ready when the shot begins, it is left out whole: the shot is then as it was, and the
-// log says so. The row flyHomeField, "An airfield under the take-off" (off for a run: -TheaterAirNoHomeField).
+// glided off to the battle. Not ready when the shot is due, the shot before it stands on its last picture up to 3 s for it
+// (AirDesk::Flyover::Clock); not ready then, it is left out whole: the shot is then as it was, and the log says so.
+// The row flyHomeField, "An airfield under the take-off" (off for a run: -TheaterAirNoHomeField).
 // A battle fought over a stage (Oahu) had none till item 142: its land is a mesh made to be seen from the raid's height, no
 // painter's picture. Battle/AirStageLand paints that same land from close to and lays the field on its slopes; the stage's
 // own bare runway there is left out while the field shows. A stage's field that does not lie on land wide and even enough
@@ -503,8 +504,8 @@ void AAirBattle::HomeStep()
 		{
 			if (bSeen)
 			{
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's field was still being painted when the shot began, %.1f s after it was asked for: left out."),
-					FPlatformTime::Seconds() - (HomeMade.IsValid() ? HomeMade->Asked : FPlatformTime::Seconds()));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's field was still being painted when the shot began, %.1f s after it was asked for, the shot having waited %.1f s: left out."),
+					FPlatformTime::Seconds() - (HomeMade.IsValid() ? HomeMade->Asked : FPlatformTime::Seconds()), S.FlyWaited);
 				HomeGone();
 			}
 			return;
@@ -544,6 +545,10 @@ void AAirBattle::HomeStep()
 	if (bSeen && !bHomeShown)
 	{
 		bHomeShown = true;
+		if (S.FlyWaited > 0.0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's shot waited %.2f s for its field."), S.FlyWaited);
+		}
 		for (UProceduralMeshComponent* Mesh : HomeWorks)
 		{
 			if (Mesh)

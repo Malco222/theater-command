@@ -2242,6 +2242,14 @@ namespace AirDesk
 		return bClimb;
 	}
 
+	double Flyover::Clock(double T, double Real, bool bMaking, double& Waited) const
+	{
+		const double Cut = RaidLong + TargetLong, Rest = Cut - 1e-3, Next = T + Real;
+		if (!bMaking || Waited >= FieldWait || T >= Cut || Next < Cut || !Scrambling() || Guard >= 0) return Next;
+		Waited += T >= Rest ? Real : Next - Cut;
+		return std::max(T, Rest);
+	}
+
 	bool Flyover::Home(Field& Out) const
 	{
 		if (!Scrambling() || Guard >= 0)

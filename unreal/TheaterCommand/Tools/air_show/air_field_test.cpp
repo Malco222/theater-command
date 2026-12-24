@@ -422,6 +422,38 @@ int main(int Argc, char** Argv)
 		++Scrambles;
 		const double From = AirDesk::Flyover::RaidLong + AirDesk::Flyover::TargetLong, Long = AirDesk::Flyover::ClimbLong;
 		Check(!Fly.HomeSeen(From - 0.01) && Fly.HomeSeen(From) && Fly.HomeSeen(From + Long - 0.01) && !Fly.HomeSeen(From + Long), Name + ": seen in its own shot only");
+		// (the shot waits for a field still being made, FieldWait at most, on the target's last picture; for one that is
+		// made, or never asked for, not at all: AIR-SCENE.md item 143)
+		{
+			const auto Begins = [&](double MadeAt, double Frame, double& Waited, double& Still)
+			{
+				double T = 0.0, Real = 0.0, Last = 0.0;
+				Waited = Still = 0.0;
+				const std::vector<AirShow::PlaneOut> Now = Show.Planes();
+				AirShow::Vec Eye;
+				while (T < From && Real < 60.0)
+				{
+					Last = T;
+					Real += Frame;
+					T = Fly.Clock(T, Frame, Real < MadeAt, Waited);
+					const AirDesk::Flyover::Shot At = Fly.At(T, Show.Groups(), Now);
+					if (T < From && Last > From - 0.01) Still = std::max(Still, (At.Eye - Eye).Length());
+					Eye = At.Eye;
+				}
+				return Real;
+			};
+			double Waited = 0.0, Still = 0.0;
+			const double Plain = Begins(0.0, 1.0 / 60.0, Waited, Still);
+			Check(Waited == 0.0 && std::fabs(Plain - From) < 0.02, Name + ": a field made in time leaves the opening's clock as it was");
+			const double Late = Begins(From + 1.2, 1.0 / 60.0, Waited, Still);
+			Check(std::fabs(Late - From - 1.2) < 0.04 && std::fabs(Waited - 1.2) < 0.04 && Still < 0.05, Name + ": one made 1.2 s late has its shot 1.2 s later, the eye at rest meanwhile");
+			const double Never = Begins(1e9, 1.0 / 60.0, Waited, Still);
+			Check(Never > From + AirDesk::Flyover::FieldWait && Never < From + AirDesk::Flyover::FieldWait + 0.3, Name + ": one that is never made holds the shot 3 s and no more");
+			const double Slow = Begins(1e9, 0.9, Waited, Still);
+			Check(Slow < From + AirDesk::Flyover::FieldWait + 2.0, Name + ": nor on a machine that draws a picture a second");
+			double None = 0.0;
+			Check(Fly.Clock(From, 0.1, true, None) == From + 0.1 && None == 0.0, Name + ": once the shot is on nothing holds it");
+		}
 		Check(Fly.Climbers(From + Long + 1.0).empty() && Fly.Climbers(From + Long + 1.0, 2.5).size() == Fly.Climbers(From).size() && Fly.Climbers(From + Long + 2.5, 2.5).empty(),
 			Name + ": the squadron climbs on through the glide where it is asked to");
 		AirField::Site Site;
@@ -577,6 +609,8 @@ int main(int Argc, char** Argv)
 		Check(Count(Camera, "S.bHomeField = S.bClimbShot && FLandLive::RuleNow(TEXT(\"flyHomeField\"));") == 1, "the row read with the camera's, under flyClimbShot");
 		Check(Count(Battle, "HomeStep();") == 1 && Count(Battle, "HomeDrawn(WithClimb);") == 1 && Count(Battle, "HomeSun();") == 1, "the scene's three places for the field, once each");
 		Check(Battle.find("\tAimEye(Real);") < Battle.find("HomeStep();") && Battle.find("HomeStep();") < Battle.find("\tDraw(Real);"), "the field stepped after the eye is aimed and before the aircraft are drawn");
+		Check(Count(Battle, "S.FlyT = S.Fly.Clock(S.FlyT, Real, HomeMaking(), S.FlyWaited);") == 1 && Count(Battle, "S.FlyT += Real;") == 0 && Count(Battle, "S.FlyWaited = 0.0;") == 1,
+			"the opening's clock waits for a field being made");
 		// (what a bomb strikes, AIR-SCENE.md item 140: the painter's answers 0 to 6 as the effects kit's grounds, and the scene
 		// asking it for every bomb on land)
 		const char* Grounds[] = { "water", "earth", "woods", "water", "town", "town", "town" };
