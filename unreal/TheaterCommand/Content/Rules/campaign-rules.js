@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f512daa49 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fbc5f343a 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39025,6 +39025,7 @@
       powerOffer: "{Name} has offered you peace: open PEACE TALKS.",
       powerWont: "{Name} will not talk peace yet ({count}).",
       pageTitle: "PEACE TALKS",
+      pageOffered: "{Name} has offered you peace.",
       pageSign: "{Name} will sign if you ask.",
       pageSignMany: "{n} of your enemies will sign if you ask.",
       pageWont: "Nobody you are fighting will talk yet.",
@@ -39106,6 +39107,7 @@
         shortMonths: ", about {n} month{s} left at this pace",
         shortYears: ", and not for many years at this pace",
         shortHold: ", and holding",
+        overHead: "America's patience counts for nothing more.",
         over: "America's patience counts for nothing more: it stands with {side}{foes}.",
         overFoes: ", at war with {list}",
         overPeace: "It is at peace with {name}: that war is America's to declare, or {name}'s to bring.",
@@ -39138,6 +39140,7 @@
         shortMonths: ", about {n} month{s} left at this pace",
         shortYears: ", and not for many years at this pace",
         shortHold: ", and holding",
+        overHead: "Your people's patience counts for nothing more.",
         over: "Your people's patience counts for nothing more: you stand with {side}{foes}.",
         overFoes: ", at war with {list}",
         overPeace: "You are at peace with {name}: that war is yours to declare, or {name}'s to bring.",
@@ -39347,7 +39350,7 @@
         fill2(W2.over, { side: where, foes: foes.length ? fill2(W2.overFoes, { list: andList(foes) }) : "" }),
         ...quiet2.length === 1 ? [fill2(W2.overPeace, { name: quiet2[0] })] : quiet2.length ? [fill2(W2.overPeaceMany, { list: andList(named8) })] : []
       ];
-      return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g2) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g2), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W2.page, short: lines3.join(" "), lines: lines3 };
+      return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g2) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g2), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W2.page, head: W2.overHead, short: lines3.join(" "), lines: lines3 };
     }
     const w = wear(g2), calm = mend(U);
     const at4 = begun2 ? rousedAt(g2) : opening(g2, U, g2.turn + 1);
@@ -39376,7 +39379,7 @@
       ...at4 < FULL ? [fill2(W2.ahead, { marks: ahead2.map((m) => `at ${m.at} ${m.label}`).join("; ") }), W2.struck] : []
     ];
     const short = at4 >= FULL ? W2.shortFull : fill2(W2.short, { used: String(used), tail: many ? W2.shortYears : months6 > 0 ? fill2(W2.shortMonths, count4) : W2.shortHold });
-    return { nation: U.id, name: U.name, at: Math.floor(at4 * 10 + 1e-6) / 10, rise: Math.round(rise2 * 10) / 10, parts: parts2, calm, ships, jolt: ROUSED.ships.jolt, months: months6, marks: ahead2, title: W2.page, short, lines: lines2 };
+    return { nation: U.id, name: U.name, at: Math.floor(at4 * 10 + 1e-6) / 10, rise: Math.round(rise2 * 10) / 10, parts: parts2, calm, ships, jolt: ROUSED.ships.jolt, months: months6, marks: ahead2, title: W2.page, head: lines2[0], short, lines: lines2 };
   }
   function rousedWarLine(g2, by2, on2) {
     if (on2 !== ROUSED.nation || !rousedOn(g2)) return null;
@@ -64306,6 +64309,7 @@
       says: {
         title: "THE SOUTHERN ARMY",
         news: "Your staff has a plan for a southern army: landing forces for Malaya, the Philippines and the islands, and the ships to carry them. It gathers when you order it. Open THE SOUTHERN ARMY.",
+        idleHead: "The southern army waits for your order.",
         idle: "Your landing forces for the south, and the ships to carry them, are gathered when you give the order.",
         gathering: "The southern army is gathering.",
         gathered: "The southern army is gathered.",
@@ -144663,7 +144667,7 @@
     const b = flags.monthBook;
     delete flags.monthBook;
     const count4 = (x) => typeof x === "number" && Number.isInteger(x) && x >= 0;
-    const fine = !!b && count4(b.turn) && b.turn <= s.turn && count4(b.h) && b.h <= s.headlines.length && count4(b.r) && b.r <= s.reports.length && count4(b.s) && b.s <= s.seaReports.length && count4(b.a) && b.a <= s.airReports.length && count4(b.shore) && b.shore <= (s.shoreReports ?? []).length && Array.isArray(b.before) && b.before.length === s.regions.length && b.before.every((x) => typeof x === "string") && Array.isArray(b.warring) && b.warring.every((x) => typeof x === "string") && Array.isArray(b.orders);
+    const fine = !!b && b.turn === s.turn && count4(b.h) && b.h <= s.headlines.length && count4(b.r) && b.r <= s.reports.length && count4(b.s) && b.s <= s.seaReports.length && count4(b.a) && b.a <= s.airReports.length && count4(b.shore) && b.shore <= (s.shoreReports ?? []).length && Array.isArray(b.before) && b.before.length === s.regions.length && b.before.every((x) => typeof x === "string") && Array.isArray(b.warring) && b.warring.every((x) => typeof x === "string") && Array.isArray(b.orders);
     return fine ? b : null;
   }
   function stoodOfSave(s) {
@@ -144720,7 +144724,7 @@
     todoStood = stoodOfSave(g);
     lastMonth = kept6.report;
     lastReel = -9;
-    monthBook = bookKept2;
+    monthBook = bookKept2 ?? lateMark(g);
     lastCard = kept6.card;
     if (g.human && !humanUp(g)) {
       runOthers(g, null);
@@ -145341,6 +145345,10 @@
       if (!lead2 || !s.regions[to]) return none4;
       const p = planMarch(s, lead2, to);
       let line = p.line.split(lead2.name).join(shortName2(lead2.name)), months6 = p.months;
+      if (!p.ok && p.spent && to !== lead2.reg && lead2.town === void 0 && !onEve(s) && allied(s, lead2.nat, s.regions[to].ctrl) && !landJoins(s, lead2.reg, to)) {
+        const name = s.regions[to].name;
+        return { ...none4, spent: true, line: `No moves left this month, and ${name} lies across the water. Next month press BY SEA on the army's card, then right-click ${name}.` };
+      }
       if (p.ok && !p.now && cs.length > 1) {
         for (const c of cs.slice(1)) {
           const q = planMarch(s, c, to);
@@ -145839,6 +145847,25 @@
   var noArmy = (lines2) => lines2.map((l) => l.label === "Forces" ? { ...l, value: l.value.replace("against 0 corps, 0 men: ", "against no army: ") } : l);
   var approachRule = rulesByName["approaches"];
   var armyAtRule = rulesByName["armyAt"];
+  function landJoins(s, from2, to) {
+    if (from2 === to) return true;
+    const seen2 = /* @__PURE__ */ new Set([from2]), queue = [from2];
+    for (let i = 0; i < queue.length; i++) for (const j of s.regions[queue[i]].nb) {
+      if (j === to) return true;
+      if (!seen2.has(j)) {
+        seen2.add(j);
+        queue.push(j);
+      }
+    }
+    return false;
+  }
+  function overWater(s, cs, to) {
+    const lead2 = cs[0];
+    if (!lead2 || !allied(s, lead2.nat, to.ctrl) && !atWar(s, lead2.nat, to.ctrl) || cs.every((c) => !!c.airborne) || landJoins(s, lead2.reg, to.id)) return "";
+    if (!to.seas.length) return `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
+    const why = bySeaWhy(cs.map((c) => c.id), to.id).why;
+    return why ? `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
+  }
   function approach2(ids2, to) {
     const s = game();
     const target = s.regions[to];
@@ -145846,8 +145873,8 @@
     const me = s.human;
     try {
       if (!target || !me || !humanUp(s) || onEve(s)) return out;
-      if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return out;
       const cs = corpsById(s, ids2).filter((c) => canOrder(s, c) && !c.town);
+      if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return { ...out, none: overWater(s, cs, target) };
       if (!cs.length || cs.some((c) => c.ap > 0 && s.regions[c.reg].nb.includes(to))) return out;
       const reaches2 = cs.map((c) => ({ c, m: reach2(s, c) }));
       const rowFor3 = (j, ruled2) => {
@@ -145913,6 +145940,8 @@
         out.foeLine = !seen2 ? "" : seen2.known === "full" ? `${seen2.corpsCount} corps · ${divs(seen2.divs)} · ${num12(seen2.men)} men` : seen2.line || `${seen2.corpsCount} corps not identified`;
         return { ...out, ok: true, rows };
       }
+      out.none = overWater(s, cs, target);
+      if (out.none) return out;
       let best = null;
       for (const j of target.nb) {
         if (!allied(s, me, s.regions[j].ctrl)) continue;
@@ -146331,6 +146360,14 @@
       return i < 0 ? list8.length : i;
     };
     return { ...monthMark(s), turn: month02, h: before(s.headlines), r: before(s.reports), s: before(s.seaReports), a: before(s.airReports), shore: before(s.shoreReports ?? []), orders: [] };
+  }
+  function lateMark(s) {
+    if (!s.human || !s.nations[s.human]) return null;
+    try {
+      return s.turn === 1 ? markFor(s) : markBackTo(s, s.turn);
+    } catch {
+      return null;
+    }
   }
   function shownCard(s, c) {
     const tone = (x) => x === "good" ? 1 : x === "bad" ? -1 : x === "warn" ? 2 : 0;
@@ -147840,7 +147877,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     });
     const truces = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [""], buttons: [] }));
     const willing2 = v.cards.filter((c) => c.signs || c.offer);
-    const headline2 = willing2.length === 1 ? parleyWords(willing2[0].offer ? P2.offered : P2.pageSign, { Name: willing2[0].name }) : willing2.length > 1 ? parleyWords(P2.pageSignMany, { n: willing2.length }) : v.cards.length ? P2.pageWont : P2.pageTruce;
+    const headline2 = willing2.length === 1 ? parleyWords(willing2[0].offer ? P2.pageOffered : P2.pageSign, { Name: willing2[0].name }) : willing2.length > 1 ? parleyWords(P2.pageSignMany, { n: willing2.length }) : v.cards.length ? P2.pageWont : P2.pageTruce;
     const note4 = `${up ? "" : `${P2.notMonth}
 `}${parleyWords(P2.pageNote, { months: PARLEY.months, truce: PARLEY.truce })}`;
     return {
@@ -147917,8 +147954,8 @@ ${next.text}` : ""}` : next ? next.also : "";
     return {
       id: "south",
       title: P2.title,
-      headline: P2[v.state],
-      note: [...up ? [] : [P2.notMonth], ...short, ...left, ...v.ordered ? [] : [P2.note]].join("\n"),
+      headline: v.state === "idle" ? P2.idleHead : P2[v.state],
+      note: [...up ? [] : [P2.notMonth], ...v.state === "idle" ? [P2.idle] : [], ...short, ...left, ...v.ordered ? [] : [P2.note]].join("\n"),
       top: [go],
       // (The playtest of 24 December 2026: where the formed forces could land, and the islands they leave bare. Each
       // answers for itself: a fault in either leaves the page as it was.)
@@ -147935,11 +147972,11 @@ ${next.text}` : ""}` : next ? next.also : "";
   function patiencePage(s) {
     const v = s.human ? rousedView(s) : null;
     if (!v) return null;
-    const rest = v.lines.slice(1);
+    const rest = v.over ? v.lines : v.lines.slice(1);
     return {
       id: "patience",
       title: v.title,
-      headline: v.lines[0],
+      headline: v.head,
       note: "",
       top: [],
       sections: rest.length || !v.over ? [{ heading: "", text: "", rows: [{ nat: v.nation, title: theName2(s, v.nation).replace(/^the /, "The "), lines: rest, tones: rest.map(() => ""), buttons: [], ...v.over ? {} : { meter: Math.max(0, Math.min(1, v.at / 100)) } }] }] : []

@@ -56,6 +56,27 @@ describe('the month card after a load', () => {
     expect(text()).toContain('"monthBook"');
   }, 240000);
 
+  // (The Pacific's saved picture wars on the Mac, 24 December 2026: a war saved in May 1940 carried March's mark, and
+  // the card that closed May was headed "March 1940".) A mark of another month is no mark of this one; and a war
+  // picked up with no mark is given one from the map as the file shows it, so its first card can tell of ground.
+  it('heads its card with the month that was played, whatever mark the file carries', () => {
+    TC().start({ view: 'grand', human: 'GER', seed: 1939 });
+    const first = JSON.parse(text()).flags.monthBook as unknown;
+    TC().endMonth(); TC().endMonth();
+    const kept = text(), date = (TC().view() as unknown as { date: string }).date;
+    type Out = { month: { date: string; lead: unknown; score: unknown; rows: unknown } };
+    const end = (file: string): Out['month'] => { expect(TC().load(file)).toBeTruthy(); return (TC().endMonth() as Out).month; };
+    const whole = end(kept);
+    expect(date).toContain(whole.date);
+    const old = JSON.parse(kept) as { flags: Record<string, unknown> };
+    old.flags.monthBook = first;
+    expect(end(JSON.stringify(old)).date).toBe(whole.date);
+    delete old.flags.monthBook;
+    const bare = end(JSON.stringify(old));
+    expect(bare.date).toBe(whole.date);
+    expect(bare.score).toEqual(whole.score);
+  }, 240000);
+
   // (The playtest's second find, 22 December: from about the eighth month of Germany's war the first card after a load
   // counted the month before again after all. A save keeps only the newest reports of each kind, and the mark pointed
   // past the shortened lists, so the loaded file's mark was refused. The mark is moved back by as many as are left out.)

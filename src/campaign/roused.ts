@@ -266,6 +266,8 @@ export interface RousedView {
   calm: number; ships: number; jolt: number; months: number;
   /** The marks still ahead, nearest first. */
   marks: { at: number; label: string }[];
+  /** The headline of the page that shows the lines: one short line, as the screen draws it. */
+  head: string;
   /** One sentence for a page's head, and the whole of it in lines. */
   short: string; lines: string[];
   /** True once the nation stands in an alliance (shown to its own player only): the lines say what holds now. */
@@ -308,7 +310,7 @@ export function rousedView(g: Game): RousedView | null {
       // (America arms as the war comes closer, armclock.ts: one sentence where that rule reads. Null with its switch off.)
       ...[armHooks.card?.(g, me, true) ?? null].filter((x): x is string => !!x),
     ];
-    return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W.page, short: lines.join(' '), lines };
+    return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W.page, head: W.overHead, short: lines.join(' '), lines };
   }
   const w = wear(g), calm = mend(U);
   // (before the count's first month: what it will open with, as 'begin' will write it when the month ends)
@@ -346,7 +348,7 @@ export function rousedView(g: Game): RousedView | null {
   ];
   const short = at >= FULL ? W.shortFull
     : fill(W.short, { used: String(used), tail: many ? W.shortYears : months > 0 ? fill(W.shortMonths, count) : W.shortHold });
-  return { nation: U.id, name: U.name, at: Math.floor(at * 10 + 1e-6) / 10, rise: Math.round(rise * 10) / 10, parts, calm, ships, jolt: ROUSED.ships.jolt, months, marks: ahead, title: W.page, short, lines };
+  return { nation: U.id, name: U.name, at: Math.floor(at * 10 + 1e-6) / 10, rise: Math.round(rise * 10) / 10, parts, calm, ships, jolt: ROUSED.ships.jolt, months, marks: ahead, title: W.page, head: lines[0], short, lines };
 }
 
 /** What the declare card says of war on the nation, for the country that would declare it: null where the rule does not read. */

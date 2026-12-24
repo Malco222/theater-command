@@ -2816,13 +2816,16 @@ function save() {
 /**
  * The month's mark a save carries (see save), or null where the save has none or it does not read right: a save from
  * before the mark was kept, or one whose mark is not of this map, closes its month from the file as before (markBackTo).
+ * (The Pacific's saved picture wars on the Mac, 24 December 2026: a mark two months old was believed, and the card that
+ * closed May 1940 was headed "March 1940" and told three months as one.) The mark is always the open month's: a save is
+ * made in the month its mark was set, so a mark of any other month is no mark of this one.
  */
 function bookOfSave(s: Game): MonthMark | null {
   const flags = s.flags as Record<string, unknown>;
   const b = flags.monthBook as MonthMark | undefined;
   delete flags.monthBook;
   const count = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0;
-  const fine = !!b && count(b.turn) && b.turn <= s.turn
+  const fine = !!b && b.turn === s.turn
     && count(b.h) && b.h <= s.headlines.length && count(b.r) && b.r <= s.reports.length && count(b.s) && b.s <= s.seaReports.length
     && count(b.a) && b.a <= s.airReports.length && count(b.shore) && b.shore <= (s.shoreReports ?? []).length
     && Array.isArray(b.before) && b.before.length === s.regions.length && b.before.every((x) => typeof x === 'string')
@@ -2902,7 +2905,10 @@ function load(text: string) {
   todoStood = stoodOfSave(g);
   lastMonth = kept.report;
   lastReel = -9;
-  monthBook = bookKept;
+  // (24 December 2026: a save without its mark had one made only as the month ended, when who held what before was
+  // already gone, so the card that closed it could not tell of ground that changed hands. It is made here, from the
+  // map as the save shows it; the month's earlier reports count as they did.)
+  monthBook = bookKept ?? lateMark(g);
   lastCard = kept.card;
   if (g.human && !humanUp(g)) {
     runOthers(g, null);
@@ -3560,6 +3566,11 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
+    // (an army with no moves left, asked for ground of his side across the water: no road ever leads there, and BY SEA does)
+    if (!p.ok && p.spent && to !== lead.reg && lead.town === undefined && !onEve(s) && allied(s, lead.nat, s.regions[to].ctrl) && !landJoins(s, lead.reg, to)) {
+      const name = s.regions[to].name;
+      return { ...none, spent: true, line: `No moves left this month, and ${name} lies across the water. Next month press BY SEA on the army's card, then right-click ${name}.` };
+    }
     if (p.ok && !p.now && cs.length > 1) {
       for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) months = Math.max(months, q.months); }
       const all = cs.every((c) => c.ap <= 0);
@@ -4162,6 +4173,32 @@ const approachRule = rulesByName['approaches'] as ((g: Game, corps: Corps[], tar
 type ArmySeen = { name: string; known: string; corpsCount: number; divs: number; men: number; line: string };
 const armyAtRule = rulesByName['armyAt'] as ((g: Game, region: number, nat: string) => ArmySeen | null) | undefined;
 
+/** True where a road over land joins two provinces, whoever holds the ground between: false for an island from the mainland. */
+function landJoins(s: Game, from: number, to: number): boolean {
+  if (from === to) return true;
+  const seen = new Set([from]), queue = [from];
+  for (let i = 0; i < queue.length; i++) for (const j of s.regions[queue[i]].nb) {
+    if (j === to) return true;
+    if (!seen.has(j)) { seen.add(j); queue.push(j); }
+  }
+  return false;
+}
+
+/**
+ * (The Mac's pictures of the Pacific, 24 December 2026: a right-click on an island said "They cannot get there this
+ * month", and never that BY SEA is how an army goes there.) What a right-click by land is told of a place that lies
+ * across the water from the army in hand: the button to press where the ships can take it this month, and the ships'
+ * own refusal where they cannot. Empty where a road over land joins the two, on ground neither the player's side's nor
+ * an enemy's, and for airborne troops, whose own order says how they go. Words only.
+ */
+function overWater(s: Game, cs: Corps[], to: Region): string {
+  const lead = cs[0];
+  if (!lead || (!allied(s, lead.nat, to.ctrl) && !atWar(s, lead.nat, to.ctrl)) || cs.every((c) => !!c.airborne) || landJoins(s, lead.reg, to.id)) return '';
+  if (!to.seas.length) return `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
+  const why = bySeaWhy(cs.map((c) => c.id), to.id).why;
+  return why ? `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
+}
+
 function approach(ids: number[], to: number) {
   const s = game();
   const target = s.regions[to];
@@ -4171,8 +4208,8 @@ function approach(ids: number[], to: number) {
   const me = s.human;
   try {
     if (!target || !me || !humanUp(s) || onEve(s)) return out;
-    if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return out;
     const cs = corpsById(s, ids).filter((c) => canOrder(s, c) && !(c as { town?: unknown }).town);
+    if (!hostileUnits(s, target, me).length || whyNotAttack(s, target, me)) return { ...out, none: overWater(s, cs, target) };
     if (!cs.length || cs.some((c) => c.ap > 0 && s.regions[c.reg].nb.includes(to))) return out; // (next door already: the attack card is the order)
     const reaches = cs.map((c) => ({ c, m: reach(s, c) }));
     // One row: a province beside the enemy, the corps of the hand that reach it this month, and what is left on arrival.
@@ -4233,6 +4270,9 @@ function approach(ids: number[], to: number) {
       out.foeLine = !seen ? '' : seen.known === 'full' ? `${seen.corpsCount} corps \u00B7 ${divs(seen.divs)} \u00B7 ${num(seen.men)} men` : seen.line || `${seen.corpsCount} corps not identified`;
       return { ...out, ok: true, rows };
     }
+    // (Across the water no ground beside it will ever be reached: the ships are the way, and are named.)
+    out.none = overWater(s, cs, target);
+    if (out.none) return out;
     // Nothing beside the enemy can be reached this month: the fact first, then the cure (sheet 34), the nearest
     // ground of his side beside it by the kept march's own reckoning.
     let best: { name: string; months: number } | null = null;
@@ -4652,6 +4692,12 @@ const cardNum = (n: number): string => Math.round(n).toLocaleString('en-US');
 function markBackTo(s: Game, month0: number): MonthMark {
   const before = <T extends { turn: number }>(list: T[]): number => { const i = list.findIndex((x) => x.turn >= month0); return i < 0 ? list.length : i; };
   return { ...monthMark(s), turn: month0, h: before(s.headlines), r: before(s.reports), s: before(s.seaReports), a: before(s.airReports), shore: before(s.shoreReports ?? []), orders: [] };
+}
+
+/** The mark for a war picked up in its open month from a file that carries none; null where nobody plays it or it does not read. */
+function lateMark(s: Game): MonthMark | null {
+  if (!s.human || !s.nations[s.human]) return null;
+  try { return s.turn === 1 ? markOfRules(s) : markBackTo(s, s.turn); } catch { return null; }
 }
 
 /** The rules' card in the shape the screen reads. */
@@ -6328,7 +6374,7 @@ function peacePage(s: Game): Page | null {
   });
   const truces: PageRow[] = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [''], buttons: [] }));
   const willing = v.cards.filter((c) => c.signs || c.offer);
-  const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.offered : P.pageSign, { Name: willing[0].name })
+  const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
   const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: PARLEY.months, truce: PARLEY.truce })}`;
@@ -6417,7 +6463,7 @@ function southPage(s: Game): Page | null {
   const left = v.state === 'gathered' ? (v.waits ? [P.leftWaits] : []) : [parleyWords(P.left, { rows: `${v.left.rows} ${v.left.rows === 1 ? 'force' : 'forces'}`, men: num(Math.round(v.left.men * MEN_PER_DIV / 100) * 100), pp: cost(v.left.pp) })];
   const short = v.state === 'gathering' && me.pp < U.lift.pp ? [parleyWords(P.short, { have: num(inHand(me.pp)) })] : [];
   return {
-    id: 'south', title: P.title, headline: P[v.state], note: [...(up ? [] : [P.notMonth]), ...short, ...left, ...(v.ordered ? [] : [P.note])].join('\n'), top: [go],
+    id: 'south', title: P.title, headline: v.state === 'idle' ? P.idleHead : P[v.state], note: [...(up ? [] : [P.notMonth]), ...(v.state === 'idle' ? [P.idle] : []), ...short, ...left, ...(v.ordered ? [] : [P.note])].join('\n'), top: [go],
     // (The playtest of 24 December 2026: where the formed forces could land, and the islands they leave bare. Each
     // answers for itself: a fault in either leaves the page as it was.)
     sections: [{ heading: '', text: '', rows: [ships, ...groups, ...[() => southLanding(s), () => southBare(s, v)].flatMap((f) => { try { const r = f(); return r ? [r] : []; } catch { return []; } })] }],
@@ -6434,9 +6480,10 @@ function southPage(s: Game): Page | null {
 function patiencePage(s: Game): Page | null {
   const v = s.human ? rousedView(s) : null;
   if (!v) return null;
-  const rest = v.lines.slice(1);
+  // (the headline is one line on the 3D page: once the count is over, its short form there and the whole sentence below)
+  const rest = v.over ? v.lines : v.lines.slice(1);
   return {
-    id: 'patience', title: v.title, headline: v.lines[0], note: '', top: [],
+    id: 'patience', title: v.title, headline: v.head, note: '', top: [],
     sections: rest.length || !v.over ? [{ heading: '', text: '', rows: [{ nat: v.nation, title: theName(s, v.nation).replace(/^the /, 'The '), lines: rest, tones: rest.map(() => ''), buttons: [], ...(v.over ? {} : { meter: Math.max(0, Math.min(1, v.at / 100)) }) }] }] : [],
   };
 }
