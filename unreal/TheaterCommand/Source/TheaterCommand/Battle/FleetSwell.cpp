@@ -365,11 +365,13 @@ namespace FleetSwell
 		Out.North.resize(Count);
 		Out.Up.resize(Count);
 		Out.Squeeze.resize(Count);
+		Out.Kept.resize(Count);
 		const bool bKeep = Before && Before->bMade && Before->Squeeze.size() == Count && T >= Before->T && T - Before->T < 5.0;
 		const float Gone = bKeep ? static_cast<float>(T - Before->T) : 0.0f;
-		// (a long wave's foam lasts some seven seconds, a chop's three, a ripple's under one) [EST]
-		const float Heal = B < 2 ? 0.085f : (B == 2 ? 0.20f : 0.9f);
+		// (a crest is thick and white for well under a second; the thin foam it leaves takes some seconds to go) [EST]
+		const float Heal = B < 2 ? 0.085f : (B == 2 ? 0.20f : 0.9f), HealKept = 0.02f;
 		const float* Was = bKeep ? Before->Squeeze.data() : nullptr;
+		const float* WasKept = bKeep ? Before->Kept.data() : nullptr;
 		float* const SlopeE = HRe; // (the waves are done with)
 		float* const SlopeN = HIm;
 		for (size_t I = 0; I < Count; ++I)
@@ -391,20 +393,18 @@ namespace FleetSwell
 			{
 				const float Eased = Was[I] + Heal * Gone * (1.0f + std::max(0.0f, 1.0f - Was[I]));
 				Out.Squeeze[I] = std::min(CRe[I], Eased);
+				const float EasedKept = WasKept[I] + HealKept * Gone * (1.0f + std::max(0.0f, 1.0f - WasKept[I]));
+				Out.Kept[I] = std::min(CRe[I], EasedKept);
 			}
 		}
 		else
 		{
 			std::memcpy(Out.Squeeze.data(), CRe, Count * sizeof(float));
+			std::memcpy(Out.Kept.data(), CRe, Count * sizeof(float));
 		}
 		// The smaller copies, each the mean of four.
-		const float* Whole6[7] = { Out.East.data(), Out.North.data(), Out.Up.data(), SlopeE, SlopeN, Out.Squeeze.data(), nullptr };
-		float* Held[6] = { ARe, AIm, BRe, BIm, CRe, CIm };
-		const float* Now[6];
-		for (int C = 0; C < 6; ++C)
-		{
-			Now[C] = Whole6[C];
-		}
+		const float* Now[7] = { Out.East.data(), Out.North.data(), Out.Up.data(), SlopeE, SlopeN, Out.Squeeze.data(), Out.Kept.data() };
+		float* Held[7] = { ARe, AIm, BRe, BIm, CRe, CIm, DRe };
 		size_t Put = 0;
 		for (int L = 0; L < Levels; ++L)
 		{
@@ -412,7 +412,7 @@ namespace FleetSwell
 			if (L > 0)
 			{
 				const int Wide = LevelSide(L - 1);
-				for (int C = 0; C < 6; ++C)
+				for (int C = 0; C < 7; ++C)
 				{
 					const float* From2 = Now[C];
 					float* To2 = Held[C];
@@ -440,7 +440,7 @@ namespace FleetSwell
 				Q[4 * I] = Half(Now[3][I]);
 				Q[4 * I + 1] = Half(Now[4][I]);
 				Q[4 * I + 2] = Half(Now[5][I]);
-				Q[4 * I + 3] = Half(Now[2][I]);
+				Q[4 * I + 3] = Half(Now[6][I]);
 			}
 			Put += Points;
 		}
@@ -486,39 +486,55 @@ namespace FleetSwell
 
 	void Field::MeasureFoam()
 	{
-		// The squeeze is measured on the sea itself, a dozen frames on so that the foam's memory is as it will be, and the
-		// gate laid where the share of the sea under it is the cover asked for.
+		// The squeezes are measured on the sea itself, once their memories are as they will be: big steps while the old foam
+		// gathers, then steps as fine as a crest is quick. The gates lie where the share of the sea under them is the cover
+		// asked for.
 		Covered = std::min(3.84e-6 * std::pow(Sky.Wind, 3.41) * Sky.Foam, 0.12);
 		Sheet Now[Bands], Next;
 		for (int B = 0; B < Bands; ++B)
 		{
-			for (int K = 0; K < 10; ++K)
+			double T = 0.0;
+			for (int K = 0; K < 40; ++K)
 			{
-				Make(B, 0.45 * K, K > 0 ? &Now[B] : nullptr, Next);
+				Make(B, T, K > 0 ? &Now[B] : nullptr, Next);
 				std::swap(Now[B], Next);
+				T += K < 25 ? 0.6 : 0.1;
 			}
 		}
 		Luck Deal(Sky.Seed ^ 0xF0A3ull);
-		std::vector<float> Squeezes(60000);
-		for (float& Out : Squeezes)
+		std::vector<float> Fresh(60000), Old(Fresh.size());
+		for (size_t I = 0; I < Fresh.size(); ++I)
 		{
 			const double X = Deal.Unit() * 40000.0, Y = Deal.Unit() * 40000.0;
-			double Sum = 1.0;
+			double Sum = 1.0, SumKept = 1.0;
 			for (int B = 0; B < Bands; ++B)
 			{
 				const int U = static_cast<int>(X / Long[B] * N) & (N - 1), V = static_cast<int>(Y / Long[B] * N) & (N - 1); // (any places will do)
-				Sum += FoamShare(B) * (Now[B].Squeeze[static_cast<size_t>(V * N + U)] - 1.0);
+				const size_t At = static_cast<size_t>(V * N + U);
+				Sum += FoamShare(B) * (Now[B].Squeeze[At] - 1.0);
+				SumKept += KeptShare(B) * (Now[B].Kept[At] - 1.0);
 			}
-			Out = static_cast<float>(Sum);
+			Fresh[I] = static_cast<float>(Sum);
+			Old[I] = static_cast<float>(SumKept);
 		}
-		FoamMid = 0.0;
-		for (const float One : Squeezes) { FoamMid += One / static_cast<double>(Squeezes.size()); }
-		std::sort(Squeezes.begin(), Squeezes.end());
-		auto Under = [&Squeezes](double Share) { return static_cast<double>(Squeezes[static_cast<size_t>(std::clamp(Share, 0.0, 0.999) * static_cast<double>(Squeezes.size()))]); };
-		// (foam first shows over some three times the cover asked for, thin, and lies whole over a third of it: about the
-		// cover asked for in all)
-		FoamStart = Under(3.2 * Covered);
-		FoamFull = std::min(Under(0.3 * Covered), FoamStart - 0.02);
+		// (Most, Least: the shares of the sea over which it first shows and lies whole)
+		auto Gate = [](std::vector<float>& Of, double Most, double Least, double& Start, double& Full, double& Middle)
+		{
+			Middle = 0.0;
+			for (const float One : Of)
+			{
+				Middle += One / static_cast<double>(Of.size());
+			}
+			std::sort(Of.begin(), Of.end());
+			auto Under = [&Of](double Share) { return static_cast<double>(Of[static_cast<size_t>(std::clamp(Share, 0.0, 0.999) * static_cast<double>(Of.size()))]); };
+			Start = Under(Most);
+			Full = std::min(Under(Least), Start - 0.02);
+		};
+		// (thin at first over some three times the cover asked for and whole over a third of it: about that cover in all. The
+		// old foam lies over several times as much, but never over more than a quarter of the sea: the shader draws it thin)
+		Gate(Fresh, 3.2 * Covered, 0.3 * Covered, FoamStart, FoamFull, FoamMid);
+		const double Lies = 9.0 * Covered / (1.0 + 30.0 * Covered);
+		Gate(Old, Lies, Lies / 15.0, KeptStart, KeptFull, KeptMid);
 	}
 
 	Fan FanFor(double Height, double Facing, double Pitch, double HalfWide, double HalfHigh, double Tallest)
