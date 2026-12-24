@@ -65,7 +65,7 @@ import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/dan
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
-import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietSentence, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
+import { QUIET_MOST, QUIET_REASONS, quietDear, quietFightsLine, quietLine, quietOrder, quietRowMark, quietRowSigns, quietRowsTold, quietSentence, quietTip, type QuietFights, type QuietRow, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
@@ -139,7 +139,7 @@ import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, boo
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
-import type { AirMission, Stance } from '../../../src/campaign/types';
+import type { AirMission, AirSide, SeaSide, Ships, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
 import { airAct, airPage, crewRollOn, setCrewRoll } from '../../../src/campaign/airpages';
 import type { FoughtAir } from '../../../src/campaign/airfought';
@@ -4829,9 +4829,11 @@ interface QuietMark {
   goals: string[]; aims: string[];
   /** (Release 2, aims.ts) His next aim, by what tells one aim from another: '' where none stood open. */
   aim: string;
+  /** His aircraft and his ships, and his towns that stood damaged or in ruins: what a raid or a sea fight's cost is measured against. */
+  planes: number; ships: number; hurt: number[]; ruined: number[];
 }
-/** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world. */
-interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[] }[] }
+/** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world, its raids and sea fights, and the rows of his list that came and did not stop it. */
+interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[]; fights: QuietFights | null; rows: string[] }[] }
 let quietRun: QuietRun | null = null;
 let quietMark: QuietMark | null = null;
 /** The rules' own card of the month just closed, and the month it was made in: its warnings, deliveries and research are read from it. */
@@ -4848,12 +4850,76 @@ function quietFront(s: Game, me: string): Map<number, string> {
   return out;
 }
 
+/** The chief's list for the run (quiet.ts), a directive's row with the kind of job it asks for: a chore and a town are weighed apart. */
+function quietRows(s: Game): QuietRow[] {
+  const kind = pictureGov(s)?.directive?.kind;
+  return todoRows(s).map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
+}
+
+/** His towns on the list of damaged towns (the list's own measure: the damage costs money), or only those in ruins. */
+const quietHurt = (s: Game, ruins: boolean): RepairLike[] => pictureDamaged(s).filter((t) => (ruins ? inRuins(t) : shown(t.lost) > 0));
+const quietSunk = (all: { sunk: Ships }[]): number => all.reduce((n, x) => n + x.sunk.ca + x.sunk.dd + x.sunk.ss, 0);
+
+/**
+ * (The campaign playtest of 24 December 2026, second look, fix 1: Britain's first six stops were "Enemy aircraft came
+ * over London" and "Your ships fought: North Sea".) The raids and sea fights that touched him since the hand-over,
+ * counted, and `why`, the reasons they stop a run: only where they cost more than a little (quiet.ts QUIET_LITTLE).
+ */
+function quietFights(s: Game, mark: QuietMark, me: string): { fights: QuietFights; why: string[] } {
+  const f: QuietFights = { raided: [], lostHome: 0, downHome: 0, flown: 0, lostOut: 0, downOut: 0, seas: [], shipsLost: 0, shipsSunk: 0, shelled: 0 };
+  const why: string[] = [];
+  const seat = s.nations[me].capital;
+  // The first capital ship of a side that went down, the player's own told before an enemy's: a line's end.
+  const great = (sides: SeaSide[]): string => {
+    const hit = [...sides].sort((a, b) => (b.nat === me ? 1 : 0) - (a.nat === me ? 1 : 0)).find((x) => x.sunk.bb + x.sunk.cv > 0);
+    if (!hit) return '';
+    const h = hit.hulls?.[0], cls = (h?.cls ?? (hit.sunk.bb ? 'bb' : 'cv')) === 'cv' ? 'aircraft carrier' : h?.type ?? 'battleship';
+    const n = hit.sunk.bb + hit.sunk.cv;
+    const whose = hit.nat === me ? 'your' : `the ${s.nations[hit.nat]?.adj ?? 'enemy'}`;
+    return n > 1 ? `${inWords(n)} of ${whose} capital ships went down` : `${whose} ${cls}${h?.name ? ` ${h.name}` : ''} went down`;
+  };
+  s.airReports.slice(mark.a).forEach((r, i) => {
+    const att = r.attNat === me || r.att.some((u) => u.nat === me);
+    if (!att && r.defNat !== me && !r.def.some((u) => u.nat === me)) return;
+    const lost = (side: AirSide[]): number => side.reduce((n, u) => n + u.lostFtr + u.lostBmr, 0);
+    const mine = lost((att ? r.att : r.def).filter((u) => u.nat === me)), theirs = lost(att ? r.def : r.att);
+    if (!att && r.defNat === me && r.region >= 0) {
+      f.raided.push(r.place); f.lostHome += mine; f.downHome += theirs;
+      if (r.region === seat && !s.airReports.slice(0, mark.a + i).some((x) => x.region === seat && x.defNat === me)) why.push(`Enemy aircraft raided ${r.place}, your capital, for the first time in this war.`);
+    } else { f.flown++; f.lostOut += mine; f.downOut += theirs; }
+    const ships = r.ships ?? [];
+    f.shipsLost += quietSunk(ships.filter((x) => x.nat === me)); f.shipsSunk += att ? quietSunk(ships) : 0;
+    const down = great(ships);
+    if (down) why.push(`${att ? 'Your' : 'Enemy'} aircraft struck ships ${s.seas[r.zone] ? seaWhere(s.seas[r.zone].name) : `at ${r.place}`}: ${down}.`);
+  });
+  // A town of his that a raid brought onto his list of damaged towns, or left in ruins.
+  const raids = s.airReports.slice(mark.a).filter((r) => r.city && r.attNat !== me).map((r) => r.city!.region);
+  if (raids.length) {
+    const ruin = quietHurt(s, true).find((t) => raids.includes(t.region) && !mark.ruined.includes(t.region));
+    const hurt = quietHurt(s, false).find((t) => raids.includes(t.region) && !mark.hurt.includes(t.region));
+    if (ruin) why.push(`Enemy aircraft have left ${ruin.town} in ruins.`);
+    else if (hurt) why.push(`Enemy aircraft have damaged ${hurt.town}: it pays less until it is repaired.`);
+  }
+  for (const r of s.seaReports.slice(mark.s)) {
+    const att = r.attNat === me || r.att.some((u) => u.nat === me);
+    if (!att && r.defNat !== me && !r.def.some((u) => u.nat === me)) continue;
+    f.seas.push(r.port ? `at ${r.port}` : seaWhere(r.zoneName));
+    f.shipsLost += quietSunk([...r.att, ...r.def].filter((u) => u.nat === me)); f.shipsSunk += quietSunk(att ? r.def : r.att);
+    const down = great([...r.att, ...r.def]);
+    if (down) why.push(`Your ships fought ${f.seas[f.seas.length - 1]}: ${down}.`);
+  }
+  f.shelled = (s.shoreReports ?? []).slice(mark.shore).filter((r) => r.nat === me).length;
+  if (quietDear('ships', f.shipsLost, mark.ships)) why.push(`Your navy lost ${inWords(f.shipsLost)} ships this month.`);
+  if (quietDear('aircraft', f.lostHome + f.lostOut, mark.planes)) why.push(`Your air force lost ${f.lostHome + f.lostOut} aircraft this month.`);
+  return { fights: f, why };
+}
+
 /** The mark of a hand-over, or null where nobody is at the controls. Taken only while a run is in hand. */
 function quietMarkOf(s: Game): QuietMark | null {
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me) return null;
   let rows: QuietRowMark[] = [];
-  try { rows = todoRows(s).map(quietRowMark); } catch { rows = []; }
+  try { rows = quietRows(s).map(quietRowMark); } catch { rows = []; }
   let offers = 0;
   try { offers = offersLook(s).count; } catch { offers = 0; }
   let front: number[] = [];
@@ -4863,6 +4929,9 @@ function quietMarkOf(s: Game): QuietMark | null {
     war: [...me.atWar], held: s.regions.filter((r) => r.ctrl === me.id).map((r) => r.id), front, rows, offers,
     goals: GOAL_KEYS.map((key) => goalState(s, key)), aims: GOAL_KEYS.map((key) => goalOf(s, me.id, key)?.title ?? ''),
     aim: aimView(s, me.id).key,
+    planes: s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0),
+    ships: s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0),
+    hurt: quietHurt(s, false).map((t) => t.region), ruined: quietHurt(s, true).map((t) => t.region),
   };
 }
 
@@ -4898,7 +4967,7 @@ function quietSigns(s: Game): QuietSign[] {
   const alarm = (homeAlarms(s, me.id) ?? []).find((a) => !!a.lines?.[0]);
   if (alarm) out.push({ key: 'danger', why: stop(alarm.lines[0]) });
   // The chief's list: a town besieged and a corps without supplies while they stand, the rest in the month it comes.
-  out.push(...quietRowSigns(todoRows(s), mark ? mark.rows : null, quietNames(s)));
+  out.push(...quietRowSigns(quietRows(s), mark ? mark.rows : null, quietNames(s)));
   if (!mark) return out;
   // Warnings addressed to him since the hand-over, each as the month's news words it.
   const warned = new Set<string>();
@@ -4945,16 +5014,14 @@ function quietSigns(s: Game): QuietSign[] {
   }
   const gained = s.regions.filter((r) => r.ctrl === me.id && !held.has(r.id));
   if (gained.length) out.push({ key: 'ground', why: gained.length === 1 ? `${gained[0].name} is now yours.` : `${upFirst(inWords(gained.length))} provinces are now yours: ${listNames(gained.slice(0, 3).map((r) => r.name))}${gained.length > 3 ? ' and more' : ''}.` });
-  // His forces fought since the hand-over: on land, at sea, in the air, or his coast under an enemy fleet's guns.
+  // His forces fought since the hand-over: on land, whatever it cost; in the air and at sea, where it cost more than a
+  // little (the playtest of 24 December 2026, second look, fix 1); or his coast came under an enemy fleet's guns.
   const has = (side: { nat: string }[]): boolean => side.some((u) => u.nat === me.id);
   const land = s.reports.slice(mark.r).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.attackers) || has(r.defenders));
   if (land) out.push({ key: 'battle', why: land.attNat === me.id ? `Your army attacked at ${land.regionName}.` : land.defNat === me.id ? `Your army was attacked at ${land.regionName}.` : `Your troops fought at ${land.regionName}.` });
-  const sea = s.seaReports.slice(mark.s).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.att) || has(r.def));
-  if (sea) out.push({ key: 'battle', why: `Your ships fought: ${sea.zoneName}.` });
-  const air = s.airReports.slice(mark.a).find((r) => r.attNat === me.id || r.defNat === me.id || has(r.att) || has(r.def));
-  if (air) out.push({ key: 'battle', why: air.attNat === me.id ? `Your aircraft flew against ${air.place}.` : `Enemy aircraft came over ${air.place}.` });
-  const shore = (s.shoreReports ?? []).slice(mark.shore).find((r) => r.nat === me.id || s.regions[r.region]?.ctrl === me.id);
-  if (shore) out.push({ key: 'battle', why: shore.nat === me.id ? `Your ships shelled ${shore.place}.` : `Enemy ships shelled ${shore.place}.` });
+  for (const why of quietFights(s, mark, me.id).why) out.push({ key: 'battle', why });
+  const shore = (s.shoreReports ?? []).slice(mark.shore).find((r) => r.nat !== me.id && s.regions[r.region]?.ctrl === me.id);
+  if (shore) out.push({ key: 'battle', why: `Enemy ships shelled ${shore.place}.` });
   // An enemy army he can see, on or beside his ground, in a province where none stood at the hand-over.
   const stood = new Set(mark.front);
   for (const [reg, nat] of quietFront(s, me.id)) {
@@ -5012,7 +5079,13 @@ function quietNote(month: number, card: MonthCard | null): void {
   if (!quietRun) return;
   quietRun.months++;
   const lines = card ? card.bands.filter((b) => b.kind === 'WAR' || b.kind === 'FALLEN' || b.kind === 'FREED').map((b) => b.text) : [];
-  quietRun.told.push({ month: turnToDate(month).label, lines });
+  // (What passed and did not stop the run, for the lines a stop shows: his raids and sea fights, and the small jobs.)
+  const s = game();
+  let fights: QuietFights | null = null, rows: string[] = [];
+  try {
+    if (quietMark && quietMark.turn === month && s.human) { fights = quietFights(s, quietMark, s.human).fights; rows = quietRowsTold(quietRows(s), quietMark.rows, quietNames(s)); }
+  } catch { /* the list stands without them */ }
+  quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows });
 }
 
 /** The short list under a run's line: what the months whose cards he did not see brought. The last month's card is the one he reads, whole. */
@@ -5032,10 +5105,17 @@ function quietMeanwhile(s: Game, run: QuietRun): string[] {
     const who = by.slice(0, 3).map(([nat, n]) => `${theName(s, nat)} took ${num(n)}`);
     out.push(all === 1 ? `Elsewhere one province changed hands: ${theName(s, by[0][0])} took it.` : `Elsewhere ${num(all)} provinces changed hands: ${listNames(who)}${by.length > 3 ? ', others the rest' : ''}.`);
   }
+  // His own raids and fights at sea, counted in one line, and the small jobs that came: none of them stopped the run. A
+  // job came as the month after opened, so it has that month's name.
+  const fought = quietFightsLine(unseen);
+  if (fought) out.push(fought);
+  const jobs = unseen.flatMap((m, i) => m.rows.map((t) => ({ at: i + 1, text: `${run.told[i + 1].month}: ${t}` }))).slice(0, 3);
   // The world's great news of those months, each with its month; what is over is counted, not lost (the Newsreel has it).
-  const news = unseen.flatMap((m) => m.lines.map((t) => `${m.month}: ${/[.!?]$/.test(t) ? t : `${t}.`}`));
-  out.push(...news.slice(0, 4));
-  if (news.length > 4) out.push(`And ${news.length - 4} more ${news.length - 4 === 1 ? 'line' : 'lines'} of the world's news.`);
+  const news = unseen.flatMap((m, i) => m.lines.map((t) => ({ at: i, text: `${m.month}: ${/[.!?]$/.test(t) ? t : `${t}.`}` })));
+  const most = Math.max(2, 4 - jobs.length - (fought ? 1 : 0)), over = news.length - most;
+  // (jobs and news in the order of their months)
+  out.push(...[...news.slice(0, most), ...jobs].map((x, i) => ({ x, i })).sort((a, b) => a.x.at - b.x.at || a.i - b.i).map((y) => y.x.text));
+  if (over > 0) out.push(`And ${over} more ${over === 1 ? 'line' : 'lines'} of the world's news.`);
   return out;
 }
 
