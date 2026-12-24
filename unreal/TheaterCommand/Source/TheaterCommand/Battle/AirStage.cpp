@@ -2589,10 +2589,6 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	}
 	if (Depth >= Ship.High + 25.0)
 	{
-		if (Ship.bOilOwed)
-		{
-			BurnOil(Ship, Now); // (under before she lay still: over the place she went)
-		}
 		Ship.bGone = true;
 		Ship.Hull->SetVisibility(false);
 		if (Ship.Fore)
