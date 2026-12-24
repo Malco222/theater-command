@@ -6,12 +6,17 @@
 //  2. America's own patience news, and its own troops lifted off a beach, reach its own month's card.
 //  3. A power at war with America's allies and at peace with America is said to be so, on its row and its war card;
 //     and a player whose staff runs his agents is not told to send one.
+//  5. The day-one briefing and the objectives page do not tell America to take Paris from France, and name the powers
+//     over the sea its objectives stand against.
+//  4. The corps and garrisons his army's dated rows give him are named in one line of news; a transfer of ships
+//     between his fleets is told in one line, not three.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
 import { setDesk } from '../src/campaign/depth';
 import { closeDiplomacy, monthlyDiplomacy } from '../src/campaign/diplomacy';
-import { atWar, bloc, createGame, evacuate, setWar } from '../src/campaign/game';
+import { atWar, bloc, createGame, evacuate, setWar, startPhase } from '../src/campaign/game';
+import { navalUpkeep } from '../src/campaign/navy';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { ROUSED, rousedAt, rousedOn, rousedView, setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -272,8 +277,9 @@ describe('3. a power at war with his allies and at peace with him', () => {
 
   it('a player whose staff runs his agents is not told to send one to Tokyo', () => {
     const g = apart();
-    const v = rivalStaff(g, 'JAP');
-    expect(v!.source).toBeNull();
+    const v = rivalStaff(g, 'JAP')!;
+    expect(v).not.toBeNull();
+    expect(v.source).toBeNull();
     {
       expect(v.line).toMatch(/^Where its main effort will fall is not known\. An agent reading its books in \S+ would learn it\.$/);
       setDesk(g, 'spies', true);
@@ -282,6 +288,72 @@ describe('3. a power at war with his allies and at peace with him', () => {
       expect(w.line).not.toMatch(/would learn it/);
       expect([w.source, w.label, w.says]).toEqual([v!.source, v!.label, v!.says]);
     }
-    expect(v).not.toBeNull();
+  });
+});
+
+describe('4. what comes and goes by the calendar is told', () => {
+  const SEPT_41 = 25, MAY_41 = 21;
+  const fleetsOf = (g: Game): string => JSON.stringify(g.fleets.filter((f) => f.nat === 'USA').map((f) => [f.name, f.ships]));
+  const armyOf = (g: Game): string => JSON.stringify(g.corps.filter((c) => c.nat === 'USA').map((c) => [c.name, c.reg, c.divs, Math.round(c.str * 1e4)]));
+
+  it('the twelve corps of September 1941 are one line of news for America\'s player, and the same corps form whoever plays', () => {
+    const mine = war('USA', SEPT_41), theirs = war('GER', SEPT_41);
+    const before = mine.corps.filter((c) => c.nat === 'USA').length;
+    startPhase(mine, 'USA');
+    startPhase(theirs, 'USA');
+    const came = mine.corps.filter((c) => c.nat === 'USA').length - before;
+    expect(came).toBeGreaterThanOrEqual(8);
+    const told = mine.headlines.filter((h) => /new formations? joins? your army/.test(h.text));
+    expect(told.length).toBe(1);
+    expect([told[0].kind, told[0].nat]).toEqual(['info', 'USA']);
+    expect(told[0].text).toMatch(new RegExp(`^${came} new formations join your army this month by the army's own schedule, at no cost to you: at .*Lingayen.* and [^,]+\\.$`));
+    expect(told[0].text).toMatch(/Manila/);
+    expect(told[0].text).not.toMatch(/undefined|NaN/);
+    // nobody else is told, and the same army stands either way
+    expect(said(theirs, /join your army|joins your army/)).toBe(0);
+    expect(armyOf(mine)).toBe(armyOf(theirs));
+    // a month with no dated row says nothing
+    const quiet = war('USA', 4);
+    startPhase(quiet, 'USA');
+    expect(said(quiet, /join your army|joins your army/)).toBe(0);
+  });
+
+  it('a single garrison is named with its place', () => {
+    const g = war('USA', 10);
+    const n = g.corps.length;
+    startPhase(g, 'USA');
+    if (g.corps.length === n + 1) expect(said(g, /^A new formation joins your army this month by the army's own schedule, at no cost to you: 4th Infantry Regiment (at|on) Anchorage\.$/)).toBe(1);
+    else expect(said(g, /new formations? joins? your army/)).toBe(g.corps.length > n ? 1 : 0);
+  });
+
+  it('the ships that leave the Pacific for the Atlantic in May 1941 are told once, and the same ships move', () => {
+    const g = war('USA', MAY_41);
+    const was = fleetsOf(g);
+    navalUpkeep(g, 'USA');
+    const lines = g.headlines.filter((h) => h.nat === 'USA' && /Idaho|Yorktown/.test(h.text)).map((h) => h.text);
+    expect(fleetsOf(g)).not.toBe(was);
+    expect(lines).toEqual(['The battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet.']);
+    expect(said(g, /leaves? for the Atlantic/)).toBe(0);
+  });
+});
+
+describe('5. the day-one briefing and the objectives page', () => {
+  it('Paris, which France holds, is no order to take it from a friend; and the powers over the sea are named', () => {
+    TC.load(base);
+    const b = TC.briefing() as { cards?: { title: string; text: string }[] };
+    const cards = b.cards ?? (b as unknown as { title: string; text: string }[]);
+    const goal = cards.find((c) => /^YOUR OBJECTIVE/.test(c.title))!;
+    expect(goal).toBeTruthy();
+    expect(goal.text).not.toMatch(/Begin with \S+, which France holds/);
+    if (/Paris/.test(goal.text)) expect(goal.text).toMatch(/It begins at Paris: France holds it and is no enemy of yours\. It counts for you the day France is your ally, and should an enemy take it, it is yours to win back\./);
+    const peace = cards.find((c) => c.title === 'AT PEACE')!;
+    expect(peace).toBeTruthy();
+    expect(peace.text).toMatch(/is the strongest power on your borders/);
+    expect(peace.text).toMatch(/Your objectives lie beyond them, against .*(Germany|Japan) \(\d+ divisions\)/);
+    expect(peace.text).not.toMatch(/against [^.]*France/);
+    const page = JSON.stringify(TC.page('goals'));
+    expect(page).not.toMatch(/In the hands of France: it must be yours or an ally's/);
+    if (/Paris/.test(page)) expect(page).toMatch(/Held by France, no enemy of yours: it counts the day France is your ally\./);
+    expect(JSON.stringify(cards)).not.toMatch(/undefined|NaN/);
   });
 });

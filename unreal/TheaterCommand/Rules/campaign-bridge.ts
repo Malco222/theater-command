@@ -7586,7 +7586,11 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
   const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
   switch (c.kind) {
-    case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.` : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
+    // (24 December 2026, from a war as America: Paris "in the hands of France: it must be yours or an ally's" read as an
+    // order to take it from a friend. A holder he is not at war with is said to be no enemy, with what makes it count.)
+    case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.`
+      : !atWar(s, me, r.ctrl) && s.nations[r.ctrl]?.alive ? `Held by ${theName(s, r.ctrl)}, no enemy of yours: it counts the day ${theName(s, r.ctrl)} is your ally.`
+      : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
     case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
     case 'all': {
       const lost = c.names ?? [];
@@ -7867,9 +7871,27 @@ function briefing() {
     const near = [...new Set(s.regions.filter((r) => r.ctrl === me.id).flatMap((r) => r.nb.map((n) => s.regions[n].ctrl)).filter((id) => id !== me.id && s.nations[id]?.alive))].sort((a, b) => fieldArmy(s, b) - fieldArmy(s, a));
     const big = near[0];
     const at = big ? s.regions.find((r) => r.ctrl === big && r.nb.some((n) => s.regions[n].ctrl === me.id))?.id ?? cap : cap;
+    // (24 December 2026, from a war as America: "Mexico is the strongest power on your borders, with 2 divisions" was all
+    // the card said of a country whose objectives lie over the sea. The powers that hold the places his open objectives
+    // name, or that they name to be beaten, are said too: not his own side's, and not the neighbours just named.)
+    const lean = TRACK.indexOf(me.align) - 3, leans = lean > 0 ? 'axis' : lean < 0 ? 'allies' : null;
+    const against = new Set<string>();
+    for (const key of GOAL_KEYS) {
+      const goal = goalOf(s, me.id, key);
+      if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
+      for (const c of goalChecks(s, me.id, goal)) {
+        if (c.done) continue;
+        const id = (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place].ctrl : c.kind === 'beaten' ? c.who ?? '' : '';
+        const N = s.nations[id];
+        if (!N || !N.alive || id === me.id || allied(s, me.id, id) || near.includes(id) || (leans !== null && bloc(N) === leans)) continue;
+        against.add(id);
+      }
+    }
+    const far = [...against].sort((a, b) => fieldArmy(s, b) - fieldArmy(s, a)).slice(0, 3);
+    const farLine = far.length ? ` Your objectives lie beyond them, against ${listOf(far.map((id) => `${theName(s, id)} (${count(fieldArmy(s, id), 'division', 'divisions')})`))}.` : '';
     cards.push({
       region: at, zoom: 0.4, turn: 14, title: 'AT PEACE',
-      text: `Nobody is at war with you.${big ? ` ${cap1(theName(s, big))} is the strongest power on your borders, with ${count(fieldArmy(s, big), 'division', 'divisions')}${near.length > 1 ? `; ${listOf(near.slice(1, 4).map((id) => theName(s, id)))} ${near.length === 2 ? 'is' : 'are'} your other neighbour${near.length === 2 ? '' : 's'}` : ''}.` : ''} The war will come to your borders or it will not: how you stand toward it is yours to decide.`,
+      text: `Nobody is at war with you.${big ? ` ${cap1(theName(s, big))} is the strongest power on your borders, with ${count(fieldArmy(s, big), 'division', 'divisions')}${near.length > 1 ? `; ${listOf(near.slice(1, 4).map((id) => theName(s, id)))} ${near.length === 2 ? 'is' : 'are'} your other neighbour${near.length === 2 ? '' : 's'}` : ''}.` : ''}${farLine} The war will come to your borders or it will not: how you stand toward it is yours to decide.`,
     });
   }
   // His friends.
@@ -7904,6 +7926,15 @@ function briefing() {
     // (Release 2: a goal of the smaller countries may ask for no ground at all. Then the first thing still open is named,
     // with the screen that deals with it, and the other goals are counted: they are on the same page.)
     const first = r ? null : (['league', 'trade', 'pact', 'div'] as GoalCheck['kind'][]).map((kind) => checks.find((c) => !c.done && c.kind === kind)).find(Boolean) ?? null;
+    // (24 December 2026, from a war as America: "Begin with Paris, which France holds" read as an order to take Paris
+    // from a friend. Where the holder is no enemy the card says so, and what makes the place count. Words only.)
+    const beginAt = (r: Region, kind: GoalCheck['kind']): string => {
+      const them = theName(s, r.ctrl);
+      return atWar(s, me.id, r.ctrl) || !s.nations[r.ctrl]?.alive ? ` Begin with ${r.name}, which ${them} holds.`
+        : kind === 'hold' ? ` It begins at ${r.name}: ${them} holds it and is no enemy of yours. It counts for you the day ${them} is your ally, and should an enemy take it, it is yours to win back.`
+        : allied(s, me.id, r.ctrl) ? ` It begins at ${r.name}: your ally ${them} keeps it, and it must be under your own flag.`
+        : ` It begins at ${r.name}: ${them} holds it, and you are at peace with ${them}. That war is yours to start, in DIPLOMACY.`;
+    };
     const beginWith = (c: GoalCheck): string => (c.kind === 'league' ? `Begin with ${theName(s, c.who ?? '')}: found ${LEAGUE.name} together in DIPLOMACY, under YOUR COUNTRY'S PATH.`
       : c.kind === 'trade' ? 'Begin with a buyer: the bids come on the trade card at your capital.'
       : c.kind === 'pact' ? 'Begin by choosing your friends: DIPLOMACY, under YOUR COUNTRY\'S PATH.'
@@ -7911,7 +7942,7 @@ function briefing() {
     const others = GOAL_KEYS.filter((k) => k !== key && goalState(s, k) === 'open' && !!goalOf(s, me.id, k)).length;
     cards.push({
       region: r ? r.id : cap, zoom: 0.4, turn: 6, title: `YOUR OBJECTIVE  \u00B7  ${goal.title.toUpperCase()}`,
-      text: `${goal.text}${r ? ` Begin with ${r.name}, which ${theName(s, r.ctrl)} holds.` : first ? ` ${beginWith(first)}` : ''} The O key shows how it stands at any time${first && others ? `, with your ${others === 1 ? 'other goal' : `${inWords(others)} other goals`}` : ''}.`,
+      text: `${goal.text}${r ? beginAt(r, next!.kind) : first ? ` ${beginWith(first)}` : ''} The O key shows how it stands at any time${first && others ? `, with your ${others === 1 ? 'other goal' : `${inWords(others)} other goals`}` : ''}.`,
     });
     break;
   }
