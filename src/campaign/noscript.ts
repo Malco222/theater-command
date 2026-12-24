@@ -27,7 +27,7 @@ interface Rules {
   fleet: Record<string, number>;
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number };
+  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
   goals: { least: number; perRoot: number; seas: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
@@ -86,8 +86,11 @@ export function mapStrength(g: Game, nat: string): number {
 /** True where a country and the enemies the other already has come near enough to that other's strength for a march on it. */
 export function matches(g: Game, nat: string, on: string): boolean {
   let own = mapStrength(g, nat);
+  const his = mapStrength(g, on);
+  // (However many enemies the other has, nobody a fraction of its size joins them for a province: an empire at war is no carcass.)
+  if (own < SANDBOX.claims.alone * his) return false;
   for (const e of g.nations[on].atWar) if (e !== nat && g.nations[e]?.alive) own += mapStrength(g, e);
-  return own >= SANDBOX.claims.peer * mapStrength(g, on);
+  return own >= SANDBOX.claims.peer * his;
 }
 /** The months a claimant must hold what it claims before the other signs it away. */
 export const treatyMonths = (g: Game, nat: string, on: string): number => (mapStrength(g, on) > SANDBOX.claims.strong * mapStrength(g, nat) ? SANDBOX.claims.stubborn : SANDBOX.claims.treaty);

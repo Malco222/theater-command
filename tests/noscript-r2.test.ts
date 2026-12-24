@@ -16,14 +16,17 @@ import setup from '../data/campaign/setup-1939.json';
 import { startBargains, whyNoBargain, rowsOf } from '../src/campaign/bargains';
 import { PRODUCTION, canBuildYet } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, landOf, openGoals } from '../src/campaign/goals';
-import { allied, createGame } from '../src/campaign/game';
-import { SANDBOX, claimsList, dealtClaims, homeWorks, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
+import { tiedPair } from '../src/campaign/far';
+import { allied, capitulate, createGame } from '../src/campaign/game';
+import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { renewClaims } from '../src/campaign/sandclaims';
 import { idleOrder, shareWants } from '../src/campaign/sandstaff';
 import { startOpen } from '../src/campaign/staff';
 import { monthsFor, techById } from '../src/campaign/tech';
 import { runTurnAI } from '../src/campaign/turn';
+import { winterMonth } from '../src/campaign/winter';
 import { peaceFooting } from '../src/campaign/world';
 import type { Game, ShipClass } from '../src/campaign/types';
 
@@ -196,11 +199,59 @@ describe('claims, trade and goals', () => {
   it('nobody marches on a country far beyond its strength alone, and the strong do not sign their ground away in a month', () => {
     const g = begin(5);
     g.nations.GER.atWar = [];
-    expect(matches(g, 'SUI', 'GER')).toBe(false);
+    expect(matches(g, 'POL', 'GER')).toBe(false);
     g.nations.GER.atWar = ['SOV'];
-    expect(matches(g, 'SUI', 'GER')).toBe(true);
+    expect(matches(g, 'POL', 'GER')).toBe(true);
+    // (However many enemies it has, a country a third of its size does not join them.)
+    expect(matches(g, 'SUI', 'GER')).toBe(false);
     expect(treatyMonths(g, 'SUI', 'GER')).toBe(SANDBOX.claims.stubborn);
     expect(treatyMonths(g, 'GER', 'SUI')).toBe(SANDBOX.claims.treaty);
+  }, 600000);
+
+  it('a claim that is settled, lost to somebody else or stale for a year gives way to another, and one that is being fought for does not', () => {
+    const g = begin(6), C = SANDBOX.claims, free = dealtClaims(g).filter((c) => !g.nations[c.nat].atWar.length);
+    expect(free.length).toBeGreaterThan(20);
+    for (const c of free) expect(c.wakes, c.id).toBeGreaterThanOrEqual(1 + C.first);
+    const before = JSON.stringify(dealtClaims(g));
+    renewClaims(g);
+    expect(JSON.stringify(dealtClaims(g))).toBe(before);
+    // (The ground of the first goes to somebody else, the second is settled by treaty, the third is being fought for.)
+    const [a, b, c] = free;
+    g.byName[a.ground[0]].ctrl = a.nat;
+    g.flags[`amb:go:${b.id}`] = 2; g.flags[`amb:done:${b.id}`] = 5;
+    g.flags[`amb:go:${c.id}`] = 2; g.nations[c.nat].atWar = [c.on]; g.nations[c.on].atWar = [c.nat];
+    g.turn = 6;
+    renewClaims(g);
+    for (const x of [a, b]) {
+      const now = dealtClaim(g, x.nat);
+      expect(now?.id, x.id).not.toBe(x.id);
+      if (now) expect(now.wakes, x.id).toBeGreaterThanOrEqual(6 + C.rest);
+    }
+    expect(dealtClaim(g, c.nat)?.id).toBe(c.id);
+    expect(g.flags[`amb:go:${b.id}`]).toBeUndefined();
+    // A year and more of peace without a moment: everyone still waiting looks elsewhere, and a save finds the same claims.
+    g.turn = 1 + C.first + C.wait + C.stale;
+    renewClaims(g);
+    const again = dealtClaims(g);
+    expect(again.filter((x) => free.some((y) => y.id === x.id && y.id !== c.id && !g.nations[y.nat].atWar.length))).toEqual([]);
+    for (const x of again) if (x.id !== c.id && !g.nations[x.nat].atWar.length) expect(matches(g, x.nat, x.on), x.id).toBe(true);
+    expect(dealtClaims(loadGame(saveGame(g))!).map((x) => x.id)).toEqual(again.map((x) => x.id));
+  }, 600000);
+
+  it('no Vichy, no pact over Poland, no client states and no peace of Moscow', () => {
+    const g = begin(7), plain = begin(7, 3, false);
+    expect(tiedPair(plain, 'MAN', 'JAP')).toBe(true);
+    expect(tiedPair(g, 'MAN', 'JAP')).toBe(false);
+    for (const [who, by] of [['FRA', 'ITA'], ['POL', 'GER']]) {
+      g.nations[who].atWar = [by]; g.nations[by].atWar = [who];
+      capitulate(g, who, by);
+      expect(g.nations[who].alive, who).toBe(false);
+    }
+    expect(g.nations.VIC?.alive ?? false).toBe(false);
+    expect(g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'SOV')).toEqual([]);
+    g.nations.SOV.atWar = ['FIN']; g.nations.FIN.atWar = ['SOV'];
+    winterMonth(g);
+    expect(g.flags['wnt:on']).toBeUndefined();
   }, 600000);
 
   it('a country at war buys no more from neutrals than its factories can work up', () => {

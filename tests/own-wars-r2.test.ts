@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import ownData from '../data/campaign/ownwars.json';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
 import { ANYTHING, dealtClaims, noScript } from '../src/campaign/noscript';
+import { dealClaim } from '../src/campaign/sandclaims';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
 import { FRIEND_OP, OWN, OWN_OP, acrossSea, behind, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -180,7 +181,9 @@ describe('the neighbour a staff marks', () => {
   });
 
   it('is likelier the one whose ground it claims', () => {
-    const g = sandbox(), c = dealtClaims(g).find((a) => a.nat === 'GER')!;
+    const g = sandbox();
+    dealClaim(g, 'GER', 0, 1);
+    const c = dealtClaims(g).find((a) => a.nat === 'GER')!;
     expect(grudgeOf(g, 'GER', c.on)).toBeGreaterThanOrEqual(OWN.mark.claim);
     const least = Math.min(...Object.keys(g.nations).filter((x) => x !== 'GER' && x !== c.on).map((x) => grudgeOf(g, 'GER', x)));
     expect(least).toBeLessThan(0.2);

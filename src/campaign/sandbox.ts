@@ -166,7 +166,7 @@ function clearSides(g: Game): void {
     n.home = Math.round((2 * scriptDraw(g, 'lean', id) - 1) * lean);
     n.opinion = n.home;
   }
-  for (const k of Object.keys(g.flags)) if (/^(war|sneak|shock|st:on|st:gain|tie):/.test(k)) delete g.flags[k];
+  for (const k of Object.keys(g.flags)) if (/^(war|sneak|shock|st:on|st:gain|tie|tied|duty):/.test(k)) delete g.flags[k];
   // (The leanings are dealt here, so the month that deals them at this stop has nothing left to do: claims.ts dealMonth.)
   g.flags['hist:dealt'] = 1;
   g.headlines.length = 0;
