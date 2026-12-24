@@ -3955,3 +3955,13 @@ with what they send (nothing of it is in any recording today, so every golden st
    With it: air_hull_test's own-side check (K11) had laid a number's place at twice its size (a number's radius is its whole
    height), and keeps the old place too, for the ledge beside it. `shot.py` draws a number in the type's own ink.
    Look for: a black number on a grey Zero's fin, both sides, whole; white on a green one.
+135. **Paint laid straight in** (release 2, 24 December 2026; `Battle/AirHullPack.h`, one line in `AirHull.cpp`: no row, no asset).
+   A marking was set down at the skin nearest to each of its points. Beside a raised rib that is the rib's edge, so a line of
+   skin about a centimetre wide stayed bare along each: a Wellington's number was crossed by a dozen of them (1,794 of 1,948
+   square centimetres laid; now 1,946). Each point now goes straight in from where the marking stands off her (`Straight`),
+   and the nearest skin still says which side of her it is on. One way for each whole coat (`WaysOf`): with each triangle's own,
+   two neighbours set their shared edge down in two places and a hairline of the coat below showed along a star's spokes.
+   `CoatsUnder` is as it was, its search for the coats made a function of its own (`CoatsOf`).
+   Tests: air_hull_test K11 now asks 98.5 in a hundred of every marking on its own side (it was 93; the least is 99.0), and
+   the new B-17's star has no point of a wrong coat.
+   Look for: a Wellington's number and roundel from the side, close: whole, with no fine slanting lines through them.

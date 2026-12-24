@@ -322,6 +322,7 @@ namespace
 				}
 			}
 		}
+		WaysOf(All);
 		return All;
 	}
 
@@ -1463,9 +1464,8 @@ int main(int Argc, char** Argv)
 					At.back().Tag = "the number's old place";
 				}
 				OwnSideAlone(Json, Its, On, At, Kept, Ghost, Where);
-				// (laid flat on her curve, a slab lifted off it comes out up to a twentieth smaller; a Wellington's a little more,
-				// which leaves a line bare beside each of her ribs)
-				Check(Kept > 0.93 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
+				// (laid at her nearest skin, not straight in, a Wellington's number kept 93.8: a line stayed bare beside each rib)
+				Check(Kept > 0.985 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
 			}
 			// (one scheme of each pattern: the rest differ in colour alone)
 			const AirUnitColours::Found Places = AirUnitColours::Find(Json);
