@@ -131,6 +131,12 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanPuffs(
+		TEXT("tc.Speed.LeanPuffs"), 0,
+		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanTracks(
+		TEXT("tc.Speed.LeanTracks"), 0,
+		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -799,6 +805,16 @@ namespace TheaterSpeed
 	bool BareParts()
 	{
 		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool LeanPuffs()
+	{
+		return CVarLeanPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool LeanTracks()
+	{
+		return CVarLeanTracks.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightMesh()

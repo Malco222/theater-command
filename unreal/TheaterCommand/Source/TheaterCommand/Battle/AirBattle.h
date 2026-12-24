@@ -1253,6 +1253,8 @@ private:
 	void LayDeckShade();
 	/** The picture that light function reads, of a shade. */
 	static UTexture2D* DeckShadePicture(const AirSky::DeckShade& Shade);
+	/** The dark film look (the row "flyFilmLook", Battle/AirFilmLook.h) over the battles' own grade on the eye's lens. */
+	void FilmLook(struct FPostProcessSettings& Lens) const;
 	/** The home field under the opening's take-off (the row "flyHomeField", AirBattleHome.cpp): the sun let through the
 	 * deck to it as the flyover begins; each frame its painting asked for, its pieces laid out of sight, shown with the
 	 * shot and taken away after the glide (HomeStep); its other fighters given to Draw (HomeDrawn). */
@@ -1262,6 +1264,8 @@ private:
 	bool HomeLay(int32 Piece);
 	void HomeGone();
 	double HomeInto() const;
+	/** It is being painted or laid: the target's shot waits for it a while (AirDesk::Flyover::Clock). */
+	bool HomeMaking() const { return !bHomeDone && HomeMade.IsValid() && (HomePainting.IsValid() || HomeLaid >= 0); }
 	void HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) const;
 	void HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const;
 	/** The deck carried on past the drawn tiles to the horizon as one smooth sheet (the art director, 22:37Z: the far

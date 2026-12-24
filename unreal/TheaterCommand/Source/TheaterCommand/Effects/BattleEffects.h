@@ -17,6 +17,8 @@ class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 class USceneComponent;
+class UTheaterPuffMesh;
+struct FTheaterPuffFrame;
 
 /** The camera's jolt from hits close by, for the caller to add to its own camera if it wants it: it is never moved
  * here. Offset is in world units. A setting turns it off (FBattleEffects::bShake). */
@@ -443,7 +445,7 @@ private:
 	FBattleFxRecipe Book;
 	TArray<FString> Over; // (LayOver's files, by name in Content/Effects)
 	TheaterFx::Battle Core;
-	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+	TWeakObjectPtr<UTheaterPuffMesh> Mesh;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Ink;
 	bool bOwnPuffs = false; // (M_BattlePuffs found at Begin: only it marks the kit's pixels for SetFireSpread)
 	TWeakObjectPtr<UMaterialInstanceDynamic> SpreadInk; // (M_FireSpread as last put in a lens, so it is taken out again)
@@ -498,6 +500,18 @@ private:
 	double DrawNow = 0.0, DrawDay = 1.0;
 	FVector DrawEye = FVector::ZeroVector;
 	TArray<TUniqueFunction<void()>> Held;
+	// (tc.Speed.LeanPuffs: the frame the kit's puffs are written into right after its Draw, on the same thread, and the
+	// mesh takes whole. None: they go through the mesh's sections, as before. While the frames come so, the sections and
+	// what is told of them above stand as they were last left; the rest here is theirs for the frames: how many held
+	// puffs at the last one, and where each that held none was folded, for the mesh's bounds are to be the same)
+	using FPuffFrameRef = TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe>;
+	FPuffFrameRef DrawFrame;
+	int32 LeanUsed = 0;
+	TArray<FVector> LeanFolds;
+	FVector LeanFoldedAt = FVector::ZeroVector;
+	FPuffFrameRef LeanFrame() const; // (one to write into, or none: the switch is off)
+	void FillFrame(FTheaterPuffFrame& Frame, int32 Drawn, bool bFilm) const; // (after the kit's Draw, on its thread. bFilm: its pictures too)
+	void LayLean(const FVector& FirstAt, int32 Drawn, const FPuffFrameRef& Frame);
 
 	struct FTestShot
 	{
@@ -523,7 +537,8 @@ private:
 	/** Before the kit's Draw, on this thread: the test barrage, the jolt, the view and the day. False: nothing to draw. */
 	bool Ahead(double Now, const FVector& Eye, const FRotator& Facing, float FieldOfViewDegrees, int32 ViewWidth, const FLinearColor& HourLight, int32 ViewHeight, FBattleJolt& Jolt, TheaterFx::Battle::View& Sight, double& Day);
 	/** After it, on this thread: the puffs it laid into the mesh, the room log and the lamps. */
-	void Lay(double Now, const FVector& Eye, int32 Drawn, double Day);
+	void Lay(double Now, const FVector& Eye, int32 Drawn, double Day, const FPuffFrameRef& Frame);
+	void LayRest(double Now, int32 Drawn, double Day); // (the room log and the lamps)
 	/** A call on the kit: done now, or held while the kit draws on its worker. bWhenReady: only once Begin has made it. */
 	template <typename FWork>
 	void Do(FWork&& Work, bool bWhenReady = true);
