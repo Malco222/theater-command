@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9510d68a1 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3471c2d60 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39287,6 +39287,7 @@
       claimNow: "It fights the war in full now and can reach {places}.",
       claimNowBare: "It fights the war in full now.",
       rivalGoes: "Once it has taken more of yours it no longer signs for {places} alone.",
+      reachNear: "{near}, the nearest to {ground}, and {places}",
       claimOffered: "{Name} has offered you peace. The offer stands while it holds {places}.",
       rivalOffered: "{Name} has offered you peace. The offer stands while it holds {places} and nothing more of yours.",
       tiredOffered: "{Name} has offered you peace. The offer stands while it holds no ground of yours.",
@@ -39303,7 +39304,7 @@
       lapseMore: "it has taken {more} as well, and no longer signs for {places} alone",
       lapseTired: "it holds ground of yours again",
       pageNoteClaim: "A neighbour that marched on you for a province it claims will sign sooner: for that province alone as soon as it holds it, giving back the rest, and for no ground at all once its war is {tired} months old and it holds nothing of yours. While it fights you alone and you hold no ground of its own, its army attacks nothing but that province, and stands for {stand} months once it has it.",
-      pageNoteRival: "A great power that demanded ground of yours signs the same way, with two differences. One that came by sea signs for no ground once its war is {tired} months old and it holds nothing of yours. And once it holds more of yours than it demanded, it no longer signs for that ground alone: the war then ends as any other does.",
+      pageNoteRival: "A great power that demanded ground of yours signs the same way, with two differences. One that came by sea signs for no ground once its war is {tired} months old and it holds nothing of yours. And once it holds more of yours than it demanded, it no longer signs for that ground alone, nor stops for it again: the war then ends as any other does.",
       offer: "{Name} offers you peace: each side keeps the ground it holds. It can no longer come at you by sea or by land, and it has lost more ground than it has taken. The offer stands while that is so. Open PEACE TALKS to accept it.",
       lapseHead: "{Name} withdraws its offer",
       lapse: "{Name} withdraws its offer of peace: {why}.",
@@ -39837,6 +39838,7 @@
   var tKey = (a, b) => a < b ? `parley:truce:${a}:${b}` : `parley:truce:${b}:${a}`;
   var hKey = (x, y) => `parley:held:${x}:${y}`;
   var wKey = (x, y) => `parley:why:${x}:${y}`;
+  var fKey = (x, y) => `parley:full:${x}:${y}`;
   var kinds = ["claim", "tired"];
   function claimWar(g2, x, y) {
     if (!noScript(g2)) return null;
@@ -39846,6 +39848,10 @@
   }
   var rivalWar = (g2, y) => rivalOn(g2) && !!g2.flags[claimKeys(y).rival];
   var beyond = (g2, x, y, claimed) => g2.regions.filter((r) => r.owner === x && r.ctrl === y && !claimed.includes(r));
+  function markFull(g2, x, y) {
+    const c = claimWar(g2, x, y);
+    if (c && rivalWar(g2, y) && g2.flags[fKey(x, y)] === void 0 && beyond(g2, x, y, c.ground).length) g2.flags[fKey(x, y)] = g2.turn;
+  }
   function settleOf(g2, x, y) {
     const c = claimWar(g2, x, y);
     if (!c) return null;
@@ -39859,6 +39865,7 @@
     if (!me || !parleyOn(g2) || !covered(g2, me.id, y)) return null;
     const c = claimWar(g2, me.id, y);
     if (!c || !c.ground.length || (g2.flags[hKey(me.id, y)] ?? 0) >= PARLEY.sand.stand) return null;
+    if (g2.flags[fKey(me.id, y)] !== void 0) return null;
     if (g2.nations[y].atWar.some((e) => e !== me.id) || g2.regions.some((r) => r.owner === y && r.ctrl === me.id)) return null;
     return c.ground.filter((r) => r.ctrl !== y).map((r) => r.name);
   }
@@ -39894,13 +39901,31 @@
     }
     return [...out];
   }
+  function reachNamed(g2, y, reach3, ground) {
+    const S5 = PARLEY.says, held4 = ground.filter((r) => r.ctrl === y);
+    if (!held4.length || reach3.length < 2) return places(reach3);
+    const d = new Int16Array(g2.seas.length).fill(-1), q = [];
+    for (const r of held4) for (const z of r.seas) if (d[z] < 0) {
+      d[z] = 1;
+      q.push(z);
+    }
+    for (let i = 0; i < q.length; i++) for (const j of g2.seas[q[i]].adj) if (d[j] < 0) {
+      d[j] = d[q[i]] + 1;
+      q.push(j);
+    }
+    const far2 = (r) => held4.some((h) => h.nb.includes(r.id)) ? 0 : r.seas.reduce((m, z) => d[z] > 0 && d[z] < m ? d[z] : m, 9999);
+    const near2 = [...reach3].sort((a, b) => far2(a) - far2(b) || b.vp - a.vp || (a.name < b.name ? -1 : 1))[0];
+    if (far2(near2) >= 9999) return places(reach3);
+    return fill3(S5.reachNear, { near: near2.name, ground: places(held4), places: places(reach3.filter((r) => r !== near2)) });
+  }
   function standWords(g2, x, y) {
     const S5 = PARLEY.says, left = standLeft(g2, x, y);
     if (left === null) return "";
     if (left > 0) return left === 1 ? S5.claimStandNext : fill3(S5.claimStandMore, { n: left });
-    const reach3 = standReach(g2, x, y), c = claimWar(g2, x, y);
-    const then = left === 0 ? reach3.length ? fill3(S5.claimThen, { places: places(reach3) }) : S5.claimThenBare : reach3.length ? fill3(S5.claimNow, { places: places(reach3) }) : S5.claimNowBare;
-    const goes2 = c && rivalWar(g2, y) ? ` ${fill3(S5.rivalGoes, { places: places(c.ground) })}` : "";
+    const reach3 = standReach(g2, x, y), c = claimWar(g2, x, y), rival3 = !!c && rivalWar(g2, y);
+    const where2 = rival3 ? reachNamed(g2, y, reach3, c.ground) : places(reach3);
+    const then = left === 0 ? reach3.length ? fill3(S5.claimThen, { places: where2 }) : S5.claimThenBare : reach3.length ? fill3(S5.claimNow, { places: where2 }) : S5.claimNowBare;
+    const goes2 = rival3 ? ` ${fill3(S5.rivalGoes, { places: places(c.ground) })}` : "";
     return `${left === 0 ? S5.claimStand : S5.claimStandOver} ${then}${goes2}`;
   }
   function lapseClaimWhy(g2, x, y) {
@@ -39955,7 +39980,7 @@
     truceMonth(g2);
     const foes = me ? parleyFoes(g2) : [];
     for (const k of Object.keys(g2.flags)) {
-      if (!k.startsWith("parley:n:") && !k.startsWith("parley:offer:") && !k.startsWith("parley:base:") && !k.startsWith("parley:held:") && !k.startsWith("parley:why:")) continue;
+      if (!k.startsWith("parley:n:") && !k.startsWith("parley:offer:") && !k.startsWith("parley:base:") && !k.startsWith("parley:held:") && !k.startsWith("parley:why:") && !k.startsWith("parley:full:")) continue;
       const [, , x, y] = k.split(":");
       if (!me || x !== me.id || !foes.includes(y)) delete g2.flags[k];
     }
@@ -39968,6 +39993,7 @@
       const c = claimWar(g2, me.id, y);
       if (c && c.ground.length && c.ground.every((r) => r.ctrl === y)) g2.flags[hKey(me.id, y)] = (g2.flags[hKey(me.id, y)] ?? 0) + 1;
       else delete g2.flags[hKey(me.id, y)];
+      markFull(g2, me.id, y);
       const settle2 = settleOf(g2, me.id, y), due = read3.all && (g2.flags[nKey(me.id, y)] ?? 0) >= parleyNeed(g2);
       const offered = g2.flags[oKey(me.id, y)] !== void 0, was = kinds[(g2.flags[wKey(me.id, y)] ?? 0) - 1];
       if (offered && !read3.all && !settle2) {
@@ -39991,6 +40017,7 @@
     if (!g2.human || g2.flags.parley !== 1 || g2.flags[claimKeys(y).at] === void 0) return;
     const me = player(g2);
     if (!me || !parleyOn(g2) || !covered(g2, me.id, y)) return;
+    markFull(g2, me.id, y);
     if (g2.flags[oKey(me.id, y)] !== void 0) {
       const c = claimWar(g2, me.id, y);
       if (!c || !rivalWar(g2, y) || kinds[(g2.flags[wKey(me.id, y)] ?? 0) - 1] !== "claim" || !c.ground.every((r) => r.ctrl === y) || !beyond(g2, me.id, y, c.ground).length) return;
@@ -40058,6 +40085,7 @@
     delete g2.flags[oKey(x, y)];
     delete g2.flags[hKey(x, y)];
     delete g2.flags[wKey(x, y)];
+    delete g2.flags[fKey(x, y)];
     if (settle2) g2.flags[`amb:done:${settle2.id}`] = g2.turn;
     const R3 = ROUSED;
     if (rousedOn(g2) && [x, y].includes(R3.nation) && [x, y].includes(PARLEY.power)) {
