@@ -778,6 +778,13 @@ struct FFaceOff
 	FText Prize; // what taking the place is worth
 	FText Mass; // where more corps stand in reach than were picked: what sending everyone would come to
 	TArray<int32> MassIds; // ...and the corps that would go
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026) What the attack would leave empty behind it,
+	// in the rules' words: the warning, its tone, the guard or why there is none, the button's words, and who would then go.
+	FText Empties;
+	bool bEmptiesRed = false;
+	FText EmptiesGuard;
+	FText EmptiesLabel;
+	TArray<int32> GuardIds;
 	FText Opened; // (Version 63) the staff has brought in more than were picked: said in a sentence
 	bool bWidened = false; // more corps go in than the player picked: one button goes back to his pick
 	FText Cost; // what the fight is likely to cost each side in men, if it carries and if it is thrown back
@@ -2063,6 +2070,8 @@ public:
 	void ConfirmMarch(bool bAssault);
 	/** On the attack card: pick every corps that can reach the place, and show the attack again as it would then be. */
 	void SendEveryone();
+	/** (Release 2, leftempty.ts) On the attack card: the guard the rules name stays where it is, and the attack is shown again without it. */
+	void LeaveGuard();
 	/** (Version 63) Back to the corps that were in hand when the attack was ordered, where the staff brought in more. */
 	void SendOnlyPicked();
 	/** (Version 64) One corps feels out the line before the attack: the card is read again with what it found. */

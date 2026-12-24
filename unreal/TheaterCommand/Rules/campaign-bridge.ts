@@ -107,11 +107,12 @@ import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
 import { seatLeftOpen, type SeatOpen } from '../../../src/campaign/seat';
+import { guardFor, leftEmpty, type LeftEmpty } from '../../../src/campaign/leftempty';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
-import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
+import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow, sightOf } from '../../../src/campaign/intel';
 import { GRADE_PIPS, LIES, anyonesGuess, bandWords, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { paperCost, paperName, papersFor, papersOn, patrolTip, patrolsOn, patrolsOut, pressOf, pressWords, prisonersOn, readPaper, readsPaper, sendPatrol, setPapersRule, setPatrolsRule, setPrisonersRule, whyNoPaper, whyNoPatrol } from '../../../src/campaign/spychecks';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
@@ -3821,6 +3822,75 @@ function costLines(look: Look | null): string[] {
 }
 
 /**
+ * (Release 2, leftempty.ts; the campaign playtest's find of 24 December 2026: the card for Flanders read "about 90%",
+ * the attack emptied Antwerp with seven Allied corps beside it, and 145,218 men were lost the same month with no
+ * road behind them.) What the attack on the card would leave empty: a sentence for each province, the worst first
+ * and two at most, what its loss would do to the troops in the ground won, and the guard that could stay.
+ *   red    a province whose loss leaves them no road back (the card draws the row in red; amber otherwise);
+ *   text   the sentences, for the card to show above its order;
+ *   label  the words of the button that leaves the guard, with `ids` the corps to open the card with instead
+ *          (everyone on it but the guard); both empty where there is no guard to offer, and `guard` says why;
+ *   guard  who would stay, or why nobody can.
+ * Null where the attack empties nothing an enemy he can see stands beside. It reads the map only.
+ */
+function emptiesWords(s: Game, p: LeftEmpty): string {
+  const name = s.regions[p.region].name, lines = `takes the last of your army from the lines round ${townIn(s, p.region)?.name ?? name}`;
+  if (p.siege && !p.foes) return `${lines}: the siege is raised, and that ground is the garrison's again.`;
+  const stand = `${p.atLeast ? 'at least ' : ''}${p.foes === 1 ? 'one enemy corps stands' : `${p.foes} enemy corps stand`} beside it, at ${listNames(p.from.map((j) => s.regions[j].name))}`;
+  const told = !p.reported ? '' : p.reported === p.foes ? (p.foes === 1 ? ', by a report nobody has confirmed' : ', all by reports nobody has confirmed') : `, ${p.reported} of them by reports nobody has confirmed`;
+  // (Somebody stays, and is outweighed: said by name where it is one corps, so he knows which.)
+  if (p.stay.length) return `leaves ${p.siege ? `the lines round ${townIn(s, p.region)?.name ?? name}` : name} to ${p.stay.length === 1 ? `${glanceName(s, p.stay[0])} alone` : `${p.stay.length} corps`}: ${stand}${told}, and ${p.foes === 1 ? 'outweighs' : 'outweigh'} ${p.stay.length === 1 ? 'it' : 'them'}.`;
+  return p.siege ? `${lines}: the siege is raised, and ${stand}${told}.` : `empties ${name}${p.garrison ? ' but for the garrison in its town' : ''}: ${stand}${told}.`;
+}
+function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | undefined, to: number): { red: boolean; text: string; label: string; guard: string; ids: number[] } | null {
+  const me = s.human;
+  if (!me || !corps.length) return null;
+  const target = s.regions[to], seen = sightOf(s, me);
+  const all = leftEmpty(s, me, corps, target, seen);
+  if (!all.places.length) return null;
+  const shown = all.places.slice(0, 2), more = all.places.length - shown.length;
+  const names = shown.map((p) => s.regions[p.region].name);
+  // (Said of a win: an attack that is held moves nobody, and the province is as it was.)
+  const lines = shown.map((p, i) => `${i ? 'It also' : 'If this attack wins, it'} ${emptiesWords(s, p)}`);
+  if (more > 0) lines.push(`${more === 1 ? 'One more province' : `${more} more provinces`} would be left the same way.`);
+  // What losing it would do: said once, of the worst, or of them together where only together they close the road.
+  const worstOf = all.places[0], left = worstOf.strands;
+  const red = worstOf.cut || !!left || all.cutTogether;
+  const leftWords = left ? `your ${left.corps === 1 ? 'corps' : `${left.corps} corps`} at ${s.regions[left.region].name}` : '';
+  // (Round a town he has not taken it is the ground that is lost, not the town, which was never his.)
+  const lost = worstOf.siege ? 'With that ground lost' : `If ${names[0]} then falls`;
+  const lines0 = worstOf.siege ? `the lines round ${townIn(s, worstOf.region)?.name ?? names[0]}` : names[0];
+  if (worstOf.cut) lines.push(`${lost}, the troops that take ${target.name}${left ? ` and ${leftWords}` : ''} have no road back.`);
+  else if (left) lines.push(`${lost}, ${leftWords} ${left.corps === 1 ? 'has' : 'have'} no road back.`);
+  else if (all.cutTogether) lines.push(`If ${all.places.length === 2 ? 'both then fall' : 'they all then fall'}, the troops that take ${target.name} have no road back.`);
+  // The guard: everyone on the card but the corps that stay, as the card's own front then sends them in.
+  const onCard = corpsById(s, cardIds);
+  const plan = guardFor(s, me, corps, target, lead, (stay) => attackers(s, onCard.filter((c) => !stay.has(c)).map((c) => c.id), to), seen);
+  const staying = plan?.go.length ? plan.posts.filter((q) => q.stay.length) : [];
+  if (plan && staying.length) {
+    // Who stays, a sentence a province: to keep a siege nobody stands beside, or as many as the enemy beside it does not outweigh.
+    const said = staying.map((q) => {
+      const place = all.places.find((p) => p.region === q.region);
+      return `${listNames(q.stay.map((c) => glanceName(s, c)))} would stay at ${s.regions[q.region].name}${place?.siege && !place.foes ? ' to keep the siege' : ', enough not to be outweighed by the enemy beside it'}.`;
+    });
+    const none = plan.posts.filter((q) => !q.stay.length).map((q) => s.regions[q.region].name);
+    const kept = new Set(staying.flatMap((q) => q.stay.map((c) => c.id)));
+    return {
+      red, text: lines.join(' '),
+      label: staying.length === 1 ? `LEAVE A GUARD AT ${s.regions[staying[0].region].name.toUpperCase()}` : 'LEAVE GUARDS BEHIND',
+      guard: `${said.join(' ')} The card then shows the attack without ${kept.size === 1 ? 'it' : 'them'}.${none.length ? ` No guard you could leave would hold ${listNames(none)}.` : ''}`,
+      ids: cardIds.filter((id) => !kept.has(id)),
+    };
+  }
+  // No guard to offer, and why: outweighed whatever stays, or it would take the whole attack.
+  const worst = plan?.posts.find((q) => q.region === all.places[0].region);
+  const why = worst?.short ? `No guard you could leave would hold ${lines0}: the enemy beside ${worstOf.siege ? 'them' : 'it'} outweighs everything you have there together.`
+    : all.places[0].siege && !all.places[0].foes ? `Keeping the siege would leave you nothing to attack ${target.name} with.`
+      : `Holding ${names[0]} would leave you nothing to attack ${target.name} with.`;
+  return { red, text: lines.join(' '), label: '', guard: why, ids: [] };
+}
+
+/**
  * (Version 61) Everyone the roads will carry, where more stand in reach than were picked: what the attack could
  * be, said in a sentence, with the corps to pick to make it so.
  */
@@ -3978,6 +4048,8 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     // (Release 2, the intelligence report) ...and both chances, where they turn on a report nobody has checked
     chanceWords: look ? chanceWords(look) : '', oddsSaid: oddsSaid(look, s.regions[to].name), cost: costLines(look), ids, opened, pickedIds,
     tone: look ? verdictOf(look).tone : '', verdict: look ? verdictOf(look).word : '',
+    // (Release 2, leftempty.ts; the playtest of 24 December 2026) what this attack would leave empty behind it, and the guard that could stay
+    empties: glance ? null : (() => { try { return emptiesRow(s, corps, ids, (pickedIds.length ? pickedIds : ids)[0], to); } catch { return null; } })(),
     // (Version 64) soften the line first: a probe by one corps, or the bombers on its fieldworks
     soften: glance ? null : softenRow(s, corps, to),
     // (Release 2, stormwait.ts) or wait for the month a storm grounds the enemy's aircraft

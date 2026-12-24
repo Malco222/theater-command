@@ -8699,6 +8699,39 @@ namespace
 										]
 									]
 
+									// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: the card for Flanders read "about 90%"
+									// and said nothing of Antwerp, emptied for it and lost the same month with 145,218 men.) What this attack
+									// would leave empty behind it, in the rules' words: red where a road would close behind an army, amber
+									// otherwise; under it who could stay, or why nobody can; and the rules' own button, there only where
+									// they name a guard. Nothing is drawn where the rules send no row.
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(40.0f, 12.0f, 40.0f, 0.0f)
+									[
+										SNew(SVerticalBox)
+										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && !F->Empties.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).AutoWrapText(true).Justification(ETextJustify::Center)
+											.ColorAndOpacity_Lambda([Face]() { const FFaceOff* F = Face(); return FSlateColor(F && F->bEmptiesRed ? Alarm : McAmber); })
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->Empties : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 6.0f, 0.0f, 0.0f)
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Center)
+											.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesGuard : FText::GetEmpty(); })
+										]
+										+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 8.0f, 0.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(18.0f, 7.0f)).IsFocusable(false)
+											.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && F->GuardIds.Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("Leaves the guard the staff names where it stands, and shows the attack again without it.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->LeaveGuard(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(BrightBrass)
+												.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->EmptiesLabel : FText::GetEmpty(); })
+											]
+										]
+									]
+
 									// (Version 64) Soften the line first: a probe by one corps, or the bombers on its fieldworks.
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
 									[

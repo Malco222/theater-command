@@ -16499,6 +16499,13 @@ void ACampaignPlayerController::OpenFaceOff(int32 RegionId, bool bOpening, const
 	FaceOff.Face = Preview.Face; // (Version 84; ruling 174)
 	FaceOff.bLongShot = Preview.VerdictTone == TEXT("loss");
 	FaceOff.MassIds = Preview.MassIds;
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: Flanders was won and Antwerp, emptied for it,
+	// lost the same month.) What this attack would leave empty behind it, in the rules' words, and the guard that could stay.
+	FaceOff.Empties = FText::FromString(Preview.Empties);
+	FaceOff.bEmptiesRed = Preview.bEmptiesRed;
+	FaceOff.EmptiesGuard = FText::FromString(Preview.EmptiesGuard);
+	FaceOff.EmptiesLabel = FText::FromString(Preview.EmptiesLabel);
+	FaceOff.GuardIds = Preview.GuardIds;
 }
 
 void ACampaignPlayerController::OpenFaceOffAside(int32 RegionId)
@@ -16843,6 +16850,26 @@ void ACampaignPlayerController::SendEveryone()
 	const int32 RegionId = FaceOff.Region;
 	PickedCorps = FaceOff.MassIds;
 	OpenFaceOff(RegionId);
+}
+
+// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026.) LEAVE A GUARD: the corps the rules name stay
+// where they stand, and the card is read again for the rest, so the chance he sees is the smaller attack's. The staff
+// does not widen it again (the card opens as SEND EVERYONE's does), or it would bring the guard straight back.
+void ACampaignPlayerController::LeaveGuard()
+{
+	if (!FaceOff.bVisible || FaceOff.bResolved || IsAnswering() || FaceOff.GuardIds.Num() == 0)
+	{
+		return;
+	}
+	// The corps in hand are remembered, and taken up again if the attack is called off.
+	if (PickedBeforeMass.Num() == 0)
+	{
+		PickedBeforeMass = PickedCorps;
+	}
+	const int32 GuardedRegion = FaceOff.Region;
+	const TArray<int32> GoWithoutGuard = FaceOff.GuardIds; // (a copy: opening the card writes FaceOff afresh)
+	PickedCorps = GoWithoutGuard;
+	OpenFaceOff(GuardedRegion);
 }
 
 void ACampaignPlayerController::ProbeLine()
