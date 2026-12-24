@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ca7c2ccf5 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 2807a5be4 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -147145,6 +147145,20 @@
   var FAR2 = 100;
   var plural9 = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
   var inTurns = (n) => n <= 1 ? "next turn" : `in ${n} turns`;
+  function menNeed(g2, nat, heads, men2) {
+    const short = heads - men2 * MEN_PER_DIV, ok4 = short <= 1e-6;
+    const need = { k: "men", ok: ok4, text: `${people(heads)} men`, tail: `you have ${people(men2 * MEN_PER_DIV)}`, n: 0, fix: null };
+    if (ok4) return { need, turns: 0 };
+    const month3 = classNow(g2, nat) * MEN_PER_DIV;
+    let turns3 = month3 > 0 ? Math.ceil(short / month3 - 1e-9) : FAR2;
+    const v = nat === g2.human ? widerView(g2) : null;
+    if (v && v.men > 0 && (!v.why || v.wants)) {
+      const first2 = v.wants === "months" ? Math.max(1, (g2.flags[`widet:${nat}`] ?? g2.turn) + WIDER.gap - g2.turn) : v.wants ? 1 : 0;
+      turns3 = Math.min(turns3, first2 + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
+      need.fix = { do: "callup", label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why };
+    }
+    return { need, turns: Math.min(turns3, FAR2) };
+  }
   var people = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1e3 ? (Math.round(n / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(n)));
   function unitOf2(g2, nat, key9, kind) {
     const [group, item = ""] = key9.split(":");
@@ -147220,6 +147234,7 @@
       return out;
     };
     const men2 = menRules(g2) ? Math.max(0, menLeft(g2, nat)) : Infinity;
+    const drafted2 = /* @__PURE__ */ new Set();
     const units2 = [];
     for (const o of list9) {
       const id = unitOf2(g2, nat, o.key, o.kind);
@@ -147286,7 +147301,12 @@
       }
       if (o.at < 0 && group === "air" && !needs.some((x) => !x.ok)) needs.push({ k: "field", ok: false, text: "an airfield", tail: "build one in a province first", n: 0, fix: null });
       const heads = small2 ? small2.divs * MEN_PER_DIV : o.men ?? 0;
-      if (heads && Number.isFinite(men2)) needs.push({ k: "men", ok: men2 * MEN_PER_DIV >= heads - 1e-6, text: `${people(heads)} men`, tail: `you have ${people(men2 * MEN_PER_DIV)}`, n: 0, fix: null });
+      if (heads && Number.isFinite(men2)) {
+        const m = menNeed(g2, nat, heads, men2);
+        if (m.turns > wait) drafted2.add(o.key);
+        needs.push(m.need);
+        wait = Math.max(wait, m.turns);
+      }
       const paid = n.pp >= cost - 1e-9;
       needs.push({ k: "money", ok: paid, text: "", tail: "", n: 0, fix: null });
       const why = small2 ? small2.ok ? null : small2.why : o.why;
@@ -147351,7 +147371,7 @@
     if (tanks && tanks.state === "locked") {
       const tech2 = tanks.needs.find((x) => x.k === "tech" && !x.ok), works2 = tanks.needs.find((x) => x.k === "works" && !x.ok);
       const first2 = tanks.away - tanks.turns;
-      const why = first2 > tanks.wait ? "to save up for them" : tech2 && works2 ? "for the research and the factory together" : tech2 ? "to research them" : "to put up the factory";
+      const why = first2 > tanks.wait ? "to save up for them" : drafted2.has("corps:arm") ? "to gather the men for them" : tech2 && works2 ? "for the research and the factory together" : tech2 ? "to research them" : "to put up the factory";
       if ((tech2 || works2) && tanks.away < FAR2) road = `Your first tanks are ${plural9(tanks.away, "turn")} away: ${first2} ${why}, ${tanks.turns} to build.`;
     }
     return { units: units2, cities: cities.slice(0, BOARD.cities), road };
@@ -156307,10 +156327,10 @@ ${standing8}`,
       const t = sizeTerms(s, nat, kind, d);
       if (!t) continue;
       const cost = handDownPrice(s, nat, kind, o.at, t.cost);
-      sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
+      sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
     }
-    const pick5 = sizes.find((x) => x.ok) ?? (near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
-    return pick5 ? { divs: pick5.divs, own: own2, cost: pick5.cost, months: pick5.months, ok: pick5.ok, men: pick5.men, fullMen: menFor(own2), fullIn } : null;
+    const pick5 = sizes.find((x) => x.pays) ?? (near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+    return pick5 ? { divs: pick5.divs, own: own2, cost: pick5.cost, months: pick5.months, ok: pick5.pays && !held4, men: pick5.men, fullMen: menFor(own2), fullIn } : null;
   }
   function homeBoard(s) {
     const me = s.human ? s.nations[s.human] : null;
@@ -156569,8 +156589,8 @@ ${standing8}`,
           tail: x.k === "money" ? x.ok ? `you have ${n(money7)}` : saving(u.cost) : x.tail,
           // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
           fix: f ? f.label : "",
-          terms: f ? `${price2 ? `${n(price2)}, ` : ""}${turnsWord2(f.turns)}` : "",
-          act: f ? f.do === "research" ? `raise:research:${f.id}` : `raise:${f.do}:${f.region}` : "",
+          terms: f ? f.do === "callup" ? `${f.capital} political capital` : `${price2 ? `${n(price2)}, ` : ""}${turnsWord2(f.turns)}` : "",
+          act: f ? f.do === "research" ? `raise:research:${f.id}` : f.do === "callup" ? "men:wider" : `raise:${f.do}:${f.region}` : "",
           can: !!f && up && f.why === null,
           whyNot: f ? !up ? "It is not your month." : f.why ?? "" : ""
         };
