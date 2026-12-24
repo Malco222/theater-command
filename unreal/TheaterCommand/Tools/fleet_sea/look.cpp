@@ -782,7 +782,12 @@ int main(int Argc, char** Argv)
 		Eye.Sun = Vec(Sun.y, Sun.x, Sun.z);
 		// (run in as a battle runs, so that every seat burns and the smoke stands at its height; "burnt": how long)
 		const double Ends = Ask.Of("burnt", 60.0);
-		if (Ask.Of("night", 0.0) > 0.0) { Eye.SunLight = Eye.SmokeLight = TheaterFx::Rgb(0.03f, 0.035f, 0.05f); }
+		if (Ask.Of("night", 0.0) > 0.0)
+		{
+			// (a day's picture put in the dark, for how the fire and its smoke stand against it: a stand-in, no night's sky)
+			Eye.SunLight = Eye.SmokeLight = TheaterFx::Rgb(0.03f, 0.035f, 0.05f);
+			for (float3& L : C.Light) { L = float3(L.x * 0.03f, L.y * 0.035f, L.z * 0.05f); }
+		}
 		for (double Now = 0.0; Now < Ends - Since; Now += 0.1) { Kit->Draw(Now, Eye); }
 		if (bGuns)
 		{
