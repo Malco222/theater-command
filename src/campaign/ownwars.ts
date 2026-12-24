@@ -23,7 +23,7 @@
 import ownData from '../../data/campaign/ownwars.json';
 import type { Game } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
-import { noScript } from './noscript';
+import { dealtClaims, noScript } from './noscript';
 import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { monthly, type Op, type Temper } from './staff';
 
@@ -31,7 +31,7 @@ type Span = [number, number];
 export const OWN = ownData as unknown as {
   leave: string[];
   will: { content: number; wakes: Span; early: number; keen: Span; bar: Span; prep: number };
-  mark: { grudge: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; pass: number; rest: number };
+  mark: { grudge: number; claim: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; pass: number; rest: number };
   march: { odds: number; push: number };
   friend: { chance: number; least: number; attacked: number; need: number; push: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
@@ -72,7 +72,7 @@ export function facing(g: Game, nat: string, x: string): boolean {
   return false;
 }
 /** The same from ground that is no colony: the frontier an army can march over without crossing the world first. */
-function bordering(g: Game, nat: string, x: string): boolean {
+export function bordering(g: Game, nat: string, x: string): boolean {
   for (const r of g.regions) if (r.ctrl === nat && !r.overseas) for (const j of r.nb) if (g.regions[j].ctrl === x) return true;
   return false;
 }
@@ -128,10 +128,16 @@ export function markOf(g: Game, nat: string): string | null {
     if (!open(g, nat, x) || (passed !== undefined && g.turn - passed < M.pass) || !bordering(g, nat, x)) continue;
     const k = numbersOn(g, nat, x);
     if (k < W.bar) continue;
-    const score = M.grudge * deal(g, nat, `grudge:${x}`) + M.prize * Math.min(1, worthOf(g, x) / home) + M.odds * Math.min(1, (k - 1) / 2);
+    const score = M.grudge * grudgeOf(g, nat, x) + M.prize * Math.min(1, worthOf(g, x) / home) + M.odds * Math.min(1, (k - 1) / 2);
     if (score > top && !shieldOf(g, nat, x) && !behind(g, nat, x)) { top = score; best = x; }
   }
   return best;
+}
+
+/** What a country has against a neighbour, 0 to 1, by the war's deal; the one whose ground it claims (noscript.ts dealtClaims) has given it cause. */
+export function grudgeOf(g: Game, nat: string, x: string): number {
+  const k = deal(g, nat, `grudge:${x}`), c = OWN.mark.claim;
+  return dealtClaims(g).some((a) => a.nat === nat && a.on === x) ? c + (1 - c) * k : k;
 }
 
 /** Notes that a staff has looked its mark over on the ground and found the odds too long: it looks elsewhere for a while. */
