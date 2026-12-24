@@ -5231,7 +5231,22 @@ function endMonth() {
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });
+    // (The campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing.") The close of his war. A
+    // long campaign won says on its own card how long it took him. The month the war between the alliances is decided is
+    // told once ('close:told'): on that card where both come together, else on one of its own.
+    GOAL_KEYS.forEach((key, i) => { if (goals0[i] === 'open' && goalState(s, key) === 'won') s.flags[`close:${key}`] = month0; });
+    const long = goalOf(s, me0, 'long');
+    const card = long && goals0[GOAL_KEYS.indexOf('long')] === 'open' && goalState(s, 'long') === 'won' ? announce.find((a) => a.nat === me0 && a.title === `VICTORY: ${long.title.toUpperCase()}`) : undefined;
+    if (card) card.text += ` It is ${turnToDate(month0).label}, and it took you ${warMonths(s, month0)}.`;
+    try {
+      if (s.human && warJustDecided(s, month0)) {
+        const w = closeWords(s, me0);
+        if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(closeCard(s, me0, month0));
+        s.flags['close:told'] = s.turn;
+      }
+    } catch { /* rules without the last act */ }
   }
+  { const act = s.human ? lastAct(s) : null; decidedOpened = act ? { s, turn: s.turn, on: !!act.decided } : null; }
   // (Release 2; the campaign playtest of 22 December 2026: the Netherlands won "Behind the water" as June 1940 opened,
   // fell that same month and was never told. Poland, whose campaigns are won by going down late, the same.) The country
   // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
@@ -6673,6 +6688,60 @@ function annexRow(s: Game): TodoRow | null {
   return { k: 'page:annex', t: qs.length === 1 ? ANNEX_TITLE : `${qs.length} QUESTIONS FROM YOUR CABINET`, tip: `${tip} Nothing happens unless you say so. A press opens the page with what you gain, what it costs and your two answers.` };
 }
 
+// ---- THE END OF A WON WAR (the campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing") ----
+
+/** The first row of the chief's list while the war is decided and he has not chosen how it ends, or null. (Amber, so that of all rows only what he loses this month stands above it, and no chores' row takes it in.) */
+function lastActRow(s: Game): TodoRow | null {
+  const act = lastAct(s);
+  if (!act || !act.open || act.peace || act.on) return null;
+  return {
+    k: 'page:lastact', t: 'THE WAR IS DECIDED: CHOOSE ITS END', tone: 1,
+    tip: 'The war between the alliances is over, and what follows is yours to choose: keep the peace and leave the world as it is, or turn on every nation still standing and fight for all of it. Nothing is lost by waiting: play on as you like, and choose when you are ready.',
+  };
+}
+
+/** Whether the war between the alliances stood decided as the month in hand opened (endMonth keeps it for the next). */
+let decidedOpened: { s: Game; turn: number; on: boolean } | null = null;
+
+/** The war has been decided since `month` opened: by a fall or a peace of that month, his own or another's. In a war just loaded, by the last great power's fall alone. */
+function warJustDecided(s: Game, month: number): boolean {
+  const act = lastAct(s);
+  if (!act?.decided || act.on || s.flags['close:told']) return false;
+  if (decidedOpened && decidedOpened.s === s && decidedOpened.turn === month) return !decidedOpened.on;
+  return act.decided.fallen.some((id) => (s.nations[id]?.fellOn?.turn ?? 0) >= month);
+}
+
+/** How long he has led his country, this month counted: "45 months". */
+const warMonths = (s: Game, month: number): string => { const n = month - (s.flags.seat ?? 1) + 1; return n === 1 ? 'one month' : `${n} months`; };
+
+/** The close of his war in words: who beat whom, and what is left to choose. */
+function closeWords(s: Game, me: string): { how: string; left: string } {
+  const d = lastAct(s)!.decided!, name = (b: string): string => (b === 'axis' ? 'the Axis' : 'the Allies');
+  const side = bloc(s.nations[me]);
+  return {
+    how: d.victor ? `The war between the alliances is decided: ${d.beaten.length ? `${name(d.beaten[0])} ${d.beaten[0] === 'axis' ? 'is' : 'are'} beaten` : 'it is over'}.${side === d.victor ? ' Your side has won.' : d.beaten.some((b) => b === side) ? ' Your side has lost, but your country still stands.' : ''}`
+      : 'The war between the alliances is decided: no great power still fights another.',
+    left: 'What is left is yours to choose, on the page THE LAST ACT: keep the peace and leave the world as it is, or fight on for all of it in World Domination. Nothing is lost by waiting: the row THE WAR IS DECIDED on your list opens it.',
+  };
+}
+
+/** The month a campaign of his was won, as its own card dated it ('close:<campaign>', kept by endMonth); in a war won before that was kept, by the news of it, and 0 where the news no longer has it. */
+const wonIn = (s: Game, me: string, key: GoalKey): number => s.flags[`close:${key}`] ??
+  [...s.headlines].reverse().find((h) => h.kind === 'goal' && h.nat === me && h.text.indexOf(`'s ${key} campaign is won`) >= 0)?.turn ?? 0;
+
+/** The card of the month the war is decided: the campaigns he won in it and when, how long it took, and what is left to choose. */
+function closeCard(s: Game, me: string, month: number): { nat: string; title: string; text: string; good: boolean; kicker: string; more: string; facts: { label: string; value: string }[]; region: number; ending: boolean } {
+  const date = (t: number): string => turnToDate(t).label, w = closeWords(s, me);
+  const won = GOAL_KEYS.filter((key) => goalOf(s, me, key) && goalState(s, key) === 'won').map((key) => ({ key, title: goalOf(s, me, key)!.title, at: wonIn(s, me, key) }));
+  const said = won.map((x) => `${x.title}, your ${GOAL_NAME[x.key]}${x.at ? `, in ${date(x.at)}` : ''}`);
+  return {
+    nat: me, title: 'THE WAR IS DECIDED', kicker: `The close of your war \u00B7 ${date(month)}`,
+    text: `${w.how} ${said.length ? `You won ${said.join('; and ')}.` : 'None of your campaigns is won yet.'} You have led ${theName(s, me)} for ${warMonths(s, month)}.`,
+    more: w.left, facts: won.map((x) => ({ label: `The ${GOAL_NAME[x.key]}`, value: x.at ? `won, ${date(x.at)}` : 'won' })),
+    region: s.nations[me].capital, good: !lastAct(s)!.decided!.beaten.some((b) => b === bloc(s.nations[me])), ending: true,
+  };
+}
+
 function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
@@ -6954,7 +7023,10 @@ function todoRows(s: Game): TodoRow[] {
   const out: TodoRow[] = [];
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return out;
-  // (The campaign playtest of 24 December 2026, second look, find 6) Land his cabinet asks him about, while it is open.
+  // (The campaign playtest of 24 December 2026, second look, find 5: a war won in 1943 and "7 TOWNS DAMAGED" first on the
+  // list for two years after.) The war is decided and how it ends is his to choose: it leads everything that is not red.
+  // (And find 6:) land his cabinet asks him about, while the question is open.
+  try { const row = lastActRow(s); if (row) out.push(row); } catch { /* rules without the last act */ }
   try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
   // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
