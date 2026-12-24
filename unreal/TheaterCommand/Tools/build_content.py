@@ -5526,16 +5526,15 @@ return max(Lit, 0.0) * Tint;
 """
 
 
-@functools.lru_cache(maxsize=None)  # (brought in once a run: M_SeaFire, M_LandFire and M_AirFire all read it)
-def sea_fire_sheet():
-    """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it; kept beside its makers): brought in
-    under /Game/Campaign/Textures/Sea as plain numbers, BC7, always whole in memory (streamed in, a battle's first fires
-    would be a blur)."""
+def sea_film_sheet(name, tool, maker):
+    """A sheet of moving pictures for the sea battle, painted by a tool of ours and kept beside it: brought in under
+    /Game/Campaign/Textures/Sea as plain numbers, BC7, always whole in memory (streamed in, a battle's first pieces would be a
+    blur)."""
     import os
-    folder, name = "/Game/Campaign/Textures/Sea", "T_SeaFire"
-    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "sea_fire", name + ".png")
+    folder = "/Game/Campaign/Textures/Sea"
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", tool, name + ".png")
     if not os.path.isfile(source):
-        raise RuntimeError(f"{source} is missing: run Tools/sea_fire/make_sheet.sh")
+        raise RuntimeError(f"{source} is missing: run Tools/{tool}/{maker}")
     task = unreal.AssetImportTask()
     for key, value in (("filename", source), ("destination_path", folder), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
         task.set_editor_property(key, value)
@@ -5549,6 +5548,12 @@ def sea_fire_sheet():
     eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
     unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
     return texture
+
+
+@functools.lru_cache(maxsize=None)  # (brought in once a run: M_SeaFire, M_SeaFilm, M_LandFire and M_AirFire all read it)
+def sea_fire_sheet():
+    """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it)."""
+    return sea_film_sheet("T_SeaFire", "sea_fire", "make_sheet.sh")
 
 
 def build_sea_fire():
@@ -5596,6 +5601,119 @@ def build_sea_fire_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_SeaFire")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_SeaFire could not be removed:\n" + traceback.format_exc())
+
+
+# What a piece of the sea battle's kit looks like with its columns of water filmed as well (build_sea_film): as M_SeaFire
+# draws it (SEA_FIRE_LOOK_HLSL, the same sums out of the same sheet), or, where Shows.x is 5, a column of water that a shell or
+# a bomb threw up, out of a sheet of its own: two films of 64 pictures, twice as high as wide, sixteen to a row
+# (TheaterFx::Battle::SetFilmWater; Tools/sea_splash). Water is white by the light it scatters: a picture holds how much light
+# reaches each spot from the right (red), from above (green) and from the left (blue), and what none reaches is not black but
+# the grey-blue of the sky's own light in it, WaterShade; its alpha is what it hides, eaten from its thin edges in by Wear.x, and
+# Wear.y is how far its foot is lost in the white water round it, from high up.
+# Every point of a piece says the same, so plain smoke, foam and flashes skip the reads. (the slopes are taken before the
+# branch, where every pixel has them)
+SEA_FILM_LOOK_HLSL = """
+float3 Lit = pow(max(Paint, 0.0), 2.2) * Brightness;
+float There = PaintSeen * Opacity;
+float2 SlopeX = ddx(Spot);
+float2 SlopeY = ddy(Spot);
+[branch]
+if (Shows.x > 0.5)
+{
+	float2 Own = clamp(Spot, 0.004, 0.996);
+	float Frame = Shows.y + 0.01;
+	float Part = frac(Frame);
+	[branch]
+	if (Shows.x > 4.5)
+	{
+		float2 Grid = float2(16.0, 8.0);
+		float One = fmod(floor(Frame), 128.0);
+		float Two = fmod(One + 1.0, 128.0);
+		float4 Is = Texture2DSampleGrad(Water, WaterSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Water, WaterSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		float Side = abs(Light.x);
+		float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+		Lights = saturate(1.12 * pow(max(Lights, 0.0), 1.9));
+		Lit *= WaterShade + (1.0 - WaterShade) * Lights;
+		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+		float Gone = 1.0 - saturate((1.0 - Own.y) * 6.0);
+		There *= (1.0 - Thin * sqrt(Thin)) * (1.0 - Wear.y * Gone * Gone);
+	}
+	else
+	{
+		bool bSmoke = Shows.x > 1.5;
+		float Count = bSmoke ? 128.0 : 64.0;
+		float2 Grid = float2(16.0, bSmoke ? 16.0 : 8.0);
+		float From = bSmoke ? 8.0 : 0.0;
+		float One = fmod(floor(Frame), Count);
+		float Two = fmod(One + 1.0, Count);
+		float4 Is = Texture2DSampleGrad(Fire, FireSampler, (float2(fmod(One, 16.0), floor(One / 16.0) + From) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Next = Texture2DSampleGrad(Fire, FireSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0) + From) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+		float4 Film = lerp(Is, Next, Part);
+		if (bSmoke)
+		{
+			float Aside = Light.x >= 0.0 ? Film.r : saturate(Film.g + Film.b - Film.r);
+			float Thin = 1.0 - saturate((Film.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+			float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Film.g);
+			Lit = Lit * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Film.b * sqrt(Film.b) * Wear.y);
+			There *= 1.0 - Thin * Thin * Thin;
+		}
+		else
+		{
+			float3 Glow = pow(max(Film.rgb, 0.0), 2.2);
+			float Smoke = saturate((Glow.b - 0.17 * Glow.r) * 1.35);
+			Lit *= max(Glow - Smoke * (1.0 - Light.x) * float3(1.0, 0.94, 0.89), 0.0) * FlameGain;
+			There *= Film.a;
+		}
+	}
+}
+Seen = saturate(There);
+return max(Lit, 0.0) * Tint;
+"""
+
+
+def build_sea_film():
+    """M_SeaFilm, the sea battle's fires and its columns of water as moving pictures (release 2, the row "splashfilm"; the
+    owner, 24 December 2026, on all graphics: "Make it look great", "Make this the new go forward standard"). M_SeaFire, and
+    besides it a shell's or a bomb's column of water out of T_SeaSplash. What each piece shows comes with its points, as
+    M_SeaFire's."""
+    m = new_material("M_SeaFilm")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    fires, columns = sea_fire_sheet(), sea_film_sheet("T_SeaSplash", "sea_splash", "make_sheet.sh")
+    fire = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -500, parameter_name="Fire", texture=fires, sampler_type=sampler_for(fires))
+    water = node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -250, parameter_name="Water", texture=columns, sampler_type=sampler_for(columns))
+    spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
+    paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
+    rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
+    look = custom(m, -600, 0, "SeaFilmLook", SEA_FILM_LOOK_HLSL,
+                  {"Fire": fire, "Water": water, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+                   "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
+                   "WaterShade": rgb("WaterShade", (0.15, 0.20, 0.25, 1.0), 1050), "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1200)},
+                  (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
+    to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    # (marks where its pieces are, as M_BattlePuffs does)
+    m.set_editor_property("allow_translucent_custom_depth_writes", True)
+    m.set_editor_property("opacity_mask_clip_value", 0.1)
+    finish(m)
+
+
+def build_sea_film_or_tell():
+    """Without M_SeaFilm the sea battle draws with M_SeaFire and its columns of water as before: whatever goes wrong in it is
+    told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_sea_film()
+    except Exception:
+        unreal.log_error("Theater Command: M_SeaFilm was not built (the sea battle's columns of water stand as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_SeaFilm"):
+                eal.delete_asset(f"{MATERIALS}/M_SeaFilm")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_SeaFilm could not be removed:\n" + traceback.format_exc())
 
 
 # What a piece of the land or air battle's kit looks like (build_battle_fire): as M_BattlePuffs draws it, or, where it says
@@ -5806,6 +5924,12 @@ if REBUILD == "all" or "M_SeaFire" in REBUILD.split(",") or not eal.does_asset_e
     build_sea_fire_or_tell()
 else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaFire already exists, left alone")
+# (M_SeaFilm, M_SeaFire with the shells' columns of water as moving pictures too (FBattleEffects::SetFilm): built when missing,
+# or with TC_REBUILD=M_SeaFilm or all, which also brings both its sheets in again)
+if REBUILD == "all" or "M_SeaFilm" in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/M_SeaFilm"):
+    build_sea_film_or_tell()
+else:
+    unreal.log(f"Theater Command: {MATERIALS}/M_SeaFilm already exists, left alone")
 # (M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (FBattleEffects::OfferFilmFires): built when
 # missing, or with TC_REBUILD=M_LandFire,M_AirFire or all, which also brings their sheets in again)
 for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_AirFire", "T_AirFire", 4, False)):

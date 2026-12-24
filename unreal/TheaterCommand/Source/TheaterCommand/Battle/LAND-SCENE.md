@@ -517,6 +517,28 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 - The log: `Land battle: trenches dug (...): N runs, N places for men`, `men stand to at a trench's wall (16 of 16
   soldier files)`, `N places in the trenches handed to the rules, N of them for machine guns`.
 
+### The hours of the day and the low sun (release 2, the row `hours`)
+
+OFF until Brian has seen it. (Brian, 24 December 2026: "realistic like I'm watching a World War II movie", "Make it look great";
+the Mac's stills of that noon at seven in the evening: ground at 14 of 255 under a sky at 175.) Every battle of the campaign was
+fought at ten or eleven, which in November is a sun 17 degrees up: half a summer morning's light on the ground, through a grade
+whose contrast darkens it again. With the word:
+
+- `LandDay` (engine-free) holds the day's light sums, which were HideTheTable's: `LampsOf` gives the key, the fill and the sky
+  light. Under a sun lower than 40 degrees the whole light opens toward that of 40, the shade's share rises to 0.6 and the sun's
+  warmth sinks from 5200 K to 3000 K at 8 degrees. A higher sun and a closed sky keep every number they had; on snow, bright by
+  itself, the light does not open.
+- `AirOf`: the haze mauve away from the sun and gold toward it (the fog's own directional part, put back as the battle ends).
+  `KeepColour`: the grade lets go of its drained colour, 0.48 by day to 0.8 at the last light. `SkyKept`: the engine draws its open
+  sky from the key, so the stronger, redder key is taken out of it again. `Glitter`: the sun's path on a river is held back.
+- `HourOf`: the battle's seed picks early light, the forenoon, midday, the late afternoon or the last sun, by the sun's height at
+  that place and month, never under about 11 degrees. The set pieces keep their own hour, a closed sky keeps its eleven o'clock.
+  Looks only: the rules know no hour.
+- To try: `-TheaterLandTrial=lowsun` the light without the hours, `-TheaterLandHour=19` another hour,
+  `-TheaterLandLowSun=open,shade,kelvin,colour` other numbers (0.9,0.6,3000,0.8).
+- `LAND_FIELD_LAMPS=1` paints a field in the cloud with these very lamps, the film sky and the game's grade (GameTone, fitted to
+  the Mac's stills); `LAND_FIELD_HOUR=19` its hour. The painter's older light stays without it.
+
 ### Rivers (release 2, the row `riverwater`)
 
 OFF until Brian has seen it. (Brian, 23 and 24 December 2026: "the tanks are driving in the
