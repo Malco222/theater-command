@@ -3,12 +3,14 @@
 // Germany was offered "Take Lillehammer", then "Take Nalut", single towns with no thread between them). A great power
 // at war is now offered the next step of a campaign: a stretch of ground to clear, by the map's own name for it; the
 // road to a capital; a landing on a shore that leads somewhere. An aim won is followed by the one that carries it on.
+// And an aim laid at peace is set aside, without blame, the month a war comes.
 //
-// What is pinned here, through the doorway the 3D game uses (TC.start, TC.r2Ship, TC.load) on wars built
+// What is pinned here, through the doorway the 3D game uses (TC.start, TC.r2Ship, TC.load, TC.endMonth) on wars built
 // from the first day: the three rows and their numbers; Germany's first town, capital and country in one thread, and
 // the words of each; the line that counts what is left of a stretch, down to the last province; the shorter title the
-// chief's list takes where the full one is too long for its row; a war already fought that gains an enemy and keeps
-// its aim; and a landing named by its shore, with the country behind it as the next aim.
+// chief's list takes where the full one is too long for its row; a great power at peace that is attacked; a small
+// country attacked in its own war, with no card; a war already fought that gains an enemy and keeps its aim; and a
+// landing named by its shore, with the country behind it as the next aim.
 //
 // Not pinned here: which stretch, capital or shore every saved war of the report is offered (the report's table lists
 // them), and the 3D game's own screens. No place is named here because history fought there: each is what the map
@@ -26,9 +28,12 @@ type Call = (...a: unknown[]) => unknown;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 interface Todo { k: string; t: string; tip: string }
 interface View { todo: Todo[]; date: string }
+interface Card { title: string; text: string }
+interface Month { announce: Card[]; view: View }
 interface Section { heading: string; text: string; rows: { title: string; lines: string[]; buttons: { label: string; act: string }[] }[] }
 const game = (): Game => loadGame((TC().save() as { text: string }).text)! as Game;
 const view = (): View => TC().view() as View;
+const endMonth = (): Month => TC().endMonth() as Month;
 const entry = (): Section | undefined => (TC().page('goals') as { sections: Section[] }).sections.find((s) => s.heading.startsWith('NEXT AIM'));
 /** The aim's row on the chief's list, as he reads it. */
 const listed = (): string | undefined => view().todo.map((t) => t.t).find((t) => /NEXT AIM/.test(t));
@@ -149,6 +154,61 @@ describe('a thread: the first town, the capital, the country', () => {
     expect(listed()).toBe('NEXT AIM: LAND IN THE HIGHLANDS');
     expect(entry()!.heading).toBe('NEXT AIM  \u00B7  A FOOTHOLD IN THE HIGHLANDS');
   }, 60000);
+});
+
+describe('the outbreak of war', () => {
+  it('a great power at peace is attacked: the aim laid at peace is set aside in one line, and the war\'s own aim follows', () => {
+    start('ITA');
+    let g = game();
+    expect(aimSpot(g, 'ITA')).toBe('idle');
+    expect(listed()).toBe('NEXT AIM: NEW RESEARCH');
+    // (an aim laid at peace carries its mark)
+    expect(aimFlags(g)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
+    setWar(g, 'ITA', 'UK');
+    through(g);
+    g = game();
+    expect(aimNews(g)).toEqual([
+      "Italy's next aim is set: New research.",
+      'Italy\'s next aim "New research" is set aside: the war has come.',
+      "Italy's next aim is set: Clear North Africa.",
+    ]);
+    // Neither won nor left: nothing is counted, the mark of peace is gone, and the new aim carries none.
+    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row']);
+    expect(aimSpot(g, 'ITA')).toBe('attack');
+    const a = aimView(g, 'ITA');
+    expect([a.id, a.title, a.left]).toEqual(['theatre', 'Clear North Africa', 24]);
+    expect(a.line).toBe('11 provinces there are still in enemy hands. The nearest to take is Sidi Barrani.');
+    expect(listed()).toBe('NEXT AIM: CLEAR NORTH AFRICA');
+    const e = entry()!;
+    expect(e.heading).toBe('NEXT AIM  \u00B7  CLEAR NORTH AFRICA');
+    expect(e.text).toBe('No enemy holds a province in North Africa by the end of August 1941.\nAn offer, never a duty: nothing is lost by leaving it, and another follows.\nIt runs to the end of August 1941 (24 months left).');
+    // The month after, it stands: an aim laid in the war is not set aside by the war.
+    const m = endMonth();
+    expect(m.announce.filter((c) => /AIM/.test(c.title))).toEqual([]);
+    expect(aimNews(game()).length).toBe(3);
+    expect(aimView(game(), 'ITA').title).toBe('Clear North Africa');
+  }, 120000);
+
+  it('a small country attacked in its own war: one line, no card, nothing counted, and an aim that fits the war', () => {
+    start('FIN', 1, true);
+    expect(aimFlags(game())).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
+    const cards: Card[] = [];
+    let last = '';
+    for (let i = 0; i < 3; i++) { const m = endMonth(); cards.push(...m.announce); last = m.view.date; }
+    const g = game();
+    expect(last).toBe('December 1939');
+    expect(g.nations.FIN.atWar).toContain('SOV');
+    expect(aimNews(g)).toEqual([
+      "Finland's next aim is set: New research.",
+      'Finland\'s next aim "New research" is set aside: the war has come.',
+      "Finland's next aim is set: Take Belomorsk.",
+    ]);
+    expect(cards.filter((c) => /AIM/.test(c.title) || /set aside/.test(c.text))).toEqual([]);
+    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row']);
+    // (the new aim's clock runs from the month the war came, and no campaign is offered to a small country)
+    expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 15]);
+    expect(aimView(g, 'FIN').id).toBe('take');
+  }, 180000);
 });
 
 describe('a landing that leads somewhere', () => {

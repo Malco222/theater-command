@@ -96,7 +96,9 @@ describe('the next aim ships on, behind its own switch', () => {
       wars.push(game());
     }
     const [on, off] = wars;
-    expect(aimFlags(on)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:row']);
+    // (The playtest of 24 December 2026, second look, the outbreak of war: an aim laid at peace carries the mark
+    // 'aim:peace', so that the month a war comes it is set aside. Greece is at peace here, and the mark stands.)
+    expect(aimFlags(on)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
     expect(aimFlags(off)).toEqual([]);
     expect(aimNews(on)).toEqual(["Greece's next aim is set: New research."]);
     expect(aimNews(off)).toEqual([]);
