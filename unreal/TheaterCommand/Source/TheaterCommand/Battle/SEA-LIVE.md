@@ -32,6 +32,12 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
 - One line at the top centre says THE AIM: what wins.
+- While the opening card stands, the fleets already steam: the picture behind it is up to 45 seconds of their approach, and
+  the battle's own clock starts with Space.
+- When the enemy breaks off, the battle holds and asks him: PURSUE (P) goes after them at x2, END THE BATTLE (L) lets them go
+  with the sea his. It asks once. A battle that plays itself pursues after 3 seconds.
+- C, the film, finds its own ships and cuts by itself; back from it he stands over his own fleet, wherever it has sailed. At the
+  end the picture stands over ships too, his own first, and the card comes over them.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
   Aircraft going in on a ship bring it back to the battle's own pace until they are done (Stand::bRaided).
 - The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
