@@ -29,6 +29,7 @@ namespace TheaterSnowLine
 	inline constexpr double Lat0 = 71.4;           // the latitude of y = 0
 	inline constexpr double WorldWest = -500.0;    // the seam
 	inline constexpr double WorldRound = 9256.14;  // the world's width
+	inline constexpr double SheetsWest = -3345.0;  // where the whole world's sheets begin and end (world-whole.json's frame, x0): Alaska
 	inline constexpr double UralsLon = 60.0;       // east of this, the far side's own line
 	/** No snow south of this latitude east of the Urals, and all that the line lays north of FloorFull. */
 	inline constexpr double FloorLat = 30.0;
@@ -206,5 +207,24 @@ namespace TheaterSnowLine
 		const double High = 0.9 * Smooth(5.0 - 1.5 * Here, 6.6 - 1.7 * Here, Height) * FarMountains(X, Y, Lying);
 		const double Laid = Plain > High ? Plain : High;
 		return Laid > Was ? Laid : Was;
+	}
+
+	/**
+	 * (tc.Map.TrueSnow, CampaignSnowLook.h: the winter that looks like one.) How much of the ground's colour the plain's
+	 * snow takes (0 to 1) where it lies in drifts and bare patches: Patch is the place's own (about -2 in the middle of a
+	 * bare patch, 2 in the middle of a drift), Lying what the snow line lays there, Hard how hard the winter is. Cover is
+	 * the middle of it and Spread how far a drift stands above and a bare patch below; Edge how sharply the one ends in
+	 * the other; toward the winter's edge the bare patches grow (Thaw), until only the thickest drifts lie there.
+	 */
+	inline double Drift(double Patch, double Lying, double Hard, double Rock, double Cover, double Spread, double Edge, double Thaw, double LessOnRock)
+	{
+		if (Lying <= 0.0 || Hard <= 0.0)
+		{
+			return 0.0;
+		}
+		const double Winter = Lying * std::sqrt(Hard);
+		const double Deep = 1.0 / (1.0 + std::exp(-Edge * (Patch - Thaw * (1.0 - Winter))));
+		const double Laid = std::sqrt(Winter) * (Cover + Spread * (2.0 * Deep - 1.0)) * (1.0 - LessOnRock * Rock);
+		return Laid < 0.0 ? 0.0 : Laid > 1.0 ? 1.0 : Laid;
 	}
 }

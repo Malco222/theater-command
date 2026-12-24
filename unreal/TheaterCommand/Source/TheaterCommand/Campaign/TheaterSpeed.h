@@ -632,8 +632,16 @@ namespace TheaterSpeed
 	{
 		explicit FEye(const APlayerController* InPlayer);
 		bool Project(const FVector& World, FVector2D& OutScreen) const;
+		/**
+		 * The same for one point of a thing with several (a letter of a word, a corner of a box): in the turn of the world
+		 * nearest the eye for the thing's own middle, whichever turn the point itself is nearest in. A thing that lies
+		 * over the line half a world from the eye, counted point by point, was torn between two turns, and what was drawn
+		 * between its points ran right across the screen: a letter of SARGASSO SEA was a bright line over China.
+		 */
+		bool ProjectWith(const FVector& Middle, const FVector& World, FVector2D& OutScreen) const;
 
 	private:
+		bool ProjectSeen(const FVector& Seen, FVector2D& OutScreen) const;
 		const APlayerController* Player = nullptr;
 		FMatrix ViewProjection = FMatrix::Identity;
 		FIntRect Rect;

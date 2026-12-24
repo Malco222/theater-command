@@ -5823,13 +5823,17 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 	int32 Width = 0, Height = 0;
 	GetViewportSize(Width, Height);
 	const TheaterSpeed::FEye OneView(this); // (the view worked out once for every letter: see TheaterSpeed)
-	auto OnScreen = [this, &OneView](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
+	// (every letter of a word, and both its axes, in the one turn of the world its middle is nearest the eye in: a name
+	// half a world away was torn between two turns, and one stroke of it lay as a bright line right across the screen)
+	FVector WordMiddle = FVector::ZeroVector;
+	auto OnScreen = [this, &OneView, &WordMiddle](const FVector2D& MapPoint, double Lift, FVector2D& OutScreen)
 	{
-		return OneView.Project(Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
+		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
+		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
 		if (Word.bRegion)
 		{
 			// A province's name: one piece of lettering lying on the ground, read from wherever the table is seen.
@@ -5932,7 +5936,7 @@ void ACampaignPlayerController::GetColoursOnScreen(TArray<FBox2D>& Out) const
 		FVector Middle;
 		double Radius = 0.0;
 		FVector2D At, Top;
-		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.Project(Middle + Up * Radius, Top)
+		if (Piece && Piece->GetColours(Middle, Radius) && OneView.Project(Middle, At) && OneView.ProjectWith(Middle, Middle + Up * Radius, Top)
 			&& At.X > -60.0 && At.X < Width + 60.0 && At.Y > -60.0 && At.Y < Height + 60.0)
 		{
 			// (the cloth, and the strength plate that hangs under it)

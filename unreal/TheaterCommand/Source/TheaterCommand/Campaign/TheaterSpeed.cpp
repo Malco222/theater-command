@@ -1043,10 +1043,25 @@ namespace TheaterSpeed
 		SeamSpan = FMath::Max(Span, 0.0);
 	}
 
+	/** How far along the world's +Y a place is moved to stand in the turn of the world nearest the eye (0 where the world does not go round). */
+	static double TurnToEye(double Along)
+	{
+		return SeamSpan > 0.0 ? FMath::RoundToDouble((SeamEyeAlong - Along) / SeamSpan) * SeamSpan : 0.0;
+	}
+
 	bool FEye::Project(const FVector& World, FVector2D& OutScreen) const
 	{
 		// (the point in the turn of the world nearest the eye, where the world goes round; as given where it does not)
-		const FVector Seen = SeamSpan > 0.0 ? FVector(World.X, World.Y + FMath::RoundToDouble((SeamEyeAlong - World.Y) / SeamSpan) * SeamSpan, World.Z) : World;
+		return ProjectSeen(SeamSpan > 0.0 ? FVector(World.X, World.Y + TurnToEye(World.Y), World.Z) : World, OutScreen);
+	}
+
+	bool FEye::ProjectWith(const FVector& Middle, const FVector& World, FVector2D& OutScreen) const
+	{
+		return ProjectSeen(SeamSpan > 0.0 ? FVector(World.X, World.Y + TurnToEye(Middle.Y), World.Z) : World, OutScreen);
+	}
+
+	bool FEye::ProjectSeen(const FVector& Seen, FVector2D& OutScreen) const
+	{
 		if (!bOwn)
 		{
 			return Player && Player->ProjectWorldLocationToScreen(Seen, OutScreen, false);

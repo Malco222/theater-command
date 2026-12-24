@@ -32,4 +32,17 @@ need 'const bool bSnowOwed = LaySnowBeyond();' "nothing lays the month's snow be
 need 'CampaignTextures::Update(WorldSnowPicture, Pixels);' "the coarse sheet is not sent its snow"
 need 'CampaignTextures::Update(Sheet.SnowPicture, Pixels);' "the fine sheets are not sent their snow"
 need 'Hard = Data.bFar ? WinterHard : 0.0f;' "the snow beyond Europe is not held to the whole world's map"
+# (tc.Map.TrueSnow, 24 December 2026: the drifts lie over the dusting on both kinds of sheet, by the same patches, which
+# meet themselves where the whole world's sheets begin and end; and the test above reads the numbers the game ships.)
+need 'SnowLook::Drift(SnowLook::Patch(P), Lying, P.Y > TheaterSnowLine::EquatorY ? SouthHard : Hard, Mask.R / 255.0)' "no drifts beyond Europe"
+need 'SnowLook::Drift(SnowLook::Patch(P), Lying, Hard, Rock)' "no drifts in Europe"
+LOOK="$SRC/Campaign/CampaignSnowLook.h"
+for number in 'Cover = 0.38f' 'Spread = 0.3f' 'Edge = 2.6f' 'Thaw = 2.2f' 'Rock = 0.45f'; do
+  grep -qF "$number" "$LOOK" || { echo "FAULT: the drifts' numbers are not the ones tested here: $number"; exit 1; }
+done
+WEST="$(sed -n 's/.*SheetsWest = \(-[0-9]*\)\.0;.*/\1/p' "$SRC/Campaign/SnowLine.h")"
+WORLD="$ROOT/../../src/generated/world-whole.json"
+if [ -f "$WORLD" ]; then
+  head -c 200 "$WORLD" | grep -qF "\"x0\":$WEST," || { echo "FAULT: the whole world's sheets do not begin at $WEST"; exit 1; }
+fi
 "$OUT/snow_line_test" "$@"
