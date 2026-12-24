@@ -414,7 +414,7 @@ describe('China, at a land front', () => {
     expect(parleyMonths(g, 'CHN')).toBe(0);
     expect(parleyOffer(g, 'CHN')).toBe(false);
     expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
-    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false, now: 'You are 5 short. The places that count most, and for how much: Chungking (4), Changsha (1), Foochow (1).' });
+    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false, now: 'You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).' });
     for (const l of parleyCard(g, 'CHN')!.lines) plainWords(l);
   });
 

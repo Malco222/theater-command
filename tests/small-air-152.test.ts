@@ -372,7 +372,7 @@ describe('release 1.5.2: a small air arm fights over its army (seed 17, a war no
     expect(P.why).toBeNull();
     expect(P.tooFew).toBeUndefined();
     expect(P.effects[0]).toMatch(/^Fighter odds /);
-    expect(['Very likely to succeed', 'Likely to succeed', 'It could go either way', 'Likely to fail', 'Very likely to fail']).toContain(P.verdict);
+    expect(['No fighters will come up: the sky is yours for the flying', 'Very likely to succeed', 'Likely to succeed', 'It could go either way', 'Likely to fail', 'Very likely to fail']).toContain(P.verdict);
     // The same air force sending one group cut down to 40 fighters: the card says so, great power or not.
     const one = fleets([big!.ids[0]])[0];
     one.ftr = 40;

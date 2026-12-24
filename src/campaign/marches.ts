@@ -13,14 +13,29 @@
  * - its first leg always marches, whenever that is: an army with no moves left that is ordered back from the front
  *   goes as the next month opens, whatever the enemy has done in between (ruling 93);
  * - from the second leg on it halts only for news: the leg would end on ground the enemy he can see could strike
- *   now and could not when the order was given, or the army was attacked since its last leg, or the way is closed;
- * - where the road is full it waits one month and then halts;
+ *   now and could not when the order was given, or the army was attacked since its last leg, or the way is closed
+ *   (there is no friendly road to the place any more);
  * - a march that ends always tells the player, and says why; any other order to the corps ends it.
+ *
+ * A march keeps its goal (release 2; the campaign playtest of 24 December 2026: one order sent 33 corps from France to
+ * Warsaw, "about 3 months"; five months on 7 stood there and 26 stood in a line across Germany, each halted by a
+ * province that was full and each with its order dropped):
+ * - a province on the way that is full is a wait and never the end of the order: the corps goes round it where
+ *   another friendly road has room and is no more than ROUND_MONTHS months longer, and where none is it marches up
+ *   to the full province, stands there, keeps its goal and tries again as each month opens. (A corps that cannot
+ *   move on for any other reason waits WAIT_MONTHS months, and then halts.)
+ * - a place holds only so many corps. Where the goal has no room for a corps, it makes for the ground nearest the goal
+ *   that has (the provinces beside it first), and its march ends there, told as an arrival: "IX Corps has arrived at
+ *   Lodz, beside Warsaw: Warsaw has no room for it." The corps nearest the goal are given its room, and each
+ *   month's places are given out afresh, so room that opens at the goal is taken by those still on the road.
+ * - the head of a column marches first, so the corps behind it find the room it leaves;
+ * - the month's news is one line for a goal's arrivals, one for the halts of an army, and one for all that wait, with
+ *   the place where most of them stand and what is in their way (29 lines in his July 1941 before).
  *
  * One order for both interfaces, kept with the saved game in these flags:
  *   march:ID            where it is bound, as the region's id + 1
  *   marchRep:ID         the last battle report there was when it last marched (a later one with it in is an attack)
- *   marchWait:ID        1 once it has waited a month for a full road
+ *   marchWait:ID        the months running it has waited where it stands (1 in a save from before 24 December 2026)
  *   marchLegs:ID        the legs it has marched (0: not yet set off)
  *   marchAt:ID          the month the order was given
  *   marchAs:ID          how it stood when the march last left it (see settleMarches)
@@ -38,7 +53,7 @@
  */
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
-import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, moveCost } from './game';
+import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, moveCost, roomForAll } from './game';
 import { blocked } from './rivers';
 import { canOrder, humanUp, onEve, orderMove, reach, sight, type Reach } from './turn';
 import type { Corps, Game } from './types';
@@ -63,7 +78,8 @@ const standing = (c: Corps): number => hashString([c.reg, c.ap, c.fought, c.digs
  * of each step (what a move pays, and what it cannot cross): the weeks it is off, and the province before it on the
  * cheapest way.
  */
-export function farGround(g: Game, c: Corps): Map<number, { cost: number; prev: number }> {
+export function farGround(g: Game, c: Corps, shut?: (id: number) => boolean): Map<number, { cost: number; prev: number }> {
+  // (`shut`: provinces the road may not use, for a march that looks for a way round the ones that are full.)
   const out = new Map<number, { cost: number; prev: number }>();
   out.set(c.reg, { cost: 0, prev: -1 });
   const open = [c.reg], done = new Set<number>();
@@ -75,7 +91,7 @@ export function farGround(g: Game, c: Corps): Map<number, { cost: number; prev: 
     done.add(a);
     const ca = out.get(a)!.cost;
     for (const j of g.regions[a].nb) {
-      if (done.has(j) || !friendlyTo(g, c, j)) continue;
+      if (done.has(j) || !friendlyTo(g, c, j) || shut?.(j)) continue;
       const r = g.regions[j];
       if (blocked(g, c, r, a)) continue;
       const step = Math.max(1, moveCost(g, c, r, a));
@@ -278,35 +294,114 @@ export function settleMarches(g: Game): void {
   sweepHot(g);
 }
 
-/** Why a march ended: it arrived, the enemy's reach now covers its next halt, it was attacked, or the way is closed. */
+/** Why a march ended: it arrived (at its goal, or as near to a full goal as there was room), the enemy's reach now covers its next halt, it was attacked, or the way is closed. */
 export type MarchEnd = 'arrived' | 'enemy' | 'attacked' | 'closed';
-export interface MarchNews { note: string; region: number; corps: number; arrived: boolean; why: MarchEnd }
+/** One march that ended. `beside` is given where it ended short of a goal that was full: the goal. */
+export interface MarchNews { note: string; region: number; corps: number; arrived: boolean; why: MarchEnd; beside?: number }
+/** A line of the month's news about the marches: one for several corps where they share it. */
+export interface MarchLine { note: string; region: number; corps: number[] }
+/** A corps that keeps its goal and waits where it stands: where, where it is bound, and the full province in its way (-1 where it is something else). */
+export interface MarchWait { corps: number; at: number; to: number; behind: number }
+
+/** The months running a march waits where no full province is what stops it, before it halts with "the way is closed". */
+export const WAIT_MONTHS = 3;
+/** How much longer than its cheapest road, in months of marching, the way round a full province may be for a march to take it. */
+export const ROUND_MONTHS = 2;
 
 /**
- * As the player's month opens: every corps with a standing march goes on, or halts. Returns a line for each march
- * that ended (with why, and the province to show), and the provinces armies marched into. Each line is in the
- * month's news as well.
+ * How many of these corps a place has room for as things stand, taking them in the order given: what an order to
+ * march there can promise before it is given. A corps standing there already is not counted.
  */
-export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[] } {
-  const ended: MarchNews[] = [], went: number[] = [];
+export function roomAtGoal(g: Game, to: number, corps: readonly Corps[]): number {
+  const r = g.regions[to];
+  if (!r) return 0;
+  const taken: Corps[] = [];
+  for (const c of corps) if (c.reg !== to && roomForAll(g, r, [...taken, c])) taken.push(c);
+  return taken.length;
+}
+
+/**
+ * Where a corps bound for a goal makes for this month: the goal while it has room for it, else the friendly ground
+ * nearest the goal that has, the provinces beside the goal first and of those the one the corps reaches soonest.
+ * `spoken` is the room already given to the corps ahead of it this month. Its own province always has room for it,
+ * so a corps never turns back to a place farther from the goal than it stands.
+ */
+function aimOf(g: Game, c: Corps, to: number, ground: Map<number, { cost: number; prev: number }>, spoken: Map<number, Corps[]>): { aim: number; rings: number } {
+  const room = (id: number): boolean => id === c.reg || roomForAll(g, g.regions[id], [...(spoken.get(id) ?? []).filter((x) => x !== c), c]);
+  if (room(to)) return { aim: to, rings: 0 };
+  const seen = new Set<number>([to]);
+  let ring = [to];
+  for (let rings = 1; ring.length; rings++) {
+    const next: number[] = [];
+    for (const a of ring) for (const j of g.regions[a].nb) {
+      if (seen.has(j)) continue;
+      seen.add(j);
+      if (friendlyTo(g, c, j) && !hostileUnits(g, g.regions[j], c.nat).length) next.push(j);
+    }
+    let best = -1, cost = Infinity;
+    for (const j of next) { const w = ground.get(j); if (w && w.cost < cost && room(j)) { cost = w.cost; best = j; } }
+    if (best >= 0) return { aim: best, rings };
+    ring = next;
+  }
+  return { aim: c.reg, rings: 0 };
+}
+
+/** "5 at Lodz, 4 at Plock and 3 at Radom": the places of so many corps, the fullest first, three named at most. */
+function placesOf(g: Game, regs: number[]): string {
+  const n = new Map<number, number>();
+  for (const r of regs) n.set(r, (n.get(r) ?? 0) + 1);
+  const rows = [...n.entries()].sort((a, b) => b[1] - a[1]);
+  const said = rows.slice(0, 3).map(([r, k]) => `${k} at ${g.regions[r].name}`);
+  const rest = rows.slice(3).reduce((k, x) => k + x[1], 0);
+  if (rest) said.push(`${rest} elsewhere`);
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0] ?? '';
+}
+
+/**
+ * As the player's month opens: every corps with a standing march goes on, waits, or ends its march. Returns each
+ * march that ended (with why, and the province to show), the provinces armies marched into, the month's lines about
+ * them as the news has them (`told`: one for a goal's arrivals, one for an army's halt, one for all that wait), and
+ * the corps that wait with their goal kept.
+ */
+export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; told: MarchLine[]; waiting: MarchWait[] } {
+  const ended: MarchNews[] = [], went: number[] = [], told: MarchLine[] = [], waiting: MarchWait[] = [];
   const me = g.human;
-  if (!me || !humanUp(g) || onEve(g)) return { ended, went };
+  if (!me || !humanUp(g) || onEve(g)) return { ended, went, told, waiting };
   const keys = Object.keys(g.flags).filter((k) => k.startsWith('march:'));
-  if (!keys.length) return { ended, went };
+  if (!keys.length) return { ended, went, told, waiting };
   let danger: Set<number> | null = null;
   const struck = (reg: number): boolean => (danger ??= enemyReach(g, ourGround(g))).has(reg);
+  // The marches there are, the nearest its goal first: the head of a column moves before the corps behind it, which
+  // then find the room it left, and the corps nearest a goal are the ones given its room.
+  const live: { id: number; c: Corps; to: number; ground: Map<number, { cost: number; prev: number }>; far: number; nth: number }[] = [];
   for (const k of keys) {
     const id = Number(k.slice(6)), c = g.corps.find((x) => x.id === id && !x.dead);
     const to = c ? marchOf(g, c) : -1;
     if (!c || to < 0 || !g.regions[to]) { forgetMarch(g, [id]); continue; } // (the corps is no more: there is nobody to tell of)
+    const ground = farGround(g, c);
+    live.push({ id, c, to, ground, far: ground.get(to)?.cost ?? 1e9, nth: live.length });
+  }
+  live.sort((a, b) => a.far - b.far || a.nth - b.nth);
+  const spoken = new Map<number, Corps[]>();
+  const arrived: { c: Corps; to: number }[] = [], near: { c: Corps; to: number; rings: number }[] = [];
+  const halted: { c: Corps; at: number; to: number; why: MarchEnd; one: string; many: string }[] = [];
+  for (const { id, c, to, ground } of live) {
     const here = g.regions[c.reg].name, goal = g.regions[to].name;
-    const end = (why: MarchEnd, note: string, region: number): void => {
+    const end = (why: MarchEnd, note: string, region: number, beside?: number): void => {
       forgetMarch(g, [id]);
-      ended.push({ note, region, corps: id, arrived: why === 'arrived', why });
-      headline(g, 'info', note, me, region);
+      ended.push({ note, region, corps: id, arrived: why === 'arrived', why, ...(beside === undefined ? {} : { beside }) });
     };
-    const halt = (why: MarchEnd, because: string): void => end(why, `${c.name} has halted at ${here} on its march to ${goal}: ${because}. It waits for orders.`, c.reg);
-    const arrive = (): void => end('arrived', `${c.name} has arrived at ${goal}.`, to);
+    const halt = (why: MarchEnd, because: string, ofMany = because): void => {
+      end(why, `${c.name} has halted at ${here} on its march to ${goal}: ${because}. It waits for orders.`, c.reg);
+      halted.push({ c, at: c.reg, to, why, one: because, many: ofMany });
+    };
+    const arrive = (): void => { end('arrived', `${c.name} has arrived at ${goal}.`, to); arrived.push({ c, to }); };
+    // (Its march ends short of a goal that is full, on the nearest ground with room: an arrival, and told as one.)
+    const settle = (rings: number): void => {
+      const at = g.regions[c.reg].name;
+      end('arrived', rings <= 1 ? `${c.name} has arrived at ${at}, beside ${goal}: ${goal} has no room for it.` : `${c.name} has arrived at ${at}, as near to ${goal} as there is room.`, c.reg, to);
+      near.push({ c, to, rings });
+    };
     if (c.reg === to) { arrive(); continue; }
     if (!canOrder(g, c)) { halt('closed', 'the way is closed'); continue; }
     // Its first leg always marches. After that it halts for news: an attack on it since its last leg, or (below)
@@ -314,33 +409,90 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[] } 
     const first = g.flags[`marchLegs:${id}`] === 0;
     const since = g.flags[`marchRep:${id}`] ?? 0;
     const attacked = g.reports.some((r) => r.id > since && [...r.attackers, ...r.defenders].some((u) => u.name === c.name && u.nat === c.nat));
-    if (!first && attacked) { halt('attacked', 'it was attacked'); continue; }
-    const way = farRoad(g, c, to);
-    if (!way) { halt('closed', 'the way is closed'); continue; }
+    if (!first && attacked) { halt('attacked', 'it was attacked', 'they were attacked'); continue; }
+    // No friendly road to the place any more: the one end that is not his own doing, an arrival or news of the enemy.
+    if (!friendlyTo(g, c, to) || !ground.has(to)) { halt('closed', 'the way is closed'); continue; }
+    // Where it makes for this month: the goal, or with the goal full the nearest ground to it that has room.
+    const { aim, rings } = aimOf(g, c, to, ground, spoken);
+    spoken.set(aim, [...(spoken.get(aim) ?? []), c]);
+    if (aim === c.reg) { settle(rings); continue; }
+    // Its road. The cheapest, as always; but where a province on that road is full as things stand, it goes by a road
+    // whose provinces all have room for it, if there is one no more than ROUND_MONTHS months longer. (A longer way
+    // round it does not take by itself: it marches up to the full province and waits there, and the month's line
+    // names the province. Taken from the first month, and not only once it is stuck, so that a corps never marches
+    // into a blind alley and back out of it month after month.)
+    let way = roadOver(g, c, aim, () => ground)!;
+    const noRoom = (j: number): boolean => j !== aim && j !== c.reg && !hasRoom(g, g.regions[j], c);
+    if (way.road.some(noRoom)) {
+      const round = roadOver(g, c, aim, () => farGround(g, c, noRoom));
+      if (round && round.cost <= way.cost + ROUND_MONTHS * Math.max(1, c.apMax ?? 4)) way = round;
+    }
     const leg = marchLeg(g, c, way.road);
     if (!leg.length) {
-      // The next province is full, or cannot be entered this month: it waits one month, and then halts.
-      // (The campaign playtest, 22 December 2026: "the way is closed" read as a road the enemy had cut, of corps
-      // halted at Lombardy behind a full province.) Where all that stops it is that the next province on its road has
-      // no room for it, the halt names that province: the player can make room, or send it another way.
-      if (g.flags[`marchWait:${id}`]) {
-        const next = g.regions[way.road[0]];
-        const full = !!next && allied(g, c.nat, next.ctrl) && !hostileUnits(g, next, c.nat).length && !hasRoom(g, next, c);
-        halt('closed', full ? `${next.name}, next on its road, is full` : 'the way is closed');
-      } else { g.flags[`marchWait:${id}`] = 1; g.flags[`marchAs:${id}`] = standing(c); }
+      // Nowhere to go this month. It keeps its goal and waits where it stands (the campaign playtest of 24 December
+      // 2026: before, it waited one month and then halted with its order dropped, and a column of 26 corps stood across
+      // Germany with no orders). Where all that stops it is that the next province on its road has no room for it,
+      // the month's line names that province: he can make room, or send it another way. Anything else in its way is
+      // given WAIT_MONTHS months to pass, and then it halts as it always did.
+      const next = g.regions[way.road[0]];
+      const full = !!next && allied(g, c.nat, next.ctrl) && !hostileUnits(g, next, c.nat).length && !hasRoom(g, next, c);
+      const months = (g.flags[`marchWait:${id}`] ?? 0) + 1;
+      if (!full && months > WAIT_MONTHS) { halt('closed', 'the way is closed'); continue; }
+      g.flags[`marchWait:${id}`] = months;
+      g.flags[`marchAs:${id}`] = standing(c);
+      waiting.push({ corps: id, at: c.reg, to, behind: full ? next.id : -1 });
       continue;
     }
     const stop = leg[leg.length - 1];
-    if (!first && struck(stop) && !wasHot(g, id, stop)) { halt('enemy', `the enemy can now reach ${g.regions[stop].name}, its next halt`); continue; }
+    if (!first && struck(stop) && !wasHot(g, id, stop)) { const s = g.regions[stop].name; halt('enemy', `the enemy can now reach ${s}, its next halt`, `the enemy can now reach ${s}, their next halt`); continue; }
     delete g.flags[`marchWait:${id}`];
     const n = orderMove(g, c, stop);
     g.flags[`marchRep:${id}`] = lastReportId(g);
     if (n > 0) { went.push(c.reg); g.flags[`marchLegs:${id}`] = (g.flags[`marchLegs:${id}`] ?? 1) + 1; }
     if (c.reg === to) arrive();
+    else if (c.reg === aim) settle(rings);
     else g.flags[`marchAs:${id}`] = standing(c);
+  }
+  // The month's lines. A halt wants his orders and is said first, an army's corps together; then those that wait,
+  // in one line; then the arrivals, a goal's in one line.
+  const say = (note: string, region: number, cs: Corps[]): void => { told.push({ note, region, corps: cs.map((c) => c.id) }); headline(g, 'info', note, me, region); };
+  const groups = <T,>(rows: T[], keyOf: (x: T) => string): T[][] => {
+    const by = new Map<string, T[]>();
+    for (const x of rows) { const k = keyOf(x); const list = by.get(k); if (list) list.push(x); else by.set(k, [x]); }
+    return [...by.values()];
+  };
+  for (const hs of groups(halted, (x) => `${x.at}|${x.to}|${x.one}`)) {
+    const h = hs[0], at = g.regions[h.at].name, goal = g.regions[h.to].name;
+    say(hs.length === 1 ? `${h.c.name} has halted at ${at} on its march to ${goal}: ${h.one}. It waits for orders.`
+      : `${h.c.name} and ${hs.length - 1} more corps have halted at ${at} on their march to ${goal}: ${h.many}. They wait for orders.`, h.at, hs.map((x) => x.c));
+  }
+  if (waiting.length) {
+    const byId = new Map(live.map((x) => [x.id, x.c] as const));
+    // (the place where most of them stand, and of those the province most of them are stopped by)
+    const most = <T,>(rows: T[], keyOf: (x: T) => number): number => { const n = new Map<number, number>(); let best = keyOf(rows[0]); for (const x of rows) { const k = keyOf(x); n.set(k, (n.get(k) ?? 0) + 1); if (n.get(k)! > n.get(best)!) best = k; } return best; };
+    const worst = most(waiting, (x) => x.at), there = waiting.filter((x) => x.at === worst);
+    const behind = most(there, (x) => x.behind);
+    const at = g.regions[worst].name, one = waiting.length === 1, w = waiting[0];
+    const cause = behind >= 0 ? `${g.regions[behind].name}, next on ${one ? 'its' : 'their'} road, is full` : one ? 'it cannot move on this month' : 'they cannot move on this month';
+    const goesOn = behind >= 0 ? 'when there is room' : `when ${one ? 'it' : 'they'} can`;
+    say(one ? `${byId.get(w.corps)!.name} waits at ${at} on its march to ${g.regions[w.to].name}: ${cause}. It keeps its orders and goes on ${goesOn}.`
+      : there.length === waiting.length ? `${waiting.length} of your corps wait at ${at} on their marches: ${cause}. They keep their orders and go on ${goesOn}.`
+        : `${waiting.length} of your corps wait on their marches, ${there.length} of them at ${at}: ${cause}. They keep their orders and go on ${goesOn}.`,
+    worst, waiting.map((x) => byId.get(x.corps)!));
+  }
+  for (const ns of groups(near, (x) => `${x.to}`)) {
+    const x = ns[0], goal = g.regions[x.to].name, at = g.regions[x.c.reg].name;
+    const beside = ns.every((y) => y.rings <= 1);
+    // ("has no room for them": its room is taken, by corps standing there or by those nearer it on the same road.)
+    say(ns.length === 1 ? (beside ? `${x.c.name} has arrived at ${at}, beside ${goal}: ${goal} has no room for it.` : `${x.c.name} has arrived at ${at}, as near to ${goal} as there is room.`)
+      : `${ns.length} corps have arrived ${beside ? `beside ${goal}, which has no room for them` : `as near to ${goal} as there is room`}: ${placesOf(g, ns.map((y) => y.c.reg))}.`, x.c.reg, ns.map((y) => y.c));
+  }
+  for (const got of groups(arrived, (x) => `${x.to}`)) {
+    const x = got[0], goal = g.regions[x.to].name;
+    say(got.length === 1 ? `${x.c.name} has arrived at ${goal}.` : `${x.c.name} and ${got.length - 1} more corps have arrived at ${goal}.`, x.to, got.map((y) => y.c));
   }
   sweepHot(g);
   // (The supply window, turn.ts stepAI: the marches that took ground leave a fresh supply picture behind them.)
   ensureSupply(g);
-  return { ended, went: [...new Set(went)] };
+  return { ended, went: [...new Set(went)], told, waiting };
 }

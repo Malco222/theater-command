@@ -602,6 +602,10 @@ namespace LandKit
 		 * the tailboard dropped, from T), as her first man gets down; it closes again (the clip backward) as she next moves
 		 * off. Times before the last one given are passed over. Nothing where her model has no `dismount`. */
 		void OpenBoard(double T);
+		/** Battle seconds since her last shot at T (1e9: none yet), and until her next, as far as it is known (under 0: none
+		 * is). A live battle knows her shots only as far as the rules have fought. */
+		double SinceShot(double T) const;
+		double TillShot(double T) const;
 		/** The same at any battle time (poses her then; a little dearer). */
 		bool SocketAt(const std::string& Name, double T, V3& OutAt, V3& OutFacing) const;
 		/** Every scar (mk) on her, its surface place found; show one from its Word.From. */
@@ -813,6 +817,14 @@ namespace LandKit
 		 */
 		bool Extend(const std::string& DeltaText, std::string& OutError);
 
+		/** Runs Job(0) to Job(Count - 1), each once, and comes back when all are done (the scene's ParallelFor). */
+		using RunFn = std::function<void(int Count, const std::function<void(int)>& Job)>;
+		/** (tc.Speed.NewsCores) Extend's working out again and Update's posing spread over the cores, a stretch of the
+		 * vehicles each: every vehicle has only her own words, and the ground is asked from several threads at once.
+		 * Every vehicle and every event the same to the bit, in the same order (Tools/land_news). Empty: one vehicle after
+		 * another on the caller's thread, as before. May be given or taken back between any two calls. */
+		void SetRun(RunFn InRun) { Run = std::move(InRun); }
+
 		/** Poses every vehicle at battle time T; what happened since the last Update is added to Events. */
 		void Update(double T);
 
@@ -899,6 +911,9 @@ namespace LandKit
 		std::vector<double> WorkedTo;
 		std::vector<int> TrackVehicle;
 		std::map<std::tuple<int, int, int>, int> ByWho;
+		RunFn Run; // (SetRun)
+		std::vector<size_t> Due; // (Extend with it: the vehicles to work out again)
+		std::vector<std::vector<Event>> RunOut; // (Update with it: what each stretch's vehicles did)
 
 		const Block* BlockOf(int Id) const;
 		/** The model for a vehicle of block B in Role, read and painted if it is not yet; its key into Looks. */

@@ -20,6 +20,7 @@
 // release 2 ship list sets it, Options turns it off or on in any month; it works only while his Dummy armies rule
 // is on. With it off nothing here is read, no die is thrown, and every war plays out exactly as before.
 
+import { aAn } from './articles';
 import data from '../../data/campaign/staffchecks.json';
 import type { Corps, DummyArmy, FoeAgent, Game, Region } from './types';
 import { DEFENCE, allied, atWar, fights, headline, hostileUnits, probeLine, probeWeight, whyNoProbe } from './game';
@@ -146,7 +147,7 @@ function foundOut(g: Game, d: DummyArmy, by: string, how: How): void {
   list.splice(list.indexOf(d), 1);
   const r = g.regions[d.reg], adj = g.nations[by]?.adj ?? 'enemy';
   const why = how === 'probe' ? `${adj} troops probed your line there in strength and met only your real corps`
-    : how === 'patrol' ? `a ${adj} patrol in strength found nobody behind the rubber tanks`
+    : how === 'patrol' ? `${aAn(adj)} ${adj} patrol in strength found nobody behind the rubber tanks`
     : how === 'air' ? `${adj} aircraft photographed it, and tanks that cast no shadow fool no camera`
     : how === 'orders' ? `the orders the ${adj} staff captured name every corps you have there, and none of these`
     : `the fighting there showed the ${adj} staff what really stands in that province`;

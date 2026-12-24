@@ -283,6 +283,13 @@ export const LAND = {
     atg: { reach: 700, punch: 0.55, nerve: 1.2, close: 1, closeAt: 0, armour: 2.2, speed: 5, size: [70, 30], figures: 3 },
   } as Record<Team, { reach: number; punch: number; nerve: number; close: number; closeAt: number; armour: number; speed: number; size: [number, number]; figures: number }>,
   /**
+   * The crews of support weapons under bombs and shells (release 2, sim.shelled; only blocks the `teams` and `atguns`
+   * switches put on the field): men who serve a gun in the open are neutralised long before they are killed. Struck by a
+   * mortar team or by artillery, their own blows weaken by 'fire' at the most, for 'secs' after each strike: in full where
+   * the striker weighs 'bite' of them or more, less where it is lighter.
+   */
+  crews: { fire: 0.5, secs: 6, bite: 0.6 },
+  /**
    * Anti-tank guns of their own (release 2; Brian, 23 December 2026: "generals can place them in the starting deployment
    * phase if they have them", "if their crews get killed then the anti tank gun is out of action"; at-guns.ts,
    * withAtGuns). Only where the switch put them on the field: a support team block ('atg', LAND.teams.atg) of a corps
@@ -1015,6 +1022,9 @@ export const LAND = {
    *     out, back: their pace going and coming back, times the foot's (LAND.speed.inf), read only where at > 0:
    *       knobs (DD 18:36Z).
    *     dress: battle seconds to dress a wound: knob (DD 18:36Z).
+   *   tell: the share of its strength at the start a block has lost when his staff first speak of its bearers (words only):
+   *     a knob, a man in thirty. The first trip goes out with the first man hit, two seconds into a battle, and the Mac's
+   *     pictures of 24 December opened on "stretcher bearers are carrying the wounded back" over a whole army.
    */
   bearers: {
     killed: { USA: 0.192, UK: 0.23, CAN: 0.23, AUS: 0.23, NZL: 0.23, SAF: 0.23, IND: 0.23, GER: 0.279, JAP: 0.271, _: 0.227 } as Record<string, number>,
@@ -1023,6 +1033,7 @@ export const LAND = {
     aid: 503,
     pace: 3.048,
     light: { share: 0.17, at: 0, out: 0.5, back: 1, dress: 30 },
+    tell: 0.03,
   },
 };
 /** How orders go to a block whose telephone wire is down (LAND.phones.fallback): by the wireless or by a runner. */

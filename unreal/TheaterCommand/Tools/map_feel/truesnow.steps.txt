@@ -1,0 +1,24 @@
+# The campaign map's snow that looks like snow (release 2, row "truesnow", tc.Map.TrueSnow; the dark film look's third round, after
+# the Mac's January of 24 December 2026). How to run it, what to time and what makes it stay off: NOTES-truesnow.md beside this.
+# Taken once a run, so the file is played with the row on (-TheaterTrueSnow) and with it off (-TheaterTrueSnow=0), both with
+# -TheaterSeason=5, which holds the table at January whatever month the war is in.
+# Each step's picture is step-NNN.png.
+
+# 001-003: Germany, September 1939, under January's snow
+start	GER 1939-09 seed 1
+key	space
+close
+# 004: Europe from high up. Must show: grey, patchy snow from Stockholm to Moscow with bare earth between, thinning out over
+# Poland and gone south of it; Germany, Poland, Sweden, Finland and the Soviet Union still told apart at a glance; no straight edge
+look-at	Warsaw far
+# 005: Russia at the height he plays at: drifts and bare patches, names, tags and tracks as easy to read as without them
+look-at	Moscow middle
+# 006: Moscow near: old snow, grey and a little blue, soft at its edges; no white sheet, no squares, no bars
+look-at	Moscow near
+# 007: Sweden: the woods dark, the snow between them; the frontier with Norway still plain
+look-at	Stockholm middle
+# 008: Warsaw at the height he plays at: a front line, armies, flags and the light under the pointer readable on snow
+look-at	Warsaw middle
+# 009-010: ten seconds each of moving and zooming, for the frame rate: high up and at working height, over the snow
+pan-zoom	Moscow far
+pan-zoom	Moscow middle

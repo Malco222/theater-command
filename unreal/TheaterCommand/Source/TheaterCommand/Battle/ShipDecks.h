@@ -69,4 +69,8 @@ namespace ShipDecks
 	/** How far out her side stands at X and Z on one hand (Hand over 0: her +Y; else her -Y): Out's Y, a hand's breadth
 	 * outside the plating. False where she has no side at that height. */
 	bool Flank(const Grid& Of, double X, double Z, double Hand, Place& Out);
+
+	/** Her plating itself at X and Z on one hand, for a mark that lies on it (Battle/ShipScarCore): Out's Y no farther out than
+	 * the steel of that half metre, or, where that has none, of the nearest within a metre. False where she has none there. */
+	bool Plating(const Grid& Of, double X, double Z, double Hand, Place& Out);
 }

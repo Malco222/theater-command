@@ -29,7 +29,7 @@ OWN = {
 }
 
 OWN['SOV'] = dict(piping='6B1A2B', star='9E1412')
-OWN['SOV_winter'] = dict(cotton='6B6549', star='941612', fur='6A6052', felt='6E665A')
+OWN['SOV_winter'] = dict(cotton='4C4E37', star='7E1712', fur='564E42', felt='5A5449')
 ALL = {'steel blade': '7C8084'}  # (a drawn bayonet: brighter than the blued rifle, or it reads as an aerial)
 
 

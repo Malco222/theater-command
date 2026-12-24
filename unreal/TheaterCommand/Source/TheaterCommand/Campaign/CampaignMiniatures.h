@@ -71,6 +71,19 @@ struct FMiniatureMesh
 	 */
 	TArray<FVector> FunnelTops;
 
+	/**
+	 * (3D air battles, Battle/AirBattleSkins.inl; AIR-SCENE.md item 138.) Where a number stands on an aircraft's side: the run
+	 * of the points above that it is drawn with, its middle, its height and the way it faces, for a battle to give each
+	 * aircraft one of her own in that place. Noted by PaintedNumerals and carried by Stamp; nothing is drawn by it.
+	 */
+	struct FNumberAt
+	{
+		int32 First = 0, End = 0;
+		FVector Where = FVector::ZeroVector, Facing = FVector::RightVector;
+		double High = 0.0;
+	};
+	TArray<FNumberAt> Numbers;
+
 	/** A box, given its middle, its size, and how far it is turned about the upright axis (degrees). */
 	void Box(const FVector& Center, const FVector& Size, const FLinearColor& Colour, double Turn = 0.0, double Tip = 0.0);
 

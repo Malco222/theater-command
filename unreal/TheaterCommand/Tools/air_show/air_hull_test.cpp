@@ -322,33 +322,36 @@ namespace
 				}
 			}
 		}
+		WaysOf(All);
 		return All;
 	}
 
 	/** In each place a type is marked (her port side's where both are), a disc and a bar laid as the game lays a marking, slabs
-	 * with an inner face and a rim: how much of what lies over her skin there is laid on it at the worst (Kept, of one), and
-	 * how much is laid on skin that faces the other way (Ghost, square metres), and where. */
-	void OwnSideAlone(const AirUnitColours::Model& M, const Hull& H, const Skin& S, double& Kept, double& Ghost, std::string& Where)
+	 * with an inner face and a rim (a number's radius is its whole height, as PaintedNumerals has it, so the disc there has half
+	 * of it): how much of what lies over her skin there is laid on it at the worst (Kept, of one), and how much is laid on skin
+	 * that faces the other way (Ghost, square metres), and where. */
+	void OwnSideAlone(const AirUnitColours::Model& M, const Hull& H, const Skin& S, const std::vector<AirUnitColours::MarkPlace>& Places, double& Kept, double& Ghost, std::string& Where)
 	{
-		AirUnitColours::Model One = M;
-		for (AirUnitColours::MarkPlace& K : One.Marks) K.bBoth = false;
 		std::vector<Flat> Coats = StarAndBar();
 		Coats = { Coats[0], Coats[2] };
-		std::vector<Set> Sets;
-		const std::vector<Painted> All = StarsGiven(One, Sets, Coats, true);
-		const size_t Each = Sets.empty() ? 0 : All.size() / Sets.size();
+		AirUnitColours::Model One = M;
 		Kept = 1.0;
 		Ghost = 0.0;
-		for (size_t N = 0; N < Sets.size(); ++N)
+		for (const AirUnitColours::MarkPlace& K : Places)
 		{
+			One.Marks = { K };
+			One.Marks[0].bBoth = false;
+			if (K.Tag == "#") One.Marks[0].Radius *= 0.5;
+			std::vector<Set> Sets;
+			const std::vector<Painted> All = StarsGiven(One, Sets, Coats, true);
 			double Due = 0.0, Own = 0.0, Other = 0.0;
 			Ink I;
 			{
 				Layer On(H, S, I);
-				for (size_t T = N * Each; T + 2 < (N + 1) * Each; T += 3)
+				for (size_t T = 0; T + 2 < All.size(); T += 3)
 				{
 					On.LayMark(All[T], All[T + 1], All[T + 2], 0);
-					if (All[T].Out.Dot(Sets[N].Out) < 0.5) continue;
+					if (All[T].Out.Dot(Sets[0].Out) < 0.5) continue;
 					constexpr int Fine = 9;
 					for (int A = 0; A < Fine; ++A)
 					{
@@ -368,12 +371,12 @@ namespace
 				for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
 				{
 					const V3 A = P.At[P.Corners[C]], B = P.At[P.Corners[C + 1]], D = P.At[P.Corners[C + 2]];
-					const double Faces = (B - A).Cross(D - A).Unit({}).Dot(Sets[N].Out);
+					const double Faces = (B - A).Cross(D - A).Unit({}).Dot(Sets[0].Out);
 					(Faces < -0.35 ? Other : Own) += AreaOf(A, B, D);
 				}
 			}
 			const double Share = Own / std::max(1e-9, Due);
-			if (Share < Kept || Other > Ghost) Where = One.Marks[N].Tag + Said(" at %.2f, %.2f", Sets[N].At.X, Sets[N].At.Z);
+			if (Share < Kept || Other > Ghost) Where = K.Tag + Said(" at %.2f, %.2f", K.At[0], K.At[2]);
 			Kept = std::min(Kept, Share);
 			Ghost = std::max(Ghost, Other);
 		}
@@ -527,14 +530,8 @@ namespace
 			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
 			{
 				const double Hand = Way == 0 ? 1.0 : -1.0;
-				const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = V3{ K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 });
-				const V3 Top = std::fabs(Out.Z) > 0.8 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Up = (Top - Out * Top.Dot(Out)).Unit({ 1.0, 0.0, 0.0 }), Along = Up.Cross(Out);
-				const V3 Foot = At + (std::fabs(Out.Z) > 0.8 ? Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ });
-				const auto Put = [&](int A, int B)
-				{
-					const std::array<double, 2> Tri = AirHullOwn::TriAt(A * 0.5 - 1.0, B * 0.25);
-					return Painted{ bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + Along * (K.Radius * (A * 0.5 - 1.0)) + Up * (K.Radius * (B * 0.5 - 1.0)), Out, { 206, 204, 192 } };
-				};
+				const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, { K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }, K.Radius, bTriangle);
+				const auto Put = [&Shape](int A, int B) { return Painted{ Shape.Point(A * 0.5 - 1.0, B * 0.25), Shape.Out, { 206, 204, 192 } }; };
 				for (int A = 0; A < 4; ++A)
 				{
 					for (int B = 0; B < 4; ++B)
@@ -1084,16 +1081,15 @@ int main(int Argc, char** Argv)
 				for (const double Hand : { 1.0, -1.0 })
 				{
 					if (Hand < 0.0 && !K.bBoth) continue;
-					const V3 At{ K.At[0], K.At[1] * Hand, K.At[2] }, Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 }, Up = bWing ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 }, Along = Up.Cross(Out);
-					const V3 Foot = bWing ? At + Up * (AirHullOwn::TriWingX - AirHullOwn::WingX) : At + V3{ AirHullOwn::TriFinX - AirHullOwn::FinX, 0.0, AirHullOwn::TriFinZ - AirHullOwn::FinSquareZ };
+					const V3 Out = bWing ? V3{ 0.0, 0.0, 1.0 } : V3{ 0.0, Hand, 0.0 };
+					const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, Out, K.Radius, bTriangle);
 					for (int Side = 0; Side < (bTriangle ? 3 : 4); ++Side)
 					{
 						for (int Step = 0; Step < 24; ++Step)
 						{
 							const double Go = Step / 24.0, Turn = 2.0 * Go - 1.0;
-							const double Square[4][2] = { { Turn, -1.0 }, { 1.0, Turn }, { -Turn, 1.0 }, { -1.0, -Turn } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
-							const std::array<double, 2> Tri = AirHullOwn::TriAt(Three[Side % 3][0], Three[Side % 3][1]);
-							const V3 Want = bTriangle ? Foot + Along * Tri[0] + Up * Tri[1] : At + (Along * Square[Side][0] + Up * Square[Side][1]) * K.Radius;
+							const double Square[4][2] = { { Turn, 0.0 }, { 1.0, Go }, { -Turn, 1.0 }, { -1.0, 1.0 - Go } }, Three[3][2] = { { Turn, 0.0 }, { 1.0, Go }, { -1.0, 1.0 - Go } };
+							const V3 Want = bTriangle ? Shape.Point(Three[Side % 3][0], Three[Side % 3][1]) : Shape.Point(Square[Side][0], Square[Side][1]);
 							Skin::Place Here;
 							if (!S.On(Want, Out, 0.6, Here)) { ++Lost; continue; }
 							const V3 Off = Here.At - Want;
@@ -1106,6 +1102,64 @@ int main(int Argc, char** Argv)
 			}
 			Check(Lost == 0 && Steepest < 15.0 && Past < 0.03, bTriangle ? "a group's triangle lies flat on her, wrapped round no edge" : "a group's square lies flat on her, wrapped round no edge",
 				Said("%.1f degrees at the steepest, %.0f mm past her at most, %.0f lost", Steepest, Past * 1000.0, static_cast<double>(Lost)));
+		}
+		// (Brian, 24 December 2026: "The C on the bomber isn't centered": every group's letter in the middle of its shape, on
+		// both sides of her fin and on her wing: as much white to its left as to its right, and on her fin and on her wing its
+		// top the way the triangle points. The shape's middle is the game's own, by the function that lays it.)
+		{
+			double Aside = 0.0, White = 1.0, Low = 1.0;
+			size_t Many = 0;
+			for (int Each = 0; Each < 52; ++Each)
+			{
+				const bool bTriangle = Each >= 26;
+				AirHullOwn::Wear W;
+				W.Group = static_cast<char>('A' + Each % 26);
+				W.bTriangle = bTriangle;
+				W.Raids = 0;
+				Ink Drawn;
+				AirHullOwn::Lay(H, S, W, 0, Drawn);
+				for (const AirUnitColours::MarkPlace& K : M.Marks)
+				{
+					if (K.Tag != "USA-GROUP") continue;
+					for (const double Hand : { 1.0, -1.0 })
+					{
+						if (Hand < 0.0 && !K.bBoth) continue;
+						const AirHullOwn::GroupShape Shape({ K.At[0], K.At[1] * Hand, K.At[2] }, { K.Facing[0], K.Facing[1] * Hand, K.Facing[2] }, K.Radius, bTriangle);
+						const V3 Foot = Shape.Point(0.0, 0.0);
+						const double Tall = (Shape.Point(0.0, 1.0) - Foot).Dot(Shape.Up);
+						double Left = 1e9, Right = -1e9, Lowest = 1e9, Highest = -1e9, Edge = 1e9;
+						for (const Ink::Laid& P : Drawn.Of)
+						{
+							for (size_t I = 0; I < P.At.size(); ++I)
+							{
+								if (P.Colour[I * 3] != AirHullOwn::Dark.R || P.Colour[I * 3 + 1] != AirHullOwn::Dark.G || P.Colour[I * 3 + 2] != AirHullOwn::Dark.B) continue;
+								const V3 Off = P.At[I] - Foot;
+								const double U = Off.Dot(Shape.Along), V = Off.Dot(Shape.Up);
+								if (std::fabs(U) > 1.5 || V < -1.0 || V > Tall + 1.0 || P.Out[I].Dot(Shape.Out) < 0.5) continue;
+								Left = std::min(Left, U);
+								Right = std::max(Right, U);
+								Lowest = std::min(Lowest, V);
+								Highest = std::max(Highest, V);
+								const double Half = bTriangle ? AirHullOwn::TriHalf * (1.0 - V / Tall) : K.Radius;
+								Edge = std::min(Edge, Half - std::fabs(U));
+							}
+						}
+						if (Right < Left) continue;
+						++Many;
+						Aside = std::max(Aside, std::fabs(Left + Right) * 0.5);
+						White = std::min(White, Edge);
+						Low = std::min(Low, std::min(Lowest, Tall - Highest));
+					}
+				}
+			}
+			Check(Many == 156 && Aside < 0.02 && White > 0.09 && Low > 0.1, "every group's letter in the middle of its square and of its triangle, with white all round it",
+				Said("%.0f letters, %.0f mm to one side at most, %.0f mm of white at the least beside one and %.0f over or under it", static_cast<double>(Many), Aside * 1000.0, White * 1000.0, Low * 1000.0));
+			// (the game's own lines can't be run here: that they lay the shape by that function, in her file's frame, is read)
+			std::string Lays;
+			const bool bReads = ReadAll(std::string(Argv[2]) + "/Campaign/CampaignMiniatures.cpp", Lays);
+			Check(bReads && Lays.find("AirHullOwn::GroupShape Shape({ -At.X, -At.Y, At.Z }, { -Facing.X, -Facing.Y, Facing.Z }, Mark.Radius, bGroupTriangle);") != std::string::npos
+				&& Lays.find("return FVector(-P.X, -P.Y, P.Z);") != std::string::npos && Lays.find("AirHullOwn::Tri") == std::string::npos,
+				"the game lays the white shape in the same frame as its letter");
 		}
 		for (const char* Named : { "303rd Bomb Group", "91st Bomb Group", "384th Bomb Group" })
 		{
@@ -1373,6 +1427,18 @@ int main(int Argc, char** Argv)
 			"any file but the new B-17's and the stand-ins may wear them");
 		Check(AirHullKinds::LaidKey("Bf109:GER|shade80|grit12345|glass|skin") == "Bf109:GER|shade80|glass|skin" && AirHullKinds::LaidKey("Bf109:GER|skin|grit12") == "Bf109:GER|skin" && AirHullKinds::LaidKey("Zero:JPN|skin") == "Zero:JPN|skin",
 			"what is laid on its skin laid once for every share of the dirt");
+		// (each her own number, item 138: by her own in the battle, whose groups' run on from one another)
+		int Twice = 0, Close = 99, Least = 99, Greatest = 0;
+		for (int Key = 0; Key < 600; ++Key)
+		{
+			const int Its = AirHullKinds::NumberFor(Key);
+			Least = std::min(Least, Its);
+			Greatest = std::max(Greatest, Its);
+			for (int Next = 1; Next < 99; ++Next) Twice += AirHullKinds::NumberFor(Key + Next) == Its ? 1 : 0;
+			for (int Next = 1; Next < 3; ++Next) Close = std::min(Close, std::abs(AirHullKinds::NumberFor(Key + Next) - Its));
+		}
+		Check(Twice == 0 && Least == 1 && Greatest == 99 && Close >= 20 && AirHullKinds::NumberFor(-1) == AirHullKinds::NumberFor(0),
+			"a number of her own, 1 to 99: no two alike of any 99 aircraft, and those side by side " + std::to_string(Close) + " apart or more");
 
 		const std::string Source = Argv[2];
 		std::string Battle, Skins, Own, Lights, Colours, State;
@@ -1389,9 +1455,14 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "const bool bSkin = !bStandIn && SkinFor(Name).IsValid();") == 1 && Count(Battle, "ShapeKey += TEXT(\"|skin\");") == 1 && Count(Battle, "Near.Skin = bSkin ? Name : FString();") == 1
 				&& Count(Battle, "TGuardValue<bool> Dirtied(FMiniatureMesh::bPlaneGrit, bGrit && !bSkin);") == 1 && Battle.find("TGuardValue<bool> Dirtied(") < Battle.find("Far.Sculpted(Kind, Whose,"),
 			"a painted type's shape a key of its own, its near points without the far shape's dirt; any other's as before");
-		Check(Battle.find("Made->bHull = Made->bHull || SkinHang(Key, Mesh, *Made);") > Battle.find("Made->bHull = HullHang(Key, Mesh, *Made);") && Count(Battle, "SkinHang(") == 1 && Count(Battle, "SkinFly(*Lit, Mesh, P);") == 1 && Count(Battle, "SkinPaint(") == 2 && Count(Battle, "SkinTick();") == 1
+		Check(Battle.find("Made->bHull = Made->bHull || SkinHang(Key, Mesh, *Made);") > Battle.find("Made->bHull = HullHang(Key, Mesh, *Made);") && Count(Battle, "SkinHang(") == 1 && Count(Battle, "SkinFly(*Lit, Mesh, P, Away);") == 1 && Count(Battle, "SkinPaint(") == 2 && Count(Battle, "SkinTick();") == 1
 				&& Count(Battle, "if (!Shape.Skin.IsEmpty())\n") == 1 && Count(Lights, "Near.Kind.StartsWith(TEXT(\"Hull/\")) || !Near.Skin.IsEmpty() ? &Near.Earned : nullptr") == 1 && Count(Colours, "!bFar && S.PlaneSkinned.count(S.UnitColoursKind) > 0;") == 1,
 			"hung where the new B-17 is not, with its glass, its marks and its group's colours on its own skin");
+		std::string Figures;
+		Check(ReadAll(Source + "/Campaign/CampaignMiniatures.cpp", Figures) && Count(Figures, "Numbers.Add(FNumberAt{ First, Vertices.Num(), Where, Out, High });") == 1 && Count(Figures, "for (const FNumberAt& Each : Model.Numbers)") == 1
+				&& Count(Battle, "for (const FMiniatureMesh::FNumberAt& Each : Made.Numbers)") == 1 && Count(Skins, "Earned, Marks, false);") == 1 && Count(Skins, "AirHullKinds::NumberFor(Key), Number);") == 1
+				&& Count(Battle, "SkinAhead(*Lit, P, Away);") == 1 && Count(Own, "SkinNumber(Key, Want);") == 1 && Count(Own, "HullPaintOf(*Near, static_cast<int32>(Pack->Hull.NearPoints), Earned, Marks);") == 1,
+			"her own number where the type's stands, the type's left out of what they share, asked for before she comes near");
 		// (what only she has stays hers: none of it asks for any other's shape, and hers are asked for by her own file alone)
 		Check(Count(Own, "Near->Kind == HullKind && Near->Fit == 1.0") == 1 && Count(Own, "AirHull::MeshOf(this, Part, Frame, Inks);") == 1 && Count(Own, "AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1)") == 1
 				&& Count(Own, "SkinShapeOf(") == 5 && Count(Own, "Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape)") == 4,
@@ -1449,9 +1520,20 @@ int main(int Argc, char** Argv)
 			{
 				double Kept = 1.0, Ghost = 0.0;
 				std::string Where;
-				OwnSideAlone(Json, Its, On, Kept, Ghost, Where);
-				// (laid flat on her curve, a slab lifted off it comes out up to a twentieth smaller)
-				Check(Kept > 0.94 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
+				std::vector<AirUnitColours::MarkPlace> At = Json.Marks;
+				if (Kind == "Zero")
+				{
+					// (and where her number was until 24 December 2026: over her tailplane's root, a ledge that once cost a
+					// marking beside it a strip)
+					for (const AirUnitColours::MarkPlace& K : Json.Marks) if (K.Tag == "#") At.push_back(K);
+					At.back().At[0] = -3.35;
+					At.back().At[1] = 0.328;
+					At.back().At[2] = 0.015;
+					At.back().Tag = "the number's old place";
+				}
+				OwnSideAlone(Json, Its, On, At, Kept, Ghost, Where);
+				// (laid at her nearest skin, not straight in, a Wellington's number kept 93.8: a line stayed bare beside each rib)
+				Check(Kept > 0.985 && Ghost < 0.0005, Kind + ": each marking laid whole on its own side of her, and none of it on the other", Said("%.1f in a hundred of it at the worst, %.1f square centimetres on the other side; ", Kept * 100.0, Ghost * 1e4) + Where);
 			}
 			// (one scheme of each pattern: the rest differ in colour alone)
 			const AirUnitColours::Found Places = AirUnitColours::Find(Json);

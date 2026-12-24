@@ -1,12 +1,13 @@
 // The cloud's own picture of the fleet sea (Tools/fleet_sea): the waves of Battle/FleetSwell, the sheet's points and the
 // water's light of Battle/FleetSeaInk.inl (the shader's text, compiled as C++), a ship's own model on it, the lamps and
-// the camera's film as the battle has them, drawn without a graphics chip. What it leaves out: shadows, clouds, smoke,
-// the engine's own sharpening. Usage: see Say below.
+// the camera's film as the battle has them, drawn without a graphics chip; burning oil and burning decks as the effects kit
+// lays them and M_SeaFire draws them (kit_fires.h). What it leaves out: shadows, clouds, the engine's own sharpening. Usage: see Say below.
 #include "Battle/FleetSeaCore.h"
 #include "Battle/FleetSwell.h"
 #include "Battle/FleetWake.h"
 #include "Battle/ShipFineCore.h"
 #include "chip.h"
+#include "kit_fires.h"
 
 #include <zlib.h>
 
@@ -31,7 +32,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene;
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk";
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -276,7 +277,7 @@ namespace
 			else if (Kind == "fire")
 			{
 				FleetSea::Fire F;
-				At >> F.X >> F.Y >> F.High >> F.Broad >> F.Bright;
+				At >> F.X >> F.Y >> F.High >> F.Ax >> F.Ay >> F.Bx >> F.By >> F.Bright;
 				Out.Fires.push_back(F);
 			}
 			else if (Kind == "hull")
@@ -323,6 +324,8 @@ int main(int Argc, char** Argv)
 		if (Name == "out") { Ask.Out = Value; }
 		else if (Name == "ship") { Ask.Ship = Value; }
 		else if (Name == "scene") { Ask.Scene = Value; }
+		else if (Name == "film") { Ask.Film = Value; }
+		else if (Name == "kind") { Ask.Kind = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	constexpr double Deg = FleetSwell::Pi / 180.0;
@@ -351,9 +354,10 @@ int main(int Argc, char** Argv)
 	Every(4, [&](int B)
 	{
 		FleetSwell::Sheet Before;
-		for (int K = 24; K >= 0; --K)
+		// (the old foam gathers for some fifteen seconds; the last two in steps like the game's)
+		for (int K = 90; K >= 0; --K)
 		{
-			Sea.Make(B, T - 0.25 * K, &Before, Frames[B]);
+			Sea.Make(B, T - (K < 60 ? K / 30.0 : 2.0 + 0.5 * (K - 60)), &Before, Frames[B]);
 			if (K > 0) { std::swap(Before, Frames[B]); }
 		}
 		Load(Frames[B].Place, Place[static_cast<size_t>(B)]);
@@ -421,27 +425,50 @@ int main(int Argc, char** Argv)
 		One.Path.assign(Back.rbegin(), Back.rend());
 		Marks.Ships.push_back(One);
 	}
-	// Burning oil on the water ("fire=1"): a slick in the water, and one block of flames over it.
+	// Burning oil on the water ("fire=1"): a slick of the reach asked for ("reach", metres), its light on the water as
+	// SeaBattle.cpp's LayRealSea and LightRealSea give them.
 	std::vector<FleetSea::Fire> Fires = Told0.Fires;
 	std::sort(Fires.begin(), Fires.end(), [&](const FleetSea::Fire& A, const FleetSea::Fire& B) { return std::hypot(A.X - EyeX, A.Y - EyeY) < std::hypot(B.X - EyeX, B.Y - EyeY); });
 	Fires.resize(std::min<size_t>(Fires.size(), FleetSea::MostFires));
 	if (Ask.Of("fire", 0.0) > 0.0)
 	{
-		const double Fa = Ask.Of("fireaway", 220.0), Fs = Ask.Of("fireaside", 0.0);
-		const FleetSea::Fire Burning = FleetSea::Fire{ EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs, EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs, Ask.Of("firehigh", 9.0), Ask.Of("firebroad", 22.0), Ask.Of("fire", 1.0) };
+		const double Fa = Ask.Of("fireaway", 220.0), Fs = Ask.Of("fireaside", 0.0), Reach = Ask.Of("reach", 70.0);
+		FleetSea::Fire Burning;
+		Burning.X = EyeX + std::cos(Facing) * Fa + std::sin(Facing) * Fs;
+		Burning.Y = EyeY + std::sin(Facing) * Fa - std::cos(Facing) * Fs;
+		Burning.High = std::clamp(0.25 * Reach, 5.0, 12.0);
+		Burning.Ax = Burning.By = 0.4 * Reach;
+		Burning.Bright = Ask.Of("fire", 1.0);
 		FleetWake::Patch Oil;
 		Oil.X = Burning.X;
 		Oil.Y = Burning.Y;
-		Oil.WayX = std::cos(Told.Toward);
-		Oil.WayY = std::sin(Told.Toward);
-		Oil.A = 1.6 * Burning.Broad;
-		Oil.B = 0.9 * Burning.Broad;
-		Oil.Oil = 0.95;
-		Oil.Smooth = 0.85;
-		Oil.Ragged = 0.45;
 		Oil.Seed = 11;
 		Marks.Patches.push_back(Oil);
 		Fires.assign(1, Burning);
+	}
+	// The effects kit lights them, and tells where their flames stand; the oil lies under those.
+	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
+	auto Kit = std::make_unique<KitFires::Scene>();
+	if (!Fires.empty())
+	{
+		const std::string Root = "../../";
+		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward)))
+		{
+			std::printf("the fires' recipe or sheet cannot be read (run from Tools/fleet_sea)\n");
+			return 1;
+		}
+		int Id = static_cast<int>(Ask.Of("lit", 1.0));
+		for (FleetSea::Fire& Burning : Fires)
+		{
+			// (LightRealSea's: a burning deck's flames are 16 m high, burning oil's 12 at most)
+			if (Burning.High > 14.0) { Kit->Deck(Id++, Burning.X, Burning.Y, 9.0, std::max(2.0 * std::hypot(Burning.Ax, Burning.Ay), 6.0)); continue; }
+			Kit->Oil(Id, Burning.X, Burning.Y, Ask.Of("reach", std::max(std::hypot(Burning.Ax, Burning.Ay) / 0.4, 20.0)), Ask.Kind.c_str(), 60.0);
+			Kit->Stands(Id++, Burning.Ax, Burning.Ay, Burning.Bx, Burning.By);
+			for (FleetWake::Patch& Oil : Marks.Patches)
+			{
+				if (std::hypot(Oil.X - Burning.X, Oil.Y - Burning.Y) < 0.5) { FleetWake::UnderFlames(Oil, Burning.Ax, Burning.Ay, Burning.Bx, Burning.By, 1.0); }
+			}
+		}
 	}
 	FleetSea::Window Wins[2];
 	{
@@ -582,6 +609,15 @@ int main(int Argc, char** Argv)
 		return float3(Base.x * (Key.x * K + Dome.x) + Spec * Key.x, Base.y * (Key.y * K + Dome.y) + Spec * Key.y, Base.z * (Key.z * K + Dome.z) + Spec * Key.z);
 	};
 
+	// (the engine's own haze over whatever stands in the picture, as the Mac's log tells it: from 15 km on, 4.32e-5 a metre at
+	// the water, thinner by half every 1,700 m up)
+	const double Thins = std::max(EyeUp, 1.0) / 1667.0 * std::log(2.0), Air = 4.32e-5 * (1.0 - std::exp(-Thins)) / Thins;
+	auto Aired = [&](const float3& Seen, double Off)
+	{
+		const float K = static_cast<float>(std::exp(-Air * std::max(Off - 15000.0, 0.0)));
+		return float3(Sky.x + (Seen.x - Sky.x) * K, Sky.y + (Seen.y - Sky.y) * K, Sky.z + (Seen.z - Sky.z) * K);
+	};
+
 	// The sky behind.
 	Every(High, [&](int Y)
 	{
@@ -633,9 +669,9 @@ int main(int Argc, char** Argv)
 			float3 Base, Glow, N;
 			float3 Finish;
 			float2 Said;
-			Fns.Water(Rest, float2(At.x, At.y), Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
-				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
-			C.Light[K] = Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow;
+			Fns.Water(Rest, float2(At.x, At.y), At.z, Gx, Gy, V, Off, Num(FN::Turn0), Num(FN::Turn1), Num(FN::Per0), Num(FN::Per1), Num(FN::Foam), Num(FN::Slope), Num(FN::Wind), Num(FN::Sky), Num(FN::High), Num(FN::Deep), Num(FN::Haze),
+				Num(FN::Sun), Num(FN::Win0), Num(FN::Win1), Num(FN::Lift), Num(FN::Kept), Num(FN::Fire0), Num(FN::Fire1), Num(FN::Fire2), Num(FN::Fire3), Num(FN::Fires), Num(FN::Deeps), Lean[0], Lean[1], Lean[2], Lean[3], Lace, Mark0, Mark1, Shape0, Shape1, Base, Glow, N, Finish, Said);
+			C.Light[K] = Aired(Lit(Base, N, V, Finish.x, Finish.y, Finish.z) + Glow, Off);
 			Whites += Said.x;
 			++Seen;
 		}
@@ -676,28 +712,81 @@ int main(int Argc, char** Argv)
 			}
 		});
 	}
-	// The flames, as plain soft tongues of light (only to stand the mirror beside something: the game's own are the effects kit's).
-	for (const FleetSea::Fire& Burning : Fires)
+	// The fires, flames and smoke, as the game lays them: over whatever stands behind them, far to near.
+	if (!Fires.empty() && Ask.Of("flames", 1.0) > 0.0)
 	{
-		for (int K = 0; K < 26; ++K)
+		using TheaterFx::Vec;
+		TheaterFx::Battle::View Eye;
+		Eye.Eye = Vec(EyeY, EyeX, EyeUp);
+		Eye.Forward = Vec(Fy, Fx, Fz);
+		Eye.Right = Vec(Ry, Rx, 0.0);
+		Eye.Up = Vec(Uy, Ux, Uz);
+		Eye.PixelsPerRadian = Scale / Super;
+		Eye.HalfAcross = std::tan(HalfWide);
+		Eye.HalfUp = std::tan(HalfHigh);
+		Eye.Sun = Vec(Sun.y, Sun.x, Sun.z);
+		// (run in as a battle runs, so that every seat burns and the smoke stands at its height; "burnt": how long)
+		const double Ends = Ask.Of("burnt", 60.0);
+		for (double Now = 0.0; Now < Ends; Now += 0.1) { Kit->Draw(Now, Eye); }
+		const int Puffs = Kit->Draw(Ends, Eye);
+		const int Each = Kit->Kit.PerPuff(), Ring = Kit->Kit.Ring();
+		const float Bright = static_cast<float>(Kit->Kit.PictureGain());
+		std::vector<Point> Laid2(static_cast<size_t>(Puffs) * static_cast<size_t>(Each));
+		for (size_t I = 0; I < Laid2.size(); ++I)
 		{
-			const double A = std::fmod(K * 0.618034, 1.0) - 0.5, D = std::fmod(K * 0.414214, 1.0) - 0.5, Tall = Burning.High * (0.45 + 0.55 * std::fmod(K * 0.7320508, 1.0)) * (1.0 - 1.1 * A * A);
-			Point Foot;
-			Foot.At = float3(static_cast<float>(Burning.X - EyeX + std::sin(Facing) * A * Burning.Broad + std::cos(Facing) * D * 8.0), static_cast<float>(Burning.Y - EyeY - std::cos(Facing) * A * Burning.Broad + std::sin(Facing) * D * 8.0), 0.0f);
-			See(Foot);
-			if (Foot.W < 1.0f) { continue; }
-			const double Per = Scale / Foot.W, Half = 0.17 * Tall * Per;
-			for (int Y = std::max(0, static_cast<int>(Foot.Y - Tall * Per)); Y < std::min(High, static_cast<int>(Foot.Y) + 1); ++Y)
+			const Vec& P = Kit->Kit.Points()[I];
+			Laid2[I].At = float3(static_cast<float>(P.Y - EyeX), static_cast<float>(P.X - EyeY), static_cast<float>(P.Z));
+			See(Laid2[I]);
+		}
+		const uint8_t* Rgba = Kit->Kit.Colours().data();
+		const float* Told2 = Kit->Kit.Films().data();
+		Every(High / 8, [&](int Band)
+		{
+			const int From = Band * 8, To = Band == High / 8 - 1 ? High : From + 8;
+			for (int K = 0; K < Puffs; ++K)
 			{
-				const double V = (Foot.Y - Y) / (Tall * Per), Mid = Foot.X + Half * 0.5 * std::sin(V * 5.0 + K), Broad = Half * std::pow(std::max(1.0 - V, 0.0), 0.7) * (0.75 + 0.25 * std::sin(V * 11.0 + 2.0 * K));
-				for (int X = std::max(0, static_cast<int>(Mid - Broad)); X < std::min(Wide, static_cast<int>(Mid + Broad) + 1); ++X)
+				const size_t First = static_cast<size_t>(K) * static_cast<size_t>(Each);
+				float Top = 1e9f, Foot = -1e9f, Least = 1e9f;
+				for (size_t I = First; I < First + static_cast<size_t>(Each); ++I) { Top = std::min(Top, Laid2[I].Y); Foot = std::max(Foot, Laid2[I].Y); Least = std::min(Least, Laid2[I].W); }
+				if (Least < 0.05f || Foot < static_cast<float>(From) || Top > static_cast<float>(To)) { continue; }
+				auto Draw3 = [&](int Ia, int Ib, int Ic)
 				{
-					const double S = Broad > 0.0 ? (X - Mid) / Broad : 1.0, In = std::max(1.0 - S * S, 0.0) * (1.0 - 0.7 * V);
-					float3& L = C.Light[static_cast<size_t>(Y) * Wide + X];
-					L = L * static_cast<float>(1.0 - 0.8 * In) + float3(6.0f, 2.1f, 0.45f) * static_cast<float>(In);
+					const Point &A = Laid2[First + static_cast<size_t>(Ia)], &B = Laid2[First + static_cast<size_t>(Ib)], &D = Laid2[First + static_cast<size_t>(Ic)];
+					const float Area = (B.X - A.X) * (D.Y - A.Y) - (D.X - A.X) * (B.Y - A.Y);
+					if (std::fabs(Area) < 1e-6f) { return; }
+					double Uv[3][2];
+					Kit->Kit.FilmSpot(Ia, Uv[0][0], Uv[0][1]); Kit->Kit.FilmSpot(Ib, Uv[1][0], Uv[1][1]); Kit->Kit.FilmSpot(Ic, Uv[2][0], Uv[2][1]);
+					const uint8_t *Ca = &Rgba[(First + static_cast<size_t>(Ia)) * 4], *Cb = &Rgba[(First + static_cast<size_t>(Ib)) * 4], *Cd = &Rgba[(First + static_cast<size_t>(Ic)) * 4];
+					const int X0 = std::max(0, static_cast<int>(std::ceil(std::min({ A.X, B.X, D.X }) - 0.5f))), X1 = std::min(Wide - 1, static_cast<int>(std::floor(std::max({ A.X, B.X, D.X }) - 0.5f)));
+					const int Y0 = std::max(From, static_cast<int>(std::ceil(std::min({ A.Y, B.Y, D.Y }) - 0.5f))), Y1 = std::min(To - 1, static_cast<int>(std::floor(std::max({ A.Y, B.Y, D.Y }) - 0.5f)));
+					for (int Y = Y0; Y <= Y1; ++Y)
+					{
+						for (int X = X0; X <= X1; ++X)
+						{
+							const float Px = static_cast<float>(X) + 0.5f, Py = static_cast<float>(Y) + 0.5f;
+							const float Wa = ((B.X - Px) * (D.Y - Py) - (D.X - Px) * (B.Y - Py)) / Area, Wb = ((D.X - Px) * (A.Y - Py) - (A.X - Px) * (D.Y - Py)) / Area, Wd = 1.0f - Wa - Wb;
+							// (each point once: the edge two triangles share is the first's)
+							if (Wa < 0.0f || Wb < 0.0f || Wd <= 0.0f) { continue; }
+							const size_t At = static_cast<size_t>(Y) * Wide + X;
+							if (Wa / A.W + Wb / B.W + Wd / D.W < C.Deep[At]) { continue; }
+							float Paint[4];
+							for (int J = 0; J < 4; ++J) { Paint[J] = (Wa * static_cast<float>(Ca[J]) + Wb * static_cast<float>(Cb[J]) + Wd * static_cast<float>(Cd[J])) / 255.0f; }
+							const float U = Wa * static_cast<float>(Uv[0][0]) + Wb * static_cast<float>(Uv[1][0]) + Wd * static_cast<float>(Uv[2][0]), V = Wa * static_cast<float>(Uv[0][1]) + Wb * static_cast<float>(Uv[1][1]) + Wd * static_cast<float>(Uv[2][1]);
+							const float4 Shows = KitFires::Look(Kit->Pictures, U, V, Paint, &Told2[static_cast<size_t>(K) * TheaterFx::Battle::FilmTold], Bright);
+							C.Light[At] = C.Light[At] * (1.0f - Shows.w) + float3(Shows.x, Shows.y, Shows.z) * Shows.w;
+						}
+					}
+				};
+				for (int I = 0; I < Ring; ++I)
+				{
+					const int Next = (I + 1) % Ring, In0 = 1 + I, In1 = 1 + Next, Out0 = 1 + Ring + I, Out1 = 1 + Ring + Next;
+					Draw3(0, In1, In0);
+					Draw3(In0, In1, Out1);
+					Draw3(In0, Out1, Out0);
 				}
 			}
-		}
+		});
+		std::printf("fires: %zu, %d pieces of flame and smoke\n", Fires.size(), Puffs);
 	}
 	std::printf("white in the picture: %.4f of the water\n", Count > 0 ? 0.001 * static_cast<double>(White) / static_cast<double>(Count) : 0.0);
 

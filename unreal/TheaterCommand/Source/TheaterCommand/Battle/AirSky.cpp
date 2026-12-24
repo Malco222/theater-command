@@ -864,6 +864,17 @@ namespace AirSky
 		}
 	}
 
+	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun)
+	{
+		if (!F.bBreak || !F.Sky.bDeck || S.Side <= 0)
+		{
+			return false;
+		}
+		const double Ground = F.Ground ? F.Ground(F.TargetX, F.TargetY) : 0.0;
+		OpenOver(S, Vec(F.TargetX, F.TargetY, Ground), Sun, TargetSunWhole, TargetSunFade);
+		return true;
+	}
+
 	double DeckShade::Mean() const
 	{
 		if (Light.empty())
@@ -905,6 +916,7 @@ namespace AirSky
 		F.TargetY = P.TargetY;
 		F.Band = P.Band;
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
+		F.bBreak = P.bBreak;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1509,11 +1521,12 @@ namespace AirSky
 		}
 	}
 
-	std::vector<int> Painter::Triangles(int Count) const
+	std::vector<int> Painter::Triangles(int Count, bool bOneFace) const
 	{
-		// (the effects kit's own shape: a middle, a heart ring and a rim ring, both faces of every triangle)
+		// (the effects kit's own shape: a middle, a heart ring and a rim ring, both faces of every triangle, or the first
+		// face of each alone)
 		std::vector<int> Out;
-		Out.reserve(static_cast<size_t>(std::max(0, Count)) * SideCount * 18);
+		Out.reserve(static_cast<size_t>(std::max(0, Count)) * SideCount * (bOneFace ? 9 : 18));
 		const int Per = PerPuff();
 		for (int Each = 0; Each < Count; ++Each)
 		{
@@ -1523,7 +1536,10 @@ namespace AirSky
 				const int Next = (K + 1) % SideCount;
 				const int In0 = First + 1 + K, In1 = First + 1 + Next, Out0 = First + 1 + SideCount + K, Out1 = First + 1 + SideCount + Next;
 				const int Tris[18] = { First, In1, In0, First, In0, In1, In0, In1, Out1, In0, Out1, In1, In0, Out1, Out0, In0, Out0, Out1 };
-				Out.insert(Out.end(), Tris, Tris + 18);
+				for (int Face = 0; Face < 6; Face += bOneFace ? 2 : 1)
+				{
+					Out.insert(Out.end(), Tris + Face * 3, Tris + Face * 3 + 3);
+				}
 			}
 		}
 		return Out;
@@ -2385,9 +2401,9 @@ namespace AirSky
 		return Painter(SideCount).Triangles(RoomSlots);
 	}
 
-	std::vector<int> Chip::PieceTriangles(int Piece) const
+	std::vector<int> Chip::PieceTriangles(int Piece, bool bOneFace) const
 	{
-		return Painter(SideCount).Triangles(SlotsIn(Piece));
+		return Painter(SideCount).Triangles(SlotsIn(Piece), bOneFace);
 	}
 
 	void Chip::PointPlaces(std::vector<float>& OutRing, std::vector<float>& OutSlot) const

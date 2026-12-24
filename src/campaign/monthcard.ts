@@ -19,9 +19,11 @@
  *
  * "The larger first" (rulings 84 and 95): every item has a weight, and what is stamped LOST ranks at twice its
  * weight, so bad news leads good news until the good news is twice its size. HELD and WON count once.
- *   On the ground the weight is his side's men, lost or cut off, and the place adds by its rank on the map: a town
- *   half a corps, a city a corps and a half, a capital more than any ordinary battle of the month, open country
- *   nothing. A ring that closes weighs all the men cut off. Battles, sieges, rings and surrenders are one list; the
+ *   On the ground the weight is the men both sides lost, with his side's men cut off, and the place adds by its rank
+ *   on the map: a town half a corps, a city a corps and a half, a capital more than any ordinary battle of the month,
+ *   open country nothing. (Until the campaign playtest of 24 December 2026 only his own side's men counted here, while
+ *   the sea and the air counted both: so a great win that cost him little could never lead. In August 1941 its Germany
+ *   beat 178,546 men at Lwow, and the pictured story was "Wilno is lost".) A ring that closes weighs all the men cut off. Battles, sieges, rings and surrenders are one list; the
  *   provinces lost or won without a battle come after it, one count a front.
  *   At sea and in the air the weight is what both sides lost, ships by class and aircraft by number, and a fleet
  *   meeting a fleet is never ranked below a single ship lost alone.
@@ -49,9 +51,11 @@ import { bureauCost } from './research';
 import { MEN_PER_DIV, type AirReport, type Game, type Headline, type SeaSide, type ShipClass, type Ships } from './types';
 import { cityDefences } from './citydefences';
 import { harbourOf } from './air';
+import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
+import { foldFloods, type ReadLine } from './newsfold';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -539,7 +543,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A line of news may name a country that is not in this game: it is nobody's ally and nobody's enemy.)
   const side = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && (nat === me || allied(g, nat, me));
   const foe = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && atWar(g, nat, me);
-  const hs = g.headlines.slice(mark.h);
+  // (The playtest of 24 December 2026, find 6: news of one kind from three countries or more is one line, newsfold.ts.)
+  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h));
   const used = new Set<Headline>();
   // (The telling's struck lines, arrivalwaits.ts `struckOnCard`: the card's own from the start, first among the home
   // lines with the waiting lines (section 6), so that no other part of the card takes one and none is counted in
@@ -702,9 +707,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = r.taken ? `${at} ${is} lost` : `${at} ${be(place, 'holds', 'hold')}`;
       row.follows = r.taken ? worth(true) || 'The front falls back.' : 'The line holds where it stood.';
     }
-    // What it weighs: his side's men, and the place by its rank (a capital is a capital in the month it falls).
+    // What it weighs: the men both sides lost, and the place by its rank (a capital is a capital in the month it falls).
+    // (The campaign playtest, 24 December 2026: it weighed his side's men alone, so the cheaper a win the smaller its
+    // story. Now the ground is weighed as the sea and the air are, and a loss still ranks at twice its weight.)
     // (A siege laid on his town weighs its men shut in too, once, in the month it is laid: ruling 104(c).)
-    let ourMen = oursLost + shut.men;
+    let weight = oursLost + theirsLost + shut.men;
     // One story, one row: a siege laid and the town's own fight in the same month are told as the town's fight,
     // with the losses of both.
     const before = forTown && !r.siege ? ranked.findIndex((x) => x.laid?.region === r.region) : -1;
@@ -713,7 +720,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       const o = oursLost + laid.ours, t = theirsLost + laid.theirs;
       // (Besieged and still holding after an assault: the men shut in weigh here, once, and take the first box.)
       const still = def && !r.taken ? shutIn(reg) : { men: 0, corps: 0 };
-      ourMen += laid.ours + still.men;
+      weight += laid.ours + laid.theirs + still.men;
       row.figures = [{ n: num(o), label: 'lost' }, { n: num(t), label: 'theirs' }];
       row.facts = [still.men > 0 ? { n: num(still.men), label: 'men shut in' } : corps ? row.facts[0] : laid.first, { n: num(o), label: 'men lost' }, { n: num(t), label: 'of theirs' }];
       if (still.men > 0) row.follows = shutWords(place, o, still);
@@ -722,7 +729,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (reg && reg.id === N?.capital && mine(reg.ctrl) && besieged(g, reg) && row.follows && !row.follows.includes(CAPITAL_BESIEGED)) row.follows = `${row.follows} ${CAPITAL_BESIEGED}`;
     // The word after the tag: by for a siege on him, from and to where no battle was fought, against for a battle.
     if (row.theirs && g.nations[row.theirs]) row.join = { word: row.tag === 'BESIEGED' ? 'by' : r.yielded ? (att ? 'from' : 'to') : 'against', name: theName(g.nations[row.theirs]) };
-    ranked.push({ row, sub: GROUND_FIGHTING, weight: ourMen, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}) });
+    ranked.push({ row, sub: GROUND_FIGHTING, weight, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}) });
   }
 
   // Provinces that changed hands without a battle of his: one count a front.
@@ -918,6 +925,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (told) { used.add(h); continue; }
     const good = side(h.won) || (h.won === undefined && foe(h.lost)), bad = !good && (side(h.lost) || (h.lost === undefined && foe(h.won)));
     const bridges = /\bbridges?\b/.test(h.text);
+    // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
+    // row says so with no stamp and in no colour. (The campaign playtest, 24 December 2026: it was stamped LOST, in red.)
+    const slipped = bad && h.arm === 'sea' && / declines? battle /.test(h.text);
     const row = blank();
     row.cls = h.arm === 'land' ? 3 : 4; row.arm = h.arm;
     row.week = h.week;
@@ -940,8 +950,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const sinking = h.arm !== 'land' && /\b(sinks?|sunk|torpedoes|scuttled)\b/.test(h.text);
     // Bridges blown in his path block him; blown by his own men they are his doing.
     const blocked = bridges && /\bblow\b/.test(h.text) && !mine(h.nat);
-    row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad ? 'LOST' : '';
-    row.tone = blocked ? 'warn' : good ? 'good' : bad ? 'bad' : 'plain';
+    row.tag = blocked ? 'BLOCKED' : sinking && (good || bad) ? 'SUNK' : good ? 'WON' : bad && !slipped ? 'LOST' : '';
+    row.tone = blocked ? 'warn' : good ? 'good' : bad && !slipped ? 'bad' : 'plain';
     const other = [h.won, h.lost, h.nat].find((x) => x !== undefined && x !== me && !!g.nations[x]);
     row.ours = me; row.theirs = other ?? null;
     const said = first(seaAt ? h.text.replace(seaAt.said, '') : where ? h.text.replace(where[0], '') : h.text);
@@ -1031,6 +1041,16 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     return a < 0 ? b : b < 0 ? a : Math.min(a, b);
   };
   const namedIn = (text: string): string[] => Object.keys(g.nations).map((id) => ({ id, at: nameAt(id, text) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
+  /**
+   * A country of his side's that goes to war with an enemy of his, or joins his alliance: good news. (The campaign
+   * playtest, 24 December 2026: "Hungary joins the Axis." stood on Germany's card as a red WAR row.) An ally that makes
+   * war on somebody he is at peace with is not, nor is any war made on his side, nor a line that says he goes to war himself.
+   */
+  const beside = (h: Headline): boolean => {
+    if (h.kind !== 'war' || !h.nat || mine(h.nat) || !side(h.nat)) return false;
+    const on = /^(.*?)\bwar (?:on|with) (.+)$/.exec(first(h.text));
+    return on ? nameAt(me, on[1]) < 0 && namedIn(on[2]).some(foe) : /\bjoins the (?:Axis|Allies|League)\b/.test(h.text);
+  };
   // A great power entering the war: at peace when the month opened and at war now. The first line of news that
   // names it is its band. (One already at war that declares another is war and peace like anyone's: his band only
   // where it touches his own war.)
@@ -1062,7 +1082,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const head = h.head ?? said ?? first(h.text);
     // (A warning flies the flag of the country its news is about, Italy's for "Rome wavers": the art director's rule.)
     const nats = warn ? [h.about && g.nations[h.about] ? h.about : me] : declarers.length ? declarers.slice(0, 2) : [...new Set([h.nat, ...enters.filter((m) => nameAt(m, head) >= 0), p?.by])].filter((x): x is string => !!x && !!g.nations[x] && x !== 'none').slice(0, 2);
-    banded.push({ band: { word, title: warn ? h.warn : undefined, nats, head, text: h.text, week: h.week, when: '', ...dated(h.turn), region: h.region, ...(lib && (mine(h.nat) || side(lib.by)) ? { good: true } : {}) }, rank: away && h.kind === 'fall' && mine(h.nat) ? -1 : great ? 0 : warn ? 1 : news ? 3 : 2, h, onHim: !!said, good: !!lib && (mine(h.nat) || side(lib.by)) });
+    banded.push({ band: { word, title: warn ? h.warn : undefined, nats, head, text: h.text, week: h.week, when: '', ...dated(h.turn), region: h.region, ...(lib && (mine(h.nat) || side(lib.by)) ? { good: true } : {}) }, rank: away && h.kind === 'fall' && mine(h.nat) ? -1 : great ? 0 : warn ? 1 : news ? 3 : 2, h, onHim: !!said, good: (!!lib && (mine(h.nat) || side(lib.by))) || beside(h) });
     used.add(h);
   });
   // A seat's stake speaks for itself (rulings 121(c) and 123(a)). Its band is made from the stake as it stands when
@@ -1114,6 +1134,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (own > 0) on.unshift(...on.splice(own, 1));
     b.band.head = `${m[1]} declares war on ${listIn(on, BAND_ROOM - `${m[1]} declares war on `.length)}`;
     b.rank = Math.min(b.rank, ...more.map((x) => x.rank));
+    // (One enemy of his among them is enough: the country has come in beside him.)
+    if (more.some((x) => x.good) || echo.some(beside)) b.good = true;
     b.band.text = [...[b, ...more].map((x) => x.band.text), ...echo.map((h) => h.text)].join(' ');
     b.band.nats = [...new Set([...b.band.nats, ...more.flatMap((x) => x.band.nats)])].slice(0, 2);
     for (const x of more) banded.splice(banded.indexOf(x), 1);
@@ -1128,6 +1150,29 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     keep.band.text = onHim.map((b) => b.band.text).join(' ');
     keep.rank = Math.min(...onHim.map((b) => b.rank));
     for (const b of rest) banded.splice(banded.indexOf(b), 1);
+  }
+  // The League's line names every member that goes to war, his own country where the list has it: he is named first, and
+  // the list is shortened to a count, never cut at a comma. (The campaign playtest, 24 December 2026: "The League stands
+  // by Denmark: Norway, Estonia, Lithuania, Romania" stopped before "and Greece are at war with Germany too", so the
+  // player was at war and the card did not say so.)
+  const LEAGUE = /^(The League stands by .+?: )(.+) (?:is|are) at war with (.+) too$/;
+  // (The same playtest's other half, game.ts declareWar: his own part in the League's war is news of its own, headed "You
+  // are at war with Germany" and giving the reason. Where that band stands, the League's line for the same war gives way
+  // to it: the month has two bands, and they must not say one thing twice.)
+  const OWN_WAR = /^You are at war with (.+)$/;
+  for (const own of banded.filter((x) => mine(x.h.nat) && OWN_WAR.test(x.band.head))) {
+    const foe = OWN_WAR.exec(own.band.head)![1];
+    for (const b of banded.filter((x) => LEAGUE.exec(x.band.head)?.[3] === foe)) banded.splice(banded.indexOf(b), 1);
+  }
+  for (const b of banded) {
+    const m = LEAGUE.exec(b.band.head);
+    if (!m || b.band.head.length <= BAND_ROOM) continue;
+    const all = m[2].split(/, | and /), own = all.indexOf(N.name);
+    if (own > 0) all.unshift(...all.splice(own, 1));
+    const verb = all.length > 1 ? 'are' : 'is';
+    const said = (tail: string): string => `${m[1]}${listIn(all, BAND_ROOM - m[1].length - tail.length)}${tail}`;
+    const full = said(` ${verb} at war with ${m[3]} too`);
+    b.band.head = full.length <= BAND_ROOM ? full : said(` ${verb} at war too`);
   }
   for (const b of banded) {
     b.band.head = brief(b.band.head, BAND_ROOM);
@@ -1148,7 +1193,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // The month a stake falls due the warning is the lead story, and is not said twice (ruling 118(f)).
   if (due) for (const b of banded.filter((x) => x.band.word === 'WARNING' && x.band.title === due.title)) banded.splice(banded.indexOf(b), 1);
   // (Of the same rank: war declared on him, then his own doing, then the rest.)
-  const nearness = (b: (typeof banded)[number]): number => (b.onHim || (!mine(b.h.nat) && nameAt(me, b.band.head) >= 0) ? 0 : mine(b.h.nat) ? 1 : 2);
+  // (A war he is drawn into by the League is war on him, though the news of it is told as his own.)
+  const nearness = (b: (typeof banded)[number]): number => (b.onHim || OWN_WAR.test(b.band.head) || (!mine(b.h.nat) && nameAt(me, b.band.head) >= 0) ? 0 : mine(b.h.nat) ? 1 : 2);
   banded.sort((a, b) => a.rank - b.rank || nearness(a) - nearness(b));
   card.bands = banded.slice(0, 2).map((b) => b.band);
   // An item that finds no band keeps its class's colour (red for a warning, brass for the rest) and sits above the first
@@ -1198,6 +1244,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // The month the siege of his capital runs out leads in the same frame (ruling 133(a), point 3).
     card.lead = { ...blank(), cls: 2, stake: true, tag: 'LAST MONTH', tone: 'bad', ours: fall.nat, place: g.nations[fall.nat]?.name ?? '', kind: 'THE CAPITAL', month: fall.frame.month,
       head: fall.frame.head, line: fall.frame.sub, follows: fall.frame.sentence, facts: fall.frame.figures, region: fall.region };
+  }
+  // (Ships in harbour, berthsea.ts: where a fleet based in the raided harbour was on its month at sea, the raid's own
+  // story says so after what was sunk, and the line is not said a second time at the foot. As a line of small news it
+  // was lost among a dozen others the month of a great raid: the Mac's pictures of 24 December 2026.)
+  if (card.lead && card.lead.report?.type === 'air' && card.lead.picture === 'harbour' && card.lead.region !== undefined) {
+    const away = berthsNews(hs, me, card.lead.region).filter((h) => !used.has(h));
+    if (away.length) { card.lead.follows = [card.lead.follows, ...away.map((h) => h.text)].filter(Boolean).join(' '); for (const h of away) used.add(h); }
   }
   card.rows = all.filter((r) => r !== card.lead);
   // (Seven rows; six beside the lead story; and a second band takes the room of one more.)
@@ -1302,7 +1355,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A struck line first, in the place of the muted line it ends; the rows still waiting after it.)
   const waits = [...struck.map((h) => h.text), ...rowsWaitingOnRows(g, me)];
   if (waits.length) card.waits = waits;
-  const news: Headline[] = [];
+  const news: ReadLine[] = [];
   for (const h of hs) {
     if (used.has(h) || !mine(h.nat)) continue;
     if (h.kind === 'letter') continue;
@@ -1339,7 +1392,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   if (sum) said.push({ text: sum.text, full: sum.text, hs: lowered, short: sum.short });
   // (One command's own line has its short form too, "Luftflotte 1 cut back: 200 aircraft struck off": 15:04Z.)
   else for (const h of lowered) said.push({ text: first(h.text), full: h.text, hs: [h], short: loweredShort(h.text) ?? undefined });
-  for (const h of news.filter((x) => / has halted at .+ on its march to /.test(x.text))) said.push({ text: first(h.text), full: h.text, hs: [h] });
+  // (An army's corps that halt together are one line since 24 December 2026, marches.ts: "X and 4 more corps have halted at ... on their march to ...".)
+  for (const h of news.filter((x) => / ha(?:s|ve) halted at .+ on (?:its|their) march to /.test(x.text))) said.push({ text: first(h.text), full: h.text, hs: [h] });
   const arrivals = new Map<string, Headline[]>();
   for (const h of news) { const m = /^(.+) has arrived at (.+)\.$/.exec(h.text); if (m) arrivals.set(m[2], [...(arrivals.get(m[2]) ?? []), h]); }
   for (const h of news) {
@@ -1351,7 +1405,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const fixed = lost && held.has(lost[1].replace(/^the /, '')) ? h.text.replace(`the loss of ${lost[1]}`, `the battle at ${lost[1]}`) : h.text;
     // (A directive is said as its chip says it: who set it, and its title.)
     const dir = /^A directive from ([^:]+): /.exec(h.text), title = dir ? N.gov?.dir?.title : undefined;
-    said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed), full: fixed, hs: [h] });
+    said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed), full: h.all ?? fixed, hs: [h] });
   }
   const fit = (): { text: string; at: number }[] => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken, Math.min(3, slots - signed), said.map((s) => s.short));
   let fitted = signed < slots ? fit() : [];
@@ -1376,7 +1430,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (News with a line of its own for this card stands before a battle's line for its country: sheet 25, box 5.)
   const newsRank = (h: Headline): number => (h.card ? weight.fall + 0.5 : weight[h.kind]);
   const seenNat = new Set<string>();
-  const abroad: Headline[] = [];
+  const abroad: ReadLine[] = [];
   // (Of the same kind of news: the war on land before the sea and the air, and a city's news before a field's.)
   const armRank = (h: Headline): number => (h.arm === 'air' ? 2 : h.arm === 'sea' ? 1 : 0);
   const cityRank = (h: Headline): number => { const r = h.region !== undefined ? g.regions[h.region] : undefined; const s = r ? townSize(g, r) : ''; return s === 'capital' ? 0 : s === 'city' ? 1 : 2; };
@@ -1388,7 +1442,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (Each whole while the box's lines last; one that will not fit is cut, or stays in the newsreel: fitFoot.)
   for (const f of fitFoot(abroad.map((h) => h.card ?? first(h.text)), opts.whole ? Infinity : FOOT_ROOM.elsewhere, slots * 2, slots)) {
     const h = abroad[f.at];
-    card.elsewhere.push({ nat: h.nat!, text: f.text, full: h.text, ...(h.region !== undefined ? { region: h.region } : {}) });
+    card.elsewhere.push({ nat: h.nat!, text: f.text, full: h.all ?? h.text, ...(h.region !== undefined ? { region: h.region } : {}) });
     used.add(h);
   }
 

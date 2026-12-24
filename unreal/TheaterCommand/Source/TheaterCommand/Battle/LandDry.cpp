@@ -279,6 +279,7 @@ namespace LandScape
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
+			double LaneGreen() const override { return 0.25; }
 			double PlotMin() const override { return 90000.0; }
 			double PlotMax() const override { return 220000.0; }
 			double FarTilled() const override { return 0.0; }
@@ -403,6 +404,13 @@ namespace LandScape
 			}
 
 			// ---------------------------------------------------------------- round the eye
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CTuft ? Slab::Tuft : Slot == CFeather ? Slab::Feather : Slot == CSward ? Slab::Turf : Slot == CReed ? Slab::Tall : Slab::None;
+			}
 
 			Grown Grow(const Spot& S, double Pick) const override
 			{

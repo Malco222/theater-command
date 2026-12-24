@@ -38,6 +38,7 @@ import { armyOf } from './joint';
 import { prizeOf, prizesInReach, townName, townSize, type Prize, type TownSize } from './towns';
 import { dealsOf, whyNoTrade } from './trade';
 import { LADDER_GONE, footTrust, replacesLadder } from './footing';
+import { redAlarm } from './danger';
 
 export type FormId = 'democracy' | 'oneparty' | 'authoritarian';
 /** What a minister or a decree can change: multipliers on income, replacements, the price of new corps, research, trade and the class of men that comes of age each month. */
@@ -45,7 +46,7 @@ export type Lever = 'income' | 'drafts' | 'cost' | 'research' | 'trade' | 'men';
 type Effects = Partial<Record<Lever | 'capital' | 'trust' | 'missed', number>>;
 type Need = 'war' | 'long' | 'pressed';
 
-interface Form { name: string; blurb: string; capital: number; swing: number; start: number; fallsAt: number; crisis: string }
+interface Form { name: string; blurb: string; capital: number; swing: number; start: number; fallsAt: number; crisis: string; /** Its name and blurb as a country says them (words only). */ said?: Record<string, { name?: string; blurb?: string }> }
 interface Seat { id: string; name: string }
 interface Minister { id: string; seat: string; name: string; plus: string; minus: string; effects: Effects; /** The wing of the cabinet he sits with; a caretaker sits with neither. */ wing?: 'hawk' | 'dove' }
 interface Band { id: string; name: string; under: number; trust: number; capital: number; money: number; price: number }
@@ -78,6 +79,8 @@ export const GOV = data as unknown as {
     build: { months: number; capital: number };
     agent: { months: number; capital: number };
     small: { quiet: number; missed: number };
+    /** The words of a cabinet whose country can fall next month (cabinetAlarmOn): {COUNTRY}, {TOWN} the capital, {DATE} the last month, {PLACE} the capital or, once that is lost, the country, {TITLE}. */
+    alarm: { lead: string; aside: string; news: string; again: string };
   };
   wings: { top: number; hawks: { won: number; wins: number; lost: number }; doves: { defeats: number; losses: number; spare: number; rest: number } };
   promise: { every: number; months: number[]; reach: number; memory: number; deep: number[]; fullOdds: number; oddsMost: number; perDepth: number; perMonth: number; haste: number; back: number; size: Record<TownSize, number>; bands: Band[] };
@@ -96,6 +99,49 @@ export const cabinetOff = (g: Game): boolean => g.flags.open === 1 && g.flags.no
 
 /** True where the player has made his office secure (the grand campaign): the cabinet sits, judges and withholds, but it can never bring him down. */
 export const officeSecure = (g: Game): boolean => g.flags.open === 1 && g.flags.nofall === 1;
+
+// ---- The cabinet heeds the alarm (release 2) ----------------------------------------------------
+//
+// The campaign playtest of 24 December 2026, find 12: in December 1939 a player's Finland was told "Take Belomorsk" by
+// its cabinet and "Finland can fall next month" by its own staff on the same card, and lost the cabinet's trust for
+// heeding the alarm. Behind its own switch (the flag 'cabAlarm', the act 'cabinetalarmrule'): off, nothing here is read.
+// On, in a month that opens with the red alarm (danger.ts redAlarm) the cabinet asks for no town: if a directive is due
+// it asks for the capital to be held, where that can be judged fairly, or for nothing. A town it had asked for already
+// is set aside for as long as the alarm stands: its clock stands still, and it cannot run out. A computer's country has
+// no war cabinet, so none of this reaches a war nobody plays.
+
+/** True where the player's cabinet heeds the alarm for his country: the grand campaign, with the switch on. */
+export const cabinetAlarmOn = (g: Game): boolean => g.flags.open === 1 && g.flags.cabAlarm === 1;
+
+/** Turns the rule on or off in a campaign under way. Off, a directive set aside stands again with the months it had left. False outside the grand campaign. */
+export function setCabinetAlarm(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (on) { g.flags.cabAlarm = 1; return true; }
+  delete g.flags.cabAlarm;
+  const d = g.human ? g.nations[g.human]?.gov?.dir : undefined;
+  if (d) delete d.held;
+  return true;
+}
+
+/** Whether a directive sends the army to take ground: a town of the cabinet's own, or a blow an ally asks for. */
+const takesGround = (d: Pick<Directive, 'kind'>): boolean => d.kind === 'take' || d.kind === 'relief';
+
+/** True in a month the directive is set aside while his country is in danger. */
+const isHeld = (g: Game, d: Directive): boolean => cabinetAlarmOn(g) && d.held === g.turn;
+
+/** What is in danger, for the words: his capital, or the country itself once the capital is lost. */
+function inPeril(g: Game, n: Nation): string {
+  const seat = g.regions[n.capital];
+  return seat && allied(g, n.id, seat.ctrl) ? townName(seat) : theName(n);
+}
+
+const alarmWords = (t: string, put: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (m, k: string) => put[k] ?? m);
+
+/** Gives a directive a later last month, in its words as well. */
+function dueBy(d: Directive, due: number): void {
+  d.text = d.text.replace(`by the end of ${date(d.due)}`, `by the end of ${date(due)}`);
+  d.due = due;
+}
 
 /** A nation's form of government. */
 export const formOf = (nat: string): FormId => GOV.nations[nat] ?? GOV.nations._default;
@@ -706,6 +752,8 @@ const READ = 'When the order was written the attack card, with your corps in rea
 /** A directive's words as the player reads them today. */
 function textShown(g: Game, n: Nation, d: Directive): string {
   if (d.kind === 'raise' && n.atWar.length && d.text.startsWith(PEACE)) return `T${d.text.slice(PEACE.length + 1)}`;
+  // (Release 2) A town set aside while his country is in danger has no last month until the danger passes.
+  if (isHeld(g, d)) return d.text.replace(`, by the end of ${date(d.due)}`, '').replace(READS, READ);
   if ((d.kind === 'take' || d.kind === 'relief') && g.turn > d.issued) return d.text.replace(READS, READ);
   return d.text;
 }
@@ -724,8 +772,9 @@ function test(g: Game, d: Directive): void {
 /**
  * How a directive stands: done, failed, still open with months in hand, or void, because the town it names is
  * now held by a country the nation is not at war with, or because the enemy never came for a town it was told to hold.
+ * `red`: his month opens with the red alarm, and his cabinet heeds it.
  */
-function standing(g: Game, d: Directive): 'done' | 'failed' | 'open' | 'void' {
+function standing(g: Game, d: Directive, red = false): 'done' | 'failed' | 'open' | 'void' {
   const late = g.turn > d.due;
   if (d.kind === 'raise') return armyCount(g, d.nat) >= (d.target ?? 0) ? 'done' : late ? 'failed' : 'open';
   if (d.kind === 'trade') return dealsOf(g, d.nat).length >= (d.target ?? 0) ? 'done' : late ? 'failed' : 'open';
@@ -735,6 +784,8 @@ function standing(g: Game, d: Directive): 'done' | 'failed' | 'open' | 'void' {
   const r = g.regions[d.region ?? -1];
   if (!r) return 'void';
   const ours = allied(g, d.nat, r.ctrl);
+  // (Release 2: with his country in danger a town the cabinet asked for never runs out against him, setAsideInAlarm.)
+  if (red && late && !ours && atWar(g, d.nat, r.ctrl) && takesGround(d)) return 'open';
   if (d.kind === 'hold') return !ours ? 'failed' : late ? (d.tested ? 'done' : 'void') : 'open';
   return ours ? 'done' : !atWar(g, d.nat, r.ctrl) ? 'void' : late ? 'failed' : 'open';
 }
@@ -831,13 +882,13 @@ function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside
     : `The directive was not carried out: ${d.title}. The war cabinet's confidence in you falls${st.missed > 1 ? ', further than last time' : ''}.`, n.id, d.region);
 }
 
-/** Looks at the player's directive: carried out or failed, it is closed and its reward or its price paid. Called as his month opens and closes. */
-export function judgeDirective(g: Game, nat: string): void {
+/** Looks at the player's directive: carried out or failed, it is closed and its reward or its price paid. Called as his month opens (`red`: with the alarm for his country, where his cabinet heeds it) and closes. */
+export function judgeDirective(g: Game, nat: string, red = false): void {
   const st = govOf(g, nat), n = g.nations[nat];
   if (!st || !n.alive) return;
   if (st.dir) {
     test(g, st.dir);
-    const how = standing(g, st.dir);
+    const how = standing(g, st.dir, red);
     if (how !== 'open') close(g, n, st, how);
   }
   judgeVow(g, n, st);
@@ -1315,21 +1366,84 @@ export function govMonth(g: Game, nat: string): void {
     headline(g, 'info', `The government falls: the war cabinet ${form.crisis}. Caretakers take every office, the newest decrees are withdrawn, and your political capital is spent.`, nat);
     wingNews(g, nat, st);
   }
-  judgeDirective(g, nat);
+  // (Release 2, cabinetAlarmOn) A directive set aside in the month gone has a month more to run, so its clock stands
+  // where it stood; and none that asks for a town runs out, or is set, while his country can fall next month.
+  const heeds = cabinetAlarmOn(g), red = heeds && redAlarm(g, nat);
+  if (heeds && st.dir && st.dir.held === g.turn - 1) dueBy(st.dir, st.dir.due + 1);
+  judgeDirective(g, nat, red);
   headMonth(g, n, st);
   noteReach(g, nat, st);
-  if (!st.dir && g.turn >= st.next) {
-    const d = draw(g, nat, st);
-    if (d) {
-      st.dir = d;
-      note(g, st, `Directive: ${d.title}.`);
-      headline(g, 'info', `A directive from ${d.from === nat ? 'the war cabinet' : theName(g.nations[d.from])}: ${d.text} The reward: ${rewardWords(d)}.`, nat, d.region);
-    } else {
-      // Nothing fits, or nothing but the same job again: the cabinet waits, and may ask for it next time.
-      st.next = g.turn + GOV.directives.retry;
-      delete st.lastKind;
-    }
+  if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+}
+
+/** The cabinet, or an ally, sets the player his next directive; or waits, where nothing fits. */
+function handDown(g: Game, nat: string, st: GovState, red: boolean): void {
+  const d = red ? drawDefence(g, nat, st) : draw(g, nat, st);
+  if (d) {
+    st.dir = d;
+    note(g, st, `Directive: ${d.title}.`);
+    headline(g, 'info', `A directive from ${d.from === nat ? 'the war cabinet' : theName(g.nations[d.from])}: ${d.text} The reward: ${rewardWords(d)}.`, nat, d.region);
+  } else {
+    // Nothing fits, or nothing but the same job again: the cabinet waits, and may ask for it next time.
+    st.next = g.turn + GOV.directives.retry;
+    delete st.lastKind;
   }
+}
+
+/**
+ * (Release 2, cabinetAlarmOn.) What the cabinet asks for while his country can fall next month: his capital held, on the
+ * terms of every order to hold (`hold` in the data). Null, and nothing is asked, where that could not be judged fairly:
+ * the capital is lost, or nobody stands in it, or the enemy outnumbers it past all help (`hold.lost`); or where an order
+ * to hold was the last one set, as no job is asked for twice running.
+ */
+function drawDefence(g: Game, nat: string, st: GovState): Directive | null {
+  const H = GOV.directives.hold, n = g.nations[nat], r = g.regions[n.capital];
+  if (!r || r.ctrl !== nat || st.lastKind === 'hold') return null;
+  const shut = besieged(g, r), inTown = weight(garrisonOf(r));
+  const field = r.units.reduce((s, u) => s + (!u.dead && allied(g, u.nat, nat) ? u.divs * u.str : 0), 0);
+  if (shut ? inTown <= 0 : field + inTown <= 0) return null;
+  const t = shut ? null : threatOdds(g, nat, r.id);
+  if (t && t.odds > H.lost) return null;
+  const due = g.turn + H.months, town = townName(r);
+  const coming = t ? ` ${theName(g.nations[t.by], true)} could attack it at ${oddsWords(t.odds)} with its corps in reach.` : '';
+  return { id: g.turn, nat, issued: g.turn, kind: 'hold', from: nat, region: r.id, due, capital: shut ? H.siegeCapital : H.capital, money: 0, tested: shut, seen: lastReport(g),
+    title: `Hold ${town}`, text: `${alarmWords(GOV.directives.alarm.lead, { COUNTRY: theName(n, true), TOWN: town, DATE: date(due) })}${coming}${shut ? '' : ' If the enemy never comes, the order is withdrawn.'}` };
+}
+
+/**
+ * (Release 2, cabinetAlarmOn.) The last thing as his month opens, when the alarm reads as he will read it on the card: a
+ * directive that asks for a town is set aside for the month while his country can fall next month, and stands again, with
+ * the months it had left, once it cannot. The month's drafts and losses may have moved the alarm since the cabinet sat
+ * (govMonth): a town asked for this very month is then taken back before he has seen it, and the defence asked for instead.
+ */
+export function setAsideInAlarm(g: Game, nat: string | null = g.human): void {
+  if (!cabinetAlarmOn(g) || !mine(g, nat)) return;
+  const n = g.nations[nat], st = n.gov, d = st?.dir;
+  if (!st || !d || !n.alive || !takesGround(d)) return;
+  const was = d.held === g.turn - 1;
+  if (redAlarm(g, nat)) {
+    if (d.issued === g.turn) {
+      const said = `A directive from ${d.from === nat ? 'the war cabinet' : theName(g.nations[d.from])}: `;
+      g.headlines = g.headlines.filter((h) => !(h.turn === g.turn && h.nat === nat && h.region === d.region && h.text.startsWith(said)));
+      st.log = st.log.filter((l) => !(l.turn === g.turn && l.text === `Directive: ${d.title}.`));
+      delete st.dir;
+      handDown(g, nat, st, true);
+      return;
+    }
+    // (One whose last month had just run out as the alarm came keeps that month, for when the danger is past.)
+    if (d.due < g.turn) dueBy(d, g.turn);
+    d.held = g.turn;
+    if (was) return;
+    note(g, st, `Directive set aside while ${inPeril(g, n)} is in danger: ${d.title}.`);
+    headline(g, 'info', alarmWords(GOV.directives.alarm.news, { PLACE: inPeril(g, n), TITLE: d.title }), nat, d.region);
+    return;
+  }
+  // (One whose last month ran out in a month that opened with the alarm, and closed its opening without it, keeps that month too.)
+  if (d.due < g.turn) dueBy(d, g.turn);
+  if (d.held === undefined) return;
+  delete d.held;
+  note(g, st, `Directive stands again: ${d.title}.`);
+  headline(g, 'info', alarmWords(GOV.directives.alarm.again, { TITLE: d.title, DATE: date(d.due) }), nat, d.region);
 }
 
 // ---- What a panel reads ------------------------------------------------------------------------
@@ -1405,6 +1519,8 @@ export interface DirectiveView extends Directive {
   asidePrice: number;
   /** The month the next directive would be set if this one were set aside today. */
   asideNext: number;
+  /** True while it is set aside because his country is in danger (release 2): `left` is what it will have when the danger passes, and `progress` says so. */
+  waits: boolean;
   /** The odds as they stand today, in a sentence: for a town to take, what the attack card reads with the corps in reach brought up; for a place to hold, what the enemy's corps in reach could attack it at. Null for other jobs. */
   oddsLine: string | null;
 }
@@ -1501,6 +1617,7 @@ function oddsLineOf(g: Game, d: Directive): string | null {
 }
 
 function progressOf(g: Game, d: Directive): string {
+  if (isHeld(g, d)) return alarmWords(GOV.directives.alarm.aside, { PLACE: inPeril(g, g.nations[d.nat]) });
   if (d.kind === 'raise') return `The army stands at ${armyCount(g, d.nat)} of ${d.target} divisions, in the field or forming.`;
   if (d.kind === 'trade') { const k = dealsOf(g, d.nat).length; return `You have ${k === 0 ? 'no trade agreements' : k === 1 ? 'one trade agreement' : `${k} trade agreements`}: one more is asked for. Open Trade to sign it.`; }
   if (d.kind === 'build') return `You have ${civicCount(g, d.nat)} buildings standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`;
@@ -1518,7 +1635,9 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
   const id = formOf(nat), form = GOV.forms[id], n = g.nations[nat];
   const st = seen(g, nat);
   const empty: GovView = {
-    nat, form: { id, name: form.name, blurb: form.blurb }, mine: false, trust: form.start, trustWord: trustWord(form.start, form.fallsAt), rest: GOV.trust.rest, fallsAt: form.fallsAt, crisisMonths: GOV.trust.crisisMonths, low: 0,
+    // (A form's name and blurb as a country says them, government.json 'said': the United States is no parliamentary
+    // democracy, and its cabinet answers to Congress. Words only: the form's numbers are the form's.)
+    nat, form: { id, name: form.said?.[nat]?.name ?? form.name, blurb: form.said?.[nat]?.blurb ?? form.blurb }, mine: false, trust: form.start, trustWord: trustWord(form.start, form.fallsAt), rest: GOV.trust.rest, fallsAt: form.fallsAt, crisisMonths: GOV.trust.crisisMonths, low: 0,
     doubts: false, withheld: null, since: 0, secure: officeSecure(g),
     capital: 0, capitalMonth: 0, capitalMost: DIPLOMACY.pcCap, appointCost: appointCost(nat), seats: [], tracks: [], directive: null, nextIn: 0, done: 0, missed: 0, sums: [], moved: [], log: [],
     wings: wingsView(null), promise: null, promiseWhy: null, kept: 0, broken: 0, head: null, stoodBy: null,
@@ -1552,7 +1671,7 @@ export function government(g: Game, nat: string | null = g.human): GovView | nul
     ...empty, mine: true, trust: Math.floor(st.trust + 1e-9), trustWord: trustWord(st.trust, form.fallsAt), rest: restOf(st), low: st.low, since: st.since ?? 0,
     doubts, withheld: doubts ? `It withholds ${Math.round(C.lowShare * 100)}% of the political capital you would earn each month and ${Math.round(C.lowIncome * 100)}% of the treasury's income until its trust is back to ${C.lowTrust}.` : null,
     capital: Math.floor(n.pc), capitalMonth: Math.round((pcIncome(nat, g) + civicSum(g, nat).pc + cm) * 100) / 100, seats, tracks,
-    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
+    directive: d ? { ...d, text: textShown(g, n, d), small: smallJob(d), waits: isHeld(g, d), oddsLine: oddsLineOf(g, d), by: d.from === nat ? 'The war cabinet' : theName(g.nations[d.from], true), left: Math.max(0, d.due - g.turn + 1), progress: progressOf(g, d), reward: rewardWords(d), price: Math.round(missedCost(st, false, d) * form.swing * 10) / 10, asidePrice: Math.round(missedCost(st, true, d) * form.swing * 10) / 10, asideNext: Math.max(g.turn + GOV.directives.retry, d.due + 1 + GOV.directives.every) } : null,
     nextIn: d ? 0 : Math.max(0, st.next - g.turn), done: st.done, missed: st.missed, sums,
     wings: wingsView(st),
     promise: v && vr ? {

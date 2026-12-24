@@ -1,0 +1,257 @@
+// The general's battle screen drawn in the cloud by its own code: a live battle's deltas (Tools/land_live/deltas.ts) read
+// to a battle time as the game reads them, the clipboard, the desk's words and the general's own view made as the game
+// makes them, SLandBattleScreen::OnPaint asked to paint (compiled as it stands, over the stand-in in shim/), and what it
+// would hand to Slate written to a file for picture.py. The field behind is a plain drawing: only the screen is the
+// game's. The last lines printed say where the screen's own buttons run over one another or off the screen.
+// Usage: land_screen_look <battle folder> <widths> <out.txt> key=value ...
+//   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
+//   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup)
+
+#include "Battle/LandBattle.h"
+#include "Battle/LandBattleScreen.h"
+#include "Battle/LandBattleState.h"
+#include "Battle/LandJson.h"
+#include "Battle/LandLive.h"
+
+#include <fstream>
+#include <sstream>
+
+std::wstring FCommandLine::Given;
+std::wstring FPaths::Content;
+double FPlatformTime::Now = 100.0;
+std::set<std::wstring> FLandLive::On;
+std::map<std::string, std::map<std::uint32_t, double>> FSlateFontMeasure::Advances;
+
+bool FSlateFontMeasure::Load(const char* File)
+{
+	std::ifstream In(File);
+	std::string Font;
+	std::uint32_t Letter = 0;
+	double Wide = 0.0;
+	while (In >> Font >> Letter >> Wide)
+	{
+		Advances[Font][Letter] = Wide;
+	}
+	return !Advances.empty();
+}
+
+FVector2D FSlateFontMeasure::Measure(const FString& Words, const FSlateFontInfo& Font, float Scale) const
+{
+	// (points to pixels as Slate's: 96 to the inch; each letter's advance to a whole pixel, up)
+	const double Em = static_cast<double>(Font.Size) * 96.0 / 72.0 * static_cast<double>(Scale);
+	const auto Table = Advances.find(Font.File());
+	double Wide = 0.0;
+	for (const wchar_t C : Words.S)
+	{
+		double Share = 0.6;
+		if (Table != Advances.end())
+		{
+			const auto It = Table->second.find(static_cast<std::uint32_t>(C));
+			Share = It == Table->second.end() ? 0.6 : It->second;
+		}
+		Wide += std::ceil(Share * Em - 0.05) + Font.LetterSpacing * Em / 1000.0;
+	}
+	return FVector2D(Wide, 1.2 * Em);
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc < 4)
+	{
+		std::printf("usage: land_screen_look <battle folder> <widths> <out> key=value ...\n");
+		return 2;
+	}
+	std::map<std::string, std::string> Asked;
+	for (int K = 4; K < Argc; ++K)
+	{
+		const std::string One = Argv[K];
+		const size_t Cut = One.find('=');
+		Asked[One.substr(0, Cut)] = Cut == std::string::npos ? "" : One.substr(Cut + 1);
+	}
+	auto Num = [&](const char* Key, double Else) { return Asked.count(Key) ? std::atof(Asked[Key].c_str()) : Else; };
+	auto List = [&](const char* Key)
+	{
+		std::vector<std::string> Out;
+		std::stringstream In(Asked[Key]);
+		for (std::string One; std::getline(In, One, ',');) { if (!One.empty()) Out.push_back(One); }
+		return Out;
+	};
+	const char* Root = std::getenv("THEATER_ROOT");
+	FPaths::Content = ShimWide(((Root ? std::string(Root) : std::string(".")) + "/Content").c_str());
+	FCommandLine::Given = ShimWide(Asked.count("line") ? Asked["line"].c_str() : "-TheaterLandTrial=tagroom");
+	FSlateFontMeasure::Load(Argv[2]);
+	for (const std::string& Row : List("rules")) FLandLive::On.insert(ShimWide(Row.c_str()));
+
+	auto State = std::make_unique<FLandBattleState>();
+	FLandBattleState& S = *State;
+	std::string Header, Error;
+	const std::string Folder = Argv[1];
+	if (!LandJson::ReadFile(Folder + "/header.json", Header) || !LandFeed::ReadRecording(Header, S.Rec, Error))
+	{
+		std::printf("%s: %s\n", Folder.c_str(), Error.c_str());
+		return 1;
+	}
+	const double At = Num("at", 0.0);
+	{
+		std::ifstream In(Folder + "/deltas.jsonl");
+		std::string Line;
+		LandFeed::Grown Grown;
+		// (a little past the time shown, as the rules run ahead of the screen)
+		while (S.Rec.Fought < At + 3.0 && std::getline(In, Line))
+		{
+			if (!Line.empty() && !LandFeed::AppendDelta(Line, S.Rec, Grown, Error))
+			{
+				std::printf("delta: %s\n", Error.c_str());
+				return 1;
+			}
+		}
+	}
+	ALandBattle Scene;
+	Scene.State = &S;
+	for (int Side = 0; Side < 2; ++Side) Scene.Cloth[Side].Name = "flag:" + S.Rec.Sides[Side].Nat;
+	S.General.bOn = S.Rec.bLive && S.Rec.Me >= 0;
+	S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
+	S.Battle = At;
+	S.Real = 100.0;
+	S.Speed = Num("speed", 1.0);
+	S.SpeedNow = S.General.bOn && S.Rec.bSetup ? 0.0 : S.Speed;
+	LandCommand::General& Clip = S.General.Clipboard;
+	Clip.Begin(S.Rec);
+	Clip.Update(S.Rec, At);
+	std::vector<int> Mine;
+	double X = 0.0, Y = 0.0;
+	for (const LandCommand::Tag& T : Clip.Tags())
+	{
+		if (T.bMine && T.bOrderable) { Mine.push_back(T.Block); X += T.X; Y += T.Y; }
+	}
+	const size_t Hand = static_cast<size_t>(Num("hand", 0.0));
+	if (Hand > 0) Clip.Choose(std::vector<int>(Mine.begin(), Mine.begin() + static_cast<std::ptrdiff_t>(std::min(Hand, Mine.size()))), false);
+	if (Asked.count("tie")) Clip.Tie(1);
+	Clip.Update(S.Rec, At);
+	S.Desk.Begin(S.Rec, S.Rec.Me == 1 ? 1 : 0);
+	for (double T = std::max(0.0, At - 20.0); T < At; T += 0.25) S.Desk.Update(T, 0.25);
+	S.Words = S.Desk.Update(At, 0.1);
+	S.Note = Asked["note"];
+
+	const FVector2D Size(Num("w", 1441.0), Num("h", 893.0));
+	const double Scale = 2.0;
+	LandGeneralEye::Settings EyeSet;
+	EyeSet.bLowByHand = EyeSet.bStopShort = S.bFreeView;
+	LandEye::World Around;
+	Around.Height = [&S](double Px, double Py) { return S.Rec.Ground.HeightAt(Px, Py); };
+	S.EyeWorld = Around;
+	const double Heads = Clip.Side() == 1 ? UE_DOUBLE_PI : 0.0;
+	S.bGeneralEye = !Mine.empty() && S.GeneralEye.Begin(S.Rec, S.EyeWorld, LandPlay::Vec(X / static_cast<double>(Mine.size()), Y / static_cast<double>(Mine.size()), 0.0), Heads, Num("up", 250.0), EyeSet);
+	if (Asked.count("hill"))
+	{
+		LandGeneralEye::Input In;
+		In.bHillView = true;
+		S.GeneralEye.Update(In, 0.016, At);
+		In.bHillView = false;
+		for (int K = 0; K < 400; ++K) S.GeneralEye.Update(In, 0.016, At);
+	}
+	const LandEye::Pose Pose = S.GeneralEye.Update(LandGeneralEye::Input(), 0.016, At);
+	S.Pose = Pose;
+	S.Pose.Card = -1;
+	// (the pinhole: the pose's lens is the picture's height)
+	const double Fx = Pose.Look.X - Pose.Eye.X, Fy = Pose.Look.Y - Pose.Eye.Y, Fz = Pose.Look.Z - Pose.Eye.Z, Fl = std::sqrt(Fx * Fx + Fy * Fy + Fz * Fz);
+	const double Ax = Fx / Fl, Ay = Fy / Fl, Az = Fz / Fl, Rl = std::hypot(Ax, Ay), Rx = Ay / Rl, Ry = -Ax / Rl;
+	const double Ux = Ry * Az, Uy = -Rx * Az, Uz = Rx * Ay - Ry * Ax;
+	const double Sign = Uz < 0.0 ? -1.0 : 1.0, Focal = Size.Y * Scale * 0.5 / std::tan(Pose.Fov * 0.5 * UE_DOUBLE_PI / 180.0);
+	auto Pixel = [&](double Px, double Py, double Lift, double& OutX, double& OutY)
+	{
+		const double Dx = Px - Pose.Eye.X, Dy = Py - Pose.Eye.Y, Dz = S.Rec.Ground.HeightAt(Px, Py) + Lift - Pose.Eye.Z;
+		const double Deep = Dx * Ax + Dy * Ay + Dz * Az;
+		if (Deep < 1.0) return false;
+		OutX = Size.X * Scale * 0.5 + Focal * (Dx * Rx + Dy * Ry) / Deep;
+		OutY = Size.Y * Scale * 0.5 - Focal * Sign * (Dx * Ux + Dy * Uy + Dz * Uz) / Deep;
+		return true;
+	};
+	FLandGeneralShown& G = S.General;
+	G.ViewW = Size.X * Scale;
+	G.ViewH = Size.Y * Scale;
+	for (const LandCommand::Tag& T : Clip.Tags())
+	{
+		if (T.Says == LandCommand::Chip::Gone || (!T.bMine && T.bHidden)) continue;
+		FLandGeneralShown::Mark M;
+		M.Block = T.Block;
+		if (Pixel(T.X, T.Y, 0.0, M.FootX, M.FootY) && Pixel(T.X, T.Y, 14.0, M.X, M.Y)) G.Marks.push_back(M);
+	}
+	if (Asked.count("woods"))
+	{
+		// (a wood on his ground in the setup step: the woods' own line of words, which ALandBattle asks for)
+		G.WoodsField = { { 100.0, 100.0 }, { 140.0, 100.0 } };
+	}
+	if (FLandLive::RuleNow(TEXT("fieldmap")))
+	{
+		LandPlay::Vec Corner[4];
+		if (LandGeneralEye::Seen(Pose, Size.X / Size.Y, 2.0 * std::hypot(S.Rec.Ground.W, S.Rec.Ground.H), Corner))
+		{
+			for (const LandPlay::Vec& C : Corner) { G.MapView.push_back(C.X); G.MapView.push_back(C.Y); }
+		}
+	}
+	if (Asked.count("over"))
+	{
+		S.bOver = S.bCard = true;
+		S.Words.bOver = true;
+	}
+	if (Asked.count("ask")) G.bAllBackAsk = true;
+	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
+
+	SLandBattleScreen Screen;
+	SLandBattleScreen::FArguments Args;
+	Args._Battle = &Scene;
+	Screen.Construct(Args);
+	FGeometry Geometry;
+	Geometry.Size = Size;
+	Geometry.Scale = static_cast<float>(Scale);
+	FSlateWindowElementList Drawn;
+	Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	if (Asked.count("x"))
+	{
+		FPointerEvent Move;
+		Move.At = FVector2D(Num("x", 0.0), Num("y", 0.0)) * Scale;
+		Screen.OnMouseMove(Geometry, Move);
+	}
+	for (const std::string& Key : List("press"))
+	{
+		FKeyEvent Event;
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash } };
+		const auto It = Keys.find(Key);
+		if (It != Keys.end()) { Event.Key = It->second; Screen.OnKeyDown(Geometry, Event); }
+	}
+	// (painted a few times over, as a name slides to its place)
+	for (int K = 0; K < 40; ++K)
+	{
+		FPlatformTime::Now += 0.05;
+		S.Real += 0.05;
+		Drawn.All.clear();
+		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
+	}
+	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
+
+	std::ofstream Out(Argv[3]);
+	Out << "size " << Size.X << ' ' << Size.Y << '\n';
+	Out << "eye " << Pose.Eye.X << ' ' << Pose.Eye.Y << ' ' << Pose.Eye.Z << ' ' << Ax << ' ' << Ay << ' ' << Az << ' ' << Focal / Scale << '\n';
+	Out << "field " << S.Rec.Ground.W << ' ' << S.Rec.Ground.H << ' ' << S.Rec.Ground.Cols << ' ' << S.Rec.Ground.Rows << '\n';
+	std::stable_sort(Drawn.All.begin(), Drawn.All.end(), [](const auto& A, const auto& B) { return A.Layer < B.Layer; });
+	for (const FSlateWindowElementList::FOne& E : Drawn.All)
+	{
+		const FColor C = E.Ink.ToFColor(true);
+		Out << E.Kind << ' ' << E.Layer << ' ' << int(C.R) << ' ' << int(C.G) << ' ' << int(C.B) << ' ' << std::clamp(E.Ink.A, 0.0f, 1.0f);
+		if (E.Kind == 'l')
+		{
+			Out << ' ' << E.Thick;
+			for (const FVector2D& P : E.Points) Out << ' ' << P.X << ' ' << P.Y;
+		}
+		else
+		{
+			Out << ' ' << E.At.X << ' ' << E.At.Y << ' ' << E.At.W << ' ' << E.At.H;
+			if (E.Kind == 't') Out << ' ' << E.Font << ' ' << E.Size << ' ' << E.Spacing << '\t' << E.Words;
+			else if (!E.Picture.empty()) Out << ' ' << E.Picture;
+		}
+		Out << '\n';
+	}
+	std::printf("%zu pieces drawn at %.0f s\n", Drawn.All.size(), At);
+	return 0;
+}

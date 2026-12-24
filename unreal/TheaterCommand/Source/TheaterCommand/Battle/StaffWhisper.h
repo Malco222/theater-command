@@ -60,6 +60,10 @@ namespace StaffWhisper
 		double Real = 0.0;
 	};
 
+	/** An order nearer than this to landing (seconds of battle) is not worth a line: "in about 1 seconds" told him nothing
+	 * he could act on (the Mac's pictures, 24 December 2026). */
+	constexpr double RadioLeast = 2.5;
+
 	/** The line's moment holds for these facts. */
 	bool Holds(const Line& L, const Facts& F);
 
@@ -70,6 +74,9 @@ namespace StaffWhisper
 	struct Up
 	{
 		bool bShown = false;
+		/** Up, but something it is never drawn with stands over his screen (the film, the after card, a question, the
+		 * night's shots): held, not drawn, its time not counted. */
+		bool bHeld = false;
 		/** The line's index in the words, the unit it speaks of, and how long it has been up (real seconds). */
 		int Index = -1, Block = -1;
 		double Age = 0.0;
@@ -84,6 +91,11 @@ namespace StaffWhisper
 		static constexpr double Settle = 0.6;
 		/** A line stays up this long. */
 		static constexpr double Stays = 7.0;
+		/** The least a line needs to be read. A line about an order goes once the order has landed, but not before this; and
+		 * one that a staff note takes away sooner has not been said: it comes again when its moment does. */
+		static constexpr double ReadIn = 4.0;
+		/** It fades over its last half second. */
+		static constexpr double Fades = 0.5;
 		/** And the staff is quiet this long after it before the next. */
 		static constexpr double Between = 10.0;
 

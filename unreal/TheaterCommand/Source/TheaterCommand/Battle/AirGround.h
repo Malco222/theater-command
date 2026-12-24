@@ -112,6 +112,14 @@ namespace AirGround
 		const Focus& Near = Focus());
 
 	/**
+	 * The faces of a drawn part that are painted all in one colour, taken out of it into parts of their own, one for each of
+	 * Middles (east, north): a face goes with the middle it lies nearest. It is for the works' runways, each a mesh of its
+	 * own: the scene lays a home field over one of them for the opening's take-off and leaves that bare strip out meanwhile
+	 * (AIR-SCENE.md item 142). Every other face stays, in its order, and so do the points. No middles, nothing taken.
+	 */
+	std::vector<Drawn> TakePaint(Drawn& From, const Rgb8& Paint, const std::string& Name, const std::vector<std::pair<double, double>>& Middles);
+
+	/**
 	 * A battle with no stage (Bremen's raid): the board's own land, the rings of place.ground.land, as the flight core's
 	 * ground. LandHigh metres inside any of the rings (LayGround lays every ring as land, at this same height: one number,
 	 * so that the bursts are never under the sheet) and the sea outside, so that

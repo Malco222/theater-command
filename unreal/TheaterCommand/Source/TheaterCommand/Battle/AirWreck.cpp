@@ -74,12 +74,36 @@ namespace AirWreck
 		{
 			Vec At, Out;
 			double Colour[3] = { 0.0, 0.0, 0.0 };
+			// (of one that wears sheets: where on hers, and how that lies on her)
+			double Sheet[2] = { 0.0, 0.0 };
+			Vec Along{ 1.0, 0.0, 0.0 };
+			double Side = 1.0;
 			static Corner Between(const Corner& A, const Corner& B, double T)
 			{
 				Corner C;
 				C.At = A.At + (B.At - A.At) * T;
 				C.Out = Unit(A.Out + (B.Out - A.Out) * T, A.Out);
 				for (int K = 0; K < 3; ++K) C.Colour[K] = A.Colour[K] + (B.Colour[K] - A.Colour[K]) * T;
+				for (int K = 0; K < 2; ++K) C.Sheet[K] = A.Sheet[K] + (B.Sheet[K] - A.Sheet[K]) * T;
+				C.Along = Unit(A.Along + (B.Along - A.Along) * T, A.Along);
+				C.Side = A.Side;
+				return C;
+			}
+			/** Its point of a mesh. */
+			static Corner Of(const Mesh& M, int K)
+			{
+				const size_t N = static_cast<size_t>(K), At = N * 3;
+				Corner C;
+				C.At = PointOf(M, K);
+				C.Out = { M.Normals[At], M.Normals[At + 1], M.Normals[At + 2] };
+				for (int Q = 0; Q < 3; ++Q) C.Colour[Q] = M.Colours[At + static_cast<size_t>(Q)];
+				if (M.Painted())
+				{
+					C.Sheet[0] = M.Sheet[N * 2];
+					C.Sheet[1] = M.Sheet[N * 2 + 1];
+					C.Along = { M.Along[N * 4], M.Along[N * 4 + 1], M.Along[N * 4 + 2] };
+					C.Side = M.Along[N * 4 + 3];
+				}
 				return C;
 			}
 		};
@@ -106,6 +130,9 @@ namespace AirWreck
 				FineEdge = std::min(0.26, std::max(0.14, 0.0085 * Of.Span));
 				FineBurnt = 2.7 * FineEdge;
 				Again.assign(Whole.Count(), -1);
+				bSheets = Whole.Painted();
+				Made.Plain[0] = Whole.Plain[0];
+				Made.Plain[1] = Whole.Plain[1];
 				// (which way her own faces wind against their facings, so that what is made here winds as they do)
 				double Sum = 0.0;
 				for (size_t T = 0; T + 2 < Whole.Triangles.size(); T += 3)
@@ -123,14 +150,8 @@ namespace AirWreck
 				for (size_t T = 0; T + 2 < Whole.Triangles.size(); T += 3)
 				{
 					const int I[3] = { Whole.Triangles[T], Whole.Triangles[T + 1], Whole.Triangles[T + 2] };
-					Corner C[3];
-					for (int K = 0; K < 3; ++K)
-					{
-						const size_t At = static_cast<size_t>(I[K]) * 3;
-						C[K].At = PointOf(Whole, I[K]);
-						C[K].Out = { Whole.Normals[At], Whole.Normals[At + 1], Whole.Normals[At + 2] };
-						for (int Q = 0; Q < 3; ++Q) C[K].Colour[Q] = Whole.Colours[At + static_cast<size_t>(Q)];
-					}
+					const Corner C[3] = { Corner::Of(Whole, I[0]), Corner::Of(Whole, I[1]), Corner::Of(Whole, I[2]) };
+					Drawn = bSheets ? Whole.Inks[T / 3] : static_cast<uint8_t>(SkinA);
 					if (Wanted && !Wanted(Unit(C[0].Out + C[1].Out + C[2].Out, C[0].Out)))
 					{
 						continue;
@@ -147,8 +168,10 @@ namespace AirWreck
 				Vec Middle;
 				double Long = 0.0;
 				const auto Of = [&H](const Vec& P) { return H.Axis == 0 ? P.X : P.Y; };
+				Drawn = SkinB;
 				for (size_t T = 0; T + 2 < Whole.Triangles.size(); T += 3)
 				{
+					if (bSheets && Whole.Inks[T / 3] >= LaidA) continue; // (paint has no inside)
 					const Vec P[3] = { PointOf(Whole, Whole.Triangles[T]), PointOf(Whole, Whole.Triangles[T + 1]), PointOf(Whole, Whole.Triangles[T + 2]) };
 					Vec Met[2];
 					int Many = 0;
@@ -249,6 +272,8 @@ namespace AirWreck
 			double FrameIn = 0.5, Heavy = 1.0; // (how heavy her frame is built: a fighter's stringers thinner and shorter)
 			double FineEdge = 0.17, FineBurnt = 0.4; // (the longest edge cut at a tear, and in what is burnt behind it, metres)
 			double Burnt = 1.3; // (how far in from a tear her paint is burnt and her skin's inside is drawn, metres)
+			bool bSheets = false; // (she wears sheets: what is cut keeps its place on them, and what is new reads the plain one)
+			uint8_t Drawn = SkinA; // (what the faces now made are drawn in)
 			Mesh Made;
 			std::vector<int> Again; // (a point of hers taken as it is: its place in Made)
 
@@ -261,21 +286,30 @@ namespace AirWreck
 				return P + Vec{ Noise(P, 0.5, Seed + 5, 0.0), Noise(P, 0.5, Seed + 6, 0.0), Noise(P, 0.5, Seed + 7, 0.0) } * Most;
 			}
 
-			int Put(const Vec& P, const Vec& Faces, const double* C)
+			/** A point of what is made. Hers: where it was on her, for its place on her sheet; none, one of what is torn open. */
+			int Put(const Vec& P, const Vec& Faces, const double* C, const Corner* Hers = nullptr)
 			{
 				const Vec N = Unit(Faces, Vec{ 0.0, 0.0, 1.0 }); // (a file may hold a point or two with no facing)
 				const int At = static_cast<int>(Made.Count());
 				for (const double X : { P.X, P.Y, P.Z }) Made.Points.push_back(static_cast<float>(X));
 				for (const double X : { N.X, N.Y, N.Z }) Made.Normals.push_back(static_cast<float>(X));
 				for (int K = 0; K < 3; ++K) Made.Colours.push_back(static_cast<uint8_t>(std::lround(std::min(255.0, std::max(0.0, C[K])))));
+				if (bSheets)
+				{
+					const Vec Way = Hers ? Hers->Along : Unit(Cross(std::fabs(N.X) < 0.8 ? Vec{ 1.0, 0.0, 0.0 } : Vec{ 0.0, 1.0, 0.0 }, N), Vec{ 1.0, 0.0, 0.0 });
+					Made.Sheet.push_back(Hers ? static_cast<float>(Hers->Sheet[0]) : Whole.Plain[0]);
+					Made.Sheet.push_back(Hers ? static_cast<float>(Hers->Sheet[1]) : Whole.Plain[1]);
+					for (const double X : { Way.X, Way.Y, Way.Z, Hers ? Hers->Side : 1.0 }) Made.Along.push_back(static_cast<float>(X));
+				}
 				return At;
 			}
 
-			void Face(int A, int B, int C)
+			void Face(int A, int B, int C, uint8_t In)
 			{
 				Made.Triangles.push_back(A);
 				Made.Triangles.push_back(B);
 				Made.Triangles.push_back(C);
+				if (bSheets) Made.Inks.push_back(In);
 			}
 
 			/** One face looking Way, wound as hers are. */
@@ -283,8 +317,8 @@ namespace AirWreck
 			{
 				const bool bTurned = Wound * Dot(Cross(C - A, B - A), Way) < 0.0;
 				const int I = Put(A, Way, CA), J = Put(B, Way, CB), K = Put(C, Way, CC);
-				if (bTurned) Face(I, K, J);
-				else Face(I, J, K);
+				if (bTurned) Face(I, K, J, SkinB);
+				else Face(I, J, K, SkinB);
 			}
 
 			void Bar(const Vec& From, const Vec& To, double Thick, double Deep, const Vec& Upward)
@@ -323,14 +357,15 @@ namespace AirWreck
 						{
 							int& Known = Again[static_cast<size_t>(Own[K])];
 							const Corner& Q = K == 0 ? A : K == 1 ? B : C;
-							if (Known < 0) Known = Put(Q.At, Q.Out, Q.Colour);
+							if (Known < 0) Known = Put(Q.At, Q.Out, Q.Colour, &Q);
 							I[K] = Known;
 						}
-						Face(I[0], I[1], I[2]);
+						Face(I[0], I[1], I[2], Drawn);
 					}
 					else
 					{
-						Face(Put(A.At, A.Out, A.Colour), Put(B.At, B.Out, B.Colour), Put(C.At, C.Out, C.Colour));
+						const int I = Put(A.At, A.Out, A.Colour, &A), J = Put(B.At, B.Out, B.Colour, &B), K = Put(C.At, C.Out, C.Colour, &C);
+						Face(I, J, K, Drawn);
 					}
 					return;
 				}
@@ -367,6 +402,7 @@ namespace AirWreck
 					}
 				}
 				if (Many < 3) return;
+				const bool bInside = Drawn < LaidA; // (paint laid over her has none)
 				int Outer[4] = { 0, 0, 0, 0 }, Inner[4] = { 0, 0, 0, 0 };
 				for (int K = 0; K < Many; ++K)
 				{
@@ -374,13 +410,13 @@ namespace AirWreck
 					const Vec P = Bent(Q.At, Into[K]);
 					double Paint[3], Bare[3];
 					Wear(Q, Into[K], Paint, Bare);
-					Outer[K] = Put(P, Q.Out, Paint);
-					Inner[K] = Put(P - Q.Out * 0.007, Q.Out * -1.0, Bare);
+					Outer[K] = Put(P, Q.Out, Paint, &Q);
+					Inner[K] = bInside ? Put(P - Q.Out * 0.007, Q.Out * -1.0, Bare) : 0;
 				}
 				for (int K = 1; K + 1 < Many; ++K)
 				{
-					Face(Outer[0], Outer[K], Outer[K + 1]);
-					Face(Inner[0], Inner[K + 1], Inner[K]);
+					Face(Outer[0], Outer[K], Outer[K + 1], Drawn);
+					if (bInside) Face(Inner[0], Inner[K + 1], Inner[K], SkinB);
 				}
 			}
 
@@ -392,18 +428,51 @@ namespace AirWreck
 				const double Fades = Clamp01(1.6 * (1.0 - In / Burnt));
 				const double Soot = Fades * Clamp01(1.3 * std::exp(-In / (0.42 * Burnt)) + 0.5 * Patch * std::exp(-In / Burnt) + 0.15 * Small * std::exp(-In / 0.5) - 0.12);
 				const double Shine = In < 0.03 && Small > 0.15 ? 0.6 : 0.0;
-				const double Black[3] = { 27.0, 25.0, 23.0 }, Metal[3] = { 158.0, 160.0, 160.0 }, Primer[3] = { 104.0, 107.0, 86.0 };
+				// (where her sheet has her paint her own colour is white, laid over it: the same soot is less dark there)
+				const bool bPicture = bSheets && Drawn < LaidA && std::min({ Q.Colour[0], Q.Colour[1], Q.Colour[2] }) > 250.0;
+				const double Black[3] = { 27.0, 25.0, 23.0 }, Over[3] = { 66.0, 62.0, 57.0 }, Metal[3] = { 158.0, 160.0, 160.0 }, Primer[3] = { 104.0, 107.0, 86.0 };
 				const double Deep = 0.35 + 0.65 * std::exp(-In / 0.45);
 				const double Sooty = Clamp01(0.45 + 0.6 * Patch);
 				for (int K = 0; K < 3; ++K)
 				{
-					Paint[K] = Q.Colour[K] + (Black[K] - Q.Colour[K]) * 0.92 * Soot;
+					Paint[K] = Q.Colour[K] + ((bPicture ? Over[K] : Black[K]) - Q.Colour[K]) * 0.92 * Soot;
 					Paint[K] += (Metal[K] - Paint[K]) * Shine;
 					Bare[K] = (Primer[K] + (Black[K] - Primer[K]) * 0.7 * Sooty) * Deep;
 					Bare[K] += (Metal[K] - Bare[K]) * Shine;
 				}
 			}
 		};
+
+		/** A list of faces of a painted aircraft's file, whose corners run the other way round to the scene's: Into's from First. */
+		void Wind(Mesh& Into, const std::vector<uint32_t>& Corners, int First, uint8_t In)
+		{
+			for (size_t T = 0; T + 2 < Corners.size(); T += 3)
+			{
+				const int A = First + static_cast<int>(Corners[T]), B = First + static_cast<int>(Corners[T + 1]), C = First + static_cast<int>(Corners[T + 2]);
+				if (A == B || B == C || C == A) continue;
+				for (const int K : { A, C, B }) Into.Triangles.push_back(K);
+				Into.Inks.push_back(In);
+			}
+		}
+
+		/** Blades in plain paint added to a piece: on one that wears sheets they read its plain place. */
+		void Add(Mesh& Into, const Mesh& Blades)
+		{
+			const int First = static_cast<int>(Into.Count());
+			Into.Points.insert(Into.Points.end(), Blades.Points.begin(), Blades.Points.end());
+			Into.Normals.insert(Into.Normals.end(), Blades.Normals.begin(), Blades.Normals.end());
+			Into.Colours.insert(Into.Colours.end(), Blades.Colours.begin(), Blades.Colours.end());
+			for (const int K : Blades.Triangles) Into.Triangles.push_back(First + K);
+			if (!Into.Painted()) return;
+			for (size_t K = 0; K < Blades.Count(); ++K)
+			{
+				const Vec N{ Blades.Normals[K * 3], Blades.Normals[K * 3 + 1], Blades.Normals[K * 3 + 2] };
+				const Vec Way = Unit(Cross(std::fabs(N.X) < 0.8 ? Vec{ 1.0, 0.0, 0.0 } : Vec{ 0.0, 1.0, 0.0 }, N), Vec{ 1.0, 0.0, 0.0 });
+				Into.Sheet.insert(Into.Sheet.end(), { Into.Plain[0], Into.Plain[1] });
+				for (const double X : { Way.X, Way.Y, Way.Z, 1.0 }) Into.Along.push_back(static_cast<float>(X));
+			}
+			Into.Inks.insert(Into.Inks.end(), Blades.Triangles.size() / 3, static_cast<uint8_t>(SkinB));
+		}
 
 		/** Her top at a place seen from above: how high, and the way it faces. False: nothing of her there. */
 		bool TopAt(const Mesh& M, double X, double Y, Vec& At, Vec& Out)
@@ -478,7 +547,87 @@ namespace AirWreck
 		return Of.Astern + 0.29 * Of.Long();
 	}
 
-	Mesh CutPart(const Mesh& Whole, int Mask, double Share, Vec& Heart)
+	void TakeHull(Mesh& Into, const AirHullPack::Hull& Hull, int Level, const Vec& Middle)
+	{
+		const size_t L = static_cast<size_t>(std::min(AirHullPack::Levels - 1, std::max(0, Level)));
+		Into.Plain[0] = Hull.White[0];
+		Into.Plain[1] = Hull.White[1];
+		for (const AirHullPack::Group& Each : Hull.Groups)
+		{
+			for (int Kind = 0; Kind < AirHullPack::Glass; ++Kind)
+			{
+				const AirHullPack::Piece& From = Each.Of[L][Kind];
+				const int First = static_cast<int>(Into.Count());
+				for (size_t K = 0; K < From.Points(); ++K)
+				{
+					for (const double X : { From.At[K * 3] - Middle.X, From.At[K * 3 + 1] - Middle.Y, From.At[K * 3 + 2] - Middle.Z }) Into.Points.push_back(static_cast<float>(X));
+					for (size_t Q = 0; Q < 3; ++Q) Into.Normals.push_back(static_cast<float>(From.Out[K * 4 + Q] / 32767.0));
+					for (size_t Q = 0; Q < 3; ++Q) Into.Colours.push_back(From.Colour[K * 4 + Q]);
+					for (size_t Q = 0; Q < 2; ++Q) Into.Sheet.push_back(From.Uv[K * 2 + Q]);
+					for (size_t Q = 0; Q < 3; ++Q) Into.Along.push_back(static_cast<float>(From.Along[K * 4 + Q] / 32767.0));
+					Into.Along.push_back(From.Along[K * 4 + 3] < 0 ? -1.f : 1.f);
+				}
+				Wind(Into, From.Corners, First, static_cast<uint8_t>(Kind == 0 ? SkinA : SkinB));
+			}
+		}
+	}
+
+	void TakeInk(Mesh& Into, const AirHullPack::Ink& Laid, int Level, const Vec& Middle)
+	{
+		for (int Kind = 0; Kind < 2; ++Kind)
+		{
+			const AirHullPack::Ink::Laid& From = Laid.Of[Kind];
+			const int First = static_cast<int>(Into.Count());
+			for (size_t K = 0; K < From.At.size(); ++K)
+			{
+				const AirHullPack::V3 At = From.At[K] + From.Out[K] * AirHullPack::LiftOf(Level, From.Over[K]);
+				for (const double X : { At.X - Middle.X, At.Y - Middle.Y, At.Z - Middle.Z }) Into.Points.push_back(static_cast<float>(X));
+				for (const double X : { From.Out[K].X, From.Out[K].Y, From.Out[K].Z }) Into.Normals.push_back(static_cast<float>(X));
+				for (size_t Q = 0; Q < 3; ++Q) Into.Colours.push_back(From.Colour[K * 3 + Q]);
+				for (size_t Q = 0; Q < 2; ++Q) Into.Sheet.push_back(From.Uv[K * 2 + Q]);
+				for (const double X : { From.Along[K].X, From.Along[K].Y, From.Along[K].Z }) Into.Along.push_back(static_cast<float>(X));
+				Into.Along.push_back(From.Side[K] < 0.f ? -1.f : 1.f);
+			}
+			Wind(Into, From.Corners, First, static_cast<uint8_t>(Kind == 0 ? LaidA : LaidB));
+		}
+	}
+
+	std::vector<Mesh> ByInk(const Mesh& Painted)
+	{
+		std::vector<Mesh> Out(InksAll);
+		std::vector<int> Place(Painted.Count(), -1);
+		for (int In = 0; In < InksAll; ++In)
+		{
+			Mesh& Into = Out[static_cast<size_t>(In)];
+			std::fill(Place.begin(), Place.end(), -1);
+			for (size_t T = 0; T < Painted.Inks.size(); ++T)
+			{
+				if (Painted.Inks[T] != In) continue;
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const size_t From = static_cast<size_t>(Painted.Triangles[T * 3 + C]);
+					if (Place[From] < 0)
+					{
+						Place[From] = static_cast<int>(Into.Count());
+						const auto Copy = [From](const auto& List, auto& To, size_t Each)
+						{
+							for (size_t Q = 0; Q < Each; ++Q) To.push_back(List[From * Each + Q]);
+						};
+						Copy(Painted.Points, Into.Points, 3);
+						Copy(Painted.Normals, Into.Normals, 3);
+						Copy(Painted.Colours, Into.Colours, 3);
+						Copy(Painted.Sheet, Into.Sheet, 2);
+						Copy(Painted.Along, Into.Along, 4);
+					}
+					Into.Triangles.push_back(Place[From]);
+				}
+				Into.Inks.push_back(Painted.Inks[T]);
+			}
+		}
+		return Out;
+	}
+
+	Mesh CutPart(const Mesh& Whole, int Mask, double Share, Vec& Heart, const std::vector<Screw>& Screws)
 	{
 		const Size Of = SizeOf(Whole);
 		const double Wing = WingBreak(Of, Share), Tail_ = TailBreak(Of), FrameIn = FrameOf(Of);
@@ -511,7 +660,13 @@ namespace AirWreck
 		}
 		if (bTail && !bBody) Cut.Close(Hole{ 0, Tail_ - FrameIn, 1.0 }, 14, false);
 		if (!bTail && bBody) Cut.Close(Hole{ 0, Tail_ + FrameIn, -1.0 }, 14, false);
-		return Cut.Take(Heart);
+		Mesh Made = Cut.Take(Heart);
+		for (const Screw& Each : Screws)
+		{
+			const int Where = Each.Hub.X < Tail_ ? Tail : std::fabs(Each.Hub.Y) < Wing ? Body : Each.Hub.Y > 0.0 ? Starboard : Port;
+			if ((Mask & Where) != 0) Add(Made, Each.Blades);
+		}
+		return Made;
 	}
 
 	Mesh CutScrap(const Mesh& Whole, int Kind, int Variant, Vec& Heart)

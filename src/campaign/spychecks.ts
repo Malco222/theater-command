@@ -20,6 +20,7 @@
 // intel.ts (the month; what comes into view), spyreport.ts (the report's CONFIRMED), the 3D bridge (the report page,
 // the look at an army, the map's reported armies).
 
+import { aAn } from './articles';
 import data from '../../data/campaign/spychecks.json';
 import { Rng, hashString } from '../core/rng';
 import type { BattleReport, Corps, Game, Ghost, Patrol, PressStory, Region } from './types';
@@ -330,7 +331,7 @@ function issue(g: Game, p: Paper): void {
     all.push(x);
     fresh.push(x);
   }
-  if (fresh.length) headline(g, 'info', `The ${p.place} papers write of ${listAnd(fresh.map((x) => `${/^[AEIOU]/.test(g.nations[x.nat].adj) ? 'an' : 'a'} ${g.nations[x.nat].adj} army ${inOrAt(g.regions[x.reg])} (${pressWords(x)})`))}.`, me, fresh[0].reg);
+  if (fresh.length) headline(g, 'info', `The ${p.place} papers write of ${listAnd(fresh.map((x) => `${aAn(g.nations[x.nat].adj)} ${g.nations[x.nat].adj} army ${inOrAt(g.regions[x.reg])} (${pressWords(x)})`))}.`, me, fresh[0].reg);
   if (!all.length) delete g.intel.press;
 }
 

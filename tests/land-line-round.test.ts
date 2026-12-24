@@ -7,7 +7,7 @@
 //   the drill      in a battle among houses nobody covers more ground in a step than he could, and the fight is the same.
 import { describe, expect, it } from 'vitest';
 import { livePiece, type LiveBattle, type LiveOpts } from '../src/battle/land/live';
-import { BOX_CELL, Houses, boxKey, type Box, type Turn } from '../src/battle/land/round';
+import { BOX_CELL, Houses, boxKey, type Box, type Girth, type Turn } from '../src/battle/land/round';
 import { BridgeLine, type LineNums } from '../src/battle/land/line';
 import { DRILL, type Solid } from '../src/battle/land/drill';
 
@@ -24,14 +24,14 @@ function housesOf(list: Box[]): Houses {
   return new Houses(list, at);
 }
 const inside = (list: Box[], x: number, y: number): boolean => list.some((b) => { const dx = x - b.x, dy = y - b.y; return Math.abs(dx * b.c + dy * b.s) < b.hl && Math.abs(-dx * b.s + dy * b.c) < b.hd; });
-const MAN = { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 60 };
+const MAN = { r: 0.45, gap: 0.25, look: 6, reach: 0.5, far: 60 }, TANK = { r: 1.9, gap: 0.8, look: 16, reach: 2.5, far: Infinity };
 
 /** A walk from a to b, 0.5 m a step: how long it was, whether it got there, and the steps inside a house. */
-function walk(list: Box[], a: [number, number], b: [number, number]): { len: number; there: boolean; inn: number } {
+function walk(list: Box[], a: [number, number], b: [number, number], g: Girth = MAN): { len: number; there: boolean; inn: number } {
   const H = housesOf(list), who: { turn?: Turn } = {};
   let [x, y] = a, len = 0, inn = 0;
   for (let i = 0; i < 2000; i++) {
-    const p = H.next(who, x, y, b[0], b[1], MAN) ?? b, d = Math.hypot(p[0] - x, p[1] - y);
+    const p = H.next(who, x, y, b[0], b[1], g) ?? b, d = Math.hypot(p[0] - x, p[1] - y);
     if (p !== b && d < 1e-9) return { len, there: false, inn };
     const s = Math.min(0.5, d);
     if (d > 0) { x += ((p[0] - x) / d) * s; y += ((p[1] - y) / d) * s; }
@@ -63,6 +63,44 @@ describe('round the houses', () => {
     const far = walk(row(60), [0, -15], [0, 15]);
     expect(far.there).toBe(false);
     expect(far.inn).toBe(0);
+  });
+
+  it('goes on round the next house where one stands behind the first', () => {
+    // (two farmhouses 23 m apart in the tank battle of Pomerania: no corner of the first showed the way clear, so the tank
+    // was sent straight on and stood pushing at its wall)
+    const farm = [box(1362.2, 1382.3, 11, 6.6, 3.12), box(1362.8, 1359.1, 9.8, 6.6, 0.03)], w = walk(farm, [1367.27, 1387.6], [1362.15, 1325], TANK);
+    expect(w).toMatchObject({ there: true, inn: 0 });
+    expect(w.len).toBeLessThan(85);
+    // (and through scattered villages, whatever the way each house is turned)
+    for (let k = 0; k < 40; k++) {
+      const list: Box[] = [], some = (n: number): number => { const q = Math.sin(k * 91.7 + n * 12.9898) * 43758.5453; return q - Math.floor(q); };
+      for (let i = 0; i < 25; i++) list.push(box((i % 5) * 24 - 48 + some(i) * 5, Math.floor(i / 5) * 24 - 48 + some(i + 50) * 5, 9 + some(i + 100) * 4, 7, some(i + 150) * 3.1));
+      const v = walk(list, [some(200) * 80 - 40, -75], [some(201) * 80 - 40, 75], TANK);
+      expect(v, `village ${k}`).toMatchObject({ there: true, inn: 0 });
+      expect(v.len, `village ${k}`).toBeLessThan(230);
+    }
+  });
+
+  it('finds its way out of a yard though its far place moves on, and cuts straight past the corners', () => {
+    // (eleven houses past the bridge at Voronezh, two rows that meet in a corner: a dozen tanks and lorries drove round in it for 40 s)
+    const rows: [number, number, number][] = [[0, -43, 54], [6, -35, 54], [12, -27, 54], [17, -19, 54], [23, -12, 54], [16, -4, 144], [9, 1, 144], [1, 7, 144], [-6, 12, -126], [-12, 4, -126], [-18, -3, -126]];
+    const yard = rows.map(([x, y, a]) => box(x, y, 9.6, 9, (a * Math.PI) / 180)), H = housesOf(yard);
+    for (const from of [[5, -5], [9, -14], [-2, -2], [-8, -12]] as [number, number][]) {
+      const who: { turn?: Turn } = {};
+      let [x, y] = from, inn = 0, out = 0, corners = 0, was: unknown;
+      for (let i = 1; i <= 400 && !out; i++) {
+        // (his place 250 m off to the east, going on at 12 m a second)
+        const p = H.next(who, x, y, 250 + i * 1.2, 20, TANK), to = p ?? [250 + i * 1.2, 20], d = Math.hypot(to[0] - x, to[1] - y), s = Math.min(0.8, d);
+        if (p && p !== was) { corners++; was = p; }
+        x += ((to[0] - x) / d) * s; y += ((to[1] - y) / d) * s;
+        if (inside(yard, x, y)) inn++;
+        if (x > 40) out = i / 10;
+      }
+      expect(inn, `from ${from}`).toBe(0);
+      expect(out, `from ${from}, seconds to get out`).toBeGreaterThan(0);
+      expect(out, `from ${from}, seconds to get out`).toBeLessThan(22);
+      expect(corners, `from ${from}`).toBeLessThan(9);
+    }
   });
 
   it('puts one who stands in a row of houses out of all of it at once', () => {

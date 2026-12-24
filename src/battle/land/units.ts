@@ -33,8 +33,16 @@ export interface LandOrder {
    * tanks can find them. A group with no foot ignores it.
    */
   together?: number;
-  /** At the double (release 2, the player's 'move' with run): foot go LAND.double faster, upright and winded after. */
+  /**
+   * At the double (release 2, the player's 'move' with run): foot go LAND.double faster, upright and winded after. After
+   * the break (release 2, pursue) also on a 'withdraw' the broken army's player gives: he may hurry.
+   */
   run?: boolean;
+  /**
+   * After the break (release 2, pursue): a 'withdraw' whose way the broken army's player picked. The block makes for
+   * (x, its own edge) by the field's ways, and not straight back from where it stands.
+   */
+  via?: boolean;
 }
 
 export interface LandUnit extends UnitBase {
@@ -93,6 +101,9 @@ export interface LandUnit extends UnitBase {
   /** Its leaders shot (sniper teams, release 2: LAND.snipers.lead): till this battle time it steadies on 'leadK' of its xp. */
   leadTo?: number;
   leadK?: number;
+  /** Its crews' heads down under bombs or shells (release 2, LAND.crews): till this battle time its own blows weigh 'downK'. */
+  downTo?: number;
+  downK?: number;
   /** A sniper team's (release 2, LAND.snipers): silent under fire till this battle time (quiet); slipping away till 'slipTo'; its slips this battle. */
   quietTo?: number;
   slipTo?: number;
@@ -446,7 +457,7 @@ export function joinBlocks(t: { att: SideTicket; def: SideTicket; turn?: number 
 const FRONT: Kind[] = ['inf', 'mtn', 'eng', 'fort', 'cav'];
 const MOBILE: Kind[] = ['arm', 'mot'];
 /** Metres between blocks drawn up side by side in a row. */
-const GAP = 40;
+export const GAP = 40;
 
 /** A side's rows: foot in the front line, tanks and lorries next (half of them in front where there is no foot), guns. */
 function rowsOf(mine: LandUnit[]): LandUnit[][] {

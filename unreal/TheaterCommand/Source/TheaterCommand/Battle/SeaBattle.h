@@ -463,6 +463,8 @@ private:
 	{
 		FVector2D At = FVector2D::ZeroVector;
 		double Reach = 0.0, Lit = 0.0, Until = 0.0;
+		FVector2D A = FVector2D::ZeroVector, B = FVector2D::ZeroVector; // (the half axes of the oval its flames stand on)
+		bool bTold = false; // (the effects kit has told them; until then a round place of two fifths of Reach)
 	};
 	TMap<int32, FSeaFire> SeaFires; // (by the kit's own number for it: OilIds and its zone's, StageOil and its ship's)
 	static constexpr int32 StageOil = 238000; // (as AAirStage::ShipOut numbers its ships' columns)

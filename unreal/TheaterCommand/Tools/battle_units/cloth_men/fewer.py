@@ -5,6 +5,7 @@ import numpy as np
 import pyfqmr
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from cloth import tri_n
 
@@ -64,6 +65,17 @@ def rim(t):
     e = t[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
     _, i, k = np.unique(np.sort(e, 1), axis=0, return_index=True, return_counts=True)
     return e[i[k == 1]]
+
+
+def sewn(p, t, gap=0.001):
+    """a side cap's seams at the brow and the nape are two edges that only touch: thinned as they are, they part and one sees
+    through his head. Here the points of an open edge within gap of each other become one"""
+    e = np.unique(rim(t))
+    near = cKDTree(p[e]).query_pairs(gap, output_type='ndarray')
+    same = connected_components(coo_matrix((np.ones(len(near)), (e[near[:, 0]], e[near[:, 1]])), (len(p), len(p))), directed=False)[1]
+    q = np.stack([np.bincount(same, x) for x in p.T], 1) / np.bincount(same)[:, None]
+    t = same[t]
+    return q, t[(t != np.roll(t, 1, 1)).all(1)]
 
 
 def helmet(p, t, n):

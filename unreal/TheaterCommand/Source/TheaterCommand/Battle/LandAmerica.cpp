@@ -525,6 +525,16 @@ namespace LandScape
 				return false;
 			}
 
+			LandField::Lies LiesOf(int C) const override
+			{
+				using LandField::Lies;
+				if (C == Corn) return Month >= 5 && Month <= 11 ? Lies::Planted : Lies::Ploughed;
+				if (C == Wheat) return Month >= 7 && Month <= 9 ? Lies::Swaths : Lies::Standing;
+				if (C == Oats) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Hay) return Month == 6 || Month == 8 ? Lies::Swaths : Lies::None;
+				return C == Fallow ? Lies::Ploughed : Lies::None;
+			}
+
 			// ---------------------------------------------------------------- the paint
 
 			Tone GrassAt(const Spot& S) const
@@ -711,6 +721,13 @@ namespace LandScape
 			}
 
 			// ---------------------------------------------------------------- round the eye
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CGrass ? Slab::Tuft : Slot == CGrain ? Slab::Corn : Slot == CWeed ? Slab::Weeds : Slab::None;
+			}
 
 			Grown Grow(const Spot& S, double Pick) const override
 			{

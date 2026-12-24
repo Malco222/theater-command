@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from export_paints import NEW, new_paints
-from faces import face
+from faces import face, weathered
 from man import NAMES, PROJECT, paints
 from outfit import EYES, SKIN, Outfit, gaits
 
@@ -81,6 +81,9 @@ class Export:
             kind = np.where(paint == SKIN, 2, np.where(np.isin(paint, EYES), 0, kind))
             kit = s.o.kit_of(e['name'])
             P, N, T = s.shape(e, k)
+            bare = paint == SKIN
+            if bare.any():
+                T = np.where(bare[:, None], T * weathered(e['p2'], s.man, k), T)
             for q, v in dict(
                 at=P,
                 facing=N,
@@ -105,7 +108,7 @@ class Export:
         """one size; near ones keep the head apart, once a face"""
         head = [e for e in pieces if e['name'] in ('face', 'eyes')] if lv in 'AB' else []
         body = s.rows([e for e in pieces if not any(e is h for h in head)])
-        q = put(body, BASE + (['tint'] if lv in 'CD' else []))
+        q = put(body, BASE + ['tint'])
         if lv == 'D':
             q.pop('uv')
             q['mul'] = short(body['mul'], 3)

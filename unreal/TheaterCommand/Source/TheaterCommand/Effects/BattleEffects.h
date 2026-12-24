@@ -17,6 +17,8 @@ class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 class USceneComponent;
+class UTheaterPuffMesh;
+struct FTheaterPuffFrame;
 
 /** The camera's jolt from hits close by, for the caller to add to its own camera if it wants it: it is never moved
  * here. Offset is in world units. A setting turns it off (FBattleEffects::bShake). */
@@ -163,7 +165,9 @@ public:
 	 * her speed: it drifts with the kit's wind and climbs. */
 	void TrailStart(double Now, int32 Id, const FVector& At, const FVector& Velocity, const FString& Kind, float SpanMetres = 0.0f, int32 Look = -1);
 	void TrailMove(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power = -1.0f);
-	void TrailStop(int32 Id);
+	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
+	 * what is in the air here does not fray at its end (game.trail_fray). */
+	void TrailStop(int32 Id, bool bGoesOn = false);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at
@@ -263,6 +267,9 @@ public:
 	void OilFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind = TEXT("sunk"), double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
 	/** That oil fire goes out: no new flame or smoke, and its column thins away on its own. */
 	void OilStop(int32 Id);
+	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:
+	 * no such fire, or the kit is drawing on its worker (ask again). */
+	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const;
 	/** A smoke round landing at WorldAt: its burst and the white wall that drifts from it down the wind, AcrossMetres
 	 * wide at its fullest and laid for Seconds (on the kit's life clock). Kind "wp" (white phosphorus: a hard white
 	 * burst of burning streamers), "canister" (a burning bomb's or a base-ejection shell's: a gush from the ground) or
@@ -353,6 +360,23 @@ public:
 	 * together with SetSoftContact, which hangs a material of its own on the mesh. "-TheaterFilmGain=" is how brightly the
 	 * flames burn, for review pictures. */
 	bool SetFilm(bool bOn);
+	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
+	 * fire in air and land battles?"). Land: a burning vehicle, wreck or house carries flames that roll over into their own
+	 * black smoke, out of a sheet of 64 pictures of a simulated fuel fire (M_LandFire). Air: an aircraft's fire is one torn
+	 * stream from her engine (M_AirFire). Tools/battle_fire makes both sheets; TheaterFx::Battle::SetFilmFires lays them.
+	 * Call it once, after Begin (and SetSoftContact), before the first Tick, on this thread: it says only which fires this
+	 * scene has. They burn as pictures while tc.Battle.LandFire or tc.Battle.AirFire is 1, read at each Tick, so one fight can
+	 * be drawn both ways; while it is 0 the scene draws and costs what it did. Without the material (Tools/build_content.sh
+	 * with TC_REBUILD=M_LandFire,M_AirFire) a log line, once, and the fires as before. Not together with SetFilm.
+	 * "-TheaterFilmGain=" is how brightly they burn, for review pictures. */
+	enum class EFilmFires : uint8 { None, Land, Air };
+	void OfferFilmFires(EFilmFires Which);
+	/** The moving sea under burning oil: how high it stands over the still one at a place of the world, metres (a scene
+	 * whose sea is flat never calls it). The flames SetFilm draws ride it; asked inside Tick, once a flame shown. */
+	void SetSeaUp(TFunction<double(const FVector& World)> MetresUp);
+	/** Whether the land guns' tracers clear a rise in the ground on their way, in a flat arc. Off as it comes. Set it
+	 * once, after Begin. */
+	void SetTracersOver(bool bOn);
 	/** How the flashes' lamps are handed out, for a scene that wants its own (the sea's night fight, 25 November: look
 	 * bible S7, "gun flashes light the hulls"). Call once at open, before Begin or after it, on this thread. Without it
 	 * (ground, air) nothing changes: game.max_lamps lamps, the strongest flashes first, and no point light more is made.
@@ -421,13 +445,20 @@ private:
 	FBattleFxRecipe Book;
 	TArray<FString> Over; // (LayOver's files, by name in Content/Effects)
 	TheaterFx::Battle Core;
-	TWeakObjectPtr<UProceduralMeshComponent> Mesh;
+	TWeakObjectPtr<UTheaterPuffMesh> Mesh;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Ink;
 	bool bOwnPuffs = false; // (M_BattlePuffs found at Begin: only it marks the kit's pixels for SetFireSpread)
 	TWeakObjectPtr<UMaterialInstanceDynamic> SpreadInk; // (M_FireSpread as last put in a lens, so it is taken out again)
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
 	bool bFilmInk = false; // (Ink is M_SeaFire's: SetFilm)
+	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
+	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
+	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's or M_AirFire's)
+	bool bNoFilmFires = false; // (their material is missing: told once, not asked for again)
+	void ReadFilmFires(); // (tc.Battle.LandFire, tc.Battle.AirFire, before each frame the kit draws)
+	bool HangInk(UMaterialInterface* Base); // (a new instance of Base on every section the mesh has, as bright and as soft as the last)
+	UMaterialInterface* PlainInk() const; // (what the mesh wears without pictures)
 	static constexpr int32 MostLamps = TheaterFx::Battle::MostLamps;
 	TWeakObjectPtr<UPointLightComponent> LampLights[MostLamps];
 	int32 LampsInUse = 2;
@@ -469,6 +500,18 @@ private:
 	double DrawNow = 0.0, DrawDay = 1.0;
 	FVector DrawEye = FVector::ZeroVector;
 	TArray<TUniqueFunction<void()>> Held;
+	// (tc.Speed.LeanPuffs: the frame the kit's puffs are written into right after its Draw, on the same thread, and the
+	// mesh takes whole. None: they go through the mesh's sections, as before. While the frames come so, the sections and
+	// what is told of them above stand as they were last left; the rest here is theirs for the frames: how many held
+	// puffs at the last one, and where each that held none was folded, for the mesh's bounds are to be the same)
+	using FPuffFrameRef = TSharedPtr<FTheaterPuffFrame, ESPMode::ThreadSafe>;
+	FPuffFrameRef DrawFrame;
+	int32 LeanUsed = 0;
+	TArray<FVector> LeanFolds;
+	FVector LeanFoldedAt = FVector::ZeroVector;
+	FPuffFrameRef LeanFrame() const; // (one to write into, or none: the switch is off)
+	void FillFrame(FTheaterPuffFrame& Frame, int32 Drawn, bool bFilm) const; // (after the kit's Draw, on its thread. bFilm: its pictures too)
+	void LayLean(const FVector& FirstAt, int32 Drawn, const FPuffFrameRef& Frame);
 
 	struct FTestShot
 	{
@@ -494,7 +537,8 @@ private:
 	/** Before the kit's Draw, on this thread: the test barrage, the jolt, the view and the day. False: nothing to draw. */
 	bool Ahead(double Now, const FVector& Eye, const FRotator& Facing, float FieldOfViewDegrees, int32 ViewWidth, const FLinearColor& HourLight, int32 ViewHeight, FBattleJolt& Jolt, TheaterFx::Battle::View& Sight, double& Day);
 	/** After it, on this thread: the puffs it laid into the mesh, the room log and the lamps. */
-	void Lay(double Now, const FVector& Eye, int32 Drawn, double Day);
+	void Lay(double Now, const FVector& Eye, int32 Drawn, double Day, const FPuffFrameRef& Frame);
+	void LayRest(double Now, int32 Drawn, double Day); // (the room log and the lamps)
 	/** A call on the kit: done now, or held while the kit draws on its worker. bWhenReady: only once Begin has made it. */
 	template <typename FWork>
 	void Do(FWork&& Work, bool bWhenReady = true);

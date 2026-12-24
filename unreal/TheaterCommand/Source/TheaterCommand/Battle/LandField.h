@@ -126,7 +126,7 @@ namespace LandField
 		 * frame rate: words between commas ("houses": the bocage's farmhouses, barns and byres built to the vehicles' detail, LandHouse, kit
 		 * models drawn by level in place of their plain built boxes; "church": a church in the farmland's villages; "walltop": Italy's walls
 		 * broken along their tops; "spruce": the winter spruce dark from above; "edge": the woods beyond the field held
-		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
+		 * back from its edge along a wandering line; "kunai": a plume on one kunai clump in six; "wet": the thaw's wet ground where Weather lays the mud; "worn" and "captured": LandMen's uniforms that age and LandKit's captured kit, set by LandBattle; "runs": LandMen's run styles, each man his own runner; "city": LandScape's ruined city look where the rules laid a town or a city with streets; "ruinash": the steppe's burnt-out cottages on burnt ground laid for each; "worndown": the cattle's paths worn into the ground's own mesh, not laid on it in pieces; "rollingground": gentle rises and dips over the fields), or "all". The game's "-TheaterLandTrial=", the cloud test's LAND_FIELD_TRIAL. Empty:
 		 * every ground as passed.
 		 */
 		std::string Trial;
@@ -149,6 +149,13 @@ namespace LandField
 		/** The game has no material for the boughs' picture (M_LandBoughs not built): the trees and hedges as they were before
 		 * the trial "leaftrees", also where it is asked for. */
 		bool bNoBoughs = false;
+		/** The ground's surface has no rows to draw (M_LandFields is missing): the fields painted as before "fieldrows". */
+		bool bNoRows = false;
+		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
+		 * before the trial "thickgrass", also where it is asked for. */
+		bool bNoGrass = false;
+		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
+		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
 
@@ -180,6 +187,20 @@ namespace LandField
 
 		double Width() const { return Cols * Cell; }
 		double Depth() const { return Rows * Cell; }
+	};
+
+	/** What lies in rows on a field, for the ground seen from above (Ground::MapFields). */
+	enum class Lies : uint8_t
+	{
+		None,
+		/** Corn standing in its drill rows. */
+		Standing,
+		/** Stubble or mown hay in the cutter's swaths. */
+		Swaths,
+		/** Ploughed land in its furrows. */
+		Ploughed,
+		/** Beet, potatoes, beans, maize: plants in rows a stride apart. */
+		Planted
 	};
 
 	/** What is drawn at a place (finer than the rules' cell). */
@@ -401,6 +422,9 @@ namespace LandField
 		 */
 		Mesh FarCards, Crown, CrownCards;
 		bool bBoughs = false;
+		/** A clump of grass or corn of LandGrass's (release 2, the trial "thickgrass"): its cards carry the grass's picture
+		 * (T_LandGrass, M_LandGrass). */
+		bool bGrass = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;
@@ -620,6 +644,30 @@ namespace LandField
 		 * the eye (some 40 to 80 m): about one thing a square metre in grass, two in standing corn.
 		 */
 		void Clutter(double X0, double Y0, double X1, double Y1, std::vector<Placed>& Out) const;
+		/**
+		 * Where the cattle's paths are trodden bare in a box: a place every half metre along them, none where one is
+		 * grassed over, none under snow. The same places whether the clutter lays their earth in pieces or the ground
+		 * itself is worn along them (on trial, "worndown").
+		 */
+		void TroddenIn(double X0, double Y0, double X1, double Y1, std::vector<std::pair<double, double>>& Out) const;
+		/**
+		 * How the fields lie, for the ground's own surface to draw what the tiles' points are too far apart to hold (on
+		 * trial, "fieldrows"): a picture over the field and its band, Metre metres a pixel, row 0 the south edge, four
+		 * bytes a pixel. Red: the way the parcel's rows run, from east round to north, 256 to half a turn. Green: what
+		 * lies in rows there (Lies, times 32) and, on a lane that wheels wear and on its verge, its half width in fifths
+		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
+		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre. Empty with the word off, or where snow
+		 * hides it.
+		 */
+		struct FieldMap
+		{
+			int W = 0, H = 0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			/** How green the strip beside a lane and down its middle grows (LandScape::Region::LaneGreen). */
+			double LaneGreen = 1.0;
+			std::vector<uint8_t> Px;
+		};
+		FieldMap MapFields() const;
 		/**
 		 * Burnt ground for the clutter (the scorch layer's, LandScorch): a round at X, Y in which the near clutter thins
 		 * and dries. Within Core metres 3 things in 10 stay (the same ones each time, by each thing's own number); from

@@ -74,7 +74,7 @@ namespace StaffWhisper
 		if (L.When == "radio")
 		{
 			// (an order on the air: the rules' orderAt less the battle's clock, LandFeed's orderIn)
-			return F.OrderIn > 0.5;
+			return F.OrderIn >= RadioLeast;
 		}
 		if (L.When == "wavering")
 		{
@@ -166,15 +166,36 @@ namespace StaffWhisper
 		const bool bQuietNow = !F.bGeneral || F.bBusy || F.bNoteUp;
 		if (Shown.bShown)
 		{
-			// (up: it stays its time, hidden time not counted; it goes at once where its unit has left his hand)
+			// (up: it stays its time, hidden time not counted; it goes at once where its unit has left his hand, and a line
+			// about an order once that has landed and he has had time to read it)
 			if (!bQuietNow)
 			{
 				Shown.Age += Dt;
+			}
+			Shown.bHeld = bQuietNow;
+			if (W.Lines[static_cast<size_t>(Shown.Index)].When == "radio" && F.OrderIn <= 0.0 && Shown.Age >= ReadIn)
+			{
+				Shown.Age = std::max(Shown.Age, Stays - Fades); // (landed: it fades now)
 			}
 			if (Shown.Age >= Stays || F.Block != Shown.Block)
 			{
 				Shown = Up();
 				GoneAt = F.Real;
+				return true;
+			}
+			// (a staff note comes: one voice at a time, so the line goes; the Mac's pictures of 24 December 2026 had it stand
+			// under a note for the note's whole minute, its order long landed. Not yet read, it has not been said.)
+			if (F.bNoteUp)
+			{
+				if (Shown.Age < ReadIn)
+				{
+					Done.pop_back(); // (the last said is the one up)
+				}
+				else
+				{
+					GoneAt = F.Real;
+				}
+				Shown = Up();
 				return true;
 			}
 			return false;
