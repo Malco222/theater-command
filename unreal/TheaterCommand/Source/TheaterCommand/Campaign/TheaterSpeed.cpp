@@ -389,6 +389,12 @@ namespace
 		double Above; // (the eye's height it is laid over; lifted 1,500 under it)
 		bool bLaid = false;
 		FString Was = FString();
+		// (how the setting itself reads once Trimmed is laid. 24 December 2026: the lift compared the setting's reading with
+		// Trimmed, and Unreal 5.8 reads r.AllowOcclusionQueries, a yes or no, as "false" where "0" was laid: so the queries
+		// never came back once the eye had been over 14,000, at any height, until a land battle or a restart; the Mac's
+		// logs of the 23rd say "the eye 3944 over the table: r.AllowOcclusionQueries false". r.ShadowQuality, a number,
+		// did come back.)
+		FString Reads = FString();
 		EConsoleVariableFlags By = ECVF_SetByScalability;
 	};
 	FHighTrim HighTrims[] = {
@@ -1379,8 +1385,9 @@ namespace TheaterSpeed
 				Trim.Was = Variable->GetString();
 				Trim.By = static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(ECVF_SetByScalability)));
 				Variable->Set(Trim.Trimmed, Trim.By);
+				Trim.Reads = Variable->GetString();
 			}
-			else if (Rank <= static_cast<uint32>(ECVF_SetByCode) && Variable->GetString() == Trim.Trimmed)
+			else if (Rank <= static_cast<uint32>(ECVF_SetByCode) && Variable->GetString() == Trim.Reads)
 			{
 				Variable->Set(*Trim.Was, static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(Trim.By))));
 			}
