@@ -1076,6 +1076,10 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 	else if (Id.StartsWith(TEXT("r2:"))) // (release 2 assembly: the ship list's rows, kept in GameUserSettings.ini, not options.json)
 	{
 		Release2Ship::Press(Id);
+		if (Id == TEXT("r2:seacommand") && StopsAtSea() && GetSession())
+		{
+			GetSession()->AskAtSeaAgain(true); // (turned on by hand: a war told "don't ask again" asks again)
+		}
 		++Opening.Revision;
 		return;
 	}
@@ -2397,6 +2401,7 @@ void ACampaignPlayerController::EnterCampaign()
 	WarPrompt = FWarPrompt();
 	EndAsk.bVisible = false;
 	ForgetScramble(); // (release 2, the scramble offer: nor a SCRAMBLE card, nor the month it held; the reviewer, 25 November)
+	ForgetSea(); // (release 2, the row seacommand: nor the card where his fleet has met the enemy)
 	RoundSeen.Reset();
 	ToDoSeen.Reset();
 	// (The code checker, 17 November.) The last month's newsreel and the first night's word belong to the campaign just
@@ -2897,7 +2902,7 @@ bool ACampaignPlayerController::IsTableFreeToMove() const
 	// (A card or a page open beside the table does not hold it: the left button drags the table under them too, and the
 	// pointer on one of them is on a panel, which the gesture is left to.)
 	return !bScripted && !bWatching && !Newsreel.bOn && !Opening.bVisible && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible
-		&& !bMomentOn && !Scramble.bVisible && !IsFightingLive() && Map.IsValid() && !Map->IsPutAway() && GetSession() != nullptr;
+		&& !bMomentOn && !Scramble.bVisible && !SeaCard.bVisible && !IsFightingLive() && Map.IsValid() && !Map->IsPutAway() && GetSession() != nullptr;
 }
 
 bool ACampaignPlayerController::TableUnder(const FVector2D* At, FVector& OutWorld)
@@ -7283,6 +7288,13 @@ void ACampaignPlayerController::EnterKey()
 
 void ACampaignPlayerController::EscapeKey()
 {
+	if (SeaCard.bVisible)
+	{
+		// (release 2, the row seacommand: Esc on the card is LEAVE IT TO THE STAFF; Enter is neither button)
+		AnswerSea(false);
+		KeyShutAt = FPlatformTime::Seconds();
+		return;
+	}
 	if (IsAnswering())
 	{
 		return; // (as Enter)
@@ -8324,7 +8336,7 @@ bool ACampaignPlayerController::IsFrameHidden() const
 void ACampaignPlayerController::ToggleFrame()
 {
 	// (only over the table itself: a page, the face-off or a newsreel is not put away)
-	if (!bFrameHidden && (!IsMapShown() || FaceOff.bVisible || bWatching))
+	if (!bFrameHidden && (!IsMapShown() || FaceOff.bVisible || bWatching || SeaCard.bVisible))
 	{
 		return;
 	}
@@ -15469,13 +15481,13 @@ bool ACampaignPlayerController::IsAnswering() const
 	{
 		return true; // (tc.Speed.WarSpread: a war is being begun under the opening's plate; no key acts on it until it is entered)
 	}
-	if (LiveBattle.IsValid() || LiveRaid.IsValid())
+	if (IsFightingLive())
 	{
 		return true; // (his own battle is open: the map takes no order until it is handed back)
 	}
-	if (Scramble.bVisible)
+	if (Scramble.bVisible || SeaCard.bVisible)
 	{
-		return true; // (release 2: the month stands on a SCRAMBLE card; no order until he answers it, as with his own raid)
+		return true; // (release 2: the month stands on a SCRAMBLE card, or on his fleet's; no order until he answers it, as with his own raid)
 	}
 	if (Afterwards.Num() > 0)
 	{
@@ -15606,7 +15618,7 @@ bool ACampaignPlayerController::IsBusyForSteps() const
 	// STAFF, so it does not count as the table moving; the battle it opens does, as his own raid's)
 	// (a raid's report still to open is the table moving too: the step that flew the raid ends with its report up.
 	// Only a run that asked for the report by name, "-TheaterRaidCard", is ever owed one: see PressPage.)
-	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible) || !RaidCardDue.IsEmpty();
+	return bWatching || Newsreel.bOn || Announcements.Num() > 0 || EndAsk.bVisible || (IsAnswering() && !Scramble.bVisible && !SeaCard.bVisible) || !RaidCardDue.IsEmpty();
 }
 
 void ACampaignPlayerController::StepThroughMonth()
@@ -15657,6 +15669,7 @@ bool ACampaignPlayerController::RestoreCampaign(const FString& SaveText)
 	StopLooking();
 	// (release 2, the scramble offer: a SCRAMBLE card and the month it held belong to the game being left)
 	ForgetScramble();
+	ForgetSea();
 	if (!Mode->RestoreCampaign(SaveText))
 	{
 		return false;
@@ -15717,7 +15730,7 @@ bool ACampaignPlayerController::BeginGrandFor(const FString& Tag, int32 FromTurn
 
 FString ACampaignPlayerController::StepState() const
 {
-	return EndAsk.bVisible ? FString(TEXT("the question at the month's end")) : Scramble.bVisible ? FString(TEXT("the SCRAMBLE card")) : bWatching ? FString(TEXT("the other countries' month"))
+	return EndAsk.bVisible ? FString(TEXT("the question at the month's end")) : Scramble.bVisible ? FString(TEXT("the SCRAMBLE card")) : SeaCard.bVisible ? FString(TEXT("the card where his fleet has met the enemy")) : bWatching ? FString(TEXT("the other countries' month"))
 		: Newsreel.bOn ? FString(TEXT("a newsreel")) : Announcements.Num() > 0 ? FString(TEXT("an announcement")) : bPageOpen ? Page.Title : FString();
 }
 
@@ -15750,6 +15763,7 @@ void ACampaignPlayerController::DescribeScreen(FString& OutOpen, FString& OutWor
 	else if (WarPrompt.bVisible) { OutOpen = WarPrompt.Title.ToString(); }
 	else if (EndAsk.bVisible) { OutOpen = TEXT("The question at the month's end"); }
 	else if (Scramble.bVisible) { OutOpen = TEXT("SCRAMBLE: ") + ScrambleTitle(); } // (release 2, the scramble offer)
+	else if (SeaCard.bVisible) { OutOpen = TEXT("YOUR FLEET HAS MET THE ENEMY: ") + SeaCard.Offer.Title; } // (release 2, the row seacommand)
 	else if (Document.bValid) { OutOpen = Document.Title; }
 	else if (bLessonGuideOpen) { OutOpen = LessonGuidePage.Head.IsEmpty() ? FString(TEXT("THE GUIDE")) : TEXT("THE GUIDE: ") + LessonGuidePage.Head; } // (84.3.3: the ten lessons)
 	else if (bPageOpen) { OutOpen = Page.Title; }
@@ -15775,6 +15789,7 @@ void ACampaignPlayerController::DescribeScreen(FString& OutOpen, FString& OutWor
 	}
 	else if (WarPrompt.bVisible) { Said.Add(WarPrompt.Body.ToString()); }
 	else if (Scramble.bVisible) { Said.Add(ScrambleBody()); } // (release 2, the scramble offer)
+	else if (SeaCard.bVisible) { Said.Add(SeaCard.Offer.Words + TEXT(" ") + SeaCard.Offer.Mine.Ships + TEXT(" against ") + SeaCard.Offer.Theirs.Ships + TEXT(". ") + SeaCard.Offer.Staff); } // (release 2, the row seacommand)
 	else if (bLessonGuideOpen)
 	{
 		if (!LessonGuidePage.State.IsEmpty()) { Said.Add(LessonGuidePage.State); }
@@ -17761,9 +17776,9 @@ namespace
 
 void ACampaignPlayerController::EndMonth()
 {
-	if (LiveBattle.IsValid() || LiveRaid.IsValid() || Scramble.bVisible)
+	if (IsFightingLive() || Scramble.bVisible || SeaCard.bVisible)
 	{
-		return; // (his own battle is open, or the month stands on a SCRAMBLE card: no key reaches the map behind it)
+		return; // (his own battle is open, or the month stands on a SCRAMBLE card or his fleet's: no key reaches the map behind it)
 	}
 	// (Release 2, tc.Speed.MonthAside) The others' months are still being played on the rules' thread: a second press
 	// (the END THE MONTH button is not gated as the keys are) ends nothing more and waits for nothing.
@@ -18008,6 +18023,8 @@ void ACampaignPlayerController::EndMonth()
 	ScrambleNote.Reset();
 	bScrambleWatch = bAlwaysWatch; // (as bWatchAsked below: END THE MONTH AND WATCH holds it for this press only, and MonthAnswered reads it)
 	Session->TellScrambleMode(AAirBattle::DefendOn() && !bScripted ? ScrambleMode : FString(TEXT("never")));
+	SeaStops = 0;
+	Session->TellSeaMode(StopsAtSea()); // (release 2, the row seacommand: and whether the month may stop where his fleet meets the enemy)
 	// ---- (end release 2)
 	// (Release 2, tc.Speed.MonthAside; the map-speed lane, the whole-world map's month end.) The others' months are
 	// played and read on the rules' own thread, so the table's frames go on while they are (1.0 to 1.7 s on the
@@ -18085,7 +18102,9 @@ void ACampaignPlayerController::MonthAnswered()
 	// ---- (Release 2, the scramble offer) The month stopped where an enemy raid meets his fighters: its card first, and
 	// the rest of the month waits on his answer (which comes back here, through TakeScrambleAnswer). With the switch off
 	// a scramble that still comes is left to his staff at once, and the month goes on below as it always has.
-	if (Month.Scramble.bValid && OfferScramble())
+	// (And before anything of the month: where a fleet of his has met the enemy it has not been played yet, and all of it
+	// waits on that card; Campaign/CampaignSeaOffer.cpp.)
+	if ((Month.Sea.bValid && OfferSea()) || (Month.Scramble.bValid && OfferScramble()))
 	{
 		return;
 	}
@@ -19294,7 +19313,7 @@ void ACampaignPlayerController::ForgetMoments()
 /** Nothing else has the screen: the map is his, the month's tour, film, cards and questions over. */
 bool ACampaignPlayerController::IsMomentBannerFree() const
 {
-	return !IsTableBusy() && !bMonthTurning && !bMonthCardDue && !bMomentOn && !IsFightingLive() && !EndAsk.bVisible && !Scramble.bVisible;
+	return !IsTableBusy() && !bMonthTurning && !bMonthCardDue && !bMomentOn && !IsFightingLive() && !EndAsk.bVisible && !Scramble.bVisible && !SeaCard.bVisible;
 }
 
 const FMomentBanner* ACampaignPlayerController::GetMomentBanner() const

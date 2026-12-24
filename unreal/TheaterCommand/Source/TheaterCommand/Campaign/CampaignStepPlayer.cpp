@@ -1127,9 +1127,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	{
 		// (release 2, the scramble offer: LEAVE IT TO THE STAFF on a SCRAMBLE card runs the month on from there, so its step
 		// waits for the month and answers its screens as END THE MONTH's does; SCRAMBLE opens a battle, an air step below)
-		const bool bScrambleUp = Player.GetScramble().bVisible;
+		// (the row seacommand: the card where his fleet has met the enemy is answered the same way)
+		const bool bOfferUp = Player.GetScramble().bVisible || Player.GetSeaCard().bVisible;
 		Press(Player, Step.Target);
-		bMonth = bMonth || (bScrambleUp && !Player.GetScramble().bVisible && !Player.IsFightingLive());
+		bMonth = bMonth || (bOfferUp && !Player.GetScramble().bVisible && !Player.GetSeaCard().bVisible && !Player.IsFightingLive());
 	}
 	else if (Verb == TEXT("scroll-to"))
 	{

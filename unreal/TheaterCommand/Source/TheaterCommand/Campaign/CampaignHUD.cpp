@@ -10147,6 +10147,101 @@ namespace
 						]
 					]
 
+					// (Release 2, the row seacommand; Battle/SEA-LIVE.md) The month stopped where a fleet of his meets the enemy, and
+					// the eye has gone to that sea: the card low on the screen over a clear veil, as the SCRAMBLE card is. Who has met
+					// whom, the two fleets in a line each under their flags, and what his staff thinks of it. COMMAND THE FLEET is
+					// the brass one and takes a click; Esc is LEAVE IT TO THE STAFF; Enter is neither.
+					+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+					[
+						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0.0f, 0.0f, 0.0f, 120.0f))
+						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })
+						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+						[
+							SNew(SBox).WidthOverride(620.0f)
+							[
+								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 24.0f, 30.0f, 22.0f))
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(STextBlock).Text(FText::FromString(TEXT("YOUR FLEET HAS MET THE ENEMY"))).Font(Typed(9, true, 200)).ColorAndOpacity(Brass)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Serif(TEXT("Bold"), 22)).ColorAndOpacity(Cream).AutoWrapText(true)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Title : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.2f)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Words : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
+									[
+										SeaCardSide(true)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+									[
+										SeaCardSide(false)
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Staff : FString()); })
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 20.0f, 0.0f, 0.0f)
+									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 12.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&BrassStyle).ContentPadding(FMargin(26.0f, 10.0f)).IsFocusable(false)
+											.ToolTipText(FText::FromString(TEXT("You fight the battle yourself, ship by ship. The month waits for you.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerSea(true); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("COMMAND THE FLEET"))).Font(Font(TEXT("Bold"), 12, 220)).ColorAndOpacity(DeskInk)
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth()
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(22.0f, 10.0f)).IsFocusable(false)
+											.ToolTipText(FText::FromString(TEXT("Your staff fights the battle, and the month goes on (Esc).")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->AnswerSea(false); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("LEAVE IT TO THE STAFF"))).Font(Font(TEXT("Bold"), 12, 200)).ColorAndOpacity(Muted)
+											]
+										]
+									]
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 16.0f, 0.0f, 0.0f)
+									[
+										SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+										.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ToggleSeaRest(); } return FReply::Handled(); })
+										[
+											SNew(SHorizontalBox)
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+											[
+												SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)
+												[
+													SNew(SBorder).BorderImage(&KeyCapBrush).BorderBackgroundColor(Muted).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))
+													[
+														SNew(SBox)
+														.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSeaCard().bRest ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+														[
+															SNew(SLineIcon).Kind(7).Size(11.0f).Weight(1.8f).Ink(BrightBrass)
+														]
+													]
+												]
+											]
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("Don't ask again in this war"))).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted)
+											]
+										]
+									]
+								]
+							]
+						]
+					]
+
 					// The question before a war: asked when an army is sent onto the ground of a country at peace.
 					+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 					[
@@ -24937,7 +25032,9 @@ namespace
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
 			[
 				Folding(TEXT("Custom.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
-				.Text(FText::FromString(TEXT("One battle, fought in the 3D field or the sky. You lead one side and the computer leads the other. Both armies are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes."))))
+				.Text(FText::FromString(C.bSeaOpen
+					? TEXT("One battle, fought in the 3D field, in the sky or at sea. You lead one side and the computer leads the other. Both sides are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes.")
+					: TEXT("One battle, fought in the 3D field or the sky. You lead one side and the computer leads the other. Both armies are bought from the same treasury at the campaign's prices; the kit, the training and the ground decide it, not the flag. Nothing in a campaign changes."))))
 			];
 			if (!C.Last.IsEmpty())
 			{
@@ -24975,7 +25072,7 @@ namespace
 			}
 
 			// ---- The battlefield, and its ground in a line.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(TEXT("THE BATTLEFIELD"))];
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(C.bSea ? TEXT("THE SEA") : TEXT("THE BATTLEFIELD"))];
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)[Chips(C.Places, TEXT("place"))];
 			if (!C.PlaceBlurb.IsEmpty())
 			{
@@ -25004,7 +25101,8 @@ namespace
 							+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 6.0f, 0.0f)
 							[
 								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-								.ToolTipText(FText::FromString(TEXT("The computer chooses an army for you that fits your treasury and the ground; you can change it after.")))
+								.ToolTipText(FText::FromString(C.bSea ? TEXT("The computer chooses a fleet for you that fits your treasury and your navy; you can change it after.")
+									: TEXT("The computer chooses an army for you that fits your treasury and the ground; you can change it after.")))
 								.OnClicked_Lambda(Press(TEXT("pick:me")))
 								[
 									SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE FOR ME"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(Muted)
@@ -25019,12 +25117,15 @@ namespace
 								]
 							])
 						: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(V.bComputerPicks ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(10.0f, 5.0f)).IsFocusable(false)
-							.ToolTipText(FText::FromString(V.bComputerPicks
+							.ToolTipText(FText::FromString(C.bSea
+								? (V.bComputerPicks ? TEXT("The computer picks its own fleet for its treasury and its navy. Click to choose its fleet yourself.")
+									: TEXT("You are choosing the computer's fleet. Click to let it pick its own again."))
+								: V.bComputerPicks
 								? TEXT("The computer picks its own army for this ground, its treasury and your army. Click to choose its army yourself.")
 								: TEXT("You are choosing the computer's army. Click to let it pick its own again.")))
 							.OnClicked_Lambda(Press(TEXT("pick:them")))
 							[
-								SNew(STextBlock).Text(FText::FromString(V.bComputerPicks ? TEXT("IT PICKS ITS OWN ARMY") : TEXT("YOU PICK ITS ARMY"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(V.bComputerPicks ? BrightBrass : Muted)
+								SNew(STextBlock).Text(FText::FromString(C.bSea ? (V.bComputerPicks ? TEXT("IT PICKS ITS OWN FLEET") : TEXT("YOU PICK ITS FLEET")) : V.bComputerPicks ? TEXT("IT PICKS ITS OWN ARMY") : TEXT("YOU PICK ITS ARMY"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(V.bComputerPicks ? BrightBrass : Muted)
 							]);
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 10.0f))
@@ -25052,7 +25153,7 @@ namespace
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
 							[
-								Stepper(TEXT("Nation"), V.Name, FText::FromString(TEXT("Any nation: its flag gives it no edge here.")), TEXT("nat:") + Who)
+								Stepper(TEXT("Nation"), V.Name, FText::FromString(C.bSea ? TEXT("Any nation with a coast: its flag gives it no edge here.") : TEXT("Any nation: its flag gives it no edge here.")), TEXT("nat:") + Who)
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f)
 							[
@@ -25072,7 +25173,7 @@ namespace
 			}
 
 			// ---- The armies: the price list, with his count and the computer's on each line.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(TEXT("THE ARMIES"))];
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 6.0f)[Head(C.bSea ? TEXT("THE FLEETS") : TEXT("THE ARMIES"))];
 			{
 				auto Cell = [this, &Small](int32 N, const FString& Who, const FString& Kind, bool bLive) -> TSharedRef<SWidget>
 				{
@@ -25132,17 +25233,26 @@ namespace
 				];
 				for (const FCustomBuyRow& Row : C.Buys)
 				{
-					// (the works are the defence's alone: the attacking side's cell is a dash)
-					const bool bMineLive = !Row.bDefenceOnly || !C.Mine.bAttacks;
-					const bool bTheirsLive = !Row.bDefenceOnly || !C.Theirs.bAttacks;
+					// (the works are the defence's alone: the attacking side's cell is a dash; so is a ship's no yard of its country builds)
+					const bool bMineLive = Row.bMineCan && (!Row.bDefenceOnly || !C.Mine.bAttacks);
+					const bool bTheirsLive = Row.bTheirsCan && (!Row.bDefenceOnly || !C.Theirs.bAttacks);
 					const FText Each = Row.bDefenceOnly && Row.Most > 1
 						? FText::Format(FText::FromString(TEXT("{0} next")), Money(Row.Cost))
 						: Money(Row.Cost);
+					// (at sea the ship's own picture, as the fleet's cards show it)
+					const TSharedPtr<FSlateBrush> Ship = Row.Model.IsEmpty() ? TSharedPtr<FSlateBrush>() : PortraitOf(Row.Model);
+					const TSharedRef<SWidget> ShipFace = Ship.IsValid()
+						? StaticCastSharedRef<SWidget>(SNew(SBox).Padding(FMargin(0.0f, 0.0f, 12.0f, 0.0f))[SNew(SPortrait).Picture(Ship).Size(FVector2D(74.0, 45.0))])
+						: StaticCastSharedRef<SWidget>(SNew(SSpacer));
 					Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 					[
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 6.0f)).ToolTipText(Row.Tip)
 						[
 							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[
+								ShipFace
+							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 							[
 								SNew(SVerticalBox)
@@ -25222,11 +25332,11 @@ namespace
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
 				[
-					Bar(TEXT("YOUR ARMY"), C.Mine)
+					Bar(C.bSea ? TEXT("YOUR FLEET") : TEXT("YOUR ARMY"), C.Mine)
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 14.0f, 0.0f)
 				[
-					Bar(TEXT("THE COMPUTER'S ARMY"), C.Theirs)
+					Bar(C.bSea ? TEXT("THE COMPUTER'S FLEET") : TEXT("THE COMPUTER'S ARMY"), C.Theirs)
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
@@ -25510,6 +25620,33 @@ namespace
 				})
 				[
 					Body
+				];
+		}
+
+		/** (Release 2, the row seacommand) One fleet on the card where his fleet has met the enemy: its flag, and its ships in a line. */
+		TSharedRef<SWidget> SeaCardSide(bool bMine)
+		{
+			auto Side = [this, bMine]() -> const FSeaOfferSide*
+			{
+				const ACampaignPlayerController* Player = Controller.Get();
+				return !Player ? nullptr : bMine ? &Player->GetSeaCard().Offer.Mine : &Player->GetSeaCard().Offer.Theirs;
+			};
+			return SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)
+				[
+					SNew(SBox).WidthOverride(36.0f).HeightOverride(24.0f)
+					[
+						SNew(SImage).Image_Lambda([this, Side]() { const FSeaOfferSide* Of = Side(); return FlagBrush(Of ? Of->Nation : FString()); })
+					]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+					.Text_Lambda([Side]()
+					{
+						const FSeaOfferSide* Of = Side();
+						return FText::FromString(!Of ? FString() : Of->Adjective.IsEmpty() ? Of->Ships : Of->Adjective + TEXT(": ") + Of->Ships); // ("British: 2 battleships and 8 destroyers")
+					})
 				];
 		}
 
