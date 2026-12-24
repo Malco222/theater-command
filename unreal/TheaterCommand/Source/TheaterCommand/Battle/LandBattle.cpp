@@ -5247,6 +5247,12 @@ void ALandBattle::MakeArmour()
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandArmour is missing (run TC_REBUILD=M_LandArmour Tools/build_content.sh): the vehicles are drawn as before"));
 		}
 	}
+	// (with them, the footprint shade in the general's view is a ring round each: "-TheaterLandShadeRing=0" the big one)
+	int32 ShadeRing = 1;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandShadeRing="), ShadeRing);
+	bShadeRings = ArmourInk.IsValid() && ShadeRing != 0;
+	UE_LOG(LogTheater, Display, TEXT("Land battle: from the general's height the vehicles' footprint shade is %s"),
+		bShadeRings ? TEXT("a soft ring round each (-TheaterLandShadeRing=0 off)") : TEXT("the whole shade, 1.4 times as big"));
 	std::string Error;
 	{
 		// How a pierced tank ends by the face struck (the modeller's measured odds: a rear hit on a Tiger or a Panther
@@ -6510,13 +6516,24 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 	}
 }
 
-int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
+int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model, bool bRing)
 {
 	const FString ModelKey = LandParts::Wide(Model.Name);
-	if (const int32* Found = ShadeCopyByName.Find(ModelKey))
+	if (const int32* Found = (bRing ? ShadeRingByName : ShadeCopyByName).Find(ModelKey))
 	{
 		return *Found;
 	}
+	// (both of hers at once, as the battle opens: a mesh made the first time his view comes up would be a stutter there)
+	const int32 Whole = MakeShadeCopy(Model, false);
+	const int32 Ring = bShadeRings ? MakeShadeCopy(Model, true) : Whole;
+	ShadeCopyByName.Add(ModelKey, Whole);
+	ShadeRingByName.Add(ModelKey, Ring);
+	return bRing ? Ring : Whole;
+}
+
+int32 ALandBattle::MakeShadeCopy(const LandKit::Model& Model, bool bRing)
+{
+	const FString ModelKey = LandParts::Wide(Model.Name);
 	// Her outline on the ground: a tank's or a lorry's hull with its running gear (not her turret or her gun beyond
 	// her); a gun's from her wheels back to her spades (not her barrel, high over the ground); her length and width
 	// about her middle when the model gives neither.
@@ -6547,7 +6564,11 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			: Model.Kind == "carrier" ? LandShade::Lorry(LoX, LoY, HiX, HiY)
 			: Model.Kind == "car"	  ? LandShade::Car(LoX, LoY, HiX, HiY)
 									  : LandShade::Tank(LoX, LoY, HiX, HiY);
-		if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
+		if (bRing) // (the general's view: only what shows round her from above)
+		{
+			Shape = LandShade::FromAbove(Shape, Model.Kind == "gun");
+		}
+		else if (ArmourInk.IsValid()) // (the row "armourskin": a worn, darker vehicle with no dark rim round her)
 		{
 			Shape = LandShade::Softer(Shape);
 		}
@@ -6576,7 +6597,6 @@ int32 ALandBattle::ShadeCopyFor(const LandKit::Model& Model)
 			ShadeFree.SetNum(ShadeCopies.Num());
 		}
 	}
-	ShadeCopyByName.Add(ModelKey, Index);
 	return Index;
 }
 
@@ -6617,7 +6637,11 @@ void ALandBattle::DrawShades()
 	// times as big and moved away from the sun by half the shadow two thirds of her height throws (never more than 0.6
 	// of her length), along the ground she stands on: from his height it is her footprint and her cast shadow in one;
 	// and seen to 3 km, as far as his eye looks over the field (800 m, where a tank is a few pixels, out of it).
+	// With the row "armourskin" it is the ring made for his view instead (LandShade::FromAbove), grown with her and laid
+	// round her where she stands: the sun's own shadow is drawn from his height too, and the bigger one made a smudge
+	// round her and darkened her hull (the Mac, 24 December).
 	const bool bHigh = S.General.bOn && !S.General.bFilm;
+	const bool bRing = bHigh && bShadeRings;
 	if (bHigh != bShadesHigh)
 	{
 		bShadesHigh = bHigh;
@@ -6639,11 +6663,12 @@ void ALandBattle::DrawShades()
 		const LandKit::Vehicle& V = All[static_cast<size_t>(K)];
 		FShadeDrawn& D = ShadesDrawn[K];
 		const LandKit::Model& Model = V.Look();
-		if (D.Model != &Model)
+		if (D.Model != &Model || D.bRing != bRing)
 		{
 			GiveBack(D);
 			D.Model = &Model;
-			D.Copy = ShadeCopyFor(Model);
+			D.bRing = bRing;
+			D.Copy = ShadeCopyFor(Model, bRing);
 			Touched.SetNum(ShadeCopies.Num());
 			if (!ShadeCopies.IsValidIndex(D.Copy) || !ShadeCopies[D.Copy])
 			{
@@ -6669,7 +6694,7 @@ void ALandBattle::DrawShades()
 		FVector At = World(V.Root.At.X, V.Root.At.Y, V.Root.At.Z);
 		const FQuat Q(V.Root.Q.X, V.Root.Q.Y, V.Root.Q.Z, V.Root.Q.W);
 		double Size = FarCrowd.IsValid() ? FarCrowd->GrowOf(K) : 1.0;
-		if (bHigh && bShown)
+		if (bHigh && bShown && !bRing)
 		{
 			// (away from the sun along the ground under her: the way taken into her own frame, kept level in it)
 			FVector Along = Q.UnrotateVector(Away);

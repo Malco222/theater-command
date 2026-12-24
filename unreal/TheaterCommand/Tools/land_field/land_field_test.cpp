@@ -2301,6 +2301,76 @@ int main(int Argc, char** Argv)
 			Check(After < 0.5 * Before && After > 0.2 * Before && Now.Belly == Was.Belly, "a worn tank's footprint shade shows under half the rim from above, as deep under her",
 				Fmt("%.2f of what it was", After / Before));
 		}
+		// (the general's view with that row, LandShade::FromAbove: a ring round her that cannot blacken her. The Mac drew the
+		// big shade it replaces over the hulls too, 24 December. So it is held to three things: laid without a fold, light
+		// at both its edges and darkest at her outline; nothing of it further in under her than the corners' radius; and
+		// were all of it drawn over her, she keeps most of her light, where the big shade left her a tenth.)
+		{
+			const auto Linear = [](double Share) { return std::pow(Share, 2.2); };
+			const Kind Above[] = { { "tank", LandShade::Tank(-3.2, -1.85, 3.2, 1.85) }, { "lorry", LandShade::Lorry(-2.9, -1.05, 2.9, 1.05) },
+				{ "car", LandShade::Car(-1.7, -0.8, 1.7, 0.8) } };
+			for (const Kind& K : Above)
+			{
+				const LandShade::Shape Ringed = LandShade::FromAbove(K.S, false), Big = LandShade::Softer(K.S);
+				LandShade::Mesh M;
+				LandShade::Make(Ringed, M);
+				const LandShade::Fitted Fi = LandShade::Fit(Ringed), FiBig = LandShade::Fit(Big);
+				const size_t Ring = M.Count() / 9;
+				double Area = 0.0, Folded = 0.0;
+				for (size_t Tri = 0; Tri + 2 < M.Triangles.size(); Tri += 3)
+				{
+					const float* A = &M.Points[M.Triangles[Tri] * 3];
+					const float* B = &M.Points[M.Triangles[Tri + 1] * 3];
+					const float* C = &M.Points[M.Triangles[Tri + 2] * 3];
+					const double Twice = (static_cast<double>(B[0]) - A[0]) * (static_cast<double>(C[1]) - A[1]) - (static_cast<double>(B[1]) - A[1]) * (static_cast<double>(C[0]) - A[0]);
+					Area += 0.5 * Twice;
+					if (Twice < -1e-6) Folded += -0.5 * Twice;
+				}
+				const auto Round = [&M, Ring](size_t From) {
+					double Sum = 0.0;
+					for (size_t I = 0; I < Ring; ++I)
+					{
+						const float* A = &M.Points[(From + I) * 3];
+						const float* B = &M.Points[(From + (I + 1) % Ring) * 3];
+						Sum += 0.5 * (static_cast<double>(A[0]) * B[1] - static_cast<double>(B[0]) * A[1]);
+					}
+					return Sum;
+				};
+				const double Between = Round(8 * Ring) - Round(0);
+				double Furthest = 0.0, EdgesLight = 1.0, AtOutline = 0.0, Darkest = 1.0;
+				for (size_t I = 0; I < M.Count(); ++I)
+				{
+					Furthest = std::max(Furthest, -LandShade::Outside(Fi, M.Points[I * 3], M.Points[I * 3 + 1]));
+					Darkest = std::min(Darkest, static_cast<double>(M.Light[I]));
+				}
+				for (size_t I = 0; I < Ring; ++I)
+				{
+					EdgesLight = std::min(EdgesLight, static_cast<double>(std::min(M.Light[I], M.Light[8 * Ring + I])));
+					AtOutline = std::max(AtOutline, static_cast<double>(M.Light[3 * Ring + I]));
+				}
+				// (her light were the shade drawn over all of her: the ring at her own size, and the big one at 1.4)
+				double Ours = 0.0, Theirs = 0.0, Spots = 0.0;
+				for (double X = K.S.LoX + 0.05; X < K.S.HiX; X += 0.1)
+					for (double Y = K.S.LoY + 0.05; Y < K.S.HiY; Y += 0.1)
+					{
+						const double D = LandShade::Outside(Fi, X, Y);
+						Ours += D < -Fi.Deep ? 1.0 : Linear(LandShade::LightAt(Ringed, Fi.Deep, D, Ringed.Feather));
+						Theirs += Linear(LandShade::LightAt(Big, FiBig.Deep, LandShade::Outside(FiBig, X / 1.4, Y / 1.4), Big.Feather));
+						Spots += 1.0;
+					}
+				Ours /= Spots;
+				Theirs /= Spots;
+				Check(Ring * 9 == M.Count() && Folded < 1e-9 && std::fabs(Area - Between) < 1e-4 * Between && EdgesLight > 0.999 && std::fabs(AtOutline - Ringed.Edge) < 0.01 && Darkest > Ringed.Edge - 0.01,
+					(std::string("from above the ") + K.Name + "'s shade is a ring laid without a fold, darkest at her outline and nothing at both edges").c_str(),
+					Fmt("outline %.2f, ", AtOutline) + Fmt("darkest %.2f, ", Darkest) + Fmt("edges %.2f", EdgesLight));
+				Check(Furthest <= Fi.R + 0.01 && Furthest <= 0.61 && Ours >= 0.65 && Ours >= 2.5 * Theirs,
+					(std::string("from above the ") + K.Name + "'s ring cannot blacken her, even drawn over her").c_str(),
+					Fmt("it ends %.2f m in under her; ", Furthest) + Fmt("she keeps %.2f of her light, ", Ours) + Fmt("the big shade left %.2f", Theirs));
+			}
+			const LandShade::Shape Gun = LandShade::FromAbove(LandShade::Gun(-3.5, -0.9, 1.2, 0.9), true);
+			Check(!Gun.bRing && Gun.Belly >= 0.8 && Gun.Edge >= Gun.Belly && Gun.Edge < 1.0, "from above a gun's shade is whole, for the ground shows through her, and faint",
+				Fmt("%.2f under her, ", Gun.Belly) + Fmt("%.2f at her outline", Gun.Edge));
+		}
 		// (a car's whole shade no longer than 1.2 of her, and on full snow no share darker than L 100 on snow at L 158:
 		// the art director's Mac pass 1, B4)
 		const LandShade::Shape Car = LandShade::Car(-1.7, -0.8, 1.7, 0.8);

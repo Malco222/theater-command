@@ -37,6 +37,8 @@ namespace LandShade
 		/** The outline's pieces: no straight piece longer than Step, Arc pieces a corner. */
 		double Step = 0.7;
 		int Arc = 5;
+		/** Laid as a ring alone: nothing further inside the outline than Deep (FromAbove). */
+		bool bRing = false;
 		/** For the outer edge's waver. */
 		uint32_t Seed = 1;
 	};
@@ -103,7 +105,8 @@ namespace LandShade
 	/**
 	 * Lays the shade (Out emptied first). Rings round the outline's core (the box less its corners' radius): four
 	 * inside, from Deep in to the outline, and five outside to the feather's edge, its distance wavering along the
-	 * outline (two waves round it, from the seed); the core filled from its middle at the deepest share.
+	 * outline (two waves round it, from the seed); the core filled from its middle at the deepest share, or left open
+	 * where only a ring is asked for.
 	 */
 	inline void Make(const Shape& S, Mesh& Out)
 	{
@@ -170,7 +173,10 @@ namespace LandShade
 			Out.Light.push_back(static_cast<float>(std::clamp(Light, 0.0, 1.0)));
 		};
 		// (the core's middle, at the deepest share)
-		Put(F.CX, F.CY, S.Belly);
+		if (!S.bRing)
+		{
+			Put(F.CX, F.CY, S.Belly);
+		}
 		for (int J = 0; J < Rings; ++J)
 		{
 			for (const Way& W : Ring)
@@ -183,8 +189,8 @@ namespace LandShade
 			}
 		}
 		// The core's fill: a fan from its middle to the first ring (the core's edge pushed out by R - Deep, convex).
-		const uint32_t First = 1;
-		for (size_t K = 0; K < N; ++K)
+		const uint32_t First = S.bRing ? 0u : 1u;
+		for (size_t K = 0; K < N && !S.bRing; ++K)
 		{
 			const uint32_t A = First + static_cast<uint32_t>(K), B = First + static_cast<uint32_t>((K + 1) % N);
 			Out.Triangles.insert(Out.Triangles.end(), { 0u, A, B });
@@ -247,6 +253,32 @@ namespace LandShade
 		Shape S = Laid;
 		S.Edge = 1.0 - 0.5 * (1.0 - Laid.Edge);
 		S.Feather = Laid.Feather * 2.0 / 3.0;
+		return S;
+	}
+
+	/**
+	 * The shade in the general's view (with the row "armourskin"). His view used to lay her whole shade 1.4 times as big:
+	 * its dark middle, a tenth of the light, came out a metre and more round her as a smudge, and the Mac drew it over her
+	 * own hull too, all but her highest parts (24 December: the same two half-tracks black with it and pale without), so
+	 * tanks stood near-black on the field. So from above only what shows of it is laid: a ring, darkest at her outline,
+	 * soft to nothing outside her and half a metre in under her, and nothing further in, where her hull hides the ground;
+	 * drawn over her by mistake it cannot blacken her. A gun is open and the ground shows through her (bOpen): hers is
+	 * whole, and faint.
+	 */
+	inline Shape FromAbove(const Shape& Laid, bool bOpen)
+	{
+		Shape S = Laid;
+		S.Edge = 1.0 - 0.76 * (1.0 - Laid.Edge);
+		S.Feather = 0.9 * Laid.Feather;
+		if (bOpen)
+		{
+			S.Belly = std::max(0.8, Laid.Belly);
+			S.Edge = std::max(0.86, S.Edge);
+			return S;
+		}
+		S.bRing = true;
+		S.Belly = 1.0;
+		S.Deep = 0.85 * Laid.Deep;
 		return S;
 	}
 
