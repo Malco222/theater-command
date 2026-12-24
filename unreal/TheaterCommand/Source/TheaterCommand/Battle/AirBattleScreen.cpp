@@ -3,6 +3,7 @@
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirHudWords.h"
+#include "Battle/AirShipStay.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/CompositeFont.h"
@@ -758,14 +759,15 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	if (!S.bCard && !S.bClose && S.LockKey >= 0)
 	{
 		const FSlateFontInfo NameFace = Serif(TEXT("Bold"), 13.0f), LabelFace = Typed(9.5f);
-		const FString Kicker = TEXT("FLYING WITH");
+		const bool bShip = AirShipStay::IdOf(S.LockKey) >= 0;
+		const FString Kicker = bShip ? TEXT("STAYING WITH") : TEXT("FLYING WITH");
 		const FString Name = Wide(S.LockLabel);
-		const FString Hint = bClear ? TEXT("DRAG TO LOOK ROUND IT \u00B7 ESC TO LET GO") : TEXT("DRAG TO TURN ROUND IT \u00B7 WHEEL TO ZOOM \u00B7 CLICK THE SKY OR PRESS ESC TO LET GO");
+		const FString Hint = bShip ? TEXT("DRAG TO LOOK ROUND HER \u00B7 ESC TO LET GO") : bClear ? TEXT("DRAG TO LOOK ROUND IT \u00B7 ESC TO LET GO") : TEXT("DRAG TO TURN ROUND IT \u00B7 WHEEL TO ZOOM \u00B7 CLICK THE SKY OR PRESS ESC TO LET GO");
 		const double Inner = FMath::Max(FMath::Max(WideOf(Kicker, SmallCaps()), WideOf(Hint, SmallCaps())), WideOf(Name, NameFace));
 		const double PW = Inner + 24.0, PH = 68.0;
 		RideR = Size.X - 22.0;
 		RideL = RideR - PW;
-		RideT = BarH + 12.0;
+		RideT = bClear && RideL < Stands.Right + 8.0 ? Stands.Bottom + 6.0 : BarH + 12.0; // (under the raid's two lines where they would meet)
 		RideB = RideT + PH;
 		Fill(RideL, RideT, PW, PH, FLinearColor(Plate.R, Plate.G, Plate.B, 0.92f), 6);
 		Fill(RideL, RideT, PW, 1.0, Brass, 7);
@@ -2249,6 +2251,7 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	const FButton* Over = ButtonAt(HoverAt);
 	FString Says;
 	double Middle = HoverAt.X, Top = 0.0, Under = 0.0;
+	bool bShip = false;
 	if (Over && Over->Action.StartsWith(TEXT("group:")))
 	{
 		const AirDesk::Tag* T = S.TagOf(FCString::Atoi(*Over->Action.Mid(6)));
@@ -2272,6 +2275,11 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	{
 		Says = Wide(AirHudWords::BarSays(S.Board));
 	}
+	else if (Battle.IsValid() && FPlatformTime::Seconds() - RestedFrom < 13.0)
+	{
+		Says = Battle->ShipHint(ToPixels(Geometry, HoverAt)); // (a ship under it: what she is, and that a click goes to her)
+		bShip = true;
+	}
 	const float Shown = static_cast<float>(AirHudWords::HintShown(FPlatformTime::Seconds() - RestedFrom, static_cast<size_t>(Says.Len())));
 	if (Says.IsEmpty() || Shown <= 0.0f)
 	{
@@ -2285,8 +2293,8 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	}
 	else
 	{
-		Top = SkyMap.Holds(HoverAt) ? SkyMap.Y : 0.0;
-		Under = 66.0;
+		Top = bShip ? HoverAt.Y - 6.0 : SkyMap.Holds(HoverAt) ? SkyMap.Y : 0.0;
+		Under = bShip ? HoverAt.Y + 16.0 : 66.0;
 	}
 	if (SkyMap.Holds(HoverAt))
 	{

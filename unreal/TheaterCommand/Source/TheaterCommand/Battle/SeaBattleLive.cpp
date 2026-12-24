@@ -1,0 +1,430 @@
+// The live sea battle in the 3D scene (release 2, the row "seacommand", ON by the owner's yes of 24 December
+// 2026; Battle/SEA-LIVE.md): ASeaBattle's part of it. The rules' own battle is asked for its next second by Battle/SeaLive,
+// the desk he commands from is Battle/SeaAdmiral under SSeaAdmiralScreen, his camera Battle/SeaLiveEye; all three are plain
+// C++, played through whole battles in the cloud (Tools/sea_live). Here they are given the engine's hands and eyes, and
+// nothing is decided.
+
+#include "Battle/SeaBattle.h"
+
+#include "Battle/AirStage.h"
+#include "Battle/SeaAdmiral.h"
+#include "Battle/SeaAdmiralScreen.h"
+#include "Battle/SeaBattleScreen.h"
+#include "Battle/SeaDirector.h"
+#include "Battle/SeaLive.h"
+#include "Battle/SeaLiveDrive.h"
+#include "Battle/SeaLiveEye.h"
+#include "Campaign/CampaignGameMode.h"
+#include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignSession.h"
+#include "Campaign/CampaignSounds.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "TheaterCommand.h"
+#include "UnrealClient.h"
+
+#include <string>
+#include <vector>
+
+/** What the scene keeps of the battle he commands. */
+struct FSeaLivePart
+{
+	SeaLive::Action Action;
+	SeaLiveEye::Keeper Camera;
+	/** The film's own camera, while he watches it (C). */
+	SeaDirector::Director Film;
+	SeaFreeEye::Hands Hands;
+	std::vector<SeaAdmiral::Stand> Stands;
+	/** (for the check's drive) Whose each of Stands is: 0 the attacker's, 1 the defender's. */
+	std::vector<int> Sides;
+	SeaLiveEye::Shot Seen;
+	/** The picture's width to its height, as last aimed. */
+	double Aspect = 1.6;
+	/** The Mac's check (-TheaterSeaLiveDrive=), and its clocks: real seconds since the battle opened, and since it was over. */
+	SeaLive::Drive Drive;
+	FString Pictures;
+	double RealFor = 0.0, OverFor = -1.0;
+	bool bSaidFailure = false;
+};
+
+namespace SeaLiveParts
+{
+	/** Where the tips he has learnt are kept between battles. */
+	static const TCHAR* const TipSection = TEXT("TheaterCommand.SeaBattles");
+	static const TCHAR* const TipKey = TEXT("TipsLearnt");
+
+	static FString Broad(const std::string& Text)
+	{
+		return FString(UTF8_TO_TCHAR(Text.c_str()));
+	}
+
+	static std::string Slim(const FString& Text)
+	{
+		return std::string(TCHAR_TO_UTF8(*Text));
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The doors.
+
+bool ASeaBattle::CommandOn()
+{
+	FString Asked;
+	return FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaCommand="), Asked) && (Asked == TEXT("1") || Asked.Equals(TEXT("on"), ESearchCase::IgnoreCase));
+}
+
+bool ASeaBattle::WantsLive(FString& OutSpec)
+{
+	FString File;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaLive="), File) || File.IsEmpty())
+	{
+		return false;
+	}
+	const FString Path = FPaths::IsRelative(File) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), File) : File;
+	if (!FFileHelper::LoadFileToString(OutSpec, *Path))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): no file %s"), *Path);
+		return false;
+	}
+	return true;
+}
+
+void ASeaBattle::LiveWhenReady(const FString& Spec)
+{
+	PendingLive = Spec;
+	TakeBench();
+	SetActorTickEnabled(true);
+}
+
+bool ASeaBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Function, const FString& ArgumentsJson)
+{
+	using namespace SeaLiveParts;
+	if (bBegun || State.IsValid() || LivePart.IsValid() || !PendingReplay.IsEmpty() || !InSession)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): %s asked for %s."), *Function, InSession ? TEXT("on a scene already playing one; a battle takes a scene of its own") : TEXT("with no rules to fight it"));
+		return false;
+	}
+	LivePart = MakeShared<FSeaLivePart>();
+	FSeaLivePart& L = *LivePart;
+	// (the session is the game mode's, which outlives every scene on its map; the battle asks it only between BeginLiveCall
+	// and its close)
+	const SeaLive::Rules Call = [InSession](const std::string& Name, const std::string& Given, std::string& Reply, std::string& Error)
+	{
+		FString Answer, Why;
+		const bool bAnswered = InSession->CallBattle(Broad(Name), Broad(Given), Answer, Why);
+		Reply = Slim(Answer);
+		Error = Slim(Why);
+		return bAnswered;
+	};
+	std::string Why;
+	if (!L.Action.Begin(Call, Slim(Function), Slim(ArgumentsJson), Why))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): %s did not open: %s"), *Function, *Broad(Why));
+		LivePart.Reset();
+		return false;
+	}
+	// (the tips of his first battles, kept between them)
+	if (GConfig)
+	{
+		FString Learnt;
+		TArray<FString> Tips;
+		if (GConfig->GetString(TipSection, TipKey, Learnt, GGameUserSettingsIni) && Learnt.ParseIntoArray(Tips, TEXT(",")) > 0)
+		{
+			std::vector<std::string> Known;
+			for (const FString& Tip : Tips)
+			{
+				Known.push_back(Slim(Tip));
+			}
+			L.Action.Desk().Knows(Known);
+		}
+	}
+	bLiveBattle = true;
+	ShotFolder.Empty();
+	Speed = 1.0;
+	if (!OpenOn(Broad(L.Action.Recording()), Function, TEXT("the live battle")))
+	{
+		bLiveBattle = false;
+		LivePart.Reset();
+		return false;
+	}
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What its screen asks.
+
+SeaAdmiral::Desk* ASeaBattle::Admiral()
+{
+	return LivePart.IsValid() ? &LivePart->Action.Desk() : nullptr;
+}
+
+UTexture2D* ASeaBattle::AdmiralFlag(int32 Which)
+{
+	return Which == 0 ? MyFlag.Get() : TheirFlag.Get();
+}
+
+bool ASeaBattle::LiveKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord)
+{
+	// (a key pressed with Control, Command or Option is the system's; its letting go is always told, so nothing stays held)
+	if (!LivePart.IsValid() || (bChord && bDown))
+	{
+		return false;
+	}
+	return SeaFreeEye::KeyEvent(LivePart->Hands, Key, bDown, bShift, bRepeat) == SeaFreeEye::KeyTaken::Mine;
+}
+
+SeaFreeEye::Hands* ASeaBattle::LiveHands()
+{
+	return LivePart.IsValid() ? &LivePart->Hands : nullptr;
+}
+
+void ASeaBattle::ShowLiveScreen()
+{
+	if (!GEngine || !GEngine->GameViewport || ScreenFrame.IsValid())
+	{
+		return;
+	}
+	// (over the whole window, no size laid on it: it reads its own from the geometry it is painted in)
+	ScreenFrame = SNew(SSeaAdmiralScreen).Battle(this);
+	GEngine->GameViewport->AddViewportWidgetContent(ScreenFrame.ToSharedRef(), 20);
+}
+
+void ASeaBattle::TakeLiveHands()
+{
+	// (as the month's scene: the table put away under it, with every piece's hover and the controller's keys; the pointer and
+	// the keys the screen's; the music down)
+	if (ACampaignMapActor* Map = Cast<ACampaignMapActor>(UGameplayStatics::GetActorOfClass(this, ACampaignMapActor::StaticClass())))
+	{
+		Map->SetPutAway(true);
+		bTablePutAway = true;
+	}
+	UWorld* Here = GetWorld();
+	if (APlayerController* Controller = Here ? Here->GetFirstPlayerController() : nullptr; Controller && ScreenFrame.IsValid())
+	{
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(ScreenFrame);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Controller->SetInputMode(Mode);
+		Controller->SetShowMouseCursor(true);
+		bOwnInput = true;
+	}
+	if (ACampaignGameMode* Campaign = Cast<ACampaignGameMode>(UGameplayStatics::GetGameMode(this)))
+	{
+		Campaign->DuckForScene(true);
+	}
+	// "-TheaterSeaLiveDrive=<file>": the battle plays itself, for the Mac's check (Battle/SeaLiveDrive.h)
+	FString File, Text;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaLiveDrive="), File) && !File.IsEmpty())
+	{
+		const FString Path = FPaths::IsRelative(File) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), File) : File;
+		std::string Why = "no such file";
+		if (!FFileHelper::LoadFileToString(Text, *Path) || !SeaLive::ReadDrive(SeaLiveParts::Slim(Text), LivePart->Drive, Why))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): -TheaterSeaLiveDrive=%s does not read (%s): no drive."), *Path, *SeaLiveParts::Broad(Why));
+		}
+		LivePart->Pictures = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("SeaLive"));
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaLivePictures="), LivePart->Pictures);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Each frame.
+
+bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
+{
+	FSeaLivePart& L = *LivePart;
+	if (L.Action.Closed())
+	{
+		CloseLive(); // (the scene is taken down: nothing of it is touched after)
+		return false;
+	}
+	L.Action.Orders();
+	OutT = L.Action.Step(FreeDt, Views);
+	if (L.Action.Failures > 0 && !L.bSaidFailure)
+	{
+		L.bSaidFailure = true;
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle (live): the rules did not answer: %s"), *SeaLiveParts::Broad(L.Action.LastError));
+	}
+	return true;
+}
+
+void ASeaBattle::LiveNote(const SeaShow::Show& Show, double BattleT)
+{
+	LivePart->Film.Note(Show.Effects, BattleT);
+}
+
+void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& From, FVector& To, double& Lens, bool& bOutCut)
+{
+	FSeaLivePart& L = *LivePart;
+	SeaAdmiral::Desk& Desk = L.Action.Desk();
+	int32 ViewW = 1600, ViewH = 1000;
+	UWorld* Here = GetWorld();
+	if (APlayerController* Controller = Here ? Here->GetFirstPlayerController() : nullptr)
+	{
+		Controller->GetViewportSize(ViewW, ViewH);
+	}
+	L.Aspect = ViewW > 0 && ViewH > 0 ? static_cast<double>(ViewW) / static_cast<double>(ViewH) : 1.6;
+	const double Dt = FMath::Max(0.0, FreeDt);
+	FreeRealNow += Dt;
+	// (each hull's length as the stage fitted her, else the show's)
+	SeaFreeEye::Lengths Long;
+	Long.Of = [](const void* Context, int Key) -> double
+	{
+		const double* Found = static_cast<const TMap<int32, double>*>(Context)->Find(Key);
+		return Found ? *Found : 0.0;
+	};
+	Long.Context = &DrawnLong;
+	SeaLiveEye::Seen In;
+	In.Show = &Show;
+	In.Long = &Long;
+	In.MySide = FreeSide;
+	In.RealDt = Dt;
+	In.Pace = L.Action.Pace();
+	In.Aspect = L.Aspect;
+	In.Sea = &FreeFloor;
+	In.BoardSize = Show.Board().Size;
+	In.Ceiling = FreeCeiling;
+	const bool bFilm = L.Camera.Films(Desk, Dt);
+	SeaLiveEye::Shot Filmed;
+	if (bFilm)
+	{
+		// (where the sun stands on the board: a ship lit from the side has a shape)
+		const FVector Sun = bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FVector::ZeroVector);
+		const FVector Origin = World(0.0, 0.0, 0.0);
+		const double East = FVector::DotProduct(Sun, World(1.0, 0.0, 0.0) - Origin), North = FVector::DotProduct(Sun, World(0.0, 1.0, 0.0) - Origin);
+		L.Film.bSun = East * East + North * North > 1.0e-6;
+		L.Film.SunFrom = L.Film.bSun ? FMath::RadiansToDegrees(FMath::Atan2(East, North)) : 0.0;
+		Filmed = L.Film.Frame(In, BattleT);
+	}
+	else
+	{
+		L.Film.Leave();
+	}
+	L.Seen = L.Camera.Frame(In, Desk, L.Hands, bFilm ? &Filmed : nullptr);
+	FreeHero = bFilm ? L.Film.On() : L.Camera.Following();
+	bOutCut = L.Seen.bCut;
+	From = World(L.Seen.Eye.X, L.Seen.Eye.Y, L.Seen.Eye.Z);
+	To = World(L.Seen.Look.X, L.Seen.Look.Y, L.Seen.Look.Z);
+	Lens = L.Seen.Lens;
+	// (and the desk sees the same picture: its tags, its pointing, its own clock; the screen says its size itself)
+	SeaLive::StandsOf(Show, Long, L.Stands);
+	if (L.Drive.On())
+	{
+		SeaLive::SidesOf(Show, L.Stands, L.Sides);
+	}
+	Desk.See(BattleT, Dt, L.Stands, SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect), 0.0, 0.0, 1.0);
+	for (const std::string& Name : Desk.TakeSounds())
+	{
+		CampaignSounds::Play(this, *SeaLiveParts::Broad(Name), 0.6f);
+	}
+	const std::vector<std::string> Learnt = Desk.TakeLearnt();
+	if (!Learnt.empty() && GConfig)
+	{
+		FString Kept;
+		GConfig->GetString(SeaLiveParts::TipSection, SeaLiveParts::TipKey, Kept, GGameUserSettingsIni);
+		for (const std::string& Tip : Learnt)
+		{
+			Kept += (Kept.IsEmpty() ? TEXT("") : TEXT(",")) + SeaLiveParts::Broad(Tip);
+		}
+		GConfig->SetString(SeaLiveParts::TipSection, SeaLiveParts::TipKey, *Kept, GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+	L.RealFor += Dt;
+	L.OverFor = L.Action.Over() ? FMath::Max(L.OverFor, 0.0) + Dt : -1.0;
+}
+
+void ASeaBattle::DriveLive(double BattleT)
+{
+	FSeaLivePart& L = *LivePart;
+	const FVector2D Room = ScreenFrame.IsValid() ? FVector2D(ScreenFrame->GetCachedGeometry().GetLocalSize()) : FVector2D::ZeroVector;
+	if (!L.Drive.On() || Room.X <= 1.0 || Room.Y <= 1.0)
+	{
+		return;
+	}
+	if (L.Action.Desk().AsksChase(3.0))
+	{
+		L.Action.Desk().Press("no"); // (nobody at the keys to say whether to pursue: it does)
+	}
+	SeaLive::Bench Hand;
+	Hand.Desk = &L.Action.Desk();
+	Hand.Hands = &L.Hands;
+	Hand.Stands = &L.Stands;
+	Hand.Sides = &L.Sides;
+	Hand.MySide = FreeSide;
+	Hand.Glass = SeaLive::GlassOf(L.Seen.Eye, L.Seen.Look, L.Seen.Lens, L.Aspect);
+	Hand.Wide = Room.X;
+	Hand.High = Room.Y;
+	// (one step a frame: the desk paints between a question and its answer, and the engine keeps only the last picture asked)
+	const SeaLive::DriveStep* Step = L.Drive.Due(L.RealFor, BattleT, L.OverFor);
+	if (!Step)
+	{
+		return;
+	}
+	const bool bTook = SeaLive::Do(*Step, Hand);
+	const FString First = Step->Words.empty() ? FString() : SeaLiveParts::Broad(Step->Words[0]);
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): the drive at %.1f s, battle %.0f s: %s %s%s"), L.RealFor, BattleT, *SeaLiveParts::Broad(Step->Verb), *First,
+		bTook ? TEXT("") : TEXT(" (nothing took it)"));
+	if (Step->Verb == "picture")
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(L.Pictures, First + TEXT(".png")), true, false); // (with the screen: the desk is in the picture)
+		bLastFrameApart = true;
+	}
+	else if (Step->Verb == "quit")
+	{
+		Quit(TEXT("the live battle's drive is over"));
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The close.
+
+void ASeaBattle::CloseLive()
+{
+	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
+		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	if (LivePart->Drive.On())
+	{
+		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)
+		return;
+	}
+	// (as the month's scene ends: the keys and the pointer to a guard over the map, which gives them back once the key or the
+	// click that closed it is let go; the screen down, the campaign's own eye; the scene destroyed, which gives back the room,
+	// the table and the frame, and only then the answer, so the campaign finds its own map again)
+	APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (bOwnInput && Controller)
+	{
+		bOwnInput = false;
+		SSeaKeyGuard::Raise(Controller);
+	}
+	HideScreen();
+	if (Controller)
+	{
+		Controller->SetViewTarget(Controller->GetPawn());
+	}
+	Destroy(); // (EndPlay hands the answer back, last of all)
+}
+
+void ASeaBattle::GiveBack(const FString& Answer)
+{
+	TFunction<void(const FString&)> Hand = MoveTemp(HandBack);
+	HandBack = nullptr;
+	if (Hand)
+	{
+		Hand(Answer);
+	}
+}
+
+FString ASeaBattle::LiveAnswer() const
+{
+	return LivePart.IsValid() ? SeaLiveParts::Broad(LivePart->Action.Answer()) : FString();
+}

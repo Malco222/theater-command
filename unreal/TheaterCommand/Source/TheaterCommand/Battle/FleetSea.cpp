@@ -20,16 +20,17 @@ namespace FleetSeaParts
 {
 	/** The sheet's rows and columns: enough that a wave a few points high in the picture is drawn by several of them
 	 * (Tools/fleet_sea/look.cpp's pictures are made with the same). "-TheaterSeaWaterRows=", "-TheaterSeaWaterColumns=". */
-	static constexpr int32 Rows = 800, Columns = 176;
+	static constexpr int32 Rows = 560, Columns = 144;
 	/** How far the unused corner points stand that make the sheet's bounds the whole sea (metres). */
 	static constexpr double Reach = 400000.0, Tall = 60.0;
-	/** How often a wake window is drawn (seconds): the fine one while it is close, mid and far; the broad one. */
-	static constexpr double FineNear = 1.0 / 30.0, FineMid = 1.0 / 15.0, FineFar = 1.0 / 8.0, BroadEvery = 0.33;
+	/** How often a wake window is drawn (seconds): the fine one thirty times a second while it is close, and the wider it lies
+	 * the less often, for a ship then moves less across the picture between two; the broad one. */
+	static constexpr double FineNear = 1.0 / 30.0, FineClose = 335.0, FineFar = 1.0 / 8.0, BroadEvery = 0.33;
 	/** The waves run no faster than this many times real time, however fast the battle does. */
 	static constexpr double MostRate = 2.0;
 
-	/** A picture of the sea's on the chip, all its levels, each filled from From (none: zeros). */
-	static UTexture2D* Picture(const TCHAR* Kind, int32 Side, EPixelFormat Format, int32 Bytes, const uint8* From, bool bRepeats, bool bSlant)
+	/** A picture of the sea's on the chip, Levels of it, each filled from From (none: zeros). */
+	static UTexture2D* Picture(const TCHAR* Kind, int32 Side, int32 Levels, EPixelFormat Format, int32 Bytes, const uint8* From, bool bRepeats, bool bSlant)
 	{
 		UTexture2D* Made = UTexture2D::CreateTransient(Side, Side, Format, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), FName(Kind)));
 		if (!Made || !Made->GetPlatformData())
@@ -50,7 +51,7 @@ namespace FleetSeaParts
 		Made->NeverStream = true;
 		FTexturePlatformData* Platform = Made->GetPlatformData();
 		int64 Put = 0;
-		for (int32 Level = 0; (Side >> Level) > 0; ++Level)
+		for (int32 Level = 0; Level < Levels; ++Level)
 		{
 			const int32 Wide = Side >> Level;
 			const int64 Whole = static_cast<int64>(Wide) * Wide * Bytes;
@@ -77,18 +78,18 @@ namespace FleetSeaParts
 	}
 
 	/** Every level of a picture sent to the chip from where it lies; Keep holds it there, and Reading says when the renderer has it. */
-	static void Send(UTexture2D* To, const uint8* From, int32 Side, int32 Bytes, const FUpdateTextureRegion2D* Regions, const std::shared_ptr<void>& Keep, std::atomic<int32>& Reading)
+	static void Send(UTexture2D* To, const uint8* From, int32 Side, int32 Bytes, const FUpdateTextureRegion2D* Regions, int32 Levels, const std::shared_ptr<void>& Keep, std::atomic<int32>& Reading)
 	{
 		if (!To || !To->GetResource() || !From)
 		{
 			return;
 		}
 		int64 Put = 0;
-		for (int32 Level = 0; (Side >> Level) > 0; ++Level)
+		for (int32 Level = 0; Level < Levels; ++Level)
 		{
 			const int32 Wide = Side >> Level;
 			// (the renderer takes them in turn: once it is done with the last, it is done with all)
-			std::atomic<int32>* Last = (Wide == 1) ? &Reading : nullptr;
+			std::atomic<int32>* Last = Level + 1 == Levels ? &Reading : nullptr;
 			if (Last)
 			{
 				Last->fetch_add(1);
@@ -108,12 +109,21 @@ namespace FleetSeaParts
 	static FLinearColor Colour(const float* V) { return FLinearColor(V[0], V[1], V[2], V[3]); }
 }
 
-FFleetSeaSheet::FLevels::FLevels(int32 Side)
+FFleetSeaSheet::FLevels::FLevels(int32 Side, int32 InMany) : Many(FMath::Min(InMany, 12))
 {
 	for (int32 Level = 0; Level < 12; ++Level)
 	{
 		const uint32 Wide = static_cast<uint32>(FMath::Max(Side >> Level, 1));
 		Of[Level] = FUpdateTextureRegion2D(0, 0, 0, 0, Wide, Wide);
+	}
+}
+
+void FFleetSeaSheet::FLevels::Take(int32 Side, const int32 (&First)[2], const int32 (&Last)[2])
+{
+	for (int32 Level = 0; Level < Many; ++Level)
+	{
+		const int32 X = First[0] >> Level, Y = First[1] >> Level, Most = (Side >> Level) - 1;
+		Of[Level] = FUpdateTextureRegion2D(X, Y, X, Y, FMath::Min(Last[0] >> Level, Most) - X + 1, FMath::Min(Last[1] >> Level, Most) - Y + 1);
 	}
 }
 
@@ -155,8 +165,14 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	// Its pictures.
 	for (int32 B = 0; B < FleetSwell::Bands; ++B)
 	{
-		Place[B].Reset(Picture(TEXT("FleetSeaPlace"), FleetSwell::N, PF_FloatRGBA, 8, nullptr, true, false));
-		Lean[B].Reset(Picture(TEXT("FleetSeaLean"), FleetSwell::N, PF_FloatRGBA, 8, nullptr, true, true));
+		FBand& Band = Bands[B];
+		Band.Place.Reset(Picture(TEXT("FleetSeaPlace"), FleetSwell::N, FleetSwell::Levels, PF_FloatRGBA, 8, nullptr, true, false));
+		Band.Lean.Reset(Picture(TEXT("FleetSeaLean"), FleetSwell::N, FleetSwell::Levels, PF_FloatRGBA, 8, nullptr, true, true));
+		for (std::shared_ptr<FMoment>& Moment : Band.Moments)
+		{
+			Moment = std::make_shared<FMoment>();
+		}
+		Band.Now = Band.Making = INDEX_NONE;
 	}
 	{
 		// (the foam's lace, with its smaller copies: each the mean of the four it stands for)
@@ -182,7 +198,7 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 			}
 			From = Next;
 		}
-		Lace.Reset(Picture(TEXT("FleetSeaLace"), LaceSide, PF_R8G8B8A8, 4, All.data(), true, true));
+		Lace.Reset(Picture(TEXT("FleetSeaLace"), LaceSide, 10, PF_R8G8B8A8, 4, All.data(), true, true));
 	}
 	FleetSea::Window Wins[2];
 	FleetSea::WindowsFor(0.0, 0.0, 50.0, 0.0, -0.1, 0.4, 500.0, Wins);
@@ -190,10 +206,11 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 	{
 		*Pane = FPane();
 		const int32 Side = Wins[Pane == &Broad ? 1 : 0].Side;
-		Pane->Marks.Reset(Picture(TEXT("FleetSeaMarks"), Side, PF_R8G8B8A8, 4, nullptr, false, true));
-		Pane->Shapes.Reset(Picture(TEXT("FleetSeaShapes"), Side, PF_FloatRGBA, 8, nullptr, false, true));
 		Pane->Hands[0] = std::make_shared<FHand>(Side);
 		Pane->Hands[1] = std::make_shared<FHand>(Side);
+		const int32 Levels = Pane->Hands[0]->Levels.Many;
+		Pane->Marks.Reset(Picture(TEXT("FleetSeaMarks"), Side, Levels, PF_R8G8B8A8, 4, nullptr, false, true));
+		Pane->Shapes.Reset(Picture(TEXT("FleetSeaShapes"), Side, Levels, PF_FloatRGBA, 8, nullptr, false, true));
 		Pane->Of = std::make_shared<FleetWake::Scene>();
 		Pane->Shown = Wins[Pane == &Broad ? 1 : 0];
 		Pane->Shown.bOn = false;
@@ -203,19 +220,16 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 			return false;
 		}
 	}
-	for (std::shared_ptr<FMoment>& Moment : Moments)
-	{
-		Moment = std::make_shared<FMoment>();
-	}
 	for (int32 B = 0; B < FleetSwell::Bands; ++B)
 	{
-		if (!Place[B].IsValid() || !Lean[B].IsValid() || !Lace.IsValid())
+		const FBand& Band = Bands[B];
+		if (!Band.Place.IsValid() || !Band.Lean.IsValid() || !Lace.IsValid())
 		{
 			End();
 			return false;
 		}
-		Ink->SetTextureParameterValue(FName(*FString::Printf(TEXT("Place%d"), B)), Place[B].Get());
-		Ink->SetTextureParameterValue(FName(*FString::Printf(TEXT("Lean%d"), B)), Lean[B].Get());
+		Ink->SetTextureParameterValue(FName(*FString::Printf(TEXT("Place%d"), B)), Band.Place.Get());
+		Ink->SetTextureParameterValue(FName(*FString::Printf(TEXT("Lean%d"), B)), Band.Lean.Get());
 	}
 	Ink->SetTextureParameterValue(TEXT("Lace"), Lace.Get());
 	Ink->SetTextureParameterValue(TEXT("Mark0"), Fine.Marks.Get());
@@ -287,7 +301,7 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 		Ink->SetVectorParameterValue(FName(FleetSea::NameOf(static_cast<Number>(K))), Colour(Nums.V[K]));
 	}
 	Sent = Nums;
-	Now = Making = INDEX_NONE;
+	Beat = 0;
 	// (each battle begins at its own moment of the sea)
 	SeaT = static_cast<double>((Room.Seed * 40503ull) % 3600ull) * 0.1;
 	LastRealT = -1.0;
@@ -305,7 +319,7 @@ bool FFleetSeaSheet::Begin(const FRoom& In)
 double FFleetSeaSheet::FineEvery() const
 {
 	using namespace FleetSeaParts;
-	return Fine.Shown.Size < 700.0 ? FineNear : Fine.Shown.Size < 2200.0 ? FineMid : FineFar;
+	return FMath::Clamp(FineNear * Fine.Shown.Size / FineClose, FineNear, FineFar);
 }
 
 bool FFleetSeaSheet::WantsScene(double RealNow, bool bCut) const
@@ -314,30 +328,40 @@ bool FFleetSeaSheet::WantsScene(double RealNow, bool bCut) const
 		(!Broad.bDrawing && RealNow - Broad.BegunAt >= FleetSeaParts::BroadEvery));
 }
 
-void FFleetSeaSheet::BeginBands(double T)
+void FFleetSeaSheet::BeginBands(double T, double Lead, bool bAll)
 {
-	// (a moment neither shown nor still being read by the renderer; none free is a renderer two frames behind: the sea
-	// holds still for one)
-	int32 Free = INDEX_NONE;
-	for (int32 K = 0; K < 4 && Free == INDEX_NONE; ++K)
-	{
-		if (K != Now && Moments[K]->Reading.load() == 0)
-		{
-			Free = K;
-		}
-	}
-	if (Free == INDEX_NONE)
-	{
-		return;
-	}
-	Making = Free;
+	++Beat;
 	for (int32 B = 0; B < FleetSwell::Bands; ++B)
 	{
-		// (the foam is kept from the frame before, which nothing writes meanwhile)
-		Bands[B] = UE::Tasks::Launch(TEXT("Fleet sea: a band of waves"), [this, B, T, Into = Moments[Free], Before = Now != INDEX_NONE ? Moments[Now] : std::shared_ptr<FMoment>()]()
+		// (the long waves, which carry the ships, are made afresh every frame. The chop and the ripples run a hand's breadth between
+		// two frames, less than shows: one of them a frame is a quarter less to work out and to send)
+		const bool bTurns = !bAll && B >= 2;
+		if (bTurns && ((Beat + static_cast<uint32>(B)) & 1u) != 0u)
+		{
+			continue;
+		}
+		FBand& Band = Bands[B];
+		// (a moment neither shown nor still being read by the renderer; none free is a renderer two frames behind: the band
+		// holds still for one)
+		int32 Free = INDEX_NONE;
+		for (int32 K = 0; K < 4 && Free == INDEX_NONE; ++K)
+		{
+			if (K != Band.Now && Band.Moments[K]->Reading.load() == 0)
+			{
+				Free = K;
+			}
+		}
+		if (Free == INDEX_NONE)
+		{
+			continue;
+		}
+		Band.Making = Free;
+		const double When = T + (bTurns ? 1.5 : 1.0) * Lead;
+		// (the foam is kept from the band's last moment, which nothing writes meanwhile)
+		Band.Work = UE::Tasks::Launch(TEXT("Fleet sea: a band of waves"), [this, B, When, Into = Band.Moments[Free], Before = Band.Now != INDEX_NONE ? Band.Moments[Band.Now] : std::shared_ptr<FMoment>()]()
 		{
 			const double Began = FPlatformTime::Seconds();
-			Swell.Make(B, T, Before ? &Before->Of[B] : nullptr, Into->Of[B]);
+			Swell.Make(B, When, Before ? &Before->Of : nullptr, Into->Of);
 			return 1000.0 * (FPlatformTime::Seconds() - Began);
 		});
 	}
@@ -345,26 +369,28 @@ void FFleetSeaSheet::BeginBands(double T)
 
 void FFleetSeaSheet::EndBands()
 {
-	if (Making == INDEX_NONE)
-	{
-		return;
-	}
 	double Took = 0.0;
-	for (int32 B = 0; B < FleetSwell::Bands; ++B)
+	bool bAny = false;
+	for (FBand& Band : Bands)
 	{
-		Took += Bands[B].GetResult(); // (waits for it, if it is still at it)
-		Bands[B] = UE::Tasks::TTask<double>();
+		if (Band.Making == INDEX_NONE)
+		{
+			continue;
+		}
+		Took += Band.Work.GetResult(); // (waits for it, if it is still at it)
+		Band.Work = UE::Tasks::TTask<double>();
+		Band.Now = Band.Making;
+		Band.Making = INDEX_NONE;
+		bAny = true;
+		const std::shared_ptr<FMoment>& Moment = Band.Moments[Band.Now];
+		FleetSeaParts::Send(Band.Place.Get(), reinterpret_cast<const uint8*>(Moment->Of.Place.data()), FleetSwell::N, 8, Moment->Levels.Of, Moment->Levels.Many, Moment, Moment->Reading);
+		FleetSeaParts::Send(Band.Lean.Get(), reinterpret_cast<const uint8*>(Moment->Of.Lean.data()), FleetSwell::N, 8, Moment->Levels.Of, Moment->Levels.Many, Moment, Moment->Reading);
 	}
-	BandTotal += Took;
-	BandLongest = FMath::Max(BandLongest, Took);
-	++BandCount;
-	Now = Making;
-	Making = INDEX_NONE;
-	const std::shared_ptr<FMoment>& Moment = Moments[Now];
-	for (int32 B = 0; B < FleetSwell::Bands; ++B)
+	if (bAny)
 	{
-		FleetSeaParts::Send(Place[B].Get(), reinterpret_cast<const uint8*>(Moment->Of[B].Place.data()), FleetSwell::N, 8, Moment->Levels.Of, Moment, Moment->Reading);
-		FleetSeaParts::Send(Lean[B].Get(), reinterpret_cast<const uint8*>(Moment->Of[B].Lean.data()), FleetSwell::N, 8, Moment->Levels.Of, Moment, Moment->Reading);
+		BandTotal += Took;
+		BandLongest = FMath::Max(BandLongest, Took);
+		++BandCount;
 	}
 }
 
@@ -432,9 +458,25 @@ void FFleetSeaSheet::EndPane(FPane& Pane)
 	Pane.Shown.bOn = Hand->Drawn.Any();
 	if (Pane.Shown.bOn) // (an empty window is not read: nothing to send)
 	{
+		// (only the part that is not empty, and what of the last one's part must be wiped)
 		const int32 Side = Hand->Drawn.Side();
-		FleetSeaParts::Send(Pane.Marks.Get(), Hand->Drawn.Marks().data(), Side, 4, Hand->Levels.Of, Hand, Hand->Reading);
-		FleetSeaParts::Send(Pane.Shapes.Get(), reinterpret_cast<const uint8*>(Hand->Drawn.Shapes().data()), Side, 8, Hand->Levels.Of, Hand, Hand->Reading);
+		int32 First[2], Last[2];
+		Hand->Drawn.Part(First, Last);
+		int32 Low[2], High[2];
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const bool bWas = Pane.Last[0] >= Pane.First[0];
+			Low[K] = bWas ? FMath::Min(First[K], Pane.First[K]) : First[K];
+			High[K] = bWas ? FMath::Max(Last[K], Pane.Last[K]) : Last[K];
+		}
+		for (int32 K = 0; K < 2; ++K)
+		{
+			Pane.First[K] = First[K];
+			Pane.Last[K] = Last[K];
+		}
+		Hand->Levels.Take(Side, Low, High);
+		FleetSeaParts::Send(Pane.Marks.Get(), Hand->Drawn.Marks().data(), Side, 4, Hand->Levels.Of, Hand->Levels.Many, Hand, Hand->Reading);
+		FleetSeaParts::Send(Pane.Shapes.Get(), reinterpret_cast<const uint8*>(Hand->Drawn.Shapes().data()), Side, 8, Hand->Levels.Of, Hand->Levels.Many, Hand, Hand->Reading);
 	}
 }
 
@@ -492,12 +534,12 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 
 	// The waves: the ones worked out since the last frame shown, the next begun.
 	EndBands();
-	if (Now == INDEX_NONE)
+	if (Bands[0].Now == INDEX_NONE)
 	{
-		BeginBands(SeaT);
+		BeginBands(SeaT, 0.0, true);
 		EndBands();
 	}
-	BeginBands(SeaT + FMath::Min(Rate, FleetSeaParts::MostRate) * Step);
+	BeginBands(SeaT, FMath::Min(Rate, FleetSeaParts::MostRate) * Step, false);
 
 	// The eye, on the board.
 	const double U = Room.UnitsPerMetre;
@@ -561,14 +603,14 @@ void FFleetSeaSheet::Tick(double BattleT, double RealNow, const FEye& Eye, bool 
 
 double FFleetSeaSheet::HeightAt(double X, double Y, double Least) const
 {
-	if (!bOn || Now == INDEX_NONE)
+	if (!bOn || Bands[0].Now == INDEX_NONE)
 	{
 		return 0.0;
 	}
 	const FleetSwell::Sheet* Frames[FleetSwell::Bands];
 	for (int32 B = 0; B < FleetSwell::Bands; ++B)
 	{
-		Frames[B] = &Moments[Now]->Of[B];
+		Frames[B] = Bands[B].Now != INDEX_NONE ? &Bands[B].Moments[Bands[B].Now]->Of : nullptr;
 	}
 	double Up = Swell.HeightAt(Frames, X, Y, Least);
 	if (Fine.Shown.bOn)
@@ -593,13 +635,13 @@ void FFleetSeaSheet::SayTimes()
 void FFleetSeaSheet::End()
 {
 	// (whatever is still being worked out is waited for: it writes into this)
-	for (UE::Tasks::TTask<double>& Band : Bands)
+	for (FBand& Band : Bands)
 	{
-		if (Band.IsValid())
+		if (Band.Work.IsValid())
 		{
-			Band.Wait();
-			Band = UE::Tasks::TTask<double>();
+			Band.Work.Wait();
 		}
+		Band = FBand(); // (the renderer keeps what it still reads)
 	}
 	for (FPane* Pane : { &Fine, &Broad })
 	{
@@ -609,23 +651,13 @@ void FFleetSeaSheet::End()
 		}
 		*Pane = FPane();
 	}
-	Now = Making = INDEX_NONE;
 	if (UTheaterStillMesh* Made = Sheet.Get())
 	{
 		Made->DestroyComponent();
 	}
 	Sheet.Reset();
 	Ink.Reset();
-	for (int32 B = 0; B < FleetSwell::Bands; ++B)
-	{
-		Place[B].Reset();
-		Lean[B].Reset();
-	}
 	Lace.Reset();
-	for (std::shared_ptr<FMoment>& Moment : Moments)
-	{
-		Moment.reset(); // (the renderer keeps what it still reads)
-	}
 	Fires.Reset();
 	bOn = bShown = false;
 }

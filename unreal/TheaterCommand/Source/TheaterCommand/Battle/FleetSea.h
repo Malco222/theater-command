@@ -23,9 +23,11 @@ class UTheaterStillMesh;
  *
  * - one sheet (a still mesh whose points hold only their column and row): the material M_FleetSea lays them out as a fan
  *   round the eye (FleetSwell::Fan) and lifts them with the waves, so the sheet itself is never made again;
- * - the four bands of waves, worked out on four tasks between one frame and the next, sent as eight small pictures;
- * - the two wake windows, a fine one round what the camera looks at some thirty times a second and a broad one a few times
- *   a second, drawn on tasks beside the frame and sent when they are done. On a cut both are drawn before the frame shows.
+ * - the four bands of waves, worked out on tasks between one frame and the next, each sent as two small pictures: the two
+ *   broad bands every frame, the chop and the ripples by turns (BeginBands);
+ * - the two wake windows, a fine one round what the camera looks at (thirty times a second close by, less often the more
+ *   of the sea it shows: FineEvery) and a broad one a few times a second, drawn on tasks beside the frame and sent when they
+ *   are done, only as far as there is a wake in them. On a cut both are drawn before the frame shows.
  *
  * Without M_FleetSea (Tools/build_content.py makes it) Begin says so and gives false, and the scene keeps its old sea.
  * Places are the board's: metres, X east, Y north, Z up from the still sea; the world's X is the board's Y and its Y the
@@ -97,14 +99,25 @@ private:
 	struct FLevels
 	{
 		FUpdateTextureRegion2D Of[12];
-		explicit FLevels(int32 Side);
+		int32 Many = 0;
+		FLevels(int32 Side, int32 InMany);
+		/** Only the points from First to Last (west and south, east and north) of a picture Side a side. */
+		void Take(int32 Side, const int32 (&First)[2], const int32 (&Last)[2]);
 	};
-	/** The four bands at one moment. Reading: how many of its pictures the renderer still reads. */
+	/** One band of the waves at one moment. Reading: how many of its pictures the renderer still reads. */
 	struct FMoment
 	{
-		FleetSwell::Sheet Of[FleetSwell::Bands];
-		FLevels Levels{ FleetSwell::N };
+		FleetSwell::Sheet Of;
+		FLevels Levels{ FleetSwell::N, FleetSwell::Levels };
 		std::atomic<int32> Reading{ 0 };
+	};
+	/** A band: its two pictures on the chip, its last few moments, and the one being worked out. */
+	struct FBand
+	{
+		TStrongObjectPtr<UTexture2D> Place, Lean;
+		std::shared_ptr<FMoment> Moments[4];
+		int32 Now = INDEX_NONE, Making = INDEX_NONE;
+		UE::Tasks::TTask<double> Work; // (the milliseconds it took)
 	};
 	/** One drawing of a wake window. */
 	struct FHand
@@ -112,7 +125,7 @@ private:
 		FleetWake::Window Drawn;
 		FLevels Levels;
 		std::atomic<int32> Reading{ 0 };
-		explicit FHand(int32 Side) : Drawn(Side), Levels(Side) {}
+		explicit FHand(int32 Side) : Drawn(Side), Levels(Side, Drawn.Levels()) {}
 	};
 	/** A wake window: its two pictures on the chip, and two drawings, the one shown and the one being drawn. */
 	struct FPane
@@ -122,6 +135,7 @@ private:
 		std::shared_ptr<FleetWake::Scene> Of;
 		FleetSea::Window Shown, Next;
 		int32 Showing = 0;
+		int32 First[2] = { 0, 0 }, Last[2] = { -1, -1 }; // the part of the chip's two pictures that holds the drawing sent last
 		bool bDrawing = false, bEver = false;
 		double BegunAt = -1.0e9;
 		UE::Tasks::TTask<double> Work; // (the milliseconds it took)
@@ -135,10 +149,9 @@ private:
 	FleetSea::Numbers Nums, Sent; // (the frame's, and what the material was last told)
 	TStrongObjectPtr<UMaterialInstanceDynamic> Ink;
 	TWeakObjectPtr<UTheaterStillMesh> Sheet;
-	TStrongObjectPtr<UTexture2D> Place[FleetSwell::Bands], Lean[FleetSwell::Bands], Lace;
-	std::shared_ptr<FMoment> Moments[4];
-	int32 Now = INDEX_NONE, Making = INDEX_NONE;
-	UE::Tasks::TTask<double> Bands[FleetSwell::Bands];
+	TStrongObjectPtr<UTexture2D> Lace;
+	FBand Bands[FleetSwell::Bands];
+	uint32 Beat = 0; // (counts the frames, for the two finer bands' turns)
 	double SeaT = 0.0, LastBattleT = 0.0, LastRealT = -1.0, Rate = 1.0, Step = 1.0 / 60.0;
 	FPane Fine, Broad;
 	FleetWake::Scene Laying;
@@ -147,7 +160,8 @@ private:
 	int32 BandCount = 0, TickCount = 0;
 
 	double FineEvery() const;
-	void BeginBands(double T);
+	/** bAll: every band for T itself. Else the two finer ones by turns, one a frame, each for the middle of the two it is shown. */
+	void BeginBands(double T, double Lead, bool bAll);
 	void EndBands();
 	void BeginPane(FPane& Pane, const FleetSea::Window& Where, double Lead);
 	void EndPane(FPane& Pane);

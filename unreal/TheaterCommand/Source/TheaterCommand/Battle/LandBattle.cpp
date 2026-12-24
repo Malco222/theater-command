@@ -3204,6 +3204,7 @@ bool ALandBattle::Open()
 	}
 
 	BeginWarmField();
+	BeginWarmTell();
 	ShowScreen();
 	bBegun = true;
 	SetActorTickEnabled(true);
@@ -9455,6 +9456,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 	TurnStillLeaves();
 	// (tc.Speed.WarmField: the paints of the battle's own meshes hung round the eye as the field comes up, LandBattleWarm.cpp)
 	WarmField(DeltaSeconds); // (the frame's whole time, not the battle's clamped step)
+	WarmTell(); // (tc.Speed.WarmTell, a measurement's tool: after the shelf, whose sheets it counts as known)
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");

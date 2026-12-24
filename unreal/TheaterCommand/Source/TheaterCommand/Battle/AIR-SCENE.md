@@ -4450,3 +4450,43 @@ with what they send (nothing of it is in any recording today, so every golden st
    squadron that flies under a mouse lying still says nothing. (`AirHudWords::HintShown`, `SAirBattleScreen::PaintHint`; it goes by the
    clock on the wall, so it goes while the battle is paused too.)
    Tests: Tools/air_screen/hud_words.sh. Look for: rest the mouse on a card, and in about ten seconds the note is gone.
+158. **Staying with a ship** (release 2, 24 December 2026; the row flyLockOn, ON, which until now took aircraft only). What was wrong: the best
+   thing in a raid on ships is a carrier burning, and there was no way to look at her. The filmed attack (item 149) lets her go after some seconds,
+   and the strategy camera hangs kilometres off. Now a click on a ship takes the eye down to her.
+   - **The click** (`AAirBattle::ShipUnder`, `AirShipStay::ShipAt`): a squadron's mark and an aircraft are taken first; then the ship whose
+     line from bow to stern lies nearest the pointer, 9 pixels off at most where she is small. A pointer that rests on her says "Akagi, aircraft
+     carrier, hit. Click to stay with her." LOCK ON (J) pressed while an attack is filmed from off a ship's side stays with that ship.
+   - **The way down** (`AAirBattle::AimShip`, the eye of `Battle/FreeEye` with settings of its own, `AirShipStay::Boom`): 5 s at the longest and no
+     faster turn than 82 degrees a second; it goes over the sea toward her and not down to the water and up again. From one ship to the next in
+     up to 6 s, or one cut where she is far across the fleet.
+   - **The first look** (`AirShipStay::ViewOf`): 1.6 of her lengths off and 13 degrees down on her, her side to the eye, never down
+     wind of her in her own smoke, rather her sunlit side, and from 34 degrees where another ship lies alongside.
+   - **Then it is his**: a drag turns the eye all round her, the wheel draws it in to 40 m or out to 12 km. It keeps out of her hull and her
+     masts (12 m at the nearest) and off the sea (7 m). A click on the sky or Esc lets go, and the eye glides back.
+   - **The words**: a plate at the top right, "STAYING WITH: Akagi · aircraft carrier · hit", and her name on the water before her. "Hit" and
+     "lost" come as they are seen in the picture (item 155), so a player who watches her sees the word change with the hit. The plate goes
+     under the raid's two lines at the top where the two would meet, for an aircraft's too.
+   Off: the row flyLockOn, or -TheaterAirNoShipStay (aircraft only, as before). The log: "the camera stays with ship ...".
+   TC_REBUILD: nothing.
+   Tests: air_ship_stay_test (every ship of four fleets, from the strategy camera's heights; the scene's side), air_camera_test,
+   Tools/air_screen/run.sh ... ship=<id> over=<id> (the plate and the note, drawn).
+   Look for: at Midway after the first hits, rest the pointer on a burning carrier, click, and be beside her in about four seconds
+   with her whole length in the picture and her smoke going away from the eye; drag round her. Wrong: the eye in the smoke, in the water
+   or through her side, a click on the open sea that takes a ship, a click on a ship that does nothing, or a jerk as the eye arrives.
+159. **The breaking waves** (release 2, 24 December 2026; Battle/AirCaps.h, `AAirStage::AirWaves`). What was wrong: on the Mac's films of
+   Midway the open sea was strewn with torn paper. M_StageSea's whitecaps were made to be seen from high over Pearl Harbor; from a few
+   hundred metres each stood as a flat white chip, all of about one size, two hundredths of the water under them, and past a kilometre and a
+   half the sea was empty, with an edge between. Now, for an air battle's sea only:
+   - the whitecaps' picture is read once smaller and once larger, so a few great breakers lie among many small ones;
+   - each is torn into foam with holes in it by the sea battles' own lace (`AAirStage::TearCaps`, Battle/SeaFoamInk.inl; the row seafoam
+     need not be on, and its state changes nothing here);
+   - a crest goes dull more slowly and leaves grey foam twice as long; under a hundredth of the water is foam;
+   - they turn into faint specks bit by bit between 500 m and 3.3 km, so the gusts can be read on the water from the strategy camera.
+   Pearl Harbor, Midway's set piece and the sea battles keep theirs. Off: -TheaterAirOldCaps.
+   **TC_REBUILD=M_StageSea**: a sea made before 24 December cannot tear them; then they are of many sizes and fewer, but whole. The log
+   says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
+   Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
+   names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
+   flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
+   camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.

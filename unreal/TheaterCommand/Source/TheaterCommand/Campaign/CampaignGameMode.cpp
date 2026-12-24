@@ -198,7 +198,8 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandBattle=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandLive=")) != nullptr
 		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterLandTicket=")) != nullptr
-		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSeaBattle=")) != nullptr;
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSeaBattle=")) != nullptr
+		|| FCString::Strifind(FCommandLine::Get(), TEXT("TheaterSeaLive=")) != nullptr;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), ShotFolder) && !bSceneTakesThem)
 	{
 		if (ACampaignPhotographer* Photographer = World->SpawnActor<ACampaignPhotographer>())
@@ -272,6 +273,16 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 		if (ASeaBattle* Sea = World->SpawnActor<ASeaBattle>(FVector::ZeroVector, FRotator::ZeroRotator))
 		{
 			Sea->ReplayWhenReady(SeaKey);
+		}
+	}
+	// "-TheaterSeaLive=<file>": a battle of his own at sea, fought by hand in the same scene (release 2, Battle/SEA-LIVE.md);
+	// the file is customSeaStart's spec. The Mac's check: with "-TheaterSeaLiveDrive=<file>" it plays itself.
+	FString SeaSpec;
+	if (SeaKey.IsEmpty() && ASeaBattle::WantsLive(SeaSpec))
+	{
+		if (ASeaBattle* Sea = World->SpawnActor<ASeaBattle>(FVector::ZeroVector, FRotator::ZeroRotator))
+		{
+			Sea->LiveWhenReady(SeaSpec);
 		}
 	}
 
