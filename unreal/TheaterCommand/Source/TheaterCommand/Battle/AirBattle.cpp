@@ -38,6 +38,7 @@
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h" // (TheaterSpeed::LastWindow: the timing eye's frames)
 #include "Components/AudioComponent.h"
@@ -594,6 +595,14 @@ namespace AirParts
 			At = At->TryGetObjectField(Steps[K], Next) ? *Next : nullptr;
 		}
 		return Default;
+	}
+
+	/** The name of the type an aircraft is drawn as: a nation's plain machine that is a type it had by that type's (the row
+	 * ownmachines, AirShow::OwnMachineOf), any other by her own. */
+	static std::string DrawnAs(const std::string& Model)
+	{
+		const std::string Own = AirShow::OwnMachineOf(Model);
+		return Own.empty() ? Model : Own;
 	}
 
 	/** How many engines an aircraft of this model has (mix.json air.engineLost: its drone drops as they die). */
@@ -1313,6 +1322,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.bReplay = true;
 	S.Board = S.Recording.Board;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	S.Show = AirShow::Show(S.Recording.Seed ? S.Recording.Seed : 238);
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
@@ -1420,6 +1430,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	}
 	S.bReplay = false;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
@@ -6095,6 +6106,13 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 		// (the modeller's four of 23 November, by the marks the rules give them: the rules' own names are the files')
 		{ TEXT("Pe-2"), TEXT("Pe2") }, { TEXT("LeO 451"), TEXT("LeO451") }, { TEXT("D.520"), TEXT("D520") },
 	};
+	// (the row ownmachines, Campaign/OwnMachines.h, as this battle read it when it began: a country's plain fighter or bomber is
+	// a type it had, by that type's name from here on. Its own nation's word is taken off the name with it: "Fighter:GRE" with
+	// "GRE" put after it asked for the paint and the roundel of a country called "GRE:GRE", and got a white disc)
+	if (const std::string OwnMachine = AirShow::OwnMachineOf(AirParts::Narrow(Model), AirParts::Narrow(Nation)); !OwnMachine.empty())
+	{
+		return ModelFor(AirParts::Wide(OwnMachine), Nation, bFighter);
+	}
 	static TMap<FString, FString> Found;
 	// (the Battle rules card's "Finer B-17", as this battle read it when it began: its B-17s drawn from the newer file,
 	// B17Fine.json, as a model of its own name, so that every reader of the file by that name and every shape kept by it
@@ -8024,7 +8042,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	FString HungKey;
 	if (State && !bFighter && Bayed && Bayed->Racked.Points.Num() > 0 && BombLookNow(*State))
 	{
-		const std::string Flown = AirParts::Narrow(Model);
+		const std::string Flown = AirParts::DrawnAs(AirParts::Narrow(Model));
 		const AirBombs::Load Carried = AirBombs::LoadFor(Flown, AirParts::Narrow(Nation), bTorpedo);
 		const int32 Many = bTorpedo ? 1 : AirShow::Show::BombsOf(Flown, Span, false);
 		HungKey = ShapeKey + FString::Printf(TEXT("|hung%d x%d"), Carried.Sort, Many);
@@ -8920,7 +8938,7 @@ void AAirBattle::WarmShapes()
 			}
 			const auto Flown = S.Show.Groups().find(P.Group);
 			const bool bTorpedo = Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-			const int32 Carried = AirBombs::LoadFor(P.Model, P.Nation, bTorpedo).Sort;
+			const int32 Carried = AirBombs::LoadFor(AirParts::DrawnAs(P.Model), P.Nation, bTorpedo).Sort;
 			if (Carried >= 0 && !BombsReady.Contains(Carried))
 			{
 				BombsReady.Add(Carried);

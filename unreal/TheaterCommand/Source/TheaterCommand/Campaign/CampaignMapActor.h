@@ -16,6 +16,7 @@
 #include "CampaignMapActor.generated.h"
 
 class UProceduralMeshComponent;
+struct FStreamableHandle;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UTextRenderComponent;
@@ -511,6 +512,11 @@ public:
 	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
 	 * sheets. Always false with the switch off. */
 	bool AreBattlePortraitsComing() const;
+	/** (Release 2, tc.UI.WornCards or "-TheaterWornCards"; the row cardpaint.) Whether the studio takes tanks, lorries, guns and
+	 * aircraft in the battles' worn paint: Campaign/CampaignWornCards.cpp. Off: in flat colours, as before. */
+	static bool IsWornCardStyle();
+	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures; false with the switch off. */
+	bool AreWornCardsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -1097,6 +1103,19 @@ private:
 	void RetakePortrait(const FString& Model);
 	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
 	TArray<FString> PortraitsToRetake;
+	// (Release 2, tc.UI.WornCards: Campaign/CampaignWornCards.cpp.)
+	/** A tank, lorry, gun or aircraft as the battles paint her, on the stage and framed as StageModel frames her miniature. False
+	 * where she cannot be had, or not yet: she is then being put together aside, and her pictures are taken again as she comes. */
+	bool StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
+	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
+	void UpdateWornCards();
+	int32 WornCardsWere = -1; // (the switch at the last frame: -1 before the first)
+	/** The models last staged, and their inks, UnitCard::PaintSorts a model, which hold their sheets loaded. */
+	TArray<FString> WornCardsHeld;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInterface>> WornCardInks;
+	/** The sheets being loaded for the next machine, held until the one after her is asked for. */
+	TSharedPtr<FStreamableHandle> WornCardSheets;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight

@@ -78,6 +78,24 @@ namespace AirShow
 		return Kind;
 	}
 
+	// ---- The countries' own machines (row ownmachines)
+	namespace
+	{
+		bool bOwnMachines = false;
+		NationKit::Reach OwnReach;
+	}
+
+	void SetOwnMachines(bool bOn, const NationKit::Reach& By)
+	{
+		bOwnMachines = bOn;
+		OwnReach = By;
+	}
+
+	std::string OwnMachineOf(const std::string& Model, const std::string& Nation)
+	{
+		return bOwnMachines ? NationKit::KindFor(Model, Nation, OwnReach) : std::string();
+	}
+
 	bool IsFinePlaneShape(const std::string& ShapeKey)
 	{
 		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:", "LancasterFine:", "DauntlessFine:", "KateFine:", "ValFine:" })
@@ -89,6 +107,8 @@ namespace AirShow
 
 	Shape ShapeOf(const std::string& Model, bool bFighter)
 	{
+		// (a nation's plain machine that is drawn as a type it had is that type's size, its engines where its file has them)
+		if (const std::string Own = OwnMachineOf(Model); !Own.empty()) return ShapeOf(Own, bFighter);
 		// The record's measurements; engines numbered from the port wing tip, as the B-17's crews counted them; the gun
 		// stations where each gunner stood. Approximate until the model files carry their own sockets.
 		Shape S;
@@ -135,6 +155,8 @@ namespace AirShow
 		else if (Model == "Wellington") { S.Span = 26.3; S.Long = 19.7; Engines({ -2.9, 2.9 }, 5.9, -0.7); Bomber(19.7, 1.9); }
 		else if (Model == "Pe2" || Model == "Pe-2") { S.Span = 17.2; S.Long = 12.7; Engines({ -2.3, 2.3 }, 4.3, -0.3); Bomber(12.7, 1.4); }
 		else if (Model == "LeO451" || Model == "LeO 451") { S.Span = 22.5; S.Long = 17.2; Engines({ -2.75, 2.75 }, 6.0, -0.7); Bomber(17.2, 1.6); }
+		// (and the Blenheim of 24 December, whose countries had the plain bomber till then: Battle/NationKit.h)
+		else if (Model == "Blenheim") { S.Span = 17.2; S.Long = 13.0; Engines({ -2.33, 2.33 }, 4.0, -0.07); Bomber(13.0, 1.4); }
 		else if (Model == "SM79" || Model == "SM.79") { S.Span = 21.2; S.Long = 16.2; S.Engines = { Vec(5.5, -2.6, -0.7), Vec(7.1, 0.0, -0.15), Vec(5.5, 2.6, -0.7) }; Bomber(16.2, 1.8); }
 		// (the carrier aircraft keep these numbers with the finer files too, the row flyPlanesFine on: a fighter's aim is
 		// taken at them, and the finer Dauntless's own socket, 0.35 m from hers here, changed which aircraft fell first over
@@ -159,7 +181,16 @@ namespace AirShow
 			const bool bD520 = Model == "D520" || Model == "D.520";
 			S.Span = Model == "Zero" ? 12.0 : Model == "Warhawk" ? 11.4 : Model == "Spitfire" ? 11.2 : Model == "Hurricane" ? 12.2 : Model == "Mustang" ? 11.3 : Model == "Wildcat" ? 11.6 : Model == "Bf109" ? 9.9 : bD520 ? 10.2 : 10.6;
 			S.Long = Model == "Bf109" ? 8.6 : Model == "Zero" ? 9.1 : bD520 ? 8.8 : 9.4;
-			Engines({ 0.0 }, S.Long * 0.42, 0.0);
+			double Nose = S.Long * 0.42, Over = 0.0;
+			// (the seven of 24 December that the small countries fly, Battle/NationKit.h: each one's engine where her file's
+			// socket puts it, less the middle of her near shape's box)
+			struct Lesser { const char* Name; double Span, Long, X, Z; };
+			for (const Lesser& Each : { Lesser{ "P24", 10.72, 7.51, 3.04, 0.0 }, Lesser{ "Gladiator", 9.83, 8.41, 3.42, 0.22 }, Lesser{ "D21", 11.0, 8.03, 3.30, 0.38 }, Lesser{ "MS406", 10.62, 8.41, 3.20, -0.05 },
+				Lesser{ "I16", 9.0, 6.02, 2.26, -0.05 }, Lesser{ "Hawk75", 11.37, 8.68, 3.48, -0.09 }, Lesser{ "C200", 10.58, 8.21, 3.48, -0.05 } })
+			{
+				if (Model == Each.Name) { S.Span = Each.Span; S.Long = Each.Long; Nose = Each.X; Over = Each.Z; }
+			}
+			Engines({ 0.0 }, Nose, Over);
 		}
 		// The gunners whose guns stand well away from the windows above (1.5 m and more), where their files' sockets have them,
 		// less the middle of her near shape's box, so that their tracers leave their own guns (AIR-SCENE.md item 110): the
@@ -173,6 +204,7 @@ namespace AirShow
 		else if (Model == "G3M" || Model == "Nell") { Gunner("top", 1.45, 0.0, 1.40); Gunner("radio", -2.65, 0.0, 1.52); }
 		else if (Model == "G4M" || Model == "Betty") Gunner("radio", -2.05, 0.0, 0.60);
 		else if (Model == "Wellington") { Gunner("waistL", -1.83, -1.50, -0.82); Gunner("waistR", -1.83, 1.50, -0.82); }
+		else if (Model == "Blenheim") Gunner("top", -2.27, 0.0, 0.92);
 		else if (Model == "Stuka") Gunner("top", -1.00, 0.0, 1.03);
 		if (!S.Stations.count("cockpit")) S.Stations["cockpit"] = Vec(bFighter ? -0.5 : S.Long * 0.35, 0.0, 1.0);
 		return S;
@@ -198,6 +230,7 @@ namespace AirShow
 		/** The battle's names for the aircraft with files, as the scene finds them: AAirBattle::ModelFor. */
 		std::string TrueNameOf(const std::string& Model)
 		{
+			if (const std::string Own = OwnMachineOf(Model); !Own.empty()) return Own;
 			static const std::map<std::string, std::string> Named = { { "G4M", "Betty" }, { "G3M", "Nell" }, { "Pe-2", "Pe2" }, { "LeO 451", "LeO451" }, { "SM.79", "SM79" },
 				{ "B5N", "Kate" }, { "D3A", "Val" }, { "SBD", "Dauntless" }, { "TBD", "Devastator" } };
 			const auto Name = Named.find(Model);
@@ -216,6 +249,7 @@ namespace AirShow
 				{ "Nell", { { { "turret.1", 1.45, 0.0, 1.40 }, { "turret.2", -2.65, 0.0, 1.52 }, { "turret.3", -3.85, 1.35, 0.36 }, { "turret.4", -3.85, -1.35, 0.36 } }, -0.05 } },
 				{ "Wellington", { { { "turret.1", 9.82, 0.12, -0.68 }, { "turret.2", 9.82, -0.12, -0.68 }, { "turret.3", -9.83, 0.12, -1.14 }, { "turret.4", -9.83, -0.12, -1.14 }, { "turret.5", -1.83, 1.50, -0.82 }, { "turret.6", -1.83, -1.50, -0.82 } }, -1.15 } },
 				{ "Pe2", { { { "turret.1", 2.21, 0.0, 1.20 }, { "turret.2", -1.84, 0.0, -0.68 } }, 0.10 } },
+				{ "Blenheim", { { { "turret.1", -2.27, 0.115, 0.92 }, { "turret.2", -2.27, -0.115, 0.92 } }, 0.0 } },
 				{ "LeO451", { { { "turret.1", -0.94, 0.0, 1.08 }, { "turret.2", -1.64, 0.0, -1.59 } }, -0.30 } },
 				{ "SM79", { { { "turret.1", 4.56, 0.0, 1.36 }, { "turret.2", 1.31, 0.0, 1.63 }, { "turret.3", -3.29, 0.0, -0.99 }, { "turret.4", -1.84, 1.00, 0.47 }, { "turret.5", -1.84, -1.00, 0.47 } }, 0.15 } },
 				{ "Kate", { { { "turret.1", -1.23, 0.0, 0.71 } }, -0.20 } },
@@ -248,6 +282,7 @@ namespace AirShow
 
 	void LayTrueGuns(Shape& S, const std::string& Model)
 	{
+		if (const std::string Own = OwnMachineOf(Model); !Own.empty()) return LayTrueGuns(S, Own);
 		// (one with no file of her own is drawn from the plain bomber's, to her own span)
 		const TrueGuns* Its = TrueGunsOf(Model);
 		const double Fit = Its ? 1.0 : S.Span / 19.8;
@@ -291,6 +326,7 @@ namespace AirShow
 		else if (Model == "G3M" || Model == "Nell") { At("top", { "turret.1" }); At("radio", { "turret.2" }); At("waistR", { "turret.3" }); At("waistL", { "turret.4" }); }
 		else if (Model == "Wellington") { At("nose", { "turret.1", "turret.2" }); At("tail", { "turret.3", "turret.4" }); At("waistR", { "turret.5" }); At("waistL", { "turret.6" }); }
 		else if (Model == "Pe2" || Model == "Pe-2" || Model == "LeO451" || Model == "LeO 451") { At("radio", { "turret.1" }); At("ball", { "turret.2" }); }
+		else if (Model == "Blenheim") { At("top", { "turret.1", "turret.2" }); }
 		else if (Model == "SM79" || Model == "SM.79") { At("radio", { "turret.2" }); At("ball", { "turret.3" }); At("waistR", { "turret.4" }); At("waistL", { "turret.5" }); }
 		else { At("nose", { "turret.1" }); At("top", { "turret.2" }); }
 	}
@@ -6881,6 +6917,7 @@ namespace AirShow
 	int Show::BombsOf(const std::string& Model, double Span, bool bFighter)
 	{
 		if (bFighter) return 1;
+		if (const std::string Own = OwnMachineOf(Model); !Own.empty()) return BombsOf(Own, Span, bFighter);
 		// (a usual war load, Brian 21 November 05:45Z: "a realistic number of bombs"; the modeller's table)
 		std::string M;
 		for (const char Ch : Model) if (std::isalnum(static_cast<unsigned char>(Ch))) M.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(Ch))));
@@ -6892,6 +6929,8 @@ namespace AirShow
 			// (her nacelles' two are not drawn), not the one a span under 18 m gives, which let one bomb go through her
 			// shut doors; the LeO 451 takes her span's six)
 			{ "wellington", 9 }, { "pe2", 4 },
+			// (the Blenheim's two 500 lb bombs, side by side in the bay under her wing)
+			{ "blenheim", 2 },
 		};
 		for (const auto& Load : Loads) if (M == Load.first) return Load.second;
 		return Span > 25.0 ? 10 : Span > 18.0 ? 6 : 1;
@@ -7401,7 +7440,8 @@ namespace AirShow
 				B.Heading = C.Hdg;
 				// (which real bomb or torpedo she carries, and its own rocking as it leaves: for the eye, Battle/AirBombs.h)
 				{
-					const AirBombs::Load Carried = AirBombs::LoadFor(C.Model, C.Nation, C.bStickTorpedo);
+					const std::string OwnType = OwnMachineOf(C.Model); // (the bombs of the type she is drawn as)
+					const AirBombs::Load Carried = AirBombs::LoadFor(OwnType.empty() ? C.Model : OwnType, C.Nation, C.bStickTorpedo);
 					B.Sort = Carried.Sort;
 					B.bTailFirst = Carried.bTailFirst;
 					B.Sway = std::fmod(K * 2.399963 + C.Key * 0.754877, 6.283185307179586);

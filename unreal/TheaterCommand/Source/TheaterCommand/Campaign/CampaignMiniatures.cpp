@@ -6,6 +6,7 @@
 #include "Campaign/GrandCity.h"
 #include "Campaign/MapTowns.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
 #include "Battle/AirGrit.h"
@@ -21,6 +22,7 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
 #include "Serialization/JsonSerializer.h"
+#include <array>
 #include <atomic>
 #include <string>
 #include <vector>
@@ -1531,6 +1533,26 @@ namespace
 	}
 }
 
+FLinearColor FMiniatureMesh::OwnTint(const FString& Name, const FString& Tag)
+{
+	FLinearColor Country;
+	if (!OwnMachines::On() || !NationKit::ForMany(TCHAR_TO_UTF8(*Name)) || !UnitTable::Paint(Tag, Country))
+	{
+		return FLinearColor::White;
+	}
+	for (const TCHAR* Form : { TEXT("|near"), TEXT("|far") })
+	{
+		const TSharedPtr<FRaw>* Held = Read.Find(Name + Form);
+		if (Held && Held->IsValid() && (*Held)->PaintColours.Num() > 0)
+		{
+			const FLinearColor& Coat = (*Held)->PaintColours[0];
+			const std::array<double, 3> By = NationKit::Tint({ Coat.R, Coat.G, Coat.B }, { Country.R, Country.G, Country.B });
+			return FLinearColor(static_cast<float>(By[0]), static_cast<float>(By[1]), static_cast<float>(By[2]));
+		}
+	}
+	return FLinearColor::White;
+}
+
 bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar, const TArray<FLinearColor>* Kit)
 {
 	// (A vehicle's paints are its nation's scheme and the same steel, rubber and canvas for everyone. A figure comes
@@ -1581,10 +1603,14 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	GritLaw.Tone = PlaneGritBy[3];
 	GritLaw.Marks = PlaneGritBy[4];
 	GritLaw.Own = PlaneGritOwn; // (her own share of it: the key below is the law's, so each share is kept apart)
+	// (the row ownmachines, Campaign/OwnMachines.h: a nation that flies another's type flies it in its own roundels)
+	const bool bOwnMarks = Raw->bAircraft && OwnMachines::On();
 	// (and by whether it is painted with one look for the whole war: see UnitTable::OneLook)
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
+		// (and by whether an aircraft of another country's make wears its owner's marks: the row ownmachines)
+		+ (bOwnMarks ? TEXT("|own") : TEXT(""))
 		+ (bGroupTriangle && Raw->bAircraft ? TEXT("|triangle") : TEXT("")) + (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
 		// (and by whether it is dirtied as a machine that has flown: an aircraft built for the air battle with the row
 		// flyPlaneGrit on, by the strengths asked; FMiniatureMesh::bPlaneGrit)
@@ -1633,7 +1659,21 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					}
 				}
 			}
-			if (Raw->bNationPaint && PlanePaints.Num() > 15)
+			if (bOwnMarks && Raw->bNationPaint && NationKit::ForMany(TCHAR_TO_UTF8(*Name)))
+			{
+				// (one of the countries' own aircraft, the row ownmachines: her painted coat turned toward the country's paint, as
+				// her sheets are in the battle, so that she is one colour near and far. The upper surfaces, the underside, the nose
+				// and the spinner; never her metal, her glass or her cockpit)
+				const FLinearColor Turned = OwnTint(Name, Tag);
+				for (const int32 Coated : { 0, 1, 2, 3, 4, 15 })
+				{
+					if (PlanePaints.IsValidIndex(Coated))
+					{
+						PlanePaints[Coated] = PlanePaints[Coated] * Turned;
+					}
+				}
+			}
+			else if (Raw->bNationPaint && PlanePaints.Num() > 15)
 			{
 				// (Brian, 18 November 2026: "make the camoflage reflect their terrian". The table's paint is now the colour of
 				// the country's home ground, and where it gives a second colour that one fills the patches.)
@@ -1973,7 +2013,15 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				// (A dominion flying a British machine wears the British marks the model names, until its own wartime
 				// roundel stands: then the roundels on its sides and wings are its own. The fin flash stays.)
 				const bool bOwnNow = Era > 0 && (Mark.Tag == TEXT("UK") || Mark.Tag == TEXT("UK-A1") || Mark.Tag == TEXT("UK-B"));
-				FString What = Mark.Tag == TEXT("*") || bOwnNow ? Tag : Mark.Tag;
+				// (With the row ownmachines a Greek Spitfire wears Greece's roundels, and Greece's stripes or none on its rudder:
+				// NationKit::Borrowed says whose marks give way.)
+				const std::string MakersMark = TCHAR_TO_UTF8(*Mark.Tag);
+				const bool bBorrowed = bOwnMarks && NationKit::Borrowed(MakersMark, TCHAR_TO_UTF8(*Tag));
+				if (bBorrowed && NationKit::OfAUnit(MakersMark))
+				{
+					continue;
+				}
+				FString What = Mark.Tag == TEXT("*") || bOwnNow || bBorrowed ? Tag : Mark.Tag;
 				// (The rudder. "*FIN" on a plain machine is its owner's stripes, where the table gives the country any; a
 				// country with none has a bare rudder. A dominion's British machine keeps the British flash until its own
 				// dated roundel stands, and then wears its own stripes: the art director, 19 November 2026, "the fin flash
@@ -1981,7 +2029,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				bool bFinUpright = true;
 				TArray<FLinearColor> FinBands;
 				const bool bHasFin = UnitTable::Fin(Tag, bFinUpright, FinBands);
-				if (Mark.Tag == TEXT("*FIN"))
+				if (Mark.Tag == TEXT("*FIN") || (bBorrowed && NationKit::OnRudder(MakersMark)))
 				{
 					if (!bHasFin)
 					{
@@ -2013,7 +2061,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					// knows: both wore its plain white disc with a grey middle, standing off the tail (the art director,
 					// 24 November). They fill the rudder's place as the table's stripes do.)
 					const bool bOwnBands = !What.StartsWith(TEXT("FIN:")) && Mark.Bands.Num() > 0;
-					const bool bSavoy = Mark.Tag == TEXT("ITA-CROSS");
+					const bool bSavoy = Mark.Tag == TEXT("ITA-CROSS") && !bBorrowed;
 					if ((What.StartsWith(TEXT("FIN:")) || bOwnBands || bSavoy) && Mark.Quad.Num() == 4)
 					{
 						// (the stripes fill the rudder's own four-cornered place, a hair off the skin on the face the mark
@@ -2418,6 +2466,31 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 		ReadModelFile(Job->Name, bOld, false, *Job);
 		Job->bDone.store(true, std::memory_order_release);
 	});
+}
+
+bool FMiniatureMesh::WarmFile(const FString& Name)
+{
+	if ((Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far"))) || TheaterSpeed::ModelWarm() == 0)
+	{
+		return true;
+	}
+	if (WarmRunning.IsValid() && WarmRunning->Name == Name)
+	{
+		return false; // (being read now)
+	}
+	if (WarmQueue.Num() > 0 && WarmQueue[0] == Name)
+	{
+		return false; // (the next)
+	}
+	if (!FPaths::FileExists(ModelPath(Name, OldVehiclesFlag())))
+	{
+		return true;
+	}
+	WarmQueue.Remove(Name);
+	WarmLate.Remove(Name);
+	WarmQueue.Insert(Name, 0);
+	WarmAsked.Add(Name);
+	return false;
 }
 
 void FMiniatureMesh::StopWarm()

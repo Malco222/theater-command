@@ -2475,9 +2475,13 @@ namespace LandHulk
 				if (!Got && ReadFile)
 				{
 					std::string Text, Why;
-					if (ReadFile(Model + ".json", Text))
+					const std::string Hers = A.OwnMachine ? A.OwnMachine(Model, Nat) : std::string();
+					const bool bOwnMachine = !Hers.empty() && Hers != Model && ReadFile(Hers + ".json", Text);
+					if (bOwnMachine || ReadFile(Model + ".json", Text))
 					{
 						LandKit::Dress Coat;
+						Coat.bOwnMachine = bOwnMachine;
+						if (A.OwnCoat) Coat.Own = A.OwnCoat(Nat);
 						Coat.Nation = Nat;
 						Coat.Year = BurntYear;
 						Coat.Month = BurntMonth;

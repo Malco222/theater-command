@@ -781,7 +781,7 @@ namespace BattleStudio
 bool ACampaignMapActor::AreBattlePortraitsComing() const
 {
 	const BattleStudio::FStudio& S = BattleStudio::Studio();
-	return S.bRunning || S.Queue.Num() > 0 || PortraitsToRetake.Num() > 0;
+	return S.bRunning || S.Queue.Num() > 0 || PortraitsToRetake.Num() > 0 || AreWornCardsComing();
 }
 
 FLinearColor ACampaignMapActor::BattleBackdropColour()

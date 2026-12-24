@@ -16447,6 +16447,10 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 			Built.Pillar(FVector(-3.6 * U, -2.4 * U, 0.0), 0.3 * U, 0.3 * U, 0.9 * U, Iron, 10);
 		}
 	}
+	else if (StageWornMachine(Model, Stage, OutRadius))
+	{
+		return true; // (release 2, tc.UI.WornCards: in the battles' worn paint, framed and laid there: CampaignWornCards.cpp)
+	}
 	else if (!Built.Vehicle(Model, FVector::ZeroVector, Metre, 0.0, true))
 	{
 		return false;
@@ -20120,6 +20124,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	PlantTreesDue(CameraFocus); // (release 2, map run 8: the woods' month turn, a few squares a frame, tc.Speed.TreesSpread)
 	UpdateOwnershipPaint();
 	UpdateSeasonTurn(); // (release 2: the season turns, CampaignSeasonTurn.cpp; tc.Map.SeasonTurn, nothing while it is off)
+	UpdateWornCards(); // (release 2, tc.UI.WornCards: the tanks and aircraft put together aside come in, CampaignWornCards.cpp)
 	UpdateBattlePortraits(); // (release 2, tc.UI.BattlePortraits: the battle's men made aside come in; pictures taken again, CampaignBattlePortraits.cpp)
 	// The showpiece turns slowly on its stand.
 	if (ShowMesh && !ShowModel.IsEmpty() && GetWorld())

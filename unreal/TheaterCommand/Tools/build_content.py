@@ -4275,7 +4275,10 @@ def build_air_hull(name="M_AirHull", ink=False):
         light_of = node(m, unreal.MaterialExpressionPower, -850, -450, const_exponent=16.0)
         connect(plus(m, times(m, doubled, 0.6931472 / 16.0, -1150, -450), 1.0, -1000, -450), "", light_of, "Base")
         paint = times(m, times(m, points, (own, "RGB"), -1400, 0), light_of, -700, -200)
-        paint = times(m, paint, vector(m, "HullTint", (1.0, 1.0, 1.0, 1.0), -850, -300), -550, -200)
+        # (a small country's paint on a type it shares with others is a tint of the sheet's, NationKit::Tint: of the paint
+        # alone, or the metal under a chip in it comes out lilac. No new edition for it: untinted, she is as she was)
+        unpainted = one_in(m, unreal.MaterialExpressionSaturate, times(m, (finish_of, "B"), 2.0, -1100, -250), -950, -250)
+        paint = times(m, paint, lerp(m, vector(m, "HullTint", (1.0, 1.0, 1.0, 1.0), -950, -350), 1.0, unpainted, -750, -300), -550, -200)
     paint = times(m, paint, scalar(m, "HullTone", 1.0, -1400, 150), -400, 0)
     to_property(paint, "", unreal.MaterialProperty.MP_BASE_COLOR)
     relief = lerp(m, node(m, unreal.MaterialExpressionConstant3Vector, -2400, 1300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)),
