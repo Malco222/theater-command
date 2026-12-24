@@ -75,7 +75,9 @@ static int32 RaiseSign(const FString& Kind)
 
 /**
  * The studio's model for a unit, in its own country's dress: the tank, the gun and the lorry it has by now, its fighter and
- * its bomber, its ships; and the crews with the country's own machine gun, mortar and anti-tank gun ("Team:GER:mg").
+ * its bomber, its ships; and the crews with the country's own machine gun, mortar and anti-tank gun ("Team:GER:HmgMG34").
+ * The mountain troops and the paratroopers are its own men too, each at something of his own, so that no two of the foot
+ * soldiers' cards show the same picture.
  */
 static FString RaiseModel(const FString& Tag, const FString& Id)
 {
@@ -87,6 +89,8 @@ static FString RaiseModel(const FString& Tag, const FString& Id)
 	if (Id == TEXT("dd")) { return FString(TEXT("Destroyer:")) + Tag; }
 	if (Id == TEXT("ss")) { return FString(TEXT("Submarine:")) + Tag; }
 	if (Id == TEXT("tp")) { return FString(TEXT("Ships/Troopship:")) + Tag; } // (the sea battle's own liner turned trooper)
+	if (Id == TEXT("mtn")) { return FString(TEXT("Alpine:")) + Tag; }
+	if (Id == TEXT("para")) { return FString(TEXT("Airborne:")) + Tag; }
 	return ACampaignMapActor::ModelFor(Tag, Id);
 }
 

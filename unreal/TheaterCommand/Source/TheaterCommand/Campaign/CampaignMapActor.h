@@ -488,7 +488,7 @@ public:
 	/**
 	 * A picture of one of the game's own models, for a unit's card: taken once for each model and kept. The name is
 	 * a vehicle's, an aircraft's or a ship's ("PanzerIV", "B17", "Battleship:UK"), or a figure's ("Soldier:GER",
-	 * "Rider:POL", "Pioneer:GER").
+	 * "Rider:POL", "Pioneer:GER"), or a gun's with her crew ("Team:GER:HmgMG34": the nation and the weapon's file).
 	 */
 	UTextureRenderTarget2D* GetPortrait(const FString& Model, bool bLarge = false); // (the large one is for the bigger unit card)
 	/** (Release 2, tc.Speed.PicturesAside) Whether GetPortrait has been asked for this one already (it answers at once). */

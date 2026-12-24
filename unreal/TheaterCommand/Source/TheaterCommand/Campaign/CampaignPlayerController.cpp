@@ -9769,7 +9769,7 @@ void ACampaignPlayerController::ShowCorpsModel(int32 CorpsId)
 	ShowCorps = CorpsId;
 	const FString Model = ACampaignMapActor::ModelFor(Tray.Tag, Card->KindId);
 	Map->SetShowpiece(Model);
-	FString Title = Model.StartsWith(TEXT("Soldier:")) ? FString(TEXT("Infantry")) : Model.StartsWith(TEXT("Rider:")) ? FString(TEXT("Cavalry")) : Model.StartsWith(TEXT("Pioneer:")) ? FString(TEXT("Engineers")) : FMiniatureMesh::VehicleTitle(Model);
+	FString Title = Model.StartsWith(TEXT("Soldier:")) ? FString(TEXT("Infantry")) : Model.StartsWith(TEXT("Rider:")) ? FString(TEXT("Cavalry")) : Model.StartsWith(TEXT("Pioneer:")) ? FString(TEXT("Engineers")) : Model.StartsWith(TEXT("Team:")) ? FString(Card->Kind.ToString()) : FMiniatureMesh::VehicleTitle(Model);
 	if (Title.IsEmpty())
 	{
 		Title = Card->Kind.ToString();
