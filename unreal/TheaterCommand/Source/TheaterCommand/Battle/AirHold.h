@@ -11,7 +11,8 @@
 //    other side's, framed as near as its aircraft all fit;
 //  - else, where there is more to see, one fighter and those about it, the one with the most others near it, the enemy's
 //    counting for more, framed as near as they fit.
-// It keeps to what it holds until that is gone or something else has been much better for a while, and never leaves it for
+// It keeps to what it holds until that is gone or something else has been much better for a while, comes back to the
+// formation it held when a shot of the game's own (the bombs, the look back, a ship's end) is over, and never leaves it for
 // a new one while his hand is on the camera. A squadron he follows or has in hand stays his: of a fighter squadron, the same
 // law picks which of its aircraft to look at, the one with company.
 // Plain C++, for Unreal and the tests alike: it says which aircraft to look at and how far off to stand; the easing of both
@@ -35,8 +36,14 @@ public:
 	static constexpr double AtItM = 800.0;
 	/** The aircraft about a fighter that is looked at (metres). */
 	static constexpr double KnotM = 260.0;
+	/** A fight worth leaving a formation for has so many aircraft about the fighter looked at (she and those within KnotM);
+	 * with fewer it is a duel, two or three specks, and counts no more than Duel. His own bombers homeward and left alone
+	 * count at least Homeward: more than any duel, less than a fight (24 December 2026, the Mac over Bremen: after the bombs
+	 * and again after the look back twelve seconds of two far fighters, and only then the bombers). */
+	static constexpr int FightLeast = 5;
+	static constexpr double Duel = 3.0, Homeward = 4.6;
 	/** Real seconds something else must have been better, by Better times, before it is gone over to; and the fewest a
-	 * thing is held, unless it is gone. */
+	 * thing is held, unless it is gone or the fight about it has come down to a duel. */
 	static constexpr double BetterS = 4.0, HeldS = 12.0, Better = 1.5;
 	/** The same with a fighter squadron followed: its aircraft are strewn wide, each with a fight of its own, and he looks
 	 * for one pilot's fight, not a tour of them. */
@@ -48,6 +55,10 @@ public:
 	/** How much of the picture what is held may fill, across and up; and how large an aircraft may be in it, in pixels of
 	 * a picture 1920 across (it never stands nearer than that, nor farther off than the old framing). */
 	static constexpr double Fill = 0.72, MostPixels = 130.0;
+	/** So many of those held, by how near they are to its middle, fit the picture; the rest may be left at its edge or
+	 * outside it. Fewer homeward, their bombs gone: the wounded fall behind there, and the picture drew out after them
+	 * until all of them were specks (24 December 2026, the Mac over Bremen: seven bombers, two or three of them trailing). */
+	static constexpr double Fits = 0.75, FitsHomeward = 0.6;
 
 	struct Told
 	{
@@ -58,7 +69,7 @@ public:
 		/** The way the strategy camera looks, degrees as the scene has them turned to the show's: clockwise from north, and
 		 * up. */
 		double Heading = 0.0, Pitch = -12.0;
-		bool bCut = false;       // the strategy camera starts afresh
+		bool bCut = false;       // the strategy camera starts afresh (the battle's start, or a shot of the game's own is over)
 	};
 	struct Aim
 	{

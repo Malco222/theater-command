@@ -310,6 +310,7 @@ private:
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingClutter;
 	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingThings;
 	int32 LeavesStill = 0;
+	bool bLeavesTicker = false;
 	/** The sun's shafts through the crowns, the hedges and the smoke when it stands low (under 25 degrees) before the
 	 * lens ("-TheaterLandSunShafts", or "=bloom", 0.2; or "-TheaterLandEpic"). */
 	bool bSunShafts = false;
@@ -1285,6 +1286,8 @@ private:
 	void LightTheBattle();
 	/** The day's cumulus or deck, the air battle's own (AirSky), laid once over the field; DrawSky turns them to the eye. */
 	void LaySky();
+	/** The film sky in place of its puffs (the trial "filmsky"); false when it cannot be hung. */
+	bool LayFilmSky();
 	void DrawSky();
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */

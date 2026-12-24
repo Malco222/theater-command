@@ -9828,6 +9828,8 @@ namespace LandField
 			// (an east house built under the snow lying, its roof's blanket its own; the bocage's left to the snow's tint)
 			LandHouse::Spec Hs = HouseModels[K];
 			if (Hs.Kind >= 7 && SnowLay) Hs.Snow = SnowIs;
+			// (over risen ground a shelled house's fallen stones reach down as far as its plinth does, or their rim hung clear)
+			if (bRolling) Hs.HeapBelow = std::max(Hs.HeapBelow, Hs.Below);
 			LandHouse::Build(Hs, L);
 			M.Near = std::move(L.Near);
 			M.Mid = std::move(L.Mid);

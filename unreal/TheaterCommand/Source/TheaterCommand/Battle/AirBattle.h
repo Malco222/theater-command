@@ -1601,6 +1601,15 @@ private:
 	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyShipFilm", AirBattleShipFilm.cpp) The attacks on ships, filmed: the row read as the battle
+	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim; what the clock says while it is on;
+	 * the torpedoes' tracks on the sea; and the side of a ship a torpedo struck her on (+1 or -1 as AAirStage::Hit's Side;
+	 * 0: not known, or another strike, or the row off). */
+	void ShipFilmRead();
+	void ShipLook(double Real, bool bRunning);
+	const char* ShipFilmTag() const;
+	void ShipTracks();
+	double ShipStruckSide(int32 Ship, const FString& Strike) const;
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it

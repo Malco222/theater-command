@@ -61,6 +61,7 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		// (with their bombs still to drop they are what the battle is about; homeward and left alone, less than a good fight)
 		const bool bLaden = Laden * 2 > static_cast<int>(In.size());
 		F.Worth = (bLaden || AtIt > 0 ? 0.5 : 0.3) * std::min(Most, 12) + 2.0 * std::min(AtIt, 8) + (bLaden ? 6.0 : 0.0) + (Middle->Side == Now.MySide ? 2.0 : 0.0);
+		if (Middle->Side == Now.MySide) F.Worth = std::max(F.Worth, Homeward);
 		Offer(F);
 	}
 	if (Now.Only >= 0 && Top.Group >= 0) return Top;
@@ -69,9 +70,12 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 	{
 		if (Now.Only >= 0 ? A->Group != Now.Only : !A->bFighter) continue;
 		double Company = 0.0;
+		int About = 1;
 		for (const AirShow::PlaneOut* B : Up)
 		{
-			if (B != A && Far2(*A, *B) <= KnotM * KnotM) Company += B->Side != A->Side ? 1.6 : 1.0;
+			if (B == A || Far2(*A, *B) > KnotM * KnotM) continue;
+			Company += B->Side != A->Side ? 1.6 : 1.0;
+			++About;
 		}
 		Find F;
 		F.Group = A->Group;
@@ -79,6 +83,8 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		F.At = A->At;
 		F.Reach = KnotM;
 		F.Worth = 1.0 + std::min(Company, 10.0) + (A->Side == Now.MySide ? 0.5 : 0.0) + (A->bFiring ? 1.0 : 0.0);
+		// (a duel's worth kept in the order of its company, so that with nothing else up the best of them is still held)
+		if (About < FightLeast && Now.Only < 0) F.Worth = Duel * F.Worth / (F.Worth + 1.0);
 		Offer(F);
 	}
 	return Top;
@@ -105,8 +111,10 @@ double AirHold::Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told&
 		const Vec D = A->At - Mid;
 		Asked.push_back(std::max((std::fabs(D.Dot(R)) + 0.5 * Span) / Half, (std::fabs(D.Dot(U)) + 0.2 * Span) / High) - D.Dot(F));
 	}
-	// (nine in ten of them: one straggler does not push the whole formation away)
-	const size_t Nth = (Asked.size() - 1) * 9 / 10;
+	// (most of them, not all: stragglers do not push the whole formation away)
+	const auto Gone = std::count_if(In.begin(), In.end(), [](const AirShow::PlaneOut* A) { return A->bBombsGone; });
+	const double Share = static_cast<size_t>(Gone) * 2 >= In.size() ? FitsHomeward : Fits;
+	const size_t Nth = static_cast<size_t>(static_cast<double>(Asked.size() - 1) * Share);
 	std::nth_element(Asked.begin(), Asked.begin() + static_cast<std::ptrdiff_t>(Nth), Asked.end());
 	const double Old = AirDesk::Overview::TypeAwayOf(Span);
 	return std::clamp(Asked[Nth], std::min(Old, Span * 1920.0 / (MostPixels * 2.0 * std::tan(27.5 * Pi / 180.0))), Old);
@@ -132,10 +140,13 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 		HeldFor += std::max(Now.Real, 0.0);
 		BetterFor = Top.Worth > Here.Worth * Better ? BetterFor + std::max(Now.Real, 0.0) : 0.0;
 		const bool bOwn = Now.Only >= 0;
-		bGo = BetterFor >= (bOwn ? OwnBetterS : BetterS) && HeldFor >= (bOwn ? OwnHeldS : HeldS) && Now.QuietFor >= QuietS;
+		const bool bThin = !bOwn && Held.Plane >= 0 && Here.Worth <= Duel;
+		bGo = BetterFor >= (bOwn ? OwnBetterS : BetterS) && HeldFor >= (bOwn ? OwnHeldS : bThin ? BetterS : HeldS) && Now.QuietFor >= QuietS;
 	}
 	Out = Aim();
-	if (bGo || Now.bCut)
+	// (a shot of the game's own is over: back to the formation it held, unless something else is much better)
+	const bool bBack = Now.bCut && !bGo && Held.Plane < 0 && Top.Worth <= Here.Worth * Better;
+	if ((bGo || Now.bCut) && !bBack)
 	{
 		const bool bOther = Top.Group != Held.Group || Top.Plane != Held.Plane;
 		Held = Top;

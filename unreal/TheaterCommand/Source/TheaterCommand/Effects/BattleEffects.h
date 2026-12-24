@@ -360,6 +360,8 @@ public:
 	 * together with SetSoftContact, which hangs a material of its own on the mesh. "-TheaterFilmGain=" is how brightly the
 	 * flames burn, for review pictures. */
 	bool SetFilm(bool bOn);
+	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
+	bool IsFilmed() const { return bFilmInk; }
 	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
 	 * fire in air and land battles?"). Land: a burning vehicle, wreck or house carries flames that roll over into their own
 	 * black smoke, out of a sheet of 64 pictures of a simulated fuel fire (M_LandFire). Air: an aircraft's fire is one torn
@@ -497,6 +499,9 @@ private:
 	// asked of the kit meanwhile, held in order for TickEnd)
 	UE::Tasks::TTask<int32> Drawing;
 	bool bDrawing = false;
+	// (the speed log's gauge: how long the kit's Draw took on its worker, written there before its task ends and read
+	// once it has ended; 0 while the speed log is not being written)
+	uint64 DrawCycles = 0;
 	double DrawNow = 0.0, DrawDay = 1.0;
 	FVector DrawEye = FVector::ZeroVector;
 	TArray<TUniqueFunction<void()>> Held;

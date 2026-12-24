@@ -112,7 +112,11 @@ describe('the question: can one order send them all there', () => {
     TC.load(START);
     expect(together([a.id], a.reg)).toMatchObject({ ok: false, line: 'They are there already.' });
     expect(together([], a.reg)).toMatchObject({ ok: false, line: 'None of the armies in hand takes an order this month.' });
-    // East Prussia lies beyond Poland: no friendly road leads there from the Rhine.
+    // East Prussia lies beyond Poland: no friendly road leads there from the Rhine. (Since the campaign playtest of 24
+    // December 2026, find 11, his ships are the way there on the same order; without a ship the refusal is what it was.)
+    expect(together([a.id, b.id], place(g, 'Konigsberg'))).toMatchObject({ ok: true, now: false, line: '' });
+    g.nations.GER.sealift = 0;
+    TC.load(saveGame(g));
     const none = together([a.id, b.id], place(g, 'Konigsberg'));
     expect(none.ok).toBe(false);
     expect(none.line).toBe(planMarch(g, a, place(g, 'Konigsberg')).line);
@@ -209,7 +213,10 @@ describe('the order: one right-click, and they all march', () => {
     const g = game();
     const { a, east } = hand(g);
     const to = place(g, 'Konigsberg');
-    TC.load(START);
+    // (Without ships: with them the army on the Rhine goes too, by the Baltic, since find 11 of the campaign playtest of
+    // 24 December 2026: march-by-sea-r2.)
+    g.nations.GER.sealift = 0;
+    TC.load(saveGame(g));
     const r = TC.move([a.id, east.id], to) as Moved;
     expect(r.moved.map((m) => m.id)).toEqual([east.id]);
     expect(r.note).toBe(`One army has marched to Konigsberg. V Corps has stayed where it stood: ${planMarch(g, a, to).line}`);

@@ -535,15 +535,19 @@ describe('the cabinet wants a head', () => {
     expect(untilAsked(g, st, 12)).toBe(false);
     const gen = loser(g, 1);
     expect(untilAsked(g, st, 12)).toBe(false);
-    // The month a directive is failed, one defeat is cause enough.
+    // The month a directive is failed, one defeat is cause enough; one a year old is not (the Pacific playtest of 24
+    // December 2026, find J48: a head wanted in August 1942 over September 1939), so this is a defeat of the month.
     let asked = false;
     for (let k = 0; k < 24 && !asked; k++) {
       g.turn++;
+      if (k >= 12) gen.rec.lost = lostAt(g, 1);
+      else expect(g.turn - gen.rec.lost![0].t).toBeGreaterThanOrEqual(GOV.head.recent);
       st.blame = g.turn;
       st.next = g.turn + 99;
       st.headNext = 0;
       govMonth(g, 'GER');
       asked = !!st.head;
+      if (k < 12) expect(asked).toBe(false);
     }
     expect(asked).toBe(true);
     expect(st.head!.general).toBe(gen.id);

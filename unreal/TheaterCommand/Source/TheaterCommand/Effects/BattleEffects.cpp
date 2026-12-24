@@ -1261,12 +1261,18 @@ FBattleJolt FBattleEffects::TickBegin(double Now, const FVector& Eye, const FRot
 		DrawDay = Day;
 		DrawFrame = LeanFrame();
 		bDrawing = true;
-		Drawing = UE::Tasks::Launch(TEXT("Battle effects: the kit's Draw"), [this, Now, Sight, Frame = DrawFrame, bFilm = bFilmInk || bFilmFires]()
+		DrawCycles = 0;
+		Drawing = UE::Tasks::Launch(TEXT("Battle effects: the kit's Draw"), [this, Now, Sight, Frame = DrawFrame, bFilm = bFilmInk || bFilmFires, bTimed = TheaterSpeed::IsLogging()]()
 		{
+			const uint64 Began = bTimed ? FPlatformTime::Cycles64() : 0;
 			const int32 Drawn = static_cast<int32>(Core.Draw(Now, Sight));
 			if (Frame.IsValid())
 			{
 				FillFrame(*Frame, Drawn, bFilm);
+			}
+			if (bTimed)
+			{
+				DrawCycles = FPlatformTime::Cycles64() - Began; // (read at TickEnd, after this task has ended)
 			}
 			return Drawn;
 		});
@@ -1280,16 +1286,34 @@ void FBattleEffects::TickEnd()
 	{
 		return;
 	}
-	const int32 Drawn = Drawing.GetResult(); // (waits for the worker, if it is still at it)
+	// (the speed thread, 24 December 2026: this end is the game thread's largest named job in a land fight at the player's
+	// own pace, 1.7 to 2.6 ms a frame and at worst 24, and the speed log could not say of what. Its three parts are
+	// timed apart, and the worker's own time for the kit's Draw beside them: where the wait is most of it, the worker
+	// was slow or late; where the sending is, tc.Speed.LeanPuffs is the mend. Only measured: nothing is done otherwise.)
+	int32 Drawn = 0;
+	{
+		THEATER_SPEED_SCOPE(EffectsWait);
+		Drawn = Drawing.GetResult(); // (waits for the worker, if it is still at it)
+	}
 	Drawing = UE::Tasks::TTask<int32>();
 	bDrawing = false;
+	if (DrawCycles != 0)
+	{
+		static const int32 KitSlot = TheaterSpeed::SlotFor(TEXT("EffectsKitOnWorker"));
+		TheaterSpeed::AddTime(KitSlot, DrawCycles);
+		DrawCycles = 0;
+	}
 	const FPuffFrameRef Frame = MoveTemp(DrawFrame);
 	DrawFrame.Reset();
-	Lay(DrawNow, DrawEye, Drawn, DrawDay, Frame);
+	{
+		THEATER_SPEED_SCOPE(EffectsSend);
+		Lay(DrawNow, DrawEye, Drawn, DrawDay, Frame);
+	}
 	// (what the scene asked of the kit while it drew, in the order asked: each stamped as it was asked, with this
 	// frame's time, so it is first seen at the next frame, as a call made after a Tick is)
 	TArray<TUniqueFunction<void()>> Asked = MoveTemp(Held);
 	Held.Reset();
+	THEATER_SPEED_SCOPE(EffectsAsked);
 	for (TUniqueFunction<void()>& Work : Asked)
 	{
 		Work();
