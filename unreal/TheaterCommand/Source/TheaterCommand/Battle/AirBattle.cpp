@@ -17,6 +17,7 @@
 #include "Battle/AirScrew.h"
 #include "Battle/AirSheen.h"
 #include "Battle/AirLooks.h"
+#include "Battle/AirNearest.h"
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/AirTurret.h"
@@ -5215,9 +5216,11 @@ void AAirBattle::B17FineRead()
 	}
 	AirShow::SetFineB17(State->B17FineOn == 1);
 	bB17FineHeldSaid = false;
+	bNearRoomSaid = false;
+	NearKeys.clear();
 	if (State->B17FineOn == 1)
 	{
-		UE_LOG(LogTheater, Display, TEXT("Air battle: finer B-17: on (the Battle rules card's Finer B-17, or -TheaterAirB17Fine); at most %d of her close-up shapes made in a battle (-TheaterAirB17FineNear=N)."),
+		UE_LOG(LogTheater, Display, TEXT("Air battle: finer B-17: on (the Battle rules card's Finer B-17, or -TheaterAirB17Fine); at most %d of her close-up shapes made in a battle, or with the row flyB17New drawn at once (-TheaterAirB17FineNear=N)."),
 			B17FineNearMost());
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
@@ -5464,8 +5467,13 @@ int32 AAirBattle::B17FineNearMost()
 	return Most;
 }
 
-bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made)
+bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made, int32 Key)
 {
+	// (those that share their type's meshes: the nearest of them, NearRoomFor; the counts below are of near shapes made and kept)
+	if ((Made.bFine || Made.bPlanesFine) && NearShared(Made))
+	{
+		return std::binary_search(NearKeys.begin(), NearKeys.end(), Key);
+	}
 	// (the finer bombers and attack aircraft, row flyPlanesFine: counted apart, PlanesFineNearRoom)
 	if (Made.bPlanesFine && !Made.bNearMade)
 	{
@@ -5568,8 +5576,7 @@ bool AAirBattle::PlanesFineNearRoom(const FPlaneMade& Made)
 	{
 		Kept += Each.Value.bPlanesFine && Each.Value.bNearMade ? 1 : 0;
 	}
-	// (painted ones share their type's meshes, as the new B-17s do hers: as many of them)
-	if (Kept < (SkinWorn(Made.Shape) ? FMath::Max(HullNearMost(), PlanesFineNearMost()) : PlanesFineNearMost()))
+	if (Kept < PlanesFineNearMost()) // (painted ones share their type's meshes: NearRoomFor's)
 	{
 		return true;
 	}
@@ -8888,6 +8895,7 @@ void AAirBattle::Draw(double Real)
 	}
 	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
+	NearRoomFor(Drawn, EyeAt);
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
 		Seen.Add(P.Key);
@@ -8975,12 +8983,15 @@ void AAirBattle::Draw(double Real)
 		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
 			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
-		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest; the
-		// ridden one never: B17FineNearRoom, the rule "b17Fine")
-		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || Away < (Lit->bNear ? 450.0 : 300.0) || (Lit->bNear && Lit->bBay && P.Bay > 0.0))
-			&& (bRidden || B17FineNearRoom(*Lit));
+		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest, and a new
+		// one while so many are nearer; the ridden one never: B17FineNearRoom, the rule "b17Fine")
+		const bool bNearAsked = Lit && Lit->bTwoShapes && (bRidden || (AirNearest::Wanted(Lit->bNear, Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)));
 		// (the row "flyTornOff": one that has lost a wing or her tail stays on her own torn shape, or it would grow back far off)
 		const bool bNearShape = bNearAsked || (Lit && Lit->bTwoShapes && HullTorn(*Lit, P));
+		if (Lit && Lit->bFine && !bNearShape)
+		{
+			HullAhead(*Lit, P, Away);
+		}
 		// (the row "flyPropSpin", or "flyPropBlur": one with an engine stopped and feathered stays on its own mesh, where its
 		// still blades are)
 		const bool bFeatheredFar = (S.PropSpinOn == 1 || S.PropBlurOn == 1) && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();

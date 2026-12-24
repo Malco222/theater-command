@@ -3965,3 +3965,27 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_hull_test K11 now asks 98.5 in a hundred of every marking on its own side (it was 93; the least is 99.0), and
    the new B-17's star has no point of a wrong coat.
    Look for: a Wellington's number and roundel from the side, close: whole, with no fine slanting lines through them.
+136. **The nearest bombers are the detailed ones, and their letters are there first** (release 2, 24 December 2026; inside the rows
+   "flyB17New" and "flyPlaneSkins": no new row, no asset). Two faults, both read from the Mac's night of 24 December.
+   A battle kept 24 close-up shapes of the B-17, a bound from when each had one of her own, 31 to 37 MB. It went to the first 24
+   to come near and to no other: in 10 of the night's 18 raids it was used up, two seconds into the flyover in a raid of 48, and
+   the other half of the box stayed on the plain far shape however near the eye came, unless it rode one. The new B-17 and every
+   painted type of the finer eight draw their type's own meshes, so the bound is now on how many are near at once (24, as many
+   as were ever drawn before) and goes to the nearest: `Battle/AirNearest.h`, `NearRoomFor` before each frame's aircraft. Another
+   takes a place only where she is nearer than 0.85 of its distance, so two as far as each other never change places. At most
+   six have theirs hung in one frame (all 24 in one took 19 ms). A type with its rows off, or whose meshes could not be made,
+   keeps the old count.
+   What each B-17 wears of her own (item 120's letters, number and panels) was asked for once she was near, 100 to 150 ms on a
+   thread, so a cut to her showed her bare for half a second. `HullAhead` now asks for every bomber of the raid while she is
+   still far off, one at a time and only while none near is waiting, once the opening's own painting is done (the country's and
+   the take-off field's): some 7 s for a raid of 48. At most 64, about 1.8 MB each. The log says when all are laid.
+   Tests: air_nearest_test, new (33 checks): the eye flown along a box of 48 meets no plain bomber within 90 m (by the old
+   count, 2,869 pictures of one). Not built by Unreal yet, not on the Mac.
+   Look for: in a raid of 48, the bombers beside the one you ride all with guns, glass and rivets, also after many presses of
+   AIRCRAFT >; a cut to a B-17 with her letters on her from its first frame. "-TheaterAirB17FineNear=48" doubles the room, if
+   the Mac has the time to spare; the frames after a cut into the box are the ones to time.
+137. **The Wildcat's number stands clear of her star** (release 2, 24 December 2026; two model files' lists of marks, nothing else).
+   It stood ahead of the star, 23 cm into its white bar. It is now behind it, on the rear fuselage, tilted as the skin is there.
+   The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
+   none is nearer its star, cross or roundel than 4 cm.
+   Tests: air_looks_test L4c. Look for: a whole white number between the Wildcat's star and her tail, both sides.

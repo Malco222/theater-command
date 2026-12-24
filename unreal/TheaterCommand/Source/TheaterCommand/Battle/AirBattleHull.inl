@@ -34,6 +34,8 @@ namespace AirParts
 	 * keep pace with HullOwnEvery. All two dozen of a box asked in one frame filled the pool, and the draw thread's own jobs
 	 * waited behind them, four frames of 0.12 s (raid logs of 23 and 24 December 2026). */
 	static constexpr int32 HullOwnAtOnce = 2;
+	/** The most laid before their bombers come near: some 1.8 MB each once laid. */
+	static constexpr int32 HullOwnAheadMost = 64;
 
 	/** Her near shape, where Shape is one of hers as her file has it (its points in the engine's units, never sized). */
 	static const FShape* HullShapeOf(const FString& Shape)
@@ -143,6 +145,8 @@ void AAirBattle::B17NewRead()
 	HullOwns.Reset();
 	HullOwnWants.Reset();
 	HullOwnFrom = 0;
+	HullOwnsAhead = 0;
+	bHullOwnsSaid = false;
 	HullDirts.Reset();
 	HullTornMeshes.Reset();
 	HullSootMeshes.Reset();
@@ -245,6 +249,48 @@ int32 AAirBattle::HullNearMost()
 		return FMath::Clamp(Asked, 0, 1000);
 	}();
 	return Most;
+}
+
+bool AAirBattle::NearShared(const FPlaneMade& Made) const
+{
+	if (Made.bNearMade)
+	{
+		return Made.bHull; // (one whose meshes could not be made has a near shape of her own, and keeps it)
+	}
+	if (Made.bFine)
+	{
+		return State && State->B17NewOn == 1 && HullMeshes.Num() > 0 && AirParts::HullShapeOf(Made.Shape) != nullptr;
+	}
+	return Made.bPlanesFine && SkinWorn(Made.Shape);
+}
+
+void AAirBattle::NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt)
+{
+	NearKeys.clear();
+	std::vector<AirNearest::Ask> B17s, Others;
+	for (const AirShow::PlaneOut& P : Drawn)
+	{
+		const FPlaneMade* Made = P.bShown ? PlaneMade.Find(P.Key) : nullptr;
+		if (!Made || !Made->bTwoShapes || !(Made->bFine || Made->bPlanesFine))
+		{
+			continue;
+		}
+		const double Away = FVector::Dist(World(P.At.X, P.At.Y, P.At.Z), EyeAt) / UnitsPerMetre;
+		if (AirNearest::Wanted(Made->bNear, Made->bBay && P.Bay > 0.0, Away) && NearShared(*Made))
+		{
+			(Made->bFine ? B17s : Others).push_back(AirNearest::Ask{ P.Key, Away, Made->bNear, Made->bNearMade });
+		}
+	}
+	const int32 MostB17s = B17FineNearMost(), MostOthers = FMath::Max(HullNearMost(), PlanesFineNearMost());
+	if (!bNearRoomSaid && (static_cast<int32>(B17s.size()) > MostB17s || static_cast<int32>(Others.size()) > MostOthers))
+	{
+		bNearRoomSaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d B-17s and %d other finer bombers near the eye at once: the nearest %d and %d are drawn close to, the rest on their far shapes until they are among them (-TheaterAirB17FineNear=N)."),
+			static_cast<int32>(B17s.size()), static_cast<int32>(Others.size()), MostB17s, MostOthers);
+	}
+	AirNearest::Take(B17s, MostB17s, NearKeys);
+	AirNearest::Take(Others, MostOthers, NearKeys);
+	std::sort(NearKeys.begin(), NearKeys.end());
 }
 
 void AAirBattle::HullFinish(UMaterialInstanceDynamic& Ink, bool bSkin, const AirHull::FLook& Look) const
@@ -385,17 +431,26 @@ void AAirBattle::HullOwnBegin()
 	{
 		Laying += Pair.Value->Done.IsReady() ? 0 : 1;
 	}
-	for (; Laying < AirParts::HullOwnAtOnce && HullOwnWants.Num() > 0; ++Laying)
+	if (!bHullOwnsSaid && HullOwnsAhead > 0 && Laying == 0 && HullOwnWants.Num() == 0)
+	{
+		bHullOwnsSaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: new B-17: what each bomber of the raid wears of her own is laid: %d of them, %d before they came near."), HullOwns.Num(), HullOwnsAhead);
+	}
+	for (; HullOwnWants.Num() > 0; ++Laying)
 	{
 		int32 Key = -1;
 		FHullWant Want;
 		for (const TPair<int32, FHullWant>& Pair : HullOwnWants)
 		{
-			if (Key < 0 || Pair.Value.Away < Want.Away)
+			if (Key < 0 || AirNearest::Before(Pair.Value.bAhead, Pair.Value.Away, Want.bAhead, Want.Away))
 			{
 				Key = Pair.Key;
 				Want = Pair.Value;
 			}
+		}
+		if (!AirNearest::MayBegin(Want.bAhead, Laying, AirParts::HullOwnAtOnce))
+		{
+			break;
 		}
 		HullOwnWants.Remove(Key);
 		FString Why;
@@ -406,8 +461,24 @@ void AAirBattle::HullOwnBegin()
 		}
 		const auto Flown = State->Show.Groups().find(Want.Group); // (one named for a group of the war wears its marks)
 		HullOwns.Add(Key, AirHull::LayOwn(Pack, AirHullOwn::Of(Want.Group, Key - FMath::Max(0, State->Show.FirstKey(Want.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), Key), Want.Under, UnitsPerMetre, State->TornOffOn == 1));
+		HullOwnsAhead += Want.bAhead ? 1 : 0;
 	}
-	HullOwnWants.Reset(); // (those still near ask again as this frame draws them)
+	HullOwnWants.Reset(); // (those still without ask again as this frame draws them)
+}
+
+void AAirBattle::HullAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away)
+{
+	// (after the opening: the country and the take-off's field are being painted on the same threads. One that is going down
+	// is let be: if she is near she asks for herself)
+	if (!State || State->B17NewOn != 1 || State->bWarming || LandPainting.IsValid() || HomePainting.IsValid() || HullMeshes.Num() == 0
+		|| HullOwnsAhead >= AirParts::HullOwnAheadMost || P.bFalling || P.bOnGround || HullOwns.Contains(P.Key))
+	{
+		return;
+	}
+	if (const AirParts::FShape* Near = AirParts::HullShapeOf(Made.Shape))
+	{
+		HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away, true });
+	}
 }
 
 void AAirBattle::HullTick()
@@ -601,7 +672,7 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 		}
 		else
 		{
-			HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away });
+			HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away, false });
 		}
 	}
 	// (the soot behind each engine that is dead: AirShow's own count of how far it has come)
