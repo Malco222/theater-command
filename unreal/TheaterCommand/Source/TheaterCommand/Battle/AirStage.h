@@ -152,6 +152,14 @@ public:
 	 * scene, Pearl Harbor and Midway: none.
 	 */
 	void SetFlags(bool bOn);
+	/**
+	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
+	 * "flyGroundFire"; AIR-SCENE.md item 152). On: her whole length burns, along her deck and out of her sides, under one
+	 * wall of black smoke that grows from the first moment, with her fuel and her bombs going up along her as it takes
+	 * hold, and leaves a finer ship's deck burnt. Off, or never called, as by the fleet action: five fires on her deck and
+	 * a grown column over them, as ever.
+	 */
+	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -347,6 +355,7 @@ private:
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -483,6 +492,13 @@ private:
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
+	bool bWholeFires = false; // (SetWholeFires)
+	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
+	 * bow it lies, a share of half her length, her own. */
+	void BurnWhole(FShip& Ship, double Now);
+	static double WholeShift(int32 Id);
+	/** (Advance.) What goes off along a ship as her fire reaches it. */
+	void Explosions(FShip& Ship, double Now);
 	/** The columns of water by strike a scene named (SetColumnRows): none, the table's and the kit's own, as ever. */
 	TMap<FString, FString> ColumnRows;
 	/** The oil columns burning, by ship: how much each matters (StageParts::OilRank). */

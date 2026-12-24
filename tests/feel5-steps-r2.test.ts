@@ -39,7 +39,7 @@ function press(page: Page, words: string): string {
 describe('the fifth round\'s picture steps say what the rules give', () => {
   it('starts its three scenes as written', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual(['load\tfeel3-sov-dec1941.save.json', 'load\tfeel5-ita-mar1941.save.json', 'start\tGRE 1939-09 seed 1']);
-    expect(orders).toHaveLength(25);
+    expect(orders).toHaveLength(26);
     expect(SHIP).toContain('staffspendsrule');
   });
 
@@ -88,6 +88,8 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     const army = rome.units.filter((c: Corps) => c.nat === 'ITA' && !c.dead);
     expect(army.map((c) => c.name)).toContain('XIII Corps');
     expect(army).toHaveLength(2);
+    // (Quick building, ON since 24 December 2026: the BUILD door opens on UNITS, and the towns stand under CITIES)
+    expect(orders.slice(orders.indexOf('key\t1'), orders.indexOf('key\t1') + 2)).toEqual(['key\t1', 'press\tCITIES']);
     const board = TC().homeFront();
     expect(board.towns.slice(0, 2).map((t: { town: string; best: { label: string; cost: number } }) => [t.town, t.best.label, t.best.cost])).toEqual([['Rome', 'Market hall', 720], ['Milan', 'Market hall', 720]]);
     says(`"${TC().move(army.map((c) => c.id), g.byName.Tripoli.id).note}"`);
@@ -115,8 +117,8 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     expect(p.title).toBe('YOUR GOODS FOR SALE');
     says(`"${p.headline}"`); says(`"${rows[0].title}"`); for (const l of rows[0].lines) says(`"${l}"`);
     says(`"${rows[rows.length - 2].title}" and "${rows[rows.length - 1].title}"`);
-    says(`"${press(p, 'SELL FOR 58 A MONTH')}"`);
-    expect(goods().headline).toBe('Your goods are sold for 58 a month');
+    says(`"${press(p, 'SELL FOR 257 A MONTH')}"`);
+    expect(goods().headline).toBe('Your goods are sold for 257 a month');
     says(`"${goods().headline}"`);
     says(goods().note.slice(0, goods().note.indexOf('. ') + 1));
     expect(todo()).not.toContain(row.t);

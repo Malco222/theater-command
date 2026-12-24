@@ -277,6 +277,7 @@ namespace LandScape
 				}
 				return Z;
 			}
+			double FarHills() const override { return bKhalkha ? 0.0 : 18.0; } // (the Khalkha has its bluffs)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.2 : 2.6) + 1.6 * U; }
 			double LaneGreen() const override { return 0.25; }

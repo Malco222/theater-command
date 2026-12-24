@@ -27,6 +27,7 @@ function start(human: string): void {
 const SELL = /^.+ is selling .+ for a year\. Click the brass letter over .+ to make your offer this month\.$/;
 const HALF = /^Your patience with .+ is half gone: .+ go(es)? to your enemies\.$/;
 const LOST = /^Germany has lost patience with .+: .+ go(es)? to its enemies\.$/;
+const OLD = /^.+ has bought .+ from the old stocks of .+, to arrive in .+\. (Your army on its border did not go unnoticed|It is arming against you with what it can get)\.$/;
 const WATCH = /^.+ mans its frontier: a watch is kept on every road in\.$/;
 /** The month's own lines of one kind, as the war keeps them. */
 const kept = (g: Game, re: RegExp): string[] => g.headlines.filter((h) => h.turn === g.turn && re.test(h.text)).map((h) => h.text);
@@ -46,6 +47,12 @@ describe('a flood of one-line news is one line', () => {
     const home = e.month!.home.filter((x) => /selling/.test(x.text));
     expect(home.length).toBe(1);
     expect(home[0].tip.split(':')[1].split(/, | and /).length).toBe(sales.length);
+    // (With Quick building's money at home, three small countries buy old fighters in the same month: one line too, so
+    // that the season's sales keep their place on the card.)
+    const armed = game().headlines.filter((h) => h.nat === 'GER' && OLD.test(h.text)); // (bought in the month that closed)
+    expect(armed.length).toBeGreaterThanOrEqual(3);
+    expect(e.headlines.filter((h) => OLD.test(h.text))).toEqual([]);
+    expect(e.headlines.filter((h) => /old arms abroad/.test(h.text)).map((h) => h.text)).toEqual([expect.stringMatching(/^[A-Z][a-z-]+ neutral countries have bought old arms abroad, because your armies stand on their borders: .+ and .+\.$/)]);
 
     TC().endMonth();
     // Every seller that feeds an enemy comes to the half of Germany's patience in one month.

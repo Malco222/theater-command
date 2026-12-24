@@ -78,7 +78,7 @@ namespace OptionShelves
 			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
 			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },
 			// ---- ARMIES
-			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
+			{ TEXT("nicknames"), TEXT("armies") }, { TEXT("breakuprule"), TEXT("armies") }, { TEXT("teamsrule"), TEXT("armies") }, { TEXT("quickbuildrule"), TEXT("armies") }, { TEXT("rearguardrule"), TEXT("armies") },
 			{ TEXT("rearbridgesrule"), TEXT("armies") }, { TEXT("heldlinerule"), TEXT("armies") }, { TEXT("armisticearmyrule"), TEXT("armies") }, { TEXT("wornoutrule"), TEXT("armies") },
 			{ TEXT("hospitalsrule"), TEXT("armies") }, { TEXT("vetcadresrule"), TEXT("armies") }, { TEXT("rushrule"), TEXT("armies") }, { TEXT("refillrule"), TEXT("armies") },
 			{ TEXT("retrainrule"), TEXT("armies") }, { TEXT("owncorpsrule"), TEXT("armies") }, { TEXT("traitsrule"), TEXT("armies") }, { TEXT("habitsrule"), TEXT("armies") },
@@ -110,7 +110,7 @@ namespace OptionShelves
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
-			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") },
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") },
 		};
 		OutCount = UE_ARRAY_COUNT(List);
 		return List;

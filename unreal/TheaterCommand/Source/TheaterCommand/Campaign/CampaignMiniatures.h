@@ -220,6 +220,12 @@ struct FMiniatureMesh
 	/** The field gun a nation's artillery is known by, and what its motorised troops ride in: names for Vehicle(). */
 	static FString MainGunOf(const FString& Tag);
 	static FString MainCarrierOf(const FString& Tag);
+	/**
+	 * (Release 2, Quick building) The weapon a nation's gun crews serve in the campaign's year, as the land battle gives
+	 * it to them (LandTeamGun::FileFor; the rules' atGunOf): its file in Content/Models/Battle ("HmgMG34"). Kind: "mg" its
+	 * heavy machine gun, "mor" its mortar, "at" its anti-tank gun.
+	 */
+	static FString CrewGunOf(const FString& Tag, const FString& Kind);
 
 	/**
 	 * A nation's infantryman, 1.75 m tall when Metre is a real metre: his helmet, uniform, boots, kit and rifle

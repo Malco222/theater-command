@@ -265,6 +265,11 @@ public:
 	 * when the scene opens (the battle's second now minus the zone's at), so the column stands grown. A WorldAt above
 	 * the sea (a burning ship's deck) puts the flames there. Calling again with the same Id starts it afresh. */
 	void OilFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind = TEXT("sunk"), double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
+	/** A ship ablaze along her length, with the filmed fire on (SetFilm): WorldAt her middle on the deck that burns, Lies the
+	 * way to her bow and as long as half her length (metres), HalfBeamMetres half that deck's width. Flames along the deck
+	 * and out of her sides, and one wall of smoke off all of it (the oil_fires row Kind's "line"). One fire with OilFire's:
+	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt. */
+	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
 	/** That oil fire goes out: no new flame or smoke, and its column thins away on its own. */
 	void OilStop(int32 Id);
 	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:

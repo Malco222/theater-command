@@ -54,7 +54,7 @@ import { setTeamFire, teamFireOn } from '../../../src/campaign/teamfire';
 import { DEFENCE, allied, atWar, bloc, byLorry, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, storesEnd, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
-import { ARSENAL as arsenalBook, NO_MEN, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
+import { ARSENAL as arsenalBook, NO_MEN, setQuick, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
 import { TECH as TECH_TREE, hasTech, idleSpyTeams, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
@@ -136,6 +136,7 @@ import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from '../../../src/campaign/captured';
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
+import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
@@ -267,7 +268,10 @@ import { bargainRules, heldOf, rowById, rowsOf as bargainRows, sells as sellsNow
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
-import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
+import { quick, quickTurns } from '../../../src/campaign/quickbuild';
+import { BOARD as RAISE_WORDS, FAR, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
+import { busyLines, corpsTurns, lineFree } from '../../../src/campaign/lines';
+import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
   CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
   vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
@@ -1323,6 +1327,8 @@ function drawView(step = false) {
     fleetWhy: fleetWhyOn(s),
     // (Release 2, teams.ts) Whether machine-gun and mortar brigades can be raised in this war (every power's, the computer's too).
     supportTeams: teamsOn(s),
+    // (Release 2, quickbuild.ts) Quick building: units in one to three turns, several at once in a big city, a factory for every country.
+    quickBuild: quick(s),
     // (Release 2, arrivalwaits.ts) Whether a dated arrival formed from corps in the field waits while they are at the front.
     fromWait: fromWaitOn(s),
     // (Release 2, rearguard.ts) Whether the player can order a small corps to hold as a rearguard.
@@ -1488,6 +1494,7 @@ function drawView(step = false) {
     foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
+    twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     captured: capturedOn(s),
     orders: panel(() => (capturedOn(s) ? ordersView(s).map((o) => ({
       from: o.from, name: o.name, at: o.at, place: o.place, general: o.general, until: o.untilLabel, line: o.line, seen: o.seen,
@@ -2071,7 +2078,7 @@ function cityMarks(s: Game, r: { id: number; ctrl: string; owner: string }): { l
 function offerSign(s: Game, key: string, kind?: string): string {
   const [group, item = ''] = key.split(':');
   if (group === 'corps') return item;
-  if (group === 'elite') return eliteOf(s.human ?? '')?.kind ?? 'inf';
+  if (group === 'elite') return kind ?? eliteOf(s.human ?? '')?.kind ?? 'arm';
   if (group === 'cadre') return kind ?? 'inf';
   if (group === 'para') return 'para';
   if (group === 'air') return item;
@@ -2095,7 +2102,7 @@ function glanceCan(s: Game, id: number, up: boolean) {
   // (only what can be ordered here now, or would be with the money: an order that waits on a year, a technology or a
   // harbour the town has not got stays on the ORDER page, which says why)
   return all.filter((o) => o.at === id && o.key !== 'work:aa' && o.key !== 'work:repair' && (o.why === null || o.poor)).map((o) => ({
-    key: o.key, group: o.group, sign: offerSign(s, o.key, o.kind), star: o.key === 'elite', label: o.label, size: o.size, cost: shown(o.cost), months: o.months,
+    key: o.key, group: o.group, sign: offerSign(s, o.key, o.kind), star: o.group === 'army' && o.key.startsWith('elite'), label: o.label, size: o.size, cost: shown(o.cost), months: o.months,
     why: !up ? 'It is not your month.' : o.poor && shown(o.cost) > purse ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? '',
   }));
 }
@@ -6378,7 +6385,8 @@ function province(id: number) {
         const price = o?.cost ?? spec.cost;
         const here = !!o && o.at === id;
         const need = needsOf(s, kind);
-        const short = r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} it needs` : `${r.name} is too steep for tanks to form up`;
+        // (Release 2, lines.ts, behind the switch 'Quick building': a town whose lines are all at work.)
+        const short = r.fac < need ? `${r.name} has not the ${need === 1 ? '1 factory' : `${need} factories`} it needs` : quick(s) && me && !lineFree(s, me, kind, r) ? `${r.name} is busy with another unit` : `${r.name} is too steep for tanks to form up`;
         const why = !up ? 'It is not your month.'
           : !o ? 'It cannot be ordered now.'
             : o.poor && n ? `Needs ${shown(price).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.`
@@ -6389,7 +6397,7 @@ function province(id: number) {
         const vt = vetCadresOn(s) && me ? vetTerms(s, me, kind, id) : null;
         const vetNo = vetCadresOn(s) && me ? whyNoVet(s, me, kind) : null;
         return {
-          kind, label: spec.label, divs: spec.divs, cost: shown(price), months: spec.months, blurb: spec.blurb,
+          kind, label: spec.label, divs: spec.divs, cost: shown(price), months: (here ? o?.months : undefined) ?? specOf(s, kind)?.months ?? spec.months, blurb: spec.blurb,
           // What the new corps will cost to keep each month once it has arrived (nothing in the scenarios).
           keep: budgeted(s) ? shown(corpsUpkeep(kind, spec.divs, 1)) : 0,
           ok: up && !!o && !o.why && here,
@@ -6415,7 +6423,7 @@ function province(id: number) {
               const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) ? o.why : null;
               return {
                 // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
-                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: own ? spec.months : t?.months ?? spec.months,
+                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: corpsTurns(s, kind, id, own ? specOf(s, kind)?.months ?? spec.months : t?.months ?? spec.months),
                 keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                 // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
                 ok: own ? up && !!o && !o.why && here : up && !!o && !arms && here && !no,
@@ -6430,7 +6438,7 @@ function province(id: number) {
     // Fortifications: the next level, if there is one.
     // (fortCost is null off home ground, save a conquered town that has settled: release 2, buildings.ts.)
     fort: cost !== null ? {
-      level: level + 1, cost: shown(cost), months: PRODUCTION.fort.months,
+      level: level + 1, cost: shown(cost), months: quickTurns(s, 'fort', PRODUCTION.fort.months),
       ok: up && !!n && n.pp >= cost,
       why: !up ? 'It is not your month.' : n && n.pp < cost ? `Needs ${shown(cost).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.` : '',
     } : null,
@@ -6975,7 +6983,10 @@ function forceOrder(key: string) {
 /** Every province's chief town with what the province pays a month and how that ranks (0 to 5), for the map's labels and its wealth view. */
 function townsList() {
   const s = game();
-  return { towns: townsOfMap(s).map((t) => ({ region: t.region, name: t.name, province: t.province, size: t.size, worth: t.worth, rank: t.rank, signs: t.signs })) };
+  // (Release 2, Quick building) How many of a town's factories and slips are at work, in the player's own towns only:
+  // what another country is building is not known. Absent with the switch off.
+  const me = s.human && quick(s) ? s.human : null, busy = me ? busyLines(s, me) : null;
+  return { towns: townsOfMap(s).map((t) => ({ region: t.region, name: t.name, province: t.province, size: t.size, worth: t.worth, rank: t.rank, signs: t.signs, ...(me && busy && s.regions[t.region]?.ctrl === me ? { linesBusy: linesBusy(s, me, t.region, busy) } : {}) })) };
 }
 
 /** Asks every ally's corps in a province that can to march with the player's army there. */
@@ -10165,7 +10176,7 @@ function abroadPage(s: Game): Page | null {
     sections.push({
       heading: 'ARMS FROM ABROAD',
       text: sellers.length
-        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${SURPLUS.months.ftr} months (fighters) or ${SURPLUS.months.arm} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
+        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${surplusMonths(s, 'ftr')} months (fighters) or ${surplusMonths(s, 'arm')} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
         : 'No great power sells from its old stocks now: every one is at war, or stands with your enemies.',
       rows,
     });
@@ -10382,7 +10393,7 @@ interface HomeTown {
   then: HomeBuild[];
 }
 interface HomeRaise { key: string; group: string; label: string; cost: number; months: number; where: string; note: string; ok: boolean; why: string; act: string }
-interface HomeOrder { id: number; what: string; name: string; where: string; due: string; months: number; cost: number; cancel: boolean; act: string; share: number; region: number }
+interface HomeOrder { id: number; what: string; name: string; where: string; due: string; months: number; cost: number; cancel: boolean; act: string; share: number; region: number; /** (Release 2, Quick building) which unit it is, for its picture; nothing for a works. */ unit?: string }
 interface HomeAgain { ok: boolean; when: string; text: string; cost: number; left: string; why: string; act: string }
 interface HomeBoard {
   nation: string; date: string; up: boolean; money: number; net: number;
@@ -10471,6 +10482,9 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * size can be ordered now or is no more than two months of saving away with the men in reserve. Otherwise the biggest
  * smaller size that can be ordered today; failing that, the biggest that six months of saving pays for; failing that,
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
+ * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
+ * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. An arm
+ * that waits on research is offered at a size too, where its own is more than two months of saving away.)
  */
 /** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
 const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
@@ -10478,22 +10492,25 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || o.at < 0) return null;
   const kind = o.key.slice(6) as Kind;
   const own = specDivs(o.size);
-  if (own <= SIZES.least || (!o.poor && !o.why.startsWith(NO_MEN))) return null;
+  const held = !o.poor && !o.why.startsWith(NO_MEN); // (something else than money or men: research, a factory, a free line)
+  if (own <= SIZES.least || (held && !quick(s))) return null;
   const n = s.nations[nat];
   const have = inHand(n.pp);
   const saving = (cost: number): number => { if (n.pp >= cost) return 0; const gain = shown(net()); return gain > 0 ? Math.max(1, Math.ceil((shown(cost) - have) / gain - 1e-9)) : Infinity; };
   const menFor = (d: number): boolean => menLeft(s, nat) >= d - 1e-9;
   const fullIn = saving(o.cost);
-  if (menFor(own) && fullIn <= 2) return null;
-  const sizes: { divs: number; cost: number; months: number; ok: boolean; men: boolean; wait: number }[] = [];
+  const near = menFor(own) && fullIn <= 2;
+  if (near && !quick(s)) return null;
+  const sizes: { divs: number; cost: number; months: number; pays: boolean; men: boolean; wait: number }[] = [];
   for (let d = own - 1; d >= SIZES.least; d--) {
     const t = sizeTerms(s, nat, kind, d);
     if (!t) continue;
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
-    sizes.push({ divs: d, cost, months: t.months, ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
+    sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
-  const pick = sizes.find((x) => x.ok) ?? sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1];
-  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.ok, men: pick.men, fullMen: menFor(own), fullIn } : null;
+  // (With Quick building on, an arm still behind its research stands at the size that is saved up for by then.)
+  const pick = sizes.find((x) => x.pays) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
 
 function homeBoard(s: Game): HomeBoard | null {
@@ -10562,7 +10579,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const book = ordersBookOf(s);
   const orders: HomeOrder[] = me.queue.filter((b) => b.what !== 'civic').slice().sort((a, b) => a.eta - b.eta || a.id - b.id).map((b) => {
     const l = orderLine(s, b, book);
-    return { id: l.id, what: l.what, name: l.words, where: l.where, due: l.due, months: l.months, cost: shown(b.cost), cancel: l.canCancel && up, act: `home:cancel:${l.id}`, share: l.share, region: l.region };
+    return { id: l.id, what: l.what, name: l.words, where: l.where, due: l.due, months: l.months, cost: shown(b.cost), cancel: l.canCancel && up, act: `home:cancel:${l.id}`, share: l.share, region: l.region, ...(quick(s) && b.what !== 'work' ? { unit: unitOfBuild(b) } : {}) };
   });
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => {
@@ -10629,6 +10646,104 @@ function homeBoard(s: Game): HomeBoard | null {
     }
   } catch { staff = null; }
   return { nation: me.name, date: turnToDate(s.turn).label, up, money, net, tiles, counts: { ready, going: goingUp, all: towns.length, waits }, towns, raise, again, orders, staff };
+}
+
+// ---- The BUILD screen (release 2, raiseboard.ts, with Quick building) -----------------------------------------------
+// Brian, 24 December 2026, 13:02Z to 13:07Z: "I'm still confused on how we build vehicles bombers fighters ships beyond
+// just infantry", "I want the player to be able to build what they want based on how they want to attack or defend". One
+// page, handed whole to the 3D game: every unit with its picture's name, price, turns and checklist, what a press does
+// about a need that is missing, the ways to fight, the factory cities with what each of their lines is building. The
+// rules' own offers decide everything (raiseboard.ts); here it is put into the player's money and into words.
+
+/** The BUILD screen with the city picked on it (-1 for none), or null where Quick building is off or the player is out of the war. */
+function raiseScreen(s: Game, sel: number) {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me || !me.alive) return null;
+  const earns = netOnce(s, me.id);
+  const smaller = (o: ReturnType<typeof arsenalOffers>[number]): Smaller | null => {
+    let small: ReturnType<typeof boardSize> = null;
+    try { small = boardSize(s, me.id, o, earns); } catch { small = null; }
+    if (!small) return null;
+    return {
+      divs: small.divs, cost: small.cost, months: small.months, ok: small.ok,
+      why: small.ok ? null : !o.poor && !(o.why ?? '').startsWith(NO_MEN) ? o.why : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
+      note: `Smaller than the usual ${small.own} divisions, which cost ${shown(o.cost).toLocaleString('en-US')}.`,
+    };
+  };
+  const money = inHand(me.pp), gain = (() => { try { return shown(earns()); } catch { return 0; } })();
+  // (How many turns of saving a price is away: 0 where the treasury holds it, -1 where the treasury is not growing.)
+  const saves = (cost: number): number => (shown(cost) <= money ? 0 : gain > 0 ? Math.ceil((shown(cost) - money) / gain - 1e-9) : -1);
+  const b: RaiseBoard | null = quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => { const t = saves(cost); return t < 0 ? FAR : t; }) : null;
+  if (!b) return null;
+  const up = humanUp(s) && !onEve(s), n = (x: number): string => x.toLocaleString('en-US');
+  const saving = (cost: number): string => {
+    const short = Math.max(1, shown(cost) - money);
+    return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money)}, ${n(short)} short`;
+  };
+  const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
+  const units = b.units.map((u) => ({
+    key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
+    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
+    away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
+    save: saves(u.cost),
+    needs: u.needs.map((x) => {
+      const f = x.fix;
+      const price = f && 'cost' in f ? shown(f.cost) : 0;
+      return {
+        k: x.k, ok: x.ok, n: x.n, text: x.k === 'money' ? `${n(shown(u.cost))} in the treasury` : x.text, tail: x.k === 'money' ? (x.ok ? `you have ${n(money)}` : saving(u.cost)) : x.tail,
+        // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
+        fix: f ? f.label : '', terms: f ? (f.do === 'callup' ? `${f.capital} political capital` : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
+        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? 'It is not your month.' : f.why ?? '') : '',
+      };
+    }),
+  }));
+  const forces = me.queue.filter((q) => q.what !== 'civic' && q.what !== 'work').length;
+  return {
+    nation: me.name, date: turnToDate(s.turn).label, up, money, net: gain, road: b.road, orders: forces, picked: sel,
+    groups: RAISE_WORDS.groups, plans: RAISE_WORDS.plans.map((p) => ({ id: p.id, label: p.label, hint: p.hint })), units,
+    cities: b.cities.map((c) => ({ ...c, slots: c.slots.map((x) => ({ ...x, act: x.cancel && up ? `home:cancel:${x.order}` : '' })) })),
+  };
+}
+
+/** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>'. */
+function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
+  const me = s.human;
+  if (!me || !humanUp(s) || onEve(s)) return { ok: false, note: 'It is not your month.' };
+  if (part[1] === 'research') {
+    const why = whyNotOrderResearch(s, part[2]), t = TECH_TREE.techs.find((x) => x.id === part[2]);
+    const ok = !why && orderResearch(s, part[2]);
+    const left = ok ? s.nations[me].tech?.work.find((w) => w.id === part[2])?.of ?? 0 : 0;
+    return { ok, note: ok ? `A team is at work on ${t?.name ?? 'it'}: ready in ${left} turn${left === 1 ? '' : 's'}.` : why ?? 'That cannot be researched now.' };
+  }
+  if (part[1] === 'factory' || part[1] === 'yard') {
+    const at = Number(part[2]), key = `work:${part[1]}`;
+    const why = arsenalOffers(s, at).find((o) => o.key === key)?.why;
+    const b = orderArsenal(s, key, at);
+    return { ok: !!b, note: b ? `${part[1] === 'factory' ? 'A factory is' : 'A shipyard is'} going up in ${townName(s.regions[at])}: ready ${turnToDate(b.eta).label}.` : why ?? 'That cannot be built there now.' };
+  }
+  if (part[1] !== 'order') return { ok: false, note: 'That cannot be ordered now.' };
+  const many = Math.max(1, Math.min(9, Number(part[2]) || 1)), sel = Number(part[3]);
+  const [key, divs] = part.slice(4).join(':').split('@');
+  const done: Build[] = [];
+  let label = '', why = '';
+  for (let k = 0; k < many; k++) {
+    const offer = arsenalOffers(s, sel).find((o) => o.key === key);
+    if (!offer) break;
+    label ||= offer.label;
+    const small = divs !== undefined && key.startsWith('corps:') && offer.at >= 0;
+    const no = small ? whyNoSize(s, me, key.slice(6) as Kind, Number(divs), offer.at) : offer.why;
+    const b = no ? null : small ? orderSizedCorps(s, me, key.slice(6) as Kind, offer.at, Number(divs)) : orderArsenal(s, key, sel);
+    if (!b) { why = no ?? 'That cannot be ordered now.'; break; }
+    if (!small) noteOwnOrder(s, b, key, sel, offer.label);
+    done.push(b);
+  }
+  if (!done.length) return { ok: false, note: why || 'That cannot be ordered now.' };
+  // (Where each is built, the cities named once: "3 ordered: 2 in Berlin, 1 in Essen.")
+  const at = new Map<string, number>();
+  for (const b of done) { const c = s.regions[b.line ?? b.region] ? townName(s.regions[b.line ?? b.region]) : ''; at.set(c, (at.get(c) ?? 0) + 1); }
+  const places = at.size === 1 ? ` in ${[...at.keys()][0]}` : `: ${listNames([...at].map(([c, n]) => `${n} in ${c}`))}`;
+  const last = Math.max(...done.map((b) => b.eta));
+  return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, '') : `${done.length} ordered`}${done.length === 1 ? ' ordered' : ''}${places}. Ready ${turnToDate(last).label}.${done.length < many ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ''}` };
 }
 
 // ---- The staff's building plan, and a board with nothing in reach (release 2; the campaign playtest of 24 December 2026)
@@ -10802,9 +10917,12 @@ function headedBoard(h: HomeBoard, plan: HomeTown | null, far: ReturnType<typeof
 // ---- (end)
 
 /** THE HOME FRONT as a room of the rules' own: the same lists as rows, for a game that draws no board of its own. */
-function homePage(s: Game): (Page & { home: HomeBoard }) | null {
+function homePage(s: Game, region = -1): (Page & { home: HomeBoard & { raising?: NonNullable<ReturnType<typeof raiseScreen>> } }) | null {
   const h = worthBoard(s, homeBoard(s));
   if (!h) return null;
+  // (Release 2, Quick building) The BUILD screen, which the 3D game shows first in this room: the city picked on it is
+  // the region the page is asked for with.
+  const raising = raiseScreen(s, region);
   const far = outOfReach(s, h), plan = far ? null : planRow(s); // (with nothing in reach the sentence over the lists says what to save for)
   const cash = (n: number): string => n.toLocaleString('en-US');
   // (Find 5 of the campaign playtest of 24 December 2026: the towns worth building in, best return first, and the first eight of the rest under a heading of their own.)
@@ -10843,8 +10961,8 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
   }));
   const n = h.counts.ready, worth = small.length || pictureWorth(s).best.length ? can.length : 0;
   return {
-    id: 'home', title: `THE HOME FRONT  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
-    headline: far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
+    id: 'home', title: `${raising ? 'BUILD' : 'THE HOME FRONT'}  ·  ${h.nation.toUpperCase()}  ·  ${h.date.toUpperCase()}`,
+    headline: raising ? `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, ${h.net < 0 ? '−' : '+'}${cash(Math.abs(h.net))} a turn` : far ? far.head : `${h.money >= 0 ? `${cash(h.money)} to spend` : `The treasury is ${cash(-h.money)} overdrawn`}, and ${n === 0 ? 'no town can take a building now' : worth === 1 ? 'one town is worth building in' : worth ? `${worth} towns are worth building in` : `${n === 1 ? 'one town' : `${n} towns`} can take a building, for small gains`}`,
     note: 'Every town of yours, raising forces and everything on order, in one place. BUILD puts up the building your staff would choose for that town; TOWN PLAN shows every choice.',
     top: [{ label: 'TRADE AGREEMENTS', act: 'open:trade', ok: !!tradeLedger(s), tip: 'What the commerce of your towns is traded for.' }],
     sections: [
@@ -10863,7 +10981,7 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
         buttons: [{ label: d.on ? 'TAKE IT BACK' : 'LET MY STAFF RUN IT', act: d.act, ok: true, tip: d.tip }],
       })) }] : []),
     ],
-    home: headedBoard(h, plan, far),
+    home: { ...headedBoard(h, plan, far), ...(raising ? { raising } : {}) },
   };
 }
 
@@ -11658,7 +11776,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
 function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
-  const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? asPicture(() => townsPage(s)) : id === 'home' ? asPicture(() => homePage(s)) : part[0] === 'town' ? townPage(s, Number(part[1]))
+  const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? asPicture(() => townsPage(s)) : id === 'home' ? asPicture(() => homePage(s, region)) : part[0] === 'town' ? townPage(s, Number(part[1]))
     : id === 'spies' ? spiesPage(s, region) : id === 'spyreport' ? spyReportPage(s) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
     : airPage(s, id, region) ? airPage(s, id, region)
     : id === 'airfield' ? airfieldPage(s, region)
@@ -11937,6 +12055,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       try { ok = !!repairCalls.order?.(s, at); } catch { ok = false; }
       note = ok ? `${v?.town ?? 'The town'} is repaired: it pays in full again from this month.` : v?.why ?? 'It cannot be repaired now.';
     }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'raise') {
+    // (Release 2, the BUILD screen: raiseScreen.)
+    ({ ok, note } = raisePress(s, part));
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'home') {
@@ -12463,6 +12586,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Machine gun and mortar brigades are off: no new ones can be raised. Brigades already raised stay with their armies.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'quickbuildrule') {
+    // (Release 2, quickbuild.ts) Quick building, switched by the player in any month. What is on order keeps the month it
+    // was given; what was built, and the first factory a small country got, stay.
+    setQuick(s, part[1] === 'on');
+    ok = true;
+    note = quick(s)
+      ? 'Quick building is on: every unit takes one to three turns, and battleships and carriers six. Each factory builds one thing at a time, so big cities build several at once. Every country has a factory and can build more.'
+      : 'Quick building is off: orders take their old, longer times from now on. What is already on order arrives as promised.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fromwaitrule') {
     // (Release 2, arrivalwaits.ts) Arrivals wait while their corps are at the front, switched by the player in any month
     // of a grand campaign. Off, a row waiting this month forms next month wherever its corps stand.
@@ -12795,7 +12928,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, surplus.ts; Brian 8 December 2026 23:03Z) Surplus arms, switched in any month.
     ok = setSurplus(s, part[1] === 'on') === (part[1] === 'on');
     note = surplusOn(s)
-      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
+      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${surplusMonths(s, 'ftr') === surplusMonths(s, 'arm') ? '' : `${surplusMonths(s, 'ftr')} to `}${surplusMonths(s, 'arm')} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
       : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
     return { ok, note, fly, flies, open, view: view() };
   }
@@ -12950,7 +13083,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const nat = s.human;
     const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderSurplus(s, nat, part[2], part[3] as SurplusKind);
     ok = why === null;
-    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
+    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${surplusMonths(s, 'ftr')} months` : `a corps of tanks arrives in ${surplusMonths(s, 'arm')} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'bargainsrule') {
@@ -13265,6 +13398,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setCoastHeld(s, on);
     note = coastHeldHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'twooceansrule') {
+    // (Release 2, twooceans.ts: computer America goes on raising an army after its lost garrisons have come home.
+    // The Pacific playtest's find of 24 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setTwoOceans(s, on);
+    note = twoOceansHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'postsrule') {
@@ -14649,6 +14790,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).fleetWhy = (on: boolean) => { const s = game(); setFleetWhy(s, !!on); return { on: fleetWhyOn(s) }; };
 // (Release 2, teams.ts) Machine-gun and mortar brigades: TC.supportTeams(on) at any time; the options page uses act('teamsrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).supportTeams = (on: boolean) => { const s = game(); setTeams(s, !!on); return { on: teamsOn(s) }; };
+// (Release 2, quickbuild.ts) Quick building: TC.quickBuild(on) at any time; the options page uses act('quickbuildrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).quickBuild = (on: boolean) => { const s = game(); setQuick(s, !!on); return { on: quick(s) }; };
 // (Release 2, teamfire.ts) Every infantry force's own teams on the battle card: TC.teamFire(on). The 3D game tells it as its
 // Battle rules card stands (the rows `teams`, `facing` and `stand` all on) when a war opens, when one is read in and when a row is
 // clicked (FCampaignSession::SyncBattleRules), so the card prices the teams exactly when the field brings them. Its own key,
@@ -14673,6 +14816,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).logistics = (which: LogisticsSwitch, on: boolean) => { const s = game(); const set = setLogistics(s, which, !!on); return { set, on: logisticsSet(s, which) }; };
 // (Release 2, the home front board.) TC.homeFront() answers the board alone, or null where there is none; the room is page('home').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
+// (Release 2, the BUILD screen) TC.raiseBoard(region): every unit with what it needs, and the factory cities, with the city picked (-1 for none); null with Quick building off.
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).raiseBoard = (region: number) => raiseScreen(game(), typeof region === 'number' ? region : -1);
 // (Release 2, the BUILD board) TC.buildBoard(region): one of the player's towns, what stands and what can go up with what each earns; -1 is the capital.
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).buildBoard = (region: number) => buildBoard(game(), typeof region === 'number' ? region : -1);
 // (Release 2, airpages.ts) The bomber crews' page: TC.crewRoll(on) at any time; the options page uses act('crewrollrule:on' / ':off').
@@ -14726,6 +14871,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   beatreachrule: (s) => { setBeatReach(s, true); return beatReachOn(s); },
   fleetwhyrule: (s) => { setFleetWhy(s, true); return fleetWhyOn(s); },
   teamsrule: (s) => { setTeams(s, true); return teamsOn(s); },
+  quickbuildrule: (s) => { setQuick(s, true); return quick(s); },
   settledtownsrule: (s) => { setSettledTowns(s, true); return settledTownsOn(s); },
   // (Release 2, battle/sea/ticket.ts ownWaterOn: the owner's ask of 25 November 2026, friendly ships no longer pass
   // right in front of torpedoes. Fleet actions fought live only, switched in any month, so an older war takes it too;
@@ -14836,6 +14982,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   postsrule: (s) => setFrontier(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
+  // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
+  twooceansrule: (s) => setTwoOceans(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

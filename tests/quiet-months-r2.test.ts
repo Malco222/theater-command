@@ -305,7 +305,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
     expect(first.need.key).toBe('warning');
     expect(first.end).toMatchObject({ ok: true, months: 2, to: 'November 1939' });
     expect(first.end.line).toBe('Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports.');
-    expect(first.end.list).toEqual(['The treasury went from 235 to 706.', 'Elsewhere one province changed hands: Germany took it.', 'September 1939: Germany invades Poland.']);
+    expect(first.end.list).toEqual(['The treasury went from 2,235 to 4,190.', 'Elsewhere one province changed hands: Germany took it.', 'September 1939: Germany invades Poland.']);
     // The card that then opens is the card of the month just closed, as after every month's end: it is headed October
     // 1939, so the line says which month it is now. It carries the line and the list for the screen.
     expect(firstCard?.date).toBe('October 1939');
@@ -330,7 +330,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
       expect(p.missed).toEqual([]);
     }
     // (the second stop is the one the step file's picture 005 must show)
-    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: Nothing is on order, and the treasury can pay for something.');
+    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.');
   });
 
   it('the run leaves the war unchanged: the same months ended by hand give the same save, letter for letter', () => {
@@ -702,8 +702,8 @@ describe('the picture steps', () => {
     expect(steps).toContain('-TheaterR2Without=quietmonths');
     const flat = steps.replace(/\n# /g, ' ');
     expect(flat).toContain('"Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports."');
-    expect(flat).toContain('"The treasury went from 235 to 706."');
-    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: Nothing is on order, and the treasury can pay for something."');
+    expect(flat).toContain('"The treasury went from 2,235 to 4,190."');
+    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika."');
     expect(flat).toContain('"October 1939. Running the quiet months: 1 of 12 at most. Any key stops the run."');
     expect(flat).toContain('NO brass-edged block');
   });

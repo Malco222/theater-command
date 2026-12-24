@@ -732,6 +732,14 @@ void FBattleEffects::OilFire(int32 Id, const FVector& WorldAt, float ReachMetres
 	});
 }
 
+void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds, float SinceSeconds)
+{
+	Do([=, this]()
+	{
+		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds);
+	});
+}
+
 void FBattleEffects::OilStop(int32 Id)
 {
 	Do([=, this]()

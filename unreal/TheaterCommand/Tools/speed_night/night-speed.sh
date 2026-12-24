@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty pieces, each done once (marks/), most wanted first, so the list
-# can be cut from the end; about 117 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-one pieces (speed-pipes-vin since 24 Dec 17:13Z), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 122 minutes in all. What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -60,6 +60,14 @@
 #                            stand still in a held view. Look in the film's photographs and the six cameras' rows of stills at the NEAREST
 #                            leaves, grass and corn while they sway: blurred, doubled or crawling against "off". sizelook.py reads the two
 #                            folders as it read the size pair's (its "crawl" figure is the one). Nothing here judges it: pictures for Brian
+#   speed-pipes-vin   5 min  WHAT FREEZES A BATTLE'S FIRST SECONDS: the picture stands for a second as a battle begins and for half a second at the
+#                            film's first close shot, in every run alike. In the day's billed step run Unreal's own count says why: pipelines (PSOs)
+#                            made at the moment of drawing, 11 as the first tree went down, 15 in the six frames after the film's first cut. This is
+#                            that billed step run again with the engine's account of EACH one asked for (r.PSOPrecache.Validation=2, through -dpcvars:
+#                            it is read as the engine starts, which -TheaterSet is too late for) and its settings for making pipelines ahead printed
+#                            at frame 700. No ProfileGPU trees, no rhi.Metal.Sample settings. Printed (pipes.py beside this script): each burst, when
+#                            it came and what had just happened, and the names (material, kind of mesh, pass) of what was drawn before its pipeline
+#                            was ready: what a cure has to ask for ahead of time. Its frame rate is not a reading. Needs nothing in the game
 #   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
 #                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
 #                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
@@ -260,6 +268,11 @@ leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undresse
   leaves_once "$1"; c=$?; fi; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
+# pipelines made at the moment of drawing: the billed step run with the engine's account of each (price() reads this G), read by pipes.py
+pipes() { local c b n=speed-pipes-vin G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-dpcvars=r.PSOPrecache.Validation=2" "-csvExecCmds=700:r.PSOPrecaching,701:r.PSOPrecache.Validation,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
+  b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt"; c=$?
+  echo "    $n: $(grep -a -c 'PSO PRECACHING MISS' "$O/gpu/$n.log" 2>/dev/null) entries of pipelines not ready when drawn in the log"
+  if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi; return $c; }
 # the switch as it ships, through the town fight at Tula
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
   grep -E "Speed: the picture is drawn at" "$D/logs/$n.log" | clean | cut -c1-230
@@ -290,6 +303,7 @@ piece() { local n="$1"; case "$n" in
     elif has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then once "$NOW$n" leaves_look "${n##*-}"
     else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
   speed-gear-vin) once "$NOW$n" gear;;
+  speed-pipes-vin) once "$NOW$n" pipes;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
   speed-film-vin) if [ -e "$TICKET" ]; then once "$NOW$n" film "$n" 1 420 -TheaterLookTimeHold=30,80,130 "-TheaterLookTimeStills=$O/filmpairs" "$FILM"; else out "$n" "no ticket at $TICKET"; fi;;
@@ -313,7 +327,7 @@ piece() { local n="$1"; case "$n" in
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-lean-vin speed-lean-gen speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-lean-vin speed-lean-gen speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
