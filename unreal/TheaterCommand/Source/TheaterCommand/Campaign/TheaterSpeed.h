@@ -352,8 +352,10 @@ class APlayerController;
  *                         lower cap, with the chip the reason, take it down by at most a tenth, never under
  *                         tc.Speed.SizeLeast (0.85) of its own, and it comes back a small step at a time, each on
  *                         trial for twelve seconds. The lettering keeps every pixel. As Waste, 1 is the Play icon's
- *                         game alone and 2 any run. It changes the picture a little in the heaviest minutes: off until
- *                         the hot Mac's times and the art director's pairs.
+ *                         game alone and 2 any run. In a land battle alone (since 24 December 2026; tc.Speed.SizeTable 1
+ *                         has it on the campaign's table, at sea and in the air too, where at 85 hundredths the men
+ *                         counts on the table's army flags blur). It changes the picture a little in the heaviest
+ *                         minutes: off until the hot Mac's times and the art director's pairs.
  *   tc.Speed.FrameCap     0 (default): the frames are free, as before. A cool Mac draws 80 to 97 pictures a second
  *                         for a screen that shows 60 (capture 4, runs K to N), and the chip's work for the rest is only
  *                         heat, on a Mac with no fan. 20 to 240: the game holds itself to that many frames a second

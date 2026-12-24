@@ -216,13 +216,16 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarSize(
 		TEXT("tc.Speed.Size"), 0,
-		TEXT("0 draws the picture at the size the window gives it, as before. 1 lets the size follow the graphics chip: where two seconds together make too few frames (under tc.Speed.SizeAim, or a lower cap in force) and the chip is the reason, the picture is drawn a little smaller, at most a tenth each way at a step and never under tc.Speed.SizeLeast of its own size, and filled out by Unreal's upscaler as it always is; it comes back a small step at a time, on trial, once the frames hold. The lettering is not touched. Only in a game played from the Play icon; 2 has it in any run. Not with -TheaterLandSize or -TheaterAirSize, which set the same size. It changes the picture a little in the heaviest minutes: not on without the art director's pairs and the hot Mac's times."));
+		TEXT("0 draws the picture at the size the window gives it, as before. 1 lets the size follow the graphics chip: where two seconds together make too few frames (under tc.Speed.SizeAim, or a lower cap in force) and the chip is the reason, the picture is drawn a little smaller, at most a tenth each way at a step and never under tc.Speed.SizeLeast of its own size, and filled out by Unreal's upscaler as it always is; it comes back a small step at a time, on trial, once the frames hold. The lettering is not touched. Only in a land battle (tc.Speed.SizeTable 1: on the campaign's table, at sea and in the air too), and only in a game played from the Play icon; 2 has it in any run. Not with -TheaterLandSize or -TheaterAirSize, which set the same size. It changes the picture a little in the heaviest minutes: not on without the art director's pairs and the hot Mac's times."));
 	TAutoConsoleVariable<float> CVarSizeAim(
 		TEXT("tc.Speed.SizeAim"), 50.0f,
 		TEXT("tc.Speed.Size: the frames a second it works for (30 to 60), where no lower cap is in force."));
 	TAutoConsoleVariable<float> CVarSizeLeast(
 		TEXT("tc.Speed.SizeLeast"), 0.85f,
 		TEXT("tc.Speed.Size: the least the picture is drawn at, as a share of its own size each way (0.7 to 1)."));
+	TAutoConsoleVariable<int32> CVarSizeTable(
+		TEXT("tc.Speed.SizeTable"), 0,
+		TEXT("tc.Speed.Size: 0 lets the size follow the chip in a land battle alone; the campaign's table, the sea and the air keep the size the window gives them (on the table at 85 hundredths the men counts on the army flags blur: Mac, 22 December 2026). 1 has it everywhere, as it was until 24 December. Seen at once."));
 
 	TAutoConsoleVariable<int32> CVarHighMap(
 		TEXT("tc.Speed.HighMap"), 0,
@@ -383,6 +386,7 @@ namespace
 	float SizeOwn = 0.0f; // (...r.ScreenPercentage as the game set it by itself; 0: not read yet)
 	float SizeLaid = 0.0f; // (...and as this file last laid it: anything else read back is somebody's new setting)
 	double SizeFrameLast = 0.0; // (...when its last frame was)
+	bool bSizeLandBattle = false; // (...and whether a land battle is on, from its lay of the lighter frame to its lift: LayLeanLand, LiftLeanLand)
 	/** tc.Speed.HighMap: a setting laid while the eye is high, and how it stood before. */
 	struct FHighTrim
 	{
@@ -1430,6 +1434,7 @@ namespace TheaterSpeed
 	void LayLeanLand(bool bBattleLight)
 	{
 		LiftLeanLand(); // (never two laid: a battle begun before the last one's end was seen)
+		bSizeLandBattle = true; // (tc.Speed.Size: a land battle is on from here to its lift, whichever of this file's switches are on)
 		const bool bLean = CVarLeanLand.GetValueOnGameThread() != 0;
 		const bool bHalfSmoke = CVarHalfSmoke.GetValueOnGameThread() != 0;
 		if (!bLean && !bHalfSmoke)
@@ -1543,6 +1548,7 @@ namespace TheaterSpeed
 	 */
 	void LiftLeanLand()
 	{
+		bSizeLandBattle = false; // (tc.Speed.Size: the battle is over, and its next frame puts the picture back at its own size)
 		int32 Back = 0;
 		FString Left;
 		for (int32 Index = LeanKept.Num() - 1; Index >= 0; --Index)
@@ -1701,12 +1707,15 @@ namespace TheaterSpeed
 		const int32 Asked = CVarSize.GetValueOnGameThread();
 		const float Stands = Drawn->GetFloat();
 		const bool bOurs = SizeLaid > 0.0f && FMath::IsNearlyEqual(Stands, SizeLaid, 0.01f);
-		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()))
+		// (where: a land battle, whose heaviest minutes it is for; the table too only where tc.Speed.SizeTable asks)
+		const bool bHere = bSizeLandBattle || CVarSizeTable.GetValueOnGameThread() != 0;
+		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()) || !bHere)
 		{
 			if (bOurs && PictureSize.Share < 1.0)
 			{
 				Drawn->Set(SizeOwn, ECVF_SetByCode);
-				UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at its own size again, r.ScreenPercentage %.1f (tc.Speed.Size 0)"), Drawn->GetFloat());
+				UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at its own size again, r.ScreenPercentage %.1f (%s)"), Drawn->GetFloat(),
+					Asked > 0 && !bHere ? TEXT("tc.Speed.Size: the land battle is over") : TEXT("tc.Speed.Size 0"));
 			}
 			SizeOwn = SizeLaid = 0.0f;
 			SizeFrameLast = 0.0;
