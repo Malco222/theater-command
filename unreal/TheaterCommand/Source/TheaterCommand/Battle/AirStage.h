@@ -126,6 +126,10 @@ public:
 	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
 	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
 	void AirWaves();
+	/** The sun on the sea as an air battle's eye sees it, fine sparkle that thins out softly (the air scene's, after Raise;
+	 * Battle/AirShine.h, AIR-SCENE.md item 167). Never called, as by Pearl Harbor, Midway and the sea battles: the sea as made. Nothing
+	 * where it lies still. */
+	void AirShine();
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }

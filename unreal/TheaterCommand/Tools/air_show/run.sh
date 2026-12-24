@@ -1153,6 +1153,22 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- The sun on the sea under an air battle (AIR-SCENE.md item 167, release 2, 24 December 2026). air_shine_test: how much
+# M_StageSea's water leans and how rough it is, as the sea was made and as an air battle has it, against a real sea's slopes
+# (Cox and Munk); how much of the sun's patch is burnt white; and the scene's side, read from its source and the material's
+# (Tools/build_content.py). Under a second. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_shine_test.cpp" \
+    -o "$OUT/air_shine_test"; then echo "FAIL: air_shine_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_shine_test" --source "$SRC" > "$OUT/air_shine_test.txt"; then
+    echo "pass: the sun on the sea under an air battle ($C)"
+  else
+    echo "FAIL: the sun on the sea under an air battle ($C; $OUT/air_shine_test.txt):"
+    grep "FAIL" "$OUT/air_shine_test.txt" || true
+    STATUS=1
+  fi
+done
 # ---- What a struck ship shows (AIR-SCENE.md items 160 to 162, release 2, 24 December 2026; the rows splashfilm and airfire).
 # air_struck_test: the effects kit with the air battle's overlays: the filmed columns of water, seen from kilometres off and gone
 # in a minute; a ship's fire that breaks out where she was hit and runs along her, nothing of it where it has not come to; the
