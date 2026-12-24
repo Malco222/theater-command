@@ -4138,3 +4138,23 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "the take-off's shot waited ... s for its field", or, left out, how long it had waited.
    Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
    made is 3 s, also at a picture a second.
+144. **The dark film look in the air** (release 2, 24 December 2026; row "flyFilmLook", "The dark film look in the air", OFF
+   until Brian's pick; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
+   pristine", "like a 3d movie production". What the Mac's pictures of 24 December measure: half of a raid's picture over Bremen
+   lies above 204 to 221 of 255; the silver Mustang's side is 226 to 240, white paint; Oahu's Zero 235 on a paint of 143. The
+   battles' grade leaves the light as it comes (0 stops) at a contrast of 1.42; the land battles were taken half a stop down on
+   22 November, the air never was.
+   `Battle/AirFilmLook.h`, laid over the grade as the eye is made (`AAirBattle::FilmLook`): over land 1.05 stops down at a
+   contrast of 1.30 and the darks (light up to 0.28) given 1.75 times their light back, so only what is bright comes down.
+   A pale sky of 221 comes to 164, a cloud's lit top of 245 to 217 (more between the two than before), 24 (the city under its
+   deck, smoke, a hull's shaded side) to 18. At sea and over an island, darker already, about half of that. By night nothing.
+   A plain stop down was tried first: it took the city under its deck and the sea near the eye down to 12.
+   `Tools/air_film/film_lens.py` writes out the grade and the engine's film curve, takes a picture of the Mac's back to its
+   light and develops it with other numbers, so a lens can be judged on the Mac's own pictures before anything is built:
+   `film_lens.py picture.jpg out.jpg --new "stops=-0.8 contrast=1.2"` (over land add `--old "red=1 blue=1"`). `--check` holds
+   the two lenses to the above, reading the header. The words over a picture darken with it there; in the game they do not.
+   Numbers to try on the Mac: `-TheaterAirFilm=stops,contrast,darkgain,darkmost,darks,middles,brights,red,blue`, empty = its own.
+   Cost: none, the same step with other numbers. The log: "the dark film look is on (over land): ...", or that night leaves it out.
+   Look for: Bremen by day, from above and riding a Mustang: a steel sky, clouds with shape, metal that is grey; a B-17's
+   letters and star still read; the city under the deck no darker than hard to see; flames still bright. Wrong: a murky
+   picture, enemies lost against the sky, the menus darker.

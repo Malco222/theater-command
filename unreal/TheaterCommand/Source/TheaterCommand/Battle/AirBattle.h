@@ -1253,6 +1253,8 @@ private:
 	void LayDeckShade();
 	/** The picture that light function reads, of a shade. */
 	static UTexture2D* DeckShadePicture(const AirSky::DeckShade& Shade);
+	/** The dark film look (the row "flyFilmLook", Battle/AirFilmLook.h) over the battles' own grade on the eye's lens. */
+	void FilmLook(struct FPostProcessSettings& Lens) const;
 	/** The home field under the opening's take-off (the row "flyHomeField", AirBattleHome.cpp): the sun let through the
 	 * deck to it as the flyover begins; each frame its painting asked for, its pieces laid out of sight, shown with the
 	 * shot and taken away after the glide (HomeStep); its other fighters given to Draw (HomeDrawn). */
