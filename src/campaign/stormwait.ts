@@ -120,7 +120,13 @@ export function whyNotWait(g: Game, nat: string, corps: Corps[], to: number): st
   if (able.some((c) => c.reg !== from)) return 'One army waits at a time: pick corps that stand together.';
   if (!g.regions[from].nb.includes(to)) return `${name} is not next to your army.`;
   if (!able.some(fights)) return 'Guns and engineers do not attack alone: a fighting corps has to wait with them.';
-  if (!atWar(g, nat, target.ctrl)) return `You are not at war with whoever holds ${name}.`;
+  // (The campaign playtest of 24 December 2026, second look: at Brussels, a friend's town with the enemy round it, this
+  // read "You are not at war with whoever holds Brussels". The order is given only against ground the enemy holds, and
+  // it is forgotten where he does not (settleWaits); the army round a friend's town is attacked in the ordinary way.)
+  if (!atWar(g, nat, target.ctrl)) {
+    if (allied(g, nat, target.ctrl) && hostileUnits(g, target, nat).length) return `The enemy besieges ${name}, and the town is still ${target.ctrl === nat ? 'yours' : "your ally's"}. An army waits for a storm only against ground the enemy holds: to raise the siege, attack without waiting.`;
+    return target.ctrl === nat ? `You are not at war at ${name}: it is your own ground.` : `You are not at war with ${theName(g.nations[target.ctrl])}, which holds ${name}.`;
+  }
   if (!hostileUnits(g, target, nat).length) return `No enemy troops stand at ${name}: march in to take it.`;
   const mine = waitsOf(g, nat), here = mine.find((w) => w.from === from && w.to === to);
   if (here && able.every((c) => here.corps.includes(c.id))) return `This army already waits for a storm over ${name}.`;
