@@ -1,6 +1,7 @@
 // THE STAFF'S BUILDING PLAN (release 2; the campaign playtest of 24 December 2026, find 9: "27,548 in hand in May 1941;
 // 71 to 87 towns 'can build', one press each"). One press spends a quarter, a half or all he can spare on his home towns
 // by the chooser every computer country builds by. It gives no order he could not give by hand, at the same price and time.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { civicAI, civicPlan } from '../src/campaign/buildings';
 import { CLOSING, LESSONS } from '../src/campaign/lessons';
@@ -122,5 +123,32 @@ describe("the staff's building plan", () => {
       expect((TC().lessonNow({}) as { note: unknown }).note).toBeNull();
       expect(cards().length).toBeGreaterThan(1);
     } finally { delete f.TC_BUILD_DOOR; TC().notebook({ on: false }); }
+  });
+});
+
+describe("the plan's row in the 3D game's list of towns", () => {
+  // The row is no town (its number is -1), and three of a town row's presses did nothing useful on it: folding it away
+  // (it lies open while no town does), SHOW ON THE MAP (which only shut the board) and TOWN PLAN (which shut it and
+  // could open another province's card). The town row leaves all three out for a row with no town, and keeps the room
+  // of the two squares so that the plan's BUILD stands in line with the towns'.
+  const hud = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignHUD.cpp', import.meta.url), 'utf8') as string;
+  const row = hud.slice(hud.indexOf('TSharedRef<SWidget> HomeTownRow(const FHomeTown& Town, bool bUnfolded, bool bAim)'), hud.indexOf('return SNew(SBorder).BorderImage(bKept ? &Home.RowKept : &Look.Tile)'));
+  it('is found in the town row', () => { expect(row.length).toBeGreaterThan(2000); });
+  it('has no fold square while it lies open, and none for the map', () => {
+    expect(row).toContain('SNew(SBox).Visibility(Region < 0 && bUnfolded ? EVisibility::Hidden : EVisibility::Visible)');
+    expect(row).toContain('SNew(SBox).Visibility(Region >= 0 ? EVisibility::Visible : EVisibility::Hidden)');
+    expect(row).toContain('TEXT("The plan at its other sizes.")');
+  });
+  it('has no TOWN PLAN', () => {
+    expect(row).toMatch(/if \(Region >= 0\)[^\n]*\n\s*\{\n\s*Whole->AddSlot\(\)[^\n]*\n\s*\[\n\s*OfficeButton\(TEXT\("TOWN PLAN"\)/);
+  });
+  it('gives the rules the row as the 3D game expects it: number -1, a first budget and the others under it', () => {
+    const f = globalThis as { TC_HOME_FRONT?: unknown };
+    f.TC_HOME_FRONT = 1;
+    TC().load(rich(27548));
+    const t = page().home.towns[0];
+    expect(t.region).toBe(-1);
+    expect(t.best!.act).toMatch(/^home:plan:/);
+    expect(t.more.every((b) => /^home:plan:/.test(b.act))).toBe(true);
   });
 });
