@@ -4585,22 +4585,28 @@ def build_battle_puffs(name="M_BattlePuffs", soft=False):
 
 
 # Which two of the sheet's pictures a point of a filmed piece shows (build_sea_fire): the one it is at and the next. The
-# sheet is two of 64 pictures, 8 by 8, one over the other: the flames in its upper half, the smoke in its lower.
+# sheet's upper half is 64 pictures of flames, sixteen to a row, twice as high as wide, a loop; its lower half two films of 64
+# pictures of smoke, square, sixteen to a row.
 SEA_FIRE_WHERE_HLSL = """
 float2 Own = clamp(Spot, 0.004, 0.996);
-float Frame = Shows.y + 0.01;
-float One = fmod(floor(Frame), 64.0);
-float Two = fmod(One + 1.0, 64.0);
-float Half = Shows.x > 1.5 ? 0.5 : 0.0;
-Next = float2((fmod(Two, 8.0) + Own.x) / 8.0, (floor(Two / 8.0) + Own.y) / 16.0 + Half);
-return float2((fmod(One, 8.0) + Own.x) / 8.0, (floor(One / 8.0) + Own.y) / 16.0 + Half);
+bool bSmoke = Shows.x > 1.5;
+float Count = bSmoke ? 128.0 : 64.0;
+float High = bSmoke ? 0.0625 : 0.125;
+float From = bSmoke ? 0.5 : 0.0;
+float One = fmod(floor(Shows.y + 0.01), Count);
+float Two = fmod(One + 1.0, Count);
+Next = float2((fmod(Two, 16.0) + Own.x) / 16.0, (floor(Two / 16.0) + Own.y) * High + From);
+return float2((fmod(One, 16.0) + Own.x) / 16.0, (floor(One / 16.0) + Own.y) * High + From);
 """
 
-# What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright. Smoke: the picture
-# holds how much light reaches each spot from the right (red), from above (green) and from the left (blue); Light says how
-# much of the piece's light comes from the side (under 0 the left) and from above, the rest reaching all of it alike.
-# (to the power 1.4: burning oil's smoke is black in its folds). Wear.x eats it away from its thin edges in, Wear.y is the
-# fire's glow on the lumps of its underside. Any other piece: plain.
+# What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright; the smoke in it is the
+# grey share of that (hardly any of a flame's light is blue), as bright as the day that lies on it, Light.x. Smoke: the
+# picture holds how much light reaches each spot from the right (red), from above (green) and from below (blue), and from
+# the left comes what the last two have over the first; Light says how much of the piece's light comes from the side (under
+# 0 the left) and from above, the rest reaching all of it alike (to the power 1.4: burning oil's smoke is black in its
+# folds). Its alpha is what a third of the smoke hides (Thin is what a third lets through), so its thick middle too has more
+# and less of it: Wear.x eats it away from its thin edges in, and softly, till rags are left. Wear.y is how brightly the fire
+# lights it from below. Any other piece: plain.
 SEA_FIRE_LOOK_HLSL = """
 float Part = frac(Shows.y + 0.01);
 float4 Sheet = lerp(float4(OneInk, OneSeen), float4(TwoInk, TwoSeen), Part);
@@ -4609,17 +4615,17 @@ float3 Lit = Ink;
 float There = PaintSeen * Opacity;
 if (Shows.x > 1.5)
 {
-	float Aside = Light.x >= 0.0 ? Sheet.r : Sheet.b;
-	float Under = 1.0 - Sheet.g;
-	float Body = saturate((Sheet.a - Wear.x) / (0.3 + 0.6 * Wear.x));
-	float Lump = max(Sheet.r, Sheet.b);
-	float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * Under;
-	Lit = Ink * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Under * Under * Lump * Lump * Wear.y);
-	There *= Body * Body * (3.0 - 2.0 * Body);
+	float Aside = Light.x >= 0.0 ? Sheet.r : saturate(Sheet.g + Sheet.b - Sheet.r);
+	float Thin = 1.0 - saturate((Sheet.a - Wear.x) / (1.0 - 0.4 * Wear.x));
+	float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * (1.0 - Sheet.g);
+	Lit = Ink * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Sheet.b * sqrt(Sheet.b) * Wear.y);
+	There *= 1.0 - Thin * Thin * Thin;
 }
 else if (Shows.x > 0.5)
 {
-	Lit = Ink * pow(max(Sheet.rgb, 0.0), 2.2) * FlameGain;
+	float3 Fire = pow(max(Sheet.rgb, 0.0), 2.2);
+	float Smoke = saturate((Fire.b - 0.17 * Fire.r) * 1.35);
+	Lit = Ink * max(Fire - Smoke * (1.0 - Light.x) * float3(1.0, 0.94, 0.89), 0.0) * FlameGain;
 	There *= Sheet.a;
 }
 Seen = saturate(There);

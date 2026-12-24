@@ -377,13 +377,15 @@ namespace TheaterFx
 		// burst behind it, drawn wherever it is within far.draw_beyond_m)
 		uint8_t FarRep = 0;
 		Vec FarAt;
-		// (a piece that shows a moving picture, Battle::SetFilm: Film 1, standing flames; 2, a billow of oil smoke. Its
-		// picture is one of FilmFrames in a sheet, at its birth the FilmFrom'th, going on FilmRate a second. Standing
-		// flames: R1 is half the picture's width, FilmTall its height over that width, FilmLean how far its top is blown
-		// over, metres for each metre of its height; it stands with its foot half its height under From. FilmFlip: seen
-		// in a mirror, so two of them side by side are never the same fire twice. A billow: it lies about the puff's own
-		// middle, turned by Turn, its lumps lit from the sun's own side; FilmGlow is how brightly the fire under it lights
-		// its underside at the fire's seat FilmSeat, a third of that FilmReach metres higher or that much farther off to the side)
+		// (a piece that shows a moving picture, Battle::SetFilm: Film 1, standing flames and over them the foot of the smoke
+		// they turn into; 2, a piece of the column that smoke climbs in. Its picture is one of a sheet's, at its birth the
+		// FilmFrom'th. Standing flames go on FilmRate a second, round and round: R1 is half the picture's width, FilmTall
+		// its height over that width, FilmLean how far its top is blown over, metres for each metre of its height; it stands
+		// with its foot half its height under From. FilmFlip: seen in a mirror, so two of them side by side are never the
+		// same fire twice. Smoke goes once through its film from its birth to its end, whatever its rate: it lies about the
+		// puff's own middle, turned by Turn from the way it goes, its lumps lit from the sun's own side; FilmGlow is how
+		// brightly the fire under it lights its underside at the fire's seat FilmSeat, a third of that FilmReach metres
+		// higher or that much farther off to the side)
 		uint8_t Film = 0;
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
@@ -733,13 +735,15 @@ namespace TheaterFx
 		const std::vector<uint8_t>& Colours() const { return OutRgba; } // four a point: red, green, blue, alpha (linear)
 		/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look
 		 * real"; burning oil was a row of orange cones). bFlames: burning oil and a burning ship's deck carry standing
-		 * flames from a sheet of FilmFrames pictures of a simulated oil fire, in place of the coloured cones and tongues;
-		 * bSmoke: the oil's black smoke and a burning ship's are billows from a sheet of their own. The caller's material
+		 * flames, and the smoke they turn into, from a sheet of FilmFrames pictures of a simulated oil fire, in place of
+		 * the coloured cones and tongues; bSmoke: the oil's black smoke and a burning ship's are pieces of a simulated
+		 * column of it, two films of FilmFrames pictures, each piece once through one of them. The caller's material
 		 * must be able to show them (FBattleEffects::SetFilm). Off, as at the start: every fire is laid as before, to the
 		 * byte. */
 		static constexpr int FilmFrames = 64;
-		/** A picture of flames is this many metres of a burning slick across, and as high (SPAN in Tools/sea_fire/sheet.py). */
-		static constexpr double FilmMetres = 28.0;
+		/** A picture of flames is this many metres of a burning slick across, and twice as high, its upper two thirds the
+		 * smoke they turn into (SPAN and TALL in Tools/sea_fire/sheet.py). */
+		static constexpr double FilmMetres = 32.0;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
 		bool HasFilm() const { return bFilmFlames || bFilmSmoke; }
 		/** How high the moving sea stands over the still one at a place of the field, metres (X, Y as every place here):
@@ -747,11 +751,13 @@ namespace TheaterFx
 		 * once a flame shown. Empty, as at the start: a still sea. */
 		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke).
-		 * 1: which picture of the sheet, 0 to FilmFrames, its part after the point how far on to the next. For smoke, whose
-		 * sheet holds how much light reaches each spot from the right (red), from above (green) and from the left (blue):
-		 * 2, how much of its light comes from one side, over 0 from the right and under 0 from the left; 3, how much from
-		 * above (the rest reaches all of it alike); 4, how far it is eaten away, 0 whole to 1 gone; 5, the fire's glow on
-		 * its underside. Empty without SetFilm. */
+		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
+		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1. For
+		 * smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
+		 * below (blue; from the left comes what those two have over the first): 2, how much of its light comes from one
+		 * side, over 0 from the right and under 0 from the left; 3, how much from above (the rest reaches all of it alike);
+		 * 4, how far it is eaten away, 0 whole to 1 gone; 5, how brightly the fire under it lights it from below. Empty
+		 * without SetFilm. */
 		static constexpr int FilmTold = 6;
 		const std::vector<float>& Films() const { return OutFilm; }
 		/** Where the picture lies on a puff's points, the same for every puff: for point I of PerPuff(), U across from 0 at
@@ -1723,6 +1729,17 @@ namespace TheaterFx
 		std::vector<float> OutFilm; // (Films)
 		bool bFilmFlames = false, bFilmSmoke = false;
 		std::function<double(double, double)> SeaUp;
+		/** Where a filmed fire's flames stand (FilmFire): the half axes of its ground, how many seats of flames are spread over
+		 * it and how far apart, how high a middling picture of them stands (its lowest third flames, over them the smoke they
+		 * turn into), how much is left of it as it is put out, and how far the wind blows its top over, metres for each metre
+		 * of its height. */
+		struct FilmGround
+		{
+			Vec A, B, Lean;
+			size_t Seats = 1;
+			double Apart = 1.0, Tall = 2.0, Low = 1.0;
+		};
+		FilmGround FilmGroundOf(const Source& S, double Now) const;
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
 		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)

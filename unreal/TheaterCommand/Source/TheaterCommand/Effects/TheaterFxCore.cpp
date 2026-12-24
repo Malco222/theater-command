@@ -14211,6 +14211,29 @@ namespace TheaterFx
 		V = 0.5 + (Y - 0.5) * K;
 	}
 
+	Battle::FilmGround Battle::FilmGroundOf(const Source& S, double Now) const
+	{
+		FilmGround On;
+		const bool bOil = S.Kind == 2;
+		const double Across = std::clamp(S.Across, 0.3, 5000.0);
+		const bool bSlick = bOil && S.SlickA.Length() > 0.0;
+		const double Long = bSlick ? S.SlickA.Length() : 0.5 * Across * (bOil ? std::clamp(2.0 * S.Oil.HeadSpread, 0.1, 1.0) : 0.8);
+		const double Wide = bSlick ? S.SlickB.Length() : Long;
+		On.A = bSlick ? S.SlickA : Vec(Long, 0.0, 0.0);
+		On.B = bSlick ? S.SlickB : Vec(0.0, Wide, 0.0);
+		On.Seats = static_cast<size_t>(std::clamp(static_cast<int>(std::lround(bOil ? 6.0 + Across / 14.0 : 2.0 + Across / 5.0)), bOil ? 7 : 3, bOil ? 16 : 8));
+		On.Apart = 2.0 * std::sqrt(Long * Wide / static_cast<double>(On.Seats));
+		// (put out, BurnOut: lower and lower, and none once it is beaten)
+		On.Low = S.OutAt >= 0.0 && Now > S.OutAt ? Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3)) : 1.0;
+		// (a middling picture of FilmFire's: as wide as it lays them, as high for that as it makes them)
+		On.Tall = std::clamp(On.Apart * 1.9, 0.6, 60.0) * (bOil ? 2.1 : 2.2) * (Now < S.Flames ? On.Low : 0.0);
+		const Vec TrueWind = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
+		const Vec Blown = S.bMoves ? TrueWind - Vec(S.Vel.X, S.Vel.Y, 0.0) : TrueWind;
+		const double Blow = Blown.Length();
+		On.Lean = Blow > 1e-6 && Blow < 1e6 ? Blown * (std::min(0.75, 0.045 * Blow) / Blow) : Vec();
+		return On;
+	}
+
 	void Battle::FilmFire(Source& S, double Now)
 	{
 		// A fire's standing flames (SetFilm). A slick of burning oil burns in patches scattered over the whole of it, a
@@ -14220,35 +14243,20 @@ namespace TheaterFx
 		// of pictures, half of them mirrored, and a bigger one burns slower, as real ones do.
 		const bool bOil = S.Kind == 2;
 		const double Across = std::clamp(S.Across, 0.3, 5000.0);
-		const bool bSlick = bOil && S.SlickA.Length() > 0.0;
-		const double Long = bSlick ? S.SlickA.Length() : 0.5 * Across * (bOil ? std::clamp(2.0 * S.Oil.HeadSpread, 0.1, 1.0) : 0.8);
-		const double Wide = bSlick ? S.SlickB.Length() : Long;
-		const Vec A = bSlick ? S.SlickA : Vec(Long, 0.0, 0.0), B_ = bSlick ? S.SlickB : Vec(0.0, Wide, 0.0);
-		const size_t Seats = static_cast<size_t>(std::clamp(static_cast<int>(std::lround(bOil ? 6.0 + Across / 14.0 : 2.0 + Across / 5.0)), bOil ? 7 : 3, bOil ? 16 : 8));
-		const double Apart = 2.0 * std::sqrt(Long * Wide / static_cast<double>(Seats));
+		const FilmGround On = FilmGroundOf(S, Now);
 		const bool bStart = S.FilmNext.empty();
 		if (bStart)
 		{
-			S.FilmNext.assign(Seats, 0.0);
-			S.FilmCount.assign(Seats, 0);
+			S.FilmNext.assign(On.Seats, 0.0);
+			S.FilmCount.assign(On.Seats, 0);
 		}
-		// (put out, BurnOut: lower and lower, and none once it is beaten)
-		double Low = 1.0;
-		if (S.OutAt >= 0.0 && Now > S.OutAt)
-		{
-			Low = Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3));
-		}
-		const Vec TrueWind = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
-		const Vec Blown = S.bMoves ? TrueWind - Vec(S.Vel.X, S.Vel.Y, 0.0) : TrueWind;
-		const double Blow = Blown.Length();
-		const Vec Lean = Blow > 1e-6 && Blow < 1e6 ? Blown * (std::min(0.75, 0.045 * Blow) / Blow) : Vec();
 		for (size_t I = 0; I < S.FilmNext.size(); ++I)
 		{
 			Dice Seat((S.Seed ^ (static_cast<uint64_t>(I + 1) * 0xA0761D6478BD642Full)) * 0x9E3779B97F4A7C15ull + 0xF11Full);
 			// (seats spread evenly over the slick by the golden angle, each shifted a little)
 			const double Out_ = std::sqrt((static_cast<double>(I) + Seat.U(0.2, 0.8)) / static_cast<double>(S.FilmNext.size()));
 			const double Way = 2.399963 * static_cast<double>(I) + static_cast<double>(S.Seed % 6283ull) * 0.001 + Seat.U(-0.3, 0.3);
-			const Vec At = S.At + A * (std::cos(Way) * Out_) + B_ * (std::sin(Way) * Out_);
+			const Vec At = S.At + On.A * (std::cos(Way) * Out_) + On.B * (std::sin(Way) * Out_);
 			const double Size = Seat.U(0.8, 1.25) * (1.15 - 0.35 * Out_); // (its middle burns highest)
 			if (bStart)
 			{
@@ -14260,7 +14268,7 @@ namespace TheaterFx
 			{
 				S.FilmNext[I] = Now - Seat.U(0.0, 4.0); // (after a long pause: burning still, not caught up piece by piece)
 			}
-			while (S.FilmNext[I] <= Now && S.FilmNext[I] < S.Flames && Low > 0.04)
+			while (S.FilmNext[I] <= Now && S.FilmNext[I] < S.Flames && On.Low > 0.04)
 			{
 				const double T = S.FilmNext[I];
 				Dice D((S.Seed ^ (static_cast<uint64_t>(I + 1) * 0xD6E8FEB86659FD93ull)) + static_cast<uint64_t>(static_cast<uint32_t>(++S.FilmCount[I])) * 0xC2B2AE3D27D4EB4Full);
@@ -14270,17 +14278,18 @@ namespace TheaterFx
 				F.bLight = true;
 				F.Born = T;
 				F.Life = D.U(4.5, 7.5);
-				// (a picture is a square of FilmMetres of a burning slick, its flames the lower half: shown much larger or
-				// smaller than that it runs slower or faster, as a bigger or a smaller fire does)
-				const double W = std::clamp(Apart * Size * D.U(bOil ? 1.6 : 1.35, bOil ? 2.4 : 2.0), 0.6, 60.0) * (0.35 + 0.65 * Low);
-				F.FilmTall = bOil ? D.U(0.95, 1.45) : D.U(1.0, 1.5);
+				// (a picture is FilmMetres of a burning slick across and twice that high, its flames the lowest third and
+				// over them the foot of the smoke they turn into: shown much larger or smaller than that it runs slower or
+				// faster, as a bigger or a smaller fire does)
+				const double W = std::clamp(On.Apart * Size * D.U(bOil ? 1.6 : 1.7, 2.4), 0.6, 60.0) * (0.35 + 0.65 * On.Low);
+				F.FilmTall = bOil ? D.U(1.8, 2.4) : D.U(1.9, 2.5);
 				F.R0 = F.R1 = 0.5 * W;
-				F.FilmLean = Lean * D.U(0.8, 1.2);
+				F.FilmLean = On.Lean * D.U(0.8, 1.2);
 				F.FilmFlip = D.U() < 0.5;
 				F.FilmFrom = D.U(0.0, static_cast<double>(FilmFrames));
-				F.FilmRate = std::clamp(30.0 * std::sqrt(FilmMetres / std::max(W * F.FilmTall, 1.0)), 16.0, 44.0);
+				F.FilmRate = std::clamp(30.0 * std::sqrt(2.0 * FilmMetres / std::max(W * F.FilmTall, 1.0)), 18.0, 44.0);
 				F.Stretch = std::max(1.0, F.FilmTall) * 1.6; // (only for what is off the screen: all of it, blown over, is inside this)
-				const Vec Seated = At + A * (D.Bell() * 0.05) + B_ * (D.Bell() * 0.08);
+				const Vec Seated = At + On.A * (D.Bell() * 0.05) + On.B * (D.Bell() * 0.08);
 				F.From = Vec(Seated.X, Seated.Y, S.At.Z + 0.5 * W * F.FilmTall);
 				F.Nearer = bOil ? 0.22 * Across : 0.4 * Across; // (the fire's own smoke rolls off its middle: seen through at its near side)
 				F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
@@ -14299,9 +14308,10 @@ namespace TheaterFx
 		}
 		const double F = Age / B.Life;
 		auto Eased = [](double K) { K = Clamp01(K); return K * K * (3.0 - 2.0 * K); };
-		// (up in its first fifth, down over its last third: smaller as it sinks, never a fade alone)
+		// (up in its first fifth, down over its last third: smaller as it sinks, never a fade alone, and never by much, for
+		// its smoke stands on it)
 		const double Up = Eased(F / 0.2), Down = Eased((F - 0.66) / 0.34);
-		const double Grown = (0.45 + 0.55 * Up) * (1.0 - 0.5 * Down);
+		const double Grown = (0.65 + 0.35 * Up) * (1.0 - 0.3 * Down);
 		double A = Eased(F / 0.12) * (1.0 - Eased((F - 0.72) / 0.28));
 		const double HalfW = B.R1 * (0.75 + 0.25 * Grown), Tall = 2.0 * B.R1 * B.FilmTall * Grown;
 		const Vec Mid = Where(B, Age);
@@ -14351,6 +14361,7 @@ namespace TheaterFx
 		{
 			OutFilm[Tell] = 1.0f;
 			OutFilm[Tell + 1] = static_cast<float>(Frame);
+			OutFilm[Tell + 2] = static_cast<float>(Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0));
 		}
 		B.bShown = true;
 		return 1;
@@ -14358,42 +14369,52 @@ namespace TheaterFx
 
 	void Battle::AsBillow(Bit& B, const Source& S) const
 	{
-		// A puff of a fire's black smoke as a billow of the smoke's sheet: rolling lumps with an edge of their own, in
-		// place of a soft disc roughened at its rim. How it goes, grows and ages, how dark it is and how long it lives
-		// stay as they were; its shape is the picture's, so none of the lumps, twins and hearts the soft disc wore. It is
-		// whole to its edge, where a soft disc thinned out, so over a deck it is born smaller and clear of the flames' feet
+		// A puff of a fire's black smoke as a piece of a column of it (the smoke's half of the sheet), in place of a soft
+		// disc roughened at its rim: it rolls over, widens and tears as it ages, once through its pictures from its birth
+		// to its end. How it goes, grows and ages, how dark it is and how long it lives stay as they were; its shape is the
+		// picture's, so none of the lumps, twins and hearts the soft disc wore
 		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(B.Born * 1000.0)) * 0x94D049BB133111EBull) ^ (static_cast<uint64_t>(B.LumpSeed) << 17));
-		if (S.bOnShip)
+		if (bFilmFlames)
 		{
-			B.R0 *= 0.75;
-			B.From.Z = std::max(B.From.Z, S.At.Z + 0.9 * B.R0);
+			// (the flames' pictures carry the smoke they turn into, and tear it away toward their tops: there, inside it, a
+			// piece of the column comes up out of it, already leaning down the wind as it does. Smaller than a soft puff,
+			// for it is whole to its edge, and nearer the fire's middle)
+			const FilmGround On = FilmGroundOf(S, B.Born);
+			B.R0 *= 0.9;
+			const double Up = std::max(S.bOnShip ? 0.9 * B.R0 : 0.0, 0.55 * On.Tall);
+			B.From = Vec(S.At.X + 0.7 * (B.From.X - S.At.X), S.At.Y + 0.7 * (B.From.Y - S.At.Y), S.At.Z + Up) + On.Lean * (0.7 * Up);
+			B.FadeIn = std::max(B.FadeIn, 1.2);
 		}
 		B.Film = 2;
 		B.FilmFlip = D.U() < 0.5;
-		B.FilmFrom = D.U(0.0, static_cast<double>(FilmFrames));
-		B.FilmRate = std::clamp(12.0 * std::sqrt(12.0 / std::max(0.5 * (B.R0 + B.R1), 1.0)), 3.0, 14.0); // (a great billow rolls slowly)
-		B.Turn = D.U(-0.6, 0.6);
+		B.FilmFrom = D.U(0.0, 0.2 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0); // (either of its two films)
+		B.Turn = D.U(-0.35, 0.35);
 		B.Rough = B.TwinPx = 0.0;
 		B.Lumps = 0;
 		B.FilmSeat = S.At;
-		B.FilmReach = std::max(2.0, 0.16 * S.Across);
-		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.15, 0.55) : 0.0;
+		B.FilmReach = std::max(2.0, 0.22 * S.Across);
+		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.35, 0.75) : 0.0;
 	}
 
 	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
 	{
-		// (the picture's lumps fill the middle two thirds of it)
-		const double Half = 1.45 * Rad;
+		// (the smoke fills the middle three quarters of its picture)
+		const double Half = 1.35 * Rad;
 		// (thin smoke is smoke eaten away from its edges in, a rag of itself, never a see-through ghost of the whole billow:
 		// so as it ages, and so too where the recipe lays it thin)
 		const double Old = Clamp01(Age / B.Life), Solid = Clamp01(1.35 * Alpha);
-		const double Eaten = std::min(0.97, 1.0 - (1.0 - 0.6 * Clamp01((Old - 0.25) / 0.75)) * Solid);
+		const double Eaten = 0.85 * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
 		const double A = std::pow(Solid, 0.4);
 		// (it stands on the sea and is never cut by it)
-		const double Low = Height(At.X, At.Y) + 0.64 * Half;
+		const double Low = Height(At.X, At.Y) + 0.8 * Half;
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
+		// (a piece of a column lies along the way it goes, as far as the eye sees it go: upright over the fire, bent over
+		// with the column down the wind)
+		const Vec Goes = Going(B, Age);
+		const double GoesRight = Goes.Dot(Eye.Right), GoesUp = Goes.Dot(Eye.Up), Seen = std::hypot(GoesRight, GoesUp);
+		const double Turn = B.Turn + (Seen > 1e-3 ? std::clamp(std::atan2(-GoesRight, GoesUp), -1.2, 1.2) * Clamp01(Seen / 6.0) : 0.0);
 		// (the sun, as the picture is turned: how much of it comes from its side, from above and from behind the eye)
-		const double Cos = std::cos(B.Turn), Sin = std::sin(B.Turn);
+		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		const Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin;
 		const double Side = Eye.Sun.Dot(Right), Above = std::max(0.0, Eye.Sun.Dot(Up)), Front = std::max(0.0, -Eye.Sun.Dot(Eye.Forward));
 		const double Sky = 0.35 * std::max(0.0, Up.Z) + 0.1; // (and the sky's own, always from above)
@@ -14402,12 +14423,14 @@ namespace TheaterFx
 		const double Aside = 0.94 * Day * std::fabs(Side) / All, Over = 0.94 * (Day * Above + Sky) / All;
 		// (the fire's glow: on what hangs over its seat, soon gone higher up and beside it)
 		const double Higher = std::max(0.0, Mid.Z - 0.5 * Rad - B.FilmSeat.Z), Beside = std::max(0.0, std::hypot(Mid.X - B.FilmSeat.X, Mid.Y - B.FilmSeat.Y) - 2.0 * B.FilmReach);
-		const double Glow = B.FilmGlow * std::exp(-(Higher + Beside) / B.FilmReach);
-		// (burning oil's smoke is black, not brown: half its colour is its own grey. Young it stays near black over the fire)
+		const double Now = B.Born + Age, Flicker = 1.0 + 0.10 * std::sin(8.7 * Now) + 0.08 * std::sin(13.9 * Now + 1.3); // (as the flames do, all of a fire's smoke at once)
+		const double Glow = Clamp01(B.FilmGlow * Flicker * std::exp(-(Higher + Beside) / B.FilmReach));
+		// (burning oil's smoke is black, not brown: most of its colour is its own grey, as in the flames' pictures. Young it
+		// stays near black over the fire)
 		const double Young = std::exp(-Age / 6.0);
 		const Rgb Own = Dark.Mix(Lit, static_cast<float>(Clamp01((0.08 + 0.55 * Day * (0.4 + 0.6 * Front + 0.3 * std::fabs(Side) + 0.3 * Above)) * (1.0 - 0.45 * Young))));
 		const float Grey = 0.3f * Own.R + 0.59f * Own.G + 0.11f * Own.B;
-		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), 0.5f);
+		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), 0.8f);
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		uint8_t Ink[4] = {0, 0, 0, Byte(A)};
 		const float Shares[3] = {Col.R, Col.G, Col.B};
@@ -14427,8 +14450,9 @@ namespace TheaterFx
 				OutRgba[O * 4 + static_cast<size_t>(K)] = Ink[K];
 			}
 		}
-		double Frame = std::fmod(B.FilmFrom + Age * B.FilmRate, static_cast<double>(FilmFrames));
-		Frame = Frame >= 0.0 && Frame < FilmFrames ? Frame : 0.0;
+		// (once through its film: young smoke over the fire boils, old smoke hardly stirs)
+		const double Reel = B.FilmFrom < FilmFrames ? 0.0 : FilmFrames, First_ = std::clamp(B.FilmFrom - Reel, 0.0, FilmFrames - 1.01);
+		const double Frame = Reel + First_ + (FilmFrames - 1.01 - First_) * (1.0 - std::exp(-2.4 * Old)) / (1.0 - std::exp(-2.4));
 		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
 		if (OutFilm.size() >= Tell + FilmTold)
 		{
@@ -14447,6 +14471,10 @@ namespace TheaterFx
 	{
 		// The slick's own smoke: low, black and broad, rolling off the burning oil anywhere across it and drawn into the
 		// foot of the column, so the column stands on the whole fire and not on a stalk
+		if (bFilmFlames && bFilmSmoke)
+		{
+			return; // (SetFilm: the flames' own pictures have the smoke they turn into over them, all across the slick)
+		}
 		const OilRow& R = S.Oil;
 		// (every time seed goes through a signed number first: a fire lit with time already behind it is grown from
 		// before the clock's zero, and a negative number cast straight to an unsigned one is undefined; the Mac's chip
@@ -14492,25 +14520,6 @@ namespace TheaterFx
 		B.Turn = D.U(0.0, 2.0 * Pi);
 		B.TwinPx = R.TwinPx;
 		B.bKeep = R.bKeep && !bFlat; // (a low roll on the far horizon is under a pixel high: it may go when the screen is full)
-		if (bFilmSmoke)
-		{
-			// (SetFilm: no flat bank turned about the upright, a black oval round the fire; billows off the burning oil
-			// itself, wherever on the slick it burns, that climb into the column's foot)
-			const Vec On = S.SlickA.Length() > 0.0 ? OnSlick(S, D) : S.At + Vec(std::cos(A), std::sin(A), 0.0) * Out_;
-			B.Form = Bit::Shape::Puff;
-			B.bHug = false;
-			B.Flatten = 1.0;
-			B.R0 *= 0.45;
-			B.R1 *= 0.6;
-			B.From = S.At + (On - S.At) * 0.6 + ZUp * (0.1 * S.Across); // (never out in front of the flames at its edge)
-			B.SunSide = R.SunSide; // (the column's own light, so it melts into the column's foot)
-			B.LitCol = R.Lit;
-			B.SunYoung = R.SunYoung;
-			B.SunFrom = R.SunFrom;
-			B.SunBy = R.SunBy;
-			B.Vel = (S.At - On) * 0.06 + ZUp * D.U(3.0, 6.0);
-			AsBillow(B, S);
-		}
 		Bits.push_back(B);
 	}
 
@@ -14598,7 +14607,9 @@ namespace TheaterFx
 			// lumps as it thins)
 			if (R.PallLevel.A != 1.0 || R.PallLevel.B != 1.0)
 			{
-				B.Vel.Z *= R.PallLevel.Pick(D);
+				// (SetFilm: a thin piece keeps an edge of its own, so none levels far under the column to hang there by itself)
+				const double Level = R.PallLevel.Pick(D);
+				B.Vel.Z *= bFilmSmoke ? std::max(Level, 0.92) : Level;
 			}
 			if (R.PallDrift > 0.0)
 			{
@@ -14624,10 +14635,7 @@ namespace TheaterFx
 		}
 		if (bFilmSmoke)
 		{
-			// (a billow keeps its whole size to its edge, where a soft puff thinned out: born smaller and nearer the fire's
-			// middle, or the column's foot bulges out over the sea in front of the flames)
-			B.R0 *= 0.7;
-			B.From = Vec(S.At.X + 0.6 * (B.From.X - S.At.X), S.At.Y + 0.6 * (B.From.Y - S.At.Y), B.From.Z + 0.2 * B.R0);
+			B.FadeIn = bPall ? 14.0 : B.FadeIn; // (the pall's, thin and pale, come up inside the column and show only where they leave it)
 			AsBillow(B, S);
 		}
 		Bits.push_back(B);

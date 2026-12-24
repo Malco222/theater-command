@@ -241,7 +241,7 @@ namespace
 		CheckSpots(Kit);
 
 		long Flames = 0, Smoke = 0, NoPicture = 0, Asked = 0, AskedPlain = 0;
-		bool bRanges = true, bNumbers = true, bSeated = true, bClear = true, bNoneTold = true;
+		bool bRanges = true, bOneFilm = true, bNumbers = true, bSeated = true, bClear = true, bNoneTold = true;
 		double Farthest = 0.0, Lowest = 1.0e9, Jump = 0.0;
 		int LeastOnSlick = 1000, LeastOnShip = 1000, LeastOnLate = 1000, HosedLate = 0, SlickLate = 0;
 		double Was = -1.0;
@@ -279,10 +279,11 @@ namespace
 						}
 						continue;
 					}
-					bRanges = bRanges && (Kind == 1.0f || Kind == 2.0f) && P.Film[1] >= 0.0f && P.Film[1] < Battle::FilmFrames;
+					bRanges = bRanges && (Kind == 1.0f || Kind == 2.0f) && P.Film[1] >= 0.0f && P.Film[1] < Kind * Battle::FilmFrames;
 					if (Kind == 1.0f)
 					{
 						++Flames;
+						bRanges = bRanges && P.Film[2] >= 0.0f && P.Film[2] <= 1.0f && P.Film[3] == 0.0f && P.Film[4] == 0.0f && P.Film[5] == 0.0f;
 						const Vec Foot = FootOf(Kit, P);
 						const double ToSlick = LevelFar(Foot, Slick), ToShip = LevelFar(Foot, Ship), ToLate = LevelFar(Foot, Left), ToHosed = LevelFar(Foot, Hosed);
 						const double Nearest = std::min({ ToSlick / 100.0, ToShip / 40.0, ToLate / 60.0, ToHosed / 14.0 });
@@ -301,10 +302,12 @@ namespace
 					else
 					{
 						++Smoke;
+						// (one that showed the first film's last picture would blend into the other film's first)
+						bOneFilm = bOneFilm && std::fmod(P.Film[1] + 0.01f, static_cast<float>(Battle::FilmFrames)) < Battle::FilmFrames - 1.0f;
 						bRanges = bRanges && std::fabs(P.Film[2]) + P.Film[3] <= 1.0f && P.Film[3] >= 0.0f && P.Film[4] >= 0.0f && P.Film[4] < 1.0f && P.Film[5] >= 0.0f && P.Film[5] <= 1.0f;
 						const double Half = 0.5 * (P.Points[1 + Kit.Ring()] - P.Points[1 + Kit.Ring() + Kit.Ring() / 4]).Length();
-						Lowest = std::min(Lowest, P.Points[0].Z - 0.64 * Half);
-						bClear = bClear && P.Points[0].Z >= 0.639 * Half;
+						Lowest = std::min(Lowest, P.Points[0].Z - 0.8 * Half);
+						bClear = bClear && P.Points[0].Z >= 0.799 * Half;
 					}
 				}
 				if (Eye == 0)
@@ -336,6 +339,7 @@ namespace
 		Check("there are flames and there is smoke", Flames > 0 && Smoke > 0);
 		Check("the fires are laid of pictures: a plain piece is an ember or the hoses' steam, under one in eight", NoPicture * 8 < Flames + Smoke + NoPicture);
 		Check("every number told of a picture is in its range", bRanges);
+		Check("a piece of smoke stays in its own film, and never comes to that one's end", bOneFilm);
 		Check("a piece with no picture is told none", bNoneTold);
 		Check("every point is a number", bNumbers);
 		Check("every flame stands at its fire's own height", bSeated);
