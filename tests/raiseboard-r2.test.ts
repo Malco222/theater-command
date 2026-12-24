@@ -167,6 +167,27 @@ describe('the BUILD screen', () => {
     expect([of('arm').key, of('arm').state]).toEqual(['corps:arm', 'poor']);
   });
 
+  it('takes every order it calls ready, and none it does not', () => {
+    // (A team at work on the arm and the money for it in hand: the smaller size stood there as ready, and was refused.)
+    const g = war('GRE');
+    g.nations.GRE.pp = 30;
+    TC().load(saveGame(g));
+    TC().r2Ship(['owncorpsrule']);
+    expect(TC().act('raise:research:motor').ok).toBe(true);
+    const of = (id: string) => TC().raiseBoard(-1).units.find((u: { id: string }) => u.id === id);
+    expect([of('mot').state, of('mot').size, of('mot').most, of('mot').away]).toEqual(['locked', '1 division', 0, 4]);
+    expect(of('mot').why).toMatch(/Motorised infantry/);
+    for (const nat of ['GRE', 'GER', 'ITA']) {
+      screen(nat, 60);
+      TC().r2Ship(['owncorpsrule']);
+      for (const u of TC().raiseBoard(-1).units as { key: string; state: string; name: string }[]) {
+        screen(nat, 60);
+        TC().r2Ship(['owncorpsrule']);
+        expect(TC().act(`raise:order:1:-1:${u.key}`).ok, `${nat} ${u.name} ${u.state}`).toBe(u.state === 'ready');
+      }
+    }
+  }, 60000);
+
   it('says when a busy factory is free again', () => {
     const g = war('GRE');
     g.nations.GRE.pp = 500;

@@ -9938,16 +9938,16 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   const fullIn = saving(o.cost);
   const near = menFor(own) && fullIn <= 2;
   if (near && !quick(s)) return null;
-  const sizes: { divs: number; cost: number; months: number; ok: boolean; men: boolean; wait: number }[] = [];
+  const sizes: { divs: number; cost: number; months: number; pays: boolean; men: boolean; wait: number }[] = [];
   for (let d = own - 1; d >= SIZES.least; d--) {
     const t = sizeTerms(s, nat, kind, d);
     if (!t) continue;
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
-    sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), ok: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
+    sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
   // (With Quick building on, an arm still behind its research stands at the size that is saved up for by then.)
-  const pick = sizes.find((x) => x.ok) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
-  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.ok, men: pick.men, fullMen: menFor(own), fullIn } : null;
+  const pick = sizes.find((x) => x.pays) ?? (near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
 
 function homeBoard(s: Game): HomeBoard | null {
