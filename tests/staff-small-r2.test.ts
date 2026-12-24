@@ -5,7 +5,9 @@
 // 1. What the staff keeps back is two months of a small country's income, never more than the sum every staff keeps; and
 //    nothing with an enemy on his own ground.
 // 2. While a goal of his asks for divisions it saves up to a year for a corps before it builds in the towns, and after
-//    one the towns have their turn: Greece has its first corps within the first fourteen months (month 29 before).
+//    one the towns have their turn: Greece has its first corps within the first fourteen months (month 29 before). So it
+//    is in a war with no enemy at his door (the replay of that playtest, find 1: Norway built nothing in 34 months).
+//    The building his cabinet asks him for is ordered before its time runs out.
 // 3. Bids he leaves standing for a month are taken by his ministers where "Towns and trade" is theirs, half to each side
 //    where both bid, and nowhere else; his list and the staff's page tell him beforehand, the month's news afterwards.
 // 4. A run of quiet months says what the staff spent, on what, and what it saves for.
@@ -19,8 +21,10 @@ import { chooseBuyer, heldOf } from '../src/campaign/bargains';
 import { PRODUCTION, income, specOf } from '../src/campaign/economy';
 import { capture } from '../src/campaign/game';
 import { goalOf } from '../src/campaign/goals';
+import { civicCount, govOf, townAsked } from '../src/campaign/government';
+import { staffShort } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { spentOf, staffReserve } from '../src/campaign/staffspends';
+import { armyFirst, spentOf, staffReserve } from '../src/campaign/staffspends';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -79,6 +83,47 @@ describe('the corps before the towns, while a goal asks for divisions', () => {
   }, 240_000);
 });
 
+describe('the building in a town his cabinet asks for', () => {
+  /** Greece saving for a corps, with a directive that has so many months left, this one counted: the buildings ordered in the month. */
+  const month = (left: number): number => {
+    start('GRE');
+    const g = game(), n = civicCount(g, 'GRE');
+    g.nations.GRE.pp = 12;
+    govOf(g, 'GRE')!.dir = { id: g.turn, nat: 'GRE', issued: g.turn, kind: 'build', from: 'GRE', target: n + 1, due: g.turn + left - 1, capital: 4, money: 0, title: 'Build up a town', text: 'x' };
+    load(g);
+    expect(townAsked(game(), 'GRE')).toBe(left);
+    TC().endMonth();
+    return civicCount(game(), 'GRE') - n;
+  };
+  it('is ordered in the last two months it is given, though the staff saves for a corps, and not before', () => {
+    // (His staff works as the next month opens: with one month fewer left.)
+    expect(month(4)).toBe(0);
+    expect(month(3)).toBe(1);
+  }, 60_000);
+});
+
+describe('a war nobody brings to him', () => {
+  it('leaves the towns their months after each corps; an enemy at the door does not', () => {
+    start('NOR');
+    const g = game(), seat = g.nations.NOR.capital;
+    g.turn += 12;
+    g.flags['spend:corps'] = g.turn - 1;
+    expect(armyFirst(g, 'NOR')).toBe(false);
+    g.nations.NOR.atWar.push('GER'); g.nations.GER.atWar.push('NOR');
+    expect(armyFirst(g, 'NOR'), 'a corps last month, Germany across the water').toBe(false);
+    g.flags['spend:corps'] = g.turn - 6;
+    expect(armyFirst(g, 'NOR'), 'half a year on, the army again').toBe(true);
+    g.flags['spend:corps'] = g.turn - 1;
+    // The coast watch names Oslo; and, without it, the Germans next door.
+    const watch = structuredClone(g);
+    watch.headlines.push({ ...watch.headlines[watch.headlines.length - 1], turn: g.turn, text: 'x', nat: 'NOR', region: seat, warn: 'Coast watch' });
+    expect(armyFirst(watch, 'NOR')).toBe(true);
+    const door = g.regions.find((r) => r.owner !== 'NOR' && r.nb.some((id) => g.regions[id].ctrl === 'NOR'))!;
+    door.ctrl = 'GER';
+    expect(armyFirst(g, 'NOR')).toBe(true);
+  }, 60_000);
+});
+
 describe('"Towns and trade" sells', () => {
   /** Romania with bids of both sides on its oil that came in this month. */
   const bidden = (): Game => {
@@ -101,6 +146,21 @@ describe('"Towns and trade" sells', () => {
     expect([h.buyer, h.half?.buyer].sort()).toEqual(['FRA', 'GER']);
     expect(news(g, was + 1).join(' ')).toMatch(/sold .+ for a year, half to Germany and half to France, for [\d,]+ a month/);
     expect(todo().some((r) => r.k === 'page:goods')).toBe(false);
+  }, 120_000);
+
+  it('says before and after which great powers lose patience over a sale to one side, and tells two contracts for one oil as one sale', () => {
+    start('ROM');
+    const g = bidden(), twin = heldOf(g, 'rom-oil-ita') ?? null;
+    heldOf(g, 'rom-oil')!.round!.bids = { GER: 2 };
+    expect(twin).not.toBeNull();
+    twin!.buyer = null; twin!.until = g.turn; twin!.round = { opened: g.turn, bids: { GER: 1 } };
+    load(g);
+    const was = g.turn, foes = 'the United Kingdom and France';
+    expect(todo().find((r) => r.k === 'page:goods')?.tip).toContain(`half to each side of the war where both have bid. Sold to Germany, your Romanian oil will cost you the patience of ${foes}, month by month.`);
+    TC().endMonth();
+    const said = news(game(), was + 1).join(' ');
+    expect(said).toContain(`sold your Romanian oil to Germany for a year, for 300 a month (${foes} lose patience with you for it)`);
+    expect(said).not.toContain('for Italy');
   }, 120_000);
 
   it('leaves them to him where the towns are his own, and where he has sold to nobody', () => {
@@ -135,14 +195,26 @@ describe('a run of quiet months', () => {
       done += n;
       const said = end.list.filter((l) => /^Your staff (spent|is saving)|^Your ministers sold/.test(l));
       expect(said.length).toBeLessThanOrEqual(1);
-      // The sum is the sum of the news lines of the months whose cards he did not see.
-      const g = game(), unseen = g.headlines.slice(from).filter((h) => (h.desk === 'build' || h.desk === 'towns') && h.turn < g.turn).map((h) => spentOf(h.text)).filter(Boolean).reduce((t, x) => t + x!.sum, 0);
+      // The sum is the sum of the news lines of every month of the run, the last one's too: the line of what the treasury
+      // went from and to runs over the same months.
+      const g = game(), unseen = g.headlines.slice(from).filter((h) => (h.desk === 'build' || h.desk === 'towns') && h.turn <= g.turn).map((h) => spentOf(h.text)).filter(Boolean).reduce((t, x) => t + x!.sum, 0);
       const m = /^Your staff spent ([\d,]+)/.exec(said[0] ?? '');
+      if (n > 1) expect(!!m, end.list.join(' ')).toBe(unseen > 0);
       if (m) { sums++; expect(Number(m[1].replace(/,/g, ''))).toBe(unseen); lines.push(said[0]); }
     }
     expect(sums).toBeGreaterThan(0);
     expect(lines.some((l) => /^Your staff spent [\d,]+: .+ at .+\./.test(l))).toBe(true);
   }, 300_000);
+});
+
+describe('the month\'s card', () => {
+  it('names both buyers of a sale and what it brings, alone or beside what was spent', () => {
+    const sale = 'sold your Greek exports for a year, half to Canada and half to Belgium, for 50 a month';
+    expect(staffShort('towns', `Your ministers ${sale}.`, Infinity)).toBe('Towns: your Greek exports sold for 50 a month, half to Canada and half to Belgium');
+    expect(staffShort('towns', `Your ministers ${sale}.`)).toBe('Towns: goods sold for 50 a month');
+    expect(staffShort('towns', 'Your ministers sold your Romanian oil to Germany for a year, for 1,250 a month (the United Kingdom loses patience with you for it).', Infinity)).toBe('Towns: your Romanian oil sold for 1,250 a month, to Germany');
+    expect(staffShort('build', `Your staff spent 500: a market hall at Athens. 3,100 kept back. It also ${sale}.`, Infinity)).toBe('Build: 500 spent on a market hall at Athens; 3,100 kept back; your Greek exports sold for 50 a month');
+  });
 });
 
 describe('"divisions short of your goal"', () => {
