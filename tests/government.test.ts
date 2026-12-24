@@ -5,11 +5,12 @@
 // deadline and a reward. Computer nations keep a caretaker cabinet, so nothing here moves their wars, and the
 // historical scenarios have none of it. The numbers are in data/campaign/government.json.
 import { describe, expect, it } from 'vitest';
+import { aimOnlyLeft, judgeAims, layAim } from '../src/campaign/aims';
 import { DIPLOMACY, pcIncome } from '../src/campaign/diplomacy';
 import { corpsCost, income, ledger, specOf } from '../src/campaign/economy';
 import { addCorps, createGame, startPhase } from '../src/campaign/game';
 import {
-  GOV, appoint, appointCost, armyCount, cabinetOff, decree, directiveOdds, formOf, govCapital, govMonth, govMul, govOf, govRules, government, judgeDirective, setAside, setCabinet, whyNotAppoint, whyNotDecree,
+  GOV, appoint, appointCost, armyCount, cabinetOff, decree, directiveOdds, formOf, gaveUp, govCapital, govMonth, govMul, govOf, govRules, government, judgeDirective, setAside, setCabinet, whyNotAppoint, whyNotDecree,
   whyNotSetAside,
 } from '../src/campaign/government';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -792,6 +793,20 @@ describe('directives', () => {
     expect(st.next).toBe(g.turn + GOV.directives.retry);
     expect(st.asked?.[town.id], 'nor is it named again the month after').toBe(g.turn);
     expect(said(g, /The directive is withdrawn: Take the town\. The enemy has brought up more troops than your army can drive out/, h0)).toBe(true);
+    // Nor is the same town his next aim beside that news: the one that stands is set aside without blame, and no other names it.
+    expect(gaveUp(g, 'GER', town.id)).toBe(g.turn);
+    Object.assign(g.flags, { open: 1, 'aim:on': 1, 'aim:open': 1, 'aim:row': 2, 'aim:at': town.id, 'aim:laid': g.turn, 'aim:by': g.turn + 9, 'aim:vs:POL': 1 });
+    const h1 = g.headlines.length;
+    expect(judgeAims(g, 'GER')).toBeNull();
+    expect([g.flags['aim:open'], g.flags['aim:end']]).toEqual([undefined, 4]);
+    const line = g.headlines.slice(h1).map((h) => h.text).join(' | ');
+    expect(line).toMatch(/^Germany's next aim "Take .+" is set aside: the enemy there is too strong for now\.$/);
+    expect(aimOnlyLeft([line, "Germany's next aim is set: New research."]), 'and no run of quiet months stops for it').toBe(true);
+    layAim(g, 'GER');
+    expect(g.flags['aim:at']).not.toBe(town.id);
+    // With the enemy's reserve gone again it is a town like any other.
+    for (const c of town.units.filter((x) => x.name === 'Reserve Corps')) { c.dead = true; town.units = town.units.filter((x) => x !== c); }
+    expect(gaveUp(g, 'GER', town.id)).toBeUndefined();
     // An even fight is no reason to take it back.
     ({ g, st, town } = start());
     reinforce(g, town.id, 1.6);

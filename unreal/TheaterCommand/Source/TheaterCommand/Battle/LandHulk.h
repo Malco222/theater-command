@@ -411,6 +411,9 @@ namespace LandHulk
 		/** Count is how many to lay (the Mac's stand-in, -TheaterLandOldWrecks=N: N laid, at most Most), not how many
 		 * burnt out: no salvage taken off, and Months ages their look only. */
 		bool bAsLaid = false;
+		/** The country's own machines (release 2, the row "ownmachines"): LandKit::Battle's two of the same names. */
+		std::function<std::string(const std::string& ModelName, const std::string& Nation)> OwnMachine;
+		std::function<NationKit::Coat(const std::string& Nation)> OwnCoat;
 	};
 
 	/** The laid wrecks, their models and how many of each came to lie where (for the scene's log line). */

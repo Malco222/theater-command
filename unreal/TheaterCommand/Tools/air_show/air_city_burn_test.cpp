@@ -1114,8 +1114,8 @@ namespace
 			&& Count(Ship, "{ TEXT(\"flyCityBurns\"), EKind::LandRule") == 1 && Count(City, "return FLandLive::RuleNow(TEXT(\"flyCityBurns\"));") == 1, "the row flyCityBurns on the card and in the ship list, read by the air battle", "");
 		Check(Count(Rules, "{ TEXT(\"flyGroundFire\"), TEXT(\"Filmed fire on the ground and on ships\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoGroundFire\"), false, TEXT(\"TheaterAirGroundFire\") }") == 1
 			&& Count(Ship, "{ TEXT(\"flyGroundFire\"), EKind::LandRule") == 1 && Count(Scene, "S.GroundFireOn = FLandLive::RuleNow(TEXT(\"flyGroundFire\")) ? 1 : 0;") == 1, "the row flyGroundFire on the card and in the ship list, read by the air battle", "");
-		const size_t Begun = Scene.find("if (GroundFx->Begin(Root,"), Asked = Scene.find("GroundFx->SetFilm(true);"), Raised = Scene.find("\tRaise();", Begun);
-		Check(Begun < Asked && Asked < Raised && Raised != std::string::npos && Count(Scene, "if (S.GroundFireOn == 1)") == 2 && Count(Scene, "SetFilm(") == 1 && Count(Scene, "Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);") == 1, "the ground's kit alone takes the sea's film, after it begins and before anything is lit in it", "");
+		const size_t Begun = Scene.find("if (GroundFx->Begin(Root,"), Asked = Scene.find("GroundFx->SetFilm(true, S.bFilmWater);"), Raised = Scene.find("\tRaise();", Begun);
+		Check(Begun < Asked && Asked < Raised && Raised != std::string::npos && Count(Scene, "if (S.GroundFireOn == 1)") == 2 && Count(Scene, "GroundFx->SetFilm(") == 1 && Count(Scene, "Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);") == 1, "the ground's kit alone takes the sea's film, after it begins and before anything is lit in it", "");
 		// (item 152: a ship burnt whole and the finer ships, both asked for before the ships are laid; the fleet action asks for no whole fires)
 		std::string Stage, Sea;
 		ReadText(Root + "/Battle/AirStage.cpp", Stage);
@@ -1129,7 +1129,7 @@ namespace
 		const std::string Tick = Body(Scene, "void AAirBattle::Tick("), Aim = Body(Scene, "bool AAirBattle::BombEyeAim("), Play_ = Body(Scene, "void AAirBattle::PlayEffects()");
 		Check(Count(Body(Scene, "bool AAirBattle::BeginReplay("), "\tCityRead();") == 1 && Count(Body(Scene, "bool AAirBattle::BeginLiveCall("), "\tCityRead();") == 1, "read once as each battle opens, a recording's and a live one's", "");
 		const size_t Bombs = Tick.find("S.BombEye.Watch("), Look = Tick.find("CityLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
-		Check(Bombs < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On();") == 1, "the look back watched after the bomb run's eye and before the effects are cleared, the clock at the player's pace while it is on", "");
+		Check(Bombs < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();") == 1, "the look back watched after the bomb run's eye and before the effects are cleared, the clock at the player's pace while it is on", "");
 		Check(Count(Play_, "CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck);") == 1 && Play_.find("CityFires(Now);") > Play_.find("S.Show.Effects.clear();") && Count(Play_, "CityFires(Now);") == 1, "every bomb that lands asked, and the fires lit each frame", "");
 		Check(Count(Aim, "S.LookBack.GiveUp();") == 1 && Count(Scene, "if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))") == 1, "laid as the bomb run's eye is, and given up at a hand on the camera", "");
 		Check(Count(City, "= 143000 + Fire.Number;") == 1 && Count(City, "Kit->OilFire(Id, At, static_cast<float>(Fire.Across), TEXT(\"city\"));") == 1 && Count(City, "Kit->BlockFire(Id, At, static_cast<float>(Fire.Across), TEXT(\"block\"), Houses);") == 1 && Count(City, "GroundKit()") == 1,

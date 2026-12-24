@@ -38,6 +38,7 @@
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignTextures.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Look/WholeLook.h"
 #include "Containers/Ticker.h"
@@ -5777,6 +5778,22 @@ void ALandBattle::MakeArmour()
 		Armour->FieldDust[2] = Dust.B;
 		UE_LOG(LogTheater, Display, TEXT("Whole look: worn ON: the vehicles' lower third takes the field's own ground, %.3f, %.3f, %.3f (linear), some 44 in 100 of it (the snow lying %.2f)"),
 			Dust.R, Dust.G, Dust.B, Snowed);
+	}
+	// The country's own machines (release 2, the row "ownmachines"; Campaign/OwnMachines.h, Battle/NationKit.h): the rules'
+	// "LightTank" of a country without one of its own drawn as a type it had, by the year its designers have reached (or
+	// the battle's), and a country the game has no coat or mark for in its own paint with its own mark.
+	if (OwnMachines::On())
+	{
+		const NationKit::Reach Reached = OwnMachines::Reached();
+		const LandKit::Battle* const Its = Armour.get(); // (it holds the function, and reads its own year before it calls it)
+		Armour->OwnMachine = [Reached, Its](const std::string& ModelName, const std::string& Nation)
+		{
+			NationKit::Reach Now = Reached;
+			Now.Year = Its->Year;
+			return NationKit::KindFor(ModelName, Nation, Now);
+		};
+		Armour->OwnCoat = [](const std::string& Nation) { return NationKit::HasOwnDress(Nation) ? NationKit::Coat() : OwnMachines::CoatOf(LandParts::Wide(Nation)); };
+		UE_LOG(LogTheater, Display, TEXT("Land battle: every country's own machines ON (tc.Look.OwnMachines)"));
 	}
 	// The burnt coat (release 2, on trial: "-TheaterLandTrial=burntcoat", off until the art director and a Mac reading
 	// pass; the art director's brief of 25 November for every army's wrecks): a burnt-out wreck goes to soot, rust and
@@ -12119,6 +12136,11 @@ void ALandBattle::LayOldWrecks()
 	}
 	Asked.Seed = S.Rec.Seed ? S.Rec.Seed : 1;
 	Asked.bAsLaid = bStandIn;
+	if (S.Armour)
+	{
+		Asked.OwnMachine = S.Armour->OwnMachine;
+		Asked.OwnCoat = S.Armour->OwnCoat;
+	}
 	// (the battle's scale: the key's count is real machines burnt out, a drawn wreck as many of them as a drawn tank)
 	Asked.Per = bStandIn ? 1.0 : S.Rec.OldWreckPer;
 	// (each machine from the battle's own models where it has her and they burnt this month, else read as MakeArmour

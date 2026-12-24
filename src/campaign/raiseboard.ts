@@ -12,7 +12,7 @@
 // Money is in production points here, as in the rest of the rules: the bridge shows it times BUDGET.scale.
 
 import data from '../../data/campaign/raiseboard.json';
-import { ARSENAL, harbourSite, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
+import { ARSENAL, harbourSite, homePort, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
 import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
 import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
@@ -272,7 +272,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
           const steps = spot && spot.open ? Math.max(0, need - spot.have) : 0;
           bill = spot ? stepsCost(g, nat, what, g.regions[spot.region], steps) : 0;
           const label = slot === 'slip' ? (spot && harbourSite(g, nat, g.regions[spot.region]) && !spot.have ? `Build a harbour at ${name(spot.region)}` : spot && spot.have ? `Enlarge the shipyard at ${name(spot.region)}` : `Build a shipyard at ${name(spot?.region ?? -1)}`) : `Build a factory in ${name(spot?.region ?? -1)}`;
-          const none = slot === 'slip' && spot && harbourSite(g, nat, g.regions[spot.region]) ? 'you have no harbour yet' : 'you have none yet';
+          const none = slot === 'slip' && spot && harbourSite(g, nat, g.regions[spot.region]) && !homePort(g, nat) ? 'you have no harbour yet' : 'you have none yet';
           const toGo = steps > 1 ? `, ${steps} ${slot === 'slip' ? 'levels' : 'factories'} to build` : '';
           needs.push({
             k, ok: false, text, n: need,

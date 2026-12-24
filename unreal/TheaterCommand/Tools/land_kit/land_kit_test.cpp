@@ -467,7 +467,7 @@ namespace
 		{
 			std::string Model, Nation;
 			int Year = 1944, Month = 7;
-			std::string Expect; // white (the star), cross, red (the star), flash, rectangle, yellow (the army star), none
+			std::string Expect; // white (the star), cross, red (the star), flash, rectangle, yellow (the army star), roundel, none
 		};
 		auto Expected = [](const std::string& Nation, int Year, int Month)
 		{
@@ -478,6 +478,7 @@ namespace
 			if (Nation == "UK") return std::string(Key >= 1943 * 12 + 7 ? "white" : Key >= 1941 * 12 + 11 ? "flash" : "none");
 			if (Nation == "ITA") return std::string("rectangle");
 			if (Nation == "JAP") return std::string("yellow");
+			if (Nation == "FRA") return std::string("roundel");
 			return std::string("none");
 		};
 		std::vector<Case> Cases;
@@ -735,7 +736,7 @@ namespace
 			// arms' sides; the marks under her own dust, chipped and scuffed)
 			const bool bPaint = C.Expect == "none" || (C.Expect == "white" && Wh > 0.8) || (C.Expect == "cross" && Wh > 0.1 && Bl > 0.35)
 				|| (C.Expect == "red" && Rd > 0.8) || (C.Expect == "flash" && Wh > 0.45 && Rd > 0.2) || (C.Expect == "rectangle" && Rd > 0.6 && Wh > 0.05)
-				|| (C.Expect == "yellow" && Ye > 0.8);
+				|| (C.Expect == "yellow" && Ye > 0.8) || (C.Expect == "roundel" && Wh > 0.25 && Rd > 0.06); // (France's: blue outside, white, a red middle)
 			if (Why.empty() && !bPaint)
 			{
 				Why = "not her owner's paint";

@@ -179,7 +179,9 @@ describe('the islands by month, with no fighting', () => {
     months(g, 2, 26);
     const [d25] = rowOffers(g), g298 = d25.takes[0].men, hd = d25.takes[1].men;
     const struck = g298 + (hd - (d25.men - g298));
-    expect(askForm(g, rowOffers(g))).toBe(`Form all 2? 2 of your corps leave the map, ${(Math.round(struck / 1000) * 1000).toLocaleString('en-US')} men, and 2 formations form. It cannot be undone.`);
+    // (Under ten thousand a count of men is told to the hundred: manpower.ts round.)
+    expect(struck).toBeLessThan(10000);
+    expect(askForm(g, rowOffers(g))).toBe(`Form all 2? 2 of your corps leave the map, ${(Math.round(struck / 100) * 100).toLocaleString('en-US')} men, and 2 formations form. It cannot be undone.`);
   });
 
   it('an offer of the formations list lapses only when none of the corps it names is left', () => {

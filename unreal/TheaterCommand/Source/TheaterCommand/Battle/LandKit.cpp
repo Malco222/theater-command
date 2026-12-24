@@ -1813,6 +1813,71 @@ namespace LandKit
 			}
 		}
 
+		/** A country's own mark (NationKit::Emblem) as pieces, bottom coat first, each layer in the coat that NationKit::Coats
+		 * gives it. A bar that reaches out past the mark's disc is an aircraft's and is left out (as the campaign's vehicles
+		 * leave it), and its colours are paint in the field, a little duller than the flag's. */
+		void OwnPieces(const NationKit::Emblem& Mark, std::vector<MarkPiece>& Out)
+		{
+			Out.clear();
+			NationKit::Emblem Kept;
+			for (const NationKit::Layer& L : Mark)
+			{
+				const bool bPast = L.Of == NationKit::Layer::Shape::Bar && std::max({ std::fabs(L.Across0), std::fabs(L.Across1), std::fabs(L.Up0), std::fabs(L.Up1) }) > 1.001;
+				if (!bPast) Kept.push_back(L);
+			}
+			const std::vector<int> Coats = NationKit::Coats(Kept);
+			for (size_t I = 0; I < Kept.size(); ++I)
+			{
+				const NationKit::Layer& L = Kept[I];
+				const int Layer = Coats[I];
+				const unsigned Dull = NationKit::Darker(L.Colour, 0.88);
+				const MarkPaint C{ static_cast<uint8_t>((Dull >> 16) & 255u), static_cast<uint8_t>((Dull >> 8) & 255u), static_cast<uint8_t>(Dull & 255u) };
+				const size_t First = Out.size();
+				switch (L.Of)
+				{
+				case NationKit::Layer::Shape::Ring:
+					if (L.Inner > 0.0) MarkRing(Out, L.Inner, L.Outer, C);
+					else MarkDisc(Out, L.Outer, C, Layer);
+					break;
+				case NationKit::Layer::Shape::Triangle:
+				{
+					MarkPiece P;
+					for (int K = 0; K < 3; ++K)
+					{
+						const double A = L.Turn * Rad + K * 2.0 * Pi / 3.0;
+						P.Outline.push_back({ L.Outer * std::sin(A), L.Outer * std::cos(A) });
+					}
+					P.R = C.R;
+					P.G = C.G;
+					P.B = C.B;
+					Out.push_back(std::move(P));
+					break;
+				}
+				case NationKit::Layer::Shape::Star:
+				{
+					// (its points as kites from the middle, each convex)
+					const double In = L.Outer * L.Inner;
+					const int Points = std::max(3, L.Points);
+					for (int K = 0; K < Points; ++K)
+					{
+						const double A = K * 2.0 * Pi / Points, H = Pi / Points;
+						MarkPiece P;
+						P.Outline = { { 0.0, 0.0 }, { In * std::sin(A - H), In * std::cos(A - H) }, { L.Outer * std::sin(A), L.Outer * std::cos(A) }, { In * std::sin(A + H), In * std::cos(A + H) } };
+						P.R = C.R;
+						P.G = C.G;
+						P.B = C.B;
+						Out.push_back(std::move(P));
+					}
+					break;
+				}
+				case NationKit::Layer::Shape::Bar:
+					MarkBox(Out, std::min(L.Across0, L.Across1), std::min(L.Up0, L.Up1), std::max(L.Across0, L.Across1), std::max(L.Up0, L.Up1), C, Layer);
+					break;
+				}
+				for (size_t K = First; K < Out.size(); ++K) Out[K].Layer = Layer;
+			}
+		}
+
 		/**
 		 * Paints one mark on one level of a body (Out: its points from Pivot, model axes) at At (model frame), facing
 		 * out along Facing, Radius metres: each piece cut into a grid of about Step metres, every point carried in along
@@ -2625,7 +2690,7 @@ namespace LandKit
 		const Json::Value Swaps = R["swaps"];
 		const Json::Value Row = MonthRow(Swaps, MonthKey);
 		const Json::Value PaintSwap = Swaps["paint"];
-		bool bCamouflage = false;
+		bool bCamouflage = false, bOwnPaint = false;
 		std::string CoatUpper, CoatUpper2, CoatShade, CoatUpper3;
 		if (PaintSwap["choices"].IsObject())
 		{
@@ -2680,11 +2745,23 @@ namespace LandKit
 			if (!NationCoat(D, Coat, CoatUpper, CoatUpper2, CoatShade))
 			{
 				Coat = "own";
+				bOwnPaint = D.Own.bPaint;
 			}
 		}
 		else
 		{
 			Coat = Nation == "USA" ? "olive drab" : "own";
+		}
+		// (release 2, the country's own machines: a country the game has no coat for in its own paint, on a model several
+		// armies share and on one that another army's works built; Battle/NationKit.h)
+		if (bOwnPaint || (D.bOwnMachine && D.Own.bPaint && Nation != D.Nation))
+		{
+			Coat = "own, " + D.Nation;
+			CoatUpper = NationKit::Hex(D.Own.Paint);
+			CoatUpper2 = D.Own.bSecond ? NationKit::Hex(D.Own.Second) : CoatUpper;
+			CoatUpper3 = CoatUpper2;
+			CoatShade = NationKit::Hex(NationKit::Darker(D.Own.Paint, 0.6));
+			bCamouflage = false;
 		}
 		if (!CoatUpper.empty()) Paint[static_cast<size_t>(Upper)] = FromHex(CoatUpper);
 		if (!CoatUpper2.empty()) Paint[static_cast<size_t>(Upper2)] = FromHex(CoatUpper2);
@@ -3741,9 +3818,12 @@ namespace LandKit
 			const bool bCaptorMarked = bCaptured && (D.Nation == "GER" || D.Nation == "USA" || D.Nation == "SOV");
 			if (D.bMarks && !bCaptorMarked && !Marks.empty())
 			{
-				const std::string MarkKind = MarkWorn(D.Nation, D.Year, D.Month, R["mark_months"]);
+				// (release 2, the country's own machines: a country's own mark, in every year, where the game has none for it)
+				const bool bOwnMark = !D.Own.Mark.empty();
+				const std::string MarkKind = bOwnMark ? std::string("own") : MarkWorn(D.Nation, D.Year, D.Month, R["mark_months"]);
 				std::vector<MarkPiece> Pieces;
-				MarkPieces(MarkKind, Pieces);
+				if (bOwnMark) OwnPieces(D.Own.Mark, Pieces);
+				else MarkPieces(MarkKind, Pieces);
 				if (Level == 0 && !Pieces.empty())
 				{
 					// Where her owner's army painted it (the art director's mends of 24 November): her file's places, but
@@ -6994,7 +7074,19 @@ namespace LandKit
 			return true;
 		}
 		std::string Text, File = ModelName;
-		if (!Reader || !Reader(ModelName + ".json", Text))
+		// (release 2, the country's own machines: the stand-in of that name as a type her army had; a captured one as the
+		// type of the army she was taken from. Her file, her sheet and her looks alone: her name stays the rules')
+		bool bOwnMachine = false;
+		if (OwnMachine && Role != "lorry" && Carrier.empty())
+		{
+			const std::string Hers = OwnMachine(ModelName, B.Captured.empty() ? B.Nation : B.Captured);
+			if (!Hers.empty() && Hers != ModelName && Reader && Reader(Hers + ".json", Text))
+			{
+				File = Hers;
+				bOwnMachine = true;
+			}
+		}
+		if (!bOwnMachine && (!Reader || !Reader(ModelName + ".json", Text)))
 		{
 			// (a model not in the game yet: the nearest generic already here, by kind and nation, in her own nation's coat,
 			// said once: StandIns. A gun by her side's field gun; a light machine as the light tank; a tank as her side's
@@ -7051,6 +7143,11 @@ namespace LandKit
 			D.FieldDust[I] = FieldDust[I];
 		}
 		D.bBurntCoat = bBurntCoat;
+		if (OwnCoat)
+		{
+			D.Own = OwnCoat(B.Nation);
+			D.bOwnMachine = bOwnMachine;
+		}
 		std::string Why, SkinBytes;
 		const bool bHasSkin = Skins && Skins(File, SkinBytes);
 		Model& Look = Looks[OutKey];

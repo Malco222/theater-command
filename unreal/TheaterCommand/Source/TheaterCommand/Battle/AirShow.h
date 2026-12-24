@@ -2,6 +2,7 @@
 
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
+#include "Battle/NationKit.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -530,6 +531,15 @@ namespace AirShow
 	/** The model file of the eight when bFine: "He111Fine", "StukaFine", "SturmovikFine", "LancasterFine", "DauntlessFine", "KateFine", "ValFine", and "BomberFine" for "Bomber" or a
 	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
+	/**
+	 * The countries' own machines (Battle/NationKit.h, the row "ownmachines"): whether this battle draws a nation's plain
+	 * fighter or bomber ("Fighter:GRE", "Bomber:GRE") as a type it had, and the years its designers have reached; set once as
+	 * an air battle begins, off unless set. Looks only: the rules go on by the name they gave.
+	 */
+	void SetOwnMachines(bool bOn, const NationKit::Reach& By);
+	/** The type a plain machine is drawn as ("P24" for "Fighter:GRE", or for "Fighter" and "GRE"); empty for any other name,
+	 * and for all of them with the row off. ShapeOf and LayTrueGuns, asked by the plain name, answer with that type's. */
+	std::string OwnMachineOf(const std::string& Model, const std::string& Nation = std::string());
 	/** Whether a shape's name ("He111Fine:GER") is one of the eight finer files' (their close-up copies are counted). */
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */

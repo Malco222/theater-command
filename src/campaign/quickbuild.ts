@@ -34,6 +34,7 @@ export const QUICK = data as unknown as {
   start: { factories: number; chest: number };
   court: { all: number; player: number; also: string[] };
   abroad: { price: number; divs: number; turns: number };
+  harbours: string[];
   history: number;
 };
 

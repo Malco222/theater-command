@@ -38,6 +38,7 @@
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h" // (TheaterSpeed::LastWindow: the timing eye's frames)
 #include "Components/AudioComponent.h"
@@ -594,6 +595,14 @@ namespace AirParts
 			At = At->TryGetObjectField(Steps[K], Next) ? *Next : nullptr;
 		}
 		return Default;
+	}
+
+	/** The name of the type an aircraft is drawn as: a nation's plain machine that is a type it had by that type's (the row
+	 * ownmachines, AirShow::OwnMachineOf), any other by her own. */
+	static std::string DrawnAs(const std::string& Model)
+	{
+		const std::string Own = AirShow::OwnMachineOf(Model);
+		return Own.empty() ? Model : Own;
 	}
 
 	/** How many engines an aircraft of this model has (mix.json air.engineLost: its drone drops as they die). */
@@ -1223,6 +1232,19 @@ static bool RaidClockOn()
 	return FLandLive::RuleNow(TEXT("flyRaidClock"));
 }
 
+// (the bombs ridden down, AIR-SCENE.md item 163: the fall as a shot close beside the lead's own stick, low over the town
+// as it strikes, and on while it burns; "-TheaterAirOldBombFall": the fall from where it began, 4 km up, as before)
+static void RideRead(FAirBattleState& S)
+{
+	const bool bRide = S.bBombEye && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombFall"));
+	S.BombEye.SetRide(bRide);
+	S.BombEye.Seen = [&S](const AirShow::Vec& From, const AirShow::Vec& To) { return S.SeenPast(From, To); }; // (no deck between them)
+	if (bRide)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the bombs are ridden down, and the eye stays while the target burns (-TheaterAirOldBombFall: as before)."));
+	}
+}
+
 static void LogBombSight(const FAirBattleState& S, bool bClock)
 {
 	if (S.bBombEye)
@@ -1300,6 +1322,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.bReplay = true;
 	S.Board = S.Recording.Board;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	S.Show = AirShow::Show(S.Recording.Seed ? S.Recording.Seed : 238);
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
@@ -1326,6 +1349,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.bBombEye = BombEyeOn();
+	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
@@ -1406,6 +1430,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	}
 	S.bReplay = false;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
@@ -1431,6 +1456,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.bBombEye = BombEyeOn();
+	RideRead(S);
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
 	S.Desk.SetRaidClock(RaidClockOn());
 	LogBombSight(S, RaidClockOn());
@@ -2079,6 +2105,14 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			GroundFx->LayOver(TEXT("battle-fx-air-struck.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs on a ship's deck and burning petrol from the filmed smoke (-TheaterAirOldBursts: as before)."));
+		}
+		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
+		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombDust")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-bombs.json"));
+			S.bRiverMud = true;
+			UE_LOG(LogTheater, Display, TEXT("Air battle: a raid's bombs on a town from the filmed smoke, every one of them drawn (-TheaterAirOldBombDust: as before)."));
 		}
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
@@ -4947,8 +4981,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	// (and while the last look back at the burning city is on, the row "flyCityBurns")
 	// (and while the attacks on ships are filmed, the row "flyShipFilm")
-	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On();
-	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
+	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
+	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
+	// the last of them: never as they burst; 1 with no bombs ridden down)
+	Clocked *= S.BombEye.Quicken(S.Clock.AirPace(), Real);
+	if (S.BombEye.Quick() && Clocked > 0.0)
+	{
+		S.ClockTag = S.BombEye.Stays() ? "THE TARGET BURNS" : "THE BOMBS FALL";
+	}
 	if (S.LookBack.On() && Clocked > 0.0)
 	{
 		S.ClockTag = "THE TARGET BURNS BEHIND THEM";
@@ -5064,7 +5106,23 @@ void AAirBattle::Tick(float DeltaSeconds)
 		{
 			S.BombEye.GiveUp();
 		}
+		if (S.bCityBurns)
+		{
+			std::vector<AirShow::Vec> Lit; // (the fires alight, for the eye that stays with them)
+			for (size_t K = 0; K < S.CityLit && K < S.City.Fires().size(); ++K)
+			{
+				Lit.push_back(AirShow::Vec(S.City.Fires()[K].X, S.City.Fires()[K].Y, 0.0));
+			}
+			S.BombEye.Burning(Lit);
+		}
+		S.BombEye.SetDeck(S.Sky.Base, S.Sky.DeckTop);
+		const bool bWatching = !S.BombEye.Over();
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
+		if (bWatching && S.BombEye.Over())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye ends at air %.1f s: %.1f air s with the fall, %d bursts seen, %d fires alight."), S.Show.AirNow(),
+				S.BombEye.FallFrom >= 0.0 ? S.Show.AirNow() - S.BombEye.FallFrom : 0.0, S.BombEye.BurstsSeen, static_cast<int32>(S.CityLit));
+		}
 	}
 	CityLook(Real, Clocked > 0.0); // (release 2, row flyCityBurns: the last look back at the city; off, nothing)
 	ShipLook(Real, Clocked > 0.0); // (release 2, row flyShipFilm: the attacks on ships, and the torpedoes' tracks; off, nothing)
@@ -6048,6 +6106,13 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 		// (the modeller's four of 23 November, by the marks the rules give them: the rules' own names are the files')
 		{ TEXT("Pe-2"), TEXT("Pe2") }, { TEXT("LeO 451"), TEXT("LeO451") }, { TEXT("D.520"), TEXT("D520") },
 	};
+	// (the row ownmachines, Campaign/OwnMachines.h, as this battle read it when it began: a country's plain fighter or bomber is
+	// a type it had, by that type's name from here on. Its own nation's word is taken off the name with it: "Fighter:GRE" with
+	// "GRE" put after it asked for the paint and the roundel of a country called "GRE:GRE", and got a white disc)
+	if (const std::string OwnMachine = AirShow::OwnMachineOf(AirParts::Narrow(Model), AirParts::Narrow(Nation)); !OwnMachine.empty())
+	{
+		return ModelFor(AirParts::Wide(OwnMachine), Nation, bFighter);
+	}
 	static TMap<FString, FString> Found;
 	// (the Battle rules card's "Finer B-17", as this battle read it when it began: its B-17s drawn from the newer file,
 	// B17Fine.json, as a model of its own name, so that every reader of the file by that name and every shape kept by it
@@ -7977,7 +8042,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	FString HungKey;
 	if (State && !bFighter && Bayed && Bayed->Racked.Points.Num() > 0 && BombLookNow(*State))
 	{
-		const std::string Flown = AirParts::Narrow(Model);
+		const std::string Flown = AirParts::DrawnAs(AirParts::Narrow(Model));
 		const AirBombs::Load Carried = AirBombs::LoadFor(Flown, AirParts::Narrow(Nation), bTorpedo);
 		const int32 Many = bTorpedo ? 1 : AirShow::Show::BombsOf(Flown, Span, false);
 		HungKey = ShapeKey + FString::Printf(TEXT("|hung%d x%d"), Carried.Sort, Many);
@@ -8873,7 +8938,7 @@ void AAirBattle::WarmShapes()
 			}
 			const auto Flown = S.Show.Groups().find(P.Group);
 			const bool bTorpedo = Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-			const int32 Carried = AirBombs::LoadFor(P.Model, P.Nation, bTorpedo).Sort;
+			const int32 Carried = AirBombs::LoadFor(AirParts::DrawnAs(P.Model), P.Nation, bTorpedo).Sort;
 			if (Carried >= 0 && !BombsReady.Contains(Carried))
 			{
 				BombsReady.Add(Carried);
@@ -10175,7 +10240,9 @@ void AAirBattle::PlayEffects()
 				{
 					// (a filmed column is seen from as far off as it needs, so no far form beside it; its number is taken all the same)
 					BombNext++;
-					Kit->ShellOfSize(At, AirParts::Wide(SeaSplashRows::InTheAir("bomb", E.Size)), Struck);
+					// (in a river, which the flight core takes for dry land, half of what goes up is its bed: the row river_bomb)
+					const bool bRiver = S.bRiverMud && E.What != "water" && Kit == GroundFx.Get();
+					Kit->ShellOfSize(At, bRiver ? FString(TEXT("river_bomb")) : AirParts::Wide(SeaSplashRows::InTheAir("bomb", E.Size)), Struck);
 				}
 				else
 				{
@@ -10291,6 +10358,33 @@ void AAirBattle::PlayEffects()
 	CityFires(Now); // (row flyCityBurns: the fires whose moment has come; off, none)
 }
 
+void AAirBattle::Iris(double Stops)
+{
+	// (AIR-SCENE.md item 163: the lens opened as the eye that rides the bombs down goes under a deck, and as it was again
+	// once that shot is over)
+	FAirBattleState& S = *State;
+	if (!Eye || (Stops <= 0.0 && !S.bIris))
+	{
+		return;
+	}
+	FPostProcessSettings& Look = Eye->GetCameraComponent()->PostProcessSettings;
+	if (!S.bIris)
+	{
+		S.IrisWas = Look.AutoExposureBias;
+		S.bIrisHad = Look.bOverride_AutoExposureBias;
+		S.bIris = true;
+	}
+	if (Stops <= 0.0)
+	{
+		Look.AutoExposureBias = S.IrisWas;
+		Look.bOverride_AutoExposureBias = S.bIrisHad;
+		S.bIris = false;
+		return;
+	}
+	Look.bOverride_AutoExposureBias = true;
+	Look.AutoExposureBias = (S.bIrisHad ? S.IrisWas : 0.0f) + static_cast<float>(Stops);
+}
+
 bool AAirBattle::BombEyeAim(double Real)
 {
 	// The bomb run watched (release 2, row flyBombEye; AirDesk::BombEye says where the eye stands and looks). Only on
@@ -10329,6 +10423,7 @@ bool AAirBattle::BombEyeAim(double Real)
 			S.BombEye.GiveUp();
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye given up: the camera is his."));
 		}
+		Iris(0.0);
 		if (bBombEyeOn)
 		{
 			bBombEyeOn = false;
@@ -10368,6 +10463,7 @@ bool AAirBattle::BombEyeAim(double Real)
 	Lens->SetFieldOfView(static_cast<float>(Shot.Lens));
 	Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
 	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
+	Iris(Shot.Stops);
 	BombEyeAsked = Asked;
 	S.BombEyeHand = S.Hand;
 	bBombEyeOn = true;
@@ -10384,6 +10480,10 @@ void AAirBattle::AimEye(double Real)
 	FAirBattleState& S = *State;
 	const double U = UnitsPerMetre;
 	UCameraComponent* Lens = Eye->GetCameraComponent();
+	if (S.bIris && S.BombEye.Now().What != AirDesk::BombEye::Part::Fall)
+	{
+		Iris(0.0); // (the bombs' ride is over: the lens as it was before anything is aimed)
+	}
 	// The flyover before the battle: its shots, each eye kept 60 m over the ground; then the glide (below, after the
 	// strategy camera has found its place).
 	if (S.bFlying && S.GlideT < 0.0)

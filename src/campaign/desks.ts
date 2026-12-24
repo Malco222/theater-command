@@ -13,7 +13,7 @@ import { DEPTH, DESKS, capOf, capPct, deskDef, deskRan, depthRules, markRan, set
 import { allied, atWar, bloc, headline, men as menOfCorps, shoreRoom } from './game';
 import { turnToDate } from '../core/ticket';
 import { BUDGET, PRODUCTION, aiProduction, aiTeams, armyWorn, gunsWanted, income, specOf, upkeepTotal } from './economy';
-import { menSpare } from './manpower';
+import { menAside, menSpare } from './manpower';
 import { ARSENAL, aiArsenal, liftView, offers, orderOffer, type Wing } from './arsenal';
 import { civicAI, orderCivic } from './buildings';
 import { keepsStores } from './resources';
@@ -36,7 +36,7 @@ import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
 import { sellGoods } from './staffsells';
-import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
+import { besides, boughtWords, governorsNow, mayWords, menBy, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
 import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -60,7 +60,8 @@ export function allowance(g: Game, nat: string): number {
     // The share it was drawn at: a share changed later in the month takes hold with the next allowance.
     g.flags['dk:alwc'] = capPct(g);
   }
-  return g.flags['dk:alw'] ?? 0;
+  // (What he saves for on the BUILD screen stays in the treasury, whichever desk it is that asks: staffspends.ts.)
+  return besides(g, nat, g.flags['dk:alw'] ?? 0);
 }
 
 /**
@@ -76,7 +77,8 @@ function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) =>
   const purse = share + cushion;
   const held = n.pp - purse;
   n.pp = purse;
-  try { run(cushion, held); } finally {
+  // (Nor does it see the men of the unit he saves for on the BUILD screen: staffspends.ts menBy.)
+  try { menAside(g, nat, menBy(g, nat), () => run(cushion, held)); } finally {
     const spent = purse - n.pp;
     n.pp += held;
     g.flags['dk:alw'] = Math.max(0, (g.flags['dk:alw'] ?? 0) - spent);
@@ -771,7 +773,7 @@ export function commandView(g: Game): CommandView | null {
       return { id: d.id, name: d.name, tab: d.tab ?? null, staff, text: staff ? deskRuns(g, d.id) : d.hand, state: stateOf(g, nat, d.id), news };
     }),
     cap: capPct(g), caps: DEPTH.cap.steps,
-    left: g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g),
+    left: besides(g, nat, g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g)),
     spent: deskRan(g, 'build') || deskRan(g, 'towns') ? g.flags['dk:spent'] ?? 0 : 0,
     capNext: g.flags['dk:alwt'] === g.turn && g.flags['dk:alwc'] !== undefined && g.flags['dk:alwc'] !== capPct(g),
     may: mayWords(g, nat),

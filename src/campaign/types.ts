@@ -257,6 +257,8 @@ export interface GovState {
   since?: number;
   /** Towns the cabinet asked for and did not get, by province: the month the order ended. */
   asked?: Record<string, number>;
+  /** Of those, the ones it gave up because the enemy had grown too strong there, by province: the month it did. */
+  off?: Record<string, number>;
   /** The player's own promise to the cabinet, the month he may make another, and promises kept and broken. */
   vow?: Vow;
   vowNext?: number;
