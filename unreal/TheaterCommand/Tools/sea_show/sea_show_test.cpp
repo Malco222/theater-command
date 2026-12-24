@@ -494,6 +494,13 @@ namespace
 		double CrowdLeast = 99.0, HandsLateMost = 0.0, WhalerWorst = -99.0;
 		std::string CrowdFirst, FirstOffFirst, WhalerInFirst;
 		int SinkingAhead = 0;
+		// (a ship going down, by key: where and when she began to, how far she has run since in her first 20 s, whether she is
+		// a wreck and has lain still yet; and of those broken in two, blown up or rolled over, the farthest run in lengths of her own)
+		struct Going { Vec From; double At = 0.0, Ran = 0.0; bool bWreck = false, bLay = false; };
+		std::map<int, Going> GoingDown;
+		double RanMost = 0.0;
+		std::string RanMostWho;
+		int Broken = 0, LateToLie = 0, UpAgain = 0, WaveOnWreck = 0;
 		std::map<int, Vec> EndAt;  // each ship afloat at the end, by key
 		std::string EndWords;
 		SeaShow::Checks Check;
@@ -1680,6 +1687,30 @@ namespace
 					Out.MostHeave[Band] = std::max(Out.MostHeave[Band], std::fabs(S.Heave));
 				}
 				if (S.Doing == SeaShow::Fate::Sinking && (S.Down < 0.0 || S.Down > 1.0)) ++Out.SinkingAhead;
+				if (S.Doing == SeaShow::Fate::Sinking && S.Class != "ss")
+				{
+					const bool bNew = Out.GoingDown.find(S.Key) == Out.GoingDown.end();
+					auto& Her = Out.GoingDown[S.Key];
+					const bool bWreck = S.How == "break" || S.How == "explode" || S.How == "capsize";
+					if (bNew || (bWreck && !Her.bWreck)) // (one given up by her men first may break or roll over later)
+					{
+						Her.From = S.At;
+						Her.At = Show.Shown();
+						Out.Broken += bWreck ? 1 : 0;
+						Her.bWreck = bWreck;
+					}
+					const double For = Show.Shown() - Her.At;
+					if (For <= 20.0) Her.Ran = Flat(S.At - Her.From) / std::max(20.0, S.Long);
+					if (bWreck && Her.Ran > Out.RanMost)
+					{
+						Out.RanMost = Her.Ran;
+						Out.RanMostWho = "ship " + std::to_string(S.Key) + " (" + S.How + ")";
+					}
+					if (Her.bLay && !S.bLies) ++Out.UpAgain;
+					Her.bLay = Her.bLay || S.bLies;
+					if (!Her.bLay && For > 46.0) ++Out.LateToLie;
+					if (bWreck && For > 16.0 && S.Wake > 0.0) ++Out.WaveOnWreck;
+				}
 				const Capsule CI = HullOf(S);
 				for (size_t J = I + 1; J < Ships.size(); ++J)
 				{
@@ -2530,6 +2561,13 @@ int main(int Argc, char** Argv)
 	Limits.push_back({ "followers in their leader's wake (once closed up)", C.MostGap <= 40.0, Num(C.MostGap, 1) + " m off his track", "40 m or less" });
 	Limits.push_back({ "no ship pops (the show's own count)", C.MostJump <= 0.5, Num(C.MostJump, 2) + " m", "0.5 m or less" });
 	Limits.push_back({ "no ship pops (the test's own eye, every ship)", P.MostPop <= 0.5, Num(P.MostPop, 2) + " m", "0.5 m or less" });
+	// (one broken in two, blown up or rolled over stops where it happened, within about her own length or two: slid on for
+	// hundreds of metres, she left her own fire, steam and smoke behind her on the Mac, 24 December)
+	Limits.push_back({ "a wreck stops by her own fire (broken, blown up, rolled over)", P.RanMost <= 2.0 && P.WaveOnWreck == 0,
+	                   std::to_string(P.Broken) + " wrecks, the farthest " + Num(P.RanMost, 2) + " lengths in 20 s " + P.RanMostWho + ", a bow wave on one in " + std::to_string(P.WaveOnWreck) + " frames",
+	                   "2 lengths or less, no bow wave" });
+	Limits.push_back({ "each ship going down lies still once, for her oil to burn there", P.LateToLie == 0 && P.UpAgain == 0,
+	                   std::to_string(P.GoingDown.size()) + " going down, " + std::to_string(P.LateToLie) + " frames late, " + std::to_string(P.UpAgain) + " under way again", "0 and 0" });
 	// (a destroyer hard over at her best speed heeled 10 to 12 degrees, and rolled 5 or so more on a fresh sea)
 	Limits.push_back({ "heel in a turn and on the swell, afloat", P.HeelOut <= 18.0 && C.MostHeel <= 18.0, Num(std::max(P.HeelOut, C.MostHeel), 1) + " deg", "18 deg or less" });
 	// (the art director's table, 21 November 23:44Z: a destroyer pitched 3 to 5 degrees and rose and fell some 1.3 m at
