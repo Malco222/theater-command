@@ -3,7 +3,7 @@
 //
 //     billow <out file> <cells a side> <pictures> <softness of its edge> <seed>
 //
-// A ball of lumps on lumps (Lumps: the distance to scattered middles, four sizes, each carried round by the bigger), its
+// A ball of lumps on lumps (Lumps: the distance to scattered middles, five sizes, each carried round by the bigger), its
 // thickness on a grid; then how much light gets through the smoke to each cell from the right, from above and from the
 // left; then the picture seen from the side. Each picture is <cells> by <cells> times four floats: those three lights, and
 // how thick the smoke is there. 64 pictures are one roll; the sheet blends the ones past the 64th into the first.
@@ -44,7 +44,7 @@ namespace
 				}
 			}
 		}
-		return 1 - std::sqrt(Nearest);
+		return std::sqrt(std::max(0.0f, 1.0f - 0.85f * Nearest));
 	}
 
 	/** How thick the smoke is at a place of the ball (each from -1 to 1), T from 0 to 1 through its roll. */
@@ -57,13 +57,14 @@ namespace
 		}
 		const float Zoom = 1 - 0.30f * T; // (it swells as it rolls, and its lumps come up through it)
 		const float U = X * Zoom + 3.1f, V = Y * Zoom + 1.7f, W = Z * Zoom - 0.42f * T + 5.3f;
-		const float Great = Lumps(U * 1.9f, V * 1.9f, W * 1.9f, Seed);
-		const float Big = Lumps((U + 0.10f * std::sin(6.0f * W + 4 * T)) * 4.1f, V * 4.1f, (W + 0.25f * Great) * 4.1f, Seed + 7);
-		const float Small = Lumps((U + 0.1f * Big) * 8.7f, V * 8.7f, (W + 0.12f * Big) * 8.7f, Seed + 13);
-		const float Fine = Lumps(U * 18.0f, V * 18.0f, (W + 0.05f * Small) * 18.0f, Seed + 29);
-		const float Skin = 0.515f + 0.31f * (Great - 0.45f) + 0.21f * (Big - 0.45f) + 0.105f * (Small - 0.45f) + 0.05f * (Fine - 0.45f) + 0.10f;
+		const float Great = Lumps(U * 1.7f, V * 1.7f, W * 1.7f, Seed);
+		const float Big = Lumps((U + 0.10f * std::sin(6.0f * W + 4 * T)) * 3.6f, V * 3.6f, (W + 0.16f * Great) * 3.6f, Seed + 7);
+		const float Small = Lumps((U + 0.07f * Big) * 8.1f, (V + 0.04f * Great) * 8.1f, (W + 0.08f * Big) * 8.1f, Seed + 13);
+		const float Fine = Lumps((U + 0.03f * Small) * 17.0f, V * 17.0f, (W + 0.04f * Small) * 17.0f, Seed + 29);
+		const float Finest = Lumps(U * 35.0f, V * 35.0f, (W + 0.02f * Fine) * 35.0f, Seed + 43);
+		const float Skin = 0.60f + 0.62f * (Great - 0.80f) + 0.40f * (Big - 0.80f) + 0.19f * (Small - 0.80f) + 0.085f * (Fine - 0.80f) + 0.035f * (Finest - 0.80f);
 		const float In = std::clamp((Skin - R) / Softness, 0.0f, 1.0f);
-		return In * In * (3 - 2 * In) * (0.55f + 0.45f * Small + 0.3f * Big) * std::clamp((0.985f - R) / 0.16f, 0.0f, 1.0f);
+		return In * In * (3 - 2 * In) * (0.35f + 0.75f * Small) * std::clamp((0.985f - R) / 0.16f, 0.0f, 1.0f);
 	}
 
 	/** A running mean of 2R + 1 cells along lines Step apart in memory, twice: a soft blur. A line for each pair of places
@@ -101,7 +102,7 @@ namespace
 	/** Light through smoke: most is lost soon, some scatters on a long way. */
 	float Through(float Smoke)
 	{
-		return 0.72f * std::exp(-7.0f * Smoke) + 0.28f * std::exp(-1.54f * Smoke);
+		return 0.70f * std::exp(-13.0f * Smoke) + 0.30f * std::exp(-2.6f * Smoke);
 	}
 }
 
@@ -164,7 +165,7 @@ int main(int Count, char** Words)
 			}
 		}
 		// (light scatters about in smoke: no hard shafts of shadow behind a lump)
-		const int Soft = Side / 40;
+		const int Soft = std::max(1, Side / 110);
 		Blur(Above, 1, Row, Slab, Soft);
 		Blur(Above, Row, 1, Slab, Soft);
 		for (Field* Aside : { &Right, &Left })
@@ -181,7 +182,7 @@ int main(int Count, char** Words)
 				for (int J = 0; J < Side; ++J)
 				{
 					const size_t N = At(I, J, K);
-					const float Stops = 1 - std::exp(-Smoke[N] * Cell * 18.0f);
+					const float Stops = 1 - std::exp(-Smoke[N] * Cell * 34.0f);
 					Deep += Smoke[N] * Cell;
 					Lights[0] += Clear * Stops * Right[N];
 					Lights[1] += Clear * Stops * Above[N];
