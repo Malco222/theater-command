@@ -1376,6 +1376,18 @@ int main(int Argc, char** Argv)
 			"any file but the new B-17's and the stand-ins may wear them");
 		Check(AirHullKinds::LaidKey("Bf109:GER|shade80|grit12345|glass|skin") == "Bf109:GER|shade80|glass|skin" && AirHullKinds::LaidKey("Bf109:GER|skin|grit12") == "Bf109:GER|skin" && AirHullKinds::LaidKey("Zero:JPN|skin") == "Zero:JPN|skin",
 			"what is laid on its skin laid once for every share of the dirt");
+		// (each her own number, item 138: by her own in the battle, whose groups' run on from one another)
+		int Twice = 0, Close = 99, Least = 99, Greatest = 0;
+		for (int Key = 0; Key < 600; ++Key)
+		{
+			const int Its = AirHullKinds::NumberFor(Key);
+			Least = std::min(Least, Its);
+			Greatest = std::max(Greatest, Its);
+			for (int Next = 1; Next < 99; ++Next) Twice += AirHullKinds::NumberFor(Key + Next) == Its ? 1 : 0;
+			for (int Next = 1; Next < 3; ++Next) Close = std::min(Close, std::abs(AirHullKinds::NumberFor(Key + Next) - Its));
+		}
+		Check(Twice == 0 && Least == 1 && Greatest == 99 && Close >= 20 && AirHullKinds::NumberFor(-1) == AirHullKinds::NumberFor(0),
+			"a number of her own, 1 to 99: no two alike of any 99 aircraft, and those side by side " + std::to_string(Close) + " apart or more");
 
 		const std::string Source = Argv[2];
 		std::string Battle, Skins, Own, Lights, Colours, State;
@@ -1392,9 +1404,14 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "const bool bSkin = !bStandIn && SkinFor(Name).IsValid();") == 1 && Count(Battle, "ShapeKey += TEXT(\"|skin\");") == 1 && Count(Battle, "Near.Skin = bSkin ? Name : FString();") == 1
 				&& Count(Battle, "TGuardValue<bool> Dirtied(FMiniatureMesh::bPlaneGrit, bGrit && !bSkin);") == 1 && Battle.find("TGuardValue<bool> Dirtied(") < Battle.find("Far.Sculpted(Kind, Whose,"),
 			"a painted type's shape a key of its own, its near points without the far shape's dirt; any other's as before");
-		Check(Battle.find("Made->bHull = Made->bHull || SkinHang(Key, Mesh, *Made);") > Battle.find("Made->bHull = HullHang(Key, Mesh, *Made);") && Count(Battle, "SkinHang(") == 1 && Count(Battle, "SkinFly(*Lit, Mesh, P);") == 1 && Count(Battle, "SkinPaint(") == 2 && Count(Battle, "SkinTick();") == 1
+		Check(Battle.find("Made->bHull = Made->bHull || SkinHang(Key, Mesh, *Made);") > Battle.find("Made->bHull = HullHang(Key, Mesh, *Made);") && Count(Battle, "SkinHang(") == 1 && Count(Battle, "SkinFly(*Lit, Mesh, P, Away);") == 1 && Count(Battle, "SkinPaint(") == 2 && Count(Battle, "SkinTick();") == 1
 				&& Count(Battle, "if (!Shape.Skin.IsEmpty())\n") == 1 && Count(Lights, "Near.Kind.StartsWith(TEXT(\"Hull/\")) || !Near.Skin.IsEmpty() ? &Near.Earned : nullptr") == 1 && Count(Colours, "!bFar && S.PlaneSkinned.count(S.UnitColoursKind) > 0;") == 1,
 			"hung where the new B-17 is not, with its glass, its marks and its group's colours on its own skin");
+		std::string Figures;
+		Check(ReadAll(Source + "/Campaign/CampaignMiniatures.cpp", Figures) && Count(Figures, "Numbers.Add(FNumberAt{ First, Vertices.Num(), Where, Out, High });") == 1 && Count(Figures, "for (const FNumberAt& Each : Model.Numbers)") == 1
+				&& Count(Battle, "for (const FMiniatureMesh::FNumberAt& Each : Made.Numbers)") == 1 && Count(Skins, "Earned, Marks, false);") == 1 && Count(Skins, "AirHullKinds::NumberFor(Key), Number);") == 1
+				&& Count(Battle, "SkinAhead(*Lit, P, Away);") == 1 && Count(Own, "SkinNumber(Key, Want);") == 1 && Count(Own, "HullPaintOf(*Near, static_cast<int32>(Pack->Hull.NearPoints), Earned, Marks);") == 1,
+			"her own number where the type's stands, the type's left out of what they share, asked for before she comes near");
 		// (what only she has stays hers: none of it asks for any other's shape, and hers are asked for by her own file alone)
 		Check(Count(Own, "Near->Kind == HullKind && Near->Fit == 1.0") == 1 && Count(Own, "AirHull::MeshOf(this, Part, Frame, Inks);") == 1 && Count(Own, "AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1)") == 1
 				&& Count(Own, "SkinShapeOf(") == 5 && Count(Own, "Made.Skin.IsValid() ? AirParts::SkinShapeOf(Made.Shape) : AirParts::HullShapeOf(Made.Shape)") == 4,

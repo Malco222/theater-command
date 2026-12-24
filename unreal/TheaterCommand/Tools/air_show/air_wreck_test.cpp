@@ -451,11 +451,14 @@ int main(int Argc, char** Argv)
 	Check(Count(Scene, "State->RealWreckOn") >= 1, "the row read by the scene's side");
 	Check(Count(Show, "enum PartOf : int { PartBody = 1, PartStarboard = 2, PartPort = 4, PartTail = 8 };") == 1, "her parts' bits as the flight core names them");
 	Check(Count(Scene, "AirWreck::TakeHull(Mesh, Pack->Hull, Level, Middle);") == 1 && Count(Scene, "AirWreck::TakeInk(Mesh, Level == 0 ? Laid->Ink : Laid->Far, Level, Middle);") == 1, "a painted one read out of the mesh she wears, her stars with it");
-	Check(Count(Scene, "bRest ? AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart) : AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart, Whole->Screws)") == 1, "what falls takes its airscrews along; what is left of her has discs that turn");
+	Check(Count(Scene, "bRest ? AirWreck::CutPart(Of, Mask, PartsAt, Heart) : AirWreck::CutPart(Of, Mask, PartsAt, Heart, Whole->Screws)") == 1, "what falls takes its airscrews along; what is left of her has discs that turn");
 	Check(Count(Scene, "WreckPaint(Fresh, ") == 2 && Count(Scene, "Made.Skin->Worn[From + K]") == 1 && Count(Scene, "HullDirts[From + K]") == 1, "each piece in the inks of the aircraft it fell from");
+	Check(Count(Scene, "AirWreck::TakeInk(Numbered, Whole->Level == 0 ? Own->Ink : Own->Far, Whole->Level, Whole->Middle);") == 1 && Count(Scene, "(Piece.Mask & (AirWreck::Body | AirWreck::Tail)) != 0)") == 1
+			&& Count(Scene, "Key += FString::Printf(TEXT(\"|of %d\"), Piece.Of);") == 1, "a part with her side on it wears her own number, and is no other's");
 	Check(Count(Scene, "Piece.Level = Made.Skin.IsValid() && Away < AirHull::LevelFromM[1] ? 0 : 1;") == 1, "the new B-17 never cut at her finest");
 	const std::string Skins = Read("Battle/AirBattleSkins.inl"), HullSide = Read("Battle/AirBattleHull.inl");
 	Check(Count(Skins, "if (!State || State->RealWreckOn != 1)") == 1 && Count(HullSide, "RealWreckOn != 1") >= 1, "what is laid on her kept for the cutter while the row is on");
+	Check(Count(HullSide, "if (!bPainted || State->RealWreckOn != 1)") == 1, "and her own number with it");
 	std::printf("%s", Sizes.c_str());
 	std::printf("air_wreck_test: %d painted shapes, the slowest cut %.1f ms (%s)\n", Packs, SlowPack, SlowPackWas.c_str());
 	std::printf("air_wreck_test: %d checks, %d failed; %d shapes; the slowest cut %.1f ms (%s), the most faces %d (%s)\n", Checks, Failed, Files, Slowest, SlowestWas.c_str(), MostFaces, MostWas.c_str());

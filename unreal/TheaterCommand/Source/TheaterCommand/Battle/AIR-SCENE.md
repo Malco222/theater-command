@@ -3989,3 +3989,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
    none is nearer its star, cross or roundel than 4 cm.
    Tests: air_looks_test L4c. Look for: a whole white number between the Wildcat's star and her tail, both sides.
+138. **Every painted aircraft has a number of her own** (release 2, 24 December 2026; Brian, 23 December: "i want the
+   individuality of each bomber to be shown"; inside the row "flyPlaneSkins": no new row, no pack, no sheet, no asset). Item 120
+   gave each new B-17 her letters. Every other type of a battle wore one number: its marks are painted once for all of it.
+   `FMiniatureMesh::Numbers` notes where a model's number stands, `SkinPaint` leaves it out of the type's marks, and each
+   aircraft has her own laid in that place, in that ink, by `AirHullKinds::NumberFor` her key: 1 to 99, no two alike in any 99
+   that follow one another. It goes through the B-17's own queue (`HullOwns`, item 136): ahead of need, one at a time after the
+   opening's painting, at most 128 ahead, and a mesh every four frames. 20 to 80 ms on a thread each, 800 to 7,200 triangles.
+   A part of her that falls with her fuselage or tail on it, and what is left of her, wear it too; those cuts are hers alone.
+   A far shape (from 300 m) and its copies keep the type's number: nobody can read it there.
+   The log's line of item 136 ends "Painted aircraft: each one's own number laid: N of them, M before."
+   Tests: air_hull_test K10, air_wreck_test. Run against a stand-in for the engine over all 29 types: the number lies where the
+   type's did, to the last point, and is there on the first frame near. Not built by Unreal yet, not on the Mac.
+   Look for: two or three Spitfires, Mustangs or Lancasters side by side, each with a different number, also right after a cut.

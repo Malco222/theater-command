@@ -134,6 +134,12 @@ void AAirBattle::WreckPaint(FWreckPiece& Piece, const FPlaneMade& Made, int32 Ke
 	{
 		Piece.Laid = *Laid;
 	}
+	// (and her own number, on a part of her that has a side for it: item 138)
+	if (const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Own = SkinOwnOf(Made, Key); Own.IsValid() && Own->bMade && (Piece.Mask & (AirWreck::Body | AirWreck::Tail)) != 0)
+	{
+		Piece.Own = Own;
+		Piece.Of = Key;
+	}
 	// (the new B-17 at her finest is a quarter of a million triangles: never cut out of that)
 	Piece.Level = Made.Skin.IsValid() && Away < AirHull::LevelFromM[1] ? 0 : 1;
 }
@@ -144,7 +150,11 @@ AAirBattle::FWreckCut* AAirBattle::WreckCutOf(const FWreckPiece& Piece)
 	const int32 At = FMath::RoundToInt32(Piece.Share * 100.0), Mask = Piece.Mask, Kind = Piece.Kind, Variant = Piece.Variant;
 	const FString Source = Piece.Pack.IsValid() ? FString::Printf(TEXT("%s|sheets %d%s"), *Piece.Shape, Piece.Level, Piece.Laid.IsValid() ? TEXT("") : TEXT(" bare")) : Piece.Shape;
 	// (what falls takes the airscrews of its engines along; those on what is left of her turn as discs of their own, WreckRest)
-	const FString Key = Mask != 0 ? FString::Printf(TEXT("%s|%s%d at %d"), *Source, Piece.bRest ? TEXT("rest") : TEXT("part"), Mask, At) : FString::Printf(TEXT("%s|scrap%d %d"), *Source, Kind, Variant);
+	FString Key = Mask != 0 ? FString::Printf(TEXT("%s|%s%d at %d"), *Source, Piece.bRest ? TEXT("rest") : TEXT("part"), Mask, At) : FString::Printf(TEXT("%s|scrap%d %d"), *Source, Kind, Variant);
+	if (Piece.Own.IsValid())
+	{
+		Key += FString::Printf(TEXT("|of %d"), Piece.Of); // (with a number of her own on it, no other's)
+	}
 	if (const TSharedPtr<FWreckCut, ESPMode::ThreadSafe>* Have = WreckCuts.Find(Key))
 	{
 		(*Have)->Asked = WreckFrame;
@@ -224,13 +234,20 @@ AAirBattle::FWreckCut* AAirBattle::WreckCutOf(const FWreckPiece& Piece)
 	const TSharedPtr<FWreckCut, ESPMode::ThreadSafe> Cut = MakeShared<FWreckCut, ESPMode::ThreadSafe>();
 	Cut->Asked = WreckFrame;
 	WreckCuts.Add(Key, Cut);
-	Async(EAsyncExecution::ThreadPool, [Cut, Whole, Mask, Kind, Variant, bRest = Piece.bRest, PartsAt = At * 0.01, Units = UnitsPerMetre]()
+	Async(EAsyncExecution::ThreadPool, [Cut, Whole, Mask, Kind, Variant, bRest = Piece.bRest, Own = Piece.Own, PartsAt = At * 0.01, Units = UnitsPerMetre]()
 	{
 		const double Began = FPlatformTime::Seconds();
 		Whole->Read();
+		AirWreck::Mesh Numbered;
+		if (Own.IsValid())
+		{
+			Numbered = Whole->Mesh;
+			AirWreck::TakeInk(Numbered, Whole->Level == 0 ? Own->Ink : Own->Far, Whole->Level, Whole->Middle);
+		}
+		const AirWreck::Mesh& Of = Own.IsValid() ? Numbered : Whole->Mesh;
 		AirWreck::Vec Heart;
-		const AirWreck::Mesh Made = Mask == 0 ? AirWreck::CutScrap(Whole->Mesh, Kind, Variant, Heart)
-			: bRest ? AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart) : AirWreck::CutPart(Whole->Mesh, Mask, PartsAt, Heart, Whole->Screws);
+		const AirWreck::Mesh Made = Mask == 0 ? AirWreck::CutScrap(Of, Kind, Variant, Heart)
+			: bRest ? AirWreck::CutPart(Of, Mask, PartsAt, Heart) : AirWreck::CutPart(Of, Mask, PartsAt, Heart, Whole->Screws);
 		Cut->Heart = FVector(-Heart.X, -Heart.Y, Heart.Z) * Units;
 		Cut->Points = static_cast<int32>(Made.Count());
 		Cut->Faces = static_cast<int32>(Made.Triangles.size() / 3);

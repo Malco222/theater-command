@@ -54,6 +54,11 @@ namespace AirHullKinds
 	inline constexpr int LookOf[AirGrit::OwnMany] = { 2, 5, 11, 0, 3 };
 	inline const AirHullOwn::Dirt& DirtOf(int Share) { return AirHullOwn::DirtOf[LookOf[AirGrit::OwnIn(Share)]]; }
 
+	/** The number on a painted aircraft's side, by her own in the battle (AIR-SCENE.md item 138; Brian, 23 December 2026: "i want
+	 * the individuality of each bomber to be shown"): 1 to 99, no two alike among any 99 that follow one another, and those
+	 * who fly side by side far apart, for a squadron was not lined up by its numbers. */
+	inline int NumberFor(int Key) { return 1 + (std::max(0, Key) % 99 * 37 + 11) % 99; }
+
 	/** How far a body reaches to one side on the slant AirHullOwn::Across measures her by, metres, from its box: hers is 24, half
 	 * as much again as half her span, and a fighter's as much by its own. */
 	inline double HalfOf(const float (&Low)[3], const float (&High)[3])

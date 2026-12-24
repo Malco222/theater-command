@@ -740,18 +740,24 @@ private:
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
 	/** Those still without, by key, asked anew each frame: her group, over how many coats, how far from the eye she is, and
-	 * whether she is yet to come near (HullAhead). HullOwnBegin begins the first of them (AirNearest::Before). */
+	 * whether she is yet to come near (HullAhead); and a painted aircraft's shape, whose own is her number (SkinNumber), empty
+	 * for a new B-17. HullOwnBegin begins the first of them (AirNearest::Before). */
 	struct FHullWant
 	{
 		int32 Group = -1;
 		int32 Under = 0;
 		double Away = 0.0;
 		bool bAhead = false;
+		FString Painted = FString();
 	};
 	TMap<int32, FHullWant> HullOwnWants;
 	/** How many were laid before their bombers came near, and whether the log has said that every one of the raid's is. */
 	int32 HullOwnsAhead = 0;
 	bool bHullOwnsSaid = false;
+	/** Whose sheets each painted aircraft with a number of her own among HullOwns wears (item 138), by her key, and how many of
+	 * those were laid before they came near. */
+	TMap<int32, TSharedPtr<FSkinSet>> SkinOwns;
+	int32 SkinOwnsAhead = 0;
 	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
 	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
@@ -806,6 +812,9 @@ private:
 		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Laid;
 		int32 Level = 0;
 		TArray<TWeakObjectPtr<UMaterialInterface>> Inks;
+		/** (a part of one that has her number on it) Her own number as laid, and whose it is: a cut of its own. */
+		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Own;
+		int32 Of = -1;
 	};
 	struct FWreckCut;
 	struct FWreckWhole;
@@ -1504,7 +1513,14 @@ private:
 	void SkinPaint(const FString& Shape);
 	void SkinTick();
 	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
-	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
+	/** (item 138) Her own number begun on the pool's threads, as Want asks; asked for ahead of need, as HullAhead does; and the
+	 * inks and the body its mesh is made with (false: hers are not made yet). */
+	void SkinNumber(int32 Key, const FHullWant& Want);
+	void SkinAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
+	/** Her own number as laid (null: not yet, or one laid for another type she flew as before the scene named hers). */
+	TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> SkinOwnOf(const FPlaneMade& Made, int32 Key) const;
+	bool SkinOwnInks(int32 Key, TArray<UMaterialInterface*>& Inks, const UStaticMesh*& Body);
 	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
 	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
 	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
