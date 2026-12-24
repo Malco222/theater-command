@@ -101,6 +101,7 @@ import { MANPOWER, men1000, menLeft, menScale } from '../../../src/campaign/manp
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { arsenalTop } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { AIM_NEWS, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules } from './custom-bridge';
@@ -1324,6 +1325,8 @@ function drawView(step = false) {
     armisticeArmy: armisticeArmyOn(s),
     // (Release 2, government.ts) Whether the player's cabinet asks for no enemy town while his country can fall next month.
     cabinetAlarm: cabinetAlarmOn(s),
+    // (Release 2, aims.ts) The next aim: on or off, for the OPTIONS row.
+    nextAim: nextAimOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -2552,6 +2555,7 @@ function arrive(s: Game): string | null {
     while (s.phase > 0 && !s.human) stepAI(s);
   }
   if (humanUp(s)) beginHuman(s);
+  aimsTend(s); // (release 2, aims.ts: the next aim, judged and laid as his month opens)
   // (The code checker, 17 November.) A country can fall in what its own month's opening settles: caught here too, as
   // the browser catches it, and handled as a fall before it is.
   if (!lost && s.human && !s.nations[s.human].alive) {
@@ -2918,6 +2922,7 @@ function load(text: string) {
   forgetOwnOrders();
   // (Release 2, goals.ts: a war saved before the smaller countries had goals takes them up where it stands.)
   if (g.human) adoptGoals(g, g.human);
+  aimsTend(g); // (release 2, aims.ts: a war saved with the aims on and none open is given one where it stands)
   // (The campaign playtest of 22 December 2026, its patch: the first card after a load counted the month before again,
   // Germany's 13 battles as 22.) The month's mark a save carries: what the card that closes this month is counted from.
   const bookKept = bookOfSave(g);
@@ -4822,6 +4827,8 @@ interface QuietMark {
   rows: QuietRowMark[]; offers: number;
   /** How each campaign of his own stood, and its title. */
   goals: string[]; aims: string[];
+  /** (Release 2, aims.ts) His next aim, by what tells one aim from another: '' where none stood open. */
+  aim: string;
 }
 /** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world. */
 interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[] }[] }
@@ -4855,6 +4862,7 @@ function quietMarkOf(s: Game): QuietMark | null {
     turn: s.turn, h: s.headlines.length, r: s.reports.length, s: s.seaReports.length, a: s.airReports.length, shore: (s.shoreReports ?? []).length,
     war: [...me.atWar], held: s.regions.filter((r) => r.ctrl === me.id).map((r) => r.id), front, rows, offers,
     goals: GOAL_KEYS.map((key) => goalState(s, key)), aims: GOAL_KEYS.map((key) => goalOf(s, me.id, key)?.title ?? ''),
+    aim: aimView(s, me.id).key,
   };
 }
 
@@ -4961,12 +4969,17 @@ function quietSigns(s: Game): QuietSign[] {
   try { offers = offersLook(s).count; } catch { offers = 0; }
   if (offers > mark.offers) out.push({ key: 'offer', why: stop(offersRowNow(s).text || 'Formations are offered to you') });
   // A campaign of his own decided since the hand-over, in the news's own words; or a new one in its place.
-  const told = s.headlines.slice(mark.h).filter((h) => h.kind === 'goal' && h.nat === me.id);
+  // (Release 2, aims.ts: the lines of his next aim are the aim's own sign below, and never read as a campaign's.)
+  const goalNews = s.headlines.slice(mark.h).filter((h) => h.kind === 'goal' && h.nat === me.id);
+  const told = goalNews.filter((h) => h.text.indexOf(AIM_NEWS) < 0), aimed = goalNews.filter((h) => h.text.indexOf(AIM_NEWS) >= 0);
   GOAL_KEYS.forEach((key, i) => {
     const title = goalOf(s, me.id, key)?.title ?? '';
     if (goalState(s, key) !== mark.goals[i]) { if (told.length) out.push({ key: 'goal', why: stop(told[told.length - 1].text) }); }
     else if (title && title !== mark.aims[i]) out.push({ key: 'goal', why: `A new goal: ${title}.` });
   });
+  // (The campaign playtest of 24 December 2026, finding 1.) His next aim won or left, and the new one set, since the
+  // hand-over: the run stops, and says it in the news's own lines, the end before the beginning.
+  if (aimed.length && aimView(s, me.id).key !== mark.aim) out.push({ key: 'goal', why: aimed.map((h) => stop(h.text)).join(' ') });
   return out;
 }
 
@@ -5061,6 +5074,7 @@ function endMonth() {
   // How the player's own campaigns stood, to tell afterwards which were decided this month.
   const me0 = s.human;
   const goals0 = GOAL_KEYS.map((key) => goalState(s, key));
+  aimsWon = []; // (release 2, aims.ts: the aims won from here on are this month's to tell)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
     const month = s.turn;
@@ -5082,6 +5096,7 @@ function endMonth() {
     if (onEve(s)) endEve(s);
     else {
       judgeGoals(s, s.human);
+      aimsJudge(s); // (release 2, aims.ts: what he did this month counts as he hands it over)
       try { noteTodoDone(s); } catch { /* the list is shown whole without it */ }
       try { if (monthBook) monthBook.orders = monthOrders(s); } catch { /* the card tells of home without it */ }
       // The raids to read next month are those filed from here on (airpages.ts raidsToRead): his own side's as his
@@ -5171,6 +5186,15 @@ function endMonth() {
     const foe = s.human ? atWar(s, s.human, n.id) : false;
     if (stoodUp.has(n.id) && !n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} has fallen`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is eliminated from the war.`, good: foe });
     else if (wasDown.has(n.id) && n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} is liberated`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is free again, and back in the war.`, good: mine || !foe });
+  }
+  // (Release 2, aims.ts) An aim won this month is told as a campaign won is told, on a card of its own. It is no
+  // ending, so it waits its turn behind the month's card. One not taken up has its quiet line of news and no card.
+  if (me0 && s.nations[me0] && !fallen) {
+    for (const a of aimsWon) announce.unshift({
+      nat: me0, title: `AIM WON: ${a.title.toUpperCase()}`, text: `${a.text} It is done.`,
+      more: 'Another aim follows: the O key shows it. An aim is an offer, and one you leave alone costs nothing.',
+      kicker: `Your next aim \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
+    });
   }
   // A campaign of the player's own decided this month: won, or lost.
   // (not when the country itself has fallen: that is told in its own way, and there is no playing on)
@@ -6641,7 +6665,8 @@ function todoFolded(s: Game): { k: string; t: string; tip: string; tone?: number
   // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
   // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
   // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
-  const all = todoRows(s).map((r) => ({ r, tone: todoTone(s, r) }));
+  // (Release 2, aims.ts: his next aim's row is on the list only while the screen has room for it, todoRoom.)
+  const all = todoRoom(todoRows(s)).map((r) => ({ r, tone: todoTone(s, r) }));
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -6696,7 +6721,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3 }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -6867,7 +6892,9 @@ function todoRows(s: Game): TodoRow[] {
   // month, above it: the storm leads everything that is not a loss, and never shares a row.)
   try { const row = stormTodo(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // (Release 2) The next step toward his nearest open goal, where the map does not already say it: first in the list.
-  try { const row = goalRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
+  // (The campaign playtest of 24 December 2026, find 8: "That war is yours to start" stood first on Germany's list for
+  // years.) Where the goal row has no step to name, or only a war he has not chosen, his next aim stands in its place.
+  try { const row = aimRow(s, me, goalRow(s, me)); if (row) out.push(row); } catch { /* a campaign without goals */ }
   // (Release 2, parley.ts) An enemy's offer of peace that stands: it is withdrawn the month it no longer holds.
   if (parleyHas(s)) {
     const offers = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
@@ -8271,6 +8298,93 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
   return null;
 }
 
+// ---- (Release 2, aims.ts) THE NEXT AIM -------------------------------------------------------------------------
+// (The campaign playtest of 24 December 2026, findings 1 and 8: a small country had years with nothing near to play
+// for, and Germany after France was told for years of a war that was its own to start.) Beside his campaigns the
+// player has one aim with a clock, an offer and never a duty: aims.ts lays and judges it, and here it is shown, on the
+// objectives page and in the briefing as a fourth entry, on the chief's list where the goal row names no step, on a
+// card when it is won. A war nobody plays has none.
+
+/** The aims won since the month's end began, for the cards that tell of them (endMonth empties it as it starts). */
+let aimsWon: AimEnd[] = [];
+
+/** The open aim is judged: won, not taken up, or still open. The country it belongs to is the player's, also in the month it falls. */
+function aimsJudge(s: Game): void {
+  const nat = s.human ?? fallenNation;
+  if (!nat || !nextAimOn(s)) return;
+  try { const end = judgeAims(s, nat); if (end && end.won) aimsWon.push(end); } catch { /* the aim stands as it stood */ }
+}
+
+/** As his month opens, or the switch is set: the open aim is judged, and where he has none one is laid to fit his position. Never on the eve of war. */
+function aimsTend(s: Game): void {
+  aimsJudge(s);
+  const me = s.human;
+  if (!me || !nextAimOn(s) || !s.nations[me]?.alive || !humanUp(s) || onEve(s)) return;
+  try { layAim(s, me); } catch { /* none is laid this month: the next month tries again */ }
+}
+
+/** How long an aim has, in words: "to the end of August 1940 (12 months left)", this month counted. */
+const aimWhen = (a: { by: number; left: number }): string => `to the end of ${turnToDate(a.by).label} (${a.left <= 1 ? 'this is its last month' : `${a.left} months left`})`;
+
+/**
+ * The row of the chief's list for what he plays for: the goal row where it names a step he can take (a league, a
+ * buyer, a side to join, divisions to raise, an army to put ashore), else his next aim. The aim takes the row's place
+ * only where goalRow has nothing, or only "that war is yours to start": an aim never asks a country at peace for a
+ * war. An offer, so it stands only while the list has room for it (todoRoom takes it out of a list longer than the
+ * screen draws).
+ */
+function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
+  if (row && !/That war is yours to start/.test(row.tip)) return row;
+  const a = aimView(s, me.id);
+  if (a.state !== 'open') return row;
+  const t = `NEXT AIM: ${a.title.toUpperCase()}`;
+  return {
+    k: 'page:goals', t: t.length <= 34 ? t : 'YOUR NEXT AIM', chore: 1, spare: true, said: `your next aim is "${a.title}" (the O key)`,
+    tip: `Your next aim, ${a.title}: ${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: nothing is lost by leaving it, and another follows.`,
+  };
+}
+
+/** The list with his aim's row only while the screen has room for it: an offer never sends a job of his into a shared row. The objectives page shows the aim always. */
+function todoRoom(rows: TodoRow[]): TodoRow[] { return rows.length > TODO_SHOWN ? rows.filter((r) => !r.spare) : rows; }
+
+/** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
+function aimSection(s: Game, me: string): Page['sections'][number] | null {
+  const a = aimView(s, me);
+  if (a.state === 'none') return null;
+  const won = a.won > 0 ? ` ${a.won === 1 ? 'One aim' : `${upFirst(inWords(a.won))} aims`} won so far.` : '';
+  const r = a.place >= 0 ? s.regions[a.place] : undefined;
+  const standing = a.state === 'open' ? `It runs ${aimWhen(a)}.${won}`
+    : `${a.state === 'won' ? 'Won.' : 'Not taken up: its time ran out, and nothing is lost.'} Another aim follows as your next month opens.${won}`;
+  return {
+    heading: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`,
+    text: `${a.text}${a.state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it, and another follows.' : ''}\n${standing}`,
+    rows: [{
+      nat: r ? r.ctrl : '', title: `${a.done ? '\u2713' : '\u25CB'}  ${a.label}`, lines: [a.line],
+      buttons: r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : [],
+    }],
+  };
+}
+
+/** The briefing's entry for the aim, after his first objective: the place to look at, the heading and the sentences. Null where none is open. */
+function aimCard(s: Game, me: Nation, cap: number): { region: number; zoom: number; turn: number; title: string; text: string } | null {
+  const a = aimView(s, me.id);
+  if (a.state !== 'open') return null;
+  return { region: a.place >= 0 ? a.place : cap, zoom: 0.4, turn: -6, title: `NEXT AIM  \u00B7  ${a.title.toUpperCase()}`, text: `${a.text} ${a.line} It runs ${aimWhen(a)}. An offer, never a duty: when it is won or its time is up, another follows.` };
+}
+
+/** OPTIONS' press and TC.nextAim: the switch is set, an aim is laid at once where it came on, and the note says what stands. */
+function nextAimRule(s: Game, on: boolean): { ok: boolean; note: string } {
+  const ok = setNextAim(s, on);
+  if (ok && on) aimsTend(s);
+  const a = s.human ? aimView(s, s.human) : null;
+  return {
+    ok,
+    note: !ok ? 'The next aim is for a country you lead in the grand campaign.'
+      : nextAimOn(s) ? `The next aim is on: beside your campaigns you always have one near thing to play for, an offer with a year to run and never a duty. Won or left, another follows.${a && a.state === 'open' ? ` Yours now: ${a.title}. The O key shows it.` : ''}`
+      : 'The next aim is off: no aim is set, and the one that stood is gone. Your campaigns are as they were.',
+  };
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
@@ -8307,6 +8421,8 @@ function goalsPage(s: Game): Page | null {
       }),
     });
   }
+  // (Release 2, aims.ts) The fourth entry: his next aim, while he leads the country.
+  if (!gone) { try { const aim = aimSection(s, me); if (aim) sections.push(aim); } catch { /* the page stands without it */ } }
   if (!sections.length) return null;
   return {
     id: 'goals', title: 'YOUR OBJECTIVES', headline: wonAny ? `${wonAny} campaign${wonAny === 1 ? '' : 's'} won${open ? `, ${open} still to win` : ''}` : open ? `${open} campaign${open === 1 ? '' : 's'} to win` : 'Nothing left to win',
@@ -8516,6 +8632,15 @@ function briefing() {
     });
     break;
   }
+  // (Release 2, aims.ts) His next aim, as an entry of its own after the objective. The flight has seven stops: where
+  // they are all taken no stop is given up for it, and the objective's own entry says it in a sentence.
+  try {
+    const aim = aimCard(s, me, cap);
+    const shown = cards.filter((c) => c.region >= 0);
+    const goal = shown.slice(0, 7).find((c) => c.title.startsWith('YOUR OBJECTIVE'));
+    if (aim && shown.length < 7) cards.push(aim);
+    else if (aim && goal) goal.text += ` Nearer than that, your next aim: ${aimView(s, me.id).text}`;
+  } catch { /* the briefing stands without it */ }
   return { ok: true, date: turnToDate(s.turn).label, nation: me.name, cards: cards.filter((c) => c.region >= 0).slice(0, 7) };
 }
 
@@ -11163,6 +11288,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'The cabinet does not heed the alarm: it sets its directives, and their clocks run, whatever danger your country is in.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'nextaimrule') {
+    // (Release 2, aims.ts) The next aim, switched in any month: an offer beside his campaigns, laid at once where it comes on.
+    const set = nextAimRule(s, part[1] === 'on');
+    return { ok: set.ok, note: set.note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'wornoutrule') {
     // (Release 2, wornout.ts) Worn out in the line, switched in any month.
     ok = setWorn(s, part[1] === 'on');
@@ -13069,6 +13199,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).armisticeArmy = (on: boolean) => { const s = game(); setArmisticeArmy(s, !!on); return { on: armisticeArmyOn(s) }; };
 // (Release 2, government.ts) The cabinet heeds the alarm: TC.cabinetAlarm(on) at any time; the options page uses act('cabinetalarmrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).cabinetAlarm = (on: boolean) => { const s = game(); setCabinetAlarm(s, !!on); return { on: cabinetAlarmOn(s) }; };
+// (Release 2, aims.ts) The next aim: TC.nextAim(on) at any time; the options page uses act('nextaimrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).nextAim = (on: boolean) => { const s = game(); const set = nextAimRule(s, !!on); return { set: set.ok, on: nextAimOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -13142,6 +13274,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   armisticearmyrule: (s) => setArmisticeArmy(s, true) && armisticeArmyOn(s),
   // (Release 2, government.ts: the cabinet heeds the alarm, switched in any month, so an older war takes it too.)
   cabinetalarmrule: (s) => setCabinetAlarm(s, true) && cabinetAlarmOn(s),
+  // (Release 2, aims.ts: the next aim, switched in any month, so an older war takes it too. Only the switch is set
+  // here: r2Ship lays the first aim once every switch of the list is set, since the aim is read from the war as it
+  // will be played. A war nobody plays takes nothing.)
+  nextaimrule: (s) => setNextAim(s, true) && nextAimOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness
@@ -13276,6 +13412,10 @@ function r2Ship(ids: string[]) {
     try { if (turnOn(s)) took++; } catch { /* a switch this war cannot take now is left as it is */ }
     s.flags[mark] = 1;
   }
+  // (Release 2, aims.ts.) With every switch set, a player who has no aim open is given one. A war nobody plays takes
+  // no word of the aims, not the list's own mark either: its save is the same to the byte with the row on the list.
+  if (!nextAimOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:nextaimrule'];
+  aimsTend(s);
   return took > 0 ? view() : null;
 }
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).r2Ship = r2Ship;

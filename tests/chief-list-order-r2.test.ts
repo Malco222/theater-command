@@ -59,8 +59,12 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(after.length).toBeLessThanOrEqual(5);
     // (the province the corps stands in can build too: the towns' number is left out)
     const bare = (rows: Todo[]): string[] => rows.map((r) => r.t.replace(/^\d+ TOWNS/, 'TOWNS'));
-    expect(bare(after.slice(1))).toEqual(bare(before));
-    expect(after.some((r) => /CHORES/.test(r.t))).toBe(false);
+    // (Release 2's next aim, the campaign playtest of 24 December 2026, findings 1 and 8: the aim's row stands first
+    // while the list has room for it, and gives way when a sixth row comes, so that no job of his is sent into a
+    // shared row for it. The jobs below stand as they stood.)
+    expect(bare(before)[0]).toBe('NEXT AIM: TAKE KATOWICE');
+    expect(bare(after.slice(1))).toEqual(bare(before).slice(1));
+    expect(after.some((r) => /CHORES|NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
 
   it('never sends the screen more than five rows while chores stand among them: they share a row that names each', () => {
