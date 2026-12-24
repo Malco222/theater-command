@@ -93,6 +93,13 @@ const HEDGE_CELL = 10;
 const OPEN_GROUND: Ground[] = ['open', 'field', 'road', 'bridge', 'marsh'];
 /** The squares the hedge segments are filed by (metres), how far from where a man's way meets a hedge a gate still serves him, and how near a gate's own run ends may be to it. */
 const GATE_CELL = 25, GATE_REACH = 120;
+/**
+ * How far along the hedge a man on foot goes aside for a gate, at most (metres): the ten seconds or so the climb costs
+ * him. Beyond that he climbs: he ran 50 m the wrong way for one, and back as his place in the line moved on. (Measured
+ * along the hedge, not as so much further to his place: that grows as he comes up to it, and he turned from the gate he
+ * was making for and climbed beside it.)
+ */
+const GATE_ROUND = 35;
 /** The hedge kinds the 3D game hands over, as a segment keeps its own (its fifth figure); any other is as a hedgerow. */
 const HEDGE_KINDS = ['hedgerow', 'bank', 'garden', 'wall'];
 const kindOf = (k: string): number => Math.max(0, HEDGE_KINDS.indexOf(k));
@@ -2714,8 +2721,8 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /**
    * The gate a man going from (x0, y0) to (x1, y1) goes through, where his straight way meets a hedge (more than 'skip'
-   * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight. Null where his way
-   * meets no hedge, or no gate serves: he climbs the bank there.
+   * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight and is not far out of
+   * his way (GATE_ROUND, on foot). Null where his way meets no hedge, or no gate serves: he climbs the bank there.
    */
   gateOn(x0: number, y0: number, x1: number, y1: number, skip = 0, drives = false): Gate | null {
     const at = this.hedgeCross(x0, y0, x1, y1, skip);
@@ -2732,12 +2739,28 @@ export class LandBattle implements BattleSim<LandUnit> {
       if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
     }
     near.sort((a, b) => a.d - b.d);
-    for (const { g } of near) {
+    for (const { g, d } of near) {
+      if (!drives && (d > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1))) continue;
       // Walkable straight to it: nothing in his way short of the gap itself.
       const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
       if (!to || Math.hypot(to[0] - g.x, to[1] - g.y) <= LAND.hide.hedge.gap) return g;
     }
     return null;
+  }
+
+  /**
+   * Whether a man at (x0, y0) bound for (x1, y1) has gate g behind him: he stands on his place's side of its hedge, and
+   * nothing lies between him and the gate's mouth on that side. Where two hedges meet by a gate his straight way met the
+   * second as he came out of it, the same gate was still the nearest, and he ran back in and out of it for good.
+   */
+  private throughAlready(g: Gate, x0: number, y0: number, x1: number, y1: number): boolean {
+    const h = this.hedgeDir(g.x, g.y);
+    if (!h) return false;
+    let nx = -h[1], ny = h[0];
+    if ((x1 - g.x) * nx + (y1 - g.y) * ny < 0) { nx = -nx; ny = -ny; }
+    // (in line with the gap, he goes on through it to its mouth first)
+    const by = (x0 - g.x) * nx + (y0 - g.y) * ny, inLine = Math.abs((x0 - g.x) * h[0] + (y0 - g.y) * h[1]) <= (g.width ?? 3) / 2;
+    return by > (inLine ? 1.2 : 0.2) && !this.hedgeCross(x0, y0, g.x + nx * 1.5, g.y + ny * 1.5);
   }
 
   /** The way the hedge line nearest (x, y) runs there, a unit vector: null where none passes within LAND.hide.hedge.near. */
