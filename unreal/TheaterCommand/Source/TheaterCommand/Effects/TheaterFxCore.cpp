@@ -411,6 +411,8 @@ namespace TheaterFx
 		FarStillEnds.clear();
 		AirGlowSoft = SafeNum(Num("air_guns.tracers.glow_soft", 0.0), 0.0, 1.0, 0.0);
 		AirFarPx = SafeNum(Num("air_guns.tracers.one_fan_px", 0.0), 0.0, 64.0, 0.0);
+		AirFarAlpha = SafeNum(Num("air_guns.tracers.one_fan_alpha", 1.0), 0.05, 1.0, 1.0);
+		AirFarLong = SafeNum(Num("air_guns.tracers.one_fan_long", 1.0), 0.25, 8.0, 1.0);
 		ShipFarPx = SafeNum(Num("air_guns.tracers.ship_far_px", 0.0), 0.0, 64.0, 0.0); // ("Ships throw up a wall of anti-aircraft fire": see ShipFarPx)
 		ShipFarBelowMps = SafeNum(Num("air_guns.tracers.ship_far_below_mps", 30.0), 0.0, 1000.0, 30.0);
 		ShipFarPxNow = 0.0;
@@ -6988,6 +6990,14 @@ namespace TheaterFx
 				const TracerHue& Its = bShipDash ? *ShipFarHueNow : Hue;
 				B.LeastPx = 0.75 * FarPx;
 				B.MostPx = B.DayPx = FarPx;
+				if (!bShipDash)
+				{
+					// (one_fan_long: so many times as long. A far tracer is thinner than the picture's own points, which it is
+					// never drawn under, so it is laid as faint as it is thin, one_fan_alpha, and long: a line, not a brick)
+					B.HalfLength *= AirFarLong;
+					B.BySpeed *= AirFarLong;
+					B.From = Start + Way * B.HalfLength;
+				}
 				B.Col = Its.Core;
 				B.Col2 = B.Col;
 				B.Over = Its.CoreOver;
@@ -6999,7 +7009,7 @@ namespace TheaterFx
 				B.Over = Hue.BodyOver + 0.4 * (Hue.CoreOver - Hue.BodyOver);
 			}
 			B.bOwnDay = true;
-			B.Alpha = Layer == 0 && !bOneFan ? (AirGlowSoft > 0.0 ? AirGlowSoft : 0.8) : 1.0;
+			B.Alpha = Layer == 0 && !bOneFan ? (AirGlowSoft > 0.0 ? AirGlowSoft : 0.8) : bDash && !bShipDash ? AirFarAlpha : 1.0;
 			B.FadeIn = 0.001;
 			B.Hold = Life > AirOutS ? 1.0 - AirOutS / Life : 0.9; // (out over out_s, two or three frames)
 			B.DimFrom = std::min(AirDimFrom, B.Hold);

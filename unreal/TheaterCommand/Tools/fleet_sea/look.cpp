@@ -514,7 +514,8 @@ int main(int Argc, char** Argv)
 	// The effects kit lights them, and tells where their flames stand; the oil lies under those.
 	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
 	auto Kit = std::make_unique<KitFires::Scene>();
-	if (!Fires.empty() || bGuns)
+	const double Light = Ask.Of("light", 0.0); // ("light": so many of her light guns fire tracer, out over the sea on the bearing "aim", climbing "rise")
+	if (!Fires.empty() || bGuns || Light > 0.0)
 	{
 		const std::string Root = "../../";
 		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward), Ask.Over))
@@ -778,7 +779,7 @@ int main(int Argc, char** Argv)
 		});
 	}
 	// The fires, flames and smoke, as the game lays them: over whatever stands behind them, far to near.
-	if ((!Fires.empty() || bGuns) && Ask.Of("flames", 1.0) > 0.0)
+	if ((!Fires.empty() || bGuns || Light > 0.0) && Ask.Of("flames", 1.0) > 0.0)
 	{
 		using TheaterFx::Vec;
 		TheaterFx::Battle::View Eye;
@@ -839,6 +840,16 @@ int main(int Argc, char** Argv)
 				}
 				Kit->Draw(Now, Eye);
 			}
+		}
+		for (double Now = Ends - 3.0; Light > 0.0 && Now < Ends; Now += 1.0 / 30.0)
+		{
+			for (int Gun = 0; Gun < static_cast<int>(Light); ++Gun)
+			{
+				const double Left = Speed * (Ends - Now), Along = -40.0 + 11.0 * Gun, Off = 0.012 * Gun, Up = Ask.Of("rise", 14.0) * Deg;
+				const Vec Way(std::cos(Up) * std::sin(Head - Aim + Off), std::cos(Up) * std::cos(Head - Aim + Off), std::sin(Up));
+				Kit->Kit.AirGun(Now, 100 + Gun, Vec(ShipY + (Along - Left) * std::sin(Head), ShipX + (Along - Left) * std::cos(Head), 14.0), Way, Vec(Speed * std::sin(Head), Speed * std::cos(Head), 0.0), Gun % 2 ? "aa40" : "aa25", 0.0, 0.0, Ask.Of("us", 0.0) > 0.0 ? "us" : "jp");
+			}
+			Kit->Draw(Now, Eye);
 		}
 		Ride(Ends);
 		const int Puffs = Kit->Draw(Ends, Eye);
