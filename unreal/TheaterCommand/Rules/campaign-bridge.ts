@@ -4521,9 +4521,11 @@ function landJoins(s: Game, from: number, to: number): boolean {
 function overWater(s: Game, cs: Corps[], to: Region): string {
   const lead = cs[0];
   if (!lead || (!allied(s, lead.nat, to.ctrl) && !atWar(s, lead.nat, to.ctrl)) || cs.every((c) => !!c.airborne) || landJoins(s, lead.reg, to.id)) return '';
-  if (!to.seas.length) return `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
+  // (On his own side's ground, inland or refused from here, approachHand names the harbour to go by and what is in the way.)
+  const ours = allied(s, lead.nat, to.ctrl);
+  if (!to.seas.length) return ours ? '' : `${to.name} lies across the water and has no coast of its own: land an army on the coast first, then march inland.`;
   const why = bySeaWhy(cs.map((c) => c.id), to.id).why;
-  return why ? `Only ships can take this army to ${to.name}. ${why}` : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
+  return why ? (ours ? '' : `Only ships can take this army to ${to.name}. ${why}`) : `${to.name} lies across the water. Press BY SEA on the army's card, then right-click ${to.name} again.`;
 }
 
 function approach(ids: number[], to: number) {

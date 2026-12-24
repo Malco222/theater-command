@@ -28,12 +28,12 @@ start	GRE 1939-09 seed 1
 # 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
 # red or amber), and nothing of its words is cut off
 key	space
-# 003: the O key: the objectives page. Must show, after the campaigns' entries, one more entry headed "NEXT AIM  ·  NEW
+# 003: the objectives page (the O key opens it; the step opens it by its name, since the step player has no O). Must show, after the campaigns' entries, one more entry headed "NEXT AIM  ·  NEW
 # RESEARCH" with three lines under it: "Your research teams finish one more project by the end of August 1940: 2 in
 # all." / "An offer, never a duty: nothing is lost by leaving it, and another follows." / "It runs to the end of August
 # 1940 (12 months left)." and one row: an open ring, "2 research projects finished", and under it "1 finished today: one
 # more to come. 2 of your research teams stand idle: open RESEARCH and give them work."
-key	o
+open-page	goals
 # 004: Esc puts the page away
 close
 # 005-007: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, both reading ON: "The cabinet heeds the
@@ -86,9 +86,10 @@ key	1
 # Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. 21,268 is left in the treasury. Any of them
 # can be taken back this month.", the treasury at 21,268, and the plan's row still first, now offering "6
 # buildings" for 4,680 on its first line. The board's count of towns building has gone from 2 to 10. (The step presses
-# the first button it finds that reads BUILD alone, which is the plan's, the list's first row. Should its note name a
+# the second button it finds that reads BUILD alone: the first is the top bar's, under the open board, and on 24 December
+# the step aimed at that one; the second is the plan's, the list's first row. Should its note name a
 # town instead, the press went to that town: say so, and press the plan's BUILD by hand.)
-press	BUILD
+press	BUILD#2
 # 016: Esc puts the board away. BY HAND, with the board open again: unfold a town with its fold square (the plan's row
 # folds to one line and now shows a fold square whose tip reads "The plan at its other sizes."); press that square and
 # the plan lies open again

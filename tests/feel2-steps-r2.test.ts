@@ -34,6 +34,10 @@ describe('the second round\'s picture steps say what the rules give', () => {
     const lines = steps.split('\n').filter((l) => l && !l.startsWith('#'));
     expect(lines.filter((l) => /^(start|load)\t/.test(l))).toEqual(['start\tGRE 1939-09 seed 1', 'start\tFIN 1939-09 seed 1', 'load\tfeel2-ger-may1941.save.json', 'start\tGER 1939-09 seed 1']);
     expect(lines).toHaveLength(21);
+    // (the two steps the Mac's run of 24 December 2026 could not press: the player's step reader has no O key, and the
+    // first BUILD on the screen is the top bar's)
+    expect(lines).toContain('open-page\tgoals');
+    expect(lines.filter((l) => l.startsWith('press\tBUILD'))).toEqual(['press\tBUILD#2']);
   });
 
   it('Greece: the list ends with the aim, and the objectives page has its entry', () => {

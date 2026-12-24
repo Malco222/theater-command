@@ -4,11 +4,12 @@
 // his, what it pays and whom it angers, with a button for each; and the row on the chief's list that opens it. The
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
-import { BARGAINS, SPLIT, bargainRules, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, yours, type BargainRow } from '../../../src/campaign/bargains';
+import { BARGAINS, SPLIT, bargainRules, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { majorsOf } from '../../../src/campaign/diplomacy';
 import { atWar, theName } from '../../../src/campaign/game';
 import { orderSellTo } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
+import { turnToDate } from '../../../src/core/ticket';
 import { NOT_UP, cap, listed, money, type PageButton, type PageRow, type RoomPage } from './page-words';
 
 /** Goods of his that countries at war bid for: the bids that can be taken, the highest first, whether an old contract still runs, and the months the bids have stood. */
@@ -26,6 +27,20 @@ export function bidsFor(g: Game): GoodsBids[] {
     if (bids.length) out.push({ row, bids, runs: !!h.buyer, since: Math.max(0, g.turn - h.round.opened) });
   }
   return out;
+}
+
+/** What is sold already: "your Greek exports to Canada until October 1940", with what the buyers pay a month together. */
+function soldNow(g: Game): { said: string[]; pp: number } {
+  const said: string[] = [];
+  let pp = 0;
+  for (const row of rowsOf(g)) {
+    const h = row.seller === g.human ? heldOf(g, row.id) : undefined;
+    if (!h?.buyer || h.until < g.turn) continue;
+    const to = takersOf(h);
+    said.push(`${row.gives.base ? `the use of ${row.name}` : yours(row)} to ${listed(to.map((t) => theName(g.nations[t.nat])))} until ${turnToDate(h.until).label}`);
+    pp += to.reduce((n, t) => n + t.price * t.part, 0);
+  }
+  return { said, pp };
 }
 
 /** What a sale to this country costs him abroad: the great powers at war with it, whose patience falls each month the goods arrive. */
@@ -92,11 +107,11 @@ export function goodsPage(g: Game, up: boolean): RoomPage | null {
     });
     return { heading: row.name.toUpperCase(), text: runs ? 'An old contract still runs this month; the one you choose follows it.' : 'Nothing is sold today.', rows };
   });
-  const sum = all.reduce((n, x) => n + x.bids[0].pp, 0);
+  const sum = all.reduce((n, x) => n + x.bids[0].pp, 0), sold = soldNow(g), running = sold.said.length ? `Sold: ${listed(sold.said)}. ` : '';
   return {
     id: 'goods', title: 'YOUR GOODS FOR SALE',
-    headline: all.length ? `${all.length === 1 ? 'One of your goods waits' : `${all.length} of your goods wait`} for a buyer: ${money(sum)} a month at the best bids` : 'Nobody bids for your goods this month',
-    note: all.length ? `A contract runs ${term()} and pays every month the goods arrive.` : 'When a contract runs out, or a country at war can reach you again, the bids come here.',
+    headline: all.length ? `${all.length === 1 ? 'One of your goods waits' : `${all.length} of your goods wait`} for a buyer: ${money(sum)} a month at the best bids` : running ? `Your goods are sold for ${money(sold.pp)} a month` : 'Nobody bids for your goods this month',
+    note: all.length ? `${running}A contract runs ${term()} and pays every month the goods arrive.` : running ? `${running}New bids come here as a contract ends.` : 'When a contract runs out, or a country at war can reach you again, the bids come here.',
     top: all.length > 1 ? [button('TAKE EVERY BEST BID', 'goods:best', `Sells each of them to its highest bidder for ${term()}: ${money(sum)} a month together.`)] : [],
     sections,
   };

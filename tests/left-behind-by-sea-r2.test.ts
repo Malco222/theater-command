@@ -119,8 +119,8 @@ describe('Japan, September 1939: her garrisons on the coast of China', () => {
     TC.load(war);
     const army = one('Hangchow', /^13th Army/), TOKYO = at('Tokyo');
     expect(TC.bySeaWhy([army], TOKYO).why).toBe('');
-    // A corps with a move left: the pointer's reason.
-    expect(TC.approach([army], TOKYO).none).toBe("No road of your side's leads to Tokyo. The way there is by sea: press BY SEA in the army's tray, then right-click Tokyo.");
+    // A corps with a move left: the pointer's reason (the Pacific's own words for it, joined on 24 December 2026).
+    expect(TC.approach([army], TOKYO).none).toBe("Tokyo lies across the water. Press BY SEA on the army's card, then right-click Tokyo again.");
     // Where a road leads there, no word of ships.
     expect(TC.approach([army], at('Mukden')).none).not.toMatch(/by sea/i);
     // From Tokyo to a town inland: the harbour to sail to is one BY SEA lights for this corps, and the march goes on from there.
