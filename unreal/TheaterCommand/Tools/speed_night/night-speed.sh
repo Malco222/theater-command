@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 13:51Z: eighteen pieces, each done once (marks/), most wanted first, so the list can be cut from the end; about
-# 98 minutes in all. THE FIRST THREE DECIDE A SWITCH: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
+# Since 24 Dec 14:05Z: nineteen pieces, each done once (marks/), most wanted first, so the list can be cut from the end; about
+# 104 minutes in all. THE FIRST THREE DECIDE A SWITCH: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
 # heaviest and Vinnitsa 35 to 43; shadows 4 ms and instanced meshes 3 ms of Vinnitsa's 18; the smoke's see-through pass
@@ -32,6 +32,10 @@
 #                            and houses must look the same. A game without the switch leaves this piece out, unmarked
 #   speed-looks-tula  5 min  the picture at 85 hundredths against the game as built, in turns through the town fight at Tula,
 #                            the slowest battle and the one Brian's card of 24 December could not speak for
+#   speed-lean-vin    6 min  the same film fight as the next piece, the two lean ways of sending what moves taking turns, alone and together: a near
+#                            tank's track links ("leantracks", tc.Speed.LeanTracks) and the smoke's points ("leanpuffs", tc.Speed.LeanPuffs). The same
+#                            picture either way, so read the game thread's and the drawing thread's ms, not only the frames: in the film the game
+#                            thread is as slow as the chip. A game without tc.Speed.LeanTracks (d5f29d419) leaves this piece out, unmarked
 #   speed-film-vin    8 min  the whole Vinnitsa fight through the FILM camera, the slowest view of a land battle now: the night of 24 December's
 #                            bridge-line (the same launch, with three placed eyes) made 28 to 34 frames a second in the thick of the fight at
 #                            heat 1 to 2, the chip at 26 to 35 ms, where the general's view makes 46 to 51. The step runs give a setting only two
@@ -115,6 +119,9 @@ PARTSN="$PARTS"; if grep -q "tc.Speed.SkyOnce" "$P/Source/TheaterCommand/Campaig
   FILM="$FILM|skyonce:tc.Speed.SkyOnce=1"; PARTSN="$PARTS|skyonce:tc.Speed.SkyOnce=1"; fi
 # (the smoke's points written straight for the chip, the same picture: only in a game that has the switch)
 if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then PARTSN="$PARTSN|leanpuffs:tc.Speed.LeanPuffs=1"; fi
+# (the two lean ways of sending what moves, in the film's fight, where nearly all near tracks are: the same picture; "both" only in a game that has both)
+LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"
+if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1|both:tc.Speed.LeanTracks=1,tc.Speed.LeanPuffs=1"; fi
 FILMKINDS="-TheaterLookTime=base|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds|nofx:tc.Speed.ProbeHide=BattleEffects|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nothings:tc.Speed.ProbeHide=LandThing|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|thingshade:tc.Speed.ProbeNoShade=LandThing|nearshade:tc.Speed.ProbeNoShade=LandBody+LandCloth+LandMan"
 FARS="-TheaterLookTime=base|shade1:tc.Speed.FarShade=1|shade2:tc.Speed.FarShade=2|box:tc.Speed.FarShade=9"
 if grep -q "tc.Speed.FarShadeTurns" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then FARS="$FARS|turns2:tc.Speed.FarShade=1,tc.Speed.FarShadeTurns=2"; fi
@@ -201,6 +208,9 @@ piece() { local n="$1"; case "$n" in
   speed-filmkinds-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
     elif has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 2 330 "$FILMKINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -16
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;
+  speed-lean-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 1 330 "$LEAN"
+    else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-kinds-vin) if has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$KINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -12
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;
   speed-fars-vin) if has "tc.Speed.FarShade" Campaign/TheaterSpeed.cpp && has "FLandCrowd::HeldTick" Battle/LandCrowd.cpp; then once "$NOW$n" fars
@@ -215,7 +225,7 @@ piece() { local n="$1"; case "$n" in
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-full speed-size-small speed-size-tula speed-straight-nor speed-looks-tula speed-film-vin speed-filmkinds-vin speed-kinds-vin speed-fars-vin speed-turnbill-vin speed-kindbill-vin speed-gpu-vin speed-shade-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
+[ $# -gt 0 ] || set -- speed-size-full speed-size-small speed-size-tula speed-straight-nor speed-looks-tula speed-lean-vin speed-film-vin speed-filmkinds-vin speed-kinds-vin speed-fars-vin speed-turnbill-vin speed-kindbill-vin speed-gpu-vin speed-shade-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }

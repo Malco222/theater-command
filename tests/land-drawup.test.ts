@@ -315,6 +315,8 @@ describe('the 3D clipboard keeps the rules\' figures', () => {
     expect(table).toMatch(/\{ TEXT\("groups"\), TEXT\("Groups on the number keys"\), .*TEXT\("TheaterLandNoGroups"\), false, TEXT\("TheaterLandRuleGroups"\) \}/);
     // (the map of the field in the corner: Brian, 26 November 2026)
     expect(table).toMatch(/\{ TEXT\("fieldmap"\), TEXT\("A map of the field in the corner"\), .*TEXT\("TheaterLandNoFieldMap"\), false, TEXT\("TheaterLandRuleFieldMap"\) \}/);
+    // (the plainer battle screen: Brian, 24 December 2026)
+    expect(table).toMatch(/\{ TEXT\("clearhud"\), TEXT\("A plainer battle screen"\), .*TEXT\("TheaterLandNoClearHud"\), false, TEXT\("TheaterLandRuleClearHud"\) \}/);
   });
 });
 
