@@ -22,7 +22,7 @@ import { roomForDivision } from './islands';
 import { openGoals } from './goals';
 import { dealClaims } from './sandclaims';
 import { pinQuarrel } from './sandgoals';
-import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, scriptDraw, shoresNear } from './noscript';
+import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, scriptDraw, shoresNear } from './noscript';
 
 const DEALT = 'ns:dealt';
 
@@ -214,7 +214,7 @@ function dealWars(g: Game): void {
   const a = pick(great, 'great'), b = a ? pick(near(a), 'foe') : undefined;
   if (a && b) {
     const flip = scriptDraw(g, 'war', 'side') < 0.5;
-    for (const [id, side] of [[a, flip ? 'axis' : 'allies'], [b, flip ? 'allies' : 'axis']] as const) { const n = g.nations[id]; n.align = side; n.opinion = n.home = side === 'axis' ? 100 : -100; }
+    for (const [id, side] of [[a, flip ? 'axis' : 'allies'], [b, flip ? 'allies' : 'axis']] as const) { const n = g.nations[id]; n.align = side; n.opinion = n.home = side === 'axis' ? 100 : -100; noteLeader(g, side, id); }
     begin(a, b);
     headline(g, 'war', `${g.nations[a].name} and ${g.nations[b].name} are at war. Every other country is choosing whom to stand by, or whom to go for next.`, a);
   }

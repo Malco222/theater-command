@@ -47,6 +47,20 @@ export const noScript = (g: Game): boolean => g.flags[K] === 1 && g.flags.open =
 /** The month a year in the data is read against: this one, or a month past every year where nothing is scripted, so that no research is ahead of its time. */
 export const bookTurn = (g: Game, turn: number): number => (noScript(g) ? 999 : turn);
 
+const LEAD = (b: 'axis' | 'allies'): string => `ns:lead:${b}`;
+/** Notes the country that heads one of the two alliances on the first day. */
+export const noteLeader = (g: Game, b: 'axis' | 'allies', nat: string): void => { g.flags[LEAD(b)] = Object.keys(g.nations).indexOf(nat) + 1; };
+/**
+ * The country that leads an alliance: by the book Germany and Britain (diplomacy.json, 'leaders'). Where nothing is
+ * scripted it is whoever headed it on the first day, and once that one has fallen or left it, its strongest member.
+ */
+export function leaderOf(g: Game, b: 'axis' | 'allies', book: Record<string, string>): string {
+  if (!noScript(g)) return book[b];
+  const first = Object.keys(g.nations)[(g.flags[LEAD(b)] ?? 0) - 1], full = (id: string): boolean => { const n = g.nations[id]; return !!n?.alive && !n.dormant && (n.align === b || n.align === `${b}_cobelligerent`); };
+  if (first && full(first)) return first;
+  return Object.keys(g.nations).filter(full).sort((x, y) => mapStrength(g, y) - mapStrength(g, x) || (x < y ? -1 : 1))[0] ?? first ?? book[b];
+}
+
 /** The factories a country holds on its own home ground. */
 export function homeWorks(g: Game, nat: string): number {
   let n = 0;

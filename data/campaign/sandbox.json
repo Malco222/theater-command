@@ -8,7 +8,7 @@
   "fleet": { "dd": 1, "ss": 0.5, "ca": 0.3 },
   "idle": { "base": 4, "perFactory": 0.6 },
   "wars": { "two": 0.5, "near": 0.45, "sea": 2, "lean": 45 },
-  "claims": { "peer": 0.6, "alone": 0.4, "treaty": 3, "strong": 1.5, "stubborn": 9, "home": 2, "first": 2, "wait": 24, "rest": 8, "stale": 15 },
+  "claims": { "peer": 0.6, "alone": 0.4, "treaty": 3, "strong": 1.5, "stubborn": 9, "home": 2, "first": 2, "wait": 30, "rest": 12, "stale": 15 },
   "goods": 1,
   "staff": { "least": 8, "each": 1, "look": 3, "ships": { "dd": 8, "ss": 4, "ca": 3, "bb": 1, "cv": 1 }, "air": { "ftr": 5, "bmr": 3 }, "yards": [2, 6, 10] },
   "goals": {
