@@ -4473,3 +4473,20 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway after the first hits, rest the pointer on a burning carrier, click, and be beside her in about four seconds
    with her whole length in the picture and her smoke going away from the eye; drag round her. Wrong: the eye in the smoke, in the water
    or through her side, a click on the open sea that takes a ship, a click on a ship that does nothing, or a jerk as the eye arrives.
+159. **The breaking waves** (release 2, 24 December 2026; Battle/AirCaps.h, `AAirStage::AirWaves`). What was wrong: on the Mac's films of
+   Midway the open sea was strewn with torn paper. M_StageSea's whitecaps were made to be seen from high over Pearl Harbor; from a few
+   hundred metres each stood as a flat white chip, all of about one size, two hundredths of the water under them, and past a kilometre and a
+   half the sea was empty, with an edge between. Now, for an air battle's sea only:
+   - the whitecaps' picture is read once smaller and once larger, so a few great breakers lie among many small ones;
+   - each is torn into foam with holes in it by the sea battles' own lace (`AAirStage::TearCaps`, Battle/SeaFoamInk.inl; the row seafoam
+     need not be on, and its state changes nothing here);
+   - a crest goes dull more slowly and leaves grey foam twice as long; under a hundredth of the water is foam;
+   - they turn into faint specks bit by bit between 500 m and 3.3 km, so the gusts can be read on the water from the strategy camera.
+   Pearl Harbor, Midway's set piece and the sea battles keep theirs. Off: -TheaterAirOldCaps.
+   **TC_REBUILD=M_StageSea**: a sea made before 24 December cannot tear them; then they are of many sizes and fewer, but whole. The log
+   says which: "Stage: the breaking waves of many sizes ..., torn into foam" or "whole: M_StageSea was made before it could".
+   Tests: air_caps_test (the material's own sums over 300 m of sea: a third as many great white places, twice as many small ones; the
+   names of its numbers against Tools/build_content.py). Picture: 18 in /mnt/project-files/air-raid-looks-1224/, tool beside it.
+   Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
+   flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
+   camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.

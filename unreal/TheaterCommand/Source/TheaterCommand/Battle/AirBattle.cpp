@@ -2277,6 +2277,11 @@ void AAirBattle::Raise()
 			{
 				GroundFx->SetSun(Stage->TowardSun());
 			}
+			// (AIR-SCENE.md item 159: the breaking waves of many sizes and torn, not white chips of one)
+			if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCaps")))
+			{
+				Stage->AirWaves();
+			}
 			// (AIR-SCENE.md item 152, before the ships are laid. The rows are the ones AirRowsRead has read, or reads the same)
 			Stage->SetWholeFires(FLandLive::RuleNow(TEXT("flyGroundFire")));
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))

@@ -119,9 +119,13 @@ public:
 	 * but for the eye under the water, which sees this one from below. */
 	void ShowSea(bool bShown);
 	/** The whitecaps near the eye torn into bubbles and threads by the ships' foam's own picture (the sea battle's, after
-	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). Never called, as by the air scene, Pearl Harbor and
-	 * Midway, or with a sea made before it: the whitecaps as ever. */
+	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). An air battle comes to it through AirWaves,
+	 * below. Never called, as by Pearl Harbor and Midway, or with a sea made before it: the whitecaps as ever. */
 	void TearCaps(UTexture2D* Lace);
+	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
+	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
+	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
+	void AirWaves();
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }
@@ -454,6 +458,9 @@ private:
 	/** Its whitecaps (SeaFace::MakeFoam), made once. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaFoam;
+	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SeaLace;
 	/** Its shore: where the water lies calm, in a lee, open to the ocean, and how far from the edge (SeaFace::MakeShore),
 	 * made from this stage's land, reef and works when it is raised. */
 	UPROPERTY()
