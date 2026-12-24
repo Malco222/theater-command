@@ -3870,7 +3870,10 @@ function softenRow(s: Game, corps: Corps[], to: number) {
   const now = who ? attackOutlook(s, corps, s.regions[to]) : null, later = who && now?.unreported ? chanceAfterProbe(s, corps, s.regions[to], who) : null;
   const then = later && !anyonesGuess(later) && Math.abs(later.lo + later.hi - now!.unreported!.chanceLo - now!.unreported!.chanceHi) / 2 >= LIES.card.apart
     ? ` If the report is false, your staff would then ${bandWords(later) === 'certain' ? 'be sure of it' : `give you ${bandWords(later)}`}.` : '';
-  const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${thin}${then}` : 'There is nothing more a probe could find here.');
+  // (The playtest of 24 December 2026, finding 22: the Guards probed Singapore, had too few moves left to go in, and
+  // the works were whole again the month after. Said on the offer: words only, the probe is as it was.)
+  const trap = ` A corps that probes may not have the moves left to attack this month${v.probe.wear > 0 ? ', and the defenders dig their works back within a month' : ''}: probe with a corps you will not send in, in the month you attack.`;
+  const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${trap}${thin}${then}` : 'There is nothing more a probe could find here.');
   return {
     head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ', finished' : ''}.` : 'The defenders are not dug in.',
     done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ''}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',
@@ -4291,6 +4294,49 @@ function garrisonWhy(region: number, ids?: number[]) {
   } catch { return { why: '' }; }
 }
 
+/**
+ * (The playtest of 24 December 2026, finding 11: THE ROAD TO X IS OPEN was followed with single divisions, which were
+ * walked in behind and left without supplies.) What his reports show beside a place he may march into: the enemy
+ * corps known in the enemy's provinces round it, and how many of those provinces are out of his sight. Words only.
+ */
+function besideSays(s: Game, to: number): string {
+  const me = s.human;
+  if (!me || !s.regions[to]) return '';
+  const seen = sight(s), at: string[] = [];
+  let n = 0, blind = 0;
+  for (const j of s.regions[to].nb) {
+    const r = s.regions[j];
+    if (r.ctrl === me || allied(s, r.ctrl, me) || !atWar(s, me, r.ctrl)) continue;
+    const k = knownHolders(s, j, seen);
+    if (k === null) blind++;
+    else if (k.length) { n += k.length; at.push(r.name); }
+  }
+  const known = n ? `Your reports show ${n} enemy corps beside it, at ${listNames(at)}.` : 'Your reports show no enemy corps beside it.';
+  return blind ? `${known} ${blind === 1 ? 'One enemy province beside it is' : `${blind} enemy provinces beside it are`} out of your sight.` : known;
+}
+
+/**
+ * The road back from a place he may march into: the ground of his side beside it, whether the march leaves the only
+ * such ground empty, and whether supplies reach that ground today (the supply picture as it stands: what the month
+ * brings is not foretold). Words only.
+ */
+function roadBackSays(s: Game, ids: number[], to: number): string {
+  const me = s.human;
+  if (!me || !s.regions[to]) return '';
+  const back = s.regions[to].nb.map((j) => s.regions[j]).filter((r) => r.ctrl === me || allied(s, r.ctrl, me));
+  if (!back.length) return 'No ground of your side lies beside it.';
+  const empty = (r: Region): boolean => !s.corps.some((c) => !c.dead && c.reg === r.id && !ids.includes(c.id) && (c.nat === me || allied(s, c.nat, me)));
+  const fed = back.filter((r) => !!s.supply[me]?.[r.id]);
+  const road = back.length === 1 ? `The only road back from it runs through ${back[0].name}${empty(back[0]) ? ', which this march leaves empty' : ''}.` : `The road back from it runs through ${listNames(back.map((r) => r.name))}.`;
+  const supply = fed.length === back.length ? 'Supplies reach that ground today.' : fed.length ? `Supplies reach ${listNames(fed.map((r) => r.name))} today.` : 'No supplies reach that ground today.';
+  return `${road} ${supply}`;
+}
+
+/** What a march into a place should know first: what stands beside it by his reports, and the road back. Empty on any fault. */
+function aheadSays(s: Game, ids: number[], to: number): string {
+  try { return [besideSays(s, to), roadBackSays(s, ids, to)].filter(Boolean).join(' '); } catch { return ''; }
+}
+
 function takeOutlook(ids: number[], to: number) {
   const s = game();
   let m: ReturnType<typeof marchOutlook> = null;
@@ -4328,7 +4374,9 @@ function takeOutlook(ids: number[], to: number) {
     nowSays: m.outlook ? `${verdictOf(m.outlook, 'storm').word}. ${m.ifStorm}` : '',
     laterVerdict: m.prepared ? verdictOf(m.prepared, 'storm').word : '',
     laterSays: m.prepared ? `${verdictOf(m.prepared, 'storm').word}. ${m.ifSiege}` : '',
-    holder: r.ctrl, holderName: s.nations[r.ctrl]?.name ?? r.ctrl, prize: cardPrize(s, to), allies: [] as string[],
+    // (The playtest of 24 December 2026, finding 11: beside what the place is worth, what stands beside it by his
+    // reports, and the road back with whether supplies reach it today. Words only.)
+    holder: r.ctrl, holderName: s.nations[r.ctrl]?.name ?? r.ctrl, prize: [cardPrize(s, to), aheadSays(s, m.going, to)].filter(Boolean).join(' '), allies: [] as string[],
     attackers: going.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
     defenders: [] as never[],
     // (where the guard will fight: the assault as the army arrives, in the fields an attack's forecast is read from)
@@ -6389,7 +6437,11 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const rest = roads.slice(1).map((y) => y.to.name);
   const more = rest.length ? ` No enemy army stands in the field at ${listNames(rest)} either.` : '';
   const press = ' A press takes that army in hand: the map marks the ground it can take.';
-  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${more}${press}` };
+  // (The playtest of 24 December 2026, finding 11: the row's own words add what his reports show beside the place,
+  // and where to read of the road back and its supplies. Which rows the list has, and their order, are as they were.)
+  let ahead = '';
+  try { ahead = ` ${besideSays(s, x.to.id)} The march's own card names the road back, and whether supplies reach it.`; } catch { ahead = ''; }
+  if (x.kind === 'open') return { k: `siege:${x.from.id}`, t: fit(`THE ROAD TO ${x.to.name.toUpperCase()} IS OPEN`, 'ENEMY GROUND LIES OPEN'), tip: `Nothing holds ${x.to.name}, beside ${army}: no army and no town guard. It is yours as your army marches in.${ahead}${more}${press}` };
   if (x.kind === 'guard') return { k: `siege:${x.from.id}`, t: fit(`ONLY A TOWN GUARD HOLDS ${town.toUpperCase()}`, 'A TOWN HAS ONLY ITS GUARD'), tip: `No army holds ${town}, beside ${army}: only its town guard, about ${menWord(x.men)} men. March in, and its card says what the guard will do before anybody is sent.${more}${press}` };
   return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${more}${press}` };
 }
@@ -6467,7 +6519,20 @@ function todoRows(s: Game): TodoRow[] {
     if (mine.length) out.push({ k: `goto:${mine[0].region}`, t: mine.length === 1 ? `${mine[0].town.toUpperCase()} IS BESIEGED` : `${mine.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine.map((v) => v.town).slice(0, 4).join(', ')}: ${mine[0].lines[mine[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.` });
     // (Brian, 18 November 2026: he had beaten an army into its town and found no way to attack it again. A press takes the
     // besieging army in hand at the town, where its own card carries STORM <TOWN>.)
-    if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. Starve it out, or storm it: a press takes your army there in hand, and STORM on its card attacks the town.` });
+    // (The playtest of 24 December 2026: YOU BESIEGE BATAVIA stood two months while the town's own card offered a
+    // storm at 96 chances in a hundred. The row's own words: where a storm can be ordered this month, and the odds as
+    // the town's card says them, stormOutlook. Which rows the list has, and their order, are as they were.)
+    if (theirs.length) {
+      const storms = theirs.slice(0, 4).flatMap((v) => {
+        try {
+          if (whyNotStormTown(s, v.region) !== null) return [];
+          const o = stormOutlook(s, v.region);
+          return [o ? `${v.town}, at about ${Math.round(o.chance * 100)} chances in a hundred` : v.town];
+        } catch { return []; }
+      });
+      const offer = storms.length ? ` A storm can be ordered this month at ${storms.join('; ')}.` : '';
+      out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. Starve it out, or storm it: a press takes your army there in hand, and STORM on its card attacks the town.${offer}` });
+    }
   } catch { /* a campaign from history has no sieges */ }
   // His corps that hunger takes this month or next: they carry stores for about three months, then lay down their arms.
   // (One shut in a besieged town is that town's row, above.)

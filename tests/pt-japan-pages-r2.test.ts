@@ -10,8 +10,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { allied, atWar } from '../src/campaign/game';
 import { islandOf } from '../src/campaign/islands';
+import { parleyCard, setParley } from '../src/campaign/parley';
 import { ROADS, seatGoals, seatNews, seatView } from '../src/campaign/roads';
-import { loadGame } from '../src/campaign/save';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
 type Call = (...a: any[]) => any;
@@ -174,5 +176,116 @@ describe("Japan's pages, the playtest of 24 December 2026", () => {
     // (No island with a garrison of its own is named.)
     for (const r of g.regions) if (r.ctrl === J && islandOf(g, r) && !leave.includes(r.name) && !empty.includes(r.name)) expect(all).not.toMatch(new RegExp(`(leave|at|,|and) ${r.name}( |,|\\.)`));
     expect(bare.lines[bare.lines.length - 1]).toBe(P.bareTail);
+  });
+
+  it('5. the peace talks name what would close the gap for this player: what he has lost first, then the enemy ground nearest his own', () => {
+    const g = game();
+    setParley(g, true);
+    expect(atWar(g, J, 'USA')).toBe(true);
+    // (Two places of Japan's own that count are put in America's hands: a copy, the war in hand is untouched.)
+    const mine = g.regions.filter((r) => r.owner === J && r.ctrl === J && r.vp > 0 && !r.cap).sort((a, b) => a.vp - b.vp || a.id - b.id).slice(0, 2);
+    expect(mine.length).toBe(2);
+    for (const r of mine) r.ctrl = 'USA';
+    const card = parleyCard(g, 'USA')!;
+    expect(card.rows[2].met).toBe(false);
+    const now = card.rows[2].now;
+    // eslint-disable-next-line no-console
+    console.log(now);
+    expect(now).toMatch(/^You are \d+ short; each place counts for the number beside it\. Taking back what you have lost would count: /);
+    for (const r of mine) expect(now).toContain(`${r.name} (${r.vp})`);
+    // (His own losses stand before the enemy's ground, and the enemy's ground named is what lies beside his or nearest his ports.)
+    const [body, most] = now.split(' The place of its own that counts most is ');
+    expect(body.indexOf('Taking back what you have lost')).toBeLessThan(body.indexOf('Of its own ground'));
+    const named = [...body.slice(body.indexOf('Of its own ground')).matchAll(/([A-Z][^:,.(]*?) \((\d+)\)/g)].map((m) => m[1].trim());
+    expect(named.length).toBeGreaterThan(0);
+    const side = (id: string): boolean => id === J || (allied(g, id, J) && atWar(g, id, 'USA'));
+    for (const nm of named) {
+      const r = g.byName[nm];
+      expect(r.owner).toBe('USA');
+      expect(side(r.ctrl)).toBe(false);
+      expect(r.nb.some((j) => side(g.regions[j].ctrl)) || r.seas.length > 0).toBe(true);
+    }
+    // (New York, Chicago and Detroit are no help to Japan: at most the one place that counts most is named, as such.)
+    for (const far of ['New York', 'Chicago', 'Detroit']) expect(body).not.toContain(far);
+    if (most) expect(most).toMatch(/^[^,]+ \(\d+\)\.$/);
+  });
+
+  it('6. the row YOU BESIEGE says where a storm can be ordered this month, and the odds the town\'s own card gives', () => {
+    // (A siege set up by hand on a copy and read back in: one army of his stands in the field of an enemy town beside
+    // it, a town with a garrison inside where there is one. Thirteen won attacks of this opening made no siege.)
+    const g = game();
+    const enemy = (id: string): boolean => atWar(g, J, id);
+    let laid = -1;
+    for (const want of ['garrison', 'any'] as const) {
+      for (const c of g.corps) {
+        if (laid >= 0 || c.dead || c.nat !== J || c.ap <= 0 || !g.regions[c.reg].units.includes(c)) continue;
+        const to = g.regions[c.reg].nb.map((j) => g.regions[j]).find((r) => enemy(r.ctrl) && !r.units.length && (want === 'any' || (r.garr ?? []).some((k) => !k.dead)));
+        if (!to) continue;
+        g.regions[c.reg].units.splice(g.regions[c.reg].units.indexOf(c), 1);
+        c.reg = to.id; to.units.push(c);
+        laid = to.id;
+      }
+    }
+    expect(laid).toBeGreaterThanOrEqual(0);
+    TC().load(saveGame(g));
+    TC().r2Ship(SHIP);
+    const w = game(), tip = todo(`siege:${laid}`)?.tip ?? '';
+    expect(todo(`siege:${laid}`)?.t).toMatch(/^YOU BESIEGE /);
+    expect(tip).toContain('Starve it out, or storm it');
+    const offer = / A storm can be ordered this month at (.+)\.$/.exec(tip);
+    if (whyNotStormTown(w, laid) === null) {
+      // (The odds are the town's own card's: stormOutlook.)
+      const o = stormOutlook(w, laid)!;
+      expect(offer).not.toBeNull();
+      expect(offer![1]).toContain(`${w.regions[laid].name}, at about ${Math.round(o.chance * 100)} chances in a hundred`);
+    } else expect(offer).toBeNull();
+    // eslint-disable-next-line no-console
+    console.log(tip, '|', whyNotStormTown(w, laid));
+  });
+
+  it('7. a march into empty ground says what stands beside it and the road back, and the probe offer says what it costs the attack', () => {
+    const g = game();
+    const mine = (TC().view().corps as { id: number; nat: string; canOrder: boolean }[]).filter((c) => c.nat === J && c.canOrder);
+    let seen = 0, probes = 0;
+    for (const c of mine) {
+      for (const r of ((TC().reach([c.id]) as { regions?: { id: number; take?: boolean; attack?: boolean }[] } | null)?.regions ?? [])) {
+        if (r.take && seen < 3) {
+          const look = TC().takeOutlook([c.id], r.id) as { prize: string; going: number[] } | null;
+          if (!look) continue;
+          seen++;
+          // (What his reports show beside it: every corps counted is one he knows, in an enemy province beside the place.)
+          const beside = /Your reports show (\d+|no) enemy corps beside it/.exec(look.prize);
+          expect(beside).not.toBeNull();
+          const there = g.regions[r.id].nb.filter((j) => atWar(g, J, g.regions[j].ctrl)).reduce((n, j) => n + g.corps.filter((k) => !k.dead && k.reg === j && atWar(g, J, k.nat)).length, 0);
+          expect(beside![1] === 'no' ? 0 : Number(beside![1])).toBeLessThanOrEqual(there);
+          // (The road back: the ground of his side beside it, by name, and whether supplies reach it today.)
+          const back = g.regions[r.id].nb.map((j) => g.regions[j]).filter((q) => q.ctrl === J || allied(g, q.ctrl, J));
+          expect(back.length).toBeGreaterThan(0);
+          expect(look.prize).toMatch(back.length === 1 ? /The only road back from it runs through / : /The road back from it runs through /);
+          expect(look.prize).toContain(back[0].name);
+          expect(look.prize).toMatch(/(Supplies reach .+ today|No supplies reach that ground today)\./);
+          // eslint-disable-next-line no-console
+          if (seen === 1) console.log(look.prize);
+        }
+        if (r.attack && probes < 1) {
+          const card = TC().previewAttack([c.id], r.id, true) as { soften?: { probe?: { text: string; ok: boolean } } | null } | null;
+          const probe = card?.soften?.probe;
+          if (!probe?.ok) continue;
+          probes++;
+          expect(probe.text).toContain('A corps that probes may not have the moves left to attack this month');
+          expect(probe.text).toContain('probe with a corps you will not send in, in the month you attack.');
+          // eslint-disable-next-line no-console
+          console.log(probe.text);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(probes).toBe(1);
+    // (The row for open ground says the same of what stands beside it, and where the road back is read.)
+    const open = (TC().view().todo as { t: string; tip: string }[]).find((x) => /^THE ROAD TO .+ IS OPEN$|^ENEMY GROUND LIES OPEN$/.test(x.t));
+    if (open) {
+      expect(open.tip).toMatch(/Your reports show (\d+|no) enemy corps beside it/);
+      expect(open.tip).toContain("The march's own card names the road back, and whether supplies reach it.");
+    }
   });
 });
