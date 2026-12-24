@@ -1530,6 +1530,15 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
     let have = own(r).filter((u) => massed.has(u.id)).length;
     if (have >= count) continue;
     for (const u of standing(g, nat, r)) if (have < count && !massed.has(u.id) && watchman(ph, name, u) && !commandAtHome(g, nat, r, u) && (!KIND[u.kind].mobile || have < 2)) { massed.add(u.id); have++; }
+    // (Release 2, coastheld.ts `lend`: the corps of a harbour at home that the watch has stood down for a harbour it
+    // has taken goes there itself by rail, before any corps is taken from elsewhere.)
+    if (have < count && ph.lent?.length && ph.watch?.includes(name) && r.owner !== nat) {
+      const man = g.corps
+        .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === 'inf' && c.divs >= 2 && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && ph.lent!.includes(g.regions[c.reg].name))
+        .sort((x, y) => x.id - y.id)
+        .find((c) => fits(g, r, nat, [c], { rows: placed(g, r, nat).length }) && railCorps(g, c, r));
+      if (man) { massed.add(man.id); have++; }
+    }
     const d = hops(g, r.id, (x) => allied(g, nat, ctl(g, x)));
     const first = door?.name === name;
     const pool = g.corps
