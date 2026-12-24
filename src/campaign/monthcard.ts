@@ -482,6 +482,10 @@ const HEAVY_MEN = 0.5 * CORPS_MEN;
 const PROVINCE_MEN = 1000, NEWS_MEN = 500, SHELLED_MEN = 2000;
 /** The ground's three parts: the fighting in one list, the provinces counted a front, other news. */
 const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
+/** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
+const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
+const NEWS_LANDING = 2, NEWS_SIEGE_LAID = 5;
+const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
 interface Ranked {
   row: CardRow; sub: number; weight: number;
@@ -497,7 +501,15 @@ interface Ranked {
    * lead of 64 month cards in a row, with no other row on them).
    */
   probe?: boolean;
-  /** A siege laid, and the losses of the two sides in it: told with the town's own fight if that came the same month. */ laid?: { region: number; ours: number; theirs: number; first: CardFigure } }
+  /** A siege laid, and the losses of the two sides in it: told with the town's own fight if that came the same month. */ laid?: { region: number; ours: number; theirs: number; first: CardFigure };
+  /**
+   * A battle report's row, for "one row a town" (the campaign playtest of 24 December 2026, find 2e): the province, and
+   * how the fight went for him. T he took the place, F his attack was thrown back, H he held it, L he lost it; S he laid
+   * a siege, B his town was besieged, R his relief or sally raised a siege, r it was thrown back, E theirs broke his
+   * siege, e theirs was thrown back. With the men both sides lost, whose attack it was, and whether it was for the town.
+   */
+  fight?: { region: number; code: string; ours: number; theirs: number; foe: string; town: boolean; turn: number };
+}
 
 /**
  * An item's date in the card's words (the design director's ruling 102, on a June card that said "July, week 4").
@@ -581,6 +593,19 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   /** The bare name a row's label was made from, where the label took the article: the staff's lines match by it. */
   const bareOf = new Map<CardRow, string>();
   const label = (row: CardRow, name: string, said: string): void => { row.place = said; if (said !== name) bareOf.set(row, name); };
+
+  // ---- One row a province among the news (the campaign playtest of 24 December 2026, find 2e) ----------------
+  // The news that tells how a province changed hands where no battle report does (TOLD_BY_NEWS): one row a province,
+  // the first kind of the list it has, and that province is in no count of "provinces occupied".
+  const newsOf = new Map<number, { h: Headline; kind: number; kinds: number[]; all: Headline[] }>();
+  for (const h of hs) {
+    if (h.arm !== 'land' || h.region === undefined || h.warn || (h.kind !== 'battle' && h.kind !== 'event')) continue;
+    const kind = TOLD_BY_NEWS.findIndex((re) => re.test(h.text));
+    if (kind < 0 || freedBand(h)) continue;
+    const at = newsOf.get(h.region);
+    if (!at) newsOf.set(h.region, { h, kind, kinds: [kind], all: [h] });
+    else { at.all.push(h); at.kinds.push(kind); if (kind < at.kind) { at.h = h; at.kind = kind; } }
+  }
 
   // ---- 3. Ground: the battles his own troops fought --------------------------------------------------------
   let battlesWon = 0, battlesLost = 0, menOurs = 0, menTheirs = 0;
@@ -711,6 +736,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // story. Now the ground is weighed as the sea and the air are, and a loss still ranks at twice its weight.)
     // (A siege laid on his town weighs its men shut in too, once, in the month it is laid: ruling 104(c).)
     let weight = oursLost + theirsLost + shut.men;
+    let oursAll = oursLost, theirsAll = theirsLost;
     // One story, one row: a siege laid and the town's own fight in the same month are told as the town's fight,
     // with the losses of both.
     const before = forTown && !r.siege ? ranked.findIndex((x) => x.laid?.region === r.region) : -1;
@@ -720,6 +746,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // (Besieged and still holding after an assault: the men shut in weigh here, once, and take the first box.)
       const still = def && !r.taken ? shutIn(reg) : { men: 0, corps: 0 };
       weight += laid.ours + laid.theirs + still.men;
+      oursAll = o; theirsAll = t;
       row.figures = [{ n: num(o), label: 'lost' }, { n: num(t), label: 'theirs' }];
       row.facts = [still.men > 0 ? { n: num(still.men), label: 'men shut in' } : corps ? row.facts[0] : laid.first, { n: num(o), label: 'men lost' }, { n: num(t), label: 'of theirs' }];
       if (still.men > 0) row.follows = shutWords(place, o, still);
@@ -728,7 +755,84 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (reg && reg.id === N?.capital && mine(reg.ctrl) && besieged(g, reg) && row.follows && !row.follows.includes(CAPITAL_BESIEGED)) row.follows = `${row.follows} ${CAPITAL_BESIEGED}`;
     // The word after the tag: by for a siege on him, from and to where no battle was fought, against for a battle.
     if (row.theirs && g.nations[row.theirs]) row.join = { word: row.tag === 'BESIEGED' ? 'by' : r.yielded ? (att ? 'from' : 'to') : 'against', name: theName(g.nations[row.theirs]) };
-    ranked.push({ row, sub: GROUND_FIGHTING, weight, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}) });
+    // How the fight went for him, for the town's one row (below): what a siege laid and a town's own fight cost together is the town fight's.
+    const code = r.yielded ? (att ? 'T' : 'L') : r.siege ? (fellSince ? (att ? 'T' : 'L') : att ? 'S' : 'B') : r.relief || r.sally ? (att ? (r.taken ? 'R' : 'r') : r.taken ? 'E' : 'e') : att ? (r.taken ? 'T' : 'F') : r.taken ? 'L' : 'H';
+    const other = att ? r.defNat : r.attNat;
+    ranked.push({ row, sub: GROUND_FIGHTING, weight, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}),
+      fight: { region: r.region, code, ours: oursAll, theirs: theirsAll, foe: other, town: forTown, turn: r.turn } });
+  }
+
+  // ---- One row a town, with its end state (the campaign playtest of 24 December 2026, find 2e) -----------------
+  // "Kiev BESIEGED" stood above "Kiev WON: The siege is raised" on one card, in no order of time, and "The attack on
+  // Orel is thrown back" led a month in which the second attack took Orel. Where a province has several battle reports
+  // in the month they are one row: the last fight's, which is how it ended, with a sentence that says what came before,
+  // the men of them all, and the place's rank counted once. The reports are in the order they were fought.
+  const towns = new Map<number, Ranked[]>();
+  for (const x of ranked) if (x.fight) { const at = towns.get(x.fight.region); if (at) at.push(x); else towns.set(x.fight.region, [x]); }
+  towns.forEach((xs) => {
+    if (xs.length < 2) return;
+    const last = xs[xs.length - 1], row = last.row, f = last.fight!;
+    const codes = xs.map((x) => x.fight!.code).join(''), prev = codes.slice(0, -1), end = f.code, n = xs.length;
+    const only = (c: string): boolean => prev.split('').every((p) => p === c), has = (c: string): boolean => prev.indexOf(c) >= 0;
+    // (Whose it was when the first of them was fought: he defended it, or he attacked it.)
+    const hisFirst = 'HLBRr'.indexOf(codes.charAt(0)) >= 0;
+    const at = row.place, bare = bareOf.get(row) ?? at, inside = theIn(bare), is = be(bare);
+    const nth = NTH[n - 1] ?? `${n}th`, it = f.town ? 'the town' : 'the province';
+    // (Each sentence is kept to the room a row has beside two figures, ROW_ROOM: the head says the rest where the row leads.)
+    const adj = xs.every((x) => x.fight!.foe === f.foe) ? `${g.nations[f.foe]?.adj ?? ''} `.replace(/^ $/, '') : '';
+    let head = '', line = '', tag = '';
+    if (end === 'T' && only('F')) { head = `${at} ${is} taken at the ${nth} attempt`; line = `The ${nth} attack took ${it}.`; }
+    else if (end === 'T' && has('L') && hisFirst) { head = `${at} ${is} lost and retaken`; line = 'Lost earlier in the month and taken back.'; tag = 'HELD'; }
+    else if (end === 'L' && only('H')) { head = `${at} ${is} lost at the ${nth} attack`; line = `The ${nth} attack ${f.town ? 'took the town' : 'broke the line'}.`; }
+    else if (end === 'L' && has('T') && !hisFirst) { head = `${at} ${is} taken and lost again`; line = 'Taken earlier in the month and lost again.'; }
+    else if (end === 'H' && only('H')) { head = `${at} ${be(bare, 'holds', 'hold')} against ${count(n).toLowerCase()} attacks`; line = `${count(n)} ${adj}attacks were thrown back.`; }
+    else if (end === 'H' && has('T') && !hisFirst && !has('L')) {
+      const took = codes.lastIndexOf('T'), k = codes.length - 1 - took, tries = took + 1, how = tries > 1 && codes.slice(0, took).split('').every((c) => c === 'F') ? `at the ${NTH[tries - 1] ?? `${tries}th`} attempt` : 'this month';
+      head = `${at} ${is} taken ${how === 'this month' ? 'and held' : `${how}, and held`}`; line = how === 'this month' ? `Taken, and held against ${k === 1 ? 'a counter-attack' : k === 2 ? 'two counter-attacks' : 'all counter-attacks'}.` : `Taken ${how}, and then held.`; tag = 'WON';
+    }
+    else if (end === 'H' && has('L') && has('T') && hisFirst) { head = `${at} ${is} lost and retaken`; line = 'Lost, retaken and held within the month.'; }
+    else if (end === 'F' && only('F')) { head = `${count(n)} attacks on ${inside} are thrown back`; line = `${count(n)} attacks were thrown back.`; }
+    else if (end === 'F' && has('L') && !has('T') && hisFirst) { head = `${at} ${is} lost, and the counter-attack fails`; line = 'The counter-attack was thrown back.'; }
+    else if (end === 'B' && has('R')) { head = `${at} ${is} besieged again`; line = 'The siege was raised, and laid again.'; }
+    else if (end === 'R' && has('B')) line = 'Besieged and relieved within the month.';
+    else if (end === 'R' && only('r')) { head = `The siege of ${inside} is raised at the ${nth} attempt`; line = `The ${nth} relief raised the siege.`; }
+    else {
+      // Any other month of a town: how it ended in the last fight's own words, then what came before, in its order.
+      const said: Record<string, [string, string]> = { T: [`${it} taken`, `${it} taken`], F: ['your attack thrown back', 'of your attacks thrown back'], H: ['an attack on it thrown back', 'attacks on it thrown back'], L: [`${it} lost`, `${it} lost`],
+        S: ['the town besieged by your troops', 'the town besieged by your troops'], B: ['the town besieged', 'the town besieged'], R: ['the siege raised', 'the siege raised'], r: ['your relief thrown back', 'of your reliefs thrown back'], E: ['your siege broken', 'your siege broken'], e: ['their relief thrown back', 'of their reliefs thrown back'] };
+      const parts: string[] = [];
+      for (let i = 0; i < prev.length; i++) {
+        let k = 1;
+        while (i + 1 < prev.length && prev.charAt(i + 1) === prev.charAt(i)) { k++; i++; }
+        const words = said[prev.charAt(i)] ?? ['a fight', 'fights'];
+        parts.push(k === 1 || words[0] === words[1] ? words[0] : `${count(k).toLowerCase()} ${words[1]}`);
+      }
+      line = `${row.line} Earlier this month: ${listOf(parts)}.`;
+    }
+    for (const x of xs) if (x !== last) ranked.splice(ranked.indexOf(x), 1);
+    const o = xs.reduce((t, x) => t + x.fight!.ours, 0), t = xs.reduce((sum, x) => sum + x.fight!.theirs, 0);
+    // What the one row weighs: the men of all its fights, once. Where the town's month ended LOST, the fights he lost in
+    // it still count twice (rulings 84 and 95) and the ones he won once, as they did in rows of their own; a defeat
+    // made good inside the month is no longer bad news, and counts once.
+    const men = xs.reduce((sum, x) => sum + x.weight, 0), lostMen = xs.reduce((sum, x) => sum + (x.row.tag === 'LOST' ? x.weight : 0), 0);
+    last.fight = { ...f, ours: o, theirs: t };
+    if (head) row.head = head;
+    row.line = line;
+    if (tag) { row.tag = tag; row.tone = 'good'; }
+    last.weight = row.tag === 'LOST' ? (men + lostMen) / 2 : men;
+    // (A town besieged shows its men shut in; every other row of several fights shows what they all cost.)
+    if (end !== 'B' && end !== 'S') { row.figures = [{ n: num(o), label: 'lost' }, { n: num(t), label: 'theirs' }]; row.facts = [row.facts[0], { n: num(o), label: 'men lost' }, { n: num(t), label: 'of theirs' }]; }
+  });
+  // A row whose province changed hands again after its last battle, with no battle of his, says so: the game keeps the
+  // month and the holder before (Region.since, Region.prev).
+  for (const x of ranked) {
+    const f = x.fight, reg = f ? g.regions[f.region] : undefined;
+    if (!f || !reg) continue;
+    if (reg.since < f.turn || side(reg.ctrl) === side(reg.prev)) continue;
+    if (f.code === 'T' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost again before the month was out.`;
+    else if (f.code === 'H' && !side(reg.ctrl)) x.row.line = `${x.row.line} It was lost later in the month, without a battle.`;
+    else if (f.code === 'L' && side(reg.ctrl)) x.row.line = `${x.row.line} It was taken back before the month was out.`;
+    else if (f.code === 'F' && side(reg.ctrl)) x.row.line = `${x.row.line} It was taken later in the month, without a battle.`;
   }
 
   // Provinces that changed hands without a battle of his: one count a front.
@@ -737,8 +841,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   g.regions.forEach((r, i) => {
     const was = mark.before[i];
     if (was === undefined || was === r.ctrl) return;
-    if (r.ctrl === me) { provWon++; if (!fought.has(i) && !allied(g, was, me)) (wonFrom[was] ??= []).push(i); }
-    else if (was === me) { provLost++; if (!fought.has(i) && !allied(g, r.ctrl, me)) (lostTo[r.ctrl] ??= []).push(i); }
+    // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
+    if (r.ctrl === me) { provWon++; if (!fought.has(i) && !newsOf.has(i) && !allied(g, was, me)) (wonFrom[was] ??= []).push(i); }
+    else if (was === me) { provLost++; if (!fought.has(i) && !newsOf.has(i) && !allied(g, r.ctrl, me)) (lostTo[r.ctrl] ??= []).push(i); }
   });
   for (const [gain, by] of [[true, wonFrom], [false, lostTo]] as const) {
     for (const [nat, ids] of Object.entries(by)) {
@@ -922,6 +1027,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       // (At sea only the fleet action's own line: a submarine sunk by escorts the same month is another story.)
       : (h.region !== undefined && shelled.has(h.region)) || (h.won !== undefined && h.lost !== undefined && /\bdefeats?\b/.test(h.text) && seaPairs.some(([a, b]) => (a === h.won && b === h.lost) || (a === h.lost && b === h.won)));
     if (told) { used.add(h); continue; }
+    // One row a town (find 2e): of the news that tells how a province changed hands, one line stands for it, the one
+    // that says how it ended ("Petsamo opens its gates" and not also "troops close round Petsamo").
+    const story = h.arm === 'land' && h.region !== undefined ? newsOf.get(h.region) : undefined;
+    const own = !!story && story.h === h;
+    if (story && !own && story.all.indexOf(h) >= 0) { used.add(h); continue; }
     const good = side(h.won) || (h.won === undefined && foe(h.lost)), bad = !good && (side(h.lost) || (h.lost === undefined && foe(h.won)));
     const bridges = /\bbridges?\b/.test(h.text);
     // His side's fleet that would not fight and made for port (navy.ts, fleetattack.ts) lost no ship and no battle: the
@@ -978,6 +1088,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       row.head = named && h.region !== undefined ? `The ring closes ${inOrAt(g.regions[h.region])}` : `The ring closes at ${land ? theIn(bare) : row.place}`;
       row.follows = `${cap(ring[1])} ${/^(1|one|a|an) /i.test(ring[1]) ? 'is' : 'are'} cut off from all supply.`;
       row.facts = row.figures;
+    }
+    // (And in its sentence, what came before: the siege it ended, the landing that began it, the siege a landing laid.)
+    if (own && story!.kinds.length > 1) {
+      const also = (k: number): boolean => story!.kind !== k && story!.kinds.indexOf(k) >= 0;
+      if (story!.kind < NEWS_LANDING && also(NEWS_SIEGE_LAID) && /^[A-Z]/.test(row.line) && story!.kind === 1) row.line = `Besieged this month, ${row.line}`;
+      else if (story!.kind < NEWS_LANDING && also(NEWS_LANDING)) row.line = `${row.line} The troops came from the sea.`;
+      else if (story!.kind === NEWS_LANDING && also(NEWS_SIEGE_LAID)) row.line = `${row.line} The town is besieged.`;
     }
     if (raised && !fought.has(h.region!)) {
       raisedAt.add(h.region!);
