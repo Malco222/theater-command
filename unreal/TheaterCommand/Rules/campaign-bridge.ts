@@ -194,6 +194,8 @@ import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrder
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
+import { frontNow, type Front } from '../../../src/campaign/openground';
+import { movesOpenPage, openGroundRow, walkIn } from './moves-open';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -3350,6 +3352,7 @@ function reachHand(ids: number[]) {
  * rear, `front` for how many of the bright stand at the front, `all` for every army Tab still goes to, and `idle`
  * for the question at the month's end.
  */
+const pictureFront = (s: Game): Front => inPicture(s, 'front', () => frontNow(s, s.human && s.flags.open === 1 ? pictureSight(s) : undefined));
 function roundOf(s: Game) {
   try {
     const c = roundCount(s);
@@ -4581,6 +4584,10 @@ function takeOutlook(ids: number[], to: number) {
  */
 function take(ids: number[], to: number, assault = true) {
   const s = game();
+  return { ...takeDone(s, ids, to, assault), view: view() };
+}
+/** The same order without the picture drawn again after it: MOVE THE ARMY gives several at one press (moves-open.ts walkIn). */
+function takeDone(s: Game, ids: number[], to: number, assault = true) {
   const cs = corpsById(s, ids);
   // The roads, read before anybody moves.
   const roads = new Map<number, number[]>();
@@ -4606,7 +4613,7 @@ function take(ids: number[], to: number, assault = true) {
           : res.stands === 'guard' ? `Your army stands round ${town}, and its town guard holds out. The assault can go in next month made ready.`
             : '';
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved, view: view() };
+  return { report: namedReport(s, report), siege: false, fell: res.fell, stands: res.stands ?? '', marched: res.moved, note, price: report ? priceLine(s, report) : '', orders: report ? ordersWonLine(s, report) : '', paid, moved };
 }
 
 /**
@@ -7327,6 +7334,8 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
 
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
+  // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
+  try { const many = openGroundRow(s, pictureFront(s)); if (many) return many; } catch { /* the row for one stands */ }
   const roads = openRoads(s, me);
   if (!roads.length) return null;
   const x = roads[0];
@@ -10852,6 +10861,7 @@ function page(id: string, region = -1) {
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
+    : id === 'moves' ? movesOpenPage(s, humanUp(s) && !onEve(s), false)
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -11266,6 +11276,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     try { ok = !why && !!dialCalls.order && dialCalls.order(s, stop); } catch { ok = false; }
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
     return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'walkin') {
+    // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them.
+    const up = humanUp(s) && !onEve(s);
+    const did = !up ? { ok: false, note: 'It is not your month.' } : walkIn(s, part[1], (ids, to) => takeDone(s, ids, to));
+    return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
     // (Release 2, HOLD THIS LINE, from the FORCES page.) One army told to hold or its order taken back; the whole

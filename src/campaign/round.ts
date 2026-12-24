@@ -64,6 +64,8 @@ export const standsThisMonth = (g: Game, c: Corps): boolean => g.flags[key(c.id)
 
 const heldKey = (id: number): string => `held:${id}`;
 const wokeKey = (id: number): string => `woke:${id}`;
+/** The mark beside an order to hold that was given because nothing was worth doing there (openground.ts, the playtest of 24 December 2026, find 10): it goes with the order. */
+export const lullKey = (id: number): string => `lull:${id}`;
 
 /** True for a corps told to hold its line, while it is still where it was told and has no other standing order. */
 export const holdsLine = (g: Game, c: Corps): boolean => {
@@ -245,6 +247,7 @@ export function holdArmy(g: Game, reg: number, on: boolean): number {
     if (!couldHold(g, c) || holdsLine(g, c) === on) continue;
     if (on) g.flags[heldKey(c.id)] = (c.reg + 1) * 2 + front; else delete g.flags[heldKey(c.id)];
     delete g.flags[wokeKey(c.id)];
+    delete g.flags[lullKey(c.id)];
     n++;
   }
   return n;
