@@ -197,7 +197,9 @@ namespace SeaBroadside
 		};
 		Eye E;
 		E.At = Along(Seen, 1.42 * Long);
-		E.Up = 6.0 + 0.06 * Long; // (a battleship's 22 m, a destroyer's 13: over the crests, under her masthead)
+		// (a battleship's 22 m, a destroyer's 14: over the crests, under her masthead; never under the lookout's 14 nor over 24,
+		// the heights the day's haze is worked out for, SeaDay::PlannedEyes)
+		E.Up = std::max(14.0, 6.0 + 0.06 * Long);
 		// (her bow, her stern, and the ends of the blast her foremost and her aftermost guns throw, all in the picture: aimed at
 		// the middle of them, through a lens that takes them in with a quarter as much again for the smoke to roll in)
 		const double Reach = 0.38 * Long;
