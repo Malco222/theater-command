@@ -4119,6 +4119,7 @@ FLandingPlan FCampaignSession::PlanLanding(const TArray<int32>& CorpsIds, int32 
 		Object->TryGetStringField(TEXT("tone"), Plan.Tone);
 		Object->TryGetStringField(TEXT("under"), Plan.Under);
 		Object->TryGetStringField(TEXT("underTone"), Plan.UnderTone);
+		Object->TryGetStringField(TEXT("shore"), Plan.Shore);
 		const TSharedPtr<FJsonObject>* Ashore = nullptr;
 		if (Object->TryGetObjectField(TEXT("ashore"), Ashore) && Ashore && Ashore->IsValid())
 		{

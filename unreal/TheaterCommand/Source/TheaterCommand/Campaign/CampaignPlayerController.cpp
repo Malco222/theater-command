@@ -16042,7 +16042,21 @@ bool ACampaignPlayerController::OfferWar(int32 RegionId, bool bMarching)
 	const FString Tag = View.RegionHolder.IsValidIndex(RegionId) ? View.RegionHolder[RegionId] : FString();
 	// An army in hand that stands on the frontier goes on there once war is declared.
 	const FReachRegion* Across = bMarching && ArmyRegion != INDEX_NONE ? FindReach(RegionId) : nullptr;
-	return OfferWarOn(Tag, Across && Across->IsWar() ? RegionId : INDEX_NONE);
+	if (!OfferWarOn(Tag, Across && Across->IsWar() ? RegionId : INDEX_NONE))
+	{
+		return false;
+	}
+	if (bMarching && ArmyRegion != INDEX_NONE && WarPrompt.Region == INDEX_NONE)
+	{
+		// (The campaign playtest, 24 December 2026, finding 13.) The army in hand was pointed at a neutral's shore it cannot
+		// walk to: the rules say what a landing there would be, over the question, before the step that cannot be taken back.
+		const FString ShoreSays = Session->PlanLanding(PickedCorps, RegionId).Shore;
+		if (!ShoreSays.IsEmpty())
+		{
+			WarPrompt.Body = FText::FromString(ShoreSays + TEXT("\n\n") + WarPrompt.Body.ToString());
+		}
+	}
+	return true;
 }
 
 bool ACampaignPlayerController::OfferWarOn(const FString& Tag, int32 Region, int32 Fleet)

@@ -5481,9 +5481,43 @@ function landingPlan(ids: number[], to: number) {
   const f = me && on && cs.length && !atWar(s, me, on) && !allied(s, me, on) ? previewDeclare(s, on) : null;
   if (!me || !f) return { ...landingCard(s, cs, to), look: false };
   const peace = `You are not at war with ${theName(s, on)}.`;
-  const p = landingCard(ifAtWar(s, me, on, f), cs, to, true);
-  if (!p.ok) return { ...p, why: `${peace} If you were: ${p.why}`, look: true };
-  return { ...p, ok: false, why: peace, look: true, lines: [`${peace} If you were, and landed in the month you declared it:`, '', ...p.lines] };
+  const war = ifAtWar(s, me, on, f), p = landingCard(war, cs, to, true), shore = shoreLook(s, war, cs, to);
+  if (!p.ok) return { ...p, why: `${peace} If you were: ${p.why}`, look: true, shore };
+  return { ...p, ok: false, why: peace, look: true, shore, lines: [`${peace} If you were, and landed in the month you declared it:`, '', ...p.lines] };
+}
+
+/**
+ * The look in two sentences under a heading, for the question of war itself (the same find: the look was in the rules and
+ * no screen showed it, so Oslo was still a leap in the dark). How many of the corps in his hand could be carried to that
+ * shore if he declared war this month, with the rules' reason where some or all could not; and what his own side sees
+ * there today, by the sight his map is drawn with, never what truly stands there. Empty for ground with no coast, and
+ * where the hand cannot sail but could walk: he was not pointing at a landing.
+ */
+function shoreLook(s: Game, war: Game, cs: Corps[], to: number): string {
+  const r = s.regions[to], on = r.ctrl;
+  if (!r.seas.length) return '';
+  const all = whyNotLand(war, cs, r);
+  let go = cs;
+  if (all !== null) {
+    go = [];
+    // (Asked twice over, so that guns named before the corps they follow are not left out for it.)
+    for (const c of [...cs, ...cs]) if (!go.includes(c) && whyNotLand(war, [...go, c], r) === null) go.push(c);
+  }
+  if (!go.length) {
+    const seen = new Set([cs[0].reg]);
+    for (const id of seen) for (const j of s.regions[id].nb) if (allied(s, cs[0].nat, s.regions[j].ctrl) || s.regions[j].ctrl === on) seen.add(j);
+    if (seen.has(to)) return '';
+  }
+  const by = go.length && go.every((c) => c.airborne) ? 'transport aircraft' : 'ships', hand = cs.length;
+  const can = !go.length ? `Even at war with ${theName(s, on)}, the army in your hand could not land there this month. ${all}`
+    : go.length < hand ? `If you declare war, your ${by} can carry ${go.length} of the ${hand} corps in your hand there this month. ${all}`
+    : `If you declare war, your ${by} can carry ${hand === 1 ? 'the corps in your hand' : hand === 2 ? 'both corps in your hand' : `all ${hand} corps in your hand`} there this month.`;
+  // (As his map has it: from afar, or not identified, a fort is one more flag among the corps.)
+  const sight = sightOf(s)[to], adj = s.nations[on]?.adj ?? '';
+  const there = s.corps.filter((c) => !c.dead && c.reg === to && !allied(s, c.nat, s.human!)), forts = there.filter((c) => c.kind === 'fort' && sight === 2 && corpsKnown(s, c).level !== 'none').length, n = there.length - forts;
+  const what = [n ? `${n} ${there.every((c) => c.nat === on) && adj ? `${adj} ` : ''}corps` : '', forts ? (forts === 1 ? 'a fort' : `${forts} forts`) : ''].filter(Boolean).join(' and ');
+  const known = sight === 0 ? 'You cannot see what stands there.' : what ? `You can see ${what} there.` : 'You can see no army there.';
+  return `A LANDING AT ${r.name.toUpperCase()}\n${can} ${known}`;
 }
 
 /**
