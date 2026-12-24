@@ -4640,3 +4640,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, in the dive bombers' shot from above and in any view toward the sun, a silver field of small points, brightest in its
    middle and fading outward, the ships and aircraft dark and easy to see against it. Wrong: white lumps, a milky grey sheet, points that
    crawl or flicker so that the eye tires, or a sea that looks like crumpled foil from low down.
+168. **A target on land at noon** (release 2, 24 December 2026; for every raid by day on a target with no stage of its own). What was wrong, on
+   the Mac's raid on Bremen of 24 December (2:13 to 2:27 pm), with the break in the clouds and all of the sun let through (item 139):
+   - **the city near black at midday** (its old town 32 of 255 under bright cloud). The country is flat sheets, and flat ground gets no more
+     of the sun than its height gives: 13 degrees up, a fifth. Now its sheets are lit as if they leaned toward the sun until they get
+     four fifths of its light (`Battle/AirGroundLight.h`, `AAirBattle::LandNormal`): the country and its rim, the target seen close and the take-off's
+     field alike, so that no edge shows between them. The clouds' shade falls on them as before, a sun over 53 degrees up changes
+     nothing, and neither the sky, the clouds, the aircraft nor the exposure is touched. Not by night, and not on Oahu, whose land has slopes of its own.
+     By the picture's own numbers Bremen gets 0.82 of the light it is painted for, where it got 0.31; the old town lands near 55 of 255.
+   - **balls of cotton over the city**: the scraps of cloud left in the break were two or three round lumps each, and from 5 km off only the
+     first was drawn. With the real-looking clouds' sheet (item 164) each is a torn rag of the deck's own make: four thin sheets
+     strung along the wind, all of them drawn from any distance. They hang where they did. Without that sheet they are as they were.
+   Off: -TheaterAirOldGroundLight (the ground's light); the rags go with item 164's -TheaterAirOldClouds. -TheaterGroundLight=0.6 tries another share.
+   TC_REBUILD: nothing. The log: "Air battle ground: the country gets 0.80 of the sun's light, 0.22 lying flat under a sun 13 degrees up".
+   Tests: air_noon_ground_test (every sun from 4 to 90 degrees; the rags over 40 skies; the scene's side), air_sky_chip_test (the rags on the graphics
+   chip as the painter has them). Picture: 25 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
+   day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
+   round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.

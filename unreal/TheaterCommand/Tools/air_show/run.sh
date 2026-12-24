@@ -1169,6 +1169,22 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A target on land at a winter noon (AIR-SCENE.md item 168, release 2, 24 December 2026). air_noon_ground_test: the light the
+# flat country gets from a sun 4 to 90 degrees up; the scraps of cloud in the break over the target, rags and no longer balls of
+# cotton, over 40 skies; and the scene's side, read from its source. A few seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_noon_ground_test.cpp" \
+    "$SRC/Battle/AirSky.cpp" "$SRC/Effects/TheaterFxCore.cpp" -o "$OUT/air_noon_ground_test"; then
+    echo "FAIL: air_noon_ground_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_noon_ground_test" --source "$SRC" > "$OUT/air_noon_ground_test.txt"; then
+    echo "pass: a target on land at a winter noon ($C)"
+  else
+    echo "FAIL: a target on land at a winter noon ($C; $OUT/air_noon_ground_test.txt):"
+    grep "FAIL" "$OUT/air_noon_ground_test.txt" || true
+    STATUS=1
+  fi
+done
 # ---- What a struck ship shows (AIR-SCENE.md items 160 to 162, release 2, 24 December 2026; the rows splashfilm and airfire).
 # air_struck_test: the effects kit with the air battle's overlays: the filmed columns of water, seen from kilometres off and gone
 # in a minute; a ship's fire that breaks out where she was hit and runs along her, nothing of it where it has not come to; the

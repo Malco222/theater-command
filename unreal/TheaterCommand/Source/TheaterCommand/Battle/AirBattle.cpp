@@ -11,6 +11,7 @@
 #include "Battle/AirBombs.h"
 #include "Battle/AirGlass.h"
 #include "Battle/AirGround.h"
+#include "Battle/AirGroundLight.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
 #include "Battle/AirLandClimate.h"
@@ -2498,6 +2499,20 @@ FVector AAirBattle::TowardSun() const
 	return FRotator(30.0, 150.0, 0.0).Vector();
 }
 
+FVector AAirBattle::LandNormal() const
+{
+	// (a stage's land has slopes of its own, and the moon's light is not opened up for)
+	if (!State.IsValid() || State->Board.bNight || (Stage && Stage->IsRaised()) || FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldGroundLight")))
+	{
+		return FVector::UpVector;
+	}
+	float Least = static_cast<float>(AirGroundLight::Least);
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterGroundLight="), Least);
+	const FVector Sun = GetActorTransform().InverseTransformVectorNoScale(TowardSun());
+	const AirGroundLight::Way Faces = AirGroundLight::Facing(Sun.X, Sun.Y, Sun.Z, Least);
+	return FVector(Faces.X, Faces.Y, Faces.Z);
+}
+
 // (the Pacific mends, 15 December 2026) Where the target is on the earth, for the ground's climate under a raid with no
 // stage (Battle/AirLandClimate): the board's own place.lat and place.lon; else, in a live battle, the centre of the
 // target's province on the campaign map (place.target), as the land battle's latLon is read; else not known (NaN), and
@@ -2799,8 +2814,9 @@ void AAirBattle::LayLand()
 		const FVector Facing = (V[B] - V[C]) ^ (V[A] - V[C]);
 		Out.Append(Facing.Z >= 0.0 ? TArray<int32>{ A, B, C } : TArray<int32>{ A, C, B });
 	};
-	auto Sheet = [this](const FString& Name, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector2D>& Uv,
-	                    const TArray<FColor>& Colours, UMaterialInterface* Ink)
+	const FVector Faces = LandNormal();
+	auto Sheet = [this, &Faces](const FString& Name, const TArray<FVector>& Points, const TArray<int32>& Triangles, const TArray<FVector2D>& Uv,
+	                            const TArray<FColor>& Colours, UMaterialInterface* Ink)
 	{
 		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(this, *Name);
 		Mesh->SetupAttachment(Root);
@@ -2808,7 +2824,7 @@ void AAirBattle::LayLand()
 		Mesh->SetCastShadow(false);
 		Mesh->RegisterComponent();
 		TArray<FVector> Normals;
-		Normals.Init(FVector::UpVector, Points.Num());
+		Normals.Init(Faces, Points.Num());
 		Mesh->CreateMeshSection(0, Points, Triangles, Normals, Uv, Colours, TArray<FProcMeshTangent>(), false);
 		Mesh->SetMaterial(0, Ink);
 		return Mesh;
@@ -2953,6 +2969,9 @@ void AAirBattle::LayLand()
 		}
 	}
 	Ground.Append(Laid);
+	UE_LOG(LogTheater, Display, TEXT("Air battle ground: the country gets %.2f of the sun's light, %.2f lying flat under a sun %.0f degrees up; its sheets lean %.0f degrees to it (-TheaterAirOldGroundLight lays them flat)."),
+		GetActorTransform().TransformVectorNoScale(Faces) | TowardSun(), TowardSun().Z, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun().Z, -1.0, 1.0))),
+		FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Faces.Z, -1.0, 1.0))));
 	const AirLand::Tally& Count = Made.Painter->Laid();
 	UE_LOG(LogTheater, Log, TEXT("Air battle ground: %s (plan %s), %d villages, %d country roads, %d bridges, %d spires%s; painted aside in %.2f s (%s), laid %.2f s after it was asked for."),
 		*AirParts::Wide(S.Board.PlaceName), *AirParts::Wide(Count.Plan), Count.Villages, Count.Links, Count.Bridges, Count.Spires, Count.bCoast ? TEXT(", the coast") : TEXT(""),
