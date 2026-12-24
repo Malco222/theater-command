@@ -293,7 +293,7 @@ void ASeaBattle::LiveAim(const SeaShow::Show& Show, double BattleT, FVector& Fro
 	In.Sea = &FreeFloor;
 	In.BoardSize = Show.Board().Size;
 	In.Ceiling = FreeCeiling;
-	const bool bFilm = Desk.Looking() == SeaAdmiral::View::Film;
+	const bool bFilm = L.Camera.Films(Desk, Dt);
 	SeaLiveEye::Shot Filmed;
 	if (bFilm)
 	{

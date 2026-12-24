@@ -387,6 +387,8 @@ namespace SeaAdmiral
 		{
 			Desk::Inner& I;
 			Brush& B;
+			/** The ways and reaches drawn on the water, 0 to 1: from down by it they run across whatever stands before them. */
+			double Clearly = 1.0;
 
 			bool Seen(double X, double Y, double& Px, double& Py) const
 			{
@@ -397,8 +399,42 @@ namespace SeaAdmiral
 				return true;
 			}
 
-			/** A ring on the water, longer along a heading than across it; broken where it passes behind the eye. */
-			void Ring(int L, double X, double Y, double Along, double Across, double Heading, Ink C, double Thick, int Parts = 28)
+			/** How high the eye stands over the water, metres; high where that cannot be told (it looks at the sky). */
+			double Up() const
+			{
+				double X = 0.0, Y = 0.0, U = 0.0, V = 0.0, Deep = 0.0;
+				if (!I.Through.SeaUnder || !I.Through.SeaUnder(0.5, 0.97, X, Y) || !I.Through.OnScreen(X, Y, 0.0, U, V, Deep)) return 1e9;
+				return Deep * Steep(X, Y);
+			}
+
+			/** How steeply the eye looks down at a place on the water: the sine of the angle, 0 along it to 1 from straight over it. */
+			double Steep(double X, double Y) const
+			{
+				double Px[3], Py[3];
+				if (!Seen(X, Y, Px[0], Py[0]) || !Seen(X + 10.0, Y, Px[1], Py[1]) || !Seen(X, Y + 10.0, Px[2], Py[2])) return 1.0;
+				const double Wide = std::hypot(Px[1] - Px[0], Px[2] - Px[0]), Tall = std::hypot(Py[1] - Py[0], Py[2] - Py[0]);
+				return Wide > 1e-6 ? std::min(1.0, Tall / Wide) : 1.0;
+			}
+
+			/** The ring round a ship: whole from the fleet's height; close to her and low only its near side, for her hull stands before the rest. */
+			void Round(double X, double Y, double Long, double Along, double Across, double Heading, Ink C, double Thick)
+			{
+				double Px = 0.0, Py = 0.0, Ex = 0.0, Ey = 0.0;
+				const double Face = Heading * Circle / 360.0, Down = Steep(X, Y);
+				double Whole = 1.0;
+				if (Seen(X, Y, Px, Py) && Seen(X + 0.5 * Long * std::sin(Face), Y + 0.5 * Long * std::cos(Face), Ex, Ey))
+				{
+					const double Near = std::clamp((2.0 * std::hypot(Ex - Px, Ey - Py) - 90.0) / 90.0, 0.0, 1.0);
+					Whole = 1.0 - Near * std::clamp((0.62 - Down) / 0.12, 0.0, 1.0);
+				}
+				if (Whole >= 1.0) return Ring(OnSea, X, Y, Along, Across, Heading, C, Thick);
+				if (Whole > 0.05) Ring(OnSea, X, Y, Along, Across, Heading, C.At(Whole), Thick);
+				Ring(OnSea, X, Y, Along, Across, Heading, C.At(0.7 * (1.0 - Whole)), Thick, 72, Py);
+			}
+
+			/** A ring on the water, longer along a heading than across it; broken where it passes behind the eye (and where it lies
+			 * higher in the picture than Under). */
+			void Ring(int L, double X, double Y, double Along, double Across, double Heading, Ink C, double Thick, int Parts = 28, double Under = -1e9)
 			{
 				Point P[80];
 				int N = 0;
@@ -408,15 +444,17 @@ namespace SeaAdmiral
 				{
 					const double A = Circle * J / Parts, F = std::cos(A) * Along, R = std::sin(A) * Across;
 					double Px = 0.0, Py = 0.0;
-					if (Seen(X + S * F + K * R, Y + K * F - S * R, Px, Py)) P[N++] = B.At(Px, Py);
+					if (Seen(X + S * F + K * R, Y + K * F - S * R, Px, Py) && Py >= Under) P[N++] = B.At(Px, Py);
 					else { B.Stroke(L, P, N, C, Thick); N = 0; }
 				}
 				B.Stroke(L, P, N, C, Thick);
 			}
 
 			/** The way from a ship to where she is told to go: dashed; dotted and softer till the rules' own view shows it. */
-			void Way(double X0, double Y0, double X1, double Y1, Ink C, bool bSoft, bool bPlain)
+			void Way(double X0, double Y0, double X1, double Y1, Ink C, bool bSoft, bool bPlain, double Clear = 0.0)
 			{
+				// (from the ring round her, not from under her hull)
+				if (const double All0 = std::hypot(X1 - X0, Y1 - Y0); Clear > 0.0 && All0 > 2.0 * Clear) { X0 += (X1 - X0) * Clear / All0; Y0 += (Y1 - Y0) * Clear / All0; }
 				double Ax = 0.0, Ay = 0.0, Bx = 0.0, By = 0.0;
 				if (!Seen(X1, Y1, Bx, By) && !Seen(X0, Y0, Ax, Ay)) return;
 				// (the end behind the eye is brought forward to the last point before it)
@@ -426,8 +464,8 @@ namespace SeaAdmiral
 				if (T1 <= T0) return;
 				const Zone All{ -20.0, -20.0, I.W + 40.0, I.H + 40.0 };
 				if (!Within(All, Ax, Ay, Bx, By)) return;
-				if (bPlain) B.Line(OnSea, Ax, Ay, Bx, By, C.At(0.45), 1.4);
-				else Dashes(B, OnSea, Ax, Ay, Bx, By, C.At(bSoft ? 0.55 : 0.9), 2.0, bSoft ? 3.0 : 11.0, 8.0);
+				if (bPlain) B.Line(OnSea, Ax, Ay, Bx, By, C.At(0.45 * Clearly), 1.4);
+				else Dashes(B, OnSea, Ax, Ay, Bx, By, C.At((bSoft ? 0.55 : 0.9) * Clearly), 2.0, bSoft ? 3.0 : 11.0, 8.0);
 			}
 		};
 
@@ -435,21 +473,22 @@ namespace SeaAdmiral
 		{
 			if (!I.Through.OnScreen) return;
 			Sea S{ I, B };
+			S.Clearly = std::clamp((S.Up() - 60.0) / 120.0, 0.22, 1.0);
 			const double Beat = 0.75 + 0.25 * std::sin(I.Now * 5.0);
 			int Rings = 0;
 			// (the box he draws: those it would pick)
 			for (const int Id : I.Boxed)
-				if (const Piece* P = I.Find(Id); P && P->bShown && P->bAhead && !I.InHand(Id)) S.Ring(OnSea, P->SX, P->SY, P->SLong * 0.62 + 12.0, P->SLong * 0.2 + 16.0, P->SFace, Gold.At(0.7), 1.6);
+				if (const Piece* P = I.Find(Id); P && P->bShown && P->bAhead && !I.InHand(Id)) S.Round(P->SX, P->SY, P->SLong, P->SLong * 0.62 + 12.0, P->SLong * 0.2 + 16.0, P->SFace, Gold.At(0.7), 1.6);
 			for (const int Id : I.Hand)
 			{
 				const Piece* P = I.Find(Id);
 				if (!P || !P->bShown) continue;
-				if (P->bAhead && Rings++ < 14) S.Ring(OnSea, P->SX, P->SY, P->SLong * 0.62 + 12.0, P->SLong * 0.2 + 16.0, P->SFace, Gold.At(0.95), 2.2);
+				if (P->bAhead && Rings++ < 14) S.Round(P->SX, P->SY, P->SLong, P->SLong * 0.62 + 12.0, P->SLong * 0.2 + 16.0, P->SFace, Gold.At(0.95), 2.2);
 				const Told& O = P->bAsked ? P->Asked : P->Order;
 				const bool bMany = I.Hand.size() > 4;
-				if (O.What == Deed::Move) S.Way(P->SX, P->SY, O.X, O.Y, Gold, P->bAsked, bMany);
+				if (O.What == Deed::Move) S.Way(P->SX, P->SY, O.X, O.Y, Gold, P->bAsked, bMany, P->SLong * 0.62 + 12.0);
 				else if (O.What == Deed::Attack)
-					if (const Piece* E = I.Find(O.Target); E && E->Live() && E->bSeen) S.Way(P->SX, P->SY, E->PlaceX(), E->PlaceY(), Alarm, P->bAsked, bMany);
+					if (const Piece* E = I.Find(O.Target); E && E->Live() && E->bSeen) S.Way(P->SX, P->SY, E->PlaceX(), E->PlaceY(), Alarm, P->bAsked, bMany, P->SLong * 0.62 + 12.0);
 			}
 			// Where those in hand are bound: one ring, however many are sent there.
 			int Drawn[8], N = 0;
@@ -462,16 +501,16 @@ namespace SeaAdmiral
 				if (O.What != Deed::Attack || std::find(Drawn, Drawn + N, O.Target) != Drawn + N || N >= 8) continue;
 				Drawn[N++] = O.Target;
 				if (const Piece* E = I.Find(O.Target); E && E->Live() && E->bSeen && E->bAhead)
-					S.Ring(OnSea, E->PlaceX(), E->PlaceY(), E->SLong * 0.7 + 30.0, E->SLong * 0.3 + 30.0, E->Heading(), Alarm.At(P->bAsked ? 0.65 * Beat : 0.95), 2.2);
+					S.Round(E->PlaceX(), E->PlaceY(), E->SLong, E->SLong * 0.7 + 30.0, E->SLong * 0.3 + 30.0, E->Heading(), Alarm.At(P->bAsked ? 0.65 * Beat : 0.95), 2.2);
 			}
 			if (const Piece* E = I.Find(I.Marked); E && E->Live() && E->bAhead && std::find(Drawn, Drawn + N, I.Marked) == Drawn + N)
-				S.Ring(OnSea, E->SX, E->SY, E->SLong * 0.66 + 20.0, E->SLong * 0.25 + 22.0, E->SFace, SlateWord.At(0.95), 2.0);
+				S.Round(E->SX, E->SY, E->SLong, E->SLong * 0.66 + 20.0, E->SLong * 0.25 + 22.0, E->SFace, SlateWord.At(0.95), 2.0);
 			// How far the guns of the one ship in hand reach.
 			if (I.Hand.size() == 1)
 				if (const Piece* P = I.Find(I.Hand.front()); P && P->bShown && P->What != Kind::Carrier)
 				{
 					const double R = Rule::Reach[static_cast<int>(P->What)];
-					S.Ring(OnSea, P->SX, P->SY, R, R, 0.0, Pale.At(0.3), 1.4, 72);
+					if (S.Clearly > 0.25) S.Ring(OnSea, P->SX, P->SY, R, R, 0.0, Pale.At(0.3 * S.Clearly), 1.4, 72);
 				}
 			if (I.Right.bDown && I.Right.bDrag && !I.Right.bPlot && I.Right.On.bBoard)
 			{
@@ -543,7 +582,7 @@ namespace SeaAdmiral
 					T.AnchorX = P.TopU * I.W;
 					T.AnchorY = P.TopV * I.H;
 					T.bLit = bFirst || I.InTheBox(P.Id);
-					T.A = bFirst ? 1.0 : std::clamp(1.2 - P.Deep / 8000.0, 0.62, 1.0);
+					T.A = bFirst ? 1.0 : std::clamp(1.2 - P.Deep / 8000.0, 0.85, 1.0);
 					const bool bFull = bFirst || OnNow <= 12 || (P.Big() && P.Deep < 4200.0) || (State && bBad && bMine && P.Deep < 4200.0);
 					T.bBar = P.Live();
 					double W = 28.0, H = 7.0;
@@ -619,7 +658,7 @@ namespace SeaAdmiral
 				}
 				else
 				{
-					B.Round(OnTag, X, Y, W, H, 3.0, Dark.At((T.bLit ? 0.78 : 0.55) * T.A), T.bLit ? (T.bMine ? Gold : SlateWord).At(0.95) : Mine.At(0.45 * T.A), T.bLit ? 1.4 : 1.0);
+					B.Round(OnTag, X, Y, W, H, 3.0, Dark.At((T.bLit ? 0.78 : 0.62) * T.A), T.bLit ? (T.bMine ? Gold : SlateWord).At(0.95) : Mine.At(0.45 * T.A), T.bLit ? 1.4 : 1.0);
 					// His a pennant, the enemy's a diamond: the side is read without its colour too.
 					const double Gx = Cx - (T.WordsW + 10.0) / 2.0, Gy = Y + 8.5;
 					if (T.bMine) B.Tri(OnTag + 2, Gx, Gy - 4.0, Gx + 7.0, Gy, Gx, Gy + 4.0, Gold.At(T.A));
@@ -696,7 +735,7 @@ namespace SeaAdmiral
 			const double Block = 106.0, W = std::min(600.0, I.W - 24.0), X = (I.W - W) / 2.0, Y = 8.0, Cy = Y + 17.0;
 			B.Plate(OnDesk, X, Y, W, 52.0);
 			// Pause, and the battle's clock.
-			const bool bStill = I.PaceNow() <= 0.0;
+			const bool bStill = I.bWaiting || I.PaceNow() <= 0.0;
 			const bool bHotPause = B.Hot("pause") || B.Hot("begin");
 			const char* const Go = I.bWaiting ? "begin" : "pause";
 			B.Round(OnDesk + 1, X + 8.0, Cy - 11.0, 26.0, 22.0, 4.0, bStill ? Gold.At(0.92) : Cream.At(bHotPause ? 0.26 : 0.1), Cream.At(bHotPause ? 0.7 : 0.16), 1.0);
@@ -742,7 +781,8 @@ namespace SeaAdmiral
 			Ink C = Pale.At(0.92);
 			const char* const Enemy = I.Sides[1].Adj.empty() ? "enemy" : I.Sides[1].Adj.c_str();
 			bool bCry = false;
-			if (I.bWaiting) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders, then press Space to begin.");
+			if (I.bWaiting && !I.bCardFolded) std::snprintf(Line, sizeof(Line), "Your fleet closes with the enemy. Press Space to take command.");
+			else if (I.bWaiting) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders, then press Space to begin.");
 			else if (I.bHeld) std::snprintf(Line, sizeof(Line), "PAUSED. Give your orders; Space goes on.");
 			else if (I.Broken == 0) std::snprintf(Line, sizeof(Line), "YOUR FLEET IS BREAKING OFF. The battle ends when it is clear.");
 			else if (I.Broken == 1) std::snprintf(Line, sizeof(Line), "THE CHASE%s: sink what you can before they get away.", bRush ? " at \xC3\x97" "8" : "");
@@ -1431,15 +1471,21 @@ namespace SeaAdmiral
 		void Pointed(Desk::Inner& I, Brush& B)
 		{
 			if (!I.bPointer || I.Left.bDrag || I.Right.bDrag || I.Mx < 0.0 || I.My < 0.0 || I.Mx > I.W || I.My > I.H) return;
+			// (while he watches, it goes with the rest of the desk)
+			const double Here = I.Eye == View::Fleet || I.bEnded || I.Asking != Question::None ? 1.0 : I.Shown, Rest = I.Now - I.MovedAt;
+			if (Here <= 0.02) return;
 			std::string Words = I.HoverWords(I.Over);
-			if (Words.empty() && (I.Over.What == Under::Sea || I.Over.What == Under::Plot) && I.Over.bBoard && !I.Hand.empty() && I.Now - I.MovedAt > 0.7 && I.Asking == Question::None && !I.bEnded)
+			double There = 1.0;
+			if (Words.empty() && I.Eye == View::Fleet && (I.Over.What == Under::Sea || I.Over.What == Under::Plot) && I.Over.bBoard && !I.Hand.empty() && Rest > 0.7 && Rest < 4.4 && I.Asking == Question::None && !I.bEnded)
 			{
-				// (over open water only when he rests there: a word, not a tail to his pointer)
+				// (over open water only when he comes to rest there, and not for long: a word, not a tail to his pointer)
+				There = std::min(1.0, (4.4 - Rest) / 0.4);
 				double Best = 1e18;
 				for (const int Id : I.Hand) { const Piece* P = I.Find(Id); Best = std::min(Best, std::hypot(P->PlaceX() - I.Over.X, P->PlaceY() - I.Over.Y)); }
 				Words = "Right-click: steer here, " + Far(Best);
 			}
 			if (Words.empty()) return;
+			B.Fade = Here * There;
 			const bool bOrder = Words.compare(0, 6, "ENGAGE") == 0 || Words.compare(0, 6, "STRIKE") == 0 || Words.compare(0, 11, "MAIN EFFORT") == 0;
 			const double Wd = B.Wide(Words, 10, bOrder), W = Wd + (bOrder ? 34.0 : 18.0), H = 24.0;
 			double X = I.Mx + 16.0, Y = I.My + 18.0;
@@ -1456,6 +1502,7 @@ namespace SeaAdmiral
 				Tx = X + 27.0;
 			}
 			B.Say(OnCard + 8, Tx, Y + H / 2.0, Words, 10, bOrder, Cream);
+			B.Fade = 1.0;
 		}
 	}
 

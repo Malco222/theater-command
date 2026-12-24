@@ -79,6 +79,8 @@ namespace SeaAdmiral
 		void Failed(const std::string& Why);
 		/** The battle is over by the last view (its "over"): the scene asks TC.battleEnd and gives the answer to Ended. */
 		bool Over() const;
+		/** From then on, the end's card up or not yet. */
+		bool Closing() const;
 
 		// ---- Each frame ---------------------------------------------------------------------------------------------------
 		/** The ships as drawn, the picture, and the screen's size and DPI scale (Wide or High 0 or less: as the screen last

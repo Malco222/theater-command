@@ -158,7 +158,7 @@ namespace LiveBench
 			Show->Advance(T);
 			SeaLive::StandsOf(*Show, Long, Stands);
 			SeaLiveEye::Shot Filmed;
-			const bool bFilm = D.Looking() == SeaAdmiral::View::Film;
+			const bool bFilm = Camera.Films(D, Dt);
 			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
 			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);

@@ -1010,7 +1010,14 @@ namespace SeaAdmiral
 
 	double Desk::Inner::PaceNow() const
 	{
-		if (!bBegun || bWaiting || bHeld || bOver || bEnded || Asking != Question::None) return 0.0;
+		if (!bBegun || bHeld || bOver || bEnded || Asking != Question::None) return 0.0;
+		if (bWaiting)
+		{
+			// While he reads the card the fleets steam on behind it, far apart yet, and come softly to rest; once he gives
+			// orders before the start they wait for him.
+			const double Go = bCardFolded || !bQuiet ? 0.0 : (Prologue - ShownT) / 5.0;
+			return Go < 0.08 ? 0.0 : std::min(1.0, Go);
+		}
 		return Rushing() ? Rush : Speed;
 	}
 
@@ -1796,6 +1803,8 @@ namespace SeaAdmiral
 	}
 
 	bool Desk::Over() const { return In->bOver && !In->bEnded; }
+
+	bool Desk::Closing() const { return In->bOver || In->bEnded; }
 
 	void Desk::See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale)
 	{

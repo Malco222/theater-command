@@ -349,7 +349,16 @@ namespace
 		std::printf("The opening\n");
 		Table A(false);
 		const Sheet& P = A.Rest(0.3);
-		Check(A.S.D.Waiting() && A.S.D.Pace() == 0.0, "it opens paused");
+		Check(A.S.D.Waiting() && A.S.D.Pace() == 1.0 && Says(P, "Press Space to take command"), "it waits for him, the fleets steaming on behind the card");
+		{
+			Table Long(false);
+			Long.S.T = 43.0;
+			Long.Frame();
+			const double Slowing = Long.S.D.Pace();
+			Long.S.T = 45.0;
+			Long.Frame();
+			Check(Slowing > 0.2 && Slowing < 0.6 && Long.S.D.Pace() == 0.0 && Long.S.D.Waiting(), "for three quarters of a minute: then they come softly to rest");
+		}
 		Check(Says(P, "YOUR FLEET") && Says(P, "GERMAN FLEET") && Says(P, "THE AIM") && Says(P, "ADVICE") && Says(P, "BEGIN") && Says(P, "62%"), "the card: two fleets, the staff's odds, the aim, one line of advice, BEGIN");
 		Check(Says(P, "Click one of your ships"), "the first tip");
 		Check(!A.S.D.Key("Enter", true, false, false, false) && A.S.D.Waiting(), "Enter does not begin it (it only closes the last card)");
@@ -362,10 +371,34 @@ namespace
 		double X = 0.0, Y = 0.0;
 		C.Hull(1, X, Y);
 		C.Click(0, X, Y);
-		Check(C.S.D.InHand() == Ids{ 1 } && C.S.D.Waiting(), "a ship can be picked, and ordered, before it begins");
+		Check(C.S.D.InHand() == Ids{ 1 } && C.S.D.Waiting() && C.S.D.Pace() == 0.0 && Says(C.Frame(), "PAUSED"), "a ship can be picked, and ordered, before it begins: the battle holds for it");
 		C.Hull(11, X, Y);
 		C.Click(1, X, Y);
 		Check(C.Do() == "attack" && C.S.D.Pace() == 0.0, "an order given in the pause is sent at once, and the battle stays paused");
+	}
+
+	/** The word at his pointer: over open water when he comes to rest there, and never over the film. */
+	void AtThePointer()
+	{
+		std::printf("The word at the pointer\n");
+		Table A;
+		A.Key("Space");
+		double X = 0.0, Y = 0.0;
+		A.Hull(3, X, Y);
+		A.Click(0, X, Y);
+		A.On(10000.0, 7000.0, X, Y);
+		A.S.D.Move(X, Y);
+		Check(!Says(A.Rest(0.3), "steer here"), "no tail to a pointer on its way");
+		Check(Says(A.Rest(0.8), "steer here"), "at rest over open water: what a right click does there");
+		Check(!Says(A.Rest(4.0), "steer here"), "read by now: it goes");
+		A.S.D.Move(X + 30.0, Y);
+		Check(Says(A.Rest(1.0), "steer here"), "and comes again where he rests next");
+		A.Key("C");
+		Check(!Says(A.Rest(1.0), "steer here") && !Says(A.Rest(3.0), "steer here"), "not over the film");
+		A.Hull(3, X, Y);
+		A.S.D.Move(X, Y);
+		Check(Says(A.Rest(0.4), "hull"), "there a ship under a moving pointer says who she is");
+		Check(!Says(A.Rest(4.0), "hull"), "and the picture is clean again when it rests");
 	}
 
 	void Picking()
@@ -1405,6 +1438,8 @@ int main(int N, char** V)
 		if (What == "hands" && N > 2)
 		{
 			Opening();
+			AtThePointer();
+		AtThePointer();
 			Picking();
 			Orders();
 			EveryView();

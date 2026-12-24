@@ -73,10 +73,14 @@ namespace SeaLiveEye
 	public:
 		/** The opening: low by his flagship's quarter, looking past her at the enemy. */
 		void Open(const Seen& In);
+		/** Whether the film gives this frame's picture: while the desk looks at it, and once the battle is over, so the end's
+		 * card stands over the ships that are left and not over whatever water his own view was on. Asked once a frame,
+		 * before Frame. */
+		bool Films(const SeaAdmiral::Desk& Desk, double RealDt);
 		/** One frame. What the desk asks of the view is taken from it (and told back: LetGo where a ship cannot be followed),
-		 * his hands' sums are spent. Film: the film's picture this frame, given while the desk looks at the film; it is then
-		 * the answer, until his hand on the camera takes it over where it stands, or the desk leaves it, a cut back to
-		 * where his own view has kept. */
+		 * his hands' sums are spent. Film: the film's picture this frame, given while Films says so; it is then the answer,
+		 * until his hand on the camera takes it over where it stands, or the desk leaves it, a cut back to where his own
+		 * view has kept (to his fleet, where that has lost his ships). */
 		Shot Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film);
 
 		/** The opening's crane still runs. */
@@ -108,6 +112,10 @@ namespace SeaLiveEye
 		};
 
 		void Drift(const Seen& In);
+		/** His fleet as the opening leaves it: from over it toward the enemy. False: he has no ship left in the fight. */
+		bool OverFleet(const Seen& In, double Else, Vec& OutMid, double& OutHeading) const;
+		/** A ship of his in the fight stands in his own view's picture, and not a speck. */
+		bool HasHis(const Seen& In) const;
 		/** The view goes to a place on the board, to come to rest there with a boom of about Arm metres, turned and tilted so
 		 * (radians; NaN: as he has it). Near enough it glides; else it is there at once, as a film would cut. */
 		void GoTo(const Vec& Place, double Arm, double Heading, double Tilt);
@@ -144,7 +152,9 @@ namespace SeaLiveEye
 		double RideHead = 0.0, RideTurn = 0.0;
 		static constexpr double RideFastest = 12.0;
 		double Lens = SeaFreeEye::LensNear, LensSwing = 0.0, AspectFitted = 0.0;
-		bool bOpen = false, bOwedCut = false;
+		bool bOpen = false, bOwedCut = false, bFilmed = false;
+		/** Real seconds the battle has been over with the camera left alone (below 0: his hand was on it). */
+		double OverFor = 0.0;
 		/** On its way down to a ship from high up: it comes down only when most of the way is behind it, clear of the masts
 		 * between (the tilt and the zoom it comes down to). */
 		double DownTilt = 0.0, DownZoom = 0.0;

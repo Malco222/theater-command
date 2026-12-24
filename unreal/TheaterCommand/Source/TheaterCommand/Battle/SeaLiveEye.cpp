@@ -199,6 +199,41 @@ namespace SeaLiveEye
 		Water.Y += DriftY * Dt * In.Pace;
 	}
 
+	bool Keeper::OverFleet(const Seen& In, double Else, Vec& OutMid, double& OutHeading) const
+	{
+		double Mx = 0.0, My = 0.0;
+		int N = 0;
+		if (In.Show)
+			for (const SeaShow::ShipOut& Ship : In.Show->Ships())
+			{
+				if (Ship.Side != In.MySide || !Fights(Ship)) continue;
+				Mx += Ship.At.X;
+				My += Ship.At.Y;
+				++N;
+			}
+		if (N == 0) return false;
+		OutMid = Vec{ Mx / N, My / N, 0.0 };
+		OutHeading = TowardEnemy(In, OutMid, Else);
+		// (a little toward the enemy)
+		OutMid += Vec{ 500.0 * std::sin(OutHeading), 500.0 * std::cos(OutHeading), 0.0 };
+		return true;
+	}
+
+	bool Keeper::HasHis(const Seen& In) const
+	{
+		if (!In.Show) return false;
+		const double H = Free.Heading(), Arm = Free.Arm(), Back = Arm * std::cos(Free.Tilt()), Half = std::tan(0.46 * Lens * Rad);
+		const Vec At = Free.Pivot();
+		const double Ex = At.X - Back * std::sin(H), Ey = At.Y - Back * std::cos(H);
+		for (const SeaShow::ShipOut& Ship : In.Show->Ships())
+		{
+			if (Ship.Side != In.MySide || !Fights(Ship)) continue;
+			const double Dx = Ship.At.X - Ex, Dy = Ship.At.Y - Ey, Ahead = Dx * std::sin(H) + Dy * std::cos(H), Aside = Dx * std::cos(H) - Dy * std::sin(H);
+			if (Ahead > 0.4 * Back && Ahead < 2.0 * Back + 1500.0 && std::fabs(Aside) < Half * Ahead) return true;
+		}
+		return false;
+	}
+
 	void Keeper::KeepWith(const SeaShow::ShipOut* Ship)
 	{
 		With = Ship ? Ship->Key : -1;
@@ -359,15 +394,10 @@ namespace SeaLiveEye
 		Free.Set = SeaFreeEye::SeaSettings(In.Aspect, In.Ceiling);
 		AspectFitted = In.Aspect;
 		const SeaShow::ShipOut* Flag = nullptr;
-		double Mx = 0.0, My = 0.0;
-		int N = 0;
 		if (In.Show)
 			for (const SeaShow::ShipOut& Ship : In.Show->Ships())
 			{
 				if (Ship.Side != In.MySide || !Fights(Ship)) continue;
-				Mx += Ship.At.X;
-				My += Ship.At.Y;
-				++N;
 				// (his heaviest, the van of his line first)
 				if (!Flag || WeightOf(Ship.Class) > WeightOf(Flag->Class) || (WeightOf(Ship.Class) == WeightOf(Flag->Class) && Ship.Key < Flag->Key)) Flag = &Ship;
 			}
@@ -400,13 +430,16 @@ namespace SeaLiveEye
 		Free.Begin(Stand + Vec{ 0.0, 0.0, Arm * std::sin(Tilt) }, Aim, Water);
 		CraneT = 0.0;
 		CraneH[0] = View;
-		CraneH[1] = View + Turned(TowardEnemy(In, Vec{ Mx / N, My / N, 0.0 }, View) - View);
+		Vec Mid;
+		double Toward = View;
+		OverFleet(In, View, Mid, Toward);
+		CraneH[1] = View + Turned(Toward - View);
 		CraneTilt[0] = Tilt;
 		CraneTilt[1] = FleetTilt * Rad;
 		CraneZoom[0] = Free.ZoomOf(Arm);
 		CraneZoom[1] = Free.ZoomOf(FleetArm);
-		// (it comes to rest over the middle of his ships, a little toward the enemy)
-		CraneTo = Vec{ Mx / N + 500.0 * std::sin(CraneH[1]) - Aim.X, My / N + 500.0 * std::cos(CraneH[1]) - Aim.Y, -Aim.Z };
+		// (it comes to rest over the middle of his ships)
+		CraneTo = Mid - Aim;
 	}
 
 	void Keeper::Crane(double Dt)
@@ -426,6 +459,14 @@ namespace SeaLiveEye
 
 	// ---- One frame -------------------------------------------------------------------------------------------------------------
 
+	bool Keeper::Films(const SeaAdmiral::Desk& Desk, double RealDt)
+	{
+		if (!Desk.Closing()) OverFor = 0.0;
+		else if (std::isfinite(RealDt)) OverFor += std::clamp(RealDt, 0.0, 0.25);
+		// (the last blow is seen where he saw it fall)
+		return Desk.Looking() == SeaAdmiral::View::Film || OverFor > 1.6;
+	}
+
 	Shot Keeper::Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film)
 	{
 		if (!bOpen) Open(In);
@@ -442,12 +483,14 @@ namespace SeaLiveEye
 		Floor.Take(In);
 
 		bool bHis = SeaFreeEye::HandsMove(Hands);
-		bool bFilm = Film && Desk.Looking() == SeaAdmiral::View::Film;
+		// (a film that has found nothing to show yet has no picture)
+		bool bFilm = Film && (Film->Look - Film->Eye).Length() > 1.0;
 		if (bFilm && bHis)
 		{
 			// (his hand on the camera while the film runs: it is his from where it stands)
-			Desk.Press("back");
-			bFilm = false;
+			if (Desk.Looking() == SeaAdmiral::View::Film) Desk.Press("back");
+			OverFor = -8.0;
+			bFilm = bFilmed = false;
 			Free.Begin(Film->Eye, Film->Look, Water);
 			Glide.For = 0.0;
 			CraneT = -1.0;
@@ -457,7 +500,23 @@ namespace SeaLiveEye
 			LensSwing = 0.0;
 			Was = SeaAdmiral::View::Fleet;
 		}
-		if (Was == SeaAdmiral::View::Film && !bFilm) bOwedCut = true;
+		if (bFilmed && !bFilm)
+		{
+			bOwedCut = true;
+			// (the battle has gone on while he watched: back to his ships, if they have left the place he looked at)
+			Vec Mid;
+			double To = Free.Heading();
+			if (Desk.Looking() == SeaAdmiral::View::Fleet && Desk.Locked() < 0 && !HasHis(In) && OverFleet(In, To, Mid, To))
+			{
+				const double Tilt = FleetTilt * Rad;
+				const Vec F{ std::sin(To) * std::cos(Tilt), std::cos(To) * std::cos(Tilt), -std::sin(Tilt) };
+				Free.Begin(Mid - F * FleetArm, Mid, Water);
+				Glide.For = 0.0;
+				With = -1;
+				bBack = bDown = false;
+			}
+		}
+		bFilmed = bFilm;
 		if (bFilm) CraneT = -1.0;
 
 		Drift(In);

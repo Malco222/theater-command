@@ -29,6 +29,8 @@ namespace SeaAdmiral
 	}
 
 	/** Once round, in radians. */
+	/** How long the fleets steam on behind the opening card, battle seconds. */
+	constexpr double Prologue = 45.0;
 	constexpr double Circle = 6.283185307179586;
 
 	/** (the order the tray and "all of a kind" keep: heaviest first) */

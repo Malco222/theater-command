@@ -238,11 +238,11 @@ namespace
 
 		const double Dt = 1.0 / 30.0;
 		double LeastUp = 1e9, WorstKick = 0.0, KickAt = 0.0, LastT = S.T, Longest = 0.0, OverFor = 0.0, LowFor = 0.0, LowLost = 0.0, LowShip = 0.0, LockLost = 0.0, RideFor = 0.0, RideLost = 0.0;
-		int Inside = 0, Cuts = 0, Bad = 0, Backs = 0, Frames = 0, Steady = 0, Starved = 0;
+		int Inside = 0, Cuts = 0, Bad = 0, Backs = 0, Frames = 0, Steady = 0, Starved = 0, Filmed = 0, Empty = 0, Ends = 0, EndsEmpty = 0;
 		Vec WasEye = S.Seen.Eye, WasSpeed;
 		Vec WasWay = (S.Seen.Look - S.Seen.Eye).Unit(), WasTurn;
 		double WasPace = -1.0, KeepUntil = 0.0;
-		int Watched = -1;
+		int Watched = -1, FilmLeft = 0;
 		bool bStaff = false, bCardSeen = false, bRode = false, bCraneSeen = false;
 		std::string LastLook = "opening", KickIn;
 		int LookKind = 0;
@@ -264,7 +264,9 @@ namespace
 					S.Hands = SeaFreeEye::Hands();
 					Watched = -1;
 					const auto Mine = His.Of(true);
-					LookKind = std::uniform_int_distribution<int>(0, 8)(Dice);
+					const bool bFromFilm = D.Looking() == SeaAdmiral::View::Film;
+					if (bFromFilm) { D.Press("back"); FilmLeft = 2; }
+					LookKind = bFromFilm ? -1 : std::uniform_int_distribution<int>(0, 9)(Dice);
 					His.NextLook = His.Real + Roll(4.0, 14.0);
 					KeepUntil = His.Real + 1.5;
 					if (!Mine.empty())
@@ -281,6 +283,7 @@ namespace
 						if (LookKind == 6) { S.Hands.Wheel = Roll(-14.0, 14.0); LastLook = "wheel"; }
 						if (LookKind == 7) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::W, true, true, false); LastLook = "tilt"; }
 						if (LookKind == 8) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::D, true, false, false); LastLook = "right"; }
+						if (LookKind == 9) { D.Press("film"); LastLook = "film"; His.NextLook += 15.0; }
 					}
 				}
 			}
@@ -347,9 +350,27 @@ namespace
 					if (const SeaShow::ShipOut* Ship = S.Show->Ship(S.Camera.Following()); Ship && !S.OnScreen(Ship->At.X, Ship->At.Y, 5.0, X, Y)) RideLost += Step;
 				}
 			}
+			if (FilmLeft > 0 && --FilmLeft == 0 && !S.Live.Over() && !His.Of(true).empty())
+			{
+				// (from the film he comes back to ships of his, wherever they have gone meanwhile)
+				double X = 0.0, Y = 0.0;
+				bool bAny = false;
+				for (const SeaShow::ShipOut* Ship : His.Of(true)) bAny = bAny || S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y);
+				++Filmed;
+				Empty += bAny ? 0 : 1;
+			}
 			if (S.Live.Over())
 			{
 				OverFor += Step;
+				if (OverFor > 3.0)
+				{
+					double X = 0.0, Y = 0.0;
+					bool bAny = false;
+					for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+						bAny = bAny || (Ship.bShown && Ship.Doing != SeaShow::Fate::Gone && std::hypot(Ship.At.X - Eye.X, Ship.At.Y - Eye.Y) < 3000.0 && S.OnScreen(Ship.At.X, Ship.At.Y, 8.0, X, Y));
+					++Ends;
+					EndsEmpty += bAny ? 0 : 1;
+				}
 				if (OverFor > 8.0) { bCardSeen = true; D.Press("continue"); }
 			}
 		}
@@ -371,6 +392,8 @@ namespace
 		Is(LeastUp > 2.0, Said("the eye never under 2 m: %.2f", LeastUp));
 		Is(Inside == 0, Said("nor inside a ship: %.0f frames", Inside));
 		Is(WorstKick < 1500.0, Said("no jolt: %.0f degrees a second squared at %.0f s", WorstKick, KickAt) + " (" + KickIn + ")");
+		Is(Ends > 0 && EndsEmpty * 10 <= Ends, Said("the end's card stands over ships: %.0f of %.0f frames without", EndsEmpty, Ends));
+		Is(Empty == 0, Said("from the film he comes back to his ships: %.0f times of %.0f to empty water", Empty, Filmed));
 		if (Manner == "broken")
 		{
 			Is(S.Live.Answer().empty() && S.T < 75.0, "the rules gone: the card says so, and nothing is handed back");

@@ -45,6 +45,12 @@ def rgb(n):
     return (n >> 16 & 255, n >> 8 & 255, n & 255)
 
 
+def last(at, x0, y0, x1, y1):
+    """The last pixel of a box that is painted; a box thinner than one still has it."""
+    a, b = at(x0, y0), at(x1, y1)
+    return (max(a[0], b[0] - 1), max(a[1], b[1] - 1))
+
+
 class Canvas:
     def __init__(self, base):
         self.im = base.convert('RGB')
@@ -223,13 +229,13 @@ def paint(listing, out, ground):
         size, bold, picture, count = int(v[12]), int(v[13]), int(v[14]), int(v[15])
         pts = [(float(v[16 + 2 * i]) * scale, float(v[17 + 2 * i]) * scale) for i in range(count)]
         if what == 0:
-            c.shape((x, y, x + iw, y + ih), fill, fa, lambda d, at: d.rectangle([at(x, y), tuple(q - 1 for q in at(x + iw, y + ih))], fill=255))
+            c.shape((x, y, x + iw, y + ih), fill, fa, lambda d, at: d.rectangle([at(x, y), last(at, x, y, x + iw, y + ih)], fill=255))
         elif what == 1:
             rr = min(radius, iw / 2, ih / 2)
-            c.shape((x, y, x + iw, y + ih), fill, fa, lambda d, at: d.rounded_rectangle([at(x, y), tuple(q - 1 for q in at(x + iw, y + ih))], rr * OVER, fill=255))
+            c.shape((x, y, x + iw, y + ih), fill, fa, lambda d, at: d.rounded_rectangle([at(x, y), last(at, x, y, x + iw, y + ih)], rr * OVER, fill=255))
             if thick > 0 and ea > 0:
                 def ring(d, at):
-                    d.rounded_rectangle([at(x, y), tuple(q - 1 for q in at(x + iw, y + ih))], rr * OVER, fill=255)
+                    d.rounded_rectangle([at(x, y), last(at, x, y, x + iw, y + ih)], rr * OVER, fill=255)
                     if iw > 2 * thick and ih > 2 * thick:
                         d.rounded_rectangle([at(x + thick, y + thick), tuple(q - 1 for q in at(x + iw - thick, y + ih - thick))], max(0, rr - thick) * OVER, fill=0)
                 c.shape((x, y, x + iw, y + ih), edge, ea, ring)
