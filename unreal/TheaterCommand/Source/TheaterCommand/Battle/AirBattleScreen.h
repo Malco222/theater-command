@@ -4,6 +4,7 @@
 #include "Widgets/SLeafWidget.h"
 
 class AAirBattle;
+struct FAirBattleState;
 
 /**
  * The air battle's screen over the 3D scene (the UI director's words, handoff sections 1, 4, 6 and 8): the top bar
@@ -18,6 +19,14 @@ class AAirBattle;
  * Keys: H hold, R break off, C the close view, Space holds the clock or lets it run, 1 to 4 the speeds, Esc answers
  * KEEP FIGHTING (or leaves the close view), Enter CONTINUE; in the close view left and right step from aircraft to
  * aircraft of the squadron ridden, up and down from squadron to squadron.
+ *
+ * The plainer screen (release 2, the row "flyClearHud"; Brian, 24 December 2026 12:37Z: "making sure the gameplay during
+ * the battles is easy and fun"), laid out and keyed as the land battle's (Battle/LandBattleScreen, the row clearhud): the
+ * clock's buttons under the clock, what wins the raid and how it stands under the bar, the news at the top left, a card
+ * for each of his squadrons at the foot with the orders it can take over it, and a small map of the sky. Its keys: 1 to 9
+ * a squadron (Shift adds it), Tab the next, minus and plus the pace, H hold, R break off, L all break off, G stay close,
+ * T range ahead, F hunt, C the film view, J lock on, M the map, B the staff; A and D (or left and right) turn the view, W
+ * and S (or up and down) bring it nearer and take it farther. Off, the screen is the older one to the last piece drawn.
  */
 class SAirBattleScreen : public SLeafWidget
 {
@@ -38,6 +47,10 @@ public:
 	virtual FReply OnMouseMove(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnMouseWheel(const FGeometry& Geometry, const FPointerEvent& Event) override;
 	virtual FReply OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual FReply OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event) override;
+	virtual void OnMouseLeave(const FPointerEvent& Event) override;
+	virtual void OnFocusLost(const FFocusEvent& Event) override;
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
 private:
 	TWeakObjectPtr<AAirBattle> Battle;
@@ -60,4 +73,38 @@ private:
 	FVector2D ToLocal(const FGeometry& Geometry, const FVector2D& Pixels) const;
 	const FButton* ButtonAt(const FVector2D& Local) const;
 	void Do(const FString& Action);
+
+	// ---- The plainer screen (the row "flyClearHud", read as the battle opens). ----
+	bool bClear = false;
+	/** The map of the sky folded away (M); the pointer in local units, (-1, -1) off the screen; the view's keys held. */
+	bool bMapFolded = false;
+	FVector2D HoverAt = FVector2D(-1.0, -1.0);
+	uint32 ViewKeys = 0;
+	/** The map of the sky as last drawn: its box (local units; no width: none), and the board in it, the raid flying from
+	 * its left to its right: units a metre, and the board's x at its middle. */
+	struct FSkyMap
+	{
+		double X = 0.0, Y = 0.0, W = 0.0, H = 0.0, Scale = 0.0, Middle = 0.0;
+		bool Holds(const FVector2D& At) const { return W > 0.0 && At.X >= X && At.X <= X + W && At.Y >= Y && At.Y <= Y + H; }
+	};
+	mutable FSkyMap SkyMap;
+	/** The land under the board on the map, as runs of it (x, y, width in the map's own units), made once a battle. */
+	mutable TArray<FVector> MapLand;
+	mutable const void* MapLandOf = nullptr;
+	/** Where the foot of the screen begins, and the column at its right: no tag, line or note goes there. */
+	struct FFoot
+	{
+		double Top = 0.0, ColumnLeft = 0.0, ColumnTop = 0.0;
+	};
+	/** The top bar's name, clock and buttons. */
+	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** The line that wins the raid's countdown and how the raid stands, on a plate under the bar: its box. */
+	FSlateRect PaintStanding(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** The cards of his squadrons, the orders the ones in hand can take, the views, the map and the staff. */
+	FFoot PaintFoot(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	void PaintSkyMap(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** What the button, card or bar under the pointer is for, in a sentence on paper beside it. */
+	void PaintHint(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;
+	/** The plainer screen's own keys: true when the key was one of them. */
+	bool ClearKey(const FKeyEvent& Event, const FAirBattleState& S);
 };

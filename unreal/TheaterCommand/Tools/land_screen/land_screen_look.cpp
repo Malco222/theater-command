@@ -5,7 +5,7 @@
 // game's. The last lines printed say where the screen's own buttons run over one another or off the screen.
 // Usage: land_screen_look <battle folder> <widths> <out.txt> key=value ...
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
-//   press=<key,key: letters, or words as "enter">, speed=, words=<note>
+//   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -176,6 +176,11 @@ int main(int Argc, char** Argv)
 		FLandGeneralShown::Mark M;
 		M.Block = T.Block;
 		if (Pixel(T.X, T.Y, 0.0, M.FootX, M.FootY) && Pixel(T.X, T.Y, 14.0, M.X, M.Y)) G.Marks.push_back(M);
+	}
+	if (Asked.count("woods"))
+	{
+		// (a wood on his ground in the setup step: the woods' own line of words, which ALandBattle asks for)
+		G.WoodsField = { { 100.0, 100.0 }, { 140.0, 100.0 } };
 	}
 	if (FLandLive::RuleNow(TEXT("fieldmap")))
 	{
