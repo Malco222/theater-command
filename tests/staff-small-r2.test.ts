@@ -10,6 +10,8 @@
 //    where both bid, and nowhere else; his list and the staff's page tell him beforehand, the month's news afterwards.
 // 4. A run of quiet months says what the staff spent, on what, and what it saves for.
 // 5. "N DIVISIONS SHORT OF YOUR GOAL" stands on his list only once the time left is about what raising them takes.
+// 6. With money in hand and no men left his list says so though the staff raises his army, in the months he can call up
+//    more of his people, and names what they cost him; in the others the row is left to the staff.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -160,5 +162,34 @@ describe('"divisions short of your goal"', () => {
     g.turn = goalOf(g, 'HUN', 'short')!.until! + 1 - specOf(g, 'inf')!.months;
     load(g);
     expect(short()).toBe(true);
+  }, 60_000);
+});
+
+describe('money in hand and no men for a corps, with the staff raising the army', () => {
+  const NO_MEN = 'NO MEN LEFT FOR A NEW CORPS';
+  const spent = (pc: number, build = 'staff'): Row | undefined => {
+    start('BUL', 'staff', build);
+    const g = game();
+    g.nations.BUL.pp = 120; g.nations.BUL.pc = pc; g.nations.BUL.queue = []; g.flags['mp:BUL'] = 0.2;
+    load(g);
+    return todo().find((r) => r.t === NO_MEN);
+  };
+  it('the list tells him while a call-up is his to order, and what it brings; ordered, the men are there and the row goes', () => {
+    const r = spent(30);
+    expect(r, todo().map((x) => x.t).join(' | ')).toBeDefined();
+    expect(r!.k).toBe('page:men');
+    expect(r!.tone).toBeUndefined();
+    expect(r!.tip).toMatch(/^The treasury holds 12,000, but money buys no men and the reserve is spent, so your staff can raise no new corps\. /);
+    expect(r!.tip).toMatch(/ You can call up more of your people: 30,000 men for \d+ political capital, of the 30 you hold\. /);
+    // (Asked twice, as the page's own button does.)
+    act('men:wider');
+    expect(act('men:wider').ok).toBe(true);
+    expect(todo().some((x) => x.t === NO_MEN)).toBe(false);
+  }, 60_000);
+  it('with nothing he can order the row is the staff\'s business, and his own where he raises the army himself', () => {
+    expect(spent(0)).toBeUndefined();
+    const own = spent(0, 'own');
+    expect(own, todo().map((x) => x.t).join(' | ')).toBeDefined();
+    expect(own!.tip).not.toMatch(/your staff|call up more/);
   }, 60_000);
 });
