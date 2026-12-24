@@ -151,6 +151,14 @@ class APlayerController;
  *                         most of the 7 to 8 ms a frame the kit takes of the game thread on a warm Mac (24 December
  *                         2026). Read each frame, so it may be turned while a battle stands. The same points, colours,
  *                         order and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.LeanTracks   0 (default). 1: the links of a near tank's tracks, posed for her run every frame, are sent as
+ *                         their points' places alone, straight into the graphics chip's buffer (Battle/LandTrackMesh.h).
+ *                         Before, the whole track went through Unreal's procedural mesh: 9,400 to 17,100 points of some
+ *                         150 bytes, 12 of them new, copied twice by the game thread and turned over one by one by the
+ *                         drawing thread. In the film's close shots at Vinnitsa up to nine tracks are posed a frame, and
+ *                         the vehicles take 3.4 ms of the game thread against 0.7 in the general's view (the Mac, 24
+ *                         December 2026). A tank that burns is sent whole. Read each frame, so it may be turned while a
+ *                         battle stands. The same points, colours and bounds, so the same picture. STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -538,6 +546,7 @@ namespace TheaterSpeed
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
+	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
