@@ -2990,6 +2990,11 @@ namespace AirLand
 
 	int Painter::What(double X, double Y) const { return Inner->What(X, Y); }
 
+	const char* BurstsOn(int What)
+	{
+		return What == 0 || What == 3 ? "water" : What == 2 ? "woods" : What >= 4 ? "town" : "earth";
+	}
+
 	void Painter::PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const
 	{
 		if (Col1 <= Col0)
@@ -3011,10 +3016,15 @@ namespace AirLand
 
 	void Painter::ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const
 	{
+		CastShadows(F, Row0, Row1, Rgba, Heights, Inner->SunDX, Inner->SunDY, Inner->TanSun);
+	}
+
+	void CastShadows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights, double SunDX, double SunDY, double TanSun)
+	{
 		// Each texel looks toward the sun along the ground, a texel at a time: anything there taller than the sun's
 		// line over this texel shades it, by how far it reaches over that line (a soft edge a texel wide).
-		const double Rise = Inner->TanSun * F.Step; // (the sun's line climbs this much a texel)
-		const double DX = Inner->SunDX, DY = -Inner->SunDY; // (rows run south: the picture's y is the board's -y)
+		const double Rise = TanSun * F.Step; // (the sun's line climbs this much a texel)
+		const double DX = SunDX, DY = -SunDY; // (rows run south: the picture's y is the board's -y)
 		const int Most = std::min(40, static_cast<int>(std::ceil(100.0 / Rise)));
 		// A picture finer than any of the three (the take-off field's, half a metre a texel): 40 texels would cut a
 		// hangar's shadow off 20 m out, so there it looks up to 90 m; block by block only as far as the tallest thing

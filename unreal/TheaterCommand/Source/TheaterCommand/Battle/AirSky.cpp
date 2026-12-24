@@ -864,6 +864,17 @@ namespace AirSky
 		}
 	}
 
+	bool OpenTarget(DeckShade& S, const Field& F, const Vec& Sun)
+	{
+		if (!F.bBreak || !F.Sky.bDeck || S.Side <= 0)
+		{
+			return false;
+		}
+		const double Ground = F.Ground ? F.Ground(F.TargetX, F.TargetY) : 0.0;
+		OpenOver(S, Vec(F.TargetX, F.TargetY, Ground), Sun, TargetSunWhole, TargetSunFade);
+		return true;
+	}
+
 	double DeckShade::Mean() const
 	{
 		if (Light.empty())
@@ -905,6 +916,7 @@ namespace AirSky
 		F.TargetY = P.TargetY;
 		F.Band = P.Band;
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
+		F.bBreak = P.bBreak;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;

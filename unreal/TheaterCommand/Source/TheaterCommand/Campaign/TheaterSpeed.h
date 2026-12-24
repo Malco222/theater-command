@@ -135,6 +135,14 @@ class APlayerController;
  *                         clouds come to 0.9 of a whole picture painted, 2.8 at most, over Vinnitsa's 31 shots). It
  *                         needs M_CloudTurned made since 24 December 2026 (its "Twice"); an older one is painted twice,
  *                         and the log says so. May be turned while a battle stands. STILL FOR MEASURING.
+ *   tc.Speed.StraightMesh 0 (default). 1: a land battle's ground, its trees, hedges, houses and clutter, its old wrecks'
+ *                         root plates and each settled piece of its torn ground go straight into the buffers Unreal draws
+ *                         from (Battle/StraightMesh.h), and no longer through Unreal's editing format, which a game never
+ *                         needs. A patch of shell holes is made again as a whole each time one more shell lands in it and
+ *                         it settles: 21 ms on average and 46 at most in one frame at Normandy (the Mac, 24 December
+ *                         2026), most of the late frames there that are the game thread's; and it is part of the seconds a
+ *                         battle takes to open. Read as each mesh is made. The same points, triangles, colours and
+ *                         settings, so the same picture, on half the memory a point. STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -521,6 +529,7 @@ namespace TheaterSpeed
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
+	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before

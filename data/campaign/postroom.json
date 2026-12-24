@@ -1,0 +1,18 @@
+{
+  "_about": {
+    "what": "Guard posts take no room (release 2, src/campaign/postroom.ts; built 24 December 2026, switched on by Brian's pick on a card that day). One rule behind one switch (the flag 'postroom', act 'postroomrule:on' and 'postroomrule:off', ship list row 'postroom'). Found by playing Japan and America on the whole-world map: five guard posts of 300 to 3,750 men filled the five corps places of Palembang, so no division could go in to save it; Guam's post of 750 men kept a corps of two divisions off an island with room for two; a base command of 2,000 kept Formosa's third division out.",
+    "reads": "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff, because every count of room goes through the same two functions (game.ts placed and roomless, islands.ts fits).",
+    "off": "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
+  },
+  "_under": "A corps that never has this many men, even at its fullest (its divisions at their ceiling, a setup row's 'est', x 15,000), and has fewer now, is a guard post and takes no room. The posts seen in play: Guam 750 and 450, Palembang 3,750 / 1,950 / 1,950 / 750 / 300, an island's base command about 2,000. A division worn down to a few men is no post: it keeps its place and waits for its drafts. (In the first computer war of 24 December 2026, January 1944: 170 corps of 610 stood under 4,000 men and 166 of them were posts by this count, 107 of those Japan's.) An estimate of ours.",
+  "under": 4000,
+  "_most": "The most posts of one side in one place that take no room, the lowest corps numbers first. A seventh counts as a corps again, so nobody piles up remnants.",
+  "most": 6,
+  "stops": [3, 4, 5],
+  "says": {
+    "on": "Guard posts take no room is on. On the whole-world map, a guard post or a base command, a corps that never has {under} men even at its fullest, takes none of the five corps places a province holds, and its men are not counted against an island's room. A city or an island held by a few hundred guards can take full divisions beside them. Up to {most} such posts in one place take no room, and any more count as corps again. A division worn down to a few men is still a division and keeps its place. It is the same for the computer's armies.",
+    "off": "Guard posts take no room is off. Every corps takes one of a province's five places, however few its men, and every man counts against an island's room.",
+    "one": "The guard post there, {men} men, takes no room.",
+    "many": "The {n} guard posts there, {men} men in all, take no room."
+  }
+}

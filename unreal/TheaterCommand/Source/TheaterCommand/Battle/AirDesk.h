@@ -635,6 +635,18 @@ namespace AirDesk
 			std::string Model, Nation;
 		};
 		bool Home(Field& Out) const;
+		/**
+		 * A runway laid on the ground the battle is fought over (a stage's: Oahu's Wheeler Field), its middle and heading as
+		 * the board's (radians, clockwise from its north), Long metres. A squadron that stands within OnStrip metres of one's
+		 * middle takes off along it, by the end nearer the way it means to go, and not straight at the target: Wheeler's lies
+		 * 70 degrees by the compass, the harbour at 146. Given before BeginClimb; none, as it was.
+		 */
+		struct Strip
+		{
+			double X = 0.0, Y = 0.0, Heading = 0.0, Long = 0.0;
+		};
+		void SetStrips(const std::vector<Strip>& Given) { Strips = Given; }
+		static constexpr double OnStrip = 400.0;
 		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidLong + TargetLong && T < RaidLong + TargetLong + ClimbLong; }
 		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
 		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
@@ -663,6 +675,7 @@ namespace AirDesk
 		bool bScramble = false;
 		int ScramblePer = 3;
 		std::function<double(double, double)> ClimbGround;
+		std::vector<Strip> Strips;
 		/** The leader of a section of the scramble (0 its lead) Into seconds into the shot, and his speed over the
 		 * ground and up. */
 		AirShow::Vec ScrambleLeader(int Section, double Into, double* Over = nullptr, double* Rise = nullptr) const;

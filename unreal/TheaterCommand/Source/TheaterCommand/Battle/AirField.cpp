@@ -84,6 +84,17 @@ namespace AirField
 			Ink Cloth;           // the ground crews'
 			Ink Lorry;
 		};
+		/** A field in peacetime: its halls and huts painted for show, no blots. */
+		Style AtPeace(const Style& Was)
+		{
+			Style Now = Was;
+			Now.Hangar = { 156, 148, 126 };
+			Now.Blotch = { 146, 137, 115 };
+			Now.Hut = { 164, 154, 132 };
+			Now.HutRoof = { 122, 72, 56 };
+			Now.bRound = false;
+			return Now;
+		}
 		const Style& StyleOf(const std::string& Nation)
 		{
 			static const Style Styles[] = {
@@ -149,6 +160,8 @@ namespace AirField
 			}();
 			return All;
 		}
+		/** What a hall is on this field: the burnt-out hangar whole where no raid has been. */
+		inline int KindOf(const Site& S, const Hall& H) { return S.bUntouched && H.Kind == 1 ? 0 : H.Kind; }
 		/** Craters of old raids, filled: Ahead, Aside, radius. */
 		constexpr double Craters[][3] = { { 520, -62, 5.5 }, { 566, -96, 6.5 }, { 706, -44, 5 }, { 800, 26, 6 }, { 838, 2, 5 }, { 604, 30, 4.5 }, { 905, -90, 7 }, { 1010, -40, 6 }, { 432, -108, 5 }, { 860, -330, 7 }, { 902, -318, 5 }, { 700, 112, 6 } };
 
@@ -393,6 +406,33 @@ namespace AirField
 				{
 					const double Way = 2.0 * Pi * (K + 0.6 * Unit(K0, K, Seed ^ 0x51)) / Lumps, Out2 = Wide * (0.40 + 0.30 * Unit(K0, K, Seed ^ 0x52));
 					Crown({ A + Out2 * std::cos(Way), R + Out2 * std::sin(Way), High * (0.34 + 0.26 * Unit(K0, K, Seed ^ 0x53)) }, 0.40 * High, 0.50 * Wide, Leaf, false, std::max(3, Sides - 2), Key * 31u + static_cast<uint64_t>(K));
+				}
+			}
+			/** A coconut palm: a thin leaning stem, and its fronds arching out and down. */
+			void Palm(double A, double R, double High, uint64_t Key)
+			{
+				const int64_t K0 = static_cast<int64_t>(Key);
+				const double Lean = 2.0 * Pi * Unit(K0, 1, Seed), Far = 0.10 * High * Unit(K0, 2, Seed);
+				const V3 Foot{ A, R, -0.3 }, Mid{ A + 0.35 * Far * std::cos(Lean), R + 0.35 * Far * std::sin(Lean), 0.5 * High }, Top{ A + Far * std::cos(Lean), R + Far * std::sin(Lean), High };
+				const Ink Stem{ 112, 100, 84 }, Frond{ 72, 92, 48 };
+				Bar(Foot, Mid, 0.20, Bright(Stem, 0.86));
+				Bar(Mid, Top, 0.15, Stem);
+				const int Fronds = 11;
+				for (int K = 0; K < Fronds; ++K)
+				{
+					const double Way = 2.0 * Pi * (K + 0.6 * Unit(K0, K + 10, Seed)) / Fronds, Lift = 0.35 + 0.75 * Unit(K0, K + 30, Seed), Long = 2.5 + 0.9 * Unit(K0, K + 50, Seed);
+					const V3 Out2{ std::cos(Way), std::sin(Way), 0.0 }, Side{ -std::sin(Way), std::cos(Way), 0.0 };
+					const V3 Bend = Top + Out2 * (0.55 * Long) + V3{ 0.0, 0.0, Lift }, Tip = Top + Out2 * (1.15 * Long) + V3{ 0.0, 0.0, Lift - 1.5 };
+					const Ink Green = Bright(Frond, 0.78 + 0.44 * Unit(K0, K + 70, Seed));
+					// (each half of a frond hangs a little from its rib: two faces a half, seen from over and from under)
+					for (const double Hand : { -1.0, 1.0 })
+					{
+						const V3 Wide = Side * (0.42 * Hand) + V3{ 0.0, 0.0, -0.22 };
+						Quad(Top, Bend, Bend + Wide, Top + Wide * 0.3, { 0.0, 0.0, 1.0 }, Bright(Green, 0.8), Green);
+						Tri(Bend, Bend + Wide, Tip, { 0.0, 0.0, 1.0 }, Green, Bright(Green, 1.12));
+						Quad(Top, Bend, Bend + Wide, Top + Wide * 0.3, { 0.0, 0.0, -1.0 }, Bright(Green, 0.55), Bright(Green, 0.6));
+						Tri(Bend, Bend + Wide, Tip, { 0.0, 0.0, -1.0 }, Bright(Green, 0.6), Bright(Green, 0.7));
+					}
 				}
 			}
 			/** A gabled house, Long along Yaw. */
@@ -717,11 +757,11 @@ namespace AirField
 		return HardAt(S, Ahead, Aside, T, Which);
 	}
 
-	void Paint(const Site& S, const AirLand::Painter& Country, const AirLand::Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights)
+	void Paint(const Site& S, const AirLand::Country& Country, const AirLand::Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights)
 	{
 		uint8_t Grass[3] = {};
 		Country.GrassInk(Grass);
-		const Style& Look = StyleOf(S.Nation);
+		const Style Look = S.bUntouched ? AtPeace(StyleOf(S.Nation)) : StyleOf(S.Nation);
 		const uint64_t Seed = S.Seed ^ 0xA1F1E1Dull;
 		const Ink Turf = Trodden(Grass);
 		// (bare ground worn through the grass: a dull brown, darker where the grass is dark)
@@ -779,6 +819,10 @@ namespace AirField
 				}
 				for (const auto& Hole : Craters)
 				{
+					if (S.bUntouched)
+					{
+						break;
+					}
 					const double D = std::hypot(A - Hole[0], R - Hole[1]) + 1.6 * Shows(3.0, T) * Fbm(A / 3.0, R / 3.0, Seed ^ 11, 2);
 					if (D < 3.4 * Hole[2])
 					{
@@ -803,7 +847,7 @@ namespace AirField
 						P = Over(P, { 58, 54, 48 }, 0.62 * Line(Joint, 0.10, std::max(T, 0.45)));
 					}
 					// (toned down against the eye in the air: thin dark green and brown sprayed over it in blots)
-					P = Over(P, Bright(Over(Turf, Mud, 0.4), 0.86), (Which == 0 ? 0.42 : 0.30) * SmoothStep(-0.05, 0.25, Fbm(A / 48.0, R / 30.0, Seed ^ 23, 3)));
+					P = Over(P, Bright(Over(Turf, Mud, 0.4), 0.86), (S.bUntouched ? 0.08 : Which == 0 ? 0.42 : 0.30) * SmoothStep(-0.05, 0.25, Fbm(A / 48.0, R / 30.0, Seed ^ 23, 3)));
 					if (Which == 0)
 					{
 						// Tyre rubber, thickest where they touch down, in streaks along the way they run; oil down the middle.
@@ -811,7 +855,7 @@ namespace AirField
 						const double Ends = std::max(SmoothStep(620.0, 60.0, A - RunwayFrom), SmoothStep(560.0, 60.0, RunwayTo - A));
 						const double Streak = SmoothStep(-0.15, 0.6, Fbm(A / 160.0, Across / 1.1, Seed ^ 24, 3));
 						P = Over(P, { 46, 44, 42 }, (0.22 + 0.42 * Ends) * std::exp(-Across * Across / 190.0) * Lerp(0.5, Streak, Shows(1.4, T)));
-						for (int M = 0; M < 26; ++M) // (squares of it broken out by bombs and laid again, darker)
+						for (int M = 0; M < (S.bUntouched ? 0 : 26); ++M) // (squares of it broken out by bombs and laid again, darker)
 						{
 							const double MA = Lerp(RunwayFrom, RunwayTo, Unit(M, 1, Seed ^ 25)), MR = RunwayAside + (Unit(M, 2, Seed ^ 25) - 0.5) * 48.0;
 							const double Half = 3.0 + 5.0 * Unit(M, 3, Seed ^ 25);
@@ -840,11 +884,12 @@ namespace AirField
 				double High = 0.0;
 				for (const Hall& H : Halls())
 				{
-					if (H.Kind != 1 && std::fabs(A - H.Ahead) < 0.5 * H.Long && std::fabs(R - H.Aside) < 0.5 * H.Deep)
+					const int Kind = KindOf(S, H);
+					if (Kind != 1 && std::fabs(A - H.Ahead) < 0.5 * H.Long && std::fabs(R - H.Aside) < 0.5 * H.Deep)
 					{
-						High = H.Kind == 0 ? H.Wall + (H.Ridge - H.Wall) * std::sqrt(std::max(0.0, 1.0 - std::pow((A - H.Ahead) / (0.5 * H.Long), 2.0))) : H.Kind == 3 ? H.Ridge : Lerp(H.Ridge, H.Wall, std::fabs(R - H.Aside) / (0.5 * H.Deep));
+						High = Kind == 0 ? H.Wall + (H.Ridge - H.Wall) * std::sqrt(std::max(0.0, 1.0 - std::pow((A - H.Ahead) / (0.5 * H.Long), 2.0))) : Kind == 3 ? H.Ridge : Lerp(H.Ridge, H.Wall, std::fabs(R - H.Aside) / (0.5 * H.Deep));
 					}
-					else if (H.Kind == 1 && std::fabs(A - H.Ahead) < 0.72 * H.Long && std::fabs(R - H.Aside) < 0.8 * H.Deep)
+					else if (Kind == 1 && std::fabs(A - H.Ahead) < 0.72 * H.Long && std::fabs(R - H.Aside) < 0.8 * H.Deep)
 					{
 						const double Edge = std::max(std::fabs(A - H.Ahead) / H.Long, std::fabs(R - H.Aside) / H.Deep);
 						C = Over(C, { 40, 37, 34 }, 0.85 * SmoothStep(0.72, 0.46, Edge + 0.12 * Fbm(A / 9.0, R / 9.0, Seed ^ 30, 3))); // (the ground scorched round the fire)
@@ -909,10 +954,10 @@ namespace AirField
 		return Out;
 	}
 
-	Made Build(const Site& S, const AirLand::Painter& Country, const AirLand::Frame& Middle, const uint8_t* Rgba, const float* Heights)
+	Made Build(const Site& S, const AirLand::Country& Country, const AirLand::Frame& Middle, const uint8_t* Rgba, const float* Heights)
 	{
 		Made Out;
-		const Style& Look = StyleOf(S.Nation);
+		const Style Look = S.bUntouched ? AtPeace(StyleOf(S.Nation)) : StyleOf(S.Nation);
 		Builder B{ Out.Works, S.Seed ^ 0xB17Dull };
 		uint8_t Grass[3] = { 96, 104, 76 };
 		Country.GrassInk(Grass);
@@ -921,14 +966,18 @@ namespace AirField
 		// ---- The field.
 		for (const Hall& H : Halls())
 		{
-			if (H.Kind <= 1) B.Hangar(H, Look, H.Kind == 1);
-			else if (H.Kind == 2) B.Hut(H, Look);
+			const int Kind = KindOf(S, H);
+			if (Kind <= 1) B.Hangar(H, Look, Kind == 1);
+			else if (Kind == 2) B.Hut(H, Look);
 			else B.Office(H, Look);
 		}
 		for (const Pen& P : Pens()) B.Bank(P.Ahead, P.Aside, PenR, { 98, 87, 69 }, Turf);
-		B.Flak(452.0, -72.0, Look);
-		B.Flak(716.0, 84.0, Look);
-		B.Flak(1080.0, -84.0, Look);
+		if (!S.bUntouched)
+		{
+			B.Flak(452.0, -72.0, Look);
+			B.Flak(716.0, 84.0, Look);
+			B.Flak(1080.0, -84.0, Look);
+		}
 		B.Sleeve(560.0, -66.0);
 		// (a water tower on its legs, behind the huts)
 		for (const double A : { -2.2, 2.2 })
@@ -965,10 +1014,19 @@ namespace AirField
 		const double Sit = 0.19 * S.Span, Nose = 11.0;
 		for (size_t K = 0; K < Pens().size(); ++K)
 		{
-			if (K == 3 || K == 7) continue; // (two away)
+			if (S.bUntouched ? K % 4 != 1 : K == 3 || K == 7) continue; // (two away; or most of them on the apron)
 			Out.Fighters.push_back({ Pens()[K].Ahead + 0.6 * (Unit(static_cast<int64_t>(K), 1, B.Seed ^ 42) - 0.5), Pens()[K].Aside + 0.5, Sit, 90.0 + 10.0 * (Unit(static_cast<int64_t>(K), 2, B.Seed ^ 42) - 0.5), Nose, false });
 		}
-		for (int K = 0; K < 4; ++K) Out.Fighters.push_back({ 588.0 + 1.45 * S.Span * K, -300.0, Sit, 96.0, Nose, false });
+		if (S.bUntouched)
+		{
+			// (two rows down the apron's far end, which the shot looks at, wing to wing, their noses to the runway)
+			const double Pitch = 1.22 * S.Span;
+			for (int K = 0; K < 14; ++K) Out.Fighters.push_back({ ApronTo - 14.0 - Pitch * (K % 8) - (K < 8 ? 0.0 : 0.5 * Pitch), K < 8 ? -299.0 : -326.0, Sit, 90.0, Nose, false });
+		}
+		else
+		{
+			for (int K = 0; K < 4; ++K) Out.Fighters.push_back({ 588.0 + 1.45 * S.Span * K, -300.0, Sit, 96.0, Nose, false });
+		}
 		// (a second flight on its way to the runway's end, each weaving a little to see past her own nose)
 		for (int K = 0; K < 4; ++K) Out.Fighters.push_back({ 512.0 + 34.0 * K, TaxiAside + (K % 2 ? 1.4 : -1.4), Sit, 180.0 + (K % 2 ? 9.0 : -8.0), Nose, true });
 		Mesh Legs;
@@ -1116,6 +1174,11 @@ namespace AirField
 		{
 			const double A = 430.0 + 540.0 * Unit(K, 1, B.Seed ^ 63), R = K % 3 ? -536.0 + 9.0 * Unit(K, 2, B.Seed ^ 63) : -452.0 + 7.0 * Unit(K, 2, B.Seed ^ 63);
 			const bool bFir = K % 4 == 1;
+			if (S.bPalms && K % 3 != 1)
+			{
+				B.Palm(A, R, 9.0 + 7.0 * Unit(K, 3, B.Seed ^ 63), 990000u + static_cast<uint64_t>(K));
+				continue;
+			}
 			B.Tree(A, R, 8.0 + 6.0 * Unit(K, 3, B.Seed ^ 63), 2.6 + 1.6 * Unit(K, 4, B.Seed ^ 63), bFir ? Ink{ 46, 58, 44 } : Over(Bright(Turf, 0.72), { 84, 74, 62 }, 0.6), bFir ? Builder::Growth::Fir : bLeaf ? Builder::Growth::Leafy : Builder::Growth::Bare, 7, 990000u + static_cast<uint64_t>(K));
 		}
 		return Out;

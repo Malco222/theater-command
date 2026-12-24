@@ -815,6 +815,67 @@ namespace AirGround
 		return All;
 	}
 
+	std::vector<Drawn> TakePaint(Drawn& From, const Rgb8& Paint, const std::string& Name, const std::vector<std::pair<double, double>>& Middles)
+	{
+		std::vector<Drawn> Out(Middles.size());
+		for (Drawn& Part : Out)
+		{
+			Part.Name = Name;
+		}
+		if (Out.empty())
+		{
+			return Out;
+		}
+		std::vector<std::vector<int>> Now(Out.size(), std::vector<int>(From.X.size(), -1)); // each part's own number of a point
+		std::vector<int> Kept;
+		Kept.reserve(From.Tris.size());
+		auto Is = [&From, &Paint](int Point)
+		{
+			const Rgb8& C = From.Colours[static_cast<size_t>(Point)];
+			return C.R == Paint.R && C.G == Paint.G && C.B == Paint.B;
+		};
+		for (size_t T = 0; T + 2 < From.Tris.size(); T += 3)
+		{
+			const int Face[3] = { From.Tris[T], From.Tris[T + 1], From.Tris[T + 2] };
+			if (!Is(Face[0]) || !Is(Face[1]) || !Is(Face[2]))
+			{
+				Kept.insert(Kept.end(), Face, Face + 3);
+				continue;
+			}
+			double X = 0.0, Y = 0.0;
+			for (const int Point : Face)
+			{
+				X += From.X[static_cast<size_t>(Point)] / 3.0;
+				Y += From.Y[static_cast<size_t>(Point)] / 3.0;
+			}
+			size_t Nearest = 0;
+			for (size_t K = 1; K < Middles.size(); ++K)
+			{
+				if (std::hypot(Middles[K].first - X, Middles[K].second - Y) < std::hypot(Middles[Nearest].first - X, Middles[Nearest].second - Y))
+				{
+					Nearest = K;
+				}
+			}
+			Drawn& Part = Out[Nearest];
+			for (const int Given : Face)
+			{
+				const size_t Point = static_cast<size_t>(Given);
+				int& Number = Now[Nearest][Point];
+				if (Number < 0)
+				{
+					Number = static_cast<int>(Part.X.size());
+					Part.X.push_back(From.X[Point]);
+					Part.Y.push_back(From.Y[Point]);
+					Part.Z.push_back(From.Z[Point]);
+					Part.Colours.push_back(From.Colours[Point]);
+				}
+				Part.Tris.push_back(Number);
+			}
+		}
+		From.Tris.swap(Kept);
+		return Out;
+	}
+
 	BoardLand::BoardLand(const std::vector<std::vector<std::pair<double, double>>>& Rings)
 	{
 		std::vector<Edge> All;

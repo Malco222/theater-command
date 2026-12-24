@@ -12,12 +12,14 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
+#include "Battle/LandCrewEye.h"
 #include "Battle/LandCrowd.h" // TK1
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h" // SO1
+#include "Battle/StraightMesh.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -381,6 +383,37 @@ namespace LandParts
 		return static_cast<float>(Lens * Radius / FMath::Max(1.0, Metres * U));
 	}
 
+	/** A point of a thing's mesh (LandField's, x east, y north, z up, metres) as Unreal takes it: its paint times the
+	 * shade's tint, and its place on the leaves' card where it is on one. */
+	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, double U)
+	{
+		const float* At = &M.Positions[K * 3];
+		const float* Way = &M.Normals[K * 3];
+		StraightMesh::FPoint P;
+		P.At = FVector3f(At[1] * U, At[0] * U, At[2] * U);
+		P.Normal = FVector3f(Way[1], Way[0], Way[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
+		// (no normal map: any tangent across the normal will do)
+		const FVector3f Across = FMath::Abs(P.Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
+		P.Along = FVector3f::CrossProduct(Across, P.Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+		const LandField::Rgb8& Paint = M.Colours[K];
+		P.Colour = FColor(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.R * Tint.X), 0, 255)),
+			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.G * Tint.Y), 0, 255)),
+			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.B * Tint.Z), 0, 255)), 255);
+		P.Uv = bOnCards ? FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]) : FVector2f::ZeroVector;
+		return P;
+	}
+
+	/** (tc.Speed.StraightMesh) A mesh's triangles, its points laid from number First on. */
+	static void CornersOf(const LandField::Mesh& M, uint32 First, TArray<uint32>& Corners)
+	{
+		for (size_t K = 0; K + 2 < M.Triangles.size(); K += 3)
+		{
+			Corners.Add(First + static_cast<uint32>(M.Triangles[K]));
+			Corners.Add(First + static_cast<uint32>(M.Triangles[K + 1]));
+			Corners.Add(First + static_cast<uint32>(M.Triangles[K + 2]));
+		}
+	}
+
 	static UStaticMesh* ThingMesh(UObject* Owner, const FName& Name, const LandField::BaseMesh& Base, const FVector3f& Tint, UMaterialInterface* Ink, UMaterialInterface* LeafInk, double U,
 		const TArray<FThingLevel>& Further)
 	{
@@ -400,8 +433,49 @@ namespace LandParts
 			const LandField::Mesh* Its = L == 0 ? Leaves : Further[L - 1].Cards;
 			return L == 0 || (bCards && Its && !Its->Empty() && Its->Uvs.size() == 2 * Its->Points()) ? Its : nullptr;
 		};
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
+		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
+		if (bCards)
+		{
+			Made->GetStaticMaterials().Add(FStaticMaterial(LeafInk, TEXT("Leaves")));
+		}
+		// (tc.Speed.StraightMesh: the same points and triangles, in the same order, straight to the drawing buffers)
+		bool bStraight = false;
+		if (TheaterSpeed::StraightMesh())
+		{
+			TArray<StraightMesh::FLevel> Straight;
+			Straight.SetNum(Levels.Num());
+			for (int32 L = 0; L < Levels.Num(); ++L)
+			{
+				StraightMesh::FLevel& To = Straight[L];
+				const LandField::Mesh* Parts[2] = { Levels[L], CardsAt(L) };
+				To.Points.Reserve(static_cast<int32>(Parts[0]->Points() + (Parts[1] ? Parts[1]->Points() : 0)));
+				To.Corners.Reserve(static_cast<int32>(3 * (Parts[0]->Tris() + (Parts[1] ? Parts[1]->Tris() : 0))));
+				To.Begin(0);
+				for (int32 Part = 0; Part < 2; ++Part)
+				{
+					if (!Parts[Part])
+					{
+						continue;
+					}
+					const LandField::Mesh& M = *Parts[Part];
+					const bool bOnCards = Part == 1 && bCards;
+					if (bOnCards)
+					{
+						To.Begin(1);
+					}
+					const uint32 First = static_cast<uint32>(To.Points.Num());
+					for (size_t K = 0; K < M.Points(); ++K)
+					{
+						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, U));
+					}
+					CornersOf(M, First, To.Corners);
+				}
+			}
+			bStraight = StraightMesh::Build(*Made, Straight);
+		}
 		TArray<FMeshDescription> Descriptions;
-		Descriptions.SetNum(Levels.Num());
+		Descriptions.SetNum(bStraight ? 0 : Levels.Num());
 		for (int32 L = 0; L < Descriptions.Num(); ++L)
 		{
 			FMeshDescription& D = Descriptions[L];
@@ -441,26 +515,17 @@ namespace LandParts
 				Corners.SetNum(Count);
 				for (int32 I = 0; I < Count; ++I)
 				{
-					const size_t K = static_cast<size_t>(I);
-					const float* At = &M.Positions[K * 3];
-					const float* Way = &M.Normals[K * 3];
+					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, U);
 					const FVertexID Vertex = D.CreateVertex();
-					Positions[Vertex] = FVector3f(At[1] * U, At[0] * U, At[2] * U);
+					Positions[Vertex] = P.At;
 					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-					const FVector3f Normal = FVector3f(Way[1], Way[0], Way[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
-					Normals[Corner] = Normal;
-					// (no normal map: any tangent across the normal will do)
-					const FVector3f Across = FMath::Abs(Normal.Z) < 0.9f ? FVector3f::UpVector : FVector3f::ForwardVector;
-					Tangents[Corner] = FVector3f::CrossProduct(Across, Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
+					Normals[Corner] = P.Normal;
+					Tangents[Corner] = P.Along;
 					Signs[Corner] = 1.0f;
-					const LandField::Rgb8& Paint = M.Colours[K];
-					const FColor Shaded(static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.R * Tint.X), 0, 255)),
-						static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.G * Tint.Y), 0, 255)),
-						static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.B * Tint.Z), 0, 255)), 255);
 					// (the mesh keeps its colours as sRGB bytes, as the surface material reads them: a colour handed over
 					// linear is turned back to these same bytes)
-					Colours[Corner] = FVector4f(FLinearColor(Shaded));
-					Uvs.Set(Corner, 0, bOnCards ? FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]) : FVector2f::ZeroVector);
+					Colours[Corner] = FVector4f(FLinearColor(P.Colour));
+					Uvs.Set(Corner, 0, P.Uv);
 					Corners[I] = Corner;
 				}
 				for (size_t K = 0; K + 2 < M.Triangles.size(); K += 3)
@@ -470,12 +535,6 @@ namespace LandParts
 					D.CreateTriangle(bOnCards ? LeafGroup : Group, TArrayView<const FVertexInstanceID>(Three, 3));
 				}
 			}
-		}
-		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
-		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
-		if (bCards)
-		{
-			Made->GetStaticMaterials().Add(FStaticMaterial(LeafInk, TEXT("Leaves")));
 		}
 		TArray<const FMeshDescription*> Levelled;
 		for (const FMeshDescription& D : Descriptions)
@@ -487,7 +546,10 @@ namespace LandParts
 		Params.bBuildSimpleCollision = false;
 		Params.bCommitMeshDescription = false;
 		Params.bFastBuild = true;
-		Made->BuildFromMeshDescriptions(Levelled, Params);
+		if (!bStraight)
+		{
+			Made->BuildFromMeshDescriptions(Levelled, Params);
+		}
 		// Each further level from its distance: a level is chosen by the share of the screen the mesh's bounds fill (a long
 		// lens keeps the nearer level further out). Until GS9 the far level's share was worked out for a 90 degree lens,
 		// so at the usual 50 deg it fell at 2.14 times the field's FarFrom; the callers keep that unless told otherwise.
@@ -575,6 +637,25 @@ namespace LandParts
 		return Made;
 	}
 
+	/** A point of the ground's mesh as Unreal takes it: its paint's bytes as they are, no place on a picture, the tangent
+	 * along Unreal's x laid flat on the normal. */
+	static StraightMesh::FPoint GroundPoint(const LandField::Mesh& M, size_t K, double U)
+	{
+		const float* At = &M.Positions[K * 3];
+		const float* Way = &M.Normals[K * 3];
+		StraightMesh::FPoint P;
+		P.At = FVector3f(At[1] * U, At[0] * U, At[2] * U);
+		P.Normal = FVector3f(Way[1], Way[0], Way[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
+		P.Along = FVector3f::ForwardVector - P.Normal * FVector3f::DotProduct(FVector3f::ForwardVector, P.Normal);
+		if (!P.Along.Normalize(1e-6f))
+		{
+			P.Along = FVector3f::RightVector;
+		}
+		const LandField::Rgb8& Paint = M.Colours[K];
+		P.Colour = FColor(Paint.R, Paint.G, Paint.B, 255);
+		return P;
+	}
+
 	/** A ground tile's level (GS8: LandField's Tile Near, Far, Built, or a tile of the far ring) as a static mesh of its
 	 * own, so the engine draws it from its cached draw commands: as a procedural mesh it was gathered again on the draw
 	 * thread every frame, in every pass, shadows too. Points and normals as FromField makes them; colours as sRGB bytes
@@ -585,6 +666,25 @@ namespace LandParts
 		if (!Ink || M.Empty())
 		{
 			return nullptr;
+		}
+		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
+		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ground")));
+		if (TheaterSpeed::StraightMesh())
+		{
+			TArray<StraightMesh::FLevel> Straight;
+			StraightMesh::FLevel& To = Straight.AddDefaulted_GetRef();
+			To.Points.Reserve(static_cast<int32>(M.Points()));
+			To.Corners.Reserve(static_cast<int32>(3 * M.Tris()));
+			To.Begin(0);
+			for (size_t K = 0; K < M.Points(); ++K)
+			{
+				To.Points.Add(GroundPoint(M, K, U));
+			}
+			CornersOf(M, 0, To.Corners);
+			if (StraightMesh::Build(*Made, Straight))
+			{
+				return Made;
+			}
 		}
 		FMeshDescription D;
 		FStaticMeshAttributes Attributes(D);
@@ -606,24 +706,15 @@ namespace LandParts
 		Corners.SetNum(Count);
 		for (int32 I = 0; I < Count; ++I)
 		{
-			const size_t K = static_cast<size_t>(I);
-			const float* At = &M.Positions[K * 3];
-			const float* Way = &M.Normals[K * 3];
+			const StraightMesh::FPoint P = GroundPoint(M, static_cast<size_t>(I), U);
 			const FVertexID Vertex = D.CreateVertex();
-			Positions[Vertex] = FVector3f(At[1] * U, At[0] * U, At[2] * U);
+			Positions[Vertex] = P.At;
 			const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
-			const FVector3f Normal = FVector3f(Way[1], Way[0], Way[2]).GetSafeNormal(1e-6f, FVector3f::UpVector);
-			Normals[Corner] = Normal;
-			FVector3f Along = FVector3f::ForwardVector - Normal * FVector3f::DotProduct(FVector3f::ForwardVector, Normal);
-			if (!Along.Normalize(1e-6f))
-			{
-				Along = FVector3f::RightVector;
-			}
-			Tangents[Corner] = Along;
+			Normals[Corner] = P.Normal;
+			Tangents[Corner] = P.Along;
 			Signs[Corner] = 1.0f;
-			const LandField::Rgb8& Paint = M.Colours[K];
-			Colours[Corner] = FVector4f(FLinearColor(FColor(Paint.R, Paint.G, Paint.B, 255)));
-			Uvs.Set(Corner, 0, FVector2f::ZeroVector);
+			Colours[Corner] = FVector4f(FLinearColor(P.Colour));
+			Uvs.Set(Corner, 0, P.Uv);
 			Corners[I] = Corner;
 		}
 		for (size_t K = 0; K + 2 < M.Triangles.size(); K += 3)
@@ -632,8 +723,6 @@ namespace LandParts
 				Corners[static_cast<int32>(M.Triangles[K + 2])] };
 			D.CreateTriangle(Group, TArrayView<const FVertexInstanceID>(Three, 3));
 		}
-		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
-		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ground")));
 		TArray<const FMeshDescription*> Levels;
 		Levels.Add(&D);
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
@@ -2519,6 +2608,13 @@ bool ALandBattle::Open()
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Land battle: the effects kit did not begin (its recipe or material is missing): no guns, shells or smoke are drawn."));
 		Effects.Reset();
+	}
+	// (release 2, on trial "rollingground", LandField's Rise: the fields rise and dip where the fight's own cells do not, so a
+	// straight tracer now and then ran under the grass between a gun and its mark: it flies over the rise instead)
+	if (Effects && LandParts::OnTrial("rollingground"))
+	{
+		Effects->SetTracersOver(true);
+		UE_LOG(LogTheater, Log, TEXT("Land battle: gentle rises and dips over the fields, tracers clear them (rollingground, release 2)"));
 	}
 	TowardSun = [&]()
 	{
@@ -8957,6 +9053,42 @@ void ALandBattle::PlacedEye()
 		return;
 	}
 	FLandBattleState& S = *State;
+	// (one by a crew at work: found as its second comes, else put off half a second at a time, a minute at the most)
+	for (FPlacedEye& E : PlacedEyes)
+	{
+		if (E.By.IsEmpty() || E.bFound || E.For <= 0.0 || S.Battle < E.At)
+		{
+			continue;
+		}
+		LandCrewEye::Stand From;
+		From.Far = E.Far;
+		From.Up = E.Up;
+		From.Turn = E.Turn;
+		LandCrewEye::Post On;
+		LandPlay::Vec At, To;
+		const std::string What = TCHAR_TO_UTF8(*E.By);
+		if (LandCrewEye::Beside(S.EyeWorld, LandCrewEye::AtWork(S.Rec, What, S.Battle), From, On, At, To))
+		{
+			E.bFound = true;
+			E.At = S.Battle;
+			E.X = At.X;
+			E.Y = At.Y;
+			E.LookX = To.X;
+			E.LookY = To.Y;
+			E.LookUp = 0.6;
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the eye by a crew at work (%s): track %d at %.1f, %.1f, %d men by her, after %.1f s of waiting"), *E.By, On.Track, On.X, On.Y, On.Crew, E.Waited);
+		}
+		else if (E.Waited >= 60.0)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: nobody at work to look at (%s) for a minute: that eye is left out"), *E.By);
+			E.For = 0.0;
+		}
+		else
+		{
+			E.At = S.Battle + 0.5;
+			E.Waited += 0.5;
+		}
+	}
 	int32 Now = -1;
 	for (int32 K = 0; K < PlacedEyes.Num(); ++K)
 	{
@@ -8979,7 +9111,7 @@ void ALandBattle::PlacedEye()
 		double Next = -1.0;
 		for (const FPlacedEye& Later : PlacedEyes)
 		{
-			if (Later.At > S.Battle && (Next < 0.0 || Later.At < Next))
+			if (Later.For > 0.0 && Later.At > S.Battle && (Next < 0.0 || Later.At < Next))
 			{
 				Next = Later.At;
 			}

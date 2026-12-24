@@ -71,6 +71,7 @@ import { govCapital, govMonth, govMul, judgeDirective } from './government';
 import { footHold } from './footing';
 import { MANPOWER, classArrives, drawMen, menLeft, menRules, menSpare, menWarning, menWords, poolAtStart, raisable } from './manpower';
 import { rowHooks } from './musterhooks';
+import { armHooks } from './armhooks';
 import { legionDrafts } from './legions';
 import { draftsMul } from './difficulty';
 import { traitAttack, traitDefence, traitDrafts, traitLevy, traitNames } from './traits';
@@ -91,6 +92,7 @@ import { clientWar, tiedPair } from './far';
 import { atomFallen, atomMonth, atomPress } from './atom';
 import { demandInstead, keepersOf, keptForces, pacificWar } from './pacific';
 import { fits, fitCount, islandOf, roomLeft, roomRefusal, roomSays, swapFits, swapRefusal, roomForDivision } from './islands';
+import { takesNoRoom } from './postroom';
 import { frontOfRow, onLiveFront } from './planfronts';
 import { bookKept } from './stations';
 import { floorWords, witherAt, witherDrop, witherFed, witherMonth, withered } from './wither';
@@ -738,8 +740,12 @@ export const friendlyUnits = (g: Game, r: Region, nat: string): Corps[] => r.uni
 export const fortRows = (g: Game): boolean => g.flags.open === 1 && g.flags.fortRows === 1;
 /** True for a fortress row under the fortress rows' rules: any corps of the fortress kind, every nation's, the book's rows and release 1's alike. */
 export const fortRow = (g: Game, u: Corps): boolean => u.kind === 'fort' && g.flags.fortRows === 1 && g.flags.open === 1;
-/** True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z). */
-export const roomless = fortRow;
+/**
+ * True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z).
+ * (Release 2, postroom.ts, behind its own switch: and a guard post in the field, a corps of a few hundred men, among
+ * the first few of its side there. With that switch off this is `fortRow` and nothing more.)
+ */
+export const roomless = (g: Game, u: Corps): boolean => fortRow(g, u) || takesNoRoom(g, u);
 /**
  * The fortress rows' share of a defence (06:15Z (a)), by their base strength against everyone's: their works face
  * every attacker, those come from behind as well, while the field corps in the intervals keep the outflanked rule.
@@ -5577,7 +5583,9 @@ export function rowComes(g: Game, nat: string, j: number): 'notYet' | 'due' | 'e
   if (g.flags[`sent:${j}`]) return 'ended';
   // (Japan's war plans, the muster: a row the staff has not called is still to come from its date on, whatever holds
   // it; one it has called comes from that month. `rowHooks`; null everywhere else.)
-  const M = rowHooks.when?.(g, nat, j, row) ?? null;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, America's rows wait for the army's
+  // clock in the same way. `armHooks`; null everywhere else.)
+  const M: { hold: true } | { at: number; place?: string } | null = rowHooks.when?.(g, nat, j, row) ?? armHooks.when?.(g, nat, j, row) ?? null;
   if (M && 'hold' in M) return g.turn >= row[0] ? 'due' : 'notYet';
   if (M?.place) { row = [...row]; row[5] = M.place; }
   const { booked, o } = rowWords(g, nat, row);
@@ -6808,7 +6816,9 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // staff calls it, not on its date. Uncalled it waits, and from its date on the wait is written so that no half
     // year runs against it; called, the month of the call stands in the place of its date, and it gathers on the
     // quay the staff names where its own is not Japan's. `rowHooks`: null for every row where the rule does not read.)
-    const M = row[1] === nat && !g.flags[`sent:${i}`] ? rowHooks.when?.(g, nat, i, row) ?? null : null;
+    // (America arms as the war comes closer, armclock.ts: America's rows wait for the army's clock by the same two
+    // answers, held or come. `armHooks`: null for every row where that rule does not read.)
+    const M: { hold: true } | { at: number; place?: string } | null = row[1] === nat && !g.flags[`sent:${i}`] ? rowHooks.when?.(g, nat, i, row) ?? armHooks.when?.(g, nat, i, row) ?? null : null;
     if (M && 'hold' in M) { if (g.turn >= row[0]) waitRow(g, i); return; }
     if (M?.place) { row = [...row]; row[5] = M.place; }
     // (The row's words as this month reads them: `rowWords`, which `rowComes` reads too.)
@@ -7571,7 +7581,10 @@ function datedNews(g: Game, nat: string, came: Corps[]): void {
     if (said.length === 1) where = `at ${said[0]}`;
   }
   const lead = came.length === 1 ? 'A new formation joins your army' : `${came.length} new formations join your army`;
-  headline(g, 'info', `${lead} this month by the army's own schedule, at no cost to you: ${where}.`, nat, came[0].reg);
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, the rows come by the army's clock and
+  // the line says so. `armHooks`; null everywhere else.)
+  const how = armHooks.words?.(g, nat) ?? "by the army's own schedule";
+  headline(g, 'info', `${lead} this month ${how}, at no cost to you: ${where}.`, nat, came[0].reg);
 }
 
 export function startPhase(g: Game, nat: string): void {
@@ -7587,8 +7600,12 @@ export function startPhase(g: Game, nat: string): void {
   const early = (setup as any).reinforcements as any[];
   // (What stood before the month's dated rows, for the player's one line of news below: read, never written.)
   const stood = nat === g.human && g.turn > 1 ? new Set(g.corps) : null;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, America's rows of these lists come as
+  // the army's clock passes their months, later than the first month of `span` and up to the second, in the place of
+  // the calendar's month. `armHooks`: null for every other country, and with that rule's switch off.)
+  const span = armHooks.span?.(g, nat) ?? null;
   [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
-    if (row[0] !== g.turn || row[1] !== nat) return;
+    if (row[1] !== nat || (span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn)) return;
     formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
   });
   // (The far side: the player's reorganisations offered and not yet answered stand or lapse as any offer does: ruling
