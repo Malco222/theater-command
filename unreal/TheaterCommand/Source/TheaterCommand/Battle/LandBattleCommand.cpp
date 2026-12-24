@@ -1397,13 +1397,13 @@ void ALandBattle::GeneralView(double Real)
 		}
 		const double Heading = G.Clipboard.Side() == 1 ? UE_DOUBLE_PI : 0.0;
 		LandFell::Phase("general: his eye begun");
-		// (the free view's row, release 2, read as his view begins: the low look by his tilt keys and the zoom's short
-		// stop are LandGeneralEye's own switches, off in it unless set here, so with the row off the view is the one
-		// he had to the last bit. -TheaterLandHillTilt=<degrees> and -TheaterLandHillUp=<metres> try another hill view
-		// on the Mac: its tilt, 15, and the height of the eye one press brings it to, 35.)
+		// (the free view's row, release 2, read as his view begins: the low look by his tilt keys, the zoom's short stop
+		// and the lead on a unit locked on are LandGeneralEye's own switches, off in it unless set here, so with the row
+		// off the view is the one he had to the last bit. -TheaterLandHillTilt=<degrees> and -TheaterLandHillUp=<metres>
+		// try another hill view on the Mac: its tilt, 15, and the height of the eye one press brings it to, 35.)
 		S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
 		LandGeneralEye::Settings EyeSet;
-		EyeSet.bLowByHand = EyeSet.bStopShort = S.bFreeView;
+		EyeSet.bLowByHand = EyeSet.bStopShort = EyeSet.bUnitLead = S.bFreeView;
 		double Trial = 0.0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandHillTilt="), Trial))
 		{

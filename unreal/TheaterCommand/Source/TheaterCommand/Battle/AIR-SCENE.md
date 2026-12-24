@@ -4139,7 +4139,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
    made is 3 s, also at a picture a second.
 144. **The dark film look in the air** (release 2, 24 December 2026; row "flyFilmLook", "The dark film look in the air", OFF
-   until Brian's pick; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
+   by Brian's pick of 24 December, "Keep today's look"; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
    pristine", "like a 3d movie production". What the Mac's pictures of 24 December measure: half of a raid's picture over Bremen
    lies above 204 to 221 of 255; the silver Mustang's side is 226 to 240, white paint; Oahu's Zero 235 on a paint of 143. The
    battles' grade leaves the light as it comes (0 stops) at a contrast of 1.42; the land battles were taken half a stop down on
@@ -4210,6 +4210,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_hold_test, every recorded battle played with both cameras side by side, the law on made-up skies, and the source.
    Look for: at Bremen, from the opening to the end, a formation whose engines can be counted; at Midway the bombers, not cloud;
    no sweep across empty sky; with a squadron followed, its pilot in his fight.
+147. **A group's letter in the middle of its triangle** (release 2, 24 December 2026; a repair, no row). Brian: "The C on the
+   bomber isn't centered". The letters are laid in her file's frame, her nose at +X; the white shape is laid by
+   CampaignMiniatures.cpp on points whose X and Y run the other way, and the triangle's foot was moved along X there with the
+   sign of the file. So on her fin the triangle stood 0.24 m ahead of its letter, and on her wing it pointed aft with the letter
+   on its apex. The squares are the same both ways round and were right. The cloud test laid its own triangle in the file's
+   frame, so it saw nothing.
+   Now `AirHullOwn::GroupShape` is the one place that knows the shape, in the file's frame; the game turns her mark into it and
+   each point back, and the test lays the same. A letter's strokes are also cut off at its own box where they ran more than
+   2 cm past it: the points of an M, an N, a V and a W reached up to 15 cm lower than any other letter.
+   Tests: air_hull_test, every letter A to Z on both sides of her fin and on her wing, on a square and on a triangle: at most
+   9 mm to one side, at least 10 cm of white all round it.
+   Look for, on the Mac: Bremen with the 303rd: C in the middle of the triangle on her fin; on her starboard wing, from above,
+   a triangle that points ahead with the C upright in it. It moves a mark only: no pack, sheet or TC_REBUILD.
 148. **Ships are struck as the bombs land** (release 2, 24 December 2026; the new row "flyShipStruck", a repair with a switch; no
    asset, no material). The battle counts a dive strike's hits in the moment its bombers come over the ships, and the show held each
    for a fixed 30 air s. A dive from 4,400 m takes 35 to 50 air s to its bomb, one from 7,100 m up to 80. So at Midway, at x1, Haruna

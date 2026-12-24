@@ -87,6 +87,8 @@ public:
 	int32 Add(const T& One) { V.push_back(One); return Num() - 1; }
 	int32 Emplace(const T& One) { return Add(One); }
 	template <class... A> T& Emplace_GetRef(A&&... Args) { V.emplace_back(std::forward<A>(Args)...); return V.back(); }
+	int32 AddDefaulted() { V.emplace_back(); return static_cast<int32>(V.size()) - 1; }
+	template <class K> int32 IndexOfByKey(const K& Key) const { for (size_t I = 0; I < V.size(); ++I) { if (V[I] == Key) return static_cast<int32>(I); } return -1; }
 	T& AddDefaulted_GetRef() { V.emplace_back(); return V.back(); }
 	void Append(const TArray& Other) { V.insert(V.end(), Other.V.begin(), Other.V.end()); }
 	void Insert(const T& One, int32 At) { V.insert(V.begin() + At, One); }
@@ -269,8 +271,12 @@ public:
 	void Empty() { M.clear(); }
 };
 
+template <class T> std::remove_reference_t<T>&& MoveTemp(T&& Of) { return static_cast<std::remove_reference_t<T>&&>(Of); }
+
 struct FMath
 {
+	static double DegreesToRadians(double Of) { return Of * 3.14159265358979323846 / 180.0; }
+	template <class T> static T Max3(T A, T B, T C) { return std::max(A, std::max(B, C)); }
 	template <class A, class B> static auto Max(A X, B Y) { using T = std::common_type_t<A, B>; return static_cast<T>(X) > static_cast<T>(Y) ? static_cast<T>(X) : static_cast<T>(Y); }
 	template <class A, class B> static auto Min(A X, B Y) { using T = std::common_type_t<A, B>; return static_cast<T>(X) < static_cast<T>(Y) ? static_cast<T>(X) : static_cast<T>(Y); }
 	template <class A, class B, class C> static auto Clamp(A X, B Lo, C Hi) { using T = std::common_type_t<A, B, C>; return static_cast<T>(X) < static_cast<T>(Lo) ? static_cast<T>(Lo) : static_cast<T>(X) > static_cast<T>(Hi) ? static_cast<T>(Hi) : static_cast<T>(X); }
@@ -302,6 +308,7 @@ struct FMath
 struct FVector2D
 {
 	double X = 0.0, Y = 0.0;
+	static const FVector2D ZeroVector;
 	constexpr FVector2D() = default;
 	constexpr FVector2D(double InX, double InY) : X(InX), Y(InY) {}
 	FVector2D operator+(const FVector2D& O) const { return { X + O.X, Y + O.Y }; }
@@ -318,7 +325,11 @@ struct FVector2D
 	static double Distance(const FVector2D& A, const FVector2D& B) { return (A - B).Size(); }
 	static double DotProduct(const FVector2D& A, const FVector2D& B) { return A.X * B.X + A.Y * B.Y; }
 };
-struct FVector { double X = 0.0, Y = 0.0, Z = 0.0; FVector() = default; FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {} };
+struct FVector { double X = 0.0, Y = 0.0, Z = 0.0; static const FVector ZeroVector; FVector() = default; FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {} };
+inline const FVector2D FVector2D::ZeroVector;
+inline const FVector FVector::ZeroVector;
+struct FRotator { double Pitch = 0.0, Yaw = 0.0, Roll = 0.0; static const FRotator ZeroRotator; };
+inline const FRotator FRotator::ZeroRotator;
 struct FText { FString Words; static FText AsNumber(int32 N) { return { FString::FormatAsNumber(N) }; } static FText FromString(const FString& Of) { return { Of }; } const FString& ToString() const { return Words; } };
 inline FVector2D operator*(double K, const FVector2D& P) { return P * K; }
 

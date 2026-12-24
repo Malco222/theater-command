@@ -405,6 +405,13 @@ namespace LandScape
 
 			// ---------------------------------------------------------------- round the eye
 
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CTuft ? Slab::Tuft : Slot == CFeather ? Slab::Feather : Slot == CSward ? Slab::Turf : Slot == CReed ? Slab::Tall : Slab::None;
+			}
+
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				if (S.Kind == KWater || S.Drawn == 9 /*floor*/ || S.Drawn == 10 /*wall*/) return Grown{};

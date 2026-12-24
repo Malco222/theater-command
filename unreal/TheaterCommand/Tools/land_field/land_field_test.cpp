@@ -10,6 +10,7 @@
 #include "Battle/LandShade.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandField.h"
+#include "Battle/LandGrass.h"
 #include "Battle/LandScape.h"
 #include "land_field_picture.h"
 #include "Battle/LandWeather.h"
@@ -27,8 +28,10 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace
@@ -281,6 +284,136 @@ namespace
 		if (V.empty()) return 0.0;
 		std::sort(V.begin(), V.end());
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
+	}
+
+	// The grass and the corn as slabs of the field (the trial "thickgrass": LandGrass; Brian, 24 December: "like I'm
+	// watching a World War II movie"): each card whole on its picture and seen from both sides, every other thing on the
+	// ground where it was, and no more to draw than the clumps before them though they run half as far again.
+	void CheckSlabs(const LandField::Field& F, const LandField::Ground& G)
+	{
+		using LandField::Base;
+		using LandField::BaseMesh;
+		using LandField::Placed;
+		if (!F.ThickGrass()) return;
+		constexpr Base Kinds[] = { Base::Tuft, Base::TallGrass, Base::Wheat, Base::Flowers, Base::Sward };
+		int Bad = 0, Turned = 0, Tris = 0;
+		std::string Said;
+		auto Facing = [&Turned, &Tris](const LandField::Mesh& M) {
+			for (size_t K = 0; K + 2 < M.Triangles.size(); K += 3)
+			{
+				auto At = [&M, K](size_t C) { return &M.Positions[3 * M.Triangles[K + C]]; };
+				const float *A = At(0), *B = At(1), *C = At(2), *N = &M.Normals[3 * M.Triangles[K]];
+				const double U[3] = { B[0] - A[0], B[1] - A[1], B[2] - A[2] }, V[3] = { C[0] - A[0], C[1] - A[1], C[2] - A[2] };
+				Turned += (U[1] * V[2] - U[2] * V[1]) * N[0] + (U[2] * V[0] - U[0] * V[2]) * N[1] + (U[0] * V[1] - U[1] * V[0]) * N[2] < 0.0 ? 1 : 0;
+				++Tris;
+			}
+		};
+		for (const Base B : Kinds)
+		{
+			const BaseMesh& M = G.BaseOf(B);
+			bool bOk = M.bGrass && !M.Near.Empty() && !M.Cards.Empty() && M.Far.Empty() && M.Sprigs.Empty() && M.Cards.Uvs.size() == 2 * M.Cards.Points();
+			for (const float U : M.Cards.Uvs) bOk = bOk && U >= 0.0f && U <= 1.0f;
+			double Foot = 1e9, Top = -1e9;
+			for (size_t K = 0; K < M.Cards.Points(); ++K)
+			{
+				Foot = std::min(Foot, static_cast<double>(M.Cards.Positions[3 * K + 2]));
+				Top = std::max(Top, static_cast<double>(M.Cards.Positions[3 * K + 2]));
+			}
+			bOk = bOk && Foot < 0.0 && Foot > -0.06 && Top > 0.08 && Top < 1.4;
+			Facing(M.Cards);
+			Bad += bOk ? 0 : 1;
+			Said += (Said.empty() ? "" : ", ") + M.Name + Fmt(" %.0f and ", static_cast<double>(M.Near.Tris())) + Fmt("%.0f", static_cast<double>(M.Cards.Tris()));
+		}
+		Check(Bad == 0, "the slabs of grass and corn stand on their pictures, their feet in the ground", Said + " triangles (solid and on cards)");
+		// (their material is one-sided: a triangle turned from its own normal would show dark, or not at all)
+		Check(Turned == 0 && Tris > 0, "every card of them is turned the way it is lit", Fmt("%.0f of %.0f turned away", Turned, Tris));
+		// They melt into the field: whole near the eye, none left where the squares end.
+		bool bMelts = LandGrass::Stands(LandGrass::MeltFrom, 0.0) == 1.0 && LandGrass::Stands(LandGrass::LaidTo, 1.0) == 0.0;
+		for (double D = 0.0, Last = 2.0; D < 80.0; D += 0.5)
+		{
+			const double Now = LandGrass::Stands(D, 0.5);
+			bMelts = bMelts && Now <= Last;
+			Last = Now;
+		}
+		Check(bMelts, "the slabs sink into the field before the last of the squares laid round the eye", std::string());
+		// The same ground without them.
+		LandField::Field Old = F;
+		Old.bNoGrass = true;
+		const LandField::Ground Before(Old);
+		size_t Moved = 0;
+		for (size_t T = 0; T < G.Tiles().size(); ++T)
+		{
+			const LandField::Mesh &A = Before.Tiles()[T].Near, &C = G.Tiles()[T].Near;
+			bool bSame = A.Positions == C.Positions && A.Colours.size() == C.Colours.size();
+			for (size_t K = 0; bSame && K < A.Colours.size(); ++K) bSame = A.Colours[K].R == C.Colours[K].R && A.Colours[K].G == C.Colours[K].G && A.Colours[K].B == C.Colours[K].B;
+			Moved += bSame ? 0 : 1;
+		}
+		size_t Unlike = 0;
+		for (int B = 0; B < static_cast<int>(Base::Count); ++B)
+		{
+			const auto &A = Before.Instances(static_cast<Base>(B)), &C = G.Instances(static_cast<Base>(B));
+			bool bSame = A.size() == C.size();
+			for (size_t K = 0; bSame && K < A.size(); K += 7) bSame = A[K].X == C[K].X && A[K].Y == C[K].Y && A[K].Z == C[K].Z && A[K].Yaw == C[K].Yaw;
+			Unlike += bSame ? 0 : 1;
+		}
+		Check(Moved == 0 && Unlike == 0, "the ground, its trees and its houses are as without the slabs", Fmt("%.0f tiles and %.0f kinds of thing differ", static_cast<double>(Moved), static_cast<double>(Unlike)));
+		// The eye at nine places: what it lays, and what is lost by it.
+		const bool bSown = LandScape::Pick(F) == LandScape::Look::Farmland && !F.Tried("farmgrass");
+		long Lost = 0, Kept = 0, Bundles = 0, BundlesNow = 0;
+		double Then = 0.0, Now = 0.0, WorstThen = 0.0, WorstNow = 0.0, MsThen = 0.0, MsNow = 0.0;
+		for (int K = 0; K < 9; ++K)
+		{
+			const double X = F.Width() * (0.2 + 0.3 * (K % 3)), Y = F.Depth() * (0.2 + 0.3 * (K / 3)), R = LandCarpet::Squares::EyeHalf, Far = LandGrass::LaidTo;
+			std::vector<Placed> A, C, All;
+			auto T0 = std::chrono::steady_clock::now();
+			Before.Clutter(X - R, Y - R, X + R, Y + R, A);
+			MsThen += Seconds(T0) * 1000.0;
+			// (what the game holds: whole squares, half of one past the reach on either side)
+			std::vector<Placed> Held;
+			Before.Clutter(X - R - 8.0, Y - R - 8.0, X + R + 8.0, Y + R + 8.0, Held);
+			T0 = std::chrono::steady_clock::now();
+			G.Clutter(X - R, Y - R, X + R, Y + R, C);
+			MsNow += Seconds(T0) * 1000.0;
+			G.Clutter(X - Far - 8.0, Y - Far - 8.0, X + Far + 8.0, Y + Far + 8.0, All);
+			std::set<std::tuple<int, float, float>> Have;
+			for (const Placed& P : C)
+			{
+				Have.insert({ static_cast<int>(P.Kind), P.X, P.Y });
+				BundlesNow += P.Kind == Base::Wheat ? 1 : 0;
+			}
+			for (const Placed& P : A)
+			{
+				if (P.Kind == Base::Wheat)
+				{
+					++Bundles;
+					continue;
+				}
+				// (farmland's meadows are sown anew with the slabs, turf between tufts: LandFarm's FieldGrass)
+				if (bSown && (G.BaseOf(P.Kind).bGrass || P.Kind == Base::Rosette)) continue;
+				++Kept;
+				Lost += Have.count({ static_cast<int>(P.Kind), P.X, P.Y }) == 0 ? 1 : 0;
+			}
+			auto Drawn = [X, Y, R, &Before](const LandField::Ground& Of, const std::vector<Placed>& Them) {
+				double Sum = 0.0;
+				for (const Placed& P : Them)
+				{
+					const BaseMesh& M = Of.BaseOf(P.Kind);
+					const double To = std::hypot(P.X - X, P.Y - Y);
+					if (To < M.FarFrom && (&Of == &Before || M.bGrass || (std::fabs(P.X - X) < R + 8.0 && std::fabs(P.Y - Y) < R + 8.0))) Sum += static_cast<double>(M.Near.Tris() + M.Cards.Tris());
+				}
+				return Sum;
+			};
+			const double DA = Drawn(Before, Held), DN = Drawn(G, All);
+			Then += DA;
+			Now += DN;
+			WorstThen = std::max(WorstThen, DA);
+			WorstNow = std::max(WorstNow, DN);
+		}
+		Check(Lost == 0, "nothing else that grew or lay on the ground is gone", Fmt("%.0f of %.0f lost", static_cast<double>(Lost), static_cast<double>(Kept)));
+		Check(Bundles == 0 || (BundlesNow * 100 > Bundles * 35 && BundlesNow * 100 < Bundles * 65), "a bundle of slabs stands for two of the corn's before it", Fmt("%.0f for %.0f", static_cast<double>(BundlesNow), static_cast<double>(Bundles)));
+		Check(WorstNow <= std::max(WorstThen * 1.05, 2.4e6), "the slabs are no more to draw than the clumps before them, laid half as far again (or than a full wheat field of them)",
+		      Fmt("%.2f million triangles at the most against %.2f; ", WorstNow / 1e6, WorstThen / 1e6) + Fmt("%.2f on average against %.2f; ", Now / 9e6, Then / 9e6) +
+		      Fmt("the old box's things found in %.2f ms against %.2f", MsNow / 9.0, MsThen / 9.0));
 	}
 
 	/**
@@ -1060,7 +1193,7 @@ int main(int Argc, char** Argv)
 		for (const LandField::Mesh* M : { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards }) bUvs = bUvs && M->Uvs.size() == 2 * M->Points();
 		if (!Bm.bBoughs && !(Bm.FarCards.Empty() && Bm.Crown.Empty() && Bm.CrownCards.Empty())) bUvs = false;
 		if (!bUvs) BadCards += std::string(" ") + BaseNames[B];
-		if (!Bm.Cards.Empty()) ++Carded;
+		if (!Bm.Cards.Empty() && !Bm.bGrass) ++Carded; // (the slabs of grass, on trial "thickgrass", have a picture of their own: CheckSlabs)
 	}
 	// LAND_FIELD_DIGEST=1: a digest of everything laid (the tiles' three meshes, the ring, every base's levels, every
 	// instance), so a change meant to leave the ground as it was can be shown to (the same digest before and after).
@@ -1096,6 +1229,7 @@ int main(int Argc, char** Argv)
 		std::printf("  digest: tiles %016llx, ring %016llx, bases %016llx, instances %016llx\n", static_cast<unsigned long long>(Tiles), static_cast<unsigned long long>(Ring),
 		            static_cast<unsigned long long>(Bases), static_cast<unsigned long long>(Things));
 	}
+	CheckSlabs(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{
@@ -1616,7 +1750,9 @@ int main(int Argc, char** Argv)
 		// with the day's figures; production, 22 November: no thread raises drawn counts until the gate passes. Normandy
 		// lays 14,635 clutter things in this square, 178,257 things standing and 1.24 million near triangles)
 		if (bRegion)
-			Check(Wide <= 15000 && G.Laid().Instances <= 180000 && G.Laid().NearTris <= 1250000, "a region's ground draws no more than Normandy's (clutter round the eye, things standing, near triangles)",
+			// (the trial "thickgrass": a clump is some 40 triangles where it was 100 to 300, and a third more of them close the
+			// meadow; what is drawn of them is weighed in CheckSlabs)
+			Check(Wide <= (F.ThickGrass() ? 21000u : 15000u) && G.Laid().Instances <= 180000 && G.Laid().NearTris <= 1250000, "a region's ground draws no more than Normandy's (clutter round the eye, things standing, near triangles)",
 			      Fmt("%.0f clutter things in 120 m, ", static_cast<double>(Wide)) + Fmt("%.0f standing, ", static_cast<double>(G.Laid().Instances)) + Fmt("%.0f near triangles", static_cast<double>(G.Laid().NearTris)));
 		std::vector<LandField::Placed> A, B;
 		G.Clutter(CX - 30.0, CY - 30.0, CX + 10.0, CY + 10.0, A);
@@ -2004,8 +2140,14 @@ int main(int Argc, char** Argv)
 			const bool bCompact = Run < 3;
 			const char* const Way = bCompact ? "kept packed" : "the old way, given-back places shrunk";
 			LandCarpet::Squares C;
+			// (the slabs of the trial "thickgrass" run further out, and stand nearer the lens: as LayThings)
+			const bool bSlabs = G.BaseOf(LandField::Base::Wheat).bGrass;
+			const double Half = bSlabs ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf;
+			C.EyeReach = Half;
 			C.bCompact = bCompact;
 			C.Reach.assign(Kinds, 1e9);
+			C.Close.assign(Kinds, 0);
+			for (int B = 0; bSlabs && B < Kinds; ++B) C.Close[static_cast<size_t>(B)] = G.BaseOf(static_cast<LandField::Base>(B)).bGrass ? 0 : 1;
 			std::vector<double> Cull(Kinds, 1e9);
 			for (int B = static_cast<int>(LandField::Base::Tuft); B < Kinds; ++B)
 			{
@@ -2031,7 +2173,7 @@ int main(int Argc, char** Argv)
 				return false;
 			};
 			// (the corn's bundles cleared within 3.5 m of the lens, where its stalks are drawn one by one: as LayThings)
-			constexpr double ClearCorn = 3.5;
+			const double ClearCorn = bSlabs ? 1.0 : 3.5;
 			C.Clear.assign(Kinds, 0.0);
 			C.Clear[static_cast<size_t>(LandField::Base::Wheat)] = ClearCorn;
 			C.CopyOf = [](const LandField::Placed& P) { return static_cast<int32_t>(P.Kind); };
@@ -2257,14 +2399,19 @@ int main(int Argc, char** Argv)
 							if (P.first) Have.push_back({ P.second.X, P.second.Y });
 					std::sort(Have.begin(), Have.end());
 					std::vector<LandField::Placed> Box;
-					G.Clutter(EX - 45.0, EY - 45.0, EX + 45.0, EY + 45.0, Box);
+					G.Clutter(EX - Half, EY - Half, EX + Half, EY + Half, Box);
 					if (std::hypot(LX - EX, LY - EY) >= 40.0)
 					{
 						std::vector<LandField::Placed> Round;
 						G.Clutter(LX - 25.0, LY - 25.0, LX + 25.0, LY + 25.0, Round);
 						for (const LandField::Placed& P : Round)
-							if (std::fabs(P.X - EX) > 45.0 || std::fabs(P.Y - EY) > 45.0) Box.push_back(P);
+							if (std::fabs(P.X - EX) > Half || std::fabs(P.Y - EY) > Half || C.Close[static_cast<size_t>(P.Kind)]) Box.push_back(P);
 					}
+					if (bSlabs) // (what does not melt stays in the old box, or in the look's own)
+						Box.erase(std::remove_if(Box.begin(), Box.end(), [&](const LandField::Placed& P) {
+							const bool bLookBox = std::hypot(LX - EX, LY - EY) >= 40.0 && std::fabs(P.X - LX) <= 25.0 && std::fabs(P.Y - LY) <= 25.0;
+							const double Old = LandCarpet::Squares::EyeHalf;
+							return C.Close[static_cast<size_t>(P.Kind)] && !bLookBox && (std::fabs(P.X - EX) > Old || std::fabs(P.Y - EY) > Old); }), Box.end());
 					long Drawn = 0;
 					for (const LandField::Placed& P : Box)
 					{
@@ -2327,7 +2474,8 @@ int main(int Argc, char** Argv)
 			std::printf("  corn's shadows (GS9): %.0f%% of the corn laid casts one (%ld of %ld over the settled frames)\n", CornLaid ? 100.0 * CornShadowed / CornLaid : 0.0, CornShadowed, CornLaid);
 			Check(CornNearPlain == 0 && CornFarShadowed == 0 && (CornLaid == 0 || CornShadowed > 0), "the corn casts its shadow within 25 m of the eye (less the 4 m sway) and none far past it",
 			      Fmt("%.0f near without, ", static_cast<double>(CornNearPlain)) + Fmt("%.0f far with", static_cast<double>(CornFarShadowed)));
-			Check(InClearing == 0 && (HighCorn > 0 || StalksWanted == 0), "no bundle of corn laid within 3.5 m of a low lens (its stalks drawn one by one there), each laid again as the lens leaves it or rises",
+			// (the slabs' clearing is a metre round the lens: a field's corner of corn may leave none to see come back)
+			Check(InClearing == 0 && (HighCorn > 0 || StalksWanted < (bSlabs ? 1000 : 1)), "no bundle of corn laid in the clearing round a low lens (its stalks drawn one by one there), each laid again as the lens leaves it or rises",
 			      Fmt("%.0f laid in the clearing; ", static_cast<double>(InClearing)) + Fmt("%.0f single-stalk clumps wanted near the lens; ", static_cast<double>(StalksWanted)) +
 			      Fmt("%.0f bundles back under a risen lens", static_cast<double>(HighCorn)) + Fmt(" in %.0f frames", static_cast<double>(HighFrames)));
 			if (Run == 3) continue; // (the old way's walk not timed)
@@ -2871,7 +3019,8 @@ int main(int Argc, char** Argv)
 			std::printf("  grazed pasture's tufts and docks: %.2f a 2 m square, spread over mean %.2f (%.0f squares)\n", Mean, Spread, Cells);
 			// (spread at random they read 1.19 here: b754375e, before the clumps)
 			// (under snow only what stands out of the drifts shows, so the clumps read looser: still clear of random's 1.19)
-			const double ClumpBar = G.SnowLying() > 0.0 ? 1.3 : 1.45;
+			// (and the trial "thickgrass" closes the meadow over a third more of its floor)
+			const double ClumpBar = G.SnowLying() > 0.0 ? 1.3 : F.ThickGrass() ? 1.38 : 1.45;
 			Check(Cells < 64.0 || Spread >= ClumpBar, "the pasture's tufts in clumps, not spread even", Fmt("spread over mean %.2f (at least %.2f)", Spread, ClumpBar));
 		}
 		Check(!F.bTown || (T.bChurch && T.Houses >= 10), "the village has its church and houses", Fmt("%.0f houses", T.Houses));

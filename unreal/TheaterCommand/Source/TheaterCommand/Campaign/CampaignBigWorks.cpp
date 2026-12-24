@@ -181,6 +181,27 @@ double ACampaignMapActor::OffBigWorks(int32 RegionId, const FVector2D& Spot) con
 	return Yard && Yard->bStands ? TheaterBigWorks::OffYard(Spot.X - Yard->Middle.X, Spot.Y - Yard->Middle.Y, Yard->HalfWide, Yard->HalfDeep) : 1.0e9;
 }
 
+bool ACampaignMapActor::BigWorksHideWord(int32 RegionId, const FVector2D& Spot, double HalfLong, double Tall, double Behind) const
+{
+	auto Hides = [&](int32 Id)
+	{
+		const FBigWorksYard* const Yard = BigWorksYards.Find(Id);
+		return Yard && Yard->bStands && TheaterBigWorks::HidesWord(Spot.X - Yard->Middle.X, Spot.Y - Yard->Middle.Y, Yard->HalfWide, Yard->HalfDeep, HalfLong, Tall, Behind);
+	};
+	if (Hides(RegionId))
+	{
+		return true;
+	}
+	for (const int32 Next : Data.Regions[RegionId].Neighbors)
+	{
+		if (Hides(Next))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool ACampaignMapActor::BigWorksInTown(int32 RegionId) const
 {
 	const FBigWorksYard* const Yard = BigWorksYards.Find(RegionId);
@@ -357,6 +378,10 @@ bool ACampaignMapActor::TendBigWorks()
 	if (bMoved)
 	{
 		ClearBigWorksTrees();
+	}
+	if (bMoved && MapWords.Num() > 0)
+	{
+		BuildWords(); // (the provinces' names lie clear of the yards)
 	}
 	StandBigWorks();
 	BigWorksShown = bWanted ? 1 : 0;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/AirFeed.h"
+#include "Battle/AirHudWords.h"
 #include "Battle/AirShow.h"
 
 #include <functional>
@@ -153,6 +154,9 @@ namespace AirDesk
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
 		std::vector<Tag> Tags;
 		std::vector<Dispatch> Dispatches;    // newest last
+		/** (Release 2, the plainer screen, the row flyClearHud) The same news gathered, several of a kind in one line
+		 * (AirHudWords::Feed). The older screen draws Dispatches. */
+		std::vector<AirHudWords::Told> Heard;
 		bool bOver = false;
 	};
 
@@ -300,6 +304,10 @@ namespace AirDesk
 		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
+		/** The ships under attack that are hit, and those of them lost, in the latest view the battle shown has reached
+		 * (none where the raid is not on ships). */
+		int ShipsHit() const { return HitNow; }
+		int ShipsSunk() const { return SunkNow; }
 		/**
 		 * (Release 1.5; the playtester's finding 2 on FLY IT YOURSELF, 23 November) The battle's end as its after card
 		 * books it. The view's stamp (over.winner) is the battle's own judgement, but the card is the campaign's: a raid
@@ -336,6 +344,9 @@ namespace AirDesk
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
 		std::map<int, AirFeed::Label> LabelsNow;
 		std::vector<Dispatch> Said;
+		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
+		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
+		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
 		std::map<int, bool> EngagedOnce;       // air:engage shown once for each escort group (UI director, 21:19Z)
 		std::vector<AirFeed::Frame> Ahead;     // views taken, not yet reached
 		// (release 2, a raid on troops) the column as the show has drawn it struck (Struck): its vehicles and guns

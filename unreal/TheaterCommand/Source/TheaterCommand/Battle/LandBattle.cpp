@@ -10,6 +10,7 @@
 #include "Battle/LandBench.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandFell.h"
+#include "Battle/LandGrass.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
 #include "Battle/LandCrewEye.h"
@@ -1032,6 +1033,8 @@ namespace LandParts
 	 * eye is under StalkEyeLow metres over the ground; again over StalkEyeHigh, the bundles back and the stalks hidden
 	 * (the stalks reach only 5.5 m from the lens: from higher, a clearing would be a bald ring in the corn). */
 	static constexpr double StalkClear = 3.5, StalkEyeLow = 2.5, StalkEyeHigh = 3.0;
+	/** The same with the corn as slabs (the trial "thickgrass"), whose pictures bear the lens as near as this. */
+	static constexpr double SlabClear = 1.0;
 
 	/** A body of a battle model (model axes, metres from its pivot: x forward, y right, z up, as Unreal's own) as the
 	 * engine takes it, its colours taken toward the burnt colour by Soot: Burnt, the model's one, or with the burnt coat
@@ -1155,6 +1158,20 @@ namespace LandParts
 		return Mesh;
 	}
 
+	/** Which of a soldier file's bones are its "head" and "chest", looked up by name once a battle and kept. */
+	static std::pair<int, int> SightBonesOf(FLandBattleState& S, const LandMen::Soldier* Sol)
+	{
+		for (const auto& Known : S.SightBones)
+		{
+			if (Known.first == Sol)
+			{
+				return Known.second;
+			}
+		}
+		S.SightBones.emplace_back(Sol, std::make_pair(Sol->BoneIndex("head"), Sol->BoneIndex("chest")));
+		return S.SightBones.back().second;
+	}
+
 	/** A man's head top and chest on the field now, from his skinned bones (the soldier file's "head" and "chest"). */
 	static bool ManPoints(FLandBattleState& S, int Man, LandPlay::Vec& OutHead, LandPlay::Vec& OutChest)
 	{
@@ -1167,22 +1184,7 @@ namespace LandParts
 		{
 			return false;
 		}
-		std::pair<int, int> Bones(-1, -1);
-		bool bKnown = false;
-		for (const auto& Known : S.SightBones)
-		{
-			if (Known.first == Sol)
-			{
-				Bones = Known.second;
-				bKnown = true;
-				break;
-			}
-		}
-		if (!bKnown)
-		{
-			Bones = std::make_pair(Sol->BoneIndex("head"), Sol->BoneIndex("chest"));
-			S.SightBones.emplace_back(Sol, Bones);
-		}
+		const std::pair<int, int> Bones = SightBonesOf(S, Sol);
 		const int Count = static_cast<int>(Sol->Bones.size());
 		if (Bones.first < 0 || Bones.first >= Count || Bones.second < 0 || Bones.second >= Count)
 		{
@@ -1206,20 +1208,19 @@ namespace LandParts
 		S.Sight.ClearMovers();
 		if (S.Men)
 		{
-			for (int Man = 0; Man < S.Men->Count(); ++Man)
+			const auto Placed = [&S](int Man, LandSight::Man& M)
 			{
 				if (!S.Men->Visible(Man) || static_cast<size_t>(Man) >= S.TrackOfMan.size() || S.Men->IsRider(Man))
 				{
-					continue;
+					return false;
 				}
 				double X = 0.0, Y = 0.0, Z = 0.0;
 				float Facing = 0.0f;
 				// (his height as last posed: no ground asked for each of two thousand men a frame)
 				if (!S.Men->PlaceAsPosed(Man, X, Y, Z, Facing))
 				{
-					continue;
+					return false;
 				}
-				LandSight::Man M;
 				M.Track = S.TrackOfMan[static_cast<size_t>(Man)];
 				LandPlay::Vec Head, Chest;
 				if (ManPoints(S, Man, Head, Chest))
@@ -1234,7 +1235,48 @@ namespace LandParts
 					M.Feet = LandPlay::Vec(X, Y, Z + 0.25);
 					M.Top = LandPlay::Vec(X, Y, Z + 1.75);
 				}
-				S.Sight.Add(M);
+				return true;
+			};
+			const int Count = S.Men->Count();
+			constexpr int Stretch = 64;
+			if (TheaterSpeed::NewsCores() && Count > 2 * Stretch)
+			{
+				// (over the cores, a stretch of the men each, which only reads them, and then on the camera's list in
+				// their own order, as below. Each soldier file's two bones looked up first: that list may not grow meanwhile)
+				for (int Man = 0; Man < Count; ++Man)
+				{
+					if (const LandMen::Soldier* Sol = S.Men->SoldierOf(Man))
+					{
+						SightBonesOf(S, Sol);
+					}
+				}
+				S.SightMen.assign(static_cast<size_t>(Count), std::make_pair(false, LandSight::Man()));
+				ParallelFor((Count + Stretch - 1) / Stretch, [&S, &Placed, Count](int32 K)
+				{
+					for (int Man = K * Stretch; Man < FMath::Min(Count, (K + 1) * Stretch); ++Man)
+					{
+						std::pair<bool, LandSight::Man>& Him = S.SightMen[static_cast<size_t>(Man)];
+						Him.first = Placed(Man, Him.second);
+					}
+				});
+				for (const std::pair<bool, LandSight::Man>& Him : S.SightMen)
+				{
+					if (Him.first)
+					{
+						S.Sight.Add(Him.second);
+					}
+				}
+			}
+			else
+			{
+				for (int Man = 0; Man < Count; ++Man)
+				{
+					LandSight::Man M;
+					if (Placed(Man, M))
+					{
+						S.Sight.Add(M);
+					}
+				}
 			}
 		}
 		if (S.Armour)
@@ -1499,6 +1541,40 @@ void ALandBattle::LoadInks()
 			}
 		}
 	}
+	// The grass and the corn as slabs of the field, each card a picture of a hundred blades (release 2, the trial
+	// "thickgrass": LandGrass; M_LandGrass, build_content.py). Without it the battle keeps the clumps before them (Open
+	// takes the word off the field), said once.
+	SlabInk = nullptr;
+	SlabCornInk = nullptr;
+	if (LandParts::OnTrial("thickgrass"))
+	{
+		if (UMaterialInterface* Slabs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandGrass.M_LandGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			const auto Slab = [this, Slabs]()
+			{
+				UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Slabs, this);
+				Made->SetScalarParameterValue(TEXT("NearFrom"), 0.7f);
+				Made->SetScalarParameterValue(TEXT("NearSpan"), 0.8f);
+				Made->SetScalarParameterValue(TEXT("MeltFrom"), static_cast<float>(LandGrass::MeltFrom));
+				Made->SetScalarParameterValue(TEXT("MeltSpread"), static_cast<float>(LandGrass::LaidTo - LandGrass::MeltOver - LandGrass::MeltFrom));
+				Made->SetScalarParameterValue(TEXT("MeltOver"), static_cast<float>(LandGrass::MeltOver));
+				return Made;
+			};
+			SlabInk = Slab();
+			SlabCornInk = Slab();
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the grass and the corn as slabs of the field (\"thickgrass\"), on M_LandGrass, to %.0f m, melting from %.0f"),
+				LandGrass::LaidTo, LandGrass::MeltFrom);
+		}
+		else
+		{
+			static bool bToldNoSlabs = false;
+			if (!bToldNoSlabs)
+			{
+				bToldNoSlabs = true;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandGrass is missing (run Tools/build_content.sh): the grass and the corn are drawn as before \"thickgrass\"."));
+			}
+		}
+	}
 	// The corn's stalks near a low lens (M_LandStalks, build_content.py; the art director's cut 4, fix 4): without it, the
 	// bundles to the lens, said once. Shown from NearFrom + NearSpan of depth past the lens, gone from FarTo along the
 	// ground, where the bundles (cleared within LandParts::StalkClear) take over.
@@ -1648,6 +1724,8 @@ void ALandBattle::LoadInks()
 			FBlow OfGround; OfGround.Sheen = 0.06f; OfGround.Ripe = 0.11f;
 			Blow(BladeInk, OfGrass);
 			Blow(GrainInk, OfGrain);
+			Blow(SlabInk, OfGrass);
+			Blow(SlabCornInk, OfGrain);
 			Blow(StalkInk, OfStalk);
 			Blow(BushInk, OfBush);
 			Blow(WoodInk, OfWood);
@@ -1876,6 +1954,8 @@ bool ALandBattle::Open()
 			Lay.bNoBoughs = !BoughInk;
 			// (and "fieldrows" without its surface: the fields' paint as before it)
 			Lay.bNoRows = !LandParts::RowedGround();
+			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
+			Lay.bNoGrass = !SlabInk;
 			if (!Lay.Trial.empty())
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: -TheaterLandTrial=%s: these looks on trial are ON"), *LandParts::Wide(Lay.Trial));
@@ -3468,8 +3548,15 @@ void ALandBattle::LayThings()
 	// stalks' materials, which hold the wind, are told not to move at all)
 	float SwayTo = 250.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandSwayTo="), SwayTo);
-	const auto Windblown = [this, SwayTo, U](UInstancedStaticMeshComponent* Copies, bool bSways, bool bClutterCopy)
+	const auto Windblown = [this, SwayTo, U](UInstancedStaticMeshComponent* Copies, bool bSways, bool bClutterCopy, bool bSlab)
 	{
+		// (a slab of the field sinks into it with distance by the same offset, LandGrass::Stands: never let go while it is
+		// drawn, wind or none)
+		if (bSlab)
+		{
+			Copies->ShadowCacheInvalidationBehavior = bWindOn ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			return;
+		}
 		if (!bSways)
 		{
 			return;
@@ -3673,7 +3760,7 @@ void ALandBattle::LayThings()
 			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
 			UMaterialInstanceDynamic* Blown = Wind.Paint;
 			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : ThingInk.Get();
-			UMaterialInterface* Leaves = Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
+			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
 			// (what the wind moves: its own paint, its leaves' cards, the stalks)
 			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
 			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further);
@@ -3696,7 +3783,7 @@ void ALandBattle::LayThings()
 			}
 			Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Copies->SetCanEverAffectNavigation(false);
-			Windblown(Copies, bSways, bClutter);
+			Windblown(Copies, bSways, bClutter, Shape.bGrass);
 			// (tc.Speed.KeepShade: to put one of these away no longer has the shadows of them all drawn again. Nothing but
 			// RaiseFelled changes them once they stand, and it wipes the one's own shadow, WipeShade)
 			if (bKnockDown && bKeepShade && !bClutter)
@@ -3736,7 +3823,7 @@ void ALandBattle::LayThings()
 					}
 					Shadowed->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 					Shadowed->SetCanEverAffectNavigation(false);
-					Windblown(Shadowed, bSways, true);
+					Windblown(Shadowed, bSways, true, Shape.bGrass);
 					Shadowed->SetCastShadow(true);
 					if (Shape.Far.Empty())
 					{
@@ -3807,7 +3894,7 @@ void ALandBattle::LayThings()
 				}
 				Own->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Own->SetCanEverAffectNavigation(false);
-				Windblown(Own, bSways, false);
+				Windblown(Own, bSways, false, Shape.bGrass);
 				Own->SetCastShadow(true);
 				if (Shape.Far.Empty())
 				{
@@ -3856,9 +3943,15 @@ void ALandBattle::LayThings()
 	// drawn; "-TheaterLandClutterShrunk" keeps the old way, given-back places shrunk to nothing where they stood)
 	Carpet->bCompact = !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandClutterShrunk"));
 	Carpet->Reach.assign(static_cast<size_t>(Kinds), 1e9);
+	// (the slabs of the trial "thickgrass" run further out before they melt into the field)
+	bSlabsLaid = G.BaseOf(LandField::Base::Wheat).bGrass;
+	// (the slabs' alone: a stone or a fern is laid as far out as it was)
+	Carpet->EyeReach = bSlabsLaid ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf;
+	Carpet->Close.assign(static_cast<size_t>(Kinds), 0);
 	for (int32 Kind = 0; Kind < Kinds; ++Kind)
 	{
 		Carpet->Reach[static_cast<size_t>(Kind)] = static_cast<double>(ClutterReach[Kind]);
+		Carpet->Close[static_cast<size_t>(Kind)] = bSlabsLaid && !G.BaseOf(static_cast<LandField::Base>(Kind)).bGrass ? 1 : 0;
 	}
 	Carpet->CopyOf = [this](const LandField::Placed& One) -> int32_t
 	{
@@ -3966,7 +4059,9 @@ void ALandBattle::LayClutter(const FVector2D& EyeAt, const FVector2D& LookAt, bo
 			const size_t Wheat = static_cast<size_t>(LandField::Base::Wheat);
 			if (Wheat < Carpet->Clear.size())
 			{
-				Carpet->Clear[Wheat] = bLow ? LandParts::StalkClear : 0.0;
+				// (the slabs stay among the stalks, faded before the lens by their own material: only what would stand
+				// across it is cleared)
+				Carpet->Clear[Wheat] = !bLow ? 0.0 : bSlabsLaid ? LandParts::SlabClear : LandParts::StalkClear;
 			}
 		}
 	}
@@ -8573,6 +8668,14 @@ void ALandBattle::Tick(float DeltaSeconds)
 	const bool bNight = S.NightNow.bNight;
 	const double Shown = bNight ? S.NightNow.Battle : S.Battle;
 
+	// (tc.Speed.NewsCores: the vehicles worked out from the rules' news and posed over the cores, a stretch of them each)
+	if (S.Armour)
+	{
+		S.Armour->SetRun(TheaterSpeed::NewsCores() ? LandKit::Battle::RunFn([](int Count, const std::function<void(int)>& Job)
+		{
+			ParallelFor(Count, [&Job](int32 K) { Job(K); }, EParallelForFlags::Unbalanced);
+		}) : LandKit::Battle::RunFn());
+	}
 	// The clock, against life: four times life until the armies are about to meet (the approach, as the first two cuts
 	// played it), then life; held while the after card is up. The battle's own clock runs Life times faster than life,
 	// so the fight is played at 1 / Life of it (Brian, 21 November: "the tanks should be moving", as tanks do).

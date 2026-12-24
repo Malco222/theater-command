@@ -225,6 +225,9 @@ namespace AirDesk
 		Called.clear();
 		LabelsNow.clear();
 		Said.clear();
+		Heard = AirHudWords::Feed();
+		HitNow = SunkNow = 0;
+		Turned = AirHudWords::Swing();
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
@@ -289,6 +292,19 @@ namespace AirDesk
 		// struck: Struck)
 		for (const auto& Pair : View.Head.Called) Called[Pair.first] = Pair.second;
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
+		if (!View.ShipRows.empty())
+		{
+			HitNow = SunkNow = 0;
+			for (const AirFeed::ShipRow& Row : View.ShipRows)
+			{
+				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
+				SunkNow += Row.bSunk ? 1 : 0;
+			}
+		}
+		{
+			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
+			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
+		}
 		if (bRaidClock) Raid.Read(View);
 	}
 
@@ -335,6 +351,7 @@ namespace AirDesk
 			EngagedOnce[Unit] = true;
 		}
 		if (What == "air:near" && Side == MyIndex) return; // (his own side's is the near line that stays, not a dispatch)
+		Heard.Say(What, Text, Side, Unit, Side == MyIndex); // (release 2, the plainer screen's own: gathered)
 		// (a line still on the screen is not said again: Oahu 02 showed one twice, word for word, on the Mac's release 2
 		// check; the screen lets a dispatch go 14 s after it is said)
 		for (const Dispatch& Was : Said)
@@ -490,6 +507,8 @@ namespace AirDesk
 
 		for (Dispatch& D : Said) D.Age += Real;
 		Out.Dispatches = Said;
+		Heard.Step(Real);
+		Out.Heard = Heard.Lines();
 	}
 
 	void Desk::SettleFrom(const AirFeed::After& After)
