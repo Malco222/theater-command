@@ -97,10 +97,10 @@ namespace KitFires
 		if (Film[0] > 1.5f)
 		{
 			const float Aside = Film[2] >= 0.0f ? S[0] : S[2], Under = 1.0f - S[1], Body = std::clamp((S[3] - Film[4]) / (0.3f + 0.6f * Film[4]), 0.0f, 1.0f);
-			const float Share = 1.0f - std::fabs(Film[2]) * (1.0f - Aside) - Film[3] * Under, Glow = Under * Under * Film[5];
+			const float Lump = std::max(S[0], S[2]), Share = std::pow(std::max(1.0f - std::fabs(Film[2]) * (1.0f - Aside) - Film[3] * Under, 0.0f), 1.4f), Glow = Under * Under * Lump * Lump * Film[5];
 			return Chip::float4(std::max(Ink[0] * Share + 0.55f * Glow, 0.0f), std::max(Ink[1] * Share + 0.15f * Glow, 0.0f), std::max(Ink[2] * Share + 0.022f * Glow, 0.0f), std::clamp(Paint[3] * Body * Body * (3.0f - 2.0f * Body), 0.0f, 1.0f));
 		}
-		constexpr float FlameGain = 1.5f;
+		constexpr float FlameGain = 3.0f;
 		return Chip::float4(Ink[0] * std::pow(std::max(S[0], 0.0f), 2.2f) * FlameGain, Ink[1] * std::pow(std::max(S[1], 0.0f), 2.2f) * FlameGain, Ink[2] * std::pow(std::max(S[2], 0.0f), 2.2f) * FlameGain, std::clamp(Paint[3] * S[3], 0.0f, 1.0f));
 	}
 
