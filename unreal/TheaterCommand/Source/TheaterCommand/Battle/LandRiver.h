@@ -111,4 +111,11 @@ namespace LandRiver
 		double ArmOff(const Arm& A, double X, double Y, double Far) const;
 		const Arm* Nearest(double X, double Y, double& Off, double& Far) const;
 	};
+
+	/** The ripples' picture, Side by Side points (a power of two), four bytes a point, that goes on past its own edges: R and
+	 * G the slope of slow water, east and north, B and A that of small quick ripples, 128 level, a quarter of the way to its end in the mean (RippleMean).
+	 * Waves of many lengths and ways laid over each other, none longer than a third of it, so that it repeats unseen. */
+	std::vector<uint8_t> Ripples(int Side);
+	/** The slopes' root mean square in it, for either pair. */
+	constexpr double RippleMean = 0.25;
 }

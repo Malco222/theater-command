@@ -11,6 +11,7 @@
 #include "Battle/LandCarpet.h"
 #include "Battle/LandFell.h"
 #include "Battle/LandDome.h"
+#include "Battle/LandRiver.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
@@ -234,6 +235,24 @@ namespace LandParts
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandFields is missing (run Tools/build_content.sh): the fields are drawn as before \"fieldrows\"."));
 		}
 		return Rowed;
+	}
+
+	/** The rivers' water (release 2, "riverwater": M_LandRiver, build_content.py); none with the word off, or without it, said
+	 * once. */
+	static UMaterialInterface* RiverPaint()
+	{
+		if (!OnTrial("riverwater"))
+		{
+			return nullptr;
+		}
+		UMaterialInterface* Water = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandRiver.M_LandRiver"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		static bool bToldNoRiver = false;
+		if (!Water && !bToldNoRiver)
+		{
+			bToldNoRiver = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandRiver is missing (run Tools/build_content.sh): the rivers are painted on the ground as before \"riverwater\"."));
+		}
+		return Water;
 	}
 
 	static double Seconds()
@@ -2005,6 +2024,8 @@ bool ALandBattle::Open()
 			Lay.bNoRows = !LandParts::RowedGround();
 			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
 			Lay.bNoGrass = !SlabInk;
+			// (and "riverwater" without its material: a river painted on the ground, as before it)
+			Lay.bNoRiver = !LandParts::RiverPaint();
 			// (and "trenches" in a recorded battle: its men were drawn before there were any, and would stand about beside them)
 			Lay.bNoTrenches = !Rec.bLive;
 			if (!Lay.Trial.empty())
@@ -3587,6 +3608,7 @@ void ALandBattle::LayThings()
 		case LB::Flowers:
 		case LB::Fern:
 		case LB::Sward:
+		case LB::Reed:
 			return { BladeInk.Get(), nullptr };
 		case LB::Birch:
 			return AsLively;
@@ -7414,6 +7436,10 @@ struct FLandSky
 	TWeakObjectPtr<UProceduralMeshComponent> Dome;
 	bool bDomeTurned = false;
 	double DomeFacing = 0.0, DomePace = 1.0;
+	// (its picture and its clouds' light, for the river that mirrors it: the sun's and the sky's, with the powers its paint
+	// takes of them in their alphas)
+	TWeakObjectPtr<UTexture2D> DomePicture;
+	FLinearColor DomeSun = FLinearColor::Black, DomeSky = FLinearColor::Black;
 	// The grade laid over the whole world while the battle stands, under the eye's own (KeepTheLook), and its check.
 	TWeakObjectPtr<APostProcessVolume> Grade;
 	bool bLookSaid = false, bTargetSaid = false;
@@ -7990,6 +8016,7 @@ void ALandBattle::HideTheTable()
 	}
 	LightTheBattle();
 	LaySky();
+	LayRiver();
 	UE_LOG(LogTheater, Display, TEXT("Land battle look: %s, cover %.2f (overcast %.2f), clouds from %.0f m; the sun %.0f degrees up; key %.2f, the sky's fill %.2f at %.0f K and the sky light %.2f, shaded open ground %.2f of sunlit in light before the grade; the haze from %.0f m, %.4f at the ground (%.0f m), falloff %.3f, at most %.2f; the sky %.2f bright (its own pixels %.2f, for the sun's height), air %.2f, dust %.2f, haze over it %.2f (%d skies)"),
 		Day.bDeck ? TEXT("a deck") : TEXT("cumulus"), Day.Cover, Day.Overcast, Day.Base, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0))),
 		Day.Key, Day.Fill, Day.FillKelvin, Day.SkyLight, Day.Shade, HazeStart, HazeDensity, GroundMean, HazeFalloff, HazeMost, SkyShine, Lift, SkyAir, SkyDust, HazeOver, Atmospheres.Num());
@@ -8287,6 +8314,109 @@ void ALandBattle::LaySky()
 		static_cast<int32>(Day.Clouds.Puffs.size()), Day.Clouds.Cover * 100.0, Day.bShapes ? TEXT("the sheet's shapes") : TEXT("soft discs"));
 }
 
+void ALandBattle::LayRiver()
+{
+	// A river with water in it (release 2, the trial "riverwater"): LandRiver's level sheet over the bed dug in the ground,
+	// painted by M_LandRiver, which mirrors the banks (two pictures of them, LandField's MapRiver), the day's sky and, where
+	// the film sky hangs, its clouds. Called once the day's lamps, haze and sky are known.
+	// "-TheaterLandRiver=mirror,ripples,slow,pace,zenith,shade" tries others: how much of the mirror is kept (1), how strong
+	// the small ripples (0.22) and the slow ones (0.10) are, how fast it runs (0.45 m a second), and the open sky overhead
+	// and the shaded banks in it (both times the day's own).
+	UMaterialInterface* Paint = LandParts::RiverPaint();
+	if (!Paint || !State->Field || !SkyDay.IsValid() || State->Field->WaterSheet().Empty())
+	{
+		return;
+	}
+	const double From = LandParts::Seconds();
+	const FLandSky& Day = *SkyDay;
+	const LandField::Mesh& Sheet = State->Field->WaterSheet();
+	const LandField::Ground::RiverMap Map = State->Field->MapRiver();
+	double Mirror = 1.0, Small = 0.22, Slow = 0.10, Pace = 0.45, Zenith = 1.0, Shaded = 1.0;
+	LandLook::Asked(TEXT("TheaterLandRiver="), { &Mirror, &Small, &Slow, &Pace, &Zenith, &Shaded });
+	auto Picture = [](const std::vector<uint8_t>& Px, int32 W, int32 H, bool bTile, const TCHAR* Name) -> UTexture2D*
+	{
+		TArray<FColor> Points;
+		Points.SetNumUninitialized(W * H);
+		for (int32 K = 0; K < Points.Num(); ++K)
+		{
+			const uint8_t* At = &Px[static_cast<size_t>(K) * 4];
+			Points[K] = FColor(At[0], At[1], At[2], At[3]);
+		}
+		return CampaignTextures::Create(W, H, Points, false, bTile, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), Name));
+	};
+	constexpr int32 RippleSide = 256;
+	UTexture2D* Ripples = Picture(LandRiver::Ripples(RippleSide), RippleSide, RippleSide, true, TEXT("LandRiverRipples"));
+	UTexture2D* Lies = Map.Lies.empty() ? nullptr : Picture(Map.Lies, Map.W, Map.H, false, TEXT("LandRiverLies"));
+	UTexture2D* Looks = Map.Looks.empty() ? nullptr : Picture(Map.Looks, Map.W, Map.H, false, TEXT("LandRiverLooks"));
+	if (!Ripples || !Lies || !Looks)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: the river's pictures (%d x %d) could not be made: its water mirrors only the sky"), Map.W, Map.H);
+	}
+	UMaterialInstanceDynamic* Ink = UMaterialInstanceDynamic::Create(Paint, this);
+	auto Four = [Ink](const TCHAR* Name, double A, double B, double C, double D)
+	{
+		Ink->SetVectorParameterValue(Name, FLinearColor(static_cast<float>(A), static_cast<float>(B), static_cast<float>(C), static_cast<float>(D)));
+	};
+	if (Ripples)
+	{
+		Ink->SetTextureParameterValue(TEXT("Ripples"), Ripples);
+	}
+	const bool bBanks = Lies && Looks;
+	if (bBanks)
+	{
+		Ink->SetTextureParameterValue(TEXT("Lies"), Lies);
+		Ink->SetTextureParameterValue(TEXT("Looks"), Looks);
+		Four(TEXT("Place"), Map.X0, Map.Y0, 1.0 / (Map.W * Map.Metre), 1.0 / (Map.H * Map.Metre));
+	}
+	else
+	{
+		Four(TEXT("Place"), 1e7, 1e7, 1.0, 1.0);
+	}
+	Four(TEXT("Wind"), Ripples ? FMath::Clamp(Small, 0.0, 2.0) : 0.0, Ripples ? FMath::Clamp(Slow, 0.0, 2.0) : 0.0, FMath::Clamp(Pace, 0.0, 5.0), 0.0);
+	// (the field's own axes: x east is the world's Y, y north its X)
+	Four(TEXT("Sun"), TowardSun.Y, TowardSun.X, TowardSun.Z, 0.6);
+	// (a lamp's light on a face, as the picture's: its strength over pi. The shade's is the fill's and the sky light's together,
+	// as HideTheTable shares it; what stands up sees four fifths of the sky)
+	const FLinearColor Warm = FLinearColor::MakeFromColorTemperature(5200.0f), Cool = FLinearColor::MakeFromColorTemperature(Day.FillKelvin);
+	const double SunOn = Day.Key / UE_DOUBLE_PI, SkyOn = FMath::Clamp(Shaded, 0.0, 4.0) * 0.8 * (Day.Fill * FMath::Sin(FMath::DegreesToRadians(60.0)) + 0.15 * Day.SkyLight) / UE_DOUBLE_PI;
+	Four(TEXT("Key"), SunOn * Warm.R, SunOn * Warm.G, SunOn * Warm.B, 0.0);
+	Four(TEXT("Shade"), SkyOn * Cool.R, SkyOn * Cool.G, SkyOn * Cool.B, 0.0);
+	// (the sky: the haze's colour at the skyline, and overhead that of the Mac's own pictures, deeper on a fair day)
+	const double Fair = 1.0 - FMath::Clamp(static_cast<double>(Day.Overcast), 0.0, 1.0), Up = FMath::Clamp(Zenith, 0.0, 4.0);
+	Four(TEXT("Low"), FallInk.R, FallInk.G, FallInk.B, 5.0);
+	Four(TEXT("High"), FallInk.R * Up * (0.85 - 0.15 * Fair), FallInk.G * Up * (0.87 - 0.12 * Fair), FallInk.B * Up * (0.90 - 0.06 * Fair), FMath::Clamp(Mirror, 0.0, 1.0));
+	UTexture2D* Clouds = Day.DomePicture.Get();
+	const double Turn = LandDome::TurnAt(State->Battle * FMath::Max(0.0, Day.DomePace), Day.bDomeTurned) / 360.0;
+	if (Clouds)
+	{
+		Ink->SetTextureParameterValue(TEXT("Dome"), Clouds);
+		Ink->SetVectorParameterValue(TEXT("CloudSun"), Day.DomeSun);
+		Ink->SetVectorParameterValue(TEXT("CloudSky"), Day.DomeSky);
+	}
+	Four(TEXT("Clouds"), Clouds ? 1.0 : 0.0, Turn, Day.bDomeTurned ? 1.0 : 0.0, 0.0);
+	// (ice along the banks where snow lies)
+	const double Snow = State->Field->SnowLying();
+	Four(TEXT("Mud"), 0.078, 0.066, 0.040, Snow > 0.0 ? FMath::Clamp(0.4 + Snow, 0.0, 1.0) : 0.0);
+	UStaticMesh* Shape = LandParts::GroundMesh(this, TEXT("LandRiver_Mesh"), Sheet, Ink, UnitsPerMetre);
+	if (!Shape)
+	{
+		return;
+	}
+	UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, TEXT("LandRiver"));
+	Mesh->SetupAttachment(Root);
+	Mesh->SetStaticMesh(Shape);
+	Mesh->SetMaterial(0, Ink);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetCastShadow(false);
+	Mesh->RegisterComponent();
+	GroundKept.Add(Shape);
+	GroundKept.Add(Mesh);
+	RiverInk = Ink;
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: the river's water (\"riverwater\"): %d triangles, its banks' pictures %d x %d, %.1f m a point, %s%s, in %.0f ms"), static_cast<int32>(Sheet.Tris()),
+		Map.W, Map.H, Map.Metre, Clouds ? TEXT("the film sky's clouds in it") : TEXT("the open sky in it"), Snow > 0.0 ? TEXT(", ice along its banks") : TEXT(""), (LandParts::Seconds() - From) * 1000.0);
+}
+
 bool ALandBattle::LayFilmSky()
 {
 	// The film sky (release 2, the trial word "filmsky"; Battle/LandDome): the day's clouds as a picture worked out off
@@ -8359,6 +8489,11 @@ bool ALandBattle::LayFilmSky()
 	Mesh->CreateMeshSection(0, Points, Triangles, Normals, Places, Colours, TArray<FProcMeshTangent>(), false);
 	Mesh->SetMaterial(0, DomeInk);
 	Day.Dome = Mesh;
+	Day.DomePicture = Picture;
+	Day.DomeSun = Ink(Lit.Sun, FMath::Clamp(SunTimes, 0.0, 10.0));
+	Day.DomeSun.A = static_cast<float>(FMath::Clamp(Depth, 0.2, 5.0));
+	Day.DomeSky = Ink(Lit.Sky, FMath::Clamp(SkyTimes, 0.0, 10.0));
+	Day.DomeSky.A = static_cast<float>(FMath::Clamp(Haze, 0.0, 5.0));
 	Day.DomeFacing = FMath::RadiansToDegrees(FMath::Atan2(TowardSun.Y, TowardSun.X));
 	UE_LOG(LogTheater, Display, TEXT("Land battle look: the film sky, %s%s, the sun %.0f degrees up, cover %.2f; %d triangles; light %.2f, shade %.2f, haze %.2f, depth %.2f."), *Name,
 		Day.bDomeTurned ? TEXT(" the other way round") : TEXT(""), SunUp, Day.Cover, Triangles.Num() / 3, Lit.Sun[0] * SunTimes, Lit.Sky[0] * SkyTimes, Haze, Depth);
@@ -8400,6 +8535,10 @@ void ALandBattle::DrawSky()
 		// (the film sky goes with the eye, as far off as the sky is, and turns a little with the wind)
 		const double Turn = LandDome::TurnAt(State->Battle * FMath::Max(0.0, Day.DomePace), Day.bDomeTurned);
 		Dome->SetWorldLocationAndRotation(Eye->GetActorLocation(), FRotator(0.0, Day.DomeFacing + Turn, 0.0));
+		if (RiverInk && Day.DomePicture.IsValid())
+		{
+			RiverInk->SetVectorParameterValue(TEXT("Clouds"), FLinearColor(1.0f, static_cast<float>(Turn / 360.0), Day.bDomeTurned ? 1.0f : 0.0f, 0.0f));
+		}
 		return;
 	}
 	if (Day.Chip.IsValid())

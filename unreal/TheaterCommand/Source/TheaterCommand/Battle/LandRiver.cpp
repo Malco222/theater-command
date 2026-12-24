@@ -791,4 +791,57 @@ namespace LandRiver
 		At.H = std::max(2, static_cast<int>(std::ceil((Y1 - At.Y0) / Metre)));
 		return At;
 	}
+
+	std::vector<uint8_t> Ripples(int Side)
+	{
+		const size_t N = static_cast<size_t>(Side) * static_cast<size_t>(Side);
+		std::vector<uint8_t> Out(N * 4, 128);
+		// (a whole number of each wave lies along either edge, so a table of one turn of the sine serves them all)
+		std::vector<float> Turn(static_cast<size_t>(Side));
+		for (int K = 0; K < Side; ++K) Turn[static_cast<size_t>(K)] = static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * K / Side));
+		uint32_t Dice = 0x51D7348Bu;
+		auto Roll = [&Dice]() {
+			Dice ^= Dice << 13;
+			Dice ^= Dice >> 17;
+			Dice ^= Dice << 5;
+			return static_cast<double>(Dice & 0xFFFFFFu) / 16777216.0;
+		};
+		for (int Set = 0; Set < 2; ++Set)
+		{
+			const int Waves = Set == 0 ? 40 : 64;
+			const double Short = Set == 0 ? 3.0 : 7.0, Long = Set == 0 ? 15.0 : 44.0;
+			std::vector<float> East(N, 0.0f), North(N, 0.0f);
+			for (int W = 0; W < Waves; ++W)
+			{
+				const double Often = Short * std::pow(Long / Short, (W + Roll()) / Waves), Way = 6.283185307179586 * Roll();
+				const int Kx = static_cast<int>(std::lround(Often * std::cos(Way))), Ky = static_cast<int>(std::lround(Often * std::sin(Way)));
+				const double Real = std::hypot(Kx, Ky);
+				if (Real < 1.0) continue;
+				// (each length's slopes a little weaker than the one before it)
+				const double Strong = std::pow(Real / Short, -0.35);
+				const float Ex = static_cast<float>(Strong * Kx / Real), Ny = static_cast<float>(Strong * Ky / Real);
+				const int From = static_cast<int>(Roll() * Side);
+				size_t K = 0;
+				for (int J = 0; J < Side; ++J)
+				{
+					unsigned At = static_cast<unsigned>(From + Ky * J);
+					for (int I = 0; I < Side; ++I, ++K, At += static_cast<unsigned>(Kx))
+					{
+						const float S = Turn[At & static_cast<unsigned>(Side - 1)];
+						East[K] += Ex * S;
+						North[K] += Ny * S;
+					}
+				}
+			}
+			double Sum = 0.0;
+			for (size_t K = 0; K < N; ++K) Sum += static_cast<double>(East[K]) * East[K] + static_cast<double>(North[K]) * North[K];
+			const double Up = RippleMean / std::sqrt(Sum / (2.0 * static_cast<double>(N)));
+			for (size_t K = 0; K < N; ++K)
+			{
+				Out[K * 4 + static_cast<size_t>(Set) * 2] = static_cast<uint8_t>(std::clamp(std::lround(128.0 + 127.0 * Up * East[K]), 1l, 255l));
+				Out[K * 4 + static_cast<size_t>(Set) * 2 + 1] = static_cast<uint8_t>(std::clamp(std::lround(128.0 + 127.0 * Up * North[K]), 1l, 255l));
+			}
+		}
+		return Out;
+	}
 }

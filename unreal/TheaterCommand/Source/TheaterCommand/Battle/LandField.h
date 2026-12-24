@@ -400,6 +400,8 @@ namespace LandField
 		         // only within a few metres of the lens (the art director's cut 4, fix 4), the Wheat there cleared
 		Rosette, // clutter: a broad-leaved dock and a plantain or two lying close to the ground, in the open grass (the
 		         // bracken keeps to the banks: the art director's cut 5 note)
+		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
+		         // "riverwater"; no mesh on a field without its water)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,

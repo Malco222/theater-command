@@ -226,6 +226,9 @@ private:
 	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> FieldRowsMap;
+	/** The river's water (release 2, "riverwater": LayRiver): the film sky's clouds are turned in it as they turn. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> RiverInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
@@ -1292,6 +1295,8 @@ private:
 	void LaySky();
 	/** The film sky in place of its puffs (the trial "filmsky"); false when it cannot be hung. */
 	bool LayFilmSky();
+	/** The river's water (the trial "riverwater"), once the day's lamps and sky are known. */
+	void LayRiver();
 	void DrawSky();
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */
