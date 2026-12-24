@@ -1,0 +1,19 @@
+{
+  "_about": {
+    "what": "Cities are not stormed from the sea (release 2, src/campaign/cityshore.ts; built 24 December 2026, OFF until the owner answers). One rule behind one switch (the flag 'cityshore', acts 'cityshorerule:on' and 'cityshorerule:off', ship list row 'cityshore'). Found by playing Japan through a whole Pacific war by hand that day: in the month war was declared, XI Corps and the 48th Division landed straight into Manila, which two divisions held, at 2.9 to 1, and the Philippines were over in one press, sixteen months ahead of the goal's date. A landing in the month a war opens fights at its full strength and is met by nobody at sea, so a held city, the hardest ground there is, was the easiest prize on the map.",
+    "rule": "No force lands from the sea in a city (a province whose ground is 'urban') while enemy troops stand in it, where the city has ground beside it to come by: a land neighbour held by the force's own side or by an enemy of its own. The force lands on a shore beside the city and marches in, as armies did: the beaches of Salerno for Naples, Lingayen for Manila, the coast of Malaya for Singapore. An empty city is walked into from its quay as before. A city alone on its rock (Malta), or with only a neutral's ground round it, is stormed from the sea as before, there being no other way in. Airborne troops drop as before. It binds the player and every computer staff alike, and reads who stands where on the map, never a date.",
+    "staff": "A computer staff's own choice of shore passes the same test (navy.ts whyNotLand), so it picks another. A landing its plan names for a city that is shut goes to the plan's other shores first, then to the shore beside the city that the fewest enemy divisions hold (ai.ts landings).",
+    "where": "Free play on the whole-world map at the dial's stops in 'stops', as 'Follow the first wave ashore' reads. With the switch off nothing here is read or written, and a save has no new key."
+  },
+  "stops": [3, 4, 5],
+  "_names": "The most shores beside a city that the refusal names.",
+  "names": 3,
+  "says": {
+    "on": "Cities are not stormed from the sea is on. On the whole-world map, no force lands from its ships in a city that enemy troops hold: it lands on a shore beside the city and marches in. An empty city can still be taken from the quay, an island city with no ground beside it is stormed as before, and airborne troops drop as before. It binds the computer's countries too.",
+    "off": "Cities are not stormed from the sea is off. A force with the ships can land straight into any city on a coast, held or not.",
+    "shut": "{Holder} troops hold the city of {place}, and no force storms a held city straight from its ships. {how}",
+    "beside": "Land on a shore beside it, at {near}, and march in.",
+    "march": "March in from {near}.",
+    "round": "Come at it by land."
+  }
+}

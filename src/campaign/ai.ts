@@ -26,6 +26,7 @@ import { byHand } from './depth';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
+import { planShores } from './cityshore';
 import { cratesLeft, cratesSailed } from './cratedair';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
@@ -2020,7 +2021,9 @@ function landings(g: Game, nat: string, ph: PlanPhase, within?: Set<number>): vo
       const lead = goesWith(g, x);
       return lead && lead !== x && force.includes(lead) ? lead.reg === to.id && shipMove(g, x, to, true) : shipMove(g, x, to);
     };
-    for (const name of L.to) {
+    // (Release 2, cityshore.ts: where a shore of the plan is a city shut to landings from the sea, the shores beside it
+    // follow the plan's own, the least held first. The plan's list alone with that switch off.)
+    for (const name of planShores(g, nat, L.to)) {
       const to = g.byName[name];
       if (!to) continue;
       let ok = false;

@@ -182,6 +182,7 @@ import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/camp
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
+import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
@@ -1385,6 +1386,8 @@ function drawView(step = false) {
     cratedAir: cratedSet(s),
     // (Release 2, secondwave.ts) Whether a coast just taken from the sea takes more troops for some months without a port (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     secondWave: waveSet(s),
+    // (Release 2, cityshore.ts) Whether a city that enemy troops hold is shut to landings from the sea, where there is ground beside it to come by (the switch as set: it reads on the whole-world chart, at the stops its table names).
+    cityShore: cityShoreSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
     armclock: armclockSet(s),
     // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
@@ -12736,6 +12739,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = waveSays(waveSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'cityshorerule') {
+    // (Release 2, cityshore.ts) Cities are not stormed from the sea, switched in any month. Off until the owner answers.
+    setCityShore(s, part[1] === 'on');
+    ok = true;
+    note = cityShoreSays(cityShoreSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'rivalrule') {
     // (Release 2, noscript.ts rivalOn and sandclaims.ts) A rival's demand, switched in any month: it is read on a campaign's
     // first day and at each month's look for the player's neighbour in its first year. Built switched off.
@@ -15340,6 +15350,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // 2026. Their ship list rows ship ON since the owner's pick "Add both rules" of that day.)
   cratedairrule: (s) => setCrated(s, true),
   secondwaverule: (s) => setWave(s, true),
+  // (Release 2, cityshore.ts: Cities are not stormed from the sea, 24 December 2026. Its ship list row ships OFF until
+  // the owner answers, so this is reached only when that row is turned on or a run asks by name.)
+  cityshorerule: (s) => setCityShore(s, true),
   // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Its ship list row ships ON since the owner's
   // pick "Let Japan demand land" of that day, for the update after 26 December's.)
   rivalrule: (s) => setRival(s, true),

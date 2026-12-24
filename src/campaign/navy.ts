@@ -61,6 +61,7 @@ import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, g
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
+import { cityShutLine } from './cityshore';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -1620,6 +1621,9 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (allied(g, nat, to.ctrl) || cs.some((c) => !atWar(g, c.nat, to.ctrl))) return `${to.name} is not enemy ground.`;
   // (Nor on ground the enemy's troops stand on by agreement with an owner any country of the force is at peace with: far.ts.)
   for (const c of cs) if (stationBars(g, c.nat, to)) return whyStationBars(g, c.nat, to);
+  // (Release 2, cityshore.ts: nor from the sea in a city enemy troops hold, where there is ground beside it to come by. Null with that switch off.)
+  const city = cityShutLine(g, nat, to);
+  if (city) return city;
   // (Release 2, postroom.ts, behind its switch: guard posts of the force are not among the five. Off: cs.length.)
   if (placesTaken(g, cs) > STACK) return `No more than ${STACK} corps can go ashore in one place.`;
   // (A row that goes with a corps of the force sails in that corps' lift: rider b604 to ruling 234, stations.ts.)
