@@ -275,6 +275,10 @@ UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandSteel is missing (run Tools/build_content.sh): far tanks, guns and lorries are drawn on the steel's own ink, and a far wreck shows her paint unburnt."));
 		}
+		else
+		{
+			Keep->AddUnique(SootParent.Get()); // (looked for once a battle, and kinds that come later are inked on it too)
+		}
 	}
 	UMaterialInterface* Sooty = SootParent.Get();
 	// (release 2, the whole picture's worn paint, tc.Look.Worn: while the battle wears its paint the far pieces are inked

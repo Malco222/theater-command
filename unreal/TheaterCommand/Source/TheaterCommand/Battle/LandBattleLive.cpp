@@ -578,6 +578,7 @@ void ALandBattle::PumpLive()
 			LandFell::Phase("live: the dressed men grown");
 			if (!Cloth->Grow(*S.Men, G.bReset))
 			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): the dressed men could not be made at %.1f s: all %d men are drawn undressed, as before"), G.T, S.Men->Count());
 				S.Men->SetCloth(false);
 				Cloth->OutAll();
 			}

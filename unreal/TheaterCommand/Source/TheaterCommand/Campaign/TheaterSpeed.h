@@ -143,6 +143,14 @@ class APlayerController;
  *                         2026), most of the late frames there that are the game thread's; and it is part of the seconds a
  *                         battle takes to open. Read as each mesh is made. The same points, triangles, colours and
  *                         settings, so the same picture, on half the memory a point. STILL FOR MEASURING.
+ *   tc.Speed.LeanPuffs    0 (default). 1: the points of a battle's smoke, fire, dust and tracers (land, sea and air) are
+ *                         written once, by the worker that draws them, in the form the graphics chip holds them, and sent
+ *                         as two blocks only as long as there are puffs (Effects/TheaterPuffMesh.h). Before, each went
+ *                         through Unreal's procedural mesh: some 150 bytes a point, 16 of them new, copied twice by the
+ *                         game thread and turned over one by one by the drawing thread. At Normandy's thickest that is
+ *                         most of the 7 to 8 ms a frame the kit takes of the game thread on a warm Mac (24 December
+ *                         2026). Read each frame, so it may be turned while a battle stands. The same points, colours,
+ *                         order and bounds, so the same picture. STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -529,6 +537,7 @@ namespace TheaterSpeed
 	bool StandOne();
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
+	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
