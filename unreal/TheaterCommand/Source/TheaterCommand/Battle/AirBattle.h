@@ -1577,7 +1577,7 @@ private:
 	 * opens; each bomb that lands; each frame, the fires whose moment has come; and the last look back at them, watched
 	 * each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
 	void CityRead();
-	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& Ground);
+	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
