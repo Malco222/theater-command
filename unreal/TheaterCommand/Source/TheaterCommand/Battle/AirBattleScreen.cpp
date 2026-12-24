@@ -1803,7 +1803,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	const AirDesk::RaidClock::Part Now = S.Desk.Countdown().Now();
 	const bool bToFall = Now == AirDesk::RaidClock::Part::ToTarget || Now == AirDesk::RaidClock::Part::OnRun;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), -1);
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), -1, S.Desk.StillFalling());
 	const FSlateFontInfo GoalFace = Typed(11.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Wide(Goal.Line()), Word = Wide(Stands.Word);
 	FString Why = Wide(Stands.Why);

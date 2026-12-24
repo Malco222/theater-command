@@ -88,7 +88,7 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -127,6 +127,7 @@ namespace AirHudWords
 			Add("The bombs count as " + std::to_string(Worth) + " aircraft");
 		}
 		else if (bToFall) Add("The bombs are still to fall");
+		else if (bFalling) Add(Board.PlaceKind == "harbour" || Board.PlaceKind == "fleet" ? "The attack on the ships is going in" : "The bombs are falling");
 		return Out;
 	}
 

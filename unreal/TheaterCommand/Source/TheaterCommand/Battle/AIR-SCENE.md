@@ -4407,3 +4407,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
    begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
    white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.
+155. **The words wait for the bombs** (release 2, 24 December 2026; a mend of item 148's row flyShipStruck, ON; no row of its own).
+   What was wrong: at Midway the line at the top said "sunk: 3" and gave the staff's odds for a won battle while the torpedoes were still in
+   the water (the Mac's film of 24 December). The battle counts all that a raid's bombs will do in the moment they are let go, and the
+   screen told it 58 to 65 real seconds before the picture did: a film with its ending read out first.
+   - **What has landed** (`AirShow::Show::Landed`, told to `AirDesk::Desk` each frame): the share of the raid's bombs that are down, with
+     about a stick still to come for each bomber on her run with her doors open; which ships have been seen struck, and which seen to sink.
+   - **What the words do with it**: ships hit and sunk are counted as they are seen; what the bombs count for, who is ahead, and the staff's
+     chance go up with them, on a town with the bombs that land. Until then the line says "The attack on the ships is going in", or "The
+     bombs are falling" over a town. A railway cut or a works wrecked is told once half the bombs are down, and its smoke rises then.
+   - **What stays the battle's own**: the odds in the question "Hand the raid to the staff?", since the player decides by them; and at
+     the battle's end every number is the battle's, whatever has been drawn.
+   Off: flyShipStruck off, or -TheaterAirNoShipStruck: every word as before, to the byte.
+   Tests: air_ship_struck_test ("the words wait for the bombs", on Midway, Oahu, Bremen and the fleets), Tools/air_screen/hud_words.sh.
+   Look for: at Midway the line at the top counts a carrier only as she is hit in the picture, one after another. Wrong: "sunk" before a hit is
+   seen, a count that stands still after the last carrier is hit, or numbers on the closing screen other than the battle's report.

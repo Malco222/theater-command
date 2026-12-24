@@ -76,6 +76,13 @@ int main(int Count, char** Words)
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
+		// (what the bombs did still to be seen: said so, and no more)
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, true);
+		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, true);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, sunk: 1", "the first of them down");
+		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1, true);
+		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 0, "German", false, 0, 0, 1);
 		Check(At.Word == "YOU LOST" && At.Way == -1, "the raid lost");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 1, "American", false, 0, 0, 1);
