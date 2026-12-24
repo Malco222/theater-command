@@ -19,7 +19,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
-type Told = { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[] };
+type Told = { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[]; order: string[] };
 const WAS = { ...COASTHELD };
 
 afterEach(() => { coastHeldWatch.tell = null; Object.assign(COASTHELD, WAS); });
@@ -266,6 +266,34 @@ describe('The conquered coast is watched: how many, and where', () => {
     expect(sized(g).told!.names).not.toContain(spare.name);
     COASTHELD.stay = 99;
     expect(sized(g).told!.names[0]).toBe(spare.name);
+  });
+
+  it('with the far harbours first, those furthest by land from its own soil and nearest his ports are manned first', () => {
+    COASTHELD.share = 1; COASTHELD.lift = 50;
+    const g = conquered(true);
+    const old = sized(g).told!.order;
+    COASTHELD.far = 1;
+    const t = sized(g).told!;
+    expect([...t.order].sort()).toEqual([...old].sort());
+    expect(t.order).not.toEqual(old);
+    // Provinces from German soil over the ground joined to Berlin, and seas from Britain's nearest port.
+    const soil = new Map<number, number>();
+    const q = g.regions.filter((r) => r.owner === 'GER' && r.ctrl === 'GER' && !r.overseas).map((r) => r.id);
+    for (const id of q) soil.set(id, 0);
+    for (let i = 0; i < q.length; i++) for (const j of g.regions[q[i]].nb) if (!soil.has(j) && g.regions[j].ctrl === 'GER') { soil.set(j, soil.get(q[i])! + 1); q.push(j); }
+    const sea = new Map<number, number>();
+    const w: number[] = [];
+    for (const r of g.regions) if (r.port && r.ctrl === 'UK') for (const z of r.seas) if (!sea.has(z)) { sea.set(z, 1); w.push(z); }
+    for (let i = 0; i < w.length; i++) for (const j of g.seas[w[i]].adj) if (!sea.has(j)) { sea.set(j, sea.get(w[i])! + 1); w.push(j); }
+    const need = (name: string): number => soil.get(g.byName[name].id)! / Math.min(...g.byName[name].seas.map((z) => sea.get(z) ?? 99));
+    for (let i = 1; i < t.order.length; i++) expect(need(t.order[i - 1]), `${t.order[i - 1]} before ${t.order[i]}`).toBeGreaterThanOrEqual(need(t.order[i]));
+    // The far end of the conquest before the harbours beside the homeland.
+    expect(t.order.indexOf('Cotentin')).toBeLessThan(t.order.indexOf('Calais'));
+    expect(t.order.indexOf('Brittany')).toBeLessThan(t.order.indexOf('Antwerp'));
+    expect(t.order.indexOf('Calais')).toBeLessThan(t.order.indexOf('Holland'));
+    // And with few corps to post they stand there, not opposite his fullest ports.
+    COASTHELD.share = 0; COASTHELD.least = 2;
+    expect(sized(g).told!.names).toEqual(t.order.slice(0, 2));
   });
 
   it('a campaign on the far side of the country does not stop the watch', () => {

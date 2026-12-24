@@ -32,7 +32,7 @@
 import data from '../../data/campaign/coastheld.json';
 import type { Game } from './types';
 
-export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number; front: number; keep: number; stay: number };
+export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number; front: number; keep: number; stay: number; far: number };
 
 /** The rule is in play in this campaign. */
 export const coastHeldOn = (g: Game): boolean => g.flags.open === 1 && g.flags.coastheld === 1;
@@ -50,7 +50,7 @@ export function setCoastHeld(g: Game, on: boolean): boolean {
 }
 
 /** For measuring (the tests, whole-war tools): told each time a staff sizes its watch on a taken coast. Null in play. */
-export const coastHeldWatch: { tell: ((e: { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[] }) => void) | null } = { tell: null };
+export const coastHeldWatch: { tell: ((e: { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[]; order: string[] }) => void) | null } = { tell: null };
 
 /** The line the Options screen shows when the switch is thrown. */
 export function coastHeldHelp(g: Game): string {

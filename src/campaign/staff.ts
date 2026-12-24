@@ -3197,7 +3197,16 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
       if (d[q[i]] >= COASTHELD.front) continue;
       for (const j of g.regions[q[i]].nb) { const c = g.regions[j].ctrl; if (d[j] < 0 && (c === nat || allied(g, nat, c) || atWar(g, nat, c))) { d[j] = d[q[i]] + 1; q.push(j); } }
     }
-    takenWatch(g, nat, taken.filter((r) => d[r.id] < 0 && r.seas.some((z) => near[z] > 0)), near, foes, eye, field, out);
+    // (How far each taken harbour lies by land from the staff's own soil, over the ground joined to its capital: the
+    // harbours its reserves would reach last are the ones a watch is for. Read only where COASTHELD.far asks.)
+    const far = new Int16Array(g.regions.length);
+    if (COASTHELD.far > 0) {
+      const s = new Int16Array(g.regions.length).fill(-1), w: number[] = [];
+      for (const id of home.list) if (g.regions[id].owner === nat) { s[id] = 0; w.push(id); }
+      for (let i = 0; i < w.length; i++) for (const j of g.regions[w[i]].nb) if (s[j] < 0 && home.on[j]) { s[j] = s[w[i]] + 1; w.push(j); }
+      for (const r of taken) far[r.id] = Math.max(0, s[r.id]);
+    }
+    takenWatch(g, nat, taken.filter((r) => d[r.id] < 0 && r.seas.some((z) => near[z] > 0)), near, far, foes, eye, field, out);
   }
   return out;
 }
@@ -3208,7 +3217,7 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
  * kept against. Sized by what he could put ashore in a month, as the staff reckons it through its own eye (the true
  * map with no fog on it), and by the corps it sees in his ports across the water; written into `out`.
  */
-function takenWatch(g: Game, nat: string, shore: Region[], near: Int16Array, foes: string[], eye: ReturnType<typeof staffEye>, field: number, out: Record<string, number>): void {
+function takenWatch(g: Game, nat: string, shore: Region[], near: Int16Array, far: Int16Array, foes: string[], eye: ReturnType<typeof staffEye>, field: number, out: Record<string, number>): void {
   const T = COASTHELD;
   if (!shore.length || !foes.length) return;
   let lift = 0, reckoned = 0, seen = 0;
@@ -3254,11 +3263,17 @@ function takenWatch(g: Game, nat: string, shore: Region[], near: Int16Array, foe
   // already stands counts as facing `stay` corps more: the watch moves when the threat has plainly moved, not for one.
   const manned = (r: Region): boolean => r.units.some((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && u.divs >= 2);
   const faces = (r: Region): number => Math.round(Math.max(0, ...r.seas.map((z) => mass[z]))) + (T.stay > 0 && manned(r) ? T.stay : 0);
-  const order = [...shore].sort((a, b) => faces(b) - faces(a) || Math.min(...a.seas.map((z) => near[z] || 99)) - Math.min(...b.seas.map((z) => near[z] || 99)) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
+  // (COASTHELD.far: before all that, the harbours the staff's own reserves would reach last and his ships first: how
+  // many provinces the harbour lies from the staff's own soil for each sea it lies from his nearest port. A landing
+  // near home is thrown out by the reserves, watch or no watch; one at the far end of the conquest has months to
+  // grow. The campaign playtest of 24 December 2026: three corps at the far harbours did the work of seven.)
+  const seaTo = (r: Region): number => Math.min(...r.seas.map((z) => near[z] || 99));
+  const need = (r: Region): number => (T.far > 0 ? far[r.id] / seaTo(r) : 0);
+  const order = [...shore].sort((a, b) => need(b) - need(a) || faces(b) - faces(a) || seaTo(a) - seaTo(b) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
   const names: string[] = [];
   let left = want;
   for (let k = 1; k <= T.each && left > 0; k++) for (const r of order) { if (left <= 0) break; out[r.name] = k; left--; if (k === 1) names.push(r.name); }
-  coastHeldWatch.tell?.({ turn: g.turn, nat, harbours: shore.length, lift, reckoned, seen, want, cap, names });
+  coastHeldWatch.tell?.({ turn: g.turn, nat, harbours: shore.length, lift, reckoned, seen, want, cap, names, order: order.map((r) => r.name) });
 }
 
 /**
