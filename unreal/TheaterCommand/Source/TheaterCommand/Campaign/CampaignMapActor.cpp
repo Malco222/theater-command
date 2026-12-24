@@ -17906,7 +17906,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		int32 First, Last;
 	};
 	const int32 MostBillows = 3200;
-	const FVector Downwind = Wind.GetSafeNormal();
+	const FVector BillowDrift = Wind.GetSafeNormal();
 	TArray<FBillow> Billows;
 	TArray<FBillowHeap> BillowHeaps;
 	// (the armies that stand in sight, for smoke to thin before them: BigWorks.h)
@@ -17985,7 +17985,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 		TheaterMapSmoke::Plume(Of, Now, [&](double High, double Along, double Sway, double Half, double Turn, int32 Cell, const float (&Ink)[3], float Alpha)
 		{
-			const FVector At = Mouth + FVector(0.0, 0.0, High) + Downwind * Along + Right * Sway;
+			const FVector At = Mouth + FVector(0.0, 0.0, High) + BillowDrift * Along + Right * Sway;
 			double Covered = 0.0;
 			for (const TheaterBigWorks::FBody& Army : BillowArmiesNear)
 			{
