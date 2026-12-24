@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 79f864dcd 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 51dd66168 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39482,7 +39482,7 @@
     const U = nation(g2);
     if (!U || !U.alive && !U.dormant) return null;
     const me = g2.human === U.id, C5 = ROUSED.card, W2 = me ? C5.you : C5.them;
-    const begun2 = g2.flags[`${K2}:at`] !== void 0;
+    const begun3 = g2.flags[`${K2}:at`] !== void 0;
     if (entered(U)) {
       if (!me) return null;
       const side6 = bloc(U), where = side6 && C5.sides[side6] || "your allies";
@@ -39498,7 +39498,7 @@
       return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g2) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g2), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W2.page, head: W2.overHead, short: lines3.join(" "), lines: lines3 };
     }
     const w = wear(g2), calm = mend(U);
-    const at4 = begun2 ? rousedAt(g2) : opening(g2, U, g2.turn + 1);
+    const at4 = begun3 ? rousedAt(g2) : opening(g2, U, g2.turn + 1);
     const parts2 = Object.entries(w).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id, v]) => ({ nat: id, name: newsName(g2.nations[id]), rise: Math.round(v * 10) / 10 }));
     const rise2 = Object.values(w).reduce((a, b) => a + b, 0) - calm;
     const months6 = at4 >= FULL ? 0 : rise2 > 0.05 ? Math.max(1, Math.ceil((FULL - at4) / rise2)) : -1;
@@ -39517,7 +39517,7 @@
     const lines2 = [
       fill2(W2.head, { used: String(used) }),
       pace2,
-      ...!begun2 ? [W2.first] : [],
+      ...!begun3 ? [W2.first] : [],
       ...U.atWar.length && at4 < FULL ? [W2.atWar] : [],
       ...ships > 0 ? [fill2(W2.ships, { n: String(ships), jolt: tenth(ROUSED.ships.jolt) })] : [],
       ...many ? [W2.years] : months6 > 0 ? [fill2(W2.months, count4)] : months6 < 0 ? [W2.never] : [],
@@ -48047,8 +48047,8 @@
     const Q = g2.intel?.quiet;
     if (!Q || !silenceOn(g2)) return;
     const fought2 = [...attackers2, ...defenders];
-    const begun2 = new Set(attackers2.map((c) => quietArmyOf(g2, c)).filter((q) => q !== null));
-    speak(g2, [...begun2].flatMap((q) => q.corps), true);
+    const begun3 = new Set(attackers2.map((c) => quietArmyOf(g2, c)).filter((q) => q !== null));
+    speak(g2, [...begun3].flatMap((q) => q.corps), true);
     speak(g2, fought2.filter((c) => quietArmyOf(g2, c)).map((c) => c.id), false);
     if (Q.late) for (const c of fought2) delete Q.late[c.id];
   }
@@ -52664,17 +52664,17 @@
       }
     }
     if (plan.size) tell5("pushed", [...plan]);
-    const begun2 = /* @__PURE__ */ new Map();
+    const begun3 = /* @__PURE__ */ new Map();
     for (const id of G5) {
       const v = plan.has(id) ? 0 : markAt(g2, nat, MARK.on, id);
       if (v) {
-        const at4 = begun2.get(v);
+        const at4 = begun3.get(v);
         if (at4) at4.push(id);
-        else begun2.set(v, [id]);
+        else begun3.set(v, [id]);
       }
     }
     const off2 = /* @__PURE__ */ new Set();
-    for (const [since, own2] of [...begun2].sort((x, y) => x[0] - y[0])) {
+    for (const [since, own2] of [...begun3].sort((x, y) => x[0] - y[0])) {
       const piece = { ...f, enemies: foesOn(g2, nat, own2) };
       const fresh6 = g2.turn - since < 2;
       if (!fresh6 && inNameOnly(g2, nat, piece, since)) {
@@ -83454,7 +83454,7 @@
   }
   function fill14(g2, n, turn2) {
     const s = n.tech;
-    const begun2 = [];
+    const begun3 = [];
     for (const spy of [false, true]) {
       const room2 = () => spy ? spyWork(s).length < spyTeamsOf(g2, n.id) : teamWork(s).length < teamsOf(g2, n.id);
       while (room2()) {
@@ -83462,10 +83462,10 @@
         if (!id) break;
         const of2 = monthsFor(BY_ID[id], bookTurn(g2, turn2));
         s.work.push({ id, left: of2, of: of2, ...spy ? { spy: true } : {} });
-        begun2.push(id);
+        begun3.push(id);
       }
     }
-    return begun2;
+    return begun3;
   }
   function openUnitsRows(g2) {
     if (!techRules(g2) || !unitsDecide(g2)) return;
@@ -94712,13 +94712,13 @@
     return purse - (n.pp - held4);
   }
   function research(g2, nat) {
-    const begun2 = staffTeams(g2, nat);
-    if (!begun2.length) return null;
-    const names = begun2.map((id) => {
+    const begun3 = staffTeams(g2, nat);
+    if (!begun3.length) return null;
+    const names = begun3.map((id) => {
       const t = techById(id);
       return `${t.name} (${months4(Math.ceil(monthsFor(t, bookTurn(g2, g2.turn))))})`;
     });
-    return `put ${begun2.length === 1 ? "a research team" : `${begun2.length} research teams`} to work on ${listAnd5(names)}.`;
+    return `put ${begun3.length === 1 ? "a research team" : `${begun3.length} research teams`} to work on ${listAnd5(names)}.`;
   }
   var orderWords = (g2, b) => b.what === "civic" ? `the ${b.name[0].toLowerCase()}${b.name.slice(1)}` : b.what === "air" ? `a ${b.name[0].toLowerCase()}${b.name.slice(1)}` : b.what === "work" ? `${b.item === "aa" ? "anti-aircraft guns" : b.item === "lights" ? "searchlights" : b.item ?? "works"} at ${g2.regions[b.region].name}` : b.what === "ship" ? `${b.name[0].toLowerCase()}${b.name.slice(1)}` : `${b.name} at ${g2.regions[b.region].name}`;
   function boughtAir(g2, nat) {
@@ -95310,7 +95310,7 @@
     const n = g2.nations[nat], list8 = g2.townQueue?.[nat];
     if (!n?.alive || !list8?.length) return;
     const done = /* @__PURE__ */ new Set(), lost = /* @__PURE__ */ new Set(), out = /* @__PURE__ */ new Set();
-    const begun2 = [], dropped = [], gone = [];
+    const begun3 = [], dropped = [], gone = [];
     const waits3 = [];
     for (const q of list8) {
       if (done.has(q.region) || lost.has(q.region)) continue;
@@ -95347,12 +95347,12 @@
         continue;
       }
       if (buildersFull(g2, nat, q.region)) done.add(q.region);
-      begun2.push(queuedName(g2, { ...q, level: now2 + 1 }));
+      begun3.push(queuedName(g2, { ...q, level: now2 + 1 }));
       if (now2 + 1 >= q.level) out.add(q);
     }
     keep2(g2, nat, list8.filter((q) => !out.has(q) && !lost.has(q.region)));
     const said = [
-      begun2.length ? `From your queue, the builders begin ${listAnd6(begun2)}.` : "",
+      begun3.length ? `From your queue, the builders begin ${listAnd6(begun3)}.` : "",
       // What each waiting building lacks, from the treasury as the presses left it: the figure the board shows.
       ...waits3.map((w) => `${upFirst9(w.name)} waits for ${Math.max(1, Math.round(w.cost * BUDGET.scale) - money3(n.pp)).toLocaleString("en-US")} more.`),
       ...dropped,
@@ -96727,6 +96727,7 @@
   function eveAttacker(g2) {
     const me = g2.human;
     if (!me || g2.turn !== 1) return null;
+    if (noScript(g2)) return g2.order.slice(0, g2.order.indexOf(me)).find((n) => atWar(g2, n, me)) ?? null;
     return g2.order.slice(0, g2.order.indexOf(me)).find((n) => {
       const ph = phaseFor(g2, n);
       return ph?.posture === "attack" && (!!ph.declare?.includes(me) || atWar(g2, n, me) && !!ph.enemies?.includes(me));
@@ -96741,7 +96742,7 @@
     return true;
   }
   function evePlan(g2) {
-    if (!onEve(g2) || !g2.human) return null;
+    if (!onEve(g2) || !g2.human || noScript(g2)) return null;
     return eve_default[g2.human] ?? null;
   }
   function orderEvePlan(g2) {
@@ -106500,12 +106501,12 @@
         }
         if (c.dug) c.dugFor = (c.dugFor ?? 1) + gain;
         else if (gain > 0) {
-          const begun2 = (c.digging ?? 0) + gain;
-          if (begun2 > late) {
-            c.dugFor = begun2 - late;
+          const begun3 = (c.digging ?? 0) + gain;
+          if (begun3 > late) {
+            c.dugFor = begun3 - late;
             c.dug = true;
             if (c.digging !== void 0) delete c.digging;
-          } else c.digging = begun2;
+          } else c.digging = begun3;
         }
       } else {
         if (c.dug) delete c.dug;
@@ -139013,10 +139014,10 @@
 
   // ../../src/campaign/sandbox.ts
   var DEALT = "ns:dealt";
-  function setNoscript(g2, on2) {
+  function setNoscript(g2, on2, deal3 = true) {
     if (on2) {
       g2.flags.noscript = 1;
-      dealLevel(g2);
+      if (deal3) dealLevel(g2);
     } else delete g2.flags.noscript;
     return noscriptSet(g2);
   }
@@ -139263,7 +139264,7 @@
     }
   }
   function dealLevel(g2) {
-    if (!noScript(g2) || g2.turn !== 1 || g2.flags[DEALT] !== void 0) return false;
+    if (!noScript(g2) || g2.turn !== 1 || g2.phase !== 0 || g2.flags[DEALT] !== void 0) return false;
     g2.flags[DEALT] = 1;
     clearSides(g2);
     for (const nat of Object.keys(g2.nations).sort()) {
@@ -143662,6 +143663,7 @@
 
   // Rules/campaign-bridge.ts
   var g = null;
+  var begun2 = null;
   var fallenNation = null;
   function game() {
     if (!g) throw new Error("No campaign has been started");
@@ -146121,6 +146123,10 @@
       } catch {
       }
     }
+    if (options?.view === "grand" && options?.dealFirst) {
+      setNoscript(g, true);
+      g.flags["r2:noscriptrule"] = 1;
+    }
     if (human) g.flags.began = g.turn;
     if (human && (options?.view === "grand" || options?.view === "open")) layNetwork(g, human);
     if (human && options?.first) g.flags.firstCommand = 1;
@@ -146143,7 +146149,9 @@
     } catch {
       monthBook = null;
     }
-    return view2();
+    const picture = view2();
+    begun2 = { game: g, options: { ...options ?? {} }, text: human && options?.view === "grand" && !options?.dealFirst && g.turn === 1 && g.phase > 0 && g.flags.hist === ANYTHING ? saveGame(g) : null };
+    return picture;
   }
   function save() {
     const s = game();
@@ -146220,6 +146228,7 @@
     const loaded = crossesToWhole(text) ? null : loadGame(text);
     if (!loaded) return null;
     g = loaded;
+    begun2 = null;
     airCampaignsOnLoad(g);
     startGunsLoaded(g);
     lessonsBegin(false);
@@ -155906,13 +155915,14 @@ ${standing7}`,
     neutralportsrule: (s) => setNeutral(s, true),
     postroomrule: (s) => setPostroom(s, true),
     // (Release 2, cratedair.ts and secondwave.ts: More air groups by sea, and Follow the first wave ashore, 24 December
-    // 2026. Built switched off: their ship list rows ship OFF until Brian has chosen.)
+    // 2026. Their ship list rows ship ON since the owner's pick "Add both rules" of that day.)
     cratedairrule: (s) => setCrated(s, true),
     secondwaverule: (s) => setWave(s, true),
     armclockrule: (s) => setArmclock(s, true),
     // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of
     // that day. A new campaign started at Anything goes is dealt its strengths and wars here, before the first view.)
-    noscriptrule: (s) => setNoscript(s, true),
+    // A saved war read in again is never dealt anew: only the calendar goes there.
+    noscriptrule: (s) => setNoscript(s, true, s === begun2?.game),
     // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
     // day. The rule itself is off until this or the options row turns it on.)
     takenheldrule: (s) => setTaken(s, true),
@@ -155963,9 +155973,14 @@ ${standing7}`,
     fromwaitrule: (s) => setFromWait(s, true) && fromWaitOn(s)
   };
   function r2Ship(ids2) {
-    const s = game();
+    let s = game();
     if (s.flags.open !== 1) return null;
     let took = 0;
+    if (begun2 && s === begun2.game && begun2.text !== null && Array.isArray(ids2) && ids2.includes("noscriptrule") && s.flags["r2:noscriptrule"] !== 1 && !noscriptSet(s) && saveGame(s) === begun2.text) {
+      start({ ...begun2.options, dealFirst: true });
+      s = game();
+      took++;
+    }
     for (const id of Array.isArray(ids2) ? ids2 : []) {
       const turnOn = R2_SHIP[id];
       const mark2 = "r2:" + id;
