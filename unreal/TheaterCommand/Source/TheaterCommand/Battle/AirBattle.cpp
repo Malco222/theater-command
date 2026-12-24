@@ -6029,6 +6029,8 @@ namespace AirParts
 		FString Skin;
 		FVector Middle = FVector::ZeroVector;
 		double Fit = 1.0;
+		/** Where her type's number stands on her, in this shape's frame, and which of its points draw it (item 138). */
+		TArray<FMiniatureMesh::FNumberAt> Numbers;
 	};
 
 	static TMap<FString, FShape>& Shapes()
@@ -6048,6 +6050,10 @@ namespace AirParts
 		Fresh.Triangles = Made.Triangles;
 		Fresh.Normals = Made.Normals;
 		Fresh.Colors = Made.Colors;
+		for (const FMiniatureMesh::FNumberAt& Each : Made.Numbers)
+		{
+			Fresh.Numbers.Add(FMiniatureMesh::FNumberAt{ Each.First, Each.End, (Each.Where - Middle) * Fit, Each.Facing, Each.High * Fit });
+		}
 		return Fresh;
 	}
 
@@ -8996,6 +9002,10 @@ void AAirBattle::Draw(double Real)
 		{
 			HullAhead(*Lit, P, Away);
 		}
+		if (Lit && Lit->bTwoShapes && !bNearShape)
+		{
+			SkinAhead(*Lit, P, Away); // (a painted aircraft's own number; nothing for any other)
+		}
 		// (the row "flyPropSpin", or "flyPropBlur": one with an engine stopped and feathered stays on its own mesh, where its
 		// still blades are)
 		const bool bFeatheredFar = (S.PropSpinOn == 1 || S.PropBlurOn == 1) && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();
@@ -9069,7 +9079,7 @@ void AAirBattle::Draw(double Real)
 		if (Lit && Lit->bHull && Lit->bNear)
 		{
 			HullFly(*Lit, Mesh, P, Away);
-			SkinFly(*Lit, Mesh, P); // (any other painted aircraft: hers do nothing for each other's)
+			SkinFly(*Lit, Mesh, P, Away); // (any other painted aircraft: hers do nothing for each other's)
 		}
 		// Its bay doors as the flight core has them, while it is near (turned only when they have moved), and its racked
 		// load gone once its stick begins to fall.

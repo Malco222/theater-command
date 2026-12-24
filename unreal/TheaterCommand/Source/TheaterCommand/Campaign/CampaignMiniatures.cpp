@@ -1315,6 +1315,7 @@ void FMiniatureMesh::PaintedNumerals(const FVector& Where, double High, int32 Nu
 	{
 		Triangles.Append({ First + Flat.Triangles[K], First + Flat.Triangles[K + 1], First + Flat.Triangles[K + 2], First + Flat.Triangles[K], First + Flat.Triangles[K + 2], First + Flat.Triangles[K + 1] });
 	}
+	Numbers.Add(FNumberAt{ First, Vertices.Num(), Where, Out, High });
 }
 
 bool FMiniatureMesh::bTrialTank = false;
@@ -2339,6 +2340,13 @@ void FMiniatureMesh::Stamp(const FMiniatureMesh& Model, const FVector& Where, do
 	for (const FVector& FunnelTop : Model.FunnelTops)
 	{
 		FunnelTops.Add(Where + FVector(FunnelTop.X * Cos - FunnelTop.Y * Sin, FunnelTop.X * Sin + FunnelTop.Y * Cos, FunnelTop.Z) * Scale);
+	}
+	// (an aircraft's numbers, for a battle that gives each of them her own)
+	for (const FNumberAt& Each : Model.Numbers)
+	{
+		const FVector V = Each.Where, N = Each.Facing;
+		Numbers.Add(FNumberAt{ First + Each.First, First + Each.End, Where + FVector(V.X * Cos - V.Y * Sin, V.X * Sin + V.Y * Cos, V.Z) * Scale,
+			FVector(N.X * Cos - N.Y * Sin, N.X * Sin + N.Y * Cos, N.Z), Each.High * Scale });
 	}
 }
 
