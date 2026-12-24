@@ -430,6 +430,99 @@ def fir_limb(rng, snow=0.0, size=3.6):
     return b
 
 
+# ---- the spruces of the trial "filmtrees" ---------------------------------------------------------------------------
+
+def brush(b, pts, ways, needle, rng, tone, tint, step=0.0042):
+    """A shoot set close with short needles on its two sides and over it, as a spruce's are: from two metres a soft rod,
+    not a row of leaves."""
+    lengths = [float(np.linalg.norm(q - p)) for p, q in zip(pts[:-1], pts[1:])]
+    for k in range(max(4, int(sum(lengths) / step))):
+        f = min(0.999, (k + rng.random()) * step / max(1e-6, sum(lengths))) * (len(pts) - 1)
+        i = int(f)
+        at, w = pts[i] + (pts[i + 1] - pts[i]) * (f - i), ways[i]
+        aside = unit(np.cross(w, np.array([0.0, 0.0, 1.0])))
+        for s in (-1.0, 1.0):
+            turn = unit(aside * s + np.array([0.0, 0.0, 0.9 * rng.standard_normal()]))
+            open_ = 0.75 + 0.3 * rng.random()
+            way = unit(w * math.cos(open_) + turn * math.sin(open_))
+            # (young needles, at the shoot's end, are the paler)
+            b.leaf(at, way, leaf_facing(way, rng, 0.45), needle * (0.75 + 0.45 * rng.random()), needle * 0.15, "needle",
+                   tone * (0.94 + 0.2 * f / (len(pts) - 1) + 0.1 * rng.standard_normal()), tint)
+
+
+def spruce(rng, size=4.0, branches=19, needle=0.034, snow=0.0, shoots_apart=0.07, hang=0.2):
+    """A spruce's limb as long as its card is on the tree: a stem, side branches one over the next with the sky between
+    their ends, each combed with short shoots that hang a little, every shoot a brush of needles. Drawn at its own size:
+    conifer's, made for a card half as long, had needles as long as a hand. snow: how thick it lies on it, metres."""
+    b = Branch()
+    stem, ways = grow_twig(b, np.zeros(3), np.array([0.0, 1.0, 0.0]), size * 0.93, 0.0065 * size, 0.16 * rng.standard_normal(), rng, 16)
+    brush(b, stem[8:], ways[8:], needle, rng, 1.0, 0.5)
+    runs = []
+    for k in range(branches):
+        for s in (-1.0, 1.0):
+            t = 0.05 + 0.88 * (k + 0.55 * rng.random() + (0.25 if s > 0.0 else 0.0)) / branches
+            i = min(len(stem) - 2, int(t * (len(stem) - 1)))
+            long_ = size * (0.44 * (1.0 - t) ** 0.8 + 0.05) * (0.72 + 0.42 * rng.random()) * (0.75 + 0.25 * min(1.0, t / 0.12))
+            out = unit(np.array([s, 0.5 + 0.35 * rng.random() + 0.35 * t, 0.2 * rng.standard_normal()]))
+            pts, w2 = grow_twig(b, stem[i], out, long_, 0.0028 * size, 0.18 * rng.standard_normal(), rng, 9)
+            del b.twigs[-9:]
+            pts = [p - np.array([0.0, hang * (j / 9.0) ** 2 * long_, 0.0]) for j, p in enumerate(pts)]
+            for j in range(9):
+                b.twigs.append((pts[j], pts[j + 1], 0.0028 * size * (1.0 - 0.08 * j), 0.0028 * size * (1.0 - 0.08 * (j + 1))))
+            tone, tint = 1.0 + 0.13 * rng.standard_normal(), 0.5 + 0.08 * rng.standard_normal()
+            brush(b, pts[2:], w2[2:], needle, rng, tone, tint)
+            runs.append((pts, long_))
+            for q in range(int(long_ * 0.86 / shoots_apart)):
+                f = min(0.96, 0.12 + (q + 0.5 * rng.random()) * shoots_apart / long_) * 9.0
+                j = min(8, int(f))
+                s2 = 1.0 if q % 2 == 0 else -1.0
+                side = unit(np.cross(w2[j], np.array([0.0, 0.0, 1.0])))
+                way = unit(w2[j] * 0.75 + side * (0.85 * s2) + np.array([0.0, -0.18, 0.25 * rng.standard_normal()]))
+                p3, w3 = grow_twig(b, pts[j] + (pts[j + 1] - pts[j]) * (f - j), way, (0.018 * size + 0.3 * long_ * (1.0 - f / 9.0)) * (0.7 + 0.6 * rng.random()), 0.0014 * size, 0.2 * rng.standard_normal(), rng, 4)
+                brush(b, p3, w3, needle, rng, tone * (1.0 + 0.07 * rng.standard_normal()), tint)
+                runs.append((p3, 0.0))
+    if snow > 0.0:
+        # (it lies along the branches and on some of the shoots in small clots, thick here and gone there, the needles dark
+        # round it: drawn as one even band a twig, it is a white worm)
+        b.under = "fir"
+        for pts, long_ in runs:
+            main = long_ > 0.0
+            if rng.random() > (0.9 if main else 0.5):
+                continue
+            whole = float(np.linalg.norm(pts[-1] - pts[0]))
+            turn, fine = 6.28 * rng.random(), 9.0 + 5.0 * rng.random()
+            for q in range(int(whole * 0.92 / (0.45 * snow))):
+                f = (q + rng.random()) * 0.45 * snow / whole
+                lies = 0.5 + 0.5 * math.sin(turn + fine * f * (1.0 if main else 0.6)) + 0.35 * rng.standard_normal()
+                if lies < (0.42 if main else 0.55):
+                    continue
+                g = min(0.999, f + 0.04) * (len(pts) - 1)
+                i = int(g)
+                w = snow * (0.28 + 0.5 * min(1.2, lies)) * (0.6 + 0.6 * rng.random()) * (1.0 if main else 0.75)
+                at = pts[i] + (pts[i + 1] - pts[i]) * (g - i) + np.array([0.35 * snow * rng.standard_normal(), 0.012 + 0.3 * snow * rng.standard_normal(), 0.03])
+                along = unit(pts[i + 1] - pts[i] + 0.25 * whole / (len(pts) - 1) * rng.standard_normal(3)) * (w * (0.3 + 0.9 * rng.random()))
+                b.snow.append((at - along, at + along, w, w * (0.55 + 0.4 * rng.random()), 1.0 + 0.07 * rng.standard_normal()))
+    return b
+
+
+def spruce_tiers(rng, size=6.4):
+    """A piece of a spruce's side seen from far off: its limbs' ends in tiers, each over the dark of the one above."""
+    b = Branch()
+    for row in range(6):
+        high = 0.02 + 0.135 * row
+        wide = 0.47 * (1.0 - 0.13 * row)
+        count = 6 - row // 2
+        for k in range(count):
+            x = wide * size * (2.0 * (k + 0.5 * (row % 2) * 0.6 + 0.35 * rng.random()) / count - 0.86)
+            out = unit(np.array([0.55 * x / (wide * size) + 0.2 * rng.standard_normal(), 0.75 + 0.25 * rng.random(), 0.35]))
+            z = unit(np.array([0.0, -0.35, 1.0]) + 0.2 * rng.standard_normal(3))
+            z = unit(z - out * float(np.dot(z, out)))
+            long_ = size * (0.36 - 0.02 * row) * (0.8 + 0.35 * rng.random())
+            b.put(spruce(rng, 1.0, 12, 0.042 / long_, shoots_apart=0.05, hang=0.4), np.array([x * 0.72, high * size + 0.03 * size * rng.standard_normal(), 0.25 * (6 - row) / 6.0]),
+                  np.cross(out, z), out, z, long_, 1.0 + 0.12 * rng.standard_normal())
+    return b
+
+
 # ---- warmer lands ---------------------------------------------------------------------------------------------------
 
 def shoots(rng, size=2.4):
@@ -550,7 +643,9 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
     alpha, value = Image.new("L", (S, S), 0), Image.new("L", (S, S), 0)
     warm, depth = Image.new("L", (S, S), 128), Image.new("L", (S, S), 0)
     white = Image.new("L", (S, S), 0)
-    da, dv, dw, dz, ds = (ImageDraw.Draw(i) for i in (alpha, value, warm, depth, white))
+    # (the way each leaf's face looks off the card's own: to its right and to its tip)
+    aside, along = Image.new("L", (S, S), 128), Image.new("L", (S, S), 128)
+    da, dv, dw, dz, ds, dx, dy = (ImageDraw.Draw(i) for i in (alpha, value, warm, depth, white, aside, along))
     things = []
     for l in b.leaves:
         things.append((l[0][2] + 0.5 * l[1][2] * l[3], 0, l))
@@ -577,13 +672,15 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
             dw.line(line, fill=128 if bare_ else 215, width=iw)
             dz.line(line, fill=zb, width=iw)
             ds.line(line, fill=0, width=iw)
+            dx.line(line, fill=128, width=iw)
+            dy.line(line, fill=128, width=iw)
             continue
         if what == 2:
             a, c, w0, w1, tone = one
             pa, pc = at(a), at(c)
             iw = max(int(1.2 * SS), int(round((w0 + w1) * k)))
             v = int(np.clip(128 * tone * (0.9 + 0.12 * d), 8, 250))
-            for dr, f in ((da, 255), (dv, v), (dw, 128), (dz, zb), (ds, 255)):
+            for dr, f in ((da, 255), (dv, v), (dw, 128), (dz, zb), (ds, 255), (dx, 128), (dy, 128)):
                 dr.line([pa, pc], fill=f, width=iw)
                 for p, wd in ((pa, iw), (pc, iw)):
                     r = 0.5 * wd
@@ -596,6 +693,9 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
         poly_all = []
         for s in (-1.0, 1.0):
             n = unit(normal + fold * s * side)
+            # (a leaf that has turned its back is seen from its back: its face as the eye has it)
+            faces = n if n[2] >= 0.0 else -n
+            leans = [int(np.clip(round(127.5 + 127.5 * float(c)), 0, 255)) for c in faces[:2]]
             lit = float(np.dot(n, LIGHT))
             v = tone * (0.42 + 0.72 * max(0.0, lit) + (0.12 if lit < 0.0 else 0.0))
             edge = [foot + way * (length * u) + (side * s - normal * fold * 0.5) * (0.5 * width * o) for u, o in half]
@@ -609,12 +709,16 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
                     dw.polygon(poly_all, fill=int(np.clip(tint, 0.1, 0.9) * 255))
                     dz.polygon(poly_all, fill=zb)
                     ds.polygon(poly_all, fill=0)
+                    dx.polygon(poly_all, fill=leans[0])
+                    dy.polygon(poly_all, fill=leans[1])
                 continue
             vv = int(np.clip(128 * v, 8, 250))
             da.polygon(poly, fill=255)
             dv.polygon(poly, fill=vv)
             dw.polygon(poly, fill=int(np.clip(tint, 0.1, 0.9) * 255))
             dz.polygon(poly, fill=zb)
+            dx.polygon(poly, fill=leans[0])
+            dy.polygon(poly, fill=leans[1])
         if midrib and length * k > 24 * SS / 3 and kind != "needle":
             dv.line([at(foot), at(foot + way * length * 0.92)], fill=int(np.clip(128 * tone * 1.22, 8, 250)), width=max(1, SS // 2))
     # what lies deep between others is dark: how far each place is behind the mean of what is round it, near and wide
@@ -641,7 +745,8 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
     v = small(v) / np.maximum(cover, 1e-3) / 255.0
     w = small(w) / np.maximum(cover, 1e-3) / 255.0
     snow = small(np.where(a > 0.5, np.asarray(white, dtype=np.float32), 0.0)) / np.maximum(cover, 1e-3) / 255.0
-    return v * shade, np.where(cover > 0.02, w, 0.5), cover, snow, shade
+    lean = [small(np.where(a > 0.5, np.asarray(i, dtype=np.float32) - 127.5, 0.0)) / np.maximum(cover, 1e-3) / 127.5 for i in (aside, along)]
+    return v * shade, np.where(cover > 0.02, w, 0.5), cover, snow, shade, np.stack(lean, axis=-1)
 
 
 def rng_of(p):
@@ -741,13 +846,22 @@ def fir_bough(rng):
     b.twigs.append((np.array([0.0, size * 0.12, -0.3]), np.array([0.0, size * 0.84, -0.1]), 0.045, 0.015))
     return b
 
+# The cells drawn anew for the trial "filmtrees" (T_LandBoughsFilm.png: every other cell as in T_LandBoughs.png).
+FILM = {
+    6: ("fir", lambda r: spruce(r)),
+    11: ("firbough", lambda r: spruce_tiers(r)),
+    20: ("snowfir", lambda r: spruce(r, snow=0.03)),
+    21: ("snowfirlimb", lambda r: spruce(r, 4.4, 21, 0.036, snow=0.034)),
+    27: ("firlimb", lambda r: spruce(r, 4.4, 21, 0.036)),
+}
 
-def cell(k):
-    name, make = CELLS[k]
+
+def cell(k, film=False):
+    name, make = FILM[k] if film else CELLS[k]
     rng = np.random.default_rng(SEED + 101 * k)
     b = make(rng)
     far = name in ("bough", "bough2", "airybough", "firbough", "olivebough", "bigbough", "pinebough")
-    v, w, a, snow, shade = draw(b, CELL, midrib=not far, whole=far, deep_dark=0.75 if far else 0.5, near_dark=0.7 if far else 0.55)
+    v, w, a, snow, shade, lean = draw(b, CELL, midrib=not far, whole=far, deep_dark=0.75 if far else 0.5, near_dark=0.7 if far else 0.55)
     on = a > (0.5 if b.leaves else 0.3)
     warmth = (w - 0.5) * 2.0
     if b.under:
@@ -761,6 +875,11 @@ def cell(k):
     else:
         v = v * (LEVEL / max(1e-3, float(v[on].mean())))
         rgb = np.stack([v * (1.0 + 0.14 * warmth), v, v * (1.0 - 0.22 * warmth)], axis=-1)
+    # (how each place looks off the card's face, and how open it lies: the leaves of a branch end look up and out, so half
+    # of what they lean alike is the branch's own and taken off, or a card would be lit from its tip whichever way it hangs)
+    lean = lean - 0.5 * lean[on].mean(axis=0)
+    relief = np.concatenate([0.5 + 0.5 * lean, np.clip((shade - 0.3) / 0.8, 0.0, 1.0)[..., None]], axis=-1)
+    relief = dilate_into_clear(relief, a)
     rgb = dilate_into_clear(rgb, a)
     # (nothing on the cell's rim: its neighbour's leaves would show there in the smaller pictures)
     rim = 3
@@ -768,7 +887,7 @@ def cell(k):
     a[:rim, :] = a[-1:, :] = 0.0
     a[:, :rim] = a[:, -rim:] = 0.0
     print(f"  {k:2d} {name:13s} {len(b.leaves):6d} leaves {len(b.twigs):5d} twigs, {on.mean() * 100:3.0f}% of the card, spread {float(v[on].std() / LEVEL):.2f}", flush=True)
-    return rgb, a
+    return rgb, a, relief
 
 
 def main():
@@ -783,18 +902,40 @@ def main():
     path = os.path.join(args.out, "T_LandBoughs.png")
     img = np.zeros((CELL * DOWN, N, 4), dtype=np.float32)
     img[..., :3] = 0.5
+    film_path = os.path.join(args.out, "T_LandBoughsFilm.png")
+    film = None
     if args.only and os.path.exists(path):  # (the cells not asked for stay as they are)
         had = np.asarray(Image.open(path).convert("RGBA"), dtype=np.float32) / 255.0
         img[:had.shape[0]] = had
+        if os.path.exists(film_path):
+            film = np.asarray(Image.open(film_path).convert("RGBA"), dtype=np.float32) / 255.0
+    lean_path = os.path.join(args.out, "T_LandBoughsLean.png")
+    lean = np.zeros((CELL * DOWN, N, 3), dtype=np.float32) + np.array([0.5, 0.5, 1.0], dtype=np.float32)
+    if args.only and os.path.exists(lean_path):
+        lean = np.asarray(Image.open(lean_path).convert("RGB"), dtype=np.float32) / 255.0
+        lean = lean.copy()
+    film = img.copy() if film is None else film.copy()
+
+    def lay(into, k, rgb, a):
+        y, x = (k // ACROSS) * CELL, (k % ACROSS) * CELL
+        into[y:y + CELL, x:x + CELL, :3] = rgb
+        into[y:y + CELL, x:x + CELL, 3] = a
+        return slice(y, y + CELL), slice(x, x + CELL)
+
     with ProcessPoolExecutor(args.jobs or os.cpu_count()) as pool:
-        for k, (rgb, a) in zip(which, pool.map(cell, which)):
-            y, x = (k // ACROSS) * CELL, (k % ACROSS) * CELL
-            img[y:y + CELL, x:x + CELL, :3] = rgb
-            img[y:y + CELL, x:x + CELL, 3] = a
-    out = np.uint8(np.clip(np.round(img * 255.0), 0, 255))
-    out[..., 3] = np.maximum(out[..., 3], 1)
-    Image.fromarray(out, "RGBA").save(path)
-    print(f"wrote {path}")
+        plain, drawn = pool.map(cell, which), pool.map(cell, [k for k in which if k in FILM], [True] * len(FILM))
+        for k, (rgb, a, relief) in zip(which, plain):
+            lay(img, k, rgb, a)
+            lean[lay(film, k, rgb, a)] = relief
+        for k, (rgb, a, relief) in zip([k for k in which if k in FILM], drawn):
+            lean[lay(film, k, rgb, a)] = relief
+    for picture, name in ((img, path), (film, film_path)):
+        out = np.uint8(np.clip(np.round(picture * 255.0), 0, 255))
+        out[..., 3] = np.maximum(out[..., 3], 1)
+        Image.fromarray(out, "RGBA").save(name)
+        print(f"wrote {name}")
+    Image.fromarray(np.uint8(np.clip(np.round(lean * 255.0), 0, 255)), "RGB").save(lean_path)
+    print(f"wrote {lean_path}")
 
 
 if __name__ == "__main__":

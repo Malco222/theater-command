@@ -240,6 +240,15 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LivelyBoughInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmBoughInk;
+	/** The bark on those trees' wood (release 2's trial "filmtrees", M_LandBark), and its copies that sway with the lively
+	 * trees and the palms (in LivelyInk's and PalmInk's place); none without the word, M_LandBark or M_LandBoughsFilm
+	 * (BoughInk's material then), and the wood is then plain paint. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BarkInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> LivelyBarkInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PalmBarkInk;
 	/** The slabs of grass and flowers, and the corn's, which sway each their own way (release 2's trial "thickgrass",
 	 * LandGrass; M_LandGrass); none without the material or the word, and the grass is then the one before. */
 	UPROPERTY()
