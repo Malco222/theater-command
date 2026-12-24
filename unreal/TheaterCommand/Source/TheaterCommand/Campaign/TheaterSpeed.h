@@ -493,6 +493,19 @@ class APlayerController;
  *                         or shimmer the nearest leaves: TO BE LOOKED AT on the Mac before anybody is given it.
  *                         Read every frame (ALandBattle::TurnStillLeaves: the copies' proxies are made again when
  *                         it turns, for a measurement's turns; never in play).
+ *   tc.Speed.WarmField    0 (default): a land battle's own meshes (a vehicle's body and tracks, a man near the eye,
+ *                         the smoke and dust, a muzzle's flare, the marks of tracks) have their shaders and pipelines
+ *                         made by the Mac the first time one of them is drawn, in the middle of the fight: Unreal
+ *                         prepares a paint ahead for its own kinds of mesh as they are registered, and the game's
+ *                         procedural meshes are not of those kinds. On the Mac, 24 December 2026, Vinnitsa stood
+ *                         still for about a second (five frames of 200 to 240 ms) a second into the fight, as the
+ *                         first tree went over and threw its earth, and for 0.4 s at the film's first close shot.
+ *                         1: as the field comes up, one small sheet in each paint those meshes wear is hung round
+ *                         the eye for a second or so, its two triangles of 2 mm behind and above the lens where no
+ *                         picture holds them, and with them one fallen copy of each of the field's kinds of tree
+ *                         and one plate of roots, as a knock-down makes them; so the same work is done while the
+ *                         picture still stands at the opening. Nothing of it is in the picture. Read once, as a
+ *                         land battle's first frame is drawn. LandBattleWarm.cpp. OFF until the Mac has timed it.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -578,6 +591,7 @@ namespace TheaterSpeed
 	int32 FarShade(); // (tc.Speed.FarShade) a far vehicle's shadow thrown by a coarse copy of her pieces, and how coarse (1, 2; 9 her box): 0 by the pieces, as before
 	int32 FarShadeTurns(); // (tc.Speed.FarShadeTurns) those copies given their new places one in so many a frame: 1 all, as before
 	int32 StillLeaves(); // (tc.Speed.StillLeaves) what the wind bends leaves out of the picture's map of movement: 1 the grass round the eye, 2 trees and shrubs, 3 both; 0 none, as before
+	bool WarmField(); // (tc.Speed.WarmField) the paints of a land battle's own meshes drawn once outside the picture as the field comes up: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
