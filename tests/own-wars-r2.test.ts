@@ -8,7 +8,7 @@ import { allied, atWar, createGame, setWar } from '../src/campaign/game';
 import { dealClaim } from '../src/campaign/sandclaims';
 import { ANYTHING, dealtClaims, mapStrength, noScript } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
-import { FRIEND_OP, OWN, OWN_OP, acrossSea, armsWanted, beachesOf, behind, bigEnough, bordering, choosesOwn, colonyShare, covets, facing, friendCalls, grudgeOf, inMarch, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
+import { FRIEND_OP, OWN, OWN_OP, acrossSea, armsWanted, beachesOf, behind, bigEnough, bordering, choosesOwn, colonyShare, covets, facing, friendCalls, grudgeOf, inMarch, isOwnOp, leadFor, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { OPEN, decide, ops, opsOf, seaBase, seaFoe, startOpen, temper } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -341,6 +341,44 @@ describe('a war across the sea', () => {
     expect(news(g)).toContain('Raise more troops and guard your harbours');
     army(g, 'FRA', 900);
     expect(covets(g, 'UK', 'FRA', true)).toBe(false);
+  });
+});
+
+describe('the player\'s own country', () => {
+  const P = OWN.player;
+
+  it('the army comes up against him for the lead at least, the warning says so, and war is declared no sooner', () => {
+    const g = seedWhere((h) => { h.turn = 40; army(h, 'GER', 90); return awake(h, 'GER') && markOf(h, 'GER') === 'POL' && pounceRead(h, 'GER', 'POL', false, true) !== null; }, 'POL');
+    expect(P.lead).toBeGreaterThan(1);
+    let up = -1, war = -1;
+    for (let m = 0; m < 80 && war < 0; m++) {
+      decide(g, 'GER');
+      const op = opsOf(g, 'GER')[(g.flags['st:op:GER'] ?? 0) - 1];
+      if (up < 0 && isOwnOp(op)) {
+        up = g.turn;
+        expect(op.id).toBe(`${OWN_OP}POL`);
+        expect(op.prep).toBe(Math.max(willOf(g, 'GER').prep, P.lead));
+        expect(news(g)).toContain(`It may declare war as soon as in ${op.prep} months`);
+      }
+      if (g.flags['st:go:GER'] === g.turn) war = g.turn;
+      g.turn++;
+    }
+    expect(up).toBeGreaterThan(0);
+    expect(war - up).toBeGreaterThanOrEqual(P.lead);
+  });
+
+  it('ships gather against him as long, and for everybody else their own months', () => {
+    const g = seedWhere((h) => { if (!awake(h, 'UK')) return false; h.turn = 40; army(afield(h, 'UK'), 'UK', 120); return markOf(h, 'UK') === 'FRA' && acrossSea(h, 'UK', 'FRA'); }, 'FRA');
+    const op = ownOps(g, 'UK').find((o) => o.id === `${OWN_OP}FRA`)!;
+    expect(op.sea).toBe(true);
+    expect(op.prep).toBe(Math.max(OWN.sea.prep, P.lead));
+    expect(leadFor(g, 'FRA', 1)).toBe(P.lead);
+    expect(leadFor(g, 'FRA', P.lead + 2)).toBe(P.lead + 2);
+    expect(leadFor(g, 'BEL', 1)).toBe(1);
+    const nobody = calm(sandbox());
+    for (const x of Object.keys(nobody.nations)) expect(leadFor(nobody, x, 1)).toBe(1);
+    const W = willOf(nobody, 'GER');
+    for (const o of ownOps(nobody, 'GER')) if (isOwnOp(o)) expect([W.prep, OWN.sea.prep, OWN.sea.stage]).toContain(o.prep);
   });
 });
 
