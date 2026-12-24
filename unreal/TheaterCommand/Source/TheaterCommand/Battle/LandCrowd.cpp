@@ -8,6 +8,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Look/WholeLook.h"
@@ -253,6 +254,13 @@ FLandCrowd::FLandCrowd(AActor* InOwner, USceneComponent* InParent, UMaterialInte
 	UE_LOG(LogTheater, Display, TEXT("Land battle: in the general's view a far vehicle stands no smaller than %.0f by %.0f lines (grown at most %.2f times), her barrel %s, her far ink specular %.2f, roughness %.2f, tint %.2f,%.2f,%.2f."),
 		FloorLong, FloorWide, FloorMost, BarrelPx > 0.0 ? *FString::Printf(TEXT("at least %.1f lines wide"), BarrelPx) : TEXT("as it is (no stick)"),
 		HighSpecular, HighRoughness, HighTint.R, HighTint.G, HighTint.B);
+	// (tc.Speed.FarShade while the world is paused: see HeldTick)
+	HeldClock = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FLandCrowd::HeldTick), 0.0f);
+}
+
+FLandCrowd::~FLandCrowd()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(HeldClock);
 }
 
 UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
@@ -912,7 +920,7 @@ void FLandCrowd::Draw(const std::vector<LandKit::Vehicle>& All, const LandEye::P
 			}
 		}
 	}
-	ShadeTwins();
+	ShadeTwins(true);
 	++Frames;
 	HighFrames += bHigh ? 1 : 0;
 	++Frame;
@@ -989,7 +997,21 @@ void FLandCrowd::TakeTwin(FKind& Kind, int32 Piece, const FShading& Made)
 		*Kind.Name, *Kind.Nation, Made.Level, static_cast<int32>(Made.CoarseTriangles.size() / 3), OwnTriangles, Made.Took * 1000.0);
 }
 
-void FLandCrowd::ShadeTwins()
+bool FLandCrowd::HeldTick(float /*DeltaSeconds*/)
+{
+	// A paused world ticks no actor, so the scene draws nothing and Draw is not run; the engine's ticker still turns.
+	// Nothing moves then, and every place is where Draw last put it: the twins are kept to the switch from here, so a
+	// held view of a measurement shows each level's shadows. Not paused: Draw does it, and this is one question a frame.
+	const AActor* Scene = Owner.Get();
+	const UWorld* Around = Scene ? Scene->GetWorld() : nullptr;
+	if (Around && Around->IsPaused())
+	{
+		ShadeTwins(false);
+	}
+	return true;
+}
+
+void FLandCrowd::ShadeTwins(bool bFrame)
 {
 	// (one read of the switch a frame; off, and never on in this battle: nothing more)
 	const int32 Level = TheaterSpeed::FarShade();
@@ -1103,10 +1125,10 @@ void FLandCrowd::ShadeTwins()
 				}
 			}
 			Thrower->MarkRenderInstancesDirty();
-			TwinPlaces += Holding;
+			TwinPlaces += bFrame ? Holding : 0;
 		}
 	}
-	TwinFrames += bThrown ? 1 : 0;
+	TwinFrames += bFrame && bThrown ? 1 : 0;
 }
 
 void FLandCrowd::Tell(int32 Shown)

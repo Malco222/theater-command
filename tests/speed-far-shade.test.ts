@@ -21,8 +21,9 @@ const between = (text: string, from: string, to: string): string => {
   expect(b).toBeGreaterThan(a);
   return text.slice(a, b);
 };
-const twins = between(crowd, 'void FLandCrowd::ShadeTwins()', 'void FLandCrowd::Tell(int32 Shown)');
-const take = between(crowd, 'void FLandCrowd::TakeTwin(', 'void FLandCrowd::ShadeTwins()');
+const twins = between(crowd, 'void FLandCrowd::ShadeTwins(bool bFrame)', 'void FLandCrowd::Tell(int32 Shown)');
+const take = between(crowd, 'void FLandCrowd::TakeTwin(', 'bool FLandCrowd::HeldTick(');
+const held = between(crowd, 'bool FLandCrowd::HeldTick(', 'void FLandCrowd::ShadeTwins(bool bFrame)');
 
 describe('far vehicles\' shadows by coarse copies of their pieces', () => {
   it('is off unless asked for, and knows three levels only', () => {
@@ -34,12 +35,28 @@ describe('far vehicles\' shadows by coarse copies of their pieces', () => {
   });
 
   it('does nothing while it is off and was never on but read the switch, once a frame, at the end of Draw', () => {
-    expect(crowd.match(/ShadeTwins\(\);/g)).toHaveLength(1);
+    expect(crowd.match(/ShadeTwins\(true\);/g)).toHaveLength(1);
     expect(crowd.match(/TheaterSpeed::FarShade\(\)/g)).toHaveLength(1);
     const first = twins.slice(0, twins.indexOf('TRACE_CPUPROFILER_EVENT_SCOPE'));
     expect(first).toContain('const int32 Level = TheaterSpeed::FarShade();\n\tif (Level == 0 && !bTwinsEver)\n\t{\n\t\treturn;\n\t}');
     const draw = between(crowd, 'void FLandCrowd::Draw(', 'void FLandCrowd::TakeTwin(');
-    expect(draw.indexOf('ShadeTwins();')).toBeGreaterThan(draw.indexOf('Copies->SetVisibility(bWanted);'));
+    expect(draw.indexOf('ShadeTwins(true);')).toBeGreaterThan(draw.indexOf('Copies->SetVisibility(bWanted);'));
+  });
+
+  it('keeps the copies to the switch while the world is paused, from the engine\'s ticker, and only then', () => {
+    // (a paused world ticks no actor, so Draw is not run: a measurement's held view takes its stills paused)
+    expect(crowd.match(/ShadeTwins\(false\);/g)).toHaveLength(1);
+    expect(held).toContain('if (Around && Around->IsPaused())\n\t{\n\t\tShadeTwins(false);\n\t}\n\treturn true;');
+    // (the ticker holds the drawer by a bare pointer: told of it once, told to forget it as the drawer goes, never copied)
+    expect(crowd.match(/AddTicker\(FTickerDelegate::CreateRaw\(this, &FLandCrowd::HeldTick\), 0\.0f\)/g)).toHaveLength(1);
+    const gone = between(crowd, 'FLandCrowd::~FLandCrowd()', 'UMaterialInterface* FLandCrowd::InkFor(');
+    expect(gone).toContain('FTSTicker::GetCoreTicker().RemoveTicker(HeldClock);');
+    const head = readFileSync(`${source}/Battle/LandCrowd.h`, 'utf8');
+    expect(head).toContain('FLandCrowd(const FLandCrowd&) = delete;');
+    expect(head).toContain('FLandCrowd& operator=(const FLandCrowd&) = delete;');
+    // (the log's tally counts Draw's frames alone)
+    expect(twins).toContain('TwinPlaces += bFrame ? Holding : 0;');
+    expect(twins).toContain('TwinFrames += bFrame && bThrown ? 1 : 0;');
   });
 
   it('makes the copy never drawn, throwing a hidden part\'s shadow, under a name the pieces do not have', () => {
