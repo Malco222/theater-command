@@ -427,4 +427,32 @@ namespace UnitCard
 		}
 		return Out;
 	}
+
+	Frame FrameOf(const Picture& P, bool bAircraft)
+	{
+		Frame Out;
+		std::vector<float> At;
+		At.reserve(P.Points() * 3);
+		for (const Surface& Each : P.Of) { At.insert(At.end(), Each.At.begin(), Each.At.end()); }
+		const size_t Points = At.size() / 3;
+		if (Points == 0)
+		{
+			return Out;
+		}
+		double Slant = 0.0;
+		for (size_t Axis = 0; Axis < 3; ++Axis)
+		{
+			std::vector<float> Along(Points);
+			for (size_t K = 0; K < Points; ++K) { Along[K] = At[K * 3 + Axis]; }
+			std::sort(Along.begin(), Along.end());
+			const double Low = Along.front(), High = Axis == 2 && !bAircraft ? Along[Points - 1 - Points / 200] : Along.back();
+			Out.Middle[Axis] = 0.5 * (Low + High);
+			Slant += 0.25 * (High - Low) * (High - Low);
+			Out.Half[Axis] = std::max(std::fabs(Along[Points / 100] - Out.Middle[Axis]), std::fabs(Along[Points - 1 - Points / 100] - Out.Middle[Axis]));
+		}
+		Out.Radius = std::sqrt(Slant);
+		Out.Outermost = Farthest(At);
+		for (size_t K = 0; K < Out.Outermost.size(); ++K) { Out.Outermost[K] -= static_cast<float>(Out.Middle[K % 3]); }
+		return Out;
+	}
 }

@@ -447,31 +447,13 @@ namespace WornStudio
 			return M;
 		}
 		M->BattleKind = Whole.Kind;
-		std::vector<float> At;
-		At.reserve(Whole.Points() * 3);
-		for (const UnitCard::Surface& Each : Whole.Of) { At.insert(At.end(), Each.At.begin(), Each.At.end()); }
-		// (framed as StageModel frames a miniature: her box's middle at the stage's, and for the large picture the box of all but
-		// the outermost hundredth of her points each way, so that an aerial does not make her small)
-		TArray<double> Along[3];
-		FBox Box(ForceInit);
-		for (size_t K = 0; K + 2 < At.size(); K += 3)
+		const UnitCard::Frame Framed = UnitCard::FrameOf(Whole, Order.How == EHow::Aircraft);
+		const FVector Middle(Framed.Middle[0] * -100.0, Framed.Middle[1] * -100.0, Framed.Middle[2] * 100.0);
+		M->Radius = Framed.Radius * 100.0;
+		M->Extent = FVector(Framed.Half[0], Framed.Half[1], Framed.Half[2]) * 100.0;
+		for (size_t K = 0; K + 2 < Framed.Outermost.size(); K += 3)
 		{
-			const FVector Point(At[K] * -100.0, At[K + 1] * -100.0, At[K + 2] * 100.0);
-			Box += Point;
-			for (int32 Axis = 0; Axis < 3; ++Axis) { Along[Axis].Add(Point[Axis]); }
-		}
-		const FVector Middle = Box.GetCenter();
-		M->Radius = Box.GetExtent().Size();
-		for (int32 Axis = 0; Axis < 3; ++Axis)
-		{
-			Along[Axis].Sort();
-			const int32 Skip = Along[Axis].Num() / 100;
-			M->Extent[Axis] = FMath::Max(FMath::Abs(Along[Axis][Skip] - Middle[Axis]), FMath::Abs(Along[Axis][Along[Axis].Num() - 1 - Skip] - Middle[Axis]));
-		}
-		const std::vector<float> Outermost = UnitCard::Farthest(At);
-		for (size_t K = 0; K + 2 < Outermost.size(); K += 3)
-		{
-			M->Framing.Add(FVector(Outermost[K] * -100.0, Outermost[K + 1] * -100.0, Outermost[K + 2] * 100.0) - Middle);
+			M->Framing.Add(FVector(Framed.Outermost[K] * -100.0, Framed.Outermost[K + 1] * -100.0, Framed.Outermost[K + 2] * 100.0));
 		}
 		for (const UnitCard::Surface& Each : Whole.Of)
 		{

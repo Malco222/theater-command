@@ -91,4 +91,16 @@ namespace UnitCard
 	/** Of many points (three numbers each) the few that a camera needs to fit them all in its picture, from whichever side: the
 	 * farthest each of many ways. */
 	std::vector<float> Farthest(const std::vector<float>& At);
+
+	/** How her picture is framed, in the model's own axes and metres. */
+	struct Frame
+	{
+		double Middle[3] = { 0.0, 0.0, 0.0 };
+		/** Half her box's longest slant, and half her size each way without the outermost hundredth of her points. */
+		double Radius = 1.0, Half[3] = { 1.0, 1.0, 1.0 };
+		std::vector<float> Outermost; // (Farthest, from the middle)
+	};
+	/** A vehicle's middle is that of her hull and turret, not of a box with her aerials in it, which stand twice as high as she
+	 * does and left her small at the foot of her picture. */
+	Frame FrameOf(const Picture& P, bool bAircraft);
 }
