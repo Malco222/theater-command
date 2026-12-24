@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e3c9a326f 2026-12-23. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 44fed3f48 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -12525,6 +12525,7 @@
           return;
         }
         const x0 = m.x, y0 = m.y;
+        if (this.houses && m.v > 0 && !m.job && MOVING.has(m.pose) && !VEHICLE.has(m.role)) this.clearSpot(m, girthOf(m).r, true);
         walkOne(m);
         if (this.houses) this.clearOf(m, x0, y0);
         if (this.trunks && VEHICLE.has(m.role)) this.offTrunks(sq, m, x0, y0);
@@ -12836,7 +12837,11 @@
         m.x = at[0];
         m.y = at[1];
       }
-      const to = H.out(m.spot[0], m.spot[1], r, still);
+      this.clearSpot(m, r, still);
+    }
+    /** Where he is going, brought out of a house, and out of a stone wall's line where 'walls' says so (Houses.out). */
+    clearSpot(m, r, walls) {
+      const to = this.houses.out(m.spot[0], m.spot[1], r, walls);
       if (to && (to[0] !== m.spot[0] || to[1] !== m.spot[1])) m.spot = to;
     }
     /** A place in a box's own frame: along its length, across it. */
@@ -12860,7 +12865,7 @@
       }
       if (m.behind) return;
       const x = u.x + cx * R / r, y = u.y + cy * R / r;
-      if (this.ford?.runs.length && VEHICLE.has(m.role) && (m.deck || m.late || !this.ford.clear(m.x, m.y, x, y))) return;
+      if (this.ford && VEHICLE.has(m.role) && (this.ford.runs.length && (m.deck || m.late) || !this.ford.clear(m.x, m.y, x, y))) return;
       if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
       m.x = x;
       m.y = y;
