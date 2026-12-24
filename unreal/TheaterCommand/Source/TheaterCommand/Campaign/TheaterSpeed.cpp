@@ -166,6 +166,9 @@ namespace
 	TAutoConsoleVariable<float> CVarTreesSpread(
 		TEXT("tc.Speed.TreesSpread"), 6.0f,
 		TEXT("The ms a frame the woods may take to turn for the month (autumn, winter, spring): the squares in sight first, then the nearest, a few a frame; 0 plants every square again in the month's frame, as before (SeasonTrees, about 155 ms in run 8). The same woods either way, the far ones a moment later."));
+	TAutoConsoleVariable<int32> CVarTreesEven(
+		TEXT("tc.Speed.TreesEven"), 1,
+		TEXT("(with tc.Speed.TreesSpread) 1 turns the woods for the month a square at a time while the frame's ms last, the planting by the clock and what a square in sight costs after it (handed to the draw thread and sent to the chip) by its points, one square always; 0 picks a frame's squares by what a square's planting has cost on average, as before (frames of 60 to 90 ms after a month's end on the Mac, 23 December 2026). The same woods either way, the squares in sight first."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -818,6 +821,11 @@ namespace TheaterSpeed
 	double TreesSpread()
 	{
 		return FMath::Clamp(static_cast<double>(CVarTreesSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool TreesEven()
+	{
+		return CVarTreesEven.GetValueOnGameThread() != 0;
 	}
 
 	float SidesFade()
