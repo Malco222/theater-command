@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cc26e1bf3 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e858ddd4f 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39434,7 +39434,7 @@
     else delete g2.flags.roused;
     return rousedSet(g2);
   }
-  var rousedOn = (g2) => g2.flags.roused === 1 && g2.flags.open === 1 && !((g2.flags.dom ?? 0) > 0) && ROUSED.stops.includes(stopOf(g2));
+  var rousedOn = (g2) => g2.flags.roused === 1 && g2.flags.open === 1 && !((g2.flags.dom ?? 0) > 0) && ROUSED.stops.includes(stopOf(g2)) && !noScript(g2);
   var nation = (g2) => g2.nations[ROUSED.nation] ?? null;
   var entered = (U) => U.alive && !U.dormant && bloc(U) !== null;
   var aggressor = (n) => !!n && n.alive && !n.dormant && (bloc(n) === ROUSED.aggressors.bloc || ROUSED.aggressors.also.includes(n.id));
