@@ -141,6 +141,8 @@ bool FCampaignSession::Prepare(FString& OutError)
 	bRunning = false;
 	bNoScrambleMode = false; // (release 2, the scramble offer: the rules about to be loaded are asked afresh)
 	ScrambleModeSent = TEXT("never"); // (and start at "never", as the contract has it, until told otherwise)
+	bNoSeaMode = false; // (release 2, the row seacommand: the same of TC.seaMode)
+	bSeaModeAsks = false;
 	Host = MakeUnique<FRulesHost>();
 	if (!Host->IsAvailable())
 	{
@@ -705,7 +707,7 @@ namespace
 	bool IsOwnBattle(const FString& Function)
 	{
 		static const TSet<FString> Own = {
-			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"),
+			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"), TEXT("customSeaStart"),
 			TEXT("battleTick"), TEXT("battleSpeed"), TEXT("battleOrder"), TEXT("battleView"), TEXT("battleEnd"),
 			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
 			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
@@ -3509,6 +3511,41 @@ namespace
 		Object->TryGetStringArrayField(TEXT("groups"), Out.Groups);
 		Object->TryGetBoolField(TEXT("demo"), Out.bDemo);
 	}
+
+	/** (Release 2, the row seacommand) One side of the card where his fleet has met the enemy. */
+	void ReadSeaSide(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, FSeaOfferSide& Out)
+	{
+		const TSharedPtr<FJsonObject>* Side = nullptr;
+		if (Object->TryGetObjectField(Field, Side) && Side && Side->IsValid())
+		{
+			(*Side)->TryGetStringField(TEXT("nat"), Out.Nation);
+			(*Side)->TryGetStringField(TEXT("adj"), Out.Adjective);
+			(*Side)->TryGetStringField(TEXT("name"), Out.Name);
+			(*Side)->TryGetStringField(TEXT("line"), Out.Ships);
+		}
+	}
+
+	/** (Release 2, the row seacommand) The rules' "sea" object (Rules/sea-offer.ts, SeaOffer): the month stopped where his
+	 * fleet has met the enemy. Its key is all that is needed to answer it; the rest is the card's. */
+	void ReadSeaOffer(const TSharedPtr<FJsonObject>& Object, FSeaOffer& Out)
+	{
+		Out = FSeaOffer();
+		if (!Object.IsValid())
+		{
+			return;
+		}
+		Out.bValid = Object->TryGetStringField(TEXT("key"), Out.Key) && !Out.Key.IsEmpty();
+		Object->TryGetStringField(TEXT("title"), Out.Title);
+		Object->TryGetStringField(TEXT("date"), Out.Date);
+		double Number = 0.0;
+		Out.Zone = Object->TryGetNumberField(TEXT("zone"), Number) && Number >= 0.0 ? FMath::RoundToInt32(Number) : INDEX_NONE;
+		Object->TryGetStringField(TEXT("zoneName"), Out.ZoneName);
+		Object->TryGetStringField(TEXT("words"), Out.Words);
+		ReadSeaSide(Object, TEXT("mine"), Out.Mine);
+		ReadSeaSide(Object, TEXT("theirs"), Out.Theirs);
+		Out.Chance = Object->TryGetNumberField(TEXT("chance"), Number) ? FMath::Clamp(static_cast<float>(Number), 0.0f, 1.0f) : 0.5f;
+		Object->TryGetStringField(TEXT("staff"), Out.Staff);
+	}
 }
 
 FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, bool bGameThread)
@@ -3741,6 +3778,12 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			UE_LOG(LogTheater, Warning, TEXT("Scramble: the month stopped on a scramble with no id; it cannot be answered, and the month is shown as it came"));
 		}
 	}
+	// (Release 2, the row seacommand) The month stopped where his fleet meets the enemy: nothing of it is in this answer.
+	const TSharedPtr<FJsonObject>* Met = nullptr;
+	if (Object->TryGetObjectField(TEXT("sea"), Met) && Met)
+	{
+		ReadSeaOffer(*Met, Out.Sea);
+	}
 	return Out;
 }
 
@@ -3837,6 +3880,64 @@ bool FCampaignSession::ReadMonthAnswer(const FString& Json, FMonthResult& Out, F
 }
 
 // ---- (end release 2, the scramble offer) ----
+
+// ---- (Release 2, the row seacommand; Battle/SEA-LIVE.md) The month that stops at sea ----
+
+bool FCampaignSession::TellSeaMode(bool bAsk)
+{
+	// (the rules start at "never" at every load, so with the row off they are asked nothing new)
+	if (bNoSeaMode || !bRunning || bAsk == bSeaModeAsks)
+	{
+		return false;
+	}
+	FString Json, Error;
+	if (!CallBattle(TEXT("seaMode"), bAsk ? TEXT("[\"ask\"]") : TEXT("[\"never\"]"), Json, Error))
+	{
+		bNoSeaMode = true;
+		UE_LOG(LogTheater, Display, TEXT("Sea: these rules have no TC.seaMode (%s); the month goes on as before"), *Error);
+		return false;
+	}
+	bSeaModeAsks = bAsk;
+	return true;
+}
+
+void FCampaignSession::AskAtSeaAgain(bool bAgain)
+{
+	if (bNoSeaMode || !bRunning)
+	{
+		return;
+	}
+	FString Json, Error;
+	if (!CallBattle(TEXT("seaMode"), bAgain ? TEXT("[\"ask\",true]") : TEXT("[\"ask\",false]"), Json, Error))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea: TC.seaMode failed: %s"), *Error);
+		return;
+	}
+	bSeaModeAsks = true;
+}
+
+void FCampaignSession::SeaLeaveAside(const FString& Key, bool bRest, bool bAside, TFunction<void(bool, FMonthResult&&)>&& InThen)
+{
+	// (read on the rules' thread as EndMonthAside's is: it is a whole month's answer, though it cost them nothing to give)
+	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
+	Order(TEXT("seaLeave"), FString::Printf(TEXT("[%s,{\"rest\":%s}]"), *JsonQuote(Key), bRest ? TEXT("true") : TEXT("false")), bAside && TheaterSpeed::MonthAside(),
+		[Read](const TSharedPtr<FJsonObject>& Answer)
+		{
+			*Read = ReadMonth(Answer, false);
+			return FHandNext();
+		},
+		[Read, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		{
+			Then(Answer.IsValid(), Answer.IsValid() ? MoveTemp(*Read) : FMonthResult());
+		});
+}
+
+FString FCampaignSession::SeaArgs(const FString& Key)
+{
+	return FString::Printf(TEXT("[%s]"), *JsonQuote(Key));
+}
+
+// ---- (end release 2, the row seacommand) ----
 
 TArray<FNewsCard> FCampaignSession::Briefing(FString& OutNation, FString& OutDate)
 {

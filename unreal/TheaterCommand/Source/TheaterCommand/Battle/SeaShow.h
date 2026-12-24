@@ -301,6 +301,8 @@ namespace SeaShow
 		double Train = 0.0, Elevation = 0.0;
 		int Aim = -1;
 		bool bFiring = false;
+		/** The battle time her next salvo is due if her guns bear by then (below 0: none is laid): the film camera's. */
+		double NextSalvo = -1.0;
 		/** A boat's deck gun or a merchant's gun (the convoy battle's "gun": one gun, Train and Elevation above its own):
 		 * whether it is her after one (an American fleet boat's, aft of her tower; a merchant's stern gun, which takes any
 		 * target it bears on), whether it is laid (her gun told on a ship she can fire at while she is up, her casing clear:
@@ -337,6 +339,8 @@ namespace SeaShow
 		double Speed = 0.0;
 		bool bFalling = false;
 		bool bShown = true;
+		/** Its bomb or torpedo is one that strikes (the film camera's: which of a strike to ride with). */
+		bool bToHit = false;
 	};
 
 	/** A torpedo running: where its track's head is now. */
@@ -943,6 +947,10 @@ namespace SeaShow
 		const std::map<int, Piece>& Pieces() const { return Now; }
 		double ContactAt() const { return ContactT; }
 		const Checks& Checked() const { return Check; }
+		/** A salvo on its way: the ship that fired it and the one it is to fall round (keys; -1 none there now), when it comes
+		 * down, its bore and shells, and whether it is one that strikes. Read only: the film camera is there first. */
+		struct Coming { int From = -1, On = -1; double Lands = 0.0, Calibre = 0.0; int Count = 0; bool bHits = false; };
+		void InTheAir(std::vector<Coming>& Out) const;
 		/** One line a ship and a strike: her piece, her place, what she is doing (a debug overlay; the cloud test's trace). */
 		std::string Describe() const;
 		/** U1 hook (under water): a depth charge on its way down, as the view under the water draws it (Battle/SeaUnder): its
@@ -994,6 +1002,7 @@ namespace SeaShow
 			double ShakenAt = -1.0;
 			int AimKey = -1;
 			double NextSalvo = -1.0; // battle time of her next salvo (below 0: not yet laid)
+			bool bLaid = false;      // her guns bore on her target as last looked at
 			int Engaged = -1;
 			bool bFiring = false;
 			double FiredAt = -1.0;

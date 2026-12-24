@@ -5,9 +5,10 @@
 // The opening screen's fourth door. The rules (Rules/custom-bridge.ts) price both armies from the campaign's own list,
 // pick the computer's army, check both, and make the battle on a war of its own holding only the two armies, so that no
 // campaign is touched and the units decide it, never a nation's flag or the calendar. The battle is the 3D game's own:
-// the land rules' field (ALandBattle, as FIGHT IT YOURSELF opens it) or the air battle (AAirBattle, as FLY IT YOURSELF
-// does). Only battlefields whose look passed the art director and the Mac are offered (FieldLookPassed). The sea is shown
-// and locked: its 3D battle is watched, not commanded, and has not been through the gates.
+// the land rules' field (ALandBattle, as FIGHT IT YOURSELF opens it), the air battle (AAirBattle, as FLY IT YOURSELF does)
+// or the sea battle he commands (ASeaBattle, as COMMAND THE FLEET does). Only battlefields whose look passed the art
+// director and the Mac are offered (FieldLookPassed). The sea is open where a fleet can be commanded (the row seacommand,
+// ASeaBattle::CommandOn) and shown locked where not.
 
 #include "Campaign/CampaignPlayerController.h"
 #include "Campaign/CampaignGameMode.h"
@@ -17,6 +18,7 @@
 #include "TheaterCommand.h"
 #include "Battle/AirBattle.h"
 #include "Battle/LandBattle.h"
+#include "Battle/SeaBattle.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
@@ -145,6 +147,51 @@ namespace CustomBattle
 		return INDEX_NONE;
 	}
 
+	/** Whether a nation can lead a side: at sea one with ships to sail, on land and in the air all but those the rules offer
+	 * for the sea alone. (With the sea shut the rules name neither, and every nation can.) */
+	bool CanLead(const TArray<TSharedPtr<FJsonValue>>& Nations, int32 Index, bool bSea)
+	{
+		const TSharedPtr<FJsonObject> Nation = Nations.IsValidIndex(Index) ? Nations[Index]->AsObject() : nullptr;
+		return bSea ? ArrayOf(Nation, TEXT("ships")).Num() > 0 : StringOf(Nation, TEXT("only")) != TEXT("sea");
+	}
+
+	/** The next nation from this one, on (1) or back (-1), that can lead and is not the other side's; this one where there is none. */
+	int32 NextNation(const TArray<TSharedPtr<FJsonValue>>& Nations, int32 From, int32 Step, int32 Other, bool bSea)
+	{
+		int32 Next = From;
+		for (int32 Tries = 0; Tries < Nations.Num(); ++Tries)
+		{
+			Next = (Next + Step + Nations.Num()) % Nations.Num();
+			if (Next != Other && CanLead(Nations, Next, bSea))
+			{
+				return Next;
+			}
+		}
+		return From;
+	}
+
+	/** Whether a nation can sail this kind of ship ("bb", "cv", "ca", "dd"). */
+	bool CanSail(const TArray<TSharedPtr<FJsonValue>>& Nations, int32 Index, const FString& Kind)
+	{
+		const TSharedPtr<FJsonObject> Nation = Nations.IsValidIndex(Index) ? Nations[Index]->AsObject() : nullptr;
+		for (const TSharedPtr<FJsonValue>& Value : ArrayOf(Nation, TEXT("ships")))
+		{
+			FString Known;
+			if (Value.IsValid() && Value->TryGetString(Known) && Known == Kind)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** A kind of ship as the game's models name it, with whose she is: "Battleship:UK", as the fleet's own cards have it. */
+	FString ShipModel(const FString& Kind, const FString& Nation)
+	{
+		const TCHAR* Class = Kind == TEXT("bb") ? TEXT("Battleship:") : Kind == TEXT("cv") ? TEXT("Carrier:") : Kind == TEXT("ca") ? TEXT("Cruiser:") : TEXT("Destroyer:");
+		return FString(Class) + Nation;
+	}
+
 	/** "18,800": the treasury's money, the rules' price a hundred times over, as the rules' own words give it. */
 	FString Money(int32 Units)
 	{
@@ -155,7 +202,9 @@ namespace CustomBattle
 void ACampaignPlayerController::LoadCustomOffer()
 {
 	FCampaignSession* Rules = CustomBattle::RulesOf(GetMode());
-	Custom.Offer = CustomBattle::Ask(Rules, TEXT("customOffer"), TEXT("[]"));
+	// (the sea asked for only where a fleet can be commanded: else the offer is the one it has always been)
+	Custom.bOfferSea = ASeaBattle::CommandOn();
+	Custom.Offer = CustomBattle::Ask(Rules, TEXT("customOffer"), Custom.bOfferSea ? TEXT("[{\"sea\":true}]") : TEXT("[]"));
 	if (!Custom.Offer.IsValid())
 	{
 		return;
@@ -180,10 +229,9 @@ void ACampaignPlayerController::LoadCustomOffer()
 FString ACampaignPlayerController::CustomSpecJson(bool bWithTheirs) const
 {
 	const TArray<TSharedPtr<FJsonValue>>& Nations = CustomBattle::ArrayOf(Custom.Offer, TEXT("nations"));
-	const bool bAir = Custom.Domain == TEXT("air");
 	TSharedRef<FJsonObject> Spec = MakeShared<FJsonObject>();
 	Spec->SetStringField(TEXT("domain"), Custom.Domain);
-	Spec->SetStringField(TEXT("place"), bAir ? Custom.AirPlace : Custom.Place);
+	Spec->SetStringField(TEXT("place"), Custom.Domain == TEXT("sea") ? Custom.SeaPlace : Custom.Domain == TEXT("air") ? Custom.AirPlace : Custom.Place);
 	Spec->SetStringField(TEXT("size"), Custom.Size);
 	Spec->SetStringField(TEXT("role"), Custom.Role);
 	Spec->SetStringField(TEXT("kind"), Custom.Kind);
@@ -223,7 +271,7 @@ void ACampaignPlayerController::RefreshCustom()
 	P = FCustomPage();
 	P.Last = Custom.Last;
 	FCampaignSession* Rules = CustomBattle::RulesOf(GetMode());
-	if (!Custom.Offer.IsValid())
+	if (!Custom.Offer.IsValid() || Custom.bOfferSea != ASeaBattle::CommandOn())
 	{
 		LoadCustomOffer();
 	}
@@ -235,7 +283,21 @@ void ACampaignPlayerController::RefreshCustom()
 	}
 	P.bReady = true;
 	const TSharedPtr<FJsonObject>& O = Custom.Offer;
+	const TSharedPtr<FJsonObject> SeaRow = CustomBattle::ObjectOf(O, TEXT("sea"));
+	if (SeaRow.IsValid())
+	{
+		SeaRow->TryGetBoolField(TEXT("open"), P.bSeaOpen);
+	}
+	if (Custom.Domain == TEXT("sea") && !P.bSeaOpen)
+	{
+		// (the row was turned off with a battle at sea on the page: back to the land, its army made afresh)
+		Custom.Domain = TEXT("land");
+		Custom.bPicked = false;
+		Custom.bTheyPick = true;
+	}
 	const bool bAir = Custom.Domain == TEXT("air");
+	const bool bSea = Custom.Domain == TEXT("sea");
+	P.bSea = bSea;
 	const bool bAttack = Custom.Role == TEXT("att");
 
 	auto Chip = [](TArray<FCustomChip>& Into, const FString& Id, const FString& Name, const FString& Tip, bool bOn, bool bLocked = false)
@@ -248,18 +310,10 @@ void ACampaignPlayerController::RefreshCustom()
 		C.bLocked = bLocked;
 	};
 
-	// The kind of battle: land and air; the sea shown, locked, with why.
-	Chip(P.Domains, TEXT("land"), TEXT("LAND"), TEXT("Armies on a battlefield of the real map, fought in the 3D field."), !bAir);
+	// The kind of battle: land, air and sea; the sea locked, with why, where a fleet cannot be commanded.
+	Chip(P.Domains, TEXT("land"), TEXT("LAND"), TEXT("Armies on a battlefield of the real map, fought in the 3D field."), !bAir && !bSea);
 	Chip(P.Domains, TEXT("air"), TEXT("AIR"), TEXT("A raid or a fight for the sky, flown in the 3D air battle."), bAir);
-	{
-		const TSharedPtr<FJsonObject> Sea = CustomBattle::ObjectOf(O, TEXT("sea"));
-		bool bOpen = false;
-		if (Sea.IsValid())
-		{
-			Sea->TryGetBoolField(TEXT("open"), bOpen);
-		}
-		Chip(P.Domains, TEXT("sea"), TEXT("SEA"), CustomBattle::StringOf(Sea, TEXT("why")), false, !bOpen);
-	}
+	Chip(P.Domains, TEXT("sea"), TEXT("SEA"), P.bSeaOpen ? FString(TEXT("Fleets on open water, commanded in the 3D sea battle.")) : CustomBattle::StringOf(SeaRow, TEXT("why")), bSea, !P.bSeaOpen);
 
 	// The nations, the kit and the training of each side.
 	const TArray<TSharedPtr<FJsonValue>>& Nations = CustomBattle::ArrayOf(O, TEXT("nations"));
@@ -269,6 +323,10 @@ void ACampaignPlayerController::RefreshCustom()
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		Custom.Nat[Side] = Nations.Num() > 0 ? (Custom.Nat[Side] % Nations.Num() + Nations.Num()) % Nations.Num() : 0;
+		if (!CustomBattle::CanLead(Nations, Custom.Nat[Side], bSea))
+		{
+			Custom.Nat[Side] = CustomBattle::NextNation(Nations, Custom.Nat[Side], 1, Custom.Nat[1 - Side], bSea); // (a country with no coast at sea, or Japan on land)
+		}
 		Custom.Kit[Side] = FMath::Clamp(Custom.Kit[Side], 1, FMath::Max(1, Kits.Num()));
 		Custom.Train[Side] = FMath::Clamp(Custom.Train[Side], 0, FMath::Max(0, Trainings.Num() - 1));
 		FCustomSideView& V = Side == 0 ? P.Mine : P.Theirs;
@@ -279,7 +337,10 @@ void ACampaignPlayerController::RefreshCustom()
 		V.Color = Hex.IsEmpty() ? FLinearColor::Gray : FLinearColor(FColor::FromHex(Hex));
 		const TSharedPtr<FJsonObject> Kit = Kits.IsValidIndex(Custom.Kit[Side] - 1) ? Kits[Custom.Kit[Side] - 1]->AsObject() : nullptr;
 		V.Kit = FText::FromString(CustomBattle::StringOf(Kit, TEXT("name")));
-		V.KitTip = FText::FromString(FString::Printf(TEXT("Tanks, guns and aircraft as the armies had them in %d. Better kit raises the odds; the flag does not."), CustomBattle::NumberOf(Kit, TEXT("year"), 1943)));
+		const int32 KitYear = CustomBattle::NumberOf(Kit, TEXT("year"), 1943);
+		V.KitTip = FText::FromString(bSea
+			? FString::Printf(TEXT("Ships, guns and aircraft as the navies had them in %d. Better kit raises the odds; the flag does not."), KitYear)
+			: FString::Printf(TEXT("Tanks, guns and aircraft as the armies had them in %d. Better kit raises the odds; the flag does not."), KitYear));
 		Year = FMath::Max(Year, CustomBattle::NumberOf(Kit, TEXT("year"), 1943));
 		const TSharedPtr<FJsonObject> Training = Trainings.IsValidIndex(Custom.Train[Side]) ? Trainings[Custom.Train[Side]]->AsObject() : nullptr;
 		V.Training = FText::FromString(CustomBattle::StringOf(Training, TEXT("name")));
@@ -288,10 +349,31 @@ void ACampaignPlayerController::RefreshCustom()
 		V.bAttacks = (Side == 0) == bAttack;
 	}
 
+	// (At sea a fleet holds only what its country can sail: with another flag over it that cannot, the computer makes that
+	// side's fleet again.)
+	for (int32 Side = 0; bSea && Side < 2; ++Side)
+	{
+		for (const TPair<FString, int32>& Buy : Custom.Buys[Side])
+		{
+			if (Buy.Value > 0 && !CustomBattle::CanSail(Nations, Custom.Nat[Side], Buy.Key))
+			{
+				if (Side == 0)
+				{
+					Custom.bPicked = false;
+				}
+				else
+				{
+					Custom.bTheyPick = true;
+				}
+				break;
+			}
+		}
+	}
+
 	// The battlefields: on land only those whose look passed the art director and the Mac's speed check.
 	{
-		FString& Chosen = bAir ? Custom.AirPlace : Custom.Place;
-		const TArray<TSharedPtr<FJsonValue>>& Places = CustomBattle::ArrayOf(O, bAir ? TEXT("airPlaces") : TEXT("places"));
+		FString& Chosen = bSea ? Custom.SeaPlace : bAir ? Custom.AirPlace : Custom.Place;
+		const TArray<TSharedPtr<FJsonValue>>& Places = CustomBattle::ArrayOf(O, bSea ? TEXT("seaPlaces") : bAir ? TEXT("airPlaces") : TEXT("places"));
 		const FCampaignMapData* Data = Map.IsValid() ? &Map->GetData() : nullptr;
 		bool bFound = false;
 		FString First;
@@ -303,7 +385,7 @@ void ACampaignPlayerController::RefreshCustom()
 			{
 				continue;
 			}
-			if (!bAir)
+			if (!bAir && !bSea)
 			{
 				const int32 Region = Data ? CustomBattle::RegionNamed(*Data, CustomBattle::StringOf(Place, TEXT("region"))) : INDEX_NONE;
 				const FString Look = Region != INDEX_NONE ? FieldLookAt(*Data, Region, CustomBattle::TurnOf(Year, CustomBattle::NumberOf(Place, TEXT("month"), 6))) : FString();
@@ -341,12 +423,12 @@ void ACampaignPlayerController::RefreshCustom()
 	{
 		const TSharedPtr<FJsonObject> Size = Value.IsValid() ? Value->AsObject() : nullptr;
 		const FString Id = CustomBattle::StringOf(Size, TEXT("id"));
-		const int32 Budget = CustomBattle::NumberOf(Size, bAir ? TEXT("air") : TEXT("land"));
+		const int32 Budget = CustomBattle::NumberOf(Size, bSea ? TEXT("sea") : bAir ? TEXT("air") : TEXT("land"));
 		Chip(P.Sizes, Id, FString::Printf(TEXT("%s  ·  %s"), *CustomBattle::StringOf(Size, TEXT("name")).ToUpper(), *CustomBattle::Money(Budget)),
-			CustomBattle::StringOf(Size, TEXT("blurb")), Id == Custom.Size);
+			CustomBattle::StringOf(Size, bSea ? TEXT("seaBlurb") : TEXT("blurb")), Id == Custom.Size);
 	}
-	Chip(P.Roles, TEXT("att"), bAir ? TEXT("YOU RAID") : TEXT("YOU ATTACK"), bAir ? TEXT("Your aircraft fly to the target; the computer's defend it.") : TEXT("Your army attacks; the computer's holds the ground and may dig in."), bAttack);
-	Chip(P.Roles, TEXT("def"), TEXT("YOU DEFEND"), bAir ? TEXT("The computer's aircraft come for the target; yours defend it.") : TEXT("The computer's army attacks; yours holds the ground and may dig in."), !bAttack);
+	Chip(P.Roles, TEXT("att"), bAir ? TEXT("YOU RAID") : TEXT("YOU ATTACK"), bSea ? TEXT("Your fleet goes looking for the computer's.") : bAir ? TEXT("Your aircraft fly to the target; the computer's defend it.") : TEXT("Your army attacks; the computer's holds the ground and may dig in."), bAttack);
+	Chip(P.Roles, TEXT("def"), TEXT("YOU DEFEND"), bSea ? TEXT("The computer's fleet comes looking for yours.") : bAir ? TEXT("The computer's aircraft come for the target; yours defend it.") : TEXT("The computer's army attacks; yours holds the ground and may dig in."), !bAttack);
 	if (bAir)
 	{
 		const TSharedPtr<FJsonObject> Air = CustomBattle::ObjectOf(O, TEXT("air"));
@@ -406,7 +488,7 @@ void ACampaignPlayerController::RefreshCustom()
 
 	// The price list: what each side has of each, and the defence's works.
 	{
-		const TSharedPtr<FJsonObject> List = CustomBattle::ObjectOf(O, bAir ? TEXT("air") : TEXT("land"));
+		const TSharedPtr<FJsonObject> List = bSea ? SeaRow : CustomBattle::ObjectOf(O, bAir ? TEXT("air") : TEXT("land"));
 		for (const TSharedPtr<FJsonValue>& Value : CustomBattle::ArrayOf(List, TEXT("buys")))
 		{
 			const TSharedPtr<FJsonObject> Buy = Value.IsValid() ? Value->AsObject() : nullptr;
@@ -417,6 +499,12 @@ void ACampaignPlayerController::RefreshCustom()
 			Row.Cost = CustomBattle::NumberOf(Buy, TEXT("cost"));
 			Row.Mine = Custom.Buys[0].FindRef(Row.Kind);
 			Row.Theirs = Custom.Buys[1].FindRef(Row.Kind);
+			if (bSea)
+			{
+				Row.bMineCan = CustomBattle::CanSail(Nations, Custom.Nat[0], Row.Kind);
+				Row.bTheirsCan = CustomBattle::CanSail(Nations, Custom.Nat[1], Row.Kind);
+				Row.Model = CustomBattle::ShipModel(Row.Kind, Row.bMineCan || !Row.bTheirsCan ? P.Mine.Nat : P.Theirs.Nat);
+			}
 		}
 		const TSharedPtr<FJsonObject> Works = CustomBattle::ObjectOf(List, bAir ? TEXT("flak") : TEXT("works"));
 		if (Works.IsValid())
@@ -466,8 +554,8 @@ void ACampaignPlayerController::RefreshCustom()
 				V.Budget = CustomBattle::NumberOf(S, TEXT("budget"));
 				const int32 Count = CustomBattle::NumberOf(S, TEXT("count"));
 				const int32 Room = CustomBattle::NumberOf(S, TEXT("room"));
-				V.Room = FText::FromString(bAir
-					? FString::Printf(TEXT("%d of the %d wings the sky has room for"), Count, Room)
+				V.Room = FText::FromString(bSea ? FString::Printf(TEXT("%d of the %d ships the sea has room for"), Count, Room)
+					: bAir ? FString::Printf(TEXT("%d of the %d wings the sky has room for"), Count, Room)
 					: FString::Printf(TEXT("%d of the %d corps the ground has room for"), Count, Room));
 			}
 		}
@@ -493,7 +581,7 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	const TArray<TSharedPtr<FJsonValue>>& Nations = CustomBattle::ArrayOf(Custom.Offer, TEXT("nations"));
 	if (Verb == TEXT("domain") && Part.Num() > 1)
 	{
-		if (Part[1] == TEXT("land") || Part[1] == TEXT("air"))
+		if (Part[1] == TEXT("land") || Part[1] == TEXT("air") || (Part[1] == TEXT("sea") && Opening.Custom.bSeaOpen))
 		{
 			if (Custom.Domain != Part[1])
 			{
@@ -511,7 +599,7 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	}
 	else if (Verb == TEXT("place") && Part.Num() > 1)
 	{
-		(Custom.Domain == TEXT("air") ? Custom.AirPlace : Custom.Place) = Part[1];
+		(Custom.Domain == TEXT("sea") ? Custom.SeaPlace : Custom.Domain == TEXT("air") ? Custom.AirPlace : Custom.Place) = Part[1];
 	}
 	else if (Verb == TEXT("size") && Part.Num() > 1)
 	{
@@ -529,14 +617,9 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	}
 	else if (Verb == TEXT("nat") && Nations.Num() > 1)
 	{
-		// (the next nation that is not the other side's)
-		int32 N = Custom.Nat[Side];
-		do
-		{
-			N = (N + Step + Nations.Num()) % Nations.Num();
-		}
-		while (N == Custom.Nat[1 - Side]);
-		Custom.Nat[Side] = N; // (the training and kit stay as he set them: the flag changes nothing else)
+		// (the next nation that is not the other side's, and can fight this kind of battle; the training and kit stay as he
+		// set them: the flag changes nothing else)
+		Custom.Nat[Side] = CustomBattle::NextNation(Nations, Custom.Nat[Side], Step, Custom.Nat[1 - Side], Custom.Domain == TEXT("sea"));
 	}
 	else if (Verb == TEXT("kit"))
 	{
@@ -548,11 +631,15 @@ void ACampaignPlayerController::PressCustom(const FString& What)
 	}
 	else if (Verb == TEXT("buy") && Part.Num() > 2)
 	{
+		const FString Kind = Part[2];
+		if (Custom.Domain == TEXT("sea") && Step > 0 && !CustomBattle::CanSail(Nations, Custom.Nat[Side], Kind))
+		{
+			return; // (a kind of ship this navy has none of: its cell is a dash)
+		}
 		if (Side == 1)
 		{
 			Custom.bTheyPick = false; // (he is choosing the computer's army now)
 		}
-		const FString Kind = Part[2];
 		if (Kind == TEXT("works"))
 		{
 			Custom.Works[Side] = FMath::Clamp(Custom.Works[Side] + Step, 0, Custom.Domain == TEXT("air") ? 3 : 1);
@@ -597,7 +684,7 @@ void ACampaignPlayerController::FightCustom()
 {
 	FCampaignSession* Rules = CustomBattle::RulesOf(GetMode());
 	UWorld* Here = GetWorld();
-	if (!Rules || !Here || !Opening.Custom.bCanFight || TActorIterator<ALandBattle>(Here) || TActorIterator<AAirBattle>(Here))
+	if (!Rules || !Here || !Opening.Custom.bCanFight || TActorIterator<ALandBattle>(Here) || TActorIterator<AAirBattle>(Here) || TActorIterator<ASeaBattle>(Here))
 	{
 		return;
 	}
@@ -647,6 +734,37 @@ void ACampaignPlayerController::FightCustom()
 			return;
 		}
 		UE_LOG(LogTheater, Display, TEXT("A battle of your own: the air battle opened (%s)"), *SpecText);
+		return;
+	}
+	if (Domain == TEXT("sea"))
+	{
+		ASeaBattle* Fleets = Here->SpawnActor<ASeaBattle>(FVector::ZeroVector, FRotator::ZeroRotator);
+		if (!Fleets)
+		{
+			return;
+		}
+		Fleets->HandBack = [Self](const FString& EndJson)
+		{
+			if (ACampaignPlayerController* Me = Self.Get())
+			{
+				Me->CustomHandBack(TEXT("sea"), EndJson);
+			}
+		};
+		// (held as a month's action is, as the air's is as his own raid)
+		Custom.bOpen = true;
+		LiveSea = Fleets;
+		if (!Fleets->BeginLiveCall(Rules, TEXT("customSeaStart"), FString::Printf(TEXT("[%s]"), *SpecText)))
+		{
+			Fleets->HandBack = nullptr;
+			Fleets->Destroy();
+			LiveSea.Reset();
+			Custom.bOpen = false;
+			Opening.Custom.Problem = FText::FromString(CustomBattle::WhyNot(Rules));
+			Opening.Custom.bCanFight = false;
+			++Opening.Revision;
+			return;
+		}
+		UE_LOG(LogTheater, Display, TEXT("A battle of your own: the sea battle opened (%s)"), *SpecText);
 		return;
 	}
 
@@ -721,10 +839,11 @@ void ACampaignPlayerController::CustomHandBack(const FString& Domain, const FStr
 	Custom.bOpen = false;
 	LiveBattle.Reset();
 	LiveRaid.Reset();
+	LiveSea.Reset();
 	// How it ended, in a line on the door: the rules' own level ("Decisive victory") from his side.
 	FString Line;
 	const TSharedPtr<FJsonObject> Result = CustomBattle::Read(ResultJson);
-	if (Domain == TEXT("air"))
+	if (Domain == TEXT("air") || Domain == TEXT("sea"))
 	{
 		const TSharedPtr<FJsonObject> After = CustomBattle::ObjectOf(Result, TEXT("after"));
 		const FString Level = CustomBattle::StringOf(After, TEXT("level"));

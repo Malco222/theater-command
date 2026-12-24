@@ -1,0 +1,433 @@
+// The live sea battle's cloud test (Tools/sea_live/run.sh): Battle/SeaLive and Battle/SeaLiveEye, the game's own code,
+// against the game's own rules.
+//
+//   live_test small                                              made-up answers: refusals, failures, odd JSON
+//   live_test play <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <manner>
+//       a whole battle by an admiral who points and clicks. Manner: fight (to the end), look (to the end, his hands at the
+//       camera all the time), staff (handed over at 90 s), broken (the rules stop answering at 60 s), hiccup (one call in
+//       fifty fails)
+//   live_test drive <serve.mjs> <rules.js> <spec.json> <drive.txt>
+//       the Mac's own check (Tools/sea_live/mac), played here first: every step of it has to be taken
+
+#include "stage.h"
+
+#include "Battle/SeaLiveDrive.h"
+
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <random>
+
+using FreeEye::Vec;
+
+namespace
+{
+	int Checks = 0, Failed = 0;
+
+	void Is(bool bOk, const std::string& What)
+	{
+		++Checks;
+		if (bOk) return;
+		++Failed;
+		std::printf("  FAILED %s\n", What.c_str());
+	}
+
+	std::string Said(const char* Form, double A, double B = 0.0, double C = 0.0)
+	{
+		char S[240];
+		std::snprintf(S, sizeof(S), Form, A, B, C);
+		return S;
+	}
+
+	void Small()
+	{
+		const std::string S = " { \"a\" : [1, {\"b\":\"}\\\"]\"}] , \"b\":-1.5e3,\"c\" : \"x,\\\\\" , \"look\":{\"q\":{}} , \"n\":null }";
+		Is(SeaLive::FieldText(S, "a") == "[1, {\"b\":\"}\\\"]\"}]", "a list's text, brackets and quotes in its strings: " + SeaLive::FieldText(S, "a"));
+		Is(SeaLive::FieldText(S, "b") == "-1.5e3", "a number's text");
+		Is(SeaLive::FieldText(S, "c") == "\"x,\\\\\"", "a word's text");
+		Is(SeaLive::FieldText(S, "look") == "{\"q\":{}}" && SeaLive::FieldText(S, "q").empty(), "its own fields only");
+		Is(SeaLive::FieldText(S, "n").rfind("null", 0) == 0, "a last field's text");
+		Is(SeaLive::FieldText("[1]", "a").empty() && SeaLive::FieldText("", "a").empty() && SeaLive::FieldText("{\"a", "a").empty() && SeaLive::FieldText("{\"a\":", "a").empty(), "no object, no text");
+
+		const std::vector<std::pair<std::string, bool>> Openings = { { "null", true }, { "", true }, { "{", true }, { "{\"view\":{}}", true }, { "{\"look\":{},\"view\":{\"units\":3}}", true }, { "no", false } };
+		for (const auto& [Answer, bAnswers] : Openings)
+		{
+			SeaLive::Action A;
+			std::string Why;
+			const bool bOpen = A.Begin([&](const std::string&, const std::string&, std::string& Reply, std::string& Error) { (bAnswers ? Reply : Error) = Answer; return bAnswers; }, "customSeaStart", "[{}]", Why);
+			Is(!bOpen && !Why.empty(), "no battle from '" + Answer + "', and it says why");
+		}
+
+		// The text a battle plays itself by.
+		SeaLive::Drive Drive;
+		std::string Why;
+		Is(SeaLive::ReadDrive("# his check\n\n2.5 press begin # now\r\n@600 order sea 0.5 0.25\nover+3 quit\n", Drive, Why) && Drive.Steps.size() == 3 && Drive.Steps[1].Number(2) == 0.25, "a drive reads: " + Why);
+		Is(!Drive.Due(2.4, 900.0, -1.0) && Drive.Due(2.5, 0.0, -1.0) && !Drive.Due(99.0, 599.0, -1.0) && Drive.Due(99.0, 600.0, -1.0) && !Drive.Due(99.0, 900.0, -1.0) && !Drive.Due(99.0, 900.0, 2.9)
+			&& Drive.Due(99.0, 900.0, 3.0) && !Drive.On(), "each step in its turn, by its own clock");
+		Is(SeaLive::ReadDrive("3 key N\n+1.5 quit", Drive, Why) && Drive.Due(3.2, 0.0, -1.0) && !Drive.Due(4.6, 0.0, -1.0) && Drive.Due(4.7, 0.0, -1.0), "and by the step before it");
+		for (const char* Wrong : { "press begin", "4", "4 dance", "4 pick mine", "over3 quit", "@ quit", "+ quit", "4x quit" })
+			Is(!SeaLive::ReadDrive(Wrong, Drive, Why) && !Drive.On() && Why.rfind("line 1: ", 0) == 0, std::string("it says what is wrong with '") + Wrong + "'");
+	}
+
+	std::string TextOf(const char* Path)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		if (!In) throw std::runtime_error(std::string("no file ") + Path);
+		return std::string(std::istreambuf_iterator<char>(In), {});
+	}
+
+	int DriveIt(char** Argv)
+	{
+		LiveBench::Pipe Rules(Argv[2], Argv[3]);
+		LiveBench::Stage S([&](const std::string& Function, const std::string& Arguments, std::string& Reply, std::string& Why) { return Rules.Ask(Function, Arguments, Reply, Why); });
+		SeaLive::Drive Drive;
+		std::string Why;
+		Is(SeaLive::ReadDrive(TextOf(Argv[5]), Drive, Why), "the drive reads: " + Why);
+		std::string Spec = TextOf(Argv[4]);
+		std::replace(Spec.begin(), Spec.end(), '\n', ' '); // (the pipe asks in lines)
+		if (!S.Open("customSeaStart", "[" + Spec + "]")) throw std::runtime_error("it did not open: " + S.Why);
+		SeaLive::Bench Hand;
+		std::vector<int> Sides;
+		Hand.Desk = &S.Live.Desk();
+		Hand.Hands = &S.Hands;
+		Hand.Stands = &S.Stands;
+		Hand.Sides = &Sides;
+		Hand.MySide = S.Side;
+		Hand.Wide = S.Wide;
+		Hand.High = S.High;
+		double Real = 0.0, OverFor = -1.0;
+		int Pictures = 0;
+		bool bQuit = false;
+		while (!bQuit && !S.Live.Closed() && Real < 1500.0)
+		{
+			const double Dt = 1.0 / 30.0;
+			S.Frame(Dt);
+			Real += Dt;
+			OverFor = S.Live.Over() ? std::max(OverFor, 0.0) + Dt : -1.0;
+			if (S.Live.Desk().AsksChase(3.0)) S.Live.Desk().Press("no"); // (as the game does for a drive)
+			SeaLive::SidesOf(*S.Show, S.Stands, Sides);
+			Hand.Glass = SeaLive::GlassOf(S.Seen.Eye, S.Seen.Look, S.Seen.Lens, S.Wide / S.High);
+			const SeaLive::DriveStep* Step = Drive.Due(Real, S.T, OverFor);
+			if (!Step) continue;
+			std::string Words;
+			for (const std::string& Word : Step->Words) Words += " " + Word;
+			const int Sent = S.Live.OrdersSent;
+			const bool bTook = SeaLive::Do(*Step, Hand);
+			if (std::getenv("SEA_LIVE_WORDS")) std::printf("    %6.1f s, battle %6.1f: %s%s%s, eye %.0f %.0f %.0f, orders %d\n", Real, S.T, Step->Verb.c_str(), Words.c_str(), bTook ? "" : " (NOT TAKEN)", S.Seen.Eye.X, S.Seen.Eye.Y, S.Seen.Eye.Z, Sent);
+			Is(bTook, Said("battle %.0f s: ", S.T) + Step->Verb + Words + " was not taken");
+			Pictures += Step->Verb == "picture" ? 1 : 0;
+			bQuit = Step->Verb == "quit";
+		}
+		Is(S.Live.Closed() || bQuit, "it plays to its end");
+		Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused == 0, Said("the rules take its orders: %.0f sent, %.0f refused", S.Live.OrdersSent, S.Live.OrdersRefused));
+		std::printf("  %s: %.0f battle s in %.0f s, %d pictures, %d orders\n", Argv[5], S.T, Real, Pictures, S.Live.OrdersSent);
+		return Failed ? 1 : 0;
+	}
+
+	struct Admiral
+	{
+		LiveBench::Stage& S;
+		std::mt19937 Dice;
+		double Real = 0.0, NextAct = 0.0, NextLook = 0.0;
+		bool bOrdered = false;
+		int Chases = 0;
+
+		std::vector<const SeaShow::ShipOut*> Of(bool bMine) const
+		{
+			std::vector<const SeaShow::ShipOut*> Out;
+			for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+				if ((Ship.Side == S.Side) == bMine && Ship.bShown && Ship.Doing == SeaShow::Fate::Line) Out.push_back(&Ship);
+			return Out;
+		}
+
+		void Key(const char* Name)
+		{
+			S.Live.Desk().Key(Name, true, false, false, false);
+			S.Live.Desk().Key(Name, false, false, false, false);
+		}
+
+		/** Right click on a ship of theirs, where she stands in the picture. */
+		bool Engage()
+		{
+			SeaAdmiral::Desk& D = S.Live.Desk();
+			for (const SeaShow::ShipOut* Foe : Of(false))
+			{
+				double X = 0.0, Y = 0.0;
+				if (!S.OnScreen(Foe->At.X, Foe->At.Y, 8.0, X, Y) || Y < 80.0 || Y > S.High - 170.0) continue;
+				D.Move(X, Y);
+				D.Down(1, X, Y, false, false);
+				D.Up(1, X, Y);
+				return true;
+			}
+			return false;
+		}
+
+		void Act()
+		{
+			SeaAdmiral::Desk& D = S.Live.Desk();
+			if (D.Waiting()) { if (Real > 4.0) Key("Space"); return; }
+			if (D.AsksChase(1.0)) { Key(Dice() % 3 ? "P" : "L"); ++Chases; return; }
+			if (Real < NextAct) return;
+			NextAct = Real + 6.0;
+			if (D.Press("no")) return; // (his own right click on the sea in a pursuit asked him "Let them go?", and the battle waits for the answer)
+			const std::vector<const SeaShow::ShipOut*> Mine = Of(true);
+			if (Mine.empty()) return;
+			bool bFirst = true;
+			int Last = -1;
+			for (const SeaShow::ShipOut* Ship : Mine)
+			{
+				if (Ship->Piece == Last) continue;
+				Last = Ship->Piece;
+				if (bFirst) D.Press("clear");
+				bFirst = false;
+				D.Press("pick:" + std::to_string(Ship->Piece));
+			}
+			if (!bOrdered) D.Press("speed:4");
+			bOrdered = Engage() || bOrdered;
+			if (!bOrdered) { D.Press("main"); }
+		}
+	};
+
+	double Lens(const SeaLiveEye::Shot& P) { return P.Lens; }
+
+	int Play(int Argc, char** Argv)
+	{
+		if (Argc < 11) return 2;
+		const std::string Manner = Argv[10];
+		LiveBench::Pipe Rules(Argv[2], Argv[3]);
+		std::string Spec, Error;
+		if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + "\"]", Spec, Error)) throw std::runtime_error(Error);
+
+		size_t Told = 0;
+		bool bCount = false, bDead = false;
+		int Calls = 0;
+		LiveBench::Stage S([&](const std::string& Function, const std::string& Arguments, std::string& Reply, std::string& Why)
+		{
+			++Calls;
+			if (bDead || (Manner == "hiccup" && Calls > 5 && Calls % 50 == 0)) { Why = "made to fail"; return false; }
+			if (!Rules.Ask(Function, Arguments, Reply, Why)) return false;
+			if (bCount && (Function == "battleTick" || Function == "battleView"))
+			{
+				SeaFeed::Json J;
+				std::string Bad;
+				if (AirFeed::Parse(Reply, J, Bad)) Told += J["events"].Count();
+			}
+			return true;
+		});
+		if (!S.Open("customSeaStart", "[" + Spec + "]")) { std::printf("  FAILED to open: %s\n", S.Why.c_str()); return 1; }
+		bCount = true;
+		const size_t Before = S.Rec.Views.front().Events.size();
+		SeaAdmiral::Desk& D = S.Live.Desk();
+		Admiral His{ S, std::mt19937(static_cast<unsigned>(std::atoi(Argv[7]))) };
+		std::mt19937& Dice = His.Dice;
+		auto Roll = [&Dice](double A, double B) { return std::uniform_real_distribution<double>(A, B)(Dice); };
+
+		// The opening's picture.
+		S.Frame(0.0);
+		{
+			const Vec E = S.Seen.Eye;
+			double X = 0.0, Y = 0.0, Near = 1e9;
+			for (const SeaShow::ShipOut* Ship : His.Of(true))
+				if (S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y)) Near = std::min(Near, std::hypot(Ship->At.X - E.X, Ship->At.Y - E.Y));
+			if (std::getenv("SEA_LIVE_WORDS"))
+				for (const SeaShow::ShipOut* Ship : His.Of(true)) std::printf("    %d %s %.0f %.0f head %.0f long %.0f; eye %.0f %.0f %.0f look %.0f %.0f lens %.0f\n", Ship->Key, Ship->Class.c_str(), Ship->At.X, Ship->At.Y, Ship->Heading, Ship->Long, E.X, E.Y, E.Z, S.Seen.Look.X, S.Seen.Look.Y, S.Seen.Lens);
+			Is(Near < 260.0, Said("it opens on a ship of his: the nearest in the picture %.0f m off", Near));
+			Is(E.Z > 8.0 && E.Z < 45.0, Said("low beside her: %.1f m up", E.Z));
+			Is(SeaLiveEye::NearestHull(S.Looking(0.0), E.X, E.Y) > 15.0, "in open water");
+			int InPicture = 0;
+			for (const SeaShow::ShipOut* Foe : His.Of(false)) InPicture += S.OnScreen(Foe->At.X, Foe->At.Y, 8.0, X, Y) ? 1 : 0;
+			Is(InPicture > 0, "looking past her at the enemy");
+		}
+
+		const double Dt = 1.0 / 30.0;
+		double LeastUp = 1e9, WorstKick = 0.0, KickAt = 0.0, LastT = S.T, Longest = 0.0, OverFor = 0.0, LowFor = 0.0, LowLost = 0.0, LowShip = 0.0, LockLost = 0.0, RideFor = 0.0, RideLost = 0.0;
+		int Inside = 0, Cuts = 0, Bad = 0, Backs = 0, Frames = 0, Steady = 0, Starved = 0, Filmed = 0, Empty = 0, Ends = 0, EndsEmpty = 0;
+		Vec WasEye = S.Seen.Eye, WasSpeed;
+		Vec WasWay = (S.Seen.Look - S.Seen.Eye).Unit(), WasTurn;
+		double WasPace = -1.0, KeepUntil = 0.0;
+		int Watched = -1, FilmLeft = 0;
+		bool bStaff = false, bCardSeen = false, bRode = false, bCraneSeen = false;
+		std::string LastLook = "opening", KickIn;
+		int LookKind = 0;
+		while (!S.Live.Closed() && Frames < 60000)
+		{
+			++Frames;
+			const double Step = Manner == "look" && Frames % 997 == 0 ? 0.6 : Dt;
+			His.Real += Step;
+			if (!S.Live.Over()) His.Act();
+			if (Manner == "staff" && !bStaff && S.T > 90.0) { D.Press("staff"); bStaff = true; }
+			else if (bStaff) D.Press("yes");
+			if (Manner == "broken" && S.T > 60.0) bDead = true;
+
+			// His hands at the camera.
+			if (Manner == "look" && !D.Waiting() && !S.Live.Over())
+			{
+				if (His.Real > His.NextLook)
+				{
+					S.Hands = SeaFreeEye::Hands();
+					Watched = -1;
+					const auto Mine = His.Of(true);
+					const bool bFromFilm = D.Looking() == SeaAdmiral::View::Film;
+					if (bFromFilm) { D.Press("back"); FilmLeft = 2; }
+					LookKind = bFromFilm ? -1 : std::uniform_int_distribution<int>(0, 9)(Dice);
+					His.NextLook = His.Real + Roll(4.0, 14.0);
+					KeepUntil = His.Real + 1.5;
+					if (!Mine.empty())
+					{
+						const SeaShow::ShipOut* One = Mine[std::uniform_int_distribution<size_t>(0, Mine.size() - 1)(Dice)];
+						const std::string Name = std::to_string(One->Piece);
+						if (LookKind <= 2) { D.Press("clear"); D.Press("pick:" + Name); }
+						if (LookKind == 0) { D.Press("low"); LastLook = "low"; Watched = One->Piece; }
+						if (LookKind == 1) { D.Press("lock"); LastLook = "lock"; }
+						if (LookKind == 2) { D.Press("ride"); LastLook = "ride"; }
+						if (LookKind == 3) { D.Press("look:" + Name); LastLook = "look"; }
+						if (LookKind == 4) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::W, true, false, false); LastLook = "ahead"; }
+						if (LookKind == 5) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::Q, true, false, false); LastLook = "turn"; }
+						if (LookKind == 6) { S.Hands.Wheel = Roll(-14.0, 14.0); LastLook = "wheel"; }
+						if (LookKind == 7) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::W, true, true, false); LastLook = "tilt"; }
+						if (LookKind == 8) { SeaFreeEye::KeyEvent(S.Hands, SeaFreeEye::KeyName::D, true, false, false); LastLook = "right"; }
+						if (LookKind == 9) { D.Press("film"); LastLook = "film"; His.NextLook += 15.0; }
+					}
+				}
+			}
+
+			const auto Began = std::chrono::steady_clock::now();
+			S.Frame(Step);
+			Longest = std::max(Longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count());
+			if (S.T < LastT - 1e-9) ++Backs;
+			LastT = S.T;
+			if (S.Rec.Views.back().Head.T < S.T - 1e-9 || S.Show->Latest() < S.T - 1e-9) ++Starved;
+
+			// The picture.
+			const Vec Eye = S.Seen.Eye, Way = (S.Seen.Look - Eye).Unit();
+			if (!Eye.Finite() || !S.Seen.Look.Finite() || !(Lens(S.Seen) > 5.0) || Lens(S.Seen) > 120.0) ++Bad;
+			LeastUp = std::min(LeastUp, Eye.Z);
+			int Key = -1;
+			const double Off = SeaLiveEye::NearestHull(S.Looking(Step), Eye.X, Eye.Y, &Key);
+			const SeaShow::ShipOut* Near = S.Show->Ship(Key);
+			if (Near && Off < 3.0 && Eye.Z < std::clamp(0.155 * Near->Long, 8.0, 42.0) && Near->Down < 0.3) { ++Inside; if (Inside < 4) std::printf("    inside %d (%s) at %.1f: eye %.0f %.0f %.1f, off %.1f, %s\n", Key, Near->Class.c_str(), S.T, Eye.X, Eye.Y, Eye.Z, Off, LastLook.c_str()); }
+			const bool bCut = S.Seen.bCut;
+			Cuts += bCut ? 1 : 0;
+			const Vec Speed = (Eye - WasEye) * (1.0 / Step), Turn = (Way - WasWay) * (1.0 / Step);
+			const double Pace = S.Live.Pace();
+			Steady = bCut || Pace != WasPace || Step != Dt ? 0 : Steady + 1;
+			if (Steady > 3)
+			{
+				const double Arm = std::max(S.Camera.Core().Arm(), 60.0);
+				const double Kick = ((Speed - WasSpeed).Length() / (Arm * Dt) + (Turn - WasTurn).Length() / Dt) * 180.0 / 3.14159265358979;
+				if (Kick > 1200.0 && std::getenv("SEA_LIVE_WORDS"))
+					std::printf("    kick %.0f at %.2f (%.2f): move %.0f turn %.0f, arm %.0f tilt %.1f lift %.1f, eye %.0f %.0f %.1f, off %.0f, %s %.1f s in\n", Kick, S.T, His.Real, (Speed - WasSpeed).Length() / (Arm * Dt) * 57.3, (Turn - WasTurn).Length() / Dt * 57.3,
+						S.Camera.Core().Arm(), S.Camera.Core().Tilt() * 57.3, S.Camera.Core().Lift(), Eye.X, Eye.Y, Eye.Z, Off, LastLook.c_str(), His.Real - KeepUntil + 1.5);
+				if (Kick > WorstKick) { WorstKick = Kick; KickAt = S.T; KickIn = LastLook; }
+			}
+			if (const char* Around = std::getenv("SEA_LIVE_AROUND"); Around && std::fabs(His.Real - std::atof(Around)) < 0.25)
+				std::printf("    %.2f %s: eye %.1f %.1f %.1f, %.0f m/s, turning %.1f, arm %.0f want %.0f, lock %d, pace %.0f%s\n", His.Real, LastLook.c_str(), Eye.X, Eye.Y, Eye.Z, Speed.Length(), Turn.Length() * 57.3, S.Camera.Core().Arm(), S.Camera.Core().ArmOf(S.Camera.Core().WantZoom()), S.Camera.Core().Locked(), Pace, bCut ? " CUT" : "");
+			WasEye = Eye; WasSpeed = Speed; WasWay = Way; WasTurn = Turn; WasPace = Pace;
+
+			if (!bCraneSeen && !S.Camera.Craning())
+			{
+				bCraneSeen = true;
+				if (Manner != "look")
+				{
+					int Shown = 0, All = 0, Foes = 0;
+					double X = 0.0, Y = 0.0;
+					for (const SeaShow::ShipOut* Ship : His.Of(true)) { ++All; Shown += S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y) ? 1 : 0; }
+					for (const SeaShow::ShipOut* Ship : His.Of(false)) Foes += S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y) ? 1 : 0;
+					Is(Shown * 10 >= All * 6, Said("the crane ends over his fleet: %.0f of %.0f of his ships in the picture", Shown, All));
+					Is(Foes > 0, "and the enemy in it");
+					Is(Eye.Z > 300.0 && Eye.Z < 700.0, Said("at %.0f m", Eye.Z));
+				}
+			}
+			if (Manner == "look" && His.Real > KeepUntil && !S.Live.Over())
+			{
+				double X = 0.0, Y = 0.0;
+				if (Watched >= 0 && LookKind == 0 && S.Camera.IsLow() && D.Looking() == SeaAdmiral::View::Fleet)
+				{
+					const SeaShow::ShipOut* Ship = S.Show->Ship(S.Camera.Following());
+					if (Ship) { LowFor += Step; LowShip = std::max(LowShip, Eye.Z); if (!S.OnScreen(Ship->At.X, Ship->At.Y, 5.0, X, Y)) { if (LowLost == 0.0 && std::getenv("SEA_LIVE_WORDS")) std::printf("    low lost at %.1f: ship %d %.0f %.0f, eye %.0f %.0f %.0f, look %.0f %.0f, arm %.0f\n", S.T, Ship->Key, Ship->At.X, Ship->At.Y, Eye.X, Eye.Y, Eye.Z, S.Seen.Look.X, S.Seen.Look.Y, S.Camera.Core().Arm()); LowLost += Step; } }
+				}
+				if (D.Locked() >= 0)
+					if (const SeaShow::ShipOut* Ship = S.Show->Ship(S.Camera.Following()); Ship && !S.OnScreen(Ship->At.X, Ship->At.Y, 5.0, X, Y)) LockLost += Step;
+				if (D.Looking() == SeaAdmiral::View::Ride && D.RideOn() >= 0)
+				{
+					bRode = true;
+					RideFor += Step;
+					if (const SeaShow::ShipOut* Ship = S.Show->Ship(S.Camera.Following()); Ship && !S.OnScreen(Ship->At.X, Ship->At.Y, 5.0, X, Y)) RideLost += Step;
+				}
+			}
+			if (FilmLeft > 0 && --FilmLeft == 0 && !S.Live.Over() && !His.Of(true).empty())
+			{
+				// (from the film he comes back to ships of his, wherever they have gone meanwhile)
+				double X = 0.0, Y = 0.0;
+				bool bAny = false;
+				for (const SeaShow::ShipOut* Ship : His.Of(true)) bAny = bAny || S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y);
+				++Filmed;
+				Empty += bAny ? 0 : 1;
+			}
+			if (S.Live.Over())
+			{
+				OverFor += Step;
+				if (OverFor > 3.0)
+				{
+					double X = 0.0, Y = 0.0;
+					bool bAny = false;
+					for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+						bAny = bAny || (Ship.bShown && Ship.Doing != SeaShow::Fate::Gone && std::hypot(Ship.At.X - Eye.X, Ship.At.Y - Eye.Y) < 3000.0 && S.OnScreen(Ship.At.X, Ship.At.Y, 8.0, X, Y));
+					++Ends;
+					EndsEmpty += bAny ? 0 : 1;
+				}
+				if (OverFor > 8.0) { bCardSeen = true; D.Press("continue"); }
+			}
+		}
+
+		size_t Given = 0;
+		bool bOrder = true;
+		for (size_t I = 0; I < S.Rec.Views.size(); ++I)
+		{
+			Given += S.Rec.Views[I].Events.size();
+			bOrder = bOrder && (I == 0 || S.Rec.Views[I].Head.T > S.Rec.Views[I - 1].Head.T);
+		}
+		std::printf("  %s/%s %s %s seed %s %s: %.0f battle s in %.0f s of play, %d views, %d orders (%d refused), %d cuts, kick %.0f at %.0f (%s), least %.1f m up; a tick %.2f ms, worst %.1f; a frame's worst %.1f ms\n",
+			Argv[4], Argv[5], Argv[6], Manner.c_str(), Argv[7], S.Live.Desk().Side() == 0 ? "attacks" : "defends", S.T, His.Real, S.Live.Views, S.Live.OrdersSent, S.Live.OrdersRefused, Cuts, WorstKick, KickAt, KickIn.c_str(), LeastUp,
+			Rules.TickMs / std::max(1, Rules.Ticks), Rules.WorstMs, Longest);
+		Is(S.Live.Closed() && bCardSeen, "it ends, and CONTINUE hands back");
+		Is(bOrder && Backs == 0, "its views and its clock only go on");
+		Is(Starved == 0, Said("the show always has the next view: %.0f frames without", Starved));
+		Is(Bad == 0, Said("every picture is a picture: %.0f are not", Bad));
+		Is(LeastUp > 2.0, Said("the eye never under 2 m: %.2f", LeastUp));
+		Is(Inside == 0, Said("nor inside a ship: %.0f frames", Inside));
+		Is(WorstKick < 1500.0, Said("no jolt: %.0f degrees a second squared at %.0f s", WorstKick, KickAt) + " (" + KickIn + ")");
+		Is(Ends > 0 && EndsEmpty * 10 <= Ends, Said("the end's card stands over ships: %.0f of %.0f frames without", EndsEmpty, Ends));
+		Is(Empty == 0, Said("from the film he comes back to his ships: %.0f times of %.0f to empty water", Empty, Filmed));
+		if (Manner == "broken")
+		{
+			Is(S.Live.Answer().empty() && S.T < 75.0, "the rules gone: the card says so, and nothing is handed back");
+		}
+		else
+		{
+			SeaFeed::Json J;
+			Is(AirFeed::Parse(S.Live.Answer(), J, Error) && J["after"].IsObject(), "the hand back is the rules' own answer");
+			Is(Before + Told == Given, Said("every event told is shown once: %.0f told, %.0f given", static_cast<double>(Before + Told), static_cast<double>(Given)));
+			Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused * 3 <= S.Live.OrdersSent, "the rules take his orders");
+		}
+		if (Manner == "look")
+		{
+			Is(LowFor < 4.0 || LowLost < 0.15 * LowFor, Said("low beside a ship, she stays in the picture: lost %.1f of %.1f s", LowLost, LowFor));
+			Is(LockLost < 0.5, Said("a ship followed stays in it: lost %.1f s", LockLost));
+			Is(!bRode || RideLost < 0.5, Said("riding, she stays in it: lost %.1f of %.1f s", RideLost, RideFor));
+		}
+		return Failed ? 1 : 0;
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	const std::string What = Argc > 1 ? Argv[1] : "";
+	if (What == "small") Small();
+	else if (What == "play") Play(Argc, Argv);
+	else if (What == "drive" && Argc > 5) DriveIt(Argv);
+	else { std::printf("usage: see live_test.cpp\n"); return 2; }
+	std::printf("%s: %d checks, %d failed\n", What.c_str(), Checks, Failed);
+	return Failed ? 1 : 0;
+}

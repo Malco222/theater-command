@@ -1,0 +1,22 @@
+# America defends against Japan's carriers: the planes' part of a battle he commands.
+2.5     picture 01-the-card
+4       press begin
+10      pick enemy 0
++1      press strike
++1.5    picture 02-the-fleet
+14      press speed:2
+@120    picture 03-two-minutes-in
+@180    press speed:1
+@182    press low
+@190    picture 04-low
+@192    press speed:4
+@400    press speed:1
+@404    picture 05-the-fight
+@406    press allbreak
++1      picture 06-asked-first
++1      key N
+@410    press speed:4
+over+1  picture 07-the-end
+over+6  picture 08-the-reckoning
+over+9  press continue
+over+13 quit

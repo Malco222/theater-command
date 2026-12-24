@@ -2075,6 +2075,36 @@ struct FScrambleOffer
 	bool bDemo = false;
 };
 
+/** One side of the card below: whose ships ("German"), its fleets as said ("the Home Fleet"), and its ships in a line ("2 battleships, 1 aircraft carrier and 8 destroyers"). */
+struct FSeaOfferSide
+{
+	FString Nation;
+	FString Adjective;
+	FString Name;
+	FString Ships;
+};
+
+/**
+ * (Release 2, the row seacommand; Battle/SEA-LIVE.md.) The month stopped where a fleet of his meets the enemy: the rules'
+ * "sea" object (Rules/sea-offer.ts), carried by TC.endMonth's answer in place of the month's. The action's key, which is
+ * all that is needed to answer it; and the card's own words and figures: its title and date, the zone of the sea it is in,
+ * who has met whom and where, the two sides, his staff's chance (0 to 1) and what they say of it.
+ */
+struct FSeaOffer
+{
+	bool bValid = false;
+	FString Key;
+	FString Title;
+	FString Date;
+	int32 Zone = INDEX_NONE;
+	FString ZoneName;
+	FString Words;
+	FSeaOfferSide Mine;
+	FSeaOfferSide Theirs;
+	float Chance = 0.5f;
+	FString Staff;
+};
+
 struct FMonthResult
 {
 	TArray<FMonthStep> Steps;
@@ -2088,6 +2118,7 @@ struct FMonthResult
 	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
 	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
+	FSeaOffer Sea; // (release 2, the row seacommand) set when the month stopped where his fleet meets the enemy: the whole month waits on it
 };
 
 /** One way into a campaign: a nation to lead (or nobody, to watch), with a line about what lies ahead. */
