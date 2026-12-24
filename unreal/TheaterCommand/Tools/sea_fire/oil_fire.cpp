@@ -1,9 +1,12 @@
 // A pool of oil burning on the water, simulated: air, heat, oil vapour and soot on a grid, for the flames of the sea
 // battle's fires (sheet.py takes their pictures; make_sheet.sh runs both). Not part of the game: it makes T_SeaFire.png once.
 //
-//     oil_fire <out folder> <cells across> <deep> <high> <frames to warm up> <frames to keep> <seed> [metres across] [whirl] [smoothing] [lift]
+//     oil_fire <out folder> <cells across> <deep> <high> <frames to warm up> <frames to keep> <seed> [metres across] [whirl] [smoothing] [lift] [burns] [cools] [soots]
 //
-// One file a frame, g000.bin on (60 a second): three int32, the grid's size, then a byte a cell for heat, for soot and for
+// Lift: how hard heat rises. Burns, cools and soots: how fast the vapour burns, how fast its heat shines away and how much
+// soot it leaves; much soot from vapour that burns slowly is burning oil, black smoke with the flames bursting through it.
+//
+// One file a frame, g000.bin on (30 a second): three int32, the grid's size, then a byte a cell for heat, for soot and for
 // vapour. How it works, one step at a time: vapour comes off the burning patches; where it meets heat it burns to more
 // heat and to soot, and the gas swells; heat shines away and lifts the gas; the small whirls a coarse grid loses are put
 // back; the air is made to flow round itself (project); and everything is carried along with it (Carry).
@@ -157,7 +160,7 @@ int main(int Count, char** Words)
 {
 	if (Count < 8)
 	{
-		std::fprintf(stderr, "usage: oil_fire <out folder> <across> <deep> <high> <warm-up frames> <frames> <seed> [metres] [whirl] [smoothing] [lift]\n");
+		std::fprintf(stderr, "usage: oil_fire <out folder> <across> <deep> <high> <warm-up frames> <frames> <seed> [metres] [whirl] [smoothing] [lift] [burns] [cools] [soots]\n");
 		return 2;
 	}
 	const std::string Out = Words[1];
@@ -167,7 +170,8 @@ int main(int Count, char** Words)
 	const int WarmUp = std::atoi(Words[5]), Frames = std::atoi(Words[6]);
 	Seed = static_cast<unsigned>(std::atoi(Words[7])) * 7919u + 1u;
 	auto Given = [&](int Index, double Plain) { return static_cast<float>(Count > Index ? std::atof(Words[Index]) : Plain); };
-	const float Across = Given(8, 12.0), Whirl = Given(9, 0.0), Smooth = Given(10, 0.025), Lift = Given(11, 13.0);
+	const float Across = Given(8, 30.0), Whirl = Given(9, 0.0), Smooth = Given(10, 0.02), Lift = Given(11, 20.0);
+	const float Burns = Given(12, 1.9), Cools = Given(13, 1.5), Soots = Given(14, 1.8);
 	Row = static_cast<size_t>(Nx);
 	Slab = Row * static_cast<size_t>(Ny);
 	Cells = Slab * static_cast<size_t>(Nz);
@@ -185,16 +189,18 @@ int main(int Count, char** Words)
 	}
 	Field SpinX(Cells, 0.0f), SpinY(Cells, 0.0f), SpinZ(Cells, 0.0f), PushX(Cells, 0.0f), PushY(Cells, 0.0f), PushZ(Cells, 0.0f);
 
-	std::vector<Patch> Patches(static_cast<size_t>(9 + static_cast<int>(Chance() * 4)));
+	// (a stretch of a burning slick: patches of every size side by side and behind one another, close enough that their
+	// flames lean on each other, thinning out toward both ends)
+	std::vector<Patch> Patches(static_cast<size_t>(std::max(6, static_cast<int>(Across * 0.8f))));
 	for (size_t B = 0; B < Patches.size(); ++B)
 	{
 		const float Along = (static_cast<float>(B) + 0.5f) / static_cast<float>(Patches.size()) * 2 - 1;
 		Patch& P = Patches[B];
-		P.X = Across * (0.5f + 0.30f * Along + 0.05f * (Chance() - 0.5f));
-		P.Y = static_cast<float>(Ny) * Cell * (0.5f + 0.32f * (Chance() - 0.5f));
-		P.Wide = Across * (0.030f + 0.045f * Chance() * (1.15f - std::fabs(Along)));
+		P.X = Across * (0.5f + 0.36f * Along + 0.05f * (Chance() - 0.5f));
+		P.Y = static_cast<float>(Ny) * Cell * (0.5f + 0.56f * (Chance() - 0.5f));
+		P.Wide = (0.55f + 2.1f * Chance() * Chance()) * (1.15f - 0.5f * Along * Along);
 		P.Phase = 6.28f * Chance();
-		P.Beat = 2.0f + 2.5f * Chance();
+		P.Beat = 1.1f + 1.7f * Chance();
 	}
 
 	constexpr int StepsAFrame = 2;
@@ -214,7 +220,7 @@ int main(int Count, char** Words)
 					for (const Patch& P : Patches)
 					{
 						const float Breath = 0.65f + 0.35f * std::sin(P.Phase + Now * P.Beat) + 0.25f * std::sin(2.3f * P.Phase + Now * P.Beat * 2.7f);
-						const float Dx = X - P.X - 0.25f * std::sin(Now * 0.9f + P.Phase), Dy = Y - P.Y, R = P.Wide * (0.6f + 0.5f * Breath);
+						const float Dx = X - P.X - 0.6f * std::sin(Now * 0.7f + P.Phase), Dy = Y - P.Y, R = P.Wide * (0.6f + 0.5f * Breath);
 						const float In = 1 - (Dx * Dx + 1.4f * Dy * Dy) / (R * R);
 						Much = In > 0 ? std::max(Much, std::min(1.0f, In * 2.5f) * Breath) : Much;
 					}
@@ -222,24 +228,24 @@ int main(int Count, char** Words)
 					{
 						continue;
 					}
-					const float Coarse = std::sin(X * 5.1f + Now * 3.1f + Patches[0].Phase) * std::sin(Y * 6.3f - Now * 2.3f + Patches[1].Phase);
-					const float Fine = std::sin(X * 11.7f - Now * 5.2f + Patches[2].Phase) * std::sin(Y * 12.9f + Now * 4.4f + Patches[3].Phase);
+					const float Coarse = std::sin(X * 2.3f + Now * 2.6f + Patches[0].Phase) * std::sin(Y * 2.9f - Now * 1.9f + Patches[1].Phase);
+					const float Fine = std::sin(X * 5.9f - Now * 4.1f + Patches[2].Phase) * std::sin(Y * 6.7f + Now * 3.6f + Patches[3].Phase);
 					const size_t N = At(I, J, K);
-					A.U[N] += Dt * 14.0f * std::cos(Y * 7.1f + Now * 3.7f + Patches[4].Phase) * Much;
-					A.V[N] += Dt * 14.0f * std::cos(X * 6.7f - Now * 3.1f + Patches[5].Phase) * Much;
+					A.U[N] += Dt * 14.0f * std::cos(Y * 2.9f + Now * 3.1f + Patches[4].Phase) * Much;
+					A.V[N] += Dt * 14.0f * std::cos(X * 2.6f - Now * 2.7f + Patches[5].Phase) * Much;
 					A.W[N] = std::max(A.W[N], Much);
 					Vapour[N] = std::max(Vapour[N], Much * std::max(0.0f, 0.85f + 0.35f * Coarse + 0.30f * Fine));
-					Heat[N] = std::max(Heat[N], 0.55f * Much);
+					Heat[N] = std::max(Heat[N], 0.45f * Much);
 				}
 			}
 		}
 		// burning: vapour to heat and soot, the hot gas swelling; and heat shining away, the hotter the faster
 		EachCell([&](int, int, int, size_t N) {
-			const float Burnt = Vapour[N] * (1 - std::exp(-2.4f * Dt * (0.35f + Heat[N])));
+			const float Burnt = Vapour[N] * (1 - std::exp(-Burns * Dt * (0.35f + Heat[N])));
 			Vapour[N] -= Burnt;
-			Soot[N] += 0.85f * Burnt;
-			const float Hot = Heat[N] + 2.3f * Burnt;
-			Heat[N] = std::max(0.0f, Hot - Dt * (0.95f * Hot * Hot * Hot + 0.35f * Hot));
+			Soot[N] += Soots * Burnt;
+			const float Hot = Heat[N] + 2.1f * Burnt;
+			Heat[N] = std::max(0.0f, Hot - Dt * Cools * (0.95f * Hot * Hot * Hot + 0.35f * Hot));
 			A.Swell[N] = 1.5f * Burnt / Dt * 0.55f;
 		});
 		// the whirls: how the air spins at each cell, and a push toward where it spins most

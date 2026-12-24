@@ -369,6 +369,64 @@ namespace
 		}
 		Check("asked for and declined: as never asked", bSame);
 	}
+
+	/** On a sea that moves, burning oil's flames stand on the wave under them and a ship's stay on her deck. */
+	void CheckRides(const FxLamps::JsonRecipe& Recipe)
+	{
+		auto Wave = [](double X, double Y) { return 1.6 * std::sin(X / 9.0) + 0.7 * std::cos(Y / 7.0); };
+		Battle Still, Rides, Broken;
+		for (Battle* Kit : { &Still, &Rides, &Broken })
+		{
+			Begin(*Kit, Recipe);
+			Kit->SetFilm(true, true);
+		}
+		Rides.SetSeaUp(Wave);
+		Broken.SetSeaUp([](double, double) { return std::nan(""); });
+		long OnOil = 0, OnDeck = 0;
+		double WorstOil = 0.0, WorstDeck = 0.0, Aside = 0.0;
+		bool bSameCount = true, bBrokenStill = true;
+		double Was = -1.0;
+		for (int Frame = 0; Frame < 450; ++Frame)
+		{
+			const double Now = Frame * Step;
+			for (Battle* Kit : { &Still, &Rides, &Broken })
+			{
+				Script(*Kit, Was, Now, false);
+			}
+			Was = Now;
+			const int Puffs = Still.Draw(Now, Eyes()[0]);
+			bSameCount = Rides.Draw(Now, Eyes()[0]) == Puffs && Broken.Draw(Now, Eyes()[0]) == Puffs && bSameCount;
+			if (!bSameCount)
+			{
+				break;
+			}
+			const std::vector<Piece> Flat = Pieces(Still, Puffs), Moved = Pieces(Rides, Puffs);
+			for (size_t I = 0; I < Flat.size(); ++I)
+			{
+				if (Flat[I].Film[0] != 1.0f)
+				{
+					continue;
+				}
+				const Vec Foot = FootOf(Still, Flat[I]), Now_ = FootOf(Rides, Moved[I]);
+				Aside = std::max(Aside, LevelFar(Foot, Now_));
+				const bool bOil = Foot.Z < 1.0;
+				double& Worst = bOil ? WorstOil : WorstDeck;
+				Worst = std::max(Worst, std::fabs(Now_.Z - Foot.Z - (bOil ? Wave(Foot.X, Foot.Y) : 0.0)));
+				++(bOil ? OnOil : OnDeck);
+			}
+			const std::vector<Vec>& A = Still.Points();
+			const std::vector<Vec>& B = Broken.Points();
+			for (size_t I = 0; I < static_cast<size_t>(Puffs * Still.PerPuff()); ++I)
+			{
+				bBrokenStill = bBrokenStill && A[I].X == B[I].X && A[I].Y == B[I].Y && A[I].Z == B[I].Z;
+			}
+		}
+		Check("a moving sea lays the same pieces as a still one", bSameCount);
+		Check("burning oil's flames stand on the wave under them", OnOil > 1000 && WorstOil < 0.02, std::to_string(OnOil) + " flames, " + std::to_string(WorstOil) + " m off at most");
+		Check("a burning ship's flames stay on her deck", OnDeck > 300 && WorstDeck < 1.0e-6, std::to_string(OnDeck) + " flames");
+		Check("no flame is moved aside by the sea", Aside < 1.0e-6, std::to_string(Aside) + " m");
+		Check("a sea that answers no number is a still one", bBrokenStill);
+	}
 }
 #endif
 
@@ -386,6 +444,7 @@ int main(int Count, char** Words)
 #else
 	CheckFilmed(Recipe);
 	CheckOffAgain(Recipe);
+	CheckRides(Recipe);
 	std::printf("sea_fire_test: %d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 #endif

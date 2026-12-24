@@ -908,6 +908,17 @@ bool FBattleEffects::SetSoftContact(float Metres)
 	return bSoft || !bWanted;
 }
 
+void FBattleEffects::SetSeaUp(TFunction<double(const FVector& World)> MetresUp)
+{
+	TickEnd(); // (a frame half laid is ended first: the kit asks the sea inside it)
+	if (!MetresUp)
+	{
+		Core.SetSeaUp({});
+		return;
+	}
+	Core.SetSeaUp([Up = MoveTemp(MetresUp), Units = UnitsPerMetre](double X, double Y) { return Up(FVector(X * Units, Y * Units, 0.0)); });
+}
+
 bool FBattleEffects::SetFilm(bool bOn)
 {
 	// (on this thread only, as SetSoftContact)
