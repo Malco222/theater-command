@@ -1,5 +1,5 @@
-// Guard posts take no room (release 2, src/campaign/postroom.ts; built switched off on 24 December 2026 for Brian to
-// choose). The fault, found by playing Japan and America through whole wars on the whole-world map: a province holds
+// Guard posts take no room (release 2, src/campaign/postroom.ts; built 24 December 2026, switched on by Brian's pick
+// that day). The fault, found by playing Japan and America through whole wars on the whole-world map: a province holds
 // five corps of a side, and a guard post of a few hundred men counted as one of the five. Five posts, 8,700 men in
 // all, filled Palembang; Guam's post of 750 men kept a corps of two divisions off an island with room for two; a base
 // command of 2,000 men kept Formosa's third division out. Here: Guam and Formosa (an island's room in men), Palembang
@@ -344,10 +344,10 @@ describe('the bridge', () => {
 });
 
 describe('the C++ rows', () => {
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON by Brian\'s pick', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h'), sh = src('Campaign/CampaignOptionShelves.h');
-    expect(ship).toMatch(/\{ TEXT\("postroom"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("postroomrule"\), false, TEXT\("Guard posts take no room \(postroom\.ts, built 24 Dec 2026\): OFF, waits for Brian's choice\.[^"]*NOT COMPILED[^"]*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("postroom"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("postroomrule"\), true, TEXT\("Guard posts take no room \(postroom\.ts, built 24 Dec 2026\): ON since 24 Dec 2026, Brian's pick on a card.*NOT COMPILED[^"]*"\), false \},/);
     expect(pc).toContain('Add(TEXT("postroomrule"), TEXT("Guard posts take no room")');
     expect(pc).toContain('Now.bPostRoom ? TEXT("ON") : TEXT("OFF"), Now.bPostRoom);');
     expect(pc).toContain('Id == TEXT("postroomrule") ? Now.bPostRoom');

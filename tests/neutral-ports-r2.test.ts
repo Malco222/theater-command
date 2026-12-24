@@ -1,5 +1,5 @@
-// Neutral harbours are closed (release 2, src/campaign/neutralports.ts; built switched off on 24 December 2026 for
-// Brian to choose). The fault, found by playing whole Pacific wars that day: while Japan and the Soviet Union were at
+// Neutral harbours are closed (release 2, src/campaign/neutralports.ts; built 24 December 2026, switched on by
+// Brian's pick that day). The fault, found by playing whole Pacific wars that day: while Japan and the Soviet Union were at
 // peace, Australian troops gathered at Sovetskaya Gavan to land at Kyoto, and America's fleet sailed out of
 // Vladivostok into the Tsushima Strait. With the switch on, a friend's harbour is shut to a country's warships and
 // troopships while that country fights an enemy the friend is at peace with and that enemy's home coast lies within a
@@ -333,11 +333,11 @@ describe('the switch', () => {
 });
 
 describe('the C++ rows that name it (not compiled where they were written)', () => {
-  it('has its ship list row switched off, its Options row, its view field and its shelf', () => {
+  it('has its ship list row switched on, by Brian\'s pick, its Options row, its view field and its shelf', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp');
     const cv = src('Campaign/CampaignView.h'), shelves = src('Campaign/CampaignOptionShelves.h');
-    expect(ship).toContain('{ TEXT("neutralports"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("neutralportsrule"), false, TEXT("Neutral harbours are closed (neutralports.ts, built 24 Dec 2026, OFF, waits for Brian\'s choice)');
+    expect(ship).toContain('{ TEXT("neutralports"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("neutralportsrule"), true, TEXT("Neutral harbours are closed (neutralports.ts, built 24 Dec 2026): ON since 24 Dec 2026, Brian\'s pick on a card');
     expect(ship.split('\n').find((l) => l.includes('TEXT("neutralports")'))).toMatch(/the C\+\+ rows NOT COMPILED there"\), false \},$/);
     expect(pc).toContain('Add(TEXT("neutralportsrule"), TEXT("Neutral harbours are closed"), TEXT("');
     expect(pc).toContain('Now.bNeutralPorts ? TEXT("ON") : TEXT("OFF"), Now.bNeutralPorts);');

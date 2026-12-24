@@ -1,5 +1,5 @@
-// America arms as the war comes closer (release 2, src/campaign/armclock.ts; built switched off on 24 December 2026
-// for Brian to choose). The fault, from a war played as America that day: its new formations came "by the army's own
+// America arms as the war comes closer (release 2, src/campaign/armclock.ts; built 24 December 2026, switched on by
+// Brian's pick that day). The fault, from a war played as America that day: its new formations came "by the army's own
 // schedule", its factories turned to war work in June 1940 and March 1941, and Yorktown and three battleships went to
 // the Atlantic in May 1941 and back in January 1942, all by the calendar whatever stood on the map. With the switch on
 // and America's patience reading, the three follow that meter and the wars America is in. Here: the switch and what it
@@ -386,10 +386,10 @@ describe('the words and the C++ rows', () => {
     for (const s of Object.values(D.says)) expect(s.trim().length).toBeGreaterThan(10);
   });
 
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF until Brian has chosen', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON by Brian\'s pick', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h'), sh = src('Campaign/CampaignOptionShelves.h');
-    expect(ship).toMatch(/\{ TEXT\("armclock"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("armclockrule"\), false, TEXT\("America arms as the war comes closer \(armclock\.ts\): built 24 Dec 2026, OFF, waits for Brian's choice; the C\+\+ rows NOT COMPILED[^"]*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("armclock"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("armclockrule"\), true, TEXT\("America arms as the war comes closer \(armclock\.ts, built 24 Dec 2026\): ON since 24 Dec 2026, Brian's pick on a card.*the C\+\+ rows NOT COMPILED[^"]*"\), false \},/);
     expect(ship.match(/TEXT\("armclockrule"\)/g)!.length).toBe(1);
     expect(pc).toContain('Add(TEXT("armclockrule"), TEXT("America arms as the war comes closer")');
     expect(pc).toContain('Now.bArmClock ? TEXT("ON") : TEXT("OFF"), Now.bArmClock);');

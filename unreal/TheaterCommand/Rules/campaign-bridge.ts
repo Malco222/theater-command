@@ -10438,14 +10438,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'neutralportsrule') {
-    // (Release 2, neutralports.ts) Neutral harbours are closed, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, neutralports.ts) Neutral harbours are closed, switched in any month.
     setNeutral(s, part[1] === 'on');
     ok = true;
     note = neutralSays(neutralSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'postroomrule') {
-    // (Release 2, postroom.ts) Guard posts take no room, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, postroom.ts) Guard posts take no room, switched in any month.
     setPostroom(s, part[1] === 'on');
     ok = true;
     note = postroomSays(postroomSet(s));
@@ -12923,13 +12923,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
-  // (Release 2, neutralports.ts: Neutral harbours are closed, 24 December 2026. Built switched off: its ship list row ships OFF until Brian chooses.)
+  // (Release 2, neutralports.ts, postroom.ts and armclock.ts: Neutral harbours are closed, Guard posts take no room and
+  // America arms as the war comes closer, 24 December 2026. Their ship list rows ship ON since Brian chose them that
+  // day; the rules themselves are off until these or the options rows turn them on.)
   neutralportsrule: (s) => setNeutral(s, true),
-  // (Release 2, postroom.ts: Guard posts take no room, 24 December 2026. Built switched off: its ship list row ships
-  // OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   postroomrule: (s) => setPostroom(s, true),
-  // (Release 2, armclock.ts: America arms as the war comes closer, 24 December 2026. Built switched off: its ship list
-  // row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   armclockrule: (s) => setArmclock(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)

@@ -1,4 +1,4 @@
-// Neutral harbours are closed (release 2; built switched off on 24 December 2026, for Brian to choose). His rule for
+// Neutral harbours are closed (release 2; built 24 December 2026, switched on by Brian's pick that day). His rule for
 // the whole game: what is on the map decides, never the calendar. Found by playing whole Pacific wars that day: while
 // Japan and the Soviet Union were at peace, Australian troops gathered at Sovetskaya Gavan to land at Kyoto, and
 // America's fleet sailed out of Vladivostok into the Tsushima Strait. A harbour was open to every ally of its holder,

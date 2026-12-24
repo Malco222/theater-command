@@ -1,4 +1,4 @@
-// America arms as the war comes closer (release 2; built 24 December 2026 and SWITCHED OFF, for Brian to choose).
+// America arms as the war comes closer (release 2; built 24 December 2026, switched on by Brian's pick that day).
 //
 // The playtest of 24 December 2026, a war as America: its new formations came "by the army's own schedule", its
 // factories turned to war work in June 1940 and March 1941, and Yorktown and three battleships went to the Atlantic in

@@ -1,4 +1,4 @@
-// Guard posts take no room (release 2; built switched off on 24 December 2026, for Brian to choose). His rule for the
+// Guard posts take no room (release 2; built 24 December 2026, switched on by Brian's pick that day). His rule for the
 // whole game: battles are decided by what is on the field, never by the calendar. The fault this mends was found by
 // playing Japan and America through whole wars on the whole-world map that night: a province holds five corps of a
 // side, and a guard post of a few hundred men counted as one of the five. Five posts, 8,700 men in all, filled
