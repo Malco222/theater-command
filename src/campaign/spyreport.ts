@@ -20,6 +20,7 @@
 // the report page).
 
 import data from '../../data/campaign/spyreport.json';
+import { aAn } from './articles';
 import { Rng, hashString } from '../core/rng';
 import type { Agent, Corps, Game, Ghost } from './types';
 import type { TicketLine } from '../core/ticket';
@@ -276,7 +277,7 @@ export function liesMonth(g: Game, nat: string): void {
       const by = agentOf(g, x);
       if (draw(g, g.turn, x.id, b.id, 'second') < see) {
         record(g, b, 'saw');
-        foundOut(g, x, 'agent', `Agent ${b.name}, there in person, found no sign of the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} ${inOrAt(g.regions[x.reg])}: a ${g.nations[x.nat].adj} plant.`);
+        foundOut(g, x, 'agent', `Agent ${b.name}, there in person, found no sign of the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} ${inOrAt(g.regions[x.reg])}: ${aAn(g.nations[x.nat].adj)} ${g.nations[x.nat].adj} plant.`);
         break;
       }
       x.agree = b.id;
