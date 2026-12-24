@@ -3,7 +3,7 @@
 // page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
 
 import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
-import { townSiege } from '../../../src/campaign/turn';
+import { townSiege, whyNotStormTown } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -29,13 +29,13 @@ function whoGoes(s: Game, x: GoodAttack): string {
 }
 const price = (x: GoodAttack): string => {
   const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null && !x.sure ? `${men(x.lost)} if it is thrown back` : '';
-  return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : '';
+  return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
 };
 /** Why the press for all of them leaves this one to him; '' where it takes it. */
 function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
-  if (x.bare.length) return `Nobody can be spared to guard ${names(s, x.bare)} behind it, so it is yours to call.`;
+  if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind it, so it is yours to call.`;
   if (Math.round(x.chance * 100) >= SURE * 100) return 'What stands there is half a guess, so it is yours to call.';
   return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
 }
@@ -99,9 +99,32 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
   const n = took.length + ring.length + held.length;
   const lines = n === 1 && !left.length ? [only] : [
     n ? `${n === 1 ? 'One attack' : `${n} attacks`}: ${[took.length ? `${listed(took)} taken` : '', ring.length ? `${listed(ring)} surrounded` : '', held.length ? `thrown back at ${listed(held)}` : ''].filter(Boolean).join('; ')}. ${cap(`${ours.toLocaleString('en-US')} of your men lost, ${theirs.toLocaleString('en-US')} of theirs.`)}` : '',
-    left.length ? `Not ordered at ${listed(left)}: the front there has changed, and it no longer looks safe.` : '',
+    left.length ? `Not ordered at ${listed(left)}: the front there has changed since, so look at it again.` : '',
   ].filter(Boolean);
   const was = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   struck = { s, turn: s.turn, lines: [...was, ...lines] };
   return { ok: n > 0, note: lines.join(' ') };
+}
+
+/** The sure attacks as his month opened, kept for the chief's row: the list is drawn after every order, and the front is read once. */
+let opened: { s: Game; turn: number; list: GoodAttack[] } | null = null;
+
+/**
+ * The chief's row while an attack of SURE or better that stood on the page as his month opened can still be ordered as it
+ * was: its corps are where they were, with their month before them, and the place is still the enemy's. It names the places
+ * and gives no number, since each attack he orders may open another. Null outside his month (`up`).
+ */
+export function attacksRow(s: Game, up: boolean): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
+  if (!up || s.flags.open !== 1 || !s.human) return null;
+  if (!opened || opened.s !== s || opened.turn !== s.turn) opened = { s, turn: s.turn, list: attacksNow(s).filter((x) => x.sure) };
+  if (!opened.list.length) return null;
+  const all = new Map(s.corps.map((c) => [c.id, c]));
+  const still = opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
+  if (!still.length) return null;
+  const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
+  return {
+    k: 'page:moves', t: 'GROUND YOU COULD TAKE THIS MONTH',
+    tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}. A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
+    offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
+  };
 }

@@ -214,9 +214,9 @@ import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
-import { attackHalf, strike, type Struck } from './moves-attacks';
+import { attackHalf, attacksRow, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
-import { movesAct, movesPage, movesRow } from './moves-page';
+import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -8295,6 +8295,8 @@ function todoRows(s: Game): TodoRow[] {
   if (cause) out.push({ k: 'diplomacy', t: cause.t, tip: cause.tip });
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
   try { const row = openRoadRow(s, me); if (row) out.push(row); } catch { /* a campaign whose rules have no such march */ }
+  // (Release 2, the sixth round.) And the ground an army of his could win at good odds: the page has every such attack on one list.
+  try { const row = attacksRow(s, humanUp(s) && !onEve(s)); if (row) out.push(row); } catch { /* the page stands without the row */ }
   // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
   try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // A general waiting for a command while a corps he may take has nobody.
@@ -12147,11 +12149,17 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
   } catch { return null; }
 }
 
-/** The front's half of MOVE THE ARMY: the open ground and the attacks worth making, what costs nothing first (moves-open.ts, moves-attacks.ts). */
-function frontHalf(s: Game, up: boolean): { top: PageButton[]; sections: Page['sections']; head: string } {
-  const open = openHalf(s, up, holdOrderOn()), hits = attackHalf(s, up);
-  const at = open.sections.findIndex((x) => x.heading.startsWith('NOTHING WORTH DOING')), idle = at < 0 ? open.sections.length : at;
-  return { top: [...hits.top, ...open.top], sections: [...open.sections.slice(0, idle), ...hits.sections, ...open.sections.slice(idle)], head: [open.head, hits.head].filter(Boolean).join('. ') };
+/**
+ * What the front puts on MOVE THE ARMY, before the reserves and after them: the attacks worth making and the open ground
+ * first, since the march up follows what they win; the armies with nothing to do last (moves-attacks.ts, moves-open.ts).
+ */
+function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
+  const hits = attackHalf(s, up), open = openHalf(s, up, holdOrderOn());
+  const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
+  return [
+    { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...hits.sections, ...open.sections.filter((x) => !idle(x))], head: [hits.head, open.head].filter(Boolean).join('. ') },
+    { top: open.top.filter((b) => b.act === 'postidle'), sections: open.sections.filter(idle) },
+  ];
 }
 
 /** One attack of that page, by the order its own card gives: orderAttack for ground, orderStorm for a town. */
@@ -12177,7 +12185,7 @@ function page(id: string, region = -1) {
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
-    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), frontHalf(s, humanUp(s) && !onEve(s)))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), ...frontHalves(s, humanUp(s) && !onEve(s)))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }

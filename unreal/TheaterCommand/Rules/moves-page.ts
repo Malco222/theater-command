@@ -159,13 +159,16 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   return out;
 }
 
-/** The page. `more`: the other half's button and sections, laid after these (moves-open.ts). */
-export function movesPage(s: Game, up: boolean, region = -1, named: readonly number[] = [], more: { top: PageButton[]; sections: Sections; head?: string } = { top: [], sections: [] }): RoomPage | null {
+/** What the other files put on the page: its words, buttons and sections. */
+export interface PageHalf { top: PageButton[]; sections: Sections; head?: string }
+const EMPTY: PageHalf = { top: [], sections: [] };
+/** The page. `first` is laid before the reserves (what his armies can take this month: moves-attacks.ts, moves-open.ts), `last` after them (the armies with nothing to do). */
+export function movesPage(s: Game, up: boolean, region = -1, named: readonly number[] = [], first: PageHalf = EMPTY, last: PageHalf = EMPTY): RoomPage | null {
   if (!s.human || s.flags.open !== 1 || !s.nations[s.human]?.alive) return null;
   return {
-    id: 'moves', title: 'MOVE THE ARMY', headline: `${headOf(planReserves(s, undefined, named))}${more.head ? `. ${more.head}` : ''}`,
+    id: 'moves', title: 'MOVE THE ARMY', headline: [first.head, headOf(planReserves(s, undefined, named)), last.head].filter(Boolean).join('. '),
     note: `Nothing moves until you press. Guards stay at your capital, on coasts and on borders.${holdOn() ? ' To keep any other army back, tell it HOLD THIS LINE.' : ''}`,
-    top: [...reserveTop(s, up, named), ...more.top], sections: [...reserveSections(s, up, region, named), ...more.sections],
+    top: [...first.top, ...reserveTop(s, up, named), ...last.top], sections: [...first.sections, ...reserveSections(s, up, region, named), ...last.sections],
   };
 }
 

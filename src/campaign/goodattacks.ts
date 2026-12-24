@@ -22,7 +22,7 @@
 import { armyOf } from './joint';
 import { allied, atWar, ensureSupply, fights, hostileUnits, limitAttackers } from './game';
 import { sightOf } from './intel';
-import { followers, guardFor } from './leftempty';
+import { followers, guardFor, leftEmpty } from './leftempty';
 import { FAIR } from './openground';
 import { blocked } from './rivers';
 import { seatLeftOpen } from './seat';
@@ -62,16 +62,16 @@ export interface GoodAttack {
 
 /** Who may go and who stays, for an attack by these corps: the staff's guard kept back, the capital never left open, and taken ground never left to its own people. Nobody where no such force is left. */
 function sparing(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array): { go: Corps[]; bare: number[] } {
-  const force = (cs: Corps[]): Corps[] => limitAttackers(g, jointForce(g, cs, r), r);
+  // (Asked until it settles, as the order itself asks once more: a force trimmed to fewer sides finds less room on the roads.)
+  const force = (cs: Corps[]): Corps[] => { const cut = limitAttackers(g, jointForce(g, cs, r), r); return cut.length < cs.length ? force(cut) : cut; };
   const cap = g.nations[me].capital;
   let can = all;
   if (can.some((c) => c.reg === cap) && seatLeftOpen(g, me, can.filter((c) => c.reg === cap), r, seen)) can = can.filter((c) => c.reg !== cap);
   let go = force(can);
   if (!go.some(fights)) return { go: [], bare: [] };
   const plan = guardFor(g, me, go, r, undefined, (stay) => force(can.filter((c) => !stay.has(c))), seen);
-  const bare = plan ? plan.posts.filter((p) => !p.stay.length).map((p) => p.region) : [];
   if (plan?.posts.some((p) => p.stay.length)) {
-    if (!plan.go.some(fights)) return { go: [], bare };
+    if (!plan.go.some(fights)) return { go: [], bare: [] };
     go = plan.go;
   }
   if (takenOn(g)) {
@@ -80,10 +80,13 @@ function sparing(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array)
       const near = [g.regions[from], ...g.regions[from].nb.map((j) => g.regions[j])].filter((x) => mustHold(g, x));
       const moving = followers(g, go, r).filter((c) => c.reg === from);
       if (!near.length || !moving.length || g.regions[from].units.some((u) => !u.dead && allied(g, u.nat, me) && !moving.includes(u))) continue;
-      if (near.some((x) => !heldNow(g, x, { id: moving[0].id, to: r.id }))) go = force(can.filter((c) => c.reg !== from && !bare.includes(c.reg)));
+      if (near.some((x) => !heldNow(g, x, { id: moving[0].id, to: r.id }))) go = force(go.filter((c) => c.reg !== from));
     }
   }
-  return go.some(fights) ? { go, bare } : { go: [], bare: [] };
+  if (!go.some(fights)) return { go: [], bare: [] };
+  // What it leaves open all the same: ground nobody stays on beside an enemy, or whose loss would cut an army off. (Ground
+  // the enemy outweighs with the whole army there is no better guarded by keeping the attack at home: Polesie, October 1941.)
+  return { go, bare: leftEmpty(g, me, go, r, seen).places.filter((p) => !p.stay.length || p.cut || p.strands).map((p) => p.region) };
 }
 
 const fromOf = (cs: Corps[]): number[] => {
