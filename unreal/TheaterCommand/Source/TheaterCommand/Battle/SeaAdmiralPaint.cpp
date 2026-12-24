@@ -57,7 +57,13 @@ namespace SeaAdmiral
 	{
 		Lines.clear();
 		Index.clear();
-		++Turned;
+		Turned = NextTurn();
+	}
+
+	int WordBook::NextTurn()
+	{
+		static int Last = 0;
+		return ++Last;
 	}
 
 	double ReckonedWide(const std::string& Words, int Points, bool bBold)

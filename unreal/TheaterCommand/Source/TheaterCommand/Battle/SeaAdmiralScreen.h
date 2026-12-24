@@ -2,6 +2,7 @@
 
 #include "Battle/SeaAdmiral.h"
 #include "CoreMinimal.h"
+#include "Fonts/SlateFontInfo.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -45,12 +46,24 @@ public:
 
 private:
 	SeaAdmiral::Desk* Desk() const;
+	/** A press of any button: the desk's, or the middle's slide. */
+	FReply Press(const FGeometry& Geometry, const FPointerEvent& Event, bool bDouble);
+	/** Slate's own face of a size, kept: asked once for each size and weight. */
+	const FSlateFontInfo& FaceOf(int32 Size, bool bBold) const;
+	/** The desk's words by number as the engine's string, turned once. */
+	const FString& SaidOf(const SeaAdmiral::Sheet& Page, int32 Word) const;
 	TWeakObjectPtr<ASeaBattle> Battle;
-	/** The middle button is sliding the view. */
-	bool bSliding = false;
+	/** The buttons held down here: 1 left, 2 right, 4 the middle (it slides the view). The mouse is kept while any is. */
+	uint32 Held = 0u;
+	/** Where the middle button's slide last stood, in the screen's own units. */
+	FVector2D SlidAt = FVector2D::ZeroVector;
 	/** The desk's words as the engine's strings, by the word's number; dropped when the desk forgets its own. */
 	mutable TArray<FString> Said;
 	mutable int32 SaidTurn = -1;
+	/** By size, and size + 100 for the bold. */
+	mutable TMap<int32, FSlateFontInfo> Faces;
+	/** One line's points on their way to the engine (its room kept). */
+	mutable TArray<FVector2D> Stroke;
 	mutable FSlateBrush FlagBrush[2];
 	mutable TWeakObjectPtr<UTexture2D> FlagCloth[2];
 	/** The pointer's form as last painted (SeaAdmiral::Sheet::Pointer). */

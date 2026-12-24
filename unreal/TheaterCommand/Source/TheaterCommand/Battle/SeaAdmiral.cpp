@@ -1683,6 +1683,7 @@ namespace SeaAdmiral
 		Fresh->Wide = In->Wide;
 		Fresh->High = In->High;
 		Fresh->Scale = In->Scale;
+		Fresh->MeasuredAt = In->MeasuredAt;
 		Fresh->Now = In->Now;
 		Fresh->NewlyLearnt = std::move(In->NewlyLearnt);
 		for (int I = 0; I < 5; ++I) Fresh->Learnt[I] = In->Learnt[I];
@@ -1761,7 +1762,13 @@ namespace SeaAdmiral
 		In->SizeUp();
 	}
 
-	void Desk::SetMeasure(Measure How) { In->Book.SetMeasure(std::move(How)); }
+	void Desk::SetMeasure(Measure How)
+	{
+		In->MeasuredAt = How ? In->Scale : 0.0;
+		In->Book.SetMeasure(std::move(How));
+	}
+
+	bool Desk::NeedsMeasure() const { return In->MeasuredAt != In->Scale; }
 	const Sheet& Desk::Paint() { return In->Paint(); }
 
 	bool Desk::Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat) { return In->Key(Name, bDown, bShift, bChord, bRepeat); }

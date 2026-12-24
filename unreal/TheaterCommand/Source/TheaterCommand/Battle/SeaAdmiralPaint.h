@@ -80,8 +80,8 @@ namespace SeaAdmiral
 
 	/**
 	 * Every line of words the screen has said, once each, by number: a line is turned into the engine's own string once
-	 * and measured once, however many frames it stands. Forgotten all together when there are Most of them (Turn counts
-	 * how often: a screen that keeps strings by number drops them then).
+	 * and measured once, however many frames it stands. Forgotten all together when there are Most of them. Turn
+	 * is a number no other book, and no forgetting, ever had: a screen that keeps strings by number drops them when it changes.
 	 */
 	class WordBook
 	{
@@ -107,7 +107,8 @@ namespace SeaAdmiral
 		/** (kept between askings: no new string for a line already in the book) */
 		std::string Asked;
 		Measure How;
-		int Turned = 0;
+		static int NextTurn();
+		int Turned = NextTurn();
 	};
 
 	/** Roboto's own widths, near enough to lay out by where nothing measures (never narrower than it by more than a hair). */

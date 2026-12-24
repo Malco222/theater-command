@@ -256,6 +256,8 @@ namespace SeaAdmiral
 		double ShownT = 0.0;
 		Lens Through;
 		double Wide = 1728.0, High = 1080.0, Scale = 1.0;
+		/** The scale the words were measured at; 0 no measure yet. */
+		double MeasuredAt = 0.0;
 		/** The screen's room in the desk's own measure (Wide / Grow), Grow over 1 where Unreal draws words too small to read. */
 		double W = 1728.0, H = 1080.0, Grow = 1.0;
 		double KnotAt = 0.5;

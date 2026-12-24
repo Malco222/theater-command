@@ -80,12 +80,14 @@ namespace SeaAdmiral
 
 		// ---- Each frame ---------------------------------------------------------------------------------------------------
 		/** The ships as drawn, the picture, and the screen's size and DPI scale (Wide or High 0 or less: as the screen last
-		 * said, Room). RealSeconds: real seconds since the last. */
+		 * said, Room; the scene passes 0, for the screen says it as it paints). RealSeconds: real seconds since the last. */
 		void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale);
 		/** The screen's own size, as it is about to be painted. */
 		void Room(double Wide, double High, double Scale);
-		/** How wide words are (the screen's own font measure). */
+		/** How wide words are (the screen's own font measure, at the scale last said by Room). */
 		void SetMeasure(Measure How);
+		/** No measure was given yet, or the scale has changed since: the screen gives it (again) before Paint. */
+		bool NeedsMeasure() const;
 		/** The whole screen, laid out for the last See. The list is the desk's: good until the next Paint. */
 		const Sheet& Paint();
 
