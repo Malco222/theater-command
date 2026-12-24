@@ -4877,7 +4877,9 @@ function quietFront(s: Game, me: string): Map<number, string> {
 /** The chief's list for the run (quiet.ts), a directive's row with the kind of job it asks for: a chore and a town are weighed apart. */
 function quietRows(s: Game): QuietRow[] {
   const kind = pictureGov(s)?.directive?.kind;
-  return todoRows(s).map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
+  // (The Pacific playtest, 24 December 2026.) The row for a reserve without men is a chore that stands for months: his
+  // list shows it, and it never stops a run. The class a quiet run would put it in would.
+  return todoRows(s).filter((r) => r.cls !== 'men').map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
 }
 
 /** His towns on the list of damaged towns (the list's own measure: the damage costs money), or only those in ruins. */
@@ -7175,6 +7177,27 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
   return { k: `siege:${x.from.id}`, t: fit(`NO ARMY BARS THE WAY TO ${x.to.name.toUpperCase()}`, 'NO ARMY BARS THE WAY'), tip: `No enemy army stands in the field at ${x.to.name}, beside ${army}. Your reports do not say what holds ${town === x.to.name ? 'its town' : town}: an army that marches up to it finds out.${more}${press}`, offer, said: `no army bars the way to ${x.to.name}` };
 }
 
+/**
+ * (The Pacific playtest of 24 December 2026, find J57: 58,889 in Japan's treasury, no men and no oil, and a list that said "NOTHING IS ON
+ * ORDER... Open BUILD".) The row that stands in its place while the treasury could pay for a corps and the reserve has not
+ * the men for one division: what money cannot buy, how the men come back, and what can still be ordered without them. A
+ * press opens the reserve, where his own say over the call-up is.
+ */
+function menRow(s: Game, me: Nation): TodoRow | null {
+  const m = pictureMen(s);
+  if (!m || m.word !== 'Spent' || m.oneIn === 0) return null;
+  const corps = pictureOffers(s).filter((o) => o.key.startsWith('corps:'));
+  if (corps.some((o) => !o.why) || !corps.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
+  const c = callUpOf(s), early = !!c && !c.early.why && c.early.men >= 1000;
+  const men = (n: number): string => (Math.round(n / 1000) * 1000 || Math.round(n)).toLocaleString('en-US');
+  const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more`
+    : m.comes ? m.comes.replace(/\.$/, '') : `${men(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ''}`;
+  return {
+    k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
+    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
+  };
+}
+
 function todoRows(s: Game): TodoRow[] {
   // (`tone`, where given, is the row's standing for the folded list, release 2: 2 it is lost this month, 1 next month)
   const out: TodoRow[] = [];
@@ -7376,7 +7399,12 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2; the campaign playtest of 22 December 2026.) Also where all the treasury runs to is a corps smaller than
   // its arm's own, which the board now offers (boardSize): a small country's first division is such an order.
   const smallOne = (): boolean => { try { const net = netOnce(s, me.id); return pictureOffers(s).some((o) => boardSize(s, me.id, o, net)?.ok === true); } catch { return false; } };
-  if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
+  // (The Pacific playtest of 24 December 2026, find J57.) A treasury that could pay for a corps while the reserve has not
+  // the men for one: where that row stands, "nothing is on order" does not.
+  let noMen: TodoRow | null = null;
+  try { noMen = menRow(s, me); } catch { noMen = null; }
+  if (noMen) out.push(noMen);
+  else if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
       tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`,
@@ -7415,7 +7443,7 @@ function todoRows(s: Game): TodoRow[] {
   if (!aimSaid) { try { const row = aimRow(s, me, null); if (row) out.push(row); } catch { /* rules without the aims */ } }
   // (Version 66) What belongs to a desk the staff runs is the staff's to deal with: it does not ask for the player's attention.
   // (Release 2, the desk split: trade, repairs and the towns' building are towns and trade's.)
-  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns' };
+  const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns', 'page:men': 'build' };
   // (a crowded field is the air desk's, as in the browser: its row is not shown while the staff runs the air war)
   return out.filter((t) => { const desk = t.k.startsWith('field:') ? ('air' as DeskId) : theirs[t.k]; try { return !(desk && staffRunsDesk(s, desk)); } catch { return true; } });
 }
@@ -9562,6 +9590,13 @@ function homeBoard(s: Game): HomeBoard | null {
   const ready = towns.filter((t) => t.state === 'ready' || t.state === 'short').length, goingUp = towns.filter((t) => t.state === 'going').length;
   let payable = ready;
   try { payable = Math.min(ready, civicReach(s, me.id).pays); } catch { payable = ready; }
+  // (The same playtest, find J40: Japan's men "Short", 79,000 left, and nothing on a lit card said what a corps takes of
+  // them.) While the reserve is short or spent a card for a corps says so with its note; one it cannot fill has it as its reason.
+  let few: ReturnType<typeof pictureMen> = null;
+  try { few = pictureMen(s); } catch { few = null; }
+  const menSaid = (divs: number): string => (few && (few.word === 'Short' || few.word === 'Spent') && few.per === MEN_PER_DIV && divs > 0 && few.divs >= divs - 1e-9
+    ? `Takes ${Math.round(divs * MEN_PER_DIV).toLocaleString('en-US')} of the ${(Math.round(few.men / 1000) * 1000).toLocaleString('en-US')} men left. ` : '');
+  const book = ordersBookOf(s);
   const orders: HomeOrder[] = me.queue.filter((b) => b.what !== 'civic').slice().sort((a, b) => a.eta - b.eta || a.id - b.id).map((b) => {
     const l = orderLine(s, b, book);
     return { id: l.id, what: l.what, name: l.words, where: l.where, due: l.due, months: l.months, cost: shown(b.cost), cancel: l.canCancel && up, act: `home:cancel:${l.id}`, share: l.share, region: l.region };
@@ -9569,7 +9604,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => {
     const whole: HomeRaise = {
-      key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: o.note,
+      key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: `${menSaid(((o as { men?: number }).men ?? 0) / MEN_PER_DIV)}${o.note}`,
       ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `home:order:${o.key}`,
     };
     // (Release 2; the campaign playtest of 22 December 2026, find E.) A corps the country cannot pay for or man at its
@@ -9584,7 +9619,7 @@ function homeBoard(s: Game): HomeBoard | null {
     try { const m = pictureMen(s); if (m && m.oneIn > 0) wait = ` The men for one are about ${m.oneIn === 1 ? 'a month' : `${m.oneIn} months`} away.`; } catch { wait = ''; }
     return {
       ...whole, label: `${o.label}, ${sized}`, cost: shown(small.cost), months: small.months,
-      note: `Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
+      note: `${small.men ? menSaid(small.divs) : ''}Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
       ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
       act: `home:raise:${o.key.slice(6)}:${small.divs}`,
     };
