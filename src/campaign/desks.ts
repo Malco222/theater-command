@@ -13,7 +13,7 @@ import { DEPTH, DESKS, capOf, capPct, deskDef, deskRan, depthRules, markRan, set
 import { allied, atWar, bloc, headline, men as menOfCorps, shoreRoom } from './game';
 import { turnToDate } from '../core/ticket';
 import { BUDGET, PRODUCTION, aiProduction, aiTeams, armyWorn, gunsWanted, income, specOf, upkeepTotal } from './economy';
-import { menSpare } from './manpower';
+import { menAside, menSpare } from './manpower';
 import { ARSENAL, aiArsenal, liftView, offers, orderOffer, type Wing } from './arsenal';
 import { civicAI, orderCivic } from './buildings';
 import { keepsStores } from './resources';
@@ -36,7 +36,7 @@ import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
 import { sellGoods } from './staffsells';
-import { besides, boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
+import { besides, boughtWords, governorsNow, mayWords, menBy, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
 import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -77,7 +77,8 @@ function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) =>
   const purse = share + cushion;
   const held = n.pp - purse;
   n.pp = purse;
-  try { run(cushion, held); } finally {
+  // (Nor does it see the men of the unit he saves for on the BUILD screen: staffspends.ts menBy.)
+  try { menAside(g, nat, menBy(g, nat), () => run(cushion, held)); } finally {
     const spent = purse - n.pp;
     n.pp += held;
     g.flags['dk:alw'] = Math.max(0, (g.flags['dk:alw'] ?? 0) - spent);

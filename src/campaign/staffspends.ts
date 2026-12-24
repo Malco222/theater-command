@@ -32,7 +32,7 @@ import { byHand, capOf, capPct, depthRules, DEPTH, staffRuns } from './depth';
 import { armySize, atWar } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { BUDGET, PRODUCTION, buildPick, canRaiseKind, corpsCost, corpsUpkeep, income, incomeBook, isHome, lineFactories, orderCorps, raiseSite, specOf, upkeepTotal } from './economy';
-import { menLeft, menSpare } from './manpower';
+import { menLeft, menSpare, menWords } from './manpower';
 import { SIZES, ownCorpsOn, sizeTerms } from './unitcards';
 import { CIVIC, civicPlan, governorsOf, orderCivic, type CivicOrder } from './buildings';
 import { isTeam } from './teams';
@@ -40,7 +40,8 @@ import { armyIdle } from './world';
 import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
 import { fillsUp, meantFor, whyNoPlace } from './billets';
-import type { Build, Game } from './types';
+import { offers } from './arsenal';
+import { MEN_PER_DIV, type Build, type Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
 const S = (DEPTH as unknown as { spends: { months: number; save: number; pays: number; window: number; keep: number; first: number; turn: number } }).spends;
@@ -103,9 +104,14 @@ export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWa
 // at a share of 100% never. "A press 'save for this' that keeps the price out of the staff's hands would be the friendly
 // way.") What the player saves for on the BUILD screen: one unit at a time, 'spend:for' its price and 'spend:for:<unit>'
 // the month he began. Until it is ordered, or he thinks better of it, no desk of his staff spends the treasury below it.
-const FOR = 'spend:for', FOR_UNIT = 'spend:for:';
+// (Played again the same evening, find 1: "The money is kept, the men are not." Hungary, Bolivia and Greece had saved
+// enough and let a year of quiet months pass, and the staff's corps of one division each took the men the unit was to be
+// filled with.) So its men stay in the reserve as its price stays in the treasury: 'spend:men', in divisions' worth.
+const FOR = 'spend:for', FOR_UNIT = 'spend:for:', FOR_MEN = 'spend:men';
 /** The price the staff leaves in the treasury because the player saves for a unit of his own; 0 where he saves for none. */
 export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0);
+/** The men of that unit, in divisions' worth, which no desk of his staff puts into another. The armies in the field are made good before it all the same, and with an enemy on his own ground the staff takes every man there is. */
+export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? g.flags[FOR_MEN] ?? 0 : 0);
 /** What he saves for, by the key of the BUILD screen's card, and its price as last read; null for nothing. */
 export function savesFor(g: Game): { key: string; cost: number } | null {
   if (!g.human || !putBy(g, g.human)) return null;
@@ -114,12 +120,13 @@ export function savesFor(g: Game): { key: string; cost: number } | null {
 }
 /** What is left of an allowance once the price he saves for is kept out of it. */
 export const besides = (g: Game, nat: string, may: number): number => { const by = putBy(g, nat); return by ? Math.max(0, Math.min(may, g.nations[nat].pp - by)) : may; };
-/** He saves for this unit from now on, in place of any other; null to stop. */
-export function setSavesFor(g: Game, key: string | null, cost = 0): void {
+/** He saves for this unit from now on, in place of any other: its price, and the men it takes in divisions' worth; null to stop. */
+export function setSavesFor(g: Game, key: string | null, cost = 0, men = 0): void {
   const since = key !== null ? g.flags[FOR_UNIT + key] ?? g.turn : 0;
-  for (const k of Object.keys(g.flags)) if (k === FOR || k.startsWith(FOR_UNIT)) delete g.flags[k];
+  for (const k of Object.keys(g.flags)) if (k === FOR || k === FOR_MEN || k.startsWith(FOR_UNIT)) delete g.flags[k];
   if (key === null || cost <= 0 || !staffSpendsOn(g)) return;
   g.flags[FOR] = cost; g.flags[FOR_UNIT + key] = since;
+  if (men > 0) g.flags[FOR_MEN] = men;
 }
 
 /** What the staff may spend in a month that begins with `had` in the treasury and brings `gain` more: its share of the gain, and what `had` holds over the reserve; never a coin of what it never touches, or of what the player saves for. */
@@ -280,8 +287,18 @@ export function spentOf(text: string): { sum: number; on: string } | null {
   return m ? { sum: Number(m[1].replace(/,/g, '')), on: m[2] ?? '' } : null;
 }
 
-/** That his staff keeps its hands off what he saves for himself; '' where he saves for nothing. */
-const leavesWords = (g: Game): string => { const by = g.human ? putBy(g, g.human) : 0; return by ? ` Your staff leaves ${money(by)} alone while you save for a unit of your own.` : ''; };
+/** A unit of the BUILD screen as a sentence names one: "an artillery corps", "paratroopers", "XIV Corps"; "a unit of your own" where the arsenal lists it no more. */
+export function unitWords(g: Game, nat: string, key: string): string {
+  const o = offers(g, nat, -1).find((x) => x.key === key.split('@')[0]);
+  if (!o) return 'a unit of your own';
+  if (o.key.startsWith('cadre:')) return o.label.replace(/, a cadre$/, '');
+  return /s$/.test(o.label) && !/corps$/i.test(o.label) ? low(o.label) : an(low(o.label));
+}
+/** That his staff keeps its hands off what he saves for himself, money and men; '' where he saves for nothing. */
+const leavesWords = (g: Game): string => {
+  const f = savesFor(g), men = g.human ? menBy(g, g.human) : 0;
+  return f ? ` Your staff leaves ${money(f.cost)}${men > 0 ? ` and ${menWords(men * MEN_PER_DIV)} men` : ''} alone while you save for ${unitWords(g, g.human!, f.key)}.` : '';
+};
 /** Whether recruitment is saving for a corps just now, for its row on the staff's page, or he is himself; '' when neither is. */
 export function savingWords(g: Game): string {
   if (leavesWords(g)) return leavesWords(g);

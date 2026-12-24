@@ -134,6 +134,18 @@ export function menSpare(g: Game, nat: string): number {
   return menLeft(g, nat) - short;
 }
 
+/**
+ * Runs a routine of a staff's that sees the reserve with so many divisions' worth of men fewer in it, as they are kept for
+ * something else (staffspends.ts, the unit the player saves for): they stand in it again afterwards.
+ */
+export function menAside<T>(g: Game, nat: string, divs: number, run: () => T): T {
+  if (!menRules(g) || divs <= 0) return run();
+  ensure(g, nat);
+  const aside = Math.min(divs, menLeft(g, nat));
+  g.flags[kp(nat)] = menLeft(g, nat) - aside;
+  try { return run(); } finally { g.flags[kp(nat)] = menLeft(g, nat) + aside; }
+}
+
 /** The class that comes of age this month: the nation's own, by the share of the homeland it holds, and what its government's call-up makes of it. */
 export function classNow(g: Game, nat: string, callUp = 1): number {
   if (!menRules(g)) return 0;

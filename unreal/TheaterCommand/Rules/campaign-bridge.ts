@@ -74,7 +74,7 @@ import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/dept
 import { deskRuns } from '../../../src/campaign/desks';
 import { staffSells } from '../../../src/campaign/staffsells';
 import { NO_ROOM, joinsWords, whyNoPlace } from '../../../src/campaign/billets';
-import { savesFor, savingWords, setSavesFor, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn } from '../../../src/campaign/staffspends';
+import { savesFor, savingWords, setSavesFor, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn, unitWords } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
@@ -7820,7 +7820,7 @@ function noteTodoOpened(s: Game): void {
   // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
   try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
   noteIdle(s, next);
-  try { noteSaved(s); } catch { /* the price stands as it was read last */ }
+  try { noteSaved(s, next); } catch { /* the price stands as it was read last */ }
   noteMen(s, next);
   todoStood = next;
 }
@@ -7846,30 +7846,48 @@ function noteIdle(s: Game, next: Record<string, number>): void {
   if (i.fresh) next['idle:new'] = 1;
 }
 /** What he saves for on the BUILD screen (staffspends.ts), at today's price, and whether the treasury holds it; null for nothing. */
-function savedUnit(s: Game): { key: string; label: string; cost: number; there: boolean } | null {
+function savedUnit(s: Game): { key: string; name: string; cost: number; men: number; paid: boolean; there: boolean } | null {
   const f = savesFor(s), me = s.human ? s.nations[s.human] : null;
   if (!f || !me) return null;
   const o = arsenalOffers(s, -1).find((x) => x.key === f.key.split('@')[0]);
   if (!o) return null;
-  const cost = raisePrice(s, me.id, f.key);
+  const { cost, men } = raisePrice(s, me.id, f.key), paid = me.pp >= cost - 1e-9;
   // (There once it can be ordered, at its own size or a smaller one: what still waits for its research or a factory is not told of yet.)
   const held = !!o.why && !boardSize(s, me.id, o, netOnce(s, me.id))?.ok;
-  return { key: f.key, label: lowFirst(o.label), cost, there: !held && me.pp >= cost - 1e-9 };
+  return { key: f.key, name: unitWords(s, me.id, f.key), cost, men, paid, there: !held && paid };
 }
 /** A unit ordered is one he need no longer save for, whatever its size. */
 function savedBought(s: Game, key: string): void { if (savesFor(s)?.key.split('@')[0] === key) setSavesFor(s, null); }
-/** As his month opens: today's price of what he saves for; nothing where the unit can no longer be had. */
-function noteSaved(s: Game): void {
+/** The months the money has lain there, the first of them counted, at which a run of quiet months stops for it: the first, after three months, and after a year. */
+const SAVED_TOLD = [1, 4, 13];
+/** As his month opens: today's price of what he saves for, and the men it takes; nothing where the unit can no longer be had. And for how many months the money has lain there (todoStood). */
+function noteSaved(s: Game, next: Record<string, number>): void {
   const f = savesFor(s);
   if (!f) return;
   const u = savedUnit(s);
-  setSavesFor(s, u ? f.key : null, u?.cost ?? 0);
+  setSavesFor(s, u ? f.key : null, u?.cost ?? 0, u?.men ?? 0);
+  if (u?.there) next['saved:has'] = (todoStood['saved:has'] ?? 0) + 1;
 }
-/** The row that says the money is there: a run of quiet months stops for it once (quiet.ts 'saved'). */
-function savedRow(s: Game): TodoRow | null {
+/** What stands in the title of the row for savings that wait, by the need of the card that is missing. */
+const SAVED_WAIT: Record<string, string> = { tech: ' FOR RESEARCH', works: ' FOR A FACTORY', yard: ' FOR A SHIPYARD', men: ' FOR MEN', field: ' FOR AN AIRFIELD' };
+/**
+ * The row that says the money is there: a run of quiet months stops for it the month it comes, after three more and after a year (quiet.ts 'saved'). And where the price is
+ * there and something else the unit needs is not, the row that says which ('saved-waits'): not while a team is at work on
+ * it, it is going up or a line comes free, since then he has only to wait; nor for want of men where the row of the
+ * reserve stands (`men`), which says it with the call-up beside it.
+ */
+function savedRow(s: Game, men: boolean): TodoRow | null {
   const u = savedUnit(s);
-  if (!u?.there) return null;
-  return { k: 'arsenal', sort: 'saved', t: 'YOU HAVE SAVED ENOUGH', tip: `The treasury holds the ${shown(u.cost).toLocaleString('en-US')} you were saving for ${/s$/.test(u.label) && !/corps$/.test(u.label) ? '' : `${aAn(u.label)} `}${u.label}. Open ${orderDoor()} to order it: until you do, or stop saving there, your staff leaves that money alone.` };
+  if (!u?.paid) return null;
+  if (!u.there) {
+    const key = u.key.split('@')[0], card = raiseScreen(s, -1)?.units.find((x) => x.key.split('@')[0] === key);
+    const x = card?.needs.find((y) => !y.ok && y.k !== 'money' && (y.fix || (y.k !== 'line' && !/under way|going up in /.test(y.tail))));
+    if (!x || (x.k === 'men' && men)) return null;
+    const what = x.k === 'tech' ? `that takes ${x.text} first, and no team is at work on it` : x.k === 'works' || x.k === 'yard' ? `that takes ${x.text} first`
+      : x.k === 'men' ? `that takes ${x.text} and ${x.tail}` : x.tail ? `that takes ${lowFirst(x.text)}: ${lowFirst(x.tail)}` : `it cannot be ordered now: ${lowFirst(x.text)}`;
+    return { k: 'arsenal', sort: 'saved', t: `YOUR SAVINGS WAIT${SAVED_WAIT[x.k] ?? ''}`, tip: `The treasury holds the ${shown(u.cost).toLocaleString('en-US')} you were saving for ${u.name}, but ${what}. Open ${orderDoor()} to ${x.fix && x.can ? 'begin it there' : 'see what it still needs'}, or to stop saving: until then your staff leaves that money alone.` };
+  }
+  return { k: 'arsenal', sort: SAVED_TOLD.includes(todoStood['saved:has'] ?? 0) ? 'saved' : 'saved-old', t: 'YOU HAVE SAVED ENOUGH', tip: `The treasury holds the ${shown(u.cost).toLocaleString('en-US')} you were saving for ${u.name}. Open ${orderDoor()} to order it: until you do, or stop saving there, your staff leaves that money alone.` };
 }
 /** What the money in his treasury would pay for today: the cheapest corps he may raise whole, with men and factories for it (or, with none, the cheapest wing or ship), and the best building worth its price. What a desk of his staff's buys is left out. Null for neither. */
 function idleBuys(s: Game, me: Nation): { words: string; k: string } | null {
@@ -8411,7 +8429,7 @@ function todoRows(s: Game): TodoRow[] {
   if (noMen) out.push(noMen);
   if (lies) out.push(lies);
   // (What he was saving for on the BUILD screen can be had; and while he saves, nothing on order is what he wants.)
-  try { const row = savedRow(s); if (row) out.unshift(row); } catch { /* the BUILD screen says it */ }
+  try { const row = savedRow(s, !!noMen); if (row) out.unshift(row); } catch { /* the BUILD screen says it */ }
   if (noMen || lies || savesFor(s)) { /* said above */ } else if (me.queue.length === 0 && (pictureOffers(s).some((o) => !o.why) || smallOne())) {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
@@ -8464,7 +8482,7 @@ function todoRows(s: Game): TodoRow[] {
   const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns' };
   // (a crowded field is the air desk's, as in the browser: its row is not shown while the staff runs the air war)
   // (What he saves for himself is his to order, whoever runs the desk.)
-  return out.filter((t) => { const desk = t.sort === 'saved' ? undefined : t.k.startsWith('field:') ? ('air' as DeskId) : theirs[t.k]; try { return !(desk && staffRunsDesk(s, desk)); } catch { return true; } });
+  return out.filter((t) => { const desk = t.sort?.startsWith('saved') ? undefined : t.k.startsWith('field:') ? ('air' as DeskId) : theirs[t.k]; try { return !(desk && staffRunsDesk(s, desk)); } catch { return true; } });
 }
 
 function alertsOf(s: Game): string[] {
@@ -10914,12 +10932,14 @@ function raiseScreen(s: Game, sel: number) {
   // (The playtester's last look: what he puts by, his staff spends the month after, so the turns of saving came true only
   // for one with no staff.) Where a desk of his staff's spends, the money's line has a press that keeps the price out of
   // its hands, and the turns are those with it pressed; pressed again, the staff spends as before.
-  // (On a card that waits for research or a factory besides, too: by the time those are there the staff had spent the price.)
+  // (On a card that waits for research or a factory besides, too: by the time those are there the staff had spent the price.
+  // And where the price is there already and they are not: Romania had 3,915 for tanks of 3,300 with three turns of research
+  // to go, and two turns later 2,011. So on every card that he cannot order yet.)
   const spender = staffSpendsOn(s) && (staffRunsDesk(s, 'build') || staffRunsDesk(s, 'towns')), kept = savesFor(s)?.key.split('@')[0];
   const saveFix = (u: RaiseBoard['units'][number]): { fix: string; terms: string; tail: string; act: string } | null => {
     const now = kept === u.key.split('@')[0], poor = shown(u.cost) > money;
-    if (!up || (!now && (!spender || !poor || gain <= 0 || u.away >= FAR))) return null;
-    const tail = !poor ? `you have ${n(money)}, and your staff leaves it alone` : now ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
+    if (!up || (!now && (!spender || u.state === 'ready' || u.cost <= 0 || (poor && gain <= 0) || u.away >= FAR))) return null;
+    const tail = !poor ? (now ? `you have ${n(money)}, and your staff leaves it alone` : `you have ${n(money)}, but your staff may spend it first`) : now ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
     return { fix: now ? 'Stop saving' : 'Save for it', terms: now ? 'your staff spends as before' : 'your staff leaves the money alone', tail, act: `raise:save:${u.key}` };
   };
   // (Attacked before his own first month, as Poland is in 1939, he places his army and builds nothing yet: said in the opening's own words.)
@@ -10951,10 +10971,12 @@ function raiseScreen(s: Game, sel: number) {
   };
 }
 
-/** Today's price of a card of the BUILD screen by its key, 'corps:art' or 'corps:art@2', in the treasury's own measure; 0 for none. */
-function raisePrice(s: Game, nat: string, k: string): number {
+/** Today's price of a card of the BUILD screen by its key, 'corps:art' or 'corps:art@2', in the treasury's own measure, and the men it takes in divisions' worth; 0 for none. */
+function raisePrice(s: Game, nat: string, k: string): { cost: number; men: number } {
   const [key, divs] = k.split('@');
-  return (divs === undefined ? arsenalOffers(s, -1).find((o) => o.key === key)?.cost : sizeTerms(s, nat, key.slice(6) as Kind, Number(divs))?.cost) ?? 0;
+  if (divs !== undefined) return { cost: sizeTerms(s, nat, key.slice(6) as Kind, Number(divs))?.cost ?? 0, men: Number(divs) };
+  const o = arsenalOffers(s, -1).find((x) => x.key === key);
+  return { cost: o?.cost ?? 0, men: (o?.men ?? 0) / MEN_PER_DIV };
 }
 
 /** The BUILD screen's own presses: 'raise:order:<how many>:<city or -1>:<key>', 'raise:factory:<region>', 'raise:yard:<region>', 'raise:research:<technology>', 'raise:save:<key>' (a second press stops it). */
@@ -10978,10 +11000,15 @@ function raisePress(s: Game, part: string[]): { ok: boolean; note: string } {
     if (savesFor(s)?.key.split('@')[0] === key.split('@')[0]) { setSavesFor(s, null); return { ok: true, note: 'You no longer save for it. Your staff spends as before.' }; }
     // (The card's size may be another with a city picked: the unit counts, and its price as the whole country has it.)
     const all = raiseScreen(s, -1)?.units ?? [], u = all.find((x) => x.key === key) ?? all.find((x) => x.key.split('@')[0] === key.split('@')[0]);
-    const price = u ? raisePrice(s, me, u.key) : 0;
+    const { cost: price, men } = u ? raisePrice(s, me, u.key) : { cost: 0, men: 0 };
     if (!u || price <= 0 || !u.needs.some((x) => x.act === `raise:save:${u.key}`)) return { ok: false, note: 'There is nothing to save for there now.' };
-    setSavesFor(s, u.key, price);
-    return { ok: true, note: `Your staff leaves the treasury alone until you have ${u.cost.toLocaleString('en-US')} for it: ${u.save === 1 ? 'about a turn' : `about ${u.save} turns`}. Your list says when the money is there.` };
+    // (One unit at a time: the playtester's fourth find was that a second press dropped the first without a word.)
+    const was = savesFor(s)?.key, dropped = was ? ` You no longer save for ${unitWords(s, me, was)}.` : '';
+    setSavesFor(s, u.key, price, men);
+    const sum = u.cost.toLocaleString('en-US'), heads = men > 0 ? `${menWords(men * MEN_PER_DIV)} men` : '';
+    const says = u.save > 0 ? `Your staff leaves the treasury alone until you have ${sum} for it: ${u.save === 1 ? 'about a turn' : `about ${u.save} turns`}.${heads ? ` It keeps ${heads} for it too.` : ''}` : `Your staff leaves ${sum}${heads ? ` and ${heads}` : ''} alone for it.`;
+    const more = u.needs.some((x) => !x.ok && x.k !== 'money');
+    return { ok: true, note: `${says} Your list says when ${more ? 'you can order it' : 'the money is there'}.${dropped}` };
   }
   if (part[1] !== 'order') return { ok: false, note: 'That cannot be ordered now.' };
   const many = Math.max(1, Math.min(9, Number(part[2]) || 1)), sel = Number(part[3]);
