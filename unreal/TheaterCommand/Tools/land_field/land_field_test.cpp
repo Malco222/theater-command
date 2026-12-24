@@ -1502,6 +1502,33 @@ int main(int Argc, char** Argv)
 	size_t RingMax = 0;
 	for (const LandField::Tile& Tl : G.Ring()) RingMax = std::max(RingMax, Tl.Near.Tris());
 	std::printf("  ring: %zu tiles, max %zu triangles\n", G.Ring().size(), RingMax);
+	// The woods beyond the tiles are lines of trees with a lumpy top behind them, not raised slabs with a level lid (the
+	// trial "filmtrees": the Mac's Prokhorovka of 24 December had table mountains on its skyline). What stands over the
+	// ground there within 1,500 m: the crowns' heights spread, none taller than a tree.
+	if (F.FilmTrees())
+	{
+		std::vector<double> Tops;
+		double Tallest = 0.0;
+		for (const LandField::Tile& Tl : G.Ring())
+		{
+			if (Tl.Spacing > 30.0) continue;
+			const std::vector<float>& Pos = Tl.Near.Positions;
+			for (size_t K = 0; K + 2 < Pos.size(); K += 3)
+			{
+				const double Over = Pos[K + 2] - G.At(Pos[K], Pos[K + 1]).Z;
+				if (Over < 8.0) continue;
+				Tops.push_back(Over);
+				Tallest = std::max(Tallest, Over);
+			}
+		}
+		std::sort(Tops.begin(), Tops.end());
+		if (Tops.size() > 500)
+		{
+			const double Low = Tops[Tops.size() / 10], High = Tops[Tops.size() * 9 / 10];
+			Check(High - Low > 4.0 && Tallest < 23.0, "the woods beyond the tiles stand as ragged lines of trees, not as slabs with a level lid",
+			      Fmt("%.0f points over 8 m, 80 in 100 of them between %.1f and %.1f m, the tallest %.1f m", static_cast<double>(Tops.size()), Low, High, Tallest));
+		}
+	}
 	std::printf("  instances and base meshes (near / far triangles, far from):\n");
 	std::string BadCards;
 	int Carded = 0;
