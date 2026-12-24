@@ -6,6 +6,7 @@
   "money": { "least": 60, "most": 200 },
   "air": { "knee": 600, "high": 0.3, "least": 100, "perFactory": 8, "ftr": 0.6, "peace": 0.5 },
   "fleet": { "dd": 1, "ss": 0.5, "ca": 0.3 },
+  "navy": { "high": 0.35, "own": { "dd": 1, "ss": 0.5, "ca": 0.3, "bb": 0.15, "cv": 0.08 } },
   "idle": { "base": 4, "perFactory": 0.6 },
   "wars": { "two": 0.5, "near": 0.45, "sea": 2, "lean": 45 },
   "claims": { "peer": 0.6, "alone": 0.4, "treaty": 3, "strong": 1.5, "stubborn": 9, "home": 2, "first": 2, "wait": 30, "rest": 12, "stale": 15, "content": 0.3, "crowd": 2 },

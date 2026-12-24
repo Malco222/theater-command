@@ -16,7 +16,7 @@
 import data from '../../data/campaign/sandbox.json';
 import type { Ambition } from './history';
 import { Rng, hashString } from '../core/rng';
-import type { Game, Region } from './types';
+import type { Game, Region, ShipClass } from './types';
 
 interface Rules {
   factories: { least: number; low: number; knee: number; high: number; floor: number; city: number; town: number; next: number; steps: number[]; centreFrom: number; centreFor: number };
@@ -25,6 +25,7 @@ interface Rules {
   money: { least: number; most: number };
   air: { knee: number; high: number; least: number; perFactory: number; ftr: number; peace: number };
   fleet: Record<string, number>;
+  navy: { high: number; own: Record<ShipClass, number> };
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
   claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; crowd: number };

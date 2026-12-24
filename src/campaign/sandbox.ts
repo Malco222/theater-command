@@ -140,8 +140,7 @@ function dealAir(g: Game, nat: string): void {
 
 /**
  * A country with a harbour opens with at least the small ships its works could keep: 1939 gave Sweden, Turkey, Greece
- * and Spain none at all. Nothing is taken from anybody: the great navies stay as they are, and a battleship or a carrier
- * is for each country to build.
+ * and Spain none at all. A battleship or a carrier is for each country to build.
  */
 function dealFleet(g: Game, nat: string, works: number): void {
   const ports = homeOf(g, nat).filter((r) => r.port && r.seas.length).sort((a, b) => worth(g, b) - worth(g, a) || a.id - b.id);
@@ -155,6 +154,37 @@ function dealFleet(g: Game, nat: string, works: number): void {
     mendStars(to, cls);
     to.ships[cls] += lack;
   }
+}
+
+/**
+ * The great navies are cut toward what their country's works could keep, as its army and its aircraft are: of the ships
+ * beyond that a share stays, class by class, spread over its fleets as before. Britain still has the largest navy, but no
+ * longer ten times anybody else's. A fleet's aircraft go with the carriers they flew from.
+ */
+function levelNavy(g: Game, nat: string, works: number): void {
+  const mine = g.fleets.filter((f) => f.nat === nat);
+  for (const [cls, per] of Object.entries(SANDBOX.navy.own) as [ShipClass, number][]) {
+    const have = mine.reduce((n, f) => n + f.ships[cls], 0), could = per * works, keep = Math.round(could + SANDBOX.navy.high * (have - could));
+    if (have <= could || keep >= have) continue;
+    // (Each fleet's share in whole ships; those left over go where the most was cut off in the rounding.)
+    const exact = mine.map((f) => (f.ships[cls] * keep) / have), to = exact.map(Math.floor);
+    const next = exact.map((x, i) => i).sort((a, b) => (exact[b] - to[b]) - (exact[a] - to[a]) || mine[a].id - mine[b].id);
+    for (let left = keep - to.reduce((a, b) => a + b, 0), i = 0; left > 0; left--, i++) to[next[i]]++;
+    mine.forEach((f, i) => {
+      const was = f.ships[cls];
+      f.ships[cls] = to[i];
+      mendStars(f, cls);
+      if (cls !== 'cv' || was === to[i]) return;
+      for (const w of g.airFleets.filter((x) => x.ship === f.id)) {
+        if (!to[i]) { g.airFleets.splice(g.airFleets.indexOf(w), 1); continue; }
+        const share = to[i] / was;
+        w.ftr = Math.round(w.ftr * share); w.bmr = Math.round(w.bmr * share);
+        w.est = { ftr: Math.round(w.est.ftr * share), bmr: Math.round(w.est.bmr * share) };
+      }
+    });
+  }
+  // (A fleet left without a ship is struck off the list.)
+  for (const f of mine) if (Object.values(f.ships).every((n) => n <= 0)) g.fleets.splice(g.fleets.indexOf(f), 1);
 }
 
 /** Puts September 1939's wars and alliances away: every country stands alone, on its own ground, with a leaning drawn from the war's seed. */
@@ -253,6 +283,7 @@ export function dealLevel(g: Game): boolean {
     g.flags[`mp:${nat}`] = men;
     n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
     dealAir(g, nat);
+    levelNavy(g, nat, works);
     dealFleet(g, nat, works);
     n.armyPeak = want;
   }

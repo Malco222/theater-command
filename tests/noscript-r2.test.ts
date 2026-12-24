@@ -90,14 +90,24 @@ describe('the level deal', () => {
     }
   });
 
-  it('gives every country with a harbour small ships of its own, and takes no navy a ship', () => {
+  it('gives every country with a harbour small ships of its own, and cuts the great navies toward what their works could keep', () => {
     const old = begin(3, 5, false), ships = (g: Game, nat: string, c: ShipClass): number => g.fleets.filter((f) => f.nat === nat).reduce((n, f) => n + f.ships[c], 0);
     let coasts = 0;
     for (const nat of living(level)) {
       const coast = level.regions.some((r) => r.owner === nat && !r.overseas && r.port && r.seas.length > 0);
       if (coast) { coasts++; expect(ships(level, nat, 'dd'), nat).toBeGreaterThanOrEqual(Math.round(SANDBOX.fleet.dd * homeWorks(level, nat))); }
-      for (const c of ['bb', 'cv', 'ca', 'dd', 'ss'] as const) expect(ships(level, nat, c), `${nat} ${c}`).toBeGreaterThanOrEqual(ships(old, nat, c));
+      for (const c of ['bb', 'cv', 'ca', 'dd', 'ss'] as const) {
+        const was = ships(old, nat, c), now = ships(level, nat, c), could = SANDBOX.navy.own[c] * homeWorks(level, nat);
+        if (was <= could) expect(now, `${nat} ${c}`).toBeGreaterThanOrEqual(was);
+        else { expect(now, `${nat} ${c}`).toBeLessThanOrEqual(was); expect(now, `${nat} ${c}`).toBeGreaterThanOrEqual(Math.floor(could)); }
+      }
     }
+    // (Britain's destroyers were four times Germany's; its navy is still the largest, or near it.)
+    expect(ships(old, 'UK', 'dd')).toBeGreaterThan(4 * ships(old, 'GER', 'dd'));
+    expect(ships(level, 'UK', 'dd')).toBeLessThan(2.5 * ships(level, 'GER', 'dd'));
+    for (const nat of ['UK', 'USA', 'JAP']) { expect(ships(level, nat, 'bb'), nat).toBeGreaterThan(1); expect(ships(level, nat, 'cv'), nat).toBeGreaterThan(0); }
+    for (const f of level.fleets) expect(Object.values(f.ships).reduce((a, b) => a + b, 0), f.name).toBeGreaterThan(0);
+    for (const w of level.airFleets.filter((x) => x.ship !== undefined)) expect(level.fleets.find((f) => f.id === w.ship)?.ships.cv ?? 0, w.name).toBeGreaterThan(0);
     expect(coasts).toBeGreaterThan(40);
     for (const f of level.fleets) if (!level.nations[f.nat].atWar.length) expect(f.stance, f.name).toBe('port');
   }, 600000);
