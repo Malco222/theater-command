@@ -290,7 +290,11 @@ export function dealLevel(g: Game): boolean {
     g.flags[`mps:${nat}`] = men;
     g.flags[`mpl:${nat}`] = 1;
     g.flags[`mp:${nat}`] = men;
-    n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
+    // (The opening treasury is dealt by the seed too, between the two shares of 'spread': the playtester's six wars of 24
+    // December 2026 had 309 of 384 countries raise their first new corps in months 6 to 8, for every small one opened
+    // with exactly the same money and bought at the same pace.)
+    const purse = SANDBOX.money.spread[0] + scriptDraw(g, 'purse', nat) * (SANDBOX.money.spread[1] - SANDBOX.money.spread[0]);
+    n.pp = Math.round(Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp)) * purse);
     dealAir(g, nat);
     levelNavy(g, nat, works);
     dealFleet(g, nat, works);

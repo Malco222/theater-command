@@ -22,16 +22,16 @@ interface Rules {
   factories: { least: number; low: number; knee: number; high: number; floor: number; city: number; town: number; next: number; steps: number[]; centreFrom: number; centreFor: number };
   army: { base: number; perFactory: number; perRoot: number; armFrom: number; arm: number; fit: number; xp: number };
   men: { base: number; perDiv: number; class: number };
-  money: { least: number; most: number };
+  money: { least: number; most: number; spread: [number, number] };
   air: { knee: number; high: number; least: number; perFactory: number; ftr: number; peace: number };
   fleet: Record<string, number>;
   navy: { high: number; own: Record<ShipClass, number> };
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; crowd: number };
+  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; crowd: number; each: number };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
-  goals: { least: number; perRoot: number; seas: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
+  goals: { least: number; perRoot: number; seas: number; alone: { short: { title: string; text: string; month: number }; bold: { title: string; text: string; month: number; perMore: number } } } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
 }
 export const SANDBOX = data as unknown as Rules;

@@ -4,7 +4,8 @@
 // from the war's seed and the map as it stands that month, first on the opening day. When the war over it has ended, when
 // somebody else has taken the ground, or when a year of peace has passed and its moment never came, the country looks round
 // and finds another. So the world does not fall quiet once the first claims are settled, and whom a country turns on
-// follows from who holds the ground beside it now. claims.ts presses them by its own rules.
+// follows from who holds the ground beside it now. claims.ts presses them by its own rules. No more than 'each' countries
+// hold a claim on the same country at one time.
 //
 // Every number is in data/campaign/sandbox.json, 'claims'. No dice of the war are drawn.
 
@@ -38,8 +39,12 @@ function besides(g: Game, nat: string): Map<string, { line: Region[]; home: bool
  */
 export function dealClaim(g: Game, nat: string, nth: number, wakes: number): boolean {
   const k = claimKeys(nat), own = mapStrength(g, nat), rows: [string, Region[], number][] = [];
+  // (No more than 'each' countries want something of the same country at one time. The playtester's six wars of 24 December
+  // 2026: 51 of 366 first claims were on Britain, whose colonies lie beside the most countries, and she was everybody's mark.)
+  const ids = Object.keys(g.nations), wanted = new Map<string, number>();
+  for (const x of ids) { const i = g.flags[claimKeys(x).on]; if (x !== nat && i && up(g, x)) wanted.set(ids[i - 1], (wanted.get(ids[i - 1]) ?? 0) + 1); }
   for (const [on, b] of [...besides(g, nat)].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
-    if (allied(g, nat, on) || !matches(g, nat, on)) continue;
+    if (allied(g, nat, on) || !matches(g, nat, on) || (wanted.get(on) ?? 0) >= SANDBOX.claims.each) continue;
     const his = mapStrength(g, on);
     // (A capital is claimed only where it is all that lies along the border.)
     const open = b.line.filter((x) => !x.cap);
@@ -60,7 +65,9 @@ export function dealClaim(g: Game, nat: string, nth: number, wakes: number): boo
 /** The first claim of every living country, each waking in a month of its own. */
 export function dealClaims(g: Game): void {
   const C = SANDBOX.claims;
-  for (const nat of Object.keys(g.nations).sort()) if (up(g, nat)) dealClaim(g, nat, 0, g.turn + C.first + Math.floor(scriptDraw(g, 'wakes', nat, 0) * C.wait));
+  // (In an order of the seed's own: who is dealt first finds a country's 'each' places free, and that is not the alphabet's to say.)
+  const turn = new Map(Object.keys(g.nations).map((nat) => [nat, scriptDraw(g, 'turn', nat)]));
+  for (const nat of Object.keys(g.nations).sort((x, y) => turn.get(x)! - turn.get(y)! || (x < y ? -1 : 1))) if (up(g, nat)) dealClaim(g, nat, 0, g.turn + C.first + Math.floor(scriptDraw(g, 'wakes', nat, 0) * C.wait));
 }
 
 /** The month's reading of every claim: one that is settled or has come to nothing is put away, and its country finds another. */
