@@ -438,6 +438,14 @@ class APlayerController;
  *                         where a show flag only says what all shadows or all instanced meshes cost. Emptied or
  *                         changed, every part is put back as it was.
  *   tc.Speed.ProbeNoShade The same for a kind's shadows alone: it is drawn as ever and throws none.
+ * And one that is off until the Mac has timed and pictured it (24 December 2026):
+ *   tc.Speed.FarShade     0 (default): a far vehicle's shadow is thrown by her far pieces, as before: 5,000 to 8,000
+ *                         triangles a hull, drawn again into the shadow pages every frame she drives. 1: by a coarse
+ *                         copy of each piece that is never drawn itself (Battle/FarShade.h, FLandCrowd::ShadeTwins):
+ *                         about half the triangles, the shadow's outline within 0.10 m of the piece's own from any
+ *                         sun (Tools/far_shade/run.sh checks every model). 2: a bolder copy, a third of the
+ *                         triangles. 9: the piece's box, to measure what the shadow pages cost apart from the
+ *                         triangles. Read every frame.
  * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
  * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
@@ -516,6 +524,7 @@ namespace TheaterSpeed
 	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before
 	bool PlainPiece(); // (tc.Speed.PlainPiece) a live land battle's pieces: their two long lists read as they go (LandFeed::AppendDelta): false whole into a tree, as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
+	int32 FarShade(); // (tc.Speed.FarShade) a far vehicle's shadow thrown by a coarse copy of her pieces, and how coarse (1, 2; 9 her box): 0 by the pieces, as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
