@@ -4,7 +4,7 @@
 // named for a town is the staff's own pick (the design director, seamless-r2-1125.md). ORDER AGAIN repeats the
 // player's own orders of the last month he ordered in, and is never kept in the war.
 import { afterEach, describe, expect, it } from 'vitest';
-import { civicAdvice, civicAI, civicOffers, civicReady } from '../src/campaign/buildings';
+import { civicAdvice, civicAI, civicOffers, civicReach, civicReady } from '../src/campaign/buildings';
 import { loadGame, saveGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -238,7 +238,9 @@ describe('the home front board', () => {
     expect(chip).toBeDefined();
     const g = loadGame(text())!;
     const can = civicReady(g, 'GER');
-    expect(chip.t).toBe(`${can} TOWNS CAN BUILD`);
+    // (36 towns have free builders, and the opening treasury pays for 7: find A2 of the playtest of 24 December 2026)
+    expect([can, civicReach(g, 'GER')]).toEqual([36, { ready: 36, pays: 7 }]);
+    expect(chip.t).toBe('7 TOWNS CAN BUILD');
     expect(can).toBe(board().towns.filter((t) => t.state === 'ready').length);
     const handed = act('desk:towns:staff');
     expect(handed.ok).toBe(true);

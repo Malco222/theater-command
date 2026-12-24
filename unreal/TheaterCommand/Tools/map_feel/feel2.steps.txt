@@ -24,8 +24,8 @@
 # ---- Greece: the next aim -------------------------------------------------------------------------------------------
 # 001: the table as it opens (Greece, September 1939, seed 1)
 start	GRE 1939-09 seed 1
-# 002: the opening flight skipped. Must show the chief's list with three rows, in this order: YOUR GOAL NEEDS A LEAGUE,
-# 2 RESEARCH TEAMS ARE IDLE, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
+# 002: the opening flight skipped. Must show the chief's list with four rows, in this order: YOUR GOAL NEEDS A LEAGUE,
+# 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
 # red or amber), and nothing of its words is cut off
 key	space
 # 003: the O key: the objectives page. Must show, after the campaigns' entries, one more entry headed "NEXT AIM  ·  NEW
@@ -49,7 +49,7 @@ press	BACK TO THE WAR
 # ---- Finland: the BUILD board on day one ---------------------------------------------------------------------------
 # 009: Finland, September 1939, seed 1
 start	FIN 1939-09 seed 1
-# 010: the opening flight skipped. Must show the chief's list with four rows, the last NEXT AIM: NEW RESEARCH
+# 010: the opening flight skipped. Must show the chief's list with five rows, the last NEXT AIM: NEW RESEARCH
 key	space
 # 011: the key 1, the BUILD door. Must show the board's head "THE HOME FRONT  ·  FINLAND  ·  SEPTEMBER 1939" and under
 # it, as the board's headline, "188 to spend: the first order is 2 months off" (before: a count of towns that can take

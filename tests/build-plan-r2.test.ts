@@ -4,7 +4,7 @@
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { civicAI, civicPlan } from '../src/campaign/buildings';
+import { civicAI, civicOffers, civicPlan } from '../src/campaign/buildings';
 import { CLOSING, LESSONS } from '../src/campaign/lessons';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
@@ -71,7 +71,12 @@ describe("the staff's building plan", () => {
       const queue = built(loadGame(text())!);
       expect(queue.map((b) => [b.region, b.item])).toEqual(named.map((o) => [o.region, o.line]));
       const can = (TC().view() as { todo: { k: string; t: string }[] }).todo.find((t) => t.k === 'page:home');
-      if (after.money >= 1000) expect(can!.t).toBe(`${after.counts.ready} TOWNS CAN BUILD`);
+      // (the row counts the towns the treasury can still pay for: find A2 of the playtest of 24 December 2026)
+      const g = loadGame(text())!;
+      const prices = g.regions.filter((r) => r.ctrl === 'GER').map((r) => civicOffers(g, 'GER', r.id).filter((o) => o.why === null).map((o) => o.cost)).filter((l) => l.length).map((l) => Math.min(...l)).sort((a, b) => a - b);
+      let left = g.nations.GER.pp, pays = 0;
+      for (const c of prices) { if (c > left) break; left -= c; pays++; }
+      if (after.money >= 1000) expect([can!.t, prices.length]).toEqual([`${pays} TOWNS CAN BUILD`, after.counts.ready]);
     }
   });
 
