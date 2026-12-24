@@ -73,7 +73,7 @@ describe('the BUILD screen', () => {
     const b = TC().raiseBoard(-1);
     expect(b.road).toBe('Your first tanks are 5 turns away: 3 to research them, 2 to build.');
     const arm = b.units.find((u: { id: string }) => u.id === 'arm');
-    expect([arm.state, arm.size, arm.cost, arm.save, arm.away]).toEqual(['locked', '1 division', 3300, 2, 5]);
+    expect([arm.state, arm.size, arm.cost, arm.save, arm.away]).toEqual(['locked', '1 division', 3300, 1, 5]);
     expect(arm.why).not.toMatch(/treasury/);
     const tech = arm.needs.find((x: { k: string }) => x.k === 'tech');
     expect([tech.ok, tech.can, tech.fix]).toEqual([false, true, 'Research Tank arm']);

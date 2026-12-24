@@ -322,8 +322,17 @@ function damaged(g: Game, r: Region, nat: string, whole: boolean, land0: number,
   return { land, port, oil, fac, capital, total: land + port + oil + fac + capital, damage: dmg };
 }
 
-/** What a country's capital pays a month. (Release 2, quickbuild.ts, behind its switch: a smaller power's pays more, so that it can build as others do.) */
-export const courtOf = (g: Game, nat: string): number => (quick(g) && !majorsOf(g).includes(nat) ? QUICK.court : BUDGET.capital);
+/**
+ * What a country's capital pays a month. (Release 2, quickbuild.ts, behind its switch: a smaller power's pays more, so
+ * that it can build as others do, and more again where the player runs it. Twelve pairs of whole wars, 24 December 2026:
+ * the player's pay given to every smaller power filled their treasuries and hardly their armies, so it is his alone.)
+ */
+export const courtOf = (g: Game, nat: string): number => {
+  if (!quick(g)) return BUDGET.capital;
+  const small = !majorsOf(g).includes(nat), c = QUICK.court;
+  if (nat === g.human && (small || c.also.includes(nat))) return c.player;
+  return small ? c.all : BUDGET.capital;
+};
 
 export interface LedgerLine { key: string; label: string; amount: number; count?: number }
 export interface Ledger {

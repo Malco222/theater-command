@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import arsenal from '../data/campaign/arsenal.json';
 import { addCorps, assess, createGame } from '../src/campaign/game';
 import { offers, orderOffer, setQuick, type Offer } from '../src/campaign/arsenal';
-import { cancelBuild, canRaiseKind, corpsKinds, orderCorps, specOf } from '../src/campaign/economy';
+import { BUDGET, cancelBuild, canRaiseKind, corpsKinds, courtOf, orderCorps, specOf } from '../src/campaign/economy';
 import { freeLines, linesAt, busyLines } from '../src/campaign/lines';
 import { QUICK } from '../src/campaign/quickbuild';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -116,6 +116,14 @@ describe('a road to better units for every country', () => {
     const bare = Object.values(g.nations).filter((n) => n.alive && !n.dormant && n.capital >= 0 && g.regions[n.capital].owner === n.id && !g.regions.some((r) => r.owner === n.id && r.ctrl === n.id && r.fac > 0)).map((n) => n.id);
     expect(bare).toEqual([]);
   });
+  it('the capital of a smaller power pays more, and most where the player runs it', () => {
+    const g = war('GRE'), pay = (h: Game) => ['GRE', 'SWE', 'GER', 'ITA'].map((id) => courtOf(h, id));
+    expect(pay(g)).toEqual([QUICK.court.player, QUICK.court.all, BUDGET.capital, BUDGET.capital]);
+    expect(pay(war('ITA'))).toEqual([QUICK.court.all, QUICK.court.all, BUDGET.capital, QUICK.court.player]);
+    expect(pay(war('GER'))).toEqual([QUICK.court.all, QUICK.court.all, BUDGET.capital, BUDGET.capital]);
+    expect(pay(war('GRE', false))).toEqual([BUDGET.capital, BUDGET.capital, BUDGET.capital, BUDGET.capital]);
+  });
+
   it('a small country pays less for its first factories', () => {
     const g = war('GRE'), full = (arsenal as unknown as { works: { factory: { cost: number } } }).works.factory.cost;
     const at = g.nations.GRE.capital, first = offer(g, 'GRE', 'work:factory', at).cost;

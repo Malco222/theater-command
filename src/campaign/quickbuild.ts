@@ -32,7 +32,7 @@ export const QUICK = data as unknown as {
   roads: Record<string, number>;
   first: { cost: number; step: number };
   start: { factories: number; chest: number };
-  court: number;
+  court: { all: number; player: number; also: string[] };
   abroad: { price: number; divs: number; turns: number };
   history: number;
 };
