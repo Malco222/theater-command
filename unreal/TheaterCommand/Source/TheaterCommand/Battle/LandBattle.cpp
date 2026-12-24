@@ -3894,7 +3894,7 @@ void ALandBattle::LayThings()
 				}
 				Own->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				Own->SetCanEverAffectNavigation(false);
-				Windblown(Own, bSways, false);
+				Windblown(Own, bSways, false, Shape.bGrass);
 				Own->SetCastShadow(true);
 				if (Shape.Far.Empty())
 				{
