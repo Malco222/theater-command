@@ -33,6 +33,7 @@ import { turnToDate } from '../core/ticket';
 import { fronts } from './staff';
 import { knowsBooks } from './intel';
 import { underFog } from './staffknows';
+import { staffSells } from './staffsells';
 import { LEGIONS, legionFeeds } from './legions';
 import type { BargainBook, BargainHeld, Game, Nation } from './types';
 import smallData from '../../data/campaign/smallpowers.json';
@@ -556,7 +557,8 @@ export function bargainsMonth(g: Game): void {
       if (row.seller === g.human) {
         // A term that has run out ends: nothing is sold until he chooses (the design director, 03:47 UTC).
         if (st.buyer && g.turn > st.until) endTerm(g, row, st, `Your term with ${theName(g.nations[st.buyer])} for ${yours(row)} is over.`);
-        if (st.round.reminded === undefined) {
+        // (Release 2, staffsells.ts: his ministers answer this month what he has left standing, and there is nothing to remind him of.)
+        if (st.round.reminded === undefined && !staffSells(g, row)) {
           st.round.reminded = g.turn;
           const n = Object.keys(standing(g, row, st.round.bids, ctx)).length;
           warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for ${yours(row)}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g, S)}.`, g.human, S.capital);

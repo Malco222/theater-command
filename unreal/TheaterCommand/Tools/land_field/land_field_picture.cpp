@@ -1134,7 +1134,10 @@ namespace LandFieldPicture
 								const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
 								const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
 								double Lean[3] = { N.X, N.Y, N.Z };
-								GroundSurface().Lay(P.X, P.Y, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Paint, Lean);
+								// (the way the eye looks along the face itself, a pixel's length of it: a steep face is read by it)
+								const V3 Slide = Unit(Ray - N * Dot(N, Ray));
+								const double Slid[3] = { Slide.X * Across * Slant, Slide.Y * Across * Slant, Slide.Z * Across * Slant };
+								GroundSurface().Lay(P.X, P.Y, P.Z, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Slid, Paint, Lean);
 								Face = { Lean[0], Lean[1], Lean[2] };
 							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.

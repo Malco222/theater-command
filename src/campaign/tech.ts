@@ -25,6 +25,7 @@ import { UNITS, unitsDecide } from './units';
 import causeData from '../../data/campaign/convoycause.json';
 import { ATOM, atomOn, atomWanted } from './atom';
 import { staffKnows } from './staffknows';
+import { QUICK, quick } from './quickbuild';
 
 export type Branch = 'land' | 'air' | 'naval' | 'industry' | 'doctrine' | 'intel';
 
@@ -321,8 +322,12 @@ function kinTechs(g: Game, n: Nation): void {
 
 // ---- Starting and stopping work ---------------------------------------------------------------------
 
-/** Months one team needs for a technology begun in this month: longer for every year it is ahead of its time. */
-export function monthsFor(t: Tech, turn: number): number {
+/**
+ * Months one team needs for a technology begun in this month: longer for every year it is ahead of its time. (Release 2,
+ * quickbuild.ts, behind its switch: what unlocks a unit takes three, whatever its year. Asked with the game.)
+ */
+export function monthsFor(t: Tech, turn: number, g?: Game): number {
+  if (g && quick(g) && (t.unlock?.length || QUICK.roads[t.id])) return QUICK.roads[t.id] ?? QUICK.research;
   const base = t.months ?? TECH.months[t.tier];
   return Math.ceil(base * (1 + TECH.early * Math.max(0, t.year - yearOf(turn))) - 1e-9);
 }
@@ -359,7 +364,7 @@ export function whyNotResearch(g: Game, nat: string, id: string): string | null 
 /** Puts a free research team to work on a technology. */
 export function startResearch(g: Game, nat: string, id: string): boolean {
   if (whyNotResearch(g, nat, id) !== null) return false;
-  const of = monthsFor(BY_ID[id], g.turn), s = techOf(g, nat)!;
+  const of = monthsFor(BY_ID[id], g.turn, g), s = techOf(g, nat)!;
   s.work.push({ id, left: of, of, ...(forSpyTeam(g, nat, s, BY_ID[id]) ? { spy: true } : {}) });
   return true;
 }
@@ -480,7 +485,7 @@ function fill(g: Game, n: Nation, turn: number): string[] {
     while (room()) {
       const id = staffPick(g, n.id, turn, spy);
       if (!id) break;
-      const of = monthsFor(BY_ID[id], turn);
+      const of = monthsFor(BY_ID[id], turn, g);
       s.work.push({ id, left: of, of, ...(spy ? { spy: true } : {}) });
       begun.push(id);
     }
@@ -770,7 +775,7 @@ export function techView(g: Game, nat: string): TechView | null {
       id: t.id, branch: t.branch, tier: t.tier, name: t.name, text: t.text, rule: techRule(t, g, nat), year: t.year,
       needs: t.needs.map((x) => ({ id: x, name: BY_ID[x]?.name ?? x, done: s.done.includes(x) })),
       state: done ? 'done' : w ? 'work' : open ? 'ready' : 'locked',
-      months: monthsFor(t, g.turn), base: t.months ?? TECH.months[t.tier],
+      months: monthsFor(t, g.turn, g), base: t.months ?? TECH.months[t.tier],
       left: w ? Math.max(1, Math.ceil(w.left - 1e-9)) : 0, of: w ? w.of : 0,
       why: whyNotResearch(g, nat, t.id),
     };

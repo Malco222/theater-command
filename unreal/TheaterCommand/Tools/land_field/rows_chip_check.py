@@ -22,7 +22,7 @@ text = room["_land_rows_text"]()
 # (what build_land_surface wires to it: read from its own text, so that a pin forgotten there fails here)
 glue = taken["build_land_surface"]
 pins = re.findall(r'"(Lr\w+)": (\w+)\(?', glue[glue.index("pins = {"):glue.index('custom(m, -1500, 2500')])
-kinds = {"plain": "float2", "mask": "float", "up": "float", "vector": "float3", "scalar": "float", "node": "Texture2D"}
+kinds = {"plain": "float2", "mask": "float", "level": "float", "vector": "float3", "scalar": "float", "node": "Texture2D"}
 assert len(pins) == 10, f"build_land_surface's pins are not where this looks for them: {pins}"
 given = [(name, kinds[of]) for name, of in pins]
 args = ", ".join(f"Texture2D {n}, SamplerState {n}Sampler" if k == "Texture2D" else f"{k} {n}" for n, k in given)

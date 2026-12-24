@@ -1843,10 +1843,15 @@ def build_land():
     row_v = times(m, node_from(m, unreal.MaterialExpressionComponentMask, rows, -1450, 1850, r=False, g=True, b=False, a=False),
                   lerp(m, scalar(m, "FieldStrip", 2.2, -1450, 1950), 1.0, square, -1400, 2000), -1350, 1850)
     course = one_in(m, unreal.MaterialExpressionFloor, row_v, -1250, 1950)
-    rows = pair(m, plus(m, row_u, times(m, times(m, course, 0.37, -1150, 1950), slant, -1100, 1950), -1050, 1750), row_v, -950, 1800)
+    # ("FieldBond" is how far each course is set off. Release 2's tc.Map.TrueFields brings a picture of farmland whole, its
+    # own strips, hedges and tracks in it (Campaign/MapFields.h), and sets it to nought, "FieldStrip" to one and
+    # "FieldsCrisp" high: a country has small fields or great ones there, and never the one seen through the other.)
+    rows = pair(m, plus(m, row_u, times(m, times(m, course, scalar(m, "FieldBond", 0.37, -1300, 2050), -1150, 1950), slant, -1100, 1950), -1050, 1750), row_v, -950, 1800)
     small = picture(m, "Fields", times(m, rows, 1.0 / 64.0, -1300, 1500), -1100, 1500, numbers=True)
     large = picture(m, "Fields", plus(m, times(m, rows, 0.42 / 64.0, -1300, 1700), 0.37, -1150, 1700), -950, 1700, numbers=True)
-    tone = times(m, lerp(m, (small, "RGB"), (large, "RGB"), (cover, "G"), -750, 1600), 2.0, -600, 1600)
+    greatness = one_in(m, unreal.MaterialExpressionSaturate,
+                       plus(m, times(m, plus(m, (cover, "G"), -0.5, -1150, 1420), scalar(m, "FieldsCrisp", 1.0, -1150, 1360), -1000, 1420), 0.5, -900, 1420), -800, 1420)
+    tone = times(m, lerp(m, (small, "RGB"), (large, "RGB"), greatness, -750, 1600), 2.0, -600, 1600)
     # (And the squares are the prairie's wheat, fallow and green, in place of Europe's pasture, wheat and plough.
     # A square is read on a grid of its own: the great open fields' grid where the fields are great, the small
     # fields' where they are small, never a blend of the two. About a third of the squares are split into halves or
@@ -2835,8 +2840,10 @@ def build_land_surface(rows=False):
       cornfield's floor and a lane's dust have none), gathered in the picture itself and again where the turned
       reading is lush, missing where it is dry, so they never lie as an even rash.
     - Which way the ground leans (T_LandBump, from the grain's own heights), flattened with distance.
-    All of it only where the surface faces up: a steep bank keeps its paint. The mesh's alpha is not read (the ground
-    is painted at 255, which M_MapSurface takes as "not metal").
+    All of it only where the surface faces up: a steep bank keeps its paint, unless C++ says "Faces" (the row "bankfaces";
+    Brian, 24 December 2026, of all graphics: "Make it look great"): then a bank's side, a lane's wall or a trench's takes
+    the same grain and lean, read by the face's own side (along the ground, and up it), with no texture read more. The
+    mesh's alpha is not read (the ground is painted at 255, which M_MapSurface takes as "not metal").
 
     rows (M_LandFields, the row "fieldrows"; Brian, 24 December 2026: "improving the graphics", "like I'm watching a World
     War II movie"): from the general's height the fields were a blur, for the tiles' points lie four metres apart and
@@ -2884,6 +2891,19 @@ def build_land_surface(rows=False):
     # Where a point is on the ground, in metres, both ways round: (north, east) and, turned, (east, north).
     where = node(m, unreal.MaterialExpressionWorldPosition, -3600, 600)
     metres = times(m, node_from(m, unreal.MaterialExpressionComponentMask, where, -3400, 600, r=True, g=True, b=False, a=False), 0.01, -3250, 600)
+    # A steep face is read by its own side instead ("Faces": 0 none, 1 all of them): how high up it, and how far along it,
+    # by the north or the east, whichever it does not look to. face: how much of a face it is; steep: 1 where it is read so.
+    # Keep it as the cloud painter's (Tools/land_field/land_surface_picture.h, Lay).
+    outward = node(m, unreal.MaterialExpressionVertexNormalWS, -4600, 200)
+    face = times(m, sat(times(m, plus(m, times(m, mask(outward, "B", -4400, 200), -1.0, -4250, 200), 0.8, -4100, 200), 8.0, -3950, 200), -3800, 200),
+                 scalar(m, "Faces", 0.0, -3800, 300), -3650, 200)
+    steep = sat(times(m, plus(m, face, -0.5, -3500, 200), 10000.0, -3350, 200), -3200, 200)
+    to_east = sat(times(m, plus(m, one_in(m, unreal.MaterialExpressionAbs, mask(outward, "G", -4400, 300), -4250, 300),
+                                times(m, one_in(m, unreal.MaterialExpressionAbs, mask(outward, "R", -4400, 400), -4250, 400), -1.0, -4100, 400), -3950, 350), 10000.0, -3800, 400), -3650, 400)
+    along = lerp(m, mask(metres, "G", -3100, 380), mask(metres, "R", -3100, 460), to_east, -2950, 400)
+    height = times(m, mask(where, "B", -3400, 500), 0.01, -3250, 500)
+    flat_metres = metres
+    metres = lerp(m, metres, pair(m, height, along, -2950, 480), steep, -2900, 520)
     turned = pair(m, mask(metres, "G", -3100, 700), mask(metres, "R", -3100, 780), -2950, 740)
     uv_a = times(m, metres, scalar(m, "GrainTiling", 0.5, -2950, 560), -2800, 600)
     uv_b = plus(m, times(m, turned, scalar(m, "GrainTilingTurned", 0.365, -2800, 820), -2650, 740),
@@ -2910,19 +2930,23 @@ def build_land_surface(rows=False):
     # Only where the surface faces up: a bank's side or a lane's wall keeps its paint.
     skyward = mask(node(m, unreal.MaterialExpressionVertexNormalWS, -2600, -600), "B", -2400, -600)
     up = sat(times(m, plus(m, skyward, -0.55, -2250, -600), 4.0, -2100, -600), -1950, -600)
+    # (and on a steep face where "Faces" asks for it: read by its own side, above)
+    laid = node(m, unreal.MaterialExpressionMax, -1800, -600)
+    connect(up, "", laid, "A")
+    connect(face, "", laid, "B")
     # How far off it is, in metres: the grain fades from "DetailFadeStart" to "DetailFadeEnd".
     depth = times(m, node(m, unreal.MaterialExpressionPixelDepth, -2600, -400), 0.01, -2450, -400)
     fade_start = scalar(m, "DetailFadeStart", 12.0, -2450, -320)
     fade_span = plus(m, scalar(m, "DetailFadeEnd", 140.0, -2450, -240), times(m, fade_start, -1.0, -2300, -240), -2150, -240)
     fade = sat(over(plus(m, depth, times(m, fade_start, -1.0, -2300, -320), -2150, -400), fade_span, -2000, -400), -1850, -400)
     strength = times(m, times(m, scalar(m, "DetailGrain", 1.0, -1700, -500), lerp(m, 1.0, scalar(m, "DetailFar", 0.9 if rows else 0.35, -1850, -300), fade, -1700, -400), -1550, -450),
-                     up, -1400, -450)
+                     laid, -1400, -450)
 
     # Grass or soil, from the vertex colour itself: green over red is a sward (a pasture, a meadow, a lane's grass),
     # red over green is ground (bare earth, a lane's dust, the floor of a cornfield, a stubble).
     green = sat(plus(m, times(m, plus(m, (colour, "G"), times(m, (colour, "R"), -1.0, -2400, -800), -2250, -800), 12.0, -2100, -800), 0.6, -1950, -800), -1800, -800)
     # The trodden places of a pasture, where the soil shows: only on grass, only facing up.
-    wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), up, -1500, -950)
+    wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), laid, -1500, -950)
     grassy = times(m, green, one_in(m, unreal.MaterialExpressionOneMinus, wear, -1500, -850), -1350, -850)
 
     # The broad lie: value and warmth from the two readings of the patch picture.
@@ -2939,7 +2963,7 @@ def build_land_surface(rows=False):
     # November); "PatchSnow" how much of it the snow loses)
     snowy = sat(times(m, plus(m, (colour, "B"), -0.7, -1700, 1480), 8.0, -1550, 1480), -1400, 1480)
     unsnowed = plus(m, times(m, snowy, times(m, scalar(m, "PatchSnow", 0.85, -1550, 1560), -1.0, -1400, 1560), -1250, 1500), 1.0, -1100, 1500)
-    patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), up, -1250, 1400), unsnowed, -1100, 1420)
+    patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), laid, -1250, 1400), unsnowed, -1100, 1420)
     # Tussocks: the 40 m reading's, and fewer from the turned reading (larger there, a rank patch rather than a clump),
     # thick where the turned reading is lush (its warmth low), none where it is dry; on grass only.
     lush = sat(plus(m, times(m, (patch_b, "G"), -4.0, -1700, 1500), 3.0, -1550, 1500), -1400, 1500)
@@ -2968,9 +2992,12 @@ def build_land_surface(rows=False):
     base = times(m, times(m, times(m, base, broad, -650, 0), tinted_by, -500, 0), factor, -350, 0)
     if rows:
         # (the metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round)
-        plain = times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / 65536.0, -2950, 2300), 0.5, -2800, 2300), -2650, 2300), -0.5, -2500, 2300), 65536.0, -2350, 2300)
+        plain = times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, flat_metres, 1.0 / 65536.0, -2950, 2300), 0.5, -2800, 2300), -2650, 2300), -0.5, -2500, 2300), 65536.0, -2350, 2300)
+        # (no rows up a steep face)
+        level = times(m, up, one_in(m, unreal.MaterialExpressionOneMinus, face, -2150, 2200), -2000, 2200)
         nothing = stand_in(True)
-        pins = {"LrWhere": plain, "LrLieA": mask((patch_a, "RGB"), "R", -2000, 2300), "LrLieB": mask((patch_b, "RGB"), "R", -2000, 2380), "LrUp": up,
+        pins = {"LrWhere": plain, "LrLieA": mask((patch_a, "RGB"), "R", -2000, 2300), "LrLieB": mask((patch_b, "RGB"), "R", -2000, 2380),
+                "LrUp": level,
                 "LrMap": node(m, unreal.MaterialExpressionTextureObjectParameter, -2000, 2500, parameter_name="FieldMap", texture=nothing, sampler_type=sampler_for(nothing)),
                 "LrRows": node(m, unreal.MaterialExpressionTextureObject, -2000, 2750, texture=rows_picture, sampler_type=sampler_for(rows_picture)),
                 # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
@@ -3000,8 +3027,14 @@ def build_land_surface(rows=False):
     lean_b = lerp(m, leaning(m, bump_b, "A", "B", -2000, 1750), leaning(m, bump_b, "G", "R", -2000, 1850), grassy, -1400, 1800)
     lean = times(m, lerp(m, lean_a, lean_b, lead, -1250, 1650), restore, -1100, 1650)
     lean = times(m, times(m, lean, scalar(m, "DetailBump", 0.8, -1100, 1750), -950, 1650),
-                 times(m, lerp(m, 1.0, scalar(m, "DetailBumpFar", 0.15, -1100, 1900), fade, -950, 1850), up, -800, 1850), -650, 1700)
+                 times(m, lerp(m, 1.0, scalar(m, "DetailBumpFar", 0.15, -1100, 1900), fade, -950, 1850), laid, -800, 1850), -650, 1700)
     flat_lean = pair(m, lean, node(m, unreal.MaterialExpressionConstant, -650, 1850, r=0.0), -500, 1750)
+    # (a steep face's lean lies in its own plane: its first part up it, its second along it, to the north or to the east)
+    lean_along = mask(lean, "G", -650, 1950)
+    face_lean = pair(m, pair(m, times(m, lean_along, to_east, -500, 1950),
+                             times(m, lean_along, one_in(m, unreal.MaterialExpressionOneMinus, to_east, -650, 2050), -500, 2050), -350, 1950),
+                     mask(lean, "R", -500, 2150), -200, 2000)
+    flat_lean = lerp(m, flat_lean, face_lean, steep, -100, 1800)
     normal = one_in(m, unreal.MaterialExpressionNormalize, plus(m, node(m, unreal.MaterialExpressionVertexNormalWS, -500, 1600), flat_lean, -350, 1700), -200, 1700)
     to_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
 
@@ -3593,6 +3626,144 @@ def build_map_shroud_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_MapShroud")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_MapShroud could not be removed:\n" + traceback.format_exc())
+
+
+def build_map_woods():
+    """THE CAMPAIGN MAP'S TREES (release 2, tc.Map.TrueWoods; Brian, 24 December 2026, of all the game's graphics: "Make it
+    look great"). Each tree is one small card that always faces the eye, with a tree painted leaf by leaf on it. Its four
+    points all lie at the card's middle and are moved out here, to the right and up as the eye sees it, by the second
+    texture coordinate (world units), and "Toward" units nearer the eye. The sheet of painted trees, "Leaves", is made by
+    the game (Campaign/MapCrowns.h): red and green are the way each tuft of leaves faces, right and up as the eye sees it,
+    blue how open it lies to the light, alpha where there are leaves at all. The mesh's own colour is the leaves' paint
+    (kept to the power of 1/2.2) and the third coordinate's U how much snow lies on the tree, which stays on what faces the
+    sky. Over that the same moonlight, fog of war, haze and weather as M_MapShroud lays on the towns, by the same names.
+    Masked, one draw order, no noise and no paint job: far less to work out for a dot than M_MapSurface."""
+    m = new_material("M_MapWoods")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("opacity_mask_clip_value", 0.45)
+    m.set_editor_property("tangent_space_normal", False)  # (the leaves' facing is given in the world)
+
+    def to_world(v, x, y):
+        n = node(m, unreal.MaterialExpressionTransform, x, y,
+                 transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_VIEW,
+                 transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        connect(v, "", n, "")
+        return n
+
+    # where the card's corners go
+    corner = node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 1500, coordinate_index=1)
+    offset = pair(m, corner, times(m, scalar(m, "Toward", 3.0, -1900, 1620), -1.0, -1700, 1620), -1500, 1540)
+    to_property(to_world(offset, -1300, 1540), "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+    sheet = picture(m, "Leaves", node(m, unreal.MaterialExpressionTextureCoordinate, -2200, 300, coordinate_index=0), -1950, 300, numbers=True)
+    to_property(sheet, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    # which way the leaves face: right and up from the picture, and the rest of it toward the eye
+    flat = plus(m, times(m, pair(m, (sheet, "R"), (sheet, "G"), -1700, 700), 2.0, -1550, 700), -1.0, -1400, 700)
+    square = node(m, unreal.MaterialExpressionDotProduct, -1250, 800)
+    connect(flat, "", square, "A")
+    connect(flat, "", square, "B")
+    near = node(m, unreal.MaterialExpressionSquareRoot, -950, 800)
+    connect(one_in(m, unreal.MaterialExpressionSaturate, one_in(m, unreal.MaterialExpressionOneMinus, square, -1150, 800), -1050, 800), "", near, "")
+    facing = node(m, unreal.MaterialExpressionNormalize, -500, 740)
+    connect(to_world(pair(m, flat, times(m, near, -1.0, -850, 800), -750, 740), -650, 740), "", facing, "")
+    to_property(facing, "", unreal.MaterialProperty.MP_NORMAL)
+
+    colour = node(m, unreal.MaterialExpressionVertexColor, -1900, 0)
+    to_linear = node(m, unreal.MaterialExpressionPower, -1700, 0, const_exponent=2.2)
+    connect(colour, "", to_linear, "Base")
+    leaves = times(m, to_linear, (sheet, "B"), -1500, 0)
+    # snow on what faces the sky and lies open
+    def eased(v, low, high, x, y):
+        s = one_in(m, unreal.MaterialExpressionSaturate, times(m, plus(m, v, -low, x, y), 1.0 / (high - low), x + 120, y), x + 240, y)
+        return times(m, times(m, s, s, x + 360, y), plus(m, 3.0, times(m, s, -2.0, x + 360, y + 80), x + 480, y + 80), x + 600, y)
+    skyward = node_from(m, unreal.MaterialExpressionComponentMask, facing, -350, 900, r=False, g=False, b=True, a=False)
+    amount = node_from(m, unreal.MaterialExpressionComponentMask, node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 1100, coordinate_index=2), -1700, 1100, r=True, g=False, b=False, a=False)
+    lies = times(m, times(m, amount, eased(skyward, 0.25, 0.7, -250, 1000), 500, 1050),
+                 plus(m, times(m, eased((sheet, "B"), 0.2, 0.7, -1500, 1200), 0.65, -800, 1200), 0.35, -650, 1200), 650, 1100)
+    painted = lerp(m, leaves, times(m, vector(m, "SnowColour", (0.52, 0.56, 0.61, 1.0), -1500, 180), (sheet, "B"), -1300, 180), lies, 800, 0)
+
+    # From here on what M_MapShroud does to a town: the cool of moonlight, the fog of war's picture and its haze, the weather.
+    weights = node(m, unreal.MaterialExpressionConstant3Vector, 800, -300, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
+    brightness = node(m, unreal.MaterialExpressionDotProduct, 950, -300)
+    connect(painted, "", brightness, "A")
+    connect(weights, "", brightness, "B")
+    tinted = times(m, lerp(m, painted, brightness, scalar(m, "Grey", 0.0, 950, -420), 1100, -200),
+                   vector(m, "Tint", (1.0, 1.0, 1.0, 1.0), 950, -560), 1250, -100)
+    where = node(m, unreal.MaterialExpressionWorldPosition, -200, -900)
+    north = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -950, r=True, g=False, b=False, a=False)
+    east = node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -850, r=False, g=True, b=False, a=False)
+    frame = vector(m, "FogFrame", (0.0, 0.0, 0.0, 0.0), 0, -1150)
+    fog_u = plus(m, times(m, east, (frame, "R"), 200, -850), (frame, "G"), 350, -850)
+    fog_v = plus(m, times(m, north, (frame, "B"), 200, -950), (frame, "A"), 350, -950)
+    fog = picture(m, "Fog", pair(m, fog_u, fog_v, 500, -900), 650, -900, numbers=True)
+    drawn = times(m, (fog, "R"), scalar(m, "Drawn", 0.0, 650, -700), 850, -800)
+    light = node(m, unreal.MaterialExpressionDotProduct, 1000, -1000)
+    connect(tinted, "", light, "A")
+    connect(weights, "", light, "B")
+    sketched = times(m, vector(m, "DrawnTone", (0.92, 1.0, 1.07, 1.0), 1000, -1150), lerp(m, tinted, light, 0.5, 1150, -1050), 1300, -1050)
+    shaded = times(m, sketched, scalar(m, "DrawnDark", 0.67, 1300, -1150), 1450, -950)
+    shaded = lerp(m, shaded, vector(m, "DrawnMistColour", (0.13, 0.165, 0.21, 1.0), 1300, -1400), scalar(m, "DrawnMist", 0.0, 1300, -1280), 1600, -1050)
+    tinted = lerp(m, tinted, shaded, drawn, 1750, -500)
+    tinted = sky_over(m, tinted, node_from(m, unreal.MaterialExpressionComponentMask, where, 0, -2400, r=True, g=True, b=False, a=False), 200, -5200, full=False)
+    to_property(tinted, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(scalar(m, "Roughness", 0.85, 1750, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(scalar(m, "Specular", 0.2, 1750, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
+def build_map_shade():
+    """THE DARK ON THE CAMPAIGN MAP'S GROUND (release 2, tc.Map.TrueWoods and tc.Map.TrueRivers): the floor of the woods, the
+    shade beside a tree and the damp ground along a river, laid over the land as dark as the mesh's own alpha says, times
+    "Opacity". On ground out of sight, which the haze of the fog of war lies over, only "DrawnShare" of it is left: the
+    same picture of the fog, by the same names, as M_MapWoods reads."""
+    m = new_material("M_MapShade")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    where = node(m, unreal.MaterialExpressionWorldPosition, -1500, 200)
+    north = node_from(m, unreal.MaterialExpressionComponentMask, where, -1300, 150, r=True, g=False, b=False, a=False)
+    east = node_from(m, unreal.MaterialExpressionComponentMask, where, -1300, 250, r=False, g=True, b=False, a=False)
+    frame = vector(m, "FogFrame", (0.0, 0.0, 0.0, 0.0), -1300, 0)
+    fog_u = plus(m, times(m, east, (frame, "R"), -1100, 250), (frame, "G"), -950, 250)
+    fog_v = plus(m, times(m, north, (frame, "B"), -1100, 150), (frame, "A"), -950, 150)
+    fog = picture(m, "Fog", pair(m, fog_u, fog_v, -800, 200), -650, 200, numbers=True)
+    drawn = times(m, (fog, "R"), scalar(m, "Drawn", 0.0, -650, 420), -350, 300)
+    left = lerp(m, 1.0, scalar(m, "DrawnShare", 0.3, -350, 420), drawn, -150, 300)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -650, -100)
+    to_property(times(m, times(m, (colour, "A"), scalar(m, "Opacity", 1.0, -650, 60), -350, 0), left, 0, 100), "", unreal.MaterialProperty.MP_OPACITY)
+    to_property(vector(m, "Tone", (0.0, 0.0, 0.0, 1.0), -350, -250), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+def build_map_shade_or_tell():
+    """M_MapShade is drawn only with tc.Map.TrueWoods or tc.Map.TrueRivers on; without it their shade is laid in M_Highlight,
+    as dark under the haze as anywhere, and the game says so."""
+    import traceback
+    try:
+        build_map_shade()
+    except Exception:
+        unreal.log_error("Theater Command: M_MapShade was not built (the shade under the haze is drawn too dark):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_MapShade"):
+                eal.delete_asset(f"{MATERIALS}/M_MapShade")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_MapShade could not be removed:\n" + traceback.format_exc())
+
+
+def build_map_woods_or_tell():
+    """M_MapWoods is drawn only with tc.Map.TrueWoods on: without it the campaign map's trees are the balls and cones they
+    were, and the game says so. Whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_map_woods()
+    except Exception:
+        unreal.log_error("Theater Command: M_MapWoods was not built (the campaign map keeps its old trees):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_MapWoods"):
+                eal.delete_asset(f"{MATERIALS}/M_MapWoods")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_MapWoods could not be removed:\n" + traceback.format_exc())
 
 
 def build_air_glass():
@@ -4982,6 +5153,11 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once, and again after make_sky_textures.py.)
 # (M_MapShroud, the campaign map's towns and trees under the soft fog of war (row softfog), the same: built once when
 # missing; TC_REBUILD=M_MapShroud after a change to M_MapSurface.)
+# (M_MapWoods, the campaign map's trees painted leaf by leaf (row truewoods), the same: built once when missing;
+# TC_REBUILD=M_MapWoods after a change to build_map_woods or to sky_over. The row truefields needs M_Land made again once,
+# TC_REBUILD=M_Land, for its numbers FieldBond and FieldsCrisp; without them the game keeps the old quilt and says so.)
+# (M_MapShade, the dark that lies under those trees and along the rivers (rows truewoods and truerivers), the same: built
+# once when missing; TC_REBUILD=M_MapShade after a change to build_map_shade.)
 # (M_FleetSea, the sea battle's real water (the row "realsea"), the same: built once when missing; TC_REBUILD=M_FleetSea
 # after a change to Battle/FleetSeaInk.inl or to build_fleet_sea.)
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
@@ -4994,7 +5170,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

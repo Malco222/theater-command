@@ -1,0 +1,28 @@
+{
+  "_about": "Quick building (release 2; Brian, 24 December 2026, 13:02Z to 13:10Z: 'I want the player to be able to build what they want based on how they want to attack or defend', 'some of the larger cities should be able to make multiple units at one time', 'condense the building times ... one, two and three turns max', 'big warships five turns ... or maybe six', 'I also don't want every smaller country to not have a factory or the ability to make a factory'). The rules are in src/campaign/quickbuild.ts and src/campaign/lines.ts, behind the switch 'quick' (Options: Quick building). Off: none of this is read, and every number of production.json, arsenal.json, tech.json and buildings.json stands as it was. 'turns' is how long each order takes, by its kind of corps, wing, ship or work; what is not named takes its old time, at most 'most'. 'special' is how many turns more than its kind one of the nation's special formations takes, at most 'most' in all (Brian, 24 December 2026 13:21Z: 'maybe heavy tanks or advanced units take 1 more turn then their easier to make peers like tanks vs heavy tanks'). 'needs' is how many factories the city that builds it must have. 'heavy' is the heavy tank corps any country can raise once it has researched 'tech', in a city with 'factories' factories, beside its own special formation (Germany's own are these). 'big': a city with this many factories builds what a factory makes 'faster' turns sooner, never under one. Each factory builds one thing at a time, every town trains one foot or crew unit at a time, and a shipyard has as many slips as its level. 'research' is the months one team needs for a technology that unlocks a unit, whatever its year, and 'roads' the same for the steps that lead to heavy tanks. 'first' are the terms of a smaller power's own industry: the price of a factory is 'cost' and 'step' more for every factory the country has, until it reaches the price every country pays. 'start' is what a smaller power has on the first day: a factory in its capital if it has none at home, and 'chest' points in the treasury (not at Anything goes with no script, where the strengths are dealt by sandbox.json). 'court' is what the capital of a smaller power pays each month, in place of budget.json 'capital' (at peace about half of it comes in): 'all' for every one of them, 'player' where the player runs the country, so that he has a unit to order every turn or two and not every fourth ('also': the great powers whose own purse is as thin, which he gets it for too). 'abroad' is tanks bought ready-made: one division of them, at 'price' times what they cost at home, 'turns' after they are ordered, one order on the way at a time.",
+  "most": 3,
+  "turns": {
+    "inf": 1, "mtn": 1, "cav": 1, "eng": 1, "mg": 1, "mor": 1, "at": 1, "para": 2,
+    "mot": 1, "art": 2, "arm": 2,
+    "ftr": 2, "bmr": 3,
+    "dd": 2, "ss": 2, "tp": 2, "ca": 3, "cv": 6, "bb": 6,
+    "factory": 3, "yard": 3, "fort": 3, "field": 2, "aa": 1, "strip": 1, "lights": 1
+  },
+  "special": 1,
+  "needs": { "arm": 1, "ftr": 1, "bmr": 2 },
+  "heavy": {
+    "factories": 2, "tech": "heavies",
+    "unit": {
+      "id": "heavy", "label": "Heavy tank corps", "word": "Heavy Tank", "kind": "arm", "divs": 2, "cost": 88, "months": 8, "most": 4, "attack": 1.25, "defence": 1.3,
+      "text": "Heavy tanks with thick armour and a long gun, gathered into a corps of their own. Costly, and very hard to stop or to shift."
+    }
+  },
+  "big": { "factories": 4, "faster": 1 },
+  "research": 3,
+  "roads": { "mediums": 6, "heavies": 4 },
+  "first": { "cost": 10, "step": 5 },
+  "start": { "factories": 1, "chest": 20 },
+  "court": { "all": 5, "player": 15, "also": ["ITA"] },
+  "abroad": { "price": 1.5, "divs": 1, "turns": 3 },
+  "history": 3
+}

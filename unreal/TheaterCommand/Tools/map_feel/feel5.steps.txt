@@ -23,21 +23,23 @@
 # ---- The Soviet Union, December 1941: moving the army ----------------------------------------------------------------------
 # 001: the war loaded. Must show in the chief's list 23 CORPS WAIT IN THE REAR
 load	feel3-sov-dec1941.save.json
-# 002: that row pressed. Must show the page MOVE THE ARMY, its headline "23 corps wait in the rear, and there is a place
-# for 22. One province lies open", and at its head three buttons in one row: SEND 22 CORPS UP, TAKE 1 OPEN PROVINCE, HOLD 1
-# ARMY WITH NOTHING TO DO. Check that all three stand whole inside the page. Under BRING THE RESERVES UP one entry a place,
-# the thinnest first: "Kargopol · 5 corps", with "5 corps from Gorky, Tambov, Saratov and Dnepropetrovsk: the first there
-# this month, the last in about 2 months." and the buttons SEND THESE 5 and GO THERE. The page scrolls: NEW CORPS, OPEN
-# GROUND and NOTHING WORTH DOING stand further down
+# 002: that row pressed. Must show the page MOVE THE ARMY, its headline "23 corps wait in the rear. The front has a place
+# for 22, and there is room for 1 just behind it. One province lies open", and at its head three buttons in one row: SEND 23
+# CORPS UP, TAKE 1 OPEN PROVINCE, HOLD 1 ARMY WITH NOTHING TO DO. Check that the headline is not cut off and that all three
+# buttons stand whole inside the page. Under BRING THE RESERVES UP one entry a place, the thinnest first: "Kargopol · 5
+# corps", with "5 corps from Gorky, Tambov, Saratov and Dnepropetrovsk: the first there this month, the last in about 2
+# months." and the buttons SEND THESE 5 and GO THERE. The page scrolls: CLOSE UP BEHIND THE FRONT with one entry,
+# "Dnepropetrovsk · 1 corps", then NEW CORPS, OPEN GROUND and NOTHING WORTH DOING stand further down
 press	23 CORPS WAIT IN THE REAR
-# 003: SEND 22 CORPS UP. Must show the notice "22 corps are on the road to 8 places at the front: 6 are there already, the
-# last in about 3 months more. Any other order ends a march." The page's button for it is gone, and a block ON THEIR WAY · 16
-# corps lists each place with GO THERE and STOP THEM. On the map behind, the armies have moved
-press	SEND 22 CORPS UP
+# 003: SEND 23 CORPS UP. Must show the notice "23 corps are on the road to 8 places at the front and one province just
+# behind it: 6 are there already, the last in about 3 months more. Any other order ends a march." The page's button for it is
+# gone, and a block ON THEIR WAY · 17 corps lists each place with GO THERE and STOP THEM. On the map behind, the armies have
+# moved
+press	SEND 23 CORPS UP
 # 004: TAKE 1 OPEN PROVINCE. Must show the notice "One province taken: Kuopio.", and Kuopio under the Soviet flag on the map
 press	TAKE 1 OPEN PROVINCE
 # 005: HOLD 1 ARMY WITH NOTHING TO DO. Must show "One army holds its line now and asks for no more orders. It comes back by
-# itself when an attack from there looks fair, ground beside it lies open or an enemy army comes close."
+# itself when an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on."
 press	HOLD 1 ARMY WITH NOTHING TO DO
 # 006: the button TO THE THINNEST FRONT brought into view, under NEW CORPS
 scroll-to	TO THE THINNEST FRONT
@@ -45,7 +47,7 @@ scroll-to	TO THE THINNEST FRONT
 # go to the thinnest front", with STAY WHERE THEY FORM as its button
 press	TO THE THINNEST FRONT
 # 008: Esc. Must show the map; the row 23 CORPS WAIT IN THE REAR is gone from the list, and the pill by END THE MONTH counts
-# 15 armies where it counted 23
+# 14 armies where it counted 23
 close
 
 # ---- Italy, March 1941: who comes to Greece's help --------------------------------------------------------------------------
@@ -54,7 +56,7 @@ load	feel5-ita-mar1941.save.json
 # 010: the war question on Greece, as the WAR button in DIPLOMACY opens it. Its first lines must say who joins: "The United
 # Kingdom declares war on you the same month: it is Greece's guarantor since April 1939." and "Greece joins the Allies the
 # moment it is attacked, and its 7 divisions fight for them.", and further on "Your industry goes from half speed to full war
-# work, about 822 a month more." Seven lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war
+# work, about 1,504 a month more." Seven lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war
 # is declared here
 ask-war	Greece
 # 011: Esc puts the question away
@@ -65,35 +67,37 @@ select-unit	XIII Corps
 # ship to Tripoli: about 2 months. Any other order ends the march.", and both corps at Anzio. (Before: "They cannot get there
 # this month", and two orders a month apart.)
 order-province	Tripoli
-# 014: the key 1, the BUILD door. Must show over the towns "Build in your towns, best value first", and the first two towns
+# 014: the key 1, the BUILD door, which opens on the tab UNITS (Quick building, row "quickbuildrule")
+key	1
+# 015: the tab CITIES. Must show over the towns "Build in your towns, best value first", and the first two towns
 # Rome and Milan, each with "Market hall" for 720. The strip about the staff has the row MAY SPEND: point at one of its
 # four shares BY HAND, and the tip tells how the staff spends
-key	1
-# 015: Esc puts the board away
+press	CITIES
+# 016: Esc puts the board away
 close
-# 016-018: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The staff spends", with the first of
+# 017-019: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, reading ON: "The staff spends", with the first of
 # its words "With recruitment on your staff's desk it spends its share of each month's money ..."
 press	MENU
 press	OPTIONS
 press	THIS WAR
-# 019: back to the war
+# 020: back to the war
 press	BACK TO THE WAR
 
 # ---- Greece, autumn 1939: goods for sale --------------------------------------------------------------------------------------
-# 020: Greece, September 1939, seed 1
+# 021: Greece, September 1939, seed 1
 start	GRE 1939-09 seed 1
-# 021: the opening flight skipped
+# 022: the opening flight skipped
 key	space
-# 022: END THE MONTH, one press (no army waits). Must show October 1939 and, first in the list and in amber, BIDS WAIT FOR
+# 023: END THE MONTH, one press (no army waits). Must show October 1939 and, first in the list and in amber, BIDS WAIT FOR
 # YOUR GREEK EXPORTS (32 letters: check that none is cut off)
 end-month
-# 023: that row pressed. Must show the page YOUR GOODS FOR SALE, its headline "One of your goods waits for a buyer: 58 a month
-# at the best bids", and one entry a bidder, the best first: "Canada · 58 a month" with "The best bid. 696 in all over a year,
-# less what is sunk on the way." and "Germany loses patience with you month by month while Canada gets the goods.", each with
-# its own button SELL FOR ... A MONTH; the last two are "Half to each side · 54 a month" and "Nobody"
+# 024: that row pressed. Must show the page YOUR GOODS FOR SALE, its headline "One of your goods waits for a buyer: 257 a month
+# at the best bids", and one entry a bidder, the best first: "Germany · 257 a month" with "The best bid. 3,084 in all over a year,
+# less what is sunk on the way." and "The United Kingdom and France lose patience with you month by month while Germany gets the goods.", each with
+# its own button SELL FOR ... A MONTH; the last two are "Half to each side · 225 a month" and "Nobody"
 press	BIDS WAIT FOR YOUR GREEK EXPORTS
-# 024: SELL FOR 58 A MONTH. Must show the notice "Your Greek exports go to Canada for a year: 58 a month from next month.",
-# and the page now headed "Your goods are sold for 58 a month", with "Sold: your Greek exports to Canada until October 1940."
-press	SELL FOR 58 A MONTH
-# 025: Esc. The row is gone from the list
+# 025: SELL FOR 257 A MONTH. Must show the notice "Your Greek exports go to Germany for a year: 257 a month from next month.",
+# and the page now headed "Your goods are sold for 257 a month", with "Sold: your Greek exports to Germany until October 1940."
+press	SELL FOR 257 A MONTH
+# 026: Esc. The row is gone from the list
 close

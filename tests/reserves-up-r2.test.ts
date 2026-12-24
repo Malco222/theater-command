@@ -14,7 +14,7 @@ import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll }
 import { sightOf } from '../src/campaign/intel';
 import { farRoad, marchOf } from '../src/campaign/marches';
 import { quietRowClass } from '../src/campaign/quiet';
-import { RESERVE_FAR, RESERVE_QUIET, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
+import { RESERVE_BEHIND, RESERVE_FAR, RESERVE_QUIET, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
 import { atFront, holdArmy } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -58,6 +58,8 @@ function tired(): { g: Game; put: Corps[] } {
   return x;
 }
 const now = (): Game => loadGame(TC.save().text)!;
+/** How many the chief's list counts: with the front full, those that stand just behind it are not asked about. */
+const asked = (r: { waiting: Corps[]; places: number; ready: number }): number => r.waiting.length - (r.places ? 0 : r.ready);
 const section = (p: PageLike, head: string): PageLike['sections'][number] => p.sections.find((x) => x.heading.startsWith(head))!;
 const count = (t: string): number => Number(/\d+/.exec(t)?.[0] ?? 0);
 
@@ -72,7 +74,8 @@ describe('who would go where, before anything is ordered', () => {
     expect(sent.length).toBe(Math.min(plan.now.waiting.length, plan.now.places));
     expect(sent.length).toBeGreaterThanOrEqual(6);
     expect(new Set(sent.map((c) => c.id)).size).toBe(sent.length);
-    expect(sent.length + plan.full.length + plan.far.length).toBe(plan.now.waiting.length);
+    const close = plan.close.flatMap((x) => x.send.map((w) => w.c));
+    expect(sent.length + close.length + plan.ready.length + plan.full.length + plan.far.length).toBe(plan.now.waiting.length);
     for (const x of plan.goals) {
       const r = g.regions[x.front.region];
       expect(allied(g, ME, r.ctrl)).toBe(true);
@@ -121,12 +124,12 @@ describe('one press', () => {
     const n = count(all.label);
     expect(all.label).toBe(`SEND ${n} CORPS UP`);
     expect(n).toBeGreaterThanOrEqual(6);
-    const plan = planReserves(now())!, from = new Map(plan.goals.flatMap((x) => x.send.map((w) => [w.c.id, w.c.reg] as const)));
-    const goalOf = new Map(plan.goals.flatMap((x) => x.send.map((w) => [w.c.id, x.front.region] as const)));
+    const plan = planReserves(now())!, both = [...plan.goals, ...plan.close], from = new Map(both.flatMap((x) => x.send.map((w) => [w.c.id, w.c.reg] as const)));
+    const goalOf = new Map(both.flatMap((x) => x.send.map((w) => [w.c.id, x.front.region] as const))), up = new Set(plan.goals.flatMap((x) => x.send.map((w) => w.c.id)));
     expect(goalOf.size).toBe(n);
     const did = TC.act('moves:send');
     expect(did.ok).toBe(true);
-    expect(did.note).toMatch(new RegExp(`^${n} corps are on the road to \\d+ places at the front: .*the last in about .+ more\\. Any other order ends a march\\.$`));
+    expect(did.note).toMatch(new RegExp(`^${n} corps are on the road to \\d+ places at the front and \\d+ provinces just behind it: .*the last in about .+ more\\. Any other order ends a march\\.$`));
     const after = now();
     for (const [id, to] of goalOf) { const c = after.corps.find((x) => x.id === id)!; expect(c.reg === to || marchOf(after, c) === to).toBe(true); }
     // The page now shows them on their way, and none of them waits.
@@ -137,9 +140,9 @@ describe('one press', () => {
     const later = now();
     const stand = later.corps.filter((c) => !c.dead && goalOf.has(c.id));
     expect(stand.length).toBeGreaterThan(0);
-    // (None of them is left where it waited, and most stand at the front.)
+    // (None of them is left where it waited, and most of those with a place at the front stand there.)
     expect(stand.some((c) => c.reg === from.get(c.id))).toBe(false);
-    expect(stand.filter((c) => atFront(later, c.reg)).length).toBeGreaterThanOrEqual(Math.ceil(stand.length / 2));
+    expect(stand.filter((c) => up.has(c.id) && atFront(later, c.reg)).length).toBeGreaterThanOrEqual(Math.ceil(stand.filter((c) => up.has(c.id)).length / 2));
   }, 60_000);
 
   it('a row sends its own, and STOP THEM ends their marches where they stand', () => {
@@ -178,7 +181,7 @@ describe('who stays', () => {
     const paris = g.regions[at(g, 'Paris')].units.filter((c) => !c.dead && !waits.has(c.id) && c.kind !== 'eng');
     expect(paris.length).toBeGreaterThanOrEqual(1);
     TC.load(saveGame(g));
-    const stay = section(TC.page('moves')!, 'BRING THE RESERVES UP').rows.find((r) => / where they are$/.test(r.title))!;
+    const stay = TC.page('moves')!.sections.flatMap((x) => x.rows).find((r) => / where they are$/.test(r.title))!;
     expect(stay.lines).toContain('1 corps is under half strength and rests: Berry.');
     expect(stay.lines.some((l) => /by your order: /.test(l) && l.includes('Poitou'))).toBe(true);
   });
@@ -193,10 +196,92 @@ describe('who stays', () => {
     const h = now(), plan = planReserves(h)!, left = put.filter((c) => plan.now.waiting.some((x) => x.id === c.id));
     expect(plan.now.fronts.some((f) => !f.weight && f.region !== at(h, 'Alsace') && f.region !== at(h, 'Lorraine'))).toBe(true);
     expect(left.length).toBeGreaterThanOrEqual(3);
-    for (const c of left) expect(plan.full.some((x) => x.id === c.id)).toBe(true);
-    expect(plan.goals.flatMap((x) => x.send).filter((w) => left.some((c) => c.id === w.c.id))).toEqual([]);
-    expect(section(TC.page('moves')!, 'BRING THE RESERVES UP').text).toMatch(/ corps find no place: .*the front is full\. They wait at /);
+    // (Some stand ready in a province just behind the front; the others are told why they wait.)
+    for (const c of left) expect([...plan.full, ...plan.ready].some((x) => x.id === c.id)).toBe(true);
+    expect([...plan.goals, ...plan.close].flatMap((x) => x.send).filter((w) => left.some((c) => c.id === w.c.id))).toEqual([]);
+    expect(section(TC.page('moves')!, 'BRING THE RESERVES UP').text).toMatch(/ corps find no place: .*the front is full, and so is the ground behind it\. They wait at /);
   });
+
+  // (The playtest of round five, find 2: September 1941, the front full, and 22 corps left on the Saar and at Warsaw,
+  // three to five months from the ground that opened next.)
+  it('those a full front has no room for close up in the provinces just behind it, a few in each', () => {
+    const { g } = tired();
+    const plan = planReserves(g)!, line = new Set(plan.now.fronts.map((f) => f.region));
+    expect(plan.now.places).toBeLessThan(plan.now.waiting.length);
+    expect(plan.close.length).toBeGreaterThan(0);
+    for (const x of plan.close) {
+      const r = g.regions[x.front.region];
+      expect(line.has(r.id)).toBe(false);
+      expect(atFront(g, r.id)).toBe(false);
+      expect(x.front.behind!.length).toBeGreaterThan(0);
+      for (const f of x.front.behind!) { expect(line.has(f)).toBe(true); expect(r.nb).toContain(f); }
+      // (`held` counts those that wait there already.)
+      expect(x.front.held.filter((c) => !c.dead && c.kind !== 'eng' && c.kind !== 'art' && c.kind !== 'fort').length + x.front.coming.length + x.send.length).toBeLessThanOrEqual(RESERVE_BEHIND);
+    }
+    TC.load(saveGame(g));
+    const p = TC.page('moves')!;
+    expect(p.headline).toMatch(/^\d+ corps wait in the rear\. The front has a place for \d+, and there is room for \d+ just behind it/);
+    const part = section(p, 'CLOSE UP BEHIND THE FRONT');
+    expect(part.text).toMatch(/^The front has no room for the others yet\./);
+    expect(part.rows[0].lines[1]).toMatch(/^It lies just behind .+, where the front has no room for more\. From here they (are|would be) there as soon as a place opens or the front moves on\./);
+    // Once they stand there nobody is asked about them again, and they are the next to go up when a place opens.
+    expect(TC.act('moves:send').ok).toBe(true);
+    for (let m = 0; m < 2; m++) TC.endMonth();
+    const h = reservesOf(now())!;
+    expect(h.ready).toBeGreaterThan(0);
+    expect(TC.view().todo.filter((r) => r.k === 'page:moves').every((r) => r.t === `${asked(h)} CORPS WAIT IN THE REAR`)).toBe(true);
+  }, 60_000);
+
+  // (The same find: 33 of 73 German corps stood beside Lwow, Minsk and Kiev, besieged by others of their own, and were
+  // counted neither at the front nor in the rear.)
+  it('an army next door to a town its own side stands round is in the rear', () => {
+    const g = loadGame(START)!, saar = g.byName.Saar, lorraine = at(g, 'Lorraine');
+    expect(atFront(g, lorraine)).toBe(true);
+    for (const u of [...saar.units]) removeCorps(g, u);
+    addCorps(g, ME, 'Siege Corps', 'inf', 4, saar.id, {});
+    for (const j of g.regions[lorraine].nb) if (j !== saar.id && atWar(g, ME, g.regions[j].ctrl)) capture(g, g.regions[j], ME);
+    expect(saar.ctrl).toBe('GER');
+    expect(atFront(g, saar.id)).toBe(true); // (the army round the town itself is at the front)
+    expect(atFront(g, lorraine)).toBe(false);
+    const spare = [0, 1, 2].map((k) => addCorps(g, ME, `Spare Corps ${k}`, 'inf', 3, lorraine, {}));
+    const now = reservesOf(g)!;
+    expect(now.fronts.some((f) => f.region === lorraine)).toBe(false);
+    expect(spare.some((c) => now.waiting.includes(c))).toBe(true);
+  });
+
+  // (Find 7: nine corps, one a province, for the three divisions Switzerland shows.)
+  it('one guard watches the whole border of a country that shows little', () => {
+    const g = loadGame(START)!, border = g.regions.filter((r) => r.ctrl === ME && r.nb.some((j) => g.regions[j].ctrl === 'ESP')).map((r) => r.id);
+    for (const r of border) for (const u of [...g.regions[r].units]) removeCorps(g, u);
+    const put = border.flatMap((r) => [0, 1].map((k) => addCorps(g, ME, `Border Corps ${r} ${k}`, 'inf', 4, r, {})));
+    const seen = sightOf(g, ME), across = g.regions.filter((r) => r.ctrl === 'ESP' && seen[r.id] && r.nb.some((j) => border.includes(j))).flatMap((r) => r.units).reduce((n, u) => n + u.divs * u.str, 0);
+    const watch = reservesOf(g)!.stays.filter((x) => x.why === 'border').flatMap((x) => x.corps).filter((c) => put.includes(c));
+    expect(border.length).toBeGreaterThan(1);
+    expect(watch.length).toBeGreaterThan(0);
+    expect(watch.reduce((n, c) => n + c.divs * c.str, 0)).toBeLessThan(Math.max(8, across * 2 + 8));
+  });
+
+  // (The same find: Hamburg, which the coast watch had named twice, stood empty while eleven corps watched neutrals.)
+  it('a coast the watch has named and nobody holds is asked for one corps, before any other place, and whoever stands there stays', () => {
+    const { g } = rear(), coast = at(g, 'Brittany');
+    for (const u of [...g.regions[coast].units]) removeCorps(g, u);
+    expect(reservesOf(g)!.room.some((f) => f.coast)).toBe(false);
+    g.headlines.push({ turn: g.turn, nat: ME, region: coast, warn: 'Coast watch', text: 'The coast watch in Brittany sees ships gather.' } as Game['headlines'][number]);
+    removeCorps(g, addCorps(g, ME, 'Passing Corps', 'inf', 1, coast, {})); // (the reading is kept until one of his corps stands otherwise)
+    g.corps.find((c) => c.nat === ME && !c.dead)!.str -= 0.05;
+    const plan = planReserves(g)!, goal = plan.goals.find((x) => x.front.coast)!;
+    expect(goal.front.region).toBe(coast);
+    expect(goal.send.length).toBe(1);
+    TC.load(saveGame(g));
+    const row = section(TC.page('moves')!, 'BRING THE RESERVES UP').rows.find((r) => r.title.startsWith('Brittany'))!;
+    expect(row.lines[1]).toBe('Nobody holds it. The coast watch has seen enemy ships and troops gather within reach of it: one corps ashore is enough to meet a landing.');
+    expect(TC.view().todo.find((r) => r.k === 'page:moves')!.tip).toContain(' The coast watch has named Brittany, where nobody stands. ');
+    expect(TC.act('moves:send').note).toContain('a coast the watch has named');
+    // Another that stands there already is not sent elsewhere.
+    const h = loadGame(saveGame(g))!, guard = addCorps(h, ME, 'Coast Corps', 'inf', 3, coast, {}), r = reservesOf(h)!;
+    expect(r.waiting.some((c) => c.id === guard.id)).toBe(false);
+    expect(r.room.some((f) => f.coast)).toBe(false);
+  }, 60_000);
 
   it('nobody is sent for a country at peace with everyone and no war of its own to come, and nothing outside his month', () => {
     const g = loadGame(START)!;
@@ -213,11 +298,11 @@ describe("the chief's list", () => {
     TC.load(saveGame(g));
     const rows = TC.view().todo.filter((r) => r.k === 'page:moves');
     expect(rows.length).toBe(1);
-    const n = reservesOf(now())!.waiting.length;
+    const wait = reservesOf(now())!, n = asked(wait);
     expect(rows[0].t).toBe(`${n} CORPS WAIT IN THE REAR`);
     expect(rows[0].t.length).toBeLessThanOrEqual(34);
     expect(rows[0].tone).toBeUndefined();
-    expect(rows[0].tip).toMatch(new RegExp(`^${n} corps stand behind the front with no order: .+ The front has room( for \\d+ of them)?, first of all at .+\\. Open MOVE THE ARMY to see who would go where and send them at one press\\.`));
+    expect(rows[0].tip).toMatch(new RegExp(`^${n} corps stand behind the front with no order: .+ The front has room( for \\d+ of them)?, first of all at .+, and there is room just behind it\\. Open MOVE THE ARMY to see who would go where and send them at one press\\.`));
     // (HOLD THIS LINE is named only where the order can be given.)
     const flags = globalThis as Record<string, unknown>, was = flags.TC_HOLD_ORDER;
     flags.TC_HOLD_ORDER = false;

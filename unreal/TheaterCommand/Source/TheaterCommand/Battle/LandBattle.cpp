@@ -1508,6 +1508,8 @@ void ALandBattle::LoadInks()
 			GroundInk->SetVectorParameterValue(TEXT("WornColour"), FLinearColor(0.1f, 0.078f, 0.05f));
 			GroundInk->SetScalarParameterValue(TEXT("DetailFar"), 0.55f);
 		}
+		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks)
+		if (LandParts::OnTrial("bankfaces")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
 	}
 	else
 	{

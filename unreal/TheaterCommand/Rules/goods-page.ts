@@ -7,6 +7,7 @@
 import { BARGAINS, SPLIT, bargainRules, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
 import { majorsOf } from '../../../src/campaign/diplomacy';
 import { atWar, theName } from '../../../src/campaign/game';
+import { staffSells } from '../../../src/campaign/staffsells';
 import { orderSellTo } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
@@ -61,6 +62,9 @@ export function bidsSort(all: GoodsBids[]): 'unsold' | 'waits' | 'runs' {
   return !idle.length ? 'runs' : idle.some((x) => [4, 10, 22, 46].includes(x.since)) ? 'unsold' : 'waits';
 }
 
+/** What his ministers do with bids he leaves standing (staffsells.ts), for the rows of the list that ask him to choose. */
+export const THEIRS = 'Your ministers take the bids next month if you do not, half to each side of the war where both have bid.';
+
 /**
  * The row on the chief's list while bids stand: amber while the goods bring nothing, plain while an old contract still
  * pays. `sort` says which to the quiet months (quiet.ts): goods that lie unsold stop a run again
@@ -70,11 +74,13 @@ export function bidsRow(g: Game): { k: string; t: string; tip: string; tone?: nu
   const all = bidsFor(g);
   if (!all.length) return null;
   const one = `BIDS WAIT FOR ${yours(all[0].row).toUpperCase()}`, best = all.reduce((n, x) => n + x.bids[0].pp, 0), unsold = all.some((x) => !x.runs);
+  // (Where his ministers answer the bids for him, staffsells.ts, the row tells him so and is no alarm.)
+  const theirs = all.filter((x) => staffSells(g, x.row)), desk = theirs.length === all.length;
   const top = all.length === 1 ? `the best is ${theName(g.nations[all[0].bids[0].nat])}'s, ${money(best)} a month` : `the best of them come to ${money(best)} a month together`;
   return {
     k: 'page:goods', t: all.length > 1 ? `BIDS WAIT FOR ${all.length} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
-    tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
-    ...(unsold ? { tone: 1 } : { chore: 1 as const }), sort: bidsSort(all),
+    tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. ${desk ? `${THEIRS} ` : ''}Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
+    ...(unsold && !desk ? { tone: 1 } : { chore: 1 as const }), sort: desk ? 'runs' : bidsSort(all),
   };
 }
 

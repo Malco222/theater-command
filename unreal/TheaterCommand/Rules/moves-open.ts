@@ -58,7 +58,7 @@ export function idleButton(s: Game, up: boolean, f: Front = frontNow(s)): PageBu
   if (!n || !up) return [];
   return [{
     label: `HOLD ${n} ${one ? 'ARMY' : 'ARMIES'} WITH NOTHING TO DO`, act: 'postidle', ok: true,
-    tip: `${one ? 'One army at the front has' : `${n} armies at the front have`} no attack of 40% or better, no open ground beside ${one ? 'it' : 'them'} and no danger near. ${one ? 'It holds its line and asks' : 'They hold their lines and ask'} for no more orders, until an attack from there looks fair, ground beside ${one ? 'it' : 'them'} lies open or an enemy army comes close: then ${one ? 'it waits' : 'they wait'} for you again.`,
+    tip: `${one ? 'One army at the front has' : `${n} armies at the front have`} no attack of 40% or better, no open ground beside ${one ? 'it' : 'them'} and no danger near. ${one ? 'It holds its line and asks' : 'They hold their lines and ask'} for no more orders, until an attack from there looks fair, ground beside ${one ? 'it' : 'them'} lies open, an enemy army comes close or the front has moved on: then ${one ? 'it waits' : 'they wait'} for you again.`,
   }];
 }
 
@@ -138,7 +138,7 @@ export function holdTheIdle(s: Game): { ok: boolean; note: string } {
   return {
     ok: n > 0,
     note: !n ? 'No army at the front is waiting with nothing to do.'
-      : `${cap(armies(n))} ${one ? 'holds its line' : 'hold their lines'} now and ${one ? 'asks' : 'ask'} for no more orders. ${one ? 'It comes' : 'Each comes'} back by itself when an attack from there looks fair, ground beside it lies open or an enemy army comes close.`,
+      : `${cap(armies(n))} ${one ? 'holds its line' : 'hold their lines'} now and ${one ? 'asks' : 'ask'} for no more orders. ${one ? 'It comes' : 'Each comes'} back by itself when an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.`,
   };
 }
 

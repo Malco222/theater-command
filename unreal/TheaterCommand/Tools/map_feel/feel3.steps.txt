@@ -169,8 +169,8 @@ close
 # 031: RUN QUIET MONTHS again. Two months this time, though London is raided again and the fleets fight (the version
 # before this one stopped in every such month). Must show the block "Two quiet months passed: it is now December 1939.
 # Stopped because: Your ships fought in the North Sea: the German battleship Gneisenau went down." and under it,
-# smaller and muted, two lines: "The treasury went from 3,383 to 6,545." and "London was raided in October 1939: no
-# aircraft lost, 2 shot down. Your own aircraft went out three times: 11 aircraft lost, 4 shot down. Your ships fought
+# smaller and muted, two lines: "The treasury went from 3,407 to 6,598." and "London was raided in October 1939: no
+# aircraft lost, 2 shot down. Your own aircraft went out three times: 10 aircraft lost, 4 shot down. Your ships fought
 # once in the North Sea: one ship lost, six sunk." Check that the second line, the longest the block has had, folds
 # inside it
 press	RUN QUIET MONTHS

@@ -33,18 +33,20 @@ describe('the second round\'s picture steps say what the rules give', () => {
   it('starts its four scenes as written', () => {
     const lines = steps.split('\n').filter((l) => l && !l.startsWith('#'));
     expect(lines.filter((l) => /^(start|load)\t/.test(l))).toEqual(['start\tGRE 1939-09 seed 1', 'start\tFIN 1939-09 seed 1', 'load\tfeel2-ger-may1941.save.json', 'start\tGER 1939-09 seed 1']);
-    expect(lines).toHaveLength(21);
+    expect(lines).toHaveLength(23);
     // (the two steps the Mac's run of 24 December 2026 could not press: the player's step reader has no O key, and the
     // first BUILD on the screen is the top bar's)
     expect(lines).toContain('open-page\tgoals');
     expect(lines.filter((l) => l.startsWith('press\tBUILD'))).toEqual(['press\tBUILD#2']);
+    // (Quick building, ON since 24 December 2026: the BUILD door opens on UNITS, and the towns' board stands under CITIES)
+    lines.forEach((l, i) => { if (l === 'key\t1') expect(lines[i + 1]).toBe('press\tCITIES'); });
   });
 
   it('Greece: the list ends with the aim, and the objectives page has its entry', () => {
     start('GRE');
-    // (4 MINISTRIES STAND EMPTY is new: find A26 of the playtest of 24 December 2026)
-    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', '4 MINISTRIES STAND EMPTY', 'NEXT AIM: NEW RESEARCH']);
-    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NEXT AIM: NEW RESEARCH');
+    // (Quick building gives a small country money on its first day: the two rows on spending it stand before the empty ministries.)
+    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NOTHING IS ON ORDER', '4 TOWNS ARE WORTH BUILDING IN', 'NEXT AIM: NEW RESEARCH']);
+    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 4 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH');
     const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
     expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
     expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
@@ -57,20 +59,22 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says(`with a button ${entry.rows[0].buttons[0].label}`);
   }, 60000);
 
-  it('Finland: the board says what comes first, and the list has five rows', () => {
+  // (What the board says where nothing can be paid for, BUILD ON DAY ONE, is pinned in tests/build-day-one-r2.test.ts: with
+  // Quick building on, a small country has money on its first day.)
+  it('Finland: something can be paid for on the first day, and the list has five rows', () => {
     start('FIN');
-    // (five since find A26: the empty ministries have a row)
     expect(todo()).toHaveLength(5);
-    expect(todo().slice(3)).toEqual(['4 MINISTRIES STAND EMPTY', 'NEXT AIM: NEW RESEARCH']);
+    expect(todo().slice(3)).toEqual(['NOTHING IS ON ORDER', '4 TOWNS ARE WORTH BUILDING IN']);
     const p = TC().page('home');
-    expect(p.title).toBe('THE HOME FRONT  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
+    expect(p.title).toBe('BUILD  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
     says(p.title);
-    expect(p.headline).toBe('188 to spend: the first order is 2 months off');
+    expect(p.headline).toBe('2,188 to spend, +889 a turn');
     says(`"${p.headline}"`);
-    const first = 'Nothing here can be paid for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first corps, an infantry corps of 1 division, for 1,600, in 8. The building pays back in 32 months.';
+    const first = 'You raise the forces and run the towns and trade yourself.';
     expect(p.home.staff.line.startsWith(first)).toBe(true);
     says(first);
-    expect([p.home.towns[0].town, p.home.towns[0].size]).toEqual(['Rovaniemi', 'village, first in reach']);
+    expect([p.home.towns[0].town, p.home.towns[0].size]).toEqual(['Helsinki', 'capital']);
+    expect([p.home.towns[0].best.label, p.home.towns[0].best.cost, p.home.towns[0].best.ok]).toEqual(['Market hall', 810, true]);
     expect(p.home.towns[0].region).toBeGreaterThanOrEqual(0);
   }, 60000);
 
@@ -81,11 +85,12 @@ describe('the second round\'s picture steps say what the rules give', () => {
     TC().r2Ship(SHIP);
     expect(TC().view().date).toBe('May 1941');
     const p = TC().page('home');
-    expect(p.headline).toBe('27,548 to spend, and 22 towns are worth building in');
+    expect(p.headline).toBe('27,548 to spend, +4,794 a turn');
+    expect(p.home.tiles.find((t: { k: string }) => t.k === 'towns').sub).toMatch(/^22 worth building in /);
     says(`"${p.headline}"`);
     const row = p.home.towns[0];
     expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
-    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 4], ['22 buildings', 16780, 4]]);
+    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 3], ['22 buildings', 16780, 3]]);
     expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back ')).toBe(true);
     says('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back');
     expect(row.more[0].effect.startsWith('Up to half the treasury, in 17 towns: ')).toBe(true);

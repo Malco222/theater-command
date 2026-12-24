@@ -25,7 +25,8 @@
     "art": { "word": "artillery", "name": "Artillery Division", "short": "Artillery" },
     "eng": { "word": "engineer", "name": "Engineer Brigade", "short": "Engineers" },
     "mg": { "word": "machine-gun", "name": "Machine-Gun Brigade", "short": "Machine-Gun" },
-    "mor": { "word": "mortar", "name": "Mortar Brigade", "short": "Mortar" }
+    "mor": { "word": "mortar", "name": "Mortar Brigade", "short": "Mortar" },
+    "at": { "word": "anti-tank", "name": "Anti-Tank Brigade", "short": "Anti-Tank" }
   },
   "historic": {
     "GER": {
@@ -74,7 +75,7 @@
     "POL": { "mtn": ["Mountain Brigade", "Mountain"] },
     "FRA": { "mtn": ["Alpine Division", "Alpine"] }
   },
-  "order": ["arm", "mot", "cav", "inf", "mtn", "art", "eng", "fort", "mg", "mor"],
+  "order": ["arm", "mot", "cav", "inf", "mtn", "art", "eng", "fort", "mg", "mor", "at"],
   "spread": { "str": 0.6, "xp": 0.7 },
   "hardened": 0.4
 }

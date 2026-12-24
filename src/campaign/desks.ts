@@ -35,6 +35,7 @@ import { MEN_PER_DIV, STACK, type AirReport, type Build, type Game, type Nation,
 import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
+import { sellGoods } from './staffsells';
 import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -87,7 +88,7 @@ function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) =>
 function research(g: Game, nat: string): string | null {
   const begun = staffTeams(g, nat);
   if (!begun.length) return null;
-  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn)))})`; });
+  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn, g)))})`; });
   return `put ${begun.length === 1 ? 'a research team' : `${begun.length} research teams`} to work on ${listAnd(names)}.`;
 }
 
@@ -253,6 +254,8 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
     }
     if (signed.length) did.push(`signed ${signed.length === 1 ? 'a trade agreement' : 'trade agreements'} with ${listAnd(signed)}`);
   }
+  // (Release 2, staffsells.ts: bids for his goods that he has left standing for a month.)
+  if (towns) did.push(...sellGoods(g, nat));
   // Then the month's orders: troopships for the crossing the player has named, and then as a computer nation's
   // staff places them: new corps, guns round bombed industry, building in the towns. (Each routine also asks its own
   // half's switch, depth.ts byHand, as it does for a computer nation's month.)
@@ -269,7 +272,9 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
       repaired = aiRepair(g, nat);
       repaired.push(...aiFieldRepair(g, nat, (x) => allied(g, nat, x)).map((x) => `the airfield at ${x}`));
     }
-    if (forces) { aiProduction(g, nat); aiTeams(g, nat); }
+    // (A staff that spends by staffspends.ts looks to its gun crews last: a brigade a month out of its share kept it from
+    // ever saving a corps' price together. Quick building, which gives every staff its crews, showed it in Germany.)
+    if (forces) { aiProduction(g, nat); if (!spends) aiTeams(g, nat); }
     aiArsenal(g, nat, towns, forces);
     // Guns before town halls while the staff holds recruitment too; while the player raises the forces himself the
     // towns staff cannot know his plan and does not wait (the share is his guard).
@@ -277,8 +282,9 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
     if (forces) machines(g, nat);
     if (spends) {
       // What production left: a smaller corps where the full one is out of reach, and then the towns, but for the price
-      // of an agent the secret service is about to ask for, and for a corps no more than two months of saving away.
+      // of an agent the secret service is about to ask for, and for a corps it is saving for (staffspends.ts smallerCorps).
       const saving = forces ? smallerCorps(g, nat, n.pp - cushion, n.pp + held, n.queue.some((b) => b.what === 'corps' && !had.has(b.id))) : !!g.flags['spend:near'];
+      if (forces && !saving) aiTeams(g, nat);
       if (towns && !saving) spendOnTowns(g, nat, n.pp - cushion - (agentWanted(g, nat, n.pp + held) ? INTEL.agents.cost : 0), n.pp + held, keepsStores(g, nat));
     }
   });

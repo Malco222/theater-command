@@ -15,6 +15,10 @@
 # Before pictures: the same file with -TheaterR2Without=nextaim: no NEXT AIM row in 002 and 010, no such entry in 003,
 # and the switch "The next aim" reading OFF in 007. The day-one line, the plan's row and the landing look have no
 # switch: their before pictures are those of the version before this one.
+# QUICK BUILDING (row "quickbuildrule", ON since Brian's pick of 24 December 2026) changed three of these scenes: the BUILD
+# door opens on UNITS, the pictures of what can be raised, and the towns' board stands under the tab CITIES; its head reads
+# "BUILD" and what comes in a turn; and a small country has money on its first day, so that BUILD ON DAY ONE's sentence is
+# seen only with -TheaterR2Without=quickbuildrule (the press CITIES then reads MISSING, which is right).
 # Every sentence quoted below is what the rules gave in the cloud for this start on the version this file came with
 # (tests/next-aim-r2, build-day-one-r2, build-plan-r2, war-question-landing-r2 pin them). How any of it LOOKS, and
 # whether a line is cut off, is only known from the Mac.
@@ -24,8 +28,8 @@
 # ---- Greece: the next aim -------------------------------------------------------------------------------------------
 # 001: the table as it opens (Greece, September 1939, seed 1)
 start	GRE 1939-09 seed 1
-# 002: the opening flight skipped. Must show the chief's list with four rows, in this order: YOUR GOAL NEEDS A LEAGUE,
-# 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
+# 002: the opening flight skipped. Must show the chief's list with five rows, in this order: YOUR GOAL NEEDS A LEAGUE,
+# 2 RESEARCH TEAMS ARE IDLE, NOTHING IS ON ORDER, 4 TOWNS ARE WORTH BUILDING IN, NEXT AIM: NEW RESEARCH. The aim's row is the last, in the list's ordinary colour (never
 # red or amber), and nothing of its words is cut off
 key	space
 # 003: the objectives page (the O key opens it; the step opens it by its name, since the step player has no O). Must show, after the campaigns' entries, one more entry headed "NEXT AIM  ·  NEW
@@ -50,27 +54,28 @@ press	BACK TO THE WAR
 # ---- Finland: the BUILD board on day one ---------------------------------------------------------------------------
 # 009: Finland, September 1939, seed 1
 start	FIN 1939-09 seed 1
-# 010: the opening flight skipped. Must show the chief's list with five rows, the last NEXT AIM: NEW RESEARCH
+# 010: the opening flight skipped. Must show the chief's list with five rows, the last two NOTHING IS ON ORDER and 4 TOWNS ARE
+# WORTH BUILDING IN (the next aim has no free row here: it stands on the objectives page alone)
 key	space
-# 011: the key 1, the BUILD door. Must show the board's head "THE HOME FRONT  ·  FINLAND  ·  SEPTEMBER 1939" and under
-# it, as the board's headline, "188 to spend: the first order is 2 months off" (before: a count of towns that can take
-# a building, with every BUILD and RAISE unlit and no word of when). The staff strip begins "Nothing here can be paid
-# for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first
-# corps, an infantry corps of 1 division, for 1,600, in 8. The building pays back in 32 months." The first town of the list is Rovaniemi, its kind reading
-# "village, first in reach", its building the cooperative farms. No row named "The staff's plan" (nothing can be paid
-# for). Check that the staff strip's longer sentence is not cut off at this window
+# 011: the key 1, the BUILD door. Must show the board's head "BUILD  ·  FINLAND  ·  SEPTEMBER 1939" and under it, as the
+# board's headline, "2,188 to spend, +889 a turn", on the tab UNITS
 key	1
-# 012: Esc puts the board away
+# 012: the tab CITIES, the towns' board. Must show the staff strip beginning "You raise the forces and run the towns and
+# trade yourself." with no word of what comes first (something can be paid for), and as the first town Helsinki, "capital",
+# its building the market hall for 810, with a lit BUILD
+press	CITIES
+# 013: Esc puts the board away
 close
 
 # ---- Germany, May 1941: the staff's building plan ------------------------------------------------------------------
 # The saved war lies beside this file: the playtest's own save saves/GER-may1941-traffic-jam (seed 1, played on tree
 # d90eda932), loaded in the cloud with every row of Release2Ship.cpp that ships on and saved again; nothing in it was
 # set by hand. Germany has 27,548 in hand and 82 towns that can take a building, 22 of them worth building in.
-# 013: the war loaded
+# 014: the war loaded
 load	feel2-ger-may1941.save.json
-# 014: the key 1, the BUILD door. Must show the headline "27,548 to spend, and 22 towns are worth building in", and as the
-# FIRST row of "Build in your towns" a row named "The staff's plan" with the kind "one press, many towns", lying open:
+# 015: the key 1, the BUILD door. Must show the headline "27,548 to spend, +4,794 a turn", on the tab UNITS
+key	1
+# 016: the tab CITIES. Must show the same headline and, as the FIRST row of "Build in your towns" a row named "The staff's plan" with the kind "one press, many towns", lying open:
 #   - its own line: "Building plan: 8 buildings", 6,280, 3 months, and under it "Up to a quarter of the treasury, in 8
 #     towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return
 #     comes first, in every town you hold, and only what earns its price back ..." with a lit BUILD;
@@ -82,8 +87,8 @@ load	feel2-ger-may1941.save.json
 # The second row is Hanover, a town's row as before, with both squares, its line beginning "Pays back in 20 months"; the
 # towns worth building in stand first, and the last row of the list is "60 more towns", with no button. Check that the plan's long sentences fold inside
 # the row and push no button out of it
-key	1
-# 015: BUILD on the plan's first line. Must show the notice "8 buildings ordered in 8 towns for 6,280: market hall at
+press	CITIES
+# 017: BUILD on the plan's first line. Must show the notice "8 buildings ordered in 8 towns for 6,280: market hall at
 # Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. 21,268 is left in the treasury. Any of them
 # can be taken back this month.", the treasury at 21,268, and the plan's row still first, now offering "6
 # buildings" for 4,680 on its first line. The board's count of towns building has gone from 2 to 10. (The step presses
@@ -91,22 +96,22 @@ key	1
 # the step aimed at that one; the second is the plan's, the list's first row. Should its note name a
 # town instead, the press went to that town: say so, and press the plan's BUILD by hand.)
 press	BUILD#2
-# 016: Esc puts the board away. BY HAND, with the board open again: unfold a town with its fold square (the plan's row
+# 018: Esc puts the board away. BY HAND, with the board open again: unfold a town with its fold square (the plan's row
 # folds to one line and now shows a fold square whose tip reads "The plan at its other sizes."); press that square and
 # the plan lies open again
 close
 
 # ---- Germany, September 1939: the war question shows the landing ----------------------------------------------------
-# 017: Germany, September 1939, seed 1
+# 019: Germany, September 1939, seed 1
 start	GER 1939-09 seed 1
-# 018: the opening flight skipped
+# 020: the opening flight skipped
 key	space
-# 019: the corps at Konigsberg, a port, taken in hand
+# 021: the corps at Konigsberg, a port, taken in hand
 select-unit	Konigsberg garrison
-# 020: pointed at Oslo, which no road reaches and with which Germany is at peace. Must show the question "Declare war on
+# 022: pointed at Oslo, which no road reaches and with which Germany is at peace. Must show the question "Declare war on
 # Norway?" and over its own words, as the card's first lines: "A LANDING AT OSLO" and "If you declare war, your ships
 # can carry the corps in your hand there this month. You cannot see what stands there." (before: the question alone,
 # with no word of whether a landing was possible). No war is declared here
 order-province	Oslo
-# 021: Esc: the question put away, Germany still at peace with Norway
+# 023: Esc: the question put away, Germany still at peace with Norway
 close

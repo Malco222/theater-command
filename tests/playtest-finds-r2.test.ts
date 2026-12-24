@@ -51,10 +51,10 @@ const board = (): void => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; };
 afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; });
 
 /** A campaign as the 3D game starts it on Brian's map: the wider chart, then the shipped switches. */
-function start(human: string): void {
+function start(human: string, ship = SHIP): void {
   const door = TC().starts() as { level: string; depth: string };
-  TC().start({ human, view: 'grand', seed: 7, world: true, level: door.level, depth: door.depth, ship: SHIP });
-  TC().r2Ship(SHIP);
+  TC().start({ human, view: 'grand', seed: 7, world: true, level: door.level, depth: door.depth, ship });
+  TC().r2Ship(ship);
 }
 
 /** A country's provinces, the ones with most factories and points first: damage to these costs it something every month. */
@@ -262,6 +262,9 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
 });
 
 describe('the BUILD board offers a corps at the size the country can raise (find E)', () => {
+  // (Without Quick building, which gives a small country money at once and offers what this turn's money buys, however near
+  // the whole corps is: tests/raiseboard-r2.test.ts asks after its sizes.)
+  const slow = SHIP.filter((id) => id !== 'quickbuildrule');
   interface Raise { key: string; group: string; label: string; cost: number; months: number; where: string; note: string; ok: boolean; why: string; act: string }
   interface Size { divs: number; cost: number; months: number; ok: boolean }
   const raise = (): Raise[] => (TC().page('home') as { home: { raise: Raise[] } }).home.raise;
@@ -270,7 +273,7 @@ describe('the BUILD board offers a corps at the size the country can raise (find
 
   it('Greece on its first day is shown one division, at the price and months a town\'s TROOPS tab gives it', () => {
     board();
-    start('GRE');
+    start('GRE', slow);
     const g = game();
     const card = inf();
     const one = sizesAt(g, 'GRE').find((x) => x.divs === 1)!, three = sizesAt(g, 'GRE').find((x) => x.divs === 3)!;
@@ -290,7 +293,7 @@ describe('the BUILD board offers a corps at the size the country can raise (find
 
   it('one press raises that division once the treasury holds its price, where the arm\'s own card could not be pressed', () => {
     board();
-    start('GRE');
+    start('GRE', slow);
     const g = game();
     g.nations.GRE.pp = sizeTerms(g, 'GRE', 'inf', 1)!.cost + 1;
     expect(TC().load(saveGame(g))).toBeTruthy();
@@ -318,11 +321,11 @@ describe('the BUILD board offers a corps at the size the country can raise (find
 
   it('leaves the arm\'s own card to a country that can pay for it, or will within two months', () => {
     board();
-    start('GER');
+    start('GER', slow);
     expect(inf().label).toBe('Infantry corps');
     expect(inf().act).toBe('home:order:corps:inf');
     // Greece a whisker short of the whole corps: the card is the whole corps, a month of saving away.
-    start('GRE');
+    start('GRE', slow);
     const g = game();
     g.nations.GRE.pp = sizeTerms(g, 'GRE', 'inf', 3)!.cost - 1;
     expect(TC().load(saveGame(g))).toBeTruthy();

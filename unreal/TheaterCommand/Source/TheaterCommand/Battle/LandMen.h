@@ -1027,6 +1027,7 @@ namespace LandMen
 		 * What his hands do from the next Update on, until it is said anew (between Updates). His place moves with it at
 		 * once: so do WorldFrame, PlaceOf and where he falls. He keeps what he was doing as he is hit and lets go of it in
 		 * the first moment of his fall; a man falling, lying wounded or dead takes no work, and one who gets up has none.
+		 * A rider (AddRider) takes it too, his hands, back and eyes alone: his place is his seat's (Ride::Seat).
 		 */
 		void SetWork(int Man, const Work& Do);
 		/** None: his clip's hands, and the rules' place, again. */

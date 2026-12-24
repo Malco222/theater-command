@@ -370,8 +370,8 @@ describe('"A bigger army" is not won by waiting', () => {
   const whole = AIMS.ladder.slice();
   afterEach(() => { AIMS.ladder.splice(0, AIMS.ladder.length, ...whole); });
   /** The war as the rules hold it, with the ladder turned so that the army's row is the next one tried. */
-  const turned = (who: string): Game => {
-    start(who);
+  const turned = (who: string, ship = SHIP): Game => {
+    start(who, ship);
     const g = game();
     AIMS.ladder.splice(0, AIMS.ladder.length, ...whole.filter((r) => r.chore));
     for (const k of ['aim:open', 'aim:at', 'aim:need', 'aim:peace']) delete g.flags[k];
@@ -391,7 +391,8 @@ describe('"A bigger army" is not won by waiting', () => {
     expect(aimView(g, 'FRA').line).toMatch(/^60 today, forts not counted: 20 more to come, 14 of them on their way already and 6 still to raise\. An infantry corps costs [\d,]+, and your treasury holds [\d,]+: open /);
     // A country with no dated arrivals is asked as before.
     // (In six months Italy's purse at peace raises no corps at all, and the row is not laid: here it has the money.)
-    const i = turned('ITA');
+    // (Without Quick building, by which a corps takes one month and Italy's capital pays it more: there the money comes in time.)
+    const i = turned('ITA', SHIP.filter((id) => id !== 'quickbuildrule'));
     expect(layAim(i, 'ITA')).toBeNull();
     i.nations.ITA.pp = 400;
     expect(scheduledDivisions(i, 'ITA', i.turn + clock - 1)).toBe(0);

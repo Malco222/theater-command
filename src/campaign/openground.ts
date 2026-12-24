@@ -313,6 +313,7 @@ export function lulled(g: Game): number[] {
  * As his month opens, after round.ts settleStands: an army told to hold because nothing was worth doing there waits for
  * orders again where that has changed: an attack from there looks fair, ground beside it lies open, it is in danger, or an
  * enemy he can see has come next door where none stood when he gave the order (as every order to hold ends, round.ts).
+ * And where the front has moved on, so that it no longer stands beside the enemy at all, the order ends without a word.
  * Asked only of the armies under that order: a war in which he never pressed it pays nothing. Returns the provinces.
  */
 export function settleLulls(g: Game): number[] {
@@ -327,6 +328,10 @@ export function settleLulls(g: Game): number[] {
     at.set(c.reg, [...(at.get(c.reg) ?? []), c]);
   }
   if (!at.size || !g.human || g.flags.open !== 1) return [];
+  // (The playtest of round five, find 1: Lwow fell, the front moved on, and in February five tank corps still held a line in
+  // Bukovina with no enemy beside them. An army the war has gone past has nothing left to wait for there: its order ends
+  // and it counts among those that wait in the rear, for MOVE THE ARMY to send up.)
+  for (const reg of at.keys()) if (!atFront(g, reg)) holdArmy(g, reg, false);
   const list = [...at].filter(([reg]) => atFront(g, reg)).sort((a, b) => a[0] - b[0]).map(([reg, corps]) => ({ reg, corps, untouched: true }));
   const back: number[] = [];
   for (const a of readFront(g, g.human, list, sightOf(g, g.human)).armies) {
