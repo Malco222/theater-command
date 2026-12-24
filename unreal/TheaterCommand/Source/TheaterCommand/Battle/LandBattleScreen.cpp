@@ -499,6 +499,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		HoverBlock = -1;
 		TagBoxes.Reset();
 		Tags.Reset();
+		TagsAt = TagsFrom = -1.0;
 		MapFrame = LandFieldMap::Frame();
 	}
 
@@ -1982,7 +1983,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const bool bMeasure = Turn < MarkCount;
 		if (bTagRoom && Turn == MarkCount)
 		{
-			const double Since = TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
+			// (while his screen comes up its words come one after another, and each moves the names: they take their places
+			// at once then, and slide only from the first half second on)
+			TagsFrom = TagsFrom < 0.0 || S.Real < TagsFrom ? S.Real : TagsFrom;
+			const double Since = S.Real - TagsFrom < 0.5 ? 1.0 : TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
 			TagsAt = S.Real;
 			Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
 		}
@@ -2379,7 +2383,16 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- What a click would do, by the pointer. ----
-	if (!G.Would.empty() && G.PointerX >= 0.0)
+	// (not while a question stands in the middle of the screen, where a click gives no order; and on the plainer screen not
+	// for a pointer left lying: two seconds after it last moved the words go, but for an order armed and waiting for its place)
+	if (G.PointerX != PointerWasX || G.PointerY != PointerWasY || PointerMoved > S.Real)
+	{
+		PointerWasX = G.PointerX;
+		PointerWasY = G.PointerY;
+		PointerMoved = S.Real;
+	}
+	const bool bPointerRests = bClear && G.Armed.empty() && S.Real - PointerMoved > 2.0;
+	if (!G.Would.empty() && G.PointerX >= 0.0 && !bPointerRests && !AfterAsking(&S) && !(bClear && G.bAllBackAsk))
 	{
 		const FVector2D At = Local(G.PointerX, G.PointerY);
 		const FString Words = Wide(G.Would);
