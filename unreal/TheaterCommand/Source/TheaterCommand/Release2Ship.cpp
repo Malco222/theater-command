@@ -453,21 +453,16 @@ namespace
 		{ TEXT("wingbydate"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("wingbydaterule"), false, TEXT("pass 2 (air lanes): off until its Mac look"), false },
 	};
 
-	/** -TheaterR2Off holds the whole list back for this run; -TheaterR2Without=Key,Key the named features. */
-	bool HeldForRun(const TCHAR* Key)
+	/** Whether the comma list that a test run typed after Word ("-TheaterR2Without=") names this feature. */
+	bool NamedForRun(const TCHAR* Word, const TCHAR* Key)
 	{
-		const TCHAR* Line = FCommandLine::Get();
-		if (FParse::Param(Line, TEXT("TheaterR2Off")))
-		{
-			return true;
-		}
-		FString Without;
-		if (!FParse::Value(Line, TEXT("TheaterR2Without="), Without, false))
+		FString List;
+		if (!FParse::Value(FCommandLine::Get(), Word, List, false))
 		{
 			return false;
 		}
 		TArray<FString> Named;
-		Without.ParseIntoArray(Named, TEXT(","), true);
+		List.ParseIntoArray(Named, TEXT(","), true);
 		for (const FString& One : Named)
 		{
 			if (One.TrimStartAndEnd().Equals(Key, ESearchCase::IgnoreCase))
@@ -476,6 +471,23 @@ namespace
 			}
 		}
 		return false;
+	}
+
+	/** -TheaterR2Off holds the whole list back for this run; -TheaterR2Without=Key,Key the named features. */
+	bool HeldForRun(const TCHAR* Key)
+	{
+		return FParse::Param(FCommandLine::Get(), TEXT("TheaterR2Off")) || NamedForRun(TEXT("TheaterR2Without="), Key);
+	}
+
+	/**
+	 * -TheaterR2With=Key,Key: a feature that the list still holds off, on for this run beside everything that ships (a
+	 * picture of a look before he is asked about it). A trial word's own launch word cannot do that: a typed
+	 * -TheaterLandTrial= takes the place of the whole list of looks, so the run showed the one new look on a field with
+	 * none of the others. Not a grand campaign rule: a war keeps the switches it was opened with, and this is one run's.
+	 */
+	bool LentForRun(const Release2Ship::FFeature& Feature)
+	{
+		return Feature.Kind != EKind::CampaignRule && NamedForRun(TEXT("TheaterR2With="), Feature.Key);
 	}
 
 	/** Each word of a feature's launch words ("-TheaterLandEpic -TheaterLandWind"). */
@@ -600,9 +612,13 @@ bool Release2Ship::IsOn(int32 Index)
 		return false;
 	}
 	const FFeature& Feature = ShipList[Index];
-	if (!Feature.bShips || HeldForRun(Feature.Key))
+	if (HeldForRun(Feature.Key))
 	{
 		return false;
+	}
+	if (!Feature.bShips)
+	{
+		return LentForRun(Feature);
 	}
 	bool bOn = true;
 	if (GConfig && (Feature.Kind == EKind::Launch || Feature.Kind == EKind::TrialWord || Feature.Kind == EKind::Variable || Feature.Kind == EKind::Option))

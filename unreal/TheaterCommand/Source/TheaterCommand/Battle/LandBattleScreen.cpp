@@ -1335,8 +1335,14 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			const FString Words = FString::Printf(TEXT("%s %d m"), R.bHidden ? TEXT("HIDDEN: FIRES ON TANKS WITHIN") : TEXT("IN THE OPEN: FIRES ON TANKS WITHIN"), static_cast<int32>(R.Metres + 0.5));
 			const FSlateFontInfo Face = Typed(10.0f, true, 30);
-			const FVector2D At = Local(R.WordX, R.WordY);
+			FVector2D At = Local(R.WordX, R.WordY);
 			const double PlateW = WideOf(Words, Face) + 10.0;
+			if (R.bWordByIt)
+			{
+				// (under what the pointer says while he holds it, else under its own plate)
+				At = R.bHeld ? FVector2D(At.X + 16.0 + PlateW * 0.5, At.Y + 36.0) : FVector2D(At.X, At.Y + 18.0);
+				At.Y = FMath::Min(At.Y, Size.Y - 30.0);
+			}
 			const double PX = FMath::Clamp(At.X - PlateW * 0.5, 8.0, FMath::Max(8.0, Size.X - PlateW - 8.0));
 			Fill(PX, At.Y + 4.0, PlateW, 18.0, Plate, 2);
 			Write(Words, PX + 5.0, At.Y + 5.0, Face, BrightBrass, 3);

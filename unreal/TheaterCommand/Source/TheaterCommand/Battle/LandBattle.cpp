@@ -12,6 +12,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
+#include "Battle/LandCrewEye.h"
 #include "Battle/LandCrowd.h" // TK1
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
@@ -8853,6 +8854,42 @@ void ALandBattle::PlacedEye()
 		return;
 	}
 	FLandBattleState& S = *State;
+	// (one by a crew at work: found as its second comes, else put off half a second at a time, a minute at the most)
+	for (FPlacedEye& E : PlacedEyes)
+	{
+		if (E.By.IsEmpty() || E.bFound || E.For <= 0.0 || S.Battle < E.At)
+		{
+			continue;
+		}
+		LandCrewEye::Stand From;
+		From.Far = E.Far;
+		From.Up = E.Up;
+		From.Turn = E.Turn;
+		LandCrewEye::Post On;
+		LandPlay::Vec At, To;
+		const std::string What = TCHAR_TO_UTF8(*E.By);
+		if (LandCrewEye::Beside(S.EyeWorld, LandCrewEye::AtWork(S.Rec, What, S.Battle), From, On, At, To))
+		{
+			E.bFound = true;
+			E.At = S.Battle;
+			E.X = At.X;
+			E.Y = At.Y;
+			E.LookX = To.X;
+			E.LookY = To.Y;
+			E.LookUp = 0.6;
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the eye by a crew at work (%s): track %d at %.1f, %.1f, %d men by her, after %.1f s of waiting"), *E.By, On.Track, On.X, On.Y, On.Crew, E.Waited);
+		}
+		else if (E.Waited >= 60.0)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: nobody at work to look at (%s) for a minute: that eye is left out"), *E.By);
+			E.For = 0.0;
+		}
+		else
+		{
+			E.At = S.Battle + 0.5;
+			E.Waited += 0.5;
+		}
+	}
 	int32 Now = -1;
 	for (int32 K = 0; K < PlacedEyes.Num(); ++K)
 	{
@@ -8875,7 +8912,7 @@ void ALandBattle::PlacedEye()
 		double Next = -1.0;
 		for (const FPlacedEye& Later : PlacedEyes)
 		{
-			if (Later.At > S.Battle && (Next < 0.0 || Later.At < Next))
+			if (Later.For > 0.0 && Later.At > S.Battle && (Next < 0.0 || Later.At < Next))
 			{
 				Next = Later.At;
 			}

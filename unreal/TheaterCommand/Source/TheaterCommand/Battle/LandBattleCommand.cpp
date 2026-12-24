@@ -650,6 +650,16 @@ void ALandBattle::ShowGeneral()
 					Into.push_back(std::move(Run));
 				}
 			}
+			// (the ring's front out of sight: its word by the battery. The Mac's pictures of 24 December: a gold arc across
+			// a corner, and no word anywhere)
+			Ring.bHeld = bHeld;
+			FVector2D Here(0.0, 0.0);
+			if (!Ring.bWord && Ring.bChosen && PixelOf(AtX, AtY, 0.5, Here) && OnView(Here, 0.0))
+			{
+				Ring.bWord = Ring.bWordByIt = true;
+				Ring.WordX = Here.X;
+				Ring.WordY = Here.Y;
+			}
 			G.GunRings.push_back(std::move(Ring));
 		}
 	}
