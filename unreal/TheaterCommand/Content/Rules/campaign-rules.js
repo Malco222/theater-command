@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fbc5f343a 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 91c04525f 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -38977,6 +38977,7 @@
       ground: "It has lost more ground to you than it has taken from you",
       groundOld: "It has lost more ground to you since this campaign began than it has taken from you",
       count: "{n} of {months} months",
+      countLate: "All three hold now. The count is taken as each month turns, before the armies move, and last time they did not all hold.",
       willSign: "{Name} will sign if you ask.",
       wontTalk: "{Name} will not talk yet.",
       offered: "{Name} has offered you peace. The offer stands while all three hold.",
@@ -39749,15 +39750,16 @@
     const rows = [{ text: S4.sea, met: read3.sea, now: off2.sea }, { text: S4.land, met: read3.land, now: off2.land }, { text: parleyOld(g2, me.id, y) ? S4.groundOld : S4.ground, met: read3.ground, now: off2.ground }];
     const months6 = fill3(S4.count, { n, months: PARLEY.months });
     const label = fill3(S4.label, { Name: Name2, months: PARLEY.months });
+    const late = !n && read3.all ? S4.countLate : "";
     const then = fill3(signs ? S4.willSign : S4.wontTalk, { Name: Name2 });
     const lines2 = [
       `${label}:`,
       ...rows.map((r) => `${r.text}: ${r.met ? S4.met : S4.notMet}.${r.now ? ` ${r.now}` : ""}`),
-      `${cap(months6)}.`,
+      `${cap(months6)}.${late ? ` ${late}` : ""}`,
       offer ? fill3(S4.offered, { Name: Name2 }) : then,
       ...signs || offer ? terms2 : []
     ];
-    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: PARLEY.months, months: months6, then, signs, offer, terms: terms2, lines: lines2 };
+    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: PARLEY.months, months: months6, late, then, signs, offer, terms: terms2, lines: lines2 };
   }
   function parleyHas(g2) {
     const me = player(g2);
@@ -147870,7 +147872,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       const open3 = c.signs || c.offer;
       const goal = open3 ? peaceCostsGoal(s, c.nat) : "";
       const costs = goal ? parleyWords(P2.goalCost, { goal, name: c.name }) : "";
-      const lines2 = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P2.met : P2.notMet}.${r.now ? ` ${r.now}` : ""}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.`, c.offer ? parleyWords(P2.offered, { Name: c.name }) : c.then, ...open3 ? c.terms : [], ...costs ? [costs] : []];
+      const lines2 = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P2.met : P2.notMet}.${r.now ? ` ${r.now}` : ""}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ""}`, c.offer ? parleyWords(P2.offered, { Name: c.name }) : c.then, ...open3 ? c.terms : [], ...costs ? [costs] : []];
       const tones = ["muted", ...c.rows.map((r) => r.met ? "green" : "muted"), "", open3 ? "amber" : "", ...open3 ? c.terms.map(() => "muted") : [], ...costs ? ["amber"] : []];
       const button = c.offer ? { label: P2.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${parleyWords(P2.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ""}`, danger: true } : { label: P2.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${parleyWords(c.signs ? P2.askTipYes : P2.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ""}`, ...c.signs ? { danger: true } : {} };
       return { nat: c.nat, title: c.name, lines: lines2, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
