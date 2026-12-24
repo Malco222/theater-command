@@ -32,7 +32,6 @@ namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Batt
 namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
-namespace AirWreck { struct Mesh; } // (Battle/AirWreck.h: the row flyRealWreck)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -740,6 +739,25 @@ private:
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
+	/** Those still without, by key, asked anew each frame: her group, over how many coats, how far from the eye she is, and
+	 * whether she is yet to come near (HullAhead); and a painted aircraft's shape, whose own is her number (SkinNumber), empty
+	 * for a new B-17. HullOwnBegin begins the first of them (AirNearest::Before). */
+	struct FHullWant
+	{
+		int32 Group = -1;
+		int32 Under = 0;
+		double Away = 0.0;
+		bool bAhead = false;
+		FString Painted = FString();
+	};
+	TMap<int32, FHullWant> HullOwnWants;
+	/** How many were laid before their bombers came near, and whether the log has said that every one of the raid's is. */
+	int32 HullOwnsAhead = 0;
+	bool bHullOwnsSaid = false;
+	/** Whose sheets each painted aircraft with a number of her own among HullOwns wears (item 138), by her key, and how many of
+	 * those were laid before they came near. */
+	TMap<int32, TSharedPtr<FSkinSet>> SkinOwns;
+	int32 SkinOwnsAhead = 0;
 	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
 	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
@@ -782,15 +800,27 @@ private:
 		int32 Mask = 0, Kind = 0, Variant = 0;
 		double Share = 0.2;
 		bool bNear = false, bShadow = false;
+		/** (what is left of her, not what fell) */
+		bool bRest = false;
 		FQuat Stood = FQuat::Identity;
 		FTransform From;
 		FVector Born = FVector::ZeroVector, Heart = FVector::ZeroVector, Off = FVector::ZeroVector;
 		uint64 Drawn = 0;
+		/** (one of a painted aircraft drawn close to) Her pack, what is laid on it, the level it is cut from, and her inks as
+		 * worn as she was (AirWreck::Ink's order); all empty for one in plain paint. */
+		TSharedPtr<const AirHull::FPack, ESPMode::ThreadSafe> Pack;
+		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Laid;
+		int32 Level = 0;
+		TArray<TWeakObjectPtr<UMaterialInterface>> Inks;
+		/** (a part of one that has her number on it) Her own number as laid, and whose it is: a cut of its own. */
+		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Own;
+		int32 Of = -1;
 	};
 	struct FWreckCut;
+	struct FWreckWhole;
 	TMap<int32, FWreckPiece> WreckPieces;
 	TMap<FString, TSharedPtr<FWreckCut, ESPMode::ThreadSafe>> WreckCuts;
-	TMap<FString, TSharedPtr<AirWreck::Mesh, ESPMode::ThreadSafe>> WreckFrom;
+	TMap<FString, TSharedPtr<FWreckWhole, ESPMode::ThreadSafe>> WreckFrom;
 	uint64 WreckFrame = 0;
 	double WreckMs = 0.0;
 	int32 WreckSaid = 0;
@@ -843,6 +873,9 @@ private:
 	TArray<FColor> LandNear;
 	/** A bomb's crater on the near picture where it fell on land (AirLand's Scar), sent with its smaller copies. */
 	void ScarLand(double X, double Y, double Kilograms);
+	/** What a bomb on land strikes there, for the effects kit's burst: "town", "woods", "water" (a river) or "earth", by the
+	 * painted country's own painter; earth where there is none (AirLand::BurstsOn; AIR-SCENE.md item 140). */
+	FString BombGround(double X, double Y) const;
 	/** An airscrew turning: a see-through disc, its blades a blur (M_Highlight, unlit, by each point's alpha). */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> DiscInk;
@@ -1116,7 +1149,7 @@ private:
 	 * both rides fell on a Mustang and the German fighters were small in every frame). bChase: one in the chase view,
 	 * taken as he would take it (his first fighter squadron ridden, then one step along it), its plate in the picture.
 	 * bGuns: "the guns fire back", timed from the first attack run on a ship (GunsRealT). */
-	struct FShot { FString Name; double At; bool bClose; bool bShips; bool bTaken; bool bOther = false; bool bChase = false; bool bGuns = false; bool bMarks = false; bool bScrew = false; bool bChutes = false; bool bAce = false; };
+	struct FShot { FString Name; double At; bool bClose; bool bShips; bool bTaken; bool bOther = false; bool bChase = false; bool bGuns = false; bool bMarks = false; bool bScrew = false; bool bChutes = false; bool bAce = false; bool bDies = false; };
 	TArray<FShot> Shots;
 	double MetRealT = -1.0, ShipRealT = -1.0;
 	int32 ShotsTaken = 0;
@@ -1135,6 +1168,16 @@ private:
 	 * -1 its left), the bomber's eye on that side. */
 	int32 ScrewEyeKey = INDEX_NONE;
 	double ScrewEyeHand = 1.0;
+	/** The picture of an engine dying (Brian, 23 December 2026: "i want it to feel like a movie and realistic with
+	 * engines being show out an bombers being slowed"; AIR-SCENE.md item 122, Battle/AirDiesShot.h): the real time the
+	 * eye went to the bomber found (FAirBattleState::DiesOf; -1 none yet); her key and the side of her dead engine
+	 * while the ride's eye is hers; whether her picture is taken this tick; and the real seconds no other picture may
+	 * be due in for the eye to go to her. */
+	double DiesRealT = -1.0;
+	int32 DiesEyeKey = INDEX_NONE;
+	double DiesEyeHand = 1.0;
+	bool bDiesTake = false;
+	static constexpr double DiesClear = 8.0;
 	/** The ace's close picture's ride (the art director, 18:31Z 22 November: "one close frame and one chase-view frame"):
 	 * the eye 8 m off his marks, square to them; INDEX_NONE for the chase picture, the fighter's own eye behind him. */
 	int32 AceEyeKey = INDEX_NONE;
@@ -1420,11 +1463,15 @@ private:
 	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
 	bool HullTriangle(const AirShow::PlaneOut& P) const;
 	void HullTick();
+	/** Begins laying what the first of HullOwnWants wears of her own, a couple at a time (AirParts::HullOwnAtOnce). */
+	void HullOwnBegin();
+	/** Asks for what a bomber still far off wears of her own, once the opening's work is done: a cut to her finds it laid. */
+	void HullAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	/** One of her meshes hung on To in her own tone of paint, her file's origin at its place there. */
 	UStaticMeshComponent* HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow);
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
-	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
 	/** Paint laid and made a mesh, hung over her (null while it is not made). */
 	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle);
 	/** A mesh of hers in the inks of the bomber of that key: as dirty as she is. */
@@ -1453,7 +1500,8 @@ private:
 	bool WreckHolds(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away) const;
 	bool WreckRest(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
 	void WreckTick();
-	FWreckCut* WreckCutOf(const FString& Shape, int32 Mask, double Share, int32 Kind, int32 Variant);
+	FWreckCut* WreckCutOf(const FWreckPiece& Piece);
+	void WreckPaint(FWreckPiece& Piece, const FPlaneMade& Made, int32 Key, double Away) const;
 	UProceduralMeshComponent* WreckMeshOf(FWreckPiece& Piece, USceneComponent* On, bool bShadow);
 	FString WreckShapeOf(const FPlaneMade& Made, double Away) const;
 	void HullShow(FPlaneMade& Made, bool bShow);
@@ -1478,13 +1526,27 @@ private:
 	void SkinPaint(const FString& Shape);
 	void SkinTick();
 	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
-	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
+	/** (item 138) Her own number begun on the pool's threads, as Want asks; asked for ahead of need, as HullAhead does; and the
+	 * inks and the body its mesh is made with (false: hers are not made yet). */
+	void SkinNumber(int32 Key, const FHullWant& Want);
+	void SkinAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
+	/** Her own number as laid (null: not yet, or one laid for another type she flew as before the scene named hers). */
+	TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> SkinOwnOf(const FPlaneMade& Made, int32 Key) const;
+	bool SkinOwnInks(int32 Key, TArray<UMaterialInterface*>& Inks, const UStaticMesh*& Body);
 	void SkinDirty(UStaticMeshComponent* Part, const FSkinSet& Set, int32 Key) const;
 	/** The panes she is drawn with now, clear or painted, three corners a pane in her mesh's own frame (none on a far shape). */
 	TArray<FVector> PanesOf(const FPlaneMade& Made, UProceduralMeshComponent* Mesh) const;
 	/** Her own meshes' skin (Made.bHull) within Reach metres of a place on it, three corners a triangle, in the same frame. */
 	void HullAround(const FPlaneMade& Made, const FVector& At, double Reach, TArray<FVector>& Into) const;
-	bool B17FineNearRoom(const FPlaneMade& Made);
+	bool B17FineNearRoom(const FPlaneMade& Made, int32 Key);
+	/** Whether she draws meshes every one of her type draws (the new B-17's, a painted type's of the finer eight), so that
+	 * being near costs her draws alone; and the keys of those of them drawn close to this frame, in order, the nearest of
+	 * each lot (AirNearest::Take, before the frame's aircraft are drawn). */
+	bool NearShared(const FPlaneMade& Made) const;
+	void NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const FVector& EyeAt);
+	std::vector<int> NearKeys;
+	bool bNearRoomSaid = false;
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine", AIR-SCENE.md item 100), read once

@@ -308,6 +308,9 @@ namespace LandScape
 		 * terraces, a beach's fall to the water. Keep what the rules lay within a metre or so inside the field (the fight
 		 * reads its own heights). */
 		virtual double Relief(double /*X*/, double /*Y*/, double Z) const { return Z; }
+		/** How much of the field's gentle rises and dips (LandField's Rise, on trial "rollingground") the region's land takes:
+		 * 1 as farmland does, 0 where it lies level (a city's streets, flooded paddies). */
+		virtual double Rises() const { return 1.0; }
 		/** The land beyond the field (kilometres out under the haze), about MeanZ. */
 		virtual double Rolling(double X, double Y, double MeanZ) const;
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
@@ -476,7 +479,7 @@ namespace LandScape
 	/** Whether the rules laid a town or a city here big enough to fight in its streets: any suburb, industry or park
 	 * cell, or enough built cells (the city look's test; release 2, on trial "city"). */
 	bool IsCityField(const LandField::Field& F);
-	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t Seed, bool bGrassTrial = false);
+	std::unique_ptr<Snow> MakeSnowCover(double Cover, Look L, uint64_t Seed, bool bGrassTrial = false, bool bGritty = false);
 
 	/** A small mesh writer for regions' own meshes (clutter, plain kit): points with normals and colours. */
 	struct Writer

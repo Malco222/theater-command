@@ -164,6 +164,21 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
   return true;
 }
 
+/**
+ * The governments that sit away from their own capital, for a map: the capital each left and the town it sits in now.
+ * A map that marks capitals from its own file of provinces moves the mark by this (the Mac's pictures of 24 December
+ * 2026: Holland fought on from Batavia and Batavia wore no capital's mark). Empty with nobody in exile.
+ */
+export function seatsMoved(g: Game): { nat: string; from: number; to: number }[] {
+  const out: { nat: string; from: number; to: number }[] = [];
+  for (const nat of Object.keys(g.nations)) {
+    const from = g.flags[`exhome:${nat}`], n = g.nations[nat];
+    if (from === undefined || !inExile(g, nat) || !n?.alive || !g.regions[from] || !g.regions[n.capital] || n.capital === from) continue;
+    out.push({ nat, from, to: n.capital });
+  }
+  return out;
+}
+
 /** As its month opens: the old capital is in its own side's hands again, and the government goes home. */
 export function homeComing(g: Game, nat: string): boolean {
   if (!inExile(g, nat)) return false;

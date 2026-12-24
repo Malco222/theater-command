@@ -550,6 +550,17 @@ function lastScheduled(nat: string): number {
   return t;
 }
 
+/**
+ * The divisions the dated arrivals of the pre-war mobilisation still bring a nation, after this month and up to the
+ * month `by`, fortress troops left out: they come with no order of anyone's. (A row marked for the open campaign alone
+ * counts only there, as when it forms.)
+ */
+export function scheduledDivisions(g: Game, nat: string, by: number): number {
+  let s = 0;
+  for (const row of (setup as any).reinforcements as any[]) if (row[1] === nat && row[0] > g.turn && row[0] <= by && row[3] !== 'fort' && !(row[6]?.open && g.flags.open !== 1)) s += Number(row[4]) || 0;
+  return s;
+}
+
 /** A computer-run nation starts ordering new formations once it is at war and its mobilisation has run its course. */
 export function canBuildYet(g: Game, nat: string): boolean {
   return g.nations[nat].atWar.length > 0 && g.turn > lastScheduled(nat);

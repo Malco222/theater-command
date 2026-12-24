@@ -643,11 +643,12 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 
 	// ---- The chief of staff's whisper (release 2, -TheaterStaffWhisper; StaffWhisper.h): one quiet line about the unit
 	// in his hand, low on the left above his cards, CHIEF OF STAFF in brass before it and QUIET after it; in for a
-	// quarter second, out over its last half. The desk holds it under a staff note, a question or the after card. ----
-	if (bGeneral && !S.General.bAllBackAsk && !S.bCard && S.WhisperDesk.Showing() && S.WhisperDesk.Now().bShown)
+	// quarter second, out over its last half. The desk holds it under a question or the after card, and takes it away for
+	// a staff note. ----
+	if (bGeneral && !S.General.bAllBackAsk && !S.bCard && S.WhisperDesk.Showing() && S.WhisperDesk.Now().bShown && !S.WhisperDesk.Now().bHeld)
 	{
 		const StaffWhisper::Up& Whisper = S.WhisperDesk.Now();
-		const float Fade = static_cast<float>(FMath::Clamp(FMath::Min(Whisper.Age / 0.25, (StaffWhisper::Desk::Stays - Whisper.Age) / 0.5), 0.0, 1.0));
+		const float Fade = static_cast<float>(FMath::Clamp(FMath::Min(Whisper.Age / 0.25, (StaffWhisper::Desk::Stays - Whisper.Age) / StaffWhisper::Desk::Fades), 0.0, 1.0));
 		// (its words at the staff note's own body size, Serif Regular 15 on 22: one staff speaking in one hand)
 		const FSlateFontInfo TagFace = Typed(9.0f, true, 120), SaidFace = Serif(TEXT("Regular"), 15.0f), QuietFace = Typed(9.0f, true, 60);
 		const FString Head = Wide(S.WhisperDesk.TheWords().Label.empty() ? std::string("CHIEF OF STAFF") : S.WhisperDesk.TheWords().Label);
@@ -2399,14 +2400,19 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 	// The words, measured: 340 wide, 18 above, 16 at the sides, 12 below (the art director's section 1).
 	const double NW = FMath::Min(340.0, FMath::Max(240.0, Size.X - 48.0)), Pad = 16.0, Inner = NW - Pad * 2.0;
 	const FSlateFontInfo HeadFace = Typed(11.0f, true, 140), CountFace = Typed(11.0f), HeadingFace = Serif(TEXT("Bold"), 18.0f),
-		TextFace = Serif(TEXT("Regular"), 15.0f), DeedFace = Typed(13.0f), QuietFace = Typed(9.0f, true, 60);
+		TextFace = Serif(TEXT("Regular"), 15.0f), DeedFace = Typed(11.0f), QuietFace = Typed(9.0f, true, 60);
 	const FString Label = Wide(S.FieldDesk.TheWords().Label.empty() ? std::string("STAFF NOTE") : S.FieldDesk.TheWords().Label);
 	const FString Count = bClosing ? FString() : FString::Printf(TEXT("%d OF %d"), NoteUp.Number, NoteUp.Of);
 	const FString Quiet = bClosing || NoteUp.bStamped ? FString(TEXT("CLOSE")) : FString(TEXT("LATER"));
 	const TArray<FString> Heading = Wrap(Wide(N->Heading), HeadingFace, Inner);
 	const TArray<FString> Text = Wrap(Wide(N->Text), TextFace, Inner);
 	const bool bDeed = !bClosing && !N->Deed.empty();
-	const double HeadH = 18.0, DeedH = bDeed ? 1.0 + 10.0 + 22.0 : 0.0, FootH = bClosing ? 0.0 : 20.0; // (the closing note: no foot)
+	// (the deed folds like the sentences above it: on one line it ran off the paper's right edge on the Mac, 24 December
+	// 2026. The foot is as high as the DONE stamp needs, which lands there in NOTES OFF's place, never on the deed's words;
+	// the note is as high before the stamp as after it, so nothing moves when it lands.)
+	constexpr double DeedIn = 28.0, DeedLineH = 18.0, StampH = 30.0;
+	const TArray<FString> Deed = bDeed ? Wrap(Wide(N->Deed), DeedFace, Inner - DeedIn) : TArray<FString>();
+	const double HeadH = 18.0, DeedH = bDeed ? 1.0 + 10.0 + DeedLineH * Deed.Num() + 4.0 : 0.0, FootH = bClosing ? 0.0 : 26.0; // (the closing note: no foot)
 	const double NH = 18.0 + HeadH + 10.0 + 24.0 * Heading.Num() + 6.0 + 22.0 * Text.Num() + 10.0 + DeedH + FootH + 12.0;
 
 	// What it points at (the brass corners), as drawn this frame: a button, one of his units' tags, the tug of war.
@@ -2538,19 +2544,27 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 		{
 			Fill(BoxX + 4.0, BoxY + 4.0, 10.0, 10.0, LeafInk, 13);
 		}
-		Write(Wide(N->Deed), BoxX + 28.0, Y + 1.0, DeedFace, DeskInk, 12);
-		Y += 22.0;
+		for (const FString& Line : Deed)
+		{
+			Write(Line, BoxX + DeedIn, Y + 2.0, DeedFace, DeskInk, 12);
+			Y += DeedLineH;
+		}
+		Y += 4.0;
 		if (NoteUp.bStamped)
 		{
-			const FSlateFontInfo StampFace = Serif(TEXT("Bold"), 22.0f);
+			constexpr float StampPt = 18.0f;
+			const FSlateFontInfo StampFace = Serif(TEXT("Bold"), StampPt);
 			const FString Done = TEXT("DONE");
-			const double SW = WideOf(Done, StampFace) + 20.0, SH = 36.0;
+			const double SW = WideOf(Done, StampFace) + 20.0, SH = StampH;
 			// (lands with a little thump: a touch larger for its first fifth of a second)
 			const double Grow = FMath::Clamp(1.0 - NoteUp.StampAge / 0.22, 0.0, 1.0) * 6.0;
-			const double SX = NX + NW - Pad - SW - Grow * 0.5, SY = Y - 30.0 - Grow * 0.5;
+			const double SX = NX + NW - Pad - SW - Grow * 0.5, SY = Y + 2.0 - Grow * 0.5;
 			Fill(SX, SY, SW + Grow, SH + Grow, LeafInk, 14);
 			Fill(SX + 3.0, SY + 3.0, SW + Grow - 6.0, SH + Grow - 6.0, Cream, 15);
-			Write(Done, SX + 10.0 + Grow * 0.5, SY + 3.0 + Grow * 0.5, StampFace, LeafInk, 16);
+			// (its capitals in the middle of its frame: PT Serif Bold's baseline is 1.039 of its size below a line's top and
+			// its capitals 0.7 high, a point being a pixel and a third; hung from the top they stood on the frame's foot)
+			const double StampPx = StampPt * 4.0 / 3.0;
+			Write(Done, SX + 10.0 + Grow * 0.5, SY + (SH + Grow) * 0.5 - (1.039 - 0.35) * StampPx, StampFace, LeafInk, 16);
 		}
 	}
 	// The foot: NOTES OFF, quiet, at the right (no more notes in any battle; the Guide or FIRST COMMAND brings them back);

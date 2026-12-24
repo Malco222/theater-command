@@ -2427,6 +2427,76 @@ int main(int Argc, char** Argv)
 			Check(Fair > 0.55 && Fair < 0.7 && Dull == 1.0, "a far man's sun shadow is about 0.6 as bright as the open ground, and there is none under a closed sky",
 				Fmt("fair %.2f, ", Fair) + Fmt("overcast %.2f", Dull));
 		}
+		// (the general's view with that row, LandShade::FromAbove: a ring round her that cannot blacken her. The Mac drew the
+		// big shade it replaces over the hulls too, 24 December. So it is held to three things: laid without a fold, light
+		// at both its edges and darkest at her outline; nothing of it further in under her than the corners' radius; and
+		// were all of it drawn over her, she keeps most of her light, where the big shade left her a tenth.)
+		{
+			const auto Linear = [](double Share) { return std::pow(Share, 2.2); };
+			const Kind Above[] = { { "tank", LandShade::Tank(-3.2, -1.85, 3.2, 1.85) }, { "lorry", LandShade::Lorry(-2.9, -1.05, 2.9, 1.05) },
+				{ "car", LandShade::Car(-1.7, -0.8, 1.7, 0.8) } };
+			for (const Kind& K : Above)
+			{
+				const LandShade::Shape Ringed = LandShade::FromAbove(K.S, false), Big = LandShade::Softer(K.S);
+				LandShade::Mesh M;
+				LandShade::Make(Ringed, M);
+				const LandShade::Fitted Fi = LandShade::Fit(Ringed), FiBig = LandShade::Fit(Big);
+				const size_t Ring = M.Count() / 9;
+				double Area = 0.0, Folded = 0.0;
+				for (size_t Tri = 0; Tri + 2 < M.Triangles.size(); Tri += 3)
+				{
+					const float* A = &M.Points[M.Triangles[Tri] * 3];
+					const float* B = &M.Points[M.Triangles[Tri + 1] * 3];
+					const float* C = &M.Points[M.Triangles[Tri + 2] * 3];
+					const double Twice = (static_cast<double>(B[0]) - A[0]) * (static_cast<double>(C[1]) - A[1]) - (static_cast<double>(B[1]) - A[1]) * (static_cast<double>(C[0]) - A[0]);
+					Area += 0.5 * Twice;
+					if (Twice < -1e-6) Folded += -0.5 * Twice;
+				}
+				const auto Round = [&M, Ring](size_t From) {
+					double Sum = 0.0;
+					for (size_t I = 0; I < Ring; ++I)
+					{
+						const float* A = &M.Points[(From + I) * 3];
+						const float* B = &M.Points[(From + (I + 1) % Ring) * 3];
+						Sum += 0.5 * (static_cast<double>(A[0]) * B[1] - static_cast<double>(B[0]) * A[1]);
+					}
+					return Sum;
+				};
+				const double Between = Round(8 * Ring) - Round(0);
+				double Furthest = 0.0, EdgesLight = 1.0, AtOutline = 0.0, Darkest = 1.0;
+				for (size_t I = 0; I < M.Count(); ++I)
+				{
+					Furthest = std::max(Furthest, -LandShade::Outside(Fi, M.Points[I * 3], M.Points[I * 3 + 1]));
+					Darkest = std::min(Darkest, static_cast<double>(M.Light[I]));
+				}
+				for (size_t I = 0; I < Ring; ++I)
+				{
+					EdgesLight = std::min(EdgesLight, static_cast<double>(std::min(M.Light[I], M.Light[8 * Ring + I])));
+					AtOutline = std::max(AtOutline, static_cast<double>(M.Light[3 * Ring + I]));
+				}
+				// (her light were the shade drawn over all of her: the ring at her own size, and the big one at 1.4)
+				double Ours = 0.0, Theirs = 0.0, Spots = 0.0;
+				for (double X = K.S.LoX + 0.05; X < K.S.HiX; X += 0.1)
+					for (double Y = K.S.LoY + 0.05; Y < K.S.HiY; Y += 0.1)
+					{
+						const double D = LandShade::Outside(Fi, X, Y);
+						Ours += D < -Fi.Deep ? 1.0 : Linear(LandShade::LightAt(Ringed, Fi.Deep, D, Ringed.Feather));
+						Theirs += Linear(LandShade::LightAt(Big, FiBig.Deep, LandShade::Outside(FiBig, X / 1.4, Y / 1.4), Big.Feather));
+						Spots += 1.0;
+					}
+				Ours /= Spots;
+				Theirs /= Spots;
+				Check(Ring * 9 == M.Count() && Folded < 1e-9 && std::fabs(Area - Between) < 1e-4 * Between && EdgesLight > 0.999 && std::fabs(AtOutline - Ringed.Edge) < 0.01 && Darkest > Ringed.Edge - 0.01,
+					(std::string("from above the ") + K.Name + "'s shade is a ring laid without a fold, darkest at her outline and nothing at both edges").c_str(),
+					Fmt("outline %.2f, ", AtOutline) + Fmt("darkest %.2f, ", Darkest) + Fmt("edges %.2f", EdgesLight));
+				Check(Furthest <= Fi.R + 0.01 && Furthest <= 0.61 && Ours >= 0.65 && Ours >= 2.5 * Theirs,
+					(std::string("from above the ") + K.Name + "'s ring cannot blacken her, even drawn over her").c_str(),
+					Fmt("it ends %.2f m in under her; ", Furthest) + Fmt("she keeps %.2f of her light, ", Ours) + Fmt("the big shade left %.2f", Theirs));
+			}
+			const LandShade::Shape Gun = LandShade::FromAbove(LandShade::Gun(-3.5, -0.9, 1.2, 0.9), true);
+			Check(!Gun.bRing && Gun.Belly >= 0.8 && Gun.Edge >= Gun.Belly && Gun.Edge < 1.0, "from above a gun's shade is whole, for the ground shows through her, and faint",
+				Fmt("%.2f under her, ", Gun.Belly) + Fmt("%.2f at her outline", Gun.Edge));
+		}
 		// (a car's whole shade no longer than 1.2 of her, and on full snow no share darker than L 100 on snow at L 158:
 		// the art director's Mac pass 1, B4)
 		const LandShade::Shape Car = LandShade::Car(-1.7, -0.8, 1.7, 0.8);
@@ -2442,6 +2512,71 @@ int main(int Argc, char** Argv)
 	}
 
 	Check(Build < 2.0, "built in under two seconds", Fmt("%.2f s", Build));
+	// The gentle rises and dips (on trial, "rollingground"): the same ground laid without them beside it. The same
+	// triangles; level at the water, the bridges and among the houses; more rise and fall in open country, but no hills;
+	// and what a man or a tank stands on is the ground drawn. (A city and rice country lie level: the same ground.)
+	if (F.Tried("rollingground"))
+	{
+		LandField::Field Plain = F;
+		std::string Words;
+		for (size_t P = 0; P <= F.Trial.size();)
+		{
+			const size_t E = std::min(F.Trial.find(',', P), F.Trial.size());
+			const std::string Word = F.Trial.substr(P, E - P);
+			if (Word != "rollingground") Words += (Words.empty() ? "" : ",") + Word;
+			P = E + 1;
+		}
+		Plain.Trial = Words;
+		const LandField::Ground Old(Plain);
+		size_t Tris = 0, OldTris = 0;
+		for (const LandField::Tile& Tl : G.Tiles()) Tris += Tl.Near.Tris() + Tl.Far.Tris();
+		for (const LandField::Tile& Tl : Old.Tiles()) OldTris += Tl.Near.Tris() + Tl.Far.Tris();
+		double Wet = 0.0, Housed = 0.0, Off = 0.0;
+		std::vector<double> Range, Was, Slope;
+		auto Rise = [&](double X, double Y) { return G.HeightAt(X, Y) - Old.HeightAt(X, Y); };
+		for (int J = 0; J < F.Rows; ++J)
+			for (int I = 0; I < F.Cols; ++I)
+			{
+				const std::string& W = F.Grounds[static_cast<size_t>(F.Ground[static_cast<size_t>(J) * F.Cols + I])];
+				const double X = (I + 0.5) * F.Cell, Y = (J + 0.5) * F.Cell;
+				if (W == "water" || W == "blown" || W == "bridge") Wet = std::max({ Wet, std::fabs(Rise(X, Y)), std::fabs(Rise(X + 0.45 * F.Cell, Y)), std::fabs(Rise(X, Y - 0.45 * F.Cell)) });
+				else if (W == "buildings" || W == "suburb" || W == "industry") Housed = std::max(Housed, std::fabs(Rise(X, Y)));
+			}
+		for (double Y = 60.0; Y < F.Depth() - 60.0; Y += 71.0)
+			for (double X = 60.0; X < F.Width() - 60.0; X += 71.0)
+			{
+				double Lo = 1e9, Hi = -1e9, OldLo = 1e9, OldHi = -1e9;
+				int Got = 0;
+				for (double B = -50.0; B <= 50.0; B += 10.0)
+					for (double A = -50.0; A <= 50.0; A += 10.0)
+					{
+						LandField::Drawn W;
+						const double Z = G.HeightAt(X + A, Y + B, &W);
+						if (A * A + B * B > 2500.0 || (W != LandField::Drawn::Pasture && W != LandField::Drawn::Crop)) continue;
+						const double Z0 = Old.HeightAt(X + A, Y + B);
+						Lo = std::min(Lo, Z);
+						Hi = std::max(Hi, Z);
+						OldLo = std::min(OldLo, Z0);
+						OldHi = std::max(OldHi, Z0);
+						++Got;
+					}
+				if (Got > 50) { Range.push_back(Hi - Lo); Was.push_back(OldHi - OldLo); }
+				Slope.push_back(std::hypot(Rise(X + 4.0, Y) - Rise(X - 4.0, Y), Rise(X, Y + 4.0) - Rise(X, Y - 4.0)) / 8.0);
+				Off = std::max(Off, std::fabs((G.DrawnZ(X, Y) - G.HeightAt(X, Y)) - (Old.DrawnZ(X, Y) - Old.HeightAt(X, Y))));
+			}
+		std::sort(Range.begin(), Range.end());
+		std::sort(Was.begin(), Was.end());
+		std::sort(Slope.begin(), Slope.end());
+		const double Mid = Range.empty() ? 0.0 : Range[Range.size() / 2], WasMid = Was.empty() ? 0.0 : Was[Was.size() / 2];
+		const std::string Lies = G.LookWord();
+		const bool bLevel = Lies == "city" || Lies == "rice";
+		std::printf("  gentle rises: open ground rises and falls %.2f m within 100 m, %.2f without; they lie %.1f%% steep at the middle, %.1f%% at the steepest of %zu places\n", Mid, WasMid, 100.0 * Slope[Slope.size() / 2], 100.0 * Slope.back(), Slope.size());
+		Check(Tris == OldTris, "the rises cost not one triangle", Fmt("%.0f, %.0f without", static_cast<double>(Tris), static_cast<double>(OldTris)));
+		Check(Wet < 0.001 && Housed <= 0.45, "water and bridges lie as level as ever, the ground among houses nearly", Fmt("off by %.3f m at the water, %.2f m by a house", Wet, Housed));
+		Check(Range.empty() || (bLevel ? Mid == WasMid : Mid > WasMid + 0.2 && Mid < WasMid + 2.2), bLevel ? "a city's and a paddy's ground lies as before" : "little bits of elevation, no hills", Fmt("%.2f m within 100 m, %.2f without", Mid, WasMid));
+		Check(Slope.back() < 0.25, "no rise steeper than a tank takes without a thought", Fmt("%.1f%%", 100.0 * Slope.back()));
+		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst", Off));
+	}
 	Check(T.NearTris + T.BuiltTris < 1500000, "near level (ground, lanes, banks) and buildings under 1.5 million triangles", Fmt("%.0f + %.0f", static_cast<double>(T.NearTris), static_cast<double>(T.BuiltTris)));
 	if (bSteppe)
 	{

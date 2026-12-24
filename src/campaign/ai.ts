@@ -23,6 +23,7 @@ import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { harbourShut } from './neutralports';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { ordersIssued } from './captured';
@@ -1528,6 +1529,15 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
     let have = own(r).filter((u) => massed.has(u.id)).length;
     if (have >= count) continue;
     for (const u of standing(g, nat, r)) if (have < count && !massed.has(u.id) && watchman(ph, name, u) && !commandAtHome(g, nat, r, u) && (!KIND[u.kind].mobile || have < 2)) { massed.add(u.id); have++; }
+    // (Release 2, coastheld.ts `lend`: the corps of a harbour at home that the watch has stood down for a harbour it
+    // has taken goes there itself by rail, before any corps is taken from elsewhere.)
+    if (have < count && ph.lent?.length && ph.watch?.includes(name) && r.owner !== nat) {
+      const man = g.corps
+        .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === 'inf' && c.divs >= 2 && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && ph.lent!.includes(g.regions[c.reg].name))
+        .sort((x, y) => x.id - y.id)
+        .find((c) => fits(g, r, nat, [c], { rows: placed(g, r, nat).length }) && railCorps(g, c, r));
+      if (man) { massed.add(man.id); have++; }
+    }
     const d = hops(g, r.id, (x) => allied(g, nat, ctl(g, x)));
     const first = door?.name === name;
     const pool = g.corps
@@ -1960,7 +1970,7 @@ function landings(g: Game, nat: string, ph: PlanPhase, within?: Set<number>): vo
     const from = g.regions[c.reg];
     // Only a corps still waiting in port: one already overseas has made its landing.
     // (The main plan may name harbours the nation holds without owning them: its quays, where the plan has any.)
-    const waiting = from.port && (within ? within.has(from.id) && allied(g, nat, from.ctrl) && !L.to.includes(from.name)
+    const waiting = from.port && !harbourShut(g, nat, from) && (within ? within.has(from.id) && allied(g, nat, from.ctrl) && !L.to.includes(from.name)
       : from.owner === nat || (!!ph.quays?.includes(from.name) && from.ctrl === nat && !L.to.includes(from.name)));
     if (!waiting) continue;
     // (On the Pacific's ground a corps the plan names comes out of its town to sail: the 38th Division, Canton's garrison, for Hong Kong.)
@@ -2111,7 +2121,7 @@ function frontsMonth(g: Game, nat: string, N: FrontsNow, plans: PlanPhase | null
   const range = NAVY.landing.range;
   const corps = (nm: string): Corps | null => g.corps.find((c) => c.nat === nat && c.name === nm && !c.dead) ?? null;
   const mine = (r: Region | undefined): r is Region => !!r && allied(g, nat, r.ctrl);
-  const harbour = (r: Region): boolean => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !hostileUnits(g, r, nat).length;
+  const harbour = (r: Region): boolean => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r) && !hostileUnits(g, r, nat).length;
   const inReach = (p: Region, shore: Region): boolean => !!seaPath(g, nat, p, shore, { max: range, surprise: true });
   const room = (p: Region, cs: Corps[]): boolean => fits(g, p, nat, cs, { rows: friendlyUnits(g, p, nat).length });
   // The plan's rows come out of their towns, are no longer the ships' to bring up, and wait where the plan has them wait.
@@ -2355,7 +2365,7 @@ function homeAgain(g: Game, nat: string): void {
     if (here.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) continue;
     if (!here.port) {
       const d = hops(g, here.id, (r) => allied(g, nat, ctl(g, r)));
-      const quay = g.regions.filter((r) => r.port && d[r.id] > 0 && allied(g, nat, r.ctrl)).sort((a, b) => d[a.id] - d[b.id] || a.id - b.id)[0];
+      const quay = g.regions.filter((r) => r.port && d[r.id] > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)).sort((a, b) => d[a.id] - d[b.id] || a.id - b.id)[0];
       if (quay) { c.hold = false; walkToward(g, c, quay); }
       continue;
     }
@@ -2625,7 +2635,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (!far.length) continue;
     near.sort(byWorth); far.sort(byWorth);
     const havens = g.regions
-      .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
+      .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !harbourShut(g, nat, p) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
       .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: true })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
       .sort((a, b) => a.far - b.far || a.p.id - b.p.id);

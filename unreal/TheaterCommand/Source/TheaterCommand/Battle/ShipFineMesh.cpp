@@ -146,6 +146,12 @@ namespace ShipFineParts
 		const float* P = &Of.At[static_cast<size_t>(K) * 3];
 		return FVector(P[0], P[1], P[2]);
 	}
+
+	static ShipGritCore::Mark MarkOf(const ShipFineCore::Mesh& Of, const FShipFineHead& Head, int32 K, int32 Group, double PivotHigh)
+	{
+		const int32 Paint = Of.Paint[static_cast<size_t>(K)];
+		return ShipGritCore::MarkOf(Head.Kinds.IsValidIndex(Paint) ? Head.Kinds[Paint] : ShipGritCore::Kind::None, Group, PivotHigh);
+	}
 }
 
 struct FShipFineStore::FJob
@@ -155,6 +161,7 @@ struct FShipFineStore::FJob
 	double UnitsPerMetre = 100.0, Face = 0.0, Clock = 0.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
+	bool bMarks = false;
 	TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Head;
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
@@ -249,7 +256,8 @@ private:
 			const FVector3f Along = (FMath::Abs(Out.X) < 0.98f ? FVector3f(1.0f, 0.0f, 0.0f) - Out * Out.X : FVector3f(0.0f, 1.0f, 0.0f) - Out * Out.Y).GetSafeNormal();
 			Into.PositionVertexBuffer.VertexPosition(Slot) = FVector3f(Place);
 			Into.StaticMeshVertexBuffer.SetVertexTangents(Slot, Along, Out ^ Along, Out);
-			Into.StaticMeshVertexBuffer.SetVertexUV(Slot, 0, FVector2f::ZeroVector);
+			const ShipGritCore::Mark Mark = bMarks ? ShipFineParts::MarkOf(Mesh, *Head, K, Group, Pivots[Group].Z) : ShipGritCore::Mark();
+			Into.StaticMeshVertexBuffer.SetVertexUV(Slot, 0, FVector2f(Mark.U, Mark.V));
 			Into.ColorVertexBuffer.VertexColor(Slot) = Colours[K];
 		}
 		Shape->IndexBuffer.Indices.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
@@ -263,10 +271,11 @@ private:
 	}
 };
 
-FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost)
+FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks)
 	: UnitsPerMetre(InUnitsPerMetre)
 	, Paint(InPaint)
 	, Frost(InFrost)
+	, bMarks(bInMarks)
 {
 	Paint.bShade = true;
 }
@@ -328,6 +337,7 @@ const FShipFineHead* FShipFineStore::Head(const FString& Name)
 	for (const TSharedPtr<FJsonValue>& Value : *Names)
 	{
 		PaintNames.push_back(std::string(TCHAR_TO_UTF8(*Value->AsString())));
+		Made->Kinds.Add(ShipGritCore::KindOf(PaintNames.back()));
 	}
 	Paints.Names(PaintNames);
 	// (her rust, the dried salt and her black for soot, as the older models' reader has them: Campaign/CampaignMiniatures)
@@ -442,6 +452,7 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		Job->Clock = Clock;
 		Job->Paint = Paint;
 		Job->Frost = Frost;
+		Job->bMarks = bMarks;
 		Job->Head = Heads.FindRef(Name);
 		Job->Shape = FShipFineShape::Make();
 		if (Which == ShipFineCore::Form::Mid && !DeckGrids.Contains(Name))
@@ -504,8 +515,9 @@ TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> FShipFineStore::Decks(const FSt
 	return DeckGrids.FindRef(Name);
 }
 
-bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out)
+bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMiniatureMesh& Out, TArray<FVector2D>& OutMarks)
 {
+	OutMarks.Reset();
 	const FShipFineHead* Hers = Head(Name);
 	ShipFineCore::Mesh Mesh;
 	if (!Hers || !ShipFineParts::ReadMesh(Name, Which, Mesh))
@@ -523,6 +535,16 @@ bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMinia
 		Out.Vertices[K] = ShipFineParts::At(Mesh, K) * UnitsPerMetre;
 		Out.Normals[K] = ShipFineParts::Way(Mesh, K);
 		Out.Colors[K] = ShipFineParts::Stored(Coats[static_cast<size_t>(K)]);
+	}
+	if (bMarks)
+	{
+		// (her guns lie stowed in it and are no pieces of their own any more: every place is told from her waterline)
+		OutMarks.Reserve(Points);
+		for (int32 K = 0; K < Points; ++K)
+		{
+			const ShipGritCore::Mark Mark = ShipFineParts::MarkOf(Mesh, *Hers, K, 0, 0.0);
+			OutMarks.Emplace(Mark.U, Mark.V);
+		}
 	}
 	Out.Triangles.SetNumUninitialized(static_cast<int32>(Mesh.Index.size()));
 	ShipFineCore::Turned(Mesh, Out.Triangles.GetData());

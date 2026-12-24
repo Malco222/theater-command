@@ -1,0 +1,50 @@
+# What an attack leaves empty behind it (release 2, leftempty.ts and the doorway's attack card; finding 3 of the
+# campaign playtest of 24 December 2026, "Attack card: win, not keep"). Germany, April 1940, the playtest's own war
+# stopped one order before its find: X, XIII, VIII and XVII Corps stand in Antwerp, taken that month, with five Allied
+# corps in the field at Brussels beside them; XXI, IX and V Corps stand in the Ardennes with three Allied corps at
+# Namur beside them. The playtest attacked Flanders with all four at "about 90%", won, and lost Antwerp and the four
+# corps the same month. No month ends here and no attack is sent: every picture is a card, and each is called off.
+# What the card must say, and never showed on a Mac before:
+#   - under SEND EVERYONE's place and above SOFTEN THE LINE FIRST, a warning in bold: alarm red where a road would
+#     close behind an army, amber otherwise;
+#   - under it, in cream, who would stay as a guard, or why no guard is offered;
+#   - a button with the rules' own words, LEAVE A GUARD AT ..., only where the rules name a guard;
+#   - and after the press, the same card for the smaller attack, with its own chance.
+# The saved war lies beside this file. It is the playtest's save saves/GER-mar1940-flanders-trap.save.gz (seed 1, played
+# on tree d90eda932), loaded on tree 1f1a453a8 with every row of Release2Ship.cpp that ships on and played on as the
+# playtest's log played it (March's attacks at 60% or better and the march forward, the month's end, April's attacks
+# at 60% or better up to the card for Flanders); nothing in it was set by hand.
+# Run with the release 2 ship list beside -TheaterShots=<folder> -TheaterSteps=<this file>, in the player's window (1441 by
+# 878), with -TheaterScreenSize=medium. Each step's picture is step-NNN.png.
+# The cloud read every card below from this save through the doorway (tests/left-empty-r2.test.ts); the pictures
+# themselves are only known from the Mac. The odds are the rules' and may move with a later rules change: the
+# sentences in quotation marks are what must stand.
+
+# 001: Germany, April 1940, as the saved war opens
+load	leftempty-ger-apr1940.save.json
+# 002: Antwerp from near: four German corps in it, Brussels beside it full of Allied corps
+look-at	Antwerp near
+# 003: X Corps in hand, and with it every corps in Antwerp (four)
+select-unit	X Corps
+# 004: a right-click on Flanders: the attack card, "about 90%". Must show, in bold alarm red, "If this attack wins, it
+# empties Antwerp: 5 enemy corps stand beside it, at Brussels. If Antwerp then falls, the troops that take Flanders
+# have no road back." and under it in cream "No guard you could leave would hold Antwerp: the enemy beside it
+# outweighs everything you have there together." with NO button under that sentence
+order-province	Flanders
+# 005: Esc: the attack called off, the table clear
+close
+# 006: the Ardennes from near
+look-at	Ardennes near
+# 007: XXI Corps in hand, and with it every corps in the Ardennes (three)
+select-unit	XXI Corps
+# 008: a right-click on Sedan: the attack card, "about 50%". Must show, in bold amber, "If this attack wins, it empties
+# Ardennes: 3 enemy corps stand beside it, at Namur." and under it in cream two corps named, "... would stay at
+# Ardennes, enough not to be outweighed by the enemy beside it. The card then shows the attack without them." and
+# the button LEAVE A GUARD AT ARDENNES
+order-province	Sedan
+# 009: LEAVE A GUARD AT ARDENNES. Must show the card again with one corps alone on his side, a chance far below the
+# "about 50%" of the card before (the cloud read "about 0%", in the red of an attack that will fail), and no warning
+# and no LEAVE A GUARD button any more
+press	LEAVE A GUARD AT ARDENNES
+# 010: Esc: called off. Must show the table as in 006: nothing was sent, and it is still April 1940
+close

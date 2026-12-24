@@ -479,6 +479,13 @@ export interface LiveOpts {
    */
   gunwise?: boolean;
   /**
+   * The general plans around tanks (release 2; the coordinator's job of 24 December 2026 for the computer opponent
+   * thread; the rules' sim.tankwise, stafftanks.ts): what a staff does with its tanks and its foot once only anti-tank
+   * weapons take a tank. Staff orders only, both staffs alike: the player's own with the blocks he leaves to it. It
+   * does something only with Only anti-tank weapons stop tanks (pierce) on. Off unless turned on.
+   */
+  tankwise?: boolean;
+  /**
    * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
    * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
    * keeps what is left of it. Works only with hiding on. Off unless true.
@@ -856,6 +863,8 @@ export class LiveBattle {
     if (opts.sight === true) sim.sight = true;
     // (the general uses his guns well: staff orders only, read each time a staff thinks)
     if (opts.gunwise === true) sim.gunwise = true;
+    // (the general plans around tanks: staff orders only, read each time a staff thinks)
+    if (opts.tankwise === true) sim.tankwise = true;
     // (machine-gun teams go into the line where they see, before the field is told: LAND.teamLine)
     sim.siteTeams();
     if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;

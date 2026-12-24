@@ -1,10 +1,14 @@
 #include "Battle/LandCrowd.h"
 
+#include "Async/Async.h"
+#include "Battle/FarShade.h"
+#include "Campaign/TheaterSpeed.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "HAL/PlatformTime.h"
 #include "Look/WholeLook.h"
@@ -250,6 +254,13 @@ FLandCrowd::FLandCrowd(AActor* InOwner, USceneComponent* InParent, UMaterialInte
 	UE_LOG(LogTheater, Display, TEXT("Land battle: in the general's view a far vehicle stands no smaller than %.0f by %.0f lines (grown at most %.2f times), her barrel %s, her far ink specular %.2f, roughness %.2f, tint %.2f,%.2f,%.2f."),
 		FloorLong, FloorWide, FloorMost, BarrelPx > 0.0 ? *FString::Printf(TEXT("at least %.1f lines wide"), BarrelPx) : TEXT("as it is (no stick)"),
 		HighSpecular, HighRoughness, HighTint.R, HighTint.G, HighTint.B);
+	// (tc.Speed.FarShade while the world is paused: see HeldTick)
+	HeldClock = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FLandCrowd::HeldTick), 0.0f);
+}
+
+FLandCrowd::~FLandCrowd()
+{
+	FTSTicker::GetCoreTicker().RemoveTicker(HeldClock);
 }
 
 UMaterialInterface* FLandCrowd::InkFor(const LandKit::Model& Model, FKind& Kind)
@@ -544,6 +555,7 @@ void FLandCrowd::Put(int32 Vehicle, FOne& One, int32 Piece, const FVector& At, c
 	One.Moved[Piece] = bMoving ? Frame : 0;
 	SentMoving += bMoving ? 1 : 0;
 	Kind.bDirty[Piece] = true;
+	Kind.bTwinStale[Piece] = true;
 }
 
 void FLandCrowd::Drop(FOne& One, int32 Piece)
@@ -578,6 +590,7 @@ void FLandCrowd::Drop(FOne& One, int32 Piece)
 		Holder.Pop(EAllowShrinking::No);
 	}
 	Kind.bDirty[Piece] = true;
+	Kind.bTwinStale[Piece] = true;
 }
 
 void FLandCrowd::Release(FOne& One)
@@ -839,6 +852,7 @@ void FLandCrowd::Draw(const std::vector<LandKit::Vehicle>& All, const LandEye::P
 					++SentMoving;
 				}
 				Kind.bDirty[Piece] = true;
+				Kind.bTwinStale[Piece] = true;
 			}
 			else if (One.Moved[Piece] != 0 && One.Moved[Piece] != Frame)
 			{
@@ -906,6 +920,7 @@ void FLandCrowd::Draw(const std::vector<LandKit::Vehicle>& All, const LandEye::P
 			}
 		}
 	}
+	ShadeTwins(true);
 	++Frames;
 	HighFrames += bHigh ? 1 : 0;
 	++Frame;
@@ -914,6 +929,219 @@ void FLandCrowd::Draw(const std::vector<LandKit::Vehicle>& All, const LandEye::P
 		Frame = 1;
 	}
 	Tell(Shown);
+}
+
+void FLandCrowd::TakeTwin(FKind& Kind, int32 Piece, const FShading& Made)
+{
+	AActor* Scene = Owner.Get();
+	USceneComponent* On = Parent.Get();
+	UInstancedStaticMeshComponent* Copies = Kind.Copies[Piece].Get();
+	UMaterialInterface* Ink = Copies ? Copies->GetMaterial(0) : nullptr;
+	const TCHAR* Which = Piece == 0 ? TEXT("hull") : Piece == 1 ? TEXT("turret") : TEXT("lid-up piece");
+	const int32 OwnTriangles = static_cast<int32>(Made.Triangles.size() / 3);
+	UStaticMesh* Mesh = nullptr;
+	if (Made.bMade && Scene && On && Ink)
+	{
+		// (the shape as a far mesh of no paint: nobody sees it. Its triangles are wound as the piece's own, and
+		// PieceMesh turns them as it turns the piece's)
+		LandKit::Mesh Plain;
+		Plain.Points = Made.Coarse;
+		Plain.Triangles = Made.CoarseTriangles;
+		const size_t Count = Plain.Points.size() / 3;
+		Plain.Normals.assign(Count * 3, 0.0f);
+		for (size_t K = 2; K < Plain.Normals.size(); K += 3)
+		{
+			Plain.Normals[K] = 1.0f;
+		}
+		Plain.Colours.assign(Count * 4, static_cast<uint8_t>(0));
+		Plain.Soot.assign(Count, 0.0f);
+		Mesh = LandCrowdParts::PieceMesh(Scene, Plain, Ink, U);
+	}
+	if (!Mesh)
+	{
+		// (a small piece, or one whose shape saved too little: she throws her own shadow at this level, asked once)
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the %s of %s (%s) keeps its own far shadow at level %d (%d triangles, %.1f ms on a worker; tc.Speed.FarShade)."), Which, *Kind.Name,
+			*Kind.Nation, Made.Level, OwnTriangles, Made.Took * 1000.0);
+		return;
+	}
+	Keep->Add(Mesh);
+	if (UInstancedStaticMeshComponent* Old = Kind.Twin[Piece].Get())
+	{
+		// (another level's)
+		Old->DestroyComponent();
+	}
+	// (not named as the pieces are: the speed log's census and tc.Speed.ProbeHide tell the two apart by their names)
+	UInstancedStaticMeshComponent* Thrower = NewObject<UInstancedStaticMeshComponent>(Scene,
+		MakeUniqueObjectName(Scene, UInstancedStaticMeshComponent::StaticClass(), FName(TEXT("LandFarShade"))));
+	Thrower->SetupAttachment(On);
+	Thrower->SetStaticMesh(Mesh);
+	Thrower->SetMaterial(0, Ink);
+	Thrower->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Thrower->SetCanEverAffectNavigation(false);
+	Thrower->SetMobility(EComponentMobility::Movable);
+	Thrower->SetRemoveSwap();
+	// (never drawn, and throwing a shadow all the same: the engine keeps a hidden part in the scene for its shadow
+	// alone where it is told to. From both sides of each face: nothing here hangs on which way a triangle fronts)
+	Thrower->SetHiddenInGame(true);
+	Thrower->bCastHiddenShadow = true;
+	Thrower->bCastShadowAsTwoSided = true;
+	// (no shadow until ShadeTwins hands the piece's over, with its places)
+	Thrower->SetCastShadow(false);
+	Thrower->RegisterComponent();
+	Keep->Add(Thrower);
+	Kind.Twin[Piece] = Thrower;
+	Kind.TwinLevel[Piece] = Made.Level;
+	Kind.bTwinBy[Piece] = false;
+	Kind.bTwinStale[Piece] = true;
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the %s of %s (%s) throws its far shadow by a coarse copy at level %d: %d triangles for %d, made in %.1f ms on a worker (tc.Speed.FarShade)."), Which,
+		*Kind.Name, *Kind.Nation, Made.Level, static_cast<int32>(Made.CoarseTriangles.size() / 3), OwnTriangles, Made.Took * 1000.0);
+}
+
+bool FLandCrowd::HeldTick(float /*DeltaSeconds*/)
+{
+	// A paused world ticks no actor, so the scene draws nothing and Draw is not run; the engine's ticker still turns.
+	// Nothing moves then, and every place is where Draw last put it: the twins are kept to the switch from here, so a
+	// held view of a measurement shows each level's shadows. Not paused: Draw does it, and this is one question a frame.
+	const AActor* Scene = Owner.Get();
+	const UWorld* Around = Scene ? Scene->GetWorld() : nullptr;
+	if (Around && Around->IsPaused())
+	{
+		ShadeTwins(false);
+	}
+	return true;
+}
+
+void FLandCrowd::ShadeTwins(bool bFrame)
+{
+	// (one read of the switch a frame; off, and never on in this battle: nothing more)
+	const int32 Level = TheaterSpeed::FarShade();
+	if (Level == 0 && !bTwinsEver)
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(LandCrowd_ShadeTwins);
+	if (Level != TwinsLevel)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: far vehicles' shadows %s (tc.Speed.FarShade %d)."),
+			Level == 0 ? TEXT("thrown by their far pieces again, as before")
+			: Level == FarShade::BoxLevel ? TEXT("thrown by their pieces' boxes: a measuring level, not a look of the game's")
+			: TEXT("thrown by coarse copies of their far pieces, each as its copy is ready"),
+			Level);
+		TwinsLevel = Level;
+	}
+	bTwinsEver = true;
+	bool bThrown = false;
+	// (tc.Speed.FarShadeTurns: the copies that throw take turns at their new places, one in so many each frame, so that the
+	// pages under a half of them, or a third, are drawn again in a frame, the same share every frame; 1: all, every frame)
+	const int32 Turns = bFrame ? TheaterSpeed::FarShadeTurns() : 1;
+	TwinTurn += bFrame ? 1 : 0;
+	int32 Order = 0;
+	for (FKind& Kind : Kinds)
+	{
+		if (!Kind.bMade)
+		{
+			continue;
+		}
+		for (int32 Piece = 0; Piece < Stick; ++Piece)
+		{
+			UInstancedStaticMeshComponent* Copies = Kind.Copies[Piece].Get();
+			if (!Copies)
+			{
+				continue;
+			}
+			// A shape asked of a worker and done: the piece's twin made of it, if its level is still the one wanted.
+			if (Kind.Shading[Piece].IsValid() && Kind.Shading[Piece]->Done.IsReady())
+			{
+				const TSharedPtr<FShading, ESPMode::ThreadSafe> Made = Kind.Shading[Piece];
+				Kind.Shading[Piece].Reset();
+				if (Made->Level == Level)
+				{
+					TakeTwin(Kind, Piece, *Made);
+				}
+			}
+			// No twin of the level wanted, none asked at it and none in the making: a shape asked of a worker.
+			if (Level != 0 && Kind.TwinLevel[Piece] != Level && Kind.TwinAsked[Piece] != Level && !Kind.Shading[Piece].IsValid())
+			{
+				const LandKit::FarPiece& Of = SplitPiece(Kind.Split, Piece);
+				Kind.TwinAsked[Piece] = Level;
+				TSharedPtr<FShading, ESPMode::ThreadSafe> Asked = MakeShared<FShading, ESPMode::ThreadSafe>();
+				Asked->Points = Of.Merged.Points;
+				Asked->Triangles = Of.Merged.Triangles;
+				Asked->Level = Level;
+				// (the worker holds what it reads and what it fills: a battle that ends before it is done leaves it to
+				// finish; AirHull's pattern)
+				Asked->Done = Async(EAsyncExecution::ThreadPool, [Filled = Asked]()
+				{
+					const double Began = FPlatformTime::Seconds();
+					Filled->bMade = FarShade::Shape(Filled->Points, Filled->Triangles, Filled->Level, Filled->Coarse, Filled->CoarseTriangles);
+					Filled->Took = FPlatformTime::Seconds() - Began;
+				});
+				Kind.Shading[Piece] = Asked;
+			}
+			// Which of the two throws the piece's shadows: the twin while it is of the level wanted, else the piece.
+			UInstancedStaticMeshComponent* Thrower = Kind.Twin[Piece].Get();
+			const bool bBy = Level != 0 && Thrower && Kind.TwinLevel[Piece] == Level;
+			const bool bHanded = bBy != Kind.bTwinBy[Piece];
+			if (bHanded)
+			{
+				Kind.bTwinBy[Piece] = bBy;
+				Copies->SetCastShadow(!bBy);
+				if (Thrower)
+				{
+					Thrower->SetCastShadow(bBy);
+				}
+				Kind.bTwinStale[Piece] = true;
+			}
+			if (!bBy)
+			{
+				continue;
+			}
+			bThrown = bThrown || Kind.Holder[Piece].Num() > 0;
+			const bool bHerTurn = bHanded || Turns <= 1 || (TwinTurn + Order) % Turns == 0;
+			++Order;
+			if (!Kind.bTwinStale[Piece])
+			{
+				continue;
+			}
+			if (!bHerTurn)
+			{
+				++TwinWaits; // (still owed: her shadows stand where they were for a frame or two, a hand's breadth behind)
+				continue;
+			}
+			// A place of the piece's changed: the twin given them all anew, in the piece's own order (instance I is
+			// Holder[I]'s, where she was last put), the places past the last removed off the end.
+			Kind.bTwinStale[Piece] = false;
+			const TArray<int32>& Holder = Kind.Holder[Piece];
+			const int32 Holding = Holder.Num();
+			const int32 Had = Thrower->GetInstanceCount();
+			if (Had > Holding)
+			{
+				TArray<int32> Gone;
+				Gone.Reserve(Had - Holding);
+				for (int32 Slot = Had - 1; Slot >= Holding; --Slot)
+				{
+					Gone.Add(Slot);
+				}
+				Thrower->RemoveInstances(Gone, true);
+			}
+			for (int32 Slot = 0; Slot < Holding; ++Slot)
+			{
+				const FOne& One = Ones[static_cast<size_t>(Holder[Slot])];
+				const FTransform Place(One.Q[Piece], One.At[Piece], One.S[Piece]);
+				if (Slot < Had)
+				{
+					Thrower->UpdateInstanceTransform(Slot, Place, true, false, true);
+				}
+				else
+				{
+					Thrower->AddInstance(Place, true);
+				}
+			}
+			Thrower->MarkRenderInstancesDirty();
+			TwinPlaces += bFrame ? Holding : 0;
+		}
+	}
+	TwinFrames += bFrame && bThrown ? 1 : 0;
 }
 
 void FLandCrowd::Tell(int32 Shown)
@@ -947,8 +1175,23 @@ void FLandCrowd::Tell(int32 Shown)
 		UE_LOG(LogTheater, Display, TEXT("Land battle crowd, the general's view (%.0f%% of the frames): %.1f far vehicles a frame grown to the floor (%.2f times on average), %.1f barrels drawn as sticks"),
 			100.0 * HighFrames * PerFrame, Grown * PerHigh, Grown > 0 ? GrowSum / static_cast<double>(Grown) : 1.0, Sticks * PerHigh);
 	}
+	if (bTwinsEver)
+	{
+		int32 Copied = 0, ByCopies = 0, ByPieces = 0;
+		for (const FKind& Kind : Kinds)
+		{
+			for (int32 Piece = 0; Piece < Stick; ++Piece)
+			{
+				Copied += Kind.bTwinBy[Piece] ? 1 : 0;
+				(Kind.bTwinBy[Piece] ? ByCopies : ByPieces) += Kind.Holder[Piece].Num();
+			}
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle crowd, far shadows (tc.Speed.FarShade %d): %d instances' shadows thrown by the coarse copies of %d meshes now, %d by their own pieces; a copy threw one in %.0f%% of the frames, %.1f places given to the copies a frame, %.1f meshes a frame waiting their turn (tc.Speed.FarShadeTurns %d)"),
+			TwinsLevel, ByCopies, Copied, ByPieces, 100.0 * TwinFrames * PerFrame, TwinPlaces * PerFrame, TwinWaits * PerFrame, TheaterSpeed::FarShadeTurns());
+	}
 	TellAt = Now;
 	Frames = HeldFrames = OwnFarFrames = LinksPosed = LinksHeld = SentMoving = MadeStill = 0;
 	HighFrames = Grown = Sticks = 0;
 	GrowSum = 0.0;
+	TwinPlaces = TwinFrames = TwinWaits = 0;
 }

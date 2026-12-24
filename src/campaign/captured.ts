@@ -23,6 +23,7 @@
 // marks (staff.ts keeps its choices in flags), so the note is taken there and only read here. Nothing here is read
 // with the switch off, and nothing is written.
 
+import { aAn } from './articles';
 import data from '../../data/campaign/captured.json';
 import { turnToDate } from '../core/ticket';
 import { allied, atWar, headline, theWords } from './game';
@@ -158,7 +159,7 @@ export function ordersTaken(g: Game, gen: General, c: Corps, rep: BattleReport, 
   if (mine) {
     // His forward posts' dummy armies in the provinces the orders name: the orders list what stands there, and they are not on it.
     if (enemyDummiesLive(g)) for (const x of enemyDummies(g, c.nat)) if (!x.out && o.seen.includes(x.reg)) {
-      foundOut(g, x, 'orders', `The orders taken with ${gen.name} name every ${adj} corps round ${around}, and the army your forward posts reported ${inOrAt(g.regions[x.reg])} is not among them: a ${adj} dummy army.`);
+      foundOut(g, x, 'orders', `The orders taken with ${gen.name} name every ${adj} corps round ${around}, and the army your forward posts reported ${inOrAt(g.regions[x.reg])} is not among them: ${aAn(adj)} ${adj} dummy army.`);
       dummies++;
     }
     // (A second set from the same army in the same month is the same orders: they are said once.)

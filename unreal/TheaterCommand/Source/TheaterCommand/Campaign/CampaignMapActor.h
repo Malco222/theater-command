@@ -121,9 +121,17 @@ public:
 	 * The whole-world map: is fine ground the view wants still being modelled? It is built on another thread, two
 	 * sheets at a time, and until it stands the coarse sheet shows in its place, with no lesser river, lake or
 	 * clearing on it. (A picture of the world waits for it, and for the haze beyond the map while it is being laid
-	 * on another thread, tc.Speed.FogAside.)
+	 * on another thread, tc.Speed.FogAside, and for a changed sky while it is, tc.Speed.SkyAside. And while the woods are
+	 * still turning for the month, a few squares a frame, tc.Speed.TreesSpread: with tc.Speed.TreesEven the turn takes
+	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
+	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid(); }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
+	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
+	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
+	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
+	 *  that a war is never first seen without its weather. Nothing where none is under way. */
+	void SettleSky();
 	/** Whether the next change of holders is one month following another (ink spreads, a siege's colour moves) or the table laid out afresh (it does not). */
 	void SetInkAllowed(bool bAllowed) { bInkAllowed = bAllowed; }
 	// ---- (release 2, the front you can read) ----
@@ -799,6 +807,13 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UObject>> FineKeep;
 	void UpdateFineSheets(float CameraDistance, const FVector& CameraFocus);
+	static constexpr float FineSheetsBelow = 11000.0f; // the eye's distance from where the coarse sheet's cells no longer show
+	/** How far round what the eye looks at a fine sheet is wanted, in map units: a little more than the view shows. */
+	double SheetReach(float CameraDistance) const;
+	/** The colour of the snow that lies the whole year, on the summits. */
+	static FLinearColor SummitSnow();
+	/** The eye is down on the ground of another part of the world, with none of the map's own (Europe) in view. */
+	bool IsHomeOutOfView(float CameraDistance, const FVector& CameraFocus) const;
 	bool bFineSheetsComing = false; // the view wants fine ground that does not stand yet
 	bool bLandTilesComing = false; // (speed: tc.Speed.TileTime) ...or tiles of the map's own ground or the world's coarse sheet that are not stood up yet
 	bool bSquaresComing = false; // (speed: tc.Speed.ShowSpread) ...or squares of towns or trees that are not shown in their new form yet
@@ -852,6 +867,13 @@ private:
 	void BuildWorld();
 	/** The height of the ground anywhere in the world, in map units: the map's own where it reaches, the world's sheet beyond. */
 	float GroundAt(double X, double Y) const;
+	/** GroundAt for a place beyond the map's own box (X as the world's sheet keeps it), on the fine sheet that stands there or none. */
+	float GroundBeyond(double X, double Y, const FFineSheet* Fine) const;
+	/**
+	 * (Speed: tc.Speed.SkyAside.) GroundAt as it answered when Standing was taken (the fine sheets that stood then, in
+	 * FineSheets' own order), for work on another thread: it reads nothing the game thread changes.
+	 */
+	float GroundAtBy(double X, double Y, const TArray<TSharedPtr<FFineSheet, ESPMode::ThreadSafe>>& Standing) const;
 	/** How much of the ground at a place is land, anywhere in the world: 0 open sea, 0.5 the shoreline, 1 well inland. */
 	float CoverAt(double X, double Y) const;
 	/** Ground beyond the map's own box that has changed hands is painted again on the world's sheets (or on Only, alone). */
@@ -1090,6 +1112,45 @@ private:
 		FBox2D Bounds = FBox2D(ForceInit);
 	};
 	TArray<FSkyRun> SkyRuns;
+	/**
+	 * (Speed: tc.Speed.SkyAside.) One asking of the sky, from what the game thread gives to what is laid on the table:
+	 * ShowSky's work, which stood 70 to 163 ms in a month's frame on the map of the whole world.
+	 */
+	struct FSkyAside
+	{
+		// What the game thread gives as the work begins (BeginSky).
+		int32 For = 0; // (SkyAsked when it was begun)
+		TArray<FSkyZone> Zones;
+		TArray<FSkyPlate> Plates; // (where each zone's plate stands: found on the game thread, by the ground as it was then)
+		TArray<TSharedPtr<FFineSheet, ESPMode::ThreadSafe>> Standing; // (the fine sheets that stood then, each kept until the work is done with)
+		bool bSoft = false; // (tc.Map.SoftFog)
+		bool bWeather = false; // (the two weather pictures are wanted too: none are made yet)
+		// What the work gives (WorkSkyOut, on any thread).
+		TMap<int32, int32> OfRegion;
+		TArray<FSkyRun> Runs;
+		int32 NX = 0, NY = 0;
+		bool bWhole = false;
+		CampaignTextures::FLevels Levels; // (the picture of where each sky lies, and every smaller copy of it)
+		FLinearColor Frame = FLinearColor(0.0f, 0.0f, 0.0f, 0.0f);
+		TArray<FColor> Rain, Snow; // (the weather pictures' pixels, where they were wanted)
+		int32 InCloud = 0, Shut = 0; // (points of the picture, for the log)
+		double Took = 0.0; // (seconds)
+	};
+	TUniquePtr<FSkyAside> SkyAside; // (the one being worked out on another thread: the table's own, and let go of only once SkyAsideBuilding is ready)
+	TFuture<void> SkyAsideBuilding;
+	TArray<FSkyZone> SkyWanted; // (the zones last asked for)
+	int32 SkyAsked = 0; // (how often a sky has been asked for)
+	int32 SkyLaidFor = 0; // (the asking whose sky is on the table)
+	/** Fills what the game thread gives, for the sky as it is wanted now. */
+	void BeginSky(FSkyAside& Job) const;
+	/** The work itself: reads only what is made once and not changed after, and the job. */
+	void WorkSkyOut(FSkyAside& Job) const;
+	/** Puts a sky that has been worked out on the table. */
+	void LaySky(FSkyAside& Job);
+	/** The whole of it in this frame, as it always was. */
+	void ShowSkyInFrame();
+	void LaunchSkyAside();
+	void UpdateSkyAside();
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SkyEdgeMesh;
 	UPROPERTY()
@@ -1790,6 +1851,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> ParkedMeshes;
 	bool bParkedClose = false;
+	bool bParkedComing = false; // (tc.Speed.ParkedSpread) fields in reach are still owed their aircraft: a picture waits
 	float BoxesDown = 0.0f; // how far the silver box aircraft have gone down into the ground, 0 to 1
 	void ShowParkedPlanes(float CameraDistance, const FVector& CameraFocus);
 	UPROPERTY(Transient)

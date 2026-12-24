@@ -356,6 +356,7 @@ namespace LandScape
 				const double Plain = InMeanZ + 3.0 * Fbm(X, Y, 2600.0, 2, Seed ^ 0xB1);
 				return Plain + 110.0 * HillAt(X, Y);
 			}
+			double Rises() const override { return 0.0; } // (the paddies' water lies level)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 2.6 : 1.9) + 0.6 * U; }
 			double PlotMin() const override { return 20000.0; }

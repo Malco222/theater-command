@@ -533,7 +533,7 @@ def men_right_side_out(D):
 NUMBER = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
 # The men modelled in each file with the modeller's man (a face, a neck and a helmet), where they are not her whole crew: a
 # gun position drawn unmanned, or (the Betty) a man more than her card counts. The finer eight are named without "Fine".
-MODELLED = {"He111": 3, "Bomber": 4, "Lancaster": 6, "B17Fine": 9, "Betty": 8, "LeO451": 3, "Nell": 6, "Pe2": 2, "SM79": 2}
+MODELLED = {"He111": 3, "Bomber": 4, "Lancaster": 6, "B17Fine": 9, "Betty": 8, "LeO451": 3, "Nell": 6, "Pe2": 2, "SM79": 3}
 # The other files with such men, mended where they lie (--men): the fighters and the bombers the game flies from the
 # modeller's files as handed over. Not the Dauntless, the Kate and the Val of 19 November, whose men are another make
 # (whole heads, right side out), and not the finer B-17, whose file Tools/plane_crew.py keeps.

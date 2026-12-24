@@ -713,6 +713,15 @@ namespace
 		// Anti-tank guns) and Line of sight is on. A real rule. Off until he has said yes and seen it;
 		// -TheaterLandRuleGunwise turns it on for a run.)
 		{ TEXT("gunwise"), TEXT("The general uses his guns well"), TEXT("A computer general brings his machine guns and anti-tank guns forward with the infantry they belong to, and has them fire as soon as they see an enemy. His machine guns fire on the enemy his own men are attacking, his mortars shell an anti-tank gun that has his tanks under fire, and an anti-tank gun with no tank coming its way moves to where the tanks are fighting. Your own staff does the same with the units you leave to it; a gun you placed or ordered yourself stays yours. Needs Line of sight, and does something only with Anti-tank guns or Support teams in battle on. Off: he leaves them where they started until his infantry is already fighting. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoGunwise"), false, TEXT("TheaterLandRuleGunwise") },
+		// (The general plans around tanks, release 2: the coordinator's job of 24 December 2026 for the computer opponent
+		// thread, "teach the computer's general to plan its land attacks and defences around tanks that rifles and machine
+		// guns can't destroy", the rule Brian picked on 22 December knowing "the computer's army doesn't plan around it yet".
+		// The rules' LandBattle.tankwise, stafftanks.ts: staff orders only, both staffs alike, nothing read that a staff's
+		// side has not found. It does something only with Only anti-tank weapons stop tanks on. A real rule. Brian's yes:
+		// 24 December 05:17Z, "Switch it on next update" (if it runs without faults on his MacBook Air), so the ship list
+		// (Release2Ship.cpp) turns it on; off here at first as every row. -TheaterLandRuleTankwise turns it on for a run,
+		// -TheaterLandNoTankwise off.)
+		{ TEXT("tankwise"), TEXT("The general plans around tanks"), TEXT("A computer general plans around tanks that rifles cannot hurt. His infantry that has no anti-tank guns goes for enemy infantry, even some way along the line, instead of walking at tanks. When he attacks, his own tanks take on the enemy tanks that infantry was sent away from. When he defends, tanks standing idle drive to where enemy tanks are hitting his infantry, and go back once that fight is over. Your own staff does the same with the units you leave to it; a unit you ordered yourself stays yours. Needs Only anti-tank weapons stop tanks. Off: his infantry looks only at the enemy straight ahead of it, and a defender's tanks wait where they were placed. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoTankwise"), false, TEXT("TheaterLandRuleTankwise") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

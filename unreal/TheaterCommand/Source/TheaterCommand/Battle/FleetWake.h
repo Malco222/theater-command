@@ -52,6 +52,9 @@ namespace FleetWake
 		double Fresh = 0.0, Old = 0.0, Smooth = 0.0, Oil = 0.0, Up = 0.0, Hollow = 0.0, Ragged = 0.25;
 		int Seed = 0;
 	};
+	/** A patch made the oil that burns under flames: they stand on an oval of the half axes (Ax, Ay) and (Bx, By), metres on
+	 * the board, and the oil reaches a little further. Much: how far it has spread (0 to 1). */
+	void UnderFlames(Patch& Oil, double Ax, double Ay, double Bx, double By, double Much);
 	struct Scene
 	{
 		double Now = 0.0;
