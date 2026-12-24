@@ -297,7 +297,8 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
   if (spends && spent > 1e-6) {
     g.flags['dk:spent'] = before ? before + spent : spent;
     const bought = [...(repaired.length ? [`repairs at ${some(repaired.map((x) => x.replace(/^the airfield at (.+)$/, "$1's airfield")))}`] : []), ...boughtWords(g, fresh, (b) => orderWords(g, b)), ...newGovernors(g, nat, named)];
-    return spentLine(g, nat, spent, bought, did);
+    // (The secret service asks for its recruit after this, in the same month: that money is not kept back.)
+    return spentLine(g, nat, spent, bought, did, agentWanted(g, nat, g.nations[nat].pp) && whyNotRecruit(g, nat) === null && allowance(g, nat) >= INTEL.agents.cost ? INTEL.agents.cost : 0);
   }
   if (fresh.length) did.unshift(`ordered ${some(fresh.map((b) => orderWords(g, b)), 4)}`);
   if (repaired.length) did.unshift(`repaired ${some(repaired, 4)}`);

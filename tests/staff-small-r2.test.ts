@@ -13,7 +13,8 @@
 // 4. A run of quiet months says what the staff spent, on what, and what it saves for.
 // 5. "N DIVISIONS SHORT OF YOUR GOAL" stands on his list only once the time left is about what raising them takes.
 // 6. With money in hand and no men left his list says so though the staff raises his army, in the months he can call up
-//    more of his people, and names what they cost him; in the others the row is left to the staff.
+//    more of his people, and names what they cost him; in the others the row is left to the staff. A run of quiet months
+//    stops for it once, and says it beside what the staff spent.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -212,7 +213,9 @@ describe('the month\'s card', () => {
     const sale = 'sold your Greek exports for a year, half to Canada and half to Belgium, for 50 a month';
     expect(staffShort('towns', `Your ministers ${sale}.`, Infinity)).toBe('Towns: your Greek exports sold for 50 a month, half to Canada and half to Belgium');
     expect(staffShort('towns', `Your ministers ${sale}.`)).toBe('Towns: goods sold for 50 a month');
-    expect(staffShort('towns', 'Your ministers sold your Romanian oil to Germany for a year, for 1,250 a month (the United Kingdom loses patience with you for it).', Infinity)).toBe('Towns: your Romanian oil sold for 1,250 a month, to Germany');
+    expect(staffShort('towns', 'Your ministers sold your Romanian oil to Germany for a year, for 1,250 a month (the United Kingdom loses patience with you for it).', Infinity)).toBe('Towns: your Romanian oil sold for 1,250 a month, to Germany; Britain loses patience');
+    expect(staffShort('towns', 'Your ministers sold your Romanian oil to Germany for a year, for 1,250 a month (the United Kingdom loses patience with you for it).')).toBe('Towns: goods sold for 1,250; Britain angered');
+    expect(staffShort('towns', 'Your ministers sold your Romanian oil to Germany for a year, for 300 a month (the United Kingdom and France lose patience with you for it).')).toBe('Towns: goods sold for 300; 2 powers angered');
     expect(staffShort('build', `Your staff spent 500: a market hall at Athens. 3,100 kept back. It also ${sale}.`, Infinity)).toBe('Build: 500 spent on a market hall at Athens; 3,100 kept back; your Greek exports sold for 50 a month');
   });
 });
@@ -258,6 +261,30 @@ describe('money in hand and no men for a corps, with the staff raising the army'
     expect(act('men:wider').ok).toBe(true);
     expect(todo().some((x) => x.t === NO_MEN)).toBe(false);
   }, 60_000);
+  it('a run of quiet months stops once for it, says it among what the staff did, and the row keeps a place of its own while money piles up', () => {
+    // (The third look of that playtest, find 2: Hungary's reserve spent for four years, no run stopped for it, and 49,310 in hand.)
+    start('BUL');
+    const g = game();
+    g.nations.BUL.pc = 30; g.nations.BUL.pp = 200; g.nations.BUL.queue = []; g.flags['mp:BUL'] = 0.2;
+    // (Classes too small to fill a division for years: nothing but a call-up brings men.)
+    const poor = (): void => { const h = game(); h.flags['mp:BUL'] = 0.1; h.nations.BUL.pp = Math.max(h.nations.BUL.pp, 200); load(h); };
+    load(g);
+    const stops: string[] = [], lists: string[] = [];
+    for (let k = 0; k < 9; k++) {
+      TC().quietBegin();
+      TC().endMonth();
+      const need = TC().needsYou() as { stop: boolean; reasons: { why: string }[] };
+      stops.push(...need.reasons.map((x) => x.why).filter((x) => /no men left/.test(x)));
+      TC().quietEnd('need');
+      expect(todo().map((r) => r.t).join(' | '), `month ${k + 1}`).toContain(NO_MEN);
+      poor();
+    }
+    expect(stops).toEqual(['The reserve has no men left for a new corps, and you can call up more of your people (THE RESERVE OF MEN).']);
+    TC().quietBegin();
+    for (let k = 0; k < 2; k++) TC().endMonth();
+    lists.push(...(TC().quietEnd('asked') as { list: string[] }).list);
+    expect(lists.join(' ')).toContain('Your staff can raise no new corps: the reserve has no men left, and you can call up more of your people (THE RESERVE OF MEN).');
+  }, 120_000);
   it('with nothing he can order the row is the staff\'s business, and his own where he raises the army himself', () => {
     expect(spent(0)).toBeUndefined();
     const own = spent(0, 'own');

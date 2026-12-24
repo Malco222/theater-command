@@ -13,14 +13,15 @@
 
 import data from '../../data/campaign/raiseboard.json';
 import { ARSENAL, isCity, offers, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
-import { canRaiseKind, eliteNeeds, isHome, needsOf } from './economy';
+import { canCancel, canRaiseKind, eliteNeeds, isHome, needsOf } from './economy';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
-import { MEN_PER_DIV, type Build, type Game, type Region } from './types';
+import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
 import { classNow, menLeft, menRules } from './manpower';
 import { QUICK, quick, quickNeeds } from './quickbuild';
 import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotResearch, whyNoPara, workOf } from './tech';
 import { eliteOf, specialsOf, whyNoElite } from './traits';
 import { whyNoPlans } from './plans';
+import { roomsFor } from './billets';
 import { WIDER, widerView } from './wider';
 import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
@@ -271,6 +272,9 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       needs.push(m.need);
       wait = Math.max(wait, m.turns);
     }
+    // (Release 2, billets.ts) Room at home for one more corps.
+    const rooms = group === 'air' || group === 'ship' ? Infinity : roomsFor(g, nat, kind as Kind, heads / MEN_PER_DIV, o.at, !!elite || group === 'cadre' || group === 'para');
+    if (rooms <= 0 && o.at >= 0) needs.push({ k: 'limit', ok: false, text: 'room for one more corps', tail: 'every province holds five', n: 0, fix: null });
     const paid = n.pp >= cost - 1e-9;
     needs.push({ k: 'money', ok: paid, text: '', tail: '', n: 0, fix: null }); // (the bridge writes the money's words, in its own scale)
     const why = small ? (small.ok ? null : small.why) : o.why;
@@ -288,7 +292,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     // (What nothing on this screen can bring, plans that no yard of the country holds or a limit reached, has no date.)
     const saved = needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field')) ? FAR : Math.min(FAR, saving(cost + works));
     const each = heads / MEN_PER_DIV;
-    const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
+    const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, rooms, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
     units.push({
       key: small ? `${o.key}@${small.divs}` : o.key, id,
       group: group === 'air' ? 'air' : group === 'ship' ? 'sea' : id === 'arm' || id === 'heavy' || slot === 'works' ? 'guns' : 'foot',
@@ -316,8 +320,9 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     let open = 0;
     for (const s of ['foot', 'works', 'slip'] as Slot[]) {
       const on = own.filter((b) => slotOf(g, b) === s).sort((a, b) => a.eta - b.eta || a.id - b.id);
-      for (const b of on) slots.push({ slot: s, id: unitOfBuild(b), name: b.name, left: Math.max(1, b.eta - g.turn), order: b.id, cancel: b.ordered === g.turn });
-      for (let k = on.length; k < L[s]; k++) { slots.push({ slot: s, id: '', name: '', left: 0, order: 0, cancel: false }); if (s !== 'foot') open++; }
+      for (const b of on) slots.push({ slot: s, id: unitOfBuild(b), name: b.name, left: Math.max(1, b.eta - g.turn), order: b.id, cancel: canCancel(g, b) });
+      // (A corps that is ready and waits for room at home stands on the list and holds no line: billets.ts.)
+      for (let k = on.filter((b) => b.waits === undefined).length; k < L[s]; k++) { slots.push({ slot: s, id: '', name: '', left: 0, order: 0, cancel: false }); if (s !== 'foot') open++; }
     }
     for (const b of rising) slots.push({ slot: 'new', id: b.item ?? 'factory', name: b.name, left: Math.max(1, b.eta - g.turn), order: b.id, cancel: b.ordered === g.turn });
     cities.push({ region: r.id, name: name(r.id), cap: r.id === n.capital, works: L.works, yard: L.slip, faster: L.works >= QUICK.big.factories, captured: captured(g, nat, r), free: open, slots });

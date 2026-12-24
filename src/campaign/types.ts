@@ -188,6 +188,8 @@ export interface Directive {
   hard?: boolean;
   /** A town the cabinet has asked for before in this war. */
   again?: boolean;
+  /** For a town to take: the enemy's divisions at it as the order was written, in the field and in the town (government.ts outgrown). */
+  foes?: number;
   /** For a town to take (release 2, government.ts cabinetAlarmOn): the last month it was set aside in, because his country could fall. */
   held?: number;
   /** For 'hold': true once the place has been attacked or besieged while the order ran, and the last battle report read. */
@@ -486,6 +488,9 @@ export interface Build {
   rushPaid?: number;
   /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
   handDown?: number;
+  /** (Release 2, billets.ts) His staff's smaller corps, meant to fill up one that stands at home; and the month a corps was ready with no room anywhere to form up. */
+  joins?: boolean;
+  waits?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
