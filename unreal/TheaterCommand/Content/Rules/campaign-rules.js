@@ -162338,6 +162338,7 @@ ${standing8}`,
       return gain > 0 ? `you have ${n(money9)}, about ${((t) => t === 1 ? "a turn" : `${t} turns`)(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money9)}, ${n(short)} short`;
     };
     const turnsWord2 = (t) => `${t} turn${t === 1 ? "" : "s"}`;
+    const notYet = onEve(s) ? "Your enemy moves first. Place your army, then end the month. After that you can build." : "It is not your month.";
     const units2 = b.units.map((u) => ({
       key: u.key,
       id: u.id,
@@ -162350,7 +162351,7 @@ ${standing8}`,
       cost: shown2(u.cost),
       turns: u.turns,
       state: !up3 && u.state === "ready" ? "wait" : u.state,
-      why: !up3 ? "It is not your month." : u.why ?? "",
+      why: !up3 ? notYet : u.why ?? "",
       city: u.city,
       where: s.regions[u.city] ? townName(s.regions[u.city]) : "",
       faster: u.faster,

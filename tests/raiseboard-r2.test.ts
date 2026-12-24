@@ -293,6 +293,20 @@ describe('the BUILD screen', () => {
   });
 });
 
+describe('the BUILD screen on the eve of war', () => {
+  it('tells a country that is attacked first to place its army, and offers nothing to press', () => {
+    // (Poland in September 1939: until its army is placed every card said only that it was not the player's month.)
+    TC().start({ human: 'POL', view: 'grand', seed: 1, grand: true, from: 1, ship: ['quickbuildrule'] });
+    TC().r2Ship(['quickbuildrule']);
+    const eve = TC().raiseBoard(-1);
+    expect(eve.up).toBe(false);
+    expect(eve.units.length).toBeGreaterThan(0);
+    for (const u of eve.units) expect(u.why).toMatch(/^Your enemy moves first\. Place your army, then end the month\./);
+    for (const u of eve.units) expect(['wait', 'locked', 'poor', 'busy']).toContain(u.state);
+    expect(eve.units.flatMap((u: { needs: { can: boolean }[] }) => u.needs).filter((x: { can: boolean }) => x.can)).toEqual([]);
+  });
+});
+
 describe('the Quick building switch through the bridge', () => {
   it('the ship list turns it on once, and Options turns it off and on', () => {
     TC().load(saveGame(war('GER', false)));
