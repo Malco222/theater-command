@@ -512,6 +512,7 @@ namespace LandField
 			bool bWhite = false; // the steppe's farm buildings: whitewashed, their roofs plank or straw
 			bool bBoards = false; // (the trial "sheds": the eastern farm's sheds built as sheds, doored and worn at the foot)
 			bool bDaub = false;   // (and on the steppe, south of the forest zone: clay on wattle under straw, not boards)
+			bool bAsh = false;    // (with "ruinash": burnt as a house burns, what fell in lying inside its walls: LayRuin)
 			float Lie[4][18] = {}; // (and the ground along each of its four walls, 18 places a wall: its plinth follows it)
 			int Model = -1;      // (the trial "houses": the kit slot of the farmhouse built to the vehicles' detail standing here)
 		};
@@ -6731,13 +6732,297 @@ namespace LandField
 				}
 		}
 
+		/** A beam from one point to another, burnt: Half its half width and half thickness, its upper side grey with ash;
+		 * Sound how much of its far end's wood is left brown (0 char from end to end). */
+		void CharredBeam(Builder& B, V3 P0, V3 P1, double Half, double Sound = 0.0)
+		{
+			const V3 Way = P1 - P0;
+			if (Dot3(Way, Way) < 0.01) return;
+			V3 Side = Cross(Way, V3{ 0.0, 0.0, 1.0 });
+			Side = Dot3(Side, Side) < 1e-6 ? V3{ 1.0, 0.0, 0.0 } : Unit3(Side);
+			V3 Up = Unit3(Cross(Side, Way));
+			if (Up.Z < 0.0) Up = Up * -1.0;
+			const Col Char = Rgb(50, 45, 41), End = Mixed(Char, Rgb(112, 95, 77), Sound), Ash = Rgb(98, 92, 86);
+			const V3 X = Side * Half, Z = Up * (1.2 * Half);
+			auto Face = [&](V3 A, V3 C, double Lit, bool bTop, V3 Toward) {
+				const Col C0 = bTop ? Mixed(Char, Ash, 0.7) : Scaled(Char, Lit), C1 = bTop ? Mixed(End, Ash, 0.45) : Scaled(End, Lit);
+				B.Quad(P0 + A, P1 + A, P1 + C, P0 + C, C0, C1, C1, C0, Toward);
+			};
+			Face(X * -1.0 + Z, X + Z, 1.0, true, Up);
+			Face(X * -1.0 - Z, X - Z, 0.7, false, Up * -1.0);
+			Face(X - Z, X + Z, 0.95, false, Side);
+			Face(X * -1.0 - Z, X * -1.0 + Z, 0.95, false, Side * -1.0);
+			B.Quad1(P0 - X - Z, P0 + X - Z, P0 + X + Z, P0 - X + Z, Char, Way * -1.0);
+			B.Quad1(P1 - X - Z, P1 + X - Z, P1 + X + Z, P1 - X + Z, Scaled(End, 1.05), Way);
+		}
+
+		/** A broken stone, brick or lump of clay lying as it fell. */
+		void Lump(Builder& B, V3 O, double Size, const Col& C, uint64_t Seed)
+		{
+			const double Yaw = 2.0 * Pi * Unit(Seed), Tip = 0.7 * (Unit(Mix(Seed ^ 1)) - 0.5), Roll = 0.7 * (Unit(Mix(Seed ^ 2)) - 0.5);
+			const V3 X = Unit3(V3{ std::cos(Yaw), std::sin(Yaw), Tip }), Y = Unit3(Cross(V3{ -Roll * X.Y, Roll * X.X, 1.0 }, X)), Z = Cross(X, Y);
+			const Col Top = Scaled(C, 1.12);
+			B.Box(O, X * Size, Y * (Size * (0.55 + 0.35 * Unit(Mix(Seed ^ 3)))), Z * (Size * (0.35 + 0.3 * Unit(Mix(Seed ^ 4)))), C, false, &Top);
+		}
+
+		/** What a wall and a roof are once they are down: the wall's stuff under dust and soot, the roof's among it. */
+		Col DebrisAt(const Col& Wall, const Col& Roof, double A, double C, uint64_t Seed)
+		{
+			const double N0 = Noise(A / 1.1, C / 1.1, Seed ^ 0x71), N1 = Noise(A / 0.45, C / 0.45, Seed ^ 0x72);
+			Col D = Mixed(Wall, Rgb(112, 98, 80), 0.45 + 0.3 * N0);
+			D = Mixed(D, Roof, 0.6 * Smooth(0.05, 0.4, N1 - 0.4 * N0));
+			return Scaled(Mixed(D, Rgb(48, 43, 39), 0.55 * Smooth(0.0, 0.5, 0.6 * N0 - N1)), 0.82 + 0.16 * N1);
+		}
+
+		/** Loose stuff lying on the ground (ash, earth, fallen wall) as a skin of points, each triangle counter-clockwise from
+		 * above: its normals from its own shape, into each mesh given (a tile's near and far ground, so it takes the ground's
+		 * own surface). */
+		void LaySoil(const std::vector<Mesh*>& Into, const std::vector<V3>& P, const std::vector<Col>& K, const std::vector<uint32_t>& T)
+		{
+			std::vector<V3> N(P.size());
+			for (size_t I = 0; I + 2 < T.size(); I += 3)
+			{
+				const V3 F = Cross(P[T[I + 1]] - P[T[I]], P[T[I + 2]] - P[T[I]]);
+				for (size_t C = 0; C < 3; ++C) N[T[I + C]] = N[T[I + C]] + F;
+			}
+			for (Mesh* M : Into)
+			{
+				Builder B(*M);
+				std::vector<uint32_t> Id(P.size());
+				for (size_t I = 0; I < P.size(); ++I) Id[I] = B.Vert(P[I], Dot3(N[I], N[I]) > 1e-12 && N[I].Z > 0.0 ? Unit3(N[I]) : V3{ 0.0, 0.0, 1.0 }, K[I]);
+				for (size_t I = 0; I + 2 < T.size(); I += 3) B.Tri(Id[T[I]], Id[T[I + 1]], Id[T[I + 2]]);
+			}
+		}
+
+		/**
+		 * A heap where a wall came down (with "ruinash"; Mound is the smooth one it takes the place of): steep, uneven, its
+		 * outline ragged and its foot sunk, stones, broken bricks and a beam or two lying on it and strewn round it.
+		 */
+		void Heap(Builder& B, const std::vector<Mesh*>& Soil, V3 O, double RX, double RY, double High, double Yaw, const Col& Wall, const Col& Roof, uint64_t Seed)
+		{
+			const int NA = 18, NR = 6;
+			const double Ca = std::cos(Yaw), Sa = std::sin(Yaw);
+			auto Rim = [&](double Ang) { return 1.0 + 0.3 * Noise(2.0 * std::cos(Ang), 2.0 * std::sin(Ang), Seed) + 0.16 * Noise(5.0 * std::cos(Ang), 5.0 * std::sin(Ang), Seed ^ 1); };
+			auto Rise = [&](double X, double Y, double T) {
+				return High * std::pow(std::max(0.0, 1.0 - T), 0.9) * (0.75 + 0.55 * Noise(X / 1.3, Y / 1.3, Seed ^ 9)) + 0.12 * Noise(X / 0.5, Y / 0.5, Seed ^ 10) * Smooth(1.0, 0.7, T) - 0.35 * Smooth(0.9, 1.0, T);
+			};
+			auto Place = [&](double X, double Y, double Z) { return V3{ O.X + X * Ca - Y * Sa, O.Y + X * Sa + Y * Ca, O.Z + Z }; };
+			std::vector<V3> P;
+			std::vector<Col> K;
+			for (int R = 0; R <= NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const double T = static_cast<double>(R) / NR, Ang = 2.0 * Pi * (A + 0.4 * (Unit(Hash(Seed, static_cast<uint64_t>(R * NA + A))) - 0.5)) / NA;
+					const double Out = T * Rim(Ang), X = RX * Out * std::cos(Ang), Y = RY * Out * std::sin(Ang);
+					P.push_back(Place(X, Y, Rise(X, Y, T)));
+					K.push_back(DebrisAt(Wall, Roof, X, Y, Seed));
+				}
+			std::vector<uint32_t> Tr;
+			for (int R = 0; R < NR; ++R)
+				for (int A = 0; A < NA; ++A)
+				{
+					const uint32_t A1 = static_cast<uint32_t>((A + 1) % NA), I0 = static_cast<uint32_t>(R * NA + A), I1 = static_cast<uint32_t>(R * NA) + A1, I2 = I1 + NA, I3 = I0 + NA;
+					Tr.insert(Tr.end(), { I0, I3, I2 });
+					if (R > 0) Tr.insert(Tr.end(), { I0, I2, I1 }); // (its middle is one point, laid once a spoke)
+				}
+			LaySoil(Soil, P, K, Tr);
+			for (int N = 0; N < 26; ++N)
+			{
+				const uint64_t NK = Hash(Seed ^ 0x4EA9, static_cast<uint64_t>(N));
+				const double Ang = 2.0 * Pi * Unit(NK), T = 0.15 + 0.8 * std::sqrt(Unit(Mix(NK ^ 1))), Out = T * Rim(Ang), X = RX * Out * std::cos(Ang), Y = RY * Out * std::sin(Ang);
+				Lump(B, Place(X, Y, std::max(0.05, Rise(X, Y, T)) + 0.02), 0.09 + 0.17 * Sq(Unit(Mix(NK ^ 2))), DebrisAt(Wall, Roof, X + 7.0, Y, Seed ^ 5), NK);
+			}
+			for (int N = 0; N < 3; ++N)
+			{
+				const uint64_t NK = Hash(Seed ^ 0xBEA8, static_cast<uint64_t>(N));
+				const double Ang = 2.0 * Pi * Unit(NK), X = 0.35 * RX * std::cos(Ang), Y = 0.35 * RY * std::sin(Ang), Turn = Pi * Unit(Mix(NK ^ 1)), L = 0.9 + 1.1 * Unit(Mix(NK ^ 2));
+				const double X1 = X + L * std::cos(Turn), Y1 = Y + L * std::sin(Turn);
+				CharredBeam(B, Place(X - 0.6 * L * std::cos(Turn), Y - 0.6 * L * std::sin(Turn), 0.55 * High), Place(X1, Y1, std::max(0.15, 0.95 * High - 0.5 * L * Unit(Mix(NK ^ 3)))), 0.07);
+			}
+		}
+
+		/** A ruin's measures: the walls' insides (half the length and the depth), its floor, its eaves and ridge as they were,
+		 * the top of its long walls now at a place along it, and its stuffs. */
+		struct Ruin
+		{
+			std::function<V3(double, double, double)> At; // the house's own metres (along, across, height)
+			std::function<double(double)> Top;
+			double IU = 1.0, IV = 1.0, Floor = 0.0, Eaves = 3.0, Ridge = 6.0;
+			double Hole = 0.0; // where the roof came in, along it (not a shell)
+			Col Wall, Roof;
+			bool bShell = false, bShed = false;
+			uint64_t Key = 0;
+		};
+
+		/**
+		 * The inside of a building that was hit (with "ruinash"). A shell burnt out: the floor under ash and char in drifts,
+		 * deepest where the roof came down, the walls' stuff fallen in along their feet; the roof's timbers lying across it and
+		 * leaning from the walls' tops; one truss or two still standing, black against the sky; a shed's posts burnt to
+		 * stumps, a house's inner wall broken off and its chimney standing alone. Where only a part of the roof came in, a heap
+		 * under the hole and little else.
+		 */
+		void LayRuin(Builder& B, const std::vector<Mesh*>& Soil, const Ruin& Q)
+		{
+			const double IU = Q.IU, IV = Q.IV;
+			auto Rand = [&Q](uint64_t What, int N) { return Unit(Hash(Q.Key ^ What, static_cast<uint64_t>(N))); };
+			// (how much of it fell here: all over a shell, round the hole elsewhere)
+			auto Much = [&](double A, double C) { return Q.bShell ? 1.0 : std::exp(-Sq((A - Q.Hole) / 2.6) - Sq(C / (0.9 * IV))); };
+			auto Rise = [&](double A, double C) {
+				const double Edge = std::min(IU - std::fabs(A), IV - std::fabs(C));
+				const double Foot = 0.8 * Smooth(1.7, 0.1, Edge) * (0.35 + 0.65 * (0.5 + 0.5 * Noise(A / 2.0, C / 2.0, Q.Key ^ 0x91)));
+				const double Drift = 0.95 * Smooth(-0.1, 0.65, Noise(A / 3.1, C / 2.1, Q.Key ^ 0x92)) + 0.14 * (0.5 + 0.5 * Noise(A / 1.2, C / 1.2, Q.Key ^ 0x93));
+				const double M = Much(A, C);
+				return 0.03 + (Q.bShell ? Foot + Drift : 0.75 * M * (0.7 + 0.5 * Noise(A / 1.1, C / 1.1, Q.Key ^ 0x92))) + 0.17 * M * Noise(A / 0.55, C / 0.55, Q.Key ^ 0x94);
+			};
+			auto Paint = [&](double A, double C) {
+				const double Edge = std::min(IU - std::fabs(A), IV - std::fabs(C));
+				const double N0 = Noise(A / 2.2, C / 2.2, Q.Key ^ 0x95), N1 = Noise(A / 0.8, C / 0.8, Q.Key ^ 0x96);
+				// Wood ash pale and fine on the drifts, char and scorched floor between, dust and stones at the walls' feet.
+				const double N2 = Noise(A / 0.42, C / 0.42, Q.Key ^ 0x97);
+				Col Ash = Mixed(Rgb(66, 59, 53), Rgb(128, 122, 114), Smooth(0.05, 0.6, 0.7 * N0 + 0.6 * N1 + 0.35 * N2));
+				Ash = Mixed(Ash, Rgb(40, 36, 33), 0.85 * Smooth(0.0, 0.4, -N0 + 0.5 * N1 - 0.4 * N2));
+				Ash = Mixed(Ash, DebrisAt(Q.Wall, Q.Roof, A, C, Q.Key), Smooth(1.6, 0.3, Edge + 0.9 * N1));
+				if (Q.bShell) return Ash;
+				return Mixed(Rgb(76, 68, 58), Mixed(Ash, DebrisAt(Q.Wall, Q.Roof, A, C, Q.Key), 0.6), Smooth(0.08, 0.35, Much(A, C) + 0.15 * N1));
+			};
+			auto On = [&](double A, double C, double Over) {
+				const double Ac = std::clamp(A, -IU, IU), Cc = std::clamp(C, -IV, IV);
+				return Q.At(A, C, Q.Floor + Rise(Ac, Cc) + Over);
+			};
+			{
+				const double Cell = Q.bShell ? (IU > 9.0 ? 0.5 : 0.45) : 0.7;
+				const int NU = std::max(2, static_cast<int>(std::ceil(2.0 * IU / Cell))), NV = std::max(2, static_cast<int>(std::ceil(2.0 * IV / Cell)));
+				std::vector<V3> P;
+				std::vector<Col> K;
+				for (int J = 0; J <= NV; ++J)
+					for (int I = 0; I <= NU; ++I)
+					{
+						const bool bRim = I == 0 || J == 0 || I == NU || J == NV;
+						const double Jit = bRim ? 0.0 : 0.45 * Cell;
+						const double A = -IU + 2.0 * IU * I / NU + Jit * (Rand(0xA1, J * 512 + I) - 0.5), C = -IV + 2.0 * IV * J / NV + Jit * (Rand(0xA2, J * 512 + I) - 0.5);
+						const double Rough = bRim ? 0.0 : Q.bShell ? 0.2 : 0.12 * Much(A, C); // (broken stuff: no point level with the next)
+						P.push_back(Q.At(A, C, Q.Floor + Rise(A, C) + Rough * (Rand(0xA3, J * 512 + I) - 0.35)));
+						K.push_back(Scaled(Paint(A, C), 0.84 + 0.32 * Rand(0xA4, J * 512 + I)));
+					}
+				std::vector<uint32_t> Tr;
+				for (int J = 0; J < NV; ++J)
+					for (int I = 0; I < NU; ++I)
+					{
+						const uint32_t I0 = static_cast<uint32_t>(J * (NU + 1) + I), I1 = I0 + 1, I3 = I0 + static_cast<uint32_t>(NU) + 1, I2 = I3 + 1;
+						if ((I + J) % 2) Tr.insert(Tr.end(), { I0, I1, I2, I0, I2, I3 });
+						else Tr.insert(Tr.end(), { I0, I1, I3, I1, I2, I3 });
+					}
+				LaySoil(Soil, P, K, Tr);
+			}
+			// What the walls let fall: stones, bricks, lumps of clay, most of it at their feet.
+			const int Lumps = Q.bShell ? std::clamp(static_cast<int>(5.0 * (IU + IV)), 26, 110) : 14;
+			for (int N = 0; N < Lumps; ++N)
+			{
+				const bool bLong = Rand(0xB1, N) < IU / (IU + IV);
+				const double Off = 0.15 + 1.7 * Sq(Rand(0xB2, N)), Way = Rand(0xB3, N) < 0.5 ? -1.0 : 1.0, Sl = 2.0 * Rand(0xB4, N) - 1.0;
+				double A = bLong ? Sl * IU : Way * (IU - Off), C = bLong ? Way * (IV - Off) : Sl * IV;
+				if (!Q.bShell)
+				{
+					A = std::clamp(Q.Hole + 2.4 * Sl, -IU, IU);
+					C = 0.7 * IV * (2.0 * Rand(0xB5, N) - 1.0);
+				}
+				Lump(B, On(A, C, 0.03), 0.07 + 0.2 * Sq(Rand(0xB6, N)), DebrisAt(Q.Wall, Q.Roof, A + 11.0, C, Q.Key ^ 0xB7), Hash(Q.Key ^ 0xB8, static_cast<uint64_t>(N)));
+			}
+			// The roof's timbers, burnt through and fallen: some lying as they came down, some with one end still on the wall.
+			const int Fell = Q.bShell ? std::clamp(static_cast<int>(IU * IV * 4.0 / 16.0), 6, 22) : 4;
+			for (int N = 0; N < Fell; ++N)
+			{
+				const double Half = 0.05 + 0.045 * Rand(0xC1, N), Sound = Rand(0xC2, N) < 0.4 ? 0.9 * Rand(0xCE, N) : 0.0;
+				double A = (2.0 * Rand(0xC3, N) - 1.0) * (IU - 0.6);
+				if (!Q.bShell) A = std::clamp(Q.Hole + 1.6 * (2.0 * Rand(0xC3, N) - 1.0), -IU + 0.4, IU - 0.4);
+				if (Q.bShell && Rand(0xC4, N) < 0.5)
+				{
+					const double S = Rand(0xC5, N) < 0.5 ? -1.0 : 1.0, A1 = std::clamp(A + 2.4 * (Rand(0xC6, N) - 0.5), -IU + 0.2, IU - 0.2);
+					const double High = std::min(Q.Top(A1), Q.Eaves) + 0.05, C0 = S * IV * (0.55 - 0.9 * Rand(0xC7, N));
+					const V3 Low = On(A, C0, 0.02), Up = Q.At(A1, S * (IV + 0.2), High);
+					CharredBeam(B, Low, Up + (Up - Low) * (0.12 * Rand(0xC8, N)), Half, Sound);
+				}
+				else
+				{
+					// (across the house as rafters lie, a third of them along it as its purlins)
+					const double Turn = (Rand(0xC9, N) < 0.35 ? 0.0 : 0.5 * Pi) + 0.9 * (Rand(0xCA, N) - 0.5), Len = 1.1 + 1.6 * Rand(0xCB, N), C = (2.0 * Rand(0xCC, N) - 1.0) * 0.7 * IV;
+					const double Da = Len * std::cos(Turn), Dc = Len * std::sin(Turn);
+					const double A0 = std::clamp(A - Da, -IU, IU), A1 = std::clamp(A + Da, -IU, IU), C0 = std::clamp(C - Dc, -IV, IV), C1 = std::clamp(C + Dc, -IV, IV);
+					CharredBeam(B, On(A0, C0, 0.06), On(A1, C1, 0.06 + 0.5 * Sq(Rand(0xCD, N))), Half, Sound);
+				}
+			}
+			// (and what is left of its boards, laths and doors, small and everywhere)
+			const int Sticks = Q.bShell ? std::clamp(static_cast<int>(IU * IV * 1.1), 16, 80) : 8;
+			for (int N = 0; N < Sticks; ++N)
+			{
+				const double A = Q.bShell ? (2.0 * Rand(0x1A1, N) - 1.0) * IU : std::clamp(Q.Hole + 2.0 * (2.0 * Rand(0x1A1, N) - 1.0), -IU, IU), C = (2.0 * Rand(0x1A2, N) - 1.0) * IV;
+				const double Turn = Pi * Rand(0x1A3, N), Len = 0.25 + 0.6 * Sq(Rand(0x1A4, N));
+				const double A1 = std::clamp(A + 2.0 * Len * std::cos(Turn), -IU, IU), C1 = std::clamp(C + 2.0 * Len * std::sin(Turn), -IV, IV);
+				CharredBeam(B, On(A, C, 0.05), On(A1, C1, 0.08 + 0.45 * Sq(Rand(0x1A5, N))), 0.022 + 0.022 * Rand(0x1A6, N), Rand(0x1A7, N) < 0.35 ? 0.8 * Rand(0x1A8, N) : 0.0);
+			}
+			if (!Q.bShell) return;
+			// A truss or two still up: its rafters from the walls' tops as far as they were not burnt away, its tie across.
+			const int Trusses = IU > 9.0 ? 3 : IU > 4.0 ? 1 : 0;
+			for (int N = 0; N < Trusses; ++N)
+			{
+				if (Rand(0xD1, N) < 0.25) continue;
+				const double A = -IU + 2.0 * IU * (N + 0.25 + 0.5 * Rand(0xD2, N)) / Trusses, T = std::min(Q.Top(A), Q.Eaves), Apex = T + (Q.Ridge - Q.Eaves);
+				for (int S = -1; S <= 1; S += 2)
+				{
+					const double Far = Rand(0xD3 + static_cast<uint64_t>(S + 1), N) < 0.45 ? 1.0 : 0.35 + 0.4 * Rand(0xD6 + static_cast<uint64_t>(S + 1), N);
+					const V3 Foot = Q.At(A, S * (IV + 0.25), T - 0.05), Head = Q.At(A, 0.0, Apex);
+					CharredBeam(B, Foot + (Head - Foot) * Far, Foot, 0.07, 0.5 * Rand(0xDB + static_cast<uint64_t>(S + 1), N));
+				}
+				if (Rand(0xD9, N) < 0.7) CharredBeam(B, Q.At(A, -IV - 0.2, T - 0.02), Q.At(A, IV + 0.2, T - 0.02), 0.08);
+			}
+			if (Q.bShed)
+			{
+				// (a barn's and a byre's posts, two rows of them, burnt off at their own heights)
+				const int Posts = std::max(2, static_cast<int>(2.0 * IU / 3.2));
+				for (int N = 0; N < 2 * Posts; ++N)
+				{
+					if (Rand(0xE1, N) < 0.3) continue;
+					const double A = -IU + 2.0 * IU * (N / 2 + 0.5) / Posts, C = (N % 2 ? 1.0 : -1.0) * 0.42 * IV;
+					const double Up = 0.5 + (Q.Eaves - Q.Floor - 0.8) * Sq(Rand(0xE2, N));
+					CharredBeam(B, Q.At(A, C, Q.Floor - 0.1), Q.At(A + 0.12 * (Rand(0xE3, N) - 0.5) * Up, C + 0.12 * (Rand(0xE4, N) - 0.5) * Up, Q.Floor + Up), 0.1);
+				}
+				return;
+			}
+			// A house: an inner wall broken off, and the chimney at one end, whole or nearly, over the walls round it.
+			const Col Plaster = Mixed(Q.Wall, Rgb(62, 55, 49), 0.45);
+			if (IU > 2.8)
+			{
+				const double A = (Rand(0xF1, 0) < 0.5 ? -1.0 : 1.0) * 0.14 * IU, Th = 0.16;
+				const int N = std::max(4, static_cast<int>(2.0 * IV / 0.45));
+				auto Up = [&](int K) { return Q.Floor + 0.5 + 1.9 * Sq(0.5 + 0.5 * Noise(K * 0.45, 3.0, Q.Key ^ 0xF2)) + 0.25 * Rand(0xF3, K); };
+				for (int K = 0; K < N; ++K)
+				{
+					const double C0 = -IV + 2.0 * IV * K / N, C1 = -IV + 2.0 * IV * (K + 1) / N, Z0 = Up(K), Z1 = Up(K + 1);
+					if (std::fabs(0.5 * (C0 + C1) - 0.3 * IV) < 0.5) continue; // (its door)
+					for (int S = -1; S <= 1; S += 2)
+						B.Quad(Q.At(A + S * Th, C0, Q.Floor), Q.At(A + S * Th, C1, Q.Floor), Q.At(A + S * Th, C1, Z1), Q.At(A + S * Th, C0, Z0), Scaled(Plaster, 0.7), Scaled(Plaster, 0.7), Plaster, Plaster, (Q.At(1.0, 0.0, 0.0) - Q.At(0.0, 0.0, 0.0)) * static_cast<double>(S));
+					B.Quad1(Q.At(A - Th, C0, Z0), Q.At(A - Th, C1, Z1), Q.At(A + Th, C1, Z1), Q.At(A + Th, C0, Z0), Scaled(Q.Wall, 0.8), { 0, 0, 1 });
+				}
+			}
+			{
+				const double End = Rand(0xF4, 0) < 0.5 ? -1.0 : 1.0, Up = Lerp(Q.Eaves + 0.6, Q.Ridge + 0.9, Rand(0xF5, 0)), A = End * (IU - 0.35);
+				const V3 X = Q.At(1.0, 0.0, 0.0) - Q.At(0.0, 0.0, 0.0), Y = Q.At(0.0, 1.0, 0.0) - Q.At(0.0, 0.0, 0.0);
+				const Col Stack = Mixed(Varied(Q.Wall, 0.86, 0.0), Rgb(52, 46, 42), 0.3), Flue = Rgb(38, 34, 32);
+				// (its breast to a man's height and a half, the stack on it, the top broken off at two heights)
+				B.Box(Q.At(A - End * 0.15, 0.0, Q.Floor + 1.0), X * 0.5, Y * 0.85, V3{ 0, 0, 1.0 }, Stack);
+				B.Box(Q.At(A - End * 0.66, 0.0, Q.Floor + 0.5), X * 0.02, Y * 0.5, V3{ 0, 0, 0.5 }, Flue);
+				B.Box(Q.At(A, 0.0, 0.5 * (Q.Floor + 2.0 + Up)), X * 0.36, Y * 0.5, V3{ 0, 0, 0.5 * (Up - Q.Floor - 2.0) }, Stack, false, &Flue);
+				B.Box(Q.At(A, 0.24, Up + 0.16), X * 0.36, Y * 0.26, V3{ 0, 0, 0.2 }, Scaled(Stack, 1.06));
+			}
+		}
+
 		/**
 		 * A building as a mesh: walls of limestone with their windows and doors set in (reveals, glass with its frame,
 		 * shutters, doors), a steep roof with its overhang, thickness and ridge, chimneys at its gables. A church's nave,
 		 * chancel and tower (with its belfry and slate spire) are three of these. Damage: a roof holed with its charred
 		 * rafters showing; a gable broken with the roof's end gone and its rubble below; a shell burnt out to jagged walls.
 		 */
-		void BuildHouse(Mesh& M, const House& H)
+		void BuildHouse(Mesh& M, const House& H, const std::vector<Mesh*>& Soil = {})
 		{
 			Builder B(M);
 			Rng R(H.Key ^ 0xB0D7);
@@ -6835,7 +7120,7 @@ namespace LandField
 			const int Broken = H.Hurt == DmGable ? (R.Next() < 0.5 ? -1 : 1) : 0;
 			// The walls' top, along the house's length: whole, or broken down where it was hit.
 			auto TopAtU = [&](double Uu) {
-				if (bShell) return Eaves - 0.5 - 2.2 * (0.5 + 0.5 * Noise(Uu / 1.4, 3.0, H.Key)) - 0.4 * (0.5 + 0.5 * Noise(Uu / 0.35, 7.0, H.Key));
+				if (bShell) return Eaves - 0.5 - 2.2 * (0.5 + 0.5 * Noise(Uu / 1.4, 3.0, H.Key)) - (H.bAsh ? 0.9 : 0.4) * (0.5 + 0.5 * Noise(Uu / (H.bAsh ? 0.55 : 0.35), 7.0, H.Key));
 				if (Broken)
 				{
 					const double In = Broken * Uu - (0.5 * Long - 3.2);
@@ -7493,7 +7778,10 @@ namespace LandField
 				}
 				// The face, cut round its openings into cells, each cell's corners its own stone.
 				std::vector<double> AB{ 0.0, Fc.Len }, ZB{ H.Foot, Floor + 0.4, Eaves };
-				for (double A = 1.5; A < Fc.Len - 0.3; A += 1.5) AB.push_back(A);
+				// (a burnt shell of "ruinash": its broken top in shorter steps, and lines round its openings for the soot over them)
+				const bool bCharred = bShell && H.bAsh;
+				const double Step = bCharred ? (Fc.Len > 20.0 ? 1.0 : 0.75) : 1.5;
+				for (double A = Step; A < Fc.Len - 0.3; A += Step) AB.push_back(A);
 				for (int S = 1; S <= 6; ++S)
 					if (Floor + S * 2.75 < Eaves - 0.3) ZB.push_back(Floor + S * 2.75);
 				for (const Opening& O : Ops)
@@ -7502,6 +7790,10 @@ namespace LandField
 					AB.push_back(O.A1);
 					ZB.push_back(O.Z0);
 					ZB.push_back(O.Z1);
+					if (!bCharred || O.What == 3) continue;
+					if (O.A0 > 0.5) AB.push_back(O.A0 - 0.3);
+					if (O.A1 < Fc.Len - 0.5) AB.push_back(O.A1 + 0.3);
+					if (O.Z1 + 0.7 < Eaves) ZB.push_back(O.Z1 + 0.7);
 				}
 				std::sort(AB.begin(), AB.end());
 				AB.erase(std::unique(AB.begin(), AB.end(), [](double X, double Y) { return std::fabs(X - Y) < 0.02; }), AB.end());
@@ -7520,26 +7812,57 @@ namespace LandField
 						const double T0 = std::min(Z1, Top(A0)), T1 = std::min(Z1, Top(A1));
 						if (T0 <= Z0 + 0.01 && T1 <= Z0 + 0.01) continue;
 						const V3 P0 = At(A0, Z0, 0.0), P1 = At(A1, Z0, 0.0), P2 = At(A1, std::max(Z0, T1), 0.0), P3 = At(A0, std::max(Z0, T0), 0.0);
-						auto Paint = [&](V3 P) {
+						auto Paint = [&](V3 P, double A) {
 							Col C = StoneAt(L, P, Floor, H.Key);
 							if (bInside) C = Mixed(C, Scorch, 0.5 * Smooth(Eaves - 2.5, Eaves + 0.5, P.Z + 1.2 * Noise(P.X + P.Y, 1.0, H.Key)) * (bShell ? 1.0 : 0.6));
+							if (bCharred)
+							{
+								// (the fire came out of its windows and doors: black over each, fading up the wall)
+								double Tongue = 0.0;
+								for (const Opening& O : Ops)
+									if (O.What != 3 && P.Z > O.Z1 - 0.05) Tongue = std::max(Tongue, Smooth(0.28, 0.0, std::max(O.A0 - A, A - O.A1)) * Smooth(2.4, 0.0, P.Z - O.Z1));
+								C = Mixed(C, Rgb(40, 36, 33), 0.85 * Tongue);
+								// (its broken top: the wall's own clay and stone bared, and smoked)
+								C = Mixed(C, Mixed(Rgb(118, 100, 80), Rgb(40, 36, 33), 0.5 + 0.4 * Noise(A / 1.3, 5.0 + F, H.Key ^ 0x58)), 0.75 * Smooth(0.7, 0.0, Top(A) - P.Z));
+							}
 							return C;
 						};
-						B.Quad(P0, P1, P2, P3, Paint(P0), Paint(P1), Paint(P2), Paint(P3), Out3);
+						B.Quad(P0, P1, P2, P3, Paint(P0, A0), Paint(P1, A1), Paint(P2, A1), Paint(P3, A0), Out3);
 						if (bInside)
 						{
 							const V3 Q0 = At(A0, Z0, Thick), Q1 = At(A1, Z0, Thick), Q2 = At(A1, std::max(Z0, T1), Thick), Q3 = At(A0, std::max(Z0, T0), Thick);
-							B.Quad1(Q0, Q1, Q2, Q3, L.Inside, Out3 * -1.0);
+							if (H.bAsh)
+							{
+								// (its plaster or whitewash, smoked black in clouds, more so toward the top)
+								auto Smoked = [&](V3 P) {
+									const double Cl = Noise((P.X + P.Y) / 1.7, (P.Z + 0.6 * P.X) / 1.9, H.Key ^ 0x57);
+									const double So = std::clamp((bShell ? 0.5 : 0.68) + 0.4 * Cl + 0.22 * Smooth(Floor + 0.8, Eaves, P.Z), 0.0, 0.96);
+									return Mixed(Mixed(L.Stone, Rgb(128, 112, 92), 0.35), Rgb(40, 36, 33), So);
+								};
+								B.Quad(Q0, Q1, Q2, Q3, Smoked(Q0), Smoked(Q1), Smoked(Q2), Smoked(Q3), Out3 * -1.0);
+							}
+							else B.Quad1(Q0, Q1, Q2, Q3, L.Inside, Out3 * -1.0);
 							if (T0 < Z1 - 0.01 || T1 < Z1 - 0.01) B.Quad1(P3, P2, Q2, Q3, Mixed(L.Stone, Scorch, 0.3), { 0, 0, 1 });
 						}
 					}
 				// The openings: reveals of dressed stone, then glass with its frame, shutters, a door, a louvre.
 				for (const Opening& O : Ops)
 				{
-					const double D = O.What == 4 ? 0.12 : 0.22;
+					// (a shell of "ruinash": nothing left in them, one sees through)
+					const bool bOpen = bCharred && O.What != 3;
+					const double D = bOpen ? Thick : O.What == 4 ? 0.12 : 0.22;
 					const V3 A0 = At(O.A0, O.Z0, 0.0), A1 = At(O.A1, O.Z0, 0.0), A2 = At(O.A1, O.Z1, 0.0), A3 = At(O.A0, O.Z1, 0.0);
 					const V3 B0 = At(O.A0, O.Z0, D), B1 = At(O.A1, O.Z0, D), B2 = At(O.A1, O.Z1, D), B3 = At(O.A0, O.Z1, D);
 					const V3 Along = Unit3(A1 - A0);
+					if (bOpen)
+					{
+						const Col Black = Mixed(L.Dressed, Rgb(40, 36, 33), 0.8), Low = Mixed(L.Dressed, Rgb(70, 62, 54), 0.5);
+						B.Quad(A0, B0, B3, A3, Low, Low, Black, Black, Along);
+						B.Quad(A1, B1, B2, A2, Low, Low, Black, Black, Along * -1.0);
+						B.Quad1(A3, A2, B2, B3, Black, { 0, 0, -1 });
+						B.Quad1(A0, A1, B1, B0, Low, { 0, 0, 1 });
+						continue;
+					}
 					B.Quad1(A0, B0, B3, A3, L.Dressed, Along);
 					B.Quad1(A1, B1, B2, A2, L.Dressed, Along * -1.0);
 					B.Quad1(A3, A2, B2, B3, Scaled(L.Dressed, 0.8), { 0, 0, -1 });
@@ -7576,10 +7899,39 @@ namespace LandField
 			if (bInside)
 			{
 				const double IU = 0.5 * Long - Thick, IV = 0.5 * Deep - Thick;
+				const double Mid = R.Range(-0.2, 0.2) * Long; // (where most of it came down)
+				const Col Down = Sd.bPlank ? Sd.Fallen : L.Stone;
+				if (H.bAsh)
+				{
+					Ruin Rn;
+					Rn.At = W;
+					Rn.Top = TopAtU;
+					Rn.IU = IU;
+					Rn.IV = IV;
+					Rn.Floor = Floor;
+					Rn.Eaves = Eaves;
+					Rn.Ridge = Ridge;
+					Rn.Hole = Broken ? Broken * (IU - 1.5) : Mid;
+					Rn.Wall = Down;
+					Rn.Roof = Sd.bThatch || (H.bWhite && H.Roof == 1) ? Rgb(92, 84, 72) : Mixed(L.Roof, Rgb(60, 54, 49), 0.25);
+					Rn.bShell = bShell;
+					Rn.bShed = H.Type == HtBarn || H.Type == HtByre || bChurch;
+					Rn.Key = H.Key;
+					LayRuin(B, Soil, Rn);
+				}
+				else
+				{
 				B.Quad(W(-IU, -IV, Floor + 0.02), W(IU, -IV, Floor + 0.02), W(IU, IV, Floor + 0.02), W(-IU, IV, Floor + 0.02), Rgb(66, 58, 50), Rgb(80, 72, 62), Rgb(62, 56, 48), Rgb(74, 66, 56), { 0, 0, 1 });
-				Mound(B, W(R.Range(-0.2, 0.2) * Long, 0.0, Floor - 0.1), 0.3 * Long, 0.3 * Deep, bShell ? 1.1 : 0.6, H.Yaw, Sd.bPlank ? Sd.Fallen : L.Stone, H.Key ^ 0x60);
+				Mound(B, W(Mid, 0.0, Floor - 0.1), 0.3 * Long, 0.3 * Deep, bShell ? 1.1 : 0.6, H.Yaw, Down, H.Key ^ 0x60);
+				}
 			}
-			if (Broken) Mound(B, W(Broken * (0.5 * Long + 1.0), R.Range(-0.8, 0.8), Floor - 0.25), 2.4, 0.45 * Deep + 0.8, 1.0, H.Yaw, Sd.bPlank ? Sd.Fallen : L.Stone, H.Key ^ 0x61);
+			if (Broken)
+			{
+				const V3 O = W(Broken * (0.5 * Long + 1.0), R.Range(-0.8, 0.8), Floor - 0.25);
+				const Col Down = Sd.bPlank ? Sd.Fallen : L.Stone;
+				if (H.bAsh) Heap(B, Soil, O, 2.6, 0.45 * Deep + 0.8, 1.25, H.Yaw, Down, Sd.bThatch ? Rgb(92, 84, 72) : L.Roof, H.Key ^ 0x61);
+				else Mound(B, O, 2.4, 0.45 * Deep + 0.8, 1.0, H.Yaw, Down, H.Key ^ 0x61);
+			}
 			// The roof: two slopes of panels with their thickness, overhanging the walls; a hole or a broken end where hit.
 			if (bRoof)
 			{
@@ -8760,7 +9112,13 @@ namespace LandField
 		{
 			if (H.bKit || H.Model >= 0) continue;
 			Tile* T = TileOf(H.C.X, H.C.Y);
-			if (T) BuildHouse(T->Built, H);
+			if (T && bRuinAsh && H.Hurt != DmNone)
+			{
+				House Burnt = H;
+				Burnt.bAsh = true;
+				BuildHouse(T->Built, Burnt, { &T->Near, &T->Far });
+			}
+			else if (T) BuildHouse(T->Built, H);
 		}
 		// The kit houses' footings (SeatKitHouses): a block of the walls' stone from the lowest ground under each to its floor.
 		for (size_t K = 0; K < Footings.size(); ++K)
