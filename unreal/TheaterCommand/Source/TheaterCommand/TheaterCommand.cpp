@@ -3,6 +3,7 @@
 #include "Misc/CoreMisc.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
+#include "Battle/AirBands.h"
 #include "Release2Ship.h"
 #include "Look/WholeLook.h"
 #include "Campaign/LayoutWatch.h"
@@ -49,6 +50,8 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		// (an air battle's painters, if any is still at work: Battle/AirBands.h)
+		AirBands::GoHome();
 		LayoutWatch::Stop();
 		WholeLook::Stop();
 	}

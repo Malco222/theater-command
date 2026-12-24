@@ -264,7 +264,9 @@ namespace
 			&& Count(Battle, "RealPaceRead();") == 2, "read once as each battle begins, with the pace; never for a timed or unattended run unless asked by name");
 		Check(Count(State, "bool bTimeCut = false;") == 1 && Count(State, "AirDesk::TimeCut Cut;") == 1, "its state starts off");
 		Check(Count(Battle, "const double Asked = S.bTimeCut ? S.Cut.Step(Clocked, S.Clock.PlayerRun(), S.Clock.FastShare(), S.Clock.Home(), Real, S.Board.Scale) : Clocked;") == 1
-			&& Count(Battle, "const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);") == 1
+			&& Count(Battle, "double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);") == 1
+			// (and the bombs' fall quickened, one time over without the bomb run's eye: item 163, air_bomb_ride_test)
+			&& Count(Battle, "Clocked *= S.BombEye.Quicken(S.Clock.AirPace(), Real);") == 1 && Count(Battle, "Clocked *=") == 1 && Count(Battle, "Clocked =") == 1
 			&& Count(Battle, "const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;") == 1,
 			"one gate in the tick: off, the clock's seconds go on as they did");
 		Check(Count(Battle, "if (S.bTimeCut && S.Cut.Cover() > 0.0)\n\t{\n\t\tS.Pace.Step(0.0, Real);") == 1, "nothing eased while the black stands or moves (the ease taken at once, as off a hold)");

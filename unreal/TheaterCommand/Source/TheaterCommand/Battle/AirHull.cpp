@@ -1,7 +1,7 @@
 #include "Battle/AirHull.h"
 
-#include "Async/Async.h"
 #include "Async/ParallelFor.h"
+#include "Battle/AirBands.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
@@ -261,7 +261,7 @@ namespace AirHull
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
 		// (the thread holds what it reads and what it fills: a battle that ends before it is done leaves it to finish)
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut, Over]()
+		Laying->Done = AirBands::Aside([Filled = Laying, From = Pack, Where = Frame, Coat = MoveTemp(Earned), Stars = MoveTemp(Marks), bCut, Over]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			const auto Painted = [&Where](const FPaint& Paint, int32 I)
@@ -310,7 +310,7 @@ namespace AirHull
 	TSharedPtr<FLaying, ESPMode::ThreadSafe> LayOwn(const FPackRef& Pack, const AirHullOwn::Wear& Wear, int32 Under, double U, bool bCut)
 	{
 		TSharedPtr<FLaying, ESPMode::ThreadSafe> Laying = MakeShared<FLaying, ESPMode::ThreadSafe>();
-		Laying->Done = Async(EAsyncExecution::ThreadPool, [Filled = Laying, From = Pack, Worn = Wear, Under, U, bCut]()
+		Laying->Done = AirBands::Aside([Filled = Laying, From = Pack, Worn = Wear, Under, U, bCut]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			AirHullOwn::Lay(From->Hull, From->Skin, Worn, Under, Filled->Ink);
@@ -341,7 +341,7 @@ namespace AirHull
 	TSharedPtr<FSooting, ESPMode::ThreadSafe> LaySoot(const FPackRef& Pack, int32 Engine, int32 Stage)
 	{
 		TSharedPtr<FSooting, ESPMode::ThreadSafe> Sooting = MakeShared<FSooting, ESPMode::ThreadSafe>();
-		Sooting->Done = Async(EAsyncExecution::ThreadPool, [Filled = Sooting, From = Pack, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
+		Sooting->Done = AirBands::Aside([Filled = Sooting, From = Pack, Engine, Share = SootAt[FMath::Clamp(Stage, 0, SootStages)]]()
 		{
 			const double Began = FPlatformTime::Seconds();
 			AirHullTear::Soot(From->Hull, Engine, Share, Filled->Soot);

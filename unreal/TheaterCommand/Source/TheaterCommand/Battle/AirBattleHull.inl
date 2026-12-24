@@ -7,7 +7,7 @@
 // shape: in place of its sections she hangs meshes of her own, wearing painted sheets (Battle/AirHull, which makes them
 // once for every one of her, each with three levels): her body, her two bay doors, and, with the row flyGunsTurn, each
 // turret, its guns and each hand gun apart, turned as those rows turn theirs. The paint the scene lays on her near shape,
-// her country's stars, her number and a group's earned colours, is laid on the skin that is seen, on the pool's threads,
+// her country's stars, her number and a group's earned colours, is laid on the skin that is seen, on the painters' threads,
 // and made a mesh over her body's.
 //
 // Off, B17NewRead says nothing and leaves AirShow::NewB17 false, no HullInks are made, and nothing else here does anything:
@@ -30,9 +30,10 @@ namespace AirParts
 	static constexpr double HullStrikeLiftM = 0.024;
 	/** Frames between one bomber's own marks made a mesh and the next's. */
 	static constexpr uint64 HullOwnEvery = 4;
-	/** How many bombers' own marks are laid at once on the pool's threads: some 0.13 s of one thread each on the Mac, so two
-	 * keep pace with HullOwnEvery. All two dozen of a box asked in one frame filled the pool, and the draw thread's own jobs
-	 * waited behind them, four frames of 0.12 s (raid logs of 23 and 24 December 2026). */
+	/** How many bombers' own marks are laid at once: some 0.13 s of one thread each on the Mac, so two keep pace with
+	 * HullOwnEvery. All two dozen of a box asked in one frame filled the engine's pool, where they were laid then, and the
+	 * draw thread's own jobs waited behind them, four frames of 0.12 s (raid logs of 23 and 24 December 2026). On the
+	 * painters' own threads (Battle/AirBands.h) they would only keep the aircraft types' paint waiting. */
 	static constexpr int32 HullOwnAtOnce = 2;
 	/** The most laid before their bombers come near: some 1.8 MB each once laid. */
 	static constexpr int32 HullOwnAheadMost = 64;

@@ -758,7 +758,7 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> HullInkMeshes;
 	TArray<FString> HullNames;
 	bool bHullTried = false;
-	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the pool's threads (HullPaint). */
+	/** The paint of each of her shapes (its key in AirParts::Shapes), laid on the painters' threads (HullPaint). */
 	TMap<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullLayings;
 	/** What each of her wears of her own, by her key, laid the first time she comes near and kept for the battle. */
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
@@ -871,7 +871,7 @@ private:
 	float PaintRoughness = 0.9f;
 	float PaintSpecular = 0.15f;
 	/** The ground's pictures under a battle with no stage (Battle/AirLand: fields, woods, villages, rivers, the town),
-	 * painted on the pool's threads as the battle opens and laid over the plain sheets when done (LayLand). */
+	 * painted on the painters' threads (Battle/AirBands.h) as the battle opens and laid over the plain sheets when done (LayLand). */
 	TSharedPtr<FAirLandMade, ESPMode::ThreadSafe> LandMade;
 	TFuture<void> LandPainting;
 	double LandAsked = 0.0;
@@ -879,7 +879,7 @@ private:
 	TArray<TObjectPtr<UTexture2D>> LandPictures;
 	UPROPERTY()
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> LandInks;
-	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the pool's threads, laid a
+	/** The home field under the opening's take-off (AirBattleHome.cpp): painted and built on the painters' threads, laid a
 	 * piece a frame (the next one's number; -1 all laid), shown with its shot, done with for the battle. */
 	TSharedPtr<FAirHomeMade, ESPMode::ThreadSafe> HomeMade;
 	TFuture<void> HomePainting;
@@ -1229,7 +1229,7 @@ private:
 	bool Open(const FString& Why);
 	void Raise();
 	void LayGround();
-	/** The ground's pictures begun on the pool's threads (LayGround, no stage). */
+	/** The ground's pictures begun on the painters' threads (LayGround, no stage). */
 	void PaintLand();
 	/** The pictures, painted, laid as sheets over the plain ones: the finest round the aim, each coarser one round that,
 	 * the plain colour of the far picture's edge out to the sea sheet's rim. */
@@ -1570,7 +1570,7 @@ private:
 	void SkinTick();
 	bool SkinHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	void SkinFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
-	/** (item 138) Her own number begun on the pool's threads, as Want asks; asked for ahead of need, as HullAhead does; and the
+	/** (item 138) Her own number begun on the painters' threads, as Want asks; asked for ahead of need, as HullAhead does; and the
 	 * inks and the body its mesh is made with (false: hers are not made yet). */
 	void SkinNumber(int32 Key, const FHullWant& Want);
 	void SkinAhead(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away);
@@ -1622,7 +1622,7 @@ private:
 	void CityFires(double Now);
 	void CityLook(double Real, bool bRunning);
 	/** (Release 2, the row "flySharpTown", AirBattleTown.cpp) Each frame until it is laid: the target's quarter asked for
-	 * once the country lies and the take-off's field is done with, painted on the pool's threads, and laid. */
+	 * once the country lies and the take-off's field is done with, painted on the painters' threads, and laid. */
 	void TownStep();
 	/** Whether it lies there, its points kept. */
 	bool TownLies() const;

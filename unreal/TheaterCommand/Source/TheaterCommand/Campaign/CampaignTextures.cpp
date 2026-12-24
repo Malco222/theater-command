@@ -18,9 +18,10 @@ namespace
 	/**
 	 * The next smaller copy of a picture: each pixel the average of the four it stands for. bAside: spread over the pool's
 	 * threads at the background's priority, in bands small enough that no other job waits long for one (a big picture's
-	 * first halving is a third of a second on one thread). The same pixels either way.
+	 * first halving is a third of a second on one thread); with Spread, over the threads that has. The same pixels every way.
 	 */
-	void Halve(const TArray<FColor>& In, int32 Width, int32 Height, bool bColour, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, bool bAside = false)
+	void Halve(const TArray<FColor>& In, int32 Width, int32 Height, bool bColour, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, bool bAside = false,
+		CampaignTextures::FSpread Spread = nullptr)
 	{
 		const int32 Wide = FMath::Max(1, Width / 2), High = FMath::Max(1, Height / 2);
 		OutWidth = Wide;
@@ -64,9 +65,17 @@ namespace
 		constexpr int32 Band = 16;
 		if (bAside && High > Band)
 		{
-			// (Unbalanced: each band a batch of its own; without it the engine puts many together into one long one)
-			ParallelFor(FMath::DivideAndRoundUp(High, Band), [&Rows, High](int32 B) { Rows(B * Band, FMath::Min(High, (B + 1) * Band)); },
-				EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced);
+			const int32 Bands = FMath::DivideAndRoundUp(High, Band);
+			const auto Paint = [&Rows, High](int32 B) { Rows(B * Band, FMath::Min(High, (B + 1) * Band)); };
+			if (Spread)
+			{
+				Spread(Bands, Paint);
+			}
+			else
+			{
+				// (Unbalanced: each band a batch of its own; without it the engine puts many together into one long one)
+				ParallelFor(Bands, Paint, EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced);
+			}
 		}
 		else
 		{
@@ -296,7 +305,7 @@ bool CampaignTextures::FLevels::Fits(int32 InWidth, int32 InHeight, bool bInColo
 		&& Each[0].Num() == Pixels.Num() && FMemory::Memcmp(Each[0].GetData(), Pixels.GetData(), static_cast<SIZE_T>(Pixels.Num()) * sizeof(FColor)) == 0;
 }
 
-void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside)
+void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside, FSpread Spread)
 {
 	// (Level by level as Fill makes them: the same halving, from the same full-size pixels.)
 	Out = FLevels();
@@ -318,7 +327,7 @@ void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor
 			break;
 		}
 		int32 SmallerW = 0, SmallerH = 0;
-		Halve(Level, W, H, bColour, Smaller, SmallerW, SmallerH, bAside);
+		Halve(Level, W, H, bColour, Smaller, SmallerW, SmallerH, bAside, Spread);
 		Out.Each.Add(MoveTemp(Level));
 		Level = MoveTemp(Smaller);
 		W = SmallerW;
