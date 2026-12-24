@@ -9,6 +9,9 @@
 // Held here: the pieces stand last in the list and leave themselves out of a game that lacks what they need; the
 // launch's words; the names the probe is given are the game's own names of the marks' meshes; the reader takes only
 // windows that lie whole inside the eye, reads the game's own lines, and says so when nothing was hidden.
+// The same way for the land thread's row "wallwork" (houses, sheds, walls and bridges in real stone, plaster and
+// wood): pieces speed-walls-vin and speed-houses-vin, two placed eyes in one launch (a cottage close by, the village
+// from above), everything men built hidden in turns, and the reader gives the difference under each eye.
 // @ts-ignore (node's own modules: the test reads the 3D game's sources from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -30,7 +33,7 @@ const look: string = readFileSync(`${source}/Look/WholeLook.cpp`, 'utf8');
 
 /** A made-up log of the piece: windows before the eye at four times the pace, an eye of 72 s with the two settings in
  * turns (the base drifting up as the Mac warms, the hidden picture `cost` ms under the base beside it), one after. */
-function madeUp(row: string, cost: number, parts = 40, done = true): string {
+function madeUp(row: string, cost: number, parts = 40, done = true, second?: number, kinds = 'LandRuts+LandTorn1_'): string {
   const lines: string[] = [];
   let at = Date.UTC(2026, 11, 27, 4, 10, 0);
   let n = 0;
@@ -46,7 +49,7 @@ function madeUp(row: string, cost: number, parts = 40, done = true): string {
     line(`Whole look timing: window ${n}, ${name}: ${(1000 / Math.max(chip, 16.67)).toFixed(1)} frames a second (game 9.10 ms, draw ${(chip - 1).toFixed(2)} ms, graphics chip ${chip.toFixed(2)} ms), 90 frames timed, 0 longer than 0.1 s left out`);
     line(`Whole look timing: sent in window ${n}, ${name}: RHI thread ${name === 'base' ? '5.00' : '4.90'} ms a frame, ${calls} draw calls`);
   };
-  lines.push(`LogInit: Command Line: -windowed -TheaterLandTicket=/x/vinnitsa.json -TheaterLandSide=none -TheaterLandEyes=172/72/1355/890/4/1383/900/2.2/45 -TheaterLandEyesEvery=24 -TheaterLookTime=base|hidden:tc.Speed.ProbeHide=LandRuts+LandTorn1_ -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2${row ? ` -TheaterR2With=${row}` : ''}`);
+  lines.push(`LogInit: Command Line: -windowed -TheaterLandTicket=/x/vinnitsa.json -TheaterLandSide=none -TheaterLandEyes=172/72/1355/890/4/1383/900/2.2/45 -TheaterLandEyesEvery=24 -TheaterLookTime=base|hidden:tc.Speed.ProbeHide=${kinds} -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2${row ? ` -TheaterR2With=${row}` : ''}`);
   line("Whole look timing: 2 settings read; they take turns once a ground battle's field is laid");
   line('Speed: the machine: heat moderate (2 of 4)');
   // (before the eye, the battle at four times its pace: wild readings that must not be taken)
@@ -58,13 +61,27 @@ function madeUp(row: string, cost: number, parts = 40, done = true): string {
   for (let k = 0; k < 16; k += 1) {
     const name = k % 2 === 0 ? 'hidden' : 'base';
     const base = 22 + 0.05 * k;
-    if (name === 'hidden') line(`Speed probe: tc.Speed.ProbeHide "LandRuts+LandTorn1_" hid ${parts === 0 ? 0 : parts + k} parts (0 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)`);
+    if (name === 'hidden') line(`Speed probe: tc.Speed.ProbeHide "${kinds}" hid ${parts === 0 ? 0 : parts + k} parts (0 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)`);
     if (k === 8) line('Speed: the machine: heat heavy (3 of 4)');
     window(name, name === 'hidden' ? base - cost : base, name === 'base' ? 3400 : 3340);
   }
   if (done) line('Land battle: placed eye 00 done at 244.0 s: 3 stills');
   // (after the eye: not to be taken either)
   if (done) window('hidden', 10, 100);
+  // (a second eye two seconds on, where a launch holds two: its own windows, the hidden picture `second` ms under its base)
+  if (done && second !== undefined) {
+    at += 1000;
+    line('Land battle: placed eye 01 from 246.0 s for 72 s: at 1470, 1470, 12.0 m up, looking at 1431, 1477');
+    at -= 1000;
+    for (let k = 0; k < 16; k += 1) {
+      const name = k % 2 === 0 ? 'hidden' : 'base';
+      const base = 19 + 0.05 * k;
+      if (name === 'hidden') line(`Speed probe: tc.Speed.ProbeHide "${kinds}" hid ${parts + 30 + k} parts (${400 + k} copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)`);
+      window(name, name === 'hidden' ? base - second : base, name === 'base' ? 5200 : 4700);
+    }
+    line('Land battle: placed eye 01 done at 318.0 s: 3 stills');
+    window('base', 10, 100);
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -84,11 +101,13 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
   const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
 
   it('stands last in the night\'s list, the launch with the row first', () => {
-    expect(names.slice(-2)).toEqual(['speed-prints-vin', 'speed-marks-vin']);
-    expect(names).toHaveLength(25);
-    expect(new Set(names).size).toBe(25);
-    expect(night).toContain('twenty-five pieces');
-    expect(night).toContain('about 142 minutes in all');
+    expect(names.slice(-4)).toEqual(['speed-prints-vin', 'speed-marks-vin', 'speed-walls-vin', 'speed-houses-vin']);
+    expect(names).toHaveLength(27);
+    expect(new Set(names).size).toBe(27);
+    expect(night).toContain('twenty-seven pieces');
+    expect(night).toContain('about 152 minutes in all');
+    expect(night).toMatch(/^#   speed-walls-vin +5 min +WHAT HOUSES AND WALLS COST IN REAL STONE, PLASTER AND WOOD/m);
+    expect(night).toMatch(/^#   speed-houses-vin +5 min +the same launch with the game as built/m);
     expect(night).toMatch(/^#   speed-prints-vin +5 min +WHAT THE VEHICLES' MARKS COST AS REAL PRINTS/m);
     expect(night).toMatch(/^#   speed-marks-vin +5 min +the same launch with the game as built/m);
     // (a measurement: it says of itself that it decides nothing that night)
@@ -190,5 +209,140 @@ describe('the price of a row\'s parts inside one launch (speed-prints-vin, speed
     const none = read('LogInit: Command Line: -TheaterSteps=x\n[2026.12.27-04.10.00:000][  1]LogTheater: Display: Whole look timing: window 1, base: 50.0 frames a second (game 9.10 ms, draw 19.00 ms, graphics chip 20.00 ms), 90 frames timed, 0 longer than 0.1 s left out\n');
     expect(none).toContain('NO PLACED EYE in this log');
     expect(read(madeUp('trackprints', 0.6), 'nothing\n')).toContain('== THE DIFFERENCE: not to be had');
+  });
+});
+
+describe('the price of houses and walls in real stone and wood under two eyes (speed-walls-vin, speed-houses-vin)', () => {
+  const field: string = readFileSync(`${source}/Battle/LandField.cpp`, 'utf8');
+  const farm: string = readFileSync(`${source}/Battle/LandFarm.cpp`, 'utf8');
+  const ship: string = readFileSync(`${source}/Release2Ship.cpp`, 'utf8');
+  const eyes = night.match(/^WALLSEYE="([\d.\/,]+)"$/m);
+  const kinds = night.match(/^WALLS="([\w+]+)"$/m);
+  // (whether this tree has the land thread's head with the buildings' own name, 845451788: then more is held below)
+  const joined = battle.includes('TEXT("LandBuilt")');
+
+  it('holds a cottage close by and then the village from above, 72 s each, one after the other', () => {
+    expect(eyes).not.toBeNull();
+    const two = eyes![1].split(',').map((e: string) => e.split('/').map(Number));
+    expect(two).toHaveLength(2);
+    for (const n of two) {
+      expect(n).toHaveLength(9);
+      expect(n.every((v: number) => Number.isFinite(v))).toBe(true);
+      expect(n[1]).toBeGreaterThanOrEqual(60);
+      expect(n[1]).toBeLessThanOrEqual(180);
+      expect(Math.floor(n[1] / 4.5 / 2)).toBeGreaterThanOrEqual(7);
+      // (the look point lower than the eye: at the houses, not at the sky; the eighth number is its height over the ground)
+      expect(n[7]).toBeLessThan(n[4]);
+    }
+    const [near, high] = two;
+    // (the first low and some 20 m from its cottage, the land thread's own: the dearest view for the chip's pixels)
+    expect(near[4]).toBeLessThanOrEqual(3);
+    expect(Math.hypot(near[5] - near[2], near[6] - near[3])).toBeGreaterThanOrEqual(15);
+    expect(Math.hypot(near[5] - near[2], near[6] - near[3])).toBeLessThanOrEqual(30);
+    // (the second from the height of a roof's ridge, over the village)
+    expect(high[4]).toBeGreaterThanOrEqual(8);
+    expect(Math.hypot(high[5] - high[2], high[6] - high[3])).toBeGreaterThan(30);
+    expect(Math.hypot(high[5] - high[2], high[6] - high[3])).toBeLessThan(80);
+    // (the game holds the later of two eyes at once: the second begins after the first is done, and at once, the
+    // battle at its own pace between them; all inside the span flown at noon of 24 December, to 244 s)
+    expect(high[0]).toBeGreaterThanOrEqual(near[0] + near[1]);
+    expect(high[0] - (near[0] + near[1])).toBeLessThanOrEqual(6);
+    expect(high[0] + high[1]).toBeLessThanOrEqual(244);
+    expect(battle).toContain('Now = K; // (of two at once, the later in the list)');
+    expect(battle).toContain("four times the battle's pace to within 6 s of the next, then its own");
+    // (the helper takes the eyes as they are, a comma between them, as the game reads them)
+    expect(readFileSync(`${source}/Battle/LandBattleLive.cpp`, 'utf8')).toContain('EyesAsked.ParseIntoArray(Each, TEXT(","), true);');
+  });
+
+  it('counts the stills it should find by each eye\'s length', () => {
+    const line = night.match(/^ +(stills=\$\(echo "\$eye" \| tr .+\)) # /m);
+    expect(line).not.toBeNull();
+    const count = (eye: string) => (spawnSync('bash', ['-c', `eye="$1"; ${line![1]}; echo "$stills"`, 'x', eye], { encoding: 'utf8' }).stdout as string).trim();
+    // (a still half a second into an eye and every 24 s after: three in 72 s)
+    expect(count(night.match(/^MARKSEYE="([\d.\/]+)"/m)![1])).toBe('3');
+    expect(count(eyes![1])).toBe('6');
+    expect(count('60/120/1375/1487/2.2/1375/1467/2/65')).toBe('5');
+    expect(night).toContain('stills of the eye ($stills), heat at the end');
+    // (and the probe's own line is shown with a long list of kinds cut to its first two, so its count stays inside the 200 letters kept)
+    const cut = night.match(/\| (sed -E 's\/ProbeHide "[^']+') \| cut -c1-200 \| tail -2/);
+    expect(cut).not.toBeNull();
+    const shown = (text: string) => (spawnSync('bash', ['-c', `printf '%s\\n' "$1" | ${cut![1]} | cut -c1-200`, 'x', text], { encoding: 'utf8' }).stdout as string).trim();
+    expect(shown(`Speed probe: tc.Speed.ProbeHide "${eyes ? night.match(/^WALLS="([\w+]+)"$/m)![1] : ''}" hid 132 parts (48 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)`))
+      .toBe('Speed probe: tc.Speed.ProbeHide "LandBuilt+LandThing_Farmhouse+..." hid 132 parts (48 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)');
+    expect(shown('Speed probe: tc.Speed.ProbeHide "LandRuts+LandTorn1_" hid 54 parts (0 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)'))
+      .toBe('Speed probe: tc.Speed.ProbeHide "LandRuts+LandTorn1_" hid 54 parts (0 copies); tc.Speed.ProbeNoShade "" took the shadow of 0 parts (0 copies)');
+    expect(battle).toContain('PlacedStillAt = RealT + 0.5;');
+  });
+
+  it('hides everything men built by the names the game gives its parts', () => {
+    expect(kinds).not.toBeNull();
+    const all = kinds![1].split('+');
+    expect(new Set(all).size).toBe(all.length);
+    // (a tile's sheds, garden walls and bridges)
+    expect(all[0]).toBe('LandBuilt');
+    // (every kind of house LandField names, as the field's instanced parts are named)
+    const named = field.match(/static const char\* const Kinds\[11\] = \{ ([^}]+) \};/);
+    expect(named).not.toBeNull();
+    const houses = [...new Set(named![1].split(',').map((k: string) => k.trim().replace(/"/g, '')))];
+    expect(houses).toHaveLength(9);
+    expect(all.slice(1, 10)).toEqual(houses.map((k: string) => `LandThing_${k}`));
+    expect(field).toContain('M.Name = std::string(Kinds[Kd]) + Roofs + Hurts[std::clamp(HouseModels[K].Hurt, 0, 3)] + std::to_string(K);');
+    expect(battle).toContain('TEXT("LandThing_%s_%d_%d")');
+    // (and the rick, the one model of Vinnitsa's kit, the east's, that its paints call built)
+    expect(all.slice(10)).toEqual(['LandThing_Haystack']);
+    expect(farm).toContain('const char* Folder() const override { return "East"; }');
+    expect(farm).toContain('case KHaystack: return "Haystack";');
+    if (joined) {
+      // (the land thread's head: the tiles' built mesh has its own name, and what wears the walls' surface is what says what it is made of)
+      expect(battle).toContain('D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing, TEXT("LandBuilt"));');
+      expect(battle).toContain('const bool bOnWalls = WallInk && !bStalks && !Blown && !Shape.bRinds && !Shape.Near.Marks.empty();');
+      const steppe: string = readFileSync(`${source}/Battle/LandSteppe.cpp`, 'utf8');
+      expect(steppe).toContain('for (const char* Wall : { "brick", "tile", "stone_pale", "fieldstone", "mud", "plaster", "whitewash", "thatch", "straw", "hay", "log_end", "weave" })');
+    }
+  });
+
+  it('leaves itself out of a game that lacks the probe, the spaced stills, the buildings\' name or the row, and flies the second launch as built', () => {
+    const piece = night.slice(night.indexOf('  speed-walls-vin|speed-houses-vin)'), night.indexOf('  *) echo "[$(date +%T)] $n: NO SUCH PIECE"'));
+    expect(piece).toContain('if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"');
+    expect(piece).toContain('elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n"');
+    expect(piece).toContain('elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n"');
+    expect(piece).toContain('elif ! has \'TEXT("LandBuilt")\' Battle/LandBattle.cpp; then out "$n"');
+    expect(piece).toContain('elif has \'"wallwork"\' Release2Ship.cpp; then BESIDE=""; once "$NOW$n" eyeturns "$n" "$WALLSEYE" "$WALLS" -TheaterR2With=wallwork');
+    expect(piece).toContain('else out "$n" "this game has no row wallwork yet');
+    expect(piece).toContain('elif [ "$n" = speed-houses-vin ]; then BESIDE=""; [ -e "$O/eyes/speed-walls-vin.log" ] && BESIDE="$O/eyes/speed-walls-vin.log"; once "$NOW$n" eyeturns "$n" "$WALLSEYE" "$WALLS"\n');
+    // (and says so when the row was asked for and the surface was not drawn: the material not built)
+    expect(piece).toContain('grep -q \'in stone, limewash, slate and wood ("wallwork")\' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN');
+    // (the helper shows the game's own line of it)
+    expect(night).toContain('|the buildings, walls and bridges in stone)" "$D/logs/$n.log"');
+    if (joined) {
+      expect(battle).toContain('TEXT("Land battle: the buildings, walls and bridges in stone, limewash, slate and wood (\\"wallwork\\") on %s")');
+      expect(ship).toContain('{ TEXT("wallwork"), EKind::TrialWord, TEXT("Battle looks: real stone, plaster and wood")');
+      expect(readFileSync(`${source}/Battle/LandBattleLive.cpp`, 'utf8')).toContain('TEXT("TheaterLandEyesEvery=")');
+    }
+  });
+
+  it('gives the surface\'s own price under each eye, eye for eye', () => {
+    const k = kinds![1];
+    const one = read(madeUp('wallwork', 0.9, 40, true, 0.3, k));
+    expect(one).toContain('with wallwork: 2 placed eyes, 43 timed windows in the whole run');
+    expect(one).toContain('eye 00, from 172 s of battle for 72 s (at 1355, 890, 4.0 m up, looking at 1383, 900): 15 windows whole inside it');
+    expect(one).toContain('eye 01, from 246 s of battle for 72 s (at 1470, 1470, 12.0 m up, looking at 1431, 1477): 15 windows whole inside it');
+    // (the long list of kinds by its first two and its length, so the price stands inside the 260 letters the night's script keeps of a line)
+    expect(one).toContain('SO what tc.Speed.ProbeHide "LandBuilt+LandThing_Farmhouse+... (11 kinds)" hides (54 parts at the most) costs +0.90 ms of the chip a frame in this view, give or take 0.00 (7 pairs;');
+    expect(one).toContain('SO what tc.Speed.ProbeHide "LandBuilt+LandThing_Farmhouse+... (11 kinds)" hides (84 parts at the most) costs +0.30 ms of the chip a frame in this view, give or take 0.00 (7 pairs;');
+    for (const said of one.split('\n').filter((l: string) => l.includes(' SO what '))) expect(said.indexOf('give or take')).toBeLessThan(230);
+    expect(night).toContain('python3 -I "$b" ${BESIDE:+"$BESIDE"} "$O/eyes/$n.log" | cut -c1-260 | head -30;');
+    // (the second eye's own base and its own draw calls, none of the first's)
+    expect(one).toMatch(/base +8 windows: +\d+\.\d frames a second, graphics chip 19\.40 ms .*5200 draw calls/);
+    expect(one).not.toContain('THE DIFFERENCE');
+    const pair = read(madeUp('wallwork', 0.9, 40, true, 0.3, k), madeUp('', 0.5, 40, true, 0.25, k));
+    expect(pair).toContain('== THE DIFFERENCE UNDER EYE 00: wallwork +0.90 ms, as built +0.50 ms: the first costs +0.40 ms of the chip a frame more than the second in this view, give or take 0.00');
+    expect(pair).toContain('== THE DIFFERENCE UNDER EYE 01: wallwork +0.30 ms, as built +0.25 ms: the first costs +0.05 ms of the chip a frame more than the second in this view, give or take 0.00');
+    expect(pair).toContain('each is one view');
+    // (one launch ended before its second eye: the first eye's difference stands, and the reader says where there is none)
+    const lone = read(madeUp('wallwork', 0.9, 40, true, 0.3, k), madeUp('', 0.5, 40, true, undefined, k));
+    expect(lone).toContain('== THE DIFFERENCE UNDER EYE 00: wallwork +0.90 ms, as built +0.50 ms');
+    expect(lone).not.toContain('UNDER EYE 01');
+    expect(lone).toContain('(eye 01 has a reading in run-0.log alone: no difference there)');
   });
 });
