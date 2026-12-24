@@ -81,7 +81,7 @@ export interface Struck { note: string; won: boolean; siege: boolean; ours: numb
 
 /**
  * ATTACK, for one row or for every sure one: each read again just before it goes in, since the last one may have changed
- * the front beside it, and left out where it is no longer what the page said.
+ * the front beside it, and left out where it is no longer safe.
  */
 export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | null): { ok: boolean; note: string } {
   const all = attacksNow(s), every = which === 'all';
@@ -89,13 +89,17 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
   if (!goals.length) return { ok: false, note: every ? 'No attack is 70% or better now.' : 'That attack is no longer worth making. Look at the place on the map for what stands there now.' };
   const took: string[] = [], ring: string[] = [], held: string[] = [], left: string[] = [];
   let ours = 0, theirs = 0, only = '';
-  for (const x of goals) {
-    const now = every ? readAgain(s, x) : x, at = place(s, x);
-    const res = now && (!every || now.sure) ? hit(now) : null;
-    if (!res) { left.push(at); continue; }
+  const go = (x: GoodAttack, now: GoodAttack | null): boolean => {
+    const at = place(s, x), res = now && (!every || now.sure) ? hit(now) : null;
+    if (!res) return false;
     (res.siege ? ring : res.won ? took : held).push(at);
     ours += res.ours; theirs += res.theirs; only = res.note;
-  }
+    return true;
+  };
+  const again = goals.filter((x) => !go(x, every ? readAgain(s, x) : x));
+  // (An attack whose corps no longer do, since the beaten of the one before fell back there, is planned once more with all who
+  // are free now: what the page calls safe after it all is ordered, and only the rest is left to him.)
+  for (const x of again) if (!every || !go(x, attacksNow(s).find((y) => y.at === x.at && y.what === x.what) ?? null)) left.push(place(s, x));
   const n = took.length + ring.length + held.length;
   const lines = n === 1 && !left.length ? [only] : [
     n ? `${n === 1 ? 'One attack' : `${n} attacks`}: ${[took.length ? `${listed(took)} taken` : '', ring.length ? `${listed(ring)} surrounded` : '', held.length ? `thrown back at ${listed(held)}` : ''].filter(Boolean).join('; ')}. ${cap(`${ours.toLocaleString('en-US')} of your men lost, ${theirs.toLocaleString('en-US')} of theirs.`)}` : '',

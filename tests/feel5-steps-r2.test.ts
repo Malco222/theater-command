@@ -52,7 +52,7 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     let p = moves();
     expect(p.title).toBe('MOVE THE ARMY');
     says(`"${p.headline}"`);
-    expect(p.top.map((b) => b.label)).toEqual(['SEND 23 CORPS UP', 'TAKE 1 OPEN PROVINCE', 'HOLD 1 ARMY WITH NOTHING TO DO']);
+    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 4 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
     const first = p.sections.find((s) => s.heading.startsWith('BRING THE RESERVES UP'))!.rows[0];
     says(`"${first.title}", with "${first.lines[0]}"`);
     says(first.buttons.map((b) => b.label).join(' and '));
