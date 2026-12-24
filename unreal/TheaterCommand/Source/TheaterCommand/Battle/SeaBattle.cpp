@@ -1879,6 +1879,28 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaTurrets=1 refused: it turns the finer ships' turrets, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// -TheaterSeaShipGrit=1: the finer ships' steel worn by the sea (Battle/ShipGritInk.inl); on the older ones there is nothing
+	// to lay it on, so without the finer ships it is refused and taken as off.
+	bool bShipGrit = false;
+	{
+		bool bRefused = false;
+		bShipGrit = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipGrit=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipGrit=1 refused: it wears the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	// -TheaterSeaShipScars=1: each hit leaves its hole and its soot on the finer ship it struck (Battle/ShipScarCore), worn by
+	// the sea or not; without the finer ships it is refused and taken as off.
+	bool bShipScars = false;
+	{
+		bool bRefused = false;
+		bShipScars = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipScars=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipScars=1 refused: it marks the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -1992,6 +2014,13 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmedFires)
 		{
 			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
+			// before the kit's Tick; 0 with the flat sea)
+			Effects->SetSeaUp([this](const FVector& World)
+			{
+				const FVector Board = BoardOf(World);
+				return SeaUpAt(Board.X, Board.Y);
+			});
 		}
 	}
 
@@ -2071,8 +2100,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	if (bFineShips)
 	{
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
-		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene);
-		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s."), NearMost, bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"));
+		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars);
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
+			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : TEXT("plain"),
+			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 	}
 
 	if (bShipFlags)
