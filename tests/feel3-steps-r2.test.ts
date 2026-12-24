@@ -37,7 +37,7 @@ describe('the third round\'s picture steps say what the rules give', () => {
   it('starts its five scenes as written', () => {
     const lines = steps.split('\n').filter((l) => l && !l.startsWith('#'));
     expect(lines.filter((l) => /^(start|load)\t/.test(l))).toEqual(['load\tfeel3-sov-may1940.save.json', 'load\tfeel3-sov-dec1941.save.json', 'load\tfeel3-uk-nov1940.save.json', 'load\tfeel3-uk-jan1946.save.json', 'start\tUK 1939-09 seed 1']);
-    expect(lines).toHaveLength(31);
+    expect(lines).toHaveLength(32);
     expect(SHIP).toContain('annexasksrule');
   });
 
@@ -111,6 +111,9 @@ describe('the third round\'s picture steps say what the rules give', () => {
     const lead = out.month.lead;
     expect([lead.headline, lead.stamp, lead.line]).toEqual(['Tula is lost', 'LOST', 'Its 2 factories are lost to you.']);
     says('"Tula is lost"'); says(`"${lead.line}"`);
+    // (the button that unfolds every row, pressed in step 019: the 3D game presses it by these words)
+    expect(out.month.count).toBe('ALL 21 REPORTS');
+    expect(steps.split('\n')).toContain('press\tALL 21 REPORTS');
     const rows = out.month.rows as { place: string; tag: string; text: string; figures: { value: string; label: string }[] }[];
     const at = (place: string): typeof rows => rows.filter((r) => r.place === place);
     expect(at('Tula')).toEqual([]);
