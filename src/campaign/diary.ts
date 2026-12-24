@@ -58,7 +58,31 @@ function within(g: Game, me: string, month: number, turn: number, nat: string): 
 function quietWords(g: Game): string {
   const late = (g.stories.diary ?? []).slice(-DIARY.quietGap);
   const fresh = DIARY.quiet.filter((q) => !late.some((e) => e.text.endsWith(q)));
-  return pick(g, 'quiet', fresh.length ? fresh : DIARY.quiet);
+  const said = pick(g, 'quiet', fresh.length ? fresh : DIARY.quiet);
+  // (The campaign playtest of 24 December 2026: October 1939 read "Quiet on every front" in the month of a fleet victory
+  // and of raids on London. His corps had no battle, which is all a quiet month means here; "every front" says more than
+  // that. So the line that says it is kept for a month in which nothing of his was fought on land, at sea or in the air,
+  // and any other quiet month takes one of the lines that speak of the corps alone. That month's pick is the same as
+  // before wherever it was not that line; the quiet months after it may take other lines than they did, since no line
+  // is used again while the last entries still hold it.)
+  const wide = (q: string): boolean => q.includes('every front');
+  if (!wide(said) || !foughtElsewhere(g)) return said;
+  const rest = (fresh.length ? fresh : DIARY.quiet).filter((q) => !wide(q));
+  return rest.length ? pick(g, 'quiet', rest) : said;
+}
+
+/**
+ * Whether anything of his was fought in the month gone that the diary's own battles do not count: a fleet action or a
+ * shore bombardment with his ships in it or on his coast, an air battle or a raid by his planes or on his ground, or a
+ * fight on land by his town guards alone.
+ */
+function foughtElsewhere(g: Game): boolean {
+  const me = g.human ?? '', month = g.turn - 1;
+  const his = (turn: number, by: string, on: string, sides: { nat: string }[]): boolean => within(g, me, month, turn, by) && (by === me || on === me || sides.some((u) => u.nat === me));
+  return (g.seaReports ?? []).some((r) => his(r.turn, r.attNat, r.defNat, [...r.att, ...r.def]))
+    || (g.airReports ?? []).some((r) => his(r.turn, r.attNat, r.defNat, [...r.att, ...r.def]))
+    || (g.shoreReports ?? []).some((r) => his(r.turn, r.nat, r.defNat, []))
+    || g.reports.some((r) => !r.yielded && his(r.turn, r.attNat, r.defNat, [...r.attackers, ...r.defenders]));
 }
 
 /**
