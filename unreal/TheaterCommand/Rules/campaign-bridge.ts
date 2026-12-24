@@ -6158,24 +6158,65 @@ function pagesOf(s: Game): { id: string; label: string }[] {
  * END THE MONTH button, the screen that deals with it, and a word of explanation. Nothing here has to be done.
  */
 function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
-  const rows = todoRows(s);
+  // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
+  // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
+  // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
+  const all = todoRows(s).map((r) => ({ r, tone: todoTone(s, r) }));
+  const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
   // running goes to the foot of the list, and two or more of them wait there as one quiet row: so a row that is new
   // this month is the one that shows. Nothing is hidden: the row's hover names each, and a press opens the first.
   const stale = rows.filter((r) => r.cls && !r.tone && (todoStood[r.cls] ?? 0) > TODO_STALE);
-  if (!stale.length) return rows.map(plain);
   const fresh = rows.filter((r) => !stale.includes(r));
+  if (fresh.length + Math.min(1, stale.length) > TODO_SHOWN) {
+    // (The playtest of 24 December 2026, find 5.) More rows than the screen draws: the standing chores become one row at
+    // the foot, and where that is not enough the things left idle join it, the lowest on the list first, until all that
+    // is left has a row on the screen. What is due, and every chance that passes (a storm, an open road, an offer of
+    // peace), keeps a row of its own. With five rows or fewer nothing folds here.
+    const line = [...fresh, ...stale];
+    const heap = new Set(line.filter((r) => r.cls || r.chore === 1));
+    const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
+    while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift()!);
+    if (heap.size > 1) {
+      const waits = line.filter((r) => heap.has(r));
+      return [...line.filter((r) => !heap.has(r)).map(plain), {
+        k: waits[0].k, t: `${waits.length} CHORES WAIT`,
+        tip: `None of these is due, so they share one row while the list is long: ${saidOf(waits)}. A press opens the first.`,
+      }];
+    }
+  }
+  if (!stale.length) return rows.map(plain);
   if (stale.length === 1) return [...fresh, stale[0]].map(plain);
-  const said = stale.map((r) => r.said ?? r.t.toLowerCase());
   return [...fresh.map(plain), {
     k: stale[0].k, t: `${stale.length} STANDING JOBS`,
-    tip: `Left as they are for ${inWords(TODO_STALE)} months or more, so they wait here together: ${said.join('; ')}. A press opens the first.`,
+    tip: `Left as they are for ${inWords(TODO_STALE)} months or more, so they wait here together: ${saidOf(stale)}. A press opens the first.`,
   }];
 }
 
-/** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string }
+/** How many rows of the chief's list the 3D game draws (CampaignHUD.cpp, MakeToDo and UpdateFold). */
+const TODO_SHOWN = 5;
+
+/** The jobs of a folded row, as its hover names them. */
+const saidOf = (rows: TodoRow[]): string => rows.map((r) => r.said ?? r.t.toLowerCase()).join('; ');
+
+/**
+ * How a row of the chief's list stands, as the 3D game draws it (ToDoTone in CampaignHUD.cpp, the same rule in the same
+ * order): 2, red, he loses something this month; 1, amber, the same falls due next month; 0, plain.
+ */
+function todoTone(s: Game, r: TodoRow): number {
+  if (r.tone && r.tone > 0) return Math.min(r.tone, 2);
+  if (/DUE THIS MONTH$/.test(r.t) || r.t === 'THE CABINET IS ABOUT TO FALL') return 2;
+  if (/DUE NEXT MONTH$/.test(r.t)) return 1;
+  if (!r.k.startsWith('goto:')) return 0;
+  // (a town of his own shut in: red where the stores of one of them give out this month)
+  let least = Infinity;
+  try { for (const v of pictureSieges(s)) if (v.by && s.regions[v.region]?.ctrl === s.human && v.left >= 0) least = Math.min(least, v.left); } catch { /* no sieges in this campaign */ }
+  return least <= 1 ? 2 : 1;
+}
+
+/** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3 }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -6318,6 +6359,7 @@ function todoRows(s: Game): TodoRow[] {
     out.push({
       k: 'generals', t: free.length === 1 ? 'A GENERAL AWAITS A COMMAND' : `${free.length} GENERALS AWAIT A COMMAND`,
       tip: `${free.length === 1 ? 'A general is' : `${free.length} generals are`} waiting for a command, and ${open.length === 1 ? 'a corps has' : `${open.length} corps have`} nobody. A corps with no general fights by the book. Open GENERALS.`,
+      chore: 2, said: `${free.length === 1 ? 'a general awaits' : `${free.length} generals await`} a command (GENERALS)`,
     });
   }
   // Design teams with nothing to do: they never choose their own work.
@@ -6326,6 +6368,7 @@ function todoRows(s: Game): TodoRow[] {
     out.push({
       k: 'research', t: idle === 1 ? 'A DESIGN TEAM IS IDLE' : `${idle} DESIGN TEAMS ARE IDLE`,
       tip: 'A design team with nothing to do designs nothing. Open RESEARCH and give it work.',
+      chore: 2, said: `${idle === 1 ? 'a design team is' : `${idle} design teams are`} idle (RESEARCH)`,
     });
   }
   // The cabinet (Version 57): a directive newly set or nearly due, or a cabinet about to fall.
@@ -6383,7 +6426,7 @@ function todoRows(s: Game): TodoRow[] {
   const book = pictureTrade(s);
   if (book) {
     const cut = book.deals.filter((d) => d.state === 'cut').length;
-    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.' });
+    if (cut) out.push({ k: 'page:trade', t: cut === 1 ? 'A TRADE ROUTE IS CUT' : `${cut} TRADE ROUTES ARE CUT`, tip: 'An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.', chore: 2, said: `${cut === 1 ? 'a trade route is' : `${cut} trade routes are`} cut (TRADE AGREEMENTS)` });
     else if (book.houses > book.used && book.pc >= book.cost && book.anyReady()) {
       out.push({ k: 'page:trade', t: 'A TRADING HOUSE STANDS IDLE', tip: 'A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.', cls: 'house', said: 'a trading house stands idle (TRADE AGREEMENTS)' });
     }
@@ -6402,6 +6445,7 @@ function todoRows(s: Game): TodoRow[] {
         k: `field:${crowded[0].region}`,
         t: crowded.length > 1 ? `${crowded.length} AIRFIELDS ARE CROWDED` : named.length <= 34 ? named : 'AN AIRFIELD IS CROWDED',
         tip: ((row: string) => (/[.!?]$/.test(row) ? row : `${row}.`))(rowOf(s, crowded)),
+        chore: 2, said: crowded.length > 1 ? `${crowded.length} airfields are crowded` : 'an airfield is crowded',
       });
     }
   } catch { /* rules before Version 86 */ }
@@ -6459,6 +6503,7 @@ function todoRows(s: Game): TodoRow[] {
     out.push({
       k: 'arsenal', t: 'NOTHING IS ON ORDER',
       tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString('en-US')} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`,
+      chore: 3, said: `nothing is on order (${orderDoor()})`,
     });
   }
   // (Release 2, the home front board; Brian, 25 November 2026.) Money in hand and towns with the builders free: the
@@ -7617,7 +7662,7 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
  * say: an army, a league or a contract still short, and an objective held by a country he is at peace with while he
  * fights nobody else for the goal. A war in hand needs no row. The bold campaign is an offer and never a chore.
  */
-function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | null {
+function goalRow(s: Game, me: Nation): TodoRow | null {
   for (const key of ['short', 'long'] as GoalKey[]) {
     const goal = goalOf(s, me.id, key);
     if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
@@ -7636,7 +7681,7 @@ function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | n
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
     if (div) {
       const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
-      return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.` };
+      return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.`, chore: 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})` };
     }
     // The country that stands between him and each thing still open: its holder, or the nation to beat. While he is
     // at war with one of them the map says what to do. With none, the list names the one whose war is his to start: a
@@ -7649,18 +7694,18 @@ function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | n
       const x = stands.find((y) => y.c.kind !== 'hold' && may.has(y.foe!));
       if (x) {
         const them = theName(s, x.foe!), last = open.length === 1 ? 'last ' : '';
-        if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.` };
+        if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.`, chore: 1, said: `your ${last}objective is ${them}, and you are at peace with it (DIPLOMACY)` };
         const town = s.regions[x.c.place!];
         // (The objectives page, as every goal row: a row that goes to a place is read by the 3D game as a town of his
         // under siege, and drawn as one about to be lost.)
-        return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.` };
+        return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.`, chore: 1, said: `your ${last}objective is ${town.name}, and you are at peace with ${them} (DIPLOMACY)` };
       }
     }
     const ashore = pick('ashore');
     if (ashore && me.atWar.length) {
       // (The playtest's America: 83 corps at home in 1945, for want of knowing what its ships carry.)
       const home = s.corps.filter((c) => c.nat === me.id && !c.dead && c.kind !== 'fort' && (s.regions[c.reg].first ?? s.regions[c.reg].owner) === me.id && !s.regions[c.reg].overseas).length;
-      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.` };
+      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.`, chore: 1, said: `an army of yours is still to go ashore (${orderDoor()} has the troopships)` };
     }
     return null; // (a war in hand, or ground to win back: the map says it)
   }
