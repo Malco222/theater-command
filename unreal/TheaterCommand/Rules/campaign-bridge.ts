@@ -161,6 +161,7 @@ import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../s
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
+import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
@@ -1290,6 +1291,8 @@ function drawView(step = false) {
     neutralports: neutralSet(s),
     // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     postRoom: postroomSet(s),
+    // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
+    armclock: armclockSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
@@ -1824,10 +1827,14 @@ function glanceShelves(s: Game, id: number) {
       const rows = [...((setupBook as { reinforcements?: unknown[][] }).reinforcements ?? []), ...((setupBook as { formations?: unknown[][] }).formations ?? [])];
       for (const row of rows) {
         const turn = Number(row[0]), opts = (row[6] ?? {}) as { open?: boolean };
-        if (row[1] !== me || turn <= s.turn || turn > s.turn + 6 || s.byName[String(row[5])]?.id !== id) continue;
+        // (Release 2, armclock.ts: where America arms as the war comes closer, its rows come by the army's clock, so the
+        // card lists those within half a year of the clock and gives no month it cannot keep. Null with that switch off.)
+        const arm = armArrives(s, me, turn);
+        if (row[1] !== me || (arm ? !arm.soon : turn <= s.turn || turn > s.turn + 6) || s.byName[String(row[5])]?.id !== id) continue;
         if (opts.open && s.flags.open !== 1) continue;
         const divs = Number(row[4]) || 0;
-        arriving.push({ name: String(row[2]), line: `${KIND[row[3] as Kind]?.label ?? 'Corps'}${divs ? `, ${divs} division${divs === 1 ? '' : 's'}` : ''}`, when: turnToDate(turn).label });
+        const when = !arm ? turnToDate(turn).label : arm.months < 0 ? ARMCLOCK.says.when : turnToDate(s.turn + Math.max(1, arm.months)).label;
+        arriving.push({ name: String(row[2]), line: `${KIND[row[3] as Kind]?.label ?? 'Corps'}${divs ? `, ${divs} division${divs === 1 ? '' : 's'}` : ''}`, when });
       }
     } catch { /* a book without dated rows */ }
   }
@@ -10397,6 +10404,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = postroomSays(postroomSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'armclockrule') {
+    // (Release 2, armclock.ts) America arms as the war comes closer, switched in any month. Built switched off, for Brian to choose.
+    setArmclock(s, part[1] === 'on');
+    ok = true;
+    note = armclockSet(s) ? ARMCLOCK.says.on : ARMCLOCK.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'widerrule') {
     // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
     setWider(s, part[1] === 'on');
@@ -12867,6 +12881,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, postroom.ts: Guard posts take no room, 24 December 2026. Built switched off: its ship list row ships
   // OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   postroomrule: (s) => setPostroom(s, true),
+  // (Release 2, armclock.ts: America arms as the war comes closer, 24 December 2026. Built switched off: its ship list
+  // row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  armclockrule: (s) => setArmclock(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),

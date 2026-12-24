@@ -1,0 +1,32 @@
+{
+  "_about": {
+    "what": "America arms as the war comes closer (release 2, src/campaign/armclock.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'armclock', act 'armclockrule:on' and 'armclockrule:off', the ship list's row 'armclock'). It reads only where America's patience reads (roused.ts: the grand campaign at stops 3 to 5 of the history dial, with that switch on), for the player's America and the computer's alike. With the switch off nothing here is read or written and every war is what it was.",
+    "why": "The playtest of 24 December 2026, a war as America: its new formations came 'by the army's own schedule', its industry turned to arms in June 1940 and March 1941 by date, and Yorktown and three battleships went to the Atlantic in May 1941 and came back in January 1942 by date, whatever stood on the map. The game's rule is that events and units decide and never the calendar; history's record only sets how much.",
+    "army": "America's dated army rows (the formations list and the dated expeditions) are read against a clock in the place of the calendar: a row dated month d comes when the clock has reached d. History's order and sizes stay. At peace the clock moves 'peace.base' plus 'peace.gain' times the share of patience used up each month (0.7 + 1.2 x 25 in 100, the mean of the meter over the first 28 months of two measured computer wars, is 1.0), and never past 'war.entry' (month 28, December 1941, the last of the peacetime rows). At war it moves 'war.pace' a month, and up to 'war.catch' a month while it is behind war.entry plus the months America has been at war.",
+    "industry": "The peace table of world.json (10, then 20, then 35 in 100 of industry on war work) takes its second and third row the month patience first reaches 'industry.at' (3 and 35: the meter's usual reading in June 1940 and March 1941), in the place of those months. At war the table stands where the day of war found it and the war's own climb runs from there as it always did, so much more each month.",
+    "fleet": "The rows of far-world.json navy.arrivals named in 'fleet.rows.out' (Yorktown and three battleships to the Atlantic, May 1941) are read the month patience has reached 'fleet.out' (45: the meter's usual reading in May 1941) while America is not at war with 'fleet.foe'; the rows in 'back' the first month America is at war with it after that, and those in 'after' the month after. If the foe strikes before the ships have left, they never leave and never come back.",
+    "kept": "In the campaign's flags, only while the rule has read: armclock:at and armclock:was (the clock now and a month ago, in hundredths of a month), armclock:mw (months at war), armclock:ind (rows of the peace table taken), armclock:out and armclock:back (the month the ships left and returned; out 0: held past their date, -1: never)."
+  },
+  "nation": "USA",
+  "peace": { "base": 0.7, "gain": 1.2 },
+  "war": { "entry": 28, "pace": 1, "catch": 2 },
+  "industry": { "at": [3, 35] },
+  "fleet": {
+    "out": 45,
+    "foe": "JAP",
+    "rows": {
+      "out": [[21, "Pacific Fleet"], [21, "Pacific Carrier Fleet"], [21, "Atlantic Fleet"]],
+      "back": [[29, "Atlantic Fleet"], [29, "Pacific Carrier Fleet"], [29, "Pacific Fleet"]],
+      "after": [[30, "Atlantic Fleet"], [30, "Pacific Fleet"]]
+    }
+  },
+  "says": {
+    "on": "America arms as the war comes closer: its new formations, its factories' turn to war work and its fleets' moves between the oceans now follow America's patience and the wars it is in, not the calendar.",
+    "off": "America arms by the calendar again: its new formations, its factories' turn to war work and its fleets' moves between the oceans come on history's dates.",
+    "schedule": "as the country arms",
+    "when": "as the country arms",
+    "you": "Your army's new formations, your factories' turn to war work and your fleets' moves between the oceans follow this meter and the wars you are in, not the calendar: the more of your patience is used up, the sooner they come.",
+    "them": "America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow this meter and the wars it is in, not the calendar.",
+    "youOver": "At war your army's new formations come a month's worth every month, and twice as fast while the army is behind where a country this long at war should be."
+  }
+}

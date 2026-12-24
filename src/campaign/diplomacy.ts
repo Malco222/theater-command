@@ -30,6 +30,7 @@ import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
 import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
+import { armMonth } from './armclock';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
 
@@ -1015,6 +1016,9 @@ export function monthlyDiplomacy(g: Game): void {
   techMonth(g);
   // America's patience (release 2, roused.ts): the month's wear, before the events that wait on it are read. Nothing with its switch off.
   rousedMonth(g);
+  // America arms as the war comes closer (release 2, armclock.ts): the army's clock and the factories' marks, read from
+  // the patience the line above has just counted. Nothing with its switch off.
+  armMonth(g);
   // In free play history's calendar only says when an event may first happen: if its conditions come true later
   // than they did, it happens later.
   const open = g.flags.open === 1;
