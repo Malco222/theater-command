@@ -3902,7 +3902,7 @@ export class Drill {
       const anchor = toSeat ? { x: L.spot[0], y: L.spot[1] } : moving ? { x: L.x + (L.spot[0] - L.x) * la, y: L.y + (L.spot[1] - L.y) * la } : L;
       // (there, each to his own post by it, in the frame the gun will lie in: on the enemy it fights, else the threat)
       let lie = L.face;
-      const [by, side] = this.keptBy(L, moving && lw > 0.5, i === 0);
+      const [by, side] = this.keptBy(L, moving && lw > 2.5, i === 0);
       if (toSeat) { const te = this.aimOf(u); const dir = te ? null : this.threatDir(sq); lie = te ? bearing(anchor.x, anchor.y, te.x, te.y) : Math.atan2(dir![0], dir![1]); }
       const carried = L.pose === 'mounted' || L.pose === 'ride' || L.pose === 'horses';
       let p = this.leash(sq, toSeat ? toWorld(anchor, lie, ...this.post(sq, m, L, i)) : toWorld(anchor, by, oa * side, ol), -4);
@@ -3964,7 +3964,7 @@ export class Drill {
 
   /**
    * How the men who keep by one stand by him (pairs): the way their places are laid out from, and which side of him they
-   * lie. While he goes, his way; while he stays, the way he settled on, whatever way he looks round, till he has turned
+   * lie. While he goes (more than a hop), his way; while he stays, the way he settled on, whatever way he looks round, till he has turned
    * well off it and stays so: laid out from his face at each look, his men went round him with it, a step every half
    * second. An officer who turns about keeps his runners on the side of the field they are on. At a gun, the way her
    * trails lie: laid afresh for each round, a few degrees over and back, she does not send her crew half a metre over
@@ -3993,14 +3993,14 @@ export class Drill {
    */
   private space(sq: Squad): Room | undefined {
     if (sq.tier < 1) return undefined;
-    const M = this.memo(sq), t = this.b.t, room: Room = new Map();
+    const M = this.memo(sq), t = this.b.t, ways: Room = new Map(), room = this.others(sq, ways);
     const order = [...M.up].sort((a, c) => (a.j === undefined ? 0 : 1) - (c.j === undefined ? 0 : 1) || (a.sec ?? a.k) - (c.sec ?? c.k) || (a.j ?? 0) - (c.j ?? 0));
     for (const m of order) {
       if (VEHICLE.has(m.role) || CARRIED.has(m.pose) || sq.boarding !== undefined) continue;
       const going = MOVING.has(m.pose) && m.v > 0, at: [number, number] = going ? m.spot : [m.x, m.y];
       // (support teams at work: a gunner by his gun set up stays by it; the rest keep clear of him)
       const tw = this.teamwork && !going && CREWED.has(m.role) ? sq.tw?.guns.get(m) : undefined, planted = !!tw?.at && tw.set <= t;
-      const p = planted ? at : this.leash(sq, this.clear(room, sq, m, at), -4);
+      const p = planted ? at : this.clear(room, sq, m, this.leash(sq, at, -4));
       if (Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.05) {
         m.spot = p;
         if (!going) {
@@ -4009,13 +4009,48 @@ export class Drill {
         }
       }
       this.bookRoom(room, m, p);
+      // (two on their way at one pace, in each other: the one placed after drops back a step, or they ran so for minutes)
+      if (going) {
+        if (this.within(ways, m)) m.v *= 0.85;
+        this.bookRoom(ways, m, [m.x, m.y]);
+      }
+    }
+    return room;
+  }
+
+  /** Whether a man stands in one of those booked in a room. */
+  private within(room: Room, m: Man): boolean {
+    const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) if (q.m !== m && nearer(q.x - m.x, q.y - m.y, 0.65)) return true;
+    return false;
+  }
+
+  /**
+   * The room as it stands before a block's own men are placed: the men of the blocks of its side beside it or among it,
+   * and their batteries' spotters, each where he is or is going. (Two blocks drawn up over each other had men lie in one
+   * another for as long as both kept still, and their runners run in step inside each other.) In 'ways', where those on
+   * their way are now, of the blocks before it in the list.
+   */
+  private others(sq: Squad, ways: Room): Room {
+    const room: Room = new Map(), u = sq.u, r = Math.hypot(u.w, u.d) / 2 + 10;
+    for (const o of this.squads.values()) {
+      if (o === sq || o.u.side !== u.side || !live(o.u)) continue;
+      if (o.fo) for (const m of o.fo) if (nearer(m.spot[0] - u.x, m.spot[1] - u.y, r)) this.bookRoom(room, m, m.spot);
+      if (o.tier < 1 || o.boarding !== undefined || !nearer(o.u.x - u.x, o.u.y - u.y, r + Math.hypot(o.u.w, o.u.d) / 2)) continue;
+      for (const m of this.memo(o).stand) {
+        if (VEHICLE.has(m.role) || CARRIED.has(m.pose)) continue;
+        const going = m.v > 0 && MOVING.has(m.pose), at: [number, number] = going ? m.spot : [m.x, m.y];
+        if (nearer(at[0] - u.x, at[1] - u.y, r)) this.bookRoom(room, m, at);
+        if (going && o.u.id < u.id && nearer(m.x - u.x, m.y - u.y, r)) this.bookRoom(ways, m, [m.x, m.y]);
+      }
     }
     return room;
   }
 
   /**
    * The nearest place to p clear of every man booked in the room (SPACE): p itself, or the first free of the points on
-   * rings round it (0.8 to 4 m out, nearest first, from a turn of his own); in a crowd beyond that, p.
+   * rings round it (0.8 to 4 m out, nearest first, from a turn of his own) within the block's ring; in a crowd beyond
+   * that, p. (Brought back onto the ring after, men at its edge all came to lie on one line, in each other.)
    */
   private clear(room: Room, sq: Squad, m: Man, p: [number, number]): [number, number] {
     const free = (x: number, y: number): boolean => {
@@ -4037,7 +4072,7 @@ export class Drill {
       const n = Math.max(8, Math.round(r * 6));
       for (let i = 0; i < n; i++) {
         const a = a0 + (i * 2 * Math.PI) / n, x = p[0] + Math.sin(a) * r, y = p[1] + Math.cos(a) * r;
-        if (free(x, y)) return [x, y];
+        if (free(x, y)) { const q: [number, number] = [x, y]; if (this.leash(sq, q, -4) === q) return q; }
       }
     }
     return p;
