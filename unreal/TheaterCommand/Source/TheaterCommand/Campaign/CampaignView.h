@@ -1615,6 +1615,7 @@ struct FCampaignView
 	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
 	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
+	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
