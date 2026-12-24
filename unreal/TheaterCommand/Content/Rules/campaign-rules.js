@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e7616154f 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 79f864dcd 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -38866,6 +38866,7 @@
     money: { least: 60, most: 200 },
     air: { knee: 600, high: 0.3, least: 100, perFactory: 8, ftr: 0.6, peace: 0.5 },
     fleet: { dd: 1, ss: 0.5, ca: 0.3 },
+    navy: { high: 0.35, own: { dd: 1, ss: 0.5, ca: 0.3, bb: 0.15, cv: 0.08 } },
     idle: { base: 4, perFactory: 0.6 },
     wars: { two: 0.5, near: 0.45, sea: 2, lean: 45 },
     claims: { peer: 0.6, alone: 0.4, treaty: 3, strong: 1.5, stubborn: 9, home: 2, first: 2, wait: 30, rest: 12, stale: 15, content: 0.3, crowd: 2 },
@@ -60548,7 +60549,7 @@
   // ../../data/campaign/cratedair.json
   var cratedair_default = {
     _about: {
-      what: "More air groups by sea (release 2, src/campaign/cratedair.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'cratedair', act 'cratedairrule:on' and 'cratedairrule:off', ship list row 'cratedair'). Found by playing America on the whole-world map: one air group a month crosses an ocean, whatever shipping stands idle, so in November 1943 22 of its 52 groups were still at home, and each month ended with the same order given to one group more.",
+      what: "More air groups by sea (release 2, src/campaign/cratedair.ts; built 24 December 2026, on by Brian's pick that day). One rule behind one switch (the flag 'cratedair', act 'cratedairrule:on' and 'cratedairrule:off', ship list row 'cratedair'). Found by playing America on the whole-world map: one air group a month crosses an ocean, whatever shipping stands idle, so in November 1943 22 of its 52 groups were still at home, and each month ended with the same order given to one group more.",
       reads: "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
       off: "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
     },
@@ -64159,7 +64160,7 @@
   // ../../data/campaign/secondwave.json
   var secondwave_default = {
     _about: {
-      what: "Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'secondwave', act 'secondwaverule:on' and 'secondwaverule:off', ship list row 'secondwave'). Found by playing America on the whole-world map: four corps landed in Normandy in June 1943 and took it, and no second force could follow, because troops are shipped only from port to port and 'Normandy has no port'. The landing's own success shut the door behind it.",
+      what: "Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built 24 December 2026, on by Brian's pick that day). One rule behind one switch (the flag 'secondwave', act 'secondwaverule:on' and 'secondwaverule:off', ship list row 'secondwave'). Found by playing America on the whole-world map: four corps landed in Normandy in June 1943 and took it, and no second force could follow, because troops are shipped only from port to port and 'Normandy has no port'. The landing's own success shut the door behind it.",
       reads: "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
       off: "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
     },
@@ -139137,6 +139138,33 @@
       to.ships[cls] += lack;
     }
   }
+  function levelNavy(g2, nat, works2) {
+    const mine6 = g2.fleets.filter((f) => f.nat === nat);
+    for (const [cls, per] of Object.entries(SANDBOX.navy.own)) {
+      const have = mine6.reduce((n, f) => n + f.ships[cls], 0), could = per * works2, keep3 = Math.round(could + SANDBOX.navy.high * (have - could));
+      if (have <= could || keep3 >= have) continue;
+      const exact = mine6.map((f) => f.ships[cls] * keep3 / have), to = exact.map(Math.floor);
+      const next = exact.map((x, i) => i).sort((a, b) => exact[b] - to[b] - (exact[a] - to[a]) || mine6[a].id - mine6[b].id);
+      for (let left = keep3 - to.reduce((a, b) => a + b, 0), i = 0; left > 0; left--, i++) to[next[i]]++;
+      mine6.forEach((f, i) => {
+        const was = f.ships[cls];
+        f.ships[cls] = to[i];
+        mendStars(f, cls);
+        if (cls !== "cv" || was === to[i]) return;
+        for (const w of g2.airFleets.filter((x) => x.ship === f.id)) {
+          if (!to[i]) {
+            g2.airFleets.splice(g2.airFleets.indexOf(w), 1);
+            continue;
+          }
+          const share = to[i] / was;
+          w.ftr = Math.round(w.ftr * share);
+          w.bmr = Math.round(w.bmr * share);
+          w.est = { ftr: Math.round(w.est.ftr * share), bmr: Math.round(w.est.bmr * share) };
+        }
+      });
+    }
+    for (const f of mine6) if (Object.values(f.ships).every((n) => n <= 0)) g2.fleets.splice(g2.fleets.indexOf(f), 1);
+  }
   function clearSides(g2) {
     const lean = SANDBOX.wars.lean;
     for (const id of Object.keys(g2.nations).sort()) {
@@ -139255,6 +139283,7 @@
       g2.flags[`mp:${nat}`] = men2;
       n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
       dealAir(g2, nat);
+      levelNavy(g2, nat, works2);
       dealFleet(g2, nat, works2);
       n.armyPeak = want;
     }
