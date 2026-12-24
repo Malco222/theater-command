@@ -34,7 +34,7 @@ export const QUIET_REASONS: QuietReason[] = [
   { key: 'peace', mode: 'new', says: 'an enemy offers peace' },
   { key: 'warning', mode: 'new', says: 'a warning is addressed to you' },
   { key: 'offer', mode: 'new', says: 'an offer or a question waits for your answer' },
-  { key: 'goal', mode: 'new', says: 'a goal of yours is won or lost, or its next step has changed' },
+  { key: 'goal', mode: 'new', says: 'a goal of yours is won or lost, or its next step has changed; or your next aim is won, left or newly set' },
   { key: 'ready', mode: 'new', says: 'something you ordered is ready' },
   { key: 'research', mode: 'new', says: 'a research is done and a design team is idle' },
   { key: 'afford', mode: 'new', says: 'the treasury can now pay for something it could not last month' },
@@ -67,7 +67,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'promise-next', k: '^page:cabinet$', t: 'PROMISE IS DUE NEXT MONTH$', key: null, by: 'there', why: '' },
   { id: 'directive', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: 'cabinet', by: 'there', why: 'The cabinet has set a new directive: {task}.' },
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
-  { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS DUE', key: null, by: 'there', why: '' },
+  // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
+  { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
@@ -84,6 +85,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'towns', k: '^page:home$', t: 'CAN BUILD', key: 'afford', by: 'there', why: 'The treasury can now pay for a building in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },
+  // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
+  // set, and the doorway says that from the news's own lines; the row itself never stops one.)
+  { id: 'aim', k: '^page:goals$', t: '^(NEXT AIM: |YOUR NEXT AIM$)', key: null, by: 'there', why: '' },
   { id: 'step', k: '^page:goals$', t: '', key: 'goal', by: 'title', why: '{t}.' },
   // (Anything else, and any row a later build adds: told once, the month it comes.)
   { id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' },

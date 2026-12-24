@@ -19948,12 +19948,22 @@ namespace
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Order]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 				[
-					HomeSquare(bUnfolded ? 20 : 33, bUnfolded ? FString(TEXT("Fold these away.")) : FString(TEXT("The other buildings this town could take, and its town plan.")),
-						[this, Region]() { if (Controller.IsValid()) { Controller->UnfoldHomeTown(Region); } })
+					// (The staff's building plan stands in this list as a row with no town, its Region below 0. It lies open while no
+					// town does, so folding it away did nothing; and it has no place to show on the map, where the press only shut
+					// the board. Both squares keep their room, so that its BUILD stands in line with the towns'. The playtest's find 9
+					// of 24 December 2026.)
+					SNew(SBox).Visibility(Region < 0 && bUnfolded ? EVisibility::Hidden : EVisibility::Visible)
+					[
+						HomeSquare(bUnfolded ? 20 : 33, bUnfolded ? FString(TEXT("Fold these away.")) : Region < 0 ? FString(TEXT("The plan at its other sizes.")) : FString(TEXT("The other buildings this town could take, and its town plan.")),
+							[this, Region]() { if (Controller.IsValid()) { Controller->UnfoldHomeTown(Region); } })
+					]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
 				[
-					HomeSquare(32, FString::Printf(TEXT("Show %s on the map."), *Town.Town), Go(FString::Printf(TEXT("goto:region:%d"), Region)))
+					SNew(SBox).Visibility(Region >= 0 ? EVisibility::Visible : EVisibility::Hidden)
+					[
+						HomeSquare(32, FString::Printf(TEXT("Show %s on the map."), *Town.Town), Go(FString::Printf(TEXT("goto:region:%d"), Region)))
+					]
 				];
 
 			TSharedRef<SVerticalBox> Whole = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Row];
@@ -20014,11 +20024,14 @@ namespace
 						];
 					}
 				}
-				Whole->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(222.0f, 1.0f, 0.0f, 0.0f)
-				[
-					OfficeButton(TEXT("TOWN PLAN"), BrightBrass, true, TEXT("Every plot of this town, and everything that could be built there."),
-						[this, Region]() { if (Controller.IsValid()) { Controller->OpenTownFromHome(Region); } })
-				];
+				if (Region >= 0) // (the staff's building plan is a row with no town: it has no town plan to open)
+				{
+					Whole->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(222.0f, 1.0f, 0.0f, 0.0f)
+					[
+						OfficeButton(TEXT("TOWN PLAN"), BrightBrass, true, TEXT("Every plot of this town, and everything that could be built there."),
+							[this, Region]() { if (Controller.IsValid()) { Controller->OpenTownFromHome(Region); } })
+					];
+				}
 			}
 			return SNew(SBorder).BorderImage(bKept ? &Home.RowKept : &Look.Tile).Padding(FMargin(12.0f, 8.0f, 10.0f, 8.0f))[Whole];
 		}

@@ -70,7 +70,7 @@ import type { RepairView } from '../repairs';
 import { dealsOf, endTrade, housesOf, signTrade, tradePath, tradeRules, type TradeOffer, type TradeRow } from '../trade';
 import { TECH, idleTeams, techView, type TechNode } from '../tech';
 import { GOOD_NAME, RES, fieldCard, fieldOverseas, fieldYield, keepsStores, laneKey, laneNotCounted, resRules, seaLanes, standing as depotState, stores, type Book, type Lane, type ResLine } from '../resources';
-import { LEAGUE, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
+import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
 import { ARSENAL, canLay, canStation, factoriesBuilt, aircraftTag, factoryTag, workLevel, worksOpening, yardLevel, type Hull, type Offer } from '../arsenal';
 import { arsenalTop, riflesWait } from '../rifles';
 import { foldCardLines, foldCardWords } from '../fold';
@@ -3080,7 +3080,8 @@ function alertList(): Alert[] {
     if (gv.secure && gv.trust <= gv.fallsAt) out.push({ kind: 'cabinetdoubt', text: `The war cabinet has no trust left in you. Your office is secure, but it holds back ${Math.round(GOV.capital.lowIncome * 100)}% of your income and ${Math.round(GOV.capital.lowShare * 100)}% of your political capital` });
     else if (gv.low > 0 || gv.trust <= gv.fallsAt) out.push({ kind: 'cabinetfall', text: 'The war cabinet has no trust left in you, and will fall' });
     else if (gv.doubts) out.push({ kind: 'cabinetdoubt', text: `The war cabinet doubts you: it holds back ${Math.round(GOV.capital.lowIncome * 100)}% of your income and ${Math.round(GOV.capital.lowShare * 100)}% of your political capital` });
-    if (d && d.left <= 2) out.push({ kind: 'directive', text: `${d.left <= 1 ? 'Last month' : 'Two months left'}: ${d.title}` });
+    if (d && d.waits) { /* set aside while his country is in danger: nothing to answer */ }
+    else if (d && d.left <= 2) out.push({ kind: 'directive', text: `${d.left <= 1 ? 'Last month' : 'Two months left'}: ${d.title}` });
     else if (d && ui.govSeen !== d.id) out.push({ kind: 'directive', text: `A directive from ${d.from === me ? 'the war cabinet' : theName(d.from)}: ${d.title}` });
     if (g.turn - gv.since <= 2 && gv.seats.every((s) => s.minister.id === 'caretaker') && gv.seats.some((s) => s.options.some((o) => o.id !== 'caretaker' && o.why === null))) out.push({ kind: 'cabinetseat', text: 'Your war cabinet is all caretakers: appoint a minister' });
     if (gv.head) out.push({ kind: 'cabinethead', text: `The war cabinet wants ${gv.head.name} dismissed: ${gv.head.left <= 1 ? 'it wants your answer this month' : 'it awaits your answer'}` });
@@ -5735,8 +5736,9 @@ const PATH_TEXT: Record<PathId, { title: string; text: string }> = {
   axis: { title: 'Join the Axis', text: 'Germany\'s side. Axis armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Allies do.' },
   allies: { title: 'Join the Allies', text: 'Britain\'s side. Allied armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Axis does.' },
   alone: { title: 'Stand alone', text: 'You are at nobody\'s side and nobody\'s quarrel is yours. If you are attacked you fight alone, unless you choose a side then.' },
-  found: { title: 'Found the League', text: 'A third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all. Pick the country that founds it with you; as a member you can invite more.' },
-  join: { title: 'Join the League', text: 'The third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all.' },
+  // (The campaign playtest of 24 December 2026, find 7: what he binds himself to is said in one sentence, before he does.)
+  found: { title: 'Found the League', text: `A third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS} An alliance, once joined, is not left. Pick the country that founds it with you; as a member you can invite more.` },
+  join: { title: 'Join the League', text: `The third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS}` },
 };
 
 /** The card where a small country in the player's hands chooses its path. 'ask' is a path waiting for the player's yes. */
@@ -7332,7 +7334,7 @@ function cabinetFlag(): string {
   if (v.low > 0 || v.trust <= v.fallsAt) return 'The war cabinet has no trust left in you.';
   if (v.head) return `The war cabinet wants ${v.head.name} dismissed, and awaits your answer.`;
   const d = v.directive;
-  if (d && d.left <= 2) return `${d.left <= 1 ? 'The last month' : 'Two months left'} for the directive: ${d.title}.`;
+  if (d && d.left <= 2 && !d.waits) return `${d.left <= 1 ? 'The last month' : 'Two months left'} for the directive: ${d.title}.`;
   if (d && ui.govSeen !== d.id) return `A new directive: ${d.title}.`;
   if (v.doubts) return `The war cabinet doubts you. ${v.withheld ?? ''}`;
   return '';
