@@ -3811,7 +3811,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Left as they are, seen by rights: the gunners in the open (Dauntless, Devastator, Sturmovik), the open waist and beam
    windows (B-17, Wellington), the He 111's upper hood open behind, the padding of a cockpit's rim. The slit under the hood's
    foot on the Betty, the Nell and the twin-engined bomber shows a finger of a pilot's waist inside it.
-   Known, not of this: the SM.79's windscreen is badly closed in the modeller's file (a hole over each pilot).
+   The SM.79's windscreen, badly closed in the modeller's file (a hole over each pilot), is item 132's.
    The first run left the glasses of the moved men's goggles where they had been, 2 to 8 cm off them (Betty, Nell, SM.79, the
    twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
@@ -3891,3 +3891,22 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for on the Mac: "Air battle ground: ... painted aside in ..." well under its old 8 to 9 s; no frame over 200 ms in the three
    seconds after "24 close-up shapes made" (the timing eye jumps into the box 2.0 s into the flyover, `-TheaterAirTimeEye`; in a
    played raid it comes when the player goes to the formation); and "the opening held ..." no longer than before. Not timed on a Mac yet.
+132. **The SM.79 has a cabin** (release 2, 24 December 2026; no row, no switch, no engine call: `Tools/sm79_cabin.py`, her model
+   file, her pack and her sheets). Brian, 23 December: "make sure all the planes have the same level of detail and glass
+   cockpits"; hers was the one that did not. The modeller laid her hump, her pilots' cabin and her roof as three bodies
+   through one another, and the roof came out on top: sheet metal where her windscreen and side windows are, slivers of
+   glass standing out of it, and a dorsal gun out of a closed hump with nobody behind it. The tool cuts away all of her above the
+   shoulder from the wing's leading edge to behind the hump, near shape and far, and lays one skin there by the same three-view
+   the modeller measured: a framed windscreen with a middle post, two side windows and two rear windows a side, the open step
+   at the hump's end, and behind the glass a panel, a wheel before each pilot with his arms to it, a floor and a bulkhead.
+   Her dorsal gunner is her second pilot's shape stood in his opening, his hands at a gun that now has a breech. Near
+   90,621 triangles (86,974 before), far 9,344 (11,028).
+   With it: her pack and three sheets painted again (a changed sheet needs `TC_REBUILD=M_AirHull`; json and pack go together,
+   or the game refuses the pack), her row in `AirTurretLaws.h` for the gun over the cabin, which clears the wider roof at 20 to
+   25 degrees down where it was 22.5 to 30, and her pin in air_planes_fine_test. `men_inside.py` knows her gunner stands in
+   the open by rights, `planes_fine.py` her three crew. `tools/plane-skins/shot.py` drew every number twice as high as the
+   game does (`PaintedNumerals`: the mark's radius is its whole height), which had looked like a fault of the Wellington and
+   the Lancaster and was none.
+   Tests: planes_fine, glass, turret, gunners, skins, looks, wreck, bombs, perf, unit colours, box apart, shots, engine out.
+   Look for: the sky seen through her cabin from abeam, two pilots, a gunner behind the hump. Known: a hair line on the left of
+   her deck ahead of the windscreen, where the new skin laps the old.
