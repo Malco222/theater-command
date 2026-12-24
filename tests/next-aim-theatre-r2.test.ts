@@ -161,19 +161,20 @@ describe('the outbreak of war', () => {
     start('ITA');
     let g = game();
     expect(aimSpot(g, 'ITA')).toBe('idle');
-    expect(listed()).toBe('NEXT AIM: NEW RESEARCH');
+    // (The third round's find 8, the same day: with no enemy the aim is the place Italy's own campaign asks for. It was "New research".)
+    expect(listed()).toBe('NEXT AIM: ATHENS');
     // (an aim laid at peace carries its mark)
-    expect(aimFlags(g)).toEqual(['aim:by', 'aim:laid', 'aim:need', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
+    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:peace', 'aim:row']);
     setWar(g, 'ITA', 'UK');
     through(g);
     g = game();
     expect(aimNews(g)).toEqual([
-      "Italy's next aim is set: New research.",
-      'Italy\'s next aim "New research" is set aside: the war has come.',
+      "Italy's next aim is set: Athens.",
+      'Italy\'s next aim "Athens" is set aside: the war has come.',
       "Italy's next aim is set: Clear North Africa.",
     ]);
     // Neither won nor left: nothing is counted, the mark of peace is gone, and the new aim carries none.
-    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row']);
+    expect(aimFlags(g).filter((k) => !k.startsWith('aim:vs:'))).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row']);
     expect(aimSpot(g, 'ITA')).toBe('attack');
     const a = aimView(g, 'ITA');
     expect([a.id, a.title, a.left]).toEqual(['theatre', 'Clear North Africa', 24]);
@@ -204,7 +205,8 @@ describe('the outbreak of war', () => {
       "Finland's next aim is set: Take Belomorsk.",
     ]);
     expect(cards.filter((c) => /AIM/.test(c.title) || /set aside/.test(c.text))).toEqual([]);
-    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row']);
+    // (The third round's find 8, the same day: the front with the Soviet Union is noted as one that stood when this aim was laid.)
+    expect(aimFlags(g)).toEqual(['aim:at', 'aim:by', 'aim:laid', 'aim:on', 'aim:open', 'aim:row', 'aim:vs:SOV']);
     // (the new aim's clock runs from the month the war came, and no campaign is offered to a small country)
     expect([g.flags['aim:laid'], g.flags['aim:by']]).toEqual([4, 15]);
     expect(aimView(g, 'FIN').id).toBe('take');
