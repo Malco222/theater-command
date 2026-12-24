@@ -1,0 +1,153 @@
+#pragma once
+
+#include "Battle/FreeEye.h"
+#include "Battle/SeaAdmiral.h"
+#include "Battle/SeaFreeEyeGlue.h"
+#include "Battle/SeaShow.h"
+
+#include <vector>
+
+/**
+ * The camera of a sea battle he commands (release 2, the row "seacommand"; Battle/SEA-LIVE.md): the free eye (Battle/FreeEye,
+ * never edited here) in his hands over a fleet that steams away under it. It opens low beside his flagship, cranes up over
+ * his fleet, goes where the desk sends it, follows a ship, rides with her, or looks from deck height, and gives way to the
+ * film and takes over from it.
+ *
+ * Like a cameraman on a boat that keeps pace with the ships: left alone he keeps what he looks at in the picture, at every
+ * speed of the battle, and he never lets his boat be run down.
+ *
+ * Plain C++, no engine: Tools/sea_live flies it through whole battles. Axes as FreeEye's: X east, Y north, Z up, metres.
+ */
+namespace SeaLiveEye
+{
+	using FreeEye::Vec;
+
+	/** What the scene gives it each frame. */
+	struct Seen
+	{
+		/** The ships as drawn this frame, and which leads a piece. */
+		const SeaShow::Show* Show = nullptr;
+		const SeaFreeEye::Lengths* Long = nullptr;
+		/** His side: 0 the attacker, 1 the defender. */
+		int MySide = 0;
+		double RealDt = 0.0;
+		/** Battle seconds a real second this frame: 0 held. */
+		double Pace = 1.0;
+		double Aspect = 16.0 / 9.0;
+		/** The drawn sea; null: its still face. */
+		const FreeEye::World* Sea = nullptr;
+		double BoardSize = 20000.0;
+		/** SeaFreeEye::Ceiling for this battle's sky. */
+		double Ceiling = SeaFreeEye::EyeMost;
+	};
+
+	/** The picture: from, toward, degrees across, and whether it jumped there (no blur across it). */
+	struct Shot
+	{
+		Vec Eye, Look;
+		double Lens = SeaFreeEye::LensNear;
+		bool bCut = false;
+	};
+
+	/** The sea and every hull on it as one floor for the eye, sloping up round each ship: one that steams over the place he
+	 * stands lifts him over her and never through her. */
+	struct Hulls : FreeEye::World
+	{
+		const FreeEye::World* Sea = nullptr;
+		double Floor(double X, double Y) const override;
+		void Take(const Seen& In);
+
+	private:
+		struct Hull
+		{
+			double X, Y, S, C, Half, Side, High;
+		};
+		std::vector<Hull> All;
+	};
+
+	/** Metres from a place on the sea to the nearest hull's side as drawn (0 or less inside it), and whose (its key; -1 none). */
+	double NearestHull(const Seen& In, double X, double Y, int* OutKey = nullptr);
+
+	class Keeper
+	{
+	public:
+		/** The opening: low by his flagship's quarter, looking past her at the enemy. */
+		void Open(const Seen& In);
+		/** One frame. What the desk asks of the view is taken from it (and told back: LetGo where a ship cannot be followed),
+		 * his hands' sums are spent. Film: the film's picture this frame, given while the desk looks at the film; it is then
+		 * the answer, until his hand on the camera takes it over where it stands, or the desk leaves it, a cut back to
+		 * where his own view has kept. */
+		Shot Frame(const Seen& In, SeaAdmiral::Desk& Desk, SeaFreeEye::Hands& Hands, const Shot* Film);
+
+		/** The opening's crane still runs. */
+		bool Craning() const { return CraneT >= 0.0; }
+		/** The ship it follows, rides with or keeps with (her key), -1 none. */
+		int Following() const { return Followed >= 0 ? Followed : With; }
+		/** It looks (or is on its way to look) from deck height. */
+		bool IsLow() const;
+		const FreeEye::Eye& Core() const { return Free; }
+
+		/** The opening's shot: how long it stands low, then how long it takes to rise, real seconds. */
+		static constexpr double CraneHold = 2.6, CraneFor = 8.0;
+		/** The view over the fleet: tilt, degrees, and the boom, metres. */
+		static constexpr double FleetTilt = 13.0, FleetArm = 2100.0;
+		/** The nearest he can bring it to what he looks at, metres: a destroyer's bridge fills the picture from there. */
+		static constexpr double ArmNear = 40.0;
+
+	private:
+		/** A way from where the view is to where it is to come to rest, starting as fast as it goes now: smooth in place,
+		 * speed and push at both ends (a curve of the fifth order an axis). */
+		struct Curve
+		{
+			double C[3][6] = {};
+			double T = 0.0, For = 0.0;
+			bool On() const { return T < For; }
+			Vec At(double S) const;
+			void To(const Vec& From, const Vec& Speed, const Vec& Push, const Vec& End, double Over);
+			void Now(Vec& Place, Vec& Speed, Vec& Push) const;
+		};
+
+		void Drift(const Seen& In);
+		/** The view goes to a place on the board, to come to rest there with a boom of about Arm metres, turned and tilted so
+		 * (radians; NaN: as he has it). Near enough it glides; else it is there at once, as a film would cut. */
+		void GoTo(const Vec& Place, double Arm, double Heading, double Tilt);
+		/** The view keeps with a ship from now on, until his hand slides it off her or it is sent elsewhere (-1: with none). */
+		void KeepWith(const SeaShow::ShipOut* Ship);
+		void Follow(const Seen& In, SeaAdmiral::Desk& Desk, FreeEye::Input& Feed);
+		void Low(const Seen& In, int Piece);
+		void Crane(double Dt);
+		const SeaShow::ShipOut* Lead(const Seen& In, int Piece) const;
+		double LongOf(const Seen& In, const SeaShow::ShipOut& Ship) const;
+		/** The way (radians) from a place to the ships of the other side he has found, the near ones counting most. */
+		double TowardEnemy(const Seen& In, const Vec& From, double Else) const;
+
+		FreeEye::Eye Free;
+		Hulls Floor;
+		/** The water's own mark the view stands on while no ship is followed: it moves with the ships he looks at. */
+		Vec Water;
+		/** Those ships' way, metres a battle second. */
+		double DriftX = 0.0, DriftY = 0.0;
+		/** The one ship it keeps with instead (her key, -1 none), and where she was last frame. */
+		int With = -1;
+		double WithX = 0.0, WithY = 0.0;
+		Curve Glide;
+		/** The opening: seconds since it began (below 0: done), and the view it goes from and to. */
+		double CraneT = -1.0, CraneH[2] = {}, CraneTilt[2] = {}, CraneZoom[2] = {};
+		Vec CraneTo;
+		bool bCraneGone = false;
+		/** What he looked from before he went low or aboard (tilt, zoom), to come back to. */
+		double BackTilt = 0.0, BackZoom = 0.0;
+		bool bBack = false;
+		SeaAdmiral::View Was = SeaAdmiral::View::Fleet;
+		int WasPiece = -1, Followed = -1;
+		/** Aboard a ship: the way the view takes for hers, radians, and how fast it turns; at most this many degrees a second. */
+		double RideHead = 0.0, RideTurn = 0.0;
+		static constexpr double RideFastest = 12.0;
+		double Lens = SeaFreeEye::LensNear, LensSwing = 0.0, AspectFitted = 0.0;
+		bool bOpen = false, bOwedCut = false;
+		/** On its way down to a ship from high up: it comes down only when most of the way is behind it, clear of the masts
+		 * between (the tilt and the zoom it comes down to). */
+		double DownTilt = 0.0, DownZoom = 0.0;
+		bool bDown = false;
+	};
+}

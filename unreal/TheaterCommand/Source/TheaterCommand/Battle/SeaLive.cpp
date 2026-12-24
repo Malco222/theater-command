@@ -1,0 +1,348 @@
+#include "Battle/SeaLive.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <utility>
+
+namespace SeaLive
+{
+	namespace
+	{
+		constexpr double Pi = 3.14159265358979323846;
+
+		size_t PastSpace(const std::string& S, size_t At)
+		{
+			while (At < S.size() && (S[At] == ' ' || S[At] == '\n' || S[At] == '\r' || S[At] == '\t')) ++At;
+			return At;
+		}
+
+		/** Past the string whose opening quote stands at At. */
+		size_t PastString(const std::string& S, size_t At)
+		{
+			for (++At; At < S.size() && S[At] != '"'; ++At)
+				if (S[At] == '\\') ++At;
+			return std::min(At + 1, S.size());
+		}
+
+		size_t PastValue(const std::string& S, size_t At)
+		{
+			int Deep = 0;
+			while (At < S.size())
+			{
+				const char C = S[At];
+				if (C == '"')
+				{
+					At = PastString(S, At);
+					if (Deep == 0) return At;
+					continue;
+				}
+				if (C == '{' || C == '[') ++Deep;
+				if (C == '}' || C == ']')
+				{
+					if (Deep == 0) return At; // (a number's or a word's end: the object's own bracket)
+					if (--Deep == 0) return At + 1;
+				}
+				if (C == ',' && Deep == 0) return At;
+				++At;
+			}
+			return At;
+		}
+
+		/** A number of the battle's own from its opening (FNV-1a), so its hour, its waves and its dice are the same each time
+		 * it is opened and another battle's are others. */
+		uint32_t SeedOf(const std::string& Text)
+		{
+			uint32_t H = 2166136261u;
+			for (const char C : Text) H = (H ^ static_cast<unsigned char>(C)) * 16777619u;
+			return H % 1000000007u + 1u;
+		}
+
+		std::string Numbered(double V)
+		{
+			char B[40];
+			std::snprintf(B, sizeof(B), "%.3f", V);
+			return B;
+		}
+	}
+
+	std::string FieldText(const std::string& Source, const char* Key)
+	{
+		size_t At = PastSpace(Source, 0);
+		if (At >= Source.size() || Source[At] != '{') return {};
+		++At;
+		while (At < Source.size())
+		{
+			At = PastSpace(Source, At);
+			if (At >= Source.size() || Source[At] != '"') return {};
+			const size_t NameEnd = PastString(Source, At);
+			const std::string Name = Source.substr(At + 1, NameEnd - At - 2);
+			At = PastSpace(Source, NameEnd);
+			if (At >= Source.size() || Source[At] != ':') return {};
+			At = PastSpace(Source, At + 1);
+			const size_t ValueEnd = PastValue(Source, At);
+			if (Name == Key) return Source.substr(At, ValueEnd - At);
+			At = PastSpace(Source, ValueEnd);
+			if (At >= Source.size() || Source[At] != ',') return {};
+			++At;
+		}
+		return {};
+	}
+
+	bool Action::Ask(const char* Function, const std::string& Arguments, std::string& Reply)
+	{
+		std::string Error;
+		Reply.clear();
+		if (Call && Call(Function, Arguments, Reply, Error))
+		{
+			InARow = 0;
+			return true;
+		}
+		++Failures;
+		++InARow;
+		LastError = std::string(Function) + ": " + (Error.empty() ? "no answer" : Error);
+		return false;
+	}
+
+	bool Action::Read(const std::string& Reply, SeaFeed::Frame& Out)
+	{
+		Json J;
+		std::string Error;
+		if (!AirFeed::Parse(Reply, J, Error) || !J["units"].IsArray() || !SeaFeed::ReadView(J, Kept, Out))
+		{
+			++Failures;
+			++InARow;
+			LastError = "a view does not read: " + (Error.empty() ? Reply.substr(0, 80) : Error);
+			return false;
+		}
+		++Views;
+		His.Take(J);
+		return true;
+	}
+
+	bool Action::Begin(const Rules& InRules, const std::string& Function, const std::string& Arguments, std::string& OutWhy)
+	{
+		Call = InRules;
+		std::string Reply;
+		if (!Ask(Function.c_str(), Arguments, Reply))
+		{
+			OutWhy = LastError;
+			return false;
+		}
+		Json J;
+		std::string Error;
+		if (!AirFeed::Parse(Reply, J, Error) || !J["view"]["units"].IsArray() || !J["look"].IsObject())
+		{
+			OutWhy = Reply == "null" || Reply.empty() ? "the rules have no such battle" : "its opening does not read" + (Error.empty() ? std::string() : ": " + Error);
+			return false;
+		}
+		const std::string Look = FieldText(Reply, "look"), View = FieldText(Reply, "view");
+		Opening = "{\"key\":\"live\",\"seed\":" + std::to_string(SeedOf(Look)) + ",\"step\":1,\"field\":" + Look + ",\"views\":[" + View + "]}";
+		if (!SeaFeed::ReadView(J["view"], Kept, Last))
+		{
+			OutWhy = "its first view does not read";
+			return false;
+		}
+		T = Fed = Last.Head.T;
+		His.Begin(J);
+		// (the shared clock opens held; from here on a battle second asked is one given)
+		if (!Ask("battleSpeed", "[1]", Reply))
+		{
+			OutWhy = LastError;
+			return false;
+		}
+		return true;
+	}
+
+	void Action::Fail(const std::string& Why)
+	{
+		if (bFailed) return;
+		bFailed = true;
+		End.clear();
+		His.Failed(Why);
+	}
+
+	void Action::Orders()
+	{
+		bool bAny = false;
+		for (const std::string& Order : His.TakeOrders())
+		{
+			bool bOk = false;
+			std::string Reply;
+			if (!bOver && !bFailed && Ask("battleOrder", "[" + Order + "]", Reply))
+			{
+				Json J;
+				std::string Error;
+				bOk = AirFeed::Parse(Reply, J, Error) && J["ok"].Truth();
+				bAny = true;
+				bHanded = bHanded || (bOk && Order.find("\"dice\"") != std::string::npos);
+			}
+			++OrdersSent;
+			OrdersRefused += bOk ? 0 : 1;
+			His.Answered(bOk);
+		}
+		std::string Reply;
+		SeaFeed::Frame F;
+		if (!bAny || !Ask("battleView", "[]", Reply) || !Read(Reply, F)) return;
+		// (the rules tell an event once: what this view tells is shown with the next that is)
+		Owed.insert(Owed.end(), F.Events.begin(), F.Events.end());
+		if (F.bZones)
+		{
+			OwedZones = F.Zones;
+			bOwedZones = true;
+		}
+		if (F.Head.bOver && !bOver)
+		{
+			bOver = true;
+			OverAt = T;
+			Last.Head = F.Head;
+		}
+	}
+
+	double Action::Step(double RealSeconds, std::vector<SeaFeed::Frame>& Given)
+	{
+		const double Real = std::isfinite(RealSeconds) ? std::clamp(RealSeconds, 0.0, LongestFrame) : 0.0;
+		const double Pace = this->Pace();
+		T += Real * Pace;
+		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0)
+		{
+			std::string Reply;
+			SeaFeed::Frame F;
+			const double Seconds = Pace > 4.0 + 1e-9 ? LongStride : Stride;
+			if (!Ask("battleTick", "[" + Numbered(Seconds) + "]", Reply) || !Read(Reply, F))
+			{
+				if (InARow >= FailuresMost) Fail(LastError);
+				break;
+			}
+			if (!Owed.empty())
+			{
+				F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
+				Owed.clear();
+			}
+			if (bOwedZones && !F.bZones)
+			{
+				F.Zones = OwedZones;
+				F.bZones = true;
+			}
+			bOwedZones = false;
+			if (F.Head.bOver)
+			{
+				bOver = true;
+				OverAt = F.Head.T;
+			}
+			else if (F.Head.T <= Fed + 1e-9)
+			{
+				// (the rules' clock stands: asked again next frame, and given up when it never moves)
+				if (++InARow >= FailuresMost * 10) Fail("the battle's clock stands still");
+				break;
+			}
+			if (F.Head.T > Fed + 1e-9)
+			{
+				Fed = F.Head.T;
+				Last = F;
+				Given.push_back(std::move(F));
+			}
+			else
+			{
+				// (over on the very second it was asked: what it told goes with the first of the seconds after)
+				Owed = F.Events;
+				F.Events.clear();
+				Last = F;
+			}
+		}
+		// The end: the ships steam on as they lay, their guns silent.
+		while (Over() && Fed <= T + 1e-9)
+		{
+			Last.Events = std::exchange(Owed, {});
+			Last.bZones = false;
+			Last.Head.T = Fed = Fed + Stride;
+			for (SeaShow::Piece& P : Last.Pieces)
+			{
+				P.Engaged = P.Run = -1;
+				if (P.State == "gone" || P.State == "withdrawn") continue;
+				P.X += std::sin(P.Face) * P.Speed * Stride;
+				P.Y += std::cos(P.Face) * P.Speed * Stride;
+			}
+			Given.push_back(Last);
+		}
+		T = std::min(T, Fed);
+		if (bOver && !bAsked && !bFailed && T >= OverAt + (bHanded ? 0.0 : Linger))
+		{
+			std::string Reply;
+			Json J;
+			std::string Error;
+			if (Ask("battleEnd", "[]", Reply) && AirFeed::Parse(Reply, J, Error) && J["after"].IsObject())
+			{
+				bAsked = true;
+				End = Reply;
+				His.Ended(J);
+			}
+			else if (++InARow >= FailuresMost)
+			{
+				Fail(LastError.empty() ? "no after card" : LastError);
+			}
+		}
+		return T;
+	}
+
+	void StandsOf(const SeaShow::Show& Show, const SeaFreeEye::Lengths& Long, std::vector<SeaAdmiral::Stand>& Out)
+	{
+		Out.clear();
+		std::map<int, const SeaShow::ShipOut*> Best;
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Doing == SeaShow::Fate::Gone) continue;
+			const SeaShow::ShipOut*& Is = Best[Ship.Piece];
+			// (in her line before limping, limping before going down, the lowest slot of those alike)
+			if (!Is || Ship.Doing < Is->Doing || (Ship.Doing == Is->Doing && Ship.Slot < Is->Slot)) Is = &Ship;
+		}
+		for (const auto& [Piece, Found] : Best)
+		{
+			const SeaShow::ShipOut* Lead = Show.Ship(Show.LeaderOf(Piece));
+			const SeaShow::ShipOut& Ship = Lead ? *Lead : *Found;
+			SeaAdmiral::Stand S;
+			S.Piece = Piece;
+			S.X = Ship.At.X;
+			S.Y = Ship.At.Y;
+			S.Face = Ship.Heading;
+			S.Long = Long.DrawnLong(Ship);
+			S.bShown = Ship.bShown;
+			S.bAfire = Ship.bBurning;
+			Out.push_back(S);
+		}
+	}
+
+	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect)
+	{
+		using FreeEye::Vec;
+		const Vec F = (Look - Eye).Length() > 1e-6 ? (Look - Eye).Unit() : Vec{ 0.0, 1.0, 0.0 };
+		const double Flat = std::hypot(F.X, F.Y);
+		const Vec R = Flat > 1e-6 ? Vec{ F.Y / Flat, -F.X / Flat, 0.0 } : Vec{ 1.0, 0.0, 0.0 };
+		const Vec U{ R.Y * F.Z, -R.X * F.Z, R.X * F.Y - R.Y * F.X };
+		const double Wide = std::tan(std::clamp(Lens, 1.0, 170.0) * Pi / 360.0), High = Wide / std::max(Aspect, 0.1);
+		SeaAdmiral::Lens L;
+		L.OnScreen = [=](double X, double Y, double Up, double& Uo, double& Vo, double& Deep)
+		{
+			const Vec D{ X - Eye.X, Y - Eye.Y, Up - Eye.Z };
+			Deep = D.X * F.X + D.Y * F.Y + D.Z * F.Z;
+			if (Deep < 1.0) return false;
+			Uo = 0.5 + 0.5 * (D.X * R.X + D.Y * R.Y) / (Deep * Wide);
+			Vo = 0.5 - 0.5 * (D.X * U.X + D.Y * U.Y + D.Z * U.Z) / (Deep * High);
+			return true;
+		};
+		L.SeaUnder = [=](double Us, double Vs, double& X, double& Y)
+		{
+			const double A = (2.0 * Us - 1.0) * Wide, B = (1.0 - 2.0 * Vs) * High;
+			const Vec D = F + R * A + U * B;
+			if (D.Z > -1e-4 || Eye.Z <= 0.0) return false;
+			const double K = Eye.Z / -D.Z;
+			if (K * D.Length() > 80000.0) return false;
+			X = Eye.X + D.X * K;
+			Y = Eye.Y + D.Y * K;
+			return true;
+		};
+		return L;
+	}
+}
