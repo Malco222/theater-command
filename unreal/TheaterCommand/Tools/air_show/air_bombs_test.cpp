@@ -526,7 +526,7 @@ int main(int Argc, char** Argv)
 		Check(Has(Scene, "AirBombs::Sway(T.Age, T.Sway, T.bTailFirst, T.bTorpedo, NoseUp, NoseAside);"), "each stands along its fall, turned by its own rocking");
 		Check(Has(Scene, "Made.Rod(FVector(-Long * 0.5, 0.0, 0.0), FVector(Long * 0.5, 0.0, 0.0), (bTorpedo ? 0.28 : 0.2) * U, AirParts::Casing, 6);")
 			&& Has(Scene, "RealBomb ? RealBomb : bCopiesOn ? BombCopies(T.bTorpedo) : nullptr"), "with the row off every bomb is the plain rod's copy, as before");
-		Check(Has(Core, "const AirBombs::Load Carried = AirBombs::LoadFor(C.Model, C.Nation, C.bStickTorpedo);"), "the flight core names each bomb's kind by the aircraft that lets it go");
+		Check(Has(Core, "const std::string OwnType = OwnMachineOf(C.Model);") && Has(Core, "const AirBombs::Load Carried = AirBombs::LoadFor(OwnType.empty() ? C.Model : OwnType, C.Nation, C.bStickTorpedo);"), "the flight core names each bomb's kind by the aircraft that lets it go, as she is drawn");
 		// (the load still hanging, item 106)
 		Check(Has(Scene, "AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, !bHang ? nullptr : bTorpedo ? TEXT(\"torpedo\") : TEXT(\"bombs\"));")
 			&& Has(Scene, "const bool bHang = State && !bFighter && BombLookNow(*State);"), "a store slung outside is lifted out of her shape only with the row on");

@@ -731,7 +731,7 @@ int main(int Argc, char** Argv)
 	if (bLaws) { Laws(Every); return 0; }
 	if (bMeasure) { Measure(Argc, Argv, ByName); return 0; }
 	Files(Every);
-	Check(Every.size() == 19 && ByName.count("B17Fine") && ByName.count("LancasterFine"), "nineteen aircraft files with gunners (sixteen aircraft; the Dauntless, the Kate and the Val by today's file and the finer)", std::to_string(Every.size()));
+	Check(Every.size() == 20 && ByName.count("B17Fine") && ByName.count("LancasterFine"), "twenty aircraft files with gunners (seventeen aircraft; the Dauntless, the Kate and the Val by today's file and the finer)", std::to_string(Every.size()));
 	if (ByName.count("B17Fine") && ByName.count("LancasterFine")) Laying(*ByName["B17Fine"], *ByName["LancasterFine"]);
 	Travels(ByName, Every);
 	Flights(Argc, Argv, ByName);

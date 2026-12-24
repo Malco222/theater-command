@@ -683,6 +683,14 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 20 us-500 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
+# ---- The countries' own machines (release 2, 24 December 2026; Brian of the Greek fighter: "They look old compared to our
+# new onee"; the row ownmachines, Battle/NationKit.h). air_own_machines_test: every country's fighter, bomber and tank in
+# every year, each with all its files; no country's paint lilac; and one raid flown by three pairs of small countries with
+# the row off and on: as many fall, each bomber lets go her own type's load. About twenty seconds. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_own_machines_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_own_machines_test"
+"$OUT/air_own_machines_test" "$ROOT/Content" "$HERE/data/he111-1940.json" > "$OUT/air_own_machines_test.txt" && tail -1 "$OUT/air_own_machines_test.txt" || { grep "FAIL" "$OUT/air_own_machines_test.txt" || true; STATUS=1; }
 # ---- A man at every gun (release 2 pass 4, 22 December 2026; Brian: every gun position manned; AIR-SCENE.md item 109).
 # Tools/plane_crew.py --check: the finer B-17 is the file she was (sha256 pinned there) with that tool's navigator
 # after her near shape's last point and triangle and nothing else changed, and her finish file is hers with him. His
