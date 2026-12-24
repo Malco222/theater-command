@@ -118,7 +118,7 @@ import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
 import { seatLeftOpen, type SeatOpen } from '../../../src/campaign/seat';
-import { guardFor, leftEmpty, type LeftEmpty } from '../../../src/campaign/leftempty';
+import { guardFor, leftBehind, leftEmpty, realUnit, type LeftEmpty } from '../../../src/campaign/leftempty';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
@@ -240,6 +240,9 @@ import {
 import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
+import { sailFirst } from '../../../src/campaign/navy';
+import { YIELD_ODDS, fights } from '../../../src/campaign/game';
+import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
 import { bargainRules, heldOf, rowById, rowsOf as bargainRows, setBargains, setSplitSale, splitSaleOn, SPLIT, standing as standingBids, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
@@ -2228,6 +2231,10 @@ function approachHand(ids: number[], to: number) {
       const why = !hand.out.length || (plan.none === '' && !comesOutTo(hand, to)) ? stayLine(s, cs) : '';
       if (why) return { ...plan, rows: [], none: why };
     }
+    // (The Pacific playtest of 24 December 2026, its ask 8.) Friendly ground no road leads to: the pointer and the press say
+    // that ships go there, where they said "Out of this army's reach this month."
+    const lone = plan.ok || plan.none || cs.length ? undefined : corpsById(s, ids).find((c) => canOrder(s, c) && c.ap > 0), sea = lone ? seaInstead(s, lone, to) : '';
+    if (sea) return { ...plan, none: `No road of your side's leads to ${placeName(s.regions[to].name)}. ${sea}` };
   } catch { /* (the plan stands as the rules made it) */ }
   return plan;
 }
@@ -3324,6 +3331,7 @@ function reachOf(ids: number[]) {
  */
 function reachHand(ids: number[]) {
   const s = game();
+  seaHand = ''; // (a march is asked of: the tray's foot speaks of no sailing)
   const inside = insideOf(s, ids);
   let out: number[] = [];
   const seen = comeOut(ids, () => {
@@ -3615,6 +3623,11 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     }
     // (The playtest of 24 December 2026.) Before the order, where the place cannot hold all whose march would be kept.
     if (keptOf.length) { try { const crowd = roomLine(s, keptOf, to); if (crowd) line = `${line} ${crowd}`; } catch { /* the march's own line stands */ } }
+    // (The Pacific playtest of the same day.) A march of months that leaves a place open says so (A53, J32); a march whose
+    // road ends at the water says which order goes on from there (its ask 8; for a hand with a move left it is approachHand's
+    // answer that the pointer shows).
+    const more = p.ok ? behindMarch(s, keptOf, to) : p.spent ? seaInstead(s, lead, to) : '';
+    if (more) line = `${line} ${more}`;
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
 }
@@ -3632,6 +3645,43 @@ function roomLine(s: Game, cs: Corps[], to: number): string {
   if (going.length === 1) return `${place} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
   return fit === 0 ? `${place} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`
     : `${place} has room for ${fit} of these ${going.length} corps as things stand: the others will end their march as near to it as there is room.`;
+}
+
+/**
+ * (Release 2; the Pacific playtest of 24 December 2026, its ask 8: "a kept march across water: point to the ships". The
+ * refusal said that there is no road, and never that ships go there.) For a corps no road of his side's leads to a
+ * friendly place: that the way is by sea, and the order that does it, by the rules BY SEA itself goes by (navy.ts
+ * whyNotShip): from the port it stands in or one next door, to the place, or to the port nearest to it by land; in two
+ * voyages where one month's sailing does not reach. '' where a road leads there, and where he has no ships for it.
+ */
+function seaInstead(s: Game, c: Corps, to: number): string {
+  try {
+    const r = s.regions[to], from = s.regions[c.reg];
+    if (!r || !from || to === c.reg || !allied(s, c.nat, r.ctrl) || !canOrder(s, c) || c.town !== undefined || onEve(s) || s.nations[c.nat].sealift <= 0) return '';
+    const quays = [...(from.port ? [from] : []), ...from.nb.map((j) => s.regions[j]).filter((q) => q.port && allied(s, c.nat, q.ctrl) && !blocked(s, c, q))];
+    if (!quays.length || farRoad(s, c, to)) return '';
+    // The place itself, or the friendly harbours nearest to it by land.
+    const ports: Region[] = r.port ? [r] : [], walk = [to];
+    for (let i = 0; !r.port && i < walk.length && i < 60 && ports.length < 3; i++) for (const j of s.regions[walk[i]].nb) {
+      if (walk.includes(j) || !allied(s, c.nat, s.regions[j].ctrl)) continue;
+      walk.push(j);
+      if (s.regions[j].port) ports.push(s.regions[j]);
+    }
+    if (!ports.length) return '';
+    return seaReading(s, () => {
+      const moved = c.ap < Math.min(4, c.apMax); // (a ship takes a corps with its whole month: asked of it rested)
+      let no = '';
+      for (const q of quays) for (const p of ports) {
+        const rested = { ...c, reg: q.id, ap: Math.max(c.ap, c.apMax) };
+        const why = whyNotShip(s, rested, p), first = why === null ? p : sailFirst(s, rested, p);
+        if (!first) { no ||= why ?? ''; continue; }
+        if (q !== from) return `The way there is by sea: march to ${placeName(q.name)}, the harbour next door, then press BY SEA in the army's tray.`;
+        const on = first !== p ? ', and sail on from there' : p !== r ? ', and march on from there' : '';
+        return `The way there is by sea: ${moved ? 'next month ' : ''}press BY SEA in the army's tray, then right-click ${placeName(first.name)}${on}.`;
+      }
+      return from.port && no ? `The way there is by sea, but no ship can take ${c.name.replace(/\s*\([^()]*\)\s*$/, '')} now. ${no}` : '';
+    });
+  } catch { return ''; }
 }
 
 /** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */
@@ -3728,6 +3778,8 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   const gets = (c: Corps): boolean => { const e = reach(s, c).get(to); return !!e && !e.attack && to !== c.reg; };
   const sent = [...order.filter(gets), ...order.filter((c) => !gets(c))];
   const from = new Set(sent.map((c) => c.reg));
+  // (The Pacific playtest of 24 December 2026, A53, J32) What a march of months leaves open, read before anybody has left.
+  const open = sent.some((c) => !gets(c)) ? behindMarch(s, sent, to) : '';
   // (Release 2, tc.UI.GroupOrder) Where each stood as the order was given: corps from more than one province are several armies.
   const stoodAt = new Map(sent.map((c) => [c.id, c.reg] as const));
   for (const c of sent) {
@@ -3794,6 +3846,7 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
     let crowd = '';
     try { crowd = roomLine(s, kept, to); } catch { crowd = ''; }
     if (crowd) note = `${note} ${crowd}`;
+    if (open) note = `${note} ${open}`;
   }
   // (Rules 84.2.5; ruling 211(a).) His order has left only guns round a town he was besieging: the rules' line, as the infantry leave.
   for (const r of from) {
@@ -4647,6 +4700,8 @@ function gateLeftOf(ids: number[]) {
   const s = game();
   let line = '';
   try { line = gateLeft(s, corpsById(s, ids))?.ifLine ?? ''; } catch { line = ''; }
+  // (The Pacific playtest of 24 December 2026, A53.) BY SEA, the foot of the tray also says what a sailing leaves behind.
+  if (!line) { try { line = behindSailing(s, ids); } catch { line = ''; } }
   return { line };
 }
 
@@ -5485,6 +5540,7 @@ function stance(ids: number[], posture: Posture) {
 /** Where the picked corps could go by rail: anywhere any one of them could. */
 function railReach(ids: number[]) {
   const s = game();
+  seaHand = ''; // (a train is asked of, no sailing)
   const out = new Set<number>();
   if (humanUp(s)) for (const c of corpsById(s, ids)) if (canOrder(s, c)) for (const id of railReachOf(s, c)) out.add(id);
   return { regions: [...out] };
@@ -5621,12 +5677,17 @@ function railTip(ids: number[], to: number) {
  */
 function seaReach(ids: number[]) {
   const s = game();
+  seaHand = '';
   const ports = new Set<number>();
   let beaches: number[] = [];
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
-    for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) ports.add(r.id);
+    const able: number[] = [];
+    for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) { ports.add(r.id); if (able[able.length - 1] !== c.id) able.push(c.id); }
     beaches = landingTargets(s, cs).map((r) => r.id);
+    // (The Pacific playtest of 24 December 2026, A53: the tray's foot, asked next, says what a sailing leaves behind: behindSailing.)
+    seaHand = able.length || beaches.length ? seaKey(s, ids) : '';
+    seaAble = beaches.length ? cs.map((c) => c.id) : able;
   });
   return { ports: [...ports], beaches };
 }
@@ -5645,6 +5706,84 @@ function bySeaWhy(ids: number[], to: number): { why: string } {
   // (One sea reading, as `seaReach`: a refusal for lying beyond a month's sailing searches from every port on the way.)
   return seaReading(s, () => ({ why: (allied(s, cs[0].nat, r.ctrl) ? whyNotShipAll(s, cs, r) : whyNotLand(s, cs, r)) ?? '' }));
 }
+
+// ---- What a sailing, a landing or a march of months leaves behind (release 2, leftempty.ts leftBehind; the Pacific playtest
+// of 24 December 2026, A53, J19, J32: "Guam fell four months after I took its infantry for Marcus Island. Guam kept a guard
+// post of 750 men"; no card, order or alarm had said the island was left open) ----
+
+/** The hand the 3D game last asked the seas of (BY SEA pressed), so that the tray's foot, its next question, speaks of a sailing; '' once a march or a train is asked of. */
+let seaHand = '';
+/** Those of that hand that a ship could take this month: a corps that has marched stays where it is. */
+let seaAble: number[] = [];
+const seaKey = (s: Game, ids: number[]): string => `${s.seed}:${s.turn}:${[...ids].sort((a, b) => a - b).join(',')}`;
+
+/**
+ * The sentence for corps that go away: the last real unit taken out of a place, what stays there, what the place is to him
+ * and who could come for it, by land or over the sea, as his side can see. `lead` opens it ("This takes"). Where more than
+ * one real unit goes and one could stay, the lightest that would do is named (never the corps picked up first while
+ * another will do); `still` says what the rest could still do without it, or null where it would then not be worth
+ * going. '' where a real unit stays, where the place is nothing to him, and where nobody could come.
+ */
+function behindWords(s: Game, cs: Corps[], lead: string, still: (rest: Corps[]) => string | null = () => '', to = -1): string {
+  const x = s.human ? leftBehind(s, s.human, cs, to) : null;
+  if (!x) return '';
+  const r = s.regions[x.region], place = placeName(r.name), c = x.comer;
+  // What stays: the posts, in men, and guns or engineers, which hold no ground alone.
+  const posts = x.posts.filter((u) => fights(u) || u.kind === 'fort'), few = posts.reduce((n, u) => n + men(u), 0).toLocaleString('en-US');
+  const others = [...new Set(x.posts.filter((u) => !posts.includes(u)).map((u) => (u.kind === 'art' ? 'guns' : u.kind === 'eng' ? 'engineers' : 'support troops')))];
+  const post = !posts.length ? '' : posts.length === 1 ? `a guard post of ${few} men` : `${posts.length} guard posts, ${few} men in all,`;
+  const stays = !x.posts.length ? 'nobody stays to hold it'
+    : others.length ? `only ${listNames([...(post ? [post] : []), ...others])} stay` : `only ${post} ${posts.length === 1 ? 'stays' : 'stay'}`;
+  const w = x.worth;
+  const what = w.what === 'capital' ? 'your capital' : w.what === 'goal' ? `a town ${w.goal} asks for` : w.what === 'oil' ? 'an oilfield'
+    : w.what === 'air' ? (w.groups === 1 ? 'the airfield of one of your air groups' : `the airfield of ${w.groups} of your air groups`)
+    : w.what === 'fleet' ? `the harbour of ${/^the /i.test(w.name) || !/(Fleet|Navy|Force|Squadron)$/.test(w.name) ? w.name : `the ${w.name}`}`
+    : w.what === 'lane' ? `a harbour on ${w.lane}` : r.ctrl === s.human ? 'your harbour' : "a harbour of your side's";
+  const adj = s.nations[c.nat]?.adj ?? 'enemy', off = (n: number): string => (n === 1 ? 'one sea away' : `${numberWord(n)} seas away`);
+  const corps = (n: number): string => (n === 1 ? `${/^[AEIOU]/.test(adj) ? 'an' : 'a'} ${adj} corps stands` : `${n} ${adj} corps stand`);
+  const when = (n: number): string => (n <= 0 ? 'this month' : n === 1 ? 'last month' : `${numberWord(n)} months ago`);
+  const who = c.how === 'land' ? `${corps(c.corps)} beside it, at ${s.regions[c.at].name}`
+    : c.how === 'port' ? (c.dark ? `the harbour of ${harbourName(s.regions[c.at])}, ${off(c.seas)}, is ${adj}: you cannot see what stands there` : `${corps(c.corps)} at ${s.regions[c.at].name}, ${off(c.seas)}`)
+    : c.how === 'ships' ? (c.seas === 1 ? `${adj} warships are off its coast` : `${adj} warships are ${seaWhere(s.seas[c.sea].name)}, ${off(c.seas)}`)
+    : c.how === 'landed' ? `${adj} troops landed there ${when(c.months)}` : `${adj} warships shelled it ${when(c.months)}`;
+  let guard = '';
+  if (x.movers.length > 1) {
+    // (Against an army beside the place by land, one it does not outweigh at the odds that carry a position, as LEAVE A GUARD on the attack card.)
+    const need = c.how === 'land' ? s.regions[c.at].units.reduce((n, u) => n + (!u.dead && fights(u) && atWar(s, u.nat, s.human!) ? u.divs * u.str : 0), 0) / YIELD_ODDS : 0;
+    const can = x.movers.filter((u) => u.divs * u.str >= need).sort((a, b) => Number(a === cs[0]) - Number(b === cs[0]) || a.divs * a.str - b.divs * b.str || a.id - b.id)[0];
+    const rest = can ? cs.filter((u) => u !== can) : [], says = rest.some(realUnit) ? still(rest) : null;
+    if (can && says !== null) guard = ` ${shortName(glanceName(s, can))} could stay to guard it${says}.`;
+  }
+  return `${lead} the last real unit out of ${place}: ${stays}. ${placeName(r.name, true)} is ${what}, and ${who}.${guard}`;
+}
+
+/** The same for a landing's card: the corps named could stay only where the landing without it is still better than an even chance, and the sentence says what it would be. */
+function behindLanding(s: Game, cs: Corps[], to: number): string {
+  return behindWords(s, cs, 'This takes', (rest) => {
+    const p = previewLanding(s, rest, to);
+    if (p.why) return null;
+    const chance = p.defended && p.assess ? chanceOn(p.assess.odds, p.assess.dice) : 1;
+    return chance < 0.5 ? null : !p.defended ? ': the landing is still unopposed without it'
+      : chance >= 0.95 ? ': the landing is still all but certain without it' : `: the landing is still about ${Math.round(chance * 100)} in 100 without it`;
+  }, to);
+}
+
+/** The same for a march that takes months: of the corps whose march would be kept so long, before any of them has moved. '' for a march of a month or less. */
+function behindMarch(s: Game, cs: Corps[], to: number): string {
+  try {
+    if (!s.human || !leftBehind(s, s.human, cs)) return '';
+    const away = cs.filter((c) => { if (c.reg === to) return false; const p = planMarch(s, c, to); return p.ok && !p.now && p.months > 1; });
+    return away.length ? behindWords(s, away, 'This takes') : '';
+  } catch { return ''; }
+}
+
+/** The same for the hand BY SEA, for the tray's foot: a sailing has no card, and goes at the second click. '' for any other hand. */
+function behindSailing(s: Game, ids: number[]): string {
+  if (!seaHand || seaHand !== seaKey(s, ids)) return '';
+  const cs = corpsById(s, seaAble);
+  return behindWords(s, cs, cs.length === 1 ? 'If it sails, it takes' : 'If they sail, they take');
+}
+// ---- (end of what is left behind)
 
 /** Ships the chosen corps to a friendly port. */
 function ship(ids: number[], to: number) {
@@ -5762,6 +5901,11 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     const under = lead ? `${lead.text}${next ? `\n${next.text}` : ''}` : next ? next.also : '';
     const underTone = lead ? (lead.tone === 'red' || next?.tone === 'red' ? 'red' : 'amber') : next ? next.tone : '';
     if (lead) lines.push(p.air ? 'THE FIGHT ON THE GROUND' : 'THE FIGHT FOR THE BEACH', `\u00B7 ${fight}${fought ? `: odds of ${fought.odds.toFixed(2)} to 1, about ${Math.round(chance * 100)} in 100 to take ${place}` : ''}`, '');
+    // (The Pacific playtest of 24 December 2026, A53: "Guam fell four months after I took its infantry for Marcus Island",
+    // and this card had said nothing of what stayed at Guam.) What the landing leaves open where it sails from: amber,
+    // under the headline, where the lines there are amber or none stands; a block of its own here where they are red.
+    const behind = look ? '' : behindLanding(s, cs, to), below = !!behind && underTone !== 'red';
+    if (behind && !below) lines.push('WHAT YOU LEAVE BEHIND', `\u00B7 ${behind}`, '');
     lines.push(p.air ? 'The force goes in by air.' : p.surprise ? (look ? 'The defenders would be caught unready, and no fleet could stop the crossing. A month later both could be waiting.' : 'War was declared this month: the defenders are caught unready, and no fleet can stop the crossing.')
       // (Version 72: the danger is the share of the force caught at sea; the reckoning says what share of the men that costs.)
       : p.risk > 0.005 ? ((p as { account?: CrossAccount }).account
@@ -5783,7 +5927,7 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
     // (the headline and the line under it now say what the long warning in red said)
     // (Version 83, ruling 89(f).) The test of strength, as the card's last note: the reckoning his rivals' staffs make
     // before they sail, for his own force at that beach. The rules' own words; it never stops him.
-    return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict, tone, under, underTone, ashore: said ? { head: said.head, line: said.line, tone: said.tone } : null };
+    return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict, tone, under: below ? [under, behind].filter(Boolean).join('\n') : under, underTone: below ? 'amber' : underTone, ashore: said ? { head: said.head, line: said.line, tone: said.tone } : null };
   }
   return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict: '', tone: '', under: '', underTone: '', ashore: null };
 }
