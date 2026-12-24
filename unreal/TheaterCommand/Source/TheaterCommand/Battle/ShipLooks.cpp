@@ -278,6 +278,7 @@ void FShipLooks::End()
 	Due.Reset();
 	Hulls.Reset();
 	Sides.Reset();
+	StruckShares.Reset();
 	Fires.Reset();
 	Ends.Reset();
 	ReelAt.Reset();
@@ -492,6 +493,7 @@ bool FShipLooks::IsBurst(const Fates::Beat& Step)
 void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurstsOnly, const std::string& Weapon)
 {
 	uint32 Mix = static_cast<uint32>(Fates::NameKey(Look.Key) ^ static_cast<uint64>(Id) * 2654435761ull ^ static_cast<uint64>(Due.Num() + 1) * 40503ull);
+	bool bPlaced = false; // (StruckAt: the first of its steps that is seen where the blow landed)
 	for (const Fates::Beat& Step : Look.Beats)
 	{
 		if (Step.Do == "list" || Step.Do == "right" || Step.Do == "trim" || Step.Do == "settle")
@@ -511,6 +513,11 @@ void FShipLooks::Queue(int32 Id, const Fates::Fate& Look, double Now, bool bBurs
 		D.bShell = Weapon.rfind("shell_", 0) == 0;
 		D.bTorpedo = Weapon == "torpedo";
 		D.bHolds = Look.Key == "ship.armour_holds";
+		if (!bPlaced && Step.T <= 1.0 && (Step.Do == "blast" || Step.Do == "column" || Step.Do == "fire"))
+		{
+			bPlaced = true;
+			StruckShares.Add(Id, ShipLookParts::AlongOf(FString(UTF8_TO_TCHAR(Step.At.c_str())), D.Mix));
+		}
 	}
 }
 
@@ -1034,6 +1041,16 @@ double FShipLooks::SideOf(int32 Id) const
 {
 	const double* Side = Sides.Find(Id);
 	return Side ? *Side : 0.0;
+}
+
+bool FShipLooks::StruckAt(int32 Id, double& OutShare) const
+{
+	const double* Share = StruckShares.Find(Id);
+	if (Share)
+	{
+		OutShare = *Share;
+	}
+	return Share != nullptr;
 }
 
 int32 FShipLooks::FiresOn(int32 Id, double Now) const

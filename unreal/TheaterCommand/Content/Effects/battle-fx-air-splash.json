@@ -1,0 +1,12 @@
+{
+	"what": "How far off an air battle's columns of water are seen (AIR-SCENE.md item 160, 24 December 2026). The columns are the sea battles' own (battle-fx-sea-splashes.json, battle-fx-sea-torpedo.json), drawn from their film of water (row splashfilm); at sea the camera is among the ships, and the effects kit draws no piece past its own reach. In the air a ship is bombed under bombers kilometres away. Laid after those two over the air battle's kits alone, and only where they are filmed there (FAirBattleState::bFilmWater); not with -TheaterAirOldSplash.",
+	"how": "sizes.<size>.spout.beyond_m: metres from the camera at which the column, its foam and its mist are still drawn (Battle::StandOf). A 50 m column 12 km off is five points high.",
+	"sizes": {
+		"sea_torpedo": { "spout": { "beyond_m": 12000 } },
+		"sea_heavy": { "spout": { "beyond_m": 12000 } },
+		"sea_heavy11": { "spout": { "beyond_m": 12000 } },
+		"sea_bomb250": { "spout": { "beyond_m": 12000 } },
+		"sea_medium": { "spout": { "beyond_m": 9000 } },
+		"sea_light": { "spout": { "beyond_m": 6000 } }
+	}
+}

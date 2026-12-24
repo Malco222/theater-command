@@ -307,6 +307,11 @@ struct FAirBattleState
 	/** GroundFireOn, the row "flyGroundFire": the ground kit's fires (a burning city, a ship's deck, burning oil) from the
 	 * sea battles' filmed sheet (FBattleEffects::SetFilm, M_SeaFire); a build without that sheet burns as before. */
 	int GroundFireOn = -1;
+	/** With GroundFireOn, and where the sea battles have their filmed columns of water (the row "splashfilm",
+	 * -TheaterSeaSplashFilm=1): this battle's torpedoes, bombs, shells and aircraft in the sea throw the same columns, by
+	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
+	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
+	bool bFilmWater = false;
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;

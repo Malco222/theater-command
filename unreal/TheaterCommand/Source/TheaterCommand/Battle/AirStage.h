@@ -364,6 +364,8 @@ private:
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
+		double BurnsSince = -1.0; // (BurnWhole) the battle's time her fire broke out, to run along her; under 0: it does not run
+		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -505,7 +507,8 @@ private:
 	FShipLooks Looks;
 	bool bWholeFires = false; // (SetWholeFires)
 	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
-	 * bow it lies, a share of half her length, her own. */
+	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
+	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */
 	void BurnWhole(FShip& Ship, double Now);
 	static double WholeShift(int32 Id);
 	/** (Advance.) What goes off along a ship as her fire reaches it. */

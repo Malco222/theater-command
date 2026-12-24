@@ -268,8 +268,10 @@ public:
 	/** A ship ablaze along her length, with the filmed fire on (SetFilm): WorldAt her middle on the deck that burns, Lies the
 	 * way to her bow and as long as half her length (metres), HalfBeamMetres half that deck's width. Flames along the deck
 	 * and out of her sides, and one wall of smoke off all of it (the oil_fires row Kind's "line"). One fire with OilFire's:
-	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt. */
-	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
+	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt.
+	 * From: where along her it breaks out, a share of half her length from WorldAt, her stern -1 and her bow 1, and it runs
+	 * from there to both ends in the row's run_s (Effects/ShipFireRun.h); outside that, all of her takes at once. */
+	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f, float From = 9.0f);
 	/** One burning house of BlockFire's: where, how big its flames are as a share of the row's, and how many seconds after
 	 * the fire was lit it catches. */
 	struct FBurningHouse

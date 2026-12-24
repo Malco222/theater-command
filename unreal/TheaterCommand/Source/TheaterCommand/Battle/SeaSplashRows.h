@@ -64,6 +64,18 @@ namespace SeaSplashRows
 		return bOn && Strike.rfind("shell_", 0) == 0 ? std::string(Shell(Strike.substr(6), CalibreMm, true)) : std::string();
 	}
 
+	/** What falls into the sea of an air battle whose columns of water are filmed (AIR-SCENE.md item 160): "bomb", by its
+	 * weight in kilograms; "wall", a ship's 5-inch shell fired into the water before torpedo planes; anything else an
+	 * aircraft or a piece of one, by its span in metres. Empty: too small for a column that stands, or an aircraft put down
+	 * on the water under control ("ditch"): the few metres of spray it has always thrown. */
+	inline std::string InTheAir(const std::string& What, double Size)
+	{
+		if (What == "bomb") return Size >= 500.0 ? "sea_heavy11" : "sea_bomb250";
+		if (What == "wall") return Shell("light", 127.0, true);
+		if (What == "ditch" || !(Size >= 8.0)) return std::string();
+		return Size >= 18.0 ? "sea_medium" : "sea_light";
+	}
+
 	/** The columns the stage throws beside a ship, by strike (AAirStage::SetColumnRows): with the splashes on, a dive
 	 * bomber's 250 kg sea_bomb250, a level bomber's heavier bomb and an exploding magazine sea_heavy, a shell's by its
 	 * weight; with the torpedo's column on, a torpedo's sea_torpedo. Both off: none, and every look keeps its own row. */
