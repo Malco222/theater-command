@@ -6,7 +6,9 @@
 // divisions off an island with room for two; the base command the game posts on a taken island kept Formosa's third
 // division out.
 //
-// Where this rule reads, a corps of fewer men than the table's mark (its card's own count) takes no place:
+// Where this rule reads, a guard post takes no place. A guard post is a corps small by design: its own ceiling (a
+// setup row's 'est', the fullest it ever gets) is under the table's mark, and so are its men now. A division worn down
+// to a few men is no post, however few they are: it is a division, waiting for its drafts, and keeps its place. So:
 //   - on ordinary ground it is not one of the five of its side, there already or going in;
 //   - on an island of the Pacific's table its men are not counted among the men on the island, field or town, and it
 //     is not one of the five either;
@@ -47,9 +49,14 @@ export const postroomOn = (g: Game): boolean => g.flags.postroom === 1 && g.flag
 
 /** A corps' men as its card shows them (game.ts `men`, the same arithmetic). */
 const menOf = (c: Corps): number => Math.round(c.divs * c.str * MEN_PER_DIV);
+/** The most men a corps ever has: its divisions at their ceiling (`full`, a setup row's 'est'; a whole division's where it has none). */
+const mostOf = (c: Corps): number => Math.round(c.divs * (c.full ?? 1) * MEN_PER_DIV);
 
-/** A corps small enough to be a guard post: fewer men than the mark. Never an engineer corps or a fortress crew, which have their own counts. */
-export const postSized = (c: Corps): boolean => c.kind !== 'eng' && c.kind !== 'fort' && menOf(c) < POSTROOM.under;
+/**
+ * A guard post: a corps small by design, under the mark at its fullest and now. Never a worn division, whose ceiling is
+ * a division's, and never an engineer corps or a fortress crew, which have their own counts.
+ */
+export const postSized = (c: Corps): boolean => c.kind !== 'eng' && c.kind !== 'fort' && mostOf(c) < POSTROOM.under && menOf(c) < POSTROOM.under;
 
 const byNumber = (a: Corps, b: Corps): number => a.id - b.id;
 

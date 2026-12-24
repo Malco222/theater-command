@@ -49,6 +49,12 @@ function corps(g: Game, nat: string, name: string, at: Region, divs = 1, str = 1
   c.divs = divs; c.str = str; c.ap = c.apMax;
   return c;
 }
+/** A guard post: small by design, as its setup row's own ceiling keeps it. */
+function post(g: Game, nat: string, name: string, at: Region, divs: number, str: number): Corps {
+  const c = corps(g, nat, name, at, divs, str);
+  c.full = str;
+  return c;
+}
 /** A corps put inside the town of the place it stands at, as siege.ts joinTown leaves it. */
 function intoTown(g: Game, c: Corps): Corps {
   const r = g.regions[c.reg];
@@ -59,7 +65,7 @@ function intoTown(g: Game, c: Corps): Corps {
 }
 /** The five guard posts that filled Palembang in the playtest: 300 to 3,750 men, 8,700 in all. */
 const FIVE = [0.02, 0.05, 0.11, 0.15, 0.25];
-const posts = (g: Game, nat: string, at: Region, strs: number[]): Corps[] => strs.map((s, i) => corps(g, nat, `Guard Unit ${i + 1}`, at, 1, s));
+const posts = (g: Game, nat: string, at: Region, strs: number[]): Corps[] => strs.map((s, i) => post(g, nat, `Guard Unit ${i + 1}`, at, 1, s));
 const full = (g: Game, nat: string, at: Region, n: number): Corps[] => Array.from({ length: n }, (_, i) => corps(g, nat, `Army ${i + 1}`, at, 3));
 
 describe('an island of the table: a guard post\'s men are not counted against its room', () => {
@@ -68,10 +74,10 @@ describe('an island of the table: a guard post\'s men are not counted against it
       const g = war(on);
       const guam = held(g, 'Guam', 'USA'), pearl = g.byName['Pearl Harbor'];
       expect(islandOf(g, guam)!.room).toBe(2);
-      const post = corps(g, 'USA', 'Guam Garrison', guam, 1, 0.05);
+      const garrison = post(g, 'USA', 'Guam Garrison', guam, 1, 0.05);
       const two = corps(g, 'USA', 'III Corps', pearl, 2);
-      expect([men(post), men(two)]).toEqual([750, 30000]);
-      expect(takesNoRoom(g, post), `on ${on}`).toBe(on);
+      expect([men(garrison), men(two)]).toEqual([750, 30000]);
+      expect(takesNoRoom(g, garrison), `on ${on}`).toBe(on);
       expect(fits(g, guam, 'USA', [two]), `on ${on}`).toBe(on);
       expect(hasRoom(g, guam, two), `on ${on}`).toBe(on);
       expect(roomForAll(g, guam, [two]), `on ${on}`).toBe(on);
@@ -80,7 +86,7 @@ describe('an island of the table: a guard post\'s men are not counted against it
       if (on) expect(roomRefusal(g, guam, [two])).toBeNull();
       else expect(roomRefusal(g, guam, [two])).toMatch(/^Guam has room for 2 divisions/);
       // Nobody is moved or struck either way: the post stands where it stood.
-      expect(guam.units).toContain(post);
+      expect(guam.units).toContain(garrison);
     }
   });
 
@@ -91,14 +97,14 @@ describe('an island of the table: a guard post\'s men are not counted against it
       expect(islandOf(g, formosa)!.room).toBe(3);
       corps(g, 'JAP', '48th Division', formosa);
       corps(g, 'JAP', '2nd Division', formosa);
-      const base = intoTown(g, corps(g, 'JAP', 'Formosa Base Command', formosa, 1, 0.13));
+      const base = intoTown(g, post(g, 'JAP', 'Formosa Base Command', formosa, 1, 0.13));
       const third = corps(g, 'JAP', '16th Division', home);
       expect(men(base)).toBe(1950);
       expect(fits(g, formosa, 'JAP', [third]), `on ${on}`).toBe(on);
       // A corps inside a town is the town's: it is never asked for the field's five places, and its room is the town's own.
       expect(takesNoRoom(g, base)).toBe(false);
       // A post going in beside three full divisions is no fourth division either.
-      const guard = corps(g, 'JAP', 'Guard Unit', home, 1, 0.05);
+      const guard = post(g, 'JAP', 'Guard Unit', home, 1, 0.05);
       corps(g, 'JAP', '5th Division', formosa);
       expect(fits(g, formosa, 'JAP', [guard]), `on ${on}`).toBe(on);
     }
@@ -129,7 +135,7 @@ describe('ordinary ground: a guard post is not one of the five corps of its side
       const g = war(on);
       const pal = held(g, 'Palembang', 'JAP'), home = g.byName['Tokyo'];
       full(g, 'JAP', pal, 5);
-      const sixth = corps(g, 'JAP', '25th Army', home, 3), guard = corps(g, 'JAP', 'Guard Unit', home, 1, 0.05);
+      const sixth = corps(g, 'JAP', '25th Army', home, 3), guard = post(g, 'JAP', 'Guard Unit', home, 1, 0.05);
       expect(placed(g, pal, 'JAP').length).toBe(5);
       expect(hasRoom(g, pal, sixth), `on ${on}`).toBe(false);
       expect(fits(g, pal, 'JAP', [sixth]), `on ${on}`).toBe(false);
@@ -147,7 +153,7 @@ describe('ordinary ground: a guard post is not one of the five corps of its side
     full(g, 'JAP', pal, 4);
     expect(seven.map((c) => takesNoRoom(g, c))).toEqual([true, true, true, true, true, true, false]);
     expect(placed(g, pal, 'JAP').length).toBe(5);
-    const army = corps(g, 'JAP', '25th Army', home, 3), eighth = corps(g, 'JAP', 'Guard Unit 8', home, 1, 0.05);
+    const army = corps(g, 'JAP', '25th Army', home, 3), eighth = post(g, 'JAP', 'Guard Unit 8', home, 1, 0.05);
     expect(hasRoom(g, pal, army)).toBe(false);
     // An eighth post is a corps like the seventh, and the place is full.
     expect(hasRoom(g, pal, eighth)).toBe(false);
@@ -160,27 +166,48 @@ describe('ordinary ground: a guard post is not one of the five corps of its side
     expect(placesTaken(war(false), [army, eighth])).toBe(2);
   });
 
-  it('a post built up past the mark takes a place again, a division worn to a third is no post, and nobody is moved', () => {
+  it('a post given a bigger establishment takes a place again, and nobody is moved', () => {
     const g = war(true);
     const pal = held(g, 'Palembang', 'JAP'), home = g.byName['Tokyo'];
     expect(POSTROOM.under).toBe(4000);
-    const post = corps(g, 'JAP', 'Guard Unit', pal, 1, 0.25);
+    const small = post(g, 'JAP', 'Guard Unit', pal, 1, 0.25);
     full(g, 'JAP', pal, 5);
-    expect([men(post), takesNoRoom(g, post), placed(g, pal, 'JAP').length]).toEqual([3750, true, 5]);
-    post.str = 0.6;
-    expect([men(post), takesNoRoom(g, post), placed(g, pal, 'JAP').length]).toEqual([9000, false, 6]);
+    expect([men(small), takesNoRoom(g, small), placed(g, pal, 'JAP').length]).toEqual([3750, true, 5]);
+    small.full = small.str = 0.6;
+    expect([men(small), takesNoRoom(g, small), placed(g, pal, 'JAP').length]).toEqual([9000, false, 6]);
     // Over its five now: nobody is moved or struck off, and only a new corps is refused, a new post too.
     expect(pal.units.length).toBe(6);
     expect(pal.units.every((u) => !u.dead)).toBe(true);
     expect(hasRoom(g, pal, corps(g, 'JAP', '25th Army', home, 3))).toBe(false);
-    expect(hasRoom(g, pal, corps(g, 'JAP', 'Guard Unit 2', home, 1, 0.05))).toBe(true);
-    // The mark is in men as the corps card counts them: a division worn to a third (5,000 men) is a corps.
-    const worn = corps(g, 'JAP', '38th Division', home, 1, 1 / 3);
-    expect([men(worn), postSized(worn)]).toEqual([5000, false]);
+    expect(hasRoom(g, pal, post(g, 'JAP', 'Guard Unit 2', home, 1, 0.05))).toBe(true);
+    // Sixty men in the hundred of its ceiling are gone: a post is still a post.
+    small.full = 0.25; small.str = 0.1;
+    expect([men(small), postSized(small)]).toEqual([1500, true]);
     // Engineers and fortress crews keep their own counts.
     const eng = addCorps(g, 'JAP', 'Engineers', 'eng', 1, home.id, {});
     eng.str = 0.1;
     expect([postSized(eng), takesNoRoom(g, eng)]).toEqual([false, false]);
+  });
+});
+
+describe('a worn division is no guard post', () => {
+  it('however few its men are, a division keeps its place among the five and its men count on an island', () => {
+    const g = war(true);
+    const pal = held(g, 'Palembang', 'JAP'), home = g.byName['Tokyo'];
+    const worn = [0.25, 0.2, 0.15, 0.1, 0.05].map((s, i) => corps(g, 'JAP', `${i + 1}th Division`, pal, 1, s));
+    expect(worn.map((c) => men(c))).toEqual([3750, 3000, 2250, 1500, 750]);
+    expect(worn.some((c) => postSized(c) || takesNoRoom(g, c))).toBe(false);
+    expect(placed(g, pal, 'JAP').length).toBe(5);
+    expect(hasRoom(g, pal, corps(g, 'JAP', '16th Army', home, 3))).toBe(false);
+    // Nor is a corps whose row keeps it at half a division, worn to the size of a post: it fills again past the mark.
+    const half = corps(g, 'JAP', 'Independent Mixed Brigade', home, 1, 0.1);
+    half.full = 0.5;
+    expect(postSized(half)).toBe(false);
+    // On an island a worn division's men are counted man for man, as ever.
+    const guam = held(g, 'Guam', 'USA');
+    corps(g, 'USA', '1st Marine Division', guam, 1, 0.1);
+    expect(roomLeft(g, guam, 'USA')).toBe(1.9);
+    expect(fits(g, guam, 'USA', [corps(g, 'USA', 'III Corps', g.byName['Pearl Harbor'], 2)])).toBe(false);
   });
 });
 
@@ -189,8 +216,8 @@ describe('every reader agrees', () => {
     for (const on of [true, false]) {
       const g = war(on);
       const guam = held(g, 'Guam', 'JAP'), home = g.byName['Tokyo'];
-      corps(g, 'JAP', '54th Guard Unit', guam, 1, 0.05);
-      const wave = [corps(g, 'JAP', 'South Seas Detachment', home, 2), corps(g, 'JAP', '5th Guard Unit', home, 1, 0.1)];
+      post(g, 'JAP', '54th Guard Unit', guam, 1, 0.05);
+      const wave = [corps(g, 'JAP', 'South Seas Detachment', home, 2), post(g, 'JAP', '5th Guard Unit', home, 1, 0.1)];
       expect(fitWave(g, guam, 'JAP', wave).map((c) => c.name), `on ${on}`).toEqual(on ? ['South Seas Detachment', '5th Guard Unit'] : ['5th Guard Unit']);
       expect(shoreRoom(g, guam, 'JAP', wave), `on ${on}`).toBe(on ? 2 : 1);
       // A plan's copies, weighed and not moved (a staff's `with`), are read the same way.
@@ -218,13 +245,13 @@ describe('the sentences', () => {
   it('a refusal for room says that the guard post there takes none of it', () => {
     const g = war(true);
     const guam = held(g, 'Guam', 'USA'), pearl = g.byName['Pearl Harbor'];
-    corps(g, 'USA', 'Guam Garrison', guam, 1, 0.05);
+    post(g, 'USA', 'Guam Garrison', guam, 1, 0.05);
     corps(g, 'USA', '1st Marine Division', guam);
     const two = corps(g, 'USA', 'III Corps', pearl, 2);
     const one = roomRefusal(g, guam, [two])!;
     expect(one).toMatch(/^Guam has room for 2 divisions, about 30,000 men, and .*15,000.* The guard post there, 750 men, takes no room\.$/);
     expect(one).not.toMatch(/15,750|16,000/);
-    corps(g, 'USA', 'Marine Barracks', guam, 1, 0.02);
+    post(g, 'USA', 'Marine Barracks', guam, 1, 0.02);
     expect(roomRefusal(g, guam, [two])).toMatch(/ The 2 guard posts there, 1,050 men in all, take no room\.$/);
     expect(postsSay(g, guam, 'USA', true)).toBe('The 2 guard posts there, 1,050 men in all, take no room.');
     // Ordinary ground, the line the sea order's refusal ends with (the bridge's roomWho).
@@ -246,7 +273,7 @@ describe('the sentences', () => {
     setPostroom(g, true);
     const pal = held(g, 'Palembang', 'JAP'), home = g.byName['Tokyo'];
     full(g, 'JAP', pal, 5);
-    corps(g, 'JAP', 'Guard Unit', pal, 1, 0.05);
+    post(g, 'JAP', 'Guard Unit', pal, 1, 0.05);
     const sixth = corps(g, 'JAP', '25th Army', home, 3);
     TC.load(saveGame(g));
     expect(TC.bySeaWhy([sixth.id], pal.id).why).toBe('Palembang has no room for another corps: 5 corps of yours are there. The guard post there, 750 men, takes no room.');
@@ -256,7 +283,7 @@ describe('the sentences', () => {
 
   it('every sentence the player reads is in the data file, in plain words with its numbers written in', () => {
     const D = postroomData as unknown as { _about: Record<string, string>; says: Record<string, string> };
-    expect(postroomSays(true)).toMatch(/^Guard posts take no room is on\. On the whole-world map, a corps of fewer than 4,000 men, /);
+    expect(postroomSays(true)).toMatch(/^Guard posts take no room is on\. On the whole-world map, a guard post or a base command, a corps that never has 4,000 men even at its fullest, /);
     expect(postroomSays(true)).toContain('Up to 6 such posts in one place take no room');
     expect(postroomSays(false)).toMatch(/^Guard posts take no room is off\. /);
     expect(D._about.what).toContain('\'postroomrule:on\'');
@@ -286,7 +313,7 @@ describe('switched off, nothing changes', () => {
     const first = war(true);
     const free = first.corps.filter((c) => takesNoRoom(first, c));
     expect(free.length).toBeGreaterThan(0);
-    expect(free.every((c) => men(c) < 4000 && c.town === undefined && c.kind !== 'eng' && c.kind !== 'fort')).toBe(true);
+    expect(free.every((c) => men(c) < 4000 && (c.full ?? 1) * c.divs * 15000 < 4000 && c.town === undefined && c.kind !== 'eng' && c.kind !== 'fort')).toBe(true);
   });
 });
 
@@ -330,7 +357,7 @@ describe('the C++ rows', () => {
     expect(sh).toContain('{ TEXT("postroomrule"), TEXT("armies") },');
     // The Options row gives the same numbers as the table.
     const row = pc.slice(pc.indexOf('Add(TEXT("postroomrule")'), pc.indexOf('Now.bPostRoom ? TEXT("ON")'));
-    expect(row).toContain(`fewer than ${POSTROOM.under.toLocaleString('en-US')} men`);
+    expect(row).toContain(`never has ${POSTROOM.under.toLocaleString('en-US')} men`);
     expect(row).not.toMatch(/\u2014|\u2013/);
   });
 });
