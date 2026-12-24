@@ -134,6 +134,10 @@ namespace AirSky
 		 * noise under which a tile is left out, as DeckHoleBelow gives it. Below 0 (as made): air's own for the day's
 		 * cover, DeckHoleBelow(Day::CoverLaid()). */
 		double DeckHoles = -1.0;
+		/** The puffs are drawn from the sheet of real-looking clouds (AIR-SCENE.md item 164, air-clouds-4x4.png): a cumulus's turrets
+		 * stand on the lumps under them that are drawn from afar too, so that none floats over its cloud, and its shaded
+		 * lumps are less dark beside its lit ones, since each now has light and shade of its own. Off, as before. */
+		bool bFilm = false;
 	};
 
 	/** The whole-number step across the wind that the rows and rolls repeat on (so they repeat with the square): the
@@ -242,6 +246,8 @@ namespace AirSky
 		/** Which laying this is (each Lay its own number), so a painter knows a field it has not painted before. A field
 		 * changed after it is laid is laid again. */
 		uint64_t Serial = 0;
+		/** Laid for the sheet of real-looking clouds (Placing::bFilm), and painted for it. */
+		bool bFilm = false;
 		/** The wind it was laid for (Placing::Wind) and its whole-number step across it (WindLattice). */
 		Vec Wind = Vec(3.0, -2.0, 0.0);
 		int AcrossX = 2, AcrossY = 3;
@@ -559,6 +565,9 @@ namespace AirSky
 
 	/** The cloud's colours: its sunlit top, its shaded side, its grey base; and its shadow on the sea. */
 	extern const Rgb SunSide, ShadeSide, BaseSide, ShadowSide;
+	/** The shaded side and the base of clouds cut from the real-looking sheet (Placing::bFilm): a plain blue-grey. On the
+	 * Mac's Midway of 24 December 2026 the others came out of the battle's grade as 121, 124, 139: lilac. */
+	extern const Rgb FilmShadeSide, FilmBaseSide;
 	/** How far a cloud's shadow darkens what it falls on at its heart, and how far from the eye shadows are drawn
 	 * (metres, fading over the last two kilometres). The art director's 25 to 30 per cent is of the picture's
 	 * brightness; the blend is in light, so half the light off at the middle (0.5) is about 27 per cent of brightness

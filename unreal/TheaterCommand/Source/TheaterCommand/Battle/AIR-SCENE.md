@@ -4560,3 +4560,66 @@ with what they send (nothing of it is in any recording today, so every golden st
    row of muddy columns in the river, dust, then houses alight and one dark smoke. Wrong: a bomb that fills the picture or passes through the
    camera, the eye inside a cloud, a jump in the light as the shot ends, bursts that come faster than a man could count sticks, or fewer
    pictures a second as they strike than with -TheaterAirOldBombDust.
+164. **Clouds from real-looking shapes** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's Midway of 24
+   December: the cumulus were soap bubbles, smooth round lumps with an edge drawn round each, lilac on their shaded sides, and past 5 km
+   small white caps hung in the air over them. Every puff of cloud is cut from one sheet of sixteen shapes, so the sheet was the fault. Now:
+   - **the sheet** (Content/Effects/air-clouds-4x4.png, 2,048 dots a side) holds twelve bodies of cloud worked out in the round by
+     Tools/film_clouds: piled lumps broken up by billows of five sizes, torn where they dry out, with the sun's light walked through
+     them from three sides. Its layout, its four numbers a dot and each shape's mean light are the painted sheet's (AirSky::MakeFragments), so the
+     painter, the chip and both materials take it as it is. The four shapes of a closed deck are still the painted ones: made in the
+     round they looked like fish scales from above;
+   - **the laying** (AirSky::Placing::bFilm): a cloud's far lumps stand on one another and its caps on them, so nothing hangs loose from
+     afar; a lump is shaded less by its own cloud, now that each has light and shade of its own; the shaded sides are a plain blue-grey;
+   - read and given its smaller copies on the pool, as the painted one was (some 21 MB on the chip, was 5).
+   The land and the sea battles still cut theirs from the painted sheet.
+   Off: -TheaterAirOldClouds (all of it), or the file taken away. TC_REBUILD: nothing. To make the sheet again: Tools/film_clouds/make.sh.
+   The log: "the clouds are cut from the sheet of real-looking clouds (air-clouds-4x4.png), 2048 dots a side".
+   Tests: Tools/film_clouds/make.sh check (the layout, the light, one body to a shape, nothing hanging, no black under a clear edge).
+   Picture: 23 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway torn, billowing clouds with sunlit tops and flat grey undersides. Wrong: a dark or bright line round a cloud, the same cloud
+   seen twice side by side, a green or lilac shade, crawling edges far off, or fewer pictures a second than with -TheaterAirOldClouds.
+165. **The painters out of the picture's way** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of
+   23 and 24 December: the flyover stuck, up to 374 ms at a time, and the ground changed under the eye 1.2 to 1.4 s after the black had
+   lifted. Item 131 cut the ground's painting into small strokes; but the thread that begins such a loop keeps to it to its end, and the
+   laying of an aircraft type's paint has no strokes at all (0.2 to 6.9 s). One of each took both of the engine's two background threads, and
+   the draw thread's own small jobs waited behind them. In ten logs, the first 15 s of the flyover: 11 stands, 5.0 s in all, in the 47 s with
+   such a job running; 7, 0.6 s in all, in the 103 s without. (Read off the logs' times, not seen in a trace.) Now:
+   - **threads of their own** (`Battle/AirHands.h`, `AirBands::Aside`): the ground, the take-off's field, the target town, the aircraft's
+     paint, their own marks, a dead engine's soot and the sheet of cloud shapes are painted on two threads at the lowest priority that
+     nobody else's work stands behind. A thread that is free helps with a loop already begun before it takes up a new job, so the ground
+     comes first. They end when there is nothing left to paint;
+   - **four of them under the black** (`AirBands::Hurry`, from Open to WarmDone), when nothing moves yet: the ground, and the paint of the
+     aircraft in the first shots, are meant to be there as it lifts;
+   - the game's closing waits for the job at hand and lets go of the rest (`AirBands::GoHome`), as the engine's pool did.
+   Not a byte of any picture changes. The clouds' own turns stay in the engine's pool: they are short, and the frame waits for them at a cut.
+   Off: -TheaterAirPoolPaint (all of it: in the engine's pool, as before). -TheaterAirHands=N: N threads in place of two (1 to 6).
+   TC_REBUILD: nothing. The log: "its ground, towns and aircraft are painted on 2 threads of their own, 4 under the opening's black", and the
+   ground's line ends "(on threads of its own)".
+   Tests: Tools/air_hands/run.sh (each job and each step of a loop once, never more hands than allowed, no hand waited for, closing, and a
+   stand-in for the pool with the opening's jobs in it: a frame's small job waits 501 ms there, 1 to 3 ms with the painters apart; with the
+   thread and the address sanitizer too). Tools/air_hands/opening_stands.py reads the game's logs.
+   Look for: "the ground: laid" at or below nought in opening_stands.py, was +1.2 to +1.4 s; no stand marked P; the ground whole as the black
+   lifts. Wrong: the black held longer than with -TheaterAirPoolPaint, fewer frames a second in the first 15 s, or the bombers in their
+   old paint for longer.
+166. **A shorter black before the battle** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of 24
+   December: the first air battle of a run stood 5.1 to 6.5 s behind its black, of which one frame of 4.4 to 4.8 s. In that frame the raid's
+   model files were read one after another on the game's thread (0.1 to 0.27 s each, and each twice, once for its far form and once
+   for its near one: 1.3 s at Bremen, 1.9 s at Midway), and the new B-17 was cut into the parts she may lose and those filled
+   (up to 1.0 s). Now:
+   - **the files read at once** (`AAirBattle::ReadModels`, `FMiniatureMesh::ReadTogether`): as the battle opens, on up to four threads of their
+     own, each file parsed once for both forms. The names are the groups' and the board's, as WarmShapes goes by them (`FileFor`,
+     which ModelFor asks too). The frame that builds a shape takes what is there and waits for what is not; a file nobody
+     thought of is read when it is asked for, as before;
+   - **the new B-17 cut on a thread** (`AirHull::TearAside`, begun in Open where the row flyTornOff is on), all her pieces filled there too; only
+     the engine's own part of each mesh is left for the game's thread, last of all under the black (`HullTearReady`);
+   - **no new B-17 made where none flies** (`HullFlies`): Midway's black held 1.1 s for her three meshes and her torn parts. Should one turn up
+     that no group and no board named, she is made as she first comes close, as with the opening's black switched off.
+   Not a point of any shape changes. Painting the shapes stays on the game's thread: it keeps tables of its own.
+   Off: -TheaterAirReadLate (the files as before; the cutting stays on its thread). TC_REBUILD: nothing. The log: "4 aircraft model files read at
+   once on other threads while the battle opens", for each "Speed: model Mustang read aside in 190 ms, with others; waited for 0 ms", and
+   "cut and filled in 900 ms on a thread, waited for 0 ms, their meshes made in 60 ms" (the numbers here are examples).
+   Tests: air_metal_test, air_planes_fine_test and air_hull_test hold the source to it. Run over the three recordings with stand-ins for the engine,
+   ReadModels names just the files the Mac's logs of 24 December had read late: four at Bremen, five and one torpedo load at Midway.
+   Look for: "made ready under the opening's black ... in N ms" well under the 3,300 to 3,600 of 24 December, "the opening held" under its
+   5.1 to 6.5 s, and no "was read late" with an aircraft's name. Wrong: an aircraft that is missing or is a plain stand-in, or a
+   longer black than with -TheaterAirReadLate.

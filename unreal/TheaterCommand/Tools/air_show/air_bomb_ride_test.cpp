@@ -189,7 +189,7 @@ namespace
 		Show.Effects.clear();
 		std::ofstream Csv;
 		if (const char* To = std::getenv("AIR_RIDE_CSV")) if (bPrint) Csv.open(To);
-		int Frames = 0, With = 0, StickIn = 0, Bursts = 0, BurstsIn = 0, BurstsSeen = 0, FireFrames = 0, FiresIn = 0, FiresAsked = 0, FiresSeen = 0, Cuts = 0;
+		int With = 0, StickIn = 0, Bursts = 0, BurstsIn = 0, BurstsSeen = 0, FireFrames = 0, FiresIn = 0, FiresAsked = 0, FiresSeen = 0, Cuts = 0;
 		double Clear = 1e9, Low = 1e9, Jump = 0.0, Pan = 0.0, FastAtBurst = 1.0, MostFast = 1.0, RealNow = 0.0, BurstFrom = -1.0, LensLast = 0.0, LastBurst = -1.0, Big = 1e9, EndHigh = 0.0, EndOff = 0.0;
 		std::vector<double> Pixels;
 		double Lens[2] = { 0.0, AirDesk::BombEye::RideStops }; // (stops: the most well over a deck, the least under one)
@@ -218,7 +218,6 @@ namespace
 			const AirDesk::BombEye::Shot& Shot = Eye.Now();
 			if (Shot.What == AirDesk::BombEye::Part::Fall)
 			{
-				++Frames;
 				Cuts += Shot.bCut ? 1 : 0;
 				Out.FallReal += Real;
 				MostFast = std::max(MostFast, Fast);

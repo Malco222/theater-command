@@ -66,11 +66,15 @@ namespace AirHull
 	 * slant (AirHullOwn::Across; hers, unless another aircraft's is given). */
 	UStaticMesh* MeshOf(UObject* Owner, const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr, double Half = 24.0);
 
-	/** Paint filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
+	/** Paint, or groups of her, filled into the engine's own points and triangles, a level each (AirHull.cpp's). */
 	struct FInkFilled;
 
+	/** MeshOf in its two halves: her groups filled, on any thread, and the mesh made of what was filled, on the game's. */
+	TSharedPtr<FInkFilled, ESPMode::ThreadSafe> FillOf(const TArray<const AirHullPack::Group*>& Groups, const FFrame& Frame, double Half = 24.0);
+	UStaticMesh* FilledMeshOf(UObject* Owner, const FInkFilled& Filled, const TArray<UMaterialInterface*>& Inks, const UStaticMesh* Body = nullptr);
+
 	/** The paint of one of the battle's shapes of her (her stars and number, a group's colours), laid on her skin on a
-	 * thread of the pool; read it only once Done is ready. */
+	 * thread of the painters' (Battle/AirBands.h); read it only once Done is ready. */
 	struct FLaying
 	{
 		TFuture<void> Done;
@@ -103,8 +107,18 @@ namespace AirHull
 	/** The row "flyTornOff" (AIR-SCENE.md item 123): her body in its parts and what each break shows, cut on every core at
 	 * once (the caller waits). */
 	TUniquePtr<AirHullTear::Torn> TearApart(const FPackRef& Pack);
+	/** That, and each of her parts and torn ends filled for its mesh (the parts first, then what stays and what goes at each
+	 * break), on a thread of its own while the battle opens; read it only once Done is ready. Torn is null where she could not be cut. */
+	struct FTearing
+	{
+		TFuture<void> Done;
+		TUniquePtr<AirHullTear::Torn> Torn;
+		TArray<TSharedPtr<FInkFilled, ESPMode::ThreadSafe>> Pieces;
+		double Ms = 0.0;
+	};
+	TSharedPtr<FTearing, ESPMode::ThreadSafe> TearAside(const FPackRef& Pack, const FFrame& Frame);
 
-	/** A dead engine's soot over her (AirHullTear::Soot), found on a thread of the pool; read it only once Done is ready. */
+	/** A dead engine's soot over her (AirHullTear::Soot), found on a thread of the painters'; read it only once Done is ready. */
 	struct FSooting
 	{
 		TFuture<void> Done;
