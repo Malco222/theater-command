@@ -10572,8 +10572,8 @@ const sizeHeld = (s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[numb
  * smaller size that can be ordered today; failing that, the biggest that six months of saving pays for; failing that,
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
  * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
- * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. An arm
- * that waits on research is offered at a size too, where its own is more than two months of saving away.)
+ * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. What the
+ * money or the research is not there for yet is offered at its smallest size, the first he can have.)
  */
 function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[number], net: () => number): { divs: number; own: number; cost: number; months: number; ok: boolean; men: boolean; fullMen: boolean; fullIn: number } | null {
   if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || o.at < 0) return null;
@@ -10596,11 +10596,13 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
     const cost = handDownPrice(s, nat, kind, o.at, t.cost);
     sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
   }
-  // (With Quick building on, an arm still behind its research stands at the size that is saved up for by then.)
-  // (Nor one that would find no room at home, while a smaller one would: billets.ts.)
+  // (Nor one that would find no room at home, while a smaller one would; with room for none the arm's own card says so: billets.ts.)
   const fits = sizes.filter((x) => x.pays || whyNoPlace(s, nat, kind, x.divs, o.at) === null);
   if (full && !fits.length) return null;
-  const pick = sizes.find((x) => x.pays) ?? (near ? undefined : fits.find((x) => x.men && x.wait <= 6) ?? fits[fits.length - 1] ?? sizes[sizes.length - 1]);
+  // (With Quick building on, what cannot be paid for yet stands at its smallest size, the first he can have. Until 24
+  // December's look on the Mac an arm that two months would pay for whole went back to its own size then: one division
+  // of tanks ordered for 3,300, and the same card said 6,600, as if the price had doubled.)
+  const pick = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near ? undefined : fits.find((x) => x.men && x.wait <= 6) ?? fits[fits.length - 1] ?? sizes[sizes.length - 1]);
   return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn } : null;
 }
 
@@ -10772,9 +10774,11 @@ function raiseScreen(s: Game, sel: number) {
     return gain > 0 ? `you have ${n(money)}, about ${((t) => (t === 1 ? 'a turn' : `${t} turns`))(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money)}, ${n(short)} short`;
   };
   const turnsWord = (t: number): string => `${t} turn${t === 1 ? '' : 's'}`;
+  // (Attacked before his own first month, as Poland is in 1939, he places his army and builds nothing yet: said in the opening's own words.)
+  const notYet = onEve(s) ? 'Your enemy moves first. Place your army, then end the month. After that you can build.' : 'It is not your month.';
   const units = b.units.map((u) => ({
     key: u.key, id: u.id, group: u.group, name: u.name, best: u.best, beware: u.beware, own: u.own, size: u.size, cost: shown(u.cost), turns: u.turns,
-    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? 'It is not your month.' : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
+    state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
     save: saves(u.cost),
     needs: u.needs.map((x) => {

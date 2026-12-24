@@ -183,6 +183,16 @@ describe('a corps that is ready and finds no room', () => {
 });
 
 describe('his staff in a small country', () => {
+  it('leaves him the corps he can pay for: a smaller one is his to order while the staff builds', () => {
+    // (Hungary with 3,249 in hand and the building desk with the staff read "The treasury cannot cover it" on a division at 1,600.)
+    const g = start('staff');
+    g.nations.HUN.pp = 33; g.nations.HUN.queue = []; g.flags['mp:HUN'] = 10;
+    load(g); act('desk:build:staff');
+    const u = unit('inf');
+    expect([u.key, u.state, u.why]).toEqual(['corps:inf@2', 'ready', '']);
+    expect(act(`raise:order:1:-1:${u.key}`).ok).toBe(true);
+    expect(game().nations.HUN.queue.filter((b) => b.what === 'corps').map((b) => b.divs)).toEqual([2]);
+  }, 120_000);
   it('fills up the corps that stand once half the places are taken, and loses none it pays for', () => {
     const g = filled(start('staff'), 6, 1);
     act('desk:build:staff'); act('cap:100');
