@@ -86,7 +86,7 @@ rules:
     owner: speed
     weight: high
     known: open
-    known_note: "raid-opening stalls fixed in 1.5.1 (one 314 ms left); the stand-in shape hitch and map raid hitches open"
+    known_note: "a raid's picture can stand still for 1 to 2 s about 2 s into its opening (24 new bombers come near in one frame): cause known, the mend is due in the update after 24 Dec; the stand-in shape hitch open"
 
   - id: frame-rate-holds
     title: Battles keep 45 frames a second
@@ -299,8 +299,8 @@ rules:
     facts: opening-shows-both-sides
     owner: air
     weight: high
-    known: open
-    known_note: "cause found 23 Dec: a defence with no radar waits on its fields and the shot looked only for fighters already up; the fix waits on his card for the 26 Dec update"
+    known: fixed
+    known_note: "the take-off shot (fighters climbing from a lit airfield) is in his game since 23 Dec: a regression check"
 
   - id: aircraft-fly-smoothly
     title: Aircraft fly without shaking
@@ -458,6 +458,7 @@ rules:
       also:
         - {who: Brian, when: "2026-11-15 03:56Z", said: "seen: he asked for aircraft with the same detail as the tanks"}
         - {who: Brian, when: "2026-11-25 21:14Z", said: "seen: the game still draws the old B-17; the game's copies of seven types are 1.7-6.6x smaller than the workshop's"}
+        - {who: Brian, when: "2026-12-23 14:29Z", said: "make sure all the planes have the same level of detail and glass cockpits"}
     tags: [air-chase, air-battle]
     picture: >
       Look at the nearest aircraft, if it fills at least about a tenth of the picture's width. Does it show fine
@@ -466,7 +467,7 @@ rules:
     owner: models
     weight: high
     known: open
-    known_note: "the brand-new B-17 is in his game since 23 Dec; finer Lancaster, Dauntless, Kate, Val, He 111, Stuka, Sturmovik and twin bomber too; the rest open"
+    known_note: "since 24 Dec his game has painted, worn skins and clear glass on about 30 more types beside the new B-17: a plain, flat aircraft close by is worth a line"
 
   - id: aircraft-glass-and-windows-true
     title: Aircraft glass and windows are right
@@ -480,6 +481,7 @@ rules:
       also:
         - {who: Brian, when: "2026-11-20 15:29Z", said: "seen: more fittings of the B-17 that did not match its reference"}
         - {who: Brian, when: "2026-11-21 20:31Z", said: "seen: the tail windows still wrong"}
+        - {who: Brian, when: "2026-12-23 14:29Z", said: "make sure all the planes have the same level of detail and glass cockpits"}
     tags: [air-chase]
     picture: >
       Is a bomber seen close? If so, is its cockpit glass made of flat framed panes, and are its side windows there? On
@@ -506,16 +508,17 @@ rules:
         - {who: Brian, when: "2026-11-21 03:59Z", said: "make sure their necks connect to their heads"}
         - {who: Brian, when: "2026-11-21 18:10Z", said: "the bombadier in the window doesnt have a body"}
         - {who: Brian, when: "2026-12-22 21:00Z", said: "the gunners helmet isnt attached to this head"}
+        - {who: Brian, when: "2026-12-23 16:03Z", said: "the plilots arm is coming through the plane (a silver Mustang)"}
     tags: [air-chase]
     picture: >
       Through each window, opening and turret you can see into: does each crewman have a head joined by a neck to a
-      body, with arms reaching toward his gun or sight, and is he wholly inside the aircraft? FAIL if a man has no
-      body, a floating or cut-off head, sticks out through the skin, or two gunners share one window. CAN'T TELL if no
-      crew can be seen.
+      body, with arms reaching toward his gun or sight, and is he wholly inside the aircraft? FAIL if a man has no body,
+      a floating or cut-off head, an arm, elbow or head that sticks out through the skin or the glass, or two gunners
+      share one window. CAN'T TELL if no crew can be seen.
     owner: models
     weight: high
-    known: open
-    known_note: "every crew's heads and helmets mended in all 32 aircraft files on 22 Dec, in his game since 23 Dec: a loose helmet or a floating head now is new"
+    known: fixed
+    known_note: "every crew's heads mended on 22 Dec and the Mustang pilot's elbow on 23 Dec, both in his game: a loose helmet, a floating head or an arm through the side now is new"
 
   - id: no-inside-parts-through-skin
     title: Nothing shows through a closed skin
@@ -574,7 +577,7 @@ rules:
       Tracer is short bright streaks along the line of fire from the gun, about one round in five, yellow to orange
       (Brian's ask: yellow, about RGB 213,199,104; a nation palette may vary the hue), core brighter than its glow, at
       least 4 times as long as it is wide; never round dots, pale lamps, cream lines (about 248,243,218) or hollow
-      tubes.
+      tubes, and never thick: a streak is a thin line beside the ship or aircraft that fires it.
     from:
       who: Brian
       when: "2026-11-18 15:00Z"
@@ -583,15 +586,17 @@ rules:
         - {who: art director, when: "2026-11-16 15:18Z", said: "seen: map raid tracer drawn as round pale dots that read as stray lamps"}
         - {who: art director, when: "2026-11-20", said: "seen: hollow tubes with a rim darker than the sky; all tracer the old yellow because the nation rows did not reach the game"}
         - {who: art director, when: "2026-11-21 22:50Z", said: "seen: sea battle tracer cream (248,243,218), not yellow (Samar)"}
+        - {who: Brian, when: "2026-12-23 19:52Z", said: "the tracers look to fat (a sea battle)"}
     tags: [air-chase, air-battle, sea-battle, sea-close, map-raid]
     picture: >
       Are there bullets in flight (tracer)? If so, are they short bright streaks, clearly longer than they are wide,
       yellow to orange, brightest in the middle? FAIL if tracer shows as round dots or blobs, as hollow tubes with a
-      darker rim, or as cream or white lines. CAN'T TELL if no tracer can be seen.
+      darker rim, as cream or white lines, or as fat bars or blocks (as thick as a gun barrel of the ship or aircraft
+      beside them, or thicker). CAN'T TELL if no tracer can be seen.
     owner: effects
     weight: high
     known: open
-    known_note: "map tracer ruled 16 Nov; colours still to check; which colour ruling stands is to be settled"
+    known_note: "thinner tracers at sea in his game since 24 Dec (looked right on the Mac): a regression check there; colours in the air still to check"
 
   - id: clouds-real
     title: Clouds look like real clouds
@@ -651,15 +656,15 @@ rules:
     later: "the bomber dropping back: its place behind its own group, by the second after the engine dies, in the facts file"
     owner: air
     weight: high
-    known: open
-    known_note: "the airscrew that runs down, the wing dip and a length lost in about 8 s are built (23 Dec) and wait on his card for the 26 Dec update"
+    known: fixed
+    known_note: "the airscrew that runs down, the wing dip and the length lost are in his game since 23 Dec: a regression check"
 
   - id: aircraft-gritty-not-shiny
     title: Warplanes look dirty and flat, not shiny
     words: >
       A warplane at war looks used: flat, dull paint with exhaust soot, oil streaks, chips and grime; never a wet gloss,
       a mirror glint along the body, or a clean coat fresh from the factory. Bare-metal aircraft shine softly and are
-      stained too.
+      stained too. Worn is not filthy: the paint and marks still read clearly, and a belly is cleaner than a back.
     from:
       who: Brian
       when: "2026-12-23 03:46Z"
@@ -667,35 +672,43 @@ rules:
       also:
         - {who: Brian, when: "2026-12-23 03:46Z", said: "i want it to ne gritty and realistic"}
         - {who: Brian, when: "2026-12-23 03:48Z", said: "remember i want it to be gritty and dark not pristine unless they are hit"}
+        - {who: Brian, when: "2026-12-23 13:58Z", said: "the bombers look to dirty and mismatched now (test pictures)"}
+        - {who: Brian, when: "2026-12-23 19:31Z", said: "the b-17 bottom looks to worn down (a test picture)"}
     tags: [air-chase]
     picture: >
       Look at the nearest aircraft, if it fills at least about a tenth of the picture's width. Is its painted skin flat
       and worn (dull paint, with soot behind the engines, streaks, chips or grime)? FAIL if painted skin (not glass, not
-      bare metal) shows a bright glossy highlight like a polished car, or if it is spotless all over. CAN'T TELL if no
+      bare metal) shows a bright glossy highlight like a polished car, if it is spotless all over, or if
+      dirt covers so much of it that its colour or its marks no longer read. CAN'T TELL if no
       aircraft is that close.
     owner: air
     weight: high
-    known: open
-    known_note: "his game flies the new B-17 in her first, shinier paint until the 26 Dec update brings the flat, dirty one; the fighters' dirt is built, switched off, waiting on his card"
+    known: fixed
+    known_note: "the flat, worn paint is in his game on the B-17 since 23 Dec and on about 30 more types since 24 Dec: a regression check"
 
   - id: bombers-each-her-own
     title: Every bomber is her own aircraft
     words: >
       Bombers of one formation are the same type but never the same aircraft: each has her own letter and number, nose
-      art, patches and stains.
+      art, patches and stains. They still look like one squadron: one paint, with small differences, never a mismatched
+      crowd.
     from:
       who: Brian
       when: "2026-12-23 03:52Z"
       said: "i want the individuality of each bomber to be shown"
+      also:
+        - {who: Brian, when: "2026-12-23 12:44Z", said: "dont have all the planes the same levels of dirty. i dont want them all to look exactly the same"}
+        - {who: Brian, when: "2026-12-23 13:58Z", said: "the bombers look to dirty and mismatched now (test pictures of twelve kinds of wear)"}
     tags: [air-chase]
     picture: >
       Can you see two or more bombers of the same type and nation close enough to read the letters on their sides or see
       their stains? If so, do they differ (letters, numbers, nose art, patches, dirt)? FAIL if two carry the same
-      letters and the same marks in the same places, like copies. CAN'T TELL if fewer than two are that close.
+      letters and the same marks in the same places, like copies, or if every one is a different colour, a mismatched
+      crowd. CAN'T TELL if fewer than two are that close.
     owner: air
     weight: high
-    known: open
-    known_note: "built with the new B-17's flat paint (23 Dec), due in the 26 Dec update"
+    known: fixed
+    known_note: "in his game since 23 Dec: a regression check"
 
   - id: us-bombers-group-mark-on-tail
     title: American bombers wear their group's mark on the tail
@@ -713,8 +726,8 @@ rules:
       plainly in view and has no such sign. CAN'T TELL if no such fin is seen from the side, or it is too small.
     owner: marks
     weight: high
-    known: open
-    known_note: "built with the new B-17's flat paint (23 Dec), due in the 26 Dec update"
+    known: fixed
+    known_note: "in his game since 23 Dec: a regression check"
 
   - id: bombers-never-race-past-clouds
     title: Bombers never race past the clouds
@@ -1030,8 +1043,8 @@ rules:
     facts: fleet-bow-on-course
     owner: navy
     weight: high
-    known: "off"
-    known_note: "fix tc.Map.FleetHeading built (Play top-up 93a117038), row fleetheading OFF until the Mac check (row P42) passes: flagged every night until then"
+    known: fixed
+    known_note: "fleets keep the heading they arrived on (ON in his game): a regression check"
 
   - id: wakes-widen-and-fade
     title: Wakes widen and fade astern
@@ -1059,24 +1072,26 @@ rules:
   - id: ships-detailed
     title: Ships are as detailed as tanks
     words: >
-      Ships carry tank-level detail: plating, fittings, weathering as streaks running down from fittings (never even
-      stripes, and light wear never reads as rust), hit marks where hit; they ride and heel in the sea.
+      Ships carry tank-level detail: plating, fittings, turrets that turn, hit marks where hit; they ride and heel in
+      the sea. Their paint is clean by his own choice (24 Dec 2026): clean paint is never a fault, rust and grime are.
     from:
       who: Brian
       when: "2026-11-25 12:53Z"
       said: "the ships to be more detailed like the tanks? I want to keep upleveling the graphics and smoothness of how they move and act"
       also:
         - {who: art director, when: "2026-11-25 20:28Z", said: "seen: the U-boat's weathering still read as stripes, and light wear read as rust"}
+        - {who: Brian, when: "2026-12-24 02:12Z", said: "picked: Keep the clean paint (no rust, dirt or wooden decks on ships)"}
+        - {who: Brian, when: "2026-12-24 02:12Z", said: "picked: Show holes and burn marks (on ships that get hit)"}
     tags: [sea-close]
     picture: >
-      Look at the nearest ship, if it fills at least about a quarter of the picture's width. Does its hull show plating
-      lines, deck fittings, and weathering that runs down in streaks from the fittings? FAIL if the hull is plain and
-      smooth like a toy, the weathering is even stripes, or light wear shows as rust-orange all over. CAN'T TELL if no
+      Look at the nearest ship, if it fills at least about a quarter of the picture's width. Does it show real parts:
+      gun turrets, masts, funnels, bridge windows, boats, rails, plating lines? FAIL if it is plain and smooth like a
+      toy, a few blocks on a hull, or if rust or grime covers it. Clean, fresh-looking paint is a PASS. CAN'T TELL if no
       ship is that close.
     owner: navy
     weight: high
-    known: "off"
-    known_note: "R2 in progress behind switches that are OFF"
+    known: open
+    known_note: "finer ships of 33 kinds with turning turrets are in his game since 23 Dec, Soviet, French and Italian ones since 24 Dec; holes and burn marks where a ship was hit are due in the update after 24 Dec"
 
   - id: hulls-never-overlap
     title: Ships never sail through each other
@@ -1107,8 +1122,8 @@ rules:
     later: "torpedo and ship positions in the facts file (any own ship inside a running torpedo's track ahead of it)"
     owner: navy
     weight: high
-    known: "off"
-    known_note: "R2 built with the own-water switch OFF"
+    known: fixed
+    known_note: "the own-water rule is ON in his game since 23 Dec: a regression check"
 
   - id: splashes-tall
     title: Splashes are tall and dramatic
@@ -1127,8 +1142,8 @@ rules:
       it is wide? FAIL if the splashes are low rounded mounds like cotton wool. CAN'T TELL if no splash can be seen.
     owner: navy
     weight: high
-    known: "off"
-    known_note: "R2 splash rows built, OFF"
+    known: fixed
+    known_note: "the taller splashes are ON in his game since 23 Dec: a regression check"
 
   - id: sea-reads-real
     title: The sea looks like real sea
@@ -1142,6 +1157,7 @@ rules:
       said: "make the water more realistic"
       also:
         - {who: art director, when: "2026-11-22 05:43Z", said: "seen: the far sea dropped to 60-80 under a sky of about 220, with 40-level stripes; near whitecaps flat blotches"}
+        - {who: Brian, when: "2026-12-23 19:52Z", said: "lets make the water more real"}
     tags: [sea-battle, sea-close]
     picture: >
       Look at the sea near the horizon. Is the far sea nearly as bright as the sky just above the horizon? FAIL if the
@@ -1151,7 +1167,7 @@ rules:
     owner: navy
     weight: high
     known: open
-    known_note: "built (bed9bb60); items still open"
+    known_note: "a whole new sea is built and switched off until its Mac pictures pass: a flat sheet with a moving pattern is known until then"
 
   - id: smoke-no-hard-edge
     title: Smoke never ends in a hard line
@@ -1161,6 +1177,8 @@ rules:
       who: art director
       when: "2026-11-25 14:01Z"
       said: "seen: a sinking U-boat's black smoke ends on a ruled straight line at the horizon"
+      also:
+        - {who: Mac update manager, when: "2026-12-24 08:31Z", said: "seen (Samar): the new smoke is too black and breaks into hard, separate dark balls from far off"}
     tags: [sea-battle, sea-close, land-vehicles, land-village, land-fall, air-bombs, map-raid, map-city]
     picture: >
       Is there a column of smoke? Does it thin and fade out softly at its edges and top? FAIL if any smoke ends on a
@@ -1219,15 +1237,58 @@ rules:
         - {who: art director, when: "2026-11-21 22:50Z", said: "seen: ship fires drawn as orange cones (Samar)"}
         - {who: art director, when: "2026-11-18 12:48Z", said: "seen: flames read peach and as smooth balls in the model clips"}
         - {who: art director, when: "2026-11-25", said: "seen: flames standing up like candles; a salmon flame in Normandy cut 5"}
+        - {who: Brian, when: "2026-12-23 21:00Z", said: "the fire in the water doesnt look real"}
+        - {who: Brian, when: "2026-12-24 02:13Z", said: "the fire still looks fake (burning oil on the sea, a test picture)"}
     tags: [land-vehicles, land-village, land-fall, sea-battle, sea-close, air-chase, air-battle]
     picture: >
       Is there fire? If so, is it ragged, uneven tongues of flame, yellow at the heart and deep orange, with dark smoke
-      rising? FAIL if the flames are smooth cones, round balls or upright candle shapes, or are peach, salmon or pink.
-      CAN'T TELL if there is no fire.
+      rising? FAIL if the flames are smooth cones, round balls or upright candle shapes, are peach, salmon or pink, or
+      are cut off in a hard line where they meet the water or the ground. CAN'T TELL if there is no fire.
     owner: effects
     weight: high
     known: open
-    known_note: "land film fire ON and passed by the art director; ship fire cones not judged since"
+    known_note: "filmed flames at sea are in his game since 24 Dec and he called the newest ones much better; the same fire for land and air is due in the update after 24 Dec, so older flames there are known"
+
+  - id: smoke-and-fire-one
+    title: Smoke rolls out of the fire, and thins into wisps
+    words: >
+      Smoke and fire belong together: flames roll over into the smoke above them, the smoke's underside glows orange
+      over the fire, and higher up it spreads, thins and drifts off in torn wisps; never solid dark balls with cut-out
+      edges, and never a smoke cloud that stands beside its fire.
+    from:
+      who: Brian
+      when: "2026-12-24 02:50Z"
+      said: "The smoke needs to be more realistic though ... The way it interactions with fire"
+    tags: [sea-battle, sea-close, land-vehicles, land-village, land-fall, air-chase, air-battle, air-bombs]
+    picture: >
+      Is there smoke rising from a fire? If so, does it come out of the top of the flames as one piece with them, and
+      does it get thinner and more ragged as it rises or drifts? FAIL if the smoke is a string or heap of separate solid
+      balls with hard round edges, or if it stands beside the flames with a gap between them. Thick black smoke close to
+      the fire is a PASS. CAN'T TELL if no fire with smoke can be seen.
+    owner: effects
+    weight: high
+    known: open
+    known_note: "the mend at sea, and the same fire and smoke for land and air, are due in the update after 24 Dec (his yes, 05:17Z): hard dark balls at sea are known until then"
+
+  - id: fire-sits-on-what-burns
+    title: Fires sit on the thing that burns
+    words: >
+      A fire stands on what burns and goes with it: on a ship's deck or side, on a wreck, on a roof, on the oil on the
+      water; never in the air above it, inside it or beside it.
+    from:
+      who: Brian
+      when: "2026-12-23 19:52Z"
+      said: "the fire on the ship is floating in the air"
+    tags: [sea-close, sea-battle, land-vehicles, land-village, air-chase]
+    picture: >
+      Is something burning close enough to see where its flames start? If so, do the flames start on the ship's deck, the
+      wreck, the house, the aircraft or the water? FAIL if there is a clear gap of air between the flames and the thing
+      that burns, or if flames burn in the empty air with nothing under them. CAN'T TELL if smoke hides the foot of the
+      flames, or no fire is close.
+    owner: navy
+    weight: high
+    known: fixed
+    known_note: "fires on ships stand on the real deck in his game since 24 Dec: a regression check"
 
   - id: light-matches-hour
     title: Night battles are dark
@@ -1271,22 +1332,24 @@ rules:
   - id: ships-fly-flags
     title: Ships fly their flags
     words: >
-      Every surface ship in sight flies her nation's flag (an ensign at the stern or the mast), and keeps it while she
-      sinks until it goes under.
+      Every surface ship in sight flies her own nation's flag at the mast or the stern, waving and streaming with the
+      wind like the smoke, right way round, and keeps it while she sinks until it goes under.
     from:
-      who: sea scene thread
-      when: "2026-11-26 04:05Z"
-      said: "seen (audit for Brian's marks rule): no ship flies a flag; every ship file has a flag socket and nothing reads it"
+      who: Brian
+      when: "2026-12-23 19:53Z"
+      said: "should there be a flag of the country waving in the wind?"
       also:
+        - {who: sea scene thread, when: "2026-11-26 04:05Z", said: "seen (audit for Brian's marks rule): no ship flies a flag"}
         - {who: Brian, when: "2026-11-26 03:56Z", said: "same for plane, troops, and ships"}
     tags: [sea-close]
     picture: >
       Look at each surface ship close enough to see her masts and stern (at least about a quarter of the picture's
-      width). Does she fly a flag? FAIL naming any that flies none. CAN'T TELL if no ship is that close.
+      width). Does she fly a flag? FAIL naming any that flies none, or whose flag hangs in the air away from the ship.
+      CAN'T TELL if no ship is that close.
     owner: navy
-    weight: normal
-    known: "off"
-    known_note: "built OFF (ship flags lane)"
+    weight: high
+    known: fixed
+    known_note: "in his game since 24 Dec (right country, streaming with the wind on the Mac): a regression check"
 
   - id: ships-fire-back
     title: Ships fire back at aircraft
@@ -1652,16 +1715,18 @@ rules:
         - {who: Brian, when: "2026-11-20 18:21Z", said: "seen: the B-17's tail decals were the wrong size"}
         - {who: art director, when: "2026-11-24", said: "seen: the German tank cross let the camouflage show through it; the British flash was unreadable on sand"}
         - {who: art director, when: "2026-11-24 02:17Z", said: "seen: French and Italian rudder marks stood off the tail, facing aft"}
+        - {who: Brian, when: "2026-12-23 12:43Z", said: "the D on the tail is wrapping around the tail and shouldnt be"}
     tags: [air-chase, air-battle, land-vehicles]
     picture: >
       Look at each marking on an aircraft or tank close enough to see it. Is it whole, flat on the surface and solid (no
       camouflage showing through)? FAIL if a marking hangs past the edge of a wing, tail or hull into the air, stands
-      off the surface, is see-through, or a German cross on a wing sits near the body instead of out toward the tip.
-      Say which. CAN'T TELL if no marking is close enough.
+      off the surface, bends round an edge onto the other side, shows through a wing from the far side, is torn or
+      doubled, is see-through, or a German cross on a wing sits near the body instead of out toward the tip. Say which.
+      CAN'T TELL if no marking is close enough.
     owner: marks
     weight: high
     known: fixed
-    known_note: "wing marks fixed and passed 25 Nov; fin decals fixed; tank marks fixed and passed 25 Nov: regression checks; the flash on sand still being judged"
+    known_note: "letters that wrapped round a tail and stars that showed through a wing were mended by 24 Dec, in his game: regression checks; the Zero's number is partly hidden by her tailplane (known)"
 
   - id: marks-real-national
     title: Markings are real national marks
@@ -1745,8 +1810,8 @@ rules:
       point their rifles exactly the same way, like copies. CAN'T TELL if fewer than five men are in view.
     owner: ai
     weight: high
-    known: "off"
-    known_note: "'life' built (c25bad76), OFF"
+    known: fixed
+    known_note: "'life' ON since 15 Dec: a regression check"
 
   - id: men-never-fade-out
     title: Men never freeze and vanish
@@ -1762,8 +1827,8 @@ rules:
     later: "a man-leaves line in the facts file (a fade that starts inside the view; a man standing over 2 s while his squad moves); a one-frame vanish is already counted by land-nothing-pops"
     owner: ai
     weight: high
-    known: "off"
-    known_note: "'leave' and 'exits' built, OFF; leaving men still walk through wrecks"
+    known: fixed
+    known_note: "'leave' and 'exits' ON since 15 Dec: a regression check"
 
   - id: mg-fired-from-rest
     title: Machine guns fire from a rest
@@ -1922,8 +1987,8 @@ rules:
       same figure in every detail but their pose. CAN'T TELL if fewer than three are that close.
     owner: soldiers
     weight: high
-    known: open
-    known_note: "new dressed soldiers for all nine armies go into his game on 26 Dec if battles stay smooth; copies before that are known"
+    known: fixed
+    known_note: "the new dressed soldiers are in his game since 23 Dec, the Soviet winter dress since 24 Dec: a regression check; the last men of a very big battle are plainer by design"
 
   - id: joints-bend-humanly
     title: Limbs bend the human way
@@ -2201,8 +2266,8 @@ rules:
     later: "the weapon of every vehicle kill in the facts file (none by rifle or machine gun against armour)"
     owner: ground
     weight: high
-    known: "off"
-    known_note: "ricochet and 'pierce' OFF"
+    known: fixed
+    known_note: "only anti-tank weapons take a tank ('pierce') since 23 Dec: a regression check; ricochet sparks open"
 
   - id: tank-shots-land
     title: Tank shots hit something
@@ -2301,7 +2366,8 @@ rules:
     title: Tanks knock down the hedges and trees they drive through
     words: >
       A tank or lorry that goes through a hedge or a tree knocks it down: the hedge lies flat in its track and the tree
-      falls; it never glides through a plant that stands whole.
+      falls; it never glides through a plant that stands whole. A tree thicker than about a foot is driven round (his
+      pick, 23 Dec 2026: "Drive around big trees").
     from:
       who: Brian
       when: "2026-12-22 16:43Z"
@@ -2313,8 +2379,28 @@ rules:
       and upright round it. A vehicle beside or behind a hedge is a PASS. CAN'T TELL if no vehicle touches a plant.
     owner: ground
     weight: high
-    known: open
-    known_note: "built 22 Dec, goes into his game on 26 Dec if battles stay smooth"
+    known: fixed
+    known_note: "in his game since 23 Dec; since 24 Dec tanks drive round trees thicker than about a foot, so a big tree left standing is right"
+
+  - id: vehicles-cross-by-bridges
+    title: Tanks and trucks cross rivers only by bridges
+    words: >
+      A tank, lorry or gun crosses a river over a bridge, in line, one after the other; it never drives through the
+      water, never stands in it, and never waits at the bridge in a knot. Where no bridge stands it stays on its own
+      bank.
+    from:
+      who: Brian
+      when: "2026-12-23 14:04Z"
+      said: "the tanks are driving in the water ... they should only go over bridges"
+    tags: [land-vehicles, land-advance, land-opening]
+    picture: >
+      Is there a river or stream with vehicles near it? If so, are all of them on dry ground or on a bridge? FAIL if a
+      tank, lorry, half-track or gun is in the water, naming where. CAN'T TELL if no water, or no vehicle near it, can be
+      seen.
+    owner: ground
+    weight: high
+    known: fixed
+    known_note: "in his game since 23 Dec (about 50 Mac pictures of Vinnitsa show none in the water): a regression check"
 
   - id: no-identical-copies
     title: No identical twins in one view
@@ -2437,14 +2523,16 @@ rules:
       who: Brian
       when: "2026-11-25 17:11Z"
       said: "seen (his screenshot): black jagged blobs on the steppe seen from above (the burnt cottages' skirts)"
+      also:
+        - {who: Mac update manager, when: "2026-12-24", said: "seen (Prokhorovka from the air): burned-out houses stand on flat black patches with hard edges"}
     tags: [land-village, land-opening, land-advance, land-after-card]
     picture: >
       Is there any flat jet-black shape with sharp jagged edges lying on the ground (often round burnt houses)? FAIL
       saying where. Charred ground with soft brown or grey edges and rubble is a PASS.
     owner: effects
     weight: high
-    known: "off"
-    known_note: "'burntground' OFF"
+    known: open
+    known_note: "ash instead of the black oval under burned-out cottages is due in the update after 24 Dec: known until then"
 
   - id: muzzle-flash-ragged
     title: Gun flashes are brief and ragged
@@ -2608,9 +2696,9 @@ rules:
       said: "seen: island sand (226,231,226) reads as snow under palms; Normandy fields pale mint; Algiers soil near black, with white popcorn rocks"
     tags: [land-opening, land-advance, land-close-men, land-village]
     picture: >
-      Do the ground colours look natural for the place: warm sand, brown soil, green grass, grey or tan rock? FAIL if sand
-      looks white or blue-white like snow in a hot place, soil looks near black, grass is a pale mint green, or rocks are
-      bright white blobs. CAN'T TELL at night.
+      Do the ground colours look natural for the place: warm sand, brown soil, green grass, grey or tan rock? FAIL if
+      sand looks white or blue-white like snow in a hot place, soil looks near black, grass is a pale mint green, or
+      rocks are bright white blobs. CAN'T TELL at night.
     owner: environment
     weight: normal
     known: open
@@ -2628,8 +2716,8 @@ rules:
     tags: [land-opening, land-advance]
     picture: >
       Is the sky in view over sunlit ground? If so, is the sky just above the horizon brighter than the sunlit ground
-      below it? FAIL if the sky is a flat grey lid darker than the ground, or the cloud undersides are dark grey on a fair
-      day. CAN'T TELL if no sky shows, or it is night or a storm.
+      below it? FAIL if the sky is a flat grey lid darker than the ground, or the cloud undersides are dark grey on a
+      fair day. CAN'T TELL if no sky shows, or it is night or a storm.
     owner: environment
     weight: normal
     known: open
@@ -2654,8 +2742,8 @@ rules:
       cards (thin sheets when seen edge-on). CAN'T TELL if no trees can be seen.
     owner: environment
     weight: high
-    known: open
-    known_note: "new leafy trees go into his game on 26 Dec if battles stay smooth; blocky trees before that are known"
+    known: fixed
+    known_note: "the leafy trees are in his game since 23 Dec: a regression check"
 
   - id: grass-not-through-solids
     title: Grass never grows through things
@@ -2685,8 +2773,8 @@ rules:
       said: "seen: a huge ditch where the river runs (Monterrey)"
     tags: [land-opening, land-advance]
     picture: >
-      Is there a river or stream? If so, is its water near the top of its banks? FAIL if the river runs at the bottom of a
-      deep dry trench or ditch, the water far below the banks. CAN'T TELL if no river can be seen.
+      Is there a river or stream? If so, is its water near the top of its banks? FAIL if the river runs at the bottom of
+      a deep dry trench or ditch, the water far below the banks. CAN'T TELL if no river can be seen.
     owner: ground
     weight: high
     known: fixed

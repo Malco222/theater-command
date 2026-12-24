@@ -107,3 +107,14 @@ Rules for the JSON:
 - An air battle's short black frame with the raid's name and words such as THE FORMATIONS CLOSE, THE FLIGHT HOME or
   7 MINUTES LATER: a long flight cut as a film cuts it. It is meant to be black; answer CANT_TELL to the rules about
   what the picture shows, and PASS to the one that asks whether it is readable, if the words are there to read.
+- Ships with clean, fresh paint beside muddy tanks and worn aircraft: the owner chose it (24 December 2026). Holes and
+  burn marks where a ship was hit are right.
+- Dark, muddy, trodden fields and worn, muddy tanks and lorries: chosen too. They are faults only where a man or a tank
+  cannot be made out against the ground.
+- A darker, browner campaign map, and a pale haze over land where the player sees nothing.
+- Lorries and tanks waiting in files at a river's bridge while others cross; vehicles that stay on their bank where the
+  bridge is gone; a tank that drives round a thick tree instead of over it.
+- Soviet soldiers in quilted jackets, felt boots and fur caps from November to March.
+- A small army card with a few plates, a thin ribbon with a battle's result, or a banner across the map for a big
+  moment, where earlier pictures had large cards.
+- A country that fights on from its colonies after its homeland has fallen; warships sunk at anchor in harbour.

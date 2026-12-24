@@ -53,7 +53,7 @@ rules:
     owner: landrules
     weight: high
     known: open
-    known_note: "AI-7 (pierce OFF), AI-10, AI-12 and HITS-6 confirmed in the rules on 15 Dec; the rules sims of these eight battles miss 79% (Agedabia, tanks) to 99% (Albania)"
+    known_note: "AI-7 and AI-10 mended (only anti-tank weapons take a tank, tanks fight from 330 to 600 m) in his game since 23 Dec; AI-12 and HITS-6 confirmed on 15 Dec; the rules sims of these eight battles miss 79% (Agedabia, tanks) to 99% (Albania)"
 
   - id: hit-has-a-cause
     title: Every hit shows what struck it
@@ -326,30 +326,31 @@ rules:
       shows too little of the ground.
     owner: environment
     weight: high
-    known: "off"
-    known_note: "GROUND-3: the city look is built but its ship-list row 'city' is OFF"
+    known: fixed
+    known_note: "GROUND-3: the city look ('city') is ON since 15 Dec, brick and plaster on its walls since 23 Dec: a regression check"
 
   - id: river-drawn-and-bridged
     title: A river has water and its bridges
     words: >
-      A river on the field is drawn with water in it and its banks, with a bridge where the road crosses; men and
-      vehicles cross by the bridge or a ford and are slowed by deep water, never driving through it beside a bridge or
-      walking dry on its bed.
+      A river on the field is drawn with water in it and its banks, with a bridge where the road crosses; vehicles
+      cross only by the bridge, in line; men cross by it or wade a ford, slowed by the water and never walking dry on its
+      bed.
     from:
       who: Brian
       when: "2026-11-24 17:29Z"
       said: "seen: a huge ditch where the river runs (Monterrey)"
       also:
         - {who: ground helper, when: "2026-12-15", said: "seen: GROUND-6 tanks drive through the river beside the bridge, and wading men walk dry on the river bed; GROUND-11 no bridge is drawn"}
+        - {who: Brian, when: "2026-12-23 14:04Z", said: "the tanks are driving in the water ... they should only go over bridges"}
     tags: [play-river]
     picture: >
       Is there a river or stream in this picture? If so, is there water in it (not a dry ditch or a strip of field), and
       where a road meets it, a bridge? FAIL if the river bed is dry or grass, a road runs into the water with no bridge
-      drawn, or tanks are driving through deep water beside a bridge. CAN'T TELL if no river is in the picture.
+      drawn, or a tank, lorry or gun is in the water. CAN'T TELL if no river is in the picture.
     owner: environment
-    weight: normal
-    known: open
-    known_note: "GROUND-6 and GROUND-11 confirmed on 15 Dec"
+    weight: high
+    known: fixed
+    known_note: "GROUND-6 and GROUND-11: vehicles keep to the bridges ('bridgeonly') in his game since 23 Dec: a regression check"
 
   - id: field-fits-place-and-season
     title: The ground fits the place and the month
