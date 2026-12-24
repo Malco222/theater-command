@@ -1,0 +1,82 @@
+// Release 2: the Pacific's picture steps for the Mac (unreal/TheaterCommand/Tools/pacific_run/pacific-tonight.steps.txt),
+// read in the cloud for what a Mac evening cannot afford to find out: a verb the step player does not know, a saved war
+// that is not there, a place that is not on the whole-world map, a button whose words nobody wrote, a month ended on
+// the wrong press count. What each scene SHOWS is read from the saved wars themselves by the thread's scenes script on
+// every joined tree (Tools/pacific_run/TONIGHT.md); this file keeps the steps true to the game around them.
+import { describe, expect, it } from 'vitest';
+// @ts-ignore (node's own module: the test reads the step file and the sources from the tree)
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+
+const dir = 'unreal/TheaterCommand/Tools/pacific_run/';
+const text = readFileSync(`${dir}pacific-tonight.steps.txt`, 'utf8') as string;
+const sheet = readFileSync(`${dir}TONIGHT.md`, 'utf8') as string;
+const player = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignStepPlayer.cpp', 'utf8') as string;
+const lines = text.split('\n');
+interface Step { n: number; verb: string; target: string; expect: string; note: string }
+const steps: Step[] = [];
+lines.forEach((l, i) => {
+  if (!l.trim() || l.trim().startsWith('#')) return;
+  const [verb, target = '', expect = ''] = l.split('\t');
+  steps.push({ n: steps.length + 1, verb, target, expect, note: lines[i - 1] ?? '' });
+});
+
+describe('the Pacific\'s picture steps for the Mac', () => {
+  it('every step has its numbered note right above it, counted as the step player counts', () => {
+    expect(steps.length).toBe(72);
+    for (const s of steps) expect(s.note.startsWith(`# ${String(s.n).padStart(3, '0')}: `), `step ${s.n}: ${s.note.slice(0, 40)}`).toBe(true);
+    expect(text).toContain(`ONE launch, ${steps.length} steps`);
+    expect(sheet).toContain(`ONE launch, ${steps.length} steps`);
+  });
+
+  it('uses only verbs and expectations the step player knows', () => {
+    const verbs = new Set([...player.matchAll(/Verb == TEXT\("([a-z-]+)"\)/g)].map((m) => m[1]));
+    for (const s of steps) expect(verbs.has(s.verb), `step ${s.n}: ${s.verb}`).toBe(true);
+    for (const s of steps) expect(['', 'does', 'card'], `step ${s.n}: ${s.expect}`).toContain(s.expect);
+    expect(player).toContain('Expect == TEXT("does")');
+    expect(player).toContain('Expect.StartsWith(TEXT("card"))');
+  });
+
+  it('loads every saved war of the folder, each by a name the sheet unzips beside the step file', () => {
+    const saves = (readdirSync(`${dir}saves/`) as string[]).filter((f) => f.endsWith('.json.gz')).map((f) => f.slice(0, -3)).sort();
+    const loaded = steps.filter((s) => s.verb === 'load').map((s) => s.target);
+    for (const f of loaded) expect(existsSync(`${dir}saves/${f}.gz`), f).toBe(true);
+    expect([...new Set(loaded)].sort()).toEqual(saves);
+    expect(sheet).toContain('for f in "$P"/Tools/pacific_run/saves/*.json.gz; do gunzip -kc "$f" > "$W/steps/$(basename "${f%.gz}")"; done');
+  });
+
+  it('looks only at places that are on the whole-world map', () => {
+    const names = new Set((JSON.parse(readFileSync('src/generated/world-whole.json', 'utf8') as string) as { regions: { name: string }[] }).regions.map((r) => r.name));
+    const looks = steps.filter((s) => s.verb === 'look-at' || s.verb === 'pan-zoom' || s.verb === 'order-province');
+    expect(looks.length).toBeGreaterThan(12);
+    for (const s of looks) expect(names.has(s.target.replace(/ (near|middle|far)$/, '')), `step ${s.n}: ${s.target}`).toBe(true);
+  });
+
+  it('presses only buttons whose words the game holds', () => {
+    const held = ['data/campaign/parley.json', 'data/campaign/roads.json', 'data/campaign/wider.json', 'data/campaign/takenheld.json', 'data/campaign/commoncause.json',
+      'src/campaign/parley.ts', 'src/campaign/roads.ts', 'src/campaign/wider.ts', 'src/campaign/takenheld.ts', 'src/campaign/commoncause.ts', 'unreal/TheaterCommand/Rules/campaign-bridge.ts',
+      'unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp'].filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8') as string).join('\n').toUpperCase();
+    const presses = steps.filter((s) => s.verb === 'press');
+    expect(presses.length).toBe(8);
+    // (a to-do row counts what it names, and the Allies' row opens with the side's own name: its words are read without either)
+    for (const s of presses) expect(held.includes(s.target.replace(/^\d+ /, '').replace(/^THE ALLIES /, '').toUpperCase()), `step ${s.n}: ${s.target}`).toBe(true);
+  });
+
+  it('ends a month on the press count its own note gives, and times six month ends', () => {
+    const ends = steps.filter((s) => s.verb === 'end-month');
+    const closing = ends.filter((s) => s.expect === 'does');
+    expect(closing.length).toBe(8);
+    expect(closing.filter((s) => /MONTH-END TIME \d of 6/.test(s.note)).length).toBe(6);
+    // (a first press that only shows the nudge expects nothing, says so, and is followed at once by the press that ends the month)
+    for (const s of ends.filter((e) => e.expect === '')) {
+      expect(s.note, `step ${s.n}`).toMatch(/wait/);
+      expect(steps[s.n].verb === 'end-month' && steps[s.n].expect === 'does', `step ${s.n}`).toBe(true);
+    }
+    for (const s of closing.filter((e) => /ONE press/.test(e.note))) expect(steps[s.n - 2].verb, `step ${s.n}`).not.toBe('end-month');
+  });
+
+  it('the sheet names the rows as the ship list ships them', () => {
+    const ship = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8') as string;
+    const on = (id: string): boolean => new RegExp(`\\{ TEXT\\("${id}"\\), EKind::CampaignRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${id}rule"\\), true,`).test(ship);
+    for (const id of ['parley', 'shorefree', 'takenheld', 'roused', 'roads', 'berths', 'exile', 'wider']) { expect(on(id), id).toBe(true); expect(sheet).toMatch(new RegExp(`\\| \`${id}\` [^|]+\\| (\\*\\*)?ON`)); }
+  });
+});

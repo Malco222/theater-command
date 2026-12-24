@@ -65,8 +65,16 @@ public:
 	FVector EyeAt = FVector::ZeroVector;
 	bool bMarksPool = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
+	/** (the real water, row "realsea", in whose place the marks are not drawn: never shown here) */
+	struct FNoSea
+	{
+		bool IsShown() const { return false; }
+	};
+	const FNoSea* RealSea = nullptr;
+	bool bMarksPutAway = false;
 
 	void LayWakes();
+	void SeeMenLand();
 	void DrawMarks();
 	void DrawMarksPooled(const TArray<FVector>& FV, const TArray<FVector>& FN, const TArray<FVector2D>& FU, const TArray<FColor>& FC, const TArray<int32>& FT,
 		TArray<FVector>& DV, TArray<FVector>& DN, TArray<FColor>& DC, TArray<int32>& DT, bool bInk);
@@ -145,6 +153,8 @@ namespace
 		{ "Battle/SeaBattle.h", "SeaMarksPool::Shape FoamShape, MarksShape;" },
 		{ "Battle/SeaBattle.h", "#include \"Battle/SeaMarksPool.h\"" },
 		{ "Battle/SeaBattle.h", "void LayWakes();\n\tvoid DrawMarks();" },
+		{ "Battle/SeaBattle.h", "bool bMarksPutAway = false;" },
+		{ "Battle/SeaBattle.h", "void SeeMenLand();" },
 		{ "Battle/SeaBattle.h", "\tvoid DrawMarksPooled(const TArray<FVector>& FV, const TArray<FVector>& FN, const TArray<FVector2D>& FU, const TArray<FColor>& FC, const TArray<int32>& FT,\n"
 								"\t\tTArray<FVector>& DV, TArray<FVector>& DN, TArray<FColor>& DC, TArray<int32>& DT, bool bInk);" },
 		{ "Battle/SeaBattle.h", "\tvoid PoolMarks(SeaMarksPool::Shape& Into, UProceduralMeshComponent* Mesh, const TArray<FVector>& V, const TArray<int32>& T, const TArray<FVector>& N, const TArray<FVector2D>& U,\n"

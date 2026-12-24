@@ -23,8 +23,8 @@ window.draw=async(url)=>{
   const o={vertexColors:!!m.c,roughness:m.rough??.9,metalness:0,side:m.double?T.DoubleSide:T.FrontSide,flatShading:!!m.flat,color:m.color||'#ffffff'};
   if(m.nmap){o.normalMap=await tex(m.nmap);o.normalScale=new T.Vector2(m.ns??1,m.ns??1)}
   if(m.map)o.map=await tex(m.map,true);if(m.ormMap){o.roughnessMap=await tex(m.ormMap);o.roughness=1}
-  const mat=new T.MeshStandardMaterial(o);if(m.mk){mat.userData.mk=await tex(m.mk);mat.userData.wv=await tex('/weave.png')}if(m.patch)eval(m.patch)(mat,T);
-  const x=new T.Mesh(g,mat);x.castShadow=m.cast!==false;x.receiveShadow=true;sc.add(x);
+  const mat=new T.MeshStandardMaterial(o);if(m.mk){mat.userData.mk=await tex(m.mk);mat.userData.wv=await tex('/cloth/T_Cloth_Weave.png')}if(m.patch)eval(m.patch)(mat,T);
+  const x=new T.Mesh(g,mat);mat.shadowSide=T.FrontSide;x.castShadow=m.cast!==false;x.receiveShadow=true;sc.add(x);
   if(m.wire){const w=new T.Mesh(g,new T.MeshBasicMaterial({color:'#000',wireframe:true,transparent:true,opacity:.35}));sc.add(w)}
  }
  R.render(sc,cam);window.done=1;return R.info.render.triangles};

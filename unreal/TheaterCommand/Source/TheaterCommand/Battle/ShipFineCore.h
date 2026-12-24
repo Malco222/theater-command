@@ -96,7 +96,7 @@ namespace ShipFineCore
 
 	/**
 	 * The finer model for a ship of Class ("bb", "ca", "dd", "cv", "ss", "mv", and their kin) and Nation ("USA", "GER",
-	 * "JPN" or "JAP", "GBR" or "UK", "FRA", "ITA"), by the ship's own number: a named class of ship where the navy has one
+	 * "JPN" or "JAP", "GBR" or "UK", "FRA", "ITA"; a dominion's are Britain's, NavyKin.h), by the ship's own number: a named class of ship where the navy has one
 	 * (an American battleship an Iowa, a Japanese one a Yamato), else her navy's, else the class's. Ships of one piece (Id
 	 * / 64) are of one class, as a division steams; a Japanese carrier division is told apart ship by ship. Has says
 	 * whether the game has a file. Empty: none, and she is drawn with the older model. OldName is the older model's

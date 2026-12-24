@@ -2705,8 +2705,11 @@ namespace AirLand
 		// finer one's edges fall on whole cells of the coarser one's sheet, 2,048 m and 8,192 m, so the scene lays each
 		// coarser sheet with a hole where the finer one lies.)
 		std::vector<Frame> Out(3);
-		Out[0] = { P.AimX - 8192.0, P.AimY - 24576.0, 8.0, 2048, 4096 };
-		Out[1] = { P.AimX - 24576.0, P.AimY - 34816.0, 24.0, 2048, 2048 };
+		// (each finer one's last kilometres painted ever coarser, to the step of the one that carries on there: the Mac's
+		// live raid of 23 December, its picture 22, had a hard straight line across the ground where the 8 m picture
+		// ended and the 24 m one lay blurred beside it)
+		Out[0] = { P.AimX - 8192.0, P.AimY - 24576.0, 8.0, 2048, 4096, 3000.0, 24.0 };
+		Out[1] = { P.AimX - 24576.0, P.AimY - 34816.0, 24.0, 2048, 2048, 9000.0, 96.0 };
 		Out[2] = { P.AimX - 98304.0, P.AimY - 116736.0, 96.0, 2048, 2048 };
 		return Out;
 	}
@@ -2738,27 +2741,44 @@ namespace AirLand
 
 	const Tally& Painter::Laid() const { return Inner->Count; }
 
+	void Painter::GrassInk(uint8_t Rgb[3]) const
+	{
+		const Ink G = Inner->Sea4.Grass;
+		Rgb[0] = static_cast<uint8_t>(std::clamp(G.R + 0.5f, 0.0f, 255.0f));
+		Rgb[1] = static_cast<uint8_t>(std::clamp(G.G + 0.5f, 0.0f, 255.0f));
+		Rgb[2] = static_cast<uint8_t>(std::clamp(G.B + 0.5f, 0.0f, 255.0f));
+	}
+
 	int Painter::What(double X, double Y) const { return Inner->What(X, Y); }
+
+	void Painter::PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const
+	{
+		if (Row < 0 || Row >= F.H)
+		{
+			return;
+		}
+		const double Y = F.Y0 + (F.H - Row - 0.5) * F.Step;
+		for (int K = std::max(0, Col0); K < std::min(F.W, Col1); ++K)
+		{
+			const double X = F.X0 + (K + 0.5) * F.Step;
+			const Ink C = Inner->Sample(X, Y, F.StepAt(X, Y));
+			uint8_t* Out = Rgba + (static_cast<size_t>(Row) * F.W + K) * 4;
+			Out[0] = static_cast<uint8_t>(std::clamp(C.R + 0.5f, 0.0f, 255.0f));
+			Out[1] = static_cast<uint8_t>(std::clamp(C.G + 0.5f, 0.0f, 255.0f));
+			Out[2] = static_cast<uint8_t>(std::clamp(C.B + 0.5f, 0.0f, 255.0f));
+			Out[3] = 255;
+			if (Heights)
+			{
+				Heights[static_cast<size_t>(Row) * F.W + K] = C.H;
+			}
+		}
+	}
 
 	void Painter::PaintRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights) const
 	{
 		for (int J = std::max(0, Row0); J < std::min(F.H, Row1); ++J)
 		{
-			const double Y = F.Y0 + (F.H - J - 0.5) * F.Step;
-			for (int K = 0; K < F.W; ++K)
-			{
-				const double X = F.X0 + (K + 0.5) * F.Step;
-				const Ink C = Inner->Sample(X, Y, F.Step);
-				uint8_t* Out = Rgba + (static_cast<size_t>(J) * F.W + K) * 4;
-				Out[0] = static_cast<uint8_t>(std::clamp(C.R + 0.5f, 0.0f, 255.0f));
-				Out[1] = static_cast<uint8_t>(std::clamp(C.G + 0.5f, 0.0f, 255.0f));
-				Out[2] = static_cast<uint8_t>(std::clamp(C.B + 0.5f, 0.0f, 255.0f));
-				Out[3] = 255;
-				if (Heights)
-				{
-					Heights[static_cast<size_t>(J) * F.W + K] = C.H;
-				}
-			}
+			PaintSpan(F, J, 0, F.W, Rgba, Heights);
 		}
 	}
 
@@ -2769,14 +2789,62 @@ namespace AirLand
 		const double Rise = Inner->TanSun * F.Step; // (the sun's line climbs this much a texel)
 		const double DX = Inner->SunDX, DY = -Inner->SunDY; // (rows run south: the picture's y is the board's -y)
 		const int Most = std::min(40, static_cast<int>(std::ceil(100.0 / Rise)));
+		// A picture finer than any of the three (the take-off field's, half a metre a texel): 40 texels would cut a
+		// hangar's shadow off 20 m out, so there it looks up to 90 m; block by block only as far as the tallest thing
+		// that way can shade, which over open grass is not at all.
+		const bool bFar = F.Step < 4.0;
+		constexpr int Block = 32;
+		const int Reach = bFar ? std::min(static_cast<int>(std::ceil(90.0 / F.Step)), static_cast<int>(std::ceil(100.0 / Rise))) : Most;
+		const int Wide = (F.W + Block - 1) / Block, Tall = (F.H + Block - 1) / Block;
+		std::vector<float> Peaks;
+		std::vector<int> Looks;
+		int LooksRow = -1;
+		if (bFar)
+		{
+			Peaks.assign(static_cast<size_t>(Wide) * Tall, -1.0f); // (-1: not read yet)
+			Looks.assign(static_cast<size_t>(Wide), 0);
+		}
+		auto Peak = [&](int BX, int BY)
+		{
+			float& P = Peaks[static_cast<size_t>(BY) * Wide + BX];
+			if (P < 0.0f)
+			{
+				P = 0.0f;
+				for (int J = BY * Block; J < std::min(F.H, (BY + 1) * Block); ++J)
+				{
+					for (int K = BX * Block; K < std::min(F.W, (BX + 1) * Block); ++K)
+					{
+						P = std::max(P, Heights[static_cast<size_t>(J) * F.W + K]);
+					}
+				}
+			}
+			return P;
+		};
 		for (int J = std::max(0, Row0); J < std::min(F.H, Row1); ++J)
 		{
+			if (bFar && J / Block != LooksRow)
+			{
+				LooksRow = J / Block;
+				for (int B = 0; B < Wide; ++B)
+				{
+					float High = 0.0f;
+					const int AX = static_cast<int>(std::lround(DX * Reach)), AY = static_cast<int>(std::lround(DY * Reach));
+					const int BX0 = std::max(0, B * Block + std::min(0, AX)) / Block, BX1 = std::min(F.W - 1, (B + 1) * Block - 1 + std::max(0, AX)) / Block;
+					const int BY0 = std::max(0, LooksRow * Block + std::min(0, AY)) / Block, BY1 = std::min(F.H - 1, (LooksRow + 1) * Block - 1 + std::max(0, AY)) / Block;
+					for (int BY = BY0; BY <= BY1; ++BY)
+					{
+						for (int BX = BX0; BX <= BX1; ++BX) High = std::max(High, Peak(BX, BY));
+					}
+					Looks[static_cast<size_t>(B)] = High < 0.8f ? 0 : std::min(Reach, static_cast<int>(std::ceil(High / Rise)) + 1);
+				}
+			}
 			for (int K = 0; K < F.W; ++K)
 			{
+				const int Looked = bFar ? Looks[static_cast<size_t>(K / Block)] : Most;
 				const size_t At = static_cast<size_t>(J) * F.W + K;
 				const double H0 = Heights[At];
 				double Shade = 0.0;
-				for (int S = 1; S <= Most; ++S)
+				for (int S = 1; S <= Looked; ++S)
 				{
 					const int KX = K + static_cast<int>(std::lround(DX * S)), JY = J + static_cast<int>(std::lround(DY * S));
 					if (KX < 0 || JY < 0 || KX >= F.W || JY >= F.H)

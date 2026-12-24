@@ -344,6 +344,15 @@ public:
 	 * pay nothing. False, with a log line, without M_BattlePuffs and M_BattlePuffsSoft (Tools/build_content.sh with
 	 * TC_REBUILD=M_BattlePuffsSoft), and the kit draws as before. */
 	bool SetSoftContact(float Metres = 0.1f);
+	/** The sea battle's fires as moving pictures (the owner, 23 December 2026: "the fire in the water doesnt look real").
+	 * The kit's mesh takes M_SeaFire: every piece as M_BattlePuffs draws it, but burning oil and burning ships carry
+	 * standing flames from a sheet of 64 pictures of a simulated oil fire, and their smoke is rolling billows from another
+	 * (TheaterFx::Battle::SetFilm). Call it after Begin and UseSea, before the first Tick, on this thread. Costs two texture
+	 * reads for each of the kit's pixels; the scenes that never call it pay nothing. False, with a log line, without
+	 * M_BattlePuffs and M_SeaFire (Tools/build_content.sh with TC_REBUILD=M_SeaFire), and the kit draws as before. Not
+	 * together with SetSoftContact, which hangs a material of its own on the mesh. "-TheaterFilmGain=" is how brightly the
+	 * flames burn, for review pictures. */
+	bool SetFilm(bool bOn);
 	/** How the flashes' lamps are handed out, for a scene that wants its own (the sea's night fight, 25 November: look
 	 * bible S7, "gun flashes light the hulls"). Call once at open, before Begin or after it, on this thread. Without it
 	 * (ground, air) nothing changes: game.max_lamps lamps, the strongest flashes first, and no point light more is made.
@@ -418,6 +427,7 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> SpreadInk; // (M_FireSpread as last put in a lens, so it is taken out again)
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
+	bool bFilmInk = false; // (Ink is M_SeaFire's: SetFilm)
 	static constexpr int32 MostLamps = TheaterFx::Battle::MostLamps;
 	TWeakObjectPtr<UPointLightComponent> LampLights[MostLamps];
 	int32 LampsInUse = 2;
@@ -442,6 +452,12 @@ private:
 	bool bShown = false;
 	TArray<FVector> Points; // one section's points and colours, filled for each section in turn
 	TArray<FColor> Colours;
+	// (SetFilm: where the picture lies on every puff's points, the same for all, sent once; and what each puff shows, one
+	// section's, six numbers a puff in three pairs, the same at each of its points)
+	TArray<FVector2D> FilmSpots, FilmShows, FilmLight, FilmWear;
+	TArray<bool> FilmedSections; // (which sections last held a puff that shows a picture: only they are sent the longer way)
+	bool FillFilm(int32 FirstPuff, int32 Puffs); // (those of a section's first Puffs puffs, none for the rest; true if any shows a picture)
+	void SendSection(int32 Section, bool bFilmed); // (Points and Colours, and the pictures where it has or had any)
 	// (-TheaterFxRoomLog: the most drawn in the 10 s of the kit's clock, when, and the room asked then)
 	int32 LogMost = -1, LogAsked = 0;
 	double LogMostAt = 0.0, LogFrom = -1.0;

@@ -155,6 +155,30 @@ class APlayerController;
  *                         ground says from the first that it stands still, so its shadow is kept at once and not drawn
  *                         with the moving things' for a hundred frames. LandBattle.cpp, MakeRuts and SettleTorn. Read as
  *                         a land battle opens. 0: as before.
+ *   tc.Speed.SpareMen     1 (default, 23 December 2026): work on a land battle's men that nothing reads is left out
+ *                         (LandMen::Crowd::SetSpare). Each man's 30 to 48 bones were laid on the field every frame, though
+ *                         a far man is drawn from his bank's pose or bent by the graphics chip from his own axes, and only
+ *                         his head and chest are asked for (the camera's questions); they are laid when asked for, one
+ *                         bone or all. The drawn ground was asked five times over for every man every frame (its height
+ *                         and, for its slope, four more beside it), though only a man lying down is turned onto the
+ *                         slope, and most men have not moved since the frame before: its height alone is asked for a
+ *                         man who stands, and not again where he stands still until the torn ground changes
+ *                         (LandCrater::Field::Edits). Counted in the cloud on the game's own code, Vinnitsa's 6,300 men:
+ *                         a frame's work on them to about a third (on one core 29 to 36 ms before, 9 to 11 after), every
+ *                         man, his skin and his events the same to the bit (Tools/land_spare). LandBattle.cpp, MakeMen.
+ *                         Read as a land battle opens. 0: as before.
+ *   tc.Speed.PlainPiece   1 (default, 23 December 2026): each piece of a land battle fought live is read as it goes where it
+ *                         is plain numbers (LandFeed::AppendDelta's bQuick). Twenty pieces a real second arrive at x4, at
+ *                         Vinnitsa some 104 KB each, and nine tenths of a piece are two lists: each moving man's place now
+ *                         and the kept points of the men who only moved. Read into a tree, each of those numbers was a
+ *                         part of 136 bytes with lists of its own, some 25,000 parts a piece made and thrown away on the
+ *                         game thread. They are read straight into flat numbers by the tree's own number reader; the men
+ *                         with more to tell and the rest of the piece are read into trees as before, and all of it is
+ *                         taken by the same code in the same order. A piece the quick reader does not know for sound and
+ *                         plain is read whole by the tree, and faulted in the tree's words. Tools/land_piece plays
+ *                         recorded battles both ways side by side: the battle laid is the same to the bit after every
+ *                         piece. LandBattleLive.cpp, PumpLive; the count is said as a live battle closes. Read as a live
+ *                         land battle opens. 0: as before.
  *   tc.Speed.StandOne     1 (default): one ready fine sheet is stood a frame, and the next the frame after. Standing a
  *                         sheet stands the coarse sheet's tiles round it afresh and hands them and its own to the draw
  *                         thread: 25 to 30 ms, and two stood in one frame made a 45 ms one (the same capture). 0: every
@@ -403,6 +427,8 @@ namespace TheaterSpeed
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
 	bool TornShade(); // (tc.Speed.TornShade) the tracks' marks cast no shadow, and settled torn ground stands still: false as before
+	bool SpareMen(); // (tc.Speed.SpareMen) the men's work that nothing reads left out (LandMen::Crowd::SetSpare): false as before
+	bool PlainPiece(); // (tc.Speed.PlainPiece) a live land battle's pieces: their two long lists read as they go (LandFeed::AppendDelta): false whole into a tree, as before
 	bool KeepShade(); // (tc.Speed.KeepShade) a felled tree's shadow alone drawn again, not its whole kind's: false as before
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();

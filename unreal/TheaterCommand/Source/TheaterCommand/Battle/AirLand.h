@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -70,9 +72,24 @@ namespace AirLand
 	{
 		double X0 = 0.0, Y0 = 0.0, Step = 8.0;
 		int W = 0, H = 0;
+		/** Within Rim metres of its edge the picture is painted ever coarser, to RimStep metres a point at the edge itself:
+		 * the step of the picture that carries on there, so that no line shows across the ground where a sharp picture
+		 * gives way to a coarse one (the Mac's live raid of 23 December 2026, its picture 22). 0: sharp to its edge. */
+		double Rim = 0.0, RimStep = 0.0;
 		double X1() const { return X0 + W * Step; }
 		double Y1() const { return Y0 + H * Step; }
 		bool Holds(double X, double Y) const { return X >= X0 && X <= X1() && Y >= Y0 && Y <= Y1(); }
+		/** The ground a point of the picture at (X, Y) is painted for, metres across: Step, more within Rim of its edge. */
+		double StepAt(double X, double Y) const
+		{
+			if (Rim <= 0.0 || RimStep <= Step)
+			{
+				return Step;
+			}
+			const double In = std::min(std::min(X - X0, X1() - X), std::min(Y - Y0, Y1() - Y));
+			const double Out = std::clamp(1.0 - In / Rim, 0.0, 1.0);
+			return Step * std::pow(RimStep / Step, Out * Out * (3.0 - 2.0 * Out));
+		}
 	};
 
 	/** The three pictures round the aim, finest first: each one's ground is drawn from it where no finer one holds it. */
@@ -114,6 +131,9 @@ namespace AirLand
 		 */
 		void PaintRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, float* Heights) const;
 
+		/** The same for texels [Col0, Col1) of one row: for a picture whose middle something else is laid over (Battle/AirField). */
+		void PaintSpan(const Frame& F, int Row, int Col0, int Col1, uint8_t* Rgba, float* Heights) const;
+
 		/** Darkens rows [Row0, Row1) where something taller toward the sun shades them; every row's heights must be painted. */
 		void ShadeRows(const Frame& F, int Row0, int Row1, uint8_t* Rgba, const float* Heights) const;
 
@@ -132,6 +152,9 @@ namespace AirLand
 		void Scar(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const;
 
 		const Tally& Laid() const;
+
+		/** The season's plain grass as the country is painted (sRGB), for ground laid over it (Battle/AirField). */
+		void GrassInk(uint8_t Rgb[3]) const;
 
 		/** What is at a board point, for the picture tests' measures: 0 sea, 1 fields, 2 woods, 3 river, 4 town, 5 old town, 6 village. */
 		int What(double X, double Y) const;

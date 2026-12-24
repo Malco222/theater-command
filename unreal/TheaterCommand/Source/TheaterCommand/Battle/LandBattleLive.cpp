@@ -21,6 +21,7 @@
 #include "Battle/LandMen.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
+#include "Campaign/TheaterSpeed.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -220,6 +221,39 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): the lorry pan asked: from %.0f s for %.0f s, beside a lorry with men aboard%s"),
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
+	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
+	// between two; PlacedEye in LandBattle.cpp)
+	PlacedEyes.Reset();
+	PlacedEyeNow = -1;
+	PlacedPace = 1.0;
+	FString EyesAsked;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyes="), EyesAsked, false))
+	{
+		TArray<FString> Each;
+		EyesAsked.ParseIntoArray(Each, TEXT(","), true);
+		for (const FString& One : Each)
+		{
+			TArray<FString> N;
+			One.ParseIntoArray(N, TEXT("/"), false);
+			if (N.Num() < 8)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
+				continue;
+			}
+			FPlacedEye E;
+			E.At = FMath::Max(0.0, FCString::Atod(*N[0]));
+			E.For = FMath::Clamp(FCString::Atod(*N[1]), 1.0, 180.0);
+			E.X = FCString::Atod(*N[2]);
+			E.Y = FCString::Atod(*N[3]);
+			E.Up = FMath::Clamp(FCString::Atod(*N[4]), 0.3, 200.0);
+			E.LookX = FCString::Atod(*N[5]);
+			E.LookY = FCString::Atod(*N[6]);
+			E.LookUp = FCString::Atod(*N[7]);
+			E.Fov = N.Num() > 8 ? FMath::Clamp(FCString::Atod(*N[8]), 5.0, 90.0) : 40.0;
+			PlacedEyes.Add(E);
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d placed eyes asked"), PlacedEyes.Num());
+	}
 	// The crash locator (LandFell): on for the walk, or by -TheaterLandFell=<folder> for any live battle; a crash then
 	// leaves fell-over.txt (where it fell, its stack as library and offset) and fell-over-ring.txt (the frame's last
 	// parts, kept as it goes) in that folder.
@@ -239,6 +273,11 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 	LiveWaited = 0.0;
 	LiveHeld = 0.0;
 	LiveUnread = 0;
+	// (tc.Speed.PlainPiece: a piece's two long lists of plain numbers, the moving men's places now and the kept points of
+	// the men who only moved, read as they go and not into a tree; the battle laid from them the same to the bit)
+	bLivePlain = TheaterSpeed::PlainPiece();
+	LivePieces = 0;
+	LivePlain = 0;
 	LiveStaffAt = -1.0;
 	LiveOverAt = -1.0;
 	SetActorTickEnabled(true);
@@ -462,7 +501,7 @@ void ALandBattle::PumpLive()
 		LandFeed::Grown G;
 		std::string Error;
 		LandFell::Phase("live: a piece read", Taken);
-		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error))
+		if (!LandFeed::AppendDelta(Delta, S.Rec, G, Error, bLivePlain))
 		{
 			// (SCREEN-4: counted, so a battle whose last piece is not read is offered its way on, WatchLive)
 			++LiveUnread;
@@ -470,6 +509,8 @@ void ALandBattle::PumpLive()
 			continue;
 		}
 		LiveLastPiece = RealT;
+		++LivePieces;
+		LivePlain += G.bPlain ? 1 : 0;
 		Lap(MsRead);
 		S.Play.Extend(G);
 		Lap(MsPlay);
@@ -882,6 +923,8 @@ void ALandBattle::CloseLive()
 	if (Live.IsValid())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): closed at %.1f s fought; the rules' last piece %.0f ms, the slowest %.0f ms"), Live->Fought(), Live->LastMs(), Live->MostMs());
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d pieces read, %d of them with their men's places and kept points read as they went, the rest whole into a tree (tc.Speed.PlainPiece %d)"),
+			LivePieces, LivePlain, bLivePlain ? 1 : 0);
 		LandFell::Disarm();
 		if (Live->Stuck(LiveStallSecs))
 		{

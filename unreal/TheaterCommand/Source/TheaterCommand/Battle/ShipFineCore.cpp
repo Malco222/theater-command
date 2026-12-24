@@ -1,5 +1,7 @@
 #include "Battle/ShipFineCore.h"
 
+#include "Battle/NavyKin.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -309,7 +311,7 @@ namespace ShipFineCore
 		const bool bBattle = Class == "bb" || Class == "bc" || Class == "ag";
 		const bool bCarrier = Class == "cv" || Class == "cvl" || Class == "cve";
 		const bool bDestroyer = Class == "dd" || Class == "de" || Class == "tb";
-		const std::string Navy = Nation == "JPN" ? "JAP" : Nation == "GBR" ? "UK" : Nation;
+		const std::string Navy = NavyKin::ShipsOf(Nation);
 		// (a ship's number is her piece's times 64 plus her place in it: SeaShow's ShipOut::Key)
 		const int Piece = Id / 64, Place = Id % 64;
 		std::vector<std::string> Wanted;

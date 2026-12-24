@@ -4,6 +4,7 @@
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
 
+#include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirBattleUnitColours.inl"
@@ -93,16 +94,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
-
-/** The ground's pictures as they are painted aside (AAirBattle::PaintLand): the painter, its three pictures and each
- * one's smaller copies, ready for CampaignTextures::CreateFromLevels on the game thread. */
-struct FAirLandMade
-{
-	std::unique_ptr<AirLand::Painter> Painter;
-	std::vector<AirLand::Frame> Frames;
-	TArray<CampaignTextures::FLevels> Levels;
-	double Seconds = 0.0;
-};
 
 /** (1.5.1) The opening held (AAirBattle::WarmUp, WarmTick). */
 namespace AirParts
@@ -1901,7 +1892,7 @@ bool AAirBattle::Open(const FString& Why)
 		}
 		else
 		{
-			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint, each optional)
+			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint,far, each optional)
 			AirGlass::Tune PaneLook;
 			FString PaneAsked;
 			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassLook="), PaneAsked, false))
@@ -1922,10 +1913,17 @@ bool AAirBattle::Open(const FString& Why)
 			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
 			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
 			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+			// (its tint from afar, AirGlass::VeilFromM: Brian's Mac, 23 December 2026, a Lancaster's glass from 45 m bare wire.
+			// A material built before it has no such number, reads 0 here, and is the same glass at any distance as it was)
+			if (PaneMade->K2_GetScalarParameterValue(TEXT("GlassVeilFar")) < 0.001f)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: /Game/Campaign/Materials/M_AirGlass was built before its tint from afar: glass stays as clear from afar as close up (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed)."));
+			}
+			PaneMade->SetScalarParameterValue(TEXT("GlassVeilFar"), static_cast<float>(PaneLook.Far));
 			GlassGlint = PaneLook.Glint * AirGlass::GlintLight;
 			GlassInk = PaneMade;
-			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint); far shapes keep painted glass."),
-				PaneLook.Veil, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f close up and %.2f from %.0f m out, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint,far); far shapes keep painted glass."),
+				PaneLook.Veil, PaneLook.Far, AirGlass::VeilFromM + 1.0 / AirGlass::VeilPerM, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
 		}
 	}
 	Effects = MakeUnique<FBattleEffects>();
@@ -3838,20 +3836,7 @@ void AAirBattle::LayDeckShade()
 	{
 		return;
 	}
-	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
-	// is a column of the shade's)
-	const int32 Side = Shade.Side;
-	TArray<FColor> Pixels;
-	Pixels.SetNumUninitialized(Side * Side);
-	for (int32 Row = 0; Row < Side; ++Row)
-	{
-		for (int32 Col = 0; Col < Side; ++Col)
-		{
-			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
-			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
-		}
-	}
-	DeckShadeSheet = CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
+	DeckShadeSheet = DeckShadePicture(Shade);
 	if (!DeckShadeSheet)
 	{
 		return;
@@ -3877,7 +3862,29 @@ void AAirBattle::LayDeckShade()
 	Key->SetLightFunctionDisabledBrightness(static_cast<float>(Shade.Mean()));
 	bDeckShade = true;
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck's shade on the sun, %d squares a side over %.0f km, %.2f of the sun through a tile, %.2f on the whole; read at %.0f m, none over %.0f m."),
-		Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+		Shade.Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+}
+
+UTexture2D* AAirBattle::DeckShadePicture(const AirSky::DeckShade& Shade)
+{
+	// (the picture laid on the world's own axes: the scene's x is the board's y (World), so each row of the picture
+	// is a column of the shade's)
+	const int32 Side = Shade.Side;
+	if (Side <= 0)
+	{
+		return nullptr;
+	}
+	TArray<FColor> Pixels;
+	Pixels.SetNumUninitialized(Side * Side);
+	for (int32 Row = 0; Row < Side; ++Row)
+	{
+		for (int32 Col = 0; Col < Side; ++Col)
+		{
+			const uint8 Light = Shade.Light[static_cast<size_t>(Col) * static_cast<size_t>(Side) + static_cast<size_t>(Row)];
+			Pixels[Row * Side + Col] = FColor(Light, Light, Light, 255);
+		}
+	}
+	return CampaignTextures::Create(Side, Side, Pixels, false, true, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirDeckShade")));
 }
 
 void AAirBattle::LayDeckSheet()
@@ -4910,6 +4917,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			{
 				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, %s (\"The defence climbs in the opening\", flyClimbShot)."),
 					S.Fly.Scrambling() ? TEXT("the defence's first squadron off its field") : TEXT("the defence climbing toward the raid"));
+				HomeSun(); // (the row "flyHomeField": the sun let through the deck to that field; its ground and works: HomeStep)
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
@@ -4955,6 +4963,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (the eye first: a cut to a new aircraft must draw it at its near shape on the very frame of the cut)
 	AimEye(Real);
 	TimeEyeAim(Real); // (development only, -TheaterAirTimeEye=box or =far: the Mac's timing run; nothing without the word)
+	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -5215,6 +5224,7 @@ void AAirBattle::B17FineRead()
 	}
 	B17NewRead(); // (the row "flyB17New", which takes the finer one's place: AirBattleHull.inl)
 	PlaneSkinsRead(); // (and painted sheets for any other aircraft that has them: AirBattleSkins.inl)
+	WreckRead(); // (the row "flyRealWreck": AirBattleWreck.inl)
 }
 
 void AAirBattle::B17SheenRead()
@@ -7732,6 +7742,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 
 #include "Battle/AirBattleHull.inl"
 #include "Battle/AirBattleSkins.inl"
+#include "Battle/AirBattleWreck.inl"
 
 UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model, const FString& Nation, bool bFighter, double Span, bool bTorpedo, bool bTriangle)
 {
@@ -8814,6 +8825,7 @@ void AAirBattle::Draw(double Real)
 	FAirBattleState& S = *State;
 	HullTick(); // (the row "flyB17New": paint laid aside made a mesh, one a frame; nothing with it off)
 	SkinTick(); // (and any other painted aircraft's)
+	WreckTick(); // (the row "flyRealWreck": pieces no longer told of taken down; nothing with it off)
 	// Every aircraft where the flight core has it: its nose along its path, banked into its turn. The models are built
 	// nose toward -X with the right hand at -Y, so each is turned half round before its heading, climb and bank.
 	const FQuat HalfRound = FRotator(0.0, 180.0, 0.0).Quaternion();
@@ -8872,6 +8884,7 @@ void AAirBattle::Draw(double Real)
 			WithClimb.insert(WithClimb.end(), Climbers.begin(), Climbers.end());
 		}
 	}
+	HomeDrawn(WithClimb); // (the row "flyHomeField": the field's other fighters, while it is shown; else nothing)
 	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
 	for (const AirShow::PlaneOut& P : Drawn)
 	{
@@ -8972,7 +8985,9 @@ void AAirBattle::Draw(double Real)
 		// (the row "flyHitSkin": one struck, among the nearest MostMarkHeld within MarkNearM, stays on her own mesh, where her
 		// strikes are laid: DrawMarks, the frame before)
 		const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);
-		if (bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
+		// (the row "flyRealWreck": one that has lost a wing or her tail and still falls is drawn as what is left of her)
+		const bool bTornHeld = Lit && WreckHolds(*Lit, P, Away);
+		if (!bTornHeld && bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
 		{
 			const bool bLightWanted = Away * Enlarged > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
@@ -9009,6 +9024,14 @@ void AAirBattle::Draw(double Real)
 		// On its own mesh: moved before it is shown, so that one coming back from a copy is not drawn a frame where it
 		// was when it became one.
 		Mesh->SetWorldLocationAndRotation(Where, Attitude);
+		if (bTornHeld && WreckRest(*Lit, Mesh, P, Away))
+		{
+			Lit->bCopy = false;
+			Lit->bLight = false;
+			Lit->Was = Now;
+			Lit->bWas = true;
+			continue;
+		}
 		Mesh->SetVisibility(true);
 		if (Lit)
 		{
@@ -9227,6 +9250,10 @@ void AAirBattle::Draw(double Real)
 			if (HullPiece(T, At))
 			{
 				break; // (the row "flyTornOff": it is the new B-17's own wing, tail or fuselage)
+			}
+			if (WreckPiece(T, At, FVector::Dist(At, EyeAt) / (U * Enlarged)))
+			{
+				break; // (the row "flyRealWreck": any other aircraft's, and every torn scrap)
 			}
 			const double Turn = FMath::RadiansToDegrees(T.Spin * T.Age) + T.Key * 37.0;
 			const double Side = FMath::Max(0.3, T.Size);

@@ -432,7 +432,27 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	Fill(0.0, 0.0, Size.X, BarH, Leather, 0);
 	Fill(0.0, BarH, Size.X, 1.0, Brass, 1);
 	LastTopShare = Size.Y > 0.0 ? FMath::Clamp((BarH + 1.0) / Size.Y, 0.0, 0.5) : 0.0;
-	Write(Wide(W.Title), 22.0, 9.0, Serif(TEXT("Bold"), 16.0f), Cream, 2);
+	{
+		// (a long name on a narrow window, "The hedgerows of Maine" at 1,441 wide, ran under the left flag of the tug of
+		// war: written smaller till it ends clear of it, and cut short with three points where the smallest is too long)
+		const double NameRoom = Size.X * 0.5 - 190.0 - 10.0 - 27.0 - 12.0 - 22.0;
+		FString Name = Wide(W.Title);
+		float NameSize = 16.0f;
+		while (NameSize > 11.0f && WideOf(Name, Serif(TEXT("Bold"), NameSize)) > NameRoom)
+		{
+			NameSize -= 1.0f;
+		}
+		const FSlateFontInfo NameFace = Serif(TEXT("Bold"), NameSize);
+		if (WideOf(Name, NameFace) > NameRoom)
+		{
+			while (Name.Len() > 1 && WideOf(Name + TEXT("..."), NameFace) > NameRoom)
+			{
+				Name.LeftChopInline(1);
+			}
+			Name = Name.TrimEnd() + TEXT("...");
+		}
+		Write(Name, 22.0, 9.0 + 0.7 * (16.0 - NameSize), NameFace, Cream, 2);
+	}
 	Write(Wide(W.Place.empty() ? W.Date : W.Place + ", " + W.Date), 22.0, 36.0, Typed(10.0f), Muted, 2);
 	{
 		const FString Clock = Wide(W.Clock);
