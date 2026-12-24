@@ -122,8 +122,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
   });
 
   it('every row of the chief\'s list has a class, and the classes that never stop a run are the standing chores', () => {
-    expect(QUIET_ROWS.length).toBe(28);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(28);
+    // (29 since the next aim's own row, release 2: a standing row, which never stops a run by itself)
+    expect(QUIET_ROWS.length).toBe(29);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(29);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -131,7 +132,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       if (c.key) { expect(c.why, c.id).toMatch(/\.$/); expect(QUIET_REASONS.some((r) => r.key === c.key), c.id).toBe(true); }
       else expect(c.why, c.id).toBe('');
     }
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-due', 'besieging', 'generals', 'airfield', 'ruins', 'spies', 'queue', 'short']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-due', 'besieging', 'generals', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });

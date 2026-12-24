@@ -1,0 +1,96 @@
+// The picture steps of the second round after the campaign feel playtest (Tools/map_feel/feel2.steps.txt): every
+// sentence that file tells the Mac's reader to look for is asked of the rules here, on the start the steps make (the
+// wider chart, seed 1, the rows that ship on) and on the saved war that lies beside the file. So a change of words is
+// seen here before a Mac run is read against a stale file. Nothing of how it looks can be pinned here.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { loadGame } from '../src/campaign/save';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Any = Record<string, (...a: unknown[]) => any>;
+const TC = (): Any => (globalThis as unknown as { TC: Any }).TC;
+const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8') as string;
+const steps = read('../unreal/TheaterCommand/Tools/map_feel/feel2.steps.txt');
+/** The file's notes as one line of text, so that a sentence folded over two lines is still found. */
+const notes = steps.split('\n').filter((l) => l.startsWith('#')).map((l) => l.slice(1).trim()).join(' ').replace(/\s+/g, ' ');
+const SHIP: string[] = [];
+for (const m of read('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp').matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+function start(human: string): void {
+  const door = TC().starts() as { level: string; depth: string; history: number };
+  TC().start({ human, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: door.history, ship: SHIP });
+  TC().r2Ship(SHIP);
+}
+const todo = (): string[] => TC().view().todo.map((t: { t: string }) => t.t);
+const says = (sentence: string): void => { expect(notes).toContain(sentence.replace(/\s+/g, ' ')); };
+
+describe('the second round\'s picture steps say what the rules give', () => {
+  it('starts its four scenes as written', () => {
+    const lines = steps.split('\n').filter((l) => l && !l.startsWith('#'));
+    expect(lines.filter((l) => /^(start|load)\t/.test(l))).toEqual(['start\tGRE 1939-09 seed 1', 'start\tFIN 1939-09 seed 1', 'load\tfeel2-ger-may1941.save.json', 'start\tGER 1939-09 seed 1']);
+    expect(lines).toHaveLength(21);
+  });
+
+  it('Greece: the list ends with the aim, and the objectives page has its entry', () => {
+    start('GRE');
+    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NEXT AIM: NEW RESEARCH']);
+    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NEXT AIM: NEW RESEARCH');
+    const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
+    expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
+    expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
+    for (const line of entry.text.split('\n')) says(line);
+    expect(entry.rows[0].title).toBe('\u25CB  2 research projects finished');
+    expect(entry.rows[0].lines).toEqual(['1 finished today: one more to come. 2 of your research teams stand idle: open RESEARCH and give them work.']);
+    says(entry.rows[0].lines[0]);
+  }, 60000);
+
+  it('Finland: the board says what comes first, and the list has four rows', () => {
+    start('FIN');
+    expect(todo()).toHaveLength(4);
+    expect(todo()[3]).toBe('NEXT AIM: NEW RESEARCH');
+    const p = TC().page('home');
+    expect(p.title).toBe('THE HOME FRONT  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
+    says(p.title);
+    expect(p.headline).toBe('188 to spend: the first order is 2 months off');
+    says(`"${p.headline}"`);
+    const first = 'Nothing here can be paid for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first corps, an infantry corps of 1 division, for 1,600, in 8.';
+    expect(p.home.staff.line.startsWith(first)).toBe(true);
+    says(first);
+    expect([p.home.towns[0].town, p.home.towns[0].size]).toEqual(['Rovaniemi', 'village, first in reach']);
+    expect(p.home.towns[0].region).toBeGreaterThanOrEqual(0);
+  }, 60000);
+
+  it('Germany, May 1941: the plan in three sizes, and what one press does', () => {
+    TC().load(read('../unreal/TheaterCommand/Tools/map_feel/feel2-ger-may1941.save.json'));
+    TC().r2Ship(SHIP);
+    expect(TC().view().date).toBe('May 1941');
+    const p = TC().page('home');
+    expect(p.headline).toBe('27,548 to spend, and 82 towns can take a building');
+    says(`"${p.headline}"`);
+    const row = p.home.towns[0];
+    expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
+    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['10 buildings', 6540, 3], ['20 buildings', 13140, 3], ['34 buildings', 21870, 3]]);
+    expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 10 towns: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. The rule is the one every country builds by: ')).toBe(true);
+    says('Up to a quarter of the treasury, in 10 towns: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. The rule is the one every country builds by:');
+    expect(row.more[0].effect.startsWith('Up to half the treasury, in 20 towns: ')).toBe(true);
+    expect(row.more[1].effect.startsWith('All you can spare, with at least 3,000 kept in hand, in 34 towns: ')).toBe(true);
+    expect(p.home.towns[1].town).toBe('Berlin');
+    expect(p.home.counts.going).toBe(2);
+    const did = TC().act(row.best.act);
+    expect(did.note).toBe('10 buildings ordered in 10 towns for 6,540: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. 21,008 is left in the treasury. Any of them can be taken back this month.');
+    says(did.note);
+    const after = TC().page('home').home;
+    expect([after.towns[0].region, after.towns[0].best.label, after.towns[0].best.cost, after.counts.going]).toEqual([-1, '7 buildings', 4800, 12]);
+  }, 60000);
+
+  it('Germany, September 1939: the look at Oslo from Konigsberg', () => {
+    start('GER');
+    const g = loadGame(TC().save().text)!;
+    const kon = g.byName.Konigsberg.id;
+    const here = TC().view().corps.filter((c: { nat: string; reg: number }) => c.nat === 'GER' && c.reg === kon);
+    expect(here.map((c: { name: string }) => c.name)).toEqual(['Konigsberg garrison']);
+    const shore = TC().landingPlan(here.map((c: { id: number }) => c.id), g.byName.Oslo.id).shore as string;
+    expect(shore).toBe('A LANDING AT OSLO\nIf you declare war, your ships can carry the corps in your hand there this month. You cannot see what stands there.');
+    says('"A LANDING AT OSLO" and "If you declare war, your ships can carry the corps in your hand there this month. You cannot see what stands there."');
+  }, 60000);
+});
