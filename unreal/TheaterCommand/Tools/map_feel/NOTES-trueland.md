@@ -44,6 +44,9 @@ M_MapWoods, M_MapShade or M_FlakSmoke, nor of M_Land made before it.
 ## `truefields` stays off when
 1. In 004 or 010 the farmland crawls or shimmers as the camera moves, shows a net, or repeats like wallpaper, or a country's colour is harder to tell than in launch 2.
 
+M_Land has one more number since the Mac's afternoon of 24 December, `FieldsFogged`, so it must be made once more (`TC_REBUILD=M_Land`), also where that afternoon's was kept: under the fog of war the fields sink halfway into the haze, where they had
+stood out of it like pale tiles. An M_Land without it draws as that afternoon. `-TheaterTrueLandLook=FieldsFogged:0.7` hides them more.
+
 ## `truerivers` stays off when
 1. In 007 or 008 a river has a gap, a fold, a step or a spike, runs through a hill, or reads as a road.
 2. In 006, 007 or 008 a bridge lies on dry land, a track runs over open water outside the houses, a train drives beside its track or through a bridge's iron, or a bend of a track looks torn off.

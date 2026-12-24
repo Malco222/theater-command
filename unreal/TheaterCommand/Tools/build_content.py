@@ -1950,7 +1950,9 @@ def build_land():
     # fields are too small to be seen.)
     tone = lerp(m, tone, lerp(m, vector(m, "QuiltMean", (1.0, 1.0, 1.0, 1.0), -400, 1850), lerp(m, vector(m, "FieldMean", (1.5, 1.3, 0.9, 1.0), -400, 1950), vector(m, "CoolFieldMean", (0.98, 0.98, 0.94, 1.0), -400, 2010), cool_paint, -350, 1980),
                               times(m, square, (lie, "B"), -330, 2050), -250, 1900),
-                scalar(m, "FieldsFlat", 0.0, -250, 2000), -100, 1850)
+                # (Release 2, tc.Map.TrueFields: under the fog of war single pale fields stood out of the haze like tiles.
+                # "FieldsFogged" is how far they sink toward their mean on ground nobody of the player's can see.)
+                lerp(m, scalar(m, "FieldsFlat", 0.0, -250, 2000), 1.0, times(m, (fog_picture, "R"), scalar(m, "FieldsFogged", 0.0, -400, 2130), -250, 2100), -150, 2050), -100, 1850)
     quilt = lerp(m, 1.0, tone, times(m, (cover, "R"), scalar(m, "FieldsStrength", 0.45, -750, 1800), -600, 1800), -400, 1650)
     # Hedges: a thin dark line round each small field, seen only close to.
     part = one_in(m, unreal.MaterialExpressionFrac, rows, -1300, 2000)

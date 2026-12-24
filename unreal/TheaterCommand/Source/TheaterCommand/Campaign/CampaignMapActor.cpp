@@ -2483,6 +2483,7 @@ void ACampaignMapActor::DressBeyond(UMaterialInstanceDynamic* Sheet) const
 		Sheet->SetVectorParameterValue(TEXT("QuiltMean"), QuiltMean);
 		Sheet->SetScalarParameterValue(TEXT("FieldBond"), 0.37f);
 		Sheet->SetScalarParameterValue(TEXT("FieldsCrisp"), 1.0f);
+		Sheet->SetScalarParameterValue(TEXT("FieldsFogged"), 0.0f);
 		Sheet->SetScalarParameterValue(TEXT("FieldStrip"), 2.2f);
 		Sheet->SetScalarParameterValue(TEXT("FieldsStrength"), FMath::Max(FieldsShown, 0.0f));
 		Sheet->SetScalarParameterValue(TEXT("HedgeStrength"), FMath::Max(HedgesShown, 0.0f));
@@ -3337,6 +3338,7 @@ void ACampaignMapActor::PaintGround()
 			LandMaterial->SetScalarParameterValue(TEXT("FieldBond"), 0.0f);
 			LandMaterial->SetScalarParameterValue(TEXT("FieldStrip"), 1.0f);
 			LandMaterial->SetScalarParameterValue(TEXT("FieldsCrisp"), 30.0f);
+			LandMaterial->SetScalarParameterValue(TEXT("FieldsFogged"), TrueLand::Numbers().FieldsFogged);
 			bTrueFields = TrueFieldsPicture != nullptr;
 		}
 		else
