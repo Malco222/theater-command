@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 086f0008b 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 815ce543a 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48200,6 +48200,7 @@
     return twoOceansOn(g2) === on2;
   }
   var remnant = (g2, c) => twoOceansOn(g2) && (c.full ?? 1) < TWO.whole;
+  var shippedOut = (g2, nat, r) => twoOceansOn(g2) && r.owner !== nat;
   var longestWaiting = (g2, nat, runs) => {
     const waited = (r) => (g2.flags[`fy:${nat}:${r.ocean}`] ?? 0) / Math.max(r.share, 1e-6);
     return [...runs].sort((a, b) => waited(b) - waited(a));
@@ -89524,6 +89525,7 @@
     for (let i = WORLD_FIRST; i < g2.regions.length; i++) {
       const r = g2.regions[i];
       if (r.overseas) continue;
+      if (shippedOut(g2, nat, r)) continue;
       for (const c of [...r.units, ...r.garr ?? []]) if (c.nat === nat && c.kind !== "fort" && c.kind !== "eng") {
         if (remnant(g2, c)) left++;
         else home++;
