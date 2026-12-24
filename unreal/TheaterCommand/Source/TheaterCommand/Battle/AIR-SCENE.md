@@ -3778,6 +3778,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    `tools/plane-skins/shot.py KIND today|0|1|2 VIEW OUT.png` draws one as the game would, today's file or a level of the
    pack, in one light, with its country's marks (needs bpy): test pictures for judging by eye, not the Mac's.
    A changed sheet needs `TC_REBUILD=M_AirHull`.
+   Found on the Mac on 24 December: a torn ghost star on a Mustang's right wing, on top, where her file has none. A marking is a
+   slab, and `Layer::Set` laid its inner face on the skin that faces the same way: the far side of any wing or fin thinner than
+   `MarkReach` (20 cm). 24 of the 29 types had it. A marking's face is now left out where the skin nearest to it is turned away
+   from it. No switch: it is the marks of `flyPlaneSkins` and the new B-17.
    The Hellcat's number moved 13 cm forward in her file, off the root of her tailplane.
    Found on the way: `AirGlass::Open` lines every wall within reach behind a pane, also a file's own inner wall that
    already faces the room; that copy faces outward a little under the skin, unseen close up, but a coarser level's
@@ -3786,7 +3790,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: `air_skins_test` (run.sh, clang++ too), over every pack but the new B-17's: reads whole and was written from
    the file beside it; her body, and a group for each part that turns; three levels, each coarser, with skin and fittings; skin on the sheet, never in the
    squares; corners wound to face out, facings a unit long and square to the sheet's right; her box inside the file's
-   and as wide; glass at every level; three sheets square and alike. `air_hull_test` K11 lays every type's stars and a group's colours on
+   and as wide; glass at every level; three sheets square and alike; and a marking on one side of a wing laid on that side
+   alone. `air_hull_test` K11 lays every type's stars and a group's colours on
    its skin. Not yet: a look on the Mac, the cost of several painted types at once on the MacBook Air.
    Known and left: at the coarsest level the canopy's rim is jagged along the sill (seen from 75 m on); a wing's
    panels are the lines' own cells, so a panel crossed by no line is one tone; wheels are up in the file, so none are
