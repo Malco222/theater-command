@@ -32,7 +32,7 @@ namespace
 	struct Asked
 	{
 		std::map<std::string, double> Numbers;
-		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk";
+		std::string Out = "sea.ppm", Ship, Scene, Film, Kind = "sunk", Guns, Over;
 		double Of(const char* Name, double Else) const
 		{
 			const auto It = Numbers.find(Name);
@@ -163,8 +163,11 @@ namespace
 	/** A ship's own model, painted: her points in the board's way about her middle (x ahead, y to starboard, z up). */
 	struct Hull
 	{
-		struct Corner { float3 At, Facing, Paint; };
+		struct Corner { float3 At, Facing, Paint; int Group = 0; };
 		std::vector<Corner> Corners;
+		/** Her turrets as her .json has them (ahead, starboard, up): group 1 + 2K of her mesh is one's house, 2 + 2K its guns. */
+		struct Turret { double Rest = 0.0, Back = 0.0; std::array<double, 3> Pivot{}, GunPivot{}; std::vector<std::array<double, 3>> Muzzles; };
+		std::vector<Turret> Turrets;
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
 	};
@@ -221,6 +224,26 @@ namespace
 			C.Facing = float3(-static_cast<float>(Mesh.Facing[3 * I]) / 127.0f, -static_cast<float>(Mesh.Facing[3 * I + 1]) / 127.0f, static_cast<float>(Mesh.Facing[3 * I + 2]) / 127.0f);
 			C.Paint = float3(Coats[I].Colour.R, Coats[I].Colour.G, Coats[I].Colour.B);
 			Out.Corners.push_back(C);
+		}
+		for (size_t G = 1; G < Mesh.Groups.size(); ++G)
+		{
+			for (uint32_t I = 0; I < Mesh.Groups[G].Indices; ++I) { Out.Corners[Mesh.Index[Mesh.Groups[G].FirstIndex + I]].Group = static_cast<int>(G); }
+		}
+		LandJson::Json Whole2;
+		std::string Error;
+		if (LandJson::Parse(Json, Whole2, Error))
+		{
+			auto Three = [](const LandJson::Json& J) { return std::array<double, 3>{ J.At(0).Num(), J.At(1).Num(), J.At(2).Num() }; };
+			for (const LandJson::Json& One : Whole2["turrets"].Items)
+			{
+				Hull::Turret T;
+				T.Rest = One["rest"].Num();
+				T.Pivot = Three(One["pivot"]);
+				T.GunPivot = Three(One["guns"]["pivot"]);
+				T.Back = One["guns"]["back"].Num();
+				for (const LandJson::Json& M : One["muzzles"].Items) { T.Muzzles.push_back(Three(M)); }
+				Out.Turrets.push_back(T);
+			}
 		}
 		Out.Index = Mesh.Index;
 		return true;
@@ -326,6 +349,8 @@ int main(int Argc, char** Argv)
 		else if (Name == "scene") { Ask.Scene = Value; }
 		else if (Name == "film") { Ask.Film = Value; }
 		else if (Name == "kind") { Ask.Kind = Value; }
+		else if (Name == "guns") { Ask.Guns = Value; }
+		else if (Name == "over") { Ask.Over = Value; }
 		else { Ask.Numbers[Name] = std::atof(Value.c_str()); }
 	}
 	constexpr double Deg = FleetSwell::Pi / 180.0;
@@ -388,6 +413,46 @@ int main(int Argc, char** Argv)
 	{
 		Standing.push_back({ &Her, ShipX, ShipY, 0.0, Head });
 	}
+	// Her big guns fired ("guns=ROW", a row of the recipe's muzzle table; "over=FILE", a recipe laid over it): her turrets
+	// trained "aim" degrees off her bow and lifted "lift", one after another "ripple" seconds apart, "since" seconds before
+	// this picture, by the way she has made since; run back "back" of their stroke, and she leans "lean" (her starboard side
+	// down). The flash's light on her and on the water is not drawn here: the game's lamps are the engine's.
+	const double Aim = Ask.Of("aim", 90.0) * Deg, Lift = Ask.Of("lift", 12.0) * Deg, Since = Ask.Of("since", 0.05), Lean2 = Ask.Of("lean", 0.0) * Deg;
+	const bool bGuns = bShip && !Ask.Guns.empty() && !Her.Turrets.empty();
+	if (bGuns)
+	{
+		for (Hull::Corner& C2 : Her.Corners)
+		{
+			auto Turn = [](double& A, double& B, double By) { const double A0 = A; A = A0 * std::cos(By) - B * std::sin(By); B = A0 * std::sin(By) + B * std::cos(By); };
+			double At[3] = { C2.At.x, C2.At.y, C2.At.z }, To[3] = { C2.Facing.x, C2.Facing.y, C2.Facing.z };
+			if (C2.Group > 0 && static_cast<size_t>(C2.Group - 1) / 2 < Her.Turrets.size())
+			{
+				const Hull::Turret& T = Her.Turrets[static_cast<size_t>(C2.Group - 1) / 2];
+				const double By = std::remainder(Aim - T.Rest * Deg, 2.0 * FleetSwell::Pi), Fore = std::cos(T.Rest * Deg);
+				if (C2.Group % 2 == 0)
+				{
+					double X = (At[0] - T.GunPivot[0]) * Fore, Z = At[2] - T.GunPivot[2], Nx = To[0] * Fore;
+					Turn(X, Z, Lift);
+					Turn(Nx, To[2], Lift);
+					X -= T.Back * Ask.Of("back", 0.0) * std::cos(Lift);
+					Z -= T.Back * Ask.Of("back", 0.0) * std::sin(Lift);
+					At[0] = T.GunPivot[0] + X * Fore;
+					At[2] = T.GunPivot[2] + Z;
+					To[0] = Nx * Fore;
+				}
+				double X = At[0] - T.Pivot[0], Y = At[1] - T.Pivot[1];
+				Turn(X, Y, By);
+				Turn(To[0], To[1], By);
+				At[0] = T.Pivot[0] + X;
+				At[1] = T.Pivot[1] + Y;
+			}
+			// (leaning about her length at the waterline: starboard is +y, and goes down)
+			Turn(At[1], At[2], -Lean2);
+			Turn(To[1], To[2], -Lean2);
+			C2.At = float3(static_cast<float>(At[0]), static_cast<float>(At[1]), static_cast<float>(At[2]));
+			C2.Facing = float3(static_cast<float>(To[0]), static_cast<float>(To[1]), static_cast<float>(To[2]));
+		}
+	}
 	for (const Moment::Ship& One : Told0.Ships)
 	{
 		const double Off = std::hypot(One.X - EyeX, One.Y - EyeY);
@@ -448,10 +513,10 @@ int main(int Argc, char** Argv)
 	// The effects kit lights them, and tells where their flames stand; the oil lies under those.
 	const FleetSwell::Sheet* All[4] = { &Frames[0], &Frames[1], &Frames[2], &Frames[3] };
 	auto Kit = std::make_unique<KitFires::Scene>();
-	if (!Fires.empty())
+	if (!Fires.empty() || bGuns)
 	{
 		const std::string Root = "../../";
-		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward)))
+		if (!Kit->Begin(Root + "Content/Effects/battle-fx.json", Ask.Film.empty() ? Root + "Tools/sea_fire/T_SeaFire.png" : Ask.Film, [&](double X, double Y) { return Sea.HeightAt(All, X, Y); }, Told.Wind * std::cos(Told.Toward), Told.Wind * std::sin(Told.Toward), Ask.Over))
 		{
 			std::printf("the fires' recipe or sheet cannot be read (run from Tools/fleet_sea)\n");
 			return 1;
@@ -703,7 +768,7 @@ int main(int Argc, char** Argv)
 		});
 	}
 	// The fires, flames and smoke, as the game lays them: over whatever stands behind them, far to near.
-	if (!Fires.empty() && Ask.Of("flames", 1.0) > 0.0)
+	if ((!Fires.empty() || bGuns) && Ask.Of("flames", 1.0) > 0.0)
 	{
 		using TheaterFx::Vec;
 		TheaterFx::Battle::View Eye;
@@ -717,7 +782,38 @@ int main(int Argc, char** Argv)
 		Eye.Sun = Vec(Sun.y, Sun.x, Sun.z);
 		// (run in as a battle runs, so that every seat burns and the smoke stands at its height; "burnt": how long)
 		const double Ends = Ask.Of("burnt", 60.0);
-		for (double Now = 0.0; Now < Ends; Now += 0.1) { Kit->Draw(Now, Eye); }
+		if (Ask.Of("night", 0.0) > 0.0)
+		{
+			// (a day's picture put in the dark, for how the fire and its smoke stand against it: a stand-in, no night's sky)
+			Eye.SunLight = Eye.SmokeLight = TheaterFx::Rgb(0.03f, 0.035f, 0.05f);
+			for (float3& L : C.Light) { L = float3(L.x * 0.03f, L.y * 0.035f, L.z * 0.05f); }
+		}
+		for (double Now = 0.0; Now < Ends - Since; Now += 0.1) { Kit->Draw(Now, Eye); }
+		if (bGuns)
+		{
+			// (each frame of a sixtieth from the salvo on, as the game plays it; the turrets that bear, from her bow aft)
+			const double Ripple = Ask.Of("ripple", 0.22), Fired = Ends - Since;
+			size_t Next = 0;
+			for (double Now = Fired; Now < Ends + 1e-9; Now += 1.0 / 60.0)
+			{
+				for (; Next < Her.Turrets.size() && Fired + Ripple * static_cast<double>(Next) <= Now + 1e-9; ++Next)
+				{
+					const Hull::Turret& T = Her.Turrets[Next];
+					const double By = std::remainder(Aim - T.Rest * Deg, 2.0 * FleetSwell::Pi), Fore = std::cos(T.Rest * Deg);
+					std::array<double, 3> Middle{};
+					for (const std::array<double, 3>& M : T.Muzzles) { for (size_t K = 0; K < 3; ++K) { Middle[K] += M[K] / static_cast<double>(T.Muzzles.size()); } }
+					const double Long = (Middle[0] - T.GunPivot[0]) * Fore, Up0 = Middle[2] - T.GunPivot[2];
+					const double Out = Long * std::cos(Lift) - Up0 * std::sin(Lift), High2 = T.GunPivot[2] + Long * std::sin(Lift) + Up0 * std::cos(Lift);
+					const double X = (T.GunPivot[0] - T.Pivot[0]) + Out * Fore, Y = Middle[1] - T.Pivot[1];
+					const double Along = T.Pivot[0] + X * std::cos(By) - Y * std::sin(By), Star = T.Pivot[1] + X * std::sin(By) + Y * std::cos(By);
+					const double Left = Speed * (Ends - Now); // (she has gone on since)
+					const double East = ShipX + (Along - Left) * std::cos(Head) + Star * std::sin(Head), North = ShipY + (Along - Left) * std::sin(Head) - Star * std::cos(Head);
+					const double Bx = std::cos(Lift) * std::cos(Aim), By2 = std::cos(Lift) * std::sin(Aim);
+					Kit->Kit.Muzzle(Now, Vec(North, East, High2), Vec(Bx * std::sin(Head) - By2 * std::cos(Head), Bx * std::cos(Head) + By2 * std::sin(Head), std::sin(Lift)), Ask.Guns.c_str(), "water");
+				}
+				Kit->Draw(Now, Eye);
+			}
+		}
 		const int Puffs = Kit->Draw(Ends, Eye);
 		const int Each = Kit->Kit.PerPuff(), Ring = Kit->Kit.Ring();
 		const float Bright = static_cast<float>(Kit->Kit.PictureGain());
