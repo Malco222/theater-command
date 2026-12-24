@@ -1,0 +1,138 @@
+// "SAVE FOR IT" on the BUILD screen (release 2, staffspends.ts, behind 'staffspendsrule'). The playtester's last look of
+// 24 December 2026: "The staff spends next month what he puts by over its reserve, and the BUILD card's SAVE 1 TURN
+// doesn't know it." With recruitment and the towns at the staff Hungary's artillery corps came after four turns where the
+// card said two, and at a share of 100% it never came.
+//
+// What is pinned here, through the doorway the 3D game uses:
+// 1. The money's line of a unit he cannot pay for has the press where a desk of his staff's spends, and not where none does.
+// 2. With it pressed the staff spends nothing below the price, at any share, and the unit comes when the card says.
+// 3. A run of quiet months stops, once, the month the money is there, and the list says so though the desk is the staff's.
+// 4. Ordering the unit ends it, a second press stops it, another unit takes its place, a save keeps it, and the switch
+//    taken off leaves nothing of it in the war.
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { putBy, savesFor, setStaffSpends, staffMay } from '../src/campaign/staffspends';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+interface Need { k: string; ok: boolean; tail: string; fix: string; terms: string; act: string; can: boolean }
+interface Unit { key: string; name: string; state: string; cost: number; save: number; needs: Need[] }
+interface Board { money: number; net: number; units: Unit[] }
+const board = (): Board => TC().raiseBoard(-1) as Board;
+const unit = (key: string): Unit => board().units.find((u) => u.key.split('@')[0] === key)!;
+const purse = (u: Unit): Need => u.needs.find((x) => x.k === 'money')!;
+const act = (a: string): { ok: boolean; note: string } => TC().act(a) as { ok: boolean; note: string };
+const game = (): Game => loadGame((TC().save() as { text: string }).text)! as Game;
+const rows = (): { k: string; t: string; tip: string }[] => (TC().view() as { todo: { k: string; t: string; tip: string }[] }).todo;
+const enough = () => rows().find((r) => r.t === 'YOU HAVE SAVED ENOUGH');
+const stops = (): string[] => (TC().needsYou() as { reasons: { why: string }[] }).reasons.map((r) => r.why).filter((w) => /saving for/.test(w));
+const kept = (g: Game): string[] => Object.keys(g.flags).filter((k) => k.startsWith('spend:for'));
+
+const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8') as string;
+const SHIP: string[] = [];
+for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+
+function start(nat: string, desks: string[], share = 50, ship = SHIP): void {
+  const door = TC().starts() as { level: string; depth: string };
+  TC().start({ human: nat, view: 'grand', seed: 1, world: true, level: door.level, depth: door.depth, history: 3, ship });
+  TC().r2Ship(ship);
+  for (const d of ['build', 'towns']) act(`desk:${d}:${desks.includes(d) ? 'staff' : 'own'}`);
+  act(`cap:${share}`);
+}
+
+// (As the 3D game sets them before the rules load: its one BUILD door, and the towns on the list.)
+const flags = globalThis as { TC_HOME_FRONT?: unknown; TC_BUILD_DOOR?: unknown };
+beforeEach(() => { flags.TC_HOME_FRONT = 1; flags.TC_BUILD_DOOR = 1; });
+afterEach(() => { delete flags.TC_HOME_FRONT; delete flags.TC_BUILD_DOOR; });
+
+describe('save for it', () => {
+  it('is offered where a desk of his staff spends, and the turns on the card come true at any share', () => {
+    for (const [nat, share] of [['HUN', 50], ['SVK', 100]] as const) {
+      start(nat, ['build', 'towns'], share);
+      const u = unit('corps:art'), p = purse(u);
+      expect([u.state, p.ok, p.fix, p.can], nat).toEqual(['poor', false, 'Save for it', true]);
+      expect(p.tail).toMatch(/^you have [\d,]+, about (a turn|\d+ turns) of saving away if your staff leaves it alone$/);
+      expect(u.save).toBeGreaterThan(0);
+      const said = act(p.act);
+      expect(said).toMatchObject({ ok: true });
+      expect(said.note).toMatch(/^Your staff leaves the treasury alone until you have 3,300 for it: about (a turn|\d+ turns)\. /);
+      expect([purse(unit('corps:art')).fix, purse(unit('corps:art')).tail.endsWith('. Your staff leaves it alone')]).toEqual(['Stop saving', true]);
+      TC().quietBegin();
+      for (let k = 1; k <= u.save; k++) {
+        expect([enough(), stops()], `${nat}, month ${k}`).toEqual([undefined, []]);
+        TC().endMonth();
+      }
+      const now = board();
+      expect(now.money, nat).toBeGreaterThanOrEqual(u.cost);
+      expect(unit('corps:art').state, nat).toBe('ready');
+      // The month the money is there: the list says it, and a run of quiet months stops for it once.
+      expect(enough()).toMatchObject({ k: 'arsenal' });
+      expect(enough()!.tip).toBe('The treasury holds the 3,300 you were saving for an artillery corps. Open BUILD to order it: until you do, or stop saving there, your staff leaves that money alone.');
+      expect(stops()).toEqual(['The treasury holds the 3,300 you were saving for an artillery corps.']);
+      TC().quietBegin(); TC().endMonth();
+      expect(stops()).toEqual([]);
+      expect(board().money, 'left alone for as long as he waits').toBeGreaterThanOrEqual(u.cost);
+      // Ordered, there is nothing left to save for.
+      expect(act(`raise:order:1:-1:${unit('corps:art').key}`).ok).toBe(true);
+      expect([enough(), kept(game())]).toEqual([undefined, []]);
+    }
+  }, 240_000);
+
+  it('without the press his staff spends what he puts by, which is why the card says "if"', () => {
+    start('HUN', ['build', 'towns'], 100);
+    const u = unit('corps:art');
+    for (let k = 0; k < u.save; k++) TC().endMonth();
+    expect(board().money).toBeLessThan(u.cost);
+  }, 120_000);
+
+  it('holds the money against every desk that spends: the towns alone at the staff, too', () => {
+    start('HUN', ['towns'], 100);
+    const u = unit('corps:art');
+    expect(purse(u).fix).toBe('Save for it');
+    act(purse(u).act);
+    let least = board().money;
+    for (let k = 0; k < u.save; k++) { TC().endMonth(); expect(board().money).toBeGreaterThan(least); least = board().money; }
+    expect(least).toBeGreaterThanOrEqual(u.cost);
+  }, 120_000);
+
+  it('one unit at a time; a save keeps it; a second press or the switch ends it; and it is not offered where nobody else spends', () => {
+    start('HUN', ['build', 'towns']);
+    const art = unit('corps:art');
+    act(purse(art).act);
+    let g = game();
+    expect(savesFor(g)).toMatchObject({ key: art.key });
+    expect(putBy(g, 'HUN') * 100).toBeCloseTo(art.cost, 6);
+    expect(staffMay(g, 'HUN')).toBe(0);
+    expect(putBy(g, 'ROM'), 'a computer country reads nothing of it').toBe(0);
+    expect((TC().load(saveGame(g)) as { ok?: boolean } | null)?.ok).not.toBe(false);
+    expect(purse(unit('corps:art')).fix).toBe('Stop saving');
+    const other = board().units.find((u) => u.key.split('@')[0] !== 'corps:art' && purse(u)?.fix === 'Save for it');
+    if (other) {
+      act(purse(other).act);
+      expect(savesFor(game())).toMatchObject({ key: other.key });
+      expect(kept(game())).toHaveLength(2);
+      act(purse(board().units.find((u) => u.key === other.key)!).act);
+    } else act(purse(unit('corps:art')).act);
+    expect(kept(game())).toEqual([]);
+    expect(purse(unit('corps:art')).fix).toBe('Save for it');
+    // The rule taken off takes it along.
+    act(purse(unit('corps:art')).act);
+    g = game();
+    expect(kept(g)).toHaveLength(2);
+    setStaffSpends(g, false);
+    expect(kept(g)).toEqual([]);
+    // Every desk his own: what he saves is his already.
+    start('HUN', []);
+    expect(purse(unit('corps:art'))).toMatchObject({ ok: false, fix: '', act: '' });
+    expect(purse(unit('corps:art')).tail).toMatch(/of saving away$/);
+    expect(act(`raise:save:${unit('corps:art').key}`)).toMatchObject({ ok: false });
+    expect(kept(game())).toEqual([]);
+    // And with the rule off the screen is as it was.
+    start('HUN', ['build', 'towns'], 50, SHIP.filter((x) => x !== 'staffspendsrule'));
+    expect(purse(unit('corps:art')).fix).toBe('');
+  }, 240_000);
+});

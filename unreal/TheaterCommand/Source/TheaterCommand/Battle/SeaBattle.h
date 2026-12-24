@@ -4,6 +4,7 @@
 #include "Effects/BattleEffects.h"
 #include "Battle/ConvoyLooks.h" // D1 hook (convoy looks)
 #include "Battle/FleetSea.h" // (the real water, row "realsea")
+#include "Battle/SeaFoam.h" // (the ships' foam on the stage's sea, row "seafoam")
 #include "Battle/SeaUnder.h" // U1 hook (under water)
 #include "Battle/SeaWeather.h" // the clouds and the weather (step 13)
 #include "Battle/SeaFrames.h" // (the release 2 ocean, step 0: the frames by thread)
@@ -229,8 +230,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<ACameraActor> Eye;
 	/** The wakes, bow waves and torpedo tracks: the foam on the campaign map's wake ink (M_Wake: its noise breaks the
-	 * foam up), laid afresh each frame; the marks that darken (oil on the water) on M_Highlight, which also takes the
-	 * foam where the build has no M_Wake. */
+	 * foam up), or on their own (M_SeaFoam, bTornFoam), laid afresh each frame; the marks that darken (oil on the water) on
+	 * M_Highlight, which also takes the foam where the build has no M_Wake. */
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> Marks;
 	UPROPERTY()
@@ -239,6 +240,9 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> MarkInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> FoamInk;
+	/** The picture that tears the foam (FleetSwell::MakeLace), made once, under bTornFoam. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FoamLace;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PlaneInk;
 	/** Where ships went down (DrawWrecks): their rafts, boats and wreckage and their men in the water, solid and lit on
@@ -475,6 +479,20 @@ private:
 	void TickRealSea();
 	/** What the ships do to the water now, for the real water's pictures of it. */
 	void LayRealSea();
+	/** Of that, the ships' ways through it and the torpedoes' tracks (LayRealSea, LayFoam). */
+	void GatherWakes(FleetWake::Scene& Into);
+	/** -TheaterSeaFoam=1 (row "seafoam"; the owner, 23 December 2026: "lets make the water more real"), where the stage's own
+	 * sea is drawn: the wakes, bow waves and torpedo tracks as Battle/SeaFoam lays them, torn into bubbles and threads by
+	 * their own ink (M_SeaFoam, Battle/SeaFoamInk.inl), and the whitecaps near the eye torn alike (AAirStage::TearCaps). By
+	 * default, or where that ink is missing, DrawMarks' strips on M_Wake as before. */
+	bool bTornFoam = false;
+	FleetWake::Scene FoamScene;
+	SeaFoam::Sheet FoamSheet;
+	/** OpenOn: that ink and its picture; false where the build has none. */
+	bool OpenFoam();
+	/** DrawMarks: the ships' foam put into its lists, in the ink's own words (red fresh foam, green old, blue the wave's own
+	 * water; the texture place the sky in that water and the sun on the foam). */
+	void LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2D>& U, TArray<FColor>& C, TArray<int32>& T);
 	/** The fires it mirrors. */
 	void LightRealSea();
 	/** The men who have jumped, and when each reached the water (MenJumping, MenLanded). */

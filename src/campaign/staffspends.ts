@@ -98,10 +98,34 @@ const atTheDoor = (g: Game, nat: string): boolean => {
  */
 export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWar.length > 0 && atTheDoor(g, nat)) || (g.turn - (g.flags['spend:corps'] ?? -99) >= S.turn && (g.nations[nat].atWar.length > 0 || goalAsks(g, nat)));
 
-/** What the staff may spend in a month that begins with `had` in the treasury and brings `gain` more: its share of the gain, and what `had` holds over the reserve; never a coin of what it never touches. */
+// (The playtester's last look, 24 December 2026: "The staff spends next month what he puts by over its reserve, and the
+// BUILD card's SAVE 1 TURN doesn't know it": Hungary's artillery corps came after four turns where the card said two, and
+// at a share of 100% never. "A press 'save for this' that keeps the price out of the staff's hands would be the friendly
+// way.") What the player saves for on the BUILD screen: one unit at a time, 'spend:for' its price and 'spend:for:<unit>'
+// the month he began. Until it is ordered, or he thinks better of it, no desk of his staff spends the treasury below it.
+const FOR = 'spend:for', FOR_UNIT = 'spend:for:';
+/** The price the staff leaves in the treasury because the player saves for a unit of his own; 0 where he saves for none. */
+export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0);
+/** What he saves for, by the key of the BUILD screen's card, and its price as last read; null for nothing. */
+export function savesFor(g: Game): { key: string; cost: number } | null {
+  if (!g.human || !putBy(g, g.human)) return null;
+  const k = Object.keys(g.flags).find((f) => f.startsWith(FOR_UNIT));
+  return k ? { key: k.slice(FOR_UNIT.length), cost: g.flags[FOR] } : null;
+}
+/** What is left of an allowance once the price he saves for is kept out of it. */
+export const besides = (g: Game, nat: string, may: number): number => { const by = putBy(g, nat); return by ? Math.max(0, Math.min(may, g.nations[nat].pp - by)) : may; };
+/** He saves for this unit from now on, in place of any other; null to stop. */
+export function setSavesFor(g: Game, key: string | null, cost = 0): void {
+  const since = key !== null ? g.flags[FOR_UNIT + key] ?? g.turn : 0;
+  for (const k of Object.keys(g.flags)) if (k === FOR || k.startsWith(FOR_UNIT)) delete g.flags[k];
+  if (key === null || cost <= 0 || !staffSpendsOn(g)) return;
+  g.flags[FOR] = cost; g.flags[FOR_UNIT + key] = since;
+}
+
+/** What the staff may spend in a month that begins with `had` in the treasury and brings `gain` more: its share of the gain, and what `had` holds over the reserve; never a coin of what it never touches, or of what the player saves for. */
 function mayOf(g: Game, nat: string, had: number, gain: number): number {
   const share = capOf(g), over = Math.max(0, had - staffReserve(g, nat));
-  return Math.max(0, Math.min(had + gain - staffFloor(g, nat), share * gain + (staffRuns(g, nat, 'towns') ? 1 : share) * over));
+  return Math.max(0, Math.min(had + gain - Math.max(staffFloor(g, nat), putBy(g, nat)), share * gain + (staffRuns(g, nat, 'towns') ? 1 : share) * over));
 }
 
 /** What the staff may spend this month, asked before it has spent anything. */
@@ -256,8 +280,11 @@ export function spentOf(text: string): { sum: number; on: string } | null {
   return m ? { sum: Number(m[1].replace(/,/g, '')), on: m[2] ?? '' } : null;
 }
 
-/** Whether recruitment is saving for a corps just now, for its row on the staff's page; '' when it is not. */
+/** That his staff keeps its hands off what he saves for himself; '' where he saves for nothing. */
+const leavesWords = (g: Game): string => { const by = g.human ? putBy(g, g.human) : 0; return by ? ` Your staff leaves ${money(by)} alone while you save for a unit of your own.` : ''; };
+/** Whether recruitment is saving for a corps just now, for its row on the staff's page, or he is himself; '' when neither is. */
 export function savingWords(g: Game): string {
+  if (leavesWords(g)) return leavesWords(g);
   const k = g.flags['spend:near'];
   return k ? ` Your staff is saving for the next corps, about ${k === 1 ? 'a month' : `${count(k)} months`} away.` : '';
 }
@@ -267,7 +294,7 @@ export function mayWords(g: Game, nat: string): string | null {
   if (!spendsNow(g, nat)) return null;
   const pct = capPct(g), both = staffRuns(g, nat, 'towns'), keep = inHand(staffReserve(g, nat)), floor = inHand(staffFloor(g, nat));
   const mine = pct < 100 ? ` The other ${100 - pct}% is left to you for the month.` : '';
-  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what lies in the treasury from earlier months over a reserve of ${keep}${keep === floor ? ', which it never touches' : `. It never leaves less than ${floor} there`}.${mine}`;
+  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what lies in the treasury from earlier months over a reserve of ${keep}${keep === floor ? ', which it never touches' : `. It never leaves less than ${floor} there`}.${mine}${leavesWords(g)}`;
 }
 export const shareTip = (pct: number): string => `Let the staff spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;
 export const shareNote = (pct: number): string => `Your staff may spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;

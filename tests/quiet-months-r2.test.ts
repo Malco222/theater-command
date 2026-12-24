@@ -141,8 +141,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (51 since find 4 of the same playtest: bids for his goods that nobody has answered are two classes, one that stops
     // a run again after 4 months, 10 and 22, and one that only stands.)
     // (53 since find 2 of the third look: a reserve without men, once told and then standing, two classes as the bids are.)
-    expect(QUIET_ROWS.length).toBe(53);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(53);
+    // (54 since the playtester's last look: the money he saves for one unit is there, which stops a run once.)
+    expect(QUIET_ROWS.length).toBe(54);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(54);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();

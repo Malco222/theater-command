@@ -1318,6 +1318,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
+	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1422,6 +1423,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
 	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
+	S.Desk.SetLanded(S.Show.ShipStruck()); // (and the words on the screen wait for it too)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -5050,6 +5052,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	}
 	PlayEffects();
 	S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut()); // (release 2: a raid on troops' column as drawn struck, for its words; returns at once on any other raid)
+	S.Desk.Landed(S.Show.Landed()); // (row flyShipStruck: the words keep to what the bombs have been seen to do; off, returns at once)
 	S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
 	if (MetRealT < 0.0 && S.Desk.Head().Contact >= 0.0)
 	{

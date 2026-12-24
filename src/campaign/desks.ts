@@ -36,7 +36,7 @@ import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
 import { sellGoods } from './staffsells';
-import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
+import { besides, boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
 import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -60,7 +60,8 @@ export function allowance(g: Game, nat: string): number {
     // The share it was drawn at: a share changed later in the month takes hold with the next allowance.
     g.flags['dk:alwc'] = capPct(g);
   }
-  return g.flags['dk:alw'] ?? 0;
+  // (What he saves for on the BUILD screen stays in the treasury, whichever desk it is that asks: staffspends.ts.)
+  return besides(g, nat, g.flags['dk:alw'] ?? 0);
 }
 
 /**
@@ -771,7 +772,7 @@ export function commandView(g: Game): CommandView | null {
       return { id: d.id, name: d.name, tab: d.tab ?? null, staff, text: staff ? deskRuns(g, d.id) : d.hand, state: stateOf(g, nat, d.id), news };
     }),
     cap: capPct(g), caps: DEPTH.cap.steps,
-    left: g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g),
+    left: besides(g, nat, g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g)),
     spent: deskRan(g, 'build') || deskRan(g, 'towns') ? g.flags['dk:spent'] ?? 0 : 0,
     capNext: g.flags['dk:alwt'] === g.turn && g.flags['dk:alwc'] !== undefined && g.flags['dk:alwc'] !== capPct(g),
     may: mayWords(g, nat),

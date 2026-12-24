@@ -143,6 +143,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, find 6: "a run of quiet months went past 13,591 in hand".) Money that has
   // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
+  // (The playtester's last look: he saves for one unit, and his staff leaves that money alone, staffspends.ts savesFor.) The
+  // month the treasury holds its price.
+  { id: 'saved', k: '^arsenal$', t: '^YOU HAVE SAVED ENOUGH$', key: 'afford', by: 'there', why: '{tip}.' },
   { id: 'money', k: '', t: '^MONEY LIES IDLE$', key: 'afford', by: 'there', why: '{tip}.', sort: ['new'] },
   { id: 'money-old', k: '', t: '^MONEY LIES IDLE$', key: null, by: 'there', why: '' },
   // (The third look of the same playtest, find 2: Hungary's reserve stood spent for four years, no run stopped for it and

@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -253,6 +254,18 @@ namespace AirDesk
 		 * troops.
 		 */
 		void Struck(const AirMarks::Column& Shown, double Cut);
+		/**
+		 * (Release 2, 24 December 2026, the row flyShipStruck: at Midway on the Mac the top of the screen said "Ships hit: 4,
+		 * sunk: 3" thirteen seconds before the torpedoes reached the first of them) What the raid's bombs and torpedoes do is
+		 * counted by the battle as they are let go. Set, the words keep to what the picture has shown (AirShow::Show::Landed,
+		 * given each frame after Reach): the ships hit and sunk one by one, what the bombs count for with them (so who is
+		 * ahead, the news that it has turned and the staff's chance), and a line cut or a factory wrecked once half the bombs
+		 * are down. The battle's end tells all. Unset, or never given, every word is as it was.
+		 */
+		void SetLanded(bool bOn) { bLanded = bOn; }
+		void Landed(const AirShow::Show::Fallen& Shown);
+		/** Something the raid's bombs did is still to be seen (SetLanded): what they are to count for is held back. */
+		bool StillFalling() const { return bHeld; }
 		/** A dispatch the show releases (FxKind::Dispatch): kept, at most a few, oldest out. */
 		void Say(const std::string& What, const std::string& Text, int Side, int Unit);
 		/** Ages the dispatches (real seconds) and writes the words for the groups as shown now. */
@@ -352,6 +365,14 @@ namespace AirDesk
 		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
 		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
 		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
+		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
+		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
+		bool bLanded = false, bHeld = false;
+		AirFeed::Top HeadRead;
+		std::vector<AirFeed::ShipRow> ShipsRead;
+		std::set<int> HitBefore, SunkBefore;
+		double WorthShown = 0.0, ChanceBefore = 0.0;
+		int SunkTold = 0;
 		std::map<int, bool> EngagedOnce;       // air:engage shown once for each escort group (UI director, 21:19Z)
 		std::vector<AirFeed::Frame> Ahead;     // views taken, not yet reached
 		// (release 2, a raid on troops) the column as the show has drawn it struck (Struck): its vehicles and guns

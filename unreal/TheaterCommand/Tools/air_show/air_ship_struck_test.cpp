@@ -26,6 +26,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -78,6 +79,17 @@ namespace
 		int Unsteady = 0;             // frames with a dive hit still to come and the clock not held to his pace
 		std::uint64_t Sum = 1469598103934665603ull;
 		AirShow::Checks Checked;
+		// The words on the screen (AirDesk::Desk::Landed) against what has been drawn.
+		double Early = 0.0;           // real seconds with a ship said hit or sunk that has not been drawn so
+		double WorthEarly = 0.0;      // real seconds with the bombs counted for something before one ship is down, or one bomb
+		double ToldFirst = -1.0;      // real time: the first news of who is ahead that the bombs turned
+		double FirstSunk = -1.0, LastSunk = -1.0; // and the first and the last ship drawn sinking
+		double RailTold = -1.0, HalfDown = -1.0, FirstDown = -1.0; // a railway cut told; half the bombs, and the first, down
+		double CutSaid = -1.0;        // and the first frame the desk has the line cut
+		int BombsAll = 0;
+		int HitEnd = 0, SunkEnd = 0, HitTrue = 0, SunkTrue = 0;
+		bool bHeadTrue = false;       // at the end the desk has the battle's own count
+		bool bWorthFell = false;      // what the bombs count for went down again
 	};
 
 	void Mix(std::uint64_t& Sum, double V)
@@ -105,7 +117,16 @@ namespace
 		auto Land = Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : nullptr;
 		if (Land && !Land->IsEmpty()) Show.Ground = [Land](double X, double Y) { return Land->At(X, Y); };
 		AirDesk::Desk Desk;
+		Desk.SetLanded(Row == RowAs::On);
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
+		std::set<int> HitDrawn, SunkDrawn, HitWas, SunkWas;
+		for (const AirFeed::ShipRow& S : Rec.Views.front().ShipRows)
+		{
+			if (S.Hits > 0 || S.bSunk) HitWas.insert(S.Id);
+			if (S.bSunk) SunkWas.insert(S.Id);
+		}
+		std::vector<double> BombTimes;
+		double WorthWas = 0.0;
 		AirDesk::Clock Clock;
 		Clock.Speed = 1;
 		Clock.SetRealPace(true);
@@ -168,7 +189,16 @@ namespace
 			}
 			for (const AirShow::Fx& E : Show.Effects)
 			{
+				if (E.Kind == AirShow::FxKind::BombHit) BombTimes.push_back(Real);
+				if (E.Kind == AirShow::FxKind::Dispatch && E.What == "air:rail" && Out.RailTold < 0.0) Out.RailTold = Real;
 				if (E.Kind != AirShow::FxKind::ShipHit && E.Kind != AirShow::FxKind::ShipSunk) continue;
+				(E.Kind == AirShow::FxKind::ShipHit ? HitDrawn : SunkDrawn).insert(E.Key);
+				HitDrawn.insert(E.Key);
+				if (E.Kind == AirShow::FxKind::ShipSunk)
+				{
+					Out.LastSunk = Real;
+					if (Out.FirstSunk < 0.0) Out.FirstSunk = Real;
+				}
 				const bool bHit = E.Kind == AirShow::FxKind::ShipHit;
 				Out.Blows[E.Key].push_back((bHit ? "hit " : "sunk ") + E.What);
 				if (!bHit || E.What != "dive") continue;
@@ -178,9 +208,60 @@ namespace
 				if (Down[E.Key]-- <= 0) Out.Unborne++;
 			}
 			Show.Effects.clear();
+			// (as the scene has it: after the frame's effects are played, before the words are written)
+			Desk.Landed(Show.Landed());
+			const AirFeed::Top& Head = Desk.Head();
+			if (!Head.bOver)
+			{
+				std::set<int> HitSo = HitWas, SunkSo = SunkWas;
+				HitSo.insert(HitDrawn.begin(), HitDrawn.end());
+				SunkSo.insert(SunkDrawn.begin(), SunkDrawn.end());
+				if (Desk.ShipsHit() > static_cast<int>(HitSo.size()) || Desk.ShipsSunk() > static_cast<int>(SunkSo.size())) Out.Early += Dt;
+				if (Head.Worth > 0.5 && (Rec.Views.front().ShipRows.empty() ? BombTimes.empty() : SunkDrawn.empty())) Out.WorthEarly += Dt;
+			}
+			if (Head.bCut && Out.CutSaid < 0.0) Out.CutSaid = Real;
+			Out.bWorthFell = Out.bWorthFell || Head.Worth < WorthWas - 1e-9;
+			WorthWas = Head.Worth;
+			AirDesk::Words Words;
+			Desk.Write(Dt, Show.Groups(), Tag, Words);
+			for (const AirHudWords::Told& L : Words.Heard) if (Out.ToldFirst < 0.0 && L.What == "swing" && L.Text.find("The bombs have struck home") == 0) Out.ToldFirst = Real;
 		}
+		Out.BombsAll = static_cast<int>(BombTimes.size());
+		if (!BombTimes.empty())
+		{
+			Out.FirstDown = BombTimes.front();
+			Out.HalfDown = BombTimes[(BombTimes.size() - 1) / 2];
+		}
+		Out.HitEnd = Desk.ShipsHit();
+		Out.SunkEnd = Desk.ShipsSunk();
+		for (size_t K = Rec.Views.size(); K-- > 0;)
+		{
+			if (Rec.Views[K].ShipRows.empty()) continue;
+			for (const AirFeed::ShipRow& S : Rec.Views[K].ShipRows)
+			{
+				Out.HitTrue += S.Hits > 0 || S.bSunk ? 1 : 0;
+				Out.SunkTrue += S.bSunk ? 1 : 0;
+			}
+			break;
+		}
+		const AirFeed::Top& Last = Rec.Views.back().Head;
+		Out.bHeadTrue = !Desk.StillFalling() && Desk.Head().Worth == Last.Worth && Desk.Head().Ratio == Last.Ratio && Desk.Head().Chance == Last.Chance;
 		Out.Checked = Show.Checked();
 		return Out;
+	}
+
+	/** The words on the screen: never a ship said hit or sunk before she is drawn so, nor anything the bombs are to count
+	 * for; at the end, all the battle has. Was: with the row off, for what it was. */
+	void WordsWait(const Played& Now, const Played& Was)
+	{
+		Check(Now.Early == 0.0 && Now.WorthEarly == 0.0, "the words never tell of a hit before it is seen", Said("%.2f and %.2f real s", Now.Early, Now.WorthEarly) + Said("; off, %.0f real s of ships said hit or sunk too soon, %.0f of what the bombs count for", Was.Early, Was.WorthEarly));
+		Check(!Now.bWorthFell, "what the bombs count for only goes up", "");
+		Check(Now.bHeadTrue && Now.HitEnd == Now.HitTrue && Now.SunkEnd == Now.SunkTrue, "and at the end they have it all", Said("%.0f ships hit, %.0f sunk", Now.HitEnd, Now.SunkEnd));
+		// (a fleet: with the first ship seen to go down or a later one; a town: with the bombs)
+		const bool bShips = Now.LastSunk >= 0.0;
+		const double From = bShips ? Now.FirstSunk : Now.HalfDown, Till = bShips ? Now.LastSunk : Now.FirstDown + 60.0;
+		if (Was.ToldFirst >= 0.0) Check(Now.ToldFirst >= From - 1e-9 && Now.ToldFirst <= Till + 0.2, "\"the bombs have struck home\" once they have",
+			Said(bShips ? "told at %.0f s, the first ship seen to go at %.0f s, the last at %.0f s" : "told at %.0f s, the bombs down at %.0f to %.0f s", Now.ToldFirst, From, Till) + Said(bShips ? "; off, told at %.0f s, the first seen to go at %.0f s" : "; off, told at %.0f s, half down at %.0f s", Was.ToldFirst, bShips ? Was.FirstSunk : Was.HalfDown));
 	}
 
 	int Blows(const std::map<int, std::vector<std::string>>& All)
@@ -217,6 +298,8 @@ namespace
 			&& Count(Ship, "{ TEXT(\"flyShipStruck\"), EKind::LandRule") == 1, "the row on the Battle rules card, and shipped by the list", "");
 		Check(Count(Battle, "return FLandLive::RuleNow(TEXT(\"flyShipStruck\"));") == 1 && Count(Battle, "	ShipStruckRead(S.Show);") == 2 && Count(Battle, "Show.SetShipStruck(ShipStruckOn());") == 1,
 			"read once as a battle opens, a replay's and a live one's", std::to_string(Count(Battle, "	ShipStruckRead(S.Show);")));
+		Check(Count(Battle, "	S.Desk.SetLanded(S.Show.ShipStruck());") == 2 && Count(Battle, "	S.Desk.Landed(S.Show.Landed());") == 1 && Battle.find("	S.Desk.Reach(S.Show.Shown());") < Battle.find("	S.Desk.Landed(S.Show.Landed());")
+			&& Battle.find("	S.Desk.Landed(S.Show.Landed());") < Battle.find("	S.Desk.Write(Real"), "the words told each frame what has landed, before they are written", "");
 		Check(Count(Battle, "if (FBattleEffects* Kit = E.What != \"ship\" ? GroundKit() : nullptr)") == 1, "no column of water where a bomb strikes a deck: the stage draws it", "");
 	}
 }
@@ -246,6 +329,31 @@ int main(int Argc, char** Argv)
 		if (Told == 0)
 		{
 			Check(Now.Sum == Was.Sum, "no dive bomber hits a ship here: on, the same show too", "");
+			WordsWait(Now, Was);
+			// The same raid with the railway cut by it, told as the battle tells it: in the moment the bombs are let go.
+			AirFeed::Recording Cut = Rec;
+			bool bCut = false;
+			for (AirFeed::Frame& F : Cut.Views)
+			{
+				const auto Bombs = std::find_if(F.Events.begin(), F.Events.end(), [](const AirShow::Event& E) { return E.What == "air:bombs"; });
+				if (!bCut && Bombs != F.Events.end())
+				{
+					AirShow::Event Rail = *Bombs;
+					Rail.What = "air:rail";
+					Rail.Text = "The railway through the town is cut.";
+					Rail.Unit = -1;
+					Rail.bAt = false;
+					F.Events.insert(Bombs, Rail);
+					bCut = true;
+				}
+				F.Head.bCut = bCut;
+			}
+			if (bCut)
+			{
+				const Played Cuts = Play(Cut, RowAs::On), CutWas = Play(Cut, RowAs::Off);
+				Check(Cuts.RailTold >= Cuts.HalfDown - 0.5 && Cuts.RailTold < Cuts.HalfDown + 6.0 && Cuts.CutSaid >= Cuts.HalfDown - 0.5 && Cuts.CutSaid < Cuts.HalfDown + 6.0, "a railway is cut when half the bombs are down",
+					Said("half down at %.0f s, told at %.0f s, on the screen at %.0f s", Cuts.HalfDown, Cuts.RailTold, Cuts.CutSaid) + Said("; off, half down at %.0f s, told at %.0f s, on the screen at %.0f s", CutWas.HalfDown, CutWas.RailTold, CutWas.CutSaid));
+			}
 			continue;
 		}
 		++Fleets;
@@ -258,6 +366,7 @@ int main(int Argc, char** Argv)
 		Check(Now.Strikes >= Now.Hits && Now.OffDeck <= 0.0 && Now.OffDeck > -100.0, "a bomb that hits comes down on her deck", Said("%.0f, the farthest %.1f m inside her side", Now.Strikes, -Now.OffDeck));
 		Check(Now.Beside > 0 && Now.Nearest >= 7.0 && Now.Nearest < 200.0, "one that misses, in the sea clear of every hull", Said("%.0f, the nearest %.0f m off", Now.Beside, Now.Nearest));
 		Check(Now.Checked.ShipBombMove <= 45.0, "a dive bomber's aim is her bomb's: none drawn sideways as it falls", Said("%.0f m at most", Now.Checked.ShipBombMove));
+		WordsWait(Now, Was);
 		Check(Now.LastHitAir - Now.CalledAir < 130.0, "all of them within the strike", Said("%.0f air s after the battle has them hit", Now.LastHitAir - Now.CalledAir));
 		// More hits than there are bombers to carry them: six times each. And none at all to carry them: no bombs called.
 		AirFeed::Recording Many = Rec, None = Rec;
@@ -278,6 +387,7 @@ int main(int Argc, char** Argv)
 		for (AirFeed::Frame& F : None.Views)
 			F.Events.erase(std::remove_if(F.Events.begin(), F.Events.end(), [&Divers](const AirShow::Event& E) { return E.What == "air:bombs" && std::count(Divers.begin(), Divers.end(), E.Unit) > 0; }), F.Events.end());
 		const Played Six = Play(Many, RowAs::On), Bare = Play(None, RowAs::On);
+		Check(Six.Early == 0.0 && Bare.Early == 0.0 && Six.bHeadTrue && Bare.bHeadTrue, "nor there do the words tell of a hit before it is seen", "");
 		Check(Six.Hits == Sixfold && Six.LastHitAir - Six.CalledAir < 150.0, "more hits than bombers: every one shown, one after another",
 			std::to_string(Six.Hits) + " of " + std::to_string(Sixfold) + Said(", the last %.0f air s after, %.0f of them with no bomb", Six.LastHitAir - Six.CalledAir, Six.Checked.BlowsLoose));
 		Check(Bare.Hits == Told && Sorted(Bare.Blows) == Sorted(Was.Blows), "no bomber to carry them: every one shown all the same", std::to_string(Bare.Hits) + Said(", the last %.0f air s after", Bare.LastHitAir - Bare.CalledAir));
