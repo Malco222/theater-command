@@ -164,7 +164,7 @@ import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/c
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
-import { noscriptSet } from '../../../src/campaign/noscript';
+import { ANYTHING, noscriptSet } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
@@ -266,6 +266,13 @@ import { railheads } from '../../../src/campaign/rails';
 import { fuelMet, laneNotCounted } from '../../../src/campaign/resources';
 
 let g: Game | null = null;
+/**
+ * (Release 2, noscript.ts) The campaign `start` last began, what it was begun with, and, for one begun at Anything goes
+ * with the player in a seat others move before, how it stood as `start` answered. The ship list reads it (r2Ship): a
+ * campaign nobody has touched since is begun again with the level deal laid before the first country moves. A saved war
+ * read in clears it.
+ */
+let begun: { game: Game; options: Record<string, unknown>; text: string | null } | null = null;
 /** The player's nation, once it has been beaten. The war goes on with nobody at the controls. */
 let fallenNation: string | null = null;
 
@@ -2727,7 +2734,7 @@ function listNames(names: string[]): string {
 }
 
 /** Starts a campaign. With a later starting month, the computer plays history up to it and then hands over. */
-function start(options?: { human?: string | null; from?: number; view?: string; seed?: number; level?: string; secure?: boolean; depth?: string; history?: number; world?: boolean; first?: boolean }) {
+function start(options?: { human?: string | null; from?: number; view?: string; seed?: number; level?: string; secure?: boolean; depth?: string; history?: number; world?: boolean; first?: boolean; dealFirst?: boolean }) {
   wideWorld = options?.world === true;
   const human = options?.human === undefined ? 'GER' : options.human;
   const from = options?.from ?? 1;
@@ -2767,6 +2774,9 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
   if (options?.view === 'grand' && TEAMS_RELEASE) setTeams(g, true);
   // (Version 70) The history dial, for a campaign that starts at a stop other than the third: a watched war included.
   if (options?.view === 'grand' && options?.history && options.history !== 3) { try { dialCalls.order?.(g, options.history, true); } catch { /* no dial in these rules */ } }
+  // (Release 2, noscript.ts) Begun again by the ship list at Anything goes (r2Ship, below): the level deal is laid here,
+  // on a first day nobody has moved in, and the switch is marked as taken so that the list does not ask twice.
+  if (options?.view === 'grand' && options?.dealFirst) { setNoscript(g, true); (g.flags as Record<string, number>)['r2:noscriptrule'] = 1; }
   // The month the player took his seat, kept with the game (the chimneys of an idle country stand cold only from his second month).
   if (human) (g.flags as Record<string, number>).began = g.turn;
   // (Release 2, the spies thread of 24 November 2026: Brian played and saw no spies.) With the switch 'sw:net' the
@@ -2795,7 +2805,10 @@ function start(options?: { human?: string | null; from?: number; view?: string; 
     if (b) b.eta = g.turn + 1;
   }
   try { openMonthBook(g); } catch { monthBook = null; }
-  return view();
+  const picture = view();
+  // (Release 2, noscript.ts) Kept for the ship list, which follows at once: see `begun`.
+  begun = { game: g, options: { ...(options ?? {}) }, text: human && options?.view === 'grand' && !options?.dealFirst && g.turn === 1 && g.phase > 0 && g.flags.hist === ANYTHING ? saveGame(g) : null };
+  return picture;
 }
 
 /** The whole campaign as text, to be kept and picked up again later. */
@@ -2900,6 +2913,7 @@ function load(text: string) {
   const loaded = crossesToWhole(text) ? null : loadGame(text);
   if (!loaded) return null;
   g = loaded;
+  begun = null; // (release 2, noscript.ts: a war read in is not one the ship list may begin again or deal)
   airCampaignsOnLoad(g);
   startGunsLoaded(g);
   lessonsBegin(false);
@@ -12961,13 +12975,14 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   neutralportsrule: (s) => setNeutral(s, true),
   postroomrule: (s) => setPostroom(s, true),
   // (Release 2, cratedair.ts and secondwave.ts: More air groups by sea, and Follow the first wave ashore, 24 December
-  // 2026. Built switched off: their ship list rows ship OFF until Brian has chosen.)
+  // 2026. Their ship list rows ship ON since the owner's pick "Add both rules" of that day.)
   cratedairrule: (s) => setCrated(s, true),
   secondwaverule: (s) => setWave(s, true),
   armclockrule: (s) => setArmclock(s, true),
   // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of
   // that day. A new campaign started at Anything goes is dealt its strengths and wars here, before the first view.)
-  noscriptrule: (s) => setNoscript(s, true),
+  // A saved war read in again is never dealt anew: only the calendar goes there.
+  noscriptrule: (s) => setNoscript(s, true, s === begun?.game),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),
@@ -13018,9 +13033,19 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   fromwaitrule: (s) => setFromWait(s, true) && fromWaitOn(s),
 };
 function r2Ship(ids: string[]) {
-  const s = game();
+  let s = game();
   if (s.flags.open !== 1) return null;
   let took = 0;
+  // (Release 2, noscript.ts) A campaign just begun at Anything goes with the player in a later seat: the countries that
+  // move before him have played their September by history's book as `start` answered, so the level deal would be laid
+  // over a month of history's war (found by sitting in Sweden's seat, 24 December 2026: "The siege of Warsaw is raised
+  // after a month", in a war Poland was never in). Untouched since, the campaign is begun again with the deal laid before
+  // the first of them moves. One the player has given an order in is left as it stands, and only its calendar goes.
+  if (begun && s === begun.game && begun.text !== null && Array.isArray(ids) && ids.includes('noscriptrule') && s.flags['r2:noscriptrule'] !== 1 && !noscriptSet(s) && saveGame(s) === begun.text) {
+    start({ ...begun.options, dealFirst: true });
+    s = game();
+    took++;
+  }
   for (const id of Array.isArray(ids) ? ids : []) {
     const turnOn = R2_SHIP[id];
     const mark = 'r2:' + id;

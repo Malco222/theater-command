@@ -118,6 +118,7 @@ import { airWarMonth } from './aircampaigns';
 import { cancelFerry, ferryMonth, ferryOn, ferryRoutes, orderFerry, type FerryRoute } from './ferry';
 import { bargainsFirstDay, bargainsMonth, placeBid, chooseBuyer } from './bargains';
 import { legionsMonth, recallLegion, sendLegion } from './legions';
+import { noScript } from './noscript';
 
 export const current = (g: Game): string => g.order[g.phase];
 
@@ -318,6 +319,9 @@ function entrench(g: Game, nat: string): void {
 export function eveAttacker(g: Game): string | null {
   const me = g.human;
   if (!me || g.turn !== 1) return null;
+  // (Release 2, noscript.ts) At Anything goes with its switch on there is no plan of history's. The war that opens against
+  // the player there is one the first day dealt him, and the enemy who moves before he does is the one he places against.
+  if (noScript(g)) return g.order.slice(0, g.order.indexOf(me)).find((n) => atWar(g, n, me)) ?? null;
   return g.order.slice(0, g.order.indexOf(me)).find((n) => {
     const ph = phaseFor(g, n);
     return ph?.posture === 'attack' && (!!ph.declare?.includes(me) || (atWar(g, n, me) && !!ph.enemies?.includes(me)));
@@ -345,7 +349,8 @@ export interface EvePlan { title: string; advice: string[]; place: [string, numb
 
 /** What the staff advises on the eve of war, if the player's nation has such advice and the eve is not over. */
 export function evePlan(g: Game): EvePlan | null {
-  if (!onEve(g) || !g.human) return null;
+  // (the staff's advice is for history's opening: at Anything goes the enemy is whoever the first day dealt, so it has none)
+  if (!onEve(g) || !g.human || noScript(g)) return null;
   return (EVE as unknown as Record<string, EvePlan | undefined>)[g.human] ?? null;
 }
 

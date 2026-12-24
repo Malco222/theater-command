@@ -32,7 +32,7 @@ import { winterMonth } from '../src/campaign/winter';
 import { peaceFooting } from '../src/campaign/world';
 import type { Game, ShipClass } from '../src/campaign/types';
 
-const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { noscript: boolean }; act(a: string): { ok: boolean; note: string } } }).TC;
+const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { noscript: boolean }; act(a: string): { ok: boolean; note: string }; start(o: Record<string, unknown>): unknown; r2Ship(ids: string[]): unknown } }).TC;
 
 const begin = (seed: number, stop = 5, on = true, human: string | null = null): Game => { const g = startOpen(createGame(seed, human)); if (stop !== 3) g.flags.hist = stop; if (on) setNoscript(g, true); return g; };
 const wars = (g: Game): string[] => Object.values(g.nations).flatMap((n) => n.atWar.filter((e) => n.id < e).map((e) => `${n.id}-${e}`)).sort();
@@ -74,6 +74,100 @@ describe('the switch', () => {
     expect(noScript(g)).toBe(true);
     expect(g.corps.length).toBe(armies);
     expect(wars(g)).toEqual(fought);
+  }, 600000);
+});
+
+describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () => {
+  // (Found by sitting in Sweden's seat, 24 December 2026: the countries that move before the player had played their
+  // September by history's book before the ship list switched the rule on, so the deal was laid over a month of history's
+  // war, and October's news told of a siege of Warsaw raised in a war Poland was never in.)
+  const seat = { human: 'SWE', view: 'grand', seed: 21, world: true, history: 5 };
+  const taken = (g: Game): string[] => g.regions.filter((r) => r.owner && r.ctrl !== r.owner).map((r) => r.name);
+  const sieges = (g: Game): string[] => Object.keys(g.flags).filter((k) => /^siege:/.test(k));
+
+  it('is dealt before anybody has moved: the ship list begins an untouched campaign again', () => {
+    TC.start(seat);
+    const first = loadGame(TC.save().text)!;
+    // (as `start` answers, Germany and the Soviet Union have been in Poland for a month)
+    expect(first.phase).toBeGreaterThan(0);
+    expect(taken(first)).toContain('Lodz');
+    expect(TC.r2Ship(['noscriptrule'])).not.toBeNull();
+    const g = loadGame(TC.save().text)!;
+    expect(noScript(g)).toBe(true);
+    expect(g.human).toBe('SWE');
+    expect(g.flags['ns:dealt']).toBe(1);
+    expect(g.flags['r2:noscriptrule']).toBe(1);
+    expect(taken(g).filter((n) => ['Lodz', 'Poznan', 'Krakow', 'Lwow', 'Brest'].includes(n))).toEqual([]);
+    expect(sieges(g)).toEqual([]);
+    expect(allied(g, 'GER', 'POL') || !g.nations.GER.atWar.includes('POL')).toBe(true);
+    // (the wars are the seed's own, the same that a watched campaign of this seed opens with)
+    const watched = begin(21);
+    for (const w of wars(watched)) expect(wars(g)).toContain(w);
+    // (nobody carries a loss from a September that never was: every corps of Germany's and Poland's is whole)
+    for (const c of g.corps.filter((x) => !x.dead && (x.nat === 'GER' || x.nat === 'POL'))) expect(c.str, c.name).toBeCloseTo(c.full ?? 1, 5);
+    // (the player's goals are this campaign's own, and asked for a second time the list changes nothing)
+    expect(goalOf(g, 'SWE', 'short')?.title).toBe(SANDBOX.goals.short.title);
+    expect(g.byName[goalOf(g, 'SWE', 'short')!.own![0]].owner).not.toBe('SWE');
+    const text = TC.save().text;
+    expect(TC.r2Ship(['noscriptrule'])).toBeNull();
+    expect(TC.save().text).toBe(text);
+  }, 600000);
+
+  it('leaves a campaign the player has given an order in as it stands, and one read in again is never dealt', () => {
+    TC.start(seat);
+    // (an order that changes the war: the names on the flags, switched the other way from how the campaign opened)
+    const was = TC.save().text;
+    expect(TC.act(/"nicknames":1/.test(was) ? 'nicknames:off' : 'nicknames:on').ok).toBe(true);
+    expect(TC.save().text).not.toBe(was);
+    TC.r2Ship(['noscriptrule']);
+    let g = loadGame(TC.save().text)!;
+    expect(noscriptSet(g)).toBe(true);
+    expect(g.flags['ns:dealt']).toBeUndefined();
+    expect(taken(g)).toContain('Lodz');
+    // (a saved war of September 1939, read in by a build whose list has gained the rule: its calendar goes, its armies stay)
+    const old = begin(21, 5, false, 'GER');
+    const corps = old.corps.length;
+    TC.load(saveGame(old));
+    TC.r2Ship(['noscriptrule']);
+    g = loadGame(TC.save().text)!;
+    expect(noscriptSet(g)).toBe(true);
+    expect(g.flags['ns:dealt']).toBeUndefined();
+    expect(g.corps.length).toBe(corps);
+  }, 600000);
+
+  it('places his army first when the first day deals him a war with a country that moves before him', () => {
+    // (seed 21 deals Italy a war with Switzerland, and Italy moves second of all; Poland has no war there, and no eve of one)
+    const view = (): { eve: boolean; evePlan: boolean } => TC.view() as unknown as { eve: boolean; evePlan: boolean };
+    TC.start({ ...seat, human: 'SUI' });
+    TC.r2Ship(['noscriptrule']);
+    let g = loadGame(TC.save().text)!;
+    expect(g.nations.SUI.atWar).toEqual(['ITA']);
+    expect(g.flags.eve).toBe(1);
+    expect(g.phase).toBe(g.order.indexOf('SUI'));
+    expect(view()).toMatchObject({ eve: true, evePlan: false });
+    expect(taken(g)).toEqual([]);
+    expect(g.reports.length).toBe(0);
+    // (he ends the eve: Italy and the others before him move, and his September opens)
+    (TC as unknown as { endMonth(): unknown }).endMonth();
+    g = loadGame(TC.save().text)!;
+    expect(g.turn).toBe(1);
+    expect(g.flags.eve).toBe(0);
+    expect(g.phase).toBe(g.order.indexOf('SUI'));
+    expect(view().eve).toBe(false);
+    TC.start({ ...seat, human: 'POL' });
+    TC.r2Ship(['noscriptrule']);
+    g = loadGame(TC.save().text)!;
+    expect(g.nations.POL.atWar).toEqual([]);
+    expect(g.flags.eve).toBeUndefined();
+    expect(view()).toMatchObject({ eve: false, evePlan: false });
+  }, 600000);
+
+  it('deals nothing on a first day somebody has moved in', () => {
+    const g = begin(21, 5, false);
+    g.phase = 3;
+    setNoscript(g, true);
+    expect(noScript(g)).toBe(true);
+    expect(g.flags['ns:dealt']).toBeUndefined();
   }, 600000);
 });
 

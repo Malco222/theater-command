@@ -26,9 +26,12 @@ import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScr
 
 const DEALT = 'ns:dealt';
 
-/** Switches the rule on or off in a campaign under way. Switched on in the first month at Anything goes, it deals the level strengths. */
-export function setNoscript(g: Game, on: boolean): boolean {
-  if (on) { g.flags.noscript = 1; dealLevel(g); } else delete g.flags.noscript;
+/**
+ * Switches the rule on or off in a campaign under way. Switched on at Anything goes on a first day nobody has moved in,
+ * it deals the level strengths; `deal` false leaves them as they stand (a saved war read in again is never dealt anew).
+ */
+export function setNoscript(g: Game, on: boolean, deal = true): boolean {
+  if (on) { g.flags.noscript = 1; if (deal) dealLevel(g); } else delete g.flags.noscript;
   return noscriptSet(g);
 }
 /** What the switch says when it is turned. */
@@ -261,9 +264,15 @@ function dealWars(g: Game): void {
   }
 }
 
-/** Deals every living country the strengths a level campaign opens with. Once, in the first month of a campaign at Anything goes. */
+/**
+ * Deals every living country the strengths a level campaign opens with. Once, on the first day of a campaign at Anything
+ * goes, and only while nobody has moved: a country that has played its September has fought it by history's book
+ * (Germany in Poland, a siege round Warsaw), and a deal laid over that month would leave its losses, its sieges and its
+ * news standing in a world where that war never was. With the player in a later seat the bridge therefore begins the
+ * campaign again and deals before the first country moves (campaign-bridge.ts, r2Ship).
+ */
 export function dealLevel(g: Game): boolean {
-  if (!noScript(g) || g.turn !== 1 || g.flags[DEALT] !== undefined) return false;
+  if (!noScript(g) || g.turn !== 1 || g.phase !== 0 || g.flags[DEALT] !== undefined) return false;
   g.flags[DEALT] = 1;
   clearSides(g);
   for (const nat of Object.keys(g.nations).sort()) {
