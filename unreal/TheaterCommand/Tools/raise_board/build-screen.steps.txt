@@ -117,3 +117,18 @@ press	Artillery
 # 042: pressed: the same line ends "Your staff leaves it alone", the button reads Stop saving, "your staff spends as before", and
 # the note says the staff leaves the treasury alone until he has 3,300
 press	Save for it
+
+# ---- Romania, October 1939: the money for tanks is there, the research is not begun (added 24 December 2026, evening) ------
+# 043: a saved war beside this file (rom-1939-10-savings-wait.save.json): the map, the tag CHIEF OF STAFF: 4 TIPS on the date strip
+# (should it count otherwise, 044 and 045 read MISSING: say so, and 046 opens the screen all the same)
+load	rom-1939-10-savings-wait.save.json
+# 044: the list unfolded. Its first row, whole: YOUR SAVINGS WAIT FOR RESEARCH
+press	CHIEF OF STAFF: 4 TIPS
+# 045: pressed: the BUILD screen, 3,901 in the treasury
+press	YOUR SAVINGS WAIT FOR RESEARCH
+# 046 and 047: the screen once more, and the tanks' panel: a red cross at "Tank arm research", "3 turns"; a green tick at "3,300 in the treasury", "you have 3,901, and
+# your staff leaves it alone" with the small brass button Stop saving under it; at the foot "5 TURNS AWAY" and Research Tank arm, large
+open-page	builddoor
+press	Tanks
+# 048: begun: the research reads "under way, ready in 3 turns", and the large button is gone from the foot
+press	Research Tank arm
