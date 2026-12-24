@@ -20286,7 +20286,21 @@ namespace
 			HomeLaidFilter = Filter;
 
 			// The card's head: the board's doors to its neighbours, beside CLOSE.
-			if (HomeHead.IsValid())
+			// ---- (release 2, Quick building) Over the board its three sides: UNITS (every unit there is, what each needs and the
+			// factory cities), CITIES (this board's towns) and ON ORDER. The board's other doors stand on CITIES alone.
+			const bool bUnits = Board.Raising.bValid;
+			const int32 UnitsSide = bUnits ? Controller->GetRaiseDesk().Tab : 1;
+			if (bUnits)
+			{
+				RaiseTabs(Board);
+				if (UnitsSide != 1)
+				{
+					LayOutRaise(Page);
+					return;
+				}
+			}
+			// ---- (end release 2)
+			if (HomeHead.IsValid() && !bUnits)
 			{
 				auto Head = [](const FString& Label, bool bOn, const FString& Tip, TFunction<void()> Do) -> TSharedRef<SWidget>
 				{
@@ -20508,7 +20522,7 @@ namespace
 			// everywhere, how this country gets them, a line each, as the arsenal's head says it. They scroll with the list.
 			bool bOrderAimed = false;
 			const bool bBuilders = bCardWhy && Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers;
-			if (bCardWhy)
+			if (bCardWhy && !bUnits) // (release 2, Quick building: the units have a side of their own)
 			{
 				for (int32 Family = 0; Family < 2; ++Family)
 				{
@@ -20526,6 +20540,10 @@ namespace
 			static const TCHAR* const Groups[][2] = { { TEXT("army"), TEXT("THE ARMY") }, { TEXT("air"), TEXT("THE AIR FORCE") }, { TEXT("navy"), TEXT("THE NAVY") } };
 			for (const auto& Group : Groups)
 			{
+				if (bUnits)
+				{
+					break; // (release 2, Quick building)
+				}
 				bool bHeaded = false;
 				for (int32 Pass = 0; Pass < 2; ++Pass)
 				{
@@ -20638,6 +20656,53 @@ namespace
 				Orders->AddSlot().AutoHeight()[HomeWords(TEXT("Nothing is being raised."), Faint)];
 			}
 
+			// ---- (release 2, Quick building) On the CITIES side the units have gone to their own side: here stand the way to them,
+			// the board's other doors, and what is on order.
+			if (bUnits)
+			{
+				auto Door = [&Look](const FString& Label, const FString& Words, bool bOn, TFunction<void()> Do) -> TSharedRef<SWidget>
+				{
+					return SNew(SButton).ButtonStyle(&Look.Quiet).ContentPadding(FMargin(14.0f, 8.0f)).IsFocusable(false).IsEnabled(bOn)
+						.OnClicked_Lambda([Do]() { Do(); return FReply::Handled(); })
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Label)).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(bOn ? BrightBrass : Faint)]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[SNew(STextBlock).Text(FText::FromString(Words)).Font(Serif(TEXT("Italic"), 10.5f)).ColorAndOpacity(Muted).AutoWrapText(true)]
+						];
+				};
+				TSharedRef<SVerticalBox> Doors = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("Also for your cities"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)
+					[
+						Door(TEXT("FACTORIES, SHIPYARDS AND FORTS"), TEXT("The works a province can take, with anti-aircraft guns and airfields."), true, [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+					];
+				for (const FPageButton& Button : Page.Top)
+				{
+					Doors->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)[Door(Button.Label, Button.Tip, Button.bOk, Go(Button.Act))];
+				}
+				Doors->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 7.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("On order"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+				];
+				Doors->AddSlot().FillHeight(1.0f)
+				[
+					SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Orders]
+				];
+				Whole->AddSlot().FillHeight(1.0f).Padding(0.0f, 14.0f, 0.0f, 0.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[Left]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(12.0f, 0.0f, 0.0f, 0.0f)[SNew(SBox).WidthOverride(400.0f)[Doors]]
+				];
+				HomeBody->SetContent(Whole);
+				HomeTownsScroll->SetScrollOffset(TownsAt);
+				HomeOrdersScroll->SetScrollOffset(OrdersAt);
+				return;
+			}
+			// ---- (end release 2)
 			TSharedRef<SWidget> Right = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
 				[
@@ -20689,6 +20754,10 @@ namespace
 			HomeRaiseScroll->SetScrollOffset(RaiseAt);
 			HomeOrdersScroll->SetScrollOffset(OrdersAt);
 		}
+
+		// ---- (release 2, Quick building; Brian, 24 December 2026) The BUILD screen's UNITS and ON ORDER sides, a file of their own.
+#include "Campaign/CampaignRaiseBoard.inl"
+		// ---- (end release 2)
 
 		void LayOutPage(const FOfficePage& Page)
 		{
@@ -27047,6 +27116,10 @@ namespace
 		TSharedPtr<SBox> HomeBody;
 		TSharedPtr<SHorizontalBox> HomeHead;
 		TSharedPtr<SScrollBox> HomeTownsScroll, HomeRaiseScroll, HomeOrdersScroll;
+		// (Release 2, Quick building) The BUILD screen's lists, and for which opening of the board and which unit they were last laid out.
+		TSharedPtr<SScrollBox> RaiseUnitScroll, RaiseDetailScroll, RaiseCityScroll;
+		FString RaiseLaidUnit;
+		int32 RaiseLaidOpening = INDEX_NONE;
 		int32 HomeLaidOpening = -1, HomeLaidFilter = -1;
 		TSharedPtr<SVerticalBox> GeneralsList;
 		TSharedPtr<SVerticalBox> GeneralsVacant;

@@ -5537,6 +5537,7 @@ namespace
 					(*Entry)->TryGetStringField(TEXT("where"), Order.Where);
 					(*Entry)->TryGetStringField(TEXT("due"), Order.Due);
 					(*Entry)->TryGetStringField(TEXT("act"), Order.Act);
+					(*Entry)->TryGetStringField(TEXT("unit"), Order.Unit); // (release 2, Quick building)
 					(*Entry)->TryGetNumberField(TEXT("months"), Order.Months);
 					(*Entry)->TryGetNumberField(TEXT("cost"), Order.Cost);
 					(*Entry)->TryGetBoolField(TEXT("cancel"), Order.bCancel);

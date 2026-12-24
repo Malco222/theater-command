@@ -996,6 +996,7 @@ struct FHomeOrder
 {
 	int32 Id = INDEX_NONE, Region = INDEX_NONE;
 	FString What, Name, Where, Due, Act;
+	FString Unit; // (release 2, Quick building) which unit it is, for its picture; empty for a works and with the switch off
 	int32 Months = 0, Cost = 0;
 	bool bCancel = false;
 	float Share = 0.0f; // how far along it is, 0 to 1
