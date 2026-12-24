@@ -6664,6 +6664,17 @@ void ACampaignPlayerController::PutFactorySign(FTownPlate& Plate, const FString&
 }
 // ---- (end release 2)
 
+bool ACampaignPlayerController::HasHarbour(int32 RegionId) const
+{
+	if (Map.IsValid() && Map->GetData().Regions.IsValidIndex(RegionId) && Map->GetData().Regions[RegionId].bPort)
+	{
+		return true;
+	}
+	const FCampaignSession* Session = GetSession();
+	const TArray<FIntVector4>* Works = Session ? &Session->GetView().RegionWorks : nullptr;
+	return Works && Works->IsValidIndex(RegionId) && (*Works)[RegionId].Y > 0; // (the shipyard's level)
+}
+
 FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 {
 	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
@@ -6707,7 +6718,7 @@ FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 	{
 		Parts.Add(TEXT("oil"));
 	}
-	if (Region.bPort)
+	if (HasHarbour(RegionId))
 	{
 		Parts.Add(TEXT("harbour"));
 	}
@@ -11602,7 +11613,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			else if (Region.VictoryPoints > 0) { Worth.Add(FString::Printf(TEXT("worth %d"), Region.VictoryPoints)); }
 			if (Region.Factories > 0) { Worth.Add(FString::Printf(TEXT("%d %s"), Region.Factories, Region.Factories == 1 ? TEXT("factory") : TEXT("factories"))); }
 			if (Region.bOil) { Worth.Add(TEXT("oil")); }
-			if (Region.bPort) { Worth.Add(TEXT("harbour")); }
+			if (HasHarbour(TipRegion)) { Worth.Add(TEXT("harbour")); }
 			// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
 			// (the line under the head says the town's standing, and from what: the same figures as its tag)
 			const FString StandingSaid = TownStandingLine(TipRegion);
@@ -20620,7 +20631,7 @@ void ACampaignPlayerController::RefreshRegionPanel(int32 RegionId)
 	{
 		Lines.Add(FString::Printf(TEXT("Worth %d"), Region.VictoryPoints));
 	}
-	if (Region.bPort) Lines.Add(TEXT("Port"));
+	if (HasHarbour(RegionId)) Lines.Add(TEXT("Port"));
 	if (Region.FortLevel > 0) Lines.Add(FString::Printf(TEXT("Fortified, level %d"), Region.FortLevel));
 	if (Region.bOil) Lines.Add(TEXT("Oilfields"));
 	if (Region.bOre) Lines.Add(TEXT("Iron ore"));

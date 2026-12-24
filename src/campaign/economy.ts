@@ -121,7 +121,17 @@ export const needsOf = (g: Game, kind: string): number => (budgeted(g) ? quickNe
  * needs. (Release 2, lines.ts, behind its switch: what a factory makes also in a captured town that has settled.)
  */
 export const canRaiseKind = (g: Game, nat: string, r: Region | undefined, kind: string, need = needsOf(g, kind)): boolean =>
-  !!r && (canRaise(g, nat, r) || (need > 0 && captured(g, nat, r))) && r.fac >= need && !barredKind(g, kind as Kind, r);
+  !!r && (canRaise(g, nat, r) || (need > 0 && captured(g, nat, r))) && r.fac >= need && (!barredKind(g, kind as Kind, r) || hillWorks(g, nat, kind));
+
+/**
+ * (Release 2, quickbuild.ts, behind its switch; the playtest of 24 December 2026: "Nepal, Tibet and Yemen can never build
+ * tanks, and the card says next turn".) A country whose every city stands on ground too steep for tanks builds them there
+ * all the same, as it is handed those it buys abroad: they roll out of the works and go down to the plains, and cannot
+ * come back up. The player's own country alone, as the tanks from abroad are: a computer staff's money is better spent on
+ * men who can fight where they stand.
+ */
+export const hillWorks = (g: Game, nat: string, kind: string): boolean =>
+  quick(g) && nat === g.human && !g.regions.some((r) => (r.terrain === 'urban' || r.cap || r.fac > 0 || r.vp >= 2) && !r.overseas && isHome(g, nat, r) && !barredKind(g, kind as Kind, r));
 
 /** Where a new corps of this kind would form: the region asked for if it will do, else the capital, else the home province with the most industry. -1 if nowhere. */
 export function raiseSite(g: Game, nat: string, kind: string, want = -1, need = needsOf(g, kind)): number {

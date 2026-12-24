@@ -79,8 +79,30 @@ press	Machine guns
 # ---- The United States, September 1939 ------------------------------------------------------------------------------
 # 026 to 029: the American screen: khaki crews, Detroit among the factory cities, the bomber's and the carrier's cards.
 # America is poor in peace (1,033 in the treasury), so most cards read SAVE 2 TURNS and only destroyers and submarines
-# can be ordered at once: that is right
+# can be ordered at once: that is right. The line at the top, whole, says why: "At peace only 10 in 100 of your factories work
+# for war, so money is short. More join as the war comes nearer, and all of them once you are in it."
 start	USA 1939-09 seed 1
 key	space
 open-page	builddoor
 press	Aircraft carrier
+
+# ---- Sweden, September 1939: a coast and no harbour (added after the playtest of 65 countries, 24 December 2026) ------------
+# 030 to 032: the Swedish screen. The ships' cards are grey with a lock; none says a ship is on its way
+start	SWE 1939-09 seed 1
+key	space
+open-page	builddoor
+# 033: the destroyers' panel: a red cross at "a shipyard", "you have no harbour yet"; at the foot "5 TURNS AWAY" and the
+# large brass button Build a harbour at Stockholm, 2,000 and 3 turns, whole
+press	Destroyers
+# 034: ordered: the need reads "going up in Stockholm, ready in 3 turns", and the money has fallen by 2,000
+press	Build a harbour at Stockholm
+
+# ---- China, September 1939: soldiers paid for in rifles ------------------------------------------------------------------
+# 035 to 037: the Chinese screen. The infantry's, the machine guns' and the mortars' prices are rifles: the figure 21,300
+# beside a small rifle in place of the coin, clear of the turns at the right
+start	CHN 1939-09 seed 1
+key	space
+open-page	builddoor
+# 038: the infantry's panel: "1 division", a red cross at 21,300 rifles with the little rifle as its sign, "8,300 in store, 8,300 more
+# come in each turn", and 3 TURNS AWAY
+press	Infantry

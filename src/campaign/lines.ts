@@ -111,6 +111,13 @@ export function nextFree(g: Game, nat: string, slot: Slot, will: (r: Region) => 
   return soon === Infinity ? 0 : Math.max(1, soon);
 }
 
+/** The place whose line of this sort is free soonest, where every one is taken: where the next order will go. -1 where none is at work. */
+export function nextSite(g: Game, nat: string, slot: Slot, will: (r: Region) => boolean): number {
+  let best = -1, soon = Infinity;
+  for (const b of g.nations[nat].queue as Build[]) if (b.line !== undefined && b.waits === undefined && slotOf(g, b) === slot && b.eta < soon && g.regions[b.line] && will(g.regions[b.line])) { soon = b.eta; best = b.line; }
+  return best;
+}
+
 const turns = (n: number): string => (n === 1 ? 'next turn' : `in ${n} turns`);
 /** Why nothing more can be started though the country has the place for it: every line of that sort is at work. Null where that is not the reason. */
 export function busyWords(g: Game, nat: string, slot: Slot, will: (r: Region) => boolean): string | null {

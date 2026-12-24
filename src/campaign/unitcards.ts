@@ -37,6 +37,7 @@ import { COMMAND, generalOf } from './commanders';
 import { techMul } from './research';
 import { lentDiv } from './ground';
 import { whyNoPlace } from './billets';
+import { noRifles } from './rifles';
 
 export const CADRE = (data as unknown as { cadre: { minXp: number; minStr: number; str: number; xp: number; share: number; every: number } }).cadre;
 export const RUSH = (data as unknown as { rush: { price: number; xp: number; most: number } }).rush;
@@ -529,7 +530,8 @@ export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region
   const cost = handDownPrice(g, nat, kind, region, t.cost);
   if (g.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(cost)}; the treasury has ${money(g.nations[nat].pp)}.`;
   if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} division${divs === 1 ? '' : 's'}.`;
-  return null;
+  // (China arms its new corps from a store of rifles: rifles.ts. The order was refused for want of them without a word.)
+  return noRifles(g, nat, divs, kind);
 }
 
 /** Orders a corps of this arm at the size the player picked (economy.ts orderCorps, with its own price and months). */
