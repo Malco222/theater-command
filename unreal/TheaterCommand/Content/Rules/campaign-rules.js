@@ -146110,12 +146110,15 @@
       } catch {
       }
     }
-    if (human && options?.view === "grand" && options?.depth) {
-      try {
-        orderDepth(g, options.depth);
-      } catch {
+    const depthNow2 = () => {
+      if (g && human && options?.view === "grand" && options?.depth) {
+        try {
+          orderDepth(g, options.depth);
+        } catch {
+        }
       }
-    }
+    };
+    if (!options?.dealFirst) depthNow2();
     if (options?.view === "grand" && TEAMS_RELEASE) setTeams(g, true);
     if (options?.view === "grand" && options?.history && options.history !== 3) {
       try {
@@ -146126,6 +146129,7 @@
     if (options?.view === "grand" && options?.dealFirst) {
       setNoscript(g, true);
       g.flags["r2:noscriptrule"] = 1;
+      depthNow2();
     }
     if (human) g.flags.began = g.turn;
     if (human && (options?.view === "grand" || options?.view === "open")) layNetwork(g, human);
@@ -146150,7 +146154,7 @@
       monthBook = null;
     }
     const picture = view2();
-    begun2 = { game: g, options: { ...options ?? {} }, text: human && options?.view === "grand" && !options?.dealFirst && g.turn === 1 && g.phase > 0 && g.flags.hist === ANYTHING ? saveGame(g) : null };
+    begun2 = { game: g, options: { ...options ?? {} }, text: human && options?.view === "grand" && !options?.dealFirst && g.turn === 1 && g.flags.hist === ANYTHING ? saveGame(g) : null };
     return picture;
   }
   function save() {
