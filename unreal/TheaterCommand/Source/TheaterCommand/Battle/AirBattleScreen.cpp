@@ -1018,7 +1018,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			}
 			if (Folded > 0)
 			{
-				Wd = FMath::Max(Wd, WideOf(FString::Printf(bClear ? TEXT("+%d more") : TEXT("+%d more groups"), Folded), MoreFace) + 12.0);
+				Wd = FMath::Max(Wd, WideOf(FString::Printf(TEXT("+%d %s"), Folded, bClear ? TEXT("more") : TEXT("more groups")), MoreFace) + 12.0);
 			}
 			const double High = Shown * TagH + (Shown - 1) * TagGap + (Folded > 0 ? TagGap + MoreH : 0.0);
 			FTagRect Box{ Head.At.X - Wd * 0.5, Head.At.Y - High, Head.At.X + Wd * 0.5, Head.At.Y };
@@ -1172,7 +1172,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			if (Block.Members.Num() > Shown)
 			{
 				Fill(Block.Box.L, Top, Wd, MoreH, FLinearColor(0.02f, 0.015f, 0.01f, 0.55f), 4);
-				Write(FString::Printf(bClear ? TEXT("+%d more") : TEXT("+%d more groups"), Block.Members.Num() - Shown), Block.Box.L + 6.0, Top + 1.0, MoreFace, Muted, 5);
+				Write(FString::Printf(TEXT("+%d %s"), Block.Members.Num() - Shown, bClear ? TEXT("more") : TEXT("more groups")), Block.Box.L + 6.0, Top + 1.0, MoreFace, Muted, 5);
 				Publish(Head.Tag->Id, Block.Box.L, Top, Block.Box.R, Top + MoreH);
 			}
 		}
