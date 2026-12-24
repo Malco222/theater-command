@@ -192,6 +192,8 @@ import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarc
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
+import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
+import { storesPage } from './stores-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -651,6 +653,13 @@ const pictureIdle = (s: Game, nat: string): number => inPicture(s, `idle:${nat}`
 const pictureOffers = (s: Game): ReturnType<typeof arsenalOffers> => inPicture(s, 'offers', () => arsenalOffers(s, -1));
 const pictureDamaged = (s: Game): RepairLike[] => inPicture(s, 'damaged', () => damagedOfMine(s));
 const pictureGunsAlone = (s: Game): ReturnType<typeof gunsAloneOf> => inPicture(s, 'alone', () => gunsAloneOf(s));
+/** His books of oil and supplies: the two gauges, the chief's list and the alerts of one picture read them once. */
+const pictureStores = (s: Game): ReturnType<typeof depots> => inPicture(s, 'stores', () => depots(s));
+/** How each of the two stands (runningdry.ts), from how it stood as this month opened (todoStood, noteTodoOpened). */
+const STOCKS = ['oil', 'sup'] as const;
+const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
+/** The page of one of them (stores-page.ts): a press on its row, and DIPLOMACY's door. */
+const stockPage = (s: Game, good: (typeof STOCKS)[number]): ReturnType<typeof storesPage> => { const v = pictureStores(s); return storesPage(s, v, good, dryOf(v, good)); };
 
 function view(step = false) {
   // (The supply window, turn.ts stepAI: an order that answers with the picture hands it a fresh supply picture, as part
@@ -6878,6 +6887,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
   // The government and its war cabinet (Version 57, the grand campaign).
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
+  // (The playtest of 24 December 2026) The books of his oil and his supplies, where his country keeps them (stores-page.ts).
+  if (keepsStores(s, s.human) && s.nations[s.human]?.alive) out.push({ id: 'oil', label: 'OIL' }, { id: 'supplies', label: 'SUPPLIES' });
   // Towns to build up and trade agreements (the grand campaign).
   if (pictureTrade(s)) out.push({ id: 'trade', label: 'TRADE AGREEMENTS' });
   // (Release 2, surplus.ts and watch.ts) A smaller country's arms from abroad and its border watch.
@@ -6998,6 +7009,9 @@ function noteTodoOpened(s: Game): void {
   }
   // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
   if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
+  // (The playtest of 24 December 2026, J53 and J63.) And how the oil and the supplies stand, so that a row of theirs is
+  // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
+  try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
   todoStood = next;
 }
 
@@ -7299,6 +7313,13 @@ function todoRows(s: Game): TodoRow[] {
       });
     }
   } catch { /* the list stands without the row */ }
+  // (The playtest of 24 December 2026, J53 and J63: Japan's oil ran out in June 1943 and its supplies a year later, and
+  // this list never said so.) Each of the two from a year before it runs out: plain, amber from three months, red while
+  // the need is not met (runningdry.ts). Where the list is long a plain one is the last to join the chores' row.
+  try {
+    const v = pictureStores(s), ways = new Map();
+    if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
+  } catch { /* the list stands without the rows */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
@@ -7431,6 +7452,8 @@ function alertsOf(s: Game): string[] {
   const act = lastAct(s);
   if (act?.winner) out.push(`${upFirst(theName(s, act.winner))} has won the world.`);
   else if (act?.open && !act.peace) out.push('The war between the alliances is decided. Open DIPLOMACY and choose THE LAST ACT.');
+  // (The playtest of 24 December 2026, J53, J55 and J63.) The oil or the supplies about to run out, and while they are out.
+  try { const v = pictureStores(s); if (v) for (const good of STOCKS) { const said = dryAlert(v[good], dryOf(v, good)); if (said) out.push(said); } } catch { /* a campaign that keeps no stores */ }
   // (Version 59) The reserve of men running low, and a cabinet that has begun to doubt the player.
   try {
     const m = pictureMen(s);
@@ -10608,7 +10631,8 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
+    : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -12408,7 +12432,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
 
 /** The player's oil and supplies, for the two gauges beside the treasury. */
 function storesOf(s: Game) {
-  const v = s.human ? depots(s) : null;
+  const v = s.human ? pictureStores(s) : null;
   if (!v) return null;
   const amount = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
   const book = (bk: typeof v.oil, word: string) => {

@@ -99,6 +99,14 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'no-harbour', k: '^goto:', t: '(^NO HARBOUR AT | HAS NO HARBOUR$)', key: 'supplies', by: 'title', why: '{tip}.' },
   { id: 'fleet-near', k: '^page:fleet:', t: '', key: 'list', by: 'there', why: 'A fleet under your own orders lies idle in harbour while the enemy is about.', sort: ['near'] },
   { id: 'fleet-idle', k: '^page:fleet:', t: '', key: null, by: 'there', why: '' },
+  // (The same playtest, Japan's war, J53 and J63: the oil and the supplies ran out and no run would have stopped for it.)
+  // Each stops a run once when it is about to run out and once when it has, and not again until it has clearly left that
+  // state (runningdry.ts); the plain row, months ahead, stops none and is told among the months he did not see.
+  { id: 'oil-out', k: '^page:oil$', t: '(HAS RUN OUT|EMPTY)$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
   { id: 'promise-due', k: '^page:cabinet$', t: 'PROMISE IS DUE THIS MONTH$', key: 'cabinet', by: 'there', why: 'Your promise to the cabinet is due this month.' },
