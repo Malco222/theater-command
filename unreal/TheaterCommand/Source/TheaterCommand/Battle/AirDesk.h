@@ -458,8 +458,9 @@ namespace AirDesk
 			double TypeAway = 800.0; // the eye's distance at the player's own 800 m, eased
 		};
 		/** This frame's aim on the aircraft of the groups Picked, Real seconds after the last; Anchor as CrowdOf's. bCut:
-		 * a cut, and the look and the framing start afresh. */
-		Aim Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut);
+		 * a cut, and the look and the framing start afresh. Framed: the distance to stand at in place of TypeAwayOf's
+		 * (the row flyHoldFight, AirHold), eased the same; under 0, TypeAwayOf's. */
+		Aim Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut, double Framed = -1.0);
 		/** Where the look is drawn this frame, from where it was (Was): going with the knot Wanted (Step's Focus) is the
 		 * middle of, and eased on to it. A look set otherwise since its last (a picture's, a cut's) starts from where it
 		 * is. */

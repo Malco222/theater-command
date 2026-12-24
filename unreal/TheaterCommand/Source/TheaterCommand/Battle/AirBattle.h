@@ -1594,6 +1594,19 @@ private:
 	 * strategy camera (AirDesk::BombEye, in the state): the eye set where it says, true; false where it says nothing or
 	 * the camera is his (given up for the battle). Called in AimEye before the strategy camera. */
 	bool BombEyeAim(double Real);
+	/** (Release 2, the row "flyCityBurns", AirBattleCity.cpp) The fires a raid's bombs light: the row read as the battle
+	 * opens; each bomb that lands; each frame, the fires whose moment has come; and the last look back at them, watched
+	 * each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void CityRead();
+	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
+	void CityFires(double Now);
+	void CityLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
+	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
+	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it
+	 * was. bLookSet comes back false where it has gone over to something far off: a cut. */
+	void HoldRead();
+	bool HoldAim(double Real, FVector& OutFocus, double& OutSpan, double& OutAway);
 	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
 	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
 	bool bBombEyeOn = false;

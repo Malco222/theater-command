@@ -1,0 +1,88 @@
+// What the strategy camera holds when nothing is chosen, and how near it stands (release 2, the Battle rules card's row
+// "flyHoldFight", "The camera keeps to the fight"; AIR-SCENE.md item 146; Brian, 24 December 2026: "easy and fun yet
+// realistic like I'm watching a World War II movie").
+//
+// Before, with no squadron in hand, it looked at the thickest crowd of all the aircraft that were fighting, wherever that
+// was. As the fighters came to outnumber the bombers it left the bombers for them, and fighters in a fight are strewn over
+// kilometres: the picture was cloud with one to three specks in it (over Bremen for a minute as the raid came in, over
+// Midway for more than a minute at a time, with the Lancasters by day from their bombs to the battle's end). Here it holds
+// one thing at a time:
+//  - a bomber formation, for as long as it has its bombs to drop or the enemy's fighters are at it, his own before the
+//    other side's, framed as near as its aircraft all fit;
+//  - else, where there is more to see, one fighter and those about it, the one with the most others near it, the enemy's
+//    counting for more, framed as near as they fit.
+// It keeps to what it holds until that is gone or something else has been much better for a while, and never leaves it for
+// a new one while his hand is on the camera. A squadron he follows or has in hand stays his: of a fighter squadron, the same
+// law picks which of its aircraft to look at, the one with company.
+// Plain C++, for Unreal and the tests alike: it says which aircraft to look at and how far off to stand; the easing of both
+// is AirDesk::Overview's as before.
+#pragma once
+
+#include "Battle/AirShow.h"
+
+#include <map>
+#include <set>
+#include <vector>
+
+class AirHold
+{
+public:
+	/** A formation: its aircraft within so many spans of one of them (never more than BoxM metres, never less than half of
+	 * it: a dozen heavy bombers, or as many dive bombers, which are half their size), and the fewest that make one. */
+	static constexpr double BoxSpans = 15.0, BoxM = 450.0;
+	static constexpr int BoxLeast = 3;
+	/** The enemy's fighters count as at it within this of any of its aircraft (metres). */
+	static constexpr double AtItM = 800.0;
+	/** The aircraft about a fighter that is looked at (metres). */
+	static constexpr double KnotM = 260.0;
+	/** Real seconds something else must have been better, by Better times, before it is gone over to; and the fewest a
+	 * thing is held, unless it is gone. */
+	static constexpr double BetterS = 4.0, HeldS = 12.0, Better = 1.5;
+	/** The same with a fighter squadron followed: its aircraft are strewn wide, each with a fight of its own, and he looks
+	 * for one pilot's fight, not a tour of them. */
+	static constexpr double OwnBetterS = 8.0, OwnHeldS = 30.0;
+	/** Real seconds since his hand was last on the camera before it may leave what it holds for something better. */
+	static constexpr double QuietS = 6.0;
+	/** A change to something farther off than this is a cut, not a sweep across empty sky (metres). */
+	static constexpr double CutM = 900.0;
+	/** How much of the picture what is held may fill, across and up; and how large an aircraft may be in it, in pixels of
+	 * a picture 1920 across (it never stands nearer than that, nor farther off than the old framing). */
+	static constexpr double Fill = 0.72, MostPixels = 130.0;
+
+	struct Told
+	{
+		double Real = 0.0;       // real seconds since the last frame
+		double QuietFor = 1e9;   // real seconds since his hand was last on the camera
+		int MySide = 0;
+		int Only = -1;           // the squadron he follows (-1: none, the camera's own choice)
+		/** The way the strategy camera looks, degrees as the scene has them turned to the show's: clockwise from north, and
+		 * up. */
+		double Heading = 0.0, Pitch = -12.0;
+		bool bCut = false;       // the strategy camera starts afresh
+	};
+	struct Aim
+	{
+		std::set<int> Keys;      // the aircraft looked at (none: nothing up to hold)
+		double Away = -1.0;      // how far off to stand at the player's own zoom, metres (-1: as the old framing has it)
+		bool bCut = false;       // it has gone over to something far off this frame
+		int Group = -1;          // the formation held, or the fighter's squadron
+		int Plane = -1;          // the fighter held (-1: a formation)
+	};
+
+	const Aim& Step(const std::vector<AirShow::PlaneOut>& Planes, const std::map<int, AirShow::Group>& Groups, const Told& Now);
+	/** For the log and the tests: how often it has gone over to something else. */
+	int Changes = 0;
+
+private:
+	struct Find
+	{
+		int Group = -1, Plane = -1;
+		double Worth = 0.0, Reach = BoxM; // (Reach: how far round At its aircraft are looked at, metres)
+		AirShow::Vec At;
+	};
+	Aim Out;
+	Find Held;
+	double HeldFor = 0.0, BetterFor = 0.0;
+	Find Best(const std::vector<const AirShow::PlaneOut*>& Up, const std::map<int, AirShow::Group>& Groups, const Told& Now, Find& OutHeld) const;
+	double Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told& Now) const;
+};
