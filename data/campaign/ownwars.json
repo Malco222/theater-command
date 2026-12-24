@@ -12,7 +12,7 @@
     "prep": 3
   },
   "mark": {
-    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair (from 0 to 1, and from 'claim' to 1 against the one whose ground it claims), what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'idle' and 'restless': an army that stands idle settles for less, 'least' falling by the share 'restless' over 'idle' months. 'rest': the months after a war of its own choosing in which a staff begins no other.",
+    "_about": "How a staff chooses among its neighbours: a grudge dealt from the seed for the pair (from 0 to 1, and from 'claim' to 1 against the one whose ground it claims), what the neighbour's ground is worth beside its own ('vp', 'fac' and 'oil' say how a province counts), and how far its army outnumbers the one it would meet. The best mark is taken if it reaches 'least'. 'friends': the share of the free army of the neighbour's allies that is counted with his own, whole where they stand on the staff's frontier too. 'held': while the army is coming up the mark is kept as long as the numbers stay above this share of the bar. 'behind': a neighbour at war with this share of the staff's own army standing beside its ground is not left at its back. 'pass': the months in which a staff looks elsewhere after it found its mark too strong on the ground. 'idle' and 'restless': an army that stands idle settles for less, 'least' falling by the share 'restless' over 'idle' months. 'alone': a country goes for nobody whose strength on the map (factories and provinces at home) its own is less than this share of, however busy the other is. 'rest': the months after a war of its own choosing in which a staff begins no other.",
     "grudge": 0.4,
     "claim": 0.6,
     "prize": 0.4,
@@ -27,10 +27,11 @@
     "pass": 8,
     "rest": 10,
     "idle": 36,
-    "restless": 0.5
+    "restless": 0.5,
+    "alone": 0.4
   },
   "sea": {
-    "_about": "A war across the sea. A country with shipping for 'lift' corps a month or more and an army of 'least' divisions also looks over the harbours within 'seas' seas of its own coast, colonies too: it goes for whoever holds them. Where only colonies lie in reach it reckons with the share 'colony' of the holder's army. A landing asks more than a march: the bar is raised by 'bar', and the mark counts for 'pull' of one it could walk to. 'prep': the months its ships gather before it declares war, with a warning to the player if he is the mark.",
+    "_about": "A war across the sea. A country with shipping for 'lift' corps a month or more and an army of 'least' divisions also looks over the harbours within 'seas' seas of its own coast, colonies too: it goes for whoever holds them. Where only colonies lie in reach, over the sea or over a frontier, the war is for them alone and it reckons with the share 'colony' of the holder's army. A landing asks more than a march: the bar is raised by 'bar', and the mark counts for 'pull' of one it could walk to. 'prep': the months its ships gather before it declares war, with a warning to the player if he is the mark.",
     "seas": 3,
     "colony": 0.5,
     "lift": 2,
@@ -38,6 +39,12 @@
     "bar": 1.25,
     "pull": 0.9,
     "prep": 1
+  },
+  "arms": {
+    "_about": "How much army a staff wants that no enemy can come at. A hungry one begins to raise 'more' times the corps it would keep at home (sandbox.json, 'idle') 'ahead' months before it wakes; a content one does so once a neighbour that is no friend keeps an army beside its ground that its own does not match ('match' times as large).",
+    "ahead": 6,
+    "more": 2,
+    "match": 1
   },
   "march": {
     "_about": "The blow itself. 'odds': the strength ratio on the frontier it takes to bring the army up (0.9 of it) and to march. 'push': the months the war is pressed once begun.",
