@@ -40,8 +40,11 @@ namespace CampaignTextures
 		/** Whether these are the levels Create would make from these pixels: the same size and kind, and the same pixels at full size. */
 		bool Fits(int32 InWidth, int32 InHeight, bool bInColour, const TArray<FColor>& Pixels) const;
 	};
-	/** bAside: the work is spread over the pool's threads at the background's priority, in small bands. The same levels. */
-	void MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside = false);
+	/** Does Step(0) to Step(Count - 1), each once, in any order and on any threads, and is back when all are done. */
+	using FSpread = void (*)(int32 Count, TFunctionRef<void(int32)> Step);
+	/** bAside: the work is spread over the pool's threads at the background's priority, in small bands; with Spread, over
+	 * whatever threads that has in place of the pool's (the air battle's painters, Battle/AirBands.h). The same levels. */
+	void MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside = false, FSpread Spread = nullptr);
 	/**
 	 * bSlant says the picture is mostly seen at a slant, as the ground is from a plane: it is read through the World
 	 * group's anisotropic filter, which picks the smaller copy by the short side of a pixel's patch of picture and takes

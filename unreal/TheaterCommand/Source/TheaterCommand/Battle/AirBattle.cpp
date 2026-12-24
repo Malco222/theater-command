@@ -195,7 +195,7 @@ namespace AirParts
 	}
 
 	/** The sheet of cloud shapes (the picture file read, or AirSky::MakeFragments, some 190 ms of work), with its smaller
-	 * copies: made once a run on the engine's pool of threads, begun as the first battle opens (Open) and waited for when
+	 * copies: made once a run on the painters' threads (Battle/AirBands.h), begun as the first battle opens (Open) and waited for when
 	 * its sky is laid, most of it done by then. */
 	struct FSheetMaking
 	{
@@ -255,7 +255,7 @@ namespace AirParts
 			Making.bBegun = true;
 			// (the engine's reader of picture files: a module may be loaded on this thread alone, and used on any)
 			(void)FModuleManager::Get().LoadModule(TEXT("ImageWrapper"));
-			Making.Done = Async(EAsyncExecution::ThreadPool, [&Making]() { MakeSheet(Making); });
+			Making.Done = AirBands::Aside([&Making]() { MakeSheet(Making); });
 		}
 	}
 	static const FSheetMaking& WaitSheet()
@@ -1717,7 +1717,9 @@ bool AAirBattle::Open(const FString& Why)
 		return false;
 	}
 	FAirBattleState& S = *State;
-	// (the sheet of cloud shapes begun on the pool now, for LaySky; once a run)
+	// (more of the painters' threads from here until the black lifts: WarmDone)
+	AirBands::Hurry(true);
+	// (the sheet of cloud shapes begun on the painters' threads now, for LaySky; once a run)
 	AirParts::BeginSheet();
 	// The mix (the sound director's mix.json, carried in Content/Data/Sound): the scene reads its numbers, never copies them.
 	{
@@ -2354,6 +2356,10 @@ bool AAirBattle::Open(const FString& Why)
 	{
 		WarmUp();
 	}
+	else
+	{
+		AirBands::Hurry(false);
+	}
 	ShowScreen();
 	bBegun = true;
 	SetActorTickEnabled(true);
@@ -2667,7 +2673,7 @@ void AAirBattle::PaintLand()
 {
 	// The ground's pictures (Battle/AirLand): the board's land and rivers, the month, true north on the board, the
 	// target's town plan from the book (Content/Data/AirGround/towns.json; a town not in it is made up), the scene's
-	// sun for the baked shadows. Painted on the pool's threads; the plain sheets stand until LayLand lays them.
+	// sun for the baked shadows. Painted on the painters' own threads (Battle/AirBands.h); the plain sheets stand until LayLand lays them.
 	const FAirBattleState& S = *State;
 	AirLand::Place P;
 	P.AimX = S.Board.TargetX;
@@ -2705,7 +2711,7 @@ void AAirBattle::PaintLand()
 	// UpdatePrimitive's wait for its tasks 1005 ms, 8.9 s into the flyover, ending as the ground was painted). The same
 	// ground, perhaps a little later. -TheaterAirLoudPaint: spread at the frame's priority, as before.
 	const EParallelForFlags Loops = LoudPaint() ? EParallelForFlags::None : EParallelForFlags::BackgroundPriority;
-	LandPainting = Async(EAsyncExecution::ThreadPool, [Made = LandMade, P, Plans, Loops]()
+	LandPainting = AirBands::Aside([Made = LandMade, P, Plans, Loops]()
 	{
 		const double Began = FPlatformTime::Seconds();
 		Made->Painter = std::make_unique<AirLand::Painter>(P, Plans);
@@ -2730,7 +2736,7 @@ void AAirBattle::PaintLand()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true, AirBands::Spread());
 		}
 		Made->Seconds = FPlatformTime::Seconds() - Began;
 	});
@@ -2936,7 +2942,8 @@ void AAirBattle::LayLand()
 	const AirLand::Tally& Count = Made.Painter->Laid();
 	UE_LOG(LogTheater, Log, TEXT("Air battle ground: %s (plan %s), %d villages, %d country roads, %d bridges, %d spires%s; painted aside in %.2f s (%s), laid %.2f s after it was asked for."),
 		*AirParts::Wide(S.Board.PlaceName), *AirParts::Wide(Count.Plan), Count.Villages, Count.Links, Count.Bridges, Count.Spires, Count.bCoast ? TEXT(", the coast") : TEXT(""),
-		Made.Seconds, LoudPaint() ? TEXT("its loops at the frame's priority: -TheaterAirLoudPaint") : TEXT("its loops at the background's priority"),
+		Made.Seconds, LoudPaint() ? TEXT("its loops at the frame's priority: -TheaterAirLoudPaint")
+			: AirBands::OwnHands() ? TEXT("on threads of its own") : TEXT("its loops at the background's priority"),
 		FPlatformTime::Seconds() - LandAsked);
 	// (the pictures are on the drawing thread now: the copies here are let go, all but the near picture's own texels
 	// and the painter, for the craters)
@@ -2949,7 +2956,7 @@ void AAirBattle::LayLand()
 
 FString AAirBattle::BombGround(double X, double Y) const
 {
-	// (no painted country, a stage's own ground, or the pool still painting: earth, as every bomb was)
+	// (no painted country, a stage's own ground, or still being painted: earth, as every bomb was)
 	if (LandPictures.Num() == 0 || !LandMade.IsValid() || !LandMade->Painter || (Stage && Stage->IsRaised()))
 	{
 		return TEXT("earth");
@@ -2959,7 +2966,7 @@ FString AAirBattle::BombGround(double X, double Y) const
 
 void AAirBattle::ScarLand(double X, double Y, double Kilograms)
 {
-	// (the pictures first: while the pool still paints, it is writing the painter and the frames)
+	// (the pictures first: while the ground is still being painted, that is writing the painter and the frames)
 	if (LandPictures.Num() == 0 || !LandMade.IsValid() || !LandMade->Painter || LandMade->Frames.empty())
 	{
 		return;
@@ -8838,8 +8845,8 @@ void AAirBattle::WarmUp()
 	WarmSlowest = 0.0;
 	bWarmShapes = false;
 	// A sheet of each kind the raid first draws only later, its shaders made ready under the black: the land's paint
-	// (LayLand's sheets, once the pool has painted them; the stall that came as they went down was the paint's own loops
-	// crowding the render thread's jobs, now at the background's priority: PaintLand),
+	// (LayLand's sheets, once they are painted; the stall that came as they went down was the paint's own loops
+	// crowding the render thread's jobs, now on threads of their own: Battle/AirBands.h),
 	// and an aircraft on its own mesh (PlaneMesh: those near the eye, first seen at the flyover's later shots). Each as
 	// its own kind is made, the same material, the same points' parts and the same shadow; set before the eye each frame
 	// while the black holds (WarmTick), and taken down with it (WarmDone).
@@ -9073,6 +9080,7 @@ void AAirBattle::WarmDone(const TCHAR* Why)
 		return;
 	}
 	State->bWarming = false;
+	AirBands::Hurry(false);
 	for (const TObjectPtr<UProceduralMeshComponent>& Mesh : WarmShelf)
 	{
 		if (Mesh)

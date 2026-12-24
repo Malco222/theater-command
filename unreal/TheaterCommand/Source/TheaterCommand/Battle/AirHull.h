@@ -70,7 +70,7 @@ namespace AirHull
 	struct FInkFilled;
 
 	/** The paint of one of the battle's shapes of her (her stars and number, a group's colours), laid on her skin on a
-	 * thread of the pool; read it only once Done is ready. */
+	 * thread of the painters' (Battle/AirBands.h); read it only once Done is ready. */
 	struct FLaying
 	{
 		TFuture<void> Done;
@@ -104,7 +104,7 @@ namespace AirHull
 	 * once (the caller waits). */
 	TUniquePtr<AirHullTear::Torn> TearApart(const FPackRef& Pack);
 
-	/** A dead engine's soot over her (AirHullTear::Soot), found on a thread of the pool; read it only once Done is ready. */
+	/** A dead engine's soot over her (AirHullTear::Soot), found on a thread of the painters'; read it only once Done is ready. */
 	struct FSooting
 	{
 		TFuture<void> Done;

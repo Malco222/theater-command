@@ -4578,3 +4578,26 @@ with what they send (nothing of it is in any recording today, so every golden st
    Picture: 23 in /mnt/project-files/air-raid-looks-1224/.
    Look for: at Midway torn, billowing clouds with sunlit tops and flat grey undersides. Wrong: a dark or bright line round a cloud, the same cloud
    seen twice side by side, a green or lilac shade, crawling edges far off, or fewer pictures a second than with -TheaterAirOldClouds.
+165. **The painters out of the picture's way** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of
+   23 and 24 December: the flyover stuck, up to 374 ms at a time, and the ground changed under the eye 1.2 to 1.4 s after the black had
+   lifted. Item 131 cut the ground's painting into small strokes; but the thread that begins such a loop keeps to it to its end, and the
+   laying of an aircraft type's paint has no strokes at all (0.2 to 6.9 s). One of each took both of the engine's two background threads, and
+   the draw thread's own small jobs waited behind them. In ten logs, the first 15 s of the flyover: 11 stands, 5.0 s in all, in the 47 s with
+   such a job running; 7, 0.6 s in all, in the 103 s without. (Read off the logs' times, not seen in a trace.) Now:
+   - **threads of their own** (`Battle/AirHands.h`, `AirBands::Aside`): the ground, the take-off's field, the target town, the aircraft's
+     paint, their own marks, a dead engine's soot and the sheet of cloud shapes are painted on two threads at the lowest priority that
+     nobody else's work stands behind. A thread that is free helps with a loop already begun before it takes up a new job, so the ground
+     comes first. They end when there is nothing left to paint;
+   - **four of them under the black** (`AirBands::Hurry`, from Open to WarmDone), when nothing moves yet: the ground, and the paint of the
+     aircraft in the first shots, are meant to be there as it lifts;
+   - the game's closing waits for the job at hand and lets go of the rest (`AirBands::GoHome`), as the engine's pool did.
+   Not a byte of any picture changes. The clouds' own turns stay in the engine's pool: they are short, and the frame waits for them at a cut.
+   Off: -TheaterAirPoolPaint (all of it: in the engine's pool, as before). -TheaterAirHands=N: N threads in place of two (1 to 6).
+   TC_REBUILD: nothing. The log: "its ground, towns and aircraft are painted on 2 threads of their own, 4 under the opening's black", and the
+   ground's line ends "(on threads of its own)".
+   Tests: Tools/air_hands/run.sh (each job and each step of a loop once, never more hands than allowed, no hand waited for, closing, and a
+   stand-in for the pool with the opening's jobs in it: a frame's small job waits 501 ms there, 1 to 3 ms with the painters apart; with the
+   thread and the address sanitizer too). Tools/air_hands/opening_stands.py reads the game's logs.
+   Look for: "the ground: laid" at or below nought in opening_stands.py, was +1.2 to +1.4 s; no stand marked P; the ground whole as the black
+   lifts. Wrong: the black held longer than with -TheaterAirPoolPaint, fewer frames a second in the first 15 s, or the bombers in their
+   old paint for longer.
