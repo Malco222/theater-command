@@ -9,6 +9,8 @@
 //    as the next month opens. Its first leg always marches: the enemy's reach does not stop it, nor an attack on it.
 // 3. From the second leg on it halts only for news: its next halt is ground the enemy can strike now and could not
 //    when the order was given; or it was attacked since its last leg; or the way is closed. The line says which.
+//    (A province that is only full is no halt since the campaign playtest of 24 December 2026: the march keeps its
+//    goal and waits, and where the goal itself is full it ends beside it as an arrival. tests/march-keeps-goal-r2.)
 // 4. Friendly ground only: never an attack, never a neutral. With no moves left, enemy ground says why.
 // 5. Any other order ends it; what it is to do if attacked does not.
 // 6. Asking is not ordering: the plan and the state read the game and change nothing; what is written down for a
@@ -68,7 +70,7 @@ describe('a march too far for this month is kept', () => {
     expect(where(g, c)).not.toBe('Paris');
     expect(marchOf(g, c)).toBe(at(g, 'Gascony'));
     expect(marchState(g, c)).toMatchObject({ to: at(g, 'Gascony'), months: order.months });
-    let news: ReturnType<typeof advanceMarches> = { ended: [], went: [] };
+    let news: ReturnType<typeof advanceMarches> = { ended: [], went: [], told: [], waiting: [] };
     for (let i = 0; i < 4 && !news.ended.length; i++) news = nextMonth(g);
     expect(where(g, c)).toBe('Gascony');
     expect(news.ended).toEqual([{ note: 'Paris garrison has arrived at Gascony.', region: at(g, 'Gascony'), corps: c.id, arrived: true, why: 'arrived' }]);
@@ -165,18 +167,21 @@ describe('from the second leg on it halts only for news, and says which', () => 
   });
 
   // (The campaign playtest, 22 December 2026: corps halted behind a full province read "the way is closed", the words
-  // of a road the enemy has cut.) A next province that is only full is named, after the one month the march waits.
-  it('the next province on its road is full: the halt names it', () => {
+  // of a road the enemy has cut, and the halt was made to name the full province. The campaign playtest of 24
+  // December 2026: that halt dropped the order, and 26 corps of one march stood across Germany with none. A province
+  // that is full is no halt any more. Here the full province is the goal itself and the corps stands beside it: its
+  // march ends there, and the line calls it what it is, an arrival.)
+  it('its goal is full and it stands beside it: the march ends there as an arrival, and the line names both', () => {
     const { g, c } = onItsWay();
     const lorraine = g.regions[at(g, 'Lorraine')];
     const fill = (): void => { for (let k = 0; hasRoom(g, lorraine, c) && k < 12; k++) addCorps(g, ME, `Filler ${k}`, 'inf', 1, lorraine.id, {}); };
-    const waits = nextMonth(g, fill);
+    const news = nextMonth(g, fill);
     expect(hasRoom(g, lorraine, c)).toBe(false);
-    expect(waits.ended).toEqual([]);
     expect(where(g, c)).toBe('Verdun');
-    const news = nextMonth(g);
-    expect(news.ended.map((e) => [e.why, e.note])).toEqual([['closed', 'General reserve has halted at Verdun on its march to Lorraine: Lorraine, next on its road, is full. It waits for orders.']]);
+    expect(news.ended).toEqual([{ note: 'General reserve has arrived at Verdun, beside Lorraine: Lorraine has no room for it.', region: at(g, 'Verdun'), corps: c.id, arrived: true, why: 'arrived', beside: lorraine.id }]);
+    expect(g.headlines[g.headlines.length - 1]).toMatchObject({ kind: 'info', nat: ME, region: at(g, 'Verdun'), text: news.ended[0].note });
     expect(marchOf(g, c)).toBe(-1);
+    expect(kept(g)).toEqual([]);
   });
 
   it('a march with no record of its legs, as one kept before the ruling, is read as past its first', () => {
@@ -204,7 +209,7 @@ describe('friendly ground only', () => {
   it('is nobody\'s order but the player\'s: a war nobody plays keeps none', () => {
     const g = startOpen(createGame(25, null));
     for (let i = 0; i < 3; i++) runTurnAI(g);
-    expect(advanceMarches(g)).toEqual({ ended: [], went: [] });
+    expect(advanceMarches(g)).toEqual({ ended: [], went: [], told: [], waiting: [] });
     expect(kept(g)).toEqual([]);
   });
 });

@@ -4709,9 +4709,11 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       const out = advanceMarches(s);
-      marched = out.ended;
-      const said = [out.went.length ? `${out.went.length === 1 ? 'One of your corps is' : `${out.went.length} of your corps are`} on the march.` : '', ...out.ended.slice(0, 2).map((x) => x.note)].filter(Boolean).join(' ');
-      if (said) steps.push({ nat: s.human, note: said, taken: [], battles: [], focus: [...out.ended.map((x) => x.region), ...out.went].slice(0, 6), mine: false, moved: true, view: view(true) });
+      // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
+      // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
+      marched = out.told;
+      const said = [out.went.length ? `${out.went.length === 1 ? 'One of your corps is' : `${out.went.length} of your corps are`} on the march.` : '', ...out.told.slice(0, 2).map((x) => x.note)].filter(Boolean).join(' ');
+      if (said) steps.push({ nat: s.human, note: said, taken: [], battles: [], focus: [...new Set([...out.told.map((x) => x.region), ...out.went])].slice(0, 6), mine: false, moved: true, view: view(true) });
     }
   }
   // Fights at sea that no nation's own move accounts for (they are settled as a month opens): shown last.
