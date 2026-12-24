@@ -181,6 +181,27 @@ double ACampaignMapActor::OffBigWorks(int32 RegionId, const FVector2D& Spot) con
 	return Yard && Yard->bStands ? TheaterBigWorks::OffYard(Spot.X - Yard->Middle.X, Spot.Y - Yard->Middle.Y, Yard->HalfWide, Yard->HalfDeep) : 1.0e9;
 }
 
+bool ACampaignMapActor::BigWorksHideWord(int32 RegionId, const FVector2D& Spot, double HalfLong, double Tall, double Behind) const
+{
+	auto Hides = [&](int32 Id)
+	{
+		const FBigWorksYard* const Yard = BigWorksYards.Find(Id);
+		return Yard && Yard->bStands && TheaterBigWorks::HidesWord(Spot.X - Yard->Middle.X, Spot.Y - Yard->Middle.Y, Yard->HalfWide, Yard->HalfDeep, HalfLong, Tall, Behind);
+	};
+	if (Hides(RegionId))
+	{
+		return true;
+	}
+	for (const int32 Next : Data.Regions[RegionId].Neighbors)
+	{
+		if (Hides(Next))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool ACampaignMapActor::BigWorksInTown(int32 RegionId) const
 {
 	const FBigWorksYard* const Yard = BigWorksYards.Find(RegionId);
@@ -239,6 +260,10 @@ void ACampaignMapActor::SeatBigWorks(int32 RegionId, int32 PlannedFor)
 	// Where the armies stand: this province's first two, and the first of each next door, which may stand just over the border.
 	Keep(WorldToMap(ArmySpot(RegionId, 0)), 7.4, 300.0);
 	Keep(WorldToMap(ArmySpot(RegionId, 1, 2)), 7.4, 110.0);
+	{
+		const FVector2D First = WorldToMap(ArmySpot(RegionId, 0));
+		Places.push_back(TheaterBigWorks::BehindFlag(First.X, First.Y));
+	}
 	for (const int32 Next : Region.Neighbors)
 	{
 		if (Data.Regions.IsValidIndex(Next) && FVector2D::DistSquared(Data.Regions[Next].Center, Middle) < 90.0 * 90.0)
@@ -357,6 +382,10 @@ bool ACampaignMapActor::TendBigWorks()
 	if (bMoved)
 	{
 		ClearBigWorksTrees();
+	}
+	if (bMoved && MapWords.Num() > 0)
+	{
+		BuildWords(); // (the provinces' names lie clear of the yards)
 	}
 	StandBigWorks();
 	BigWorksShown = bWanted ? 1 : 0;

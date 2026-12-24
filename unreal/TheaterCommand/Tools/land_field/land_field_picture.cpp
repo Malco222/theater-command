@@ -8,6 +8,10 @@
 
 #include "land_field_picture.h"
 
+#include "Battle/LandCarpet.h"
+#include "Battle/LandGrass.h"
+#include "land_surface_picture.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -159,8 +163,20 @@ namespace LandFieldPicture
 		{
 			MatGround,
 			MatLeaves,
-			MatBlades
+			MatBlades,
+			MatField // (the ground's own tiles, on M_LandSurface in the game: lit as MatGround)
 		};
+
+		/** The game's ground surface over the tiles' colours (LAND_FIELD_SURFACE=1; land_surface_picture.h). */
+		LandSurfacePicture::Surface& GroundSurface()
+		{
+			static LandSurfacePicture::Surface S = [] {
+				LandSurfacePicture::Surface Out;
+				Out.Open();
+				return Out;
+			}();
+			return S;
+		}
 
 		/**
 		 * The leaves' picture (Tools/land_look/T_LandLeaves.png, read once through ImageMagick), as the game's leaf cards
@@ -173,6 +189,7 @@ namespace LandFieldPicture
 			std::vector<uint8_t> Px; // RGBA
 			std::vector<std::vector<uint8_t>> Small; // its smaller pictures, each half the last (Shrink)
 			bool bThinEdges = false; // its cards let go where they are seen edge on (the boughs')
+			bool bBothInMesh = false; // both faces of a card in its mesh, each drawn from its own side (the grass's)
 			bool Ok() const { return W > 0 && H > 0; }
 			const uint8_t* At(double U, double V) const
 			{
@@ -266,6 +283,17 @@ namespace LandFieldPicture
 			static const Leaves L = [] {
 				Leaves Out = ReadLeaves("LAND_BOUGHS", "T_LandBoughs.png");
 				Out.bThinEdges = true;
+				return Out;
+			}();
+			return L;
+		}
+
+		/** The grass's and the corn's picture (Tools/land_look/T_LandGrass.png): the cards of LandGrass's clumps. */
+		const Leaves& GrassPicture()
+		{
+			static const Leaves L = [] {
+				Leaves Out = ReadLeaves("LAND_GRASS", "T_LandGrass.png");
+				Out.bBothInMesh = true;
 				return Out;
 			}();
 			return L;
@@ -378,7 +406,9 @@ namespace LandFieldPicture
 		/** One triangle into the rows this thread owns (strips of Strip rows dealt round the threads). */
 		void Fill(Target& T, const View& V, const Vtx& A, const Vtx& B, const Vtx& C, uint8_t Mat, bool bCull, int Me, int Of, const Leaves* Cards = nullptr)
 		{
-			if (Cards) bCull = false; // (a card is drawn from both sides)
+			if (Cards) bCull = Cards->bBothInMesh && !T.bDepthOnly; // (a card is drawn from both sides)
+			// (a slab of grass right before the lens lets it through, as M_LandGrass does: whole from 1.5 m, gone at 0.7)
+			const bool bNearFade = Cards && Cards->bBothInMesh && !V.bOrtho;
 			double AX, AY, BX, BY, CX, CY;
 			V.ToScreen(A.X, A.Y, A.Z, AX, AY);
 			V.ToScreen(B.X, B.Y, B.Z, BX, BY);
@@ -443,6 +473,7 @@ namespace LandFieldPicture
 					{
 						Leaf = Cards->At(W0 * A.U + W1 * B.U + W2 * C.U, W0 * A.V + W1 * B.V + W2 * C.V, Level);
 						if (Leaf[3] < Clip) continue; // (between the leaves)
+						if (bNearFade && Z < 1.5 && (Z - 0.7) / 0.8 <= ((X * 7 + Y * 13) % 16 + 0.5) / 16.0) continue;
 					}
 					T.Depth[K] = static_cast<float>(Z);
 					if (T.bDepthOnly) continue;
@@ -576,7 +607,8 @@ namespace LandFieldPicture
 			case Base::Ash:
 			case Base::Beech:
 			case Base::Pollard:
-			case Base::Apple: return MatLeaves;
+			case Base::Apple:
+			case Base::Stalks: return MatLeaves; // (the corn's stalks near the lens: M_LandStalks, the light through them)
 			case Base::Tuft:
 			case Base::TallGrass:
 			case Base::Wheat:
@@ -605,7 +637,7 @@ namespace LandFieldPicture
 			return &(Made[&Bm] = LandField::CrownOf(Bm.Far.Empty() ? Bm.Near : Bm.Far));
 		}
 
-		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter)
+		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter, bool bShades = false)
 		{
 			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat) {
 				if (M.Empty()) return;
@@ -624,11 +656,11 @@ namespace LandFieldPicture
 			{
 				if (!Boxed(T)) continue;
 				const double DX = std::max({ 0.0, T.X0 - Eye.X, Eye.X - T.X1 }), DY = std::max({ 0.0, T.Y0 - Eye.Y, Eye.Y - T.Y1 });
-				Add(bAllNear || std::hypot(DX, DY) < NearTiles ? T.Near : T.Far, MatGround);
+				Add(bAllNear || std::hypot(DX, DY) < NearTiles ? T.Near : T.Far, MatField);
 				Add(T.Built, MatGround);
 			}
 			for (const LandField::Tile& T : G.Ring())
-				if (Boxed(T)) Add(T.Near, MatGround);
+				if (Boxed(T)) Add(T.Near, MatField);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
@@ -655,7 +687,7 @@ namespace LandFieldPicture
 				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
 				if ((bNear || Bm.bBoughs) && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
-					const Leaves& Picture = Bm.bBoughs ? BoughPicture() : LeafPicture();
+					const Leaves& Picture = Bm.bGrass ? GrassPicture() : Bm.bBoughs ? BoughPicture() : LeafPicture();
 					const bool bCards = Picture.Ok() && !OnCards.Empty();
 					Draw L;
 					L.M = bCards ? &OnCards : &Bm.Sprigs;
@@ -672,6 +704,13 @@ namespace LandFieldPicture
 					L.Tint[1] = P.Tint.G / 128.0f;
 					L.Tint[2] = P.Tint.B / 128.0f;
 					L.Mat = MatLeaves;
+					// (LAND_FIELD_GAME=1: the slabs of grass and corn melting into the field, as M_LandGrass's sink)
+					if (Bm.bGrass && GameLevels())
+					{
+						const double Own = std::fmod(std::abs(P.X * 7.13 + P.Y * 3.71), 1.0), Up = LandGrass::Stands(std::hypot(P.X - Eye.X, P.Y - Eye.Y), Own);
+						if (Up <= 0.0) return;
+						L.Z -= 1.1 * (1.0 - Up) * Bm.Height * P.ScaleZ;
+					}
 					if (!L.M->Empty())
 					{
 						S.Draws.push_back(L);
@@ -697,7 +736,10 @@ namespace LandFieldPicture
 			};
 			for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
 				for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B))) Place(P);
-			for (const LandField::Placed& P : Clutter) Place(P);
+			// (LAND_FIELD_GAME=1: into the sun's shadows only the clutter that casts one in the game, the corn's bundles within
+			// 25 m of the eye and its stalks: LandBattle's MakeField)
+			for (const LandField::Placed& P : Clutter)
+				if (!bShades || !GameLevels() || ((P.Kind == LandField::Base::Wheat || P.Kind == LandField::Base::Stalks) && std::hypot(P.X - Eye.X, P.Y - Eye.Y) < 25.0)) Place(P);
 		}
 
 		// ------------------------------------------------------------------ light
@@ -906,8 +948,18 @@ namespace LandFieldPicture
 						{
 							const V3 P = V.FromSample(X + 0.5, Y + 0.5, T.Depth[K]);
 							V3 N = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] });
-							const uint8_t Mat = T.Mat[K];
+							const uint8_t Mat = T.Mat[K] == MatField ? static_cast<uint8_t>(MatGround) : T.Mat[K];
 							const V3 Ray = Unit(P - V.Eye);
+							float Paint[3] = { T.Albedo[K * 3], T.Albedo[K * 3 + 1], T.Albedo[K * 3 + 2] };
+							V3 Face = N; // (as the light finds it; the shadows go by the ground's own)
+							if (T.Mat[K] == MatField && GroundSurface().bOn && !V.bOrtho)
+							{
+								const double Away = T.Depth[K], Across = Away * V.Tan * 2.0 / W, Slant = 1.0 / std::max(0.05, std::fabs(Dot(N, Ray)));
+								const double Flat = std::max(1e-6, std::hypot(Ray.X, Ray.Y));
+								double Lean[3] = { N.X, N.Y, N.Z };
+								GroundSurface().Lay(P.X, P.Y, Away, Across, Ray.X / Flat * Across * Slant, Ray.Y / Flat * Across * Slant, Paint, Lean);
+								Face = { Lean[0], Lean[1], Lean[2] };
+							}
 							// A face seen from behind (a blade's back, a leaf turned away) is lit as its front.
 							// (Not a blade or a crop's leaf lit from above, its normal leaning up on both faces: the game draws
 							// whichever face looks at the eye with that normal, so a tall crop's leaf over the eye is lit, not
@@ -950,14 +1002,14 @@ namespace LandFieldPicture
 								const double Ripe = std::clamp((SR / (SG + 0.01) - 0.9) * 3.3, 0.0, 1.0);
 								Swept = 1.0 + Plant * Ai.Sheen * (1.0 + Ripe * 5.0 / 6.0) * 2.0 * (AirAt(P.Y / 150.0, P.X / 150.0, 1) - 0.5);
 							}
-							const double NL = Dot(N, L.Sun);
+							const double NL = Dot(T.Mat[K] == MatField ? Face : N, L.Sun);
 							// Leaves and blades let light through and scatter it: their lit side wraps round, and their shade is lighter.
 							double Diffuse = Mat == MatGround ? std::max(0.0, NL) : std::clamp((NL + 0.45) / 1.45, 0.0, 1.0) * (Mat == MatLeaves ? 0.9 : 0.95);
 							const double SkyK = Mat == MatGround ? 0.55 + 0.45 * N.Z : 0.7 + 0.3 * N.Z;
 							const double BounceK = 0.5 - 0.5 * N.Z;
 							for (int C = 0; C < 3; ++C)
 							{
-								const double A = T.Albedo[K * 3 + C] * Swept;
+								const double A = Paint[C] * Swept;
 								Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}
 							if (bHaze)
@@ -1020,7 +1072,20 @@ namespace LandFieldPicture
 		{
 			const auto T0 = std::chrono::steady_clock::now();
 			std::vector<LandField::Placed> Clutter;
-			if (ClutterReach > 0.0) G.Clutter(V.Eye.X - ClutterReach, V.Eye.Y - ClutterReach, V.Eye.X + ClutterReach, V.Eye.Y + ClutterReach, Clutter);
+			if (ClutterReach > 0.0)
+			{
+				double X0 = V.Eye.X - ClutterReach, Y0 = V.Eye.Y - ClutterReach, X1 = V.Eye.X + ClutterReach, Y1 = V.Eye.Y + ClutterReach;
+				if (GameLevels())
+				{
+					// (LAND_FIELD_GAME=1: the squares the game holds round the eye, LandCarpet's)
+					const double Half = G.BaseOf(LandField::Base::Wheat).bGrass ? LandGrass::LaidTo : LandCarpet::Squares::EyeHalf, Side = LandCarpet::Squares::Side;
+					X0 = std::floor((V.Eye.X - Half) / Side) * Side;
+					Y0 = std::floor((V.Eye.Y - Half) / Side) * Side;
+					X1 = (std::floor((V.Eye.X + Half) / Side) + 1.0) * Side;
+					Y1 = (std::floor((V.Eye.Y + Half) / Side) + 1.0) * Side;
+				}
+				G.Clutter(X0, Y0, X1, Y1, Clutter);
+			}
 			std::vector<Shadow> Maps(FineSize > 0.0 ? 2 : 1);
 			size_t ShadowTris = 0;
 			for (size_t K = 0; K < Maps.size(); ++K)
@@ -1034,7 +1099,7 @@ namespace LandFieldPicture
 				S.Soft = bFine ? 2.5 : 1.3;
 				S.T.Init(N, N, true);
 				Scene Sc;
-				Gather(Sc, G, S.V, V.Eye, V.bOrtho ? 1e9 : 700.0, V.bOrtho, Clutter);
+				Gather(Sc, G, S.V, V.Eye, V.bOrtho ? 1e9 : 700.0, V.bOrtho, Clutter, true);
 				Rasterize(S.T, S.V, Sc.Draws, false);
 				ShadowTris += Sc.Tris;
 			}
@@ -1134,6 +1199,14 @@ namespace LandFieldPicture
 		}
 		const Light L = Lamp;
 		bool bOk = true;
+		if (GroundSurface().bOn)
+		{
+			const auto T0 = std::chrono::steady_clock::now();
+			LandField::Ground::FieldMap Fields = G.MapFields();
+			const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+			if (!Fields.Px.empty()) std::printf("  the fields' map: %d x %d in %.0f ms\n", Fields.W, Fields.H, Took);
+			GroundSurface().LayRows(std::move(Fields));
+		}
 		const double TX = F.bTown ? F.TownX : 0.5 * F.Width(), TY = F.bTown ? F.TownY : F.Depth();
 		const int W = 3200, H = 1800;
 		// (a) A soldier's eye in a hedged field, the bank close at one side, looking toward the village.

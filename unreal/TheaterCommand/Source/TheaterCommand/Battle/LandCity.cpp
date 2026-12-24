@@ -2542,6 +2542,7 @@ namespace LandScape
 			double Rises() const override { return 0.0; } // (streets and squares laid level)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a paved street, level with its pavements)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 6.5 : 4.0) + 1.5 * U; } // (avenues and boulevards)
+			bool LaneRutted() const override { return false; }
 			double PlotMin() const override { return 18000.0; }
 			double PlotMax() const override { return 40000.0; }
 			double FarTilled() const override { return 0.3; }
@@ -2644,6 +2645,13 @@ namespace LandScape
 			}
 
 			// ---------------------------------------------------------------- round the eye
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CGrass ? Slab::Tuft : Slot == CWeed ? Slab::Weeds : Slab::None;
+			}
 
 			Grown Grow(const Spot& S, double Pick) const override
 			{

@@ -23,6 +23,7 @@ import { DT } from '../core/types';
 import { DROPS, LOOPS, TOWN } from '../core/cues';
 import { GROUNDS, groundAt, type LandPlace } from './field';
 import { LandBattle, type Gate, type Hedge } from './sim';
+import { drawnUp, type Formation } from './formation';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor, MODEL_CAL } from './shells';
 import { farther } from './nearer';
@@ -87,6 +88,12 @@ export interface TrackDelta {
 export interface LiveDelta {
   /** Battle time the rules have reached: nothing at or before it will change. */
   t: number;
+  /**
+   * After the break (pursue): the player who won is asked, PURSUE or END, and the rules fight nothing more until he
+   * answers ({ do: 'land:pursue' } or { do: 'land:end' }). Written straight after t, as `end` is on the last delta, so
+   * the game reads it off the delta's head and stops asking for more. Never with the switch off.
+   */
+  ask?: true;
   /** The setup step: the men were placed again (the player moved a block): drop every track and take these. */
   reset?: true;
   men: TrackDelta[];
@@ -598,6 +605,11 @@ export interface LiveOpts {
    */
   phones?: boolean;
   bearers?: boolean;
+  /**
+   * Fighting on after the break (release 2; Brian, 26 November 2026: "if the enemy retreats, i have the option to
+   * continue on with the battle or end it"; the rules' sim.pursue): on only where true.
+   */
+  pursue?: boolean;
   patrol?: boolean;
   /**
    * Looks the player can switch off on the Battle rules card (release 2; Brian, 23 November 01:11Z "Do all of these"):
@@ -776,6 +788,25 @@ export function nationsOn(t: FieldTicket<LandPlace>): Record<string, string> | n
   return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj!])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
 }
 
+/** Drawing up (drawUp): how far to every side a formation is tried when a place of it is barred, and in what steps, metres. */
+const DRAW = { reach: 400, step: 20 };
+
+/** What a draw-up did (LiveBattle.drawUp). */
+export interface DrawnUp {
+  ok: boolean;
+  why: string;
+  /** Why none was drawn up, where none was. */
+  none?: 'begun' | 'nothing' | 'stay' | 'room';
+  id?: number;
+  who?: string;
+  /** Each block placed: [id, x, y, face]. */
+  placed: number[][];
+  /** Those named that stay where they are, and the rules' reason. */
+  left: { id: number; who: string; why: string }[];
+  /** How far from the place worked out the formation was stood, metres. */
+  off: number;
+}
+
 /** The live battle: a set piece (or any land ticket) fought step by step, written as the recording's pieces. */
 export class LiveBattle {
   readonly sim: LandBattle;
@@ -806,6 +837,8 @@ export class LiveBattle {
   /** The hedge cutters' gaps already sent (the rules' cuts, in the order begun). */
   private cutsSent = 0;
   private lastView = -1;
+  /** The aftermath's phase at the last view ('' with none): a view goes out when it changes (after the break, pursue). */
+  private lastPhase = '';
   private placed = false;
   private sentOver = false;
 
@@ -850,6 +883,7 @@ export class LiveBattle {
     if (opts.crossing === true) sim.crossing = true;
     if (opts.phones !== false) sim.phones = true;
     if (opts.bearers !== false) sim.bearers = true;
+    if (opts.pursue === true) sim.pursue = true;
     if (opts.stand === true) sim.standRule = true;
     // ("facing" works only with "stand" on: the design director, 26 November 01:02Z.)
     if (opts.facing === true && opts.stand === true) sim.faceRule = true;
@@ -991,31 +1025,41 @@ export class LiveBattle {
     for (const r of this.drill.rounds() as (Round & { n: number })[]) if (!this.seen.has(r.n)) { this.seen.add(r.n); this.roundsNew.push(r); }
     const v = this.sim.view();
     for (const e of v.events) this.events.push(e);
-    if (Math.floor(t) !== this.lastView || v.over) {
+    // (after the break, pursue: a view the moment the winner is asked, and the moment the pursuit begins)
+    const phase = v.after?.phase ?? '';
+    if (Math.floor(t) !== this.lastView || v.over || phase !== this.lastPhase) {
       this.lastView = Math.floor(t);
-      this.views.push({
-        t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || this.sim.known(u as LandUnit), !!this.me && u.side === this.me, this.sim)), balance: v.balance, zones: v.zones,
-        // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
-        // nobody playing, or no spread, the true ones, as the view above read them)
-        ...(v.breaking ? { breaking: { att: r3(this.sim.shownBar('att', this.me)), def: r3(this.sim.shownBar('def', this.me)) } } : {}),
-        ...(v.contact !== undefined ? { contact: v.contact } : {}),
-        ...(v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p!.phase, main: p!.main ?? [], startY: p!.startY ?? null }])) } : {}),
-        ...(v.setup ? { setup: v.setup } : {}),
-        // (the corps still coming up from next door that the player may know of: where on its edge and when)
-        ...(v.coming?.length ? { coming: v.coming.map((c) => ({ id: c.id, side: c.side, corps: c.corps, kind: c.kind, at: r1(c.at), edge: c.edge, x: r1(c.x), y: r1(c.y), ...(c.arrive ? { arrive: c.arrive } : {}) })) } : {}),
-        // (the rider ahead: his own corps' despatch riders, riding in before it)
-        ...(v.riders?.length ? { riders: v.riders } : {}),
-        // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
-        // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
-        ...this.sim.screenView(this.me ?? undefined),
-        // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
-        // by its t and unit; the night patrol: the attack's own route, and where it was caught)
-        ...this.sim.phonesView(this.me ?? undefined),
-        ...this.sim.bearerView(this.me ?? undefined),
-        ...this.sim.patrolView(this.me ?? undefined),
-        ...(v.over ? { over: v.over } : {}),
-      });
+      this.lastPhase = phase;
+      this.views.push(this.row(v, t));
     }
+  }
+
+  /** One view as the recording keeps it: the blocks as the player may know them, and what the release 2 rows add. */
+  private row(v: ReturnType<LandBattle['view']>, t: number): Record<string, unknown> {
+    return {
+      t: r2(t), units: v.units.map((u) => landUnitOut(u as LandUnit, v.t, !this.me || this.sim.known(u as LandUnit), !!this.me && u.side === this.me, this.sim)), balance: v.balance, zones: v.zones,
+      // (the bars as the player sees them: under the field spread the enemy's as his staff reads it, the mask; with
+      // nobody playing, or no spread, the true ones, as the view above read them)
+      ...(v.breaking ? { breaking: { att: r3(this.sim.shownBar('att', this.me)), def: r3(this.sim.shownBar('def', this.me)) } } : {}),
+      ...(v.contact !== undefined ? { contact: v.contact } : {}),
+      ...(v.plan ? { plan: Object.fromEntries(Object.entries(v.plan).filter(([, p]) => p?.phase).map(([s, p]) => [s, { phase: p!.phase, main: p!.main ?? [], startY: p!.startY ?? null }])) } : {}),
+      ...(v.setup ? { setup: v.setup } : {}),
+      // (the corps still coming up from next door that the player may know of: where on its edge and when)
+      ...(v.coming?.length ? { coming: v.coming.map((c) => ({ id: c.id, side: c.side, corps: c.corps, kind: c.kind, at: r1(c.at), edge: c.edge, x: r1(c.x), y: r1(c.y), ...(c.arrive ? { arrive: c.arrive } : {}) })) } : {}),
+      // (the rider ahead: his own corps' despatch riders, riding in before it)
+      ...(v.riders?.length ? { riders: v.riders } : {}),
+      // (smoke on call: the screens standing now, the enemy's block named only where he knows it; the smoke rounds
+      // carry how long each hangs, for the 3D field. The hedge cutters' gaps go once each, in the delta's cuts)
+      ...this.sim.screenView(this.me ?? undefined),
+      // (field telephones: the wires he may see; stretcher bearers: the light cases back in the line, each shown once
+      // by its t and unit; the night patrol: the attack's own route, and where it was caught)
+      ...this.sim.phonesView(this.me ?? undefined),
+      ...this.sim.bearerView(this.me ?? undefined),
+      ...this.sim.patrolView(this.me ?? undefined),
+      // (after the break, pursue: who broke, who chooses or pursues, and the phase)
+      ...(v.after ? { after: v.after } : {}),
+      ...(v.over ? { over: v.over } : {}),
+    };
   }
 
   /**
@@ -1024,7 +1068,8 @@ export class LiveBattle {
    */
   tick(seconds: number, maxSteps = 50): LiveDelta {
     const steps = Math.min(maxSteps, Math.max(0, Math.round(seconds / DT)));
-    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup; i++) { this.sim.step(); this.look(); }
+    // (after the break, pursue: no step while the player who won has not chosen)
+    for (let i = 0; i < steps && !this.sim.over && !this.sim.setup && this.sim.aftermath?.phase !== 'ask'; i++) { this.sim.step(); this.look(); }
     return this.delta();
   }
 
@@ -1040,7 +1085,7 @@ export class LiveBattle {
     const last = !!over && !this.sentOver;
     const d: LiveDelta = {
       t: r2(this.sim.t),
-      ...(last ? { end: r2(this.sim.t) } : {}),
+      ...(last ? { end: r2(this.sim.t) } : this.sim.aftermath?.phase === 'ask' ? { ask: true as const } : {}),
       ...(this.placed ? { reset: true as const } : {}),
       ...this.keeper.drain(),
       rounds: this.roundsNew.sort((a, b) => a.n - b.n), events: this.events, views: this.views,
@@ -1059,7 +1104,20 @@ export class LiveBattle {
   /** One of the player's orders, in the rules' own shapes. False where the rules refuse it. */
   order(c: Command): boolean {
     if (!this.me) return false;
-    return this.sim.command(c, this.me);
+    const was = this.sim.aftermath?.phase, ok = this.sim.command(c, this.me);
+    // After the break (pursue): END, or the pursuit called off, ends the battle between two steps, so its last words and
+    // its result are looked at here, as a step's look would have.
+    if (ok && was && this.sim.over) {
+      const v = this.sim.view();
+      for (const e of v.events) this.events.push(e);
+      this.views.push(this.row(v, this.sim.t));
+    }
+    return ok;
+  }
+
+  /** After the break (pursue): why an order of his was not taken, where the aftermath is why (sim.afterWhy); else null. */
+  afterWhy(): string | null {
+    return this.me ? this.sim.afterWhy(this.me) : null;
   }
 
   /** Why an order of his naming blocks was refused, in plain words (AI-13), or null where the rules say nothing more. */
@@ -1188,6 +1246,96 @@ export class LiveBattle {
     const ok = this.sim.hedgesOn(hedges, gates);
     if (ok) this.replace();
     return ok;
+  }
+
+  /**
+   * Why several of his blocks, each [id, x, y, face?], may not be placed as one act in the setup step: the block that
+   * cannot go (its id and name) and why, or null where they all may.
+   */
+  canPlaceMany(list: readonly (readonly number[])[]): { id: number; who: string; why: string } | null {
+    if (!this.me || !this.sim.setup) return { id: -1, who: '', why: 'Not now: the battle has begun.' };
+    if (!list.length) return { id: -1, who: '', why: 'Nothing to place.' };
+    const us = list.map((p) => this.sim.units.find((v) => v.id === Number(p[0])));
+    const lost = us.findIndex((u) => !u || u.side !== this.me);
+    if (lost >= 0) return { id: Number(list[lost][0]), who: '', why: us[lost] ? 'Only your own troops take your orders.' : 'No such block.' };
+    const no = this.sim.placeManyWhy(us as LandUnit[], list.map((p) => p.slice(1)));
+    return no ? { ...no, who: this.whoIs(no.id) } : null;
+  }
+
+  /**
+   * The ground that bars a block from standing at a place in the setup step, for the screen's sentence when the rules
+   * refuse it there (sim.standWhy's water line): a bridge under any of it, else the water (a blown bridge is in the
+   * river), else the ground under its middle, which it can hardly cross (a marsh, bare rock or a bunker, to wheels,
+   * tracks and guns). Null where there is no such block or place. Words only: no rule reads it.
+   */
+  barredBy(id: number, x: number, y: number): 'bridge' | 'water' | 'marsh' | 'rock' | 'bunker' | null {
+    const u = this.sim.units.find((v) => v.id === id), f = this.sim.field;
+    if (!u || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    // (the block's box as the rules walk it, units.ts wetUnder: every half cell)
+    const hw = u.w / 2, hd = u.d / 2, nx = Math.max(1, Math.ceil((2 * hw) / (f.cell / 2))), ny = Math.max(1, Math.ceil((2 * hd) / (f.cell / 2)));
+    let wet = false;
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+      const c = Math.floor((x - hw + (2 * hw * i) / nx) / f.cell), r = Math.floor((y - hd + (2 * hd * j) / ny) / f.cell);
+      if (c < 0 || r < 0 || c >= f.cols || r >= f.rows) continue;
+      const k = GROUNDS[f.ground[r * f.cols + c]];
+      if (k === 'bridge') return 'bridge';
+      wet = wet || k === 'water' || k === 'blown';
+    }
+    const g = groundAt(f, Math.min(Math.max(x, 5), f.w - 5), Math.min(Math.max(y, 5), f.h - 5));
+    if (g === 'bridge') return 'bridge';
+    if (wet || g === 'water' || g === 'blown') return 'water';
+    return g === 'marsh' || g === 'rock' || g === 'bunker' ? g : null;
+  }
+
+  /** Places several of the player's blocks as one act in the setup step, each [id, x, y, face?]: all of them or none. */
+  placeMany(list: readonly (readonly number[])[]): boolean {
+    if (this.canPlaceMany(list) !== null) return false;
+    const ok = this.sim.command({ do: 'land:place', units: list.map((p) => Number(p[0])), places: list.map((p) => p.slice(1)) } as unknown as Command, this.me!);
+    if (ok) this.replace();
+    return ok;
+  }
+
+  /**
+   * Draws his blocks up in the setup step (formation.ts; Brian, 26 November 2026): those named, or with none named
+   * every block of his that may be placed, in a line, two lines, a wedge or a column about the middle of where they
+   * stand, facing the enemy, guns and support teams behind. Where a place of it is barred (water, a block that stays, a
+   * fort), the whole formation is tried a little to every side, the nearest first, and stands on the first ground that
+   * takes all of it: never outside his own ground. Says where each was placed and how far off the place worked out
+   * (off, metres), and those named that stay where they are (left: dug in, each with its name); or why none was:
+   * 'begun', 'nothing' (none of his to draw up), 'stay' (every one named stays where it is: id, who and why the
+   * first's), 'room' (his ground cannot hold them so).
+   */
+  drawUp(kind: Formation, ids: readonly number[] = []): DrawnUp {
+    const none = (no: DrawnUp['none'], why: string, id?: number): DrawnUp => ({ ok: false, why, none: no, ...(id !== undefined && id >= 0 ? { id, who: this.whoIs(id) } : {}), placed: [], left: [], off: 0 });
+    const room = this.sim.setupRoom();
+    if (!this.me || !this.sim.setup || !room) return none('begun', 'Not now: the battle has begun.');
+    const me = this.me, mine = this.sim.units.filter((u) => u.side === me);
+    const named = ids.length ? mine.filter((u) => ids.includes(u.id)) : mine;
+    const us = named.filter((u) => this.sim.placeable(u) === null);
+    // (those he named that stay: said by name; with none named, his army's dug-in blocks are simply no part of it)
+    const left = ids.length ? named.filter((u) => !us.includes(u)).map((u) => ({ id: u.id, who: this.sim.named(u), why: this.sim.placeable(u)! })) : [];
+    if (!us.length) return left.length ? { ...none('stay', left[0].why, left[0].id), left } : none('nothing', 'Nothing to draw up.');
+    const dir = me === 'att' ? 1 : -1, face = me === 'att' ? 0 : Math.PI;
+    const slots = drawnUp(kind, us.map((u) => ({ id: u.id, x: u.x, y: u.y, w: u.w, d: u.d, rear: u.kind === 'art' })), dir, room);
+    if (!slots) return none('room', 'Your ground has no room to draw them up so.');
+    const order = slots.map((s) => us.find((u) => u.id === s.id)!);
+    // The formation as worked out, then a little to every side of it, the nearest first.
+    const shifts: [number, number][] = [];
+    for (let dx = -DRAW.reach; dx <= DRAW.reach; dx += DRAW.step) for (let dy = -DRAW.reach; dy <= DRAW.reach; dy += DRAW.step) shifts.push([dx, dy]);
+    shifts.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[1] - b[1] || a[0] - b[0]);
+    for (const [dx, dy] of shifts) {
+      const at = slots.map((s) => [s.x + dx, s.y + dy, face]);
+      if (this.sim.placeManyWhy(order, at)) continue;
+      const list = slots.map((s, i) => [s.id, at[i][0], at[i][1], face]);
+      return this.placeMany(list) ? { ok: true, why: '', placed: list, left, off: Math.hypot(dx, dy) } : none('begun', 'Not now: the battle has begun.');
+    }
+    return none('room', 'Your ground has no room to draw them up so.');
+  }
+
+  /** A block's name as the player reads it ('' for none). */
+  private whoIs(id: number): string {
+    const u = this.sim.units.find((v) => v.id === id);
+    return u ? this.sim.named(u) : '';
   }
 
   /** Ends the setup step: the clock may run. */

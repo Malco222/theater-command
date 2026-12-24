@@ -736,6 +736,12 @@ namespace
 			}
 			TArray<FMapLetter> Letters;
 			Controller->GetMapLetters(Letters);
+			TArray<FBox2D> LetterRooms; // (release 2, tc.Map.FactorySign: where the names of countries and provinces stand, for the towns' signs to keep off)
+			const bool bKeepRooms = ACampaignPlayerController::IsFactorySignStyle();
+			ON_SCOPE_EXIT
+			{
+				Controller->NoteLetterRooms(MoveTemp(LetterRooms));
+			};
 			const float Moon = Controller->GetMoonlight();
 			const float Sheet = Controller->GetPaper(); // (on the staff's paper map the names are in ink, not in cream)
 			if (Letters.Num() == 0)
@@ -795,6 +801,12 @@ namespace
 					if (UnderFrame(Frame, FBox2D(Middle - Half, Middle + Half)))
 					{
 						continue;
+					}
+					if (bKeepRooms && !Each.bSea && Each.Alpha > 0.25f)
+					{
+						// (the letter itself, a capital high: its line of type is half as high again)
+						const FVector2D Ground(FMath::Abs(Right.X) * Box.X * 0.5 + FMath::Abs(Down.X) * Unit * 0.5, FMath::Abs(Right.Y) * Box.X * 0.5 + FMath::Abs(Down.Y) * Unit * 0.5);
+						LetterRooms.Add(FBox2D(Middle - Ground, Middle + Ground));
 					}
 				}
 				const FGeometry Place = Geometry.MakeChild(Box, FSlateLayoutTransform(Each.At / Scale - Box * 0.5), Lying, FVector2D(0.5, 0.5));
@@ -4295,6 +4307,32 @@ namespace
 		TArray<FSlateRoundedBoxBrush> Rounds;
 	};
 
+	// ---- (release 2, tc.Map.FactorySign) The places tried round a town for a sign that has no room at the very spot, the nearest
+	// first: how far it is, for a sign of the usual size (a place higher up counts a quarter more, for it lies over the town's
+	// own roofs), and the step to it in shares of the sign's breadth and height.
+	const TArray<TPair<double, FVector2D>>& BareSignPlaces()
+	{
+		static const TArray<TPair<double, FVector2D>> Places = []()
+		{
+			TArray<TPair<double, FVector2D>> Made;
+			for (int32 Across = -3; Across <= 3; ++Across)
+			{
+				for (int32 Down = -5; Down <= 5; ++Down)
+				{
+					if (Across != 0 || Down != 0)
+					{
+						const FVector2D Share(Across * 0.5, Down * 0.5);
+						Made.Emplace(FMath::Sqrt(FMath::Square(Share.X * 58.0) + FMath::Square(Share.Y * (Down < 0 ? 36.0 : 29.0))), Share);
+					}
+				}
+			}
+			Made.StableSort([](const TPair<double, FVector2D>& A, const TPair<double, FVector2D>& B) { return A.Key < B.Key; });
+			return Made;
+		}();
+		return Places;
+	}
+	// ---- (end release 2)
+
 	/**
 	 * The name plates of the towns: each hangs before its town and faces the player, so a name can be read from
 	 * any side of the table and is never hidden by the models. A stripe in the holder's colour says whose it is.
@@ -4463,6 +4501,8 @@ namespace
 			// are counted on a sign of their own, to the right of the name, and no longer in notches on the tag's foot.)
 			const FSlateFontInfo FactoryFace = Typed(12.0f, true);
 			const double BareSignTall = 17.0 * StandingUnit;
+			static const TArray<FBox2D> NoLetters;
+			const TArray<FBox2D>& LetterRooms = bFactorySigns ? Controller->GetLetterRooms() : NoLetters; // (the names lettered across the map, painted just before this)
 			auto SignHand = [](const FTownPlate& Each) { return Each.FactoriesOf == 1 ? TheaterFactorySign::EHand::Own : Each.FactoriesOf == 2 ? TheaterFactorySign::EHand::AtWar : TheaterFactorySign::EHand::Other; };
 			auto NotchesOf = [bFactorySigns](const FTownPlate& Each) { return bFactorySigns ? 0 : Each.StandingFactories; };
 			auto StandingTagSize = [&](const FTownPlate& Each) -> FVector2D
@@ -4550,49 +4590,114 @@ namespace
 			{
 				const FVector2D TagSize = Each.Standing >= TheaterTownStanding::BareFrom ? StandingTagSize(Each) : FVector2D::ZeroVector;
 				// (release 2, tc.Map.FactorySign: the factory sign hangs to the tag's right, or by itself where the town has no tag)
-				const FVector2D SignSize = bFactorySigns ? TheaterFactorySign::SizeOf(Each.Factories, Each.FactoriesOut, BareSignTall, FactoryFace) : FVector2D::ZeroVector;
+				FVector2D SignSize = bFactorySigns ? TheaterFactorySign::SizeOf(Each.Factories, Each.FactoriesOut, BareSignTall, FactoryFace) : FVector2D::ZeroVector;
 				if ((TagSize.X <= 0.0 && SignSize.X <= 0.0) || StandingBareShown >= TheaterTownStanding::BareMost)
 				{
 					return false;
 				}
-				const double SignFrom = SignSize.X > 0.0 && TagSize.X > 0.0 ? TagSize.X + 4.0 : 0.0;
-				const FVector2D GroupSize(SignSize.X > 0.0 ? SignFrom + SignSize.X : TagSize.X, FMath::Max(TagSize.Y, SignSize.Y));
-				FVector2D TagAt(Middle.X - GroupSize.X * 0.5, Middle.Y);
-				FBox2D Room(TagAt - FVector2D(2.0, 7.0), TagAt + GroupSize + FVector2D(2.0, 2.0));
-				// (22 December 2026: where an airfield's or a harbour's badge will be drawn there, the tag hangs under it)
-				if (const FBox2D* Badge = FieldRooms.FindByPredicate([&Room](const FBox2D& Field) { return Field.Intersect(Room); }))
+				double SignFrom = SignSize.X > 0.0 && TagSize.X > 0.0 ? TagSize.X + 4.0 : 0.0;
+				FVector2D GroupSize(SignSize.X > 0.0 ? SignFrom + SignSize.X : TagSize.X, FMath::Max(TagSize.Y, SignSize.Y)), TagAt = FVector2D::ZeroVector;
+				FBox2D Room;
+				auto Hang = [&]()
 				{
-					TagAt.Y = Badge->Max.Y + 8.0;
+					TagAt = FVector2D(Middle.X - GroupSize.X * 0.5, Middle.Y);
 					Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + GroupSize + FVector2D(2.0, 2.0));
-				}
+					// (22 December 2026: where an airfield's or a harbour's badge will be drawn there, the tag hangs under it)
+					if (const FBox2D* Badge = FieldRooms.FindByPredicate([&Room](const FBox2D& Field) { return Field.Intersect(Room); }))
+					{
+						TagAt.Y = Badge->Max.Y + 8.0;
+						Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + GroupSize + FVector2D(2.0, 2.0));
+					}
+				};
+				Hang();
 				auto Blocked = [&](const FBox2D& Test)
 				{
 					auto Crosses = [&Test](const FBox2D& Other) { return Other.Intersect(Test); };
 					return UnderFrame(Frame, Test) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || FieldRooms.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses);
 				};
-				if (Blocked(Room))
+				bool bMoved = false;
+				if (Blocked(Room) || (SignSize.X > 0.0 && UnderFrame(LetterRooms, Room)))
 				{
-					// (a town of two factories or more is not left out for want of room at the very spot: it is tried a step
-					// lower, to either side and a step higher, never farther than its own size)
-					bool bFound = false;
-					if (SignSize.X > 0.0 && Each.Factories >= 2)
+					// (a town with factories is not left out for want of room at the very spot: the nearest clear place round it is
+					// found, clear of the letters of the countries' and provinces' names too (the Mac's pictures of 24 December: the
+					// Ruhr's sign lay on the G of GERMANY), and if it can be had one whose thread back to the town crosses none of
+					// them; no farther than its own size, and a little more for three factories or more, for the greatest works lie
+					// where the armies' flags stand thickest.)
+					if (SignSize.X > 0.0)
 					{
-						const double Across = GroupSize.X + 5.0, Down = GroupSize.Y + 10.0;
-						for (const FVector2D& Step : { FVector2D(0.0, Down), FVector2D(Across * 0.6, 0.0), FVector2D(-Across * 0.6, 0.0), FVector2D(Across * 0.6, Down), FVector2D(-Across * 0.6, Down), FVector2D(0.0, -Down), FVector2D(Across, 0.0), FVector2D(-Across, 0.0) })
+						const FVector2D Stride(GroupSize.X + 5.0, GroupSize.Y + 10.0), Town(Middle.X, Middle.Y - 5.0);
+						const FBox2D Field(Room.Min - Stride * 2.5, Room.Max + Stride * 2.5);
+						TArray<FBox2D, TInlineAllocator<96>> Near; // (what lies about the town, gathered once for all the places tried)
+						const TArray<FBox2D>* const Lots[] = { &Frame, &Taken, &Badges, &FieldRooms, &Colours, &LetterRooms };
+						for (const TArray<FBox2D>* Lot : Lots)
 						{
-							if (!Blocked(Room.ShiftBy(Step)))
+							for (const FBox2D& Other : *Lot)
 							{
-								TagAt += Step;
-								Room = Room.ShiftBy(Step);
-								bFound = true;
+								if (Other.Intersect(Field))
+								{
+									Near.Add(Other);
+								}
+							}
+						}
+						const double Farthest = Each.Factories >= 3 ? 95.0 : 64.0;
+						FVector2D Found = FVector2D::ZeroVector;
+						for (const TPair<double, FVector2D>& Place : BareSignPlaces())
+						{
+							if (Place.Key > Farthest)
+							{
+								break;
+							}
+							const FVector2D Step = Place.Value * Stride;
+							const FBox2D Test = Room.ShiftBy(Step);
+							if (Near.ContainsByPredicate([&Test](const FBox2D& Other) { return Other.Intersect(Test); }))
+							{
+								continue;
+							}
+							const FVector2D From(FMath::Clamp(Town.X, Test.Min.X, Test.Max.X), FMath::Clamp(Town.Y, Test.Min.Y, Test.Max.Y));
+							const FBox2D Thread(FVector2D(FMath::Min(From.X, Town.X), FMath::Min(From.Y, Town.Y)), FVector2D(FMath::Max(From.X, Town.X), FMath::Max(From.Y, Town.Y)));
+							const bool bCrosses = UnderFrame(LetterRooms, Thread);
+							if (!bCrosses || !bMoved)
+							{
+								Found = Step;
+								bMoved = true;
+							}
+							if (!bCrosses)
+							{
 								break;
 							}
 						}
+						if (bMoved)
+						{
+							TagAt += Found;
+							Room = Room.ShiftBy(Found);
+						}
 					}
-					if (!bFound)
+					if (!bMoved)
 					{
-						return false;
+						// (no place for the two: the tag alone where it hung before there were signs, if that has room)
+						if (TagSize.X <= 0.0)
+						{
+							return false;
+						}
+						SignSize = FVector2D::ZeroVector;
+						SignFrom = 0.0;
+						GroupSize = TagSize;
+						Hang();
+						if (Blocked(Room))
+						{
+							return false;
+						}
 					}
+				}
+				if (bMoved)
+				{
+					// (a thread back to the town it speaks for, from the side of it that is nearest)
+					const FVector2D Town(Middle.X, Middle.Y - 5.0);
+					StandingLine.Reset();
+					StandingLine.Add(FVector2D(FMath::Clamp(Town.X, TagAt.X + 3.0, TagAt.X + GroupSize.X - 3.0), FMath::Clamp(Town.Y, TagAt.Y, TagAt.Y + GroupSize.Y)));
+					StandingLine.Add(Town);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingCut, true, 2.6f);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingMetals[1].CopyWithNewOpacity(0.85f), true, 1.1f);
 				}
 				const FVector2D Pin(TagAt.X + (TagSize.X > 0.0 ? TagSize.X - 3.4 : 5.0), TagAt.Y - 4.5);
 				if (TagSize.X > 0.0)
@@ -5324,12 +5429,11 @@ namespace
 				if (bSign && !bSignUnder)
 				{
 					// (release 2, tc.Map.FactorySign: where it would lie across an airfield's or a harbour's badge, which are drawn
-					// after the names, it hangs under the name too, if it is clear of them there)
+					// after the names, or across a letter of a country's name, it hangs under the name too, if it is clear of them there)
 					const FBox2D Beside(Corner + FVector2D(Wide + 3.0, SignDown - 1.0), Corner + FVector2D(Wide + 5.0 + SignSize.X, SignDown + SignSize.Y + 1.0));
 					const FBox2D Below(Corner + FVector2D(0.0, SignFoot - 1.0), Corner + FVector2D(2.0 + SignSize.X, SignFoot + SignSize.Y + 1.0));
 					const FBox2D Lower(Box.Min, FVector2D(Corner.X + FMath::Max3(Wide, SignSize.X, bGlancePlate ? GlanceWide : 0.0) + 3.0, FMath::Max(Box.Max.Y, Below.Max.Y + 1.0)));
-					if (FieldRooms.ContainsByPredicate([&Beside](const FBox2D& Field) { return Field.Intersect(Beside); })
-						&& !FieldRooms.ContainsByPredicate([&Below](const FBox2D& Field) { return Field.Intersect(Below); }) && !Crowded(Lower))
+					if ((UnderFrame(FieldRooms, Beside) || UnderFrame(LetterRooms, Beside)) && !UnderFrame(FieldRooms, Below) && !UnderFrame(LetterRooms, Below) && !Crowded(Lower))
 					{
 						bSignUnder = true;
 						Box = Lower;

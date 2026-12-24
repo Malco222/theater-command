@@ -28,6 +28,7 @@
 #include "ProceduralMeshComponent.h"
 #include "RenderTimer.h"
 #include "RHI.h"
+#include "RHIStats.h" // (GNumDrawCallsRHI, GNumPrimitivesDrawnRHI: what the chip was sent a frame, the speed log's own line)
 #include "UObject/UObjectGlobals.h" // (FCoreUObjectDelegates: the engine's clearing out of what is no longer used)
 #include "UObject/UObjectIterator.h"
 #include <atomic>
@@ -37,6 +38,7 @@
 #include <mach/mach_host.h>
 #include <mach/processor_info.h>
 #include <mach/vm_map.h>
+#include <pthread.h> // (pthread_from_mach_thread_np, pthread_getname_np: the names of the game's own threads)
 #include <notify.h> // (notify_register_check, notify_get_state: the system's own word on how hot it is)
 #include <mach/mach_time.h> // (mach_timebase_info: a process's time is told in the chip's own ticks, not nanoseconds)
 // (proc_pid_rusage, the time another process has had: the rules' helper. Declared here as libproc.h declares it, and
@@ -131,6 +133,15 @@ namespace
 	TAutoConsoleVariable<int32> CVarStraightMesh(
 		TEXT("tc.Speed.StraightMesh"), 0,
 		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanPuffs(
+		TEXT("tc.Speed.LeanPuffs"), 0,
+		TEXT("(for measuring first) 1 writes the points of a battle's smoke, fire, dust and tracers once, by the worker that draws them, just as the graphics chip holds them; 0 sends them through Unreal's procedural mesh, copied four times over, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarLeanTracks(
+		TEXT("tc.Speed.LeanTracks"), 0,
+		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarNewsCores(
+		TEXT("tc.Speed.NewsCores"), 0,
+		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -313,6 +324,7 @@ namespace
 		bool bHelperTold = false; // (...and whether there is or has been one to tell of)
 	};
 	FMachineReading MachineWas; // (as it stood at the last five seconds' end)
+	TMap<uint64, double> ThreadsWas; // (...and each of the game's own threads, by the system's number for it: the seconds of a core it had had)
 	FCriticalSection HelpersGuard; // (the rules' helpers: FRulesHost tells of them from whichever thread makes or ends it)
 	TArray<int32> Helpers; // (...the processes running now)
 	double HelpersEndedSeconds = 0.0; // (...and the time those since ended had had, so that the sum never falls)
@@ -384,6 +396,7 @@ namespace
 	double WindowWorst = 0.0;
 	double WindowGame = 0.0, WindowDraw = 0.0, WindowChip = 0.0;
 	double WindowRHI = 0.0; // (the RHI thread's, where there is one: none, and its work is the draw thread's)
+	double WindowSent = 0.0, WindowSentTriangles = 0.0; // (draw calls and triangles sent to the chip, the engine's own count of the last frame it has read)
 	double WindowIdle = 0.0, WindowOverslept = 0.0; // (ms the engine waited to keep to a cap, and by how much its waits overran what it asked)
 	int32 WindowInFront = 0; // (frames in which the game's window was the one in front)
 	int32 CapInForce = 0; // (tc.Speed.FrameCap: what this file last put in force: 0 nothing, N frames a second, -1 the screen's refresh)
@@ -799,6 +812,21 @@ namespace TheaterSpeed
 	bool BareParts()
 	{
 		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool LeanPuffs()
+	{
+		return CVarLeanPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool NewsCores()
+	{
+		return CVarNewsCores.GetValueOnGameThread() != 0;
+	}
+
+	bool LeanTracks()
+	{
+		return CVarLeanTracks.GetValueOnGameThread() != 0;
 	}
 
 	bool StraightMesh()
@@ -1293,6 +1321,105 @@ namespace TheaterSpeed
 		}
 #endif
 		return Seen;
+	}
+
+	// (Speed, 24 December 2026.) The engine's own times for its game, drawing and RHI threads hold their waiting for one
+	// another and for the chip: in the film's close shots at Vinnitsa the drawing thread reads 24 to 30 ms, and neither
+	// that nor Unreal's CSV profile says how much of it is work. The system knows what each thread has had of a core. So,
+	// beside the machine's line, one for the threads. On a Mac alone, and only while the speed log is written.
+	/** Every thread of the game's own: the system's number for it, its name, and the seconds of a core it has had since it began. */
+	struct FThreadReading
+	{
+		uint64 Id = 0;
+		FString Name;
+		double Seconds = 0.0;
+	};
+	static TArray<FThreadReading> ReadThreads()
+	{
+		TArray<FThreadReading> Seen;
+#if PLATFORM_MAC
+		thread_act_array_t Threads = nullptr;
+		mach_msg_type_number_t ThreadCount = 0;
+		if (task_threads(mach_task_self(), &Threads, &ThreadCount) != KERN_SUCCESS || Threads == nullptr)
+		{
+			return Seen;
+		}
+		for (mach_msg_type_number_t K = 0; K < ThreadCount; ++K)
+		{
+			thread_identifier_info_data_t Number;
+			mach_msg_type_number_t NumberCount = THREAD_IDENTIFIER_INFO_COUNT;
+			thread_basic_info_data_t Had;
+			mach_msg_type_number_t HadCount = THREAD_BASIC_INFO_COUNT;
+			if (thread_info(Threads[K], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&Number), &NumberCount) == KERN_SUCCESS
+				&& thread_info(Threads[K], THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&Had), &HadCount) == KERN_SUCCESS)
+			{
+				FThreadReading& One = Seen.AddDefaulted_GetRef();
+				One.Id = Number.thread_id;
+				One.Seconds = static_cast<double>(Had.user_time.seconds) + static_cast<double>(Had.system_time.seconds)
+					+ (static_cast<double>(Had.user_time.microseconds) + static_cast<double>(Had.system_time.microseconds)) * 1e-6;
+				char Name[128] = { 0 };
+				if (const pthread_t Of = pthread_from_mach_thread_np(Threads[K]))
+				{
+					pthread_getname_np(Of, Name, sizeof(Name));
+				}
+				One.Name = Name[0] != 0 ? FString(UTF8_TO_TCHAR(Name)) : FString(TEXT("no name"));
+			}
+			mach_port_deallocate(mach_task_self(), Threads[K]);
+		}
+		vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(Threads), static_cast<vm_size_t>(ThreadCount) * sizeof(thread_act_t));
+#endif
+		return Seen;
+	}
+
+	/** "GameThread 12.3, RHIThread 8.1, 3 of Foreground Worker 14.2, ...": the milliseconds of a core a frame each had since Was, the most first,
+	 * threads of one name but for their number together; Was is brought up to now. Empty where nothing is told, and the first time. */
+	static FString ThreadsLine(TMap<uint64, double>& Was, double Frames)
+	{
+		const TArray<FThreadReading> Seen = ReadThreads();
+		TMap<FString, TPair<int32, double>> Kinds;
+		TMap<uint64, double> Now;
+		for (const FThreadReading& One : Seen)
+		{
+			Now.Add(One.Id, One.Seconds);
+			const double* Before = Was.Find(One.Id);
+			const double Ms = FMath::Max(One.Seconds - (Before ? *Before : 0.0), 0.0) * 1000.0 / Frames;
+			if (Ms < 0.005)
+			{
+				continue; // (asleep all through)
+			}
+			FString Kind = One.Name;
+			while (Kind.Len() > 1 && (FChar::IsDigit(Kind[Kind.Len() - 1]) || Kind[Kind.Len() - 1] == TEXT('#') || Kind[Kind.Len() - 1] == TEXT(' ')))
+			{
+				Kind.LeftChopInline(1);
+			}
+			TPair<int32, double>& Sum = Kinds.FindOrAdd(Kind, TPair<int32, double>(0, 0.0));
+			++Sum.Key;
+			Sum.Value += Ms;
+		}
+		const bool bFirst = Was.Num() == 0;
+		Was = MoveTemp(Now);
+		FString Line;
+		if (bFirst || Kinds.Num() == 0)
+		{
+			return Line;
+		}
+		Kinds.ValueSort([](const TPair<int32, double>& A, const TPair<int32, double>& B) { return A.Value > B.Value; });
+		int32 Told = 0, RestThreads = 0;
+		double Rest = 0.0;
+		for (const TPair<FString, TPair<int32, double>>& OfKind : Kinds)
+		{
+			if (Told < 9 && OfKind.Value.Value >= 0.05)
+			{
+				Line += FString::Printf(TEXT("%s%s%s %.1f"), Told > 0 ? TEXT(", ") : TEXT(""), OfKind.Value.Key > 1 ? *FString::Printf(TEXT("%d of "), OfKind.Value.Key) : TEXT(""), *OfKind.Key, OfKind.Value.Value);
+				++Told;
+			}
+			else
+			{
+				RestThreads += OfKind.Value.Key;
+				Rest += OfKind.Value.Value;
+			}
+		}
+		return RestThreads > 0 ? Line + FString::Printf(TEXT("; %d more together %.1f"), RestThreads, Rest) : Line;
 	}
 
 	/** The system's own word on its heat: 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping; -1 where it is not told. */
@@ -2409,7 +2536,7 @@ namespace TheaterSpeed
 				Slot = FSlot{ Slot.Name };
 			}
 			RulesTallies().Reset();
-			WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = 0.0;
+			WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = WindowSent = WindowSentTriangles = 0.0;
 			WindowFrames = WindowSlow = WindowSlowBeside = 0;
 			WindowIdle = WindowOverslept = 0.0;
 			WindowInFront = 0;
@@ -2421,6 +2548,7 @@ namespace TheaterSpeed
 			}
 			WindowModelling = WindowSlowModelling = 0;
 			MachineWas = FMachineReading();
+			ThreadsWas.Reset();
 			TidyBehind(FrameTook); // (with no log there is no telling the step player's looks apart: a test's pause serves as well)
 			return;
 		}
@@ -2561,6 +2689,9 @@ namespace TheaterSpeed
 		WindowDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 		WindowRHI += FPlatformTime::ToMilliseconds(GRHIThreadTime);
 		WindowChip += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		// (plain numbers the draw thread writes once a frame; read here a frame or two late, which a five seconds' mean does not see)
+		WindowSent += GNumDrawCallsRHI[0];
+		WindowSentTriangles += GNumPrimitivesDrawnRHI[0];
 		{
 			// (the engine's own wait to keep to a cap, in the frame just ended, and by how much the system's sleep overran it)
 			const double Idle = FApp::GetIdleTime();
@@ -2583,6 +2714,14 @@ namespace TheaterSpeed
 		// its own, or the RHI's too? With no RHI thread, the RHI's work is done on the draw thread and counted there.)
 		UE_LOG(LogTheater, Display, TEXT("Speed: RHI thread %.1f ms a frame%s"), WindowRHI / Frames,
 			GRHIThreadTime == 0 && WindowRHI <= 0.0 ? TEXT(" (none: its work is in the draw thread's time)") : TEXT(""));
+		// (Speed, 24 December 2026: how much the chip was sent, a line of its own. The film's close shots held the draw and RHI
+		// threads as long as the chip (draw 32 ms, RHI 12, chip 33 at 30 frames a second), where the general's high view does
+		// not: a frame of many separate parts is held by their number, not by its pixels, and only this count tells the two
+		// apart in a log. The engine's own count of the last frame it has read, every pass together, shadows too.)
+		if (WindowSent > 0.0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed: sent to the graphics chip a frame: %.0f draw calls, %.0f thousand triangles"), WindowSent / Frames, WindowSentTriangles / Frames / 1000.0);
+		}
 		{
 			// (The machine's line, a line of its own as the RHI thread's is: see ReadMachine. Nothing where neither is told.)
 			const FMachineReading Machine = ReadMachine();
@@ -2607,6 +2746,11 @@ namespace TheaterSpeed
 				UE_LOG(LogTheater, Display, TEXT("Speed: the machine: heat %s"), *HeatWord);
 			}
 			MachineWas = Machine;
+			const FString Threads = ThreadsLine(ThreadsWas, Frames);
+			if (!Threads.IsEmpty())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: its threads at work, ms of a core a frame, their waiting left out: %s"), *Threads);
+			}
 		}
 		{
 			// (Speed: tc.Speed.FrameCap. The held frames' line, a line of its own as the machine's is. A capped game sleeps
@@ -2684,7 +2828,7 @@ namespace TheaterSpeed
 			Slot = FSlot{ Slot.Name };
 		}
 		RulesTallies().Reset();
-		WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = 0.0;
+		WindowClock = WindowWorst = WindowGame = WindowDraw = WindowChip = WindowRHI = WindowSent = WindowSentTriangles = 0.0;
 		WindowFrames = WindowSlow = WindowSlowBeside = 0;
 		WindowIdle = WindowOverslept = 0.0;
 		WindowInFront = 0;

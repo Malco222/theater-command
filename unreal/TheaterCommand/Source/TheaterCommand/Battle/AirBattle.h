@@ -174,6 +174,27 @@ public:
 	/** The question standing answered: yes (HAND IT OVER, BREAK OFF ALL) or no (KEEP FIGHTING, Esc). */
 	void Answer(bool bYes);
 
+	// ---- What the plainer screen asks besides (release 2, the row "flyClearHud"; Battle/AirBattleHud.cpp). With the row
+	// off none of it is called. ----
+	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
+	static bool ClearHudOn();
+	/** A squadron taken by its number, its card or its mark on the map, as a click on its tag takes it (bAdd: added to the
+	 * hand); one of the enemy's is watched, never taken. */
+	void TakeSquadron(int32 Id, bool bAdd);
+	/** The hand emptied (Esc). */
+	void LetGoOfHand();
+	/** Ridden behind its leader, his or the enemy's, as a double click on its tag. */
+	void RideSquadron(int32 Id);
+	/** LOCK ON: flying with the leader of the squadron in hand (else the one followed or ridden, else his first); again,
+	 * let go. Needs the row flyLockOn. */
+	void LockSquadron();
+	/** A right click on the map of the sky: attack the enemy's squadron Target, or patrol at the board's place. */
+	void OrderOnBoard(double X, double Y, int32 Target);
+	/** Where the eye is over the board (metres) and which way it looks (degrees, 0 north, clockwise). */
+	bool EyeOnBoard(double& OutX, double& OutY, double& OutHeading) const;
+	/** A line said in the orders' own place, as "That order cannot be given now." is. */
+	void Tell(const FString& Words);
+
 private:
 	TSharedPtr<FAirBattleState> State;
 	FCampaignSession* Session = nullptr;
@@ -1253,6 +1274,8 @@ private:
 	void LayDeckShade();
 	/** The picture that light function reads, of a shade. */
 	static UTexture2D* DeckShadePicture(const AirSky::DeckShade& Shade);
+	/** The dark film look (the row "flyFilmLook", Battle/AirFilmLook.h) over the battles' own grade on the eye's lens. */
+	void FilmLook(struct FPostProcessSettings& Lens) const;
 	/** The home field under the opening's take-off (the row "flyHomeField", AirBattleHome.cpp): the sun let through the
 	 * deck to it as the flyover begins; each frame its painting asked for, its pieces laid out of sight, shown with the
 	 * shot and taken away after the glide (HomeStep); its other fighters given to Draw (HomeDrawn). */
@@ -1571,6 +1594,19 @@ private:
 	 * strategy camera (AirDesk::BombEye, in the state): the eye set where it says, true; false where it says nothing or
 	 * the camera is his (given up for the battle). Called in AimEye before the strategy camera. */
 	bool BombEyeAim(double Real);
+	/** (Release 2, the row "flyCityBurns", AirBattleCity.cpp) The fires a raid's bombs light: the row read as the battle
+	 * opens; each bomb that lands; each frame, the fires whose moment has come; and the last look back at them, watched
+	 * each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void CityRead();
+	void CityStruck(double Now, double X, double Y, double Kilograms, const FString& OnWhat);
+	void CityFires(double Now);
+	void CityLook(double Real, bool bRunning);
+	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
+	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
+	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it
+	 * was. bLookSet comes back false where it has gone over to something far off: a cut. */
+	void HoldRead();
+	bool HoldAim(double Real, FVector& OutFocus, double& OutSpan, double& OutAway);
 	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
 	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
 	bool bBombEyeOn = false;

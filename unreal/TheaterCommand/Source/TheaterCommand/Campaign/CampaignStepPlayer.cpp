@@ -6,6 +6,7 @@
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
 #include "Battle/AirBattle.h"
+#include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -116,6 +117,29 @@ namespace
 			return nullptr;
 		}
 		return StaticCastSharedPtr<SLandBattleScreen>(WidgetOfType(Window.ToSharedRef(), FName(TEXT("SLandBattleScreen"))));
+	}
+
+	/** The air battle's screen in the game's window, where one is up. */
+	TSharedPtr<SAirBattleScreen> AirScreenUp()
+	{
+		const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		if (!Window.IsValid())
+		{
+			return nullptr;
+		}
+		return StaticCastSharedPtr<SAirBattleScreen>(WidgetOfType(Window.ToSharedRef(), FName(TEXT("SAirBattleScreen"))));
+	}
+
+	/** A key of the plainer air screen (release 2, the row "flyClearHud") by its name in the step file. */
+	FKey AirKeyOf(const FString& Low)
+	{
+		static const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+		if (Low.Len() == 1 && Low[0] >= TEXT('1') && Low[0] <= TEXT('9')) { return Numbers[Low[0] - TEXT('1')]; }
+		if (Low == TEXT("tab")) { return EKeys::Tab; }
+		if (Low == TEXT("slower")) { return EKeys::Hyphen; }
+		if (Low == TEXT("faster")) { return EKeys::Equals; }
+		if (Low.Len() == 1 && FString(TEXT("hrlgtfjmb")).Contains(Low)) { return FKey(FName(*Low.ToUpper())); }
+		return EKeys::Invalid;
 	}
 
 	/** A land step's key by its name in the step file. */
@@ -1412,6 +1436,45 @@ void FStepPlayer::ActAir(ACampaignPlayerController& Player, const FStep& Step)
 			bMissing = true;
 			Note = TEXT("the battle runs at x0.5, x1, x2 or x4");
 		}
+	}
+	else if (AAirBattle::ClearHudOn() && What == TEXT("attack"))
+	{
+		// (as a right click on the first of the enemy's squadrons still up, on the small map of the sky)
+		const AirDesk::Tag* Enemy = nullptr;
+		for (const AirDesk::Tag& Tag : S->Words.Tags)
+		{
+			Enemy = !Enemy && !Tag.bMine && !Tag.bGone ? &Tag : Enemy;
+		}
+		if (S->Hand.empty() || !Enemy)
+		{
+			Note = Enemy ? TEXT("no squadron is in hand to send") : TEXT("no squadron of the enemy's is up");
+			return;
+		}
+		Battle->OrderOnBoard(0.0, 0.0, Enemy->Id);
+		bAirDid = true;
+		AirSettle = 0.8f;
+		Note = FString::Printf(TEXT("sent at squadron %d of the enemy's; the screen says: %s"), Enemy->Id, UTF8_TO_TCHAR(S->Note.c_str()));
+	}
+	else if (const FKey Key = AAirBattle::ClearHudOn() ? AirKeyOf(What) : FKey(); Key.IsValid())
+	{
+		// The plainer screen's other keys, sent through Slate so that the screen's own handler takes them.
+		const TSharedPtr<SAirBattleScreen> Screen = AirScreenUp();
+		if (!Screen.IsValid())
+		{
+			Note = TEXT("the battle's screen is not in the window");
+			return;
+		}
+		FSlateApplication& App = FSlateApplication::Get();
+		if (!Screen->HasKeyboardFocus())
+		{
+			App.SetKeyboardFocus(Screen.ToSharedRef(), EFocusCause::SetDirectly);
+		}
+		const FModifierKeysState Mods = App.GetModifierKeys();
+		App.ProcessKeyDownEvent(FKeyEvent(Key, Mods, 0u, false, 0u, 0u));
+		App.ProcessKeyUpEvent(FKeyEvent(Key, Mods, 0u, false, 0u, 0u));
+		bAirDid = true;
+		AirSettle = 0.8f;
+		Note = FString::Printf(TEXT("%d squadrons in hand; the screen says: %s"), static_cast<int32>(S->Hand.size()), UTF8_TO_TCHAR(S->Note.c_str()));
 	}
 	else
 	{
