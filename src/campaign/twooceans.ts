@@ -22,7 +22,10 @@
 //     is passed over for the next on the same lane;
 //   - a shore whose sea the enemy's fleet keeps closed three months running gives its place in the landing plan to
 //     the next one for three months, as a shore over the staff's risk limit already does (ai.ts hop, HOP_STUCK), and
-//     the corps named for it are free for the others meanwhile.
+//     the corps named for it are free for the others meanwhile;
+//   - no corps is brought up to a far harbour for a shore whose sea is closed to the troopships that month: the corps
+//     stay together at the base, where they make a wave. As built they were sent off one by one, each to the harbour
+//     nearest some shore behind Japan's fleet, and stood there on hold for three months.
 // Nothing in it follows the calendar, and nothing reads more than the staff read before: its own corps, its own
 // harbours and the seas it is told are closed. The player's country is his own to raise and to ship.
 //
@@ -50,10 +53,15 @@ export function setTwoOceans(g: Game, on: boolean): boolean {
 /** A corps that can never fill up to a whole one: with the switch on, a guard at home and no part of the army that sails. */
 export const remnant = (g: Game, c: Corps): boolean => twoOceansOn(g) && (c.full ?? 1) < TWO.whole;
 
-/** A month's ocean runs with the one whose ships have the most sailings unused first (ai.ts ferry, its 'bank'); level runs keep their order. */
-export const longestWaiting = <T extends { ocean: string }>(g: Game, nat: string, runs: T[]): T[] => {
-  const bank = (r: T): number => g.flags[`fy:${nat}:${r.ocean}`] ?? 0;
-  return [...runs].sort((a, b) => bank(b) - bank(a));
+/**
+ * A month's ocean runs with the one whose ships have waited longest first (ai.ts ferry): its sailings unused, its
+ * 'bank', over what its share of the shipping adds to them in a month. Level runs keep their order. The bank stops
+ * filling at two corps on either ocean, and the Pacific's quarter of the shipping takes three times as long to fill
+ * it: so with both full the Pacific's has waited longer.
+ */
+export const longestWaiting = <T extends { ocean: string; share: number }>(g: Game, nat: string, runs: T[]): T[] => {
+  const waited = (r: T): number => (g.flags[`fy:${nat}:${r.ocean}`] ?? 0) / Math.max(r.share, 1e-6);
+  return [...runs].sort((a, b) => waited(b) - waited(a));
 };
 
 /** What the switch does as it now stands, for the note under it. */

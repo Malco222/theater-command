@@ -2652,7 +2652,8 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     near.sort(byWorth); far.sort(byWorth);
     const havens = g.regions
       .filter((p) => p.port && p.seas.length > 0 && pacificGround(g, p) && allied(g, nat, p.ctrl) && !hostileUnits(g, p, nat).length && !hasFront(p) && !lineShut(g, nat, p) && !p.nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
-      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: true })?.length ?? Infinity }))
+      // (Release 2, twooceans.ts, behind its switch: only to a harbour with a way to that shore open to the troopships now.)
+      .map((p) => ({ p, far: seaPath(g, nat, p, r, { max: range, surprise: !twoOceansOn(g) })?.length ?? Infinity }))
       .filter((x) => x.far < Infinity)
       .sort((a, b) => a.far - b.far || a.p.id - b.p.id);
     const room = (p: Region): number => roomLeft(g, p, nat, friendlyUnits(g, p, nat).length);

@@ -186,6 +186,8 @@ describe('one corps formed, two quays that want it', () => {
   it('off, the Atlantic is always served first; on, the ocean whose ships have waited longest', () => {
     expect([goesTo(false, 0, 2), goesTo(false, 2, 0)]).toEqual(['Atlantic', 'Atlantic']);
     expect([goesTo(true, 0, 2), goesTo(true, 2, 0)]).toEqual(['Pacific', 'Atlantic']);
+    // Both with two corps' sailings unused, as many as are ever kept: the Pacific's smaller share took longer to fill.
+    expect([goesTo(false, 2, 2), goesTo(true, 2, 2)]).toEqual(['Atlantic', 'Pacific']);
   });
 });
 
@@ -225,6 +227,27 @@ describe('a shore whose sea stays closed', () => {
     expect(marks(g)).toEqual([]);
     return told;
   };
+
+  it('on, no corps is brought up to a far harbour for it; off, one is', () => {
+    /** What is brought up in one month with every sea round Japan's shores closed: the shores with no way open from the new harbour. */
+    const brought = (on: boolean): [number, number] => {
+      const g = pacificWar(40);
+      if (on) setTwoOceans(g, true);
+      const fleets = g.fleets.filter((f) => f.nat === 'JAP');
+      const near = [...new Set(g.regions.filter((r) => r.port && r.ctrl === 'JAP').flatMap((r) => r.seas))];
+      near.forEach((z, k) => { const f = fleets[k % fleets.length]; if (k < fleets.length) { f.zone = z; f.stance = 'patrol'; f.ships = { ...f.ships, bb: f.ships.bb + 12, ca: f.ships.ca + 12, dd: f.ships.dd + 30 }; } });
+      for (const at of ['Pearl Harbor', 'Honolulu']) for (let i = 0; i < 2; i++) put(g, 'USA', at);
+      computeSupply(g);
+      let all = 0, shut = 0;
+      hopWatch.tell = (e) => { if (e.kind === 'bring') { all++; if (!seaPath(g, 'USA', g.regions[e.force[0].reg], e.to, { max: NAVY.landing.range })) shut++; } };
+      hop(g, 'USA', null);
+      hopWatch.tell = null;
+      return [all, shut];
+    };
+    const off = brought(false), on = brought(true);
+    expect(off[1]).toBeGreaterThan(0);
+    expect(on[1]).toBe(0);
+  });
 
   it('off, keeps its place in the plan and the corps kept for it, month after month', () => {
     expect(plan(false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map((m) => `${m} aim Formosa`));
