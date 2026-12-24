@@ -3254,6 +3254,72 @@ def build_land_grass_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandGrass could not be removed:\n" + traceback.format_exc())
 
 
+FILM_SKIES = ("T_LandSkyFair", "T_LandSkyTowers", "T_LandSkyLow", "T_LandSkyDeck")
+
+
+def build_land_film_sky():
+    """RELEASE 2: THE LAND BATTLE'S FILM SKY (the row "filmsky", Battle/LandDome): clouds worked out once off the Mac
+    (Tools/film_sky) and hung round the eye on a dome, in place of the air battle's puffs. "Dome", the day's picture, holds
+    no colours: R the root of a quarter of the sun's light a cloud gives back, G the root of the sky's light, B how clear
+    the air is to it (e to the minus its distance over 15 km), A how much cloud there is. "SunInk" and "SkyInk" light it
+    (LandDome::InksOf), the sun by "Depth", a power of its share; "HazeInk" is the day's haze, laid over the clouds by "Haze", a power of B (more: hazier); the
+    engine's own low haze lies over that, dot by dot, as over the ground. The mesh's alpha melts the clouds into the
+    horizon. Light of its own, see-through, seen from inside."""
+    for name in FILM_SKIES:
+        texture = land_texture(name)
+        # (round the horizon it goes on from its other side; overhead does not go on into the horizon. All of it is always
+        # there: the dome is not of a kind whose size on the screen the engine's streaming knows)
+        texture.set_editor_property("address_x", unreal.TextureAddress.TA_WRAP)
+        texture.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+        texture.set_editor_property("never_stream", True)
+        eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    m = new_material("M_LandFilmSky")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    try:
+        m.set_editor_property("compute_fog_per_pixel", True)
+    except Exception:
+        unreal.log_warning("Theater Command: M_LandFilmSky: no haze by the dot in this engine; it is laid by the dome's corners")
+    towers = unreal.load_asset(f"{LAND_TEXTURES}/T_LandSkyTowers")
+    sky = node(m, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 0, parameter_name="Dome", texture=towers, sampler_type=sampler_for(towers))
+    connect(node(m, unreal.MaterialExpressionTextureCoordinate, -1750, 0, coordinate_index=0), "", sky, "UVs")
+
+    def squared(channel, y):
+        return times(m, (sky, channel), (sky, channel), -1150, y)
+
+    # (the sun's share by "Depth", a power of it: a cloud's shaded sides fall away darker, as film takes them)
+    deep = node(m, unreal.MaterialExpressionPower, -950, -300)
+    connect(times(m, squared("R", -300), 4.0, -1050, -300), "", deep, "Base")
+    connect(scalar(m, "Depth", 1.5, -1150, -200), "", deep, "Exp")
+    sun = times(m, deep, vector(m, "SunInk", (0.38, 0.369, 0.35, 1.0), -1150, -450), -750, -300)
+    shade = times(m, squared("G", -100), vector(m, "SkyInk", (0.166, 0.191, 0.23, 1.0), -1150, 50), -750, -100)
+    clear = node(m, unreal.MaterialExpressionPower, -900, 250)
+    connect(sky, "B", clear, "Base")
+    connect(scalar(m, "Haze", 0.4, -1150, 300), "", clear, "Exp")
+    lit = lerp(m, vector(m, "HazeInk", (0.62, 0.66, 0.70, 1.0), -750, 100), plus(m, sun, shade, -550, -200), clear, -350, 0)
+    to_property(times(m, lit, scalar(m, "Brightness", 1.0, -350, 200), -150, 0), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    melt = node(m, unreal.MaterialExpressionVertexColor, -900, 500)
+    shown = times(m, times(m, (sky, "A"), (melt, "A"), -650, 450), scalar(m, "Opacity", 1.0, -650, 600), -400, 450)
+    to_property(one_in(m, unreal.MaterialExpressionSaturate, shown, -200, 450), "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_land_film_sky_or_tell():
+    """M_LandFilmSky is the ground battle's alone, and the battle keeps the clouds before it without it: whatever goes wrong
+    in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_film_sky()
+    except Exception:
+        unreal.log_error("Theater Command: M_LandFilmSky was not built (the ground battle keeps its clouds as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandFilmSky"):
+                eal.delete_asset(f"{MATERIALS}/M_LandFilmSky")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandFilmSky could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_stalks_or_tell():
     """M_LandStalks is the ground battle's alone, and the corn keeps its bundles to the lens without it: whatever goes
     wrong in it is told, and the rest of the content is built as before."""
@@ -4731,9 +4797,11 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 24 December: M_LandGrass, the grass and the corn as slabs of the field (the row "thickgrass"), the same: built
 # once when missing; TC_REBUILD=M_LandGrass after a change to build_land_grass, to make_grass_textures.py's T_LandGrass, or
 # to the wind's part, which it shares with M_LandBlades.)
+# (Release 2, 24 December: M_LandFilmSky, the land battle's clouds as a painted dome (the row "filmsky"), the same: built once
+# when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

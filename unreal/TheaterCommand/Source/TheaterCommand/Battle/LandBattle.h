@@ -1270,6 +1270,8 @@ private:
 	void LightTheBattle();
 	/** The day's cumulus or deck, the air battle's own (AirSky), laid once over the field; DrawSky turns them to the eye. */
 	void LaySky();
+	/** The film sky in place of its puffs (the trial "filmsky"); false when it cannot be hung. */
+	bool LayFilmSky();
 	void DrawSky();
 	/** (tc.Speed.SkyTrim) The clouds' mesh drawn only as far as it holds puffs, and not at all while none can be in the
 	 * picture; once a frame, when the eye stands as the picture will be taken. */
