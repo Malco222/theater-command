@@ -55,6 +55,7 @@ import {
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
+import { TWO, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
 
@@ -2603,6 +2604,22 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       g.flags[cnt] = k + 1;
       g.flags[at] = g.turn;
     } else { delete g.flags[cnt]; delete g.flags[at]; }
+    // (Release 2, twooceans.ts, behind its switch: so does a shore whose sea the enemy's fleet keeps closed to the troopships.)
+    if (twoOceansOn(g)) {
+      const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
+      if (plan?.bar) {
+        const k = g.flags[sa] === g.turn - 1 ? g.flags[sk] ?? 0 : 0;
+        if (k >= TWO.shut) {
+          delete g.flags[sk];
+          delete g.flags[sa];
+          g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
+          hopWatch.tell?.({ nat, kind: 'aside', to: r, from: pick.q, force: pick.w, why: 'closed sea' });
+          continue;
+        }
+        g.flags[sk] = k + 1;
+        g.flags[sa] = g.turn;
+      } else { delete g.flags[sk]; delete g.flags[sa]; }
+    }
     aim(pick.q, r);
     taken(pick.w);
     if (hopWatch.tell) {
@@ -3024,7 +3041,8 @@ export function ferry(g: Game, nat: string): void {
     // run brings it to its quay. The formation a run of the Pacific's names comes down first, whoever already stands
     // on the quay, until one of it is there: ruling 190, point 5.)
     const want = Math.min(spare, Math.ceil(2 * run.share * n.sealift));
-    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u)).length;
+    // (Release 2, twooceans.ts: nor a beaten garrison's remnant, which no ship will carry. None with the switch off.)
+    let have = run.from.units.filter((u) => u.nat === nat && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng' && !theirs(u) && !remnant(g, u)).length;
     for (const u of run.from.units) if (u.nat === nat && !u.hold && !theirs(u)) massed.add(u.id);
     let lacks = !!lead && !run.from.units.some((u) => u.nat === nat && !u.dead && u.elite === lead);
     if (have >= want && !lacks) continue;
