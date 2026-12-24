@@ -2417,14 +2417,18 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		// Harbor's, black at its foot, lumpy and leaning downwind).
 		// (fires her hits have already lit count toward the five, FShipLooks::MostFires, but her end lights two at least:
 		// her bow and her stern, so that she burns from end to end however her hits went)
+		// (with the filmed fire on, the row "flyGroundFire", no two of them alike and most of them bigger: its smoke is black
+		// from the flames up, so it joins the column and hides nothing; five drawn alike read as a row of candles, the Mac's
+		// Midway of 24 December 2026)
 		int32 Room = FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
-		for (const double Share : { -0.4, 0.4, 0.0, -0.2, 0.2 })
+		const bool bFilmed = Effects->IsFilmed();
+		for (const FVector2D& Fire : { FVector2D(-0.4, 0.7), FVector2D(0.4, 0.9), FVector2D(0.0, 0.45), FVector2D(-0.2, 1.0), FVector2D(0.2, 0.6) })
 		{
 			if (Room-- <= 0)
 			{
 				break;
 			}
-			Looks.Light(Id, Lie, Share, Ship->Beam * 0.45, 1800.0, Now, Effects, true);
+			Looks.Light(Id, Lie, Fire.X, Ship->Beam * (bFilmed ? Fire.Y : 0.45), 1800.0, Now, Effects, true);
 		}
 	}
 	else if (How == TEXT("break"))

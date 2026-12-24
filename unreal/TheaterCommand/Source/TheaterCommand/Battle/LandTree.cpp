@@ -279,7 +279,7 @@ namespace LandTree
 		// twigs are half snow, and far off the picture keeps no gaps between them), and a wood of such crowns is a field of
 		// cauliflowers, whiter than the snow it stands in. So: wet twigs under a frost (FrostPaint), and here and there a bough
 		// that bears its snow, a day or two old (LadenPaint; new snow's, which the pictures are made for, is SNOW_PAINT there).
-		const Paint WetTwigPaint{ 88, 82, 76 }, WetThornPaint{ 76, 70, 65 }, FrostPaint{ 164, 164, 164 }, LadenPaint{ 158, 162, 168 };
+		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 66, 59, 53 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
 
 		/** Whether a bough bears snow: one in so many (Share) of those that lie level and high enough for it (Open, 0 to 1).
 		 * Taken from where it grows, so that no tree changes its shape for it. */
@@ -375,7 +375,7 @@ namespace LandTree
 			/** A bough of it (bare, its twigs take the light more alike: nothing shades them). */
 			Lone Alone(const Vec& Foot, const Vec& Up, double Metres) const { return bBare ? Lone(Foot, Up, Metres, 0.5, 0.12, 0.94, 1.04) : Lone(Foot, Up, Metres, 0.7, 0.36, 0.62, 1.04); }
 			/** Whether a bough of it, its foot at Foot and its face as given, bears snow. */
-			bool Laden(const Vec& Foot, const Vec& Face) const { return bSnow && Bears(Foot, (Face.Z - 0.35) / 0.4 * Within01((Foot.Z - Zb) / (0.4 * (Zt - Zb))), 0.3); }
+			bool Laden(const Vec& Foot, const Vec& Face) const { return bSnow && Bears(Foot, (Face.Z - 0.35) / 0.4 * Within01((Foot.Z - Zb) / (0.4 * (Zt - Zb))), 0.16); }
 			/** Its paint at a place in a lump, for a bough so far out of the light (Dark), bare or laden with snow. */
 			Paint At(const Vec& P, const Lump& One, double Dark, bool bLaden = false) const
 			{
@@ -384,7 +384,7 @@ namespace LandTree
 				if (bBare)
 				{
 					// (snow on its twigs: a frost over the top of each lump, the wood dark under it)
-					const Paint Wood = bLaden ? LadenPaint : bSnow ? Blend(Leaf, FrostPaint, 0.34 * Within01((P.Z - One.C.Z) / One.R)) : Leaf;
+					const Paint Wood = bLaden ? LadenPaint : bSnow ? Blend(Leaf, FrostPaint, 0.2 * Within01((P.Z - One.C.Z) / One.R)) : Leaf;
 					return Times(Wood, One.Tone * Dark * (0.86 + 0.14 * Height) * (1.0 + 0.07 * Grain));
 				}
 				const double Sky = Open(P);

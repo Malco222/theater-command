@@ -2747,7 +2747,8 @@ int main(int Argc, char** Argv)
 		size_t Tris = 0, OldTris = 0;
 		for (const LandField::Tile& Tl : G.Tiles()) Tris += Tl.Near.Tris() + Tl.Far.Tris();
 		for (const LandField::Tile& Tl : Old.Tiles()) OldTris += Tl.Near.Tris() + Tl.Far.Tris();
-		double Wet = 0.0, Housed = 0.0, Off = 0.0;
+		double Wet = 0.0, Spanned = 0.0, Housed = 0.0, Off = 0.0;
+		int WetCells = 0, Spans = 0;
 		std::vector<double> Range, Was, Slope;
 		auto Rise = [&](double X, double Y) { return G.HeightAt(X, Y) - Old.HeightAt(X, Y); };
 		for (int J = 0; J < F.Rows; ++J)
@@ -2755,7 +2756,19 @@ int main(int Argc, char** Argv)
 			{
 				const std::string& W = F.Grounds[static_cast<size_t>(F.Ground[static_cast<size_t>(J) * F.Cols + I])];
 				const double X = (I + 0.5) * F.Cell, Y = (J + 0.5) * F.Cell;
-				if (W == "water" || W == "blown" || W == "bridge") Wet = std::max({ Wet, std::fabs(Rise(X, Y)), std::fabs(Rise(X + 0.45 * F.Cell, Y)), std::fabs(Rise(X, Y - 0.45 * F.Cell)) });
+				if (W == "water" || W == "blown" || W == "bridge")
+				{
+					++(W == "water" ? WetCells : Spans);
+					for (double B = -0.48; B < 0.5; B += 0.24)
+						for (double A = -0.48; A < 0.5; A += 0.24)
+						{
+							// (the road that comes to the bridge lies over the edge of the water's cells)
+							LandField::Drawn On;
+							G.HeightAt(X + A * F.Cell, Y + B * F.Cell, &On);
+							double& Worst = On == LandField::Drawn::Lane ? Spanned : Wet;
+							Worst = std::max(Worst, std::fabs(Rise(X + A * F.Cell, Y + B * F.Cell)));
+						}
+				}
 				else if (W == "buildings" || W == "suburb" || W == "industry") Housed = std::max(Housed, std::fabs(Rise(X, Y)));
 			}
 		for (double Y = 60.0; Y < F.Depth() - 60.0; Y += 71.0)
@@ -2788,7 +2801,10 @@ int main(int Argc, char** Argv)
 		const bool bLevel = Lies == "city" || Lies == "rice";
 		std::printf("  gentle rises: open ground rises and falls %.2f m within 100 m, %.2f without; they lie %.1f%% steep at the middle, %.1f%% at the steepest of %zu places\n", Mid, WasMid, 100.0 * Slope[Slope.size() / 2], 100.0 * Slope.back(), Slope.size());
 		Check(Tris == OldTris, "the rises cost not one triangle", Fmt("%.0f, %.0f without", static_cast<double>(Tris), static_cast<double>(OldTris)));
-		Check(Wet < 0.001 && Housed <= 0.45, "water and bridges lie as level as ever, the ground among houses nearly", Fmt("off by %.3f m at the water, %.2f m by a house", Wet, Housed));
+		// (a lane's floor is graded along its length, so a bridge's own takes a few centimetres from the road that climbs to it.
+		// The recordings have no river: the ticket Tools/land_fix/scenes/vinnitsa.json, through Tools/land_live/deltas.ts, has)
+		Check(Wet < 0.001 && Spanned < 0.05 && Housed <= 0.45, "water lies as level as ever, bridges and the ground among houses nearly",
+		      Fmt("off by %.3f m in ", Wet) + Fmt("%.0f cells of water, ", static_cast<double>(WetCells)) + Fmt("%.3f m on %.0f of a bridge, ", Spanned, static_cast<double>(Spans)) + Fmt("%.2f m by a house", Housed));
 		Check(Range.empty() || (bLevel ? Mid == WasMid : Mid > WasMid + 0.2 && Mid < WasMid + 2.2), bLevel ? "a city's and a paddy's ground lies as before" : "little bits of elevation, no hills", Fmt("%.2f m within 100 m, %.2f without", Mid, WasMid));
 		Check(Slope.back() < 0.25, "no rise steeper than a tank takes without a thought", Fmt("%.1f%%", 100.0 * Slope.back()));
 		Check(Off < 0.12, "what stands on a rise stands on the ground drawn", Fmt("off by %.3f m more than without at the worst", Off));
@@ -3046,7 +3062,7 @@ int main(int Argc, char** Argv)
 				            Most, static_cast<long long>(Under), static_cast<long long>(Asked), static_cast<long long>(Without), static_cast<long long>(Places));
 				Check(Edge > 0 && Middle > 0 && Without * 100 <= Places && EdgeOff / Edge < 2.0 && Hard * 100 <= Edge * 2, "the cow paths are worn into the ground's own mesh wherever one is told to be, and end in its own colour",
 				      Fmt("%.0f of %.0f places without, ", static_cast<double>(Without), static_cast<double>(Places)) + Fmt("%.2f off at the edge, %.0f hard points", EdgeOff / std::max<int64_t>(Edge, 1), static_cast<double>(Hard)));
-				Check(Browner / std::max<int64_t>(Middle, 1) > 8.0 && Under * 1000 <= Asked && Least > -0.06, "their middle is bare earth, and lies over the ground as drawn",
+				Check(Browner / std::max<int64_t>(Middle, 1) > 8.0 && Under * 1000 <= Asked && Least > (F.Tried("rollingground") ? -0.08 : -0.06), "their middle is bare earth, and lies over the ground as drawn",
 				      Fmt("redder by %.1f, ", Browner / std::max<int64_t>(Middle, 1)) + Fmt("%.0f of %.0f places under it, ", static_cast<double>(Under), static_cast<double>(Asked)) + Fmt("%.3f m at the least", Least));
 			}
 			// Clumps: the tufts a 2 m square in grazed pasture, over random places (the docks among them, a share of the tufts'

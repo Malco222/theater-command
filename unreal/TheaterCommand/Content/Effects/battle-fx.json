@@ -4481,6 +4481,50 @@
    "lumps_from": 0.75,
    "wide_wander": 2.0
   },
+  "torpedo_track": {
+   "_what": "a torpedo's track on the sea (AIR-SCENE.md item 149): the bubbles of its run, a thin white line that widens and breaks up behind it. It lies on the water, so it does not go with the wind (windage)",
+   "life_s": 13,
+   "windage": 0,
+   "least_px": 1.5,
+   "least_keep": 0.5,
+   "spacing_m": 7,
+   "r0_m": 0.45,
+   "r1_m": 1.9,
+   "widen_by_s": 10,
+   "grow": 0.8,
+   "alpha": 0.72,
+   "edge_torn": 1.2,
+   "colour": [
+    232,
+    238,
+    240
+   ],
+   "colour_full": [
+    232,
+    238,
+    240
+   ],
+   "colour_old": [
+    196,
+    212,
+    216
+   ],
+   "darken_s": 1,
+   "ramp_s": 2.5,
+   "soft": 1,
+   "lumpy": 0.35,
+   "pale_to": 0.25,
+   "pale_from_s": 2,
+   "pale_by_s": 11,
+   "smear": 1.6,
+   "carried": 0,
+   "flame_m": 0,
+   "drift": 0.12,
+   "ribbon": 1,
+   "core": 0.5,
+   "lumps_from": 0.9,
+   "wide_wander": 1.2
+  },
   "_art_director_bremen": "Art director's read of the air scene's Mac frames (a1acb552), 22 November, mend 2: the trails at Bremen were ropes, a core of 78 against a sky of 226, one width all along and crossing the whole frame. Wanted: 1-2 m at the source, 6-12 m by 10 s; opacity 0.9, 0.3 by 15 s, gone by 30 s; colour lifting from about 45 to 100-120 with age; edges breaking into puffs; no trail longer than about 2 km; an engine hit grey-brown, only burning fuel black and only near the aircraft. So smoke, fire, fuel and oil: widen to r1_m by widen_by_s 10 and on to thin_grow after; pale to pale_to 0.35 from 2 to 15 s and fade from thin_hold 0.5 of life_s 30; colour_old a light grey (smoke's grey-brown); lumps only from 0.8 of life, so the old end does not break into beads; edges torn (soft, edge_torn, wisps). longest_m 2400: a faster aircraft's trail is squeezed in time to that length of sky (about 2 km of it seen). Measured side-on at 80 m/s (smoke; fire): opacity 0.94, 0.88, 0.51, 0.33, 0.18, 0.06 at 0.5, 5, 10, 15, 20, 25 s (0.94, 0.90, 0.54, 0.33, 0.19, 0.06), none at 30 s; colour 79 to 112 at 15 s (37 to 110); wide at half 1.3, 5.4, 8.7, 12.7 m at 0.5, 5, 10, 15 s (3.3, 8.0, 8.7, 10.7). At 150 m/s smoke 0.32 at 8 s, 0.12 at 12 s, gone by 16 s. Art director 08:54Z: the engine hit PASS; fire and fuel one step heavier, so a burning aircraft out-reads a damaged one: 12 m at 10 s and about 16 m at 15 s, opacity 0.75 at 10 s and 0.4 at 15 s, colour about 80 at 10 s, and the wake past the tail kept at 5 to 6 m (20 November). So fire and fuel r1_m 7 and 7.5, thin_grow 1.5, pale_to 0.56 from 5 to 15 s, thin_hold 0.4, colour_old 136,132,128, tail_wide_m 5 to 6. Fire measured: opacity 0.95, 0.96, 0.74, 0.41, 0.23, 0.08 at 0.5, 5, 10, 15, 20, 25 s, none at 30; colour 39, 63, 87, 101, 109, 125; wide at half 4.0 m at 0.2 s, 11.4 at 5 s, 13.4 at 10 s, 15.4 at 15 s."
  },
  "air_vapour": {
@@ -4508,6 +4552,11 @@
    3.5
   ],
   "far_from_m": 1500,
+  "cut_near": 1,
+  "_cut_near": "The Mac over Bremen, 24 December: a fighter's white trail that passed close by the camera was a flat white sheet over a third of the picture. A trail fades near the eye by each strip's two ends (game.trail_near_eye_fade_m, trail_near_eye_wide), and a contrail's strips are 150 to 500 m long: one whose ends are both far off went by at arm's length as strong as anywhere. 1: a strip with any point near enough to fade is laid as short lengths about the point nearest the eye, along the same bend, each end of each fading by where it is. One no point of which fades is laid as before, so nothing jumps. Absent or 0: every frame as before. Checked by Tools/fx_air_ten part I.",
+  "turn_deg": 12,
+  "turn_within_m": 4000,
+  "_turn_deg": "Of the same pictures: a fighter that turned laid strips seconds long, straight bars with a sharp corner between them. An aircraft within turn_within_m of the eye whose way has come round by turn_deg since its last strip lays the next one at once, never more than four a second. Absent or 0: by the clock alone, as before.",
   "near_m": 1200,
   "merge_s": 6,
   "beyond_m": 15000,
@@ -5832,9 +5881,10 @@
    ],
    "base_flat": 0.5,
    "windage": [
-    0.9,
-    1.4
+    1.8,
+    2.5
    ],
+   "_windage": "24 December 2026, the Mac over Bremen: at 0.9 to 1.4 of the wind the columns stood nearly upright, side by side. The wind is stronger up where they climb, and now they lean one way and join.",
    "r0": [
     0.14,
     0.24
@@ -5902,6 +5952,9 @@
    "lumps_rim": 0.8,
    "take_s": 20,
    "take_from": 0.3,
+   "film_ink": 1.2,
+   "film_every_s": 0.9,
+   "_film": "24 December 2026, AIR-SCENE.md item 151 (the Mac's Bremen: seen from the bombers its drawn flames read as orange confetti). With the filmed fire on (SetFilm), film_every_s takes column_every_s's place, for a filmed piece has an edge and at 1.6 s apart the column broke into separate balls (0.9 joins them; 1.2 shows small gaps); film_ink makes its smoke that many times as bright, or from straight above the young smoke is one flat black. Without the film nothing reads either.",
    "flame_beyond_m": 20000,
    "flame_over": 1.0,
    "flame_glow": 0.4
@@ -6060,6 +6113,8 @@
     178,
     162
    ],
+   "film_ink": 0.7,
+   "_film_ink": "24 December 2026, AIR-SCENE.md item 151: with the filmed smoke on (SetFilm; the air battles' ground kit), its colours times this: burning aviation fuel's column stays black well up, where pale_up_* alone took the filmed pieces to a light grey a third of the way. Without the film nothing reads it.",
    "thin_up": 0.6,
    "_lumps": "As oil_fires.sunk._lumps."
   },

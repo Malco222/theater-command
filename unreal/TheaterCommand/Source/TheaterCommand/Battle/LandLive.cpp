@@ -367,6 +367,10 @@ namespace
 		// Release2Ship.cpp ships it on; -TheaterAirShipStruck turns it on for a run, -TheaterAirNoShipStruck off. The air
 		// battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
 		{ TEXT("flyShipStruck"), TEXT("Ships are struck as the bombs land"), TEXT("In the battle in the air, dive bombers go down on the ships they hit, and a ship is struck in the moment the bomb reaches her. Bombs that miss throw up columns of water beside her. Which ships are hit is still the battle's. Off: ships are hit a fixed time after the attack is called, often before a bomb has been dropped."), TEXT("TheaterAirNoShipStruck"), false, TEXT("TheaterAirShipStruck") },
+		// (The attacks on ships, filmed, release 2: Brian, 24 December 2026 12:37Z, "realistic like I'm watching a World War II
+		// movie"; the Mac's pictures of Midway that day: the torpedo planes and the dive bombers never on the screen. AIR-SCENE.md
+		// item 149: AirBattleShipFilm.cpp, AirShipFilm. It needs flyShipStruck.)
+		{ TEXT("flyShipFilm"), TEXT("The attacks on ships, filmed"), TEXT("In the battle in the air, when your bombers or the enemy's go for ships, the camera goes in low behind a torpedo plane until her ship is struck, and later down behind a dive bomber, then to the sea beside the ship as the bomb lands. Torpedoes leave white tracks on the sea. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays with the formations."), TEXT("TheaterAirNoShipFilm"), false, TEXT("TheaterAirShipFilm") },
 		// (Aircraft that look flown, release 2, 23 December 2026, AIR-SCENE.md item 124: Brian, "remember i want it to be gritty
 		// and dark not pristine unless they are hit". On his Mac the new B-17 flew dark and streaked and the silver P-51
 		// beside her chalk white: every other aircraft's stains lie in her file at a fiftieth of where they show. Battle/
@@ -462,6 +466,7 @@ namespace
 		// Mac's pictures of Bremen that day: the bombs burst, the dust drifted off, and nothing had burned. AIR-SCENE.md
 		// item 145: AirBattleCity.cpp, AirCityFire, AirLookBack.)
 		{ TEXT("flyCityBurns"), TEXT("The city burns after the bombs"), TEXT("In the battle in the air, bombs that land among houses, works or woods start fires that take hold and burn to the end of the battle, each under a column of smoke that leans down the wind. Once a battle, as your bombers leave, the camera looks back past one of them at the burning target for seven seconds. Picking a group, a drag or a zoom gives you the camera back. Off: the bombs' dust drifts away and nothing burns."), TEXT("TheaterAirNoCityBurns"), false, TEXT("TheaterAirCityBurns") },
+		{ TEXT("flyGroundFire"), TEXT("Filmed fire on the ground and on ships"), TEXT("In the battle in the air, a burning city, burning ships and burning oil show moving flames under rolling black smoke, the same as in the sea battles. Off: the drawn orange tongues."), TEXT("TheaterAirNoGroundFire"), false, TEXT("TheaterAirGroundFire") },
 		// (Far airscrews a faint blur, release 2: Brian, 27 November 2026 01:23:16Z, "yeah the far propellers don't move and
 		// dont look good"; his picture of the Overview showed each far B-17's airscrew a big solid disc with a yellow rim,
 		// the modeller's blur disc drawn on the far shape's solid ink, as every build played draws it and as "Turning
@@ -925,7 +930,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyHoldFight, flyShipStruck, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flyHoldFight, flyShipStruck, flyShipFilm, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())

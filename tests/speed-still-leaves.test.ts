@@ -88,9 +88,11 @@ describe('what the wind bends left out of the picture\'s map of movement', () =>
     expect(turn).toContain('Tell(SwayingThings, (Now & 2) == 0);');
     // (nothing is moved, hidden or given new places here: the woods' kept shadows stand, tests/speed-keep-shade)
     expect(turn).not.toMatch(/UpdateInstanceTransform|SetVisibility|SetHiddenInGame|AddInstance|RemoveInstance/);
-    // (asked once a frame, when the eye stands as the picture will be taken)
-    expect(battle.match(/\bTurnStillLeaves\(\);/g)).toHaveLength(1);
+    // (asked once a frame, when the eye stands as the picture will be taken; and while the world is paused, when no
+    // actor ticks, from the engine's ticker, so that a measurement's held view is timed and pictured as the switch says)
+    expect(battle.match(/\bTurnStillLeaves\(\);/g)).toHaveLength(2);
     expect(battle).toMatch(/TrimSky\(\); \/\/ [^\n]*\n\tTurnStillLeaves\(\);/);
+    expect(battle).toMatch(/if \(!bLeavesTicker\)\s*\{\s*bLeavesTicker = true;\s*FTSTicker::GetCoreTicker\(\)\.AddTicker\(FTickerDelegate::CreateWeakLambda\(this, \[this\]\(float\)\s*\{\s*if \(const UWorld\* HeldWorld = GetWorld\(\); HeldWorld && HeldWorld->IsPaused\(\)\)\s*\{\s*TurnStillLeaves\(\);\s*\}\s*return true;/);
   });
 
   it('says true only when it changed something, and builds on an engine without Unreal\'s switch', () => {
