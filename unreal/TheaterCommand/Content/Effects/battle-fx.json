@@ -5959,6 +5959,179 @@
    "flame_over": 1.0,
    "flame_glow": 0.4
   },
+  "block": {
+   "_rule": "24 December 2026, AIR-SCENE.md item 153 (Brian of a burning carrier: \"Make it look great\", then \"Make this the new go forward standard on all graphics\"): a quarter of a bombed town ablaze, the kit's BlockFire, which reads the keys from \"house_wide_m\" on (TheaterFxCore.h, OilRow, says what each is). Its flames stand on the houses Battle/AirCityBlaze says burn, each as the fire reaches it, wide and low so that they join along the rows; house_flame shows the lower part of their picture only, or each has a black stalk of smoke of its own and a street of them reads as torches. house_glow_young lights the bombs' own dust from inside for the first half minute, for the bombardier looks straight down on it (the Mac's picture of 24 December: \"small orange candles on pale dust\"). The smoke is off the burning houses in turn: a good half short and black over the roofs (short_*), the rest one brown-black column, paler aloft. Without the filmed fire it is OilFire's round place, as city. The most fires of it a raid lights are AirCityFire's Tune::Blocks.",
+   "heads": [
+    14,
+    20
+   ],
+   "head_spread": 0.6,
+   "head_r": [
+    0.1,
+    0.2
+   ],
+   "flame_up_m": 0.0,
+   "flame_every_s": 0.3,
+   "flame_r_m": [
+    5,
+    9
+   ],
+   "flame_tall": [
+    0.8,
+    1.6
+   ],
+   "flame_life_s": [
+    0.6,
+    1.1
+   ],
+   "flame_odds": 0.7,
+   "flame_point": 0.35,
+   "column_every_s": 1.6,
+   "column_life_s": [
+    95,
+    130
+   ],
+   "rise_mps": [
+    11.0,
+    15.0
+   ],
+   "burst_mps": [
+    12,
+    16
+   ],
+   "burst_drag": 0.15,
+   "slow_mps2": 0.0,
+   "base_every_s": 3,
+   "base_life_s": [
+    8,
+    14
+   ],
+   "base_rise_mps": [
+    0.6,
+    1.6
+   ],
+   "base_r": [
+    0.2,
+    0.32
+   ],
+   "base_alpha": [
+    0.2,
+    0.32
+   ],
+   "base_flat": 0.5,
+   "windage": [
+    1.8,
+    2.5
+   ],
+   "r0": [
+    0.1,
+    0.17
+   ],
+   "r1": [
+    0.9,
+    1.6
+   ],
+   "grow": 0.7,
+   "alpha": [
+    0.75,
+    0.92
+   ],
+   "hold": 0.4,
+   "heart": 0.8,
+   "rough": 0.4,
+   "cool": 1.0,
+   "colour": [
+    30,
+    27,
+    25
+   ],
+   "colour_top": [
+    70,
+    65,
+    60
+   ],
+   "lamp": 0.0,
+   "lamp_reach": 1.5,
+   "twin_px": 160,
+   "keep": 1,
+   "sun_side": 1.1,
+   "lit_colour": [
+    84,
+    80,
+    75
+   ],
+   "pale_up_m": 1000,
+   "pale_up_most": 0.55,
+   "pale_up_pow": 1.0,
+   "pale_up_colour": [
+    104,
+    99,
+    93
+   ],
+   "pale_up_lit": [
+    122,
+    117,
+    111
+   ],
+   "thin_up": 0.5,
+   "lumps": 5,
+   "lumps_px": 260,
+   "lumps_r": [
+    0.18,
+    0.56
+   ],
+   "lumps_out": [
+    0.3,
+    1.0
+   ],
+   "lumps_alpha": 0.9,
+   "lumps_inner": 0.7,
+   "lumps_light": 0.6,
+   "lumps_rim": 0.8,
+   "take_s": 38,
+   "take_from": 0.35,
+   "film_ink": 1.2,
+   "film_every_s": 0.6,
+   "flame_beyond_m": 20000,
+   "flame_over": 0.35,
+   "flame_glow": 0.4,
+   "house_wide_m": [
+    36,
+    60
+   ],
+   "house_glow": 0.09,
+   "house_glow_wide": 2.6,
+   "house_glow_each": 2,
+   "house_glow_young": [
+    0.17,
+    26
+   ],
+   "house_takes_s": 5,
+   "line_tall": [
+    1.3,
+    1.9
+   ],
+   "line_foot": 0.35,
+   "line_up": 0.15,
+   "short_odds": 0.62,
+   "short_life_s": [
+    18,
+    34
+   ],
+   "short_r1": [
+    0.35,
+    0.6
+   ],
+   "film_glow": [
+    0.3,
+    0.7
+   ],
+   "film_reach_m": 22,
+   "house_flame": [
+    0.25,
+    0.55
+   ]
+  },
   "ablaze": {
    "_rule": "fx-air r2 (art director, Midway 06): a ship burning afloat, the scene's OilFire kind 'ablaze' for a ship lost to fire (AirStage's How 'burn'). A burning carrier's smoke stood hundreds of metres to kilometres high and bent over with the wind: from her deck fires (no burning slick and no flames of its own: her deck Burns are the flames), a narrow root about her beam wide, climbing hard to 250 to 300 m and leaning down the wind as the push dies, then on up slowly as it drifts, a long leaning plume. Black and dense low, browner grey and thinner high (pale_up_m, pale_up_most, pale_up_pow, pale_up_colour, thin_up: by its height over the fire a puff goes that share of the way to pale_up_colour and thins), lit on its sun side (sun_side, lit_colour, going toward pale_up_lit as it pales). An older kit without the row draws it as sunk.",
    "heads": [
