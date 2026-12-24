@@ -881,6 +881,14 @@ namespace
 		OwnShare = Own / Rays;
 		return Pctl(Sight, 0.5);
 	}
+
+	/** Whether a kit slot's house goes down into the ground on a plinth of its own (LandHouse's), needing no footing under it. */
+	bool HasPlinth(const LandField::BaseMesh& Bm)
+	{
+		for (size_t K = 2; K < Bm.Near.Positions.size(); K += 3)
+			if (Bm.Near.Positions[K] < -0.6f) return true;
+		return false;
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -1488,6 +1496,8 @@ int main(int Argc, char** Argv)
 			            Bm.MidFrom, Bm.FarFrom);
 			}
 			if (Bm.Mid.Empty() || Bm.Far.Empty() || Bm.MidFrom != 90.0f || Bm.FarFrom != 300.0f || Bm.bSight) Bad += " " + Bm.Name + " (its levels)";
+			// (over risen ground a fallen gable's stones run down farther out before they are under the grass)
+			const float LongMost = F.Tried("rollingground") ? 14.5f : 12.0f;
 			for (const LandField::Mesh* M : { &Bm.Near, &Bm.Mid, &Bm.Far })
 			{
 				bool bOk = M->Normals.size() == M->Positions.size() && M->Colours.size() * 3 == M->Positions.size();
@@ -1495,7 +1505,7 @@ int main(int Argc, char** Argv)
 				{
 					const float X = M->Positions[I], Y = M->Positions[I + 1], Z = M->Positions[I + 2];
 					const double Nl = std::hypot(M->Normals[I], M->Normals[I + 1], M->Normals[I + 2]);
-					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > 12.0f || std::fabs(Y) > 8.0f || Z < -6.0f || Z > 16.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
+					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > LongMost || std::fabs(Y) > 8.0f || Z < -6.0f || Z > 16.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
 				}
 				for (const uint32_t Ix : M->Triangles)
 					if (static_cast<size_t>(Ix) * 3 >= M->Positions.size()) bOk = false;
@@ -3251,6 +3261,114 @@ int main(int Argc, char** Argv)
 			      Fmt("%.0f of %.0f places on its top, median %.3f m off the drawn bank", OnTop, Asked, Pct(Top, 0.5)));
 		}
 	}
+	// A house with a plinth of its own (LandHouse's, the trial "houses") stands on the ground drawn all round, however the
+	// field rises and dips under it: looked at in cells of a quarter of a metre, nothing low outside its walls hangs over
+	// the grass with no part of the model going down into it close by (a stone past the edge of its heap), and there is no
+	// way in under its walls (a doorway the plinth leaves out).
+	{
+		constexpr double Cell = 0.25;
+		constexpr int N = 128, Ring = N / 2; // (16 m either way from its middle)
+		int Built = 0, Hung = 0, Holed = 0;
+		double Worst = 0.0;
+		std::string Where;
+		for (int B = static_cast<int>(LandField::Base::Kit0); B <= static_cast<int>(LandField::Base::Kit63); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			const std::vector<float>& Pos = Bm.Near.Positions;
+			if (Bm.Class != LandField::BaseMesh::Draw::House || !HasPlinth(Bm)) continue;
+			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
+			{
+				if (P.X < 0.0f || P.Y < 0.0f || P.X > F.Width() || P.Y > F.Depth()) continue;
+				++Built;
+				const double C = std::cos(P.Yaw), S = std::sin(P.Yaw);
+				std::vector<double> Low(N * N, 1e9), Turf(N * N);
+				std::vector<uint8_t> Floor(N * N, 0), Shut(N * N, 0), Out(N * N, 0);
+				for (int K = 0; K < N * N; ++K)
+				{
+					const double LX = (K % N - Ring + 0.5) * Cell, LY = (K / N - Ring + 0.5) * Cell, X = P.X + LX * C - LY * S, Y = P.Y + LX * S + LY * C;
+					LandField::Drawn What = LandField::Drawn::Beyond;
+					const double Z = G.HeightAt(X, Y, &What);
+					Floor[static_cast<size_t>(K)] = What == LandField::Drawn::Floor && std::fabs(Z - P.Z) < 0.02 ;
+					Turf[static_cast<size_t>(K)] = G.DrawnZ(X, Y) - P.Z;
+				}
+				// (its own floor only, not a neighbour's as high: what hangs together with its middle)
+				{
+					std::vector<uint8_t> Own(N * N, 0);
+					std::vector<int> Next{ Ring * N + Ring };
+					while (!Next.empty())
+					{
+						const int K = Next.back();
+						Next.pop_back();
+						if (K < 0 || K >= N * N || Own[static_cast<size_t>(K)] || !Floor[static_cast<size_t>(K)]) continue;
+						Own[static_cast<size_t>(K)] = 1;
+						for (const int To : { K - 1, K + 1, K - N, K + N }) Next.push_back(To);
+					}
+					Floor = Own;
+				}
+				for (size_t At = 0; At + 2 < Bm.Near.Triangles.size(); At += 3)
+				{
+					double V[3][3];
+					for (size_t K = 0; K < 3; ++K)
+						for (size_t A = 0; A < 3; ++A) V[K][A] = Pos[Bm.Near.Triangles[At + K] * 3 + A] * (A == 2 ? P.ScaleZ : P.Scale);
+					if (std::min({ V[0][2], V[1][2], V[2][2] }) > 0.3) continue;
+					double Side = 0.0;
+					for (size_t K = 0; K < 3; ++K) Side = std::max(Side, std::hypot(V[K][0] - V[(K + 1) % 3][0], V[K][1] - V[(K + 1) % 3][1], V[K][2] - V[(K + 1) % 3][2]));
+					const int D = std::max(1, static_cast<int>(std::ceil(Side / (0.6 * Cell))));
+					for (int I = 0; I <= D; ++I)
+						for (int J = 0; J <= D - I; ++J)
+						{
+							const double U = static_cast<double>(I) / D, W = static_cast<double>(J) / D, O = 1.0 - U - W;
+							const int CX = static_cast<int>(std::floor((V[0][0] * O + V[1][0] * U + V[2][0] * W) / Cell)) + Ring, CY = static_cast<int>(std::floor((V[0][1] * O + V[1][1] * U + V[2][1] * W) / Cell)) + Ring;
+							if (CX < 0 || CY < 0 || CX >= N || CY >= N) continue;
+							double& L = Low[static_cast<size_t>(CY * N + CX)];
+							L = std::min(L, V[0][2] * O + V[1][2] * U + V[2][2] * W);
+						}
+				}
+				for (size_t K = 0; K < Low.size(); ++K) Shut[K] = Low[K] <= Turf[K] + 0.05;
+				auto Near = [&](int K, int Reach, auto&& Is) {
+					for (int J = std::max(0, K / N - Reach); J <= std::min(N - 1, K / N + Reach); ++J)
+						for (int I = std::max(0, K % N - Reach); I <= std::min(N - 1, K % N + Reach); ++I)
+							if (Is(static_cast<size_t>(J * N + I))) return true;
+					return false;
+				};
+				// (from the grass outside, where no part of the model goes down to it, as far as it goes)
+				std::vector<int> Next{ 0 };
+				Out[0] = 1;
+				bool bIn = false;
+				while (!Next.empty())
+				{
+					const int K = Next.back();
+					Next.pop_back();
+					bIn |= Floor[static_cast<size_t>(K)] && !Near(K, 3, [&](size_t I) { return !Floor[I]; });
+					for (const int To : { K % N > 0 ? K - 1 : -1, K % N < N - 1 ? K + 1 : -1, K - N, K + N < N * N ? K + N : -1 })
+						if (To >= 0 && !Out[static_cast<size_t>(To)] && !Shut[static_cast<size_t>(To)])
+						{
+							Out[static_cast<size_t>(To)] = 1;
+							Next.push_back(To);
+						}
+				}
+				double Most = 0.0, AtX = 0.0, AtY = 0.0;
+				for (int K = 0; K < N * N; ++K)
+				{
+					const size_t Q = static_cast<size_t>(K);
+					if (!Out[Q] || Floor[Q] || Low[Q] > 0.3 || Low[Q] <= Turf[Q] + 0.1) continue;
+					if (Low[Q] - Turf[Q] <= Most || Near(K, 1, [&](size_t I) { return Shut[I] || Floor[I]; })) continue;
+					Most = Low[Q] - Turf[Q];
+					AtX = (K % N - Ring + 0.5) * Cell;
+					AtY = (K / N - Ring + 0.5) * Cell;
+				}
+				if (Most > 0.0) ++Hung;
+				if (bIn) ++Holed;
+				if (std::getenv("LAND_FIELD_HOUSES") && (bIn || Most > 0.0)) std::printf("    %s at %.0f, %.0f: %.2f m over the grass outside its walls (%.1f, %.1f from its middle)%s\n", Bm.Name.c_str(), P.X, P.Y, Most, AtX, AtY, bIn ? ", a way in under them" : "");
+				if (Most > Worst)
+				{
+					Worst = Most;
+					Where = Fmt(" (most %.2f m, ", Most) + Bm.Name + Fmt(" at %.0f, ", P.X) + Fmt("%.0f)", P.Y);
+				}
+			}
+		}
+		if (Built > 0) Check(Hung == 0 && Holed == 0, "a house with a plinth of its own stands on the ground drawn all round, no stone of it in the air and no way in under its walls", Fmt("%.0f houses; ", static_cast<double>(Built)) + Fmt("%.0f with a part in the air, ", static_cast<double>(Hung)) + Fmt("%.0f with a way in", static_cast<double>(Holed)) + Where);
+	}
 	// A region's kit houses stand on the ground drawn all round: under each model's foot the ground drawn within 10 cm, or
 	// its footing (Ground::Footings) reaching down to it, in the field (Brian, 24 November: the Algiers battle's houses
 	// stood off the ground, men walking under them).
@@ -3269,7 +3387,7 @@ int main(int Argc, char** Argv)
 		for (int B = static_cast<int>(LandField::Base::Kit0); B <= static_cast<int>(LandField::Base::Kit15); ++B)
 		{
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
-			if (Bm.Class != LandField::BaseMesh::Draw::House || Bm.Near.Empty()) continue;
+			if (Bm.Class != LandField::BaseMesh::Draw::House || Bm.Near.Empty() || HasPlinth(Bm)) continue; // (its own plinth: above)
 			const std::vector<float>& Pos = Bm.Near.Positions;
 			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B)))
 			{
