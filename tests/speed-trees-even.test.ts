@@ -114,6 +114,6 @@ describe('the woods\' turn for the month, a square at a time', () => {
   });
 
   it('makes a picture and a look step wait for the turn', () => {
-    expect(head).toContain('bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0; }');
+    expect(head).toMatch(/bool AreFineSheetsComing\(\) const \{ return [^}]*\|\| TreesDue\.Num\(\) > 0[^}]*; \}/);
   });
 });

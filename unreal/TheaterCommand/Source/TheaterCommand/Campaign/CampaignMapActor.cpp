@@ -9311,6 +9311,7 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 	// and only the fields near what the eye looks at: every field's aircraft drawn always took a fifth off the
 	// frame rate for something eight pixels long from working height. A field's aircraft are made the first time
 	// they are wanted.)
+	bParkedComing = false; // (tc.Speed.ParkedSpread: said again below, where fields in reach are still owed their aircraft)
 	if (!AirSignMesh || ParkedFields.Num() == 0)
 	{
 		return;
@@ -9333,6 +9334,84 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 	}
 	const FLinearColor Dural(FColor::FromHex(TEXT("B9BDB6"))), Tyre(FColor::FromHex(TEXT("2E2C2A")));
 	const bool bBothSides = OverSeam();
+	// A field's aircraft, made the first time they are wanted; how many points they have.
+	auto MakePlanes = [&](FParkedField& Each) -> int32
+	{
+		FMiniatureMesh Planes;
+		const FVector At = SurfacePoint(Each.Spot.X, Each.Spot.Y, 0.02);
+		auto Ahead = [](double Turn, double Along, double Across) -> FVector
+		{
+			const double R = FMath::DegreesToRadians(Turn);
+			return FVector(FMath::Cos(R) * Along - FMath::Sin(R) * Across, FMath::Sin(R) * Along + FMath::Cos(R) * Across, 0.0);
+		};
+		const FString Fighter = FMiniatureMesh::MainFighterOf(Each.Nation);
+		// (the player's own share of an ally's field: his own fighters, at the head of the row; see ShowAirfieldSigns)
+		const FString HisFighter = Each.Yours > 0 ? FMiniatureMesh::MainFighterOf(Each.YourNation) : Fighter;
+		const double Nose = Each.Turn + 90.0; // across the field, toward the runway
+		for (int32 K = 0; K < Each.Parked; ++K)
+		{
+			const FVector Foot = At + Ahead(Each.Turn, (K - (Each.Parked - 1) * 0.5) * 0.62 * Field, -(Each.Wide * 0.5 - 0.42) * Field) + FVector(0.0, 0.0, 0.085 * Field);
+			if (Planes.Vehicle(K < Each.Yours ? HisFighter : Fighter, Foot + FVector(0.0, 0.0, 1.35 * Metre), Metre, Nose + 180.0, false))
+			{
+				for (const double Side : { -1.0, 1.0 })
+				{
+					// (its main wheels, down on the grass under the wings, and their legs)
+					const FVector Wheel = Foot + Ahead(Nose, 0.7 * Metre, Side * 1.25 * Metre) + FVector(0.0, 0.0, 0.3 * Metre);
+					Planes.Box(Wheel, FVector(0.62, 0.2, 0.62) * Metre, Tyre, Nose);
+					Planes.Box(Wheel + FVector(0.0, 0.0, 0.45 * Metre), FVector(0.12, 0.12, 0.6) * Metre, Dural * 0.6f, Nose);
+				}
+			}
+		}
+		UProceduralMeshComponent* Made = UTheaterStillMesh::Make(this, TEXT("ParkedPlanes"));
+		Made->SetupAttachment(Root);
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->RegisterComponent();
+		Made->SetCastShadow(false);
+		if (Planes.Vertices.Num() > 0)
+		{
+			Made->CreateMeshSection(0, Planes.Vertices, Planes.Triangles, Planes.Normals, TArray<FVector2D>(), Planes.Colors, TArray<FProcMeshTangent>(), false);
+			Made->SetMaterial(0, SceneryMaterial);
+		}
+		Each.Mesh = ParkedMeshes.Add(Made);
+		return Planes.Vertices.Num();
+	};
+	// (Speed, 24 December 2026: tc.Speed.ParkedSpread, from the Mac's map logs of 23 December. As the eye came down by
+	// a country of many airfields, every field in reach had its aircraft made in the one frame: 16 to 18 fields and
+	// 270 to 340 thousand points, 25 to 31 ms here and 20 to 25 more to hand them to the draw thread, a frame of 57 to
+	// 82 ms in the middle of the eye's way down. Now the fields in reach with no aircraft yet are made the nearest to
+	// the eye's point first, while the frame's ms last: the making by the clock, and what comes after it by the
+	// aircraft's points, as the woods' turn counts it (PlantTreesDue). One field always. A field still owed its
+	// aircraft is left as it is, and they begin to come up out of the ground in the frame they are made: the same
+	// rise, a few frames later. A picture and a look step wait for them (bParkedComing).)
+	const double FieldsMs = TheaterSpeed::ParkedSpread();
+	if (FieldsMs > 0.0 && bClose)
+	{
+		TArray<TPair<double, int32>> OwedFields; // (how far from the eye's point, squared, and which field)
+		for (int32 Index = 0; Index < ParkedFields.Num(); ++Index)
+		{
+			const FParkedField& Each = ParkedFields[Index];
+			const double Away = FVector2D::DistSquared(Eye, FVector2D(bBothSides ? NearX(Each.Spot.X, Eye.X) : Each.Spot.X, Each.Spot.Y));
+			if (Each.Mesh == INDEX_NONE && Away < 240.0 * 240.0)
+			{
+				OwedFields.Emplace(Away, Index);
+			}
+		}
+		OwedFields.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		const double MsAPointAfter = 0.00008;
+		const double MakingBegan = FPlatformTime::Seconds();
+		double After = 0.0;
+		int32 FieldsMade = 0;
+		for (const TPair<double, int32>& Next : OwedFields)
+		{
+			if (FieldsMade > 0 && (FPlatformTime::Seconds() - MakingBegan) * 1000.0 + After >= FieldsMs)
+			{
+				bParkedComing = true;
+				break;
+			}
+			After += MakePlanes(ParkedFields[Next.Value]) * MsAPointAfter;
+			++FieldsMade;
+		}
+	}
 	for (FParkedField& Each : ParkedFields)
 	{
 		// (seam-4: a field a little way over the chart's seam is near the eye too, and its aircraft are then shown a
@@ -9340,6 +9419,10 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 		const double SeenX = bBothSides ? NearX(Each.Spot.X, Eye.X) : Each.Spot.X;
 		const double AsideNow = (SeenX - Each.Spot.X) * UnitScale;
 		const bool bShow = bClose && FVector2D::DistSquared(Eye, FVector2D(SeenX, Each.Spot.Y)) < 240.0 * 240.0;
+		if (bShow && Each.Mesh == INDEX_NONE && FieldsMs > 0.0)
+		{
+			continue; // (tc.Speed.ParkedSpread: its aircraft are owed, and made in a frame after this one)
+		}
 		const float UpWas = Each.Up;
 		Each.Up = FMath::Clamp(Each.Up + (bShow ? Step : -Step), 0.0f, 1.0f);
 		if (bShow == Each.bShown && Each.Up == UpWas && AsideNow == Each.Aside)
@@ -9350,42 +9433,7 @@ void ACampaignMapActor::ShowParkedPlanes(float CameraDistance, const FVector& Ca
 		Each.Aside = AsideNow;
 		if (bShow && Each.Mesh == INDEX_NONE)
 		{
-			FMiniatureMesh Planes;
-			const FVector At = SurfacePoint(Each.Spot.X, Each.Spot.Y, 0.02);
-			auto Ahead = [](double Turn, double Along, double Across) -> FVector
-			{
-				const double R = FMath::DegreesToRadians(Turn);
-				return FVector(FMath::Cos(R) * Along - FMath::Sin(R) * Across, FMath::Sin(R) * Along + FMath::Cos(R) * Across, 0.0);
-			};
-			const FString Fighter = FMiniatureMesh::MainFighterOf(Each.Nation);
-			// (the player's own share of an ally's field: his own fighters, at the head of the row; see ShowAirfieldSigns)
-			const FString HisFighter = Each.Yours > 0 ? FMiniatureMesh::MainFighterOf(Each.YourNation) : Fighter;
-			const double Nose = Each.Turn + 90.0; // across the field, toward the runway
-			for (int32 K = 0; K < Each.Parked; ++K)
-			{
-				const FVector Foot = At + Ahead(Each.Turn, (K - (Each.Parked - 1) * 0.5) * 0.62 * Field, -(Each.Wide * 0.5 - 0.42) * Field) + FVector(0.0, 0.0, 0.085 * Field);
-				if (Planes.Vehicle(K < Each.Yours ? HisFighter : Fighter, Foot + FVector(0.0, 0.0, 1.35 * Metre), Metre, Nose + 180.0, false))
-				{
-					for (const double Side : { -1.0, 1.0 })
-					{
-						// (its main wheels, down on the grass under the wings, and their legs)
-						const FVector Wheel = Foot + Ahead(Nose, 0.7 * Metre, Side * 1.25 * Metre) + FVector(0.0, 0.0, 0.3 * Metre);
-						Planes.Box(Wheel, FVector(0.62, 0.2, 0.62) * Metre, Tyre, Nose);
-						Planes.Box(Wheel + FVector(0.0, 0.0, 0.45 * Metre), FVector(0.12, 0.12, 0.6) * Metre, Dural * 0.6f, Nose);
-					}
-				}
-			}
-			UProceduralMeshComponent* Made = UTheaterStillMesh::Make(this, TEXT("ParkedPlanes"));
-			Made->SetupAttachment(Root);
-			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Made->RegisterComponent();
-			Made->SetCastShadow(false);
-			if (Planes.Vertices.Num() > 0)
-			{
-				Made->CreateMeshSection(0, Planes.Vertices, Planes.Triangles, Planes.Normals, TArray<FVector2D>(), Planes.Colors, TArray<FProcMeshTangent>(), false);
-				Made->SetMaterial(0, SceneryMaterial);
-			}
-			Each.Mesh = ParkedMeshes.Add(Made);
+			MakePlanes(Each);
 		}
 		if (ParkedMeshes.IsValidIndex(Each.Mesh) && ParkedMeshes[Each.Mesh])
 		{
