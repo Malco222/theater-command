@@ -69,7 +69,7 @@ import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRo
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
-import { LEAGUE, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
+import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
@@ -5481,9 +5481,43 @@ function landingPlan(ids: number[], to: number) {
   const f = me && on && cs.length && !atWar(s, me, on) && !allied(s, me, on) ? previewDeclare(s, on) : null;
   if (!me || !f) return { ...landingCard(s, cs, to), look: false };
   const peace = `You are not at war with ${theName(s, on)}.`;
-  const p = landingCard(ifAtWar(s, me, on, f), cs, to, true);
-  if (!p.ok) return { ...p, why: `${peace} If you were: ${p.why}`, look: true };
-  return { ...p, ok: false, why: peace, look: true, lines: [`${peace} If you were, and landed in the month you declared it:`, '', ...p.lines] };
+  const war = ifAtWar(s, me, on, f), p = landingCard(war, cs, to, true), shore = shoreLook(s, war, cs, to);
+  if (!p.ok) return { ...p, why: `${peace} If you were: ${p.why}`, look: true, shore };
+  return { ...p, ok: false, why: peace, look: true, shore, lines: [`${peace} If you were, and landed in the month you declared it:`, '', ...p.lines] };
+}
+
+/**
+ * The look in two sentences under a heading, for the question of war itself (the same find: the look was in the rules and
+ * no screen showed it, so Oslo was still a leap in the dark). How many of the corps in his hand could be carried to that
+ * shore if he declared war this month, with the rules' reason where some or all could not; and what his own side sees
+ * there today, by the sight his map is drawn with, never what truly stands there. Empty for ground with no coast, and
+ * where the hand cannot sail but could walk: he was not pointing at a landing.
+ */
+function shoreLook(s: Game, war: Game, cs: Corps[], to: number): string {
+  const r = s.regions[to], on = r.ctrl;
+  if (!r.seas.length) return '';
+  const all = whyNotLand(war, cs, r);
+  let go = cs;
+  if (all !== null) {
+    go = [];
+    // (Asked twice over, so that guns named before the corps they follow are not left out for it.)
+    for (const c of [...cs, ...cs]) if (!go.includes(c) && whyNotLand(war, [...go, c], r) === null) go.push(c);
+  }
+  if (!go.length) {
+    const seen = new Set([cs[0].reg]);
+    for (const id of seen) for (const j of s.regions[id].nb) if (allied(s, cs[0].nat, s.regions[j].ctrl) || s.regions[j].ctrl === on) seen.add(j);
+    if (seen.has(to)) return '';
+  }
+  const by = go.length && go.every((c) => c.airborne) ? 'transport aircraft' : 'ships', hand = cs.length;
+  const can = !go.length ? `Even at war with ${theName(s, on)}, the army in your hand could not land there this month. ${all}`
+    : go.length < hand ? `If you declare war, your ${by} can carry ${go.length} of the ${hand} corps in your hand there this month. ${all}`
+    : `If you declare war, your ${by} can carry ${hand === 1 ? 'the corps in your hand' : hand === 2 ? 'both corps in your hand' : `all ${hand} corps in your hand`} there this month.`;
+  // (As his map has it: from afar, or not identified, a fort is one more flag among the corps.)
+  const sight = sightOf(s)[to], adj = s.nations[on]?.adj ?? '';
+  const there = s.corps.filter((c) => !c.dead && c.reg === to && !allied(s, c.nat, s.human!)), forts = there.filter((c) => c.kind === 'fort' && sight === 2 && corpsKnown(s, c).level !== 'none').length, n = there.length - forts;
+  const what = [n ? `${n} ${there.every((c) => c.nat === on) && adj ? `${adj} ` : ''}corps` : '', forts ? (forts === 1 ? 'a fort' : `${forts} forts`) : ''].filter(Boolean).join(' and ');
+  const known = sight === 0 ? 'You cannot see what stands there.' : what ? `You can see ${what} there.` : 'You can see no army there.';
+  return `A LANDING AT ${r.name.toUpperCase()}\n${can} ${known}`;
 }
 
 /**
@@ -11888,6 +11922,7 @@ function diplomacy() {
       let text = T.text;
       if (o.id === 'alone' && !o.now && o.ok) text = `Step back to strict neutrality: you stop leaning toward ${at > 0 ? 'the Axis' : 'the Allies'}, and answer to nobody.`;
       if (o.id === 'join' && others.length) text += ` Its members today: ${listOf(others.map((n) => theName(s, n.id)))}.`;
+      if (o.id === 'join' && o.now && leagueInvites(s).some((x) => x.ok)) text += ' Every country you invite is one more whose war becomes yours.'; // (find 7: said over the INVITE buttons)
       return {
         id: o.id, ok: o.ok && up, now: o.now, why: o.ok && !up ? 'Not in your month.' : o.why,
         title: !o.now ? T.title : o.id === 'join' ? upFirst(LEAGUE.full) : o.id === 'axis' ? 'The Axis' : o.id === 'allies' ? 'The Allies' : T.title,
@@ -12226,8 +12261,9 @@ const PATH_TEXT: Record<PathId, { title: string; text: string }> = {
   axis: { title: 'Join the Axis', text: 'Germany\'s side. Axis armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Allies do.' },
   allies: { title: 'Join the Allies', text: 'Britain\'s side. Allied armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Axis does.' },
   alone: { title: 'Stand alone', text: 'You are at nobody\'s side and nobody\'s quarrel is yours. If you are attacked you fight alone, unless you choose a side then.' },
-  found: { title: 'Found the League', text: 'A third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all. Pick the country that founds it with you; as a member you can invite more.' },
-  join: { title: 'Join the League', text: 'The third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all.' },
+  // (The campaign playtest of 24 December 2026, find 7: what he binds himself to is said in one sentence, before he does.)
+  found: { title: 'Found the League', text: `A third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS} An alliance, once joined, is not left. Pick the country that founds it with you; as a member you can invite more.` },
+  join: { title: 'Join the League', text: `The third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS}` },
 };
 
 /** The player's small country takes a path: joins a bloc, stands alone, founds the League with a partner, or joins it. */

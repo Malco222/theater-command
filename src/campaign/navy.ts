@@ -1550,7 +1550,7 @@ export function laneBar(g: Game, nat: string, from: Region, to: Region, surprise
 function laneWhy(g: Game, nat: string, from: Region, to: Region, bar: LaneBar): string {
   if (bar.kind === 'sea') return closedLine(g, bar.sea, nat);
   if (bar.kind === 'far') return `${to.name} is too far for a landing from ${from.name}: troopships cross ${NAVY.landing.range} seas at most, and ${bar.round !== undefined ? `the safe way round ${seaWhat(g.seas[bar.round].name)} is longer` : bar.seas > NAVY.landing.range ? `this is ${bar.seas}` : 'the safe way round is longer'}.`;
-  if (bar.kind === 'gate') return `The ${g.gates[bar.gate].name} ${/s$/.test(g.gates[bar.gate].name) ? 'are' : 'is'} shut to your ships, and no other way leads to ${to.name}.`;
+  if (bar.kind === 'gate') return `The ${g.gates[bar.gate].name.replace(/^the /, '')} ${/s$/.test(g.gates[bar.gate].name) ? 'are' : 'is'} shut to your ships, and no other way leads to ${to.name}.`;
   return `No sea joins ${from.name} to ${to.name}.`;
 }
 

@@ -2435,6 +2435,7 @@ struct FLandingPlan
 	// (rules version 83) The test of strength, the card's last note: its heading ("Three months on"), its line, and
 	// how it is to be read ("holds", "even" or "lost").
 	FString AshoreHead, AshoreLine, AshoreTone;
+	FString Shore; // (the campaign playtest, 24 December 2026) a neutral's shore looked at before war: the war question's lines on it, or empty
 };
 
 struct FLandingResult
