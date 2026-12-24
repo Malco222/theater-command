@@ -21,9 +21,9 @@
 // Like a street where nobody has read the old newspapers: who quarrels with whom is up to the neighbours who live there.
 
 import ownData from '../../data/campaign/ownwars.json';
-import type { Game } from './types';
+import type { Game, Region } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
-import { dealtClaims, noScript } from './noscript';
+import { dealtClaims, firstHome, noScript } from './noscript';
 import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { monthly, type Op, type Temper } from './staff';
 
@@ -31,7 +31,8 @@ type Span = [number, number];
 export const OWN = ownData as unknown as {
   leave: string[];
   will: { content: number; wakes: Span; early: number; keen: Span; bar: Span; prep: number };
-  mark: { grudge: number; claim: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; pass: number; rest: number };
+  mark: { grudge: number; claim: number; prize: number; odds: number; vp: number; fac: number; oil: number; least: number; friends: number; held: number; behind: number; pass: number; rest: number; idle: number; restless: number };
+  sea: { seas: number; colony: number; lift: number; least: number; bar: number; pull: number; prep: number };
   march: { odds: number; push: number };
   friend: { chance: number; least: number; attacked: number; need: number; push: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
@@ -82,21 +83,50 @@ function neighbours(g: Game, nat: string): string[] {
   for (const r of g.regions) if (r.ctrl === nat) for (const j of r.nb) { const z = g.regions[j].ctrl; if (z && z !== nat) out.add(z); }
   return [...out];
 }
-/** What a country's own part of the world is worth to whoever holds it: its towns, its factories and its oil, colonies left out. */
-function worthOf(g: Game, x: string): number {
-  const M = OWN.mark;
-  let s = 0;
-  for (const r of g.regions) if (r.ctrl === x && !r.overseas) s += M.vp * r.vp + M.fac * r.fac + (r.oil ? M.oil : 0);
-  return s;
+const WATERS = new WeakMap<Region[], Map<string, Set<number>>>();
+/** The seas within so many of a country's own coast, by the first day's map. */
+function watersOf(g: Game, nat: string): Set<number> {
+  const kept = WATERS.get(g.regions) ?? WATERS.set(g.regions, new Map()).get(g.regions)!, had = kept.get(nat);
+  if (had) return had;
+  const seen = new Set<number>();
+  for (const r of g.regions) if (firstHome(r) === nat) for (const z of r.seas) seen.add(z);
+  let edge = [...seen];
+  for (let k = 1; k < OWN.sea.seas; k++) {
+    const next: number[] = [];
+    for (const z of edge) for (const j of g.seas[z].adj) if (!seen.has(j)) { seen.add(j); next.push(j); }
+    edge = next;
+  }
+  kept.set(nat, seen);
+  return seen;
 }
+/** The harbours a country could send an army to by sea, of anyone it cannot march on: none without the shipping, or an army worth sending. */
+export function shoresOf(g: Game, nat: string): Map<string, Region[]> {
+  const n = g.nations[nat], S = OWN.sea, out = new Map<string, Region[]>();
+  if (!(n?.sealift >= S.lift) || fieldArmy(g, nat) < S.least) return out;
+  const near = watersOf(g, nat);
+  for (const r of g.regions) if (r.port && r.ctrl && r.ctrl !== nat && r.seas.some((z) => near.has(z))) (out.get(r.ctrl) ?? out.set(r.ctrl, []).get(r.ctrl)!).push(r);
+  for (const x of [...out.keys()]) if (bordering(g, nat, x)) out.delete(x);
+  return out;
+}
+/** True where a staff could come at this country by sea alone. */
+export const acrossSea = (g: Game, nat: string, x: string): boolean => shoresOf(g, nat).has(x);
+/** The ground such a war would be for: those harbours and what lies next to them. */
+function overThere(g: Game, x: string, shores: Region[]): Region[] {
+  const out = new Set<Region>(shores);
+  for (const r of shores) for (const j of r.nb) if (g.regions[j].ctrl === x) out.add(g.regions[j]);
+  return [...out];
+}
+/** What a country's own part of the world is worth to whoever holds it: its towns, its factories and its oil, colonies left out. */
+const worthOf = (g: Game, x: string): number => worthIn(g.regions.filter((r) => r.ctrl === x && !r.overseas));
+const worthIn = (ground: Region[]): number => ground.reduce((s, r) => s + OWN.mark.vp * r.vp + OWN.mark.fac * r.fac + (r.oil ? OWN.mark.oil : 0), 0);
 
-/** How many times the army it would meet a staff's own free army counts, as it reads the two. */
-export function numbersOn(g: Game, nat: string, x: string): number {
+/** How many times the army it would meet a staff's own free army counts, as it reads the two. `there`: the share of the other's army it would find in its way. */
+export function numbersOn(g: Game, nat: string, x: string, there = 1): number {
   // (What stands on its frontiers in the wars it has already is spoken for.)
   let mine = fieldArmy(g, nat);
   for (const e of g.nations[nat].atWar) if (g.nations[e]?.alive) mine -= readOn(g, nat, e).here;
   const his = readOn(g, nat, x);
-  let meet = his.army * (1 - his.tied);
+  let meet = his.army * (1 - his.tied) * there;
   for (const y of Object.keys(g.nations)) {
     const Y = g.nations[y];
     if (y === x || y === nat || !Y.alive || Y.dormant || !allied(g, x, y) || atWar(g, nat, y)) continue;
@@ -112,6 +142,9 @@ function open(g: Game, nat: string, x: string): boolean {
   return !!n?.alive && !n.dormant && !n.league && !!X?.alive && !X.dormant && x !== nat && !allied(g, nat, x) && !atWar(g, nat, x);
 }
 
+/** The share of a country's army a landing on these shores would find in its way: the whole on its own soil, part of it where all that lies in reach is colonies. */
+const inWay = (shores: Region[]): number => (shores.some((r) => !r.overseas) ? 1 : OWN.sea.colony);
+
 /**
  * The neighbour a staff has its eye on this month, or null: the best mark by grudge, prize and numbers, if any is good
  * enough. Passed over are a neighbour beyond a colony's frontier alone, one the staff found too strong on the ground
@@ -122,15 +155,20 @@ export function markOf(g: Game, nat: string): string | null {
   const W = willOf(g, nat), M = OWN.mark, last = g.flags[`own:last:${nat}`];
   if (!choosesOwn(g, nat) || W.content || g.turn < W.wakes || (last !== undefined && g.turn - last < M.rest)) return null;
   const home = Math.max(1, worthOf(g, nat));
-  let best: string | null = null, top = M.least;
-  for (const x of neighbours(g, nat)) {
+  // (An army that has stood idle for long settles for less.)
+  const idle = Math.min(1, Math.max(0, g.turn - Math.max(W.wakes, last ?? 0)) / M.idle);
+  let best: string | null = null, top = M.least * (1 - M.restless * idle);
+  const look = (x: string, shores: Region[] | null): void => {
     const passed = g.flags[`own:pass:${nat}:${x}`];
-    if (!open(g, nat, x) || (passed !== undefined && g.turn - passed < M.pass) || !bordering(g, nat, x)) continue;
-    const k = numbersOn(g, nat, x);
-    if (k < W.bar) continue;
-    const score = M.grudge * grudgeOf(g, nat, x) + M.prize * Math.min(1, worthOf(g, x) / home) + M.odds * Math.min(1, (k - 1) / 2);
+    if (!open(g, nat, x) || (passed !== undefined && g.turn - passed < M.pass)) return;
+    const k = numbersOn(g, nat, x, shores ? inWay(shores) : 1);
+    if (k < W.bar * (shores ? OWN.sea.bar : 1)) return;
+    const prize = shores ? worthIn(overThere(g, x, shores)) : worthOf(g, x);
+    const score = (M.grudge * grudgeOf(g, nat, x) + M.prize * Math.min(1, prize / home) + M.odds * Math.min(1, (k - 1) / 2)) * (shores ? OWN.sea.pull : 1);
     if (score > top && !shieldOf(g, nat, x) && !behind(g, nat, x)) { top = score; best = x; }
-  }
+  };
+  for (const x of neighbours(g, nat)) if (bordering(g, nat, x)) look(x, null);
+  for (const [x, shores] of shoresOf(g, nat)) look(x, shores);
   return best;
 }
 
@@ -145,9 +183,11 @@ export const passOver = (g: Game, nat: string, x: string): void => { g.flags[`ow
 
 /** True where a staff goes for this neighbour on its own account; `keeping` while its army is already coming up for it. */
 export function covets(g: Game, nat: string, x: string, keeping: boolean): boolean {
-  if (!choosesOwn(g, nat) || !open(g, nat, x) || !bordering(g, nat, x)) return false;
+  if (!choosesOwn(g, nat) || !open(g, nat, x)) return false;
   if (!keeping) return markOf(g, nat) === x;
-  return numbersOn(g, nat, x) >= willOf(g, nat).bar * OWN.mark.held && !shieldOf(g, nat, x) && !behind(g, nat, x);
+  const shores = bordering(g, nat, x) ? null : shoresOf(g, nat).get(x);
+  if (shores === undefined) return false;
+  return numbersOn(g, nat, x, shores ? inWay(shores) : 1) >= willOf(g, nat).bar * (shores ? OWN.sea.bar : 1) * OWN.mark.held && !shieldOf(g, nat, x) && !behind(g, nat, x);
 }
 
 /**
@@ -204,7 +244,9 @@ export function ownOps(g: Game, nat: string): Op[] {
     out.push({ id: `${FRIEND_OP}${x}`, name: `beside its friends against ${g.nations[x].name}`, side: true, declare: [x], chief: x, if: [`friend:${x}`], chance: friendChance(g, nat, x), push: OWN.friend.push,
       ...(f ? { news: `It stands by ${theName(g.nations[f])}${g.flags[`war:${x}:${f}`] ? ', which was attacked' : ''}.` } : {}) });
   }
-  for (const x of others) out.push({ id: `${OWN_OP}${x}`, name: `its own war with ${g.nations[x].name}`, declare: [x], chief: x, if: [`own:${x}`, 'quiet'], ratio: OWN.march.odds, prep: W.prep, chance: W.content ? 0 : W.keen, push: OWN.march.push });
+  // (Across the sea there is no frontier to weigh: the ships gather, war is declared, and the staff looks for its beach as in any war.)
+  const over = shoresOf(g, nat);
+  for (const x of others) out.push({ id: `${OWN_OP}${x}`, name: `its own war with ${g.nations[x].name}`, declare: [x], chief: x, if: [`own:${x}`, 'quiet'], ...(over.has(x) ? { sea: true, prep: OWN.sea.prep } : { ratio: OWN.march.odds, prep: W.prep }), chance: W.content ? 0 : W.keen, push: OWN.march.push });
   return out;
 }
 
@@ -213,7 +255,8 @@ export const isOwnOp = (op: { id: string } | null | undefined): boolean => !!op 
 
 /** What a staff wants of a country, in words: his oil, his factories, or the ground on the frontier. */
 export function wants(g: Game, nat: string, x: string): string {
-  const his = g.regions.filter((r) => r.ctrl === x && !r.overseas);
+  const shores = bordering(g, nat, x) ? undefined : shoresOf(g, nat).get(x);
+  const his = shores ? overThere(g, x, shores) : g.regions.filter((r) => r.ctrl === x && !r.overseas);
   const oil = his.find((r) => r.oil);
   if (oil) return `the oil of ${oil.name}`;
   const works = his.reduce<typeof his[number] | null>((b, r) => (r.fac > (b?.fac ?? 1) ? r : b), null);
