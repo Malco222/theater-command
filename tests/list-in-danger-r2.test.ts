@@ -37,6 +37,8 @@ function open(name: string, change?: (g: Game) => void): void {
   TC().r2Ship(SHIP);
   if (change) { const g = game(); change(g); TC().load(saveGame(g)); TC().r2Ship(SHIP); }
 }
+/** His reserves sent to the front at one press, MOVE THE ARMY: their row is off the list, and the others have its place. */
+const reservesUp = (): void => { expect((TC().act('moves:send') as { ok: boolean }).ok).toBe(true); expect(row(/WAIT IN THE REAR/)).toBeUndefined(); };
 /** Leaves so many divisions' worth of men in his reserve (manpower.ts menLeft): the rest are in uniform. */
 function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
@@ -48,8 +50,13 @@ describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
     open('feel3-sov-dec1941');
     expect(view().alarms).toHaveLength(4);
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '3 TOWNS ARE WORTH BUILDING IN']);
+    // (Find 1 of the third playtest of 24 December 2026: 23 corps wait in the rear and the front has room for 22. That is a
+    // sixth row, so the chores below it share one.)
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '23 CORPS WAIT IN THE REAR', 'THE ROAD TO KUOPIO IS OPEN', '3 CHORES WAIT']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
+    // With the reserves on their way the list is what it was.
+    reservesUp();
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '3 TOWNS ARE WORTH BUILDING IN']);
   }, 120000);
 
   it('Britain in November 1940: a quiet home and no red row leave the order as it was; a corps that starves turns it', () => {
@@ -78,6 +85,7 @@ describe('what only offers him something waits while the house burns', () => {
 describe('the towns he can pay for', () => {
   it('counts the cheapest building of each town until the money is spent, and the hover gives the rest', () => {
     open('feel3-sov-dec1941');
+    reservesUp();
     const g = game(), reach = civicReach(g, 'SOV');
     const least = g.regions.filter((r) => r.ctrl === 'SOV').map((r) => civicOffers(g, 'SOV', r.id).filter((o) => o.why === null).map((o) => o.cost)).filter((l) => l.length).map((l) => Math.min(...l)).sort((a, b) => a - b);
     let left = g.nations.SOV.pp, pays = 0;
@@ -95,6 +103,7 @@ describe('the towns he can pay for', () => {
 
   it('with money for all of them the row is the old one, and with none it is gone', () => {
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 60000; });
+    reservesUp();
     expect(row(/WORTH BUILDING IN/)).toMatchObject({ t: '33 TOWNS ARE WORTH BUILDING IN' });
     expect(row(/WORTH BUILDING IN/)!.tip).toMatch(/^The treasury holds 6,000,000: enough this month for a building worth its price in 33 towns\. /);
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 0; });

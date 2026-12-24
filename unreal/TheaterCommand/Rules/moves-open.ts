@@ -100,15 +100,11 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
   return out;
 }
 
-/** The page with these sections alone. */
-export function movesOpenPage(s: Game, up: boolean, hold = true): RoomPage | null {
-  if (!s.human || !s.nations[s.human]?.alive) return null;
-  const f = frontNow(s), sections = openSections(s, up, f), n = f.goals.length;
-  return {
-    id: 'moves', title: 'MOVE THE ARMY',
-    headline: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : 'No open ground beside your armies',
-    note: up ? '' : 'It is not your month.', top: openTop(s, up, hold, f), sections,
-  };
+/** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
+export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
+  if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
+  const f = frontNow(s), n = f.goals.length;
+  return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : '' };
 }
 
 /** What the bridge's `take` answers, as far as this needs it: whether the place fell, what still holds it, how many marched, and its sentence. */

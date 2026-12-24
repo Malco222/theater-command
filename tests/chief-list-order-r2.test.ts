@@ -86,11 +86,13 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // (Find A26: the empty offices of the cabinet are a third chore, once chores share a row; J61: a red row stands, so
     // the towns, an offer, are named last; A2: the towns counted are those the treasury pays for; find 5
     // of the campaign playtest of the same day: and those worth building in.)
-    expect(heap.t, names(rows)).toBe('3 CHORES WAIT');
+    // (Find 1 of the third playtest of 24 December 2026: three corps that wait behind the front are a chore too. So few take
+    // no row from his next aim, as the first test shows, and share this one.)
+    expect(heap.t, names(rows)).toBe('4 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
     // A press opens what the first of them would open.
-    expect(heap.k).toBe('page:repairs');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.k).toBe('page:moves');
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: 3 corps wait in the rear \(MOVE THE ARMY\); Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);
@@ -100,7 +102,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     put(h);
     const longer = todo();
     expect(longer.length, names(longer)).toBe(5);
-    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/OPEN$|GUARD|BARS THE WAY/), '4 CHORES WAIT']);
+    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/OPEN$|GUARD|BARS THE WAY/), '5 CHORES WAIT']);
     expect(longer.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\)/);
     // The fold is the list's alone: the count of months a standing job was left goes on as before.
     TC().endMonth();
