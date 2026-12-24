@@ -335,7 +335,9 @@ namespace
 			if (Finest < 90.0f) Deep += (0.3f + Torn) * 150.0f * (SmokeAt(Q, 74.0f, 3) - 0.5f);
 			if (Finest < 32.0f) Deep += (0.3f + Torn) * 75.0f * (SmokeAt(Q, 24.0f, 0) - 0.5f);
 		}
-		const float Foot = P.Z - Base - 55.0f * (SmokeAt(P, 260.0f, 1) - 0.5f) - (Finest < 100.0f ? 34.0f * (SmokeAt(P, 70.0f, 4) - 0.5f) : 0.0f);
+		// (the flat base sags in soft lumps, and is ragged between them)
+		const float Foot = P.Z - Base - 55.0f * (SmokeAt(P, 260.0f, 1) - 0.5f) + 160.0f * (KnobsAt(Q, 330.0f, 5) - 0.62f) + (Finest < 100.0f ? 85.0f * (KnobsAt(Q, 120.0f, 0) - 0.6f) - 34.0f * (SmokeAt(P, 70.0f, 4) - 0.5f) : 0.0f)
+			- (Finest < 40.0f ? 22.0f * (SmokeAt(P, 26.0f, 2) - 0.5f) : 0.0f);
 		Deep = std::min(Deep, Foot + 15.0f);
 		if (In) *In = Deep;
 		return Clamp(Deep / Mix(24.0f, 105.0f, Torn));
@@ -374,8 +376,8 @@ namespace
 	Dot4 Look(const Vec& From, const Vec& Way, float Fine)
 	{
 		constexpr float Earth = 6.4e6f, Farthest = 60000.0f;
-		static const float ToSun[10] = { 12, 18, 28, 42, 64, 100, 155, 240, 370, 560 }, ToSky[6] = { 25, 50, 90, 160, 280, 450 };
-		const Vec Overhead{ 0.2f, 0.1f, 0.974f };
+		static const float ToSun[10] = { 12, 18, 28, 42, 64, 100, 155, 240, 370, 560 }, ToSky[6] = { 25, 50, 90, 160, 280, 450 }, ToSide[5] = { 16, 28, 50, 90, 170 };
+		const Vec Overhead{ 0.2f, 0.1f, 0.974f }, Outward{ 0.25f, 0.955f, -0.16f }, Downward{ -0.2f, 0.3f, -0.933f };
 		float Left = 1.0f, Sunlit = 0.0f, Skylit = 0.0f, Off = 0.0f;
 		const float Cos = Dot(Way, Sun);
 		float Phase[4];
@@ -422,7 +424,10 @@ namespace
 				Felt *= 0.33f;
 			}
 			const float High = Clamp((P.Z - Base) / 700.0f);
-			const float FromSky = Mix(0.40f, 0.70f, High) * std::exp(-0.16f * SkyBehind) + 0.20f * std::exp(-0.03f * SkyBehind) + 0.10f * (1.0f - High);
+			// (the underside sees the bright low sky and the lit ground, not the sky overhead: a lump of it is lit on the side
+			// that looks out from under the cloud, and dark where another hangs before it)
+			const float SideBehind = CloudToward(P, Outward, Foot * 2.5f + 14.0f, ToSide, 5), DownBehind = CloudToward(P, Downward, Foot * 2.5f + 14.0f, ToSide, 4);
+			const float FromSky = Mix(0.40f, 0.70f, High) * std::exp(-0.16f * SkyBehind) + 0.20f * std::exp(-0.03f * SkyBehind) + (1.0f - High) * (0.20f * std::exp(-0.35f * SideBehind) + 0.05f * std::exp(-0.4f * DownBehind) - 0.05f);
 			Sunlit += Left * Stopped * FromSun;
 			Skylit += Left * Stopped * FromSky;
 			Off += Left * Stopped * T;

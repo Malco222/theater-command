@@ -481,6 +481,8 @@ hangs a painted sky behind its set; so does this.
   behind. `make.sh` draws the four skies (two to three minutes each) and `pack.py` packs them into `Tools/land_look`:
   `T_LandSkyFair`, `T_LandSkyTowers`, `T_LandSkyLow` (a sun 15 degrees up; the others 40) and `T_LandSkyDeck`.
   `make.sh check` checks them, and `Battle/LandDome` against the tool.
+- A cloud's flat base sags in soft lumps and is lit from the bright low sky and the ground under it, not only from overhead: with one
+  grey for the whole underside a big cloud read as a flat plate, and most of what a man on the ground sees of it is underside.
 - The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
   picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
   and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
