@@ -2873,7 +2873,35 @@ return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRea
 """
 
 
-def build_land_surface(rows=False):
+def plain_metres(m, metres, x, y):
+    """The world's metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round."""
+    return times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / 65536.0, x, y), 0.5, x + 150, y), x + 300, y), -0.5, x + 450, y), 65536.0, x + 600, y)
+
+
+def _land_track_text():
+    """The text of M_LandTracks' Custom node: Battle/LandTrackInk.inl, its words for pictures turned into the shader's, and
+    the glue that hands it one point of a mark (Tools/land_field/track_chip_check.py compiles it in the cloud)."""
+    import re
+    ink = _battle_text("LandTrackInk.inl")
+    ink = re.sub(r"LT_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
+    ink = re.sub(r"LT_READ_LOD\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
+    ink = re.sub(r"LT_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
+    left = re.search(r"LT_\w+\(.{0,40}", re.sub(r"//[^\n]*", "", ink))
+    if left:
+        raise RuntimeError("Battle/LandTrackInk.inl holds a word that build_land_surface does not know: " + left.group(0))
+    return ink + """
+// (the glue: one point of a mark; the field's east and north are the world's Y and X)
+LandTrackFns Lt;
+float LtSharp = exp2(View.MaterialTextureMipBias);
+float2 LtAt = float2(LtWhere.y, LtWhere.x);
+LandTrackLook LtMark = Lt.Look(LtUv, ddx(LtUv) * LtSharp, ddy(LtUv) * LtSharp, LtAt, ddx(LtAt) * LtSharp, ddy(LtAt) * LtSharp, LtCode, LtGround, TrackHow, Prints, PrintsSampler, Torn, TornSampler);
+LtLean = LtMark.Lean;
+LtKeep = LtMark.Keep;
+return LtMark.Paint;
+"""
+
+
+def build_land_surface(rows=False, tracks=False):
     """THE GROUND BATTLE'S GROUND (release 2; Brian on the first pictures of Normandy: "the graphics for the terrain
     need a lot of work"). The pastures and bare fields read as felt: one flat colour. This is M_MapSurface's ground
     (the same vertex colours, sRGB made linear, the same light on what faces the sky) with the ground's own grain over
@@ -2900,8 +2928,16 @@ def build_land_surface(rows=False):
     T_LandPatch holds nothing finer than a metre. The same ground with a finer picture of the lie (T_LandLie), and over it
     what each field was worked into, turned its own way: drill rows, swaths, furrows, plants in rows (T_LandRows), the
     rank edge of a field, a lane's two wheel tracks. C++ hands in the fields' map ("FieldMap", "FieldPlace", "FieldSize":
-    LandField's Ground::MapFields); Battle/LandRowsChip.inl works it out in a Custom node."""
-    name = "M_LandFields" if rows else "M_LandSurface"
+    LandField's Ground::MapFields); Battle/LandRowsChip.inl works it out in a Custom node.
+
+    tracks (M_LandTracks and, with rows, M_LandFieldTracks; the row "trackprints"; Brian, 24 December 2026, of all graphics:
+    "Make it look great"): the marks of tanks and lorries (Battle/LandCrater, Ruts) were smooth brown bands. The same ground,
+    but its paint is worked out where a track ran over it: the print of her own links or tyres, soil where they bit, turf and
+    clods rolled up beside them, snow packed blue-grey. A mark is a strip wider than her track that carries the ground's paint;
+    where nothing was thrown it is cut away, so the ground or an older mark shows. Battle/LandTrackInk.inl works it out in a
+    Custom node from the mesh's first texture coordinates and its alpha (which this one does read), with
+    Tools/land_look/make_track_textures.py's two pictures; the soil's or the sward's own grain then lies over it as above."""
+    name = {(False, False): "M_LandSurface", (True, False): "M_LandFields", (False, True): "M_LandTracks", (True, True): "M_LandFieldTracks"}[(rows, tracks)]
     m = new_material(name)
     # (the same usage as M_MapSurface)
     m.set_editor_property("used_with_instanced_static_meshes", True)
@@ -2936,11 +2972,34 @@ def build_land_surface(rows=False):
     colour = node(m, unreal.MaterialExpressionVertexColor, -2600, 0)
     # The mesh stores its colours the way a picture file does (sRGB); the renderer wants them linear.
     to_linear = node(m, unreal.MaterialExpressionPower, -2400, 0, const_exponent=2.2)
-    connect(colour, "", to_linear, "Base")
+    if not tracks:
+        connect(colour, "", to_linear, "Base")
 
     # Where a point is on the ground, in metres, both ways round: (north, east) and, turned, (east, north).
     where = node(m, unreal.MaterialExpressionWorldPosition, -3600, 600)
     metres = times(m, node_from(m, unreal.MaterialExpressionComponentMask, where, -3400, 600, r=True, g=True, b=False, a=False), 0.01, -3250, 600)
+    mark = None
+    if tracks:
+        # (the mark's own paint stands for the mesh's from here on)
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        m.set_editor_property("opacity_mask_clip_value", 0.12)
+        O = unreal.CustomMaterialOutputType
+        pictures = {k: land_texture(k_name) for k, k_name in (("Prints", "T_LandTracks"), ("Torn", "T_LandTorn"))}
+        wires = {"LtWhere": plain_metres(m, metres, -5200, -1000), "LtUv": node(m, unreal.MaterialExpressionTextureCoordinate, -4600, -800, coordinate_index=0),
+                 "LtCode": (colour, "A"), "LtGround": colour,
+                 # (how strong the relief is, how much soil shows, how dark damp earth is)
+                 "TrackHow": (vector(m, "TrackHow", (1.0, 1.0, 1.0, 0.0), -4600, -650), "RGBA")}
+        for k, (pin, picture) in enumerate(pictures.items()):
+            wires[pin] = node(m, unreal.MaterialExpressionTextureObject, -4600, -450 + 260 * k, texture=picture, sampler_type=sampler_for(picture))
+        mark = custom(m, -4200, -800, "LandTrackPicture", _land_track_text(), wires, (("LtLean", O.CMOT_FLOAT2), ("LtKeep", O.CMOT_FLOAT1)))
+        to_property(mark, "LtKeep", unreal.MaterialProperty.MP_OPACITY_MASK)
+        connect(mark, "", to_linear, "Base")
+        # (its red, green and blue, each to be had by its letter as the mesh's own colour's are)
+        inks = {each: node_from(m, unreal.MaterialExpressionComponentMask, mark, -3900, -900 + 80 * k, r=each == "R", g=each == "G", b=each == "B", a=False) for k, each in enumerate("RGB")}
+
+    def ink(letter):
+        return inks[letter] if tracks else (colour, letter)
+
     # A steep face is read by its own side instead ("Faces": 0 none, 1 all of them): how high up it, and how far along it,
     # by the north or the east, whichever it does not look to. face: how much of a face it is; steep: 1 where it is read so.
     # Keep it as the cloud painter's (Tools/land_field/land_surface_picture.h, Lay).
@@ -2994,7 +3053,7 @@ def build_land_surface(rows=False):
 
     # Grass or soil, from the vertex colour itself: green over red is a sward (a pasture, a meadow, a lane's grass),
     # red over green is ground (bare earth, a lane's dust, the floor of a cornfield, a stubble).
-    green = sat(plus(m, times(m, plus(m, (colour, "G"), times(m, (colour, "R"), -1.0, -2400, -800), -2250, -800), 12.0, -2100, -800), 0.6, -1950, -800), -1800, -800)
+    green = sat(plus(m, times(m, plus(m, ink("G"), times(m, ink("R"), -1.0, -2400, -800), -2250, -800), 12.0, -2100, -800), 0.6, -1950, -800), -1800, -800)
     # The trodden places of a pasture, where the soil shows: only on grass, only facing up.
     wear = times(m, times(m, sat(times(m, (patch_a, "B"), scalar(m, "Wear", 1.0, -2100, -1000), -1950, -1000), -1800, -1000), green, -1650, -950), laid, -1500, -950)
     grassy = times(m, green, one_in(m, unreal.MaterialExpressionOneMinus, wear, -1500, -850), -1350, -850)
@@ -3011,7 +3070,7 @@ def build_land_surface(rows=False):
     # (snow lies even: its paint near white, its blue high, the broad lie all but gone from it, so the lie's cool
     # patches are not blue-grey blotches over a snowfield (the art director's camouflage, Manchuria in January, 23
     # November); "PatchSnow" how much of it the snow loses)
-    snowy = sat(times(m, plus(m, (colour, "B"), -0.7, -1700, 1480), 8.0, -1550, 1480), -1400, 1480)
+    snowy = sat(times(m, plus(m, ink("B"), -0.7, -1700, 1480), 8.0, -1550, 1480), -1400, 1480)
     unsnowed = plus(m, times(m, snowy, times(m, scalar(m, "PatchSnow", 0.85, -1550, 1560), -1.0, -1400, 1560), -1250, 1500), 1.0, -1100, 1500)
     patch_on = times(m, times(m, scalar(m, "PatchStrength", 1.0, -1400, 1400), laid, -1250, 1400), unsnowed, -1100, 1420)
     # Tussocks: the 40 m reading's, and fewer from the turned reading (larger there, a rank patch rather than a clump),
@@ -3041,8 +3100,7 @@ def build_land_surface(rows=False):
     base = lerp(m, to_linear, vector(m, "WornColour", (0.17, 0.14, 0.085, 1.0), -2200, -150), worn, -1900, 0)
     base = times(m, times(m, times(m, base, broad, -650, 0), tinted_by, -500, 0), factor, -350, 0)
     if rows:
-        # (the metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round)
-        plain = times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, flat_metres, 1.0 / 65536.0, -2950, 2300), 0.5, -2800, 2300), -2650, 2300), -0.5, -2500, 2300), 65536.0, -2350, 2300)
+        plain = plain_metres(m, flat_metres, -2950, 2300)
         # (no rows up a steep face)
         level = times(m, up, one_in(m, unreal.MaterialExpressionOneMinus, face, -2150, 2200), -2000, 2200)
         nothing = stand_in(True)
@@ -3059,10 +3117,10 @@ def build_land_surface(rows=False):
     # The wind's gusts running over the grass and the corn as a sheen (wind_sheen; nothing unless C++ says "Sheen"):
     # where the paint is a plant's, green or ripe gold (its green well over its blue, against its green), never bare
     # earth, sand, snow or a lane's dust; only where it faces up.
-    plant = sat(plus(m, times(m, over(plus(m, (colour, "G"), times(m, (colour, "B"), -1.0, -2400, -2100), -2250, -2100),
-                                      plus(m, (colour, "G"), 0.02, -2250, -2000), -2100, -2050), 5.0, -1950, -2050), -1.5, -1800, -2050), -1650, -2050)
+    plant = sat(plus(m, times(m, over(plus(m, ink("G"), times(m, ink("B"), -1.0, -2400, -2100), -2250, -2100),
+                                      plus(m, ink("G"), 0.02, -2250, -2000), -2100, -2050), 5.0, -1950, -2050), -1.5, -1800, -2050), -1650, -2050)
     # (ripe grain's gold, its red well over its green; a green sward's red is under its green)
-    ripe = sat(times(m, plus(m, over((colour, "R"), plus(m, (colour, "G"), 0.01, -2400, -2300), -2250, -2300), -0.9, -2100, -2300), 3.3, -1950, -2300), -1800, -2300)
+    ripe = sat(times(m, plus(m, over(ink("R"), plus(m, ink("G"), 0.01, -2400, -2300), -2250, -2300), -0.9, -2100, -2300), 3.3, -1950, -2300), -1800, -2300)
     sheen = windy(name, lambda: wind_sheen(m, -3600, -2600, ripe=ripe))
     lit = times(m, base, lit_top, -200, 0)
     lit = windy(name + "'s tone under a cloud", lambda: cloud_tone(m, lit, -3600, -4200)) or lit
@@ -3085,6 +3143,10 @@ def build_land_surface(rows=False):
                              times(m, lean_along, one_in(m, unreal.MaterialExpressionOneMinus, to_east, -650, 2050), -500, 2050), -350, 1950),
                      mask(lean, "R", -500, 2150), -200, 2000)
     flat_lean = lerp(m, flat_lean, face_lean, steep, -100, 1800)
+    if tracks:  # (the print's own lean, given as the field's east and north)
+        leans = node_from(m, unreal.MaterialExpressionComponentMask, (mark, "LtLean"), -300, 2150, r=False, g=True, b=False, a=False)
+        leans = pair(m, leans, node_from(m, unreal.MaterialExpressionComponentMask, (mark, "LtLean"), -300, 2230, r=True, g=False, b=False, a=False), -150, 2150)
+        flat_lean = plus(m, flat_lean, pair(m, leans, node(m, unreal.MaterialExpressionConstant, -150, 2250, r=0.0), 0, 2150), 100, 1900)
     normal = one_in(m, unreal.MaterialExpressionNormalize, plus(m, node(m, unreal.MaterialExpressionVertexNormalWS, -500, 1600), flat_lean, -350, 1700), -200, 1700)
     to_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
 
@@ -5122,14 +5184,16 @@ def build_land_cloud_shade_or_tell():
             unreal.log_error("Theater Command: and the half-built M_LandCloudShade could not be removed:\n" + traceback.format_exc())
 
 
-def build_land_surface_or_tell(rows=False):
-    """M_LandSurface is the ground battle's alone, and the battle falls back to M_MapSurface without it (and without
-    M_LandFields, its rows, to M_LandSurface): whatever goes wrong in it is told, and the rest of the content is built as
-    before."""
+def build_land_surface_or_tell(rows=False, tracks=False):
+    """M_LandSurface is the ground battle's alone, and the battle falls back to M_MapSurface without it (without
+    M_LandFields, its rows, to M_LandSurface; without M_LandTracks or M_LandFieldTracks to painted marks): whatever goes
+    wrong in it is told, and the rest of the content is built as before."""
     import traceback
     name, without = ("M_LandFields", "M_LandSurface") if rows else ("M_LandSurface", "M_MapSurface")
+    if tracks:
+        name, without = "M_LandFieldTracks" if rows else "M_LandTracks", "painted marks"
     try:
-        build_land_surface(rows)
+        build_land_surface(rows, tracks)
     except Exception:
         unreal.log_error(f"Theater Command: {name} was not built (the ground battle falls back to {without}):\n" + traceback.format_exc())
         try:
@@ -5411,11 +5475,14 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # to the wind's part, which it shares with M_LandBlades.)
 # (Release 2, 24 December: M_LandFilmSky, the land battle's clouds as a painted dome (the row "filmsky"), the same: built once
 # when missing; TC_REBUILD=M_LandFilmSky after a change to build_land_film_sky or to Tools/film_sky's four pictures.)
+# (Release 2, 24 December: M_LandTracks and M_LandFieldTracks, M_LandSurface and M_LandFields under a vehicle's marks (the row
+# "trackprints"), the same: built once when missing; TC_REBUILD=M_LandTracks,M_LandFieldTracks after a change to
+# Battle/LandTrackInk.inl, whose text both hold, to make_track_textures.py's two pictures, or to build_land_surface.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)
