@@ -799,6 +799,75 @@ namespace
 		Check(C.Do() == "attack", "going after them is not");
 	}
 
+	void Pursuit()
+	{
+		std::printf("Their fleet breaks off: pursue, or end the battle\n");
+		const auto Break = [](Table& A)
+		{
+			A.Key("Space");
+			A.M.bQuiet = false;
+			A.M.Broken = "\"def\"";
+			for (const int Id : { 11, 12, 13 }) A.M.Of(Id).State = "routing";
+			A.M.Of(11).Str = 0.3;
+			A.M.Events = "[{\"t\":2,\"what\":\"broken\",\"side\":\"def\"}]";
+			A.Give();
+			A.M.Events = "[]";
+		};
+		{
+			Table A;
+			Break(A);
+			Check(Says(A.Frame(), "THEIR FLEET BREAKS OFF") && A.S.D.Pace() == 1.0 && !A.S.D.AsksChase(0.0), "the moment itself first, at the pace he watched it");
+			A.Rest(2.6);
+			Check(A.S.D.AsksChase(0.0) && A.S.D.Pace() == 0.0 && Says(A.Frame(), "THE GERMAN FLEET BREAKS OFF") && Says(A.Frame(), "PURSUE") && Says(A.Frame(), "END THE BATTLE"), "then he is asked, the battle held");
+			Check(Says(A.Frame(), "badly hit"), "with what there is to win by it");
+			A.Rest(0.6);
+			A.Key("Y");
+			A.Key("N");
+			A.Key("Space");
+			Check(A.S.D.AsksChase(0.0) && A.Got.empty(), "the keys of the other questions do not answer it");
+			A.Key("P");
+			Check(!A.S.D.AsksChase(0.0) && A.Got.empty() && A.S.D.Pace() == 2.0 && Says(A.Frame(), "THE PURSUIT"), "P: after them, at twice the pace, no order needed");
+			A.Rest(8.0);
+			A.Give();
+			Check(!A.S.D.AsksChase(0.0), "asked once only");
+			A.Key("L");
+			A.Rest(0.6);
+			Check(Says(A.Frame(), "Let them go?"), "and L ends it later all the same");
+		}
+		{
+			Table A;
+			Break(A);
+			A.Rest(3.2);
+			A.Key("L");
+			Check(A.Got.size() == 1 && A.Do() == "withdrawAll" && A.Got[0]["side"].Str("") == "att", "L: it ends here, the sea his");
+		}
+		{
+			Table A;
+			Break(A);
+			A.Key("C");
+			A.Rest(3.2);
+			Check(Says(A.Frame(), "PURSUE") && A.ClickOn("no") && !A.S.D.AsksChase(0.0), "asked over the film too, and a click answers");
+		}
+		{
+			Table A;
+			A.Key("Space");
+			A.M.bQuiet = false;
+			A.M.Broken = "\"att\"";
+			A.M.Events = "[{\"t\":2,\"what\":\"broken\",\"side\":\"att\"}]";
+			A.Give();
+			A.Rest(4.0);
+			Check(!A.S.D.AsksChase(0.0), "his own fleet broken: nothing to ask");
+		}
+		{
+			Table A;
+			Break(A);
+			A.M.Over = "{\"winner\":\"att\"}";
+			A.Give();
+			A.Rest(4.0);
+			Check(!A.S.D.AsksChase(0.0), "nor once the battle is over");
+		}
+	}
+
 	void News()
 	{
 		std::printf("What he is told\n");
@@ -1110,6 +1179,11 @@ namespace
 				if (!H.ClickOn("continue")) H.Key("Enter");
 				continue;
 			}
+			if (S.D.AsksChase(0.6))
+			{
+				if (!H.ClickOn(H.Pick(3) ? "no" : "yes")) Fault("PURSUE and END THE BATTLE cannot be clicked");
+				continue;
+			}
 			// (time must pass: nothing he does may leave the battle standing)
 			if (S.T > LastT + 1e-6) { LastT = S.T; Stuck = 0.0; }
 			else if (++Stuck > 60) { Fault("the battle stands still at " + std::to_string(S.T)); break; }
@@ -1219,7 +1293,7 @@ namespace
 
 	// ---- Hands that do anything ------------------------------------------------------------------------------------------------------------
 
-	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "\xFF" };
+	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "P", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "\xFF" };
 	const char* const Buttons[] = { "begin", "pause", "speed:1", "speed:2", "speed:4", "speed:3", "slower", "faster", "hold", "breakoff", "allbreak", "full", "main", "strike", "engage", "lock", "film", "ride", "low", "back", "plot", "fold", "staff",
 		"yes", "no", "clear", "next", "prev", "tip", "tray:more", "tray:less", "news:0", "news:7", "news:-1", "look:3", "pick:1", "pick:99999", "pick:", "pick:x", "continue", "", "speed:", "nonsense" };
 
@@ -1446,6 +1520,7 @@ int main(int N, char** V)
 			Groups();
 			Pace();
 			Asks();
+			Pursuit();
 			News();
 			Tips();
 			Ending();

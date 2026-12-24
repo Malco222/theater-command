@@ -1385,9 +1385,13 @@ namespace SeaAdmiral
 		{
 			const Question Q = I.Asking;
 			B.Box(OnCard, 0.0, 0.0, I.W, I.H, Dark.At(0.35));
-			const char* const Head = Q == Question::Staff ? "HAND IT TO THE STAFF" : Q == Question::EndChase ? "END THE CHASE" : "ALL BREAK OFF";
-			const char* const Yes = Q == Question::Staff ? "HAND IT OVER" : Q == Question::EndChase ? "LET THEM GO" : "BREAK OFF";
-			const char* const No = Q == Question::EndChase ? "KEEP CHASING" : "KEEP FIGHTING";
+			const bool bChase = Q == Question::Chase;
+			const std::string Broken = "THE " + (I.Sides[1].Adj.empty() ? std::string("ENEMY") : Capitals(I.Sides[1].Adj)) + " FLEET BREAKS OFF";
+			const char* const Head = Q == Question::Staff ? "HAND IT TO THE STAFF" : bChase ? Broken.c_str() : Q == Question::EndChase ? "END THE CHASE" : "ALL BREAK OFF";
+			const char* const Yes = Q == Question::Staff ? "HAND IT OVER" : bChase ? "END THE BATTLE" : Q == Question::EndChase ? "LET THEM GO" : "BREAK OFF";
+			const char* const No = bChase ? "PURSUE" : Q == Question::EndChase ? "KEEP CHASING" : "KEEP FIGHTING";
+			const char* const YesKey = bChase ? "L" : "Y";
+			const char* const NoKey = bChase ? "P" : "N";
 			const double W = std::min(520.0, I.W - 40.0), X = (I.W - W) / 2.0;
 			Cut(B, I.AskWords(), 12, false, W - 48.0, I.Cut);
 			const double H = 44.0 + static_cast<double>(I.Cut.size()) * 19.0 + 14.0 + 32.0 + 18.0;
@@ -1397,10 +1401,10 @@ namespace SeaAdmiral
 			Y += 51.0;
 			for (const std::string& L : I.Cut) { B.Say(OnCard + 4, I.W / 2.0, Y, L, 12, false, Cream, 0.5); Y += 19.0; }
 			Y += 6.0;
-			const double Aw = Button(B, 0, 0.0, 0.0, 32.0, No, "N", "no", false, false, false), Bw = Button(B, 0, 0.0, 0.0, 32.0, Yes, "Y", "yes", false, false, false);
+			const double Aw = Button(B, 0, 0.0, 0.0, 32.0, No, NoKey, "no", false, false, false), Bw = Button(B, 0, 0.0, 0.0, 32.0, Yes, YesKey, "yes", false, false, false);
 			const double Bx = (I.W - Aw - Bw - 12.0) / 2.0;
-			Button(B, OnCard + 2, Bx, Y, 32.0, No, "N", "no", true);
-			Button(B, OnCard + 2, Bx + Aw + 12.0, Y, 32.0, Yes, "Y", "yes", false);
+			Button(B, OnCard + 2, Bx, Y, 32.0, No, NoKey, "no", true);
+			Button(B, OnCard + 2, Bx + Aw + 12.0, Y, 32.0, Yes, YesKey, "yes", false);
 		}
 
 		void AfterCard(Desk::Inner& I, Brush& B)

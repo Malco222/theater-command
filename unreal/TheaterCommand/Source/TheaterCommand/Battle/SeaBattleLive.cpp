@@ -350,6 +350,10 @@ void ASeaBattle::DriveLive(double BattleT)
 	{
 		return;
 	}
+	if (L.Action.Desk().AsksChase(3.0))
+	{
+		L.Action.Desk().Press("no"); // (nobody at the keys to say whether to pursue: it does)
+	}
 	SeaLive::Bench Hand;
 	Hand.Desk = &L.Action.Desk();
 	Hand.Hands = &L.Hands;
@@ -387,6 +391,11 @@ void ASeaBattle::CloseLive()
 {
 	UE_LOG(LogTheater, Display, TEXT("Sea battle (live): closed after %.0f s, %d views, %d orders (%d refused), %d calls failed%s."), LivePart->RealFor, LivePart->Action.Views, LivePart->Action.OrdersSent,
 		LivePart->Action.OrdersRefused, LivePart->Action.Failures, LivePart->Action.Answer().empty() ? TEXT("; no result") : TEXT(""));
+	if (LivePart->Drive.On())
+	{
+		Quit(TEXT("the live battle's drive closed it")); // (its own "quit" would go down with the scene, and the campaign stand open behind it)
+		return;
+	}
 	// (as the month's scene ends: the keys and the pointer to a guard over the map, which gives them back once the key or the
 	// click that closed it is let go; the screen down, the campaign's own eye; the scene destroyed, which gives back the room,
 	// the table and the frame, and only then the answer, so the campaign finds its own map again)

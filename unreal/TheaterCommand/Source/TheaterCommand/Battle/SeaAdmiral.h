@@ -81,6 +81,8 @@ namespace SeaAdmiral
 		bool Over() const;
 		/** From then on, the end's card up or not yet. */
 		bool Closing() const;
+		/** PURSUE or END THE BATTLE has stood unanswered this many real seconds (a battle left to play by itself answers it). */
+		bool AsksChase(double For) const;
 
 		// ---- Each frame ---------------------------------------------------------------------------------------------------
 		/** The ships as drawn, the picture, and the screen's size and DPI scale (Wide or High 0 or less: as the screen last

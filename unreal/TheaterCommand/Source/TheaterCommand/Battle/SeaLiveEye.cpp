@@ -331,7 +331,9 @@ namespace SeaLiveEye
 		{
 			CraneT = -1.0;
 			With = -1;
-			Glide.For = 0.0;
+			Vec Place, Speed, Push;
+			Glide.Now(Place, Speed, Push);
+			if (Glide.On()) Glide.To(Vec{}, Speed, Push, Speed * 0.2, 0.4);
 			if (bRide)
 			{
 				if (!bBack)
@@ -366,7 +368,8 @@ namespace SeaLiveEye
 		// Aboard her the view turns as she turns, but never faster than an easy swing of the head: at a fast pace she would
 		// whip it round.
 		const double Dt = std::clamp(In.RealDt, 0.0, 0.25);
-		if (bNew)
+		// (from following her to riding her the heading goes on as it stood: the eye takes any step of it as her turn)
+		if (bNew && Followed != Ship->Key)
 		{
 			RideHead = H;
 			RideTurn = 0.0;
@@ -485,12 +488,26 @@ namespace SeaLiveEye
 		bool bHis = SeaFreeEye::HandsMove(Hands);
 		// (a film that has found nothing to show yet has no picture)
 		bool bFilm = Film && (Film->Look - Film->Eye).Length() > 1.0;
+		if (bFilm && !bFilmed)
+		{
+			FilmFor = 0.0;
+			// (his hand on the camera as the battle ends, his ships before him: the film waits. A key still down as it begins
+			// does not call it off.)
+			if (bHis && Desk.Looking() != SeaAdmiral::View::Film && HasHis(In))
+			{
+				OverFor = 0.6;
+				bFilm = false;
+			}
+		}
+		if (bFilm && bHis && FilmFor < 0.5) bHis = false;
+		FilmFor += Dt;
 		if (bFilm && bHis)
 		{
-			// (his hand on the camera while the film runs: it is his from where it stands)
+			// (his hand on the camera while the film runs: it is his from where it stands, the film's own cut in this frame with it)
 			if (Desk.Looking() == SeaAdmiral::View::Film) Desk.Press("back");
 			OverFor = -8.0;
 			bFilm = bFilmed = false;
+			bOwedCut = bOwedCut || Film->bCut;
 			Free.Begin(Film->Eye, Film->Look, Water);
 			Glide.For = 0.0;
 			CraneT = -1.0;

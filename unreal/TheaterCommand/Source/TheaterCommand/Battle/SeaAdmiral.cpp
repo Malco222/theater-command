@@ -410,6 +410,12 @@ namespace SeaAdmiral
 			else Tell(1, 7, "The " + Enemy + " fleet has had enough and breaks off!");
 			Announce(bHis ? "YOUR FLEET BREAKS OFF" : "THEIR FLEET BREAKS OFF", 4.0);
 			Ring("bell");
+			if (!bHis)
+			{
+				// (the moment first, at the pace he watched it; then the question)
+				bChaseHand = true;
+				ChaseAt = Now + 2.2;
+			}
 		}
 		else if (What == "nearBreak")
 		{
@@ -978,6 +984,15 @@ namespace SeaAdmiral
 			return Chance <= 0.005 || Broken >= 0 ? S : S + " The staff would still give you about " + Percent(Chance) + " to win it.";
 		}
 		if (Asking == Question::EndChase) return "Let them go? The battle ends here and the sea is yours.";
+		if (Asking == Question::Chase)
+		{
+			// (what there is to win by it: those too badly hit to run far)
+			int Lame = 0;
+			for (const Piece& P : Pieces)
+				if (!P.bMine && P.Live() && P.bSeen && (P.Ships0 > 1 ? P.Str : P.Hull()) < 0.5) Lame += P.Ships;
+			const std::string S = "The sea is yours. ";
+			return S + (Lame > 1 ? std::to_string(Lame) + " of their ships are badly hit: pursue and sink them before they get away?" : Lame == 1 ? "One of their ships is badly hit: pursue and sink her before she gets away?" : "Pursue, and sink what you can before they get away?");
+		}
 		std::string S = bQuiet && Broken < 0 ? "Hand the battle to the staff? No shot has been fired: they settle all of it at once." : "Hand the battle to the staff? They settle the rest at once, from where it stands now.";
 		const double C = Chance >= 0.0 ? Chance : bQuiet ? HeadChance : -1.0;
 		if (C < 0.0) return S;
@@ -991,7 +1006,16 @@ namespace SeaAdmiral
 		if (Asking == Question::None || Now - AskedAt < Guard) return;
 		const Question Q = Asking;
 		Asking = Question::None;
-		if (!bYes) { Ring("click"); return; }
+		if (!bYes)
+		{
+			Ring("click");
+			if (Q == Question::Chase)
+			{
+				Speed = std::max(Speed, 2);
+				Announce("THE PURSUIT", 2.5);
+			}
+			return;
+		}
 		Ring("stamp");
 		Sent S;
 		if (Q == Question::Staff) Send("{\"do\":\"dice\"}", S);
@@ -1528,9 +1552,10 @@ namespace SeaAdmiral
 		}
 		if (Asking != Question::None)
 		{
-			if (!bRepeat && (Name == "Esc" || Name == "N")) Answer(false);
-			else if (!bRepeat && Name == "Y") Answer(true);
-			return bHis || Name == "Y" || Name == "N";
+			const bool bChase = Asking == Question::Chase;
+			if (!bRepeat && (Name == "Esc" || Name == (bChase ? "P" : "N"))) Answer(false);
+			else if (!bRepeat && Name == (bChase ? "L" : "Y")) Answer(true);
+			return bHis || Name == "Y" || Name == "N" || Name == "P";
 		}
 		if (!bHis) return false;
 		if (bRepeat && Name != "Tab") return true;
@@ -1710,6 +1735,11 @@ namespace SeaAdmiral
 			}
 			RaidUntil = Now + 4.0;
 		}
+		if (ChaseAt >= 0.0 && Now >= ChaseAt && Asking == Question::None)
+		{
+			ChaseAt = -1.0;
+			if (Chasing() && CountOf(true, Kind::Battleship, true) + CountOf(true, Kind::Carrier, true) + CountOf(true, Kind::Cruiser, true) + CountOf(true, Kind::Destroyer, true) > 0) AskFirst(Question::Chase);
+		}
 		// (the news ages only while the battle runs, so what he stopped to read stays)
 		if (PaceNow() <= 0.0 && !bEnded)
 			for (News& N : Said) N.Born += Dt;
@@ -1805,6 +1835,8 @@ namespace SeaAdmiral
 	bool Desk::Over() const { return In->bOver && !In->bEnded; }
 
 	bool Desk::Closing() const { return In->bOver || In->bEnded; }
+
+	bool Desk::AsksChase(double For) const { return In->Asking == Question::Chase && In->Now - In->AskedAt >= For; }
 
 	void Desk::See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale)
 	{

@@ -123,7 +123,8 @@ namespace SeaAdmiral
 		int Count = 1;
 	};
 
-	enum class Question : uint8_t { None, AllBreak, Staff, EndChase };
+	/** Chase: their fleet has broken off, and he says whether to go after it (as on land: PURSUE or END THE BATTLE). */
+	enum class Question : uint8_t { None, AllBreak, Staff, EndChase, Chase };
 	enum class Wanted : uint8_t { None, Strike, Main };
 	enum class Under : uint8_t { Nothing, Button, Ship, Sea, Plot, Plate };
 
@@ -231,6 +232,8 @@ namespace SeaAdmiral
 		// ---- what stands over the sea --------------------------------------------------------------------------------------
 		Question Asking = Question::None;
 		double AskedAt = -99.0;
+		/** When he is asked whether to pursue (Now; below 0: not). */
+		double ChaseAt = -1.0;
 		std::string AskOrder;
 		std::vector<int> AskUnits;
 		View Eye = View::Fleet;

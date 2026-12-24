@@ -155,6 +155,8 @@ namespace SeaLiveEye
 		bool bOpen = false, bOwedCut = false, bFilmed = false;
 		/** Real seconds the battle has been over with the camera left alone (below 0: his hand was on it). */
 		double OverFor = 0.0;
+		/** Real seconds the film has been in the picture. */
+		double FilmFor = 0.0;
 		/** On its way down to a ship from high up: it comes down only when most of the way is behind it, clear of the masts
 		 * between (the tilt and the zoom it comes down to). */
 		double DownTilt = 0.0, DownZoom = 0.0;

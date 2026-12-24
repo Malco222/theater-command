@@ -105,6 +105,7 @@ namespace
 			S.Frame(Dt);
 			Real += Dt;
 			OverFor = S.Live.Over() ? std::max(OverFor, 0.0) + Dt : -1.0;
+			if (S.Live.Desk().AsksChase(3.0)) S.Live.Desk().Press("no"); // (as the game does for a drive)
 			SeaLive::SidesOf(*S.Show, S.Stands, Sides);
 			Hand.Glass = SeaLive::GlassOf(S.Seen.Eye, S.Seen.Look, S.Seen.Lens, S.Wide / S.High);
 			const SeaLive::DriveStep* Step = Drive.Due(Real, S.T, OverFor);
@@ -130,6 +131,7 @@ namespace
 		std::mt19937 Dice;
 		double Real = 0.0, NextAct = 0.0, NextLook = 0.0;
 		bool bOrdered = false;
+		int Chases = 0;
 
 		std::vector<const SeaShow::ShipOut*> Of(bool bMine) const
 		{
@@ -165,6 +167,7 @@ namespace
 		{
 			SeaAdmiral::Desk& D = S.Live.Desk();
 			if (D.Waiting()) { if (Real > 4.0) Key("Space"); return; }
+			if (D.AsksChase(1.0)) { Key(Dice() % 3 ? "P" : "L"); ++Chases; return; }
 			if (Real < NextAct) return;
 			NextAct = Real + 6.0;
 			const std::vector<const SeaShow::ShipOut*> Mine = Of(true);
@@ -317,6 +320,8 @@ namespace
 						S.Camera.Core().Arm(), S.Camera.Core().Tilt() * 57.3, S.Camera.Core().Lift(), Eye.X, Eye.Y, Eye.Z, Off, LastLook.c_str(), His.Real - KeepUntil + 1.5);
 				if (Kick > WorstKick) { WorstKick = Kick; KickAt = S.T; KickIn = LastLook; }
 			}
+			if (const char* Around = std::getenv("SEA_LIVE_AROUND"); Around && std::fabs(His.Real - std::atof(Around)) < 0.25)
+				std::printf("    %.2f %s: eye %.1f %.1f %.1f, %.0f m/s, turning %.1f, arm %.0f want %.0f, lock %d, pace %.0f%s\n", His.Real, LastLook.c_str(), Eye.X, Eye.Y, Eye.Z, Speed.Length(), Turn.Length() * 57.3, S.Camera.Core().Arm(), S.Camera.Core().ArmOf(S.Camera.Core().WantZoom()), S.Camera.Core().Locked(), Pace, bCut ? " CUT" : "");
 			WasEye = Eye; WasSpeed = Speed; WasWay = Way; WasTurn = Turn; WasPace = Pace;
 
 			if (!bCraneSeen && !S.Camera.Craning())

@@ -117,6 +117,7 @@ int main(int Argc, char** Argv)
 			D.Press("film");
 			NextOrder = -1.0;
 		}
+		if (D.AsksChase(0.5)) D.Press("no");
 		if (Speed && D.Pace() > 0.0 && D.Pace() < 8.0 && D.Pace() != Speed) D.Press("speed:" + std::to_string(Speed));
 		S.Frame(Dt);
 		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
