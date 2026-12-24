@@ -931,6 +931,10 @@ private:
 	 * and "-att" or "-def" behind it for one side's alone, for the first word: <what>/<battle s>/
 	 * <seconds>[/<metres from her>[/<up>[/<degrees to the right of the way she points>[/<fov>]]]], a 0 for any of the three
 	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one.
+	 * One on its spot may ride: three numbers more after the fov, <to x>/<to y>/<to up>, and it glides there in a straight
+	 * line over its seconds, its eye on the same point all the way, for what only shows in motion (a tree changing to its
+	 * nearer shape, bark that crawls). "-TheaterLandEyesEvery=<s>" for another time between two stills, 0 for none (a
+	 * still holds the game up for a moment, so a speed test from standing eyes wants none).
 	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
 	struct FPlacedEye
 	{
@@ -939,10 +943,13 @@ private:
 		FString By;
 		double Far = 0.0, Turn = 0.0, Waited = 0.0;
 		bool bFound = false;
+		/** One that rides: where it is when its time is up. */
+		bool bRides = false;
+		double ToX = 0.0, ToY = 0.0, ToUp = 2.0;
 	};
 	TArray<FPlacedEye> PlacedEyes;
 	int32 PlacedEyeNow = -1, PlacedStills = 0;
-	double PlacedStillAt = -1.0, PlacedPace = 1.0;
+	double PlacedStillAt = -1.0, PlacedEvery = 1.0, PlacedPace = 1.0;
 	void PlacedEye();
 	/** The dark reading for the camera director's dark rule (LandEye::World::DarkNow; the art director, cut 4 fix 6 and
 	 * cut 5: a shot over 30% darker than L 25 of 255 is left): the drawn frame copied at 64 x 36 four times a real second

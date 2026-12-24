@@ -9856,10 +9856,14 @@ void ALandBattle::PlacedEye()
 	{
 		return S.EyeWorld.Height ? S.EyeWorld.Height(X, Y) : 0.0;
 	};
-	LandPlay::Vec Stand(E.X, E.Y, GroundAt(E.X, E.Y) + E.Up);
-	// (a house or a hedge of the 3D field's where the eye would stand: straight up till it is clear, 12 m at the most)
+	// (one that rides: as far along its line as its time is gone)
+	const double Gone = E.bRides ? FMath::Clamp((S.Battle - E.At) / E.For, 0.0, 1.0) : 0.0;
+	const double X = E.X + (E.ToX - E.X) * Gone, Y = E.Y + (E.ToY - E.Y) * Gone;
+	LandPlay::Vec Stand(X, Y, GroundAt(X, Y) + E.Up + (E.ToUp - E.Up) * Gone);
+	// (a house or a hedge of the 3D field's where the eye would stand: straight up till it is clear, 12 m at the most; not
+	// on a ride, which would hop over each)
 	double Lift = 0.0;
-	while (S.EyeWorld.Free && Lift < 12.0 && !S.EyeWorld.Free(LandPlay::Vec(Stand.X, Stand.Y, Stand.Z + Lift)))
+	while (!E.bRides && S.EyeWorld.Free && Lift < 12.0 && !S.EyeWorld.Free(LandPlay::Vec(Stand.X, Stand.Y, Stand.Z + Lift)))
 	{
 		Lift += 0.5;
 	}
@@ -9876,6 +9880,10 @@ void ALandBattle::PlacedEye()
 		PlacedStillAt = RealT + 0.5;
 		UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d from %.1f s for %.0f s: at %.0f, %.0f, %.1f m up, looking at %.0f, %.0f"),
 			Now, S.Battle, E.For, E.X, E.Y, E.Up + Lift, E.LookX, E.LookY);
+		if (E.bRides)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: placed eye %02d rides to %.0f, %.0f, %.1f m up"), Now, E.ToX, E.ToY, E.ToUp);
+		}
 	}
 	S.Pose.Eye = Stand;
 	S.Pose.Look = LandPlay::Vec(E.LookX, E.LookY, GroundAt(E.LookX, E.LookY) + E.LookUp);
@@ -9886,9 +9894,9 @@ void ALandBattle::PlacedEye()
 	S.Pose.Subject = -1;
 	S.Pose.Focus = 0.0;
 	S.Pose.bCut = bNew;
-	if (RealT >= PlacedStillAt)
+	if (PlacedEvery > 0.0 && RealT >= PlacedStillAt)
 	{
-		PlacedStillAt = RealT + 1.0;
+		PlacedStillAt = RealT + PlacedEvery;
 		// (into the run's own picture folder, -TheaterLandBattleShots or -TheaterShots, else Saved/LandEyes)
 		FString Folder = ShotFolder;
 		if (Folder.IsEmpty() && !FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Folder))
