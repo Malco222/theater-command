@@ -33,6 +33,10 @@ namespace LandEye
 			return Pose == "fire_prone" || Pose == "hide" || Pose == "observe" || Pose == "crawl" || Pose == "cower" || Pose == "lmg_burst";
 		}
 
+		/** In a dug trench (on trial "trenches"): whatever his pose there he stands on its floor, a metre and more under the
+		 * ground HeightAt answers for, his head and shoulders over it. */
+		bool InTrench(const LandFeed::Change* C) { return C && C->Cover == "trench"; }
+
 		double WeightOf(const std::string& W)
 		{
 			if (W == "rifle") return 0.6;
@@ -1340,6 +1344,8 @@ namespace LandEye
 		// cut's shoulder shots framed a bank's blank face with only his rifle's tip at the bottom)
 		const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
 		const std::string Pose = C ? C->Pose : std::string("idle");
+		// (behind a man at his trench's front wall: over his helmet and the bank before him)
+		if (InTrench(C)) return 0.85;
 		return IsDown(Pose) ? 0.55 : (Pose == "fire_kneel" || Pose == "wait" ? 1.15 : 1.55);
 	}
 
@@ -1478,7 +1484,7 @@ namespace LandEye
 		if (!WhereIs(Own, Battle, At, Facing) || !BodyOf(Own, Battle, OutChest)) return false;
 		const bool bFallen = Tr.Fell >= 0.0 && Tr.Fell <= Battle;
 		const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
-		const bool bDown = bFallen || (C && IsDown(C->Pose));
+		const bool bDown = bFallen || (C && IsDown(C->Pose) && !InTrench(C));
 		OutHead = bDown ? OutChest + Before(Facing, 0.45) : OutChest + Vec(0.0, 0.0, 0.45);
 		return true;
 	}
@@ -1558,7 +1564,7 @@ namespace LandEye
 						const std::string Pose = C ? C->Pose : std::string("idle");
 						// (a man riding in a lorry's bed is the lorry's, a thing the lens keeps off already)
 						if (Pose == "mounted") continue;
-						const double Top = bFallen || IsDown(Pose) ? 0.45 : (Pose == "fire_kneel" || Pose == "wait" ? 1.1 : 1.75);
+						const double Top = InTrench(C) ? 0.7 : bFallen || IsDown(Pose) ? 0.45 : (Pose == "fire_kneel" || Pose == "wait" ? 1.1 : 1.75);
 						if (Eyes[K].Z >= HeightAt(S.X, S.Y) + Top + 0.3) continue;
 						if (bPass && !bFallen && Passes(Tr, Eyes[K], Times[K], Near)) continue;
 						return true;
@@ -1614,7 +1620,7 @@ namespace LandEye
 					const LandFeed::Spot S = LandFeed::SpotAt(Tr, Battle);
 					const LandFeed::Change* C = LandFeed::ChangeAt(Tr, Battle);
 					if (C && C->Pose == "mounted") continue;
-					const Vec Chest(S.X, S.Y, HeightAt(S.X, S.Y) + (C && IsDown(C->Pose) ? 0.35 : 1.0));
+					const Vec Chest(S.X, S.Y, HeightAt(S.X, S.Y) + (C && (IsDown(C->Pose) || InTrench(C)) ? 0.35 : 1.0));
 					if (Flat(Chest, P.Eye) > Within || !InPicture(P, Chest, 0.95)) continue;
 					// (over the ground's own rise as well: from a low lens a fold of the steppe hides a man 30 m off)
 					if ((Here.Open && !Here.Open(P.Eye, Chest)) || !SeenFrom(P.Eye, Chest, Ma.Track)) continue;
@@ -2464,7 +2470,7 @@ namespace LandEye
 					if (Mate >= 0)
 					{
 						const LandFeed::Change* Cm = LandFeed::ChangeAt(Rec->Tracks[static_cast<size_t>(Mate)], Battle);
-						Options.push_back({ Cm && IsDown(Cm->Pose) ? Kind::Low : Kind::Shoulder, Mate, false });
+						Options.push_back({ Cm && IsDown(Cm->Pose) && !InTrench(Cm) ? Kind::Low : Kind::Shoulder, Mate, false });
 					}
 					Options.push_back({ Kind::Watch, Coming, false });
 				}
@@ -2664,7 +2670,7 @@ namespace LandEye
 				Order[1] = Order[0] == Kind::Track ? Kind::Tank : Kind::Track;
 				Order[2] = Kind::Watch;
 			}
-			else if (IsDown(Pose))
+			else if (IsDown(Pose) && !InTrench(C))
 			{
 				Order[0] = Pick2 < 0.55 ? Kind::Low : (Pick2 < 0.8 ? Kind::Shoulder : Kind::Watch);
 				Order[1] = Order[0] == Kind::Low ? Kind::Shoulder : Kind::Low;

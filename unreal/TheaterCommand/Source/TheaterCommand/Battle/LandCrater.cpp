@@ -1479,7 +1479,7 @@ namespace LandCrater
 				{
 					return Z;
 				}
-				return std::max(Height(Px, Py), Drawn(Px, Py));
+				return std::max(LandAt(Px, Py), Drawn(Px, Py));
 			};
 		}
 		if (S.Vary)
@@ -1495,7 +1495,7 @@ namespace LandCrater
 				{
 					return Z;
 				}
-				const double Bed = ThinGround ? ThinGround(Px, Py) : Height(Px, Py);
+				const double Bed = ThinGround ? ThinGround(Px, Py) : LandAt(Px, Py);
 				Rgb8 C;
 				double Ux = 0.0, Uy = 0.0, Uz = 1.0;
 				return SoilAt(Px, Py, Z, C, Ux, Uy, Uz) && Z > Bed ? Z : Bed;
@@ -1656,7 +1656,27 @@ namespace LandCrater
 
 	bool Field::InCut(double X, double Y) const
 	{
+		if (Trench)
+		{
+			double Z = 0.0;
+			bool bIn = false;
+			if (Trench(X, Y, Z, bIn) && bIn)
+			{
+				return true;
+			}
+		}
 		return CutAfter(-1, X, Y);
+	}
+
+	double Field::LandAt(double X, double Y) const
+	{
+		double Z = Height ? Height(X, Y) : 0.0;
+		bool bIn = false;
+		if (Trench)
+		{
+			Trench(X, Y, Z, bIn);
+		}
+		return Z;
 	}
 
 	bool Field::CutAfter(int After, double X, double Y) const
@@ -1689,7 +1709,7 @@ namespace LandCrater
 		{
 			return Z;
 		}
-		return Height ? Height(X, Y) : 0.0;
+		return LandAt(X, Y);
 	}
 
 	bool Field::Bare(double X, double Y) const
@@ -2028,7 +2048,7 @@ namespace LandCrater
 		const auto BedAt = [&](double Px, double Py)
 		{
 			Bed B;
-			const double Flat = Drawn ? std::max(Height(Px, Py), Drawn(Px, Py)) : Height(Px, Py);
+			const double Flat = Drawn ? std::max(LandAt(Px, Py), Drawn(Px, Py)) : LandAt(Px, Py);
 			const bool bCut = InCut(Px, Py);
 			double Z = 0.0, Ux = 0.0, Uy = 0.0, Uz = 1.0;
 			Rgb8 C;
@@ -2238,18 +2258,32 @@ namespace LandCrater
 
 	bool Field::TopAt(double X, double Y, double& OutZ) const
 	{
-		if (Squares.empty() || !(X == X) || !(Y == Y))
-		{
-			return false;
-		}
-		constexpr double Square = 8.0;
-		const auto Found = Squares.find(SquareOf(static_cast<int>(std::floor(X / Square)), static_cast<int>(std::floor(Y / Square))));
-		if (Found == Squares.end())
+		if (!(X == X) || !(Y == Y))
 		{
 			return false;
 		}
 		bool bAny = false;
 		double Best = -1e30;
+		if (Trench && Height)
+		{
+			double Z = Height(X, Y);
+			bool bIn = false;
+			if (Trench(X, Y, Z, bIn))
+			{
+				Best = Z;
+				bAny = true;
+			}
+		}
+		constexpr double Square = 8.0;
+		const auto Found = Squares.find(SquareOf(static_cast<int>(std::floor(X / Square)), static_cast<int>(std::floor(Y / Square))));
+		if (Found == Squares.end())
+		{
+			if (bAny)
+			{
+				OutZ = Best;
+			}
+			return bAny;
+		}
 		const auto Take = [&](const float* P, uint32_t A, uint32_t B, uint32_t C)
 		{
 			double Z = 0.0;
