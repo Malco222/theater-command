@@ -128,6 +128,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarSkyOnce(
 		TEXT("tc.Speed.SkyOnce"), 0,
 		TEXT("(for measuring first) 1 paints each puff of a land battle's clouds once, at the strength two coats of the same paint leave, on half the triangles and half the dots; 0 paints it twice running, both faces of every triangle, as before. The same picture either way. Needs M_CloudTurned made since 24 December 2026; an older one is painted twice."));
+	TAutoConsoleVariable<int32> CVarStraightMesh(
+		TEXT("tc.Speed.StraightMesh"), 0,
+		TEXT("(for measuring first) 1 hands a land battle's ground, trees, hedges, houses and settled shell holes straight to the buffers Unreal draws from; 0 takes them through Unreal's slow editing format first, as before. Read as each mesh is made. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -796,6 +799,11 @@ namespace TheaterSpeed
 	bool BareParts()
 	{
 		return CVarBareParts.GetValueOnGameThread() != 0;
+	}
+
+	bool StraightMesh()
+	{
+		return CVarStraightMesh.GetValueOnGameThread() != 0;
 	}
 
 	bool TornShade()
