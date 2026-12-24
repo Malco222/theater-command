@@ -9415,6 +9415,12 @@ namespace
 							[
 							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
+							// (The Mac's night of 24 December 2026, a month of a Pacific war with a long list: with every row of
+							// the month unfolded the card asked for far more than the screen's height, and the fit box drew all
+							// of it small enough to fit, in print too small to read. It still shrinks to fit before it scrolls,
+							// the art director's brief, but to four fifths at the least: the card asks for no more than the
+							// frame's height and a quarter, and what is longer scrolls in the scroll box its body already stands in.)
+							.MaxDesiredHeight_Lambda([this]() { return IsMonthCard() ? FOptionalSize(FMath::Max(520.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 972.0f) - 20.0f) / 0.8f) : FOptionalSize(); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
