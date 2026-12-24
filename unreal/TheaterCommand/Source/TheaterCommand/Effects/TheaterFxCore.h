@@ -1927,6 +1927,8 @@ namespace TheaterFx
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
 		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
+		double BendAstern(Bit& B, const Source& S, double Across, double Slim, double Drag, Dice& D) const; // (how a piece of the smoke behind a ship under way goes, and the wind over her deck)
+		double TrailAstern(const Source& S, double T, bool bFlames, double After, double Pale, const Rgb& PaleCol); // (a piece of the smoke a fire leaves behind a ship under way, and the seconds to the next)
 		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye);
 		int LayBlast(int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye); // (a piece of a big gun's blast, GunBlast)
 		struct Order
