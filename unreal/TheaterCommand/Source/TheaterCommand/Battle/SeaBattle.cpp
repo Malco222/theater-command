@@ -6134,7 +6134,17 @@ void ASeaBattle::RunTrails()
 			{
 				Spot = World(Seat.X, Seat.Y, FMath::Min(Ship.Beam * 0.4, 8.0));
 			}
-			if (FireTrails.Contains(Id))
+			if (bFilmedFires)
+			{
+				// (the filmed fire: a deck fire like any other hit's, which burns on, and never a burning aircraft's streamer)
+				if (!FireTrails.Contains(Id))
+				{
+					Kit->Burn(Spot, static_cast<float>(FMath::Clamp(Ship.Beam * 0.35, 4.0, 14.0)), 3600.0f, Id, true);
+					FireTrails.Add(Id);
+				}
+				Kit->BurnMove(Id, Spot, Velocity);
+			}
+			else if (FireTrails.Contains(Id))
 			{
 				Kit->TrailMove(Now, Id, Spot, Velocity);
 			}
@@ -6200,7 +6210,14 @@ void ASeaBattle::RunTrails()
 	{
 		if (!Fires.Contains(*It))
 		{
-			Kit->TrailStop(*It);
+			if (bFilmedFires)
+			{
+				Kit->BurnOut(*It, 4.0f);
+			}
+			else
+			{
+				Kit->TrailStop(*It);
+			}
 			It.RemoveCurrent();
 		}
 	}
