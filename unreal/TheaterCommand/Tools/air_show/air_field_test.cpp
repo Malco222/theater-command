@@ -295,6 +295,15 @@ int main(int Argc, char** Argv)
 		Check(Count(Camera, "S.bHomeField = S.bClimbShot && FLandLive::RuleNow(TEXT(\"flyHomeField\"));") == 1, "the row read with the camera's, under flyClimbShot");
 		Check(Count(Battle, "HomeStep();") == 1 && Count(Battle, "HomeDrawn(WithClimb);") == 1 && Count(Battle, "HomeSun();") == 1, "the scene's three places for the field, once each");
 		Check(Battle.find("\tAimEye(Real);") < Battle.find("HomeStep();") && Battle.find("HomeStep();") < Battle.find("\tDraw(Real);"), "the field stepped after the eye is aimed and before the aircraft are drawn");
+		// (what a bomb strikes, AIR-SCENE.md item 140: the painter's answers 0 to 6 as the effects kit's grounds, and the scene
+		// asking it for every bomb on land)
+		const char* Grounds[] = { "water", "earth", "woods", "water", "town", "town", "town" };
+		int Struck = 0;
+		for (int What = 0; What < 7; ++What) Struck += std::string(AirLand::BurstsOn(What)) == Grounds[What] ? 1 : 0;
+		Check(Struck == 7 && std::string(AirLand::BurstsOn(-1)) == "earth", "a bomb's burst by the ground it strikes: sea and river water, fields earth, woods, and a town's streets");
+		Check(Count(Battle, "const FString Struck = E.What == \"water\" ? FString(TEXT(\"water\")) : BombGround(E.At.X, E.At.Y);") == 1
+			&& Count(Battle, "return UTF8_TO_TCHAR(AirLand::BurstsOn(LandMade->Painter->What(X, Y)));") == 1 && Count(Battle, "if (Struck != TEXT(\"water\"))") == 1,
+			"every bomb on land asks the painted country what it strikes, and leaves no crater in a river");
 		Check(Count(HomeCode, "if (!S.bHomeField || ") == 1 && Count(HomeCode, "!State->bHomeField || ") == 1, "off, nothing is painted and no gap opened");
 	}
 	Check(Scrambles >= 3 && Nations >= 9, "at least three recordings with a scramble, and seven nations (" + std::to_string(Scrambles) + ", " + std::to_string(Nations) + ")");

@@ -163,7 +163,9 @@ public:
 	 * her speed: it drifts with the kit's wind and climbs. */
 	void TrailStart(double Now, int32 Id, const FVector& At, const FVector& Velocity, const FString& Kind, float SpanMetres = 0.0f, int32 Look = -1);
 	void TrailMove(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power = -1.0f);
-	void TrailStop(int32 Id);
+	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
+	 * what is in the air here does not fray at its end (game.trail_fray). */
+	void TrailStop(int32 Id, bool bGoesOn = false);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at

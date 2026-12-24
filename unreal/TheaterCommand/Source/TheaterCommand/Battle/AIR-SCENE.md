@@ -4065,3 +4065,43 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_hull_test K10, air_wreck_test. Run against a stand-in for the engine over all 29 types: the number lies where the
    type's did, to the last point, and is there on the first frame near. Not built by Unreal yet, not on the Mac.
    Look for: two or three Spitfires, Mustangs or Lancasters side by side, each with a different number, also right after a cut.
+139. **The target lies in the sun** (release 2, 24 December 2026; inside the row "flyBombBreak": no new row, no asset). The Mac's
+   night of 24 December: Bremen under the clouds near black at half past twelve. The break in the deck lets the eye see the
+   city, but the light that comes through it falls down-sun, 6 km off under Bremen's 13 degree sun, so the city itself lay in
+   the deck's shade with a sixth of the sun. `AirSky::OpenTarget` lets all of it through to the target out to 4.5 km from the
+   aim, faded into the deck's shade over 3.5 km more, as `HomeSun` does for the take-off's field; it is laid with the deck's
+   shade (`LayDeckShade`) and again when the field's own gap is opened. Only a land target with a break has it: ships under
+   a deck (`bShips`) are as they were.
+   The log: "the target under its break in the clouds gets 1.00 of the sun".
+   Tests: air_bomb_eye_test, on Bremen's and the Lancasters' raids, at a sun 13, 30 and 60 degrees up: over 0.98 of the sun
+   on every burst in the picture and within 4 km of the aim, the deck's own shade from 9 km out, nothing darker anywhere.
+   Look for: the city's streets, river and fields to be told apart in the bomb run and after the bombs have struck.
+140. **Bombs no longer stand on the city in square bars** (release 2, 24 December 2026; `far.bombs` in
+   `Content/Effects/battle-fx.json`, `FarPart` in the effects kit, one call in the air battle: no row, no asset). A bomber's
+   nine to twelve bombs strike some 13 m apart, and each laid the same cloud 60 m across, so a stick was one even bar with
+   straight sides and square ends, and white. Now no two clouds are alike (`loose` on a part: its width, its place, its tint,
+   its climb), and one to three smaller ones roll out of each in its first two seconds. `ground_light.town` 0.45: brick dust
+   and soot, not flour. Only a part that stands for one bomb; a part drawn out along a row (the land battles') is as it was.
+   What a bomb strikes: the flight core knows only the open sea, so a bomb in the Weser threw up earth and left a crater in
+   the water. `AAirBattle::BombGround` asks the painted country (`Painter::What`, about a microsecond) and gives the kit
+   "town", "woods", "water" or "earth" (`AirLand::BurstsOn`); a stage's ground is earth as before.
+   To leave the look out: take the `loose` and `ground_light` keys out; every bomb then lays the pieces it laid.
+   Tests: `Tools/fx_air_ends` (the bombs), air_field_test (the grounds).
+   Look for: a ragged gray cloud over the city that grows and drifts, white columns where a stick crosses the river.
+141. **A smoke trail's end** (release 2, 24 December 2026; the effects kit, and `game.trail_fray` in battle-fx.json: no row, no
+   asset). The Mac's black slab behind a bomber, its square cut and the ruled edges at Oahu and behind the Lancaster were four
+   faults of `TheaterFxCore`:
+   - when a crew puts a fire out, or smoke catches fire, the trail goes on as another kind and the kit forgot which of its
+     long lengths hung behind it: every old short piece came back to stand in for its length, so the whole trail turned twice
+     as dark, in square steps. Each run of a trail now keeps the count of its own (`RunGone`, `NewRun`, `Bit::Run`);
+   - the first piece of the new kind started where the aircraft was, a gap of up to 190 m behind her from far off. It now
+     reaches back to the last piece of the old, and shows, pales and comes up by both ends' own clocks;
+   - a trail's last length ended square. It now thins toward its last piece and is slowly eaten back (`trail_fray`: over 1 s of
+     flight, 1.5 s after the end; over 4 s of it, 6 s after): fire put out, aircraft gone, or a place given up to another trail.
+     Smoke handed from one kit to the other as she falls through the cloud's base does not fray (`TrailStop(Id, true)`);
+   - where a strip's side bows out more than its neighbour, its two fans were laid back over themselves, a dark ruled line
+     along the trail. A point drawn in past the line from the strip's middle to its next corner is now held on that line.
+   To leave the fray out: take `trail_fray` out. The other three have no key: they are faults.
+   Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
+   along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
+   Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.

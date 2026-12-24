@@ -121,12 +121,12 @@ namespace
 
 	int SourceChecks(const std::string& Source)
 	{
-		std::string Rules, Battle, Screen, State;
+		std::string Rules, Battle, Screen, State, HomeCode;
 		const bool bRead = ReadText(Source + "/Battle/LandLive.cpp", Rules) && ReadText(Source + "/Battle/AirBattle.cpp", Battle)
-			&& ReadText(Source + "/Battle/AirBattleScreen.cpp", Screen) && ReadText(Source + "/Battle/AirBattleState.h", State);
+			&& ReadText(Source + "/Battle/AirBattleScreen.cpp", Screen) && ReadText(Source + "/Battle/AirBattleState.h", State) && ReadText(Source + "/Battle/AirBattleHome.cpp", HomeCode);
 		std::printf("the bomb run watched, the break and the countdown on the Unreal side, from its source (%s)\n", Source.c_str());
 		int Failed = 0;
-		Check(bRead, "LandLive.cpp, AirBattle.cpp, AirBattleScreen.cpp and AirBattleState.h read", Source + "/Battle", Failed);
+		Check(bRead, "LandLive.cpp, AirBattle.cpp, AirBattleScreen.cpp, AirBattleState.h and AirBattleHome.cpp read", Source + "/Battle", Failed);
 		if (!bRead) return 1;
 		const char* Rows[3][4] = {
 			{ "flyBombEye", "The camera watches the bomb run", "TheaterAirNoBombEye", "TheaterAirBombEye" },
@@ -161,6 +161,9 @@ namespace
 		const size_t Ridden = Count(Battle, "|| (bBombEyeOn && S.BombEye.Now().Plane == P.Key)");
 		const size_t Given = CountWithin(Battle, "bool AAirBattle::BombEyeAim(", "S.BombEye.GiveUp();");
 		const size_t Line = Count(Screen, "if (!W.RunLine.empty())");
+		// (the sun on the target: laid with the deck's shade, and again when the take-off's field opens its own gap)
+		const size_t Sun = CountWithin(Battle, "void AAirBattle::LayDeckShade()", "AirSky::OpenTarget(Shade, State->Sky, Toward)"), SunKept = CountWithin(HomeCode, "void AAirBattle::HomeSun()", "AirSky::OpenTarget(Shade, State->Sky, Toward);");
+		Check(Sun == 1 && SunKept == 1, "the target's sun opened with the deck's shade and kept when the take-off's field opens its own", std::to_string(Sun) + std::to_string(SunKept), Failed);
 		const size_t Held = Count(State, "AirDesk::BombEye BombEye;");
 		Check(Tick == 1 && TickOrder == 1 && Aim == 1 && Ridden == 1 && Given == 1 && Line == 1 && Held == 1,
 			"the scene's hooks: the watch before the frame's effects, the eye before the strategy camera, his camera giving it up, the bomber it goes with ridden, the screen's line",
@@ -290,6 +293,7 @@ int main(int Argc, char** Argv)
 	double DoorsFrom = -1.0, WatchFirstBomb = -1.0, RealWatched = 0.0, RealRun = 0.0, RealFall = 0.0;
 	int FirstAway = -1, RiddenAtFirst = -1;
 	Frac LeadMiddle, LeadNear, EyeUnder, StickIn, FallBombsIn, BurstsIn, BurstsSeen, BurstsSeenPlain, Again, AllBurstsIn;
+	std::vector<Vec> BurstsAt; // (the box's bursts that came down in the picture)
 	std::vector<Vec> BoxBombsWere;
 	bool bDoorsOpenSeen = false, bDoorsShutSeen = false, bHadBay = false, bCutBack = false;
 	double OldAway = -1.0, OldUnder = 0.0;
@@ -442,6 +446,7 @@ int main(int Argc, char** Argv)
 				const Vec Cross = Shot.Eye + (E.At - Shot.Eye) * K;
 				return Sky.DeckAt(Cross.X, Cross.Y) <= 0.0;
 			};
+			if (bIn) BurstsAt.push_back(E.At);
 			BurstsSeen.Add(Seen(Broken));
 			BurstsSeenPlain.Add(Seen(Plain));
 		}
@@ -484,6 +489,38 @@ int main(int Argc, char** Argv)
 		const bool bDeck = Plain.Sky.bDeck && Plain.DeckTop > 0.0;
 		std::printf("  the box's bursts seen through the sky: with the break %s, without %s\n", BurstsSeen.Line().c_str(), BurstsSeenPlain.Line().c_str());
 		Check(!bDeck || !bBreaks || BurstsSeen.Of() >= 0.8, "with the break, the bursts in the picture are seen through the deck", BurstsSeen.Line(), Failed);
+		// (and the ground they strike in the sun, a low winter one or a high one: the light through the break itself falls
+		// kilometres down-sun of it; the deck's own shade far off, and all of it where no break is kept)
+		for (const Vec& Sun : { Vec(-0.2, -0.95, 0.2309), Vec(0.6, -0.61, 0.5), Vec(0.3, -0.4, 0.866) })
+		{
+			const AirSky::DeckShade Deck = AirSky::ShadeOf(Broken);
+			AirSky::DeckShade Lit = Deck, Same = AirSky::ShadeOf(Plain);
+			const std::vector<uint8_t> PlainWas = Same.Light;
+			const bool bOpened = AirSky::OpenTarget(Lit, Broken, Sun), bPlain = AirSky::OpenTarget(Same, Plain, Sun);
+			Check(!bPlain && Same.Light == PlainWas, "no gap in the shade where the sky keeps no break", "", Failed);
+			if (!bDeck || !bBreaks)
+			{
+				Check(!bOpened && Lit.Light == Deck.Light, "none on this raid", "", Failed);
+				break;
+			}
+			double Least = 1.0, LeastWas = 1.0, Round = 1.0;
+			for (const Vec& P : BurstsAt) { Least = std::min(Least, Lit.At(P, Sun)); LeastWas = std::min(LeastWas, Deck.At(P, Sun)); }
+			int Moved = 0, Darker = 0;
+			for (int K = 0; K < 360; ++K)
+			{
+				const double A = K * 3.14159265358979 / 180.0, Cx = std::cos(A), Cy = std::sin(A);
+				for (const double R : { 1000.0, 2500.0, 4000.0 }) Round = std::min(Round, Lit.At(Vec(Broken.TargetX + R * Cx, Broken.TargetY + R * Cy, 2.0), Sun));
+				for (const double R : { 9000.0, 14000.0, 20000.0 })
+				{
+					const Vec P(Broken.TargetX + R * Cx, Broken.TargetY + R * Cy, 2.0);
+					Moved += std::fabs(Lit.At(P, Sun) - Deck.At(P, Sun)) > 0.01 ? 1 : 0;
+				}
+			}
+			for (size_t K = 0; K < Lit.Light.size(); ++K) Darker += Lit.Light[K] < Deck.Light[K] ? 1 : 0;
+			char Said[160];
+			std::snprintf(Said, sizeof(Said), "the sun %.0f degrees up: %.2f of it at the least on %zu bursts (%.2f through the deck alone), %.2f within 4 km", std::asin(Sun.Z) * 57.29578, Least, BurstsAt.size(), LeastWas, Round);
+			Check(bOpened && !BurstsAt.empty() && Least > 0.98 && Round > 0.98 && Moved == 0 && Darker == 0, "the target under its break in the sun, the deck's own shade from 9 km out", Said, Failed);
+		}
 		Check(Eye.EndAt >= 0.0 && bCutBack && Again.Of() >= 1.0, "the watch ends, back to the strategy camera, and is never taken again", "ended at " + std::to_string(Eye.EndAt) + ", " + Again.Line() + " frames after it none", Failed);
 		(void)S2B;
 	}
