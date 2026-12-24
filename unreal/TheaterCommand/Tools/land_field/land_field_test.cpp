@@ -311,6 +311,13 @@ namespace
 		for (const Base B : Kinds)
 		{
 			const BaseMesh& M = G.BaseOf(B);
+			if (G.SnowLying() > 0.0 && (B == Base::Tuft || B == Base::TallGrass))
+			{
+				// (with snow lying a tuft is a bunch of dead blades by itself: slabs crossed on the white like straw)
+				Bad += !M.bGrass && M.Cards.Empty() && M.Near.Tris() > 60 && M.Near.Tris() < 400 && M.Height > 0.3f && M.Height < 1.1f ? 0 : 1;
+				Said += (Said.empty() ? "" : ", ") + M.Name + Fmt(" %.0f with no slabs", static_cast<double>(M.Near.Tris()));
+				continue;
+			}
 			bool bOk = M.bGrass && !M.Near.Empty() && !M.Cards.Empty() && M.Far.Empty() && M.Sprigs.Empty() && M.Cards.Uvs.size() == 2 * M.Cards.Points();
 			for (const float U : M.Cards.Uvs) bOk = bOk && U >= 0.0f && U <= 1.0f;
 			double Foot = 1e9, Top = -1e9;
@@ -1772,10 +1779,7 @@ int main(int Argc, char** Argv)
 		for (int B = 0; bSame && B < static_cast<int>(LandField::Base::Count); ++B)
 		{
 			const LandField::Base K = static_cast<LandField::Base>(B);
-			// (a tuft in the snow leaves off the little drift at its foot, its mesh's last points: LandSnow's Tail)
-			const std::vector<float>&Now = G.BaseOf(K).Near.Positions, &Was = Clean.BaseOf(K).Near.Positions;
-			const bool bDriftLess = K >= LandField::Base::Tuft && Now.size() + 15 == Was.size() && std::equal(Now.begin(), Now.end(), Was.begin());
-			bSame = (Now == Was || bDriftLess) && G.Instances(K).size() == Clean.Instances(K).size();
+			bSame = G.BaseOf(K).Near.Positions == Clean.BaseOf(K).Near.Positions && G.Instances(K).size() == Clean.Instances(K).size();
 		}
 		const auto Luma = [](const double (&C)[3]) { return 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2]; };
 		const double Darker = bSame && Points > 0.0 ? Luma(Sum[1]) / std::max(1.0, Luma(Sum[0])) : 0.0;

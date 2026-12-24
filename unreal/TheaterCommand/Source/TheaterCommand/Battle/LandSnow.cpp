@@ -383,7 +383,7 @@ namespace LandScape
 			if (S.Kind == KWater) return false;
 			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && P.Kind == B::Clut0))
 			{
-				// the dead grass bent the wind's way (to the east-south-east), its snow tail in its lee: every tuft turned
+				// the dead grass bent the wind's way (to the east-south-east): every tuft turned
 				// the same way, give or take; its tint the dead grass's grey-buff, not July's straw
 				const uint64_t Ht = Hash(Seed ^ 0x57A1, static_cast<uint64_t>(std::llround(P.X * 5.0)), static_cast<uint64_t>(std::llround(P.Y * 5.0)));
 				const double UThin = Unit(Ht), UTurn = Unit(Hash(Ht, 1)), UShade = Unit(Hash(Ht, 2));
@@ -427,7 +427,9 @@ namespace LandScape
 			if (Out < 0.035 || Out < 0.12 * High) return false;
 			// What stands out of it: its foot hidden (drawn only from the snow up), dry and pale, frosted.
 			const double Show = Out / std::max(1e-3, High);
-			P.ScaleZ = static_cast<float>(P.ScaleZ * std::max(0.2, Show));
+			// (dead grass and stalks sunk to that depth, not pressed flat: pressed, a tuft was a star of broad spikes)
+			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && (P.Kind == B::Clut0 || P.Kind == B::Clut2))) P.Z = static_cast<float>(P.Z - D);
+			else P.ScaleZ = static_cast<float>(P.ScaleZ * std::max(0.2, Show));
 			if (P.Kind == B::Sward || P.Kind == B::Rosette)
 			{
 				// (the short grass and the docks only through a dusting, few)
@@ -451,32 +453,6 @@ namespace LandScape
 				const double T = Share * Smooth(Lo, Lo + 0.35, Z);
 				M.Colours[K] = Byte(Mixed(OfByte(M.Colours[K]), White, T));
 			}
-		}
-
-		/** A tuft's snow tail: a low ridge of drifted snow from its foot some half a metre downwind (its mesh's +X, the way the
-		 * wind bends it), its two flanks catching and losing the light. None on worn ground ("gritty"): there it is no drift
-		 * among drifts but a wedge with straight edges at every tuft, white or as grey as the snow round it (the MacBook Air
-		 * at Orel, 24 December 2026: "small paper cones standing on their tips"). */
-		void Tail(LandField::Mesh& M) const
-		{
-			if (bGritty || M.Normals.size() < M.Positions.size() || M.Positions.size() != 3 * M.Points()) return;
-			const uint32_t First = static_cast<uint32_t>(M.Points());
-			const float Pts[5][3] = { { -0.03f, -0.08f, 0.0f }, { -0.03f, 0.08f, 0.0f }, { 0.06f, 0.0f, 0.045f }, { 0.48f, 0.0f, 0.0f }, { 0.06f, 0.0f, 0.045f } };
-			const float Nrm[5][3] = { { -0.15f, -0.35f, 0.92f }, { -0.15f, 0.35f, 0.92f }, { 0.0f, -0.3f, 0.95f }, { 0.1f, 0.0f, 0.99f }, { 0.0f, 0.3f, 0.95f } };
-			for (int K = 0; K < 5; ++K)
-			{
-				for (int C = 0; C < 3; ++C)
-				{
-					M.Positions.push_back(Pts[K][C]);
-					M.Normals.push_back(Nrm[K][C]);
-				}
-				M.Colours.push_back(Byte(Fresh));
-			}
-			// (the south flank, the north flank, the front; both windings, the painter culling either)
-			const uint32_t Tri[3][3] = { { 0, 3, 2 }, { 1, 4, 3 }, { 0, 2, 1 } };
-			for (const auto& T : Tri)
-				for (int Way = 0; Way < 2; ++Way)
-					for (int C = 0; C < 3; ++C) M.Triangles.push_back(First + T[Way == 0 ? C : 2 - C]);
 		}
 
 		/** The snow lying on a spruce's boughs as soft pads, not flat wedges: its points' normals turned up and out from the
@@ -778,7 +754,6 @@ namespace LandScape
 						Me->Positions[P] = static_cast<float>(Me->Positions[P] + (B == K::Tuft ? 0.6 : 0.25) * Z * Z);
 					}
 				for (LandField::Rgb8& C : M.Far.Colours) C = Byte(Mixed(OfByte(C), Dead, 0.85));
-				if (B == K::Tuft) Tail(M.Near);
 				return;
 			}
 			case K::Fern:
@@ -795,8 +770,7 @@ namespace LandScape
 			}
 			// (on trial, "wintergrass": the farmland's dry stalks, last summer's dock and thistle and seeding grass, weathered
 			// to a grey-brown by the winter, not the gold they stood in at the harvest; each point's value kept, a shade under
-			// (grey reads lighter than gold of one value), so they read against the snow as before. Their tips bent downwind,
-			// a snow tail in their lee.)
+			// (grey reads lighter than gold of one value), so they read against the snow as before. Their tips bent downwind.)
 			if (bGrassTrial && B == K::Clut2 && Under == Look::Farmland)
 			{
 				const Tone Weathered = Rgb(146, 136, 120);
@@ -808,11 +782,8 @@ namespace LandScape
 						const double Z = Me->Positions[P + 2];
 						Me->Positions[P] = static_cast<float>(Me->Positions[P] + 0.2 * Z * Z);
 					}
-				Tail(M.Near);
 				return;
 			}
-			// (the farmland's grass tuft, built dead and bent by its region: its snow tail)
-			if (B == K::Clut0 && Under == Look::Farmland) Tail(M.Near);
 			if (B >= K::Tuft) return; // (the other clutter as built; a region's own clutter is its to dress)
 			// A kit model or a prop: a deciduous tree bare; an evergreen's boughs and everything's roof under snow (a model
 			// already laden left as it is).
