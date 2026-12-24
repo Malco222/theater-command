@@ -9,8 +9,12 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { addCorps, atWar, capture, createGame, declareWar, removeCorps } from '../src/campaign/game';
+import { cutOffPlaces, cutOffRows, storesMonths } from '../src/campaign/forgotten';
+import { addCorps, atWar, capture, computeSupply, createGame, declareWar, endPhase, removeCorps, startPhase } from '../src/campaign/game';
 import { setFog } from '../src/campaign/intel';
+import { corpsMood } from '../src/campaign/morale';
+import { closedTo } from '../src/campaign/navy';
+import { quietRowClass, quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { goalThreats } from '../src/campaign/troubleabroad';
@@ -22,6 +26,7 @@ interface Todo { k: string; t: string; tip: string; tone?: number; sort?: string
 const TC = (globalThis as Record<string, unknown>).TC as { load(text: string): unknown; view(): { todo: Todo[] } };
 /** The chief of staff's list as the 3D game is handed it, for the war as it stands. */
 const list = (g: Game): Todo[] => { TC.load(saveGame(g)); return TC.view().todo; };
+const CUT = / CUT OFF | ARE CUT OFF /, UNFED = / OUT UNFED/;
 
 /** The whole world in January 1942, Japan at war with the western powers, in one power's hands and with its month open. */
 function war(human: string): Game {
@@ -43,6 +48,96 @@ function hold(g: Game, place: string, nat: string, corps: number): Corps[] {
   r.since = 20;
   return Array.from({ length: corps }, (_, i) => addCorps(g, nat, `${place} No. ${i + 1}`, 'inf', 1, place, {}));
 }
+/** The seas round a place closed to `to`: the fleets of `by` on patrol in them, and `to`'s own ships in harbour. */
+function close(g: Game, places: string[], by: string[], to: string): void {
+  const seas = [...new Set(places.flatMap((p) => g.byName[p].seas))];
+  let k = 0;
+  for (const f of g.fleets) {
+    if (by.includes(f.nat)) { f.zone = seas[k++ % seas.length]; f.stance = 'patrol'; } else if (f.nat === to || by.some((x) => atWar(g, x, f.nat))) f.stance = 'port';
+  }
+  computeSupply(g);
+}
+function month(g: Game, nat: string): void {
+  g.turn++;
+  startPhase(g, nat); endPhase(g, nat);
+  for (const f of g.fleets) if (f.nat === nat) f.stance = 'port';
+}
+
+describe('corps cut off where only a ship can reach them', () => {
+  it('Wake: nothing while stores are long, amber the month before, red when they run out, and one plain line once they have withered', () => {
+    const g = war('USA'), wake = g.byName['Wake'], cs = hold(g, 'Wake', 'USA', 3);
+    close(g, ['Wake'], ['JAP'], 'USA');
+    expect(closedTo(g, wake.seas[0], 'USA')).toBe(true);
+    for (const c of cs) expect([c.supplied, storesMonths(g, c)]).toEqual([false, 3]);
+    const mine = (): Todo[] => list(g).filter((r) => r.k === `siege:${wake.id}`);
+    expect(mine(), 'three months of stores').toEqual([]);
+
+    month(g, 'USA');
+    let [x] = mine();
+    expect(x).toMatchObject({ t: '3 CORPS CUT OFF ON WAKE', tone: 1 });
+    for (const c of cs) { expect(x.tip).toContain(c.name); expect(corpsMood(g, c).restLine).toContain('its stores last 2 months more'); }
+    expect(x.tip).toContain('on Wake are cut off from supply. Their stores run out next month, and then they wither to a quarter of their strength: they hold on but cannot attack.');
+    // What ends it: the sea to open, or the lift, or that there is none.
+    expect(x.tip).toMatch(/The enemy's ships and aircraft hold .+ against your supply ships: a fleet of yours there, strong enough to drive them off, brings the stores in\./);
+    expect(x.tip).toMatch(/(take .+ off to .+ this month: BY SEA on the army's tray\.|No ship of yours can take them off this month\.) A press takes them in hand\.$/);
+    expect(quietRowClass(x).id).toBe('cut-off');
+
+    month(g, 'USA');
+    [x] = mine();
+    expect(x).toMatchObject({ t: '3 CORPS CUT OFF ON WAKE', tone: 2 });
+    expect(x.tip).toContain('Their stores run out this month, and then they wither');
+    for (const c of cs) expect(corpsMood(g, c).restLine).toContain('its stores run out this month');
+
+    month(g, 'USA');
+    [x] = mine();
+    expect(x.t).toBe('3 CORPS HOLD OUT UNFED ON WAKE');
+    expect(x.tone ?? 0).toBe(0);
+    expect(x.tip).toContain('They have withered as far as they will, cannot attack and get no drafts until stores reach them by sea.');
+    // (The row for corps that will lay down their arms never spoke for them, and does not now.)
+    expect(list(g).some((r) => /NO SUPPLIES/.test(r.t))).toBe(false);
+
+    // The enemy gone from the sea, his ships bring the stores and the row goes.
+    for (const f of g.fleets) if (f.nat === 'JAP') f.stance = 'port';
+    month(g, 'USA');
+    expect(cs.every((c) => c.supplied)).toBe(true);
+    expect(mine()).toEqual([]);
+  }, LONG);
+
+  it('a row a place for three, the first to starve at the head, and one row that counts the others', () => {
+    const g = war('JAP'), places = ['Kwajalein', 'Wake', 'Truk', 'Palau', 'Saipan'].filter((p) => g.byName[p]);
+    expect(places).toHaveLength(5);
+    const cs = places.flatMap((p, i) => hold(g, p, 'JAP', i + 1));
+    close(g, places, ['USA', 'UK', 'NED', 'AUS'], 'JAP');
+    const out = cutOffPlaces(g, 'JAP', new Set());
+    // (Whoever else of Japan's the closed seas starve is counted too: the rows are read against the reading itself.)
+    for (const p of places) expect(out.find((x) => x.region === g.byName[p].id)?.corps.length).toBe(places.indexOf(p) + 1);
+    for (const c of cs) g.flags[`wither:${c.id}`] = c.reg === g.byName['Truk'].id ? 1 : 2;
+    const live = cutOffPlaces(g, 'JAP', new Set()).filter((x) => x.left > 0 && x.left <= 2), rows = list(g).filter((r) => CUT.test(r.t));
+    expect(live.length).toBeGreaterThanOrEqual(5);
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toMatchObject({ t: '3 CORPS CUT OFF ON TRUK', tone: 2, k: `siege:${g.byName['Truk'].id}` });
+    expect(rows.slice(1).map((r) => r.tone)).toEqual([1, 1, 1]);
+    const rest = live.slice(3), n = rest.reduce((a, x) => a + x.corps.length, 0);
+    expect(rest.length).toBeGreaterThan(1);
+    expect(rows[3].t).toBe(`${n} MORE CUT OFF AT ${rest.length} PLACES`);
+    // (One place more is named, not counted.)
+    const truk = live[0], fourth = cutOffRows(g, 'JAP', [...live.filter((x) => x !== truk).slice(0, 3), truk]);
+    expect(fourth).toHaveLength(4);
+    expect(fourth[3].t).toBe('3 MORE CUT OFF ON TRUK');
+    expect(rows.every((r) => r.t.length <= 34)).toBe(true);
+  }, LONG);
+
+  it('the quiet run stops when it comes and again when the stores give out, and withered men never stop it', () => {
+    const names = (w: string): boolean => w === 'wake', soon = { k: 'siege:9', t: '3 CORPS CUT OFF ON WAKE', tip: '' }, last = { ...soon, sort: 'last' };
+    expect(quietRowSigns([soon], [], names)).toEqual([{ key: 'supplies', why: '3 corps cut off on Wake.' }]);
+    expect(quietRowSigns([soon], [quietRowMark(soon)], names)).toEqual([]);
+    expect(quietRowSigns([last], [quietRowMark(soon)], names)).toEqual([{ key: 'supplies', why: '3 corps cut off on Wake: their stores run out this month.' }]);
+    expect(quietRowSigns([last], [quietRowMark(last)], names)).toEqual([]);
+    expect(quietRowSigns([{ k: 'siege:9', t: '3 CORPS HOLD OUT UNFED ON WAKE', tip: '' }], [], names)).toEqual([]);
+    expect(UNFED.test('3 CORPS HOLD OUT UNFED ON WAKE')).toBe(true);
+  });
+});
+
 describe('a town his campaign asks for, threatened from the sea', () => {
   const saipan = (g: Game): Todo | undefined => list(g).find((r) => /^SAIPAN IS THREATENED$/.test(r.t));
   it('by a fleet seen off it that outnumbers his own there; and not by a few ships, nor where his own stand', () => {

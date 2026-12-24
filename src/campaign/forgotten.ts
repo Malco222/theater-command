@@ -1,17 +1,25 @@
-// Forces forgotten overseas (release 2; the Pacific playtest of 24 December 2026, finds J34 and J64).
+// Forces forgotten overseas (release 2; the Pacific playtest of 24 December 2026, finds J34, J64 and A37).
 //
 // Japan's main battle fleet lay in harbour at Aomori for thirty months because of one order given by hand in 1941, and
-// no row of the chief of staff's list said that it waited. A reading for that list:
-//   fleetRow      his fleets that he keeps under his own orders, in harbour with no order for two months or more.
-// It is the war as it stands and only what his own side can see (fleetKnown for the enemy's ships). Nothing is written,
+// no row of the chief of staff's list said that it waited; and three American corps on Wake ran out of stores with no
+// word. Two readings for that list:
+//   fleetRow      his fleets that he keeps under his own orders, in harbour with no order for two months or more;
+//   cutOffRows    his corps cut off from supply on ground only a ship can reach, a row a place, with what ends it.
+// Each is the war as it stands and only what his own side can see (fleetKnown for the enemy's ships). Nothing is written,
 // no dice are thrown, no order is given for him, and no computer country reads it: only the bridge imports this file.
 import { turnToDate } from '../core/ticket';
 import { fleetKnown } from './carriers';
-import { atWar, placeName } from './game';
-import { NAVY, atSea, fleetReach, numberWord, shipCount, surfaceShips } from './navy';
-import { seaWhere } from './sea-words';
-import type { Fleet, Game } from './types';
+import { storesLeft } from './fortrows';
+import { allied, atWar, enemyAshore, fortRow, monthsUnfed, placeName, theWords } from './game';
+import { NAVY, atSea, canPass, closedTo, fleetReach, numberWord, openSeas, seaReading, shipCount, surfaceShips } from './navy';
+import { PRIZES, prizeOut } from './prizes';
+import { seaWhat, seaWhere } from './sea-words';
+import { fieldCtrl, pocketNat } from './siege';
+import { inOrAt, townName } from './towns';
+import { shipsOff } from './troubleabroad';
+import type { Corps, Fleet, Game, Region } from './types';
 import { voyageOn } from './voyage';
+import { floorWords, witherAt, witherStores } from './wither';
 
 /** A row of the chief's list as this file makes it, for the bridge's own (TodoRow): `sort` tells the quiet run which of two rows of one title it is. */
 export interface ForgottenRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; sort?: string }
@@ -20,6 +28,9 @@ export interface ForgottenRow { k: string; t: string; tip: string; tone?: number
 const FITS = 34;
 const fit = (...titles: string[]): string => titles.find((t) => t.length <= FITS) ?? titles[titles.length - 1];
 const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const upFirst = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+/** Where a place is, in running text: "on Wake" for one with no land beside it, else as every line says it. */
+const where = (r: Region): string => (r.nb.length ? inOrAt(r) : `on ${placeName(r.name)}`);
 const monthsOf = (n: number): string => (n === 1 ? 'one month' : `${numberWord(n)} months`);
 
 // ---- A fleet that waits for him ---------------------------------------------------------------------------------
@@ -90,4 +101,162 @@ export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: num
     tip: `Under your own orders and with none to carry out, ${one ? 'this fleet lies' : 'these fleets lie'} in harbour: ${listed(rest ? [...told, `${numberWord(rest)} more`] : told)}.${why ? ` ${why}` : ''}`
       + `${staff ? ` Your admirals leave ${one ? 'it' : 'them'} to you.` : ''} Give ${one ? 'it an order' : 'each an order'}${staff ? `, or press HAND BACK TO YOUR ADMIRALS on its page and they sail it again from next month` : ''}. A press opens ${one ? 'its page' : `the page of the ${x.fleet.name}`}.`,
   };
+}
+
+// ---- Corps cut off where only a ship can reach them -------------------------------------------------------------
+
+/** Supplied ground of his within this many provinces by land is a road he can open: such corps are the row's for corps with no supplies. */
+const ROAD_NEAR = 3;
+/** A stretch of land of this many provinces or fewer is an island: with no supplied ground of his on it, only a ship reaches it. */
+const ISLAND_MOST = 40;
+/** Friendly ground joined to a place is looked over as far as this many provinces, for its harbours and its shore. */
+const FRIENDLY_MOST = 12;
+/** The row stands from the month its stores last this many months more, this month counted: the same notice as the row for corps with no supplies. */
+const STORES_TOLD = 2;
+/** So many places have a row of their own; the rest are one row that counts them. */
+const PLACES_TOLD = 3;
+
+/** His corps cut off in one place that only a ship can reach. */
+export interface CutOff {
+  region: number;
+  corps: Corps[];
+  /** The months until the first of them is out of stores, this month counted; 0 where all are out already, and hold on withered (wither.ts). */
+  left: number;
+}
+
+/**
+ * The months a corps' stores last, this month counted, as its own card says them (morale.ts corpsMood): a fortress
+ * crew's own, an island garrison's count (wither.ts), or what a corps carries. 0 once an island garrison has withered.
+ * Null for one that is fed.
+ */
+export function storesMonths(g: Game, c: Corps): number | null {
+  if (c.supplied) return null;
+  const isle = witherAt(g, c, enemyAshore(g, c)), kept = isle ? witherStores(g, c) : undefined;
+  if (kept === 0) return 0;
+  const works = fortRow(g, c) ? storesLeft(g, c) : null;
+  return works !== null ? Math.max(1, works) : kept ?? monthsUnfed(c.org);
+}
+
+/** The friendly ground joined to a province by land, itself first. */
+function friendlyRound(g: Game, nat: string, from: number): Region[] {
+  const out = [from];
+  for (let i = 0; i < out.length && out.length < FRIENDLY_MOST; i++) for (const j of g.regions[out[i]].nb) if (!out.includes(j) && allied(g, nat, fieldCtrl(g, g.regions[j]))) out.push(j);
+  return out.map((id) => g.regions[id]);
+}
+
+/**
+ * Whether only a ship can feed his troops in a province: an island with none of his supplied ground on it; or a foothold
+ * on a greater shore, cut off by the rules' own count (siege.ts, a pocket) or with no harbour at all, and no supplied
+ * ground of his near by land.
+ */
+function onlyByShip(g: Game, nat: string, r: Region): boolean {
+  const fed = g.supply[nat], step = new Map<number, number>([[r.id, 0]]), walk = [r.id];
+  let road = false;
+  for (let i = 0; i < walk.length && walk.length <= ISLAND_MOST; i++) for (const j of g.regions[walk[i]].nb) {
+    if (step.has(j)) continue;
+    const d = step.get(walk[i])! + 1;
+    if (fed?.[j]) { road = true; if (d <= ROAD_NEAR) return false; }
+    step.set(j, d); walk.push(j);
+  }
+  if (walk.length <= ISLAND_MOST) return !road;
+  const ours = friendlyRound(g, nat, r.id);
+  return ours.some((x) => x.seas.length > 0) && (pocketNat(g, r) === nat || !ours.some((x) => x.port));
+}
+
+/** His corps cut off where only a ship can reach them, by place, those whose stores give out first at the head. `shut`: his besieged towns, whose own row speaks for the corps in them. */
+export function cutOffPlaces(g: Game, nat: string, shut: Set<number>): CutOff[] {
+  const at = new Map<number, Corps[]>();
+  for (const c of g.corps) if (!c.dead && c.nat === nat && !c.supplied && !shut.has(c.reg)) { const had = at.get(c.reg); if (had) had.push(c); else at.set(c.reg, [c]); }
+  const out: CutOff[] = [];
+  for (const [region, corps] of at) {
+    const months = corps.map((c) => storesMonths(g, c) ?? 0), live = months.filter((n) => n > 0);
+    if (onlyByShip(g, nat, g.regions[region])) out.push({ region, corps, left: live.length ? Math.min(...live) : 0 });
+  }
+  return out.sort((a, b) => (a.left || 99) - (b.left || 99) || b.corps.length - a.corps.length || a.region - b.region);
+}
+
+/**
+ * What brings a supply ship to a place, by the rules' own lanes (navy.ts openSeas): a harbour where it has none, the
+ * months a wrecked one is out of use, or the seas on the shortest way there that the enemy holds. '' where the lanes
+ * are open, and the ships come with the next month.
+ */
+function shipWords(g: Game, nat: string, r: Region): string {
+  if (!g.nations[nat].seaSupply && g.nations[nat].sealift <= 0) return 'Your country has no ships to bring them stores.';
+  // (By the ground, not the town: ships land the stores of an army round a town it has not taken as well, game.ts computeSupply.)
+  const ports = friendlyRound(g, nat, r.id).filter((x) => x.port && x.seas.length > 0);
+  if (!ports.length) {
+    const beside = [...new Set(friendlyRound(g, nat, r.id).flatMap((x) => x.nb))].map((j) => g.regions[j]).filter((x) => x.port && !allied(g, nat, x.ctrl));
+    return `There is no harbour there for a supply ship: take one${beside.length ? `, as ${listed(beside.slice(0, 2).map((x) => townName(x)))} beside it` : ' near by'}, and the ships can come.`;
+  }
+  const wrecked = ports.filter((x) => prizeOut(g, x, 'harbour') > 0);
+  if (wrecked.length === ports.length && pocketNat(g, r) === nat) return wreckWords(g, wrecked[0]);
+  // The way from the seas its own ships reach to the harbour, through as few seas the enemy holds as there are.
+  return seaReading(g, () => {
+    const open = openSeas(g, nat), cost = new Map<number, number>(), from = new Map<number, number>();
+    const near: number[] = [];
+    for (const x of ports) for (const z of x.seas) if (!cost.has(z)) { cost.set(z, closedTo(g, z, nat) ? 1 : 0); near.push(z); }
+    let end = -1;
+    while (near.length) {
+      near.sort((a, b) => cost.get(a)! - cost.get(b)!);
+      const z = near.shift()!;
+      if (open[z]) { end = z; break; }
+      for (const j of g.seas[z].adj) if (!cost.has(j) && canPass(g, z, j, nat)) { cost.set(j, cost.get(z)! + (closedTo(g, j, nat) ? 1 : 0)); from.set(j, z); near.push(j); }
+    }
+    if (end < 0) return 'No way by sea is open to your supply ships: a strait on it is shut to them.';
+    const held: string[] = [];
+    for (let z: number | undefined = end; z !== undefined; z = from.get(z)) if (closedTo(g, z, nat)) held.push(seaWhat(g.seas[z].name));
+    if (!held.length) return '';
+    return `The enemy's ships and aircraft hold ${listed(held.slice(0, 3))} against your supply ships: a fleet of yours there, strong enough to drive them off, brings the stores in.`;
+  });
+}
+
+/** A wrecked harbour's months, and an engineer corps' (prizes.ts mendPrizes: beside the month that passes, it takes PRIZES.mend more off each month). */
+function wreckWords(g: Game, h: Region): string {
+  const out = prizeOut(g, h, 'harbour'), sooner = Math.max(1, Math.ceil(out / (1 + Math.max(0, PRIZES.mend))));
+  const word = (n: number): string => (n === 1 ? 'a month' : monthsOf(n));
+  return `The harbour of ${townName(h)} is wrecked, and no ship can use it for ${word(out)} more.${sooner < out ? ` An engineer corps standing there would have the quays working in ${word(sooner)}.` : ''}`;
+}
+
+/** The rows for these places (cutOffPlaces): one a place, red where stores give out this month and amber the month before, at most PLACES_TOLD; one that counts the other places; and one, plain, for garrisons that have withered and hold on. */
+export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] {
+  const live = all.filter((x) => x.left > 0 && x.left <= STORES_TOLD), gone = all.filter((x) => x.left === 0);
+  const names = (cs: Corps[]): string => theWords(listed(cs.length > 4 ? [...cs.slice(0, 3).map((c) => c.name), `${numberWord(cs.length - 3)} more corps`] : cs.map((c) => c.name)));
+  const count = (xs: CutOff[]): number => xs.reduce((n, x) => n + x.corps.length, 0);
+  const corps = (n: number): string => (n === 1 ? 'A CORPS' : `${n} CORPS`);
+  const out: ForgottenRow[] = live.slice(0, PLACES_TOLD).map((x) => {
+    const r = g.regions[x.region], one = x.corps.length === 1, them = one ? 'it' : 'them';
+    const first = x.corps.filter((c) => storesMonths(g, c) === x.left), all1 = first.length === x.corps.length;
+    const isle = witherAt(g, first[0], enemyAshore(g, first[0])), it = first.length === 1;
+    const their = it ? 'its' : 'their', they = it ? 'it' : 'they';
+    const whose = all1 ? upFirst(their) : `${upFirst(names(first))} ${it ? 'has' : 'have'} the least left: ${their}`;
+    const then = isle ? `${they} ${it ? 'withers' : 'wither'} to ${floorWords(isle)} of ${their} strength: ${they} ${it ? 'holds' : 'hold'} on but cannot attack` : `${they} ${it ? 'lays' : 'lay'} down ${their} arms`;
+    const way = shipWords(g, nat, r);
+    const off = shipsOff(g, nat, r, x.corps, (p) => p.ctrl === nat && p.id !== r.id && !!g.supply[nat]?.[p.id]);
+    return {
+      k: `siege:${x.region}`, tone: x.left <= 1 ? 2 : 1, ...(x.left <= 1 ? { sort: 'last' } : {}),
+      t: fit(`${corps(x.corps.length)} CUT OFF ${where(r).toUpperCase()}`, `${corps(x.corps.length)} CUT OFF OVERSEAS`),
+      tip: `${upFirst(names(x.corps))} ${where(r)} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
+        + `${way ? ` ${way}` : ` The way by sea is open again: your supply ships reach ${them} as next month opens.`}`
+        + ` ${off.ships ? `Or your ships can take ${off.ships < x.corps.length ? `${numberWord(off.ships)} of them` : them} off to ${placeName(g.regions[off.port].name)} this month: BY SEA on the army's tray.` : `No ship of yours can take ${them} off this month.`} A press takes ${them} in hand.`,
+    };
+  });
+  const more = live.slice(PLACES_TOLD);
+  if (more.length) {
+    const red = more[0].left <= 1, one = more.length === 1;
+    out.push({
+      k: `siege:${more[0].region}`, tone: red ? 2 : 1, ...(red ? { sort: 'last' } : {}), t: fit(`${count(more)} MORE CUT OFF ${one ? where(g.regions[more[0].region]).toUpperCase() : `AT ${more.length} PLACES`}`, 'MORE CORPS ARE CUT OFF OVERSEAS'),
+      tip: `Cut off from supply where only a ship can reach them, beside the places named above: ${listed(more.map((x) => `${x.corps.length} corps ${where(g.regions[x.region])}, with stores until ${x.left === 1 ? 'this month' : 'next month'} ends`))}. A press takes ${one ? 'them' : 'the first'} in hand.`,
+    });
+  }
+  if (gone.length) {
+    const n = count(gone), one = n === 1, place = gone.length === 1 ? where(g.regions[gone[0].region]) : '';
+    const at = gone.slice(0, 4).map((x) => `${x.corps.length === 1 ? 'one' : x.corps.length} ${where(g.regions[x.region])}`), rest = gone.length - at.length;
+    const way = gone.length === 1 ? shipWords(g, nat, g.regions[gone[0].region]) : '';
+    out.push({
+      k: `siege:${gone[0].region}`, cls: 'withered', n, said: `${one ? 'a corps holds' : `${n} corps hold`} out with no stores ${place || 'overseas'}`,
+      t: fit(`${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED ${place.toUpperCase()}`.trimEnd(), `${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED`),
+      tip: `Cut off and out of stores, ${one ? 'a corps of yours holds' : `${n} of your corps hold`} out${place ? ` ${place}` : `: ${listed(rest ? [...at, `the rest at ${numberWord(rest)} more ${rest === 1 ? 'place' : 'places'}`] : at)}`}. ${one ? 'It has' : 'They have'} withered as far as ${one ? 'it' : 'they'} will, cannot attack and ${one ? 'gets' : 'get'} no drafts until stores reach ${one ? 'it' : 'them'} by sea.${way ? ` ${way}` : ''} A press takes ${gone.length === 1 ? (one ? 'it' : 'them') : 'the first'} in hand.`,
+    });
+  }
+  return out;
 }
