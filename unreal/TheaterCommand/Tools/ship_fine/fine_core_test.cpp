@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -372,6 +373,33 @@ namespace
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "Submarine_GER", Has) == "Submarine_GER" && ShipFineCore::NameFor("mv", "UK", 5, "Freighter", Has) == "Freighter", "a boat and a merchant keep their own names");
 		Check(ShipFineCore::NameFor("ss", "GER", 5, "NoSuchBoat", Has).empty(), "and one without a finer file her older model");
 		Check(ShipFineCore::NameFor("bb", "JAP", 9 * 64, "", Has) == "Yamato" && ShipFineCore::NameFor("bb", "JPN", 9 * 64, "", Has) == "Yamato", "both ways of writing Japan's name");
+		// a ship with a name of her own (the air battles over Oahu and Midway): that very ship, or one of her own size, or none
+		const auto SizeOf = [&Folder](const std::string& Name)
+		{
+			std::string Text;
+			LandJson::ReadFile((Folder / (Name + ".json")).string(), Text);
+			auto Number = [&Text](const char* Key)
+			{
+				const size_t At = Text.find(std::string("\"") + Key + "\":");
+				return At == std::string::npos ? 0.0 : std::atof(Text.c_str() + At + std::strlen(Key) + 3);
+			};
+			return std::pair<double, double>(Number("length"), Number("beam"));
+		};
+		const struct { const char *Name, *Class, *Nation; double Long, Beam; const char* Wants; } Named[] = {
+			{ "Akagi", "cv", "JAP", 260.7, 31.3, "Akagi" }, { "Kaga", "cv", "JAP", 247.6, 32.5, "Kaga" }, { "Soryu", "cv", "JAP", 227.5, 21.3, "Soryu" }, { "Hiryu", "cv", "JAP", 227.4, 22.3, "Hiryu" },
+			{ "Haruna", "bb", "JAP", 222.0, 31.0, "" }, { "Tone", "ca", "JAP", 201.6, 19.4, "Cruiser_JAP" }, { "Arizona", "bb", "USA", 185.3, 32.4, "Arizona" }, { "Pennsylvania", "bb", "USA", 185.3, 32.4, "Arizona" },
+			{ "West Virginia", "bb", "USA", 190.3, 29.7, "Arizona" }, { "Utah", "ag", "USA", 158.1, 32.3, "" }, { "St. Louis", "ca", "USA", 185.4, 18.8, "Cruiser_USA" }, { "San Francisco", "ca", "USA", 179.2, 18.8, "Cruiser_USA" },
+			{ "Cassin", "dd", "USA", 104.0, 10.6, "" }, { "Hornet", "cv", "USA", 247.0, 28.0, "Yorktown" }, { "Tautog", "ss", "USA", 93.6, 8.3, "Submarine_USA" }, { "Narwhal", "ss", "USA", 113.1, 10.1, "" } };
+		for (const auto& Ship : Named)
+		{
+			for (int Id : { 1, 7, 64, 130 })
+			{
+				const std::string Old = std::string(Ship.Class) == "ss" ? "Submarine_USA" : "";
+				const std::string Hers = ShipFineCore::NameForNamed(Ship.Name, Ship.Class, Ship.Nation, Id, Old, Ship.Long, Ship.Beam, Has, SizeOf);
+				Check(Hers == Ship.Wants, std::string(Ship.Name) + " is drawn as " + (*Ship.Wants ? Ship.Wants : "the older model fitted to her") + " (" + Hers + ")");
+			}
+		}
+		Check(ShipFineCore::NameForNamed("Akagi", "cv", "JAP", 1, "", 260.7, 31.3, None, SizeOf).empty(), "and with no files every named ship her older model");
 		// the dominions and India sail Britain's ships and Vichy and Free France France's, as the rules' own list of kin says
 		std::string Data;
 		Check(LandJson::ReadFile((Folder / "../../../../../../data/campaign/arsenal.json").string(), Data), "the rules' list of kin");

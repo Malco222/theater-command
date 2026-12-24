@@ -354,6 +354,56 @@ namespace ShipFineCore
 		return std::string();
 	}
 
+	bool FitsHer(double Long, double Beam, double ModelLong, double ModelBeam)
+	{
+		return Long > 0.0 && Beam > 0.0 && std::fabs(ModelLong / Long - 1.0) <= 0.05 && std::fabs(ModelBeam / Beam - 1.0) <= 0.12;
+	}
+
+	std::string NameForNamed(const std::string& Name, const std::string& Class, const std::string& Nation, int Id, const std::string& OldName, double Long, double Beam,
+		const std::function<bool(const std::string&)>& Has, const std::function<std::pair<double, double>(const std::string&)>& SizeOf)
+	{
+		std::string Own; // (a file's name has letters and figures only)
+		for (const char C : Name)
+		{
+			if ((C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9'))
+			{
+				Own += C;
+			}
+		}
+		if (!Own.empty() && Has(Own))
+		{
+			return Own;
+		}
+		const std::string Navy = NavyKin::ShipsOf(Nation);
+		std::vector<std::string> Wanted;
+		if (Navy == "USA" && (Class == "bb" || Class == "bc" || Class == "ag"))
+		{
+			Wanted.push_back("Arizona");
+		}
+		else if (Navy == "USA" && Class == "cv")
+		{
+			Wanted.push_back("Yorktown");
+		}
+		// (her class's own choice, and then with the ships named above struck off it: her navy's and her kind's)
+		Wanted.push_back(NameFor(Class, Nation, Id, OldName, Has));
+		Wanted.push_back(NameFor(Class, Nation, Id, OldName, [&Has](const std::string& Asked)
+		{
+			return Asked.find('_') != std::string::npos && Has(Asked);
+		}));
+		for (const std::string& Kin : Wanted)
+		{
+			if (!Kin.empty() && Has(Kin))
+			{
+				const std::pair<double, double> Size = SizeOf(Kin);
+				if (FitsHer(Long, Beam, Size.first, Size.second))
+				{
+					return Kin;
+				}
+			}
+		}
+		return std::string();
+	}
+
 	void Choose(std::vector<Seen>& Ships, const Limits& By)
 	{
 		std::vector<Seen*> Close;

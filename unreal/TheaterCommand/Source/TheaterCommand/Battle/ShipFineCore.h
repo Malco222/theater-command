@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 /**
@@ -104,6 +105,16 @@ namespace ShipFineCore
 	 * gun crews' places are measured off it.
 	 */
 	std::string NameFor(const std::string& Class, const std::string& Nation, int Id, const std::string& OldName, const std::function<bool(const std::string&)>& Has);
+	/**
+	 * The same for a ship with a name of her own (Name, "West Virginia"; the air battles over Oahu and Midway), Long and Beam
+	 * metres as she was: the model of that very ship, else the first of her kind within a hand of her own size (FitsHer), so
+	 * that Tennessee is drawn as an old battleship and never as an Iowa. Empty: none, and she keeps the older model, which is
+	 * stretched to her. SizeOf gives a file's length and beam, 0 where it does not read.
+	 */
+	std::string NameForNamed(const std::string& Name, const std::string& Class, const std::string& Nation, int Id, const std::string& OldName, double Long, double Beam,
+		const std::function<bool(const std::string&)>& Has, const std::function<std::pair<double, double>(const std::string&)>& SizeOf);
+	/** Whether a model that long and wide may stand for a ship this long and wide without a stretch. */
+	bool FitsHer(double Long, double Beam, double ModelLong, double ModelBeam);
 
 	// ---- Which form she is shown in.
 

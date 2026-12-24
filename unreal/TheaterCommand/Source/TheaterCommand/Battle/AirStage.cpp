@@ -2420,8 +2420,10 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		// (with the filmed fire on, the row "flyGroundFire", no two of them alike and most of them bigger: its smoke is black
 		// from the flames up, so it joins the column and hides nothing; five drawn alike read as a row of candles, the Mac's
 		// Midway of 24 December 2026)
-		int32 Room = FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
-		const bool bFilmed = Effects->IsFilmed();
+		// (and where the scene burns her whole, SetWholeFires, none of these: BurnOil's one fire has all her length)
+		const bool bFilmed = Effects->IsFilmed(), bWhole = bWholeFires && bFilmed;
+		int32 Room = bWhole ? 0 : FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
+		Ship->Booms = bWhole ? 0 : -1;
 		for (const FVector2D& Fire : { FVector2D(-0.4, 0.7), FVector2D(0.4, 0.9), FVector2D(0.0, 0.45), FVector2D(-0.2, 1.0), FVector2D(0.2, 0.6) })
 		{
 			if (Room-- <= 0)
@@ -2578,12 +2580,91 @@ void AAirStage::BurnOil(FShip& Ship, double Now)
 			// burning since her first hit and three minutes at least (Akagi burned for hours). One that goes down leaves
 			// her burning oil, as before. A kit without the ablaze row draws "sunk".
 			const bool bAblaze = Ship.How == TEXT("burn");
+			if (bAblaze && Ship.Booms >= 0)
+			{
+				BurnWhole(Ship, Now);
+				OilLit.Add(Id, Rank);
+				return;
+			}
 			// (one that ran on to where she lies grows hers from there: a grown one would hang where she has never been)
 			const float Since = bAblaze && !Ship.bUnderWay ? static_cast<float>(FMath::Max(180.0, Ship.FirstHitAt >= 0.0 ? Now - Ship.FirstHitAt : 0.0)) : 0.0f;
 			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship.Base), static_cast<float>(Ship.Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
 			{
 				OilLit.Add(Id, Rank);
 			}
+		}
+	}
+}
+
+double AAirStage::WholeShift(int32 Id)
+{
+	const double Turn = Id * 0.6180339887;
+	return 0.26 * (Turn - FMath::FloorToDouble(Turn));
+}
+
+void AAirStage::BurnWhole(FShip& Ship, double Now)
+{
+	// (the owner, 24 December 2026, of a burning carrier: "looks really bad", "Make it look great". One fire has her from end
+	// to end, the effects kit's row "wall": no two ships' alike, and each a little nearer her bow or her stern than the next)
+	FShipLie Lie;
+	LieOf(Ship, Lie);
+	const double Half = 0.5 * Ship.Long, Shift = WholeShift(Ship.Given.Id);
+	// Her deck where it burns: the middle one of three places along her, so that no island, turret or funnel top is taken for it.
+	double Tops[3];
+	for (int32 K = 0; K < 3; ++K)
+	{
+		Tops[K] = FShipLooks::FireSeat(Lie, 0.3 * (K - 1), 0.4 * Ship.Beam).Z;
+	}
+	const double DeckZ = FMath::Max(FMath::Min(Tops[0], Tops[1]), FMath::Min(FMath::Max(Tops[0], Tops[1]), Tops[2]));
+	// (grown as a fire that began with the hits that lit it, a few seconds and no more: it takes hold as the eye watches)
+	const float Since = Ship.FirstHitAt >= 0.0 && !Ship.bUnderWay ? static_cast<float>(FMath::Clamp(Now - Ship.FirstHitAt, 0.0, 6.0)) : 0.0f;
+	Effects->ShipFire(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-Shift * Half, 0.0, DeckZ)), static_cast<float>(Ship.Long * 0.6), TEXT("wall"),
+		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since);
+	if (ScarredSteel() && !Ship.FineName.IsEmpty())
+	{
+		// What it leaves on her: soot and burnt planks along all of it, a mark to each length of about her beam. (In the ink's
+		// own frame, her bow plus. The row's "line" is -0.92 to 0.5.)
+		constexpr double From = -0.92, To = 0.5;
+		const int32 Marks = FMath::Clamp(FMath::RoundToInt32((To - From) * Half / FMath::Max(Ship.Beam, 4.0)), 3, 6);
+		const ShipScarCore::Size Soot = { 0.0f, FMath::Clamp(static_cast<float>(0.95 * Ship.Beam), 6.0f, ShipScarCore::SootMost - 1.0f) };
+		for (int32 K = 0; K < Marks; ++K)
+		{
+			const double Along = (From + (To - From) * (K + 0.5) / Marks + Shift) * Half;
+			Ship.Scars.Take(static_cast<float>(Along), static_cast<float>((K % 2 ? 0.15 : -0.15) * Ship.Beam), static_cast<float>(DeckZ), 0, Soot, Now, ShipScarCore::FireSpreads);
+		}
+	}
+}
+
+void AAirStage::Explosions(FShip& Ship, double Now)
+{
+	// Her fuelled aircraft, her bombs and her petrol going up along her as the fire reaches them (Akagi, Kaga and Soryu on 4 June
+	// 1942: struck with their strikes fuelled and armed, each blew up again and again for the first minutes): quick at first,
+	// then now and then. A ship with no aircraft has only the first few, her ready ammunition.
+	static const double At[] = { 0.05, 0.6, 1.5, 2.7, 4.4, 6.8, 10.5, 17.0, 29.0, 47.0, 75.0 };
+	const FString& Class = Ship.Given.Class;
+	const bool bCarrier = Class == TEXT("cv") || Class == TEXT("cvl") || Class == TEXT("cve");
+	const int32 All = bCarrier ? static_cast<int32>(UE_ARRAY_COUNT(At)) : 4;
+	while (Ship.Booms < All && Now >= Ship.SunkAt + At[Ship.Booms])
+	{
+		const int32 K = Ship.Booms++;
+		if (!Effects || Now > Ship.SunkAt + At[K] + 1.5)
+		{
+			continue; // (a clock run on past it: not all of them at once)
+		}
+		FShipLie Lie;
+		LieOf(Ship, Lie);
+		// (where the fire is, on one side of her and then the other, never two together at one place)
+		const double Turn = (K + Ship.Given.Id * 3) * 0.7548776662, Share = -0.86 + 1.3 * (Turn - FMath::FloorToDouble(Turn)) + WholeShift(Ship.Given.Id);
+		const FVector Seat = FShipLooks::FireSeat(Lie, -0.5 * FMath::Clamp(Share, -0.9, 0.9), 0.4 * Ship.Beam);
+		const FVector Where = FShipLooks::InWorld(Lie, Seat);
+		// Petrol: a ball of fire off the deck. A bomb or a warhead: a burst that throws her deck about.
+		if (K % 3 != 1)
+		{
+			Effects->FuelBall(Where + FVector(0.0, 0.0, 0.1 * Ship.Beam * UnitsPerMetre), Shown.FRandRange(0.45f, 0.8f) * static_cast<float>(Ship.Beam), FVector(0.0, 0.0, Shown.FRandRange(5.0f, 11.0f) * UnitsPerMetre));
+		}
+		if (K % 3 != 0)
+		{
+			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true);
 		}
 	}
 }
@@ -2772,6 +2853,10 @@ void AAirStage::Advance(double Now)
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		MoveShip(Pair.Value, Now);
+		if (Pair.Value.Booms >= 0)
+		{
+			Explosions(Pair.Value, Now);
+		}
 	}
 	ShowNearOrFar();
 	if (FineShips.IsValid())
@@ -2941,18 +3026,27 @@ void AAirStage::LayScars(double Now)
 
 bool AAirStage::LayFine(FShip& Ship)
 {
-	// (where the older ships are asked for, "-TheaterOldShips", ShipFileOf names none and nor does this; and a named ship is
-	// fitted to a size of her own, which only the older ones are)
+	// (where the older ships are asked for, "-TheaterOldShips", ShipFileOf names none and nor does this)
 	const FString Older = StageParts::ShipFileOf(Ship.Given);
-	if (!FineShips.IsValid() || Older.IsEmpty() || StageParts::NamedHull(Ship.Given))
+	if (!FineShips.IsValid() || Older.IsEmpty())
 	{
 		return false;
 	}
 	const std::string Class(TCHAR_TO_UTF8(*Ship.Given.Class)), Nation(TCHAR_TO_UTF8(*Ship.Given.Nation)), OlderName(TCHAR_TO_UTF8(*FPaths::GetCleanFilename(Older)));
-	const std::string Hers = ShipFineCore::NameFor(Class, Nation, Ship.Given.Id, OlderName, [](const std::string& Asked)
+	auto Has = [](const std::string& Asked)
 	{
 		return FShipFineStore::Has(FString(UTF8_TO_TCHAR(Asked.c_str())));
-	});
+	};
+	// (a named ship, the air battles' at Oahu and Midway, has a size of her own, and a finer model is never stretched: hers, or
+	// one of her size, or the older one fitted to her. A fleet action's ships have no names)
+	const std::string Called(TCHAR_TO_UTF8(*Ship.Given.Name));
+	const AirFeed::HullSize Real = AirFeed::HullOf(Class, Called, Nation);
+	const std::string Hers = Called.empty() ? ShipFineCore::NameFor(Class, Nation, Ship.Given.Id, OlderName, Has)
+		: ShipFineCore::NameForNamed(Called, Class, Nation, Ship.Given.Id, OlderName, Real.Long, Real.Beam, Has, [this](const std::string& Asked)
+		{
+			const FShipFineHead* Of = FineShips->Head(FString(UTF8_TO_TCHAR(Asked.c_str())));
+			return Of ? std::pair<double, double>(Of->Long, Of->Beam) : std::pair<double, double>(0.0, 0.0);
+		});
 	const FString Name(UTF8_TO_TCHAR(Hers.c_str()));
 	const FShipFineHead* Head = Name.IsEmpty() ? nullptr : FineShips->Head(Name);
 	const TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Mid = Head ? FineShips->Shape(Name, ShipFineCore::Form::Mid, true, Ship.Given.Id, Ship.Given.Face, Clock) : nullptr;
