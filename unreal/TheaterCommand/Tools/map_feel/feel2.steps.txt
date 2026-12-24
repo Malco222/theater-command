@@ -12,8 +12,8 @@
 #     on ...?", and over the question now stands what a landing there would be.
 # Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
 # 878), with -TheaterScreenSize=medium and -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
-# Before pictures: the same file with -TheaterR2Without=nextaim: no NEXT AIM row in 002 and 009, no such entry in 003,
-# and the switch "The next aim" reading OFF in 006. The day-one line, the plan's row and the landing look have no
+# Before pictures: the same file with -TheaterR2Without=nextaim: no NEXT AIM row in 002 and 010, no such entry in 003,
+# and the switch "The next aim" reading OFF in 007. The day-one line, the plan's row and the landing look have no
 # switch: their before pictures are those of the version before this one.
 # Every sentence quoted below is what the rules gave in the cloud for this start on the version this file came with
 # (tests/next-aim-r2, build-day-one-r2, build-plan-r2, war-question-landing-r2 pin them). How any of it LOOKS, and
@@ -36,39 +36,39 @@ key	space
 key	o
 # 004: Esc puts the page away
 close
-# 005-006: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, both reading ON: "The cabinet heeds the
+# 005-007: MENU, OPTIONS, then the shelf THIS WAR. Must show among its rows, both reading ON: "The cabinet heeds the
 # alarm" and "The next aim", each with one line of its words (with the short switch cards on; the words in full are the
 # card's tip). BY HAND: switch "The next aim" OFF, go back to the war, and the row NEXT AIM: NEW RESEARCH is gone from
 # the chief's list and the entry from the objectives page; ON again, and an aim is back
 press	MENU
 press	OPTIONS
 press	THIS WAR
-# 007: back to the war
+# 008: back to the war
 press	BACK TO THE WAR
 
 # ---- Finland: the BUILD board on day one ---------------------------------------------------------------------------
-# 008: Finland, September 1939, seed 1
+# 009: Finland, September 1939, seed 1
 start	FIN 1939-09 seed 1
-# 009: the opening flight skipped. Must show the chief's list with four rows, the last NEXT AIM: NEW RESEARCH
+# 010: the opening flight skipped. Must show the chief's list with four rows, the last NEXT AIM: NEW RESEARCH
 key	space
-# 010: the key 1, the BUILD door. Must show the board's head "THE HOME FRONT  ·  FINLAND  ·  SEPTEMBER 1939" and under
-# it, as the board's headline, "189 to spend: the first order is 2 months off" (before: a count of towns that can take
+# 011: the key 1, the BUILD door. Must show the board's head "THE HOME FRONT  ·  FINLAND  ·  SEPTEMBER 1939" and under
+# it, as the board's headline, "188 to spend: the first order is 2 months off" (before: a count of towns that can take
 # a building, with every BUILD and RAISE unlit and no word of when). The staff strip begins "Nothing here can be paid
 # for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first
 # corps, an infantry corps of 1 division, for 1,600, in 8." The first town of the list is Rovaniemi, its kind reading
 # "village, first in reach", its building the cooperative farms. No row named "The staff's plan" (nothing can be paid
 # for). Check that the staff strip's longer sentence is not cut off at this window
 key	1
-# 011: Esc puts the board away
+# 012: Esc puts the board away
 close
 
 # ---- Germany, May 1941: the staff's building plan ------------------------------------------------------------------
 # The saved war lies beside this file: the playtest's own save saves/GER-may1941-traffic-jam (seed 1, played on tree
 # d90eda932), loaded in the cloud with every row of Release2Ship.cpp that ships on and saved again; nothing in it was
 # set by hand. Germany has 27,548 in hand and 82 towns that can take a building.
-# 012: the war loaded
+# 013: the war loaded
 load	feel2-ger-may1941.save.json
-# 013: the key 1, the BUILD door. Must show the headline "27,548 to spend, and 82 towns can take a building", and as the
+# 014: the key 1, the BUILD door. Must show the headline "27,548 to spend, and 82 towns can take a building", and as the
 # FIRST row of "Build in your towns" a row named "The staff's plan" with the kind "one press, many towns", lying open:
 #   - its own line: "Building plan: 10 buildings", 6,540, 3 months, and under it "Up to a quarter of the treasury, in 10
 #     towns: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. The rule is the
@@ -80,29 +80,29 @@ load	feel2-ger-may1941.save.json
 # The second row is Berlin, a town's row as before, with both squares. Check that the plan's long sentences fold inside
 # the row and push no button out of it
 key	1
-# 014: BUILD on the plan's first line. Must show the notice "10 buildings ordered in 10 towns for 6,540: aid post at
+# 015: BUILD on the plan's first line. Must show the notice "10 buildings ordered in 10 towns for 6,540: aid post at
 # Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. 21,008 is left in the treasury. Any of
 # them can be taken back this month.", the treasury at 21,008, and the plan's row still first, now offering "7
 # buildings" for 4,800 on its first line. The board's count of towns building has gone from 2 to 12. (The step presses
 # the first button it finds that reads BUILD alone, which is the plan's, the list's first row. Should its note name a
 # town instead, the press went to that town: say so, and press the plan's BUILD by hand.)
 press	BUILD
-# 015: Esc puts the board away. BY HAND, with the board open again: unfold Berlin with its fold square (the plan's row
+# 016: Esc puts the board away. BY HAND, with the board open again: unfold Berlin with its fold square (the plan's row
 # folds to one line and now shows a fold square whose tip reads "The plan at its other sizes."); press that square and
 # the plan lies open again
 close
 
 # ---- Germany, September 1939: the war question shows the landing ----------------------------------------------------
-# 016: Germany, September 1939, seed 1
+# 017: Germany, September 1939, seed 1
 start	GER 1939-09 seed 1
-# 017: the opening flight skipped
+# 018: the opening flight skipped
 key	space
-# 018: the corps at Konigsberg, a port, taken in hand
+# 019: the corps at Konigsberg, a port, taken in hand
 select-unit	Konigsberg garrison
-# 019: pointed at Oslo, which no road reaches and with which Germany is at peace. Must show the question "Declare war on
+# 020: pointed at Oslo, which no road reaches and with which Germany is at peace. Must show the question "Declare war on
 # Norway?" and over its own words, as the card's first lines: "A LANDING AT OSLO" and "If you declare war, your ships
 # can carry the corps in your hand there this month. You cannot see what stands there." (before: the question alone,
 # with no word of whether a landing was possible). No war is declared here
 order-province	Oslo
-# 020: Esc: the question put away, Germany still at peace with Norway
+# 021: Esc: the question put away, Germany still at peace with Norway
 close
