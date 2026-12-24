@@ -28,7 +28,7 @@ import { BUDGET, corpsCost, income, scheduledDivisions, specOf, upkeepTotal } fr
 import { EASTERN, allied, atWar, bloc, callUpHeld, theName, theWords, theatreName } from './game';
 import { cutOffPlaces, storesMonths } from './forgotten';
 import { GOAL_KEYS, GOAL_NAME, fieldDivisions, goalBarred, goalChecks, goalOf, goalState, landOf, type Goal, type GoalKey } from './goals';
-import { directiveOdds, threatOdds } from './government';
+import { directiveOdds, gaveUp, threatOdds } from './government';
 import { guarantorsOf } from './guarantees';
 import { corpsKnown, sightOf } from './intel';
 import { founders, invites, leagueMembers, pathOptions, small, standsWith, whyNotInvite } from './league';
@@ -629,7 +629,7 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number, spot: AimSpot, 
   switch (row.id) {
     case 'retake': {
       // Beside ground he holds, the capital first, then the province worth most.
-      const back = lostHome(g, nat).filter((r) => r.id !== not && r.nb.some((j) => g.regions[j].ctrl === nat) && directiveOdds(g, nat, r.id) >= AIMS.retake.odds)
+      const back = lostHome(g, nat).filter((r) => r.id !== not && r.nb.some((j) => g.regions[j].ctrl === nat) && directiveOdds(g, nat, r.id) >= AIMS.retake.odds && gaveUp(g, nat, r.id) === undefined)
         .sort((a, b) => Number(b.cap) - Number(a.cap) || b.vp - a.vp || a.id - b.id);
       return back.length ? { at: back[0].id, need: 0 } : null;
     }
@@ -749,9 +749,9 @@ function weekOf(g: Game): number {
 // (The campaign playtest of 24 December 2026, third round: America's lines read "The United States' next aim ...", with
 // no s after the mark, so its runs of quiet months took every one of them for news of a campaign, and stopped.)
 export const AIM_NEWS = ' next aim ';
-const SET_ASIDE = 'is set aside: the war ', WAR_CAME = `${SET_ASIDE}has come`, COMES_FIRST = ' comes first.';
+const SET_ASIDE = 'is set aside: ', WAR_CAME = `${SET_ASIDE}the war has come`, COMES_FIRST = ' comes first.', TOO_STRONG = `${SET_ASIDE}the enemy there is too strong for now`;
 /** (The campaign playtest of 24 December 2026, third round, find 8.) The same for a new front with a great power. */
-const frontFirst = (g: Game, foe: string): string => `${SET_ASIDE}with ${theName(g.nations[foe])}${COMES_FIRST.slice(0, -1)}`;
+const frontFirst = (g: Game, foe: string): string => `${SET_ASIDE}the war with ${theName(g.nations[foe])}${COMES_FIRST.slice(0, -1)}`;
 /** What the news says of an aim whose month went by with nothing done for it: an offer he let pass, which asks nothing of him. */
 export const AIM_LEFT = 'was not taken up';
 /**
@@ -761,7 +761,7 @@ export const AIM_LEFT = 'was not taken up';
  * The third round: nor for one his staff sets aside for a new front. The war that opens there stops the run by itself,
  * and a front that only grew long in a war he is fighting asks nothing of him.)
  */
-export const aimOnlyLeft = (lines: string[]): boolean => lines.some((t) => t.indexOf(`${AIM_NEWS}${AIM_LEFT}: `) >= 0 || t.indexOf(COMES_FIRST) >= 0) && !lines.some((t) => t.indexOf(`${AIM_NEWS}is won: `) >= 0 || t.indexOf(WAR_CAME) >= 0);
+export const aimOnlyLeft = (lines: string[]): boolean => lines.some((t) => t.indexOf(`${AIM_NEWS}${AIM_LEFT}: `) >= 0 || t.indexOf(COMES_FIRST) >= 0 || t.indexOf(TOO_STRONG) >= 0) && !lines.some((t) => t.indexOf(`${AIM_NEWS}is won: `) >= 0 || t.indexOf(WAR_CAME) >= 0);
 
 function tell(g: Game, nat: string, said: string, title: string, place: number): void {
   // (An aim set aside for the war is told in a sentence of its own shape: 'Greece's next aim "New research" is set aside: the war has come.')
@@ -774,6 +774,8 @@ const THREADED: AimId[] = ['theatre', 'road', 'landing', 'foothold', 'goal'];
 
 /** The rows whose place is not a place to take: the same province may be named by them after an aim of another kind named it. */
 const NOT_TAKEN: AimId[] = ['theatre', 'hold', 'relief'];
+/** The rows that name one enemy town to take. */
+const TO_TAKE: AimId[] = ['retake', 'take', 'capital', 'bulge'];
 
 /** An aim that has just been decided, for the card that tells of one won. */
 export interface AimEnd { won: boolean; title: string; text: string; place: number }
@@ -815,6 +817,13 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
       tell(g, nat, frontFirst(g, front.foe), wordsOf(g, nat, a).title, a.at);
       return null;
     }
+  }
+  // (The playtester's last look: "Next aim: take back Tarija" beside the news that the cabinet had given Tarija up.) A
+  // place to take that his cabinet gives up this month as beyond his army is no aim of his either: set aside without blame.
+  if (st !== 'done' && TO_TAKE.includes(a.row.id) && gaveUp(g, nat, a.at) === g.turn) {
+    close(4);
+    tell(g, nat, TOO_STRONG, wordsOf(g, nat, a).title, a.at);
+    return null;
   }
   if (st !== 'done' && g.turn <= a.by) return null;
   const won = st === 'done';
