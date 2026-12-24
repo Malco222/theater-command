@@ -3172,7 +3172,18 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
   for (let k = 1; k <= C.each && left > 0; k++) for (const r of open) { if (left <= 0) break; out[r.name] = k; left--; }
   // (While one of them holds ground next to the ground joined to its capital, he is ashore: the taken coast is not
   // watched, and every corps that can be spared goes for him, as the reserves always have.)
-  if (near && !foes.some((e) => g.regions.some((r) => r.ctrl === e && r.nb.some((j) => home.on[j])))) takenWatch(g, nat, taken.filter((r) => r.seas.some((z) => near[z] > 0)), near, foes, eye, field, out);
+  if (near && taken.length && !foes.some((e) => g.regions.some((r) => r.ctrl === e && r.nb.some((j) => home.on[j])))) {
+    // (A taken harbour within `front` provinces of ground any enemy holds, by the ground the two of them hold, lies in
+    // a campaign still being fought: the armies fighting it see to that harbour, and no corps is taken out of the
+    // fight to stand on a quay behind it. The conquered coast is watched once the conquest is over.)
+    const d = new Int16Array(g.regions.length).fill(-1), q: number[] = [];
+    for (const r of g.regions) if (r.ctrl !== nat && atWar(g, nat, r.ctrl)) { d[r.id] = 0; q.push(r.id); }
+    for (let i = 0; i < q.length; i++) {
+      if (d[q[i]] >= COASTHELD.front) continue;
+      for (const j of g.regions[q[i]].nb) { const c = g.regions[j].ctrl; if (d[j] < 0 && (c === nat || allied(g, nat, c) || atWar(g, nat, c))) { d[j] = d[q[i]] + 1; q.push(j); } }
+    }
+    takenWatch(g, nat, taken.filter((r) => d[r.id] < 0 && r.seas.some((z) => near[z] > 0)), near, foes, eye, field, out);
+  }
   return out;
 }
 

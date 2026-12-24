@@ -21,14 +21,18 @@
 // nearest that can be spared, by rail from a place that keeps two behind (ai.ts mass). No more than a share of the
 // field army is ever tied to it. Once he is ashore (he holds ground next to the ground joined to the staff's
 // capital), the taken coast is not watched: every corps that can be spared goes for him, as the reserves always
-// have, and the watch is set again when he has been thrown back.
+// have, and the watch is set again when he has been thrown back. And a taken harbour within a few provinces of
+// ground an enemy still holds (COASTHELD.front) is not watched either: it lies in a campaign that is still being
+// fought, and no corps is taken out of that fight to stand on a quay behind it. (Without that, Germany stood four
+// or five corps on the Channel harbours behind its own advance in the summer of 1940, and France fell two to four
+// months later.)
 //
 // Nothing here is read with the switch off, and nothing is written.
 
 import data from '../../data/campaign/coastheld.json';
 import type { Game } from './types';
 
-export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number };
+export const COASTHELD = data as unknown as { share: number; least: number; each: number; lift: number; seenPer: number; corpsDivs: number; front: number };
 
 /** The rule is in play in this campaign. */
 export const coastHeldOn = (g: Game): boolean => g.flags.open === 1 && g.flags.coastheld === 1;

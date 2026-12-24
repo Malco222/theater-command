@@ -4,7 +4,8 @@
 // watch names the harbours of the homeland alone, as before. On, a staff that keeps a coast watch also watches the
 // harbours it has taken on ground joined by land to its capital: as many corps as the enemy's shipping could land in a
 // month of the corps it reckons in his ports across the water, and more for corps it sees there; never more than a
-// share of its field corps; the harbours that face the most of his army first; none while he stands ashore.
+// share of its field corps; the harbours that face the most of his army first; none while he stands ashore, and none
+// on a harbour that lies in a campaign still being fought.
 import { afterEach, describe, expect, it } from 'vitest';
 import { COASTHELD, coastHeldHelp, coastHeldOn, coastHeldWatch, setCoastHeld } from '../src/campaign/coastheld';
 import { atWar, createGame } from '../src/campaign/game';
@@ -186,6 +187,45 @@ describe('The conquered coast is watched: how many, and where', () => {
     const { watch, told } = sized(g);
     expect(told).toBeNull();
     for (const n of Object.keys(watch)) expect(g.byName[n].owner).toBe('GER');
+  });
+
+  it('a harbour near ground an enemy still holds is left to the armies fighting there', () => {
+    // (The first whole wars with the rule: Germany stood four or five corps on the Channel harbours behind its own
+    // advance in the summer of 1940, and France fell two to four months later. COASTHELD.front.)
+    COASTHELD.share = 1; COASTHELD.lift = 50; // every harbour the rule may name is named
+    COASTHELD.front = 0;
+    const g = conquered(true);
+    expect(atWar(g, 'FRA', 'GER')).toBe(true);
+    const all = named(g).filter((r) => r.owner !== 'GER');
+    expect(all.length).toBeGreaterThan(6);
+    // France fights on in one inland province of her own, next to a taken harbour.
+    const h = all.find((r) => r.owner === 'FRA' && r.nb.some((j) => g.regions[j].owner === 'FRA' && !g.regions[j].seas.length))!;
+    expect(h, 'a French harbour with an inland French neighbour').toBeDefined();
+    const back = g.regions[h.nb.find((j) => g.regions[j].owner === 'FRA' && !g.regions[j].seas.length)!];
+    back.ctrl = 'FRA';
+    const names = (): string[] => named(g).filter((r) => r.owner !== 'GER').map((r) => r.name).sort();
+    // One province's reach: exactly the harbours next to ground an enemy holds go unwatched.
+    const beside = (r: Region): boolean => r.nb.some((j) => g.regions[j].ctrl !== 'GER' && atWar(g, 'GER', g.regions[j].ctrl));
+    COASTHELD.front = 1;
+    expect(names()).toEqual(all.filter((r) => !beside(r)).map((r) => r.name).sort());
+    expect(names()).not.toContain(h.name);
+    // The reach as shipped: more of them, the nearest still among them, and the far coast is watched all the same.
+    COASTHELD.front = WAS.front;
+    const kept = names();
+    expect(kept.length).toBeLessThan(all.filter((r) => !beside(r)).length);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept).not.toContain(h.name);
+    // No reach at all: every one of them is watched again, the campaign beside it or not.
+    COASTHELD.front = 0;
+    expect(names()).toEqual(all.map((r) => r.name).sort());
+  });
+
+  it('a campaign on the far side of the country does not stop the watch', () => {
+    COASTHELD.share = 1; COASTHELD.lift = 50;
+    const g = conquered(true);
+    // (September 1939: Poland is fighting Germany in the east, and the western harbours are watched.)
+    expect(g.regions.some((r) => r.ctrl === 'POL' && atWar(g, 'GER', 'POL'))).toBe(true);
+    expect(named(g).filter((r) => WEST.includes(r.owner)).length).toBeGreaterThan(6);
   });
 });
 
