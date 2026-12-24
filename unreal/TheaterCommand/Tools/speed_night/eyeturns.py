@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""eyeturns.py <log> [<second log>]: what a kind of part costs under ONE placed eye, read inside one launch.
+"""eyeturns.py <log> [<second log>]: what a kind of part costs under a placed eye, read inside one launch.
 
 A row of the ship list cannot be turned inside a launch, and two launches' frames a second differ by the Mac's heat
 and by which whole refreshes of the screen a frame fell on: under some 2 ms nothing can be said of a pair. What a row
-DRAWS can be hidden inside a launch: night-speed.sh's eyeturns() holds one placed eye for a minute or more
-(-TheaterLandEyes, its stills thinned by -TheaterLandEyesEvery) and lets the settings of -TheaterLookTime take turns
+DRAWS can be hidden inside a launch: night-speed.sh's eyeturns() holds one placed eye for a minute or more, or a
+few one after another (-TheaterLandEyes, its stills thinned by -TheaterLandEyesEvery) and lets the settings of -TheaterLookTime take turns
 under it, the launch's own picture ("base") between every two, the other with the kind hidden by tc.Speed.ProbeHide.
 This reader takes the timed windows that lie whole inside each placed eye (the log's own "placed eye NN from" and
 "placed eye NN done" lines), sets each hidden window against the base windows beside it in the same eye, and says
@@ -12,7 +12,8 @@ what the kind costs there: the base's ms less the hidden picture's, with the err
 fight's swing and the Mac's warming fall on both alike.
 
 With a second log (the same launch without the row, or with it): each is read, and the difference of the two costs is
-the row's own price in that view, the two errors taken together.
+the row's own price in that view, the two errors taken together; under each eye by itself where the launches hold
+several (eye for eye by its number: both launches are given the same eyes).
 
 Run with python3 -I. Standard library only.
 """
@@ -87,6 +88,12 @@ def read(path):
     return dict(path=path, eyes=eyes, windows=len(wins), asked=asked, row=row, settle=settle, measure=measure)
 
 
+def short(kinds):
+    """A long list of kinds by its first two and its length: the line it stands in is read cut at 260 letters."""
+    each = kinds.split("+")
+    return kinds if len(kinds) <= 48 else f"{each[0]}+{each[1]}+... ({len(each)} kinds)"
+
+
 def cost(eye):
     """Each setting but the base against the base windows beside it: (name, pairs, mean ms the base is over it, error of that mean, ...)."""
     wins = eye["wins"]
@@ -114,11 +121,11 @@ def cost(eye):
 
 
 def tell(run):
-    """Prints one log's reading; returns the first eye's first costed setting (for a pair of logs)."""
+    """Prints one log's reading; returns each eye's first costed setting by the eye's number (for a pair of logs)."""
     name = run["path"].rsplit("/", 1)[-1]
     row = f" with {run['row']}" if run["row"] else ", the game as built"
     print(f"== {name}{row}: {len(run['eyes'])} placed eyes, {run['windows']} timed windows in the whole run (settled {run['settle']:g} s, measured {run['measure']:g} s); asked: {run['asked'] or 'nothing'}")
-    first = None
+    first = {}
     if not run["eyes"]:
         print("   NO PLACED EYE in this log: nothing to read (the launch needs -TheaterLandEyes)")
     for e in run["eyes"]:
@@ -149,10 +156,9 @@ def tell(run):
             print(line)
             if f["chip"] and not (kinds and most == 0):
                 give = f", give or take {f['err']:.2f}" if f["err"] == f["err"] else " (one pair: no error to give)"
-                what = f'what tc.Speed.ProbeHide "{kinds}" hides ({most} parts at the most)' if kinds else f'what "{f["name"]}" leaves out'
+                what = f'what tc.Speed.ProbeHide "{short(kinds)}" hides ({most} parts at the most)' if kinds else f'what "{f["name"]}" leaves out'
                 print(f"      SO {what} costs {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without it)")
-                if first is None:
-                    first = f
+                first.setdefault(e["n"], f)
         if kinds and most == 0:
             print("      NOTHING WAS HIDDEN (the probe found no part of that name in the world): no reading")
         elif not e["hid"] and "ProbeHide" in run["asked"]:
@@ -167,17 +173,27 @@ def main():
         return 2
     runs = [read(p) for p in logs[:2]]
     costs = [tell(r) for r in runs]
-    if len(runs) == 2 and costs[0] and costs[1]:
-        a, b = costs
+    both = sorted(set(costs[0]) & set(costs[1])) if len(runs) == 2 else []
+    several = any(len(r["eyes"]) > 1 for r in runs)
+    for n in both:
+        a, b = costs[0][n], costs[1][n]
         if a["err"] == a["err"] and b["err"] == b["err"]:
             err = (a["err"] ** 2 + b["err"] ** 2) ** 0.5
             give = f", give or take {err:.2f}"
         else:
             give = ""
         names = [r["row"] or "as built" for r in runs]
-        print(f"== THE DIFFERENCE: {names[0]} {a['mean']:+.2f} ms, {names[1]} {b['mean']:+.2f} ms: the first costs {a['mean'] - b['mean']:+.2f} ms of the chip a frame more than the second in this view{give}")
-        print("   (under two errors it is no price at all; a view the kind fills more would cost more: this is one eye)")
-    elif len(runs) == 2:
+        under = f" UNDER EYE {n:02d}" if several else ""
+        print(f"== THE DIFFERENCE{under}: {names[0]} {a['mean']:+.2f} ms, {names[1]} {b['mean']:+.2f} ms: the first costs {a['mean'] - b['mean']:+.2f} ms of the chip a frame more than the second in this view{give}")
+    if both:
+        print("   (under two errors it is no price at all; a view the kind fills more would cost more: this is one eye)" if not several
+              else "   (under two errors it is no price at all; each is one view: one the kind fills more would cost more)")
+    if len(runs) == 2 and several:
+        for k, r in enumerate(runs):
+            lone = sorted(set(costs[k]) - set(both))
+            if lone:
+                print(f"   (eye {', '.join(f'{n:02d}' for n in lone)} has a reading in {r['path'].rsplit('/', 1)[-1]} alone: no difference there)")
+    if len(runs) == 2 and not both:
         print("== THE DIFFERENCE: not to be had, one of the two logs has no costed setting inside a placed eye")
     return 0
 
