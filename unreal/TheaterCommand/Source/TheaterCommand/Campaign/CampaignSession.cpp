@@ -3032,6 +3032,19 @@ FAttackPreview ReadPreview(const TSharedPtr<FJsonObject>& Object, int32 RegionId
 		}
 		Object->TryGetStringField(TEXT("mass"), Out.Mass);
 		ReadIds(Object, TEXT("massIds"), Out.MassIds);
+		{
+			// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026) What the attack would leave empty behind
+			// it, and the guard that could stay: the rules' row, read as it comes. (No row: nothing to warn of.)
+			const TSharedPtr<FJsonObject>* LeftEmptyRow = nullptr;
+			if (Object->TryGetObjectField(TEXT("empties"), LeftEmptyRow))
+			{
+				(*LeftEmptyRow)->TryGetStringField(TEXT("text"), Out.Empties);
+				(*LeftEmptyRow)->TryGetBoolField(TEXT("red"), Out.bEmptiesRed);
+				(*LeftEmptyRow)->TryGetStringField(TEXT("guard"), Out.EmptiesGuard);
+				(*LeftEmptyRow)->TryGetStringField(TEXT("label"), Out.EmptiesLabel);
+				ReadIds(*LeftEmptyRow, TEXT("ids"), Out.GuardIds);
+			}
+		}
 		// (Version 63) the chance in words, the bill before the order, and how the card opened
 		Object->TryGetStringField(TEXT("chanceWords"), Out.ChanceWords);
 		Object->TryGetStringField(TEXT("oddsSaid"), Out.OddsSaid);
