@@ -15665,12 +15665,14 @@ namespace TheaterFx
 		const double Day = Clamp01((Eye.SunLight.R + Eye.SunLight.G + Eye.SunLight.B) / 3.0);
 		const double All = Day * (std::fabs(Side) + Above + FilmFront * Front) + Sky + 0.12, Cold = 1.0 - Heat;
 		// (from below the horizon's side its pictures' own upper light would come from under it: turned over, that much is left out)
-		const double Aside = 0.94 * Day * std::fabs(Side) / All * Cold, Over = std::max(0.94 * (Day * Above + Sky) / All * Cold, 0.45 * Heat);
+		const double Aside = 0.94 * Day * std::fabs(Side) / All * Cold, Over = std::max(0.94 * (Day * Above + Sky) / All * Cold, 0.86 * std::min(1.0, 1.6 * Heat));
 		const Rgb Own = Dark.Mix(Lit, static_cast<float>(Clamp01(0.12 + 0.6 * Day * (0.4 + 0.6 * Front + 0.3 * std::fabs(Side) + 0.3 * Above))));
 		const float Grey = 0.3f * Own.R + 0.59f * Own.G + 0.11f * Own.B;
 		const Rgb Col = Own.Mix(Rgb(Grey, Grey, Grey), static_cast<float>(1.0 - Clamp01(B.FilmPaint)));
-		// (the burning gas: as bright as the picture goes at its hottest, orange as it cools, a dull red as it goes out)
-		const double Burns[3] = { 4.0 * std::pow(Heat, 1.9), 2.3 * std::pow(Heat, 2.7), 0.7 * std::pow(Heat, 4.6) };
+		// (the burning gas: white in its first instant, then yellow in its folds' light and orange down in them, a dull red as
+		// it goes out. As bright all over as the picture goes, it was one flat yellow ball on the MacBook Air, 24 December)
+		const double White = B.FilmHot > 0.0 ? Heat * std::exp(-(Age / 0.04) * (Age / 0.04)) : 0.0;
+		const double Burns[3] = { 4.0 * std::pow(Heat, 1.9), 1.9 * std::pow(Heat, 2.7) + 1.4 * White, 0.45 * std::pow(Heat, 4.6) + 0.8 * White };
 		const double Glow = B.FilmHot > 0.0 ? 3.4 * std::pow(Heat, 1.1) : B.FilmGlow * std::exp(-Age / B.FilmHotS);
 		// (water is torn from the first: lace where it lies, and rags of spray)
 		const double Torn = B.bFilmLies ? std::max(Eaten, 0.34 + 0.5 * Old) : B.bAfloat ? std::max(Eaten, 0.36 + 0.5 * Old) : Eaten;
