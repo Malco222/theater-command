@@ -172,6 +172,9 @@ namespace
 	TAutoConsoleVariable<float> CVarParkedSpread(
 		TEXT("tc.Speed.ParkedSpread"), 6.0f,
 		TEXT("The ms a frame the airfields' parked aircraft may take to be made as the eye comes close: the fields in reach with none yet are made the nearest to the eye's point first, the making counted by the clock and what comes after it (handed to the draw thread and sent to the chip) by the aircraft's points, one field always, the rest the frames after; 0 makes every field in reach in the same frame, as before (57 to 82 ms on the Mac, 23 December 2026). The same aircraft either way, rising out of the ground a few frames later."));
+	TAutoConsoleVariable<int32> CVarStillShade(
+		TEXT("tc.Speed.StillShade"), 1,
+		TEXT("1 tells Unreal that a still model's shape cannot change while it stands (the campaign map's ground, towns, works, camps and flags), so that the shadows under it are drawn once and kept; 0 has every shadow under every still model drawn again every frame, as before. A model whose paint moves its points or cuts its shape out is left as before. A change is seen at once. The same picture either way."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -826,6 +829,12 @@ namespace TheaterSpeed
 	double ParkedSpread()
 	{
 		return FMath::Clamp(static_cast<double>(CVarParkedSpread.GetValueOnGameThread()), 0.0, 1000.0);
+	}
+
+	bool StillShade()
+	{
+		// (read where a mesh's proxy is made, which may be off the game thread)
+		return CVarStillShade.GetValueOnAnyThread() != 0;
 	}
 
 	float SidesFade()
@@ -2139,15 +2148,19 @@ namespace TheaterSpeed
 			}
 			TidyWhenHeavy(SeenNow);
 		}
-		// (a change of tc.Speed.StillMeshes is seen at once: every still mesh's proxy is made again, of the kind now asked for)
+		// (a change of tc.Speed.StillMeshes or of tc.Speed.StillShade is seen at once: every still mesh's proxy is made
+		// again, of the kind now asked for and saying of its shape what is now asked)
 		{
 			static int32 StillWas = -1;
+			static int32 ShadeWas = -1;
 			const int32 StillNow = CVarStillMeshes.GetValueOnGameThread();
-			if (StillWas != -1 && StillNow != StillWas)
+			const int32 ShadeNow = CVarStillShade.GetValueOnGameThread() != 0 ? 1 : 0;
+			if ((StillWas != -1 && StillNow != StillWas) || (ShadeWas != -1 && ShadeNow != ShadeWas))
 			{
 				UTheaterStillMesh::RemakeAll();
 			}
 			StillWas = StillNow;
+			ShadeWas = ShadeNow;
 		}
 		static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSpeedLog"));
 		const bool bWas = bLogging;

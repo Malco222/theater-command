@@ -253,6 +253,18 @@ class APlayerController;
  *                         aircraft begin to come up out of the ground in the frame they are made. A picture and a look
  *                         step wait for them (AreFineSheetsComing). 0: every field in the same frame, as before. The
  *                         same aircraft either way.
+ *   tc.Speed.StillShade   1 (default, 24 December 2026, read in Unreal 5.8's virtual shadow maps): a drawn model tells
+ *                         Unreal whether its shape can change while it stands, and says yes unless told otherwise. Under
+ *                         a model that says yes the kept shadows are let go every frame and drawn again, with all that
+ *                         moves there: right for a skinned man, and for the still models (UTheaterStillMesh) it meant
+ *                         that the shadows under the whole table were drawn afresh every frame, for the table's ground
+ *                         is one of them, and every town, camp and flag with it. A still model's points cannot change
+ *                         under its proxy (TheaterStillMesh.h), so it says no, as Unreal's own stored models do: its
+ *                         shadow is drawn when it is made, shown, moved or thrown away, which Unreal hears of by itself,
+ *                         and kept between. Not where a paint moves the points or cuts the shape out (wind sway, a
+ *                         masked paint): that may change with time, and stays as before. A change of the switch is
+ *                         seen at once (every still model's proxy is made again). 0: as before. The same picture
+ *                         either way.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -463,6 +475,7 @@ namespace TheaterSpeed
 	double TreesSpread(); // (tc.Speed.TreesSpread) the ms a frame the woods' month turn may take: 0 all in the month's frame, as before
 	bool TreesEven(); // (tc.Speed.TreesEven) the woods' turn a square at a time while the frame's ms last, those in sight counted by their points too: false by a square's average cost, as before
 	double ParkedSpread(); // (tc.Speed.ParkedSpread) the ms a frame the airfields' parked aircraft may take to be made as the eye comes close: 0 all in one frame, as before
+	bool StillShade(); // (tc.Speed.StillShade; on any thread) a still model says its shape cannot change, so its shadow is kept: false drawn again every frame, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
