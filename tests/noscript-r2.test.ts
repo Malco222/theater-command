@@ -25,7 +25,7 @@ import { startOpen } from '../src/campaign/staff';
 import { monthsFor, techById } from '../src/campaign/tech';
 import { runTurnAI } from '../src/campaign/turn';
 import { peaceFooting } from '../src/campaign/world';
-import type { Game } from '../src/campaign/types';
+import type { Game, ShipClass } from '../src/campaign/types';
 
 const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { noscript: boolean }; act(a: string): { ok: boolean; note: string } } }).TC;
 
@@ -84,6 +84,18 @@ describe('the level deal', () => {
       expect(level.airFleets.filter((f) => f.nat === nat).reduce((s, f) => s + f.ftr + f.bmr, 0), nat).toBeGreaterThan(0);
     }
   });
+
+  it('gives every country with a harbour small ships of its own, and takes no navy a ship', () => {
+    const old = begin(3, 5, false), ships = (g: Game, nat: string, c: ShipClass): number => g.fleets.filter((f) => f.nat === nat).reduce((n, f) => n + f.ships[c], 0);
+    let coasts = 0;
+    for (const nat of living(level)) {
+      const coast = level.regions.some((r) => r.owner === nat && !r.overseas && r.port && r.seas.length > 0);
+      if (coast) { coasts++; expect(ships(level, nat, 'dd'), nat).toBeGreaterThanOrEqual(Math.round(SANDBOX.fleet.dd * homeWorks(level, nat))); }
+      for (const c of ['bb', 'cv', 'ca', 'dd', 'ss'] as const) expect(ships(level, nat, c), `${nat} ${c}`).toBeGreaterThanOrEqual(ships(old, nat, c));
+    }
+    expect(coasts).toBeGreaterThan(40);
+    for (const f of level.fleets) if (!level.nations[f.nat].atWar.length) expect(f.stance, f.name).toBe('port');
+  }, 600000);
 
   it('keeps the great powers ahead, by far less than history did', () => {
     const old = begin(3, 5, false);

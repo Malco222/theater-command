@@ -3,19 +3,21 @@
 // going to be much easier as a superpower than it would one of the smaller groups").
 //
 // On the first day of a grand campaign that is played at Anything goes, with the switch of noscript.ts on, every country
-// is dealt factories, an army, a reserve of men, a treasury and an air force by one formula for all, from the size of the
+// is dealt factories, an army, a reserve of men, a treasury, an air force and its small ships by one formula for all, from the size of the
 // country as it stands on the map: no list of 1939's armies is read. The corps that stand already stay, under their own
 // names; the largest armies give some up, and the small ones raise what they lack. Dealt once, in the first month, and
 // never again: a campaign turned to Anything goes later keeps the armies it has, and only the calendar goes.
 //
 // Every number is in data/campaign/sandbox.json. No dice of the war are drawn.
 
-import type { Corps, Game, Kind, Region } from './types';
+import type { Corps, Game, Kind, Region, ShipClass } from './types';
 import { addCorps, allied, bloc, computeSupply, headline, removeCorps, setWar } from './game';
 import { majorsOf } from './diplomacy';
 import { corpsName } from './economy';
 import { isCity } from './arsenal';
 import { foundAirFleet, seedField } from './air';
+import { foundFleet, openingStations } from './navy';
+import { mendStars } from './stars';
 import { roomForDivision } from './islands';
 import { openGoals } from './goals';
 import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, scriptDraw, shoresNear } from './noscript';
@@ -134,6 +136,24 @@ function dealAir(g: Game, nat: string): void {
   }
 }
 
+/**
+ * A country with a harbour opens with at least the small ships its works could keep: 1939 gave Sweden, Turkey, Greece
+ * and Spain none at all. Nothing is taken from anybody: the great navies stay as they are, and a battleship or a carrier
+ * is for each country to build.
+ */
+function dealFleet(g: Game, nat: string, works: number): void {
+  const ports = homeOf(g, nat).filter((r) => r.port && r.seas.length).sort((a, b) => worth(g, b) - worth(g, a) || a.id - b.id);
+  if (!ports.length) return;
+  const mine = g.fleets.filter((f) => f.nat === nat);
+  let to = mine[0];
+  for (const [cls, per] of Object.entries(SANDBOX.fleet) as [ShipClass, number][]) {
+    const lack = Math.round(per * works) - mine.reduce((n, f) => n + f.ships[cls], 0);
+    if (lack <= 0) continue;
+    to ??= foundFleet(g, nat, ports[0], `${g.nations[nat].adj} Fleet`);
+    mendStars(to, cls);
+    to.ships[cls] += lack;
+  }
+}
 
 /** Puts September 1939's wars and alliances away: every country stands alone, on its own ground, with a leaning drawn from the war's seed. */
 function clearSides(g: Game): void {
@@ -231,9 +251,13 @@ export function dealLevel(g: Game): boolean {
     g.flags[`mp:${nat}`] = men;
     n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
     dealAir(g, nat);
+    dealFleet(g, nat, works);
     n.armyPeak = want;
   }
   dealWars(g);
+  // (The navies of the countries at war are at their stations, and the others' in harbour.)
+  for (const f of g.fleets) if (!g.nations[f.nat].atWar.length && f.base >= 0) { f.stance = 'port'; f.zone = g.regions[f.base].seas[0] ?? f.zone; }
+  openingStations(g);
   // (What the player plays for is counted from the country as it was dealt.)
   if (g.human) openGoals(g, g.human, g.turn);
   // (The supply picture is drawn at once: a country that had no army before the deal had none to save.)

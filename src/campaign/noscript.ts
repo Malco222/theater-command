@@ -24,6 +24,7 @@ interface Rules {
   men: { base: number; perDiv: number; class: number };
   money: { least: number; most: number };
   air: { knee: number; high: number; least: number; perFactory: number; ftr: number; peace: number };
+  fleet: Record<string, number>;
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
   claims: { peer: number; treaty: number; strong: number; stubborn: number };
