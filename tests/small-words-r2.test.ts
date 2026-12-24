@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AAn, aAn } from '../src/campaign/articles';
 import { homeAlarms } from '../src/campaign/danger';
-import { addCorps, atWar, createGame, setWar } from '../src/campaign/game';
+import { addCorps, atWar, capture, createGame, placeName, setWar } from '../src/campaign/game';
 import { startOpen } from '../src/campaign/staff';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -116,5 +116,25 @@ describe('the trade page: a button only where a country would sign', () => {
     const rest = sections().find((x) => x.heading === 'NOT TODAY');
     if (rest) expect(rest.text).toMatch(/^(One more country has|\d+ more countries have) nothing to sign:\n/);
     expect(rest?.rows ?? []).toEqual([]);
+  });
+});
+
+describe('ground freed for an ally is told', () => {
+  it('Greek troops retake a Yugoslav province: one line, on the month\'s news, and the ground is Yugoslavia\'s', () => {
+    const g = startOpen(createGame(7, 'GRE'));
+    for (const nat of ['GRE', 'YUG']) if (!atWar(g, 'GER', nat)) setWar(g, 'GER', nat);
+    for (const nat of ['GRE', 'YUG']) g.nations[nat].league = true;
+    const r = g.regions.find((x) => x.owner === 'YUG' && !x.cap)!;
+    r.ctrl = 'GER';
+    capture(g, r, 'GRE');
+    expect(r.ctrl).toBe('YUG');
+    const told = g.headlines.filter((h) => h.text.includes('Your troops freed'));
+    expect(told.map((h) => [h.text, h.nat, h.region, h.kind])).toEqual([[`Your troops freed ${placeName(r.name)}; it returns to Yugoslavia.`, 'GRE', r.id, 'info']]);
+    // The enemy's own ground, and an ally's troops: no such line.
+    const own = g.regions.find((x) => x.owner === 'GER' && !x.cap)!;
+    capture(g, own, 'GRE');
+    r.ctrl = 'GER';
+    capture(g, r, 'YUG');
+    expect(g.headlines.filter((h) => h.text.includes('Your troops freed'))).toHaveLength(1);
   });
 });

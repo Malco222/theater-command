@@ -4037,12 +4037,16 @@ export function capture(g: Game, r: Region, nat: string, rising = false): void {
   if (r.cap && r.owner === old) headline(g, 'fall', `${r.name} falls to ${g.nations[nat].adj} forces.`, old, r.id, { arm: 'land', won: nat, lost: old });
   // Overseas the prizes are the ports: whoever holds them feeds the army that fights there.
   else if (r.overseas && r.port && r.vp > 0 && atWar(g, nat, old)) headline(g, 'battle', `${r.name} falls to ${g.nations[nat].adj} forces.`, old, r.id, { arm: 'land', won: nat, lost: old });
+  const foe = atWar(g, nat, old); // (read before the loss of this ground can end the war)
   // (Brian, 18 November: ground a great power owns, taken from it in war, gives a smaller taker its capital-ship plans.)
   plansOnCapture(g, r, nat, old);
   checkCollapse(g, old, nat);
   // The grand campaign: ground of France's taken back from Vichy goes to a freed France. (A fallen country whose
   // capital its conqueror's enemies now hold comes back at the month's end, ruling 229 part 2: turn.ts.)
   retaken(g, r);
+  // (The campaign playtest of 24 December 2026: the player drove the enemy out of an ally's province, the ground went to the
+  // ally as it always does, and nothing told him that his troops had freed it.) One line of his month's news.
+  if (nat === g.human && foe && r.ctrl !== nat && allied(g, nat, r.ctrl)) headline(g, 'info', `Your troops freed ${placeName(r.name)}; it returns to ${theName(g.nations[r.ctrl])}.`, nat, r.id);
   // A third country's corps at peace with the new holder goes home (ruling b341(b), the grand campaign).
   if (g.flags.open === 1) goHome(g, r);
 }
