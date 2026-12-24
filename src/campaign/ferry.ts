@@ -16,8 +16,9 @@ import ferryData from '../../data/campaign/ferry.json';
 import type { AirFleet, Game, Region } from './types';
 import {
   AIR, airRange, airWar, airfieldsHold, assessAir, carrierOf, cover, fieldRoom, fly, groupAt, isOffensive, legKm, legKmAt, overOcean, shipAir,
-  whyNotMission, whyNotShipAir, whyNotStop, SHIP_AIR_ONE, SHIP_AIR_ROOM,
+  whyNotMission, whyNotShipAir, whyNotStop, SHIP_AIR_ROOM,
 } from './air';
+import { cratesCost, noCrates } from './cratedair';
 import { allied, atWar, headline } from './game';
 import { SIGHT, sightOf } from './intel';
 import { fleetKnown } from './carriers';
@@ -252,13 +253,14 @@ function routeTo(g: Game, f: AirFleet, r: Region, quick: FerryHop[] | null, safe
   // No chain: across an ocean it goes crated by sea, by the rule there was before (one group of a nation a month).
   const gap = shortWhy(g, f, r, reach, R);
   if (overOcean(g, f, r) && !stopWhy) {
-    const free = g.flags[`fy:air:${f.nat}`] !== g.turn && f.moved !== g.turn && f.flew !== g.turn;
+    const free = !noCrates(g, f.nat) && f.moved !== g.turn && f.flew !== g.turn;
+    const cost = free ? cratesCost(g, f.nat) : ''; // (release 2, cratedair.ts: empty with that switch off)
     const wait = !fieldRoom(g, r.id, f) ? SHIP_AIR_ROOM : null;
     const path = seaPath(g, f.nat, g.regions[f.base], r);
     const risk = path ? crossingRisk(g, f.nat, path) * NAVY.intercept.loss : null;
     const turns = free ? 1 : 2;
     const danger = risk === null ? 'The danger at sea is not known: its field has no harbour.' : Math.round(risk * 100) >= 1 ? `Danger to the ships on the way: about ${Math.round(risk * 100)}%.` : 'No danger at sea known on the way.';
-    return { ...base, how: 'sea', turns, sea: { risk, wait }, words: `${turnsWord(turns)}: no chain of fields in range, so it goes crated by sea. ${danger}${wait ? ` ${wait} It waits until there is room.` : ''} ${gap}` };
+    return { ...base, how: 'sea', turns, sea: { risk, wait }, words: `${turnsWord(turns)}: no chain of fields in range, so it goes crated by sea. ${cost ? `${cost} ` : ''}${danger}${wait ? ` ${wait} It waits until there is room.` : ''} ${gap}` };
   }
   const why = stopWhy ?? `No chain of your side's airfields reaches ${r.name}. ${gap}`;
   return { ...base, why, words: why };
@@ -351,7 +353,7 @@ function goOn(g: Game, f: AirFleet): void {
       delete f.way;
       const why = whyNotShipAir(g, f, dest);
       f.way = w;
-      if (why === SHIP_AIR_ONE || why === SHIP_AIR_ROOM) return;
+      if (why === SHIP_AIR_ROOM || (why && why === noCrates(g, f.nat))) return;
       if (why) { if (!replan(g, f) || f.way?.sea) return; continue; }
       delete f.way;
       if (shipAir(g, f, dest)) { headline(g, 'event', `${f.name} reaches ${dest.name}, crated by sea.`, f.nat, dest.id); return; }

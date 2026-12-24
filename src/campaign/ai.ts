@@ -25,6 +25,8 @@ import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
+import { WAVE, beachOpen, waveOn } from './secondwave';
+import { cratesLeft, cratesSailed } from './cratedair';
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { ordersIssued } from './captured';
@@ -1213,7 +1215,7 @@ function mainCampaign(g: Game, nat: string): void {
   const owed = FR && !ph?.landings ? owedLandings(g, nat, FR) : null;
   if (owed) landings(g, nat, owed);
   const sea = FR ? frontsMonth(g, nat, FR, ph?.landings ? ph : owed, ph) : ph;
-  if (open) { descent(g, nat); hop(g, nat, sea); ferry(g, nat); reinforce(g, nat); }
+  if (open) { descent(g, nat); hop(g, nat, sea); followAshore(g, nat); ferry(g, nat); reinforce(g, nat); }
   if (ph?.release) release(g, nat, ph.release);
   const posture = ph?.posture ?? 'defend';
   entrusted = handedOver(g, nat, ph);
@@ -2775,7 +2777,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) return;
   // The men already ashore come first: while their harbour is still a front, the next lift goes to them.
   const lodged = g.regions[(g.flags[`st:lodged:${nat}${sfx}`] ?? 0) - 1];
-  if (lodged && lodged.ctrl === nat && lodged.port && lodged.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) {
+  // (Release 2, secondwave.ts: its beach too, for the months it takes ships. Never with that switch off.)
+  if (lodged && lodged.ctrl === nat && (lodged.port || beachOpen(g, nat, lodged)) && lodged.nb.some((j) => atWar(g, nat, g.regions[j].ctrl))) {
     let sent = 0;
     for (const c of force) if (c.nat === nat && fits(g, lodged, nat, [c], { rows: placed(g, lodged, nat).length }) && holdsAshore(g, nat, lodged, [c], followUp(g, nat, quay, [c], lodged)) && shipMove(g, c, lodged)) sent++;
     if (sent) { went(2); return; }
@@ -3139,6 +3142,34 @@ function reinforce(g: Game, nat: string): void {
 }
 
 /**
+ * Follow the first wave ashore (release 2, secondwave.ts; nothing with that switch off). A coast this staff has just
+ * taken from the sea takes more of its troops for some months, port or no port. While the enemy holds ground next door
+ * to it, the staff sends what stands ready in a harbour within a landing's reach: the strongest first, up to the
+ * table's number a month, by a crossing no riskier than its own landings ask, and never the corps the floor at home
+ * keeps. The descent's own beachhead is fed by its own row (`crossSea`, `lodged`); this one feeds the others, those of
+ * the Pacific's hops above all. A corps the staff has on hold, on a quay, in a town or beside a front is not asked.
+ */
+function followAshore(g: Game, nat: string): void {
+  if (!waveOn(g) || liftLeft(g, nat) < 1) return;
+  const D = descentAsks();
+  if (!D) return;
+  const shores = g.regions.filter((r) => beachOpen(g, nat, r) && r.nb.some((j) => atWar(g, nat, g.regions[j].ctrl)));
+  if (!shores.length) return;
+  const ready = g.corps
+    .filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng' && !c.hold && !c.airborne && !c.town && c.joint === undefined && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !onFront(c) && !lentOut(g, c))
+    .filter((c) => { const q = g.regions[c.reg]; return q.port && !q.nb.some((j) => atWar(g, nat, g.regions[j].ctrl)); })
+    .sort((a, b) => atkPower(g, b) - atkPower(g, a) || a.id - b.id);
+  for (const r of shores) {
+    let sent = 0;
+    for (let i = 0; i < ready.length && sent < WAVE.staff && liftLeft(g, nat) >= 1;) {
+      const c = ready[i], q = g.regions[c.reg];
+      const path = seaPath(g, nat, q, r, { max: NAVY.landing.range });
+      if (path && crossingRisk(g, nat, path) <= D.risk && !(leavesHome(g, nat, q) && mayLeave(g, nat) < 1) && shipMove(g, c, r)) { ready.splice(i, 1); sent++; } else i++;
+    }
+  }
+}
+
+/**
  * Where a country's army has gone across an ocean, its fleet and its air groups go too (world.json 'overseas'). Once
  * the first corps is across: each fleet named under 'fleet' moves its base to the harbour where the army is built
  * up (or the port of its side's nearest to it that the ships can reach) and takes the sea off it for its beat, so
@@ -3170,9 +3201,12 @@ function follow(g: Game, nat: string, O: OverseasRules): void {
     holdTo(g, f, 1);
     headline(g, 'event', `The ${f.name} crosses the ocean to ${to.name}: the ${n.adj} fleet goes where its army has gone, to cover the crossings still to come.`, nat, to.id);
   }
-  if (O.air === undefined || g.flags[`fy:air:${nat}`] === g.turn) return;
+  // (Release 2, cratedair.ts: with that switch on more groups follow the first in what shipping the army has left over
+  // this month, never one more than stand at home beyond those kept there. Off: one, as before.)
+  if (O.air === undefined || (g.flags[`fy:air:${nat}`] === g.turn && !cratesLeft(g, nat))) return;
   const home = airFleetsOf(g, nat).filter((f) => !afloat(f) && beyondEurope(f.base) && !homeCommand(f)).sort((a, b) => b.ftr + b.bmr - (a.ftr + a.bmr) || a.id - b.id);
-  if (home.length <= O.air) return;
+  let spare = home.length - O.air;
+  if (spare <= 0) return;
   for (const f of home) {
     let to: Region | null = null, bd = Infinity;
     for (const r of g.regions) {
@@ -3181,9 +3215,9 @@ function follow(g: Game, nat: string, O: OverseasRules): void {
       if (d < bd) { bd = d; to = r; }
     }
     if (!to || !rebaseAir(g, f, to, true)) continue;
-    g.flags[`fy:air:${nat}`] = g.turn;
+    cratesSailed(g, nat);
     if (g.human !== null && (allied(g, g.human, nat) || atWar(g, g.human, nat))) headline(g, 'info', `${f.name} of the ${n.adj} air force has crossed the ocean with the army, to the airfields of ${to.name}.`, nat, to.id);
-    break;
+    if (--spare <= 0 || !cratesLeft(g, nat)) break;
   }
 }
 

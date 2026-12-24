@@ -131,7 +131,7 @@ import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar'
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
 import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
-import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
+import { AIR, MISSION, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
 import { airAct, airPage, crewRollOn, setCrewRoll } from '../../../src/campaign/airpages';
@@ -161,6 +161,8 @@ import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../s
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
+import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
+import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { noscriptSet } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
@@ -1293,6 +1295,10 @@ function drawView(step = false) {
     neutralports: neutralSet(s),
     // (Release 2, postroom.ts) Whether a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     postRoom: postroomSet(s),
+    // (Release 2, cratedair.ts) Whether more air groups than one can cross an ocean in a month, each further one in the place of a corps in the troopships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
+    cratedAir: cratedSet(s),
+    // (Release 2, secondwave.ts) Whether a coast just taken from the sea takes more troops for some months without a port (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
+    secondWave: waveSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
     armclock: armclockSet(s),
     // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
@@ -5161,7 +5167,7 @@ function seaReach(ids: number[]) {
   let beaches: number[] = [];
   if (humanUp(s) && !onEve(s)) seaReading(s, () => {
     const cs = afield(corpsById(s, ids).filter((c) => canOrder(s, c))); // (the 1.5.3 review: the garrison beside the field army stays in its town)
-    for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) ports.add(r.id);
+    for (const c of cs) for (const r of s.regions) if ((r.port || beachOpen(s, c.nat, r)) && r.id !== c.reg && whyNotShip(s, c, r) === null) ports.add(r.id);
     beaches = landingTargets(s, cs).map((r) => r.id);
   });
   return { ports: [...ports], beaches };
@@ -5962,7 +5968,7 @@ function force(kind: string, id: number) {
     // (85.1: the player's list is moveTargets, as in the browser: the far islands of the wider world by sea included. airBases is the staffs'.)
     const bases = moveTargets(s, f).sort((a, b) => Math.hypot(a.x - base.x, a.y - base.y) - Math.hypot(b.x - base.x, b.y - base.y)).slice(0, 5);
     for (const r of bases) {
-      options.push({ key: `airbase:${id}:${r.id}`, label: `Move to airfields in ${r.name}`, detail: overOcean(s, f, r) ? SHIP_AIR_TIP : 'Settling in costs it some readiness for a month.', ok: up, why: notNow });
+      options.push({ key: `airbase:${id}:${r.id}`, label: `Move to airfields in ${r.name}`, detail: overOcean(s, f, r) ? cratesTip(s, f.nat) : 'Settling in costs it some readiness for a month.', ok: up, why: notNow });
     }
   }
   return {
@@ -7345,7 +7351,7 @@ function rebasePage(s: Game, id: number): Page | null {
   const base = s.regions[f.base];
   const rows: PageRow[] = moveTargets(s, f).sort((a, b) => Math.hypot(a.x - base.x, a.y - base.y) - Math.hypot(b.x - base.x, b.y - base.y)).slice(0, 14).map((r) => ({
     nat: r.ctrl, title: r.name, lines: [`${workLevel(s, 'field', r.id) > 0 ? `Airfields of level ${workLevel(s, 'field', r.id)}` : 'Rough landing grounds'}.${s.airFleets.some((x) => x.base === r.id && x.id !== f.id && x.ftr + x.bmr > 0) ? ' Other groups are based there already.' : ''}`],
-    buttons: [{ label: 'MOVE HERE', act: `airbase:${f.id}:${r.id}`, ok: up, tip: overOcean(s, f, r) ? SHIP_AIR_TIP : 'Settling in costs it some readiness for a month.' }],
+    buttons: [{ label: 'MOVE HERE', act: `airbase:${f.id}:${r.id}`, ok: up, tip: overOcean(s, f, r) ? cratesTip(s, f.nat) : 'Settling in costs it some readiness for a month.' }],
   }));
   return {
     id: `rebase:${id}`, title: `A NEW AIRFIELD  \u00B7  ${f.name.toUpperCase()}`, headline: `${rows.length} airfield${rows.length === 1 ? '' : 's'} it could move to, nearest first`,
@@ -10448,6 +10454,20 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = neutralSays(neutralSet(s));
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'cratedairrule') {
+    // (Release 2, cratedair.ts) More air groups by sea, switched in any month. Built switched off, for Brian to choose.
+    setCrated(s, part[1] === 'on');
+    ok = true;
+    note = cratedSays(cratedSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'secondwaverule') {
+    // (Release 2, secondwave.ts) Follow the first wave ashore, switched in any month. Built switched off, for Brian to choose.
+    setWave(s, part[1] === 'on');
+    ok = true;
+    note = waveSays(waveSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'postroomrule') {
     // (Release 2, postroom.ts) Guard posts take no room, switched in any month.
     setPostroom(s, part[1] === 'on');
@@ -12940,6 +12960,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // day; the rules themselves are off until these or the options rows turn them on.)
   neutralportsrule: (s) => setNeutral(s, true),
   postroomrule: (s) => setPostroom(s, true),
+  // (Release 2, cratedair.ts and secondwave.ts: More air groups by sea, and Follow the first wave ashore, 24 December
+  // 2026. Built switched off: their ship list rows ship OFF until Brian has chosen.)
+  cratedairrule: (s) => setCrated(s, true),
+  secondwaverule: (s) => setWave(s, true),
   armclockrule: (s) => setArmclock(s, true),
   // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of
   // that day. A new campaign started at Anything goes is dealt its strengths and wars here, before the first view.)

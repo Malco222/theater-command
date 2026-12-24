@@ -68,6 +68,7 @@ import { seaWhat, seaWhere } from './sea-words';
 import { baseField } from './bargains';
 import { flagName } from './flagnames';
 import { ferryOn, staffFerry } from './ferry';
+import { cratesSailed, noCrates } from './cratedair';
 import { AIRNAMES, airBlocked, airNamesOn, nextNumber, type Label, type RungR2 } from './airnames';
 import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
@@ -1679,7 +1680,9 @@ export const SHIP_AIR_ROOM = 'The airfields there have no room for the whole gro
 export function whyNotShipAir(g: Game, f: AirFleet, r: Region): string | null {
   const no = whyNotBase(g, f, r, true);
   if (no) return no;
-  if (g.flags[`fy:air:${f.nat}`] === g.turn) return SHIP_AIR_ONE;
+  // (Release 2, cratedair.ts: with that switch on, more than one can sail in a month, each further one in a corps' place. Off: SHIP_AIR_ONE, as before.)
+  const full = noCrates(g, f.nat);
+  if (full) return full;
   return fieldRoom(g, r.id, f) ? null : SHIP_AIR_ROOM;
 }
 
@@ -1689,7 +1692,7 @@ export const whyNotMoveAir = (g: Game, f: AirFleet, r: Region): string | null =>
 /** Ships a land air group across an ocean to a friendly airfield with room for it: the nation's one such sailing of the month. */
 export function shipAir(g: Game, f: AirFleet, r: Region): boolean {
   if (!overOcean(g, f, r) || whyNotShipAir(g, f, r) || !rebaseAir(g, f, r, true)) return false;
-  g.flags[`fy:air:${f.nat}`] = g.turn;
+  cratesSailed(g, f.nat);
   return true;
 }
 

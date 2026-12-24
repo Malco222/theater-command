@@ -1,0 +1,21 @@
+{
+  "_about": {
+    "what": "Follow the first wave ashore (release 2, src/campaign/secondwave.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'secondwave', act 'secondwaverule:on' and 'secondwaverule:off', ship list row 'secondwave'). Found by playing America on the whole-world map: four corps landed in Normandy in June 1943 and took it, and no second force could follow, because troops are shipped only from port to port and 'Normandy has no port'. The landing's own success shut the door behind it.",
+    "reads": "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
+    "off": "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
+  },
+  "_months": "How long after a landing its beach still takes ships, the month of the landing not counted. After that troops come through a port again. Four months: the beaches and the artificial harbour of Normandy carried the armies from June 1944 until the great ports opened in the autumn. It is the same wherever a landing is made.",
+  "months": 4,
+  "_staff": "The most corps a computer staff sends over one beach in a month.",
+  "staff": 2,
+  "stops": [3, 4, 5],
+  "says": {
+    "on": "Follow the first wave ashore is on. On the whole-world map, a coast your side has landed on and taken stays open to your troopships for {months} months, port or no port: press BY SEA and send more corps in behind the first, from a harbour within a landing's reach. Each takes a corps' place in your ships. After that you need a port. It is the same for the computer's countries.",
+    "off": "Follow the first wave ashore is off. Once a landing has taken a coast, more troops can be shipped in only if the place has a port.",
+    "open": "The beach is open: more corps can land behind the first {left}, from a harbour within {range} seas. Press BY SEA.",
+    "this": "until the end of this month",
+    "more": "this month and for {n} month{s} more",
+    "far": "{place} is too far to land troops over its beach from {from}: troopships cross {range} seas at most to a beach.",
+    "shut": "{place} has no port, and its beach took ships only for the {months} months after the landing."
+  }
+}
