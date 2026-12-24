@@ -5107,6 +5107,8 @@ function quietNote(month: number, card: MonthCard | null): void {
   if (!quietRun) return;
   quietRun.months++;
   const lines = card ? card.bands.filter((b) => b.kind === 'WAR' || b.kind === 'FALLEN' || b.kind === 'FREED').map((b) => b.text) : [];
+  // (Since 24 December 2026 a declaration of war or a fall can lead the card, and is then in no band: monthcard.ts STORY_MEN.)
+  if (card?.lead && (card.lead.stamp === 'WAR' || card.lead.stamp === 'FALLEN')) lines.unshift(card.lead.headline);
   // (What passed and did not stop the run, for the lines a stop shows: his raids and sea fights, and the small jobs.)
   const s = game();
   let fights: QuietFights | null = null, rows: string[] = [];

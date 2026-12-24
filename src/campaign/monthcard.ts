@@ -45,7 +45,8 @@ import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
 import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
-import { GOAL_KEYS, GOAL_NAME, goalOf, goalState } from './goals';
+import { AIM_NEWS } from './aims';
+import { GOAL_KEYS, GOAL_NAME, goalOf, goalState, type GoalKey } from './goals';
 import { ANNEX_NEWS } from './annexasks';
 import { inOrAt, prizeOf, townName, townSize } from './towns';
 import { skyOf, skyView, weatherOn, zoneOfRegion, zoneOfSea, type SkyView } from './weather';
@@ -510,6 +511,25 @@ const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital:
 const FRONT_PROVINCES = 4;
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
+/**
+ * News that is no battle, in men like every weight here. (The Pacific playtest's review of 24 December 2026, ask 6: the
+ * Soviet Union declared war on Japan under the picture "The Mobile Fleet is struck from the air", Norway capitulated under
+ * "Australian troops land at Palawan from the sea", and a long campaign was lost under a raid on the fleet. Such news had
+ * no weight at all, so it stood in a band or a brass row whatever the month was.) It leads where it weighs more than the
+ * lead the fighting gives. Not doubled as LOST is: it is his news or it is not.
+ *   great  twelve corps: war declared on him by a great power, or on an ally of his that is one; a great power fallen, of
+ *          his side or against it; a campaign of his own won or lost, or the world; his peace with a great power. Sized to
+ *          stand above a city lost in a hard fight, the most a single province comes to (45,000 and the town's 67,500 and
+ *          about 120,000 men, twice as LOST: 465,000), and above three carriers sunk in a raid (221,000, the Soviet month).
+ *   small  four corps: a great power's war on a small ally; a small country fallen; any other peace of his side's. Above a
+ *          landing (90,000), a raid, submarines sunk, and a city lost with nobody in it (137,000, twice as LOST); under a
+ *          city lost in a fight (270,000 and up), so Luxembourg's fall does not cover Sedan's.
+ * Three things are never covered by it, whatever they weigh: a capital lost, a front of his that gives way (GROUND_FRONT,
+ * lost), and a fleet action lost with a battleship or a carrier. A stake that falls due leads as before (ruling 118(f)).
+ */
+const STORY_MEN = { great: 12 * CORPS_MEN, small: 4 * CORPS_MEN };
+/** The rules' news of a campaign goal decided (goals.ts judgeGoals): not an aim's, and not a bold campaign never taken up. */
+const CAMPAIGN_DECIDED = /'s? (short|long|bold) campaign is (won|lost): (.+)\.$/, PEACE_HEAD = /^Peace between .+ and .+$/;
 /** How many honours have a row each; the rest are one row that counts them. */
 const HONOUR_ROWS = 3;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
@@ -556,6 +576,10 @@ interface Ranked {
   moved?: number;
   /** His attack thrown back, or a siege lifted, and the enemy it was against: never the lead where that front went four provinces the other way. */
   failed?: string; lifted?: string;
+  /** A fleet action he lost with a battleship or a carrier of his side's gone: no news of war and peace leads over it (STORY_MEN). */
+  gone?: boolean;
+  /** News that one of his own campaigns is won or lost, or the world is: it can lead the card (STORY_MEN). */
+  decided?: { key: GoalKey | null; won: boolean; title: string; text: string };
   /** Declarations of war far from him, folded into one row: it keeps its class's brass and stands after his own battles. */
   far?: boolean;
 }
@@ -1205,7 +1229,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.facts = [{ n: String(shipCount(sumShips(us, 'ships'))), label: 'ships engaged' }, { n: String(shipCount(ourSunk)), label: 'lost' }, { n: String(shipCount(theirSunk)), label: 'of theirs sunk' }];
     Object.assign(row, dated(r.turn));
     // (A fleet action is never a light thing: it starts at a corps, and the ships sunk add their cost.)
-    ranked.push({ row, sub: 0, weight: CORPS_MEN + shipsWeight(theirSunk) + shipsWeight(ourSunk), fleet: true, great: true });
+    ranked.push({ row, sub: 0, weight: CORPS_MEN + shipsWeight(theirSunk) + shipsWeight(ourSunk), fleet: true, great: true, ...(!good && greatShips(ourSunk) ? { gone: true } : {}) });
   }
   const airAt = new Set<number>();
   const airAtSea: string[] = [];
@@ -1540,7 +1564,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.head = first(h.text);
     if (h.region !== undefined) row.region = h.region;
     used.add(h);
-    ranked.push({ row, sub: h.kind === 'goal' ? 0 : 1, weight: 0 });
+    // (A campaign lost is no good news: "The United States' long campaign is lost" stood in the colour of a win.)
+    const end = h.kind === 'goal' && mine(h.nat) ? CAMPAIGN_DECIDED.exec(h.text) : null, world = h.kind === 'goal' && mine(h.nat) && g.flags['dom:won'] === h.turn && !end && h.text.indexOf(AIM_NEWS) < 0;
+    if (end?.[2] === 'lost') row.tone = 'bad';
+    ranked.push({ row, sub: h.kind === 'goal' ? 0 : 1, weight: 0, ...(end ? { decided: { key: end[1] as GoalKey, won: end[2] === 'won', title: end[3], text: h.text } } : world ? { decided: { key: null, won: true, title: '', text: h.text } } : {}) });
   }
   if (folded.length) {
     const row = blank();
@@ -1640,6 +1667,12 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const both = banded.filter((b) => (b.band.word === 'FREED' || b.band.word === 'FALLEN') && b.h.nat === nat);
     const keep = both.reduce((a, b) => (hs.indexOf(b.h) > hs.indexOf(a.h) ? b : a));
     for (const b of both) if (b !== keep) banded.splice(banded.indexOf(b), 1);
+  }
+  // (A peace is written under each country that signs it, with one title: "Peace between Japan and China" stood in both
+  // bands of one card. His own country's is the one that stays.)
+  for (const b of banded.filter((x) => x.band.word === 'NEWS' && PEACE_HEAD.test(x.band.head))) {
+    const same = banded.filter((x) => x.band.word === 'NEWS' && x.band.head === b.band.head), keep = same.find((x) => mine(x.h.nat)) ?? same[0];
+    for (const x of same) if (x !== keep) banded.splice(banded.indexOf(x), 1);
   }
   const DECLARES = /^(.+?) declares war on (.+)$/;
   for (const b of [...banded]) {
@@ -1771,6 +1804,115 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       ranked.push({ row, sub: 0, weight: 0, far: true });
     });
   }
+  // ---- News that can lead the card (STORY_MEN) ---------------------------------------------------------------
+  /** The month's greatest news that is no battle, as a lead: what happened, and what it means for him now. Null where it brought none. */
+  function newsLead(): { men: number; row: CardRow; band?: (typeof banded)[number]; goal?: Ranked } | null {
+    type Story = { men: number; row: CardRow; band?: (typeof banded)[number]; goal?: Ranked };
+    const out: Story[] = [], powers = majorsOf(g), names = (ids: string[]): string => listOf(ids.map((x) => theName(g.nations[x])));
+    /** The great powers at war with him as he reads the card, but `not` one the sentence before has told. */
+    const against = (not?: string): string[] => powers.filter((x) => x !== not && !mine(x) && !!g.nations[x]?.alive && foe(x));
+    const still = (not?: string): string => { const xs = against(not); return !xs.length ? 'No great power is at war with you now.' : xs.length === 1 ? `${cap(theName(g.nations[xs[0]]))} is the one great power still at war with you.` : `Still at war with you: ${names(xs)}.`; };
+    const lead = (b: (typeof banded)[number] | null, men: number, x: Partial<CardRow>, goal?: Ranked): void => {
+      const row: CardRow = { ...blank(), cls: 2, ours: me, ...(b ? { week: b.band.week, head: b.band.head, line: `${b.band.head}.`, ...(b.band.month ? { month: b.band.month } : {}), ...(b.band.region !== undefined ? { region: b.band.region } : {}) } : {}), ...x };
+      out.push({ men, row, ...(b ? { band: b } : {}), ...(goal ? { goal } : {}) });
+    };
+    const declared = (a: string, on: string): boolean => (g.flags[`war:${a}:${on}`] ?? -1) >= mark.turn && atWar(g, a, on);
+    // His own campaigns, and the world. (The long one before the bold and the short, a win before a loss.)
+    const ends = ranked.filter((x) => x.decided).sort((a, b) => Number(b.decided!.key === null) - Number(a.decided!.key === null) || Number(b.decided!.won) - Number(a.decided!.won) || ['long', 'bold', 'short'].indexOf(a.decided!.key!) - ['long', 'bold', 'short'].indexOf(b.decided!.key!));
+    if (ends.length) {
+      const x = ends[0], d = x.decided!, tone: CardTone = d.won ? 'good' : 'bad';
+      const open = GOAL_KEYS.filter((k) => k !== d.key && !!goalOf(g, me, k) && goalState(g, k) === 'open').map((k) => `your ${GOAL_NAME[k]} (${goalOf(g, me, k)!.title})`);
+      lead(null, STORY_MEN.great, { week: x.row.week, ...(x.row.month ? { month: x.row.month } : {}), tag: d.won ? 'WON' : 'LOST', tone, place: 'Campaign goal', kind: d.key ? 'YOUR CAMPAIGN' : 'THE WORLD', picture: 'troops', region: N.capital,
+        head: d.key ? `Your ${GOAL_NAME[d.key]} is ${d.won ? 'won' : 'lost'}: ${d.title}` : first(d.text), line: `${first(d.text)}.`,
+        follows: d.key ? `${open.length ? `Still open: ${listOf(open)}.` : 'No campaign of yours is still open.'}${N.atWar.length ? ' The war goes on.' : ''}` : d.text.slice(first(d.text).length + 1).trim() || d.text,
+        facts: GOAL_KEYS.filter((k) => !!goalOf(g, me, k) && goalState(g, k) !== 'open').map((k) => ({ n: goalState(g, k) === 'won' ? 'Won' : 'Lost', label: GOAL_NAME[k] })) }, x);
+    }
+    for (const b of banded) {
+      if (b.band.word === 'WAR') {
+        // A great power that declared war on him since the mark, or on an ally of his, as the band tells it.
+        const tells = (m: string): boolean => b.h.nat === m || b.band.nats.includes(m) || nameAt(m, b.band.head) >= 0;
+        const on = powers.find((m) => !mine(m) && !!g.nations[m]?.alive && declared(m, me) && tells(m));
+        const by = on ?? powers.find((m) => !side(m) && !!g.nations[m]?.alive && tells(m) && !mine(b.h.nat) && Object.keys(g.nations).some((x) => !mine(x) && side(x) && declared(m, x) && nameAt(x, b.band.text) >= 0));
+        if (!by) continue;
+        const M = g.nations[by], them = theName(M);
+        const near = g.regions.filter((r) => r.ctrl === me && r.nb.some((n) => g.regions[n]?.ctrl === by)).sort((p, q) => q.vp - p.vp || p.id - q.id), rest = against(by);
+        const border = near.length ? `Its ground borders ${near.length === 1 ? theIn(near[0].name) : `${count(near.length).toLowerCase()} of your provinces: ${near.length > 4 ? `${near.slice(0, 3).map((r) => theIn(r.name)).join(', ')} and ${near.length - 3} more` : listOf(near.map((r) => theIn(r.name)))}`}.` : 'Its ground borders none of yours: it can come at you only by sea, by air or across another country.';
+        if (on) {
+          lead(b, STORY_MEN.great, { tag: 'WAR', tone: 'bad', place: M.name, theirs: by, kind: 'DECLARATION OF WAR', picture: 'troops', join: { word: 'against', name: them },
+            follows: `${border}${rest.length ? ` You are at war with ${names(rest)} too.` : ''}`,
+            facts: [{ n: String(near.length), label: near.length === 1 ? 'province of yours on its border' : 'provinces of yours on its border' }, { n: String(rest.length + 1), label: rest.length ? 'great powers at war with you' : 'great power at war with you' }] });
+        } else {
+          const hit = Object.keys(g.nations).filter((x) => !mine(x) && side(x) && declared(by, x) && nameAt(x, b.band.text) >= 0);
+          lead(b, hit.some((x) => majors.has(x)) ? STORY_MEN.great : STORY_MEN.small, { tag: 'WAR', tone: 'bad', place: M.name, ours: by, theirs: hit[0], kind: 'DECLARATION OF WAR', picture: 'troops', join: { word: 'against', name: theName(g.nations[hit[0]]) },
+            follows: `${cap(names(hit))} ${hit.length > 1 ? 'are' : 'is'} on your side. ${foe(by) ? `${cap(them)} is at war with you too. ${near.length ? border : ''}`.trim() : `You are still at peace with ${them}.`}`,
+            facts: [{ n: String(against().length), label: against().length === 1 ? 'great power at war with you' : 'great powers at war with you' }] });
+        }
+      } else if (b.band.word === 'FALLEN') {
+        // An ally that gives in, or an enemy: a country of his side's by its alliance, one his enemy took, or one his side did.
+        const nat = b.h.nat, p = fellOf(b.h);
+        if (!nat || mine(nat) || !g.nations[nat] || !p || p.how === 'annexed') continue;
+        const fought = (x: string): boolean => g.flags[`war:${x}:${nat}`] !== undefined || g.flags[`war:${nat}:${x}`] !== undefined;
+        const enemy = mine(p.by) || side(p.by) || fought(me), ally = !enemy && (side(nat) || foe(p.by));
+        if (!enemy && !ally) continue;
+        const F = g.nations[nat], idle = g.corps.filter((c) => c.nat === me && !c.dead && g.regions[c.reg]?.owner === nat).length;
+        const friends = powers.filter((x) => !mine(x) && x !== nat && side(x) && !!g.nations[x]?.alive);
+        lead(b, majors.has(nat) ? STORY_MEN.great : STORY_MEN.small, { tag: 'FALLEN', tone: enemy ? 'good' : 'bad', place: F.name, ours: nat, kind: 'CAPITULATION', picture: 'town',
+          follows: enemy ? `${still(nat)}${idle ? ` ${plural(idle, 'corps', 'corps')} of yours ${idle === 1 ? 'stands' : 'stand'} on its ground, free for another front.` : ''}`
+            : `${cap(theName(F))} fights beside you no more. ${friends.length ? `Of the great powers, ${names(friends)} ${friends.length === 1 ? 'is' : 'are'} still on your side.` : 'No great power is on your side now.'}`,
+          facts: [...(p.provinces > 0 ? [{ n: String(p.provinces), label: p.provinces === 1 ? 'home province given up' : 'home provinces given up' }] : []), { n: String(against(nat).length), label: against(nat).length === 1 ? 'great power at war with you' : 'great powers at war with you' }] });
+      } else if (b.band.word === 'NEWS' && PEACE_HEAD.test(b.band.head) && b.h.nat && (mine(b.h.nat) || side(b.h.nat))) {
+        const with_ = namedIn(b.band.head).filter((x) => x !== b.h.nat), other = with_[0];
+        lead(b, mine(b.h.nat) && with_.some((x) => majors.has(x)) ? STORY_MEN.great : STORY_MEN.small, { tag: 'PEACE', tone: 'plain', place: 'Peace', ours: b.h.nat, kind: 'PEACE', picture: 'town',
+          follows: `${b.band.text}${mine(b.h.nat) ? ` ${still(other)}` : ''}`, facts: [] });
+      }
+    }
+    // (The heaviest; and of the same weight the first in this order: his own campaign, then the bands as they rank.)
+    return out.reduce<Story | null>((best, x) => (!best || x.men > best.men ? x : best), null);
+  }
+
+  // ---- The order, the lead and the fold ---------------------------------------------------------------------
+  // The place adds by its rank, and a capital more than any ordinary battle of the month.
+  const placed = ranked.filter((x) => x.place !== undefined);
+  const ordinary = Math.max(0, ...placed.filter((x) => x.place !== 'capital').map((x) => x.weight + (PLACE_MEN[x.place!] ?? 0)));
+  for (const x of placed) x.weight += x.place === 'capital' ? Math.max(PLACE_MEN.capital, ordinary + 1) : PLACE_MEN[x.place!] ?? 0;
+  // (Rulings 84 and 95: what is stamped LOST ranks at twice its weight, the larger rank first, and at equal ranks the loss first.)
+  const lost = (x: Ranked): boolean => x.row.tag === 'LOST' || (x.row.cls === 4 && x.row.tone === 'bad');
+  const rank = (x: Ranked): number => x.weight * (lost(x) ? 2 : 1);
+  // A fleet meeting a fleet is never ranked below a single ship lost alone.
+  const alone = Math.max(0, ...ranked.filter((x) => x.alone).map(rank));
+  const order = (x: Ranked): number => (x.fleet ? Math.max(rank(x), alone + 1) : rank(x));
+  // (A row of far declarations keeps class 2's brass and stands after his own fighting, before the goals and honours.)
+  const klass = (x: Ranked): number => (x.far ? 4.5 : x.row.cls);
+  const inOrder = (): Ranked[] => ranked.sort((a, b) => klass(a) - klass(b) || a.sub - b.sub || order(b) - order(a) || Number(lost(b)) - Number(lost(a)));
+  inOrder();
+  // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
+  // from a fleet action or a great ship sunk.
+  // (The campaign playtest of 24 December 2026, find 2: on the ground the heaviest is now a whole front's story where
+  // there is one, else the heaviest row of all the ground, a count of provinces or a landing among them, since each
+  // weighs what the month came to; before, the first battle led however small, and a count or a landing never could.
+  // An attack thrown back never leads where that front took FRONT_PROVINCES provinces or more in the month, nor a siege
+  // lifted where it lost as many: the row stays, and the next heaviest leads.)
+  const offLead = (x: Ranked): boolean => {
+    const nat = x.failed ?? x.lifted;
+    return nat !== undefined && x.row.region !== undefined && fronts.some((f) => f.nat === nat && f.reach.has(x.row.region!) && (x.failed !== undefined ? f.won : f.lost) >= FRONT_PROVINCES);
+  };
+  const ground = ranked.filter((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe);
+  const leads = ground.some((x) => !offLead(x)) ? ground.filter((x) => !offLead(x)) : ground;
+  const topG = leads.find((x) => x.sub === GROUND_FRONT) ?? leads.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
+  const topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
+  // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
+  const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
+  const best = topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS;
+  card.lead = best?.row ?? null;
+  // News that is no battle leads where it weighs more (STORY_MEN), and is then said there and in no band and no row.
+  // (Not on the card that opens a campaign, and not where a stake or a siege in its last month takes the lead below.)
+  const told = opts.opening || due || fall?.level === 'last' && fall.frame ? null : newsLead();
+  if (told && !ranked.some((x) => x.gone || (lost(x) && (x.place === 'capital' || x.sub === GROUND_FRONT && x.row.cls === 3))) && (!best || told.men > order(best))) {
+    card.lead = told.row;
+    if (told.band) banded.splice(banded.indexOf(told.band), 1);
+    if (told.goal) ranked.splice(ranked.indexOf(told.goal), 1);
+    ranked.push({ row: told.row, sub: -1, weight: 0 });
+  }
   card.bands = banded.slice(0, 2).map((b) => b.band);
   // An item that finds no band keeps its class's colour (red for a warning, brass for the rest) and sits above the first
   // battle row.
@@ -1790,41 +1932,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     if (b.band.region !== undefined) row.region = b.band.region;
     ranked.push({ row, sub: b.rank, weight: 0 });
   }
-
-  // ---- The order, the lead and the fold ---------------------------------------------------------------------
-  // The place adds by its rank, and a capital more than any ordinary battle of the month.
-  const placed = ranked.filter((x) => x.place !== undefined);
-  const ordinary = Math.max(0, ...placed.filter((x) => x.place !== 'capital').map((x) => x.weight + (PLACE_MEN[x.place!] ?? 0)));
-  for (const x of placed) x.weight += x.place === 'capital' ? Math.max(PLACE_MEN.capital, ordinary + 1) : PLACE_MEN[x.place!] ?? 0;
-  // (Rulings 84 and 95: what is stamped LOST ranks at twice its weight, the larger rank first, and at equal ranks the loss first.)
-  const lost = (x: Ranked): boolean => x.row.tag === 'LOST' || (x.row.cls === 4 && x.row.tone === 'bad');
-  const rank = (x: Ranked): number => x.weight * (lost(x) ? 2 : 1);
-  // A fleet meeting a fleet is never ranked below a single ship lost alone.
-  const alone = Math.max(0, ...ranked.filter((x) => x.alone).map(rank));
-  const order = (x: Ranked): number => (x.fleet ? Math.max(rank(x), alone + 1) : rank(x));
-  // (A row of far declarations keeps class 2's brass and stands after his own fighting, before the goals and honours.)
-  const klass = (x: Ranked): number => (x.far ? 4.5 : x.row.cls);
-  ranked.sort((a, b) => klass(a) - klass(b) || a.sub - b.sub || order(b) - order(a) || Number(lost(b)) - Number(lost(a)));
+  inOrder();
   const all = ranked.map((x) => x.row);
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
-  // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
-  // from a fleet action or a great ship sunk.
-  // (The campaign playtest of 24 December 2026, find 2: on the ground the heaviest is now a whole front's story where
-  // there is one, else the heaviest row of all the ground, a count of provinces or a landing among them, since each
-  // weighs what the month came to; before, the first battle led however small, and a count or a landing never could.
-  // An attack thrown back never leads where that front took FRONT_PROVINCES provinces or more in the month, nor a siege
-  // lifted where it lost as many: the row stays, and the next heaviest leads.)
-  const offLead = (x: Ranked): boolean => {
-    const nat = x.failed ?? x.lifted;
-    return nat !== undefined && x.row.region !== undefined && fronts.some((f) => f.nat === nat && f.reach.has(x.row.region!) && (x.failed !== undefined ? f.won : f.lost) >= FRONT_PROVINCES);
-  };
-  const ground = ranked.filter((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe);
-  const leads = ground.some((x) => !offLead(x)) ? ground.filter((x) => !offLead(x)) : ground;
-  const topG = leads.find((x) => x.sub === GROUND_FRONT) ?? leads.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
-  const topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
-  // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
-  const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
-  card.lead = (topG && topS ? ((topS.great && light(topG)) || order(topS) > order(topG) ? topS : topG) : topG ?? topS)?.row ?? null;
   // The month a stake falls due it leads, whatever was fought (ruling 118(f)), and the battle that would have led is
   // the first of the rows.
   if (due) {

@@ -1049,9 +1049,14 @@ describe("the 3D builder's two wording finds", () => {
     // Poland frees Luxembourg in the first week, and Germany takes it back in the third.
     freed(g, 'LUX', 'POL', 1);
     fell(g, 'LUX', ME, 3);
-    const card = monthCard(g, mark, ME);
+    // (Since the fourth round of 24 December 2026 a fall that touches his war leads where nothing heavier was fought, and is
+    // then in no band: tests/month-lead-news-r2. The card that opens a campaign has no such lead: its band is as it was.)
+    const lead = monthCard(g, mark, ME);
+    expect(lead.bands).toEqual([]);
+    expect(lead.lead).toMatchObject({ tag: 'FALLEN', head: 'Luxembourg capitulates to Germany', ours: 'LUX', tone: 'good' });
+    const card = monthCard(g, mark, ME, { opening: true });
     expect(card.bands.map((b) => [b.word, b.head, b.nats])).toEqual([['FALLEN', 'Luxembourg capitulates to Germany', ['LUX', ME]]]);
-    expect(tagged(card, 'FREED')).toEqual([]);
+    expect([...tagged(card, 'FREED'), ...tagged(lead, 'FREED')]).toEqual([]);
     // With two warnings above it the fall is a red row, and it is FALLEN there too.
     const h = game();
     const m2 = monthMark(h, ME);
@@ -1059,7 +1064,8 @@ describe("the 3D builder's two wording finds", () => {
     news(h, { kind: 'event', warn: 'Oil', text: 'The oil will last two months.', nat: ME });
     freed(h, 'LUX', 'POL', 1);
     fell(h, 'LUX', ME, 3);
-    const c2 = monthCard(h, m2, ME);
+    expect(tagged(monthCard(h, m2, ME), 'FALLEN')).toHaveLength(1);
+    const c2 = monthCard(h, m2, ME, { opening: true });
     expect(tagged(c2, 'FREED')).toEqual([]);
     expect(tagged(c2, 'FALLEN')[0]).toMatchObject({ place: 'Luxembourg', ours: 'LUX', theirs: ME, tone: 'bad', line: 'Luxembourg capitulates to Germany.' });
   });
@@ -1093,8 +1099,9 @@ describe("the 3D builder's two wording finds", () => {
     const card = monthCard(g, mark, ME);
     expect(card.month).toBe('September 1939');
     const band = (nat: string) => card.bands.find((x) => x.nats[0] === nat)!;
-    expect(band('LUX').month).toBeUndefined();
-    expect(band('LUX').when).toBe('week 4');
+    // (Luxembourg's fall leads since the fourth round of 24 December 2026, tests/month-lead-news-r2, and keeps its date there.)
+    expect(card.lead).toMatchObject({ tag: 'FALLEN', ours: 'LUX', when: 'week 4' });
+    expect(card.lead!.month).toBeUndefined();
     // News of the month that has just turned is another country's move: the card gives the month and no week of it
     // (ruling 102: a June card said "July, week 4" before his own July had opened).
     expect(band('POL')).toMatchObject({ month: 'October', week: 1, when: 'as October opens' });
