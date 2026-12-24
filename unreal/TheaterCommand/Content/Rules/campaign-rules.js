@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 197669495 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of dd3f51442 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -3660,7 +3660,7 @@
       retry: 2,
       success: { trust: 4 },
       missed: { base: 3, step: 2, most: 11, rest: 9, restMost: 55, aside: 0.5 },
-      take: { months: { village: 4, town: 4, city: 5, capital: 6 }, capital: { village: 3, town: 4, city: 6, capital: 10 }, money: { village: 0.2, town: 0.25, city: 0.4, capital: 0.6 }, odds: 1.5, least: 0.6, reach: 2, hard: { months: 2, reward: 1.5 }, again: 12 },
+      take: { months: { village: 4, town: 4, city: 5, capital: 6 }, capital: { village: 3, town: 4, city: 6, capital: 10 }, money: { village: 0.2, town: 0.25, city: 0.4, capital: 0.6 }, odds: 1.5, least: 0.6, reach: 2, hard: { months: 2, reward: 1.5 }, again: 12, outgrown: { odds: 0.3, foes: 1.5 } },
       hold: { months: 4, capital: 6, siegeCapital: 9, threat: 1, lost: 4, fresh: 2 },
       raise: { months: 6, grow: 1.2, least: 5, capital: 5 },
       trade: { months: 5, capital: 4, money: 0.2 },
@@ -46702,7 +46702,7 @@
   function busyLines(g2, nat) {
     const out = /* @__PURE__ */ new Map();
     for (const b of g2.nations[nat]?.queue ?? []) {
-      if (b.line === void 0) continue;
+      if (b.line === void 0 || b.waits !== void 0) continue;
       const s = slotOf(g2, b);
       if (!s) continue;
       let l = out.get(b.line);
@@ -46750,7 +46750,7 @@
   }
   function nextFree(g2, nat, slot, will) {
     let soon = Infinity;
-    for (const b of g2.nations[nat].queue) if (b.line !== void 0 && slotOf(g2, b) === slot && g2.regions[b.line] && will(g2.regions[b.line])) soon = Math.min(soon, b.eta - g2.turn);
+    for (const b of g2.nations[nat].queue) if (b.line !== void 0 && b.waits === void 0 && slotOf(g2, b) === slot && g2.regions[b.line] && will(g2.regions[b.line])) soon = Math.min(soon, b.eta - g2.turn);
     return soon === Infinity ? 0 : Math.max(1, soon);
   }
   var turns = (n) => n === 1 ? "next turn" : `in ${n} turns`;
@@ -46759,6 +46759,78 @@
     const at5 = nextFree(g2, nat, slot, will);
     if (!at5) return null;
     return slot === "works" ? `Every factory that could build it is busy: the next is free ${turns(at5)}.` : slot === "slip" ? `Every slip big enough is taken: the next is free ${turns(at5)}.` : `Every town is training a unit already: the next is free ${turns(at5)}.`;
+  }
+
+  // ../../src/campaign/billets.ts
+  var billeted = (g2, nat) => g2.flags.open === 1 && nat === g2.human;
+  var placesAt = (g2, nat, r) => Math.max(0, Math.floor(roomLeft(g2, r, nat, r.units.filter((u) => allied(g2, u.nat, nat) && !roomless(g2, u)).length) + 1e-9));
+  function homePlaces(g2, nat) {
+    let all = 0, free2 = 0;
+    for (const r of g2.regions) if (canRaise(g2, nat, r)) {
+      const at5 = placesAt(g2, nat, r);
+      free2 += at5;
+      all += at5 + r.units.filter((u) => allied(g2, u.nat, nat) && !roomless(g2, u)).length;
+    }
+    return { all, free: free2 };
+  }
+  var onOrder = (g2, nat) => g2.nations[nat].queue.filter((b) => b.what === "corps");
+  var mostOf = (g2, kind) => Math.max(specOf(g2, kind)?.divs ?? 0, ownCorpsOn(g2) ? SIZES.most : 0);
+  var takes = (g2, nat, c, kind) => c.nat === nat && !c.dead && c.kind === kind && !c.elite && !c.airborne && !c.vol && !c.raised && c.full === void 0 && c.town === void 0 && c.joint === void 0 && c.leave === void 0 && !c.school && !c.retrain && !c.lent && c.lending === void 0 && c.whole === void 0 && c.part === void 0 && c.supplied && canRaise(g2, nat, g2.regions[c.reg]) && !islandOf(g2, g2.regions[c.reg]);
+  function hosts(g2, nat, kind, divs, region, most = mostOf(g2, kind)) {
+    if (kind === "eng" || kind === "fort" || isTeam({ kind }) || binds(g2, nat)) return [];
+    return g2.corps.filter((c) => c.divs + divs <= most && takes(g2, nat, c, kind)).sort((a, b) => Number(b.reg === region) - Number(a.reg === region) || a.divs - b.divs || a.id - b.id);
+  }
+  var MOST_ASKED = 10;
+  function placesLeft(g2, nat, region = -1) {
+    const orders2 = onOrder(g2, nat), r = g2.regions[region];
+    const there2 = r && captured(g2, nat, r) ? Math.max(0, placesAt(g2, nat, r) - orders2.filter((b) => b.line === region).length) : 0;
+    let free2 = 0;
+    for (const x of g2.regions) if (canRaise(g2, nat, x) && (free2 += placesAt(g2, nat, x)) >= orders2.length + MOST_ASKED) break;
+    return free2 - orders2.length + there2;
+  }
+  function joinsLeft(g2, nat, kind, divs, region) {
+    let room2 = 0;
+    for (const c of hosts(g2, nat, kind, divs, region)) room2 += Math.floor((mostOf(g2, kind) - c.divs) / divs);
+    return Math.max(0, room2 + Math.min(0, placesLeft(g2, nat, region)));
+  }
+  var joinsOne = (g2, nat, kind, divs, region) => placesLeft(g2, nat, region) <= 0 && joinsLeft(g2, nat, kind, divs, region) > 0;
+  var roomsFor = (g2, nat, kind, divs, region = -1, alone = false) => !billeted(g2, nat) ? Infinity : Math.max(0, placesLeft(g2, nat, region)) + (alone || divs <= 0 ? 0 : joinsLeft(g2, nat, kind, divs, region));
+  var COUNT = ["no", "one", "two", "three", "four", "five", "six"];
+  var some = (k) => `${COUNT[k] ?? k} division${k === 1 ? "" : "s"}`;
+  var NO_ROOM = "No room for it";
+  function whyNoPlace(g2, nat, kind, divs, region = -1, alone = false) {
+    if (!billeted(g2, nat) || placesLeft(g2, nat, region) > 0 || !alone && divs > 0 && joinsOne(g2, nat, kind, divs, region)) return null;
+    const smaller = !alone && ownCorpsOn(g2) && divs > SIZES.least && joinsOne(g2, nat, kind, SIZES.least, region);
+    return `${NO_ROOM}: every province of ${theName(g2.nations[nat])} holds five corps, those on order counted. ${smaller ? `${upOne(some(SIZES.least))} would still find a place in a corps that stands.` : retrainOn(g2) && RETRAIN.kinds.includes(kind) ? "March a corps out of the country first, or retrain one that stands." : "March a corps out of the country first."}`;
+  }
+  var upOne = (s) => s[0].toUpperCase() + s.slice(1);
+  var joinsWords = (g2, nat, kind, divs, region) => billeted(g2, nat) && divs > 0 && joinsOne(g2, nat, kind, divs, region) ? `Every province is full: ${divs === 1 ? "the division joins" : "the divisions join"} a corps that stands at home.` : "";
+  function fillsUp(g2, nat, kind, divs, region) {
+    if (!billeted(g2, nat)) return false;
+    const p = homePlaces(g2, nat);
+    return (p.free - onOrder(g2, nat).length) * 2 < p.all && hosts(g2, nat, kind, divs, region, specOf(g2, kind)?.divs ?? 0).length > 0;
+  }
+  function joinHome(g2, nat, b, xp, org, full2) {
+    if (!billeted(g2, nat) || !b.kind || !b.divs || b.elite || b.airborne || b.cadre !== void 0 || b.surplus || b.revive !== void 0) return false;
+    const c = hosts(g2, nat, b.kind, b.divs, b.region, full2 ? mostOf(g2, b.kind) : specOf(g2, b.kind)?.divs ?? 0)[0];
+    if (!c) return false;
+    const was = c.divs, mix4 = (old, fresh7) => (old * was + fresh7 * b.divs) / (was + b.divs);
+    c.xp = mix4(c.xp, xp);
+    c.org = mix4(c.org, org);
+    c.str = mix4(c.str, 1);
+    growCorps(g2, c, b.divs, b.kind);
+    const fresh6 = divisionsOf(g2, c).slice(was).map((d) => `the ${d.name}`), who = fresh6.length > 1 ? `${fresh6.slice(0, -1).join(", ")} and ${fresh6[fresh6.length - 1]}` : fresh6[0];
+    headline(g2, "info", `${upOne(who)} ${fresh6.length > 1 ? "have" : "has"} joined ${c.name} at ${g2.regions[c.reg].name}, now ${some(c.divs)} strong${full2 ? ": no province at home has room for one more corps" : ""}.`, nat, c.reg);
+    return true;
+  }
+  function waitForRoom(g2, nat, b) {
+    if (b.waits === void 0) {
+      b.waits = g2.turn;
+      const why = homePlaces(g2, nat).all > 0 ? "every province at home holds five corps. It waits until one marches out" : "no home ground is left for it to form up on. It waits until you have some back";
+      headline(g2, "event", `${b.name} is ready, but ${why}; or take the order back for its price and its men.`, nat, b.region);
+    }
+    b.eta = g2.turn + 1;
+    g2.nations[nat].queue.push(b);
   }
 
   // ../../src/campaign/arsenal.ts
@@ -47135,7 +47207,7 @@
         upkeep: corpsUpkeep(u.kind, u.divs),
         at: at5,
         note: at5 < 0 ? "" : `Forms up at ${g2.regions[at5].name}. ${eliteCount(g2, nat, quick(g2) ? u.id : void 0)} of ${u.most} in the field or on order.`,
-        why: no ?? (at5 < 0 ? noSite(g2, nat, u.kind, need) : noMen(u.divs) ?? noRifles2(u.divs) ?? poor(cost)),
+        why: no ?? (at5 < 0 ? noSite(g2, nat, u.kind, need) : whyNoPlace(g2, nat, u.kind, u.divs, at5, true) ?? noMen(u.divs) ?? noRifles2(u.divs) ?? poor(cost)),
         ...held4 ? { tech: held4.tech } : {},
         ...menFor(u.divs),
         ...riflesFor2(u.divs)
@@ -47161,7 +47233,7 @@
         upkeep: budgeted(g2) ? corpsUpkeep(c.kind, c.divs) : 0,
         at: at5,
         note: at5 < 0 ? "" : `Forms up at ${g2.regions[at5].name}, for ${Math.round(MANPOWER.fold.price * 100)}% of the price of a new ${orderNoun(c.kind)}.`,
-        why: whyNoCadre(g2, nat, c) ?? (at5 < 0 ? quick(g2) ? noSite(g2, nat, c.kind, needsOf(g2, c.kind)) : "There is no home ground left to raise troops on." : noMen(t.divs) ?? noRifles2(t.divs, c.kind) ?? poor(t.cost)),
+        why: whyNoCadre(g2, nat, c) ?? (at5 < 0 ? quick(g2) ? noSite(g2, nat, c.kind, needsOf(g2, c.kind)) : "There is no home ground left to raise troops on." : whyNoPlace(g2, nat, c.kind, t.divs, at5, true) ?? noMen(t.divs) ?? noRifles2(t.divs, c.kind) ?? poor(t.cost)),
         ...menFor(t.divs),
         ...riflesFor2(t.divs)
       });
@@ -47183,8 +47255,8 @@
         months: corpsTurns(g2, kind, at5, spec2.months),
         upkeep: budgeted(g2) ? corpsUpkeep(kind, spec2.divs) : 0,
         at: at5,
-        note: at5 < 0 ? "" : `Forms up at ${where2}${at5 !== sel && r && canRaiseKind(g2, nat, r, kind) ? `: ${r.name} is busy` : need && at5 !== sel && r && canRaise(g2, nat, r) ? `: ${r.name} has not the ${plural(need, "factory", "factories")} this needs` : ""}.${cost < listed18 ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ""}`,
-        why: held4?.why ?? (at5 < 0 ? noSite(g2, nat, kind, need) : noMen(spec2.divs) ?? noRifles2(spec2.divs, kind) ?? poor(cost)),
+        note: at5 < 0 ? "" : joinsWords(g2, nat, kind, spec2.divs, at5) || `Forms up at ${where2}${at5 !== sel && r && canRaiseKind(g2, nat, r, kind) ? `: ${r.name} is busy` : need && at5 !== sel && r && canRaise(g2, nat, r) ? `: ${r.name} has not the ${plural(need, "factory", "factories")} this needs` : ""}.${cost < listed18 ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ""}`,
+        why: held4?.why ?? (at5 < 0 ? noSite(g2, nat, kind, need) : whyNoPlace(g2, nat, kind, spec2.divs, at5) ?? noMen(spec2.divs) ?? noRifles2(spec2.divs, kind) ?? poor(cost)),
         ...held4 ? { tech: held4.tech } : {},
         ...menFor(spec2.divs),
         ...riflesFor2(spec2.divs)
@@ -47209,7 +47281,7 @@
         upkeep: corpsUpkeep("inf", p.divs),
         at: at5,
         note: at5 < 0 ? "" : `Forms up at ${g2.regions[at5].name}. ${paraCount(g2, nat)} of ${p.most} in the field or on order.`,
-        why: held4?.why ?? whyNoPara(g2, nat) ?? (at5 < 0 ? noSite(g2, nat, "inf", 0) : noMen(p.divs) ?? noRifles2(p.divs) ?? poor(cost)),
+        why: held4?.why ?? whyNoPara(g2, nat) ?? (at5 < 0 ? noSite(g2, nat, "inf", 0) : whyNoPlace(g2, nat, "inf", p.divs, at5, true) ?? noMen(p.divs) ?? noRifles2(p.divs) ?? poor(cost)),
         ...held4 ? { tech: held4.tech } : {},
         ...menFor(p.divs),
         ...riflesFor2(p.divs)
@@ -47356,7 +47428,7 @@
     const at5 = n.capital >= 0 && canRaise(g2, nat, g2.regions[n.capital]) ? n.capital : g2.regions.find((r) => canRaise(g2, nat, r))?.id ?? -1;
     const cost = Math.round(corpsCost(g2, nat, "arm") * (A3.divs / spec2.divs) * A3.price * 10) / 10;
     const coming2 = n.queue.some((b) => b.what === "corps" && b.from !== void 0);
-    const why = !seller ? `No great power will sell tanks to ${theName(n)} now: each is at war with it or allied to its enemies.` : at5 < 0 ? "There is no home ground left to receive them on." : coming2 ? "One shipment is on its way already: a second waits for it." : raisable(g2, nat, A3.divs) < 1 ? `${NO_MEN} to crew them.` : n.pp < cost ? POOR : null;
+    const why = !seller ? `No great power will sell tanks to ${theName(n)} now: each is at war with it or allied to its enemies.` : at5 < 0 ? "There is no home ground left to receive them on." : coming2 ? "One shipment is on its way already: a second waits for it." : whyNoPlace(g2, nat, "arm", A3.divs, at5) !== null ? whyNoPlace(g2, nat, "arm", A3.divs, at5) : raisable(g2, nat, A3.divs) < 1 ? `${NO_MEN} to crew them.` : n.pp < cost ? POOR : null;
     return {
       key: "abroad:arm",
       kind: "arm",
@@ -48354,8 +48426,8 @@
   }
   var draw4 = (g2, ...key10) => new Rng(hashString(`radiosilence:${g2.seed}:${key10.join(":")}`)).next();
   var upFirst2 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  var COUNT = ["no", "one", "two", "three", "four", "five", "six"];
-  var inWords = (n) => COUNT[n] ?? String(n);
+  var COUNT2 = ["no", "one", "two", "three", "four", "five", "six"];
+  var inWords = (n) => COUNT2[n] ?? String(n);
   var months = (n) => `${inWords(n)} month${n === 1 ? "" : "s"}`;
   var listAnd = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var quietArmies = (g2) => silenceOn(g2) ? g2.intel.quiet?.armies ?? [] : [];
@@ -56363,7 +56435,7 @@
     const quays = quaysOf(g2, c, ground, keep4);
     if (!quays.length) return out;
     const near2 = quays[0].r, asked4 = /* @__PURE__ */ new Map();
-    const takes = (p) => {
+    const takes2 = (p) => {
       let v = asked4.get(p.id);
       if (v === void 0) asked4.set(p.id, v = (p === near2 || whyNotQuay(g2, rested2(c, near2.id), p, true) === null) && !hostileUnits(g2, p, c.nat).length);
       return v;
@@ -56379,11 +56451,11 @@
     const directs = /* @__PURE__ */ new Map();
     const directFrom = (q) => {
       let d = directs.get(q.id);
-      if (!d) directs.set(q.id, d = harbours2.filter((p) => p !== q && takes(p) && sailWay(g2, c.nat, q, p) !== null));
+      if (!d) directs.set(q.id, d = harbours2.filter((p) => p !== q && takes2(p) && sailWay(g2, c.nat, q, p) !== null));
       return d;
     };
     for (const p of harbours2) {
-      if (ground.has(p.id) || only && !only.has(p.id) || !takes(p)) continue;
+      if (ground.has(p.id) || only && !only.has(p.id) || !takes2(p)) continue;
       for (const q of quays) {
         const v2 = voyage(g2, c, q.r, p);
         if (v2) put3(p, q, v2);
@@ -61536,8 +61608,8 @@
     return papersOn(g2) === on2;
   }
   var draw9 = (g2, ...key10) => new Rng(hashString(`spychecks:${g2.seed}:${key10.join(":")}`)).next();
-  var COUNT2 = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-  var inWords2 = (n) => COUNT2[n] ?? String(n);
+  var COUNT3 = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+  var inWords2 = (n) => COUNT3[n] ?? String(n);
   var upFirst6 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   var listAnd2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var divsOf = (xs) => Math.round(xs.reduce((s, c) => s + c.divs, 0));
@@ -61583,8 +61655,8 @@
     const fakes = told3.reduce((s, x) => s + x.fakes.length, 0), fresh6 = told3.reduce((s, x) => s + x.fresh, 0);
     const named8 = told3.filter((x) => x.real.length).sort((a, b) => divsOf(b.real) - divsOf(a.real));
     if (fresh6 && named8.length) {
-      const some3 = named8.slice(0, 3).map((x) => `${x.real.length} corps ${inOrAt(x.r)} (${divsOf(x.real)} division${divsOf(x.real) === 1 ? "" : "s"})`);
-      headline(g2, "info", `Prisoners taken ${inOrAt(target)} name the armies beside it: ${listAnd2(some3)}${named8.length > 3 ? `, and more in ${inWords2(named8.length - 3)} other ${named8.length === 4 ? "province" : "provinces"}` : ""}.`, me, target.id);
+      const some4 = named8.slice(0, 3).map((x) => `${x.real.length} corps ${inOrAt(x.r)} (${divsOf(x.real)} division${divsOf(x.real) === 1 ? "" : "s"})`);
+      headline(g2, "info", `Prisoners taken ${inOrAt(target)} name the armies beside it: ${listAnd2(some4)}${named8.length > 3 ? `, and more in ${inWords2(named8.length - 3)} other ${named8.length === 4 ? "province" : "provinces"}` : ""}.`, me, target.id);
     }
     return {
       label: "Prisoners talk",
@@ -62086,8 +62158,8 @@
     }
     const order2 = { "NOT YET": 0, CONFIRMED: 1, FALSE: 2 };
     lines2.sort((p, q) => order2[p.checked] - order2[q.checked] || GRADE_PIPS[p.grade] - GRADE_PIPS[q.grade] || (p.place < q.place ? -1 : p.place > q.place ? 1 : 0) || (p.nat < q.nat ? -1 : 1));
-    const hosts = [...new Set(mine6.map((a) => g2.regions[a.reg].ctrl).filter((h) => !!h && atWar(g2, me, h)))].sort();
-    const ci = hosts.map((h) => {
+    const hosts2 = [...new Set(mine6.map((a) => g2.regions[a.reg].ctrl).filter((h) => !!h && atWar(g2, me, h)))].sort();
+    const ci = hosts2.map((h) => {
       const word3 = ciWord(g2, h), n = mine6.filter((a) => g2.regions[a.reg].ctrl === h).length;
       return { nat: h, word: word3, agents: n, text: `${hasVans(g2, h) ? "Radio-detection vans on the roads." : "No radio-detection vans."} Plants false news ${word3 === "STRONG" ? "often" : word3 === "FAIR" ? "now and then" : "rarely"}. Your agents there: ${n}.` };
     });
@@ -62301,6 +62373,10 @@
     if (!surplusSellers(g2, nat).includes(seller)) return `${theName(g2.nations[seller], true)} has nothing to sell you now: it is at war, or stands with your enemies.`;
     if (onTheWay(g2, nat, kind)) return `One order of ${WORD[kind]} is on the way already: a second waits for it.`;
     if (siteOf(g2, nat, kind) < 0) return kind === "ftr" ? "Needs an airfield to fly from. Build one in a province first." : "Your capital is not free to receive them.";
+    if (kind === "arm") {
+      const full2 = whyNoPlace(g2, nat, "arm", specOf(g2, "arm").divs, siteOf(g2, nat, kind), true);
+      if (full2) return full2;
+    }
     if (kind === "arm" && raisable(g2, nat, specOf(g2, "arm").divs) < 1) return "The reserve of men has none left to crew them.";
     const cost = surplusPrice(g2, nat, kind);
     if (g2.nations[nat].pp < cost) return `The treasury cannot cover it: it costs ${Math.round(cost * 100).toLocaleString("en-US")}.`;
@@ -70414,7 +70490,7 @@
         b.slip = (b.slip ?? 0) + 1;
         slipped.set(b.region, [...slipped.get(b.region) ?? [], b]);
       }
-      for (const [region, bs] of slipped) say3(`No trains reach ${townName(g2.regions[region])}: ${listOf7(bs)} there ${bs.length === 1 ? "slips" : "slip"} a month.`, region);
+      for (const [region, bs] of slipped) say3(`No trains reach ${townName(g2.regions[region])}: ${listOf7(bs)} there ${bs.length === 1 && !/s$/.test(bs[0].name.split(" at ")[0]) ? "slips" : "slip"} a month.`, region);
     }
     if (buildersSoldiersOn(g2)) {
       const raised = /* @__PURE__ */ new Map();
@@ -72177,11 +72253,16 @@
     const home2 = lineFactories(g2, nat), most = n.atWar.length ? PRODUCTION.aiLine ? Math.max(2, Math.floor(home2 / PRODUCTION.aiLine)) : 2 : 1;
     const now2 = forming(g2, nat);
     if (now2.length >= most) return false;
-    const { kind, at: at5 } = buildPick(g2, nat, home2, cap25.id), own2 = specOf(g2, kind)?.divs ?? 0;
+    let { kind, at: at5 } = buildPick(g2, nat, home2, cap25.id);
+    if (kind !== "inf" && whyNoPlace(g2, nat, kind, SIZES.least, at5) !== null) {
+      kind = "inf";
+      at5 = raiseSite(g2, nat, kind, cap25.id);
+    }
+    const own2 = specOf(g2, kind)?.divs ?? 0;
     if (own2 <= 0 || !canRaiseKind(g2, nat, g2.regions[at5], kind)) return false;
     const gain = gainOf2(g2, nat), spare2 = income(g2, nat) - upkeepTotal(g2, nat) - n.queue.reduce((t, b) => t + (b.what === "corps" ? corpsUpkeep(b.kind, b.divs) : 0), 0);
     const men2 = Math.min(menSpare(g2, nat), menLeft(g2, nat));
-    const fits3 = (d) => men2 >= d - 1e-9 && spare2 >= corpsUpkeep(kind, d) * BUDGET.debt.aiMargin;
+    const fits3 = (d) => men2 >= d - 1e-9 && spare2 >= corpsUpkeep(kind, d) * BUDGET.debt.aiMargin && whyNoPlace(g2, nat, kind, d, at5) === null;
     const near2 = (price2, most2) => {
       for (let k = 1; k <= most2; k++) if (mayOf(g2, nat, all + (k - 1) * gain, gain) >= price2 - 1e-9) {
         g2.flags["spend:near"] = k;
@@ -72198,10 +72279,11 @@
     if (!ownCorpsOn(g2)) return false;
     for (let d = Math.min(own2 - 1, SIZES.most); d >= SIZES.least; d--) {
       const t = sizeTerms(g2, nat, kind, d);
-      if (t && fits3(d) && t.cost <= free2 && orderCorps(g2, nat, kind, at5, void 0, t)) {
-        g2.flags["spend:corps"] = g2.turn;
-        return false;
-      }
+      const b = t && t.cost <= free2 && fits3(d) ? orderCorps(g2, nat, kind, at5, void 0, t) : null;
+      if (!b) continue;
+      if (fillsUp(g2, nat, kind, d, at5)) b.joins = true;
+      g2.flags["spend:corps"] = g2.turn;
+      return false;
     }
     const least = sizeTerms(g2, nat, kind, SIZES.least);
     return !!least && fits3(SIZES.least) && near2(least.cost, armyFirst(g2, nat) ? S3.first : S3.save);
@@ -72283,9 +72365,9 @@
     }
     return [...groups.values()].map((x) => x.one ? x.one : x.k === 1 ? `${x.what} at ${[...x.at][0]}` : /s$/.test(x.what) && !/^an? /.test(x.what) ? `${x.many} in ${count2(x.at.size)} towns` : `${count2(x.k)} ${x.many}${x.at.size === 1 ? ` at ${[...x.at][0]}` : ""}`);
   }
-  function spentLine(g2, nat, spent, bought, also) {
+  function spentLine(g2, nat, spent, bought, also, later = 0) {
     const most = 4, things = bought.length > most ? [...bought.slice(0, most - 1), `${count2(bought.length - most + 1)} more`] : bought;
-    return `spent ${money2(spent)}${things.length ? `: ${listAnd5(things)}` : " in your towns"}. ${inHand2(g2.nations[nat].pp)} kept back.${also.length ? ` It also ${listAnd5(also)}.` : ""}`;
+    return `spent ${money2(spent)}${things.length ? `: ${listAnd5(things)}` : " in your towns"}. ${inHand2(g2.nations[nat].pp - later)} kept back.${also.length ? ` It also ${listAnd5(also)}.` : ""}`;
   }
   function spentOf(text) {
     const m = / spent ([\d,]+)(?:: (.+?)| in your towns)\. [\d,]+ kept back\./.exec(text);
@@ -72312,7 +72394,7 @@
 
   // ../../src/campaign/desks.ts
   var listAnd6 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var some = (xs, most = 3) => xs.length <= most ? listAnd6(xs) : `${xs.slice(0, most).join(", ")} and ${xs.length - most} more`;
+  var some2 = (xs, most = 3) => xs.length <= most ? listAnd6(xs) : `${xs.slice(0, most).join(", ")} and ${xs.length - most} more`;
   var the2 = (n) => /^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `the ${n.name}` : n.name;
   var months2 = (k) => `${k} month${k === 1 ? "" : "s"}`;
   var plural4 = (k, one2, many2 = `${one2}s`) => `${k === 1 ? /^[aeiou]/i.test(one2) ? "an" : "a" : k} ${k === 1 ? one2 : many2}`;
@@ -72481,11 +72563,11 @@
     const fresh6 = n.queue.filter((b) => !had.has(b.id));
     if (spends && spent > 1e-6) {
       g2.flags["dk:spent"] = before ? before + spent : spent;
-      const bought = [...repaired.length ? [`repairs at ${some(repaired.map((x) => x.replace(/^the airfield at (.+)$/, "$1's airfield")))}`] : [], ...boughtWords(g2, fresh6, (b) => orderWords(g2, b)), ...newGovernors(g2, nat, named8)];
-      return spentLine(g2, nat, spent, bought, did);
+      const bought = [...repaired.length ? [`repairs at ${some2(repaired.map((x) => x.replace(/^the airfield at (.+)$/, "$1's airfield")))}`] : [], ...boughtWords(g2, fresh6, (b) => orderWords(g2, b)), ...newGovernors(g2, nat, named8)];
+      return spentLine(g2, nat, spent, bought, did, agentWanted(g2, nat, g2.nations[nat].pp) && whyNotRecruit(g2, nat) === null && allowance(g2, nat) >= INTEL.agents.cost ? INTEL.agents.cost : 0);
     }
-    if (fresh6.length) did.unshift(`ordered ${some(fresh6.map((b) => orderWords(g2, b)), 4)}`);
-    if (repaired.length) did.unshift(`repaired ${some(repaired, 4)}`);
+    if (fresh6.length) did.unshift(`ordered ${some2(fresh6.map((b) => orderWords(g2, b)), 4)}`);
+    if (repaired.length) did.unshift(`repaired ${some2(repaired, 4)}`);
     g2.flags["dk:spent"] = before ? before + spent : spent;
     if (!did.length) return null;
     return `${listAnd6(did)}.`;
@@ -72686,7 +72768,7 @@
     const flown2 = g2.airReports.slice(from2).filter((r) => r.attNat === nat);
     if (!flown2.length) return null;
     const L3 = lossesOf(flown2);
-    return `flew ${plural4(flown2.length, "raid")}: ${some(flown2.map((r) => raidWords(g2, r)), 4)}. It cost ${plural4(Math.round(L3.ours), "aircraft", "aircraft")}${L3.theirs >= 0.5 ? ` and shot down ${Math.round(L3.theirs)}` : ""}.`;
+    return `flew ${plural4(flown2.length, "raid")}: ${some2(flown2.map((r) => raidWords(g2, r)), 4)}. It cost ${plural4(Math.round(L3.ours), "aircraft", "aircraft")}${L3.theirs >= 0.5 ? ` and shot down ${Math.round(L3.theirs)}` : ""}.`;
   }
   function navy(g2, nat) {
     const was = new Map(fleetsOf(g2, nat).map((f) => [f.id, { zone: f.zone, stance: f.stance }]));
@@ -72703,12 +72785,12 @@
       else if (atSea(f)) out.push(`the ${f.name} into ${seaWhat(g2.seas[f.zone].name)}${f.stance === "escort" ? " with the convoys" : f.stance === "raid" ? " to raid" : ""}`);
       else if (w.stance !== "port") back.push(`the ${f.name}`);
     }
-    if (out.length) did.push(`sent ${some(out)}`);
-    if (back.length) did.push(`brought ${some(back)} into harbour`);
+    if (out.length) did.push(`sent ${some2(out)}`);
+    if (back.length) did.push(`brought ${some2(back)} into harbour`);
     const shelled = g2.shoreReports.slice(shore).filter((r) => r.nat === nat).map((r) => g2.regions[r.region].name);
-    if (shelled.length) did.push(`shelled ${some([...new Set(shelled)])}`);
+    if (shelled.length) did.push(`shelled ${some2([...new Set(shelled)])}`);
     const flown2 = g2.airReports.slice(strikes3).filter((r) => r.attNat === nat);
-    if (flown2.length) did.push(`flew ${plural4(flown2.length, "carrier strike")} at ${some(flown2.map((r) => raidWords(g2, r)))}`);
+    if (flown2.length) did.push(`flew ${plural4(flown2.length, "carrier strike")} at ${some2(flown2.map((r) => raidWords(g2, r)))}`);
     return did.length ? `${listAnd6(did)}.` : null;
   }
   var WORK = { research, build: build2, towns: townsDesk, diplomacy, spies, air, navy };
@@ -72770,7 +72852,7 @@
         const s = techOf(g2, nat), teams2 = teamsOf(g2, nat) + spyTeamsOf(g2, nat);
         if (!s) return "";
         const at5 = workOf(s).map((w) => `${techById(w.id)?.name ?? w.id} (${months2(Math.max(1, Math.ceil(w.left)))})`);
-        return at5.length ? `${at5.length} of ${teams2} team${teams2 === 1 ? "" : "s"} at work: ${some(at5, 4)}.` : `No research team has work.`;
+        return at5.length ? `${at5.length} of ${teams2} team${teams2 === 1 ? "" : "s"} at work: ${some2(at5, 4)}.` : `No research team has work.`;
       }
       case "build": {
         const corps2 = n.queue.filter((b) => b.what === "corps").length;
@@ -78264,7 +78346,16 @@
     const calm = st.missed ? 0 : GOV.wings.doves.rest * Math.max(0, -leanOf2(st));
     return GOV.trust.rest + calm - Math.min(M2.restMost, M2.rest * st.missed);
   }
-  function close2(g2, n, st, how) {
+  var foesAt3 = (g2, d) => {
+    const r = g2.regions[d.region ?? -1];
+    return r ? weight4(hostileUnits(g2, r, d.nat)) + weight4(garrisonOf(r)) : 0;
+  };
+  function outgrown(g2, d) {
+    const T2 = GOV.directives.take.outgrown;
+    if (!takesGround(d) || d.foes === void 0 || isHeld(g2, d) || standing5(g2, d) !== "open") return false;
+    return foesAt3(g2, d) > Math.max(1, d.foes) * T2.foes && directiveOdds(g2, d.nat, d.region) < T2.odds;
+  }
+  function close2(g2, n, st, how, why = "The place is no longer in an enemy's hands") {
     const d = st.dir;
     const swing = GOV.forms[formOf(n.id)].swing;
     delete st.dir;
@@ -78274,7 +78365,7 @@
     if (how === "void") {
       st.next = g2.turn + GOV.directives.retry;
       note2(g2, st, `Directive withdrawn: ${d.title}.`);
-      headline(g2, "info", d.kind === "hold" ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.` : `The directive is withdrawn: ${d.title}. The place is no longer in an enemy's hands, and the war cabinet will think again.`, n.id, d.region);
+      headline(g2, "info", d.kind === "hold" ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.` : `The directive is withdrawn: ${d.title}. ${why}, and the war cabinet will think again.`, n.id, d.region);
       return;
     }
     if (how === "done") {
@@ -78701,6 +78792,7 @@
     const heeds = cabinetAlarmOn(g2), red = heeds && redAlarm(g2, nat);
     if (heeds && st.dir && st.dir.held === g2.turn - 1) dueBy(st.dir, st.dir.due + 1);
     judgeDirective(g2, nat, red);
+    if (st.dir && outgrown(g2, st.dir)) close2(g2, n, st, "void", "The enemy has brought up more troops than your army can drive out, so nothing is won or lost");
     headMonth(g2, n, st);
     noteReach(g2, nat, st);
     if (!st.dir && g2.turn >= st.next) handDown(g2, nat, st, red);
@@ -78720,6 +78812,7 @@
     const d = red ? drawDefence(g2, nat, st) : draw13(g2, nat, st);
     if (d) {
       st.dir = d;
+      if (takesGround(d)) d.foes = Math.round(foesAt3(g2, d) * 100) / 100;
       note2(g2, st, `Directive: ${d.title}.`);
       headline(g2, "info", `A directive from ${d.from === nat ? "the war cabinet" : theName(g2.nations[d.from])}: ${d.text} The reward: ${rewardWords(d)}.`, nat, d.region);
     } else {
@@ -86610,9 +86703,9 @@
       const keep4 = carry * (1 - c * carry * fire2);
       parts2.push({ F: F2, c, m, keep: keep4 });
       const lost = m <= 0 ? 0 : clipMean(m, F2, lo, hi);
-      const some3 = m <= 0 ? 1 : chanceBelow(m, F2, lo, hi);
+      const some4 = m <= 0 ? 1 : chanceBelow(m, F2, lo, hi);
       const l = c * Math.max(0, F2 - lost);
-      if (some3 > 0.5) ids2.push(x.f.id);
+      if (some4 > 0.5) ids2.push(x.f.id);
       left += l;
       weight8 += l * keep4;
     }
@@ -89884,9 +89977,9 @@
 
   // ../../src/campaign/drawn.ts
   var DRAWN2 = drawn_default;
-  var COUNT3 = counting_default;
-  var countingFor = (g2, nat, row2) => g2.flags.open === 1 && row2[1] === nat ? COUNT3.rows[nat]?.[row2[2]] : void 0;
-  var recordCount = (nat, corps2) => COUNT3.parents[nat]?.[corps2]?.of;
+  var COUNT4 = counting_default;
+  var countingFor = (g2, nat, row2) => g2.flags.open === 1 && row2[1] === nat ? COUNT4.rows[nat]?.[row2[2]] : void 0;
+  var recordCount = (nat, corps2) => COUNT4.parents[nat]?.[corps2]?.of;
   var drawnWatch = { tell: null, laid: null, back: null };
   var clamp8 = (x) => Math.max(0, Math.min(1, x));
   function partsOf(g2, c) {
@@ -90532,8 +90625,8 @@
   }
   var postroomOn = (g2) => g2.flags.postroom === 1 && g2.flags.open === 1 && POSTROOM.stops.includes(stopOf(g2)) && farOn(g2);
   var menOf = (c) => Math.round(c.divs * c.str * MEN_PER_DIV);
-  var mostOf = (c) => Math.round(c.divs * (c.full ?? 1) * MEN_PER_DIV);
-  var postSized = (c) => c.kind !== "eng" && c.kind !== "fort" && mostOf(c) < POSTROOM.under && menOf(c) < POSTROOM.under;
+  var mostOf2 = (c) => Math.round(c.divs * (c.full ?? 1) * MEN_PER_DIV);
+  var postSized = (c) => c.kind !== "eng" && c.kind !== "fort" && mostOf2(c) < POSTROOM.under && menOf(c) < POSTROOM.under;
   var byNumber = (a, b) => a.id - b.id;
   function takesNoRoom(g2, c) {
     if (g2.flags.postroom !== 1 || c.town !== void 0 || !postSized(c) || !postroomOn(g2)) return false;
@@ -92390,7 +92483,7 @@
       g2.flags[kp(n.id)] = start2 * (1 - gone);
     }
   }
-  var round = (men2) => men2 >= 1e5 ? Math.round(men2 / 1e4) * 1e4 : men2 >= 1e3 ? Math.round(men2 / 1e3) * 1e3 : Math.round(men2);
+  var round = (men2) => men2 >= 1e5 ? Math.round(men2 / 1e4) * 1e4 : men2 >= 1e4 ? Math.round(men2 / 1e3) * 1e3 : men2 >= 1e3 ? Math.round(men2 / 100) * 100 : Math.round(men2);
   function menScale(nat) {
     const x = MANPOWER.scale?.[nat];
     return typeof x === "number" && Number.isFinite(x) && x > 0 ? x : null;
@@ -102204,6 +102297,7 @@
     const divs = sized ? sized.divs : spec2?.divs ?? 0;
     if (!n.alive || !spec2 || !r || !canRaiseKind(g2, nat, r, kind) || n.pp < cost || !lineFree(g2, nat, kind, r)) return null;
     if (locked(g2, nat, `corps:${kind}`)) return null;
+    if (whyNoPlace(g2, nat, kind, divs, region) !== null) return null;
     if (raisable(g2, nat, divs) < 1) return null;
     if (!canArm(g2, nat, divs)) return null;
     const old = revive !== void 0 ? revivable(g2, nat, kind).find((f) => f.id === revive) : void 0;
@@ -102227,7 +102321,7 @@
     const r = g2.regions[region];
     const cost = u ? carved(g2, nat, u.cost, u.divs) : 0;
     if (!n.alive || !u || whyNoElite(g2, nat, id) !== null || locked(g2, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g2, nat, r, u.kind, eliteNeeds(g2, u)) || !lineFree(g2, nat, u.kind, r) || n.pp < cost || raisable(g2, nat, u.divs) < 1) return null;
-    if (!canArm(g2, nat, u.divs)) return null;
+    if (!canArm(g2, nat, u.divs) || whyNoPlace(g2, nat, u.kind, u.divs, region, true) !== null) return null;
     n.pp -= cost;
     drawMen(g2, nat, u.divs);
     const rifles = armOrder(g2, nat, u.divs);
@@ -102245,7 +102339,7 @@
     const r = g2.regions[region];
     const cost = carved(g2, nat, priceOf(g2, nat, "para", u.cost), u.divs);
     if (!n.alive || whyNoPara(g2, nat) !== null || !r || !canRaiseKind(g2, nat, r, "inf") || !lineFree(g2, nat, "inf", r) || n.pp < cost || raisable(g2, nat, u.divs) < 1) return null;
-    if (!canArm(g2, nat, u.divs)) return null;
+    if (!canArm(g2, nat, u.divs) || whyNoPlace(g2, nat, "inf", u.divs, region, true) !== null) return null;
     n.pp -= cost;
     drawMen(g2, nat, u.divs);
     const rifles = armOrder(g2, nat, u.divs);
@@ -102284,7 +102378,7 @@
     if (!n.alive || !c || !r || !canRaiseKind(g2, nat, r, c.kind) || !lineFree(g2, nat, c.kind, r) || whyNoCadre(g2, nat, c) !== null) return null;
     const t = cadreTerms(g2, nat, c);
     if (n.pp < t.cost || raisable(g2, nat, t.divs) < 1) return null;
-    if (!canArm(g2, nat, t.divs)) return null;
+    if (!canArm(g2, nat, t.divs) || whyNoPlace(g2, nat, c.kind, t.divs, region, true) !== null) return null;
     n.pp -= t.cost;
     drawMen(g2, nat, t.divs);
     const rifles = armOrder(g2, nat, t.divs);
@@ -102334,17 +102428,19 @@
     n.queue.push(b);
     return b;
   }
+  var canCancel = (g2, b) => b.ordered === g2.turn || b.waits !== void 0;
   function cancelBuild(g2, nat, id) {
     const n = g2.nations[nat];
     const i = n.queue.findIndex((b) => b.id === id);
-    if (i < 0 || n.queue[i].ordered !== g2.turn) return false;
+    if (i < 0 || !canCancel(g2, n.queue[i])) return false;
+    const late = n.queue[i].ordered !== g2.turn;
     n.pp += n.queue[i].cost;
     const kept8 = n.queue[i].cadre !== void 0 ? n.cadres?.find((x) => x.id === n.queue[i].cadre)?.full : void 0;
     if (n.queue[i].what === "corps" && (n.queue[i].cost > 0 || n.queue[i].rifles)) returnMen(g2, nat, (n.queue[i].divs ?? 0) * (kept8 ?? 1));
     unarmOrder(g2, nat, n.queue[i]);
     if (n.queue[i].vet !== void 0) vetCancelled(g2, nat, n.queue[i]);
     if (n.queue[i].handDown !== void 0) handDownCancelled(g2, nat, n.queue[i]);
-    if (n.queue[i].cadre !== void 0) {
+    if (n.queue[i].cadre !== void 0 || late) {
     } else if (n.queue[i].elite) {
       const key10 = eliteKey(nat, n.queue[i].elite);
       g2.flags[key10] = (g2.flags[key10] ?? 1) - 1;
@@ -102383,10 +102479,15 @@
         continue;
       }
       const room2 = (x) => (canRaise(g2, nat, x) || b.line === x.id && captured(g2, nat, x)) && (islandOf(g2, x) ? fits(g2, x, nat, [{ nat, kind: b.kind, divs: b.divs, str: 1 }]) : roomForDivision(g2, x, nat, x.units.filter((u) => allied(g2, u.nat, nat) && !roomless(g2, u)).length));
+      const drilled = (x) => (nat === g2.human ? raisedXp(g2, nat) : FRESH.xp) + campXp(g2, x.id);
+      if (b.joins && joinHome(g2, nat, b, drilled(r), FRESH.org, false)) continue;
       let at5 = room2(r) ? r : null;
       if (!at5 && n.capital >= 0 && room2(g2.regions[n.capital])) at5 = g2.regions[n.capital];
       if (!at5) at5 = g2.regions.find((x) => room2(x) && x.fac > 0) ?? g2.regions.find(room2) ?? null;
-      if (!at5) continue;
+      if (!at5) {
+        if (billeted(g2, nat) && !joinHome(g2, nat, b, drilled(r), FRESH.org, true)) waitForRoom(g2, nat, b);
+        continue;
+      }
       if (b.cadre !== void 0) {
         const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
         if (i < 0) continue;
@@ -102396,7 +102497,7 @@
         if (nat === g2.human) headline(g2, "info", `${c2.name} has been raised again round its cadre at ${at5.name}, and is ready for orders.${how2}`, nat, at5.id, { ready: "corps", unit: c2.id });
         continue;
       }
-      const c = addCorps(g2, nat, b.name, b.kind, b.divs, at5.id, { xp: (nat === g2.human ? raisedXp(g2, nat) : FRESH.xp) + campXp(g2, at5.id), airborne: b.airborne });
+      const c = addCorps(g2, nat, b.name, b.kind, b.divs, at5.id, { xp: drilled(at5), airborne: b.airborne });
       c.org = FRESH.org;
       if (b.elite) c.elite = b.elite;
       if (b.surplus) {
@@ -102849,6 +102950,8 @@
     if (isTeam({ kind }) || kind === "fort") return "A support team is one brigade.";
     if (!specOf(g2, kind)) return "That arm cannot be raised.";
     if (!Number.isInteger(divs) || divs < SIZES.least || divs > SIZES.most) return `A corps has ${SIZES.least} to ${SIZES.most} divisions.`;
+    const full2 = whyNoPlace(g2, nat, kind, divs, region);
+    if (full2) return full2;
     const t = sizeTerms(g2, nat, kind, divs);
     const cost = handDownPrice(g2, nat, kind, region, t.cost);
     if (g2.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? "" : "s"} costs ${money6(cost)}; the treasury has ${money6(g2.nations[nat].pp)}.`;
@@ -109494,12 +109597,12 @@
     if (!farOn(g2) || !reg || !posting || reg.id !== posting.id || !beyondEurope(posting) || allied(g2, nat, posting.ctrl)) return null;
     if (o.levy || o.overland || o.shore || o.joins || o.join || o.ifLost || row2[3] === "fort" || bookKept(g2, nat)) return null;
     const body = Array.isArray(o.from) && o.adds > 0;
-    const takes = o.from !== void 0 && !body;
-    if (takes && !(nat === g2.human && rowTakes(g2, nat, o).length > 0)) return null;
-    if (!o.war && !atWar(g2, nat, posting.ctrl)) return { at: null, adds: null, waits: true, takes };
+    const takes2 = o.from !== void 0 && !body;
+    if (takes2 && !(nat === g2.human && rowTakes(g2, nat, o).length > 0)) return null;
+    if (!o.war && !atWar(g2, nat, posting.ctrl)) return { at: null, adds: null, waits: true, takes: takes2 };
     const ground = stretchOf(g2, posting), cap25 = g2.nations[nat].capital;
     const home2 = cap25 >= 0 && g2.regions[cap25].ctrl === nat ? roomNear2(g2, nat, g2.regions[cap25], false, rowCorps(g2, nat, row2, o), [], true) ?? g2.regions[cap25] : null;
-    return { at: nearHarbour(g2, nat, posting, (r) => ground.has(r.id)) ?? home2, adds: body ? o.adds : null, waits: false, takes };
+    return { at: nearHarbour(g2, nat, posting, (r) => ground.has(r.id)) ?? home2, adds: body ? o.adds : null, waits: false, takes: takes2 };
   }
   var rowCorps = (g2, nat, row2, o, made2 = null) => {
     const divs = g2.flags.open === 1 && o?.openDivs !== void 0 ? o.openDivs : typeof row2[4] === "number" ? row2[4] : 1;
@@ -109655,7 +109758,7 @@
     let forRoom = false;
     const o = row2[6] ?? {}, posting = g2.byName[row2[5]];
     const divs = g2.flags.open === 1 && o.openDivs !== void 0 ? o.openDivs : row2[4];
-    const takes = rowTakes(g2, nat, o).map((c) => ({ id: c.id, name: c.name, kind: c.kind, region: c.reg, divs: c.divs, men: men(c) }));
+    const takes2 = rowTakes(g2, nat, o).map((c) => ({ id: c.id, name: c.name, kind: c.kind, region: c.reg, divs: c.divs, men: men(c) }));
     const old = o.joins ? g2.corps.find((x) => x.nat === nat && x.name === o.joins && !x.dead) : void 0;
     const P2 = rowPlace(g2, nat, row2, o, posting);
     const reg = old ? g2.regions[old.reg] : !P2.waits && P2.reg && allied(g2, nat, P2.reg.ctrl) ? P2.reg : null;
@@ -109686,7 +109789,7 @@
       last: offerLast(g2, nat, row2, i),
       region: reg ? reg.id : -1,
       joins: old ? old.name : null,
-      takes,
+      takes: takes2,
       why,
       then,
       loan: null,
@@ -109745,10 +109848,10 @@
   function formView(g2, nat, row2, id) {
     const o = row2[6] ?? {}, made2 = formMade(g2, nat, row2) ?? [];
     const reg = formPlace(g2, nat, row2, made2);
-    const takes = made2.map((c) => ({ id: c.id, name: c.name, kind: c.kind, region: c.reg, divs: c.divs, men: men(c) }));
+    const takes2 = made2.map((c) => ({ id: c.id, name: c.name, kind: c.kind, region: c.reg, divs: c.divs, men: men(c) }));
     const why = offerGone(g2, nat, row2, id) ?? (reg ? null : `There is nowhere for it to form: ${row2[5]} is not yours.`);
     const held4 = made2.reduce((t, x) => t + x.divs * x.str, 0);
-    return { id, name: row2[2], kind: row2[3], divs: row2[4], men: Math.round(Math.min(row2[4] * (o.str ?? 1), held4) * MEN_PER_DIV), since: g2.flags[offerKey(id)], last: offerLast(g2, nat, row2, id), region: reg ? reg.id : -1, joins: null, takes, why, then: [], loan: null, rest: "stay", lent: null };
+    return { id, name: row2[2], kind: row2[3], divs: row2[4], men: Math.round(Math.min(row2[4] * (o.str ?? 1), held4) * MEN_PER_DIV), since: g2.flags[offerKey(id)], last: offerLast(g2, nat, row2, id), region: reg ? reg.id : -1, joins: null, takes: takes2, why, then: [], loan: null, rest: "stay", lent: null };
   }
   function rowOffers(g2) {
     const nat = g2.human;
@@ -111172,6 +111275,11 @@
     // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
     { id: "money", k: "", t: "^MONEY LIES IDLE$", key: "afford", by: "there", why: "{tip}.", sort: ["new"] },
     { id: "money-old", k: "", t: "^MONEY LIES IDLE$", key: null, by: "there", why: "" },
+    // (The third look of the same playtest, find 2: Hungary's reserve stood spent for four years, no run stopped for it and
+    // the treasury went from 2,982 to 49,310.) It stops a run once, the month he can first call up more of his people, and
+    // again after a year of leaving it, half a year where he has made a call since (noteMen); as long as it stands it is a chore.
+    { id: "men", k: "^page:men$", t: "", key: "list", by: "there", why: "The reserve has no men left for a new corps, and you can call up more of your people (THE RESERVE OF MEN).", sort: ["new"] },
+    { id: "men-old", k: "^page:men$", t: "", key: null, by: "there", why: "" },
     { id: "order", k: "^arsenal$", t: "", key: "afford", by: "there", why: "Nothing is on order, and the treasury can pay for something." },
     { id: "towns", k: "^page:home$", t: "WORTH BUILDING IN$", key: "afford", by: "there", why: "The treasury can now pay for a building worth its price in one of your towns." },
     { id: "queue", k: "^page:home$", t: "", key: null, by: "there", why: "" },
@@ -111523,7 +111631,7 @@
   var clockOf = (g2, row2) => Math.max(1, row2.months ?? AIMS.months, row2.id === "army" ? (specOf(g2, "inf")?.months ?? 0) + 1 : 0);
   var price = (pp) => Math.round(pp * BUDGET.scale).toLocaleString("en-US");
   var inHand3 = (pp) => Math.max(0, Math.floor(pp * BUDGET.scale + 1e-6)).toLocaleString("en-US");
-  function onOrder(g2, nat, what, by2) {
+  function onOrder2(g2, nat, what, by2) {
     let s = 0;
     for (const b of g2.nations[nat].queue) if (b.what === what && b.eta <= by2 && b.kind !== "fort") s += what === "corps" ? b.divs ?? 0 : 1;
     return s;
@@ -111990,7 +112098,7 @@
       case "build": {
         if (staffRuns(g2, nat, "towns")) return null;
         const site = cheapestBuilding(g2, nat, months6);
-        return site && site.cost <= purse(g2, nat, months6) ? { at: -1, need: buildingsOf(g2, nat) + onOrder(g2, nat, "civic", g2.turn + months6 - 1) + 1 } : null;
+        return site && site.cost <= purse(g2, nat, months6) ? { at: -1, need: buildingsOf(g2, nat) + onOrder2(g2, nat, "civic", g2.turn + months6 - 1) + 1 } : null;
       }
       case "army": {
         const spec2 = specOf(g2, "inf"), cost = corpsCost(g2, nat, "inf");
@@ -111999,7 +112107,7 @@
         const corps2 = Math.min(raisable(g2, nat, spec2.divs), cost > 0 ? Math.floor(purse(g2, nat, months6) / cost) : Infinity);
         const room2 = Math.floor(Math.min(1e3, corps2) * spec2.divs + 1e-9);
         if (room2 < 1) return null;
-        const have = Math.floor(fieldDivisions(g2, nat) + onOrder(g2, nat, "corps", g2.turn + months6 - 1) + scheduledDivisions(g2, nat, g2.turn + months6 - 1) + 1e-9);
+        const have = Math.floor(fieldDivisions(g2, nat) + onOrder2(g2, nat, "corps", g2.turn + months6 - 1) + scheduledDivisions(g2, nat, g2.turn + months6 - 1) + 1e-9);
         return { at: -1, need: have + Math.min(room2, AIMS.army.most, Math.max(1, Math.round(have * AIMS.army.share))) };
       }
       case "trade":
@@ -112267,7 +112375,7 @@
     } else if (id === "army") {
       label = `${a.need} divisions under arms`;
       const cost = open4 && !done ? corpsCost(g2, nat, "inf") : 0;
-      const coming2 = open4 && !done ? Math.min(more, Math.floor(onOrder(g2, nat, "corps", a.by) + scheduledDivisions(g2, nat, a.by) + 1e-9)) : 0;
+      const coming2 = open4 && !done ? Math.min(more, Math.floor(onOrder2(g2, nat, "corps", a.by) + scheduledDivisions(g2, nat, a.by) + 1e-9)) : 0;
       const arsenal2 = `${cost > 0 ? ` An infantry corps costs ${price(cost)}, and your treasury holds ${inHand3(g2.nations[nat].pp)}:` : ""} ${cost > 0 ? "open" : "Open"} ${orderDoor()}.`;
       line = done ? `${n(have)} today, forts not counted.` : coming2 <= 0 ? `${n(have)} today, forts not counted: ${n(more)} more to raise.${arsenal2}` : coming2 >= more ? `${n(have)} today, forts not counted: ${n(more)} more to come, all on ${more === 1 ? "its" : "their"} way already.` : `${n(have)} today, forts not counted: ${n(more)} more to come, ${n(coming2)} of them on ${coming2 === 1 ? "its" : "their"} way already and ${n(more - coming2)} still to raise.${arsenal2}`;
     } else if (id === "lift") {
@@ -145191,7 +145299,7 @@
   var NEAR_ARROWS = 8;
   var NEAR_ALLY_ARROWS = 4;
   var num10 = (n) => n.toLocaleString("en");
-  var some2 = (names2) => names2.length <= 2 ? names2.join(" and ") : `${names2.slice(0, 2).join(", ")} and ${names2.length - 2} more`;
+  var some3 = (names2) => names2.length <= 2 ? names2.join(" and ") : `${names2.slice(0, 2).join(", ")} and ${names2.length - 2} more`;
   function nearMoves(s, nat, stood, ctrl0, reps, seen2, foes0 = /* @__PURE__ */ new Set()) {
     const me = s.human;
     if (!me || !s.nations[me] || nat === me) return NONE11;
@@ -145348,7 +145456,7 @@
       const away2 = mine6.filter((a) => a.away);
       const told3 = into2.length ? into2 : up3.length ? up3 : away2;
       const corps2 = told3.reduce((t, a) => t + a.corps, 0);
-      const where2 = some2([...new Set(told3.map((a) => place3(told3 === away2 ? a.from : a.to)))]);
+      const where2 = some3([...new Set(told3.map((a) => place3(told3 === away2 ? a.from : a.to)))]);
       const one2 = corps2 === 1;
       const army2 = one2 ? `${AAn(adj(n))} ${adj(n)} corps` : `${adj(n)} armies (${corps2} corps)`;
       const peace = told3[0].war ? "" : ", at peace with you,";
@@ -145472,16 +145580,16 @@
   var listed14 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   function rowLook(s, o, shut) {
     const place3 = (id) => s.regions[id]?.name ?? "";
-    const takes = o.takes.map((t) => ({ corps: t.id, name: t.name, where: place3(t.region), region: t.region, men: t.men, size: `${num11(t.men)} men` }));
+    const takes2 = o.takes.map((t) => ({ corps: t.id, name: t.name, where: place3(t.region), region: t.region, men: t.men, size: `${num11(t.men)} men` }));
     const where2 = o.region >= 0 ? place3(o.region) : "";
     const what = `${kindWord2(o.kind)}, ${num11(o.men)} men`;
     const forms = o.joins ? `Joins ${o.joins}${where2 ? ` at ${where2}` : ""}` : where2 ? `Forms at ${where2}` : "Has nowhere to form this month";
-    const taking = takes.length ? `, taking ${listed14(takes.map((t) => `${t.name} at ${t.where} (${t.size})`))}` : "";
+    const taking = takes2.length ? `, taking ${listed14(takes2.map((t) => `${t.name} at ${t.where} (${t.size})`))}` : "";
     const why = o.why ?? shut ?? "";
     const line = o.loan ?? `${forms} (${what.toLowerCase()})${taking}.`;
     const since = `${o.loan === null ? "Offered in" : "Its loan ended in"} ${turnToDate(o.since).label}`;
     const after = o.then.length ? `Declining it also gives up ${listed14(o.then)}, which would later be formed out of it.` : "";
-    return { id: o.id, name: o.name, what, where: where2, region: o.region, since, takes, line, after, can: !why, why, loan: o.loan !== null };
+    return { id: o.id, name: o.name, what, where: where2, region: o.region, since, takes: takes2, line, after, can: !why, why, loan: o.loan !== null };
   }
   function headOf2(forms, loans) {
     const a = forms ? `${forms} formation${forms === 1 ? "" : "s"} offered` : "", b = loans ? `${loans} loan${loans === 1 ? "" : "s"} ending` : "";
@@ -145996,10 +146104,10 @@
       const worth8 = (n) => g2.regions.reduce((sum4, r) => sum4 + (r.owner === n.id ? r.vp + r.fac : 0), 0);
       const order2 = [...who].map(([n, own2]) => ({ n, own: own2, worth: worth8(n) })).sort((a, b) => Number(b.own) - Number(a.own) || b.worth - a.worth || (a.n.name < b.n.name ? -1 : 1)).map((x) => x.n);
       const names2 = order2.map((n) => theName(n));
-      const some3 = names2.length > NAMED2 + 1 ? `${names2.slice(0, NAMED2).join(", ")} and ${names2.length - NAMED2} more` : listed15(names2);
+      const some4 = names2.length > NAMED2 + 1 ? `${names2.slice(0, NAMED2).join(", ")} and ${names2.length - NAMED2} more` : listed15(names2);
       const first2 = at5.find((h) => h.region === order2[0].capital) ?? at5[0], count5 = headCount2(names2.length);
-      const line = { ...first2, text: theWords(kind.say(count5, some3, power)) };
-      if (some3 !== listed15(names2)) line.all = theWords(kind.say(count5, listed15(names2), power));
+      const line = { ...first2, text: theWords(kind.say(count5, some4, power)) };
+      if (some4 !== listed15(names2)) line.all = theWords(kind.say(count5, listed15(names2), power));
       at5.forEach((h, i) => folded.set(h, i === 0 ? line : null));
     }
     if (!folded.size) return lines2;
@@ -146191,12 +146299,15 @@
     const SALE = /sold (your .+?|the .+?)(?: to ([^,]+?))? for a year(?:, half to (.+?) and half to (.+?))?, for ([\d,]+) a month(?: \([^)]*\))?/g;
     const sales = [...text.matchAll(SALE)], brings2 = sales.reduce((n, x) => n + Number(x[5].replace(/,/g, "")), 0).toLocaleString("en-US");
     const goods = sales.length > 1 ? "your goods" : sales[0]?.[1] ?? "";
+    const cross = [...new Set([...text.matchAll(/ a month \((?:the )?([^)]*?) loses? patience with you for it\)/g)].map((x) => x[1]))].join(" and ").replace(/United Kingdom/, "Britain").replace(/United States/, "America").replace(/ and the /g, " and "), many2 = cross.split(/ and |, /).length;
+    const angers2 = cross ? `; ${cross} ${many2 > 1 ? "lose" : "loses"} patience` : "", angry = many2 > 1 ? `${many2} powers angered` : `${cross} angered`;
     const paid = /^spent ([\d,]+)(?:: (.+)| in your towns)$/.exec(said);
     if (paid) {
       const kept8 = /([\d,]+) kept back\./.exec(text)?.[1], on2 = paid[2] ?? "your towns";
-      return fit4(`${paid[1]} spent on ${on2}${kept8 ? `; ${kept8} kept back` : ""}${sales.length ? `; ${goods} sold for ${brings2} a month` : ""}`, `${paid[1]} spent on ${on2}`, `${paid[1]} spent${kept8 ? `, ${kept8} kept back` : ""}`, `${paid[1]} spent`);
+      return fit4(`${paid[1]} spent on ${on2}${kept8 ? `; ${kept8} kept back` : ""}${sales.length ? `; ${goods} sold for ${brings2} a month${angers2}` : ""}`, ...angers2 ? [`${paid[1]} spent; goods sold for ${brings2}; ${angry}`, `${paid[1]} spent; goods sold; ${angry}`] : [], `${paid[1]} spent on ${on2}`, `${paid[1]} spent${kept8 ? `, ${kept8} kept back` : ""}`, `${paid[1]} spent`);
     }
     if (sales.length) {
+      if (angers2) return fit4(`${goods} sold for ${brings2} a month${sales.length === 1 && sales[0][2] ? `, to ${sales[0][2]}` : ""}${angers2}`, `goods sold for ${brings2} a month${angers2}`, `goods sold for ${brings2}; ${angry}`, `goods sold; ${angry}`, `goods sold for ${brings2} a month`);
       const [, , one2, a, b] = sales[0], more = said.replace(SALE, "").split(/, | and /).filter((x) => x.trim()).length;
       return fit4(`${goods} sold for ${brings2} a month${sales.length > 1 ? "" : one2 ? `, to ${one2}` : `, half to ${a} and half to ${b}`}${more ? `; and ${more} more` : ""}`, `goods sold for ${brings2} a month`, "goods sold");
     }
@@ -146742,7 +146853,7 @@
         const nameOf6 = (i) => theIn(big(i) ? townName(R3[i]) : R3[i].name);
         const byRank2 = (list10) => [...list10].sort((p, q) => big(q) - big(p) || R3[q].vp - R3[p].vp || p - q);
         const among = byRank2(ids2.filter((i) => i !== a && i !== b && big(i) > 0)).slice(0, 2).map(nameOf6);
-        const some3 = (list10) => {
+        const some4 = (list10) => {
           const names2 = byRank2(list10).map(nameOf6);
           return names2.length > 4 ? `${names2.slice(0, 3).join(", ")} and ${names2.length - 3} more` : listOf10(names2);
         };
@@ -146762,7 +146873,7 @@
         row2.kind = "THE FRONT";
         row2.head = `The front ${gain ? "moves forward" : "gives way"} from ${nameOf6(a)} to ${nameOf6(b)}: ${count4(n).toLowerCase()} provinces ${gain ? "taken" : "lost"}${among.length ? `, ${listOf10(among)} among them` : ""}`;
         row2.line = `${count4(n)} provinces ${gain ? "taken" : "lost"}${walked2 === n ? " without a battle" : walked2 ? `, ${count4(walked2).toLowerCase()} of them without a battle` : ""}${back.length ? `; ${count4(back.length).toLowerCase()} ${gain ? "lost" : "taken"}` : ""}.`;
-        row2.follows = `${gain ? "Taken" : "Lost"}: ${some3(ids2)}.${back.length ? ` ${gain ? "Lost" : "Taken"} on the same front: ${some3(back)}.` : ""}`;
+        row2.follows = `${gain ? "Taken" : "Lost"}: ${some4(ids2)}.${back.length ? ` ${gain ? "Lost" : "Taken"} on the same front: ${some4(back)}.` : ""}`;
         row2.figures = [{ n: String(n), label: "provinces" }];
         row2.facts = [{ n: String(n), label: gain ? "provinces taken" : "provinces lost" }, ...back.length ? [{ n: String(back.length), label: gain ? "lost" : "taken" }] : [], ...cost > 0 ? [{ n: num12(cost), label: "men lost" }] : []];
         row2.region = byRank2(ids2)[0];
@@ -147852,21 +147963,21 @@
     if (!st) return [];
     const out = [];
     if (st.oil <= 1e-9 && st.oilMet < 1) {
-      const some3 = st.oilMet < 0.995;
+      const some4 = st.oilMet < 0.995;
       out.push({
         short: "The oil has run out.",
         news: /^The oil has run out\./,
-        text: some3 ? `The oil has run out: only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month.` : "The oil has run out: from now on the forces have only what comes in each month.",
-        full: `${some3 ? `The oil has run out. Only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel.` : "The oil has run out. This month brought in as good as all the forces need, but no store is left: when less comes in, tanks, aircraft and ships are short of fuel."} Open Oil on the top bar to see where it comes from and what is stopping it.`
+        text: some4 ? `The oil has run out: only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month.` : "The oil has run out: from now on the forces have only what comes in each month.",
+        full: `${some4 ? `The oil has run out. Only ${Math.round(st.oilMet * 100)}% of what the forces need came in this month: tanks, aircraft and ships are short of fuel.` : "The oil has run out. This month brought in as good as all the forces need, but no store is left: when less comes in, tanks, aircraft and ships are short of fuel."} Open Oil on the top bar to see where it comes from and what is stopping it.`
       });
     }
     if (st.sup <= 1e-9 && st.supMet < 1) {
-      const some3 = st.supMet < 0.995;
+      const some4 = st.supMet < 0.995;
       out.push({
         short: "The depots are empty.",
         news: /^The depots are empty\./,
-        text: some3 ? `The depots are empty: only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month.` : "The depots are empty: from now on the nation has only the supplies that come in each month.",
-        full: `${some3 ? `The depots are empty. Only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle.` : "The depots are empty. This month brought in as good as all the supplies the nation needs, but no store is left: when less comes in, the armies fight weaker and factories stand idle."} Open Supplies on the top bar to see why.`
+        text: some4 ? `The depots are empty: only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month.` : "The depots are empty: from now on the nation has only the supplies that come in each month.",
+        full: `${some4 ? `The depots are empty. Only ${Math.round(st.supMet * 100)}% of the supplies the nation needs came in this month: the armies fight weaker, fewer replacements go out and factories stand idle.` : "The depots are empty. This month brought in as good as all the supplies the nation needs, but no store is left: when less comes in, the armies fight weaker and factories stand idle."} Open Supplies on the top bar to see why.`
       });
     }
     return out;
@@ -152407,6 +152518,8 @@
         needs.push(m.need);
         wait = Math.max(wait, m.turns);
       }
+      const rooms = group === "air" || group === "ship" ? Infinity : roomsFor(g2, nat, kind, heads / MEN_PER_DIV, o.at, !!elite || group === "cadre" || group === "para");
+      if (rooms <= 0 && o.at >= 0) needs.push({ k: "limit", ok: false, text: "room for one more corps", tail: "every province holds five", n: 0, fix: null });
       const paid = n.pp >= cost - 1e-9;
       needs.push({ k: "money", ok: paid, text: "", tail: "", n: 0, fix: null });
       const why = small2 ? small2.ok ? null : small2.why : o.why;
@@ -152419,7 +152532,7 @@
       const works2 = needs.reduce((sum4, x) => sum4 + (!x.ok && x.fix && "cost" in x.fix ? x.fix.cost : 0), 0);
       const saved = needs.some((x) => !x.ok && (x.k === "limit" || x.k === "other" || x.k === "friend" || x.k === "field")) ? FAR3 : Math.min(FAR3, saving(cost + works2));
       const each3 = heads / MEN_PER_DIV;
-      const most = why ? 0 : group === "cadre" || abroad4 ? 1 : Math.max(1, Math.min(9, free2, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each3 > 0 && Number.isFinite(men2) ? Math.floor(men2 / each3 + 1e-9) : 9));
+      const most = why ? 0 : group === "cadre" || abroad4 ? 1 : Math.max(1, Math.min(9, free2, rooms, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each3 > 0 && Number.isFinite(men2) ? Math.floor(men2 / each3 + 1e-9) : 9));
       units2.push({
         key: small2 ? `${o.key}@${small2.divs}` : o.key,
         id,
@@ -152456,8 +152569,8 @@
       let open4 = 0;
       for (const s of ["foot", "works", "slip"]) {
         const on2 = own2.filter((b) => slotOf(g2, b) === s).sort((a, b) => a.eta - b.eta || a.id - b.id);
-        for (const b of on2) slots.push({ slot: s, id: unitOfBuild(b), name: b.name, left: Math.max(1, b.eta - g2.turn), order: b.id, cancel: b.ordered === g2.turn });
-        for (let k = on2.length; k < L3[s]; k++) {
+        for (const b of on2) slots.push({ slot: s, id: unitOfBuild(b), name: b.name, left: Math.max(1, b.eta - g2.turn), order: b.id, cancel: canCancel(g2, b) });
+        for (let k = on2.filter((b) => b.waits === void 0).length; k < L3[s]; k++) {
           slots.push({ slot: s, id: "", name: "", left: 0, order: 0, cancel: false });
           if (s !== "foot") open4++;
         }
@@ -154448,7 +154561,7 @@
       due: turnToDate(b.eta).label,
       months: months6,
       cost: b.cost,
-      canCancel: b.ordered === s.turn && humanUp(s),
+      canCancel: canCancel(s, b) && humanUp(s),
       sign: shownAs?.mark ?? "",
       star: !!shownAs?.elite,
       words: upFirst12(shownAs?.label ?? b.name),
@@ -154781,7 +154894,7 @@
         else if (to.length || close3.near || close3.nearAllies) steps.push({ nat, note: `${s.nations[nat].adj} forces are on the move.`, taken: [], battles: [], focus: to.length ? to.slice(0, 6) : close3.arrows.map((a) => a.to).slice(0, 6), mine: false, moved: true, ...nearOf(false), view: view2(true) });
         return;
       }
-      const some3 = (all) => {
+      const some4 = (all) => {
         const names2 = [...new Set(all)];
         return names2.length <= 3 ? names2.join(", ") : `${names2.slice(0, 3).join(", ")} and ${names2.length - 3} more`;
       };
@@ -154806,12 +154919,12 @@
       lines2.sort((x, y) => Number(y.nat === nat) - Number(x.nat === nat));
       const said = lines2.map((x) => {
         const did = [
-          x.won.length ? `took ${some3(x.won)}` : "",
-          x.laid.length ? `laid siege to ${some3(x.laid)}` : "",
-          x.raised.length ? `raised the siege of ${some3(x.raised)}` : "",
-          x.walked.length ? `moved into ${some3(x.walked)}` : ""
+          x.won.length ? `took ${some4(x.won)}` : "",
+          x.laid.length ? `laid siege to ${some4(x.laid)}` : "",
+          x.raised.length ? `raised the siege of ${some4(x.raised)}` : "",
+          x.walked.length ? `moved into ${some4(x.walked)}` : ""
         ].filter(Boolean);
-        if (x.held.length) did.push(`${did.length ? "and were" : "were"} thrown back at ${some3(x.held)}`);
+        if (x.held.length) did.push(`${did.length ? "and were" : "were"} thrown back at ${some4(x.held)}`);
         return `${s.nations[x.nat]?.adj ?? x.nat} forces ${did.join(", ")}.`;
       });
       const shownNat = lines2.some((x) => x.nat === nat) ? nat : lines2.find((x) => x.nat !== s.human)?.nat ?? nat;
@@ -157111,7 +157224,7 @@
   }
   function quietRows(s) {
     const kind = pictureGov(s)?.directive?.kind;
-    return todoRows(s).filter((r) => r.cls !== "seats" && r.cls !== "men").map((r) => kind && r.k === "page:cabinet" && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r);
+    return todoRows(s).filter((r) => r.cls !== "seats" && (r.cls !== "men" || r.sort === "new")).map((r) => kind && r.k === "page:cabinet" && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r);
   }
   var quietHurt = (s, ruins) => pictureDamaged(s).filter((t) => ruins ? inRuins(t) : shown2(t.lost) > 0);
   var quietSunk = (all) => all.reduce((n, x) => n + x.sunk.ca + x.sunk.dd + x.sunk.ss, 0);
@@ -157373,9 +157486,20 @@
   function quietStaffLine(s, texts) {
     const spent = texts.map(spentOf).filter((x) => !!x), on2 = spent.map((x) => x.on).filter(Boolean), sum4 = spent.reduce((n, x) => n + x.sum, 0);
     const sold = texts.flatMap((t) => t.match(/sold (?:your|the) .+? a month(?: \([^)]*\))?/g) ?? []);
-    const most = 3, things = on2.length > most ? `${on2.slice(0, most).join("; ")}; and more` : on2.join("; ");
+    const each3 = [...new Set(on2)].map((x) => {
+      const n = on2.filter((y) => y === x).length;
+      return n === 1 ? x : `${x} (${n === 2 ? "twice" : `${inWords5(n)} times`})`;
+    });
+    const most = 3, things = each3.length > most ? `${each3.slice(0, most).join("; ")}; and more` : each3.join("; ");
     const saves = s.human && spendsNow(s, s.human) ? savingWords(s).trim() : "";
-    const parts2 = [sum4 ? `Your staff spent ${sum4.toLocaleString("en-US")}${things ? `: ${things}` : " in your towns"}.` : "", ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? sum4 ? saves.replace(/^Your staff/, "It") : saves : ""];
+    let none4 = "";
+    try {
+      const gone = s.human && staffRunsDesk(s, "build") ? menGone(s, s.nations[s.human]) : null;
+      if (gone) none4 = `Your staff can raise no new corps: the reserve has no men left${gone.early || gone.wide ? ", and you can call up more of your people (THE RESERVE OF MEN)" : ""}.`;
+    } catch {
+      none4 = "";
+    }
+    const parts2 = [sum4 ? `Your staff spent ${sum4.toLocaleString("en-US")}${things ? `: ${things}` : " in your towns"}.` : "", ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? sum4 ? saves.replace(/^Your staff/, "It") : saves : none4];
     return parts2.filter(Boolean).join(" ");
   }
   function quietMeanwhile(s, run) {
@@ -158789,13 +158913,17 @@ ${next.text}` : ""}` : next ? next.also : "";
     const s = game();
     const [k, d] = String(kind).split(":");
     const b = d !== void 0 && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human, k, region, Number(d)) : orderBuildCorps(s, k, region);
-    return { ok: !!b, name: b?.name ?? "", due: b ? turnToDate(b.eta).label : "", why: b ? "" : whyNotRaise(s, k, region), view: view2() };
+    return { ok: !!b, name: b?.name ?? "", due: b ? turnToDate(b.eta).label : "", why: b ? "" : whyNotRaise(s, k, region, d === void 0 ? void 0 : Number(d)), view: view2() };
   }
-  function whyNotRaise(s, kind, region) {
+  function whyNotRaise(s, kind, region, divs) {
     const me = s.human;
     if (!me || !humanUp(s) || onEve(s)) return "It is not your month.";
     const o = arsenalOffers(s, region).find((x) => x.key === `corps:${kind}`);
     if (!o) return "That kind of corps cannot be raised.";
+    if (divs !== void 0 && ownCorpsOn(s) && (!o.why || o.poor || o.why.startsWith(NO_MEN) || o.why.startsWith(NO_ROOM))) {
+      const why = whyNoSize(s, me, kind, divs, region);
+      if (why) return why;
+    }
     if (o.poor && shown2(o.cost) > inHand4(s.nations[me].pp)) return shortWords(o.cost, s.nations[me].pp, netOnce(s, me));
     if (o.why) return o.why;
     const here = s.regions[region];
@@ -159289,11 +159417,11 @@ ${next.text}` : ""}` : next ? next.also : "";
     const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: 2 }, tone: 0 }))];
     const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
     const plain3 = ({ k, t, tip, tone }) => tone === void 0 ? { k, t, tip } : { k, t, tip, tone };
-    const stale2 = rows.filter((r) => r.cls && !r.tone && (todoStood[r.cls] ?? 0) > TODO_STALE);
+    const stale2 = rows.filter((r) => r.cls && !r.tone && !r.stays && (todoStood[r.cls] ?? 0) > TODO_STALE);
     const fresh6 = rows.filter((r) => !stale2.includes(r));
     if (fresh6.length + Math.min(1, stale2.length) > TODO_SHOWN) {
       const line = [...fresh6, ...stale2];
-      const heap = new Set(line.filter((r) => r.cls && r.chore !== 2 || r.chore === 1));
+      const heap = new Set(line.filter((r) => r.cls && r.chore !== 2 && !r.stays || r.chore === 1));
       const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
       while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift());
       if (heap.size > 1) {
@@ -159353,6 +159481,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     } catch {
     }
     noteIdle(s, next);
+    noteMen(s, next);
     todoStood = next;
   }
   var idleOpen = null;
@@ -159585,22 +159714,50 @@ ${next.text}` : ""}` : next ? next.also : "";
     };
   }
   function menRow(s, me) {
-    const m = pictureMen(s);
-    if (!m || m.word !== "Spent" || m.oneIn === 0) return null;
-    const corps2 = pictureOffers(s).filter((o) => o.key.startsWith("corps:"));
-    if (corps2.some((o) => !o.why) || !corps2.some((o) => !!o.why && !o.poor && me.pp >= o.cost && /^The reserve /.test(o.why))) return null;
-    const c = callUpOf(s), early2 = !!c && !c.early.why && c.early.men >= 1e3;
-    const w = widerView(s), wide3 = w && !w.why ? w : null, theirs = staffRunsDesk(s, "build");
+    const gone = menGone(s, me);
+    if (!gone) return null;
+    const { m, early: early2, wide: wide3 } = gone, theirs = staffRunsDesk(s, "build");
     if (theirs && !early2 && !wide3) return null;
-    const men2 = (n) => (Math.round(n / 1e3) * 1e3 || Math.round(n)).toLocaleString("en-US");
+    const men2 = menWords;
     const comes = m.gap > 0 ? `A class was called up early, so none comes of age for ${monthsWords(m.gap)} more` : m.comes ? m.comes.replace(/\.$/, "") : `${men2(m.classMen)} men come of age each month${m.home < 0.995 ? ` from the ${Math.round(m.home * 100)}% of your homeland still in your hands` : ""}`;
     return {
       k: "page:men",
       t: "NO MEN LEFT FOR A NEW CORPS",
       cls: "men",
+      sort: todoStood["men:new"] ? "new" : "old",
+      // (The third look of the same playtest: the treasury went from 2,982 to 49,310 with the row folded into "2 STANDING JOBS".)
+      stays: (early2 || !!wide3) && gone.piles,
       said: "the reserve has no men left for a new corps (THE RESERVE OF MEN)",
       tip: `The treasury holds ${inHand4(me.pp).toLocaleString("en-US")}, but money buys no men and the reserve is spent${theirs ? ", so your staff can raise no new corps" : ""}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? "a month" : monthsWords(m.oneIn)} away` : ""}.${early2 ? " The next class can be called up early." : ""}${wide3 ? ` You can call up more of your people: ${men2(wide3.men)} men for ${wide3.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : ""} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`
     };
+  }
+  function menGone(s, me) {
+    const m = pictureMen(s);
+    if (!m || m.word !== "Spent" || m.oneIn === 0) return null;
+    const corps2 = pictureOffers(s).filter((o) => o.key.startsWith("corps:"));
+    const least = (o) => ownCorpsOn(s) ? Math.min(o.cost, sizeTerms(s, me.id, o.key.slice(6), SIZES.least)?.cost ?? o.cost) : o.cost;
+    const wants4 = corps2.filter((o) => !!o.why && !o.poor && me.pp >= least(o) && /^The reserve /.test(o.why));
+    if (corps2.some((o) => !o.why) || !wants4.length) return null;
+    const c = callUpOf(s), w = widerView(s);
+    return { m, early: !!c && !c.early.why && c.early.men >= 1e3, wide: w && !w.why ? w : null, piles: wants4.some((o) => me.pp >= 2 * o.cost) };
+  }
+  var MEN_AGAIN = { left: 12, called: 6 };
+  function noteMen(s, next) {
+    const me = s.human ? s.nations[s.human] : null;
+    if (!me?.alive) return;
+    const call = (s.flags[`widet:${me.id}`] ?? -1) + 2, had = todoStood["men:told"] ?? 0, told3 = todoStood["men:call"] ?? call;
+    let open4 = false;
+    try {
+      const gone = menGone(s, me);
+      open4 = !!gone && (gone.early || !!gone.wide);
+    } catch {
+    }
+    const fresh6 = open4 && (!had || had >= (told3 === call ? MEN_AGAIN.left : MEN_AGAIN.called));
+    if (fresh6) next["men:new"] = 1;
+    if (fresh6 || had) {
+      next["men:told"] = fresh6 ? 1 : Math.min(had + 1, MEN_AGAIN.left);
+      next["men:call"] = fresh6 ? call : told3;
+    }
   }
   function todoRows(s) {
     const out = [];
@@ -160981,20 +161138,20 @@ ${note4}`;
   };
   var bidsWait = (b) => `${b.n === 1 ? "One bid stands" : `${upFirst12(inWords5(b.n))} bids stand`} for ${yours(b.row)}, ${b.n === 1 ? "" : "the best "}at ${shown2(b.best).toLocaleString("en-US")} a month, and nothing is sold until you choose: open YOUR GOODS FOR SALE.`;
   function divsLate(s, me, goal, c) {
-    const day = goalEndsIn(s, me, goal) + 1, left = day - s.turn, takes = specOf(s, "inf")?.months ?? 0, short = (c.need ?? 0) - (c.have ?? 0);
+    const day = goalEndsIn(s, me, goal) + 1, left = day - s.turn, takes2 = specOf(s, "inf")?.months ?? 0, short = (c.need ?? 0) - (c.have ?? 0);
     let due = 0;
     for (const b of s.nations[me]?.queue ?? []) if (b.what === "corps" && b.kind !== "fort" && b.eta <= day) due += b.divs ?? 0;
     if (due >= short - 1e-9) return "They are on order already, and arrive in time.";
-    if (takes <= left) return "";
+    if (takes2 <= left) return "";
     const n = (x) => x === 1 ? "a month" : `${inWords5(x)} months`;
-    return `It is too late to raise them: an infantry corps takes ${n(takes)}, and this is decided ${left <= 1 ? "when the next month opens" : `in ${n(left)}`}.`;
+    return `It is too late to raise them: an infantry corps takes ${n(takes2)}, and this is decided ${left <= 1 ? "when the next month opens" : `in ${n(left)}`}.`;
   }
   function divsPress(s, me, goal, c) {
     if (!spendsNow(s, me)) return true;
     const own2 = specOf(s, "inf"), gain = income(s, me) - upkeepTotal(s, me), short = (c.need ?? 0) - (c.have ?? 0);
     if (!own2 || gain <= 0) return true;
-    const takes = short * corpsCost(s, me, "inf") / own2.divs / gain + own2.months;
-    return goalEndsIn(s, me, goal) + 1 - s.turn <= takes * 1.25 + 3;
+    const takes2 = short * corpsCost(s, me, "inf") / own2.divs / gain + own2.months;
+    return goalEndsIn(s, me, goal) + 1 - s.turn <= takes2 * 1.25 + 3;
   }
   function goalLine(s, me, c, goal) {
     const r = c.place !== void 0 ? s.regions[c.place] : void 0;
@@ -161921,7 +162078,8 @@ ${standing8}`,
     if (!ownCorpsOn(s) || !o.key.startsWith("corps:") || !o.why || o.at < 0) return null;
     const kind = o.key.slice(6);
     const own2 = specDivs(o.size);
-    const held4 = !o.poor && !o.why.startsWith(NO_MEN);
+    const full2 = o.why.startsWith(NO_ROOM);
+    const held4 = !o.poor && !full2 && !o.why.startsWith(NO_MEN);
     if (own2 <= SIZES.least || held4 && !quick(s)) return null;
     const n = s.nations[nat];
     const have = inHand4(n.pp);
@@ -161932,7 +162090,7 @@ ${standing8}`,
     };
     const menFor = (d) => menLeft(s, nat) >= d - 1e-9;
     const fullIn = saving(o.cost);
-    const near2 = menFor(own2) && fullIn <= 2;
+    const near2 = !full2 && menFor(own2) && fullIn <= 2;
     if (near2 && !quick(s)) return null;
     const sizes = [];
     for (let d = own2 - 1; d >= SIZES.least; d--) {
@@ -162158,7 +162316,7 @@ ${standing8}`,
         months: small2.months,
         ok: small2.ok,
         why: small2.ok ? null : !o.poor && !(o.why ?? "").startsWith(NO_MEN) ? o.why : small2.men ? "The treasury cannot cover it." : `The reserve of men cannot fill ${small2.divs === 1 ? "one division" : `${small2.divs} divisions`}.`,
-        note: `Smaller than the usual ${small2.own} divisions, which cost ${shown2(o.cost).toLocaleString("en-US")}.`
+        note: `Smaller than the usual ${small2.own} divisions, which cost ${shown2(o.cost).toLocaleString("en-US")}.${((w) => w ? ` ${w}` : "")(joinsWords(s, me.id, o.key.slice(6), small2.divs, o.at))}`
       };
     };
     const money9 = inHand4(me.pp), gain = (() => {
@@ -162257,12 +162415,13 @@ ${standing8}`,
     const many2 = Math.max(1, Math.min(9, Number(part2[2]) || 1)), sel = Number(part2[3]);
     const [key10, divs] = part2.slice(4).join(":").split("@");
     const done = [];
-    let label = "", why = "";
+    let label = "", why = "", joins = "";
     for (let k = 0; k < many2; k++) {
       const offer = arsenalOffers(s, sel).find((o) => o.key === key10);
       if (!offer) break;
       label || (label = offer.label);
       const small2 = divs !== void 0 && key10.startsWith("corps:") && offer.at >= 0;
+      if (key10.startsWith("corps:") && offer.at >= 0) joins || (joins = joinsWords(s, me, key10.slice(6), small2 ? Number(divs) : specOf(s, key10.slice(6))?.divs ?? 0, offer.at));
       const no = small2 ? whyNoSize(s, me, key10.slice(6), Number(divs), offer.at) : offer.why;
       const b = no ? null : small2 ? orderSizedCorps(s, me, key10.slice(6), offer.at, Number(divs)) : orderArsenal(s, key10, sel);
       if (!b) {
@@ -162280,7 +162439,7 @@ ${standing8}`,
     }
     const places6 = at5.size === 1 ? ` in ${[...at5.keys()][0]}` : `: ${listNames2([...at5].map(([c, n]) => `${n} in ${c}`))}`;
     const last = Math.max(...done.map((b) => b.eta));
-    return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, "") : `${done.length} ordered`}${done.length === 1 ? " ordered" : ""}${places6}. Ready ${turnToDate(last).label}.${done.length < many2 ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ""}` };
+    return { ok: true, note: `${done.length === 1 ? done[0].name.replace(/ (at|for) .*$/, "") : `${done.length} ordered`}${done.length === 1 ? " ordered" : ""}${places6}. Ready ${turnToDate(last).label}.${joins ? ` ${joins}` : ""}${done.length < many2 ? ` Only ${done.length} could be ordered: ${lowFirst(why)}` : ""}` };
   }
   var bringsWords = (o) => !o.need ? `price back in ${backSpan(o.back)}` : o.line === "hospital" ? "brings men back" : o.line === "farm" ? "sends supplies" : "the way to tanks";
   function worthBoard(s, h, w = pictureWorth(s)) {
@@ -162886,7 +163045,7 @@ ${standing8}`,
       const head = / has no trading house free\.$/.test(why) ? "No trading house of their own free" : /^You are at war with /.test(why) ? "At war with you" : /^Feeling in /.test(why) ? "Feeling runs too strongly against it" : /^No way is open /.test(why) ? "No way open for the goods" : / will not sign with you\.$/.test(why) ? "They will not sign with you" : why.replace(/\.$/, "");
       groups.set(head, [...groups.get(head) ?? [], theName2(s, o.nat)]);
     }
-    const some3 = (names2) => names2.length <= 5 ? listOf11(names2) : `${names2.slice(0, 4).join(", ")} and ${names2.length - 4} more`;
+    const some4 = (names2) => names2.length <= 5 ? listOf11(names2) : `${names2.slice(0, 4).join(", ")} and ${names2.length - 4} more`;
     return {
       id: "trade",
       title: "TRADE AGREEMENTS",
@@ -162902,7 +163061,7 @@ ${standing8}`,
           rows: waits4.slice(0, 5).map((o) => ({ nat: o.nat, title: title(o), lines: [o.route, o.poor ? o.why : ""].filter(Boolean), buttons: [] }))
         }] : [],
         ...away2.length ? [{ heading: "NOT TODAY", text: `${away2.length === 1 ? "One more country has" : `${away2.length} more countries have`} nothing to sign:
-${[...groups].map(([why, names2]) => `${why}: ${some3(names2)}.`).join("\n")}`, rows: [] }] : []
+${[...groups].map(([why, names2]) => `${why}: ${some4(names2)}.`).join("\n")}`, rows: [] }] : []
       ]
     };
   }
