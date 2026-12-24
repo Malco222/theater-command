@@ -131,6 +131,9 @@ struct FAirBattleState
 	bool bBombEye = false;
 	AirDesk::BombEye BombEye;
 	std::vector<int> BombEyeHand; // (the groups in his hand as the watch's eye was last on: a pick since gives it up)
+	/** The lens opened under a deck (AAirBattle::Iris): on now, and the bias it had, and whether it had one. */
+	bool bIris = false, bIrisHad = false;
+	float IrisWas = 0.0f;
 	/** (Release 2) The Battle rules card's "The city burns after the bombs" (FLandLive's rule "flyCityBurns"), read once as
 	 * the battle opens: the raid's fires, how many are lit, and the last look back at them (AirBattleCity.cpp). Off,
 	 * nothing of it runs. */
@@ -312,6 +315,7 @@ struct FAirBattleState
 	 * the sea battles' own rows (Battle/SeaSplashRows.h; battle-fx-air-splash.json has how far off they are seen).
 	 * -TheaterAirOldSplash: as before. Said anew as each battle opens. */
 	bool bFilmWater = false;
+	bool bRiverMud = false; // (the ground kit holds the row of a bomb in a river: AIR-SCENE.md item 163)
 	std::vector<int> VapourKeys;
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
