@@ -9,6 +9,7 @@ import { Rng, hashString } from '../core/rng';
 import { atWar, frozen, headline } from './game';
 import { ordersTaken } from './captured';
 import { KIND, type BattleReport, type Corps, type Game, type General, type Region, type ReportUnit, type ServiceRecord, type Skill } from './types';
+import { noScript } from './noscript';
 
 export interface TraitDef {
   label: string;
@@ -388,7 +389,8 @@ export function afterBattle(
 /** New arrivals on the list, the wounded returning to duty, and the computer handing out commands. */
 export function monthlyCommand(g: Game, nat: string): void {
   for (const [from, name, level, skills, traits] of COMMAND.roster[nat] ?? []) {
-    if (from > g.turn || g.generals.some((x) => x.nat === nat && x.name === name)) continue;
+    // (Anything goes has no script, noscript.ts: every general on the list is there from the first day.)
+    if ((from > g.turn && !noScript(g)) || g.generals.some((x) => x.nat === nat && x.name === name)) continue;
     newGeneral(g, nat, name, { level, skills, traits, historical: true });
     if (nat === g.human && g.turn > 1) headline(g, 'info', `${name} reports for duty and is waiting for a command.`, nat);
   }

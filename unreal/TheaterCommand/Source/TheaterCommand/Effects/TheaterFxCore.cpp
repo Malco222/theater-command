@@ -13581,9 +13581,23 @@ namespace TheaterFx
 		R.FlameOver = SafeNum(Num(P + "flame_over", 0.0), 0.0, 2.0, 0.0);
 		R.FlameGlow = SafeNum(Num(P + "flame_glow", 0.0), 0.0, 1.0, 0.0);
 		R.FilmInk = SafeNum(Num(P + "film_ink", 1.0), 0.1, 10.0, 1.0);
-		if (Has(P + "line.0"))
+		if (Has(P + "house_wide_m.0"))
 		{
-			// (ShipFire's)
+			// (BlockFire's)
+			R.HouseWide = Range(P + "house_wide_m", 16.0, 28.0);
+			Held2(R.HouseWide, 1.0, 60.0, 16.0, 28.0);
+			R.HouseFlame = Range(P + "house_flame", 1.0, 1.0);
+			Held2(R.HouseFlame, 0.05, 1.0, 1.0, 1.0);
+			R.HouseGlow = SafeNum(Num(P + "house_glow", 0.0), 0.0, 1.0, 0.0);
+			R.HouseTakes = SafeNum(Num(P + "house_takes_s", 15.0), 0.1, 600.0, 15.0);
+			R.YoungGlow = SafeNum(Num(P + "house_glow_young.0", 0.0), 0.0, 1.0, 0.0);
+			R.YoungFor = SafeNum(Num(P + "house_glow_young.1", 0.0), 0.0, 600.0, 0.0);
+			R.HouseGlowWide = SafeNum(Num(P + "house_glow_wide", 3.0), 0.5, 12.0, 3.0);
+			R.HouseGlowEach = static_cast<int>(SafeNum(Num(P + "house_glow_each", 2.0), 1.0, 40.0, 2.0));
+		}
+		if (Has(P + "line.0") || R.Houses())
+		{
+			// (ShipFire's, and what BlockFire's has of them)
 			R.Line = Range(P + "line", 0.0, 0.0);
 			Held2(R.Line, -1.0, 1.0, 0.0, 0.0);
 			R.LineUp = SafeNum(Num(P + "line_up", 0.55), 0.0, 1.0, 0.55);
@@ -13717,6 +13731,39 @@ namespace TheaterFx
 		S.NextPall = T;
 		S.Next = Now;
 		Sources.push_back(S);
+	}
+
+	void Battle::BlockFire(double Now, int Id, const Vec& AtIn, double Reach, const char* Kind, const std::vector<FireSeat>& Seats, double Until, double Since)
+	{
+		const size_t Before = Sources.size();
+		OilFire(Now, Id, AtIn, Reach, Kind, Until, 0.0);
+		if (Sources.size() <= Before || !bFilmFlames || !bFilmSmoke || !Sources.back().Oil.Houses())
+		{
+			return;
+		}
+		Source& S = Sources.back();
+		for (const FireSeat& Each : Seats)
+		{
+			if (IsAPlace(Each.At) && S.Houses.size() < 64)
+			{
+				FireSeat House = Each;
+				House.At.Z = std::max(Each.At.Z, Height(Each.At.X, Each.At.Y));
+				House.Size = SafeNum(Each.Size, 0.05, 8.0, 1.0);
+				House.After = SafeNum(Each.After, 0.0, 3600.0, 0.0);
+				S.Houses.push_back(House);
+			}
+		}
+		std::stable_sort(S.Houses.begin(), S.Houses.end(), [](const FireSeat& L, const FireSeat& R) { return L.After < R.After; });
+		if (S.Houses.empty() || !(Since > 0.0))
+		{
+			return;
+		}
+		// (lit with time behind it: its smoke stands already)
+		S.Start = Now - Since;
+		for (double T = Now - std::min(Since, S.Oil.ColumnLife.B); T < Now; T += S.Oil.ColumnEvery)
+		{
+			OilColumn(S, T);
+		}
 	}
 
 	void Battle::OilStop(double Now, int Id)
@@ -14691,6 +14738,14 @@ namespace TheaterFx
 			On.Apart = (S.Oil.LineWide.A + S.Oil.LineWide.B) * S.SlickB.Length();
 			On.Tall = On.Apart * 0.5 * (S.Oil.LineTall.A + S.Oil.LineTall.B) * (Now < S.Flames ? On.Low : 0.0);
 		}
+		else if (!S.Houses.empty())
+		{
+			// (a block of a town, BlockFire: a middling house's flames)
+			On.Seats = S.Houses.size();
+			On.Apart = 0.5 * (S.Oil.HouseWide.A + S.Oil.HouseWide.B);
+			On.Low = S.OutAt >= 0.0 && Now > S.OutAt ? Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3)) : 1.0; // (each house takes hold by itself)
+			On.Tall = On.Apart * 0.5 * (S.Oil.LineTall.A + S.Oil.LineTall.B) * (Now < S.Flames ? On.Low : 0.0);
+		}
 		else
 		// (a middling picture of FilmFire's: as wide as it lays them, as high for that as it makes them)
 		On.Tall = std::clamp(On.Apart * 1.9, 0.6, 60.0) * (bOil ? 2.1 : 2.2) * (Now < S.Flames ? On.Low : 0.0);
@@ -14737,7 +14792,17 @@ namespace TheaterFx
 				At.Z = S.At.Z - (bSide ? S.Oil.SideDown.Pick(Seat) : 0.0);
 				Size = bSide ? Seat.U(0.6, 1.35) : 0.9 + 0.32 * std::cos(4.2 * Along + Hot) + Seat.U(-0.12, 0.12);
 			}
-			if (bStart)
+			const FireSeat* House = I < S.Houses.size() ? &S.Houses[I] : nullptr;
+			if (House)
+			{
+				At = House->At;
+				Size = House->Size;
+			}
+			if (bStart && House)
+			{
+				S.FilmNext[I] = std::max(S.Start + House->After + Seat.U(0.0, 1.0), Now - Seat.U(0.0, 4.0));
+			}
+			else if (bStart)
 			{
 				// (lit with time behind it: every seat already burns, each at its own moment; new: they catch one after another)
 				const double Since = Now - S.Start;
@@ -14753,7 +14818,7 @@ namespace TheaterFx
 				Dice D((S.Seed ^ (static_cast<uint64_t>(I + 1) * 0xD6E8FEB86659FD93ull)) + static_cast<uint64_t>(static_cast<uint32_t>(++S.FilmCount[I])) * 0xC2B2AE3D27D4EB4Full);
 				Bit F;
 				F.Film = 1;
-				F.bAfloat = bOil && !S.bLine;
+				F.bAfloat = bOil && !S.bLine && !House;
 				F.bLight = true;
 				F.Born = T;
 				F.Life = D.U(4.5, 7.5);
@@ -14768,14 +14833,23 @@ namespace TheaterFx
 					F.FilmTall = S.Oil.LineTall.Pick(D);
 					F.FilmFoot = bSide ? 0.0 : S.Oil.LineFoot;
 				}
+				if (House)
+				{
+					// (it catches small and has the whole house in house_takes_s)
+					W = std::clamp(S.Oil.HouseWide.Pick(D) * Size, 1.0, 60.0) * (0.35 + 0.65 * On.Low) * (0.4 + 0.6 * Clamp01((T - S.Start - House->After) / S.Oil.HouseTakes));
+					F.FilmTall = S.Oil.LineTall.Pick(D);
+					F.FilmFoot = S.Oil.LineFoot;
+					F.FilmWhole = S.Oil.HouseFlame.A;
+					F.FilmGone = S.Oil.HouseFlame.B;
+				}
 				F.R0 = F.R1 = 0.5 * W;
 				F.FilmLean = On.Lean * D.U(0.8, 1.2);
 				F.FilmFlip = D.U() < 0.5;
 				F.FilmFrom = D.U(0.0, static_cast<double>(FilmFrames));
 				F.FilmRate = std::clamp(30.0 * std::sqrt(2.0 * FilmMetres / std::max(W * F.FilmTall, 1.0)), 18.0, 44.0);
 				F.Stretch = std::max(1.0, F.FilmTall) * 1.6; // (only for what is off the screen: all of it, blown over, is inside this)
-				const Vec Seated = At + On.A * (D.Bell() * 0.05) + On.B * (D.Bell() * 0.08);
-				F.From = Vec(Seated.X, Seated.Y, (S.bLine ? At.Z : S.At.Z) + 0.5 * W * F.FilmTall);
+				const Vec Seated = House ? At + Vec(D.Bell(), D.Bell(), 0.0) * (0.2 * W) : At + On.A * (D.Bell() * 0.05) + On.B * (D.Bell() * 0.08);
+				F.From = Vec(Seated.X, Seated.Y, (S.bLine || House ? At.Z : S.At.Z) + 0.5 * W * F.FilmTall);
 				F.Nearer = S.bLine ? 1.2 * On.B.Length() : bOil ? 0.22 * Across : 0.4 * Across; // (the fire's own smoke rolls off its middle: seen through at its near side)
 				if (bOil && S.Oil.FlameBeyond > 0.0)
 				{
@@ -14785,6 +14859,31 @@ namespace TheaterFx
 				}
 				F.Col = F.Col2 = Rgb(1.0f, 1.0f, 1.0f);
 				Bits.push_back(F);
+				const double Young = House && S.Oil.YoungFor > 0.0 ? Clamp01(1.0 - (T - S.Start) / S.Oil.YoungFor) : 0.0;
+				if (House && S.Oil.HouseGlow + S.Oil.YoungGlow * Young > 0.0 && I % static_cast<size_t>(S.Oil.HouseGlowEach) == 0)
+				{
+					// (its light on the streets and walls round it: flat on the ground, under every flame and all the smoke)
+					Bit G;
+					G.Form = Bit::Shape::Flat;
+					G.bLight = true;
+					G.Born = T;
+					G.Life = F.Life;
+					G.R0 = G.R1 = 0.5 * S.Oil.HouseGlowWide * W;
+					G.From = Vec(At.X, At.Y, At.Z + 1.0);
+					G.Spin = D.U(0.0, 2.0 * Pi);
+					G.Stretch = D.U(1.0, 1.4);
+					G.Col = G.Col2 = S.Oil.Flame;
+					G.Cool = 0.0;
+					G.Alpha = (S.Oil.HouseGlow + S.Oil.YoungGlow * Young) * D.U(0.75, 1.0);
+					G.FadeIn = 0.3 * F.Life;
+					G.Hold = 0.6;
+					G.Heart = 0.9;
+					G.Inner = 0.0;
+					G.Rim = 0.0;
+					G.Nearer = Young > 0.0 ? 60.0 + 0.8 * Across : -60.0;
+					G.OwnBeyond = std::max(G.OwnBeyond, S.Oil.FlameBeyond);
+					Bits.push_back(G);
+				}
 				S.FilmNext[I] = T + F.Life * D.U(0.55, 0.7);
 			}
 		}
@@ -14855,6 +14954,10 @@ namespace TheaterFx
 				const bool bFoot = High < 1e-6, bEnd = std::fabs(Off) > 0.99;
 				Out[O] = Out[O] + (bFoot ? Toward * (0.2 + 0.8 * Ragged - Off * Off) : Vec());
 				OutRgba[O * 4 + 3] = Byte(Clamp01(A * B.Alpha * (1.0 - Above * (bEnd ? 0.6 : bFoot ? 0.5 * Ragged : 0.0))));
+			}
+			if (High > B.FilmWhole)
+			{
+				OutRgba[O * 4 + 3] = static_cast<uint8_t>(OutRgba[O * 4 + 3] * (1.0 - Clamp01((High - B.FilmWhole) / std::max(B.FilmGone - B.FilmWhole, 1e-3))));
 			}
 		}
 		double Frame = std::fmod(B.FilmFrom + Age * B.FilmRate, static_cast<double>(FilmFrames));
@@ -15190,10 +15293,11 @@ namespace TheaterFx
 			// for it is whole to its edge, and nearer the fire's middle)
 			const FilmGround On = FilmGroundOf(S, B.Born);
 			B.R0 *= 0.9;
-			const double Up = std::max(S.bOnShip ? 0.9 * B.R0 : 0.0, (S.bLine ? S.Oil.LineUp : 0.55) * On.Tall);
-			const double In = S.bLine ? 1.0 : 0.7; // (a burning ship's: each stands over its own place along her)
+			const bool bOwn = S.bLine || !S.Houses.empty();
+			const double Up = std::max(S.bOnShip ? 0.9 * B.R0 : 0.0, (bOwn ? S.Oil.LineUp : 0.55) * On.Tall);
+			const double In = bOwn ? 1.0 : 0.7; // (a burning ship's: each stands over its own place along her)
 			B.From = Vec(S.At.X + In * (B.From.X - S.At.X), S.At.Y + In * (B.From.Y - S.At.Y), S.At.Z + Up) + On.Lean * (0.7 * Up);
-			B.FadeIn = std::max(B.FadeIn, S.bLine ? 0.6 : 1.2);
+			B.FadeIn = std::max(B.FadeIn, bOwn ? 0.6 : 1.2);
 		}
 		B.SunYoung = 1.0; // (the film darkens its young smoke itself, LaySmokeFilm: dimmed twice, a deck fire's column was one flat black)
 		B.Film = 2;
@@ -15205,7 +15309,7 @@ namespace TheaterFx
 		B.FilmSeat = S.At;
 		B.FilmReach = std::max(2.0, 0.22 * S.Across);
 		B.FilmGlow = B.Born < S.Flames && S.OutAt < 0.0 ? D.U(0.35, 0.75) : 0.0;
-		if (S.bLine)
+		if (S.bLine || !S.Houses.empty())
 		{
 			B.FilmSeat = Vec(B.From.X, B.From.Y, S.At.Z);
 			B.FilmFloor = S.Oil.LineFoot > 0.0 ? S.At.Z : B.FilmFloor;
@@ -15449,17 +15553,27 @@ namespace TheaterFx
 		const size_t Drawn = static_cast<size_t>(D.Whole(0, static_cast<int>(S.Heads.size()) - 1));
 		// (a ship ablaze: her heads and her short-lived puffs in turns that spread themselves evenly, never by chance, which
 		// leaves holes in a wall of smoke)
-		const double Turns = S.bLine ? std::floor((T - S.Start) / R.ColumnEvery + 0.5) : 0.0;
+		const double Turns = S.bLine || !S.Houses.empty() ? std::floor((T - S.Start) / R.ColumnEvery + 0.5) : 0.0;
 		auto InTurn = [&](double By) { return Turns * By - std::floor(Turns * By); };
 		const Vec& Seat = S.Heads[S.bLine ? std::min(static_cast<size_t>(InTurn(0.7548776662) * static_cast<double>(S.Heads.size())), S.Heads.size() - 1) : Drawn];
-		const Vec Head = Took < 1.0 ? S.At + (Seat - S.At) * Took : Seat; // (it spreads from its middle)
+		Vec Head = Took < 1.0 ? S.At + (Seat - S.At) * Took : Seat; // (it spreads from its middle)
+		if (!S.Houses.empty())
+		{
+			// (a block of a town: off each house that burns by now, in turn)
+			size_t Lit = 1;
+			while (Lit < S.Houses.size() && S.Houses[Lit].After <= T - S.Start)
+			{
+				++Lit;
+			}
+			Head = S.Houses[std::min(static_cast<size_t>(InTurn(0.7548776662) * static_cast<double>(Lit)), Lit - 1)].At;
+		}
 		const double Big = std::pow(Across / 100.0, 0.4); // (a bigger fire's smoke climbs higher)
 		Bit B;
 		B.Born = T;
 		B.Life = R.ColumnLife.Pick(D);
 		B.R0 = R.R0.Pick(D) * Across;
 		B.R1 = R.R1.Pick(D) * Across;
-		if (S.bLine && !bPall && InTurn(0.6180339887) < R.ShortOdds)
+		if ((S.bLine || !S.Houses.empty()) && !bPall && InTurn(0.6180339887) < R.ShortOdds)
 		{
 			B.Life = R.ShortLife.Pick(D); // (the thick smoke close over the fire, worn away before it is high)
 			B.R1 = R.ShortR1.Pick(D) * Across;
@@ -20020,6 +20134,17 @@ namespace TheaterFx
 		for (const Order& O : Sorted)
 		{
 			Kept += O.bKeep ? Takes(O) : 0u;
+		}
+		if (Kept > Left)
+		{
+			// (more than the room is to be kept: 700 bombs' far dust alone fills it, and the nearest went, the flames of the
+			// city under it. So a fire and a light are kept before the dust, and of that the farthest goes first)
+			Kept = 0;
+			for (Order& O : Sorted)
+			{
+				O.bKeep = O.B->bKeep || O.B->bLight;
+				Kept += O.bKeep ? Takes(O) : 0u;
+			}
 		}
 		Kept = std::min(Kept, Left);
 		size_t Start = Sorted.size();

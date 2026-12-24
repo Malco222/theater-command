@@ -52,14 +52,14 @@ namespace TheaterMapRivers
 		FSection Out;
 		const double R = River;
 		const double RagLeft = 0.17 * Thin * Rolling(Run, 1.0 + R * 7.0, 1.9, 7u), RagRight = 0.17 * Thin * Rolling(Run, 2.0 + R * 7.0, 1.9, 8u);
-		const double Sand = Paint.Sand * Ease(0.05, 0.22, std::fabs(Turn)) * Ease(-0.25, 0.35, Rolling(Run, R * 17.0, 6.5, 12u));
+		const double Sand = Paint.Sand * Ease(0.02, 0.11, std::fabs(Turn)) * Ease(-0.30, 0.20, Rolling(Run, R * 17.0, 6.5, 12u));
 		const double SandLeft = Turn < 0.0 ? Sand : 0.0, SandRight = Turn > 0.0 ? Sand : 0.0;
 		const double In = std::min(std::max(0.12, Half * 0.36), Half * 0.8);
-		Out.Across[0] = Half + 0.05 * Thin + RagLeft;
-		Out.Across[1] = Half - In + RagLeft * 0.5 - 0.18 * Half * SandLeft;
+		Out.Across[0] = Half + 0.05 * Thin + RagLeft + 0.30 * Thin * SandLeft; // (a bar of sand runs out from the bank, and in under the shallows)
+		Out.Across[1] = Half - In + RagLeft * 0.5 - 0.34 * Half * SandLeft;
 		Out.Across[2] = 0.30 * Half * Rolling(Run, R * 3.0, 7.0, 9u);
-		Out.Across[3] = -(Half - In) - RagRight * 0.5 + 0.18 * Half * SandRight;
-		Out.Across[4] = -Half - 0.05 * Thin - RagRight;
+		Out.Across[3] = -(Half - In) - RagRight * 0.5 + 0.34 * Half * SandRight;
+		Out.Across[4] = -Half - 0.05 * Thin - RagRight - 0.30 * Thin * SandRight;
 		// (never one across the other, however narrow it runs)
 		Out.Across[1] = std::min(Out.Across[1], Out.Across[0] - 0.02);
 		Out.Across[3] = std::max(Out.Across[3], Out.Across[4] + 0.02);
@@ -73,7 +73,8 @@ namespace TheaterMapRivers
 
 		const float Light = static_cast<float>(1.0 + 0.26 * Rolling(Run, R * 11.0, 5.0, 10u) + 0.12 * Rolling(Run, R * 11.0, 1.6, 11u));
 		const float ToNorthWest = static_cast<float>((-SideX - SideY) * 0.7071); // (the bank that looks to the north-west lies in its own shade)
-		const float Earth[3] = { 0.0125f, 0.0175f, 0.0165f }, Pale[3] = { 0.098f, 0.088f, 0.062f };
+		// (the river's own material takes most of the red out by day, 0.42, 0.62, 0.78 of each: the sand has it put back)
+		const float Earth[3] = { 0.0125f, 0.0175f, 0.0165f }, Pale[3] = { 0.215f, 0.140f, 0.082f };
 		for (int K = 0; K < 3; ++K)
 		{
 			Out.Midstream[K] = Paint.Water[K] * Light;

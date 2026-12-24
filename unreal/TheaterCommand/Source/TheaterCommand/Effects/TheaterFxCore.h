@@ -407,6 +407,7 @@ namespace TheaterFx
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
 		double FilmFoot = 0.0; // (LayFlames: how far its foot comes round to an eye above it, a share of half its width)
+		double FilmWhole = 1.0, FilmGone = 1.0; // (LayFlames: whole up to there, a share of the picture's height, and gone from there on; 1: all of it shows)
 		double FilmFloor = -1.0e9; // (LaySmokeFilm: the deck this piece hangs over and is never cut by, its height, metres)
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
@@ -684,6 +685,17 @@ namespace TheaterFx
 		 * metres. Her flames lie along the deck and out of the openings in her sides, and her smoke stands up off all of
 		 * it as one wall. A row without "line", or no filmed fire: OilFire's round place at At. */
 		void ShipFire(double Now, int Id, const Vec& At, double Reach, const char* Kind, const Vec& Lies, double HalfBeam, double Until = 0.0, double Since = 0.0);
+		/** One burning house of a burning block: where its flames stand, how big they are as a share of the row's, and how
+		 * many seconds after the fire was lit it catches. */
+		struct FireSeat
+		{
+			Vec At;
+			double Size = 1.0, After = 0.0;
+		};
+		/** A block of a town ablaze (a row of oil_fires with "house_wide_m", drawn by the filmed fire, SetFilm): Seats, the
+		 * houses that burn, those that catch first first. Each has flames of its own, a glow on the streets round it, and smoke
+		 * off it, and all their smoke is one. A row without that key, no seats, or no filmed fire: OilFire's round place at At. */
+		void BlockFire(double Now, int Id, const Vec& At, double Reach, const char* Kind, const std::vector<FireSeat>& Seats, double Until = 0.0, double Since = 0.0);
 		/** That oil fire goes out: no new flame or smoke; what is in the air thins away on its own. */
 		void OilStop(double Now, int Id);
 		/** Where that oil fire's flames stand round its place: the half axes of their oval, metres. False: no such fire. */
@@ -1278,6 +1290,18 @@ namespace TheaterFx
 			Span ShortLife{ 20.0, 35.0 }, ShortR1{ 0.2, 0.3 }, FilmGlow{ 0.35, 0.75 };
 			int LampSeats = 1;
 			bool Lines() const { return Line.B > Line.A; }
+			// (house_wide_m, BlockFire: how wide one burning house's flames are, metres, before its own size; line_tall, line_foot,
+			// line_up, film_glow, film_reach_m and short_odds as above. house_glow: the light on the streets round it, at its
+			// middle, house_glow_wide times as wide as its flames; one house in house_glow_each has one. 0: none)
+			// house_flame: how much of the picture shows, shares of its height from the foot: whole up to the first and gone by
+			// the second, for a picture is one fire under a smoke of its own, and a street of them read as a row of torches
+			Span HouseWide{ 0.0, 0.0 }, HouseFlame{ 1.0, 1.0 };
+			// house_takes_s: how long a house's flames take from under half their width to all of it. house_glow_young: that
+			// much more light at the fire's start, down to none at that many seconds, and as long as it lasts in front of the
+			// dust the bombs threw up, not under it: the dust over a street just hit glows with the fire inside it
+			double HouseGlow = 0.0, HouseGlowWide = 3.0, HouseTakes = 15.0, YoungGlow = 0.0, YoungFor = 0.0;
+			int HouseGlowEach = 2;
+			bool Houses() const { return HouseWide.B > 0.0; }
 			/** How much of its width an oil fire has After seconds from its start. */
 			double Took(double After) const
 			{
@@ -1453,6 +1477,7 @@ namespace TheaterFx
 			bool bVent = false; // (a burning thing: a burning opening, Vent: never joined, no column of its own, fire.vent_tongues)
 			bool bLine = false; // (a ship ablaze along her length, ShipFire: SlickA and SlickB are half the burning deck's length and width, At its middle)
 			bool bSides = false; // (and out of her sides too: side_high_m)
+			std::vector<FireSeat> Houses; // (a block of a town ablaze, BlockFire: what burns, first the first to catch)
 			std::vector<double> FilmNext; // (its standing flames, FilmFire: when each seat's next is born)
 			std::vector<int> FilmCount; // (and how many it has had)
 		};

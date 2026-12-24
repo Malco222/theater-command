@@ -18,6 +18,7 @@ import { DIPLOMACY, RELATIONS, friendsOf, step } from './diplomacy';
 import { leagueMul } from './history';
 import { shoreOf } from './world';
 import { guaranteeDeters } from './guarantees';
+import { leaderOf } from './noscript';
 
 export const LEAGUE = data as unknown as {
   name: string; full: string; color: string; never: string[];
@@ -199,7 +200,7 @@ export function pathOptions(g: Game, nat: string): PathOption[] {
   const mine = bloc(n);
   const out: PathOption[] = [];
   for (const b of ['axis', 'allies'] as const) {
-    const leader = g.nations[DIPLOMACY.leaders[b]];
+    const leader = g.nations[leaderOf(g, b, DIPLOMACY.leaders)];
     const name = b === 'axis' ? 'the Axis' : 'the Allies';
     let why = '';
     if (mine === b) why = `You are a member of ${name}.`;

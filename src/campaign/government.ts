@@ -680,18 +680,18 @@ function oddsWords(odds: number): string {
 }
 
 /** The buildings a nation has standing in the provinces it holds, level by level, with those its builders are at work on. */
-function civicCount(g: Game, nat: string): number {
+export function civicCount(g: Game, nat: string): number {
   let s = g.nations[nat].queue.reduce((k, b) => k + (b.what === 'civic' ? 1 : 0), 0);
   if (g.flags['cv:any']) for (const r of g.regions) if (r.ctrl === nat) for (const l of CIVIC.lines) s += civicLevel(g, l.id, r.id);
   return s;
 }
 
 /** The cheapest building the nation could order today, money apart: what, where and the price. */
-function cheapestCivic(g: Game, nat: string): { label: string; town: string; cost: number } | null {
-  let best: { label: string; town: string; cost: number } | null = null;
+export function cheapestCivic(g: Game, nat: string): { label: string; town: string; cost: number; region: number; line: string } | null {
+  let best: ReturnType<typeof cheapestCivic> = null;
   for (const r of g.regions) {
     if (r.ctrl !== nat || r.owner !== nat) continue;
-    for (const o of civicOffers(g, nat, r.id)) if ((o.why === null || o.poor) && (!best || o.cost < best.cost)) best = { label: o.label, town: townName(r), cost: o.cost };
+    for (const o of civicOffers(g, nat, r.id)) if ((o.why === null || o.poor) && (!best || o.cost < best.cost)) best = { label: o.label, town: townName(r), cost: o.cost, region: r.id, line: o.line };
   }
   return best;
 }
@@ -954,6 +954,12 @@ export function judgeDirective(g: Game, nat: string, red = false): void {
   }
   judgeVow(g, n, st);
   watchStood(g, n, st);
+}
+
+/** The months left, this one counted, to order the building in a town that his cabinet asks for; 0 where it asks for none, or has it. */
+export function townAsked(g: Game, nat: string): number {
+  const d = seen(g, nat)?.dir;
+  return d?.kind === 'build' && !isHeld(g, d) && standing(g, d) === 'open' ? Math.max(0, d.due - g.turn + 1) : 0;
 }
 
 /** Why the player cannot set his directive aside, or null if he can. */

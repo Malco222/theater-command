@@ -1,8 +1,8 @@
-#include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignTrueWoods.h"
 
 #include "Async/ParallelFor.h"
+#include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignTrueLand.h"
-#include "Campaign/CampaignTrueWoods.h"
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapWoods.h"
 #include "Campaign/TheaterStillMesh.h"
@@ -103,6 +103,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			{
 				Lines.Add({ Stops[Leg], Stops[Leg + 1] });
 			}
+		}
+	}
+	for (const FDrawnBridge& Bridge : DrawnBridges) // (and on no bridge's landing)
+	{
+		if (Near.IsInside(Bridge.From) || Near.IsInside(Bridge.To))
+		{
+			Lines.Add({ Bridge.From, Bridge.To });
 		}
 	}
 	TArray<FVector2D, TInlineAllocator<16>> Crossings;

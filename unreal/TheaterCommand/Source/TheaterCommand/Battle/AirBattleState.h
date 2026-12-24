@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
@@ -135,6 +136,10 @@ struct FAirBattleState
 	bool bCityBurns = false;
 	AirCityFire::City City;
 	size_t CityLit = 0;
+	/** And with "flyGroundFire" on as well, the fires go from house to house (AIR-SCENE.md item 153): what of the painted
+	 * city they burn, begun with the first of them. */
+	bool bCityBlocks = false, bCityBlaze = false;
+	AirCityFire::Blaze CityBlaze;
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;

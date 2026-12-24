@@ -15,14 +15,14 @@ import { turnToDate } from '../core/ticket';
 import { BUDGET, PRODUCTION, aiProduction, aiTeams, armyWorn, gunsWanted, income, specOf, upkeepTotal } from './economy';
 import { menSpare } from './manpower';
 import { ARSENAL, aiArsenal, liftView, offers, orderOffer, type Wing } from './arsenal';
-import { civicAI } from './buildings';
+import { civicAI, orderCivic } from './buildings';
 import { keepsStores } from './resources';
 import { monthsFor, spyTeamsOf, staffTeams, techById, techOf, teamsOf, workOf } from './tech';
 import { TRADE, bestPartner, dealsOf, endTrade, housesFull, housesOf, signTrade, tradeRules, wealthOf } from './trade';
 import { DIPLOMACY, canCourt, court, courtable, envoysWord, freeCourt, receptive, step } from './diplomacy';
 import { INTEL, abroad, agentsOf, arrest, atWork, enemySends, foesFound, intelRules, mostAgents, recruit, sendAgent, setFog, setMission, threat, turnFoe, watchOdds, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn } from './intel';
 import { doublesOn, watchersOn } from './secretwar';
-import { cabinetOff, officeSecure, setCabinet, setCanFall } from './government';
+import { cabinetOff, cheapestCivic, officeSecure, setCabinet, setCanFall, townAsked } from './government';
 import { airAI, airFleetsOf } from './air';
 import { atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing } from './navy';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
@@ -37,6 +37,7 @@ import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
 import { sellGoods } from './staffsells';
 import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
+import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** A list cut to its first few, with the rest counted. */
@@ -88,7 +89,7 @@ function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) =>
 function research(g: Game, nat: string): string | null {
   const begun = staffTeams(g, nat);
   if (!begun.length) return null;
-  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn, g)))})`; });
+  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, bookTurn(g, g.turn), g)))})`; });
   return `put ${begun.length === 1 ? 'a research team' : `${begun.length} research teams`} to work on ${listAnd(names)}.`;
 }
 
@@ -281,6 +282,10 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
     if (towns) civicAI(g, nat, income(g, nat), keepsStores(g, nat), staffRuns(g, nat, 'build') && (gunsWanted(g, nat) || armyWorn(g, nat)));
     if (forces) machines(g, nat);
     if (spends) {
+      // The building his cabinet asks him for, in the last two months it has given him (the replay of the campaign playtest
+      // of 24 December 2026: "Build up a town" was missed, and trust with it, while the staff that runs the towns saved for a corps).
+      const asked = towns ? townAsked(g, nat) : 0, site = asked > 0 && asked <= 2 ? cheapestCivic(g, nat) : null;
+      if (site && site.cost <= n.pp - cushion) orderCivic(g, nat, site.region, site.line);
       // What production left: a smaller corps where the full one is out of reach, and then the towns, but for the price
       // of an agent the secret service is about to ask for, and for a corps it is saving for (staffspends.ts smallerCorps).
       const saving = forces ? smallerCorps(g, nat, n.pp - cushion, n.pp + held, n.queue.some((b) => b.what === 'corps' && !had.has(b.id))) : !!g.flags['spend:near'];

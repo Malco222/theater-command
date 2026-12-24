@@ -7662,7 +7662,21 @@ void ASeaBattle::AimEye()
 	}
 	// U1 hook (under water): a burst's shock in the eye, on the camera only (never in EyeAt, so no cut comes of it)
 	Eye->SetActorLocationAndRotation(EyeAt + (Under ? Under->ShakeAt(S.BattleT) : FVector::ZeroVector), EyeFacing);
-	Eye->GetCameraComponent()->SetFieldOfView(static_cast<float>(EyeLens));
+	UCameraComponent* Glass = Eye->GetCameraComponent();
+	Glass->SetFieldOfView(static_cast<float>(EyeLens));
+	// The lens is the angle across the picture, as the director, the tags and every order given on the sea reckon with it.
+	// Unreal takes it as the angle across a picture of the camera's own shape (16:9) and keeps the height: on a 16:10 screen
+	// everything stood a tenth farther from the middle than its tag (the Mac's pictures, 24 December). So the camera is given
+	// the window's shape.
+	int32 GlassW = 0, GlassH = 0;
+	if (APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		Controller->GetViewportSize(GlassW, GlassH);
+	}
+	if (GlassW > 0 && GlassH > 0)
+	{
+		Glass->SetAspectRatio(static_cast<float>(GlassW) / static_cast<float>(GlassH));
+	}
 }
 
 void ASeaBattle::TakePictures()

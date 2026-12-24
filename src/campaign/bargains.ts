@@ -37,6 +37,7 @@ import { staffSells } from './staffsells';
 import { LEGIONS, legionFeeds } from './legions';
 import type { BargainBook, BargainHeld, Game, Nation } from './types';
 import smallData from '../../data/campaign/smallpowers.json';
+import { SANDBOX, homeWorks, noScript } from './noscript';
 
 export interface BargainRow {
   id: string;
@@ -227,6 +228,16 @@ export function shippedFromNarvik(g: Game, row: BargainRow, seas: number[]): boo
 /** True for the record's buyer of this month or next at stops 1 and 2: it keeps to the book while its way is shut, and its goods come when the way opens. */
 const bookBuyer = (g: Game, row: BargainRow, buyer: string | null): boolean => !!buyer && (recordBuyer(g, row) === buyer || recordBuyer(g, row, g.turn + 1) === buyer);
 
+/** The goods a country buys a month by the bargains it holds, one bargain left out. */
+function taken(g: Game, buyer: string, but: string): number {
+  let n = 0;
+  for (const row of rowsOf(g)) {
+    if (row.id === but || row.gives.base) continue;
+    for (const t of takersOf(book(g).rows[row.id])) if (t.nat === buyer) { const goods = goodsOf(g, row); n += (goods.sup + goods.oil) * t.part; }
+  }
+  return n;
+}
+
 /** Why a country cannot take this bargain now; null when it can bid for it. */
 export function whyNoBargain(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx = new Map()): string | null {
   const S = g.nations[row.seller], B = g.nations[buyer];
@@ -238,6 +249,9 @@ export function whyNoBargain(g: Game, row: BargainRow, buyer: string, ctx: Trade
   if (!atWarNow && dealBuyer(row) !== buyer && recordBuyer(g, row) !== buyer && recordBuyer(g, row, g.turn + 1) !== buyer) return 'Only a country at war bids for it.';
   if (atWar(g, buyer, row.seller)) return `${The(B)} is at war with ${theName(S)}.`;
   if (TRADE.never.some(([x, y]) => (x === buyer && y === row.seller) || (x === row.seller && y === buyer))) return `${The(S)} will not sell to ${theName(B)}.`;
+  // (Anything goes has no script, noscript.ts: there every neutral on the map sells to whoever is at war, so a country buys
+  // no more goods than its own factories can work up.)
+  if (noScript(g) && !row.gives.base && taken(g, buyer, row.id) + goodsOf(g, row).sup + goodsOf(g, row).oil > SANDBOX.goods * homeWorks(g, buyer)) return `${The(B)}'s factories can use no more goods than it already buys.`;
   const s = side(B);
   if (s !== 0 && S.opinion * s <= -TRADE.cold) return `Feeling in ${theName(S)} runs too strongly against ${theName(B)}'s side.`;
   if (!bookBuyer(g, row, buyer) && routeOf(g, row, buyer, ctx).way === 'none') return `No way is open for the goods between ${theName(S)} and ${theName(B)}.`;

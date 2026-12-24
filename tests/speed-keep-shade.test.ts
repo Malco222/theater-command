@@ -14,7 +14,12 @@ const sources = (): string[] => readdirSync(battle).filter((f: string) => f.ends
 describe('the woods keep their shadows when one tree falls', () => {
   it('the field\'s standing copies are changed in one place only, and there the shadow is wiped first', () => {
     const users = sources().filter((f) => /\bToppleStanding\b/.test(at(f)));
-    expect(users).toEqual(['LandBattleTopple.cpp']);
+    // (the opening's shelf reads them, to hang a fallen copy of each kind: through a pointer it cannot change them by)
+    expect(users).toEqual(['LandBattleTopple.cpp', 'LandBattleWarm.cpp']);
+    const warm = at('LandBattleWarm.cpp');
+    expect(warm.match(/\bToppleStanding\b/g)).toHaveLength(1);
+    expect(warm).toMatch(/for \(const TWeakObjectPtr<UInstancedStaticMeshComponent>& Standing : ToppleStanding\)\s*\{\s*WarmCopy\(Standing\.Get\(\), true\);\s*\}/);
+    expect(warm).toContain('bool ALandBattle::WarmCopy(const UInstancedStaticMeshComponent* Like, bool bFelled)');
     const topple = at('LandBattleTopple.cpp');
     expect(topple.match(/Standing->UpdateInstanceTransform\(/g)).toHaveLength(1);
     const raise = topple.slice(topple.indexOf('void ALandBattle::RaiseFelled('));
