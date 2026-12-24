@@ -1963,14 +1963,16 @@ const inWar = (g: Game, nat: string, op: Op): string[] => (op.side || (op.declar
  * (A great choice weighs what it could gather: the corps on garrison in taken ground are counted, rider C to ruling 234.
  * On a far-side front it weighs the front's members and what the pool spares of the corps that are not its members:
  * the design director's 19:52Z of 21 November 2026, in fronts().)
+ * `plain`: the map as it stands, whatever the staff's fog. No staff asks for it: it is for the player's own staff, which
+ * tells him what would hold off an army that is coming up against him (gathering.ts).
  */
-export function prospect(g: Game, nat: string, op: Op, skip: FrontOpts['skip']): Front | null {
+export function prospect(g: Game, nat: string, op: Op, skip: FrontOpts['skip'], plain = false): Front | null {
   const extra = new Set(targets(g, nat, op));
   if (!extra.size) {
     const foes = inWar(g, nat, op);
-    return foes.length ? fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0, gather: true }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
+    return foes.length ? fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0, gather: true, plain }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
   }
-  const found = fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true });
+  const found = fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true, plain });
   if (op.chief !== undefined) {
     let best: Front | null = null;
     for (const f of found) if (f.enemies.includes(op.chief) && (!best || f.ratio > best.ratio)) best = f;
