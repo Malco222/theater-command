@@ -48,7 +48,7 @@ for f in "$P"/Tools/pacific_run/saves/*.json.gz; do gunzip -kc "$f" > "$W/steps/
 
 All eleven saved wars are used. `load` reads a file by its name beside the step file, so they must lie in `$W/steps/`.
 
-## Run A. The scenes, ONE launch, 72 steps, about 13 minutes (first, on a rested Mac: it opens with the frame rates)
+## Run A. The scenes, ONE launch, 73 steps, about 13 minutes (first, on a rested Mac: it opens with the frame rates)
 
 ```bash
 cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/A-scenes/" -TheaterWorld -TheaterFar -TheaterSpeedLog \
@@ -64,19 +64,19 @@ file's own notes say what each picture must show, word for word as read in the c
 | 1 | 001 to 005 | Is the whole-world map smooth enough to play? | the bars under "Speed" below | 1.5 |
 | 2 | 006 to 010 | `parley` stays ON | the offer, ACCEPT, the truce, and the month ends with no ERROR | 1 |
 | 3 | 011 to 017 | `takenheld` stays ON | the news names Foochow and Wenchow, and both change colour | 1 |
-| 4 | 018 to 025 | `shorefree` stays ON | the card "Land at Wake?" opens whole and never says "no landing ships"; the month ends with no ERROR (won or thrown back: both pass) | 1.5 |
-| 5 | 026 to 038 | `roads` stays ON (a player's Japan) | THE SOUTHERN ARMY reads whole in its three states, the order is taken | 1.5 |
-| 6 | 039 to 042 | `roads` stays ON (the computer's Japan) | the month ends with no ERROR and the news names the plan Japan chose | 1 |
-| 7 | 043 to 047 | `berths` stays ON | both sentences of the raid read whole | 1 |
-| 8 | 048 to 053 | `exile` stays ON | June 1940 opens with no end screen, the red band reads whole, the capital's mark stands at Batavia | 1 |
-| 9 | 054 to 058 | `wider` stays ON | the row, the question and 44,190 men after the second press | 0.5 |
-| 10 | 059 to 064 | the Allies' offer to China (no switch) | DIPLOMACY says Britain and the United States fight Japan as you do | 1 |
-| 11 | 065 to 072 | the first look at PEACE TALKS; land Japan cannot see under the lighter haze (`softfog`, the map look thread's row: 069 to 072 are its far-side pictures) | the room whole; Manila, Singapore and Sydney keep their colour, not flat grey | 1 |
+| 4 | 018 to 026 | `shorefree` stays ON | the card "Land at Wake?" opens whole and never says "no landing ships"; the month ends with no ERROR (won or thrown back: both pass) | 1.5 |
+| 5 | 027 to 039 | `roads` stays ON (a player's Japan) | THE SOUTHERN ARMY reads whole in its three states, the order is taken | 1.5 |
+| 6 | 040 to 043 | `roads` stays ON (the computer's Japan) | the month ends with no ERROR and the news names the plan Japan chose | 1 |
+| 7 | 044 to 048 | `berths` stays ON | both sentences of the raid read whole | 1 |
+| 8 | 049 to 054 | `exile` stays ON | June 1940 opens with no end screen, the red band reads whole, the capital's mark stands at Batavia | 1 |
+| 9 | 055 to 059 | `wider` stays ON | the row, the question and 44,190 men after the second press | 0.5 |
+| 10 | 060 to 065 | the Allies' offer to China (no switch) | DIPLOMACY says Britain and the United States fight Japan as you do | 1 |
+| 11 | 066 to 073 | the first look at PEACE TALKS; land Japan cannot see under the lighter haze (`softfog`, the map look thread's row: 070 to 073 are its far-side pictures) | the room whole; Manila, Singapore and Sydney keep their colour, not flat grey | 1 |
 
 **An ERROR line or a crash inside a part** turns that part's row OFF and goes to the top of the report. A crash at
 step 001 (a whole-world war does not open at all): stop the run, change no row (they read only on the whole world, which
 he must switch on himself), and say at the top of the report that the whole world is not fit to play tonight.
-A press that reads MISSING on a to-do row (012, 062) is no fault of the rule: go by the next picture.
+A press that reads MISSING on a to-do row (012, 063) is no fault of the rule: go by the next picture.
 
 **The OPTIONS rows cost no launch of their own.** In the log of the manager's own OPTIONS run as shipped
 (`-TheaterR2RowsAsShipped`), the line `Options page: N rows: ...` must name `parleyrule` (THIS WAR), `takenheldrule` and
@@ -139,7 +139,7 @@ Every number with the log's own heat line beside it, charger in.
 | What | Where | Stands beside | Bar |
 |---|---|---|---|
 | The whole-world map, four places | run A, steps 002 to 005, the frame rate and its low | Europe's map on today's build: 52. The whole world on 15 December, on battery in low power: whole map 32, Tokyo 34, Manila 35, Pearl Harbor 40 | 45 or more at each: smooth. 40 to 45: passes, named in the report. Under 40 at any: top of the report, the log to the speed thread |
-| The end of a month, six times | run A, steps 010, 014, 023, 031, 040, 044: seconds from the press to the new month | The cloud's reckoning alone for these months: 4 to 6 s for Japan's, 10 to 15 s for America's in 1942. The Mac on 15 December: 0.8 to 4.9 s in 1939 and 1940 | Japan's months (010, 014, 031) under 10 s, America's (023, 040, 044) under 25 s, and the map never frozen for more than a second where the smooth month end is on. Over: reported, the log to the speed thread |
+| The end of a month, six times | run A, steps 010, 014, 024, 032, 041, 045: seconds from the press to the new month | The cloud's reckoning alone for these months: 4 to 6 s for Japan's, 10 to 15 s for America's in 1942. The Mac on 15 December: 0.8 to 4.9 s in 1939 and 1940 | Japan's months (010, 014, 032) under 10 s, America's (024, 041, 045) under 25 s, and the map never frozen for more than a second where the smooth month end is on. Over: reported, the log to the speed thread |
 | January's snow | run B at Hsinking | step 002 | within 3 frames |
 | The island battle | run C, the average | 48.5 on 15 December | within 3 |
 
@@ -149,7 +149,7 @@ number under its bar is said plainly at the top of the report ("the Pacific play
 ## If the hour runs short
 
 Dropped first, in this order: run C's second launch, run C, run B, then parts 11 and 10 of run A (a step file cut
-after step 058). Parts 1 to 9 are what must be known before the game is handed back. A row whose part never ran:
+after step 059). Parts 1 to 9 are what must be known before the game is handed back. A row whose part never ran:
 `roads`, `berths`, `exile` and `wider` go OFF (they are new tonight); `parley`, `shorefree` and `takenheld` stay ON
 only if another run of the evening played a whole-world month without a fault.
 
@@ -158,5 +158,5 @@ only if another run of the evening played a whole-world month without a fault.
 JPEGs to `$OUT` by run (`A-scenes`, `B-january`, `C-sand`, `C-sand-stopped`), the three logs' lines
 `Speed:`, `Snow beyond Europe:`, `Options page:` and every `LogTheater: Error`, and a short `$OUT/NOTES.md`: each part
 as PASS or FAIL with its line, the frame rates and month-end times with the heat word, which rows were turned off, and
-what was dropped. Then tell the Pacific thread the folder is there. Pictures for Brian, best first: 006, 020, 027,
-050, 045, and one of run B at Sapporo.
+what was dropped. Then tell the Pacific thread the folder is there. Pictures for Brian, best first: 006, 021, 028,
+051, 046, and one of run B at Sapporo.

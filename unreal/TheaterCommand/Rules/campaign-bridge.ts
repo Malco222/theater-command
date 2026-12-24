@@ -168,7 +168,7 @@ import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/cam
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { CUTOFF } from '../../../src/campaign/cutoff';
-import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
+import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
@@ -1301,6 +1301,9 @@ function drawView(step = false) {
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
     exile: exileSet(s),
+    // (Release 2, exile.ts) The governments that sit away from their capital: the capital each left ('from') and the town it
+    // sits in now ('to'), so that the map moves the capital's mark. Empty with nobody in exile.
+    seats: seatsMoved(s),
     // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
     roads: roadsSet(s),
     wingByDate: wingByDateOn(s),

@@ -11,6 +11,8 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import { addCorps, allied, createGame, men, placeName, placed, removeCorps } from '../src/campaign/game';
 import { setDesk } from '../src/campaign/depth';
 import { islandOf } from '../src/campaign/islands';
@@ -113,6 +115,21 @@ describe('mend 1: a ship order says what was done', () => {
     expect(was - now).toBeGreaterThan(0);
     expect(out.said).toBe(`First (a test row) goes to ${placeName(to!.name)} by sea: there this month, the whole month spent. It lost ${(was - now).toLocaleString('en-US')} men to enemy ships and aircraft on the crossing.`);
   }, 600000);
+
+  it('the 3D game reads the answer and shows it (C++ rows, NOT COMPILED where they were written)', () => {
+    // (The update manager's read of 24 December 2026: nothing on the C++ side read `said`, so the answer was written
+    // and never shown.) The session hands it to the order's caller, who shows it in the place of the one fixed line
+    // "No corps could sail" and after an order that went in part.
+    const dir = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/';
+    expect(readFileSync(`${dir}CampaignSession.h`, 'utf8') as string).toContain('TArray<FCorpsMove> Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid = nullptr);');
+    const session = readFileSync(`${dir}CampaignSession.cpp`, 'utf8') as string;
+    expect(session).toContain('TArray<FCorpsMove> FCampaignSession::Ship(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutSaid)');
+    expect(session).toContain('Object->TryGetStringField(TEXT("said"), *OutSaid);');
+    const hand = readFileSync(`${dir}CampaignPlayerController.cpp`, 'utf8') as string;
+    expect(hand).toContain('const TArray<FCorpsMove> Convoys = Session->Ship(PickedCorps, RegionId, &ShipSaid);');
+    expect(hand).toContain('Notify(ShipSaid.IsEmpty() ? FString(TEXT("No corps could sail: there is no room there, or no shipping left this month.")) : ShipSaid, ShipSaid.IsEmpty() ? 5.0 : 9.0);');
+    expect(hand).toContain('Notify(ShipSaid, 9.0);');
+  });
 
   it("an island's room is said in the island's own sentence: three divisions for Kwajalein", () => {
     const g = war('JAP');
