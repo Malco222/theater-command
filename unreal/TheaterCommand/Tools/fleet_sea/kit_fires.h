@@ -152,7 +152,7 @@ namespace KitFires
 			return true;
 		}
 		/** A burning place on a ship at rest. */
-		void Deck(int Id, double East, double North, double High, double Across) { Kit.Burn(0.0, Vec(North, East, High), Across, 1.0e6, Id, true); }
+		void Deck(int Id, double East, double North, double High, double Across, double Lasts = 1.0e6) { Kit.Burn(0.0, Vec(North, East, High), Across, Lasts, Id, true); }
 		int Draw(double Now, const Battle::View& Eye) { return Laid = Kit.Draw(Now, Eye); }
 
 		Battle Kit;

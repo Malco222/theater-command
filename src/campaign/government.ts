@@ -28,7 +28,7 @@ import { KIND, MEN_PER_DIV, STACK, type Corps, type Directive, type Game, type G
 import { COMMAND, corpsOf, popular, rankOf, serving } from './commanders';
 import { raisable } from './manpower';
 import { BUDGET, corpsCost, corpsName, income, specOf, upkeepTotal } from './economy';
-import { allied, assess, atWar, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
+import { allied, assess, atWar, chanceOn, corpsBase, frontage, headline, homeLost, hostileUnits, limitAttackers, theName, DEFENCE } from './game';
 import { stationShut, whyStationBars } from './far';
 import { DIPLOMACY, pcIncome } from './diplomacy';
 import { CIVIC, civicLevel, civicOffers, civicSum } from './buildings';
@@ -70,7 +70,7 @@ export const GOV = data as unknown as {
     first: number; every: number; retry: number;
     success: { trust: number };
     missed: { base: number; step: number; most: number; rest: number; restMost: number; aside: number };
-    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number; outgrown: { odds: number; foes: number } };
+    take: { months: Record<TownSize, number>; capital: Record<TownSize, number>; money: Record<TownSize, number>; odds: number; least: number; reach: number; hard: { months: number; reward: number }; again: number; outgrown: { chance: number; foes: number } };
     hold: { months: number; capital: number; siegeCapital: number; threat: number; lost: number; fresh: number };
     raise: { months: number; grow: number; least: number; capital: number };
     trade: { months: number; capital: number; money: number };
@@ -500,23 +500,27 @@ function broughtUp(g: Game, nat: string, r: Region, reach: number, deep?: Map<nu
  * of storming the town. Where the defenders are not all identified it is the staff's estimate, as on the card.
  * 0 where nothing of his can reach it.
  */
-function cardOdds(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): number {
+const cardOdds = (g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): number => cardReads(g, nat, r, reach, deep).odds;
+/** The same with the chance the card gives beside the odds. (One to one is no even fight: the attack needs about 1.2 to 1 for that, more against a town, and at 1 to 1 the card reads 0%.) */
+function cardReads(g: Game, nat: string, r: Region, reach: number, deep?: Map<number, number>): { odds: number; chance: number } {
+  const NONE = { odds: 0, chance: 0 };
   const force = broughtUp(g, nat, r, reach, deep);
   const foes = hostileUnits(g, r, nat);
   let going: Corps[], town = false;
   if (foes.length) going = limitAttackers(g, force.beside, r);
   else {
-    if (!atWar(g, nat, r.ctrl)) return 0;
+    if (!atWar(g, nat, r.ctrl)) return NONE;
     const line = force.inside.filter((c) => c.kind !== 'eng');
     const most = line.length ? Math.min(STACK, g.nations[line[0].nat].maxAttack || 99) : 0;
     going = [...line.slice(0, most), ...(most ? force.inside.filter((c) => c.kind === 'eng').slice(0, 1) : [])];
     town = true;
-    if (going.length && !townHeld(g, r)) return ODDS_MOST;
+    if (going.length && !townHeld(g, r)) return { odds: ODDS_MOST, chance: 1 };
   }
-  if (!going.length) return 0;
+  if (!going.length) return NONE;
   const a = assess(g, going, r, town ? { town: true } : {});
   const band = oddsBand(g, a.defenders, a.odds, r.id, nat);
-  return Math.min(ODDS_MOST, band.exact ? a.odds : band.mid);
+  const odds = Math.min(ODDS_MOST, band.exact ? a.odds : band.mid);
+  return { odds, chance: chanceOn(odds, a.dice) };
 }
 
 /** The player's odds against a town, as the cabinet reckons them before it asks for it: what the attack card would read with his corps within two provinces brought up. */
@@ -619,7 +623,10 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     const odds = directiveOdds(g, nat, r.id);
     if (odds <= 0 || odds < T.least) continue;
     const asked = st.asked?.[r.id];
-    all.push({ p, hard: odds < T.odds, again: asked !== undefined && g.turn - asked < T.again, odds });
+    const again = asked !== undefined && g.turn - asked < T.again;
+    // (One it has asked for already is not named a second time while the card gives no chance at all.)
+    if (again && hopeless(g, nat, r)) continue;
+    all.push({ p, hard: odds < T.odds, again, odds });
   }
   if (!all.length) return all;
   const ranks = armyRanks(g, nat, all.map((x) => g.regions[x.p.region])), rank = (x: Target): number => ranks.get(x.p.region) ?? 2;
@@ -889,6 +896,8 @@ function restOf(st: GovState): number {
   return GOV.trust.rest + calm - Math.min(M.restMost, M.rest * st.missed);
 }
 
+/** Whether the attack card, with every corps in reach brought up, gives next to no chance against a town. */
+const hopeless = (g: Game, nat: string, r: Region): boolean => cardReads(g, nat, r, GOV.directives.take.reach).chance < GOV.directives.take.outgrown.chance;
 /** The enemy's divisions at the town a directive asks for, in the field and in the town, at their strength. */
 const foesAt = (g: Game, d: Directive): number => { const r = g.regions[d.region ?? -1]; return r ? weight(hostileUnits(g, r, d.nat)) + weight(garrisonOf(r)) : 0; };
 /**
@@ -900,7 +909,7 @@ const foesAt = (g: Game, d: Directive): number => { const r = g.regions[d.region
 function outgrown(g: Game, d: Directive): boolean {
   const T = GOV.directives.take.outgrown;
   if (!takesGround(d) || d.foes === undefined || isHeld(g, d) || standing(g, d) !== 'open') return false;
-  return foesAt(g, d) > Math.max(1, d.foes) * T.foes && directiveOdds(g, d.nat, d.region!) < T.odds;
+  return foesAt(g, d) > Math.max(1, d.foes) * T.foes && hopeless(g, d.nat, g.regions[d.region!]);
 }
 
 function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why = "The place is no longer in an enemy's hands"): void {
@@ -1459,7 +1468,11 @@ export function govMonth(g: Game, nat: string): void {
   const heeds = cabinetAlarmOn(g), red = heeds && redAlarm(g, nat);
   if (heeds && st.dir && st.dir.held === g.turn - 1) dueBy(st.dir, st.dir.due + 1);
   judgeDirective(g, nat, red);
-  if (st.dir && outgrown(g, st.dir)) close(g, n, st, 'void', 'The enemy has brought up more troops than your army can drive out, so nothing is won or lost');
+  if (st.dir && outgrown(g, st.dir)) {
+    // (Nor does it name the same town again the month after: it counts as asked for, takeable.)
+    (st.asked ??= {})[st.dir.region!] = g.turn;
+    close(g, n, st, 'void', 'The enemy has brought up more troops than your army can drive out, so nothing is won or lost');
+  }
   headMonth(g, n, st);
   noteReach(g, nat, st);
   if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);

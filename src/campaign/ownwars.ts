@@ -12,7 +12,8 @@
 //     would meet. A staff that is awake looks over its own frontier (`markOf`) and weighs the grudge it was dealt against
 //     each neighbour, what his ground is worth beside its own, and how far its free army outnumbers the one it would meet.
 //     Then it is like any other great choice: the army comes up, the player is warned if the frontier is his, and the blow
-//     falls only if the odds on the frontier hold.
+//     falls only if the odds on the frontier hold. Against the player's country it comes up for some months at
+//     least (ownwars.json, 'player'), so that his warning leaves him time to answer it.
 //   - `friend:X`, a friend's war: a member of an alliance goes to war beside a fellow member (`friendCalls`).
 // No month, no country's name and no order of battle is read. A staff knows of its neighbour's army what its own side can
 // see and reckon and no more (opening.ts, readOn), the same as in every other choice it makes. No dice are thrown but the
@@ -23,7 +24,7 @@
 import ownData from '../../data/campaign/ownwars.json';
 import type { Game, Region } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
-import { dealtClaims, firstHome, mapStrength, noScript } from './noscript';
+import { dealtClaims, firstHome, mapStrength, noScript, playerSpared } from './noscript';
 import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { OPEN, characterOf, monthly, type Op, type Temper } from './staff';
 import { SIGHT } from './intel';
@@ -38,6 +39,7 @@ export const OWN = ownData as unknown as {
   arms: { ahead: number; more: number; match: number };
   march: { odds: number; push: number };
   friend: { chance: number; least: number; attacked: number; need: number; push: number; match: number };
+  player: { lead: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
 };
 
@@ -251,6 +253,12 @@ function open(g: Game, nat: string, x: string): boolean {
 export const colonyShare = (g: Game, x: string): number => between(OWN.sea.colony, deal(g, x, 'colony'));
 /** The share of a country's army a war for these places would find in its way: the whole on its own soil, part of it where all that lies in reach is colonies. */
 const inWay = (g: Game, x: string, places: Region[] | null): number => (!places || places.some((r) => !r.overseas) ? 1 : colonyShare(g, x));
+/**
+ * The months a staff's army or ships come up for a war of its own choosing: its own, and against the player's country
+ * no fewer than 'lead', so that the warning he is given the month they start (opening.ts pounceTold) leaves him the
+ * time a new corps takes to raise. Its own where there is no player.
+ */
+export const leadFor = (g: Game, x: string, prep: number): number => (x === g.human ? Math.max(prep, OWN.player.lead) : prep);
 /** True for a country with enemies enough already: nobody begins a war of his own choosing with him on top of them. */
 const crowded = (g: Game, x: string): boolean => g.nations[x].atWar.filter((e) => g.nations[e]?.alive).length > OWN.mark.crowd;
 
@@ -271,6 +279,8 @@ export function markOf(g: Game, nat: string): string | null {
   const look = (x: string): void => {
     const passed = g.flags[`own:pass:${nat}:${x}`];
     if (!open(g, nat, x) || !bigEnough(g, nat, x) || crowded(g, x) || (passed !== undefined && g.turn - passed < M.pass)) return;
+    // (The Pacific thread, 24 December 2026: not the player's country in the campaign's first year, nor while a neighbour's demand stands on his ground. noscript.ts playerSpared.)
+    if (playerSpared(g, nat, x)) return;
     const grudge = grudgeOf(g, nat, x);
     if (grudge < M.cold) return;
     const way = wayTo(g, nat, x, over.get(x));
@@ -312,7 +322,7 @@ export const passOver = (g: Game, nat: string, x: string): void => { g.flags[`ow
 
 /** True where a staff goes for this neighbour on its own account; `keeping` while its army is already coming up for it. */
 export function covets(g: Game, nat: string, x: string, keeping: boolean): boolean {
-  if (!choosesOwn(g, nat) || !open(g, nat, x)) return false;
+  if (!choosesOwn(g, nat) || !open(g, nat, x) || playerSpared(g, nat, x)) return false;
   if (!keeping) return markOf(g, nat) === x;
   const way = wayTo(g, nat, x);
   if (!way || crowded(g, x)) return false;
@@ -379,8 +389,9 @@ export function ownOps(g: Game, nat: string): Op[] {
   // (Across the sea there is no frontier to weigh: the ships gather, war is declared, and the staff goes for its beach: `crosses`.)
   const over = new Set(W.content ? [] : [...new Set([...neighbours(g, nat).filter((x) => inMarch(g, nat, x) && !bordering(g, nat, x)), ...shoresOf(g, nat).keys()])].filter((x) => acrossSea(g, nat, x)));
   // (Against a neighbour of a colony close by with no beach to land on, the army is shipped to the colony first, and marches when the odds on that line hold.)
-  const how = (x: string): Partial<Op> => (over.has(x) ? { sea: true, prep: OWN.sea.prep }
-    : !bordering(g, nat, x) && inMarch(g, nat, x) ? { sea: true, ratio: OWN.march.odds, prep: OWN.sea.stage, late: OWN.sea.late } : { ratio: OWN.march.odds, prep: W.prep });
+  // (Against the player's country every one of them takes its months: `leadFor`.)
+  const how = (x: string): Partial<Op> => (over.has(x) ? { sea: true, prep: leadFor(g, x, OWN.sea.prep) }
+    : !bordering(g, nat, x) && inMarch(g, nat, x) ? { sea: true, ratio: OWN.march.odds, prep: leadFor(g, x, OWN.sea.stage), late: OWN.sea.late } : { ratio: OWN.march.odds, prep: leadFor(g, x, W.prep) });
   for (const x of others) out.push({ id: `${OWN_OP}${x}`, name: `its own war with ${g.nations[x].name}`, declare: [x], chief: x, if: [`own:${x}`, 'quiet'], ...how(x), chance: W.content ? 0 : W.keen, push: OWN.march.push });
   return out;
 }

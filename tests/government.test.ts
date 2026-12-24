@@ -768,29 +768,41 @@ describe('directives', () => {
   it('an order for a town the enemy has filled with troops since is withdrawn at no cost; marching his own army away lifts none', () => {
     // (The playtest of 24 December 2026 at "Anything goes", find 4: Tarija asked of Bolivia at "about 3.5 to 1", and 0.16 to 1 a month later.)
     const start = () => {
-      const g = playing('POL'), st = quiet(g);
-      const town = g.regions.find((r) => r.ctrl === 'GER' && !r.fort && r.nb.some((j) => g.regions[j].ctrl === 'POL' && g.regions[j].units.length) && r.units.length < 3)!;
-      st.dir = job(g, 'POL', { region: town.id, foes: 1 });
+      const g = playing('GER'), st = quiet(g);
+      const town = g.regions.find((r) => r.ctrl === 'POL' && !r.fort && r.units.length === 1 && directiveOdds(g, 'GER', r.id) > 3)!;
+      st.dir = job(g, 'GER', { region: town.id, foes: 1 });
       st.trust = 60; st.next = g.turn + 99;
       return { g, st, town };
     };
+    const reinforce = (g: Game, town: number, under: number) => {
+      const c = addCorps(g, 'POL', 'Reserve Corps', 'inf', 1, town, {});
+      for (let k = 0; k < 60 && directiveOdds(g, 'GER', town) >= under; k++) c.divs++;
+      expect(directiveOdds(g, 'GER', town)).toBeLessThan(under);
+      expect(directiveOdds(g, 'GER', town)).toBeGreaterThan(0.1);
+    };
+    // Bolivia's order stood at 0.94 to 1 as well as at 0.32: the odds are to one and not the card's chance, which is about 0% by then.
     let { g, st, town } = start();
-    while (town.units.length < 5) addCorps(g, 'GER', 'Reserve Corps', 'inf', 4, town.id, {});
-    expect(directiveOdds(g, 'POL', town.id)).toBeLessThan(GOV.directives.take.outgrown.odds);
+    reinforce(g, town.id, 0.98);
     const h0 = g.headlines.length;
-    judgeDirective(g, 'POL');
+    judgeDirective(g, 'GER');
     expect(st.dir, 'nothing is lifted as his own month closes').toBeDefined();
-    govMonth(g, 'POL');
+    govMonth(g, 'GER');
     expect(st.dir).toBeUndefined();
     expect(st.missed).toBe(0);
     expect(st.next).toBe(g.turn + GOV.directives.retry);
+    expect(st.asked?.[town.id], 'nor is it named again the month after').toBe(g.turn);
     expect(said(g, /The directive is withdrawn: Take the town\. The enemy has brought up more troops than your army can drive out/, h0)).toBe(true);
+    // An even fight is no reason to take it back.
+    ({ g, st, town } = start());
+    reinforce(g, town.id, 1.6);
+    expect(directiveOdds(g, 'GER', town.id)).toBeGreaterThan(1.3);
+    govMonth(g, 'GER');
+    expect(st.dir).toBeDefined();
     // The same odds because he marched his own army off: the order stands.
     ({ g, st, town } = start());
-    st.dir!.foes = 40;
-    while (town.units.length < 5) addCorps(g, 'GER', 'Reserve Corps', 'inf', 4, town.id, {});
-    expect(directiveOdds(g, 'POL', town.id)).toBeLessThan(GOV.directives.take.outgrown.odds);
-    govMonth(g, 'POL');
+    st.dir!.foes = 400;
+    reinforce(g, town.id, 0.98);
+    govMonth(g, 'GER');
     expect(st.dir).toBeDefined();
   });
 

@@ -320,7 +320,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     let open = 0;
     for (const s of ['foot', 'works', 'slip'] as Slot[]) {
       const on = own.filter((b) => slotOf(g, b) === s).sort((a, b) => a.eta - b.eta || a.id - b.id);
-      for (const b of on) slots.push({ slot: s, id: unitOfBuild(b), name: b.name, left: Math.max(1, b.eta - g.turn), order: b.id, cancel: canCancel(g, b) });
+      for (const b of on) slots.push({ slot: s, id: unitOfBuild(b), name: b.waits === undefined ? b.name : `${b.name} waits for room at home`, left: b.waits === undefined ? Math.max(1, b.eta - g.turn) : 0, order: b.id, cancel: canCancel(g, b) });
       // (A corps that is ready and waits for room at home stands on the list and holds no line: billets.ts.)
       for (let k = on.filter((b) => b.waits === undefined).length; k < L[s]; k++) { slots.push({ slot: s, id: '', name: '', left: 0, order: 0, cancel: false }); if (s !== 'foot') open++; }
     }

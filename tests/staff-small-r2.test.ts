@@ -283,7 +283,7 @@ describe('money in hand and no men for a corps, with the staff raising the army'
     TC().quietBegin();
     for (let k = 0; k < 2; k++) TC().endMonth();
     lists.push(...(TC().quietEnd('asked') as { list: string[] }).list);
-    expect(lists.join(' ')).toContain('Your staff can raise no new corps: the reserve has no men left, and you can call up more of your people (THE RESERVE OF MEN).');
+    expect(lists.join(' ')).toContain('Your staff can raise no more corps for now: the reserve has no men left, and you can call up more of your people (THE RESERVE OF MEN).');
   }, 120_000);
   it('with nothing he can order the row is the staff\'s business, and his own where he raises the army himself', () => {
     expect(spent(0)).toBeUndefined();
