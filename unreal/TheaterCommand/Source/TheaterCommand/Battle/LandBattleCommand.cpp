@@ -1811,7 +1811,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 			S.GeneralIn.bHillView = true;
 			if (!S.GeneralEye.HillView())
 			{
-				Say("HILL VIEW: I AGAIN GOES BACK. THE WHEEL RUNS ALONG THE LOW LINE; SHIFT+W OR S TILTS THE VIEW");
+				Say("HILL VIEW: I AGAIN TAKES YOU BACK. THE WHEEL GOES NEARER OR FURTHER, STAYING LOW; SHIFT+W OR S TILTS THE VIEW");
 			}
 		}
 	}
@@ -1828,7 +1828,7 @@ void ALandBattle::GeneralDo(const FString& Word)
 			if (Locked >= 0 && (Wanted < 0 || Wanted == Locked))
 			{
 				S.GeneralIn.bFollow = false;
-				Say("LOCK OFF: THE VIEW IS YOURS");
+				Say("LOCK OFF: THE VIEW IS YOURS AGAIN");
 			}
 			else if (Wanted >= 0)
 			{
