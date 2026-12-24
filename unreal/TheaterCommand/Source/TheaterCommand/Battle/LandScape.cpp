@@ -593,7 +593,7 @@ namespace LandScape
 	std::unique_ptr<Snow> MakeSnow(double Cover, Look L, uint64_t S, const LandField::Field& F)
 	{
 		if (!(Cover > 0.02)) return nullptr;
-		return MakeSnowCover(std::min(1.0, Cover), L, S, !F.Trial.empty() && F.Tried("wintergrass"));
+		return MakeSnowCover(std::min(1.0, Cover), L, S, !F.Trial.empty() && F.Tried("wintergrass"), !F.Trial.empty() && F.Tried("gritty"));
 	}
 
 	// ------------------------------------------------------------------ the writer
