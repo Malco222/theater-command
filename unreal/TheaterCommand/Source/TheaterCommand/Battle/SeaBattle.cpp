@@ -128,6 +128,8 @@ struct FSeaBattleState
 		std::string Class;
 	};
 	std::map<int, FTurretsOf> TurretsOf;
+	/** (-TheaterSeaBroadside=1.) Each ship's lean from her own guns, by her key. */
+	std::map<int, SeaBroadside::Lean> Leans;
 };
 
 namespace SeaParts
@@ -1851,6 +1853,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// (and the fire: burning oil was a row of orange cones under a soft smooth smoke. -TheaterSeaFire=1: moving pictures of a
 	// simulated oil fire and its rolling smoke, which the effects kit shows where it has their sheet, M_SeaFire, below)
 	bFilmedFires = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFire=");
+	// (the big guns' own blast, out of the same moving smoke: a fireball that turns into it, the sea beaten white under it, and
+	// the ship leaning away from it. -TheaterSeaBroadside=1; without that smoke it is refused and taken as off)
+	{
+		bool bRefused = false;
+		bBroadside = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaBroadside=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaBroadside=1 refused: its smoke is the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -2012,6 +2024,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(TEXT("battle-fx-sea-tracers.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: thin tracers from the ships' anti-aircraft guns (-TheaterSeaTracers=1, release 2)"));
 	}
+	// (the big guns' blast: read by the kit only with the filmed smoke, so without its sheet these rows change nothing)
+	if (bBroadside)
+	{
+		Effects->LayOver(UTF8_TO_TCHAR(SeaBroadside::RecipeFile));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: the big guns' blast, the white sea under it and the ship's lean (-TheaterSeaBroadside=1, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -2046,6 +2064,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			});
 		}
 	}
+	bBroadside = bBroadside && bFilmedFires && Effects; // (no sheet, or no kit: her guns as before, all of it)
 
 	// The sun of the battle's day: its latitude and month, at an hour of the day from its seed (8 in the morning to 3 in
 	// the afternoon), or "-TheaterSeaHour=".
@@ -3066,7 +3085,7 @@ void ASeaBattle::LayAndSteer()
 		// S6 hook (heavy weather): her bow's sheet of spray, for the 4 ships nearest the eye (nothing unless -TheaterSeaSpray=1)
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater); // S6 hook (bow spray)
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only
-		Stage->Steer(Ship.Key, At, Face, Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0), Ship.Pitch, Heave);
+		Stage->Steer(Ship.Key, At, Face, Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0) + (bBroadside ? LeanOf(Ship) : 0.0), Ship.Pitch, Heave);
 		if (Ship.bLies)
 		{
 			Stage->LightOil(Ship.Key, S.BattleT); // (going down, and her way off her: her oil burns where she lies)
@@ -3138,11 +3157,30 @@ void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
 	Told.bAim = On != nullptr;
 	Told.Bearing = On ? FMath::RadiansToDegrees(FMath::Atan2(On->At.X - Ship.At.X, On->At.Y - Ship.At.Y)) - Ship.Heading : 0.0;
 	Told.FiredAt = Ship.FiredAt;
-	ShipTurrets::Step(Hers.Guns, Hers.Mounts, Told, ShipTurrets::RateOf(bBattleship, bDestroyer), ShipTurrets::RippleOf(bBattleship, bDestroyer), Hers.Fired);
+	ShipTurrets::Step(Hers.Guns, Hers.Mounts, Told, ShipTurrets::RateOf(bBattleship, bDestroyer),
+		bBroadside ? SeaBroadside::Of(Ship.Class).Between : ShipTurrets::RippleOf(bBattleship, bDestroyer), Hers.Fired);
 	for (size_t K = 0; K < Hers.Mounts.size(); ++K)
 	{
 		const ShipTurrets::Turret& Is = Hers.Guns.Turrets[K];
-		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Ship.Elevation, ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer)));
+		const double Back = bBroadside ? SeaBroadside::BackOf(Is.FiredAt < 0.0 ? -1.0 : S.BattleT - Is.FiredAt, SeaBroadside::Of(Ship.Class))
+			: ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer));
+		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Ship.Elevation, Back);
+	}
+}
+
+double ASeaBattle::LeanOf(const SeaShow::ShipOut& Ship)
+{
+	SeaBroadside::Lean& Hers = State->Leans[Ship.Key];
+	Hers.Step(State->BattleT, SeaBroadside::Of(Ship.Class));
+	return Hers.Off;
+}
+
+void ASeaBattle::LeanFrom(int32 Key, double Share, double CalibreMm, double Bearing)
+{
+	const SeaShow::ShipOut* Ship = State->Show.Ship(Key);
+	if (Ship && Ship->Doing != SeaShow::Fate::Sinking)
+	{
+		State->Leans[Key].Kick(SeaBroadside::Of(Ship->Class), Share, CalibreMm, Bearing);
 	}
 }
 
@@ -3162,9 +3200,16 @@ void ASeaBattle::FlashTurrets()
 				continue;
 			}
 			// (the row as a salvo's flashes along her deck have it, PlayEffects. One of it a turret, whose smoke is her whole
-			// turret's: at her middle barrel, or between two; near, a small flash at each of the others as well)
-			const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :
+			// turret's: at her middle barrel, or between two; near, a small flash at each of the others as well. Under
+			// -TheaterSeaBroadside=1 the one is all her turret's guns, near or far, and she leans away from it)
+			const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :
 				Hers.Calibre >= 180.0 ? TEXT("howitzer") : TEXT("tank_gun");
+			if (bBroadside)
+			{
+				bNear = false;
+				const size_t Which = static_cast<size_t>(One.Which);
+				LeanFrom(Each.first, 1.0 / static_cast<double>(Hers.Mounts.size()), Hers.Calibre, Hers.Mounts[Which].Rest + Hers.Guns.Turrets[Which].Off);
+			}
 			const int32 Middle = Muzzles.Num() / 2;
 			Kit->Muzzle(Muzzles.Num() % 2 == 1 || bNear ? Muzzles[Middle] : (Muzzles[Middle - 1] + Muzzles[Middle]) * 0.5, Bore, Row, TEXT("water"));
 			for (int32 K = 0; bNear && K < Muzzles.Num(); ++K)
@@ -3406,8 +3451,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				const double Long = DrawnLong.Contains(E.Key) ? DrawnLong[E.Key] : From->Long;
 				// (in field mode, or under -TheaterSeaGunSmoke=1, with a kit that has the sea's lamps: the naval rows by calibre,
 				// whose smoke hangs; otherwise today's land rows. bGunSmoke is only ever on where the kit has them: OpenOn)
-				const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :
+				const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke || bBroadside ? SeaParts::NavalRow(E.Size, E.What) :
 					E.Size >= 180.0 ? TEXT("howitzer") : TEXT("tank_gun");
+				if (bBroadside)
+				{
+					LeanFrom(E.Key, 1.0, E.Size, FMath::RadiansToDegrees(FMath::Atan2(ToAim.X, ToAim.Y)) - From->Heading);
+				}
 				TArray<double> Turrets;
 				if (E.What == "bb")
 				{

@@ -486,6 +486,14 @@ private:
 	bool bTurrets = false;
 	void TrainTurrets(const SeaShow::ShipOut& Ship);
 	void FlashTurrets();
+	/** -TheaterSeaBroadside=1 (row "seabroadside"; the owner, 24 December 2026: "should they rock back a little bit"), only
+	 * with the filmed fire, whose smoke it is made of: a big gun's fireball turns into its own rolling smoke and beats the sea
+	 * under it white (battle-fx-sea-broadside.json), her turrets fire a few hundredths of a second apart and run back in their
+	 * true time, and she leans about a degree away from it and settles (Battle/SeaBroadside.h). By default, as today. */
+	bool bBroadside = false;
+	/** Her lean from her own guns now (degrees, as the show's Heel), and Share of her broadside fired at Bearing off her bow. */
+	double LeanOf(const SeaShow::ShipOut& Ship);
+	void LeanFrom(int32 Key, double Share, double CalibreMm, double Bearing);
 	/** The side of her that a hit's Fx (its Normal) names, as the stage draws her (AAirStage::SideOf): 0 where none. */
 	double StruckSide(const SeaShow::Fx& E) const;
 	TArray<TPair<FString, FString>> KeptShipShade;
