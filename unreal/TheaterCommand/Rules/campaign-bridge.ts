@@ -159,6 +159,7 @@ import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parl
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
+import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
@@ -1284,6 +1285,8 @@ function drawView(step = false) {
     takenHeld: takenSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
+    // (Release 2, neutralports.ts) Whether a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set: it reads in free play on the whole-world map).
+    neutralports: neutralSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
@@ -5965,7 +5968,9 @@ function forceOrder(key: string) {
   else if (what === 'fleetbase') ok = orderRebase(s, Number(id), Number(a));
   else if (what === 'air') ok = orderAir(s, Number(id), a as AirMission, Number(b));
   else if (what === 'airbase') ok = orderAirBase(s, Number(id), Number(a));
-  return { ok, note: ok ? 'The order is given.' : (((what === 'fleet' && a !== 'staff') || what === 'fleetbase') && fleetWhyId(s, Number(id))) || 'That order cannot be given now.', view: view() };
+  // (Release 2, neutralports.ts: a base refused because its holder has shut the harbour to this navy says so. Null with that switch off.)
+  const shutWhy = !ok && what === 'fleetbase' ? shutLine(s, s.human ?? '', s.regions[Number(a)]) : null;
+  return { ok, note: ok ? 'The order is given.' : shutWhy || (((what === 'fleet' && a !== 'staff') || what === 'fleetbase') && fleetWhyId(s, Number(id))) || 'That order cannot be given now.', view: view() };
 }
 
 /** Every province's chief town with what the province pays a month and how that ranks (0 to 5), for the map's labels and its wealth view. */
@@ -10371,6 +10376,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'neutralportsrule') {
+    // (Release 2, neutralports.ts) Neutral harbours are closed, switched in any month. Built switched off, for Brian to choose.
+    setNeutral(s, part[1] === 'on');
+    ok = true;
+    note = neutralSays(neutralSet(s));
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'widerrule') {
     // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
     setWider(s, part[1] === 'on');
@@ -10429,7 +10441,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const id = Number(part[1]), f = s.fleets.find((x) => x.id === id);
     const to = f ? bookBaseOf(s, f) : null;
     ok = !!to && orderRebase(s, id, to.region.id);
-    note = ok ? `Its new home port is ${to!.region.name}.` : 'It cannot move its base there now.';
+    note = ok ? `Its new home port is ${to!.region.name}.` : (to && shutLine(s, s.human ?? '', to.region)) || 'It cannot move its base there now.';
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
   if (part[0] === 'fleetscuttle') {
@@ -10451,7 +10463,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, harbourstrike.ts) 'fleetstrikebase:<fleet>:<port>' moves its base forward, to where its aircraft reach the harbour.
     const id = Number(part[1]), r = Number(part[2]);
     ok = orderRebase(s, id, r);
-    note = ok ? `Its new home port is ${s.regions[r]?.name ?? 'there'}.` : 'It cannot move its base there now.';
+    note = ok ? `Its new home port is ${s.regions[r]?.name ?? 'there'}.` : shutLine(s, s.human ?? '', s.regions[r]) || 'It cannot move its base there now.';
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
   if (part[0] === 'fleetmines') {
@@ -12836,6 +12848,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, neutralports.ts: Neutral harbours are closed, 24 December 2026. Built switched off: its ship list row ships OFF until Brian chooses.)
+  neutralportsrule: (s) => setNeutral(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),
