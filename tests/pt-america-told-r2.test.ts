@@ -10,6 +10,8 @@
 //     over the sea its objectives stand against.
 //  6. The war card says what war does to America's economy, and the month the peace table steps up says why his
 //     income rose.
+//  7. Small words: the United States is no parliamentary democracy; "The United States at peace"; a base is leased,
+//     not sold.
 //  4. The corps and garrisons his army's dated rows give him are named in one line of news; a transfer of ships
 //     between his fleets is told in one line, not three.
 import { vi } from 'vitest';
@@ -20,6 +22,8 @@ import { closeDiplomacy, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { atWar, bloc, createGame, evacuate, setWar, startPhase } from '../src/campaign/game';
 import { income } from '../src/campaign/economy';
 import { peaceStepNews } from '../src/campaign/footing';
+import { GOV, government } from '../src/campaign/government';
+import bargains from '../data/campaign/bargains.json';
 import { navalUpkeep } from '../src/campaign/navy';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { ROUSED, rousedAt, rousedOn, rousedView, setRoused } from '../src/campaign/roused';
@@ -401,5 +405,45 @@ describe("6. what war, and the calendar, do to America's economy is said", () =>
     setWar(atwar, 'USA', 'GER');
     peaceStepNews(atwar);
     expect(said(atwar, /on war work from this month/)).toBe(0);
+  });
+});
+
+describe('7. small words', () => {
+  it('the cabinet page names the United States a presidential republic whose cabinet answers to Congress; Britain is as it was, and no number moves', () => {
+    const g = war('USA', 6);
+    const v = government(g, 'USA')!;
+    expect(v.form.name).toBe('Presidential republic');
+    expect(v.form.blurb).toMatch(/^The cabinet answers to Congress and a free press\./);
+    expect(v.form.id).toBe('democracy');
+    const uk = government(g, 'UK')!;
+    expect(uk.form.name).toBe('Parliamentary democracy');
+    expect(uk.form.blurb).toMatch(/answers to a parliament/);
+    expect([v.fallsAt, v.rest]).toEqual([uk.fallsAt, uk.rest]);
+    expect(GOV.forms.democracy.name).toBe('Parliamentary democracy');
+    TC.load(base);
+    const page = TC.page('cabinet') as { note?: string } | null;
+    if (page && page.note) { expect(page.note).toMatch(/^Presidential republic/); expect(page.note).not.toMatch(/Parliamentary/); }
+  });
+
+  it('the YEAR card says "The United States at peace"', () => {
+    // December 1939 ends: the card that opens 1940
+    const g = loadGame(base)!;
+    g.turn = 4;
+    TC.load(saveGame(g));
+    const r = (TC as unknown as { endMonth: () => { year?: { year: string; title: string } | null } }).endMonth();
+    expect(r.year).toBeTruthy();
+    expect(r.year!.year).toBe('1940');
+    expect(r.year!.title).toBe('The United States at peace');
+  }, 600000);
+
+  it('a bargain that gives the use of a base is leased, never sold', () => {
+    const rows = (bargains as unknown as { rows: { id: string; name: string; gives: { base?: string } }[] }).rows;
+    expect(rows.filter((r) => r.gives.base).map((r) => r.id).sort()).toEqual(['bra-airfields', 'por-azores']);
+    // the record's own term: Brazil's airfields go to the United States in January 1941, and the news says "leases the use of"
+    const g = war(null, 16);
+    for (g.turn = 16; g.turn <= 18; g.turn++) month(g);
+    const told = g.headlines.filter((h) => /Brazil's airfields|the Azores/.test(h.text)).map((h) => h.text);
+    for (const t of told) expect(t).not.toMatch(/sells (Brazil's airfields|the Azores)/);
+    if (told.length) expect(told.join(' ')).toMatch(/leases the use of Brazil's airfields to the United States for a year\./);
   });
 });

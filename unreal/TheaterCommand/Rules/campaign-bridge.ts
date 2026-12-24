@@ -4869,7 +4869,7 @@ function endMonth() {
       break;
     }
     const months = s.turn - 1;
-    return { year: String(d.year), title: foes.length ? `${me.name} at war` : `${me.name} at peace`, kicker: months > 0 ? `${months} month${months === 1 ? '' : 's'} since September 1939` : '', lines };
+    return { year: String(d.year), title: foes.length ? `${upFirst(theName(s, me.id))} at war` : `${upFirst(theName(s, me.id))} at peace`, kicker: months > 0 ? `${months} month${months === 1 ? '' : 's'} since September 1939` : '', lines };
   })();
   // (Rulings 64 and 65.) The month on one card; and the book is opened for the month that now begins.
   let month: MonthCard | null = null;
