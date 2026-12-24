@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3835f372e 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ca7c2ccf5 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -170,7 +170,7 @@
 
   // ../../data/campaign/quickbuild.json
   var quickbuild_default = {
-    _about: "Quick building (release 2; Brian, 24 December 2026, 13:02Z to 13:10Z: 'I want the player to be able to build what they want based on how they want to attack or defend', 'some of the larger cities should be able to make multiple units at one time', 'condense the building times ... one, two and three turns max', 'big warships five turns ... or maybe six', 'I also don't want every smaller country to not have a factory or the ability to make a factory'). The rules are in src/campaign/quickbuild.ts and src/campaign/lines.ts, behind the switch 'quick' (Options: Quick building). Off: none of this is read, and every number of production.json, arsenal.json, tech.json and buildings.json stands as it was. 'turns' is how long each order takes, by its kind of corps, wing, ship or work; what is not named takes its old time, at most 'most'. 'special' is how many turns more than its kind one of the nation's special formations takes, at most 'most' in all (Brian, 24 December 2026 13:21Z: 'maybe heavy tanks or advanced units take 1 more turn then their easier to make peers like tanks vs heavy tanks'). 'needs' is how many factories the city that builds it must have. 'heavy' is the heavy tank corps any country can raise once it has researched 'tech', in a city with 'factories' factories, beside its own special formation (Germany's own are these). 'big': a city with this many factories builds what a factory makes 'faster' turns sooner, never under one. Each factory builds one thing at a time, every town trains one foot or crew unit at a time, and a shipyard has as many slips as its level. 'research' is the months one team needs for a technology that unlocks a unit, whatever its year, and 'roads' the same for the steps that lead to heavy tanks. 'first' are the terms of a smaller power's own industry: the price of a factory is 'cost' and 'step' more for every factory the country has, until it reaches the price every country pays. 'start' is what a smaller power has on the first day: a factory in its capital if it has none at home, and 'chest' points in the treasury (not at Anything goes with no script, where the strengths are dealt by sandbox.json). 'court' is what the capital of a smaller power pays each month, in place of budget.json 'capital'. 'abroad' is tanks bought ready-made: one division of them, at 'price' times what they cost at home, 'turns' after they are ordered, one order on the way at a time.",
+    _about: "Quick building (release 2; Brian, 24 December 2026, 13:02Z to 13:10Z: 'I want the player to be able to build what they want based on how they want to attack or defend', 'some of the larger cities should be able to make multiple units at one time', 'condense the building times ... one, two and three turns max', 'big warships five turns ... or maybe six', 'I also don't want every smaller country to not have a factory or the ability to make a factory'). The rules are in src/campaign/quickbuild.ts and src/campaign/lines.ts, behind the switch 'quick' (Options: Quick building). Off: none of this is read, and every number of production.json, arsenal.json, tech.json and buildings.json stands as it was. 'turns' is how long each order takes, by its kind of corps, wing, ship or work; what is not named takes its old time, at most 'most'. 'special' is how many turns more than its kind one of the nation's special formations takes, at most 'most' in all (Brian, 24 December 2026 13:21Z: 'maybe heavy tanks or advanced units take 1 more turn then their easier to make peers like tanks vs heavy tanks'). 'needs' is how many factories the city that builds it must have. 'heavy' is the heavy tank corps any country can raise once it has researched 'tech', in a city with 'factories' factories, beside its own special formation (Germany's own are these). 'big': a city with this many factories builds what a factory makes 'faster' turns sooner, never under one. Each factory builds one thing at a time, every town trains one foot or crew unit at a time, and a shipyard has as many slips as its level. 'research' is the months one team needs for a technology that unlocks a unit, whatever its year, and 'roads' the same for the steps that lead to heavy tanks. 'first' are the terms of a smaller power's own industry: the price of a factory is 'cost' and 'step' more for every factory the country has, until it reaches the price every country pays. 'start' is what a smaller power has on the first day: a factory in its capital if it has none at home, and 'chest' points in the treasury (not at Anything goes with no script, where the strengths are dealt by sandbox.json). 'court' is what the capital of a smaller power pays each month, in place of budget.json 'capital' (at peace about half of it comes in): 'all' for every one of them, 'player' where the player runs the country, so that he has a unit to order every turn or two and not every fourth ('also': the great powers whose own purse is as thin, which he gets it for too). 'abroad' is tanks bought ready-made: one division of them, at 'price' times what they cost at home, 'turns' after they are ordered, one order on the way at a time.",
     most: 3,
     turns: {
       inf: 1,
@@ -224,7 +224,7 @@
     roads: { mediums: 6, heavies: 4 },
     first: { cost: 10, step: 5 },
     start: { factories: 1, chest: 20 },
-    court: 5,
+    court: { all: 5, player: 15, also: ["ITA"] },
     abroad: { price: 1.5, divs: 1, turns: 3 },
     history: 3
   };
@@ -98932,7 +98932,12 @@
     }
     return { land: land2, port, oil, fac, capital: capital3, total: land2 + port + oil + fac + capital3, damage: dmg };
   }
-  var courtOf = (g2, nat) => quick(g2) && !majorsOf(g2).includes(nat) ? QUICK.court : BUDGET.capital;
+  var courtOf = (g2, nat) => {
+    if (!quick(g2)) return BUDGET.capital;
+    const small2 = !majorsOf(g2).includes(nat), c = QUICK.court;
+    if (nat === g2.human && (small2 || c.also.includes(nat))) return c.player;
+    return small2 ? c.all : BUDGET.capital;
+  };
   var KIND_LABEL = { inf: "Infantry", mtn: "Mountain troops", cav: "Cavalry", mot: "Motorised troops", art: "Artillery", eng: "Engineers", arm: "Armour", fort: "Fortress troops", mg: "Machine-gun brigades", mor: "Mortar brigades", at: "Anti-tank brigades" };
   var SHIP_LABEL = { bb: "Battleships", cv: "Carriers", ca: "Cruisers", dd: "Destroyers", ss: "Submarines" };
   var corpsUpkeep = (kind, divs, str = 1) => (BUDGET.upkeep.corps[kind] ?? BUDGET.upkeep.corps.inf) * divs * str;
@@ -147137,6 +147142,7 @@
 
   // ../../src/campaign/raiseboard.ts
   var BOARD = raiseboard_default;
+  var FAR2 = 100;
   var plural9 = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
   var inTurns = (n) => n <= 1 ? "next turn" : `in ${n} turns`;
   var people = (n) => n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1e3 ? (Math.round(n / 100) * 100).toLocaleString("en-US") : String(Math.max(0, Math.round(n)));
@@ -147187,7 +147193,7 @@
       turns: road.turns + busy
     };
   }
-  function raiseBoard(g2, nat, sel = -1, smaller = () => null) {
+  function raiseBoard(g2, nat, sel = -1, smaller = () => null, saving = () => 0) {
     const n = g2.nations[nat];
     if (!n?.alive || !quick(g2)) return null;
     const list9 = offers(g2, nat, sel).filter((o) => o.group !== "works");
@@ -147290,6 +147296,8 @@
       const missing = needs.filter((x) => !x.ok).map((x) => x.k);
       const state = !why ? "ready" : missing.every((k) => k === "money") ? "poor" : missing.every((k) => k === "money" || k === "line") ? "busy" : "locked";
       const city = group === "air" ? o.line ?? -1 : o.at;
+      const works2 = needs.reduce((sum3, x) => sum3 + (!x.ok && x.fix && "cost" in x.fix ? x.fix.cost : 0), 0);
+      const saved = needs.some((x) => !x.ok && (x.k === "limit" || x.k === "other" || x.k === "friend" || x.k === "field")) ? FAR2 : Math.min(FAR2, saving(cost + works2));
       const each3 = heads / MEN_PER_DIV;
       const most = why ? 0 : group === "cadre" || abroad4 ? 1 : Math.max(1, Math.min(9, free2, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each3 > 0 && Number.isFinite(men2) ? Math.floor(men2 / each3 + 1e-9) : 9));
       units2.push({
@@ -147308,7 +147316,8 @@
         city,
         faster: slot === "works" && !abroad4 && city >= 0 && g2.regions[city].fac >= QUICK.big.factories && cityTurns(g2.regions[city], turns3 + QUICK.big.faster) < turns3 + QUICK.big.faster,
         note: small2 ? small2.note : o.note,
-        away: wait + turns3,
+        away: Math.max(wait, saved) + turns3,
+        wait,
         most,
         needs,
         plans: BOARD.plans.filter((p) => p.picks.includes(id)).map((p) => p.id)
@@ -147341,7 +147350,9 @@
     let road = "";
     if (tanks && tanks.state === "locked") {
       const tech2 = tanks.needs.find((x) => x.k === "tech" && !x.ok), works2 = tanks.needs.find((x) => x.k === "works" && !x.ok);
-      if (tech2 || works2) road = `Your first tanks are ${plural9(tanks.away, "turn")} away: ${tech2 && works2 ? `${tanks.away - tanks.turns} for the research and the factory together` : `${tanks.away - tanks.turns} ${tech2 ? "to research them" : "to put up the factory"}`}, ${tanks.turns} to build.`;
+      const first2 = tanks.away - tanks.turns;
+      const why = first2 > tanks.wait ? "to save up for them" : tech2 && works2 ? "for the research and the factory together" : tech2 ? "to research them" : "to put up the factory";
+      if ((tech2 || works2) && tanks.away < FAR2) road = `Your first tanks are ${plural9(tanks.away, "turn")} away: ${first2} ${why}, ${tanks.turns} to build.`;
     }
     return { units: units2, cities: cities.slice(0, BOARD.cities), road };
   }
@@ -156278,7 +156289,8 @@ ${standing8}`,
     if (!ownCorpsOn(s) || !o.key.startsWith("corps:") || !o.why || o.at < 0) return null;
     const kind = o.key.slice(6);
     const own2 = specDivs(o.size);
-    if (own2 <= SIZES2.least || !o.poor && !o.why.startsWith(NO_MEN)) return null;
+    const held4 = !o.poor && !o.why.startsWith(NO_MEN);
+    if (own2 <= SIZES2.least || held4 && !quick(s)) return null;
     const n = s.nations[nat];
     const have = inHand3(n.pp);
     const saving = (cost) => {
@@ -156499,20 +156511,24 @@ ${standing8}`,
         cost: small2.cost,
         months: small2.months,
         ok: small2.ok,
-        why: small2.ok ? null : small2.men ? "The treasury cannot cover it." : `The reserve of men cannot fill ${small2.divs === 1 ? "one division" : `${small2.divs} divisions`}.`,
+        why: small2.ok ? null : !o.poor && !(o.why ?? "").startsWith(NO_MEN) ? o.why : small2.men ? "The treasury cannot cover it." : `The reserve of men cannot fill ${small2.divs === 1 ? "one division" : `${small2.divs} divisions`}.`,
         note: `Smaller than the usual ${small2.own} divisions, which cost ${shown(o.cost).toLocaleString("en-US")}.`
       };
     };
-    const b = raiseBoard(s, me.id, sel, smaller);
-    if (!b) return null;
-    const up = humanUp(s) && !onEve(s), money7 = inHand3(me.pp), n = (x) => x.toLocaleString("en-US");
-    const gain = (() => {
+    const money7 = inHand3(me.pp), gain = (() => {
       try {
         return shown(earns());
       } catch {
         return 0;
       }
     })();
+    const saves = (cost) => shown(cost) <= money7 ? 0 : gain > 0 ? Math.ceil((shown(cost) - money7) / gain - 1e-9) : -1;
+    const b = quick(s) ? raiseBoard(s, me.id, sel, smaller, (cost) => {
+      const t = saves(cost);
+      return t < 0 ? FAR2 : t;
+    }) : null;
+    if (!b) return null;
+    const up = humanUp(s) && !onEve(s), n = (x) => x.toLocaleString("en-US");
     const saving = (cost) => {
       const short = Math.max(1, shown(cost) - money7);
       return gain > 0 ? `you have ${n(money7)}, about ${((t) => t === 1 ? "a turn" : `${t} turns`)(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money7)}, ${n(short)} short`;
@@ -156541,8 +156557,7 @@ ${standing8}`,
       ready: readyBy(s, u.turns),
       act: `raise:order:`,
       // (then how many, the city picked or -1, and the key)
-      // (How many turns of saving its price is away: 0 where the treasury holds it, -1 where the treasury is not growing.)
-      save: shown(u.cost) <= money7 ? 0 : gain > 0 ? Math.ceil((shown(u.cost) - money7) / gain - 1e-9) : -1,
+      save: saves(u.cost),
       needs: u.needs.map((x) => {
         const f = x.fix;
         const price2 = f && "cost" in f ? shown(f.cost) : 0;
