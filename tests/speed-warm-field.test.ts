@@ -297,7 +297,19 @@ describe('the Mac\'s list times the cure beside the run without it', () => {
     expect(names[names.indexOf('speed-pipes-vin') + 1]).toBe('speed-warm-vin');
     // (and says in its head what the piece is for)
     expect(night).toMatch(/^#   speed-warm-vin +5 min +DOES THE CURE WORK/m);
-    expect(names).toHaveLength(22);
-    expect(night).toContain('twenty-two pieces');
+    expect(names).toHaveLength(23);
+    expect(night).toContain('twenty-three pieces');
+  });
+
+  it('flies it once more with the lean ways on, whose own proxies a plain sheet may not cover', () => {
+    // (the lean ways as the game at hand has them, in the one word -TheaterSet reads)
+    expect(night).toMatch(/^LEAN="-TheaterLookTime=base\|leantracks:tc\.Speed\.LeanTracks=1"; LEANALL="tc\.Speed\.LeanTracks=1"$/m);
+    expect(night).toContain('once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,$LEANALL"');
+    expect(night).toMatch(/speed-warmlean-vin\) if ! has "tc\.Speed\.WarmField" Campaign\/TheaterSpeed\.cpp; then out "\$n" "this game has no tc\.Speed\.WarmField yet"\n +elif has "tc\.Speed\.LeanTracks" Campaign\/TheaterSpeed\.cpp; then once /);
+    const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
+    // (after the lean ways' own pieces, which say whether they are worth switching on at all)
+    expect(names.indexOf('speed-warmlean-vin')).toBeGreaterThan(names.indexOf('speed-lean-gen'));
+    expect(names.indexOf('speed-warmlean-vin')).toBeGreaterThan(names.indexOf('speed-warm-vin'));
+    expect(night).toMatch(/^#   speed-warmlean-vin 5 min DOES THE CURE HOLD WITH THE LEAN WAYS/m);
   });
 });
