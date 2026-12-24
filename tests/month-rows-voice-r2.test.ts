@@ -161,3 +161,48 @@ describe('one landing, one row, its steps in the order they were taken (J45)', (
     expect(rows[0]).toMatchObject({ tag: 'WON', head: `${beach.name} is taken from the sea`, line: 'Your troops landed from the sea and closed round the town, which opened its gates without a fight.' });
   });
 });
+
+describe('one row a place and kind in the air and at sea', () => {
+  it('two raids on one town that hit: one row, the losses added', () => {
+    const g = game(), mark = monthMark(g, ME), city = works(g);
+    air(g, city, { mission: 'night', attLost: 3 });
+    air(g, city, { mission: 'night', attLost: 4 });
+    const rows = at(card(g, mark), city);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'HIT', tone: 'bad', line: 'Their bombers hit its factories by night in two raids.', head: `${city.name} is bombed twice`, figures: [{ n: '7', label: 'shot down' }] });
+    expect(rows[0].facts.map((f) => `${f.n} ${f.label}`)).toEqual(['400 aircraft came', '0 lost', '7 of theirs shot down']);
+  });
+  it('his own raids, one beaten off: both results in the line', () => {
+    const g = game(), mark = monthMark(g, ME), [a] = fields(g);
+    air(g, a, { attNat: ME, defNat: 'POL', attLost: 3 });
+    air(g, a, { attNat: ME, defNat: 'POL', attLost: 9, won: false });
+    const rows = at(card(g, mark), a);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'HIT', tone: 'good', line: 'One of two raids hit its factories; the other was beaten off.', figures: [{ n: '12', label: 'bombers lost' }] });
+  });
+  it('a sky won and then lost is lost, whoever flew at whom', () => {
+    const g = game(), mark = monthMark(g, ME), [a, b] = fields(g);
+    air(g, a, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 5, defLost: 8 });
+    air(g, a, { mission: 'superiority', attNat: 'POL', defNat: ME, attLost: 2, defLost: 6 });
+    air(g, b, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 1 });
+    air(g, b, { mission: 'superiority', attNat: ME, defNat: 'POL', attLost: 2 });
+    const c = card(g, mark);
+    expect(at(c, a).map((r) => `${r.place} ${r.tag}: ${r.line} ${r.figures[0].n} ${r.figures[0].label}`)).toEqual([`The sky over ${a.name} LOST: Won at first and lost again in the month: their fighters hold the sky there. 11 aircraft lost`]);
+    expect(at(c, b).map((r) => `${r.tag}: ${r.line}`)).toEqual(['WON: Your fighters won both fights and hold the sky there.']);
+  });
+  it('a raid on the factories and a raid on the rail yard stay two rows', () => {
+    const g = game(), mark = monthMark(g, ME), city = works(g);
+    air(g, city, {});
+    air(g, city, { mission: 'line' });
+    expect(at(card(g, mark), city)).toHaveLength(2);
+  });
+  it('two submarines sunk in one sea by two countries are one row of two', () => {
+    const g = game(), mark = monthMark(g, ME);
+    news(g, { kind: 'battle', arm: 'sea', text: 'Polish aircraft sink 1 German submarine in the Baltic Sea.', nat: 'POL', won: 'POL', lost: ME });
+    news(g, { kind: 'battle', arm: 'sea', text: 'British aircraft sink 1 German submarine in the Baltic Sea.', nat: 'UK', won: 'UK', lost: ME });
+    const rows = order(card(g, mark)).filter((r) => r.tag === 'SUNK');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].figures).toEqual([{ n: '2', label: 'submarines lost' }]);
+    expect(rows[0].line).toBe('Polish aircraft sink 1 German submarine. British aircraft sink 1 German submarine.');
+  });
+});

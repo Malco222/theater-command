@@ -546,6 +546,10 @@ interface Ranked {
    * siege, e theirs was thrown back. With the men both sides lost, whose attack it was, and whether it was for the town.
    */
   fight?: { region: number; code: string; ours: number; theirs: number; foe: string; town: boolean; turn: number };
+  /** A fight in the air, for "one row a place and kind": what tells one kind at one place from another, his side of it, how it ended for him, and its figures. */
+  flew?: { key: string; att: boolean; good: boolean; hit: boolean; report: AirReport; what: string; bmr: number; down: number; ours: number; theirs: number; flown: number; sunk: number };
+  /** Ships a line of news names as sunk: one row a sea, a class and a side of it too. */
+  sank?: { key: string; n: number; one: string; good: boolean };
   /** What the ground's outcome added to the weight (OUTCOME_MEN): a count of provinces that carries it is no light item. */
   moved?: number;
   /** His attack thrown back, or a siege lifted, and the enemy it was against: never the lead where that front went four provinces the other way. */
@@ -1276,9 +1280,54 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])
       : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : ourLost ? [{ n: num(ourLost), label: ourLost === 1 ? 'fighter lost' : 'fighters lost' }] : [];
     row.facts = [{ n: num(flown), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ourLost), label: 'lost' }, { n: num(theirLost), label: 'of theirs shot down' }];
+    // (What his bombers did, or theirs, as the row of several raids says it below: the line's own words without the number that came.)
+    const did = sky ? '' : r.mission === 'line' ? 'cut the railway there' : r.mission === 'harbour' ? 'struck the ships in harbour' : r.mission === 'fleet' ? 'struck the fleet at sea' : r.mission === 'strike' ? 'struck the shipping there'
+      : r.mission === 'ground' ? 'struck the troops there' : r.mission === 'town' ? 'broke down its defences' : 'hit its factories';
     raidDated(row, r);
-    ranked.push({ row, sub: 0, weight: (flown / 20 + ourLost + theirLost) * PLANE_MEN + (shipsHit ? shipsWeight(shipsHit) : 0), great: !!shipsHit && greatShips(shipsHit) });
+    ranked.push({ row, sub: 0, weight: (flown / 20 + ourLost + theirLost) * PLANE_MEN + (shipsHit ? shipsWeight(shipsHit) : 0), great: !!shipsHit && greatShips(shipsHit),
+      flew: { key: sky ? `sky|${row.place}` : `${att ? 'a' : 'd'}|${row.picture}|${row.place}`, att, good, hit: r.won, report: r, what: did, bmr: bombers, down: r.att.reduce((t, u) => t + u.lostBmr, 0), ours: ourLost, theirs: theirLost, flown, sunk: sunkHere } });
   }
+  // ---- One row a place and kind in the air (the Pacific playtest's review of 24 December 2026) ------------------------
+  // December 1941's card had "Stalino HIT: Their bombers hit its factories by night." twice, and other months "The sky
+  // over Kharkov" LOST and WON on two rows. The fights of one kind at one place are one row, as a town's battles are: how
+  // it stands after the last of them, both results in its line, and the figures of them all.
+  const skies = new Map<string, Ranked[]>();
+  for (const x of ranked) if (x.flew) { const at = skies.get(x.flew.key); if (at) at.push(x); else skies.set(x.flew.key, [x]); }
+  skies.forEach((xs) => {
+    if (xs.length < 2) return;
+    const fs = xs.map((x) => x.flew!), n = xs.length, hits = fs.filter((f) => f.hit), sky = !fs[0].what, att = fs[0].att;
+    // (The row that stays: the last fight for a sky, since it says who holds it; of the raids, the last that hit.)
+    const last = sky || !hits.length ? xs[n - 1] : [...xs].reverse().find((x) => x.flew!.hit)!;
+    const row = last.row, sum = (of: (f: (typeof fs)[number]) => number): number => fs.reduce((t, f) => t + of(f), 0);
+    const ours = sum((f) => f.ours), theirs = sum((f) => f.theirs), sunkAll = sum((f) => f.sunk), many = count(n).toLowerCase();
+    if (sky) {
+      const won = fs.filter((f) => f.good).length, whose = last.flew!.good ? 'Your' : 'Their';
+      row.line = won === n || won === 0 ? `${whose} fighters won ${n === 2 ? 'both' : `all ${many}`} fights and hold the sky there.`
+        : last.flew!.good ? 'Lost at first and won back in the month: your fighters hold the sky there.' : 'Won at first and lost again in the month: their fighters hold the sky there.';
+    } else {
+      const what = hits.length ? `${last.flew!.what}${hits.every((f) => f.report.mission === 'night') ? ' by night' : ''}` : '', off = n - hits.length;
+      row.line = !hits.length ? `${count(n)} raids were beaten off.` : !off ? (att ? `${count(n)} raids ${what}.` : `Their bombers ${what} in ${many} raids.`)
+        : `${count(hits.length)} of ${att ? '' : 'their '}${many} raids ${what}; ${off === 1 ? 'the other was' : `the other ${count(off).toLowerCase()} were`} beaten off.`;
+      const down = sum((f) => (f.hit ? f.down : 0)), sent = sum((f) => (f.hit ? f.bmr : 0));
+      if (att && hits.length && sent > 0 && down / sent > AIRWAR.ai.raids.loss) row.line += ` The price was high: ${num(down)} bombers did not come back.`;
+      if (hits.length === n) row.head = row.head.replace(/ bombed$/, ` bombed ${n === 2 ? 'twice' : `${many} times`}`);
+    }
+    // (Dated as the new month's only where every one of them was.)
+    if (row.month && fs.some((f) => f.report.turn === mark.turn)) { delete row.month; row.week = 1; }
+    if (row.month && !sky) raidDated(row, last.flew!.report);
+    // The figures added up, by the rule each row's own figure goes by.
+    const fighters = fs.every((f) => f.report.att.every((u) => !u.lostFtr));
+    const kinds = row.figures[0] && sunkAll ? (last.flew!.sunk === sunkAll ? row.figures[0].label : `ships ${att ? 'sunk' : 'lost'}`) : '';
+    row.figures = sunkAll ? [{ n: String(sunkAll), label: kinds }]
+      : (att && !sky) || (sky && ours) ? (ours ? [{ n: num(ours), label: !sky && fighters ? (ours === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirs ? [{ n: num(theirs), label: 'shot down' }] : [])
+      : theirs ? [{ n: num(theirs), label: 'shot down' }] : ours ? [{ n: num(ours), label: ours === 1 ? 'fighter lost' : 'fighters lost' }] : [];
+    row.facts = [{ n: num(sum((f) => f.flown)), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ours), label: 'lost' }, { n: num(theirs), label: 'of theirs shot down' }];
+    // What the one row weighs, as a town's does: all of them once, and where it stands LOST the ones that went against him twice.
+    const men = xs.reduce((t, x) => t + x.weight, 0), badMen = xs.reduce((t, x) => t + (x.row.tone === 'bad' ? x.weight : 0), 0);
+    last.weight = row.tone === 'bad' ? (men + badMen) / 2 : men;
+    last.great = xs.some((x) => x.great);
+    for (const x of xs) if (x !== last) ranked.splice(ranked.indexOf(x), 1);
+  });
   const shelled = new Set<number>();
   for (const r of shores) {
     shelled.add(r.region);
@@ -1448,9 +1497,24 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // that still stands ashore; and it stands among the fights, by its weight, not after the counts.)
     const moved = own ? outcomeMen(h.region!) : 0;
     const weight = (h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN) + moved;
-    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad || moved ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}),
+    ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad || moved ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(sunkCount && (good || bad) ? { sank: { key: `${row.place}|${wordClass(sunkWord)}|${good}`, n: sunkCount, one: NAVY.classes[wordClass(sunkWord)].one, good } } : {}), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}),
       ...(moved ? { moved } : {}), ...(raised && raisedAt.has(h.region!) && raisedBy.get(h.region!) ? { lifted: raisedBy.get(h.region!) } : {}) });
   }
+
+  // (And one row a sea for ships of one class: "Black Sea SUNK: Romanian aircraft sink 1 Soviet submarine." and "Black Sea
+  // SUNK: German aircraft sink 1 Soviet submarine." are one row with both lines in it, and the ships added.)
+  const seasSank = new Map<string, Ranked[]>();
+  for (const x of ranked) if (x.sank) { const at = seasSank.get(x.sank.key); if (at) at.push(x); else seasSank.set(x.sank.key, [x]); }
+  seasSank.forEach((xs) => {
+    if (xs.length < 2) return;
+    const keep = xs.reduce((a, b) => (b.weight > a.weight ? b : a)), n = xs.reduce((t, x) => t + x.sank!.n, 0), many = NAVY.classes[wordClass(keep.sank!.one)].many;
+    const lines = [...new Set(xs.map((x) => x.row.line))];
+    keep.row.line = `${lines.slice(0, 2).join(' ')}${lines.length > 2 ? ` ${count(lines.length - 2)} more ${lines.length === 3 ? 'sinking' : 'sinkings'} there.` : ''}`;
+    keep.row.figures = [{ n: String(n), label: `${many} ${keep.sank!.good ? 'sunk' : 'lost'}` }];
+    keep.row.head = `${count(n)} ${many} ${keep.sank!.good ? 'sunk' : 'lost'}`;
+    keep.weight = xs.reduce((t, x) => t + x.weight, 0);
+    for (const x of xs) if (x !== keep) ranked.splice(ranked.indexOf(x), 1);
+  });
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
   // (The campaign playtest of 24 December 2026: six honours rows of nineteen on one card, June 1940. Three have a row

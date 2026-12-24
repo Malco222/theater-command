@@ -190,8 +190,10 @@ describe('the order of the rows (ruling 64)', () => {
     const mark = monthMark(g, ME);
     sea(g, { attNat: ME, defNat: 'UK', att: [fleet(ME, 'Baltic Fleet', { bb: 1, dd: 3 })], def: [fleet('UK', 'Home Fleet', { cv: 1, dd: 2 }, { cv: 1 })], won: true });
     const home = germanCity(g);
+    // (Two towns since the fourth round: two raids on one town are one row, tests/month-rows-voice-r2.)
+    const other = g.regions.find((r) => r.owner === ME && r.ctrl === ME && isCity(g, r) && r.id !== g.nations[ME].capital && r.id !== home.id)!;
     air(g, home, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 4)], def: [wing(ME, 30, 0, 2)], won: true, mission: 'night' });
-    air(g, home, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 9)], def: [wing(ME, 30, 0, 1)], won: false });
+    air(g, other, { attNat: 'UK', defNat: ME, att: [wing('UK', 0, 60, 0, 9)], def: [wing(ME, 30, 0, 1)], won: false });
     const rows = order(monthCard(g, mark, ME));
     const seaRow = rows.find((r) => r.arm === 'sea')!;
     expect(seaRow).toMatchObject({ sign: 'cv', tag: 'WON', tone: 'good' });
@@ -1108,13 +1110,18 @@ describe('small wrong words, second look (the campaign playtest of 24 December 2
   it('one bomber lost is one, and a raid that hit at a price the staff would not bear says the price', () => {
     const g = game();
     const mark = monthMark(g, ME);
-    air(g, polishCity(g), { att: [wing(ME, 0, 80, 0, 1)] });
-    air(g, polishCity(g), { att: [wing(ME, 0, 225, 0, 69)] });
+    // (Two towns since the fourth round: two raids on one town are one row, and it adds the price up.)
+    const [first, second] = g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r));
+    air(g, first, { att: [wing(ME, 0, 80, 0, 1)] });
+    air(g, second, { att: [wing(ME, 0, 225, 0, 69)] });
     const raids = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air');
     expect(raids.map((r) => r.figures[0])).toEqual(expect.arrayContaining([{ n: '1', label: 'bomber lost' }, { n: '69', label: 'bombers lost' }]));
     const lines = raids.map((r) => r.line);
     expect(lines).toContain('80 bombers hit its factories.');
     expect(lines).toContain('225 bombers hit its factories. The price was high: 69 of them did not come back.');
+    air(g, second, { att: [wing(ME, 0, 80, 0, 1)] });
+    const both = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air' && r.region === second.id);
+    expect(both.map((r) => [r.line, r.figures[0]])).toEqual([['Two raids hit its factories. The price was high: 70 bombers did not come back.', { n: '70', label: 'bombers lost' }]]);
   });
 
   it('a town with one factory is not counted: "Its factory"', () => {
