@@ -472,9 +472,13 @@ function weekOf(g: Game): number {
 
 /** The words every line of news about an aim carries: the quiet-months run and the tests know the lines by them. */
 export const AIM_NEWS = "'s next aim ";
+/** How the line of an aim set aside for the war ends. */
+const SET_ASIDE = 'is set aside: the war has come';
 
 function tell(g: Game, nat: string, said: string, title: string, place: number): void {
-  g.headlines.push({ turn: g.turn, week: weekOf(g), text: theWords(`${g.nations[nat].name}${AIM_NEWS}${said}: ${title}.`), kind: 'goal', nat, ...(place >= 0 ? { region: place } : {}) });
+  // (An aim set aside for the war is told in a sentence of its own shape: 'Greece's next aim "New research" is set aside: the war has come.')
+  const words = said === SET_ASIDE ? `"${title}" ${said}.` : `${said}: ${title}.`;
+  g.headlines.push({ turn: g.turn, week: weekOf(g), text: theWords(`${g.nations[nat].name}${AIM_NEWS}${words}`), kind: 'goal', nat, ...(place >= 0 ? { region: place } : {}) });
 }
 
 /** The rows of a campaign: one of them won, and the next aim carries it on (layAim). */
@@ -488,6 +492,11 @@ export interface AimEnd { won: boolean; title: string; text: string; place: numb
  * as the month after its last one opens still counts, as for a campaign), not taken up once that month has gone by.
  * A place to hold is won when its clock has run with the place still his. One that has become void (the place to
  * hold is lost, the place to take is now a friend's or a neutral's), or whose country has fallen, goes without a word. Safe to call as often as an interface likes.
+ *
+ * (The campaign playtest of 24 December 2026, second look: an aim laid at peace, "New research", stood on through an
+ * attack on his country.) An aim laid at peace and not yet won is set aside once he is at war with a living country:
+ * closed without blame in one line of news of its own, counted neither as won nor as left ('aim:end' 4), and the aim
+ * that fits the war is laid as his month opens, the ladder tried from its head.
  */
 export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (!nextAimOn(g) || g.flags['aim:open'] !== 1) return null;
@@ -496,6 +505,11 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
   if (!me || !me.alive || !a) { close(3); return null; }
   const st = standing(g, nat, a);
   if (st === 'void') { close(3); return null; }
+  if (st !== 'done' && g.flags['aim:peace'] === 1 && me.atWar.some((id) => g.nations[id]?.alive)) {
+    close(4);
+    tell(g, nat, SET_ASIDE, wordsOf(g, nat, a).title, a.at);
+    return null;
+  }
   if (st !== 'done' && g.turn <= a.by) return null;
   const won = st === 'done';
   close(won ? 1 : 2);
@@ -517,14 +531,15 @@ export function judgeAims(g: Game, nat: string): AimEnd | null {
  * turn: the rows of `thread` are tried in their order, each where it fits his position today, a stretch to clear only
  * on the ground just fought for, a capital of that ground before any other (and a power with no fair attack to make
  * that month, but not pressed at home, is still on the attack for them). One not taken up leaves the turn to the
- * ladder.
+ * ladder. After an aim set aside for the war the ladder is tried from its head, as for a first aim. An aim laid at
+ * peace is marked ('aim:peace'), so that the outbreak of war can set it aside.
  */
 export function layAim(g: Game, nat: string): string | null {
   const me = g.nations[nat];
   if (!nextAimOn(g) || g.flags['aim:open'] === 1 || !me || !me.alive) return null;
   shoresMemo = null;
   const { spot, pressed } = standsAt(g, nat), L = AIMS.ladder;
-  const last = kept(g), end = g.flags['aim:end'], from = last ? L.indexOf(last.row) + 1 : 0;
+  const last = kept(g), end = g.flags['aim:end'], from = last && end !== 4 ? L.indexOf(last.row) + 1 : 0;
   const make = (row: AimRow, lean: number, as: AimSpot = spot): AimKept | null => {
     const made = fromRow(g, nat, row, last && row === last.row ? last.at : -1, as, lean);
     if (!made || (last && row === last.row && made.at < 0)) return null;
@@ -551,7 +566,8 @@ export function layAim(g: Game, nat: string): string | null {
   a = a ?? pick(spot) ?? (spot === 'attack' || spot === 'defence' ? pick('wait') : null);
   shoresMemo = null;
   if (!a) return null;
-  for (const k of ['aim:at', 'aim:need', 'aim:end']) delete g.flags[k];
+  for (const k of ['aim:at', 'aim:need', 'aim:end', 'aim:peace']) delete g.flags[k];
+  if (spot === 'peace' || spot === 'idle') g.flags['aim:peace'] = 1;
   g.flags['aim:row'] = a.row.n;
   if (a.at >= 0) g.flags['aim:at'] = a.at;
   if (a.need > 0) g.flags['aim:need'] = a.need;
