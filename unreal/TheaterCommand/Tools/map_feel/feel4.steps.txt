@@ -1,0 +1,62 @@
+# The fourth round of the campaign's feel, 24 December 2026 (release 2; Brian, 24 December 2026: "I also want the campaign
+# to be play tested and a very smooth and easy and engaging experience so it doesn't feel slow and repetitive"). It answers
+# the playtest of the Pacific, two whole wars played by hand. What these steps show:
+#   - THE STORES RUN DRY IN GOOD TIME: a row of the chief's list says months ahead that the oil or the supplies run out,
+#     and opens a page with what comes in, what goes out and what can be done;
+#   - THE MONTH'S CARD, ONE ROW A PLACE, in the player's own voice, where a town could stand three times over;
+#   - WHAT A SAILING LEAVES BEHIND: the tray's foot and the landing's card name the harbour left open and who could come.
+# Run with the release 2 ship list, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by
+# 878), with -TheaterScreenSize=medium and -TheaterR2RowsAsShipped. Each step's picture is step-NNN.png.
+# None of it has a switch: the before pictures are those of the version before this one.
+# Every sentence quoted below is what the rules gave in the cloud for these saved wars on the version this file came with
+# (tests/feel4-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the Mac.
+# The first saved war is the playtest's own (campaign-feel-1224/saves/GER-dec1941), loaded in the cloud with every row of
+# Release2Ship.cpp that ships on and saved again; the second is the third round's. Nothing in them was set by hand.
+# Not in these pictures, because no saved war of Europe shows it: a fleet left in harbour, a corps cut off that only a
+# ship can reach, a force ashore whose harbour is wrecked, and NO MEN LEFT FOR A NEW CORPS.
+
+# ---- Germany, December 1941: the oil runs out ---------------------------------------------------------------------------
+# 001: the war loaded. Must show, as the first row of the chief's list and in amber: OIL RUNS OUT IN 1 MONTH
+load	feel4-ger-dec1941.save.json
+# 002: that row pressed. Must show the page OIL, its headline "Enough for 1 month at this rate", and under it three lines:
+# "At this rate the oil depots are empty in 1 month: 42.4 is left, 14 a month comes in and 39.1 goes out." / "The depots
+# hold 312.4 at this month's rate of use." / "Once they are empty: tanks and lorried troops attack 32% weaker and defend 16%
+# weaker; they lose one move a month; aircraft are worth 32% less in every fight; the fleet is 26% less fit for sea."
+# Then the block WHAT YOU CAN DO, the entry that brings most first: "Up to 9.3 a month", "Research Synthetic fuel and
+# rubber: it would make about 9.3 a month in your factories." Where a place is meant, its entry has a button SHOW ON THE
+# MAP. Below it COMES IN EACH MONTH · 14 and GOES OUT EACH MONTH · 39.1, perhaps under the fold: the page must scroll there
+press	OIL RUNS OUT IN 1 MONTH
+# 003: the button SUPPLIES at the page's head. Must show the same page for the other store: SUPPLIES, headed "The stock is
+# growing", with a button OIL that leads back
+press	SUPPLIES
+# 004: Esc puts the page away
+close
+
+# ---- The month's end: one row a place -----------------------------------------------------------------------------------
+# 005: END THE MONTH, the first press. Ten armies wait, so the button asks for a second press
+end-month
+# 006: the second press. Must show January 1942 and the month's card, which leads "Bukovina is lost", stamped LOST, with
+# "The front falls back.". Its rows: Polesie, LOST, "The line broke and the province is lost."; Vinnitsa, LOST, the same
+# words. No place stands twice with the same news; Vinnitsa's railway yard, bombed, is its own row. The raids flown in the
+# new month's first days say so: "225 bombers struck the troops there as January opened."
+end-month
+# 007: Esc. Must show the map and the list, its first row OIL RUNS OUT THIS MONTH, still amber: the store is not yet empty.
+# (A banner AN ARMY ON YOUR FRONTIER may stand at the top: leave it)
+close
+
+# ---- Britain, November 1940: what a sailing leaves behind ----------------------------------------------------------------
+# 008: the third round's saved war
+load	feel3-uk-nov1940.save.json
+# 009: the one corps in Palestine taken in hand
+select-unit	Palestine garrison
+# 010: BY SEA on the tray. Must show, at the tray's foot, "If it sails, it takes the last real unit out of Palestine: nobody
+# stays to hold it. Palestine is your harbour, and the harbour of Rhodes, two seas away, is Italian: you cannot see what
+# stands there." Check that the long line folds inside the tray and hides none of its buttons
+press	BY SEA
+# 011: pointed at Rhodes. Must show the landing's card, "This landing will fail", and under the headline in amber the same
+# warning, once: "This takes the last real unit out of Palestine: nobody stays to hold it. Palestine is your harbour, and
+# the harbour of Taranto, three seas away, is Italian: you cannot see what stands there." (Rhodes is where this landing goes,
+# so it no longer counts as the danger.) Nothing is landed here
+order-province	Rhodes
+# 012: Esc puts the card away
+close
