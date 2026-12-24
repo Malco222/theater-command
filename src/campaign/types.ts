@@ -488,8 +488,8 @@ export interface Build {
   rushPaid?: number;
   /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
   handDown?: number;
-  /** (Release 2, billets.ts) His staff's smaller corps, meant to fill up one that stands at home; and the month a corps was ready with no room anywhere to form up. */
-  joins?: boolean;
+  /** (Release 2, billets.ts) The corps at home, by its id, that these divisions were ordered for: they form none of their own. And the month a corps was ready with no room anywhere to form up. */
+  joins?: number;
   waits?: number;
 }
 

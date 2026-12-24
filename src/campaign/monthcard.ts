@@ -2073,7 +2073,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   }
   for (const c of cityOrders(g, me)) {
     if (c.spied) continue;
-    for (const l of c.lines) if (l.unit && l.months === 1) group(coming, l.mark, `${l.label}|${l.plural}|next month`, l.stands, true);
+    for (const l of c.lines) if (l.unit && (l.months === 1 || l.waits)) group(coming, l.mark, `${l.label}|${l.plural}|${l.waits ? 'ready, no room at home' : 'next month'}`, l.stands, true);
   }
   card.home = [...done, ...coming].map((x) => { if (x.bare) return x; const [one, many, tail] = x.text.split('|'); return { ...x, text: `${x.count === 1 ? one : many} ${tail}` }; });
   // Weather (ruling 143(b)): THE SKY, this month's and next month's chances, and last month's grounded groups.

@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-two pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 127 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-three pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 132 minutes in all. What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -77,6 +77,12 @@
 #                            step pictures at the field's opening (step-006 to step-010) should be alike; whether one falls in the second or
 #                            so the shelf hangs is chance, so that nothing of it shows rests on where it hangs (behind and steeply over the
 #                            lens: tests/speed-warm-field.test.ts). A game without the switch leaves this piece out, unmarked
+#   speed-warmlean-vin 5 min DOES THE CURE HOLD WITH THE LEAN WAYS: speed-warm-vin again with the lean ways on beside it (tc.Speed.LeanTracks,
+#                            LeanPuffs, NewsCores, as this game has them). With them a track's links and the smoke are drawn by the game's own
+#                            proxies and not the procedural mesh's, and whether a sheet hung as a plain procedural mesh spares THEIR pipelines
+#                            is not known: read "In the battle after that" beside speed-warm-vin's. Alike: the cure and the lean ways can go
+#                            on together. More bursts here: the names say which kind the shelf must hang as well, before both are switched on.
+#                            A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
 #   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
 #                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
 #                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
@@ -278,7 +284,7 @@ leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undresse
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # pipelines made at the moment of drawing: the billed step run with the engine's account of each (price() reads this G), read by pipes.py;
-# its name first, then any words more for the launch (speed-warm-vin: the same run with tc.Speed.WarmField on)
+# its name first, then any words more for the launch (speed-warm-vin: the same run with tc.Speed.WarmField on; speed-warmlean-vin: and the lean ways)
 pipes() { local c b n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-dpcvars=r.PSOPrecache.Validation=2" "-csvExecCmds=700:r.PSOPrecaching,701:r.PSOPrecache.Validation,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
   shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
   echo "    $n: $(grep -a -c 'PSO PRECACHING MISS' "$O/gpu/$n.log" 2>/dev/null) entries of pipelines not ready when drawn in the log"
@@ -317,6 +323,10 @@ piece() { local n="$1"; case "$n" in
   speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" -TheaterSet=tc.Speed.WarmField=1
     grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
     else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-warmlean-vin) if ! has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.WarmField yet"
+    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,$LEANALL"
+    grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
+    else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
   speed-film-vin) if [ -e "$TICKET" ]; then once "$NOW$n" film "$n" 1 420 -TheaterLookTimeHold=30,80,130 "-TheaterLookTimeStills=$O/filmpairs" "$FILM"; else out "$n" "no ticket at $TICKET"; fi;;
@@ -340,7 +350,7 @@ piece() { local n="$1"; case "$n" in
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-lean-vin speed-lean-gen speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }

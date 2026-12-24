@@ -76,6 +76,13 @@ int main(int Count, char** Words)
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
+		// (what the bombs did still to be seen: said so, and no more)
+		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, true);
+		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, true);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, sunk: 1", "the first of them down");
+		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1, true);
+		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 0, "German", false, 0, 0, 1);
 		Check(At.Word == "YOU LOST" && At.Way == -1, "the raid lost");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 1, "American", false, 0, 0, 1);
@@ -147,6 +154,24 @@ int main(int Count, char** Words)
 		Check(Seen.size() > 16, "the screen names its buttons: " + std::to_string(Seen.size()));
 		for (const std::string& One : Seen) Check(!AirHudWords::HintOf(One).empty(), "no sentence for " + One);
 		Check(AirHudWords::HintOf("group:3").empty(), "a card has none");
+	}
+	// ---- What the thing under the pointer is for: told once the pointer rests on it, long enough to read, then gone. ----
+	{
+		const std::string Long = "303rd Bomb Group, 12 B-17s. Click to take it in hand (Shift adds it), double click to fly behind it.";
+		Check(AirHudWords::HintShown(0.0, Long.size()) <= 0.0, "nothing while the pointer passes over");
+		Check(AirHudWords::HintShown(0.3, Long.size()) >= 1.0, "there as soon as it rests");
+		Check(AirHudWords::HintShown(static_cast<double>(Long.size()) / 12.0, Long.size()) >= 1.0, "a slow reader reads it to its end");
+		Check(AirHudWords::HintShown(3.5, 4) >= 1.0, "a short one stays long enough to be noticed");
+		Check(AirHudWords::HintShown(13.0, 1000) <= 0.0 && AirHudWords::HintShown(1.0e9, Long.size()) <= 0.0, "and none stays under a mouse that lies still");
+		double Was = 1.0, Drop = 0.0;
+		for (double T = 0.3; T < 20.0; T += 1.0 / 60.0)
+		{
+			const double Is = AirHudWords::HintShown(T, Long.size());
+			Check(Is <= Was && Is >= 0.0, "it only fades");
+			Drop = std::max(Drop, Was - Is);
+			Was = Is;
+		}
+		Check(Drop < 0.05, "and never at a stroke");
 	}
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer air battle screen's words\n");

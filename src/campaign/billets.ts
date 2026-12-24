@@ -7,7 +7,9 @@
 // 1. An order that could find no room is refused, and says why (whyNoPlace; every order in economy.ts, arsenal.ts and
 //    surplus.ts asks it, and the BUILD board shows it). The corps on order hold their places from the day they are paid for.
 // 2. Where no place is free, the divisions of an ordinary new corps join a corps of the same arm that stands at home and
-//    has room for them, up to the size the BUILD board gives a corps (unitcards.json, 'sizes').
+//    has room for them, up to the size the BUILD board gives a corps (unitcards.json, 'sizes'). The order says so in its
+//    own name, "Infantry division for XIV Corps" (the fourth look of that playtest: "XVIII Corps ordered", and nobody
+//    heard of XVIII Corps again).
 // 3. A corps that is ready and finds neither waits on the order list until there is room, and the news says so once. It
 //    holds no factory's line meanwhile, and can be taken back for its price and its men.
 // 4. In a country with half its places taken, his staff's smaller corps fill up the corps of less than full size that
@@ -36,7 +38,10 @@ export function homePlaces(g: Game, nat: string): { all: number; free: number } 
   for (const r of g.regions) if (canRaise(g, nat, r)) { const at = placesAt(g, nat, r); free += at; all += at + r.units.filter((u) => allied(g, u.nat, nat) && !roomless(g, u)).length; }
   return { all, free };
 }
-const onOrder = (g: Game, nat: string): Build[] => g.nations[nat].queue.filter((b) => b.what === 'corps');
+/** The corps on order that will need a place of their own. */
+const onOrder = (g: Game, nat: string): Build[] => g.nations[nat].queue.filter((b) => b.what === 'corps' && b.joins === undefined);
+/** The divisions on order for a corps that stands. */
+const coming = (g: Game, c: Corps): number => g.nations[c.nat].queue.reduce((n, b) => n + (b.joins === c.id ? b.divs ?? 0 : 0), 0);
 
 /** The most divisions a corps of this arm is ever raised with. */
 const mostOf = (g: Game, kind: Kind): number => Math.max(specOf(g, kind)?.divs ?? 0, ownCorpsOn(g) ? SIZES.most : 0);
@@ -44,10 +49,11 @@ const mostOf = (g: Game, kind: Kind): number => Math.max(specOf(g, kind)?.divs ?
 const takes = (g: Game, nat: string, c: Corps, kind: Kind): boolean => c.nat === nat && !c.dead && c.kind === kind && !c.elite && !c.airborne && !c.vol && !c.raised && c.full === undefined
   && c.town === undefined && c.joint === undefined && c.leave === undefined && !c.school && !c.retrain && !c.lent && c.lending === undefined && c.whole === undefined && c.part === undefined
   && c.supplied && canRaise(g, nat, g.regions[c.reg]) && !islandOf(g, g.regions[c.reg]);
-/** The corps that could take so many more divisions of this arm and stay within `most`, the best first: where they form up, then the smallest. */
+/** The corps that could take so many more divisions of this arm and stay within `most`, those on order for it counted, the best first: where they form up, then the smallest. */
 function hosts(g: Game, nat: string, kind: Kind, divs: number, region: number, most = mostOf(g, kind)): Corps[] {
   if (kind === 'eng' || kind === 'fort' || isTeam({ kind }) || binds(g, nat)) return [];
-  return g.corps.filter((c) => c.divs + divs <= most && takes(g, nat, c, kind)).sort((a, b) => Number(b.reg === region) - Number(a.reg === region) || a.divs - b.divs || a.id - b.id);
+  const size = (c: Corps): number => c.divs + coming(g, c);
+  return g.corps.filter((c) => c.divs + divs <= most && takes(g, nat, c, kind) && size(c) + divs <= most).sort((a, b) => Number(b.reg === region) - Number(a.reg === region) || size(a) - size(b) || a.id - b.id);
 }
 
 /** No order asks for more corps than this at a time (raiseboard.ts: nine at one press). */
@@ -69,11 +75,11 @@ export function placesLeft(g: Game, nat: string, region = -1): number {
 /** How many corps of this arm and size could join those that stand, once every place is taken: those on order that will have to are counted off. */
 function joinsLeft(g: Game, nat: string, kind: Kind, divs: number, region: number): number {
   let room = 0;
-  for (const c of hosts(g, nat, kind, divs, region)) room += Math.floor((mostOf(g, kind) - c.divs) / divs);
+  for (const c of hosts(g, nat, kind, divs, region)) room += Math.floor((mostOf(g, kind) - c.divs - coming(g, c)) / divs);
   return Math.max(0, room + Math.min(0, placesLeft(g, nat, region)));
 }
 /** Whether a new corps ordered now would join one that stands, for want of a place of its own. */
-const joinsOne = (g: Game, nat: string, kind: Kind, divs: number, region: number): boolean => placesLeft(g, nat, region) <= 0 && joinsLeft(g, nat, kind, divs, region) > 0;
+export const joinsOne = (g: Game, nat: string, kind: Kind, divs: number, region: number): boolean => placesLeft(g, nat, region) <= 0 && joinsLeft(g, nat, kind, divs, region) > 0;
 
 /** How many corps of this arm and size the player can order at once before the country is full: places, and room in the corps that stand (none for one that joins no other, `alone`). Infinity for every other country. */
 export const roomsFor = (g: Game, nat: string, kind: Kind, divs: number, region = -1, alone = false): number =>
@@ -93,9 +99,23 @@ export function whyNoPlace(g: Game, nat: string, kind: Kind, divs: number, regio
 }
 const upOne = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
+/** Whether not even the smallest corps of this arm would find room at home: then neither men nor money would help him. */
+export const noRoomAtAll = (g: Game, nat: string, kind: Kind, divs: number, region: number): string | null => whyNoPlace(g, nat, kind, ownCorpsOn(g) ? Math.min(divs, SIZES.least) : divs, region);
+
 /** What the BUILD board says in place of where a corps forms up, when its divisions will join one that stands; '' otherwise. */
-export const joinsWords = (g: Game, nat: string, kind: Kind, divs: number, region: number): string =>
-  (billeted(g, nat) && divs > 0 && joinsOne(g, nat, kind, divs, region) ? `Every province is full: ${divs === 1 ? 'the division joins' : 'the divisions join'} a corps that stands at home.` : '');
+export function joinsWords(g: Game, nat: string, kind: Kind, divs: number, region: number): string {
+  const c = billeted(g, nat) && divs > 0 && joinsOne(g, nat, kind, divs, region) ? hosts(g, nat, kind, divs, region)[0] : undefined;
+  return c ? `Every province is full: ${divs === 1 ? 'the division joins' : 'the divisions join'} ${c.name} at ${g.regions[c.reg].name}.` : '';
+}
+
+/** Makes an order of divisions for a corps that stands: it bears that corps' name, and forms none of its own. `full`: every place at home is taken; otherwise it is his staff's, up to the arm's own size. */
+export function meantFor(g: Game, nat: string, b: Build, full: boolean): void {
+  const c = b.kind && b.divs ? hosts(g, nat, b.kind, b.divs, b.region, full ? mostOf(g, b.kind) : specOf(g, b.kind)?.divs ?? 0)[0] : undefined;
+  if (!c) return;
+  const arm = (specOf(g, b.kind!)?.label ?? 'New corps').replace(/ corps$/i, '');
+  b.joins = c.id;
+  b.name = `${b.divs === 1 ? `${arm} division` : `${upOne(COUNT[b.divs!] ?? String(b.divs))} ${arm[0].toLowerCase()}${arm.slice(1)} divisions`} for ${c.name}`;
+}
 
 /** Whether his staff's smaller corps should fill up one that stands: half the country's places are taken, and there is one under full size. */
 export function fillsUp(g: Game, nat: string, kind: Kind, divs: number, region: number): boolean {
@@ -105,16 +125,16 @@ export function fillsUp(g: Game, nat: string, kind: Kind, divs: number, region: 
 }
 
 /**
- * An ordinary corps' divisions, ready this month, join one that stands at home, if any has room for them: `full` where no
- * place is left in the country, up to the largest size a corps is raised with; otherwise only up to its arm's own size (his
- * staff's fillsUp). True where they did.
+ * An ordinary corps' divisions, ready this month, join one that stands at home, if any has room for them: the one they were
+ * ordered for first; then, `full` where no place is left in the country, any up to the largest size a corps is raised with;
+ * otherwise only up to its arm's own size (his staff's fillsUp). True where they did.
  */
 export function joinHome(g: Game, nat: string, b: Build, xp: number, org: number, full: boolean): boolean {
   if (!billeted(g, nat) || !b.kind || !b.divs || b.elite || b.airborne || b.cadre !== undefined || b.surplus || b.revive !== undefined) return false;
-  const c = hosts(g, nat, b.kind, b.divs, b.region, full ? mostOf(g, b.kind) : specOf(g, b.kind)?.divs ?? 0)[0];
+  const c = (b.joins !== undefined ? hosts(g, nat, b.kind, b.divs, b.region).find((x) => x.id === b.joins) : undefined) ?? hosts(g, nat, b.kind, b.divs, b.region, full ? mostOf(g, b.kind) : specOf(g, b.kind)?.divs ?? 0)[0];
   if (!c) return false;
   const was = c.divs, mix = (old: number, fresh: number): number => (old * was + fresh * b.divs!) / (was + b.divs!);
-  c.xp = mix(c.xp, xp); c.org = mix(c.org, org); c.str = mix(c.str, 1);
+  c.xp = mix(c.xp, Math.max(xp, b.vetXp ?? 0)); c.org = mix(c.org, org); c.str = mix(c.str, 1);
   growCorps(g, c, b.divs, b.kind);
   const fresh = divisionsOf(g, c).slice(was).map((d) => `the ${d.name}`), who = fresh.length > 1 ? `${fresh.slice(0, -1).join(', ')} and ${fresh[fresh.length - 1]}` : fresh[0];
   headline(g, 'info', `${upOne(who)} ${fresh.length > 1 ? 'have' : 'has'} joined ${c.name} at ${g.regions[c.reg].name}, now ${some(c.divs)} strong${full ? ': no province at home has room for one more corps' : ''}.`, nat, c.reg);

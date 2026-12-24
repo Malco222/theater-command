@@ -28,7 +28,7 @@ interface Rules {
   navy: { high: number; own: Record<ShipClass, number> };
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; calm: number; crowd: number; each: number; player: { share: number; from: number; to: number; even: number } };
+  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; calm: number; crowd: number; each: number; player: { share: number; from: number; to: number; even: number; apart: number; spare: number; year: number } };
   goods: number;
   staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
   goals: { least: number; perRoot: number; seas: number; alone: { short: { title: string; text: string; month: number }; bold: { title: string; text: string; month: number; perMore: number } } } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
@@ -167,6 +167,23 @@ export const claimKeys = (nat: string): Record<'at' | 'on' | 'nth' | 'wakes', st
 export function dealtClaim(g: Game, nat: string): DealtClaim | undefined {
   const k = claimKeys(nat), r = g.regions[g.flags[k.at] ?? -1], on = Object.keys(g.nations)[(g.flags[k.on] ?? 0) - 1];
   return r && on ? { id: `ns-${nat}-${on}-${g.flags[k.nth] ?? 0}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r), wakes: g.flags[k.wakes] ?? 0 } : undefined;
+}
+/**
+ * True where a country may not begin a war of its own choosing with the player's, where nothing is scripted (ownwars.ts
+ * and the chances of opening.ts ask; a war dealt on the first day, a neighbour's demand and a friend's call are not
+ * such wars). In the campaign's first 'year' months the one neighbour's demand is all that comes for him: the owner
+ * picked "in about two games of three a neighbor demands your land in the first year", warned first, and that guarding
+ * the border can make it back down, so in the third game nobody comes that year. Later: not while that country's own
+ * demand stands on his ground (its card says it does not march while the frontier is held), nor while any neighbour
+ * presses one on him or within 'apart' months of a war for one (one neighbour at a time, claims.ts anotherOnPlayer).
+ * (The playtester's Bulgaria of 24 December 2026: Romania's demand for Plovdiv in month 5, and in month 7 its own war
+ * for the factories of Sofia.)
+ */
+export function playerSpared(g: Game, nat: string, x: string): boolean {
+  if (!g.human || x !== g.human || !noScript(g)) return false;
+  const P = SANDBOX.claims.player;
+  if (g.turn < P.year || g.turn - (g.flags['ns:onme'] ?? -999) < P.apart) return true;
+  return dealtClaims(g).some((c) => c.on === x && g.flags[`amb:go:${c.id}`] === undefined && (g.flags[`amb:${c.id}`] !== undefined || (c.nat === nat && g.flags[`amb:ask:${c.id}`] !== undefined)));
 }
 /** Every claim of this war where nothing is scripted. */
 export const dealtClaims = (g: Game): DealtClaim[] => Object.keys(g.nations).sort().map((nat) => dealtClaim(g, nat)).filter((c): c is DealtClaim => !!c);
