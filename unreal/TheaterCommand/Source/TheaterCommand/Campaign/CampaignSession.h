@@ -373,6 +373,18 @@ public:
 	FLessonDoor LessonDoor();
 	/** (Trap 1) Lays out the card that opens a war played from its first month as the month's card, for the reports page. */
 	bool OpenOpeningCard();
+	/**
+	 * (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with
+	 * nothing to decide".) The rules' side of RUN QUIET MONTHS. QuietBegin: a run begins, and from here each month's end
+	 * keeps what the next month is measured against. NeedsYou: whether the month now open needs him (bOutStop, with the
+	 * first reason in plain words), and whether the run has ended as many months as it may (bOutFull); false where the
+	 * rules cannot answer, and then the run stops rather than run on blind. QuietEnd: the run is over, for `Cause`
+	 * ("need", "most", "asked" or anything else), and the rules lay its one line on the month's card. None of the
+	 * three changes the war.
+	 */
+	bool QuietBegin();
+	bool NeedsYou(bool& bOutStop, bool& bOutFull, FString& OutWhy);
+	bool QuietEnd(const FString& Cause, FString& OutLine);
 
 	/** Fired whenever the picture of the war has changed. */
 	DECLARE_MULTICAST_DELEGATE(FOnViewChanged);

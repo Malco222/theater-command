@@ -667,7 +667,10 @@ namespace
 	 */
 	bool IsBesideTheWar(const FString& Function)
 	{
-		static const TSet<FString> Beside = { TEXT("lessonNow"), TEXT("lessonDeed"), TEXT("lessonAct"), TEXT("notebook"), TEXT("guide") };
+		// (Release 2, tc.UI.QuietMonths: the three calls of RUN QUIET MONTHS read the war and change only the run's own
+		// notes in the rules, never the war: a war run by the press and the same months ended one by one give the same save.)
+		static const TSet<FString> Beside = { TEXT("lessonNow"), TEXT("lessonDeed"), TEXT("lessonAct"), TEXT("notebook"), TEXT("guide"),
+			TEXT("needsYou"), TEXT("quietBegin"), TEXT("quietEnd") };
 		return Beside.Contains(Function);
 	}
 
@@ -5471,6 +5474,14 @@ FOfficePage FCampaignSession::Page(const FString& Id, int32 RegionId)
 		Told->TryGetStringField(TEXT("foot"), Month.Foot);
 		Told->TryGetStringField(TEXT("count"), Month.Count);
 		Told->TryGetStringField(TEXT("rest"), Month.Rest);
+		// (Release 2, tc.UI.QuietMonths.) On the card a run of quiet months stopped at: its one line, and the short list
+		// of what the months he did not see brought. No other card has them.
+		const TSharedPtr<FJsonObject>* QuietTold = nullptr;
+		if (Told->TryGetObjectField(TEXT("quiet"), QuietTold) && QuietTold && QuietTold->IsValid())
+		{
+			(*QuietTold)->TryGetStringField(TEXT("line"), Month.QuietLine);
+			(*QuietTold)->TryGetStringArrayField(TEXT("list"), Month.QuietList);
+		}
 		// (Release 2, formations offered.) The card's one row for them, where the rules send one: { text, amber, act }.
 		const TSharedPtr<FJsonObject>* OffersRow = nullptr;
 		if (Told->TryGetObjectField(TEXT("offersRow"), OffersRow) && OffersRow && OffersRow->IsValid())
@@ -7345,4 +7356,45 @@ bool FCampaignSession::OpenOpeningCard()
 	TSharedPtr<FJsonObject> Object;
 	bool bOk = false;
 	return CallRules(TEXT("openingCard"), TEXT("[]"), Object) && Object.IsValid() && Object->TryGetBoolField(TEXT("ok"), bOk) && bOk;
+}
+
+// ---- (release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1: "Small countries: years with
+// nothing to decide") The rules' side of RUN QUIET MONTHS: TC.quietBegin, TC.needsYou and TC.quietEnd. ----
+
+bool FCampaignSession::QuietBegin()
+{
+	TSharedPtr<FJsonObject> QuietBegun;
+	bool bQuietBegun = false;
+	return CallRules(TEXT("quietBegin"), TEXT("[]"), QuietBegun) && QuietBegun.IsValid() && QuietBegun->TryGetBoolField(TEXT("ok"), bQuietBegun) && bQuietBegun;
+}
+
+bool FCampaignSession::NeedsYou(bool& bOutStop, bool& bOutFull, FString& OutWhy)
+{
+	// (Until the rules have answered, the month is taken to need him: a run never goes on without their word.)
+	bOutStop = true;
+	bOutFull = false;
+	OutWhy.Reset();
+	TSharedPtr<FJsonObject> QuietAnswer;
+	bool bQuietStop = true;
+	if (!CallRules(TEXT("needsYou"), TEXT("[]"), QuietAnswer) || !QuietAnswer.IsValid() || !QuietAnswer->TryGetBoolField(TEXT("stop"), bQuietStop))
+	{
+		return false;
+	}
+	bOutStop = bQuietStop;
+	QuietAnswer->TryGetBoolField(TEXT("full"), bOutFull);
+	QuietAnswer->TryGetStringField(TEXT("why"), OutWhy);
+	return true;
+}
+
+bool FCampaignSession::QuietEnd(const FString& Cause, FString& OutLine)
+{
+	OutLine.Reset();
+	TSharedPtr<FJsonObject> QuietEnded;
+	bool bQuietEnded = false;
+	if (!CallRules(TEXT("quietEnd"), FString::Printf(TEXT("[%s]"), *JsonQuote(Cause)), QuietEnded) || !QuietEnded.IsValid() || !QuietEnded->TryGetBoolField(TEXT("ok"), bQuietEnded) || !bQuietEnded)
+	{
+		return false;
+	}
+	QuietEnded->TryGetStringField(TEXT("line"), OutLine);
+	return true;
 }
