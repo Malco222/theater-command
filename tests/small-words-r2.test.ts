@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AAn, aAn } from '../src/campaign/articles';
 import { homeAlarms } from '../src/campaign/danger';
-import { addCorps, atWar, capture, createGame, placeName, setWar } from '../src/campaign/game';
+import { addCorps, atWar, capture, createGame, declareWar, placeName, setWar } from '../src/campaign/game';
+import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { startOpen } from '../src/campaign/staff';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -136,5 +137,27 @@ describe('ground freed for an ally is told', () => {
     r.ctrl = 'GER';
     capture(g, r, 'YUG');
     expect(g.headlines.filter((h) => h.text.includes('Your troops freed'))).toHaveLength(1);
+  });
+});
+
+describe('a league member drawn into its partner\'s war is told so', () => {
+  it('a war of its own on the news, the first band of the month\'s card and the newsreel', () => {
+    const h = startOpen(createGame(7, 'GRE'));
+    for (const x of ['GRE', 'NOR', 'DEN', 'EST', 'LIT', 'ROM', 'YUG']) h.nations[x].league = true;
+    const mark = monthMark(h);
+    declareWar(h, 'GER', 'DEN');
+    expect(atWar(h, 'GER', 'GRE')).toBe(true);
+    const told = h.headlines.filter((x) => x.head === 'You are at war with Germany');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ kind: 'war', nat: 'GRE', text: "Germany's war on Denmark is war on Greece too. Under the League you stand by every member, and war on one is war on all." });
+    const card = monthCard(h, mark);
+    expect(card.bands[0]).toMatchObject({ word: 'WAR', head: 'You are at war with Germany' });
+    expect(card.bands[0].nats).toContain('GER');
+  });
+  it('says nothing of the sort to a player outside the League', () => {
+    const h = startOpen(createGame(7, 'SWE'));
+    for (const x of ['GRE', 'DEN']) h.nations[x].league = true;
+    declareWar(h, 'GER', 'DEN');
+    expect(h.headlines.some((x) => /^You are at war/.test(x.head ?? ''))).toBe(false);
   });
 });

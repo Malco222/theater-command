@@ -546,6 +546,14 @@ export function declareWar(g: Game, a: string, b: string): void {
       stood.push(m.name);
     }
     if (stood.length) headline(g, 'war', `The League stands by ${B.name}: ${stood.length === 1 ? stood[0] : `${stood.slice(0, -1).join(', ')} and ${stood[stood.length - 1]}`} ${stood.length === 1 ? 'is' : 'are'} at war with ${theName(A)} too.`, b);
+    // (The campaign playtest of 24 December 2026: Greece was drawn into the League's war in April 1940 and its player was not
+    // told: the line above names the members in a row, and the card cut the row before his.) His own part in it is a
+    // declaration of war of its own, with its title, and the reason. The rule is as it was.
+    const me = g.human ? g.nations[g.human] : null;
+    if (me && stood.includes(me.name)) {
+      const by = theName(A, true);
+      headline(g, 'war', `${by}${/s$/.test(by) ? "'" : "'s"} war on ${theName(B)} is war on ${theName(me)} too. Under the League you stand by every member, and war on one is war on all.`, me.id, undefined, { head: `You are at war with ${theName(A)}` });
+    }
   }
   // Britain may stand by its dominions, one way only (ruling 211(b)): six times in ten she goes to war the same month.
   standsBy(g, a, b);
