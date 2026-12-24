@@ -1,8 +1,8 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-three pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 132 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty-five pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z, last), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 142 minutes in all. What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -177,6 +177,17 @@
 #                            late in a fight on a hot Mac: with a settle of 1 s the night of 24 December read late savings too high)
 #   speed-trims-vin   5 min  trims that might be kept, at Vinnitsa: smoke at half size, the plainer upscaler, the picture
 #                            at half size, the two battle looks, bloom and grain
+#   speed-prints-vin  5 min  WHAT THE VEHICLES' MARKS COST AS REAL PRINTS (the land thread's row trackprints, OFF until Brian has seen it;
+#                            only in a game that has it). A row cannot be turned inside a launch, and two launches' frames a second
+#                            say nothing under some 2 ms (the heat between them, a frame a whole refresh); what a row DRAWS can be
+#                            hidden inside one. Vinnitsa's ticket with nobody at a side, ONE placed eye held 72 s low at the bridge
+#                            end where the crossing is scored with marks (noon-vin's eye 14 of 24 December, from 172 s), the marks
+#                            hidden in turns (tc.Speed.ProbeHide=LandRuts+LandTorn1_: the hot strips and the baked pieces), the
+#                            launch's own picture between every two, each settled 2.5 s; three stills of the eye. eyeturns.py beside
+#                            this script reads each hidden window against the base windows beside it, inside the eye only: what the
+#                            printed marks cost in that view, to a few tenths of a millisecond. Decides nothing on Saturday
+#   speed-marks-vin   5 min  the same launch with the game as built (painted bands): what today's marks cost there; eyeturns.py with
+#                            both logs gives the difference, which is the prints' own price
 # The picture flickers every few seconds in all of them, and whole parts of it vanish in the "parts" runs: that is the test.
 # No picture of these runs is for anybody but the speed thread. Left in ~/Claude Game/tonight/speed/, which it reads there.
 . "$HOME/Claude Game/tonight/tool/night-lib.sh"
@@ -309,6 +320,17 @@ straight() { local n=speed-straight-nor c b; mkdir -p "$O/straightpairs"; b="$(d
   if [ -e "$b" ]; then python3 -I "$b" "$O/$n.log" | cut -c1-300; else echo "    no settle.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(ls "$O/straightpairs" 2>/dev/null | grep -c '^held-.*-base\.png$') stills of 3 with the switch on, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 TICKET="$T/land_fix/scenes/vinnitsa.json" # (the film's fight is the land thread's ticket of Vinnitsa in the built game's own tree)
+# a kind of part priced under ONE placed eye held long (a row cannot be turned inside a launch; what it draws can be hidden): Vinnitsa's ticket with nobody at a side,
+# its name first, the eye's numbers second, the kinds tc.Speed.ProbeHide takes third, then any words more; a still of the eye every 24 s (under whichever setting is laid
+# then: with the marks and without), the windows inside the eye read by eyeturns.py beside this script; a log named in BESIDE (the other launch of the pair, the one with the row: read first) is read with it
+eyeturns() { local n="$1" eye="$2" kinds="$3" c b; shift 3; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandTicket=$TICKET" -TheaterLandSide=none "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 "-TheaterLookTime=base|hidden:tc.Speed.ProbeHide=$kinds" -TheaterLookTimeSettle=2.5 -TheaterLookTimeMeasure=2 "$@"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|the vehicles' marks (as real prints|are painted as before))" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+  grep -E "Speed probe: " "$D/logs/$n.log" | clean | cut -c1-200 | tail -2
+  if [ -e "$b" ]; then python3 -I "$b" ${BESIDE:+"$BESIDE"} "$O/eyes/$n.log" | cut -c1-260 | head -24; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye (3), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+MARKSEYE="172/72/1355/890/4/1383/900/2.2/45"; MARKS="LandRuts+LandTorn1_"
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 # a held view beside the same view moving, one row a setting (held.py beside this script: what standing still saves of the chip's and the RHI thread's time)
@@ -358,10 +380,17 @@ piece() { local n="$1"; case "$n" in
   speed-gpu-tula) once "$NOW$n" price tula-gpu "-TheaterSteps=$S/tula.steps.txt";;
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
+  speed-prints-vin|speed-marks-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    elif ! has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif [ "$n" = speed-marks-vin ]; then BESIDE=""; [ -e "$O/eyes/speed-prints-vin.log" ] && BESIDE="$O/eyes/speed-prints-vin.log"; once "$NOW$n" eyeturns "$n" "$MARKSEYE" "$MARKS"
+    elif has '"trackprints"' Release2Ship.cpp; then BESIDE=""; once "$NOW$n" eyeturns "$n" "$MARKSEYE" "$MARKS" -TheaterR2With=trackprints
+      [ ! -e "$O/eyes/$n.log" ] || grep -q "the vehicles' marks as real prints" "$O/eyes/$n.log" || echo "    $n: THE PRINTS WERE NOT DRAWN (the log has no 'the vehicles' marks as real prints': M_LandTracks not built?): this reading is of the painted bands"
+    else out "$n" "this game has no row trackprints yet (the land thread's ebc19edd9 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
 for name in "$@"; do piece "$name"; aside "$name" vin-gpu tula-gpu nor-trims; done
-part "night-speed done"; ls -la "$O" "$O/size" "$O/gpu" "$O/pairs" "$O/trimpairs" "$O/farpairs" "$O/filmpairs" "$O/straightpairs" 2>/dev/null | cut -c1-160
+part "night-speed done"; ls -la "$O" "$O/size" "$O/gpu" "$O/pairs" "$O/trimpairs" "$O/farpairs" "$O/filmpairs" "$O/straightpairs" "$O/eyes" 2>/dev/null | cut -c1-160
