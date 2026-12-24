@@ -38,8 +38,9 @@ describe('the second round\'s picture steps say what the rules give', () => {
 
   it('Greece: the list ends with the aim, and the objectives page has its entry', () => {
     start('GRE');
-    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', 'NEXT AIM: NEW RESEARCH']);
-    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, NEXT AIM: NEW RESEARCH');
+    // (4 MINISTRIES STAND EMPTY is new: find A26 of the playtest of 24 December 2026)
+    expect(todo()).toEqual(['YOUR GOAL NEEDS A LEAGUE', '2 RESEARCH TEAMS ARE IDLE', '4 MINISTRIES STAND EMPTY', 'NEXT AIM: NEW RESEARCH']);
+    says('YOUR GOAL NEEDS A LEAGUE, 2 RESEARCH TEAMS ARE IDLE, 4 MINISTRIES STAND EMPTY, NEXT AIM: NEW RESEARCH');
     const entry = TC().page('goals').sections.find((s: { heading: string }) => s.heading.startsWith('NEXT AIM'));
     expect(entry.heading).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
     expect(entry.text.split('\n')).toEqual(['Your research teams finish one more project by the end of August 1940: 2 in all.', 'An offer, never a duty: nothing is lost by leaving it, and another follows.', 'It runs to the end of August 1940 (12 months left).']);
@@ -49,10 +50,11 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says(entry.rows[0].lines[0]);
   }, 60000);
 
-  it('Finland: the board says what comes first, and the list has four rows', () => {
+  it('Finland: the board says what comes first, and the list has five rows', () => {
     start('FIN');
-    expect(todo()).toHaveLength(4);
-    expect(todo()[3]).toBe('NEXT AIM: NEW RESEARCH');
+    // (five since find A26: the empty ministries have a row)
+    expect(todo()).toHaveLength(5);
+    expect(todo().slice(3)).toEqual(['4 MINISTRIES STAND EMPTY', 'NEXT AIM: NEW RESEARCH']);
     const p = TC().page('home');
     expect(p.title).toBe('THE HOME FRONT  \u00B7  FINLAND  \u00B7  SEPTEMBER 1939');
     says(p.title);

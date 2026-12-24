@@ -65,7 +65,11 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     // while the list has room for it, and gives way when a sixth row comes, so that no job of his is sent into a
     // shared row for it. The jobs below stand as they stood.)
     expect(bare(before)[0]).toBe('NEXT AIM: TAKE KATOWICE');
-    expect(bare(after.slice(1))).toEqual(bare(before).slice(1));
+    // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
+    // the idle design teams and the towns that can build, stands after every other job.)
+    const offers = (t: string): boolean => /DESIGN TEAMS|TOWNS CAN BUILD/.test(t), jobs = bare(before).slice(1);
+    expect(jobs.filter(offers)).toHaveLength(2);
+    expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), ...jobs.filter(offers)]);
     expect(after.some((r) => /CHORES|NEXT AIM/.test(r.t))).toBe(false);
   }, 240000);
 
@@ -79,11 +83,13 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(rows.length, names(rows)).toBeLessThanOrEqual(5);
     expect(rows[0]).toMatchObject({ t: 'A CORPS CUT OFF IN KENT', tone: 2 }); // (as above: find A37)
     const heap = rows.at(-1)!;
-    expect(heap.t, names(rows)).toBe('2 CHORES WAIT');
+    // (Find A26: the empty offices of the cabinet are a third chore, once chores share a row; J61: a red row stands, so
+    // the towns, an offer, are named last; A2: the towns counted are those the treasury pays for.)
+    expect(heap.t, names(rows)).toBe('3 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
     // A press opens what the first of them would open.
     expect(heap.k).toBe('page:repairs');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: Berlin is damaged \(DAMAGED TOWNS\); \d+ towns can build \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns can build \(BUILD\)\. A press opens the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);
@@ -93,7 +99,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     put(h);
     const longer = todo();
     expect(longer.length, names(longer)).toBe(5);
-    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/OPEN$|GUARD|BARS THE WAY/), expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', '3 CHORES WAIT']);
+    expect(longer.map((r) => r.t).slice(1)).toEqual([expect.stringMatching(/ AWAITS? A COMMAND$/), 'NOTHING IS ON ORDER', expect.stringMatching(/OPEN$|GUARD|BARS THE WAY/), '4 CHORES WAIT']);
     expect(longer.at(-1)!.tip).toMatch(/2 design teams are idle \(RESEARCH\)/);
     // The fold is the list's alone: the count of months a standing job was left goes on as before.
     TC().endMonth();

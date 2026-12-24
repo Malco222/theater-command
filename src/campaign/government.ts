@@ -84,7 +84,7 @@ export const GOV = data as unknown as {
   };
   wings: { top: number; hawks: { won: number; wins: number; lost: number }; doves: { defeats: number; losses: number; spare: number; rest: number } };
   promise: { every: number; months: number[]; reach: number; memory: number; deep: number[]; fullOdds: number; oddsMost: number; perDepth: number; perMonth: number; haste: number; back: number; size: Record<TownSize, number>; bands: Band[] };
-  head: { every: number; answer: number; streak: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
+  head: { every: number; answer: number; streak: number; recent: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
 };
 
 const MINISTER: Record<string, Minister> = Object.fromEntries(GOV.ministers.map((m) => [m.id, m]));
@@ -546,10 +546,66 @@ export function threatOdds(g: Game, nat: string, region: number): { odds: number
 interface Target { p: Prize; hard: boolean; again: boolean; odds: number }
 
 /**
+ * (The campaign playtest of 24 December 2026, second look, find 10: seven British corps in France, and a cabinet that
+ * asked for Mersa Matruh; its richest three towns in reach were Tobruk, Derna and Le Mans, with one worn corps before
+ * Derna and seven before Le Mans.) How well each of these enemy towns lies to where his army fights: 0 on his main front,
+ * where the army in reach of the town is at least half of the largest there; 1 elsewhere on that front; 2 on any other.
+ * A front is ground his side holds that hangs together by land, and its army is his corps within reach of these towns
+ * (`take.reach` provinces, by that ground): the corps his own staff would bring up. The main front is the one where he has
+ * fought or taken ground within the last `hold.fresh` months, if at least half as much of his army stands there as on any
+ * other; then the one with the most of it (in May 1941 as many British corps sat idle before Mersa Matruh as stood in
+ * France, newly landed). Read for the choice of the town alone, from where his own corps stand and what they did.
+ */
+function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2> {
+  const open = (x: Region): boolean => allied(g, nat, x.ctrl) || fieldOf(nat, x).length > 0;
+  const front = new Map<number, number>();
+  const flood = (from: number): void => {
+    const ring = [from];
+    front.set(from, from);
+    for (let i = 0; i < ring.length; i++) for (const j of g.regions[ring[i]].nb) if (!front.has(j) && open(g.regions[j])) { front.set(j, from); ring.push(j); }
+  };
+  const near = towns.map((r) => {
+    // His corps in the town's own country and up to `reach` provinces off, and the front with the most of them.
+    const seen = new Set<number>([r.id]), found = [...fieldOf(nat, r)];
+    let ring = r.nb.filter((j) => open(g.regions[j]));
+    const on = new Map<number, number>();
+    for (const j of ring) { seen.add(j); if (!front.has(j)) flood(j); }
+    for (let d = 1; d <= GOV.directives.take.reach && ring.length; d++) {
+      const next: number[] = [];
+      for (const i of ring) {
+        const here = fieldOf(nat, g.regions[i]), f = front.get(i)!;
+        found.push(...here);
+        on.set(f, (on.get(f) ?? 0) + weight(here));
+        for (const j of g.regions[i].nb) if (!seen.has(j) && open(g.regions[j])) { seen.add(j); if (!front.has(j)) front.set(j, f); next.push(j); }
+      }
+      ring = next;
+    }
+    const at = [...on.keys()].sort((a, b) => on.get(b)! - on.get(a)! || a - b)[0] ?? -1;
+    return { id: r.id, at, corps: found, body: weight(found) };
+  });
+  const armies = new Map<number, Set<Corps>>();
+  for (const x of near) { const a = armies.get(x.at) ?? new Set<Corps>(); for (const c of x.corps) a.add(c); armies.set(x.at, a); }
+  // Of the fronts with at least half as much of his army as the largest, the one that is on the move: where he has fought
+  // of late, or taken ground from an enemy (a landing nobody met is written down as no battle). Then the largest.
+  const mass = new Map([...armies].map(([at, a]) => [at, weight([...a])] as const)), top = Math.max(0, ...mass.values());
+  const late = GOV.directives.hold.fresh, fought = new Set<number>();
+  for (const [i, f] of front) { const r = g.regions[i]; if (r.ctrl === nat && g.turn - r.since <= late && r.prev && atWar(g, nat, r.prev)) fought.add(f); }
+  for (const rep of g.reports) {
+    if (g.turn - rep.turn > late || (rep.attNat !== nat && rep.defNat !== nat)) continue;
+    for (const j of [rep.region, ...(g.regions[rep.region]?.nb ?? [])]) if (front.has(j)) fought.add(front.get(j)!);
+  }
+  const call = (at: number): number => (mass.get(at)! < top / 2 ? 2 : fought.has(at) ? 0 : 1);
+  const main = [...armies.keys()].sort((a, b) => call(a) - call(b) || mass.get(b)! - mass.get(a)! || a - b)[0];
+  const most = Math.max(0, ...near.filter((x) => x.at === main).map((x) => x.body));
+  return new Map(near.map((x) => [x.id, x.at !== main ? 2 : x.body >= most / 2 - 1e-9 ? 0 : 1]));
+}
+
+/**
  * The towns the cabinet could ask for, the best first: enemy towns in reach against which the attack card, with
  * the player's corps in reach brought up, reads fair odds. A town his side already stands round is about to fall,
  * and is not asked for. With no fair one it names a hard one, and only with nothing else one it has asked for and
- * not been given.
+ * not been given. Of each of these the front where his army fights comes first, a hard town there before a
+ * fair one on another front (armyRanks).
  */
 function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
@@ -565,8 +621,13 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     const asked = st.asked?.[r.id];
     all.push({ p, hard: odds < T.odds, again: asked !== undefined && g.turn - asked < T.again, odds });
   }
-  const tiers = [all.filter((x) => !x.hard && !x.again), all.filter((x) => x.hard && !x.again), all.filter((x) => !x.hard && x.again), all.filter((x) => x.hard && x.again)];
-  return tiers.find((t) => t.length) ?? [];
+  if (!all.length) return all;
+  const ranks = armyRanks(g, nat, all.map((x) => g.regions[x.p.region])), rank = (x: Target): number => ranks.get(x.p.region) ?? 2;
+  for (const again of [false, true]) for (const [hard, at] of [[false, 0], [false, 1], [true, 0], [true, 1], [false, 2], [true, 2]] as const) {
+    const tier = all.filter((x) => x.again === again && x.hard === hard && rank(x) === at);
+    if (tier.length) return tier;
+  }
+  return [];
 }
 
 /** Who is pressing a country: whoever holds most of its home ground, or failing that stands round its capital. */
@@ -1195,20 +1256,26 @@ function lostWords(g: Game, b: LostBattle): string {
   return b.att ? `was thrown back from ${place} in ${date(b.t)}, attacking at ${oddsNum(b.odds)} to 1` : `lost the defence of ${place} in ${date(b.t)} to an attack at ${oddsNum(b.odds)} to 1`;
 }
 
-/** The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the field it has not been proved wrong about. */
+/**
+ * The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the
+ * field it has not been proved wrong about. (The Pacific playtest of 24 December 2026, find J48: in August 1942 it asked
+ * for a man thrown back from Wenchow in September 1939, three years before, his only battle.) Only defeats of the last
+ * `head.recent` months count, for the choice and in the words; with none that recent it asks for nobody this month.
+ */
 function toBlame(g: Game, nat: string, st: GovState): { gen: General; why: string; lost: LostBattle[] } | null {
   const blamed = st.blame !== undefined && g.turn - st.blame <= 1;
   const need = blamed ? 1 : GOV.head.streak;
+  const recent = (gen: General): LostBattle[] => heldAgainst(gen).filter((b) => g.turn - b.t < GOV.head.recent);
   let best: General | null = null, most = 0;
   for (const gen of g.generals) {
     if (gen.nat !== nat || gen.status !== 'active' || gen.corps < 0) continue;
     if (gen.traits.includes('vindicated') || st.stood?.general === gen.id) continue;
-    const k = heldAgainst(gen).length;
+    const k = recent(gen).length;
     if (k < need) continue;
     if (!best || k > most || (k === most && (gen.rec.costly > best.rec.costly || (gen.rec.costly === best.rec.costly && gen.id < best.id)))) { best = gen; most = k; }
   }
   if (!best) return null;
-  const lost = heldAgainst(best).slice(-3), told = lost.map((b) => lostWords(g, b));
+  const lost = recent(best).slice(-3), told = lost.map((b) => lostWords(g, b));
   const said = told.length > 1 ? `${told.slice(0, -1).join(', ')} and ${told[told.length - 1]}` : told[0];
   return { gen: best, lost, why: `He ${said}. The cabinet holds that ${lost.length === 1 ? 'it was a battle' : 'these were battles'} he could have won${blamed ? ', and its directive was not carried out' : ''}.` };
 }
@@ -1304,6 +1371,7 @@ export function govMonth(g: Game, nat: string): void {
   if (!st || !n.alive) return;
   const T = GOV.trust, form = GOV.forms[formOf(nat)];
   const cap = (x: number): number => clamp(x, -T.cap, T.cap);
+  unpraise(g, nat, st);
   // The month's news.
   const held = heldBy(g, nat), home = homeHeld(g, nat), caps = capitalsHeld(g, nat);
   let wins = 0, defeats = 0;
@@ -1374,6 +1442,24 @@ export function govMonth(g: Game, nat: string): void {
   headMonth(g, n, st);
   noteReach(g, nat, st);
   if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+}
+
+/**
+ * (The campaign playtest of 24 December 2026, second look, find 10: "Directive carried out: Take Sidi Barrani", in the
+ * month the town was lost again.) A directive is judged as his month closes, before the enemy moves. Where the town was
+ * lost again in what followed, the news of the month says so in place of the praise. What the cabinet voted stands: he
+ * did what it asked.
+ */
+function unpraise(g: Game, nat: string, st: GovState): void {
+  const praise = 'Directive carried out: ';
+  for (const h of g.headlines) {
+    if (h.nat !== nat || h.turn !== g.turn - 1 || h.region === undefined || !h.text.startsWith(praise)) continue;
+    const r = g.regions[h.region], what = /^(Take|Liberate|Hold) /.exec(h.text.slice(praise.length))?.[1];
+    if (!r || !what || allied(g, nat, r.ctrl)) continue;
+    const votes = / it votes (.*)\.$/.exec(h.text)?.[1];
+    h.text = `${townName(r)} was ${what === 'Hold' ? 'held' : 'taken'}, as the war cabinet asked, and lost ${what === 'Hold' ? '' : 'again '}the same month.${votes ? ` The cabinet keeps its word and votes ${votes}, but it has nothing to praise.` : ''}`;
+    for (const l of st.log) if (l.turn === h.turn && l.text.startsWith(praise)) l.text = `${l.text} The town was lost ${what === 'Hold' ? '' : 'again '}the same month.`;
+  }
 }
 
 /** The cabinet, or an ally, sets the player his next directive; or waits, where nothing fits. */

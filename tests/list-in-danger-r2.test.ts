@@ -1,0 +1,159 @@
+// The chief of staff's list follows the war (campaign-bridge.ts todoFold, seatsRow, menRow, buildings.ts civicReach),
+// after the Pacific playtest of 24 December 2026. J61: with Manchuria gone and supplies three months from empty the list
+// led with "THE ROAD TO JEHOL IS OPEN". J57: 59,000 in the treasury and no men, and "NOTHING IS ON ORDER". J40: the BUILD
+// board lit while men were "Short". A2: "231 TOWNS CAN BUILD" with money for one. A26: four ministries empty, unsaid.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { civicOffers, civicReach, civicReady } from '../src/campaign/buildings';
+import { addCorps, capture, computeSupply, handsUpIn, removeCorps } from '../src/campaign/game';
+import { appoint, government } from '../src/campaign/government';
+import { manpower, menLeft } from '../src/campaign/manpower';
+import { loadGame, saveGame } from '../src/campaign/save';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => unknown;
+interface Todo { k: string; t: string; tip: string; tone?: number }
+interface View { todo: Todo[]; alarms: unknown[] }
+interface Raise { key: string; group: string; label: string; note: string; ok: boolean; why: string }
+interface Board { tiles: { k: string; sub: string }[]; raise: Raise[]; counts: { ready: number } }
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const read = (name: string): string => readFileSync(new URL(`../unreal/TheaterCommand/${name}`, import.meta.url), 'utf8') as string;
+const game = (): Game => loadGame((TC().save() as { text: string }).text)!;
+const view = (): View => TC().view() as View;
+const names = (): string[] => view().todo.map((r) => r.t);
+const row = (re: RegExp): Todo | undefined => view().todo.find((r) => re.test(r.t));
+const board = (): Board => (TC().page('home') as { home: Board }).home;
+const SHIP: string[] = [];
+for (const m of read('Source/TheaterCommand/Release2Ship.cpp').matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown };
+beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; });
+afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; });
+/** One of the campaign's saved wars, as the 3D game opens it, changed in one thing where a test asks. */
+function open(name: string, change?: (g: Game) => void): void {
+  TC().load(read(`Tools/map_feel/${name}.save.json`));
+  TC().r2Ship(SHIP);
+  if (change) { const g = game(); change(g); TC().load(saveGame(g)); TC().r2Ship(SHIP); }
+}
+/** Leaves so many divisions' worth of men in his reserve (manpower.ts menLeft): the rest are in uniform. */
+function reserve(g: Game, divs: number): void {
+  g.flags[`mp:${g.human}`] = divs;
+  expect(menLeft(g, g.human!)).toBe(divs);
+}
+const OFFER = /^(THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|TOWNS? CAN BUILD|DESIGN TEAMS?|TRADING HOUSE/;
+
+describe('what only offers him something waits while the house burns', () => {
+  it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
+    open('feel3-sov-dec1941');
+    expect(view().alarms).toHaveLength(4);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '5 TOWNS CAN BUILD']);
+    expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
+  }, 120000);
+
+  it('Britain in November 1940: a quiet home and no red row leave the order as it was; a corps that starves turns it', () => {
+    open('feel3-uk-nov1940');
+    const calm = names();
+    expect(view().alarms).toHaveLength(0);
+    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 DESIGN TEAMS ARE IDLE', '4 TOWNS DAMAGED', '15 TOWNS CAN BUILD']);
+    // A British corps in the middle of Germany that lays down its arms this month: the list has a red row.
+    open('feel3-uk-nov1940', (g) => {
+      const r = g.regions.find((x) => x.ctrl === 'GER' && x.owner === 'GER' && !x.cap && !x.port && !x.seas.length && x.nb.length > 1 && x.nb.every((j) => g.regions[j].ctrl === 'GER'))!;
+      for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u);
+      capture(g, r, 'UK');
+      const c = addCorps(g, 'UK', '91st Test Corps', 'inf', 1, r.name, {});
+      c.org = 0.2; c.ap = 0;
+      computeSupply(g);
+      expect(handsUpIn(g, c)).toBe(1);
+    });
+    const list = view().todo, first = list.findIndex((r) => OFFER.test(r.t));
+    expect(list[0]).toMatchObject({ t: 'A CORPS HAS NO SUPPLIES', tone: 2 });
+    expect(list.some((r) => r.t === '4 TOWNS DAMAGED')).toBe(true);
+    expect(first).toBeGreaterThan(list.findIndex((r) => r.t === '4 TOWNS DAMAGED'));
+    expect(list.slice(first).every((r) => (OFFER.test(r.t) || / CHORES WAIT$/.test(r.t)) && r.tone === undefined), names().join(' | ')).toBe(true);
+  }, 120000);
+});
+
+describe('the towns he can pay for', () => {
+  it('counts the cheapest building of each town until the money is spent, and the hover gives the rest', () => {
+    open('feel3-sov-dec1941');
+    const g = game(), reach = civicReach(g, 'SOV');
+    const least = g.regions.filter((r) => r.ctrl === 'SOV').map((r) => civicOffers(g, 'SOV', r.id).filter((o) => o.why === null).map((o) => o.cost)).filter((l) => l.length).map((l) => Math.min(...l)).sort((a, b) => a - b);
+    let left = g.nations.SOV.pp, pays = 0;
+    while (pays < least.length && least[pays] <= left) left -= least[pays++];
+    expect(reach).toEqual({ ready: 54, pays: 5 });
+    expect([least.length, pays, civicReady(g, 'SOV')]).toEqual([54, 5, 54]);
+    const said = row(/CAN BUILD/)!;
+    expect(said.t).toBe('5 TOWNS CAN BUILD');
+    expect(said.tip).toMatch(/^The treasury holds [\d,]+: enough this month for the cheapest building in 5 of the 54 towns whose builders are free\. Open BUILD to choose them\.$/);
+    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^5 of 54 can build {2}\u00B7 {2}\d+ building/);
+  }, 120000);
+
+  it('with money for all of them the row is the old one, and with none it is gone', () => {
+    open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 60000; });
+    expect(row(/CAN BUILD/)).toMatchObject({ t: '54 TOWNS CAN BUILD' });
+    expect(row(/CAN BUILD/)!.tip).toMatch(/^54 of your towns have the builders free and something the treasury can pay for: /);
+    open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 0; });
+    expect(row(/CAN BUILD/)).toBeUndefined();
+    expect(row(/ON ORDER/)).toBeUndefined();
+  }, 120000);
+});
+
+describe('a full treasury and no men', () => {
+  const broke = (g: Game): void => { g.nations.SOV.queue = []; g.nations.SOV.pp = 60000; reserve(g, 0.2); };
+  it('one plain row says that money buys no men and what brings them back, and asks for no orders', () => {
+    open('feel3-sov-dec1941', broke);
+    expect(manpower(game(), 'SOV')!.word).toBe('Spent');
+    const list = view().todo, said = list.find((r) => /NO MEN LEFT/.test(r.t)) ?? list.find((r) => / CHORES WAIT$/.test(r.t));
+    expect(list.some((r) => /NOTHING IS ON ORDER/.test(r.t) || /nothing is on order/.test(r.tip))).toBe(false);
+    expect(said, names().join(' | ')).toBeDefined();
+    expect(said!.tone).toBeUndefined();
+    if (said!.t === 'NO MEN LEFT FOR A NEW CORPS') {
+      expect(said!.k).toBe('page:men');
+      expect(said!.tip).toMatch(/^The treasury holds 60,000, but money buys no men and the reserve is spent\. .+ Aircraft, ships, works and town buildings take none\. A press opens THE RESERVE OF MEN\.$/);
+    } else expect(said!.tip).toContain('the reserve has no men left for a new corps (THE RESERVE OF MEN)');
+  }, 120000);
+
+  it('with the men back, "nothing is on order" stands as it did', () => {
+    open('feel3-sov-dec1941', (g) => { broke(g); reserve(g, 40); });
+    const all = view().todo.map((r) => `${r.t} ${r.tip}`).join(' ');
+    expect(all).toMatch(/NOTHING IS ON ORDER|nothing is on order/);
+    expect(all).not.toMatch(/NO MEN LEFT|no men left/);
+  }, 120000);
+
+  it('the BUILD board says what a corps takes of the men left while they are short, and why one cannot be raised', () => {
+    open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 60000; reserve(g, 5); });
+    const g = game(), men = manpower(g, 'SOV')!;
+    expect(['Short', 'Spent']).toContain(men.word);
+    const left = (Math.round(men.men / 1000) * 1000).toLocaleString('en-US');
+    const corps = board().raise.filter((r) => r.key.startsWith('corps:')), can = corps.filter((r) => r.ok), not = corps.filter((r) => !r.ok);
+    expect(can.length).toBeGreaterThan(0);
+    for (const r of can) expect(r.note).toMatch(new RegExp(`^Takes [\\d,]+ of the ${left} men left\\. `));
+    for (const r of not) expect(r.why, r.label).not.toBe('');
+    open('feel3-sov-dec1941', broke);
+    for (const r of board().raise.filter((x) => x.key.startsWith('corps:'))) { expect(r.ok).toBe(false); expect(r.why, r.label).not.toBe(''); }
+    expect(board().raise.some((r) => r.key.startsWith('corps:') && /^The reserve /.test(r.why))).toBe(true);
+    // Men in plenty: the card is as it was.
+    open('feel3-sov-may1940');
+    expect(manpower(game(), 'SOV')!.word).toBe('Ample');
+    expect(board().raise.some((r) => /men left\./.test(r.note))).toBe(false);
+  }, 120000);
+});
+
+describe('the ministries that stand empty', () => {
+  it('one row counts them, opens the cabinet, and goes as they are filled or the political capital is spent', () => {
+    open('feel2-ger-may1941');
+    const said = row(/MINISTR/)!;
+    expect(said).toMatchObject({ k: 'page:cabinet', t: '4 MINISTRIES STAND EMPTY' });
+    expect(said.tone).toBeUndefined();
+    expect(said.tip).toMatch(/^Chief of the General Staff, .+: these offices have only a caretaker, who changes nothing\. A minister costs \d+ political capital and you hold \d+, enough for .+\. Open THE CABINET and choose under MINISTERS\.$/);
+    open('feel2-ger-may1941', (g) => { g.nations.GER.pc = 0; });
+    expect(row(/MINISTR/)).toBeUndefined();
+    open('feel2-ger-may1941', (g) => {
+      g.nations.GER.pc = 60;
+      const seats = government(g)!.seats;
+      for (const s of seats.slice(1)) expect(appoint(g, 'GER', s.id, s.options.find((o) => o.id !== 'caretaker' && o.why === null)!.id)).toBeTruthy();
+    });
+    expect(row(/MINISTR/)).toMatchObject({ t: 'A MINISTRY STANDS EMPTY' });
+  }, 120000);
+});
