@@ -1,12 +1,15 @@
 // THE STAFF'S BUILDING PLAN (release 2; the campaign playtest of 24 December 2026, find 9: "27,548 in hand in May 1941;
 // 71 to 87 towns 'can build', one press each"). One press spends a quarter, a half or all he can spare on his home towns
-// by the chooser every computer country builds by. It gives no order he could not give by hand, at the same price and time.
+// best return first (find 5 of the same playtest: before, by the chooser every computer country builds by). It gives no
+// order he could not give by hand, at the same price and time.
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { civicAI, civicOffers, civicPlan } from '../src/campaign/buildings';
+import { civicAI, civicPlan } from '../src/campaign/buildings';
+import { ledger } from '../src/campaign/economy';
 import { CLOSING, LESSONS } from '../src/campaign/lessons';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { planKeeps, townsWorth, worthPlan } from '../src/campaign/townworth';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -35,6 +38,9 @@ const rich = (money: number): string => {
   return text();
 };
 
+/** The player's plan as the game works it out: what is worth its price, best return first, down to what it keeps in hand. */
+const planned = (g: Game) => worthPlan(g, 'GER', townsWorth(g, 'GER', { farms: 0, men: false }).all, planKeeps(g, 'GER'), ledger(g, 'GER').net).list;
+
 afterEach(() => { delete flags.TC_HOME_FRONT; });
 
 describe("the staff's building plan", () => {
@@ -44,11 +50,13 @@ describe("the staff's building plan", () => {
     expect(all.map((c) => c.act)).toEqual(['home:plan:25', 'home:plan:50', 'home:plan:100']);
     expect(all[0].cost).toBeLessThanOrEqual(3000);
     expect(all[1].cost).toBeLessThanOrEqual(6000);
-    expect(all[2].cost).toBeLessThanOrEqual(9000); // (3,000 is what every country's builders keep in hand)
+    // (Find 5 of the campaign playtest of 24 December 2026: it keeps two months of upkeep and orders, no longer a flat 3,000.)
+    const keeps = Math.round(planKeeps(loadGame(was)!, 'GER') * 100);
+    expect([keeps > 0, keeps <= 3000, all[2].cost <= 12000 - keeps]).toEqual([true, true, true]);
     for (const c of all) { expect(c.ok).toBe(true); expect(c.label).toMatch(/^\d+ buildings$/); expect(c.effect).toMatch(/, in \d+ towns: .+ at .+, .+ at .+\./); }
-    expect(all[0].effect).toMatch(/^Up to a quarter of the treasury, in \d+ towns: .+ The rule is the one every country builds by: the kind of building you have least of for its weight, in the richest home town with room for it\./);
+    expect(all[0].effect).toMatch(/^Up to a quarter of the treasury, in \d+ towns: .+ The best return comes first, in every town you hold, and only what earns its price back within three years or gives you what you are short of\.$/);
     expect(all[1].effect).toMatch(/^Up to half the treasury/);
-    expect(all[2].effect).toMatch(/^All you can spare, with at least 3,000 kept in hand/);
+    expect(all[2].effect).toContain(`All you can spare, with at least ${keeps.toLocaleString('en-US')} kept in hand, about two months of upkeep and orders, in `);
     const s = page().sections.find((x) => x.heading === "THE STAFF'S BUILDING PLAN")!;
     expect(s.rows.map((r) => r.buttons[0].act)).toEqual(all.map((c) => c.act));
     expect(text()).toBe(was);
@@ -59,7 +67,7 @@ describe("the staff's building plan", () => {
     for (const at of [0, 1, 2]) {
       const was = rich(12000);
       const card = cards()[at], before = board();
-      const named = civicPlan(loadGame(was)!, 'GER', 30).slice(0, Number(card.label.split(' ')[0]));
+      const named = planned(loadGame(was)!).slice(0, Number(card.label.split(' ')[0]));
       const done = act(card.act), after = board();
       expect(done.ok).toBe(true);
       const count = Number(card.label.split(' ')[0]);
@@ -73,16 +81,14 @@ describe("the staff's building plan", () => {
       const can = (TC().view() as { todo: { k: string; t: string }[] }).todo.find((t) => t.k === 'page:home');
       // (the row counts the towns the treasury can still pay for: find A2 of the playtest of 24 December 2026)
       const g = loadGame(text())!;
-      const prices = g.regions.filter((r) => r.ctrl === 'GER').map((r) => civicOffers(g, 'GER', r.id).filter((o) => o.why === null).map((o) => o.cost)).filter((l) => l.length).map((l) => Math.min(...l)).sort((a, b) => a - b);
-      let left = g.nations.GER.pp, pays = 0;
-      for (const c of prices) { if (c > left) break; left -= c; pays++; }
-      if (after.money >= 1000) expect([can!.t, prices.length]).toEqual([`${pays} TOWNS CAN BUILD`, after.counts.ready]);
+      const { pays, best, small } = townsWorth(g, 'GER', { farms: 0, men: false });
+      if (after.money >= 1000) expect([can!.t, best.length + small]).toEqual([pays === 1 ? 'A TOWN IS WORTH BUILDING IN' : `${pays} TOWNS ARE WORTH BUILDING IN`, after.counts.ready]);
     }
   });
 
   it('gives the same orders as his own presses would, at the same price, and each can be taken back', () => {
     const was = rich(12000);
-    const list = civicPlan(loadGame(was)!, 'GER', 30);
+    const list = planned(loadGame(was)!);
     act('home:plan:100');
     const plan = text();
     TC().load(was);
@@ -92,7 +98,7 @@ describe("the staff's building plan", () => {
     expect(board().money).toBe(12000);
   });
 
-  it("is the computer's own choice: civicAI with the money for them orders the same buildings in the same towns", () => {
+  it("leaves the chooser of every computer country alone: civicAI orders what civicPlan names, as before, and not the player's plan", () => {
     const was = rich(12000);
     const list = civicPlan(loadGame(was)!, 'GER', 30);
     const g = loadGame(was)!;
@@ -102,6 +108,7 @@ describe("the staff's building plan", () => {
     const ai = built(g);
     expect(ai.length).toBeGreaterThan(1);
     expect(ai.map((b) => [b.region, b.item])).toEqual(list.slice(0, ai.length).map((o) => [o.region, o.line]));
+    expect(ai.map((b) => [b.region, b.item])).not.toEqual(planned(loadGame(was)!).slice(0, ai.length).map((o) => [o.region, o.line]));
   });
 
   it('is not offered where it would save no more than a press or two', () => {

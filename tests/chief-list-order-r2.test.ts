@@ -67,7 +67,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(bare(before)[0]).toBe('NEXT AIM: TAKE KATOWICE');
     // (The Pacific playtest of the same day, find J61: with a red row on the list, what only offers him something, here
     // the idle design teams and the towns that can build, stands after every other job.)
-    const offers = (t: string): boolean => /DESIGN TEAMS|TOWNS CAN BUILD/.test(t), jobs = bare(before).slice(1);
+    const offers = (t: string): boolean => /DESIGN TEAMS|WORTH BUILDING IN$/.test(t), jobs = bare(before).slice(1);
     expect(jobs.filter(offers)).toHaveLength(2);
     expect(bare(after.slice(1))).toEqual([...jobs.filter((t) => !offers(t)), ...jobs.filter(offers)]);
     expect(after.some((r) => /CHORES|NEXT AIM/.test(r.t))).toBe(false);
@@ -84,12 +84,13 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     expect(rows[0]).toMatchObject({ t: 'A CORPS CUT OFF IN KENT', tone: 2 }); // (as above: find A37)
     const heap = rows.at(-1)!;
     // (Find A26: the empty offices of the cabinet are a third chore, once chores share a row; J61: a red row stands, so
-    // the towns, an offer, are named last; A2: the towns counted are those the treasury pays for.)
+    // the towns, an offer, are named last; A2: the towns counted are those the treasury pays for; find 5
+    // of the campaign playtest of the same day: and those worth building in.)
     expect(heap.t, names(rows)).toBe('3 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
     // A press opens what the first of them would open.
     expect(heap.k).toBe('page:repairs');
-    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns can build \(BUILD\)\. A press opens the first\.$/);
+    expect(heap.tip).toMatch(/^None of these is due, so they share one row while the list is long: Berlin is damaged \(DAMAGED TOWNS\); \d+ ministries stand empty \(THE CABINET\); \d+ towns are worth building in \(BUILD\)\. A press opens the first\.$/);
     // The things left idle keep their own rows while there is room.
     expect(rows.some((r) => / AWAITS? A COMMAND$/.test(r.t))).toBe(true);
     expect(rows.some((r) => r.t === 'NOTHING IS ON ORDER')).toBe(true);

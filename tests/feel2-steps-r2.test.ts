@@ -60,34 +60,38 @@ describe('the second round\'s picture steps say what the rules give', () => {
     says(p.title);
     expect(p.headline).toBe('188 to spend: the first order is 2 months off');
     says(`"${p.headline}"`);
-    const first = 'Nothing here can be paid for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first corps, an infantry corps of 1 division, for 1,600, in 8.';
+    const first = 'Nothing here can be paid for yet. At 189 a month, the first thing in reach is cooperative farms at Rovaniemi, for 480, in 2 months; the first corps, an infantry corps of 1 division, for 1,600, in 8. The building pays back in 32 months.';
     expect(p.home.staff.line.startsWith(first)).toBe(true);
     says(first);
     expect([p.home.towns[0].town, p.home.towns[0].size]).toEqual(['Rovaniemi', 'village, first in reach']);
     expect(p.home.towns[0].region).toBeGreaterThanOrEqual(0);
   }, 60000);
 
+  // (re-pinned with find 5 of the campaign playtest of 24 December 2026: the plan orders the best return first, and the
+  // list counts the towns worth building in)
   it('Germany, May 1941: the plan in three sizes, and what one press does', () => {
     TC().load(read('../unreal/TheaterCommand/Tools/map_feel/feel2-ger-may1941.save.json'));
     TC().r2Ship(SHIP);
     expect(TC().view().date).toBe('May 1941');
     const p = TC().page('home');
-    expect(p.headline).toBe('27,548 to spend, and 82 towns can take a building');
+    expect(p.headline).toBe('27,548 to spend, and 22 towns are worth building in');
     says(`"${p.headline}"`);
     const row = p.home.towns[0];
     expect([row.region, row.town, row.size]).toEqual([-1, "The staff's plan", 'one press, many towns']);
-    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['10 buildings', 6540, 3], ['20 buildings', 13140, 3], ['34 buildings', 21870, 3]]);
-    expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 10 towns: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. The rule is the one every country builds by: ')).toBe(true);
-    says('Up to a quarter of the treasury, in 10 towns: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. The rule is the one every country builds by:');
-    expect(row.more[0].effect.startsWith('Up to half the treasury, in 20 towns: ')).toBe(true);
-    expect(row.more[1].effect.startsWith('All you can spare, with at least 3,000 kept in hand, in 34 towns: ')).toBe(true);
-    expect(p.home.towns[1].town).toBe('Berlin');
+    expect([row.best, ...row.more].map((b: { label: string; cost: number; months: number }) => [b.label, b.cost, b.months])).toEqual([['8 buildings', 6280, 3], ['17 buildings', 13390, 4], ['22 buildings', 16780, 4]]);
+    expect(row.best.effect.startsWith('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back ')).toBe(true);
+    says('Up to a quarter of the treasury, in 8 towns: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. The best return comes first, in every town you hold, and only what earns its price back');
+    expect(row.more[0].effect.startsWith('Up to half the treasury, in 17 towns: ')).toBe(true);
+    expect(row.more[1].effect.startsWith('All you can spare, with at least 3,000 kept in hand, about two months of upkeep and orders, in 22 towns: ')).toBe(true);
+    expect(p.home.towns[1].town).toBe('Hanover');
+    expect(p.home.towns[1].best.effect.startsWith('Pays back in 20 months')).toBe(true);
+    expect(p.home.towns.filter((t: { state: string; best: unknown }) => t.state === 'ready').pop()).toMatchObject({ town: '60 more towns', best: null });
     expect(p.home.counts.going).toBe(2);
     const did = TC().act(row.best.act);
-    expect(did.note).toBe('10 buildings ordered in 10 towns for 6,540: aid post at Berlin, cooperative farms at Stuttgart, cooperative farms at Bremen and 7 more. 21,008 is left in the treasury. Any of them can be taken back this month.');
+    expect(did.note).toBe('8 buildings ordered in 8 towns for 6,280: market hall at Hanover, market hall at Magdeburg, merchant quarter at Munich and 5 more. 21,268 is left in the treasury. Any of them can be taken back this month.');
     says(did.note);
     const after = TC().page('home').home;
-    expect([after.towns[0].region, after.towns[0].best.label, after.towns[0].best.cost, after.counts.going]).toEqual([-1, '7 buildings', 4800, 12]);
+    expect([after.towns[0].region, after.towns[0].best.label, after.towns[0].best.cost, after.counts.going]).toEqual([-1, '6 buildings', 4680, 10]);
   }, 60000);
 
   it('Germany, September 1939: the look at Oslo from Konigsberg', () => {

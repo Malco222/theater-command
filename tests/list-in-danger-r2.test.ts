@@ -11,6 +11,7 @@ import { appoint, government } from '../src/campaign/government';
 import { manpower, menLeft } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
+import { townsWorth } from '../src/campaign/townworth';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -41,13 +42,13 @@ function reserve(g: Game, divs: number): void {
   g.flags[`mp:${g.human}`] = divs;
   expect(menLeft(g, g.human!)).toBe(divs);
 }
-const OFFER = /^(THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|TOWNS? CAN BUILD|DESIGN TEAMS?|TRADING HOUSE/;
+const OFFER = /^(THE ROAD TO|ONLY A TOWN GUARD|NO ARMY BARS|ENEMY GROUND|NEXT AIM)|WORTH BUILDING IN$|DESIGN TEAMS?|TRADING HOUSE/;
 
 describe('what only offers him something waits while the house burns', () => {
   it('the Soviet Union in December 1941, with four alarms: the generals, the siege and the damaged towns first', () => {
     open('feel3-sov-dec1941');
     expect(view().alarms).toHaveLength(4);
-    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '5 TOWNS CAN BUILD']);
+    expect(names()).toEqual(['2 GENERALS AWAIT A COMMAND', 'YOU BESIEGE VIIPURI', '3 TOWNS DAMAGED', 'THE ROAD TO KUOPIO IS OPEN', '3 TOWNS ARE WORTH BUILDING IN']);
     expect(view().todo.slice(3).every((r) => r.tone === undefined)).toBe(true);
   }, 120000);
 
@@ -55,7 +56,7 @@ describe('what only offers him something waits while the house burns', () => {
     open('feel3-uk-nov1940');
     const calm = names();
     expect(view().alarms).toHaveLength(0);
-    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 DESIGN TEAMS ARE IDLE', '4 TOWNS DAMAGED', '15 TOWNS CAN BUILD']);
+    expect(calm).toEqual(['CAIRO IS THREATENED', 'NEXT AIM: CLEAR NORTH AFRICA', '2 DESIGN TEAMS ARE IDLE', '4 TOWNS DAMAGED', '10 TOWNS ARE WORTH BUILDING IN']);
     // A British corps in the middle of Germany that lays down its arms this month: the list has a red row.
     open('feel3-uk-nov1940', (g) => {
       const r = g.regions.find((x) => x.ctrl === 'GER' && x.owner === 'GER' && !x.cap && !x.port && !x.seas.length && x.nb.length > 1 && x.nb.every((j) => g.regions[j].ctrl === 'GER'))!;
@@ -83,18 +84,21 @@ describe('the towns he can pay for', () => {
     while (pays < least.length && least[pays] <= left) left -= least[pays++];
     expect(reach).toEqual({ ready: 54, pays: 5 });
     expect([least.length, pays, civicReady(g, 'SOV')]).toEqual([54, 5, 54]);
-    const said = row(/CAN BUILD/)!;
-    expect(said.t).toBe('5 TOWNS CAN BUILD');
-    expect(said.tip).toMatch(/^The treasury holds [\d,]+: enough this month for the cheapest building in 5 of the 54 towns whose builders are free\. Open BUILD to choose them\.$/);
-    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^5 of 54 can build {2}\u00B7 {2}\d+ building/);
+    // (Find 5 of the campaign playtest of 24 December 2026: the row counts only the towns with a building worth its price,
+    // and those the treasury pays for: 33 of the 54, and 3 this month. The board's own count of what can be built is as it was.)
+    const said = row(/WORTH BUILDING IN/)!, worth = townsWorth(g, 'SOV', { farms: 0, men: false });
+    expect([worth.best.length, worth.small, worth.pays]).toEqual([33, 21, 3]);
+    expect(said.t).toBe('3 TOWNS ARE WORTH BUILDING IN');
+    expect(said.tip).toBe('The treasury holds 2,473: enough this month for a building worth its price in 3 of the 33 towns that have one. Best first: market hall at Gorky (price back in 16 months), market hall at Stalino (price back in 16 months) and market hall at Kharkov (price back in 17 months). Open BUILD to build in each with one press.');
+    expect(board().tiles.find((t) => t.k === 'towns')!.sub).toMatch(/^33 worth building in {2}\u00B7 {2}\d+ building/);
   }, 120000);
 
   it('with money for all of them the row is the old one, and with none it is gone', () => {
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 60000; });
-    expect(row(/CAN BUILD/)).toMatchObject({ t: '54 TOWNS CAN BUILD' });
-    expect(row(/CAN BUILD/)!.tip).toMatch(/^54 of your towns have the builders free and something the treasury can pay for: /);
+    expect(row(/WORTH BUILDING IN/)).toMatchObject({ t: '33 TOWNS ARE WORTH BUILDING IN' });
+    expect(row(/WORTH BUILDING IN/)!.tip).toMatch(/^The treasury holds 6,000,000: enough this month for a building worth its price in 33 towns\. /);
     open('feel3-sov-dec1941', (g) => { g.nations.SOV.pp = 0; });
-    expect(row(/CAN BUILD/)).toBeUndefined();
+    expect(row(/WORTH BUILDING IN/)).toBeUndefined();
     expect(row(/ON ORDER/)).toBeUndefined();
   }, 120000);
 });

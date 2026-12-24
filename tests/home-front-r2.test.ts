@@ -213,9 +213,11 @@ describe('the home front board', () => {
     const p = page();
     expect(p.ok).toBe(true);
     expect(p.title).toBe('THE HOME FRONT  ·  GERMANY  ·  SEPTEMBER 1939');
-    expect(p.headline).toMatch(/^[\d,]+ to spend, and \d+ towns can take a building$/);
-    expect(p.sections.map((s) => s.heading)).toEqual(['TOWNS THAT CAN TAKE A BUILDING', 'RAISE FORCES', 'ON ORDER', 'WHO GIVES THESE ORDERS']);
-    const first = p.sections[0].rows[0], t = p.home.towns.find((x) => x.state === 'ready' || x.state === 'short')!;
+    expect(p.headline).toMatch(/^[\d,]+ to spend, and \d+ towns are worth building in$/);
+    expect(p.sections.map((s) => s.heading)).toEqual(["THE STAFF'S BUILDING PLAN", 'TOWNS WORTH BUILDING IN', 'SMALL GAINS', 'RAISE FORCES', 'ON ORDER', 'WHO GIVES THESE ORDERS']);
+    // (find 5 of the campaign playtest of 24 December 2026: the plan keeps back two months of upkeep and orders, so the
+    // opening treasury has one now; and the towns worth building in stand under a heading of their own)
+    const first = p.sections[1].rows[0], t = p.home.towns.find((x) => x.region >= 0 && (x.state === 'ready' || x.state === 'short'))!;
     expect(first.buttons.map((b) => b.label)).toEqual(['BUILD', 'TOWN PLAN', 'SHOW ON THE MAP']);
     expect(first.buttons[0].act).toBe(t.best!.act);
     // The room offers to hand over either half of the building desk (release 2, the desk split): recruitment, and towns and trade.
@@ -240,7 +242,8 @@ describe('the home front board', () => {
     const can = civicReady(g, 'GER');
     // (36 towns have free builders, and the opening treasury pays for 7: find A2 of the playtest of 24 December 2026)
     expect([can, civicReach(g, 'GER')]).toEqual([36, { ready: 36, pays: 7 }]);
-    expect(chip.t).toBe('7 TOWNS CAN BUILD');
+    // (and find 5 of the campaign playtest of the same day: 25 of them have a building worth its price, and it pays for 4)
+    expect(chip.t).toBe('4 TOWNS ARE WORTH BUILDING IN');
     expect(can).toBe(board().towns.filter((t) => t.state === 'ready').length);
     const handed = act('desk:towns:staff');
     expect(handed.ok).toBe(true);
