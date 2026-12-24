@@ -147,6 +147,88 @@ describe('the outcome weighs (find 2a)', () => {
   });
 });
 
+describe('one lead for a whole front (find 2b and 2c)', () => {
+  it('six provinces lost to one enemy: the front gives way, and the lifted siege is a row under it', () => {
+    const g = game();
+    const lost = home(g).slice(0, 6), town = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r) && !r.cap)!;
+    const mark = monthMark(g, ME);
+    hold('POL', ...lost);
+    land(g, lost[0], { attNat: 'POL', defNat: ME, attLost: 2000, defLost: 9000 });
+    // The bloodiest single fight of the month: their relief breaks his siege of a Polish city.
+    land(g, town, { attNat: 'POL', defNat: ME, relief: true, attLost: 30000, defLost: 60000 } as Partial<BattleReport>);
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'LOST', kind: 'THE FRONT', place: 'The Polish front' });
+    expect(card.lead!.head).toMatch(/^The front gives way from .+ to .+: six provinces lost/);
+    expect(card.lead!.line).toBe('Six provinces lost, five of them without a battle.');
+    expect(card.lead!.facts.map((f) => `${f.n} ${f.label}`)).toEqual(['6 provinces lost', '9,000 men lost']);
+    // The single fights stay as rows under it, and no count of provinces says the same again.
+    expect(at(card, town).map((r) => r.tag)).toEqual(['LOST']);
+    expect(at(card, lost[0]).map((r) => r.tag)).toEqual(['LOST']);
+    expect(order(card).filter((r) => r.line === 'No battle was fought.')).toHaveLength(0);
+  });
+
+  it('three provinces lost are not a front: the heaviest row leads as before', () => {
+    const g = game();
+    const lost = home(g).slice(0, 3), town = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r) && !r.cap)!;
+    const mark = monthMark(g, ME);
+    hold('POL', ...lost);
+    land(g, town, { attNat: 'POL', defNat: ME, relief: true, attLost: 30000, defLost: 60000 } as Partial<BattleReport>);
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'LOST', region: town.id });
+    expect(order(card).some((r) => r.kind === 'THE FRONT')).toBe(false);
+    expect(order(card).filter((r) => r.line === 'No battle was fought.').map((r) => r.figures[0].n)).toEqual(['3']);
+  });
+
+  it('five provinces taken: the front moves forward, and the attack thrown back is a row under it', () => {
+    const g = game();
+    const [a, b, c, d, e, f] = fields(g);
+    const mark = monthMark(g, ME);
+    hold(ME, a, b, c, d, e);
+    for (const r of [a, b, c]) land(g, r, { attLost: 3000, defLost: 6000 });
+    // The bloodiest single fight of the month: his attack on a sixth province fails.
+    land(g, f, { taken: false, attLost: 60000, defLost: 9000 });
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'WON', kind: 'THE FRONT' });
+    expect(card.lead!.head).toMatch(/^The front moves forward from .+ to .+: five provinces taken/);
+    expect(card.lead!.line).toBe('Five provinces taken, two of them without a battle.');
+    expect(at(card, f).map((r) => r.tag)).toEqual(['LOST']);
+    expect(at(card, a).map((r) => r.tag)).toEqual(['WON']);
+  });
+
+  it('an attack thrown back never leads a month in which its front took four provinces, though two went back', () => {
+    const g = game();
+    const [a, b, c, d, f] = fields(g), [x, y] = home(g);
+    const mark = monthMark(g, ME);
+    hold(ME, a, b, c, d);
+    hold('POL', x, y);
+    for (const r of [a, b]) land(g, r, { attLost: 3000, defLost: 6000 });
+    land(g, f, { taken: false, attLost: 60000, defLost: 9000 });
+    const card = monthCard(g, mark, ME);
+    // Four taken and two lost is two to the good: no front's row. The failed attack is the heaviest row, and does not lead.
+    expect(order(card).some((r) => r.kind === 'THE FRONT')).toBe(false);
+    expect(card.lead!.region).not.toBe(f.id);
+    expect(at(card, f).map((r) => r.tag)).toEqual(['LOST']);
+    // With three taken it leads, as bad news does.
+    const h = game(), [a2, b2, c2, , f2] = fields(h), mark2 = monthMark(h, ME);
+    hold(ME, a2, b2, c2);
+    for (const r of [a2, b2]) land(h, r, { attLost: 3000, defLost: 6000 });
+    land(h, f2, { taken: false, attLost: 60000, defLost: 9000 });
+    expect(monthCard(h, mark2, ME).lead).toMatchObject({ tag: 'LOST', region: f2.id });
+  });
+
+  it('reads the game and changes nothing in it', () => {
+    const g = game();
+    const [a, b, c, d, e] = fields(g);
+    const mark = monthMark(g, ME);
+    hold(ME, a, b, c, d, e);
+    land(g, a, { taken: false });
+    land(g, a);
+    const was = saveGame(g);
+    monthCard(g, mark, ME);
+    expect(saveGame(g)).toBe(was);
+  });
+});
+
 describe('one row a town, with its end state (find 2e)', () => {
   it('an attack thrown back and then the province taken: taken at the second attempt', () => {
     const g = game();
@@ -240,4 +322,30 @@ describe('September 1939, played through the bridge', () => {
     }
   });
 
+  it('four Polish provinces and more taken in the month: the front moves forward', () => {
+    TC.start({ view: 'grand', human: 'GER', seed: 1, world: true });
+    // The best attack on offer, again and again, as a player would open the war.
+    const tried = new Set<string>();
+    let won = 0;
+    for (let i = 0; i < 14; i++) {
+      const by: Record<number, number[]> = {};
+      for (const c of TC.view().corps) if (c.nat === 'GER' && c.canOrder && c.ap >= 1 && c.kind !== 'fort' && !c.garrison) (by[c.reg] ??= []).push(c.id);
+      let best: { ids: number[]; to: number; chance: number; key: string } | null = null;
+      for (const reg of Object.keys(by)) {
+        for (const q of TC.reach(by[Number(reg)]).regions) {
+          const key = `${q.id}/${reg}`;
+          if (!q.attack || tried.has(key)) continue;
+          const c = TC.previewAttack(by[Number(reg)], q.id, true);
+          if (c && c.chance >= 0.6 && (!best || c.chance > best.chance)) best = { ids: c.ids, to: q.id, chance: c.chance, key };
+        }
+      }
+      if (!best) break;
+      tried.add(best.key);
+      if (TC.attack(best.ids, best.to).report?.taken) won++;
+    }
+    expect(won).toBeGreaterThanOrEqual(4);
+    const card = TC.endMonth().month;
+    expect(card.lead).toMatchObject({ stamp: 'WON' });
+    expect(card.lead!.headline).toMatch(/^The front moves forward from .+ to .+: \w+ provinces taken/);
+  });
 });

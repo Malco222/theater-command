@@ -501,6 +501,10 @@ const GROUND_FIGHTING = 0, GROUND_PROVINCES = 1, GROUND_NEWS = 2;
  *             great ship (45,000 and its ships); a fleet action lost with a battleship gone (165,000) still leads it.
  */
 const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital: 1.5 * CORPS_MEN, harbour: 0.5 * CORPS_MEN, ashore: CORPS_MEN };
+/** From this many provinces gone one way on one front in a month (net of what went back), the front's own story leads the ground. */
+const FRONT_PROVINCES = 4;
+/** The ground's own first part: a whole front's story stands before the single fights it is made of. */
+const GROUND_FRONT = -1;
 /** News that tells how a province changed hands with no battle report: the first of these a province has is its one row (starved out, gates opened, a landing, a drop, a fall told by name, a siege laid). */
 const TOLD_BY_NEWS = [/^Starved out after a siege of .+ surrenders to /, / opens its gates to .+ troops without a fight\.$/, / troops land at .+ from the sea\.$/, / airborne troops take .+ from the air\.$/, / falls to .+ forces\.$/, / troops close round [^:]+: .+ is under siege\b/];
 const NEWS_LANDING = 2, NEWS_SIEGE_LAID = 5;
@@ -530,6 +534,8 @@ interface Ranked {
   fight?: { region: number; code: string; ours: number; theirs: number; foe: string; town: boolean; turn: number };
   /** What the ground's outcome added to the weight (OUTCOME_MEN): a count of provinces that carries it is no light item. */
   moved?: number;
+  /** His attack thrown back, or a siege lifted, and the enemy it was against: never the lead where that front went four provinces the other way. */
+  failed?: string; lifted?: string;
 }
 
 /**
@@ -653,6 +659,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const harbour = way && reg.port && (way < 0 || !!landings.get(i)?.ashore) ? OUTCOME_MEN.harbour : 0;
     return ground + harbour + (shore ? OUTCOME_MEN.ashore : 0);
   };
+  /** The men his fights cost in each province, both sides: a front's story weighs them. `met`: a battle was fought there, not only ground given up. */
+  const menAt = new Map<number, { ours: number; theirs: number; turn: number; week: number; met: boolean }>();
 
   // ---- 3. Ground: the battles his own troops fought --------------------------------------------------------
   let battlesWon = 0, battlesLost = 0, menOurs = 0, menTheirs = 0;
@@ -816,8 +824,11 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // How the fight went for him, for the town's one row (below): what a siege laid and a town's own fight cost together is the town fight's.
     const code = r.yielded ? (att ? 'T' : 'L') : r.siege ? (fellSince ? (att ? 'T' : 'L') : att ? 'S' : 'B') : r.relief || r.sally ? (att ? (r.taken ? 'R' : 'r') : r.taken ? 'E' : 'e') : att ? (r.taken ? 'T' : 'F') : r.taken ? 'L' : 'H';
     const other = att ? r.defNat : r.attNat;
+    const tally = menAt.get(r.region) ?? { ours: 0, theirs: 0, met: false };
+    menAt.set(r.region, { ours: tally.ours + oursLost, theirs: tally.theirs + theirsLost, turn: r.turn, week: r.week, met: tally.met || !r.yielded });
     ranked.push({ row, sub: GROUND_FIGHTING, weight, place: reg?.cap ? 'capital' : size, ...(r.siege ? { laid: { region: r.region, ours: oursLost, theirs: theirsLost, first: row.facts[0] } } : {}),
-      fight: { region: r.region, code, ours: oursAll, theirs: theirsAll, foe: other, town: forTown, turn: r.turn } });
+      fight: { region: r.region, code, ours: oursAll, theirs: theirsAll, foe: other, town: forTown, turn: r.turn },
+      ...(code === 'F' ? { failed: other } : code === 'R' || code === 'E' ? { lifted: other } : {}) });
   }
 
   // ---- One row a town, with its end state (the campaign playtest of 24 December 2026, find 2e) -----------------
@@ -895,18 +906,87 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     else if (f.code === 'F' && side(reg.ctrl)) x.row.line = `${x.row.line} It was taken later in the month, without a battle.`;
   }
 
-  // Provinces that changed hands without a battle of his: one count a front.
+  // Provinces that changed hands without a battle of his: one count a front (below the front's own story, where there is one).
+  // (And every province that changed hands between him and one enemy, fought for or not: that story.)
   const wonFrom: Record<string, number[]> = {}, lostTo: Record<string, number[]> = {};
+  const tookFrom: Record<string, number[]> = {}, goneTo: Record<string, number[]> = {};
   let provWon = 0, provLost = 0;
   g.regions.forEach((r, i) => {
     const was = mark.before[i];
     if (was === undefined || was === r.ctrl) return;
     // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
-    if (r.ctrl === me) { provWon++; if (!fought.has(i) && !newsOf.has(i) && !allied(g, was, me)) (wonFrom[was] ??= []).push(i); }
-    else if (was === me) { provLost++; if (!fought.has(i) && !newsOf.has(i) && !allied(g, r.ctrl, me)) (lostTo[r.ctrl] ??= []).push(i); }
+    if (r.ctrl === me) { provWon++; if (!allied(g, was, me)) { (tookFrom[was] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (wonFrom[was] ??= []).push(i); } }
+    else if (was === me) { provLost++; if (!allied(g, r.ctrl, me)) { (goneTo[r.ctrl] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (lostTo[r.ctrl] ??= []).push(i); } }
   });
+
+  // ---- One lead for a whole front (the campaign playtest of 24 December 2026, find 2b and 2c) ------------------
+  // In August 1943 its Soviet Union stormed Trieste, Polotsk and Konigsberg and took Pskov and Courland, and the lead
+  // was "The attack on Latvia is thrown back"; in July 1941 six provinces were lost with Minsk and Riga, and the lead
+  // was "The siege of Kaunas is raised". Where FRONT_PROVINCES provinces or more went one way against one enemy on one
+  // front in the month, net of what went back, the front's own story is a row before its single fights and leads the
+  // ground. A front is the card's own: one enemy, as "provinces as one count a front" has it; and of that enemy's
+  // provinces those joined by land that his side or that enemy holds, so Normandy and Libya are two fronts against one
+  // enemy and the line from Leningrad to Odessa is one.
+  const fronts: { nat: string; reach: Set<number>; won: number; lost: number }[] = [];
+  /** The provinces a front's own row tells: they are in no count of "provinces occupied" beside it. */
+  const inFront = new Set<number>();
+  for (const nat of [...new Set([...Object.keys(tookFrom), ...Object.keys(goneTo)])]) {
+    const other = g.nations[nat], won = tookFrom[nat] ?? [], gone = goneTo[nat] ?? [], both = [...won, ...gone];
+    if (!other || both.length < FRONT_PROVINCES) continue;
+    const seen = new Set<number>();
+    for (const start of both) {
+      if (seen.has(start)) continue;
+      const reach = new Set<number>([start]), walk = [start];
+      for (let k = 0; k < walk.length; k++) for (const b of g.regions[walk[k]]?.nb ?? []) { const c = g.regions[b]?.ctrl; if (!reach.has(b) && (c === nat || side(c))) { reach.add(b); walk.push(b); } }
+      const group = both.filter((i) => reach.has(i));
+      for (const i of group) seen.add(i);
+      const up = won.filter((i) => reach.has(i)), down = gone.filter((i) => reach.has(i));
+      fronts.push({ nat, reach, won: up.length, lost: down.length });
+      if (Math.abs(up.length - down.length) < FRONT_PROVINCES) continue;
+      const gain = up.length > down.length, ids = gain ? up : down, back = gain ? down : up, R = g.regions;
+      // Its two ends are the two provinces farthest apart, the northern first where it runs north to south, else the western.
+      let a = ids[0], b = ids[1], span = -1;
+      for (const p of ids) for (const q of ids) { const dx = R[p].x - R[q].x, dy = R[p].y - R[q].y; if (p < q && dx * dx + dy * dy > span) { span = dx * dx + dy * dy; a = p; b = q; } }
+      if (Math.abs(R[a].y - R[b].y) >= Math.abs(R[a].x - R[b].x) ? R[a].y > R[b].y : R[a].x > R[b].x) { const swap = a; a = b; b = swap; }
+      // A capital or a city is named for its town, as the news of its fall is; its largest places are those, the ends apart.
+      const big = (i: number): number => (R[i].cap ? 2 : townSize(g, R[i]) === 'city' || townSize(g, R[i]) === 'capital' ? 1 : 0);
+      const nameOf = (i: number): string => theIn(big(i) ? townName(R[i]) : R[i].name);
+      const byRank = (list: number[]): number[] => [...list].sort((p, q) => big(q) - big(p) || R[q].vp - R[p].vp || p - q);
+      const among = byRank(ids.filter((i) => i !== a && i !== b && big(i) > 0)).slice(0, 2).map(nameOf);
+      const some = (list: number[]): string => { const names = byRank(list).map(nameOf); return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : listOf(names); };
+      const n = ids.length, cost = group.reduce((sum, i) => sum + (menAt.get(i)?.ours ?? 0), 0);
+      // (How many of them nobody fought him for: the row says it, since the count that said "No battle was fought" is not beside it.)
+      const walked = ids.filter((i) => !menAt.get(i)?.met).length;
+      for (const i of group) inFront.add(i);
+      const row = blank();
+      row.arm = 'land'; row.sign = 'inf'; row.picture = gain ? 'troops' : 'fieldworks';
+      row.place = `The ${other.adj} front`;
+      row.tag = gain ? 'WON' : 'LOST'; row.tone = gain ? 'good' : 'bad';
+      row.ours = me; row.theirs = nat;
+      row.join = { word: 'against', name: theName(other) };
+      row.kind = 'THE FRONT';
+      row.head = `The front ${gain ? 'moves forward' : 'gives way'} from ${nameOf(a)} to ${nameOf(b)}: ${count(n).toLowerCase()} provinces ${gain ? 'taken' : 'lost'}${among.length ? `, ${listOf(among)} among them` : ''}`;
+      row.line = `${count(n)} provinces ${gain ? 'taken' : 'lost'}${walked === n ? ' without a battle' : walked ? `, ${count(walked).toLowerCase()} of them without a battle` : ''}${back.length ? `; ${count(back.length).toLowerCase()} ${gain ? 'lost' : 'taken'}` : ''}.`;
+      row.follows = `${gain ? 'Taken' : 'Lost'}: ${some(ids)}.${back.length ? ` ${gain ? 'Lost' : 'Taken'} on the same front: ${some(back)}.` : ''}`;
+      row.figures = [{ n: String(n), label: 'provinces' }];
+      row.facts = [{ n: String(n), label: gain ? 'provinces taken' : 'provinces lost' }, ...(back.length ? [{ n: String(back.length), label: gain ? 'lost' : 'taken' }] : []), ...(cost > 0 ? [{ n: num(cost), label: 'men lost' }] : [])];
+      row.region = byRank(ids)[0];
+      // (Its date is its last fight's: "as July opens" where the front moved in the days after the month turned. Where
+      // nobody fought, the month the last of its provinces changed hands, which the game keeps: Region.since.)
+      const latest = ids.map((i) => menAt.get(i)).reduce<{ turn: number; week: number } | undefined>((best, x) => (x && (!best || x.turn > best.turn || (x.turn === best.turn && x.week > best.week)) ? x : best), undefined);
+      if (latest) { row.week = latest.week; Object.assign(row, dated(latest.turn)); }
+      else Object.assign(row, dated(Math.max(...ids.map((i) => R[i].since))));
+      // It weighs what its provinces came to and what the fights for them cost both sides: so it stands against the sea and the air as any row does.
+      const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
+      ranked.push({ row, sub: GROUND_FRONT, weight: moved + group.reduce((sum, i) => sum + (menAt.get(i)?.ours ?? 0) + (menAt.get(i)?.theirs ?? 0), 0), moved });
+    }
+  }
+
   for (const [gain, by] of [[true, wonFrom], [false, lostTo]] as const) {
-    for (const [nat, ids] of Object.entries(by)) {
+    for (const [nat, every] of Object.entries(by)) {
+      // (A province a front's own row tells is not counted again under it.)
+      const ids = every.filter((i) => !inFront.has(i));
+      if (!ids.length) continue;
       const other = g.nations[nat];
       const best = [...ids].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b)[0];
       const row = blank();
@@ -1193,7 +1273,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const moved = own ? outcomeMen(h.region!) : 0;
     const weight = (h.arm === 'land' ? menNamed || (bad ? 0 : NEWS_MEN) : sunkCount ? sunkCount * shipMen(wordClass(sunkWord)) : NEWS_MEN) + moved;
     ranked.push({ row, sub: h.arm === 'land' ? (menNamed || bad || moved ? GROUND_FIGHTING : GROUND_NEWS) : 0, weight, alone: sunkCount > 0, great: /^(battleship|carrier)/.test(sunkWord), ...(ring && bad && menNamed >= CORPS_MEN ? { ring: true } : {}), ...(h.arm === 'land' && PROBE.test(h.text) ? { probe: true } : {}),
-      ...(moved ? { moved } : {}) });
+      ...(moved ? { moved } : {}), ...(raised && raisedAt.has(h.region!) && raisedBy.get(h.region!) ? { lifted: raisedBy.get(h.region!) } : {}) });
   }
 
   // ---- 5. Goals and honours ---------------------------------------------------------------------------------
@@ -1417,11 +1497,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
   // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture
   // from a fleet action or a great ship sunk.
-  // (The campaign playtest of 24 December 2026, find 2: on the ground the heaviest is now the heaviest row of all the
-  // ground, a count of provinces or a landing among them, since each weighs what the month came to; before, the first
-  // battle led however small, and a count or a landing never could.)
+  // (The campaign playtest of 24 December 2026, find 2: on the ground the heaviest is now a whole front's story where
+  // there is one, else the heaviest row of all the ground, a count of provinces or a landing among them, since each
+  // weighs what the month came to; before, the first battle led however small, and a count or a landing never could.
+  // An attack thrown back never leads where that front took FRONT_PROVINCES provinces or more in the month, nor a siege
+  // lifted where it lost as many: the row stays, and the next heaviest leads.)
+  const offLead = (x: Ranked): boolean => {
+    const nat = x.failed ?? x.lifted;
+    return nat !== undefined && x.row.region !== undefined && fronts.some((f) => f.nat === nat && f.reach.has(x.row.region!) && (x.failed !== undefined ? f.won : f.lost) >= FRONT_PROVINCES);
+  };
   const ground = ranked.filter((x) => x.row.cls === 3 && x.row.picture !== null && !x.probe);
-  const topG = ground.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
+  const leads = ground.some((x) => !offLead(x)) ? ground.filter((x) => !offLead(x)) : ground;
+  const topG = leads.find((x) => x.sub === GROUND_FRONT) ?? leads.reduce<Ranked | undefined>((best, x) => (!best || order(x) > order(best) ? x : best), undefined);
   const topS = ranked.find((x) => x.row.cls === 4 && x.row.picture !== null);
   // (A count of provinces was always light. With what the ground came to in its weight it is light as a battle is: under a corps.)
   const light = (x: Ranked): boolean => x.weight < CORPS_MEN;
