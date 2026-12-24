@@ -64,6 +64,7 @@ import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
+import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
@@ -6975,7 +6976,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -6995,6 +6996,8 @@ function noteTodoOpened(s: Game): void {
     next[r.cls] = months;
     if (at !== undefined && months > TODO_STALE) next[`${r.cls}:at`] = at;
   }
+  // (forgotten.ts) A fleet left in harbour under his own orders: counted here where no voyage log tells its months.
+  if (s.human) for (const id of fleetsUncounted(s, s.human)) next[`fleet:${id}`] = (todoStood[`fleet:${id}`] ?? 0) + 1;
   todoStood = next;
 }
 
@@ -7278,6 +7281,13 @@ function todoRows(s: Game): TodoRow[] {
   try {
     ensureSupply(s);
     const shut = new Set(pictureSieges(s).filter((v) => v.by && v.holder === me.id).map((v) => v.region));
+    // (Release 2, forgotten.ts; the Pacific playtest of 24 December 2026, find A37: Wake's three corps ran out of stores
+    // and no row said so. This row counts the corps that will lay down their arms, and a garrison on an island withers
+    // and holds on instead.) Corps that only a ship can reach have rows of their own, a row a place: marching, this
+    // row's advice, is no help to them. And a force ashore whose harbour is wrecked, before its stores are gone.
+    const over = cutOffPlaces(s, me.id, shut);
+    out.push(...cutOffRows(s, me.id, over), ...harbourRows(s, me.id, new Set(over.filter((x) => x.left <= STORES_TOLD).map((x) => x.region))));
+    for (const x of over) shut.add(x.region);
     const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
       .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
     const now = starving.filter((x) => x.left <= 1), named = (now.length ? now : starving), n = starving.length;
@@ -7296,6 +7306,9 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
+  // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
+  // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
+  try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {

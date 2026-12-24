@@ -54,7 +54,9 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     strand(g);
     put(g);
     const after = todo();
-    expect(after[0], names(after)).toMatchObject({ t: 'A CORPS HAS NO SUPPLIES', tone: 2 });
+    // (Until find A37 of the Pacific playtest of 24 December 2026 this was A CORPS HAS NO SUPPLIES, whose advice is to
+    // march back. No road leads home from Kent: a corps only a ship can reach has the row that says so, forgotten.ts.)
+    expect(after[0], names(after)).toMatchObject({ t: 'A CORPS CUT OFF IN KENT', tone: 2 });
     // Five rows or fewer: nothing folds, and the rest stand as they stood.
     expect(after.length).toBeLessThanOrEqual(5);
     // (the province the corps stands in can build too: the towns' number is left out)
@@ -75,7 +77,7 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     put(g);
     const rows = todo();
     expect(rows.length, names(rows)).toBeLessThanOrEqual(5);
-    expect(rows[0].t).toBe('A CORPS HAS NO SUPPLIES');
+    expect(rows[0]).toMatchObject({ t: 'A CORPS CUT OFF IN KENT', tone: 2 }); // (as above: find A37)
     const heap = rows.at(-1)!;
     expect(heap.t, names(rows)).toBe('2 CHORES WAIT');
     expect(heap.tone).toBeUndefined();
