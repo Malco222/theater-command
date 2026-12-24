@@ -185,6 +185,7 @@ import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/sec
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, noScript, noscriptSet } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
+import { demandOnPlayer, type DemandView } from '../../../src/campaign/sandclaims';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords, type WiderView } from '../../../src/campaign/wider';
@@ -7544,6 +7545,62 @@ function annexPage(s: Game): Page | null {
   };
 }
 
+// ---- A NEIGHBOUR'S DEMAND (release 2, Anything goes, sandclaims.ts demandOnPlayer; the playtester's Bolivia of 24 December
+// 2026: warned in February, at war in August, and from March to July nothing on the list; guarding the border works if
+// enough is brought, and the game never said how much) ----
+
+/** What his staff says would hold the neighbour off: the divisions wanted at the claimed ground, without a watch and with one. */
+function demandNeeds(d: DemandView): string {
+  const G = d.guard, divs = (n: number): string => (n === 1 ? '1 more division' : `${n} more divisions`);
+  if (!G) return `It weighs the troops you keep at ${d.ground}.`;
+  // (Its reason is not the frontier: he is hard pressed in a war of his own, claims.ts moment.)
+  if (!G.more && d.state === 'pressing') return `It presses because ${d.why ?? 'its moment has come'}: troops at ${d.ground} alone will not hold it off.`;
+  if (!G.more) return `Your staff reckons ${d.ground} is held strongly enough as it stands.`;
+  if (G.watch && G.watched < G.more) return G.watched ? `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or ${divs(G.watched)} with a border watch kept.` : `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or a border watch alone.`;
+  return `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off.`;
+}
+
+/**
+ * The row of the chief's list while a neighbour presses a demand for ground of his, until it is settled: amber in the
+ * month of the warning, red once it may march, plain while it has lost the odds and the demand has not yet been let
+ * rest. A press opens the border watch where he can keep one and keeps none, and shows the ground otherwise.
+ */
+function demandRow(s: Game): TodoRow | null {
+  const d = demandOnPlayer(s);
+  if (!d || d.state === 'held') return null;
+  const name = s.nations[d.nat]?.name ?? d.nat, NAME = name.toUpperCase(), AT = d.ground.toUpperCase();
+  const fit = (long: string, short: string): string => (long.length <= 34 ? long : short);
+  const k = d.guard?.watch && abroadPage(s) ? 'page:abroad' : d.region >= 0 ? `goto:${d.region}` : 'diplomacy';
+  const press = k === 'page:abroad' ? ' A press opens ARMS AND THE BORDER, where a watch is kept.' : k.startsWith('goto:') ? ` A press shows you ${d.ground}.` : '';
+  const rests = d.rests === 1 ? 'a month' : `${d.rests} months`;
+  if (d.state === 'eased' && d.busy.length) {
+    // (It has gone to war with somebody else, and a claimant marches from peace only.)
+    const foes = listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e));
+    return {
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} HAS ITS HANDS FULL`, 'YOUR NEIGHBOUR HAS ITS HANDS FULL'),
+      tip: `${name} still demands ${d.ground}, but it is at war with ${foes} now and marches on nobody else meanwhile. If that lasts ${rests} it lets the demand rest.`,
+    };
+  }
+  if (d.state === 'eased' && d.guard?.more) {
+    // (It has the odds and holds back for another reason: another neighbour's turn, a crowd of his enemies.)
+    return {
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} STILL DEMANDS ${AT}`, fit(`${NAME} STILL DEMANDS`, 'YOUR NEIGHBOUR STILL DEMANDS')),
+      tip: `${name} still demands ${d.ground}, but does not press it this month. If that lasts ${rests} it lets the demand rest. ${demandNeeds(d)}`,
+    };
+  }
+  if (d.state === 'eased') {
+    return {
+      k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, 'YOUR NEIGHBOUR IS HELD OFF')),
+      tip: `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
+    };
+  }
+  const when = s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`;
+  return {
+    k, tone: s.turn + 1 >= d.from ? 2 : 1, t: fit(`${NAME} DEMANDS ${AT}`, fit(`A NEIGHBOUR DEMANDS ${AT}`, 'A NEIGHBOUR DEMANDS YOUR GROUND')),
+    tip: `${name} demands ${d.ground} and may march for it ${when}. ${demandNeeds(d)}${press}`,
+  };
+}
+
 /** The row of the chief's list while a question is open, or null. */
 function annexRow(s: Game): TodoRow | null {
   const qs = annexQuestions(s);
@@ -8080,6 +8137,8 @@ function todoRows(s: Game): TodoRow[] {
   // (And find 6:) land his cabinet asks him about, while the question is open.
   try { const row = lastActRow(s); if (row) out.push(row); } catch { /* rules without the last act */ }
   try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
+  // (Release 2, Anything goes) A neighbour presses a demand for ground of his: its row stands until the demand is settled.
+  try { const row = demandRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
   // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
   // month, above it: the storm leads everything that is not a loss, and never shares a row.)
@@ -10226,6 +10285,22 @@ function atomPage(s: Game): Page | null {
   };
 }
 
+/** The neighbour's demand on the page that holds the border watch (Anything goes): who asks for what, the odds it counts and wants, and what would hold it off. */
+function demandPageRows(s: Game): PageRow[] {
+  try {
+    const d = demandOnPlayer(s);
+    if (!d) return [];
+    const name = s.nations[d.nat]?.name ?? d.nat, G = d.guard, odds = (x: number): string => `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10} to 1`;
+    const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
+    const lines = d.state === 'held' ? [`It does not march while the frontier is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
+      : d.state === 'eased' && d.busy.length ? [`It is at war with ${listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
+      : d.state === 'eased' && G?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
+      : d.state === 'eased' ? [`It no longer has the odds to march. ${counts}`, `Hold the frontier as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
+      : [`It may march ${s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
+    return [{ nat: d.nat, title: `${name.toUpperCase()} DEMANDS ${d.ground.toUpperCase()}`, lines, buttons: [] }];
+  } catch { return []; }
+}
+
 /**
  * (Release 2; Brian, 8 December 2026 23:03Z, "do all 3") ARMS AND THE BORDER: a smaller country's purchases from a
  * great power's old stocks (surplus.ts) and the watch on its frontier (watch.ts). Null where neither applies.
@@ -10266,8 +10341,11 @@ function abroadPage(s: Game): Page | null {
     const cost = watchCost(s, nat);
     sections.push({
       heading: 'THE BORDER WATCH',
-      text: `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
-      rows: [{ nat, title: kept ? 'THE WATCH IS KEPT' : 'NO WATCH IS KEPT', lines: [kept ? `It costs ${moneyWords(cost)} this month.` : 'Your frontier is guarded only by the troops that stand on it.'], buttons: [] }],
+      // (Anything goes has no script, noscript.ts: there the claims are the neighbours' own, and the demand that stands on his ground has a row here.)
+      text: noScript(s)
+        ? `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a neighbour needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it marches for ground it demands of you. It stands down by itself if you go to war or the treasury falls into debt.`
+        : `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
+      rows: [{ nat, title: kept ? 'THE WATCH IS KEPT' : 'NO WATCH IS KEPT', lines: [kept ? `It costs ${moneyWords(cost)} this month.` : 'Your frontier is guarded only by the troops that stand on it.'], buttons: [] }, ...demandPageRows(s)],
     });
     top.push(kept
       ? { label: 'STAND THE WATCH DOWN', act: 'watch:off', ok: up, tip: !up ? notUp : 'Save the money: the frontier is left to the troops that stand on it.' }

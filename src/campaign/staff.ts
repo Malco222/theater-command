@@ -413,6 +413,12 @@ export interface FrontOpts {
   gather?: boolean;
   /** For a test or a reading: enemy ground on the far side is joined whoever holds it, as it was before each country's was a front of its own. Nothing in the game asks for it. */
   joined?: boolean;
+  /**
+   * (The Pacific thread, 24 December 2026, Anything goes: claims.ts weigh.) The map as it stands, whatever the staff's
+   * fog: a neighbour that demands ground of the player's weighs his frontier by the troops that stand there, so that
+   * what holds it off is a number his own staff can tell him and that does not move by the month's draw. Asked nowhere else.
+   */
+  plain?: boolean;
   /** For a test or a reading: a far-side front reads what the pool spares, as it did before one membership. Nothing in the game asks for it. */
   pooled?: boolean;
 }
@@ -439,7 +445,7 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   const N = g.regions.length;
   // (The enemy under your fog, release 2, staffknows.ts: with its switch on a computer staff reads the enemy by what
   // its side can see and has identified, and reckons the rest. Null, and the true map, with the switch off.)
-  const eye = staffEye(g, nat, characterOf(g, nat));
+  const eye = o.plain ? null : staffEye(g, nat, characterOf(g, nat));
   const foe = (id: string): boolean => atWar(g, nat, id) || !!o.extra?.has(id);
   const inPlay = (r: Region): boolean => (o.scope ? o.scope.has(r.id) : !o.skip?.(r));
   // 1 friendly ground, 2 enemy ground.
