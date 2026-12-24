@@ -74,6 +74,45 @@ namespace
 		std::vector<double> Counts, Largest, Steps;
 		Vec EyeWas[2];
 		int Run = 0;
+		// (what it holds now, and a formation of his own that is up, the largest of them: how long it looked at a duel, two
+		// to four aircraft, though that formation was there to see, at the longest stretch; and what it held as a shot of the game's own began)
+		int Plane = -1, Group = -1, Holds = 0, Shots = 0, Astray = 0;
+		double Duels = 0.0, Stretch = 0.0;
+		AirHold::Aim Before;
+		bool bAway = false;
+
+		/** A shot of the game's own: the scene does not ask the strategy camera, and starts it afresh after (BombEyeAim). */
+		void Leave()
+		{
+			if (!bAway && bSet) { Before.Group = Group; Before.Plane = Plane; ++Shots; }
+			bAway = true;
+			bSet = false;
+			Run = 0;
+		}
+
+		void Judge(const AirShow::Show& Show, int Mine, double Dt)
+		{
+			std::map<int, std::vector<const AirShow::PlaneOut*>> Own;
+			for (const AirShow::PlaneOut& P : Show.Planes())
+				if (P.bShown && !P.bFalling && !P.bOnGround && !P.bFighter && P.Side == Mine) Own[P.Group].push_back(&P);
+			std::map<int, int> Boxes;
+			int Most = 0;
+			for (const auto& [Id, In] : Own)
+				for (const AirShow::PlaneOut* A : In)
+				{
+					const double Box = std::clamp(AirHold::BoxSpans * A->Span, 0.5 * AirHold::BoxM, AirHold::BoxM);
+					int Near = 0;
+					for (const AirShow::PlaneOut* B : In) Near += (B->At - A->At).Length() <= Box ? 1 : 0;
+					Boxes[Id] = std::max(Boxes[Id], Near);
+					Most = std::max(Most, Near);
+				}
+			const bool bDuel = Plane >= 0 && Holds < AirHold::FightLeast;
+			Stretch = bDuel && Most >= AirHold::BoxLeast ? Stretch + Dt : 0.0;
+			Duels = std::max(Duels, Stretch);
+			// (the first frame after such a shot: the formation held before it, if it is still one, or a fight worth it)
+			if (bAway && Before.Plane < 0 && Before.Group >= 0 && Boxes[Before.Group] >= AirHold::BoxLeast && Group != Before.Group && Holds < AirHold::FightLeast) ++Astray;
+			bAway = false;
+		}
 
 		void Aim(const AirShow::Show& Show, int Mine, double Yaw, double Dt)
 		{
@@ -94,6 +133,9 @@ namespace
 				Told.Heading = Yaw;
 				Told.bCut = !bSet;
 				const AirHold::Aim& Held = Hold.Step(Show.Planes(), Show.Groups(), Told);
+				Group = Held.Group;
+				Plane = Held.Plane;
+				Holds = static_cast<int>(Held.Keys.size());
 				if (!Held.Keys.empty())
 				{
 					if (Held.bCut) { bSet = false; ++Cuts; Run = 0; }
@@ -210,8 +252,10 @@ namespace
 			if (G.Side == Mine && !G.bFighter && Yaw == 200.0) Yaw = G.Face * 180.0 / Pi;
 			if (G.Side == Mine && G.bFighter && Squadron < 0) Squadron = G.Id;
 		}
-		Camera Was, Now, FollowWas, FollowNow;
-		Now.bHold = FollowNow.bHold = true;
+		// (Broken: the camera held, with eight seconds in every forty-five taken from it for a shot of the game's own)
+		Camera Was, Now, Broken, FollowWas, FollowNow;
+		Now.bHold = Broken.bHold = FollowNow.bHold = true;
+		double Real = 0.0;
 		FollowWas.Watch = FollowNow.Watch = Squadron;
 		while (T < EndT - 1e-9)
 		{
@@ -226,17 +270,29 @@ namespace
 			Desk.Reach(Show.Shown());
 			Bombs.Watch(Show, Mine);
 			Show.Effects.clear();
-			const bool bHis = Bombs.Now().What == AirDesk::BombEye::Part::None && Cut.Cover() <= 0.0;
+			const bool bShot = Bombs.Now().What != AirDesk::BombEye::Part::None, bHis = !bShot && Cut.Cover() <= 0.0;
+			Real += Dt;
 			bool bUp = false;
 			for (const AirShow::PlaneOut& P : Show.Planes()) bUp = bUp || (P.Group == Squadron && P.bShown && !P.bFalling && !P.bOnGround);
-			for (Camera* C : { &Was, &Now })
+			for (Camera* C : { &Was, &Now, &Broken })
 			{
+				if (bShot || (C == &Broken && std::fmod(Real, 45.0) >= 37.0))
+				{
+					C->Leave();
+					continue;
+				}
 				C->Aim(Show, Mine, Yaw, Dt);
 				C->Measure(Show, Dt, bHis);
+				if (C != &Was) C->Judge(Show, Mine, Dt);
 			}
 			if (Squadron < 0 || !bUp) continue;
 			for (Camera* C : { &FollowWas, &FollowNow })
 			{
+				if (bShot)
+				{
+					C->Leave();
+					continue;
+				}
 				C->Aim(Show, Mine, Yaw, Dt);
 				C->Measure(Show, Dt, bHis);
 			}
@@ -256,6 +312,9 @@ namespace
 		Check(Camera::Nth(Now.Largest, 0.5) >= std::min(80.0, Camera::Nth(Was.Largest, 0.5)), "the largest aircraft as large as before, or 80 pixels", Said("%.0f px, was %.0f", Camera::Nth(Now.Largest, 0.5), Camera::Nth(Was.Largest, 0.5)));
 		Check(Camera::Nth(Now.Steps, 0.99) <= std::max(6.0, Camera::Nth(Was.Steps, 0.99)) && Camera::Nth(Now.Steps, 1.0) <= 40.0, "it moves evenly between its cuts", Said("the uneven part of a frame's step %.2f px in the 99th of 100, %.1f px at most", Camera::Nth(Now.Steps, 0.99), Camera::Nth(Now.Steps, 1.0)));
 		Check(Now.Cuts <= std::ceil(Now.Real / 60.0), "a cut a minute at most", Said("%.0f in %.0f real s", Now.Cuts, Now.Real));
+		Check(Now.Astray + Broken.Astray == 0, "after a shot of the game's own it is back with the formation it held, or at a real fight", Said("%.0f of %.0f times astray", Now.Astray + Broken.Astray, Now.Shots + Broken.Shots));
+		Check(std::max(Now.Duels, Broken.Duels) <= AirHold::BetterS + 1.0, "it does not sit on two to four fighters while his bombers are up in formation", Said("%.1f real s at the longest, %.1f with the shots", Now.Duels, Broken.Duels));
+		Check(Broken.EmptyShare() <= 0.02 && Broken.BareShare() <= 0.18, "and with such shots taken from it there is still always something to look at", Said("all but empty %.1f%%, nothing of 60 px %.1f%%", 100.0 * Broken.EmptyShare(), 100.0 * Broken.BareShare()));
 		if (Squadron < 0) return;
 		Check(FollowNow.BareShare() <= 0.2 && FollowNow.EmptyShare() <= FollowWas.EmptyShare(), "a fighter squadron followed: near enough to see, and with company more often than before",
 			Said("nothing of 60 px %.1f%%, all but empty %.1f%%, was %.1f%%", 100.0 * FollowNow.BareShare(), 100.0 * FollowNow.EmptyShare(), 100.0 * FollowWas.EmptyShare()));
@@ -328,6 +387,24 @@ namespace
 			Check(Held(Hold, In, 60.0, -1, 1.0) == 1, "his hand on the camera: it stays with what it held", "");
 			const int Next = Held(Hold, In, 30.0, -1, 1e9, &Cuts);
 			Check((Next == 2 || Next == 3) && Cuts == 1 && Hold.Changes == 1, "their bombs gone and nobody at them, it goes over to the fight, in one cut", Said("group %.0f, %.0f cuts", Next, Cuts));
+		}
+		{
+			// (the Mac over Bremen, 24 December 2026: seven bombers homeward, a duel elsewhere, a shot of the game's own)
+			Sky In;
+			In.Put(1, 0, false, 7, Here, 60.0, true);
+			In.Put(2, 0, true, 2, There, 60.0);
+			In.Put(3, 1, true, 2, There, 60.0);
+			AirHold Hold;
+			Check(Held(Hold, In, 60.0) == 1 && Hold.Changes == 0, "his bombers homeward and left alone are held before a duel of four", "");
+			AirHold::Told After;
+			After.Real = 0.05;
+			After.bCut = true;
+			Check(Hold.Step(In.Planes, In.Groups, After).Group == 1 && Hold.Changes == 0, "a shot of the game's own over, it is back with them", "");
+			In.Put(4, 1, true, 8, There, 60.0);
+			const int Fight = Held(Hold, In, 30.0);
+			Check(Fight > 1 && Hold.Changes == 1, "a real fight is gone over to", Said("group %.0f", Fight));
+			for (const AirShow::PlaneOut& P : std::vector<AirShow::PlaneOut>(In.Planes)) if (P.Group == 4) In.Drop(P.Key);
+			Check(Held(Hold, In, AirHold::BetterS + 0.5) == 1 && Hold.Changes == 2, "come down to a duel, it is left for them in four seconds, not twelve", "");
 		}
 		{
 			Sky In;

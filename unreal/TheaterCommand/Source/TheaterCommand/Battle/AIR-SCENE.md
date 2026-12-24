@@ -4181,6 +4181,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - The scene's side: AirBattleCity.cpp; the shot is laid by `BombEyeAim`, as the bomb run's eye is.
    Off (-TheaterAirNoCityBurns): the scene as it was. On for a run: -TheaterAirCityBurns. The log says each fire and the look
    back's beginning and end.
+   Its flames and smoke are the sea battles' filmed ones since item 151.
    With the dark film look (item 144) flames and lit smoke come out about a stop darker; the smoke is laid a grey to stand it.
    Tests: air_city_burn_test, every recorded raid played as the scene plays it (seven burn; Midway's, Oahu's and the two short ones do
    not), at most 1,650 of the kit's 3,000 pieces.
@@ -4206,7 +4207,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    60 pixels up to 72%, now up to 14%; the largest aircraft 53 to 110 pixels in the middle case, now 80 to 146; and the eye goes evenly (the
    uneven part of its step in the 99th of 100 frames 0.7 to 29 px, now 0.4 to 5.4). No cut in eight battles, one to seven in the rest.
    Off (-TheaterAirNoHoldFight): the camera as it was. On for a run: -TheaterAirHoldFight.
-   Not in it: the dives and torpedo runs on ships, which the camera still sees only from the formation that waits its turn.
+   Mended after the Mac's first look at Bremen, that afternoon: once the bombs, and again once the look back, was over the camera took two far
+   fighters for exactly 12 s before it went back to the bombers. A fight now has at least five aircraft about the fighter looked at
+   (`FightLeast`); fewer are a duel and count no more than `Duel`. His own bombers homeward and left alone count more than that
+   (`Homeward`), a duel is left after 4 s for something better, not 12, and a shot of the game's own that is over gives back the
+   formation it was taken from.
+   Not in it: the dives and torpedo runs on ships (item 149).
    Tests: air_hold_test, every recorded battle played with both cameras side by side, the law on made-up skies, and the source.
    Look for: at Bremen, from the opening to the end, a formation whose engines can be counted; at Midway the bombers, not cloud;
    no sweep across empty sky; with a squadron followed, its pilot in his fight.
@@ -4248,3 +4254,59 @@ with what they send (nothing of it is in any recording today, so every golden st
    bombers and with none.
    Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
    same. Wrong: a ship that blows up with no bomb over her, or a splash through a deck.
+149. **The attacks on ships, filmed** (release 2, 24 December 2026; Brian, that day: "realistic like I'm watching a World War II
+   movie"; the new row "flyShipFilm", OFF until Brian has picked it; it needs "flyShipStruck", item 148; no asset, no material).
+   The two moments a raid on a fleet is for were never seen: the strategy camera holds the formations (item 146), so the torpedo
+   planes went in and the bombs came down out of the picture.
+   - The torpedo run, once a battle, in one take (`Battle/AirShipFilm`): behind the torpedo plane that passes nearest the ship that is
+     struck, never lower than 12 m over the sea, past her at that ship, from 3 air s before the drop until the torpedo has gone
+     home; the eye lets her go before she would not fit the picture, and loses its way in a second.
+   - The dive, twice at the most, the second only for a ship's end: behind a dive bomber whose bomb will strike, down past her at
+     the ship, from 4.6 air s before she lets go to 1.4 after; then a cut to an eye low over the sea off the ship's side, on the side
+     the sun lights, which looks up a little and goes slowly round her as the bomb comes down; held 5 real s after she is struck, 7.5
+     where that ends her.
+   - As the bomb run's eye: only for the strategy camera, never over another shot, with his hand off the camera for 6 s, no cloud
+     between. A pick, a drag or the wheel ends it, and none is taken again that battle. The clock keeps the player's pace. The top
+     line says "THE TORPEDO PLANES GO IN", "THE DIVE BOMBERS GO DOWN" and "THE BOMBS COME DOWN".
+   - The torpedoes' tracks (`AirTorpedoTracks`; the kit's trail "torpedo_track"): a white line on the sea that shows 12 air s before
+     the hit and reaches her side in the moment she is struck; two more pass ahead of her bow and astern. A trail's new key
+     `windage` 0 keeps it on the water where the wind takes smoke; without the key every trail drifts as before. With the row on
+     the stage's torpedo column goes up on the side the track came from (`ShipStruckSide`).
+   - The scene's side: AirBattleShipFilm.cpp; the shot is laid by `BombEyeAim`.
+   At Midway at x1 three takes of 23 to 37 real s. Off (-TheaterAirNoShipFilm): the camera as it was, no tracks. On for a run:
+   -TheaterAirShipFilm (with -TheaterAirShipStruck). The log says each take, behind what, on which ship.
+   Tests: air_ship_film_test, every recorded battle as the scene plays it; Tools/battle_fire for the `windage` key.
+   Look for: at Midway and Oahu at x1, a Devastator or a Kate low over the sea with the ship beyond her, a white track running in, the
+   column at the ship's side; the nose-down view past a Dauntless, then the ship from the sea and the bomb on her deck. Wrong: the
+   eye in the sea or in an aircraft, a ship that is not struck, a jerk where the eye goes from the aircraft to the ship.
+150. **A vapour trail near the eye** (release 2, 24 December 2026; `cut_near`, `turn_deg` and `turn_within_m` in battle-fx.json's
+   `air_vapour`: no row, no asset). The Mac over Bremen: a fighter's white trail passing close to the camera was one flat white sheet
+   over a third of the screen. A strip of a trail fades near the eye by how far its two ENDS are, and a strip is up to 380 m long:
+   where its middle passed the lens its ends were far off, so nothing faded.
+   - `cut_near`: a strip that comes near enough to fade is drawn as short lengths along its own bend, 8 m where it is nearest and
+     twice as long at each step away, each end fading by its own distance. A crossed trail 5 to 25 m off covered 0.44 to 0.49 of the
+     picture; now 0.10 to 0.11. 72 bombers and 24 fighters take at most 112 lengths. Where nothing is near the frame is the same to the byte.
+   - `turn_deg` 12: an aircraft that turns within 4 km of the eye lays its next strip as its way has come round by that much, so a
+     fighter's circle is a curve. In a 4 g turn two strips met at 62 degrees.
+   To leave them out: set `cut_near` and `turn_deg` to 0.
+   Tests: `Tools/fx_air_ten` part I, 22 checks.
+   Look for: escorts crossing over the bombers at Bremen: thin white trails that go by like mist, round where they turn, no white sheet, no sharp corner.
+151. **The sea's filmed fire on the ground and on ships** (release 2, 24 December 2026; the new row "flyGroundFire", on by Brian's
+   pick of that day for the new fire and smoke in air battles, on the card's terms; it needs M_SeaFire, which the sea battles have
+   built already: no new asset, no TC_REBUILD).
+   The Mac over Bremen: from the bombers the burning city's drawn flames read as orange confetti; at Midway a carrier ablaze carried five
+   small flames, all alike, in a row, under a soft brown smear. Item 145's fires, the ships' and the burning oil's are laid in the
+   ground's own effects kit, which kept the old fire when the aircraft got theirs ("airfire").
+   - `GroundFx->SetFilm(true)` once the kit has begun: standing flames and rolling smoke from the sea battles' sheet. The kit for the
+     aircraft keeps `OfferFilmFires`; the two never meet in one kit.
+   - The city: its flames are drawn as far off as `flame_beyond_m` says and in front of the foot of their own smoke;
+     `film_every_s` 0.9, for a filmed piece has an edge and at the drawn smoke's 1.6 s the column broke into balls; `film_ink` 1.2.
+   - A ship ablaze (`oil_fires.ablaze`): `film_ink` 0.7, black well up; her five deck fires 0.45 to 1.0 of her beam, no two alike.
+   Without the film nothing reads the new keys. 5 to 16 fires take 760 to 2,280 of the kit's 3,000 pieces at the battle's end, 290 to 820
+   while the bombs' dust still hangs; a carrier ablaze 460, before 650.
+   Off (-TheaterAirNoGroundFire), or without M_SeaFire: every frame as before. On for a run: -TheaterAirGroundFire. The log: "filmed fire on
+   the ground and on ships: on", then the kit's "fires and their smoke from the filmed sheet (M_SeaFire)".
+   Tests: air_city_burn_test (the film, and every recorded raid with it), Tools/battle_fire, Tools/sea_fire.
+   Look for: Bremen from the bomb run's end to the look back, low broken lines of flame at the foot of black columns that lean and join;
+   Midway's carriers under one black column with fires along the deck. Wrong: a flat black hole with no shape in it, flames floating
+   beside their smoke, separate balls of smoke, or fewer pictures a second than with -TheaterAirNoGroundFire.
