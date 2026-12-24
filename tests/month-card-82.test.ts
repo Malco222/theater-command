@@ -1102,3 +1102,27 @@ describe("the 3D builder's two wording finds", () => {
     for (const x of [...card.bands, ...card.rows, ...(card.lead ? [card.lead] : [])]) expect(x.when).toBe(x.month ? `as ${x.month} opens` : `week ${x.week}`);
   });
 });
+
+describe('small wrong words, second look (the campaign playtest of 24 December 2026)', () => {
+  it('one bomber lost is one, and a raid that hit at a price the staff would not bear says the price', () => {
+    const g = game();
+    const mark = monthMark(g, ME);
+    air(g, polishCity(g), { att: [wing(ME, 0, 80, 0, 1)] });
+    air(g, polishCity(g), { att: [wing(ME, 0, 225, 0, 69)] });
+    const raids = order(monthCard(g, mark, ME)).filter((r) => r.arm === 'air');
+    expect(raids.map((r) => r.figures[0])).toEqual(expect.arrayContaining([{ n: '1', label: 'bomber lost' }, { n: '69', label: 'bombers lost' }]));
+    const lines = raids.map((r) => r.line);
+    expect(lines).toContain('80 bombers hit its factories.');
+    expect(lines).toContain('225 bombers hit its factories. The price was high: 69 of them did not come back.');
+  });
+
+  it('a town with one factory is not counted: "Its factory"', () => {
+    const g = game();
+    const mark = monthMark(g, ME);
+    const at = g.regions.find((r) => r.owner === 'POL' && !r.cap && r.fac === 1)!;
+    land(g, at, { taken: true });
+    const text = JSON.stringify(monthCard(g, mark, ME));
+    expect(text).not.toContain('Its 1 factory');
+    expect(text).toContain('Its factory now works for you.');
+  });
+});
