@@ -3989,13 +3989,13 @@ namespace
 	 * Release 2, tc.Look.Worn: the men's wear mix for this battle (LandMen::Crowd::SetWearMix; the art director's 25 Nov
 	 * numbers, section 2: boots and knees take 30 to 50 in 100 of the field's own ground; Brian's 22 Nov: rain darkens
 	 * cloth and splashes mud higher, snow leaves white on shoulders and helmets). The soil: the field's dirt
-	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1, or the soldier files' own dry dust where snow lies a quarter
-	 * or more of the ground (no earth shows) or the mean failed. The rain from the campaign's weather word as the field
-	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the
-	 * country holds no snow), else none; the snow on the men only with the word snow, by the snow lying (none where none
-	 * does, else at least half, at most whole). bRough: each
-	 * paint's roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's
-	 * (his side's months in the line where uniforms age, SetWorn).
+	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1; where snow lies a quarter or more of the ground (its mean is
+	 * the snow's white) the wet earth trodden up through it; the soldier files' own dry dust where the mean failed. The
+	 * rain from the campaign's weather word as the field took it (the recording's, or the Mac's -TheaterLandWeatherWord=
+	 * stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the country holds no snow), else none; the snow on the men only with
+	 * the word snow, by the snow lying (none where none does, else at least half, at most whole). bRough: each paint's
+	 * roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's (his side's
+	 * months in the line where uniforms age, SetWorn).
 	 */
 	LandMen::Crowd::WearMix MenWear(FLandBattleState& S, bool bRough)
 	{
@@ -4021,8 +4021,15 @@ namespace
 			Mix.Soil[1] = Picture.G / 255.0f;
 			Mix.Soil[2] = Picture.B / 255.0f;
 		}
+		else if (Lying >= 0.25)
+		{
+			// (the files' summer dust, 153, 138, 110, laid on dark winter cloth made it tan)
+			Mix.Soil[0] = 0.36f;
+			Mix.Soil[1] = 0.31f;
+			Mix.Soil[2] = 0.24f;
+		}
 		UE_LOG(LogTheater, Display, TEXT("Whole look: worn ON for the men: boots and knees take %s %.0f, %.0f, %.0f (sRGB); rain %.2f, snow %.2f (the weather word \"%s\"); each paint's roughness %s"),
-			bField ? TEXT("the field's own ground,") : !bMean ? TEXT("the files' own dust (the field's mean read none),") : TEXT("the files' own dust (snow lies),"),
+			bField ? TEXT("the field's own ground,") : Lying >= 0.25 ? TEXT("wet earth (snow lies),") : TEXT("the files' own dust (the field's mean read none),"),
 			Mix.Soil[0] * 255.0f, Mix.Soil[1] * 255.0f, Mix.Soil[2] * 255.0f, Mix.Rain, Mix.Snow, *Word,
 			bRough ? TEXT("written into their points' alpha") : TEXT("not written (the men's worn inks are not built: one roughness, as before)"));
 		return Mix;
