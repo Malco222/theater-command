@@ -232,7 +232,8 @@ namespace LandTree
 			if (Knots.size() < 2) return;
 			std::vector<Vec> Bent;
 			std::vector<double> Thin;
-			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thicks[0] > 0.135;
+			// (not a forest giant's: its every limb is as thick as an oak's trunk, and thirty metres from the eye)
+			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thicks[0] > 0.135 && High < 25.0;
 			if (bBends) Curve(Knots, Thicks, Bent, Thin);
 			const std::vector<Vec>& P = bBends ? Bent : Knots;
 			const std::vector<double>& R = bBends ? Thin : Thicks;
