@@ -1,7 +1,8 @@
 # The campaign map's snow that looks like snow: what to run on the Mac (row `truesnow`)
 
 No content step: no new material and no new picture. The C++ build alone. No import, no rules bundle.
-The row ships OFF. It is switched on only after Brian's yes to its pictures and this run.
+The row ships ON by Brian's pick of 24 December 2026: "only if it looks right and the map moves as smoothly as now on your MacBook Air". If this run fails, its row in Release2Ship.cpp goes back to
+false and the thread "Upgrade campaign map graphics" is told, so that Brian hears it.
 
 What it does: today January's snow is a dusting of fifteen parts in a hundred over the whole plain. On the film look's brown earth it is sand over Manchuria, pink over Hokkaido
 and next to nothing over Russia. With the row on the snow lies in drifts, thick on about two thirds of the ground and nearly gone from the rest, in the grey of old snow. Where it lies
@@ -36,7 +37,7 @@ Numbers can be tried without a build, on launch 1's line: `-TheaterTrueSnowLook=
 
 # With it, in the same launches: four repairs that have no switch
 
-Look at them in the pictures above; none waits for the snow's yes.
+Look at them in the pictures above; they stay whatever becomes of the snow.
 - Chesapeake Bay: no near-white sheet as a month turns (the scene `wake-again`, 007, 012, 017 of 24 December) nor in step 009 of the eastern file. Its shores went coarse while the
   camera was on the far side of the world and sank under the sea's white shore line; a sheet of ground the eye has left keeps its fine tiles now until it is put away.
 - No bright line south of Shanghai (step 007 of the eastern file; `look4` of 24 December). It was one letter of SARGASSO SEA, torn round the world behind the eye.
