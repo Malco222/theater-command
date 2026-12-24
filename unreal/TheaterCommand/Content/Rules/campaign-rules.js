@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 57cb0b207 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3c940da01 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -94482,19 +94482,19 @@
       if (first2) {
         if (r.beside >= S4.least && r.beside >= S4.odds * Math.max(1, r.mine)) card = "stands";
       } else {
-        const window2 = seen2.slice(-G5.over);
-        let low2 = 0, at4 = window2.length;
-        if (window2.length) {
-          low2 = window2[0];
+        const past = seen2.slice(-G5.over);
+        let low2 = 0, at4 = past.length;
+        if (past.length) {
+          low2 = past[0];
           at4 = 0;
-          window2.forEach((n, i) => {
+          past.forEach((n, i) => {
             if (n <= low2) {
               low2 = n;
               at4 = i;
             }
           });
         }
-        before = { corps: low2, ago: Math.max(1, window2.length - at4) };
+        before = { corps: low2, ago: Math.max(1, past.length - at4) };
         if (r.corps >= G5.least && r.beside >= 1 && r.corps >= G5.grow * low2 && r.corps - low2 >= G5.more && r.corps >= G5.outnumber * r.mine && r.corps >= G5.again * told3 && !(told3 && g2.turn - since < G5.rest)) card = "gathers";
       }
       if (warned) {
