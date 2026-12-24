@@ -2856,6 +2856,7 @@ void AAirBattle::ScarLand(double X, double Y, double Kilograms)
 		// (the picture and its three smaller copies, down to 64 m a pixel: above that a crater is lost in its pixel)
 		CampaignTextures::UpdateBoxAll(LandPictures[0], LandNear, Box[0], Box[1], Box[2], Box[3], 3);
 	}
+	TownScar(X, Y, Kilograms); // (the row "flySharpTown": the same on the finer picture over it; off, nothing)
 }
 
 void AAirBattle::HideTheTable()
@@ -5063,6 +5064,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 	AimEye(Real);
 	TimeEyeAim(Real); // (development only, -TheaterAirTimeEye=box or =far: the Mac's timing run; nothing without the word)
 	HomeStep(); // (the row "flyHomeField": the field under the opening's take-off, AirBattleHome.cpp)
+	TownStep(); // (the row "flySharpTown": the target's quarter painted finer, AirBattleTown.cpp)
 	Draw(Real);
 	// The effects kits' own frames in two halves (the production lead's FX2, the kit's TickBegin and TickEnd): each
 	// kit's Draw on a worker while the sky is painted, begun once the frame's shells, fires and trails are given and the
@@ -8750,6 +8752,12 @@ void AAirBattle::WarmUp()
 			WarmKeep.Add(Plain);
 			WarmKeep.Add(Ink);
 			Quad(TEXT("AirWarmLand"), Ink, true, false);
+			if (State->bSharpTown)
+			{
+				UMaterialInstanceDynamic* Town = TownInkOf(Plain);
+				WarmKeep.Add(Town);
+				Quad(TEXT("AirWarmTown"), Town, true, false);
+			}
 		}
 	}
 	if (PlaneInk)

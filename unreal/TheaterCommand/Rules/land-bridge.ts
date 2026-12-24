@@ -57,7 +57,7 @@
 //   TC.landDrawUp(kind, ids?)              -> { ok, why, id?, who?, placed }: draws those blocks (none named: all of his)
 //                                             up in a 'line', 'two' lines, a 'wedge' or a 'column', facing the enemy
 //   TC.landBegin()                         -> { ok }: ends the setup step; the clock runs
-//   TC.landHedges(hedges, gates, solids, decks, trunks?) -> { ok, hedges, gates, solids, decks, trunks? }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
+//   TC.landHedges(hedges, gates, solids, decks, trunks?, digs?) -> { ok, hedges, gates, solids, decks, trunks?, digs? }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
 //                                             and gateways [{ x, y, yaw, width, kind: 'gate' }], metres from the field's
 //                                             south-west corner, before the clock runs (false after): a block on a hedge
 //                                             line hides as in woods, and the men on foot go through the gates; and its
@@ -66,7 +66,9 @@
 //                                             and its bridges' decks [{ ax, ay, bx, by, half, blown? }], for the drawn
 //                                             vehicles only (they cross the river on them and nowhere else);
 //                                             and its trees' trunks [x, y, foot radius, chest radius, ...], for the drawn
-//                                             vehicles only (they go round those too thick to push over)
+//                                             vehicles only (they go round those too thick to push over);
+//                                             and the places in its trenches [x, y, what (8 more: open for a machine gun),
+//                                             which trench, ...], for the drawn men of the blocks dug in there only
 //   TC.landEnd()                           -> { over }: lets the battle go
 //
 // Nothing here decides anything about the fight.
@@ -270,7 +272,7 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
     return { ok: need().begin() };
   },
 
-  landHedges(hedges: Hedge[], gates?: Gate[] | null, solids?: Solid[] | null, decks?: Deck[] | null, trunks?: number[] | null) {
+  landHedges(hedges: Hedge[], gates?: Gate[] | null, solids?: Solid[] | null, decks?: Deck[] | null, trunks?: number[] | null, digs?: number[] | null) {
     const l = need();
     // (the houses and walls first: for the drawn men only, so they go in whether or not the hedges are taken)
     const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
@@ -278,7 +280,9 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
     const over = Array.isArray(decks) ? l.decks(decks) : 0;
     const ok = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
     const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
+    // (and the places in its trenches, for the drawn men of the blocks dug in there)
+    const places = Array.isArray(digs) ? { digs: l.trenches(digs) } : null;
+    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems, ...places };
   },
 
   landResult() {

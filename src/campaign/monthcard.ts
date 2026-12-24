@@ -391,11 +391,24 @@ export function staffShort(desk: string, text: string, all: number = FOOT_ROOM.s
     const more = items.length - 1;
     return more ? fit(`${what}, ${where} and ${more} more`, `${what} and ${more} more`, `${items.length} orders placed`) : fit(where ? `${what}, ${where}` : what, what, '1 order placed');
   }
+  // (Release 2, staffsells.ts; the replay of the campaign playtest of 24 December 2026, find 4: "sold your Greek exports for
+  // a year, half to Canada and 1 more", with the second buyer and the sum lost.) A sale of his ministers': what it brings first.
+  const SALE = /sold (your .+?|the .+?)(?: to ([^,]+?))? for a year(?:, half to (.+?) and half to (.+?))?, for ([\d,]+) a month(?: \([^)]*\))?/g;
+  const sales = [...text.matchAll(SALE)], brings = sales.reduce((n, x) => n + Number(x[5].replace(/,/g, '')), 0).toLocaleString('en-US');
+  const goods = sales.length > 1 ? 'your goods' : sales[0]?.[1] ?? '';
+  // (The third look of that playtest: whose patience a sale costs stood only in the line's hover. A word of it is on the card.)
+  const cross = [...new Set([...text.matchAll(/ a month \((?:the )?([^)]*?) loses? patience with you for it\)/g)].map((x) => x[1]))].join(' and ').replace(/United Kingdom/, 'Britain').replace(/United States/, 'America').replace(/ and the /g, ' and '), many = cross.split(/ and |, /).length;
+  const angers = cross ? `; ${cross} ${many > 1 ? 'lose' : 'loses'} patience` : '', angry = many > 1 ? `${many} powers angered` : `${cross} angered`;
   // (Release 2, staffspends.ts: "spent 4,200: an infantry corps at Bucharest and two market halls. 3,100 kept back.")
   const paid = /^spent ([\d,]+)(?:: (.+)| in your towns)$/.exec(said);
   if (paid) {
     const kept = /([\d,]+) kept back\./.exec(text)?.[1], on = paid[2] ?? 'your towns';
-    return fit(`${paid[1]} spent on ${on}${kept ? `; ${kept} kept back` : ''}`, `${paid[1]} spent on ${on}`, `${paid[1]} spent${kept ? `, ${kept} kept back` : ''}`, `${paid[1]} spent`);
+    return fit(`${paid[1]} spent on ${on}${kept ? `; ${kept} kept back` : ''}${sales.length ? `; ${goods} sold for ${brings} a month${angers}` : ''}`, ...(angers ? [`${paid[1]} spent; goods sold for ${brings}; ${angry}`, `${paid[1]} spent; goods sold; ${angry}`] : []), `${paid[1]} spent on ${on}`, `${paid[1]} spent${kept ? `, ${kept} kept back` : ''}`, `${paid[1]} spent`);
+  }
+  if (sales.length) {
+    if (angers) return fit(`${goods} sold for ${brings} a month${sales.length === 1 && sales[0][2] ? `, to ${sales[0][2]}` : ''}${angers}`, `goods sold for ${brings} a month${angers}`, `goods sold for ${brings}; ${angry}`, `goods sold; ${angry}`, `goods sold for ${brings} a month`);
+    const [, , one, a, b] = sales[0], more = said.replace(SALE, '').split(/, | and /).filter((x) => x.trim()).length;
+    return fit(`${goods} sold for ${brings} a month${sales.length > 1 ? '' : one ? `, to ${one}` : `, half to ${a} and half to ${b}`}${more ? `; and ${more} more` : ''}`, `goods sold for ${brings} a month`, 'goods sold');
   }
   const raids = /^flew (a|\d+) raids?: (.+)$/.exec(said);
   if (raids) {

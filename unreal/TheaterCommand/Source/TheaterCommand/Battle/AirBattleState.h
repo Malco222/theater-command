@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
+#include "Battle/AirCityHouses.h"
 #include "Battle/AirDesk.h"
 #include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
@@ -135,6 +137,16 @@ struct FAirBattleState
 	bool bCityBurns = false;
 	AirCityFire::City City;
 	size_t CityLit = 0;
+	/** And with "flyGroundFire" on as well, the fires go from house to house (AIR-SCENE.md item 153): what of the painted
+	 * city they burn, begun with the first of them. */
+	bool bCityBlocks = false, bCityBlaze = false;
+	AirCityFire::Blaze CityBlaze;
+	/** The Battle rules card's "The target seen close" (FLandLive's rule "flySharpTown"), read once as the battle opens: the
+	 * target's quarter painted finer (AirBattleTown.cpp), what of its houses the fires burn, and the bombs that fell on it
+	 * before it lay. Off, nothing of it runs. */
+	bool bSharpTown = false, bCityHouses = false, bTownGone = false;
+	AirCityFire::Houses CityHouses;
+	TArray<FVector> TownStruck; // (x, y, kilograms)
 	AirLookBack LookBack;
 	double LookQuiet = 0.0; // (real seconds since his hand was last on the camera, by what it was a frame ago)
 	FVector LookAsked = FVector::ZeroVector;

@@ -24,7 +24,7 @@
 import ownData from '../../data/campaign/ownwars.json';
 import type { Game, Region } from './types';
 import { allied, atWar, bloc, fieldArmy, sameSide, theName } from './game';
-import { dealtClaims, firstHome, mapStrength, noScript } from './noscript';
+import { dealtClaims, firstHome, mapStrength, noScript, playerSpared } from './noscript';
 import { friendNeed, readOn, shieldOf, tasteOf } from './opening';
 import { OPEN, characterOf, monthly, type Op, type Temper } from './staff';
 import { SIGHT } from './intel';
@@ -39,7 +39,7 @@ export const OWN = ownData as unknown as {
   arms: { ahead: number; more: number; match: number };
   march: { odds: number; push: number };
   friend: { chance: number; least: number; attacked: number; need: number; push: number; match: number };
-  player: { lead: number };
+  player: { lead: number; spare: number; raise: number };
   nerve: { attackAt: Span; persist: Span; minOdds: Span };
 };
 
@@ -164,17 +164,25 @@ export function shoresOf(g: Game, nat: string): Map<string, Region[]> {
   return out;
 }
 /**
+ * The most of the other's army within a march of a harbour that a landing there would still hold against, in divisions:
+ * 'beach' times the force that goes ashore. Null where the staff has no such force to send.
+ */
+export function beachMost(g: Game, nat: string): number | null {
+  // (The corps that could sail: of the field army, at home. A command that holds its place there never does, and a
+  // Britain with five of them and nothing else declared wars across the sea that it had nobody to send to.)
+  const own = g.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !c.airborne && c.reg >= 0 && !g.regions[c.reg].overseas);
+  if (own.length < OPEN.descent.force) return null;
+  return OWN.sea.beach * OPEN.descent.force * own.reduce((s, c) => s + c.divs * c.str, 0) / own.length;
+}
+/**
  * Those of the harbours where a landing would hold this month: with no more of the other's army and his friends' within
  * a march, as the staff knows it, than 'beach' times the force that goes ashore (open.json, 'descent.force' corps of
  * the army's usual size). An army twice the other's is no help where three corps meet eighteen divisions: in the first
  * test wars Britain declared five wars across the sea, looked at the beaches and landed in none of them.
  */
 export function beachesOf(g: Game, nat: string, x: string, shores: Region[]): Region[] {
-  // (The corps that could sail: of the field army, at home. A command that holds its place there never does, and a
-  // Britain with five of them and nothing else declared wars across the sea that it had nobody to send to.)
-  const own = g.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !c.airborne && c.reg >= 0 && !g.regions[c.reg].overseas);
-  if (own.length < OPEN.descent.force) return [];
-  const most = OWN.sea.beach * OPEN.descent.force * own.reduce((s, c) => s + c.divs * c.str, 0) / own.length;
+  const most = beachMost(g, nat);
+  if (most === null) return [];
   const eye = staffEye(g, nat, characterOf(g, nat)), his = (k: string): boolean => k === x || (allied(g, x, k) && k !== nat);
   return shores.filter((r) => {
     let near = 0;
@@ -279,6 +287,8 @@ export function markOf(g: Game, nat: string): string | null {
   const look = (x: string): void => {
     const passed = g.flags[`own:pass:${nat}:${x}`];
     if (!open(g, nat, x) || !bigEnough(g, nat, x) || crowded(g, x) || (passed !== undefined && g.turn - passed < M.pass)) return;
+    // (The Pacific thread, 24 December 2026: not the player's country in the campaign's first year, nor while a neighbour's demand stands on his ground. noscript.ts playerSpared.)
+    if (playerSpared(g, nat, x)) return;
     const grudge = grudgeOf(g, nat, x);
     if (grudge < M.cold) return;
     const way = wayTo(g, nat, x, over.get(x));
@@ -320,7 +330,7 @@ export const passOver = (g: Game, nat: string, x: string): void => { g.flags[`ow
 
 /** True where a staff goes for this neighbour on its own account; `keeping` while its army is already coming up for it. */
 export function covets(g: Game, nat: string, x: string, keeping: boolean): boolean {
-  if (!choosesOwn(g, nat) || !open(g, nat, x)) return false;
+  if (!choosesOwn(g, nat) || !open(g, nat, x) || playerSpared(g, nat, x)) return false;
   if (!keeping) return markOf(g, nat) === x;
   const way = wayTo(g, nat, x);
   if (!way || crowded(g, x)) return false;

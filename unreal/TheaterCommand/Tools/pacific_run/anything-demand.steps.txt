@@ -1,0 +1,94 @@
+# The neighbour's demand at Anything goes, for the update of Saturday 26 December 2026 (row noscript; the owner's pick
+# of 24 December 2026 on the card "Have a neighboring country attack you in the first year of a game?": "Yes, in most
+# games", only if it runs without faults on the MacBook Air). ONE launch, 22 steps, about four minutes.
+# Launch words: -TheaterHistory=5 -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441
+# by 878, -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The four saved games it loads lie gzipped in saves/ beside this file: unzip them INTO THE FOLDER OF THE STEP FILE first:
+#   for f in bol-1939-11-argentina-demands bol-1939-11-argentina-held-off bol-1940-02-argentina-offers-peace \
+#     swe-1940-05-finland-hands-full; do gunzip -kc "saves/$f.json.gz" > "<folder of the step file>/$f.json"; done
+# Each was played in the cloud from the first day as the 3D game starts it (Bolivia seed 21, Sweden seed 22, history
+# stop 5, the ship list's ON rules), and saved by the rules' own save. Nothing in them was set by hand: where troops
+# stand on a frontier they were marched there by the same order a right-click gives. Every sentence quoted below is
+# what the rules gave there on the version this file came with (tests/anything-demand-steps-r2 pins them). How any of it
+# LOOKS, and whether a line is cut off, is only known from the Mac.
+# A month ends on ONE end-month in all four: no army waits without orders.
+# Right: no ERROR in the log at a month's end, no blank page, no sentence cut off. A press that reads MISSING on a to-do
+# row is no fault of the rule where the row sits lower on the slimmer screen: say so, and go by the next picture.
+# (The first look at this setting, two fresh starts, is anything-noon.steps.txt beside this file.)
+
+# ---- PART 1. Bolivia, November 1939: Argentina demands Tarija ----
+# 001: the saved game opens. The to-do list's first row, in amber: ARGENTINA DEMANDS TARIJA. Its hover: "Argentina
+# demands Tarija and may march for it from January 1940 on. As its army stands today, your staff reckons 13 more
+# divisions at Tarija would hold it off, or 6 more divisions with a border watch kept. A press opens ARMS AND THE
+# BORDER, where a watch is kept."
+load	bol-1939-11-argentina-demands.json	does
+# 002: that row pressed: the page ARMS AND THE BORDER. Under THE BORDER WATCH: "NO WATCH IS KEPT", then the entry
+# "ARGENTINA DEMANDS TARIJA" with "It may march from January 1940 on. Its staff counts odds of 25 to 1 on that frontier
+# and wants 1.6 to 1 before it marches." and the same count of divisions as the hover. (The section stands below the
+# old arms for sale: where it is under the foot of the page, the next step brings it up.)
+press	ARGENTINA DEMANDS TARIJA
+# 003: the button KEEP A WATCH at the head of the page, pressed: the notice "The border watch is kept: men on every road
+# in, at 205 a month."
+press	KEEP A WATCH	does
+# 004: the page again: "THE WATCH IS KEPT", and Argentina's entry now reads "It may march from January 1940 on. Its
+# staff counts odds of 25 to 1 on that frontier and wants 3.2 to 1 before it marches." and "As its army stands today,
+# your staff reckons 6 more divisions at Tarija would hold it off."
+open-page	abroad
+# 005: the page closed
+close
+# 006: the row pressed again: with a watch kept it goes to the map, and the camera stands over Tarija ("A press shows
+# you Tarija.")
+press	ARGENTINA DEMANDS TARIJA
+# 007: the month ends: December 1939, no ERROR, no war. The row has turned red: "Argentina demands Tarija and may march
+# for it any month now. As its army stands today, your staff reckons 7 more divisions at Tarija would hold it off."
+# (Argentina's army has grown by a corps: the count rises with it.)
+end-month		does
+# 008: the month's news, for the look of it
+open-page	news
+# 009
+close
+
+# ---- PART 2. The same November, answered: a watch kept and 7 of Bolivia's 11 divisions marched to Tarija ----
+# 010: the saved game opens. The row is plain now: ARGENTINA IS HELD OFF AT TARIJA. Its hover: "Argentina still demands
+# Tarija, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in 4
+# months."
+load	bol-1939-11-argentina-held-off.json	does
+# 011: the row pressed: the camera stands over Tarija, where three corps stand (Southern divisions, XI Corps, XIII Corps)
+press	ARGENTINA IS HELD OFF AT TARIJA
+# 012: ARMS AND THE BORDER: "THE WATCH IS KEPT", "It costs 205 this month.", and Argentina's entry: "It no longer has
+# the odds to march. Its staff counts odds of 2.7 to 1 on that frontier and wants 3.2 to 1 before it marches." and "Hold
+# the frontier as it is and it lets the demand rest in 4 months."
+open-page	abroad
+# 013
+close
+# 014: the month ends: December 1939, no ERROR, no war, and the row counts down: "it lets the demand rest in 3 months"
+end-month		does
+
+# ---- PART 3. Bolivia, February 1940, the demand never answered: Argentina has taken Tarija and offers peace ----
+# 015: the saved game opens. The alarm: "An Argentine corps has taken Tarija." and "Its army goes no further for now:
+# PEACE TALKS says for how long." The to-do list's first row: ARGENTINA OFFERS PEACE. Its hover: "Argentina has offered
+# you peace: it keeps Tarija and gives back the rest. The offer stands while it holds Tarija. Open PEACE TALKS. Its army
+# goes no further this month or the next 2."
+load	bol-1940-02-argentina-offers-peace.json	does
+# 016: the row pressed: the room PEACE TALKS. Headline "Argentina has offered you peace." Under Argentina: "Argentina
+# has offered you peace. The offer stands while it holds Tarija. Its army goes no further this month or the next 2." and
+# "Argentina would keep Tarija, the ground it claimed. Everything else either side has taken goes back to its owner.",
+# and the button ACCEPT. Check that the long note at the head of the room is not cut off.
+press	ARGENTINA OFFERS PEACE
+# 017: pressed: "Bolivia makes peace with Argentina and gives up Tarija."
+press	ACCEPT	does
+# 018: the room again: "You are at peace under a truce.", and "Truce with Argentina: 24 of 24 months left. Its staff
+# makes no war on you while it lasts. Declaring war on it ends the truce."
+open-page	peace
+# 019
+close
+# 020: the month ends: March 1940, no ERROR, Bolivia at peace, Tarija in Argentina's colour on the map
+end-month		does
+
+# ---- PART 4. Sweden, May 1940: Finland demanded Norrbotten, was held off by 5 divisions, and is at war with Germany now ----
+# 021: the saved game opens. The row: FINLAND HAS ITS HANDS FULL. Its hover: "Finland still demands Norrbotten, but it
+# is at war with Germany now and marches on nobody else meanwhile. If that lasts 2 months it lets the demand rest."
+load	swe-1940-05-finland-hands-full.json	does
+# 022: ARMS AND THE BORDER: "NO WATCH IS KEPT", and the entry "FINLAND DEMANDS NORRBOTTEN" with "It is at war with
+# Germany now, and marches on nobody else meanwhile." and "If that lasts 2 months it lets the demand rest."
+open-page	abroad

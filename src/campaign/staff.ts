@@ -413,6 +413,12 @@ export interface FrontOpts {
   gather?: boolean;
   /** For a test or a reading: enemy ground on the far side is joined whoever holds it, as it was before each country's was a front of its own. Nothing in the game asks for it. */
   joined?: boolean;
+  /**
+   * (The Pacific thread, 24 December 2026, Anything goes: claims.ts weigh.) The map as it stands, whatever the staff's
+   * fog: a neighbour that demands ground of the player's weighs his frontier by the troops that stand there, so that
+   * what holds it off is a number his own staff can tell him and that does not move by the month's draw. Asked nowhere else.
+   */
+  plain?: boolean;
   /** For a test or a reading: a far-side front reads what the pool spares, as it did before one membership. Nothing in the game asks for it. */
   pooled?: boolean;
 }
@@ -439,7 +445,7 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   const N = g.regions.length;
   // (The enemy under your fog, release 2, staffknows.ts: with its switch on a computer staff reads the enemy by what
   // its side can see and has identified, and reckons the rest. Null, and the true map, with the switch off.)
-  const eye = staffEye(g, nat, characterOf(g, nat));
+  const eye = o.plain ? null : staffEye(g, nat, characterOf(g, nat));
   const foe = (id: string): boolean => atWar(g, nat, id) || !!o.extra?.has(id);
   const inPlay = (r: Region): boolean => (o.scope ? o.scope.has(r.id) : !o.skip?.(r));
   // 1 friendly ground, 2 enemy ground.
@@ -1957,14 +1963,16 @@ const inWar = (g: Game, nat: string, op: Op): string[] => (op.side || (op.declar
  * (A great choice weighs what it could gather: the corps on garrison in taken ground are counted, rider C to ruling 234.
  * On a far-side front it weighs the front's members and what the pool spares of the corps that are not its members:
  * the design director's 19:52Z of 21 November 2026, in fronts().)
+ * `plain`: the map as it stands, whatever the staff's fog. No staff asks for it: it is for the player's own staff, which
+ * tells him what would hold off an army that is coming up against him (gathering.ts).
  */
-export function prospect(g: Game, nat: string, op: Op, skip: FrontOpts['skip']): Front | null {
+export function prospect(g: Game, nat: string, op: Op, skip: FrontOpts['skip'], plain = false): Front | null {
   const extra = new Set(targets(g, nat, op));
   if (!extra.size) {
     const foes = inWar(g, nat, op);
-    return foes.length ? fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0, gather: true }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
+    return foes.length ? fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0, gather: true, plain }).find((f) => f.enemies.some((e) => foes.includes(e))) ?? null : null;
   }
-  const found = fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true });
+  const found = fronts(g, nat, { extra, skip, busy: (f) => onSince(g, nat, f) > 0, gather: true, plain });
   if (op.chief !== undefined) {
     let best: Front | null = null;
     for (const f of found) if (f.enemies.includes(op.chief) && (!best || f.ratio > best.ratio)) best = f;

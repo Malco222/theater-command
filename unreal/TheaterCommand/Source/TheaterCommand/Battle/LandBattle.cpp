@@ -14,12 +14,14 @@
 #include "Battle/LandGrass.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMenCrouch.h"
+#include "Battle/LandMenTrench.h"
 #include "Battle/LandCrewEye.h"
 #include "Battle/LandCrowd.h" // TK1
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTrackMesh.h"
+#include "Battle/LandTree.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h" // SO1
 #include "Battle/StraightMesh.h"
@@ -406,8 +408,9 @@ namespace LandParts
 	}
 
 	/** A point of a thing's mesh (LandField's, x east, y north, z up, metres) as Unreal takes it: its paint times the
-	 * shade's tint, and its place on the leaves' card where it is on one. */
-	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, double U)
+	 * shade's tint, and its place on the leaves' card where it is on one. bRinds: wood painted on M_LandBark, whose bark
+	 * (LandTree::Rind) stands in the colour's alpha, 20 less for each, and how far round and up it in the place. */
+	static StraightMesh::FPoint ThingPoint(const LandField::Mesh& M, size_t K, const FVector3f& Tint, bool bOnCards, bool bRinds, double U)
 	{
 		const float* At = &M.Positions[K * 3];
 		const float* Way = &M.Normals[K * 3];
@@ -422,6 +425,12 @@ namespace LandParts
 			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.G * Tint.Y), 0, 255)),
 			static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(Paint.B * Tint.Z), 0, 255)), 255);
 		P.Uv = bOnCards ? FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]) : FVector2f::ZeroVector;
+		if (bRinds)
+		{
+			const int32 Rind = FMath::Clamp(FMath::FloorToInt32(M.Uvs[K * 2] / LandTree::RindStep), 0, 8);
+			P.Colour.A = static_cast<uint8>(255 - 20 * Rind);
+			P.Uv = FVector2f(M.Uvs[K * 2] - LandTree::RindStep * Rind, M.Uvs[K * 2 + 1]);
+		}
 		return P;
 	}
 
@@ -437,8 +446,10 @@ namespace LandParts
 	}
 
 	static UStaticMesh* ThingMesh(UObject* Owner, const FName& Name, const LandField::BaseMesh& Base, const FVector3f& Tint, UMaterialInterface* Ink, UMaterialInterface* LeafInk, double U,
-		const TArray<FThingLevel>& Further)
+		const TArray<FThingLevel>& Further, bool bOnBark)
 	{
+		// (its wood's bark where its paint is M_LandBark, near the eye alone: the levels further off have none)
+		const bool bRinds = bOnBark && !Base.Near.Uvs.empty() && Base.Near.Uvs.size() == 2 * Base.Near.Points();
 		TArray<const LandField::Mesh*> Levels;
 		Levels.Add(&Base.Near);
 		for (const FThingLevel& Level : Further)
@@ -489,7 +500,7 @@ namespace LandParts
 					const uint32 First = static_cast<uint32>(To.Points.Num());
 					for (size_t K = 0; K < M.Points(); ++K)
 					{
-						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, U));
+						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, bRinds && L == 0 && Part == 0, U));
 					}
 					CornersOf(M, First, To.Corners);
 				}
@@ -537,7 +548,7 @@ namespace LandParts
 				Corners.SetNum(Count);
 				for (int32 I = 0; I < Count; ++I)
 				{
-					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, U);
+					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, bRinds && L == 0 && Part == 0, U);
 					const FVertexID Vertex = D.CreateVertex();
 					Positions[Vertex] = P.At;
 					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
@@ -1498,8 +1509,9 @@ void ALandBattle::LoadInks()
 			GroundInk->SetVectorParameterValue(TEXT("WornColour"), FLinearColor(0.1f, 0.078f, 0.05f));
 			GroundInk->SetScalarParameterValue(TEXT("DetailFar"), 0.55f);
 		}
-		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks)
-		if (LandParts::OnTrial("bankfaces")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
+		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks, and "trenches", whose
+		// walls are cut earth)
+		if (LandParts::OnTrial("bankfaces") || LandParts::OnTrial("trenches")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
 	}
 	else
 	{
@@ -1542,6 +1554,32 @@ void ALandBattle::LoadInks()
 			{
 				bToldNoBoughs = true;
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandBoughs is missing (run Tools/build_content.sh with TC_REBUILD=M_LandBoughs): the trees are drawn as before \"leaftrees\"."));
+			}
+		}
+	}
+	// The same trees as a film shows them (release 2, the trial "filmtrees"; Brian, 24 December 2026, on all graphics:
+	// "Make it look great"): each leaf lit by its own lean and each tree its own shade (M_LandBoughsFilm in M_LandBoughs'
+	// place), and bark on the wood (M_LandBark). Both, or the trees of "leaftrees" (Open takes the word off the field),
+	// said once.
+	BarkInk = nullptr;
+	if (BoughInk && LandParts::OnTrial("filmtrees"))
+	{
+		UMaterialInterface* Film = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBoughsFilm.M_LandBoughsFilm"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* Bark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBark.M_LandBark"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Film && Bark)
+		{
+			BoughInk = UMaterialInstanceDynamic::Create(Film, this);
+			BarkInk = UMaterialInstanceDynamic::Create(Bark, this);
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the trees as a film shows them (\"filmtrees\"), on M_LandBoughsFilm and M_LandBark"));
+		}
+		else
+		{
+			static bool bToldNoFilmTrees = false;
+			if (!bToldNoFilmTrees)
+			{
+				bToldNoFilmTrees = true;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/%s is missing (run Tools/build_content.sh with TC_REBUILD=M_LandBoughsFilm,M_LandBark): the trees are drawn as without \"filmtrees\"."),
+					Film ? TEXT("M_LandBark") : TEXT("M_LandBoughsFilm"));
 			}
 		}
 	}
@@ -1709,6 +1747,8 @@ void ALandBattle::LoadInks()
 			PalmLeafInk = LeavesLike(LeafInk.Get());
 			LivelyBoughInk = LeavesLike(BoughInk.Get());
 			PalmBoughInk = LeavesLike(BoughInk.Get());
+			LivelyBarkInk = LeavesLike(BarkInk.Get());
+			PalmBarkInk = LeavesLike(BarkInk.Get());
 			// The grass leans from its root, about 8 degrees in a gust at a fresh breeze, its sheen 6 per cent. The ripe
 			// wheat bends toward the ear and nods back over 1.7 s, its sheen 11 per cent; the corn's and gaoliang's
 			// stalks alike, taller. A bush less. An oak bends toward its top, some 20 cm at 18 m, slowly, its leaves
@@ -1741,6 +1781,9 @@ void ALandBattle::LoadInks()
 			Blow(BoughInk, OfLeaf);
 			Blow(LivelyBoughInk, OfLivelyLeaf);
 			Blow(PalmBoughInk, OfPalmLeaf);
+			Blow(BarkInk, OfWood);
+			Blow(LivelyBarkInk, OfLively);
+			Blow(PalmBarkInk, OfPalm);
 			Blow(GroundInk, OfGround);
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the wind ON (-TheaterLandWind=%.2f): %.1f m/s toward %.0f degrees, the gusts run %.1f m/s, %.2f of a full sway"),
 				WindAsked, Speed, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), Travel, Gusty);
@@ -1956,10 +1999,14 @@ bool ALandBattle::Open()
 			Lay.Trial = LandParts::TrialWords();
 			// ("leaftrees" without its boughs' material, said by LoadInks: the trees as before it)
 			Lay.bNoBoughs = !BoughInk;
+			// (and "filmtrees" without its two: the trees of "leaftrees")
+			Lay.bNoRinds = !BarkInk;
 			// (and "fieldrows" without its surface: the fields' paint as before it)
 			Lay.bNoRows = !LandParts::RowedGround();
 			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
 			Lay.bNoGrass = !SlabInk;
+			// (and "trenches" in a recorded battle: its men were drawn before there were any, and would stand about beside them)
+			Lay.bNoTrenches = !Rec.bLive;
 			if (!Lay.Trial.empty())
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: -TheaterLandTrial=%s: these looks on trial are ON"), *LandParts::Wide(Lay.Trial));
@@ -2434,6 +2481,14 @@ bool ALandBattle::Open()
 	{
 		LandEye::World EyeWorld;
 		EyeWorld.Height = PlayWorld.Height;
+		// (over the bank of a dug trench, never down in it: on trial "trenches")
+		if (const LandTrench::Works* Dug = FieldPtr->Trenches())
+		{
+			EyeWorld.Height = [Height = PlayWorld.Height, Dug](double X, double Y)
+			{
+				return Height(X, Y) + (Dug->Off(X, Y) < LandTrench::Works::Reach ? std::max(0.0, Dug->Rise(X, Y)) : 0.0);
+			};
+		}
 		EyeWorld.Free = [FieldPtr](const LandPlay::Vec& At)
 		{
 			LandField::Drawn What2 = LandField::Drawn::Pasture;
@@ -2755,6 +2810,17 @@ bool ALandBattle::Open()
 	S.Holes.Lit = GroundLit;
 	// (the thrown soil laid on the ground as drawn, its flat triangles, so its thin edge never sinks under them)
 	S.Holes.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
+	// (release 2: the trenches of a dug-in line, -TheaterLandTrial=trenches: whoever stands in one stands on its floor, and
+	// a hole torn over it is laid over its walls; off: none are dug, and nothing here asks)
+	S.Holes.Trench = nullptr;
+	const LandTrench::Works* Trenches = FieldPtr->Trenches();
+	if (Trenches)
+	{
+		S.Holes.Trench = [Trenches](double X, double Y, double& Z, bool& bIn) { return Trenches->StandsAt(X, Y, Z, bIn); };
+	}
+	UE_LOG(LogTheater, Log, TEXT("Land battle: trenches %s"),
+		Trenches ? *FString::Printf(TEXT("dug (-TheaterLandTrial=trenches, release 2): %d runs, %d places for men"), static_cast<int32>(Trenches->Runs().size()), static_cast<int32>(Trenches->Slots().size()))
+				 : LandParts::OnTrial("trenches") ? S.Rec.bLive ? TEXT("on trial, but none on this field") : TEXT("on trial, but a recorded battle has none") : TEXT("off"));
 	// (-TheaterLandCraterOldEdge: the crater's edge as before the art director's 23 November seam, for the A/B)
 	S.Holes.bOldEdge = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandCraterOldEdge"));
 	// Effects (R2): crater variety (-TheaterLandCraterVariety; Brian, 23 November: "make the explosion craters different
@@ -2810,7 +2876,17 @@ bool ALandBattle::Open()
 		S.Holes.SetEarth(FieldPtr->EarthWord()); // (a region's own: the desert's sand, Italy's red earth, ...)
 	}
 	// And the tracks' marks, on the same ground and paint (none across a dug hole's bowl).
-	S.Ruts.Begin([FieldPtr](double X, double Y) { return FieldPtr->HeightAt(X, Y); }, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
+	// (over a trench's bank they climb it; none lie across the trench itself, whose ground is gone: DugAt)
+	S.Ruts.Begin([FieldPtr, Trenches](double X, double Y)
+		{
+			double Z = FieldPtr->HeightAt(X, Y);
+			bool bIn = false;
+			if (Trenches)
+			{
+				Trenches->StandsAt(X, Y, Z, bIn);
+			}
+			return Z;
+		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Snow = FieldPtr->SnowLying();
 	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
@@ -3093,6 +3169,7 @@ bool ALandBattle::Open()
 		Shots.Sort([](const FShot& A, const FShot& B) { return A.At < B.At; });
 	}
 
+	BeginWarmField();
 	ShowScreen();
 	bBegun = true;
 	SetActorTickEnabled(true);
@@ -3496,9 +3573,10 @@ void ALandBattle::LayThings()
 		using LB = LandField::Base;
 		const auto Named = [&Shape](const char* Word) { return Shape.Name.find(Word) != std::string::npos; };
 		const auto LeavesOn = [&Shape](UMaterialInstanceDynamic* Leaves, UMaterialInstanceDynamic* Boughs) -> UMaterialInterface* { return Shape.bBoughs ? Boughs : Leaves; };
-		const FWindPaint AsTree{ WoodInk.Get(), LeavesOn(LeafInk.Get(), BoughInk.Get()) };
-		const FWindPaint AsLively{ LivelyInk.Get(), LeavesOn(LivelyLeafInk ? LivelyLeafInk.Get() : LeafInk.Get(), LivelyBoughInk ? LivelyBoughInk.Get() : BoughInk.Get()) };
-		const FWindPaint AsPalm{ PalmInk.Get(), LeavesOn(PalmLeafInk ? PalmLeafInk.Get() : LeafInk.Get(), PalmBoughInk ? PalmBoughInk.Get() : BoughInk.Get()) };
+		const auto WoodOn = [&Shape](UMaterialInstanceDynamic* Wood, UMaterialInstanceDynamic* Bark) { return Shape.bRinds && Bark ? Bark : Wood; };
+		const FWindPaint AsTree{ WoodOn(WoodInk.Get(), BarkInk.Get()), LeavesOn(LeafInk.Get(), BoughInk.Get()) };
+		const FWindPaint AsLively{ WoodOn(LivelyInk.Get(), LivelyBarkInk.Get()), LeavesOn(LivelyLeafInk ? LivelyLeafInk.Get() : LeafInk.Get(), LivelyBoughInk ? LivelyBoughInk.Get() : BoughInk.Get()) };
+		const FWindPaint AsPalm{ WoodOn(PalmInk.Get(), PalmBarkInk.Get()), LeavesOn(PalmLeafInk ? PalmLeafInk.Get() : LeafInk.Get(), PalmBoughInk ? PalmBoughInk.Get() : BoughInk.Get()) };
 		switch (B)
 		{
 		case LB::Wheat:
@@ -3791,11 +3869,13 @@ void ALandBattle::LayThings()
 			const FString Name = FString::Printf(TEXT("LandThing_%s_%d_%d"), *LandParts::Wide(Shape.Name), Kind, Shade);
 			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
 			UMaterialInstanceDynamic* Blown = Wind.Paint;
-			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : ThingInk.Get();
+			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : ThingInk.Get();
+			// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
+			const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
 			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
 			// (what the wind moves: its own paint, its leaves' cards, the stalks)
 			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
-			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further);
+			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);
 			if (!Mesh)
 			{
 				continue;
@@ -4550,6 +4630,10 @@ void ALandBattle::MakeMen()
 	// LandMenCrouch.h): two poses made from each file's own clips as it is read, before the crowd takes it.
 	const bool bCrouch = LandParts::OnTrial("crouch") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrouch"));
 	int32 Crouching = 0;
+	// Men up at a trench's front wall, and a gunner with his gun on its bank (release 2, the trial word "trenches";
+	// LandMenTrench.h): made the same way.
+	const bool bTrenchMen = LandParts::OnTrial("trenches");
+	int32 AtWall = 0;
 	TSet<FString> DetailArmies;
 	int32 Files = 0;
 	int32 DressedFiles = 0;
@@ -4568,6 +4652,7 @@ void ALandBattle::MakeMen()
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: %s from Models/Soldiers/Detail"), *Name);
 				Crouching += bCrouch && LandMen::CrouchLow(*Detail) ? 1 : 0;
+				AtWall += bTrenchMen && LandMen::StandTo(*Detail) ? 1 : 0;
 				Crowd->AddSoldier(LandParts::Narrow(Army), Detail);
 				DetailArmies.Add(Army);
 				++Files;
@@ -4583,6 +4668,7 @@ void ALandBattle::MakeMen()
 		std::string Error;
 		const bool bRead = One->Load(LandParts::Narrow(Text), Error, bWornMen);
 		Crouching += bRead && bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
+		AtWall += bRead && bTrenchMen && LandMen::StandTo(*One) ? 1 : 0;
 		if (!bRead)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
@@ -4617,6 +4703,10 @@ void ALandBattle::MakeMen()
 	if (bCrouch)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: men under fire crouch or lie flat (%d of %d soldier files)"), Crouching, Files);
+	}
+	if (bTrenchMen)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: men stand to at a trench's wall (%d of %d soldier files)"), AtWall, Files);
 	}
 	// Effects (R2): shell and tank hits throw men and take limbs off (-TheaterLandGore; Brian, 22 November: "make more
 	// graphic animations if a guy gets shot or blown up", "with limbs coming off"): each file's gore twin, where the
@@ -9150,6 +9240,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	}
 	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
 	TurnStillLeaves();
+	// (tc.Speed.WarmField: the paints of the battle's own meshes hung round the eye as the field comes up, LandBattleWarm.cpp)
+	WarmField(DeltaSeconds); // (the frame's whole time, not the battle's clamped step)
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");

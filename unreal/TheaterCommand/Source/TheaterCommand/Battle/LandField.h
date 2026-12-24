@@ -39,6 +39,11 @@
  * Instances (Near close, Far beyond FarFrom); each frame ask Clutter for the squares round the eye; and stand men,
  * tanks, guns and shell bursts on At(), which is the surface drawn, banks and lanes included.
  */
+namespace LandTrench
+{
+	class Works;
+}
+
 namespace LandField
 {
 	/** A vertex colour: 8-bit sRGB. */
@@ -155,10 +160,17 @@ namespace LandField
 		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
 		 * before the trial "thickgrass", also where it is asked for. */
 		bool bNoGrass = false;
+		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
+		bool bNoTrenches = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+		/** The game has no material for the barks (M_LandBark not built): the trees' wood in plain paint, as before the trial
+		 * "filmtrees", also where it is asked for. */
+		bool bNoRinds = false;
+		/** Whether those trees wear their bark (LandTree::Rind; the trial "filmtrees"). */
+		bool FilmTrees() const { return LeafTrees() && Tried("filmtrees") && !bNoRinds; }
 
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
@@ -423,6 +435,9 @@ namespace LandField
 		 */
 		Mesh FarCards, Crown, CrownCards;
 		bool bBoughs = false;
+		/** Its wood near the eye wears its bark, and the dark within it dead twigs (release 2, the trial "filmtrees"): Near's
+		 * Uvs are its places on the barks' picture (LandTree::RindStep; T_LandBark, M_LandBark). Set before it is grown. */
+		bool bRinds = false;
 		/** A clump of grass or corn of LandGrass's (release 2, the trial "thickgrass"): its cards carry the grass's picture
 		 * (T_LandGrass, M_LandGrass). */
 		bool bGrass = false;
@@ -704,6 +719,10 @@ namespace LandField
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",
 		 * "lush", "hay cut", "meadow", "rye", "steppe", "fallow"; "" for none), for tests and sheets. */
 		std::string CropOfParcel(int Parcel) const;
+
+		/** The trenches of the dug-in line (on trial, "trenches": LandTrench.h), dug into the tiles' near meshes; null where
+		 * none is dug. */
+		const LandTrench::Works* Trenches() const;
 
 		const Tally& Laid() const;
 		/** The look laid (LandScape::NameOf: "bocage", "steppe", "desert", ...) and the snow lying on it (0 to 1). */
