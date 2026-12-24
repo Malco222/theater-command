@@ -13409,6 +13409,11 @@ namespace TheaterFx
 		auto Sane = [](const Rgb& C, const Rgb& Usual) { return C.R == C.R && C.G == C.G && C.B == C.B ? C : Usual; };
 		R.PaleUpCol = Sane(Picture(P + "pale_up_colour", R.Col2), R.Col2);
 		R.PaleUpLit = Sane(Picture(P + "pale_up_lit", R.Lit), R.Lit);
+		R.TakeS = SafeNum(Num(P + "take_s", 0.0), 0.0, 3600.0, 0.0);
+		R.TakeFrom = SafeNum(Num(P + "take_from", 0.25), 0.05, 1.0, 0.25);
+		R.FlameBeyond = SafeNum(Num(P + "flame_beyond_m", 0.0), 0.0, 1.0e5, 0.0);
+		R.FlameOver = SafeNum(Num(P + "flame_over", 0.0), 0.0, 2.0, 0.0);
+		R.FlameGlow = SafeNum(Num(P + "flame_glow", 0.0), 0.0, 1.0, 0.0);
 		// (and never more than some four hundred puffs of a kind alive to a fire, however often the recipe asks)
 		R.ColumnEvery = std::max(R.ColumnEvery, std::max(R.ColumnLife.A, R.ColumnLife.B) / 400.0);
 		if (R.BaseEvery > 0.0)
@@ -14451,6 +14456,10 @@ namespace TheaterFx
 		On.Apart = 2.0 * std::sqrt(Long * Wide / static_cast<double>(On.Seats));
 		// (put out, BurnOut: lower and lower, and none once it is beaten)
 		On.Low = S.OutAt >= 0.0 && Now > S.OutAt ? Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3)) : 1.0;
+		if (bOil)
+		{
+			On.Low *= S.Oil.Took(Now - S.Start); // (take_s)
+		}
 		// (a middling picture of FilmFire's: as wide as it lays them, as high for that as it makes them)
 		On.Tall = std::clamp(On.Apart * 1.9, 0.6, 60.0) * (bOil ? 2.1 : 2.2) * (Now < S.Flames ? On.Low : 0.0);
 		const Vec TrueWind = Wind.X == Wind.X && Wind.Y == Wind.Y ? Vec(Wind.X, Wind.Y, 0.0) : Vec();
@@ -15016,16 +15025,17 @@ namespace TheaterFx
 			return; // (SetFilm: the flames' own pictures have the smoke they turn into over them, all across the slick)
 		}
 		const OilRow& R = S.Oil;
+		const double Across = S.Across * R.Took(T - S.Start); // (take_s: while it takes hold, less of it)
 		// (every time seed goes through a signed number first: a fire lit with time already behind it is grown from
 		// before the clock's zero, and a negative number cast straight to an unsigned one is undefined; the Mac's chip
 		// gave 0, one puff copied up the whole column. The pre-check, 05:07Z)
 		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(T * 1000.0)) * 0xD6E8FEB86659FD93ull + 41ull));
-		const double A = D.U(0.0, 2.0 * Pi), Out_ = std::sqrt(D.U()) * R.HeadSpread * S.Across;
+		const double A = D.U(0.0, 2.0 * Pi), Out_ = std::sqrt(D.U()) * R.HeadSpread * Across;
 		const bool bFlat = R.BaseFlat < 0.999;
 		Bit B;
 		B.Born = T;
 		B.Life = R.BaseLife.Pick(D);
-		B.R0 = R.BaseR.Pick(D) * S.Across;
+		B.R0 = R.BaseR.Pick(D) * Across;
 		B.R1 = B.R0 * D.U(1.6, 2.2);
 		B.Grow = 0.5;
 		if (bFlat)
@@ -15060,6 +15070,7 @@ namespace TheaterFx
 		B.Turn = D.U(0.0, 2.0 * Pi);
 		B.TwinPx = R.TwinPx;
 		B.bKeep = R.bKeep && !bFlat; // (a low roll on the far horizon is under a pixel high: it may go when the screen is full)
+		B.OwnBeyond = std::max(B.OwnBeyond, R.FlameBeyond);
 		Bits.push_back(B);
 	}
 
@@ -15068,16 +15079,18 @@ namespace TheaterFx
 		// One puff of the column: born over a head of the fire, black and thick, climbing at first fast and then slower
 		// as it cools, so with the wind carrying it all the while the column stands up from the sea and bends over
 		const OilRow& R = S.Oil;
+		const double Took = R.Took(T - S.Start), Across = S.Across * Took; // (take_s: while it takes hold, less of it)
 		Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(T * 1000.0)) * 0x2545F4914F6CDD1Dull + (bPall ? 83ull : 29ull)));
-		const Vec& Head = S.Heads[static_cast<size_t>(D.Whole(0, static_cast<int>(S.Heads.size()) - 1))];
-		const double Big = std::pow(S.Across / 100.0, 0.4); // (a bigger fire's smoke climbs higher)
+		const Vec& Seat = S.Heads[static_cast<size_t>(D.Whole(0, static_cast<int>(S.Heads.size()) - 1))];
+		const Vec Head = Took < 1.0 ? S.At + (Seat - S.At) * Took : Seat; // (it spreads from its middle)
+		const double Big = std::pow(Across / 100.0, 0.4); // (a bigger fire's smoke climbs higher)
 		Bit B;
 		B.Born = T;
 		B.Life = R.ColumnLife.Pick(D);
-		B.R0 = R.R0.Pick(D) * S.Across;
-		B.R1 = R.R1.Pick(D) * S.Across;
+		B.R0 = R.R0.Pick(D) * Across;
+		B.R1 = R.R1.Pick(D) * Across;
 		B.Grow = R.Grow;
-		B.From = Head + Vec(D.Bell(), D.Bell(), 0.0) * (R.HeadR.Pick(D) * S.Across * 0.5) + ZUp * (R.FlameUp + 0.5 * B.R0);
+		B.From = Head + Vec(D.Bell(), D.Bell(), 0.0) * (R.HeadR.Pick(D) * Across * 0.5) + ZUp * (R.FlameUp + 0.5 * B.R0);
 		// (hot at first: it shoots up off the fire and the push dies away over burst_drag's seconds, then it climbs slowly
 		// as it cools; so the column stands nearly upright off the water and bends over down the wind higher up)
 		B.Vel = Vec(D.Bell(), D.Bell(), 0.0) * 0.6 + ZUp * (R.Burst.Pick(D) * Big);
@@ -15128,7 +15141,7 @@ namespace TheaterFx
 			// where its push gives out, then run nearly level down the wind as a widening, flattening sheet two or three
 			// times the column's height long, thinning to nothing)
 			B.Life = R.PallLife.Pick(D);
-			B.R1 = R.PallR1.Pick(D) * S.Across;
+			B.R1 = R.PallR1.Pick(D) * Across;
 			B.Grow = 0.8;
 			B.Windage = R.PallWindage.Pick(D);
 			B.Alpha = R.PallAlpha.Pick(D);
@@ -15424,13 +15437,15 @@ namespace TheaterFx
 				while (!bFilmFlames && S.Next <= Now && S.Next < S.Flames)
 				{
 					Dice D(S.Seed ^ (static_cast<uint64_t>(static_cast<int64_t>(S.Next * 1000.0)) * 0x9E3779B97F4A7C15ull + 7ull));
-					for (const Vec& Head : S.Heads)
+					const double Took = R.Took(S.Next - S.Start);
+					for (const Vec& Seat : S.Heads)
 					{
+						const Vec Head = Took < 1.0 ? S.At + (Seat - S.At) * Took : Seat; // (take_s: it spreads from its middle)
 						if (R.FlameOdds < 1.0 && D.U() > R.FlameOdds)
 						{
 							continue;
 						}
-						const double Rf = R.FlameR.Pick(D);
+						const double Rf = R.FlameR.Pick(D) * std::sqrt(Took);
 						const bool bShort = D.U() < 0.25;
 						Bit B;
 						B.Born = S.Next;
@@ -15454,6 +15469,28 @@ namespace TheaterFx
 						B.Rim = 0.1;
 						B.Rough = 0.25;
 						B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+						B.OwnBeyond = std::max(B.OwnBeyond, R.FlameBeyond);
+						B.Nearer += R.FlameOver * S.Across * Took;
+						B.bLight = true;
+						Bits.push_back(B);
+					}
+					if (R.FlameGlow > 0.0)
+					{
+						// (one soft light over the last as it goes, so it flickers and never blinks)
+						Bit B;
+						B.Born = S.Next;
+						B.R0 = B.R1 = S.Across * Took * D.U(0.6, 0.9);
+						B.From = S.At + Vec(D.Bell(), D.Bell(), 0.0) * (0.12 * S.Across * Took) + ZUp * (R.FlameUp + 0.3 * B.R0);
+						B.Life = 3.0 * R.FlameEvery;
+						B.Col = B.Col2 = R.Flame;
+						B.Alpha = R.FlameGlow * D.U(0.7, 1.0);
+						B.FadeIn = R.FlameEvery;
+						B.Hold = 0.4;
+						B.Heart = 0.5;
+						B.Rough = 0.0;
+						B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+						B.OwnBeyond = std::max(B.OwnBeyond, R.FlameBeyond);
+						B.Nearer += R.FlameOver * S.Across * Took;
 						B.bLight = true;
 						Bits.push_back(B);
 					}

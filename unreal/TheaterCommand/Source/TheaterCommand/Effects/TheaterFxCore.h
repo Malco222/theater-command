@@ -1229,6 +1229,24 @@ namespace TheaterFx
 			// (fx-air r2: the column pales and thins as it climbs, pale_up_m and the rest; see Bit::PaleUpM. 0: as before)
 			double PaleUpM = 0.0, PaleUpMost = 0.0, PaleUpPow = 1.0, ThinUp = 0.0;
 			Rgb PaleUpCol, PaleUpLit;
+			// (take_s, a city's fire: over this many seconds it takes hold, from TakeFrom of its width, flames and smoke
+			// alike, to all of it: Took. 0: whole from its first moment, as before)
+			double TakeS = 0.0, TakeFrom = 0.25;
+			// (flame_beyond_m: its flames and the low smoke among them drawn this far off, where that is farther than the
+			// scene draws; flame_over: its flames sorted this share of its width nearer the eye, to show through the foot of
+			// their own smoke; flame_glow: a soft light this strong over the whole of it, on its own smoke and the streets
+			// round it. 0: as before)
+			double FlameBeyond = 0.0, FlameOver = 0.0, FlameGlow = 0.0;
+			/** How much of its width an oil fire has After seconds from its start. */
+			double Took(double After) const
+			{
+				if (TakeS <= 0.0)
+				{
+					return 1.0;
+				}
+				const double X = std::min(1.0, std::max(0.0, After / TakeS));
+				return TakeFrom + (1.0 - TakeFrom) * X * (2.0 - X);
+			}
 		};
 		/** A big fire's smoke as a bank of lumps run out down the wind (fire.smoke_bank), read when the fire starts. */
 		struct BankRow
