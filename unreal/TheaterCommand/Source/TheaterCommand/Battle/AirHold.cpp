@@ -111,8 +111,10 @@ double AirHold::Fit(const std::vector<const AirShow::PlaneOut*>& In, const Told&
 		const Vec D = A->At - Mid;
 		Asked.push_back(std::max((std::fabs(D.Dot(R)) + 0.5 * Span) / Half, (std::fabs(D.Dot(U)) + 0.2 * Span) / High) - D.Dot(F));
 	}
-	// (nine in ten of them: one straggler does not push the whole formation away)
-	const size_t Nth = (Asked.size() - 1) * 9 / 10;
+	// (most of them, not all: stragglers do not push the whole formation away)
+	const auto Gone = std::count_if(In.begin(), In.end(), [](const AirShow::PlaneOut* A) { return A->bBombsGone; });
+	const double Share = static_cast<size_t>(Gone) * 2 >= In.size() ? FitsHomeward : Fits;
+	const size_t Nth = static_cast<size_t>(static_cast<double>(Asked.size() - 1) * Share);
 	std::nth_element(Asked.begin(), Asked.begin() + static_cast<std::ptrdiff_t>(Nth), Asked.end());
 	const double Old = AirDesk::Overview::TypeAwayOf(Span);
 	return std::clamp(Asked[Nth], std::min(Old, Span * 1920.0 / (MostPixels * 2.0 * std::tan(27.5 * Pi / 180.0))), Old);
