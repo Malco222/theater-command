@@ -56,7 +56,7 @@ import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendl
 import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
-import { harbourOpen, prizeOut } from './prizes';
+import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
 import {
@@ -1919,6 +1919,16 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
+  // (The campaign playtest of 24 December 2026, the landings: a force starved in its second month ashore because the
+  // harbour it took had been wrecked as it fell, and its card had said only that the supply ships would reach it. The
+  // card now says what the rules hold for any harbour taken from an enemy, prizes.ts burnChance: nothing he cannot know.)
+  else if (hasPrize(g, to, 'harbour') && to.ctrl !== nat && !allied(g, nat, to.ctrl)) {
+    const wait = PRIZES.burn.months.harbour;
+    lines.push({
+      label: `The harbour at ${to.name}`, value: 'may be wrecked',
+      effect: `if its defenders blow up the quays as they go, no ship feeds the force through them for about ${wait === 1 ? 'a month' : `${wait} months`}: tanks or airborne troops in the landing leave them less time for it, and an engineer corps ashore has the quays working in about half the time`,
+    });
+  }
   return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines };
 }
 
