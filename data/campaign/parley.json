@@ -20,6 +20,7 @@
     "ground": "It has lost more ground to you than it has taken from you",
     "groundOld": "It has lost more ground to you since this campaign began than it has taken from you",
     "count": "{n} of {months} months",
+    "countLate": "All three hold now. The count is taken as each month turns, before the armies move, and last time they did not all hold.",
     "willSign": "{Name} will sign if you ask.",
     "wontTalk": "{Name} will not talk yet.",
     "offered": "{Name} has offered you peace. The offer stands while all three hold.",
