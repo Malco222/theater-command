@@ -13,6 +13,10 @@
 #include "Campaign/BigWorks.h" // (release 2, the great works: tc.Map.BigWorks)
 #include "Campaign/CampaignSnowLook.h" // (release 2, winter that looks like winter: tc.Map.TrueSnow)
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
+#include "Campaign/CampaignTrueLand.h" // (release 2, the land as it lies: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke)
+#include "Campaign/CampaignTrueWoods.h"
+#include "Campaign/MapRivers.h"
+#include "Campaign/MapSmoke.h"
 
 // (the land's own sun and shade at the evening: kept with the rest of the evening's look, in the room)
 FLinearColor ACampaignEnvironment_DuskSun();
@@ -334,6 +338,7 @@ ACampaignMapActor::ACampaignMapActor()
 	CloudMesh = MakeMesh(TEXT("Clouds"), false);
 	SmokeMesh = MakeMesh(TEXT("Smoke"), false);
 	FlakSmokeMesh = MakeMesh(TEXT("FlakSmoke"), false);
+	BillowMesh = MakeMesh(TEXT("Billows"), false); // (release 2, tc.Map.TrueSmoke: empty while it is off)
 	BeamMesh = MakeMesh(TEXT("Searchlights"), false);
 	FireGlowMesh = MakeMesh(TEXT("FireGlow"), false);
 	GunLineMesh = MakeMesh(TEXT("GunLines"), true);
@@ -431,6 +436,7 @@ bool ACampaignMapActor::BuildMap()
 	// The pieces and town markers still cast theirs onto it. "-TheaterLandShadows" turns it back on to compare.
 	bLandShadows = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShadows"));
 
+	TrueLand::Begin(); // (release 2, the land as it lies: its sheets are painted on other threads while the ground is built)
 	LoadMaterials();
 	Terrain.Build(Data);
 	IslandShore.Reset(); // (tc.Map.SoftFog: reckoned again from this sheet when it is asked for)
@@ -753,7 +759,7 @@ void ACampaignMapActor::KeepSeamTwins()
 	// drawn; the lights of the night have a whole twin, KeepLightsTwin. The woods and the towns are moved whole:
 	// SquaresRound. Still laid once: the shadows of the clouds, which lie over the home map alone.)
 	UProceduralMeshComponent* const Kept[] = {
-		BorderMesh.Get(), RailMesh.Get(), RiverMesh.Get(), WorksMesh.Get(), WorksLeftMesh.Get(), CivicMesh.Get(), PrizesMesh.Get(), ScarsMesh.Get(),
+		BorderMesh.Get(), RailMesh.Get(), RiverMesh.Get(), RiverDampMesh.Get(), WorksMesh.Get(), WorksLeftMesh.Get(), CivicMesh.Get(), PrizesMesh.Get(), ScarsMesh.Get(),
 		BuildingsMesh.Get(), BigWorksMesh.Get(), TownMesh.Get(), TownFarMesh.Get(), AirSignMesh.Get(), AirPennantMesh.Get(), GunLineMesh.Get(), ColumnsMesh.Get(),
 		LanesMesh.Get(), ChartMesh.Get(), WrecksMesh.Get(), WatchMesh.Get(), FrontLineMesh.Get(), EnemyReachMesh.Get(), CutLampMesh.Get(),
 		RailLightMesh.Get(), OrdersMesh.Get(), HighlightMesh.Get(), MovesMesh.Get(), PointerMesh.Get(), WakeMesh.Get() };
@@ -2470,6 +2476,17 @@ void ACampaignMapActor::DressBeyond(UMaterialInstanceDynamic* Sheet) const
 	// (each whole plot beyond Europe has a thin light edge; "-TheaterOldFields" lays the fields as they were)
 	// (and a plot there is under three times as long as it is wide: Europe's strips, at 2.2 rows to the field's
 	// length, came out six to one once two or three of a tone lay end to end. "-TheaterPlots=strip,edge" tries others.)
+	if (bTrueFields)
+	{
+		// (release 2, tc.Map.TrueFields is Europe's: copied from Europe's paint, a sheet beyond it gets the quilt back)
+		Sheet->SetTextureParameterValue(TEXT("Fields"), FieldsPicture);
+		Sheet->SetVectorParameterValue(TEXT("QuiltMean"), QuiltMean);
+		Sheet->SetScalarParameterValue(TEXT("FieldBond"), 0.37f);
+		Sheet->SetScalarParameterValue(TEXT("FieldsCrisp"), 1.0f);
+		Sheet->SetScalarParameterValue(TEXT("FieldStrip"), 2.2f);
+		Sheet->SetScalarParameterValue(TEXT("FieldsStrength"), FMath::Max(FieldsShown, 0.0f));
+		Sheet->SetScalarParameterValue(TEXT("HedgeStrength"), FMath::Max(HedgesShown, 0.0f));
+	}
 	static const bool bPlotEdges = !FParse::Param(FCommandLine::Get(), TEXT("TheaterOldFields"));
 	static float PlotStrip = 1.4f, PlotEdge = 0.45f; // (the art director's choice of 18 November: two to one, about thirty-seven dots by eighteen from playing height)
 	static bool bPlotsRead = false;
@@ -3036,6 +3053,33 @@ void ACampaignMapActor::LoadMaterials()
 	}
 	SceneryMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
 	WoodsMaterial = MakeSurface(0.85f, 0.2f, 0.0f, 0.0f, Shroud);
+	// (Release 2, the land as it lies: the trees as painted cards, and the dark that lies under them and along the rivers.)
+	bTrueWoods = false;
+	if (TrueLand::Woods())
+	{
+		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapWoods.M_MapWoods")))
+		{
+			WoodsMaterial = UMaterialInstanceDynamic::Create(Painted, this);
+			WoodsMaterial->SetTextureParameterValue(TEXT("Leaves"), TrueLand::LeafSheet());
+			WoodsMaterial->SetScalarParameterValue(TEXT("Toward"), TrueLand::Numbers().Toward);
+			bTrueWoods = true;
+		}
+		else
+		{
+			UE_LOG(LogTheater, Warning, TEXT("True woods: tc.Map.TrueWoods is on, but M_MapWoods is missing (run Tools/build_content.sh to make it). The trees are drawn as before."));
+		}
+	}
+	if (bTrueWoods || TrueLand::Rivers())
+	{
+		UMaterialInterface* Dark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapShade.M_MapShade"));
+		if (!Dark)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("True land: M_MapShade is missing (run Tools/build_content.sh to make it). The shade on ground out of sight is drawn as dark as anywhere."));
+		}
+		TreeShadeInk = Dark ? UMaterialInstanceDynamic::Create(Dark, this) : MakeInk();
+		RiverShadeInk = Dark ? UMaterialInstanceDynamic::Create(Dark, this) : MakeInk();
+	}
+	TreeShadeShown = RiverShadeShown = -1.0f;
 
 	// The land and the sea take their colour from pictures painted in PaintGround.
 	LandMaterial = UMaterialInstanceDynamic::Create(Load(TEXT("/Game/Campaign/Materials/M_Land.M_Land")), this);
@@ -3279,6 +3323,27 @@ void ACampaignMapActor::PaintGround()
 	LandMaterial->SetTextureParameterValue(TEXT("Masks"), MasksPicture);
 	LandMaterial->SetTextureParameterValue(TEXT("Cover"), CoverPicture);
 	LandMaterial->SetTextureParameterValue(TEXT("Fields"), FieldsPicture);
+	// (Release 2, the land as it lies, tc.Map.TrueFields: on Europe's own sheet the quilt gives way to a picture of farmland,
+	// with its strips, its hedges and its tracks in it. The world beyond keeps the quilt, whose tones are also the dice of
+	// the prairies' squares: DressBeyond. An M_Land made before the picture has no way to lay it.)
+	bTrueFields = false;
+	if (TrueLand::Fields())
+	{
+		if (LandMaterial->K2_GetScalarParameterValue(TEXT("FieldBond")) > 0.0f) // (0.37 as it is made; nought where there is none)
+		{
+			TrueFieldsMean = FLinearColor::White;
+			TrueFieldsPicture = TrueLand::FieldsSheet(TrueFieldsMean);
+			LandMaterial->SetTextureParameterValue(TEXT("Fields"), TrueFieldsPicture);
+			LandMaterial->SetScalarParameterValue(TEXT("FieldBond"), 0.0f);
+			LandMaterial->SetScalarParameterValue(TEXT("FieldStrip"), 1.0f);
+			LandMaterial->SetScalarParameterValue(TEXT("FieldsCrisp"), 30.0f);
+			bTrueFields = TrueFieldsPicture != nullptr;
+		}
+		else
+		{
+			UE_LOG(LogTheater, Warning, TEXT("True fields: tc.Map.TrueFields is on, but M_Land was made before it (run TC_REBUILD=M_Land Tools/build_content.sh). The fields are drawn as a quilt."));
+		}
+	}
 	LandMaterial->SetTextureParameterValue(TEXT("Lie"), LiePicture);
 	LandMaterial->SetTextureParameterValue(TEXT("Fog"), FogPicture);
 	{
@@ -3300,6 +3365,16 @@ void ACampaignMapActor::PaintGround()
 			// (a town or a wood under the haze: as dark as the ground it stands on; with tc.Map.SoftFog lighter, and in the haze: SetNight)
 			Stands->SetScalarParameterValue(TEXT("DrawnDark"), !SoftFog::On() ? 0.45f : bStandsInMist ? SoftFog::Numbers().Stands : SoftFog::Numbers().StandsAlone);
 			Stands->SetScalarParameterValue(TEXT("DrawnMist"), !bStandsInMist ? 0.0f : Stands == WoodsMaterial.Get() ? SoftFog::Numbers().MistTrees : SoftFog::Numbers().Mist);
+		}
+	}
+	// (release 2, the land as it lies: the shade on the ground is thinner under the haze)
+	for (UMaterialInstanceDynamic* Shade : { TreeShadeInk.Get(), RiverShadeInk.Get() })
+	{
+		if (Shade && Data.Width > 0.0 && Data.Height > 0.0)
+		{
+			Shade->SetTextureParameterValue(TEXT("Fog"), FogPicture);
+			Shade->SetVectorParameterValue(TEXT("FogFrame"), FLinearColor(1.0f / (UnitScale * Data.Width), 0.5f, -1.0f / (UnitScale * Data.Height), 0.5f));
+			Shade->SetScalarParameterValue(TEXT("Drawn"), 1.0f);
 		}
 	}
 	// (the nation's stain lies over the canopy at a little under half its strength: a wood is green first, and its owner's second)
@@ -3356,6 +3431,10 @@ void ACampaignMapActor::PaintGround()
 		// (a part in five is green and a part in five fallow, so that the plain reads gold; and what the crops fade toward from high up)
 		LandVector(TEXT("FieldMean"), Wheat * 0.6f + Fallow * 0.2f + Green * 0.2f);
 		LandVector(TEXT("QuiltMean"), QuiltMean);
+		if (bTrueFields)
+		{
+			LandMaterial->SetVectorParameterValue(TEXT("QuiltMean"), TrueFieldsMean);
+		}
 	}
 	{
 		// Woods on a warm-stained nation (Poland's red, Holland's orange) went chocolate: a very dark green takes
@@ -5385,6 +5464,7 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 	BuildWaterways();
 	BuildRailways();
 	BuildWorks();
+	PlantBanks(); // (release 2, tc.Map.TrueWoods: the trees along the rivers, and none on the railways)
 }
 
 void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
@@ -7048,6 +7128,15 @@ namespace
 	}
 }
 
+namespace
+{
+	/** What the water's material lays over the rivers' paints by day: under the film look they are taken down (tc.Map.Film). */
+	FLinearColor RiverDayTint()
+	{
+		return FilmLook::On() ? FLinearColor(1.15f, 0.95f, 0.85f) * FilmLook::Numbers().River : FLinearColor::White;
+	}
+}
+
 float ACampaignMapActor::RiverFrozen(const FVector2D& At, float Hard)
 {
 	return Hard >= 0.8f ? FMath::SmoothStep(0.45f, 0.8f, SnowLying(At, Hard)) : 0.0f;
@@ -7354,6 +7443,7 @@ void ACampaignMapActor::BuildWaterways()
 		}
 	}
 	FCampaignMeshBuffers Buffers, BuffersBeyond;
+	FCampaignMeshBuffers Damps; // (release 2, tc.Map.TrueRivers: the damp ground along Europe's rivers)
 	// (Speed, 18 November 2026: tc.Speed.RiverInks. Each point's ink as it is before the haze, and the province the
 	// haze is asked of for it, none for a point it never darkens: so that where the haze moves the inks are changed
 	// in place, the same inks, and the rivers are not laid again, a tenth of a second on the wider chart.)
@@ -7419,6 +7509,124 @@ void ACampaignMapActor::BuildWaterways()
 			{
 				bRises = FVector2D::DistSquared(Other.Course[K], River.Course[0]) > 16.0;
 			}
+		}
+		if (!bRiverBeyond && TrueLand::Rivers())
+		{
+			// (Release 2, the land as it lies, tc.Map.TrueRivers: Europe's rivers swell and narrow between ragged banks, with
+			// sand inside their bends and damp ground along them. The sums are Campaign/MapRivers.h's. The course is the
+			// same, cut finer; what else asks for it finds the same points, and how broad the ribbon truly is at each.)
+			namespace Lie = TheaterMapRivers;
+			TArray<double> RunTo;
+			RunTo.Add(0.0);
+			for (int32 K = 1; K < Path.Num(); ++K)
+			{
+				RunTo.Add(RunTo.Last() + FVector2D::Distance(Path[K], Path[K - 1]));
+			}
+			auto HalfThere = [&](double Down, double Share) // (so far down the river, that share of its points behind)
+			{
+				const double Rises = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, Down)) : 1.0;
+				return Broad * FMath::Lerp(0.5, 1.0, FMath::Sqrt(Share)) * Rises * Lie::Swell(Down, RiverIndex);
+			};
+			for (int32 K = 0; K < Path.Num(); ++K)
+			{
+				Halves.Add(HalfThere(RunTo[K], static_cast<double>(K) / FMath::Max(Path.Num() - 1, 1)));
+			}
+			TArray<FVector2D> Fine;
+			TArray<double> FineRun, FineShare;
+			for (int32 K = 0, Next = 0; K + 1 < Path.Num(); ++K)
+			{
+				for (; Next * Lie::Step < RunTo[K + 1]; ++Next)
+				{
+					const double Share = (Next * Lie::Step - RunTo[K]) / FMath::Max(RunTo[K + 1] - RunTo[K], 1.0e-9);
+					Fine.Add(FMath::Lerp(Path[K], Path[K + 1], Share));
+					FineRun.Add(Next * Lie::Step);
+					FineShare.Add((K + Share) / FMath::Max(Path.Num() - 1, 1));
+				}
+			}
+			Fine.Add(Path.Last());
+			FineRun.Add(RunTo.Last());
+			FineShare.Add(1.0);
+			const TrueLand::FNumbers& Tried = TrueLand::Numbers();
+			Lie::FPaint Drawn;
+			Drawn.Water[0] = Tried.WaterRed;
+			Drawn.Water[1] = Tried.WaterGreen;
+			Drawn.Water[2] = Tried.WaterBlue;
+			Drawn.Sides = Tried.Sides;
+			Drawn.Sand = Tried.Sand;
+			Drawn.DampWide = Tried.DampWide;
+			const FLinearColor Worn = RiverDayTint(); // (what the water's material lays over every paint: taken out of these, which are as they are to be seen)
+			auto Seen = [&Worn](const float (&As)[3]) { return FLinearColor(As[0] / Worn.R, As[1] / Worn.G, As[2] / Worn.B); };
+			int32 Water[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE }, Damp[4] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
+			for (int32 K = 0; K < Fine.Num(); ++K)
+			{
+				const FVector2D At = Fine[K];
+				if (GroundAt(At.X, At.Y) <= 0.0f && FineShare[K] > 0.5)
+				{
+					break; // (a river does not run over the sea)
+				}
+				const FVector2D Along = (Fine[FMath::Min(K + 1, Fine.Num() - 1)] - Fine[FMath::Max(K - 1, 0)]).GetSafeNormal(), Side(Along.Y, -Along.X);
+				const FVector2D Came = (At - Fine[FMath::Max(K - Lie::Bend, 0)]).GetSafeNormal(), Goes = (Fine[FMath::Min(K + Lie::Bend, Fine.Num() - 1)] - At).GetSafeNormal();
+				const double Thin = bRises ? FMath::Lerp(0.16, 1.0, FMath::SmoothStep(0.0, 12.0, FineRun[K])) : 1.0;
+				const Lie::FSection Cross = Lie::At(FineRun[K], RiverIndex, HalfThere(FineRun[K], FineShare[K]), Thin, Side.X, Side.Y, Came.X * Goes.Y - Came.Y * Goes.X, Drawn);
+				FRiverCut Cut;
+				Cut.At = At;
+				Cut.Midstream = Seen(Cross.Midstream);
+				Cut.Bank = Seen(Cross.Beside);
+				Cut.EdgeLeft = Seen(Cross.Left);
+				Cut.EdgeRight = Seen(Cross.Right);
+				Cut.Brown = 1.0f; // (its edges wear their own paint, not the ruled dark line: RiverCutInks)
+				Cut.Frozen = RiverFrozen(At, WinterHard);
+				Cut.Section = Kind;
+				Cut.First = PlainInks[Kind].Num();
+				FColor Plain[5];
+				RiverCutInks(Cut, Plain);
+				if (bKeepInks)
+				{
+					RiverCuts.Add(Cut);
+				}
+				const int32 RegionHere = HazeSet.Num() > 0 || bKeepInks ? Data.FindRegionAt(At.X, At.Y) : INDEX_NONE;
+				const bool bUnderHaze = HazeSet.Num() > 0 && HazeSet.Contains(RegionHere);
+				int32 Here[5], Wet[4];
+				for (int32 P = 0; P < 5; ++P)
+				{
+					const FColor Ink = bUnderHaze ? FColor(static_cast<uint8>(Plain[P].R * RiverHaze.X), static_cast<uint8>(Plain[P].G * RiverHaze.Y), static_cast<uint8>(Plain[P].B * RiverHaze.Z), Plain[P].A) : Plain[P];
+					const FVector2D Out = At + Side * Cross.Across[P];
+					Here[P] = Into.AddVertex(SurfacePointOver(Out.X, Out.Y, P == 0 || P == 4 ? Lift - 0.025 : Lift), FVector::UpVector, Ink);
+					if (bKeepInks)
+					{
+						PlainInks[Kind].Add(Plain[P]);
+						InkRegions[Kind].Add(RegionHere);
+					}
+				}
+				const uint8 Dark = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Tried.Damp * 255.0f), 0, 255));
+				for (int32 P = 0; P < 4; ++P)
+				{
+					const FVector2D Out = At + Side * Cross.Damp[P];
+					Wet[P] = Damps.AddVertex(SurfacePointOver(Out.X, Out.Y, 0.05), FVector::UpVector, FColor(0, 0, 0, P == 1 || P == 2 ? Dark : 0));
+				}
+				if (Water[0] != INDEX_NONE)
+				{
+					for (int32 Strip = 0; Strip < 4; ++Strip)
+					{
+						Into.AddTriangleFacingUp(Water[Strip], Water[Strip + 1], Here[Strip]);
+						Into.AddTriangleFacingUp(Water[Strip + 1], Here[Strip], Here[Strip + 1]);
+					}
+					for (int32 Strip = 0; Strip < 4; Strip += 2)
+					{
+						Damps.AddTriangleFacingUp(Damp[Strip], Damp[Strip + 1], Wet[Strip]);
+						Damps.AddTriangleFacingUp(Damp[Strip + 1], Wet[Strip], Wet[Strip + 1]);
+					}
+				}
+				for (int32 P = 0; P < 5; ++P)
+				{
+					Water[P] = Here[P];
+				}
+				for (int32 P = 0; P < 4; ++P)
+				{
+					Damp[P] = Wet[P];
+				}
+			}
+			continue;
 		}
 		// (how far along the river each point lies, how broad the river is there and how brown: for its sand bars)
 		TArray<double> RunAt, HalfAt;
@@ -7638,6 +7846,20 @@ void ACampaignMapActor::BuildWaterways()
 		WaterMaterial->SetScalarParameterValue(TEXT("Specular"), 0.6f);
 		WaterMaterial->SetScalarParameterValue(TEXT("Grain"), 0.0f);
 		WaterMaterial->SetScalarParameterValue(TEXT("Tooth"), 0.0f);
+	}
+	if (Damps.Triangles.Num() > 0 || RiverDampMesh)
+	{
+		if (!RiverDampMesh)
+		{
+			RiverDampMesh = UTheaterStillMesh::Make(this, TEXT("RiverDamp"));
+			RiverDampMesh->SetupAttachment(Root);
+			RiverDampMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			RiverDampMesh->SetCastShadow(false);
+			RiverDampMesh->TranslucencySortPriority = -3; // (under the shade of the trees on it, and everything else)
+			RiverDampMesh->RegisterComponent();
+		}
+		RiverDampMesh->ClearAllMeshSections();
+		Damps.Commit(RiverDampMesh, 0, RiverShadeInk);
 	}
 	bRiverInksKept[0] = Buffers.Commit(RiverMesh, 0, WaterMaterial);
 	bRiverInksKept[1] = false;
@@ -10591,7 +10813,7 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 		}
 		if (WaterMaterial)
 		{
-			const FLinearColor DayRiver = FilmLook::On() ? FLinearColor(1.15f, 0.95f, 0.85f) * FilmLook::Numbers().River : FLinearColor::White;
+			const FLinearColor DayRiver = RiverDayTint();
 			WaterMaterial->SetVectorParameterValue(TEXT("Tint"), FMath::Lerp(DayRiver, RiverNightTint, Moon));
 		}
 		// The shipping lanes and trade routes are dimmed with the land by night: in the blackout they shone like chalk.
@@ -11222,6 +11444,22 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 		}
 	}
 	const TArray<TArray<FVector2D>>& Clearings = TreeClearingsKept;
+	// (release 2, the land as it lies: what the squares hold is worked out all at once, on many threads: CampaignTrueWoods.cpp)
+	TArray<FIntPoint> TrueOf;
+	TArray<FTrueSquare> TrueLaid;
+	if (bTrueWoods)
+	{
+		for (int32 Which = 0; Which < SquaresX * SquaresY; ++Which)
+		{
+			const FIntPoint Of(Which % SquaresX, Which / SquaresX);
+			if (!Only || Only->Contains(Of))
+			{
+				TrueOf.Add(Of);
+			}
+		}
+		LayTrueSquares(TrueOf, Square, TrueLaid);
+	}
+	int32 TrueNext = 0;
 	for (int32 SY = 0; SY < SquaresY; ++SY)
 	{
 		for (int32 SX = 0; SX < SquaresX; ++SX)
@@ -11232,7 +11470,7 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 			}
 			FMiniatureMesh Model;
 			FRandomStream Random(SY * 977 + SX * 131 + 5);
-			for (int32 J = 0; J < PerSide; ++J)
+			for (int32 J = 0; J < PerSide && !bTrueWoods; ++J)
 			{
 				for (int32 I = 0; I < PerSide; ++I)
 				{
@@ -11319,17 +11557,26 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 				TreeMeshes[Old]->DestroyComponent();
 				TreeMeshes[Old] = nullptr;
 			}
-			if (Model.Vertices.Num() == 0)
+			UProceduralMeshComponent* Mesh = nullptr;
+			if (bTrueWoods)
+			{
+				Trees += TrueLaid[TrueNext].Trees;
+				Mesh = StandTrueSquare(TrueLaid[TrueNext++]);
+			}
+			else if (Model.Vertices.Num() > 0)
+			{
+				Mesh = UTheaterStillMesh::Make(this, TEXT("TreeSquare"));
+				Mesh->SetupAttachment(Root);
+				Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Mesh->SetCastShadow(false); // thousands of small shadows cost more than they show
+				Mesh->RegisterComponent();
+				Mesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
+				Mesh->SetMaterial(0, WoodsMaterial ? WoodsMaterial : SceneryMaterial);
+			}
+			if (!Mesh)
 			{
 				continue;
 			}
-			UProceduralMeshComponent* Mesh = UTheaterStillMesh::Make(this, TEXT("TreeSquare"));
-			Mesh->SetupAttachment(Root);
-			Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Mesh->SetCastShadow(false); // thousands of small shadows cost more than they show
-			Mesh->RegisterComponent();
-			Mesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(0, WoodsMaterial ? WoodsMaterial : SceneryMaterial);
 			if (Old != INDEX_NONE && TreeMeshes.IsValidIndex(Old))
 			{
 				Mesh->SetVisibility(TreesShown.IsValidIndex(Old) && TreesShown[Old]);
@@ -15118,8 +15365,11 @@ void ACampaignMapActor::PlantTreesDue(const FVector& CameraFocus)
 			BuildTrees(&OneSquare);
 			if (TreesShown.IsValidIndex(Next) && TreesShown[Next] && TreeMeshes.IsValidIndex(Next) && TreeMeshes[Next])
 			{
-				const FProcMeshSection* Its = TreeMeshes[Next]->GetProcMeshSection(0);
-				After += (Its ? Its->ProcVertexBuffer.Num() : 0) * MsAPointAfter;
+				for (int32 Section = 0; Section < TreeMeshes[Next]->GetNumSections(); ++Section)
+				{
+					const FProcMeshSection* Its = TreeMeshes[Next]->GetProcMeshSection(Section);
+					After += (Its ? Its->ProcVertexBuffer.Num() : 0) * MsAPointAfter;
+				}
 			}
 		}
 	}
@@ -17118,6 +17368,33 @@ void ACampaignMapActor::AddSeaBattle(int32 Zone)
 	}
 }
 
+bool ACampaignMapActor::TakeBillows()
+{
+	if (!bBillowsAsked)
+	{
+		bBillowsAsked = true;
+		if (TrueLand::Smoke() && BillowMesh)
+		{
+			UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_FlakSmoke.M_FlakSmoke"));
+			UTexture2D* Sheet = Base ? TrueLand::SmokeSheet() : nullptr;
+			if (Sheet)
+			{
+				BillowInk = UMaterialInstanceDynamic::Create(Base, this);
+				BillowInk->SetTextureParameterValue(TEXT("Sheet"), Sheet);
+				BillowInk->SetScalarParameterValue(TEXT("Thick"), TheaterMapSmoke::Thicker);
+				BillowMesh->SetCastShadow(false);
+				// (after the table's own puffs, whose glow lies under a fire's flames, and under all that is laid over the smoke)
+				BillowMesh->SetTranslucencySortDistanceOffset(-200000.0f);
+			}
+			else
+			{
+				UE_LOG(LogTheater, Warning, TEXT("True smoke: M_FlakSmoke or the sheet of billows is missing, so the old puffs are drawn"));
+			}
+		}
+	}
+	return BillowInk != nullptr;
+}
+
 void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraFocus)
 {
 	THEATER_SPEED_SCOPE(UpdateSmoke);
@@ -17524,6 +17801,17 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 	}
 	bool bDrawingLight = false;
+	// (The art director's round 36, the night rule: by dusk and by night smoke of every kind takes the hour's light
+	// as the bombers do, about half and bluer, and is never brighter than the lit ground beside it. Fire, flashes
+	// and tracer are lights and keep their own: a light is known here by its colour, warm or very bright.)
+	auto AtThisHour = [&](const FLinearColor& Colour)
+	{
+		const float Warm = FMath::Clamp((Colour.R - 2.2f * Colour.B - 0.03f) / 0.2f, 0.0f, 1.0f);
+		const float Bright = FMath::Clamp((0.3f * Colour.R + 0.59f * Colour.G + 0.11f * Colour.B - 0.75f) / 0.15f, 0.0f, 1.0f);
+		// (bDrawingLight: what is being drawn is a light whatever its colour, a yellow tracer)
+		const FLinearColor HourLight = bDrawingLight ? FLinearColor(1.0f, 1.0f, 1.0f) : FMath::Lerp(SmokeHour, FLinearColor(1.0f, 1.0f, 1.0f), FMath::Max(Warm, Bright));
+		return FLinearColor(Colour.R * HourLight.R, Colour.G * HourLight.G, Colour.B * HourLight.B);
+	};
 	// One puff: its middle, how far out its heart reaches (as a share of the whole), and how thick it is at its
 	// middle, at the heart's edge and at its rim. The two axes are its half-length and half-width as the eye sees it.
 	auto DrawPuff = [&](const FVector& Where, const FVector& AxisA, const FVector& AxisB, const FLinearColor& Colour, float AtMiddle, double HeartOut, float AtHeart, float AtRim)
@@ -17533,14 +17821,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			return;
 		}
 		const int32 First = Puff * PerPuff;
-		// (The art director's round 36, the night rule: by dusk and by night smoke of every kind takes the hour's light
-		// as the bombers do, about half and bluer, and is never brighter than the lit ground beside it. Fire, flashes
-		// and tracer are lights and keep their own: a light is known here by its colour, warm or very bright.)
-		const float Warm = FMath::Clamp((Colour.R - 2.2f * Colour.B - 0.03f) / 0.2f, 0.0f, 1.0f);
-		const float Bright = FMath::Clamp((0.3f * Colour.R + 0.59f * Colour.G + 0.11f * Colour.B - 0.75f) / 0.15f, 0.0f, 1.0f);
-		// (bDrawingLight: what is being drawn is a light whatever its colour, a yellow tracer)
-		const FLinearColor HourLight = bDrawingLight ? FLinearColor(1.0f, 1.0f, 1.0f) : FMath::Lerp(SmokeHour, FLinearColor(1.0f, 1.0f, 1.0f), FMath::Max(Warm, Bright));
-		const FLinearColor Lit(Colour.R * HourLight.R, Colour.G * HourLight.G, Colour.B * HourLight.B);
+		const FLinearColor Lit = AtThisHour(Colour);
 		auto Inked = [&Lit](float Alpha) { FLinearColor Ink = Lit; Ink.A = Alpha; return Ink.ToFColor(false); };
 		const FColor MiddleInk = Inked(AtMiddle), HeartInk = Inked(AtHeart), RimInk = Inked(AtRim);
 		SmokeVertices[First] = Where;
@@ -17609,6 +17890,121 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			Draw(At, (0.22 + 1.1 * Age) * Big, Ink ? *Ink : Grey, Alpha);
 		}
 	};
+	// ---- (release 2, tc.Map.TrueSmoke: THE MAP'S SMOKE AS SMOKE; its shapes, plumes and flames are Campaign/MapSmoke.h's.)
+	// Where a plume below was a string of soft discs it is a heap of painted billows, with flames at its foot where there
+	// is fire. They are gathered here, heap by heap, and laid into their own mesh at the end, the farthest heap first.
+	const bool bBillows = TakeBillows();
+	struct FBillow
+	{
+		FVector At, Broad, Down; // its middle, and half its breadth and half its height as the eye sees them
+		FColor Ink;
+		int32 Cell;
+	};
+	struct FBillowHeap
+	{
+		double Away;
+		int32 First, Last;
+	};
+	const int32 MostBillows = 3200;
+	const FVector Downwind = Wind.GetSafeNormal();
+	TArray<FBillow> Billows;
+	TArray<FBillowHeap> BillowHeaps;
+	// (the armies that stand in sight, for smoke to thin before them: BigWorks.h)
+	const TheaterBigWorks::FBody BillowEye{ EyeAt.X, EyeAt.Y, EyeAt.Z, 0.0 };
+	const double BillowLeast = TheaterBigWorks::VeilLeast(CameraDistance);
+	std::vector<TheaterBigWorks::FBody> BillowArmies, BillowArmiesNear;
+	if (bBillows)
+	{
+		Billows.Reserve(1024);
+		if (BillowLeast < 1.0)
+		{
+			for (const TObjectPtr<AArmyPiece>& Stands : Pieces)
+			{
+				if (Stands && !Stands->IsHidden())
+				{
+					const FVector Foot = Stands->GetActorLocation();
+					const double Base = Stands->GetBaseRadius() * Stands->GetActorScale3D().X;
+					BillowArmies.push_back(TheaterBigWorks::FBody{ Foot.X, Foot.Y, Foot.Z + 0.4 * Base, Base });
+				}
+			}
+		}
+	}
+	// A new heap: all that rises from one place, drawn over what stands behind it.
+	auto NewHeap = [&](const FVector& Foot)
+	{
+		BillowHeaps.Add(FBillowHeap{ FVector::DistSquared(Foot, EyeAt), Billows.Num(), Billows.Num() });
+	};
+	// One picture of the sheet, facing the eye and turned so many radians.
+	auto Billow = [&](const FVector& At, double HalfBroad, double HalfHigh, double Turn, int32 Cell, const FLinearColor& Colour, float Alpha)
+	{
+		if (Alpha <= 0.012f || Billows.Num() >= MostBillows || BillowHeaps.Num() == 0)
+		{
+			return;
+		}
+		const double C = FMath::Cos(Turn), S = FMath::Sin(Turn);
+		FLinearColor Lit = AtThisHour(Colour);
+		Lit.A = FMath::Min(Alpha, 1.0f);
+		Billows.Add(FBillow{ At, (Right * C - Up * S) * HalfBroad, (Right * -S - Up * C) * HalfHigh, Lit.GetClamped().ToFColor(false), Cell });
+		BillowHeaps.Last().Last = Billows.Num();
+	};
+	// One puff whose place, breadth and thickness are told by who draws it, and only its shape is the sheet's: by how worn it is, 0 to 1.
+	auto Lump = [&](const FVector& At, double Radius, const FLinearColor& Colour, float Alpha, double Worn, uint32 Own)
+	{
+		float Shares[3];
+		TheaterMapSmoke::States(static_cast<float>(Worn), Shares);
+		const double Turn = 1.1 * (TheaterMapSmoke::Throw(Own, 5u) - 0.5);
+		for (int32 State = 0; State < 3; ++State)
+		{
+			Billow(At, Radius, Radius, Turn, State * TheaterMapSmoke::Across + static_cast<int32>(TheaterMapSmoke::Throw(Own, 6u) * 3.999f), Colour, Alpha * Shares[State] * TrueLand::Numbers().Smoke / TheaterMapSmoke::Thicker);
+		}
+	};
+	// A whole plume from a mouth, of its kind and of so large a measure. (Of fewer puffs the smaller it is on the screen,
+	// and none where it would be a speck; thinner where it would hide an army that stands behind it.)
+	auto Fume = [&](const FVector& Mouth, int32 Seed, double Size, TheaterMapSmoke::FPlume Of, float Strength = 1.0f)
+	{
+		if (FVector::DistSquared2D(Mouth, CameraFocus) > Reach * Reach)
+		{
+			return;
+		}
+		const double Pixels = Size * PixelsAtOne / FMath::Max(FVector::Distance(Mouth, EyeAt), 1.0);
+		Of.Big = Size;
+		Of.Seed = static_cast<uint32>(Seed) * 2u + 1u;
+		Of.Dense = FMath::Min(Of.Dense * Strength, 1.0f) * static_cast<float>(FMath::SmoothStep(2.0, 5.0, Pixels));
+		Of.Full = FMath::SmoothStep(14.0, 40.0, Pixels);
+		if (Of.Dense <= 0.02f)
+		{
+			return;
+		}
+		BillowArmiesNear.clear();
+		for (const TheaterBigWorks::FBody& Army : BillowArmies)
+		{
+			if (FMath::Abs(Army.X - Mouth.X) < 12.0 * Size + Army.Radius && FMath::Abs(Army.Y - Mouth.Y) < 12.0 * Size + Army.Radius)
+			{
+				BillowArmiesNear.push_back(Army);
+			}
+		}
+		TheaterMapSmoke::Plume(Of, Now, [&](double High, double Along, double Sway, double Half, double Turn, int32 Cell, const float (&Ink)[3], float Alpha)
+		{
+			const FVector At = Mouth + FVector(0.0, 0.0, High) + Downwind * Along + Right * Sway;
+			double Covered = 0.0;
+			for (const TheaterBigWorks::FBody& Army : BillowArmiesNear)
+			{
+				Covered = FMath::Max(Covered, TheaterBigWorks::Covers(BillowEye, TheaterBigWorks::FBody{ At.X, At.Y, At.Z, Half }, Army));
+			}
+			Billow(At, Half, Half, Turn, Cell, FLinearColor(Ink[0], Ink[1], Ink[2]), Alpha * static_cast<float>(1.0 - (1.0 - BillowLeast) * Covered) * TrueLand::Numbers().Smoke / TheaterMapSmoke::Thicker);
+		});
+	};
+	// A fire's flames, and the glow on what lies round them. (Drawn before the smoke that rises from them.)
+	auto Blaze = [&](const FVector& Foot, int32 Seed, double Size, float Strength)
+	{
+		bDrawingLight = true;
+		Draw(Foot + FVector(0.0, 0.0, 0.3 * Size), 2.0 * Size, FLinearColor(1.0f, 0.22f, 0.04f), 0.22f * Strength);
+		TheaterMapSmoke::Flames(Now, Seed, [&](double Aside, double Back, double High, double HalfBroad, double HalfHigh, double Turn, int32 Cell, float Alpha)
+		{
+			Billow(Foot + Right * (Aside * Size) + FVector(Back * Size, 0.0, High * Size), HalfBroad * Size, HalfHigh * Size, Turn, Cell, FLinearColor(1.0f, 0.80f, 0.60f), Alpha * 0.85f * Strength * TrueLand::Numbers().Flames);
+		});
+		bDrawingLight = false;
+	};
 	// A ship going down burns as she heels over: dark smoke from her, thinning as she goes under. (The art director
 	// asked for the works' plume at about half its size. A ship is drawn far larger than a works, and at that size
 	// the plume was three points of the screen from working height, where it is wanted: it is sized to the ship.)
@@ -17619,6 +18015,15 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		if (Burning > 0.01f)
 		{
 			const FLinearColor Oily(0.055f, 0.05f, 0.05f);
+			if (bBillows)
+			{
+				TheaterMapSmoke::FPlume Oil = TheaterMapSmoke::Burning();
+				Oil.Life = 8.0;
+				NewHeap(Ship.At);
+				Blaze(Ship.At + FVector(0.0, 0.0, Ship.High * 0.35), K * 11 + 700, Ship.Long / 9.0, Burning);
+				Fume(Ship.At + FVector(0.0, 0.0, Ship.High * 0.5), K * 11 + 700, Ship.Long / 6.5, Oil, Burning);
+				continue;
+			}
 			// (two plumes run together, so that the smoke is a column and not a string of puffs)
 			Plume(Ship.At + FVector(0.0, 0.0, Ship.High * 0.5), K * 11 + 700, Ship.Long / (Unit * 7.5), &Oily, 2.2f * Burning);
 			Plume(Ship.At + FVector(0.0, 0.0, Ship.High * 0.5), K * 11 + 733, Ship.Long / (Unit * 7.5), &Oily, 2.2f * Burning);
@@ -17629,6 +18034,12 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		const FLinearColor Oily(0.13f, 0.12f, 0.115f);
 		for (int32 K = 0; K < Smoulders.Num(); ++K)
 		{
+			if (bBillows)
+			{
+				NewHeap(Smoulders[K]);
+				Fume(Smoulders[K], K * 7 + 300, 1.55 * Unit, TheaterMapSmoke::Smoulder());
+				continue;
+			}
 			Plume(Smoulders[K], K * 7 + 300, 1.7, &Oily);
 		}
 		// By night the guns are seen along every front where armies at war stand face to face: short flashes that
@@ -17700,6 +18111,14 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		// And a pall hangs over every town that is besieged.
 		for (int32 K = 0; K < SiegeFires.Num(); ++K)
 		{
+			if (bBillows)
+			{
+				TheaterMapSmoke::FPlume Pall = TheaterMapSmoke::Burning();
+				Pall.Fire = 0.0f; // (its fires are down among the houses)
+				NewHeap(SiegeFires[K]);
+				Fume(SiegeFires[K], K * 11 + 700, 2.2 * Unit, Pall, 0.9f);
+				continue;
+			}
 			Plume(SiegeFires[K], K * 11 + 700, 2.3, &Oily);
 		}
 		// A prize that has been wrecked burns for as long as it is out of use: flame at its foot, black smoke above.
@@ -17710,6 +18129,13 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			{
 				if (FVector::DistSquared2D(PrizeFires[K], CameraFocus) > Reach * Reach)
 				{
+					continue;
+				}
+				if (bBillows)
+				{
+					NewHeap(PrizeFires[K]);
+					Blaze(PrizeFires[K], K * 5 + 40, 1.25 * Unit * FMath::Max(1.0, Seen / 0.75), 1.0f);
+					Fume(PrizeFires[K] + FVector(0.0, 0.0, 0.43 * Unit), K * 5 + 40, 2.7 * Unit, TheaterMapSmoke::Burning());
 					continue;
 				}
 				// A thick black column, leaning with the wind: oil and stores burning are seen for miles.
@@ -17746,6 +18172,13 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				}
 				const double Big = static_cast<double>(ColumnFires[K].W);
 				const FLinearColor Burning(0.06f, 0.055f, 0.05f);
+				if (bBillows)
+				{
+					NewHeap(At);
+					Blaze(At, K * 13 + 1100, 0.85 * Unit * Big * FMath::Max(1.0, Seen / 0.75), 1.0f);
+					Fume(At + FVector(0.0, 0.0, 0.4 * Unit), K * 13 + 1100, 1.5 * Unit * Big, TheaterMapSmoke::Burning());
+					continue;
+				}
 				Plume(At + FVector(0.0, 0.0, 0.8 * Unit), K * 13 + 1100, 1.1 * Big, &Burning, 1.6f);
 				Draw(At + FVector(0.0, 0.0, 0.5 * Unit * Seen), 1.2 * Unit * Seen * Big, FLinearColor(1.0f, 0.28f, 0.06f), 0.5f + 0.1f * FMath::Sin(static_cast<float>(Now) * 3.3f + K));
 				for (int32 Tongue = 0; Tongue < 2; ++Tongue)
@@ -17799,7 +18232,17 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 		if (Piece->IsInCamp() && !Piece->IsMarching())
 		{
-			Plume(Piece->GetCampFire(), Piece->GetRegionId() + 900, 0.62);
+			if (bBillows)
+			{
+				TheaterMapSmoke::FPlume Camp = TheaterMapSmoke::Chimney();
+				Camp.Count = 9;
+				NewHeap(Piece->GetCampFire());
+				Fume(Piece->GetCampFire(), Piece->GetRegionId() + 900, 0.7 * Unit, Camp, 0.75f);
+			}
+			else
+			{
+				Plume(Piece->GetCampFire(), Piece->GetRegionId() + 900, 0.62);
+			}
 		}
 		const TWeakObjectPtr<AArmyPiece> Key(Piece);
 		if (Piece->IsMarching())
@@ -17869,6 +18312,25 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			}
 		}
 	}
+	// (release 2, tc.Map.TrueSmoke: the chimneys in reach, the nearest of them where there are more than the eye can tell apart)
+	struct FChimney
+	{
+		double Away;
+		FVector Top;
+		int32 Seed;
+	};
+	TArray<FChimney> Chimneys;
+	auto Chimney = [&](const FVector& Top, int32 Seed)
+	{
+		if (!bBillows)
+		{
+			Plume(Top, Seed);
+		}
+		else if (const double Away = FVector::DistSquared2D(Top, CameraFocus); Away <= Reach * Reach)
+		{
+			Chimneys.Add(FChimney{ Away, Top, Seed });
+		}
+	};
 	for (int32 K = 0; K < TownChimneys.Num(); ++K)
 	{
 		// (a city with nothing on order is idle, and its stacks stand cold)
@@ -17876,7 +18338,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		{
 			continue;
 		}
-		Plume(TownChimneys[K], K);
+		Chimney(TownChimneys[K], K);
 	}
 	for (int32 K = 0; K < WorksChimneys.Num(); ++K)
 	{
@@ -17891,7 +18353,20 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		{
 			continue;
 		}
-		Plume(WorksChimneys[K], K + 500);
+		Chimney(WorksChimneys[K], K + 500);
+	}
+	{
+		const int32 MostChimneys = 110;
+		if (Chimneys.Num() > MostChimneys)
+		{
+			Chimneys.Sort([](const FChimney& A, const FChimney& B) { return A.Away < B.Away; });
+			Chimneys.SetNum(MostChimneys);
+		}
+		for (const FChimney& Each : Chimneys)
+		{
+			NewHeap(Each.Top);
+			Fume(Each.Top, Each.Seed, 1.19 * Unit, TheaterMapSmoke::Chimney());
+		}
 	}
 	// ---- (release 2, tc.Map.BigWorks: THE GREAT WORKS' SMOKE; the numbers are Campaign/BigWorks.h's.) A heavy brown smoke
 	// from every stack of a country at work, leaning with the wind and paling as it goes; a thin pale one where nothing is
@@ -17941,6 +18416,10 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			const double Large = Stack.Size * (bOneEach ? TheaterBigWorks::Together(Stack.Of) * TheaterBigWorks::Farther(CameraDistance) : 1.0);
 			const TheaterBigWorks::FVeil Veil = TheaterBigWorks::VeilOf(VeilEye, TheaterBigWorks::FBody{ Stack.Top.X, Stack.Top.Y, Stack.Top.Z, 0.0 }, Leeward.X, Leeward.Y, Large, bIdle, VeilLeast, VeilArmies);
 			const int32 Puffs = bIdle ? TheaterBigWorks::IdlePuffs : TheaterBigWorks::BusyPuffs;
+			if (bBillows)
+			{
+				NewHeap(Stack.Top);
+			}
 			for (int32 K = 0; K < Puffs; ++K)
 			{
 				const double Turned = Now / TheaterBigWorks::PuffLife + static_cast<double>(K) / Puffs + Each.Value * 0.137;
@@ -17949,6 +18428,13 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 				// (each puff a little larger or smaller than the last and a little to one side, the same for its whole life)
 				const double Own = FMath::Frac(FMath::Sin(FMath::FloorToDouble(Turned) * 12.9898 + K * 78.233 + Each.Value * 3.7) * 43758.5453);
 				const FVector At = Stack.Top + FVector(0.0, 0.0, Of.Up * Large) + Leeward * (Of.Lee * Large) + Right * ((Own - 0.5) * 0.5 * Of.Out * Large);
+				if (bBillows)
+				{
+					// (a billow is dark in its folds, so its paint is lighter than a flat disc's was)
+					Lump(At, Of.Out * (0.85 + 0.3 * Own) * Large, (bIdle ? Thin : FMath::Lerp(Sooty, Paled, static_cast<float>(Of.Paled))) * 1.3f, static_cast<float>(FMath::Min(1.15 * Of.Thick, 1.0) * Veil.At(Age) * BigWorksSmokeThick()),
+						bIdle ? 0.5 + 0.5 * Age : 0.85 * Age, static_cast<uint32>(Own * 65536.0) + static_cast<uint32>(K));
+					continue;
+				}
 				Draw(At, Of.Out * (0.85 + 0.3 * Own) * Large, bIdle ? Thin : FMath::Lerp(Sooty, Paled, static_cast<float>(Of.Paled)), static_cast<float>(Of.Thick * Veil.At(Age) * BigWorksSmokeThick()));
 			}
 			if (WorksDark > 0.02f && !bIdle && !bOneEach)
@@ -18078,6 +18564,10 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		const FBattleSmoke& Battle = Battles[B];
 		const double Since = Now - Battle.Began;
 		FRandomStream Random(B * 977 + static_cast<int32>(Battle.Where.X));
+		if (bBillows)
+		{
+			NewHeap(Battle.Where);
+		}
 		// Shell bursts round the field while the fight lasts: each a flash, then a puff of dust.
 		for (int32 K = 0; K < 14; ++K)
 		{
@@ -18092,6 +18582,11 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			{
 				Draw(Battle.Where + Offset + FVector(0.0, 0.0, 0.2 * Big), (0.25 + 4.0 * Age) * Big, Fire, 0.95f * (1.0f - static_cast<float>(Age / 0.09)));
 			}
+			if (bBillows)
+			{
+				Lump(Battle.Where + Offset + FVector(0.0, 0.0, (0.3 + 1.6 * Age) * Big) + Wind * (0.9 * Big * Age), (0.45 + 1.3 * Age) * Big, Dust * 0.72f, 0.8f * static_cast<float>(FMath::Pow(1.0 - Age, 1.2)), 0.2 + 0.8 * Age, static_cast<uint32>(B * 131 + K));
+				continue;
+			}
 			Draw(Battle.Where + Offset + FVector(0.0, 0.0, (0.3 + 1.6 * Age) * Big) + Wind * (0.9 * Big * Age), (0.45 + 1.3 * Age) * Big, Dust, 0.65f * FMath::Pow(1.0 - Age, 1.2));
 		}
 		// The pall over it all.
@@ -18105,6 +18600,11 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			}
 			const FVector Offset(Random.FRandRange(-1.2f, 1.2f) * Big, Random.FRandRange(-1.2f, 1.2f) * Big, 0.0);
 			const FVector At = Battle.Where + Offset + FVector(0.0, 0.0, (0.6 + 5.0 * Age) * Big) + Wind * (3.2 * Big * Age * Age);
+			if (bBillows)
+			{
+				Lump(At, (0.9 + 2.6 * Age) * Big, Dark, 0.92f * static_cast<float>(FMath::SmoothStep(0.0, 0.1, Age) * FMath::Pow(1.0 - Age, 1.1)), 0.7 * Age, static_cast<uint32>(B * 131 + K + 70));
+				continue;
+			}
 			Draw(At, (0.9 + 2.6 * Age) * Big, Dark, 0.72f * FMath::SmoothStep(0.0, 0.1, Age) * FMath::Pow(1.0 - Age, 1.2));
 		}
 	}
@@ -18177,7 +18677,16 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 			const double Tall = FMath::Max(Smoke.Tall, (bFar ? 0.06 : 0.032) * CameraDistance);
 			// (Many small puffs that overlap: a puff is thick at its middle and nothing at its rim, and sixteen of them
 			// up a column were a row of soft shadows, not smoke. Fewer from the top, where it is a mark.)
-			const int32 Count = bFar ? 22 : 46;
+			// (release 2, tc.Map.TrueSmoke: a billow is thick to its edge, so fewer of them are a column)
+			const int32 Count = bBillows ? (bFar ? 13 : 26) : bFar ? 22 : 46;
+			if (bBillows)
+			{
+				NewHeap(Smoke.Root);
+				if (!bFar && CameraDistance < 6500.0f)
+				{
+					Blaze(Smoke.Root, Smoke.Seed & 0xFFFF, Tall / 15.0, Strength);
+				}
+			}
 			const double Life = 11.0;
 			// (the standards that the column might stand before: each army's flag)
 			TArray<FVector, TInlineAllocator<16>> Standards;
@@ -18225,6 +18734,15 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					// (the column's black root stays whole: it is its head and its pall that part before a flag)
 					Shown *= FMath::Lerp(1.0f, FMath::Lerp(0.3f, 1.0f, static_cast<float>(FMath::SmoothStep(0.7, 1.4, SightOff))), static_cast<float>(FMath::SmoothStep(0.22, 0.42, Age)));
 				}
+				if (bBillows)
+				{
+					// (its fire lights the foot of it from below by day too; the paint is lighter than the disc's was, for a billow is dark in its folds)
+					FLinearColor Lighter = Ink * 1.9f;
+					Lighter += FLinearColor(1.0f, 0.3f, 0.05f) * (bFar ? 0.0f : 0.5f * static_cast<float>(FMath::Exp(-16.0 * Age)));
+					const double Turned = FMath::FloorToDouble(Now / Life + static_cast<double>(K) / Count + Smoke.Seed * 0.137);
+					Lump(At, 1.25 * Radius, Lighter, Shown, 0.7 * Age, static_cast<uint32>(static_cast<int64>(Turned) * 61 + K * 7 + Smoke.Seed));
+					continue;
+				}
 				// (a body of smoke in its lower two thirds, a haze where it flattens out)
 				if (Age < 0.62)
 				{
@@ -18235,7 +18753,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 					Draw(At, Radius, Ink, Shown);
 				}
 			}
-			if (!bFar && CameraDistance < 6500.0f)
+			if (!bBillows && !bFar && CameraDistance < 6500.0f)
 			{
 				Draw(Smoke.Root + Skyward * (0.015 * Tall), Tall / 24.0 * (1.0 + 0.2 * FMath::Sin(Now * 9.0 + Smoke.Seed)), FireInk, 0.85f * Strength);
 			}
@@ -19206,6 +19724,80 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 	}
 
+	// ---- (release 2, tc.Map.TrueSmoke) The billows gathered above are laid, the farthest heap first and each heap as it was
+	// drawn. The mesh has room for as many as there are, in steps, let down only after two seconds with fewer.
+	if (bBillows)
+	{
+		BillowMesh->SetVisibility(Billows.Num() > 0);
+		if (Billows.Num() > 0)
+		{
+			BillowHeaps.StableSort([](const FBillowHeap& A, const FBillowHeap& B) { return A.Away > B.Away; });
+			const int32 Step = 256;
+			int32 Room = FMath::DivideAndRoundUp(Billows.Num(), Step) * Step;
+			if (Room < BillowRoom && ++BillowRoomSpare < 120)
+			{
+				Room = BillowRoom;
+			}
+			else
+			{
+				BillowRoomSpare = 0;
+			}
+			BillowPoints.SetNumUninitialized(Room * 4);
+			BillowPlaces.SetNumUninitialized(Room * 4);
+			BillowColours.SetNumUninitialized(Room * 4);
+			int32 Laid = 0;
+			for (const FBillowHeap& Each : BillowHeaps)
+			{
+				for (int32 K = Each.First; K < Each.Last; ++K)
+				{
+					const FBillow& One = Billows[K];
+					const double Cell = 1.0 / TheaterMapSmoke::Across, Edge = 0.5 / (TheaterMapSmoke::Across * TheaterMapSmoke::CellSide);
+					const double U0 = (One.Cell % TheaterMapSmoke::Across) * Cell + Edge, V0 = (One.Cell / TheaterMapSmoke::Across) * Cell + Edge;
+					const double U1 = U0 + Cell - 2.0 * Edge, V1 = V0 + Cell - 2.0 * Edge;
+					const int32 First = Laid * 4;
+					BillowPoints[First] = One.At - One.Broad - One.Down;
+					BillowPoints[First + 1] = One.At + One.Broad - One.Down;
+					BillowPoints[First + 2] = One.At + One.Broad + One.Down;
+					BillowPoints[First + 3] = One.At - One.Broad + One.Down;
+					BillowPlaces[First] = FVector2D(U0, V0);
+					BillowPlaces[First + 1] = FVector2D(U1, V0);
+					BillowPlaces[First + 2] = FVector2D(U1, V1);
+					BillowPlaces[First + 3] = FVector2D(U0, V1);
+					for (int32 Point = 0; Point < 4; ++Point)
+					{
+						BillowColours[First + Point] = One.Ink;
+					}
+					++Laid;
+				}
+			}
+			for (int32 Spare = Laid * 4; Spare < Room * 4; ++Spare)
+			{
+				BillowPoints[Spare] = BillowPoints[0];
+				BillowPlaces[Spare] = FVector2D::ZeroVector;
+				BillowColours[Spare] = FColor(0, 0, 0, 0);
+			}
+			if (Room != BillowRoom)
+			{
+				TArray<int32> Corners;
+				Corners.Reserve(Room * 6);
+				for (int32 Picture = 0; Picture < Room; ++Picture)
+				{
+					const int32 First = Picture * 4;
+					Corners.Append({ First, First + 1, First + 2, First, First + 2, First + 3 });
+				}
+				TArray<FVector> Upward;
+				Upward.Init(FVector::UpVector, BillowPoints.Num());
+				BillowMesh->CreateMeshSection(0, BillowPoints, Corners, Upward, BillowPlaces, BillowColours, TArray<FProcMeshTangent>(), false);
+				BillowMesh->SetMaterial(0, BillowInk);
+				BillowRoom = Room;
+			}
+			else
+			{
+				BillowMesh->UpdateMeshSection(0, BillowPoints, TArray<FVector>(), BillowPlaces, BillowColours, TArray<FProcMeshTangent>());
+			}
+		}
+	}
+
 	// The puffs not used this time are folded away to nothing.
 	for (int32 Spare = Puff; Spare < MaxPuffs; ++Spare)
 	{
@@ -19559,6 +20151,8 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		}
 	}
 
+	FadeTreeShade(CameraDistance); // (release 2, tc.Map.TrueWoods: their shade on the ground comes up with them)
+
 	// The woods are one dense canopy from working height and above (the nation's stain lies over it at half
 	// strength, so a wood is still seen to be its owner's); close to, where single trees stand on it, the cloth
 	// under them is laid a little thinner.
@@ -19596,6 +20190,19 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 		FieldsShown = Fields;
 		LandScalar(TEXT("FieldsStrength"), Fields);
 	}
+	if (bTrueFields && LandMaterial)
+	{
+		// (Release 2, tc.Map.TrueFields: a picture of farmland has no brush strokes to hide, and stays plain from working
+		// height; from high up it thins out as the quilt does.)
+		const TrueLand::FNumbers& Tried = TrueLand::Numbers();
+		const float Farmland = (CameraDistance < 9000.0f ? FMath::GetMappedRangeValueClamped(FVector2f(3000.0f, 9000.0f), FVector2f(Tried.FieldsNear, Tried.Fields), CameraDistance)
+			: FMath::GetMappedRangeValueClamped(FVector2f(9000.0f, 19000.0f), FVector2f(Tried.Fields, Tried.Fields * 0.45f), CameraDistance)) * (1.0f - 0.5f * GetMoonlight());
+		if (bFieldsMoved || FMath::Abs(Farmland - TrueFieldsShown) > 0.005f)
+		{
+			TrueFieldsShown = Farmland;
+			LandMaterial->SetScalarParameterValue(TEXT("FieldsStrength"), Farmland);
+		}
+	}
 	if (WorldLandMaterial && (bFieldsMoved || FMath::Abs(FarFields - FarFieldsShown) > 0.003f))
 	{
 		FarFieldsShown = FarFields;
@@ -19610,6 +20217,10 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	{
 		HedgesShown = Hedges;
 		LandScalar(TEXT("HedgeStrength"), Hedges);
+		if (bTrueFields)
+		{
+			LandMaterial->SetScalarParameterValue(TEXT("HedgeStrength"), 0.0f); // (its hedges are in the picture)
+		}
 	}
 
 	// The quiet lines. Province lines are faint from high up and a little firmer on the way down; every one is
