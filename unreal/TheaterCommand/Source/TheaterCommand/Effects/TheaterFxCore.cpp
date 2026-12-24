@@ -4854,7 +4854,7 @@ namespace TheaterFx
 			F.Life = 0.03;
 			F.Strength = SafeNum(Num(M + "lamp_cd", 0.0), 0.0, 1.0e7, 0.0) / CdAtFull;
 			F.Radius = SafeNum(Num(M + "lamp_reach_m", 30.0), 1.0, 2000.0, 30.0);
-			F.LampS = SafeNum(Num(M + "lamp_s", 0.0), 0.0, 0.5, 0.0); // (0.5: a flash is pruned half a second after its birth)
+			F.LampS = SafeNum(Num(bFilmSmoke && Has(M + "blast.lamp_s") ? M + "blast.lamp_s" : M + "lamp_s", 0.0), 0.0, 0.5, 0.0); // (0.5: a flash is pruned half a second after its birth)
 			F.bNightOnly = Num(M + "day_lamp", 0.0) <= 0.0;
 			Flashes.push_back(F);
 		}
@@ -5500,13 +5500,16 @@ namespace TheaterFx
 		const Vec Across = Fw.Cross(ZUp).Unit(Vec(0.0, 1.0, 0.0));
 		const Vec Upward = Across.Cross(Fw).Unit(ZUp);
 		const Rgb Smoke = Picture(Row + "smoke_colour", Picture("game.muzzle_smoke", Rgb::FromPicture(150, 140, 126)));
-		const double Long = SafeNum(Num(Row + "fireball_m", 0.0), 0.0, 150.0, 0.0);
-		const bool bBlast = bFilmSmoke && Has(Row + "blast.long_m"); // (its ball turns into its own smoke: GunBlast, below)
+		// (blast.*, with the filmed smoke: its ball turns into its own smoke (GunBlast, below), so this one, its white heart, is
+		// the block's own fireball_m, fireball_wide, fireball_s and fireball_lobes)
+		const bool bBlast = bFilmSmoke && Has(Row + "blast.long_m");
+		const std::string Heart = bBlast ? Row + "blast." : Row;
+		const double Long = SafeNum(Num(Heart + "fireball_m", 0.0), 0.0, 150.0, 0.0);
 		if (Long > 0.0)
 		{
-			const double Wide = SafeNum(Num(Row + "fireball_wide", 0.55), 0.1, 2.0, 0.55);
-			const double Life = SafeNum(Num(Row + "fireball_s", 0.15), 0.02, 0.25, 0.15); // (0.25: under the sea's far floor's 0.3 s, so a far one is still held as a flash)
-			const int Lobes = static_cast<int>(SafeNum(Num(Row + "fireball_lobes", 6.0), 1.0, 24.0, 6.0));
+			const double Wide = SafeNum(Num(Heart + "fireball_wide", 0.55), 0.1, 2.0, 0.55);
+			const double Life = SafeNum(Num(Heart + "fireball_s", 0.15), 0.02, 0.25, 0.15); // (0.25: under the sea's far floor's 0.3 s, so a far one is still held as a flash)
+			const int Lobes = static_cast<int>(SafeNum(Num(Heart + "fireball_lobes", 6.0), 1.0, 24.0, 6.0));
 			const Rgb Root = Picture(Row + "fireball_core", Rgb::FromPicture(255, 228, 172));
 			const Rgb Body = Picture(Row + "fireball_colour", Rgb::FromPicture(244, 142, 48));
 			const Rgb Rim_ = Picture(Row + "fireball_edge", Rgb::FromPicture(180, 72, 24));
@@ -5751,12 +5754,12 @@ namespace TheaterFx
 			B.R1 = B.RMid * (bLies ? 1.15 : 1.5);
 			B.GrowBy = std::min(bLies ? 0.14 : 0.3, 0.5 * B.Life);
 			B.GrowEarly = 0.5;
-			B.FilmFlat = bLies ? 1.0 : std::clamp(High / std::max(B.R1, 0.1), 0.05, 1.0);
-			B.Col = B.Col2 = White * D.U(0.94, 1.0);
-			B.Alpha = SeaAlpha * (bLies ? 1.0 : D.U(0.8, 1.0));
+			B.FilmFlat = bLies ? 1.0 : std::clamp(High * D.U(0.7, 1.3) / std::max(B.R1, 0.1), 0.05, 1.0);
+			B.Col = B.Col2 = White * (bLies ? D.U(0.94, 1.0) : D.U(0.72, 0.96));
+			B.Alpha = SeaAlpha * (bLies ? 1.0 : D.U(0.6, 0.9)); // (the mist is thinner than the beaten water)
 			B.Hold = bLies ? 0.2 : 0.25;
 			B.Turn = bLies ? D.U(-Pi, Pi) : D.U(-0.12, 0.12);
-			B.FilmGlow = 2.2; // (lit by the ball over it)
+			B.FilmGlow = 0.9; // (lit by the ball over it)
 			B.FilmHotS = SafeNum(Hot.B, 0.02, 3.0, 0.3) * 0.7;
 			B.FilmPaint = 1.0;
 			B.FilmRollS = 0.7;
