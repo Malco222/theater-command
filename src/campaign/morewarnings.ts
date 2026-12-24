@@ -2,8 +2,9 @@
 // five rows of the chief of staff's list, the red ones first, then the amber, then the plain. Were more red and amber rows
 // to stand than it draws, those past the last would never be seen. The last row it draws then speaks for all of them:
 // "3 MORE WARNINGS", red if any of them is red, its hover naming each as the list says it, and a press opens the first.
-// Today's list makes five kinds of urgent row at most (his towns besieged, corps without supplies, taken ground that goes
-// back, the cabinet's business, an enemy come up to a held line), so this waits for the day a sixth kind is written.
+// Today's list makes seven kinds of urgent row at most (his towns besieged, corps without supplies, taken ground that goes
+// back, the cabinet's business, an enemy come up to a held line, a corps abroad with its back to the sea, a goal town under
+// threat), so six of them would have to stand in one month for this row to be seen.
 // Display only: nothing here reads or changes the game.
 
 /** A row of the list with its standing: 2 red, 1 amber, 0 plain. */
