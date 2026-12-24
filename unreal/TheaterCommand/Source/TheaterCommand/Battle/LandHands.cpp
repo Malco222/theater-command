@@ -434,6 +434,7 @@ namespace LandHands
 	namespace HandParts
 	{
 		constexpr float Pi = 3.14159265f;
+		constexpr float Afar = 2.5f; // farther from a man than this nothing in his hands ever is, metres
 
 		/** The drill's places for a gun's crew in her own axes (drill.ts, GUN_CREW: metres ahead of her and to her right):
 		 * a man is at the gun when the rules have him by his. */
@@ -780,8 +781,12 @@ namespace LandHands
 		const GunPlan::Post* Posts[4] = { &Plan.Layer, &Plan.Loader, &Plan.Chief, &Plan.Bearer };
 
 		// Where each is drawn, and whether he is there with his hands free.
+		constexpr double Reach = 0.56; // to a round on the ground from where he kneels: as far as its place in the plan
 		bool bThere[4] = { false, false, false, false };
 		Vec3 Foot[4], Ahead[4], Right[4];
+		// (her breech swung aside as she is laid without her trails being shifted: her loader goes over with it)
+		const Vec3 Across = Hers.Way(0.f, 1.f, 0.f), Bared = Less(Gun.Breech, Times(Gun.Bore, Plan.Long * 0.5f));
+		const float Swung = Clamp((static_cast<float>(static_cast<double>(Bared.X) - Gun.X)) * Across.X + (static_cast<float>(static_cast<double>(Bared.Y) - Gun.Y)) * Across.Y, -0.36f, 0.36f);
 		for (int R = 0; R < 4; ++R)
 		{
 			if (By[R] < 0) continue;
@@ -797,8 +802,19 @@ namespace LandHands
 				const Vec3 Rest = Hers.Way(Plan.Wheels.X, Plan.Wheels.Y, 0.f), Now = Times(Plus(Gun.WheelL, Gun.WheelR), 0.5f);
 				To = Plus(To, { static_cast<float>(static_cast<double>(Now.X) - Gun.X) - Rest.X, static_cast<float>(static_cast<double>(Now.Y) - Gun.Y) - Rest.Y, 0.f });
 			}
-			const double PostX = Gun.X + static_cast<double>(To.X), PostY = Gun.Y + static_cast<double>(To.Y);
+			if (R == 1) To = Plus(To, Times(Across, Swung));
+			double PostX = Gun.X + static_cast<double>(To.X), PostY = Gun.Y + static_cast<double>(To.Y);
 			const float PostF = static_cast<float>(Gun.Facing) + Posts[R]->Turn;
+			if (R == 3 && Bearers.bHere && !Bearers.bHeld)
+			{
+				// (his next lies where it was laid, and she has been turned since: he shuffles over to where he reaches it)
+				const double Dx = static_cast<double>(Bearers.Now.At.X) - PostX, Dy = static_cast<double>(Bearers.Now.At.Y) - PostY, L = std::hypot(Dx, Dy);
+				if (L > Reach && L < 1.6)
+				{
+					PostX += Dx * (1.0 - Reach / L);
+					PostY += Dy * (1.0 - Reach / L);
+				}
+			}
 			// (his hands free once he is there and all but turned to it, and up from the ground if he came crawling)
 			bThere[R] = M.Stand(C, PostX, PostY, PostF, Near, R == 0 ? 0.08 : 0.16, Dt);
 			const double X = C.X + M.OffX, Y = C.Y + M.OffY;
@@ -812,7 +828,7 @@ namespace LandHands
 		const Vec3 Level = Hers.Way(1.f, 0.f, 0.f);
 		const float Half = Plan.Long * 0.5f, Lies = Plan.Thick * 0.5f;
 		const auto Lap = [&](int R, float Up) { return Plus(Foot[R], Plus(Times(Ahead[R], 0.33f), { 0.f, 0.f, Up })); };
-		const Vec3 HandOver = Hers.At(Plan.Hand.X, Plan.Hand.Y, Plan.Hand.Z, Height);
+		const Vec3 HandOver = Hers.At(Plan.Hand.X, Plan.Hand.Y + 0.5f * Swung, Plan.Hand.Z, Height);
 		// (laid on the ground beside him once, and again only where she has been turned or moved far from it)
 		const Vec3 Beside0 = Hers.At(Plan.Pile.X, Plan.Pile.Y, 0.f, Height);
 		if (bJump || !Gun.bWorked || std::hypot(Beside0.X - PileAt.X, Beside0.Y - PileAt.Y) > 0.6f)
@@ -864,6 +880,10 @@ namespace LandHands
 		const auto Lost = [&](int R, const Round& Rd) { return Rd.bHere && !Rd.bHeld && By[R] >= 0 && Size(Less(Rd.Now.At, Foot[R])) > 1.f; };
 		if (Lost(1, Loaders)) Loaders = Round();
 		if (Lost(3, Bearers)) Bearers = Round();
+		// (nor is one carried over the field to a man who was somewhere else a moment ago)
+		const auto Left = [&](int R, const Round& Rd) { return Rd.bHere && Rd.bHeld && bThere[R] && Size(Less(Rd.Now.At, Foot[R])) > Afar; };
+		if (Left(1, Loaders)) Loaders = { { Lap(1, 0.66f), Level, true }, true, true };
+		if (Left(3, Bearers)) Bearers = { { Lap(3, 0.6f), Level, true }, true, true };
 		if (bFired && Loaders.bHeld && bThere[1]) bLoads = true;
 		if (!bThere[1]) bLoads = false;
 		const bool bAsks = bThere[1] && !Loaders.bHere;
@@ -1209,7 +1229,8 @@ namespace LandHands
 				Bomb.Way = UnitOr(HandParts::Step(Bomb.Way, Way, 5.f * Dt), Way);
 			};
 			const Vec3 Lap = Plus(Foot, Plus(Plus(Times(Ahead, 0.34f), Times(Right, 0.1f)), { 0.f, 0.f, 0.78f }));
-			if (bJump && bThere[1])
+			// (nor is one carried over the field to a man who was somewhere else a moment ago)
+			if (bThere[1] && (bJump || (bBomb && Bomb.bHeld && Size(Less(Bomb.At, Foot)) > Afar)))
 			{
 				Bomb = { Lap, Bore, true };
 				bBomb = true;
