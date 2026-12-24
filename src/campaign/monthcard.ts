@@ -391,11 +391,20 @@ export function staffShort(desk: string, text: string, all: number = FOOT_ROOM.s
     const more = items.length - 1;
     return more ? fit(`${what}, ${where} and ${more} more`, `${what} and ${more} more`, `${items.length} orders placed`) : fit(where ? `${what}, ${where}` : what, what, '1 order placed');
   }
+  // (Release 2, staffsells.ts; the replay of the campaign playtest of 24 December 2026, find 4: "sold your Greek exports for
+  // a year, half to Canada and 1 more", with the second buyer and the sum lost.) A sale of his ministers': what it brings first.
+  const SALE = /sold (your .+?|the .+?)(?: to ([^,]+?))? for a year(?:, half to (.+?) and half to (.+?))?, for ([\d,]+) a month(?: \([^)]*\))?/g;
+  const sales = [...text.matchAll(SALE)], brings = sales.reduce((n, x) => n + Number(x[5].replace(/,/g, '')), 0).toLocaleString('en-US');
+  const goods = sales.length > 1 ? 'your goods' : sales[0]?.[1] ?? '';
   // (Release 2, staffspends.ts: "spent 4,200: an infantry corps at Bucharest and two market halls. 3,100 kept back.")
   const paid = /^spent ([\d,]+)(?:: (.+)| in your towns)$/.exec(said);
   if (paid) {
     const kept = /([\d,]+) kept back\./.exec(text)?.[1], on = paid[2] ?? 'your towns';
-    return fit(`${paid[1]} spent on ${on}${kept ? `; ${kept} kept back` : ''}`, `${paid[1]} spent on ${on}`, `${paid[1]} spent${kept ? `, ${kept} kept back` : ''}`, `${paid[1]} spent`);
+    return fit(`${paid[1]} spent on ${on}${kept ? `; ${kept} kept back` : ''}${sales.length ? `; ${goods} sold for ${brings} a month` : ''}`, `${paid[1]} spent on ${on}`, `${paid[1]} spent${kept ? `, ${kept} kept back` : ''}`, `${paid[1]} spent`);
+  }
+  if (sales.length) {
+    const [, , one, a, b] = sales[0], more = said.replace(SALE, '').split(/, | and /).filter((x) => x.trim()).length;
+    return fit(`${goods} sold for ${brings} a month${sales.length > 1 ? '' : one ? `, to ${one}` : `, half to ${a} and half to ${b}`}${more ? `; and ${more} more` : ''}`, `goods sold for ${brings} a month`, 'goods sold');
   }
   const raids = /^flew (a|\d+) raids?: (.+)$/.exec(said);
   if (raids) {

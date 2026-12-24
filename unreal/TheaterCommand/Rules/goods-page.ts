@@ -5,9 +5,8 @@
 // choice is the one the trade card at his capital gives (bargains.ts chooseBuyer), by the same order.
 
 import { BARGAINS, SPLIT, bargainRules, heldOf, rowById, rowsOf, sells, splitBids, splitSaleOn, standing, takersOf, yours, type BargainRow } from '../../../src/campaign/bargains';
-import { majorsOf } from '../../../src/campaign/diplomacy';
-import { atWar, theName } from '../../../src/campaign/game';
-import { staffSells } from '../../../src/campaign/staffsells';
+import { theName } from '../../../src/campaign/game';
+import { angers, saleCosts, staffSells } from '../../../src/campaign/staffsells';
 import { orderSellTo } from '../../../src/campaign/turn';
 import type { Game } from '../../../src/campaign/types';
 import { turnToDate } from '../../../src/core/ticket';
@@ -44,9 +43,6 @@ function soldNow(g: Game): { said: string[]; pp: number } {
   return { said, pp };
 }
 
-/** What a sale to this country costs him abroad: the great powers at war with it, whose patience falls each month the goods arrive. */
-const angers = (g: Game, nat: string): string[] => majorsOf(g).filter((p) => p !== g.human && p !== nat && g.nations[p]?.alive && !g.nations[p].dormant && atWar(g, p, nat) && !atWar(g, p, g.human!)).map((p) => theName(g.nations[p]));
-
 /** "your Romanian oil is", "your exports are": whether goods take a verb in the plural (bargains.ts goodsGo). */
 const many = (row: BargainRow): boolean => /s$| and /.test(yours(row));
 
@@ -63,7 +59,7 @@ export function bidsSort(all: GoodsBids[]): 'unsold' | 'waits' | 'runs' {
 }
 
 /** What his ministers do with bids he leaves standing (staffsells.ts), for the rows of the list that ask him to choose. */
-export const THEIRS = 'Your ministers take the bids next month if you do not, half to each side of the war where both have bid.';
+export const theirsWords = (g: Game, rows: BargainRow[]): string => `Your ministers take the bids next month if you do not, half to each side of the war where both have bid.${saleCosts(g, rows)}`;
 
 /**
  * The row on the chief's list while bids stand: amber while the goods bring nothing, plain while an old contract still
@@ -79,7 +75,7 @@ export function bidsRow(g: Game): { k: string; t: string; tip: string; tone?: nu
   const top = all.length === 1 ? `the best is ${theName(g.nations[all[0].bids[0].nat])}'s, ${money(best)} a month` : `the best of them come to ${money(best)} a month together`;
   return {
     k: 'page:goods', t: all.length > 1 ? `BIDS WAIT FOR ${all.length} OF YOUR GOODS` : one.length <= 34 ? one : 'BIDS WAIT FOR YOUR GOODS',
-    tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. ${desk ? `${THEIRS} ` : ''}Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
+    tip: `Countries at war bid for ${listed(all.map((x) => yours(x.row)))}: ${top}. ${unsold ? 'Nothing is sold until you choose' : 'The contract that runs now is ending'}. ${desk ? `${theirsWords(g, theirs.map((x) => x.row))} ` : ''}Open YOUR GOODS FOR SALE to choose a buyer with one press, or to sell to nobody this year.`,
     ...(unsold && !desk ? { tone: 1 } : { chore: 1 as const }), sort: desk ? 'runs' : bidsSort(all),
   };
 }

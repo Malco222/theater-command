@@ -263,7 +263,7 @@ import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bidsRow, goodsAct, goodsPage, THEIRS } from './goods-page';
+import { bidsRow, goodsAct, goodsPage, theirsWords } from './goods-page';
 import { bargainRules, heldOf, rowById, rowsOf as bargainRows, sells as sellsNow, setBargains, setSplitSale, splitSaleOn, SPLIT, standing as standingBids, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
@@ -5436,7 +5436,7 @@ function quietNote(month: number, card: MonthCard | null): void {
  */
 function quietStaffLine(s: Game, texts: string[]): string {
   const spent = texts.map(spentOf).filter((x): x is NonNullable<typeof x> => !!x), on = spent.map((x) => x.on).filter(Boolean), sum = spent.reduce((n, x) => n + x.sum, 0);
-  const sold = texts.flatMap((t) => t.match(/sold (?:your|the) .+? a month/g) ?? []);
+  const sold = texts.flatMap((t) => t.match(/sold (?:your|the) .+? a month(?: \([^)]*\))?/g) ?? []);
   const most = 3, things = on.length > most ? `${on.slice(0, most).join('; ')}; and more` : on.join('; ');
   const saves = s.human && spendsNow(s, s.human) ? savingWords(s).trim() : '';
   const parts = [sum ? `Your staff spent ${sum.toLocaleString('en-US')}${things ? `: ${things}` : ' in your towns'}.` : '', ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? (sum ? saves.replace(/^Your staff/, 'It') : saves) : ''];
@@ -5451,7 +5451,9 @@ function quietMeanwhile(s: Game, run: QuietRun): string[] {
   const me = s.human ? s.nations[s.human] : null;
   const num = (n: number): string => n.toLocaleString('en-US');
   if (me && inHand(me.pp) !== inHand(run.pp)) out.push(`The treasury went from ${num(inHand(run.pp))} to ${num(inHand(me.pp))}.`);
-  const spent = quietStaffLine(s, unseen.flatMap((m) => m.staff));
+  // (The replay of the same playtest, find 3: 4,617 fell to 2,810 and the line named nothing of it.) The treasury's line
+  // runs to the end of the last month, so his staff's counts that month too, though its card tells it again.
+  const spent = quietStaffLine(s, run.told.flatMap((m) => m.staff));
   if (spent) out.push(spent);
   // Provinces that changed hands elsewhere, counted by who holds them now.
   const took = new Map<string, number>();
@@ -9499,7 +9501,7 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     if (league) return { k: 'page:goals', t: fit(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who!]?.name ?? '').toUpperCase()}`, 'YOUR GOAL NEEDS A LEAGUE'), tip: `${head} ${goalLine(s, me.id, league)}` };
     // (A contract is his to sign only while bids stand: with none there is nothing to press, and the next thing is named.)
     const bids = trade ? goalBids(s, goal.trade ?? []) : undefined;
-    if (trade && bids) return { k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}${staffSells(s, bids.row) ? ` ${THEIRS}` : ''}`, sort: bidsRow(s)?.sort };
+    if (trade && bids) return { k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}${staffSells(s, bids.row) ? ` ${theirsWords(s, [bids.row])}` : ''}`, sort: bidsRow(s)?.sort };
     // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
     if (open.every((c) => c.kind === 'trade')) continue;
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
