@@ -1,0 +1,148 @@
+// MARCH INTO OPEN GROUND (src/campaign/openground.ts, Rules/moves-open.ts; the campaign playtest of 24 December 2026,
+// find 1): in six months of 1941, 44 of Germany's 150 march orders were walks into ground with nobody on it, two presses
+// each. One press on the page MOVE THE ARMY walks into all of it, by the order a right-click on the map gives, and leaves
+// a guard where one is needed; the chief's list opens the page where two provinces or more lie open.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { allied, addCorps, computeSupply, removeCorps, storesEnd } from '../src/campaign/game';
+import { holdArmy } from '../src/campaign/round';
+import { frontNow, type OpenGoal } from '../src/campaign/openground';
+import { loadGame, saveGame } from '../src/campaign/save';
+import type { Game, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { walkIn } from '../unreal/TheaterCommand/Rules/moves-open';
+
+type Call = (...a: unknown[]) => unknown;
+interface Button { label: string; act: string; ok: boolean; tip: string }
+interface Page { headline: string; top: Button[]; sections: { heading: string; text: string; rows: { title: string; lines: string[]; buttons: Button[] }[] }[] }
+interface Todo { k: string; t: string; tip: string; offer?: boolean }
+interface Did { ok: boolean; note: string; view: { todo: Todo[]; round: { bright: number } } }
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const read = (name: string): string => readFileSync(new URL(`../unreal/TheaterCommand/${name}`, import.meta.url), 'utf8') as string;
+const game = (): Game => loadGame((TC().save() as { text: string }).text)!;
+const page = (): Page => TC().page('moves') as Page;
+const act = (what: string): Did => TC().act(what, -1) as Did;
+const SHIP: string[] = [];
+for (const m of read('Source/TheaterCommand/Release2Ship.cpp').matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown; TC_HOLD_ORDER?: unknown };
+beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; doors.TC_HOLD_ORDER = 1; });
+afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; delete doors.TC_HOLD_ORDER; });
+/** The Soviet Union, December 1941, as the 3D game opens the saved war: fourteen armies on the front. */
+function open(change: (g: Game) => void = () => {}): Game {
+  TC().load(read('Tools/map_feel/feel3-sov-dec1941.save.json'));
+  TC().r2Ship(SHIP);
+  const g = game(); change(g); computeSupply(g);
+  TC().load(saveGame(g)); TC().r2Ship(SHIP);
+  return game();
+}
+const at = (g: Game, name: string): Region => g.regions.find((r) => r.name === name)!;
+const name = (g: Game, id: number): string => g.regions[id].name;
+/** Everyone marches out of a province: its army, and the men inside its town. */
+const clear = (g: Game, where: string): void => { const r = at(g, where); for (const c of [...r.units, ...(r.garr ?? [])]) removeCorps(g, c); };
+const goal = (g: Game, to: string): OpenGoal | undefined => frontNow(g).goals.find((x) => name(g, x.to) === to);
+/** Four provinces of the German line that his armies can walk into once nobody stands there, each from an army of its own. */
+const HOLES = ['Orel', 'Sumy', 'Vologda', 'Uman'];
+
+describe('one press walks into the open ground next door', () => {
+  it('shows a row a province, and one press takes them all by the order the map gives', () => {
+    const g = open((x) => { for (const n of HOLES) clear(x, n); });
+    const f = frontNow(g), sure = f.goals.filter((x) => !x.risky);
+    expect(sure.length).toBeGreaterThanOrEqual(4);
+    for (const n of HOLES) expect(goal(g, n)).toBeDefined();
+    for (const x of f.goals) {
+      expect(g.regions[x.to].units.length).toBe(0);
+      expect(g.regions[x.from].nb).toContain(x.to);
+      expect(storesEnd(g, 'SOV', g.regions[x.to])).toBeFalsy();
+      expect(x.go.length).toBeGreaterThan(0);
+      expect(x.go.length).toBeLessThanOrEqual(5);
+    }
+    // One army a goal, and no corps sent to two of them.
+    const sent = f.goals.flatMap((x) => x.go);
+    expect(new Set(sent).size).toBe(sent.length);
+    expect(new Set(f.goals.map((x) => x.to)).size).toBe(f.goals.length);
+
+    const p = page(), take = p.top.find((b) => b.act === 'walkin:all')!;
+    expect(take.label).toBe(`TAKE ${sure.length} OPEN PROVINCES`);
+    expect(take.ok).toBe(true);
+    const rows = p.sections.flatMap((x) => x.rows).filter((r) => r.buttons.some((b) => b.act.startsWith('walkin:'))); // (the reserves' part may stand above it)
+    expect(rows.length).toBe(Math.min(8, f.goals.length));
+    expect(rows[0].title).toMatch(/nobody seen there$/);
+    expect(rows[0].lines[0]).toMatch(/corps from .* walks? in/);
+
+    const did = act('walkin:all');
+    expect(did.ok).toBe(true);
+    expect(did.note).toMatch(/provinces taken: /);
+    const after = game();
+    for (const x of sure) {
+      expect(allied(after, 'SOV', after.regions[x.to].ctrl)).toBe(true);
+      for (const id of x.go) expect(after.corps.find((c) => c.id === id)!.reg).toBe(x.to);
+    }
+    // The page says what the press came to, and the head button has gone with the goals.
+    expect(page().sections.some((x) => x.text.includes('provinces taken: '))).toBe(true);
+    expect(page().sections.flatMap((x) => x.rows).some((r) => r.buttons.some((b) => b.act === `walkin:${sure[0].to}`))).toBe(false);
+  }, 60000);
+
+  it('is the same order as a right-click: one province by the page and by the map leave the same war', () => {
+    const hole = 'Orel', g = open((x) => clear(x, hole));
+    const x = goal(g, hole)!;
+    expect(act(`walkin:${x.to}`).ok).toBe(true);
+    const byPage = (TC().save() as { text: string }).text;
+    open((y) => clear(y, hole));
+    TC().take(x.go, x.to);
+    expect((TC().save() as { text: string }).text).toBe(byPage);
+  }, 60000);
+});
+
+describe('what it leaves alone', () => {
+  it('ground with somebody on it, a town with a garrison, an army told to hold, a corps with no moves left', () => {
+    let g = open();
+    const hole = 'Orel';
+    expect(goal(g, hole)).toBeUndefined(); // (an army stands there)
+    g = open((x) => clear(x, hole));
+    const x = goal(g, hole)!, by = frontNow(g).armies.filter((a) => g.regions[a.reg].nb.includes(x.to)).map((a) => a.reg);
+    // A division inside the town: a siege, not a walk.
+    g = open((y) => { const r = at(y, hole); const foe = r.ctrl; clear(y, hole); const c = addCorps(y, foe, 'A garrison', 'inf', 1, r.id, {}); r.units = r.units.filter((u) => u !== c); (r.garr ??= []).push(c); c.town = r.id; });
+    expect(goal(g, hole)).toBeUndefined();
+    // Every army beside it told to hold its line.
+    g = open((y) => { clear(y, hole); for (const reg of by) holdArmy(y, reg, true); });
+    expect(goal(g, hole)).toBeUndefined();
+    // Every army beside it has spent its month.
+    g = open((y) => { clear(y, hole); for (const reg of by) for (const c of y.regions[reg].units) c.ap = 0; });
+    expect(goal(g, hole)).toBeUndefined();
+  }, 60000);
+
+  it('the ground the enemy outweighs two to one from next door: a button of its own, not the press for all', () => {
+    // (Nine German corps stand round Kalinin, and only one corps of the army beside it is free to go.)
+    const g = open((y) => clear(y, 'Kalinin'));
+    const x = goal(g, 'Kalinin');
+    expect(x?.risky).toBe(true);
+    const p = page(), row = p.sections.flatMap((q) => q.rows).find((r) => r.buttons.some((b) => b.act === `walkin:${x!.to}`))!;
+    expect(row.lines[1]).toMatch(/enemy corps stand beside it, more than twice the weight/);
+    act('walkin:all');
+    expect(allied(game(), 'SOV', game().regions[x!.to].ctrl)).toBe(false);
+  }, 60000);
+});
+
+describe('what came of it', () => {
+  it('names what was taken, and who was there after all', () => {
+    const g = open((x) => { for (const n of HOLES) clear(x, n); });
+    const orel = at(g, 'Orel').id;
+    const did = walkIn(g, 'all', (ids, to) => (to === orel ? { fell: false, stands: 'garrison', marched: ids.length, note: 'A garrison holds Orel against you.' } : { fell: true, stands: '', marched: ids.length, note: '' }));
+    expect(did.ok).toBe(true);
+    expect(did.note).toMatch(/^\d provinces taken: .*\. Somebody was there after all\. A garrison holds Orel against you\.$/);
+  }, 60000);
+});
+
+describe("the chief's list", () => {
+  it('opens the page where two provinces or more lie open, and keeps the old row for one', () => {
+    const g = open((x) => { for (const n of HOLES) clear(x, n); });
+    const n = frontNow(g).goals.length;
+    expect(n).toBeGreaterThanOrEqual(2);
+    const row = (TC().view() as Did['view']).todo.find((r) => r.k === 'page:moves' && !/REAR/.test(r.t))!;
+    expect(row.t).toBe(`${n} PROVINCES LIE OPEN`);
+    expect(row.tip).toContain('A press opens MOVE THE ARMY');
+    open();
+    expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
+  }, 60000);
+});

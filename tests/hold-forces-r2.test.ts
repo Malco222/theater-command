@@ -147,7 +147,8 @@ describe('the FORCES page, as the 3D game shows it', () => {
     TC.load(STARTS.GER ??= start('GER'));
     expect(forces().top.find((b) => b.act === 'postrear')!.label).toBe('HOLD THE REAR: 9 ARMIES');
     expect(act('postrear').ok).toBe(true);
-    expect(round()).toMatchObject({ bright: 11, quiet: 0, all: 11 });
+    // (Find 10 of the playtest of 24 December 2026: two of the eleven have nothing worth doing, and are not counted.)
+    expect(round()).toMatchObject({ bright: 9, quiet: 0, all: 11 });
     const page = forces(), rows = armies();
     expect(page.note).toBe('11 of your armies can still move this month. They are listed first. 9 armies hold their lines and ask for no orders.');
     const holds = rows.map((r) => r.lines[1].startsWith('It holds this line'));

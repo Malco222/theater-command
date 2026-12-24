@@ -28,7 +28,7 @@ export const QUIET_REASONS: QuietReason[] = [
   { key: 'danger', mode: 'stands', says: 'a red alarm stands: an enemy is on your home ground, or your country can fall' },
   { key: 'siege', mode: 'stands', says: 'a town of yours is besieged' },
   { key: 'ground', mode: 'new', says: 'a province of yours has changed hands' },
-  { key: 'battle', mode: 'new', says: 'your forces fought this month' },
+  { key: 'battle', mode: 'new', says: 'your army fought this month, or a raid or a fight at sea cost more than a little' },
   { key: 'enemy', mode: 'new', says: 'an enemy army stands beside your ground where none stood last month' },
   { key: 'supplies', mode: 'stands', says: 'a corps of yours has no supplies' },
   { key: 'peace', mode: 'new', says: 'an enemy offers peace' },
@@ -43,7 +43,7 @@ export const QUIET_REASONS: QuietReason[] = [
 ];
 
 /** A row of the chief of staff's list, as the doorway makes it (todoRows). */
-export interface QuietRow { k: string; t: string; tip: string }
+export interface QuietRow { k: string; t: string; tip: string; /** The kind of job a directive's row stands for, as the doorway names it. */ sort?: string }
 
 /**
  * How one kind of row of the chief's list is weighed. A row belongs to the first class whose `k` matches its key and
@@ -54,35 +54,99 @@ export interface QuietRow { k: string; t: string; tip: string }
  * first sentence of its tip, and {task} that sentence without the speaker it opens with ("The war cabinet: Recruit an
  * agent" gives "Recruit an agent").
  */
-export interface QuietRowClass { id: string; k: string; t: string; key: QuietKey | null; by: 'stands' | 'title' | 'count' | 'there'; why: string }
+export interface QuietRowClass {
+  id: string; k: string; t: string; key: QuietKey | null; by: 'stands' | 'title' | 'count' | 'there'; why: string;
+  /** For a row that says which kind of job it is (QuietRow `sort`): the kinds this class takes. Left out, the class takes every kind. */
+  sort?: string[];
+  /**
+   * (The campaign playtest of 24 December 2026, second look, fix 1.) For a row that does not stop a run and is still
+   * worth a word: the sentence the card a run stops on gives it, among what passed in the months he did not see. It is
+   * told as `by` counts it new. Left out, the row is not told at all: his list shows it.
+   */
+  told?: string;
+}
+
+/**
+ * The cabinet's directive that is kept by doing nothing: spare the army (government.json `directives`). Set, it is told
+ * among the skipped months and does not stop a run. Every other directive stops the run once, when it is set: one left
+ * unmet costs him the cabinet's trust, and building up a town or the army takes months, so a word a month before it
+ * is due would come too late to act on. (The campaign playtest of 24 December 2026, second look, fix 1, asked that
+ * the small directives stop no run. A stop when one falls due was built and measured: it moved Greece's stops and
+ * removed one, 14 presses where 15 stood. So they stop it when set, as before, and the reminders never do.)
+ */
+export const QUIET_KEPT = ['spare'];
 
 export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, second look, finds 5 and 6.) The war is decided and he has not chosen how
+  // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
+  { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
+  { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
+  // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
+  // after 4 months, 10 and 22 (goods-page.ts bidsSort; the notice "Bids are waiting" is the first stop), since each month
+  // costs him the money and one press on the page ends it, a sale or "sell to nobody". While an old contract still pays,
+  // the row stops nothing: that notice comes when the contract has run out.
+  { id: 'bids', k: '^page:goods$', t: '', key: 'offer', by: 'there', why: 'Countries at war still bid for your goods, and nothing is sold until you choose.', sort: ['unsold'] },
+  { id: 'bids-wait', k: '^page:goods$', t: '', key: null, by: 'there', why: '' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
+  // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
+  { id: 'cornered', k: '^siege:', t: '(BACKS? TO THE SEA|NO WAY BACK)$', key: 'enemy', by: 'count', why: 'Trouble abroad: {t}.' },
+  { id: 'goal-town', k: '^goto:', t: '((IS|ARE) THREATENED|IS UNDER SIEGE)$', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieged', k: '^goto:', t: 'BESIEGED$', key: 'siege', by: 'stands', why: '{t}.' },
   { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
+  // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
+  // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
+  // withered and hold on are told by the list alone. A force ashore with its harbour wrecked stops it once, and so
+  // does a fleet that waits for his order while the enemy is about; with nobody near, the fleet is a chore.
+  { id: 'cut-off-last', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}: their stores run out this month.', sort: ['last'] },
+  { id: 'cut-off', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}.' },
+  { id: 'withered', k: '^siege:', t: ' HOLDS? OUT UNFED', key: null, by: 'there', why: '' },
+  { id: 'no-harbour', k: '^goto:', t: '(^NO HARBOUR AT | HAS NO HARBOUR$)', key: 'supplies', by: 'title', why: '{tip}.' },
+  { id: 'fleet-near', k: '^page:fleet:', t: '', key: 'list', by: 'there', why: 'A fleet under your own orders lies idle in harbour while the enemy is about.', sort: ['near'] },
+  { id: 'fleet-idle', k: '^page:fleet:', t: '', key: null, by: 'there', why: '' },
+  // (The same playtest, Japan's war, J53 and J63: the oil and the supplies ran out and no run would have stopped for it.)
+  // Each stops a run once when it is about to run out and once when it has, and not again until it has clearly left that
+  // state (runningdry.ts); the plain row, months ahead, stops none and is told among the months he did not see.
+  { id: 'oil-out', k: '^page:oil$', t: '(HAS RUN OUT|EMPTY)$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'oil-low', k: '^page:oil$', t: '^OIL RUNS OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-out', k: '^page:supplies$', t: 'EMPTY$', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'supplies-low', k: '^page:supplies$', t: '^SUPPLIES RUN OUT ', key: 'warning', by: 'there', why: '{t}.' },
+  { id: 'stores-year', k: '^page:(oil|supplies)$', t: '', key: null, by: 'title', why: '', told: '{t}, at this rate.' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
   { id: 'promise-due', k: '^page:cabinet$', t: 'PROMISE IS DUE THIS MONTH$', key: 'cabinet', by: 'there', why: 'Your promise to the cabinet is due this month.' },
   { id: 'promise-next', k: '^page:cabinet$', t: 'PROMISE IS DUE NEXT MONTH$', key: null, by: 'there', why: '' },
+  { id: 'directive-kept', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: null, by: 'there', why: '', sort: QUIET_KEPT, told: 'The cabinet set a new directive: {task}.' },
   { id: 'directive', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: 'cabinet', by: 'there', why: 'The cabinet has set a new directive: {task}.' },
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
+  // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
+  // a run the month it comes, and not again while it stands, whichever provinces they are.
+  { id: 'open-ground', k: '^page:moves$', t: ' PROVINCES LIE OPEN$', key: 'list', by: 'there', why: '{t}.' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
+  // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
+  // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.
+  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t}: MOVE THE ARMY sends them up.' },
   { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
-  { id: 'house', k: '^page:trade$', t: '', key: 'afford', by: 'there', why: 'A country is ready to sign a trade agreement, and a trading house of yours is free.' },
+  // (The same fix: 3 of Greece's 12 stops were this row. The chance stands from month to month, so it is told and no more.)
+  { id: 'house', k: '^page:trade$', t: '', key: null, by: 'there', why: '', told: 'A country was ready to sign a trade agreement, and a trading house of yours was free.' },
   { id: 'airfield', k: '^field:', t: '', key: null, by: 'there', why: '' },
   { id: 'ruins', k: '^page:repairs$', t: '', key: null, by: 'there', why: '' },
   { id: 'uncovered', k: '^page:spies$', t: 'UNCOVERED$', key: 'list', by: 'count', why: '{t}.' },
   { id: 'spies', k: '^page:spies$', t: '', key: null, by: 'there', why: '' },
   { id: 'atom', k: '^page:atom$', t: '', key: 'list', by: 'count', why: '{t}.' },
+  // (The campaign playtest of 24 December 2026, find 6: "a run of quiet months went past 13,591 in hand".) Money that has
+  // lain idle stops a run once, in the month it is told, and again only when he has spent or it has doubled (townworth.ts).
+  { id: 'money', k: '', t: '^MONEY LIES IDLE$', key: 'afford', by: 'there', why: '{tip}.', sort: ['new'] },
+  { id: 'money-old', k: '', t: '^MONEY LIES IDLE$', key: null, by: 'there', why: '' },
   { id: 'order', k: '^arsenal$', t: '', key: 'afford', by: 'there', why: 'Nothing is on order, and the treasury can pay for something.' },
-  { id: 'towns', k: '^page:home$', t: 'CAN BUILD', key: 'afford', by: 'there', why: 'The treasury can now pay for a building in one of your towns.' },
+  { id: 'towns', k: '^page:home$', t: 'WORTH BUILDING IN$', key: 'afford', by: 'there', why: 'The treasury can now pay for a building worth its price in one of your towns.' },
   { id: 'queue', k: '^page:home$', t: '', key: null, by: 'there', why: '' },
   { id: 'short', k: '^page:goals$', t: 'SHORT OF YOUR GOAL$', key: null, by: 'there', why: '' },
   // (Release 2, aims.ts: the row of his next aim stands for months. A run stops when the aim is won, left or newly
@@ -95,7 +159,7 @@ export const QUIET_ROWS: QuietRowClass[] = [
 
 /** The class a row of the chief's list belongs to: always one, as the last class takes every row. */
 export function quietRowClass(row: QuietRow): QuietRowClass {
-  for (const c of QUIET_ROWS) if ((!c.k || new RegExp(c.k).test(row.k)) && (!c.t || new RegExp(c.t).test(row.t))) return c;
+  for (const c of QUIET_ROWS) if ((!c.k || new RegExp(c.k).test(row.k)) && (!c.t || new RegExp(c.t).test(row.t)) && (!c.sort || (!!row.sort && c.sort.includes(row.sort)))) return c;
   return QUIET_ROWS[QUIET_ROWS.length - 1];
 }
 
@@ -139,6 +203,17 @@ export function quietTask(tip: string): string {
 /** A sign that something needs the player: which reason, and the sentence for it. */
 export interface QuietSign { key: QuietKey; why: string }
 
+/** Whether a row of a class is new since the hand-over whose list is `before` ('stands' is new every month it stands). */
+function quietNewRow(c: QuietRowClass, row: QuietRow, before: QuietRowMark[]): boolean {
+  if (c.by === 'stands') return true;
+  const had = before.filter((x) => x.id === c.id);
+  if (c.by === 'there') return !had.length;
+  if (c.by === 'title') return !had.some((x) => x.t === row.t);
+  return !had.length || quietRowCount(row.t) > Math.max(...had.map((x) => x.n));
+}
+const quietFill = (words: string, row: QuietRow, names: (word: string) => boolean): string =>
+  words.replace('{t}', quietSentence(row.t, names)).replace('{tip}', quietTip(row.tip)).replace('{task}', quietTask(row.tip));
+
 /**
  * The rows of the chief's list that count against a run: `now` as the list stands, `before` as the mark kept it at the
  * hand-over (null where there is no mark: then only what stands counts).
@@ -147,17 +222,90 @@ export function quietRowSigns(now: QuietRow[], before: QuietRowMark[] | null, na
   const out: QuietSign[] = [];
   for (const row of now) {
     const c = quietRowClass(row);
-    if (!c.key) continue;
-    if (c.by !== 'stands') {
-      if (!before) continue;
-      const had = before.filter((x) => x.id === c.id);
-      if (c.by === 'there' && had.length) continue;
-      if (c.by === 'title' && had.some((x) => x.t === row.t)) continue;
-      if (c.by === 'count' && had.length && quietRowCount(row.t) <= Math.max(...had.map((x) => x.n))) continue;
-    }
-    out.push({ key: c.key, why: c.why.replace('{t}', quietSentence(row.t, names)).replace('{tip}', quietTip(row.tip)).replace('{task}', quietTask(row.tip)) });
+    if (!c.key || (c.by !== 'stands' && !before) || !quietNewRow(c, row, before ?? [])) continue;
+    out.push({ key: c.key, why: quietFill(c.why, row, names) });
   }
   return out;
+}
+
+/** The rows that came since the hand-over, do not stop a run and are told all the same (QuietRowClass `told`): each as its sentence. */
+export function quietRowsTold(now: QuietRow[], before: QuietRowMark[], names: (word: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const row of now) {
+    const c = quietRowClass(row);
+    if (!c.key && c.told && quietNewRow(c, row, before)) out.push(quietFill(c.told, row, names));
+  }
+  return out;
+}
+
+/**
+ * What a month of raids and fights at sea may cost him and still pass for little: a run is not stopped for less. (The
+ * campaign playtest of 24 December 2026, second look, fix 1: Britain from September 1939 pressed RUN QUIET MONTHS eight
+ * times for eight months, the first six for "Enemy aircraft came over London" or "Your ships fought: North Sea".)
+ * Sized on that same war: in Britain's dearest month before May 1940 its air force lost 12 aircraft of about a thousand,
+ * its own raids counted, and its navy 2 cruisers and destroyers of some sixty. So the run stops for twice that: `aircraft`
+ * or `ships` (cruisers, destroyers and submarines) lost in the month. A small country has less to lose: for it the
+ * figure is `share` of what it had as the month was handed over, and never under `least`, as one loss is no blow.
+ * Whatever the count, four things always stop it: a battleship or a carrier sunk, his or the enemy's; the first raid of
+ * the war on his capital; a town of his that a raid brings onto his list of damaged towns; and one it leaves in ruins.
+ */
+export const QUIET_LITTLE = { aircraft: 25, ships: 4, share: 0.1, least: 2 };
+
+/** Whether a month's losses are more than little: `lost` of the `had` he had, against QUIET_LITTLE's figure for them. */
+export function quietDear(what: 'aircraft' | 'ships', lost: number, had: number): boolean {
+  return lost >= Math.max(QUIET_LITTLE.least, Math.min(QUIET_LITTLE[what], Math.ceil(had * QUIET_LITTLE.share)));
+}
+
+/** The raids and sea fights of one month that touched him, counted for the card a run stops on. */
+export interface QuietFights {
+  /** The places on his ground that were raided, his aircraft lost there and the raiders shot down. */
+  raided: string[]; lostHome: number; downHome: number;
+  /** His aircraft's other flights that met or struck the enemy, his losses on them and the enemy's. */
+  flown: number; lostOut: number; downOut: number;
+  /** Where his ships fought, once for each fight ("in the North Sea"); ships of his lost, and the enemy's sunk, to guns or bombs. */
+  seas: string[]; shipsLost: number; shipsSunk: number;
+  /** How often his ships shelled a coast. */
+  shelled: number;
+}
+
+const quietTimes = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${(QUIET_NUMBERS[n] ?? String(n)).toLowerCase()} times`);
+const quietNumber = (n: number): string => (n < 10 ? (QUIET_NUMBERS[n] ?? String(n)).toLowerCase() : String(n));
+const quietNames = (all: string[]): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`);
+/** Each different entry of a list with how often it is there, the commonest first. */
+function quietTally(all: string[]): { what: string; n: number }[] {
+  const out: { what: string; n: number }[] = [];
+  for (const what of all) { const had = out.find((x) => x.what === what); if (had) had.n++; else out.push({ what, n: 1 }); }
+  return out.map((x, i) => ({ x, i })).sort((a, b) => b.x.n - a.x.n || a.i - b.i).map((y) => y.x);
+}
+
+/**
+ * The one line that counts the raids and sea fights of the months he did not see, '' where there were none: "London was
+ * raided in three of these months: 14 aircraft lost, 9 shot down. Your ships fought twice in the North Sea: no ship lost."
+ */
+export function quietFightsLine(unseen: { month: string; fights: QuietFights | null }[]): string {
+  const all = unseen.filter((m): m is { month: string; fights: QuietFights } => !!m.fights);
+  const sum = (f: (x: QuietFights) => number): number => all.reduce((n, m) => n + f(m.fights), 0);
+  const cap = (t: string): string => t.slice(0, 1).toUpperCase() + t.slice(1);
+  const planes = (lost: number, down: number): string => `${lost ? `${lost} aircraft` : 'no aircraft'} lost, ${down || 'none'} shot down`;
+  const out: string[] = [];
+  const hit = all.filter((m) => m.fights.raided.length);
+  if (hit.length) {
+    const places = quietTally(hit.flatMap((m) => m.fights.raided.filter((x, i, xs) => xs.indexOf(x) === i))).map((x) => x.what);
+    const more = places.length - 3;
+    const who = more > 0 ? `${places.slice(0, 3).join(', ')} and ${quietNumber(more)} more ${more === 1 ? 'place' : 'places'}` : quietNames(places);
+    const when = hit.length === 1 ? `in ${hit[0].month}` : hit.length === unseen.length ? `in all ${quietNumber(hit.length)} of these months` : `in ${quietNumber(hit.length)} of these months`;
+    out.push(`${cap(who)} ${places.length === 1 ? 'was' : 'were'} raided ${when}: ${planes(sum((x) => x.lostHome), sum((x) => x.downHome))}.`);
+  }
+  const flown = sum((x) => x.flown);
+  if (flown) out.push(`Your own aircraft went out ${quietTimes(flown)}: ${planes(sum((x) => x.lostOut), sum((x) => x.downOut))}.`);
+  const seas = quietTally(all.flatMap((m) => m.fights.seas));
+  const lost = sum((x) => x.shipsLost), sunk = sum((x) => x.shipsSunk);
+  const ships = `${lost ? `${quietNumber(lost)} ${lost === 1 ? 'ship' : 'ships'}` : 'no ship'} lost${sunk ? `, ${quietNumber(sunk)} sunk` : ''}`;
+  if (seas.length) out.push(`Your ships fought ${quietNames(seas.map((x) => `${quietTimes(x.n)} ${x.what}`))}: ${ships}.`);
+  else if (lost || sunk) out.push(`At sea: ${ships}.`);
+  const shelled = sum((x) => x.shelled);
+  if (shelled) out.push(`Your ships shelled an enemy coast ${quietTimes(shelled)}.`);
+  return out.join(' ');
 }
 
 /** The signs in the order the reasons are told: the first is the one the player reads. */
