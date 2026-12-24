@@ -87,6 +87,7 @@
 #include "TheaterCommand.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "UObject/UnrealType.h"
 #include "Widgets/Layout/SDPIScaler.h"
 
 #include <algorithm>
@@ -3548,6 +3549,14 @@ void ALandBattle::LayThings()
 	// stalks' materials, which hold the wind, are told not to move at all)
 	float SwayTo = 250.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandSwayTo="), SwayTo);
+	SwayingClutter.Reset();
+	SwayingThings.Reset();
+	LeavesStill = TheaterSpeed::StillLeaves();
+	if (LeavesStill != 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: tc.Speed.StillLeaves %d: %s the wind bends there %s out of the picture's map of movement."), LeavesStill,
+			LeavesStill == 1 ? TEXT("the grass, corn and flowers") : LeavesStill == 2 ? TEXT("the trees, hedges and shrubs") : TEXT("all"), LeavesStill == 3 ? TEXT("is left") : TEXT("are left"));
+	}
 	const auto Windblown = [this, SwayTo, U](UInstancedStaticMeshComponent* Copies, bool bSways, bool bClutterCopy, bool bSlab)
 	{
 		// (a slab of the field sinks into it with distance by the same offset, LandGrass::Stands: never let go while it is
@@ -3555,6 +3564,9 @@ void ALandBattle::LayThings()
 		if (bSlab)
 		{
 			Copies->ShadowCacheInvalidationBehavior = bWindOn ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			// (tc.Speed.StillLeaves: a slab is the field's grass and corn too)
+			SwayingClutter.Add(Copies);
+			TellWindMotion(Copies, (LeavesStill & 1) == 0);
 			return;
 		}
 		if (!bSways)
@@ -3568,6 +3580,9 @@ void ALandBattle::LayThings()
 		}
 		Copies->WorldPositionOffsetDisableDistance = FMath::RoundToInt32((bClutterCopy ? FMath::Min(SwayTo, 120.0f) : SwayTo) * U);
 		Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+		// (tc.Speed.StillLeaves: told before it enters the field, and kept for TurnStillLeaves)
+		(bClutterCopy ? SwayingClutter : SwayingThings).Add(Copies);
+		TellWindMotion(Copies, (LeavesStill & (bClutterCopy ? 1 : 2)) == 0);
 	};
 	for (int32 Kind = 0; Kind < Kinds; ++Kind)
 	{
@@ -8321,6 +8336,62 @@ void ALandBattle::TurnCloudsOnce()
 	}
 }
 
+bool ALandBattle::TellWindMotion(UStaticMeshComponent* Mesh, bool bWrites)
+{
+	// Unreal's "world position offset writes velocity" on a static mesh, reached by its name and not as a member, so that
+	// an engine without it still builds: found once, nothing changed without it, and the log says so once.
+	static const FBoolProperty* const Writes = FindFProperty<FBoolProperty>(UStaticMeshComponent::StaticClass(), FName(TEXT("bWorldPositionOffsetWritesVelocity")));
+	if (!Writes)
+	{
+		static bool bSaid = false;
+		if (!bSaid)
+		{
+			bSaid = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle look: this engine's static meshes have no bWorldPositionOffsetWritesVelocity: tc.Speed.StillLeaves changes nothing."));
+		}
+		return false;
+	}
+	if (!Mesh || Writes->GetPropertyValue_InContainer(Mesh) == bWrites)
+	{
+		return false;
+	}
+	Writes->SetPropertyValue_InContainer(Mesh, bWrites);
+	return true;
+}
+
+void ALandBattle::TurnStillLeaves()
+{
+	// (tc.Speed.StillLeaves) A material that moves its own points, as the wind's do, has its mesh drawn into the picture's
+	// map of movement every frame, standing or not: every tree, hedge and blade of the field a second time, with the
+	// points worked out twice, for this frame and the last, the far ones too, which the wind does not bend at all
+	// (Windblown's SwayTo). Told not to, the same copies go into the plain depth pass with everything else that stands,
+	// and the smoothing between frames takes them for still. Laid into each copy as it is made; here only a turn of the
+	// switch while the battle stands, as a measurement's turns do: the proxies of the copies it changes are made again.
+	const int32 Now = TheaterSpeed::StillLeaves();
+	if (Now == LeavesStill)
+	{
+		return;
+	}
+	LeavesStill = Now;
+	int32 Told = 0;
+	const auto Tell = [&Told](const TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>& Them, bool bWrites)
+	{
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& One : Them)
+		{
+			UInstancedStaticMeshComponent* Copies = One.Get();
+			if (Copies && TellWindMotion(Copies, bWrites))
+			{
+				Copies->MarkRenderStateDirty();
+				++Told;
+			}
+		}
+	};
+	Tell(SwayingClutter, (Now & 1) == 0);
+	Tell(SwayingThings, (Now & 2) == 0);
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: tc.Speed.StillLeaves turned to %d: %d of the %d kinds of copies the wind bends were told and made again."), Now, Told,
+		SwayingClutter.Num() + SwayingThings.Num());
+}
+
 void ALandBattle::TrimSky()
 {
 	// (tc.Speed.SkyTrim) The clouds' one mesh has room for every puff of the fullest sky, over half a million triangles,
@@ -8919,6 +8990,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		bEffectsBegun = true;
 	}
 	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
+	TurnStillLeaves();
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");
