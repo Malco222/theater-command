@@ -147,8 +147,9 @@ struct FleetSeaFns
 		float Hz = 0.5f * (Z0 * C0 + Z1 * C1) + Vz, E0 = (Shift - Rw) / Mean, E1 = (Shift + Rw) / Mean;
 		float S0 = -(E0 / sqrt(1.0f + E0 * E0) + Aside) / Hz, S1 = -(E1 / sqrt(1.0f + E1 * E1) + Aside) / Hz;
 		float Turned = 0.25f * max(Under((A1 - Along) / Width) - Under((A0 - Along) / Width), 0.0f) * abs(Under((S0 - Across) / Width) - Under((S1 - Across) / Width));
-		// (the smoke, from the flames' own middle up: as broad as the fire, broader and further down the wind the higher)
-		float Climb = clamp(High, 0.0f, 6.0f * Fire.z), Lean = Shift + 0.45f * Climb * (Wind.y * Wx - Wind.x * Wy), Wide = Rw + 0.16f * Climb;
+		// (the smoke, from the flames' own middle up: one column, as broad as the fire at its foot, drawn in over it and further
+		// down the wind the higher)
+		float Climb = clamp(High, 0.0f, 6.0f * Fire.z), Lean = Shift + 0.60f * Climb * (Wind.y * Wx - Wind.x * Wy), Wide = Rw * (1.0f - 0.3f * min(Climb / (3.0f * Fire.z), 1.0f)) + 0.06f * Climb;
 		float Sz = max(0.6f * Fire.z - Up, 0.0f) / Off, Cz = 1.0f / sqrt(1.0f + Sz * Sz), B0 = -(Cz + Toward) / (Sz * Cz + Vz);
 		float Kz = max(Mz, Sz * Cz) + Vz, G0 = (Lean - Wide) / Mean, G1 = (Lean + Wide) / Mean;
 		float T0 = -(G0 / sqrt(1.0f + G0 * G0) + Aside) / Kz, T1 = -(G1 / sqrt(1.0f + G1 * G1) + Aside) / Kz;

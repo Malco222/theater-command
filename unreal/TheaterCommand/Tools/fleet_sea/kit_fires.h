@@ -89,19 +89,24 @@ namespace KitFires
 		{
 			return Chip::float4(Ink[0], Ink[1], Ink[2], std::clamp(Paint[3], 0.0f, 1.0f));
 		}
-		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f, Half = Film[0] > 1.5f ? 0.5f : 0.0f;
-		const float One = std::fmod(std::floor(Frame), 64.0f), Two = std::fmod(One + 1.0f, 64.0f), Part = Frame - std::floor(Frame);
-		const std::array<float, 4> A = Of.Sample((std::fmod(One, 8.0f) + OwnU) / 8.0f, (std::floor(One / 8.0f) + OwnV) / 16.0f + Half), B = Of.Sample((std::fmod(Two, 8.0f) + OwnU) / 8.0f, (std::floor(Two / 8.0f) + OwnV) / 16.0f + Half);
+		const bool bSmoke = Film[0] > 1.5f;
+		const float OwnU = std::clamp(U, 0.004f, 0.996f), OwnV = std::clamp(V, 0.004f, 0.996f), Frame = Film[1] + 0.01f;
+		const float Count = bSmoke ? 128.0f : 64.0f, High = bSmoke ? 0.0625f : 0.125f, From = bSmoke ? 0.5f : 0.0f;
+		const float One = std::fmod(std::floor(Frame), Count), Two = std::fmod(One + 1.0f, Count), Part = Frame - std::floor(Frame);
+		auto At = [&](float Which) { return Of.Sample((std::fmod(Which, 16.0f) + OwnU) / 16.0f, (std::floor(Which / 16.0f) + OwnV) * High + From); };
+		const std::array<float, 4> A = At(One), B = At(Two);
 		float S[4];
 		for (size_t K = 0; K < 4; ++K) { S[K] = A[K] + (B[K] - A[K]) * Part; }
-		if (Film[0] > 1.5f)
+		if (bSmoke)
 		{
-			const float Aside = Film[2] >= 0.0f ? S[0] : S[2], Under = 1.0f - S[1], Body = std::clamp((S[3] - Film[4]) / (0.3f + 0.6f * Film[4]), 0.0f, 1.0f);
-			const float Lump = std::max(S[0], S[2]), Share = std::pow(std::max(1.0f - std::fabs(Film[2]) * (1.0f - Aside) - Film[3] * Under, 0.0f), 1.4f), Glow = Under * Under * Lump * Lump * Film[5];
-			return Chip::float4(std::max(Ink[0] * Share + 0.55f * Glow, 0.0f), std::max(Ink[1] * Share + 0.15f * Glow, 0.0f), std::max(Ink[2] * Share + 0.022f * Glow, 0.0f), std::clamp(Paint[3] * Body * Body * (3.0f - 2.0f * Body), 0.0f, 1.0f));
+			const float Aside = Film[2] >= 0.0f ? S[0] : std::clamp(S[1] + S[2] - S[0], 0.0f, 1.0f), Thin = 1.0f - std::clamp((S[3] - Film[4]) / (1.0f - 0.4f * Film[4]), 0.0f, 1.0f);
+			const float Share = std::pow(std::max(1.0f - std::fabs(Film[2]) * (1.0f - Aside) - Film[3] * (1.0f - S[1]), 0.0f), 1.4f), Glow = S[2] * std::sqrt(S[2]) * Film[5];
+			return Chip::float4(std::max(Ink[0] * Share + 0.55f * Glow, 0.0f), std::max(Ink[1] * Share + 0.15f * Glow, 0.0f), std::max(Ink[2] * Share + 0.022f * Glow, 0.0f), std::clamp(Paint[3] * (1.0f - Thin * Thin * Thin), 0.0f, 1.0f));
 		}
 		constexpr float FlameGain = 3.0f;
-		return Chip::float4(Ink[0] * std::pow(std::max(S[0], 0.0f), 2.2f) * FlameGain, Ink[1] * std::pow(std::max(S[1], 0.0f), 2.2f) * FlameGain, Ink[2] * std::pow(std::max(S[2], 0.0f), 2.2f) * FlameGain, std::clamp(Paint[3] * S[3], 0.0f, 1.0f));
+		const float Fire[3] = { std::pow(std::max(S[0], 0.0f), 2.2f), std::pow(std::max(S[1], 0.0f), 2.2f), std::pow(std::max(S[2], 0.0f), 2.2f) };
+		const float Dim = std::clamp((Fire[2] - 0.17f * Fire[0]) * 1.35f, 0.0f, 1.0f) * (1.0f - Film[2]);
+		return Chip::float4(Ink[0] * std::max(Fire[0] - Dim, 0.0f) * FlameGain, Ink[1] * std::max(Fire[1] - 0.94f * Dim, 0.0f) * FlameGain, Ink[2] * std::max(Fire[2] - 0.89f * Dim, 0.0f) * FlameGain, std::clamp(Paint[3] * S[3], 0.0f, 1.0f));
 	}
 
 	/** The kit over the look's sea. The look's board is x east, y north; the kit's the engine's: x north, y east. */
