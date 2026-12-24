@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3c940da01 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3c9b375fe 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48148,7 +48148,8 @@
 
   // ../../data/campaign/coastheld.json
   var coastheld_default = {
-    _note: "The conquered coast is watched (release 2, src/campaign/coastheld.ts and staff.ts coastWatch, behind its switch). A computer staff that keeps a coast watch (open.json 'coast': at war with an enemy who has shipping and is not at grips with it on land) also watches the harbours it has taken, on ground joined by land to its capital, that his ships can reach. How many corps: 'lift' times what he could put ashore in one month (the corps his shipping carries, or fewer where the staff reckons fewer of his corps to stand in his ports within a landing's range of that shore), and one more for every 'seenPer' of his corps that the staff has in its own sight in those ports. Never more than 'share' of its corps in the field (no fewer than 'least' where there is a threat at all), 'each' to a harbour: first the harbours on the sea where the most of his corps stand in port, then the nearest to any port of his, and of those the most valuable. 'corpsDivs': how many divisions the staff takes one of his corps to be when it turns the divisions it reckons out of its sight into corps.",
+    _note: "The conquered coast is watched (release 2, src/campaign/coastheld.ts and staff.ts coastWatch, behind its switch). A computer staff that keeps a coast watch (open.json 'coast': at war with an enemy who has shipping and is not at grips with it on land) also watches the harbours it has taken, on ground joined by land to its capital, that his ships can reach. How many corps: 'lift' times what he could put ashore in one month (the corps his shipping carries, or fewer where the staff reckons fewer of his corps to stand in his ports within a landing's range of that shore), and one more for every 'seenPer' of his corps that the staff has in its own sight in those ports. Never more than 'share' of its corps in the field (no fewer than 'least' where there is a threat at all), 'each' to a harbour: first the harbours on the sea where the most of his corps stand in port, then the nearest to any port of his, and of those the most valuable. 'corpsDivs': how many divisions the staff takes one of his corps to be when it turns the divisions it reckons out of its sight into corps. 'front': a taken harbour within this many provinces of ground an enemy still holds (counted over the ground the two sides hold) is not watched: it lies in a campaign that is still being fought, and the armies fighting it see to it. Without this Germany stood four or five corps on the Channel harbours behind its own advance in May to September 1940, and France fell two to four months later.",
+    front: 4,
     share: 0.12,
     least: 1,
     each: 1,
@@ -53372,7 +53373,24 @@
       out[r.name] = k;
       left--;
     }
-    if (near2 && !foes.some((e) => g2.regions.some((r) => r.ctrl === e && r.nb.some((j) => home.on[j])))) takenWatch(g2, nat, taken2.filter((r) => r.seas.some((z) => near2[z] > 0)), near2, foes, eye, field4, out);
+    if (near2 && taken2.length && !foes.some((e) => g2.regions.some((r) => r.ctrl === e && r.nb.some((j) => home.on[j])))) {
+      const d = new Int16Array(g2.regions.length).fill(-1), q = [];
+      for (const r of g2.regions) if (r.ctrl !== nat && atWar(g2, nat, r.ctrl)) {
+        d[r.id] = 0;
+        q.push(r.id);
+      }
+      for (let i = 0; i < q.length; i++) {
+        if (d[q[i]] >= COASTHELD.front) continue;
+        for (const j of g2.regions[q[i]].nb) {
+          const c = g2.regions[j].ctrl;
+          if (d[j] < 0 && (c === nat || allied(g2, nat, c) || atWar(g2, nat, c))) {
+            d[j] = d[q[i]] + 1;
+            q.push(j);
+          }
+        }
+      }
+      takenWatch(g2, nat, taken2.filter((r) => d[r.id] < 0 && r.seas.some((z) => near2[z] > 0)), near2, foes, eye, field4, out);
+    }
     return out;
   }
   function takenWatch(g2, nat, shore, near2, foes, eye, field4, out) {
