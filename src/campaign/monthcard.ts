@@ -46,7 +46,7 @@ import { cityOrders } from './orders';
 import { prizeOut } from './prizes';
 import { besieged, garrisonOf, guardMen } from './siege';
 import { inOrAt, prizeOf, townName, townSize } from './towns';
-import { skyView, type SkyView } from './weather';
+import { skyOf, skyView, weatherOn, zoneOfRegion, zoneOfSea, type SkyView } from './weather';
 import { menRules, raisable } from './manpower';
 import { bureauCost } from './research';
 import { MEN_PER_DIV, type AirReport, type Game, type Headline, type SeaSide, type ShipClass, type Ships } from './types';
@@ -1030,6 +1030,18 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
 
   // ---- 4. Sea and air ---------------------------------------------------------------------------------------
   let sunk = 0, shipsLost = 0, shotDown = 0, planesLost = 0;
+  // (The Mac's night of 24 December 2026: November 1941's weather page said nothing flies over Russia, and November's own
+  // card had German bombers over Vladimir and Gorky, "AIR RAID, WEEK 1". They had flown as December opened, under
+  // December's sky.) A fight at sea, a raid and a shelling are dated as a battle on land is, so a lead says "AS DECEMBER
+  // OPENS". A row prints no date, and most rows of a month are the new month's first days: only a raid on a place whose
+  // sky was closed all the month he played says when it came, since that month nothing could have flown there.
+  const raidDated = (row: CardRow, r: AirReport): void => {
+    Object.assign(row, dated(r.turn));
+    const zone = r.region >= 0 ? zoneOfRegion(g, r.region) : zoneOfSea(g, r.zone);
+    if (!row.month || !weatherOn(g) || skyOf(g, zone, mark.turn) !== 'closed') return;
+    // (at the end of its first sentence: "The bombs fell wide as December opened. The line still runs.")
+    row.line = row.line.replace(/\bSt\. /.test(row.line) ? /\.$/ : /\.(?= |$)/, ` as ${row.month} opened.`);
+  };
   const sumShips = (sides: SeaSide[], key: 'ships' | 'sunk'): Ships => { const t: Ships = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 }; for (const s of sides) for (const c of CLASSES) t[c] += s[key][c]; return t; };
   const classWord = (s: Ships): string => { const kinds = CLASSES.filter((c) => s[c] > 0); const n = shipCount(s); return kinds.length === 1 ? (n === 1 ? NAVY.classes[kinds[0]].one : NAVY.classes[kinds[0]].many) : n === 1 ? 'ship' : 'ships'; };
   const seaPairs: [string, string][] = [];
@@ -1059,6 +1071,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.head = `${good ? 'Victory' : 'Defeat'} ${seaWhere(r.zoneName.replace(/^the /i, ''))}`;
     row.follows = shipCount(theirSunk) || shipCount(ourSunk) ? `${cap(shipCount(theirSunk) ? shipList(theirSunk) : 'no enemy ship')} sunk${shipCount(ourSunk) ? ` for the loss of ${shipList(ourSunk)}` : ', and no ship of yours lost'}.` : 'Neither side lost a ship.';
     row.facts = [{ n: String(shipCount(sumShips(us, 'ships'))), label: 'ships engaged' }, { n: String(shipCount(ourSunk)), label: 'lost' }, { n: String(shipCount(theirSunk)), label: 'of theirs sunk' }];
+    Object.assign(row, dated(r.turn));
     // (A fleet action is never a light thing: it starts at a corps, and the ships sunk add their cost.)
     ranked.push({ row, sub: 0, weight: CORPS_MEN + shipsWeight(theirSunk) + shipsWeight(ourSunk), fleet: true, great: true });
   }
@@ -1137,6 +1150,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
       : att ? (ourLost ? [{ n: num(ourLost), label: r.att.every((u) => !u.lostFtr) ? (ourLost === 1 ? 'bomber lost' : 'bombers lost') : 'aircraft lost' }] : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : [])
       : theirLost ? [{ n: num(theirLost), label: 'shot down' }] : ourLost ? [{ n: num(ourLost), label: ourLost === 1 ? 'fighter lost' : 'fighters lost' }] : [];
     row.facts = [{ n: num(flown), label: att ? 'aircraft flew' : 'aircraft came' }, { n: num(ourLost), label: 'lost' }, { n: num(theirLost), label: 'of theirs shot down' }];
+    raidDated(row, r);
     ranked.push({ row, sub: 0, weight: (flown / 20 + ourLost + theirLost) * PLANE_MEN + (shipsHit ? shipsWeight(shipsHit) : 0), great: !!shipsHit && greatShips(shipsHit) });
   }
   const shelled = new Set<number>();
@@ -1164,6 +1178,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.head = `${theAt(r.place)} ${be(r.place)} shelled from the sea`;
     row.follows = r.result;
     row.facts = [{ n: String(shipCount(r.ships)), label: 'ships stood in' }, ...row.figures];
+    Object.assign(row, dated(r.turn));
     ranked.push({ row, sub: 0, weight: SHELLED_MEN + shipsWeight(r.sunk), great: greatShips(r.sunk) });
   }
 
