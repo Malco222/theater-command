@@ -1953,9 +1953,12 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
   // as strength, with the ships behind it in the fleet page's own count, and under the player's fog the enemy is
   // what his side has identified or had reported (fleetsTold), said to be so: "as far as is known".
   const fog = nat === g.human && carrierRules(g) && fogOn(g, nat);
-  const told = (fs: Fleet[]): FleetsTold => fleetsTold(g, nat, fs, fog);
-  const here = told(g.fleets.filter((f) => f.zone === sea && holdsSea(f) && atWar(g, f.nat, nat)));
-  const tc = told(ans.come), tk = told(ans.kept), ts = told(ans.shy);
+  // (Speed: a computer staff asks this of many beaches a month and nobody reads its lines, so the ships behind each
+  // figure are counted for the player's own card only. A staff's lines carry the rule's own sums, as they always did.)
+  const detail = nat === g.human;
+  const told = (fs: Fleet[], sum: number): FleetsTold => (detail ? fleetsTold(g, nat, fs, fog) : { power: sum, surface: 0, subs: 0, reported: 0, guess: 0 });
+  const here = detail ? told(g.fleets.filter((f) => f.zone === sea && holdsSea(f) && atWar(g, f.nat, nat)), e.ships) : told([], e.ships);
+  const tc = told(ans.come, come), tk = told(ans.kept, kept), ts = told(ans.shy, shy);
   // The enemy as the card's reader knows him, and the sea as it would then stand: the same sums as the rule's, on what is known.
   const foeT = fog ? here.power + here.guess + tc.power + tc.guess + e.air : foe;
   const needT = fog ? (foeT >= NAVY.closed.min ? foeT / NAVY.closed.ratio : 0) : need;
@@ -1969,7 +1972,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     const sum = t.power + t.guess;
     if (sum < 0.5 && !t.reported && !always) return;
     const parts: string[] = [];
-    if (t.power >= 0.5) parts.push(`${shipsTold(t)}${fog ? ' identified' : ''}`);
+    if (detail && t.power >= 0.5) parts.push(`${shipsTold(t)}${fog ? ' identified' : ''}`);
     if (t.reported) parts.push(`${t.reported === 1 ? 'one force' : `${numberWord(t.reported)} forces`} reported and not identified, reckoned by ${t.reported === 1 ? 'its' : 'their'} reported size`);
     if (effect) parts.push(effect);
     lines.push({ label: `${label}${asKnown}`, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
@@ -1984,10 +1987,10 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     const w = seaPicture(g, sea, nat).word.split(': ');
     lines.push({ label: `Your search of ${seaWhat(name)}`, value: w[0].toLowerCase(), effect: w[1] ?? '' });
   }
-  const beside = besideIn(g, sea, nat, farOn(g), true);
-  const mine = g.fleets.filter((f) => f.zone === sea && holdsSea(f) && allied(g, f.nat, nat) && (!beside || beside(f.nat)));
+  const beside = detail ? besideIn(g, sea, nat, farOn(g), true) : null;
+  const mine = detail ? g.fleets.filter((f) => f.zone === sea && holdsSea(f) && allied(g, f.nat, nat) && (!beside || beside(f.nat))) : [];
   const hulls = mine.reduce((n, f) => n + surfaceShips(f) + Math.round(boatsOut(g, f)), 0);
-  const afloat = `${hulls > 0 ? `${round(hulls)} warship${hulls === 1 ? '' : 's'}` : 'no warships'} at sea there${mine.length > 1 ? ` in ${numberWord(mine.length)} fleets` : ''}${own.air >= 0.5 ? `, and aircraft in reach worth ${round(own.air)}` : ''}`;
+  const afloat = !detail ? `${round(own.ships)} at sea and ${round(own.air)} in the air` : `${hulls > 0 ? `${round(hulls)} warship${hulls === 1 ? '' : 's'}` : 'no warships'} at sea there${mine.length > 1 ? ` in ${numberWord(mine.length)} fleets` : ''}${own.air >= 0.5 ? `, and aircraft in reach worth ${round(own.air)}` : ''}`;
   lines.push({ label: `Your strength ${seaWhere(name)}`, value: round(own.total), effect: `${afloat}; ${needT <= 0 ? `the enemy has too little in reach to close it${asKnown}` : contestedT ? `more than the ${round(needT)} that keep it open today, and fewer than the ${round(foeT)} he can bring` : openT ? `more than the ${round(needT)} that keep it open` : `${round(needT)} would keep it open: one for every ${NAVY.closed.ratio} of his`}` });
   lines.push({
     label: 'The sea behind the beach', value: contestedT ? 'contested' : openT ? 'stays open' : 'can be closed',
