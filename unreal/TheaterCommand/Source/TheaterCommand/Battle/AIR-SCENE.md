@@ -4197,8 +4197,8 @@ with what they send (nothing of it is in any recording today, so every golden st
      bombs, more if it is his own; a fighter counts the company it has, the enemy's above its own. It keeps to that until it is
      gone, or something else has been half as good again for 4 s, never within 12 s of the last change nor within 6 s of his hand on
      the camera. Farther than 900 m off is a cut, told to the renderer (log: "the camera goes over to group ...").
-   - How near: nine in ten of what is held fit in 72% of the picture; no nearer than an aircraft of 130 pixels at 1920, no farther
-     than the old framing. His own zoom, turn and tilt multiply that as before.
+   - How near: three in four of what is held fit in 72% of the picture (three in five homeward); no nearer than an aircraft of 130
+     pixels at 1920, no farther than the old framing. His own zoom, turn and tilt multiply that as before.
    - A squadron he follows (a click, or the end of a ride) stays his: of a scattered fighter squadron the one with company is
      looked at, changed at most every 30 s. Several squadrons in his hand and none followed: as it was.
    - The scene's side: AirBattleHold.cpp, asked in `AimEye`'s strategy camera; the easing is `AirDesk::Overview`'s (its Step takes the
@@ -4211,7 +4211,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    fighters for exactly 12 s before it went back to the bombers. A fight now has at least five aircraft about the fighter looked at
    (`FightLeast`); fewer are a duel and count no more than `Duel`. His own bombers homeward and left alone count more than that
    (`Homeward`), a duel is left after 4 s for something better, not 12, and a shot of the game's own that is over gives back the
-   formation it was taken from.
+   formation it was taken from. And on the way home the picture drew out after two or three wounded bombers that fell behind until
+   all seven were small: nine in ten had to fit, now three in five (`FitsHomeward`), and three in four on the way in (`Fits`).
    Not in it: the dives and torpedo runs on ships (item 149).
    Tests: air_hold_test, every recorded battle played with both cameras side by side, the law on made-up skies, and the source.
    Look for: at Bremen, from the opening to the end, a formation whose engines can be counted; at Midway the bombers, not cloud;
@@ -4255,7 +4256,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
    same. Wrong: a ship that blows up with no bomb over her, or a splash through a deck.
 149. **The attacks on ships, filmed** (release 2, 24 December 2026; Brian, that day: "realistic like I'm watching a World War II
-   movie"; the new row "flyShipFilm", OFF until Brian has picked it; it needs "flyShipStruck", item 148; no asset, no material).
+   movie"; the new row "flyShipFilm", on by Brian's pick of that day, on his card's terms; it needs "flyShipStruck", item 148; no asset, no
+   material).
    The two moments a raid on a fleet is for were never seen: the strategy camera holds the formations (item 146), so the torpedo
    planes went in and the bombs came down out of the picture.
    - The torpedo run, once a battle, in one take (`Battle/AirShipFilm`): behind the torpedo plane that passes nearest the ship that is
