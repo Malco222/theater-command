@@ -5,7 +5,9 @@
 // game's. The last lines printed say where the screen's own buttons run over one another or off the screen.
 // Usage: land_screen_look <battle folder> <widths> <out.txt> key=value ...
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
-//   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup)
+//   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
+//   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
+//   the pointer, laid at x, y>
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -177,10 +179,17 @@ int main(int Argc, char** Argv)
 		M.Block = T.Block;
 		if (Pixel(T.X, T.Y, 0.0, M.FootX, M.FootY) && Pixel(T.X, T.Y, 14.0, M.X, M.Y)) G.Marks.push_back(M);
 	}
-	if (Asked.count("woods"))
+	// (a wood on his ground in the setup step: the woods' own line of words, which ALandBattle asks for)
+	const std::vector<std::pair<double, double>> Woods = { { 100.0, 100.0 }, { 140.0, 100.0 } };
+	if (Asked.count("woods") && Asked["woods"] != "late")
 	{
-		// (a wood on his ground in the setup step: the woods' own line of words, which ALandBattle asks for)
-		G.WoodsField = { { 100.0, 100.0 }, { 140.0, 100.0 } };
+		G.WoodsField = Woods;
+	}
+	if (Asked.count("would"))
+	{
+		G.Would = Asked["would"];
+		G.PointerX = Num("x", 600.0) * Scale;
+		G.PointerY = Num("y", 300.0) * Scale;
 	}
 	if (FLandLive::RuleNow(TEXT("fieldmap")))
 	{
@@ -220,8 +229,13 @@ int main(int Argc, char** Argv)
 		const auto It = Keys.find(Key);
 		if (It != Keys.end()) { Event.Key = It->second; Screen.OnKeyDown(Geometry, Event); }
 	}
+	if (Asked.count("woods"))
+	{
+		G.WoodsField = Woods;
+	}
 	// (painted a few times over, as a name slides to its place)
-	for (int K = 0; K < 40; ++K)
+	const int Paints = static_cast<int>(Num("paints", 40.0));
+	for (int K = 0; K < Paints; ++K)
 	{
 		FPlatformTime::Now += 0.05;
 		S.Real += 0.05;

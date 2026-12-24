@@ -99,6 +99,10 @@ private:
 	bool bTagRoom = false;
 	mutable LandTags::Layout Tags;
 	mutable double TagsAt = -1.0;
+	/** The real second his names were first laid since his screen came up (-1 while it is away). */
+	mutable double TagsFrom = -1.0;
+	/** Where his pointer was last painted, and the real second it last moved: its words go when it is left lying. */
+	mutable double PointerWasX = -1.0, PointerWasY = -1.0, PointerMoved = 0.0;
 	mutable TArray<FSlateRect> NewsBoxes;
 	/** The general's mouse button held (-1 none): his drags are his, not the camera's look aside. */
 	int32 GeneralHeld = -1;
