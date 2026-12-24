@@ -10356,7 +10356,7 @@ void ALandBattle::WorkCrews(double LifeDt)
 	// Rounds are drawn by the crews the lens sees as nearer than this (a shell is 0.7 m long).
 	constexpr float RoundsTo = 160.0f;
 	TArray<FTransform> Places[2];
-	const auto Lay = [&Places, &S](int32 Kind, const std::vector<LandHands::RoundNow>& Rounds, const std::vector<LandHands::CrewNow>& Crew, float Long, float Thick)
+	const auto Lay = [this, &Places, &S](int32 Kind, const std::vector<LandHands::RoundNow>& Rounds, const std::vector<LandHands::CrewNow>& Crew, float Long, float Thick)
 	{
 		if (Rounds.empty() || Crew.empty() || S.Men->SeenDistance(Crew[0].Man) > RoundsTo)
 		{
