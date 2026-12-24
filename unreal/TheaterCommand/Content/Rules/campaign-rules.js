@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ca1c265716 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f512daa49 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -84523,6 +84523,14 @@
     const line = gone.some((x) => x.ships.cv > 0) && !found2("cv") ? Y.goneFoeCv : gone.some((x) => x.ships.bb > 0) && !found2("bb") ? Y.goneFoeBb : Y.goneFoe;
     headline(g2, "info", berthsSay(line, { harbour: harbour2, adj }), rep.attNat, rep.region);
   }
+  var GONE = null;
+  function gonePatterns() {
+    GONE ?? (GONE = [BERTHS.says.goneOwn, BERTHS.says.goneFoeCv, BERTHS.says.goneFoeBb, BERTHS.says.goneFoe].map((t) => new RegExp(`^${t.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+")}$`)));
+    return GONE;
+  }
+  function berthsNews(hs, nat, region) {
+    return hs.filter((h) => h.kind === "info" && h.nat === nat && h.region === region && gonePatterns().some((re) => re.test(h.text)));
+  }
   function berthsTold(g2) {
     if (!berthsOn(g2)) return;
     const seen2 = g2.flags["berths:seen"] ?? 0;
@@ -90949,6 +90957,15 @@
     headline(g2, "fall", `${fill12(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat5.name })}${left}`, nat, seat5.id, { arm: "land", won: by2, lost: nat });
     handedOver(g2, was);
     return true;
+  }
+  function seatsMoved(g2) {
+    const out = [];
+    for (const nat of Object.keys(g2.nations)) {
+      const from2 = g2.flags[`exhome:${nat}`], n = g2.nations[nat];
+      if (from2 === void 0 || !inExile(g2, nat) || !n?.alive || !g2.regions[from2] || !g2.regions[n.capital] || n.capital === from2) continue;
+      out.push({ nat, from: from2, to: n.capital });
+    }
+    return out;
   }
   function homeComing(g2, nat) {
     if (!inExile(g2, nat)) return false;
@@ -138625,6 +138642,13 @@
         region: fall2.region
       };
     }
+    if (card.lead && card.lead.report?.type === "air" && card.lead.picture === "harbour" && card.lead.region !== void 0) {
+      const away3 = berthsNews(hs, me, card.lead.region).filter((h) => !used.has(h));
+      if (away3.length) {
+        card.lead.follows = [card.lead.follows, ...away3.map((h) => h.text)].filter(Boolean).join(" ");
+        for (const h of away3) used.add(h);
+      }
+    }
     card.rows = all.filter((r) => r !== card.lead);
     card.show = (card.lead ? 6 : 7) - (card.bands.length > 1 ? 1 : 0);
     const rings2 = new Set(ranked.filter((x) => x.ring).map((x) => x.row));
@@ -143229,6 +143253,9 @@
       widerCall: widerSet(s),
       // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
       exile: exileSet(s),
+      // (Release 2, exile.ts) The governments that sit away from their capital: the capital each left ('from') and the town it
+      // sits in now ('to'), so that the map moves the capital's mark. Empty with nobody in exile.
+      seats: seatsMoved(s),
       // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
       roads: roadsSet(s),
       wingByDate: wingByDateOn(s),
