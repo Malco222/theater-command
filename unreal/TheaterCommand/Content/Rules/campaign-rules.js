@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bac4f38fe 2026-12-24. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b189c8666 2026-12-24. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -49065,6 +49065,10 @@
       need: 1.5,
       push: 2
     },
+    player: {
+      _about: "The player's own country as a mark. 'lead': against him the army or the ships of a war of a staff's own choosing come up for at least this many months, so the warning he is given the month they start leaves him the time a new corps takes. (The playtest of 24 December 2026, an idle player: a great power's ships came for Panama on one month's notice and for Venezuela on one, a neighbour's army for Romania on two.) A campaign with no player reads nothing of this. When his country may be marked at all is noscript.ts's to say; a friend's war, a chance taken while he is tied down elsewhere and a claim pressed keep their own months.",
+      lead: 3
+    },
     nerve: {
       _about: "Every staff's nerve, dealt from the seed in place of open.json's national characters: the strength ratio at which it opens an offensive, the one below which it calls it off, and the odds a single attack needs.",
       attackAt: [1.2, 1.75],
@@ -49254,6 +49258,7 @@
   }
   var colonyShare = (g2, x) => between(OWN.sea.colony, deal(g2, x, "colony"));
   var inWay = (g2, x, places6) => !places6 || places6.some((r) => !r.overseas) ? 1 : colonyShare(g2, x);
+  var leadFor = (g2, x, prep) => x === g2.human ? Math.max(prep, OWN.player.lead) : prep;
   var crowded = (g2, x) => g2.nations[x].atWar.filter((e) => g2.nations[e]?.alive).length > OWN.mark.crowd;
   function markOf2(g2, nat) {
     const W2 = willOf(g2, nat), M2 = OWN.mark, last = g2.flags[`own:last:${nat}`];
@@ -49357,7 +49362,7 @@
       });
     }
     const over = new Set(W2.content ? [] : [.../* @__PURE__ */ new Set([...neighbours(g2, nat).filter((x) => inMarch(g2, nat, x) && !bordering(g2, nat, x)), ...shoresOf(g2, nat).keys()])].filter((x) => acrossSea(g2, nat, x)));
-    const how = (x) => over.has(x) ? { sea: true, prep: OWN.sea.prep } : !bordering(g2, nat, x) && inMarch(g2, nat, x) ? { sea: true, ratio: OWN.march.odds, prep: OWN.sea.stage, late: OWN.sea.late } : { ratio: OWN.march.odds, prep: W2.prep };
+    const how = (x) => over.has(x) ? { sea: true, prep: leadFor(g2, x, OWN.sea.prep) } : !bordering(g2, nat, x) && inMarch(g2, nat, x) ? { sea: true, ratio: OWN.march.odds, prep: leadFor(g2, x, OWN.sea.stage), late: OWN.sea.late } : { ratio: OWN.march.odds, prep: leadFor(g2, x, W2.prep) };
     for (const x of others) out.push({ id: `${OWN_OP}${x}`, name: `its own war with ${g2.nations[x].name}`, declare: [x], chief: x, if: [`own:${x}`, "quiet"], ...how(x), chance: W2.content ? 0 : W2.keen, push: OWN.march.push });
     return out;
   }
