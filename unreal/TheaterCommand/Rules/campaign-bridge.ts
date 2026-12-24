@@ -194,8 +194,8 @@ import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrder
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
-import { frontNow, type Front } from '../../../src/campaign/openground';
-import { movesOpenPage, openGroundRow, walkIn } from './moves-open';
+import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
+import { holdTheIdle, idleButton, movesOpenPage, openGroundRow, walkIn } from './moves-open';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -5313,6 +5313,8 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       const out = advanceMarches(s);
+      // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
+      try { settleLulls(s); } catch { /* the order stands another month */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
       // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
       marched = out.told;
@@ -9018,6 +9020,8 @@ function holdTop(s: Game, offer: boolean, up: boolean): PageButton[] {
   try {
     const rear = offer ? rearToPost(s).length : 0, held = up ? heldArmies(s).length : 0;
     if (rear > 0) out.push({ label: `HOLD THE REAR: ${rear} ${rear === 1 ? 'ARMY' : 'ARMIES'}`, act: 'postrear', ok: true, tip: `${rear === 1 ? 'One army stands' : `${rear} armies stand`} where no enemy is next door. One press tells ${rear === 1 ? 'it' : 'them all'} to hold: ${rear === 1 ? 'it asks' : 'they ask'} for no more orders, month after month, until you give one or an enemy comes next door. Armies beside the enemy are left to you.` });
+    // (The playtest of 24 December 2026, find 10) And those beside the enemy that have nothing worth doing (moves-open.ts).
+    if (offer) out.push(...idleButton(s, up));
     if (held > 0) out.push({ label: `TAKE BACK ${held} HOLD ${held === 1 ? 'ORDER' : 'ORDERS'}`, act: 'postnone', ok: true, tip: `${held === 1 ? 'One army holds its line' : `${held} armies hold their lines`}. One press takes ${held === 1 ? 'the order' : 'every such order'} back, and ${held === 1 ? 'it waits' : 'they wait'} for your orders again.` });
   } catch { /* rules without the order */ }
   return out;
@@ -9035,6 +9039,7 @@ function forcesPage(s: Game): Page | null {
   // month".) The list says which armies hold their line, posts one or takes its order back, and posts the whole
   // rear at one press: the Soviet Union's twenty-one armies in September 1939 are one press, not forty.
   const offer = up && holdOrderOn();
+  const idle = new Set(lulled(s)); // (told to hold for want of anything to do, find 10 of 24 December 2026: more brings those back)
   let holding = 0;
   const armies: PageRow[] = [...places.entries()].map(([reg, cs]) => {
     const moving = cs.filter((c) => up && canOrder(s, c) && c.ap > 0);
@@ -9050,7 +9055,8 @@ function forcesPage(s: Game): Page | null {
     // "1 infantry divisions"; the kinds' words as a division is named, "armoured" and "engineer".)
     // (The words are offers-look.ts's DIV_WORD, which the offers page reads too.)
     const what = [...kinds.entries()].map(([k, n]) => `${n} ${DIV_WORD[k] ?? k.toLowerCase()} division${n === 1 ? '' : 's'}`).join(', ');
-    const held = holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
+    const held = holds === 'all' && idle.has(reg) ? 'It holds this line until an attack from here looks fair, ground beside it lies open or an enemy army comes close.'
+      : holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
       : holds === 'some' ? 'Part of it holds this line and asks for no orders.' : '';
     const hides = stormLine(s, s.regions[reg]); // (release 2, stormwait.ts)
     const buttons: PageButton[] = [{ label: 'GO THERE', act: `goto:army:${reg}`, ok: true, tip: 'Looks at the army and picks it up.' }];
@@ -10861,7 +10867,7 @@ function page(id: string, region = -1) {
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
-    : id === 'moves' ? movesOpenPage(s, humanUp(s) && !onEve(s), false)
+    : id === 'moves' ? movesOpenPage(s, humanUp(s) && !onEve(s), holdOrderOn())
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -11277,10 +11283,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
     return { ok, note, fly, flies, open, view: view() };
   }
-  if (part[0] === 'walkin') {
-    // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them.
+  if (part[0] === 'walkin' || part[0] === 'postidle') {
+    // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the
+    // armies at the front with nothing worth doing told to hold.
     const up = humanUp(s) && !onEve(s);
-    const did = !up ? { ok: false, note: 'It is not your month.' } : walkIn(s, part[1], (ids, to) => takeDone(s, ids, to));
+    const did = !up ? { ok: false, note: 'It is not your month.' } : part[0] === 'walkin' ? walkIn(s, part[1], (ids, to) => takeDone(s, ids, to)) : holdOrderOn() ? holdTheIdle(s) : { ok: false, note: 'That order cannot be given now.' };
     return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
