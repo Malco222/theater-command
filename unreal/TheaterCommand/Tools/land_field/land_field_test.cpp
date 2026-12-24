@@ -4349,6 +4349,96 @@ int main(int Argc, char** Argv)
 		Check(DriveUs < DriveMost && FlatUs < 3.0, "marks cheap enough for every tank every frame", Fmt("Drive %.2f us (%.2f with the dearest 1 in 100), Flat %.2f us", DriveUs, DriveAllUs, FlatUs));
 	}
 
+	// A long fight's marks (Ruts::Fine, Ruts::Room): past the first ones a tank that runs straight on draws her last piece
+	// out, and the oldest make room for the newest, so the marks never end part way through a battle (24 December: at the
+	// guard every tank left off marking the ground at once). The same marks laid short and thriftily, side by side.
+	{
+		LandCrater::Ruts Short, Long, Few;
+		for (LandCrater::Ruts* R : { &Short, &Long, &Few })
+		{
+			R->Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, [&G](double X, double Y) { return G.ColourAt(X, Y); }, LandCrater::Ruts::KindOn(G));
+			R->Lit = [&G](double X, double Y, double& NX, double& NY, double& NZ) { G.DrawnUp(X, Y, NX, NY, NZ); };
+			R->Snow = G.SnowLying();
+		}
+		Long.Fine = Few.Fine = 0;
+		Few.Room = 1200;
+		// (as if the fight were long: Step more for each Fine again, so the longest from the first)
+		uint64_t S = 0x31ffull;
+		auto U = [&S]() { S = S * 6364136223846793005ull + 1442695040888963407ull; return static_cast<double>(S >> 11) / 9007199254740992.0; };
+		const LandCrater::Ruts::KindFn Kind = LandCrater::Ruts::KindOn(G);
+		int Most = 0, Marked = 0, MarkedFlat = 0, Fresh = 0, FreshLaid = 0;
+		// (whether a strip lies within half a metre of a point)
+		const auto Lies = [](const LandCrater::Ruts& R, double X, double Y) {
+			for (int P = 0; P < R.Patches(); ++P)
+			{
+				if (std::fabs((R.PatchAt(P).I + 0.5) * LandCrater::Ruts::PatchSize - X) > 45.0 || std::fabs((R.PatchAt(P).J + 0.5) * LandCrater::Ruts::PatchSize - Y) > 45.0) continue;
+				for (const LandField::Mesh& M : R.PatchAt(P).Sections)
+					if (!std::isnan(MeshTop(M, X, Y))) return true;
+			}
+			return false;
+		};
+		for (int V = 0; V < 24; ++V)
+		{
+			double X = 80.0 + U() * (F.Width() - 160.0), Y = 80.0 + U() * (F.Depth() - 160.0), Head = U() * 6.283, Turn = 0.0;
+			for (int K = 0; K < 1200; ++K)
+			{
+				// (straight for 40 m, then a bend)
+				if (K % 160 == 0) Turn = 0.0;
+				if (K % 160 == 120) Turn = (U() - 0.5) * 0.04;
+				Head += Turn;
+				X += 0.25 * std::cos(Head);
+				Y += 0.25 * std::sin(Head);
+				if (X < 20.0 || Y < 20.0 || X > F.Width() - 20.0 || Y > F.Depth() - 20.0) break;
+				const double Nx = -std::sin(Head) * 1.2, Ny = std::cos(Head) * 1.2;
+				for (LandCrater::Ruts* R : { &Short, &Long, &Few }) R->Drive(V, X + Nx, Y + Ny, X - Nx, Y - Ny, 0.45);
+				Most = std::max(Most, Few.Pieces());
+				if (K % 50 == 49)
+				{
+					// (2 m behind her: marked, whoever drove before her; and in the thrifty way as flat as in the other)
+					const double Bx = X - 2.0 * std::cos(Head) + Nx, By = Y - 2.0 * std::sin(Head) + Ny;
+					Marked += Short.Flat(Bx, By);
+					MarkedFlat += Short.Flat(Bx, By) && Long.Flat(Bx, By);
+					if (Lies(Short, Bx, By)) { ++Fresh; FreshLaid += Lies(Few, Bx, By) && Lies(Long, Bx, By); }
+				}
+			}
+		}
+		// The middle of each pressed strip's triangles over the ground: what a long strip across a rise would sink under, or a
+		// dip leave hanging, first.
+		struct Lie
+		{
+			long Tris = 0, All = 0, Under = 0, Over = 0;
+		};
+		const auto LieOf = [&G](const LandCrater::Ruts& R) {
+			Lie L;
+			for (int P = 0; P < R.Patches(); ++P)
+				for (const LandField::Mesh& M : R.PatchAt(P).Sections)
+				{
+					L.Tris += static_cast<long>(M.Triangles.size() / 3);
+					for (size_t I = 0; I + 2 < M.Triangles.size(); I += 3)
+					{
+						const size_t A = M.Triangles[I] * 3, B = M.Triangles[I + 1] * 3, C = M.Triangles[I + 2] * 3;
+						if (M.Triangles[I] % 6 != 2) continue;
+						const double Off = (M.Positions[A + 2] + M.Positions[B + 2] + M.Positions[C + 2]) / 3.0
+							- G.HeightAt((M.Positions[A] + M.Positions[B] + M.Positions[C]) / 3.0, (M.Positions[A + 1] + M.Positions[B + 1] + M.Positions[C + 1]) / 3.0);
+						++L.All;
+						L.Under += Off < -0.002;
+						L.Over += Off > 0.08;
+					}
+				}
+			return L;
+		};
+		const Lie A0 = LieOf(Short), A1 = LieOf(Long);
+		std::printf("  a long fight's marks: %d pieces laid short (%ld triangles, %ld of %ld middles under the ground, %ld over 8 cm), %d drawn out %lld times (%ld triangles, %ld of %ld under, %ld over); "
+			"with room for %d: the most %d, %lld given up; behind a tank %d of %d places marked\n", Short.Pieces(), A0.Tris, A0.Under, A0.All, A0.Over, Long.Pieces(), static_cast<long long>(Long.DrawnOut()), A1.Tris,
+			A1.Under, A1.All, A1.Over, Few.Room, Most, static_cast<long long>(Few.GivenUp()), FreshLaid, Fresh);
+		Check(Long.Pieces() < Short.Pieces() * 0.85 && Long.DrawnOut() > 300, "a tank running straight on draws her marks out", Fmt("%.0f pieces for %.0f", Long.Pieces(), Short.Pieces()));
+		Check(Most <= Few.Room && Few.GivenUp() > 0 && Fresh > 100 && FreshLaid == Fresh && MarkedFlat >= Marked * 0.99, "the marks never end: the newest are laid, the oldest make room",
+			Fmt("%.0f of %.0f places behind a tank marked, %.0f of ", FreshLaid, Fresh, MarkedFlat) + Fmt("%.0f flat", Marked));
+		// (the same metres of track, so counted against the short pieces' own: they cross the same banks and ditches)
+		Check(A1.All > 1000 && A1.Under <= A0.Under + A0.All / 100 && A1.Over <= A0.Over + A0.All / 100, "a mark drawn out lies on the ground as well as the short ones",
+			Fmt("%.0f under and %.0f over, the short ones ", A1.Under, A1.Over) + Fmt("%.0f and %.0f", A0.Under, A0.Over));
+	}
+
 	if (Argc >= 3)
 	{
 		const auto P0 = std::chrono::steady_clock::now();

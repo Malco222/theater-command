@@ -16,6 +16,7 @@
 #include "Misc/Paths.h"
 #include "RenderTimer.h" // (GRenderThreadTime, as TheaterSpeed reads it: the in-battle timing)
 #include "RHI.h" // (RHIGetGPUFrameCycles: the in-battle timing)
+#include "RHIStats.h" // (GNumDrawCallsRHI: what the chip was sent a frame, as TheaterSpeed counts it: the in-battle timing)
 #include "UnrealClient.h" // (FScreenshotRequest: the in-battle timing's held views)
 #include "UObject/UObjectIterator.h"
 
@@ -338,6 +339,9 @@ namespace
 	float LookTimeSettle = 0.5f, LookTimeMeasure = 2.0f, LookTimeWait = 0.0f, LookTimeIn = 0.0f;
 	int32 LookTimeSlot = -1, LookTimeAt = INDEX_NONE, LookTimeFrames = 0, LookTimeLong = 0;
 	double LookTimeSum = 0.0, LookTimeGame = 0.0, LookTimeDraw = 0.0, LookTimeChip = 0.0;
+	// (the speed thread, 24 December 2026: what the chip was sent in the same frames, a line of its own after each window's
+	// and at the end of each held reading: the RHI thread's time and the engine's count of draw calls, every pass together)
+	double LookTimeRHI = 0.0, LookTimeSent = 0.0;
 	bool bLookTimeDone = false;
 	TArray<float> LookTimeHolds; // (seconds after the field is laid, in order)
 	FString LookTimeStills; // (the held views' stills' folder)
@@ -347,7 +351,7 @@ namespace
 	// (the held view timed too, under each setting, in the second before its still is asked: what the picture costs with
 	// nothing in it moving, sent or made, to set beside the windows timed just before the hold)
 	int32 LookTimeHeldFrames = 0;
-	double LookTimeHeldSum = 0.0, LookTimeHeldGame = 0.0, LookTimeHeldDraw = 0.0, LookTimeHeldChip = 0.0;
+	double LookTimeHeldSum = 0.0, LookTimeHeldGame = 0.0, LookTimeHeldDraw = 0.0, LookTimeHeldChip = 0.0, LookTimeHeldRHI = 0.0, LookTimeHeldSent = 0.0;
 
 	/** The setting timed in a slot: the baseline in every even one, the others in turn in the odd ones. */
 	int32 LookTimeSetOf(int32 Slot)
@@ -504,7 +508,7 @@ namespace
 			LookTimeHoldIn = 0.0f;
 			bLookTimeHoldShot = false;
 			LookTimeHeldFrames = 0;
-			LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = 0.0;
+			LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = LookTimeHeldRHI = LookTimeHeldSent = 0.0;
 			UGameplayStatics::SetGamePaused(World, true);
 			bLookTimePaused = true;
 			LayLookTimeSet(0);
@@ -531,17 +535,20 @@ namespace
 				LookTimeHeldGame += FPlatformTime::ToMilliseconds(GGameThreadTime);
 				LookTimeHeldDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 				LookTimeHeldChip += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+				LookTimeHeldRHI += FPlatformTime::ToMilliseconds(GRHIThreadTime);
+				LookTimeHeldSent += GNumDrawCallsRHI[0];
 			}
 			const auto SayHeld = [](const TCHAR* Which)
 			{
 				if (LookTimeHeldFrames > 0 && LookTimeHeldSum > 0.0)
 				{
-					UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d, %s, %s: %.1f frames a second (game %.2f ms, draw %.2f ms, graphics chip %.2f ms), %d frames timed"),
+					UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d, %s, %s: %.1f frames a second (game %.2f ms, draw %.2f ms, graphics chip %.2f ms), %d frames timed; RHI thread %.2f ms, %.0f draw calls"),
 						LookTimeHoldAt + 1, *LookTimeSets[LookTimeHoldStep].Name, Which, LookTimeHeldFrames / LookTimeHeldSum, LookTimeHeldGame / LookTimeHeldFrames,
-						LookTimeHeldDraw / LookTimeHeldFrames, LookTimeHeldChip / LookTimeHeldFrames, LookTimeHeldFrames);
+						LookTimeHeldDraw / LookTimeHeldFrames, LookTimeHeldChip / LookTimeHeldFrames, LookTimeHeldFrames, LookTimeHeldRHI / LookTimeHeldFrames,
+						LookTimeHeldSent / LookTimeHeldFrames);
 				}
 				LookTimeHeldFrames = 0;
-				LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = 0.0;
+				LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = LookTimeHeldRHI = LookTimeHeldSent = 0.0;
 			};
 			if (!bLookTimeHoldShot && LookTimeHoldIn >= 1.5f)
 			{
@@ -572,7 +579,7 @@ namespace
 		LookTimeHoldAt = -1;
 		// (the timing's window begun afresh under its own setting; before the timing begins, the launch's own)
 		LookTimeFrames = LookTimeLong = 0;
-		LookTimeSum = LookTimeGame = LookTimeDraw = LookTimeChip = 0.0;
+		LookTimeSum = LookTimeGame = LookTimeDraw = LookTimeChip = LookTimeRHI = LookTimeSent = 0.0;
 		LookTimeIn = 0.0f;
 		LayLookTimeSet(LookTimeSlot >= 0 ? LookTimeAt : INDEX_NONE);
 		UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d let go, the battle on"), LookTimeHoldsDone);
@@ -626,6 +633,8 @@ namespace
 				LookTimeGame += FPlatformTime::ToMilliseconds(GGameThreadTime);
 				LookTimeDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 				LookTimeChip += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+				LookTimeRHI += FPlatformTime::ToMilliseconds(GRHIThreadTime);
+				LookTimeSent += GNumDrawCallsRHI[0];
 			}
 		}
 		if (LookTimeIn < LookTimeSettle + LookTimeMeasure)
@@ -644,8 +653,14 @@ namespace
 		}
 		UE_LOG(LogTheater, Display, TEXT("Whole look timing: window %d, %s: %.1f frames a second (game %.2f ms, draw %.2f ms, graphics chip %.2f ms), %d frames timed, %d longer than 0.1 s left out"),
 			LookTimeWindows.Num(), *LookTimeSets[LookTimeAt].Name, Window.Fps, Window.Game, Window.Draw, Window.Chip, LookTimeFrames, LookTimeLong);
+		// (a line of its own, worded so that no reader of the window's line takes it for one)
+		if (LookTimeFrames > 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Whole look timing: sent in window %d, %s: RHI thread %.2f ms a frame, %.0f draw calls"),
+				LookTimeWindows.Num(), *LookTimeSets[LookTimeAt].Name, LookTimeRHI / LookTimeFrames, LookTimeSent / LookTimeFrames);
+		}
 		LookTimeFrames = LookTimeLong = 0;
-		LookTimeSum = LookTimeGame = LookTimeDraw = LookTimeChip = 0.0;
+		LookTimeSum = LookTimeGame = LookTimeDraw = LookTimeChip = LookTimeRHI = LookTimeSent = 0.0;
 		LookTimeIn = 0.0f;
 		if (LookTimeWindows.Num() % 24 == 0)
 		{

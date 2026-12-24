@@ -70,7 +70,7 @@ THE HOME FRONT on a town plan page's head (the way back to the board).
   -1)`, raised where the rules pick, `o.at`). Every army, air and navy key the arsenal offers with no province in mind is
   on the board (same list, works left out). Hence the head link **ALL FORCES** (the arsenal), and BACK TO BUILD on the
   arsenal. The old arsenal is kept; only the door went.
-- **Words.** The board keeps its title THE HOME FRONT (the rules'), reads "Build in your towns, richest first" on the left
+- **Words.** The board keeps its title THE HOME FRONT (the rules'), reads "Build in your towns, best value first" on the left
   and "Raise corps, wings and ships" on the right, "On order" below them. Layout unchanged.
 - **Locked RAISE cards** (with tc.UI.CardWhy): `HomeRaiseFix` looks the key up in `CardWhyArsenal(INDEX_NONE)` (the same
   list the board is built from, so the keys match: "corps:arm", "air:ftr", "ship:dd", "cadre:..."), takes its `bPoor`
@@ -97,7 +97,7 @@ THE HOME FRONT on a town plan page's head (the way back to the board).
   where it forms and what it needs. (1)"
 - Board head: ALL FORCES; tip "The arsenal: every corps, wing and ship with its picture, raised in the province you have
   picked, and the works a province can take, such as factories and forts."
-- Columns: "Build in your towns, richest first"; "Raise corps, wings and ships".
+- Columns: "Build in your towns, best value first"; "Raise corps, wings and ships".
 - Cards: "Forms in %s." / "Built in %s."; the CardWhy lines, buttons and stepper as in NOTES-cards.md.
 - Notices: "%d ordered, to form side by side. <the rules' line>"; "Only %d of %d could be ordered. <the reason>"; "That
   cannot be ordered now."; "Nothing can be built or raised now."
