@@ -826,14 +826,14 @@ int main(int Argc, char** Argv)
 			}
 			// (none across a cattle's path: its trodden pieces under no wreck's outline)
 			int OnPath = 0;
-			std::vector<LandField::Placed> Laid;
+			std::vector<std::pair<double, double>> Trodden;
 			for (const LandHulk::Hulk& Hk : Y.Hulks())
 			{
 				for (const LandHulk::Ring& R : Hk.Rings)
 				{
-					G.Clutter(R.X - R.R, R.Y - R.R, R.X + R.R, R.Y + R.R, Laid);
-					for (const LandField::Placed& P : Laid)
-						if (P.Kind == LandField::Base::Trodden && std::hypot(P.X - R.X, P.Y - R.Y) < R.R) ++OnPath;
+					G.TroddenIn(R.X - R.R, R.Y - R.R, R.X + R.R, R.Y + R.R, Trodden);
+					for (const auto& [X, Y2] : Trodden)
+						if (std::hypot(X - R.X, Y2 - R.Y) < R.R) ++OnPath;
 				}
 			}
 			if (OnPath > 0) Fault(Label + ": " + std::to_string(OnPath) + " pieces of a cattle's path under a wreck");
