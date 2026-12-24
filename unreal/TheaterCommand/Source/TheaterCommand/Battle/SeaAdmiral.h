@@ -38,9 +38,12 @@ namespace SeaAdmiral
 		double Long = 0.0;
 		/** She is drawn (afloat, or going down). A piece not shown has no tag. */
 		bool bShown = false;
+		/** Flames stand on her in the picture (her tag says ON FIRE); left out, her tag says only how badly she is hit. */
+		bool bAfire = false;
 	};
 
-	/** The picture as drawn, for tags and pointing. Either may be left empty: then nothing is laid on the sea. */
+	/** The picture as drawn, for tags and pointing. Either may be left empty: then nothing is laid on the sea. The desk keeps
+	 * both until the next See, and asks them as he points and clicks. */
 	struct Lens
 	{
 		/** Where a board point Up metres over the water stands in the picture: shares 0 to 1 from the top left (outside them
@@ -102,7 +105,7 @@ namespace SeaAdmiral
 		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
 		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "pick:<piece>", "hold", "breakoff", "allbreak", "full",
 		 * "main", "strike", "engage", "lock", "film", "ride", "back", "plot", "fold", "staff", "yes", "no", "clear",
-		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "continue". */
+		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "look:<piece>", "continue". */
 		bool Press(const std::string& Button);
 
 		// ---- What the scene takes from him ------------------------------------------------------------------------------------
