@@ -287,6 +287,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarStillLeaves(
 		TEXT("tc.Speed.StillLeaves"), 0,
 		TEXT("0 (as it comes): what the wind bends in a land battle writes its bending into the picture's map of movement every frame, as before. 1: the grass, corn and flowers round the eye write none; 2: the trees, hedges and shrubs write none; 3: neither. They sway as ever and are drawn in the plain depth pass instead; the nearest leaves may blur or shimmer, so it is off until the Mac has timed and pictured it. Read every frame."));
+	TAutoConsoleVariable<int32> CVarWarmField(
+		TEXT("tc.Speed.WarmField"), 0,
+		TEXT("0 (as it comes): a land battle's own meshes have their paints' shaders and pipelines made the first time one is drawn, in the fight, as before. 1: as the field comes up a small sheet in each of those paints is hung round the eye, outside the picture, with one fallen copy of each kind of tree and a plate of roots, so that the Mac does that work at the opening. Read once, as a land battle's first frame is drawn. Off until the Mac has timed it."));
 	TAutoConsoleVariable<FString> CVarProbeHide(
 		TEXT("tc.Speed.ProbeHide"),
 		TEXT(""),
@@ -871,6 +874,11 @@ namespace TheaterSpeed
 	int32 StillLeaves()
 	{
 		return CVarStillLeaves.GetValueOnGameThread() & 3;
+	}
+
+	bool WarmField()
+	{
+		return CVarWarmField.GetValueOnGameThread() != 0;
 	}
 
 	bool MonthQuick()
