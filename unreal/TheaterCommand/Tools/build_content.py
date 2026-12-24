@@ -4599,7 +4599,8 @@ return float2((fmod(One, 8.0) + Own.x) / 8.0, (floor(One / 8.0) + Own.y) / 16.0 
 # What a filmed piece looks like there. Flames: the picture's own colour, FlameGain times as bright. Smoke: the picture
 # holds how much light reaches each spot from the right (red), from above (green) and from the left (blue); Light says how
 # much of the piece's light comes from the side (under 0 the left) and from above, the rest reaching all of it alike.
-# Wear.x eats it away from its thin edges in, Wear.y is the fire's glow on its underside. Any other piece: plain.
+# (to the power 1.4: burning oil's smoke is black in its folds). Wear.x eats it away from its thin edges in, Wear.y is the
+# fire's glow on the lumps of its underside. Any other piece: plain.
 SEA_FIRE_LOOK_HLSL = """
 float Part = frac(Shows.y + 0.01);
 float4 Sheet = lerp(float4(OneInk, OneSeen), float4(TwoInk, TwoSeen), Part);
@@ -4611,7 +4612,9 @@ if (Shows.x > 1.5)
 	float Aside = Light.x >= 0.0 ? Sheet.r : Sheet.b;
 	float Under = 1.0 - Sheet.g;
 	float Body = saturate((Sheet.a - Wear.x) / (0.3 + 0.6 * Wear.x));
-	Lit = Ink * (1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * Under) + UnderGlow * (Under * Under * Wear.y);
+	float Lump = max(Sheet.r, Sheet.b);
+	float Lights = 1.0 - abs(Light.x) * (1.0 - Aside) - Light.y * Under;
+	Lit = Ink * pow(max(Lights, 0.0), 1.4) + UnderGlow * (Under * Under * Lump * Lump * Wear.y);
 	There *= Body * Body * (3.0 - 2.0 * Body);
 }
 else if (Shows.x > 0.5)
@@ -4670,7 +4673,7 @@ def build_sea_fire():
     look = custom(m, -600, 0, "SeaFireLook", SEA_FIRE_LOOK_HLSL,
                   {"OneInk": one, "OneSeen": (one, "A"), "TwoInk": two, "TwoSeen": (two, "A"), "Shows": shows, "Light": light, "Wear": wear,
                    "Paint": paint, "PaintSeen": (paint, "A"), "Brightness": scalar(m, "Brightness", 1.0, -1150, 650), "Opacity": scalar(m, "Opacity", 1.0, -1150, 750),
-                   "FlameGain": scalar(m, "FlameGain", 1.5, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
+                   "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
                    "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1100)}, (("Seen", F1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)

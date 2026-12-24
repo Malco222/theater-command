@@ -738,6 +738,8 @@ namespace TheaterFx
 		 * must be able to show them (FBattleEffects::SetFilm). Off, as at the start: every fire is laid as before, to the
 		 * byte. */
 		static constexpr int FilmFrames = 64;
+		/** A picture of flames is this many metres of a burning slick across, and as high (SPAN in Tools/sea_fire/sheet.py). */
+		static constexpr double FilmMetres = 28.0;
 		void SetFilm(bool bFlames, bool bSmoke) { bFilmFlames = bFlames; bFilmSmoke = bSmoke; }
 		bool HasFilm() const { return bFilmFlames || bFilmSmoke; }
 		/** How high the moving sea stands over the still one at a place of the field, metres (X, Y as every place here):
