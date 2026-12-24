@@ -227,7 +227,7 @@ import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } 
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bargainRules, heldOf, rowById, setBargains, setSplitSale, splitSaleOn, SPLIT, yours as yourGoods } from '../../../src/campaign/bargains';
+import { bargainRules, heldOf, rowById, setBargains, setSplitSale, splitSaleOn, SPLIT, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
@@ -7603,6 +7603,17 @@ function shellPage(s: Game, id: number, region: number): Page | null {
 /** The side a country stands with, for the end of a sentence: "the League", "the Allies". */
 const sideWords = (n: Nation): string => { const b = bloc(n); return b === 'league' ? LEAGUE.name : b === 'axis' ? 'the Axis' : b === 'allies' ? 'the Allies' : 'nobody'; };
 
+/** The first of these contracts that has bids standing, with how many; undefined where none has. */
+const goalBids = (s: Game, ids: string[]): { row: BargainRow; n: number } | undefined => {
+  for (const id of ids) {
+    const row = rowById(s, id), n = Object.keys(heldOf(s, id)?.round?.bids ?? {}).length;
+    if (row && n > 0) return { row, n };
+  }
+  return undefined;
+};
+/** What those bids wait for, the same words on the objectives page and on the to-do list. */
+const bidsWait = (b: { row: BargainRow; n: number }): string => `${b.n === 1 ? 'One bid stands' : `${upFirst(inWords(b.n))} bids stand`} for ${yourGoods(b.row)}, and nothing is sold until you choose: its trade card is at your capital on the map.`;
+
 /**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
  * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
@@ -7632,6 +7643,10 @@ function goalLine(s: Game, me: string, c: GoalCheck): string {
     case 'trade': {
       const sold = c.have ?? 0, year = c.need ?? 12;
       if (c.done) return sold >= year ? `${sold} months sold: a year's worth counts, with or without a buyer on the day.` : 'A buyer has it.';
+      // (The campaign playtest of 24 December 2026: "No buyer today" here while the to-do list and the trade card said "Four
+      // bids stand". Both were true, a contract is signed only when he chooses, but the page now says what waits for him.)
+      const bids = goalBids(s, GOAL_KEYS.flatMap((key) => goalOf(s, me, key)?.trade ?? []));
+      if (bids) return `${bidsWait(bids)}${sold ? ` ${sold} month${sold === 1 ? '' : 's'} sold so far.` : ''} A contract running on the day counts, and so do ${year} months sold by then.`;
       return `No buyer today${sold ? `, and ${sold} month${sold === 1 ? '' : 's'} sold so far` : ''}. The bids come on its trade card, at your capital on the map: choose a buyer there. A contract running on the day counts, and so do ${year} months sold by then.`;
     }
     case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? 'Still in the war.' : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
@@ -7659,8 +7674,8 @@ function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | n
     const league = pick('league'), trade = pick('trade'), pact = pick('pact'), div = pick('div');
     if (league) return { k: 'page:goals', t: fit(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who!]?.name ?? '').toUpperCase()}`, 'YOUR GOAL NEEDS A LEAGUE'), tip: `${head} ${goalLine(s, me.id, league)}` };
     // (A contract is his to sign only while bids stand: with none there is nothing to press, and the next thing is named.)
-    const bids = trade ? (goal.trade ?? []).map((id) => ({ row: rowById(s, id), n: Object.keys(heldOf(s, id)?.round?.bids ?? {}).length })).find((x) => x.row && x.n > 0) : undefined;
-    if (trade && bids) return { k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bids.n === 1 ? 'One bid stands' : `${upFirst(inWords(bids.n))} bids stand`} for ${yourGoods(bids.row!)}, and nothing is sold until you choose: its trade card is at your capital on the map.` };
+    const bids = trade ? goalBids(s, goal.trade ?? []) : undefined;
+    if (trade && bids) return { k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}` };
     // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
     if (open.every((c) => c.kind === 'trade')) continue;
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };

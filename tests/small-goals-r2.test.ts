@@ -298,6 +298,10 @@ describe('what the player is shown', () => {
     const first = view().todo[0];
     expect(first).toMatchObject({ k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER' });
     expect(first.tip).toMatch(/bids? stands? for your Belgian exports, and nothing is sold until you choose: its trade card is at your capital on the map\.$/);
+    // (The objectives page says the same: "No buyer today" stood there beside it, the campaign playtest of 24 December 2026.)
+    const lines = JSON.stringify(page());
+    expect(lines).toMatch(/bids? stands? for your Belgian exports, and nothing is sold until you choose: its trade card is at your capital on the map\. A contract running on the day counts, and so do 12 months sold by then\./);
+    expect(lines).not.toContain('No buyer today');
     const look = TC().bargainsLook() as { rows: { id: string; seller: string; round: { bids: { nat: string; offer: number }[] } | null }[] };
     const row = look.rows.find((r) => r.seller === 'BEL' && r.round?.bids.length)!;
     const best = [...row.round!.bids].sort((a, b) => b.offer - a.offer);
