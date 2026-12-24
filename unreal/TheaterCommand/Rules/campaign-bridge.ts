@@ -5301,7 +5301,7 @@ function endMonth() {
   if (me0 && s.human === me0 && !fallen) for (const q of annexQuestions(s)) {
     if (asked0.has(q.id)) continue;
     announce.push({
-      nat: me0, title: 'YOUR CABINET ASKS', kicker: `The war cabinet \u00B7 ${turnToDate(s.turn).label}`, good: true,
+      nat: me0, title: ANNEX_CARD, kicker: `The war cabinet \u00B7 ${turnToDate(s.turn).label}`, good: true,
       text: `${annexAsk(q)}. ${annexGain(q).join(' ')}${q.corps ? ` New corps would form: ${q.corps}.` : ''} ${annexCost(q)}`,
       more: `Nothing happens unless you say so. The row ${annexRow(s)?.t ?? ANNEX_TITLE} on your list opens the page with your two answers.`,
       facts: [{ label: 'You would gain', value: q.what }], region: s.byName[q.from[0].ground[0]]?.id ?? capitalOfNat(me0),
@@ -5367,7 +5367,11 @@ function endMonth() {
   const short = (t: string, most = 230): string => (t.length <= most ? t : `${t.slice(0, t.lastIndexOf('.', most) + 1) || `${t.slice(0, most)}...`}`);
   const capitalOf = (nat: string | null): number => (nat ? s.regions.find((r) => r.cap && r.owner === nat)?.id ?? -1 : -1);
   const reel: { nat: string; title: string; text: string; region: number }[] = [];
-  for (const a of announce) reel.push({ nat: a.nat, title: a.title, text: short(a.text), region: a.region ?? capitalOf(a.nat) });
+  // (Release 2, annexasks.ts) The cabinet's questions are no story of the newsreel: they are asked of him, not told to
+  // him. And two of them in one month carry one title, so the 3D game's banner, which finds a story's film by its
+  // title, would have played the first question's film for the second. With no film, its key opens the card itself,
+  // with what he would gain and where he answers.
+  for (const a of announce) if (a.title !== ANNEX_CARD) reel.push({ nat: a.nat, title: a.title, text: short(a.text), region: a.region ?? capitalOf(a.nat) });
   // A declaration of war that touches the player is always news; one between others is told when a reel is due anyway.
   const myName = s.human ? s.nations[s.human]?.name ?? '' : '';
   const touches = (h: { nat: string | null; text: string }): boolean => !!s.human && (h.nat === s.human || (!!myName && h.text.includes(myName)));
@@ -6745,6 +6749,8 @@ function southPage(s: Game): Page | null {
 // chief's list and this page while it is open, and two answers, 'annex:yes:<event>' and 'annex:no:<event>'.
 
 const ANNEX_TITLE = 'A QUESTION FROM YOUR CABINET';
+/** The title of the card that tells him his cabinet has a question (one card a question, so two can carry it in a month). */
+const ANNEX_CARD = 'YOUR CABINET ASKS';
 /** The question in one sentence: "The war cabinet asks whether to take Estonia, Latvia and Lithuania". */
 const annexAsk = (q: AnnexQuestion): string => {
   const whole = q.from.every((x) => x.whole);

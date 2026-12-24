@@ -12,7 +12,7 @@ import type { Game } from '../src/campaign/types';
 
 interface Row { k: string; t: string; tip: string; tone?: number }
 interface Card { title: string; text: string; more?: string; kicker?: string; facts?: { label: string; value: string }[] }
-interface Out { announce: Card[]; view: { turn: number; todo: Row[]; annexAsks: boolean } }
+interface Out { announce: Card[]; newsreel: { cards: { title: string }[] } | null; view: { turn: number; todo: Row[]; annexAsks: boolean } }
 interface Shown { headline: string; sections: { rows: { title: string; lines: string[]; buttons: { act: string; ok: boolean }[] }[] }[] }
 type Bridge = Record<string, (...args: unknown[]) => unknown>;
 const TC = (): Bridge => (globalThis as unknown as { TC: Bridge }).TC;
@@ -102,6 +102,15 @@ describe('a Soviet player is asked', () => {
     expect(cards.map((c) => c.facts![0].value)).toEqual(['Estonia, Latvia and Lithuania', 'Bessarabia and Bukovina']);
     expect(cards[0].text).toBe('The war cabinet asks whether our troops should enter Estonia, Latvia and Lithuania. Estonia becomes part of your country, without a fight. Latvia becomes part of your country, without a fight: Latvia and Courland. Lithuania becomes part of your country, without a fight. New corps would form: 8th Army at Latvia and 11th Army at Lithuania, 3 divisions each. Finland may lean further toward the Axis in the months after, because of it.');
     expect(cards[1].text).toContain('Romania leans 35 points toward the Axis at once.');
+    // (the questions are no story of the month's newsreel: the two cards carry one title, and the 3D game's banner finds
+    // a story's film by its title, so the second question would have played the first one's film. With no film, the
+    // banner's key opens the card itself)
+    const reel = (out.newsreel?.cards ?? []).map((c) => c.title);
+    expect(reel).not.toContain('YOUR CABINET ASKS');
+    // (the month's other great stories are still in it: here a country's fall)
+    const fell = out.announce.filter((c) => / HAS FALLEN$/.test(c.title)).map((c) => c.title);
+    expect(fell.length).toBeGreaterThan(0);
+    for (const t of fell) expect(reel).toContain(t);
     expect(annexRow()!.t).toBe('2 QUESTIONS FROM YOUR CABINET');
     const page = TC().page('annex') as Shown;
     expect(page.sections[0].rows.flatMap((r) => r.buttons.map((b) => [b.act, b.ok]))).toEqual([['annex:yes:baltic', true], ['annex:no:baltic', true], ['annex:yes:bessarabia', true], ['annex:no:bessarabia', true]]);
