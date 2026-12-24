@@ -67,6 +67,23 @@ describe('nobody at the wheel waits for nothing', () => {
     }
   });
 
+  it('no tank takes the ground under a wreck for her place in the line', () => {
+    // (Normandy, seed 3: she backed and turned before one for two minutes, till the battle was over)
+    const L = livePiece('prokhorovka-1943', 14, ROWS), D = L.drill as unknown as { squads: Map<number, { u: { x: number; y: number }; men: M[] }>; seek(sq: unknown, m: M, p: [number, number], dir: [number, number], mates: M[]): { x: number; y: number } };
+    while (L.sim.t < 2) L.tick(0.1, 1);
+    let n = 0;
+    for (const sq of D.squads.values()) {
+      const tanks = sq.men.filter((m) => m.role === 'tank');
+      if (tanks.length < 2) continue;
+      const w = tanks[1], p: [number, number] = [sq.u.x, sq.u.y];
+      w.fell = 0; w.pose = 'down'; w.v = 0; w.x = p[0]; w.y = p[1];
+      const at = D.seek(sq, tanks[0], p, [0, 1], sq.men);
+      n++;
+      expect(Math.hypot(at.x - w.x, at.y - w.y)).toBeGreaterThan(5.5);
+    }
+    expect(n).toBeGreaterThan(5);
+  });
+
   it('her way among the big trees never leads through a house', () => {
     const L = livePiece('prokhorovka-1943', 14, ROWS), D = L.drill as unknown as { squads: Map<number, { men: (M & { wind?: { pts: [number, number][]; to: [number, number]; thru: Set<number> } })[] }>; wind(sq: unknown, m: M, to: [number, number]): [number, number] | null };
     const sq = D.squads.get(1)!, m = sq.men.find((q) => q.role === 'tank')!;
