@@ -495,6 +495,7 @@ namespace
 		const FilmSheet* Sheet = nullptr;
 		double Picture = 0.0;
 		double U[3] = {}, V[3] = {};
+		double Day = 1.0; // (how much of the daylight in a flame picture's smoke is left, Battle::Films 2)
 		const float* Smoke = nullptr; // (a piece of a column of smoke: the light on it and how worn it is, Battle::Films 2 to 5)
 	};
 	constexpr double FlameGain = 3.0, UnderGlow[3] = { 0.55, 0.15, 0.022 }; // (the material's, BATTLE_FIRE_LOOK_HLSL)
@@ -575,9 +576,12 @@ namespace
 					}
 					else
 					{
+						// (the daylight in the smoke of a picture, known by its blue, goes with the day)
+						const double Fire[3] = { std::pow(Shows[0], 2.2), std::pow(Shows[1], 2.2), std::pow(Shows[2], 2.2) }, Off[3] = { 1.0, 0.94, 0.89 };
+						const double Soot = std::clamp((Fire[2] - 0.17 * Fire[0]) * 1.35, 0.0, 1.0) * (1.0 - Film->Day);
 						for (int K = 0; K < 3; ++K)
 						{
-							Shows[K] = std::pow(Shows[K], 2.2) * FlameGain;
+							Shows[K] = std::max(Fire[K] - Soot * Off[K], 0.0) * FlameGain;
 						}
 					}
 				}
@@ -739,6 +743,7 @@ namespace
 				{
 					Film.Sheet = Sheet;
 					Film.Picture = Fx.Films()[Tell + 1];
+					Film.Day = Fx.Films()[Tell + 2];
 					Film.Smoke = Shown == 2 ? &Fx.Films()[Tell + 2] : nullptr;
 					const int At[3] = { A - First, B - First, Cc - First };
 					for (int K = 0; K < 3; ++K)

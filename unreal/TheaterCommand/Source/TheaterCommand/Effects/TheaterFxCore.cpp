@@ -15174,12 +15174,12 @@ namespace TheaterFx
 			OutRgba[O * 4 + 0] = OutRgba[O * 4 + 1] = OutRgba[O * 4 + 2] = White;
 			OutRgba[O * 4 + 3] = Seen;
 		}
-		TellFilm(Slot, 3, B.FilmFrom + Age * B.FilmRate);
+		TellFilm(Slot, 3, B.FilmFrom + Age * B.FilmRate, DayOf(Eye.SmokeLight)); // (the sky's light lies in its picture's smoke, and none does at night)
 		B.bShown = true;
 		return 1;
 	}
 
-	void Battle::TellFilm(int Slot, int Kind, double Picture)
+	void Battle::TellFilm(int Slot, int Kind, double Picture, double ByDay)
 	{
 		const double Frame = std::fmod(Picture, static_cast<double>(FilmFrames));
 		const size_t Tell = FilmTold * static_cast<size_t>(Slot);
@@ -15187,6 +15187,7 @@ namespace TheaterFx
 		{
 			OutFilm[Tell] = static_cast<float>(Kind);
 			OutFilm[Tell + 1] = static_cast<float>(Frame >= 0.0 && Frame < FilmFrames ? Frame : 0.0);
+			OutFilm[Tell + 2] = static_cast<float>(ByDay);
 		}
 	}
 

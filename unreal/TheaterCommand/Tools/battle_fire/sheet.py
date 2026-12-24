@@ -31,6 +31,12 @@ GLOW = (np.array([0, .04, .32, .90, 1.60, 2.3, 2.9, 3.3]),        # red
         np.array([0, .003, .045, .20, .50, .95, 1.45, 1.9]),      # green
         np.array([0, .0005, .0025, .010, .035, .11, .29, .55]))   # blue: a sooty flame is hardly ever white
 SOOT = np.array([.0240, .0220, .0205], np.float32)   # what daylight leaves on the thick smoke itself
+# And the sky's light on a standing fire's smoke: the battle's own light is not on a picture, so by day it lies in the
+# picture itself (without it that smoke is a flat black hole in the land battles' grade) and the material takes it out again
+# as the day goes: BATTLE_FIRE_LOOK_HLSL knows it by its blue, which hardly any flame has, so its colour stays near these three.
+SKY = np.array([.215, .197, .180], np.float32)
+SKY_FROM = ((.4, 0, 0), (.2, 1, 0), (.2, -1, 0), (.2, 0, 1))   # (its shares: straight down, slanting in from either side, and from the eye's)
+SKY_DEEP = 2.0                                         # how fast the smoke wears it away, for how much the smoke hides
 EMBER = np.array([1.5, .40, .065], np.float32)        # and the flames' own light in it, where they are near
 SOOTY = {"wreck": 1.6, "slip": .5}                     # how much its soot hides: a fire in the wind has air enough and burns cleaner
 THICK = {"wreck": 5.0, "slip": 7.0}                    # how much a metre of flame shows and of soot hides: a small fire's are thicker
@@ -60,6 +66,26 @@ def streaked(box, n):
     return (run[n:] - run[:-n]) / n
 
 
+def skylit(soot, deep):
+    """How much of the sky's light reaches each cell of smoke, 0 to 1, worn away by the smoke it comes through (deep: by a
+    cell of soot 1). So the tops and shoulders of its lumps are light and the folds between them dark."""
+    found = np.zeros_like(soot)
+    for share, aside, toward in SKY_FROM:
+        come = np.zeros(soot.shape[1:], np.float32)
+        step = deep * float(np.sqrt(1 + aside * aside + toward * toward))
+        for k in range(soot.shape[0] - 1, -1, -1):
+            if aside:
+                come = np.roll(come, aside, 1)
+                come[:, 0 if aside > 0 else -1] = 0
+            if toward:
+                come = np.roll(come, toward, 0)
+                come[:toward] = 0
+            here = come + .5 * step * soot[k]
+            found[k] += share * np.exp(-here)
+            come = here + .5 * step * soot[k]
+    return found
+
+
 def frame(job):
     """One frame of the fire: the light that comes to the eye, foot down, and how much it hides."""
     kind, path, metres = job
@@ -76,6 +102,7 @@ def frame(job):
     shape = nz // q, ny // q, nx // q
     lit = (hot * heat * heat)[:shape[0] * q, :shape[1] * q, :shape[2] * q].reshape(shape[0], q, shape[1], q, shape[2], q).mean((1, 3, 5))
     lit = blurred(lit, max(1, round(.05 * metres / (cell * q))))
+    sky = skylit(soot * (1 - .75 * hot), SKY_DEEP * SOOTY[kind] * thick * cell) if kind == "wreck" else None
     slant = np.tan(np.radians(KINDS[kind][4]))
     n = int(round(KINDS[kind][3] * nx))
     left, tall = (nx - n) // 2, nz + int(ny * slant) + 2
@@ -89,6 +116,8 @@ def frame(job):
         share = (burns / np.maximum(burns + hides, 1e-6))[..., None]
         shine = np.stack([np.interp(t, HEATS, g) for g in GLOW], -1).astype(np.float32)
         body = SOOT + near[..., None] * EMBER
+        if sky is not None:
+            body = body + sky[:, j, left:left + n, None] * SKY
         ink = np.concatenate([(shine * share + body * (1 - share)) * stops[..., None], stops[..., None]], -1)
         rise = j * slant
         at, part = int(rise), rise - int(rise)
