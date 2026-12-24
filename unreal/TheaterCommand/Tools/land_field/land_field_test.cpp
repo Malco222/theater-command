@@ -433,6 +433,49 @@ namespace
 			for (const auto& P : L) Blocked += W->Off(P.first, P.second) < 1.5 ? 1 : 0;
 		Check(NotIn == 0 && Tight == 0, "every man's place is on a trench's floor, a step from the next", Fmt("%.0f not, %.0f too near, the nearest two %.2f m apart", NotIn, Tight, Least));
 		Check(Blocked == 0, "no tree, no house's thing and no lane where a trench is dug", Fmt("%.0f", Blocked));
+		// The shell holes' own answer, which the men's feet, the wires and the tracks ask: a trench's floor, before a round has
+		// fallen and after; one that falls in it digs no bowl, its earth lies over the walls; one in the field beside it does.
+		{
+			LandCrater::Field Holes;
+			Holes.Begin([&G](double X, double Y) { return G.HeightAt(X, Y); }, 7, [&G](double X, double Y) { return G.ColourAt(X, Y); });
+			Holes.Drawn = [&G](double X, double Y) { return G.DrawnZ(X, Y); };
+			Holes.Dig = LandCrater::Field::DigOn(G);
+			Holes.Trench = [W](double X, double Y, double& Z, bool& bIn) { return W->StandsAt(X, Y, Z, bIn); };
+			int Astray = 0, Filled = 0, Floating = 0, Dug = 0, Torn = 0;
+			for (const LandTrench::Slot& S : Slots)
+			{
+				double Z = G.HeightAt(S.X, S.Y), Found = 0.0;
+				bool bIn = false;
+				W->StandsAt(S.X, S.Y, Z, bIn);
+				Astray += Holes.TopAt(S.X, S.Y, Found) && Holes.InCut(S.X, S.Y) && Found == Z && Holes.SurfaceAt(S.X, S.Y) == Z ? 0 : 1;
+			}
+			for (size_t K = 0; K < Slots.size(); K += 40)
+			{
+				const LandTrench::Slot& S = Slots[K];
+				if (!Holes.Add(S.X, S.Y + 0.4, "shell_105", 105.0, "earth")) continue;
+				++Torn;
+				Dug += Holes.All().back().Deep > 0.0 ? 1 : 0;
+				double Z = G.HeightAt(S.X, S.Y), Found = 0.0;
+				const double Field = Z;
+				bool bIn = false;
+				W->StandsAt(S.X, S.Y, Z, bIn);
+				Filled += Holes.TopAt(S.X, S.Y, Found) && Found >= Z ? 0 : 1;
+				Floating += Found > Field + 0.35 ? 1 : 0;
+			}
+			int Beside = 0, Bowls = 0;
+			for (size_t K = 20; K < Slots.size(); K += 40)
+				for (double D = 6.0; D < 9.0; D += 0.5)
+				{
+					const double X = Slots[K].X, Y = Slots[K].Y + D;
+					if (W->Off(X, Y) < 5.2 || W->Off(X, Y) > 1e8) continue;
+					if (!Holes.Add(X, Y, "shell_105", 105.0, "earth")) continue;
+					++Beside;
+					Bowls += Holes.All().back().Deep > 0.0 ? 1 : 0;
+					break;
+				}
+			Check(Astray == 0 && Filled == 0 && Floating == 0 && Dug == 0 && Torn > 3 && Beside > 0 && Bowls == Beside, "the holes' ground answers for the trenches: a floor to stand on, no bowl dug through a wall",
+			      Fmt("%.0f places astray; %.0f rounds in them, %.0f dug; ", Astray, Torn, Dug) + Fmt("%.0f of %.0f beside them dug, %.0f floating", Bowls, Beside, Floating));
+		}
 		// No grass in them nor on the lip.
 		int Grown = 0, Plants = 0;
 		std::vector<LandField::Placed> Out;

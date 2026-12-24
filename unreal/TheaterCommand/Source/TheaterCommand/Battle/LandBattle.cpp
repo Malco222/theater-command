@@ -1498,8 +1498,9 @@ void ALandBattle::LoadInks()
 			GroundInk->SetVectorParameterValue(TEXT("WornColour"), FLinearColor(0.1f, 0.078f, 0.05f));
 			GroundInk->SetScalarParameterValue(TEXT("DetailFar"), 0.55f);
 		}
-		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks)
-		if (LandParts::OnTrial("bankfaces")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
+		// (the grain laid on steep faces too, by their own side: release 2's "bankfaces", with LandField's ShapeBanks, and "trenches", whose
+		// walls are cut earth)
+		if (LandParts::OnTrial("bankfaces") || LandParts::OnTrial("trenches")) GroundInk->SetScalarParameterValue(TEXT("Faces"), 1.0f);
 	}
 	else
 	{
@@ -2755,6 +2756,17 @@ bool ALandBattle::Open()
 	S.Holes.Lit = GroundLit;
 	// (the thrown soil laid on the ground as drawn, its flat triangles, so its thin edge never sinks under them)
 	S.Holes.Drawn = [FieldPtr](double X, double Y) { return FieldPtr->DrawnZ(X, Y); };
+	// (release 2: the trenches of a dug-in line, -TheaterLandTrial=trenches: whoever stands in one stands on its floor, and
+	// a hole torn over it is laid over its walls; off: none are dug, and nothing here asks)
+	S.Holes.Trench = nullptr;
+	const LandTrench::Works* Trenches = FieldPtr->Trenches();
+	if (Trenches)
+	{
+		S.Holes.Trench = [Trenches](double X, double Y, double& Z, bool& bIn) { return Trenches->StandsAt(X, Y, Z, bIn); };
+	}
+	UE_LOG(LogTheater, Log, TEXT("Land battle: trenches %s"),
+		Trenches ? *FString::Printf(TEXT("dug (-TheaterLandTrial=trenches, release 2): %d runs, %d places for men"), static_cast<int32>(Trenches->Runs().size()), static_cast<int32>(Trenches->Slots().size()))
+				 : LandParts::OnTrial("trenches") ? TEXT("on trial, but none on this field") : TEXT("off"));
 	// (-TheaterLandCraterOldEdge: the crater's edge as before the art director's 23 November seam, for the A/B)
 	S.Holes.bOldEdge = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandCraterOldEdge"));
 	// Effects (R2): crater variety (-TheaterLandCraterVariety; Brian, 23 November: "make the explosion craters different
@@ -2810,7 +2822,17 @@ bool ALandBattle::Open()
 		S.Holes.SetEarth(FieldPtr->EarthWord()); // (a region's own: the desert's sand, Italy's red earth, ...)
 	}
 	// And the tracks' marks, on the same ground and paint (none across a dug hole's bowl).
-	S.Ruts.Begin([FieldPtr](double X, double Y) { return FieldPtr->HeightAt(X, Y); }, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
+	// (over a trench's bank they climb it; none lie across the trench itself, whose ground is gone: DugAt)
+	S.Ruts.Begin([FieldPtr, Trenches](double X, double Y)
+		{
+			double Z = FieldPtr->HeightAt(X, Y);
+			bool bIn = false;
+			if (Trenches)
+			{
+				Trenches->StandsAt(X, Y, Z, bIn);
+			}
+			return Z;
+		}, [FieldPtr](double X, double Y) { return FieldPtr->ColourAt(X, Y); },
 		LandCrater::Ruts::KindOn(*FieldPtr));
 	S.Ruts.Snow = FieldPtr->SnowLying();
 	// (tc.Speed.TornShade: the marks, 2 to 4 cm over the ground, cast none; in snow, whose rims are heaped, they do)
