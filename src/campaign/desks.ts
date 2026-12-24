@@ -37,6 +37,7 @@ import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
 import { sellGoods } from './staffsells';
 import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
+import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** A list cut to its first few, with the rest counted. */
@@ -88,7 +89,7 @@ function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) =>
 function research(g: Game, nat: string): string | null {
   const begun = staffTeams(g, nat);
   if (!begun.length) return null;
-  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, g.turn, g)))})`; });
+  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, bookTurn(g, g.turn), g)))})`; });
   return `put ${begun.length === 1 ? 'a research team' : `${begun.length} research teams`} to work on ${listAnd(names)}.`;
 }
 

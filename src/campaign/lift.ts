@@ -11,6 +11,7 @@
 import data from '../../data/campaign/lift.json';
 import { shoreFreeOn } from './pacific';
 import type { Game } from './types';
+import { noScript } from './noscript';
 
 export const LIFT = data as unknown as {
   dated: [number, string, number, string][];
@@ -21,7 +22,8 @@ export const LIFT = data as unknown as {
 export function liftDates(g: Game, nat: string): void {
   const n = g.nations[nat];
   if (!n) return;
-  const own = shoreFreeOn(g);
+  // (Anything goes has no script, noscript.ts: landing ships come with a country's wars, as they do where its own ships decide.)
+  const own = shoreFreeOn(g) || noScript(g);
   LIFT.dated.forEach(([turn, who, add], i) => {
     const key = `lfd:${i}`;
     if (who !== nat || g.flags[key] || (own ? !n.atWar.length : g.turn < turn)) return;

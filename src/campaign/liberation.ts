@@ -24,6 +24,7 @@ import { DIPLOMACY, homeOpinion } from './diplomacy';
 import { enrol, small } from './league';
 import { riflesFormed } from './rifles';
 import { truceBars } from './parley';
+import { leaderOf } from './noscript';
 
 export const LIB = data as unknown as {
   gap: number;
@@ -84,7 +85,7 @@ export const warsAtFall = (g: Game, nat: string): string[] => Object.keys(g.flag
 export function chiefFallen(g: Game, nat: string): boolean {
   const b = g.nations[nat] ? bloc(g.nations[nat]) : null;
   if (b !== 'allies' && b !== 'axis') return false;
-  const chief = g.nations[DIPLOMACY.leaders[b === 'allies' ? 'axis' : 'allies']];
+  const chief = g.nations[leaderOf(g, b === 'allies' ? 'axis' : 'allies', DIPLOMACY.leaders)];
   return !!chief && !chief.alive;
 }
 

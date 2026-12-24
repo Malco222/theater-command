@@ -16,7 +16,7 @@
 // 'harbour' (target: a province) are raids like the rest.
 
 import type { AirFleet, AirReport, AirSide, Game } from './types';
-import { AIR, SHIP_AIR_TIP, airRange, airWar, carrierRules, closeRules, groupAt, hasAirfield, km, overOcean, skyWords } from './air';
+import { AIR, airRange, airWar, carrierRules, closeRules, groupAt, hasAirfield, km, overOcean, skyWords } from './air';
 import { offers } from './arsenal';
 import { orderDoor } from './doorwords';
 import { turnToDate } from '../core/ticket';
@@ -28,6 +28,7 @@ import {
   orderCrews, orderScout, orderSearch, previewRaid, raidMenu, raidTargetsFor, searchOptionsFor, wingsOfFleet,
 } from './turn';
 import { FERRY, ferryOn } from './ferry';
+import { cratesTip } from './cratedair';
 import { FLIP, afterCard, type AfterCard, type FoughtAir } from './airfought';
 import { band, raidFogOn } from './airfog';
 import { allied } from './game';
@@ -398,7 +399,7 @@ function rebasePage(g: Game, id: number): Page | null {
     return {
       nat: g.regions[b.region].ctrl, title: b.name,
       lines: [`${b.word}, ${num(b.km)} km away across the ocean: serves ${num(b.holds)} aircraft, room for ${num(b.free)} more.${b.why ? ` ${b.why}` : ''}`, ...(i === 0 && b.name !== nameOf(c.owner) ? [country] : [])],
-      buttons: [{ label: 'SHIP IT HERE', act: `airbase:${id}:${b.region}`, ok: up && !b.why, tip: b.why ?? SHIP_AIR_TIP }],
+      buttons: [{ label: 'SHIP IT HERE', act: `airbase:${id}:${b.region}`, ok: up && !b.why, tip: b.why ?? cratesTip(g, x.nat) }],
     };
   }));
   const sections = [{ heading: 'AIRFIELDS', text: '', rows }];
@@ -407,7 +408,7 @@ function rebasePage(g: Game, id: number): Page | null {
   // are among them, so the old section by sea is not shown beside it. Off, the page is as it was.
   const far = ferryOn(g) ? farRows(g, x, rows.map((r) => r.title)) : [];
   if (far.length) sections.push({ heading: 'FARTHER, BY STAGES', text: `It flies from field to field, up to ${FERRY.perMonth} hops a month, and is out of the fight until it gets there. A closed sky holds it where it is. Where enemy fighters are known within reach of the way it can be caught, and fights.`, rows: far });
-  else if (over.length) sections.push({ heading: 'ACROSS THE OCEAN, BY SEA', text: SHIP_AIR_TIP, rows: over });
+  else if (over.length) sections.push({ heading: 'ACROSS THE OCEAN, BY SEA', text: cratesTip(g, x.nat), rows: over });
   // (The Pacific playtest of 24 December 2026: "6 airfields it could move to" over 13 more offered below.) The head
   // counts the second list too, by the name of the section that carries it.
   const more = far.length ? `, and ${far.length} farther off by stages` : over.length ? `, and ${over.length} more across the ocean by sea` : '';
@@ -426,7 +427,7 @@ function farRows(g: Game, x: GroupRow, direct: string[]): PageRow[] {
     .map((r) => ({
       nat: g.regions[r.to].ctrl, title: r.name,
       lines: [r.words, ...(r.hops.length > 1 ? [`The way: ${r.hops.map((h) => `${g.regions[h.to].name} (${num(h.km)} km)`).join(', ')}.`] : r.hops.length ? [`One hop of ${num(r.hops[0].km)} km.`] : [])],
-      buttons: [{ label: 'SEND IT THERE', act: `ferry:${x.id}:${r.to}`, ok: up && r.how !== 'none', tip: r.why ?? (r.how === 'sea' ? SHIP_AIR_TIP : `It sets off at once. Settling in at ${r.name} costs it some readiness for a month.`) }],
+      buttons: [{ label: 'SEND IT THERE', act: `ferry:${x.id}:${r.to}`, ok: up && r.how !== 'none', tip: r.why ?? (r.how === 'sea' ? cratesTip(g, x.nat) : `It sets off at once. Settling in at ${r.name} costs it some readiness for a month.`) }],
     }));
 }
 

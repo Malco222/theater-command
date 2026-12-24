@@ -59,9 +59,11 @@ import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
+import { beachFar, beachOpen, beachShut } from './secondwave';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
+import { noScript } from './noscript';
 import {
   MEN_PER_DIV, STACK, type BattleReport, type Corps, type Fleet, type Game, type Gate, type Nation, type Region, type SeaReport, type SeaSide, type SeaZone, type ShipClass, type Ships, type Stance, type FleetStance,
   type SubLook, type SubLookFleet,
@@ -1476,7 +1478,8 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
   if (c.kind === 'fort' || c.ap < Math.min(4, c.apMax)) return c.kind !== 'fort' && g.flags.eve === 1 ? `No ship for ${c.name} before the war opens: the voyage takes a whole month of movement, and it has less.` : 'Only a corps that has not moved this month can embark.';
   // (The place at fault is named, so a refused order by sea says what is wrong with it: the UI director, build 1638.)
   if (to.id === from.id) return `They are in ${placeName(to.name)} already.`;
-  for (const p of [to, from]) if (!p.port) return `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
+  // (Release 2, secondwave.ts: a coast its side has just landed on takes ships without a port, from a harbour within a landing's reach. Neither line is read with that switch off.)
+  for (const p of [to, from]) if (!p.port && !(p === to && beachOpen(g, c.nat, to))) return (p === to ? beachShut(g, c.nat, to) : null) ?? `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
   if (!allied(g, c.nat, to.ctrl)) return `${to.name} is not in friendly hands.`;
   // (Release 2, neutralports.ts: nor into a harbour whose holder is at peace with an enemy of theirs in reach of it. Null with that switch off.)
   const neutral = shutLine(g, c.nat, to);
@@ -1494,7 +1497,7 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
     if (c.kind === 'eng') return `The enemy holds the country round ${to.name}: only fighting troops are run into the town.`;
     if (housed(g, to) >= roomIn(g, to)) return `${to.name} is under siege, and the town has no room for another corps.`;
   }
-  const steep = whyBarred(g, c, to);
+  const steep = whyBarred(g, c, to) ?? beachFar(g, c.nat, from, to);
   if (steep) return steep;
   // (A harbour holds five corps of a side, and an island of the Pacific its own room in men, said in its own words:
   // islands.ts `fits`. On an island the quay counts as a march and a landing count, engineers apart: a ship must not be
@@ -3707,7 +3710,10 @@ export function navalUpkeep(g: Game, nat: string): void {
   for (const f of fleetsOf(g, nat)) { anchorMark(g, f); anchorTold(g, f); }
   // (1.5.2) A fleet of his cut off at sea beyond a shut strait: he is told once, since no admiral moves it.
   cutOffNews(g, nat);
-  for (const given of NAVY.fleets) {
+  // (Anything goes has no script, noscript.ts: no fleet forms, no ship is launched and none changes fleets on its date.
+  // A navy has the ships it builds.)
+  const script = !noScript(g);
+  if (script) for (const given of NAVY.fleets) {
     // A row with a book of its own forms by it at the book's stops, for the computer's navy (Force H in June 1940),
     // and for a player's in the start month of a campaign begun later (rider b639).
     const b = given.book;
@@ -3721,10 +3727,10 @@ export function navalUpkeep(g: Game, nat: string): void {
     headline(g, 'info', `${f.name} forms at ${f.port}.`, nat);
   }
   const named = (name: string): Fleet | undefined => g.fleets.find((f) => f.nat === nat && f.name === name);
-  for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
+  if (script) for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
   // The month's rows, a nation's own, those that wait for a gap after the others: the gap is judged once the month's
   // comings and goings are in (the carriers' rows, ruling 233).
-  const mine = NAVY.arrivals.filter((r) => r[1] === nat);
+  const mine = script ? NAVY.arrivals.filter((r) => r[1] === nat) : [];
   // (One transfer, one line of news: where the fleet the ships go to tells this month where they came from, "the
   // battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet",
   // the lines of the fleets they left are not told as well. 24 December 2026, from a war as America: one event was
@@ -3820,7 +3826,7 @@ export function navalUpkeep(g: Game, nat: string): void {
     if (stopOf(g) <= 2) orderedTo(g, f, b);
   }
   const out = new Map<number, number>();
-  for (const m of NAVY.moves ?? []) {
+  for (const m of script ? NAVY.moves ?? [] : []) {
     if (m.nat !== nat || (m.stops && !m.stops.includes(stopOf(g)))) continue;
     if (m.mark !== undefined) {
       // (A move by cause: the fleet is ordered to its new base the month the flag is up, and sails there as any fleet
