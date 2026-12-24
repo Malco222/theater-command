@@ -194,7 +194,7 @@ import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrder
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
-import { reservesOf } from '../../../src/campaign/reserves';
+import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { movesAct, movesPage, movesRow } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
@@ -5310,6 +5310,8 @@ function endMonth() {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
       const out = advanceMarches(s);
+      // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
+      try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
       // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
       marched = out.told;
@@ -7025,7 +7027,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
-  // (Release 2, reserves.ts; the playtest of 24 December 2026, find 1) The reserves sent up at one press.
+  // (Release 2, reserves.ts; the playtest of 24 December 2026, find 1) The reserves sent up at one press, and where new corps go.
   if (s.flags.open === 1 && s.nations[s.human]?.alive) out.push({ id: 'moves', label: 'MOVE THE ARMY' });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
@@ -9097,7 +9099,7 @@ function forcesPage(s: Game): Page | null {
     // (Version 72) The crossings of a defended sea, and the plan the player names among them: the grand campaign only.
     top: [
       ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
-      ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front.' }] : []),
+      ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front. It also says where new corps go.' }] : []),
       ...holdTop(s, offer, up),
     ],
     sections: [
@@ -11286,7 +11288,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'moves') {
-    // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, and a march of theirs stopped.
+    // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, a march of theirs stopped, and where new corps go.
     try { ({ ok, note } = humanUp(s) && !onEve(s) ? movesAct(s, part, goalTownsNear(s)) : { ok: false, note: 'It is not your month.' }); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }

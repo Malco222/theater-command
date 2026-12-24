@@ -1,12 +1,12 @@
 // (Release 2; the campaign playtest of 24 December 2026, find 1: two in three of a big country's presses were march
 // orders, half of them rear corps sent to the front one army at a time.) The page MOVE THE ARMY: who waits in the rear
 // and where each would go, shown before anything is ordered, with one press for all of them and one for each place; what
-// is on its way; and who stays, and why. The reckoning is src/campaign/reserves.ts, and every
+// is on its way; who stays, and why; and where new corps are to go. The reckoning is src/campaign/reserves.ts, and every
 // order here is the march a click on the map gives. (Its other half, the walk into open ground, is moves-open.ts.)
 
-import { placeName } from '../../../src/campaign/game';
+import { allied, placeName } from '../../../src/campaign/game';
 import { aboutMonths, forgetMarch, marchOf, marchState } from '../../../src/campaign/marches';
-import { RESERVE_FAR, planReserves, sendReserves, type FrontPlace, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
+import { RESERVE_FAR, newCorpsTo, planReserves, sendReserves, setNewCorpsTo, type FrontPlace, type NewTo, type ReserveGoal, type ReservePlan, type Reserves, type StayPut, type StayWhy } from '../../../src/campaign/reserves';
 import type { Corps, Game } from '../../../src/campaign/types';
 import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
 
@@ -89,6 +89,24 @@ function onTheRoad(g: Game, me: string, up: boolean): { rows: PageRow[]; n: numb
   return { rows, n: all.reduce((n, x) => n + x[1].length, 0) };
 }
 
+/** Where new corps go, as it stands. */
+const newWords = (g: Game, to: NewTo): string => (to.to === 'home' ? 'They stay where they form, most often your capital, and wait for your orders.'
+  : to.to === 'front' ? 'Each marches to the thinnest front by itself in the month it is ready.'
+  : allied(g, g.human!, g.regions[to.region].ctrl) ? `Each marches to ${at(g, to.region)} by itself in the month it is ready. When there is no room for it, it goes to the thinnest front.`
+  : `They were to march to ${at(g, to.region)}, which is no longer your side's: until it is, they go to the thinnest front.`);
+
+function newCorpsRow(g: Game, me: string, up: boolean, region: number): PageRow {
+  const now = newCorpsTo(g), r = g.regions[region];
+  const buttons: PageButton[] = [];
+  if (now.to !== 'home') buttons.push({ label: 'STAY WHERE THEY FORM', act: 'moves:new:home', ok: up, tip: up ? 'Takes the order back: a new corps waits in the town where it formed until you give it one.' : NOT_UP });
+  if (now.to !== 'front') buttons.push({ label: 'TO THE THINNEST FRONT', act: 'moves:new:front', ok: up, tip: up ? 'Every new corps marches by itself, in the month it is ready, to the place at the front that needs it most.' : NOT_UP });
+  if (r && allied(g, me, r.ctrl) && !(now.to === 'place' && now.region === region)) buttons.push({ label: `NEW CORPS GO TO ${r.name.toUpperCase()}`, act: `moves:new:${region}`, ok: up, tip: up ? `Every new corps marches to ${at(g, region)}, the province you have picked on the map, by itself in the month it is ready.` : NOT_UP });
+  return {
+    nat: me, title: now.to === 'home' ? 'New corps stay where they form' : now.to === 'front' ? 'New corps go to the thinnest front' : `New corps go to ${at(g, now.region)}`,
+    lines: [newWords(g, now), ...(buttons.some((b) => /^moves:new:\d+$/.test(b.act)) || now.to === 'place' ? [] : ['To name a place of your own choice, pick a province of yours on the map and open this page again.'])], buttons,
+  };
+}
+
 const sum = (goals: ReserveGoal[]): number => goals.reduce((n, x) => n + x.send.length, 0);
 /** The page's head in a line. */
 function headOf(p: ReservePlan | null): string {
@@ -105,7 +123,7 @@ export function reserveTop(s: Game, up: boolean, named: readonly number[] = []):
   return [{ label: n === 1 ? 'SEND ONE CORPS UP' : `SEND ${n} CORPS UP`, act: 'moves:send', ok: up, tip: up ? `Orders ${n === 1 ? 'the corps' : `all ${n}`} below to march, each to the place shown, as a click on the map would. ${n === 1 ? 'It goes on by itself' : 'They go on by themselves'} as each month opens. Any other order ends a march, and STOP THEM ends all to one place.` : NOT_UP }];
 }
 
-/** The sections on the reserves. `region`: the province picked on the map; `named`: the towns his alarms name (reserves.ts). */
+/** The sections on the reserves and on new corps. `region`: the province picked on the map; `named`: the towns his alarms name (reserves.ts). */
 export function reserveSections(s: Game, up: boolean, region = -1, named: readonly number[] = []): Sections {
   const me = s.human;
   if (!me) return [];
@@ -121,6 +139,7 @@ export function reserveSections(s: Game, up: boolean, region = -1, named: readon
   }
   const road = onTheRoad(s, me, up);
   if (road.n) out.push({ heading: `ON THEIR WAY  \u00B7  ${corpsN(road.n)}`, text: '', rows: road.rows });
+  out.push({ heading: 'NEW CORPS', text: '', rows: [newCorpsRow(s, me, up, region)] });
   return out;
 }
 
@@ -153,6 +172,11 @@ export function movesAct(s: Game, part: string[], named: readonly number[] = [])
     if (!n || !s.regions[to]) return { ok: false, note: 'Nobody is on the road there.' };
     forgetMarch(s, cs.map((c) => c.id));
     return { ok: true, note: `${corpsN(n)} on the road to ${at(s, to)} ${n === 1 ? 'stops' : 'stop'} at ${places(s, cs.map((c) => c.reg))} and ${n === 1 ? 'waits' : 'wait'} for your orders.` };
+  }
+  if (part[1] === 'new') {
+    const to: NewTo = part[2] === 'home' ? { to: 'home' } : part[2] === 'front' ? { to: 'front' } : { to: 'place', region: Number(part[2]) };
+    const ok = setNewCorpsTo(s, to);
+    return { ok, note: !ok ? 'New corps can only be sent to ground of your own side.' : to.to === 'home' ? 'New corps stay where they form and wait for your orders.' : to.to === 'front' ? 'New corps go to the thinnest front from now on.' : `New corps go to ${at(s, to.region)} from now on.` };
   }
   return { ok: false, note: '' };
 }

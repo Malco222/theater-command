@@ -1,4 +1,4 @@
-// Bringing the reserves up (release 2; the campaign playtest of 24 December 2026, find 1).
+// Bringing the reserves up, and where new corps go (release 2; the campaign playtest of 24 December 2026, find 1).
 //
 // "Marching armies up by hand is most of a big country's clicking": of Germany's 2,254 presses in 60 months 62% were
 // march orders, two in three of them a rear corps sent to the front, one army at a time; and a corps newly raised formed
@@ -9,15 +9,19 @@
 //   planReserves  who would go where: the thinnest place against the enemy he can see first, and to it the corps with
 //                 the shortest road, each with the months its road takes;
 //   sendReserves  the orders: a march each, by marches.ts orderMarch, the same order a click on the map gives.
+// And his standing order for new corps (NEW CORPS GO TO), kept with the saved game in one flag that is there only once
+// he has given it:
+//   newto               1: the thinnest front. 2 or more: a province, its id + 2
+//
 // It is the player's own: no computer country reads it, and nothing here gives an order he has not pressed for. Only
 // what his side can see is counted (his sightOf, and what his map reports): an enemy the fog hides is not told of. No
 // date and nothing of history is read: the front is where the enemy stands beside his side's ground today.
 import { threatTo } from './alarms';
-import { YIELD_ODDS, allied, atWar, fights, hostileUnits, roomForAll } from './game';
+import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, placeName, roomForAll } from './game';
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { leftBehind, realUnit } from './leftempty';
-import { farGround, marchMonths, marchOf, orderMarch } from './marches';
+import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, type MarchLine } from './marches';
 import { atFront, holdsLine, standsThisMonth } from './round';
 import { openRoad } from './seat';
 import { fieldCtrl } from './siege';
@@ -384,4 +388,101 @@ export function sendReserves(g: Game, plan: ReservePlan, only = -1): { went: Res
     if (send.length) goals.push({ front: goal.front, send, months: Math.max(...send.map((x) => x.months)) });
   }
   return { went, goals, stayed };
+}
+
+// ---- NEW CORPS GO TO -----------------------------------------------------------------------------------------------
+
+const NEW_TO = 'newto';
+/** Where his new corps are to go: they stay where they form (no order), the thinnest front, or a province. */
+export type NewTo = { to: 'home' } | { to: 'front' } | { to: 'place'; region: number };
+export function newCorpsTo(g: Game): NewTo {
+  const v = g.flags[NEW_TO];
+  if (v === undefined || v < 1) return { to: 'home' };
+  return v >= 2 && g.regions[v - 2] ? { to: 'place', region: v - 2 } : { to: 'front' };
+}
+/** His standing order for new corps: 'home' takes it back, and leaves nothing in the save. True where it was given. */
+export function setNewCorpsTo(g: Game, to: NewTo): boolean {
+  if (!g.human || !g.nations[g.human]?.alive) return false;
+  if (to.to === 'home') delete g.flags[NEW_TO];
+  else if (to.to === 'front') g.flags[NEW_TO] = 1;
+  else {
+    const r = g.regions[to.region];
+    if (!r || !allied(g, g.human, r.ctrl)) return false;
+    g.flags[NEW_TO] = to.region + 2;
+  }
+  return true;
+}
+
+/** "2 at Lublin and 1 at Pskov": how many go to each place. */
+const sharesOf = (g: Game, goals: { region: number; n: number }[]): string => {
+  const said = goals.map((x) => `${x.n} to ${placeName(g.regions[x.region].name)}`);
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0] ?? '';
+};
+
+/**
+ * As his month opens, after the marches of the month (advanceMarches): each corps raised for him that became ready with
+ * it (the news marks them: `ready: 'corps'`) sets out for the place he named for new corps. Where that place is no
+ * longer his side's, has no room, or no road leads there, the thinnest front takes its place, and the line says why.
+ * One line of news for all of them; null where he has given no such order, or no corps is ready. A corps he has given
+ * an order already is left alone.
+ */
+export function sendNewCorps(g: Game): MarchLine | null {
+  const me = g.human, order = newCorpsTo(g);
+  if (!me || order.to === 'home' || !humanUp(g) || onEve(g)) return null;
+  // (Where each formed, as the news of it says: one that stands elsewhere has had its order.)
+  const ready = new Map<number, number | undefined>();
+  for (let i = g.headlines.length - 1; i >= 0 && g.headlines[i].turn === g.turn; i--) { const h = g.headlines[i]; if (h.ready === 'corps' && h.nat === me && h.unit !== undefined) ready.set(h.unit, h.region); }
+  const born = g.corps.filter((c) => ready.has(c.id) && (ready.get(c.id) ?? c.reg) === c.reg && !c.dead && c.nat === me && c.kind !== 'fort' && c.town === undefined && !c.job && canOrder(g, c) && marchOf(g, c) < 0);
+  if (!born.length) return null;
+  const gone: { c: Corps; region: number; months: number }[] = [];
+  const send = (c: Corps, to: number): boolean => {
+    const done = orderMarch(g, c, to);
+    if (!done.why) gone.push({ c, region: to, months: done.kept ? Math.max(1, done.months) : 0 });
+    return !done.why;
+  };
+  let left = born, because = '', there = 0;
+  if (order.to === 'place') {
+    const r = g.regions[order.region], place = placeName(r.name, true);
+    there = born.filter((c) => c.reg === r.id).length;
+    left = born.filter((c) => c.reg !== r.id);
+    if (!allied(g, me, r.ctrl) || hostileUnits(g, r, me).length) because = `${place} is ${allied(g, me, r.ctrl) ? 'under siege' : "no longer your side's"}`;
+    else {
+      const bound = g.corps.filter((c) => !c.dead && c.reg !== r.id && marchOf(g, c) === r.id), rest: Corps[] = [];
+      for (const c of left) {
+        if (!roomForAll(g, r, [...bound, c])) { because ||= `${place} has no room for ${left.length === 1 ? 'it' : 'more'}`; rest.push(c); }
+        else if (send(c, r.id)) bound.push(c);
+        else { because ||= `no road leads to ${placeName(r.name)}`; rest.push(c); }
+      }
+      left = rest;
+    }
+    if (!left.length && !gone.length) return null; // (they formed in the place itself)
+  }
+  let why = '';
+  if (left.length) {
+    const now = reservesOf(g), pool = left;
+    const out = now ? shareOut(g, pool, now.room.filter((f) => f.region !== (order.to === 'place' ? order.region : -1))) : null;
+    for (const goal of out?.goals ?? []) for (const x of goal.send) send(x.c, goal.front.region);
+    left = pool.filter((c) => !gone.some((x) => x.c === c));
+    why = !now?.fronts.length ? 'no enemy stands beside your ground' : !now.room.length || out!.full.some((c) => left.includes(c)) ? 'the front has no room for more' : 'no road of a few months leads to the front';
+  }
+  const by = new Map<number, { region: number; n: number; months: number }>();
+  for (const x of gone) { const t = by.get(x.region) ?? { region: x.region, n: 0, months: 0 }; t.n++; t.months = Math.max(t.months, x.months); by.set(x.region, t); }
+  const goals = [...by.values()].sort((a, b) => b.n - a.n || a.region - b.region), last = Math.max(0, ...goals.map((x) => x.months));
+  const n = gone.length, parts: string[] = [];
+  if (n) {
+    const who = n === 1 ? `A new corps, ${gone[0].c.name},` : `${n} new corps`, are = n === 1 && !manyName(gone[0].c.name) ? 'is' : 'are';
+    const near = last === 0;
+    const where = goals.length === 1 ? placeName(g.regions[goals[0].region].name) : '';
+    parts.push(near ? `${who} ${n === 1 ? 'has' : 'have'} marched ${where ? `to ${where}` : `up: ${sharesOf(g, goals)}`}.`
+      : `${who} ${are} on the road ${where ? `to ${where}` : `to the front, ${sharesOf(g, goals)}`}: ${aboutMonths(last)}.`);
+    if (because) parts.push(`${because[0].toUpperCase()}${because.slice(1)}, so ${n === 1 ? 'it goes' : 'the others go'} to the thinnest front.`.replace('the others go', goals.some((x) => order.to === 'place' && x.region === order.region) ? 'the others go' : 'they go'));
+  }
+  if (left.length) {
+    const at = [...new Set(left.map((c) => placeName(g.regions[c.reg].name)))];
+    parts.push(`${left.length === 1 ? `A new corps, ${left[0].name},` : `${left.length} new corps`} ${left.length === 1 ? 'waits' : 'wait'} at ${at.length > 1 ? `${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}` : at[0]} for your orders: ${because ? `${because}, and ` : ''}${why}.`);
+  }
+  if (!parts.length || (there && !n && !left.length)) return null;
+  const note = parts.join(' '), region = goals[0]?.region ?? left[0].reg;
+  headline(g, 'info', note, me, region);
+  return { note, region, corps: born.map((c) => c.id) };
 }
