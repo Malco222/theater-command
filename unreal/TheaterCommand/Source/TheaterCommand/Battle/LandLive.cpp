@@ -361,6 +361,12 @@ namespace
 		// it on for a run, -TheaterAirNoEngineOut off. The air battle reads it once as a battle opens; its key begins "fly"
 		// so it is never sent to the land rules.)
 		{ TEXT("flyEngineOut"), TEXT("An engine dies where you can see it"), TEXT("In the battle in the air, when a bomber loses an engine her wing drops toward it and her pilot fights it level, she loses way at once and slides back a length before she drifts on behind her formation, and the dead engine's propeller winds down to a stop. Who is hit and when is still the battle's. Off: she drifts back slowly and the propeller stops in an instant."), TEXT("TheaterAirNoEngineOut"), false, TEXT("TheaterAirEngineOut") },
+		// (Ships are struck as the bombs land, release 2, 24 December 2026, AIR-SCENE.md item 148: over every fleet played, a
+		// ship blew up 13 to 90 seconds before a dive bomber had let a bomb go, and the bombs fell round others
+		// (AirShow::Show::SetShipStruck). Looks only: which ships are hit and how they end stay the battle's. Off here;
+		// Release2Ship.cpp ships it on; -TheaterAirShipStruck turns it on for a run, -TheaterAirNoShipStruck off. The air
+		// battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyShipStruck"), TEXT("Ships are struck as the bombs land"), TEXT("In the battle in the air, dive bombers go down on the ships they hit, and a ship is struck in the moment the bomb reaches her. Bombs that miss throw up columns of water beside her. Which ships are hit is still the battle's. Off: ships are hit a fixed time after the attack is called, often before a bomb has been dropped."), TEXT("TheaterAirNoShipStruck"), false, TEXT("TheaterAirShipStruck") },
 		// (Aircraft that look flown, release 2, 23 December 2026, AIR-SCENE.md item 124: Brian, "remember i want it to be gritty
 		// and dark not pristine unless they are hit". On his Mac the new B-17 flew dark and streaked and the silver P-51
 		// beside her chalk white: every other aircraft's stains lie in her file at a fiftieth of where they show. Battle/
@@ -913,7 +919,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyHoldFight, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyHoldFight, flyShipStruck, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
