@@ -5881,9 +5881,10 @@
    ],
    "base_flat": 0.5,
    "windage": [
-    0.9,
-    1.4
+    1.8,
+    2.5
    ],
+   "_windage": "24 December 2026, the Mac over Bremen: at 0.9 to 1.4 of the wind the columns stood nearly upright, side by side. The wind is stronger up where they climb, and now they lean one way and join.",
    "r0": [
     0.14,
     0.24
