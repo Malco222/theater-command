@@ -271,6 +271,7 @@ int main(int Count, char** Given)
 			}
 		}
 		Check(bBack, "a scar's piece, hole and soot come back out of its one number");
+		Check(Packed(0, BurntOut, 12.0f) == 63.375f && Packed(0, 99.0f, 12.0f) == 62.375f, "a mark of a ship burnt out is no hole, and no hole however big is taken for one");
 		Check(Packed(9000, 99.0f, 99.0f) < 64.0f * (Pieces + 1) && Packed(-3, -1.0f, -1.0f) == 0.0f && Four().W < 0.0f, "sizes past the last are held, and no scar is under nought");
 
 		const Size Bomb = BurstOf("bomb500", false, 0.5), Heavy = BurstOf("how150", false, 0.5), Light = BurstOf("how105", false, 0.5), Held = BurstOf("bomb500", true, 0.5);
@@ -330,6 +331,13 @@ int main(int Count, char** Given)
 			bLight = bLight || HoleStep * std::floor(Many.Of(K).W) < 0.9f;
 		}
 		Check(Many.Num() == Most && Many.Of(Most).W < 0.0f && bTorpedo && !bLight, "with no room left the biggest stay");
+
+		Scars Whole;
+		Whole.Take(0.0f, 0.0f, 9.0f, 0, Heavy, 0.0);
+		Whole.Take(0.0f, 0.0f, 9.0f, 0, BurntOf(20.0), 0.0);
+		Whole.Take(1.0f, 0.0f, 9.0f, 0, BurntOf(20.0), 0.0);
+		Whole.Stir(0.0);
+		Check(Whole.Num() == 2 && Whole.Of(0).W == Packed(0, Heavy.Hole, Heavy.Soot) && std::floor(Whole.Of(1).W) == 63.0f, "a hole stays a hole in what is burnt out about it, and what is burnt out stays so");
 
 		const float Low[3] = { -5.0f, -4.0f, 9.0f }, High[3] = { 9.0f, 4.0f, 12.0f };
 		Check(OnHouse(0.0f, 0.0f, 12.1f, Low, High) && !OnHouse(0.0f, 0.0f, 13.0f, Low, High) && !OnHouse(0.0f, 6.0f, 11.0f, Low, High) && HouseOf(0) == 1 && HouseOf(3) == 7, "one on a turret's roof is the turret's");
@@ -392,6 +400,36 @@ int main(int Count, char** Given)
 		}
 	}
 
+	std::printf("A flight deck burnt out\n");
+	{
+		// (a carrier lost to fire, as the air battle marks her: nine marks along 185 m of a deck 31 m wide. Lighter ones left her
+		// spotted)
+		using namespace ShipScarCore;
+		std::vector<Four> Marks, Lighter;
+		for (int K = 0; K < 9; ++K)
+		{
+			const float X = -120.0f + 185.0f * (static_cast<float>(K) + 0.5f) / 9.0f, Y = K % 2 ? 4.7f : -4.7f;
+			Marks.push_back({ X, Y, 20.0f, Packed(0, BurntOut, 29.7f) });
+			Lighter.push_back({ X, Y, 20.0f, Packed(0, 0.0f, 29.7f) });
+		}
+		size_t Which = 0;
+		while (All[Which] != Kind::Flight) ++Which;
+		const float3 Paint = Paints[Which];
+		int Pale = 0, PaleWas = 0, Beyond = 0;
+		const int Points = 40000;
+		for (int P = 0; P < Points; ++P)
+		{
+			const float X = Spread(P, 0.6180340f, 175.0f) - 115.0f, Y = Spread(P, 0.7548777f, 26.0f) - 13.0f;
+			Pale += Light(Hit(float3(X, Y, 20.0f), Skyward, Paint, Kind::Flight, 0.3f, Marks).Colour) > 0.2f * Light(Paint) ? 1 : 0;
+			PaleWas += Light(Hit(float3(X, Y, 20.0f), Skyward, Paint, Kind::Flight, 0.3f, Lighter).Colour) > 0.2f * Light(Paint) ? 1 : 0;
+			Beyond += Same(Hit(float3(X + 230.0f, Y, 20.0f), Skyward, Paint, Kind::Flight, 0.3f, Marks).Colour, Paint) ? 1 : 0;
+		}
+		const std::string Said = std::to_string(100.0 * Pale / Points) + "% of it, " + std::to_string(100.0 * PaleWas / Points) + "% with soot alone";
+		std::printf("  paint still seen on %s\n", Said.c_str());
+		Check(Pale < Points / 12 && PaleWas > 3 * Pale, "hardly any of its paint is left to be seen", Said);
+		Check(Beyond == Points, "her deck beyond the fire is as it was");
+	}
+
 	std::printf("On every ship's own plating\n");
 	{
 		// (a hole is where a ball about its middle meets her plating: at her side it has to, wherever along her a shell goes in)
@@ -444,7 +482,7 @@ int main(int Count, char** Given)
 		auto Has = [](const std::string& In, const char* What) { return In.find(What) != std::string::npos; };
 		Check(Has(Sea, "bShipGrit = SeaLookSwitches::TakeOnOffWhere(SeaLook, \"TheaterSeaShipGrit=\", bFineShips, &bRefused);") && Has(Switches, "{ \"TheaterSeaShipGrit=\", \"0\", \"with FineShips\","),
 			"the sea battle takes its switch only with the finer ships");
-		Check(Has(Sea, "Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars);") && !Has(Air, "SetFineShips"), "and hands it to its stage; the air scene never does");
+		Check(Has(Sea, "Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars);") && Has(Air, "Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), "and hands it to its stage; the air scene has the scars but never the wear");
 		Check(Has(Stage, "if (bOn && (bWorn || bScarred))") && Has(Stage, "/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel") && Has(Stage, "\tif (!WornInk)\n\t{\n\t\treturn SteelInk;\n\t}"), "without its material the ships keep their plain steel");
 		Check(Has(Stage, "FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);") && Has(Mesh, "bMarks ? ShipFineParts::MarkOf(Mesh, *Head, K, Group, Pivots[Group].Z) : ShipGritCore::Mark()"),
 			"and their points carry nothing");

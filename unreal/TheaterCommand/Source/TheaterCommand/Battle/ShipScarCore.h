@@ -25,14 +25,15 @@ namespace ShipScarCore
 	inline constexpr int Most = 12;              // on one ship at once: the pins the material has
 	inline constexpr int Pieces = 126;           // (as ShipGritCore's)
 	inline constexpr float HoleStep = 0.125f;    // metres
-	inline constexpr float HoleMost = 63 * HoleStep;
+	inline constexpr float HoleMost = 62 * HoleStep;
+	inline constexpr float BurntOut = 63 * HoleStep; // in a hole's place: no hole, but soot that leaves no paint to be seen
 	inline constexpr float SootMost = 31.0f;
 
 	/** One scar's sizes in one number, which a 32-bit float holds to 3 cm of soot: 64 times its piece, the torn hole's radius
 	 * in eighths of a metre, and over the point the soot's reach as a share of 32 m. */
 	inline float Packed(int Piece, float Hole, float Soot)
 	{
-		const float Steps = std::floor(std::clamp(Hole, 0.0f, HoleMost) / HoleStep + 0.5f);
+		const float Steps = std::floor((Hole == BurntOut ? BurntOut : std::clamp(Hole, 0.0f, HoleMost)) / HoleStep + 0.5f);
 		return 64.0f * static_cast<float>(std::clamp(Piece, 0, Pieces)) + Steps + std::clamp(Soot, 0.0f, SootMost) / 32.0f;
 	}
 
@@ -66,6 +67,9 @@ namespace ShipScarCore
 	inline constexpr float TorpedoDeep = 1.3f; // metres under her waterline that hole's middle lies
 	/** What a fire Across metres wide has blackened in the end, and how long it takes to: it spreads fast at first. */
 	inline Size FireOf(double Across) { return { 0.0f, static_cast<float>(std::clamp(2.0 + 1.3 * Across, 2.5, 16.0)) }; }
+	/** What one that has her from end to end leaves, a mark of many along her (the air battle's lost ships): burnt out Reach
+	 * metres about it, black, with a ragged edge. */
+	inline Size BurntOf(double Reach) { return { BurntOut, std::clamp(static_cast<float>(Reach), 2.5f, SootMost) }; }
 	inline constexpr double FireSpreads = 45.0; // seconds to about two thirds of it
 
 	/** Whether a place on her is on a turret whose house's box is Low to High: a hand's breadth out, since a burst stands on a
@@ -96,8 +100,12 @@ namespace ShipScarCore
 			for (int K = 0; K < Held; ++K)
 			{
 				Mark& Old = All[K];
+				if ((Old.Is.Hole == BurntOut) != (Of.Hole == BurntOut))
+				{
+					continue; // (a hole stays a hole in what is burnt out about it)
+				}
 				const float Dx = Old.X - X, Dy = Old.Y - Y, Dz = Old.Z - Z;
-				const float Near = 0.5f * std::max(Old.Is.Hole + Of.Hole, 0.35f * (Old.Is.Soot + Of.Soot));
+				const float Near = 0.5f * std::max(Of.Hole == BurntOut ? 0.0f : Old.Is.Hole + Of.Hole, 0.35f * (Old.Is.Soot + Of.Soot));
 				if (Old.Piece == Piece && Dx * Dx + Dy * Dy + Dz * Dz < Near * Near)
 				{
 					Into = &Old;
@@ -107,7 +115,7 @@ namespace ShipScarCore
 			if (Into)
 			{
 				const float Has = SootAt(*Into, Now);
-				Into->Is.Hole = std::min(std::sqrt(Into->Is.Hole * Into->Is.Hole + Of.Hole * Of.Hole), HoleMost);
+				Into->Is.Hole = Of.Hole == BurntOut ? BurntOut : std::min(std::sqrt(Into->Is.Hole * Into->Is.Hole + Of.Hole * Of.Hole), HoleMost);
 				const float Was = Into->Is.Soot;
 				Into->Is.Soot = std::min(std::max(Was, Of.Soot) + 0.2f * std::min(Was, Of.Soot), SootMost);
 				Into->Had = Spreads > 0.0 ? Has : std::max(Has, std::min(Of.Soot, Into->Is.Soot));
@@ -168,7 +176,7 @@ namespace ShipScarCore
 			float Had = 0.0f;       // its soot's reach at From
 			double From = 0.0, Spreads = 0.0;
 		};
-		static float Weight(const Size& Of) { return 3.0f * Of.Hole + Of.Soot; }
+		static float Weight(const Size& Of) { return (Of.Hole == BurntOut ? 0.0f : 3.0f * Of.Hole) + Of.Soot; }
 		static float SootAt(const Mark& Of, double Now)
 		{
 			return Of.Spreads <= 0.0 ? Of.Is.Soot : Of.Is.Soot + (Of.Had - Of.Is.Soot) * static_cast<float>(std::exp(-std::max(Now - Of.From, 0.0) / Of.Spreads));

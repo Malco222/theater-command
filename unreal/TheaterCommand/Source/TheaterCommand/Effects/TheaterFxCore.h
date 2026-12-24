@@ -406,6 +406,8 @@ namespace TheaterFx
 		bool FilmFlip = false;
 		bool bAfloat = false; // (standing flames of burning oil: their foot rides the sea, Battle::SetSeaUp)
 		double FilmFrom = 0.0, FilmRate = 24.0, FilmTall = 1.0;
+		double FilmFoot = 0.0; // (LayFlames: how far its foot comes round to an eye above it, a share of half its width)
+		double FilmFloor = -1.0e9; // (LaySmokeFilm: the deck this piece hangs over and is never cut by, its height, metres)
 		double FilmGlow = 0.0, FilmReach = 1.0;
 		Vec FilmSeat;
 		Vec FilmLean;
@@ -1255,7 +1257,8 @@ namespace TheaterFx
 			// wide as that deck and line_tall times as high as wide with the smoke it turns into. Where the deck stands
 			// side_high_m over the sea or more, a flight deck over its hangar, side_seats more burn out of the openings in her
 			// sides, side_down_m under it, side_wide times as wide as it. line_up: how far up the flames her column's smoke
-			// comes out of them, a share of their height)
+			// comes out of them, a share of their height. line_foot: how far a flame's foot comes round to an eye above it, a
+			// share of half its width; over 0 her smoke is not cut by her deck either)
 			Span Line{ 0.0, 0.0 }, LineWide{ 0.8, 1.2 }, LineTall{ 1.8, 2.4 }, SideWide{ 0.3, 0.6 }, SideDown{ 5.0, 9.0 };
 			double SideHigh = 12.0;
 			int LineSeats = 14, SideSeats = 0;
@@ -1264,7 +1267,7 @@ namespace TheaterFx
 			// over it and how far up, in place of AsBillow's own. lamp_seats: so many lamps along the line, lamp_own of
 			// their colour the flames' own by day, each lamp_out half beams out on the side the eye is on, where the fires in
 			// her side light it and the sea. 0: as before)
-			double ShortOdds = 0.0, FilmReachM = 0.0, LampOwn = 0.0, LampOut = 0.0, LineUp = 0.55;
+			double ShortOdds = 0.0, FilmReachM = 0.0, LampOwn = 0.0, LampOut = 0.0, LineUp = 0.55, LineFoot = 0.0;
 			Span ShortLife{ 20.0, 35.0 }, ShortR1{ 0.2, 0.3 }, FilmGlow{ 0.35, 0.75 };
 			int LampSeats = 1;
 			bool Lines() const { return Line.B > Line.A; }

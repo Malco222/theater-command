@@ -4315,8 +4315,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    beside their smoke, separate balls of smoke, or fewer pictures a second than with -TheaterAirNoGroundFire.
 152. **A burning carrier like a film's, and the finer ships under the bombers** (release 2, 24 December 2026; Brian, on a test drawing of
    item 151's carrier: "The carrier burning looks really bad", "Make it look great", "Make this the new go forward standard on all
-   graphicw"; the fire is part of the row "flyGroundFire", the ships are the new row "flyFineShips", on; M_SeaFire and M_ShipSteel,
-   which the sea battles have built already: no new asset).
+   graphicw"; the fire is part of the row "flyGroundFire", the ships are the new row "flyFineShips", on; M_SeaFire, and M_ShipSteel built
+   again for its ink: TC_REBUILD=M_ShipSteel).
    What was wrong: the air battles still drew the older, plain ships (only the fleet action asked for the finer ones), and a ship lost to
    fire had five round fires in a row under one thin stalk of smoke that stood there whole from the first frame.
    - **One fire along her** (the effects kit's `ShipFire` and the row `oil_fires.wall`; `AAirStage::BurnWhole`): fourteen heads along
@@ -4329,8 +4329,12 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **The finer ships** (`SetFineShips`, as the fleet action has them; `ShipFineCore::NameForNamed`): Akagi, Kaga, Soryu, Hiryu and
      Arizona are drawn as themselves; another named ship as one of her kind within 5% of her length and 12% of her beam (Tone and Chikuma,
      the Oahu cruisers, the old battleships as Arizona); one with none of her size (Haruna, Kirishima, Utah, Cassin, Downes, Shaw,
-     Narwhal) keeps the older model fitted to her. Bombs and torpedoes leave holes and soot, and her fire burns her deck black along its length.
+     Narwhal) keeps the older model fitted to her. Bombs and torpedoes leave holes and soot, and her fire burns her deck black along its length and
+     from side to side (`ShipScarCore::BurntOf`, a mark of its own kind in the ink: soot alone left a pale flight deck spotted like a coat
+     of camouflage; the sea battles' marks are the same to the byte).
      Clean paint, as Brian picked for the sea.
+   - **Where it meets the deck** (`line_foot`): from above a flame's foot comes round toward the eye, for its picture has the straight foot of
+     a fire seen from its side; and the smoke hangs over her deck and is never cut by it.
    The fleet action never asks for either: its ships burn as they did (`SetWholeFires` is the air battle's alone), and the kit's older
    fires, drawn and filmed, are the same to the byte.
    At most 322 pieces a carrier, 1,260 for four at once, of the kit's 3,000.

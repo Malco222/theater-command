@@ -283,6 +283,8 @@ namespace
 		int Pieces = 0, Flames = 0, Smoke = 0;
 		double West = 1e9, East = -1e9, Upwind = 0.0, Down = 0.0;    // the flames' middles: along her, and off her middle line either way
 		double SmokeWest = 1e9, SmokeEast = -1e9, Top = 0.0; // the smoke within 40 m of her deck along her, and how high it stands
+		double Under = 0.0; // how far the smoke reaches into her deck, the empty edge of its picture left out
+		int Rounded = 0;    // flames whose foot comes round toward the eye by 2 m or more
 		bool bNumbers = true;
 	};
 	Ablaze AllAlight(const Recipe& Fx, int Many, double Long, double Beam, double Deck, double Seconds, double Away, bool bFilm = true)
@@ -303,9 +305,19 @@ namespace
 		{
 			TheaterFx::Vec At;
 			for (size_t J = 0; J < Per; ++J) At = At + Kit.Points()[I * Per + J] * (1.0 / static_cast<double>(Per));
+			double Lowest = 1e9, Near = 1e9, Far = -1e9;
+			for (size_t J = 0; J < Per; ++J) Lowest = std::min(Lowest, Kit.Points()[I * Per + J].Z);
+			for (size_t J = 0; J < Per; ++J)
+			{
+				const TheaterFx::Vec& P = Kit.Points()[I * Per + J];
+				if (P.Z > Lowest + 0.01) continue;
+				Near = std::min(Near, P.Y);
+				Far = std::max(Far, P.Y);
+			}
 			if (Films[I * Told] == 1.0f)
 			{
 				++Out.Flames;
+				Out.Rounded += Far - Near >= 2.0 ? 1 : 0;
 				Out.West = std::min(Out.West, At.X);
 				Out.East = std::max(Out.East, At.X);
 				Out.Upwind = std::max(Out.Upwind, -At.Y);
@@ -315,6 +327,10 @@ namespace
 			{
 				++Out.Smoke;
 				Out.Top = std::max(Out.Top, At.Z);
+				// (its picture is a square, turned: half its side is how far the middles of its edges lie from its own)
+				double Reach = 1e9;
+				for (size_t J = Per / 2 + 1; J < Per; ++J) Reach = std::min(Reach, (Kit.Points()[I * Per + J] - At).Length());
+				Out.Under = std::max(Out.Under, Deck - (At.Z - 0.75 * Reach)); // (the smoke fills the middle three quarters of it)
 				if (At.Z < Deck + 40.0)
 				{
 					Out.SmokeWest = std::min(Out.SmokeWest, At.X);
@@ -333,6 +349,7 @@ namespace
 		Check(Akagi.bNumbers && Akagi.Flames >= 15 && Akagi.West < -0.7 * Half && Akagi.East > 0.3 * Half, "a carrier's flames run along her deck", Said("%.0f flames from %.0f to %.0f m", Akagi.Flames, Akagi.West, Akagi.East));
 		Check(Akagi.West > -1.05 * Half && Akagi.East < 0.75 * Half && Akagi.Upwind < 0.5 * Beam + 4.0 && Akagi.Down < 0.5 * Beam + 14.0, "and none stands off her, but as the wind leans it", Said("%.1f m off her middle line upwind, %.1f m down it", Akagi.Upwind, Akagi.Down));
 		Check(Akagi.SmokeEast - Akagi.SmokeWest > Half, "her smoke rises off her length, not off one spot", Said("%.0f m of her", Akagi.SmokeEast - Akagi.SmokeWest));
+		Check(Akagi.Under < 0.1 && Akagi.Rounded >= Akagi.Flames / 2, "from above no smoke is cut by her deck, and her flames have no straight foot", Said("%.2f m into it, %.0f of %.0f flames rounded", Akagi.Under, Akagi.Rounded, Akagi.Flames));
 		const Ablaze Early = AllAlight(Fx, 1, 260.7, Beam, 18.0, 5.0, 1500.0);
 		Check(Early.Top < 0.5 * Akagi.Top && Akagi.Top > 150.0, "it grows from her deck as the eye watches", Said("%.0f m high after 5 s, %.0f m after 90", Early.Top, Akagi.Top));
 		const Ablaze Destroyer = AllAlight(Fx, 1, 118.5, 10.8, 5.0, 90.0, 1500.0);

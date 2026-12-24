@@ -2622,11 +2622,12 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since);
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
-		// What it leaves on her: soot and burnt planks along all of it, a mark to each length of about her beam. (In the ink's
-		// own frame, her bow plus. The row's "line" is -0.92 to 0.5.)
+		// What it leaves on her: burnt out along all of it, black from side to side, marks so close that they run together. (Fewer
+		// and lighter ones made a pale flight deck spotted, like a coat of camouflage. In the ink's own frame, her bow plus. The
+		// row's "line" is -0.92 to 0.5.)
 		constexpr double From = -0.92, To = 0.5;
-		const int32 Marks = FMath::Clamp(FMath::RoundToInt32((To - From) * Half / FMath::Max(Ship.Beam, 4.0)), 3, 6);
-		const ShipScarCore::Size Soot = { 0.0f, FMath::Clamp(static_cast<float>(0.95 * Ship.Beam), 6.0f, ShipScarCore::SootMost - 1.0f) };
+		const int32 Marks = FMath::Clamp(FMath::RoundToInt32((To - From) * Half / FMath::Max(0.65 * Ship.Beam, 4.0)), 3, 9);
+		const ShipScarCore::Size Soot = ShipScarCore::BurntOf(FMath::Clamp(0.95 * Ship.Beam, 6.0, 30.0));
 		for (int32 K = 0; K < Marks; ++K)
 		{
 			const double Along = (From + (To - From) * (K + 0.5) / Marks + Shift) * Half;
