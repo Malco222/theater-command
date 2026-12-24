@@ -59,6 +59,15 @@
 //      from 60 m beside the young trail none on it before its bars show whole (join_by of thin_after_s).
 //      What each check measured is in old-lumps.txt in the out folder, as part G's.
 //
+//   I. a contrail that passes close by the eye (air_vapour.cut_near, turn_deg; the Mac over Bremen, 24 December: a
+//      fighter's white trail was a flat white sheet over a third of the picture): the recipe's numbers; the keys at 0 lay
+//      the frame their absence does; an eye that crosses a trail 5 to 25 m off the middle of one of its long strips: a sheet
+//      without cut_near, a seventh of the picture at the most with it, one strip's lengths meeting end on end along the strip's own
+//      bend; from as far off as none of it fades the frame is the same to the byte, and coming up to it metre by metre
+//      the picture never jumps; a wide old strip that is letting go likewise; bombers' trails crossing all round the eye: never
+//      more lengths than their room, nothing else pushed out; a fighter in a 4 g turn: her strips meet at turn_deg
+//      and a little, not at a sharp corner, and one flying straight, or far off, lays as many as before.
+//
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
 //     Tools/fx_air_ten/run.sh [out folder]
@@ -1616,6 +1625,82 @@ namespace
 		double Ink = 0.0, InkCore = 0.0;
 	};
 
+	/** A laid triangle's share of a 1,600 by 900 picture, as far as it is inside it, times how dense it is: cut at a plane
+	 * 1 m in front of the eye, as the graphics chip cuts it, then at the picture's four edges. */
+	double TriInk(const Battle::View& V, const Vec& A, const Vec& B, const Vec& C, double Aa, double Ab, double Ac)
+	{
+		// (x right, y up, z ahead of the eye, and how dense)
+		double In[3][4], Cut[8][4];
+		const Vec* W[3] = { &A, &B, &C };
+		const double Al[3] = { Aa, Ab, Ac };
+		for (int K = 0; K < 3; ++K)
+		{
+			const Vec D = *W[K] - V.Eye;
+			In[K][0] = D.Dot(V.Right); In[K][1] = D.Dot(V.Up); In[K][2] = D.Dot(V.Forward); In[K][3] = Al[K];
+		}
+		int N = 0;
+		for (int K = 0; K < 3; ++K)
+		{
+			const double* P0 = In[K];
+			const double* P1 = In[(K + 1) % 3];
+			const bool b0 = P0[2] >= 1.0, b1 = P1[2] >= 1.0;
+			if (b0)
+			{
+				for (int Q = 0; Q < 4; ++Q) Cut[N][Q] = P0[Q];
+				++N;
+			}
+			if (b0 != b1)
+			{
+				const double S = (1.0 - P0[2]) / (P1[2] - P0[2]);
+				for (int Q = 0; Q < 4; ++Q) Cut[N][Q] = P0[Q] + (P1[Q] - P0[Q]) * S;
+				++N;
+			}
+		}
+		if (N < 3)
+		{
+			return 0.0;
+		}
+		double Poly[16][2], Mean = 0.0;
+		for (int K = 0; K < N; ++K)
+		{
+			Poly[K][0] = V.PixelsPerRadian * Cut[K][0] / Cut[K][2];
+			Poly[K][1] = V.PixelsPerRadian * Cut[K][1] / Cut[K][2];
+			Mean += Cut[K][3] / N;
+		}
+		const double Edge[4][3] = { { 1.0, 0.0, 800.0 }, { -1.0, 0.0, 800.0 }, { 0.0, 1.0, 450.0 }, { 0.0, -1.0, 450.0 } }; // (inside: x*a + y*b <= c)
+		for (int E = 0; E < 4 && N >= 3; ++E)
+		{
+			double Next[16][2];
+			int M = 0;
+			for (int K = 0; K < N; ++K)
+			{
+				const double* P0 = Poly[K];
+				const double* P1 = Poly[(K + 1) % N];
+				const double D0 = Edge[E][2] - (P0[0] * Edge[E][0] + P0[1] * Edge[E][1]), D1 = Edge[E][2] - (P1[0] * Edge[E][0] + P1[1] * Edge[E][1]);
+				if (D0 >= 0.0)
+				{
+					Next[M][0] = P0[0]; Next[M][1] = P0[1]; ++M;
+				}
+				if ((D0 >= 0.0) != (D1 >= 0.0))
+				{
+					const double S = D0 / (D0 - D1);
+					Next[M][0] = P0[0] + (P1[0] - P0[0]) * S; Next[M][1] = P0[1] + (P1[1] - P0[1]) * S; ++M;
+				}
+			}
+			N = M;
+			for (int K = 0; K < N; ++K)
+			{
+				Poly[K][0] = Next[K][0]; Poly[K][1] = Next[K][1];
+			}
+		}
+		double Twice = 0.0;
+		for (int K = 0; K < N; ++K)
+		{
+			Twice += Poly[K][0] * Poly[(K + 1) % N][1] - Poly[(K + 1) % N][0] * Poly[K][1];
+		}
+		return N >= 3 ? 0.5 * std::fabs(Twice) / (1600.0 * 900.0) * Mean : 0.0;
+	}
+
 	/** A bomber at 5,500 m flying +Y at 85 m/s for 25 s with Engines trails of Kind, in still air; the eye Behind m
 	 * behind her, Up above and Aside to starboard, looking at her line 45 m ahead of it (Behind 45 or under: at her). */
 	WideRun WidePlay(const JsonRecipe& R, const char* Kind, int Engines, double Behind, double Up, double Aside)
@@ -1668,76 +1753,7 @@ namespace
 				auto RimA = [&](int I) { return Cols[(First + 1 + static_cast<size_t>(Sides) + static_cast<size_t>(I)) * 4 + 3] / 255.0; };
 				auto Tri = [&](const Vec& A, const Vec& B, const Vec& C, double Aa, double Ab, double Ac, bool bCore)
 				{
-					// (x right, y up, z ahead of the eye, and how dense)
-					double In[3][4], Cut[8][4];
-					const Vec* W[3] = { &A, &B, &C };
-					const double Al[3] = { Aa, Ab, Ac };
-					for (int K = 0; K < 3; ++K)
-					{
-						const Vec D = *W[K] - V.Eye;
-						In[K][0] = D.Dot(V.Right); In[K][1] = D.Dot(V.Up); In[K][2] = D.Dot(V.Forward); In[K][3] = Al[K];
-					}
-					int N = 0;
-					for (int K = 0; K < 3; ++K)
-					{
-						const double* P0 = In[K];
-						const double* P1 = In[(K + 1) % 3];
-						const bool b0 = P0[2] >= 1.0, b1 = P1[2] >= 1.0;
-						if (b0)
-						{
-							for (int Q = 0; Q < 4; ++Q) Cut[N][Q] = P0[Q];
-							++N;
-						}
-						if (b0 != b1)
-						{
-							const double S = (1.0 - P0[2]) / (P1[2] - P0[2]);
-							for (int Q = 0; Q < 4; ++Q) Cut[N][Q] = P0[Q] + (P1[Q] - P0[Q]) * S;
-							++N;
-						}
-					}
-					if (N < 3)
-					{
-						return;
-					}
-					double Poly[16][2], Mean = 0.0;
-					for (int K = 0; K < N; ++K)
-					{
-						Poly[K][0] = V.PixelsPerRadian * Cut[K][0] / Cut[K][2];
-						Poly[K][1] = V.PixelsPerRadian * Cut[K][1] / Cut[K][2];
-						Mean += Cut[K][3] / N;
-					}
-					const double Edge[4][3] = { { 1.0, 0.0, 800.0 }, { -1.0, 0.0, 800.0 }, { 0.0, 1.0, 450.0 }, { 0.0, -1.0, 450.0 } }; // (inside: x*a + y*b <= c)
-					for (int E = 0; E < 4 && N >= 3; ++E)
-					{
-						double Next[16][2];
-						int M = 0;
-						for (int K = 0; K < N; ++K)
-						{
-							const double* P0 = Poly[K];
-							const double* P1 = Poly[(K + 1) % N];
-							const double D0 = Edge[E][2] - (P0[0] * Edge[E][0] + P0[1] * Edge[E][1]), D1 = Edge[E][2] - (P1[0] * Edge[E][0] + P1[1] * Edge[E][1]);
-							if (D0 >= 0.0)
-							{
-								Next[M][0] = P0[0]; Next[M][1] = P0[1]; ++M;
-							}
-							if ((D0 >= 0.0) != (D1 >= 0.0))
-							{
-								const double S = D0 / (D0 - D1);
-								Next[M][0] = P0[0] + (P1[0] - P0[0]) * S; Next[M][1] = P0[1] + (P1[1] - P0[1]) * S; ++M;
-							}
-						}
-						N = M;
-						for (int K = 0; K < N; ++K)
-						{
-							Poly[K][0] = Next[K][0]; Poly[K][1] = Next[K][1];
-						}
-					}
-					double Twice = 0.0;
-					for (int K = 0; K < N; ++K)
-					{
-						Twice += Poly[K][0] * Poly[(K + 1) % N][1] - Poly[(K + 1) % N][0] * Poly[K][1];
-					}
-					const double Share = N >= 3 ? 0.5 * std::fabs(Twice) / (1600.0 * 900.0) * Mean : 0.0;
+					const double Share = TriInk(V, A, B, C, Aa, Ab, Ac);
 					Out.Ink += Share;
 					Out.InkCore += bCore ? Share : 0.0;
 				};
@@ -2142,6 +2158,212 @@ namespace
 		}
 	}
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// I. A contrail that passes close by the eye
+
+	/** Eye, looking along Way. */
+	Battle::View Toward(const Vec& At, const Vec& Way)
+	{
+		return Eye(At, At + Way * 100.0);
+	}
+
+	/** How much of the picture the last frame's pieces cover, each triangle by how dense it is, overlaps counted again. */
+	double FrameInk(const Battle& Fx, int Laid, const Battle::View& V)
+	{
+		const std::vector<Vec>& Pts = Fx.Points();
+		const std::vector<uint8_t>& Cols = Fx.Colours();
+		const int Per = Fx.PerPuff(), Sides = Fx.Ring();
+		double Ink = 0.0;
+		for (int Each = 0; Each < Laid; ++Each)
+		{
+			const size_t First = static_cast<size_t>(Each) * static_cast<size_t>(Per);
+			const auto HeartAt = [&](int I) { return First + 1 + static_cast<size_t>(I); };
+			const auto RimAt = [&](int I) { return First + 1 + static_cast<size_t>(Sides) + static_cast<size_t>(I); };
+			const auto Tri = [&](size_t A, size_t B, size_t C) {
+				Ink += TriInk(V, Pts[A], Pts[B], Pts[C], Cols[A * 4 + 3] / 255.0, Cols[B * 4 + 3] / 255.0, Cols[C * 4 + 3] / 255.0);
+			};
+			for (int I = 0; I < Sides; ++I)
+			{
+				const int J = (I + 1) % Sides;
+				Tri(First, HeartAt(I), HeartAt(J));
+				Tri(HeartAt(I), HeartAt(J), RimAt(J));
+				Tri(HeartAt(I), RimAt(J), RimAt(I));
+			}
+		}
+		return Ink;
+	}
+
+	/** The recipe with the contrails on, and the two keys of part I as given. */
+	JsonRecipe VapourWith(const char* Base, bool bCut, double TurnDeg)
+	{
+		JsonRecipe R = VapourOn(Base);
+		R.Numbers["air_vapour.cut_near"] = bCut ? 1.0 : 0.0;
+		R.Numbers["air_vapour.turn_deg"] = TurnDeg;
+		return R;
+	}
+
+	/** A fighter's trail laid far from the eye for Seconds at 120 m/s: straight, or turning at Rate radians a second. */
+	void FarTrail(Battle& Fx, const JsonRecipe& R, double Seconds, double Rate, double Cover)
+	{
+		BeginAir(Fx, R);
+		const Battle::View V = Eye(Vec(0.0, 3000.0, 8000.0), Vec(0.0, 0.0, 8000.0));
+		for (int F = 0; F <= static_cast<int>(Seconds * 30.0); ++F)
+		{
+			const double T = F / 30.0, Turn = Rate * T;
+			const Vec Way(std::cos(Turn), std::sin(Turn), 0.0);
+			const Vec At = std::fabs(Rate) > 1e-9 ? Vec(std::sin(Turn), 1.0 - std::cos(Turn), 0.0) * (120.0 / Rate) : Vec(120.0 * T, 0.0, 0.0);
+			const Vec Place = At + Vec(0.0, 0.0, 8000.0), Engine = Place + Way * 3.0;
+			Fx.VapourMove(T, 2000, Place, Way * 120.0, 1.0, &Engine, 1, Cover, 11.3);
+			Fx.Draw(T, V);
+		}
+		Fx.VapourStop(2000);
+	}
+
+	void PartI(const char* Base)
+	{
+		std::printf("I. a contrail that passes close by the eye\n");
+		const JsonRecipe Own = VapourOn(Base);
+		Check(Own.Get("air_vapour.cut_near", 0.0) == 1.0 && Own.Get("air_vapour.turn_deg", 0.0) >= 8.0 && Own.Get("air_vapour.turn_deg", 0.0) <= 20.0, "the recipe's numbers: cut_near 1, turn_deg 8 to 20", "");
+		const JsonRecipe Off = VapourWith(Base, false, 0.0), Cut = VapourWith(Base, true, 0.0);
+		JsonRecipe Bare = Off;
+		Bare.Numbers.erase("air_vapour.cut_near");
+		Bare.Numbers.erase("air_vapour.turn_deg");
+		Bare.Numbers.erase("air_vapour.turn_within_m");
+		const double Bends[3] = { 0.0, 0.05, 0.0 }, Covers[3] = { 0.7, 0.7, 0.2 }, After[3] = { 8.0, 8.0, 22.0 };
+		const char* Names[3] = { "a straight strip", "a bent one", "an old one in a dry sky, letting go" };
+		for (int K = 0; K < 3; ++K)
+		{
+			Battle Was, Now, None;
+			FarTrail(Was, Off, 20.0, Bends[K], Covers[K]);
+			FarTrail(Now, Cut, 20.0, Bends[K], Covers[K]);
+			FarTrail(None, Bare, 20.0, Bends[K], Covers[K]);
+			// (the longest strip laid 6 to 14 s in: its middle, and the way it runs)
+			const double T = 20.0 + After[K];
+			Vec Mid, Way;
+			double Long = 0.0;
+			for (const Bit& B : Was.VapourBits)
+			{
+				const double Run = B.Back.bOn && B.Born > 6.0 && B.Born < 14.0 ? (B.From - B.Back.From).Length() : 0.0;
+				if (Run > Long)
+				{
+					Long = Run;
+					Way = (B.From - B.Back.From) * (1.0 / Run);
+					Mid = (B.From + B.Back.From) * 0.5 + (B.Back.Way - B.Along) * (Run * 0.125) + Was.Wind * (T - 0.5 * (B.Born + B.Back.Born));
+				}
+			}
+			const Vec Aside = Vec(0.0, 0.0, 1.0).Cross(Way).Unit(Vec(0.0, 1.0, 0.0));
+			const auto From = [&](double M) { return Mid - Aside * M; };
+			const Vec Look = (Way * 0.9 + Aside * 0.3).Unit(Way); // (along the trail, a little toward it)
+			double WorstWas = 0.0, WorstNow = 0.0;
+			for (double M = 5.0; M <= 25.0; M += 2.0)
+			{
+				const Battle::View V = Toward(From(M), Look);
+				const int NWas = Was.Draw(T, V);
+				WorstWas = std::max(WorstWas, FrameInk(Was, NWas, V));
+				const int NNow = Now.Draw(T, V);
+				WorstNow = std::max(WorstNow, FrameInk(Now, NNow, V));
+			}
+			const std::string Tag = std::string(Names[K]) + ", crossed 5 to 25 m off: ";
+			std::printf("       (%s%.2f of the picture before, %.2f now; the strip %.0f m long)\n", Tag.c_str(), WorstWas, WorstNow, Long);
+			Check(WorstWas > 0.2, (Tag + "without cut_near a white sheet, the fault").c_str(), "");
+			Check(WorstNow < 0.15 && WorstNow < 0.35 * WorstWas, (Tag + "with it a seventh of the picture at the most").c_str(), "");
+			// (its lengths, end on end along the strip as it was laid)
+			const Battle::View Close = Toward(From(12.0), Look);
+			Now.Draw(T, Close);
+			double Gap = 0.0, Lean = 1.0, Offside = 0.0;
+			const double Level = (Now.Where(Now.VapourCuts.empty() ? Bit() : Now.VapourCuts.front(), 0.0)).Z;
+			size_t Joins = 0;
+			for (size_t I = 0; I < Now.VapourCuts.size(); ++I)
+			{
+				const Bit& B = Now.VapourCuts[I];
+				Offside = std::max(Offside, std::fabs(B.From.Z - Level));
+				if (I + 1 < Now.VapourCuts.size() && Now.VapourCuts[I + 1].LumpSeed == B.LumpSeed)
+				{
+					const Bit::Reach& Next = Now.VapourCuts[I + 1].Back;
+					Gap = std::max({ Gap, (Next.From - B.From).Length(), std::fabs(Next.R0 - B.R0), std::fabs(Next.Alpha - B.Alpha), std::fabs(Next.Born - B.Born) });
+					Lean = std::min(Lean, Next.Way.Dot(B.Along));
+					++Joins;
+				}
+			}
+			Check(Joins >= 6 && Gap < 1e-9 && Lean > 1.0 - 1e-9 && Offside < 1e-6, (Tag + "its lengths meet end on end").c_str(), "");
+			// (metre by metre from where none of it fades: the same frame there, and no jump on the way in)
+			bool bSame = true;
+			double Jump = 0.0, Before = -1.0;
+			for (double M = 400.0; M >= 5.0; M -= M > 60.0 ? 2.0 : 1.0)
+			{
+				const Battle::View V = Toward(From(M), Aside);
+				const int NNow = Now.Draw(T, V);
+				const uint64_t HNow = Hash(Now, NNow);
+				const double Ink = FrameInk(Now, NNow, V);
+				if (Now.VapourCuts.empty())
+				{
+					const int NWas = Was.Draw(T, V);
+					bSame = bSame && HNow == Hash(Was, NWas);
+				}
+				Jump = Before >= 0.0 ? std::max(Jump, std::fabs(Ink - Before)) : 0.0;
+				Before = Ink;
+			}
+			std::printf("       (%s: the largest step coming up to it %.3f of the picture)\n", Names[K], Jump);
+			Check(bSame, (std::string(Names[K]) + ": from where none of it fades, the same frame to the byte").c_str(), "");
+			Check(Jump < 0.025, (std::string(Names[K]) + ": coming up to it from 400 m, no jump").c_str(), "");
+			const Battle::View V = Toward(From(12.0), Look);
+			const int NWas = Was.Draw(T, V), NNone = None.Draw(T, V);
+			Check(NWas == NNone && Hash(Was, NWas) == Hash(None, NNone), (std::string(Names[K]) + ": the keys at 0 lay the frame their absence does").c_str(), "");
+		}
+		{
+			// (four boxes' trails laid for 40 s, and the eye in the middle of them)
+			Battle Fx;
+			BeginAir(Fx, Own);
+			const std::vector<Flier> All = Rig(72, 24);
+			size_t Most = 0;
+			double Spent = 0.0;
+			int Frames = 0;
+			bool bRoom = true;
+			for (int F = 0; F <= 40 * 30; ++F)
+			{
+				const double T = F / 30.0;
+				for (const Flier& Each : All)
+				{
+					Move(Fx, Each, T, 0.6);
+				}
+				const Battle::View V = Toward(Vec(80.0 * T - 2200.0 + 20.0 * std::sin(T), 30.0 * std::sin(0.7 * T), 7540.0 - 60.0 * std::cos(0.3 * T)), Vec(1.0, 0.2, 0.0));
+				const auto T0 = std::chrono::steady_clock::now();
+				const int N = Fx.Draw(T, V);
+				const auto T1 = std::chrono::steady_clock::now();
+				Spent += std::chrono::duration<double, std::milli>(T1 - T0).count();
+				++Frames;
+				Most = std::max(Most, Fx.VapourCuts.size());
+				bRoom = bRoom && N <= Fx.Room();
+			}
+			std::printf("       (time: among 72 bombers' trails and 24 fighters': %zu lengths at most, %.2f ms a frame)\n", Most, Spent / Frames);
+			Check(Most > 0 && Most <= Battle::VapourCutRoom && bRoom, "the eye among 96 trails: its lengths never more than their room", "");
+		}
+		{
+			// (a fighter in a 4 g turn at 120 m/s, 0.32 radians a second, 2 km from the eye; one that flies straight)
+			const auto Corner = [&](const JsonRecipe& R, double Rate, size_t& Strips) {
+				Battle Fx;
+				FarTrail(Fx, R, 20.0, Rate, 0.7);
+				double Least = 1.0;
+				Strips = 0;
+				for (const Bit& B : Fx.VapourBits)
+				{
+					if (B.Back.bOn)
+					{
+						Least = std::min(Least, B.Along.Dot(B.Back.Way));
+						++Strips;
+					}
+				}
+				return std::acos(std::clamp(Least, -1.0, 1.0)) * 180.0 / 3.14159265358979323846;
+			};
+			size_t Was = 0, Now = 0, WasOn = 0, NowOn = 0;
+			const double Sharp = Corner(Cut, 0.32, Was), Smooth = Corner(Own, 0.32, Now);
+			Corner(Cut, 0.0, WasOn);
+			Corner(Own, 0.0, NowOn);
+			std::printf("       (a 4 g turn: strips meet at %.0f degrees before, %.0f now; %zu strips in 20 s before, %zu now)\n", Sharp, Smooth, Was, Now);
+			Check(Sharp > 40.0 && Smooth <= Own.Get("air_vapour.turn_deg", 0.0) + 1.0, "a fighter in a 4 g turn: her strips meet at turn_deg, not at a sharp corner", "");
+			Check(WasOn == NowOn, "one that flies straight lays as many as before", "");
+		}
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -2152,7 +2374,7 @@ int main(int Argc, char** Argv)
 		return 2;
 	}
 	Overlays = Argv[2];
-	std::printf("The air's dramatic moments: the effects kit's parts A to H, with the game's recipe\n");
+	std::printf("The air's dramatic moments: the effects kit's parts A to I, with the game's recipe\n");
 	if (std::getenv("AIR_TEN_BENCH"))
 	{
 		Bench(Argv[1]);
@@ -2166,6 +2388,7 @@ int main(int Argc, char** Argv)
 	PartF(Argv[1]);
 	PartG(Argv[1], Argv[3]);
 	PartH(Argv[1], Argv[3]);
+	PartI(Argv[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

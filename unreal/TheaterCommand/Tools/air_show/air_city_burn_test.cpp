@@ -10,6 +10,8 @@
 // - the look back (Battle/AirLookBack): once, after the bomb run's own shots, its real seconds, the bomber and the fires in
 //   the picture on every frame, no cloud between, no jump of the eye against her; none where nothing burns; given up at a
 //   hand on the camera, and not begun while his hand was on it a moment ago;
+// - the filmed fire (item 151, the row "flyGroundFire"): with it off the frame as before to the byte; with it on, flames and
+//   smoke from the sea battles' sheet, seen from the bombers' height, on every frame of the look back, and room to spare;
 // - with --source <Source/TheaterCommand>: the row and the scene's hooks, read from its source (it cannot be built here).
 //
 // Usage: air_city_burn_test <towns.json> <battle-fx.json> <recording.json> ...
@@ -192,6 +194,86 @@ namespace
 		Check(Odd.Fires().empty(), "nothing lit at no place or no time", "");
 	}
 
+	// ---- The filmed fire (AIR-SCENE.md item 151, the row "flyGroundFire") ----
+
+	/** What a kit's last frame showed: flames and pieces of smoke from the sheet, and pieces in all. */
+	struct Showed
+	{
+		int Flames = 0, Smoke = 0, Pieces = 0;
+		double Ink = 0.0; // (the filmed smoke's own colour, 0 to 255, the middle of it)
+		std::vector<TheaterFx::Vec> Points;
+		std::vector<uint8_t> Colours;
+	};
+
+	TheaterFx::Battle::View ViewFrom(const TheaterFx::Vec& Eye, const TheaterFx::Vec& To)
+	{
+		TheaterFx::Battle::View Look;
+		Look.Eye = Eye;
+		Look.Forward = (To - Eye).Unit();
+		Look.Right = Look.Forward.Cross(TheaterFx::Vec(0.0, 0.0, 1.0)).Unit();
+		Look.Up = Look.Right.Cross(Look.Forward).Unit();
+		Look.HalfAcross = std::tan(20.0 * Pi / 180.0);
+		Look.HalfUp = Look.HalfAcross * 9.0 / 16.0;
+		Look.PixelsPerRadian = 1600.0 / (2.0 * Look.HalfAcross);
+		return Look;
+	}
+
+	/** Lights Many oil fires of a kind, Across wide, 700 m apart, and draws them from Away off and as high for Seconds. */
+	Showed Burned(const Recipe& Fx, bool bFilm, const char* Kind, double Across, int Many, double Away, double Seconds)
+	{
+		TheaterFx::Battle Kit;
+		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+		Kit.SetWind(TheaterFx::Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
+		Kit.SetDrawBeyond(Kit.AirBeyond());
+		if (bFilm) Kit.SetFilm(true, true);
+		const TheaterFx::Battle::View Look = ViewFrom(TheaterFx::Vec(0.0, -Away, Away), TheaterFx::Vec(0.0, 0.0, 0.0));
+		for (int K = 0; K < Many; ++K) Kit.OilFire(0.0, 900 + K, TheaterFx::Vec((K % 4 - 1.5) * 700.0, (K / 4 - 1.5) * 700.0, 0.0), Across, Kind);
+		Showed Out;
+		for (double T = 0.0; T <= Seconds + 1e-6; T += 0.1) Out.Pieces = std::max(Out.Pieces, Kit.Draw(T, Look));
+		const std::vector<float>& Films = Kit.Films();
+		const size_t Told = TheaterFx::Battle::FilmTold, Per = static_cast<size_t>(Kit.PerPuff());
+		Out.Points = Kit.Points();
+		Out.Colours = Kit.Colours();
+		for (size_t I = 0; I * Told < Films.size(); ++I)
+		{
+			Out.Flames += Films[I * Told] == 1.0f ? 1 : 0;
+			if (Films[I * Told] != 2.0f) continue;
+			++Out.Smoke;
+			Out.Ink += Out.Colours[I * Per * 4 + 1];
+		}
+		Out.Ink /= std::max(1, Out.Smoke);
+		return Out;
+	}
+
+	void Filmed(const Recipe& Fx)
+	{
+		std::printf("the filmed fire\n");
+		// (a recipe as it was before the film's own keys)
+		Recipe Before = Fx;
+		for (const char* Key : { "oil_fires.city.film_ink", "oil_fires.city.film_every_s", "oil_fires.ablaze.film_ink" }) Before.Numbers.erase(Key);
+		Check(Before.Numbers.size() + 3 == Fx.Numbers.size(), "the recipe has the film's keys", "");
+		for (const char* Kind : { "city", "ablaze" })
+		{
+			const Showed Now = Burned(Fx, false, Kind, 150.0, 2, 3000.0, 60.0), Was = Burned(Before, false, Kind, 150.0, 2, 3000.0, 60.0);
+			bool bSame = Now.Points.size() == Was.Points.size() && Now.Colours == Was.Colours;
+			for (size_t I = 0; bSame && I < Now.Points.size(); ++I) bSame = Now.Points[I].X == Was.Points[I].X && Now.Points[I].Y == Was.Points[I].Y && Now.Points[I].Z == Was.Points[I].Z;
+			Check(bSame && Now.Flames + Now.Smoke == 0, std::string("without the film the keys change nothing, to the byte: ") + Kind, Said("%.0f pieces", Now.Pieces));
+		}
+		// (from 8.5 km off, past the 4 km the kit draws a fire's flames to by itself: the flames are the city's own reach)
+		const Showed Far = Burned(Fx, true, "city", 150.0, 1, 6000.0, 60.0);
+		Check(Far.Flames >= 5 && Far.Smoke >= 40, "a burning block's flames and smoke are the film's, seen from 8.5 km off", Said("%.0f flames, %.0f pieces of smoke", Far.Flames, Far.Smoke));
+		const Showed Sparse = Burned(Before, true, "city", 150.0, 1, 6000.0, 60.0);
+		Check(Far.Smoke > Sparse.Smoke * 3 / 2, "its smoke comes thick enough to stand as one column", Said("%.0f pieces for %.0f", Far.Smoke, Sparse.Smoke));
+		Check(Far.Ink > Sparse.Ink * 1.02, "a little brighter than the sea's ink, or it is one flat black from above", Said("%.1f for %.1f", Far.Ink, Sparse.Ink));
+		const Showed Black = Burned(Fx, true, "ablaze", 150.0, 1, 2000.0, 90.0), Pale = Burned(Before, true, "ablaze", 150.0, 1, 2000.0, 90.0);
+		Check(Black.Ink < Pale.Ink * 0.95 && Black.Smoke == Pale.Smoke, "a burning carrier's column stays blacker up its length", Said("%.1f for %.1f", Black.Ink, Pale.Ink));
+		// (the most fires a raid lights, all old enough that each has its whole column)
+		const Showed Most = Burned(Fx, true, "city", AirCityFire::Tune().AcrossMost, AirCityFire::Tune().Most, 5000.0, 160.0);
+		TheaterFx::Battle Kit;
+		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+		Check(Most.Pieces <= Kit.Room() * 9 / 10, "the most fires a raid can light, all at their full height, still leave the kit room", Said("%.0f pieces at the most of %.0f", Most.Pieces, Kit.Room()));
+	}
+
 	// ---- A recorded raid ----
 
 	void Play(const std::string& Path, const std::string& Towns, const Recipe& Fx)
@@ -256,6 +338,14 @@ namespace
 		Kit.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
 		Kit.SetWind(TheaterFx::Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
 		Kit.SetDrawBeyond(Kit.AirBeyond());
+		// (the same fires with the filmed fire on: the row "flyGroundFire", item 151)
+		TheaterFx::Battle Film;
+		Film.Setup(&Fx, +[](void*, double, double) { return 0.0; }, nullptr, 7u);
+		Film.SetWind(TheaterFx::Vec(AirSky::Wind.X, AirSky::Wind.Y, 0.0));
+		Film.SetDrawBeyond(Film.AirBeyond());
+		Film.SetFilm(true, true);
+		int FilmPieces = 0, FilmBombed = 0, FlamesSeen = 0, LookFrames = 0;
+		double LastHit = 0.0;
 		const auto Seen = [&Sky](const Vec& A, const Vec& B) {
 			if (Sky.DeckTop <= 0.0) return true;
 			const double Mid = 0.5 * (Sky.Base + Sky.Top);
@@ -318,6 +408,7 @@ namespace
 				if (E.Kind != AirShow::FxKind::BombHit) continue;
 				++Hits;
 				if (FirstHit < 0.0) FirstHit = Air;
+				LastHit = Air;
 				const std::string Ground = E.What == "water" ? "water" : Painter ? AirLand::BurstsOn(Painter->What(E.At.X, E.At.Y)) : "earth";
 				Built += Ground == "town" ? 1 : 0;
 				City.Struck(Air, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Ground);
@@ -327,6 +418,7 @@ namespace
 			{
 				const AirCityFire::Fire& F = City.Fires()[Lit];
 				Kit.OilFire(Air, 143000 + F.Number, TheaterFx::Vec(F.X, F.Y, 0.0), F.Across, "city");
+				Film.OilFire(Air, 143000 + F.Number, TheaterFx::Vec(F.X, F.Y, 0.0), F.Across, "city");
 			}
 			const AirDesk::BombEye::Shot& Shot = Back.Now();
 			if (Back.On())
@@ -377,15 +469,18 @@ namespace
 			bWasOn = Back.On();
 			// (the kit's room, drawn from the shot, else from over the raid's target)
 			const Vec From = Back.On() ? Shot.Eye : Vec(Rec.Board.TargetX, Rec.Board.TargetY - 5000.0, 5000.0), To = Back.On() ? Shot.Look : Vec(Rec.Board.TargetX, Rec.Board.TargetY, 0.0);
-			Look.Eye = TheaterFx::Vec(From.X, From.Y, From.Z);
-			Look.Forward = (TheaterFx::Vec(To.X, To.Y, To.Z) - Look.Eye).Unit();
-			Look.Right = Look.Forward.Cross(TheaterFx::Vec(0.0, 0.0, 1.0)).Unit();
-			Look.Up = Look.Right.Cross(Look.Forward).Unit();
-			Look.HalfAcross = std::tan(20.0 * Pi / 180.0);
-			Look.HalfUp = Look.HalfAcross * 9.0 / 16.0;
-			Look.PixelsPerRadian = 1600.0 / (2.0 * Look.HalfAcross);
+			Look = ViewFrom(TheaterFx::Vec(From.X, From.Y, From.Z), TheaterFx::Vec(To.X, To.Y, To.Z));
 			if (Lit > 0)
 			{
+				FilmPieces = std::max(FilmPieces, Film.Draw(Air, Look));
+				if (Air < LastHit + 30.0) FilmBombed = FilmPieces; // (while the bombs' own dust still hangs)
+				if (Back.On())
+				{
+					int Flames = 0;
+					for (size_t I = 0; I < Film.Films().size(); I += TheaterFx::Battle::FilmTold) Flames += Film.Films()[I] == 1.0f ? 1 : 0;
+					++LookFrames;
+					FlamesSeen += Flames >= static_cast<int>(City.Fires().size()) ? 1 : 0;
+				}
 				Pieces = std::max(Pieces, Kit.Draw(Air, Look));
 				// (how high the smoke stands: the highest point drawn)
 				double Top = 0.0;
@@ -404,6 +499,8 @@ namespace
 		std::printf("  the look back: air %.0f to %.0f s, %.1f real s; %s; %d bombers in the picture\n", Back.From, Back.Till, ShotReal, Where.c_str(), Company);
 		Check(City.Fires().size() * 25 >= static_cast<size_t>(Built) / 2, "the city burns", Said("%.0f fires for %.0f bombs on houses", static_cast<double>(City.Fires().size()), Built));
 		Check(Pieces > 0 && Pieces <= Kit.Room() * 6 / 10, "the fires leave the kit room for the rest", Said("%.0f pieces at the most of %.0f", Pieces, Kit.Room()));
+		Check(FilmPieces > 0 && FilmBombed <= Film.Room() / 2 && FilmPieces <= Film.Room() * 8 / 10, "and so do the filmed ones, the more so while the bombs' own dust hangs", Said("%.0f pieces then, %.0f at the most of %.0f", FilmBombed, FilmPieces, Film.Room()));
+		Check(LookFrames > 0 && FlamesSeen == LookFrames, "filmed flames stand in the look back on every frame, one a fire at the least", Said("%.0f of %.0f frames", FlamesSeen, LookFrames));
 		Check(SmallAt < 0.35 * HighSeen && HighSeen > 350.0 && HighEnd > HighSeen, "their smoke starts low, stands high as the raid looks back, and climbs on to the end", Said("%.0f m after 4 s, %.0f m in the look back, %.0f m at the end", SmallAt, HighSeen, HighEnd));
 		Check(Shots == 1 && Together == 0 && Dark <= 0.0, "one look back, never over the bomb run's own shots nor behind a cut's black", Said("%.0f, %.0f frames together", Shots, Together));
 		Check(!bBusy && Busy.From < 0.0, "none while his hand was on the camera a moment ago", "");
@@ -440,12 +537,16 @@ namespace
 		}
 		Check(Count(Rules, "{ TEXT(\"flyCityBurns\"), TEXT(\"The city burns after the bombs\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoCityBurns\"), false, TEXT(\"TheaterAirCityBurns\") }") == 1
 			&& Count(Ship, "{ TEXT(\"flyCityBurns\"), EKind::LandRule") == 1 && Count(City, "return FLandLive::RuleNow(TEXT(\"flyCityBurns\"));") == 1, "the row flyCityBurns on the card and in the ship list, read by the air battle", "");
+		Check(Count(Rules, "{ TEXT(\"flyGroundFire\"), TEXT(\"Filmed fire on the ground and on ships\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoGroundFire\"), false, TEXT(\"TheaterAirGroundFire\") }") == 1
+			&& Count(Ship, "{ TEXT(\"flyGroundFire\"), EKind::LandRule") == 1 && Count(Scene, "S.GroundFireOn = FLandLive::RuleNow(TEXT(\"flyGroundFire\")) ? 1 : 0;") == 1, "the row flyGroundFire on the card and in the ship list, read by the air battle", "");
+		const size_t Begun = Scene.find("if (GroundFx->Begin(Root,"), Asked = Scene.find("GroundFx->SetFilm(true);"), Raised = Scene.find("\tRaise();", Begun);
+		Check(Begun < Asked && Asked < Raised && Raised != std::string::npos && Count(Scene, "if (S.GroundFireOn == 1)") == 2 && Count(Scene, "SetFilm(") == 1 && Count(Scene, "Effects->OfferFilmFires(FBattleEffects::EFilmFires::Air);") == 1, "the ground's kit alone takes the sea's film, after it begins and before anything is lit in it", "");
 		const std::string Tick = Body(Scene, "void AAirBattle::Tick("), Aim = Body(Scene, "bool AAirBattle::BombEyeAim("), Play_ = Body(Scene, "void AAirBattle::PlayEffects()");
 		Check(Count(Body(Scene, "bool AAirBattle::BeginReplay("), "\tCityRead();") == 1 && Count(Body(Scene, "bool AAirBattle::BeginLiveCall("), "\tCityRead();") == 1, "read once as each battle opens, a recording's and a live one's", "");
 		const size_t Bombs = Tick.find("S.BombEye.Watch("), Look = Tick.find("CityLook(Real, Clocked > 0.0);"), Effects = Tick.find("\tPlayEffects();");
-		Check(Bombs < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On();") == 1, "the look back watched after the bomb run's eye and before the effects are cleared, the clock at the player's pace while it is on", "");
+		Check(Bombs < Look && Look < Effects && Effects != std::string::npos && Count(Tick, "S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On();") == 1, "the look back watched after the bomb run's eye and before the effects are cleared, the clock at the player's pace while it is on", "");
 		Check(Count(Play_, "CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck);") == 1 && Play_.find("CityFires(Now);") > Play_.find("S.Show.Effects.clear();") && Count(Play_, "CityFires(Now);") == 1, "every bomb that lands asked, and the fires lit each frame", "");
-		Check(Count(Aim, "S.LookBack.GiveUp();") == 1 && Count(Scene, "if ((S.bBombEye || S.bCityBurns) && BombEyeAim(Real))") == 1, "laid as the bomb run's eye is, and given up at a hand on the camera", "");
+		Check(Count(Aim, "S.LookBack.GiveUp();") == 1 && Count(Scene, "if ((S.bBombEye || S.bCityBurns || S.bShipFilm) && BombEyeAim(Real))") == 1, "laid as the bomb run's eye is, and given up at a hand on the camera", "");
 		Check(Count(City, "OilFire(143000 + Fire.Number,") == 1 && Count(City, "TEXT(\"city\")") == 1 && Count(City, "GroundKit()") == 1, "lit in the ground's own kit, of the kind \"city\"", std::to_string(Count(City, "GroundKit()")));
 	}
 }
@@ -473,6 +574,7 @@ int main(int Argc, char** Argv)
 	Recipe Fx;
 	Fx.Walk(Whole, "");
 	Choice();
+	Filmed(Fx);
 	for (int I = 3; I < Argc; ++I) Play(Argv[I], Towns, Fx);
 	std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
 	return Failed ? 1 : 0;

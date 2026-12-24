@@ -1052,6 +1052,7 @@ namespace TheaterFx
 			double Life = 6.0, Spacing = 8.0, R0 = 0.5, R1 = 3.5, Alpha = 0.5, DarkenS = 4.0, RampS = 1.5, Smear = 1.5, Carried = 0.05, Flame = 0.0;
 			double Longest = 0.0; // (longest_m over 0: the most sky a trail is laid over in its life; a faster aircraft's is squeezed, see TrailMove)
 			double Grow = 0.5, Lumpy = 0.0, SmearS = 0.0, Rise = 0.0;
+			double Windage = 1.0; // (windage: how much of the wind its pieces go with; 1 but for foam on the sea, a torpedo's track)
 			double ThinAfter = 0.0, ThinGrow = 1.0, ThinAlpha = 1.0, ThinHold = -1.0, ThinRagged = 0.0; int ThinKeep = 1, KeepFar = 0; // (KeepFar over 0: the far form's, game.air_far.trails_keep_one_in, its bars one in that many of its puffs; ThinKeep still sets how far one reaches back)
 			// (an old trail thinned: past ThinAfter s only one puff in ThinKeep hangs on to Life, ThinGrow times wider, ThinAlpha times denser, full until ThinHold of its life)
 			double LeastPx = 0.0, LeastKeep = 0.0; // (a far trail held at least LeastPx across, keeping LeastKeep of its opacity)
@@ -1241,6 +1242,9 @@ namespace TheaterFx
 			// their own smoke; flame_glow: a soft light this strong over the whole of it, on its own smoke and the streets
 			// round it. 0: as before)
 			double FlameBeyond = 0.0, FlameOver = 0.0, FlameGlow = 0.0;
+			// (film_ink, SetFilm: its filmed smoke this many times as bright as the recipe's colours. film_every_s: a piece of
+			// the filmed column this often in place of column_every_s, for a piece of the film has edges and carries no lumps)
+			double FilmInk = 1.0;
 			/** How much of its width an oil fire has After seconds from its start. */
 			double Took(double After) const
 			{
@@ -2264,6 +2268,8 @@ namespace TheaterFx
 			double Every0 = 1.0, Every1 = 1.5, NearM = 1200.0, MergeS = 6.0, Beyond = 15000.0, Alpha = 0.85, Core = 0.45;
 			double ShadeK = 0.8, LeastPx = 1.5, LeastKeep = 0.5, Torn = 0.25, LumpsDry = 0.6, LumpsDamp = 0.9, PaleFrom = 3.0;
 			double FarEvery0 = 2.5, FarEvery1 = 3.5, FarFrom = 1500.0; // (past far_from_m of the eye a strip every far_every_s: fewer, longer pieces where none can tell)
+			bool bCutNear = false; // (cut_near: a strip that passes close by the eye is laid in short lengths, each by its own distance: VapourCut)
+			double TurnCos = -2.0, TurnWithin = 0.0; // (turn_deg, turn_within_m: an aircraft that has turned so far since its last strip lays the next at once, that near the eye; -2: never)
 			int Most = 2000;
 			Rgb Col, Shade;
 		};
@@ -2281,7 +2287,7 @@ namespace TheaterFx
 			bool bNear = false; // (its last strips were laid near: engine strips, and the one strip coming in behind them)
 		};
 		std::vector<Vapouring> Vapours;
-		std::vector<Bit> VapourBits, VapourRoots;
+		std::vector<Bit> VapourBits, VapourRoots, VapourCuts;
 		void VapourLay(Vapouring& V, double Now);
 		void VapourPiece(Vapouring& V, int Chain, const Vec& From, const Vec& Drift, double Now, double Life, double Alpha, double ShowBy);
 		// (the air's own rooms, drawn by Draw among everything else, far to near, in places of their own past MaxPuffs:
@@ -2295,6 +2301,10 @@ namespace TheaterFx
 		void AirTenOwn(double Now, const View& Eye);
 		int LayOwn(int Slot, const Bit& B, double Now, const View& Eye);
 		double OwnBeyond = 0.0; // (the farthest an own room's piece is laid: its row's beyond_m)
+		/** A strip that passes close by the eye, laid this frame as short lengths about the point nearest it (VapourCuts), so
+		 * each fades by how near the eye it is itself; false: it is far enough off, or there is no room, laid as it is. */
+		bool VapourCut(const Bit& B, double Now, const View& Eye);
+		static constexpr size_t VapourCutRoom = 384; // (such lengths in a frame, at most)
 		static constexpr int VapourRootRoom = 256; // (the trails' young ends, laid each frame: at most this many)
 		uint64_t OwnSerials = 0; // (the own rooms' pieces' Serial, counted from 2^61, apart from the kit's own)
 		size_t VapourDropped = 0; // (pieces the vapour's room dropped full, the oldest first)
