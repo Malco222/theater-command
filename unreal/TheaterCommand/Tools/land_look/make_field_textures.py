@@ -15,8 +15,7 @@ T_LandLie.png      1024 px, about 40 m a repeat: T_LandPatch's own four numbers 
                    B  wear: where the grass is trodden or grazed to the soil (0 none)
                    A  tussocks: the rank clumps the cattle leave (0 none)
 T_LandRows.png     1024 px, 24 m across the rows (u) by 64 m along them (v): a brightness, 0.5 "as painted".
-                   R  corn standing in its drill rows (18 cm), each pass of the drill (2.7 m) its own tone, an open seam
-                      between two passes, thin places
+                   R  corn standing in its drill rows (18 cm), an open seam between two passes of the drill (2.7 m)
                    G  stubble or mown hay: the cutter's swaths (1.6 m), straw along their middles, the wheels' lines
                    B  ploughed land: the slices' lit crests and dark furrows (28 cm), clods, an open furrow every 8 m
                    A  beet, potatoes, beans, maize: plants in rows (65 cm), here and there one missing
@@ -152,9 +151,12 @@ def rows(rng):
     f, k = cut(132, wander)
     pass_f, pass_k = cut(9, wander)
     seam = np.exp(-(np.minimum(pass_f, 1 - pass_f) * ACROSS / 9 / 0.12) ** 2)
-    corn = (0.55 * np.cos(2 * np.pi * (f - 0.5)) + 0.45 * each(132)[k] + 0.5 * each(9)[pass_k]
-            - 2.1 * seam * (0.55 + 0.45 * drift(0.8, 5, 0.6).clip(-1, 1.5)) + 0.75 * ears + 0.6 * fine
-            - 1.5 * np.clip(drift(0.5, 2.0, 0.8) - 1.6, 0, 1) + 0.5 * drift(1.2, 6, 0.9))
+    # (from the air a ripe field is one even nap with its drill lines running unbroken from end to end: every line here goes
+    # the whole length, and what is broken up is as broad as it is long. Short smears along the rows read as brushed straw,
+    # the Mac's stills of 24 December; the passes' own tones are the chip's, LandRowsChip.inl's Pass, so they never repeat)
+    ears_even = drift(0.07, 0.07, 0.35)
+    corn = (0.55 * np.cos(2 * np.pi * (f - 0.5)) + 0.42 * each(132)[k] - 2.0 * seam * (0.85 + 0.15 * drift(0.8, 5, 0.6).clip(-1, 1.5))
+            + 0.62 * ears_even + 0.3 * fine + 0.3 * drift(0.9, 0.9, 0.9))
 
     # stubble and mown hay
     wander = 0.10 * drift(4, 11)

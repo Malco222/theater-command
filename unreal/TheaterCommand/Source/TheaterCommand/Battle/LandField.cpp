@@ -644,6 +644,8 @@ namespace LandField
 		int RiseNX = 0, RiseNY = 0;
 		Col RisePaint(Col C, double X, double Y) const;
 		Col GroundLaid(double X, double Y) const;
+		/** Whether corn stands at a place ("fieldrows": Lies::Standing in its parcel). */
+		bool CornStands(double X, double Y) const;
 		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
 		bool bGritty = false;
 		/** The steppe's burnt-out cottages on burnt ground laid for each, not on the kit's flat black oval (on trial, "ruinash"). */
@@ -660,6 +662,10 @@ namespace LandField
 		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
 		 * trial, "fieldrows"). */
 		bool bFieldRows = false;
+		/** In open country, a road that the rules' field works are dug across runs on through them, and one that runs across
+		 * their squares aslant bends as carts would drive it, not from square to square like a stair (on trial, "openroads").
+		 * Not in the bocage, whose lanes lie sunk between their hedges. */
+		bool bOpenRoads = false;
 		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
 		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
 		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
@@ -1553,6 +1559,7 @@ namespace LandField
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
 		bSlabs = Fd.ThickGrass();
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
+		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
 		if (bRolling) LayRises();
@@ -1768,6 +1775,46 @@ namespace LandField
 				if (Linked(I, J, Dd[0], Dd[1])) ++D;
 			return D;
 		};
+		auto OnBorder = [C, R](int P) {
+			const int I = P % C, J = P / C;
+			return I == 0 || J == 0 || I == C - 1 || J == R - 1;
+		};
+		// On trial "openroads": a road the rules' field works are dug across runs on through them. (Their cells take the
+		// road's place, and from the air the lane was cut off at the digging's edge and began again behind it.) Two loose
+		// ends that face each other over nothing but dug ground, 250 m of it at the most, are joined by the nearest cells.
+		if (bOpenRoads && (Sp || Rg))
+		{
+			auto Dug = [this, C](int I, int J) {
+				const int G = Fd.Ground[static_cast<size_t>(J) * C + I];
+				return G >= 0 && static_cast<size_t>(G) < Fd.Grounds.size() && (Fd.Grounds[static_cast<size_t>(G)] == "works" || Fd.Grounds[static_cast<size_t>(G)] == "bunker");
+			};
+			std::vector<int> Ends;
+			for (int P = 0; P < C * R; ++P)
+				if (Get(P % C, P / C) && Degree(P % C, P / C) == 1 && !OnBorder(P)) Ends.push_back(P);
+			std::vector<uint8_t> Met(Ends.size(), 0);
+			for (size_t A = 0; A < Ends.size(); ++A)
+			{
+				int Best = -1, Least = 11;
+				for (size_t B = A + 1; B < Ends.size() && !Met[A]; ++B)
+				{
+					const int DI = Ends[B] % C - Ends[A] % C, DJ = Ends[B] / C - Ends[A] / C, N = std::max(std::abs(DI), std::abs(DJ));
+					bool bOver = !Met[B] && N > 1 && N < Least;
+					for (int K = 1; K < N && bOver; ++K)
+						bOver = Dug(Ends[A] % C + static_cast<int>(std::lround(static_cast<double>(DI) * K / N)), Ends[A] / C + static_cast<int>(std::lround(static_cast<double>(DJ) * K / N)));
+					if (!bOver) continue;
+					Least = N;
+					Best = static_cast<int>(B);
+				}
+				if (Best < 0) continue;
+				Met[A] = Met[static_cast<size_t>(Best)] = 1;
+				const int DI = Ends[static_cast<size_t>(Best)] % C - Ends[A] % C, DJ = Ends[static_cast<size_t>(Best)] / C - Ends[A] / C;
+				for (int K = 1; K < Least; ++K)
+				{
+					const int I = Ends[A] % C + static_cast<int>(std::lround(static_cast<double>(DI) * K / Least)), J = Ends[A] / C + static_cast<int>(std::lround(static_cast<double>(DJ) * K / Least));
+					M[static_cast<size_t>(J) * C + I] = 1;
+				}
+			}
+		}
 		std::unordered_set<int64_t> Used;
 		const int64_t NC = static_cast<int64_t>(C) * R;
 		auto Key = [NC](int A, int B) { return static_cast<int64_t>(std::min(A, B)) * NC + std::max(A, B); };
@@ -1811,10 +1858,6 @@ namespace LandField
 						if (!Used.count(Key(P, Q))) Walk(P, Q);
 					}
 				}
-		auto OnBorder = [C, R](int P) {
-			const int I = P % C, J = P / C;
-			return I == 0 || J == 0 || I == C - 1 || J == R - 1;
-		};
 		int Index = 0;
 		for (const std::vector<int>& Path : Paths)
 		{
@@ -1824,6 +1867,35 @@ namespace LandField
 			if (Path.size() < 4 && (bLooseA || bLooseB)) continue;
 			Line L;
 			for (const int P : Path) L.push_back({ (P % C + 0.5) * Fd.Cell, (P / C + 0.5) * Fd.Cell });
+			// On trial "openroads", over the open steppe: carts cut the corners the squares make. A road that runs across the
+			// squares aslant went one square over with a jog like a stair every 100 to 200 m; it is drawn straight between the
+			// points that lie two thirds of a square or more off, outside the village, whose houses stand by the squares.
+			const bool bStraight = bOpenRoads && Sp;
+			if (bStraight)
+			{
+				auto InTown = [this](V2 At) { return Fd.bTown && std::hypot(At.X - Fd.TownX, At.Y - Fd.TownY) < Fd.TownR * 1.3; };
+				std::vector<char> Keep(L.size(), 0);
+				Keep.front() = Keep.back() = 1;
+				for (size_t K = 0; K < L.size(); ++K)
+					if (InTown(L[K])) Keep[K] = 1;
+				for (size_t From = 0, K = 1; K < L.size(); ++K)
+				{
+					if (!Keep[K]) continue;
+					SimplifyInto(L, From, K, 0.7 * Fd.Cell, Keep);
+					From = K;
+				}
+				Line Cut;
+				for (size_t K = 0; K < L.size(); ++K)
+					if (Keep[K]) Cut.push_back(L[K]);
+				L = Resample(Cut, Fd.Cell);
+				// (and it bends over a hundred metres, not at a point)
+				for (int Pass = 0; Pass < 10; ++Pass)
+				{
+					const Line Was = L;
+					for (size_t K = 1; K + 1 < L.size(); ++K)
+						if (!InTown(Was[K])) L[K] = (Was[K - 1] + Was[K] * 2.0 + Was[K + 1]) * 0.25;
+				}
+			}
 			// Out through the band: a lane that reaches the field's edge goes on beyond it.
 			for (int End = 0; End < 2; ++End)
 			{
@@ -1859,7 +1931,7 @@ namespace LandField
 				if (K > 0) S += Len(L[K] - L[K - 1]);
 				const V2 Way = Unit2(L[std::min(K + 1, L.size() - 1)] - L[K > 0 ? K - 1 : 0]);
 				const double Amp = 2.5 * std::min({ 1.0, S / 40.0, (Total - S) / 40.0 });
-				double Bend = 12.0 * Smooth(0.0, 1.0, std::min({ 1.0, S / 110.0, (Total - S) / 110.0 }));
+				double Bend = (bStraight ? 4.0 : 12.0) * Smooth(0.0, 1.0, std::min({ 1.0, S / 110.0, (Total - S) / 110.0 }));
 				if (Fd.bTown) Bend *= Smooth(Fd.TownR * 0.9, Fd.TownR * 1.5, std::hypot(L[K].X - Fd.TownX, L[K].Y - Fd.TownY));
 				W[K] = L[K] + Perp(Way) * Wanders * (Amp * Noise(S / 80.0, Index * 7.31, Seed ^ 0xE1) + Bend * Noise(S / 260.0, Index * 3.77 + 0.5, Seed ^ 0xE2));
 			}
@@ -4472,6 +4544,9 @@ namespace LandField
 		{
 			const double Body = B <= Base::Bramble ? 0.35 : B <= Base::Apple ? 0.4 : B == Base::Cart ? 1.6 : B == Base::Haycock ? 1.0 : 0.8;
 			if (WayRoom({ X, Y }, bThrough || KitLowAt(B)) < Body) return;
+			// (a road that runs on where the rules' grid leaves it out finds hedges in its way: no trunk in it, nor a shrub on
+			// its wheel tracks)
+			if (bOpenRoads && (Sp || Rg) && B <= Base::Apple && InRaster(X, Y) && LaneD[Pix(X, Y)] < (B >= Base::Oak ? LaneWall + 0.5 : 0.1)) return;
 		}
 		Placed P;
 		P.Kind = B;
@@ -4506,7 +4581,8 @@ namespace LandField
 			{
 				Placed P = Them[K];
 				const uint64_t H = Hash(Seed ^ 0x5A911, static_cast<uint64_t>(std::llround(P.X * 100.0)), static_cast<uint64_t>(std::llround(P.Y * 100.0)));
-				if (Unit(H) >= 0.2 || !InRaster(P.X, P.Y) || Rgn[Pix(P.X, P.Y)] != RgWoods || WayRoom({ P.X, P.Y }) < 0.4)
+				if (Unit(H) >= 0.2 || !InRaster(P.X, P.Y) || Rgn[Pix(P.X, P.Y)] != RgWoods || WayRoom({ P.X, P.Y }) < 0.4
+				    || (bOpenRoads && (Sp || Rg) && LaneD[Pix(P.X, P.Y)] < LaneWall + 1.0)) // (none on a road's shoulder)
 				{
 					Them[Kept++] = P;
 					continue;
@@ -5580,6 +5656,15 @@ namespace LandField
 		return GrittySnow(Col{ T.R, T.G, T.B }, X, Y);
 	}
 
+	bool Ground::Impl::CornStands(double X, double Y) const
+	{
+		if (!InRaster(X, Y)) return false;
+		const size_t P = Pix(X, Y);
+		if ((Rgn[P] != RgField && Rgn[P] != RgOpen) || Pid.size() != Rgn.size() || Pid[P] < 0) return false;
+		const int Crop = Parcels[static_cast<size_t>(Pid[P])].Crop;
+		return (Crop >= CpRegion ? (Rg ? Rg->LiesOf(Crop - CpRegion) : Lies::None) : LiesOfCrop(Crop)) == Lies::Standing;
+	}
+
 	/**
 	 * The land as weeks of war leave it (release 2, on trial: "gritty"; Brian, 23 December: "i want it to be gritty and
 	 * dark not pristine"): the grass's fresh green drained to a dead olive, more in some patches than in others; trodden
@@ -5599,11 +5684,14 @@ namespace LandField
 		// (the green drained at its own value; what is no plant's keeps its hue)
 		const Col Dead = Rgb(124, 110, 78);
 		const double Green = Smooth(0.0, 0.14, (C.G - C.R) / std::max(1.0, C.G));
-		C = Mixed(C, Scaled(Dead, Value / LumaOf(Dead)), (0.14 + 0.2 * Green) * (1.0 + 0.8 * Smooth(-0.1, 0.45, Blot)));
-		double Tread = 0.5 * Smooth(0.12, 0.42, Blot);
+		// (standing corn is walked down only here and there, on trial "fieldrows": from the air a field of it is one gold with
+		// its rows in it, and blots of mud all over it read as matting)
+		const double Stands = bFieldRows && CornStands(X, Y) ? 0.22 : 1.0;
+		C = Mixed(C, Scaled(Dead, Value / LumaOf(Dead)), (0.14 + 0.2 * Green) * (1.0 + 0.8 * Stands * Smooth(-0.1, 0.45, Blot)));
+		double Tread = 0.5 * Stands * Smooth(0.12, 0.42, Blot);
 		// (the ways feet and wheels took across it: winding strips some 5 m wide, broken here and there)
 		const double Way = std::fabs(Noise(X / 85.0, Y / 85.0, Seed ^ 0x6A19) + 0.1 * Fine);
-		Tread = std::max(Tread, 0.6 * Smooth(0.075, 0.02, Way) * Smooth(-0.55, 0.1, Blot));
+		Tread = std::max(Tread, 0.6 * std::sqrt(Stands) * Smooth(0.075, 0.02, Way) * Smooth(-0.55, 0.1, Blot));
 		if (InRaster(X, Y))
 		{
 			const double Out = Bilinear(LaneD, X, Y);
@@ -5836,7 +5924,9 @@ namespace LandField
 				const double Along = (X - Q.CX) * Ca + (Y - Q.CY) * Sa, Across = -(X - Q.CX) * Sa + (Y - Q.CY) * Ca;
 				const double Lands = std::cos(2.0 * Pi * Across / (1.6 * Q.Lands));
 				const double Streak = bFieldRows ? 0.0 : Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
-				C = OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), N1, N2, Broad, Lands, Streak, Edge));
+				const double Even = bFieldRows && IsCorn(Q.Crop) ? 0.5 : 1.0; // (a field of corn ripens as one: its rows are drawn over it)
+				C = OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), Even * N1, Even * N2, Broad, Lands, Streak, Edge));
+				if (bFieldRows && Q.Crop == CpRye) C = Varied(C, 1.03, 0.05); // (ripe straw, not its grey smears: its rows are drawn)
 				bStrip = false; // (its own strip at its edge)
 			}
 			else C = OfTone(LandSteppe::RoughColour(N1, N2));

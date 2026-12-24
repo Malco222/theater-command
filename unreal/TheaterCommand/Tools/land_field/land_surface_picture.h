@@ -161,7 +161,7 @@ namespace LandSurfacePicture
 			Patch = std::move(Lie);
 			Map = std::move(Fields);
 			PatchValue = 1.7;
-			PatchCorn = 0.6;
+			PatchCorn = 0.3;
 			PatchWarmth = 1.3;
 			TussockDark = -0.55;
 			DetailFar = 0.9;
@@ -209,7 +209,7 @@ namespace LandSurfacePicture
 			const double Green = Sat((SG - SR) * 12.0 + 0.6);
 			const double Worn = Sat(PA[2] * Wear) * Green * Up;
 			const double Grassy = Green * (1.0 - Worn);
-			const double PV = (0.5 * (PA[0] + PB[0]) - 0.5) * PatchValue * Mix(PatchCorn, 1.0, Green), PW = (0.5 * (PA[1] + PB[1]) - 0.5) * PatchWarmth;
+			const double PV = (0.5 * (PA[0] + PB[0]) - 0.5) * PatchValue * Mix(PatchCorn, 1.0, Green), PW = (0.5 * (PA[1] + PB[1]) - 0.5) * PatchWarmth * Mix(PatchCorn, 1.0, Green);
 			const double Snowy = Sat((SB - 0.7) * 8.0);
 			const double On = PatchStrength * Up * (1.0 - PatchSnow * Snowy);
 			const double Lush = Sat(PB[1] * -4.0 + 3.0);
@@ -236,7 +236,8 @@ namespace LandSurfacePicture
 				const Chip::float2 At = Fn.Turned(Way, static_cast<float>(East), static_cast<float>(North)), Step = Fn.Turned(Way, static_cast<float>(AlongE), static_cast<float>(AlongN));
 				const Tiled::Four R = Rows.At(At.x, At.y, Across / 24.0, Step.x, Step.y);
 				const Chip::float3 T = Fn.Tint(Near, Fn.Between(P[0], P[1], P[2], P[3], FX, FY), Chip::float4(static_cast<float>(R[0]), static_cast<float>(R[1]), static_cast<float>(R[2]), static_cast<float>(R[3])),
-					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up), static_cast<float>(RowsHow), static_cast<float>(HeadlandHow), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen));
+					static_cast<float>(PA[0]), static_cast<float>(PB[0]), static_cast<float>(Up), static_cast<float>(RowsHow), static_cast<float>(HeadlandHow), static_cast<float>(LaneHow), static_cast<float>(Map.LaneGreen), At.x * 24.0f, static_cast<float>(std::fabs(static_cast<double>(Step.x)) * 24.0 + Across),
+					static_cast<float>(std::max(Across, std::hypot(AlongE, AlongN))));
 				Lies[0] = T.x;
 				Lies[1] = T.y;
 				Lies[2] = T.z;

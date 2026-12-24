@@ -2803,7 +2803,9 @@ float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
 float4 LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
 	Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
-return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRead, LrLieA, LrLieB, LrUp, LrHow.x, LrHow.y, LrHow.z, LrGreen);
+return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRead, LrLieA, LrLieB, LrUp, LrHow.x, LrHow.y, LrHow.z, LrGreen,
+	Lr.Turned(LrWay, LrWhere.y, LrWhere.x).x * 24.0f, (abs(Lr.Turned(LrWay, LrStepX.y, LrStepX.x).x) + abs(Lr.Turned(LrWay, LrStepY.y, LrStepY.x).x)) * 24.0f,
+	sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY))));
 """
 
 
@@ -2917,9 +2919,12 @@ def build_land_surface(rows=False):
     # The broad lie: value and warmth from the two readings of the patch picture.
     patch = times(m, plus(m, (patch_a, "RGB"), (patch_b, "RGB"), -2000, 1150), 0.5, -1850, 1150)
     patch_value = times(m, plus(m, mask(patch, "R", -1700, 1100), -0.5, -1550, 1100), scalar(m, "PatchValue", 1.7 if rows else 0.8, -1550, 1000), -1400, 1100)
+    evenly = lerp(m, scalar(m, "PatchCorn", 0.3, -1550, 940), 1.0, green, -1400, 960) if rows else None
     if rows:  # (a cornfield stands more even than a pasture)
-        patch_value = times(m, patch_value, lerp(m, scalar(m, "PatchCorn", 0.6, -1550, 940), 1.0, green, -1400, 960), -1300, 1040)
+        patch_value = times(m, patch_value, evenly, -1300, 1040)
     patch_warm = times(m, plus(m, mask(patch, "G", -1700, 1250), -0.5, -1550, 1250), scalar(m, "PatchWarmth", 1.3 if rows else 1.0, -1550, 1350), -1400, 1250)
+    if rows:
+        patch_warm = times(m, patch_warm, evenly, -1300, 1250)
     # (snow lies even: its paint near white, its blue high, the broad lie all but gone from it, so the lie's cool
     # patches are not blue-grey blotches over a snowfield (the art director's camouflage, Manchuria in January, 23
     # November); "PatchSnow" how much of it the snow loses)
