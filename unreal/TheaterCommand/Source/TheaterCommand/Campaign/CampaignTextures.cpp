@@ -337,6 +337,22 @@ void CampaignTextures::Update(UTexture2D* Texture, const TArray<FColor>& Pixels)
 	Fill(Texture, Pixels, Texture->GetSizeX(), Texture->GetSizeY(), Texture->SRGB);
 }
 
+bool CampaignTextures::UpdateFromLevels(UTexture2D* Texture, const FLevels& Levels)
+{
+	FTexturePlatformData* Platform = Texture ? Texture->GetPlatformData() : nullptr;
+	if (!Platform || Levels.Each.Num() == 0 || Levels.Each.Num() != Levels.Sizes.Num() || Platform->Mips.Num() != Levels.Each.Num()
+		|| Levels.Width != Texture->GetSizeX() || Levels.Height != Texture->GetSizeY() || Levels.bColour != (Texture->SRGB != 0))
+	{
+		return false;
+	}
+	for (int32 Mip = 0; Mip < Levels.Each.Num(); ++Mip)
+	{
+		WriteLevel(Platform->Mips[Mip], Levels.Each[Mip]);
+	}
+	Texture->UpdateResource();
+	return true;
+}
+
 void CampaignTextures::UpdateBox(UTexture2D* Texture, const TArray<FColor>& Pixels, int32 X0, int32 Y0, int32 X1, int32 Y1)
 {
 	if (!Texture || !Texture->GetPlatformData() || !Texture->GetResource() || Pixels.Num() != Texture->GetSizeX() * Texture->GetSizeY())

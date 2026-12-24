@@ -151,6 +151,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarMonthQuick(
 		TEXT("tc.Speed.MonthQuick"), 1,
 		TEXT("1 lays a new month the short way: only the ice on the rivers, the bridges' rivers looked for near them, the works and airfields built once, the mud over the cores, and the season in a frame of its own; 0 the long way, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarSkyAside(
+		TEXT("tc.Speed.SkyAside"), 1,
+		TEXT("1 works a changed sky out on another thread (the weather's picture of the whole table and every smaller copy of it, each province's sky, the borders between the skies) and lays it on the table a few frames after; 0 does it all in the frame that asks, as before. The same sky either way."));
 	TAutoConsoleVariable<int32> CVarMonthSpread(
 		TEXT("tc.Speed.MonthSpread"), 1,
 		TEXT("1 spreads the month's turn: the season's masks sent only when the winter changes, snow's paint only in the box it moved in, and the rest of the table and the save a frame and two after; 0 does it all in the month's frame, as before. The same picture either way."));
@@ -751,6 +754,11 @@ namespace TheaterSpeed
 	bool MonthQuick()
 	{
 		return CVarMonthQuick.GetValueOnGameThread() != 0;
+	}
+
+	bool SkyAside()
+	{
+		return CVarSkyAside.GetValueOnGameThread() != 0;
 	}
 
 	bool MonthSpread()

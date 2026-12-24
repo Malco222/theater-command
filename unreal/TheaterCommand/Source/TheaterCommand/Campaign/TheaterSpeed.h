@@ -217,6 +217,14 @@ class APlayerController;
  *                         and not two or three times (ShowBuildings). The mud's wash is made over the cores (ShowMud, 42
  *                         to 110 ms). And the season has a frame of its own after the armies'. 0: as before. The same
  *                         picture either way, but for a river near a shore beyond Europe (see SetSeason).
+ *   tc.Speed.SkyAside     1 (default, 23 December 2026, from the campaign logs of the Mac's run of that day, where a
+ *                         month's end on the map of the whole world stood 70 to 163 ms in ACampaignMapActor::ShowSky,
+ *                         a job the speed log did not name): when a sky changes, the weather's picture of the whole
+ *                         table (2315 by 1274 points round the world) with every smaller copy of it, each province's
+ *                         sky and the borders between the skies are worked out on another thread and laid on the table
+ *                         a few frames after, as tc.Speed.FogAside lays the haze; the first time, the two weather
+ *                         pictures (rain and snow, 137 to 176 ms of UpdateSky) are made there too. A picture and a step
+ *                         wait for it. 0: all in the frame that asks, as before. The same sky either way.
  *   tc.Speed.SidesKept    1 (default): the sides view (the Y key's third view) is laid once on a mesh of its own and
  *                         kept while it is put away; shown again it is only recoloured, province by province, where the
  *                         sides have changed. It was laid afresh over the whole world on every press (ShowSides 211 ms
@@ -433,6 +441,7 @@ namespace TheaterSpeed
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
 	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
+	bool SkyAside(); // (tc.Speed.SkyAside) a changed sky worked out off the game thread and laid a few frames after: false in the frame that asks, as before
 	bool SidesKept();
 	float SidesFade(); // (tc.Speed.SidesFade) the seconds the sides view fades in and out over: 0 at once, as before
 	double TreesSpread(); // (tc.Speed.TreesSpread) the ms a frame the woods' month turn may take: 0 all in the month's frame, as before
