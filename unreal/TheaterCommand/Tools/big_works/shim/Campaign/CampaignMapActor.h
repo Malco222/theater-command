@@ -80,6 +80,8 @@ struct ACampaignMapActor
 	double Roll = 0.0; // how far the ground rises and falls, for a look at the footings
 	std::map<int32, double> RoofsOf;
 	int32 TownsBuilt = 0;
+	TArray<int32> MapWords;
+	int32 WordsBuilt = 0;
 
 	double TownRadius(int32 RegionId) const { return RoofsOf.at(RegionId); }
 	double TownSpread(int32) const { return 1.0; }
@@ -91,6 +93,7 @@ struct ACampaignMapActor
 	FVector SurfacePoint(double X, double Y, double Lift) const { return MapToWorld(X, Y, GroundAt(X, Y) + Lift); }
 	FVector ArmySpot(int32 RegionId, int32 Slot, int32 Count = 1) const;
 	void BuildTowns() { ++TownsBuilt; TownsBuiltForWorks = BigWorksTownStamp(); }
+	void BuildWords() { ++WordsBuilt; }
 	void SetNight(float, bool) {}
 	void BuildTrees(const TSet<FIntPoint>*) {}
 	void SeamLaidAgain(const UProceduralMeshComponent*) {}
