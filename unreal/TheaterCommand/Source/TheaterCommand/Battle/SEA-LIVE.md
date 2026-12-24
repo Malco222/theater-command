@@ -17,13 +17,19 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
 
 - It opens PAUSED over his fleet, the enemy on the horizon, with three plain lines on what to do. Space begins.
 - Left click picks a ship (her tag, her hull, her card in the tray or her mark on the plot); Shift or Control click adds
-  or drops one; a drag on the sea draws a box; a double click picks every ship of that kind. Esc lets go. Tab the next, Shift+Tab the one before.
+  or drops one; a drag on the sea draws a box; a double click picks every ship of that kind. Esc lets go (first of the
+  ship followed, then of those in hand). Tab the next, Shift+Tab the one before.
 - Right click on an enemy: ENGAGE her. On the sea: steer there. A right drag: form a line along it.
-- H hold, R break off (nothing picked: the whole fleet, asked first), 1 2 3 for x1 x2 x4, Space the pause.
-- G full speed / cruise, F "main effort" (the fleet on one enemy), K a carrier's strike.
-- W A S D, Q E, the wheel and the trackpad fly his view (the sea free eye). J locks onto the picked ship. V rides with her. O the
-  plot, large. C the film camera; C or Esc back. The battle takes orders by the tray and the plot in every view.
+- H HOLD, R BREAK OFF (those in hand), L ALL BREAK OFF (asks first), G FULL SPEED and back to cruising (a second right click where the
+  order went is full speed too), F MAIN EFFORT (the whole fleet on the enemy picked or under the pointer), K a carrier's STRIKE.
+- Space PAUSE and go; - and + the pace (x1, x2, x4). The numbers are NOT the pace: 1 to 9 are his groups, as in every battle
+  (Command with a number, Control elsewhere, ties those in hand; the number takes them; twice glides to them).
+- W A S D and the arrows, Q E, Shift+W S, the wheel, a middle drag and the trackpad fly his view (the sea free eye). J LOCK ON
+  (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
+  VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
+- One line at the top centre says THE AIM: what wins.
 - Time runs x8 until the fleets are in range and again in the chase, the picture saying so; any pace key takes it in hand.
+- The keys and words above are those of the land and air battles (the thread "Make battles easy and fun" keeps the shared list).
 - WITHDRAW and HAND IT TO THE STAFF each ask once, and say what the answer costs.
 - At the end a card: who holds the sea, what each side lost, against what the staff expected. CONTINUE (Enter).
 
