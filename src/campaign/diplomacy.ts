@@ -33,6 +33,7 @@ import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { armMonth } from './armclock';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
+import { noScript } from './noscript';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -976,7 +977,8 @@ function fire(g: Game, e0: DiploEvent): boolean {
  * True before an event's day. Its day is its date ('from'), or, for an event that carries 'roused' where America's
  * patience reads (roused.ts), the day that patience is used up, whatever the calendar says.
  */
-const early = (g: Game, e: DiploEvent): boolean => { const due = rousedDue(g, e.roused); return due === null ? g.turn < e.from : !due; };
+// (Anything goes has no script, noscript.ts: history's events have no day there, and none of them comes.)
+const early = (g: Game, e: DiploEvent): boolean => { if (noScript(g)) return true; const due = rousedDue(g, e.roused); return due === null ? g.turn < e.from : !due; };
 
 /** Runs at the start of every month: opinion drifts, neutrals move along the track, and history's events are checked. */
 /** Carries out one of history's events now, whatever the calendar says: for the tests of what an event does. */
@@ -1114,7 +1116,7 @@ const listed = (xs: string[], last = 'and'): string => (xs.length <= 1 ? xs.join
  */
 function romeWavers(g: Game): void {
   const me = g.human, I = g.nations.ITA;
-  if (g.flags.open !== 1 || !me || me === 'ITA' || !I?.alive || !g.nations[me]?.alive || !g.nations[me].atWar.length || !allied(g, me, 'ITA')) return;
+  if (noScript(g) || g.flags.open !== 1 || !me || me === 'ITA' || !I?.alive || !g.nations[me]?.alive || !g.nations[me].atWar.length || !allied(g, me, 'ITA')) return;
   const falls = DIPLOMACY.events.find((e) => e.id === 'mussolini-falls');
   const test = falls?.if?.find((c) => c.startsWith('anyHeld:'));
   if (!falls || !test || g.flags['event:italian-armistice']) return;
@@ -1239,7 +1241,7 @@ export function stakeDue(g: Game, viewer: string | null = g.human): StakeDue | n
  * News only: no rule reads it. The grounds and the dates are read from the two events themselves.
  */
 function romeWaversOwn(g: Game): void {
-  const w = stakeWarning(g);
+  const w = noScript(g) ? null : stakeWarning(g);
   if (w) warning(g, w.title, w.text, w.nat, w.region, w.about);
 }
 

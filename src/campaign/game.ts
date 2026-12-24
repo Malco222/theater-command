@@ -132,6 +132,7 @@ import {
   type BattleReport, type Corps, type Field, type Game, type Headline, type Kind, type Nation, type Region, type ReportUnit, type Voyage,
 } from './types';
 import { truceBars, truceEnds } from './parley';
+import { noScript } from './noscript';
 
 const ORDER = ['GER', 'ITA', 'SVK', 'HUN', 'SOV', 'POL', 'FRA', 'UK', 'USA', 'BEL', 'NED', 'LUX', 'DEN', 'NOR'];
 const EAST = new Set(['POL', 'SOV', 'LIT', 'LAT', 'EST', 'ROM', 'FIN']);
@@ -7584,7 +7585,9 @@ export function startPhase(g: Game, nat: string): void {
   // the army's clock passes their months, later than the first month of `span` and up to the second, in the place of
   // the calendar's month. `armHooks`: null for every other country, and with that rule's switch off.)
   const span = armHooks.span?.(g, nat) ?? null;
-  [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
+  // (Anything goes has no script, noscript.ts: no corps comes free on its date, for anyone. An army is what its country raises.)
+  const script = !noScript(g);
+  if (script) [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
     if (row[1] !== nat || (span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn)) return;
     formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
   });
@@ -7592,13 +7595,13 @@ export function startPhase(g: Game, nat: string): void {
   // B8 and the design director's ruling of 13:39Z, 25 November 2026, point 3, `formRow`. Never for a computer.)
   if (hisOffers(g, nat)) ((setup as any).formations ?? []).forEach((row: any[], k: number) => { if (offerOpen(g, nat, formId(k))) offerStands(g, nat, row, formId(k)); });
   // The fortress rows of this month, and those whose orders take them out of their works (the fortress rows' switch on).
-  fortsMonth(g, nat);
+  if (script) fortsMonth(g, nat);
   if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c)));
-  expeditions(g, nat);
+  if (script) expeditions(g, nat);
   // Corps whose long passage ends this month come ashore after the month's arrival rows (ruling 229, part 1).
   landVoyages(g, nat);
-  desertWorks(g, nat);
-  mobilise(g, nat);
+  if (script) desertWorks(g, nat);
+  if (script) mobilise(g, nat);
   monthlyCommand(g, nat);
   navalUpkeep(g, nat);
   // Carriers that joined or went down this month: their wings follow (the grand campaign).
@@ -7857,7 +7860,8 @@ export function startPhase(g: Game, nat: string): void {
  * (The historical scenarios are left as they were.)
  */
 export function sovietEvent(g: Game): void {
-  if (g.flags.sovietMove || !g.nations.SOV.alive || g.turn > 3 || atWar(g, 'SOV', 'GER')) return;
+  // (Anything goes has no script, noscript.ts: no pact has shared Poland out.)
+  if (noScript(g) || g.flags.sovietMove || !g.nations.SOV.alive || g.turn > 3 || atWar(g, 'SOV', 'GER')) return;
   const fallen = !g.nations.POL.alive;
   if (fallen) {
     if (g.flags.open !== 1 || !g.regions.some((r) => r.sov && r.owner === 'POL' && r.ctrl === 'SOV')) return;

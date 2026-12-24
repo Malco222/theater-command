@@ -19,6 +19,7 @@ import { SIGHT } from './intel';
 import { reckonSeen, staffEye, unseenAt } from './staffknows';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
+import { claimsList, matches, noScript, treatyMonths } from './noscript';
 import { keepsWatch, watchOdds } from './watch';
 import { truceBars } from './parley';
 
@@ -171,6 +172,9 @@ export function moment(g: Game, a: Ambition): string | null {
   if (n.atWar.length || n.league || allied(g, a.nat, a.on)) return null;
   // A great power does not walk into the great war over a border claim: it marches only on a country outside both alliances.
   if (majorsOf(g).includes(a.nat) && bloc(H)) return null;
+  // (Anything goes has no script, noscript.ts: a claim may be dealt on any neighbour there. Nobody marches on a country far
+  // beyond its strength, unless that country's other enemies make up the difference.)
+  if (noScript(g) && !matches(g, a.nat, a.on)) return null;
   const held = stillHeld(g, a);
   if (!held.length) return null;
   const lost = collapseScore(g, a.on) / H.resilience;
@@ -222,7 +226,7 @@ function feedMoment(g: Game, a: Ambition): string | null {
 /** The countries a claim can be pressed on this month (the border watch's reason, watch.ts watchMonth). */
 export function claimedNow(g: Game): Set<string> {
   const out = new Set<string>();
-  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) if (readable(g, a)) out.add(a.on);
+  for (const a of [...claimsList(g, HISTORY.ambitions), ...feedClaims(g)] as Ambition[]) if (readable(g, a)) out.add(a.on);
   return out;
 }
 
@@ -274,7 +278,9 @@ function treaty(g: Game, a: Ambition): boolean {
   const all = ground.length > 0 && ground.every((r) => r.ctrl === a.nat);
   if (!all) { delete g.flags[`amb:held:${a.id}`]; return false; }
   const since = g.flags[`amb:held:${a.id}`] ?? (g.flags[`amb:held:${a.id}`] = g.turn);
-  if (g.turn - since + 1 < C.treaty) return false;
+  // (Anything goes has no script, noscript.ts: a country signs its ground away after a season, and one much the stronger only
+  // when it has failed for most of a year to win it back.)
+  if (g.turn - since + 1 < (noScript(g) ? treatyMonths(g, a.nat, a.on) : C.treaty)) return false;
   // (Under true reach the claimant's kept stores in a port it already holds stay his: game.ts keptStoresHolder.)
   for (const r of ground) { keptStoresHolder(g, r, a.nat); r.owner = a.nat; r.since = g.turn; }
   if (!signPeace(g, a.nat, a.on)) return false;
@@ -289,7 +295,7 @@ export function claimsMonth(g: Game): void {
   // (A neutral's bargains, release 2: a warning for a feed claim no longer listed lapses first.)
   lapseFeedClaims(g);
   let live = false;
-  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) {
+  for (const a of [...claimsList(g, HISTORY.ambitions), ...feedClaims(g)] as Ambition[]) {
     const went = g.flags[`amb:go:${a.id}`];
     if (went) {
       // A war begun for a claim runs its course whatever the dial says now.
@@ -340,7 +346,7 @@ export interface ClaimView {
 export function claimsView(g: Game): ClaimView[] {
   if (!dialRules(g)) return [];
   const out: ClaimView[] = [];
-  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) {
+  for (const a of [...claimsList(g, HISTORY.ambitions), ...feedClaims(g)] as Ambition[]) {
     const went = g.flags[`amb:go:${a.id}`];
     const n = g.nations[a.nat], H = g.nations[a.on];
     if (!n || !H) continue;

@@ -49,6 +49,7 @@ import { footLabel, footLineStays, footShare } from './footing';
 import { widerMul } from './wider';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
 import { staffKnows } from './staffknows';
+import { noScript } from './noscript';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -552,6 +553,8 @@ function lastScheduled(nat: string): number {
 
 /** A computer-run nation starts ordering new formations once it is at war and its mobilisation has run its course. */
 export function canBuildYet(g: Game, nat: string): boolean {
+  // (Anything goes has no script, noscript.ts: no mobilisation is on its way to wait for, and an army is raised in peace too.)
+  if (noScript(g)) return true;
   return g.nations[nat].atWar.length > 0 && g.turn > lastScheduled(nat);
 }
 

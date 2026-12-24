@@ -18,6 +18,8 @@ import data from '../../data/campaign/goals.json';
 import { allied, bloc, headline, theName } from './game';
 import { bargainRules, heldOf, rowById } from './bargains';
 import type { Game, Region } from './types';
+import { noScript } from './noscript';
+import { sandGoal } from './sandgoals';
 
 export interface Goal {
   title: string;
@@ -99,6 +101,8 @@ export const beganWith = (g: Game, nat: string): Region[] => g.regions.filter((r
  * the one the set keeps apart for it) with the country's name and capital filled in and its counts made numbers.
  */
 export function goalOf(g: Game, nat: string, key: GoalKey): Goal | undefined {
+  // (Anything goes has no script, noscript.ts: nobody plays there for what the real war was about.)
+  if (noScript(g)) return sandGoal(g, nat, key);
   const own = GOALS[nat]?.[key];
   if (own || GOALS[nat] || !SHARED.nations.includes(nat)) return own;
   const row = SHARED.apart?.[nat]?.[key] ?? SHARED[key], n = g.nations[nat];
