@@ -12,6 +12,7 @@
 #include "Engine/Engine.h" // (GEngine->ForceGarbageCollection: tc.Speed.TidyAside)
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h" // (a model's triangles: the census of instanced kinds)
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "SceneView.h"
@@ -260,6 +261,14 @@ namespace
 		TEXT("tc.Speed.LeanLandSet"),
 		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional:-0.75;r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving:-0.75;r.Shadow.Virtual.SMRT.RayCountDirectional:4;r.Shadow.Virtual.SMRT.SamplesPerRayDirectional:2;r.TSR.History.UpdateQuality:1;r.TSR.RejectionAntiAliasingQuality:1"),
 		TEXT("tc.Speed.LeanLand: the settings laid, as name:value;name:value (so that -TheaterSet, which parts at commas and the first equals sign, can carry it as one word). As it stands: the sun's shadow detail half way from the battle's to the map's, the soft shadow's rays halved, the upscaler's lighter history. The speed hunter's S1b on the Mac prices and pictures this same set as 'lean'."));
+	TAutoConsoleVariable<FString> CVarProbeHide(
+		TEXT("tc.Speed.ProbeHide"),
+		TEXT(""),
+		TEXT("A measurement's tool, empty as it comes and never a look of the game's. While it is set, the kinds of part it names are left out of the picture and of the shadows: the starts of their names as the speed census prints them, without the owner, joined by plus signs (LandCrowd+LandFelled). Emptied or changed, every part is put back as it was. For -TheaterLookTime's turns, which price a kind inside one fight."));
+	TAutoConsoleVariable<FString> CVarProbeNoShade(
+		TEXT("tc.Speed.ProbeNoShade"),
+		TEXT(""),
+		TEXT("(as tc.Speed.ProbeHide) While it is set, the kinds of part it names throw no shadow and are drawn as ever: the price of a kind's shadows alone. Emptied or changed, every part throws its shadow again."));
 
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
@@ -508,8 +517,10 @@ namespace
 			int32 Sections = 0;
 			int32 Shadowed = 0;
 			int64 Triangles = 0;
+			int32 Placed = 0; // (an instanced kind's copies, in sight or not)
 			bool bStill = false;
 			bool bMesh = false;
+			bool bInstanced = false;
 		};
 		TArray<FEntry> Meshes;
 		TMap<FString, FKind> Kinds;
@@ -584,6 +595,16 @@ namespace
 			{
 				++Instanced;
 				Instances += Copies->GetInstanceCount();
+				if (Kind)
+				{
+					// (an instanced kind's load: every copy it holds and their triangles at the model's finest level. A
+					// model with one level is drawn with all of them however small it stands; a clustered kind draws only
+					// the copies in sight, each cluster at the level its distance picks.)
+					const UStaticMesh* Model = Copies->GetStaticMesh();
+					Kind->bInstanced = true;
+					Kind->Placed += Copies->GetInstanceCount();
+					Kind->Triangles += Model ? static_cast<int64>(Model->GetNumTriangles(0)) * Copies->GetInstanceCount() : 0;
+				}
 			}
 		}
 		Meshes.Sort([](const FEntry& A, const FEntry& B) { return A.Points > B.Points; });
@@ -614,6 +635,10 @@ namespace
 			if (Each.bMesh)
 			{
 				Line += FString::Printf(TEXT(" (%d sections, %lldk triangles%s)"), Each.Sections, (Each.Triangles + 500) / 1000, Each.bStill ? TEXT(", still") : TEXT(""));
+			}
+			else if (Each.bInstanced)
+			{
+				Line += FString::Printf(TEXT(" (%d copies, %lldk triangles at the finest level)"), Each.Placed, (Each.Triangles + 500) / 1000);
 			}
 			Line += Each.Shadowed > 0 ? FString::Printf(TEXT(" [%d throw shadows]"), Each.Shadowed) : FString();
 		}
@@ -2159,6 +2184,127 @@ namespace TheaterSpeed
 		return LastWindowClock > 0.0;
 	}
 
+	/**
+	 * tc.Speed.ProbeHide and tc.Speed.ProbeNoShade: a measurement's tool, nothing of the game's. A timed run's turns
+	 * (-TheaterLookTime) can leave out a whole show flag, which says what all shadows or all instanced meshes cost, not
+	 * whose they are. These two take one kind of part out (the far vehicles' pieces, the felled trees, the standing
+	 * ones), or its shadow alone, inside one fight: a kind is the start of a part's name as the census prints it. The
+	 * world is walked twice a second while either is set, since a fight makes new parts (a tree felled, torn ground
+	 * baked); a part is hidden by its hidden-in-game mark, which no land battle's own code lays or lifts on these
+	 * kinds, so the game's own showing and hiding goes on untouched beneath it. Emptied or changed, every part still
+	 * alive is put back: shown again, its shadow thrown again. (A kind whose shadow the game itself turns on and off
+	 * as the eye moves, a man's, is put back to throwing one until the game's next word on it.)
+	 */
+	static void TickProbe(UWorld* World, double Now)
+	{
+		struct FProbed
+		{
+			TWeakObjectPtr<UPrimitiveComponent> Taken;
+			bool bHid = false; // (hidden by the probe; else its shadow was taken)
+		};
+		static TArray<FProbed> ProbeTaken;
+		static FString ProbeHideLaid, ProbeShadeLaid;
+		static double ProbeNextWalk = 0.0;
+		static int32 ProbeWalks = 0, ProbeLater = 0;
+		const FString HideAsked = CVarProbeHide.GetValueOnGameThread();
+		const FString ShadeAsked = CVarProbeNoShade.GetValueOnGameThread();
+		if (HideAsked.IsEmpty() && ShadeAsked.IsEmpty() && ProbeHideLaid.IsEmpty() && ProbeShadeLaid.IsEmpty())
+		{
+			return; // (as it comes: nothing asked and nothing to put back)
+		}
+		if (HideAsked != ProbeHideLaid || ShadeAsked != ProbeShadeLaid)
+		{
+			int32 Back = 0;
+			for (const FProbed& Each : ProbeTaken)
+			{
+				if (UPrimitiveComponent* Alive = Each.Taken.Get())
+				{
+					if (Each.bHid)
+					{
+						Alive->SetHiddenInGame(false);
+					}
+					else
+					{
+						Alive->SetCastShadow(true);
+					}
+					++Back;
+				}
+			}
+			if (ProbeTaken.Num() > 0)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed probe: %d of %d parts put back as they were (%d of them taken after the first walk)"), Back, ProbeTaken.Num(), ProbeLater);
+			}
+			ProbeTaken.Reset();
+			ProbeHideLaid = HideAsked;
+			ProbeShadeLaid = ShadeAsked;
+			ProbeNextWalk = 0.0;
+			ProbeWalks = ProbeLater = 0;
+		}
+		if ((HideAsked.IsEmpty() && ShadeAsked.IsEmpty()) || !World || Now < ProbeNextWalk)
+		{
+			return;
+		}
+		ProbeNextWalk = Now + 0.5;
+		TArray<FString> HideKinds, ShadeKinds;
+		HideAsked.ParseIntoArray(HideKinds, TEXT("+"), true);
+		ShadeAsked.ParseIntoArray(ShadeKinds, TEXT("+"), true);
+		int32 Hid = 0, HidCopies = 0, Unshaded = 0, UnshadedCopies = 0;
+		for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+		{
+			UPrimitiveComponent* Part = *It;
+			if (!Part || Part->GetWorld() != World || !Part->IsRegistered())
+			{
+				continue;
+			}
+			const bool bMayHide = HideKinds.Num() > 0 && !Part->bHiddenInGame;
+			const bool bMayUnshade = ShadeKinds.Num() > 0 && Part->CastShadow != 0;
+			if (!bMayHide && !bMayUnshade)
+			{
+				continue;
+			}
+			const FString PartKind = Part->GetFName().GetPlainNameString();
+			const auto Named = [&PartKind](const TArray<FString>& Starts)
+			{
+				for (const FString& Start : Starts)
+				{
+					if (PartKind.StartsWith(Start, ESearchCase::CaseSensitive))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+			const UInstancedStaticMeshComponent* Instanced = Cast<UInstancedStaticMeshComponent>(Part);
+			const int32 CopiesHere = Instanced ? Instanced->GetInstanceCount() : 0;
+			if (bMayHide && Named(HideKinds))
+			{
+				FProbed& One = ProbeTaken.AddDefaulted_GetRef();
+				One.Taken = Part;
+				One.bHid = true;
+				Part->SetHiddenInGame(true);
+				++Hid;
+				HidCopies += CopiesHere;
+			}
+			else if (bMayUnshade && Named(ShadeKinds))
+			{
+				FProbed& One = ProbeTaken.AddDefaulted_GetRef();
+				One.Taken = Part;
+				Part->SetCastShadow(false);
+				++Unshaded;
+				UnshadedCopies += CopiesHere;
+			}
+		}
+		if (ProbeWalks++ == 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Speed probe: tc.Speed.ProbeHide \"%s\" hid %d parts (%d copies); tc.Speed.ProbeNoShade \"%s\" took the shadow of %d parts (%d copies)"),
+				*HideAsked, Hid, HidCopies, *ShadeAsked, Unshaded, UnshadedCopies);
+		}
+		else
+		{
+			ProbeLater += Hid + Unshaded;
+		}
+	}
+
 	void NoteFrame(float DeltaSeconds, UWorld* World)
 	{
 		ApplyCommandLineSets(); // (in case no table was laid first: it is done once)
@@ -2166,6 +2312,7 @@ namespace TheaterSpeed
 		SayLeanLand(FPlatformTime::Seconds()); // (tc.Speed.LeanLand: the line owed two seconds after a lay or a lift)
 		ApplyFrameCap(); // (after the command line's sets, so that -TheaterSet=tc.Speed.FrameCap=60 is in force from the first frame)
 		TickPictureSize(FPlatformTime::Seconds()); // (tc.Speed.Size: after the cap, which says how many frames are asked)
+		TickProbe(World, FPlatformTime::Seconds()); // (tc.Speed.ProbeHide, tc.Speed.ProbeNoShade: nothing unless a measurement sets one)
 		// (Speed: tc.Speed.TidyAside, the second half. The frame just ended by the machine's own clock, which the game's
 		// speed and its pauses do not stretch; and when the engine last cleared out, whoever asked.)
 		const double SeenNow = FPlatformTime::Seconds();

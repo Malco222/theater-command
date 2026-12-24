@@ -422,6 +422,15 @@ class APlayerController;
  * And two for measuring only, which change the picture and are not to be left off without the art director:
  *   tc.Speed.TownShadows  1 (default): the near towns throw shadows. 0: they do not.
  *   tc.Speed.TrainShadows 1 (default): the trains throw shadows. 0: they do not.
+ * And two more for measuring only, empty as they come and never a look of the game's (24 December 2026):
+ *   tc.Speed.ProbeHide    While it is set, the kinds of part it names are left out of the picture and of the shadows:
+ *                         the starts of their names as the census prints them, joined by plus signs
+ *                         (LandCrowd+LandFelled). What one kind costs inside one fight (-TheaterLookTime's turns),
+ *                         where a show flag only says what all shadows or all instanced meshes cost. Emptied or
+ *                         changed, every part is put back as it was.
+ *   tc.Speed.ProbeNoShade The same for a kind's shadows alone: it is drawn as ever and throws none.
+ * And the census's line of kinds on screen gives an instanced kind's copies and their triangles at the model's finest
+ * level (a far vehicle's piece has one level, and is drawn with all of them however small it stands).
  */
 CSV_DECLARE_CATEGORY_EXTERN(Theater);
 
