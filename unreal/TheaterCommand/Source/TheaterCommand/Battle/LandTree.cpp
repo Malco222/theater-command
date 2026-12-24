@@ -751,54 +751,103 @@ namespace LandTree
 			return Size(P - A - D * Within01(Dot(P - A, D) / std::max(1e-9, Dot(D, D))));
 		}
 
-		/** No bough hangs in the air by itself: one that stands clear of every other and of the wood (what of it is Least
-		 * thick or more) by over Clear is drawn in to the nearest. */
+		/** No bough hangs in the air, by itself or with a few others: boughs that touch (within Clear) make a clump, and one
+		 * that touches no wood (what of it is Least thick or more) and is less than a quarter of the crown is drawn in, whole,
+		 * to the nearest of what is held. */
 		void Gather(Mesh& M, std::vector<Hung>& Boughs, const Wood& W, double Least, double Clear)
 		{
-			for (Hung& B : Boughs)
-			{
-				double Best = 1e9;
-				Vec To;
+			// (nine places of a bough, and the least way from any of them to another or to the wood)
+			const auto Places = [](const Hung& B) {
+				std::array<Vec, 9> P;
+				size_t K = 0;
 				for (const double A : { 0.12, 0.45, 0.8 })
-					for (const double C : { -0.26, 0.0, 0.26 })
-					{
-						const Vec P = B.Foot + B.Up * (A * B.S) + B.Across * (C * B.S);
-						for (const Hung& O : Boughs)
-						{
-							if (&O == &B || Best <= Clear || Size(O.Mid() - P) - 0.55 * O.S > Best) continue;
-							const double D = O.Off(P);
-							if (D < Best)
-							{
-								Best = D;
-								To = O.Mid() - P;
-							}
-						}
-						for (size_t N = 0; N < W.K.size() && Best > Clear; ++N)
-							if (W.K[N].R >= Least)
-							{
-								const double D = OffWood(W, N, P);
-								if (D < Best)
-								{
-									Best = D;
-									To = W.K[N].P - P;
-								}
-							}
-						if (Best <= Clear) break;
-					}
-				if (Best <= Clear) continue;
-				const Vec By = Way(To) * (Best - 0.4 * Clear);
-				B.Foot = B.Foot + By;
-				for (size_t K = B.First; K < B.First + CutCorners; ++K)
+					for (const double C : { -0.26, 0.0, 0.26 }) P[K++] = B.Foot + B.Up * (A * B.S) + B.Across * (C * B.S);
+				return P;
+			};
+			const auto ToBough = [&Places](const Hung& B, const Hung& O, double& Best, Vec& To) {
+				if (Size(O.Mid() - B.Mid()) - 0.6 * (O.S + B.S) >= Best) return;
+				for (const Vec& P : Places(B))
 				{
-					M.Positions[3 * K] += static_cast<float>(By.X);
-					M.Positions[3 * K + 1] += static_cast<float>(By.Y);
-					M.Positions[3 * K + 2] += static_cast<float>(By.Z);
+					const double D = O.Off(P);
+					if (D >= Best) continue;
+					Best = D;
+					To = O.Mid() - P;
 				}
+			};
+			const auto ToWood = [&](const Hung& B, double& Best, Vec& To) {
+				for (const Vec& P : Places(B))
+					for (size_t N = 0; N < W.K.size(); ++N)
+					{
+						if (W.K[N].R < Least) continue;
+						const double D = OffWood(W, N, P);
+						if (D >= Best) continue;
+						Best = D;
+						To = W.K[N].P - P;
+					}
+			};
+			std::vector<bool> Seen(Boughs.size(), false), Held(Boughs.size(), false);
+			std::vector<std::vector<size_t>> Loose;
+			for (size_t K = 0; K < Boughs.size(); ++K)
+			{
+				if (Seen[K]) continue;
+				Seen[K] = true;
+				std::vector<size_t> Clump{ K };
+				bool bHeld = false;
+				for (size_t A = 0; A < Clump.size(); ++A)
+				{
+					const Hung& B = Boughs[Clump[A]];
+					double Off = Clear;
+					Vec To;
+					if (!bHeld) ToWood(B, Off, To);
+					bHeld = bHeld || Off < Clear;
+					for (size_t O = 0; O < Boughs.size(); ++O)
+					{
+						if (Seen[O]) continue;
+						Off = Clear;
+						ToBough(B, Boughs[O], Off, To);
+						if (Off >= Clear) ToBough(Boughs[O], B, Off, To);
+						if (Off >= Clear) continue;
+						Seen[O] = true;
+						Clump.push_back(O);
+					}
+				}
+				if (bHeld || 4 * Clump.size() >= Boughs.size())
+					for (const size_t A : Clump) Held[A] = true;
+				else Loose.push_back(Clump);
+			}
+			for (const std::vector<size_t>& Clump : Loose)
+			{
+				for (int Again = 0; Again < 3; ++Again)
+				{
+					double Best = 1e9;
+					Vec To;
+					for (const size_t A : Clump)
+					{
+						for (size_t O = 0; O < Boughs.size(); ++O)
+							if (Held[O]) ToBough(Boughs[A], Boughs[O], Best, To);
+						ToWood(Boughs[A], Best, To);
+					}
+					if (Best < Clear || Best > 1e8) break;
+					const Vec By = Way(To) * (Best - 0.4 * Clear);
+					for (const size_t A : Clump)
+					{
+						Hung& B = Boughs[A];
+						B.Foot = B.Foot + By;
+						for (size_t K = B.First; K < B.First + CutCorners; ++K)
+						{
+							M.Positions[3 * K] += static_cast<float>(By.X);
+							M.Positions[3 * K + 1] += static_cast<float>(By.Y);
+							M.Positions[3 * K + 2] += static_cast<float>(By.Z);
+						}
+					}
+				}
+				for (const size_t A : Clump) Held[A] = true;
 			}
 		}
 
 		/**
-		 * The twigs that bear a crown's boughs, each from where the wood already grown serves it best. In leaf: to each bough
+		 * The twigs that bear a crown's boughs, each from where the wood already grown serves it best. In leaf: first one from
+		 * every limb's end, then to each bough
 		 * that hangs clear of the others with no wood by it, and to two of the rest in every lump (those furthest from the
 		 * wood, to be seen through the crown's gaps), ending within its leaves and never in the open air. With the leaves down
 		 * (bBare): to the foot of every bough, those first that no other bough touches. At most Most triangles in all. (Before,
@@ -841,58 +890,95 @@ namespace LandTree
 			std::sort(Bare.begin(), Bare.end());
 			std::sort(More.begin(), More.end());
 			Bare.insert(Bare.end(), More.begin(), More.end());
+			// (what it costs a twig to reach a bough from a knot, and where on it; Best where that is no less, or it is Furthest
+			// off, or more than Air from any leaf on the way)
+			const auto Reach = [&](size_t N, const Hung& B, double Best, double Furthest, double Air, Vec& To) {
+				for (const double A : { 0.05, 0.2, 0.42 })
+				{
+					if (bBare && A > 0.1) break;
+					const Vec P = B.Foot + B.Up * (A * B.S), D = P - W.K[N].P;
+					const double Far = Size(D);
+					if (Far > Furthest) continue;
+					const Vec Ahead = Way(D, B.Up);
+					const double Cost = Far * (1.0 + 0.45 * (1.0 - Dot(Ahead, W.WayAt(static_cast<int>(N)))) + 0.4 * (1.0 - Dot(Ahead, B.Up))) + 0.3 * A * B.S;
+					if (Cost >= Best) continue;
+					// (in leaf it runs through leaves, not round the crown through the open air)
+					double Open = 0.0;
+					for (const double T : { 0.35, 0.67, 1.0 })
+					{
+						if (bBare || Open > Air) break;
+						Open = std::max(Open, OffBoughs(Boughs, Along(N, P, B.Up, T), 0.0));
+					}
+					if (Open > Air || Cost + 1.5 * Open >= Best) continue;
+					Best = Cost + 1.5 * Open;
+					To = P;
+				}
+				return Best;
+			};
 			size_t Spent = 0;
 			std::vector<bool> Ends(W.K.size(), false); // (a twig's end: a twig that goes on from it costs it its point)
-			for (const auto& [Off, K] : Bare)
-			{
-				const Hung& B = Boughs[K];
-				double Best = 1e9;
-				int At = -1;
-				Vec To = B.Foot;
-				for (size_t N = From; N < W.K.size(); ++N)
-					for (const double A : { 0.05, 0.2, 0.42 })
-					{
-						if (bBare && A > 0.1) break;
-						const Vec P = B.Foot + B.Up * (A * B.S), D = P - W.K[N].P;
-						const double Far = Size(D);
-						if (Far > (bBare ? 2.6 : 1.7)) continue;
-						const Vec To1 = Way(D, B.Up);
-						const double Cost = Far * (1.0 + 0.45 * (1.0 - Dot(To1, W.WayAt(static_cast<int>(N)))) + 0.4 * (1.0 - Dot(To1, B.Up))) + 0.3 * A * B.S;
-						if (Cost >= Best) continue;
-						// (in leaf it runs through leaves, not round the crown through the open air)
-						double Open = 0.0;
-						for (const double T : { 0.35, 0.67, 1.0 })
-						{
-							if (bBare || Open > 0.2) break;
-							Open = std::max(Open, OffBoughs(Boughs, Along(N, P, B.Up, T), 0.0));
-						}
-						if (Open > 0.2 || Cost + 1.5 * Open >= Best) continue;
-						Best = Cost + 1.5 * Open;
-						At = static_cast<int>(N);
-						To = P;
-					}
-				if (At < 0) continue;
-				const Knot Limb = W.K[static_cast<size_t>(At)];
+			const auto Bear = [&](size_t At, const Hung& B, const Vec& To) {
+				const Knot Limb = W.K[At];
 				const Vec D = To - Limb.P;
 				const double Long = Size(D), Thick = std::min(0.8 * Limb.R, 0.01 + 0.01 * Long);
 				const size_t First = W.K.size();
-				const int Steps = Long < 0.45 ? 1 : 2;
+				const int Steps = Long < 0.45 ? 1 : Long < 1.1 || bBare ? 2 : 3;
 				const bool bRuns = !bBare && Dot(Way(D, B.Up), B.Up) > 0.3; // (on along the bough's own rib)
-				const size_t Costs = 6 * static_cast<size_t>(Steps + (bRuns ? 1 : 0)) - (Ends[static_cast<size_t>(At)] ? 0 : 3);
-				if (Spent + Costs > Most) continue;
+				const size_t Costs = 6 * static_cast<size_t>(Steps + (bRuns ? 1 : 0)) - (Ends[At] ? 0 : 3);
+				if (Spent + Costs > Most) return false;
 				Spent += Costs;
-				Ends[static_cast<size_t>(At)] = false;
-				int Last = At;
+				Ends[At] = false;
+				int Last = static_cast<int>(At);
 				for (int S = 1; S <= Steps; ++S)
 				{
-					Vec Q = Along(static_cast<size_t>(At), To, B.Up, static_cast<double>(S) / Steps);
-					if (S < Steps) Q = Q + Anyhow(R) * (0.04 * Long);
+					Vec Q = Along(At, To, B.Up, static_cast<double>(S) / Steps);
+					if (S < Steps) Q = Q + Anyhow(R) * ((bBare ? 0.04 : 0.07) * Long);
 					Last = W.Add(Q, Last);
 				}
 				if (bRuns) W.Add(To + B.Up * (0.2 * B.S), Last);
 				for (size_t N = First; N < W.K.size(); ++N) W.K[N].R = Thick * (1.0 - 0.5 * static_cast<double>(N - First) / static_cast<double>(W.K.size() - First));
 				Ends.resize(W.K.size(), false);
 				Ends.back() = true;
+				return true;
+			};
+			std::vector<bool> Borne(Boughs.size(), false);
+			// (in leaf, a limb's end goes on into a bough first: through a gap in the leaves it stood there as a bare hook)
+			if (!bBare)
+			{
+				const size_t Limbs = W.K.size();
+				std::vector<bool> Goes(Limbs, false);
+				for (const Knot& N : W.K)
+					if (N.From >= 0) Goes[static_cast<size_t>(N.From)] = true;
+				for (size_t N = From; N < Limbs; ++N)
+				{
+					if (Goes[N]) continue;
+					double Best = 1e9;
+					size_t To = 0;
+					Vec At;
+					for (size_t K = 0; K < Boughs.size(); ++K)
+					{
+						const double Cost = Borne[K] ? Best : Reach(N, Boughs[K], Best, 2.4, 0.8, At);
+						if (Cost >= Best) continue;
+						Best = Cost;
+						To = K;
+					}
+					if (Best < 1e9) Borne[To] = Bear(N, Boughs[To], At);
+				}
+			}
+			for (const auto& [Off, K] : Bare)
+			{
+				if (Borne[K]) continue;
+				double Best = 1e9;
+				size_t At = 0;
+				Vec To;
+				for (size_t N = From; N < W.K.size(); ++N)
+				{
+					const double Cost = Reach(N, Boughs[K], Best, bBare ? 2.6 : 1.7, 0.4, To);
+					if (Cost >= Best) continue;
+					Best = Cost;
+					At = N;
+				}
+				if (Best < 1e9) Bear(At, Boughs[K], To);
 			}
 		}
 
@@ -1053,7 +1139,14 @@ namespace LandTree
 				}
 			}
 			const double Len = Size(To - W.K[static_cast<size_t>(From)].P);
+			const size_t Was = W.K.size();
 			TipOf[I] = W.Reach(From, To, Len > 4.5 ? 4 : Len > 2.2 ? 3 : 2, 0.1 * (1.0 - T.Rise), 0.05 + 0.13 * T.Gnarl, R);
+			// (a lump that wood runs through already needs no limb of its own: so short, it was a crooked hook on the trunk)
+			if (Out.bRinds && Len < 1.1 * L.R)
+			{
+				W.K.resize(Was);
+				TipOf[I] = From;
+			}
 		}
 		// (and in each lump a few branches out toward its skin, the wood seen through its gaps. The film's trees only
 		// take the limbs' thickness from them, and get twigs to their boughs once those are hung: Twiggy)
@@ -1206,7 +1299,7 @@ namespace LandTree
 				while (Whole.K[Run.back()].From >= 0 && Forks[static_cast<size_t>(Whole.K[Run.back()].From)] == 1) Run.push_back(static_cast<size_t>(Whole.K[Run.back()].From));
 				for (size_t K = 0; K < Run.size(); ++K) Whole.K[Run[K]].R *= 0.4 + 0.6 * static_cast<double>(K) / static_cast<double>(Run.size());
 			}
-			Gather(Out.Cards, Boughs, Whole, 0.0, 0.3);
+			Gather(Out.Cards, Boughs, Whole, 0.0, 0.1);
 			const Rind Wears = Worn(Out, Out.Near, T.Skin);
 			Timber(Out.Near, Whole, Bark, T.High, T.Gnarl, 0.0, 10, 1, Seed, 1.0, Wears);
 			// (and as many twigs as the tree has triangles left for: NearMost)
@@ -1254,7 +1347,7 @@ namespace LandTree
 			Dress(Out.FarCards, Cr, Inner, 1, L.R * 1.7, 0.0, 0.2, 0.8, Out.bRinds ? 0.87 : 0.82, Far, FarTwo, T.High - 0.25, Hang, RF, FarLog);
 			Dress(Out.FarCards, Cr, L, L.R > 0.95 * T.LumpR ? 6 : 5, L.R * 1.12, 0.3, 0.75, T.Flat < 0.6 ? 0.35 : 0.65, 1.0, Near, NearTwo, T.High, Hang, RF, FarLog);
 		}
-		if (Out.bRinds) Gather(Out.FarCards, FarBoughs, WF, T.Trunk > 0.6 ? 0.16 : 0.1, 0.4);
+		if (Out.bRinds) Gather(Out.FarCards, FarBoughs, WF, T.Trunk > 0.6 ? 0.16 : 0.1, 0.2);
 
 		// The crown, furthest off: a score of big boughs over the whole crown as one lump after another taken together,
 		// and the trunk as three sides.
