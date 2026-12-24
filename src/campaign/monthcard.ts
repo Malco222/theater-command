@@ -536,6 +536,8 @@ interface Ranked {
   moved?: number;
   /** His attack thrown back, or a siege lifted, and the enemy it was against: never the lead where that front went four provinces the other way. */
   failed?: string; lifted?: string;
+  /** Declarations of war far from him, folded into one row: it keeps its class's brass and stands after his own battles. */
+  far?: boolean;
 }
 
 /**
@@ -1461,6 +1463,59 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A war he is drawn into by the League is war on him, though the news of it is told as his own.)
   const nearness = (b: (typeof banded)[number]): number => (b.onHim || OWN_WAR.test(b.band.head) || (!mine(b.h.nat) && nameAt(me, b.band.head) >= 0) ? 0 : mine(b.h.nat) ? 1 : 2);
   banded.sort((a, b) => a.rank - b.rank || nearness(a) - nearness(b));
+  // Far declarations fold (the campaign playtest of 24 December 2026, find 2d: on the Soviet card of March 1942 eight
+  // rows "Panama declares war on Germany", "Costa Rica declares war on Germany"... stood before his own battles). A
+  // declaration of war by a country that is no great power, not on him or on his side and not by an enemy of his, whose
+  // war touches no province and no sea of his, takes no band and no row above his battles: those on one enemy are one
+  // row, which keeps the brass of its class and stands after his own fighting. A great power that enters the war keeps
+  // its band, as ruling 64 has it; so does every war that touches him. A war touches a province of his where the
+  // country that declares it holds ground next to his; it touches a sea of his where that country and the one it
+  // declares on both have a coast on a sea his own coast is on (Britain holds a coast on the Caribbean, as Panama
+  // does, but Germany has none there: Panama's war on Germany is far from Britain too).
+  let nearHim: { border: Set<string>; seas: Set<number>; coast: Map<string, Set<number>> } | null = null;
+  const touchesHim = (nat: string, on: string[]): boolean => {
+    if (!nearHim) {
+      const border = new Set<string>(), seas = new Set<number>(), coast = new Map<string, Set<number>>();
+      for (const r of g.regions) {
+        if (r.ctrl === me) { for (const z of r.seas) seas.add(z); for (const n of r.nb) if (g.regions[n]) border.add(g.regions[n].ctrl); }
+        const at = coast.get(r.ctrl) ?? new Set<number>();
+        for (const z of r.seas) at.add(z);
+        coast.set(r.ctrl, at);
+      }
+      nearHim = { border, seas, coast };
+    }
+    const near = nearHim, own = near.coast.get(nat);
+    if (near.border.has(nat)) return true;
+    return !!own && on.some((t) => { const theirs = near.coast.get(t); return !!theirs && [...own].some((z) => near.seas.has(z) && theirs.has(z)); });
+  };
+  const farOnes = banded.filter((b) => b.band.word === 'WAR' && b.rank === 2 && !b.onHim && !!b.h.nat && !!g.nations[b.h.nat] && !mine(b.h.nat) && !foe(b.h.nat) && !majors.has(b.h.nat)
+    && nameAt(me, b.band.text) < 0 && DECLARES.test(b.band.head) && !namedIn(DECLARES.exec(b.band.head)![2]).some((x) => mine(x) || side(x)) && !touchesHim(b.h.nat, namedIn(DECLARES.exec(b.band.head)![2])));
+  if (farOnes.length) {
+    for (const b of farOnes) banded.splice(banded.indexOf(b), 1);
+    const onWhom = new Map<string, typeof farOnes>();
+    for (const b of farOnes) { const on = DECLARES.exec(b.band.head)![2], at = onWhom.get(on); if (at) at.push(b); else onWhom.set(on, [b]); }
+    onWhom.forEach((bs, on) => {
+      const top = bs[0].band, target = namedIn(on)[0];
+      const row = blank();
+      row.cls = 2; row.tag = 'WAR'; row.kind = 'WAR';
+      row.week = top.week;
+      if (top.month) row.month = top.month;
+      row.tone = bs.every((b) => b.good) ? 'good' : 'bad';
+      row.ours = top.nats[0] ?? null;
+      if (top.region !== undefined) row.region = top.region;
+      if (bs.length === 1) { row.place = g.nations[top.nats[0] ?? '']?.name ?? 'War'; row.theirs = top.nats[1] ?? null; row.head = top.head; row.line = `${top.head}.`; }
+      else {
+        // ("Eight more countries" where a band or a row of the card already tells a declaration on the same enemy.)
+        const again = !!target && banded.some((x) => { const at = x.h.kind === 'war' ? x.band.head.search(/\bwar (?:on|with)\b/) : -1; return at >= 0 && nameAt(target, x.band.head.slice(at)) >= 0; });
+        const names = bs.map((b, i) => { const who = DECLARES.exec(b.band.head)![1]; return i ? midName(who) : who; });
+        row.place = `${bs.length} countries`;
+        row.theirs = target ?? null;
+        row.head = `${count(bs.length)} ${again ? 'more ' : ''}countries declare war on ${on}`;
+        row.line = `${row.head}: ${names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : listOf(names)}.`;
+      }
+      ranked.push({ row, sub: 0, weight: 0, far: true });
+    });
+  }
   card.bands = banded.slice(0, 2).map((b) => b.band);
   // An item that finds no band keeps its class's colour (red for a warning, brass for the rest) and sits above the first
   // battle row.
@@ -1492,7 +1547,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // A fleet meeting a fleet is never ranked below a single ship lost alone.
   const alone = Math.max(0, ...ranked.filter((x) => x.alone).map(rank));
   const order = (x: Ranked): number => (x.fleet ? Math.max(rank(x), alone + 1) : rank(x));
-  ranked.sort((a, b) => a.row.cls - b.row.cls || a.sub - b.sub || order(b) - order(a) || Number(lost(b)) - Number(lost(a)));
+  // (A row of far declarations keeps class 2's brass and stands after his own fighting, before the goals and honours.)
+  const klass = (x: Ranked): number => (x.far ? 4.5 : x.row.cls);
+  ranked.sort((a, b) => klass(a) - klass(b) || a.sub - b.sub || order(b) - order(a) || Number(lost(b)) - Number(lost(a)));
   const all = ranked.map((x) => x.row);
   const fighting = all.filter((r) => r.cls === 3 || r.cls === 4);
   // The lead story is the heaviest of ground, sea and air together; a light ground item never takes the picture

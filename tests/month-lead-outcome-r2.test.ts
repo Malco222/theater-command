@@ -286,6 +286,54 @@ describe('one row a town, with its end state (find 2e)', () => {
   });
 });
 
+describe('far declarations fold (find 2d)', () => {
+  const FAR = ['PAN', 'COS', 'NIC', 'HON', 'ELS', 'HAI', 'DOM', 'CUB'];
+  /** The British card of a month in which eight countries of Central America declare war on Germany. */
+  function declared(g: Game, who: string[]): MonthCard {
+    const [a] = g.regions.filter((r) => r.ctrl === ME && !r.port && !isCity(g, r));
+    const mark = monthMark(g, 'UK');
+    land(g, a, { attNat: 'UK', defNat: ME, attLost: 3000, defLost: 2000 });
+    // (They stand with the Allies as they come in, as the event that brings the republics in after America has it.)
+    for (const n of who) { g.nations[n].align = 'allies'; declareWar(g, n, ME); }
+    news(g, { kind: 'honour', text: 'The Military Cross for I Corps.', nat: 'UK' });
+    return monthCard(g, mark, 'UK', { whole: true });
+  }
+
+  it('eight far countries are one row after his own battles, and take no band', () => {
+    const g = game();
+    const card = declared(g, FAR);
+    expect(card.bands.filter((b) => b.word === 'WAR')).toHaveLength(0);
+    const rows = order(card), war = rows.filter((r) => r.tag === 'WAR');
+    expect(war).toHaveLength(1);
+    expect(war[0]).toMatchObject({ place: '8 countries', head: 'Eight countries declare war on Germany', line: 'Eight countries declare war on Germany: Panama, Costa Rica, Nicaragua and 5 more.' });
+    const fight = rows.findIndex((r) => r.cls === 3 && r.tag === 'WON'), honour = rows.findIndex((r) => r.cls === 5);
+    expect(fight).toBeGreaterThanOrEqual(0);
+    expect(rows.indexOf(war[0])).toBeGreaterThan(fight);
+    expect(rows.indexOf(war[0])).toBeLessThan(honour);
+  });
+
+  it('a great power that enters the war keeps its red band, and the far ones are "more"', () => {
+    const g = game();
+    const card = declared(g, ['USA', ...FAR]);
+    expect(card.bands.map((b) => b.head)).toContain('The United States declares war on Germany');
+    const war = order(card).filter((r) => r.tag === 'WAR');
+    expect(war.map((r) => r.head)).toEqual(['Eight more countries declare war on Germany']);
+  });
+
+  it('one far country has its own row, after his battles; a war that touches him keeps its band', () => {
+    const g = game();
+    const card = declared(g, ['PAN']);
+    expect(card.bands.filter((b) => b.word === 'WAR')).toHaveLength(0);
+    const rows = order(card), war = rows.filter((r) => r.tag === 'WAR');
+    expect(war.map((r) => r.line)).toEqual(['Panama declares war on Germany.']);
+    expect(rows.indexOf(war[0])).toBeGreaterThan(rows.findIndex((r) => r.cls === 3));
+    // Germany's own card: a war declared on him is his own war, and keeps its band (ruling 64).
+    const h = game(), mark = monthMark(h, ME);
+    declareWar(h, 'PAN', ME);
+    expect(monthCard(h, mark, ME).bands.filter((b) => b.word === 'WAR')).toHaveLength(1);
+  });
+});
+
 // ---- Through the doorway the 3D game plays by ---------------------------------------------------------------
 interface Card { lead: { stamp: string; headline: string; region: number; figures: { value: string; label: string }[] } | null; rows: { tag: string; region: number; text: string; place: string; figures: { value: string; label: string }[] }[] }
 interface Bridge {
