@@ -634,6 +634,8 @@ namespace LandField
 		bool bTone = false;
 		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
 		bool bGritty = false;
+		/** The steppe's burnt-out cottages on burnt ground laid for each, not on the kit's flat black oval (on trial, "ruinash"). */
+		bool bRuinAsh = false;
 		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
 		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
 		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
@@ -910,6 +912,7 @@ namespace LandField
 		Col FarColour(double X, double Y) const;
 		Col FarBare(double X, double Y) const;
 		void MakeTiles();
+		void LayAshes(V2 C, double Yaw, bool bFar);
 		void MakeRing();
 		void MakeBases();
 		void GritBase(Base B, BaseMesh& M) const;
@@ -1417,6 +1420,7 @@ namespace LandField
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
+		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
@@ -7187,6 +7191,133 @@ namespace LandField
 	}
 
 	/**
+	 * What a burnt-out cottage left on the ground round its stove (on trial, "ruinash"; seen from the air on Brian's Mac,
+	 * 24 December: the kit's ruin stands on a flat, all but black oval, its edge as if cut out, and reads as a hole in the
+	 * ground). Laid on the ground as it is drawn, its own colour at every edge: inside the walls ash and char in drifts;
+	 * along them the clay they were daubed with, baked and fallen; round them the grass burnt to a ragged edge, farther out
+	 * on the side the wind blew to, brown at its rim, with patches the fire jumped. The far level the same, coarser. (The
+	 * tiles' own points come first in their meshes: GridMesh.)
+	 */
+	void Ground::Impl::LayAshes(V2 C, double Yaw, bool bFar)
+	{
+		const int TX = TilesX(), TY = TilesY();
+		auto TileAt = [&](double X, double Y) {
+			const int I = std::clamp(static_cast<int>(std::floor((X + Band) / TileSize)), 0, TX - 1), J = std::clamp(static_cast<int>(std::floor((Y + Band) / TileSize)), 0, TY - 1);
+			return static_cast<size_t>(J) * TX + I;
+		};
+		// The ground as drawn at a place: its triangle's height, light and colour.
+		auto Drawn = [&](double X, double Y, double& Z, V3& N, Col& Own) {
+			const Tile& T = TileList[TileAt(X, Y)];
+			const Mesh& M = bFar ? T.Far : T.Near;
+			const int Q = bFar ? FarQuads : static_cast<int>(std::lround(TileSize / T.Spacing));
+			const double Step = TileSize / Q, Gx = std::clamp((X - T.X0) / Step, 0.0, static_cast<double>(Q)), Gy = std::clamp((Y - T.Y0) / Step, 0.0, static_cast<double>(Q));
+			const int I = std::min(static_cast<int>(Gx), Q - 1), J = std::min(static_cast<int>(Gy), Q - 1);
+			const double U = Gx - I, V = Gy - J;
+			const size_t A = static_cast<size_t>(J) * (Q + 1) + I, At[4] = { A, A + 1, A + Q + 2, A + Q + 1 };
+			auto High = [&M](size_t K) { return static_cast<double>(M.Positions[3 * K + 2]); };
+			double By[4] = { 0.0, 0.0, 0.0, 0.0 };
+			if (std::fabs(High(At[0]) - High(At[2])) <= std::fabs(High(At[1]) - High(At[3])))
+			{
+				By[0] = 1.0 - std::max(U, V);
+				By[2] = std::min(U, V);
+				By[U >= V ? 1 : 3] = std::fabs(U - V);
+			}
+			else
+			{
+				By[1] = U + V <= 1.0 ? U : 1.0 - V;
+				By[3] = U + V <= 1.0 ? V : 1.0 - U;
+				By[U + V <= 1.0 ? 0 : 2] = std::fabs(1.0 - U - V);
+			}
+			Z = 0.0;
+			N = V3{ 0.0, 0.0, 0.0 };
+			Own = Col{ 0.0, 0.0, 0.0 };
+			for (int K = 0; K < 4; ++K)
+			{
+				const size_t P = At[K];
+				Z += By[K] * High(P);
+				N = N + V3{ M.Normals[3 * P], M.Normals[3 * P + 1], M.Normals[3 * P + 2] } * By[K];
+				Own.R += By[K] * M.Colours[P].R;
+				Own.G += By[K] * M.Colours[P].G;
+				Own.B += By[K] * M.Colours[P].B;
+			}
+			N = Unit3(N);
+		};
+		// (the walls' line, metres from the middle; how far the burnt grass can reach past it; the points' spacing)
+		constexpr double WallL = 3.7, WallD = 2.75, Most = 5.6;
+		const double Apart = bFar ? 2.0 : 0.55, Lift = bFar ? 0.12 : 0.03;
+		const double Blew = 2.0 * Pi * Unit(Hash(Seed, 0xA5E5)), Wx = std::cos(Blew), Wy = std::sin(Blew);
+		const double Ca = std::cos(Yaw), Sa = std::sin(Yaw);
+		const int NA = static_cast<int>(std::ceil((WallL + Most) / Apart)), NB = static_cast<int>(std::ceil((WallD + Most) / Apart)), W = 2 * NA + 1;
+		std::vector<V3> Pts(static_cast<size_t>(W) * (2 * NB + 1)), Ups(Pts.size());
+		std::vector<Col> Cols(Pts.size());
+		std::vector<uint8_t> Marked(Pts.size(), 0);
+		for (int J = -NB; J <= NB; ++J)
+			for (int I = -NA; I <= NA; ++I)
+			{
+				const size_t K = static_cast<size_t>(J + NB) * W + (I + NA);
+				// (each point off its lattice a little, by where it lies, so no row of them shows)
+				const uint64_t Jog = Hash(Seed ^ 0xA5E6, static_cast<uint64_t>(std::llround((C.X + C.Y * 3.0) * 8.0)), K);
+				const double A = (I + 0.5 * (Unit(Jog) - 0.5)) * Apart, B = (J + 0.5 * (Unit(Mix(Jog)) - 0.5)) * Apart;
+				const double X = C.X + A * Ca - B * Sa, Y = C.Y + A * Sa + B * Ca;
+				double Z = 0.0;
+				Col Own;
+				Drawn(X, Y, Z, Ups[K], Own);
+				Pts[K] = V3{ X, Y, Z + Lift };
+				const double Broad = Noise(X / 2.6, Y / 2.6, Seed ^ 0xA5E1), Mid = Noise(X / 1.3, Y / 1.3, Seed ^ 0xA5E2), Fine = Noise(X / 0.7, Y / 0.7, Seed ^ 0xA5E3);
+				const double Oa = std::fabs(A) - WallL, Ob = std::fabs(B) - WallD;
+				const double Out = Oa > 0.0 && Ob > 0.0 ? std::hypot(Oa, Ob) : std::max(Oa, Ob); // (metres past the walls; under 0 inside)
+				const double From = std::max(0.1, std::hypot(X - C.X, Y - C.Y)), Down = ((X - C.X) * Wx + (Y - C.Y) * Wy) / From;
+				// How far the grass burnt here, and how much of it (none on a lane's floor, nor at the last points).
+				const double Reach = std::min(Most - 1.2, 1.5 + 1.9 * Broad + 0.9 * Mid + 1.5 * std::max(0.0, Down));
+				double Rim = Smooth(0.45, -0.25, Out - Reach + 0.5 * Fine);
+				double Burnt = Smooth(0.1, -1.1, Out - Reach + 0.7 * Fine) * (1.0 - 0.75 * Smooth(0.18, 0.42, Mid - 0.5 * Broad) * Smooth(0.5, 1.4, Out));
+				if (InRaster(X, Y))
+				{
+					const double Off = Smooth(0.2, 1.6, Bilinear(LaneD, X, Y));
+					Rim *= Off;
+					Burnt *= Off;
+				}
+				const double Inside = Smooth(0.3, -0.3, Out + 0.45 * Mid), Clay = std::exp(-Sq((Out - 0.15 - 0.4 * Mid) / 0.55)) * Smooth(-0.3, 0.25, Broad + 0.6 * Fine);
+				// (dark ground's burns darker, so none glows against it; under snow it shows through in patches)
+				const double Light = LumaOf(Own), White = Smooth(130.0, 190.0, Light), By = Lerp(0.7, 1.0, Smooth(50.0, 95.0, Light)), Through = 1.0 - 0.7 * White * Smooth(-0.35, 0.2, Broad + 0.4 * Fine);
+				Col Is = Mixed(Own, Scaled(Rgb(112, 95, 64), By), 0.6 * Rim * Through);
+				Is = Mixed(Is, Scaled(Mixed(Rgb(68, 59, 47), Rgb(50, 45, 39), 0.5 + Mid), By), 0.92 * Burnt * Through);
+				Is = Mixed(Is, Scaled(Mixed(Mixed(Rgb(70, 65, 59), Rgb(126, 121, 113), Smooth(-0.25, 0.35, Mid + 0.4 * Fine)), Rgb(50, 46, 42), 0.8 * Smooth(0.12, 0.36, Broad - 0.4 * Mid)), By), 0.94 * Inside * Through);
+				Is = Mixed(Is, Scaled(Mixed(Rgb(136, 112, 88), Rgb(108, 88, 70), 0.5 + Fine), By), 0.7 * Clay * Through);
+				Cols[K] = Is;
+				Marked[K] = std::max({ Rim, Burnt, Inside, Clay }) > 0.01 ? 1 : 0;
+				if (!Marked[K]) Cols[K] = Own;
+			}
+		Mesh& Into = bFar ? TileList[TileAt(C.X, C.Y)].Far : TileList[TileAt(C.X, C.Y)].Near;
+		Builder Bd(Into);
+		std::vector<uint32_t> Id(Pts.size(), 0xFFFFFFFFu);
+		auto At = [&](size_t K) {
+			if (Id[K] == 0xFFFFFFFFu) Id[K] = Bd.Vert(Pts[K], Ups[K], Cols[K]);
+			return Id[K];
+		};
+		auto Lay = [&](size_t A, size_t B, size_t D) {
+			if (!Marked[A] && !Marked[B] && !Marked[D]) return; // (the ground's own there: nothing to lay)
+			const uint32_t Ia = At(A), Ib = At(B), Id_ = At(D);
+			Bd.Tri(Ia, Ib, Id_);
+		};
+		for (int J = 0; J < 2 * NB; ++J)
+			for (int I = 0; I < 2 * NA; ++I)
+			{
+				const size_t A = static_cast<size_t>(J) * W + I;
+				if ((I + J) & 1)
+				{
+					Lay(A, A + 1, A + W);
+					Lay(A + 1, A + W + 1, A + W);
+				}
+				else
+				{
+					Lay(A, A + 1, A + W + 1);
+					Lay(A, A + W + 1, A + W);
+				}
+			}
+	}
+
+	/**
 	 * The field's tiles (and the band's): the ground at two levels; the lanes' floors, walls and ruts and the banks swept
 	 * in the near level, the banks as ridges in the far; the walls, houses, barns and the church in Built.
 	 */
@@ -7248,6 +7379,13 @@ namespace LandField
 					return Sum;
 				});
 			}
+		if (bRuinAsh)
+			for (const KitSpot& K : Kits)
+				if (K.B == Base::Chimney)
+				{
+					LayAshes(K.P, K.Yaw, false);
+					LayAshes(K.P, K.Yaw, true);
+				}
 		auto NearOf = [&TileOf](double X, double Y) -> Mesh* {
 			Tile* T = TileOf(X, Y);
 			return T ? &T->Near : nullptr;
@@ -9096,6 +9234,12 @@ namespace LandField
 				LandSteppe::PlainKit(B, M);
 			}
 		}
+		if (bRuinAsh)
+		{
+			// (the burnt ground under a ruin is laid on the field for each: LayAshes)
+			BaseMesh& M = At(Base::Chimney);
+			for (Mesh* Each : { &M.Near, &M.Mid, &M.Far }) LandSteppe::LiftAsh(*Each);
+		}
 		// (the birch's bark made over on trial "birchbark": off-white, short marks, a dark foot)
 		if (Fd.Tried("birchbark"))
 		{
@@ -9438,6 +9582,10 @@ namespace LandField
 		MakeFeet();
 		MakeTiles();
 		MakeRing();
+		// (the grass thin and dry on a ruin's ashes)
+		if (bRuinAsh)
+			for (const KitSpot& K : Kits)
+				if (K.B == Base::Chimney) AddBurn(K.P.X, K.P.Y, 4.5, 8.0);
 		// (the field walls and a city's blocks sooty and stained: "gritty")
 		if (bGritty)
 			for (Tile& T : TileList) GritPaint(T.Built.Colours, 0.84, 0.16);

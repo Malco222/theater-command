@@ -2330,6 +2330,62 @@ int main(int Argc, char** Argv)
 		for (const LandField::Base B : { LandField::Base::Khata, LandField::Base::Chimney, LandField::Base::Pole, LandField::Base::Wattle, LandField::Base::Sweep, LandField::Base::Haystack, LandField::Base::Birch })
 			if (!G.Instances(B).empty()) ++Kit;
 		Check(Kit == 7, "every one of the east kit's models stands somewhere on the steppe", Fmt("%.0f of 7", Kit));
+		if (F.Tried("ruinash"))
+		{
+			// The burnt-out cottages' ground (the trial "ruinash"; from the air the kit's flat black oval read as a hole in the
+			// ground): none of the oval left in the kit's levels; round each a patch laid a hand's breadth over the ground as
+			// drawn, its outermost points the ground's own colour, most of it neither black nor pale; and a coarser one far.
+			const LandField::BaseMesh& Ruin = G.BaseOf(LandField::Base::Chimney);
+			int Oval = 0;
+			for (const LandField::Mesh* M : { &Ruin.Near, &Ruin.Mid, &Ruin.Far })
+				for (const LandField::Rgb8& C : M->Colours) Oval += C.R == 0x34 && C.G == 0x31 && C.B == 0x2D ? 1 : 0;
+			const auto Luma = [](const LandField::Rgb8& C) { return 0.2126 * C.R + 0.7152 * C.G + 0.0722 * C.B; };
+			int Bare = 0, FarBare = 0, Ruins = 0;
+			double WorstEdge = 0.0, MostBlack = 0.0;
+			for (const LandField::Placed& P : G.Instances(LandField::Base::Chimney))
+			{
+				++Ruins;
+				for (const LandField::Tile& Ti : G.Tiles())
+				{
+					if (P.X < Ti.X0 || P.X >= Ti.X1 || P.Y < Ti.Y0 || P.Y >= Ti.Y1) continue;
+					const LandField::Mesh& M = Ti.Near;
+					const auto IsLaid = [&](size_t K) {
+						const double X = M.Positions[3 * K], Y = M.Positions[3 * K + 1];
+						return std::hypot(X - P.X, Y - P.Y) < 13.0 && std::fabs(M.Positions[3 * K + 2] - G.DrawnZ(X, Y) - 0.03) < 0.004;
+					};
+					const size_t Side = static_cast<size_t>(std::lround((Ti.X1 - Ti.X0) / Ti.Spacing)) + 1, Lattice = Side * Side;
+					std::vector<uint8_t> Laid(M.Points(), 0);
+					for (size_t K = Lattice; K < M.Points(); ++K) Laid[K] = IsLaid(K) ? 1 : 0;
+					std::map<std::pair<uint32_t, uint32_t>, int> Edges;
+					double Area = 0.0, Black = 0.0;
+					for (size_t T3 = 0; T3 + 2 < M.Triangles.size(); T3 += 3)
+					{
+						const uint32_t* V = &M.Triangles[T3];
+						if (!Laid[V[0]] || !Laid[V[1]] || !Laid[V[2]]) continue;
+						for (int E = 0; E < 3; ++E) ++Edges[std::minmax(V[E], V[(E + 1) % 3])];
+						Area += 1.0;
+						Black += (Luma(M.Colours[V[0]]) + Luma(M.Colours[V[1]]) + Luma(M.Colours[V[2]])) / 3.0 < 50.0 ? 1.0 : 0.0;
+					}
+					if (Area < 100.0) ++Bare;
+					else MostBlack = std::max(MostBlack, Black / Area);
+					double Off = 0.0;
+					int Points = 0;
+					for (const auto& [E, N] : Edges)
+						if (N == 1)
+						{
+							Off += std::fabs(Luma(M.Colours[E.first]) - Luma(G.ColourAt(M.Positions[3 * E.first], M.Positions[3 * E.first + 1])));
+							++Points;
+						}
+					if (Points > 0) WorstEdge = std::max(WorstEdge, Off / Points);
+					int Far = 0;
+					for (size_t K = 16 * 16; K < Ti.Far.Points(); ++K) Far += std::hypot(Ti.Far.Positions[3 * K] - P.X, Ti.Far.Positions[3 * K + 1] - P.Y) < 13.0 ? 1 : 0;
+					if (Far < 20) ++FarBare;
+				}
+			}
+			Check(Ruins > 0 && Oval == 0 && Bare == 0 && FarBare == 0, "every burnt-out cottage stands on burnt ground of its own, near and far, and none on the kit's black oval",
+			      Fmt("%.0f ruins, ", Ruins) + Fmt("%.0f of the oval's points, %.0f without near, ", Oval, Bare) + Fmt("%.0f without far", FarBare));
+			Check(WorstEdge < 8.0 && MostBlack < 0.45, "that ground ends in the field's own colour, and most of it is not black", Fmt("off by %.1f of 255 at the worst, %.0f%% black at most", WorstEdge, 100.0 * MostBlack));
+		}
 	}
 	else if (bRegion)
 	{
