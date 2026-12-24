@@ -175,7 +175,7 @@ import { raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, townName } from '../../../src/campaign/towns';
-import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
+import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { keepsStores } from '../../../src/campaign/resources';
@@ -3535,16 +3535,35 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
     let line = p.line.split(lead.name).join(shortName(lead.name)), months = p.months;
+    // (those whose march would be kept, for what the place has room for: below)
+    const keptOf: Corps[] = p.ok && !p.now ? [lead] : [];
     if (p.ok && !p.now && cs.length > 1) {
-      for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) months = Math.max(months, q.months); }
+      for (const c of cs.slice(1)) { const q = planMarch(s, c, to); if (q.ok && !q.now) { months = Math.max(months, q.months); keptOf.push(c); } }
       const all = cs.every((c) => c.ap <= 0);
       // (One voice after a press) named as the order's own sentence will name them: the army, or so many corps of it
       const { who, many } = whoOf(cs, army, armyIds);
       line = all ? `${leading(who)} ${many ? 'march' : 'marches'} here from next month, ${inMonths(months)}.`
         : `${leading(who)} ${many ? 'march' : 'marches'} here over ${inMonths(months)}, going on by ${many ? 'themselves' : 'itself'} as each month opens.`;
     }
+    // (The playtest of 24 December 2026.) Before the order, where the place cannot hold all whose march would be kept.
+    if (keptOf.length) { try { const crowd = roomLine(s, keptOf, to); if (crowd) line = `${line} ${crowd}`; } catch { /* the march's own line stands */ } }
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
+}
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026: one order sent 33 corps to Warsaw, a province holds five, and
+ * nothing said so before or after the order.) For corps whose march to a place would be kept: where the place has not
+ * room for them all as things stand, how many it has room for and what the others will do; '' where they all fit.
+ */
+function roomLine(s: Game, cs: Corps[], to: number): string {
+  const going = cs.filter((c) => c.reg !== to);
+  const fit = roomAtGoal(s, to, going);
+  if (!going.length || fit >= going.length) return '';
+  const place = placeName(s.regions[to].name, true);
+  if (going.length === 1) return `${place} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`;
+  return fit === 0 ? `${place} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`
+    : `${place} has room for ${fit} of these ${going.length} corps as things stand: the others will end their march as near to it as there is room.`;
 }
 
 /** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */
@@ -3701,10 +3720,12 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
       : `${leading(who)} will march to ${place} from next month, ${inMonths(keptMonths)}. Any other order ends the march.`;
     note = note ? `${said} ${note}` : said;
     // (The playtest, 22 December 2026: corps ordered to a province that already held all it has room for were told
-    // "about 2 months more", and halted on the road.) Said with the order, while he can still make room.
-    let full = false;
-    try { full = kept.some((c) => !hasRoom(s, s.regions[to], c)); } catch { full = false; }
-    if (full) note = `${note} ${placeName(place, true)} is full as things stand: the march will halt short of it unless a corps there moves on.`;
+    // "about 2 months more", and halted on the road. The playtest of 24 December: 33 corps sent to Warsaw, which holds
+    // five.) Said with the order, while he can still send some of them elsewhere: how many of them the place has room
+    // for, and where the others will end their march (marches.ts: the nearest ground to it that has room).
+    let crowd = '';
+    try { crowd = roomLine(s, kept, to); } catch { crowd = ''; }
+    if (crowd) note = `${note} ${crowd}`;
   }
   // (Rules 84.2.5; ruling 211(a).) His order has left only guns round a town he was besieging: the rules' line, as the infantry leave.
   for (const r of from) {

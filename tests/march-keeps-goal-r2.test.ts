@@ -8,17 +8,28 @@
 // 1. A province on the way that is full is a wait, never the end of the order: the corps marches up to it, keeps its
 //    goal and goes on when there is room, and where another road with room is not much longer it goes round.
 // 2. A wait for anything else is given three months, and then the march halts as it always did.
-// 3. Several corps sent to a place that cannot hold them all: its room is counted, and those that do not fit end
-//    their march beside it, told as arrived.
+// 3. Several corps sent to a place that cannot hold them all: the plan and the order say how many it has room for,
+//    and the others end their march beside it, told as arrived.
 // 4. The month's news of the marches is one line for a goal's arrivals, one for an army's halt, one for all that wait.
 // 5. It is the player's order only, a saved game from before loads and marches, and nothing new is left written down.
 import { describe, expect, it } from 'vitest';
-import { addCorps, createGame, hasRoom, relocate } from '../src/campaign/game';
+import { addCorps, createGame, hasRoom, placeName, relocate } from '../src/campaign/game';
 import { advanceMarches, forgetMarch, marchOf, orderMarch, roomAtGoal, settleMarches, WAIT_MONTHS } from '../src/campaign/marches';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
 import type { Corps, Game, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+interface Row { k: string; t: string; tip: string; tone?: number }
+interface Bridge {
+  load(text: string): unknown;
+  view(): { todo: Row[]; corps: { id: number; reg: number; marchTo: number }[] };
+  marchPlan(ids: number[], to: number): { ok: boolean; months: number; line: string };
+  move(ids: number[], to: number): { moved: { id: number }[]; note: string };
+  endMonth(): { headlines: { text: string; nat: string }[] };
+}
+const TC = (globalThis as Record<string, unknown>).TC as Bridge;
 
 const ME = 'FRA';
 const others = (g: Game): void => { let guard = 0; while (!humanUp(g) && guard++ < 400) stepAI(g); };
@@ -173,6 +184,36 @@ describe('several corps sent to a place that cannot hold them all', () => {
     ]);
     expect(marchNews(g, from)).toEqual(news.told.map((x) => x.note));
     expect(kept(g)).toEqual([]);
+  });
+
+  it('the pointer and the order say how many the place has room for (the rules\' doorway of the 3D game)', () => {
+    const { g, three } = crowd();
+    const ids = three.map((c) => c.id), gascony = placeName(place(g, 'Gascony').name, true);
+    const some = `${gascony} has room for 1 of these 3 corps as things stand: the others will end their march as near to it as there is room.`;
+    TC.load(saveGame(g));
+    expect(TC.marchPlan(ids, at(g, 'Gascony')).line.endsWith(` ${some}`)).toBe(true);
+    // Asking is not ordering: nobody has moved and nothing is kept.
+    expect(TC.view().corps.filter((c) => ids.includes(c.id)).map((c) => [c.reg, c.marchTo])).toEqual(ids.map(() => [at(g, 'Paris'), -1]));
+    const order = TC.move(ids, at(g, 'Gascony'));
+    expect(order.note).toMatch(/march to /);
+    expect(order.note.endsWith(some)).toBe(true);
+    // The months go by at the desk: the news is of arrivals only, and all three end at Gascony or beside it.
+    const said: string[] = [];
+    for (let m = 0; m < 4 && TC.view().corps.some((c) => ids.includes(c.id) && c.marchTo >= 0); m++) said.push(...TC.endMonth().headlines.filter((h) => h.nat === ME && /arrived| halted | waits? /.test(h.text)).map((h) => h.text));
+    expect(said.some((t) => / halted /.test(t))).toBe(false);
+    expect(said.some((t) => /has arrived at Gascony\.$/.test(t))).toBe(true);
+    expect(said.some((t) => /beside Gascony/.test(t))).toBe(true);
+    const ends = TC.view().corps.filter((c) => ids.includes(c.id)).map((c) => c.reg);
+    expect(ends.filter((r) => r === at(g, 'Gascony')).length).toBe(1);
+    for (const r of ends) expect([at(g, 'Gascony'), ...place(g, 'Gascony').nb]).toContain(r);
+
+    // A place that is full for them all, and for one corps alone, says so in its own words; one with room says nothing.
+    const full = crowd();
+    fill(full.g, place(full.g, 'Gascony'), full.three[0]);
+    TC.load(saveGame(full.g));
+    expect(TC.marchPlan(ids, at(g, 'Gascony')).line.endsWith(` ${gascony} is full as things stand: unless corps there move on, they will end their march as near to it as there is room.`)).toBe(true);
+    expect(TC.marchPlan([ids[0]], at(g, 'Gascony')).line.endsWith(` ${gascony} is full as things stand: unless a corps there moves on, the march will end as near to it as there is room.`)).toBe(true);
+    expect(TC.marchPlan(ids, at(g, 'Toulouse')).line).not.toMatch(/as things stand/);
   });
 });
 
