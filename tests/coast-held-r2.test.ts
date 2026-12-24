@@ -6,10 +6,11 @@
 // month of the corps it reckons in his ports across the water, and more for corps it sees there; never more than a
 // share of its field corps; the harbours that face the most of his army first; none while he stands ashore, and none
 // on a harbour that lies in a campaign still being fought.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COASTHELD, coastHeldHelp, coastHeldOn, coastHeldWatch, setCoastHeld } from '../src/campaign/coastheld';
 import { atWar, createGame } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { phaseFor } from '../src/campaign/ai';
 import { coastWatch, startOpen, staffPhase } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game, Region } from '../src/campaign/types';
@@ -21,7 +22,14 @@ type Call = (...a: unknown[]) => any;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 type Told = { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[]; order: string[] };
 const WAS = { ...COASTHELD };
+/**
+ * The first form of the watch, which most of these tests are written against: a standing watch for what his shipping
+ * could land in a month, sized afresh each month, the harbours facing most of his army first. The numbers as shipped
+ * (no standing watch, the far harbours first, a memory) have tests of their own at the end.
+ */
+const FIRST = { share: 0.12, least: 1, each: 1, lift: 1, seenPer: 3, corpsDivs: 3, front: 4, keep: 0, stay: 0, far: 0, lend: 0 };
 
+beforeEach(() => { Object.assign(COASTHELD, FIRST); });
 afterEach(() => { coastHeldWatch.tell = null; Object.assign(COASTHELD, WAS); });
 
 const WEST = ['FRA', 'BEL', 'NED'];
@@ -211,7 +219,7 @@ describe('The conquered coast is watched: how many, and where', () => {
     expect(names()).toEqual(all.filter((r) => !beside(r)).map((r) => r.name).sort());
     expect(names()).not.toContain(h.name);
     // The reach as shipped: more of them, the nearest still among them, and the far coast is watched all the same.
-    COASTHELD.front = WAS.front;
+    COASTHELD.front = FIRST.front;
     const kept = names();
     expect(kept.length).toBeLessThan(all.filter((r) => !beside(r)).length);
     expect(kept.length).toBeGreaterThan(0);
@@ -257,7 +265,7 @@ describe('The conquered coast is watched: how many, and where', () => {
     // A German field corps on a taken harbour the watch would not have named.
     COASTHELD.lift = 50;
     const reach = sized(g).told!.names; // (every harbour the watch may name)
-    COASTHELD.lift = WAS.lift;
+    COASTHELD.lift = FIRST.lift;
     const spare = g.regions.find((r) => reach.includes(r.name) && !t.names.includes(r.name))!;
     expect(spare, 'a taken harbour within the watch\'s reach that was not named').toBeDefined();
     const corps = g.corps.find((c) => c.nat === 'GER' && !c.dead && !c.hold && c.kind === 'inf' && c.divs >= 2)!;
@@ -305,7 +313,130 @@ describe('The conquered coast is watched: how many, and where', () => {
   });
 });
 
+describe('The conquered coast is watched: the numbers as shipped', () => {
+  beforeEach(() => { Object.assign(COASTHELD, WAS); });
+
+  it('no standing watch: one corps for every three seen in his ports, the far harbours first, none for ports with no army', () => {
+    // (The whole wars and the playtest's landings of 24 December 2026: a standing watch of five corps cost Germany
+    // more than half its lead in the east, and one corps at the far end of the conquest did most of the work.)
+    expect(WAS.lift).toBe(0);
+    expect(WAS.far).toBeGreaterThan(0);
+    expect(WAS.keep).toBeGreaterThan(0);
+    const g = conquered(true);
+    const t = sized(clone(g)).told!;
+    expect(t.seen).toBeGreaterThanOrEqual(WAS.seenPer);
+    expect(t.want).toBe(Math.min(t.cap, Math.floor(t.seen / WAS.seenPer)));
+    expect(t.names).toEqual(t.order.slice(0, t.want));
+    // His ports emptied of troops: nothing to count, nothing posted.
+    const bare = clone(g);
+    for (const r of bare.regions) {
+      if (!r.port || r.ctrl !== 'UK') continue;
+      for (const u of r.units) if (u.kind !== 'fort') u.dead = true;
+      r.units = r.units.filter((u) => !u.dead);
+    }
+    bare.corps = bare.corps.filter((c) => !c.dead);
+    const b = sized(bare).told;
+    expect(b === null || b.want === 0).toBe(true);
+    expect(named(bare).filter((r) => WEST.includes(r.owner)).length).toBe(0);
+  });
+
+  it('the watch it set is kept while the army is out of its sight, and dropped when the months are up', () => {
+    const g = conquered(true);
+    const first = sized(g).told!;
+    expect(first.want).toBeGreaterThan(0);
+    for (const r of g.regions) {
+      if (!r.port || r.ctrl !== 'UK') continue;
+      for (const u of r.units) if (u.kind !== 'fort') u.dead = true;
+      r.units = r.units.filter((u) => !u.dead);
+    }
+    g.corps = g.corps.filter((c) => !c.dead);
+    g.turn += WAS.keep - 1; g.flags['st:watch:GER'] = g.turn;
+    expect(sized(g).told!.want).toBe(first.want);
+    g.turn += 1; g.flags['st:watch:GER'] = g.turn;
+    expect(sized(g).told!.want).toBe(0);
+  });
+});
+
+describe('The conquered coast is watched: the home watch lends', () => {
+  const split = (g: Game): { home: string[]; taken: string[] } => {
+    const names = Object.keys(sized(g).watch);
+    return { home: names.filter((n) => g.byName[n].owner === 'GER'), taken: names.filter((n) => g.byName[n].owner !== 'GER') };
+  };
+
+  it('with nothing lent (lend 0) the taken harbours come on top of the home watch', () => {
+    const g = conquered(true), off = conquered(false);
+    const now = split(g), was = split(off);
+    expect(now.taken.length).toBeGreaterThan(0);
+    expect(now.home).toEqual(was.home);
+  });
+
+  it('lending, the home watch stands down its least harbour for each taken harbour manned, and the watch is no larger than before', () => {
+    const g = conquered(true), off = conquered(false);
+    const was = split(off).home;
+    expect(was.length).toBeGreaterThanOrEqual(3);
+    Object.assign(COASTHELD, { lift: 0, seenPer: 1 });
+    const seen = sized(g).told!.seen;
+    expect(seen).toBeGreaterThan(0);
+    // One taken harbour: the home watch gives up the last it had named, and no other.
+    Object.assign(COASTHELD, { seenPer: seen, lend: 1 });
+    const one = split(g);
+    expect(one.taken).toHaveLength(1);
+    expect(one.home).toEqual(was.slice(0, was.length - 1));
+    expect(one.home.length + one.taken.length).toBe(was.length);
+    // More taken harbours than it may lend: it keeps `lend` at home, and the rest come out of the field army.
+    Object.assign(COASTHELD, { lift: 1, seenPer: 3, lend: 2 });
+    const many = split(g);
+    expect(many.taken.length).toBeGreaterThan(was.length - 2);
+    expect(many.home).toEqual(was.slice(0, 2));
+  });
+
+  it('a home watch no larger than what it must keep lends nothing', () => {
+    const g = conquered(true), was = split(conquered(false)).home;
+    Object.assign(COASTHELD, { lend: was.length });
+    expect(split(g).home).toEqual(was);
+    Object.assign(COASTHELD, { lend: was.length + 3 });
+    expect(split(g).home).toEqual(was);
+  });
+});
+
 describe("The conquered coast is watched: the staff's month", () => {
+  it('the corps of the home harbour stood down goes to the taken harbour itself', () => {
+    const g = conquered(false);
+    const month = (): void => {
+      endHuman(g);
+      for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g);
+      beginHuman(g);
+      g.flags['st:watch:GER'] = g.turn;
+    };
+    // (Germany's campaign in Poland is fought by its plan of 1939; its staff's own months, and its coast watch, come after.)
+    for (let m = 0; m < 10 && !phaseFor(g, 'GER')?.watch; m++) month();
+    expect(phaseFor(g, 'GER')?.watch?.length).toBeGreaterThan(2);
+    setCoastHeld(g, true);
+    Object.assign(COASTHELD, { far: 1, keep: 6, stay: 2, lend: 2 });
+    const lent: string[] = [];
+    const watch = coastWatch(g, 'GER', lent);
+    expect(lent).toHaveLength(1);
+    const to = Object.keys(watch).map((n) => g.byName[n]).filter((r) => r.owner !== 'GER');
+    expect(to.length).toBeGreaterThan(0);
+    for (const r of to) expect(r.units.some((u) => u.nat === 'GER' && !u.dead)).toBe(false);
+    // Its watchman: the corps that stands there, or one of the field army stood there for the test.
+    const from = g.byName[lent[0]];
+    const fit = (c: { nat: string; dead?: boolean; kind: string; hold?: boolean; divs: number }): boolean => c.nat === 'GER' && !c.dead && c.kind === 'inf' && !c.hold && c.divs >= 2;
+    let man = from.units.find(fit);
+    if (!man) {
+      man = g.corps.find((c) => fit(c) && !(g.regions[c.reg].name in watch))!;
+      g.regions[man.reg].units = g.regions[man.reg].units.filter((u) => u !== man);
+      man.reg = from.id; from.units.push(man);
+    }
+    expect(man).toBeTruthy();
+    man.ap = man.apMax;
+    const id = man.id;
+    month();
+    const now = g.corps.find((c) => c.id === id)!;
+    expect(to.map((r) => r.name), `${now.name} stands in ${g.regions[now.reg].name}`).toContain(g.regions[now.reg].name);
+  }, 240_000);
+
+
   it("Germany's plan names the taken harbours and its corps go there", () => {
     const g = conquered(true);
     const want = sized(g).told!.names;
