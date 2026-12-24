@@ -12,22 +12,24 @@
 //     slips as its level: a big city builds several at once, and a turn faster.
 //   - Trucks, guns, tanks and fighters need one factory, bombers and heavy tanks two.
 //   - Every country starts with a factory, and may build more, cheaply while it has few.
+//   - Every country can raise heavy tanks, not Germany alone, once it has researched them.
 //   - The research that unlocks a unit takes three turns. Tanks can be bought abroad ready-made.
 //   - A captured town's factories work for the country that holds it, once the town has settled.
 //
 // One rule for every country, the computer's too. Off, nothing of it is read and a saved war goes on to the letter.
 
 import data from '../../data/campaign/quickbuild.json';
-import type { Game } from './types';
+import type { Game, Kind } from './types';
 
 export const QUICK = data as unknown as {
   most: number;
   turns: Record<string, number>;
   special: number;
   needs: Record<string, number>;
-  heavy: { factories: number; tech: string };
+  heavy: { factories: number; tech: string; unit: { id: string; label: string; word: string; kind: Kind; divs: number; cost: number; months: number; most: number; attack: number; defence: number; text: string } };
   big: { factories: number; faster: number };
   research: number;
+  roads: Record<string, number>;
   first: { cost: number; step: number };
   start: { factories: number; chest: number };
   court: number;

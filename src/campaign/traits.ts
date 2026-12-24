@@ -14,7 +14,7 @@ import { beyondEurope } from './world';
 import type { Corps, Game, Kind, Region, Terrain } from './types';
 import { KIND, MEN_PER_DIV } from './types';
 import { noScript } from './noscript';
-import { QUICK, quick } from './quickbuild';
+import { QUICK, quick, worksAreFactories } from './quickbuild';
 
 /** When a trait counts in a battle. Everything listed must hold. */
 export interface When {
@@ -103,12 +103,24 @@ export const traitsOf = (nat: string): Trait[] => TRAITS.nations[nat]?.traits ??
 /** The nation's special formation, or null if it has none. */
 export const eliteOf = (nat: string): Elite | null => TRAITS.nations[nat]?.unit ?? null;
 
-/** The special formation this corps is, or null for an ordinary corps. */
-export const eliteIn = (c: Corps): Elite | null => {
-  if (!c.elite) return null;
-  const u = eliteOf(c.nat);
-  return u && u.id === c.elite ? u : null;
+/** (Release 2, quickbuild.ts, behind its switch) The heavy tank corps every country can raise. */
+export const HEAVY: Elite = QUICK.heavy.unit;
+
+/** The formation of this id in this nation's army: its own, or the heavy tanks every country can raise. Null for any other. */
+export const formationOf = (nat: string, id: string): Elite | null => {
+  const u = eliteOf(nat);
+  return u && u.id === id ? u : id === HEAVY.id ? HEAVY : null;
 };
+
+/** The special formations a nation can order: its own, and with Quick building the heavy tanks (Germany's own are those, and as many as anyone's). */
+export function specialsOf(g: Game, nat: string): Elite[] {
+  const u = eliteOf(nat);
+  if (!quick(g)) return u ? [u] : [];
+  return !u ? [HEAVY] : u.id === HEAVY.id ? [{ ...u, most: HEAVY.most, from: undefined }] : [{ ...u, ...(worksAreFactories(g) ? { from: undefined } : {}) }, HEAVY];
+}
+
+/** The special formation this corps is, or null for an ordinary corps. */
+export const eliteIn = (c: Corps): Elite | null => (c.elite ? formationOf(c.nat, c.elite) : null);
 
 // ---- In battle --------------------------------------------------------------------------------------
 
@@ -159,7 +171,7 @@ function edge(g: Game, c: Corps, target: Region, landing: boolean, side: 'attack
     m *= x;
     names?.add(t.name);
   }
-  const u = c.elite && row?.unit && row.unit.id === c.elite ? row.unit : null;
+  const u = eliteIn(c);
   const x = u?.[side];
   if (u && x !== undefined && holds(g, u.when, c, target, landing)) { m *= x; names?.add(u.label); }
   return m;
@@ -262,32 +274,33 @@ export const traitSealift = (nat: string): number => traitsOf(nat).reduce((s, t)
 
 // ---- Special formations ------------------------------------------------------------------------------
 
-/** How many of its special formations a nation has in the field and on order. */
-export function eliteCount(g: Game, nat: string): number {
-  let k = g.nations[nat].queue.filter((b) => b.elite).length;
-  for (const c of g.corps) if (c.nat === nat && !c.dead && c.elite) k++;
+/** How many of its special formations a nation has in the field and on order: of the kind asked for, or of all. */
+export function eliteCount(g: Game, nat: string, id?: string): number {
+  const counts = (e: string | undefined): boolean => !!e && (id === undefined || e === id);
+  let k = g.nations[nat].queue.filter((b) => counts(b.elite)).length;
+  for (const c of g.corps) if (c.nat === nat && !c.dead && counts(c.elite)) k++;
   // (Corps at sea on a long passage still count against the cap.)
-  for (const v of g.atSea ?? []) if (v.nat === nat && v.corps.elite) k++;
+  for (const v of g.atSea ?? []) if (v.nat === nat && counts(v.corps.elite)) k++;
   return k;
 }
 
-/** (Release 2, quickbuild.ts, behind its switch) The research a nation's own heavy tanks still wait on, in place of the year history raised them; null where nothing is missing. */
-export function eliteGate(g: Game, nat: string): { why: string; tech: string } | null {
-  const u = eliteOf(nat), t = techById(QUICK.heavy.tech);
+/** (Release 2, quickbuild.ts, behind its switch) The research heavy tanks still wait on, in place of the year history raised them; null where nothing is missing. */
+export function eliteGate(g: Game, nat: string, u: Elite | null = eliteOf(nat)): { why: string; tech: string } | null {
+  const t = techById(QUICK.heavy.tech);
   if (!quick(g) || u?.kind !== 'arm' || !t || hasTech(g, nat, t.id)) return null;
   return { why: `Needs the technology ${t.name}. Open Research to begin it.`, tech: t.id };
 }
 
-/** Why this nation cannot order its special formation now, apart from money and a place to raise it; null when it can. */
-export function whyNoElite(g: Game, nat: string): string | null {
-  const u = eliteOf(nat);
+/** Why this nation cannot order its special formation now (or that one of them), apart from money and a place to raise it; null when it can. */
+export function whyNoElite(g: Game, nat: string, id?: string): string | null {
+  const of = specialsOf(g, nat), u = (id === undefined ? of[0] : of.find((x) => x.id === id)) ?? null;
   if (!traitRules(g) || !u) return 'This nation has no special formation.';
-  // (Release 2: with Quick building a country's heavy tanks wait on its own research, eliteGate, and at Anything goes with
-  // no script no formation waits on a year.)
-  const no = eliteGate(g, nat);
+  // (Release 2: with Quick building heavy tanks wait on the country's own research, eliteGate, and no formation on a year,
+  // specialsOf; nor at Anything goes with no script.)
+  const no = eliteGate(g, nat, u);
   if (no) return no.why;
-  if (u.from !== undefined && sceneOf(g).year < u.from && !noScript(g) && !(quick(g) && u.kind === 'arm')) return `Not before ${u.from}.`;
-  if (eliteCount(g, nat) >= u.most) return `The nation can keep ${u.most} of these at once, in the field and on order.`;
+  if (u.from !== undefined && sceneOf(g).year < u.from && !noScript(g)) return `Not before ${u.from}.`;
+  if (eliteCount(g, nat, quick(g) ? u.id : undefined) >= u.most) return `The nation can keep ${u.most} of these at once, in the field and on order.`;
   return null;
 }
 

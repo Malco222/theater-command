@@ -26,8 +26,8 @@ import { barredKind, lentDiv } from './ground';
 import { workingFactories } from './rails';
 import { damageOf } from './citydamage';
 import { incomeMul, levelOf } from './difficulty';
-import { eliteOf, priceOf, traitMoney, whyNoElite } from './traits';
-import { isTeam, TEAM_KINDS, TEAMS, teamName, teamsOn, type TeamKind } from './teams';
+import { HEAVY, eliteOf, formationOf, priceOf, specialsOf, traitMoney, whyNoElite } from './traits';
+import { isTeam, TEAMS, teamKinds, teamName, teamsOn, type TeamKind } from './teams';
 import { Reckoning } from './orderworth';
 import { TECH, locked, whyNoPara } from './tech';
 import { fieldOut, keepsStores, shortOfOil, supIncome } from './resources';
@@ -72,7 +72,7 @@ export const FRESH = { xp: 0.05, org: 0.7 } as const;
 
 export function specOf(g: Game, kind: string): BuildSpec | undefined {
   // The support teams (release 2) only where they are switched on (src/campaign/teams.ts).
-  if (isTeam({ kind })) return teamsOn(g) ? quickSpec(g, kind, TEAMS[kind as TeamKind]) : undefined;
+  if (isTeam({ kind })) return teamKinds(g).includes(kind as TeamKind) ? quickSpec(g, kind, TEAMS[kind as TeamKind]) : undefined;
   return quickSpec(g, kind, PRODUCTION.builds[kind] ?? (budgeted(g) ? (arsenalData.land as Record<string, BuildSpec>)[kind] : undefined));
 }
 
@@ -92,7 +92,7 @@ export const eliteNeeds = (g: Game, u: { kind: string }): number => (quick(g) &&
 
 /** Every kind of corps that can be ordered in this game, lightest first. */
 export function corpsKinds(g: Game): Kind[] {
-  const kinds = [...Object.keys(PRODUCTION.builds), ...(budgeted(g) ? Object.keys(arsenalData.land) : []), ...(teamsOn(g) ? TEAM_KINDS : [])] as Kind[];
+  const kinds = [...Object.keys(PRODUCTION.builds), ...(budgeted(g) ? Object.keys(arsenalData.land) : []), ...teamKinds(g)] as Kind[];
   // The fighting arms by the industry they need and their price, and the engineers after them.
   return kinds.sort((a, b) => Number(a === 'eng') - Number(b === 'eng') || needsOf(g, a) - needsOf(g, b) || (specOf(g, a)!.cost - specOf(g, b)!.cost));
 }
@@ -350,7 +350,7 @@ export interface Ledger {
   provinces: ({ id: number; name: string } & Yield)[];
 }
 
-const KIND_LABEL: Record<Kind, string> = { inf: 'Infantry', mtn: 'Mountain troops', cav: 'Cavalry', mot: 'Motorised troops', art: 'Artillery', eng: 'Engineers', arm: 'Armour', fort: 'Fortress troops', mg: 'Machine-gun brigades', mor: 'Mortar brigades' };
+const KIND_LABEL: Record<Kind, string> = { inf: 'Infantry', mtn: 'Mountain troops', cav: 'Cavalry', mot: 'Motorised troops', art: 'Artillery', eng: 'Engineers', arm: 'Armour', fort: 'Fortress troops', mg: 'Machine-gun brigades', mor: 'Mortar brigades', at: 'Anti-tank brigades' };
 const SHIP_LABEL: Record<ShipClass, string> = { bb: 'Battleships', cv: 'Carriers', ca: 'Cruisers', dd: 'Destroyers', ss: 'Submarines' };
 
 /** What it costs each month to keep one corps of this kind and size in being. */
@@ -648,22 +648,25 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   return b;
 }
 
+/** The flag that numbers a nation's special formations; heavy tanks beside its own are numbered apart (release 2, quickbuild.ts). */
+const eliteKey = (nat: string, id: string | undefined): string => (id === HEAVY.id && eliteOf(nat)?.id !== HEAVY.id ? `heavy:${nat}` : `elite:${nat}`);
+
 /**
  * Orders one of the nation's special formations (the grand campaign): the Guards, the Alpine corps, the heavy tanks.
  * It is raised like any corps of its kind and counts against the number the nation can keep at once.
  */
-export function orderElite(g: Game, nat: string, region: number): Build | null {
+export function orderElite(g: Game, nat: string, region: number, id?: string): Build | null {
   const n = g.nations[nat];
-  const u = eliteOf(nat);
+  const u = id === undefined ? eliteOf(nat) : specialsOf(g, nat).find((x) => x.id === id) ?? null;
   const r = g.regions[region];
   const cost = u ? carved(g, nat, u.cost, u.divs) : 0;
-  if (!n.alive || !u || whyNoElite(g, nat) !== null || locked(g, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g, nat, r, u.kind, eliteNeeds(g, u)) || !lineFree(g, nat, u.kind, r) || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
+  if (!n.alive || !u || whyNoElite(g, nat, id) !== null || locked(g, nat, `corps:${u.kind}`) || !r || !canRaiseKind(g, nat, r, u.kind, eliteNeeds(g, u)) || !lineFree(g, nat, u.kind, r) || n.pp < cost || raisable(g, nat, u.divs) < 1) return null;
   if (!canArm(g, nat, u.divs)) return null;
   n.pp -= cost;
   drawMen(g, nat, u.divs);
   const rifles = armOrder(g, nat, u.divs);
-  const no = (g.flags[`elite:${nat}`] ?? 0) + 1;
-  g.flags[`elite:${nat}`] = no;
+  const key = eliteKey(nat, u.id), no = (g.flags[key] ?? 0) + 1;
+  g.flags[key] = no;
   const b: Build = { id: g.nextBuild++, what: 'corps', kind: u.kind, divs: u.divs, name: `${roman(no)} ${u.word} Corps`, region, ordered: g.turn, eta: g.turn + corpsTurns(g, u.kind, region, eliteMonths(g, u)), cost, elite: u.id };
   if (quick(g)) b.line = region;
   if (rifles > 0) b.rifles = rifles;
@@ -703,7 +706,7 @@ export const cadresOf = (g: Game, nat: string): Corps[] => [...(g.nations[nat]?.
 
 /** What it takes to raise a cadre again as a full corps: the price, the months and the divisions' worth of men. */
 export function cadreTerms(g: Game, nat: string, c: Corps): { cost: number; months: number; divs: number } {
-  const u = c.elite ? eliteOf(nat) : null, p = TECH.units.para;
+  const u = c.elite ? formationOf(nat, c.elite) ?? eliteOf(nat) : null, p = TECH.units.para;
   const kind = specOf(g, c.kind) ? c.kind : 'inf';
   // (The elite's and the airborne's list prices are carved as their orders are; every other kind's through corpsCost.)
   const list = u ? carved(g, nat, u.cost, u.divs) : c.airborne ? carved(g, nat, priceOf(g, nat, 'para', p.cost), p.divs) : corpsCost(g, nat, kind);
@@ -716,7 +719,7 @@ export function cadreTerms(g: Game, nat: string, c: Corps): { cost: number; mont
 /** Why a cadre cannot be raised again now, apart from money and a place to raise it; null when it can. */
 export function whyNoCadre(g: Game, nat: string, c: Corps): string | null {
   if (g.nations[nat].queue.some((b) => b.cadre === c.id)) return 'It is being raised again already.';
-  if (c.elite) { const no = whyNoElite(g, nat); if (no) return no; }
+  if (c.elite) { const no = whyNoElite(g, nat, quick(g) ? c.elite : undefined); if (no) return no; }
   if (c.airborne) { const no = whyNoPara(g, nat); if (no) return no; }
   return null;
 }
@@ -798,7 +801,7 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   // (Release 2, unitcards.ts) The old guns it was raised on go back to the depot.
   if (n.queue[i].handDown !== undefined) handDownCancelled(g, nat, n.queue[i]);
   if (n.queue[i].cadre !== undefined) { /* the cadre keeps its own name and number: nothing to hand back */ }
-  else if (n.queue[i].elite) g.flags[`elite:${nat}`] = (g.flags[`elite:${nat}`] ?? 1) - 1;
+  else if (n.queue[i].elite) { const key = eliteKey(nat, n.queue[i].elite); g.flags[key] = (g.flags[key] ?? 1) - 1; }
   else if (n.queue[i].airborne) g.flags[`para:${nat}`] = (g.flags[`para:${nat}`] ?? 1) - 1;
   // A support team gives its own number back (release 2, src/campaign/teams.ts).
   else if (n.queue[i].what === 'corps' && n.queue[i].revive === undefined && isTeam({ kind: n.queue[i].kind ?? '' })) g.flags[`team:${n.queue[i].kind}:${nat}`] = (g.flags[`team:${n.queue[i].kind}:${nat}`] ?? 1) - 1;
@@ -920,10 +923,11 @@ export function lineFactories(g: Game, nat: string): number {
 /**
  * The build pick: the kind of corps the computer's factory policy raises next, and where. The grand campaign: a staff
  * whose line has met dug-in troops orders massed guns to break them, one corps of guns to every few of the rest, and
- * brings them up where the works are; a great industry raises every third corps as tanks; else infantry.
+ * brings them up where the works are; a great industry raises every third corps as tanks (with Quick building, any
+ * country with a factory: quickbuild.ts); else infantry.
  */
 export function buildPick(g: Game, nat: string, home: number, capital: number): { kind: Kind; at: number } {
-  let kind: Kind = gunsWanted(g, nat) ? 'art' : home >= 20 && g.nations[nat].corpsNo % 3 === 2 ? 'arm' : 'inf';
+  let kind: Kind = gunsWanted(g, nat) ? 'art' : home >= (quick(g) ? 1 : 20) && g.nations[nat].corpsNo % 3 === 2 ? 'arm' : 'inf';
   // In the grand campaign tanks are built where the factories are: at the capital if it has them, else in the
   // nation's greatest industrial province; a nation with no such province raises infantry instead.
   let at = budgeted(g) ? raiseSite(g, nat, kind, capital) : capital;
@@ -954,12 +958,12 @@ export function aiProduction(g: Game, nat: string): void {
   // industry keeps more in hand, so that a rich country at war turns its money into an army and does not sit on it.
   const most = g.flags.open === 1 && PRODUCTION.aiLine ? Math.max(2, Math.floor(home / PRODUCTION.aiLine)) : 2;
   // The nation's special formation comes first when it can be had (the grand campaign): one on order at a time.
-  const u = budgeted(g) && !armyIdle(g, nat) ? eliteOf(nat) : null;
-  if (u && slots() < 2 && !n.queue.some((b) => b.elite) && whyNoElite(g, nat) === null && !locked(g, nat, `corps:${u.kind}`) && !(u.kind === 'arm' && shortOfOil(g, nat))) {
+  // (Release 2, quickbuild.ts, behind its switch: and the heavy tanks every country can raise.)
+  for (const u of budgeted(g) && !armyIdle(g, nat) ? specialsOf(g, nat) : []) if (slots() < 2 && !n.queue.some((b) => b.elite) && whyNoElite(g, nat, quick(g) ? u.id : undefined) === null && !locked(g, nat, `corps:${u.kind}`) && !(u.kind === 'arm' && shortOfOil(g, nat))) {
     const at = raiseSite(g, nat, u.kind, cap.id, eliteNeeds(g, u)), cost = corpsUpkeep(u.kind, u.divs);
     // A staff never holds more than its bank allows, so a costly formation is ordered as soon as the bank is full.
     const need = Math.min(carved(g, nat, u.cost, u.divs) + PRODUCTION.aiReserve, PRODUCTION.aiBank[1]);
-    if (at >= 0 && n.pp >= need && spare >= cost * BUDGET.debt.aiMargin && menSpare(g, nat) >= u.divs && orderElite(g, nat, at)) spare -= cost;
+    if (at >= 0 && n.pp >= need && spare >= cost * BUDGET.debt.aiMargin && menSpare(g, nat) >= u.divs && orderElite(g, nat, at, quick(g) ? u.id : undefined)) spare -= cost;
   }
   // The bank: the price and the reserve kept back. Where the nation's store of rifles binds, a kind the carve makes
   // free passes, read from the price the order pays (corpsCost), so a staff is not held by a bank for a corps that
@@ -1007,7 +1011,7 @@ export function aiTeams(g: Game, nat: string): void {
   const n = g.nations[nat];
   if (byHand(g, nat, 'build') || !n?.alive || n.capital < 0 || !n.atWar.length || armyWorn(g, nat) || armyIdle(g, nat)) return;
   const spare = income(g, nat) - upkeepTotal(g, nat) - n.queue.reduce((t, b) => t + (b.what === 'corps' ? corpsUpkeep(b.kind!, b.divs!) : 0), 0);
-  const can = TEAM_KINDS.filter((k) => {
+  const can = teamKinds(g).filter((k) => {
     const price = corpsCost(g, nat, k);
     return price > 0 && n.pp >= price + PRODUCTION.aiReserve && spare >= corpsUpkeep(k, TEAMS[k].divs) * BUDGET.debt.aiMargin && menSpare(g, nat) >= TEAMS[k].divs && raiseSite(g, nat, k, n.capital) >= 0;
   });

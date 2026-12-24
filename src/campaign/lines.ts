@@ -12,7 +12,7 @@
 import { QUICK, quick, quickNeeds } from './quickbuild';
 import { settleLeft } from './buildings';
 import { canRaise, isHome, needsOf } from './economy';
-import { ARSENAL, yardLevel, type Hull, type Wing } from './arsenal';
+import { ARSENAL, yardLevel, type Wing } from './arsenal';
 import { besieged } from './siege';
 import type { Build, Game, Region } from './types';
 
@@ -103,9 +103,6 @@ export function wingSite(g: Game, nat: string, wing: Wing, want = -1): number {
   const need = quickNeeds(g, wing, ARSENAL.air[wing].factories);
   return pickSite(g, nat, 'works', (r) => worksAt(g, nat, r) >= need, want);
 }
-
-/** True where a yard big enough for this ship has a slip free. */
-export const slipFree = (g: Game, nat: string, r: Region, hull: Hull): boolean => !quick(g) || (yardLevel(g, r) >= ARSENAL.ships[hull].yard && freeLines(g, nat, r, 'slip') > 0);
 
 /** The turns until the first of these orders is handed over and frees its place: 0 where none is on order. */
 export function nextFree(g: Game, nat: string, slot: Slot, will: (r: Region) => boolean): number {

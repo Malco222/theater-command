@@ -327,7 +327,7 @@ function kinTechs(g: Game, n: Nation): void {
  * quickbuild.ts, behind its switch: what unlocks a unit takes three, whatever its year. Asked with the game.)
  */
 export function monthsFor(t: Tech, turn: number, g?: Game): number {
-  if (g && quick(g) && t.unlock?.length) return QUICK.research;
+  if (g && quick(g) && (t.unlock?.length || QUICK.roads[t.id])) return QUICK.roads[t.id] ?? QUICK.research;
   const base = t.months ?? TECH.months[t.tier];
   return Math.ceil(base * (1 + TECH.early * Math.max(0, t.year - yearOf(turn))) - 1e-9);
 }

@@ -23,7 +23,7 @@ import { cityDefences, lightsAt, nightRaided } from './citydefences';
 import { AC } from './aircampaigns';
 import { BUDGET, PRODUCTION, budgeted, cadreTerms, income, upkeepTotal, cadresOf, canRaise, canRaiseKind, corpsCost, corpsKinds, corpsList, corpsName, corpsUpkeep, eliteMonths, eliteNeeds, fortCost, paraMonths, isHome, needsOf, orderCadre, orderCorps, orderElite, orderFort, orderPara, raiseSite, specOf, whyNoCadre, type LedgerLine } from './economy';
 import { TECH, hasTech, locked, paraCount, whyNoPara } from './tech';
-import { eliteCount, eliteGate, eliteOf, eliteRule, priceOf, whyNoElite } from './traits';
+import { eliteCount, eliteGate, eliteOf, eliteRule, priceOf, specialsOf, whyNoElite, type Elite } from './traits';
 import { allied, atWar, headline, theName } from './game';
 import { majorsOf } from './diplomacy';
 import { stopOf } from './history';
@@ -32,12 +32,13 @@ import { NAVY, fleetsOf, foundFleet, liftLeft, shipCount } from './navy';
 import { onPlans, whyNoPlans } from './plans';
 import { chartDist } from './wrap';
 import { mendStars } from './stars';
+import { setTeams, teamsOn } from './teams';
 import { MEN_PER_DIV, type AirFleet, type Build, type Fleet, type Game, type Kind, type Region, type ShipClass } from './types';
 import { fighterTypesOn, joinBought, sellerType } from './fighters';
 import { HAND_DOWN, handDownPrice } from './unitcards';
 import { theGroupName } from './groupname';
 import { QUICK, quick, quickNeeds, quickTurns, worksAreFactories } from './quickbuild';
-import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, slipFree, wingSite, worksAt } from './lines';
+import { busyWords, buildsWing, captured, cityTurns, corpsTurns, kindSlot, pickSite, wingSite, worksAt } from './lines';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -413,7 +414,8 @@ export function smallAirMonth(g: Game): void {
   }
   // (b518, 9, one count: a receiver whose additions arrive with the date on the record's own rows takes no row from abroad besides.)
   const dated = new Set(AIR.fleets.filter((r) => r.arrives).map((r) => r.nat));
-  S.gifts.forEach(([month, to, points, kind, givers], i) => {
+  // (Release 2, noscript.ts: at Anything goes with no script nothing comes by the record's calendar.)
+  (noScript(g) ? [] : S.gifts).forEach(([month, to, points, kind, givers], i) => {
     const key = `gift:${i}`;
     if (month > g.turn || g.flags[key]) return;
     if (dated.has(to)) { g.flags[key] = 1; return; }
@@ -676,23 +678,27 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
   const gate = (key: string): { why: string; tech: string } | null => { const t = locked(g, nat, key); return t ? { why: `Needs the technology ${t.name}. Open Research to begin it.`, tech: t.id } : null; };
 
   // The nation's own special formation (the grand campaign): raised like a corps of its kind, a few at a time. It heads the list.
-  const u = budgeted(g) ? eliteOf(nat) : null;
-  if (u) {
+  // (Release 2, quickbuild.ts, behind its switch: the heavy tanks every country can raise stand beside the tanks.)
+  const special = (u: Elite): void => {
+    const second = u.id !== eliteOf(nat)?.id;
     const need = eliteNeeds(g, u);
     const at = raiseSite(g, nat, u.kind, sel, need);
-    const held = gate(`corps:${u.kind}`) ?? eliteGate(g, nat);
-    const no = held?.why ?? whyNoElite(g, nat);
+    const held = gate(`corps:${u.kind}`) ?? eliteGate(g, nat, u);
+    const no = held?.why ?? whyNoElite(g, nat, quick(g) ? u.id : undefined);
     const cost = carved(g, nat, u.cost, u.divs);
     out.push({
-      key: 'elite', group: 'army', label: u.label, blurb: `${u.text} ${eliteRule(u)}`, size: plural(u.divs, 'division'), cost, months: corpsTurns(g, u.kind, at, eliteMonths(g, u)),
+      key: second ? `elite:${u.id}` : 'elite', group: 'army', ...(second ? { kind: u.kind } : {}), label: u.label, blurb: `${u.text} ${eliteRule(u)}`, size: plural(u.divs, 'division'), cost, months: corpsTurns(g, u.kind, at, eliteMonths(g, u)),
       upkeep: corpsUpkeep(u.kind, u.divs), at,
-      note: at < 0 ? '' : `Forms up at ${g.regions[at].name}. ${eliteCount(g, nat)} of ${u.most} in the field or on order.`,
+      note: at < 0 ? '' : `Forms up at ${g.regions[at].name}. ${eliteCount(g, nat, quick(g) ? u.id : undefined)} of ${u.most} in the field or on order.`,
       why: no ?? (at < 0 ? noSite(g, nat, u.kind, need) : noMen(u.divs) ?? noRifles(u.divs) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(u.divs),
       ...riflesFor(u.divs),
     });
-  }
+  };
+  const formations = budgeted(g) ? specialsOf(g, nat) : [];
+  const beside = (u: Elite): boolean => quick(g) && u.kind === 'arm';
+  for (const u of formations) if (!beside(u)) special(u);
   // Cadres (the grand campaign): corps folded into others, each waiting to be raised again for a share of the price.
   for (const c of cadresOf(g, nat)) {
     if (n.queue.some((b) => b.cadre === c.id)) continue;
@@ -726,6 +732,7 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
       ...menFor(spec.divs),
       ...riflesFor(spec.divs),
     });
+    if (kind === 'arm') for (const u of formations) if (beside(u)) special(u);
   }
   // Airborne troops, once the tree has given the nation its airborne forces (the grand campaign).
   if (budgeted(g)) {
@@ -915,11 +922,17 @@ function orderAbroad(g: Game, nat: string, kind: Kind, o: Offer): Build | null {
 /**
  * Turns quick building on or off. The first time it is on, every smaller power gets what it needs to begin: a factory
  * in its capital if it has none at home, and something in the treasury. (Not at Anything goes with no script, where
- * sandbox.ts deals every country's first day.) What was given and what was built stay when it is turned off.
+ * sandbox.ts deals every country's first day.) What was given and what was built stay when it is turned off. The gun
+ * crews' brigades come on with it, and go off with it where it brought them.
  */
 export function setQuick(g: Game, on: boolean): void {
-  if (!on) { delete g.flags.quick; return; }
+  if (!on) {
+    delete g.flags.quick;
+    if (g.flags['quick:teams']) { setTeams(g, false); delete g.flags['quick:teams']; }
+    return;
+  }
   if (g.flags.open !== 1) return;
+  if (!quick(g) && !teamsOn(g)) { setTeams(g, true); g.flags['quick:teams'] = 1; }
   g.flags.quick = 1;
   if (g.flags['quick:start'] || noScript(g)) return;
   g.flags['quick:start'] = 1;
@@ -947,7 +960,7 @@ export function orderOffer(g: Game, nat: string, key: string, sel = -1): Build |
   const o = offers(g, nat, sel).find((x) => x.key === key);
   if (!n.alive || !o || o.why !== null || o.at < 0 || n.pp < o.cost) return null;
   const [group, item] = key.split(':');
-  if (group === 'elite') return orderElite(g, nat, o.at);
+  if (group === 'elite') return orderElite(g, nat, o.at, item);
   if (group === 'para') return orderPara(g, nat, o.at);
   if (group === 'cadre') return orderCadre(g, nat, Number(item), o.at);
   if (group === 'corps') return orderCorps(g, nat, item as Kind, o.at);
