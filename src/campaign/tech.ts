@@ -25,6 +25,7 @@ import { UNITS, unitsDecide } from './units';
 import causeData from '../../data/campaign/convoycause.json';
 import { ATOM, atomOn, atomWanted } from './atom';
 import { staffKnows } from './staffknows';
+import { bookTurn } from './noscript';
 
 export type Branch = 'land' | 'air' | 'naval' | 'industry' | 'doctrine' | 'intel';
 
@@ -359,7 +360,7 @@ export function whyNotResearch(g: Game, nat: string, id: string): string | null 
 /** Puts a free research team to work on a technology. */
 export function startResearch(g: Game, nat: string, id: string): boolean {
   if (whyNotResearch(g, nat, id) !== null) return false;
-  const of = monthsFor(BY_ID[id], g.turn), s = techOf(g, nat)!;
+  const of = monthsFor(BY_ID[id], bookTurn(g, g.turn)), s = techOf(g, nat)!;
   s.work.push({ id, left: of, of, ...(forSpyTeam(g, nat, s, BY_ID[id]) ? { spy: true } : {}) });
   return true;
 }
@@ -413,7 +414,7 @@ export function staffPick(g: Game, nat: string, turn = g.turn, spy = false): str
   // With the air campaigns on, a staff bombed by night takes Fighter control first (b569(2)).
   const first = controlFirst(g, nat);
   if (first && !s.done.includes(first) && !s.work.some((w) => w.id === first) && BY_ID[first].needs.every((x) => s.done.includes(x))) return first;
-  const A = TECH.ai, order = A.order[nat] ?? A.order._default, year = yearOf(turn);
+  const A = TECH.ai, order = A.order[nat] ?? A.order._default, year = yearOf(bookTurn(g, turn));
   const skip = (id: string): boolean => A.skip._all.includes(id) || !!A.skip[nat]?.includes(id);
   let best: Tech | null = null, low = Infinity;
   const thirsty = oilMonths(g, nat) < RES.ai.synthAt;
@@ -480,7 +481,7 @@ function fill(g: Game, n: Nation, turn: number): string[] {
     while (room()) {
       const id = staffPick(g, n.id, turn, spy);
       if (!id) break;
-      const of = monthsFor(BY_ID[id], turn);
+      const of = monthsFor(BY_ID[id], bookTurn(g, turn));
       s.work.push({ id, left: of, of, ...(spy ? { spy: true } : {}) });
       begun.push(id);
     }
@@ -770,7 +771,7 @@ export function techView(g: Game, nat: string): TechView | null {
       id: t.id, branch: t.branch, tier: t.tier, name: t.name, text: t.text, rule: techRule(t, g, nat), year: t.year,
       needs: t.needs.map((x) => ({ id: x, name: BY_ID[x]?.name ?? x, done: s.done.includes(x) })),
       state: done ? 'done' : w ? 'work' : open ? 'ready' : 'locked',
-      months: monthsFor(t, g.turn), base: t.months ?? TECH.months[t.tier],
+      months: monthsFor(t, bookTurn(g, g.turn)), base: t.months ?? TECH.months[t.tier],
       left: w ? Math.max(1, Math.ceil(w.left - 1e-9)) : 0, of: w ? w.of : 0,
       why: whyNotResearch(g, nat, t.id),
     };

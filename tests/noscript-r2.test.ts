@@ -1,0 +1,232 @@
+// Anything goes has no script (release 2, src/campaign/noscript.ts, sandbox.ts and sandgoals.ts; built 24 December 2026,
+// on by Brian's pick that day). At the history dial's last stop a new campaign deals every country's factories, army,
+// men, money and aircraft by one formula, opens with two or three wars picked by the war's seed, and nothing afterwards
+// comes by the calendar. Here: the switch, and that the other four stops never see it; the level deal; the wars; what a
+// save keeps; the closed gates (corps, ships, wings, generals, events, research, traits, pacts); claims and their
+// treaties; goods from neutrals; goals; and the C++ rows (NOT COMPILED).
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
+import { beforeAll, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import far from '../data/campaign/far-world.json';
+import navy from '../data/campaign/navy.json';
+import setup from '../data/campaign/setup-1939.json';
+import { startBargains, whyNoBargain, rowsOf } from '../src/campaign/bargains';
+import { canBuildYet } from '../src/campaign/economy';
+import { fieldDivisions, goalOf, landOf, openGoals } from '../src/campaign/goals';
+import { allied, createGame } from '../src/campaign/game';
+import { SANDBOX, claimsList, dealtClaims, homeWorks, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
+import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { monthsFor, techById } from '../src/campaign/tech';
+import { runTurnAI } from '../src/campaign/turn';
+import { peaceFooting } from '../src/campaign/world';
+import type { Game } from '../src/campaign/types';
+
+const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { noscript: boolean }; act(a: string): { ok: boolean; note: string } } }).TC;
+
+const begin = (seed: number, stop = 5, on = true, human: string | null = null): Game => { const g = startOpen(createGame(seed, human)); if (stop !== 3) g.flags.hist = stop; if (on) setNoscript(g, true); return g; };
+const wars = (g: Game): string[] => Object.values(g.nations).flatMap((n) => n.atWar.filter((e) => n.id < e).map((e) => `${n.id}-${e}`)).sort();
+const living = (g: Game): string[] => Object.values(g.nations).filter((n) => n.alive && !n.dormant && g.regions.some((r) => r.owner === n.id && r.ctrl === n.id && !r.overseas)).map((n) => n.id);
+const bestTown = (g: Game, nat: string): number => Math.max(...g.regions.filter((r) => r.owner === nat && r.ctrl === nat && !r.overseas).map((r) => r.fac));
+
+let level: Game;
+beforeAll(() => { level = begin(3); }, 600000);
+
+describe('the switch', () => {
+  it('reads only at Anything goes: at every other stop a campaign begun with it on is the same war but for the flag', () => {
+    for (const stop of [1, 2, 3, 4]) {
+      const a = begin(7, stop, false), b = begin(7, stop, true);
+      expect(noscriptSet(b)).toBe(true);
+      expect(noScript(b), `stop ${stop}`).toBe(false);
+      delete b.flags.noscript;
+      expect(saveGame(b)).toBe(saveGame(a));
+    }
+    expect(noScript(level)).toBe(true);
+  }, 600000);
+
+  it('says in plain words what it does, and the bridge turns it on and off', () => {
+    TC.load(saveGame(begin(7, 3, false)));
+    const before = TC.save().text;
+    expect(TC.view().noscript).toBe(false);
+    expect(TC.act('noscriptrule:on')).toMatchObject({ ok: true, note: SANDBOX.says.other });
+    expect(TC.view().noscript).toBe(true);
+    expect(TC.act('noscriptrule:off')).toMatchObject({ ok: true, note: SANDBOX.says.off });
+    expect(TC.save().text).toBe(before);
+    expect(noscriptSays(level)).toBe(SANDBOX.says.on);
+    for (const s of Object.values(SANDBOX.says)) expect(s).not.toMatch(/noscript|\bflag|undefined|\u2014|\u2013/);
+  }, 600000);
+
+  it('switched on later than the first month it puts the calendar away and deals nothing', () => {
+    const g = begin(7, 5, false);
+    const armies = g.corps.length, fought = wars(g);
+    g.turn = 4;
+    setNoscript(g, true);
+    expect(noScript(g)).toBe(true);
+    expect(g.corps.length).toBe(armies);
+    expect(wars(g)).toEqual(fought);
+  }, 600000);
+});
+
+describe('the level deal', () => {
+  it('gives every living country a town that can build tanks, an army, men, money and aircraft', () => {
+    for (const nat of living(level)) {
+      expect(homeWorks(level, nat), nat).toBeGreaterThanOrEqual(SANDBOX.factories.floor);
+      expect(bestTown(level, nat), nat).toBeGreaterThanOrEqual(2);
+      expect(fieldDivisions(level, nat), nat).toBeGreaterThanOrEqual(5);
+      expect(level.flags[`mp:${nat}`], nat).toBeGreaterThan(SANDBOX.men.base);
+      expect(level.nations[nat].pp, nat).toBeGreaterThanOrEqual(SANDBOX.money.least);
+      expect(canBuildYet(level, nat), nat).toBe(true);
+      expect(level.airFleets.filter((f) => f.nat === nat).reduce((s, f) => s + f.ftr + f.bmr, 0), nat).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps the great powers ahead, by far less than history did', () => {
+    const old = begin(3, 5, false);
+    const ratio = (g: Game): number => fieldDivisions(g, 'SOV') / fieldDivisions(g, 'NOR');
+    expect(fieldDivisions(level, 'SOV')).toBeGreaterThan(fieldDivisions(level, 'GER'));
+    expect(fieldDivisions(level, 'GER')).toBeGreaterThan(fieldDivisions(level, 'POL'));
+    expect(fieldDivisions(level, 'POL')).toBeGreaterThan(fieldDivisions(level, 'NOR'));
+    expect(ratio(level)).toBeLessThan(ratio(old) / 2);
+    for (const nat of ['SOV', 'USA', 'GER', 'UK', 'FRA', 'JAP', 'ITA']) expect(bestTown(level, nat), nat).toBeGreaterThanOrEqual(3);
+  }, 600000);
+
+  it('one formula deals the factories: it never falls as a country\'s own count grows', () => {
+    let last = 0;
+    for (let n = 0; n <= 130; n++) { const w = levelWorks(n); expect(w).toBeGreaterThanOrEqual(last); last = w; }
+    expect(levelWorks(0)).toBe(3);
+    expect(levelArmy(3, 8)).toBeGreaterThan(6);
+  });
+
+  it('a saved campaign keeps its factories, its wars and its goals', () => {
+    const g = begin(3, 5, true, 'SWE'), h = loadGame(saveGame(g))!;
+    expect(h.regions.map((r) => r.fac)).toEqual(g.regions.map((r) => r.fac));
+    expect(wars(h)).toEqual(wars(g));
+    expect(goalOf(h, 'SWE', 'short')).toEqual(goalOf(g, 'SWE', 'short'));
+    expect(saveGame(h)).toBe(saveGame(g));
+  }, 600000);
+});
+
+describe('different wars every time', () => {
+  it('two or three wars open each campaign, between countries that are a match, and the seed alone decides them', () => {
+    const seen = new Set<string>();
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const g = begin(seed), w = wars(g);
+      expect(w.length, String(w)).toBeGreaterThanOrEqual(2);
+      expect(w.length, String(w)).toBeLessThanOrEqual(3);
+      expect(w).not.toContain('GER-POL');
+      expect(wars(begin(seed))).toEqual(w);
+      for (const pair of w) { const [a, b] = pair.split('-').map((x) => mapStrength(g, x)); expect(Math.min(a, b), pair).toBeGreaterThanOrEqual(SANDBOX.wars.near * Math.max(a, b)); }
+      expect(g.headlines.filter((x) => x.kind === 'war').length).toBe(w.length);
+      for (const x of g.headlines) expect(x.text).not.toMatch(/undefined|NaN|\u2014/);
+      seen.add(w.join());
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+  }, 600000);
+
+  it('no alliance of September 1939 stands, and nobody\'s troops are left on foreign ground', () => {
+    const w = new Set(wars(level).flatMap((x) => x.split('-')));
+    for (const nat of living(level)) if (!w.has(nat)) expect(level.nations[nat].align, nat).toBe('independent');
+    for (const r of level.regions) expect(r.ctrl, r.name).toBe(r.owner);
+    for (const c of level.corps) if (!c.dead) expect(allied(level, c.nat, level.regions[c.reg].ctrl), c.name).toBe(true);
+  });
+});
+
+describe('nothing comes by the calendar', () => {
+  let played: Game, first: Set<string>;
+  beforeAll(() => {
+    played = loadGame(saveGame(level))!;
+    first = new Set(played.corps.map((c) => `${c.nat} ${c.name}`));
+    for (let m = 0; m < 6; m++) runTurnAI(played);
+  }, 600000);
+
+  it('no corps off history\'s list forms in half a year, and the armies still grow', () => {
+    expect(Object.keys(played.flags).filter((k) => k.startsWith('sent:'))).toEqual([]);
+    const due = ([setup, (far as any)['setup-1939']].flatMap((x: any) => [...(x.reinforcements ?? []), ...(x.formations ?? [])]) as any[]).filter((r) => r[0] > 1 && r[0] <= 7);
+    expect(due.length).toBeGreaterThan(5);
+    for (const r of due) expect(played.corps.some((c) => c.nat === r[1] && c.name === r[2]) && !first.has(`${r[1]} ${r[2]}`), r[2]).toBe(false);
+    expect(played.corps.filter((c) => !c.dead && !first.has(`${c.nat} ${c.name}`)).length).toBeGreaterThan(20);
+    for (const nat of ['GER', 'FRA', 'SOV']) expect(fieldDivisions(played, nat), nat).toBeGreaterThan(fieldDivisions(level, nat) - 1);
+  });
+
+  it('no fleet of the list forms, no event of history\'s fires, and every general is there from the first month', () => {
+    const later = (navy.fleets as any[]).filter((f) => f.from > 1 && f.from <= 7);
+    for (const f of later) expect(played.fleets.some((x) => x.nat === f.nat && x.name === f.name) && !level.fleets.some((x) => x.nat === f.nat && x.name === f.name), f.name).toBe(false);
+    expect(Object.keys(played.flags).filter((k) => k.startsWith('event:'))).toEqual([]);
+    expect(played.flags.sovietMove).toBeUndefined();
+    expect(played.generals.length).toBeGreaterThan(begin(3, 5, false).generals.length);
+  }, 600000);
+
+  it('works turn out aircraft by the factories held, research waits for no year, and no peace keeps one country\'s industry down', () => {
+    const [, ftr, bmr] = worksAircraft(level, 'SOV'), [, f2, b2] = worksAircraft(level, 'NOR');
+    expect(ftr + bmr).toBeGreaterThan(f2 + b2);
+    expect(f2 + b2).toBeGreaterThan(0);
+    const t = techById('heavy') ?? techById('arm');
+    if (t) expect(monthsFor(t, 999)).toBeLessThanOrEqual(monthsFor(t, 1));
+    expect(peaceFooting(level, 'USA')).toBeNull();
+  });
+});
+
+describe('claims, trade and goals', () => {
+  it('deals each country with a neighbour one claim on that neighbour\'s ground, by the seed', () => {
+    const list = dealtClaims(level);
+    expect(claimsList(level, [])).toBe(list);
+    expect(claimsList(begin(3, 5, false), [])).toEqual([]);
+    expect(new Set(list.map((c) => c.nat)).size).toBe(list.length);
+    for (const c of list) { const r = level.byName[c.ground[0]]; expect(r.first ?? r.owner, c.id).toBe(c.on); }
+    expect(dealtClaims(begin(4)).map((c) => c.id)).not.toEqual(list.map((c) => c.id));
+  }, 600000);
+
+  it('nobody marches on a country far beyond its strength alone, and the strong do not sign their ground away in a month', () => {
+    const g = begin(5);
+    g.nations.GER.atWar = [];
+    expect(matches(g, 'SUI', 'GER')).toBe(false);
+    g.nations.GER.atWar = ['SOV'];
+    expect(matches(g, 'SUI', 'GER')).toBe(true);
+    expect(treatyMonths(g, 'SUI', 'GER')).toBe(SANDBOX.claims.stubborn);
+    expect(treatyMonths(g, 'GER', 'SUI')).toBe(SANDBOX.claims.treaty);
+  }, 600000);
+
+  it('a country at war buys no more from neutrals than its factories can work up', () => {
+    const g = begin(3);
+    if (!g.bargains) startBargains(g);
+    g.flags.bargains = 1;
+    const buyer = 'BEL', rows = rowsOf(g).filter((r) => r.seller !== buyer && !r.gives.base);
+    for (const row of rows) g.bargains!.rows[row.id] = { buyer, price: 0, since: 1, until: 12, way: 'sea', seas: [], lost: 0, share: 1 };
+    g.nations[buyer].atWar = ['NED'];
+    const said = rows.map((r) => whyNoBargain(g, r, buyer)).filter(Boolean);
+    expect(said.some((s) => /factories can use no more goods/.test(s!))).toBe(true);
+  }, 600000);
+
+  it('deals every country three goals of this war\'s own, none of them history\'s', () => {
+    for (const nat of ['GER', 'POL', 'NOR', 'JAP', 'UK', 'CUB', 'LUX']) {
+      const g = begin(6, 5, true, nat);
+      const [s, l, b] = (['short', 'long', 'bold'] as const).map((k) => goalOf(g, nat, k)!);
+      for (const x of [s, l, b]) { expect(x.text, nat).not.toMatch(/history|History|undefined|\{|\u2014/); expect(x.title.length).toBeGreaterThan(5); }
+      expect(g.byName[s.own![0]].owner, nat).not.toBe(nat);
+      expect(l.land, nat).toBeGreaterThan(landOf(g, nat));
+      expect(b.beaten![0], nat).not.toBe(nat);
+      openGoals(g, nat, 1);
+      expect(goalOf(g, nat, 'short')).toEqual(s);
+    }
+  }, 600000);
+});
+
+describe('the C++ rows', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON by Brian\'s pick', () => {
+    const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
+    const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h'), sh = src('Campaign/CampaignOptionShelves.h');
+    expect(ship).toMatch(/\{ TEXT\("noscript"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("noscriptrule"\), true, TEXT\("Anything goes has no script .*the C\+\+ rows NOT COMPILED.*"\), false \},/);
+    expect(ship.match(/TEXT\("noscriptrule"\)/g)!.length).toBe(1);
+    expect(pc).toContain('Add(TEXT("noscriptrule"), TEXT("Anything goes has no script")');
+    expect(pc).toContain('Now.bNoScript ? TEXT("ON") : TEXT("OFF"), Now.bNoScript);');
+    expect(pc).toContain('Id == TEXT("noscriptrule") ? Now.bNoScript');
+    expect(pc).toContain('|| Id == TEXT("noscriptrule")');
+    expect(cs).toContain('TryGetBoolField(TEXT("noscript"), Out.bNoScript)');
+    expect(cv).toContain('bool bNoScript = false;');
+    expect(sh).toContain('{ TEXT("noscriptrule"), TEXT("rivals") }');
+  });
+});

@@ -20,6 +20,8 @@ import openingsData from '../../data/campaign/openings.json';
 import type { Game, Nation } from './types';
 import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
 import { stopOf } from './history';
+import { acrossSea, bordering, covets, numbersOn, wants } from './ownwars';
+import { noScript } from './noscript';
 import { SIGHT } from './intel';
 import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
 import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
@@ -361,6 +363,9 @@ const helpOf = (g: Game, w: string, t: string): Helped => {
   return v;
 };
 
+/** A staff's reading of a country's army, kept while the staff decides: for ownwars.ts. */
+export const readOn = (g: Game, w: string, t: string): Tied => tiedOf(g, w, t);
+
 /** Whom most of a country's army away from the watcher stands against, by the watcher's reading. */
 const busyWith = (r: Tied): string | null => {
   let best: string | null = null;
@@ -410,7 +415,7 @@ function openingNow(g: Game, nat: string, f: Line): Opening | null {
 }
 
 /** Told to whoever is reading the chances taken: tests and the measuring tool. Nothing in the game hears it. */
-export const openingWatch: { tell: ((e: { turn: number; nat: string; on: string; what: 'attack' | 'local' | 'effort' | 'up' | 'off' | 'go' | 'landing'; why?: 'tied' | 'help' | 'took'; tied?: number; with?: string | null; friend?: string | null; ask?: number }) => void) | null } = { tell: null };
+export const openingWatch: { tell: ((e: { turn: number; nat: string; on: string; what: 'attack' | 'local' | 'effort' | 'up' | 'off' | 'go' | 'landing'; why?: 'tied' | 'help' | 'took' | 'covet'; tied?: number; with?: string | null; friend?: string | null; ask?: number }) => void) | null } = { tell: null };
 
 /** A main effort named without its wait because of an opening: noted for whoever is reading. (The player learns of a main effort by his own means: staff.ts effortNamed.) */
 export function openingEffort(g: Game, nat: string, o: Opening): void {
@@ -528,9 +533,10 @@ export function couldPounce(g: Game, nat: string, x: string): boolean {
 /**
  * Why a staff would go for a country at peace with it: its army is taken up ('tied'), a friend is fighting it or
  * someone it stands behind ('help', `friend`), or it holds the country of a fallen friend it made war on ('took',
- * `friend` the fallen one).
+ * `friend` the fallen one). Where nothing is read off history, also because the staff has marked it for itself
+ * ('covet': ownwars.ts).
  */
-export interface Reason { why: 'tied' | 'help' | 'took'; tied: number; with: string | null; friend: string | null }
+export interface Reason { why: 'tied' | 'help' | 'took' | 'covet'; tied: number; with: string | null; friend: string | null }
 
 /** Why a staff would go for a country, by its own reading, whatever stands between the two: null where it sees no reason. */
 function reasonOf(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
@@ -616,8 +622,14 @@ export function backOf(g: Game, nat: string, x: string): string | null {
 }
 
 /** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
-export function pounceRead(g: Game, nat: string, x: string, keeping = false): Reason | null {
-  return atOnce(g, () => pounceNow(g, nat, x, keeping));
+export function pounceRead(g: Game, nat: string, x: string, keeping = false, own = false): Reason | null {
+  return atOnce(g, () => (own ? covetNow(g, nat, x, keeping) : pounceNow(g, nat, x, keeping)));
+}
+/** A neighbour marked on the staff's own account (ownwars.ts). */
+function covetNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
+  if (!covets(g, nat, x, keeping)) return null;
+  const r = tiedOf(g, nat, x);
+  return { why: 'covet', tied: r.tied, with: busyWith(r), friend: null };
 }
 function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
   if (!couldPounce(g, nat, x) || !(tasteOf(g, nat).keen > 0)) return null;
@@ -629,6 +641,9 @@ function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | 
     const r = tiedOf(g, nat, x);
     if (fieldArmy(g, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
   }
+  // (Anything goes with no script, where any country may go for any: over a frontier of its own ground and not a
+  // colony's, and with as many divisions as the other has free. Liberia went for France in its first test war.)
+  if (noScript(g) && (!bordering(g, nat, x) || numbersOn(g, nat, x) < 1)) return null;
   // Nor does a staff knock down the country that keeps a dangerous neighbour busy.
   if (shieldOf(g, nat, x)) return null;
   // Nor does it turn its back on a strong neighbour that is at war and free to march.
@@ -694,13 +709,14 @@ const frontierOf = (g: Game, of: string, facing: string): number | undefined => 
  * it is stood down, and for 'go' the words that follow the declaration of war in the same line (returned, not told).
  * `also`: the countries it would declare on besides the one whose frontier it weighs.
  */
-export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' | 'go', months = 1, also: string[] = []): string {
+export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' | 'go', months = 1, also: string[] = [], own = false): string {
   const me = g.human, key = `opn:up:${nat}:${x}`, warned = `opn:me:${nat}:${x}`;
-  const r = what === 'off' ? null : reasonOf(g, nat, x, what !== 'up');
+  const r: Reason | null = what === 'off' ? null : own ? { why: 'covet', tied: 0, with: null, friend: null } : reasonOf(g, nat, x, what !== 'up');
   const busy = r?.with === me ? 'you' : nameOf(g, r?.with ?? null);
   openingWatch.tell?.({ turn: g.turn, nat, on: x, what, why: r?.why, tied: r?.tied, with: r?.with, friend: r?.friend });
   if (what === 'go') {
     delete g.flags[key]; delete g.flags[warned];
+    if (own) { g.flags[`own:last:${nat}`] = g.turn; return `Its staff wants ${wants(g, nat, x)} and reckons its army the stronger.`; }
     // (Said so that it is true of a country that took a part as of one that took the whole.)
     if (r?.why === 'took' && r.friend) return `It means to take back what ${x === me ? 'you' : nameOf(g, x)} took from ${nameOf(g, r.friend)}.`;
     if (r?.why === 'help' && r.friend) return `It comes in to take the weight off ${r.friend === me ? 'you' : nameOf(g, r.friend)}.`;
@@ -716,8 +732,15 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
     if (what === 'up') {
       g.flags[warned] = 1;
       const whose = x === me ? 'your army' : `${nameOf(g, x)}'s army`;
+      if (own && acrossSea(g, nat, x)) {
+        warning(g, 'Ships are gathering against you', `${Name(g, nat)} is gathering ships and troops in its harbours: its staff wants ${wants(g, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span}. Raise more troops and guard your harbours, and it will think again.`,
+          me, g.regions.find((r) => r.ctrl === me && r.port && !r.overseas)?.id, nat);
+        return '';
+      }
       const where = x === me ? 'your frontier' : `the frontiers of ${nameOf(g, x)} and its allies, yours among them`;
-      warning(g, 'An army on your frontier', r?.why === 'took' && r.friend
+      warning(g, 'An army on your frontier', r?.why === 'covet'
+        ? `${Name(g, nat)} is bringing its army up to ${where}: its staff wants ${wants(g, nat, x)} and reckons its army the stronger. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
+        : r?.why === 'took' && r.friend
         ? `${Name(g, nat)} is bringing its army up to ${where}: ${x === me ? 'you' : nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and ${x === me ? 'hold what you took' : 'holds what it took'}. Its staff means to take it back. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
         : r?.why === 'help' && r.friend
         ? `${Name(g, nat)} is bringing its army up to ${where}, to take the weight off ${nameOf(g, r.friend)}. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
@@ -725,7 +748,11 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
       me, frontierOf(g, me, nat), nat);
     } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat, undefined, { head: `${Name(g, nat)} stands its army down from your frontier` });
   } else if (allied(g, me, x) || allied(g, me, nat)) {
-    if (what === 'up') headline(g, 'info', r?.why === 'took' && r.friend
+    if (what === 'up') headline(g, 'info', r?.why === 'covet' && acrossSea(g, nat, x)
+      ? `${Name(g, nat)} is gathering ships and troops against ${nameOf(g, x)}: its staff wants ${wants(g, nat, x)}.`
+      : r?.why === 'covet'
+      ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: its staff wants ${wants(g, nat, x)}.`
+      : r?.why === 'took' && r.friend
       ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: ${nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and holds what it took.`
       : `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: its staff reckons ${nameOf(g, x)}'s army is taken up against ${busy}.`, nat, frontierOf(g, x, nat));
     else headline(g, 'info', `${Name(g, nat)} has stood its army down from ${nameOf(g, x)}'s frontier.`, nat);

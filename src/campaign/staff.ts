@@ -36,6 +36,7 @@ import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
 import { TWO, twoOceansOn } from './twooceans';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
+import { OWN_OP, choosesOwn, friendCalls, isOwnOp, nerveDealt, ownOps, passOver } from './ownwars';
 import { interceptEffort } from './intercepts';
 import { foreseenStaging } from './foreseen';
 import { startEngineers } from './engineers';
@@ -69,7 +70,7 @@ import type { PlanFront } from './planfronts';
 import { roadHooks } from './musterhooks';
 import { BEATREACH_STAGE } from './stage';
 
-interface Temper { attackAt: number; persist: number; minOdds: number }
+export interface Temper { attackAt: number; persist: number; minOdds: number }
 
 /** One of history's great decisions, written as a choice a staff may take up. */
 export interface Op {
@@ -87,6 +88,8 @@ export interface Op {
   season?: number[];
   /** Months the offensive is pressed whatever the odds, once begun. */
   push?: number;
+  /** A war across the sea with no frontier to weigh (ownwars.ts): the build-up is of ships, and no prospect on land is asked of it. */
+  sea?: boolean;
   /** A side operation: no build-up, and the main army is not taken for it. */
   side?: boolean;
   /** Off the book its month is drawn elsewhere, by the test that raises the flag it waits on (readiness.ts): once its conditions hold it goes, with no second draw. */
@@ -343,7 +346,8 @@ export function characterOf(g: Game, nat: string): Character {
 
 /** A nation's character in this war: its nerve differs a little from one war to the next. */
 export function temper(g: Game, nat: string): Temper {
-  const t = { attackAt: 99, persist: 0.85, minOdds: 1.4, ...OPEN.temper._default, ...OPEN.temper[nat] } as Temper;
+  // (Anything goes with no script: no country has a national character, each is dealt its nerve. ownwars.ts; null everywhere else.)
+  const t = nerveDealt(g, nat) ?? { attackAt: 99, persist: 0.85, minOdds: 1.4, ...OPEN.temper._default, ...OPEN.temper[nat] } as Temper;
   // The staff's character (the grand campaign): a bold one goes on a smaller advantage, a cautious one waits for more.
   if (rivalRules(g)) { const C = RIVALS.characters[characterOf(g, nat)]; t.attackAt *= C.attackAt; t.minOdds += C.minOdds; }
   // (Japan's war plans, roads.ts: on the road west its staff presses its fronts on the mainland harder. Null wherever that rule does not read.)
@@ -1910,6 +1914,9 @@ function cond(g: Game, nat: string, c: string, real: Front[]): boolean {
   // (Countries take their chance, release 2, opening.ts: the country named looks taken up elsewhere, or is on a friend's
   // neck, by this staff's own reading; held on a little easier while the army is already coming up for it.)
   if (key === 'opening') return !!pounceRead(g, nat, a[0], opsOf(g, nat)[flag(g, `st:op:${nat}`) - 1]?.id === `${OPENING_OP}${a[0]}`);
+  // (Anything goes with no script, ownwars.ts: a neighbour the staff has marked for itself, and a friend's war.)
+  if (key === 'own') return !!pounceRead(g, nat, a[0], opsOf(g, nat)[flag(g, `st:op:${nat}`) - 1]?.id === `${OWN_OP}${a[0]}`, true);
+  if (key === 'friend') return friendCalls(g, nat, a[0]) !== null;
   return holds(g, c);
 }
 
@@ -1981,17 +1988,27 @@ export const ops = (nat: string): Op[] => OPEN.ops[nat] ?? [];
 
 /**
  * The great choices open to a nation's staff in this war: history's, and after them, with 'Countries take their
- * chance' on (release 2, opening.ts), those it makes up for itself from the map. History's alone with it off.
+ * chance' on (release 2, opening.ts), those it makes up for itself from the map. History's alone with it off. Where
+ * nothing is read off history (noscript.ts) history's are left unread and the staff picks its own wars (ownwars.ts).
  * (The list keeps its order from month to month: a choice being prepared is remembered by its place in it.)
  */
+/** One of history's choices in a war that has no script: its place in the list, and nothing that could ever hold. */
+const unread = (op: Op): Op => ({ id: op.id, name: op.name, if: ['alive:'], chance: 0 });
 const madeUp = new WeakMap<Game, Map<string, { sig: string; list: Op[] }>>();
 export function opsOf(g: Game, nat: string): Op[] {
-  if (g.flags.openings !== 1) return ops(nat);
+  const own = choosesOwn(g, nat);
+  if (g.flags.openings !== 1 && !own) return ops(nat);
   let m = madeUp.get(g);
   if (!m) madeUp.set(g, m = new Map());
-  const sig = `${g.turn}:${Object.keys(g.nations).length}:${stopOf(g)}:${g.human ?? ''}`;
+  const sig = `${g.turn}:${Object.keys(g.nations).length}:${stopOf(g)}:${g.human ?? ''}:${own ? 1 : 0}${g.flags.openings === 1 ? 1 : 0}`;
   let v = m.get(nat);
-  if (!v || v.sig !== sig) { const own = openingOps(g, nat); m.set(nat, v = { sig, list: own.length ? [...ops(nat), ...own] : ops(nat) }); }
+  if (!v || v.sig !== sig) {
+    // (Anything goes with no script, ownwars.ts: history's choices keep their places in the list and are never taken up;
+    // the staff's own stand after the chances.)
+    const made = own ? [...openingOps(g, nat), ...ownOps(g, nat)] : openingOps(g, nat);
+    const past = own ? ops(nat).map(unread) : ops(nat);
+    m.set(nat, v = { sig, list: made.length ? [...past, ...made] : past });
+  }
   return v.list;
 }
 
@@ -2012,7 +2029,7 @@ export function launch(g: Game, nat: string, foes: string[], push: number): void
 export function decide(g: Game, nat: string, skip?: FrontOpts['skip']): void {
   // (Countries take their chance, release 2: the readings a staff asks several times in its month are kept while it
   // decides. Nothing is kept with that switch off.)
-  if (g.flags.openings !== 1) { decideMonth(g, nat, skip); return; }
+  if (g.flags.openings !== 1 && !choosesOwn(g, nat)) { decideMonth(g, nat, skip); return; }
   keepReadings(g);
   try { decideMonth(g, nat, skip); } finally { keepReadings(null); }
 }
@@ -2119,14 +2136,14 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
     const L = op ? leash(g, nat, op.id) : null;
     const dated = L?.kind === 'dated';
     const need = op?.ratio !== undefined ? op.ratio * (dated ? L!.nerve : 1) : 0;
-    if (!op || !p || !still || (op.ratio !== undefined && p.ratio < 0.8 * need)) {
+    if (!op || (!p && !op.sea) || !still || (op.ratio !== undefined && (p?.ratio ?? 0) < 0.8 * need)) {
       // The moment has passed: stand the army down and think again in half a year.
       delete g.flags[`st:op:${nat}`];
       if (op) g.flags[`st:cool:${nat}:${op.id}`] = g.turn + 6;
       // (A chance the staff made up for itself: whoever was warned of the army on his frontier is told it has gone.)
-      if (op && isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'off');
+      if (op && isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'off', 1, [], isOwnOp(op));
       cur = 0;
-    } else if (g.turn - flag(g, `st:opAt:${nat}`) >= (op.prep ?? 0) && inSeason(g, op) && (op.ratio === undefined || p.ratio >= need)
+    } else if (g.turn - flag(g, `st:opAt:${nat}`) >= (op.prep ?? 0) && inSeason(g, op) && (op.ratio === undefined || (p?.ratio ?? 0) >= need)
       && !(op.hold && !dated && !hurried(op) && inSeason(g, op, g.turn + 1) && monthly(g, nat, op.id, 'hold', g.turn) < op.hold)) {
       go(cur - 1);
       cur = 0;
@@ -2164,7 +2181,7 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       }
       const who = targets(g, nat, op);
       if ((op.declare ?? []).length && !who.length) { g.flags[`st:done:${nat}:${op.id}`] = -1; continue; }
-      if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) continue; }
+      if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) { if (isOwnOp(op)) passOver(g, nat, op.chief!); continue; } }
       // The blow has to be able to fall in season once the army is up.
       // (A blow the book has dated falls in its month, or the month after it is taken up if that is later.)
       const falls = L.kind === 'dated' ? Math.max(g.turn + 1, L.date!) : g.turn + (op.prep ?? 0);
@@ -2187,7 +2204,7 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
         // (By the book the army has been coming up since the month history began to move it.)
         g.flags[`st:opAt:${nat}`] = L.kind === 'dated' ? Math.min(g.turn, L.date! - (op.prep ?? 0)) : g.turn;
         // (A chance the staff made up for itself: the country it threatens is warned of the army on its frontier.)
-        if (isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'up', op.prep ?? 1, who);
+        if (isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'up', op.prep ?? 1, who, isOwnOp(op));
       }
       break;
     }
@@ -3557,7 +3574,7 @@ export function afterDeclaring(g: Game, nat: string): void {
     const said = `${theName(n, true)} declares war on ${theName(g.nations[e])}.`;
     const h = [...g.headlines].reverse().find((x) => x.turn === g.turn && x.kind === 'war' && x.nat === nat && x.text === said);
     // (Its reason is told once, with the declaration on the country whose frontier it weighed.)
-    const news = own ? (e === op!.chief ? pounceTold(g, nat, e, 'go') : '') : op!.news;
+    const news = own ? (e === op!.chief ? pounceTold(g, nat, e, 'go', 1, [], isOwnOp(op)) : '') : op!.news;
     if (h && news) h.text = `${h.text} ${news}`;
   }
   // In the last act there are no sides left to take.

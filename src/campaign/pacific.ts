@@ -85,6 +85,7 @@ import { neverHis } from './line';
 import { ownPath } from './league';
 import openData from '../../data/campaign/open.json';
 import { truceBars } from './parley';
+import { noScript } from './noscript';
 
 /** A country's shipping in the Pacific (ruling 190; the Pacific planner's paper 05; pacific.json, 'runs'). */
 export interface RunRules {
@@ -853,7 +854,8 @@ export interface ShoreLift { left: number; of: number; from: number; next: numbe
  * binds alone. Null where the count is not read.
  */
 export function shoreLift(g: Game, nat: string, to: Region): ShoreLift | null {
-  const L = reads(g) && !shoreFreeOn(g) ? PACIFIC!.lift : undefined;
+  // (Anything goes has no script, noscript.ts: a country's own ships decide what it lands, never the record's half-years.)
+  const L = reads(g) && !shoreFreeOn(g) && !noScript(g) ? PACIFIC!.lift : undefined;
   if (!L || g.turn > L.until || nat === PACIFIC!.power || allied(g, nat, PACIFIC!.power)) return null;
   if (!atWar(g, nat, to.ctrl) || !pacificGround(g, to)) return null;
   let from = 0, of = 0, next = 0, due = 0, first = true;

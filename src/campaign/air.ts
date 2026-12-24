@@ -72,6 +72,7 @@ import { AIRNAMES, airBlocked, airNamesOn, nextNumber, type Label, type RungR2 }
 import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
 import { bookAces } from '../battle/air/aces';
+import { airShare, noScript, worksAircraft } from './noscript';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -319,6 +320,9 @@ const watching = (g: Game, f: AirFleet): boolean => {
  * a withdrawal the record made is the staff's own to make there, or a battle's to bring about.
  */
 function kept(g: Game, r: FleetRow, turn = g.turn): [number, number, number] | null {
+  // (Anything goes has no script, noscript.ts: a command is kept at its first day's figure, or its share of it where the
+  // strengths were dealt level, whatever the record did with it later.)
+  if (noScript(g)) { const e = row(r.est, 1) ?? r.est[0], k = airShare(g, r.nat); return e ? [e[0], Math.round(e[1] * k), Math.round(e[2] * k)] : null; }
   let e = row(r.est, turn);
   if (!e) return e;
   if (r.watch) {
@@ -1576,7 +1580,7 @@ export function openAirWar(g: Game): void {
   for (const f of [...g.airFleets]) { seedField(g, f.base, AIRWAR.fields.seed.base); splitFleet(g, f); }
 }
 
-const seedField = (g: Game, id: number, cls: number): void => { if (fieldClass(g, id) < cls) g.flags[`af:${id}`] = cls; };
+export const seedField = (g: Game, id: number, cls: number): void => { if (fieldClass(g, id) < cls) g.flags[`af:${id}`] = cls; };
 
 /**
  * The first day's airfields, from region `from` on: a capital's, a city's and a town's by its factories and victory
@@ -2126,6 +2130,8 @@ export function airUpkeep(g: Game, nat: string): void {
   }
   for (const r of AIR.fleets) {
     if (r.nat !== nat || (r.from ?? 1) <= 1 || g.turn < r.from! || g.flags[`air:${r.name}`]) continue;
+    // (Anything goes has no script, noscript.ts: no command forms on its date. A country has the wings it builds.)
+    if (noScript(g)) continue;
     // An air force history raised for an invasion of its own planning is nobody's to raise in free play.
     if (r.scripted && g.flags.open === 1) continue;
     // (A command the record keeps at nothing this month does not form; one that moved forward forms where the record has it by now.)
@@ -2152,7 +2158,10 @@ export function airUpkeep(g: Game, nat: string): void {
   raiseAirForce(g, nat);
   const p = airPool(g, nat);
   const minor = AIR.production[nat] ? null : minorBuilt(g, nat);
-  const built = row(AIR.production[nat], g.turn) ?? minor, trained = row(AIR.pilots.perMonth[nat], g.turn) ?? (minor ? [minor[0], minor[1]] : null);
+  // (Anything goes has no script, noscript.ts: every country's works turn out aircraft by the factories it holds, one
+  // formula for all, and its schools a crew for each fighter.)
+  const works = noScript(g) ? worksAircraft(g, nat) : null;
+  const built = works ?? row(AIR.production[nat], g.turn) ?? minor, trained = works ?? row(AIR.pilots.perMonth[nat], g.turn) ?? (minor ? [minor[0], minor[1]] : null);
   if (built) { p.ftr += built[1]; p.bmr += built[2]; }
   if (trained) poolIn(g, nat, trained[1]);
   // The far side (ruling 184): whether each land group's field is fed, as the supply picture stands. (A country with no army in the field has no picture: its groups count as fed.)
@@ -2190,7 +2199,7 @@ export function airUpkeep(g: Game, nat: string): void {
       // (And what the record takes from a command that stands apart leaves with the date: it is on other rows already.)
       if (apart) { f.ftr = Math.min(f.ftr, est.ftr); f.bmr = Math.min(f.bmr, est.bmr); }
       // (So does a part of a command that leaves for a reason outside the game: home, not to the pool.)
-      for (const L of r!.leaves ?? []) {
+      for (const L of noScript(g) ? [] : r!.leaves ?? []) {
         if (L[0] !== g.turn || g.flags[`air:stay:${r!.name}:${L[0]}`] || f.raised) continue;
         if (f.kind !== 'bmr') f.ftr = Math.max(0, f.ftr - Math.round(L[1] * (f.share ?? 1)));
         if (f.kind !== 'ftr') f.bmr = Math.max(0, f.bmr - Math.round(L[2] * (f.share ?? 1)));
@@ -3800,7 +3809,7 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
     let Dnext = 0;
     a.def.forEach((x, i) => {
       const p = airPool(g, x.f.nat);
-      const built = row(AIR.production[x.f.nat], g.turn + 1), trained = row(AIR.pilots.perMonth[x.f.nat], g.turn + 1);
+      const works = noScript(g) ? worksAircraft(g, x.f.nat) : null, built = works ?? row(AIR.production[x.f.nat], g.turn + 1), trained = works ?? row(AIR.pilots.perMonth[x.f.nat], g.turn + 1);
       const can = Math.min(p.ftr + (built ? built[1] : 0), p.pilots + (trained ? trained[1] : 0));
       const lost = lostBy[x.f.nat] ?? 0;
       const back = fedNow[i] && lost > 0 ? Math.min(lost, can) * (def[i].lostFtr / lost) : 0;
@@ -5011,7 +5020,8 @@ export function airPlanName(g: Game, nat: string): string | null {
 
 /** New aircraft and pilots a nation gets each month at this point in the war. */
 export function airDeliveries(g: Game, nat: string): { ftr: number; bmr: number; pilots: number } {
-  const built = row(AIR.production[nat], g.turn), trained = row(AIR.pilots.perMonth[nat], g.turn);
+  const works = noScript(g) ? worksAircraft(g, nat) : null;
+  const built = works ?? row(AIR.production[nat], g.turn), trained = works ?? row(AIR.pilots.perMonth[nat], g.turn);
   return { ftr: built ? built[1] : 0, bmr: built ? built[2] : 0, pilots: trained ? trained[1] : 0 };
 }
 

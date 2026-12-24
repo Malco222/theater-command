@@ -62,6 +62,7 @@ import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
+import { noScript } from './noscript';
 import {
   MEN_PER_DIV, STACK, type BattleReport, type Corps, type Fleet, type Game, type Gate, type Nation, type Region, type SeaReport, type SeaSide, type SeaZone, type ShipClass, type Ships, type Stance, type FleetStance,
   type SubLook, type SubLookFleet,
@@ -3690,7 +3691,10 @@ export function navalUpkeep(g: Game, nat: string): void {
   for (const f of fleetsOf(g, nat)) { anchorMark(g, f); anchorTold(g, f); }
   // (1.5.2) A fleet of his cut off at sea beyond a shut strait: he is told once, since no admiral moves it.
   cutOffNews(g, nat);
-  for (const given of NAVY.fleets) {
+  // (Anything goes has no script, noscript.ts: no fleet forms, no ship is launched and none changes fleets on its date.
+  // A navy has the ships it builds.)
+  const script = !noScript(g);
+  if (script) for (const given of NAVY.fleets) {
     // A row with a book of its own forms by it at the book's stops, for the computer's navy (Force H in June 1940),
     // and for a player's in the start month of a campaign begun later (rider b639).
     const b = given.book;
@@ -3704,10 +3708,10 @@ export function navalUpkeep(g: Game, nat: string): void {
     headline(g, 'info', `${f.name} forms at ${f.port}.`, nat);
   }
   const named = (name: string): Fleet | undefined => g.fleets.find((f) => f.nat === nat && f.name === name);
-  for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
+  if (script) for (const b of NAVY.building) if (b.nat === nat && g.turn >= b.from && g.turn <= b.to) { const f = named(b.fleet); if (f) { mendStars(f, b.cls); f.ships[b.cls] += b.perMonth; } }
   // The month's rows, a nation's own, those that wait for a gap after the others: the gap is judged once the month's
   // comings and goings are in (the carriers' rows, ruling 233).
-  const mine = NAVY.arrivals.filter((r) => r[1] === nat);
+  const mine = script ? NAVY.arrivals.filter((r) => r[1] === nat) : [];
   // (One transfer, one line of news: where the fleet the ships go to tells this month where they came from, "the
   // battleships Idaho, Mississippi and New Mexico and the carrier Yorktown, from the Pacific, join the Atlantic Fleet",
   // the lines of the fleets they left are not told as well. 24 December 2026, from a war as America: one event was
@@ -3803,7 +3807,7 @@ export function navalUpkeep(g: Game, nat: string): void {
     if (stopOf(g) <= 2) orderedTo(g, f, b);
   }
   const out = new Map<number, number>();
-  for (const m of NAVY.moves ?? []) {
+  for (const m of script ? NAVY.moves ?? [] : []) {
     if (m.nat !== nat || (m.stops && !m.stops.includes(stopOf(g)))) continue;
     if (m.mark !== undefined) {
       // (A move by cause: the fleet is ordered to its new base the month the flag is up, and sails there as any fleet

@@ -59,6 +59,7 @@ import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './
 import { TWO, longestWaiting, remnant, twoOceansOn } from './twooceans';
 import { blunted } from './wornout';
 import { waitsForStorm } from './stormwait';
+import { noScript } from './noscript';
 
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
@@ -281,7 +282,8 @@ export function phaseFor(g: Game, nat: string): PlanPhase | null {
   if (isOpen(g)) {
     // History sets the start: the campaign in Poland was already ordered when the war began, and is fought as it was planned.
     const first = phases(nat)[0];
-    if (first?.from === 1 && first.posture === 'attack' && g.turn <= first.to && nat !== g.human && (first.enemies ?? []).some((e) => g.nations[e]?.alive && atWar(g, nat, e))) return first;
+    // (Anything goes has no script, noscript.ts: no plan of history's is fought there, the first month's neither.)
+    if (!noScript(g) && first?.from === 1 && first.posture === 'attack' && g.turn <= first.to && nat !== g.human && (first.enemies ?? []).some((e) => g.nations[e]?.alive && atWar(g, nat, e))) return first;
     return staffPhase(g, nat, (r) => aside(g, r, nat));
   }
   return phases(nat).find((p) => g.turn >= p.from && g.turn <= p.to) ?? null;

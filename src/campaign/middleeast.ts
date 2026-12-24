@@ -9,6 +9,7 @@ import type { Corps, Game, Region } from './types';
 import { allied, atWar, voyagesOf } from './game';
 import { NAVY, canPass } from './navy';
 import { stopOf } from './history';
+import { noScript } from './noscript';
 
 interface Floor { from: number; to: number; share: number }
 interface Reinforce { theatre: string; to: string[]; stop: number; risk: number; cover: number; waves: number; by: string[]; cape: number }
@@ -22,7 +23,8 @@ export const homeland = (r: Region, nat: string): boolean => r.owner === nat && 
 
 /** The floor's share this month, or null where none is set (another country, the player's, a history campaign, outside its months). */
 function floorShare(g: Game, nat: string): number | null {
-  if (g.flags.open !== 1 || nat === g.human) return null;
+  // (Anything goes has no script, noscript.ts: no army is held in the Middle East by the month.)
+  if (g.flags.open !== 1 || nat === g.human || noScript(g)) return null;
   return MIDDLE_EAST.floor[nat]?.find((f) => g.turn >= f.from && g.turn <= f.to)?.share ?? null;
 }
 

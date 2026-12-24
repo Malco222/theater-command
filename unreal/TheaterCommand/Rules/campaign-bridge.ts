@@ -173,6 +173,8 @@ import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { neutralSays, neutralSet, setNeutral, shutLine } from '../../../src/campaign/neutralports';
 import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/campaign/postroom';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
+import { noscriptSet } from '../../../src/campaign/noscript';
+import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
@@ -1309,6 +1311,8 @@ function drawView(step = false) {
     postRoom: postroomSet(s),
     // (Release 2, armclock.ts) Whether America's new formations, its factories' turn to war work and its fleets' moves between the oceans follow its patience and its wars, not the calendar (the switch as set: it reads where America's patience reads).
     armclock: armclockSet(s),
+    // (Release 2, noscript.ts) Whether Anything goes follows no history: nothing comes by the calendar, and a campaign begun there opens with level strengths and wars dealt by chance (the switch as set: it reads only at that stop of the history dial).
+    noscript: noscriptSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
     // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
@@ -11357,6 +11361,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = armclockSet(s) ? ARMCLOCK.says.on : ARMCLOCK.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'noscriptrule') {
+    // (Release 2, noscript.ts and sandbox.ts) Anything goes has no script, switched in any month. Switched on in the first
+    // month of a campaign at Anything goes it deals the level strengths and the opening wars; later only the calendar goes.
+    setNoscript(s, part[1] === 'on');
+    ok = true;
+    note = noscriptSays(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'widerrule') {
     // (Release 2, wider.ts) A wider call-up, switched in any month. Built switched off until it has been seen on the Mac.
     setWider(s, part[1] === 'on');
@@ -13886,6 +13898,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   neutralportsrule: (s) => setNeutral(s, true),
   postroomrule: (s) => setPostroom(s, true),
   armclockrule: (s) => setArmclock(s, true),
+  // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of
+  // that day. A new campaign started at Anything goes is dealt its strengths and wars here, before the first view.)
+  noscriptrule: (s) => setNoscript(s, true),
   // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
   // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),
