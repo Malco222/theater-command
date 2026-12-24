@@ -13,6 +13,7 @@ struct TMap : std::map<K, V>
 {
 	V& FindOrAdd(const K& Key) { return (*this)[Key]; }
 };
+struct FMiniatureMesh;
 struct AArmyPiece
 {
 	FVector At{ 0.0, 0.0, 0.0 }, Camp{ 0.0, 0.0, 0.0 };
@@ -36,7 +37,10 @@ struct FCampaignMapData
 	TArray<FCampaignRegion> Regions;
 	double Width = 0.0, Height = 0.0;
 	bool bWorld = false;
-	int32 FindRegionAt(double, double) const { return 0; }
+	double WorldWidth = 0.0;
+	std::function<int32(double, double)> Whose; // (which province a place is, where a test has them)
+	bool IsLoaded() const { return true; }
+	int32 FindRegionAt(double X, double Y) const { return Whose ? Whose(X, Y) : 0; }
 };
 struct FCampaignTerrain
 {
@@ -51,7 +55,7 @@ struct FCampaignGround
 	TArray<FColor> Ground, Masks, Cover;
 };
 struct FLandRiver { std::string Name; TArray<FVector2D> Course; };
-struct FLandCrossing { FVector2D At{ 0.0, 0.0 }; };
+struct FLandCrossing { int32 A = INDEX_NONE, B = INDEX_NONE, River = INDEX_NONE; FVector2D At{ 0.0, 0.0 }; };
 struct FLandRail { int32 A = INDEX_NONE, B = INDEX_NONE; FVector2D At{ 0.0, 0.0 }; };
 struct FLandFeatures
 {
@@ -86,6 +90,8 @@ struct ACampaignMapActor
 	TArray<int32> TreesDue;
 	TArray<TArray<FVector2D>> TreeClearingsKept, RiverPaths;
 	TArray<TArray<double>> RiverHalf;
+	TArray<double> RiverBroad;
+	TArray<int32> ShownDown;
 	int32 TreeLook = 0;
 	float WinterHard = 0.0f, Moon = 0.0f, NightNow = 0.0f, FrontLineGlow = 0.085f;
 	TObjectPtr<USceneComponent> Root;
@@ -95,6 +101,7 @@ struct ACampaignMapActor
 	FVector MapToWorld(double X, double Y, double Height = 0.0) const { return FVector((Data.Height * 0.5 - Y) * UnitScale, (X - Data.Width * 0.5) * UnitScale, Height * UnitScale); }
 	FVector2D WorldToMap(const FVector& World) const { return FVector2D(World.Y / UnitScale + Data.Width * 0.5, Data.Height * 0.5 - World.X / UnitScale); }
 	double HeightAt(double X, double Y) const;
+	float GroundAt(double X, double Y) const { return static_cast<float>(HeightAt(X, Y)); }
 	FVector SurfacePoint(double X, double Y, double Lift = 0.0) const { return MapToWorld(X, Y, std::max(HeightAt(X, Y), 0.0) + Lift); }
 	FVector SurfacePointOver(double X, double Y, double Lift) const { return SurfacePoint(X, Y, Lift); }
 	double TownRadius(int32 RegionId) const { return RoofsOf.at(RegionId); }

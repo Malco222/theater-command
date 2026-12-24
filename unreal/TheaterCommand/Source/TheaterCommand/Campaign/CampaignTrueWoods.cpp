@@ -105,6 +105,13 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			}
 		}
 	}
+	for (const FDrawnBridge& Bridge : DrawnBridges) // (and on no bridge's landing)
+	{
+		if (Near.IsInside(Bridge.From) || Near.IsInside(Bridge.To))
+		{
+			Lines.Add({ Bridge.From, Bridge.To });
+		}
+	}
 	TArray<FVector2D, TInlineAllocator<16>> Crossings;
 	for (const FLandCrossing& Crossing : Land.Crossings)
 	{

@@ -1,7 +1,8 @@
 // The campaign map's fourth look (release 2: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke) without the engine.
 // Builds Campaign/CampaignTrueLand.cpp and CampaignTrueWoods.cpp as they are, and the rivers' and the smoke's lines cut
 // out of CampaignMapActor.cpp (cut.py), on the engine's stand-ins of shim/, runs them and counts faults.
-//   land_test [rivers.txt]       the checks, and over Europe's own rivers where their courses are given (run.sh writes them)
+//   land_test [rivers.txt net.txt]   the checks, and over Europe's own rivers, tracks and crossings where they are given (run.sh writes them)
+//   land_test bridges <rivers.txt> <net.txt> <x> <y> <out.txt>   the rivers, tracks and bridges round a place of Europe, for a picture (draw_land.py)
 //   land_test land <out.txt>     the test's own country, its trees, their shade and its rivers, for a picture (draw_land.py)
 //   land_test smoke <out.txt> <seconds>   the billows of a small scene at that moment, for a picture (draw_smoke.py)
 
@@ -10,9 +11,11 @@
 
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/BigWorks.h"
+#include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/CampaignTrueLand.h"
 #include "Campaign/CampaignTrueWoods.h"
+#include "Campaign/MapBridges.h"
 #include "Campaign/MapCrowns.h"
 #include "Campaign/MapFields.h"
 #include "Campaign/MapRivers.h"
@@ -366,12 +369,11 @@ namespace
 	}
 
 	/** Europe's own rivers, as the game lays their courses (a line each: how broad, then x and y of every point; its curve and its wander are ACampaignMapActor::BuildWaterways'). */
-	void RealRivers(const char* From)
+	void RealRivers(const char* From, ACampaignMapActor& Map)
 	{
 		std::FILE* In = std::fopen(From, "r");
 		Wants(In != nullptr, "no courses of Europe's rivers");
 		if (!In) { return; }
-		ACampaignMapActor Map;
 		Map.Data.Width = 1491.0;
 		Map.Data.Height = 1712.0;
 		Map.Terrain.NX = 995;
@@ -407,6 +409,7 @@ namespace
 			}
 			Map.Land.Rivers.Add(River);
 			Map.TestBroads.Add(Broad);
+			Map.RiverBroad.Add(Broad);
 		}
 		std::fclose(In);
 		const double Began = FPlatformTime::Seconds();
@@ -426,6 +429,178 @@ namespace
 		}
 		std::printf("  Europe's %d rivers: %d cross-sections, %d faces of water and %d of damp ground, %d folded, %.0f ms\n", Map.Land.Rivers.Num(), Map.RiverCuts.Num(), Map.TestRivers.Triangles.Num() / 3, Map.TestDamps.Triangles.Num() / 3, Folded, 1000.0 * Took);
 		Wants(Folded * 200 < Map.RiverCuts.Num(), "Europe's rivers fold over themselves", Folded);
+	}
+
+	/** The rules' provinces, tracks and crossings (a line each: town id x y radius, province id points 0 0 x y .., rail a b x y, crossing a b river x y). */
+	bool Net(const char* From, ACampaignMapActor& Map)
+	{
+		std::FILE* In = std::fopen(From, "r");
+		Wants(In != nullptr, "no tracks of Europe");
+		if (!In) { return false; }
+		struct FProvince { int32 Id = 0; double West = 1.0e9, East = -1.0e9, North = 1.0e9, South = -1.0e9; TArray<FVector2D> Border; };
+		TArray<FProvince> Provinces;
+		char What[16];
+		double N[5];
+		while (std::fscanf(In, "%15s %lf %lf %lf %lf", What, &N[0], &N[1], &N[2], &N[3]) == 5)
+		{
+			const int32 One = static_cast<int32>(N[0]), Other = static_cast<int32>(N[1]);
+			if (What[0] == 't')
+			{
+				FCampaignRegion Region;
+				Region.Id = One;
+				Region.Center = FVector2D(N[1], N[2]);
+				Map.Data.Regions.Add(Region);
+				Map.RoofsOf[One] = N[3];
+			}
+			else if (What[0] == 'p')
+			{
+				FProvince Province;
+				Province.Id = One;
+				for (int32 K = 0; K < Other; ++K)
+				{
+					Wants(std::fscanf(In, "%lf %lf", &N[0], &N[1]) == 2, "a province is not whole");
+					Province.Border.Add(FVector2D(N[0], N[1]));
+					Province.West = FMath::Min(Province.West, N[0]);
+					Province.East = FMath::Max(Province.East, N[0]);
+					Province.North = FMath::Min(Province.North, N[1]);
+					Province.South = FMath::Max(Province.South, N[1]);
+				}
+				Provinces.Add(Province);
+			}
+			else if (What[0] == 'r')
+			{
+				FLandRail Rail;
+				Rail.A = One;
+				Rail.B = Other;
+				Rail.At = FVector2D(N[2], N[3]);
+				Map.Land.Rails.Add(Rail);
+			}
+			else
+			{
+				Wants(std::fscanf(In, "%lf", &N[4]) == 1, "a crossing is not whole");
+				FLandCrossing Crossing;
+				Crossing.A = One;
+				Crossing.B = Other;
+				Crossing.River = static_cast<int32>(N[2]);
+				Crossing.At = FVector2D(N[3], N[4]);
+				Map.Land.Crossings.Add(Crossing);
+			}
+		}
+		std::fclose(In);
+		Map.Data.Whose = [Provinces](double X, double Y)
+		{
+			for (const FProvince& Each : Provinces)
+			{
+				if (X < Each.West || X > Each.East || Y < Each.North || Y > Each.South) { continue; }
+				bool bIn = false;
+				for (int32 K = 0, Last = Each.Border.Num() - 1; K < Each.Border.Num(); Last = K++)
+				{
+					const FVector2D &A = Each.Border[K], &B = Each.Border[Last];
+					if ((A.Y > Y) != (B.Y > Y) && X < (B.X - A.X) * (Y - A.Y) / (B.Y - A.Y) + A.X) { bIn = !bIn; }
+				}
+				if (bIn) { return Each.Id; }
+			}
+			return static_cast<int32>(INDEX_NONE);
+		};
+		return true;
+	}
+
+	/** Every track that lies over water outside the towns has a bridge under it, and every bridge water under it and dry ends. */
+	void Bridges(const char* From, ACampaignMapActor& Map)
+	{
+		std::printf("the bridges\n");
+		if (!Net(From, Map)) { return; }
+		const TArray<FLandRail> Were = Map.Land.Rails;
+		const TArray<FLandCrossing> Ruled = Map.Land.Crossings;
+		Map.SeatBridges();
+		auto Depth = [&Map](const FVector2D& At) // (how far inside the water, less than nothing beside it)
+		{
+			double Most = -1.0e9;
+			for (int32 River = 0; River < Map.RiverPaths.Num(); ++River)
+			{
+				const TArray<FVector2D>& Path = Map.RiverPaths[River];
+				for (int32 K = 0; K + 1 < Path.Num(); ++K)
+				{
+					if (FMath::Abs(Path[K].X - At.X) > 6.0 || FMath::Abs(Path[K].Y - At.Y) > 6.0) { continue; }
+					Most = FMath::Max(Most, 0.5 * (Map.RiverHalf[River][K] + Map.RiverHalf[River][K + 1]) - TheaterMapBridges::Apart(At.X, At.Y, At.X, At.Y, Path[K].X, Path[K].Y, Path[K + 1].X, Path[K + 1].Y));
+				}
+			}
+			return Most;
+		};
+		auto Off = [](const FVector2D& At, const ACampaignMapActor::FDrawnBridge& Bridge) { return TheaterMapBridges::Apart(At.X, At.Y, At.X, At.Y, Bridge.From.X, Bridge.From.Y, Bridge.To.X, Bridge.To.Y); };
+		double Long = 0.0, Moved = 0.0;
+		int32 Close = 0, Over = 0;
+		for (int32 K = 0; K < Map.DrawnBridges.Num(); ++K)
+		{
+			const ACampaignMapActor::FDrawnBridge& One = Map.DrawnBridges[K];
+			const FVector2D Middle = (One.From + One.To) * 0.5;
+			double Wet = -1.0e9;
+			for (int32 Part = 1; Part < 40; ++Part) { Wet = FMath::Max(Wet, Depth(FMath::Lerp(One.From, One.To, Part / 40.0))); }
+			Wants(Wet > 0.0, "a bridge stands on dry land", K);
+			auto Under = [&Map](const FVector2D& At) { const int32 Here = Map.Data.FindRegionAt(At.X, At.Y); return Here != INDEX_NONE && FVector2D::Distance(At, Map.Data.Regions[Here].Center) < 0.62 * Map.TownRadius(Here); };
+			Wants((Depth(One.From) < 0.05 || Under(One.From)) && (Depth(One.To) < 0.05 || Under(One.To)), "a bridge ends in the water", FMath::Max(Depth(One.From), Depth(One.To)));
+			if (FVector2D::Distance(One.From, One.To) > 9.0) { std::printf("  a long one: %.1f units at %.0f, %.0f\n", FVector2D::Distance(One.From, One.To), Middle.X, Middle.Y); }
+			Long = FMath::Max(Long, FVector2D::Distance(One.From, One.To));
+			for (int32 Other = K + 1; Other < Map.DrawnBridges.Num(); ++Other)
+			{
+				const ACampaignMapActor::FDrawnBridge& Two = Map.DrawnBridges[Other];
+				const double Near = TheaterMapBridges::Apart(One.From.X, One.From.Y, One.To.X, One.To.Y, Two.From.X, Two.From.Y, Two.To.X, Two.To.Y);
+				if (Near < 0.9) { ++Close; std::printf("  two bridges %.2f apart at %.0f, %.0f\n", Near, Middle.X, Middle.Y); }
+			}
+			for (const FLandRail& Rail : Map.Land.Rails)
+			{
+				const FVector2D Stops[3] = { Map.Data.Regions[Rail.A].Center, Rail.At, Map.Data.Regions[Rail.B].Center };
+				for (int32 Leg = 0; !One.bRail && Leg < 2; ++Leg)
+				{
+					if (TheaterMapBridges::Apart(One.From.X, One.From.Y, One.To.X, One.To.Y, Stops[Leg].X, Stops[Leg].Y, Stops[Leg + 1].X, Stops[Leg + 1].Y) < 0.3)
+					{
+						++Over;
+						std::printf("  the road's bridge from %d to %d at %.0f, %.0f lies on the track from %d to %d\n", Map.Land.Crossings[One.Crossing].A, Map.Land.Crossings[One.Crossing].B, Middle.X, Middle.Y, Rail.A, Rail.B);
+					}
+				}
+			}
+		}
+		int32 Bare = 0, BareWas = 0, Looked = 0;
+		for (int32 R = 0; R < Map.Land.Rails.Num(); ++R)
+		{
+			for (int32 Now = 0; Now < 2; ++Now)
+			{
+				const FLandRail& Rail = Now == 1 ? Map.Land.Rails[R] : Were[R];
+				const FVector2D Stops[3] = { Map.Data.Regions[Rail.A].Center, Rail.At, Map.Data.Regions[Rail.B].Center };
+				for (int32 Leg = 0; Leg < 2; ++Leg)
+				{
+					const int32 Steps = FMath::CeilToInt32(FVector2D::Distance(Stops[Leg], Stops[Leg + 1]) / 0.25);
+					for (int32 K = 0; K <= Steps; ++K)
+					{
+						const FVector2D At = FMath::Lerp(Stops[Leg], Stops[Leg + 1], static_cast<double>(K) / FMath::Max(Steps, 1));
+						const int32 Here = Map.Data.FindRegionAt(At.X, At.Y);
+						if (Here == INDEX_NONE || FVector2D::Distance(At, Map.Data.Regions[Here].Center) < 0.62 * Map.TownRadius(Here) + 0.6 || Depth(At) < 0.05) { continue; }
+						if (Now == 0) { BareWas += Ruled.ContainsByPredicate([&At](const FLandCrossing& C) { return FVector2D::Distance(C.At, At) < 2.0; }) ? 0 : 1; continue; }
+						++Looked;
+						const bool bCarried = Map.DrawnBridges.ContainsByPredicate([&](const ACampaignMapActor::FDrawnBridge& B) { return B.bRail && Off(At, B) < 0.12; });
+						if (!bCarried && Bare++ < 5) { std::printf("  a track over open water at %.1f, %.1f (%d to %d)\n", At.X, At.Y, Rail.A, Rail.B); }
+					}
+				}
+			}
+			Moved = FMath::Max(Moved, FVector2D::Distance(Were[R].At, Map.Land.Rails[R].At));
+		}
+		int32 Dry = 0;
+		double Farthest = 0.0;
+		for (int32 K = 0; K < Ruled.Num(); ++K)
+		{
+			Dry += Depth(Ruled[K].At) < 0.0 ? 1 : 0;
+			Farthest = FMath::Max(Farthest, FVector2D::Distance(Ruled[K].At, Map.Land.Crossings[K].At));
+			if (FVector2D::Distance(Ruled[K].At, Map.Land.Crossings[K].At) > 12.0) { std::printf("  the crossing from %d to %d is moved %.1f, to %.0f, %.0f (%s)\n", Ruled[K].A, Ruled[K].B, FVector2D::Distance(Ruled[K].At, Map.Land.Crossings[K].At), Map.Land.Crossings[K].At.X, Map.Land.Crossings[K].At.Y, Map.DrawnBridges.ContainsByPredicate([K](const ACampaignMapActor::FDrawnBridge& B) { return B.Crossing == K && B.bRail; }) ? "rail" : "road"); }
+			Wants(Depth(Map.Land.Crossings[K].At) > -1.5, "one of the rules' crossings lies on dry land", K);
+		}
+		Map.ShownDown.Add(Map.DrawnBridges.Num() > 0 ? Map.DrawnBridges[0].Crossing : 0);
+		FMiniatureMesh Model;
+		Map.StandBridges(Model);
+		Finite(Model.Vertices, "a bridge stands nowhere");
+		std::printf("  %d of %d crossings stood on dry land; %d of %d looks at a track over water find no bridge (%d before); the longest is %.1f, a crossing moved %.1f at most and a track's bend %.1f; %d faces\n", Dry, Ruled.Num(), Bare, Looked, BareWas, Long, Farthest, Moved, Model.Triangles.Num() / 3);
+		Wants(Bare == 0, "a track runs over water without a bridge", Bare);
+		Wants(Over == 0, "a road's bridge lies across a track", Over);
+		Wants(Close == 0, "two bridges stand in each other", Close);
 	}
 
 	/** A town that smokes, a wrecked prize that burns, wrecks, a siege, a ship going down, a battle; an army behind a chimney. */
@@ -572,6 +747,58 @@ int main(int Count, char** Said)
 		std::fclose(Picture);
 		return 0;
 	}
+	if (Count == 7 && std::string(Said[1]) == "bridges")
+	{
+		ACampaignMapActor Map;
+		RealRivers(Said[2], Map);
+		if (!Net(Said[3], Map)) { return 1; }
+		Map.SeatBridges();
+		const FVector2D Place(std::atof(Said[4]), std::atof(Said[5]));
+		std::FILE* Out = std::fopen(Said[6], "w");
+		const FVector Here = Map.MapToWorld(Place.X, Place.Y);
+		auto Face = [&](const char* What, const TArray<FVector>& Points, const TArray<FColor>& Inks, const TArray<int32>& Faces)
+		{
+			for (int32 F = 0; F + 2 < Faces.Num(); F += 3)
+			{
+				if (FVector::DistSquared2D(Points[Faces[F]], Here) > 900.0 * 900.0) { continue; }
+				std::fprintf(Out, "%s", What);
+				for (int32 P = 0; P < 3; ++P)
+				{
+					const FVector& At = Points[Faces[F + P]];
+					const FColor& Ink = Inks[Faces[F + P]];
+					std::fprintf(Out, " %.2f %.2f %.2f %d %d %d %d", At.X - Here.X, At.Y - Here.Y, At.Z, Ink.R, Ink.G, Ink.B, Ink.A);
+				}
+				std::fprintf(Out, "\n");
+			}
+		};
+		const TArray<FColor> Earth = { FColor(92, 92, 62), FColor(92, 92, 62), FColor(92, 92, 62), FColor(92, 92, 62) };
+		for (int32 Tile = 0; Tile < 400; ++Tile)
+		{
+			const FVector Corner = Here + FVector(-800.0 + 80.0 * (Tile % 20), -800.0 + 80.0 * (Tile / 20), 10.0);
+			Face("ground", { Corner, Corner + FVector(80.0, 0.0, 0.0), Corner + FVector(80.0, 80.0, 0.0), Corner + FVector(0.0, 80.0, 0.0) }, Earth, { 0, 1, 2, 0, 2, 3 });
+		}
+		Face("dark", Map.TestDamps.Vertices, Map.TestDamps.Colors, Map.TestDamps.Triangles);
+		Face("water", Map.TestRivers.Vertices, Map.TestRivers.Colors, Map.TestRivers.Triangles);
+		FMiniatureMesh Model;
+		for (const FLandRail& Rail : Map.Land.Rails)
+		{
+			const FVector2D Stops[3] = { Map.Data.Regions[Rail.A].Center, Rail.At, Map.Data.Regions[Rail.B].Center };
+			for (int32 Leg = 0; Leg < 2; ++Leg)
+			{
+				const FVector A = Map.SurfacePointOver(Stops[Leg].X, Stops[Leg].Y, 0.155), B = Map.SurfacePointOver(Stops[Leg + 1].X, Stops[Leg + 1].Y, 0.155);
+				Model.Box((A + B) * 0.5, FVector((B - A).Size(), 2.8, 0.1), FLinearColor(FColor(52, 38, 30)), FMath::RadiansToDegrees(FMath::Atan2(B.Y - A.Y, B.X - A.X)));
+			}
+		}
+		for (const FCampaignRegion& Region : Map.Data.Regions) { Model.Box(Map.SurfacePointOver(Region.Center.X, Region.Center.Y, 0.0), FVector(14.0, 14.0, 20.0) , FLinearColor(FColor(130, 80, 66))); }
+		int32 Down = INDEX_NONE;
+		double Least = 1.0e9;
+		for (const ACampaignMapActor::FDrawnBridge& One : Map.DrawnBridges) { if (One.Crossing != INDEX_NONE && One.bRail && FVector2D::Distance(One.From, Place) < Least && std::getenv("BLOWN")) { Least = FVector2D::Distance(One.From, Place); Down = One.Crossing; } }
+		Map.ShownDown.Add(Down);
+		Map.StandBridges(Model);
+		Face("ground", Model.Vertices, Model.Colors, Model.Triangles);
+		std::fclose(Out);
+		return 0;
+	}
 	if (Count == 4 && std::string(Said[1]) == "smoke")
 	{
 		ACampaignMapActor Map;
@@ -608,7 +835,12 @@ int main(int Count, char** Said)
 	Map.bTrueWoods = true;
 	Planted(Map, false);
 	Rivers(Map);
-	if (Count == 2) { RealRivers(Said[1]); }
+	if (Count == 3)
+	{
+		ACampaignMapActor Europe;
+		RealRivers(Said[1], Europe);
+		Bridges(Said[2], Europe);
+	}
 	std::printf("the woods again\n");
 	Planted(Map, true);
 	Map.TreeLook = 4;
