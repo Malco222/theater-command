@@ -188,6 +188,34 @@ describe('the BUILD screen', () => {
     }
   }, 60000);
 
+  it('calls up more of a small country\'s people for a unit it lacks the men for', () => {
+    const g = war('SWE');
+    Object.assign(g.nations.SWE, { pp: 60, pc: 20 });
+    g.flags['mp:SWE'] = 0.4;
+    const men = (b: { units: { id: string; needs: { k: string }[]; state: string; away: number }[] }, id = 'mg') => { const u = b.units.find((x) => x.id === id)!; return { u, m: u.needs.find((x) => x.k === 'men') as any }; };
+    TC().load(saveGame(g));
+    expect(men(TC().raiseBoard(-1)).m.fix, 'no wider call-up, no press').toBe('');
+    const alone = men(TC().raiseBoard(-1)).u.away;
+    TC().r2Ship(['widerrule']);
+    const { u, m } = men(TC().raiseBoard(-1));
+    expect([u.state, m.ok, m.fix, m.terms, m.can]).toEqual(['locked', false, 'Call up 30,000 more men', '6 political capital', true]);
+    expect([u.away, alone > 1]).toEqual([1, true]);
+    TC().act(m.act); // (asked twice: it cannot be undone)
+    expect(TC().act(m.act).ok).toBe(true);
+    expect([men(TC().raiseBoard(-1)).u.state, men(TC().raiseBoard(-1)).m.ok]).toEqual(['ready', true]);
+    // Two more, and the men are gone: the next call is three turns after the last.
+    for (let k = 0; k < 2; k++) expect(TC().act('raise:order:1:-1:corps:mg').ok).toBe(true);
+    const then = men(TC().raiseBoard(-1));
+    expect([then.m.can, then.u.away]).toEqual([false, 4]);
+    expect(then.m.whyNot).toMatch(/still being gathered in/);
+    // A great power calls nobody this way.
+    const big = war('ITA');
+    big.flags['mp:ITA'] = 0.4;
+    TC().load(saveGame(big));
+    TC().r2Ship(['widerrule']);
+    expect(men(TC().raiseBoard(-1)).m.fix).toBe('');
+  });
+
   it('says when a busy factory is free again', () => {
     const g = war('GRE');
     g.nations.GRE.pp = 500;

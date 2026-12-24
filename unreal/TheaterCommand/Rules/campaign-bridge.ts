@@ -10120,8 +10120,8 @@ function raiseScreen(s: Game, sel: number) {
       return {
         k: x.k, ok: x.ok, n: x.n, text: x.k === 'money' ? `${n(shown(u.cost))} in the treasury` : x.text, tail: x.k === 'money' ? (x.ok ? `you have ${n(money)}` : saving(u.cost)) : x.tail,
         // (One press does something about it: its words, what it costs and takes, and why it cannot be pressed now.)
-        fix: f ? f.label : '', terms: f ? `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}` : '',
-        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? 'It is not your month.' : f.why ?? '') : '',
+        fix: f ? f.label : '', terms: f ? (f.do === 'callup' ? `${f.capital} political capital` : `${price ? `${n(price)}, ` : ''}${turnsWord(f.turns)}`) : '',
+        act: f ? (f.do === 'research' ? `raise:research:${f.id}` : f.do === 'callup' ? 'men:wider' : `raise:${f.do}:${f.region}`) : '', can: !!f && up && f.why === null, whyNot: f ? (!up ? 'It is not your month.' : f.why ?? '') : '',
       };
     }),
   }));

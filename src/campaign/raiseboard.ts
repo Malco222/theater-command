@@ -16,11 +16,12 @@ import { ARSENAL, isCity, offers, yardLevel, type Hull, type Offer, type Wing } 
 import { canRaiseKind, eliteNeeds, isHome, needsOf } from './economy';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Region } from './types';
-import { menLeft, menRules } from './manpower';
+import { classNow, menLeft, menRules } from './manpower';
 import { QUICK, quick, quickNeeds } from './quickbuild';
 import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotResearch, whyNoPara, workOf } from './tech';
 import { eliteOf, specialsOf, whyNoElite } from './traits';
 import { whyNoPlans } from './plans';
+import { WIDER, widerView } from './wider';
 import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
 
@@ -41,8 +42,8 @@ export interface BoardNeed {
   text: string; tail: string;
   /** How many of them, for the card's short row of ticks: 0 where a tick says it all. */
   n: number;
-  /** What one press does about it, or null: the technology to begin, or the region and the work to order there. */
-  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | null;
+  /** What one press does about it, or null: the technology to begin, the region and the work to order there, or more of the country's people to call up (wider.ts), at a price in political capital. */
+  fix: { do: 'research'; id: string; label: string; turns: number; why: string | null } | { do: 'factory' | 'yard'; region: number; label: string; cost: number; turns: number; why: string | null } | { do: 'callup'; label: string; capital: number; turns: number; why: string | null } | null;
 }
 
 export interface BoardUnit {
@@ -87,6 +88,25 @@ export const FAR = 100;
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const inTurns = (n: number): string => (n <= 1 ? 'next turn' : `in ${n} turns`);
+/**
+ * The men a unit is short of: the press that calls up more of the player's people where his country may (wider.ts), and
+ * the turns until there are enough, by such calls or by the classes that come of age, whichever is sooner.
+ */
+function menNeed(g: Game, nat: string, heads: number, men: number): { need: BoardNeed; turns: number } {
+  const short = heads - men * MEN_PER_DIV, ok = short <= 1e-6;
+  const need: BoardNeed = { k: 'men', ok, text: `${people(heads)} men`, tail: `you have ${people(men * MEN_PER_DIV)}`, n: 0, fix: null };
+  if (ok) return { need, turns: 0 };
+  const month = classNow(g, nat) * MEN_PER_DIV;
+  let turns = month > 0 ? Math.ceil(short / month - 1e-9) : FAR;
+  const v = nat === g.human ? widerView(g) : null;
+  if (v && v.men > 0 && (!v.why || v.wants)) {
+    const first = v.wants === 'months' ? Math.max(1, (g.flags[`widet:${nat}`] ?? g.turn) + WIDER.gap - g.turn) : v.wants ? 1 : 0;
+    turns = Math.min(turns, first + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
+    need.fix = { do: 'callup', label: `Call up ${people(v.men)} more men`, capital: v.cost, turns: 0, why: v.why };
+  }
+  return { need, turns: Math.min(turns, FAR) };
+}
+
 const people = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : Math.round(n / 100) * 100 >= 1000 ? (Math.round(n / 100) * 100).toLocaleString('en-US') : String(Math.max(0, Math.round(n))));
 
 /** The unit an order is, for its picture, its words and the plans it serves: 'arm', 'heavy', 'ftr', 'bb'. */
@@ -174,6 +194,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   };
 
   const men = menRules(g) ? Math.max(0, menLeft(g, nat)) : Infinity;
+  const drafted = new Set<string>(); // (the units that wait longest on their men)
 
   const units: BoardUnit[] = [];
   for (const o of list) {
@@ -244,7 +265,12 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     }
     if (o.at < 0 && group === 'air' && !needs.some((x) => !x.ok)) needs.push({ k: 'field', ok: false, text: 'an airfield', tail: 'build one in a province first', n: 0, fix: null });
     const heads = small ? small.divs * MEN_PER_DIV : o.men ?? 0;
-    if (heads && Number.isFinite(men)) needs.push({ k: 'men', ok: men * MEN_PER_DIV >= heads - 1e-6, text: `${people(heads)} men`, tail: `you have ${people(men * MEN_PER_DIV)}`, n: 0, fix: null });
+    if (heads && Number.isFinite(men)) {
+      const m = menNeed(g, nat, heads, men);
+      if (m.turns > wait) drafted.add(o.key);
+      needs.push(m.need);
+      wait = Math.max(wait, m.turns);
+    }
     const paid = n.pp >= cost - 1e-9;
     needs.push({ k: 'money', ok: paid, text: '', tail: '', n: 0, fix: null }); // (the bridge writes the money's words, in its own scale)
     const why = small ? (small.ok ? null : small.why) : o.why;
@@ -305,7 +331,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const tech = tanks.needs.find((x) => x.k === 'tech' && !x.ok), works = tanks.needs.find((x) => x.k === 'works' && !x.ok);
     const first = tanks.away - tanks.turns;
     // (Where the money takes longer than the rest, the money is what the sentence speaks of.)
-    const why = first > tanks.wait ? 'to save up for them' : tech && works ? 'for the research and the factory together' : tech ? 'to research them' : 'to put up the factory';
+    const why = first > tanks.wait ? 'to save up for them' : drafted.has('corps:arm') ? 'to gather the men for them' : tech && works ? 'for the research and the factory together' : tech ? 'to research them' : 'to put up the factory';
     if ((tech || works) && tanks.away < FAR) road = `Your first tanks are ${plural(tanks.away, 'turn')} away: ${first} ${why}, ${tanks.turns} to build.`;
   }
   return { units, cities: cities.slice(0, BOARD.cities), road };
