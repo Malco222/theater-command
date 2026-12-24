@@ -170,6 +170,7 @@ namespace
 			if (D.AsksChase(1.0)) { Key(Dice() % 3 ? "P" : "L"); ++Chases; return; }
 			if (Real < NextAct) return;
 			NextAct = Real + 6.0;
+			if (D.Press("no")) return; // (his own right click on the sea in a pursuit asked him "Let them go?", and the battle waits for the answer)
 			const std::vector<const SeaShow::ShipOut*> Mine = Of(true);
 			if (Mine.empty()) return;
 			bool bFirst = true;
