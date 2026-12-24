@@ -546,10 +546,66 @@ export function threatOdds(g: Game, nat: string, region: number): { odds: number
 interface Target { p: Prize; hard: boolean; again: boolean; odds: number }
 
 /**
+ * (The campaign playtest of 24 December 2026, second look, find 10: seven British corps in France, and a cabinet that
+ * asked for Mersa Matruh; its richest three towns in reach were Tobruk, Derna and Le Mans, with one worn corps before
+ * Derna and seven before Le Mans.) How well each of these enemy towns lies to where his army fights: 0 on his main front,
+ * where the army in reach of the town is at least half of the largest there; 1 elsewhere on that front; 2 on any other.
+ * A front is ground his side holds that hangs together by land, and its army is his corps within reach of these towns
+ * (`take.reach` provinces, by that ground): the corps his own staff would bring up. The main front is the one where he has
+ * fought or taken ground within the last `hold.fresh` months, if at least half as much of his army stands there as on any
+ * other; then the one with the most of it (in May 1941 as many British corps sat idle before Mersa Matruh as stood in
+ * France, newly landed). Read for the choice of the town alone, from where his own corps stand and what they did.
+ */
+function armyRanks(g: Game, nat: string, towns: Region[]): Map<number, 0 | 1 | 2> {
+  const open = (x: Region): boolean => allied(g, nat, x.ctrl) || fieldOf(nat, x).length > 0;
+  const front = new Map<number, number>();
+  const flood = (from: number): void => {
+    const ring = [from];
+    front.set(from, from);
+    for (let i = 0; i < ring.length; i++) for (const j of g.regions[ring[i]].nb) if (!front.has(j) && open(g.regions[j])) { front.set(j, from); ring.push(j); }
+  };
+  const near = towns.map((r) => {
+    // His corps in the town's own country and up to `reach` provinces off, and the front with the most of them.
+    const seen = new Set<number>([r.id]), found = [...fieldOf(nat, r)];
+    let ring = r.nb.filter((j) => open(g.regions[j]));
+    const on = new Map<number, number>();
+    for (const j of ring) { seen.add(j); if (!front.has(j)) flood(j); }
+    for (let d = 1; d <= GOV.directives.take.reach && ring.length; d++) {
+      const next: number[] = [];
+      for (const i of ring) {
+        const here = fieldOf(nat, g.regions[i]), f = front.get(i)!;
+        found.push(...here);
+        on.set(f, (on.get(f) ?? 0) + weight(here));
+        for (const j of g.regions[i].nb) if (!seen.has(j) && open(g.regions[j])) { seen.add(j); if (!front.has(j)) front.set(j, f); next.push(j); }
+      }
+      ring = next;
+    }
+    const at = [...on.keys()].sort((a, b) => on.get(b)! - on.get(a)! || a - b)[0] ?? -1;
+    return { id: r.id, at, corps: found, body: weight(found) };
+  });
+  const armies = new Map<number, Set<Corps>>();
+  for (const x of near) { const a = armies.get(x.at) ?? new Set<Corps>(); for (const c of x.corps) a.add(c); armies.set(x.at, a); }
+  // Of the fronts with at least half as much of his army as the largest, the one that is on the move: where he has fought
+  // of late, or taken ground from an enemy (a landing nobody met is written down as no battle). Then the largest.
+  const mass = new Map([...armies].map(([at, a]) => [at, weight([...a])] as const)), top = Math.max(0, ...mass.values());
+  const late = GOV.directives.hold.fresh, fought = new Set<number>();
+  for (const [i, f] of front) { const r = g.regions[i]; if (r.ctrl === nat && g.turn - r.since <= late && r.prev && atWar(g, nat, r.prev)) fought.add(f); }
+  for (const rep of g.reports) {
+    if (g.turn - rep.turn > late || (rep.attNat !== nat && rep.defNat !== nat)) continue;
+    for (const j of [rep.region, ...(g.regions[rep.region]?.nb ?? [])]) if (front.has(j)) fought.add(front.get(j)!);
+  }
+  const call = (at: number): number => (mass.get(at)! < top / 2 ? 2 : fought.has(at) ? 0 : 1);
+  const main = [...armies.keys()].sort((a, b) => call(a) - call(b) || mass.get(b)! - mass.get(a)! || a - b)[0];
+  const most = Math.max(0, ...near.filter((x) => x.at === main).map((x) => x.body));
+  return new Map(near.map((x) => [x.id, x.at !== main ? 2 : x.body >= most / 2 - 1e-9 ? 0 : 1]));
+}
+
+/**
  * The towns the cabinet could ask for, the best first: enemy towns in reach against which the attack card, with
  * the player's corps in reach brought up, reads fair odds. A town his side already stands round is about to fall,
  * and is not asked for. With no fair one it names a hard one, and only with nothing else one it has asked for and
- * not been given.
+ * not been given. Of each of these the front where his army fights comes first, a hard town there before a
+ * fair one on another front (armyRanks).
  */
 function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boolean = () => true): Target[] {
   const T = GOV.directives.take;
@@ -565,8 +621,13 @@ function takeable(g: Game, nat: string, st: GovState, only: (r: Region) => boole
     const asked = st.asked?.[r.id];
     all.push({ p, hard: odds < T.odds, again: asked !== undefined && g.turn - asked < T.again, odds });
   }
-  const tiers = [all.filter((x) => !x.hard && !x.again), all.filter((x) => x.hard && !x.again), all.filter((x) => !x.hard && x.again), all.filter((x) => x.hard && x.again)];
-  return tiers.find((t) => t.length) ?? [];
+  if (!all.length) return all;
+  const ranks = armyRanks(g, nat, all.map((x) => g.regions[x.p.region])), rank = (x: Target): number => ranks.get(x.p.region) ?? 2;
+  for (const again of [false, true]) for (const [hard, at] of [[false, 0], [false, 1], [true, 0], [true, 1], [false, 2], [true, 2]] as const) {
+    const tier = all.filter((x) => x.again === again && x.hard === hard && rank(x) === at);
+    if (tier.length) return tier;
+  }
+  return [];
 }
 
 /** Who is pressing a country: whoever holds most of its home ground, or failing that stands round its capital. */
