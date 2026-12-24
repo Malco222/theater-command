@@ -3,6 +3,7 @@
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleState.h"
+#include "Battle/LandHudWords.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -117,6 +118,20 @@ namespace
 	{
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
 	}
+
+	/**
+	 * The plainer battle screen (release 2, the land rule row `clearhud`; Brian, 24 December 2026 12:37Z: "making sure the
+	 * gameplay during the battles is easy and fun"). In a battle of his own: what wins it and the time left in the top
+	 * bar, every unit's card in view at once along the foot, the clock's buttons under the clock, the camera's in one
+	 * block with the map of the field at the bottom right, no word STAFF on every name (his own orders' units stand on
+	 * brass instead), the dispatches gathered, and a sentence for the button under the pointer. Off: the screen as it was.
+	 */
+	bool ClearHud(const FLandBattleState& S)
+	{
+		return S.General.bOn && FLandLive::RuleNow(TEXT("clearhud"));
+	}
+	/** Its block of camera buttons at the bottom right: as wide as the map of the field, two buttons a row. */
+	constexpr double CameraW = 208.0, CameraRowH = 26.0, CameraGap = 4.0;
 
 	/**
 	 * After the break (release 2, the battle rule `pursue`): the question PURSUE or END THE BATTLE is up. It holds the
@@ -275,6 +290,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		return LayerId;
 	}
 	const LandDesk::Words& W = S.Words;
+	// (the plainer screen, release 2: its dispatches are gathered, a dozen of a kind in one line)
+	const bool bClear = ClearHud(S);
+	std::vector<LandDesk::Line> Gathered;
+	if (bClear && !S.bCard)
+	{
+		Gathered = LandHudWords::Gather(S.Rec, S.Battle, static_cast<size_t>(GeneralStripLines));
+	}
+	const std::vector<LandDesk::Line>& NewsLines = bClear ? Gathered : W.Lines;
 	static const FSlateColorBrush Solid(FLinearColor::White);
 	const FVector2D Size = Geometry.GetLocalSize();
 	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
@@ -387,12 +410,16 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 				Tops.Add({ TEXT("\u2212  +"), TEXT(""), TEXT(""), false });
 			}
 		}
-		Tops.Add({ TEXT("FILM"), TEXT("C"), TEXT("general:film"), false });
-		// (his view from above in one press, lit while it is on; pressed again, back as it was)
-		Tops.Add({ TEXT("TOP VIEW"), TEXT("O"), TEXT("general:topview"), S.GeneralEye.TopView() });
+		// (the plainer screen, release 2: the camera's buttons stand in their own block at the bottom right)
+		if (!bClear)
+		{
+			Tops.Add({ TEXT("FILM"), TEXT("C"), TEXT("general:film"), false });
+			// (his view from above in one press, lit while it is on; pressed again, back as it was)
+			Tops.Add({ TEXT("TOP VIEW"), TEXT("O"), TEXT("general:topview"), S.GeneralEye.TopView() });
+		}
 		// (the free view, release 2: the hill view, lit while a low look is on, and the lock-on, lit while his view
 		// follows a unit; with the row off neither button is there)
-		if (S.bFreeView)
+		if (S.bFreeView && !bClear)
 		{
 			Tops.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 			Tops.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), S.GeneralIn.bFollow && S.GeneralEye.Following() >= 0 });
@@ -413,6 +440,17 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		TopsW += TopWidth(P) + 5.0;
 	}
+	// (the plainer screen keeps the clock's buttons under the clock: where the bar is short of room the paces' key marks
+	// go first, for the keys still work)
+	if (bClear && Size.X - 22.0 - TopsW < Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0)
+	{
+		TopsW = 0.0;
+		for (FTop& P : Tops)
+		{
+			P.Key = P.Label[0] == TEXT('\u00D7') ? TEXT("") : P.Key;
+			TopsW += TopWidth(P) + 5.0;
+		}
+	}
 	// (clear of the tug of war and its flags in the middle: 190 either side of the middle, the flag and a margin)
 	bControlsOnTop = Tops.Num() > 0 && Size.X - 22.0 - TopsW >= Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0;
 	if (bGeneral)
@@ -432,9 +470,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			const FSlateFontInfo NewsFace = Typed(10.0f);
 			const double NewsRoom = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
 			double NewsY = 66.0 + 4.0;
-			for (int32 K = static_cast<int32>(W.Lines.size()) - 1; K >= 0 && NewsBoxes.Num() < 3; --K)
+			for (int32 K = static_cast<int32>(NewsLines.size()) - 1; K >= 0 && NewsBoxes.Num() < 3; --K)
 			{
-				const LandDesk::Line& L = W.Lines[static_cast<size_t>(K)];
+				const LandDesk::Line& L = NewsLines[static_cast<size_t>(K)];
 				for (const FString& Text : Wrap(Wide(L.Text), NewsFace, NewsRoom))
 				{
 					if (NewsBoxes.Num() >= 3)
@@ -537,7 +575,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// The tug of war: his colour from his flag, the enemy's from theirs, meeting at the knot with the card's small
 		// gap; a pale mark at the middle (level). No ticks, no words. His flag on the left, whichever side he plays (the
 		// desk's knot and bars are read from his side: SCREEN-2).
-		const double Mid = Size.X * 0.5, BW = 380.0, BX = Mid - BW * 0.5, BY = 12.0, BH = 10.0;
+		const double Mid = Size.X * 0.5, BW = 380.0, BX = Mid - BW * 0.5, BY = bClear ? 9.0 : 12.0, BH = 10.0;
 		const double FlagW = 27.0, FlagH = 18.0;
 		Flag(W.Own, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
 		Flag(1 - W.Own, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
@@ -547,12 +585,36 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		Fill(BX + Knot + Gap * 0.5, BY, FMath::Max(0.0, BW - Knot - Gap * 0.5), BH, Slate, 3);
 		Fill(Mid - 1.0, BY - 3.0, 2.0, BH + 6.0, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 4);
 		// HOW NEAR TO BREAKING OFF: one bar a side, no numbers; his own amber past three quarters.
-		const double HY = BY + 22.0, HalfW = 150.0;
-		Centred(TEXT("HOW NEAR TO BREAKING OFF"), Mid, HY + 8.0, SmallCaps(), Muted, 2);
+		// (the plainer screen: its words between the two bars, and what wins the battle under them)
+		const double HY = bClear ? BY + 19.0 : BY + 22.0, HalfW = bClear ? 122.0 : 150.0;
+		Centred(bClear ? TEXT("NEAR BREAKING") : TEXT("HOW NEAR TO BREAKING OFF"), Mid, bClear ? HY - 5.0 : HY + 8.0, SmallCaps(), Muted, 2);
 		Fill(BX, HY, HalfW, 6.0, Track, 2);
-		Fill(BX + HalfW * (1.0 - FMath::Clamp(W.BreakOwn, 0.0, 1.0)), HY, HalfW * FMath::Clamp(W.BreakOwn, 0.0, 1.0), 6.0, W.BreakOwn >= 0.75 ? Amber : Cream, 3);
+		Fill(BX + HalfW * (1.0 - FMath::Clamp(W.BreakOwn, 0.0, 1.0)), HY, HalfW * FMath::Clamp(W.BreakOwn, 0.0, 1.0), 6.0, W.BreakOwn >= 0.75 ? Amber : bClear ? Brass : Cream, 3);
 		Fill(BX + BW - HalfW, HY, HalfW, 6.0, Track, 2);
-		Fill(BX + BW - HalfW, HY, HalfW * FMath::Clamp(W.BreakEnemy, 0.0, 1.0), 6.0, Paper, 3);
+		Fill(BX + BW - HalfW, HY, HalfW * FMath::Clamp(W.BreakEnemy, 0.0, 1.0), 6.0, bClear ? Slate : Paper, 3);
+		if (bClear)
+		{
+			const LandHudWords::Aim Now = LandHudWords::AimAt(S.Rec, S.Battle, S.General.bAllBack);
+			Centred(Wide(Now.Line()), Mid, HY + 13.0, Typed(11.5f, true, 20), Now.bLast ? Amber : BrightBrass, 2);
+			// (the pointer on the bars: what they say, in two sentences on paper under the bar)
+			if (bGeneral && GeneralHeld < 0 && !AfterAsking(&S) && !S.General.bAllBackAsk && HoverAt.Y >= 0.0 && HoverAt.Y < BarH && FMath::Abs(HoverAt.X - Mid) <= BW * 0.5 + 38.0)
+			{
+				const FSlateFontInfo SaidFace = Serif(TEXT("Regular"), 13.0f);
+				const TArray<FString> Said = Wrap(TEXT("The wide bar is the battle so far: brass is your army, gray is theirs, and the longer side is doing better. The two thin bars fill as each army nears breaking. When theirs is full they give up the field and you have won. When yours is full, you have lost it."), SaidFace, 520.0);
+				double SaidW = 0.0;
+				for (const FString& Each : Said)
+				{
+					SaidW = FMath::Max(SaidW, WideOf(Each, SaidFace));
+				}
+				const double PX = Mid - SaidW * 0.5 - 12.0, PY = BarH + 8.0, PH = 14.0 + 20.0 * Said.Num();
+				Fill(PX - 1.0, PY - 1.0, SaidW + 26.0, PH + 2.0, Brass, 12);
+				Fill(PX, PY, SaidW + 24.0, PH, Paper, 12);
+				for (int32 K = 0; K < Said.Num(); ++K)
+				{
+					Write(Said[K], PX + 12.0, PY + 6.0 + 20.0 * K, SaidFace, DeskInk, 13);
+				}
+			}
+		}
 	}
 
 	// ---- The dispatches: bottom left, the newest last, fading as they age. A long one wraps short of the strip's buttons
@@ -564,7 +626,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const double Room = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
 		TArray<TArray<FString>> Pieces;
 		int32 Rows = 0;
-		for (const LandDesk::Line& L : W.Lines)
+		for (const LandDesk::Line& L : NewsLines)
 		{
 			Pieces.Add(Wrap(Wide(L.Text), Face, Room));
 			Rows += Pieces.Last().Num();
@@ -578,7 +640,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			int32 Shown = 0;
 			for (int32 K = Pieces.Num() - 1; K >= 0 && Shown < GeneralStripLines; --K)
 			{
-				const LandDesk::Line& L = W.Lines[static_cast<size_t>(K)];
+				const LandDesk::Line& L = NewsLines[static_cast<size_t>(K)];
 				const float Fade = static_cast<float>(FMath::Clamp(1.0 - (L.Age - 0.7) / 0.3, 0.0, 1.0)) * (Shown == 0 ? 1.0f : Shown == 1 ? 0.8f : 0.6f);
 				for (const FString& Text : Pieces[K])
 				{
@@ -599,7 +661,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		for (int32 K = 0; K < Pieces.Num(); ++K)
 		{
-			const LandDesk::Line& L = W.Lines[static_cast<size_t>(K)];
+			const LandDesk::Line& L = NewsLines[static_cast<size_t>(K)];
 			const float Fade = static_cast<float>(FMath::Clamp(1.0 - (L.Age - 0.7) / 0.3, 0.0, 1.0));
 			for (const FString& Text : Pieces[K])
 			{
@@ -948,6 +1010,33 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			}
 		}
 	}
+	// ---- The plainer screen, release 2: what the button under the pointer does, in a sentence on paper beside it. ----
+	if (bClear && bGeneral && GeneralHeld < 0 && !bMapHeld && !AfterAsking(&S))
+	{
+		const FButton* Under = ButtonAt(HoverAt);
+		const FString Said = Under ? Wide(LandHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
+		if (!Said.IsEmpty())
+		{
+			const FSlateFontInfo SaidFace = Serif(TEXT("Regular"), 13.0f);
+			const TArray<FString> Each = Wrap(Said, SaidFace, 420.0);
+			double SaidW = 0.0;
+			for (const FString& Line : Each)
+			{
+				SaidW = FMath::Max(SaidW, WideOf(Line, SaidFace));
+			}
+			const double PW = SaidW + 20.0, PH = 10.0 + 20.0 * Each.Num();
+			// (the camera's block and the map: to the left of them, so that the button's neighbours stay in view)
+			const bool bCorner = Under->Rect.Left >= Size.X - 24.0 - CameraW && Under->Rect.Top > BarH && Under->Rect.Bottom < Size.Y - 60.0;
+			const double PX = bCorner ? Size.X - 24.0 - CameraW - 8.0 - PW : FMath::Clamp((Under->Rect.Left + Under->Rect.Right) * 0.5 - PW * 0.5, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
+			const double PY = bCorner ? (Under->Rect.Top + Under->Rect.Bottom) * 0.5 - PH * 0.5 : Under->Rect.Top - PH - 8.0 > BarH + 4.0 ? Under->Rect.Top - PH - 8.0 : Under->Rect.Bottom + 8.0;
+			Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 33);
+			Fill(PX, PY, PW, PH, Paper, 34);
+			for (int32 K = 0; K < Each.Num(); ++K)
+			{
+				Write(Each[K], PX + 10.0, PY + 4.0 + 20.0 * K, SaidFace, DeskInk, 35);
+			}
+		}
+	}
 	// (the replay map's buttons reach layer 35)
 	return LayerId + 36;
 }
@@ -1158,6 +1247,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		default: break;
 		}
 	};
+	// Whether he commands it himself (the plainer screen writes its name on brass).
+	auto HisOwn = [](const LandCommand::Tag& T) { return T.Says == LandCommand::Chip::Yours || T.Says == LandCommand::Chip::Radio; };
 	// How it stands, where that is news: running, holding until relieved (when help is due; help late, its men break
 	// sooner), gone from the field.
 	auto StateOf = [ClockNow = Clip.Now()](const LandCommand::Tag& T, FString& OutWords, FLinearColor& OutPaper, FLinearColor& OutInk)
@@ -1352,6 +1443,9 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	const bool bDrawUp = Clip.Deploying() && FLandLive::RuleNow(TEXT("drawup"));
 	const double CardH = 44.0, CardGap = 6.0, RowY = Size.Y - CardH - 10.0;
 	const double OrdersY = RowY - 28.0 - 8.0;
+	// (the plainer screen, release 2: the cards take the foot's whole width, so that all of a big army's are in view at
+	// once; the map of the field stands above them, the camera's buttons on top of it in one block)
+	const bool bClear = ClearHud(S);
 	// (release 2, its own Options row, off until passed: the map of the field at the bottom right; Brian, 26 November
 	// 2026. Open, everything at the right of the foot ends 10 clear of its left edge, the cards' row and the bar above
 	// it alike; folded, FIELD MAP stands at the foot row's right end: the UI director, 26 November 2026, 03:51Z. One
@@ -1361,8 +1455,15 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	const bool bFieldMap = FLandLive::RuleNow(TEXT("fieldmap")) && S.Rec.Ground.W > 0.0 && S.Rec.Ground.H > 0.0;
 	const double* MapOwn = Clip.Side() == 1 ? S.Rec.Ground.ZoneDef : S.Rec.Ground.ZoneAtt;
 	const bool bMapTurned = MapOwn[2] > MapOwn[0] && MapOwn[3] > MapOwn[1] ? 0.5 * (MapOwn[1] + MapOwn[3]) > 0.5 * S.Rec.Ground.H : Clip.Side() == 1;
-	MapFrame = bFieldMap && !bMapFolded ? LandFieldMap::Lay(Size.X, Size.Y, S.Rec.Ground.W, S.Rec.Ground.H, bMapTurned) : LandFieldMap::Frame();
-	const double FootRight = MapFrame.Valid() ? MapFrame.LeftOf() : Size.X - 18.0;
+	MapFrame = bFieldMap && !bMapFolded ? LandFieldMap::Lay(Size.X, bClear ? RowY : Size.Y, S.Rec.Ground.W, S.Rec.Ground.H, bMapTurned) : LandFieldMap::Frame();
+	const double FootRight = MapFrame.Valid() && !bClear ? MapFrame.LeftOf() : Size.X - 18.0;
+	// (the camera's block: TOP VIEW and FILM, HILL VIEW and LOCK ON where the free view is on, his kept views, and
+	// FIELD MAP where the map is folded away; the bar over the cards ends clear of it)
+	const double CameraX = Size.X - 18.0 - CameraW;
+	const int32 CameraRows = 2 + (S.bFreeView ? 1 : 0) + (bFieldMap && bMapFolded ? 1 : 0);
+	const double CameraH = CameraRows * (CameraRowH + CameraGap) - CameraGap;
+	const double CameraY = (MapFrame.Valid() ? MapFrame.Y - 7.0 : RowY - 10.0) - CameraH;
+	const double BarRight = bClear ? CameraX - 14.0 : FootRight;
 	// (at deploy BEGIN THE BATTLE stands where the order bar stands in battle, above the row at its right: the UI director,
 	// 20:52Z, so the cards keep the row's whole width)
 	const double FieldBottom = (bHand || Clip.Deploying() ? OrdersY : RowY) - 6.0;
@@ -1372,6 +1473,52 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	const TCHAR* const SetupWords[] = { bDrawUp ? TEXT("Place your units on your ground (the brass line): drag one, or draw a box round several and drag them as one, or DRAW UP. The clock waits.")
 		: TEXT("Drag your units anywhere on your ground (the brass line), then begin the battle. The clock waits."),
 		TEXT("Units in the woods, inside the green lines, start hidden from the enemy until it comes close or they open fire.") };
+	// (the plainer screen's own: the setup's words cut to the window, and, as the battle begins, who fights it and how an
+	// order is given; not while a field note stands, which teaches the same)
+	TArray<FString> TopWords;
+	int32 TopLeaf = 0;
+	const double TopMiddle = Clip.Deploying() ? Size.X * 0.5 : (18.0 + BarRight) * 0.5;
+	if (bClear && (Clip.Deploying() || (S.Battle < 20.0 && Clip.Chosen().empty() && !G.bAllBack && S.Rec.After == 0 && !S.FieldDesk.Showing())))
+	{
+		auto AddWords = [&](const FString& Text)
+		{
+			const FSlateFontInfo TopFace = Serif(TEXT("Regular"), 13.0f);
+			TArray<FString> Pieces;
+			Text.ParseIntoArray(Pieces, TEXT(" "), true);
+			FString Now;
+			for (const FString& Piece : Pieces)
+			{
+				const FString Tried = Now.IsEmpty() ? Piece : Now + TEXT(" ") + Piece;
+				if (!Now.IsEmpty() && WideOf(Tried, TopFace) > (Clip.Deploying() ? Size.X - 120.0 : BarRight - 60.0))
+				{
+					TopWords.Add(Now);
+					Now = Piece;
+				}
+				else
+				{
+					Now = Tried;
+				}
+			}
+			TopWords.Add(Now);
+		};
+		if (Clip.Deploying())
+		{
+			AddWords(bDrawUp ? TEXT("Drag your units anywhere inside the brass line. Draw a box round several to move them together, or use DRAW UP. The clock waits until you begin.")
+				: TEXT("Drag your units anywhere inside the brass line. The clock waits until you begin."));
+			TopLeaf = TopWords.Num();
+			if (!G.WoodsField.empty())
+			{
+				AddWords(SetupWords[1]);
+			}
+		}
+		else
+		{
+			AddWords(TEXT("Your staff is fighting the battle. To take a hand in it, click a unit, then right-click where it should go or whom it should attack."));
+			AddWords(TEXT("A name on brass is under your orders. B gives it back to your staff."));
+		}
+	}
+	// (the setup's under the top bar; the battle's first word where the orders come up, over the cards)
+	const double TopWordsY = Clip.Deploying() ? 76.0 : RowY - 10.0 - 26.0 * TopWords.Num();
 
 	// ---- Each unit's ground from high up: its real frontage washed on the ground in its side's colour, soft, fading as
 	// the eye comes down (the art director, 18:29Z: the pin's stem no longer ends over empty ground). Filled a scan line
@@ -1548,7 +1695,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			SpotterLeft = FMath::Min(SpotterLeft, Size.X - 22.0 - WideOf(Line, SpotterFace) - 12.0);
 		}
 		// (the chips stand at 78, 22 high; the lines from 8 under them, 20 each)
-		SpotterBottom = 78.0 + 22.0 + 8.0 + 20.0 * SpotterLines.Num();
+		SpotterBottom = (bClear ? 78.0 : 78.0 + 22.0 + 8.0) + 20.0 * SpotterLines.Num();
 	}
 	// (the words' plates already set this painting, each as its left, its top and its width: no word is written on
 	// another's. From high up a unit's three rings stand closer together on the screen than one word is long.)
@@ -1675,12 +1822,35 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		// (his kept views' chips under the clock, and the spotter's lines under them: as they are drawn further down)
 		const double ViewsW = 24.0 * LandGeneralEye::ViewCount + 4.0 * (LandGeneralEye::ViewCount - 1) + WideOf(TEXT("VIEWS"), Typed(10.0f, true, 30)) + 17.0;
-		Taken.push_back({ Size.X - 22.0 - ViewsW, 74.0, Size.X - 16.0, 104.0 });
+		if (!bClear)
+		{
+			Taken.push_back({ Size.X - 22.0 - ViewsW, 74.0, Size.X - 16.0, 104.0 });
+		}
+		else
+		{
+			// (the plainer screen: the camera's block and the map under it, and the words at the top)
+			Taken.push_back({ CameraX - 5.0, CameraY - 5.0, Size.X, RowY });
+			double TopW = 0.0;
+			for (const FString& Each : TopWords)
+			{
+				TopW = FMath::Max(TopW, WideOf(Each, Serif(TEXT("Regular"), 13.0f)));
+			}
+			if (TopWords.Num() > 0)
+			{
+				Taken.push_back({ TopMiddle - TopW * 0.5 - 10.0, TopWordsY, TopMiddle + TopW * 0.5 + 10.0, TopWordsY - 2.0 + 26.0 * TopWords.Num() });
+			}
+			if (S.Rec.After == 2)
+			{
+				// (the pursuit's line and its button, which OnPaint draws under the top bar)
+				const double RunW = FMath::Max(300.0, Size.X - 560.0);
+				Taken.push_back({ Size.X * 0.5 - RunW * 0.5 - 10.0, 74.0, Size.X * 0.5 + RunW * 0.5 + 10.0, 160.0 });
+			}
+		}
 		if (SpotterLines.Num() > 0)
 		{
-			Taken.push_back({ SpotterLeft, 104.0, Size.X - 16.0, SpotterBottom });
+			Taken.push_back({ SpotterLeft, bClear ? 78.0 : 104.0, Size.X - 16.0, SpotterBottom });
 		}
-		if (Clip.Deploying())
+		if (Clip.Deploying() && !bClear)
 		{
 			const FSlateFontInfo SetupFace = Serif(TEXT("Regular"), 13.0f);
 			for (int32 K = 0; K < (G.WoodsField.empty() ? 1 : 2); ++K)
@@ -1736,6 +1906,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			OwnerOf(*T, OwnerWords, OwnerPaper, OwnerInk, Air);
 			StateOf(*T, StateWords, StatePaper, StateInk);
+			if (bClear)
+			{
+				// (the plainer screen: whose it is shows in its paper, not in a word)
+				OwnerWords.Reset();
+			}
 		}
 		else if (T->bRanged)
 		{
@@ -1807,7 +1982,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
 		}
-		Fill(TX, TY, TW, TH, bFoe ? Slate : Paper, 5);
+		Fill(TX, TY, TW, TH, bFoe ? Slate : bClear && HisOwn(*T) ? Brass : Paper, 5);
 		if (TiedW > 0.0)
 		{
 			TiedChip(T->Group, TX + 4.0, TY + 2.5, 6);
@@ -1824,7 +1999,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		if (T->bKnown)
 		{
 			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
-			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : Brass, 6);
+			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : bClear ? BrightBrass : Brass, 6);
 		}
 		TagBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), M.Block });
 	}
@@ -2033,12 +2208,50 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	{
 		const FSlateFontInfo ViewsFace = Typed(10.0f, true, 30);
 		const double ChipW = 24.0, ChipH = 22.0, ChipGap = 4.0;
-		const FString ViewsWord = TEXT("VIEWS");
+		const FString ViewsWord = bClear ? TEXT("KEPT VIEWS") : TEXT("VIEWS");
 		const double ChipsW = ChipW * LandGeneralEye::ViewCount + ChipGap * (LandGeneralEye::ViewCount - 1), WordW = WideOf(ViewsWord, ViewsFace);
 		double X = Size.X - 22.0 - ChipsW;
-		const double Y = 78.0;
-		Fill(X - WordW - 17.0, Y - 4.0, WordW + 17.0 + ChipsW + 6.0, ChipH + 8.0, Plate, 10);
-		Write(ViewsWord, X - WordW - 9.0, Y + 3.0, ViewsFace, Muted, 11);
+		const double Y = bClear ? CameraY + CameraRowH + CameraGap + (S.bFreeView ? CameraRowH + CameraGap : 0.0) + 2.0 : 78.0;
+		if (bClear)
+		{
+			// (the plainer screen: the camera's block, its buttons two a row, his kept views under them)
+			Fill(CameraX - 5.0, CameraY - 5.0, CameraW + 10.0, CameraH + 10.0, Plate, 10);
+			struct FLens { const TCHAR* Label; const TCHAR* Key; const TCHAR* Action; bool bLit; int32 Row, Col; };
+			TArray<FLens> Lens;
+			Lens.Add({ TEXT("TOP VIEW"), TEXT("O"), TEXT("general:topview"), S.GeneralEye.TopView(), 0, 0 });
+			Lens.Add({ TEXT("FILM"), TEXT("C"), TEXT("general:film"), false, 0, 1 });
+			if (S.bFreeView)
+			{
+				Lens.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView(), 1, 0 });
+				Lens.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), S.GeneralIn.bFollow && S.GeneralEye.Following() >= 0, 1, 1 });
+			}
+			if (bFieldMap && bMapFolded)
+			{
+				Lens.Add({ TEXT("FIELD MAP"), TEXT("M"), TEXT("map:fold"), false, CameraRows - 1, 2 });
+			}
+			const FSlateFontInfo LensFace = Typed(10.0f, true, 0);
+			const double FirstW = 108.0;
+			for (const FLens& One : Lens)
+			{
+				const double LX = One.Col == 1 ? CameraX + FirstW + CameraGap : CameraX, LY = CameraY + One.Row * (CameraRowH + CameraGap);
+				const double LW = One.Col == 0 ? FirstW : One.Col == 1 ? CameraW - FirstW - CameraGap : CameraW;
+				const FLinearColor Ink = One.bLit ? DeskInk : Cream, Ground = One.bLit ? FLinearColor(Brass.R, Brass.G, Brass.B, 1.0f) : Leather;
+				Fill(LX, LY, LW, CameraRowH, Brass, 11);
+				Fill(LX + 1.0, LY + 1.0, LW - 2.0, CameraRowH - 2.0, Ground, 12);
+				const double CapW = WideOf(One.Key, LensFace) + 9.0, CapX = LX + LW - CapW - 5.0;
+				Write(One.Label, LX + 6.0, LY + 5.0, LensFace, Ink, 13);
+				Fill(CapX, LY + 5.0, CapW, CameraRowH - 10.0, Ink * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 13);
+				Fill(CapX + 1.0, LY + 6.0, CapW - 2.0, CameraRowH - 12.0, Ground, 14);
+				Write(One.Key, CapX + 4.5, LY + 5.0, LensFace, Ink, 15);
+				Buttons.Add({ FSlateRect(static_cast<float>(LX), static_cast<float>(LY), static_cast<float>(LX + LW), static_cast<float>(LY + CameraRowH)), One.Action });
+			}
+			Write(ViewsWord, CameraX + 2.0, Y + 3.0, ViewsFace, Muted, 11);
+		}
+		else
+		{
+			Fill(X - WordW - 17.0, Y - 4.0, WordW + 17.0 + ChipsW + 6.0, ChipH + 8.0, Plate, 10);
+			Write(ViewsWord, X - WordW - 9.0, Y + 3.0, ViewsFace, Muted, 11);
+		}
 		for (int32 K = 0; K < LandGeneralEye::ViewCount; ++K)
 		{
 			const bool bKept = S.GeneralEye.ViewKept(K), bAt = S.GeneralEye.ViewAt() == K;
@@ -2053,7 +2266,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		// (the spotter's mark's lines, under them, while its rings are up: worked out with the rings' words above)
 		for (int32 K = 0; K < SpotterLines.Num(); ++K)
 		{
-			const double LineW = WideOf(SpotterLines[K], SpotterFace), LineY = Y + ChipH + 8.0 + 20.0 * K;
+			const double LineW = WideOf(SpotterLines[K], SpotterFace), LineY = (bClear ? 78.0 : Y + ChipH + 8.0) + 20.0 * K;
 			Fill(Size.X - 22.0 - LineW - 12.0, LineY, LineW + 18.0, 20.0, Plate, 10);
 			Write(SpotterLines[K], Size.X - 22.0 - LineW - 3.0, LineY + 2.0, SpotterFace, K == 0 ? Cream : Muted, 11);
 		}
@@ -2070,7 +2283,17 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- The setup step's word, on the desk strip under the title band: one line in sentence case, then the woods'. ----
-	if (Clip.Deploying())
+	if (TopWords.Num() > 0)
+	{
+		const FSlateFontInfo Face = Serif(TEXT("Regular"), 13.0f);
+		for (int32 K = 0; K < TopWords.Num(); ++K)
+		{
+			const double WW = WideOf(TopWords[K], Face), SY = TopWordsY + 26.0 * K;
+			Fill(TopMiddle - WW * 0.5 - 10.0, SY, WW + 20.0, 24.0, Plate, 10);
+			Write(TopWords[K], TopMiddle - WW * 0.5, SY, Face, TopLeaf == 0 || K < TopLeaf ? BrightBrass : Leaf, 11);
+		}
+	}
+	else if (Clip.Deploying())
 	{
 		TArray<FString> Said = { SetupWords[0] };
 		if (!G.WoodsField.empty())
@@ -2097,7 +2320,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		TArray<FPart> Ends;
 		if (Clip.Deploying())
 		{
-			Button(TEXT("BEGIN THE BATTLE"), TEXT("SPACE"), TEXT("general:begin"), FootRight - ButtonWidth(TEXT("BEGIN THE BATTLE"), TEXT("SPACE")), OrdersY, true, false, 12);
+			Button(TEXT("BEGIN THE BATTLE"), TEXT("SPACE"), TEXT("general:begin"), BarRight - ButtonWidth(TEXT("BEGIN THE BATTLE"), TEXT("SPACE")), OrdersY, true, false, 12);
 		}
 		if (!bControlsOnTop)
 		{
@@ -2114,9 +2337,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 					Ends.Add({ TEXT("\u2212  +"), TEXT(""), TEXT(""), false });
 				}
 			}
-			Ends.Add({ TEXT("FILM"), TEXT("C"), TEXT("general:film"), false });
-			Ends.Add({ TEXT("TOP VIEW"), TEXT("O"), TEXT("general:topview"), S.GeneralEye.TopView() });
-			if (S.bFreeView)
+			if (!bClear)
+			{
+				Ends.Add({ TEXT("FILM"), TEXT("C"), TEXT("general:film"), false });
+				Ends.Add({ TEXT("TOP VIEW"), TEXT("O"), TEXT("general:topview"), S.GeneralEye.TopView() });
+			}
+			if (S.bFreeView && !bClear)
 			{
 				Ends.Add({ TEXT("HILL VIEW"), TEXT("I"), TEXT("general:hillview"), S.GeneralEye.HillView() });
 				Ends.Add({ TEXT("LOCK ON"), TEXT("J"), TEXT("general:lockon"), S.GeneralIn.bFollow && S.GeneralEye.Following() >= 0 });
@@ -2127,7 +2353,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 		}
 		// (the map of the field folded away leaves its button at the row's right end, wherever the clock's buttons stand)
-		if (bFieldMap && bMapFolded)
+		if (bFieldMap && bMapFolded && !bClear)
 		{
 			Ends.Add({ TEXT("FIELD MAP"), TEXT("M"), TEXT("map:fold"), false });
 		}
@@ -2162,7 +2388,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const int32 Count = Mine.Num();
 		const double ArrowW = 28.0;
 		double Room = RowRight - 18.0;
-		double CW = Count > 0 ? FMath::Clamp((Room - CardGap * (Count - 1)) / Count, 112.0, 178.0) : 178.0;
+		double CW = Count > 0 ? FMath::Clamp((Room - CardGap * (Count - 1)) / Count, bClear ? 92.0 : 112.0, 178.0) : 178.0;
 		int32 Fit = FMath::Max(1, static_cast<int32>((Room + CardGap) / (CW + CardGap)));
 		int32 First = 0;
 		const bool bScroll = Fit < Count;
@@ -2175,7 +2401,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		CardFirst = First;
 		// (the UI director, 20:52Z: line 1 the full name alone, bold at about 13 px as Brian sees it; line 2 the kind word at
 		// about 12, and at its right the command chip and at most one mark of how it stands)
-		const FSlateFontInfo NameFace = Typed(9.5f, true, 0), SmallNameFace = Typed(8.0f, true, 0), KindFace = Typed(8.8f, false, 0);
+		const FSlateFontInfo NameFace = Typed(9.5f, true, 0), SmallNameFace = Typed(8.0f, true, 0), KindFace = Typed(bClear ? 8.7f : 8.8f, false, 0);
 		double X = 18.0;
 		auto Arrow = [&](bool bBack, double AX, bool bLive)
 		{
@@ -2202,6 +2428,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Fill(X - 2.0, RowY - 2.0, CW + 4.0, CardH + 4.0, BrightBrass, 12);
 			}
 			Fill(X, RowY, CW, CardH, bGone ? Track : Paper, 13);
+			if (bClear && !bGone && HisOwn(T))
+			{
+				// (the plainer screen: a unit under his own orders has its name on brass)
+				Fill(X, RowY, CW, 21.0, Brass, 13);
+			}
 			// (its group's number, release 2: a small chip at the card's top left, its name after it; a click on the chip
 			// takes the whole group in hand)
 			const double TiedW = bGroupKeys && T.Group > 0 ? 19.0 : 0.0;
@@ -2216,6 +2447,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			if (!bGone)
 			{
 				OwnerOf(T, OwnerWords, OwnerPaper, OwnerInk, Air);
+			}
+			if (bClear)
+			{
+				OwnerWords.Reset();
 			}
 			StateOf(T, StateWords, StatePaper, StateInk);
 			const double ChipH = 18.0, LineY = RowY + 22.0;
@@ -2246,6 +2481,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			// Line 2, from the right: who commands it, then at most one mark of how it stands (gone, running, help late or
 			// dug in as a chip; help coming as the hourglass and its time; else hidden in the woods), then its kind.
 			double Right = X + CW - 4.0;
+			if (bClear && Air < 0.0 && StateWords.IsEmpty())
+			{
+				// (the plainer screen: its kind's sign at the card's corner, so that the tanks are found at a glance)
+				KitSign(KindSign(T), Right - 17.0, LineY, 17.0, bGone ? Muted : InkSoft, 14);
+				Right -= 18.0;
+			}
 			if (!OwnerWords.IsEmpty() || Air >= 0.0)
 			{
 				const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, ChipH, false, 0);
@@ -2280,6 +2521,20 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const TCHAR* Doing = Clip.Deploying() || !StateWords.IsEmpty() || bGone ? nullptr : DoingWords(T, DoingShort, bBusy);
 			const TCHAR* DoingFits = Doing && WideOf(Doing, KindFace) <= Right - (X + 6.0) ? Doing
 				: DoingShort && WideOf(DoingShort, KindFace) <= Right - (X + 6.0) ? DoingShort : nullptr;
+			if (bClear && Doing && !DoingFits)
+			{
+				// (the plainer screen's narrow cards: a shorter word still, rather than none)
+				static const TCHAR* const Least[][2] = { { TEXT("FALLING BACK"), TEXT("BACK") }, { TEXT("FIRING INTO COVER"), TEXT("FIRING") }, { TEXT("PINNED BY THE ENEMY"), TEXT("PINNED") },
+					{ TEXT("AT THE DOUBLE"), TEXT("RUNNING") }, { TEXT("CHARGING"), TEXT("CHARGE") }, { TEXT("ADVANCING"), TEXT("ATTACK") }, { TEXT("IN AMBUSH"), TEXT("AMBUSH") },
+					{ TEXT("AWAITING ORDERS"), TEXT("WAITING") }, { TEXT("FIGHTING"), TEXT("FIGHT") } };
+				for (const auto& Pair : Least)
+				{
+					if (FCString::Strcmp(Doing, Pair[0]) == 0 && WideOf(Pair[1], KindFace) <= Right - (X + 6.0))
+					{
+						DoingFits = Pair[1];
+					}
+				}
+			}
 			const FString Kind = KindWord(T);
 			if (DoingFits)
 			{
@@ -2343,7 +2598,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		// (centred between the patrol's button, its room kept whether it shows or not, and BEGIN THE BATTLE)
 		const double DrawLeft = 18.0 + ButtonWidth(TEXT("SEND A PATROL TONIGHT"), NoKey) + 14.0;
-		const double DrawRight = FootRight - ButtonWidth(TEXT("BEGIN THE BATTLE"), TEXT("SPACE")) - 14.0;
+		const double DrawRight = BarRight - ButtonWidth(TEXT("BEGIN THE BATTLE"), TEXT("SPACE")) - 14.0;
 		const double DrawX = FMath::Max(DrawLeft, (DrawLeft + DrawRight - DrawW) * 0.5);
 		// (the label and its key's cap on a plate, muted: it names the four, it is not a button)
 		Fill(DrawX - 8.0, OrdersY, DrawLabelW - 2.0, 28.0, Plate, 12);
@@ -2377,7 +2632,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				.Replace(TEXT("{guns}"), bTeams ? TEXT("guns and support teams") : TEXT("guns"), ESearchCase::CaseSensitive);
 			const FSlateFontInfo WouldFace = Serif(TEXT("Regular"), 13.0f);
 			const double WouldW = WideOf(Would, WouldFace);
-			const double WouldX = FMath::Clamp(DrawX + DrawW * 0.5 - WouldW * 0.5, 28.0, FMath::Max(28.0, FootRight - 10.0 - WouldW));
+			const double WouldX = FMath::Clamp(DrawX + DrawW * 0.5 - WouldW * 0.5, 28.0, FMath::Max(28.0, BarRight - 10.0 - WouldW));
 			Fill(WouldX - 10.0, OrdersY - 30.0, WouldW + 20.0, 24.0, Plate, 15);
 			Write(Would, WouldX, OrdersY - 27.0, WouldFace, BrightBrass, 16);
 		}
@@ -2417,7 +2672,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			Whole += ButtonWidth(P.Label, P.Key) + 6.0;
 		}
-		if (Whole > FootRight - 18.0)
+		if (Whole > BarRight - 18.0)
 		{
 			Whole = 0.0;
 			for (FPart& P : Parts)
@@ -2426,7 +2681,21 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Whole += ButtonWidth(P.Label, P.Key) + 6.0;
 			}
 		}
-		double X = FMath::Max(18.0, FootRight - Whole + 6.0);
+		double X = FMath::Max(18.0, BarRight - Whole + 6.0);
+		if (bClear)
+		{
+			// (the plainer screen: over the cards from their left end, whose orders they are written first where it fits)
+			X = 18.0;
+			const LandCommand::Tag* First = Clip.Chosen().size() == 1 ? Clip.TagOf(Clip.Chosen().front()) : nullptr;
+			const FString Who = First ? Wide(First->Short.empty() ? First->Name : First->Short).ToUpper() : FString::Printf(TEXT("%d UNITS"), static_cast<int32>(Clip.Chosen().size()));
+			const double WhoW = WideOf(Who, BarFace);
+			if (WhoW + 22.0 + Whole <= BarRight - 18.0)
+			{
+				Fill(X, OrdersY, WhoW + 16.0, 28.0, Plate, 12);
+				Write(Who, X + 8.0, OrdersY + 5.0, BarFace, BrightBrass, 13);
+				X += WhoW + 22.0;
+			}
+		}
 		for (const FPart& P : Parts)
 		{
 			X = Button(P.Label, P.Key, P.Action, X, OrdersY, P.bLit, false, 12);
@@ -2655,6 +2924,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Said.Add(Over->bWaitLate ? FString(TEXT("Help is late: its men will break sooner.")) : Secs > 0 ? FString::Printf(TEXT("Help arrives in %d:%02d."), Secs / 60, Secs % 60)
 				: FString(TEXT("Dug in, waiting for help.")));
 		}
+		if (bClear && Over->bMine && Over->bOrderable && !Clip.Deploying())
+		{
+			Said.Add(HisOwn(*Over) ? TEXT("Under your orders. B gives it back to your staff.") : TEXT("Your staff commands it. Give it an order and it is yours."));
+		}
 		if (Over->Ratio > 0)
 		{
 			// (1:20 as written, never "x20", which reads as a multiplier on the men: the historian)
@@ -2689,7 +2962,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 		}
 		double PX = 0.0, PY = 0.0;
-		if (Box)
+		if (bClear && G.ShowPlate < 0 && HoverAt.Y >= RowY)
+		{
+			// (the plainer screen: the pointer is on its card, so its plate stands over the card, clear of the orders)
+			PX = HoverAt.X - PW * 0.5;
+			PY = (Clip.Chosen().empty() ? RowY : OrdersY) - PH - 8.0;
+		}
+		else if (Box)
 		{
 			const double BL = Box->Rect.Left, BT = Box->Rect.Top, BR = Box->Rect.Right, BB = Box->Rect.Bottom;
 			PX = (BL + BR) * 0.5 - PW * 0.5;

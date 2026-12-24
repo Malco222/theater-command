@@ -764,6 +764,13 @@ namespace
 		// -TheaterLandRulePursue turns it on for a run, -TheaterLandNoPursue off. The name and the line are the UI
 		// director's (26 November, 13:32Z and 18:12Z), with the broken army's own END added.)
 		{ TEXT("pursue"), TEXT("Winners choose whether to pursue a broken army"), TEXT("When an army breaks, the battle need not end there. If yours has won, the clock stands while you choose: pursue the broken army until the last of it has left the field, for at most a day's length from the break, or end the battle at once. You can call a pursuit off at any time. A computer army that wins chooses for itself, by what it can see. A broken army falls back to its own edge of the field; when it is yours, you choose its way back, can hurry it, and can end the battle there. Off: the battle ends the moment an army breaks, as before. This changes what a beaten army loses, never who wins. A change takes effect from the next battle."), TEXT("TheaterLandNoPursue"), false, TEXT("TheaterLandRulePursue") },
+		// (the plainer battle screen, release 2: Brian, 24 December 2026 12:37Z, "making sure the gameplay during the battles
+		// is easy and fun yet realistic like I'm watching a World War II movie". What wins the battle and the time left in
+		// the top bar, all his units' cards in one row along the foot, his own orders' units on brass in place of STAFF and
+		// YOURS, the camera's buttons in one block over the map of the field, the dispatches gathered, a sentence for the
+		// button under the pointer. LandBattleScreen's ClearHud reads it each frame, LandHudWords has the words. Looks and
+		// words only. Off here; -TheaterLandRuleClearHud turns it on for a run, -TheaterLandNoClearHud off.)
+		{ TEXT("clearhud"), TEXT("A plainer battle screen"), TEXT("The top of the battle's screen says what wins the battle and how long is left. Every unit has its card in one row at the foot, units under your own orders stand out in brass, several reports of one kind become one line, and a button under the pointer says what it does. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterLandNoClearHud"), false, TEXT("TheaterLandRuleClearHud") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
