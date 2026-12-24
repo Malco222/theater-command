@@ -4877,9 +4877,9 @@ function quietFront(s: Game, me: string): Map<number, string> {
 /** The chief's list for the run (quiet.ts), a directive's row with the kind of job it asks for: a chore and a town are weighed apart. */
 function quietRows(s: Game): QuietRow[] {
   const kind = pictureGov(s)?.directive?.kind;
-  // (The Pacific playtest, 24 December 2026.) The row for a reserve without men is a chore that stands for months: his
-  // list shows it, and it never stops a run. The class a quiet run would put it in would.
-  return todoRows(s).filter((r) => r.cls !== 'men').map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
+  // (The rows of the Pacific playtest, 24 December 2026, for an empty ministry and a reserve without men are chores that
+  // stand for months: his list shows them, and they never stop a run. The class a quiet run would put them in would.)
+  return todoRows(s).filter((r) => r.cls !== 'seats' && r.cls !== 'men').map((r) => (kind && r.k === 'page:cabinet' && /\bDIRECTIVE\b/.test(r.t) ? { ...r, sort: kind } : r));
 }
 
 /** His towns on the list of damaged towns (the list's own measure: the damage costs money), or only those in ruins. */
@@ -7178,7 +7178,24 @@ function openRoadRow(s: Game, me: Nation): TodoRow | null {
 }
 
 /**
- * (The Pacific playtest of 24 December 2026, find J57: 58,889 in Japan's treasury, no men and no oil, and a list that said "NOTHING IS ON
+ * (The Pacific playtest of 24 December 2026, find A26: America's four offices stood empty and its political capital full
+ * for the whole peace, and no row said so.) The row for offices of the cabinet with only a caretaker in them that he has
+ * the political capital to fill today. A standing chore: left for three months it folds away with the others.
+ */
+function seatsRow(s: Game): TodoRow | null {
+  const gov = pictureGov(s);
+  if (!gov?.mine) return null;
+  const empty = gov.seats.filter((x) => x.minister.id === 'caretaker' && x.options.some((o) => o.id !== 'caretaker' && o.why === null)), n = empty.length;
+  if (!n) return null;
+  const pays = Math.min(n, Math.floor(gov.capital / Math.max(1, gov.appointCost)));
+  return {
+    k: 'page:cabinet', t: n === 1 ? 'A MINISTRY STANDS EMPTY' : `${n} MINISTRIES STAND EMPTY`, cls: 'seats', n, said: `${n === 1 ? 'a ministry stands' : `${n} ministries stand`} empty (THE CABINET)`,
+    tip: `${listNames(empty.map((x) => x.name))}: ${n === 1 ? 'this office has' : 'these offices have'} only a caretaker, who changes nothing. A minister costs ${gov.appointCost} political capital and you hold ${gov.capital}${n === 1 ? '' : `, enough for ${pays >= n ? (n === 2 ? 'both' : 'all of them') : pays === 1 ? 'one' : inWords(pays)}`}. Open THE CABINET and choose under MINISTERS.`,
+  };
+}
+
+/**
+ * (The same playtest, find J57: 58,889 in Japan's treasury, no men and no oil, and a list that said "NOTHING IS ON
  * ORDER... Open BUILD".) The row that stands in its place while the treasury could pay for a corps and the reserve has not
  * the men for one division: what money cannot buy, how the men come back, and what can still be ordered without them. A
  * press opens the reserve, where his own say over the call-up is.
@@ -7399,8 +7416,10 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2; the campaign playtest of 22 December 2026.) Also where all the treasury runs to is a corps smaller than
   // its arm's own, which the board now offers (boardSize): a small country's first division is such an order.
   const smallOne = (): boolean => { try { const net = netOnce(s, me.id); return pictureOffers(s).some((o) => boardSize(s, me.id, o, net)?.ok === true); } catch { return false; } };
-  // (The Pacific playtest of 24 December 2026, find J57.) A treasury that could pay for a corps while the reserve has not
-  // the men for one: where that row stands, "nothing is on order" does not.
+  // (The Pacific playtest of 24 December 2026, finds J57 and A26.) Two chores beside it: an office of the cabinet with
+  // nobody in it, and a treasury that could pay for a corps while the reserve has not the men for one. Where the second
+  // stands, "nothing is on order" does not: that asked Japan for corps with 59,000 in hand and no men left.
+  try { const row = seatsRow(s); if (row) out.push(row); } catch { /* no government in this game */ }
   let noMen: TodoRow | null = null;
   try { noMen = menRow(s, me); } catch { noMen = null; }
   if (noMen) out.push(noMen);
@@ -8697,11 +8716,18 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
  * standing jobs that share a row leave room that a count of the unfolded rows did not see.) The objectives page shows
  * the aim always.
  */
-function todoRoom<T>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
-  const bare = fold(rows.filter((r) => !r.spare));
-  if (bare.length >= TODO_SHOWN || !rows.some((r) => r.spare)) return bare;
-  const more = fold(rows);
-  return more.length === bare.length + 1 ? more : bare;
+function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
+  let bare = fold(rows.filter((r) => !r.spare && r.cls !== 'seats'));
+  if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
+    const more = fold(rows.filter((r) => r.cls !== 'seats'));
+    if (more.length === bare.length + 1) bare = more;
+    else rows = rows.filter((r) => !r.spare);
+  } else rows = rows.filter((r) => !r.spare);
+  // (The Pacific playtest of 24 December 2026, find A26.) The offices of the cabinet that stand empty come after the aim:
+  // that row takes no job's place either. Where the list is full it is one of the chores that share a row already, or it waits.
+  if (!rows.some((r) => r.cls === 'seats')) return bare;
+  const all = fold(rows), shared = bare.some((x) => / CHORES WAIT$/.test(x.t));
+  return all.length === bare.length + 1 || (all.length === bare.length && (shared || bare.length < TODO_SHOWN)) ? all : bare;
 }
 
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
