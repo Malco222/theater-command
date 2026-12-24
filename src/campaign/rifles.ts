@@ -33,6 +33,7 @@ import { majorsOf } from './diplomacy';
 import { corpsList, needsOf } from './economy';
 import { menPer, menWorth } from './manpower';
 import { TEAMS, isTeam, type TeamKind } from './teams';
+import { quick } from './quickbuild';
 import type { Build, Corps, Game } from './types';
 
 /** A nation's rifles row: rifles to its division's worth, the share a draft draws, and whether an empty store refuses anything (the next stage reads the last two). */
@@ -371,7 +372,8 @@ export function noRifles(g: Game, nat: string, divs: number, kind?: string): str
   if (canArm(g, nat, divs)) return null;
   const per = riflesRow(g, nat)!.perDiv, need = divs * per, stock = stockOf(g, nat, 'rifles') * per, inflow = inflowOf(g, nat).total;
   const comes = Math.round(inflow / 100) > 0, months = comes ? Math.ceil((need - stock) / inflow) : 0;
-  const when = comes ? ` ${n100(inflow)} come in each month, so it can be ordered in ${inWords(months)} month${months === 1 ? '' : 's'}.` : ' No rifles are coming in: it can be ordered only once a road runs again or an arsenal is back in your hands.';
+  const turn = quick(g) ? 'turn' : 'month'; // (the BUILD screen counts in turns)
+  const when = comes ? ` ${n100(inflow)} come in each ${turn}, so it can be ordered in ${inWords(months)} ${turn}${months === 1 ? '' : 's'}.` : ' No rifles are coming in: it can be ordered only once a road runs again or an arsenal is back in your hands.';
   // (The store to the hundred, but never shown at the need: a store just short of it reads the hundred below, so the
   // cost and the store add up.)
   const held = Math.max(0, Math.min(Math.round(stock / 100) * 100, Math.round(need / 100) * 100 - 100));
