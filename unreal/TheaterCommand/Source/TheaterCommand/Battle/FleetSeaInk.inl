@@ -139,7 +139,7 @@ struct FleetSeaFns
 		float High = Up + Off * Mz / Ma, Hit = Mean * Mc / Ma - Shift;
 		// The flames: taller toward the middle, in tongues that never stand still (the fire's own flicker moves them).
 		float X = Hit / Rw, Edge = min(X * X, 1.0f), Beat = Hit / Fire.z;
-		float Tongues = 0.74f + 0.24f * sin(Beat * 3.1f + 31.0f * Fire.w + 0.7f * Rw) + 0.18f * sin(Beat * 6.7f - 47.0f * Fire.w);
+		float Tongues = 0.74f + 0.24f * sin(Beat * 3.1f + 11.0f * Fire.w + 0.7f * Rw) + 0.18f * sin(Beat * 6.7f - 17.0f * Fire.w);
 		float Tall = Fire.z * Tongues * (1.0f - 0.7f * Edge * Edge);
 		// (what the slope must be to turn a height over the fire to the eye, along the line to it; and a place beside its middle)
 		float Z0 = max(-Up, -0.5f * Off) / Off, Z1 = max(Tall - Up, 0.02f) / Off, C0 = 1.0f / sqrt(1.0f + Z0 * Z0), C1 = 1.0f / sqrt(1.0f + Z1 * Z1);
@@ -158,7 +158,7 @@ struct FleetSeaFns
 		// water each bit of it mirrors many of them at once, and only their mean is left)
 		float Blur = 2.0f * Width * Mean / Fire.z, Fine = exp(-1.4f * Blur), Tip = clamp(High / max(Tall, 0.5f), 0.0f, 1.0f);
 		Tip = 0.45f + (Tip - 0.45f) * Fine;
-		float Gaps = 0.5f + 0.5f * sin(Beat * 3.7f + 19.0f * Fire.w + Rw) * sin(Beat * 8.3f + 2.5f * Tip - 23.0f * Fire.w);
+		float Gaps = 0.5f + 0.5f * sin(Beat * 3.7f + 6.0f * Fire.w + Rw) * sin(Beat * 8.3f + 2.5f * Tip - 9.0f * Fire.w);
 		float Fills = min(1.1f * Fire.z * Rw / (Mean * Mean + 0.2f * Fire.z * Fire.z), 1.6f);
 		float Much = (1.0f - White) * Mirror * Turned * (0.75f + Fine * (2.2f * Gaps * Gaps - 0.65f)) * Fire.w * Shown, Cloth = (0.10f * White + 0.006f) * Fills * Fire.w;
 		return float4((2.5f - 0.7f * Tip) * Much + 1.9f * Cloth, (1.05f - 0.75f * Tip) * Much + 0.8f * Cloth, (0.13f - 0.12f * Tip) * Much + 0.12f * Cloth, Hid);
