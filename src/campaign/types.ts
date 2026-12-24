@@ -1397,6 +1397,8 @@ export interface PlanPhase {
   staging?: Record<string, number>;
   /** Staging places that are a coast watch (the grand campaign): one with no corps within three marches is sent one by rail. */
   watch?: string[];
+  /** Harbours of the homeland the coast watch has stood down this month for a harbour it has taken (coastheld.ts, `lend`): a corps standing there goes to it. */
+  lent?: string[];
   /**
    * The capitals of allies this staff guards while their leaving is in play, and the corps each is to have (ruling 233,
    * riders b612 and b627). A guard is named once and kept: it goes by rail as far as the trains run and marches on.
