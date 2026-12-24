@@ -1144,12 +1144,13 @@ const supplyCheckEnv = (globalThis as { TC_SUPPLY_CHECK?: unknown }).TC_SUPPLY_C
 const supplyCheck = supplyCheckEnv !== undefined && !!supplyCheckEnv && supplyCheckEnv !== '0';
 /**
  * Everything allied() and atWar() read of the war, for every country: its alliance (bloc), whether it is alive and whom
- * it is at war with (far.ts tiedPair's tie, and atWar itself), and whether the far side is on. While this is the same,
+ * it is at war with (far.ts tiedPair's tie, and atWar itself), whether the far side is on, and whether Anything goes has
+ * no script (noscript.ts: no client is tied to a patron there, far.ts tieHolds). While this is the same,
  * so is every answer the two give (a change to either must be followed here; tests/friends-key-r2 records their reads,
  * and TC_SUPPLY_CHECK asks every kept answer afresh).
  */
 export const friendsKeyOf = (g: Game): string => {
-  let key = farOn(g) ? 'far' : 'near';
+  let key = (farOn(g) ? 'far' : 'near') + (noScript(g) ? ':own' : '');
   for (const id in g.nations) { const n = g.nations[id]; key += `|${id}:${bloc(n)}:${n.alive ? 1 : 0}:${n.atWar.join(',')}`; }
   return key;
 };
