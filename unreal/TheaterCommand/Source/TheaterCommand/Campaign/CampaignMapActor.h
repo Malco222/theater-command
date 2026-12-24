@@ -123,9 +123,10 @@ public:
 	 * clearing on it. (A picture of the world waits for it, and for the haze beyond the map while it is being laid
 	 * on another thread, tc.Speed.FogAside, and for a changed sky while it is, tc.Speed.SkyAside. And while the woods are
 	 * still turning for the month, a few squares a frame, tc.Speed.TreesSpread: with tc.Speed.TreesEven the turn takes
-	 * more frames than it did, and a picture is of the woods as they stand when it is done.)
+	 * more frames than it did, and a picture is of the woods as they stand when it is done. And while airfields in
+	 * reach are still owed their parked aircraft, tc.Speed.ParkedSpread.)
 	 */
-	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0; }
+	bool AreFineSheetsComing() const { return bFineSheetsComing || bLandTilesComing || bSquaresComing || FogAsideBuilding.IsValid() || SkyAsideBuilding.IsValid() || TreesDue.Num() > 0 || bParkedComing; }
 	/** (Speed: tc.Speed.SkyAside.) Whether a changed sky is still being worked out on another thread, or waits to be laid: a step of a step run waits for it, as a picture does. */
 	bool IsSkyComing() const { return SkyAsideBuilding.IsValid(); }
 	/** (tc.Speed.SkyAside) Waits for a sky being worked out on another thread and lays it: the last of a war's laying, so
@@ -1843,6 +1844,7 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> ParkedMeshes;
 	bool bParkedClose = false;
+	bool bParkedComing = false; // (tc.Speed.ParkedSpread) fields in reach are still owed their aircraft: a picture waits
 	float BoxesDown = 0.0f; // how far the silver box aircraft have gone down into the ground, 0 to 1
 	void ShowParkedPlanes(float CameraDistance, const FVector& CameraFocus);
 	UPROPERTY(Transient)

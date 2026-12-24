@@ -169,6 +169,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarTreesEven(
 		TEXT("tc.Speed.TreesEven"), 1,
 		TEXT("(with tc.Speed.TreesSpread) 1 turns the woods for the month a square at a time while the frame's ms last, the planting by the clock and what a square in sight costs after it (handed to the draw thread and sent to the chip) by its points, one square always; 0 picks a frame's squares by what a square's planting has cost on average, as before (frames of 60 to 90 ms after a month's end on the Mac, 23 December 2026). The same woods either way, the squares in sight first."));
+	TAutoConsoleVariable<float> CVarParkedSpread(
+		TEXT("tc.Speed.ParkedSpread"), 6.0f,
+		TEXT("The ms a frame the airfields' parked aircraft may take to be made as the eye comes close: the fields in reach with none yet are made the nearest to the eye's point first, the making counted by the clock and what comes after it (handed to the draw thread and sent to the chip) by the aircraft's points, one field always, the rest the frames after; 0 makes every field in reach in the same frame, as before (57 to 82 ms on the Mac, 23 December 2026). The same aircraft either way, rising out of the ground a few frames later."));
 	TAutoConsoleVariable<int32> CVarCardAside(
 		TEXT("tc.Speed.CardAside"), 1,
 		TEXT("1 stands the attack card the moment the army is ordered at enemy ground and fills its forecast a frame or a few later, worked out on the rules' own thread (it took 150 ms of the press's frame); 0 works the forecast out in the press's frame, as before. The same card either way."));
@@ -826,6 +829,11 @@ namespace TheaterSpeed
 	bool TreesEven()
 	{
 		return CVarTreesEven.GetValueOnGameThread() != 0;
+	}
+
+	double ParkedSpread()
+	{
+		return FMath::Clamp(static_cast<double>(CVarParkedSpread.GetValueOnGameThread()), 0.0, 1000.0);
 	}
 
 	float SidesFade()
