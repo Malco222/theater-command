@@ -1023,7 +1023,7 @@ struct FHomeDesk
 /** One thing a unit needs, met or not, and what one press does about it where it is missing. */
 struct FRaiseNeed
 {
-	FString Kind; // its sign: works, yard, town, line, tech, men, money, friend, field, limit, other
+	FString Kind; // its sign: works, yard, town, line, tech, men, money, rifles, friend, field, limit, other
 	FString Text, Tail; // "1 factory", "Berlin has 4"
 	FString Fix, Terms, Act, WhyNot; // "Research Tank arm", "3 turns", the press, and why it cannot be pressed now
 	int32 Count = 0; // how many of them, for the card's short row of ticks: 0 where a tick says it all
@@ -1039,6 +1039,7 @@ struct FRaiseUnit
 	FString State; // ready, wait (not his month), poor (money alone is missing), busy (every line is taken), locked
 	FString Why, Where, Note, Ready; // Where is the city that builds it, Ready the month it would stand
 	int32 Cost = 0, Turns = 0, City = INDEX_NONE;
+	FString Pays; // "21,300 rifles", where that is the price and not money (China's corps); empty everywhere else
 	int32 Away = 0; // turns until the first could stand, with every missing need begun today
 	int32 Most = 0; // how many could be ordered at once now
 	int32 Save = 0; // turns of saving to its price: 0 where the treasury holds it, -1 where the treasury does not grow

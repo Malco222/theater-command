@@ -12,8 +12,9 @@
 // Money is in production points here, as in the rest of the rules: the bridge shows it times BUDGET.scale.
 
 import data from '../../data/campaign/raiseboard.json';
-import { ARSENAL, isCity, offers, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
-import { canCancel, canRaiseKind, eliteNeeds, isHome, needsOf } from './economy';
+import { ARSENAL, harbourSite, isCity, offers, stepsCost, yardLevel, type Hull, type Offer, type Wing } from './arsenal';
+import { canCancel, canRaiseKind, eliteNeeds, hillWorks, isHome, needsOf } from './economy';
+import { barredKind } from './ground';
 import { busyLines, captured, cityTurns, freeLines, kindSlot, linesAt, nextFree, slotOf, worksAt, type Lines, type Slot } from './lines';
 import { MEN_PER_DIV, type Build, type Game, type Kind, type Region } from './types';
 import { classNow, menLeft, menRules } from './manpower';
@@ -22,6 +23,8 @@ import { gateOf, hasTech, locked, monthsFor, teamsOf, techById, techOf, whyNotRe
 import { eliteOf, specialsOf, whyNoElite } from './traits';
 import { whyNoPlans } from './plans';
 import { roomsFor } from './billets';
+import { riflesStand } from './rifles';
+import { besieged } from './siege';
 import { WIDER, widerView } from './wider';
 import { townName } from './towns';
 import { turnToDate } from '../core/ticket';
@@ -36,8 +39,8 @@ export type BoardGroup = 'foot' | 'guns' | 'air' | 'sea';
 
 /** One line of a unit's checklist. */
 export interface BoardNeed {
-  /** What it is about, which chooses its sign: 'works' a factory, 'yard', 'town', 'line' (a free factory, slip or town), 'tech', 'men', 'money', 'friend' (a seller abroad), 'field', 'limit', 'other'. */
-  k: 'works' | 'yard' | 'town' | 'line' | 'tech' | 'men' | 'money' | 'friend' | 'field' | 'limit' | 'other';
+  /** What it is about, which chooses its sign: 'works' a factory, 'yard', 'town', 'line' (a free factory, slip or town), 'tech', 'men', 'money', 'friend' (a seller abroad), 'field', 'rifles' (a nation that arms its new corps from a store of them), 'limit', 'other'. */
+  k: 'works' | 'yard' | 'town' | 'line' | 'tech' | 'men' | 'rifles' | 'money' | 'friend' | 'field' | 'limit' | 'other';
   ok: boolean;
   /** "1 factory", "Tank arm research", "30,000 men": the need itself; and how the country stands with it. */
   text: string; tail: string;
@@ -55,6 +58,8 @@ export interface BoardUnit {
   /** What is delivered: '3 divisions', '100 fighters'. */
   size: string;
   cost: number; turns: number;
+  /** The rifles it takes from the store, for a nation that keeps one (China): they are its price where no money is asked. 0 for every other. */
+  rifles: number;
   /** 'ready' can be ordered now, 'poor' waits on money alone, 'busy' on a factory, a slip or a town coming free, 'locked' on something the country lacks. */
   state: 'ready' | 'poor' | 'busy' | 'locked';
   why: string | null;
@@ -161,7 +166,21 @@ function techNeed(g: Game, nat: string, id: string): { need: BoardNeed; turns: n
   };
 }
 
-interface Work { region: number; have: number; cost: number; turns: number; why: string | null }
+/** The rifles a nation that keeps a store of them (China: rifles.ts) gives a unit of so many divisions, and the turns until there are enough; null for every other nation. */
+function rifleNeed(g: Game, nat: string, divs: number): { need: BoardNeed; turns: number; takes: number; most: number } | null {
+  const s = divs > 0 ? riflesStand(g, nat, divs) : null;
+  if (!s) return null;
+  const hundreds = (x: number): number => Math.round(x / 100) * 100, takes = hundreds(s.need);
+  const held = s.ok ? hundreds(s.stock) : Math.max(0, Math.min(hundreds(s.stock), takes - 100)); // (a store just short of it never reads as enough)
+  const n = (x: number): string => x.toLocaleString('en-US'), comes = hundreds(s.inflow) > 0;
+  return {
+    need: { k: 'rifles', ok: s.ok, text: `${n(takes)} rifles`, tail: `${n(held)} in store, ${comes ? `${n(hundreds(s.inflow))} more come in each turn` : 'and none are coming in'}`, n: 0, fix: null },
+    turns: s.ok ? 0 : comes ? Math.min(FAR, Math.ceil((s.need - s.stock) / s.inflow - 1e-9)) : FAR, takes, most: Math.floor(s.stock / s.need + 1e-9),
+  };
+}
+
+/** The place where works a unit lacks would go up: how many stand there or are on their way, and whether the next can be ordered but for its price (`open`). */
+interface Work { region: number; have: number; cost: number; turns: number; why: string | null; open: boolean }
 
 /**
  * Everything the BUILD screen shows, with the city picked on it (or -1). `smaller` offers a corps at another size than
@@ -177,21 +196,31 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
   const factoriesComing = (r: number): Build[] => n.queue.filter((b) => b.what === 'work' && b.item === 'factory' && b.region === r);
   const yardsComing = (r: number): Build[] => n.queue.filter((b) => b.what === 'work' && b.item === 'yard' && b.region === r);
 
-  // The best place to put up the works a unit lacks: where most of it stands already, the capital before others.
+  // The best place to put up the works a unit lacks: where most of it stands already, the capital before others. For
+  // tanks never a city on ground too steep for them while another will do (the playtest of 24 December: Nepal was offered
+  // a second factory in Kathmandu, which could build it no tanks either), and never a city under siege.
   const memo = new Map<string, Work | null>();
-  const best = (what: 'factory' | 'yard'): Work | null => {
-    if (memo.has(what)) return memo.get(what)!;
+  const best = (what: 'factory' | 'yard', kind = ''): Work | null => {
+    const id = `${what}:${kind}`;
+    if (memo.has(id)) return memo.get(id)!;
+    const steepToo = !!kind && hillWorks(g, nat, kind);
     let at: Region | null = null, rank = -Infinity;
     for (const r of g.regions) {
-      if (!isHome(g, nat, r) || r.overseas || (what === 'yard' ? !r.port : !isCity(r))) continue;
+      if (!isHome(g, nat, r) || r.overseas) continue;
+      if (what === 'yard' ? !r.port && !harbourSite(g, nat, r) : !isCity(r) || besieged(g, r) || (!!kind && !steepToo && barredKind(g, kind as Kind, r))) continue;
       const have = what === 'yard' ? yardLevel(g, r) + yardsComing(r.id).length : r.fac + factoriesComing(r.id).length;
       const k = have * 100 + (r.id === n.capital ? 50 : 0) + r.vp;
       if (k > rank) { rank = k; at = r; }
     }
     const o = at ? offers(g, nat, at.id).find((x) => x.key === `work:${what}`) : undefined;
-    const out = at && o ? { region: at.id, have: what === 'yard' ? yardLevel(g, at) + yardsComing(at.id).length : at.fac + factoriesComing(at.id).length, cost: o.cost, turns: o.months, why: o.why } : null;
-    memo.set(what, out);
+    const out = at && o ? { region: at.id, have: what === 'yard' ? yardLevel(g, at) + yardsComing(at.id).length : at.fac + factoriesComing(at.id).length, cost: o.cost, turns: o.months, why: o.why, open: o.why === null || o.poor } : null;
+    memo.set(id, out);
     return out;
+  };
+  /** Why there is no place at all for such works. */
+  const nowhere = (what: 'factory' | 'yard'): string => {
+    const home = g.regions.filter((r) => isHome(g, nat, r) && !r.overseas);
+    return what === 'yard' ? (home.some((r) => r.seas.length) ? 'you have no harbour to build one in' : 'your country has no coast: take a harbour from another first') : home.some((r) => isCity(r) && besieged(g, r)) ? 'your cities are under siege' : 'you have no city to build one in';
   };
 
   const men = menRules(g) ? Math.max(0, menLeft(g, nat)) : Infinity;
@@ -211,6 +240,7 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const needs: BoardNeed[] = [];
     let wait = 0; // the turns until the last missing thing is there, each begun today
     let free = Infinity; // how many lines could take one now
+    let bill = 0; // what has to be put up first costs, every step of it
     const cost = small ? small.cost : o.cost, turns = small ? small.months : o.months;
 
     if (abroad) needs.push({ k: 'friend', ok: !!o.from, text: 'a friendly great power', tail: o.from ? `${g.nations[o.from].name} sells them` : 'none will sell now', n: 0, fix: null });
@@ -232,19 +262,25 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
           needs.push({ k, ok: true, text, tail: `${name(seat.id)} has ${size}`, n: need, fix: null });
         } else {
           // (Overseas ground and the like may hold works that do not count: said by what the best home city has.)
-          const spot = best(what);
+          const spot = best(what, slot === 'works' && group !== 'air' ? kind : '');
           const coming = spot ? (slot === 'slip' ? yardsComing(spot.region) : factoriesComing(spot.region)) : [];
-          const on = !!spot && spot.have >= need;
+          const on = !!spot && spot.have >= need && coming.length > 0;
           const left = coming.length ? Math.max(...coming.map((b) => Math.max(1, b.eta - g.turn))) : 0;
           const now = spot ? spot.have - coming.length : 0;
-          const label = slot === 'slip' ? (spot && spot.have ? `Enlarge the shipyard at ${name(spot.region)}` : `Build a shipyard at ${name(spot?.region ?? -1)}`) : `Build a factory in ${name(spot?.region ?? -1)}`;
-          const missing = slot === 'slip' ? 'you have no port to build one in' : 'you have no city to build one in';
+          // (The steps still to order: a battleship's yard is level 3, and the playtest of 24 December counted one step of
+          // three. All of them can go up at once, so the last is ordered when the money for all is there.)
+          const steps = spot && spot.open ? Math.max(0, need - spot.have) : 0;
+          bill = spot ? stepsCost(g, nat, what, g.regions[spot.region], steps) : 0;
+          const label = slot === 'slip' ? (spot && harbourSite(g, nat, g.regions[spot.region]) && !spot.have ? `Build a harbour at ${name(spot.region)}` : spot && spot.have ? `Enlarge the shipyard at ${name(spot.region)}` : `Build a shipyard at ${name(spot?.region ?? -1)}`) : `Build a factory in ${name(spot?.region ?? -1)}`;
+          const none = slot === 'slip' && spot && harbourSite(g, nat, g.regions[spot.region]) ? 'you have no harbour yet' : 'you have none yet';
+          const toGo = steps > 1 ? `, ${steps} ${slot === 'slip' ? 'levels' : 'factories'} to build` : '';
           needs.push({
             k, ok: false, text, n: need,
-            tail: !spot ? missing : on ? `going up in ${name(spot.region)}, ready ${inTurns(left)}` : now ? `${name(spot.region)} has ${slot === 'slip' ? `level ${now}` : now}${coming.length ? ', and one going up' : ''}` : coming.length ? `one is going up in ${name(spot.region)}` : 'you have none yet',
+            tail: !spot ? nowhere(what) : on ? `going up in ${name(spot.region)}, ready ${inTurns(left)}` : `${now ? `${name(spot.region)} has ${slot === 'slip' ? `level ${now}` : now}${coming.length ? ', and one going up' : ''}` : coming.length ? `one is going up in ${name(spot.region)}` : none}${toGo}`,
             fix: !spot || on ? null : { do: what, region: spot.region, label, cost: spot.cost, turns: spot.turns, why: spot.why },
           });
-          wait = Math.max(wait, on ? left : spot ? spot.turns : 0);
+          // (No place for it, or a city with room for no more: no number of turns brings it.)
+          wait = Math.max(wait, on ? left : steps ? Math.min(FAR, Math.max(left, saving(bill) + spot!.turns)) : FAR);
         }
       }
       if (places.length && free <= 0) {
@@ -272,11 +308,14 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
       needs.push(m.need);
       wait = Math.max(wait, m.turns);
     }
+    // (China's new corps are armed from its store of rifles, rifles.ts: a need like any other, with the month it is met.)
+    const arms = group === 'air' || group === 'ship' || abroad ? null : rifleNeed(g, nat, heads / MEN_PER_DIV);
+    if (arms) { needs.push(arms.need); wait = Math.max(wait, arms.turns); }
     // (Release 2, billets.ts) Room at home for one more corps.
     const rooms = group === 'air' || group === 'ship' ? Infinity : roomsFor(g, nat, kind as Kind, heads / MEN_PER_DIV, o.at, !!elite || group === 'cadre' || group === 'para');
     if (rooms <= 0 && o.at >= 0) needs.push({ k: 'limit', ok: false, text: 'room for one more corps', tail: 'every province holds five', n: 0, fix: null });
     const paid = n.pp >= cost - 1e-9;
-    needs.push({ k: 'money', ok: paid, text: '', tail: '', n: 0, fix: null }); // (the bridge writes the money's words, in its own scale)
+    if (cost > 0 || !arms) needs.push({ k: 'money', ok: paid, text: '', tail: '', n: 0, fix: null }); // (the bridge writes the money's words, in its own scale)
     const why = small ? (small.ok ? null : small.why) : o.why;
     // A limit on how many there may be, or a hull that waits on a great power's plans.
     const bar = group === 'ship' ? whyNoPlans(g, nat, item) : needs.some((x) => x.k === 'tech' && !x.ok) ? null : group === 'para' ? whyNoPara(g, nat) : elite ? whyNoElite(g, nat, elite.id) : null;
@@ -288,17 +327,16 @@ export function raiseBoard(g: Game, nat: string, sel = -1, smaller: (o: Offer) =
     const state = !why ? 'ready' : missing.every((k) => k === 'money') ? 'poor' : missing.every((k) => k === 'money' || k === 'line') ? 'busy' : 'locked';
     const city = group === 'air' ? o.line ?? -1 : o.at;
     // (Whatever has to be put up first is paid for too, before the unit is.)
-    const works = needs.reduce((sum, x) => sum + (!x.ok && x.fix && 'cost' in x.fix ? x.fix.cost : 0), 0);
     // (What nothing on this screen can bring, plans that no yard of the country holds or a limit reached, has no date.)
-    const saved = needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field')) ? FAR : Math.min(FAR, saving(cost + works));
+    const saved = needs.some((x) => !x.ok && (x.k === 'limit' || x.k === 'other' || x.k === 'friend' || x.k === 'field')) ? FAR : Math.min(FAR, saving(cost + bill));
     const each = heads / MEN_PER_DIV;
-    const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, rooms, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
+    const most = why ? 0 : group === 'cadre' || abroad ? 1 : Math.max(1, Math.min(9, free, rooms, arms ? arms.most : 9, cost > 0 ? Math.floor(n.pp / cost + 1e-9) : 9, each > 0 && Number.isFinite(men) ? Math.floor(men / each + 1e-9) : 9));
     units.push({
       key: small ? `${o.key}@${small.divs}` : o.key, id,
       group: group === 'air' ? 'air' : group === 'ship' ? 'sea' : id === 'arm' || id === 'heavy' || slot === 'works' ? 'guns' : 'foot',
       name: elite && id !== 'heavy' ? elite.label.replace(/ corps$/i, '') : group === 'cadre' || group === 'abroad' ? o.label : words.name,
       best: words.best, beware: words.beware, own: group === 'elite' && (id !== 'heavy' || o.key === 'elite'),
-      size: small ? plural(small.divs, 'division') : o.size, cost, turns, state, why,
+      size: small ? plural(small.divs, 'division') : o.size, cost, turns, rifles: arms ? arms.takes : 0, state, why,
       city, faster: slot === 'works' && !abroad && city >= 0 && g.regions[city].fac >= QUICK.big.factories && cityTurns(g.regions[city], turns + QUICK.big.faster) < turns + QUICK.big.faster,
       note: small ? small.note : o.note, away: Math.max(wait, saved) + turns, wait, most, needs,
       plans: BOARD.plans.filter((p) => p.picks.includes(id)).map((p) => p.id),

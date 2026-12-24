@@ -98,14 +98,14 @@ import {
   engineerJobs, orderBlowBridges, orderCutRailway, orderEngineers, orderStopWork, whyNotBlowBridges, whyNotCutRailway,
 } from '../../../src/campaign/turn';
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
-import { BUDGET, PRODUCTION, budgeted, canCancel, canRaise, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
+import { BUDGET, PRODUCTION, budgeted, canCancel, canRaise, canRaiseKind, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER, men1000, menLeft, menScale, menWords } from '../../../src/campaign/manpower';
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
-import { arsenalTop } from '../../../src/campaign/rifles';
+import { NO_RIFLES, arsenalTop, noRifles } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, type Goal, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
@@ -230,7 +230,7 @@ import { assess as assessFight, battleCost, chanceOn, headline, offersOn, setTru
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, hasRoom, newsName, placeName, placed, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf, warWorkLeft } from '../../../src/campaign/world';
-import { footingLine } from '../../../src/campaign/footing';
+import { footingLine, warShare } from '../../../src/campaign/footing';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
 // (Release 2, Japan and the Pacific: ruling 201's two lines, read where the war between the alliances goes on after a great power's fall.)
@@ -275,7 +275,7 @@ import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJob
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { quick, quickTurns } from '../../../src/campaign/quickbuild';
 import { BOARD as RAISE_WORDS, FAR, linesBusy, raiseBoard, readyBy, unitOfBuild, type RaiseBoard, type Smaller } from '../../../src/campaign/raiseboard';
-import { busyLines, corpsTurns, lineFree } from '../../../src/campaign/lines';
+import { busyLines, corpsTurns, kindSlot, lineFree, nextSite } from '../../../src/campaign/lines';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusMonths, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
   CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
@@ -10563,17 +10563,29 @@ function againPlan(s: Game): { when: string; go: { key: string; region: number; 
  * one division. `fullIn` is the months of saving the arm's own size is away, and `fullMen` whether the reserve could fill it.
  * (With Quick building on a card offers what this turn's money buys, however near the arm's own size is: on the war's
  * first day Germany's 4,414 is short of a corps of tanks at 6,600, and pays for one division of them at 3,300. What the
- * money or the research is not there for yet is offered at its smallest size, the first he can have.)
+ * money or the research is not there for yet is offered at its smallest size, the first he can have. The same while every
+ * factory that could build it is busy: the size is the one the line's next turn would bring, and the price stays.)
  */
 /** The divisions in an arsenal offer's size ("3 divisions"), 0 where it names none. */
 const specDivs = (size: string): number => { const m = /^(\d+) division/.exec(size); return m ? Number(m[1]) : 0; };
-function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[number], net: () => number): { divs: number; own: number; cost: number; months: number; ok: boolean; men: boolean; fullMen: boolean; fullIn: number } | null {
-  if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || o.at < 0) return null;
+interface BoardSize {
+  divs: number; own: number; cost: number; months: number; ok: boolean; men: boolean; fullMen: boolean; fullIn: number;
+  /** Something other than money, men or rifles holds it: research, a factory, a free line. The arsenal's own reason stands then. */
+  held: boolean;
+  /** Set where the store of rifles is what this size waits on (rifles.ts), in its own sentence. */
+  arms: string | null;
+}
+function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[number], net: () => number): BoardSize | null {
+  if (!ownCorpsOn(s) || !o.key.startsWith('corps:') || !o.why || (o.at < 0 && !quick(s))) return null;
   const kind = o.key.slice(6) as Kind;
   const own = specDivs(o.size);
   const full = o.why.startsWith(NO_ROOM); // (billets.ts: every place at home taken, and a smaller one may still join a corps that stands)
-  const held = !o.poor && !full && !o.why.startsWith(NO_MEN); // (something else than money or men: research, a factory, a free line)
+  // (Something else than money or men: research, a factory, a free line. China's store of rifles is counted by size, as men are.)
+  const held = !o.poor && !full && !o.why.startsWith(NO_MEN) && !(quick(s) && o.why.startsWith(NO_RIFLES));
   if (own <= SIZES.least || (held && !quick(s))) return null;
+  // (The playtest of 24 December: Portugal's one factory took a fighter order, and the tanks' card went from one division
+  // at 3,300 to two at 6,600. Where every line is busy the card stands for the city that is free next.)
+  const at = o.at >= 0 ? o.at : nextSite(s, nat, kindSlot(s, kind), (r) => canRaiseKind(s, nat, r, kind));
   const n = s.nations[nat];
   const have = inHand(n.pp);
   const saving = (cost: number): number => { if (n.pp >= cost) return 0; const gain = shown(net()); return gain > 0 ? Math.max(1, Math.ceil((shown(cost) - have) / gain - 1e-9)) : Infinity; };
@@ -10585,14 +10597,16 @@ function boardSize(s: Game, nat: string, o: ReturnType<typeof arsenalOffers>[num
   for (let d = own - 1; d >= SIZES.least; d--) {
     const t = sizeTerms(s, nat, kind, d);
     if (!t) continue;
-    const cost = handDownPrice(s, nat, kind, o.at, t.cost);
-    sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
+    const cost = handDownPrice(s, nat, kind, at, t.cost);
+    sizes.push({ divs: d, cost, months: corpsTurns(s, kind, at, t.months), pays: whyNoSize(s, nat, kind, d, at) === null, men: menFor(d), wait: saving(cost) });
   }
+  // (Held by a busy line or the research alone, with the money, the men and the rifles there for the arm's own size: that size stands.)
+  if (held && whyNoSize(s, nat, kind, own, at) === null) return null;
   // (With Quick building on, what cannot be paid for yet stands at its smallest size, the first he can have. Until 24
   // December's look on the Mac an arm that two months would pay for whole went back to its own size then: one division
   // of tanks ordered for 3,300, and the same card said 6,600, as if the price had doubled.)
   const pick = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near ? undefined : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
-  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn } : null;
+  return pick ? { divs: pick.divs, own, cost: pick.cost, months: pick.months, ok: pick.pays && !held, men: pick.men, fullMen: menFor(own), fullIn, held, arms: pick.men && pick.wait === 0 ? noRifles(s, nat, pick.divs, kind) : null } : null;
 }
 
 function homeBoard(s: Game): HomeBoard | null {
@@ -10682,7 +10696,7 @@ function homeBoard(s: Game): HomeBoard | null {
     return {
       ...whole, label: `${o.label}, ${sized}`, cost: shown(small.cost), months: small.months,
       note: `${small.men ? menSaid(small.divs) : ''}Smaller than the usual corps of ${small.own} divisions (${shown(o.cost).toLocaleString('en-US')})${far}. A town's TROOPS tab raises any size.`,
-      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
+      ok: up && small.ok, why: !up ? notUp : small.ok ? '' : small.arms ? small.arms : small.men ? shortWords(small.cost, me.pp, earns, 'en-US') : widerHint(s, me.id, `The reserve of men cannot fill ${sized}.${wait}`) ?? '',
       act: `home:raise:${o.key.slice(6)}:${small.divs}`,
     };
   });
@@ -10737,6 +10751,18 @@ function homeBoard(s: Game): HomeBoard | null {
 // about a need that is missing, the ways to fight, the factory cities with what each of their lines is building. The
 // rules' own offers decide everything (raiseboard.ts); here it is put into the player's money and into words.
 
+/**
+ * Why a country with many factories has little to spend, in one line under the treasury (the playtest of 24 December: "America
+ * is the poorest rich country, and the screen does not say why": 63 factories and 955 a turn, for a tenth of its industry is
+ * on war work in 1939). Said while less than a third of it is, and only where the country has industry to speak of.
+ */
+function warWorkWords(s: Game, nat: string): string {
+  const share = Math.round(warShare(s, nat) * 100);
+  if (share >= 33 || s.regions.reduce((t, r) => t + (r.ctrl === nat && r.owner === nat ? r.fac : 0), 0) < 10) return '';
+  return s.nations[nat].atWar.length ? `Only ${share} in 100 of your factories are on war work so far. More of them turn to it every turn, and your income climbs with them.`
+    : `At peace only ${share} in 100 of your factories work for war, so money is short. More join as the war comes nearer, and all of them once you are in it.`;
+}
+
 /** The BUILD screen with the city picked on it (-1 for none), or null where Quick building is off or the player is out of the war. */
 function raiseScreen(s: Game, sel: number) {
   const me = s.human ? s.nations[s.human] : null;
@@ -10748,8 +10774,8 @@ function raiseScreen(s: Game, sel: number) {
     if (!small) return null;
     return {
       divs: small.divs, cost: small.cost, months: small.months, ok: small.ok,
-      why: small.ok ? null : !o.poor && !(o.why ?? '').startsWith(NO_MEN) ? o.why : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
-      note: `Smaller than the usual ${small.own} divisions, which cost ${shown(o.cost).toLocaleString('en-US')}.${((w) => (w ? ` ${w}` : ''))(joinsWords(s, me.id, o.key.slice(6) as Kind, small.divs, o.at))}`,
+      why: small.ok ? null : small.held ? o.why : small.arms ? small.arms : small.men ? 'The treasury cannot cover it.' : `The reserve of men cannot fill ${small.divs === 1 ? 'one division' : `${small.divs} divisions`}.`,
+      note: `Smaller than the usual ${small.own} divisions${o.cost > 0 ? `, which cost ${shown(o.cost).toLocaleString('en-US')}` : ''}.${((w) => (w ? ` ${w}` : ''))(joinsWords(s, me.id, o.key.slice(6) as Kind, small.divs, o.at))}`,
     };
   };
   const money = inHand(me.pp), gain = (() => { try { return shown(earns()); } catch { return 0; } })();
@@ -10770,6 +10796,8 @@ function raiseScreen(s: Game, sel: number) {
     state: !up && u.state === 'ready' ? 'wait' : u.state, why: !up ? notYet : u.why ?? '', city: u.city, where: s.regions[u.city] ? townName(s.regions[u.city]) : '', faster: u.faster, note: u.note,
     away: u.away, most: up ? u.most : 0, plans: u.plans, ready: readyBy(s, u.turns), act: `raise:order:`, // (then how many, the city picked or -1, and the key)
     save: saves(u.cost),
+    // (China pays for a corps in rifles from its store, not in money: the price on the card is then so many rifles.)
+    ...(u.rifles && u.cost <= 0 ? { pays: `${n(u.rifles)} rifles` } : {}),
     needs: u.needs.map((x) => {
       const f = x.fix;
       const price = f && 'cost' in f ? shown(f.cost) : 0;
@@ -10783,7 +10811,7 @@ function raiseScreen(s: Game, sel: number) {
   }));
   const forces = me.queue.filter((q) => q.what !== 'civic' && q.what !== 'work').length;
   return {
-    nation: me.name, date: turnToDate(s.turn).label, up, money, net: gain, road: b.road, orders: forces, picked: sel,
+    nation: me.name, date: turnToDate(s.turn).label, up, money, net: gain, road: b.road || warWorkWords(s, me.id), orders: forces, picked: sel,
     groups: RAISE_WORDS.groups, plans: RAISE_WORDS.plans.map((p) => ({ id: p.id, label: p.label, hint: p.hint })), units,
     cities: b.cities.map((c) => ({ ...c, slots: c.slots.map((x) => ({ ...x, act: x.cancel && up ? `home:cancel:${x.order}` : '' })) })),
   };
