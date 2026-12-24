@@ -11,15 +11,15 @@
 // handed RECRUITMENT to his staff (a computer country never reads any of it):
 // 1. The share is a share of what comes in. Each month the staff may spend its share of the month's gain (income less
 //    what the forces cost to keep), and with it whatever lay in the treasury before that month's money came in over a
-//    reserve of about three months of upkeep, never less than the reserve every staff keeps nor than a month's
-//    replacements for the whole army. The rest of the month's gain is the player's to spend; what he leaves lying goes to
-//    work the month after. Where he runs his towns himself, the staff takes only its share of what lies over the
-//    reserve too: the rest is what he saves for them.
+//    reserve of about three months of upkeep. It never takes the treasury under the reserve every staff keeps, nor under
+//    a month's replacements for the whole army. The rest of the month's gain is the player's to spend; what he leaves
+//    lying goes to work the month after. Where he runs his towns himself, the staff takes only its share of what lies
+//    over the reserve too: the rest is what he saves for them.
 // 2. The next corps too dear or too big for the men there are is raised smaller, by the order the BUILD board's card for a
 //    smaller corps gives (unitcards.ts sizeTerms), of the kind his staff would raise next (economy.ts buildPick). For a
 //    corps of full size it saves two months at most.
 // 3. What recruitment leaves goes into the home towns where those are with the staff too: the staff's own building plan
-//    (buildings.ts civicPlan), the building that pays for itself soonest first.
+//    (buildings.ts civicPlan), the building that pays for itself soonest first; for one of those it saves two months too.
 // 4. The month's one line of news says what was spent, on what, and what is left.
 //
 // Nothing here is a rule of the calendar: it reads the treasury, the men and the towns as they stand.
@@ -57,15 +57,21 @@ export const spendsNow = (g: Game, nat: string): boolean => staffSpendsOn(g) && 
 /** What the treasury gains in a month: what comes in, less what the forces cost to keep. */
 const gainOf = (g: Game, nat: string): number => Math.max(0, income(g, nat) - upkeepTotal(g, nat));
 
-/** What the staff never touches: about three months of the forces' upkeep, and never less than a month's replacements for the whole army or than the reserve every staff keeps. */
-export function staffReserve(g: Game, nat: string): number {
-  return Math.max(PRODUCTION.aiReserve, S.months * upkeepTotal(g, nat), PRODUCTION.manpower * armySize(g, nat) * PRODUCTION.replacementCost);
+/** What the staff never touches: the reserve every staff keeps, and never less than a month's replacements for the whole army. */
+const staffFloor = (g: Game, nat: string): number => Math.max(PRODUCTION.aiReserve, PRODUCTION.manpower * armySize(g, nat) * PRODUCTION.replacementCost);
+/** What it leaves lying out of earlier months: about three months of the forces' upkeep. */
+export const staffReserve = (g: Game, nat: string): number => Math.max(staffFloor(g, nat), S.months * upkeepTotal(g, nat));
+
+/** What the staff may spend in a month that begins with `had` in the treasury and brings `gain` more: its share of the gain, and what `had` holds over the reserve; never a coin of what it never touches. */
+function mayOf(g: Game, nat: string, had: number, gain: number): number {
+  const share = capOf(g), over = Math.max(0, had - staffReserve(g, nat));
+  return Math.max(0, Math.min(had + gain - staffFloor(g, nat), share * gain + (staffRuns(g, nat, 'towns') ? 1 : share) * over));
 }
 
-/** What the staff may spend this month, asked before it has spent anything: its share of the month's gain, and what lay in the treasury over the reserve before it. */
+/** What the staff may spend this month, asked before it has spent anything. */
 export function staffMay(g: Game, nat: string): number {
-  const pp = Math.max(0, g.nations[nat].pp), gain = gainOf(g, nat), over = Math.max(0, pp - gain - staffReserve(g, nat));
-  return Math.min(pp, capOf(g) * gain + (staffRuns(g, nat, 'towns') ? 1 : capOf(g)) * over);
+  const pp = Math.max(0, g.nations[nat].pp), gain = Math.min(pp, gainOf(g, nat));
+  return mayOf(g, nat, pp - gain, gain);
 }
 
 // ---- The smaller corps, and what the staff saves for ---------------------------------------------------
@@ -92,9 +98,8 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number): b
   const men = Math.min(menSpare(g, nat), menLeft(g, nat));
   const fits = (d: number): boolean => men >= d - 1e-9 && spare >= corpsUpkeep(kind, d) * BUDGET.debt.aiMargin;
   // In how many months the staff's money covers a price, if nothing else is bought: what staffMay will be then.
-  const share = capOf(g), over = all - staffReserve(g, nat), sole = staffRuns(g, nat, 'towns') ? 1 : share;
   const near = (price: number, most: number): boolean => {
-    for (let k = 1; k <= most; k++) if (share * gain + sole * Math.max(0, over + (k - 1) * gain) >= price - 1e-9) { g.flags['spend:near'] = k; return true; }
+    for (let k = 1; k <= most; k++) if (mayOf(g, nat, all + (k - 1) * gain, gain) >= price - 1e-9) { g.flags['spend:near'] = k; return true; }
     return false;
   };
   // (A country that earns a corps of full size in so many months raises no smaller one for want of money: it waits while its reserve fills.)
@@ -126,9 +131,10 @@ function paysBack(g: Game, nat: string, o: CivicOrder, now: number): number {
 /**
  * What recruitment has left, `free`, goes into the home towns by the staff's own building plan (buildings.ts civicPlan):
  * the plan is asked for some buildings more than the money pays for, those that pay for themselves within three years
- * are ordered first, soonest first, and then the rest in the plan's own order.
+ * are ordered first, soonest first, and then the rest in the plan's own order. For one that pays for itself and is no
+ * more than two months of money away it saves, and buys nothing of less use meanwhile. `all` is the whole treasury.
  */
-export function spendOnTowns(g: Game, nat: string, free: number, keeps: boolean): void {
+export function spendOnTowns(g: Game, nat: string, free: number, all: number, keeps: boolean): void {
   const n = g.nations[nat];
   const least = Math.min(...CIVIC.lines.map((l) => Math.min(...l.cost))) * CIVIC.bombed.price;
   if (byHand(g, nat, 'towns') || n.capital < 0 || free < least) return;
@@ -136,13 +142,16 @@ export function spendOnTowns(g: Game, nat: string, free: number, keeps: boolean)
   let plan: CivicOrder[] = [];
   n.pp = free + S.window;
   try { plan = civicPlan(g, nat, 0, keeps); } finally { n.pp = pp; }
-  const now = incomeBook(g, nat).now;
-  const rows = plan.filter((o) => o.cost <= free).map((o, i) => ({ o, i, back: paysBack(g, nat, o, now) }));
+  const now = incomeBook(g, nat).now, gain = gainOf(g, nat);
+  const rows = plan.map((o, i) => ({ o, i, back: paysBack(g, nat, o, now) }));
   rows.sort((a, b) => (a.back <= S.pays || b.back <= S.pays ? Math.min(a.back, S.pays + 1) - Math.min(b.back, S.pays + 1) : 0) || a.i - b.i);
-  for (const { o } of rows) {
-    if (o.cost > free + 1e-9) continue;
+  for (const { o, back } of rows) {
+    if (o.cost > free + 1e-9) {
+      if (back <= S.pays && mayOf(g, nat, all + (S.save - 1) * gain, gain) >= o.cost) return;
+      continue;
+    }
     const b = orderCivic(g, nat, o.region, o.line);
-    if (b) free -= b.cost;
+    if (b) { free -= b.cost; all -= b.cost; }
   }
 }
 
@@ -195,9 +204,9 @@ export function savingWords(g: Game): string {
 /** What the staff may spend, in one sentence for the staff's page; null where the share is still a share of the treasury. */
 export function mayWords(g: Game, nat: string): string | null {
   if (!spendsNow(g, nat)) return null;
-  const pct = capPct(g), both = staffRuns(g, nat, 'towns'), keep = inHand(staffReserve(g, nat));
+  const pct = capPct(g), both = staffRuns(g, nat, 'towns'), keep = inHand(staffReserve(g, nat)), floor = inHand(staffFloor(g, nat));
   const mine = pct < 100 ? ` The other ${100 - pct}% is left to you for the month.` : '';
-  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what still lies in the treasury from earlier months. It always keeps ${keep} back.${mine}`;
+  return `Your staff may spend ${pct}% of what comes in each month, once the forces are paid for, and ${both ? '' : `${pct}% of `}what lies in the treasury from earlier months over a reserve of ${keep}${keep === floor ? ', which it never touches' : `. It never leaves less than ${floor} there`}.${mine}`;
 }
 export const shareTip = (pct: number): string => `Let the staff spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;
 export const shareNote = (pct: number): string => `Your staff may spend up to ${pct}% of what comes in each month, and what is left over from earlier months, down to its reserve.`;
