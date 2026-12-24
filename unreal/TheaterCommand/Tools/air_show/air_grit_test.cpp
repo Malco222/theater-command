@@ -532,8 +532,9 @@ namespace
 	/** Share 0's marks on every aircraft file, close and far, as one number (OwnShares): what the dirt was on 23 December
 	 * 2026 before there were shares. It moves when the dirt itself or an aircraft's file is changed: then it is set again
 	 * here, with the change that moved it. (6a3d20807503b9d6 until eleven files' crews were set inside their skin that day,
-	 * Tools/men_inside.py, AIR-SCENE.md item 126: over the files before, the same dirt still gives it.) */
-	constexpr uint64_t Share0Sum = 0x1ba728b8ab53f1b3ull;
+	 * Tools/men_inside.py, AIR-SCENE.md item 126: over the files before, the same dirt still gives it; 1ba728b8ab53f1b3 until the SM.79's new
+	 * cabin of 24 December, item 132: with her file before, the same dirt still gives that.) */
+	constexpr uint64_t Share0Sum = 0x0c58fa393badbe03ull;
 
 	void PaintsPlaced(const std::vector<Loaded>& All)
 	{
