@@ -16,7 +16,7 @@ type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
 interface Page { headline: string; top: Button[]; sections: { heading: string; text: string; rows: { title: string; lines: string[]; buttons: Button[] }[] }[] }
 interface Todo { k: string; t: string; tip: string; offer?: boolean }
-interface Did { ok: boolean; note: string; view: { todo: Todo[]; round: { bright: number } } }
+interface Did { ok: boolean; note: string; view: { todo: Todo[]; round: { bright: number; quiet: number } } }
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 const read = (name: string): string => readFileSync(new URL(`../unreal/TheaterCommand/${name}`, import.meta.url), 'utf8') as string;
 const game = (): Game => loadGame((TC().save() as { text: string }).text)!;
@@ -103,4 +103,26 @@ describe('one press for the armies with nothing worth doing', () => {
     else expect(after.flags[`lull:${first.id}`]).toBeUndefined();
     if (at(after, 'Tula').units.some((c) => after.flags[`held:${c.id}`] !== undefined)) expect(heldArmies(after)).toContain(kiev);
   }, 90000);
+});
+
+describe('the count of the armies that wait', () => {
+  it('counts those with a fair attack, open ground or danger beside them, and the newly raised; the others still come up last', () => {
+    const g = open(), f = frontNow(g), round = (TC().view() as Did['view']).round;
+    expect(round.bright).toBe(roundCount(g).bright - f.idle.length);
+    expect(round.bright).toBe(roundCount(g, f.worth).bright);
+    expect(round.quiet).toBe(roundCount(g).quiet); // (the rear's number is the rear's)
+    // Tab goes round them all, the armies with nothing to do after the bright ones.
+    const seen: number[] = [], order: number[] = [];
+    for (let i = 0; i < armyRound(g).length; i++) { const n = TC().nextArmy(seen, NaN, NaN) as { reg: number; seen: number[] }; order.push(n.reg); seen.splice(0, seen.length, ...n.seen); }
+    expect(new Set(order).size).toBe(armyRound(g).length);
+    expect(order.indexOf(at(g, 'Kharkov').id)).toBeGreaterThanOrEqual(round.bright);
+  }, 60000);
+
+  it('is not read anew for every picture: a second look at the same map is the same reading', () => {
+    const g = open();
+    expect(frontNow(g)).toBe(frontNow(g));
+    const was = frontNow(g);
+    at(g, 'Kharkov').units[0].str *= 0.9;
+    expect(frontNow(g)).not.toBe(was);
+  }, 60000);
 });

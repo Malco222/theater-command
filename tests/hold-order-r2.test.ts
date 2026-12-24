@@ -301,7 +301,10 @@ describe('through the doorway, as the 3D game asks', () => {
     expect(TC.stands(rear.reg)).toEqual({ stands: 'none', holds: 'all' });
     const b = TC.hold(front.reg, true) as Held;
     expect(b.note).toBe('This army holds its line. It asks for no more orders until you give it one or take this back.');
-    expect(b.view.round.bright).toBe(all.bright - 1);
+    // (Find 10 of the campaign playtest of 24 December 2026: the bright count is of armies with something worth doing. No
+    // attack from France's line looks fair in September 1939, so it was 0 before the order; the round itself loses the army.)
+    expect(all.bright).toBe(0);
+    expect(b.view.round).toMatchObject({ bright: 0, all: all.all - 2 });
     // Pressed where it already holds, nothing is said.
     expect(TC.hold(front.reg, true)).toMatchObject({ changed: 0, holds: 'all', note: '' });
     // The order is in the save the 3D game writes.

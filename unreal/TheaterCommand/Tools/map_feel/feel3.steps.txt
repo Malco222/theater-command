@@ -107,7 +107,7 @@ press	BACK TO THE WAR
 # No alarm tells him to send an army in where its own card gives less than an even chance: the weak ones say "Keep it
 # at ...". Check how the fourth line reads in the alarm's place: it is the longest
 load	feel3-sov-dec1941.save.json
-# 016-017: END THE MONTH twice (24 armies wait: the first press only asks)
+# 016-017: END THE MONTH twice (23 armies wait: the first press only asks)
 end-month
 end-month
 # 018: R, the month's report. Must show the card headed December 1941, its lead "Tula is lost" with the stamp LOST and

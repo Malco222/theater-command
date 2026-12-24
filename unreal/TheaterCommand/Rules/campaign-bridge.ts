@@ -3352,10 +3352,14 @@ function reachHand(ids: number[]) {
  * rear, `front` for how many of the bright stand at the front, `all` for every army Tab still goes to, and `idle`
  * for the question at the month's end.
  */
+// (The campaign playtest of 24 December 2026, find 10: "3 ARMIES WAIT" counted armies with nothing to do, 19 of 30.) The
+// bright count is the armies at the front with a fair attack, open ground or danger beside them (openground.ts), and the
+// newly raised as before; Tab goes to those first. The others at the front are in `all`, and Tab still finds them.
 const pictureFront = (s: Game): Front => inPicture(s, 'front', () => frontNow(s, s.human && s.flags.open === 1 ? pictureSight(s) : undefined));
+const worthDoing = (s: Game): ReadonlySet<number> | undefined => { try { return s.flags.open === 1 ? pictureFront(s).worth : undefined; } catch { return undefined; } };
 function roundOf(s: Game) {
   try {
-    const c = roundCount(s);
+    const c = roundCount(s, worthDoing(s));
     // (rulings 111(f) and 116: the bright count in the rules' own words, the same beside NEXT ARMY and in the question)
     return { bright: c.bright, quiet: c.quiet, front: c.front, all: armyRound(s).length, idle: frontIdle(s).length, words: roundWords(c), question: c.bright > 0 ? roundQuestion(c) : '' };
   } catch { return { bright: 0, quiet: 0, front: 0, all: 0, idle: 0, words: '', question: '' }; }
@@ -3364,7 +3368,7 @@ function roundOf(s: Game) {
 /** The army Tab goes to next, given those already visited this round and where the eye is (the rules' nextArmy). */
 function nextArmyOf(seen: number[], x: number, y: number) {
   try {
-    const n = nextArmy(game(), seen, Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null);
+    const n = nextArmy(game(), seen, Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null, 0, worthDoing(game()));
     return { reg: n.army ? n.army.reg : -1, seen: n.seen, again: n.again };
   } catch { return { reg: -1, seen: [] as number[], again: false }; }
 }

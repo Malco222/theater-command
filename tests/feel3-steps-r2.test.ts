@@ -99,8 +99,9 @@ describe('the third round\'s picture steps say what the rules give', () => {
     load('feel3-sov-dec1941');
     const v = TC().view();
     expect(v.date).toBe('December 1941');
-    expect(v.round.bright).toBe(24); // (armies wait: the steps press END THE MONTH twice)
-    says('24 armies wait');
+    // (armies wait: the steps press END THE MONTH twice; 23 since find 10 of the playtest of 24 December 2026: Kharkov's has nothing worth doing)
+    expect(v.round.bright).toBe(23);
+    says('23 armies wait');
     expect(v.alarms.map((a: { case: string }) => a.case)).toEqual(['stands', 'stands', 'stands', 'more']);
     for (const l of v.alarms[0].lines) says(l);
     says(`"${v.alarms[1].lines[0]}"`); says(`"${v.alarms[2].lines[0]}"`);
