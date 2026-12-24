@@ -35,11 +35,11 @@ struct SeaFoamFns
 		float Much = saturate(Old), Thick = saturate(Fresh);
 		// (old foam: what lies under its share of the net; thin threads first go dull, then go)
 		float Thin = lerp(Ease(0.06f + 0.70f * Net, 0.34f + 0.70f * Net, Much) * (0.30f + 0.70f * Much), Much * (0.25f + 0.65f * Much), Far);
-		float New = lerp(Ease(0.02f, 0.40f, Thick * 1.55f - 0.62f * Net - 0.16f * Fine.y), Thick * (0.55f + 0.45f * Thick), Far);
+		float New = lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Fine.y - 0.16f * Raft.w + 0.04f), Thick * (0.55f + 0.42f * Thick), Far);
 		float Cover = 1.0f - (1.0f - Thin) * (1.0f - New);
 		// (how white: bubbles in heaps, the heaps' own shade, broad patches lighter and duller; old foam greyer than new)
-		float Heaps = lerp(0.40f + 0.24f * Fine.y + 0.62f * Raft.y * (1.0f - 0.45f * Raft.x), 0.80f, 0.8f * Far);
-		float White = Heaps * (0.80f + 0.36f * Wide.y) * lerp(0.62f, 1.0f, saturate(New * 1.15f));
+		float Heaps = lerp(0.20f + 0.26f * Fine.y + 0.56f * Raft.y * (1.0f - 0.45f * Raft.x) + 0.40f * Raft.w, 0.78f, 0.8f * Far);
+		float White = Heaps * (0.62f + 0.28f * Wide.y + 0.34f * Wide.w) * lerp(0.62f, 1.0f, saturate(New * 1.15f));
 		return Two(saturate(Cover), White);
 	}
 
@@ -53,7 +53,7 @@ struct SeaFoamFns
 		// (a wave's face, darker and lighter with the chop that runs over it; under thick foam the water is milky and green)
 		float Milk = saturate(Mark.x * 0.9f + Mark.y * 0.5f);
 		float Shows = saturate(Mark.z) * saturate(Mark.w * 1.5f);
-		float3 Own = Water * Told.x + Deep + float3(Water.x * 0.10f, Water.y * 0.17f, Water.z * 0.15f) * Milk;
+		float3 Own = Water * Told.x + Deep + float3(Water.x * 0.11f, Water.y * 0.25f, Water.z * 0.23f) * Milk;
 		float Under = Shows * (1.0f - Cover);
 		Hides = Cover + Under;
 		return (Froth * (Foam.y * Told.y * Cover) + Own * Under) * (1.0f / max(Hides, 1e-3f));
