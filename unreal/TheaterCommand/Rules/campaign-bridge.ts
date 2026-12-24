@@ -3944,6 +3944,11 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
   const why = worst?.short ? `No guard you could leave would hold ${lines0}: the enemy beside ${worstOf.siege ? 'them' : 'it'} outweighs everything you have there together.`
     : all.places[0].siege && !all.places[0].foes ? `Keeping the siege would leave you nothing to attack ${target.name} with.`
       : `Holding ${names[0]} would leave you nothing to attack ${target.name} with.`;
+  // (Read on the saved wars before it went to his Mac: on a full front the row stood on 9 of 9 opened cards in April 1940
+  // and 17 of 18 in December 1941, and most were this one, amber with no guard to offer: a province the enemy beside it
+  // outweighs whatever he leaves there, so with the attack or without it. A line on every card is read on none. So the
+  // card keeps quiet there; it speaks where a road would close behind an army, red, and where there is a guard to leave.)
+  if (!red && worst?.short) return null;
   return { red, text: lines.join(' '), label: '', guard: why, ids: [] };
 }
 

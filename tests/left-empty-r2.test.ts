@@ -273,6 +273,25 @@ describe('a month on, round a town he has not taken', () => {
   }, 300000);
 });
 
+describe('a line on every card is read on none', () => {
+  it('keeps quiet where it is amber and no guard would do: Luxembourg, outweighed with the attack or without it', () => {
+    fresh();
+    const LUXEMBOURG = at('Luxembourg'), VERDUN = at('Verdun');
+    const card = TC.previewAttack(idsAt(LUXEMBOURG), VERDUN, true)!;
+    const g = table(), going = corpsOf(g, card.attackers.map((a) => a.id));
+    expect(going.length).toBeGreaterThan(0);
+    // The reading itself still finds the place: Luxembourg would stand empty with the French at Sedan beside it, and no road closes.
+    const found = leftEmpty(g, 'GER', going, g.regions[VERDUN]);
+    expect(found.places.map((p) => [p.region, p.stay.length, p.cut, p.strands, p.from])).toEqual([[LUXEMBOURG, 0, false, null, [SEDAN]]]);
+    expect(found.cutTogether).toBe(false);
+    // The card says nothing of it: there is no road to lose and no guard to leave, and the row stood on every card of the front.
+    expect(card.empties ?? null).toBe(null);
+    // Where a road would close it still speaks, guard or none (Antwerp, above), and where there is a guard to leave (Ardennes).
+    expect(TC.previewAttack(idsAt(ANTWERP), FLANDERS, true)!.empties!.red).toBe(true);
+    expect(TC.previewAttack(idsAt(ARDENNES), NAMUR, true)!.empties!.label).toBe('LEAVE A GUARD AT ARDENNES');
+  }, 300000);
+});
+
 describe('the picture steps for the Mac', () => {
   const notes = readFileSync(`${feel}leftempty.steps.txt`, 'utf8') as string;
   const steps = notes.split('\n').filter((l) => l.trim() && !l.startsWith('#'));
