@@ -138123,7 +138123,8 @@
         let rest = false;
         try {
           const s = h.game();
-          if (again) delete s.flags.seaStaff;
+          if (again === true) delete s.flags.seaStaff;
+          else if (again === false) s.flags.seaStaff = 1;
           rest = s.flags.seaStaff === 1;
         } catch {
         }
