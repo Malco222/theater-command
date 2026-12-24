@@ -17,6 +17,7 @@
 #include "Async/Async.h"
 #include "Async/Future.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
 #include "Serialization/JsonSerializer.h"
@@ -739,6 +740,35 @@ namespace
 		UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms"), *Done->Name, Done->Seconds * 1000.0);
 	}
 
+	// (ReadTogether: the files read at once for a scene about to build them, by the model's name and its load, each with the
+	// future its thread fulfils. The map is the game thread's; a thread writes only the job it was given.)
+	struct FTogether
+	{
+		FWarmJob Job;
+		TPromise<void> Promise;
+		TFuture<void> Done;
+	};
+	TMap<FString, TSharedPtr<FTogether, ESPMode::ThreadSafe>> Together;
+
+	FString TogetherKey(const FString& Name, bool bTorpedo)
+	{
+		return Name + (bTorpedo ? TEXT("|torpedo") : TEXT(""));
+	}
+
+	/** Puts one of those in the table, waiting for it where it is still being read; nothing where it is not among them. Game thread. */
+	void AdoptTogether(const FString& Name, bool bTorpedo)
+	{
+		TSharedPtr<FTogether, ESPMode::ThreadSafe> One;
+		if (!Together.RemoveAndCopyValue(TogetherKey(Name, bTorpedo), One) || !One.IsValid())
+		{
+			return;
+		}
+		const double Asked = FPlatformTime::Seconds();
+		One->Done.Wait();
+		InstallRaw(Name, bTorpedo, One->Job);
+		UE_LOG(LogTheater, Display, TEXT("Speed: model %s read aside in %.0f ms, with others; waited for %.0f ms"), *Name, One->Job.Seconds * 1000.0, (FPlatformTime::Seconds() - Asked) * 1000.0);
+	}
+
 	using FPlacing = MiniatureParts::FPlacing;
 }
 
@@ -1418,6 +1448,10 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		if (WarmRunning.IsValid() && WarmRunning->Name == Name)
 		{
 			AdoptWarm(); // (the worker is on this very file: wait for it, never parse it twice)
+		}
+		if (!Read.Contains(Which))
+		{
+			AdoptTogether(Name, bTorpedoLoad); // (and so where ReadTogether is or was on it)
 		}
 		if (!Read.Contains(Which))
 		{
@@ -2275,7 +2309,7 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 		TArray<FString>& From = WarmQueue.Num() > 0 ? WarmQueue : WarmLate;
 		Name = From[0];
 		From.RemoveAt(0);
-		bFound = !(Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far")));
+		bFound = !(Read.Contains(Name + TEXT("|near")) && Read.Contains(Name + TEXT("|far"))) && !Together.Contains(TogetherKey(Name, false));
 	}
 	if (!bFound)
 	{
@@ -2306,6 +2340,53 @@ void FMiniatureMesh::StopWarm()
 	}
 	WarmFuture = TFuture<void>();
 	WarmRunning.Reset();
+	for (const TPair<FString, TSharedPtr<FTogether, ESPMode::ThreadSafe>>& Each : Together)
+	{
+		Each.Value->Done.Wait();
+	}
+	Together.Reset();
+}
+
+bool FMiniatureMesh::HasFile(const FString& Name)
+{
+	return FPaths::FileExists(ModelPath(Name, OldVehiclesFlag()));
+}
+
+int32 FMiniatureMesh::ReadTogether(const TArray<FString>& Names, bool bTorpedo)
+{
+	TArray<TSharedPtr<FTogether, ESPMode::ThreadSafe>> Jobs;
+	const FString Load = bTorpedo ? TEXT("|torpedo") : TEXT("");
+	for (const FString& Name : Names)
+	{
+		const FString Key = TogetherKey(Name, bTorpedo);
+		if (Name.IsEmpty() || Together.Contains(Key) || (Read.Contains(Name + TEXT("|near") + Load) && Read.Contains(Name + TEXT("|far") + Load))
+			|| (!bTorpedo && WarmRunning.IsValid() && WarmRunning->Name == Name) || !HasFile(Name))
+		{
+			continue;
+		}
+		const TSharedPtr<FTogether, ESPMode::ThreadSafe> One = MakeShared<FTogether, ESPMode::ThreadSafe>();
+		One->Job.Name = Name;
+		One->Done = One->Promise.GetFuture();
+		Together.Add(Key, One);
+		Jobs.Add(One);
+	}
+	// (a file is 0.1 to 0.3 s of one thread on the Mac: half its cores at most, and four. Under the frame's own threads, and
+	// over the painters of the scene, since the frame that builds the models waits for these)
+	const int32 Hands = FMath::Min(Jobs.Num(), FMath::Clamp(FPlatformMisc::NumberOfCores() / 2, 1, 4));
+	const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the workers)
+	const TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Next = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
+	for (int32 Hand = 0; Hand < Hands; ++Hand)
+	{
+		AsyncThread([Jobs, Next, bOld, bTorpedo]()
+		{
+			for (int32 K = Next->fetch_add(1); K < Jobs.Num(); K = Next->fetch_add(1))
+			{
+				ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Jobs[K]->Job);
+				Jobs[K]->Promise.SetValue();
+			}
+		}, 8 * 1024 * 1024, TPri_BelowNormal);
+	}
+	return Jobs.Num();
 }
 
 void FMiniatureMesh::Stamp(const FMiniatureMesh& Model, const FVector& Where, double Scale, double Turn)

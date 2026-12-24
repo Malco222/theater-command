@@ -96,6 +96,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <set>
+#include <string>
+#include <utility>
 
 /** (1.5.1) The opening held (AAirBattle::WarmUp, WarmTick). */
 namespace AirParts
@@ -1710,6 +1713,12 @@ bool AAirBattle::Open(const FString& Why)
 	AirBands::Hurry(true);
 	// (the sheet of cloud shapes begun on the painters' threads now, for LaySky; once a run)
 	AirParts::BeginSheet();
+	// (and what WarmShapes will want: the raid's model files, and the new B-17 cut in the parts she may lose)
+	ReadModels();
+	if (HullFlies())
+	{
+		HullTearBegin();
+	}
 	// The mix (the sound director's mix.json, carried in Content/Data/Sound): the scene reads its numbers, never copies them.
 	{
 		FString MixText;
@@ -6135,10 +6144,9 @@ void AAirBattle::GlassLightSet(double UnderScale)
 	GlassInk->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
 }
 
-FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
+FString AAirBattle::FileFor(const FString& Model) const
 {
-	// The battle's model names (the unit table's, and the carrier aircraft's), as the miniature kit knows them: a
-	// sculpted model of the name where Content/Models has one, else the nation's plain fighter or bomber in its paint.
+	// The battle's model names (the unit table's, and the carrier aircraft's), as the miniature kit knows them.
 	static const TMap<FString, FString> Known = {
 		{ TEXT("B5N"), TEXT("Kate") }, { TEXT("D3A"), TEXT("Val") }, { TEXT("SBD"), TEXT("Dauntless") }, { TEXT("TBD"), TEXT("Devastator") },
 		{ TEXT("TBF"), TEXT("Avenger") }, { TEXT("F4F"), TEXT("Wildcat") }, { TEXT("G4M"), TEXT("Betty") }, { TEXT("A6M"), TEXT("Zero") },
@@ -6150,7 +6158,6 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 		// (the modeller's four of 23 November, by the marks the rules give them: the rules' own names are the files')
 		{ TEXT("Pe-2"), TEXT("Pe2") }, { TEXT("LeO 451"), TEXT("LeO451") }, { TEXT("D.520"), TEXT("D520") },
 	};
-	static TMap<FString, FString> Found;
 	// (the Battle rules card's "Finer B-17", as this battle read it when it began: its B-17s drawn from the newer file,
 	// B17Fine.json, as a model of its own name, so that every reader of the file by that name and every shape kept by it
 	// for the run (AirParts::Shapes, the miniature kit's, the earned colours', the nose-art panels') is the newer one's;
@@ -6162,17 +6169,33 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 	// (and its "Silver Mustang": every Mustang drawn from MustangBare.json, her bare metal file, the same way, from the
 	// month her file's natural metal scheme stands (with the campaign's one look, every month); with the row off, her
 	// file not read, or before that month, the name is what it always was)
-	const bool bBare = State && State->MustangMetalOn == 1 && BareNow && (::UnitTable::OneLook() || (BareFromMonth >= 0 && ::UnitTable::Month() >= BareFromMonth));
+	const bool bBare = BareStands();
 	// (and its "New B-17", row flyB17New: the B-17 of 22 December in the finer one's place, by the same call, FileOf)
+	const FString* Named = Known.Find(Model);
+	const FString Filed = bFine ? AirParts::Wide(AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)) : Named ? *Named : Model;
+	const FString Name = bBare && Filed == TEXT("Mustang") ? FString(TEXT("MustangBare")) : Filed;
+	return bPlanesFine ? AirParts::Wide(AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)) : Name;
+}
+
+bool AAirBattle::BareStands() const
+{
+	return State && State->MustangMetalOn == 1 && BareNow && (::UnitTable::OneLook() || (BareFromMonth >= 0 && ::UnitTable::Month() >= BareFromMonth));
+}
+
+FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
+{
+	// A sculpted model of the name (FileFor's) where Content/Models has one, else the nation's plain fighter or bomber in its
+	// paint. Kept for the run, by the rows that change the file.
+	static TMap<FString, FString> Found;
+	const bool bFine = State && State->B17FineOn == 1;
+	const bool bPlanesFine = State && State->PlanesFineOn == 1;
+	const bool bBare = BareStands();
 	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (!bFine ? TEXT("") : AirShow::NewB17() ? TEXT("|new") : TEXT("|fine")) + (bPlanesFine ? TEXT("|planes") : TEXT("")) + (bBare ? TEXT("|bare") : TEXT(""));
 	if (const FString* Answered = Found.Find(Asked))
 	{
 		return *Answered;
 	}
-	const FString* Named = Known.Find(Model);
-	const FString Filed = bFine ? AirParts::Wide(AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)) : Named ? *Named : Model;
-	const FString Name = bBare && Filed == TEXT("Mustang") ? FString(TEXT("MustangBare")) : Filed;
-	const FString Drawn = bPlanesFine ? AirParts::Wide(AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)) : Name;
+	const FString Drawn = FileFor(Model);
 	FMiniatureMesh Probe;
 	const FString Out = !Drawn.IsEmpty() && Probe.Vehicle(Drawn + TEXT(":") + Nation, FVector::ZeroVector, 1.0, 0.0, false)
 		? Drawn + TEXT(":") + Nation : (bFighter ? TEXT("Fighter:") : bPlanesFine ? TEXT("BomberFine:") : TEXT("Bomber:")) + Nation;
@@ -8931,10 +8954,95 @@ void AAirBattle::WarmUp()
 	}
 }
 
+/** Every aircraft this battle is known to fly as it opens: the groups', a recording's to its end, and the place's main models of
+ * both sides ("<nat>:ftr", "<nat>:bmr"). One name may come more than once. */
+static void EachModel(const FAirBattleState& S, TFunctionRef<void(const std::string& Model, bool bFighter, bool bTorpedo)> Tell)
+{
+	for (const auto& Pair : S.Show.Groups())
+	{
+		Tell(Pair.second.Model, Pair.second.bFighter, !Pair.second.bFighter && Pair.second.Strike == "torpedo");
+	}
+	if (S.bReplay)
+	{
+		std::set<std::pair<std::string, bool>> Told; // (a recording has thousands of views of the same few groups)
+		for (const AirFeed::Frame& View : S.Recording.Views)
+		{
+			for (const AirShow::Group& Each : View.Groups)
+			{
+				const bool bTorpedo = !Each.bFighter && Each.Strike == "torpedo";
+				if (Told.emplace(Each.Model, bTorpedo).second)
+				{
+					Tell(Each.Model, Each.bFighter, bTorpedo);
+				}
+			}
+		}
+	}
+	for (const auto& Pair : S.Board.Models)
+	{
+		const size_t Colon = Pair.first.find(':');
+		if (Colon != std::string::npos)
+		{
+			Tell(Pair.second, Pair.first.compare(Colon + 1, std::string::npos, "ftr") == 0, false);
+		}
+	}
+}
+
+bool AAirBattle::HullFlies() const
+{
+	bool bFlies = false;
+	if (State && State->B17NewOn == 1)
+	{
+		EachModel(*State, [this, &bFlies](const std::string& Model, bool, bool)
+		{
+			bFlies = bFlies || FileFor(AirParts::Wide(Model)) == AirParts::HullKind;
+		});
+	}
+	return bFlies;
+}
+
+void AAirBattle::ReadModels()
+{
+	// (The Mac's raids of 24 December: 1.3 to 1.9 s of the opening's black were model files being read on the game's thread one
+	// after another, each once for its far form and once more for its near one. The same names as WarmShapes goes by, taken
+	// from the groups the battle opens with, since no aircraft stands yet. What is missed is read when it is asked for.)
+	static const bool bReadLate = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirReadLate"));
+	if (bReadLate || !State)
+	{
+		return;
+	}
+	const bool bPlanesFine = State->PlanesFineOn == 1;
+	TArray<FString> Plain, Torpedo;
+	EachModel(*State, [this, bPlanesFine, &Plain, &Torpedo](const std::string& Model, bool bFighter, bool bTorpedo)
+	{
+		if (Model.empty())
+		{
+			return;
+		}
+		FString File = FileFor(AirParts::Wide(Model));
+		if (!FMiniatureMesh::HasFile(File))
+		{
+			File = bFighter ? TEXT("Fighter") : bPlanesFine ? TEXT("BomberFine") : TEXT("Bomber"); // (ModelFor's stand-ins)
+		}
+		Plain.AddUnique(File); // (a torpedo aircraft's too: ModelFor looks at the plain one first)
+		if (bTorpedo)
+		{
+			Torpedo.AddUnique(File);
+		}
+	});
+	const int32 Many = FMiniatureMesh::ReadTogether(Plain) + FMiniatureMesh::ReadTogether(Torpedo, true);
+	if (Many > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d aircraft model files read at once on other threads while the battle opens (-TheaterAirReadLate: each in the frame that asks, as before)."), Many);
+	}
+}
+
 void AAirBattle::WarmShapes()
 {
 	bWarmShapes = true;
-	HullReady(); // (the row "flyB17New": her meshes, under the black; nothing with it off)
+	if (HullFlies())
+	{
+		HullReady(); // (the row "flyB17New": her meshes, under the black; nothing with it off, or where no B-17 is in the raid)
+	}
 	const FAirBattleState& S = *State;
 	const double Began = FPlatformTime::Seconds();
 	TSet<FString> Done;
@@ -9009,6 +9117,7 @@ void AAirBattle::WarmShapes()
 		}
 	}
 	SkinsReady(); // (and the meshes of the raid's painted types; nothing with them off)
+	HullTearReady(); // (the row "flyTornOff": the new B-17's parts, last, as they are still being filled; nothing with it off)
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the raid's %d aircraft shapes made ready under the opening's black (%d near and far shapes new this run), with their copies' meshes, in %.0f ms."),
 		Done.Num(), AirParts::Shapes().Num() - Before, 1000.0 * (FPlatformTime::Seconds() - Began));
 }

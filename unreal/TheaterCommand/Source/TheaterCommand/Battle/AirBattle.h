@@ -29,7 +29,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; struct Ship; struct Thing; }
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
-namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
+namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
@@ -796,6 +796,7 @@ private:
 	TArray<TObjectPtr<UStaticMesh>> HullSootMeshes;
 	TMap<int32, TSharedPtr<AirHull::FSooting, ESPMode::ThreadSafe>> HullSoots;
 	TArray<FVector> HullHearts; // (by the parts in one piece, a bit each)
+	TSharedPtr<AirHull::FTearing, ESPMode::ThreadSafe> HullTearing; // (her cutting under way, from the opening until the meshes are made)
 	uint64 HullSootFrame = 0;
 	/** A wing, her tail or her fuselage falling by itself, drawn in the place of a wreck's piece (AirShow::Thing): what
 	 * hangs on Root, how she stood as it parted, where its weight is on her and how far that was from the piece's own place.
@@ -1475,6 +1476,13 @@ private:
 	/** The camera's buttons: "unlock" (Esc, flying with an aircraft), "unwatch" (Esc, following a squadron). */
 	void CameraPress(const FString& Button);
 	FString ModelFor(const FString& Model, const FString& Nation, bool bFighter) const;
+	/** The name of the file such a model is drawn from, whether or not there is one. */
+	FString FileFor(const FString& Model) const;
+	/** Whether the row "flyMustangMetal"'s Mustang stands this month: her bare metal file read, and its scheme begun. */
+	bool BareStands() const;
+	/** Every model file WarmShapes will ask for, read at once on other threads from the moment the battle opens
+	 * (FMiniatureMesh::ReadTogether; AIR-SCENE.md item 166). Off: -TheaterAirReadLate, each as it is first asked for. */
+	void ReadModels();
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine"), read once as a battle begins into its state's B17FineOn and
 	 * the flight core's AirShow::SetFineB17; off when the file is not in the build. */
 	void B17FineRead();
@@ -1526,6 +1534,10 @@ private:
 	 * to whatever its distance, as something of it has gone; those parts taken off her (HullFly); the soot behind her dead
 	 * engines; a wreck's piece drawn as her own wing, tail or fuselage (false: not one of hers, drawn as any other); one
 	 * such taken down, and those no longer told of. */
+	/** Whether a B-17 is among the aircraft this battle is known to fly, and she is the new one; has her cut and filled on a
+	 * thread of its own (AirHull::TearAside), as the battle opens; and the meshes made of it, waiting for it where need be. */
+	bool HullFlies() const;
+	void HullTearBegin();
 	void HullTearReady();
 	bool HullTorn(const FPlaneMade& Made, const AirShow::PlaneOut& P) const;
 	void HullTear(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const FVector& Middle, int32 Key, int32 Gone);

@@ -4601,3 +4601,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: "the ground: laid" at or below nought in opening_stands.py, was +1.2 to +1.4 s; no stand marked P; the ground whole as the black
    lifts. Wrong: the black held longer than with -TheaterAirPoolPaint, fewer frames a second in the first 15 s, or the bombers in their
    old paint for longer.
+166. **A shorter black before the battle** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's raids of 24
+   December: the first air battle of a run stood 5.1 to 6.5 s behind its black, of which one frame of 4.4 to 4.8 s. In that frame the raid's
+   model files were read one after another on the game's thread (0.1 to 0.27 s each, and each twice, once for its far form and once
+   for its near one: 1.3 s at Bremen, 1.9 s at Midway), and the new B-17 was cut into the parts she may lose and those filled
+   (up to 1.0 s). Now:
+   - **the files read at once** (`AAirBattle::ReadModels`, `FMiniatureMesh::ReadTogether`): as the battle opens, on up to four threads of their
+     own, each file parsed once for both forms. The names are the groups' and the board's, as WarmShapes goes by them (`FileFor`,
+     which ModelFor asks too). The frame that builds a shape takes what is there and waits for what is not; a file nobody
+     thought of is read when it is asked for, as before;
+   - **the new B-17 cut on a thread** (`AirHull::TearAside`, begun in Open where the row flyTornOff is on), all her pieces filled there too; only
+     the engine's own part of each mesh is left for the game's thread, last of all under the black (`HullTearReady`);
+   - **no new B-17 made where none flies** (`HullFlies`): Midway's black held 1.1 s for her three meshes and her torn parts. Should one turn up
+     that no group and no board named, she is made as she first comes close, as with the opening's black switched off.
+   Not a point of any shape changes. Painting the shapes stays on the game's thread: it keeps tables of its own.
+   Off: -TheaterAirReadLate (the files as before; the cutting stays on its thread). TC_REBUILD: nothing. The log: "4 aircraft model files read at
+   once on other threads while the battle opens", for each "Speed: model Mustang read aside in 190 ms, with others; waited for 0 ms", and
+   "cut and filled in 900 ms on a thread, waited for 0 ms, their meshes made in 60 ms" (the numbers here are examples).
+   Tests: air_metal_test, air_planes_fine_test and air_hull_test hold the source to it. Run over the three recordings with stand-ins for the engine,
+   ReadModels names just the files the Mac's logs of 24 December had read late: four at Bremen, five and one torpedo load at Midway.
+   Look for: "made ready under the opening's black ... in N ms" well under the 3,300 to 3,600 of 24 December, "the opening held" under its
+   5.1 to 6.5 s, and no "was read late" with an aircraft's name. Wrong: an aircraft that is missing or is a plain stand-in, or a
+   longer black than with -TheaterAirReadLate.

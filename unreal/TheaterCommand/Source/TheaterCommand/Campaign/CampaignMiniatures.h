@@ -261,8 +261,18 @@ struct FMiniatureMesh
 	static void WarmModels(const TArray<FString>& Nations, int32 CalendarYear, const TMap<FString, FIntVector>& Designs);
 	/** One file read is put in the table, and the next begun, once a frame. Game thread only. */
 	static void PumpWarm(float DeltaSeconds);
-	/** Drops the queue and waits for the file in flight (a table's end of play). */
+	/** Drops the queue and waits for the file in flight (a table's end of play), and for any ReadTogether still has. */
 	static void StopWarm();
+	/**
+	 * The files of these models (Sculpted's names) read at once on a few threads of their own, each parsed once for both its
+	 * forms, for a scene about to build them all in one frame (an air battle's opening: Battle/AirBattle.cpp ReadModels).
+	 * Sculpted puts each in the table as it first asks for it, and waits for it where it is still being read. One already read,
+	 * being read or with no file is passed over. bTorpedo: with their torpedo load, as bTorpedoLoad has it. Returns how many
+	 * are read. Game thread only.
+	 */
+	static int32 ReadTogether(const TArray<FString>& Names, bool bTorpedo = false);
+	/** Whether Content/Models has a file of that name. */
+	static bool HasFile(const FString& Name);
 	/** Every model name the tables give, the aircraft apart, with any ":Nation" left on. */
 	static void AllModelNames(TArray<FString>& Aircraft, TArray<FString>& Others);
 
