@@ -18,7 +18,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
 interface Button { label: string; act: string; ok: boolean; tip: string }
-interface Page { ok: boolean; title: string; headline: string; top: Button[]; sections: { heading: string; text: string; rows: { nat: string; title: string; lines: string[]; buttons: Button[] }[] }[] }
+interface Page { ok: boolean; title: string; headline: string; note: string; top: Button[]; sections: { heading: string; text: string; rows: { nat: string; title: string; lines: string[]; buttons: Button[] }[] }[] }
 interface Todo { k: string; t: string; tip: string; tone?: number }
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 const game = (): Game => loadGame((TC().save() as { text: string }).text)! as Game;
@@ -141,6 +141,10 @@ describe('YOUR GOODS FOR SALE', () => {
       expect((TC().act('goods:best', -1) as { ok: boolean }).ok).toBe(true);
     } else expect((TC().act(p.sections[0].rows[0].buttons[0].act, -1) as { ok: boolean }).ok).toBe(true);
     expect(todo().some((r) => r.k === 'page:goods')).toBe(false);
+    // (the page then says what is sold, to whom and until when, and no longer that nobody wants his goods)
+    const after = TC().page('goods') as Page;
+    expect(after.headline).toMatch(/^Your goods are sold for [\d,]+ a month$/);
+    expect(after.note).toMatch(/^Sold: your .* to .* until \w+ 19\d\d.*\. New bids come here as a contract ends\.$/);
     start('ROM', lapsed);
     for (;;) {
       const s = (TC().page('goods') as Page).sections[0];
@@ -149,6 +153,7 @@ describe('YOUR GOODS FOR SALE', () => {
       expect(none.label).toBe('SELL TO NOBODY');
       expect((TC().act(none.act, -1) as { ok: boolean }).ok).toBe(true);
     }
+    expect((TC().page('goods') as Page).headline).toBe('Nobody bids for your goods this month');
     expect(todo().some((r) => r.k === 'page:goods')).toBe(false);
   }, 60000);
 
