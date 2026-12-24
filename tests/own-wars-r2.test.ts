@@ -5,10 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import ownData from '../data/campaign/ownwars.json';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
-import { ANYTHING, dealtClaims, noScript } from '../src/campaign/noscript';
 import { dealClaim } from '../src/campaign/sandclaims';
+import { ANYTHING, dealtClaims, mapStrength, noScript } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
-import { FRIEND_OP, OWN, OWN_OP, acrossSea, behind, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
+import { FRIEND_OP, OWN, OWN_OP, acrossSea, armsWanted, behind, bigEnough, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, ops, opsOf, startOpen, temper } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -208,6 +208,15 @@ describe('the neighbour a staff marks', () => {
     expect(pounceRead(g, far.ctrl, z)).toBeNull();
   });
 
+  it('is no giant beside it, however busy the giant is', () => {
+    const g = calm(sandbox());
+    const dwarf = Object.keys(g.nations).find((k) => g.nations[k].alive && bordering(g, k, 'GER') && mapStrength(g, k) < OWN.mark.alone * mapStrength(g, 'GER'))!;
+    army(g, dwarf, 900);
+    for (let t = 2; t < 80; t += 6) { g.turn = t; expect(markOf(g, dwarf)).not.toBe('GER'); }
+    expect(pounceRead(g, dwarf, 'GER')).toBeNull();
+    expect(bigEnough(g, 'GER', dwarf)).toBe(true);
+  });
+
   it('is weighed with the friends who would stand beside it', () => {
     const g = calm(sandbox());
     const alone = numbersOn(g, 'GER', 'BEL');
@@ -313,6 +322,46 @@ describe('a war across the sea', () => {
     expect(news(g)).toContain('Raise more troops and guard your harbours');
     army(g, 'FRA', 900);
     expect(covets(g, 'UK', 'FRA', true)).toBe(false);
+  });
+});
+
+describe('a war over a colony', () => {
+  it('is for the colony: its prize and its words are the places along that line, and half the army is in the way', () => {
+    const g = calm(sandbox());
+    const line = g.regions.filter((r) => r.ctrl === 'FRA' && r.nb.some((j) => g.regions[j].ctrl === 'ESP' && !g.regions[j].overseas));
+    expect(line.length).toBeGreaterThan(0);
+    army(g, 'FRA', 100); army(g, 'ESP', 100 * willOf(g, 'ESP').bar);
+    g.nations.ESP.sealift = 0;
+    const homeland = wants(g, 'ESP', 'FRA'), whole = covets(g, 'ESP', 'FRA', true);
+    for (const r of line) r.overseas = true;
+    const near = new Set(line.flatMap((r) => [r.name, ...r.nb.map((j) => g.regions[j].name)]));
+    const said = wants(g, 'ESP', 'FRA').replace(/^the (oil|factories) of /, '');
+    expect(near.has(said)).toBe(true);
+    expect(homeland).toContain('the ');
+    // Half the army it would meet at home: what is enough here is not enough there.
+    army(g, 'ESP', 100 * willOf(g, 'ESP').bar * 0.6);
+    const colony = covets(g, 'ESP', 'FRA', true);
+    for (const r of line) r.overseas = false;
+    expect(covets(g, 'ESP', 'FRA', true)).toBe(false);
+    if (choosesOwn(g, 'ESP') && whole) expect(colony).toBe(true);
+  });
+});
+
+describe('how much army a staff wants', () => {
+  it('a hungry one raises more before it wakes, a content one when a neighbour that is no friend outgrows it', () => {
+    const hungry = seedWhere((h) => awake(h, 'GER') && willOf(h, 'GER').wakes > OWN.arms.ahead + 1);
+    const W = willOf(hungry, 'GER');
+    army(hungry, 'GER', 900);
+    hungry.turn = W.wakes - OWN.arms.ahead - 1;
+    expect(armsWanted(hungry, 'GER')).toBe(1);
+    hungry.turn++;
+    expect(armsWanted(hungry, 'GER')).toBe(OWN.arms.more);
+    const calmer = seedWhere((h) => !awake(h, 'GER'));
+    army(calmer, 'GER', 900);
+    expect(armsWanted(calmer, 'GER')).toBe(1);
+    army(calmer, 'GER', 5);
+    expect(armsWanted(calmer, 'GER')).toBe(OWN.arms.more);
+    expect(armsWanted(sandbox(null, 1, true), 'GER')).toBe(1);
   });
 });
 
