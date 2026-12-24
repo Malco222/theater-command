@@ -4563,10 +4563,7 @@ void ASeaBattle::LayRealSea()
 		const double Much = FMath::Clamp((Now - Fire.Lit) / 15.0, 0.0, 1.0) * FMath::Clamp(1.0 - (Now - Fire.Until) / 60.0, 0.0, 1.0);
 		if (Much > 0.01 && Fire.Reach > 0.5)
 		{
-			FleetWake::Patch& Made = Patch(Fire.At, Down, Fire.Reach * (0.45 + 0.30 * Much), Fire.Reach * (0.22 + 0.14 * Much), Pair.Key * 7 + 2);
-			Made.Oil = 0.92 * Much;
-			Made.Smooth = 0.8 * Much;
-			Made.Ragged = 0.45;
+			FleetWake::UnderFlames(Patch(Fire.At, Down, 1.0, 1.0, Pair.Key * 7 + 2), Fire.bTold ? Fire.A.X : 0.4 * Fire.Reach, Fire.A.Y, Fire.B.X, Fire.bTold ? Fire.B.Y : 0.4 * Fire.Reach, Much);
 		}
 	}
 	// A ship broken in two: the boil over the gap, heaving at first, and a ring where each half meets the sea.
@@ -4657,7 +4654,10 @@ void ASeaBattle::LightRealSea()
 		const int32 Alight = FMath::Max(Stage->FiresOn(Ship.Key, Now), Ship.bBurning ? 2 : 0);
 		if (Alight > 0 && Ship.bShown && Ship.Down < 0.6)
 		{
-			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, FMath::Clamp(0.07 * Long * Alight, 6.0, 0.6 * Long), FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
+			// (along her deck, and half as broad as she is)
+			const FVector2D Bow = SeaParts::Ahead(Ship.Heading) * FMath::Clamp(0.04 * Long * Alight, 4.0, 0.36 * Long);
+			const FVector2D Side = SeaParts::Ahead(Ship.Heading + 90.0) * (0.03 * Long);
+			Fires.Add(FFleetSeaSheet::FFire{ Ship.At.X, Ship.At.Y, 16.0, Bow.X, Bow.Y, Side.X, Side.Y, FMath::Min(0.35 + 0.1 * Alight, 0.8) * Flicker(Ship.Key) });
 		}
 	}
 	// (a burning slick's flames stay where the show lit them, as OilFire, and so does their light)
@@ -4676,7 +4676,14 @@ void ASeaBattle::LightRealSea()
 		const double Burns = FMath::Clamp((Now - Fire.Lit) / 4.0, 0.0, 1.0) * FMath::Clamp((Fire.Until - Now) / 6.0, 0.0, 1.0);
 		if (Burns > 0.02)
 		{
-			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), FMath::Max(0.85 * Fire.Reach, 4.0), Burns * Flicker(It.Key()) });
+			FVector2D Long, Wide;
+			if (!Fire.bTold && Effects && Effects->OilSlick(It.Key(), Long, Wide))
+			{
+				Fire.bTold = true;
+				Fire.A = FVector2D(Long.Y, Long.X); // (the world's X is the board's north)
+				Fire.B = FVector2D(Wide.Y, Wide.X);
+			}
+			Fires.Add(FFleetSeaSheet::FFire{ Fire.At.X, Fire.At.Y, FMath::Clamp(0.25 * Fire.Reach, 5.0, 12.0), Fire.bTold ? Fire.A.X : 0.4 * Fire.Reach, Fire.A.Y, Fire.B.X, Fire.bTold ? Fire.B.Y : 0.4 * Fire.Reach, Burns * Flicker(It.Key()) });
 		}
 	}
 	RealSea->SetFires(Fires);

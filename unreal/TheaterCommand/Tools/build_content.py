@@ -3795,6 +3795,7 @@ def _fleet_sea_texts():
     ink = re.sub(r"FS_READ_AT\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
     ink = re.sub(r"FS_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
     ink = re.sub(r"FS_OUT\((\w+)\)", r"out \1", ink)
+    ink = re.sub(r"FS_BRANCH if \(", "[branch] if (", ink)
     left = re.search(r"FS_\w+\(.{0,40}", ink)
     if left:
         raise RuntimeError("Battle/FleetSeaInk.inl holds a word that build_fleet_sea does not know: " + left.group(0))
@@ -3824,7 +3825,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -3853,7 +3854,7 @@ def build_fleet_sea():
     # (numbers that draw a quiet sea in the editor's own preview; the game sets every one)
     defaults = {"Fan0": (0.0, 1.0, 1.0, 1.0), "Fan1": (6.0, 800.0, 176.0, 20.0), "Per0": (0.001, 0.0, 0.004, 0.0), "Per1": (0.015, 0.0, 0.06, 0.0), "Cells": (8.0, 2.0, 0.5, 0.13),
                 "Foam": (0.6, 0.2, 0.3, 0.05), "Slope": (0.005, 0.1, 6.0, 0.001), "Wind": (1.0, 0.0, 0.01, 0.001), "Sky": (0.57, 0.62, 0.71, 9.0), "High": (0.1, 0.12, 0.16, 1.0),
-                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
+                "Deep": (0.004, 0.011, 0.016, 1.0), "Haze": (0.9, 0.0001, 1.5, 0.0), "Sun": (0.5, 0.5, 0.7, 1.0), "Lift": (0.5, 1.0, 4.0, 0.0), "Fires": (1.0, 1.0, 1.0, 1.0), "Deeps": (1.0, 1.0, 1.0, 1.0), "Eye": (0.0, 0.0, 0.0, 100.0)}
     kept = {}
 
     def number(name):
@@ -3874,7 +3875,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)

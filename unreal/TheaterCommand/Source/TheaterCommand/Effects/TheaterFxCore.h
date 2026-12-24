@@ -647,6 +647,8 @@ namespace TheaterFx
 		void OilFire(double Now, int Id, const Vec& At, double Reach, const char* Kind = "sunk", double Until = 0.0, double Since = 0.0);
 		/** That oil fire goes out: no new flame or smoke; what is in the air thins away on its own. */
 		void OilStop(double Now, int Id);
+		/** Where that oil fire's flames stand round its place: the half axes of their oval, metres. False: no such fire. */
+		bool OilSlick(int Id, Vec& Long, Vec& Wide) const;
 		/** A smoke screen where a smoke round came down (the drill book's screens, 22 November): at At, its burst, and
 		 * then a low white wall laid from where it landed for Seconds, Across metres wide at its fullest, drifting down
 		 * the wind (SetWind) with its lumps swelling as they go, so it stands as one screen through its middle with rags

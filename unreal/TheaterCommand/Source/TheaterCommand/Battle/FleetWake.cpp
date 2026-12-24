@@ -647,6 +647,19 @@ namespace FleetWake
 		}
 	}
 
+	void UnderFlames(Patch& Oil, double Ax, double Ay, double Bx, double By, double Much)
+	{
+		// (a wide rag of oil round the flames, never a clean oval: what it covers varies from half to one and a half times)
+		const double A = std::hypot(Ax, Ay), B = std::hypot(Bx, By), Spread = 0.6 + 0.4 * Much;
+		Oil.WayX = A > 0.01 ? Ax / A : 0.0;
+		Oil.WayY = A > 0.01 ? Ay / A : 1.0;
+		Oil.A = (1.45 * A + 6.0) * Spread;
+		Oil.B = (1.45 * B + 6.0) * Spread;
+		Oil.Oil = 0.92 * Much;
+		Oil.Smooth = 0.5 * Much;
+		Oil.Ragged = 0.5;
+	}
+
 	void Window::LayPatch(const Patch& Of, Strip& Into)
 	{
 		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across, Pad = 1.6 * std::max(Of.A, Of.B) + 2.0 * Cell;

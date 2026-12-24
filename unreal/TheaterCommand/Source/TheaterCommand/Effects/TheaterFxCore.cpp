@@ -13299,6 +13299,23 @@ namespace TheaterFx
 		}
 	}
 
+	bool Battle::OilSlick(int Id, Vec& Long, Vec& Wide) const
+	{
+		// (the last of that Id: a fire lit again stands behind the one it put out)
+		for (size_t I = Sources.size(); I-- > 0;)
+		{
+			const Source& S = Sources[I];
+			if (S.Kind == 2 && S.Id == Id)
+			{
+				const bool bOval = S.Oil.SlickLong > 0.0; // (else its heads stand in a round place)
+				Long = bOval ? S.SlickA : Vec(S.Oil.HeadSpread * S.Across, 0.0, 0.0);
+				Wide = bOval ? S.SlickB : Vec(0.0, S.Oil.HeadSpread * S.Across, 0.0);
+				return true;
+			}
+		}
+		return false;
+	}
+
 	void Battle::Screen(double Now, const Vec& At, double Across, double Seconds, const char* Kind, int Id)
 	{
 		// A smoke round (the drill book's screens, 22 November). The 2-inch and 60 mm mortars' bombs gave a screen for

@@ -58,12 +58,9 @@ public:
 		double Subject = 0.0;             // how far off what it looks at stands (metres; 0: where its middle meets the sea)
 		bool bCut = false;
 	};
-	/** A fire on or over the water, which the waves mirror: its foot on the board (metres), how high its flames stand, how
-	 * broad it is and how bright (0 to 1). */
-	struct FFire
-	{
-		double X = 0.0, Y = 0.0, High = 10.0, Broad = 10.0, Bright = 1.0;
-	};
+	/** A fire on or over the water, which the waves mirror with its smoke: its foot on the board (metres), how high its
+	 * flames stand, the two half axes of the oval they stand on, and how bright it is (0 to 1). */
+	using FFire = FleetSea::Fire;
 
 	FFleetSeaSheet() = default;
 	~FFleetSeaSheet();
