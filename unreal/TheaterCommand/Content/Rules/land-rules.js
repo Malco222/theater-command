@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of e7cfd0783 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of b1621eec2 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -7948,7 +7948,7 @@
       if (sq.ran && u.state === "wavering") return "rally";
       const moving = !!u.order && sq.speed > (ON_THE_MOVE.has(sq.phase) ? 0.4 : 0.8);
       const near = this.nearestGap(u);
-      if (u.kind === "art") return moving ? "limbered" : "battery";
+      if (u.kind === "art") return moving || this.swept(sq) ? "limbered" : "battery";
       const hot = sq.harm > DR.pin.harm * this.pinScale(u) || b.t - sq.shelledAt < DR.pin.shelled;
       if (u.state === "wavering" && (u.engaged !== void 0 || hot)) return "pinned";
       if (hot && !moving && u.kind !== "arm") return this.byBook && u.engaged !== void 0 && u.state === "steady" ? "fight" : "pinned";
@@ -7961,6 +7961,22 @@
       if (P && P.phase === "guns" && P.role[u.id] === "main" && !u.taken && near < DR.ranges.column) return "startline";
       if (u.reserve === "held" && near > 250) return "rest";
       return near < DR.ranges.column || u.side === "def" ? "hold" : "rest";
+    }
+    /**
+     * A support team at work whose block goes on with no order: friends coming through it push it along with them, up to a
+     * hundred metres (sim.spread). Once its weapons stand well off their places in its line, its crews take them up and go
+     * with it, and set them up where it comes to rest. (Left at work, each made for the place it had been set up at while
+     * the block's ring drew it after the block, so its crew ran three steps and dropped on one knee twice a second.)
+     */
+    swept(sq) {
+      const u = sq.u;
+      if (!this.teamwork || u.team !== "mg" && u.team !== "mor" || u.order || sq.speed <= (sq.phase === "limbered" ? 0.4 : 0.8)) return false;
+      if (sq.phase === "limbered") return true;
+      return this.up(sq).some((g) => {
+        if (!CREWED.has(g.role)) return false;
+        const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
+        return Math.hypot(s[0] - g.x, s[1] - g.y) > DR.teamwork.lag;
+      });
     }
     /** How readily its men go to ground: raw troops sooner, veterans later. */
     pinScale(u) {
@@ -8852,7 +8868,7 @@
         const way = going && !gun ? Math.atan2(L2.spot[0] - L2.x, L2.spot[1] - L2.y) : L2.face, off = Math.abs(wrap(way - K[0]));
         if (going || off > (gun ? 0.2 : 0.7) && Math.abs(wrap(L2.face - K[2])) < 0.1) {
           if (L2.role === "officer" && off > Math.PI / 2) K[1] = K[1] === 1 ? -1 : 1;
-          K[0] = way;
+          K[0] = gun && !going && off < 0.6 ? wrap(way - Math.sign(wrap(way - K[0])) * 0.2) : way;
         }
         K[2] = L2.face;
       }
@@ -11823,9 +11839,10 @@
         w.pick = void 0;
         const [a, l] = this.slot(sq, g, "line"), s = toWorld(u, u.face, a, l);
         const moved = !w.slot || Math.hypot(s[0] - w.slot[0], s[1] - w.slot[1]) > 12;
-        if (w.at && !moved) continue;
-        if (w.at && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
-        if (w.at && w.set <= t) {
+        const lost = !!w.at && this.leash(sq, w.at) !== w.at;
+        if (w.at && !moved && !lost) continue;
+        if (w.at && !lost && w.set <= t && (u.order?.kind === "move" || u.order?.kind === "withdraw")) continue;
+        if (w.at && !lost && w.set <= t) {
           if (Math.hypot(w.at[0] - s[0], w.at[1] - s[1]) <= C.site.reach) {
             w.slot = s;
             w.resite = void 0;
