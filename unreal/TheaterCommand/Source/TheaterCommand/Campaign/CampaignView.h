@@ -1596,6 +1596,7 @@ struct FCampaignView
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bNeutralPorts = false; // (release 2, neutralports.ts) a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set)
 	bool bArmClock = false; // (release 2, armclock.ts) America's new formations, its factories' turn to war work and its fleets' moves follow its patience and its wars, not the calendar (the switch as set)
+	bool bNoScript = false; // (release 2, noscript.ts) at the history dial's last stop nothing comes by the calendar, and a new campaign deals strengths and wars afresh (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)

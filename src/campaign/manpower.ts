@@ -23,6 +23,7 @@ import { MEN_PER_DIV, type Corps, type Game } from './types';
 import { farShare } from './economy';
 import { binds, inWords, levelOf } from './rifles';
 import { FAR_STAGE } from './stage';
+import { SANDBOX, noScript } from './noscript';
 
 export const MANPOWER = data as unknown as {
   /** The reserve a great power opens a campaign of September 1939 with, in divisions' worth. */
@@ -71,7 +72,8 @@ function tablePool(g: Game, nat: string): number {
 export const poolAtStart = (g: Game, nat: string): number => g.flags[ks(nat)] ?? tablePool(g, nat);
 
 /** The month's class with the whole homeland held. */
-export const classFull = (g: Game, nat: string): number => MANPOWER.class[nat] ?? poolAtStart(g, nat) * MANPOWER.minor.classShare;
+// (Anything goes has no script, noscript.ts: one share of the reserve for every country, the great powers' own figures put away.)
+export const classFull = (g: Game, nat: string): number => (noScript(g) ? poolAtStart(g, nat) * SANDBOX.men.class : MANPOWER.class[nat] ?? poolAtStart(g, nat) * MANPOWER.minor.classShare);
 
 /** Fixes the reserve a nation opened with, the first time anything is taken from it or added to it. */
 function ensure(g: Game, nat: string): void {

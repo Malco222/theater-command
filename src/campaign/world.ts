@@ -30,6 +30,7 @@ import { rearmedAt } from './footing';
 import type { Game, Region } from './types';
 import { truceBars } from './parley';
 import { armHooks } from './armhooks';
+import { idleHome, noScript } from './noscript';
 
 interface WorldMap {
   frame: { x0: number; y0: number; x1: number; y1: number };
@@ -403,7 +404,8 @@ export function worldMonth(g: Game): void {
 
 /** The share of a country's industry on war work while it is at peace, where the wider world gives it one of its own, or null where the ordinary rule stands. */
 export function peaceFooting(g: Game, nat: string): number | null {
-  const rows = worldOn(g) ? WORLD.peace[nat] : undefined;
+  // (Anything goes has no script, noscript.ts: at peace every country's industry stands as any other's does.)
+  const rows = worldOn(g) && !noScript(g) ? WORLD.peace[nat] : undefined;
   if (!rows) return null;
   // (America arms as the war comes closer, armclock.ts: where that rule reads, America's table takes its rows as its
   // patience passes that rule's marks, in the place of the rows' months. `armHooks`: null with that switch off.)
@@ -420,7 +422,7 @@ export function peaceFooting(g: Game, nat: string): number | null {
  * Null for a country that works at full stretch from the first day of its war, as every other does.
  */
 export function warFooting(g: Game, nat: string): number | null {
-  if (!worldOn(g) || WORLD.warWork[nat] === undefined) return null;
+  if (!worldOn(g) || WORLD.warWork[nat] === undefined || noScript(g)) return null;
   // (At war before its first month's step is taken, a climb stands where the calendar has it.)
   return Math.min(1, g.flags[`ww:${nat}`] ?? (g.nations[nat]?.atWar.length ? climbStart(g, nat) : peaceFooting(g, nat) ?? 1));
 }
@@ -536,6 +538,8 @@ export function armyIdle(g: Game, nat: string): boolean {
   }
   // A country that ships its army across the ocean raises corps as far ahead as its sailings will carry, and a guard besides.
   const O = overseasOf(g, nat);
+  // (Anything goes has no script, noscript.ts: how many stand at home goes by the country's factories, not by the record's small armies.)
+  if (noScript(g)) return home >= Math.max(idleHome(g, nat), O ? O.guard + Math.ceil(O.ahead * sailings(g, nat, O)) : 0);
   if (O) return home >= O.guard + Math.ceil(O.ahead * sailings(g, nat, O));
   return home >= (WORLD.idle[nat] ?? WORLD.idle._default);
 }
@@ -551,7 +555,7 @@ export function overseasOf(g: Game, nat: string): OverseasRules | null {
   const n = g.nations[nat];
   if (!O || !n?.alive || !n.atWar.length || n.sealift <= 0 || n.capital < 0 || !beyondEurope(n.capital) || g.regions[n.capital].ctrl !== nat) return null;
   // (A small country's expeditionary force sails from history's month and not before: 'from'.)
-  if (O.from !== undefined && g.turn < O.from) return null;
+  if (O.from !== undefined && g.turn < O.from && !noScript(g)) return null;
   return enemyAtTheDoor(g, nat) ? null : O;
 }
 

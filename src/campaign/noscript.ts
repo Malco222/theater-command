@@ -3,17 +3,35 @@
 // apply to that. I want that game mode to be like a sandbox where it's completely different and not tied to historical
 // timelines and events.").
 //
-// This leaf holds the switch and nothing else, and imports types alone, so any file of the rules can ask it whatever
-// order they load in. It answers yes only in a grand campaign played at the last stop of the history dial (Anything
-// goes) with the switch on: at stops 1 to 4, in the scenarios, and with the switch off, every gate that asks it stands
-// as it stood, and a saved war goes on to the letter.
+// This leaf holds the switch and what the month's dated gates read in the place of their dates. It imports types and its
+// numbers alone, so any file of the rules can ask it whatever order they load in. It answers yes only in a grand campaign
+// played at the last stop of the history dial (Anything goes) with the switch on: at stops 1 to 4, in the scenarios, and
+// with the switch off, every gate that asks it stands as it stood, and a saved war goes on to the letter.
 //
 //   noScript(g)   true where nothing may be read off history's calendar or history's army lists. A dated gate asks it
 //                 and opens; what stands in the date's place is that gate's own affair (forces, money, a chance).
 //
-// The strengths every country starts with there, and how armies then grow, are in sandbox.ts and data/campaign/sandbox.json.
+// The strengths every country starts with there are dealt by sandbox.ts; every number is in data/campaign/sandbox.json.
 
-import type { Game } from './types';
+import data from '../../data/campaign/sandbox.json';
+import type { Ambition } from './history';
+import { Rng, hashString } from '../core/rng';
+import type { Game, Region } from './types';
+
+interface Rules {
+  factories: { least: number; low: number; knee: number; high: number; floor: number; city: number; town: number; next: number; steps: number[]; centreFrom: number; centreFor: number };
+  army: { base: number; perFactory: number; perRoot: number; armFrom: number; arm: number; fit: number; xp: number };
+  men: { base: number; perDiv: number; class: number };
+  money: { least: number; most: number };
+  air: { knee: number; high: number; least: number; perFactory: number; ftr: number; peace: number };
+  idle: { base: number; perFactory: number };
+  wars: { two: number; near: number; sea: number; lean: number };
+  claims: { peer: number; treaty: number; strong: number; stubborn: number };
+  goods: number;
+  goals: { least: number; perRoot: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
+  says: { on: string; off: string; other: string };
+}
+export const SANDBOX = data as unknown as Rules;
 
 const K = 'noscript';
 /** The last stop of the history dial, Anything goes (history.json). */
@@ -23,3 +41,117 @@ export const ANYTHING = 5;
 export const noscriptSet = (g: Game): boolean => g.flags[K] === 1;
 /** True where no gate may be read off history's calendar: the switch on, in a grand campaign at Anything goes. */
 export const noScript = (g: Game): boolean => g.flags[K] === 1 && g.flags.open === 1 && g.flags.hist === ANYTHING;
+
+/** The month a year in the data is read against: this one, or a month past every year where nothing is scripted, so that no research is ahead of its time. */
+export const bookTurn = (g: Game, turn: number): number => (noScript(g) ? 999 : turn);
+
+/** The factories a country holds on its own home ground. */
+export function homeWorks(g: Game, nat: string): number {
+  let n = 0;
+  for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) n += r.fac;
+  return n;
+}
+
+/** Notes how many factories a province was dealt more or fewer than the map's file gives it, so that a saved war finds them again. */
+export function noteDealt(g: Game, r: Region, by: number): void {
+  if (by) g.flags[`ns:fac:${r.id}`] = by;
+}
+/** On loading a save: the factories dealt on the first day stand on the map again (as arsenal.ts restoreWorks does for those built since). */
+export function restoreDealt(g: Game): void {
+  for (const k in g.flags) if (k.startsWith('ns:fac:')) { const r = g.regions[+k.slice(7)]; if (r) r.fac += g.flags[k]; }
+}
+
+/** The aircraft a country's works turn out this month, by the factories it holds, as a row of the production table: [month, fighters, bombers]. */
+export function worksAircraft(g: Game, nat: string): [number, number, number] {
+  const A = SANDBOX.air, all = homeWorks(g, nat) * A.perFactory * (g.nations[nat].atWar.length ? 1 : A.peace);
+  return [g.turn, Math.round(all * A.ftr), Math.round(all * (1 - A.ftr))];
+}
+
+/** The share of its record's aircraft an air force was dealt on the first day, where the strengths were dealt level: 1 otherwise. */
+export const airShare = (g: Game, nat: string): number => g.flags[`ns:air:${nat}`] ?? 1;
+
+/** The most field corps a country out of every enemy's reach raises to stand at home. */
+export const idleHome = (g: Game, nat: string): number => Math.round(SANDBOX.idle.base + SANDBOX.idle.perFactory * homeWorks(g, nat));
+
+/** The army, in divisions, a country of this many factories and home provinces opens with; what a staff takes a country's strength to be from the map alone. */
+export const levelArmy = (works: number, provinces: number): number => Math.round(SANDBOX.army.base + SANDBOX.army.perFactory * works + SANDBOX.army.perRoot * Math.sqrt(provinces));
+/** The strength of a country as anyone can read it off the map: the factories and provinces it holds at home. */
+export function mapStrength(g: Game, nat: string): number {
+  let works = 0, land = 0;
+  for (const r of g.regions) if (r.owner === nat && r.ctrl === nat && !r.overseas) { works += r.fac; land++; }
+  return land ? levelArmy(works, land) : 0;
+}
+/** True where a country and the enemies the other already has come near enough to that other's strength for a march on it. */
+export function matches(g: Game, nat: string, on: string): boolean {
+  let own = mapStrength(g, nat);
+  for (const e of g.nations[on].atWar) if (e !== nat && g.nations[e]?.alive) own += mapStrength(g, e);
+  return own >= SANDBOX.claims.peer * mapStrength(g, on);
+}
+/** The months a claimant must hold what it claims before the other signs it away. */
+export const treatyMonths = (g: Game, nat: string, on: string): number => (mapStrength(g, on) > SANDBOX.claims.strong * mapStrength(g, nat) ? SANDBOX.claims.stubborn : SANDBOX.claims.treaty);
+
+// ---- Claims dealt afresh ------------------------------------------------------------------------------------
+// History's list of claims (history.json 'ambitions': Hungary on Transylvania, Bulgaria on the Dobruja) is the same in
+// every war. With no script each country's claim is dealt from the war's seed: a neighbour, and a province of his on
+// their common border. claims.ts reads them by its own rules: the odds, the warning, the march, the treaty.
+
+/** A draw between 0 and 1 that depends only on the war's seed and what is being decided. */
+export const scriptDraw = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:ns:${key.join(':')}`)).next();
+
+/** Whose home ground a province was on the first day: null for a colony. */
+export const firstHome = (r: Region): string | null => (r.overseas ? null : r.first ?? r.owner);
+
+/** Every pair of countries with a common border at home, by the first day's map: for each country, its neighbours and their provinces on the line. */
+export function borders(g: Game): Map<string, Map<string, Region[]>> {
+  const out = new Map<string, Map<string, Region[]>>();
+  for (const r of g.regions) {
+    const a = firstHome(r);
+    if (!a) continue;
+    for (const j of r.nb) {
+      const q = g.regions[j], b = firstHome(q);
+      if (!b || b === a) continue;
+      const row = out.get(a) ?? out.set(a, new Map()).get(a)!, list = row.get(b) ?? row.set(b, []).get(b)!;
+      if (!list.includes(q)) list.push(q);
+    }
+  }
+  return out;
+}
+
+/** The harbours of other countries nearest a country's own coast, by the first day's map: those within so many seas, or the first found beyond them. */
+export function shoresNear(g: Game, nat: string, far = 1, most = 12): Map<string, Region[]> {
+  const seen = new Set<number>(), out = new Map<string, Region[]>();
+  let edge: number[] = [];
+  for (const r of g.regions) if (firstHome(r) === nat) for (const z of r.seas) if (!seen.has(z)) { seen.add(z); edge.push(z); }
+  for (let k = 1; k <= most && edge.length; k++) {
+    if (k >= far) {
+      for (const r of g.regions) { const b = firstHome(r); if (b && b !== nat && r.port && r.seas.some((z) => seen.has(z))) (out.get(b) ?? out.set(b, []).get(b)!).push(r); }
+      if (out.size) return out;
+    }
+    const next: number[] = [];
+    for (const z of edge) for (const j of g.seas[z].adj) if (!seen.has(j)) { seen.add(j); next.push(j); }
+    edge = next;
+  }
+  return out;
+}
+
+/** Why a country wants a province, by what stands in it. */
+const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
+  : r.port ? 'it wants the harbour' : r.terrain === 'mountain' ? 'its staff wants the heights for a safer frontier' : 'it says the ground was always its own');
+
+const DEALT = new WeakMap<Region[], { seed: number; list: Ambition[] }>();
+/** The claims of this war where nothing is scripted: one for each country with a neighbour, dealt from the seed. */
+export function dealtClaims(g: Game): Ambition[] {
+  const had = DEALT.get(g.regions);
+  if (had && had.seed === g.seed) return had.list;
+  const list: Ambition[] = [], map = borders(g);
+  for (const nat of [...map.keys()].sort()) {
+    const row = map.get(nat)!, who = [...row.keys()].sort();
+    const on = who[Math.floor(scriptDraw(g, 'claim', nat) * who.length)];
+    const line = [...row.get(on)!].sort((x, y) => x.id - y.id), r = line[Math.floor(scriptDraw(g, 'ground', nat) * line.length)];
+    list.push({ id: `ns-${nat}-${on}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r) });
+  }
+  DEALT.set(g.regions, { seed: g.seed, list });
+  return list;
+}
+/** The claims that stand in this war: history's list, or the ones dealt where nothing is scripted. */
+export const claimsList = (g: Game, record: Ambition[]): Ambition[] => (noScript(g) ? dealtClaims(g) : record);

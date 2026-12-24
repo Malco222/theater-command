@@ -48,7 +48,7 @@
   "deals": [
     {"id": "ploiesti", "name": "Romanian oil", "field": "Ploiesti", "to": "GER", "oil": 9, "sup": 0, "text": "Bought from the Ploiesti fields and brought up the Danube."},
     {"id": "ploiesti-ita", "name": "Romanian oil", "field": "Ploiesti", "to": "ITA", "oil": 6, "sup": 0, "text": "Bought from the Ploiesti fields and brought across the Balkans."},
-    {"id": "pact", "name": "Soviet deliveries", "seller": "SOV", "to": "GER", "oil": 6, "sup": 6, "text": "Oil, grain and manganese delivered under the trade agreement of 1939, for as long as the two are at peace."},
+    {"id": "pact", "name": "Soviet deliveries", "seller": "SOV", "to": "GER", "oil": 6, "sup": 6, "text": "Oil, grain and manganese delivered under the trade agreement of 1939, for as long as the two are at peace.", "loose": "Oil, grain and manganese bought overland, for as long as the two are at peace."},
     {"id": "ore", "name": "Swedish iron ore", "ore": true, "to": "GER", "oil": 0, "sup": 5, "text": "Iron ore from the north of Sweden, across the Baltic in summer and through Narvik in winter."}
   ],
   "ai": {"armourAt": 6, "synthAt": 36}
