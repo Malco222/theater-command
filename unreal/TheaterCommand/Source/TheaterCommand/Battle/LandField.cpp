@@ -638,6 +638,10 @@ namespace LandField
 		bool bRuinAsh = false;
 		/** The cattle's paths worn into the ground itself, not pieces of earth laid along them (on trial, "worndown"). */
 		bool bWornPaths = false;
+		/** The fields' rows, stripes and tufts drawn by the ground's own surface (MapFields), and the tiles' colours without
+		 * what their points, four metres apart, can only smear: from the general's height the fields were soft blots (on
+		 * trial, "fieldrows"). */
+		bool bFieldRows = false;
 		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
 		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
 		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
@@ -1436,6 +1440,7 @@ namespace LandField
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
 		bWornPaths = !Fd.Trial.empty() && Fd.Tried("worndown");
+		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
@@ -5291,6 +5296,23 @@ namespace LandField
 			}
 		}
 		bool IsCorn(int Crop) { return Crop == CpWheat || Crop == CpBarley || Crop == CpOats || Crop == CpGreenWheat || Crop == CpRye; }
+		/** What lies in rows under one of the bocage's and the steppe's crops ("fieldrows"). */
+		Lies LiesOfCrop(int Crop)
+		{
+			switch (Crop)
+			{
+			case CpWheat:
+			case CpBarley:
+			case CpOats:
+			case CpGreenWheat:
+			case CpRye: return Lies::Standing;
+			case CpStubble:
+			case CpHayCut: return Lies::Swaths;
+			case CpFallow: return Lies::Ploughed;
+			case CpRoots: return Lies::Planted;
+			default: return Lies::None;
+			}
+		}
 		/** A parcel's crop as the steppe's colours know it. */
 		int SteppeCrop(int Crop)
 		{
@@ -5543,8 +5565,10 @@ namespace LandField
 		const size_t P = Pix(X, Y);
 		const ParcelInfo& Q = Parcels[static_cast<size_t>(Pid[P])];
 		const double Edge = Bilinear(DistE, X, Y);
-		// (the same three noises a Spot reads: taken from it when the caller has one)
-		const double N1 = Pre ? Pre->N1 : Fbm(X, Y, 30.0, 2, Seed ^ 0x11), N2 = Pre ? Pre->N2 : Noise(X / 7.0, Y / 7.0, Seed ^ 0x12);
+		// (the same three noises a Spot reads: taken from it when the caller has one; softer where the surface draws the
+		// field's own detail, "fieldrows")
+		const double Soft1 = bFieldRows ? 0.6 : 1.0, Soft2 = bFieldRows ? 0.3 : 1.0;
+		const double N1 = Soft1 * (Pre ? Pre->N1 : Fbm(X, Y, 30.0, 2, Seed ^ 0x11)), N2 = Soft2 * (Pre ? Pre->N2 : Noise(X / 7.0, Y / 7.0, Seed ^ 0x12));
 		const double Broad = Pre ? Pre->Broad : Fbm(X, Y, 320.0, 2, Seed ^ 0x13);
 		Col C;
 		switch (Rgn[P])
@@ -5589,7 +5613,7 @@ namespace LandField
 			const double Ca = std::cos(Q.Angle), Sa = std::sin(Q.Angle);
 			const double Along = (X - Q.CX) * Ca + (Y - Q.CY) * Sa, Across = -(X - Q.CX) * Sa + (Y - Q.CY) * Ca;
 			const double Lands = std::cos(2.0 * Pi * Across / Q.Lands);
-			const double Streak = Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
+			const double Streak = bFieldRows ? 0.0 : Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
 			// (strong enough to read from a hill or a turret, or a field of corn is a flat yellow sheet)
 			C = Varied(C, 1.0 + 0.09 * Lands + 0.08 * Streak + 0.1 * N1, 0.0);
 			if (IsCorn(Q.Crop)) C = Mixed(C, GreenWheat, 0.4 * Smooth(0.2, 0.6, N2 + 0.6 * N1));
@@ -5628,7 +5652,8 @@ namespace LandField
 		const size_t P = Pix(X, Y);
 		const ParcelInfo& Q = Parcels[static_cast<size_t>(Pid[P])];
 		const double Edge = Bilinear(DistE, X, Y);
-		const double N1 = Pre ? Pre->N1 : Fbm(X, Y, 30.0, 2, Seed ^ 0x11), N2 = Pre ? Pre->N2 : Noise(X / 7.0, Y / 7.0, Seed ^ 0x12);
+		const double Soft1 = bFieldRows ? 0.6 : 1.0, Soft2 = bFieldRows ? 0.3 : 1.0; // (as GroundBare's)
+		const double N1 = Soft1 * (Pre ? Pre->N1 : Fbm(X, Y, 30.0, 2, Seed ^ 0x11)), N2 = Soft2 * (Pre ? Pre->N2 : Noise(X / 7.0, Y / 7.0, Seed ^ 0x12));
 		const double Broad = Pre ? Pre->Broad : Fbm(X, Y, 320.0, 2, Seed ^ 0x13);
 		Col C;
 		bool bStrip = true; // (the strip at its edge still to lay)
@@ -5678,7 +5703,7 @@ namespace LandField
 				const double Ca = std::cos(Q.Angle), Sa = std::sin(Q.Angle);
 				const double Along = (X - Q.CX) * Ca + (Y - Q.CY) * Sa, Across = -(X - Q.CX) * Sa + (Y - Q.CY) * Ca;
 				const double Lands = std::cos(2.0 * Pi * Across / (1.6 * Q.Lands));
-				const double Streak = Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
+				const double Streak = bFieldRows ? 0.0 : Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
 				C = OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), N1, N2, Broad, Lands, Streak, Edge));
 				bStrip = false; // (its own strip at its edge)
 			}
@@ -5792,7 +5817,13 @@ namespace LandField
 	Col Ground::Impl::RegionColour(double X, double Y, const LandScape::Spot* Pre) const
 	{
 		if (!InRaster(X, Y)) return RegionFar(X, Y);
-		const LandScape::Tone T = Rg->Colour(Pre ? *Pre : SpotAt(X, Y, true));
+		LandScape::Spot S = Pre ? *Pre : SpotAt(X, Y, true);
+		if (bFieldRows)
+		{
+			S.N1 *= 0.6; // (as GroundBare's)
+			S.N2 *= 0.3;
+		}
+		const LandScape::Tone T = Rg->Colour(S);
 		return Col{ T.R, T.G, T.B };
 	}
 
@@ -9736,6 +9767,82 @@ namespace LandField
 	}
 
 	double Ground::WadeDepth(double X, double Y) const { return In->WadeAt(X, Y); }
+
+	Ground::FieldMap Ground::MapFields() const
+	{
+		FieldMap Out;
+		const Impl& G = *In;
+		const size_t N = G.Rgn.size();
+		if (!G.bFieldRows || G.SnowIs >= 0.3 || N == 0 || G.Pid.size() != N || G.DistE.size() != N || G.LaneD.size() != N) return Out;
+		Out.W = G.NX;
+		Out.H = G.NY;
+		Out.X0 = G.RX0;
+		Out.Y0 = G.RY0;
+		Out.Metre = Res;
+		Out.Px.resize(N * 4);
+		// (each parcel's two bytes once)
+		std::vector<std::pair<uint8_t, uint8_t>> Of(G.Parcels.size());
+		std::vector<uint8_t> Strips(G.Parcels.size(), 0);
+		auto WayByte = [](double Angle) { return static_cast<uint8_t>(std::min(255.0, std::floor((Angle / Pi - std::floor(Angle / Pi)) * 256.0))); };
+		for (size_t K = 0; K < G.Parcels.size(); ++K)
+		{
+			const ParcelInfo& Q = G.Parcels[K];
+			const Lies What = Q.Crop >= CpRegion ? (G.Rg ? G.Rg->LiesOf(Q.Crop - CpRegion) : Lies::None) : LiesOfCrop(Q.Crop);
+			Of[K] = { WayByte(Q.Angle), static_cast<uint8_t>(static_cast<int>(What) * 32) };
+			Strips[K] = G.Rg && Q.Crop >= CpRegion && G.Rg->LiesInStrips(Q.Crop - CpRegion);
+		}
+		const bool bRutted = !G.Rg || G.Rg->LaneRutted();
+		Out.LaneGreen = G.Rg ? G.Rg->LaneGreen() : 1.0;
+		for (size_t P = 0; P < N; ++P)
+		{
+			const int Id = G.Pid[P];
+			const bool bRim = P % static_cast<size_t>(G.NX) == 0 || (P + 1) % static_cast<size_t>(G.NX) == 0 || P < static_cast<size_t>(G.NX) || P + static_cast<size_t>(G.NX) >= N;
+			const bool bRows = !bRim && Id >= 0 && (G.Rgn[P] == RgField || G.Rgn[P] == RgOpen) && !(G.OccR[P] & OcNear); // (none where a house's feet have trodden)
+			uint8_t* Px = &Out.Px[P * 4];
+			Px[0] = bRows ? Of[static_cast<size_t>(Id)].first : 0;
+			Px[1] = bRows ? Of[static_cast<size_t>(Id)].second : 0;
+			if (bRows && Strips[static_cast<size_t>(Id)])
+			{
+				double Angle = G.Parcels[static_cast<size_t>(Id)].Angle;
+				const double AtX = G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, AtY = G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res;
+				const Lies What = G.Rg->LiesAt(G.SpotAt(AtX, AtY, false), Angle);
+				Px[0] = WayByte(Angle);
+				Px[1] = static_cast<uint8_t>(static_cast<int>(What) * 32);
+			}
+			Px[2] = 255;
+			Px[3] = static_cast<uint8_t>(std::clamp(16.0 * G.DistE[P], 0.0, 255.0));
+			if (bRim || !bRutted || G.LaneD[P] > 5.5 || G.Rgn[P] == RgWater) continue;
+			// A lane or its verge: how far from its middle, and to which side, so that the ruts run true between the
+			// raster's points. Where two lanes meet the carts have gone every way: no ruts of either.
+			const V2 At{ G.RX0 + (static_cast<double>(P % static_cast<size_t>(G.NX)) + 0.5) * Res, G.RY0 + (static_cast<double>(P / static_cast<size_t>(G.NX)) + 0.5) * Res };
+			const std::vector<uint32_t>* Near = G.LGrid.At(At.X, At.Y);
+			if (!Near) continue;
+			double Best = 1e18, Side = 1.0, Half = 0.0;
+			int Which = -1;
+			for (const uint32_t S : *Near)
+			{
+				const LaneSeg& L = G.LSegs[S];
+				double T;
+				const double D = SegDist(At, L.A, L.B, T);
+				if (D >= Best) continue;
+				Best = D;
+				Which = L.Lane;
+				Half = G.Lanes[static_cast<size_t>(L.Lane)].Half;
+				Side = (L.B.X - L.A.X) * (At.Y - L.A.Y) - (L.B.Y - L.A.Y) * (At.X - L.A.X) < 0.0 ? -1.0 : 1.0;
+			}
+			bool bMeets = Which < 0;
+			for (const uint32_t S : *Near)
+			{
+				const LaneSeg& L = G.LSegs[S];
+				double T;
+				if (L.Lane != Which && SegDist(At, L.A, L.B, T) < G.Lanes[static_cast<size_t>(L.Lane)].Half + 1.5) bMeets = true;
+			}
+			Px[2] = static_cast<uint8_t>(std::clamp(128.0 + 16.0 * Side * Best, 0.0, 255.0)); // (well past the verge, or the next point's "none" would draw a lane's middle between them)
+			if (bMeets || G.LaneD[P] > 2.5) continue;
+			Px[1] = static_cast<uint8_t>(Px[1] + std::clamp(static_cast<int>(std::lround(Half * 5.0)), 1, 31));
+		}
+		return Out;
+	}
 
 	void Ground::DrawnUp(double X, double Y, double& OutX, double& OutY, double& OutZ) const
 	{

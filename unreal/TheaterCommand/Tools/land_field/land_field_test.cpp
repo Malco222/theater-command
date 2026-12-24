@@ -1096,6 +1096,120 @@ int main(int Argc, char** Argv)
 		std::printf("  digest: tiles %016llx, ring %016llx, bases %016llx, instances %016llx\n", static_cast<unsigned long long>(Tiles), static_cast<unsigned long long>(Ring),
 		            static_cast<unsigned long long>(Bases), static_cast<unsigned long long>(Things));
 	}
+	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
+	// and the ground under it, which keeps its shape and, field by field, its colour.
+	{
+		const auto Began = std::chrono::steady_clock::now();
+		const LandField::Ground::FieldMap Map = G.MapFields();
+		const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+		if (!F.Tried("fieldrows") || F.bNoRows || G.SnowLying() >= 0.3)
+			Check(Map.Px.empty(), "no rows drawn on the fields: the word is off, or snow lies", "");
+		else
+		{
+			const size_t Points = static_cast<size_t>(Map.W) * Map.H;
+			bool bCovers = Map.W > 0 && Map.H > 0 && Map.Px.size() == Points * 4;
+			for (const LandField::Tile& Ti : G.Tiles())
+				bCovers = bCovers && Map.X0 <= Ti.X0 && Map.Y0 <= Ti.Y0 && Map.X0 + Map.W * Map.Metre >= Ti.X1 && Map.Y0 + Map.H * Map.Metre >= Ti.Y1;
+			Check(bCovers, "the fields' map covers every tile of the field and its band", Fmt("%.0f x %.0f points of %.1f m, %.0f ms", Map.W, Map.H, Map.Metre, Took));
+			size_t OfKind[5] = {}, Rim = 0, Wrong = 0, Off = 0, Unlaned = 0, Ruts = 0;
+			for (int J = 0; J < Map.H; ++J)
+				for (int I = 0; I < Map.W; ++I)
+				{
+					const uint8_t* Px = &Map.Px[(static_cast<size_t>(J) * Map.W + I) * 4];
+					const int Kind = Px[1] / 32, Half = Px[1] % 32;
+					if (Kind > 4)
+					{
+						++Wrong;
+						continue;
+					}
+					++OfKind[Kind];
+					if (I == 0 || J == 0 || I + 1 == Map.W || J + 1 == Map.H) Rim += Px[1] != 0 ? 1 : 0;
+					if (Kind == 0 && Half == 0) continue;
+					const double X = Map.X0 + (I + 0.5) * Map.Metre, Y = Map.Y0 + (J + 0.5) * Map.Metre;
+					if (X < 1.0 || Y < 1.0 || X > F.Width() - 1.0 || Y > F.Depth() - 1.0 || (I + J) % 7 != 0) continue;
+					const LandField::Drawn What = G.At(X, Y).What;
+					// (a point's own middle: a bank, a yard or a wood there would have rows drawn over it)
+					if (Kind > 0 && (What == LandField::Drawn::Woods || What == LandField::Drawn::Works || What == LandField::Drawn::Yard || What == LandField::Drawn::Floor || What == LandField::Drawn::Water)) ++Off;
+					if (Half > 0) ++Ruts;
+					if (Half > 0 && std::abs(static_cast<int>(Px[2]) - 128) > (Half / 5.0 + 2.8) * 16.0) ++Unlaned;
+				}
+			std::printf("  fields' rows: standing %.1f%%, swaths %.1f%%, ploughed %.1f%%, planted %.1f%% of the map; made in %.0f ms\n", 100.0 * OfKind[1] / Points, 100.0 * OfKind[2] / Points, 100.0 * OfKind[3] / Points,
+			            100.0 * OfKind[4] / Points, Took);
+			Check(Wrong == 0 && Rim == 0 && Off == 0, "every point of it says what lies there, none on its rim (past it the picture repeats its last point), none in a wood, a yard, a house or water",
+			      Fmt("%.0f wrong, %.0f on the rim, %.0f out of place", static_cast<double>(Wrong), static_cast<double>(Rim), static_cast<double>(Off)));
+			Check(Unlaned == 0, "a lane's width told only on the lane and its verge", Fmt("%.0f of %.0f points told", static_cast<double>(Unlaned), static_cast<double>(Ruts)));
+			// (read between its points, as the surface reads it: the middle of every lane is where its tracks are laid round, but
+			// for where two meet)
+			int Asked = 0, Astray = 0, Bare = 0;
+			for (const std::vector<std::pair<double, double>>& L : G.Lanes())
+				for (size_t K = 0; K + 1 < L.size(); ++K)
+				{
+					const double X = 0.5 * (L[K].first + L[K + 1].first), Y = 0.5 * (L[K].second + L[K + 1].second);
+					const double U = (X - Map.X0) / Map.Metre - 0.5, V = (Y - Map.Y0) / Map.Metre - 0.5;
+					const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
+					if (I < 1 || J < 1 || I + 2 >= Map.W || J + 2 >= Map.H) continue;
+					double Said = 0.0;
+					bool bTold = true, bAny = false;
+					for (int B = 0; B < 2; ++B)
+						for (int A = 0; A < 2; ++A)
+						{
+							const uint8_t* Px = &Map.Px[(static_cast<size_t>(J + B) * Map.W + I + A) * 4];
+							Said += (Px[2] - 128.0) / 16.0 * (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
+							bTold = bTold && Px[1] % 32 != 0;
+							bAny = bAny || Px[1] % 32 != 0;
+						}
+					Bare += bAny ? 0 : 1;
+					if (!bTold) continue;
+					++Asked;
+					Astray += std::fabs(Said) > 0.5 ? 1 : 0;
+				}
+			const bool bCarts = Ruts > 0; // (a city's streets are paved)
+			Check(!bCarts || (Asked > 20 && Astray * 50 <= Asked), "a lane's two tracks run either side of its own middle", Fmt("%.0f of %.0f places more than half a metre off, %.0f places told no lane", Astray, Asked, Bare));
+			// The ground under it: the same points and slopes, and each field's own colour kept, only calmer.
+			LandField::Field Old = F;
+			const size_t Word = Old.Trial.find("fieldrows");
+			if (Word != std::string::npos) Old.Trial.erase(Word, 9);
+			else Old.bNoRows = true;
+			const LandField::Ground Before(Old);
+			size_t Moved = 0;
+			std::map<int, std::array<double, 7>> Sums;
+			for (size_t T2 = 0; T2 < G.Tiles().size(); ++T2)
+			{
+				const LandField::Mesh &A = Before.Tiles()[T2].Near, &B = G.Tiles()[T2].Near;
+				if (A.Positions != B.Positions || A.Normals != B.Normals || A.Triangles != B.Triangles || Before.Tiles()[T2].Built.Positions != G.Tiles()[T2].Built.Positions)
+				{
+					++Moved;
+					continue;
+				}
+				for (size_t K = 0; K < B.Points(); K += 5)
+				{
+					const int Id = G.ParcelAt(B.Positions[3 * K], B.Positions[3 * K + 1]);
+					if (Id < 0) continue;
+					std::array<double, 7>& S = Sums[Id];
+					S[0] += 1.0;
+					S[1] += A.Colours[K].R;
+					S[2] += A.Colours[K].G;
+					S[3] += A.Colours[K].B;
+					S[4] += B.Colours[K].R;
+					S[5] += B.Colours[K].G;
+					S[6] += B.Colours[K].B;
+				}
+			}
+			int Fields = 0, Turned = 0;
+			double Worst = 0.0;
+			for (const auto& [Id, S] : Sums)
+			{
+				if (S[0] < 60.0) continue;
+				++Fields;
+				double Most = 0.0;
+				for (size_t C = 0; C < 3; ++C) Most = std::max(Most, std::fabs(S[4 + C] - S[1 + C]) / S[0]);
+				Worst = std::max(Worst, Most);
+				Turned += Most > 6.0 ? 1 : 0;
+			}
+			Check(Moved == 0, "the ground keeps its shape under them", Fmt("%.0f tiles moved", static_cast<double>(Moved)));
+			Check(Fields > 5 && Turned * 20 <= Fields, "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+		}
+	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and
 	// byres: each kind a kit slot drawn as a building, near, its middle level from 90 m and plain from 300 m; every one
 	// standing on its house's floor, its levels within their triangle budgets (a farmhouse's or a barn's near some 25 to 40

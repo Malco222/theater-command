@@ -247,6 +247,19 @@ namespace LandScape
 				return false;
 			}
 
+			LandField::Lies LiesOf(int C) const override
+			{
+				using LandField::Lies;
+				if (C == Plough) return Lies::Ploughed;
+				if (C == Winter || C == Rye) return Month >= 8 && Month <= 9 ? Lies::Swaths : Month >= 4 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Corn) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Roots) return Month >= 5 && Month <= 9 ? Lies::Planted : Lies::Ploughed;
+				return C == Meadow && Month == 7 ? Lies::Swaths : Lies::None;
+			}
+
+			bool LiesInStrips(int C) const override { return C == Strips; }
+			LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const override { return LiesOf(CropAt(S)); }
+
 			/** A strip field's strip here: its crop (a strip's own, by its number across the parcel). */
 			int StripCrop(const Spot& S) const
 			{

@@ -2541,6 +2541,7 @@ namespace LandScape
 			}
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; } // (a paved street, level with its pavements)
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 6.5 : 4.0) + 1.5 * U; } // (avenues and boulevards)
+			bool LaneRutted() const override { return false; }
 			double PlotMin() const override { return 18000.0; }
 			double PlotMax() const override { return 40000.0; }
 			double FarTilled() const override { return 0.3; }

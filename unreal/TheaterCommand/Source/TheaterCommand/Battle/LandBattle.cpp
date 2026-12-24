@@ -210,6 +210,24 @@ namespace LandParts
 		return !F.Trial.empty() && F.Tried(Word);
 	}
 
+	/** The ground's surface with the fields' rows and the lanes' tracks (release 2, "fieldrows": M_LandFields,
+	 * build_content.py); none with the word off, or without it (Tools/build_content.sh not run since it came), said once. */
+	static UMaterialInterface* RowedGround()
+	{
+		if (!OnTrial("fieldrows"))
+		{
+			return nullptr;
+		}
+		UMaterialInterface* Rowed = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandFields.M_LandFields"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		static bool bToldNoRows = false;
+		if (!Rowed && !bToldNoRows)
+		{
+			bToldNoRows = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandFields is missing (run Tools/build_content.sh): the fields are drawn as before \"fieldrows\"."));
+		}
+		return Rowed;
+	}
+
 	static double Seconds()
 	{
 		return FPlatformTime::Seconds();
@@ -1765,6 +1783,8 @@ bool ALandBattle::Open()
 			Lay.Trial = LandParts::TrialWords();
 			// ("leaftrees" without its boughs' material, said by LoadInks: the trees as before it)
 			Lay.bNoBoughs = !BoughInk;
+			// (and "fieldrows" without its surface: the fields' paint as before it)
+			Lay.bNoRows = !LandParts::RowedGround();
 			if (!Lay.Trial.empty())
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: -TheaterLandTrial=%s: these looks on trial are ON"), *LandParts::Wide(Lay.Trial));
@@ -1837,6 +1857,7 @@ bool ALandBattle::Open()
 		}
 		S.Field = std::make_unique<LandField::Ground>(Lay);
 		S.Sight.Lay(S.Field.get());
+		LayFieldRows();
 	}
 	const double FieldSeconds = LandParts::Seconds() - Took;
 	const LandField::Ground* FieldPtr = S.Field.get();
@@ -2905,6 +2926,57 @@ bool ALandBattle::Open()
 }
 
 // ---- The ground ------------------------------------------------------------------------------------------------
+
+void ALandBattle::LayFieldRows()
+{
+	FieldRowsMap = nullptr;
+	UMaterialInterface* Rowed = LandParts::RowedGround();
+	if (!Rowed || !GroundInk || !State->Field)
+	{
+		return;
+	}
+	const double From = LandParts::Seconds();
+	const LandField::Ground::FieldMap Map = State->Field->MapFields();
+	if (Map.Px.empty())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the fields' rows (\"fieldrows\"): none, snow hides them"));
+		return;
+	}
+	UTexture2D* Picture = UTexture2D::CreateTransient(Map.W, Map.H, PF_R8G8B8A8, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("LandFieldRows")));
+	if (!Picture || !Picture->GetPlatformData() || Picture->GetPlatformData()->Mips.Num() < 1)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: the fields' map (%d x %d) could not be made: no rows on the fields"), Map.W, Map.H);
+		return;
+	}
+	// (plain numbers, each point read by itself: the surface's Custom node does its own reading between)
+	Picture->SRGB = false;
+	Picture->CompressionSettings = TC_VectorDisplacementmap;
+	Picture->Filter = TF_Nearest;
+	Picture->AddressX = TA_Clamp;
+	Picture->AddressY = TA_Clamp;
+	Picture->NeverStream = true;
+	{
+		FTexture2DMipMap& Mip = Picture->GetPlatformData()->Mips[0];
+		Mip.BulkData.Lock(LOCK_READ_WRITE);
+		void* Out = Mip.BulkData.Realloc(static_cast<int64>(Map.Px.size()));
+		FMemory::Memcpy(Out, Map.Px.data(), Map.Px.size());
+		Mip.BulkData.Unlock();
+	}
+	Picture->UpdateResource();
+	FieldRowsMap = Picture;
+	// The same paint with all that LoadInks has told it (the wind, the wear, the light on its top), and the map. Its grain
+	// is kept to the far fields: "gritty" gave the surface without rows a little more of it than its own, this has it all.
+	UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Rowed, this);
+	Made->CopyParameterOverrides(GroundInk);
+	Made->SetScalarParameterValue(TEXT("DetailFar"), 0.9f);
+	Made->SetTextureParameterValue(TEXT("FieldMap"), Picture);
+	Made->SetVectorParameterValue(TEXT("FieldPlace"), FLinearColor(static_cast<float>(Map.X0), static_cast<float>(Map.Y0), static_cast<float>(1.0 / Map.Metre), 0.0f));
+	Made->SetVectorParameterValue(TEXT("FieldSize"), FLinearColor(static_cast<float>(Map.W), static_cast<float>(Map.H), 0.0f, 0.0f));
+	Made->SetScalarParameterValue(TEXT("LaneGreen"), static_cast<float>(Map.LaneGreen));
+	GroundInk = Made;
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the fields' rows and the lanes' tracks (\"fieldrows\") on M_LandFields: a map of %d x %d points, %.1f m apart, in %.0f ms"),
+		Map.W, Map.H, Map.Metre, (LandParts::Seconds() - From) * 1000.0);
+}
 
 void ALandBattle::LayField()
 {
@@ -8188,9 +8260,19 @@ void ALandBattle::Tick(float DeltaSeconds)
 	// compiles Unreal draws its stand-in grey, and the second cut's opening picture was of grey fields (the builder,
 	// 21 November). A packaged game has none to wait for. While it waits the screen says so in the middle note (the
 	// pre-check, 21 November: up to four minutes of a still picture, and only the log said why).
+	// (Nothing left to compile counts only once it has held for ShaderQuietFrames pictures: a material's shaders are asked
+	// for as it is first drawn, so on the opening's first frame there may be none left because none was asked for yet. Two
+	// of the Mac's four Normandy runs of 24 December went on at that frame, and their setup step showed every tree and
+	// hedge in the stand-in's blue-grey.)
 	if (!bShadersReady)
 	{
+		constexpr int32 ShaderQuietFrames = 6;
 		const int32 Remaining = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+		ShaderQuiet = Remaining > 0 ? 0 : ShaderQuiet + 1;
+		if (GShaderCompilingManager && Remaining == 0 && ShaderQuiet < ShaderQuietFrames)
+		{
+			return;
+		}
 		if (Remaining > 0 && ShaderWait < 240.0)
 		{
 			if (FMath::FloorToInt32(ShaderWait / 5.0) != FMath::FloorToInt32((ShaderWait + Real) / 5.0))

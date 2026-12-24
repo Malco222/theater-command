@@ -214,6 +214,9 @@ private:
 	 * own ground surface (M_LandSurface: the same colours with the ground's grain), or on the campaign's without it. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> GroundInk;
+	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FieldRowsMap;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
@@ -801,6 +804,8 @@ private:
 	/** The battle's clock held, the first time the game is run, until the materials' shaders are compiled. */
 	bool bShadersReady = false;
 	double ShaderWait = 0.0;
+	/** The pictures in a row with no shader left to compile, while it waits for them (Tick). */
+	int32 ShaderQuiet = 0;
 	bool bBegun = false;
 	bool bOwnInput = false;
 	/** r.ScreenPercentage as the campaign had it, while "-TheaterLandSize=" holds its own; -1 none. */
@@ -1121,6 +1126,9 @@ private:
 
 	bool Open();
 	void LoadInks();
+	/** Release 2's "fieldrows": the ground's paint changed for M_LandFields and handed this field's own map, once the
+	 * field is built and before its tiles are laid. Nothing with the word off, the material missing or snow lying. */
+	void LayFieldRows();
 	void LayField();
 	/** Scarred ground (release 2): the old holes of the battles fought here before, laid as the battle opens. */
 	void LayScars();

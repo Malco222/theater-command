@@ -381,6 +381,7 @@ namespace LandScape
 			double Rolling(double X, double Y, double MeanZ) const override { return MeanZ + 5.0 * Fbm(X, Y, 1500.0, 2, Seed ^ 0xB1); }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.3; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 3.0 : 2.4) + 0.8 * U; }
+			double LaneGreen() const override { return 1.0 - 0.7 * Dry; }
 
 			// ------------------------------------------------------------------ the parcels
 
