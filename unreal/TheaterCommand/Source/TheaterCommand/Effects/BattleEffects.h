@@ -263,6 +263,9 @@ public:
 	void OilFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind = TEXT("sunk"), double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
 	/** That oil fire goes out: no new flame or smoke, and its column thins away on its own. */
 	void OilStop(int32 Id);
+	/** Where that oil fire's flames stand round its WorldAt: the half axes of their oval, metres, the world's X and Y. False:
+	 * no such fire, or the kit is drawing on its worker (ask again). */
+	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const;
 	/** A smoke round landing at WorldAt: its burst and the white wall that drifts from it down the wind, AcrossMetres
 	 * wide at its fullest and laid for Seconds (on the kit's life clock). Kind "wp" (white phosphorus: a hard white
 	 * burst of burning streamers), "canister" (a burning bomb's or a base-ejection shell's: a gush from the ground) or

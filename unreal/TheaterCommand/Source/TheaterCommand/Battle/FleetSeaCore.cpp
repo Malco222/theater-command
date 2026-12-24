@@ -8,7 +8,7 @@ namespace FleetSea
 	const char* NameOf(Number Which)
 	{
 		static const char* const Names[NumberCount] = { "Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun",
-			"Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires" };
+			"Win0", "Win1", "Lift", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps" };
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -114,6 +114,10 @@ namespace FleetSea
 	{
 		const bool bLit = One.Bright > 0.0 && One.High > 0.0;
 		Put(Out.V[static_cast<int>(Number::Fire0) + K], One.X - EyeX, One.Y - EyeY, One.High, bLit ? One.Bright : 0.0);
-		Out[Number::Fires][K] = static_cast<float>(std::max(One.Broad, 0.5));
+		// (the oval as the eye sees it: half its breadth across the way to it, and half its depth along it. The flames at its
+		// edge are some metres broad themselves)
+		const double Dx = One.X - EyeX, Dy = One.Y - EyeY, Off = std::max(std::hypot(Dx, Dy), 0.01), Ux = Dx / Off, Uy = Dy / Off, Edge = 0.35 * std::max(One.High, 0.0);
+		Out[Number::Fires][K] = static_cast<float>(std::hypot(One.Ay * Ux - One.Ax * Uy, One.By * Ux - One.Bx * Uy) + Edge + 0.5);
+		Out[Number::Deeps][K] = static_cast<float>(std::hypot(One.Ax * Ux + One.Ay * Uy, One.Bx * Ux + One.By * Uy) + Edge + 0.5);
 	}
 }
