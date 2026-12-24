@@ -94,9 +94,10 @@
 // of the middle puts the trail's point (2.9, the cowl; 1, the wing root). map is the strategy
 // camera: the guns firing seen from FX_DIST metres (1400) high abeam, where flashes are held at their pixel floor.
 //
+// FX_COUNT=1 prints how much of the picture each frame's pieces cover, all of them added up.
 // FX_FILM_LAND=<sheet>, FX_FILM_AIR=<sheet>: the filmed fires of the land and air battles (SetFilmFires), out of
 // Tools/battle_fire's sheets as unpack.py lays them down. FX_MODEL=<file.tri>: one of the game's own models in place of
-// the box hull or the plain fighter (model.py makes it out of the .glb; FX_MODEL_SOOT darkens it, 0 to 1).
+// the box hull or the plain fighter (model.py makes it out of the .glb; FX_MODEL_SOOT times its paint's light: under 1 sooty, over 1 paler).
 //
 // It draws what the game's mesh would carry: the same puffs, in the same order, with the same colours and alphas,
 // laid over a plain field (grass, a gentle swell, a sky) with five men of 1.75 m standing round the hit. The flash's
@@ -492,6 +493,8 @@ namespace
 	};
 	constexpr double FlameGain = 3.0; // (the material's, BATTLE_FIRE_LOOK_HLSL)
 
+	long FilledPlain = 0, FilledFilm = 0; // (FX_COUNT: dots the pieces of a frame cover, each piece by itself, and those that show a picture)
+
 	void Triangle(Canvas& C, const Camera& Cam, const Vec P[3], const unsigned char* Rgba[3], const FilmOf* Film = nullptr)
 	{
 		double Sx[3], Sy[3], Z[3];
@@ -538,6 +541,7 @@ namespace
 				{
 					continue; // (behind the ground or a man: as Unreal's depth test for see-through things)
 				}
+				++(Film ? FilledFilm : FilledPlain);
 				double Shows[4] = { 1.0, 1.0, 1.0, 1.0 };
 				if (Film)
 				{
@@ -652,7 +656,7 @@ namespace
 	void DrawModel(Canvas& C, const Camera& Cam, const PlaceIt& Place, const TurnIt& Turn, const Vec& Sun, double SunShare, const Battle::Lamp* Lamps, int NLamps, double LampK)
 	{
 		const char* SootIs = std::getenv("FX_MODEL_SOOT");
-		const double Soot = SootIs ? std::clamp(std::atof(SootIs), 0.0, 1.0) : 1.0;
+		const double Soot = SootIs ? std::clamp(std::atof(SootIs), 0.0, 4.0) : 1.0;
 		for (const ModelFace& F : Model())
 		{
 			Vec P[3];
@@ -693,6 +697,7 @@ namespace
 		const int Rim = Fx.Ring();
 		PictureGain = Fx.PictureGain();
 		GammaBytes = Fx.SrgbBytes();
+		FilledPlain = FilledFilm = 0;
 		for (int Each = 0; Each < N; ++Each)
 		{
 			const int First = Each * Fx.PerPuff();
@@ -727,6 +732,11 @@ namespace
 			}
 		}
 		GammaBytes = false;
+		if (std::getenv("FX_COUNT"))
+		{
+			const double Screen = static_cast<double>(C.W) * C.H;
+			std::printf("the pieces cover %.2f of the picture, those with a picture of their own %.2f\n", (FilledPlain + FilledFilm) / Screen, FilledFilm / Screen);
+		}
 	}
 }
 
