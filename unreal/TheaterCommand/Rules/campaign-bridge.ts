@@ -7615,9 +7615,9 @@ function demandRow(s: Game): TodoRow | null {
  * The rows of the chief's list while a country that warned him is bringing its army or its ships up against him, until it
  * declares war or stands them down: amber while war is months off, red from the month before it may be declared. Each
  * says who, from which month, and what his own staff reckons would hold that country off as both armies stand today: so
- * many divisions more on the frontier, with how many he has to bring; or, where that is beyond anything he could raise
- * in time, that it is, and what counts for more. A press shows him the frontier, or opens DIPLOMACY where
- * friends are the better answer.
+ * many divisions more on the frontier, with how many he has to bring and whether his treasury and his reserve of men
+ * would raise the rest in time; or, where that is beyond what he could bring and raise, that it is, and what counts
+ * for more. A press shows him the frontier, or opens DIPLOMACY where friends are the better answer.
  */
 function gatherRows(s: Game): TodoRow[] {
   const me = s.human;
@@ -7626,7 +7626,8 @@ function gatherRows(s: Game): TodoRow[] {
   const divs = (n: number): string => (n === 1 ? '1 more division' : `${n} more divisions`);
   const or = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
   return gatheringOnPlayer(s).slice(0, 2).map((G: Gathering): TodoRow => {
-    const name = s.nations[G.nat]?.name ?? G.nat, NAME = name.toUpperCase();
+    // (Within a sentence a country keeps its article, "the Soviet Union", and "The" at its head; a title does without.)
+    const name = theName(s, G.nat), Name = upFirst(name), NAME = (s.nations[G.nat]?.name ?? G.nat).toUpperCase();
     // (The title names the month and not a count of months, so that it stands unchanged while the army comes up: a run
     // of quiet months stops for a new title, quiet.ts, and so stops when the row first stands, the month before war may
     // be declared, and from then on once.)
@@ -7639,27 +7640,41 @@ function gatherRows(s: Game): TodoRow[] {
     const k = G.at.length ? `goto:${G.at[0]}` : 'diplomacy';
     const press = G.at.length ? ` A press shows you ${places[0]}.` : '';
     if (G.on !== me) {
-      const ally = s.nations[G.on]?.name ?? G.on;
-      return { k: 'diplomacy', tone, t, tip: `${name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
+      const ally = theName(s, G.on);
+      return { k: 'diplomacy', tone, t, tip: `${Name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
     }
     if (G.sea) {
-      const lead = `${name} is gathering ships and troops in its harbours${why}`;
+      const lead = `${Name} is gathering ships and troops in its harbours${why}`;
       if (!G.at.length) return { k: 'diplomacy', t: fit(`${NAME} IS HELD OFF FOR NOW`, 'THE LANDING IS HELD OFF FOR NOW'), tip: `${lead}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
       return { k, tone, t, tip: `${lead}. ${may} It lands only where it reckons no more than ${G.most === 1 ? '1 division' : `${G.most} divisions`} within a march of a harbour: as it reads your army today, ${or(places.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places.length === 1 ? 'that harbour' : 'those harbours'}.${press}` };
     }
-    const lead = `${name} is bringing its army up to your frontier${why}`;
+    const lead = `${Name} is bringing its army up to your frontier${why}`;
     if (G.more === null) return { k, tone, t, tip: `${lead}. ${may} Your staff cannot yet say what would hold it off.` };
     if (G.more === 0) return { k, t: fit(`${NAME} IS HELD OFF FOR NOW`, 'THE ATTACK IS HELD OFF FOR NOW'), tip: `${lead}, but as both armies stand today your staff reckons that frontier is held strongly enough. Keep it so and ${name} will stand its army down.${press}` };
-    const where = places.length ? `, at ${or(places.slice(0, 2))}` : '';
+    const where = places.length ? `, at ${or(places.slice(0, 2))},` : '';
     const count = `As both armies stand today, your staff reckons ${divs(G.more)} on that frontier${where} would hold it off.`;
     if (G.more <= G.free) return { k, tone, t, tip: `${lead}. ${may} ${count} You have ${G.free} elsewhere to bring.${press}` };
-    if (G.more - G.free <= OWN.player.raise) return { k, tone, t, tip: `${lead}. ${may} ${count} You have ${G.free ? `only ${G.free}` : 'none'} elsewhere to bring: the rest would have to be raised.${press}` };
-    // (Beyond anything he could raise while the army comes up: said plainly, with what counts for more.)
+    // (More than he has to bring: what he could still raise before then is his own treasury's and reserve's to say,
+    // gathering.ts levyBy. Where he orders no corps himself, ownwars.json player.raise is the line, as it was for all.)
+    const rest = G.more - G.free, L = G.levy;
+    if (L ? rest <= L.divs : rest <= OWN.player.raise) {
+      const have = G.free ? `You have only ${G.free} elsewhere to bring. The other ${rest}` : `You have none elsewhere to bring. ${rest === 1 ? 'It' : 'They'}`;
+      return { k, tone, t, tip: `${lead}. ${may} ${count} ${have} would have to be raised${L ? `: you have the money, the men and the time for ${rest === 1 ? 'it' : 'them'}` : ''}.${press}` };
+    }
+    // (Beyond what he could bring and raise while the army comes up: said plainly, with what counts for more. A count
+    // larger than the whole army that is coming is left unsaid: his divisions weigh less than theirs one for one, and
+    // "about 20 divisions to your 8 ... that would take 28 more" read as a mistake. The playtester's Portugal, 24 December 2026.)
     const theirs = G.theirs.exact ? `${G.theirs.divs} divisions` : `about ${G.theirs.divs} divisions`;
     const friends = G.friends ? " A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is." : '';
+    const said = `your staff reckons that would take ${divs(G.more)} there`;
+    const takes = G.more > G.theirs.divs ? 'that would take more divisions than you could bring and raise in time'
+      : !L ? said
+      : L.late ? (G.free ? `${said}. You have ${G.free} elsewhere to bring, and it is too late to raise more` : `${said}, and it is too late to raise them`)
+      : G.free ? `${said}. You have ${G.free} elsewhere to bring, and the money and the men for ${L.divs ? `only ${L.divs}` : 'no'} more before then`
+      : `${said}, and you have the money and the men for ${L.divs ? `only ${L.divs}` : 'none'} of them before then`;
     return {
       k: G.friends ? 'diplomacy' : k, tone, t,
-      tip: `${lead}. ${may} Its army is ${theirs} to your ${G.mine}, too strong for a frontier guard to hold off: your staff reckons that would take ${divs(G.more)} there.${friends} Raise what you can and gather your army on your strongest ground.${G.friends ? '' : press}`,
+      tip: `${lead}. ${may} Its army is ${theirs} to your ${G.mine}, too strong for a frontier guard to hold off: ${takes}.${friends} ${L?.late ? 'Gather' : 'Raise what you can and gather'} your army on your strongest ground.${G.friends ? '' : press}`,
     };
   });
 }
