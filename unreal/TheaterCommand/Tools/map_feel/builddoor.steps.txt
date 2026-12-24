@@ -19,7 +19,7 @@ start	SWE 1939-09 seed 1
 key	space
 # 003: the key 1: THE HOME FRONT board, 1380 by 888, whole on the window. Must show: the head "THE HOME FRONT · SWEDEN ·
 # SEPTEMBER 1939", its headline, and at its head TRADE AGREEMENTS (where offered), ALL FORCES and CLOSE; the four tiles;
-# the staff strip; "Build in your towns, richest first" on the left with each town's BUILD; "Raise corps, wings and ships"
+# the staff strip; "Build in your towns, best value first" on the left with each town's BUILD; "Raise corps, wings and ships"
 # on the right: no ORDER AGAIN box while nothing has been raised (it stands there, lit, once there is something to repeat),
 # then (in cream, over THE ARMY) "Tanks need the technology Tank arm and a town with 2 factories. ..." (both hold for Sweden) and the aircraft
 # line in the rules' own words where both wings are locked; a card that can be ordered with "Forms in Stockholm." (or the

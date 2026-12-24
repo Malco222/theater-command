@@ -14,8 +14,8 @@ OUT="${LAND_HANDS_OUT:-${TMPDIR:-/tmp}/land_hands}"
 mkdir -p "$OUT"
 FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
 STRICT="-Wconversion -Wno-sign-conversion"
-FIELD="LandField LandHouse LandTree LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
-SOURCES="LandHands LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun $FIELD"
+FIELD="LandField LandHouse LandTree LandGrass LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity LandJson"
+SOURCES="LandHands LandCrewEye LandMen LandMenCrouch LandFeed LandKit Fates LandCrater LandTeamGun $FIELD"
 # (each file its own compiler, four side by side; only what changed)
 build() {
   local CC="$1" TAG="$2" EXTRA="${3:-}"
@@ -23,7 +23,7 @@ build() {
   { for S in $SOURCES; do echo "$SRC/Battle/$S.cpp"; done; echo "$HERE/land_hands_test.cpp"; } | while read -r S; do
     local O="$OUT/$(basename "$S" .cpp)$TAG.o" HARD=""
     if [ "$O" -nt "$S" ] && [ "$O" -nt "$NEWEST" ]; then continue; fi
-    case "$S" in */LandHands.cpp|*/LandMen.cpp) HARD="$STRICT";; esac
+    case "$S" in */LandHands.cpp|*/LandCrewEye.cpp|*/LandMen.cpp) HARD="$STRICT";; esac
     echo "$CC $FLAGS $EXTRA $HARD -c $S -o $O"
   done | xargs -r -P 4 -I{} sh -c '{}'
   local OBJECTS=""

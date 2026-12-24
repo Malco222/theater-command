@@ -123,8 +123,25 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
 
   it('every row of the chief\'s list has a class, and the classes that never stop a run are the standing chores', () => {
     // (29 since the next aim's own row, release 2: a standing row, which never stops a run by itself)
-    expect(QUIET_ROWS.length).toBe(29);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(29);
+    // (31 since find 7 of the playtest of 24 December 2026: his army in trouble abroad, and a goal town under threat)
+    // (33 since finds 5 and 6 of that playtest's second look: how a decided war ends, and his cabinet's question
+    // about land, each stops a run the month it comes)
+    // (34 since fix 1 of that second look: the directive that is kept by doing nothing has a row of its own)
+    // (36 since finds J34 and J64 of the Pacific playtest of 24 December 2026: a fleet that waits for his order, amber
+    // while the enemy is about and a chore else)
+    // (39 since its find A37: corps cut off where only a ship can reach them, twice, and garrisons that hold on withered)
+    // (40 since the landings' notes of that day: a force ashore with its harbour wrecked)
+    // (45 since finds J53 and J63 of the Pacific playtest of the same day: the oil and the supplies each stop a run once
+    // when they are nearly out and once when they are, and the row months ahead of that, which stops none, is told)
+    // (47 since find 6 of the campaign playtest of the same day: money that lies idle stops a run once, and then stands)
+    // (48 since find 1 of the campaign playtest of the same day: two provinces or more that lie open are one row, which
+    // opens MOVE THE ARMY)
+    // (49 since find 1 of the third playtest of 24 December 2026: N CORPS WAIT IN THE REAR is a class of its own, a
+    // chore that stops no run.)
+    // (51 since find 4 of the same playtest: bids for his goods that nobody has answered are two classes, one that stops
+    // a run again after 4 months, 10 and 22, and one that only stands.)
+    expect(QUIET_ROWS.length).toBe(51);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(51);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -132,7 +149,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       if (c.key) { expect(c.why, c.id).toMatch(/\.$/); expect(QUIET_REASONS.some((r) => r.key === c.key), c.id).toBe(true); }
       else expect(c.why, c.id).toBe('');
     }
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-due', 'besieging', 'generals', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
+    // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'money-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -145,18 +163,26 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     const cls = (k: string, t: string): string => quietRowClass({ k, t, tip: '' }).id;
     expect(cls('goto:12', 'ATHENS IS BESIEGED')).toBe('besieged');
     expect(cls('goto:12', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
+    // (find 7 of the playtest of 24 December 2026: trouble abroad)
+    expect(cls('siege:12', '3 CORPS WITH BACKS TO THE SEA')).toBe('cornered');
+    expect(cls('goto:12', 'CAIRO IS THREATENED')).toBe('goal-town');
     expect(cls('page:cabinet', 'A NEW DIRECTIVE')).toBe('directive');
     expect(cls('page:cabinet', 'THE DIRECTIVE IS DUE NEXT MONTH')).toBe('directive-due');
     expect(cls('page:cabinet', 'YOUR PROMISE IS DUE THIS MONTH')).toBe('promise-due');
     expect(cls('siege:4', 'THE ENEMY IS BESIDE SALONIKA')).toBe('woken');
     expect(cls('siege:4', 'YOU BESIEGE PLOVDIV')).toBe('besieging');
+    expect(cls('page:moves', '3 PROVINCES LIE OPEN')).toBe('open-ground');
     expect(cls('generals', '2 GENERALS HAVE NO COMMAND')).toBe('generals');
     expect(cls('research', 'A DESIGN TEAM IS IDLE')).toBe('idle');
     expect(cls('arsenal', 'NOTHING IS ON ORDER')).toBe('order');
-    expect(cls('page:home', '2 TOWNS CAN BUILD')).toBe('towns');
+    // (find 5 of the campaign playtest of 24 December 2026: the row counts only the towns worth building in)
+    expect(cls('page:home', '2 TOWNS ARE WORTH BUILDING IN')).toBe('towns');
+    expect(cls('page:home', 'A TOWN IS WORTH BUILDING IN')).toBe('towns');
+    expect([quietRowClass({ k: 'arsenal', t: 'MONEY LIES IDLE', tip: '', sort: 'new' }).id, quietRowClass({ k: 'page:home', t: 'MONEY LIES IDLE', tip: '', sort: 'old' }).id]).toEqual(['money', 'money-old']);
     expect(cls('page:home', 'A TOWN HAS NOTHING QUEUED')).toBe('queue');
     expect(cls('page:goals', '2 DIVISIONS SHORT OF YOUR GOAL')).toBe('short');
-    expect(cls('page:goals', 'YOUR GOAL: CHOOSE A BUYER')).toBe('step');
+    // (The goal's row of the bids opens YOUR GOODS FOR SALE since the fifth round of the same day, and is counted with them.)
+    expect([quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'waits' }).id, quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'unsold' }).id]).toEqual(['bids-wait', 'bids']);
     expect(quietRowCount('3 CORPS HAVE NO SUPPLIES')).toBe(3);
     expect(quietRowCount('A CORPS HAS NO SUPPLIES')).toBe(1);
     expect(quietRowMark({ k: 'research', t: '2 DESIGN TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 DESIGN TEAMS ARE IDLE', n: 2 });
@@ -279,7 +305,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
     expect(first.need.key).toBe('warning');
     expect(first.end).toMatchObject({ ok: true, months: 2, to: 'November 1939' });
     expect(first.end.line).toBe('Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports.');
-    expect(first.end.list).toEqual(['The treasury went from 235 to 706.', 'Elsewhere one province changed hands: Germany took it.', 'September 1939: Germany invades Poland.']);
+    expect(first.end.list).toEqual(['The treasury went from 2,235 to 4,190.', 'Elsewhere one province changed hands: Germany took it.', 'September 1939: Germany invades Poland.']);
     // The card that then opens is the card of the month just closed, as after every month's end: it is headed October
     // 1939, so the line says which month it is now. It carries the line and the list for the screen.
     expect(firstCard?.date).toBe('October 1939');
@@ -304,7 +330,7 @@ describe('a Greek war pressed only by the run, and the same months ended by hand
       expect(p.missed).toEqual([]);
     }
     // (the second stop is the one the step file's picture 005 must show)
-    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: Nothing is on order, and the treasury can pay for something.');
+    expect(later[0].end.line).toBe('One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika.');
   });
 
   it('the run leaves the war unchanged: the same months ended by hand give the same save, letter for letter', () => {
@@ -395,7 +421,7 @@ describe('the rules\' side reads only what he is shown, and keeps nothing', () =
     expect(block).toContain('for (const a of visibleArmies(s)) {');
     expect(block).not.toMatch(/\bs\.corps\b/);
     expect(block).toContain('homeAlarms(s, me.id)');
-    expect(block).toContain('quietRowSigns(todoRows(s), mark ? mark.rows : null, quietNames(s))');
+    expect(block).toContain('quietRowSigns(quietRows(s), mark ? mark.rows : null, quietNames(s))');
     expect(block).toContain('offersLook(s).count');
   });
 
@@ -488,12 +514,12 @@ describe('the button', () => {
   it('its tip says what it does and what stops it', () => {
     const tip = /\.ToolTipText\(FText::FromString\(TEXT\("([^"]+)"\)\)\)/.exec(chip)![1];
     expect(tip.startsWith('Ends this month, then every quiet month after it, twelve at most.')).toBe(true);
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
     expect(tip).toContain('Any key or click stops it after the month in hand.');
     expect(tip).toContain('Armies that wait without orders or hold a line do not stop it.');
     // the ship row's words name the same things
     const row = ship.split('\n').find((l) => l.includes('TEXT("quietmonths")')) ?? '';
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
   });
 });
 
@@ -676,8 +702,8 @@ describe('the picture steps', () => {
     expect(steps).toContain('-TheaterR2Without=quietmonths');
     const flat = steps.replace(/\n# /g, ' ');
     expect(flat).toContain('"Two quiet months passed: it is now November 1939. Stopped because: Bids are waiting: 4 bids stand for your Greek exports."');
-    expect(flat).toContain('"The treasury went from 235 to 706."');
-    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: Nothing is on order, and the treasury can pay for something."');
+    expect(flat).toContain('"The treasury went from 2,235 to 4,190."');
+    expect(flat).toContain('"One month passed: it is now December 1939. Stopped because: 5,167 lies idle: it would pay for a machine-gun brigade, or a market hall at Salonika."');
     expect(flat).toContain('"October 1939. Running the quiet months: 1 of 12 at most. Any key stops the run."');
     expect(flat).toContain('NO brass-edged block');
   });

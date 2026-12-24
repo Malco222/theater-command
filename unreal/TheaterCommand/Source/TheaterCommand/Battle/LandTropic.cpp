@@ -368,6 +368,7 @@ namespace LandScape
 				const double Hills = 22.0 + 55.0 * (0.5 + 0.5 * Fbm(X, Y, 2300.0, 3, Seed ^ 0xB3));
 				return MeanZ + 7.0 * Fbm(X, Y, 650.0, 2, Seed ^ 0xB1) + Smooth(350.0, 4200.0, D) * Hills;
 			}
+			double Rises() const override { return bIsland ? 0.4 : bMainland ? 0.3 : 1.0; } // (an atoll lies low and level; the mainland's fields are paddies)
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return bIsland ? 0.05 : 0.16; }
 			double LaneHalf(bool bVillage, double U) const override { return bIsland ? (bVillage ? 3.0 : 2.7) + 0.6 * U : (bVillage ? 2.6 : 2.1) + 0.7 * U; }
 
@@ -639,6 +640,13 @@ namespace LandScape
 			}
 
 			// ------------------------------------------------------------------ the clutter round the eye
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == 0 ? Slab::Tall : Slot == 4 ? Slab::Tuft : Slab::None;
+			}
 
 			Grown Grow(const Spot& S, double Pick) const override
 			{

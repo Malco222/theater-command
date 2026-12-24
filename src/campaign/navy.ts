@@ -57,7 +57,7 @@ import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { placesTaken } from './postroom';
 import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
-import { harbourOpen, prizeOut } from './prizes';
+import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
 import { armHooks } from './armhooks';
@@ -1333,8 +1333,8 @@ export function afterCrossing(cs: Corps[], risk: number): Corps[] {
 export const sailReach = (g: Game, nat?: string): number => (farOn(g) && (nat === undefined || ownShips !== nat) ? NAVY.sail?.reach ?? 0 : 0);
 
 /** The fewest seas a nation's ships cross from a coast to every sea (1 for the coast's own seas; closed seas and shut straits kept out), and the sea before each on the way. */
-interface ConvoySteps { steps: Int16Array; prev: Int16Array }
-function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
+export interface ConvoySteps { steps: Int16Array; prev: Int16Array }
+export function convoySteps(g: Game, nat: string, from: Region): ConvoySteps {
   const R = readingOf(g);
   if (!R) return stepsNow(g, nat, from);
   const k = `${nat}|${from.id}`;
@@ -1464,7 +1464,7 @@ export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string
 }
 
 /** Why a corps cannot be shipped to a friendly port, the sea between left aside (`whyNotShip`). */
-function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
+export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null {
   const n = g.nations[c.nat], from = g.regions[c.reg];
   if (n.sealift <= 0) return `${n.name} has no shipping to move an army by sea.`;
   // (1.5.3; the playtest's find 17.) A garrison has not moved: it is told what it is and how it comes out, as the railway
@@ -2010,6 +2010,16 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
     effect: contestedT ? 'yours today, but he can bring enough to fight you for it' : openT ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
+  // (The campaign playtest of 24 December 2026, the landings: a force starved in its second month ashore because the
+  // harbour it took had been wrecked as it fell, and its card had said only that the supply ships would reach it. The
+  // card now says what the rules hold for any harbour taken from an enemy, prizes.ts burnChance: nothing he cannot know.)
+  else if (hasPrize(g, to, 'harbour') && to.ctrl !== nat && !allied(g, nat, to.ctrl)) {
+    const wait = PRIZES.burn.months.harbour;
+    lines.push({
+      label: `The harbour at ${to.name}`, value: 'may be wrecked',
+      effect: `if its defenders blow up the quays as they go, no ship feeds the force through them for about ${wait === 1 ? 'a month' : `${wait} months`}: tanks or airborne troops in the landing leave them less time for it, and an engineer corps ashore has the quays working in about half the time`,
+    });
+  }
   return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines, ...(fog ? { known: { foe: foeT, need: needT, open: openT, contested: contestedT } } : {}) };
 }
 
@@ -2274,7 +2284,12 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
  * too, with the reason: a coast under an enemy sky is offered to no landing force, and this says why. The crossing
  * named as the plan comes first, with a safer way to the same shore after it when there is one.
  */
-export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): CrossingOutlook[] {
+export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: boolean } = {}): CrossingOutlook[] {
+  // (The playtest of 24 December 2026, second look, finding 8: the player's next aim names a shore that leads
+  // somewhere, and the safest beach of a country is often an island with nothing behind it.) Asked for `every`, the
+  // answer is every crossing nothing bars today, to each beach from each port, not the one safest for each stretch
+  // of shore: the same looks, nothing more reckoned. The page and the computer do not ask for it.
+  const every: CrossingOutlook[] = [];
   const n = g.nations[nat];
   if (!seaWar(g) || !n?.alive || !n.atWar.length) return [];
   // One port for each stretch of water: the one with most of this nation's troops on its quays.
@@ -2329,6 +2344,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
           const look = lookAcross(g, nat, p, c, reach);
           if (!look) continue;
           const row: CrossingOutlook = { ...look, foe, owner, home, planned: false };
+          if (o.every && row.bar === null) every.push(row);
           if (better(row, best)) best = row;
           if (won(row) < Infinity && (!hope || won(row) < won(hope) - 1e-9)) hope = row;
           if (o.short && row.barred === 'sea' && (!short || row.path.length < short.path.length)) short = row;
@@ -2353,6 +2369,7 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
     const listed: CrossingOutlook[] = out.filter((x) => x.foe === foe && x.owner === owner && x.home === home);
     if (short && listed.length && listed.every((x) => x.barred !== 'sea' && x.path.length > short!.path.length)) out.push({ ...short, short: true });
   }
+  if (o.every) return every;
   // The enemy's own country first, then the safest.
   return out.sort((a, b) => Number(b.planned) - Number(a.planned) || Number(b.home) - Number(a.home) || Number(a.bar !== null) - Number(b.bar !== null) || a.account.risk - b.account.risk || a.to.id - b.to.id);
 }

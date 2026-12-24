@@ -1,0 +1,39 @@
+{
+  "_about": "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
+  "groups": [
+    { "id": "foot", "label": "FOOT AND CREWS", "hint": "any town can train them" },
+    { "id": "guns", "label": "VEHICLES AND GUNS", "hint": "built in a factory city" },
+    { "id": "air", "label": "AIRCRAFT", "hint": "built in a factory city" },
+    { "id": "sea", "label": "SHIPS", "hint": "built in a port with a shipyard" }
+  ],
+  "plans": [
+    { "id": "break", "label": "Break their line", "hint": "Guns and bombers open the hole, tanks run through it.", "picks": ["arm", "heavy", "art", "mor", "eng", "mot", "cav", "bmr"] },
+    { "id": "hold", "label": "Hold my ground", "hint": "Dig in: machine guns stop men, anti-tank guns stop tanks.", "picks": ["inf", "mg", "at", "mtn", "art", "ftr"] },
+    { "id": "sky", "label": "Own the sky", "hint": "Fighters first. Then your bombers fly where they like.", "picks": ["ftr", "bmr"] },
+    { "id": "sea", "label": "Rule the sea", "hint": "Destroyers guard the convoys, big ships win the battle.", "picks": ["dd", "ss", "ca", "bb", "cv"] },
+    { "id": "shore", "label": "Land on a shore", "hint": "Troopships carry the men, paratroopers drop in first.", "picks": ["tp", "para", "dd", "ftr"] }
+  ],
+  "units": {
+    "inf": { "name": "Infantry", "best": "holding ground and taking it. Every army stands on them.", "beware": "dug-in machine guns, and tanks in the open." },
+    "mg": { "name": "Machine gun crews", "best": "stopping men on foot, most of all from trenches.", "beware": "tanks, and being left alone in a province." },
+    "mor": { "name": "Mortar crews", "best": "breaking up trenches before your men go in.", "beware": "being left alone: they can't take ground by themselves." },
+    "at": { "name": "Anti-tank guns", "best": "stopping a tank attack and knocking out the tanks.", "beware": "men on foot, and being left alone in a province." },
+    "eng": { "name": "Engineers", "best": "breaking into forts, clearing mines and mending bridges.", "beware": "a fight without infantry or tanks beside them." },
+    "mtn": { "name": "Mountain troops", "best": "fighting in the mountains, where others slow down.", "beware": "tanks on open ground." },
+    "cav": { "name": "Cavalry", "best": "moving fast where there are few roads.", "beware": "machine guns and tanks." },
+    "para": { "name": "Paratroopers", "best": "dropping behind an enemy coast without a single ship.", "beware": "places where enemy fighters hold the sky." },
+    "mot": { "name": "Motorised", "best": "keeping up with your tanks and holding what they take.", "beware": "leading the attack: they hit half as hard as tanks." },
+    "art": { "name": "Artillery", "best": "breaking forts and trenches, and backing up any defense.", "beware": "being left alone: they can't take ground by themselves." },
+    "arm": { "name": "Tanks", "best": "punching a hole and racing through it.", "beware": "anti-tank guns, cities, mountains and marshes." },
+    "heavy": { "name": "Heavy tanks", "best": "breaking the strongest line, and holding it afterward.", "beware": "the price, and the same cities, mountains and marshes." },
+    "ftr": { "name": "Fighters", "best": "keeping enemy bombers off you and guarding your own.", "beware": "distance: they only reach so far from their airfield." },
+    "bmr": { "name": "Bombers", "best": "helping an attack, and wrecking factories, airfields and ships.", "beware": "enemy fighters. Send your own along." },
+    "dd": { "name": "Destroyers", "best": "keeping convoys alive and hunting submarines.", "beware": "the big guns of cruisers and battleships." },
+    "ss": { "name": "Submarines", "best": "sinking the cargo ships an enemy lives on.", "beware": "destroyers." },
+    "tp": { "name": "Troopships", "best": "carrying one more corps across the sea every turn.", "beware": "enemy warships. Send your own along." },
+    "ca": { "name": "Cruiser", "best": "raiding trade routes and being everywhere at once.", "beware": "battleships." },
+    "bb": { "name": "Battleship", "best": "winning any fight with guns at sea.", "beware": "aircraft and submarines." },
+    "cv": { "name": "Aircraft carrier", "best": "finding the enemy first and striking from far off.", "beware": "submarines, and any fight at close range." }
+  },
+  "cities": 60
+}

@@ -465,6 +465,7 @@ namespace LandScape
 				const double Amp = bPlains ? 5.0 : bEast ? 28.0 : bSouth ? 14.0 : 11.0;
 				return InMeanZ + Amp * Fbm(X, Y, bEast ? 1400.0 : 1900.0, 3, Seed ^ 0xA3E1);
 			}
+			double FarHills() const override { return bPlains ? 9.0 : bEast ? 36.0 : bSouth ? 20.0 : 16.0; }
 			double LaneDepth(double /*X*/, double /*Y*/) const override { return 0.0; }
 			double LaneHalf(bool bVillage, double U) const override { return (bVillage ? 4.4 : 3.0) + 0.6 * U; }
 			// (the survey's quarters, eighties and half sections; the plains' great wheat fields; the east's small old fields)
@@ -523,6 +524,16 @@ namespace LandScape
 				if (C == Wheat) return Month == 6 || (Month == 7 && !bPlains);
 				if (C == Oats) return Month == 7;
 				return false;
+			}
+
+			LandField::Lies LiesOf(int C) const override
+			{
+				using LandField::Lies;
+				if (C == Corn) return Month >= 5 && Month <= 11 ? Lies::Planted : Lies::Ploughed;
+				if (C == Wheat) return Month >= 7 && Month <= 9 ? Lies::Swaths : Lies::Standing;
+				if (C == Oats) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Hay) return Month == 6 || Month == 8 ? Lies::Swaths : Lies::None;
+				return C == Fallow ? Lies::Ploughed : Lies::None;
 			}
 
 			// ---------------------------------------------------------------- the paint
@@ -711,6 +722,13 @@ namespace LandScape
 			}
 
 			// ---------------------------------------------------------------- round the eye
+
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == CGrass ? Slab::Tuft : Slot == CGrain ? Slab::Corn : Slot == CWeed ? Slab::Weeds : Slab::None;
+			}
 
 			Grown Grow(const Spot& S, double Pick) const override
 			{

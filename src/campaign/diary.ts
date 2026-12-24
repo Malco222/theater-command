@@ -23,7 +23,8 @@
 import data from '../../data/campaign/diary.json';
 import { hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
-import { placeName, theName } from './game';
+import { annexTold } from './annexasks';
+import { manyName, placeName, theName } from './game';
 import type { BattleReport, Game, Region } from './types';
 
 export const DIARY = data as { keep: number; shown: number; round: number; win: string[]; loss: string[]; noWin: string[]; noLoss: string[]; quiet: string[]; quietGap: number; fellQuiet: string[]; lostQuiet: string[]; wonQuiet: string[]; wonAlso: string[] };
@@ -41,6 +42,8 @@ export function setDiary(g: Game, on: boolean): boolean {
 
 const pick = (g: Game, what: string, list: string[]): string => list[hashString(`diary:${g.seed}:${g.turn}:${what}`) % list.length];
 const round = (n: number): string => Math.max(DIARY.round, Math.round(n / DIARY.round) * DIARY.round).toLocaleString('en-US');
+/** A line that sets a reverse against a success before it. (The campaign playtest of 24 December 2026, second look: "Nothing to cheer about this month. Against that, El Agheila, where 7th Armoured Division was driven back.") */
+const TURNS = /^(?:Against that|But)\b/;
 const fill = (t: string, v: Record<string, string>): string => t.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? '');
 
 /**
@@ -58,7 +61,31 @@ function within(g: Game, me: string, month: number, turn: number, nat: string): 
 function quietWords(g: Game): string {
   const late = (g.stories.diary ?? []).slice(-DIARY.quietGap);
   const fresh = DIARY.quiet.filter((q) => !late.some((e) => e.text.endsWith(q)));
-  return pick(g, 'quiet', fresh.length ? fresh : DIARY.quiet);
+  const said = pick(g, 'quiet', fresh.length ? fresh : DIARY.quiet);
+  // (The campaign playtest of 24 December 2026: October 1939 read "Quiet on every front" in the month of a fleet victory
+  // and of raids on London. His corps had no battle, which is all a quiet month means here; "every front" says more than
+  // that. So the line that says it is kept for a month in which nothing of his was fought on land, at sea or in the air,
+  // and any other quiet month takes one of the lines that speak of the corps alone. That month's pick is the same as
+  // before wherever it was not that line; the quiet months after it may take other lines than they did, since no line
+  // is used again while the last entries still hold it.)
+  const wide = (q: string): boolean => q.includes('every front');
+  if (!wide(said) || !foughtElsewhere(g)) return said;
+  const rest = (fresh.length ? fresh : DIARY.quiet).filter((q) => !wide(q));
+  return rest.length ? pick(g, 'quiet', rest) : said;
+}
+
+/**
+ * Whether anything of his was fought in the month gone that the diary's own battles do not count: a fleet action or a
+ * shore bombardment with his ships in it or on his coast, an air battle or a raid by his planes or on his ground, or a
+ * fight on land by his town guards alone.
+ */
+function foughtElsewhere(g: Game): boolean {
+  const me = g.human ?? '', month = g.turn - 1;
+  const his = (turn: number, by: string, on: string, sides: { nat: string }[]): boolean => within(g, me, month, turn, by) && (by === me || on === me || sides.some((u) => u.nat === me));
+  return (g.seaReports ?? []).some((r) => his(r.turn, r.attNat, r.defNat, [...r.att, ...r.def]))
+    || (g.airReports ?? []).some((r) => his(r.turn, r.attNat, r.defNat, [...r.att, ...r.def]))
+    || (g.shoreReports ?? []).some((r) => his(r.turn, r.nat, r.defNat, []))
+    || g.reports.some((r) => !r.yielded && his(r.turn, r.attNat, r.defNat, [...r.attackers, ...r.defenders]));
 }
 
 /**
@@ -68,7 +95,7 @@ function quietWords(g: Game): string {
  */
 function fellMeanwhile(g: Game, me: string, month: number): string | null {
   const last = g.stories.diary?.[g.stories.diary.length - 1]?.text ?? '';
-  const gone = [...new Set(g.passings.filter((p) => p.kind === 'fell' && p.nat !== me && !!g.nations[p.nat] && !last.includes(g.nations[p.nat].name)
+  const gone = [...new Set(g.passings.filter((p) => p.kind === 'fell' && p.nat !== me && !(p.how === 'annexed' && p.by === me && g.human === me && annexTold(g, me, p.turn)) && !!g.nations[p.nat] && !last.includes(g.nations[p.nat].name)
     && (p.turn === month + 1 || within(g, me, month, p.turn, p.by))).map((p) => p.nat))];
   if (!gone.length) return null;
   const names = gone.slice(0, 3).map((n) => theName(g.nations[n]));
@@ -118,7 +145,13 @@ function places(list: Region[]): string {
 function groundMoved(g: Game, me: string, month: number): string | null {
   const foe = (nat: string | null): boolean => !!nat && nat !== me && !!g.nations[nat] && (g.nations[me]?.atWar ?? []).includes(nat);
   const lost = g.regions.filter((r) => within(g, me, month, r.since, r.ctrl) && r.prev === me && foe(r.ctrl));
-  const gained = g.regions.filter((r) => r.since === month && r.ctrl === me && r.prev !== me && (foe(r.prev) || (!!r.prev && !!g.nations[r.prev] && !g.nations[r.prev].alive)));
+  // (The campaign playtest of 24 December 2026, second look: the Soviet Union's first entry said "our flag went up over
+  // Brest and Bialystok", both his from the first day. Ground handed out as the war is laid out also carries the first
+  // month, and the mark of its first mover's turn (Region.since 1, 'fellP' 0). So in the war's first month only ground
+  // taken in a later turn than that counts. The one country that moves first, whose own marches carry the same mark,
+  // is told nothing of ground gained without a battle in that month.)
+  const given = (r: Region): boolean => r.since === 1 && !g.flags[`fellP:${r.id}`];
+  const gained = g.regions.filter((r) => r.since === month && !given(r) && r.ctrl === me && r.prev !== me && (foe(r.prev) || (!!r.prev && !!g.nations[r.prev] && !g.nations[r.prev].alive)));
   if (!lost.length && !gained.length) return null;
   // Whose army holds most of what was lost.
   const tally = new Map<string, number>();
@@ -137,6 +170,11 @@ export function diaryEntry(g: Game): string | null {
   const month = g.turn - 1;
   const all = g.reports.filter((r) => within(g, me, month, r.turn, r.attNat)).map((r) => fought(g, r, me)).filter((x): x is Fought => !!x);
   const head = `${turnToDate(month).label}.`;
+  // (The campaign playtest of 24 December 2026, second look, find 6: "The news of the month is the fall of Estonia, Latvia
+  // and Lithuania", in the diary of the country that took them.) Ground he took by a word to his cabinet (annexasks.ts)
+  // is told first and as his own act, and whatever else the month brought comes after it.
+  const entered = annexTold(g, me, month);
+  if (entered && !all.length) return `${head} ${entered} ${groundMoved(g, me, month) ?? fellMeanwhile(g, me, month) ?? 'For our own corps, no battle.'}`;
   if (!all.length) return `${head} ${groundMoved(g, me, month) ?? fellMeanwhile(g, me, month) ?? quietWords(g)}`;
   const win = all.filter((x) => x.won).sort((a, b) => b.theirs - a.theirs || a.r.id - b.r.id)[0];
   const loss = all.filter((x) => !x.won).sort((a, b) => b.ours - a.ours || a.r.id - b.r.id)[0];
@@ -148,8 +186,9 @@ export function diaryEntry(g: Game): string | null {
     return left.length ? left : list;
   };
   const winText = win ? fill(pick(g, 'win', fit(win, DIARY.win)), words(win)) : pick(g, 'nowin', DIARY.noWin);
-  const lossText = loss ? fill(pick(g, 'loss', fit(loss, DIARY.loss)), words(loss)) : pick(g, 'noloss', DIARY.noLoss);
-  return `${head} ${winText} ${lossText}`;
+  // (After a month without a win there is nothing to set the loss against: a line that opens by turning is not used.)
+  const lossText = loss ? fill(pick(g, 'loss', fit(loss, win ? DIARY.loss : DIARY.loss.filter((t) => !TURNS.test(t)))).replace('{unit} was ', manyName(loss.unit) ? '{unit} were ' : '{unit} was '), words(loss)) : pick(g, 'noloss', DIARY.noLoss);
+  return `${head} ${entered ? `${entered} ` : ''}${winText} ${lossText}`;
 }
 
 /** The player's month opens: the month gone is set down, and told in the news. */

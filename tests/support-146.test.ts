@@ -452,7 +452,7 @@ describe('the battle', () => {
 
 describe('what the cards say', () => {
   const toll = (over: Partial<Toll> = {}): Toll => ({ tanks: 1, foot: 1, guns: 0.5, why: { machineGuns: 0, guns: 0, snipers: 0, shield: 0 }, ...over });
-  const strength = (over: Partial<AntiTank> = {}): AntiTank => ({ strength: 0, guns: 0, kit: true, destroyers: 0, handHeld: 0, artillery: 0, mines: 0, works: 0, fort: 0, tanks: 0, armour: 0, gunned: 0, cover: 1, alone: 0, ...over });
+  const strength = (over: Partial<AntiTank> = {}): AntiTank => ({ strength: 0, guns: 0, kit: true, destroyers: 0, handHeld: 0, artillery: 0, brigades: 0, mines: 0, works: 0, fort: 0, tanks: 0, armour: 0, gunned: 0, cover: 1, alone: 0, ...over });
   const face = (over: Partial<Faced> = {}): Faced => ({ antiTank: strength(), toll: toll(), shock: null, alone: 0, machineGuns: false, mgDug: false, worksCut: 0, mortars: false, gunsIn: false, snipers: null, ...over });
 
   it('gives a share in words', () => {

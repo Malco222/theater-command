@@ -15,6 +15,7 @@
 
 #include "Battle/Fates.h"
 #include "Battle/LandFeed.h"
+#include "Battle/LandCrewEye.h"
 #include "Battle/LandHands.h"
 #include "Battle/LandKit.h"
 #include "Battle/LandMen.h"
@@ -190,6 +191,55 @@ namespace
 	};
 }
 
+/** The Mac's eye by a crew at work (Battle/LandCrewEye): in every ten seconds of the battle each kind that fights is found,
+ * a crew beside her, the eye close before her, and to her other side where it cannot stand on the one. */
+static void EyeByCrew(const LandFeed::Recording& Rec)
+{
+	double End = 0.0;
+	for (const LandFeed::Track& Tr : Rec.Tracks)
+	{
+		if (!Tr.At.empty()) End = std::max(End, Tr.At.back().T);
+	}
+	for (const std::string Not : { "", "tank", "mg-", "mg-left", "lmg-att-def" })
+	{
+		if (LandCrewEye::Names(Not)) Fail("the eye by a crew takes \"%s\" for a weapon", Not.c_str());
+	}
+	for (const std::string What : { "mg", "mortar", "atgun", "gun", "lmg", "mg-att", "mg-def", "lmg-att", "lmg-def" })
+	{
+		if (!LandCrewEye::Names(What)) Fail("the eye by a crew does not know \"%s\"", What.c_str());
+		const bool bAlone = What.rfind("lmg", 0) == 0;
+		LandCrewEye::Stand From;
+		From.Far = LandCrewEye::FarFor(What);
+		int Asked = 0, Seen = 0, Manned = 0;
+		double First = -1.0;
+		for (double T = 30.0; T < End; T += 10.0)
+		{
+			++Asked;
+			LandEye::World Open;
+			LandCrewEye::Post On, Other;
+			LandPlay::Vec Eye, Look;
+			const std::vector<LandCrewEye::Post> Posts = LandCrewEye::AtWork(Rec, What, T);
+			if (!LandCrewEye::Beside(Open, Posts, From, On, Eye, Look)) continue;
+			++Seen;
+			if (First < 0.0) First = T;
+			const LandFeed::Block* Of = Rec.BlockOf(Rec.Tracks[static_cast<size_t>(On.Track)].Block);
+			if (What.find("-att") != std::string::npos && (!Of || Of->Side != 0)) Fail("a %s at %.0f s is not the attacker's", What.c_str(), T);
+			if (What.find("-def") != std::string::npos && (!Of || Of->Side != 1)) Fail("a %s at %.0f s is not the defender's", What.c_str(), T);
+			if (On.Crew > 0) ++Manned;
+			const double Off = std::hypot(Eye.X - On.X, Eye.Y - On.Y), Ahead = (Eye.X - On.X) * std::sin(On.Facing) + (Eye.Y - On.Y) * std::cos(On.Facing);
+			if (std::fabs(Off - From.Far) > 0.01 || Ahead < 0.5 * From.Far) Fail("the eye by a %s at %.0f s stands %.1f m off her, %.1f m before her", What.c_str(), T, Off, Ahead);
+			// (a hedge where it stood: on her other side)
+			LandEye::World Shut;
+			const LandPlay::Vec Was = Eye;
+			Shut.Free = [Was](const LandPlay::Vec& At) { return std::hypot(At.X - Was.X, At.Y - Was.Y) > 1.0; };
+			if (!LandCrewEye::Beside(Shut, { On }, From, Other, Eye, Look) || std::hypot(Eye.X - Was.X, Eye.Y - Was.Y) < 1.0) Fail("the eye by a %s at %.0f s stays in a hedge", What.c_str(), T);
+		}
+		std::printf("the eye by a crew at work, %s: found in %d of %d looks, the first at %.0f s, with men beside her in %d\n", What.c_str(), Seen, Asked, First, Manned);
+		if (!bAlone && Seen > 0 && Manned * 2 < Seen) Fail("a %s is looked at without her crew in %d of %d", What.c_str(), Seen - Manned, Seen);
+		if (Seen == 0 && What != "atgun" && What.find('-') == std::string::npos) Fail("no %s at work in the whole battle", What.c_str());
+	}
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 3)
@@ -262,6 +312,8 @@ int main(int Argc, char** Argv)
 
 	LandFeed::Recording Rec;
 	if (!LandFeed::ReadRecording(Whole, Rec, Error)) { std::printf("FAIL: the recording: %s\n", Error.c_str()); return 1; }
+
+	EyeByCrew(Rec);
 
 	LandKit::Battle Kit;
 	Kit.Life = 2.0;
@@ -472,8 +524,10 @@ int main(int Argc, char** Argv)
 					if (G.Had[I] && !bFirst && H.W > 0.5f && H.On != Work::Helmet)
 					{
 						const double Speed = Apart(Fist, G.Fists[Side][I]) / Dt;
-						// (as he comes up and kneels his clips swing his arms about as fast; at his work no hand goes over 6)
-						if (Speed > (H.W > 0.999f && G.Still[I] >= 15 ? 6.0 : 12.0))
+						// (as he comes up and kneels his clips swing his arms about as fast; at his work no hand goes over 6.5, a
+						// loader's as he goes over with a breech that swings. One who holds her on his shoulder and gets up from his
+						// belly to run swings her up with him: 17 m/s for two frames)
+						if (Speed > (H.On == Work::Body ? 20.0 : H.W > 0.999f && G.Still[I] >= 15 ? 6.5 : 13.5))
 						{
 							++Of.Fast;
 							if (Speed > Of.WorstFast && std::getenv("LAND_HANDS_SAY")) std::printf("  fast %.1f m/s: %s %d/%d man %zu side %d t %.2f\n", Speed, G.Name.c_str(), G.Block, G.K, I, Side, T);

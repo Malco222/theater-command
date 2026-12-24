@@ -81,8 +81,9 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
   const N = g.nations[nat];
   const w = cs.map(weigh), lent = lentWeights(g, cs, weigh, arm);
   const tot = w.reduce((a, b) => a + b, 0) + lent.reduce((a, b) => a + b, 0) || 1;
+  // (An anti-tank brigade, Kind 'at', is an anti-tank battery on the field: rules.ts Team 'atg'.)
   const forces: ForceTicket[] = cs.map((c, i) => ({
-    corps: c.id, name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), str: c.str, org: c.org, xp: c.xp,
+    corps: c.id, name: c.name, nat: c.nat, kind: c.kind === 'at' ? 'atg' : c.kind, divs: c.divs, men: men(c), str: c.str, org: c.org, xp: c.xp,
     ...(c.mor !== undefined ? { mor: c.mor } : {}), ...(c.dug ? { dug: true } : {}), ...(c.dn !== undefined ? { first: c.dn } : {}),
     // Each block is one of these divisions, named as the army tray names it (the UI and design directors, b358).
     divisions: divisionsOf(g, c).map((d) => ({ name: d.name, short: d.short, str: d.str, xp: d.xp, men: d.men })),
@@ -284,6 +285,11 @@ export function pursuitLine(t: FieldTicket<LandPlace>, result: FieldResult, rep:
   const more = lost - onField;
   if (more <= Math.max(10, onField * 0.01)) return null;
   const army = t[s].human ? 'your army' : `the ${t[s].adj} army`;
+  // Pursued on the field (release 2, pursue): the field's own line on this card already says how long the pursuit ran and
+  // the men it cost, so this line says only what the campaign books beyond the field, and the pursuit is told once (the
+  // UI director, 26 November 2026, 13:32Z, H). The bill itself is reckoned as ever, the rules' own or the field's where
+  // that is larger, so a day pursued never costs the broken army less than one ended at the break.
+  if (result.pursued) return `Beyond the field, ${army} lost ${more.toLocaleString('en-GB')} more men on the way back and as prisoners.`;
   if (!result.broke) return `As ${army} withdrew under fire, it lost ${more.toLocaleString('en-GB')} more men in the rearguard and as stragglers.`;
   return `After ${army} broke, it lost ${more.toLocaleString('en-GB')} more men in the pursuit and as prisoners.`;
 }

@@ -13,7 +13,7 @@ import { turnToDate } from '../core/ticket';
 import { isFoot } from './ground';
 import { hasTech, techById } from './tech';
 import type { Corps, Game, Region } from './types';
-import { isTeam } from './teams';
+import { TEAMS, isTeam, teamsIn } from './teams';
 
 export const SUPPORT = data as unknown as {
   antiTank: {
@@ -102,6 +102,8 @@ export interface AntiTank {
   destroyers: number;
   handHeld: number;
   artillery: number;
+  /** The defence's anti-tank brigades (release 2, teams.ts): 0 where none was ever raised. */
+  brigades: number;
   mines: number;
   /** The fortress works that face the attack, and their level (1 the ditch, 2 and more the dragon's teeth). */
   works: number;
@@ -171,17 +173,18 @@ export function antiTank(g: Game, attackers: Corps[], defenders: Corps[], target
   }
   armour = tw > 0 ? S.armourStep * (armour / tw) : 0;
   const artillery = Math.min(S.guns.most, S.guns.perDiv * f.guns);
+  const brigades = Math.min(TEAMS.card.at.most, TEAMS.card.at.perDiv * teamsIn(defenders, 'at'));
   const mines = S.mines * f.mines * (1 - Math.min(1, f.sappers));
   const fort = Math.max(0, f.fort);
   const works = S.works[Math.min(S.works.length - 1, fort)] ?? 0;
   const own = all > 0 ? S.tanks * (tanks / all) : 0;
   // Tanks alone: what the guns do to tanks that come on with no infantry to deal with them.
   // (A defence with no guns at all has none for the purpose, however old the attacker's tanks.)
-  const pieces = guns + destroyers + handHeld + artillery;
+  const pieces = guns + destroyers + handHeld + artillery + brigades;
   const gunned = pieces > 0 ? clamp01(pieces - armour) : 0;
   const cover = f.tanks > 0 ? clamp01((f.foot * S.alone.cover) / f.tanks) : 1;
   const alone = f.tanks > 0 ? S.alone.cut * gunned * (1 - cover) : 0;
-  return { strength: clamp01(guns + destroyers + handHeld + artillery + mines + works + own - armour), guns, kit, destroyers, handHeld, artillery, mines, works, fort, tanks: own, armour, gunned, cover, alone };
+  return { strength: clamp01(guns + destroyers + handHeld + artillery + brigades + mines + works + own - armour), guns, kit, destroyers, handHeld, artillery, brigades, mines, works, fort, tanks: own, armour, gunned, cover, alone };
 }
 
 /** The share of an attack's weight that goes in on foot. */
@@ -293,7 +296,7 @@ const shareOf = (x: number): string => (x >= 0.9 ? 'all' : x >= 0.71 ? 'three qu
 /** What stands against the tanks, biggest first: the names of at most three parts of the anti-tank strength. */
 export function antiTankParts(at: AntiTank): string[] {
   const parts: [number, string][] = [
-    [at.guns, 'anti-tank guns'], [at.destroyers, 'tank destroyers'], [at.handHeld, 'hand-held weapons'], [at.artillery, 'guns in the line'],
+    [at.brigades, 'an anti-tank brigade'], [at.guns, 'anti-tank guns'], [at.destroyers, 'tank destroyers'], [at.handHeld, 'hand-held weapons'], [at.artillery, 'guns in the line'],
     [at.mines, 'mines'], [at.works, at.fort >= 2 ? 'dragon\'s teeth' : 'a ditch'], [at.tanks, 'tanks of their own'],
   ];
   return parts.filter((p) => p[0] >= 0.03).sort((a, b) => b[0] - a[0]).slice(0, 3).map((p) => p[1]);

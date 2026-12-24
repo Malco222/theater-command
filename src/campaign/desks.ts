@@ -35,6 +35,8 @@ import { MEN_PER_DIV, STACK, type AirReport, type Build, type Game, type Nation,
 import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { fitWave, islandOf, roomLeft } from './islands';
+import { sellGoods } from './staffsells';
+import { boughtWords, governorsNow, mayWords, newGovernors, runsTrue, savingWords, smallerCorps, spendOnTowns, spendsNow, spentLine, staffMay } from './staffspends';
 import { bookTurn } from './noscript';
 
 const listAnd = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -53,7 +55,8 @@ const plural = (k: number, one: string, many = `${one}s`): string => `${k === 1 
 export function allowance(g: Game, nat: string): number {
   if (g.flags['dk:alwt'] !== g.turn) {
     g.flags['dk:alwt'] = g.turn;
-    g.flags['dk:alw'] = Math.max(0, g.nations[nat].pp) * capOf(g);
+    // (Release 2, staffspends.ts, behind its switch: a share of what comes in, and no pile left lying.)
+    g.flags['dk:alw'] = spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g);
     // The share it was drawn at: a share changed later in the month takes hold with the next allowance.
     g.flags['dk:alwc'] = capPct(g);
   }
@@ -64,12 +67,16 @@ export function allowance(g: Game, nat: string): number {
  * Lets a staff routine spend, but only out of the month's allowance: while it runs the treasury it sees is the
  * allowance, and what it did not touch is put back afterwards. Returns what it spent.
  */
-function fromPurse(g: Game, nat: string, run: () => void): number {
+function fromPurse(g: Game, nat: string, run: (cushion: number, held: number) => void): number {
   const n = g.nations[nat];
-  const purse = Math.min(allowance(g, nat), Math.max(0, n.pp));
+  const share = Math.min(allowance(g, nat), Math.max(0, n.pp));
+  // (Release 2, staffspends.ts, behind its switch: every routine here keeps a reserve in the money it sees, which out of
+  // a share is a reserve kept twice. What the treasury holds beside the share stands for it; 0 with the switch off.)
+  const cushion = spendsNow(g, nat) ? Math.min(PRODUCTION.aiReserve, Math.max(0, n.pp - share)) : 0;
+  const purse = share + cushion;
   const held = n.pp - purse;
   n.pp = purse;
-  try { run(); } finally {
+  try { run(cushion, held); } finally {
     const spent = purse - n.pp;
     n.pp += held;
     g.flags['dk:alw'] = Math.max(0, (g.flags['dk:alw'] ?? 0) - spent);
@@ -82,7 +89,7 @@ function fromPurse(g: Game, nat: string, run: () => void): number {
 function research(g: Game, nat: string): string | null {
   const begun = staffTeams(g, nat);
   if (!begun.length) return null;
-  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, bookTurn(g, g.turn))))})`; });
+  const names = begun.map((id) => { const t = techById(id)!; return `${t.name} (${months(Math.ceil(monthsFor(t, bookTurn(g, g.turn), g)))})`; });
   return `put ${begun.length === 1 ? 'a research team' : `${begun.length} research teams`} to work on ${listAnd(names)}.`;
 }
 
@@ -248,6 +255,8 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
     }
     if (signed.length) did.push(`signed ${signed.length === 1 ? 'a trade agreement' : 'trade agreements'} with ${listAnd(signed)}`);
   }
+  // (Release 2, staffsells.ts: bids for his goods that he has left standing for a month.)
+  if (towns) did.push(...sellGoods(g, nat));
   // Then the month's orders: troopships for the crossing the player has named, and then as a computer nation's
   // staff places them: new corps, guns round bombed industry, building in the towns. (Each routine also asks its own
   // half's switch, depth.ts byHand, as it does for a computer nation's month.)
@@ -255,21 +264,37 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
   // (A half handed over later in a month adds what it spends to what the other half spent.)
   const before = deskRan(g, 'build') || deskRan(g, 'towns') ? g.flags['dk:spent'] ?? 0 : 0;
   let repaired: string[] = [];
-  const spent = fromPurse(g, nat, () => {
+  // (Release 2, staffspends.ts, behind its switch: a staff that spends what it is given, and says so.)
+  const spends = spendsNow(g, nat), named = spends ? governorsNow(g, nat) : [];
+  const spent = fromPurse(g, nat, (cushion, held) => {
     if (forces) shipping(g, nat);
     // Damaged towns first: a repair pays for itself in a few months (repairs.ts).
     if (towns) {
       repaired = aiRepair(g, nat);
       repaired.push(...aiFieldRepair(g, nat, (x) => allied(g, nat, x)).map((x) => `the airfield at ${x}`));
     }
-    if (forces) { aiProduction(g, nat); aiTeams(g, nat); }
+    // (A staff that spends by staffspends.ts looks to its gun crews last: a brigade a month out of its share kept it from
+    // ever saving a corps' price together. Quick building, which gives every staff its crews, showed it in Germany.)
+    if (forces) { aiProduction(g, nat); if (!spends) aiTeams(g, nat); }
     aiArsenal(g, nat, towns, forces);
     // Guns before town halls while the staff holds recruitment too; while the player raises the forces himself the
     // towns staff cannot know his plan and does not wait (the share is his guard).
     if (towns) civicAI(g, nat, income(g, nat), keepsStores(g, nat), staffRuns(g, nat, 'build') && (gunsWanted(g, nat) || armyWorn(g, nat)));
     if (forces) machines(g, nat);
+    if (spends) {
+      // What production left: a smaller corps where the full one is out of reach, and then the towns, but for the price
+      // of an agent the secret service is about to ask for, and for a corps it is saving for (staffspends.ts smallerCorps).
+      const saving = forces ? smallerCorps(g, nat, n.pp - cushion, n.pp + held, n.queue.some((b) => b.what === 'corps' && !had.has(b.id))) : !!g.flags['spend:near'];
+      if (forces && !saving) aiTeams(g, nat);
+      if (towns && !saving) spendOnTowns(g, nat, n.pp - cushion - (agentWanted(g, nat, n.pp + held) ? INTEL.agents.cost : 0), n.pp + held, keepsStores(g, nat));
+    }
   });
   const fresh = n.queue.filter((b) => !had.has(b.id));
+  if (spends && spent > 1e-6) {
+    g.flags['dk:spent'] = before ? before + spent : spent;
+    const bought = [...(repaired.length ? [`repairs at ${some(repaired.map((x) => x.replace(/^the airfield at (.+)$/, "$1's airfield")))}`] : []), ...boughtWords(g, fresh, (b) => orderWords(g, b)), ...newGovernors(g, nat, named)];
+    return spentLine(g, nat, spent, bought, did);
+  }
   if (fresh.length) did.unshift(`ordered ${some(fresh.map((b) => orderWords(g, b)), 4)}`);
   if (repaired.length) did.unshift(`repaired ${some(repaired, 4)}`);
   g.flags['dk:spent'] = before ? before + spent : spent;
@@ -341,6 +366,13 @@ function frontOf(g: Game, nat: string): Map<number, number> {
     for (const j of g.regions[c.reg].nb) if (atWar(g, nat, g.regions[j].ctrl)) front.set(j, (front.get(j) ?? 0) + c.divs);
   }
   return front;
+}
+
+/** (Release 2, staffspends.ts) True where the secret service, on the staff's desk too, will ask for a recruit this month and the treasury, `pp`, pays for one: spies() below asks the same. */
+function agentWanted(g: Game, nat: string, pp: number): boolean {
+  if (!intelRules(g) || !staffRuns(g, nat, 'spies') || deskRan(g, 'spies')) return false;
+  const n = g.nations[nat], most = mostAgents(nat, g), war = n.atWar.some((e) => g.nations[e]?.alive);
+  return agentsOf(g, nat).length < (war ? most : Math.min(most, Math.max(1, DEPTH.spies.guards))) && pp - INTEL.agents.cost >= PRODUCTION.aiReserve;
 }
 
 function spies(g: Game, nat: string): string | null {
@@ -459,7 +491,7 @@ function hunt(g: Game, nat: string, a: ReturnType<typeof agentsOf>[number]): str
 export function deskRuns(g: Game, id: DeskId): string {
   const d = DEPTH.desks.find((x) => x.id === id);
   if (!d) return '';
-  return id === 'spies' && watchersOn(g) && enemySends(g) && d.runsMore ? `${d.runs} ${d.runsMore}` : d.runs;
+  return id === 'spies' && watchersOn(g) && enemySends(g) && d.runsMore ? `${d.runs} ${d.runsMore}` : runsTrue(g, g.human, d.runs);
 }
 
 // ---- The air war --------------------------------------------------------------------------------------
@@ -643,6 +675,8 @@ export interface CommandView {
   left: number; spent: number;
   /** True when the share was changed after this month's allowance was drawn: the new share takes hold next month. */
   capNext: boolean;
+  /** (Release 2, staffspends.ts) With the staff spending by the month's income: what it may spend, in a sentence. Null where the share is a share of the treasury. */
+  may: string | null;
   cabinet: boolean; canFall: boolean; fog: boolean;
 }
 
@@ -665,8 +699,10 @@ function stateOf(g: Game, nat: string, desk: DeskId): string {
       // With no men to raise, the money goes into aircraft, as far as the air force can use them; what is left is a reserve.
       const air = !noMen || !DEPTH.build?.machines || !n.atWar.length ? '' : wingsWanted(g, nat).length || n.queue.some((b) => b.what === 'air')
         ? ' Your staff is putting the money into aircraft instead, which need pilots and not divisions.'
+        // (Release 2, staffspends.ts, behind its switch: what recruitment leaves is the towns', where they are the staff's too.)
+        : spendsNow(g, nat) && staffRuns(g, nat, 'towns') ? ' What recruitment leaves goes into your towns.'
         : ' The air force has all the aircraft its pilots can fly, so what is left in the treasury is your reserve.';
-      return `${corps ? `${corps} corps forming` : 'No corps forming'}${other ? `, ${other} other order${other === 1 ? '' : 's'} in hand` : ''}.${noMen ? ` There are no men to spare for new corps: the armies in the field are waiting for theirs.${air || ' Aircraft, ships and factories need few, and can be ordered by hand.'}` : ''}`;
+      return `${corps ? `${corps} corps forming` : 'No corps forming'}${other ? `, ${other} other order${other === 1 ? '' : 's'} in hand` : ''}.${noMen ? ` There are no men to spare for new corps: the armies in the field are waiting for theirs.${air || ' Aircraft, ships and factories need few, and can be ordered by hand.'}` : spendsNow(g, nat) ? savingWords(g) : ''}`;
     }
     case 'towns': {
       const up = n.queue.filter((b) => b.what === 'civic' || (b.what === 'work' && b.item === 'aa')).length;
@@ -730,9 +766,10 @@ export function commandView(g: Game): CommandView | null {
       return { id: d.id, name: d.name, tab: d.tab ?? null, staff, text: staff ? deskRuns(g, d.id) : d.hand, state: stateOf(g, nat, d.id), news };
     }),
     cap: capPct(g), caps: DEPTH.cap.steps,
-    left: g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : Math.max(0, g.nations[nat].pp) * capOf(g),
+    left: g.flags['dk:alwt'] === g.turn ? g.flags['dk:alw'] ?? 0 : spendsNow(g, nat) ? staffMay(g, nat) : Math.max(0, g.nations[nat].pp) * capOf(g),
     spent: deskRan(g, 'build') || deskRan(g, 'towns') ? g.flags['dk:spent'] ?? 0 : 0,
     capNext: g.flags['dk:alwt'] === g.turn && g.flags['dk:alwc'] !== undefined && g.flags['dk:alwc'] !== capPct(g),
+    may: mayWords(g, nat),
     cabinet: !cabinetOff(g), canFall: !officeSecure(g), fog: g.flags.nofog !== 1,
   };
 }

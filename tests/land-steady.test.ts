@@ -17,7 +17,7 @@ const ROWS: LiveOpts = {
   tankmind: true, pierce: true, runs: true, longshot: true, sight: true, exits: true, fallen: true, ownpace: true, mech: true, spg: true, td: true, cars: true, aa: true, light: true, blast: true, trucks: true, wet: true,
   wrecks: true, ownkit: true, soundranging: true, snowquiet: true, crossing: true,
 };
-interface M { n: number; role: string; pose: string; x: number; y: number; v: number; face: number; until: number; spot: [number, number]; tall?: number; tallAt?: number; aim?: unknown; pr?: unknown; esc?: number; fell?: number; job?: unknown; hp?: string; burst?: number; bar?: number; cover?: string; k: number; slotAt: [number, number]; tm?: { ph: string } }
+interface M { shot?: number; aim?: [number, number]; n: number; role: string; pose: string; x: number; y: number; v: number; face: number; until: number; spot: [number, number]; tall?: number; tallAt?: number; pr?: unknown; esc?: number; fell?: number; job?: unknown; hp?: string; burst?: number; bar?: number; cover?: string; k: number; slotAt: [number, number]; tm?: { ph: string } }
 interface Sq { u: { id: number; kind: string; side: string; x: number; y: number; face: number; w: number; d: number; engaged?: number }; men: M[]; veh: M[]; phase: string; since: number; heading: number; speed: number; nextThink: number }
 interface D { squads: Map<number, Sq>; holds(sq: Sq, m: M, aim: [number, number]): boolean; thisSide(sq: Sq, v: M, p: [number, number]): [number, number]; mindPlace(u: Sq['u'], m: M, form: 'line' | 'wedge'): [number, number]; stands(sq: Sq, m: M): boolean; pairs(sq: Sq): void; leadOf(sq: Sq, m: M): M | undefined; step(): void; go(sq: Sq, m: M, p: [number, number], pose: string, pace: number, until: number): void; arrive(sq: Sq, m: M): void }
 const drillOf = (L: LiveBattle): D => L.drill as unknown as D;
@@ -140,6 +140,28 @@ describe('the drawn men are steady', () => {
     lay(35);
     expect(d.thisSide(sq, v, p)).toBe(p);
   });
+
+  it('a field gun stands where no house is in front of her, and is pushed clear of one as her target changes', () => {
+    const L = livePiece('normandy-1944', 11, ROWS), d = drillOf(L), sq = [...d.squads.values()].find((q) => q.u.kind === 'art')!, u = sq.u;
+    const guns = (): M[] => [...d.squads.values()].find((q) => q.u === u)!.men.filter((m) => m.role === 'gun'), dir = [Math.sin(u.face), Math.cos(u.face)], side = [dir[1], -dir[0]];
+    // (a house 40 m before each of them, and one to the left of that)
+    const homes = guns().flatMap((g) => [[g.x + 40 * dir[0], g.y + 40 * dir[1]], [g.x + 40 * dir[0] - 14 * side[0], g.y + 40 * dir[1] - 14 * side[1]]]).map(([x, y]) => ({ x, y, yaw: 0, long: 9, deep: 7 }));
+    const shut = (g: M, x: number, y: number): boolean => homes.some((h) => {
+      const l = Math.hypot(x - g.x, y - g.y), ux = (x - g.x) / l, uy = (y - g.y) / l, ox = h.x - g.x, oy = h.y - g.y, on = ox * ux + oy * uy;
+      return on > 0 && on < Math.min(l, 80) && Math.abs(ox * uy - oy * ux) < 3;
+    });
+    expect(guns().every((g) => shut(g, g.x + 300 * dir[0], g.y + 300 * dir[1]))).toBe(true);
+    expect(L.solids(homes as never)).toBe(homes.length);
+    expect(guns().filter((g) => shut(g, g.x + 300 * dir[0], g.y + 300 * dir[1]))).toHaveLength(0);
+    const shots = new Map<number, number | undefined>();
+    let n = 0, through = 0;
+    for (let i = 0; i < 1800 && !L.sim.over; i++) {
+      L.tick(0.1, 1);
+      for (const g of guns()) { if (g.shot !== undefined && g.shot !== shots.get(g.k) && g.aim) { n++; if (shut(g, g.aim[0], g.aim[1])) through++; } shots.set(g.k, g.shot); }
+    }
+    expect(n).toBeGreaterThan(40);
+    expect(through).toBeLessThan(n / 20);
+  }, 60000);
 
   it('nobody fires through the back of a friend, or before he has turned to his target: he waits, or steps across to a clear line', () => {
     const L = livePiece('prokhorovka-1943', 14, ROWS), d = drillOf(L);

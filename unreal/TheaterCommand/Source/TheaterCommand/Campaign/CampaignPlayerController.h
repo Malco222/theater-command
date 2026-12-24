@@ -604,6 +604,14 @@ struct FTownPlate
 	int32 StandingHollow = 0;
 	bool bStandingBare = false;
 	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+	// The factory sign to the right of the name, or beside the bare tag (FactorySign.h): how many factories the town has
+	// (0: no sign), how many of them the player knows to be out of use, and whose they are to him: 0 another country's,
+	// 1 his own, 2 one's he is at war with.
+	int32 Factories = 0;
+	int32 FactoriesOut = 0;
+	int32 FactoriesOf = 0;
+	// ---- (end release 2)
 };
 
 // ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
@@ -1153,6 +1161,27 @@ public:
 	void ShowMoreHomeTowns();
 	/** How many times the board has been opened: its lists start from their heads each time. */
 	int32 GetHomeOpenings() const { return HomeOpenings; }
+	/**
+	 * (Release 2, Quick building; Brian, 24 December 2026: "I want the player to be able to build what they want based on
+	 * how they want to attack or defend".) The BUILD screen that stands on the board while that switch is on: which of its
+	 * three sides is shown (0 the units, 1 the cities' buildings, 2 what is on order), the way of fighting picked, the
+	 * unit whose needs stand beside the cards, and the city that is to build it (none: the rules choose the best one).
+	 */
+	struct FRaiseDesk
+	{
+		int32 Tab = 0, City = INDEX_NONE;
+		FString Plan, Unit;
+	};
+	const FRaiseDesk& GetRaiseDesk() const { return RaiseDesk; }
+	bool IsRaiseScreen() const { return bPageOpen && Page.Home.bValid && Page.Home.Raising.bValid; }
+	void SetRaiseTab(int32 Tab);
+	/** A way of fighting picked, or put away by a second press. */
+	void PickRaisePlan(const FString& Plan);
+	void PickRaiseUnit(const FString& Key);
+	/** The city that builds what is ordered next, or none by a second press on it. */
+	void PickRaiseCity(int32 Region);
+	/** This many of a unit ordered with one press, in the city picked or wherever the rules find room. */
+	void OrderRaise(const FString& Key, int32 Count);
 	/** A town's own plan from the board: its card on the map where the town card is shown, and otherwise its room. */
 	void OpenTownFromHome(int32 Region);
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) The month's seals on the map's edge, and a press of
@@ -1256,6 +1285,9 @@ public:
 	/** For the photographer: with a fleet in hand, the pointer resting on the sea whose name begins so. */
 	void StageSea(const FString& NameBegins);
 	int32 StagedSea = INDEX_NONE;
+	/** (Release 2, tc.Map.FactorySign.) Where the letters of the countries' and provinces' names were last drawn, in the frame's own units: told by the lettering as it is painted, for the towns' plates over it, which are painted next. */
+	void NoteLetterRooms(TArray<FBox2D>&& Rooms) { LetterRooms = MoveTemp(Rooms); }
+	const TArray<FBox2D>& GetLetterRooms() const { return LetterRooms; }
 	/** (Ruling 86.) Where the gates' marks were last drawn, in the window's own pixels: told by the screen as it paints them. */
 	void NoteGateMarks(const TArray<TPair<int32, FBox2D>>& Marks, float PixelsToAUnit = 1.0f) { GateMarks = Marks; GateMarkScale = FMath::Max(PixelsToAUnit, 0.01f); }
 	/**
@@ -1420,6 +1452,16 @@ public:
 	static bool IsTownStandingStyle();
 	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
 	FString TownStandingLine(int32 RegionId) const;
+	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they
+	// are strategic assets to attack or try to capture")
+	/**
+	 * The factory sign, under tc.Map.FactorySign (-TheaterFactorySign for a run; the release 2 ship list's row "factorysign"
+	 * sets it): a small stamped plate to the right of a town's name with a works on it and how many factories stand there
+	 * (FactorySign.h), brass for the player's own, dark red for those of a country at war with him, steel for the rest. It
+	 * takes the place of the notches on the standing tag's foot; a town of two or more shows it from far off too.
+	 */
+	static bool IsFactorySignStyle();
 	// ---- (end release 2)
 	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
 	static int32 GetScreenSize();
@@ -2439,6 +2481,7 @@ private:
 	// towns built in since it was opened.
 	int32 HomeFilter = 0, HomeUnfolded = INDEX_NONE, HomeRows = 40, HomeOpenings = 0;
 	TSet<int32> HomeKept;
+	FRaiseDesk RaiseDesk; // (release 2, Quick building) the BUILD screen's own state: the plan and the unit are kept from one opening to the next
 	// (Release 2, tc.UI.Ease: Esc steps back one screen at a time.) The pages this one was reached from by their own
 	// doors, the nearest last; and the town whose card was opened from THE HOME FRONT, whose Esc goes back to the board.
 	TArray<FString> PageTrail;
@@ -2868,6 +2911,7 @@ private:
 	bool bStagedField = false; // (for the photographer: the staged pointer rests on that province's airfield)
 	// (Ruling 86.) The gates' marks as last drawn; the gate under the pointer, and what its box says.
 	TArray<TPair<int32, FBox2D>> GateMarks;
+	TArray<FBox2D> LetterRooms; // (release 2, tc.Map.FactorySign)
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
 	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
@@ -2882,6 +2926,11 @@ private:
 	void ForgetTownStanding();
 	/** The tag's fields of a town's plate, from its row; nothing where none is known. */
 	void PutTownStanding(FTownPlate& Plate) const;
+	/** (tc.Map.FactorySign) The factory sign's fields of a town's plate, from the same rows; nothing for a town with no factory. */
+	void PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const;
+	TSet<FString> FactoryFoes; // (tc.Map.FactorySign: the countries at war with the player at this picture of the war, told once and read for every plate)
+	/** Whether the rules' list of towns is wanted this run: by the standing tags, the factory signs or the great works. */
+	static bool WantsTownRows();
 	TArray<FTownStandingRow> TownStandingRows;
 	int32 TownStandingTurn = -1; // the month the rules' list was last asked for, and for whom
 	FString TownStandingHuman;
@@ -2971,7 +3020,12 @@ private:
 	 * the map; for the secret service with none picked, the province of the army in hand (taking up an army does not pick
 	 * its province, and every front province has an army on it, so a dummy army could never be set out there).
 	 */
-	int32 PageRegion(const FString& Id) const { return SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion; }
+	int32 PageRegion(const FString& Id) const
+	{
+		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
+		// the map. Its board asks for no province with that switch off.)
+		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+	}
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;

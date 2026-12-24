@@ -52,6 +52,7 @@
 import { atWar } from './game';
 import { sightOf } from './intel';
 import { marchOf } from './marches';
+import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
 import { canOrder, humanUp, onEve, reach } from './turn';
 import type { Corps, Game } from './types';
@@ -64,6 +65,8 @@ export const standsThisMonth = (g: Game, c: Corps): boolean => g.flags[key(c.id)
 
 const heldKey = (id: number): string => `held:${id}`;
 const wokeKey = (id: number): string => `woke:${id}`;
+/** The mark beside an order to hold that was given because nothing was worth doing there (openground.ts, the playtest of 24 December 2026, find 10): it goes with the order. */
+export const lullKey = (id: number): string => `lull:${id}`;
 
 /** True for a corps told to hold its line, while it is still where it was told and has no other standing order. */
 export const holdsLine = (g: Game, c: Corps): boolean => {
@@ -92,13 +95,16 @@ export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !s
  * True where the army there stands beside the enemy: the province, or one next door, is held by a country the player
  * is at war with (his army round an enemy town stands in the enemy's own province), or an enemy army he can see
  * stands in one of them. The second is a siege seen from the other side: while a town of his own holds out, the
- * ground round it keeps its own side's colour with the enemy's army on it.
+ * ground round it keeps its own side's colour with the enemy's army on it. And the same the other way about (the campaign
+ * playtest of 24 December 2026, on round five): next door to an enemy town that his own side stands round is no front.
+ * Germany, November 1941: 33 of 73 corps stood beside Lwow, Minsk and Kiev with the war gone on past them, counted
+ * neither at the front nor in the rear, while one corps at Mogilev faced sixteen.
  */
 export function atFront(g: Game, reg: number): boolean {
   const me = g.human;
   if (!me) return false;
   const near = [reg, ...g.regions[reg].nb];
-  if (near.some((j) => { const o = g.regions[j].ctrl; return !!o && atWar(g, me, o); })) return true;
+  if (near.some((j) => { const r = g.regions[j]; return !!r.ctrl && atWar(g, me, r.ctrl) && (j === reg || atWar(g, me, fieldCtrl(g, r))); })) return true;
   let sight: Uint8Array | null = null;
   return near.some((j) => g.regions[j].units.some((c) => !c.dead && atWar(g, me, c.nat)) && !!(sight ??= sightOf(g, me))[j]);
 }
@@ -120,8 +126,13 @@ export interface RoundArmy {
 
 const rank = (a: RoundArmy): number => (a.bright ? 0 : 4) + (a.untouched ? 0 : 2) + (a.front ? 0 : 1);
 
-/** The player's armies that still want an order: the untouched first, the front before the rear. Empty when it is not his month. */
-export function armyRound(g: Game): RoundArmy[] {
+/**
+ * The player's armies that still want an order: the untouched first, the front before the rear. Empty when it is not his month.
+ * `worth` (the 3D game; the campaign playtest of 24 December 2026, find 10: 22 armies waited in Russia, most with no fair
+ * attack and no open ground beside them): the provinces whose army has something worth doing (openground.ts frontNow). An
+ * army at the front that is not among them is not bright: Tab goes to it after those that are, and it holds no light.
+ */
+export function armyRound(g: Game, worth?: ReadonlySet<number>): RoundArmy[] {
   if (!g.human || !humanUp(g) || onEve(g)) return [];
   const out: RoundArmy[] = [];
   // (The month a campaign opens every corps is new: none of them is "raised this month".)
@@ -130,7 +141,7 @@ export function armyRound(g: Game): RoundArmy[] {
     const cs = r.units.filter((c) => wantsOrder(g, c));
     if (!cs.length) continue;
     const untouched = cs.some(fresh), front = atFront(g, r.id), raised = !opening && cs.some((c) => c.born === g.turn && fresh(c));
-    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: (front && untouched) || raised });
+    out.push({ reg: r.id, corps: cs.map((c) => c.id), untouched, front, raised, bright: (front && untouched && (!worth || worth.has(r.id))) || raised });
   }
   return out.sort((a, b) => rank(a) - rank(b) || a.reg - b.reg);
 }
@@ -144,10 +155,11 @@ export interface RoundCount {
   /** Of the bright, those that stand beside the enemy (the others are newly raised, in the rear). */
   front: number;
 }
-export function roundCount(g: Game): RoundCount {
-  const all = armyRound(g);
+export function roundCount(g: Game, worth?: ReadonlySet<number>): RoundCount {
+  const all = armyRound(g, worth);
   const bright = all.filter((a) => a.bright);
-  return { bright: bright.length, quiet: all.filter((a) => !a.bright && a.untouched).length, front: bright.filter((a) => a.front).length };
+  // (With `worth`, the armies at the front that have nothing to do are in neither number: the quiet one is the rear's by its words.)
+  return { bright: bright.length, quiet: all.filter((a) => !a.bright && a.untouched && !a.front).length, front: bright.filter((a) => a.front).length };
 }
 
 /**
@@ -184,8 +196,8 @@ export interface NextArmy {
  * to where the eye is (`from`, on the map's own scale; `span` is the map's width where it wraps east to west).
  * When all have been visited the round starts again.
  */
-export function nextArmy(g: Game, seen: readonly number[], from: { x: number; y: number } | null, span = 0): NextArmy {
-  const all = armyRound(g);
+export function nextArmy(g: Game, seen: readonly number[], from: { x: number; y: number } | null, span = 0, worth?: ReadonlySet<number>): NextArmy {
+  const all = armyRound(g, worth);
   if (!all.length) return { army: null, seen: [], again: false };
   let left = all.filter((a) => !seen.includes(a.reg));
   const again = !left.length;
@@ -245,6 +257,7 @@ export function holdArmy(g: Game, reg: number, on: boolean): number {
     if (!couldHold(g, c) || holdsLine(g, c) === on) continue;
     if (on) g.flags[heldKey(c.id)] = (c.reg + 1) * 2 + front; else delete g.flags[heldKey(c.id)];
     delete g.flags[wokeKey(c.id)];
+    delete g.flags[lullKey(c.id)];
     n++;
   }
   return n;

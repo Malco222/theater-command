@@ -61,6 +61,9 @@ struct FLandBattleState
 	LandSight::Room Sight;
 	/** The soldier files' head and chest bones (-1: none), by file, for placing the men in Sight and following a fall. */
 	std::vector<std::pair<const LandMen::Soldier*, std::pair<int, int>>> SightBones;
+	/** Every man as the camera's questions see him, and whether he is there to be asked of, worked out over the cores
+	 * before they go on the list (LandParts::PlaceMovers, tc.Speed.NewsCores). */
+	std::vector<std::pair<bool, LandSight::Man>> SightMen;
 	/** The shell holes made so far (LandCrater), kept the whole battle. */
 	LandCrater::Field Holes;
 	/** The tanks' and lorries' track marks so far, and the corn their tracks laid flat (LandCrater), kept the whole battle. */
@@ -301,6 +304,12 @@ struct FLandBattleState
 	LandGeneralEye::Input GeneralIn;
 	double GeneralTurnHeld = 0.0, GeneralTiltHeld = 0.0;
 	bool bGeneralEye = false, bEyeSwitched = false;
+	/** The free view's row (`freeview`, release 2) as it stood when his view began: the hill view, the low look by
+	 * his tilt keys and the lock-on are his for this battle. */
+	bool bFreeView = false;
+	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
+	 * where he had a view of his own as the battle began. */
+	bool bOpenShotDone = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;
@@ -346,6 +355,15 @@ struct FLandBattleState
 	/** The battle's end: the last line shown, then the after card a few seconds on. */
 	bool bOver = false, bCard = false;
 	double OverReal = 0.0;
+	/**
+	 * After the break (release 2, the battle rule `pursue`). AfterSent: the phase (Rec.After, 1 asked or 2 pursuing) in
+	 * which he gave his answer or ended the pursuit, 0 with none sent: while it is the recording's phase still, his press
+	 * is on its way to the rules, the buttons are put away and nothing is sent twice. AfterSeen: the phase as last said in
+	 * the log. AfterStills: the stills of it taken by a walk pressed in code. AfterUp: the real seconds the question PURSUE
+	 * or END has stood on his screen, 0 while it is not up.
+	 */
+	int AfterSent = 0, AfterSeen = 0, AfterStills = 0;
+	double AfterUp = 0.0;
 	/** A short note in the middle of the screen (the camera held, a cut asked for), and how long it has shown. */
 	std::string Note;
 	double NoteAge = -1.0;

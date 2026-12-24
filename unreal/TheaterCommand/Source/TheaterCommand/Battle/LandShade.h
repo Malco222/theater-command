@@ -340,6 +340,48 @@ namespace LandShade
 		return S;
 	}
 
+	/** A man's shadow in the sun as the general sees it from above (the row "longshadows"), CastLong metres from his feet
+	 * (the root) along x and 0.44 m wide at the shoulders' height, made longer or shorter by the instance's own x: a man is
+	 * four or five of the picture's points from 250 m, but his shadow is as long as the sun is low, and in a picture from
+	 * the air it is the shadows that are seen first. Light: the share of the open ground's light left in it, as the eye
+	 * measures it (Sunlit's). Laid higher than his own footprint, since the far tiles' ground lies a few centimetres off
+	 * the ground he stands on. */
+	inline constexpr double CastLong = 3.0;
+	inline Shape Cast(double Light)
+	{
+		Shape S;
+		S.LoX = -0.12;
+		S.LoY = -0.22;
+		S.HiX = CastLong;
+		S.HiY = 0.22;
+		S.Corner = 0.2;
+		S.Deep = 0.14;
+		S.Belly = std::clamp(Light, 0.0, 1.0);
+		S.Edge = S.Belly + 0.3 * (1.0 - S.Belly);
+		S.Feather = 0.16;
+		S.Wander = 0.0;
+		S.Lift = 0.12;
+		// (as few pieces as still read as one from 80 m and more: there are as many of these as men in the picture)
+		S.Step = CastLong;
+		S.Arc = 1;
+		return S;
+	}
+
+	/** What the eye measures of the open ground's light in a cast shadow, for Cast: Shade the share left there (linear, the
+	 * day's), Overcast 0 to 1 (under a closed sky nothing throws a shadow of its own: 1, none). */
+	inline double Sunlit(double Shade, double Overcast)
+	{
+		return 1.0 - (1.0 - std::pow(std::clamp(Shade, 0.0, 1.0), 1.0 / 2.2)) * std::clamp(1.0 - Overcast, 0.0, 1.0);
+	}
+
+	/** How long a standing man's shadow is on level ground, metres, by the sun's way up (the sine of its height): never
+	 * under half a metre (the sun overhead) and never past 7, a winter's low sun. */
+	inline double CastLength(double SunUp)
+	{
+		const double Up = std::clamp(SunUp, 0.02, 1.0);
+		return std::clamp(1.7 * std::sqrt(std::max(0.0, 1.0 - Up * Up)) / Up, 0.5, 7.0);
+	}
+
 	/** A body at rest: which way he fell is not known here, so a round shade a metre across at 0.75. */
 	inline Shape Body()
 	{

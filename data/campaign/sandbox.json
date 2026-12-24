@@ -3,20 +3,24 @@
   "factories": { "least": 3, "low": 0.7, "knee": 10, "high": 0.3, "floor": 2, "city": 3, "town": 2, "next": 1.2, "steps": [0, 1.1, 2.35], "centreFrom": 5, "centreFor": 8 },
   "army": { "base": 3, "perFactory": 1, "perRoot": 1.5, "armFrom": 9, "arm": 0.15, "fit": 0.85, "xp": 0.25 },
   "men": { "base": 8, "perDiv": 1.6, "class": 0.02 },
-  "money": { "least": 60, "most": 200 },
+  "money": { "least": 60, "most": 200, "spread": [0.75, 1.5] },
   "air": { "knee": 600, "high": 0.3, "least": 100, "perFactory": 8, "ftr": 0.6, "peace": 0.5 },
   "fleet": { "dd": 1, "ss": 0.5, "ca": 0.3 },
   "navy": { "high": 0.35, "own": { "dd": 1, "ss": 0.5, "ca": 0.3, "bb": 0.15, "cv": 0.08 } },
   "idle": { "base": 4, "perFactory": 0.6 },
   "wars": { "two": 0.5, "near": 0.45, "sea": 2, "lean": 45 },
-  "claims": { "peer": 0.6, "alone": 0.4, "treaty": 3, "strong": 1.5, "stubborn": 9, "home": 2, "first": 2, "wait": 30, "rest": 12, "stale": 15, "content": 0.3, "crowd": 2 },
+  "claims": { "peer": 0.6, "alone": 0.4, "treaty": 3, "strong": 1.5, "stubborn": 9, "home": 2, "first": 2, "wait": 30, "rest": 12, "stale": 15, "content": 0.3, "calm": 0.5, "crowd": 2, "each": 2, "player": { "share": 0.75, "from": 3, "to": 10, "even": 0.5 } },
   "goods": 1,
   "staff": { "least": 8, "each": 1, "look": 3, "ships": { "dd": 8, "ss": 4, "ca": 3, "bb": 1, "cv": 1 }, "air": { "ftr": 5, "bmr": 3 }, "yards": [2, 6, 10] },
   "goals": {
     "least": 2, "perRoot": 2, "seas": 2,
     "short": { "title": "The ground you want", "text": "Put {Ground} under your own flag by the end of 1941. It belongs to {Foe}.", "month": 28 },
     "long": { "title": "A larger country", "text": "{Capital} is still yours when 1946 opens, with {more} provinces more than you began with.", "month": 76 },
-    "bold": { "title": "Settled for good", "text": "Make {Foe} lay down its arms by the end of 1945, with {Capital} still yours.", "month": 76 }
+    "bold": { "title": "Settled for good", "text": "Make {Foe} lay down its arms by the end of 1945, with {Capital} still yours.", "month": 76 },
+    "alone": {
+      "short": { "title": "Not a province lost", "text": "Every province you began with is still under your own flag when 1942 opens.", "month": 28 },
+      "bold": { "title": "A country to reckon with", "text": "{Capital} is still yours when 1946 opens, with {divs} divisions in the field.", "month": 76, "perMore": 2 }
+    }
   },
   "says": {
     "on": "Anything goes follows no history from now on: no attack, army, ship or aircraft comes by the calendar, and every country grows by what it builds.",

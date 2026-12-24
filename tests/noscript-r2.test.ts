@@ -15,15 +15,16 @@ import navy from '../data/campaign/navy.json';
 import setup from '../data/campaign/setup-1939.json';
 import { startBargains, whyNoBargain, rowsOf } from '../src/campaign/bargains';
 import { PRODUCTION, canBuildYet } from '../src/campaign/economy';
-import { fieldDivisions, goalOf, landOf, openGoals } from '../src/campaign/goals';
+import { fieldDivisions, goalOf, judgeGoals, landOf, openGoals } from '../src/campaign/goals';
 import { tiedPair } from '../src/campaign/far';
 import { allied, capitulate, createGame } from '../src/campaign/game';
-import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, leaderOf, levelArmy, mapStrength, matches, noScript, noscriptSet, treatyMonths, worksAircraft } from '../src/campaign/noscript';
+import { SANDBOX, claimsList, dealtClaim, dealtClaims, homeWorks, leaderOf, levelArmy, mapStrength, matches, noScript, noscriptSet, scriptDraw, treatyMonths, worksAircraft } from '../src/campaign/noscript';
 import { levelWorks, noscriptSays, setNoscript } from '../src/campaign/sandbox';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { claimKeys } from '../src/campaign/noscript';
 import { moment } from '../src/campaign/claims';
-import { renewClaims } from '../src/campaign/sandclaims';
+import { getAlong, renewClaims } from '../src/campaign/sandclaims';
+import { quarrelOf } from '../src/campaign/sandgoals';
 import { idleOrder, shareWants } from '../src/campaign/sandstaff';
 import { startOpen } from '../src/campaign/staff';
 import { monthsFor, techById } from '../src/campaign/tech';
@@ -81,7 +82,7 @@ describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () 
   // (Found by sitting in Sweden's seat, 24 December 2026: the countries that move before the player had played their
   // September by history's book before the ship list switched the rule on, so the deal was laid over a month of history's
   // war, and October's news told of a siege of Warsaw raised in a war Poland was never in.)
-  const seat = { human: 'SWE', view: 'grand', seed: 21, world: true, history: 5 };
+  const seat = { human: 'SWE', view: 'grand', seed: 21, world: true, history: 5 }, first21 = seat;
   const taken = (g: Game): string[] => g.regions.filter((r) => r.owner && r.ctrl !== r.owner).map((r) => r.name);
   const sieges = (g: Game): string[] => Object.keys(g.flags).filter((k) => /^siege:/.test(k));
 
@@ -98,13 +99,16 @@ describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () 
     expect(g.flags['ns:dealt']).toBe(1);
     expect(g.flags['r2:noscriptrule']).toBe(1);
     expect(taken(g).filter((n) => ['Lodz', 'Poznan', 'Krakow', 'Lwow', 'Brest'].includes(n))).toEqual([]);
-    expect(sieges(g)).toEqual([]);
     expect(allied(g, 'GER', 'POL') || !g.nations.GER.atWar.includes('POL')).toBe(true);
     // (the wars are the seed's own, the same that a watched campaign of this seed opens with)
     const watched = begin(21);
     for (const w of wars(watched)) expect(wars(g)).toContain(w);
-    // (nobody carries a loss from a September that never was: every corps of Germany's and Poland's is whole)
-    for (const c of g.corps.filter((x) => !x.dead && (x.nat === 'GER' || x.nat === 'POL'))) expect(c.str, c.name).toBeCloseTo(c.full ?? 1, 5);
+    // (no siege of history's September: one laid in this first month belongs to a war the seed dealt, whose attacker moves before him)
+    for (const k of sieges(g)) { const r = g.regions[Number(k.split(':')[1])]; expect(wars(watched).some((w) => w.split('-').includes(r.owner)), r.name).toBe(true); }
+    // (nobody carries a loss from a September that never was: every corps of Germany's and Poland's is whole, unless the
+    // seed itself dealt that country a war, which its attacker opens before the player's turn comes)
+    for (const c of g.corps.filter((x) => !x.dead && (x.nat === 'GER' || x.nat === 'POL') && !watched.nations[x.nat].atWar.length)) expect(c.str, c.name).toBeCloseTo(c.full ?? 1, 5);
+    expect(g.nations.POL.atWar.slice().sort()).toEqual(watched.nations.POL.atWar.slice().sort());
     // (the player's goals are this campaign's own, and asked for a second time the list changes nothing)
     expect(goalOf(g, 'SWE', 'short')?.title).toBe(SANDBOX.goals.short.title);
     expect(g.byName[goalOf(g, 'SWE', 'short')!.own![0]].owner).not.toBe('SWE');
@@ -140,6 +144,8 @@ describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () 
     // opening strikes on Poland and France, and its fleet had shelled the Westerplatte, at peace with both.)
     // (as the 3D begins it: at the depth the campaign's door offers, where his staff runs the air force from the first day)
     const door = (TC as unknown as { starts(): { level: string; depth: string } }).starts();
+    // (in a campaign whose seed deals Germany no war: where it deals one, its staff flies in that war from the first day)
+    const seat = { ...first21, seed: [21, 22, 23, 24, 25, 26].find((s) => begin(s).nations.GER.atWar.length === 0)! };
     TC.start({ ...seat, human: 'GER', level: door.level, depth: door.depth });
     const first = loadGame(TC.save().text)!;
     expect(first.phase).toBe(0);
@@ -176,28 +182,32 @@ describe('the player in a later seat (campaign-bridge.ts start and r2Ship)', () 
   }, 600000);
 
   it('places his army first when the first day deals him a war with a country that moves before him', () => {
-    // (seed 21 deals Italy a war with Switzerland, and Italy moves second of all; Poland has no war there, and no eve of one)
+    // (Who is dealt a war with a country that moves before it is the seed's to say, so it is read off a watched campaign:
+    // `late` is the later mover of the first such pair, `calm` a country with no war there, and no eve of one.)
     const view = (): { eve: boolean; evePlan: boolean } => TC.view() as unknown as { eve: boolean; evePlan: boolean };
-    TC.start({ ...seat, human: 'SUI' });
+    const w = begin(21), at = (n: string): number => w.order.indexOf(n);
+    const [early, late] = Object.keys(w.nations).sort().flatMap((x) => w.nations[x].atWar.filter((e) => at(e) < at(x)).map((e) => [e, x]))[0];
+    const calm = ['POL', ...living(w)].find((n) => w.nations[n].atWar.length === 0 && at(n) > 0)!;
+    TC.start({ ...seat, human: late });
     TC.r2Ship(['noscriptrule']);
     let g = loadGame(TC.save().text)!;
-    expect(g.nations.SUI.atWar).toEqual(['ITA']);
+    expect(g.nations[late].atWar).toContain(early);
     expect(g.flags.eve).toBe(1);
-    expect(g.phase).toBe(g.order.indexOf('SUI'));
+    expect(g.phase).toBe(g.order.indexOf(late));
     expect(view()).toMatchObject({ eve: true, evePlan: false });
     expect(taken(g)).toEqual([]);
     expect(g.reports.length).toBe(0);
-    // (he ends the eve: Italy and the others before him move, and his September opens)
+    // (he ends the eve: the attacker and the others before him move, and his September opens)
     (TC as unknown as { endMonth(): unknown }).endMonth();
     g = loadGame(TC.save().text)!;
     expect(g.turn).toBe(1);
     expect(g.flags.eve).toBe(0);
-    expect(g.phase).toBe(g.order.indexOf('SUI'));
+    expect(g.phase).toBe(g.order.indexOf(late));
     expect(view().eve).toBe(false);
-    TC.start({ ...seat, human: 'POL' });
+    TC.start({ ...seat, human: calm });
     TC.r2Ship(['noscriptrule']);
     g = loadGame(TC.save().text)!;
-    expect(g.nations.POL.atWar).toEqual([]);
+    expect(g.nations[calm].atWar).toEqual([]);
     expect(g.flags.eve).toBeUndefined();
     expect(view()).toMatchObject({ eve: false, evePlan: false });
   }, 600000);
@@ -218,11 +228,22 @@ describe('the level deal', () => {
       expect(bestTown(level, nat), nat).toBeGreaterThanOrEqual(2);
       expect(fieldDivisions(level, nat), nat).toBeGreaterThanOrEqual(5);
       expect(level.flags[`mp:${nat}`], nat).toBeGreaterThan(SANDBOX.men.base);
-      expect(level.nations[nat].pp, nat).toBeGreaterThanOrEqual(SANDBOX.money.least);
+      expect(level.nations[nat].pp, nat).toBeGreaterThanOrEqual(Math.round(SANDBOX.money.least * SANDBOX.money.spread[0]));
       expect(canBuildYet(level, nat), nat).toBe(true);
       expect(level.airFleets.filter((f) => f.nat === nat).reduce((s, f) => s + f.ftr + f.bmr, 0), nat).toBeGreaterThan(0);
     }
   });
+
+  it('opens each treasury by the seed, so that not every country can raise its first corps in the same month', () => {
+    const M = SANDBOX.money, purse = (g: Game): number[] => living(g).map((nat) => g.nations[nat].pp);
+    const a = purse(level), b = purse(begin(4));
+    for (const pp of [...a, ...b]) { expect(pp).toBeGreaterThanOrEqual(Math.round(M.least * M.spread[0])); expect(pp).toBeLessThanOrEqual(Math.round(M.most * M.spread[1])); }
+    // (many different purses in one campaign, the same ones when the seed is the same, others under another seed)
+    expect(new Set(a).size).toBeGreaterThan(15);
+    expect(Math.max(...a) - Math.min(...a)).toBeGreaterThanOrEqual(0.5 * M.least * (M.spread[1] - M.spread[0]));
+    expect(purse(begin(3))).toEqual(a);
+    expect(b).not.toEqual(a);
+  }, 600000);
 
   it('gives every country with a harbour small ships of its own, and cuts the great navies toward what their works could keep', () => {
     const old = begin(3, 5, false), ships = (g: Game, nat: string, c: ShipClass): number => g.fleets.filter((f) => f.nat === nat).reduce((n, f) => n + f.ships[c], 0);
@@ -342,6 +363,42 @@ describe('claims, trade and goals', () => {
     expect(dealtClaims(begin(4)).map((c) => c.id)).not.toEqual(list.map((c) => c.id));
   }, 600000);
 
+  it('no more than a few countries want something of the same country at one time, on the first day and as claims are renewed', () => {
+    const most = (g: Game): number => { const on = new Map<string, number>(); for (const c of dealtClaims(g)) on.set(c.on, (on.get(c.on) ?? 0) + 1); return Math.max(0, ...on.values()); };
+    const each = SANDBOX.claims.each;
+    for (const seed of [3, 4, 21, 22]) {
+      const g = seed === 3 ? loadGame(saveGame(level))! : begin(seed);
+      expect(dealtClaims(g).length, String(seed)).toBeGreaterThan(20);
+      expect(most(g), String(seed)).toBeLessThanOrEqual(each);
+      // (three years of claims put away and found again, with nobody at war: every claim goes stale in its turn)
+      for (const n of Object.values(g.nations)) n.atWar = [];
+      for (let t = 2; t <= 37; t++) { g.turn = t; renewClaims(g); expect(most(g), `${seed} month ${t}`).toBeLessThanOrEqual(each); }
+    }
+  }, 600000);
+
+  it('which neighbours get along is the campaign\'s own: in half of them a country leaves its one neighbour in peace for good', () => {
+    // (Yemen beside Saudi Arabia: Britain at Aden is far beyond it. The draw is the campaign's, so a later look finds the same.)
+    let claims = 0, quiet = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const g = begin(seed), calm = getAlong(g, 'YEM', 'SAU'), c = dealtClaim(g, 'YEM');
+      expect(getAlong(g, 'SAU', 'YEM'), String(seed)).toBe(calm);
+      if (c) { claims++; expect(c.on, String(seed)).toBe('SAU'); expect(calm, String(seed)).toBe(false); }
+      // (nobody holds a claim on a country it gets along with, on the first day or after three years of looking round)
+      for (const d of dealtClaims(g)) expect(getAlong(g, d.nat, d.on), `${seed} ${d.id}`).toBe(false);
+      for (const n of Object.values(g.nations)) n.atWar = [];
+      for (let t = 2; t <= 40; t++) { g.turn = t; renewClaims(g); }
+      for (const d of dealtClaims(g)) expect(getAlong(g, d.nat, d.on), `${seed} ${d.id}`).toBe(false);
+      if (!calm) continue;
+      quiet++;
+      expect(c, String(seed)).toBeUndefined();
+      expect(dealtClaim(g, 'YEM'), String(seed)).toBeUndefined();
+    }
+    expect(claims).toBeGreaterThan(0);
+    expect(quiet).toBeGreaterThan(0);
+    expect(SANDBOX.claims.calm).toBeGreaterThan(0);
+    expect(SANDBOX.claims.calm).toBeLessThan(1);
+  }, 600000);
+
   it('nobody marches on a country far beyond its strength alone, and the strong do not sign their ground away in a month', () => {
     const g = begin(5);
     g.nations.GER.atWar = [];
@@ -437,11 +494,101 @@ describe('claims, trade and goals', () => {
       const g = begin(6, 5, true, nat);
       const [s, l, b] = (['short', 'long', 'bold'] as const).map((k) => goalOf(g, nat, k)!);
       for (const x of [s, l, b]) { expect(x.text, nat).not.toMatch(/history|History|undefined|\{|\u2014/); expect(x.title.length).toBeGreaterThan(5); }
-      expect(g.byName[s.own![0]].owner, nat).not.toBe(nat);
       expect(l.land, nat).toBeGreaterThan(landOf(g, nat));
-      expect(b.beaten![0], nat).not.toBe(nat);
+      // (a country with a rival plays for his ground and to beat him; one with none, to stay whole and be worth leaving alone)
+      if (quarrelOf(g, nat)) { expect(g.byName[s.own![0]].owner, nat).not.toBe(nat); expect(b.beaten![0], nat).not.toBe(nat); }
+      else { expect(s.all, nat).toBe(true); expect(b.div, nat).toBeGreaterThan(0); }
       openGoals(g, nat, 1);
       expect(goalOf(g, nat, 'short')).toEqual(s);
+    }
+  }, 600000);
+});
+
+describe('a neighbour for the player (sandclaims.ts claimOnPlayer)', () => {
+  const keys = (g: Game): string[] => Object.keys(g.flags).filter((k) => /^ns:c[lokw]:/.test(k)).sort().map((k) => `${k}=${g.flags[k]}`);
+  const onMe = (g: Game, me: string): string[] => dealtClaims(g).filter((c) => c.on === me).map((c) => c.nat);
+  const P = SANDBOX.claims.player;
+
+  it('comes in three campaigns of four, by the seed (the owner\'s pick, "in most games"); in the others a seat\'s claims are the watched campaign\'s own', () => {
+    expect(P.share).toBe(0.75);
+    const drawn = Array.from({ length: 200 }, (_, i) => scriptDraw({ seed: i + 1 } as Game, 'onplayer') < P.share).filter(Boolean).length;
+    expect(drawn).toBeGreaterThan(130);
+    expect(drawn).toBeLessThan(170);
+    const was = P.share;
+    P.share = 0;
+    try { for (const nat of ['BOL', 'GRE', 'SWE']) expect(keys(begin(3, 5, true, nat)), nat).toEqual(keys(level)); } finally { P.share = was; }
+  }, 600000);
+
+  it('switched on, one country beside him that is a match holds a claim on his ground and wakes within the first months', () => {
+    const was = P.share;
+    P.share = 1;
+    try {
+      let turned = 0, hastened = 0, ready = 0;
+      for (const [nat, seed] of [['BOL', 3], ['GRE', 3], ['SWE', 4], ['PER', 4], ['TUR', 21], ['HUN', 22], ['COL', 22], ['NOR', 21], ['ROM', 26]] as const) {
+        const w = begin(seed), g = begin(seed, 5, true, nat);
+        // (the one country whose claim is not the watched campaign's own: nobody where the first day deals him a war, or nobody fits)
+        const who = [...new Set(keys(g).filter((k) => !keys(w).includes(k)).map((k) => k.split(/[:=]/)[2]))];
+        expect(who.length, nat).toBeLessThanOrEqual(1);
+        if (g.nations[nat].atWar.length) expect(who, nat).toEqual([]);
+        if (!who.length) continue;
+        const c = dealtClaim(g, who[0])!, old = dealtClaim(w, who[0]);
+        expect(c.on, nat).toBe(nat);
+        expect(c.wakes, nat).toBeGreaterThanOrEqual(P.from);
+        expect(c.wakes, nat).toBeLessThanOrEqual(P.to);
+        expect(g.byName[c.ground[0]].owner, nat).toBe(nat);
+        expect(!!g.byName[c.ground[0]].cap, nat).toBe(false);
+        expect(g.byName[c.ground[0]].nb.some((j) => g.regions[j].owner === c.nat), nat).toBe(true);
+        expect(matches(g, c.nat, nat), nat).toBe(true);
+        expect(mapStrength(g, c.nat) * P.even, nat).toBeLessThanOrEqual(mapStrength(g, nat));
+        expect(['GER', 'UK', 'FRA', 'ITA', 'SOV', 'USA', 'JAP'], nat).not.toContain(c.nat);
+        if (old?.on === nat) { hastened++; expect(c.ground, nat).toEqual(old.ground); expect(c.wakes, nat).toBeLessThan(old.wakes); } else turned++;
+        // (one whose moment would have come as the armies stand is sent before one that would only wait)
+        const now = (x: typeof c): boolean => moment(g, { ...x, wakes: 0 } as typeof c) !== null;
+        if (now(c)) ready++;
+        else for (const d of dealtClaims(g)) if (d.on === nat && mapStrength(g, d.nat) * P.even <= mapStrength(g, nat) && !['GER', 'UK', 'FRA', 'ITA', 'SOV', 'USA', 'JAP'].includes(d.nat)) expect(now(d), `${nat} ${d.id}`).toBe(false);
+        // (the same seat and seed deal the same neighbour, and the player's own goals name whom they named)
+        expect(keys(begin(seed, 5, true, nat)), nat).toEqual(keys(g));
+        P.share = 0;
+        const plain = begin(seed, 5, true, nat);
+        P.share = 1;
+        for (const k of ['short', 'long', 'bold'] as const) expect(goalOf(g, nat, k), nat).toEqual(goalOf(plain, nat, k));
+      }
+      expect(turned + hastened).toBeGreaterThanOrEqual(5);
+      expect(turned).toBeGreaterThan(0);
+      expect(ready).toBeGreaterThan(0);
+    } finally { P.share = was; }
+  }, 600000);
+});
+
+describe('a country with nobody to quarrel with (sandgoals.ts)', () => {
+  it('plays to keep every province and to raise an army, and those goals stay its own whatever comes later', () => {
+    // (the first countries of a watched campaign that find no quarrel: no claim, no war, no shore within reach)
+    const lone = living(level).filter((nat) => quarrelOf(level, nat) === null).slice(0, 2);
+    expect(lone.length).toBeGreaterThan(0);
+    for (const nat of lone) {
+      const g = begin(3, 5, true, nat);
+      expect(g.flags[`ns:qf:${nat}`], nat).toBe(-1);
+      const [s, l, b] = (['short', 'long', 'bold'] as const).map((k) => goalOf(g, nat, k)!);
+      for (const x of [s, l, b]) { expect(x, nat).toBeDefined(); expect(x.text, nat).not.toMatch(/history|History|undefined|\{|\u2014/); expect(x.title.length).toBeGreaterThan(5); }
+      expect(s).toMatchObject({ all: true, until: SANDBOX.goals.alone.short.month });
+      expect(b.div, nat).toBeGreaterThan(fieldDivisions(g, nat));
+      expect(b.text, nat).toContain(`${b.div} divisions`);
+      expect(b.own, nat).toEqual([g.regions[g.nations[nat].capital].name]);
+      expect(l.land, nat).toBeGreaterThan(landOf(g, nat));
+      // (a neighbour's war on it, a claim of its own found later and a save change none of the three)
+      const other = living(g).find((x) => x !== nat)!;
+      g.flags[`war:${other}:${nat}`] = 1;
+      g.turn = 14; renewClaims(g);
+      expect(quarrelOf(g, nat), nat).toBeNull();
+      const again = loadGame(saveGame(g))!;
+      for (const k of ['short', 'long', 'bold'] as const) { expect(goalOf(g, nat, k), nat).toEqual(k === 'short' ? s : k === 'long' ? l : b); expect(goalOf(again, nat, k), nat).toEqual(goalOf(g, nat, k)); }
+      // (whole when 1942 opens: the first is won; a province gone that day: it is lost)
+      g.turn = SANDBOX.goals.alone.short.month + 1;
+      const lost = loadGame(saveGame(g))!;
+      expect(judgeGoals(g, nat).find((x) => x.key === 'short')?.won, nat).toBe(true);
+      const mine = lost.regions.filter((r) => r.owner === nat && r.ctrl === nat);
+      (mine.find((r) => !r.cap) ?? mine[0]).ctrl = other;
+      expect(judgeGoals(lost, nat).find((x) => x.key === 'short')?.won, nat).toBe(false);
     }
   }, 600000);
 });

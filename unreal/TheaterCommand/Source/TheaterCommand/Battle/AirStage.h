@@ -11,6 +11,7 @@
 #include "Effects/BattleEffects.h"
 
 #include <functional>
+#include <memory>
 #include "GameFramework/Actor.h"
 #include "AirStage.generated.h"
 
@@ -25,6 +26,10 @@ class UMaterialInterface;
 class UTexture2D;
 class UProceduralMeshComponent;
 class UTheaterStillMesh;
+namespace AirGround
+{
+	struct Drawn;
+}
 
 /** One ship of a set piece, as the air battle's view gives it (view.ships.pieces, src/battle/air/ships.ts). */
 struct FStageShip
@@ -44,6 +49,15 @@ struct FStageTurret
 {
 	FString Mount;
 	double Rest = 0.0, Least = -140.0, Most = 140.0;
+};
+
+/** One of a stage's runways, as its file gives it. */
+struct FStageRunway
+{
+	FString Name;
+	FVector2D At = FVector2D::ZeroVector; // its middle: stage metres, or the board's (RunwaysOnBoard)
+	double Heading = 0.0;                 // radians clockwise from north: the compass's, or the board's
+	double Long = 0.0;                    // metres
 };
 
 /**
@@ -138,6 +152,14 @@ public:
 	 * scene, Pearl Harbor and Midway: none.
 	 */
 	void SetFlags(bool bOn);
+	/**
+	 * How a ship lost to fire burns from here on (the air battle's, before SetShips, with the filmed fire on: the row
+	 * "flyGroundFire"; AIR-SCENE.md item 152). On: her whole length burns, along her deck and out of her sides, under one
+	 * wall of black smoke that grows from the first moment, with her fuel and her bombs going up along her as it takes
+	 * hold, and leaves a finer ship's deck burnt. Off, or never called, as by the fleet action: five fires on her deck and
+	 * a grown column over them, as ever.
+	 */
+	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -215,6 +237,15 @@ public:
 	 * engine sweeps). 0 everywhere while the stage is not raised.
 	 */
 	std::function<double(double, double)> GroundAside() const;
+	/** The stage's runways on the board (metres; headings 0 up the board and clockwise): a squadron that takes off from one
+	 * of them runs along it (AirDesk::Flyover::SetStrips). */
+	TArray<FStageRunway> RunwaysOnBoard() const;
+	/** The stage's land as it is drawn, stage metres, never changed once made: for the painter of the take-off's field, on
+	 * any thread (AirStageLand; AIR-SCENE.md item 142). None where no land is drawn, as on the open sea (RaiseSea). */
+	std::shared_ptr<const AirGround::Drawn> LandDrawn() const { return StageKey == TEXT("sea") ? nullptr : Land; }
+	/** The stage's own runway by a board point, a bare strip, drawn or not: left out while the take-off's field, runway and
+	 * all, lies over it. */
+	void ShowRunwayBy(double X, double Y, bool bShown);
 	/** Where ship Id lies now (world), at her waterline amidships; false if there is no such ship. */
 	bool ShipAt(int32 Id, FVector& Out) const;
 	/** Ship Id's length (metres), the level way her bow points (world), and whether she lies in harbour (land within
@@ -324,6 +355,7 @@ private:
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -384,6 +416,10 @@ private:
 	TArray<FString> PaletteNames; // (the ground pass finds its paints by name: AirGround)
 	TArray<FMeshPart> Parts;
 	TArray<TArray<double>> Tanks, Hangars, Palms, Yard; // as the file gives them (the yard: the historian's 1941 blocks)
+	TArray<FStageRunway> Runways; // stage metres, the compass's headings
+	/** The land as drawn (LandDrawn), and each runway's own mesh, by its place in Runways (ShowRunwayBy): BuildGround's. */
+	std::shared_ptr<const AirGround::Drawn> Land;
+	TArray<TWeakObjectPtr<UTheaterStillMesh>> RunwayMeshes;
 	double SunAzimuth = 120.0, SunElevation = 25.0;
 	// The ground's height on a coarse grid, in whole metres (stage metres east and north).
 	double GridE0 = 0.0, GridN0 = 0.0, GridCell = 100.0;
@@ -456,6 +492,13 @@ private:
 	TMap<int32, FShip> Ships;
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
+	bool bWholeFires = false; // (SetWholeFires)
+	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
+	 * bow it lies, a share of half her length, her own. */
+	void BurnWhole(FShip& Ship, double Now);
+	static double WholeShift(int32 Id);
+	/** (Advance.) What goes off along a ship as her fire reaches it. */
+	void Explosions(FShip& Ship, double Now);
 	/** The columns of water by strike a scene named (SetColumnRows): none, the table's and the kit's own, as ever. */
 	TMap<FString, FString> ColumnRows;
 	/** The oil columns burning, by ship: how much each matters (StageParts::OilRank). */

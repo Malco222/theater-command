@@ -225,6 +225,9 @@ namespace AirDesk
 		Called.clear();
 		LabelsNow.clear();
 		Said.clear();
+		Heard = AirHudWords::Feed();
+		HitNow = SunkNow = 0;
+		Turned = AirHudWords::Swing();
 		EngagedOnce.clear();
 		Ahead.clear();
 		Raid.Begin(Board, MyIndex);
@@ -289,6 +292,19 @@ namespace AirDesk
 		// struck: Struck)
 		for (const auto& Pair : View.Head.Called) Called[Pair.first] = Pair.second;
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
+		if (!View.ShipRows.empty())
+		{
+			HitNow = SunkNow = 0;
+			for (const AirFeed::ShipRow& Row : View.ShipRows)
+			{
+				HitNow += Row.Hits > 0 || Row.bSunk ? 1 : 0;
+				SunkNow += Row.bSunk ? 1 : 0;
+			}
+		}
+		{
+			const std::string News = Turned.Read(HeadNow.Ratio, HeadNow.Worth, HeadNow.LostAtt + HeadNow.LostDef, MyIndex);
+			Heard.Say("swing", News, MyIndex, -1, Turned.Way() > 0);
+		}
 		if (bRaidClock) Raid.Read(View);
 	}
 
@@ -335,6 +351,7 @@ namespace AirDesk
 			EngagedOnce[Unit] = true;
 		}
 		if (What == "air:near" && Side == MyIndex) return; // (his own side's is the near line that stays, not a dispatch)
+		Heard.Say(What, Text, Side, Unit, Side == MyIndex); // (release 2, the plainer screen's own: gathered)
 		// (a line still on the screen is not said again: Oahu 02 showed one twice, word for word, on the Mac's release 2
 		// check; the screen lets a dispatch go 14 s after it is said)
 		for (const Dispatch& Was : Said)
@@ -490,6 +507,8 @@ namespace AirDesk
 
 		for (Dispatch& D : Said) D.Age += Real;
 		Out.Dispatches = Said;
+		Heard.Step(Real);
+		Out.Heard = Heard.Lines();
 	}
 
 	void Desk::SettleFrom(const AirFeed::After& After)
@@ -538,8 +557,15 @@ namespace AirDesk
 				Row.bMine = bMine;
 				Row.bFighter = R.Kind != "bmr";
 				C.Rows.push_back(Row);
+				Card::Count& Of = (Row.bFighter ? C.Fighters : C.Bombers)[Pass];
+				Of.Flew += R.Flew;
+				Of.Lost += R.Lost;
 			}
 		}
+		const bool bRaider = Me == "att";
+		C.bTally = C.Fighters[0].Flew + C.Bombers[0].Flew > 0 && C.Fighters[1].Flew + C.Bombers[1].Flew > 0
+			&& C.Fighters[bRaider ? 0 : 1].Lost == After.LostAttFtr && C.Bombers[bRaider ? 0 : 1].Lost == After.LostAttBmr
+			&& C.Fighters[bRaider ? 1 : 0].Lost == After.LostDefFtr && C.Bombers[bRaider ? 1 : 0].Lost == After.LostDefBmr;
 		return C;
 	}
 
@@ -926,7 +952,7 @@ namespace AirDesk
 		return std::clamp(Span * 1920.0 / (Pixels * 2.0 * std::tan(27.5 * 3.14159265358979323846 / 180.0)), 250.0, 1500.0);
 	}
 
-	Overview::Aim Overview::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut)
+	Overview::Aim Overview::Step(const std::vector<AirShow::PlaneOut>& Planes, const std::vector<int>& Picked, double Real, int& Anchor, bool bCut, double Framed)
 	{
 		if (bCut)
 		{
@@ -1120,7 +1146,7 @@ namespace AirDesk
 		A.bFound = true;
 		A.Focus = Focus;
 		A.Span = SpanWeight > 1e-9 ? SpanSum / SpanWeight : 12.0;
-		Frame(TypeAwayOf(A.Span));
+		Frame(Framed > 0.0 ? Framed : TypeAwayOf(A.Span));
 		return A;
 	}
 
@@ -2223,6 +2249,13 @@ namespace AirDesk
 			return false;
 		}
 		if (ClimbModel.empty()) return false;
+		for (const Strip& On : Strips)
+		{
+			if (std::hypot(On.X - FieldX, On.Y - FieldY) > OnStrip) continue;
+			// (its runway, by the end nearer the way it means to go)
+			ClimbHeading = std::cos(On.Heading - ClimbHeading) >= 0.0 ? On.Heading : On.Heading + Pi;
+			break;
+		}
 		ClimbGround = Ground;
 		ClimbFrom = AirShow::Vec(FieldX, FieldY, ClimbGround ? std::max(0.0, ClimbGround(FieldX, FieldY)) : 0.0);
 		ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);
@@ -2233,6 +2266,14 @@ namespace AirDesk
 		ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base ? Cloud.Base : 1e9;
 		bScramble = bClimb = !ClimbSlots.empty();
 		return bClimb;
+	}
+
+	double Flyover::Clock(double T, double Real, bool bMaking, double& Waited) const
+	{
+		const double Cut = RaidLong + TargetLong, Rest = Cut - 1e-3, Next = T + Real;
+		if (!bMaking || Waited >= FieldWait || T >= Cut || Next < Cut || !Scrambling() || Guard >= 0) return Next;
+		Waited += T >= Rest ? Real : Next - Cut;
+		return std::max(T, Rest);
 	}
 
 	bool Flyover::Home(Field& Out) const

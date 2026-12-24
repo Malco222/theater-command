@@ -20,7 +20,7 @@ import { foundFleet, openingStations } from './navy';
 import { mendStars } from './stars';
 import { roomForDivision } from './islands';
 import { openGoals } from './goals';
-import { dealClaims } from './sandclaims';
+import { claimOnPlayer, dealClaims } from './sandclaims';
 import { pinQuarrel } from './sandgoals';
 import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, scriptDraw, shoresNear } from './noscript';
 
@@ -290,7 +290,11 @@ export function dealLevel(g: Game): boolean {
     g.flags[`mps:${nat}`] = men;
     g.flags[`mpl:${nat}`] = 1;
     g.flags[`mp:${nat}`] = men;
-    n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
+    // (The opening treasury is dealt by the seed too, between the two shares of 'spread': the playtester's six wars of 24
+    // December 2026 had 309 of 384 countries raise their first new corps in months 6 to 8, for every small one opened
+    // with exactly the same money and bought at the same pace.)
+    const purse = SANDBOX.money.spread[0] + scriptDraw(g, 'purse', nat) * (SANDBOX.money.spread[1] - SANDBOX.money.spread[0]);
+    n.pp = Math.round(Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp)) * purse);
     dealAir(g, nat);
     levelNavy(g, nat, works);
     dealFleet(g, nat, works);
@@ -302,8 +306,11 @@ export function dealLevel(g: Game): boolean {
   for (const f of g.fleets) if (!g.nations[f.nat].atWar.length && f.base >= 0) { f.stance = 'port'; f.zone = g.regions[f.base].seas[0] ?? f.zone; }
   openingStations(g);
   // (What the player plays for is counted from the country as it was dealt.)
+  // (the player's own quarrel is noted first: a neighbour that turns his way does not change whom his goals name)
   if (g.human) { pinQuarrel(g, g.human); openGoals(g, g.human, g.turn); }
   // (The supply picture is drawn at once: a country that had no army before the deal had none to save.)
   computeSupply(g);
+  // (and with the armies placed and supplied, the neighbour that may come for the player is chosen: sandclaims.ts)
+  if (g.human) claimOnPlayer(g, g.human);
   return true;
 }

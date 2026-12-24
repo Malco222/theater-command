@@ -41,6 +41,7 @@ import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, 
 import { heldFirst } from './far';
 import { countField, homeThreat, homeland, leavesHome, mayLeave, reinforceRules, theatreFront } from './middleeast';
 import { foldCorps, foldRules, foldView, whyNotFold } from './fold';
+import { claimShut } from './parley';
 import { frontArmys, lineAny, lineGives, lineKeepWatch, lineKeeps, lineLeaves, lineOf, lineShut } from './line';
 import { alongside, bookAttacks, bookFleets, bookKept, bookReckoning, bookSails, bookStations, bookedAhead, ceilinged, goesWith, ridersOf } from './stations';
 import { byThePlan, followKey, frontsAgain, frontsClear, frontsNow, frontsTick, hopMade, hopsRead, offFront, onFront, planWaits, plansHold, plansKeep, sailedKey, walkedKey, type FollowOn, type FrontsNow } from './planfronts';
@@ -70,8 +71,12 @@ const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 /** A computer staff's march: by the book none goes into ground the record's line shuts to it this month (line.ts). */
 // (Release 2, stormwait.ts) A corps that hides and waits for a storm stays where it is, and joins no other attack: false for all with the switch off.
 const waits = (g: Game, c: Corps): boolean => g.waits !== undefined && waitsForStorm(g, c);
-/** True where a staff's army may not go this month: beyond the book's line (line.ts), or on enemy ground its stores could never reach (game.ts pastStores). */
-const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r)));
+/**
+ * True where a staff's army may not go this month: beyond the book's line (line.ts), on enemy ground its stores could never
+ * reach (game.ts pastStores), or, where nothing is scripted, on ground of the player's that a neighbour which marched on him
+ * for one province leaves alone while its offer of peace is young (parley.ts claimShut).
+ */
+const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r))) || claimShut(g, nat, r);
 /** True for a march out of ground where a corps is fed onto friendly ground where it would not be (the whole-world map; toStores brings back whoever is caught out there). */
 const strays = (g: Game, c: Corps, to: Region): boolean => pastStores(g, c.nat, to) && !pastStores(g, c.nat, g.regions[c.reg]);
 const moveCorps = (g: Game, c: Corps, to: Region): boolean => !shutTo(g, c.nat, to) && !strays(g, c, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && !waits(g, c) && moveTo(g, c, to);

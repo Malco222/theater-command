@@ -1,9 +1,11 @@
 #include "Effects/BattleEffects.h"
 
+#include "Campaign/TheaterSpeed.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Effects/TheaterPuffMesh.h"
 #include "Engine/Scene.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -200,6 +202,7 @@ void FBattleEffects::End()
 	}
 	Drawing = UE::Tasks::TTask<int32>();
 	bDrawing = false;
+	DrawFrame.Reset();
 	Held.Reset();
 	if (Mesh.IsValid())
 	{
@@ -226,6 +229,8 @@ void FBattleEffects::End()
 	TestStart = -1.0;
 	Sections = 0;
 	SectionsUsed = 0;
+	LeanUsed = 0;
+	LeanFolds.Reset();
 	bShown = false;
 	LogMost = -1;
 	LogFrom = -1.0;
@@ -316,7 +321,7 @@ bool FBattleEffects::Begin(USceneComponent* Parent, double InUnitsPerMetre, TFun
 	AActor* Owner = Parent->GetOwner();
 
 	// The puffs: one mesh, in world places (it takes no turn or scale from its parent), never in shadow or collision.
-	UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(Owner, MakeUniqueObjectName(Owner, UProceduralMeshComponent::StaticClass(), TEXT("BattleEffects")));
+	UTheaterPuffMesh* Made = NewObject<UTheaterPuffMesh>(Owner, MakeUniqueObjectName(Owner, UTheaterPuffMesh::StaticClass(), TEXT("BattleEffects")));
 	Made->bUseAsyncCooking = false;
 	Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Made->SetCastShadow(false);
@@ -555,11 +560,11 @@ void FBattleEffects::TrailMove(double Now, int32 Id, const FVector& At, const FV
 	});
 }
 
-void FBattleEffects::TrailStop(int32 Id)
+void FBattleEffects::TrailStop(int32 Id, bool bGoesOn)
 {
 	Do([=, this]()
 	{
-		Core.TrailStop(Id);
+		Core.TrailStop(Id, bGoesOn);
 	});
 }
 
@@ -724,6 +729,14 @@ void FBattleEffects::OilFire(int32 Id, const FVector& WorldAt, float ReachMetres
 	Do([=, this]()
 	{
 		Core.OilFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), UntilSeconds, SinceSeconds);
+	});
+}
+
+void FBattleEffects::ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds, float SinceSeconds)
+{
+	Do([=, this]()
+	{
+		Core.ShipFire(Time(), Id, ToFx(WorldAt), ReachMetres, Named(Kind).c_str(), ToFxWay(Lies), HalfBeamMetres, UntilSeconds, SinceSeconds);
 	});
 }
 
@@ -948,6 +961,14 @@ void FBattleEffects::SetSeaUp(TFunction<double(const FVector& World)> MetresUp)
 		return;
 	}
 	Core.SetSeaUp([Up = MoveTemp(MetresUp), Units = UnitsPerMetre](double X, double Y) { return Up(FVector(X * Units, Y * Units, 0.0)); });
+}
+
+void FBattleEffects::SetTracersOver(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetTracersOver(bOn);
+	});
 }
 
 bool FBattleEffects::SetFilm(bool bOn)
@@ -1190,7 +1211,7 @@ void FBattleEffects::RoomLog(double Now, int32 Laid)
 	}
 	if (Now - LogFrom >= 10.0)
 	{
-		UE_LOG(LogTheater, Log, TEXT("Battle effects room, the kit's clock %.1f to %.1f s: the most drawn %d at %.1f s, asked %d then, of room %d; %d of %d sections in use now; land hits so far %d, %d with fewer pieces (burst.far), keeping %.2f of their pieces on average"), LogFrom, Now, LogMost, LogMostAt, LogAsked, Core.Room(), SectionsUsed, Sections, Core.LandHitsMade(), Core.LandHitsThinned(), Core.LandKeptMean());
+		UE_LOG(LogTheater, Log, TEXT("Battle effects room, the kit's clock %.1f to %.1f s: the most drawn %d at %.1f s, asked %d then, of room %d; %d of %d sections in use now; land hits so far %d, %d with fewer pieces (burst.far), keeping %.2f of their pieces on average"), LogFrom, Now, LogMost, LogMostAt, LogAsked, Core.Room(), Mesh->IsLean() ? LeanUsed : SectionsUsed, Sections, Core.LandHitsMade(), Core.LandHitsThinned(), Core.LandKeptMean());
 		LogFrom = Now;
 		LogMost = -1;
 	}
@@ -1221,7 +1242,13 @@ FBattleJolt FBattleEffects::Tick(double Now, const FVector& Eye, const FRotator&
 	double Day = 1.0;
 	if (Ahead(Now, Eye, Facing, FieldOfViewDegrees, ViewWidth, HourLight, ViewHeight, Jolt, Sight, Day))
 	{
-		Lay(Now, Eye, Core.Draw(Now, Sight), Day);
+		const FPuffFrameRef Frame = LeanFrame();
+		const int32 Drawn = Core.Draw(Now, Sight);
+		if (Frame.IsValid())
+		{
+			FillFrame(*Frame, Drawn, bFilmInk || bFilmFires);
+		}
+		Lay(Now, Eye, Drawn, Day, Frame);
 	}
 	return Jolt;
 }
@@ -1240,8 +1267,23 @@ FBattleJolt FBattleEffects::TickBegin(double Now, const FVector& Eye, const FRot
 		DrawNow = Now;
 		DrawEye = Eye;
 		DrawDay = Day;
+		DrawFrame = LeanFrame();
 		bDrawing = true;
-		Drawing = UE::Tasks::Launch(TEXT("Battle effects: the kit's Draw"), [this, Now, Sight]() { return static_cast<int32>(Core.Draw(Now, Sight)); });
+		DrawCycles = 0;
+		Drawing = UE::Tasks::Launch(TEXT("Battle effects: the kit's Draw"), [this, Now, Sight, Frame = DrawFrame, bFilm = bFilmInk || bFilmFires, bTimed = TheaterSpeed::IsLogging()]()
+		{
+			const uint64 Began = bTimed ? FPlatformTime::Cycles64() : 0;
+			const int32 Drawn = static_cast<int32>(Core.Draw(Now, Sight));
+			if (Frame.IsValid())
+			{
+				FillFrame(*Frame, Drawn, bFilm);
+			}
+			if (bTimed)
+			{
+				DrawCycles = FPlatformTime::Cycles64() - Began; // (read at TickEnd, after this task has ended)
+			}
+			return Drawn;
+		});
 	}
 	return Jolt;
 }
@@ -1252,14 +1294,34 @@ void FBattleEffects::TickEnd()
 	{
 		return;
 	}
-	const int32 Drawn = Drawing.GetResult(); // (waits for the worker, if it is still at it)
+	// (the speed thread, 24 December 2026: this end is the game thread's largest named job in a land fight at the player's
+	// own pace, 1.7 to 2.6 ms a frame and at worst 24, and the speed log could not say of what. Its three parts are
+	// timed apart, and the worker's own time for the kit's Draw beside them: where the wait is most of it, the worker
+	// was slow or late; where the sending is, tc.Speed.LeanPuffs is the mend. Only measured: nothing is done otherwise.)
+	int32 Drawn = 0;
+	{
+		THEATER_SPEED_SCOPE(EffectsWait);
+		Drawn = Drawing.GetResult(); // (waits for the worker, if it is still at it)
+	}
 	Drawing = UE::Tasks::TTask<int32>();
 	bDrawing = false;
-	Lay(DrawNow, DrawEye, Drawn, DrawDay);
+	if (DrawCycles != 0)
+	{
+		static const int32 KitSlot = TheaterSpeed::SlotFor(TEXT("EffectsKitOnWorker"));
+		TheaterSpeed::AddTime(KitSlot, DrawCycles);
+		DrawCycles = 0;
+	}
+	const FPuffFrameRef Frame = MoveTemp(DrawFrame);
+	DrawFrame.Reset();
+	{
+		THEATER_SPEED_SCOPE(EffectsSend);
+		Lay(DrawNow, DrawEye, Drawn, DrawDay, Frame);
+	}
 	// (what the scene asked of the kit while it drew, in the order asked: each stamped as it was asked, with this
 	// frame's time, so it is first seen at the next frame, as a call made after a Tick is)
 	TArray<TUniqueFunction<void()>> Asked = MoveTemp(Held);
 	Held.Reset();
+	THEATER_SPEED_SCOPE(EffectsAsked);
 	for (TUniqueFunction<void()>& Work : Asked)
 	{
 		Work();
@@ -1312,7 +1374,114 @@ bool FBattleEffects::Ahead(double Now, const FVector& Eye, const FRotator& Facin
 	return true;
 }
 
-void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day)
+FBattleEffects::FPuffFrameRef FBattleEffects::LeanFrame() const
+{
+	return TheaterSpeed::LeanPuffs() && Mesh.IsValid() ? Mesh->Spare() : FPuffFrameRef();
+}
+
+void FBattleEffects::FillFrame(FTheaterPuffFrame& Frame, int32 Drawn, bool bFilm) const
+{
+	// (on the thread that drew the kit's frame, before anyone else may touch the kit: the same points and colours the
+	// sections are sent, and the same pictures, but at once in the form the graphics chip holds them)
+	const int32 PerPuff = Core.PerPuff();
+	const int32 Puffs = FMath::Clamp(Drawn, 0, FMath::Max(1, FMath::DivideAndRoundUp(Core.Room(), PuffsASection)) * PuffsASection);
+	constexpr int32 Told = TheaterFx::Battle::FilmTold;
+	const std::vector<float>& Shown = Core.Films();
+	const int32 Filmed = bFilm ? FMath::Min(Puffs, static_cast<int32>(Shown.size() / Told)) : 0; // (none past them shows a picture)
+	bool bAny = false;
+	for (int32 Each = 0; Each < Filmed && !bAny; ++Each)
+	{
+		bAny = Shown[static_cast<size_t>(Each) * Told] > 0.0f;
+	}
+	Frame.Open(Puffs, PerPuff, bAny);
+	const TheaterFx::Vec* From = Core.Points().data();
+	const uint8_t* Rgba = Core.Colours().data();
+	FVector3f* Places = Frame.Places.GetData();
+	FColor* Colours_ = Frame.Colours.GetData();
+	FVector Low(0.0), High(0.0);
+	for (int32 Index = 0; Index < Puffs * PerPuff; ++Index)
+	{
+		const FVector At = FVector(From[Index].X, From[Index].Y, From[Index].Z) * UnitsPerMetre;
+		Places[Index] = FVector3f(At);
+		Low = Index == 0 ? At : FVector::Min(Low, At);
+		High = Index == 0 ? At : FVector::Max(High, At);
+		const uint8_t* Byte = Rgba + static_cast<size_t>(Index) * 4;
+		Colours_[Index] = FColor(Byte[0], Byte[1], Byte[2], Byte[3]); // (linear already, as the sections')
+	}
+	Frame.Round = Puffs > 0 ? FBox(Low, High) : FBox(ForceInit);
+	if (!bAny)
+	{
+		return;
+	}
+	TArray<FVector2DHalf, TInlineAllocator<32>> Spots; // (where the picture lies on every puff's points)
+	for (int32 Point = 0; Point < PerPuff; ++Point)
+	{
+		double U = 0.5, V = 0.5;
+		Core.FilmSpot(Point, U, V);
+		Spots.Add(FVector2DHalf(FVector2f(static_cast<float>(U), static_cast<float>(V))));
+	}
+	FVector2DHalf* Film = Frame.Films.GetData();
+	for (int32 Each = 0; Each < Puffs; ++Each)
+	{
+		FVector2DHalf Shows[3] = { FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector), FVector2DHalf(FVector2f::ZeroVector) };
+		const float* Tells = Each < Filmed ? Shown.data() + static_cast<size_t>(Each) * Told : nullptr;
+		if (Tells && Tells[0] > 0.0f)
+		{
+			for (int32 Pair = 0; Pair < 3; ++Pair)
+			{
+				Shows[Pair] = FVector2DHalf(FVector2f(Tells[2 * Pair], Tells[2 * Pair + 1]));
+			}
+		}
+		for (int32 Point = 0; Point < PerPuff; ++Point, Film += 4)
+		{
+			Film[0] = Spots[Point];
+			Film[1] = Shows[0];
+			Film[2] = Shows[1];
+			Film[3] = Shows[2];
+		}
+	}
+}
+
+void FBattleEffects::LayLean(const FVector& FirstAt, int32 Drawn, const FPuffFrameRef& Frame)
+{
+	const int32 Used = FMath::Min(Sections, FMath::DivideAndRoundUp(FMath::Max(Drawn, 0), PuffsASection));
+	if (!Mesh->IsLean())
+	{
+		UE_LOG(LogTheater, Log, TEXT("Speed: the effects' points go straight to the graphics chip's buffers from now on (tc.Speed.LeanPuffs)"));
+		LeanFolds.Init(FirstAt, Sections);
+		LeanFoldedAt = FirstAt;
+		LeanUsed = 0;
+	}
+	// (the mesh's bounds, which the engine sorts see-through things by, are to be what the sections would have made them.
+	// So the places where Lay folds the ones without puffs are kept here by its two rules: one emptied since the last
+	// frame lies at the first puff now, and all that lie idle follow once the battle is 500 m from where they lie)
+	for (int32 Section = Used; Section < LeanUsed; ++Section)
+	{
+		LeanFolds[Section] = FirstAt;
+	}
+	const int32 Sent = FMath::Max(Used, LeanUsed);
+	if (Sent >= Sections)
+	{
+		LeanFoldedAt = FirstAt;
+	}
+	else if (FVector::DistSquared(FirstAt, LeanFoldedAt) > FMath::Square(500.0 * UnitsPerMetre))
+	{
+		for (int32 Section = Sent; Section < Sections; ++Section)
+		{
+			LeanFolds[Section] = FirstAt;
+		}
+		LeanFoldedAt = FirstAt;
+	}
+	FBox Round = Frame->Round;
+	for (int32 Section = Used; Section < Sections; ++Section)
+	{
+		Round += LeanFolds[Section];
+	}
+	LeanUsed = Used;
+	Mesh->Send(Frame, Round, PuffsASection);
+}
+
+void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day, const FPuffFrameRef& Frame)
 {
 	// (after the kit's Draw, on this thread: its puffs into the mesh, and the lamps)
 	if (!IsReady())
@@ -1327,6 +1496,13 @@ void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day
 	{
 		MakeSections(FirstAt);
 	}
+	if (Frame.IsValid())
+	{
+		LayLean(FirstAt, Drawn, Frame);
+		LayRest(Now, Drawn, Day);
+		return;
+	}
+	Mesh->Plain(); // (from its sections, if the switch has just been turned off: they take up where they were left)
 	// (the sections that hold puffs now are sent, their slots past the last puff folded flat onto their first point; a
 	// section that held puffs at the last Tick and holds none now is sent once more, all of it folded onto the first
 	// puff's first point (so the mesh's bounds stay round the battle), and hidden; the rest are not touched)
@@ -1383,6 +1559,11 @@ void FBattleEffects::Lay(double Now, const FVector& Eye, int32 Drawn, double Day
 		FoldedAt = FirstAt;
 	}
 	SectionsUsed = Used;
+	LayRest(Now, Drawn, Day);
+}
+
+void FBattleEffects::LayRest(double Now, int32 Drawn, double Day)
+{
 	LastDrawn = Drawn;
 	LastAsked = Core.PuffsAsked();
 	RoomLog(Now, Drawn);
