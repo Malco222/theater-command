@@ -59,6 +59,7 @@ import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
 import { foldFloods, type ReadLine } from './newsfold';
+import { turnedLine } from './warpurse';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -81,6 +82,8 @@ export interface MonthMark {
   orders: MonthOrder[];
   /** The enemy was within reach of his capital, or his country could give in, as the mark was taken (danger.ts): so that the card says it once. */
   reach?: boolean;
+  /** Whether his country was at war as the month opened: the card says what the end of his last war, or his first, does to his industry (warpurse.ts). Absent from an older save's mark, and from a war's opening. */
+  war?: boolean;
 }
 
 /**
@@ -231,7 +234,7 @@ export interface MonthCard {
   /** Other news of home, each cut to a line or two of whole words; and the same lines whole, for a hover. */
   also: string[];
   alsoFull: string[];
-  /** How many of those lines, the first of them, say that a store of his is empty: the box's first lines, before what was delivered. Absent where none is. */
+  /** How many of those lines, the first of them, say that a store of his is empty, or that his industry turned to war or peace: the box's first lines, before what was delivered. Absent where none is. */
   dry?: number;
   /** What his staff did. It stands: the button takes the desk back from next month. */
   staff: CardStaff[];
@@ -462,6 +465,7 @@ export function monthMark(g: Game, viewer: string | null = g.human): MonthMark {
     warring: Object.values(g.nations).filter((n) => n.alive && n.atWar.length > 0).map((n) => n.id),
     orders: monthOrders(g, viewer),
     ...(withinReach(g, viewer) ? { reach: true } : {}),
+    ...(viewer && g.nations[viewer] ? { war: g.nations[viewer].atWar.length > 0 } : {}),
   };
 }
 
@@ -472,7 +476,9 @@ export function monthMark(g: Game, viewer: string | null = g.human): MonthMark {
  * the game is in its first month, and monthMark from the second.
  */
 export function openingMark(g: Game, viewer: string | null = g.human): MonthMark {
-  return { ...monthMark(g, viewer), h: 0, r: 0, s: 0, a: 0, shore: 0, warring: [] };
+  // (A country that opens at war has turned to war work before its first month: nothing is said of it.)
+  const m = monthMark(g, viewer);
+  return { ...m, h: 0, r: 0, s: 0, a: 0, shore: 0, warring: [], war: m.war ? undefined : m.war };
 }
 /** The mark as a month opens, whichever month it is. */
 export const markFor = (g: Game, viewer: string | null = g.human): MonthMark => (g.turn === 1 ? openingMark(g, viewer) : monthMark(g, viewer));
@@ -2063,6 +2069,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // rules' line of news falls in the first month that less than 99.5% of the need came in (resources.ts), a month after
   // the store stood at nothing. The card reads the store itself: the line stands in every month it is empty, first of all.)
   const dry = opts.opening ? [] : dryStores(g, me);
+  // (The campaign playtest of 24 December 2026, third round, find 9: France fell, Italy's income went from 1,310 to 780 a
+  // month, and only the money page said why.) The month his last war ends, or his first begins, says what his industry does.
+  const turned = opts.opening || mark.war === undefined ? '' : turnedLine(g, me, mark.war);
+  if (turned) dry.push({ text: turned, full: turned, short: mark.war ? 'Your industry slows to peacetime work.' : 'Your industry goes to war work.', news: /(?!)/ });
   const news: ReadLine[] = [];
   for (const h of hs) {
     if (used.has(h) || !mine(h.nat)) continue;

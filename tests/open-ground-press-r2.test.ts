@@ -65,7 +65,7 @@ describe('one press walks into the open ground next door', () => {
     const p = page(), take = p.top.find((b) => b.act === 'walkin:all')!;
     expect(take.label).toBe(`TAKE ${sure.length} OPEN PROVINCES`);
     expect(take.ok).toBe(true);
-    const rows = p.sections[0].rows.filter((r) => r.buttons.some((b) => b.act.startsWith('walkin:')));
+    const rows = p.sections.flatMap((x) => x.rows).filter((r) => r.buttons.some((b) => b.act.startsWith('walkin:'))); // (the reserves' part may stand above it)
     expect(rows.length).toBe(Math.min(8, f.goals.length));
     expect(rows[0].title).toMatch(/nobody seen there$/);
     expect(rows[0].lines[0]).toMatch(/corps from .* walks? in/);
@@ -79,8 +79,8 @@ describe('one press walks into the open ground next door', () => {
       for (const id of x.go) expect(after.corps.find((c) => c.id === id)!.reg).toBe(x.to);
     }
     // The page says what the press came to, and the head button has gone with the goals.
-    expect(page().sections[0].text).toContain('provinces taken: ');
-    expect(page().sections[0].rows.some((r) => r.buttons.some((b) => b.act === `walkin:${sure[0].to}`))).toBe(false);
+    expect(page().sections.some((x) => x.text.includes('provinces taken: '))).toBe(true);
+    expect(page().sections.flatMap((x) => x.rows).some((r) => r.buttons.some((b) => b.act === `walkin:${sure[0].to}`))).toBe(false);
   }, 60000);
 
   it('is the same order as a right-click: one province by the page and by the map leave the same war', () => {
@@ -117,7 +117,7 @@ describe('what it leaves alone', () => {
     const g = open((y) => clear(y, 'Kalinin'));
     const x = goal(g, 'Kalinin');
     expect(x?.risky).toBe(true);
-    const p = page(), row = p.sections[0].rows.find((r) => r.buttons.some((b) => b.act === `walkin:${x!.to}`))!;
+    const p = page(), row = p.sections.flatMap((q) => q.rows).find((r) => r.buttons.some((b) => b.act === `walkin:${x!.to}`))!;
     expect(row.lines[1]).toMatch(/enemy corps stand beside it, more than twice the weight/);
     act('walkin:all');
     expect(allied(game(), 'SOV', game().regions[x!.to].ctrl)).toBe(false);
@@ -139,10 +139,10 @@ describe("the chief's list", () => {
     const g = open((x) => { for (const n of HOLES) clear(x, n); });
     const n = frontNow(g).goals.length;
     expect(n).toBeGreaterThanOrEqual(2);
-    const row = (TC().view() as Did['view']).todo.find((r) => r.k === 'page:moves')!;
+    const row = (TC().view() as Did['view']).todo.find((r) => r.k === 'page:moves' && !/REAR/.test(r.t))!;
     expect(row.t).toBe(`${n} PROVINCES LIE OPEN`);
     expect(row.tip).toContain('A press opens MOVE THE ARMY');
     open();
-    expect((TC().view() as Did['view']).todo.some((r) => r.k === 'page:moves')).toBe(false);
+    expect((TC().view() as Did['view']).todo.some((r) => / LIE OPEN$/.test(r.t))).toBe(false);
   }, 60000);
 });

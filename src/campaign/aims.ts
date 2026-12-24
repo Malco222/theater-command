@@ -38,6 +38,7 @@ import { besieged, besiegerOf } from './siege';
 import { idleTeams, techOf } from './tech';
 import { inOrAt, prizesInReach, townName, townSize } from './towns';
 import { dealsOf, whyNoTrade } from './trade';
+import { TOWN_WORTH, backIn, backSpan, townBooks, townGain } from './townworth';
 import { declarable } from './turn';
 import type { Corps, Game, Nation, Region } from './types';
 import { acrossTheWater } from './world';
@@ -115,6 +116,28 @@ function cheapestBuilding(g: Game, nat: string, months: number): { label: string
     for (const o of civicOffers(g, nat, r.id)) if ((o.why === null || o.poor) && o.months < months && (!best || o.cost < best.cost)) best = { label: o.label, town: townName(r), cost: o.cost };
   }
   return best;
+}
+
+/**
+ * (The campaign playtest of 24 December 2026, third round: Italy's first four buildings were farms, a town hall, a drill
+ * ground and an aid post, the cheapest each time, while a market hall at Rome earns its price back in sixteen months.)
+ * The building a sentence of the aim names: the one that pays its price back soonest among those the treasury can find
+ * the money for in the aim's time, and the cheapest where none pays back.
+ */
+function buildingWorth(g: Game, nat: string, months: number): { label: string; town: string; cost: number; back: number } | null {
+  const books = townBooks(g, nat), most = purse(g, nat, Math.min(months, 3));
+  let best: { label: string; town: string; cost: number; back: number } | null = null;
+  for (const r of g.regions) {
+    if (r.ctrl !== nat || r.owner !== nat) continue;
+    for (const o of civicOffers(g, nat, r.id)) {
+      if ((o.why !== null && !o.poor) || o.months >= months || o.cost > most) continue;
+      const back = backIn(o.cost, townGain(g, nat, books, r, o.line));
+      if (back <= TOWN_WORTH.back && (!best || back < best.back || (back === best.back && o.cost < best.cost))) best = { label: o.label, town: townName(r), cost: o.cost, back };
+    }
+  }
+  if (best) return best;
+  const site = cheapestBuilding(g, nat, months);
+  return site ? { ...site, back: Infinity } : null;
 }
 
 /** What the treasury can find inside an aim's clock: what it holds, and what each later month leaves after upkeep. */
@@ -1005,9 +1028,9 @@ export function aimView(g: Game, nat: string): AimView {
     label = `${a.need} research project${a.need === 1 ? '' : 's'} finished`;
     line = done ? `${n(have)} finished.` : `${n(have)} finished today: one more to come.${idle > 0 ? ` ${idle === 1 ? 'A research team of yours stands' : `${idle} of your research teams stand`} idle: open RESEARCH and give ${idle === 1 ? 'it' : 'them'} work.` : ''}`;
   } else if (id === 'build') {
-    const site = open && !done ? cheapestBuilding(g, nat, clockOf(g, a.row)) : null;
+    const site = open && !done ? buildingWorth(g, nat, clockOf(g, a.row)) : null;
     label = `${a.need} building${a.need === 1 ? '' : 's'} standing in your towns`;
-    line = done ? `${n(have)} standing today.` : `${n(have)} standing today: ${n(more)} more to finish.${site ? ` The cheapest to order is the ${site.label.toLowerCase()} at ${site.town}, for ${price(site.cost)}: open ${townsDoor()}.` : ''}`;
+    line = done ? `${n(have)} standing today.` : `${n(have)} standing today: ${n(more)} more to finish.${site ? (site.back < Infinity ? ` The best to order is the ${site.label.toLowerCase()} at ${site.town}: ${price(site.cost)}, and it earns that back in ${backSpan(site.back)}. Open ${townsDoor()}.` : ` The cheapest to order is the ${site.label.toLowerCase()} at ${site.town}, for ${price(site.cost)}: open ${townsDoor()}.`) : ''}`;
   } else if (id === 'army') {
     label = `${a.need} divisions under arms`;
     const cost = open && !done ? corpsCost(g, nat, 'inf') : 0;

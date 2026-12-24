@@ -138,8 +138,10 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // opens MOVE THE ARMY)
     // (49 since find 1 of the third playtest of 24 December 2026: N CORPS WAIT IN THE REAR is a class of its own, a
     // chore that stops no run.)
-    expect(QUIET_ROWS.length).toBe(49);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(49);
+    // (51 since find 4 of the same playtest: bids for his goods that nobody has answered are two classes, one that stops
+    // a run again after 4 months, 10 and 22, and one that only stands.)
+    expect(QUIET_ROWS.length).toBe(51);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(51);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -148,7 +150,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       else expect(c.why, c.id).toBe('');
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'money-old', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['bids-wait', 'withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'money-old', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -179,7 +181,8 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect([quietRowClass({ k: 'arsenal', t: 'MONEY LIES IDLE', tip: '', sort: 'new' }).id, quietRowClass({ k: 'page:home', t: 'MONEY LIES IDLE', tip: '', sort: 'old' }).id]).toEqual(['money', 'money-old']);
     expect(cls('page:home', 'A TOWN HAS NOTHING QUEUED')).toBe('queue');
     expect(cls('page:goals', '2 DIVISIONS SHORT OF YOUR GOAL')).toBe('short');
-    expect(cls('page:goals', 'YOUR GOAL: CHOOSE A BUYER')).toBe('step');
+    // (The goal's row of the bids opens YOUR GOODS FOR SALE since the fifth round of the same day, and is counted with them.)
+    expect([quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'waits' }).id, quietRowClass({ k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: '', sort: 'unsold' }).id]).toEqual(['bids-wait', 'bids']);
     expect(quietRowCount('3 CORPS HAVE NO SUPPLIES')).toBe(3);
     expect(quietRowCount('A CORPS HAS NO SUPPLIES')).toBe(1);
     expect(quietRowMark({ k: 'research', t: '2 DESIGN TEAMS ARE IDLE', tip: '' })).toEqual({ id: 'idle', t: '2 DESIGN TEAMS ARE IDLE', n: 2 });

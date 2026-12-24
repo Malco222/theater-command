@@ -153,6 +153,8 @@ describe('Greece from September 1939, by the run alone', () => {
     for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/ready to sign|was not taken up|directive is due/i);
     expect(presses[4]).toMatchObject({ from: 'March 1940', to: 'August 1940', months: 5 });
     expect(presses[4].need.reasons.map((r) => r.why)).toEqual([
+      // (the fifth round of the same day: goods of his that nobody has bought since October 1939, ten months)
+      'Countries at war still bid for your goods, and nothing is sold until you choose.',
       '2,825 lies idle: it would pay for a submarine flotilla, or a market hall at Salonika.', 'The cabinet has set a new directive: Recruit an agent.',
     ]);
     // (Two years by the run alone: eight presses, where the second round's build pressed eight times and the third's six.

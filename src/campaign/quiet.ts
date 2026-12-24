@@ -82,6 +82,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // it ends, and land his cabinet asks whether to take: a run stops the month the row comes, and never for the row alone.
   { id: 'last-act', k: '^page:lastact$', t: '', key: 'offer', by: 'there', why: 'The war between the alliances is decided, and how it ends is yours to choose.' },
   { id: 'annex', k: '^page:annex$', t: '', key: 'offer', by: 'count', why: '{tip}.' },
+  // (The same playtest's third round, find 4.) Bids for his goods: while nothing is sold they stop a run again
+  // after 4 months, 10 and 22 (goods-page.ts bidsSort; the notice "Bids are waiting" is the first stop), since each month
+  // costs him the money and one press on the page ends it, a sale or "sell to nobody". While an old contract still pays,
+  // the row stops nothing: that notice comes when the contract has run out.
+  { id: 'bids', k: '^page:goods$', t: '', key: 'offer', by: 'there', why: 'Countries at war still bid for your goods, and nothing is sold until you choose.', sort: ['unsold'] },
+  { id: 'bids-wait', k: '^page:goods$', t: '', key: null, by: 'there', why: '' },
   { id: 'cause', k: '^diplomacy$', t: '', key: 'offer', by: 'title', why: '{t}.' },
   // (The campaign playtest of 24 December 2026, find 7.) Trouble away from home: an army of his with nowhere to fall back
   // to, and an enemy at or near a town his campaign asks for. Each stops a run the month it first stands, or grows.
