@@ -81,6 +81,28 @@ describe('the stretcher bearers, as the 3D game hears of them (TESTS-5)', () => 
     }
   });
 
+  // The Mac's pictures of 24 December 2026: "stretcher bearers are carrying the wounded back" over an army two seconds
+  // into its battle, at its first man hit.
+  it('speaks of a division\'s bearers once it has had losses to speak of, and once', () => {
+    const L = livePiece('normandy-1944', 11, { ...HIS, me: 'att', bearers: true });
+    const told: { t: number; unit: number; lost: number }[] = [];
+    let first = -1;
+    while (!L.sim.over && L.sim.t < 300 - 1e-6) {
+      const d = L.to(L.sim.t + 0.5, 100000);
+      if (first < 0 && L.sim.units.some((u) => (L.sim.litter(u)?.trips.length ?? 0) > 0)) first = L.sim.t;
+      for (const e of d.events) if (e.what === 'land:bearers') {
+        const u = L.sim.units.find((x) => x.id === e.unit)!;
+        told.push({ t: e.t, unit: u.id, lost: 1 - u.str / u.str0 });
+      }
+    }
+    expect(first).toBeGreaterThan(0);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told.map((x) => x.unit)).size).toBe(told.length);
+    // (the light cases back in the line within the half second may have made good a little of it)
+    for (const x of told) expect(x.lost, JSON.stringify(x)).toBeGreaterThan(0.025);
+    expect(told[0].t).toBeGreaterThan(first);
+  });
+
   it('says nothing new with the bearers off', () => {
     const { deltas, up } = fight({ ...HIS, bearers: false }, 150);
     expect(up.size).toBe(0);

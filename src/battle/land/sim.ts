@@ -4881,8 +4881,9 @@ export class LandBattle implements BattleSim<LandUnit> {
   // a block still fighting sends a trip, litter bearers a case, out to its aid post (LAND.bearers.aid behind where it
   // started, toward its own edge) and back at LAND.bearers.pace: 2 x aid / pace, 330 s. Bearers out are still counted in
   // its strength, its nerve, the day's count and its size: they only weaken its own blows, by the share of its strength
-  // away (atHand). One land:bearers event a block, to the player's own side, as its bearers first go out. Nothing here
-  // draws on the dice. The drill draws the men (drill.ts): the wounded, the bearers and the carries, looks only.
+  // away (atHand). One land:bearers event a block, to the player's own side, with them out and
+  // LAND.bearers.tell of its strength lost. Nothing here draws on the dice. The drill draws the men (drill.ts): the wounded,
+  // the bearers and the carries, looks only.
 
   /** Where a block's aid post stands: LAND.bearers.aid metres behind its start place, toward its own back edge, on the field. */
   aidOf(u: LandUnit): [number, number] {
@@ -4930,16 +4931,17 @@ export class LandBattle implements BattleSim<LandUnit> {
         if (r && Math.floor(r.t + 1e-9) === Math.floor(t + 1e-9)) r.n += u.str - was;
         else this.returns.push({ t: Math.round(t * 1000) / 1000, unit: u.id, n: u.str - was });
       }
+      // (with its bearers out: they are all away with the first few hit, long before it has lost that many)
+      if (!l.told && l.trips.length && fighting(u) && u.str <= u.str0 * (1 - B.tell)) {
+        l.told = true;
+        if (this.ticket[u.side].human) this.say({ what: 'land:bearers', unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
+      }
       if (!fighting(u) || l.waiting <= 1e-12) continue;
       const home = l.all - l.out;
       if (home <= 1e-12) continue;
       const cases = Math.min(l.waiting, home / B.litter), by = cases * B.litter;
       l.waiting -= cases; l.out += by;
       l.trips.push({ back: Math.round((t + trip) * 1000) / 1000, by });
-      if (!l.told) {
-        l.told = true;
-        if (this.ticket[u.side].human) this.say({ what: 'land:bearers', unit: u.id, side: u.side, text: `${this.named(u)}'s stretcher bearers are carrying the wounded back.`, x: u.x, y: u.y });
-      }
     }
   }
 
