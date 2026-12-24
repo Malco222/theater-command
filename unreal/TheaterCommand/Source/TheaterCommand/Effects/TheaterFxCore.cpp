@@ -15075,7 +15075,10 @@ namespace TheaterFx
 		// (it thins out as the lens comes into it, and is never a sheet across the picture; 15 km off it is still a small white
 		// pillar: sea.column.least_px)
 		const double Clear = (Eye.Eye - Vec(Foot.X, Foot.Y, std::clamp(Eye.Eye.Z, Foot.Z, Foot.Z + Tall))).Length(); // (from its middle line)
-		const double A = B.Alpha * Eased((Clear - 0.35 * HalfW) / std::max(1.1 * HalfW, 0.01));
+		// (its last mist thins out over the end of the film, eaten from its thin edges in: only in part, for eaten away whole its
+		// thickest bits stood on for a moment as hard white scraps)
+		const double Going = Eased((Age / B.Life - 0.66) / 0.34);
+		const double A = B.Alpha * (1.0 - Going) * Eased((Clear - 0.35 * HalfW) / std::max(1.1 * HalfW, 0.01));
 		if (A < 0.004)
 		{
 			return 0;
@@ -15130,7 +15133,7 @@ namespace TheaterFx
 			OutFilm[Tell + 1] = static_cast<float>(B.FilmFrom + WaterPicture(Age / B.Life));
 			OutFilm[Tell + 2] = static_cast<float>((Of >= 0.0) != B.FilmFlip ? Aside : -Aside);
 			OutFilm[Tell + 3] = static_cast<float>(Over);
-			OutFilm[Tell + 4] = static_cast<float>(Eased((Age / B.Life - 0.85) / 0.15)); // (its last mist goes before the film ends)
+			OutFilm[Tell + 4] = static_cast<float>(0.25 * Going);
 			OutFilm[Tell + 5] = static_cast<float>(Eased((-In.Z - 0.1) / 0.4)); // (from high up its foot is lost in the white water it stands in)
 		}
 		B.bShown = true;
