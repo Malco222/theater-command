@@ -4560,3 +4560,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    row of muddy columns in the river, dust, then houses alight and one dark smoke. Wrong: a bomb that fills the picture or passes through the
    camera, the eye inside a cloud, a jump in the light as the shot ends, bursts that come faster than a man could count sticks, or fewer
    pictures a second as they strike than with -TheaterAirOldBombDust.
+164. **Clouds from real-looking shapes** (release 2, 24 December 2026; for every air battle). What was wrong, on the Mac's Midway of 24
+   December: the cumulus were soap bubbles, smooth round lumps with an edge drawn round each, lilac on their shaded sides, and past 5 km
+   small white caps hung in the air over them. Every puff of cloud is cut from one sheet of sixteen shapes, so the sheet was the fault. Now:
+   - **the sheet** (Content/Effects/air-clouds-4x4.png, 2,048 dots a side) holds twelve bodies of cloud worked out in the round by
+     Tools/film_clouds: piled lumps broken up by billows of five sizes, torn where they dry out, with the sun's light walked through
+     them from three sides. Its layout, its four numbers a dot and each shape's mean light are the painted sheet's (AirSky::MakeFragments), so the
+     painter, the chip and both materials take it as it is. The four shapes of a closed deck are still the painted ones: made in the
+     round they looked like fish scales from above;
+   - **the laying** (AirSky::Placing::bFilm): a cloud's far lumps stand on one another and its caps on them, so nothing hangs loose from
+     afar; a lump is shaded less by its own cloud, now that each has light and shade of its own; the shaded sides are a plain blue-grey;
+   - read and given its smaller copies on the pool, as the painted one was (some 21 MB on the chip, was 5).
+   The land and the sea battles still cut theirs from the painted sheet.
+   Off: -TheaterAirOldClouds (all of it), or the file taken away. TC_REBUILD: nothing. To make the sheet again: Tools/film_clouds/make.sh.
+   The log: "the clouds are cut from the sheet of real-looking clouds (air-clouds-4x4.png), 2048 dots a side".
+   Tests: Tools/film_clouds/make.sh check (the layout, the light, one body to a shape, nothing hanging, no black under a clear edge).
+   Picture: 23 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway torn, billowing clouds with sunlit tops and flat grey undersides. Wrong: a dark or bright line round a cloud, the same cloud
+   seen twice side by side, a green or lilac shade, crawling edges far off, or fewer pictures a second than with -TheaterAirOldClouds.

@@ -21,6 +21,8 @@ namespace AirSky
 	const Rgb SunSide = Rgb::FromPicture(252, 250, 245);
 	const Rgb ShadeSide = Rgb::FromPicture(150, 164, 192);
 	const Rgb BaseSide = Rgb::FromPicture(122, 130, 148);
+	const Rgb FilmShadeSide = Rgb::FromPicture(150, 168, 190);
+	const Rgb FilmBaseSide = Rgb::FromPicture(122, 133, 147);
 	const Rgb ShadowSide = Rgb::FromPicture(10, 16, 24);
 
 	namespace
@@ -917,6 +919,7 @@ namespace AirSky
 		F.Band = P.Band;
 		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
 		F.bBreak = P.bBreak;
+		F.bFilm = P.bFilm;
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1124,6 +1127,10 @@ namespace AirSky
 				C.Fate = Roll.U(0.05, 0.85);
 				C.Long = Aspect;
 				double TopW = W * 0.5, TopR = Rb;
+				int TopLump[2] = { 0, 0 }; // (its top layer's first two lumps, those drawn from afar too)
+				int TopLumps = 0;
+				int TurretOf[3] = { 0, 0, 0 }, TurretOn[3] = { 0, 0, 0 }, Stood = 0; // (each turret, and the lump it stands on)
+				double SpineX = X, SpineY = Y; // (where the layer below has its first lump)
 				// (a small one is a rag drawn out a little along the wind, give or take, its lumps strung along it at
 				// mixed sizes: an irregular flat-based lump, never a marble, the art director on round 18b)
 				const double RagWay = std::atan2(Down.Y, Down.X) + Roll.U(-0.6, 0.6);
@@ -1161,6 +1168,19 @@ namespace AirSky
 							PX = X + AlongX * Stretch + 0.35 * (PX - X);
 							PY = Y + AlongY * Stretch + 0.35 * (PY - Y);
 						}
+						if (P.bFilm && !bSmall && J == 0)
+						{
+							// (from afar only a layer's first lumps are drawn: each stands on the one below, its middle no more than
+							// half its own radius aside, so that a cloud's top never hangs apart from it)
+							const double OffX = PX - SpineX, OffY = PY - SpineY, Off = std::hypot(OffX, OffY), Most = K == 0 ? 0.25 * W : 0.5 * Rk;
+							if (Off > Most)
+							{
+								PX = SpineX + OffX * Most / Off;
+								PY = SpineY + OffY * Most / Off;
+							}
+							SpineX = PX;
+							SpineY = PY;
+						}
 						// (a shallow cloud's upper puffs kept within its height)
 						const double PZ = std::min(Foot + H, Zk + (K > 0 ? Roll.U(-0.2, 0.2) * Rk : 0.0));
 						const double Side = ((PX - X) * SunFlat.X + (PY - Y) * SunFlat.Y) / std::max(1.0, W * 0.5);
@@ -1183,10 +1203,16 @@ namespace AirSky
 						// sky behind it; the lumps over it crisp where the sun catches their edges, softer and thinner to lee)
 						// (a small one's end lumps smaller: it thins out to its ends, ragged, not a sausage)
 						const double Taper = bSmall ? 1.0 - 0.22 * std::fabs(Spot) : 1.0;
-						Puff& Lump = Add(Leaned(PX, PY, PZ), Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * (K == 0 ? 1.0 : 1.0 - 0.15 * Lee), Flat, Lit, K == 0 ? 0.92 : 0.82 - 0.14 * Lee, Lod);
+						// (and a little larger, since from afar it stands for the whole layer)
+						const double Fuller = P.bFilm && !bSmall && J == 0 && K > 0 ? 1.18 : 1.0;
+						Puff& Lump = Add(Leaned(PX, PY, PZ), Fuller * Rk * Taper * (bSmall && K > 0 ? Roll.U(0.75, 1.2) : Roll.U(0.7, 1.2)) * (K == 0 ? 1.0 : 1.0 - 0.15 * Lee), Flat, Lit, K == 0 ? 0.92 : 0.82 - 0.14 * Lee, Lod);
 						// (a small one's lumps softer, its edges torn: the art director on r2e's sheets)
 						Lump.Soft = K == 0 ? 0.45 : bSmall ? 0.32 + 0.3 * Lee : 0.2 + 0.28 * Lee;
 						Lump.bFlatFoot = K == 0;
+						if (K + 1 == Layers && Lod == 1 && TopLumps < 2)
+						{
+							TopLump[TopLumps++] = static_cast<int>(F.Puffs.size()) - 1;
+						}
 						if (bSmall)
 						{
 							Lump.Long = LumpLong[K == 0 ? 0 : 1];
@@ -1209,7 +1235,20 @@ namespace AirSky
 						continue;
 					}
 					const double Side = ((PX - X) * SunFlat.X + (PY - Y) * SunFlat.Y) / std::max(1.0, W * 0.5);
-					Add(Leaned(PX, PY, Foot + H - 0.75 * Rt), Rt, 0.9, 0.9 + 0.1 * Side, 0.8, 1).Soft = 0.18;
+					Vec On = Leaned(PX, PY, Foot + H - 0.75 * Rt);
+					if (P.bFilm && TopLumps > 0)
+					{
+						// (on a lump of the layer under it, as far out as it was thrown but no farther than that lump's shoulder)
+						const Vec& Under = F.Puffs[static_cast<size_t>(TopLump[J % TopLumps])].At;
+						const double Shoulder = std::min(Far, 0.4 * TopR);
+						On = Vec(Under.X + Shoulder * std::cos(A), Under.Y + Shoulder * std::sin(A), std::min(On.Z, Under.Z + 0.35 * TopR));
+					}
+					Add(On, Rt, 0.9, (P.bFilm ? 0.68 : 0.9) + 0.1 * Side, 0.8, 1).Soft = 0.18;
+					if (P.bFilm && TopLumps > 0)
+					{
+						TurretOf[Stood] = static_cast<int>(F.Puffs.size()) - 1;
+						TurretOn[Stood++] = TopLump[J % TopLumps];
+					}
 				}
 				// Fractus: on a big cloud, a few small ragged bits hanging under its base, toward its lee side (the brief:
 				// 50 to 150 m, alpha 0.3 to 0.6; the art director on round 18c, from under it "a few torn wisps hanging
@@ -1272,7 +1311,13 @@ namespace AirSky
 							Depth += 2.0 * O.R * (1.0 - Off * Off) * O.Alpha;
 						}
 					}
-					Me.Shadowed = 1.0 - std::exp(-Depth / 700.0);
+					Me.Shadowed = (1.0 - std::exp(-Depth / 700.0)) * (P.bFilm ? 0.5 : 1.0);
+				}
+				// (a turret takes most of the shade of the lump it stands on: a white cap on a grey head is no cloud)
+				for (int J = 0; J < Stood; ++J)
+				{
+					Puff& Turret = F.Puffs[static_cast<size_t>(TurretOf[J])];
+					Turret.Shadowed = std::max(Turret.Shadowed, 0.7 * F.Puffs[static_cast<size_t>(TurretOn[J])].Shadowed);
 				}
 				// (a small one counted as drawn, W long and Wide across: narrower than before, so the sea between them opens)
 				Covered += Pi * (W * 0.5) * (Wide * 0.5) * 0.85;
@@ -1788,7 +1833,7 @@ namespace AirSky
 		// 0.9, so a sunlit top grades over its upper part (the art director, 15:17Z); by the hour's light)
 		// (under the scene's ink, the shaded side, the base and the shadows painted darker by as much as the ink lifts
 		// them: only the sunlit top rises, the art director, 16:31Z)
-		const Rgb BaseInked = BaseSide * (1.0 / Ink), ShadeInked = ShadeSide * (1.0 / Ink), ShadowInked = ShadowSide * (1.0 / Ink);
+		const Rgb BaseInked = (F.bFilm ? FilmBaseSide : BaseSide) * (1.0 / Ink), ShadeInked = (F.bFilm ? FilmShadeSide : ShadeSide) * (1.0 / Ink), ShadowInked = ShadowSide * (1.0 / Ink);
 		auto Tone = [&Light, &BaseInked, &ShadeInked](double L)
 		{
 			const Rgb B = L < 0.35 ? Blend(BaseInked, ShadeInked, Clamp(L, 0.0, 0.35) / 0.35) : Blend(ShadeInked, SunSide, (Clamp(L, 0.35, 0.9) - 0.35) / 0.55);
@@ -2638,7 +2683,7 @@ namespace AirSky
 			At[2] = static_cast<float>(C);
 			At[3] = static_cast<float>(D);
 		};
-		const Rgb BaseInked = BaseSide * (1.0 / Ink), ShadeInked = ShadeSide * (1.0 / Ink);
+		const Rgb BaseInked = (F.bFilm ? FilmBaseSide : BaseSide) * (1.0 / Ink), ShadeInked = (F.bFilm ? FilmShadeSide : ShadeSide) * (1.0 / Ink);
 		Put(0, 0, SunWay.X, SunWay.Y, SunWay.Z, 0.49 / FragmentCells);
 		Put(0, 1, BaseInked.R * Light.R, BaseInked.G * Light.G, BaseInked.B * Light.B, FragmentFloor / 0.98);
 		Put(0, 2, ShadeInked.R * Light.R, ShadeInked.G * Light.G, ShadeInked.B * Light.B, Painter::SpriteSpan);

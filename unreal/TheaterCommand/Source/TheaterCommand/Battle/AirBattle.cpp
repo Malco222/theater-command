@@ -60,6 +60,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/Material.h"
@@ -74,6 +75,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
 #include "ProceduralMeshComponent.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Serialization/JsonReader.h"
@@ -179,14 +181,66 @@ namespace AirParts
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
 	}
 
-	/** The sheet of cloud shapes (AirSky::MakeFragments, some 190 ms of work): made once a run on the engine's pool of
-	 * threads, begun as the first battle opens (Open) and waited for when its sky is laid, most of it done by then. */
+	/** The sheet of real-looking clouds (AIR-SCENE.md item 164; worked out off the Mac by Tools/film_clouds), and whether
+	 * the clouds are cut from it: unless -TheaterAirOldClouds asks for the shapes the game paints itself, or it is missing. */
+	static FString FilmSheetFile()
+	{
+		return FPaths::ProjectContentDir() / TEXT("Effects/air-clouds-4x4.png");
+	}
+	static bool FilmClouds()
+	{
+		static const bool bFilm = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldClouds")) && FPaths::FileExists(FilmSheetFile());
+		return bFilm;
+	}
+
+	/** The sheet of cloud shapes (the picture file read, or AirSky::MakeFragments, some 190 ms of work), with its smaller
+	 * copies: made once a run on the engine's pool of threads, begun as the first battle opens (Open) and waited for when
+	 * its sky is laid, most of it done by then. */
 	struct FSheetMaking
 	{
 		TFuture<void> Done;
-		std::vector<uint8_t> Rgba;
+		CampaignTextures::FLevels Levels;
 		bool bBegun = false;
+		bool bFromFile = false;
 	};
+	/** The picture file's numbers, as they stand in it (they are shares of light, not colours: no change of colour space,
+	 * and what lies under clear dots is kept). False, and nothing changed, if it is not a square sheet of whole cells. */
+	static bool ReadFilmSheet(TArray<FColor>& Out, int32& OutSide)
+	{
+		FImage Image;
+		if (!FImageUtils::LoadImage(*FilmSheetFile(), Image) || Image.SizeX != Image.SizeY || Image.SizeX < AirSky::FragmentCells * 64 || Image.SizeX > 4096
+			|| Image.SizeX % AirSky::FragmentCells != 0)
+		{
+			return false;
+		}
+		FImage Pixels;
+		Image.CopyTo(Pixels, ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+		const TArrayView64<FColor> View = Pixels.AsBGRA8();
+		Out.Reset();
+		Out.Append(View.GetData(), static_cast<int32>(View.Num()));
+		OutSide = static_cast<int32>(Pixels.SizeX);
+		return true;
+	}
+	static void MakeSheet(FSheetMaking& Making)
+	{
+		TArray<FColor> Pixels;
+		int32 Side = 0;
+		Making.bFromFile = FilmClouds() && ReadFilmSheet(Pixels, Side);
+		if (!Making.bFromFile)
+		{
+			std::vector<uint8_t> Rgba;
+			AirSky::MakeFragments(Rgba);
+			Side = AirSky::FragmentCells * AirSky::FragmentSize;
+			Pixels.SetNumUninitialized(Side * Side);
+			for (int32 Index = 0; Index < Side * Side; ++Index)
+			{
+				const size_t C = static_cast<size_t>(Index) * 4;
+				Pixels[Index] = FColor(Rgba[C], Rgba[C + 1], Rgba[C + 2], Rgba[C + 3]);
+			}
+		}
+		// (plain numbers, not colours: twice each is the share of the cloud's light)
+		CampaignTextures::MakeLevels(Side, Side, Pixels, false, Making.Levels);
+	}
 	static FSheetMaking& SheetMaking()
 	{
 		static FSheetMaking Making;
@@ -198,10 +252,12 @@ namespace AirParts
 		if (!Making.bBegun)
 		{
 			Making.bBegun = true;
-			Making.Done = Async(EAsyncExecution::ThreadPool, [&Making]() { AirSky::MakeFragments(Making.Rgba); });
+			// (the engine's reader of picture files: a module may be loaded on this thread alone, and used on any)
+			(void)FModuleManager::Get().LoadModule(TEXT("ImageWrapper"));
+			Making.Done = Async(EAsyncExecution::ThreadPool, [&Making]() { MakeSheet(Making); });
 		}
 	}
-	static const std::vector<uint8_t>& WaitSheet()
+	static const FSheetMaking& WaitSheet()
 	{
 		BeginSheet();
 		FSheetMaking& Making = SheetMaking();
@@ -209,7 +265,7 @@ namespace AirParts
 		{
 			Making.Done.Wait();
 		}
-		return Making.Rgba;
+		return Making;
 	}
 
 	/** The painter's four numbers a point (AirSky::Painter::SetSprites) as the mesh's two texture coordinates: the
@@ -3436,6 +3492,7 @@ void AAirBattle::LaySky()
 	const FVector Sun = TowardSun();
 	S.SkyPlace.Sun = AirSky::Vec(Sun.Y, Sun.X, Sun.Z);
 	S.SkyPlace.Ground = S.Show.Ground;
+	S.SkyPlace.bFilm = AirParts::FilmClouds();
 	// ("-TheaterWeather=0.2" lays the day's cloud over that share of the sky, "-TheaterWeather=deck,0.95" a deck of it:
 	// each kind of day for a picture, the battle's own height and seed kept)
 	FString Weather;
@@ -3476,22 +3533,13 @@ void AAirBattle::LaySky()
 	UMaterialInterface* CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Cloud.M_Cloud"));
 	if (CloudMaterial && !CloudSheet)
 	{
-		const std::vector<uint8_t>& Rgba = AirParts::WaitSheet();
-		const int32 Side = AirSky::FragmentCells * AirSky::FragmentSize;
-		if (Rgba.size() == static_cast<size_t>(Side) * static_cast<size_t>(Side) * 4)
-		{
-			TArray<FColor> Pixels;
-			Pixels.SetNumUninitialized(Side * Side);
-			for (int32 Index = 0; Index < Side * Side; ++Index)
-			{
-				const size_t C = static_cast<size_t>(Index) * 4;
-				Pixels[Index] = FColor(Rgba[C], Rgba[C + 1], Rgba[C + 2], Rgba[C + 3]);
-			}
-			// (plain numbers, not colours: twice each is the share of the cloud's light; the edge held, not repeated)
-			// (a name of its own each battle: a second battle in one run would otherwise make its sheet over the first,
-			// still uncollected, and the engine destroys that one in place on the game thread; the pre-check, 22:11Z)
-			CloudSheet = CampaignTextures::Create(Side, Side, Pixels, false, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirCloudSheet")));
-		}
+		const AirParts::FSheetMaking& Made = AirParts::WaitSheet();
+		// (the edge held, not repeated)
+		// (a name of its own each battle: a second battle in one run would otherwise make its sheet over the first,
+		// still uncollected, and the engine destroys that one in place on the game thread; the pre-check, 22:11Z)
+		CloudSheet = CampaignTextures::CreateFromLevels(Made.Levels, false, MakeUniqueObjectName(GetTransientPackage(), UTexture2D::StaticClass(), TEXT("AirCloudSheet")));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the clouds are cut from %s, %d dots a side."),
+			Made.bFromFile ? TEXT("the sheet of real-looking clouds (air-clouds-4x4.png)") : TEXT("the shapes the game paints itself"), Made.Levels.Width);
 	}
 	// (the material asked first: with no M_Cloud no sheet is made, and its missing must still be said; the pre-check, 22:11Z)
 	if (!CloudMaterial)
