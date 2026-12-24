@@ -2,8 +2,7 @@
 
 #include "AudioMixerBlueprintLibrary.h"
 #include "Async/Async.h"
-#include "Async/ParallelFor.h"
-
+#include "Battle/AirBands.h"
 #include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -2538,13 +2537,12 @@ void AAirBattle::PaintLand()
 			const AirLand::Frame& F = Made->Frames[static_cast<size_t>(K)];
 			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4);
 			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H);
-			// (in bands of 64 rows, every band on a thread of its own; the shadows when every row's heights are in)
-			const int32 Bands = (F.H + 63) / 64;
+			// (in small bands of rows, Battle/AirBands.h; the shadows when every row's heights are in)
 			const AirLand::Painter& Painter = *Made->Painter;
-			ParallelFor(Bands, [&](int32 B) { Painter.PaintRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, Loops);
+			AirBands::Rows(F.H, AirBands::PaintEach, Loops, [&](int32 Row0, int32 Row1) { Painter.PaintRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			if (AirLand::Painter::Shades(F))
 			{
-				ParallelFor(Bands, [&](int32 B) { Painter.ShadeRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, Loops);
+				AirBands::Rows(F.H, AirBands::ShadeEach, Loops, [&](int32 Row0, int32 Row1) { Painter.ShadeRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			}
 			TArray<FColor> Pixels;
 			Pixels.SetNumUninitialized(F.W * F.H);
@@ -2553,7 +2551,7 @@ void AAirBattle::PaintLand()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K]);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
 		}
 		Made->Seconds = FPlatformTime::Seconds() - Began;
 	});
@@ -9051,7 +9049,7 @@ void AAirBattle::Draw(double Real)
 		// (the row "flyB17New": her own meshes, her doors among them, and the paint over her once it is laid)
 		if (Lit && Lit->bHull && Lit->bNear)
 		{
-			HullFly(*Lit, Mesh, P);
+			HullFly(*Lit, Mesh, P, Away);
 			SkinFly(*Lit, Mesh, P); // (any other painted aircraft: hers do nothing for each other's)
 		}
 		// Its bay doors as the flight core has them, while it is near (turned only when they have moved), and its racked

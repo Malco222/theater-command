@@ -40,7 +40,8 @@ namespace CampaignTextures
 		/** Whether these are the levels Create would make from these pixels: the same size and kind, and the same pixels at full size. */
 		bool Fits(int32 InWidth, int32 InHeight, bool bInColour, const TArray<FColor>& Pixels) const;
 	};
-	void MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out);
+	/** bAside: the work is spread over the pool's threads at the background's priority, in small bands. The same levels. */
+	void MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside = false);
 	/**
 	 * bSlant says the picture is mostly seen at a slant, as the ground is from a plane: it is read through the World
 	 * group's anisotropic filter, which picks the smaller copy by the short side of a pixel's patch of picture and takes

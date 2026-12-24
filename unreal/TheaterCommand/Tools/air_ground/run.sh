@@ -2,7 +2,8 @@
 # The ground's climate under a raid with no stage, its cloud test (Battle/AirLandClimate, read by Battle/AirLand and
 # AAirBattle; the Pacific mends of 15 December 2026): the choosing (place and month to climate, season and paint) built
 # with g++ and clang++ under the strict flags and -ffp-contract=off (the Mac's Unreal toolchain passes it), the two
-# compilers held to each other; then the painter itself over Bremen's board, held to b519bae2's painter to the byte.
+# compilers held to each other; then the painter itself over Bremen's board, held to b519bae2's painter to the byte, and
+# with the rims its pictures have had since 54767a26 (AIR-SCENE.md item 127) to that commit's.
 #
 #     Tools/air_ground/run.sh [out folder]          (default ${TMPDIR:-/tmp}/air_ground)
 #
@@ -15,6 +16,7 @@
 #         Tools/air_ground/air_ground_test.cpp <base>/.../Battle/{AirLand,AirFeed,AirShow,AirShowTroops,AirMarks,ShipGuns,AirSky}.cpp \
 #         <base>/.../Effects/TheaterFxCore.cpp -o base_test
 #     base_test --paint Content/Data/AirBattles/bremen-b17.json Content/Data/AirGround/towns.json
+# data/paint-rims-54767a26.txt is what 54767a26's painter gives for the lines "with its pictures' rims" and "as ... in December".
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
@@ -55,7 +57,7 @@ if [ "${AIR_GROUND_NO_PAINT:-}" != "1" ]; then
     "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_ground_paint"
   nice -n 10 "$OUT/air_ground_paint" --paint "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirGround/towns.json" \
-    "$HERE/data/paint-europe-b519bae2.txt" | tee "$OUT/paint.txt" || STATUS=1
+    "$HERE/data/paint-europe-b519bae2.txt" "$HERE/data/paint-rims-54767a26.txt" | tee "$OUT/paint.txt" || STATUS=1
 fi
 if [ "$STATUS" -eq 0 ]; then echo "air_ground: all passed, in $OUT"; else echo "air_ground: FAILED, in $OUT"; fi
 exit $STATUS

@@ -30,6 +30,10 @@ namespace AirParts
 	static constexpr double HullStrikeLiftM = 0.024;
 	/** Frames between one bomber's own marks made a mesh and the next's. */
 	static constexpr uint64 HullOwnEvery = 4;
+	/** How many bombers' own marks are laid at once on the pool's threads: some 0.13 s of one thread each on the Mac, so two
+	 * keep pace with HullOwnEvery. All two dozen of a box asked in one frame filled the pool, and the draw thread's own jobs
+	 * waited behind them, four frames of 0.12 s (raid logs of 23 and 24 December 2026). */
+	static constexpr int32 HullOwnAtOnce = 2;
 
 	/** Her near shape, where Shape is one of hers as her file has it (its points in the engine's units, never sized). */
 	static const FShape* HullShapeOf(const FString& Shape)
@@ -137,6 +141,7 @@ void AAirBattle::B17NewRead()
 	HullNames.Reset();
 	HullLayings.Reset();
 	HullOwns.Reset();
+	HullOwnWants.Reset();
 	HullOwnFrom = 0;
 	HullDirts.Reset();
 	HullTornMeshes.Reset();
@@ -373,6 +378,38 @@ void AAirBattle::HullPaint(const FString& Shape)
 	HullLayings.Add(Shape, AirHull::Lay(Pack, AirHull::FFrame{ Near->Middle, UnitsPerMetre }, MoveTemp(Earned), MoveTemp(Marks), State->TornOffOn == 1));
 }
 
+void AAirBattle::HullOwnBegin()
+{
+	int32 Laying = 0;
+	for (const TPair<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullOwns)
+	{
+		Laying += Pair.Value->Done.IsReady() ? 0 : 1;
+	}
+	for (; Laying < AirParts::HullOwnAtOnce && HullOwnWants.Num() > 0; ++Laying)
+	{
+		int32 Key = -1;
+		FHullWant Want;
+		for (const TPair<int32, FHullWant>& Pair : HullOwnWants)
+		{
+			if (Key < 0 || Pair.Value.Away < Want.Away)
+			{
+				Key = Pair.Key;
+				Want = Pair.Value;
+			}
+		}
+		HullOwnWants.Remove(Key);
+		FString Why;
+		const AirHull::FPackRef Pack = AirHull::Read(Why);
+		if (!Pack.IsValid())
+		{
+			break;
+		}
+		const auto Flown = State->Show.Groups().find(Want.Group); // (one named for a group of the war wears its marks)
+		HullOwns.Add(Key, AirHull::LayOwn(Pack, AirHullOwn::Of(Want.Group, Key - FMath::Max(0, State->Show.FirstKey(Want.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), Key), Want.Under, UnitsPerMetre, State->TornOffOn == 1));
+	}
+	HullOwnWants.Reset(); // (those still near ask again as this frame draws them)
+}
+
 void AAirBattle::HullTick()
 {
 	HullPiecesTick(); // (the row "flyTornOff": those no longer falling taken down; nothing with it off)
@@ -380,6 +417,7 @@ void AAirBattle::HullTick()
 	{
 		return;
 	}
+	HullOwnBegin();
 	for (TPair<FString, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>>& Pair : HullLayings)
 	{
 		AirHull::FLaying& Laying = *Pair.Value;
@@ -519,7 +557,7 @@ UStaticMeshComponent* AAirBattle::HullOver(UStaticMesh* Laid, USceneComponent* T
 	return Ink;
 }
 
-void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P)
+void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away)
 {
 	const AirParts::FShape* Near = Made.bHull ? AirParts::HullShapeOf(Made.Shape) : nullptr;
 	if (!Near)
@@ -553,18 +591,14 @@ void AAirBattle::HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const
 	// (and what no other of the raid wears: her group's keys run on from its first, so its squadrons and its letters do too)
 	if (!Made.HullOwnInk.IsValid())
 	{
-		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>& Own = HullOwns.FindOrAdd(P.Key);
-		if (!Own.IsValid())
+		if (const TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>* Own = HullOwns.Find(P.Key))
 		{
-			FString Why;
-			const AirHull::FPackRef Pack = AirHull::Read(Why);
-			if (Pack.IsValid())
-			{
-				const auto Flown = State->Show.Groups().find(P.Group); // (one named for a group of the war wears its marks)
-				Own = AirHull::LayOwn(Pack, AirHullOwn::Of(P.Group, P.Key - FMath::Max(0, State->Show.FirstKey(P.Group)), Flown != State->Show.Groups().end() ? Flown->second.Name : std::string(), P.Key), Near->Earned.Num() == Near->Points.Num() ? 1 : 0, UnitsPerMetre, State->TornOffOn == 1);
-			}
+			Made.HullOwnInk = HullOver(LaidOf(*Own), Mesh, P.Key, Near->Middle);
 		}
-		Made.HullOwnInk = HullOver(LaidOf(Own), Mesh, P.Key, Near->Middle);
+		else
+		{
+			HullOwnWants.Add(P.Key, FHullWant{ P.Group, Near->Earned.Num() == Near->Points.Num() ? 1 : 0, Away });
+		}
 	}
 	// (the soot behind each engine that is dead: AirShow's own count of how far it has come)
 	for (int32 Engine = 1; State->TornOffOn == 1 && Engine <= 4; ++Engine)
