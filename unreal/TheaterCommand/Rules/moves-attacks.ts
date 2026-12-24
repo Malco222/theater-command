@@ -28,7 +28,7 @@ function whoGoes(s: Game, x: GoodAttack): string {
   return `${go}${against}.${x.guard ? ` ${x.guard === 1 ? 'One stays' : `${x.guard} stay`} behind.` : ''}`;
 }
 const price = (x: GoodAttack): string => {
-  const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null && !x.sure ? `${men(x.lost)} if it is thrown back` : '';
+  const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null ? `${won ? '' : 'about '}${men(x.lost)}${won ? '' : ' men'} if it is thrown back` : '';
   return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : x.what === 'storm' ? 'Streets cost more men than open ground.' : '';
 };
 /** Why the press for all of them leaves this one to him; '' where it takes it. */
@@ -36,8 +36,10 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
   if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind it, so it is yours to call.`;
-  if (Math.round(x.chance * 100) >= SURE * 100) return 'What stands there is half a guess, so it is yours to call.';
-  return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
+  if (x.thin.length) return `It would leave ${names(s, x.thin)} weaker than the enemy beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
+  if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
+  if (x.dear) return 'It is dear even if it is won, so it is yours to call.';
+  return 'What stands there is half a guess, so it is yours to call.';
 }
 
 function attackRow(s: Game, up: boolean, x: GoodAttack): PageRow {
@@ -58,16 +60,16 @@ export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections'];
 export function attackHalf(s: Game, up: boolean, all: GoodAttack[] = up ? attacksNow(s) : []): AttackHalf {
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
-  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS);
+  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0);
   const top: PageButton[] = !sure.length ? [] : [{
     label: sure.length === 1 ? `ATTACK ${place(s, sure[0]).toUpperCase()}` : `ATTACK AT ${sure.length} PLACES`, act: 'strike:all', ok: up,
-    tip: `Orders ${sure.length === 1 ? 'the attack' : 'the attacks'} at ${listed([...sure.slice(0, 6).map((x) => place(s, x)), ...(sure.length > 6 ? [`${sure.length - 6} more`] : [])])}, ${sure.length === 1 ? '' : 'each '}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind. The battles are decided at once.`,
+    tip: `Orders ${sure.length === 1 ? 'the attack' : 'the attacks'} at ${listed([...sure.slice(0, 6).map((x) => place(s, x)), ...(sure.length > 6 ? [`${sure.length - 6} more`] : [])])}, ${sure.length === 1 ? '' : 'each '}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind.${bill >= 100 ? ` Likely to cost you about ${men(bill)} men${sure.length === 1 ? '' : ' in all'}.` : ''} The ${sure.length === 1 ? 'battle is' : 'battles are'} decided at once.`,
   }];
   return {
     top, head: n ? `${n === 1 ? 'One attack looks' : `${n} attacks look`} worth making` : '',
     sections: [{
       heading: `ATTACKS WORTH MAKING${n ? `  \u00B7  ${n}` : ''}`,
-      text: [...done, n ? 'Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all.' : 'No other attack looks worth making this month.'].join('\n'),
+      text: [...done, n ? 'Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all. Armies you told to hold and corps you sent somewhere yourself are left out.' : 'No other attack looks worth making this month.'].join('\n'),
       rows: [
         ...all.slice(0, ROWS).map((x) => attackRow(s, up, x)),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${place(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []),
@@ -96,10 +98,16 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
     ours += res.ours; theirs += res.theirs; only = res.note;
     return true;
   };
-  const again = goals.filter((x) => !go(x, every ? readAgain(s, x) : x));
+  let again = goals.filter((x) => !go(x, every ? readAgain(s, x) : x));
   // (An attack whose corps no longer do, since the beaten of the one before fell back there, is planned once more with all who
-  // are free now: what the page calls safe after it all is ordered, and only the rest is left to him.)
-  for (const x of again) if (!every || !go(x, attacksNow(s).find((y) => y.at === x.at && y.what === x.what) ?? null)) left.push(place(s, x));
+  // are free now, and again after each that went in: what the page calls safe after it all is ordered, and only the rest is
+  // left to him.)
+  for (let more = every; more && again.length;) {
+    const still = again.filter((x) => !go(x, attacksNow(s).find((y) => y.at === x.at && y.what === x.what) ?? null));
+    more = still.length < again.length;
+    again = still;
+  }
+  left.push(...again.map((x) => place(s, x)));
   const n = took.length + ring.length + held.length;
   const lines = n === 1 && !left.length ? [only] : [
     n ? `${n === 1 ? 'One attack' : `${n} attacks`}: ${[took.length ? `${listed(took)} taken` : '', ring.length ? `${listed(ring)} surrounded` : '', held.length ? `thrown back at ${listed(held)}` : ''].filter(Boolean).join('; ')}. ${cap(`${ours.toLocaleString('en-US')} of your men lost, ${theirs.toLocaleString('en-US')} of theirs.`)}` : '',
@@ -110,8 +118,10 @@ export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | 
   return { ok: n > 0, note: lines.join(' ') };
 }
 
-/** The sure attacks as his month opened, kept for the chief's row: the list is drawn after every order, and the front is read once. */
-let opened: { s: Game; turn: number; list: GoodAttack[] } | null = null;
+/** The title of the chief's row for them. */
+export const GROUND_ROW = 'GROUND YOU COULD TAKE THIS MONTH';
+/** The sure attacks as his month opened (or a war began), kept for the chief's row: the list is drawn after every order, and the front is read once. */
+let opened: { s: Game; turn: number; wars: string; list: GoodAttack[] } | null = null;
 /** The switches of a war just opened are set after its first picture was drawn, and some change the odds: the front is read again. */
 export const forgetOpened = (): void => { opened = null; };
 
@@ -123,14 +133,16 @@ export const forgetOpened = (): void => { opened = null; };
  */
 export function attacksRow(s: Game, up: boolean, open = ''): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
   if (!up || s.flags.open !== 1 || !s.human) return null;
-  if (!opened || opened.s !== s || opened.turn !== s.turn) opened = { s, turn: s.turn, list: attacksNow(s).filter((x) => x.sure) };
+  // (A war begun or ended this month is another front: read again. The playtest of 24 December 2026: the month he declared war had no row.)
+  const wars = s.nations[s.human].atWar.join();
+  if (!opened || opened.s !== s || opened.turn !== s.turn || opened.wars !== wars) opened = { s, turn: s.turn, wars, list: attacksNow(s).filter((x) => x.sure) };
   if (!opened.list.length) return null;
   const all = new Map(s.corps.map((c) => [c.id, c]));
   const still = opened.list.filter((x) => s.regions[x.at].ctrl !== s.human && x.corps.every((id) => { const c = all.get(id); return !!c && !c.dead && x.from.includes(c.reg) && (x.what === 'storm' || c.ap > 0); }) && (x.what === 'attack' || !whyNotStormTown(s, x.at)));
   if (!still.length) return null;
   const where = still.map((x) => place(s, x)), shown = listed([...where.slice(0, 3), ...(where.length > 3 ? [`${where.length - 3} more place${where.length === 4 ? '' : 's'}`] : [])]);
   return {
-    k: 'page:moves', t: 'GROUND YOU COULD TAKE THIS MONTH',
+    k: 'page:moves', t: GROUND_ROW,
     tip: `Your staff gives your armies ${Math.round(SURE * 100)}% or better at ${shown}.${open ? ` ${open}` : ''} A press opens MOVE THE ARMY, where every attack worth making stands with its chance, its corps and its price, and one button orders the safe ones.`,
     offer: true, said: `there is ground you could take at ${shown} (MOVE THE ARMY)`,
   };

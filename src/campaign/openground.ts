@@ -64,7 +64,7 @@ export interface Front { goals: OpenGoal[]; left: OpenLeft[]; armies: FrontArmy[
 const NOTHING: Front = { goals: [], left: [], armies: [], worth: new Set(), idle: [] };
 
 /** Divisions at their strength, as leftempty.ts weighs who stands where: guns and engineers hold no ground alone. */
-const weight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
+export const weight = (g: Game, cs: Corps[]): number => cs.reduce((sum, c) => sum + (gunsRule(g) && !fights(c) ? 0 : c.divs * c.str), 0);
 
 // ---- The forecasts, kept ------------------------------------------------------------------------------------------------
 
@@ -115,12 +115,12 @@ function chanceAt(g: Game, r: Region, seat: boolean, air: string, asked: Map<str
 
 // ---- What the front looks like -----------------------------------------------------------------------------------------
 
-/** The enemy in the field in a province's neighbours, and with `own` in the province itself, as his map shows them: how many corps, and their weight. */
-function foesBeside(g: Game, me: string, reg: number, seen: Uint8Array, own = false): { n: number; weight: number } {
+/** The enemy in the field in a province's neighbours, and with `own` in the province itself, as his map shows them: how many corps, and their weight. `but`: a neighbour left out of the count. */
+export function foesBeside(g: Game, me: string, reg: number, seen: Uint8Array, own = false, but = -1): { n: number; weight: number } {
   const threat = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, me) && (!gunsRule(g) || fights(u));
   const out = { n: 0, weight: 0 };
   for (const j of own ? [reg, ...g.regions[reg].nb] : g.regions[reg].nb) {
-    if (!seen[j]) continue;
+    if (!seen[j] || j === but) continue;
     const there = g.regions[j].units.filter(threat);
     out.n += there.length;
     out.weight += weight(g, there);

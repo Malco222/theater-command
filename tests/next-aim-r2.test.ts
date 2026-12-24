@@ -301,19 +301,21 @@ describe('the next aim beside the campaigns', () => {
 
   it('takes the place of "That war is yours to start": the find of Germany after France', () => {
     // Germany with its short campaign won and Paris in hand, at peace with the Soviet Union, its last objective.
-    const row = (ship: string[]): Todo => {
+    // (Its armies have had their month: with an attack worth making the list has no room for the aim, see below.)
+    const row = (ship: string[], moved = true): Todo | undefined => {
       start('GER', WITHOUT);
       const g = game();
+      if (moved) for (const c of g.corps) if (c.nat === 'GER') c.ap = 0;
       g.flags['goal:short'] = 1;
       g.regions[g.nations.FRA.capital].ctrl = 'GER';
       TC().load(saveGame(g));
       TC().r2Ship(ship);
-      return view().todo.find((t) => t.k === 'page:goals')!;
+      return view().todo.find((t) => t.k === 'page:goals');
     };
-    const was = row(WITHOUT);
+    const was = row(WITHOUT)!;
     expect(was.t).toBe('LAST OBJECTIVE: THE SOVIET UNION');
     expect(was.tip).toMatch(/Your last objective is the Soviet Union, and you are at peace with it\. That war is yours to start: open DIPLOMACY\.$/);
-    const now = row(SHIP);
+    const now = row(SHIP)!;
     const w = game(), a = aimView(w, 'GER');
     expect(now.t).toBe('NEXT AIM: TAKE KATOWICE');
     expect(now.tip).toBe(`Your next aim, ${a.title}: ${a.text} ${a.line} It runs to the end of August 1940 (12 months left). An offer, never a duty: nothing is lost by leaving it, and another follows.`);
@@ -323,6 +325,9 @@ describe('the next aim beside the campaigns', () => {
     // Its aim names a town in reach of its front, held by an enemy it is at war with already.
     expect(aimSpot(w, 'GER')).toBe('attack');
     expect(['take', 'capital']).toContain(a.id);
+    // With his month before him Poland's border can be attacked, and that row takes the last place: it names the aim.
+    expect(row(SHIP, false)).toBeUndefined();
+    expect(view().todo.find((t) => t.t === 'GROUND YOU COULD TAKE THIS MONTH')!.tip).toContain(`Your next aim is "${a.title}" (the O key).`);
     expect(w.nations.GER.atWar).toContain(w.regions[a.place].ctrl);
     expect(a.title).toBe('Take Katowice');
     expect(a.line).toBe('In the hands of Poland.');

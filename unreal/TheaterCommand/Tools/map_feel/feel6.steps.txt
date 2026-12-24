@@ -19,12 +19,12 @@ load	feel3-sov-dec1941.save.json
 # 23 corps wait in the rear. The front has a place for 22, and there is room for 1 just behind it", and at its head ATTACK AT 4
 # PLACES, TAKE 1 OPEN PROVINCE, SEND 23 CORPS UP and HOLD 1 ARMY WITH NOTHING TO DO. Four buttons: check that each stands whole
 # inside the page, on a second line if it must. First on the page stands ATTACKS WORTH MAKING · 6, with "Storm Viipuri · about
-# 90%" and "5 corps round the town go in against the town's own guard.", then "Vologda · about 79%" and "4 corps from Yaroslavl
-# and Kostroma against 2 there. 3 stay behind.", each with a Finnish or German flag and two buttons, STORM IT or ATTACK, and
-# PICK UP THE ARMY
+# 90%" and "5 corps round the town go in against the town's own guard.", then "Uman · about 73%" and "8 corps from Nikolaev,
+# Poltava and Kirovograd against 1 there. 5 stay behind.", each with a Finnish or German flag and two buttons, STORM IT or
+# ATTACK, and PICK UP THE ARMY
 press	GROUND YOU COULD TAKE THIS MONTH
-# 003: ATTACK AT 4 PLACES. Must show the notice "4 attacks: Viipuri, Vologda and Uman taken; thrown back at Tikhvin. 51,409 of
-# your men lost, 49,104 of theirs." The same words now stand over the list, and the head's first button reads ATTACK TIKHVIN. On
+# 003: ATTACK AT 4 PLACES. Must show the notice "4 attacks: Viipuri, Uman and Vologda taken; thrown back at Tikhvin. 51,680 of
+# your men lost, 45,802 of theirs." The same words now stand over the list, and the head's first button reads ATTACK TIKHVIN. On
 # the map behind, Vologda and Uman lie under the Soviet flag
 press	ATTACK AT 4 PLACES
 # 004: the open ground under the attacks brought into view, so that the attacks that are his to call stand above it: "Orel ·

@@ -214,7 +214,7 @@ import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
-import { attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
+import { GROUND_ROW, attackHalf, attacksRow, forgetOpened, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { movesAct, movesPage, movesRow, type PageHalf } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
@@ -7812,10 +7812,11 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
   // (The Pacific playtest of the same day, find J61: with Manchuria gone, oil at nothing and supplies three months from
   // empty, Japan's list led with "THE ROAD TO JEHOL IS OPEN". An offer is no headline while the house burns: while an
   // alarm stands on his home ground (alarmsOf), or anything on the list is red, the rows that only offer him something
-  // stand after every other row, and share the chores' row first where the list is longer than the screen.)
+  // stand after every other row, and share the chores' row first where the list is longer than the screen. The ground he
+  // could take goes in there last of all: with the enemy before Moscow a safe counter-attack is no chore.)
   const toned = listed.map((r) => ({ r, tone: todoTone(s, r) }));
   const burns = toned.some((x) => x.tone === 2) || (toned.some((x) => x.r.offer) && alarmsOf(s).length > 0);
-  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: 2 as const }, tone: 0 }))];
+  const all = !burns ? toned : [...toned.filter((x) => !x.r.offer), ...toned.filter((x) => x.r.offer).map((x) => ({ r: x.r.cls || x.r.chore ? x.r : { ...x.r, chore: x.r.k === 'page:moves' ? 3 as const : 2 as const }, tone: 0 }))];
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -9872,12 +9873,19 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
 function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
   // (The third playtest of 24 December 2026, find 1.) So does a handful of corps that wait in the rear (moves-page.ts `late`).
   const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
+  const aim = rows.find((r) => r.spare);
   let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
     const more = fold(rows.filter((r) => !late(r)));
     if (more.length === bare.length + 1) bare = more;
     else rows = rows.filter((r) => !r.spare);
   } else rows = rows.filter((r) => !r.spare);
+  // (The sixth round of the same day.) Where the aim finds no room, the row of the ground he could take names it: the two
+  // are one question, where to go next.
+  if (aim?.said && !rows.includes(aim) && rows.some((r) => r.t === GROUND_ROW)) {
+    rows = rows.map((r) => (r.t === GROUND_ROW ? { ...r, tip: `${r.tip} ${upFirst(aim.said!)}.` } : r));
+    bare = fold(rows.filter((r) => !late(r)));
+  }
   // (The Pacific playtest of 24 December 2026, find A26.) The offices of the cabinet that stand empty come after the aim:
   // that row takes no job's place either. Where the list is full it is one of the chores that share a row already, or it waits.
   let kept = rows.filter((r) => !late(r));

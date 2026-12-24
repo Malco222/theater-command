@@ -6,9 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { addCorps, atWar, computeSupply, hostileUnits } from '../src/campaign/game';
-import { SURE, SURE_LOW, attacksNow, readAgain, type GoodAttack } from '../src/campaign/goodattacks';
-import { leftEmpty } from '../src/campaign/leftempty';
-import { FAIR } from '../src/campaign/openground';
+import { DEAR, DEAR_CORPS, SURE, SURE_LOW, attacksNow, readAgain, type GoodAttack } from '../src/campaign/goodattacks';
+import { sightOf } from '../src/campaign/intel';
+import { followers, leftEmpty } from '../src/campaign/leftempty';
+import { marchOf, staffMarch } from '../src/campaign/marches';
+import { FAIR, foesBeside, weight } from '../src/campaign/openground';
+import { holdsLine, lullKey } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { attackOutlook, stormOutlook, whyNotStormTown } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
@@ -96,6 +99,84 @@ describe('the list of attacks worth making', () => {
   });
 });
 
+// (The playtest of round six, 24 December 2026: armies told to hold at Warsaw and Lublin were sent into Brest, corps bound for
+// Hamburg turned round for it, and fronts that gave their strength to a safe attack fell the same month.)
+describe('what the list never touches', () => {
+  /** The first sure attack on the page, and the province most of it comes from. */
+  const first = (g: Game): { x: GoodAttack; from: number; ids: number[] } => {
+    const x = attacksNow(g).find((y) => y.sure && y.what === 'attack')!;
+    return { x, from: x.from[0], ids: x.corps.filter((id) => g.corps.find((c) => c.id === id)!.reg === x.from[0]) };
+  };
+  const sent = (g: Game): Set<number> => new Set(attacksNow(g).flatMap((x) => x.corps));
+
+  it('an army told to hold its line', () => {
+    const { from, ids } = first(open(SOV));
+    TC().hold(from, true);
+    const g = game(), mine = g.corps.filter((c) => c.reg === from && c.nat === 'SOV' && holdsLine(g, c)).map((c) => c.id), before = new Map(g.corps.map((c) => [c.id, c.ap]));
+    expect(ids.every((id) => mine.includes(id))).toBe(true);
+    expect(mine.some((id) => sent(g).has(id))).toBe(false);
+    act('strike:all');
+    for (const c of game().corps) if (mine.includes(c.id)) expect([c.id, c.reg, c.ap]).toEqual([c.id, from, before.get(c.id)]);
+    // ...but one that holds because this page found it nothing to do is free as soon as there is something.
+    const h = open(SOV, (x) => { for (const id of ids) { x.flags[`held:${id}`] = (from + 1) * 2; x.flags[lullKey(id)] = (from + 1) * 2; } });
+    expect(ids.some((id) => sent(h).has(id))).toBe(true);
+  });
+
+  it('a corps on a march he ordered himself; one the staff sends up is free', () => {
+    const { ids } = first(open(SOV)), moscow = game().regions.find((r) => r.name === 'Gorky')!.id;
+    TC().move(ids, moscow);
+    let g = game();
+    const own = ids.filter((id) => marchOf(g, g.corps.find((c) => c.id === id)!) === moscow);
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.some((id) => sent(g).has(id))).toBe(false);
+    act('strike:all');
+    g = game();
+    for (const id of own) expect(marchOf(g, g.corps.find((c) => c.id === id)!)).toBe(moscow);
+    for (const id of own) expect(staffMarch(g, g.corps.find((c) => c.id === id)!)).toBe(false);
+    open(SOV);
+    act('moves:send');
+    g = game();
+    const up = g.corps.filter((c) => c.nat === 'SOV' && marchOf(g, c) >= 0);
+    expect(up.length).toBeGreaterThan(10);
+    expect(up.every((c) => staffMarch(g, c))).toBe(true);
+    // (An order of his own to the same corps is his own march again.)
+    TC().move([up[0].id], moscow);
+    g = game();
+    expect(staffMarch(g, g.corps.find((c) => c.id === up[0].id)!)).toBe(false);
+  });
+
+  it('the strength of a front that is the stronger today', () => {
+    /** The provinces this attack would turn from stronger to weaker than the enemy beside them. */
+    const turned = (g: Game, x: GoodAttack): number[] => {
+      const seen = sightOf(g, g.human), gone = new Set(followers(g, byId(g, x.corps), g.regions[x.at]));
+      return x.from.filter((id) => {
+        const ours = g.regions[id].units.filter((c) => !c.dead && c.nat === g.human), foe = foesBeside(g, g.human!, id, seen, false, x.at).weight;
+        return foe > 0 && weight(g, ours) >= foe && weight(g, ours.filter((c) => !gone.has(c))) < foe;
+      });
+    };
+    for (const name of [SOV, GER]) { const g = open(name); for (const x of attacksNow(g)) if (x.sure && x.what === 'attack') expect([x.at, turned(g, x)]).toEqual([x.at, []]); }
+    // Two corps more beside one of its provinces: the same attack goes with fewer from there, or is left to him with the reason.
+    const g = open(SOV), { x, from } = first(g), ours = g.regions[from].units.filter((c) => !c.dead && c.nat === 'SOV');
+    const next = g.regions[from].nb.map((j) => g.regions[j]).find((r) => r.id !== x.at && atWar(g, 'SOV', r.ctrl))!;
+    for (let i = 0; i < 12 && foesBeside(g, 'SOV', from, sightOf(g, 'SOV'), false, x.at).weight < weight(g, ours) * 0.9; i++) { addCorps(g, next.ctrl, `Test wall ${i}`, 'inf', 1, next.name, {}); computeSupply(g); }
+    const now = attacksNow(g).find((y) => y.at === x.at);
+    if (now?.sure) expect(turned(g, now)).toEqual([]);
+    else if (now) expect(now.thin.length + now.bare.length).toBeGreaterThan(0);
+    expect(byId(g, now?.sure ? now.corps : []).filter((c) => c.reg === from).length).toBeLessThan(x.corps.filter((id) => g.corps.find((c) => c.id === id)!.reg === from).length);
+  });
+
+  it('a dear win: it stands on the list with its price, for him to call', () => {
+    for (const name of [SOV, GER]) for (const x of attacksNow(open(name))) if (x.sure && x.won !== null) expect(x.won).toBeLessThan(Math.min(DEAR, DEAR_CORPS * x.corps.length));
+    // (Germany, once its three sieges are over: Latvia at 72%, for about 68,000 men.)
+    open(GER);
+    act('strike:all');
+    const g = game(), latvia = attacksNow(g).find((x) => g.regions[x.at].name === 'Latvia')!;
+    expect(Math.round(latvia.chance * 100)).toBeGreaterThanOrEqual(SURE * 100);
+    expect([latvia.dear, latvia.sure]).toEqual([true, false]);
+    expect(attacks(page())!.rows.find((r) => r.title.startsWith('Latvia'))!.lines.at(-1)).toBe('It is dear even if it is won, so it is yours to call.');
+  });
+});
+
 describe('the page MOVE THE ARMY', () => {
   it('shows a row an attack with chance, corps, price and two presses, and says why one is left to him', () => {
     const g = open(SOV), list = attacksNow(g), p = page(), part = attacks(p)!, sure = list.filter((x) => x.sure);
@@ -111,7 +192,12 @@ describe('the page MOVE THE ARMY', () => {
       expect(row.lines[0]).toContain(`${x.corps.length} corps`);
       expect(row.buttons.map((b) => b.act)).toEqual([key, `goto:army:${x.from[0]}`]);
       expect(row.lines.some((l) => /yours to call\.$/.test(l))).toBe(!x.sure);
+      // What it costs if it is won, and what if it is not.
+      if (x.what === 'attack') expect(row.lines[1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
     });
+    const bill = Number(/Likely to cost you about ([\d,]+) men in all\./.exec(all(p)!.tip)![1].replace(/,/g, ''));
+    expect(Math.abs(bill - sure.reduce((n, x) => n + (x.won ?? 0), 0))).toBeLessThan(60);
+    expect(part.text).toContain('Armies you told to hold and corps you sent somewhere yourself are left out.');
   });
 
   it('orders one attack from its row, with exactly the corps it names', () => {
@@ -137,6 +223,14 @@ describe('the page MOVE THE ARMY', () => {
     const told = (did.note.match(/^(\d) attacks/)?.[1] ?? '0'), left = did.note.match(/Not ordered at (.*?):/);
     expect(Number(told) + (left ? left[1].split(/, | and /).length : 0)).toBe(sure.length);
     for (const x of rest) for (const id of x.corps) { const a = g.corps.find((c) => c.id === id)!, b = h.corps.find((c) => c.id === id)!; expect(b.reg).toBe(a.reg); expect(b.ap).toBe(a.ap); }
+  });
+
+  it('names no place as "not ordered" that it still calls safe', () => {
+    for (const name of [SOV, GER]) {
+      open(name);
+      const left = act('strike:all').note.match(/Not ordered at (.*?):/)?.[1] ?? '', g = game();
+      for (const x of attacksNow(g)) if (x.sure) expect(left).not.toContain(g.regions[x.at].name);
+    }
   });
 
   it('answers a press that has gone stale in words, and orders nothing', () => {
@@ -170,7 +264,7 @@ describe("the chief's list", () => {
   it('keeps to the month as it opened, until the war\'s switches are set: then the front is read again', () => {
     const g = open(SOV), vologda = g.regions.find((r) => r.name === 'Vologda')!;
     const said = (): string => attacksRow(g, true)!.tip;
-    expect(said()).toContain('Viipuri, Vologda, Uman');
+    expect(said()).toContain('Viipuri, Uman, Vologda');
     for (let i = 0; i < 4; i++) addCorps(g, 'GER', `Test wall ${i}`, 'inf', 3, vologda.name, {});
     computeSupply(g);
     expect(attacksNow(g).some((x) => x.at === vologda.id && x.sure)).toBe(false);
@@ -178,6 +272,14 @@ describe("the chief's list", () => {
     forgetOpened();
     expect(said()).not.toContain('Vologda');
     expect(attacksRow(g, false)).toBeNull();
+  });
+
+  it('has its row in the month he declares the war', () => {
+    const g = open(SOV), foes = g.nations.SOV.atWar;
+    g.nations.SOV.atWar = [];
+    expect(attacksRow(g, true)).toBeNull();
+    g.nations.SOV.atWar = foes;
+    expect(attacksRow(g, true)!.tip).toContain('Viipuri');
   });
 
   it('is silent where no attack is safe', () => {

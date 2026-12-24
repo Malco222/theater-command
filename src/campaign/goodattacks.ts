@@ -14,8 +14,14 @@
 // A corps is counted in one attack only: the attack with the best chance chooses first, and one that shares corps with it is
 // forecast again with those left. So every row can be ordered as it stands, whatever else he orders.
 //
-// `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, and with nobody left
-// open behind it. What is under that stays on the list with its own press, since a toss-up is his to call.
+// `sure` is what the press for all of them takes: SURE or better, on odds that are not half a guess, with nobody left
+// open behind it, no front left weaker than the enemy beside it that was the stronger before, and at no dear price. What is
+// not stays on the list with its own press, since it is his to call.
+//
+// A corps he has given an order of his own is on nobody's list: told to hold its line or to stand, to dig in, to wait for a
+// storm, at work, or on a march he sent it on himself. (The playtest of the same evening: armies told to hold at Warsaw
+// and Lublin were sent into Brest, and corps bound for Hamburg turned round for it.) An army that holds because the page
+// found it nothing to do (openground.ts) is free as soon as there is something, and so is a corps the staff marches up.
 //
 // It reads the map as his side sees it (the attack card's own forecast) and orders nothing itself. No rule of the war reads
 // this file and no computer country asks it: only the bridge does, when the page opens.
@@ -23,9 +29,12 @@ import { armyOf } from './joint';
 import { allied, atWar, ensureSupply, fights, hostileUnits, limitAttackers } from './game';
 import { sightOf } from './intel';
 import { followers, guardFor, leftEmpty } from './leftempty';
-import { FAIR } from './openground';
+import { marchOf, staffMarch } from './marches';
+import { FAIR, foesBeside, weight } from './openground';
 import { blocked } from './rivers';
+import { holdsLine, lullKey, standsThisMonth } from './round';
 import { seatLeftOpen } from './seat';
+import { waitsForStorm } from './stormwait';
 import { heldNow, mustHold, takenOn } from './takenheld';
 import { attackOutlook, candidates, jointForce, stormCandidates, stormOutlook, townSiege, turnsOnReport, whyNotAttack, type Outlook } from './turn';
 import type { Corps, Game, Region } from './types';
@@ -34,6 +43,8 @@ import type { Corps, Game, Region } from './types';
 export const SURE = 0.7;
 /** ...and the least the low end of a guessed chance may be. */
 export const SURE_LOW = 0.5;
+/** A win likely to cost so many men, or so many for each corps that goes, is dear: his to call, however good its chance. */
+export const DEAR = 40000, DEAR_CORPS = 5000;
 
 export interface GoodAttack {
   what: 'attack' | 'storm';
@@ -55,9 +66,38 @@ export interface GoodAttack {
   lost: number | null;
   /** Provinces it would leave open to an enemy beside them, with no guard to be had. */
   bare: number[];
+  /** Provinces where his army is the stronger today and would be weaker than the enemy beside it with these corps gone. */
+  thin: number[];
+  /** A win is likely to cost DEAR men or more. */
+  dear: boolean;
   /** The odds turn on a report nobody has checked. */
   report: boolean;
   sure: boolean;
+}
+
+/** True for a corps he has given no order of his own: only these are put into an attack for him. */
+const unbidden = (g: Game, c: Corps): boolean => !c.job && !c.digs && !standsThisMonth(g, c) && !waitsForStorm(g, c)
+  && (marchOf(g, c) < 0 || staffMarch(g, c)) && (!holdsLine(g, c) || g.flags[lullKey(c.id)] >> 1 === c.reg + 1);
+
+/** Where an attack by `go` turns a front that is stronger than the enemy it can see beside it into a weaker one, and what is missing there. (The Soviet Union, July 1942: Yaroslavl gave half its army to a safe attack on Vologda and fell the same month.) */
+function thinned(g: Game, me: string, go: Corps[], r: Region, seen: Uint8Array): { region: number; movers: Corps[]; want: number }[] {
+  const gone = new Set(followers(g, go, r)), out: { region: number; movers: Corps[]; want: number }[] = [];
+  for (const id of new Set([...gone].map((c) => c.reg))) {
+    const ours = g.regions[id].units.filter((u) => !u.dead && allied(g, u.nat, me)), movers = ours.filter((c) => gone.has(c));
+    const foe = foesBeside(g, me, id, seen, false, r.id).weight, stay = weight(g, ours.filter((c) => !gone.has(c)));
+    if (foe > 0 && weight(g, ours) >= foe && stay < foe) out.push({ region: id, movers, want: foe - stay });
+  }
+  return out;
+}
+/** The fewest of these corps that together weigh `want`, and of those the lightest: one that will do, or the heaviest and then again. */
+function leastOf(g: Game, cs: Corps[], want: number): Corps[] {
+  const left = [...cs].sort((a, b) => weight(g, [a]) - weight(g, [b]) || a.id - b.id), out: Corps[] = [];
+  while (want > 0 && left.length) {
+    const i = left.findIndex((c) => weight(g, [c]) >= want), c = left.splice(i < 0 ? left.length - 1 : i, 1)[0];
+    out.push(c);
+    want -= weight(g, [c]);
+  }
+  return out;
 }
 
 /** Who may go and who stays, for an attack by these corps: the staff's guard kept back, the capital never left open, and taken ground never left to its own people. Nobody where no such force is left. */
@@ -95,23 +135,36 @@ const fromOf = (cs: Corps[]): number[] => {
   return [...n.keys()].sort((a, b) => n.get(b)! - n.get(a)! || a - b);
 };
 
-function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook, guard: number, foes: number, bare: number[]): GoodAttack {
+function rowOf(what: GoodAttack['what'], at: number, go: Corps[], look: Outlook, guard: number, foes: number, bare: number[], thin: number[]): GoodAttack {
   const report = turnsOnReport(look), lo = look.exact ? look.chance : look.chanceLo, hi = look.exact ? look.chance : look.chanceHi;
+  const price = look.cost.won?.ours ?? 0, dear = price >= Math.min(DEAR, DEAR_CORPS * go.length);
   return {
     what, at, corps: go.map((c) => c.id), from: fromOf(go), guard, chance: look.chance, lo, hi, foes,
-    won: look.cost.won?.ours ?? null, lost: look.cost.lost?.ours ?? null, bare, report,
+    won: look.cost.won?.ours ?? null, lost: look.cost.lost?.ours ?? null, bare, thin, dear, report,
     // (Read in whole percents, as the page prints it: "about 70%" never stands over "under 70%".)
-    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length,
+    sure: Math.round(look.chance * 100) >= SURE * 100 && lo >= SURE_LOW && !report && !bare.length && !thin.length && !dear,
   };
 }
 
-/** One attack on a province by such of these corps as can be spared for it; null under FAIR. */
-function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array): GoodAttack | null {
-  const { go, bare } = sparing(g, me, all, r, seen);
-  if (!go.length) return null;
-  const look = attackOutlook(g, go, r);
-  if (!look || look.chance < FAIR) return null;
-  return rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, bare);
+/** One attack on a province by such of these corps as can be spared for it; null under FAIR. Where it would thin a front too much, the same with enough of them kept at home, if that is a sure one (`spare` false: these corps as they are). */
+function attackBy(g: Game, me: string, all: Corps[], r: Region, seen: Uint8Array, spare = true): GoodAttack | null {
+  const ask = (cs: Corps[]): { row: GoodAttack; go: Corps[]; thin: ReturnType<typeof thinned> } | null => {
+    const { go, bare } = sparing(g, me, cs, r, seen);
+    if (!go.length) return null;
+    const look = attackOutlook(g, go, r);
+    if (!look || look.chance < FAIR) return null;
+    const thin = thinned(g, me, go, r, seen);
+    return { row: rowOf('attack', r.id, go, look, all.length - go.length, hostileUnits(g, r, me).length, bare, thin.map((x) => x.region)), go, thin };
+  };
+  const first = ask(all);
+  if (!spare || !first?.thin.length || Math.round(first.row.chance * 100) < SURE * 100) return first?.row ?? null;
+  // (Others may step in for those kept at home, and thin their own front in turn: so the rest of the first force is asked too.)
+  const home = new Set(first.thin.flatMap((x) => leastOf(g, x.movers, x.want)));
+  for (const cs of [all, first.go]) {
+    const kept = ask(cs.filter((c) => !home.has(c)));
+    if (kept?.row.sure) return { ...kept.row, guard: all.length - kept.go.length };
+  }
+  return first.row;
 }
 
 /** The assault on a town he stands round, by every corps there that is not in an attack already; null under FAIR. */
@@ -119,7 +172,7 @@ function stormBy(g: Game, me: string, all: Corps[], r: Region): GoodAttack | nul
   if (!all.some(fights)) return null;
   const look = stormOutlook(g, r.id, all);
   if (!look || look.chance < FAIR) return null;
-  return rowOf('storm', r.id, all, look, 0, townSiege(g, r.id)?.inside ?? (r.garr ?? []).filter((u) => !u.dead && atWar(g, u.nat, me)).length, []);
+  return rowOf('storm', r.id, all, look, 0, townSiege(g, r.id)?.inside ?? (r.garr ?? []).filter((u) => !u.dead && atWar(g, u.nat, me)).length, [], []);
 }
 
 /**
@@ -130,7 +183,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   const me = g.human;
   if (g.flags.open !== 1 || !me || !g.nations[me]?.atWar.length) return [];
   ensureSupply(g);
-  const own = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me);
+  const own = g.corps.filter((c) => !c.dead && c.kind !== 'fort' && armyOf(c) === me && unbidden(g, c));
   const beside = new Set<number>(), rings = new Set<number>();
   for (const c of own) {
     if (c.ap > 0) for (const j of g.regions[c.reg].nb) beside.add(j);
@@ -141,10 +194,10 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
   for (const j of beside) {
     const r = g.regions[j];
     if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) continue;
-    const can = candidates(g, r).filter((c) => !blocked(g, c, r));
+    const can = candidates(g, r).filter((c) => unbidden(g, c) && !blocked(g, c, r));
     if (can.some(fights)) goals.push({ key: `a${j}`, r, with: can, by: (cs) => attackBy(g, me, cs, r, seen) });
   }
-  for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
+  for (const j of rings) goals.push({ key: `s${j}`, r: g.regions[j], with: stormCandidates(g, j).filter((c) => unbidden(g, c)), by: (cs) => stormBy(g, me, cs, g.regions[j]) });
   // Each by itself first; then the best chooses its corps, and the next is asked again wherever it has lost some.
   const waits = goals.map((x) => ({ x, now: x.by(x.with) })).filter((w): w is { x: Goal; now: GoodAttack } => !!w.now);
   const used = new Set<number>(), out: GoodAttack[] = [];
@@ -166,7 +219,7 @@ export function attacksNow(g: Game, seen: Uint8Array = sightOf(g, g.human)): Goo
 
 /**
  * This attack read again just before it is ordered, after others of the same press have changed the front: the corps that
- * are still where they were and may still go. `sure` as attacksNow has it. Null where it is no longer worth making.
+ * are still where they were and may still go, and all of them where the attack is his own call. `sure` as attacksNow has it. Null where it is no longer worth making.
  */
 export function readAgain(g: Game, x: GoodAttack, seen: Uint8Array = sightOf(g, g.human)): GoodAttack | null {
   const me = g.human, r = g.regions[x.at];
@@ -174,5 +227,5 @@ export function readAgain(g: Game, x: GoodAttack, seen: Uint8Array = sightOf(g, 
   const was = new Set(x.corps);
   if (x.what === 'storm') return stormBy(g, me, stormCandidates(g, x.at).filter((c) => was.has(c.id)), r);
   if (!hostileUnits(g, r, me).length || whyNotAttack(g, r)) return null;
-  return attackBy(g, me, candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), r, seen);
+  return attackBy(g, me, candidates(g, r).filter((c) => was.has(c.id) && !blocked(g, c, r)), r, seen, x.sure);
 }
