@@ -84,7 +84,7 @@ export const GOV = data as unknown as {
   };
   wings: { top: number; hawks: { won: number; wins: number; lost: number }; doves: { defeats: number; losses: number; spare: number; rest: number } };
   promise: { every: number; months: number[]; reach: number; memory: number; deep: number[]; fullOdds: number; oddsMost: number; perDepth: number; perMonth: number; haste: number; back: number; size: Record<TownSize, number>; bands: Band[] };
-  head: { every: number; answer: number; streak: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
+  head: { every: number; answer: number; streak: number; recent: number; winnable: number; chance: number; sacked: number; refused: number; watch: number; vindicated: number; wrong: number };
 };
 
 const MINISTER: Record<string, Minister> = Object.fromEntries(GOV.ministers.map((m) => [m.id, m]));
@@ -1256,20 +1256,26 @@ function lostWords(g: Game, b: LostBattle): string {
   return b.att ? `was thrown back from ${place} in ${date(b.t)}, attacking at ${oddsNum(b.odds)} to 1` : `lost the defence of ${place} in ${date(b.t)} to an attack at ${oddsNum(b.odds)} to 1`;
 }
 
-/** The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the field it has not been proved wrong about. */
+/**
+ * The general the cabinet would name: the one with the most defeats running that could have been won, a commander in the
+ * field it has not been proved wrong about. (The Pacific playtest of 24 December 2026, find J48: in August 1942 it asked
+ * for a man thrown back from Wenchow in September 1939, three years before, his only battle.) Only defeats of the last
+ * `head.recent` months count, for the choice and in the words; with none that recent it asks for nobody this month.
+ */
 function toBlame(g: Game, nat: string, st: GovState): { gen: General; why: string; lost: LostBattle[] } | null {
   const blamed = st.blame !== undefined && g.turn - st.blame <= 1;
   const need = blamed ? 1 : GOV.head.streak;
+  const recent = (gen: General): LostBattle[] => heldAgainst(gen).filter((b) => g.turn - b.t < GOV.head.recent);
   let best: General | null = null, most = 0;
   for (const gen of g.generals) {
     if (gen.nat !== nat || gen.status !== 'active' || gen.corps < 0) continue;
     if (gen.traits.includes('vindicated') || st.stood?.general === gen.id) continue;
-    const k = heldAgainst(gen).length;
+    const k = recent(gen).length;
     if (k < need) continue;
     if (!best || k > most || (k === most && (gen.rec.costly > best.rec.costly || (gen.rec.costly === best.rec.costly && gen.id < best.id)))) { best = gen; most = k; }
   }
   if (!best) return null;
-  const lost = heldAgainst(best).slice(-3), told = lost.map((b) => lostWords(g, b));
+  const lost = recent(best).slice(-3), told = lost.map((b) => lostWords(g, b));
   const said = told.length > 1 ? `${told.slice(0, -1).join(', ')} and ${told[told.length - 1]}` : told[0];
   return { gen: best, lost, why: `He ${said}. The cabinet holds that ${lost.length === 1 ? 'it was a battle' : 'these were battles'} he could have won${blamed ? ', and its directive was not carried out' : ''}.` };
 }
