@@ -133,8 +133,10 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (40 since the landings' notes of that day: a force ashore with its harbour wrecked)
     // (45 since finds J53 and J63 of the Pacific playtest of the same day: the oil and the supplies each stop a run once
     // when they are nearly out and once when they are, and the row months ahead of that, which stops none, is told)
-    expect(QUIET_ROWS.length).toBe(45);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(45);
+    // (46 since find 1 of the third playtest of 24 December 2026: N CORPS WAIT IN THE REAR is a class of its own, a
+    // chore that stops no run.)
+    expect(QUIET_ROWS.length).toBe(46);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(46);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -143,7 +145,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       else expect(c.why, c.id).toBe('');
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['withered', 'fleet-idle', 'stores-year', 'promise-next', 'directive-kept', 'directive-due', 'besieging', 'reserves', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });

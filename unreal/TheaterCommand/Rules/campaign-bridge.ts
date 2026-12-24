@@ -194,6 +194,8 @@ import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrder
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
+import { reservesOf } from '../../../src/campaign/reserves';
+import { movesAct, movesPage, movesRow } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -3093,6 +3095,8 @@ function alarmsOf(s: Game) {
 const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
 /** The towns away from home his campaign asks for that an enemy threatens (troubleabroad.ts), once a picture: the list asks in two places. */
 const pictureGoalThreats = (s: Game): GoalThreat[] => inPicture(s, 'goal towns', () => { try { return goalThreats(s, s.human!, pictureSight(s)); } catch { return []; } });
+/** The same as ids, for MOVE THE ARMY: an army at such a town stays there (reserves.ts). */
+const goalTownsNear = (s: Game): number[] => pictureGoalThreats(s).map((x) => x.region);
 
 // (Rules 84.2.6; ruling 211(a) as passed at 16:54 UTC.) His own guns left alone round an enemy town: his siege's own row
 // in the tray, red while the cure is in his hands, plain where nothing of his can reach them. (Rules 84.3: a press on a
@@ -7021,6 +7025,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
+  // (Release 2, reserves.ts; the playtest of 24 December 2026, find 1) The reserves sent up at one press.
+  if (s.flags.open === 1 && s.nations[s.human]?.alive) out.push({ id: 'moves', label: 'MOVE THE ARMY' });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
   // (Release 2, annexasks.ts) Land a dated event would give him: his cabinet's question, while it is open.
@@ -7099,7 +7105,9 @@ function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: stri
     // is left has a row on the screen. What is due, and every chance that passes (a storm, an open road, an offer of
     // peace), keeps a row of its own. With five rows or fewer nothing folds here.
     const line = [...fresh, ...stale];
-    const heap = new Set(line.filter((r) => r.cls || r.chore === 1));
+    // (The third playtest of the same day, find 1: with the Germans before Moscow 23 corps waited in the rear, and the row
+    // that sends them up was one of 4 CHORES WAIT. So many keep a row of their own while there is room, moves-page.ts.)
+    const heap = new Set(line.filter((r) => (r.cls && r.chore !== 2) || r.chore === 1));
     const idle = [2, 3].flatMap((c) => line.filter((r) => r.chore === c).reverse());
     while (idle.length && line.length - heap.size + 1 > TODO_SHOWN) heap.add(idle.shift()!);
     if (heap.size > 1) {
@@ -7140,7 +7148,7 @@ function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
 }
 
 /** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. `chore` says when a plain row may share one with others where the list is longer than the screen: 1 a standing chore (as every `cls` is), 2 something left idle, 3 the last of these to join it. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string; chore?: 1 | 2 | 3; /** (aims.ts) His next aim's row: it stands only while the list has room for it. */ spare?: boolean; /** (moves-page.ts) A row that takes no place on a full list, as the empty offices of the cabinet: it waits, or joins the chores that share a row (todoRoom). */ late?: boolean; /** (forgotten.ts) Which of two rows of one title it is, for the quiet run (quiet.ts QuietRow). */ sort?: string; /** A row that only offers something (open enemy ground, a town to build in, an idle design team, an aim): while his country burns it stands after every other (todoFold). */ offer?: boolean }
 
 /**
  * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
@@ -7517,7 +7525,10 @@ function todoRows(s: Game): TodoRow[] {
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
   // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
-  try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (The third playtest of the same day, find 1: half of Germany's march orders took a rear corps to the front, one army at
+  // a time.) Where the front has room for them the row leads to the page that sends them all, MOVE THE ARMY; the older row
+  // stands only where it has none.
+  try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
@@ -8902,17 +8913,22 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
  * the aim always.
  */
 function todoRoom<T extends { t: string }>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
-  let bare = fold(rows.filter((r) => !r.spare && r.cls !== 'seats'));
+  // (The third playtest of 24 December 2026, find 1.) So does a handful of corps that wait in the rear (moves-page.ts `late`).
+  const late = (r: TodoRow): boolean => r.cls === 'seats' || !!r.late;
+  let bare = fold(rows.filter((r) => !r.spare && !late(r)));
   if (bare.length < TODO_SHOWN && rows.some((r) => r.spare)) {
-    const more = fold(rows.filter((r) => r.cls !== 'seats'));
+    const more = fold(rows.filter((r) => !late(r)));
     if (more.length === bare.length + 1) bare = more;
     else rows = rows.filter((r) => !r.spare);
   } else rows = rows.filter((r) => !r.spare);
   // (The Pacific playtest of 24 December 2026, find A26.) The offices of the cabinet that stand empty come after the aim:
   // that row takes no job's place either. Where the list is full it is one of the chores that share a row already, or it waits.
-  if (!rows.some((r) => r.cls === 'seats')) return bare;
-  const all = fold(rows), shared = bare.some((x) => / CHORES WAIT$/.test(x.t));
-  return all.length === bare.length + 1 || (all.length === bare.length && (shared || bare.length < TODO_SHOWN)) ? all : bare;
+  let kept = rows.filter((r) => !late(r));
+  for (const row of rows.filter(late).sort((a, b) => Number(!!b.late) - Number(!!a.late))) {
+    const more = rows.filter((r) => r === row || kept.includes(r)), all = fold(more), shared = bare.some((x) => / CHORES WAIT$/.test(x.t));
+    if (all.length === bare.length + 1 || (all.length === bare.length && (shared || bare.length < TODO_SHOWN))) { bare = all; kept = more; }
+  }
+  return bare;
 }
 
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
@@ -9081,6 +9097,7 @@ function forcesPage(s: Game): Page | null {
     // (Version 72) The crossings of a defended sea, and the plan the player names among them: the grand campaign only.
     top: [
       ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
+      ...(s.flags.open === 1 ? [{ label: 'MOVE THE ARMY', act: 'open:moves', ok: true, tip: 'The corps that wait in the rear, where each would go, and one press that sends them all up to the front.' }] : []),
       ...holdTop(s, offer, up),
     ],
     sections: [
@@ -10852,6 +10869,7 @@ function page(id: string, region = -1) {
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -11265,6 +11283,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     try { why = dialCalls.whyNot && to ? dialCalls.whyNot(s, stop) : why; } catch { /* as it was */ }
     try { ok = !why && !!dialCalls.order && dialCalls.order(s, stop); } catch { ok = false; }
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'moves') {
+    // (Release 2, MOVE THE ARMY; moves-page.ts) The reserves sent up, and a march of theirs stopped.
+    try { ({ ok, note } = humanUp(s) && !onEve(s) ? movesAct(s, part, goalTownsNear(s)) : { ok: false, note: 'It is not your month.' }); } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
