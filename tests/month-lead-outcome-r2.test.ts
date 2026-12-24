@@ -1,0 +1,159 @@
+// The month's card leads with what the month came to (the campaign playtest of 24 December 2026, the second look's
+// find 2: "the front page tells the wrong story, the lead goes to the bloodiest single fight").
+//
+// a. Landings and ground occupied without a battle: Rouen and Cherbourg taken in March 1941 read "The German front: No
+//    battle was fought. 2 provinces" under the lead "Four German submarines sunk"; of twenty months with a landing two led.
+// b. Gains told as defeats: "The attack on Latvia is thrown back" led a month in which five provinces were taken, and
+//    "The attack on Orel is thrown back" a month in which the second attack took Orel.
+// c. A collapse told as one town: six provinces lost with Minsk and Riga, lead "The siege of Kaunas is raised".
+// d. Eight rows "Panama declares war on Germany" before his own battles.
+// e. One town in opposite rows of one card.
+// And two small things of the card's: six honours rows of nineteen, and "Quiet on every front" in a month with a fleet
+// action and raids (that line is the war diary's: src/campaign/diary.ts).
+//
+// The months are built in the test as tests/month-card-82 builds them, and September 1939 is played through the rules'
+// doorway the 3D game plays by. Display only: the card reads the game and changes nothing in it.
+import { describe, expect, it } from 'vitest';
+import { atWar, createGame, declareWar } from '../src/campaign/game';
+import { monthCard, monthMark, type CardRow, type MonthCard } from '../src/campaign/monthcard';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { townSize } from '../src/campaign/towns';
+import type { BattleReport, Game, Headline, Region, SeaReport, SeaSide, Ships } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+const ME = 'GER';
+/** September 1939 on the wider world with nobody playing, Germany at war with Poland. */
+const START = ((): string => {
+  const g = startOpen(createGame(25, null));
+  if (!atWar(g, ME, 'POL')) declareWar(g, ME, 'POL');
+  return saveGame(g);
+})();
+const game = (): Game => loadGame(START)!;
+const isCity = (g: Game, r: Region): boolean => ['capital', 'city'].includes(townSize(g, r));
+/** Polish open country that Poland holds, no town and no harbour in it: nothing but the fight and the ground weighs. */
+const fields = (g: Game): Region[] => g.regions.filter((r) => r.owner === 'POL' && r.ctrl === 'POL' && townSize(g, r) === 'village' && !r.port);
+/** German provinces Germany holds, without a city and without a harbour. */
+const home = (g: Game): Region[] => g.regions.filter((r) => r.owner === ME && r.ctrl === ME && !isCity(g, r) && !r.port);
+
+let nextId = 9000;
+const unit = (nat: string, men = 30000): BattleReport['attackers'][number] => ({ name: 'I Corps', nat, kind: 'inf', divs: 3, men, lost: 0, fate: '' });
+/** A land battle in the month's reports. Germany attacks and takes the ground unless told otherwise. */
+function land(g: Game, at: Region, o: Partial<BattleReport> = {}): BattleReport {
+  const attNat = o.attNat ?? ME, defNat = o.defNat ?? 'POL';
+  const rep = {
+    id: nextId++, turn: g.turn, week: 2, region: at.id, regionName: at.name, attNat, defNat, attackers: [unit(attNat)], defenders: [unit(defNat)],
+    lines: [], aPower: 2, dPower: 1, odds: 2, level: 'win', taken: true, attLost: 1000, defLost: 2000, prisoners: 0, ...o,
+  } as unknown as BattleReport;
+  g.reports.push(rep);
+  return rep;
+}
+const ships = (o: Partial<Ships> = {}): Ships => ({ bb: 0, cv: 0, ca: 0, dd: 0, ss: 0, ...o });
+const fleet = (nat: string, name: string, has: Partial<Ships>, sunk: Partial<Ships> = {}): SeaSide => ({ nat, fleet: name, admiral: null, ships: ships(has), sunk: ships(sunk) });
+function sea(g: Game, o: Partial<SeaReport>): SeaReport {
+  const rep = { id: nextId++, turn: g.turn, zone: 0, zoneName: 'the North Sea', attNat: 'UK', defNat: ME, att: [], def: [], lines: [], aPower: 1, dPower: 1, odds: 1, level: 'win', won: true, ...o } as unknown as SeaReport;
+  g.seaReports.push(rep);
+  return rep;
+}
+const news = (g: Game, h: Partial<Headline> & Pick<Headline, 'kind' | 'text'>): void => { g.headlines.push({ turn: g.turn, week: 2, ...h }); };
+/** The card's rows in their order: what found no band, then the lead story, then the rest. */
+const order = (c: MonthCard): CardRow[] => [...c.rows.filter((r) => r.cls === 2 && r.tag !== 'WAR'), ...(c.lead ? [c.lead] : []), ...c.rows.filter((r) => r.cls !== 2 || r.tag === 'WAR')];
+/** The rows of the fighting for one province (a front's own row is not one of them). */
+const at = (c: MonthCard, r: Region): CardRow[] => order(c).filter((x) => x.region === r.id && x.cls === 3 && x.kind !== 'THE FRONT');
+/** The ground changes hands as the month's fighting left it: the card reads who holds it now against its mark. */
+const hold = (who: string, ...rs: Region[]): void => { for (const r of rs) r.ctrl = who; };
+
+describe('one row a town, with its end state (find 2e)', () => {
+  it('an attack thrown back and then the province taken: taken at the second attempt', () => {
+    const g = game();
+    const [a] = fields(g);
+    const mark = monthMark(g, ME);
+    land(g, a, { taken: false, attLost: 25090, defLost: 6244 });
+    land(g, a, { attLost: 19750, defLost: 31963 });
+    hold(ME, a);
+    const card = monthCard(g, mark, ME), rows = at(card, a);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'WON', head: `${a.name} is taken at the second attempt`, line: 'The second attack took the province.' });
+    expect(rows[0].figures.map((f) => `${f.n} ${f.label}`)).toEqual(['44,840 lost', '38,207 theirs']);
+    expect(card.lead).toBe(rows[0]);
+  });
+
+  it('taken, and held against the counter-attack; held twice and lost at the third attack', () => {
+    const g = game();
+    const [a] = fields(g), [x] = home(g);
+    const mark = monthMark(g, ME);
+    land(g, a);
+    land(g, a, { attNat: 'POL', defNat: ME, taken: false });
+    hold(ME, a);
+    for (const won of [false, false, true]) land(g, x, { attNat: 'POL', defNat: ME, taken: won });
+    hold('POL', x);
+    const card = monthCard(g, mark, ME);
+    expect(at(card, a)).toHaveLength(1);
+    expect(at(card, a)[0]).toMatchObject({ tag: 'WON', head: `${a.name} is taken and held`, line: 'Taken, and held against a counter-attack.' });
+    expect(at(card, x)).toHaveLength(1);
+    expect(at(card, x)[0]).toMatchObject({ tag: 'LOST', head: `${x.name} is lost at the third attack`, line: 'The third attack broke the line.' });
+  });
+
+  it('a province taken, and lost again with no battle of his, says so', () => {
+    const g = game();
+    const [a] = fields(g);
+    const mark = monthMark(g, ME);
+    land(g, a);
+    // (The game keeps the month a province last changed hands, and who held it before: Poland's again, after it was his.)
+    a.since = g.turn;
+    a.prev = ME;
+    const rows = at(monthCard(g, mark, ME, { whole: true }), a);
+    expect(rows.map((r) => `${r.tag}: ${r.line}`)).toEqual(['WON: One corps took the province. It was lost again before the month was out.']);
+  });
+
+  it('their relief thrown back and then his siege broken: one row that says how it ended', () => {
+    const g = game();
+    const town = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && isCity(g, r) && !r.cap)!;
+    const mark = monthMark(g, ME);
+    land(g, town, { attNat: 'POL', defNat: ME, relief: true, taken: false, attLost: 64648, defLost: 20827 } as Partial<BattleReport>);
+    land(g, town, { attNat: 'POL', defNat: ME, relief: true, attLost: 4503, defLost: 4416 } as Partial<BattleReport>);
+    const rows = at(monthCard(g, mark, ME), town);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].tag).toBe('LOST');
+    expect(rows[0].line).toMatch(/ Earlier this month: their relief thrown back\.$/);
+    expect(rows[0].figures.map((f) => `${f.n} ${f.label}`)).toEqual(['25,243 lost', '69,151 theirs']);
+  });
+});
+
+// ---- Through the doorway the 3D game plays by ---------------------------------------------------------------
+interface Card { lead: { stamp: string; headline: string; region: number; figures: { value: string; label: string }[] } | null; rows: { tag: string; region: number; text: string; place: string; figures: { value: string; label: string }[] }[] }
+interface Bridge {
+  start(o: object): unknown;
+  save(): { text: string };
+  view(): { corps: { id: number; nat: string; reg: number; canOrder: boolean; ap: number; kind: string; garrison?: boolean }[] };
+  reach(ids: number[]): { regions: { id: number; attack?: boolean }[] };
+  previewAttack(ids: number[], to: number, all?: boolean): { ids: number[]; chance: number } | null;
+  attack(ids: number[], to: number): { report: BattleReport | null };
+  endMonth(): { month: Card };
+}
+const TC = (globalThis as Record<string, unknown>).TC as Bridge;
+const MLAWA = 41;
+
+describe('September 1939, played through the bridge', () => {
+  it('Mlawa: one corps alone is thrown back, the rest take it, and the card has one row for it', () => {
+    TC.start({ view: 'grand', human: 'GER', seed: 1, world: true });
+    const war = loadGame(TC.save().text)!;
+    const loss = TC.attack([4], MLAWA).report!;
+    const rest = war.corps.filter((c) => c.nat === 'GER' && !c.dead && c.id !== 4).map((c) => c.id);
+    const win = TC.attack(TC.previewAttack(rest, MLAWA, true)!.ids, MLAWA).report!;
+    expect([loss.taken, win.taken]).toEqual([false, true]);
+    const card = TC.endMonth().month;
+    // The ground at Mlawa has one story, the lead's or a row's: nothing beside it says the attack was thrown back.
+    const rows = card.rows.filter((r) => r.place === 'Mlawa'), leads = card.lead?.region === MLAWA && card.lead.headline.startsWith('Mlawa');
+    expect(rows.length + (leads ? 1 : 0)).toBe(1);
+    const ours = (loss.attLost + win.attLost).toLocaleString('en-US'), theirs = (loss.defLost + win.defLost + win.prisoners).toLocaleString('en-US');
+    if (leads) {
+      expect(card.lead).toMatchObject({ stamp: 'WON', headline: 'Mlawa is taken at the second attempt' });
+      expect(card.lead!.figures.slice(1).map((f) => `${f.value} ${f.label}`)).toEqual([`${ours} men lost`, `${theirs} of theirs`]);
+    } else {
+      expect(rows[0]).toMatchObject({ tag: 'WON', text: 'The second attack took the province.' });
+      expect(rows[0].figures.map((f) => `${f.value} ${f.label}`)).toEqual([`${ours} lost`, `${theirs} theirs`]);
+    }
+  });
+
+});
