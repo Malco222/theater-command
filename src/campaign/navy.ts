@@ -2425,7 +2425,10 @@ export function coastReport(g: Game, att: string): void {
     // (The Japan playtest of 15 December 2026, finding 6: only a coast the landing rules' own count of the Pacific's
     // landing ships would carry these troops to, so the watch never warns of a landing that cannot come.)
     const ours = lost.filter((r) => r.ctrl === d);
-    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g, att, r));
+    // (A rival's demand, parley.ts rivalShut, played by hand on 24 December 2026: while Japan was bound to Attu alone the
+    // watch warned America twice that three corps at Kushiro could try a landing at Puget Sound. True of the ships, not of
+    // the rule: a coast that country's ships leave alone this month is no coast the watch warns for.)
+    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g, att, r) && !rivalShut(g, att, r));
     if (!coasts.length) continue;
     let seen: { quay: Region; coast: Region; corps: number } | null = null;
     for (const q of ours.length ? lone : quays) {

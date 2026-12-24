@@ -183,9 +183,9 @@ import { postroomSays, postroomSet, postsSay, setPostroom } from '../../../src/c
 import { cratedSays, cratedSet, cratesTip, setCrated } from '../../../src/campaign/cratedair';
 import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/secondwave';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
-import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalSet, setRival } from '../../../src/campaign/noscript';
+import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
-import { demandOnPlayer, type DemandView } from '../../../src/campaign/sandclaims';
+import { demandOnPlayer, rivalComing, type DemandView } from '../../../src/campaign/sandclaims';
 import { gatheringOnPlayer, type Gathering } from '../../../src/campaign/gathering';
 import { OWN, wants as ownWants } from '../../../src/campaign/ownwars';
 import { CUTOFF } from '../../../src/campaign/cutoff';
@@ -7400,7 +7400,7 @@ function peacePage(s: Game): Page | null {
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}`;
+  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
@@ -7581,6 +7581,9 @@ function demandRow(s: Game): TodoRow | null {
   const k = d.guard?.watch && abroadPage(s) ? 'page:abroad' : d.region >= 0 ? `goto:${d.region}` : 'diplomacy';
   const press = k === 'page:abroad' ? ' A press opens ARMS AND THE BORDER, where a watch is kept.' : k.startsWith('goto:') ? ` A press shows you ${d.ground}.` : '';
   const rests = d.rests === 1 ? 'a month' : `${d.rests} months`;
+  // (Played by hand on 24 December 2026: the Soviet row was headed JAPAN IS HELD OFF and America's JAPAN IS HELD OFF AT
+  // ATTU. A long place name keeps its place in the title, in fewer words.)
+  const heldOff = fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)));
   if (d.state === 'eased' && d.busy.length) {
     // (It has gone to war with somebody else, and a claimant marches from peace only.)
     const foes = listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e));
@@ -7598,7 +7601,7 @@ function demandRow(s: Game): TodoRow | null {
       tip: `${name} still demands ${d.ground}, but it has no landing force at the harbour it would sail from. If that lasts ${rests} it lets the demand rest.${needs ? ` Should it bring one up: ${needs}` : ''}`,
     };
     return {
-      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+      k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', t: heldOff,
       tip: `${name} still demands ${d.ground}, but its admirals will not risk the crossing while your fleets and aircraft cover those waters as they do. If that lasts ${rests} it lets the demand rest.${needs ? ` Should they leave: ${needs}` : ''}`,
     };
   }
@@ -7611,7 +7614,7 @@ function demandRow(s: Game): TodoRow | null {
   }
   if (d.state === 'eased') {
     return {
-      k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, `YOUR ${KIN} IS HELD OFF`)),
+      k, t: heldOff,
       tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to ${go} for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
     };
   }
@@ -7619,6 +7622,27 @@ function demandRow(s: Game): TodoRow | null {
   return {
     k, tone: s.turn + 1 >= d.from ? 2 : 1, t: fit(`${NAME} DEMANDS ${AT}`, fit(`A ${KIN} DEMANDS ${AT}`, `A ${KIN} DEMANDS YOUR GROUND`)),
     tip: `${name} demands ${d.ground} and may ${go} for it ${when}. ${demandNeeds(d)}${press}`,
+  };
+}
+
+/**
+ * (A rival's demand, sandclaims.ts rivalComing.) The row of the chief's list in the months a rival is at war with him
+ * for the ground it demanded and has not taken it: red, first with the demand's own row gone. It says where it comes,
+ * that it comes for nothing else, and what his staff reckons would still hold it. A press shows him the ground.
+ * (Played by hand on 24 December 2026: the month Japan declared war and sailed for Attu the list opened with his next
+ * aim, and a division sent to Attu in that very month still stopped the landing.)
+ */
+function comingRow(s: Game): TodoRow | null {
+  const d = rivalComing(s);
+  if (!d) return null;
+  const name = s.nations[d.nat]?.name ?? d.nat, NAME = name.toUpperCase(), AT = d.ground.toUpperCase();
+  const fit = (long: string, short: string): string => (long.length <= 34 ? long : short);
+  const sea = d.rival === 'sea', G = d.guard;
+  const holds = !G ? '' : G.more > 0 ? ` Your staff reckons ${G.more === 1 ? '1 more division' : `${G.more} more divisions`} there would still hold it off, sent this month.` : ` Your staff reckons ${d.ground} is held strongly enough as it stands.`;
+  return {
+    k: d.region >= 0 ? `goto:${d.region}` : 'diplomacy', tone: 2,
+    t: sea ? fit(`${NAME} SAILS FOR ${AT}`, fit(`A RIVAL SAILS FOR ${AT}`, 'A RIVAL SAILS FOR YOUR GROUND')) : fit(`${NAME} MARCHES ON ${AT}`, fit(`A RIVAL MARCHES ON ${AT}`, 'A RIVAL MARCHES ON YOUR GROUND')),
+    tip: `${name} is at war with you for ${d.ground} and ${sea ? 'may land there any day' : 'marches on it now'}.${holds} While it fights you alone it ${sea ? 'lands' : 'attacks'} nowhere else of yours.${d.region >= 0 ? ` A press shows you ${d.ground}.` : ''}`,
   };
 }
 
@@ -8232,6 +8256,8 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
   // (Release 2, Anything goes) A neighbour presses a demand for ground of his: its row stands until the demand is settled.
   try { const row = demandRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
+  // (Release 2, A rival's demand) A rival is at war with him for the ground it demanded and has not taken it yet.
+  try { const row = comingRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
   // (Release 2) A country that warned him is bringing its army or its ships up against him: its row stands until it declares war or stands them down.
   try { out.push(...gatherRows(s)); } catch { /* rules without the reading */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
@@ -8256,6 +8282,8 @@ function todoRows(s: Game): TodoRow[] {
       out.push({
         k: 'page:peace', t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
         tip: offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }),
+        // (An offer for ground it claimed, in the last month its army stands still for his answer and after: red.)
+        ...(offers.some((c) => c.urgent) ? { tone: 2 } : {}),
       });
     }
   }

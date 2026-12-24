@@ -19,6 +19,7 @@ import { allied, atWar, headline, setWar } from './game';
 import { loadGame, saveGame } from './save';
 import { SANDBOX, claimKeys, dealtClaim, dealtClaims, mapStrength, matches, noScript, rivalOn, scriptDraw, type DealtClaim } from './noscript';
 import { pinQuarrel } from './sandgoals';
+import { claimAims } from './parley';
 import type { Game, Region } from './types';
 
 const up = (g: Game, nat: string): boolean => { const n = g.nations[nat]; return !!n?.alive && !n.dormant; };
@@ -345,5 +346,33 @@ export function demandOnPlayer(g: Game): DemandView | null {
     if (state !== 'held' || (!busy.length && (!guard?.more || c.shy))) view = { id: c.id, nat: c.nat, ground: c.name, region: at ? at.id : -1, state, why, busy, from: (warned ?? g.turn) + C.notice, rests: Math.max(1, C.lapse - (g.turn - (g.flags[`amb:last:${c.id}`] ?? warned ?? g.turn))), guard, ...(c.rival ? { rival: c.lift ? 'sea' as const : 'land' as const } : {}), ...(c.shy ? { shy: c.shy } : {}) };
   }
   DEMAND.set(g, { key, view });
+  return view;
+}
+
+const COMING = new WeakMap<Game, { key: string; view: DemandView | null }>();
+
+/**
+ * (A rival's demand, noscript.ts rivalOn.) The demand a rival has gone to war with the player for and not yet taken, as
+ * his list reads it in those months: it sails or marches for that ground and nothing else of his (parley.ts claimAims),
+ * and what his staff reckons would still hold it (claims.ts claimGuard, as before the war). Null once it holds the
+ * ground, once it fights the war in full, and with that rule's switch off.
+ * (Played by hand on 24 December 2026: Japan declared war on America for Attu in February 1940 and landed in March. In
+ * the month between, the one in which a division sent there still stopped the landing, his list said nothing of Attu.)
+ */
+export function rivalComing(g: Game): DemandView | null {
+  const me = g.human;
+  if (!me || !rivalOn(g) || !g.nations[me]?.atWar.length) return null;
+  const c = dealtClaims(g).find((x) => x.on === me && x.rival && g.flags[`amb:go:${x.id}`] !== undefined && g.flags[`amb:done:${x.id}`] === undefined && atWar(g, me, x.nat));
+  if (!c) return null;
+  let sum = 0;
+  for (const u of g.corps) if (!u.dead && (u.nat === me || u.nat === c.nat)) sum = (sum * 31 + u.reg * 7 + Math.round(u.divs * u.str * u.org * 100)) | 0;
+  const at = g.byName[c.name], key = `${g.turn}|${c.id}|${at?.ctrl ?? ''}|${g.nations[me].atWar.join()}|${g.nations[c.nat].atWar.join()}|${sum}`;
+  const old = COMING.get(g);
+  if (old?.key === key) return old.view;
+  const aims = claimAims(g, c.nat);
+  const view: DemandView | null = aims && aims.length
+    ? { id: c.id, nat: c.nat, ground: c.name, region: at ? at.id : -1, state: 'pressing', why: null, busy: [], from: g.turn, rests: 0, guard: claimGuard(g, c), rival: c.lift ? 'sea' : 'land' }
+    : null;
+  COMING.set(g, { key, view });
   return view;
 }

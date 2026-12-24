@@ -10,8 +10,9 @@
 // off (troops on the ground, a fleet beside its way, no landing force at its harbour once its notice has run) and what
 // his list says of each; its staff brings that force to the harbour in the months of its notice; its war is for the
 // ground it named and nowhere else, from the quay its staff picks for that shore; a landing that has not come off in a
-// season ends in a peace for no ground; nothing of it reads for a small country or at another stop of the dial; and
-// the C++ rows name the one switch, on in the ship list.
+// season ends in a peace for no ground; what his list and the peace table say once it has declared (the month it sails,
+// the last month its army stands still, an offer withdrawn once it has taken more); nothing of it reads for a small
+// country or at another stop of the dial; and the C++ rows name the one switch, on in the ship list.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -19,20 +20,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { claimGuard, claimsMonth, moment } from '../src/campaign/claims';
-import { addCorps, atWar, createGame, removeCorps, setWar } from '../src/campaign/game';
+import { addCorps, atWar, capture, createGame, removeCorps, setWar } from '../src/campaign/game';
 import { HISTORY } from '../src/campaign/history';
 import { whyNotLand } from '../src/campaign/navy';
 import { SANDBOX, claimKeys, dealtClaim, dealtClaims, noScript, rivalMuster, rivalOn, rivalSet, setRival, type DealtClaim } from '../src/campaign/noscript';
-import { PARLEY, claimAims, parleyMonth, parleyOffer, parleySettle, rivalShut, setParley } from '../src/campaign/parley';
+import { PARLEY, claimAims, parleyAccept, parleyAsk, parleyCard, parleyMonth, parleyOffer, parleySettle, parleyTaken, rivalShut, setParley } from '../src/campaign/parley';
 import { setNoscript } from '../src/campaign/sandbox';
-import { dealClaim, demandOnPlayer, rivalGround } from '../src/campaign/sandclaims';
+import { dealClaim, demandOnPlayer, rivalComing, rivalGround } from '../src/campaign/sandclaims';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { OPEN, opensOn, quayFor, seaBase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
-interface Row { k: string; t: string; tip: string }
-const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { todo: Row[]; rival: boolean }; act(a: string): { ok: boolean; note: string }; r2Ship(acts: string[]): unknown; starts(): { level: number; depth: number }; start(o: object): unknown; endMonth(): unknown } }).TC;
+interface Row { k: string; t: string; tip: string; tone?: number }
+const TC = (globalThis as unknown as { TC: { load(text: string): unknown; save(): { text: string }; view(): { todo: Row[]; rival: boolean }; act(a: string): { ok: boolean; note: string }; r2Ship(acts: string[]): unknown; starts(): { level: number; depth: number }; start(o: object): unknown; endMonth(): unknown; page(id: string): { note: string } | null } }).TC;
 
 const C = HISTORY.claims, R = SANDBOX.rival;
 
@@ -355,6 +356,161 @@ describe('its war is for the ground it named (parley.ts rivalShut)', () => {
     setRival(off, false);
     warMonth(off, R.tired);
     expect(parleySettle(off, 'JAP')).toBeNull();
+  }, 600000);
+});
+
+describe('once it has declared: his list and the peace table (played by hand on 24 December 2026)', () => {
+  /** Japan at war with America for Attu, its landing force at Kushiro and nobody ashore yet. */
+  function sailed(): { g: Game; c: DealtClaim } {
+    const g = seated();
+    opening(g);
+    const c = japans(g);
+    muster(g);
+    untilWar(g, c.id);
+    expect(atWar(g, 'JAP', 'USA')).toBe(true);
+    return { g, c };
+  }
+  /** A place changes hands; where Japan takes it, a corps of its own stands on it. */
+  function fallen(g: Game, name: string, by = 'JAP'): void {
+    const r = g.byName[name];
+    for (const u of [...r.units, ...(r.garr ?? [])]) if (u.nat !== by) removeCorps(g, u);
+    capture(g, r, by);
+    if (by === 'JAP') addCorps(g, 'JAP', 'Northern Army', 'inf', 1, name, {});
+  }
+  const stand = PARLEY.sand.stand;
+
+  it('the month it is at war for the ground and has not landed, his list says so in red, and what would still hold it', () => {
+    const { g, c } = sailed();
+    expect(rivalComing(g)).toMatchObject({ id: c.id, nat: 'JAP', ground: 'Attu', rival: 'sea', state: 'pressing' });
+    expect(row(g)).toEqual({
+      k: `goto:${g.byName['Attu'].id}`, tone: 2, t: 'JAPAN SAILS FOR ATTU',
+      tip: 'Japan is at war with you for Attu and may land there any day. Your staff reckons 1 more division there would still hold it off, sent this month. While it fights you alone it lands nowhere else of yours. A press shows you Attu.',
+    });
+    // (a division sent there in that month)
+    const held = loadGame(saveGame(g))!;
+    addCorps(held, 'USA', 'Alaska Command', 'inf', 1, 'Attu', {});
+    expect(row(held)!.tip).toBe('Japan is at war with you for Attu and may land there any day. Your staff reckons Attu is held strongly enough as it stands. While it fights you alone it lands nowhere else of yours. A press shows you Attu.');
+    // (nothing with the switch off, nothing once it fights somebody else too, and nothing once it holds the ground: the offer's row then)
+    const off = loadGame(saveGame(g))!;
+    setRival(off, false);
+    expect(rivalComing(off)).toBeNull();
+    expect(row(off)).toBeUndefined();
+    const wide = loadGame(saveGame(g))!;
+    setWar(wide, 'JAP', 'CHN');
+    expect(rivalComing(wide)).toBeNull();
+    fallen(g, 'Attu');
+    expect(rivalComing(g)).toBeNull();
+    parleyTaken(g, 'JAP');
+    expect(row(g)).toMatchObject({ k: 'page:peace', t: 'JAPAN OFFERS PEACE' });
+  }, 600000);
+
+  it('by land the same row says "marches"', () => {
+    const g = seated('SOV');
+    opening(g);
+    const c = japans(g);
+    for (let k = 0; g.flags[`amb:go:${c.id}`] === undefined && k < 24; k++) opening(g);
+    expect(atWar(g, 'JAP', 'SOV')).toBe(true);
+    expect(row(g)).toMatchObject({
+      tone: 2, t: 'JAPAN MARCHES ON NORTH SAKHALIN',
+      tip: 'Japan is at war with you for North Sakhalin and marches on it now. Your staff reckons 3 more divisions there would still hold it off, sent this month. While it fights you alone it attacks nowhere else of yours. A press shows you North Sakhalin.',
+    });
+  }, 600000);
+
+  it('the last month its army stands still, and from then on, the offer\'s row is red and says what comes and what it can reach', () => {
+    const { g } = sailed();
+    fallen(g, 'Attu');
+    parleyTaken(g, 'JAP');
+    expect(parleyOffer(g, 'JAP')).toBe(true);
+    expect(g.headlines[g.headlines.length - 1].text).toBe('Japan offers you peace: it keeps Attu, the ground it demanded, and gives back everything else it has taken. What you have taken from it goes back too. The offer stands while it holds Attu and nothing more of yours. Open PEACE TALKS to accept it. Its army goes no further for now: PEACE TALKS says for how long.');
+    const stands = 'Japan has offered you peace. The offer stands while it holds Attu and nothing more of yours.';
+    // (while it still stands for more than this month: as before, and the row is plain)
+    for (let left = stand - 1; left > 0; left--) {
+      const card = parleyCard(g, 'JAP')!;
+      expect(card.urgent).toBeUndefined();
+      expect(card.offered).toBe(`${stands} Its army goes no further this month or the next${left > 1 ? ` ${left}` : ''}.`);
+      expect(row(g)!.tone).toBeUndefined();
+      warMonth(g);
+    }
+    // (the last month it stands)
+    expect(claimAims(g, 'JAP')).toEqual([]);
+    let card = parleyCard(g, 'JAP')!;
+    expect(card.urgent).toBe(true);
+    const m = /^(.*) Its army goes no further this month\. From next month it fights the war in full and can reach (.+), (.+), (.+) and (\d+) more\. Once it has taken more of yours it no longer signs for Attu alone\.$/.exec(card.offered);
+    expect(m, card.offered).not.toBeNull();
+    expect(m![1]).toBe(stands);
+    // (what the map shows: harbours of his within a landing's range of a harbour Japan holds, the three worth most named)
+    for (const nm of m!.slice(2, 5)) expect(g.byName[nm], nm).toMatchObject({ ctrl: 'USA' });
+    expect(m!.slice(2, 5)).toContain('Pearl Harbor');
+    expect(Number(m![5])).toBeGreaterThan(3);
+    expect(row(g)).toMatchObject({ k: 'page:peace', t: 'JAPAN OFFERS PEACE', tone: 2, tip: card.tips!.chip });
+    expect(card.tips!.chip).toContain('From next month it fights the war in full and can reach');
+    // (and once it stands no longer)
+    warMonth(g);
+    expect(claimAims(g, 'JAP')).toBeNull();
+    card = parleyCard(g, 'JAP')!;
+    expect(card.urgent).toBe(true);
+    expect(card.offered).toMatch(/ Its army no longer waits for your answer\. It fights the war in full now and can reach .+ and \d+ more\. Once it has taken more of yours it no longer signs for Attu alone\.$/);
+    expect(row(g)!.tone).toBe(2);
+    expect(card.lines.join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bJAP\b|\bUSA\b/);
+  }, 600000);
+
+  it('once it has taken more than it demanded it no longer signs for that ground alone, until that is all it holds again', () => {
+    const { g, c } = sailed();
+    fallen(g, 'Attu');
+    parleyTaken(g, 'JAP');
+    warMonth(g, stand);
+    expect(claimAims(g, 'JAP')).toBeNull();
+    expect(parleySettle(g, 'JAP')).toMatchObject({ kind: 'claim', id: c.id });
+    // (it takes Kiska: reached for before its month is out, the offer is gone there and then, with its news)
+    const quick = loadGame(saveGame(g))!;
+    fallen(quick, 'Kiska');
+    expect(parleyAccept(quick, 'JAP')).toEqual({ ok: false, said: 'Japan withdraws its offer of peace: it has taken Kiska as well, and no longer signs for Attu alone.' });
+    expect(atWar(quick, 'JAP', 'USA')).toBe(true);
+    // (and as its own month ends it is withdrawn, so no offer stands on his list that it would not sign)
+    fallen(g, 'Kiska');
+    expect(parleySettle(g, 'JAP')).toBeNull();
+    const before = g.headlines.length;
+    parleyTaken(g, 'JAP');
+    expect(parleyOffer(g, 'JAP')).toBe(false);
+    expect(g.headlines.length).toBe(before + 1);
+    expect(g.headlines[before]).toMatchObject({ head: 'Japan withdraws its offer', text: 'Japan withdraws its offer of peace: it has taken Kiska as well, and no longer signs for Attu alone.', nat: 'JAP' });
+    parleyTaken(g, 'JAP');
+    expect(g.headlines.length).toBe(before + 1);
+    expect(row(g)).toBeUndefined();
+    expect(parleyAsk(g, 'JAP').ok).toBe(false);
+    expect(atWar(g, 'JAP', 'USA')).toBe(true);
+    const lines = parleyCard(g, 'JAP')!.lines.join(' ');
+    expect(lines).toContain('Japan will not talk yet.');
+    expect(lines).toContain('Taking back what you have lost would count: Attu (1), Kiska (1).');
+    warMonth(g);
+    expect(parleyOffer(g, 'JAP')).toBe(false);
+    // (a neighbour's claim, and this one with the switch off, is signed for whatever else it holds: a small country's way out stays)
+    const off = loadGame(saveGame(g))!;
+    setRival(off, false);
+    expect(parleySettle(off, 'JAP')).toMatchObject({ kind: 'claim', id: c.id });
+    // (he takes Kiska back: Attu is all it holds of his again, and it offers again as the month opens)
+    fallen(g, 'Kiska', 'USA');
+    expect(parleySettle(g, 'JAP')).toMatchObject({ kind: 'claim', id: c.id });
+    warMonth(g);
+    expect(parleyOffer(g, 'JAP')).toBe(true);
+    expect(g.headlines[g.headlines.length - 1].head).toBe('Japan offers peace');
+    const said = parleyAccept(g, 'JAP');
+    expect(said.ok).toBe(true);
+    expect(atWar(g, 'JAP', 'USA')).toBe(false);
+    expect(g.byName['Attu']).toMatchObject({ owner: 'JAP', ctrl: 'JAP' });
+    expect(g.byName['Kiska']).toMatchObject({ owner: 'USA', ctrl: 'USA' });
+  }, 600000);
+
+  it('PEACE TALKS says how a rival signs, in its own numbers, and only with the switch on', () => {
+    const { g } = sailed();
+    TC.load(saveGame(g));
+    const note = TC.page('peace')!.note;
+    expect(note).toContain(`for no ground at all once its war is ${PARLEY.sand.tired} months old and it holds nothing of yours`);
+    expect(note).toContain(`A great power that demanded ground of yours signs the same way, with two differences. One that came by sea signs for no ground once its war is ${R.tired} months old and it holds nothing of yours. And once it holds more of yours than it demanded, it no longer signs for that ground alone: the war then ends as any other does.`);
+    expect(note).not.toMatch(/undefined|NaN|\{|\}/);
+    setRival(g, false);
+    TC.load(saveGame(g));
+    expect(TC.page('peace')!.note).not.toContain('A great power that demanded ground of yours');
   }, 600000);
 });
 
