@@ -143,6 +143,14 @@ public:
 	 */
 	void OrderLive(const FString& CommandJson);
 	void PlaceLive(int32 Block, double X, double Y, double Face);
+	/** Drawing up while he places his army (release 2): several blocks placed as one act, all of them or none
+	 * (LandCommand::General::PlaceMany's list); and his blocks in hand, or all of his, drawn up in a formation (its
+	 * word: line, two, wedge, column). The rules place them and name the one that cannot go. */
+	void PlaceManyLive(const FString& ListJson);
+	void DrawUpLive(const FString& Kind);
+	/** The map of the field pressed or dragged on (release 2): his view glides to that place on the field (metres,
+	 * held to the field), any unit followed let go; the film, where it has the screen, gives it back first. */
+	void GeneralMapLook(double FieldX, double FieldY);
 	void BeginFight();
 	/** The scene's state for the general's screen to change (his hand, what is armed): the screen's own. */
 	FLandBattleState* EditState() { return State.Get(); }
@@ -214,6 +222,9 @@ private:
 	 * own ground surface (M_LandSurface: the same colours with the ground's grain), or on the campaign's without it. */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> GroundInk;
+	/** How this battle's fields lie, a picture for GroundInk (release 2's "fieldrows": LayFieldRows); none without. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> FieldRowsMap;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ThingInk;
 	/** The hedges' and trees' leaves on their cards (M_LandLeaves: cut out, both faces lit; build_content.py); none
@@ -557,6 +568,8 @@ private:
 		 * keeps the body he had, and it must not be left standing where the picture next looks. */
 		bool bDrawnAt = false;
 		double DrawnAt[3] = { 0.0, 0.0, 0.0 };
+		/** How much bigger than life he was last drawn (the general's view and the mass shot; 1 his own size). */
+		float Grow = 1.0f;
 	};
 	TArray<FManDrawn> MenDrawn;
 	/** Men who leave with their block walk or run off; no body left where the camera last saw it (trial word "leave"). */
@@ -692,6 +705,8 @@ private:
 		int32 Kind = -1, Slot = -1;
 		FVector At = FVector::ZeroVector;
 		float Yaw = 0.0f;
+		/** Its size as laid (the man's Grow). */
+		float Size = 1.0f;
 		/** His place as last posed (field metres, PlaceAsPosed): unchanged, nothing of the ground is asked. */
 		FVector Gate = FVector(1e30);
 		/** The ground's up where it was last read (field metres), read again once he is half a metre from there. */
@@ -701,6 +716,11 @@ private:
 	TArray<FManShade> ManShades;
 	TArray<TArray<int32>> ManShadeFree;
 	bool bManShadesMade = false;
+	/** From the general's view every man has his shade, however far, and one too far off to throw a real shadow lies in
+	 * the sun's own (release 2, the trial word "longshadows"; LandShade::Cast). SunShadeLight: the light left in it, as
+	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
+	bool bLongShadows = false;
+	double SunShadeLight = 1.0;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;
@@ -808,6 +828,8 @@ private:
 	/** The battle's clock held, the first time the game is run, until the materials' shaders are compiled. */
 	bool bShadersReady = false;
 	double ShaderWait = 0.0;
+	/** The pictures in a row with no shader left to compile, while it waits for them (Tick). */
+	int32 ShaderQuiet = 0;
 	bool bBegun = false;
 	bool bOwnInput = false;
 	/** r.ScreenPercentage as the campaign had it, while "-TheaterLandSize=" holds its own; -1 none. */
@@ -1020,10 +1042,20 @@ private:
 	/** A block carried in the setup step (-1 none), and its facing. */
 	int32 GeneralCarry = -1;
 	double GeneralCarryFace = 0.0;
+	/** The block carried is one of several in hand, with drawing up on (release 2): they are carried as one. */
+	bool bGeneralCarryAll = false;
+	/** A number group's key last pressed and when (real seconds; release 2): pressed again at once, the view glides to
+	 * its units. */
+	int32 GeneralGroupKey = 0;
+	double GeneralGroupAt = -10.0;
 	/** His last click on open ground with an order given there: when (real seconds) and where (pixels), for a second
 	 * click there that sends them at the double. */
 	double GeneralClickAt = -10.0;
 	FVector2D GeneralClickWhere = FVector2D::ZeroVector;
+	/** The free view (release 2): his unit last taken in hand by a click on the field and when (real seconds), for a
+	 * second click on it that locks the view on it. */
+	int32 GeneralPickBlock = -1;
+	double GeneralPickAt = -10.0;
 	/** Each frame, after the clock: the clipboard brought to the time shown, its tags and routes put on the screen. */
 	void ShowGeneral();
 	/** Field notes: the desk begun when his screen first comes up, its facts read this frame, the notebook written when
@@ -1073,6 +1105,12 @@ private:
 	 * "-TheaterLandViewsAt=<battle seconds>": -1 none; -2 not yet read) and how far it has gone. */
 	double ViewsCheckAt = -2.0;
 	int32 ViewsCheckStep = 0;
+	/** The Mac's check of the free view (release 2, "-TheaterLandFreeViewAt=<battle seconds>": -1 none; -2 not yet
+	 * read), how far it has gone, and the frames drawn and the real seconds gone since its last step. */
+	double FreeCheckAt = -2.0;
+	int32 FreeCheckStep = 0;
+	int32 FreeCheckFrames = 0;
+	double FreeCheckReal = 0.0;
 	/**
 	 * The film in a corner (release 2; Brian, 24 November 20:38Z): while he commands from his own view, the film
 	 * director's shot in a small window. A second picture of the field, drawn small through the film's lens every few
@@ -1128,6 +1166,9 @@ private:
 
 	bool Open();
 	void LoadInks();
+	/** Release 2's "fieldrows": the ground's paint changed for M_LandFields and handed this field's own map, once the
+	 * field is built and before its tiles are laid. Nothing with the word off, the material missing or snow lying. */
+	void LayFieldRows();
 	void LayField();
 	/** Scarred ground (release 2): the old holes of the battles fought here before, laid as the battle opens. */
 	void LayScars();

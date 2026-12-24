@@ -289,6 +289,9 @@ namespace LandScape
 		virtual void Tally(int Houses, int Damaged, int Farmsteads) = 0;
 	};
 
+	/** What lies in rows under a crop's word (Region::CropWord). */
+	LandField::Lies LiesOfWord(const char* Word);
+
 	/**
 	 * A ground's look: what LandField asks where a place is drawn differently from the bocage. Every step has a plain
 	 * answer here; a region overrides what it changes.
@@ -313,6 +316,10 @@ namespace LandScape
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
 		virtual double LaneDepth(double /*X*/, double /*Y*/) const { return 0.12; }
 		virtual double LaneHalf(bool bVillage, double U) const { return (bVillage ? 3.2 : 2.6) + 0.8 * U; }
+		/** Whether wheels leave their tracks on its lanes: earth and gravel do, a paved street does not. */
+		virtual bool LaneRutted() const { return true; }
+		/** How green the rank strip beside a lane and down its middle grows, 1 to 0 (dry stones and dust). */
+		virtual double LaneGreen() const { return 1.0; }
 
 		// ---- the parcels
 		/** Whether the bocage's hedgerows are laid (no region yet wants them). */
@@ -337,6 +344,12 @@ namespace LandScape
 		virtual const char* CropWord(int Crop) const = 0;
 		/** Whether a crop is standing corn (a tank lays it flat between its tracks). */
 		virtual bool IsCorn(int Crop) const { return Crop < 0; }
+		/** What lies in rows on a parcel of this crop in this month (LandField::Lies), for the ground seen from above. */
+		virtual LandField::Lies LiesOf(int Crop) const { return LiesOfWord(CropWord(Crop)); }
+		/** Whether a parcel of this crop is cut into strips that lie each their own way: then LiesAt is asked at every place. */
+		virtual bool LiesInStrips(int /*Crop*/) const { return false; }
+		/** What lies in rows at a place, and the way they run (Angle, radians from east: the parcel's grain when asked). */
+		virtual LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const { return LiesOf(S.Crop); }
 
 		// ---- what stands on it
 		/** The village or the farms round the rules' town (houses from the kit, walls, yards, wells). */

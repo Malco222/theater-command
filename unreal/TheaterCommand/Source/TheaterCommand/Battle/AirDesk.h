@@ -648,6 +648,13 @@ namespace AirDesk
 		void SetStrips(const std::vector<Strip>& Given) { Strips = Given; }
 		static constexpr double OnStrip = 400.0;
 		bool HomeSeen(double T) const { return Scrambling() && Guard < 0 && T >= RaidLong + TargetLong && T < RaidLong + TargetLong + ClimbLong; }
+		/**
+		 * The shots' clock, Real seconds on from T. It waits for the take-off's field (AIR-SCENE.md item 143): with one still
+		 * being made (bMaking), the target's shot stays on its last picture, its eye come to rest, FieldWait seconds at most.
+		 * Waited: how long it has, the scene's to keep, 0 as the flyover begins.
+		 */
+		static constexpr double FieldWait = 3.0;
+		double Clock(double T, double Real, bool bMaking, double& Waited) const;
 		static constexpr double ScrambleGapVics = 2.5, ScrambleGapFours = 3.0, ScrambleLast = 3.0, ScrambleRoll = 250.0;
 		static constexpr double ScrambleOff = 50.0, ScrambleGain = 3.0, ScrambleRise = 2.5, ScrambleRiseGain = 1.5;
 		static constexpr double ScrambleQuarter = 35.0, ScrambleLookDown = 10.0, ScrambleShare = 175.0 / 2881.0;

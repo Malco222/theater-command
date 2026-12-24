@@ -284,6 +284,11 @@ export function pursuitLine(t: FieldTicket<LandPlace>, result: FieldResult, rep:
   const more = lost - onField;
   if (more <= Math.max(10, onField * 0.01)) return null;
   const army = t[s].human ? 'your army' : `the ${t[s].adj} army`;
+  // Pursued on the field (release 2, pursue): the field's own line on this card already says how long the pursuit ran and
+  // the men it cost, so this line says only what the campaign books beyond the field, and the pursuit is told once (the
+  // UI director, 26 November 2026, 13:32Z, H). The bill itself is reckoned as ever, the rules' own or the field's where
+  // that is larger, so a day pursued never costs the broken army less than one ended at the break.
+  if (result.pursued) return `Beyond the field, ${army} lost ${more.toLocaleString('en-GB')} more men on the way back and as prisoners.`;
   if (!result.broke) return `As ${army} withdrew under fire, it lost ${more.toLocaleString('en-GB')} more men in the rearguard and as stragglers.`;
   return `After ${army} broke, it lost ${more.toLocaleString('en-GB')} more men in the pursuit and as prisoners.`;
 }
