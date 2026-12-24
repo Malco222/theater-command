@@ -9,18 +9,32 @@ OUT="${TRUELAND_OUT:-${TMPDIR:-/tmp}/true_land}"
 mkdir -p "$OUT"
 python3 "$HERE/cut.py" "$SRC/Campaign/CampaignMapActor.h" "$SRC/Campaign/CampaignMapActor.cpp" "$OUT"
 # (the sums that need no engine at all, by themselves and at their strictest)
-for SUMS in MapWoods MapFields MapRivers MapSmoke MapCrowns; do
+for SUMS in MapWoods MapFields MapRivers MapSmoke MapCrowns MapBridges; do
   echo "#include \"Campaign/$SUMS.h\"" > "$OUT/$SUMS.cpp"
   ${CXX:-g++} -std=c++20 -O1 -Wall -Wextra -Wshadow -Wfloat-conversion -Werror -I"$SRC" -c "$OUT/$SUMS.cpp" -o "$OUT/$SUMS.o"
 done
-${CXX:-g++} -std=c++20 -O2 -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror -I"$HERE/shim" -I"$OUT" "$HERE/land_test.cpp" "$SRC/Campaign/CampaignTrueLand.cpp" "$SRC/Campaign/CampaignTrueWoods.cpp" -idirafter "$SRC" -pthread -o "$OUT/land_test"
-python3 - "$HERE/../../../../src/generated/campaign-rivers.json" "$OUT/rivers.txt" <<'COURSES'
+${CXX:-g++} -std=c++20 -O2 -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror -I"$HERE/shim" -I"$OUT" "$HERE/land_test.cpp" "$SRC/Campaign/CampaignTrueLand.cpp" "$SRC/Campaign/CampaignTrueWoods.cpp" "$SRC/Campaign/CampaignBridges.cpp" -idirafter "$SRC" -pthread -o "$OUT/land_test"
+python3 - "$HERE/../../../../src/generated" "$OUT" <<'COURSES'
 import json, sys
 great = "Rhine Danube Vistula Dnieper Volga Don Elbe Oder Loire Seine Rhone Po Nile Dvina Niemen Bug Dniester".split()
-with open(sys.argv[2], "w") as out:
-    for river in json.load(open(sys.argv[1]))["rivers"]:
+of = lambda name: json.load(open(f"{sys.argv[1]}/{name}.json"))
+rivers = of("campaign-rivers")
+with open(sys.argv[2] + "/rivers.txt", "w") as out:
+    for river in rivers["rivers"]:
         points = river["pts"]
-        if len(points) > 1:
-            print(0.625 if river["name"] in great else 0.425, len(points), *(value for point in points for value in point), file=out)
+        print(0.625 if river["name"] in great else 0.425, len(points), *(value for point in points for value in point), file=out)
+with open(sys.argv[2] + "/net.txt", "w") as out:
+    for town in of("campaign-map")["regions"]:
+        # (how far its roofs reach: FirstTownRadius and TownSpread, but for the towns that have less room)
+        flags = town.get("flags", {})
+        capital, city, big = flags.get("cap"), town["terrain"] == "urban", town.get("vp", 0) >= 2 or town.get("fac", 0) >= 2
+        some = town.get("vp", 0) > 0 or town.get("fac", 0) > 0 or flags.get("oil") or flags.get("port")
+        print("town", town["id"], town["x"], town["y"], 17.7 if capital else 11.9 if city else 8.0 if big else 5.3 if some else 3.0, file=out)
+        for poly in town["polys"]:
+            print("province", town["id"], len(poly[0]), 0, 0, *(value for point in poly[0] for value in point), file=out)
+    for link in of("campaign-rails")["links"]:
+        print("rail", *link[:4], file=out)
+    for crossing in rivers["crossings"]:
+        print("crossing", *crossing[:5], file=out)
 COURSES
-"$OUT/land_test" "$OUT/rivers.txt"
+"$OUT/land_test" "$OUT/rivers.txt" "$OUT/net.txt"
