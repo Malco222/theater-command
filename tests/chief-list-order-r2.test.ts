@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { setDamage } from '../src/campaign/citydamage';
 import { addCorps, capture, computeSupply, handsUpIn, removeCorps } from '../src/campaign/game';
+import { shareLastRow, type WarnedRow } from '../src/campaign/morewarnings';
+import { quietSentence } from '../src/campaign/quiet';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -92,4 +94,30 @@ describe('the chief\'s list: what is lost this month first, and the chores in on
     const stood = (game().flags as unknown as { todoStood?: Record<string, number> }).todoStood;
     expect(stood).toMatchObject({ towns: 1, ruins: 1 });
   }, 240000);
+});
+
+// The rest of find 5: a sixth red or amber row was never drawn. No war can lay this out yet: the list writes five kinds of
+// urgent row at most, so the rows here are the list's own words, handed to the piece the list is sent through.
+describe('more warnings than the screen has rows', () => {
+  const row = (k: string, t: string, tone?: number): WarnedRow => ({ k, t, tip: `${t}.`, ...(tone ? { tone } : {}) });
+  const five = [row('goto:1', 'HELSINKI IS BESIEGED', 2), row('goto:2', '3 CORPS HAVE NO SUPPLIES', 2), row('page:cabinet', 'THE CABINET WANTS A HEAD', 2), row('goto:3', 'TAKEN GROUND GOES BACK', 1), row('siege:4', 'THE ENEMY IS BESIDE VYBORG', 1)];
+  const more = [row('goto:5', 'A CORPS HAS NO SUPPLIES', 1), row('page:cabinet', 'YOUR PROMISE IS DUE NEXT MONTH', 1)];
+  const chores = row('page:repairs', '4 CHORES WAIT');
+  const share = (rows: WarnedRow[]): WarnedRow[] => shareLastRow(rows, (r) => r.tone ?? 0, 5, (t) => quietSentence(t, (w) => w === 'vyborg' || w === 'helsinki'));
+
+  it('five warnings keep a row each, and the list is not touched', () => {
+    const rows = [...five, chores];
+    expect(share(rows)).toBe(rows);
+  });
+
+  it('with more, the fifth row names every one that has none, and a press opens the first of them', () => {
+    const out = share([...five, ...more, chores]);
+    expect(out.map((r) => r.t)).toEqual(['HELSINKI IS BESIEGED', '3 CORPS HAVE NO SUPPLIES', 'THE CABINET WANTS A HEAD', 'TAKEN GROUND GOES BACK', '3 MORE WARNINGS', '4 CHORES WAIT']);
+    expect(out[4]).toEqual({ k: 'siege:4', t: '3 MORE WARNINGS', tone: 1, tip: 'More warnings stand than the list has rows, so these share the last: The enemy is beside Vyborg; A corps has no supplies; Your promise is due next month. A press opens the first.' });
+  });
+
+  it('is red if any of them is red', () => {
+    const red = [...five.slice(0, 3), row('goto:8', 'TURKU IS BESIEGED', 2), row('goto:9', 'OULU IS BESIEGED', 2), ...five.slice(3)];
+    expect(share(red)[4]).toMatchObject({ t: '3 MORE WARNINGS', tone: 2, k: 'goto:9' });
+  });
 });

@@ -65,7 +65,7 @@ import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/dan
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
-import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
+import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRowSigns, quietSentence, quietTip, type QuietRowMark, type QuietSign } from '../../../src/campaign/quiet';
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
@@ -256,6 +256,8 @@ import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
 import { shownLevel } from '../../../src/campaign/shownlevel';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
+import { cabinetAlarmOn, setCabinetAlarm } from '../../../src/campaign/government';
+import { shareLastRow } from '../../../src/campaign/morewarnings';
 import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
 import { HOSP, hospOn, setHosp, woundedLine } from '../../../src/campaign/fieldhospitals';
@@ -1118,7 +1120,8 @@ function drawView(step = false) {
       } catch { return []; }
     })(),
     // (Version 59) The town a directive of the war cabinet names, and the months left: for a small seal on the map.
-    seal: (() => { try { const d = pictureGov(s)?.directive; return d && d.region !== undefined && d.region >= 0 ? { region: d.region, left: d.left } : null; } catch { return null; } })(),
+    // (Release 2: none while that directive is set aside because his country is in danger.)
+    seal: (() => { try { const d = pictureGov(s)?.directive; return d && d.region !== undefined && d.region >= 0 && !d.waits ? { region: d.region, left: d.left } : null; } catch { return null; } })(),
     // (Version 60) And the town the player has promised the cabinet, with the months left: a second seal.
     vow: (() => { try { const pr = (pictureGov(s) as { promise?: { region?: number; left: number } | null } | null)?.promise; return pr && pr.region !== undefined && pr.region >= 0 ? { region: pr.region, left: pr.left } : null; } catch { return null; } })(),
     // Towns under siege that the player knows of (Version 54): region, 1 if the ring is closed, months of stores left.
@@ -1319,6 +1322,8 @@ function drawView(step = false) {
     warDiary: diaryOn(s), heldLine: heldOn(s), dumpFires: dumpFiresOn(s),
     // (Release 2, armistice.ts) Whether the armistice leaves Vichy France an army at home.
     armisticeArmy: armisticeArmyOn(s),
+    // (Release 2, government.ts) Whether the player's cabinet asks for no enemy town while his country can fall next month.
+    cabinetAlarm: cabinetAlarmOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -5809,7 +5814,7 @@ function province(id: number) {
         const d = gov?.directive;
         const pr = (gov as { promise?: { region?: number; town: string; left: number; progress: string } | null } | null)?.promise;
         return [
-          d && d.region === r.id ? `The war cabinet's directive: ${d.title}. ${d.left <= 1 ? 'It is due this month.' : `${d.left} months left.`} ${d.progress}` : '',
+          d && d.region === r.id ? `The war cabinet's directive: ${d.title}. ${d.waits ? '' : d.left <= 1 ? 'It is due this month. ' : `${d.left} months left. `}${d.progress}` : '',
           pr && pr.region === r.id ? `Your word to the cabinet: ${pr.town} ${pr.left <= 1 ? 'this month' : `within ${pr.left} months`}. ${pr.progress}` : '',
         ].filter(Boolean).join('\n');
       } catch { return ''; }
@@ -6625,6 +6630,14 @@ function pagesOf(s: Game): { id: string; label: string }[] {
  * END THE MONTH button, the screen that deals with it, and a word of explanation. Nothing here has to be done.
  */
 function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
+  // (The rest of find 5 of the playtest of 24 December 2026.) Should more red and amber rows stand than the screen draws,
+  // the last it draws names all that have no row: "3 MORE WARNINGS" (morewarnings.ts).
+  const names = quietNames(s);
+  return shareLastRow(todoFolded(s), (r) => todoTone(s, r), TODO_SHOWN, (t) => quietSentence(t, names));
+}
+
+/** The chief's list with its chores folded, before the warnings that find no row on the screen are gathered (shareLastRow). */
+function todoFolded(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
   // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
   // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
   // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
@@ -6671,7 +6684,7 @@ const saidOf = (rows: TodoRow[]): string => rows.map((r) => r.said ?? r.t.toLowe
  * How a row of the chief's list stands, as the 3D game draws it (ToDoTone in CampaignHUD.cpp, the same rule in the same
  * order): 2, red, he loses something this month; 1, amber, the same falls due next month; 0, plain.
  */
-function todoTone(s: Game, r: TodoRow): number {
+function todoTone(s: Game, r: Pick<TodoRow, 'k' | 't' | 'tone'>): number {
   if (r.tone && r.tone > 0) return Math.min(r.tone, 2);
   if (/DUE THIS MONTH$/.test(r.t) || r.t === 'THE CABINET IS ABOUT TO FALL') return 2;
   if (/DUE NEXT MONTH$/.test(r.t)) return 1;
@@ -6911,6 +6924,10 @@ function todoRows(s: Game): TodoRow[] {
       } else if ((gov as { promise?: { town: string; left: number } | null }).promise && (gov as { promise?: { town: string; left: number } | null }).promise!.left <= 2) {
         const pr = (gov as { promise?: { town: string; left: number } | null }).promise!;
         out.push({ k: 'page:cabinet', t: pr.left <= 1 ? 'YOUR PROMISE IS DUE THIS MONTH' : 'YOUR PROMISE IS DUE NEXT MONTH', tip: `You promised the cabinet ${pr.town}. Open THE CABINET.` });
+      } else if (d?.waits) {
+        // (Find 12 of the playtest of 24 December 2026: "Take Belomorsk" beside "Finland can fall next month".) Set aside
+        // for as long as the alarm stands: nothing is due, so it is plain, and shares the chores' row where the list is long.
+        out.push({ k: 'page:cabinet', t: 'THE DIRECTIVE IS SET ASIDE', tip: `${d.title}. ${d.progress} Open THE CABINET.`, chore: 3, said: 'the directive is set aside (THE CABINET)' });
       } else if (d && d.issued === s.turn) {
         out.push({ k: 'page:cabinet', t: 'A NEW DIRECTIVE', tip: `${d.by}: ${d.title}. ${d.text} Open THE CABINET.` });
       } else if (d && d.left <= 2) {
@@ -9601,10 +9618,12 @@ function cabinetPage(s: Game): Page | null {
     trade: { label: 'OPEN TRADE AGREEMENTS', act: 'open:trade', tip: 'Your trade agreements, and who would sign another.' },
   };
   const directive: PageRow[] = d ? [{
-    nat: s.nations[d.from] ? d.from : v.nat, title: `${d.title}  \u00B7  ${d.left <= 1 ? 'due this month' : `${months(d.left)} left`}`,
-    lines: [d.text, `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
+    nat: s.nations[d.from] ? d.from : v.nat, title: `${d.title}  \u00B7  ${d.waits ? 'set aside' : d.left <= 1 ? 'due this month' : `${months(d.left)} left`}`,
+    lines: [d.text,
+      // (Release 2: set aside while his country is in danger, it has no last month until the danger has passed; `progress` says why.)
+      d.waits ? `Set by ${d.by.replace(/^The /, 'the ')}. Once the danger has passed you have ${months(d.left)} to do it.` : `Set by ${d.by.replace(/^The /, 'the ')}, to be done by the end of ${turnToDate(d.due).label}.`, d.progress, d.waits ? '' : (d as { oddsLine?: string }).oddsLine ?? '', `Reward: ${d.reward}.`.replace(/\.\.$/, '.'),
       // (Version 63) What ignoring it costs: a building or an agent is a small matter, with a flat price that is not counted with the directives ignored.
-      (d as { small?: boolean }).small ? `Ignored: a small matter. The cabinet's trust falls by ${d.price} and no further, and it is not counted with the directives you have ignored.`
+      d.waits ? '' : (d as { small?: boolean }).small ? `Ignored: a small matter. The cabinet's trust falls by ${d.price} and no further, and it is not counted with the directives you have ignored.`
         : `Ignored: the cabinet's trust falls by ${d.price}, and settles lower until a directive is carried out.`,
       (d as { hard?: boolean }).hard ? 'The cabinet knows the place is strongly held: it has given more time and a larger reward.' : '',
       (d as { again?: boolean }).again ? 'The cabinet has asked for this before.' : ''].filter(Boolean),
@@ -9614,7 +9633,7 @@ function cabinetPage(s: Game): Page | null {
       (() => {
         const why = up ? whyNotSetAsideDirective(s) : notNow;
         const aside = (d as { asidePrice?: number }).asidePrice ?? d.price, next = (d as { asideNext?: number }).asideNext;
-        return { label: 'SET IT ASIDE', act: 'cabinet:aside', ok: why === null, danger: true,
+        return { label: d.waits ? 'GIVE IT UP' : 'SET IT ASIDE', act: 'cabinet:aside', ok: why === null, danger: true,
           tip: why ?? `Tells the cabinet it will not be done. Costs ${aside} of its trust at once${aside < d.price ? `, where letting it lapse would cost ${d.price}` : ''}${next !== undefined ? `. The next directive would then be set in ${turnToDate(next).label}` : ''}.` };
       })(),
     ],
@@ -9698,7 +9717,7 @@ function cabinetPage(s: Game): Page | null {
   // general, and the player's own promise; then the ministers, the decrees, and the minutes.
   const filled = v.seats.filter((seat) => seat.minister.id !== 'caretaker').length, inForce = v.tracks.filter((t) => t.at > 0).length;
   const tabs: { id: typeof cabinetTab; label: string; tip: string }[] = [
-    { id: 'now', label: `BUSINESS${x.head ? '  \u00B7  A QUESTION' : d && d.left <= 2 ? '  \u00B7  DUE' : ''}`, tip: 'The directive, a general the cabinet asks about, and your own word to it.' },
+    { id: 'now', label: `BUSINESS${x.head ? '  \u00B7  A QUESTION' : d && d.left <= 2 && !d.waits ? '  \u00B7  DUE' : ''}`, tip: 'The directive, a general the cabinet asks about, and your own word to it.' },
     { id: 'table', label: `MINISTERS  \u00B7  ${filled} OF ${v.seats.length}`, tip: 'The four offices, who holds them, and the hawks and doves at the table.' },
     { id: 'decrees', label: `DECREES${inForce ? `  \u00B7  ${inForce} IN FORCE` : ''}`, tip: 'The measures your government has decreed, and the next step of each.' },
     { id: 'minutes', label: 'MINUTES', tip: "What moved the cabinet's trust, and what it has minuted." },
@@ -11017,6 +11036,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : `The Armistice Army is off: an armistice disbands every French corps in France, and Vichy France is left with its troops overseas only.${signed && s.nations.VIC?.alive ? ' The army Vichy France has now stays.' : ''}`;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'cabinetalarmrule') {
+    // (Release 2, government.ts) The cabinet heeds the alarm, switched in any month; it is read as his next month opens.
+    ok = setCabinetAlarm(s, part[1] === 'on');
+    note = cabinetAlarmOn(s)
+      ? 'The cabinet heeds the alarm: from your next month on, while your country can fall next month, the war cabinet asks for no enemy town. It asks you to hold the capital, or for nothing. A town it had asked for already is set aside until the danger has passed, and its clock does not run.'
+      : 'The cabinet does not heed the alarm: it sets its directives, and their clocks run, whatever danger your country is in.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'wornoutrule') {
     // (Release 2, wornout.ts) Worn out in the line, switched in any month.
     ok = setWorn(s, part[1] === 'on');
@@ -11444,7 +11471,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const why = whyNotSetAsideDirective(s);
       const title = v?.directive?.title ?? 'The directive';
       ok = !why && orderSetAside(s);
-      note = ok ? `${title}: set aside. The cabinet takes note.` : why ?? 'There is no directive to set aside.';
+      note = ok ? `${title}: ${v?.directive?.waits ? 'given up' : 'set aside'}. The cabinet takes note.` : why ?? 'There is no directive to set aside.';
     }
     return { ok, note, fly, flies, open, view: view() };
   }
@@ -12921,6 +12948,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).heldLine = (on: boolean) => { const s = game(); setHeld(s, !!on); return { on: heldOn(s) }; };
 // (Release 2, armistice.ts) The Armistice Army: TC.armisticeArmy(on) at any time; the options page uses act('armisticearmyrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).armisticeArmy = (on: boolean) => { const s = game(); setArmisticeArmy(s, !!on); return { on: armisticeArmyOn(s) }; };
+// (Release 2, government.ts) The cabinet heeds the alarm: TC.cabinetAlarm(on) at any time; the options page uses act('cabinetalarmrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).cabinetAlarm = (on: boolean) => { const s = game(); setCabinetAlarm(s, !!on); return { on: cabinetAlarmOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -12992,6 +13021,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, armistice.ts: the Armistice Army, switched in any month; it acts on the day France signs, so a war
   // where France has fallen is left as it is.)
   armisticearmyrule: (s) => setArmisticeArmy(s, true) && armisticeArmyOn(s),
+  // (Release 2, government.ts: the cabinet heeds the alarm, switched in any month, so an older war takes it too.)
+  cabinetalarmrule: (s) => setCabinetAlarm(s, true) && cabinetAlarmOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness

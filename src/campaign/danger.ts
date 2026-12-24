@@ -349,6 +349,15 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
   return null;
 }
 
+/**
+ * Whether the red alarm for the country stands: the months `fallWarning` says "can fall next month", "yields next month"
+ * or that this is its last. The player's war cabinet asks him for no enemy town while it does (government.ts, cabinetAlarmOn).
+ */
+export function redAlarm(g: Game, viewer: string | null = g.human): boolean {
+  const r = reading(g, viewer);
+  return !!r && (r.lastMonth || r.canFall || !!yieldBand(g, r.nat));
+}
+
 /** Whether the enemy was within reach as the mark was taken: what `fallWarning` is told, so that it says so once. */
 export function withinReach(g: Game, viewer: string | null = g.human): boolean {
   const r = reading(g, viewer);
