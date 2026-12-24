@@ -1,0 +1,6 @@
+# Bremen's board in December with the rims its pictures have had since 54767a26 (AIR-SCENE.md item 127), and the same board as
+# Singapore's, Darwin's and Chungking's: 54767a26's painter, before it kept what neighbouring points share (item 131).
+Bremen: f3d04d768379bc38 693b4970d4af8726 84497c2cea6cf7a5 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Singapore: 55792e3f6d40e7fa c60da009895cdac7 eb7b549582683e9c | plan Bremen villages 2120 links 3012 bridges 31 spires 447 segments 211743 coast 1
+Darwin: 2a6895f1512f0c95 713ebc865eab1a22 b652e946a113f471 | plan Bremen villages 934 links 866 bridges 14 spires 288 segments 81199 coast 1
+Chungking: da6aaadc7c3ef0ba 16fe818bce4c2a67 c122c7ee2f179e0a | plan Bremen villages 3838 links 5649 bridges 27 spires 12 segments 317708 coast 1

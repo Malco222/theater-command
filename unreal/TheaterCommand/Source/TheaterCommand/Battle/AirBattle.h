@@ -740,6 +740,15 @@ private:
 	TMap<int32, TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe>> HullOwns;
 	/** The frame from which the next of them may be made a mesh (0: none has been). */
 	uint64 HullOwnFrom = 0;
+	/** Those near and still without, by key, asked anew each frame: her group, over how many coats, and how far from the eye
+	 * she is. HullOwnBegin begins the nearest of them. */
+	struct FHullWant
+	{
+		int32 Group = -1;
+		int32 Under = 0;
+		double Away = 0.0;
+	};
+	TMap<int32, FHullWant> HullOwnWants;
 	/** Her two painted sheets and the two under laid paint again for each of AirHullOwn::DirtOf, four a look, as HullInks has
 	 * them: no two bombers side by side are as dirty as each other. */
 	UPROPERTY()
@@ -1430,11 +1439,13 @@ private:
 	/** Whether her group's letter stands on a triangle, by the group's name (AirHullOwn::OnTriangle). */
 	bool HullTriangle(const AirShow::PlaneOut& P) const;
 	void HullTick();
+	/** Begins laying what the nearest of HullOwnWants wears of her own, a couple at a time (AirParts::HullOwnAtOnce). */
+	void HullOwnBegin();
 	bool HullHang(int32 Key, UProceduralMeshComponent* Mesh, FPlaneMade& Made);
 	/** One of her meshes hung on To in her own tone of paint, her file's origin at its place there. */
 	UStaticMeshComponent* HullHung(USceneComponent* To, UStaticMesh* Each, int32 Key, const FVector& Middle, bool bShadow);
 	void HullTurn(FPlaneMade& Made, const FString& Part, const FVector& Middle, const FVector& Pivot, const FQuat& Turn);
-	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P);
+	void HullFly(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
 	/** Paint laid and made a mesh, hung over her (null while it is not made). */
 	UStaticMeshComponent* HullOver(UStaticMesh* Laid, USceneComponent* To, int32 Key, const FVector& Middle);
 	/** A mesh of hers in the inks of the bomber of that key: as dirty as she is. */

@@ -1,5 +1,6 @@
 #include "Campaign/CampaignTextures.h"
 
+#include "Async/ParallelFor.h"
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"
 
@@ -14,41 +15,62 @@ namespace
 		Target.BulkData.Unlock();
 	}
 
-	/** The next smaller copy of a picture: each pixel the average of the four it stands for. */
-	void Halve(const TArray<FColor>& In, int32 Width, int32 Height, bool bColour, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight)
+	/**
+	 * The next smaller copy of a picture: each pixel the average of the four it stands for. bAside: spread over the pool's
+	 * threads at the background's priority, in bands small enough that no other job waits long for one (a big picture's
+	 * first halving is a third of a second on one thread). The same pixels either way.
+	 */
+	void Halve(const TArray<FColor>& In, int32 Width, int32 Height, bool bColour, TArray<FColor>& Out, int32& OutWidth, int32& OutHeight, bool bAside = false)
 	{
-		OutWidth = FMath::Max(1, Width / 2);
-		OutHeight = FMath::Max(1, Height / 2);
-		Out.SetNumUninitialized(OutWidth * OutHeight);
-		for (int32 J = 0; J < OutHeight; ++J)
+		const int32 Wide = FMath::Max(1, Width / 2), High = FMath::Max(1, Height / 2);
+		OutWidth = Wide;
+		OutHeight = High;
+		Out.SetNumUninitialized(Wide * High);
+		const FColor* From = In.GetData();
+		FColor* To = Out.GetData();
+		auto Rows = [=](int32 Row0, int32 Row1)
 		{
-			const int32 J0 = FMath::Min(J * 2, Height - 1), J1 = FMath::Min(J * 2 + 1, Height - 1);
-			for (int32 I = 0; I < OutWidth; ++I)
+			for (int32 J = Row0; J < Row1; ++J)
 			{
-				const int32 I0 = FMath::Min(I * 2, Width - 1), I1 = FMath::Min(I * 2 + 1, Width - 1);
-				const FColor& A = In[J0 * Width + I0];
-				const FColor& B = In[J0 * Width + I1];
-				const FColor& C = In[J1 * Width + I0];
-				const FColor& D = In[J1 * Width + I1];
-				if (bColour)
+				const int32 J0 = FMath::Min(J * 2, Height - 1), J1 = FMath::Min(J * 2 + 1, Height - 1);
+				for (int32 I = 0; I < Wide; ++I)
 				{
-					// Colours are averaged as light, not as the numbers that stand for them, so a far-off patch
-					// of light and dark comes out as bright as it should.
-					FLinearColor Sum = FLinearColor(A) + FLinearColor(B) + FLinearColor(C) + FLinearColor(D);
-					Sum *= 0.25f;
-					FColor Mixed = Sum.ToFColor(true);
-					Mixed.A = static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4);
-					Out[J * OutWidth + I] = Mixed;
-				}
-				else
-				{
-					Out[J * OutWidth + I] = FColor(
-						static_cast<uint8>((A.R + B.R + C.R + D.R + 2) / 4),
-						static_cast<uint8>((A.G + B.G + C.G + D.G + 2) / 4),
-						static_cast<uint8>((A.B + B.B + C.B + D.B + 2) / 4),
-						static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4));
+					const int32 I0 = FMath::Min(I * 2, Width - 1), I1 = FMath::Min(I * 2 + 1, Width - 1);
+					const FColor& A = From[J0 * Width + I0];
+					const FColor& B = From[J0 * Width + I1];
+					const FColor& C = From[J1 * Width + I0];
+					const FColor& D = From[J1 * Width + I1];
+					if (bColour)
+					{
+						// Colours are averaged as light, not as the numbers that stand for them, so a far-off patch
+						// of light and dark comes out as bright as it should.
+						FLinearColor Sum = FLinearColor(A) + FLinearColor(B) + FLinearColor(C) + FLinearColor(D);
+						Sum *= 0.25f;
+						FColor Mixed = Sum.ToFColor(true);
+						Mixed.A = static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4);
+						To[J * Wide + I] = Mixed;
+					}
+					else
+					{
+						To[J * Wide + I] = FColor(
+							static_cast<uint8>((A.R + B.R + C.R + D.R + 2) / 4),
+							static_cast<uint8>((A.G + B.G + C.G + D.G + 2) / 4),
+							static_cast<uint8>((A.B + B.B + C.B + D.B + 2) / 4),
+							static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4));
+					}
 				}
 			}
+		};
+		constexpr int32 Band = 16;
+		if (bAside && High > Band)
+		{
+			// (Unbalanced: each band a batch of its own; without it the engine puts many together into one long one)
+			ParallelFor(FMath::DivideAndRoundUp(High, Band), [&Rows, High](int32 B) { Rows(B * Band, FMath::Min(High, (B + 1) * Band)); },
+				EParallelForFlags::BackgroundPriority | EParallelForFlags::Unbalanced);
+		}
+		else
+		{
+			Rows(0, High);
 		}
 	}
 
@@ -274,7 +296,7 @@ bool CampaignTextures::FLevels::Fits(int32 InWidth, int32 InHeight, bool bInColo
 		&& Each[0].Num() == Pixels.Num() && FMemory::Memcmp(Each[0].GetData(), Pixels.GetData(), static_cast<SIZE_T>(Pixels.Num()) * sizeof(FColor)) == 0;
 }
 
-void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out)
+void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor>& Pixels, bool bColour, FLevels& Out, bool bAside)
 {
 	// (Level by level as Fill makes them: the same halving, from the same full-size pixels.)
 	Out = FLevels();
@@ -296,7 +318,7 @@ void CampaignTextures::MakeLevels(int32 Width, int32 Height, const TArray<FColor
 			break;
 		}
 		int32 SmallerW = 0, SmallerH = 0;
-		Halve(Level, W, H, bColour, Smaller, SmallerW, SmallerH);
+		Halve(Level, W, H, bColour, Smaller, SmallerW, SmallerH, bAside);
 		Out.Each.Add(MoveTemp(Level));
 		Level = MoveTemp(Smaller);
 		W = SmallerW;

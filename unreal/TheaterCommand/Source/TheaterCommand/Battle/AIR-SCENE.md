@@ -3931,3 +3931,26 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
    any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
    jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
+131. **A raid opens without standing still** (release 2, 24 December 2026; no row, no switch, no new asset). In all four raid
+   runs of the Mac's night of 24 December the picture stood for 1.2 to 2.5 s two seconds into the flyover, just after 24 close-up
+   B-17s were hung in one frame (found by the speed thread).
+   **What stood** (thirteen raid logs of 23 December laid side by side): the draw thread. In the nine where the ground was still being
+   painted it had frames of 0.5 to 1.2 s, and the last of them ended 0.35 to 0.47 s before the ground was laid, which is what the
+   last picture's smaller copies took: as the painter's last loop did. In the four where the ground was done first, the same 24
+   bombers cost three or four frames of 0.10 to 0.18 s, as long as the laying of one bomber's own marks. So the hanging itself is cheap; the
+   wait was for the pool (this is read off the logs' times, not seen in a trace). The painter's loops had the background's priority already, but went 64 rows a piece, and the engine puts such pieces together into
+   batches: one held its thread for 0.5 s and more. The opening's black, which lifts once frames come quick, waited on the same.
+   **The painter in small strokes** (`Battle/AirBands.h`): two rows of paint a piece, 32 of shadow, each a batch of its own
+   (`EParallelForFlags::Unbalanced`); the smaller copies of each picture the same way (`CampaignTextures::MakeLevels`, bAside), which
+   were one thread's 0.4 s. The take-off's field (item 127) too.
+   **And more than twice as fast** (`Battle/AirLand.cpp`'s `Memo`): what neighbouring points share is kept, not worked out anew (a
+   noise's corners, the seeds round a cell, a field's lie, its strips), and what cannot show at a point is not asked for. Bremen's three
+   pictures on 4 threads off the Mac: 10.96 s before, 4.4 to 4.9 now; the longest stroke 614 ms before, 14 now. On the live raid of
+   23 December the ground came 2.3 s after the black had lifted: it should be there with it now.
+   **A bomber's own marks two at a time, the nearest first** (`HullOwnBegin`, `HullOwnAtOnce`): all two dozen of a box were
+   asked in one frame and filled the pool. They are ready no later, for their meshes are made one every four frames as before.
+   Not a byte of any picture changes. air_ground's test holds that: 16 paintings of Bremen to b519bae2's painter (without the rims of
+   item 127, which that item had left failing), four with their rims to 54767a26's, and 256 rows whole, by 32 and by 2.
+   Look for on the Mac: "Air battle ground: ... painted aside in ..." well under its old 8 to 9 s; no frame over 200 ms in the three
+   seconds after "24 close-up shapes made" (the timing eye jumps into the box 2.0 s into the flyover, `-TheaterAirTimeEye`; in a
+   played raid it comes when the player goes to the formation); and "the opening held ..." no longer than before. Not timed on a Mac yet.
