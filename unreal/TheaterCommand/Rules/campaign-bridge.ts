@@ -222,7 +222,7 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicPlan, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicPlan, civicReach, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
 import { buildersSoldiersOn, evacTarget, evacWorksOn, evacsOf, evacuateWorks, railTownsOn, railWords, raiseWords, setBuildersSoldiers, setEvacWorks, setRailTowns, threatened, whyNotEvacuate } from '../../../src/campaign/railtowns';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
@@ -7386,8 +7386,10 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, the home front board; Brian, 25 November 2026.) Money in hand and towns with the builders free: the
   // chips named idle generals and idle design teams and never an idle town. Only where the game shows the board.
   if (homeFrontOn()) {
-    let can = 0;
-    try { can = civicReady(s, me.id); } catch { can = 0; }
+    // (The Pacific playtest of 24 December 2026, find A2: "231 TOWNS CAN BUILD" with money for one.) The row counts the
+    // towns the treasury pays for this month, the cheapest building in each; its hover says how many wait for the builders.
+    let can = 0, ready = 0;
+    try { const c = civicReach(s, me.id); can = c.pays; ready = c.ready; } catch { can = 0; }
     // (Release 2, townqueue.ts; the design director: "the towns chip counts it") Queued buildings waiting for money.
     let waits: { name: string; short: number }[] = [];
     try { waits = townQueueOn(s) ? queueHeads(s, me.id).filter((h) => !h.after && h.short > 0) : []; } catch { waits = []; }
@@ -7395,7 +7397,9 @@ function todoRows(s: Game): TodoRow[] {
     if (can > 0) {
       out.push({
         k: 'page:home', t: `${can === 1 ? 'A TOWN CAN BUILD' : `${can} TOWNS CAN BUILD`}${waits.length ? `  \u00B7  ${waits.length} WAITING` : ''}`,
-        tip: `${can === 1 ? 'One of your towns has' : `${can} of your towns have`} the builders free and something the treasury can pay for: it holds ${inHand(me.pp).toLocaleString('en-US')}. Open ${townsDoor()} to build in each with one press.${waitWords}`,
+        tip: can < ready
+          ? `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}: enough this month for the cheapest building in ${can === 1 ? 'one' : can} of the ${ready} towns whose builders are free. Open ${townsDoor()} to choose ${can === 1 ? 'it' : 'them'}.${waitWords}`
+          : `${can === 1 ? 'One of your towns has' : `${can} of your towns have`} the builders free and something the treasury can pay for: it holds ${inHand(me.pp).toLocaleString('en-US')}. Open ${townsDoor()} to build in each with one press.${waitWords}`,
         cls: 'towns', offer: true, said: `${can === 1 ? 'a town' : `${can} towns`} can build (${townsDoor()})`,
       });
     } else if (waits.length) {
@@ -9556,6 +9560,8 @@ function homeBoard(s: Game): HomeBoard | null {
   }
   const waits = heads.filter((h) => !h.after && h.short > 0).length;
   const ready = towns.filter((t) => t.state === 'ready' || t.state === 'short').length, goingUp = towns.filter((t) => t.state === 'going').length;
+  let payable = ready;
+  try { payable = Math.min(ready, civicReach(s, me.id).pays); } catch { payable = ready; }
   const orders: HomeOrder[] = me.queue.filter((b) => b.what !== 'civic').slice().sort((a, b) => a.eta - b.eta || a.id - b.id).map((b) => {
     const l = orderLine(s, b, book);
     return { id: l.id, what: l.what, name: l.words, where: l.where, due: l.due, months: l.months, cost: shown(b.cost), cancel: l.canCancel && up, act: `home:cancel:${l.id}`, share: l.share, region: l.region };
@@ -9600,7 +9606,8 @@ function homeBoard(s: Game): HomeBoard | null {
   const tiles = [
     { k: 'money', label: 'TREASURY', figure: money.toLocaleString('en-US'), sub: T && T.budget ? `${net < 0 ? '−' : '+'}${Math.abs(net).toLocaleString('en-US')} a month` : '' },
     { k: 'orders', label: 'ON ORDER', figure: String(orders.length), sub: orders.length ? `next ready ${orders[0].due}` : 'nothing is being raised' },
-    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
+    // (The Pacific playtest of 24 December 2026, find A2.) Where the treasury pays for fewer than could build, both are said, as the list's row counts them.
+    { k: 'towns', label: 'TOWNS', figure: String(towns.length), sub: `${payable < ready ? `${payable} of ${ready}` : ready} can build  ·  ${goingUp} building${waits ? `  ·  ${waits} waiting` : ''}` },
     ...(men ? [{ k: 'men', label: 'MEN IN RESERVE', figure: short((men as { men: number }).men), sub: (men as { word: string }).word }] : []),
   ];
   let staff: HomeBoard['staff'] = null;
