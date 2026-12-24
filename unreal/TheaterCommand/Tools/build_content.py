@@ -2874,11 +2874,16 @@ float LrWay = Lr.Way(LrNear);
 float LrSharp = exp2(View.MaterialTextureMipBias);
 float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
-float4 LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
-	Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
+float4 LrRead;
+if (Lr.Grown(LrNear) > 0.5f)
+	LrRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
+else
+	LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
+		Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
+float LrLongest = sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY)));
 return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRead, LrLieA, LrLieB, LrUp, LrHow.x, LrHow.y, LrHow.z, LrGreen,
 	Lr.Turned(LrWay, LrWhere.y, LrWhere.x).x * 24.0f, (abs(Lr.Turned(LrWay, LrStepX.y, LrStepX.x).x) + abs(Lr.Turned(LrWay, LrStepY.y, LrStepY.x).x)) * 24.0f,
-	sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY))));
+	LrLongest, LrLongest * LrLongest / max(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x), 0.0000001f), LrDeep, LrWorn);
 """
 
 
@@ -3005,6 +3010,7 @@ def build_land_surface(rows=False, tracks=False):
     bump_picture = land_texture("T_LandBump")
     patch_picture = land_texture("T_LandLie" if rows else "T_LandPatch")
     rows_picture = land_texture("T_LandRows") if rows else None
+    sward_picture = land_texture("T_LandSward") if rows else None
 
     def sample(texture, uv, x, y):
         n = node(m, unreal.MaterialExpressionTextureSample, x, y, texture=texture, sampler_type=sampler_for(texture))
@@ -3170,7 +3176,10 @@ def build_land_surface(rows=False, tracks=False):
                 # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
                 "LrPlace": vector(m, "FieldPlace", (0.0, 0.0, 0.5, 0.0), -2000, 3000), "LrSize": vector(m, "FieldSize", (0.0, 0.0, 0.0, 0.0), -2000, 3150),
                 # (how strong the rows are, the rank edge of a field, a lane's tracks; how green a lane's verge grows)
-                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 3300), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 3450)}
+                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 3300), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 3450),
+                # (how far off it is, metres, and where the sward is trodden bare: the rank grass past the standing clumps)
+                "LrDeep": depth, "LrWorn": wear,
+                "LrSward": node(m, unreal.MaterialExpressionTextureObject, -2000, 3550, texture=sward_picture, sampler_type=sampler_for(sward_picture))}
         base = times(m, base, custom(m, -1500, 2500, "LandFieldRows", _land_rows_text(), pins, ()), -250, 0)
     lit_top = plus(m, times(m, sat(skyward, -500, -200), scalar(m, "TopLight", 0.26, -500, -120), -350, -200), 1.0, -200, -200)
     # The wind's gusts running over the grass and the corn as a sheen (wind_sheen; nothing unless C++ says "Sheen"):

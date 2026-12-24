@@ -706,7 +706,9 @@ namespace LandField
 		/**
 		 * How the fields lie, for the ground's own surface to draw what the tiles' points are too far apart to hold (on
 		 * trial, "fieldrows"): a picture over the field and its band, Metre metres a pixel, row 0 the south edge, four
-		 * bytes a pixel. Red: the way the parcel's rows run, from east round to north, 256 to half a turn. Green: what
+		 * bytes a pixel. Red: the way the parcel's rows run, from east round to north, 256 to half a turn; where nothing
+		 * lies in rows, how much of the ground stands under rank grass (0 to 15, times 16) and how much of that is pale
+		 * with awns (0 to 15). Green: what
 		 * lies in rows there (Lies, times 32) and, on a lane that wheels wear and on its verge, its half width in fifths
 		 * of a metre (1 to 31). Blue: metres from that lane's middle, 128 on it and 16 a metre, less on its one side and
 		 * more on the other. Alpha: metres to the parcel's own edge, 16 a metre. Empty with the word off, or where snow
