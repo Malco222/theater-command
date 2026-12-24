@@ -44,6 +44,43 @@ namespace LandHudWords
 	 */
 	std::vector<LandDesk::Line> Gather(const LandFeed::Recording& Rec, double Battle, size_t Most);
 
+	/** One of his units on the after card: what is left of it (0 to 1) and how it ended the day. */
+	struct DayUnit
+	{
+		int Block = -1;
+		std::string Name;
+		double Left = 1.0;
+		/** STEADY, SHAKEN, BROKE, FELL BACK, HARDEST HIT, NEVER FIRED, and of a corps from next door CAME TOO LATE or NEVER
+		 * CAME UP. */
+		std::string Word;
+		/** It ended the day badly or took no part: the screen writes its word in the darker ink. */
+		bool bMarked = false;
+		bool bBest = false;
+	};
+
+	/** The day in numbers, for the after card of a battle of his own; bShow false where the recording has none to give. */
+	struct Day
+	{
+		bool bShow = false;
+		/** His side's first, then the enemy's: men lost and brought, tanks lost and brought (0 brought: no tanks there). */
+		int MenLost[2] = { 0, 0 }, Men[2] = { 0, 0 }, TanksLost[2] = { 0, 0 }, Tanks[2] = { 0, 0 };
+		std::vector<DayUnit> Units;
+		/** "4th Armored Division did about a third of the harm your army did."; empty where nobody stood out. */
+		std::string Best;
+		/** One thing to do better, from what happened (his defeats and narrow days alone; else empty). */
+		std::string Tip;
+	};
+
+	/**
+	 * The day of a battle that is over, for the side Me commanded. A unit's harm is its share of the men and tanks that fell
+	 * in each block it fired on (the rounds the recording stamps), weighed by what that block lost; the losses are the
+	 * rules' own. Nothing is guessed: a tip names only what the recording shows.
+	 */
+	Day DayOf(const LandFeed::Recording& Rec);
+
+	/** Whether an after line only tells both sides' losses, which the day's numbers say already. */
+	bool TellsLossesOnly(const std::string& Line);
+
 	/** What a button of the battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
 }

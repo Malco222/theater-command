@@ -4223,3 +4223,28 @@ with what they send (nothing of it is in any recording today, so every golden st
    9 mm to one side, at least 10 cm of white all round it.
    Look for, on the Mac: Bremen with the 303rd: C in the middle of the triangle on her fin; on her starboard wing, from above,
    a triangle that points ahead with the C upright in it. It moves a mark only: no pack, sheet or TC_REBUILD.
+148. **Ships are struck as the bombs land** (release 2, 24 December 2026; the new row "flyShipStruck", a repair with a switch; no
+   asset, no material). The battle counts a dive strike's hits in the moment its bombers come over the ships, and the show held each
+   for a fixed 30 air s. A dive from 4,400 m takes 35 to 50 air s to its bomb, one from 7,100 m up to 80. So at Midway, at x1, Haruna
+   blew up 13 real seconds before the first bomb was let go, over an American fleet of 1944 a minute and a half; the bombs then
+   came down round ships nothing had been wrong with.
+   - What the battle has stays the battle's: which ships are hit, how often, and how each ends. Only when, and by which bomb.
+   - The divers go at the ships that are hit first (`Show::DiveMarks`), two at each at least where there are enough, the later
+     ones shared between those and the nearest others. One whose ship lies too far off for a dive flies on level until she is
+     under her (`DiveRunInMost`, 45 air s at most).
+   - Each aims off for the way her bomb falls behind her line of sight, at the place it is to come down (`DiveAim`): on the deck if
+     it carries a hit, else in the sea 14 to 54 m clear of her side and of every other hull. No bomb is moved more than 24 m
+     from where it would have fallen. The first bomb at a ship misses where others are still to come.
+   - The hit, and the end that goes with it, comes in the frame its bomb lands (`ShowBlow`); on a deck there is no column of water.
+     One no drawn bomb is left to carry (its diver shot down, more hits than divers) comes 2 air s after the last, once the
+     strike's first bomb is down; none waits past 150 air s.
+   - Torpedoes and level bombs keep their fixed waits (14 and 26 air s): they agree with what is drawn.
+   Measured at x1, the first bomb let go and the hits, in real seconds: Midway 462, then 477, 505 and 568 (before: 449, all three); Oahu
+   871, then 889 to 915 (before: 858, all); an Italian fleet of 1941 535 and 584 (449); an American one of 1944 693 and 702 (616).
+   Off (-TheaterAirNoShipStruck): the show as it was, to the byte. On for a run: -TheaterAirShipStruck. The log: "Ships are struck as
+   the bombs land" as the battle opens.
+   Not in it: along the deck the stage's burst stands where its own draw puts it (`AAirStage::Hit`), up to 100 m from the bomb.
+   Tests: air_ship_struck_test, over the recorded sea battles as the scene plays them, the row off and on, with more hits than
+   bombers and with none.
+   Look for: at Midway, bombs falling, the first a tall splash beside Kaga, then a burst on her deck as the next comes down; Tone and Haruna the
+   same. Wrong: a ship that blows up with no bomb over her, or a splash through a deck.

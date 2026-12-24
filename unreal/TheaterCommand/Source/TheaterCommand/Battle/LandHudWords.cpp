@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <unordered_map>
 
 namespace LandHudWords
 {
@@ -142,6 +143,160 @@ namespace LandHudWords
 				? std::to_string(G.Units.size()) + (G.Side == Rec.Me ? " of your units " : " enemy units ") + G.Is->Do + "."
 				: G.Text;
 			Out.push_back(L);
+		}
+		return Out;
+	}
+
+	bool TellsLossesOnly(const std::string& Line)
+	{
+		return Line.rfind("By the day's end, ", 0) == 0 || Line.rfind("In all, ", 0) == 0;
+	}
+
+	Day DayOf(const LandFeed::Recording& Rec)
+	{
+		Day Out;
+		if (!Rec.bLive || !Rec.bOver || Rec.Me < 0 || Rec.Me > 1 || Rec.Views.empty()) return Out;
+		const int Me = Rec.Me;
+		std::unordered_map<int, const LandFeed::Unit*> Last;
+		for (const LandFeed::Unit& U : Rec.Views.back().Units) Last[U.Id] = &U;
+		std::unordered_map<int, const LandFeed::Block*> Blocks;
+		for (const LandFeed::Block& B : Rec.Blocks) Blocks[B.Id] = &B;
+
+		// ---- The losses: the men as the campaign's bill counts them, the tanks by what is left of each tank block. ----
+		const int Lost[2] = { Rec.Result.MenAtt, Rec.Result.MenDef };
+		int Tanks[2] = { 0, 0 }, Brought[2] = { 0, 0 };
+		double Down[2] = { 0.0, 0.0 };
+		for (const LandFeed::Block& B : Rec.Blocks)
+		{
+			const auto It = Last.find(B.Id);
+			if (It == Last.end() || B.Side < 0 || B.Side > 1) continue;
+			Brought[B.Side] += B.Men0;
+			Tanks[B.Side] += B.Afv;
+			Down[B.Side] += B.Afv * std::clamp(1.0 - It->second->Str, 0.0, 1.0);
+		}
+		if (Brought[0] <= 0 || Brought[1] <= 0) return Out;
+		for (int K = 0; K < 2; ++K)
+		{
+			const int Side = K == 0 ? Me : 1 - Me;
+			Out.Men[K] = Brought[Side];
+			Out.MenLost[K] = std::clamp(Lost[Side], 0, Brought[Side]);
+			Out.Tanks[K] = Tanks[Side];
+			Out.TanksLost[K] = static_cast<int>(std::lround(Down[Side]));
+		}
+
+		// ---- Who did the harm: each block's losses shared out over those whose rounds struck its men or tanks down. ----
+		std::unordered_map<int, std::unordered_map<int, int>> Struck;
+		std::unordered_map<int, int> Fired;
+		for (const LandFeed::Round& R : Rec.Rounds)
+		{
+			if (R.By < 0) continue;
+			++Fired[R.By];
+			if (R.R == LandFeed::Result::Kill && R.On >= 0) ++Struck[R.On][R.By];
+		}
+		std::unordered_map<int, double> Harm;
+		double AllHarm = 0.0;
+		for (const auto& [On, By] : Struck)
+		{
+			const auto B = Blocks.find(On);
+			const auto U = Last.find(On);
+			if (B == Blocks.end() || U == Last.end() || B->second->Side == Me) continue;
+			int Falls = 0;
+			for (const auto& Each : By) Falls += Each.second;
+			const double Cost = B->second->Men0 * std::clamp(1.0 - U->second->Str, 0.0, 1.0);
+			for (const auto& Each : By)
+			{
+				const double Part = Cost * Each.second / Falls;
+				Harm[Each.first] += Part;
+				AllHarm += Part;
+			}
+		}
+
+		// ---- His units, in his cards' order. ----
+		int Idle = 0, Flanked = 0;
+		std::string FirstIdle;
+		const DayUnit* Best = nullptr;
+		double BestHarm = 0.0;
+		size_t Worst = 0;
+		double WorstLeft = 1.0;
+		for (const LandFeed::Block& B : Rec.Blocks)
+		{
+			if (B.Side != Me || B.Kind == "hq" || B.Men0 <= 0) continue;
+			const auto It = Last.find(B.Id);
+			DayUnit Unit;
+			Unit.Block = B.Id;
+			Unit.Name = B.Short.empty() ? B.Name : B.Short;
+			if (It == Last.end())
+			{
+				if (!B.bJoins) continue;
+				Unit.Word = "NEVER CAME UP";
+				Unit.bMarked = true;
+				Out.Units.push_back(Unit);
+				continue;
+			}
+			const std::string& State = It->second->State;
+			Unit.Left = std::clamp(It->second->Str, 0.0, 1.0);
+			Unit.bMarked = true;
+			if (State == "routing" || State == "gone") Unit.Word = "BROKE";
+			else if (State == "withdrawn") Unit.Word = "FELL BACK";
+			else if (State == "wavering") Unit.Word = "SHAKEN";
+			else if (Fired.find(B.Id) == Fired.end() && B.bJoins) Unit.Word = "CAME TOO LATE";
+			else if (Fired.find(B.Id) == Fired.end())
+			{
+				Unit.Word = "NEVER FIRED";
+				if (Idle++ == 0) FirstIdle = B.Name;
+			}
+			else
+			{
+				Unit.Word = "STEADY";
+				Unit.bMarked = false;
+			}
+			if (Unit.Left < WorstLeft)
+			{
+				WorstLeft = Unit.Left;
+				Worst = Out.Units.size();
+			}
+			Out.Units.push_back(Unit);
+		}
+		if (Out.Units.empty()) return Out;
+		if (WorstLeft < 0.75 && Out.Units[Worst].Word == "STEADY")
+		{
+			Out.Units[Worst].Word = "HARDEST HIT";
+			Out.Units[Worst].bMarked = true;
+		}
+		for (DayUnit& Unit : Out.Units)
+		{
+			const auto It = Harm.find(Unit.Block);
+			if (It != Harm.end() && It->second > BestHarm)
+			{
+				BestHarm = It->second;
+				Best = &Unit;
+			}
+		}
+		if (Best && Out.Units.size() > 1 && AllHarm > 0.0)
+		{
+			const double Share = BestHarm / AllHarm;
+			const int Per = static_cast<int>(std::lround(Share * 20.0)) * 5;
+			const std::string Part = Share >= 0.6 ? "more than half" : Share >= 0.45 ? "about half" : Share >= 0.29 ? "about a third" : Share >= 0.22 ? "about a quarter" : "about " + std::to_string(std::max(5, Per)) + "%";
+			Out.Best = Blocks.at(Best->Block)->Name + " did the most: " + Part + " of the harm your army did.";
+			for (DayUnit& Unit : Out.Units) Unit.bBest = Unit.Block == Best->Block;
+		}
+		Out.bShow = true;
+
+		// ---- One thing to do better, on a day lost or narrowly won. ----
+		for (const LandFeed::Event& E : Rec.Events)
+		{
+			if (E.What == "flanked" && LandFeed::SideOf(E.Side) == Me) ++Flanked;
+		}
+		const bool bWon = LandFeed::SideOf(Rec.Result.Winner) == Me;
+		if (Rec.Result.How == "withdrew" || (bWon && Rec.Result.Level.rfind("Close", 0) != 0)) return Out;
+		if (Idle > 0)
+		{
+			Out.Tip = Idle == 1 ? FirstIdle + " never fired a shot. Bring every unit near enough to fight."
+				: std::to_string(Idle) + " of your units never fired a shot. Bring every unit near enough to fight.";
+		}
+		else if (Flanked >= 3)
+		{
+			Out.Tip = "Your units were hit from the side or from behind " + std::to_string(Flanked) + " times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.";
 		}
 		return Out;
 	}

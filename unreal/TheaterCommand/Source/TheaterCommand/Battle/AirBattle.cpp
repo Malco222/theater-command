@@ -878,6 +878,26 @@ static void EngineOutRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, 24 December 2026, AIR-SCENE.md item 148: over every fleet played, ships blew up 13 to 90 real seconds before
+// a dive bomber had let a bomb go) The Battle rules card's "Ships are struck as the bombs land" (FLandLive's rule
+// "flyShipStruck"; -TheaterAirShipStruck on, -TheaterAirNoShipStruck off), read once as a battle opens into
+// AirShow::Show::SetShipStruck: on, the dive bombers go at the ships the battle has them hit, a bomb that hits comes down on
+// her deck and one that misses beside her, and her hit and her end are shown as it lands. Looks only: which ships are hit
+// and how they end stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool ShipStruckOn()
+{
+	return FLandLive::RuleNow(TEXT("flyShipStruck"));
+}
+
+static void ShipStruckRead(AirShow::Show& Show)
+{
+	Show.SetShipStruck(ShipStruckOn());
+	if (Show.ShipStruck())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Ships are struck as the bombs land\" (flyShipStruck) on: the dive bombers go at the ships the battle has them hit, and each hit is shown as its bomb comes down."));
+	}
+}
+
 // (release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115) The Battle rules card's "Guns and turrets follow their fire"
 // (FLandLive's rule "flyGunsTurn"; -TheaterAirGunsTurn on, -TheaterAirNoGunsTurn off), read once as a battle opens: on, the
 // show tells which way each gunner has his gun (AirShow::Show::SetGunsTurn), and a near aircraft's turrets and guns are
@@ -1297,6 +1317,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
+	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -1399,6 +1420,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	EngineOutRead(S.Show); // (an engine's death marked: the wing drop, the way lost, the airscrew run down; off, nothing changes)
+	ShipStruckRead(S.Show); // (a ship hit as the dive bomber's bomb lands on her; off, nothing changes)
 	GunsTurnRead(S); // (the guns drawn turned to their fire, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
@@ -10070,7 +10092,9 @@ void AAirBattle::PlayEffects()
 			// (what it strikes: the flight core knows the open sea; what the painted country has there, a town, a wood or a
 			// river, its painter knows. AIR-SCENE.md item 140)
 			const FString Struck = E.What == "water" ? FString(TEXT("water")) : BombGround(E.At.X, E.At.Y);
-			if (FBattleEffects* Kit = GroundKit())
+			// (one that strikes a ship, SetShipStruck: what it does to her is the stage's to draw, ShipHit in this same frame;
+			// here it is only heard)
+			if (FBattleEffects* Kit = E.What != "ship" ? GroundKit() : nullptr)
 			{
 				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 			}

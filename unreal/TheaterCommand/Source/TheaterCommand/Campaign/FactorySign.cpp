@@ -104,25 +104,30 @@ void TheaterFactorySign::Draw(FSlateWindowElementList& Out, int32 Layer, const F
 	{
 		return;
 	}
-	static const FSlateRoundedBoxBrush Rounded(FLinearColor::White, 2.0f);
+	static const FSlateRoundedBoxBrush Rounded(FLinearColor::White, 2.0f), Fore(FLinearColor::White, FVector4(2.0f, 0.0f, 0.0f, 2.0f)), Aft(FLinearColor::White, FVector4(0.0f, 2.0f, 2.0f, 0.0f));
 	static const FSlateColorBrush Flat(FLinearColor::White);
 	const FString Said = Figure(Factories, OutOfUse);
 	const FSlateFontInfo Face = FigureFace(Tall, Typewriter);
 	const FVector2D Letters = FigureSize(Said, Face);
 	const FVector2D Whole((PadLeft + SignSide + SignToFigure + PadRight) * Tall + Letters.X, Tall);
 	const int32 Lost = FMath::Clamp(OutOfUse, 0, Factories);
-	// (a plate with works out of use has gone dull, halfway to the soot of its edge where none works at all)
-	const FLinearColor Edge(FColor::FromHex(TEXT("0E0B08")));
-	const float Dull = Lost <= 0 ? 0.0f : 0.12f + 0.43f * static_cast<float>(Lost) / static_cast<float>(Factories);
-	const FLinearColor Plate = FMath::Lerp(Metal(Hand), Edge, Dull);
-	FLinearColor Struck = Ink(Hand);
-	if (Lost >= Factories)
-	{
-		Struck = FLinearColor(FColor::FromHex(TEXT("E4D6BC"))); // (dark ink on a dull dark plate would not be read)
-	}
+	const double FigureAt = (PadLeft + SignSide + SignToFigure) * Tall;
+	// (The Mac's pictures of 24 December: a whole plate gone a shade duller told nobody that Berlin had lost two of its
+	// four. The works that stand keep their bright metal, and behind their count the plate is burnt: "2" on brass, "/4" on
+	// soot with a breath of the brass left in it. Where none works, all of it is burnt.)
+	const FLinearColor Edge(FColor::FromHex(TEXT("0E0B08"))), Pale(FColor::FromHex(TEXT("E4D6BC")));
+	const FLinearColor Burnt = FMath::Lerp(Metal(Hand), Edge, 0.84f);
+	const bool bNoneWorks = Lost >= Factories, bParted = Lost > 0 && !bNoneWorks;
+	const FString Working = bParted ? FString::FromInt(Factories - Lost) : Said;
+	const double WorkingWide = bParted ? FigureSize(Working, Face).X : Letters.X, Parting = bParted ? FigureAt + WorkingWide + 0.04 * Tall : Whole.X;
+	const FLinearColor Plate = bNoneWorks ? Burnt : Metal(Hand), Struck = bNoneWorks ? Pale : Ink(Hand);
 	FSlateDrawElement::MakeBox(Out, Layer, Geometry.ToPaintGeometry(Whole + FVector2D(2.0, 2.0), FSlateLayoutTransform(At - FVector2D(1.0, 1.0))), &Rounded, ESlateDrawEffect::None, Edge.CopyWithNewOpacity(0.92f * Opacity));
-	FSlateDrawElement::MakeBox(Out, Layer + 1, Geometry.ToPaintGeometry(Whole, FSlateLayoutTransform(At)), &Rounded, ESlateDrawEffect::None, Plate.CopyWithNewOpacity(Opacity));
-	FSlateDrawElement::MakeBox(Out, Layer + 1, Geometry.ToPaintGeometry(FVector2D(FMath::Max(Whole.X - 3.0, 1.0), 1.0), FSlateLayoutTransform(At + FVector2D(1.5, 0.8))), &Flat, ESlateDrawEffect::None,
+	FSlateDrawElement::MakeBox(Out, Layer + 1, Geometry.ToPaintGeometry(FVector2D(Parting, Tall), FSlateLayoutTransform(At)), bParted ? &Fore : &Rounded, ESlateDrawEffect::None, Plate.CopyWithNewOpacity(Opacity));
+	if (bParted)
+	{
+		FSlateDrawElement::MakeBox(Out, Layer + 1, Geometry.ToPaintGeometry(FVector2D(Whole.X - Parting, Tall), FSlateLayoutTransform(At + FVector2D(Parting, 0.0))), &Aft, ESlateDrawEffect::None, Burnt.CopyWithNewOpacity(Opacity));
+	}
+	FSlateDrawElement::MakeBox(Out, Layer + 1, Geometry.ToPaintGeometry(FVector2D(FMath::Max(Parting - (bParted ? 1.5 : 3.0), 1.0), 1.0), FSlateLayoutTransform(At + FVector2D(1.5, 0.8))), &Flat, ESlateDrawEffect::None,
 		FMath::Lerp(Plate, FLinearColor::White, 0.3f).CopyWithNewOpacity(0.75f * Opacity));
 	const double Side = SignSide * Tall;
 	if (const FSlateBrush* const Works = Brush())
@@ -130,6 +135,12 @@ void TheaterFactorySign::Draw(FSlateWindowElementList& Out, int32 Layer, const F
 		FSlateDrawElement::MakeBox(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2D(Side, Side), FSlateLayoutTransform(At + FVector2D(PadLeft * Tall, 0.5 * (Tall - Side)))), Works, ESlateDrawEffect::None, Struck.CopyWithNewOpacity(Opacity));
 	}
 	const double LetterSize = FigureHigh * Tall;
-	FSlateDrawElement::MakeText(Out, Layer + 2, Geometry.ToPaintGeometry(Letters, FSlateLayoutTransform(At + FVector2D((PadLeft + SignSide + SignToFigure) * Tall, 0.5 * Tall - FigureMiddle * LetterSize))), Said, Face, ESlateDrawEffect::None, Struck.CopyWithNewOpacity(Opacity));
+	const FVector2D Foot(FigureAt, 0.5 * Tall - FigureMiddle * LetterSize);
+	FSlateDrawElement::MakeText(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2D(WorkingWide, Letters.Y), FSlateLayoutTransform(At + Foot)), Working, Face, ESlateDrawEffect::None, Struck.CopyWithNewOpacity(Opacity));
+	if (bParted)
+	{
+		FSlateDrawElement::MakeText(Out, Layer + 2, Geometry.ToPaintGeometry(FVector2D(Letters.X - WorkingWide, Letters.Y), FSlateLayoutTransform(At + Foot + FVector2D(WorkingWide, 0.0))), Said.RightChop(Working.Len()), Face, ESlateDrawEffect::None,
+			Pale.CopyWithNewOpacity(Opacity));
+	}
 }
 // ---- (end release 2)

@@ -21,7 +21,8 @@ namespace FieldNotesStore
 {
 	/** The ship list's word is on. */
 	bool FeatureOn();
-	/** The words, read once from Content/Data/Battle/field-notes.json; null where it cannot be read (no notes then). */
+	/** The words from Content/Data/Battle/field-notes.json, as the battle controls that are on have them (read again only
+	 * where one was turned on or off); null where it cannot be read (no notes then). */
 	const FieldNotes::Words* Words();
 	/** The notebook, read once. */
 	FieldNotes::Book& Book();

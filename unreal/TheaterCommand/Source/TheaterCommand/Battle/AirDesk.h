@@ -167,6 +167,11 @@ namespace AirDesk
 		std::vector<std::string> Lines;
 		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
 		std::vector<Row> Rows;
+		/** What each side sent up and lost, fighters and bombers: [0] his, [1] the enemy's. bTally: the groups' own
+		 * figures add up to the rules' count of the day, so they may be shown side by side (row flyClearHud). */
+		struct Count { int Flew = 0, Lost = 0; };
+		Count Fighters[2], Bombers[2];
+		bool bTally = false;
 	};
 
 	/**

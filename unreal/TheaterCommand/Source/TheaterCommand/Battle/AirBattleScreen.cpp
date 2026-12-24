@@ -1296,7 +1296,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		const FSlateFontInfo TitleFace = Serif(TEXT("Bold"), 21.0f), LineFace = Typed(10.0f), MineFace = Typed(10.0f, true), ReckonFace = Serif(TEXT("Italic"), 11.0f);
 		const FString Stamp = Wide(C.Level);
 		const FSlateFontInfo StampFace = Typed(12.0f, true, 60);
-		const double SW = WideOf(Stamp, StampFace) + 18.0;
+		const double SW = WideOf(Stamp, StampFace) + (bClear ? 24.0 : 18.0);
 		struct FCardLine
 		{
 			FString Words;
@@ -1337,7 +1337,12 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			}
 		}
 		const TArray<FString> ReckonLines = Reckoning.IsEmpty() ? TArray<FString>() : Wrap(Reckoning, ReckonFace, Room);
-		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * Laid.Num() + 18.0 * ReckonLines.Num() + 58.0;
+		// (the plainer screen: what each side sent up and lost, side by side, as the land battle's card has it)
+		const bool bTally = bClear && C.bTally;
+		const int32 TallyRows = !bTally ? 0 : (C.Fighters[0].Flew + C.Fighters[1].Flew > 0 ? 1 : 0) + (C.Bombers[0].Flew + C.Bombers[1].Flew > 0 ? 1 : 0);
+		const int32 HitShips = TallyRows > 0 ? S.Desk.ShipsHit() : 0;
+		const double TallyH = TallyRows > 0 ? 6.0 + 22.0 + 24.0 * (TallyRows + (HitShips > 0 ? 1 : 0)) + 10.0 : 0.0;
+		const double CH = 18.0 + 16.0 + 28.0 * TitleLines.Num() + 12.0 + 18.0 + 18.0 * Laid.Num() + 18.0 * ReckonLines.Num() + 58.0 + TallyH;
 		const double CX = (Size.X - CW) * 0.5, CY = FMath::Max(BarH + 20.0, (Size.Y - CH) * 0.5);
 		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), 20);
 		Fill(CX, CY, CW, CH, Paper, 21);
@@ -1353,6 +1358,56 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		Fill(CX + CW - 26.0 - SW + 2.0, CY + 20.0, SW - 4.0, 22.0, Paper, 23);
 		Write(Stamp, CX + CW - 26.0 - SW + 9.0, CY + 22.0, StampFace, InkRed, 24);
 		CY2 += 12.0;
+		if (TallyRows > 0)
+		{
+			const FSlateFontInfo FigureFace = Typed(11.0f, true);
+			const FLinearColor Gone(DeskInk.R, DeskInk.G, DeskInk.B, 0.22f);
+			const double LabelW = 130.0, ColGap = 24.0, ColW = (Room - LabelW - ColGap) * 0.5;
+			const double Cols[2] = { CX + 26.0 + LabelW, CX + 26.0 + LabelW + ColW + ColGap };
+			CY2 += 6.0;
+			Write(TEXT("YOU"), Cols[0], CY2, SmallCaps(), InkSoft, 22);
+			Write(TEXT("THE ENEMY"), Cols[1], CY2, SmallCaps(), InkSoft, 22);
+			CY2 += 22.0;
+			for (int32 Kind = 0; Kind < 2; ++Kind)
+			{
+				const AirDesk::Card::Count* const Of = Kind == 0 ? C.Fighters : C.Bombers;
+				if (Of[0].Flew + Of[1].Flew <= 0)
+				{
+					continue;
+				}
+				Write(Kind == 0 ? TEXT("FIGHTERS LOST") : TEXT("BOMBERS LOST"), CX + 26.0, CY2 + 1.0, SmallCaps(), InkSoft, 22);
+				for (int32 Side = 0; Side < 2; ++Side)
+				{
+					if (Of[Side].Flew <= 0)
+					{
+						Write(TEXT("none here"), Cols[Side], CY2, LineFace, InkSoft, 22);
+						continue;
+					}
+					const FString Figure = FString::FromInt(Of[Side].Lost);
+					Write(Figure, Cols[Side], CY2 - 1.0, FigureFace, DeskInk, 22);
+					Write(FString::Printf(TEXT("of %d"), Of[Side].Flew), Cols[Side] + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, InkSoft, 22);
+					const double BarX = Cols[Side] + 100.0, BarW = FMath::Max(0.0, ColW - 100.0), Left = FMath::Clamp(1.0 - static_cast<double>(Of[Side].Lost) / Of[Side].Flew, 0.0, 1.0);
+					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
+					Fill(BarX, CY2 + 4.0, BarW * Left, 9.0, Side == 0 ? Brass : BarSlate, 23);
+				}
+				CY2 += 24.0;
+			}
+			if (HitShips > 0)
+			{
+				// (what the bombs did to the fleet under them, in the column of the side whose ships they are)
+				const double ShipsX = Cols[S.Desk.MySideIndex() == 0 ? 1 : 0];
+				const int32 Sunk = S.Desk.ShipsSunk();
+				const FString Figure = FString::FromInt(HitShips);
+				Write(TEXT("SHIPS HIT"), CX + 26.0, CY2 + 1.0, SmallCaps(), InkSoft, 22);
+				Write(Figure, ShipsX, CY2 - 1.0, FigureFace, DeskInk, 22);
+				if (Sunk > 0)
+				{
+					Write(FString::Printf(TEXT("%d sunk"), Sunk), ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
+				}
+				CY2 += 24.0;
+			}
+			CY2 += 10.0;
+		}
 		Write(TEXT("IN THE AIR"), CX + 26.0, CY2, SmallCaps(), InkSoft, 22);
 		CY2 += 18.0;
 		for (const FLaid& Each : Laid)
@@ -1365,7 +1420,8 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Write(Piece, CX + 26.0, CY2, ReckonFace, InkSoft, 22);
 			CY2 += 18.0;
 		}
-		Button(TEXT("CONTINUE"), TEXT("continue"), CX + CW - 26.0 - 110.0, CY + CH - 40.0, true, true, 25);
+		// (the plainer screen: its right edge on the words' own, as the land battle's)
+		Button(TEXT("CONTINUE"), TEXT("continue"), CX + CW - 26.0 - (bClear ? WideOf(TEXT("CONTINUE"), Typed(10.0f, true, 30)) + 22.0 : 110.0), CY + CH - 40.0, true, true, 25);
 	}
 	return LayerId + 26;
 }

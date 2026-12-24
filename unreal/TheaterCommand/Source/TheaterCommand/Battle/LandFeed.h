@@ -510,6 +510,8 @@ namespace LandFeed
 		double Seconds = 0.0;
 		std::vector<std::string> Lines;
 		double LostAtt = 0.0, LostDef = 0.0;
+		/** The men each side lost, as the campaign's bill counts them (0 in a recording that does not say). */
+		int MenAtt = 0, MenDef = 0;
 	};
 
 	struct Recording

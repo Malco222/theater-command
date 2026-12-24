@@ -7,6 +7,8 @@
 //    rules' own words, the two sides are never told together, a line is gone nine seconds after its last, and where there
 //    are too many the small news goes first;
 //  - every button the screen draws in a battle has its sentence, and a unit's card, which has a plate of its own, none.
+//  - the day in numbers on the after card: the losses are the rules' own, a unit's harm is its share of what the blocks it
+//    struck lost, every unit of his has its word, and a tip comes only after a day lost or narrowly won, from what happened.
 // Usage: land_hud_words_test <LandBattleScreen.cpp>
 
 #include "Battle/LandHudWords.h"
@@ -131,6 +133,90 @@ int main(int Count, char** Words)
 		Check(!LandHudWords::HintOf("general:view:2").empty(), "a kept view has its sentence");
 		Check(LandHudWords::HintOf("pick:3").empty(), "a card has none");
 	}
+	// ---- The day in numbers ----
+	{
+		LandFeed::Recording Rec = Live(1);
+		auto Add = [&Rec](int Id, int Side, const char* Kind, const char* Short, int Men, int Afv, double Str, const char* State)
+		{
+			LandFeed::Block B;
+			B.Id = Id;
+			B.Side = Side;
+			B.Kind = Kind;
+			B.Short = Short;
+			B.Name = std::string(Short) + " Division";
+			B.Men0 = Men;
+			B.Afv = Afv;
+			Rec.Blocks.push_back(B);
+			if (Rec.Views.empty()) Rec.Views.push_back({});
+			LandFeed::Unit U;
+			U.Id = Id;
+			U.Side = Side;
+			U.Str = Str;
+			U.State = State;
+			Rec.Views.back().Units.push_back(U);
+		};
+		auto Fire = [&Rec](int By, int On, LandFeed::Result R, int Times)
+		{
+			for (int K = 0; K < Times; ++K)
+			{
+				LandFeed::Round Shot;
+				Shot.By = By;
+				Shot.On = On;
+				Shot.R = R;
+				Rec.Rounds.push_back(Shot);
+			}
+		};
+		Add(1, 0, "inf", "1st Infantry", 10000, 0, 0.6, "steady");
+		Add(2, 0, "arm", "2nd Armored", 10000, 200, 0.5, "routing");
+		Add(11, 1, "inf", "11th Infantry", 12000, 0, 0.7, "steady");
+		Add(12, 1, "arm", "12th Panzer", 12000, 100, 0.9, "steady");
+		Add(13, 1, "inf", "13th Infantry", 12000, 0, 0.8, "routing");
+		Add(14, 1, "art", "14th Artillery", 12000, 0, 0.95, "steady");
+		Check(!LandHudWords::DayOf(Rec).bShow, "no day before the battle is over");
+		Rec.bOver = true;
+		Rec.Result.Winner = "att";
+		Rec.Result.How = "rout";
+		Rec.Result.Level = "Close victory";
+		Rec.Result.MenAtt = 9100;
+		Rec.Result.MenDef = 7800;
+		Fire(11, 1, LandFeed::Result::Kill, 3);
+		Fire(12, 1, LandFeed::Result::Kill, 1);
+		Fire(12, 2, LandFeed::Result::Kill, 2);
+		Fire(13, 1, LandFeed::Result::Miss, 40);
+		Fire(1, 11, LandFeed::Result::Kill, 5);
+		Fire(-1, 11, LandFeed::Result::Kill, 5);
+		const LandHudWords::Day Day = LandHudWords::DayOf(Rec);
+		Check(Day.bShow && Day.MenLost[0] == 7800 && Day.MenLost[1] == 9100 && Day.Men[0] == 48000 && Day.Men[1] == 20000, "the men, his side's first");
+		Check(Day.TanksLost[0] == 10 && Day.Tanks[0] == 100 && Day.TanksLost[1] == 100 && Day.Tanks[1] == 200, "the tanks, his side's first");
+		Check(Day.Units.size() == 4, "every unit of his, none of theirs");
+		if (Day.Units.size() == 4)
+		{
+			Same(Day.Units[0].Word, "HARDEST HIT", "the hardest hit");
+			Same(Day.Units[1].Word, "STEADY", "a steady one");
+			Same(Day.Units[2].Word, "BROKE", "one that ran");
+			Same(Day.Units[3].Word, "NEVER FIRED", "one that never fired");
+			Check(!Day.Units[0].bBest && Day.Units[1].bBest && !Day.Units[1].bMarked && Day.Units[3].bMarked, "who is marked");
+		}
+		// (11th: 3 of the 4 that fell of the 1st's 4,000 lost, 3,000; 12th: the other 1,000 and all 5,000 of the 2nd's)
+		Same(Day.Best, "12th Panzer Division did the most: more than half of the harm your army did.", "who did the most");
+		Same(Day.Tip, "14th Artillery Division never fired a shot. Bring every unit near enough to fight.", "the tip");
+		Rec.Blocks.back().bJoins = true;
+		Same(LandHudWords::DayOf(Rec).Units.back().Word, "CAME TOO LATE", "one from next door that came too late");
+		Same(LandHudWords::DayOf(Rec).Tip, "", "which is no fault of his");
+		Rec.Blocks.back().bJoins = false;
+		Fire(14, 1, LandFeed::Result::Miss, 1);
+		Same(LandHudWords::DayOf(Rec).Tip, "", "nothing to say");
+		for (int K = 0; K < 3; ++K) Tell(Rec, 10.0 * K, "flanked", "def", 11, "11th Infantry Division is hit from the flank.");
+		Tell(Rec, 40.0, "flanked", "att", 1, "1st Infantry Division is hit from the flank.");
+		Same(LandHudWords::DayOf(Rec).Tip, "Your units were hit from the side or from behind 3 times, where a hit does up to twice the harm. Keep them side by side, facing the enemy.", "hit from the side");
+		Rec.Result.Winner = "def";
+		Rec.Result.Level = "Decisive defeat";
+		Same(LandHudWords::DayOf(Rec).Tip, "", "a clear win needs no tip");
+		Check(!LandHudWords::DayOf(Live(0)).bShow, "nothing to read");
+		Check(LandHudWords::TellsLossesOnly("By the day's end, your attack had lost about 17% of its strength in all, the defence about 11%.")
+			&& !LandHudWords::TellsLossesOnly("Your attack was called off after two and a half minutes of fighting."), "the losses' line");
+	}
+
 	if (Failures) std::printf("%d failures\n", Failures);
 	else std::printf("PASS: the plainer screen's words\n");
 	return Failures ? 1 : 0;
