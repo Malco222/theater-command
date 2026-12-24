@@ -295,10 +295,15 @@ export function rousedView(g: Game): RousedView | null {
     if (!me) return null;
     const side = bloc(U), where = (side && C.sides[side]) || 'your allies';
     const foes = U.atWar.map((id) => g.nations[id]).filter((n) => aggressor(n)).map((n) => newsName(n));
-    const quiet = Object.values(g.nations).filter((n) => aggressor(n) && !atWar(g, U.id, n.id)).map((n) => newsName(n)).sort();
+    // (Those he is still at peace with, in one sentence: the countries named beside the bloc first, Japan, then the
+    // largest armies; three by name and the rest counted.)
+    const quiet = Object.values(g.nations).filter((n) => aggressor(n) && !atWar(g, U.id, n.id))
+      .sort((a, b) => (ROUSED.aggressors.also.includes(b.id) ? 1 : 0) - (ROUSED.aggressors.also.includes(a.id) ? 1 : 0) || b.armyPeak - a.armyPeak || (a.id < b.id ? -1 : 1))
+      .map((n) => newsName(n));
+    const named = quiet.length > 3 ? [...quiet.slice(0, 3), fill(W.overMore, { n: String(quiet.length - 3) })] : quiet;
     const lines = [
       fill(W.over, { side: where, foes: foes.length ? fill(W.overFoes, { list: andList(foes) }) : '' }),
-      ...quiet.map((name) => fill(W.overPeace, { name })),
+      ...(quiet.length === 1 ? [fill(W.overPeace, { name: quiet[0] })] : quiet.length ? [fill(W.overPeaceMany, { list: andList(named) })] : []),
     ];
     return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W.page, short: lines.join(' '), lines };
   }

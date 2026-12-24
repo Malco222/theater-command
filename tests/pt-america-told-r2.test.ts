@@ -174,7 +174,8 @@ describe('1. the patience card', () => {
     expect(v.lines[0]).toMatch(/^Your people's patience counts for nothing more: you stand with the Allies, at war with .*Germany/);
     // Japan stands outside the Axis and has not been fought: that war is named as his to declare
     if (!atWar(g, 'USA', 'JAP') && g.nations.JAP.alive) {
-      expect(v.lines).toContain("You are at peace with Japan: that war is yours to declare, or Japan's to bring.");
+      expect(v.lines.length).toBe(2);
+      expect(v.lines[1]).toMatch(/^You are at peace with Japan(: that war is yours to declare, or Japan's to bring\.|[^.:]*: those wars are yours to declare, or theirs to bring\.)$/);
       expect(v.short).toMatch(/You are at peace with Japan/);
     }
     expect(v.lines.join(' ')).not.toMatch(/undefined|NaN|\{/);
@@ -305,8 +306,17 @@ describe('3. a power at war with his allies and at peace with him', () => {
     for (const p of d.powers.filter((x) => x.nat === 'GER' || x.nat === 'UK')) expect(p.note, p.nat).not.toMatch(/At peace with you/);
     const card = TC.warPlan('JAP');
     expect(card.ok).toBe(true);
-    expect(card.lead).toMatch(/It is at war with .*United Kingdom.*, your all(y|ies), and at peace with you: that war is yours to declare, or Japan's to bring\.$/);
+    expect(card.lead).toMatch(/It is at war with .*United Kingdom.*, your all(y|ies): that war is yours to declare, or Japan's to bring\.$/);
     expect(JSON.stringify([jap, card])).not.toMatch(/undefined|NaN/);
+    // the patience card, closed: one sentence for all he is still at peace with, Japan first, three by name at most
+    const many = apart();
+    many.flags[K] = 100; many.flags[`${K}:at`] = 2;
+    for (const id of ['HUN', 'ROM', 'BUL', 'FIN']) if (many.nations[id]?.alive) many.nations[id].align = 'axis';
+    const over = rousedView(many)!;
+    expect(over.over).toBe(true);
+    expect(over.lines.length).toBe(2);
+    expect(over.lines[1]).toMatch(/^You are at peace with Japan, [^.:]* and \d+ more who stand with the Axis: those wars are yours to declare, or theirs to bring\.$/);
+    expect(over.short).toBe(over.lines.join(' '));
   });
 
   it('a player whose staff runs his agents is not told to send one to Tokyo', () => {

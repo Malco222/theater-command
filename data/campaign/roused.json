@@ -57,7 +57,9 @@
       "shortHold": ", and holding",
       "over": "America's patience counts for nothing more: it stands with {side}{foes}.",
       "overFoes": ", at war with {list}",
-      "overPeace": "It is at peace with {name}: that war is America's to declare, or {name}'s to bring."
+      "overPeace": "It is at peace with {name}: that war is America's to declare, or {name}'s to bring.",
+      "overPeaceMany": "It is at peace with {list}: those wars are America's to declare, or theirs to bring.",
+      "overMore": "{n} more who stand with the Axis"
     },
     "you": {
       "page": "YOUR PEOPLE'S PATIENCE",
@@ -87,7 +89,9 @@
       "shortHold": ", and holding",
       "over": "Your people's patience counts for nothing more: you stand with {side}{foes}.",
       "overFoes": ", at war with {list}",
-      "overPeace": "You are at peace with {name}: that war is yours to declare, or {name}'s to bring."
+      "overPeace": "You are at peace with {name}: that war is yours to declare, or {name}'s to bring.",
+      "overPeaceMany": "You are at peace with {list}: those wars are yours to declare, or theirs to bring.",
+      "overMore": "{n} more who stand with the Axis"
     }
   }
 }
