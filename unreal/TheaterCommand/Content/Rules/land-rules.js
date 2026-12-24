@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 8ff1722d2 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of bfd592482 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1719,12 +1719,12 @@
       let xr = null, least = Infinity;
       for (const side of [pref, -pref]) for (let off = 200; off <= 400; off += 25) {
         const f = line(heart.x + side * off);
-        let ok3 = true;
-        for (let y = -50; y <= h + 50 && ok3; y += cell) {
+        let ok4 = true;
+        for (let y = -50; y <= h + 50 && ok4; y += cell) {
           const x = f(y);
-          ok3 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
+          ok4 = Math.abs(x - roadX(Math.min(h, Math.max(0, y)))) >= half + STREAM.road && x >= z.att[0] + 200 && x <= z.att[2] - 200;
         }
-        const n = ok3 ? drowns(f, true) : Infinity;
+        const n = ok4 ? drowns(f, true) : Infinity;
         if (n < least) {
           least = n;
           xr = f;
@@ -2590,6 +2590,78 @@
     }
   }
 
+  // ../../src/battle/land/stafftanks.ts
+  var TANKWISE = {
+    answer: { on: true, call: 600, clear: 250, dug: true },
+    foot: { across: 9999 },
+    pin: { on: true }
+  };
+  var ok2 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ofLine2 = (u) => !u.team && u.kind !== "art" && u.kind !== "fort";
+  var tankwise = (b, side) => b.tankwise && b.pierce && b.pierceStaff && (b.tankwiseOnly === null || b.tankwiseOnly === side);
+  function tankFights(b, side, foes) {
+    const out = [];
+    const foot = b.units.filter((f) => f.side === side && ok2(f) && ofLine2(f) && LAND.pierce.foot.includes(f.kind));
+    for (const t of foes) {
+      if (t.kind !== "arm" || t.team || t.hid) continue;
+      const f = foot.filter((q) => q.engaged === t.id || t.engaged === q.id).reduce((m, q) => !m || q.str / q.str0 < m.str / m.str0 ? q : m, null);
+      if (f) out.push({ tank: t, foot: f });
+    }
+    return out;
+  }
+  function answerTanks(b, side, u, foes, barred) {
+    const A = TANKWISE.answer;
+    if (!A.on || u.kind !== "arm" || u.team || u.reserve !== void 0) return false;
+    if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) {
+      b.tankCalls.delete(u.id);
+      return false;
+    }
+    const fights = tankFights(b, side, foes).filter((p) => !barred(p.tank) && dist(p.tank.x, p.tank.y, u.home[0], u.home[1]) <= A.call);
+    const was = b.tankCalls.get(u.id);
+    if (was !== void 0) {
+      const still = fights.some((p) => p.tank.id === was) || u.engaged === was && foes.some((f) => f.id === was && !barred(f) && dist(f.x, f.y, u.home[0], u.home[1]) <= A.call);
+      if (still) {
+        if (!(u.order?.kind === "attack" && u.order.target === was)) b.command({ do: "attack", units: [u.id], target: was }, side);
+        return true;
+      }
+      b.tankCalls.delete(u.id);
+      if (u.order?.kind === "attack" && u.order.target === was && u.engaged !== was) b.command({ do: "move", units: [u.id], x: u.home[0], y: u.home[1], face: Math.PI }, side);
+    }
+    if (!fights.length || u.engaged !== void 0 || u.order) return false;
+    if (!A.dug && u.dug) return false;
+    if (foes.some((f) => !f.hid && b.gap(u, f) <= A.clear)) return false;
+    const on = (t) => {
+      let n = 0;
+      for (const id of b.tankCalls.values()) if (id === t.id) n++;
+      return n;
+    };
+    const pick = fights.reduce((m, p) => {
+      const dm = dist(m.tank.x, m.tank.y, u.x, u.y), dp = dist(p.tank.x, p.tank.y, u.x, u.y);
+      return on(p.tank) < on(m.tank) || on(p.tank) === on(m.tank) && (dp < dm - 1e-9 || Math.abs(dp - dm) <= 1e-9 && p.tank.id < m.tank.id) ? p : m;
+    });
+    b.tankCalls.set(u.id, pick.tank.id);
+    b.command({ do: "attack", units: [u.id], target: pick.tank.id }, side);
+    return true;
+  }
+  function tanksForTanks(b, side, u, partner, foes) {
+    if (!TANKWISE.pin.on || u.kind !== "arm" || u.team) return null;
+    const mine = b.units.filter((q) => q.side === side && ok2(q) && q !== u);
+    const free = foes.filter((f) => f.kind === "arm" && !f.team && !f.hid && Math.abs(f.x - u.x) < LAND.quiet && !mine.some((q) => q.order?.kind === "attack" && q.order.target === f.id));
+    if (!free.length) return null;
+    const foot = partner ? [partner] : mine.filter((q) => ofLine2(q) && LAND.pierce.foot.includes(q.kind));
+    const shy = (f) => foot.some((q) => b.pierceShare(q, f, reachOf(q)) < LAND.pierce.shy);
+    const need2 = free.filter(shy);
+    if (!need2.length) return null;
+    return need2.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, need2[0]);
+  }
+  function footElsewhere(b, u, foes) {
+    const across = TANKWISE.foot.across;
+    if (!(across > 0) || !tankwise(b, u.side)) return null;
+    const wide = foes.filter((f) => f.kind !== "arm" && ofLine2(f) && Math.abs(f.x - u.x) < across);
+    if (!wide.length) return null;
+    return wide.reduce((m, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(m.x - u.x) + 0.3 * Math.abs(m.y - u.y) ? f : m, wide[0]);
+  }
+
   // ../../data/battle/land-styles.json
   var land_styles_default = {
     _doc: [
@@ -2699,7 +2771,7 @@
   }
 
   // ../../src/battle/land/ai.ts
-  var ok2 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
+  var ok3 = (u) => u.state !== "gone" && u.state !== "withdrawn" && u.state !== "routing";
   var isFoot = (u) => MOTION[u.kind] === "foot";
   var isMobile = (u) => u.kind === "arm" || u.kind === "mot";
   var ownArm = (u) => u.team === "mg" || u.team === "mor";
@@ -2708,10 +2780,10 @@
   var MAIN = 1e5;
   function thinkFor(b, side) {
     const round = b.measured ? flanksNow(b, side) : null;
-    const mine = b.units.filter((u) => u.side === side && ok2(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
-    const foes = b.units.filter((u) => u.side !== side && ok2(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
+    const mine = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
+    const foes = b.units.filter((u) => u.side !== side && ok3(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
     if (!foes.length) {
-      if (side === "att" && b.units.some((u) => u.side !== side && ok2(u))) probe(b, side, mine);
+      if (side === "att" && b.units.some((u) => u.side !== side && ok3(u))) probe(b, side, mine);
       if (side === "att" && b.hide && b.ambushed.has(side)) searchCover(b, side, mine);
       return;
     }
@@ -2785,7 +2857,7 @@
     for (const u of mine) {
       if (u.kind !== "arm" || u.order?.kind !== "attack" || u.order.target === void 0 || b.flanking.has(u.id)) continue;
       const t = b.unit(u.order.target);
-      if (!t || t.kind !== "arm" || !ok2(t) || t.hid) continue;
+      if (!t || t.kind !== "arm" || !ok3(t) || t.hid) continue;
       const front = b.armourAt(u, t, "front", A.flankAt), sideW = b.armourAt(u, t, "side", A.flankAt), rear = b.armourAt(u, t, "rear", A.flankAt);
       if (front === null || sideW === null || rear === null || front >= A.flankBelow || Math.max(sideW, rear) < A.flankBetter * front) continue;
       const flank = Math.sign(u.x - t.x) || 1, deep = rear > sideW ? dir * (t.d / 2 + u.d / 2 + 60) : 0;
@@ -2801,11 +2873,11 @@
     for (const [id, f] of b.flanking) {
       const u = b.unit(id), t = b.unit(f.target);
       if (!u || u.side !== side) continue;
-      if (!ok2(u) || u.taken || u.order?.kind === "withdraw") {
+      if (!ok3(u) || u.taken || u.order?.kind === "withdraw") {
         b.flanking.delete(id);
         continue;
       }
-      if (!t || !ok2(t)) {
+      if (!t || !ok3(t)) {
         b.flanking.delete(id);
         continue;
       }
@@ -2837,7 +2909,8 @@
     const t = inLane(u, foes);
     if (!knowsKit(b) || t.kind !== "arm" || bite(b, u, t) >= LAND.pierce.shy) return t;
     const others = foes.filter((f) => f.kind !== "arm" && Math.abs(f.x - u.x) < LAND.quiet);
-    return others.length ? inLane(u, others) : t;
+    if (others.length) return inLane(u, others);
+    return footElsewhere(b, u, foes) ?? t;
   }
   function stretchFor(b, u, struck, turn3, foes) {
     const n = struck.length, first = struck[turn3 % n];
@@ -2849,7 +2922,7 @@
     return first;
   }
   function gunsOnTanks(b, side, mine, foes) {
-    const own = b.units.filter((u) => u.side === side && ok2(u) && u.kind !== "art");
+    const own = b.units.filter((u) => u.side === side && ok3(u) && u.kind !== "art");
     const need2 = [];
     for (const t of foes) {
       if (t.kind !== "arm" || t.hid) continue;
@@ -2877,8 +2950,8 @@
   function teamUp(b, side, u, foes) {
     if (!b.sight || u.team !== "mg" && u.team !== "atg" || u.order || u.hid || u.waits && !u.waits.free) return;
     if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
-    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok2(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
-    const up = b.units.filter((f) => f.side === side && ok2(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    const free = (f) => !(b.teamsRule && ownArm(u)) || Math.abs(f.x - u.x) <= LAND.teamLine.across && !b.units.some((o) => o !== u && o.side === side && o.team === "mg" && ok3(o) && Math.abs((o.order?.x ?? o.x) - f.x) < f.w / 2 && Math.abs((o.order?.y ?? o.y) - f.y) < f.d + 100);
+    const up = b.units.filter((f) => f.side === side && ok3(f) && isFoot(f) && !f.team && f.engaged !== void 0 && free(f)).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
     if (!up) return;
     const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
     if (b.teamsRule && ownArm(u)) {
@@ -2896,8 +2969,8 @@
   }
   function goIn(b, side, u, t, foes, together) {
     const F = LAND.los.front;
-    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine2).length < 0.5 * b.units.filter((f) => f.side !== side && ok2(f) && ofLine2(f)).length) {
-      const met = foes.find((f) => f.id === u.engaged && ofLine2(f)), near = foes.filter((f) => ofLine2(f) && Math.abs(f.x - u.x) <= F);
+    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine3).length < 0.5 * b.units.filter((f) => f.side !== side && ok3(f) && ofLine3(f)).length) {
+      const met = foes.find((f) => f.id === u.engaged && ofLine3(f)), near = foes.filter((f) => ofLine3(f) && Math.abs(f.x - u.x) <= F);
       if (met || near.length) {
         by(b, side, u, met ?? laneFor(b, u, near), together);
         return;
@@ -2910,7 +2983,7 @@
     }
     by(b, side, u, t, together);
   }
-  var ofLine2 = (f) => f.kind !== "art" && f.kind !== "fort";
+  var ofLine3 = (f) => f.kind !== "art" && f.kind !== "fort";
   function gunsUp(b, side, u, foes) {
     if (gunwise(b, side) && supportUp(b, side, u, foes)) return;
     const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
@@ -3002,7 +3075,7 @@
   function relieve(b, side, mine, foes) {
     const skip = /* @__PURE__ */ new Set();
     for (const u of struckOf(mine, foes)) if (b.waitWhy(u) === null) b.command({ do: "land:wait", units: [u.id] }, side);
-    const waiting = b.units.filter((u) => u.side === side && ok2(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
+    const waiting = b.units.filter((u) => u.side === side && ok3(u) && u.waits && !u.waits.free).sort((a, c) => a.str / a.str0 - c.str / c.str0 || a.id - c.id);
     for (const w of waiting) {
       skip.add(w.id);
       const near = (r4) => dist(r4.x, r4.y, w.x, w.y);
@@ -3100,9 +3173,9 @@
     }
     return best;
   }
-  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok2(f)) ?? null;
+  var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok3(f)) ?? null;
   function mainTarget(b, P, u, foes) {
-    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok2(f) && (!b.sight || foes.includes(f)));
+    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok3(f) && (!b.sight || foes.includes(f)));
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
     return laneFor(b, u, foes);
   }
@@ -3152,7 +3225,12 @@
       const r = role(u);
       if (r === "pin" && isMobile(u)) {
         if (hasTarget(u, foes)) continue;
-        const partner = pinFoot.filter((f) => ok2(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const partner = pinFoot.filter((f) => ok3(f) && f.order?.kind === "attack").reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
+        const hers = tankwise(b, side) ? tanksForTanks(b, side, u, partner, foes) : null;
+        if (hers) {
+          goIn(b, side, u, hers, foes);
+          continue;
+        }
         const t2 = partner ? foes.find((f) => f.id === partner.order.target) : void 0;
         if (partner && t2) {
           P.group[u.id] = partner.id;
@@ -3164,7 +3242,7 @@
         if (P.hook[u.id]) continue;
         if (hasTarget(u, foes)) continue;
         if (isMobile(u)) {
-          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok2(f));
+          const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok3(f));
           const partner = foot.reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
           const t2 = partner?.order?.kind === "attack" ? foes.find((f) => f.id === partner.order.target) : void 0;
           if (t2) by(b, side, u, t2, MAIN);
@@ -3197,9 +3275,9 @@
     }
     for (const [id, h] of Object.entries(P.hook)) {
       const u = b.unit(Number(id));
-      if (!u || !ok2(u) || u.order?.kind === "withdraw") continue;
+      if (!u || !ok3(u) || u.order?.kind === "withdraw") continue;
       const tg = b.unit(h.target);
-      if (!tg || !ok2(tg)) {
+      if (!tg || !ok3(tg)) {
         if (!hasTarget(u, foes)) by(b, side, u, mainTarget(b, P, u, foes));
         continue;
       }
@@ -3267,6 +3345,7 @@
         if (!hasTarget(u, foes) && struck.length) sendTo(u);
         continue;
       }
+      if (tankwise(b, side) && answerTanks(b, side, u, foes, outside)) continue;
       if (struck.length && !hasTarget(u, foes) && u.engaged === void 0 && !foes.some((f) => Math.abs(f.x - u.home[0]) < LAND.quiet)) {
         sendTo(u);
         continue;
@@ -4707,9 +4786,9 @@
     }
     /** Undefined where the field has no river, or no deck stands over it (the drill then keeps to the squares, as before). */
     static of(f, decks, n) {
-      const ok3 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
-      if (!ok3.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
-      return new _Ford(f, ok3, n);
+      const ok4 = (Array.isArray(decks) ? decks : []).filter((d) => d && typeof d === "object" && [d.ax, d.ay, d.bx, d.by, d.half].every((v) => typeof v === "number" && Number.isFinite(v)) && d.half > 0 && Math.hypot(d.bx - d.ax, d.by - d.ay) > 1);
+      if (!ok4.length || !f.ground.some((g) => wetGround(GROUNDS[g]))) return void 0;
+      return new _Ford(f, ok4, n);
     }
     /** Whether a point is in the river or within 'bank' metres of its squares: where no vehicle goes but over a deck. */
     wet(x, y) {
@@ -15228,6 +15307,18 @@
       /** (gunwise) The target these habits gave a team or a battery, by its id (staffguns.ts fireWhereTheFightIs): lifted when the habit no longer names one. */
       __publicField(this, "gunAims", /* @__PURE__ */ new Map());
       /**
+       * The general plans around tanks (release 2; the coordinator's job of 24 December 2026 for the computer opponent
+       * thread, after Brian's pick of 22 December on only anti-tank weapons taking a tank: "the computer's army doesn't
+       * plan around it yet"; stafftanks.ts): what a staff that knows what stops a tank (pierce, pierceStaff) does beyond
+       * its four older readings. Staff orders only: no weapon's figure, no die, nothing its side has not found. A real
+       * rule, so off unless turned on, and with it off every staff orders as it did, to the last figure.
+       * tankwiseOnly: a measuring tool's, the one side whose staff has the habits (null: both, as in every played battle).
+       */
+      __publicField(this, "tankwise", false);
+      __publicField(this, "tankwiseOnly", null);
+      /** (tankwise) The enemy tank block a tank block of the line was called out to, by its own id (stafftanks.ts answerTanks). */
+      __publicField(this, "tankCalls", /* @__PURE__ */ new Map());
+      /**
        * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
        * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
        * block's front, and a block no run can reach waits: its share is kept for the next strike, and only the last strike
@@ -15638,16 +15729,16 @@
     /** Where a rider stands: the nearest point to (x, y), outward a half cell at a time, out of the water and off a bridge, clear of every block. */
     riderSpot(x, y) {
       const F = this.field, c = LAND.placeClear;
-      const ok3 = (px, py) => {
+      const ok4 = (px, py) => {
         if (px < 10 || py < 10 || px > F.w - 10 || py > F.h - 10) return false;
         const g = groundAt(F, px, py);
         return !inRiver(g) && g !== "bridge" && !this.units.some((o) => live2(o) && Math.abs(o.x - px) < o.w / 2 + c && Math.abs(o.y - py) < o.d / 2 + c);
       };
       const r13 = (v) => Math.round(v * 10) / 10;
-      if (ok3(r13(x), r13(y))) return [r13(x), r13(y)];
+      if (ok4(r13(x), r13(y))) return [r13(x), r13(y)];
       for (let r = F.cell / 2; r <= 1e3; r += F.cell / 2) for (let a = 0; a < 16; a++) {
         const px = r13(x + Math.sin(a * Math.PI / 8) * r), py = r13(y + Math.cos(a * Math.PI / 8) * r);
-        if (ok3(px, py)) return [px, py];
+        if (ok4(px, py)) return [px, py];
       }
       return [r13(x), r13(y)];
     }
@@ -16764,6 +16855,16 @@
             return r.every(Number.isFinite) && this.callAir(by2, r);
           }
           if (c.do === "land:place") {
+            const many = c.places;
+            if (Array.isArray(many)) {
+              const us = (c.units ?? []).map((id) => this.unit(Number(id))), at = many.map((p) => Array.isArray(p) ? p.map(Number) : []);
+              if (by2 !== this.setup || us.some((v) => !v) || this.placeManyWhy(us, at) !== null) return false;
+              us.forEach((v, i) => {
+                const f2 = at[i][2];
+                this.place(v, at[i][0], at[i][1], f2 !== void 0 && Number.isFinite(f2) ? f2 : void 0);
+              });
+              return true;
+            }
             const u = this.unit(Number(c.units?.[0])), x = Number(c.x), y = Number(c.y);
             if (!u || this.placeWhy(u, x, y) !== null || by2 !== this.setup) return false;
             const f = c.face === void 0 ? void 0 : Number(c.face);
@@ -17208,15 +17309,42 @@
     setupRoom() {
       return this.room ? [...this.room] : null;
     }
-    /** Why a block may not stand there in the setup step, or null where it may (release 2). */
-    placeWhy(u, x, y) {
+    /**
+     * Why a block may not stand there in the setup step, or null where it may (release 2). 'but': blocks placed in the
+     * same act, which are not counted where they stand now (placeManyWhy counts them where they will stand).
+     */
+    placeWhy(u, x, y, but) {
+      return this.placeable(u) ?? this.standWhy(u, x, y, this.room, but);
+    }
+    /** Why a block may not be placed at all in the setup step, wherever it would stand, or null where it may be (release 2). */
+    placeable(u) {
       if (!this.setup || u.side !== this.setup) return "The battle has begun.";
       if (this.placeAll ? u.kind === "fort" || !fighting2(u) : u.kind !== "art" || !fighting2(u)) return this.placeAll ? "Fortifications stay where they are built." : "Only guns and support teams are placed.";
       if (u.dug || u.waits) return "It is dug in where it stands.";
-      return this.standWhy(u, x, y, this.room);
+      return null;
+    }
+    /**
+     * Why several blocks may not be placed as one act in the setup step (release 2), or null where they all may: each
+     * block by its own checks (placeWhy), the others of the act counted where they would stand and not where they stand
+     * now. Names the first block that cannot go. A control of the setup step: nothing in the fight reads it.
+     */
+    placeManyWhy(us, at) {
+      if (!us.length || us.length !== at.length) return { id: us[0]?.id ?? -1, why: "Nothing to place." };
+      const act = new Set(us);
+      if (act.size !== us.length) return { id: us[0].id, why: "A block stands in one place only." };
+      for (let i = 0; i < us.length; i++) {
+        const u = us[i], x = Number(at[i][0]), y = Number(at[i][1]);
+        const why = this.placeWhy(u, x, y, act);
+        if (why !== null) return { id: u.id, why };
+        for (let j = 0; j < i; j++) {
+          const o = us[j];
+          if (Math.abs(at[j][0] - x) < (o.w + u.w) / 2 + LAND.placeClear && Math.abs(at[j][1] - y) < (o.d + u.d) / 2 + LAND.placeClear) return { id: u.id, why: "Another block stands there." };
+        }
+      }
+      return null;
     }
     /** Why a block may not stand there inside its side's ground 'r' (the setup step's own checks), or null where it may. */
-    standWhy(u, x, y, r) {
+    standWhy(u, x, y, r, but) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return "Off the field.";
       const hw = u.w / 2, hd = u.d / 2;
       if (x - hw < r[0] || x + hw > r[2] || y - hd < r[1] || y + hd > r[3]) return "Outside your ground.";
@@ -17229,7 +17357,7 @@
         if (Math.sign(x - xAt(y)) !== Math.sign(u.x - xAt(u.y))) return "It stays on its own bank of the river.";
       }
       for (const o of this.units) {
-        if (o === u || !live2(o)) continue;
+        if (o === u || !live2(o) || but?.has(o)) continue;
         if (Math.abs(o.x - x) < (o.w + u.w) / 2 + LAND.placeClear && Math.abs(o.y - y) < (o.d + u.d) / 2 + LAND.placeClear) return "Another block stands there.";
       }
       return null;
@@ -19390,16 +19518,16 @@
      */
     shore(u, perTurn = 30) {
       const pace = LAND.pace[this.goes(u)], f = this.field;
-      const ok3 = (x, y) => {
+      const ok4 = (x, y) => {
         const g = groundAt(f, x, y);
         return !inRiver(g) && pace[g] > 0;
       };
-      if (ok3(u.x, u.y)) return [u.x, u.y];
+      if (ok4(u.x, u.y)) return [u.x, u.y];
       let best = [u.x, u.y], score = Infinity;
       for (let r = 8; r <= 240 && r < score; r += 8) for (let a = 0; a < 16; a++) {
         const b = u.face + a * Math.PI / 8, x = clamp(u.x + Math.sin(b) * r, 5, f.w - 5), y = clamp(u.y + Math.cos(b) * r, 5, f.h - 5);
         const sc = r + perTurn * Math.abs(turn(u.face, b));
-        if (sc < score && ok3(x, y)) {
+        if (sc < score && ok4(x, y)) {
           score = sc;
           best = [x, y];
         }
@@ -20545,6 +20673,90 @@
     }
   };
 
+  // ../../src/battle/land/formation.ts
+  var FORMATIONS = ["line", "two", "wedge", "column"];
+  var ROW = 110;
+  var STEP3 = 60;
+  var widthOf = (us) => us.reduce((a, u) => a + u.w, 0) + GAP * Math.max(0, us.length - 1);
+  var byX = (a, b) => a.x - b.x || a.id - b.id;
+  function wrap2(us, wide) {
+    const rows = [];
+    for (const u of us) {
+      const r = rows[rows.length - 1];
+      if (r && widthOf([...r, u]) <= wide) r.push(u);
+      else rows.push([u]);
+    }
+    return rows;
+  }
+  function drawnUp(kind, blocks, dir, room) {
+    if (!blocks.length) return [];
+    const wide = room[2] - room[0] - 0.1, deep = room[3] - room[1] - 0.1;
+    const ahead2 = (a, b) => dir * (b.y - a.y) || byX(a, b);
+    let front = blocks.filter((u) => !u.rear).sort(byX), rear = blocks.filter((u) => u.rear).sort(byX);
+    if (!front.length) {
+      front = rear;
+      rear = [];
+    }
+    const maxD = Math.max(...blocks.map((u) => u.d)), close = maxD + LAND.placeClear + 1;
+    const rows = [];
+    let pitch = ROW;
+    if (kind === "column") {
+      const file = [...[...front].sort(ahead2), ...[...rear].sort(ahead2)];
+      pitch = maxD + GAP;
+      const perFile = Math.max(1, Math.floor((deep - maxD) / pitch) + 1), files = Math.ceil(file.length / perFile);
+      for (let k = 0; k < file.length; k += files) rows.push({ us: file.slice(k, k + files).sort(byX), back: 0 });
+    } else {
+      if (kind === "wedge" && widthOf(front) <= wide && front.length >= 3) {
+        const mid = Math.floor((front.length - 1) / 2);
+        rows.push({ us: front, back: 0, steps: front.map((_, i) => Math.abs(i - mid)) });
+      } else if (kind === "two" && front.length >= 2) {
+        const order = [...front].sort(ahead2), n = Math.ceil(front.length / 2);
+        for (const r of wrap2(order.slice(0, n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+        for (const r of wrap2(order.slice(n).sort(byX), wide)) rows.push({ us: r, back: 0 });
+      } else {
+        for (const r of wrap2(front, wide)) rows.push({ us: r, back: 0 });
+      }
+      for (const r of wrap2(rear, wide)) rows.push({ us: r, back: 0 });
+    }
+    const wedge = rows.find((r) => r.steps), most = wedge ? Math.max(...wedge.steps) : 0;
+    let step = most > 0 ? STEP3 : 0;
+    const need2 = () => maxD + most * step + pitch * (rows.length - 1);
+    if (need2() > deep && most > 0) step = Math.max(0, (deep - maxD - pitch * (rows.length - 1)) / most);
+    if (need2() > deep && rows.length > 1) pitch = (deep - maxD - most * step) / (rows.length - 1);
+    if (need2() > deep + 1e-6 || rows.length > 1 && pitch < close) return null;
+    const slots = [];
+    let back = 0;
+    for (const r of rows) {
+      let x = -widthOf(r.us) / 2;
+      r.us.forEach((u, i) => {
+        slots.push({ id: u.id, x: x + u.w / 2, y: -dir * (back + (r.steps ? r.steps[i] * step : 0)) });
+        x += u.w + GAP;
+      });
+      back += pitch + (r.steps ? most * step : 0);
+    }
+    const size = new Map(blocks.map((u) => [u.id, u]));
+    const box = () => [
+      Math.min(...slots.map((s) => s.x - size.get(s.id).w / 2)),
+      Math.min(...slots.map((s) => s.y - size.get(s.id).d / 2)),
+      Math.max(...slots.map((s) => s.x + size.get(s.id).w / 2)),
+      Math.max(...slots.map((s) => s.y + size.get(s.id).d / 2))
+    ];
+    const cx = blocks.reduce((a, u) => a + u.x, 0) / blocks.length, cy = blocks.reduce((a, u) => a + u.y, 0) / blocks.length;
+    const b0 = box(), mx = (b0[0] + b0[2]) / 2, my = (b0[1] + b0[3]) / 2;
+    for (const s of slots) {
+      s.x += cx - mx;
+      s.y += cy - my;
+    }
+    const b1 = box(), E = 0.02;
+    const sx = b1[0] < room[0] + E ? room[0] + E - b1[0] : b1[2] > room[2] - E ? room[2] - E - b1[2] : 0;
+    const sy = b1[1] < room[1] + E ? room[1] + E - b1[1] : b1[3] > room[3] - E ? room[3] - E - b1[3] : 0;
+    for (const s of slots) {
+      s.x = Math.round((s.x + sx) * 100) / 100;
+      s.y = Math.round((s.y + sy) * 100) / 100;
+    }
+    return slots;
+  }
+
   // ../../src/battle/land/pieces.ts
   var NORMANDY = {
     key: "normandy-1944",
@@ -21649,6 +21861,7 @@
     if (!more.length) return null;
     return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
   }
+  var DRAW = { reach: 400, step: 20 };
   var LiveBattle = class {
     constructor(ticket, piece, opts = {}) {
       __publicField(this, "ticket", ticket);
@@ -21733,6 +21946,7 @@
       if (opts.longshot === true) sim.long = true;
       if (opts.sight === true) sim.sight = true;
       if (opts.gunwise === true) sim.gunwise = true;
+      if (opts.tankwise === true) sim.tankwise = true;
       sim.siteTeams();
       if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
       if (opts.trucks === true) sim.trucks = true;
@@ -22044,9 +22258,9 @@
     /** Places one of the player's blocks in the setup step (and, where the rules take it, turns it to face). */
     place(id, x, y, face) {
       if (!this.me || !this.sim.setup) return false;
-      const ok3 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.command({ do: "land:place", units: [id], x, y, ...face !== void 0 ? { face } : {} }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /**
      * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
@@ -22077,16 +22291,98 @@
      * has run. The men stand again (a reset piece), as their hiding may have changed.
      */
     hedges(hedges, gates) {
-      const ok3 = this.sim.hedgesOn(hedges, gates);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.hedgesOn(hedges, gates);
+      if (ok4) this.replace();
+      return ok4;
+    }
+    /**
+     * Why several of his blocks, each [id, x, y, face?], may not be placed as one act in the setup step: the block that
+     * cannot go (its id and name) and why, or null where they all may.
+     */
+    canPlaceMany(list) {
+      if (!this.me || !this.sim.setup) return { id: -1, who: "", why: "Not now: the battle has begun." };
+      if (!list.length) return { id: -1, who: "", why: "Nothing to place." };
+      const us = list.map((p) => this.sim.units.find((v) => v.id === Number(p[0])));
+      const lost = us.findIndex((u) => !u || u.side !== this.me);
+      if (lost >= 0) return { id: Number(list[lost][0]), who: "", why: us[lost] ? "Only your own troops take your orders." : "No such block." };
+      const no = this.sim.placeManyWhy(us, list.map((p) => p.slice(1)));
+      return no ? { ...no, who: this.whoIs(no.id) } : null;
+    }
+    /**
+     * The ground that bars a block from standing at a place in the setup step, for the screen's sentence when the rules
+     * refuse it there (sim.standWhy's water line): a bridge under any of it, else the water (a blown bridge is in the
+     * river), else the ground under its middle, which it can hardly cross (a marsh, bare rock or a bunker, to wheels,
+     * tracks and guns). Null where there is no such block or place. Words only: no rule reads it.
+     */
+    barredBy(id, x, y) {
+      const u = this.sim.units.find((v) => v.id === id), f = this.sim.field;
+      if (!u || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+      const hw = u.w / 2, hd = u.d / 2, nx = Math.max(1, Math.ceil(2 * hw / (f.cell / 2))), ny = Math.max(1, Math.ceil(2 * hd / (f.cell / 2)));
+      let wet = false;
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+        const c = Math.floor((x - hw + 2 * hw * i / nx) / f.cell), r = Math.floor((y - hd + 2 * hd * j / ny) / f.cell);
+        if (c < 0 || r < 0 || c >= f.cols || r >= f.rows) continue;
+        const k = GROUNDS[f.ground[r * f.cols + c]];
+        if (k === "bridge") return "bridge";
+        wet = wet || k === "water" || k === "blown";
+      }
+      const g = groundAt(f, Math.min(Math.max(x, 5), f.w - 5), Math.min(Math.max(y, 5), f.h - 5));
+      if (g === "bridge") return "bridge";
+      if (wet || g === "water" || g === "blown") return "water";
+      return g === "marsh" || g === "rock" || g === "bunker" ? g : null;
+    }
+    /** Places several of the player's blocks as one act in the setup step, each [id, x, y, face?]: all of them or none. */
+    placeMany(list) {
+      if (this.canPlaceMany(list) !== null) return false;
+      const ok4 = this.sim.command({ do: "land:place", units: list.map((p) => Number(p[0])), places: list.map((p) => p.slice(1)) }, this.me);
+      if (ok4) this.replace();
+      return ok4;
+    }
+    /**
+     * Draws his blocks up in the setup step (formation.ts; Brian, 26 November 2026): those named, or with none named
+     * every block of his that may be placed, in a line, two lines, a wedge or a column about the middle of where they
+     * stand, facing the enemy, guns and support teams behind. Where a place of it is barred (water, a block that stays, a
+     * fort), the whole formation is tried a little to every side, the nearest first, and stands on the first ground that
+     * takes all of it: never outside his own ground. Says where each was placed and how far off the place worked out
+     * (off, metres), and those named that stay where they are (left: dug in, each with its name); or why none was:
+     * 'begun', 'nothing' (none of his to draw up), 'stay' (every one named stays where it is: id, who and why the
+     * first's), 'room' (his ground cannot hold them so).
+     */
+    drawUp(kind, ids = []) {
+      const none2 = (no, why, id) => ({ ok: false, why, none: no, ...id !== void 0 && id >= 0 ? { id, who: this.whoIs(id) } : {}, placed: [], left: [], off: 0 });
+      const room = this.sim.setupRoom();
+      if (!this.me || !this.sim.setup || !room) return none2("begun", "Not now: the battle has begun.");
+      const me = this.me, mine = this.sim.units.filter((u) => u.side === me);
+      const named = ids.length ? mine.filter((u) => ids.includes(u.id)) : mine;
+      const us = named.filter((u) => this.sim.placeable(u) === null);
+      const left = ids.length ? named.filter((u) => !us.includes(u)).map((u) => ({ id: u.id, who: this.sim.named(u), why: this.sim.placeable(u) })) : [];
+      if (!us.length) return left.length ? { ...none2("stay", left[0].why, left[0].id), left } : none2("nothing", "Nothing to draw up.");
+      const dir = me === "att" ? 1 : -1, face = me === "att" ? 0 : Math.PI;
+      const slots = drawnUp(kind, us.map((u) => ({ id: u.id, x: u.x, y: u.y, w: u.w, d: u.d, rear: u.kind === "art" })), dir, room);
+      if (!slots) return none2("room", "Your ground has no room to draw them up so.");
+      const order = slots.map((s) => us.find((u) => u.id === s.id));
+      const shifts = [];
+      for (let dx = -DRAW.reach; dx <= DRAW.reach; dx += DRAW.step) for (let dy = -DRAW.reach; dy <= DRAW.reach; dy += DRAW.step) shifts.push([dx, dy]);
+      shifts.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]) || a[1] - b[1] || a[0] - b[0]);
+      for (const [dx, dy] of shifts) {
+        const at = slots.map((s) => [s.x + dx, s.y + dy, face]);
+        if (this.sim.placeManyWhy(order, at)) continue;
+        const list = slots.map((s, i) => [s.id, at[i][0], at[i][1], face]);
+        return this.placeMany(list) ? { ok: true, why: "", placed: list, left, off: Math.hypot(dx, dy) } : none2("begun", "Not now: the battle has begun.");
+      }
+      return none2("room", "Your ground has no room to draw them up so.");
+    }
+    /** A block's name as the player reads it ('' for none). */
+    whoIs(id) {
+      const u = this.sim.units.find((v) => v.id === id);
+      return u ? this.sim.named(u) : "";
     }
     /** Ends the setup step: the clock may run. */
     begin() {
       if (!this.me || !this.sim.setup) return false;
-      const ok3 = this.sim.command({ do: "land:begin" }, this.me);
-      if (ok3) this.replace();
-      return ok3;
+      const ok4 = this.sim.command({ do: "land:begin" }, this.me);
+      if (ok4) this.replace();
+      return ok4;
     }
     /** The men stand somewhere new before the clock has run: every track starts again from where they stand now. */
     replace() {
@@ -22115,6 +22411,27 @@
   function need() {
     if (!live3) throw new Error("No ground battle is being fought: TC.landStart first.");
     return live3;
+  }
+  var DUG = "It is dug in where it stands.";
+  var DRAWN2 = { line: "in a line", two: "in two lines", wedge: "in a wedge", column: "in a column" };
+  var COUNTED = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+  var BARRED = {
+    water: "it cannot stand in the water",
+    bridge: "it cannot stand on a bridge",
+    marsh: "it cannot stand in a marsh",
+    rock: "it cannot stand on bare rock",
+    bunker: "a bunker stands on that spot"
+  };
+  var theName = (who) => /^\d/.test(who) ? `The ${who}` : who;
+  function cannotGo(who, why, on) {
+    if (!who) return why;
+    const name = theName(who);
+    if (why === DUG) return `${name} is dug in where it stands.`;
+    if (why === "Outside your ground.") return `${name} cannot go there: it would stand outside your ground.`;
+    if (why === "Another block stands there.") return `${name} cannot go there: another unit already stands there.`;
+    if (why === "Off the field.") return `${name} cannot go there: it would stand off the field.`;
+    if (why === "Not on water, a bridge or ground it cannot stand on.") return `${name} cannot go there: ${on ? BARRED[on] : "it cannot stand in the water or on a bridge"}.`;
+    return `${name} cannot go there. ${why}`;
   }
   globalThis.TC = {
     landPieces() {
@@ -22180,6 +22497,7 @@
         snipers: opts?.snipers === true,
         atguns: opts?.atguns === true,
         gunwise: opts?.gunwise === true,
+        tankwise: opts?.tankwise === true,
         ownkit: opts?.ownkit === true,
         soundranging: opts?.soundranging === true,
         shellwise: opts?.shellwise === true,
@@ -22255,6 +22573,7 @@
         snipers: o.snipers === true,
         atguns: o.atguns === true,
         gunwise: o.gunwise === true,
+        tankwise: o.tankwise === true,
         fog: !!o.fog,
         seen: o.seen ?? [],
         designYears: o.designYears ?? {},
@@ -22277,22 +22596,22 @@
       return live3 ? live3.to(t, maxSteps ?? 50) : none;
     },
     landOrder(c) {
-      const ok3 = need().order(c);
+      const ok4 = need().order(c);
       const o = c;
-      if (!ok3 && o.do === "land:wait" && o.units?.length) return { ok: ok3, why: need().waitWhy(Number(o.units[0])).why ?? "" };
+      if (!ok4 && o.do === "land:wait" && o.units?.length) return { ok: ok4, why: need().waitWhy(Number(o.units[0])).why ?? "" };
       const p = c;
-      if (!ok3 && o.do === "land:cut" && o.units?.length) return { ok: ok3, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
-      if (!ok3 && o.do === "land:smoke" && o.units?.length) return { ok: ok3, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
-      if (!ok3 && o.do === "land:fallBack") return { ok: ok3, why: need().fallBackWhy() ?? "" };
-      if (!ok3 && need().fallingBack()) return { ok: ok3, why: "Your army is falling back: it takes no new orders." };
+      if (!ok4 && o.do === "land:cut" && o.units?.length) return { ok: ok4, why: need().cutWhy(Number(o.units[0]), p.x, p.y) ?? "" };
+      if (!ok4 && o.do === "land:smoke" && o.units?.length) return { ok: ok4, why: need().smokeWhy(Number(o.units[0]), p.x0, p.y0, p.x1, p.y1) ?? "" };
+      if (!ok4 && o.do === "land:fallBack") return { ok: ok4, why: need().fallBackWhy() ?? "" };
+      if (!ok4 && need().fallingBack()) return { ok: ok4, why: "Your army is falling back: it takes no new orders." };
       const n = c;
-      if (!ok3 && o.do === "land:patrol") return { ok: ok3, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
-      if (!ok3) {
+      if (!ok4 && o.do === "land:patrol") return { ok: ok4, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? "" };
+      if (!ok4) {
         const why = need().orderWhy(c);
-        return why ? { ok: ok3, why } : { ok: ok3 };
+        return why ? { ok: ok4, why } : { ok: ok4 };
       }
       const note = need().orderNote(c);
-      return note ? { ok: ok3, note } : { ok: ok3 };
+      return note ? { ok: ok4, note } : { ok: ok4 };
     },
     landWaitWhy(id) {
       return need().waitWhy(Number(id));
@@ -22312,8 +22631,31 @@
     },
     landPlace(id, x, y, face) {
       const why = need().canPlace(id, x, y);
-      const ok3 = need().place(id, x, y, face ?? void 0);
-      return { ok: ok3, why: ok3 ? "" : why ?? "Not now: the battle has begun." };
+      const ok4 = need().place(id, x, y, face ?? void 0);
+      return { ok: ok4, why: ok4 ? "" : why ?? "Not now: the battle has begun." };
+    },
+    landPlaceMany(list) {
+      const l = need(), rows = Array.isArray(list) ? list.filter((p) => Array.isArray(p)).map((p) => p.map(Number)) : [];
+      const no = l.canPlaceMany(rows);
+      const ok4 = no === null && l.placeMany(rows);
+      const at = no ? rows.find((p) => p[0] === no.id) : void 0;
+      return { ok: ok4, why: ok4 ? "" : no ? cannotGo(no.who, no.why, at ? l.barredBy(no.id, at[1], at[2]) : null) : "Not now: the battle has begun.", ...no && no.id >= 0 ? { id: no.id, who: no.who } : {} };
+    },
+    landDrawUp(kind, ids) {
+      const k = FORMATIONS.find((f) => f === kind);
+      if (!k) return { ok: false, why: "No such formation.", placed: 0 };
+      const named = Array.isArray(ids) ? ids.map(Number) : [];
+      const r = need().drawUp(k, named);
+      const dug = r.left.filter((b) => b.why === DUG);
+      if (!r.ok) {
+        const why = r.none === "room" ? `Your ground has no room to draw them up ${DRAWN2[k]}.` : r.none === "stay" && dug.length === r.left.length && dug.length > 1 ? "They are all dug in where they stand." : r.none === "stay" ? cannotGo(r.who ?? "", r.why) : r.why;
+        return { ok: false, why, ...r.id !== void 0 ? { id: r.id, who: r.who ?? "" } : {}, placed: 0 };
+      }
+      const notes = [];
+      if (dug.length === 1) notes.push(`${theName(dug[0].who)} is dug in and stays where it stands.`);
+      else if (dug.length > 1) notes.push(`${COUNTED[dug.length] ?? dug.length} of them are dug in and stay where they stand.`);
+      if (r.off >= 50) notes.push(`Drawn up ${Math.round(r.off / 10) * 10} m off, on the nearest ground that holds them all.`);
+      return { ok: true, why: "", placed: r.placed.length, ...notes.length ? { note: notes.join(" ") } : {} };
     },
     landBegin() {
       return { ok: need().begin() };
@@ -22322,9 +22664,9 @@
       const l = need();
       const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
       const over = Array.isArray(decks) ? l.decks(decks) : 0;
-      const ok3 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
+      const ok4 = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
       const stems = Array.isArray(trunks) ? { trunks: l.trunks(trunks) } : null;
-      return { ok: ok3, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
+      return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems };
     },
     landResult() {
       return { over: live3?.sim.over ?? null };
