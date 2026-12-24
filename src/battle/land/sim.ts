@@ -94,10 +94,12 @@ const OPEN_GROUND: Ground[] = ['open', 'field', 'road', 'bridge', 'marsh'];
 /** The squares the hedge segments are filed by (metres), how far from where a man's way meets a hedge a gate still serves him, and how near a gate's own run ends may be to it. */
 const GATE_CELL = 25, GATE_REACH = 120;
 /**
- * Metres further a man on foot goes for a gate than he would straight over the hedge, at most: the ten seconds or so the
- * climb costs him. Beyond that he climbs: he ran 50 m the wrong way for one, and back as his place in the line moved on.
+ * How far along the hedge a man on foot goes aside for a gate, at most (metres): the ten seconds or so the climb costs
+ * him. Beyond that he climbs: he ran 50 m the wrong way for one, and back as his place in the line moved on. (Measured
+ * along the hedge, not as so much further to his place: that grows as he comes up to it, and he turned from the gate he
+ * was making for and climbed beside it.)
  */
-const GATE_ROUND = 30;
+const GATE_ROUND = 35;
 /** The hedge kinds the 3D game hands over, as a segment keeps its own (its fifth figure); any other is as a hedgerow. */
 const HEDGE_KINDS = ['hedgerow', 'bank', 'garden', 'wall'];
 const kindOf = (k: string): number => Math.max(0, HEDGE_KINDS.indexOf(k));
@@ -2737,8 +2739,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
     }
     near.sort((a, b) => a.d - b.d);
-    for (const { g } of near) {
-      if (!drives && (Math.hypot(g.x - x0, g.y - y0) + Math.hypot(x1 - g.x, y1 - g.y) - Math.hypot(x1 - x0, y1 - y0) > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1))) continue;
+    for (const { g, d } of near) {
+      if (!drives && (d > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1))) continue;
       // Walkable straight to it: nothing in his way short of the gap itself.
       const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
       if (!to || Math.hypot(to[0] - g.x, to[1] - g.y) <= LAND.hide.hedge.gap) return g;

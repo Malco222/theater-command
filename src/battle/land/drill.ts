@@ -2461,8 +2461,9 @@ export class Drill {
           m.pose = 'run'; m.v = Math.max(m.v, 4.5); m.until = t + C.dodge; m.aim = undefined; m.dodged = t;
           m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
           if (m.esc === undefined) m.spot = out;
-          // (one who has stopped her a while keeps out of her way till she is by, whatever his section is at)
-          if (o.v.manned !== undefined && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
+          // (one who has stopped her a while keeps out of her way till she is by, whatever his section is at; and he moves
+          // on from there when she swings to where he stands, or both waited, he for her and she for him)
+          if (m.aside || (o.v.manned !== undefined && t - o.v.manned > DR.hulls.men.patience)) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
           break;
         }
       }
