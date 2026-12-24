@@ -53,7 +53,7 @@
  */
 import { hashString } from '../core/rng';
 import { garrisonLine } from './armies';
-import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, moveCost, roomForAll } from './game';
+import { allied, atWar, ensureSupply, hasRoom, headline, hostileUnits, manyName, moveCost, roomForAll } from './game';
 import { blocked } from './rivers';
 import { canOrder, humanUp, onEve, orderMove, reach, sight, type Reach } from './turn';
 import type { Corps, Game } from './types';
@@ -358,6 +358,15 @@ function placesOf(g: Game, regs: number[]): string {
 }
 
 /**
+ * "has" or "have" for one corps on the march, and its halt as a line. (The campaign playtest of 24 December 2026, second
+ * look: "1st South African and 50th Divisions has halted at Mersa Matruh on its march to Agedabia".)
+ */
+const hasOf = (c: Corps): string => (manyName(c.name) ? 'have' : 'has');
+const haltWords = (c: Corps, at: string, goal: string, one: string, many: string): string => (manyName(c.name)
+  ? `${c.name} have halted at ${at} on their march to ${goal}: ${many}. They wait for orders.`
+  : `${c.name} has halted at ${at} on its march to ${goal}: ${one}. It waits for orders.`);
+
+/**
  * As the player's month opens: every corps with a standing march goes on, waits, or ends its march. Returns each
  * march that ended (with why, and the province to show), the provinces armies marched into, the month's lines about
  * them as the news has them (`told`: one for a goal's arrivals, one for an army's halt, one for all that wait), and
@@ -392,14 +401,14 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
       ended.push({ note, region, corps: id, arrived: why === 'arrived', why, ...(beside === undefined ? {} : { beside }) });
     };
     const halt = (why: MarchEnd, because: string, ofMany = because): void => {
-      end(why, `${c.name} has halted at ${here} on its march to ${goal}: ${because}. It waits for orders.`, c.reg);
+      end(why, haltWords(c, here, goal, because, ofMany), c.reg);
       halted.push({ c, at: c.reg, to, why, one: because, many: ofMany });
     };
-    const arrive = (): void => { end('arrived', `${c.name} has arrived at ${goal}.`, to); arrived.push({ c, to }); };
+    const arrive = (): void => { end('arrived', `${c.name} ${hasOf(c)} arrived at ${goal}.`, to); arrived.push({ c, to }); };
     // (Its march ends short of a goal that is full, on the nearest ground with room: an arrival, and told as one.)
     const settle = (rings: number): void => {
       const at = g.regions[c.reg].name;
-      end('arrived', rings <= 1 ? `${c.name} has arrived at ${at}, beside ${goal}: ${goal} has no room for it.` : `${c.name} has arrived at ${at}, as near to ${goal} as there is room.`, c.reg, to);
+      end('arrived', rings <= 1 ? `${c.name} ${hasOf(c)} arrived at ${at}, beside ${goal}: ${goal} has no room for ${manyName(c.name) ? 'them' : 'it'}.` : `${c.name} ${hasOf(c)} arrived at ${at}, as near to ${goal} as there is room.`, c.reg, to);
       near.push({ c, to, rings });
     };
     if (c.reg === to) { arrive(); continue; }
@@ -463,7 +472,7 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
   };
   for (const hs of groups(halted, (x) => `${x.at}|${x.to}|${x.one}`)) {
     const h = hs[0], at = g.regions[h.at].name, goal = g.regions[h.to].name;
-    say(hs.length === 1 ? `${h.c.name} has halted at ${at} on its march to ${goal}: ${h.one}. It waits for orders.`
+    say(hs.length === 1 ? haltWords(h.c, at, goal, h.one, h.many)
       : `${h.c.name} and ${hs.length - 1} more corps have halted at ${at} on their march to ${goal}: ${h.many}. They wait for orders.`, h.at, hs.map((x) => x.c));
   }
   if (waiting.length) {
@@ -473,9 +482,11 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const worst = most(waiting, (x) => x.at), there = waiting.filter((x) => x.at === worst);
     const behind = most(there, (x) => x.behind);
     const at = g.regions[worst].name, one = waiting.length === 1, w = waiting[0];
-    const cause = behind >= 0 ? `${g.regions[behind].name}, next on ${one ? 'its' : 'their'} road, is full` : one ? 'it cannot move on this month' : 'they cannot move on this month';
-    const goesOn = behind >= 0 ? 'when there is room' : `when ${one ? 'it' : 'they'} can`;
-    say(one ? `${byId.get(w.corps)!.name} waits at ${at} on its march to ${g.regions[w.to].name}: ${cause}. It keeps its orders and goes on ${goesOn}.`
+    // (One corps said in the plural, "44th and 51st Divisions", takes the plural's words.)
+    const its = one && !manyName(byId.get(w.corps)!.name);
+    const cause = behind >= 0 ? `${g.regions[behind].name}, next on ${its ? 'its' : 'their'} road, is full` : its ? 'it cannot move on this month' : 'they cannot move on this month';
+    const goesOn = behind >= 0 ? 'when there is room' : `when ${its ? 'it' : 'they'} can`;
+    say(one ? `${byId.get(w.corps)!.name} ${its ? 'waits' : 'wait'} at ${at} on ${its ? 'its' : 'their'} march to ${g.regions[w.to].name}: ${cause}. ${its ? 'It keeps its orders and goes on' : 'They keep their orders and go on'} ${goesOn}.`
       : there.length === waiting.length ? `${waiting.length} of your corps wait at ${at} on their marches: ${cause}. They keep their orders and go on ${goesOn}.`
         : `${waiting.length} of your corps wait on their marches, ${there.length} of them at ${at}: ${cause}. They keep their orders and go on ${goesOn}.`,
     worst, waiting.map((x) => byId.get(x.corps)!));
@@ -484,12 +495,12 @@ export function advanceMarches(g: Game): { ended: MarchNews[]; went: number[]; t
     const x = ns[0], goal = g.regions[x.to].name, at = g.regions[x.c.reg].name;
     const beside = ns.every((y) => y.rings <= 1);
     // ("has no room for them": its room is taken, by corps standing there or by those nearer it on the same road.)
-    say(ns.length === 1 ? (beside ? `${x.c.name} has arrived at ${at}, beside ${goal}: ${goal} has no room for it.` : `${x.c.name} has arrived at ${at}, as near to ${goal} as there is room.`)
+    say(ns.length === 1 ? (beside ? `${x.c.name} ${hasOf(x.c)} arrived at ${at}, beside ${goal}: ${goal} has no room for ${manyName(x.c.name) ? 'them' : 'it'}.` : `${x.c.name} ${hasOf(x.c)} arrived at ${at}, as near to ${goal} as there is room.`)
       : `${ns.length} corps have arrived ${beside ? `beside ${goal}, which has no room for them` : `as near to ${goal} as there is room`}: ${placesOf(g, ns.map((y) => y.c.reg))}.`, x.c.reg, ns.map((y) => y.c));
   }
   for (const got of groups(arrived, (x) => `${x.to}`)) {
     const x = got[0], goal = g.regions[x.to].name;
-    say(got.length === 1 ? `${x.c.name} has arrived at ${goal}.` : `${x.c.name} and ${got.length - 1} more corps have arrived at ${goal}.`, x.to, got.map((y) => y.c));
+    say(got.length === 1 ? `${x.c.name} ${hasOf(x.c)} arrived at ${goal}.` : `${x.c.name} and ${got.length - 1} more corps have arrived at ${goal}.`, x.to, got.map((y) => y.c));
   }
   sweepHot(g);
   // (The supply window, turn.ts stepAI: the marches that took ground leave a fresh supply picture behind them.)
