@@ -11,10 +11,12 @@
 // 3. Several corps sent to a place that cannot hold them all: the plan and the order say how many it has room for,
 //    and the others end their march beside it, told as arrived.
 // 4. The month's news of the marches is one line for a goal's arrivals, one for an army's halt, one for all that wait.
-// 5. It is the player's order only, a saved game from before loads and marches, and nothing new is left written down.
+// 5. The chief's list has a row where a third of the field army stands far behind a front that is fighting.
+// 6. It is the player's order only, a saved game from before loads and marches, and nothing new is left written down.
 import { describe, expect, it } from 'vitest';
 import { addCorps, createGame, hasRoom, placeName, relocate } from '../src/campaign/game';
 import { advanceMarches, forgetMarch, marchOf, orderMarch, roomAtGoal, settleMarches, WAIT_MONTHS } from '../src/campaign/marches';
+import { holdArmy } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -28,8 +30,10 @@ interface Bridge {
   marchPlan(ids: number[], to: number): { ok: boolean; months: number; line: string };
   move(ids: number[], to: number): { moved: { id: number }[]; note: string };
   endMonth(): { headlines: { text: string; nat: string }[] };
+  save(): { text: string };
 }
 const TC = (globalThis as Record<string, unknown>).TC as Bridge;
+const flags = globalThis as Record<string, unknown>;
 
 const ME = 'FRA';
 const others = (g: Game): void => { let guard = 0; while (!humanUp(g) && guard++ < 400) stepAI(g); };
@@ -237,6 +241,63 @@ describe('an army that halts together is one line', () => {
     expect(news.told).toEqual([{ note: line, region: at(g, 'Verdun'), corps: [a.id, b.id] }]);
     expect(marchNews(g, from)).toEqual([line]);
     expect(kept(g)).toEqual([]);
+  });
+});
+
+describe('the chief\'s list: many corps far behind a front that is fighting', () => {
+  const rear = (): Row | undefined => TC.view().todo.find((r) => / CORPS STAND FAR FROM THE FRONT$/.test(r.t));
+  const count = (r: Row): number => Number(r.t.split(' ')[0]);
+  const REAR = ['Limousin', 'Poitou', 'Berry', 'Auvergne'];
+  /** France at war with Germany along the Saar, with four more corps standing in each of four provinces of the south-west. */
+  function idle(): { g: Game; put: Corps[] } {
+    const g = game();
+    const put: Corps[] = [];
+    for (const name of REAR) for (let k = 0; k < 4; k++) put.push(addCorps(g, ME, `Rear Corps ${name} ${k}`, 'inf', 3, at(g, name), {}));
+    return { g, put };
+  }
+
+  it('is not there for an army on its frontiers, the garrisons a country keeps at home, or corps beyond the sea', () => {
+    // (France as the war opens: armies on the Belgian border and the Alps, garrisons at Paris, Bordeaux and Marseille,
+    // and commands in Africa and the Levant.)
+    TC.load(START);
+    expect(rear()).toBeUndefined();
+  });
+
+  it('stands once a third of the field army is idle four provinces back, takes the largest group in hand, and counts no corps told to march or to hold', () => {
+    flags.TC_HOLD_ORDER = true;
+    const { g, put } = idle();
+    TC.load(saveGame(g));
+    const row = rear()!;
+    expect(row).toBeDefined();
+    const n = count(row);
+    expect(n).toBeGreaterThanOrEqual(16);
+    expect(row.t).toBe(`${n} CORPS STAND FAR FROM THE FRONT`);
+    expect(row.t.length).toBeLessThanOrEqual(34);
+    // (A tip, not an alarm: it has no tone.)
+    expect(row.tone).toBeUndefined();
+    expect(row.k).toBe(`siege:${Math.min(...REAR.map((name) => at(g, name)))}`);
+    expect(row.tip).toMatch(new RegExp(`^${n} of your \\d+ fighting corps in the field stand four provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: 4 (in|at) `));
+    expect(row.tip).toContain('A press takes the largest group in hand. Right-click ground near the front and it marches there, going on by itself as each month opens.');
+    expect(row.tip.endsWith('A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.')).toBe(true);
+    // Two are ordered to the front, and the four at Poitou are told to hold where they stand: six fewer are counted.
+    put[0].ap = 0; put[1].ap = 0;
+    expect(orderMarch(g, put[0], at(g, 'Verdun')).kept).toBe(true);
+    expect(orderMarch(g, put[1], at(g, 'Verdun')).kept).toBe(true);
+    expect(holdArmy(g, at(g, 'Poitou'), true)).toBe(4);
+    TC.load(saveGame(g));
+    // Asking is not ordering: the list reads the game and leaves it as it was.
+    const before = TC.save().text;
+    expect(count(rear()!)).toBe(n - 6);
+    expect(TC.save().text).toBe(before);
+  });
+
+  it('is not there while no corps of his touches the enemy by land', () => {
+    const { g } = idle();
+    // (The war with Germany is over: nobody is left to march against.)
+    g.nations[ME].atWar = [];
+    g.nations.GER.atWar = g.nations.GER.atWar.filter((x) => x !== ME);
+    TC.load(saveGame(g));
+    expect(rear()).toBeUndefined();
   });
 });
 

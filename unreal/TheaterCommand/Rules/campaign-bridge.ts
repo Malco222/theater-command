@@ -130,7 +130,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, holdsLine, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -6292,6 +6292,57 @@ function wokenRow(s: Game): TodoRow | null {
   };
 }
 
+/** (The rear row.) A corps this many provinces or more from enemy ground, by friendly land, stands far from the front. */
+const REAR_FAR = 4;
+/** The row stands once this many of his corps are idle that far back, and they are this share of his fighting corps in the field. */
+const REAR_CORPS = 5, REAR_SHARE = 1 / 3;
+
+/**
+ * (Release 2; the campaign playtest of 24 December 2026: in August 1941 31 of Germany's 60 corps stood in Germany and
+ * Bohemia, months from the front, and nothing on the screen said so.) The row of the chief's list for his corps that
+ * stand far from the fighting with nothing to do: his own fighting corps in the field (no forts, no engineers, none
+ * put into a town), four provinces or more by friendly land from any ground of a country he is at war with, with no
+ * march ordered, no work and no order to hold their line. Two kinds are not counted. Corps with no friendly land
+ * between them and the front (over the sea, or cut off): no march could take them there. And corps on a frontier,
+ * beside the ground of any country that is not his ally: an army that watches a neutral's border is posted, not
+ * idle (France's on the Belgian border and the Alps in 1939). It stands only where his army touches the enemy
+ * somewhere by land (with no front there is nowhere to send them), and only once they are five corps and a third of
+ * his field army: a country that keeps a few garrisons at home is not nagged. A standing job (`cls`): left as it is
+ * for three months it folds away with the others, and it is news again when a quarter more stand idle. A press takes
+ * the largest group in hand. It reads the game and orders nothing.
+ */
+function rearRow(s: Game, me: Nation): TodoRow | null {
+  if (!me.atWar.some((id) => s.nations[id]?.alive)) return null;
+  // How far each friendly province lies from enemy-held ground, going by friendly land only: 1 beside it (the front),
+  // and so on back. Ground no friendly land joins to the front has no number.
+  const far = new Map<number, number>();
+  let ring: number[] = [];
+  for (const r of s.regions) if (r.ctrl && r.ctrl !== me.id && atWar(s, me.id, r.ctrl)) { far.set(r.id, 0); ring.push(r.id); }
+  for (let d = 1; ring.length; d++) {
+    const next: number[] = [];
+    for (const a of ring) for (const j of s.regions[a].nb) {
+      const r = s.regions[j];
+      if (far.has(j) || !r || !(r.ctrl === me.id || allied(s, me.id, r.ctrl))) continue;
+      far.set(j, d); next.push(j);
+    }
+    ring = next;
+  }
+  const field = s.corps.filter((c) => !c.dead && c.nat === me.id && c.kind !== 'fort' && c.kind !== 'eng' && c.town === undefined);
+  if (!field.some((c) => far.get(c.reg) === 1)) return null;
+  const frontier = (reg: number): boolean => s.regions[reg].nb.some((j) => { const o = s.regions[j]?.ctrl; return !!o && o !== me.id && !allied(s, me.id, o); });
+  const idle = field.filter((c) => (far.get(c.reg) ?? 0) >= REAR_FAR && !frontier(c.reg) && canOrder(s, c) && !c.job && marchOf(s, c) < 0 && !holdsLine(s, c));
+  if (idle.length < REAR_CORPS || idle.length < field.length * REAR_SHARE) return null;
+  const at = new Map<number, number>();
+  for (const c of idle) at.set(c.reg, (at.get(c.reg) ?? 0) + 1);
+  const places = [...at.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const named = places.slice(0, 3).map(([reg, n]) => `${n} ${inOrAt(s.regions[reg])}`), rest = places.slice(3).reduce((n, x) => n + x[1], 0);
+  const n = idle.length;
+  return {
+    k: `siege:${places[0][0]}`, t: `${n} CORPS STAND FAR FROM THE FRONT`, cls: 'rear', n, said: `${n} corps stand far from the front`,
+    tip: `${n} of your ${field.length} fighting corps in the field stand ${inWords(REAR_FAR)} provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: ${listNames(rest ? [...named, `${rest} elsewhere`] : named)}. A press takes the largest group in hand. Right-click ground near the front and it marches there, going on by itself as each month opens.${holdOrderOn() ? ' A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.' : ''}`,
+  };
+}
+
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const roads = openRoads(s, me);
@@ -6402,6 +6453,8 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
   const thin = takenRow(s);
   if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
+  // (Release 2; the campaign playtest of 24 December 2026) Many of his corps idle far behind a front that is fighting.
+  try { const row = rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
