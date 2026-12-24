@@ -18,6 +18,9 @@
 #     (the live news' pump, the men, the smoke's sending), and the RHI thread 6 to 7.5 where the quiet view has 1.6. phases.py beside this
 #     script lays any unbilled log out five seconds at a time (game, the battle's tick and its jobs, RHI, draw, chip): read it beside
 #     viewbill.py for every piece in turns, since a way that lightens the chip alone cannot hold 60 where the game thread is over.
+#     At the player's own pace the game thread's largest named job in the fight is the effects' end (1.7 to 2.6 ms, at worst 24): in a
+#     game that has the gauge, "phases.py <log> smoke" splits it into its wait for the kit's worker, its sending and what was asked of
+#     the kit meanwhile, with the worker's own time for the kit's Draw beside them.
 # THE FIRST DECIDES A SWITCH, with the day's pair (row picturesize passes at Vinnitsa); before 24 Dec 15:50Z the first three did: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
@@ -40,7 +43,9 @@
 #                            (speed/holdpairs: "all" beside "base" is the pair to look at, "unseen" beside "base" must show the size alone)
 #                            and, in a game with the held timing (its log says "held still:"), the chip's ms on the STANDING picture under
 #                            each, read twice: beside the windows just before the hold that says whether a fight is slow by what is in the
-#                            picture or by what moves and is sent again each frame
+#                            picture or by what moves and is sent again each frame. In a game that says so, each held reading ends with
+#                            the RHI thread's ms and the draw calls a frame, and each moving window has the same on a line of its own
+#                            ("sent in window"): draw calls alike and the RHI thread's time not, and it is what is sent anew
 #   speed-lean-gen    6 min  the lean ways of speed-lean-vin in the general's view (Vinnitsa's step run), where the smoke is thickest: the
 #                            day's bills put the fight's extra time beside the smoke's sending there and beside the vehicles' drawing in the film
 #   speed-leaves-vin  7 min  WHAT tc.Speed.StillLeaves GIVES, unbilled, Vinnitsa's step run: "grass" (1), "trees" (2), "both" (3) in turns.
@@ -271,11 +276,11 @@ piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-size-tula) once "$NOW$n" size_ships;;
   speed-hold60-vin) mkdir -p "$O/holdpairs"; once "$NOW$n" turns "$n" 1.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$HOLD" -TheaterLookTimeHold=100,140 "-TheaterLookTimeStills=$O/holdpairs"
-    grep -E "Whole look timing: view [0-9]+(, .*held still| held)" "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -18;;
+    grep -E "Whole look timing: view [0-9]+(, .*held still| held)" "$O/$n.log" 2>/dev/null | clean | cut -c1-240 | head -18;;
   speed-lean-gen) if has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$LEAN"
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-leaves-vin) if has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then mkdir -p "$O/leafpairs"; once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$LEAVES" -TheaterLookTimeHold=100,140 "-TheaterLookTimeStills=$O/leafpairs"
-    grep -E "tc.Speed.StillLeaves turned" "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -6; grep -E "Whole look timing: view [0-9]+(, .*held still| held)" "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -18
+    grep -E "tc.Speed.StillLeaves turned" "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -6; grep -E "Whole look timing: view [0-9]+(, .*held still| held)" "$O/$n.log" 2>/dev/null | clean | cut -c1-240 | head -18
     else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
   speed-leaves-off|speed-leaves-on) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
     elif has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then once "$NOW$n" leaves_look "${n##*-}"
