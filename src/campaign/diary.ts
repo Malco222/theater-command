@@ -23,6 +23,7 @@
 import data from '../../data/campaign/diary.json';
 import { hashString } from '../core/rng';
 import { turnToDate } from '../core/ticket';
+import { annexTold } from './annexasks';
 import { placeName, theName } from './game';
 import type { BattleReport, Game, Region } from './types';
 
@@ -92,7 +93,7 @@ function foughtElsewhere(g: Game): boolean {
  */
 function fellMeanwhile(g: Game, me: string, month: number): string | null {
   const last = g.stories.diary?.[g.stories.diary.length - 1]?.text ?? '';
-  const gone = [...new Set(g.passings.filter((p) => p.kind === 'fell' && p.nat !== me && !!g.nations[p.nat] && !last.includes(g.nations[p.nat].name)
+  const gone = [...new Set(g.passings.filter((p) => p.kind === 'fell' && p.nat !== me && !(p.how === 'annexed' && p.by === me && g.human === me && annexTold(g, me, p.turn)) && !!g.nations[p.nat] && !last.includes(g.nations[p.nat].name)
     && (p.turn === month + 1 || within(g, me, month, p.turn, p.by))).map((p) => p.nat))];
   if (!gone.length) return null;
   const names = gone.slice(0, 3).map((n) => theName(g.nations[n]));
@@ -161,6 +162,11 @@ export function diaryEntry(g: Game): string | null {
   const month = g.turn - 1;
   const all = g.reports.filter((r) => within(g, me, month, r.turn, r.attNat)).map((r) => fought(g, r, me)).filter((x): x is Fought => !!x);
   const head = `${turnToDate(month).label}.`;
+  // (The campaign playtest of 24 December 2026, second look, find 6: "The news of the month is the fall of Estonia, Latvia
+  // and Lithuania", in the diary of the country that took them.) Ground he took by a word to his cabinet (annexasks.ts)
+  // is told first and as his own act, and whatever else the month brought comes after it.
+  const entered = annexTold(g, me, month);
+  if (entered && !all.length) return `${head} ${entered} ${groundMoved(g, me, month) ?? fellMeanwhile(g, me, month) ?? 'For our own corps, no battle.'}`;
   if (!all.length) return `${head} ${groundMoved(g, me, month) ?? fellMeanwhile(g, me, month) ?? quietWords(g)}`;
   const win = all.filter((x) => x.won).sort((a, b) => b.theirs - a.theirs || a.r.id - b.r.id)[0];
   const loss = all.filter((x) => !x.won).sort((a, b) => b.ours - a.ours || a.r.id - b.r.id)[0];
@@ -173,7 +179,7 @@ export function diaryEntry(g: Game): string | null {
   };
   const winText = win ? fill(pick(g, 'win', fit(win, DIARY.win)), words(win)) : pick(g, 'nowin', DIARY.noWin);
   const lossText = loss ? fill(pick(g, 'loss', fit(loss, DIARY.loss)), words(loss)) : pick(g, 'noloss', DIARY.noLoss);
-  return `${head} ${winText} ${lossText}`;
+  return `${head} ${entered ? `${entered} ` : ''}${winText} ${lossText}`;
 }
 
 /** The player's month opens: the month gone is set down, and told in the news. */

@@ -103,6 +103,8 @@ import { MANPOWER, men1000, menLeft, menScale } from '../../../src/campaign/manp
 import { foldCardLines, foldCardWords } from '../../../src/campaign/fold';
 import { arsenalTop } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
+import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
+import { answerAnnex } from '../../../src/campaign/diplomacy';
 import { AIM_NEWS, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
@@ -1329,6 +1331,8 @@ function drawView(step = false) {
     cabinetAlarm: cabinetAlarmOn(s),
     // (Release 2, aims.ts) The next aim: on or off, for the OPTIONS row.
     nextAim: nextAimOn(s),
+    // (Release 2, annexasks.ts) Whether his cabinet asks before a dated event gives him land, for the OPTIONS row.
+    annexAsks: annexAsksOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -5078,6 +5082,7 @@ function endMonth() {
   const me0 = s.human;
   const goals0 = GOAL_KEYS.map((key) => goalState(s, key));
   aimsWon = []; // (release 2, aims.ts: the aims won from here on are this month's to tell)
+  const asked0 = new Set(annexQuestions(s).map((q) => q.id)); // (release 2, annexasks.ts: the questions already put to him)
   if (!s.human) {
     // Nobody at the controls (the player's country has fallen): one whole month of the war, every nation on the computer.
     const month = s.turn;
@@ -5199,6 +5204,17 @@ function endMonth() {
       kicker: `Your next aim \u00B7 ${turnToDate(month0).label}`, facts: [], region: a.place >= 0 ? a.place : capitalOfNat(me0), good: true,
     });
   }
+  // (Release 2, annexasks.ts; the campaign playtest of 24 December 2026, second look, find 6) What his cabinet asks from
+  // this month on, a card each: what he would gain, what it costs him, and where he answers.
+  if (me0 && s.human === me0 && !fallen) for (const q of annexQuestions(s)) {
+    if (asked0.has(q.id)) continue;
+    announce.push({
+      nat: me0, title: 'YOUR CABINET ASKS', kicker: `The war cabinet \u00B7 ${turnToDate(s.turn).label}`, good: true,
+      text: `${annexAsk(q)}. ${annexGain(q).join(' ')}${q.corps ? ` New corps would form: ${q.corps}.` : ''} ${annexCost(q)}`,
+      more: `Nothing happens unless you say so. The row ${annexRow(s)?.t ?? ANNEX_TITLE} on your list opens the page with your two answers.`,
+      facts: [{ label: 'You would gain', value: q.what }], region: s.byName[q.from[0].ground[0]]?.id ?? capitalOfNat(me0),
+    });
+  }
   // A campaign of the player's own decided this month: won, or lost.
   // (not when the country itself has fallen: that is told in its own way, and there is no playing on)
   if (me0 && s.nations[me0] && !fallen) {
@@ -5218,7 +5234,22 @@ function endMonth() {
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });
+    // (The campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing.") The close of his war. A
+    // long campaign won says on its own card how long it took him. The month the war between the alliances is decided is
+    // told once ('close:told'): on that card where both come together, else on one of its own.
+    GOAL_KEYS.forEach((key, i) => { if (goals0[i] === 'open' && goalState(s, key) === 'won') s.flags[`close:${key}`] = month0; });
+    const long = goalOf(s, me0, 'long');
+    const card = long && goals0[GOAL_KEYS.indexOf('long')] === 'open' && goalState(s, 'long') === 'won' ? announce.find((a) => a.nat === me0 && a.title === `VICTORY: ${long.title.toUpperCase()}`) : undefined;
+    if (card) card.text += ` It is ${turnToDate(month0).label}, and it took you ${warMonths(s, month0)}.`;
+    try {
+      if (s.human && warJustDecided(s, month0)) {
+        const w = closeWords(s, me0);
+        if (card) { card.text += ` ${w.how}`; card.more = w.left; } else announce.unshift(closeCard(s, me0, month0));
+        s.flags['close:told'] = s.turn;
+      }
+    } catch { /* rules without the last act */ }
   }
+  { const act = s.human ? lastAct(s) : null; decidedOpened = act ? { s, turn: s.turn, on: !!act.decided } : null; }
   // (Release 2; the campaign playtest of 22 December 2026: the Netherlands won "Behind the water" as June 1940 opened,
   // fell that same month and was never told. Poland, whose campaigns are won by going down late, the same.) The country
   // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
@@ -6616,12 +6647,112 @@ function southPage(s: Game): Page | null {
   };
 }
 
+// ---- HIS CABINET ASKS (release 2, annexasks.ts) -------------------------------------------------------------------
+// (The campaign playtest of 24 December 2026, second look, find 6: "The game takes his moves on a date.") Land that a
+// dated event would give the player is a question of his cabinet's: a card in the month it is first asked, a row of the
+// chief's list and this page while it is open, and two answers, 'annex:yes:<event>' and 'annex:no:<event>'.
+
+const ANNEX_TITLE = 'A QUESTION FROM YOUR CABINET';
+/** The question in one sentence: "The war cabinet asks whether to take Estonia, Latvia and Lithuania". */
+const annexAsk = (q: AnnexQuestion): string => {
+  const whole = q.from.every((x) => x.whole);
+  return `The war cabinet asks whether ${whole ? `our troops should enter ${q.what}` : `to demand ${q.what} from ${listOf(q.from.map((x) => x.name))}`}`;
+};
+/** What each country would lose to him, a line each: what he would gain. */
+const annexGain = (q: AnnexQuestion): string[] => q.from.map((x) => (x.whole
+  ? `${upFirst(x.name)} becomes part of your country, without a fight${x.ground.length === 1 && x.ground[0] === x.name ? '' : `: ${listOf(x.ground)}`}.`
+  : `${listOf(x.ground)} ${x.ground.length === 1 ? 'passes' : 'pass'} to you from ${x.name}, without a fight.`));
+const annexCost = (q: AnnexQuestion): string => (q.costs.length ? q.costs.join(' ') : 'No country turns against you for it.');
+
+function annexPage(s: Game): Page | null {
+  const qs = annexQuestions(s);
+  if (!qs.length || !s.human) return null;
+  const up = humanUp(s) && !onEve(s);
+  return {
+    id: 'annex', title: qs.length === 1 ? ANNEX_TITLE : 'QUESTIONS FROM YOUR CABINET', headline: qs.length === 1 ? `${annexAsk(qs[0])}.` : `The war cabinet asks ${inWords(qs.length)} things of you.`,
+    note: `${up ? '' : 'It is not your month.\n'}Nothing happens unless you say so. A question stands for as long as it can be done, and one never answered is a no.`, top: [],
+    sections: [{ heading: '', text: '', rows: qs.map((q) => ({
+      nat: q.from[0].nat, title: upFirst(q.what),
+      lines: [...annexGain(q), ...(q.corps ? [`New corps would form: ${q.corps}.`] : []), ...(q.costs.length ? q.costs : [annexCost(q)])],
+      tones: [...q.from.map(() => 'green'), ...(q.corps ? ['green'] : []), ...(q.costs.length ? q.costs.map(() => 'amber') : ['muted'])],
+      buttons: [
+        { label: 'SEND THE TROOPS IN', act: `annex:yes:${q.id}`, ok: up, tip: 'Done at once, this month. It cannot be taken back.', danger: true },
+        { label: q.from.length > 1 || !q.from[0].whole ? 'LEAVE THEM BE' : 'LEAVE IT BE', act: `annex:no:${q.id}`, ok: up, tip: 'Everything stays as it is, and the cabinet does not ask this again in this war.' },
+      ],
+    })) }],
+  };
+}
+
+/** The row of the chief's list while a question is open, or null. */
+function annexRow(s: Game): TodoRow | null {
+  const qs = annexQuestions(s);
+  if (!qs.length) return null;
+  const tip = qs.length === 1 ? `${annexAsk(qs[0])}.` : `The war cabinet asks ${inWords(qs.length)} things of you. ${qs.map((q) => `${annexAsk(q)}.`).join(' ')}`;
+  return { k: 'page:annex', t: qs.length === 1 ? ANNEX_TITLE : `${qs.length} QUESTIONS FROM YOUR CABINET`, tip: `${tip} Nothing happens unless you say so. A press opens the page with what you gain, what it costs and your two answers.` };
+}
+
+// ---- THE END OF A WON WAR (the campaign playtest of 24 December 2026, second look, find 5: "After victory, nothing") ----
+
+/** The first row of the chief's list while the war is decided and he has not chosen how it ends, or null. (Amber, so that of all rows only what he loses this month stands above it, and no chores' row takes it in.) */
+function lastActRow(s: Game): TodoRow | null {
+  const act = lastAct(s);
+  if (!act || !act.open || act.peace || act.on) return null;
+  return {
+    k: 'page:lastact', t: 'THE WAR IS DECIDED: CHOOSE ITS END', tone: 1,
+    tip: 'The war between the alliances is over, and what follows is yours to choose: keep the peace and leave the world as it is, or turn on every nation still standing and fight for all of it. Nothing is lost by waiting: play on as you like, and choose when you are ready.',
+  };
+}
+
+/** Whether the war between the alliances stood decided as the month in hand opened (endMonth keeps it for the next). */
+let decidedOpened: { s: Game; turn: number; on: boolean } | null = null;
+
+/** The war has been decided since `month` opened: by a fall or a peace of that month, his own or another's. In a war just loaded, by the last great power's fall alone. */
+function warJustDecided(s: Game, month: number): boolean {
+  const act = lastAct(s);
+  if (!act?.decided || act.on || s.flags['close:told']) return false;
+  if (decidedOpened && decidedOpened.s === s && decidedOpened.turn === month) return !decidedOpened.on;
+  return act.decided.fallen.some((id) => (s.nations[id]?.fellOn?.turn ?? 0) >= month);
+}
+
+/** How long he has led his country, this month counted: "45 months". */
+const warMonths = (s: Game, month: number): string => { const n = month - (s.flags.seat ?? 1) + 1; return n === 1 ? 'one month' : `${n} months`; };
+
+/** The close of his war in words: who beat whom, and what is left to choose. */
+function closeWords(s: Game, me: string): { how: string; left: string } {
+  const d = lastAct(s)!.decided!, name = (b: string): string => (b === 'axis' ? 'the Axis' : 'the Allies');
+  const side = bloc(s.nations[me]);
+  return {
+    how: d.victor ? `The war between the alliances is decided: ${d.beaten.length ? `${name(d.beaten[0])} ${d.beaten[0] === 'axis' ? 'is' : 'are'} beaten` : 'it is over'}.${side === d.victor ? ' Your side has won.' : d.beaten.some((b) => b === side) ? ' Your side has lost, but your country still stands.' : ''}`
+      : 'The war between the alliances is decided: no great power still fights another.',
+    left: 'What is left is yours to choose, on the page THE LAST ACT: keep the peace and leave the world as it is, or fight on for all of it in World Domination. Nothing is lost by waiting: the row THE WAR IS DECIDED on your list opens it.',
+  };
+}
+
+/** The month a campaign of his was won, as its own card dated it ('close:<campaign>', kept by endMonth); in a war won before that was kept, by the news of it, and 0 where the news no longer has it. */
+const wonIn = (s: Game, me: string, key: GoalKey): number => s.flags[`close:${key}`] ??
+  [...s.headlines].reverse().find((h) => h.kind === 'goal' && h.nat === me && h.text.indexOf(`'s ${key} campaign is won`) >= 0)?.turn ?? 0;
+
+/** The card of the month the war is decided: the campaigns he won in it and when, how long it took, and what is left to choose. */
+function closeCard(s: Game, me: string, month: number): { nat: string; title: string; text: string; good: boolean; kicker: string; more: string; facts: { label: string; value: string }[]; region: number; ending: boolean } {
+  const date = (t: number): string => turnToDate(t).label, w = closeWords(s, me);
+  const won = GOAL_KEYS.filter((key) => goalOf(s, me, key) && goalState(s, key) === 'won').map((key) => ({ key, title: goalOf(s, me, key)!.title, at: wonIn(s, me, key) }));
+  const said = won.map((x) => `${x.title}, your ${GOAL_NAME[x.key]}${x.at ? `, in ${date(x.at)}` : ''}`);
+  return {
+    nat: me, title: 'THE WAR IS DECIDED', kicker: `The close of your war \u00B7 ${date(month)}`,
+    text: `${w.how} ${said.length ? `You won ${said.join('; and ')}.` : 'None of your campaigns is won yet.'} You have led ${theName(s, me)} for ${warMonths(s, month)}.`,
+    more: w.left, facts: won.map((x) => ({ label: `The ${GOAL_NAME[x.key]}`, value: x.at ? `won, ${date(x.at)}` : 'won' })),
+    region: s.nations[me].capital, good: !lastAct(s)!.decided!.beaten.some((b) => b === bloc(s.nations[me])), ending: true,
+  };
+}
+
 function pagesOf(s: Game): { id: string; label: string }[] {
   const out: { id: string; label: string }[] = [];
   if (!s.human) return out;
   if (lastMonth) out.push({ id: 'reports', label: "THE MONTH'S REPORT" });
   // (Release 2, parley.ts) Peace by asking: the talks with each enemy the rule reads, and the truces he stands in.
   if (parleyHas(s)) out.push({ id: 'peace', label: PARLEY.says.pageTitle });
+  // (Release 2, annexasks.ts) Land a dated event would give him: his cabinet's question, while it is open.
+  if (annexQuestions(s).length) out.push({ id: 'annex', label: ANNEX_TITLE });
   // (Release 2, roads.ts) A player's Japan: the landing forces and ships of the south, gathered on his order.
   if (seatView(s)) out.push({ id: 'south', label: ROADS.seat.says.title });
   // (Release 2, the whole world: the formations offered out of his own corps, ruling B8; the UI director's marks.)
@@ -6930,6 +7061,11 @@ function todoRows(s: Game): TodoRow[] {
   const out: TodoRow[] = [];
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return out;
+  // (The campaign playtest of 24 December 2026, second look, find 5: a war won in 1943 and "7 TOWNS DAMAGED" first on the
+  // list for two years after.) The war is decided and how it ends is his to choose: it leads everything that is not red.
+  // (And find 6:) land his cabinet asks him about, while the question is open.
+  try { const row = lastActRow(s); if (row) out.push(row); } catch { /* rules without the last act */ }
+  try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
   // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
   // month, above it: the storm leads everything that is not a loss, and never shares a row.)
@@ -10340,7 +10476,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s)) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -10551,6 +10687,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const up = humanUp(s) && !onEve(s);
     const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? parleyAsk(s, part[2] ?? '', up) : { ok: false, said: '' };
     return { ok: r.ok, note: r.said, fly, flies, open: r.ok && !parleyHas(s) ? 'close' : '', view: view() };
+  }
+  if (part[0] === 'annex') {
+    // (Release 2, annexasks.ts) His cabinet's question about land a dated event would give him: 'annex:yes:<event>' and
+    // 'annex:no:<event>'. The answer is the act's note, the news's own line; the page closes when no question is left.
+    const said = answerAnnex(s, part[2] ?? '', part[1] === 'yes', (part[1] === 'yes' || part[1] === 'no') && humanUp(s) && !onEve(s));
+    return { ok: said !== null, note: said ?? 'The question is closed.', fly, flies, open: annexQuestions(s).length ? '' : 'close', view: view() };
   }
   if (part[0] === 'south') {
     // (Release 2, roads.ts) THE SOUTHERN ARMY: 'south:go' gives the order, 'south:stop' takes it back, and
@@ -11358,6 +11500,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, aims.ts) The next aim, switched in any month: an offer beside his campaigns, laid at once where it comes on.
     const set = nextAimRule(s, part[1] === 'on');
     return { ok: set.ok, note: set.note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'annexasksrule') {
+    // (Release 2, annexasks.ts) His cabinet asks before a dated event gives him land, switched in any month.
+    ok = setAnnexAsks(s, part[1] === 'on');
+    note = !ok ? 'The cabinet asks only the player of the grand campaign.'
+      : annexAsksOn(s) ? 'The cabinet asks first: where the course of the war would hand your country land you gave no order for, your cabinet asks you, and nothing happens unless you say yes. One country: yours.'
+      : 'The cabinet does not ask: land that events hand to your country is taken without a word from you. What you have refused already stays refused.';
+    return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'wornoutrule') {
     // (Release 2, wornout.ts) Worn out in the line, switched in any month.
@@ -13267,6 +13417,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).cabinetAlarm = (on: boolean) => { const s = game(); setCabinetAlarm(s, !!on); return { on: cabinetAlarmOn(s) }; };
 // (Release 2, aims.ts) The next aim: TC.nextAim(on) at any time; the options page uses act('nextaimrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).nextAim = (on: boolean) => { const s = game(); const set = nextAimRule(s, !!on); return { set: set.ok, on: nextAimOn(s) }; };
+// (Release 2, annexasks.ts) His cabinet asks first: TC.annexAsks(on) at any time; the options page uses act('annexasksrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).annexAsks = (on: boolean) => { const s = game(); setAnnexAsks(s, !!on); return { on: annexAsksOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -13344,6 +13496,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // here: r2Ship lays the first aim once every switch of the list is set, since the aim is read from the war as it
   // will be played. A war nobody plays takes nothing.)
   nextaimrule: (s) => setNextAim(s, true) && nextAimOn(s),
+  // (Release 2, annexasks.ts: his cabinet asks before a dated event gives him land, switched in any month, so an older
+  // war takes it too; land already taken is his. A war nobody plays takes nothing.)
+  annexasksrule: (s) => setAnnexAsks(s, true) && annexAsksOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness
@@ -13481,6 +13636,7 @@ function r2Ship(ids: string[]) {
   // (Release 2, aims.ts.) With every switch set, a player who has no aim open is given one. A war nobody plays takes
   // no word of the aims, not the list's own mark either: its save is the same to the byte with the row on the list.
   if (!nextAimOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:nextaimrule'];
+  if (!annexAsksOn(s) && !s.human && s.flags.seat === undefined) delete s.flags['r2:annexasksrule']; // (annexasks.ts, the same)
   aimsTend(s);
   return took > 0 ? view() : null;
 }

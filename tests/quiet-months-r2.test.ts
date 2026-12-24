@@ -124,8 +124,10 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
   it('every row of the chief\'s list has a class, and the classes that never stop a run are the standing chores', () => {
     // (29 since the next aim's own row, release 2: a standing row, which never stops a run by itself)
     // (31 since find 7 of the playtest of 24 December 2026: his army in trouble abroad, and a goal town under threat)
-    expect(QUIET_ROWS.length).toBe(31);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(31);
+    // (33 since finds 5 and 6 of that playtest's second look: how a decided war ends, and his cabinet's question
+    // about land, each stops a run the month it comes)
+    expect(QUIET_ROWS.length).toBe(33);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(33);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
