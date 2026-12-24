@@ -32,8 +32,9 @@
 #                            and houses must look the same. A game without the switch leaves this piece out, unmarked
 #   speed-looks-tula  5 min  the picture at 85 hundredths against the game as built, in turns through the town fight at Tula,
 #                            the slowest battle and the one Brian's card of 24 December could not speak for
-#   speed-lean-vin    6 min  the same film fight as the next piece, the two lean ways of sending what moves taking turns, alone and together: a near
-#                            tank's track links ("leantracks", tc.Speed.LeanTracks) and the smoke's points ("leanpuffs", tc.Speed.LeanPuffs). The same
+#   speed-lean-vin    7 min  the same film fight as the next piece, the lean ways taking turns, alone and all together ("all"): a near
+#                            tank's track links ("leantracks", tc.Speed.LeanTracks), the smoke's points ("leanpuffs", tc.Speed.LeanPuffs) and the
+#                            battle's news shared over the cores ("newscores", tc.Speed.NewsCores, in a game that has it). The same
 #                            picture either way, so read the game thread's and the drawing thread's ms, not only the frames: in the film the game
 #                            thread is as slow as the chip. A game without tc.Speed.LeanTracks (d5f29d419) leaves this piece out, unmarked
 #   speed-film-vin    8 min  the whole Vinnitsa fight through the FILM camera, the slowest view of a land battle now: the night of 24 December's
@@ -81,7 +82,8 @@
 #                            rays4 and bias0 could become one after pairs.
 #   speed-turnbill-vin 5 min what single settings of Unreal's save, PASS BY PASS (the engine's bill and the turns together): the upscaler's
 #                            parts, the wind's motion, the shadows' rays and small casters. Read with gputurns.py beside this script
-#   speed-kindbill-vin 5 min what each KIND of thing on the field costs in every pass: trees and houses, clutter, men, vehicles, smoke, sky
+#   speed-kindbill-vin 5 min what each KIND of thing on the field costs in every pass, and the drawing threads: trees and houses, clutter, men, vehicles,
+#                            near vehicles alone (some 60 parts each, every one gone through each frame), torn ground with its ruts and felled trees, smoke
 #   speed-parts-nor   7 min  what Normandy's frame is made of, the same four parts in turns through the live battle: it is the one
 #                            battle that is slow in the general's own view (38 to 43 frames a second at its thick end), and has
 #                            never been taken apart
@@ -119,9 +121,11 @@ PARTSN="$PARTS"; if grep -q "tc.Speed.SkyOnce" "$P/Source/TheaterCommand/Campaig
   FILM="$FILM|skyonce:tc.Speed.SkyOnce=1"; PARTSN="$PARTS|skyonce:tc.Speed.SkyOnce=1"; fi
 # (the smoke's points written straight for the chip, the same picture: only in a game that has the switch)
 if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then PARTSN="$PARTSN|leanpuffs:tc.Speed.LeanPuffs=1"; fi
-# (the two lean ways of sending what moves, in the film's fight, where nearly all near tracks are: the same picture; "both" only in a game that has both)
-LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"
-if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1|both:tc.Speed.LeanTracks=1,tc.Speed.LeanPuffs=1"; fi
+# (the lean ways, in the film's fight, where nearly all near tracks are: the same picture; each only in a game that has it, "all" of them together last)
+LEAN="-TheaterLookTime=base|leantracks:tc.Speed.LeanTracks=1"; LEANALL="tc.Speed.LeanTracks=1"
+if grep -q "tc.Speed.LeanPuffs" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|leanpuffs:tc.Speed.LeanPuffs=1"; LEANALL="$LEANALL,tc.Speed.LeanPuffs=1"; fi
+if grep -q "tc.Speed.NewsCores" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then LEAN="$LEAN|newscores:tc.Speed.NewsCores=1"; LEANALL="$LEANALL,tc.Speed.NewsCores=1"; fi
+LEAN="$LEAN|all:$LEANALL"
 FILMKINDS="-TheaterLookTime=base|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds|nofx:tc.Speed.ProbeHide=BattleEffects|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nothings:tc.Speed.ProbeHide=LandThing|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|thingshade:tc.Speed.ProbeNoShade=LandThing|nearshade:tc.Speed.ProbeNoShade=LandBody+LandCloth+LandMan"
 FARS="-TheaterLookTime=base|shade1:tc.Speed.FarShade=1|shade2:tc.Speed.FarShade=2|box:tc.Speed.FarShade=9"
 if grep -q "tc.Speed.FarShadeTurns" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then FARS="$FARS|turns2:tc.Speed.FarShade=1,tc.Speed.FarShadeTurns=2"; fi
@@ -154,7 +158,7 @@ price() { local n="$1" f; shift; touch "$O/gpu/$n.began"; fly "$D/tool/timed.sh"
 # watch for flicker, field0 plainer edges in motion, aa1 all of the engine's middle quality), velo0 (what sways in the wind hands over no motion), rays4, rad03;
 # "kindbill": whole kinds of part left out in turn (tc.Speed.ProbeHide: only in a game with 414f0bc75). None is a switch for the game as it stands.
 TURNBILL="-TheaterLookTime=base|res0:r.TSR.Resurrection=0|flick0:r.TSR.ShadingRejection.Flickering=0|field0:r.TSR.ReprojectionField=0|aa1:r.TSR.ReprojectionField=0,r.TSR.ShadingRejection.Flickering=0,r.TSR.History.UpdateQuality=1|velo0:r.Velocity.EnableVertexDeformation=0|rays4:r.Shadow.Virtual.SMRT.RayCountDirectional=4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2|rad03:r.Shadow.RadiusThreshold=0.03"
-KINDBILL="-TheaterLookTime=base|nothings:tc.Speed.ProbeHide=LandThing|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|notanks:tc.Speed.ProbeHide=LandCrowd+LandBody|nofx:tc.Speed.ProbeHide=BattleEffects|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds"
+KINDBILL="-TheaterLookTime=base|nothings:tc.Speed.ProbeHide=LandThing|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|notanks:tc.Speed.ProbeHide=LandCrowd+LandBody|nobodies:tc.Speed.ProbeHide=LandBody|noground:tc.Speed.ProbeHide=LandTorn+LandDug+LandCraters+LandRuts+LandFelled|nofx:tc.Speed.ProbeHide=BattleEffects"
 bills() { local n="$1" settle="$2" c b G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1"); shift 2; # (price() reads this G; 8,500 frames are most of the fight)
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
   price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "-TheaterLookTimeSettle=$settle" -TheaterLookTimeMeasure=2 "$@"; c=$?
@@ -209,7 +213,7 @@ piece() { local n="$1"; case "$n" in
     elif has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 2 330 "$FILMKINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -16
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;
   speed-lean-vin) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
-    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 1 330 "$LEAN"
+    elif has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" film "$n" 1 420 "$LEAN"
     else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
   speed-kinds-vin) if has "tc.Speed.ProbeHide" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$KINDS"; grep -E "Speed probe: " "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -12
     else out "$n" "this game has no tc.Speed.ProbeHide yet (414f0bc75 not built in)"; fi;;

@@ -23,7 +23,10 @@ struct FKey;
  * - "air-key WHAT": a key of the air battle screen. continue (Return on the after card; KEEP FIGHTING on a question),
  *   chase (C: the chase view on or off), next / prev / up / down (the arrows in the chase view: along the squadron, or
  *   to the last or next squadron), pause / play / space (Space), x0.5 / x1 / x2 / x4 (1 to 4), skip, escape. As on the
- *   keyboard, any key pressed during the opening flyover only skips it.
+ *   keyboard, any key pressed during the opening flyover only skips it. With the plainer screen's row on (flyClearHud)
+ *   its own keys too, through Slate: 1 to 9 and tab (a squadron in hand), h r l g t f (orders), j (LOCK ON), m (the
+ *   map), b (the staff), slower / faster (the minus and plus keys), and attack (as a right click on the map on the
+ *   first of the enemy's squadrons). The step's note carries what the screen said.
  * - "air-wait WHEN": the picture waits on the battle. A number is the battle's clock (212: battle second 212); a number
  *   and s is real seconds from the line (20s); flyover waits for the opening flyover to end; card for the after card. A
  *   wait for seconds ends early if the after card comes. At most 15 minutes (30 where the battle's clock runs the

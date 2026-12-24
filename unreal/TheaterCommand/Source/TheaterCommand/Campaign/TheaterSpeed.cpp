@@ -37,6 +37,7 @@
 #include <mach/mach_host.h>
 #include <mach/processor_info.h>
 #include <mach/vm_map.h>
+#include <pthread.h> // (pthread_from_mach_thread_np, pthread_getname_np: the names of the game's own threads)
 #include <notify.h> // (notify_register_check, notify_get_state: the system's own word on how hot it is)
 #include <mach/mach_time.h> // (mach_timebase_info: a process's time is told in the chip's own ticks, not nanoseconds)
 // (proc_pid_rusage, the time another process has had: the rules' helper. Declared here as libproc.h declares it, and
@@ -137,6 +138,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarLeanTracks(
 		TEXT("tc.Speed.LeanTracks"), 0,
 		TEXT("(for measuring first) 1 sends of a near tank's moving track links only where their points are now, straight into the graphics chip's buffer; 0 sends the whole track through Unreal's procedural mesh each frame, as before. The same picture either way."));
+	TAutoConsoleVariable<int32> CVarNewsCores(
+		TEXT("tc.Speed.NewsCores"), 0,
+		TEXT("(for measuring first) 1 shares a live land battle's news of its men and vehicles over the spare cores as each piece of it comes in, and the vehicles' posing and the men's places for the camera each frame; 0 has the game thread do all of it, one after another, as before. The same battle and the same picture either way."));
 	TAutoConsoleVariable<int32> CVarSpareLight(
 		TEXT("tc.Speed.SpareLight"), 1,
 		TEXT("1 leaves out a piece of lighting Unreal works out every frame for lit smoke and lit glass, which nothing in this game reads (r.TranslucencyLightingVolume 0); 0 has it worked out, as before. Read as the table is laid. The same picture either way."));
@@ -319,6 +323,7 @@ namespace
 		bool bHelperTold = false; // (...and whether there is or has been one to tell of)
 	};
 	FMachineReading MachineWas; // (as it stood at the last five seconds' end)
+	TMap<uint64, double> ThreadsWas; // (...and each of the game's own threads, by the system's number for it: the seconds of a core it had had)
 	FCriticalSection HelpersGuard; // (the rules' helpers: FRulesHost tells of them from whichever thread makes or ends it)
 	TArray<int32> Helpers; // (...the processes running now)
 	double HelpersEndedSeconds = 0.0; // (...and the time those since ended had had, so that the sum never falls)
@@ -810,6 +815,11 @@ namespace TheaterSpeed
 	bool LeanPuffs()
 	{
 		return CVarLeanPuffs.GetValueOnGameThread() != 0;
+	}
+
+	bool NewsCores()
+	{
+		return CVarNewsCores.GetValueOnGameThread() != 0;
 	}
 
 	bool LeanTracks()
@@ -1309,6 +1319,105 @@ namespace TheaterSpeed
 		}
 #endif
 		return Seen;
+	}
+
+	// (Speed, 24 December 2026.) The engine's own times for its game, drawing and RHI threads hold their waiting for one
+	// another and for the chip: in the film's close shots at Vinnitsa the drawing thread reads 24 to 30 ms, and neither
+	// that nor Unreal's CSV profile says how much of it is work. The system knows what each thread has had of a core. So,
+	// beside the machine's line, one for the threads. On a Mac alone, and only while the speed log is written.
+	/** Every thread of the game's own: the system's number for it, its name, and the seconds of a core it has had since it began. */
+	struct FThreadReading
+	{
+		uint64 Id = 0;
+		FString Name;
+		double Seconds = 0.0;
+	};
+	static TArray<FThreadReading> ReadThreads()
+	{
+		TArray<FThreadReading> Seen;
+#if PLATFORM_MAC
+		thread_act_array_t Threads = nullptr;
+		mach_msg_type_number_t ThreadCount = 0;
+		if (task_threads(mach_task_self(), &Threads, &ThreadCount) != KERN_SUCCESS || Threads == nullptr)
+		{
+			return Seen;
+		}
+		for (mach_msg_type_number_t K = 0; K < ThreadCount; ++K)
+		{
+			thread_identifier_info_data_t Number;
+			mach_msg_type_number_t NumberCount = THREAD_IDENTIFIER_INFO_COUNT;
+			thread_basic_info_data_t Had;
+			mach_msg_type_number_t HadCount = THREAD_BASIC_INFO_COUNT;
+			if (thread_info(Threads[K], THREAD_IDENTIFIER_INFO, reinterpret_cast<thread_info_t>(&Number), &NumberCount) == KERN_SUCCESS
+				&& thread_info(Threads[K], THREAD_BASIC_INFO, reinterpret_cast<thread_info_t>(&Had), &HadCount) == KERN_SUCCESS)
+			{
+				FThreadReading& One = Seen.AddDefaulted_GetRef();
+				One.Id = Number.thread_id;
+				One.Seconds = static_cast<double>(Had.user_time.seconds) + static_cast<double>(Had.system_time.seconds)
+					+ (static_cast<double>(Had.user_time.microseconds) + static_cast<double>(Had.system_time.microseconds)) * 1e-6;
+				char Name[128] = { 0 };
+				if (const pthread_t Of = pthread_from_mach_thread_np(Threads[K]))
+				{
+					pthread_getname_np(Of, Name, sizeof(Name));
+				}
+				One.Name = Name[0] != 0 ? FString(UTF8_TO_TCHAR(Name)) : FString(TEXT("no name"));
+			}
+			mach_port_deallocate(mach_task_self(), Threads[K]);
+		}
+		vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(Threads), static_cast<vm_size_t>(ThreadCount) * sizeof(thread_act_t));
+#endif
+		return Seen;
+	}
+
+	/** "GameThread 12.3, RHIThread 8.1, 3 of Foreground Worker 14.2, ...": the milliseconds of a core a frame each had since Was, the most first,
+	 * threads of one name but for their number together; Was is brought up to now. Empty where nothing is told, and the first time. */
+	static FString ThreadsLine(TMap<uint64, double>& Was, double Frames)
+	{
+		const TArray<FThreadReading> Seen = ReadThreads();
+		TMap<FString, TPair<int32, double>> Kinds;
+		TMap<uint64, double> Now;
+		for (const FThreadReading& One : Seen)
+		{
+			Now.Add(One.Id, One.Seconds);
+			const double* Before = Was.Find(One.Id);
+			const double Ms = FMath::Max(One.Seconds - (Before ? *Before : 0.0), 0.0) * 1000.0 / Frames;
+			if (Ms < 0.005)
+			{
+				continue; // (asleep all through)
+			}
+			FString Kind = One.Name;
+			while (Kind.Len() > 1 && (FChar::IsDigit(Kind[Kind.Len() - 1]) || Kind[Kind.Len() - 1] == TEXT('#') || Kind[Kind.Len() - 1] == TEXT(' ')))
+			{
+				Kind.LeftChopInline(1);
+			}
+			TPair<int32, double>& Sum = Kinds.FindOrAdd(Kind, TPair<int32, double>(0, 0.0));
+			++Sum.Key;
+			Sum.Value += Ms;
+		}
+		const bool bFirst = Was.Num() == 0;
+		Was = MoveTemp(Now);
+		FString Line;
+		if (bFirst || Kinds.Num() == 0)
+		{
+			return Line;
+		}
+		Kinds.ValueSort([](const TPair<int32, double>& A, const TPair<int32, double>& B) { return A.Value > B.Value; });
+		int32 Told = 0, RestThreads = 0;
+		double Rest = 0.0;
+		for (const TPair<FString, TPair<int32, double>>& OfKind : Kinds)
+		{
+			if (Told < 9 && OfKind.Value.Value >= 0.05)
+			{
+				Line += FString::Printf(TEXT("%s%s%s %.1f"), Told > 0 ? TEXT(", ") : TEXT(""), OfKind.Value.Key > 1 ? *FString::Printf(TEXT("%d of "), OfKind.Value.Key) : TEXT(""), *OfKind.Key, OfKind.Value.Value);
+				++Told;
+			}
+			else
+			{
+				RestThreads += OfKind.Value.Key;
+				Rest += OfKind.Value.Value;
+			}
+		}
+		return RestThreads > 0 ? Line + FString::Printf(TEXT("; %d more together %.1f"), RestThreads, Rest) : Line;
 	}
 
 	/** The system's own word on its heat: 0 nominal, 1 moderate, 2 heavy, 3 trapping, 4 sleeping; -1 where it is not told. */
@@ -2437,6 +2546,7 @@ namespace TheaterSpeed
 			}
 			WindowModelling = WindowSlowModelling = 0;
 			MachineWas = FMachineReading();
+			ThreadsWas.Reset();
 			TidyBehind(FrameTook); // (with no log there is no telling the step player's looks apart: a test's pause serves as well)
 			return;
 		}
@@ -2623,6 +2733,11 @@ namespace TheaterSpeed
 				UE_LOG(LogTheater, Display, TEXT("Speed: the machine: heat %s"), *HeatWord);
 			}
 			MachineWas = Machine;
+			const FString Threads = ThreadsLine(ThreadsWas, Frames);
+			if (!Threads.IsEmpty())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: its threads at work, ms of a core a frame, their waiting left out: %s"), *Threads);
+			}
 		}
 		{
 			// (Speed: tc.Speed.FrameCap. The held frames' line, a line of its own as the machine's is. A capped game sleeps

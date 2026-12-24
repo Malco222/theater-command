@@ -159,6 +159,17 @@ class APlayerController;
  *                         the vehicles take 3.4 ms of the game thread against 0.7 in the general's view (the Mac, 24
  *                         December 2026). A tank that burns is sent whole. Read each frame, so it may be turned while a
  *                         battle stands. The same points, colours and bounds, so the same picture. STILL FOR MEASURING.
+ *   tc.Speed.NewsCores    0 (default). 1: a live land battle's news is shared over the Mac's cores. The rules send it in
+ *                         pieces, up to half a battle second of every man and vehicle at a time, and the game thread read
+ *                         each three times over, one after another: for the recording, for the men (LandMen) and for the
+ *                         vehicles (LandKit), where every vehicle on the move is worked out again from a little before.
+ *                         In the fight at Vinnitsa that is 3.4 ms a frame and 9 to 10 in the frames a big piece lands in
+ *                         (the Mac, 24 December 2026). With 1 the recording and the men are each read on a worker while
+ *                         the game thread has the vehicles, those worked out over the spare cores, and all three are done
+ *                         before the frame goes on; the vehicles' posing each frame, and the working out of where every man
+ *                         stands for the camera's questions (LandParts::PlaceMovers, 1.1 ms a frame there), are spread the
+ *                         same way. Read each frame, so it may be turned while a battle stands. Every man, vehicle and
+ *                         event the same to the bit (Tools/land_news). STILL FOR MEASURING.
  *   tc.Speed.SpareLight   1 (default, 23 December 2026): the light Unreal works out every frame for lit see-through things
  *                         in the air round the eye is left out (r.TranslucencyLightingVolume 0): every see-through
  *                         material of the game's is unlit, so nothing reads it. Read once, as the table is laid. 0: it is
@@ -546,6 +557,7 @@ namespace TheaterSpeed
 	bool SkyTrim(); // (tc.Speed.SkyTrim) a land battle's clouds drawn only where they could be seen: false the whole mesh, as before
 	bool SkyOnce(); // (tc.Speed.SkyOnce) a land battle's clouds painted once, at the strength of two coats: false twice, as before
 	bool LeanPuffs(); // (tc.Speed.LeanPuffs) the effects kit's points written straight in the graphics chip's form: false through the procedural mesh's sections, as before
+	bool NewsCores(); // (tc.Speed.NewsCores) a live land battle's pieces read by their three readers at once, and the vehicles worked out and posed over the cores: false one after another on the game thread, as before
 	bool LeanTracks(); // (tc.Speed.LeanTracks) a near track's links sent as places alone, straight to the chip's buffer: false the whole track, as before
 	bool StraightMesh(); // (tc.Speed.StraightMesh) a land battle's still meshes handed straight to the drawing buffers: false through the editing format, as before
 	bool BareParts(); // (tc.Speed.BareParts) a far vehicle's own empty parts passed over: false as before
