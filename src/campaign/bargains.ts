@@ -340,7 +340,16 @@ const money = (pp: number): string => `${Math.round(pp * BUDGET.scale)}`;
 const capOf = (g: Game, nat: string): number | undefined => { const c = g.nations[nat]?.capital ?? -1; return c >= 0 ? c : undefined; };
 const named = (row: BargainRow): boolean => !row.generic;
 /** A bargain as its seller hears of it: "your Swedish iron ore", "your airfields" (Brazil's), "the Azores". */
-const yours = (row: BargainRow): string => (row.name.startsWith('the ') ? row.name : `your ${row.name.replace(/^\S+'s /, '')}`);
+export const yours = (row: BargainRow): string => goodsSaid('your', [row.name]);
+/** The same goods spoken of as somebody's: "its Swedish iron ore", "its airfields" (Brazil's), "the Azores". */
+const goodsSaid = (whose: 'your' | 'its', goods: string[]): string => {
+  const said = goods.map((x) => x.replace(/^\S+'s /, '')).join(' and ');
+  return said.startsWith('the ') ? said : `${whose} ${said}`;
+};
+// (The campaign playtest of 24 December 2026: "its Costa Rican exports goes to your enemies", "its Brazil's airfields
+// goes".) The news of a power's patience takes its verb from the goods: ore, oil and food go in the singular, exports,
+// airfields, "copper and nitrates" and two bargains at once in the plural.
+const goodsGo = (goods: string[]): string => (goods.length > 1 || / and /.test(goods[0]) || /s$/.test(goods[0]) ? 'go' : 'goes');
 
 /** Refreshes how a bargain's goods go to its buyer this month. */
 function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void {
@@ -634,7 +643,7 @@ function patience(g: Game): void {
   // What the power holds against the seller, as its news says it.
   // (Told to the seller, to the power, or to the world.)
   const cause = (k: string, goods: Set<string>, to: 'seller' | 'power' | 'world'): string => {
-    const sold = goods.size ? `${to === 'seller' ? 'your' : 'its'} ${[...goods].join(' and ')} goes to ${to === 'power' ? 'your' : 'its'} enemies` : '';
+    const sold = goods.size ? `${goodsSaid(to === 'seller' ? 'your' : 'its', [...goods])} ${goodsGo([...goods])} to ${to === 'power' ? 'your' : 'its'} enemies` : '';
     const fights = legion.has(k) ? `${legion.get(k)} fights ${to === 'power' ? 'you' : 'it'}` : '';
     return [sold, fights].filter(Boolean).join(', and ');
   };
@@ -654,7 +663,7 @@ function patience(g: Game): void {
     bk.patience[k] = now;
     const [p, seller] = k.split(':');
     const N = g.nations[p], S = g.nations[seller];
-    const what = [...goods].join(' and ');
+    const what = (whose: 'your' | 'its'): string => `${goodsSaid(whose, [...goods])} ${goodsGo([...goods])}`;
     if (legion.has(k)) {
       // (A legion's news: what it does said as it is. A seller whose goods alone feed the power reads as it always did.)
       if (was > P.half && now <= P.half) {
@@ -668,12 +677,12 @@ function patience(g: Game): void {
       continue;
     }
     if (was > P.half && now <= P.half) {
-      if (g.human === seller) warning(g, 'Patience running out', `${The(N)} is losing patience: your ${what} goes to its enemies. Half of its patience is gone.`, seller, S.capital, p);
-      else if (g.human === p) headline(g, 'info', `Your patience with ${theName(S)} is half gone: its ${what} goes to your enemies.`, p, S.capital);
+      if (g.human === seller) warning(g, 'Patience running out', `${The(N)} is losing patience: ${what('your')} to its enemies. Half of its patience is gone.`, seller, S.capital, p);
+      else if (g.human === p) headline(g, 'info', `Your patience with ${theName(S)} is half gone: ${what('its')} to your enemies.`, p, S.capital);
     } else if (was > 0 && now === 0) {
       const late = stopOf(g) >= 4 && p !== g.human;
-      if (g.human === seller) warning(g, 'Patience spent', `${The(N)} has lost patience with you: your ${what} goes to its enemies.${late ? ' Its staff may now press a claim on your ground.' : ''}`, seller, S.capital, p);
-      else if (g.human === p || loud.has(k)) headline(g, g.human === p ? 'info' : 'event', `${The(N)} has lost patience with ${theName(S)}, whose ${what} goes to its enemies.`, p, S.capital);
+      if (g.human === seller) warning(g, 'Patience spent', `${The(N)} has lost patience with you: ${what('your')} to its enemies.${late ? ' Its staff may now press a claim on your ground.' : ''}`, seller, S.capital, p);
+      else if (g.human === p || loud.has(k)) headline(g, g.human === p ? 'info' : 'event', `${The(N)} has lost patience with ${theName(S)}: ${what('its')} to its enemies.`, p, S.capital);
     }
   }
 }

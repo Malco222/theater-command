@@ -2,6 +2,10 @@
 // no war plays out differently).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { AAn, aAn } from '../src/campaign/articles';
+import { homeAlarms } from '../src/campaign/danger';
+import { addCorps, atWar, createGame, setWar } from '../src/campaign/game';
+import { startOpen } from '../src/campaign/staff';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
@@ -28,5 +32,48 @@ describe('the watch of the month names who did it', () => {
     expect(told).toHaveLength(1);
     expect(told[0].nat).toBe('SOV');
     expect(told[0].note).toMatch(/^Soviet forces moved into /);
+  });
+});
+
+describe('"a" and "an" go by the sound of the word', () => {
+  it('for countries and for chances in figures', () => {
+    expect(['Italian', 'American', 'Irish', 'Estonian', 'Uruguayan', 'German', 'exchange', '8%', '11%', '18%', '80%', '1%', '10%', '110%', '58%'].map((w) => `${aAn(w)} ${w}`))
+      .toEqual(['an Italian', 'an American', 'an Irish', 'an Estonian', 'a Uruguayan', 'a German', 'an exchange', 'an 8%', 'an 11%', 'an 18%', 'an 80%', 'a 1%', 'a 10%', 'a 110%', 'a 58%']);
+    expect(AAn('Italian')).toBe('An');
+  });
+
+  it('the red alarm: an Italian corps, a German one', () => {
+    for (const [nat, word] of [['ITA', 'An Italian corps'], ['GER', 'A German corps']]) {
+      const g = startOpen(createGame(7, 'GRE'));
+      if (!atWar(g, nat, 'GRE')) setWar(g, nat, 'GRE');
+      const r = g.byName.Ioannina ?? g.byName.Epirus;
+      for (const c of [...r.units]) { c.dead = true; r.units.splice(r.units.indexOf(c), 1); }
+      r.ctrl = nat;
+      addCorps(g, nat, 'Test Corps', 'inf', 2, r.name, {});
+      const lines = homeAlarms(g, 'GRE').filter((a) => a.region === r.id).flatMap((a) => a.lines);
+      expect(lines[0]).toMatch(new RegExp(`^${word}`));
+    }
+  });
+});
+
+describe('the goods a neutral sells take their own verb, and one possessive', () => {
+  it('a year of the war: exports go, ore goes, and nobody sells "its Brazil\'s airfields"', () => {
+    start('GER');
+    const said: string[] = [];
+    // (every seller's patience stands just over half, and just over nothing: the month's news then tells of each one)
+    for (const at of [51, 1]) {
+      change((g) => {
+        for (const x of ['SWE', 'BRA', 'POR', 'ARG', 'CUB']) (g.bargains.patience ??= {})[`GER:${x}`] = at;
+        for (const [id, h] of Object.entries(g.bargains.rows) as [string, { buyer: string | null; share: number; until: number; round?: unknown; half?: unknown }][]) {
+          if (!/brazil|azores|argentin|beef|gen-CUB|ore|swed/i.test(id)) continue;
+          h.buyer = 'UK'; h.share = 1; h.until = 99; delete h.round; delete h.half;
+        }
+      });
+      said.push(...(TC().endMonth() as { headlines: { text: string }[] }).headlines.map((h) => h.text).filter((t) => /patience/i.test(t)));
+    }
+    expect(said).toContain('Your patience with Sweden is half gone: its Swedish iron ore goes to your enemies.');
+    for (const x of ['Argentina: its Argentine beef and grain go', 'Brazil: its airfields go', 'Cuba: its Cuban exports go', 'Portugal: the Azores go', 'Sweden: its Swedish iron ore goes']) {
+      expect(said).toContain(`Germany has lost patience with ${x} to its enemies.`);
+    }
   });
 });

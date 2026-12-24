@@ -5,6 +5,7 @@
 // A level is kept as a mark on the game ('cv:market:17' = 2), so a save carries it and a game that never builds
 // carries nothing. Every number is in data/campaign/buildings.json. None of it touches the history campaigns.
 
+import { aAn } from './articles';
 import { byHand } from './depth';
 import data from '../../data/campaign/buildings.json';
 import budgetData from '../../data/campaign/budget.json';
@@ -233,7 +234,7 @@ export function bombBuildings(g: Game, r: Region, added: number): string {
   const name = hit.levels[lv - 1].toLowerCase(), town = townName(r);
   return lv <= 1
     ? `The bombs flattened the ${name} at ${town}: its plot lies in rubble until it is rebuilt, at half the price.`
-    : `The bombs brought down the ${name} at ${town}: it stands as a ${hit.levels[lv - 2].toLowerCase()} until it is rebuilt, at half the price.`;
+    : `The bombs brought down the ${name} at ${town}: it stands as ${aAn(hit.levels[lv - 2])} ${hit.levels[lv - 2].toLowerCase()} until it is rebuilt, at half the price.`;
 }
 
 // ---- Three more ideas for a town (release 2; Brian 9 December 2026 20:49Z "yes to add", confirmed 23:02Z) -------------
