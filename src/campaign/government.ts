@@ -1365,6 +1365,7 @@ export function govMonth(g: Game, nat: string): void {
   if (!st || !n.alive) return;
   const T = GOV.trust, form = GOV.forms[formOf(nat)];
   const cap = (x: number): number => clamp(x, -T.cap, T.cap);
+  unpraise(g, nat, st);
   // The month's news.
   const held = heldBy(g, nat), home = homeHeld(g, nat), caps = capitalsHeld(g, nat);
   let wins = 0, defeats = 0;
@@ -1435,6 +1436,24 @@ export function govMonth(g: Game, nat: string): void {
   headMonth(g, n, st);
   noteReach(g, nat, st);
   if (!st.dir && g.turn >= st.next) handDown(g, nat, st, red);
+}
+
+/**
+ * (The campaign playtest of 24 December 2026, second look, find 10: "Directive carried out: Take Sidi Barrani", in the
+ * month the town was lost again.) A directive is judged as his month closes, before the enemy moves. Where the town was
+ * lost again in what followed, the news of the month says so in place of the praise. What the cabinet voted stands: he
+ * did what it asked.
+ */
+function unpraise(g: Game, nat: string, st: GovState): void {
+  const praise = 'Directive carried out: ';
+  for (const h of g.headlines) {
+    if (h.nat !== nat || h.turn !== g.turn - 1 || h.region === undefined || !h.text.startsWith(praise)) continue;
+    const r = g.regions[h.region], what = /^(Take|Liberate|Hold) /.exec(h.text.slice(praise.length))?.[1];
+    if (!r || !what || allied(g, nat, r.ctrl)) continue;
+    const votes = / it votes (.*)\.$/.exec(h.text)?.[1];
+    h.text = `${townName(r)} was ${what === 'Hold' ? 'held' : 'taken'}, as the war cabinet asked, and lost ${what === 'Hold' ? '' : 'again '}the same month.${votes ? ` The cabinet keeps its word and votes ${votes}, but it has nothing to praise.` : ''}`;
+    for (const l of st.log) if (l.turn === h.turn && l.text.startsWith(praise)) l.text = `${l.text} The town was lost ${what === 'Hold' ? '' : 'again '}the same month.`;
+  }
 }
 
 /** The cabinet, or an ally, sets the player his next directive; or waits, where nothing fits. */
