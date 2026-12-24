@@ -606,6 +606,7 @@ function goodwill(g: Game): void {
 /**
  * Each great power at war with a buyer loses patience with the seller that feeds it, and gets it back in other months.
  * (A neutral's volunteer legion fighting a great power costs its home that power's patience as well: legions.ts.)
+ * (Its lines, and openRound's "is selling", are known by their words in newsfold.ts, which makes one line of three or more.)
  */
 function patience(g: Game): void {
   const bk = book(g), P = BARGAINS.patience;

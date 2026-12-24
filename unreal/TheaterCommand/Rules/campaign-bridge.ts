@@ -178,6 +178,7 @@ import { inOrAt, townName } from '../../../src/campaign/towns';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
+import { foldFloods } from '../../../src/campaign/newsfold';
 import { keepsStores } from '../../../src/campaign/resources';
 import { newsSide } from '../../../src/campaign/turn';
 import { cancelAtomStrike, orderAtomMaking, orderAtomPace, orderAtomPause, orderAtomPlants, orderAtomSite, orderAtomStrike, whyNotAtomPlants, whyNotAtomStrike } from '../../../src/campaign/turn';
@@ -4729,7 +4730,8 @@ function endMonth() {
       });
     }
   }
-  const headlines = s.headlines.slice(h0).map((h) => ({
+  // (one line for a kind of news that came from three countries or more: newsfold.ts)
+  const headlines = foldFloods(s, s.headlines.slice(h0)).map((h) => ({
     kind: h.kind,
     // A letter from the front is signed by whoever wrote it.
     text: h.kind === 'letter' ? `\u201C${h.text}\u201D${h.by ? `  ${h.by}` : ''}` : h.text,

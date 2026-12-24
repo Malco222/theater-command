@@ -5,6 +5,7 @@
 import { flagDefs, flagIcon, flagUse } from './flags';
 import { ORDER_SIGN, ORDER_STAR } from './ordersigns';
 import { cardSeen, markFor, monthCard, monthOrders, opensCampaign, type MonthCard, type MonthMark } from '../monthcard';
+import { foldFloods } from '../newsfold';
 import { arrivalWaitOf } from '../arrivalwaits';
 import { gunsAlone, homeAlarms, termsCard, warHome } from '../danger';
 import { monthCardHtml } from './monthview';
@@ -5220,8 +5221,9 @@ function reelPane(): string {
   if (!g.headlines.length) return '<div class="empty">No news yet.</div>';
   let out = '<h2>Newsreel</h2><div class="reel">';
   let t = -1;
-  for (let i = g.headlines.length - 1; i >= 0; i--) {
-    const h = g.headlines[i];
+  const hs = foldFloods(g, g.headlines); // (one line for a kind of news from three countries or more in a month)
+  for (let i = hs.length - 1; i >= 0; i--) {
+    const h = hs[i];
     if (h.turn !== t) { t = h.turn; out += `<div class="mo">${date(t)}</div>`; }
     out += h.kind === 'letter' ? letterBlock(h) : `<p class="${h.kind}${h.desk ? ' desk' : ''}"><span class="wk">Week ${h.week}</span>${esc(h.text)}${deskLink(h)}</p>`;
   }
@@ -8195,7 +8197,7 @@ function letterBlock(h: Game['headlines'][number]): string {
 }
 
 function newsCard(from: number, repFrom: number, seaFrom: number, airFrom: number): string {
-  const hs = g.headlines.slice(from);
+  const hs = foldFloods(g, g.headlines.slice(from));
   // The player's own honours are cards; another army's are a line of news.
   const cited = (h: Game['headlines'][number]): boolean => h.kind === 'honour' && h.nat === g.human;
   const big = hs.filter((h) => h.kind === 'war' || h.kind === 'fall' || h.kind === 'goal' || cited(h) || !!h.head || (!!h.warn && h.nat === g.human));

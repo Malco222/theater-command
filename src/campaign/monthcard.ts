@@ -52,6 +52,7 @@ import { harbourOf } from './air';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
+import { foldFloods, type ReadLine } from './newsfold';
 
 export type CardTone = 'good' | 'bad' | 'warn' | 'plain';
 /** The eight pictures both builds have (art-director/raid-card/targets). */
@@ -539,7 +540,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A line of news may name a country that is not in this game: it is nobody's ally and nobody's enemy.)
   const side = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && (nat === me || allied(g, nat, me));
   const foe = (nat?: string | null): boolean => !!nat && !!g.nations[nat] && atWar(g, nat, me);
-  const hs = g.headlines.slice(mark.h);
+  // (The playtest of 24 December 2026, find 6: news of one kind from three countries or more is one line, newsfold.ts.)
+  const hs: ReadLine[] = foldFloods(g, g.headlines.slice(mark.h));
   const used = new Set<Headline>();
   // (The telling's struck lines, arrivalwaits.ts `struckOnCard`: the card's own from the start, first among the home
   // lines with the waiting lines (section 6), so that no other part of the card takes one and none is counted in
@@ -1302,7 +1304,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (A struck line first, in the place of the muted line it ends; the rows still waiting after it.)
   const waits = [...struck.map((h) => h.text), ...rowsWaitingOnRows(g, me)];
   if (waits.length) card.waits = waits;
-  const news: Headline[] = [];
+  const news: ReadLine[] = [];
   for (const h of hs) {
     if (used.has(h) || !mine(h.nat)) continue;
     if (h.kind === 'letter') continue;
@@ -1351,7 +1353,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const fixed = lost && held.has(lost[1].replace(/^the /, '')) ? h.text.replace(`the loss of ${lost[1]}`, `the battle at ${lost[1]}`) : h.text;
     // (A directive is said as its chip says it: who set it, and its title.)
     const dir = /^A directive from ([^:]+): /.exec(h.text), title = dir ? N.gov?.dir?.title : undefined;
-    said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed), full: fixed, hs: [h] });
+    said.push({ text: dir && title ? `A directive from ${dir[1]}: ${title}` : first(fixed), full: h.all ?? fixed, hs: [h] });
   }
   const fit = (): { text: string; at: number }[] => fitFoot(said.map((s) => s.text), opts.whole ? Infinity : signed ? FOOT_ROOM.home : FOOT_ROOM.homeWide, slots * 2 - taken, Math.min(3, slots - signed), said.map((s) => s.short));
   let fitted = signed < slots ? fit() : [];
@@ -1376,7 +1378,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (News with a line of its own for this card stands before a battle's line for its country: sheet 25, box 5.)
   const newsRank = (h: Headline): number => (h.card ? weight.fall + 0.5 : weight[h.kind]);
   const seenNat = new Set<string>();
-  const abroad: Headline[] = [];
+  const abroad: ReadLine[] = [];
   // (Of the same kind of news: the war on land before the sea and the air, and a city's news before a field's.)
   const armRank = (h: Headline): number => (h.arm === 'air' ? 2 : h.arm === 'sea' ? 1 : 0);
   const cityRank = (h: Headline): number => { const r = h.region !== undefined ? g.regions[h.region] : undefined; const s = r ? townSize(g, r) : ''; return s === 'capital' ? 0 : s === 'city' ? 1 : 2; };
@@ -1388,7 +1390,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   // (Each whole while the box's lines last; one that will not fit is cut, or stays in the newsreel: fitFoot.)
   for (const f of fitFoot(abroad.map((h) => h.card ?? first(h.text)), opts.whole ? Infinity : FOOT_ROOM.elsewhere, slots * 2, slots)) {
     const h = abroad[f.at];
-    card.elsewhere.push({ nat: h.nat!, text: f.text, full: h.text, ...(h.region !== undefined ? { region: h.region } : {}) });
+    card.elsewhere.push({ nat: h.nat!, text: f.text, full: h.all ?? h.text, ...(h.region !== undefined ? { region: h.region } : {}) });
     used.add(h);
   }
 
