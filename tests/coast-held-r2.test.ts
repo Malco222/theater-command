@@ -1,0 +1,279 @@
+// The conquered coast is watched (release 2; the campaign playtest's find of 24 December 2026, round two, point 4:
+// computer Germany kept no corps from Antwerp to Nantes, though at war with Britain). src/campaign/coastheld.ts,
+// data/campaign/coastheld.json and staff.ts coastWatch, behind the switch g.flags.coastheld. The gate: off, the coast
+// watch names the harbours of the homeland alone, as before. On, a staff that keeps a coast watch also watches the
+// harbours it has taken on ground joined by land to its capital: as many corps as the enemy's shipping could land in a
+// month of the corps it reckons in his ports across the water, and more for corps it sees there; never more than a
+// share of its field corps; the harbours that face the most of his army first; none while he stands ashore, and none
+// on a harbour that lies in a campaign still being fought.
+import { afterEach, describe, expect, it } from 'vitest';
+import { COASTHELD, coastHeldHelp, coastHeldOn, coastHeldWatch, setCoastHeld } from '../src/campaign/coastheld';
+import { atWar, createGame } from '../src/campaign/game';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { coastWatch, startOpen, staffPhase } from '../src/campaign/staff';
+import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
+import type { Game, Region } from '../src/campaign/types';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => any;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+type Told = { turn: number; nat: string; harbours: number; lift: number; reckoned: number; seen: number; want: number; cap: number; names: string[] };
+const WAS = { ...COASTHELD };
+
+afterEach(() => { coastHeldWatch.tell = null; Object.assign(COASTHELD, WAS); });
+
+const WEST = ['FRA', 'BEL', 'NED'];
+/**
+ * Britain's seat in the grand campaign, at war with Germany, after a campaign in the west that the test plays by hand:
+ * the mainland of France, Belgium and Holland is Germany's to hold, with nobody else's troops left on it, and Germany
+ * has expected Britain by sea since this month.
+ */
+function conquered(on: boolean, seed = 3): Game {
+  const g = startOpen(createGame(seed, 'UK'));
+  for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g);
+  beginHuman(g);
+  expect(atWar(g, 'UK', 'GER')).toBe(true);
+  for (const r of g.regions) {
+    if (!WEST.includes(r.owner) || r.overseas) continue;
+    r.ctrl = 'GER';
+    for (const u of r.units) if (u.nat !== 'GER') u.dead = true;
+    r.units = r.units.filter((u) => !u.dead);
+  }
+  g.corps = g.corps.filter((c) => !c.dead);
+  g.flags['st:watch:GER'] = g.turn;
+  if (on) setCoastHeld(g, true);
+  return g;
+}
+const clone = (g: Game): Game => loadGame(saveGame(g))!;
+const named = (g: Game): Region[] => Object.keys(coastWatch(g, 'GER')).map((n) => g.byName[n]);
+/** The watch as Germany's staff sizes it, with what it told of the taken coast. */
+function sized(g: Game): { watch: Record<string, number>; told: Told | null } {
+  let told: Told | null = null;
+  coastHeldWatch.tell = (e) => { if (e.nat === 'GER') told = e; };
+  const watch = coastWatch(g, 'GER');
+  coastHeldWatch.tell = null;
+  return { watch, told };
+}
+
+describe('The conquered coast is watched: the switch', () => {
+  it('off, only the harbours of the homeland are named, as before', () => {
+    const g = conquered(false);
+    expect(coastHeldOn(g)).toBe(false);
+    const { watch, told } = sized(g);
+    expect(told).toBeNull();
+    const harbours = Object.keys(watch).map((n) => g.byName[n]);
+    expect(harbours.length).toBeGreaterThan(0);
+    for (const r of harbours) expect(r.owner).toBe('GER');
+    expect(coastHeldHelp(g)).toMatch(/is not watched/);
+  });
+
+  it('on, the home harbours keep their watch and taken harbours join it', () => {
+    const off = conquered(false), on = conquered(true);
+    expect(coastHeldHelp(on)).toMatch(/^The conquered coast is watched/);
+    const home = Object.keys(coastWatch(off, 'GER'));
+    const { watch, told } = sized(on);
+    for (const n of home) expect(watch[n]).toBe(coastWatch(off, 'GER')[n]);
+    const taken = Object.keys(watch).filter((n) => on.byName[n].owner !== 'GER');
+    expect(taken.length).toBeGreaterThan(0);
+    for (const n of taken) {
+      const r = on.byName[n];
+      expect(r.ctrl).toBe('GER');
+      expect(r.port).toBeTruthy();
+      expect(WEST).toContain(r.owner);
+    }
+    expect(told).not.toBeNull();
+    expect(told!.names.sort()).toEqual(taken.sort());
+  });
+
+  it('only in the grand campaign, and off again leaves no mark', () => {
+    const plain = createGame(3, 'UK');
+    expect(setCoastHeld(plain, true)).toBe(false);
+    const g = conquered(true);
+    expect(setCoastHeld(g, false)).toBe(true);
+    expect(g.flags.coastheld).toBeUndefined();
+    for (const r of named(g)) expect(r.owner).toBe('GER');
+  });
+});
+
+describe('The conquered coast is watched: how many, and where', () => {
+  it('as many as his ships could land in a month, and more for corps seen in his ports, under the cap', () => {
+    const g = conquered(true);
+    const { told } = sized(g);
+    const t = told!;
+    expect(t.lift).toBeGreaterThan(0);
+    expect(t.want).toBe(Math.min(t.cap, Math.ceil(COASTHELD.lift * t.lift) + Math.floor(t.seen / COASTHELD.seenPer)));
+    expect(t.names.length).toBe(Math.min(t.want, t.harbours));
+    const field = g.corps.filter((c) => c.nat === 'GER' && !c.dead && c.kind !== 'fort' && c.kind !== 'eng').length;
+    expect(t.cap).toBe(Math.max(COASTHELD.least, Math.floor(COASTHELD.share * field)));
+    expect(t.want).toBeLessThanOrEqual(t.cap);
+  });
+
+  it('more ships across the water, a fuller watch; no ships, none', () => {
+    COASTHELD.share = 1; // (the cap out of the way)
+    const g = conquered(true);
+    const base = sized(g).told!;
+    const more = clone(g);
+    more.nations.UK.sealift += 3;
+    const fuller = sized(more).told!;
+    expect(fuller.lift).toBeGreaterThanOrEqual(base.lift);
+    expect(fuller.want).toBeGreaterThanOrEqual(base.want);
+    // (His shipping is counted only as far as he has corps in his ports to put in it.)
+    expect(fuller.lift).toBeLessThanOrEqual(Math.floor(fuller.reckoned) + more.nations.FRA.sealift + more.nations.NED.sealift + more.nations.BEL.sealift + 8);
+    const none = clone(g);
+    for (const k of Object.keys(none.nations)) if (atWar(none, 'GER', k)) none.nations[k].sealift = 0;
+    const off = sized(none);
+    expect(off.told).toBeNull();
+    for (const n of Object.keys(off.watch)) expect(none.byName[n].owner).toBe('GER');
+  });
+
+  it('an army in his ports draws more; ports with no army draw nothing', () => {
+    COASTHELD.share = 1;
+    const g = conquered(true);
+    const base = sized(g).told!;
+    // (Every corps of Germany's enemies gone from their ports: nothing could be put ashore.)
+    const empty = clone(g);
+    for (const r of empty.regions) if (r.port && atWar(empty, 'GER', r.ctrl)) { for (const u of r.units) if (u.kind !== 'fort') u.dead = true; r.units = r.units.filter((u) => !u.dead); }
+    empty.corps = empty.corps.filter((c) => !c.dead);
+    const bare = sized(empty).told!;
+    expect(bare.lift).toBe(0);
+    expect(bare.want).toBe(0);
+    expect(bare.names).toEqual([]);
+    expect(base.reckoned).toBeGreaterThan(bare.reckoned);
+  });
+
+  it('never more than its share of the field army', () => {
+    COASTHELD.share = 0.03;
+    const g = conquered(true);
+    const t = sized(g).told!;
+    expect(t.want).toBe(Math.min(t.cap, t.want));
+    expect(t.names.length).toBeLessThanOrEqual(t.cap);
+  });
+
+  it('the harbours that face the most of his army come first', () => {
+    COASTHELD.share = 1;
+    const g = conquered(true);
+    const t = sized(g).told!;
+    // (With one corps to post it goes to the first of the full list.)
+    const one = clone(g);
+    COASTHELD.share = 0;
+    COASTHELD.least = 1;
+    const first = sized(one).told!;
+    expect(first.names.length).toBe(1);
+    expect(t.names[0]).toBe(first.names[0]);
+    // (It stands on a sea that his fullest ports stand on: no harbour of the list faces more of his corps.)
+    const foes = (r: Region): number => r.units.filter((u) => atWar(g, 'GER', u.nat) && !u.dead && u.kind !== 'fort').length;
+    const facing = (name: string): number => Math.max(...g.byName[name].seas.map((z) => g.regions.filter((r) => r.port && r.seas.includes(z) && atWar(g, 'GER', r.ctrl)).reduce((s, r) => s + foes(r), 0)));
+    for (const n of t.names) expect(facing(t.names[0])).toBeGreaterThanOrEqual(facing(n));
+  });
+
+  it('a harbour not joined by land to its capital is not watched by this rule', () => {
+    COASTHELD.share = 1;
+    const g = conquered(true);
+    const isle = g.regions.find((r) => r.port && r.seas.length > 0 && r.ctrl !== 'GER' && r.owner !== 'GER' && !r.nb.some((j) => g.regions[j].ctrl === 'GER') && !WEST.includes(r.owner) && r.owner === 'NOR')!;
+    expect(isle, 'a Norwegian harbour').toBeDefined();
+    isle.ctrl = 'GER';
+    for (const u of isle.units) u.dead = true;
+    isle.units = [];
+    expect(Object.keys(sized(g).watch)).not.toContain(isle.name);
+  });
+
+  it('once he is ashore the taken coast is not watched: the reserves go for him', () => {
+    const g = conquered(true);
+    expect(sized(g).told).not.toBeNull();
+    const beach = g.regions.find((r) => r.owner === 'FRA' && !r.overseas && r.seas.length > 0 && r.ctrl === 'GER')!;
+    beach.ctrl = 'UK';
+    const { watch, told } = sized(g);
+    expect(told).toBeNull();
+    for (const n of Object.keys(watch)) expect(g.byName[n].owner).toBe('GER');
+  });
+
+  it('a harbour near ground an enemy still holds is left to the armies fighting there', () => {
+    // (The first whole wars with the rule: Germany stood four or five corps on the Channel harbours behind its own
+    // advance in the summer of 1940, and France fell two to four months later. COASTHELD.front.)
+    COASTHELD.share = 1; COASTHELD.lift = 50; // every harbour the rule may name is named
+    COASTHELD.front = 0;
+    const g = conquered(true);
+    expect(atWar(g, 'FRA', 'GER')).toBe(true);
+    const all = named(g).filter((r) => r.owner !== 'GER');
+    expect(all.length).toBeGreaterThan(6);
+    // France fights on in one inland province of her own, next to a taken harbour.
+    const h = all.find((r) => r.owner === 'FRA' && r.nb.some((j) => g.regions[j].owner === 'FRA' && !g.regions[j].seas.length))!;
+    expect(h, 'a French harbour with an inland French neighbour').toBeDefined();
+    const back = g.regions[h.nb.find((j) => g.regions[j].owner === 'FRA' && !g.regions[j].seas.length)!];
+    back.ctrl = 'FRA';
+    const names = (): string[] => named(g).filter((r) => r.owner !== 'GER').map((r) => r.name).sort();
+    // One province's reach: exactly the harbours next to ground an enemy holds go unwatched.
+    const beside = (r: Region): boolean => r.nb.some((j) => g.regions[j].ctrl !== 'GER' && atWar(g, 'GER', g.regions[j].ctrl));
+    COASTHELD.front = 1;
+    expect(names()).toEqual(all.filter((r) => !beside(r)).map((r) => r.name).sort());
+    expect(names()).not.toContain(h.name);
+    // The reach as shipped: more of them, the nearest still among them, and the far coast is watched all the same.
+    COASTHELD.front = WAS.front;
+    const kept = names();
+    expect(kept.length).toBeLessThan(all.filter((r) => !beside(r)).length);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept).not.toContain(h.name);
+    // No reach at all: every one of them is watched again, the campaign beside it or not.
+    COASTHELD.front = 0;
+    expect(names()).toEqual(all.map((r) => r.name).sort());
+  });
+
+  it('a campaign on the far side of the country does not stop the watch', () => {
+    COASTHELD.share = 1; COASTHELD.lift = 50;
+    const g = conquered(true);
+    // (September 1939: Poland is fighting Germany in the east, and the western harbours are watched.)
+    expect(g.regions.some((r) => r.ctrl === 'POL' && atWar(g, 'GER', 'POL'))).toBe(true);
+    expect(named(g).filter((r) => WEST.includes(r.owner)).length).toBeGreaterThan(6);
+  });
+});
+
+describe("The conquered coast is watched: the staff's month", () => {
+  it("Germany's plan names the taken harbours and its corps go there", () => {
+    const g = conquered(true);
+    const want = sized(g).told!.names;
+    expect(want.length).toBeGreaterThan(0);
+    const there = (): number => want.filter((n) => g.byName[n].units.some((u) => u.nat === 'GER' && !u.dead && u.kind !== 'fort' && u.divs >= 2)).length;
+    const before = there();
+    for (let m = 0; m < 2; m++) {
+      endHuman(g);
+      for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g);
+      beginHuman(g);
+      g.flags['st:watch:GER'] = g.turn;
+    }
+    const ph = staffPhase(g, 'GER');
+    const kept = sized(g).told;
+    if (kept && ph?.watch) for (const n of kept.names) expect(ph.watch).toContain(n);
+    expect(there()).toBeGreaterThan(before);
+  }, 240_000);
+});
+
+describe('The conquered coast is watched: the 3D game', () => {
+  const root = 'unreal/TheaterCommand/Source/TheaterCommand/';
+
+  it('the act switches it, the view says so, and the war goes on', () => {
+    const tc = TC();
+    tc.start({ human: 'UK', view: 'grand', seed: 3, world: true });
+    expect(tc.view().coastheld).toBe(false);
+    const on = tc.act('coastheldrule:on');
+    expect(on.ok).toBe(true);
+    expect(on.note).toMatch(/^The conquered coast is watched/);
+    expect(tc.view().coastheld).toBe(true);
+    const off = tc.act('coastheldrule:off');
+    expect(off.ok).toBe(true);
+    expect(off.note).toMatch(/is not watched/);
+    expect(tc.view().coastheld).toBe(false);
+  });
+
+  it('the ship row is there, with its Options row, its handler, its shelf and its view field', () => {
+    expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("coastheld"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("coastheldrule"\), (true|false),/);
+    const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
+    expect(pc).toContain('Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched")');
+    expect(pc).toContain('else if (Id == TEXT("coastheldrule"))');
+    expect(pc).toContain('Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld');
+    expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bCoastHeld = false;');
+    expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld)');
+    expect(readFileSync(`${root}Campaign/CampaignOptionShelves.h`, 'utf8')).toContain('{ TEXT("coastheldrule"), TEXT("rivals") }');
+  });
+});

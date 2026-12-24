@@ -32,6 +32,7 @@ import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
+import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
@@ -3132,7 +3133,11 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
   if (!C || !D || !isOpen(g) || !n || !n.alive || n.capital < 0 || !n.atWar.length) return out;
   const home = homeGround(g, nat);
   const mine = home.list.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && r.owner === nat && !r.overseas);
-  if (!mine.length) return out;
+  // (Release 2, coastheld.ts, behind its switch: the harbours it has taken, on ground joined by land to its capital.)
+  const taken = coastHeldOn(g) ? home.list.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && r.owner !== nat && r.ctrl === nat) : [];
+  if (!mine.length && !taken.length) return out;
+  const near = taken.length ? new Int16Array(g.seas.length) : null;
+  const foes: string[] = [];
   // Whose ships: an enemy with sea lift whose army at home is not already at grips with this nation on land. They
   // sail from the ports he holds and from an ally's where his troops stand, a landing's range and no further, and
   // not through a strait that is shut to them.
@@ -3166,17 +3171,82 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
     for (let i = 0; i < q.length; i++) {
       want[q[i]] = 1;
       any = true;
+      if (near && (!near[q[i]] || d[q[i]] < near[q[i]])) near[q[i]] = d[q[i]];
       if (d[q[i]] >= NAVY.landing.range) continue;
       for (const j of g.seas[q[i]].adj) if (d[j] < 0 && canPass(g, q[i], j, e)) { d[j] = d[q[i]] + 1; q.push(j); }
     }
+    if (near && q.length) foes.push(e);
   }
   if (!any) return out;
   if (fresh) g.flags[`st:watch:${nat}`] = g.turn;
   else if (!flag(g, `st:watch:${nat}`) || g.turn - flag(g, `st:watch:${nat}`) >= 12) return out;
   const open = mine.filter((r) => r.seas.some((z) => want[z])).sort((a, b) => 2 * b.vp + b.fac + (b.cap ? 8 : 0) - (2 * a.vp + a.fac + (a.cap ? 8 : 0)) || a.id - b.id);
-  let left = Math.max(C.least, Math.floor(C.share * g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng').length));
+  const field = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && c.kind !== 'eng').length;
+  let left = Math.max(C.least, Math.floor(C.share * field));
   for (let k = 1; k <= C.each && left > 0; k++) for (const r of open) { if (left <= 0) break; out[r.name] = k; left--; }
+  // (While one of them holds ground next to the ground joined to its capital, he is ashore: the taken coast is not
+  // watched, and every corps that can be spared goes for him, as the reserves always have.)
+  if (near && taken.length && !foes.some((e) => g.regions.some((r) => r.ctrl === e && r.nb.some((j) => home.on[j])))) {
+    // (A taken harbour within `front` provinces of ground any enemy holds, by the ground the two of them hold, lies in
+    // a campaign still being fought: the armies fighting it see to that harbour, and no corps is taken out of the
+    // fight to stand on a quay behind it. The conquered coast is watched once the conquest is over.)
+    const d = new Int16Array(g.regions.length).fill(-1), q: number[] = [];
+    for (const r of g.regions) if (r.ctrl !== nat && atWar(g, nat, r.ctrl)) { d[r.id] = 0; q.push(r.id); }
+    for (let i = 0; i < q.length; i++) {
+      if (d[q[i]] >= COASTHELD.front) continue;
+      for (const j of g.regions[q[i]].nb) { const c = g.regions[j].ctrl; if (d[j] < 0 && (c === nat || allied(g, nat, c) || atWar(g, nat, c))) { d[j] = d[q[i]] + 1; q.push(j); } }
+    }
+    takenWatch(g, nat, taken.filter((r) => d[r.id] < 0 && r.seas.some((z) => near[z] > 0)), near, foes, eye, field, out);
+  }
   return out;
+}
+
+/**
+ * (Release 2, coastheld.ts, behind its switch.) The watch on the harbours a staff has taken: `shore` those of them an
+ * enemy's ships can reach, `near` how many seas each sea lies from his nearest port, `foes` the enemies the watch is
+ * kept against. Sized by what he could put ashore in a month, as the staff reckons it through its own eye (the true
+ * map with no fog on it), and by the corps it sees in his ports across the water; written into `out`.
+ */
+function takenWatch(g: Game, nat: string, shore: Region[], near: Int16Array, foes: string[], eye: ReturnType<typeof staffEye>, field: number, out: Record<string, number>): void {
+  const T = COASTHELD;
+  if (!shore.length || !foes.length) return;
+  let lift = 0, reckoned = 0, seen = 0;
+  // (How many of their corps the staff reckons in the ports on each sea: the harbours facing the most come first.)
+  const mass = new Float32Array(g.seas.length);
+  for (const e of foes) {
+    // His ports across the water: those from which that shore is within a landing's range, as his ships sail.
+    const d = new Int16Array(g.seas.length).fill(-1);
+    const q: number[] = [];
+    for (const r of shore) for (const z of r.seas) if (d[z] < 0) { d[z] = 1; q.push(z); }
+    for (let i = 0; i < q.length; i++) {
+      if (d[q[i]] >= NAVY.landing.range) continue;
+      for (const j of g.seas[q[i]].adj) if (d[j] < 0 && canPass(g, j, q[i], e)) { d[j] = d[q[i]] + 1; q.push(j); }
+    }
+    let here = 0, sight = 0;
+    for (const r of g.regions) {
+      if (!r.port || !r.seas.some((z) => d[z] > 0)) continue;
+      const his = (u: Corps): boolean => u.nat === e && !u.dead && u.kind !== 'fort';
+      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && (!eye || eye.sight[r.id] !== SIGHT.none) && r.units.some(his))) continue;
+      const k = eye ? reckonSeen(g, eye, r, his).reduce((s, x) => s + x.n, 0) : r.units.filter(his).length;
+      const all = k + (eye && eye.sight[r.id] === SIGHT.none && r.ctrl === e ? unseenAt(g, eye, e, r.id) / T.corpsDivs : 0);
+      sight += k;
+      here += all;
+      for (const z of r.seas) mass[z] += all;
+    }
+    lift += Math.min(g.nations[e].sealift, Math.floor(here));
+    reckoned += here;
+    seen += sight;
+  }
+  const cap = Math.max(T.least, Math.floor(T.share * field));
+  const want = lift > 0 ? Math.min(cap, Math.ceil(T.lift * lift) + Math.floor(seen / T.seenPer)) : 0;
+  // The harbours that face the largest part of his army first (those on a sea his ports with the most corps stand
+  // on), then the nearest to any port of his, and of those the most valuable.
+  const faces = (r: Region): number => Math.round(Math.max(0, ...r.seas.map((z) => mass[z])));
+  const order = [...shore].sort((a, b) => faces(b) - faces(a) || Math.min(...a.seas.map((z) => near[z] || 99)) - Math.min(...b.seas.map((z) => near[z] || 99)) || 2 * b.vp + b.fac - (2 * a.vp + a.fac) || a.id - b.id);
+  const names: string[] = [];
+  let left = want;
+  for (let k = 1; k <= T.each && left > 0; k++) for (const r of order) { if (left <= 0) break; out[r.name] = k; left--; if (k === 1) names.push(r.name); }
+  coastHeldWatch.tell?.({ turn: g.turn, nat, harbours: shore.length, lift, reckoned, seen, want, cap, names });
 }
 
 /**
