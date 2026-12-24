@@ -144,6 +144,7 @@ namespace
 		const std::string Name = std::string(Of.Name) + ": ";
 		int WasMost = 0, IsMost = 0;
 		bool bOne = true, bRange = true, bNumbers = true, bForward = true, bSeated = true, bPlain = true;
+		double Eaten = 0.0, Lasts = 0.0;
 		double Highest = 0.0, Lowest = 1e9, Longest = 0.0, Shortest = 1e9, Jump = 0.0, Over = 1e9, DarkFoot = 1.0, LateFoot = 1.0, PaleFoot = 1e9;
 		for (int Shot = 0; Shot < 6; ++Shot)
 		{
@@ -160,7 +161,7 @@ namespace
 			Was.Draw(0.0, Eye);
 			Is.Draw(0.0, Eye);
 			const double Hit = 20.0;
-			double Film = -1.0, First = -1.0, Last = -1.0, WasAlpha = 0.0;
+			double Film = -1.0, First = -1.0, Last = -1.0, WasAlpha = 0.0, LastSeen = 0.0;
 			for (int Frame = 0; Frame < 1050; ++Frame)
 			{
 				const double Now = Hit + Frame * Step;
@@ -190,6 +191,8 @@ namespace
 				const double Picture = static_cast<double>(C.Film[1]), Half = Picture < Battle::WaterFrames ? 0.0 : Battle::WaterFrames;
 				bForward = bForward && Picture >= Film && Picture <= Half + Battle::WaterFrames - 1.0 && (Film < 0.0 || (Film < Battle::WaterFrames) == (Half < 1.0));
 				Film = Picture;
+				Eaten = std::max(Eaten, static_cast<double>(C.Film[4]));
+				LastSeen = C.Alpha();
 				bRange = bRange && std::fabs(C.Film[2]) + C.Film[3] <= 1.0f && C.Film[3] >= 0.0f && C.Film[4] >= 0.0f && C.Film[4] <= 1.0f && C.Film[5] >= 0.0f && C.Film[5] <= 1.0f;
 				for (int I = 0; I < Is.PerPuff(); ++I)
 				{
@@ -220,6 +223,7 @@ namespace
 				}
 			}
 			Longest = std::max(Longest, Last - First);
+			Lasts = std::max(Lasts, LastSeen);
 			Shortest = std::min(Shortest, Last - First);
 		}
 		Check(Name + "one filmed piece from the hit to its end, over its foam", bOne && bPlain && Shortest > 0.0);
@@ -229,6 +233,8 @@ namespace
 		Check(Name + "as high as its row", Highest <= 1.09 * Of.MostM && Lowest >= 0.91 * Of.LeastM, Said("%.0f to %.0f m", Lowest, Highest));
 		Check(Name + "about as long as its row's times", Shortest >= Of.LeastS && Longest <= Of.MostS, Said("%.1f to %.1f s", Shortest, Longest));
 		Check(Name + "never comes or goes at a stroke", Jump < 0.12, Said("%.3f of it a frame at most%.0s", Jump, 0.0));
+		// (eaten away whole, the thickest bits of its last mist stood on for a moment as hard white scraps)
+		Check(Name + "its last mist thins out, and is not eaten into scraps", Lasts < 0.04 && Eaten <= 0.3, Said("%.3f of it in its last frame, %.2f eaten", Lasts, Eaten));
 		Check(Name + (Of.bTorpedo ? "leans over her deck" : "stands where it is"), Of.bTorpedo ? Over > 1.5 : true, Said("%.1f m at 2 s%.0s", Over, 0.0));
 		Check(Name + (Of.bTorpedo ? "a dark foot as it goes up, white later" : "white from its foot"), Of.bTorpedo ? DarkFoot < 0.6 && LateFoot > 0.97 : PaleFoot > 0.97, Said("%.2f of its head's light, %.2f at 7 s", Of.bTorpedo ? DarkFoot : PaleFoot, LateFoot));
 		Check(Name + "fewer pieces than its strips were", IsMost * 3 < WasMost * 2, Said("%.0f, not %.0f", IsMost, WasMost));
