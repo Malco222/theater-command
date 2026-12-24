@@ -606,7 +606,10 @@ namespace LandFieldPicture
 							// (TWIG_CUT_HLSL's pattern: a twig by its share of the pixel, a little under it; no frames to lay over each other here,
 							// only the four painted pixels to one of the picture's)
 							const double Row = 0.06711056 * PX + 0.00583715 * PY, Lot = 52.9829189 * (Row - std::floor(Row)) + 0.61803 * Z;
-							Need = 2.0 * Clip * std::pow(0.03 + 0.94 * (Lot - std::floor(Lot)), 1.0 / 1.5);
+							// (TwigFar: cut out as a leaf is close by, where a twig is as wide as a pixel of the game's, 1081 to its 1441)
+							const double Far = std::clamp((Fine + 0.87 - 1.0) * 0.4, 0.0, 1.0), Cut = Leaf[3] / (2.0 * Clip);
+							if (Cut + (std::pow(Cut, 1.5) + 0.5 - (0.03 + 0.94 * (Lot - std::floor(Lot))) - Cut) * Far < 0.5) continue;
+							Need = 0.0;
 						}
 						if (Leaf[3] < Need) continue;
 						Seen = static_cast<uint8_t>(Side | (bTwig ? Target::Twig : Leaves::SnowyFir(CU, CV) ? Target::Snowy : 0));
@@ -1105,6 +1108,38 @@ namespace LandFieldPicture
 			return Lit / 12.0;
 		}
 
+		/** What a leaf's skin throws back as it is: a share of the sky (from Up, 1 straight above, 0 the ground) and one of
+		 * the sun. */
+		struct Sheen
+		{
+			double Sky = 0.0, Up = 0.0, Sun = 0.0;
+		};
+		/** The engine's own sheen (its GGX lobe, and its sky by EnvBRDFApprox) at the leaves' roughness of 0.75, for a
+		 * material's "Specular" of Gloss. */
+		Sheen SheenOf(const V3& N, const V3& Ray, const V3& Sun, double Gloss)
+		{
+			const double F0 = 0.08 * Gloss, Rough = 0.75, NV = std::min(1.0, std::fabs(Dot(N, Ray)) + 1e-5), NL = std::max(0.0, Dot(N, Sun));
+			Sheen Out;
+			const double RX = 1.0 - Rough, RY = 0.0425 - 0.0275 * Rough, RZ = 1.04 - 0.572 * Rough, RW = 0.022 * Rough - 0.04;
+			const double A004 = std::min(RX * RX, std::exp2(-9.28 * NV)) * RX + RY;
+			Out.Sky = F0 * (RZ - 1.04 * A004) + std::max(0.0, RW + 1.04 * A004) * std::min(1.0, 50.0 * F0);
+			Out.Up = std::clamp(0.55 + 0.45 * (Ray.Z - 2.0 * Dot(N, Ray) * N.Z), 0.0, 1.0);
+			if (NL > 0.0)
+			{
+				const V3 Half = Unit(Sun - Ray);
+				const double A = Rough * Rough, A2 = A * A, NH = std::clamp(Dot(N, Half), 0.0, 1.0), VH = std::clamp(-Dot(Ray, Half), 0.0, 1.0), Dn = NH * NH * (A2 - 1.0) + 1.0;
+				const double Vis = 0.5 / std::max(1e-4, NL * (NV * (1.0 - A) + A) + NV * (NL * (1.0 - A) + A)), Edge = std::pow(1.0 - VH, 5.0);
+				Out.Sun = A2 / (Dn * Dn) * Vis * NL * (F0 * (1.0 - Edge) + std::min(1.0, 50.0 * F0) * Edge);
+			}
+			return Out;
+		}
+		/** The "Specular" of the boughs' materials (0.3 until 24 December 2026). */
+		double LeafGloss()
+		{
+			static const double Of = std::getenv("LAND_FIELD_GLOSS") ? std::atof(std::getenv("LAND_FIELD_GLOSS")) : 0.08;
+			return Of;
+		}
+
 		/** Lights, hazes and tones the samples, then averages them down two to one into the picture's bytes. */
 		std::vector<uint8_t> Shade(const Target& T, const View& V, const Light& L, const std::vector<const Shadow*>& Shadows, bool bHaze, int Down,
 			const std::vector<float>* OverLight = nullptr, const std::vector<float>* OverCover = nullptr)
@@ -1194,6 +1229,9 @@ namespace LandFieldPicture
 							const double Toward = std::clamp(Dot(Ray, L.Sun), 0.0, 1.0), Narrow = (Toward * 0.1296 - Toward) * Toward + 1.0;
 							const double Behind = std::clamp((0.5 - NL) / 2.25, 0.0, 1.0) * 0.1296 / (Narrow * Narrow);
 							const double SkyFront = 0.55 + 0.45 * N.Z, SkyBack = 0.55 - 0.45 * N.Z;
+							// (and the engine's sheen on it, of the sky and of the sun: grey, however green the leaf, and most of what is
+							// seen of a leaf in the shade; without it here, the Mac's pale blue crowns of 24 December 2026 were not seen)
+							const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;
@@ -1202,7 +1240,8 @@ namespace LandFieldPicture
 									const double Shut = (T.Bough[K] & Target::Twig) != 0 ? 1.0 : (T.Bough[K] & Target::Snowy) != 0 ? 0.8 : 0.0;
 									const double Through = (1.0 - Shut) * 0.6 * (C == 0 ? 0.9 : C == 1 ? 1.0 : 0.45);
 									Out[C] = A * (L.SunCol[C] * Lit * (std::max(0.0, NL) + Through * Behind) + L.Sky[C] * (SkyFront + Through * SkyBack)
-										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)));
+										+ L.Bounce[C] * (1.0 - SkyFront + Through * (1.0 - SkyBack)))
+										+ Gloss.Sky * (L.Sky[C] * Gloss.Up + L.Bounce[C] * (1.0 - Gloss.Up)) + Gloss.Sun * L.SunCol[C] * Lit;
 								}
 								else Out[C] = A * (L.SunCol[C] * Diffuse * Lit + L.Sky[C] * SkyK + L.Bounce[C] * BounceK);
 							}

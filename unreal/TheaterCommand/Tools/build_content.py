@@ -2645,12 +2645,15 @@ def build_sea(name="M_Sea", breakers=None):
 LAND_TEXTURES = "/Game/Campaign/Textures/Land"
 
 
-def land_texture(name, cut_out=False, plain=False):
+def land_texture(name, cut_out=False, plain=False, whole=False):
     """One of the ground's own detail pictures, painted by Tools/land_look/make_ground_textures.py (or, the leaves,
     make_leaf_textures.py) and kept beside it: brought in under /Game/Campaign/Textures/Land as plain numbers (not
     colours), wrapping, kept as BC7. A cut-out picture (the leaves) keeps its leaves in its smaller pictures: each
     made so that as much of it is over the material's clip (a half) as in the full one, so a hedge does not thin to
-    twigs with distance. plain: kept unpacked, four times BC7's size, for a picture whose numbers must stay exact."""
+    twigs with distance. plain: kept unpacked, four times BC7's size, for a picture whose numbers must stay exact.
+    whole: all of it always there, for the trees' pictures: read in piece by piece, a battle's first second showed them
+    from their smallest copies (black torn paper at Orel, grey-blue lumps in Normandy, 24 December 2026), and the
+    engine cannot tell how large a mesh made in the game stands on the screen."""
     import os
     source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "land_look", name + ".png")
     if not os.path.isfile(source):
@@ -2675,6 +2678,8 @@ def land_texture(name, cut_out=False, plain=False):
             texture.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.5))
         except Exception as e:  # (an engine without these: the leaves thin a little with distance, nothing worse)
             unreal.log_warning(f"Theater Command: {name}'s smaller pictures not scaled for their cut-out: {e}")
+    if whole:
+        texture.set_editor_property("never_stream", True)
     eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
     unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
     return texture
@@ -3076,13 +3081,18 @@ def not_edge_on(m, cut, x, y):
 # the share of the pixel that its twigs cover: the pixel is drawn that share of the frames, by a pattern that moves from
 # frame to frame, and the frames laid over each other (the temporal anti-aliasing) show twigs with the sky and the snow
 # between them; a little less than the share, or a crown, three boughs deep, closes again. The pattern turns with the
-# distance, so that one bough behind another does not let the same pixels go.
+# distance, so that one bough behind another does not let the same pixels go. Close by a twig is as wide as a pixel and
+# is cut out as a leaf is: drawn by shares there, with the lens flying past, it came apart into a lattice of dots (Orel
+# again, noon). TwigFar: 0 where a pixel holds two of the picture's or fewer (some 6 m off), 1 where it holds eleven (35 m).
 TWIG_CUT_HLSL = """float TwigRow = floor(At.y * 8.0f);
 bool bTwig = TwigRow == 4.0f || (TwigRow == 7.0f && At.x < 0.75f);
 Shut = bTwig ? 1.0f : (TwigRow == 5.0f && At.x < 0.5f) ? 0.8f : 0.0f;
 float2 TwigAt = Parameters.SvPosition.xy + float(View.StateFrameIndex % 64u) * float2(32.665f, 11.815f);
 float TwigLot = frac(52.9829189f * frac(dot(TwigAt, float2(0.06711056f, 0.00583715f))) + Deep * 0.0061803f);
-return bTwig ? pow(saturate(Cut), 1.5f) + 0.5f - (0.03f + 0.94f * TwigLot) : Cut;"""
+float2 TwigX = ddx(At) * float2(2048.0f, 4096.0f);
+float2 TwigY = ddy(At) * float2(2048.0f, 4096.0f);
+float TwigFar = saturate((0.5f * log2(max(max(dot(TwigX, TwigX), dot(TwigY, TwigY)), 1e-6f)) - 1.0f) * 0.4f);
+return bTwig ? lerp(Cut, pow(saturate(Cut), 1.5f) + 0.5f - (0.03f + 0.94f * TwigLot), TwigFar) : Cut;"""
 
 
 def twigs_cut(m, cut, x, y):
@@ -3132,7 +3142,7 @@ return 1.0f + (0.36f * TtLight + float3(0.2f, 0.02f, -0.16f) * TtWarm) * Most;""
 
 def leaf_lean(m, x, y):
     """The world's normal of each leaf on a bough's card (LEAF_LEAN_HLSL)."""
-    lean = land_texture("T_LandBoughsLean")
+    lean = land_texture("T_LandBoughsLean", whole=True)
     read = node(m, unreal.MaterialExpressionTextureSample, x, y, texture=lean, sampler_type=sampler_for(lean))
     where = node(m, unreal.MaterialExpressionWorldPosition, x, y + 250)
     where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
@@ -3203,7 +3213,7 @@ def build_land_bark():
     m = new_material("M_LandBark")
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("tangent_space_normal", False)  # (the ridges' lean is worked out in the world)
-    barks = land_texture("T_LandBark")
+    barks = land_texture("T_LandBark", whole=True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -1500, 0)
     to_linear = node(m, unreal.MaterialExpressionPower, -1200, 0, const_exponent=2.2)
     connect(colour, "", to_linear, "Base")
@@ -3251,7 +3261,7 @@ def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False, 
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     m.set_editor_property("opacity_mask_clip_value", 0.5)
-    leaves_picture = land_texture(picture, cut_out=True)
+    leaves_picture = land_texture(picture, cut_out=True, whole=edges)
     colour = node(m, unreal.MaterialExpressionVertexColor, -900, 0)
     to_linear = node(m, unreal.MaterialExpressionPower, -700, 0, const_exponent=2.2)
     connect(colour, "", to_linear, "Base")
@@ -3275,7 +3285,9 @@ def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False, 
     to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     to_property(cut, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     to_property(scalar(m, "Roughness", 0.75, -200, 600), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    to_property(scalar(m, "Specular", 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
+    # (a bough hardly shines: a card of a crown mirrors the open sky as if no leaf stood before it, and at 0.3 that grey was
+    # more than its green in the shade: pale blue plates cut like maple leaves, Normandy on the MacBook Air, 24 December 2026)
+    to_property(scalar(m, "Specular", 0.08 if edges else 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
     # (the wind: the tree or the shrub bends as its wood does, M_LandBlades with the same numbers, and each card
     # flutters besides; nothing unless C++ says. Brian, 23 November: grass, trees and sky "more visually realistic")
     sway = windy(name, lambda: wind_sway(m, -1800, 1000, leaves=True))
