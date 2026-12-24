@@ -19,8 +19,8 @@ import { CIVIC, civicLevel, civicOffers } from './buildings';
 import { staffRuns } from './depth';
 import { majorsOf } from './diplomacy';
 import { orderDoor, townsDoor } from './doorwords';
-import { BUDGET, corpsCost, income, specOf, upkeepTotal } from './economy';
-import { allied, atWar, theName, theWords } from './game';
+import { BUDGET, corpsCost, income, scheduledDivisions, specOf, upkeepTotal } from './economy';
+import { EASTERN, allied, atWar, callUpHeld, theName, theWords } from './game';
 import { fieldDivisions, landOf } from './goals';
 import { directiveOdds, threatOdds } from './government';
 import { raisable } from './manpower';
@@ -188,10 +188,15 @@ function fromRow(g: Game, nat: string, row: AimRow, not: number): { at: number; 
       // A share of the army he has, and never more than his men and his money can raise inside the clock.
       const spec = specOf(g, 'inf'), cost = corpsCost(g, nat, 'inf');
       if (staffRuns(g, nat, 'build') || !spec) return null;
+      // (The review of the night it was built: France's dated mobilisation won this aim in two months with no order
+      // given.) An aim he wins by waiting is no aim. So the corps that history's mobilisation still brings inside the
+      // clock are counted as had, like those on order; and while a standing call-up raises a wave every month (a
+      // country with a plan for one, at war with a great power, the call-up not held), the aim is not offered at all.
+      if (EASTERN.mobilisation[nat] && !callUpHeld(g, nat) && me.atWar.some((e) => majorsOf(g).includes(e))) return null;
       const corps = Math.min(raisable(g, nat, spec.divs), cost > 0 ? Math.floor(purse(g, nat, months) / cost) : Infinity);
       const room = Math.floor(Math.min(1000, corps) * spec.divs + 1e-9);
       if (room < 1) return null;
-      const have = Math.floor(fieldDivisions(g, nat) + onOrder(g, nat, 'corps', g.turn + months - 1) + 1e-9);
+      const have = Math.floor(fieldDivisions(g, nat) + onOrder(g, nat, 'corps', g.turn + months - 1) + scheduledDivisions(g, nat, g.turn + months - 1) + 1e-9);
       return { at: -1, need: have + Math.min(room, AIMS.army.most, Math.max(1, Math.round(have * AIMS.army.share))) };
     }
     case 'trade': return !staffRuns(g, nat, 'towns') && partnerToday(g, nat) ? { at: -1, need: dealsOf(g, nat).length + 1 } : null;
@@ -367,7 +372,13 @@ export function aimView(g: Game, nat: string): AimView {
   } else if (id === 'army') {
     label = `${a.need} divisions under arms`;
     const cost = open && !done ? corpsCost(g, nat, 'inf') : 0;
-    line = done ? `${n(have)} today, forts not counted.` : `${n(have)} today, forts not counted: ${n(more)} more to raise.${cost > 0 ? ` An infantry corps costs ${price(cost)}, and your treasury holds ${inHand(g.nations[nat].pp)}:` : ''} ${cost > 0 ? 'open' : 'Open'} ${orderDoor()}.`;
+    // (What is on its way already, by his own order or by history's mobilisation, is said apart: what is left is his to raise.)
+    const coming = open && !done ? Math.min(more, Math.floor(onOrder(g, nat, 'corps', a.by) + scheduledDivisions(g, nat, a.by) + 1e-9)) : 0;
+    const arsenal = `${cost > 0 ? ` An infantry corps costs ${price(cost)}, and your treasury holds ${inHand(g.nations[nat].pp)}:` : ''} ${cost > 0 ? 'open' : 'Open'} ${orderDoor()}.`;
+    line = done ? `${n(have)} today, forts not counted.`
+      : coming <= 0 ? `${n(have)} today, forts not counted: ${n(more)} more to raise.${arsenal}`
+      : coming >= more ? `${n(have)} today, forts not counted: ${n(more)} more to come, all on ${more === 1 ? 'its' : 'their'} way already.`
+      : `${n(have)} today, forts not counted: ${n(more)} more to come, ${n(coming)} of them on ${coming === 1 ? 'its' : 'their'} way already and ${n(more - coming)} still to raise.${arsenal}`;
   } else if (id === 'trade') {
     const partner = open && !done ? partnerToday(g, nat) : undefined;
     label = `${a.need} trade agreement${a.need === 1 ? '' : 's'} signed`;

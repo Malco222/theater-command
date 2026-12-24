@@ -6662,11 +6662,16 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
 
 /** The chief's list with its chores folded, before the warnings that find no row on the screen are gathered (shareLastRow). */
 function todoFolded(s: Game): { k: string; t: string; tip: string; tone?: number }[] {
+  // (Release 2, aims.ts: his next aim's row is on the list only while the screen has room for it, todoRoom.)
+  return todoRoom(todoRows(s), (rows) => todoFold(s, rows));
+}
+
+/** These rows of the chief's list in the order and the folds the screen shows them in (todoFolded). */
+function todoFold(s: Game, listed: TodoRow[]): { k: string; t: string; tip: string; tone?: number }[] {
   // (The campaign playtest of 24 December 2026, find 5: "3 CORPS HAVE NO SUPPLIES" stood third in November 1940, under
   // an objective and idle generals, and the 3D game draws five rows, so a sixth was never seen, even a red one.) What he
   // loses this month comes first, then what falls due next month, then the rest; inside one tone the order is todoRows'.
-  // (Release 2, aims.ts: his next aim's row is on the list only while the screen has room for it, todoRoom.)
-  const all = todoRoom(todoRows(s)).map((r) => ({ r, tone: todoTone(s, r) }));
+  const all = listed.map((r) => ({ r, tone: todoTone(s, r) }));
   const rows = [2, 1, 0].flatMap((tone) => all.filter((x) => x.tone === tone).map((x) => x.r));
   const plain = ({ k, t, tip, tone }: TodoRow): { k: string; t: string; tip: string; tone?: number } => (tone === undefined ? { k, t, tip } : { k, t, tip, tone });
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
@@ -6894,7 +6899,11 @@ function todoRows(s: Game): TodoRow[] {
   // (Release 2) The next step toward his nearest open goal, where the map does not already say it: first in the list.
   // (The campaign playtest of 24 December 2026, find 8: "That war is yours to start" stood first on Germany's list for
   // years.) Where the goal row has no step to name, or only a war he has not chosen, his next aim stands in its place.
-  try { const row = aimRow(s, me, goalRow(s, me)); if (row) out.push(row); } catch { /* a campaign without goals */ }
+  // (The review of the same night: a country at peace whose goal row does name a step, "5 DIVISIONS SHORT OF YOUR GOAL"
+  // for years, never saw its aim on the list, and those are the countries the aim was made for. Beside such a row the
+  // aim stands at the list's foot, see below.)
+  let aimSaid = false;
+  try { const goal = goalRow(s, me), row = aimRow(s, me, goal); if (row) out.push(row); aimSaid = !!row && row !== goal; } catch { /* a campaign without goals */ }
   // (Release 2, parley.ts) An enemy's offer of peace that stands: it is withdrawn the month it no longer holds.
   if (parleyHas(s)) {
     const offers = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
@@ -7100,6 +7109,9 @@ function todoRows(s: Game): TodoRow[] {
       });
     }
   }
+  // (Release 2, aims.ts) His next aim beside a goal row that names a step of its own: last on the list, and like every
+  // row of the aim only while the screen has room for it (todoRoom).
+  if (!aimSaid) { try { const row = aimRow(s, me, null); if (row) out.push(row); } catch { /* rules without the aims */ } }
   // (Version 66) What belongs to a desk the staff runs is the staff's to deal with: it does not ask for the player's attention.
   // (Release 2, the desk split: trade, repairs and the towns' building are towns and trade's.)
   const theirs: Record<string, DeskId> = { research: 'research', arsenal: 'build', 'page:trade': 'towns', 'page:spies': 'spies', 'page:repairs': 'towns', 'page:home': 'towns' };
@@ -8331,7 +8343,8 @@ const aimWhen = (a: { by: number; left: number }): string => `to the end of ${tu
  * buyer, a side to join, divisions to raise, an army to put ashore), else his next aim. The aim takes the row's place
  * only where goalRow has nothing, or only "that war is yours to start": an aim never asks a country at peace for a
  * war. An offer, so it stands only while the list has room for it (todoRoom takes it out of a list longer than the
- * screen draws).
+ * screen draws). Asked with no goal row, it gives the aim's own row, which todoRows lays at the list's foot beside a
+ * goal row that stays.
  */
 function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   if (row && !/That war is yours to start/.test(row.tip)) return row;
@@ -8344,8 +8357,19 @@ function aimRow(s: Game, me: Nation, row: TodoRow | null): TodoRow | null {
   };
 }
 
-/** The list with his aim's row only while the screen has room for it: an offer never sends a job of his into a shared row. The objectives page shows the aim always. */
-function todoRoom(rows: TodoRow[]): TodoRow[] { return rows.length > TODO_SHOWN ? rows.filter((r) => !r.spare) : rows; }
+/**
+ * The list with his aim's row only while the screen has room for it: an offer never sends a job of his into a shared
+ * row, and never takes a row from one. So the list is folded without the aim first, and the aim joins only where the
+ * list with it is that same list and one row more, and still fits the screen. (Room is judged on what the screen shows:
+ * standing jobs that share a row leave room that a count of the unfolded rows did not see.) The objectives page shows
+ * the aim always.
+ */
+function todoRoom<T>(rows: TodoRow[], fold: (rows: TodoRow[]) => T[]): T[] {
+  const bare = fold(rows.filter((r) => !r.spare));
+  if (bare.length >= TODO_SHOWN || !rows.some((r) => r.spare)) return bare;
+  const more = fold(rows);
+  return more.length === bare.length + 1 ? more : bare;
+}
 
 /** The fourth entry of the objectives page: NEXT AIM, its sentence, how it stands in figures and the months left. Null where the aims are off or none has been laid. */
 function aimSection(s: Game, me: string): Page['sections'][number] | null {

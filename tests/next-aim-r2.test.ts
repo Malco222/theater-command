@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AIMS, AIM_NEWS, aimSpot, aimView, judgeAims, layAim, nextAimOn } from '../src/campaign/aims';
+import { scheduledDivisions } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, goalState } from '../src/campaign/goals';
 import { quietRowClass } from '../src/campaign/quiet';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -132,9 +133,12 @@ describe('the next aim of a small country at peace, from its first day', () => {
     const stop = cards.find((c) => c.title.startsWith('NEXT AIM'))!;
     expect(stop.title).toBe('NEXT AIM  \u00B7  NEW RESEARCH');
     expect(stop.text).toMatch(/^Your research teams finish one more project by the end of August 1940: 2 in all\. .* It runs to the end of August 1940 \(12 months left\)\. An offer, never a duty: when it is won or its time is up, another follows\.$/);
-    // (his goal row has a step he can take, a league to found: it keeps its place, and the aim is not on the list)
-    expect(view().todo.map((t) => t.t)).toContain('YOUR GOAL NEEDS A LEAGUE');
-    expect(view().todo.some((t) => /NEXT AIM/.test(t.t))).toBe(false);
+    // (his goal row has a step he can take, a league to found: it keeps its place at the head, and the aim stands at
+    // the foot of a list that has room for it)
+    const list = view().todo.map((t) => t.t);
+    expect(list[0]).toBe('YOUR GOAL NEEDS A LEAGUE');
+    expect(list[list.length - 1]).toBe('NEXT AIM: NEW RESEARCH');
+    expect(list.filter((t) => /NEXT AIM/.test(t))).toHaveLength(1);
   }, 60000);
 
   it('not taken up, it ends in one quiet line and no card, a different aim follows the same month, and the run stops for it', () => {
@@ -256,7 +260,7 @@ describe('the next aim beside the campaigns', () => {
     for (let i = 1; i < laid.length; i++) expect(laid[i]).not.toBe(laid[i - 1]);
   }, 240000);
 
-  it('never names a country he is at peace with, and stands on the list only where the goal row has no step for him', () => {
+  it('never names a country he is at peace with; on the list it takes the place of a goal row with no step for him, and stands at the foot beside one that has', () => {
     // Italy at peace in September 1939: its goals give the list no row, and the aim stands in that place.
     start('ITA', WITHOUT);
     expect(view().todo.filter((t) => t.k === 'page:goals')).toEqual([]);
@@ -273,9 +277,11 @@ describe('the next aim beside the campaigns', () => {
     // (a standing row of the list: the run never stops for the row itself)
     expect(quietRowClass(rows[0]).id).toBe('aim');
     expect(quietRowClass(rows[0]).key).toBeNull();
-    // Turkey's goal row names a step he can take, divisions to raise: it keeps its place, and the aim is on the page alone.
+    // Turkey's goal row names a step he can take, divisions to raise: it keeps its place, and the aim stands after it,
+    // last on the list, as well as on the page.
     start('TUR');
-    expect(view().todo.filter((t) => t.k === 'page:goals').map((t) => t.t)).toEqual(['3 DIVISIONS SHORT OF YOUR GOAL']);
+    expect(view().todo.filter((t) => t.k === 'page:goals').map((t) => t.t)).toEqual(['3 DIVISIONS SHORT OF YOUR GOAL', 'NEXT AIM: NEW RESEARCH']);
+    expect(view().todo[view().todo.length - 1].t).toBe('NEXT AIM: NEW RESEARCH');
     expect(entry()!.heading).toMatch(/^NEXT AIM/);
   }, 60000);
 
@@ -340,5 +346,63 @@ describe('the next aim beside the campaigns', () => {
     expect(a.text).toBe('Mlawa is under your flag again by the end of August 1940.');
     expect(a.line).toBe('In the hands of Germany: it must be under your own flag.');
     expect(g.nations.POL.atWar).toContain(g.regions[a.place].ctrl);
+  }, 60000);
+});
+
+describe('"A bigger army" is not won by waiting', () => {
+  // (The review of the night it was built: France's dated mobilisation won this aim in two months with no order given.)
+  /** The war as the rules hold it, with the ladder turned so that the army's row is the next one tried. */
+  const turned = (who: string): Game => {
+    start(who);
+    const g = game();
+    for (const k of ['aim:open', 'aim:at', 'aim:need']) delete g.flags[k];
+    g.flags['aim:row'] = AIMS.ladder.find((r) => r.id === 'build')!.n;
+    g.flags['aim:end'] = 2;
+    return g;
+  };
+
+  it("counts the divisions history's mobilisation still brings inside the clock as had, and says so", () => {
+    const g = turned('FRA');
+    const have = fieldDivisions(g, 'FRA'), due = scheduledDivisions(g, 'FRA', g.turn + AIMS.months - 1);
+    expect([have, due]).toEqual([60, 17]);
+    expect(layAim(g, 'FRA')).toBe('A bigger army');
+    // (a tenth of the army he has, six at most, on top of all that comes by itself)
+    expect(g.flags['aim:need']).toBe(60 + 17 + 6);
+    expect(aimView(g, 'FRA').line).toMatch(/^60 today, forts not counted: 23 more to come, 17 of them on their way already and 6 still to raise\. An infantry corps costs [\d,]+, and your treasury holds [\d,]+: open /);
+    // A country with no dated arrivals is asked as before.
+    const i = turned('ITA');
+    expect(scheduledDivisions(i, 'ITA', i.turn + AIMS.months - 1)).toBe(0);
+    expect(layAim(i, 'ITA')).toBe('A bigger army');
+    expect(i.flags['aim:need']).toBe(43 + 3);
+    expect(aimView(i, 'ITA').line).toMatch(/^43 today, forts not counted: 3 more to raise\. /);
+  }, 60000);
+
+  it('so the months that bring those divisions leave it open', () => {
+    start('FRA');
+    const g = game();
+    for (const k of ['aim:open', 'aim:at', 'aim:need']) delete g.flags[k];
+    g.flags['aim:row'] = AIMS.ladder.find((r) => r.id === 'build')!.n;
+    g.flags['aim:end'] = 2;
+    TC().load(saveGame(g));
+    TC().r2Ship(SHIP);
+    expect(aimView(game(), 'FRA').title).toBe('A bigger army');
+    for (let m = 0; m < 4; m++) endMonth();
+    const later = game();
+    // (the mobilisation has come in, and the aim still asks for more than it brought)
+    expect(fieldDivisions(later, 'FRA')).toBeGreaterThan(60);
+    const a = aimView(later, 'FRA');
+    if (later.nations.FRA.alive && a.title === 'A bigger army') expect(a.state).toBe('open');
+    expect(later.flags['aim:won'] ?? 0).toBe(0);
+  }, 120000);
+
+  it('is not offered while a standing call-up raises a wave every month', () => {
+    // The Soviet Union at peace has no call-up running: the aim can be laid. At war with a great power it raises corps
+    // each month with no order, and the row is passed over.
+    const peace = turned('SOV');
+    expect(layAim(peace, 'SOV')).toBe('A bigger army');
+    const war = turned('SOV');
+    war.nations.SOV.atWar.push('GER');
+    war.nations.GER.atWar.push('SOV');
+    expect(layAim(war, 'SOV')).not.toBe('A bigger army');
   }, 60000);
 });

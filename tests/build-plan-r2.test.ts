@@ -1,6 +1,7 @@
 // THE STAFF'S BUILDING PLAN (release 2; the campaign playtest of 24 December 2026, find 9: "27,548 in hand in May 1941;
 // 71 to 87 towns 'can build', one press each"). One press spends a quarter, a half or all he can spare on his home towns
 // by the chooser every computer country builds by. It gives no order he could not give by hand, at the same price and time.
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { civicAI, civicPlan } from '../src/campaign/buildings';
