@@ -80,10 +80,14 @@ describe('an order with no room at home', () => {
     load(g);
     const before = corps(g).length, u = unit('inf');
     expect([u.key, u.state, u.most]).toEqual(['corps:inf@1', 'ready', 1]);
-    expect(u.note).toContain('Every province is full: the division joins a corps that stands at home.');
+    const joins = `Every province is full: the division joins ${host.name} at ${g.regions[host.reg].name}.`;
+    expect(u.note).toContain(joins);
     const done = act(`raise:order:1:-1:${u.key}`);
     expect(done.ok).toBe(true);
-    expect(done.note).toContain('Every province is full: the division joins a corps that stands at home.');
+    // (The fourth look: "XVIII Corps ordered", and nobody heard of XVIII Corps again.)
+    expect(done.note).toContain(joins);
+    expect(done.note).toMatch(/^Infantry division ordered in Budapest\./);
+    expect(game().nations.HUN.queue.find((b) => b.what === 'corps')).toMatchObject({ name: `Infantry division for ${host.name}`, joins: host.id });
     expect(act(`raise:order:1:-1:${u.key}`).ok).toBe(false);
     for (let k = 0; k < 4 && game().nations.HUN.queue.some((b) => b.what === 'corps'); k++) TC().endMonth();
     g = game();
@@ -92,6 +96,35 @@ describe('an order with no room at home', () => {
     expect(now.xp).toBeLessThan(0.5);
     expect(corps(g).length).toBeLessThanOrEqual(before);
     expect(told(g, /has joined .* at .*, now four divisions strong: no province at home has room/)).toHaveLength(1);
+  }, 120_000);
+});
+
+describe('a full country that cannot raise a division all the same', () => {
+  type Row = { key: string; label: string; ok: boolean; why: string };
+  const infantry = (): Row => (TC().homeFront() as { raise: Row[] }).raise.find((r) => r.key === 'corps:inf')!;
+  it('hears that the men are gone, and not that there is no room', () => {
+    // (The fourth look, find 1: Slovakia's card for one division was locked with "No room for it ... One division would still find a place".)
+    const g = filled(start(), 0, 4);
+    for (const c of corps(g)) c.divs = 3;
+    g.flags['mp:HUN'] = 0.5; g.nations.HUN.pp = 120;
+    load(g);
+    const u = unit('inf');
+    expect(u.why).toMatch(/^The reserve (of men cannot fill one division|has not the men)/);
+    expect(infantry()).toMatchObject({ ok: false });
+    expect(infantry().why).toMatch(/^The reserve of men cannot fill 1 division\./);
+    expect(act('home:raise:inf:1').note).toBe('The reserve of men cannot fill 1 division.');
+    const rows = (TC().view() as { todo: { t: string }[] }).todo.map((t) => t.t);
+    expect(rows).toContain('NO MEN LEFT FOR A NEW CORPS');
+  }, 120_000);
+  it('hears that there is no room where not one more division has any, whatever the treasury holds', () => {
+    // (Slovakia with 3,224 in hand and a price of 1,600 read "1 short: the treasury holds 3,224".)
+    const g = filled(start(), 0, 5);
+    for (const c of corps(g)) c.divs = 5;
+    g.flags['mp:HUN'] = 2; g.nations.HUN.pp = 32;
+    load(g);
+    expect(infantry().ok).toBe(false);
+    expect(infantry().why).toMatch(/^No room for it: every province of Hungary holds five corps/);
+    expect(infantry().why).not.toContain('One division would still');
   }, 120_000);
 });
 
@@ -113,6 +146,10 @@ describe('a corps that is ready and finds no room', () => {
     let g = late();
     const b = g.nations.HUN.queue.find((x) => x.what === 'corps')!;
     expect(b.waits).toBeDefined();
+    // (Said wherever the order is listed: the month card had it "next month" every month.)
+    const listed = (TC().homeFront() as { orders: { name: string; due: string; months: number }[] }).orders.find((o) => o.name.includes('waits'))!;
+    expect(listed).toMatchObject({ due: 'when there is room at home', months: 0 });
+    expect(listed.name).toMatch(/ waits for room$|, waits for room$/);
     if (b.line !== undefined) expect(busyLines(g, 'HUN').get(b.line)?.foot ?? 0).toBe(0);
     TC().endMonth(); g = game();
     expect(g.nations.HUN.queue.some((x) => x.id === b.id)).toBe(true);
@@ -156,7 +193,7 @@ describe('his staff in a small country', () => {
     for (let k = 0; k < 14; k++) {
       TC().endMonth();
       const h = game();
-      for (const b of h.nations.HUN.queue) if (b.what === 'corps' && !seen.has(b.id)) { seen.add(b.id); paid += b.divs!; if (b.joins) joined++; }
+      for (const b of h.nations.HUN.queue) if (b.what === 'corps' && !seen.has(b.id)) { seen.add(b.id); paid += b.divs!; if (b.joins !== undefined) joined++; }
     }
     const h = game(), waiting = h.nations.HUN.queue.filter((b) => b.what === 'corps').reduce((n, b) => n + b.divs!, 0);
     expect(joined).toBeGreaterThan(0);
