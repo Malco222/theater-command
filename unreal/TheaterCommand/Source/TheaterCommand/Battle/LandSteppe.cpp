@@ -447,6 +447,109 @@ namespace LandSteppe
 		return true;
 	}
 
+	void Wattle(LandField::BaseMesh& Out)
+	{
+		using namespace LandField;
+		constexpr int Stakes = 8, Rods = 21;
+		constexpr double Long = 4.11, Bay = Long / Stakes, Low = -0.16, Rise = 0.071;
+		const Tone Hazel = Rgb(124, 112, 92), Bark = Rgb(104, 82, 62), Split = Rgb(152, 138, 110), Post = Rgb(98, 84, 66);
+		// Each rod's own: how high it lies, how thick it is, its paint. The lowest have the damp and the earth on them.
+		struct Rod
+		{
+			double Z, R;
+			Tone Is;
+		};
+		std::vector<Rod> All;
+		for (int K = 0; K < Rods; ++K)
+		{
+			const uint64_t S = 0x3A77ull + 977ull * static_cast<uint64_t>(K);
+			const double Z = Low + Rise * (K + 0.5), Pick = Unit(S + 1);
+			const Tone Is = Pick < 0.2 ? Bark : Pick > 0.86 ? Split : Hazel;
+			All.push_back({ Z, 0.027 + 0.011 * Unit(S + 2), Vary(Is, (0.82 + 0.36 * Unit(S + 3)) * (0.62 + 0.38 * Smooth(0.0, 0.45, Z))) });
+		}
+		const auto StakeX = [](int K) { return -0.5 * Long + Bay * (K + 0.5); };
+		const auto StakeTop = [](int K) { return 1.36 + 0.2 * Unit(0x51AB + 31ull * static_cast<uint64_t>(K)); };
+		const auto Mark = [](LandField::Mesh& M, Stuff What) { M.Marks.resize(M.Points(), What); };
+
+		LandField::Mesh Near, Far;
+		{
+			Writer W(Near);
+			// The rods: four-sided, round to the light, in front of one stake and behind the next, each row the other way.
+			for (int K = 0; K < Rods; ++K)
+			{
+				const Rod& Of = All[static_cast<size_t>(K)];
+				const uint32_t First = static_cast<uint32_t>(Near.Points());
+				for (int J = 0; J <= Stakes + 1; ++J)
+				{
+					const bool bEnd = J == 0 || J == Stakes + 1;
+					const uint64_t S = 0x77C1ull + 131ull * static_cast<uint64_t>(K) + 7ull * static_cast<uint64_t>(J);
+					const double X = J == 0 ? -0.5 * Long - 0.02 : bEnd ? 0.5 * Long + 0.02 : StakeX(J - 1);
+					const double Y = bEnd ? 0.0 : ((J + K) % 2 == 0 ? 0.045 : -0.045), Z = Of.Z + (Unit(S) - 0.5) * 0.022, R = Of.R * (0.9 + 0.2 * Unit(S + 3));
+					const Tone Here = Vary(Of.Is, 0.93 + 0.14 * Unit(S + 5));
+					// (its facings lean out to the sides, so that its grain runs along it, not across the way a flat top's would)
+					const double Q = 0.74 * R;
+					W.Vert(X, Y + Q, Z + Q, 0, 0.77, 0.64, Here);
+					W.Vert(X, Y + Q, Z - Q, 0, 0.77, -0.64, Vary(Here, 0.6));
+					W.Vert(X, Y - Q, Z - Q, 0, -0.77, -0.64, Vary(Here, 0.6));
+					W.Vert(X, Y - Q, Z + Q, 0, -0.77, 0.64, Here);
+				}
+				for (uint32_t J = 0; J <= static_cast<uint32_t>(Stakes); ++J)
+				{
+					for (uint32_t E = 0; E < 4; ++E)
+					{
+						const uint32_t A = First + 4 * J + E, B = First + 4 * J + (E + 1) % 4;
+						Near.Triangles.insert(Near.Triangles.end(), { A, B + 4, B, A, A + 4, B + 4 });
+					}
+				}
+			}
+			Mark(Near, OfBeam);
+			for (int K = 0; K < Stakes; ++K)
+			{
+				const uint64_t S = 0x51ABull + 31ull * static_cast<uint64_t>(K);
+				const double Top = StakeTop(K), Half = 0.5 * (Top + 0.45), Tilt = 0.05 * (Unit(S + 7) - 0.5), Wide = 0.021 + 0.007 * Unit(S + 8);
+				const double O[3] = { StakeX(K) + Tilt * Half, 0.0, Top - Half }, AX[3] = { Wide, 0.4 * Wide, 0 }, AY[3] = { -0.4 * Wide, Wide, 0 }, AZ[3] = { Tilt * Half, 0, Half };
+				const Tone Is = Vary(Post, 0.85 + 0.3 * Unit(S + 9)), Cut = Vary(Split, 0.95);
+				W.Box(O, AX, AY, AZ, Is, &Cut);
+			}
+			Mark(Near, OfWood);
+		}
+		{
+			Writer W(Far);
+			// The wall of it: each bay its own height, front and back, its top's edge; and the stakes' ends over it.
+			const double Thick = 0.05;
+			const Tone Body = Rgb(116, 103, 82), Foot = Vary(Body, 0.66), Top = Vary(Body, 1.05);
+			for (int K = 0; K < Stakes; ++K)
+			{
+				const uint64_t S = 0x9D1ull + 53ull * static_cast<uint64_t>(K);
+				const double X0 = -0.5 * Long + Bay * K, X1 = X0 + Bay, High = Low + Rise * Rods - 0.1 * Unit(S), Mid = 0.42;
+				for (const double Side : { 1.0, -1.0 })
+				{
+					const double A[3] = { X0, Side * Thick, Low - 0.1 }, B[3] = { X1, Side * Thick, Low - 0.1 }, C[3] = { X1, Side * Thick, Mid }, D[3] = { X0, Side * Thick, Mid };
+					const double E[3] = { X1, Side * 0.6 * Thick, High }, G[3] = { X0, Side * 0.6 * Thick, High + 0.03 * (Unit(S + 3) - 0.5) };
+					W.Quad4(A, B, C, D, Foot, Foot, Body, Body, 0, Side, 0);
+					W.Quad4(D, C, E, G, Body, Body, Top, Top, 0, Side, 0);
+				}
+				const double E0[3] = { X0, 0.6 * Thick, High }, E1[3] = { X1, 0.6 * Thick, High }, E2[3] = { X1, -0.6 * Thick, High }, E3[3] = { X0, -0.6 * Thick, High };
+				W.Quad(E0, E1, E2, E3, Top, 0, 0, 1);
+			}
+			Mark(Far, OfWattle);
+			for (int K = 0; K < Stakes; ++K)
+			{
+				const double X = StakeX(K), Up = StakeTop(K);
+				for (const double Side : { 1.0, -1.0 })
+				{
+					const double A[3] = { X - 0.03, 0.01 * Side, 1.1 }, B[3] = { X + 0.03, 0.01 * Side, 1.1 }, C[3] = { X + 0.022, 0.01 * Side, Up }, D[3] = { X - 0.022, 0.01 * Side, Up };
+					W.Quad(A, B, C, D, Post, 0, Side, 0);
+				}
+			}
+			Mark(Far, OfWood);
+		}
+		Out.Near = std::move(Near);
+		Out.Mid = LandField::Mesh();
+		Out.Far = std::move(Far);
+		Out.FarFrom = 45.0f;
+	}
+
 	void LiftAsh(LandField::Mesh& M)
 	{
 		// (the kit's melt 34312D, the oval, and its ash 5D5853, the floor: both lie flat within a hand's breadth of the ground)

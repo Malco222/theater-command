@@ -11287,6 +11287,7 @@ namespace LandField
 				LandSteppe::PlainKit(B, M);
 			}
 		}
+		if (bWallWork) LandSteppe::Wattle(At(Base::Wattle));
 		if (bRuinAsh)
 		{
 			// (the burnt ground under a ruin is laid on the field for each: LayAshes)

@@ -279,6 +279,7 @@ namespace LandField
 		OfRender = 124, // lime render over masonry, or plaster inside
 		OfBeam = 132, // wood that lies level along its wall: a joist, a log, a fascia
 		OfLoose = 140, // ash, dust, dug earth: a few stones in it
+		OfWattle = 148, // rods woven in and out of stakes, seen from afar
 		OfNone = 255
 	};
 

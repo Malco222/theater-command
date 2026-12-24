@@ -560,6 +560,11 @@ every face one smooth paint. With the word:
   loose stones, slates, plates of render and the roof's timbers on it. Its surface is not a picture but reckoned in the .inl
   (`Stone1`: broken stones of three sizes, straight-edged, each tipped its own way, dust between), only where the code says broken
   stuff: any picture of masonry turned askew read as paving. Code 17 is the same with few stones: ash, dug earth, dust.
+- The east's garden fence is woven (`LandSteppe::Wattle`, code 18): 21 rods in and out of eight stakes, each a bar turned on its edge
+  so that its grain runs along it. The kit's fence was a plain box from 60 m on and read as a brown board. Past 45 m it is a thin
+  wall with a ragged top and its stakes' ends, and the .inl draws the rods on it: 1,600 triangles near, 110 far.
+- A thatched roof's courses wander and jag bundle by bundle, and their butts stand proud in one stretch and lie flat in the next
+  (`Proud`): as straight steps all the way round they read as rows ruled with a pencil.
 - With the word a cottage's porch, bench, barrel and wood pile go down to the ground where it falls away from the house.
 - A wall's direction is snapped to eight, so that a face that turns a little from point to point counts its stones on from one place.
 - A shelled house's walls end in long falls and broken edges, higher at the corners; a roof's hole shows board ends; rubble lies in
