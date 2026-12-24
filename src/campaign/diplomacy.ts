@@ -32,6 +32,7 @@ import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 import { takenMonth } from './takenheld';
+import { annexGains, annexGone, annexHeld, annexLapsed, annexNews, annexRefused, whyNotAnnex } from './annexasks';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -721,6 +722,10 @@ export function transfer(g: Game, r: Region, to: string): void {
 }
 
 function fire(g: Game, e0: DiploEvent): boolean {
+  // (The campaign playtest of 24 December 2026, second look, find 6: Estonia, Latvia, Lithuania, Bessarabia and Bukovina
+  // became a Soviet player's by date, unasked.) Land for the player is his cabinet's question now, never an event's gift
+  // (annexasks.ts): it fires only once he has said yes. Nothing with its switch off, nor for a computer country.
+  if (annexHeld(g, e0)) return false;
   // (The words that fit the day, where the event has more than one telling.)
   // (And where America's patience brought the entry, the words say so: no Pearl Harbor that was never struck.)
   const entry = e0.roused !== undefined && (!!e0.enter?.nations.includes(e0.roused) || !!e0.wake?.nations.includes(e0.roused));
@@ -981,6 +986,28 @@ const early = (g: Game, e: DiploEvent): boolean => { const due = rousedDue(g, e.
 /** Carries out one of history's events now, whatever the calendar says: for the tests of what an event does. */
 export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY.events.find((x) => x.id === id); return !!e && fire(g, e); };
 
+/**
+ * The player answers his cabinet's question about land a dated event would give him (annexasks.ts). Yes: the event
+ * happens now, exactly as the data has it, and only its news is his own. No: it never happens in this war. Returns the
+ * line of news, or null where the question is closed.
+ */
+export function answerAnnex(g: Game, id: string, yes: boolean, up: boolean): string | null {
+  const e = DIPLOMACY.events.find((x) => x.id === id);
+  if (!e || whyNotAnnex(g, id, up) !== null) return null;
+  const from = annexGains(g, e);
+  if (!yes) {
+    g.flags[`annexask:no:${id}`] = g.turn;
+    headline(g, 'event', annexRefused(from), g.human ?? undefined);
+    return annexRefused(from);
+  }
+  const text = annexNews(from);
+  g.flags[`annexask:yes:${id}`] = g.turn;
+  if (!fire(g, { ...e, text, says: undefined, band: undefined, past: undefined })) { delete g.flags[`annexask:yes:${id}`]; return null; }
+  g.flags[`event:${id}`] = g.turn;
+  if (e.then) thenRead(g, e, g.flags.open === 1);
+  return text;
+}
+
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
   if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
@@ -1016,6 +1043,8 @@ export function monthlyDiplomacy(g: Game): void {
   // In free play history's calendar only says when an event may first happen: if its conditions come true later
   // than they did, it happens later.
   const open = g.flags.open === 1;
+  // (Release 2, annexasks.ts) A question of his cabinet's that he left open until it could no longer be done is a no.
+  for (const e of annexLapsed(g)) { g.flags[`annexask:no:${e.id}`] = g.turn; headline(g, 'event', annexGone(e, g), g.human ?? undefined); }
   for (const e of DIPLOMACY.events) {
     if (e.when === 'close') continue;
     if (e.mode && (e.mode === 'open') !== open) continue;
