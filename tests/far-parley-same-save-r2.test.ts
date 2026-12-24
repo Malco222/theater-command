@@ -15,6 +15,29 @@
 // The reference was retaken on 654b5391 (22 December 2026). The rule for the depots of a cut-off army (cutoff.ts,
 // 88a6e39f and 4eb88cf8) has no switch and changes every whole-world war, so the old one no longer held; on 3ed28dcc,
 // the last head before that rule, this test passed whole against it. The label in the fixture keeps the first head's name.
+// Retaken on 4403d99f9 (24 December 2026, the mends after the campaign feel playtest). Two of them have no switch and
+// change words a save keeps, and nothing else in it: the war diary's quiet months (diary.ts: fifteen sentences, and the
+// month's news from abroad) and the grammar of the patience lines (bargains.ts: "its Swiss goods go to its enemies",
+// not "whose Swiss goods goes"). Both wars were played on 1f1a453a8 (the joined tree d90eda932, on which this test
+// passed whole) and on that head, and every month's save laid beside its fellow, field by field: seated Japan's
+// differ in ten entries of stories.diary and the ten headlines that carry them, and in nothing else; the war nobody
+// plays is the same to the byte through its twelve months, so its fingerprints stand as they were.
+// Retaken on the third round of those mends (24 December 2026, the playtest's second look). One of them has no switch
+// and changes words a save keeps, and nothing else in it: the war diary no longer says "Quiet on every front" of a
+// month in which a land, sea, air or shore report of the player's own stands (diary.ts quietWords), so a Japan at war
+// in China gets another quiet sentence, and the sentences after it move on with it. Both wars were played on 46dc6506b
+// (on which this test passed whole) and on that round's joined tree, every month's save laid beside its fellow, field
+// by field: the war nobody plays is the same to the byte in all its saves (thirty-five, to month thirty-four);
+// seated Japan's are the same to the byte through month four, and from month five differ in three entries of
+// stories.diary (January, February and April 1940) and the three headlines that carry them, and in nothing else. So
+// only seated Japan's fingerprints five to twelve were taken again.
+// Retaken on the fourth round (24 December 2026, the Pacific playtest). Two of its mends have no switch: the war cabinet
+// picks a town or a head it can hope to get (government.ts, find J23: a town no corps of his has come near is passed
+// over), and the chief's list remembers how many months a row of the empty ministries has stood. Both wars were played
+// on e245a99cf (on which this test passed whole) and on that round's joined tree, every month's save laid beside its
+// fellow, field by field: seated Japan's differ in flags.todoStood, and from month three in the town of one directive
+// (Linchwan, not Ningpo: gov.dir, gov.asked, gov.log, the two headlines and the month card's line that name it), and
+// in nothing else; the war nobody plays is the same to the byte. So only seated Japan's fingerprints were taken again.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only

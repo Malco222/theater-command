@@ -119,4 +119,19 @@ describe('armoured cars and AA vehicles', () => {
     }
     expect(DRILL.cars.kit.models.USA).toBe('M8');
   });
+
+  it('brings one left behind back to her own place by her block, and never looks for one among its tanks', () => {
+    // (24 December 2026: a car her block had outrun was given a tank's place, the 800th of its four: a battle at a bridge
+    // stood still for a quarter of a second each step while all 800 were worked out)
+    const L = liveTicket(normandy as never, { me: 'att', cars: true, aa: true }), D = L.drill as unknown as { places: Map<number, { at: unknown[] }> };
+    L.to(20, 100000);
+    const strays = escorts(L).flatMap((sq) => {
+      const u = L.sim.allBlocks().find((x) => x.id === sq.of)!, back = u.side === 'att' ? -1 : 1;
+      return sq.men.filter((m) => m.fell === undefined).map((m) => { m.y = Math.min(L.sim.field.h - 5, Math.max(5, m.y + back * 400)); return { m, u, far: Math.hypot(m.x - u.x, m.y - u.y) }; });
+    }).filter((s) => s.far > 250);
+    expect(strays.length).toBeGreaterThan(2);
+    for (let i = 0; i < 250; i++) L.tick(0.1, 1);
+    for (const [id, p] of D.places) expect(p.at.length, `block ${id}: places worked out`).toBeLessThanOrEqual(L.sim.allBlocks().find((u) => u.id === id)!.figures0);
+    for (const { m, u, far } of strays) if (m.fell === undefined) expect(Math.hypot(m.x - u.x, m.y - u.y), `the ${m.ml} of block ${u.id}`).toBeLessThan(far - 60);
+  });
 }, 600000);

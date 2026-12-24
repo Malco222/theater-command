@@ -130,6 +130,24 @@ function tell(g: Game, rep: AirReport): void {
   headline(g, 'info', berthsSay(line, { harbour, adj }), rep.attNat, rep.region);
 }
 
+/** The lines `tell` writes, as patterns: each sentence of berths.json with its names left open. Made when first asked. */
+let GONE: RegExp[] | null = null;
+function gonePatterns(): RegExp[] {
+  GONE ??= [BERTHS.says.goneOwn, BERTHS.says.goneFoeCv, BERTHS.says.goneFoeBb, BERTHS.says.goneFoe]
+    .map((t) => new RegExp(`^${t.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+')}$`));
+  return GONE;
+}
+
+/**
+ * A country's lines of news, among a month's headlines, that a fleet based in a raided harbour was at sea (`tell`): its
+ * own fleet's, or what its pilots did not find there. For the month card, which says them under the raid's own story:
+ * as lines of small news they were lost among a dozen others the month of a great raid (the Mac's pictures of
+ * 24 December 2026: "Six battleships ... are sunk at anchor" stood alone, the carriers' line nowhere).
+ */
+export function berthsNews<T extends { kind: string; text: string; nat?: string; region?: number }>(hs: T[], nat: string, region: number): T[] {
+  return hs.filter((h) => h.kind === 'info' && h.nat === nat && h.region === region && gonePatterns().some((re) => re.test(h.text)));
+}
+
 /**
  * The raids on harbours flown since this was last asked (navy.ts navalUpkeep, as each country's month opens): where a
  * fleet based there was on its month at sea, its country and the raider are told once. It keeps the last report read

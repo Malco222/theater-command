@@ -42,6 +42,11 @@
 #include "TheaterCommand.h"
 #include "UnrealClient.h"
 
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
 namespace StageParts
 {
 	static double Ease(double X)
@@ -1160,6 +1165,30 @@ bool AAirStage::ReadStage(const FString& Key)
 	Rows(TEXT("hangars"), Hangars);
 	Rows(TEXT("palms"), Palms);
 	Rows(TEXT("yard"), Yard);
+	Land.reset();
+	Runways.Reset();
+	if (File->TryGetArrayField(TEXT("runways"), List))
+	{
+		for (const TSharedPtr<FJsonValue>& Item : *List)
+		{
+			const TSharedPtr<FJsonObject>* Row = nullptr;
+			if (!Item->TryGetObject(Row))
+			{
+				continue;
+			}
+			const TArray<double> At = StageParts::Numbers((*Row)->TryGetField(TEXT("at")));
+			double Heading = 0.0, Long = 0.0;
+			if (At.Num() < 2 || !(*Row)->TryGetNumberField(TEXT("heading"), Heading) || !(*Row)->TryGetNumberField(TEXT("len"), Long))
+			{
+				continue;
+			}
+			FStageRunway& Runway = Runways.AddDefaulted_GetRef();
+			(*Row)->TryGetStringField(TEXT("name"), Runway.Name);
+			Runway.At = FVector2D(At[0], At[1]);
+			Runway.Heading = FMath::DegreesToRadians(Heading);
+			Runway.Long = Long;
+		}
+	}
 	const TSharedPtr<FJsonObject>* Sun = nullptr;
 	if (File->TryGetObjectField(TEXT("sun"), Sun))
 	{
@@ -1671,19 +1700,53 @@ void AAirStage::BuildGround()
 	Near.X = StageAim.X;
 	Near.Y = StageAim.Y;
 	Near.Radius = 4000.0;
-	const std::vector<AirGround::Drawn> Painted = AirGround::Paint(Given, Names, Colours, { SeaNow.R, SeaNow.G, SeaNow.B }, &Count, Near);
+	std::vector<AirGround::Drawn> Painted = AirGround::Paint(Given, Names, Colours, { SeaNow.R, SeaNow.G, SeaNow.B }, &Count, Near);
 	UE_LOG(LogTheater, Display, TEXT("Stage: the ground painted, %d points laid near the battle, %d sand points laid, shallows %d faded and %d kept%s, %d sheltered shore points, %d earth, %d runway points lifted."),
 		Count.Refined, Count.SandSplit, Count.ShoreFaded, Count.ShoreKept, Count.bLagoon ? TEXT(" (a lagoon: the edge kept)") : TEXT(""), Count.Sheltered, Count.Earth, Count.RunwayRaised);
-
-	for (const AirGround::Drawn& Part : Painted)
+	// (each runway in a mesh of its own, so that ShowRunwayBy can leave one out under the take-off's field; and the land kept
+	// as it is drawn, for that field's own ground: AIR-SCENE.md item 142)
+	Land.reset();
+	RunwayMeshes.Reset();
+	RunwayMeshes.SetNum(Runways.Num());
+	std::vector<AirGround::Drawn> Strips;
+	for (AirGround::Drawn& Part : Painted)
 	{
+		if (Part.Name == "land")
+		{
+			Land = std::make_shared<const AirGround::Drawn>(Part);
+		}
+		else if (Part.Name == "works")
+		{
+			std::vector<std::pair<double, double>> Middles;
+			for (const FStageRunway& Runway : Runways)
+			{
+				Middles.emplace_back(Runway.At.X, Runway.At.Y);
+			}
+			const auto Named = std::find(Names.begin(), Names.end(), std::string("runway"));
+			if (Named != Names.end())
+			{
+				Strips = AirGround::TakePaint(Part, Colours[static_cast<size_t>(Named - Names.begin())], "runway", Middles);
+			}
+		}
+	}
+	const size_t FirstStrip = Painted.size();
+	Painted.insert(Painted.end(), Strips.begin(), Strips.end());
+
+	for (size_t Place = 0; Place < Painted.size(); ++Place)
+	{
+		const AirGround::Drawn& Part = Painted[Place];
 		const FString PartName(Part.Name.c_str());
+		const bool bStrip = Place >= FirstStrip;
+		if (bStrip && Part.Tris.empty())
+		{
+			continue; // (a runway the file names and does not draw)
+		}
 		UTheaterStillMesh* Mesh = UTheaterStillMesh::Make(this, *(TEXT("Stage_") + PartName));
 		Mesh->SetupAttachment(Root);
 		Mesh->bUseAsyncCooking = false;
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		// (the hills and the works cast shadows; what is painted on the water does not)
-		Mesh->SetCastShadow(PartName == TEXT("land") || PartName == TEXT("works"));
+		Mesh->SetCastShadow(PartName == TEXT("land") || PartName == TEXT("works") || bStrip);
 		Mesh->RegisterComponent();
 		const int32 Points = static_cast<int32>(FMath::Min(Part.X.size(), Part.Colours.size()));
 		// (the shallows and the reef wear the moving sea, which reads the shore picture where each point falls on it)
@@ -1740,6 +1803,45 @@ void AAirStage::BuildGround()
 		Mesh->CreateMeshSection(0, V, T, N, OnShore, C, TArray<FProcMeshTangent>(), false);
 		Mesh->SetMaterial(0, bWater ? WaterInk : GroundInk);
 		StillMeshes.Add(Mesh);
+		if (bStrip)
+		{
+			RunwayMeshes[static_cast<int32>(Place - FirstStrip)] = Mesh;
+		}
+	}
+}
+
+TArray<FStageRunway> AAirStage::RunwaysOnBoard() const
+{
+	TArray<FStageRunway> Out = Runways;
+	for (FStageRunway& Runway : Out)
+	{
+		Runway.At = StageToBoard(Runway.At);
+		Runway.Heading -= StageTurn;
+	}
+	return Out;
+}
+
+void AAirStage::ShowRunwayBy(double X, double Y, bool bShown)
+{
+	int32 Nearest = INDEX_NONE;
+	double Off = 0.0;
+	for (int32 K = 0; K < Runways.Num(); ++K)
+	{
+		const double Far = FVector2D::Distance(StageToBoard(Runways[K].At), FVector2D(X, Y));
+		if (Nearest == INDEX_NONE || Far < Off)
+		{
+			Nearest = K;
+			Off = Far;
+		}
+	}
+	// (within half its length of the middle: else the point is by none of them)
+	if (Nearest == INDEX_NONE || Off > 0.5 * Runways[Nearest].Long || !RunwayMeshes.IsValidIndex(Nearest))
+	{
+		return;
+	}
+	if (UTheaterStillMesh* Mesh = RunwayMeshes[Nearest].Get())
+	{
+		Mesh->SetVisibility(bShown);
 	}
 }
 
@@ -2315,14 +2417,18 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		// Harbor's, black at its foot, lumpy and leaning downwind).
 		// (fires her hits have already lit count toward the five, FShipLooks::MostFires, but her end lights two at least:
 		// her bow and her stern, so that she burns from end to end however her hits went)
+		// (with the filmed fire on, the row "flyGroundFire", no two of them alike and most of them bigger: its smoke is black
+		// from the flames up, so it joins the column and hides nothing; five drawn alike read as a row of candles, the Mac's
+		// Midway of 24 December 2026)
 		int32 Room = FMath::Max(2, FShipLooks::MostFires - Looks.FiresOn(Id, Now));
-		for (const double Share : { -0.4, 0.4, 0.0, -0.2, 0.2 })
+		const bool bFilmed = Effects->IsFilmed();
+		for (const FVector2D& Fire : { FVector2D(-0.4, 0.7), FVector2D(0.4, 0.9), FVector2D(0.0, 0.45), FVector2D(-0.2, 1.0), FVector2D(0.2, 0.6) })
 		{
 			if (Room-- <= 0)
 			{
 				break;
 			}
-			Looks.Light(Id, Lie, Share, Ship->Beam * 0.45, 1800.0, Now, Effects, true);
+			Looks.Light(Id, Lie, Fire.X, Ship->Beam * (bFilmed ? Fire.Y : 0.45), 1800.0, Now, Effects, true);
 		}
 	}
 	else if (How == TEXT("break"))

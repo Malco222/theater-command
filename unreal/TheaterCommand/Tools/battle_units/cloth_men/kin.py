@@ -25,9 +25,9 @@ HELD = ('weapon', 'bolt', 'bipod', 'whip_1', 'whip_2', 'whip_3', 'whip_4')
 SIZE = dict(A='near', B='near', C='mid', D='far')
 FAR_WEAR = (1.0, 0.0, 0.3, 0.5)  # tone, bleach, dirt, roughness where there is no picture
 STEEL, WOOD, LEATHER, STRAPS, PACK = (NAMES.index(n) for n in ('steel', 'wood', 'leather', 'straps', 'pack'))
-# own: what of his old file goes with him beside his weapon (paint, bone); without: the army's kit he leaves behind; gun: he keeps
-# the army's rifle; badge: he wears a sergeant's stripes; hung: the bone whose pieces lay on the old body and now go
-# over his clothes
+# of: the dressed man he is made from, where that is not his army's rifleman; own: what of his old file goes with him
+# beside his weapon (paint, bone); without: the army's kit he leaves behind; gun: he keeps the army's rifle; badge: he wears
+# a sergeant's stripes; hung: the bone whose pieces lay on the old body and now go over his clothes
 KIN = {
     'USA_bar': dict(name='The American automatic rifleman'),
     'USA_nco': dict(name='The American squad leader', badge=True),
@@ -40,7 +40,16 @@ KIN = {
     ),
     'GER_lmg': dict(name='The German machine gunner (MG 42)', without=('shelter',)),
     'GER_lmg34': dict(name='The German machine gunner (MG 34)', without=('shelter',)),
+    'CHN_lmg': dict(name='The Chinese machine gunner (ZB vz. 26)'),
+    'FRA_lmg': dict(name='The French machine gunner (FM 24/29)'),
+    'ITA_lmg': dict(name='The Italian machine gunner (Breda 30)'),
     'ITA_desert': dict(name='The Italian rifleman in his desert dress', gun=True),
+    'ITA_desert_lmg': dict(name='The Italian machine gunner in his desert dress (Breda 30)', of='ITA_desert'),
+    'JAP_lmg': dict(name='The Japanese machine gunner (Type 96)'),
+    'POL_lmg': dict(name='The Polish machine gunner (Browning wz. 1928)'),
+    'SOV_lmg': dict(name='The Soviet machine gunner (DP)', without=('sack',)),
+    'SOV_winter_lmg': dict(name='The Soviet machine gunner in his winter dress (DP)', of='SOV_winter', without=('duffel',)),
+    'UK_lmg': dict(name='The British machine gunner (Bren)'),
 }
 
 
@@ -140,7 +149,8 @@ def hung(o, lot):
 
 class Kin:
     def __init__(s, name, folder):
-        s.name, s.army, s.k = name, name.split('_')[0], KIN[name]
+        s.name, s.k = name, KIN[name]
+        s.army = s.k.get('of', name.split('_')[0])
         s.d = json.load(open(f'{folder}/soldier_{s.army}.json'))
         s.old, s.man = Man(s.army), Man(name)
         s.bone = np.array([s.man.names.index(n) for n in s.old.names])

@@ -245,7 +245,8 @@ describe('a player\'s Japan: the southern army gathers on his order, never on a 
     start(17, J, true);
     expect(rooms()).toContain('south');
     const first = room();
-    expect(first.headline).toBe(ROADS.seat.says.idle);
+    expect(first.headline).toBe(ROADS.seat.says.idleHead); // (one short line on the 3D page; the whole sentence opens the note)
+    expect((TC().page('south') as { note: string }).note).toContain(ROADS.seat.says.idle);
     expect(first.top[0]).toMatchObject({ act: 'south:go', ok: true });
     expect(act('south:go')).toMatchObject({ ok: true, note: ROADS.seat.says.go });
     expect(act('south:go').ok).toBe(false);

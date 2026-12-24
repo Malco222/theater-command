@@ -336,7 +336,13 @@ namespace ShipFineCore
 		}
 		if (Class == "ss" || Class == "mv")
 		{
-			Wanted = { OldName };
+			// (a navy whose older boat is the plain one has a finer one of its own where the file is there: it stands on the
+			// plain boat's hull, so that every place the battle measured off that one is hers too)
+			if (Class == "ss" && OldName == "Submarine")
+			{
+				Wanted.push_back(OldName + "_" + Navy);
+			}
+			Wanted.push_back(OldName);
 		}
 		else
 		{

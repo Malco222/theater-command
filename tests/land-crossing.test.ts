@@ -128,7 +128,7 @@ describe('the lanes', () => {
     expect(s.tank.y).toBeLessThan(s.y);
     expect(Math.abs(l.y - s.y)).toBeLessThan(0.01);
     // (a tank steers for the place it will go through; a man climbs, or takes a gate, until it is down)
-    expect(s.b.gateOn(l.x + 3, s.y - 20, l.x + 3, s.y + 20, 0, true)).toBe(l);
+    expect(s.b.gateOn(l.x + 3, s.y - 20, l.x + 3, s.y + 20, 0, 3)).toBe(l);
     expect(s.b.gateOn(l.x + 3, s.y - 20, l.x + 3, s.y + 20)).toBeNull();
     expect(s.b.climbAt(l.x, s.y, [])).toBe(C.climb.pace.hedgerow);
     for (let i = 0; i < 1500 && !l.open; i++) s.b.step();

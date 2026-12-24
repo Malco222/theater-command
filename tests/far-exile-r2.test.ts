@@ -4,10 +4,12 @@
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { canRaise, income, provinceYield } from '../src/campaign/economy';
 import { fallWarning } from '../src/campaign/danger';
-import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, setExile } from '../src/campaign/exile';
+import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
 import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
@@ -49,6 +51,7 @@ describe('the home country falls', () => {
   it('with it on the government sails for Batavia, and what is overseas is still his', () => {
     const g = war('NED');
     const n = g.nations.NED, old = n.capital, pp = (n.pp = 20);
+    expect(seatsMoved(g)).toEqual([]);
     const there = g.corps.filter((c) => c.nat === 'NED' && g.regions[c.reg].overseas).map((c) => c.id);
     expect(there.length).toBeGreaterThan(5);
     expect(men(g, 'NED')).toBeGreaterThan(there.length);
@@ -57,6 +60,8 @@ describe('the home country falls', () => {
     expect(inExile(g, 'NED')).toBe(true);
     expect(g.regions[n.capital].name).toBe('Batavia');
     expect(g.regions.filter((r) => r.owner === 'NED' && r.cap).map((r) => r.name)).toEqual(['Batavia']);
+    // (for the map, whose capital marks come from its own file: the capital left, and the seat now)
+    expect(seatsMoved(g)).toEqual([{ nat: 'NED', from: old, to: n.capital }]);
     expect(home(g, 'NED').every((r) => r.ctrl === 'GER')).toBe(true);
     expect(isles(g, 'NED').every((r) => r.ctrl === 'NED')).toBe(true);
     // The army at home is lost, the army of the Indies is not.
@@ -233,6 +238,7 @@ describe('the way home', () => {
     const old = g.nations.FRA.capital;
     capitulate(g, 'FRA', 'GER');
     expect(homeComing(g, 'FRA')).toBe(false);
+    expect(seatsMoved(g)).toEqual([{ nat: 'FRA', from: old, to: g.nations.FRA.capital }]);
     const paris = g.regions[old], next = g.regions[paris.nb.find((j) => g.regions[j].owner === 'FRA' && !g.regions[j].overseas)!];
     for (const r of [paris, next]) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.ctrl = 'UK'; }
     expect(allied(g, 'FRA', 'UK')).toBe(true);
@@ -242,6 +248,7 @@ describe('the way home', () => {
     expect(inExile(g, 'FRA')).toBe(false);
     expect(Object.keys(g.flags).some((k) => /^ex(ile|home):/.test(k))).toBe(false);
     expect(g.regions.filter((r) => r.owner === 'FRA' && r.cap).map((r) => r.id)).toEqual([old]);
+    expect(seatsMoved(g)).toEqual([]);
     expect(g.headlines.at(-1)!.text).toMatch(/^France is free again\. The French government comes home from /);
   });
 });
@@ -275,8 +282,23 @@ describe('what the player reads', () => {
     expect(bands[0]).toBe('The Netherlands is lost, but the war is not');
   });
 
+  it('the map moves the capital\'s mark with the government (C++ rows, NOT COMPILED where they were written)', () => {
+    // (The Mac's pictures of 24 December 2026: Holland fought on from Batavia and Batavia wore no capital's mark. The
+    // map marked capitals from its own file of provinces alone, CampaignMapData.cpp "cap".)
+    const dir = 'unreal/TheaterCommand/Source/TheaterCommand/Campaign/';
+    expect(readFileSync(`${dir}CampaignView.h`, 'utf8') as string).toContain('TArray<FIntPoint> SeatsMoved;');
+    const session = readFileSync(`${dir}CampaignSession.cpp`, 'utf8') as string;
+    expect(session).toContain('Object->TryGetArrayField(TEXT("seats"), SeatRows)');
+    expect(session).toContain('Out.SeatsMoved.Add(FIntPoint(FMath::RoundToInt32(From), FMath::RoundToInt32(To)));');
+    const plates = readFileSync(`${dir}CampaignPlayerController.cpp`, 'utf8') as string;
+    expect(plates).toContain('for (const FIntPoint& Moved : View.SeatsMoved)');
+    expect(plates).toContain('Plate.bCapital = (Spot.Tier == 0 && !bSeatGone) || bSeatHere;');
+    expect(plates).toContain('if (Spot.Tier > State && !bSeatHere && !FarKept.Contains(Spot.Region))');
+  });
+
   it('the switch, the saved war and a month played on from Batavia', () => {
     TC.load(text.NED);
+    expect(TC.view().seats).toEqual([]);
     expect(TC.act('exilerule:off')).toMatchObject({ ok: true, note: EXILE.says.off });
     expect(TC.view().exile).toBe(false);
     expect(TC.act('exilerule:on')).toMatchObject({ ok: true, note: EXILE.says.on });
@@ -287,6 +309,10 @@ describe('what the player reads', () => {
     TC.load(kept);
     const v = TC.view();
     expect(v.exile).toBe(true);
+    // (the map's capital mark: Amsterdam's is Batavia's while the government is away; the C++ rows that read it are named below)
+    expect(v.seats).toEqual(seatsMoved(g));
+    expect(v.seats).toHaveLength(1);
+    expect(g.regions[v.seats[0].to].name).toBe('Batavia');
     TC.endMonth();
     const h = loadGame(TC.save().text)!;
     expect(h.nations.NED.alive).toBe(true);

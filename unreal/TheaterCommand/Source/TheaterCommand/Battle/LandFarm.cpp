@@ -141,7 +141,7 @@ namespace LandScape
 				// (the trial "sprucedepth" takes in "spruce": its far crowns as that word's, the wood itself deep and ragged)
 				bDepthTrial = F.Tried("sprucedepth");
 				bSpruceTrial = F.Tried("spruce") || bDepthTrial;
-				bGrassTrial = F.Tried("farmgrass");
+				bGrassTrial = F.Tried("farmgrass") || F.ThickGrass(); // (the slabs of grass, on trial "thickgrass", want a meadow to stand in)
 				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
 				bBare = Month >= 11 || Month <= 3;
 				// (on trial "climate", the land playtest's GROUND-8: the east's south, the Danube's plain, the Black Sea's
@@ -246,6 +246,19 @@ namespace LandScape
 				if (C == Corn) return Month == 7;
 				return false;
 			}
+
+			LandField::Lies LiesOf(int C) const override
+			{
+				using LandField::Lies;
+				if (C == Plough) return Lies::Ploughed;
+				if (C == Winter || C == Rye) return Month >= 8 && Month <= 9 ? Lies::Swaths : Month >= 4 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Corn) return Month >= 8 && Month <= 10 ? Lies::Swaths : Month >= 5 && Month <= 7 ? Lies::Standing : Lies::Ploughed;
+				if (C == Roots) return Month >= 5 && Month <= 9 ? Lies::Planted : Lies::Ploughed;
+				return C == Meadow && Month == 7 ? Lies::Swaths : Lies::None;
+			}
+
+			bool LiesInStrips(int C) const override { return C == Strips; }
+			LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const override { return LiesOf(CropAt(S)); }
 
 			/** A strip field's strip here: its crop (a strip's own, by its number across the parcel). */
 			int StripCrop(const Spot& S) const
@@ -468,6 +481,13 @@ namespace LandScape
 
 			// ------------------------------------------------------------------ the clutter
 
+			/** (on trial, "thickgrass": which of its clutter is grass or corn) */
+			LandGrass::Slab SlabOf(int Slot) const override
+			{
+				using LandGrass::Slab;
+				return Slot == 0 ? Slab::Tuft : Slot == 2 ? Slab::Weeds : Slot == 4 ? Slab::Row : Slab::None;
+			}
+
 			Grown Grow(const Spot& S, double Pick) const override
 			{
 				Grown G;
@@ -503,14 +523,14 @@ namespace LandScape
 					if (Month >= 6 && Month <= 9) return Grown{ CGrass, 0.55 }; // (the beet's leaves, dressed broad and dark)
 					return Grown{ CClods, 0.45 };
 				case Meadow:
-					if (bGrassTrial && !bBare && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					if ((Month == 5 || Month == 6) && Pick < 0.12) return Grown{ LandField::Base::Flowers, 0.3 };
 					return Pick < 0.94 ? Grown{ CGrass, 0.62 } : Grown{ CStalks, 0.2 };
 				case Fallow:
-					if (bGrassTrial && !bBare && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					return Pick < 0.6 ? Grown{ CGrass, 0.45 } : Grown{ CStalks, 0.35 };
 				case Pasture:
-					if (bGrassTrial && !bBare && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
+					if (bGrassTrial && (!bBare || F().ThickGrass()) && SnowLying <= 0.15) return FieldGrass(S, Pick, C);
 					return Pick < 0.95 ? Grown{ CGrass, 0.5 } : Grown{ CStalks, 0.25 };
 				default: return Pick < 0.95 ? Grown{ CGrass, 0.5 } : Grown{ CStalks, 0.25 };
 				}
@@ -534,8 +554,18 @@ namespace LandScape
 				B Weed = B::Rosette;
 				if (C == Meadow) { Sw = 0.22; Tu = 0.18; Ta = 0.45; Fl = 0.12; Total = 1.45; Weed = CStalks; }
 				else if (C == Fallow) { Sw = 0.25; Tu = 0.3; Ta = 0.2; Fl = 0.07; Total = 1.2; Weed = CStalks; }
+				if (F().ThickGrass())
+				{
+					// (on trial, "thickgrass": a clump is a few cards, so the turf closes over the floor between the tall ones)
+					Total = 1.9;
+					if (C == Meadow) { Sw = 0.54; Tu = 0.2; Ta = 0.17; Fl = 0.07; }
+					else if (C == Fallow) { Sw = 0.56; Tu = 0.25; Ta = 0.1; Fl = 0.04; }
+				}
 				const double Clumped = 0.15 + 1.7 * In, Between = 1.2 - 0.45 * In;
 				if (Pick < Sw) return Grown{ B::Sward, Total * Between };
+				// (the bare months, the slabs' meadow only: last year's grass gone to straw, the weeds' dead stalks where the
+				// tall grass stood)
+				if (bBare) return Pick < Sw + Tu || Pick >= Sw + Tu + Ta + Fl ? Grown{ CGrass, 0.9 * Clumped } : Grown{ CStalks, 0.6 * Clumped };
 				if (Pick < Sw + Tu) return Grown{ B::Tuft, Total * Clumped };
 				if (Pick < Sw + Tu + Ta) return Grown{ B::TallGrass, Total };
 				if (Pick < Sw + Tu + Ta + Fl) return Grown{ Month >= 5 && Month <= 8 ? B::Flowers : B::Tuft, Total * Clumped };
@@ -563,7 +593,8 @@ namespace LandScape
 						G = 0.86;
 						B = 0.78;
 					}
-					const double Shade = 0.92 + 0.14 * U6;
+					// (a slab stands up to a low winter sun that hardly lights the ground: dead grass is built a shade under)
+					const double Shade = (0.92 + 0.14 * U6) * (bBare && F().ThickGrass() ? 0.78 : 1.0);
 					P.Tint = Tint(R * Shade, G * Shade, B * Shade);
 					return true;
 				}

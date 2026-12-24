@@ -8,7 +8,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export TC_PROJECT="${TC_PROJECT:-$(cd "$HERE/../../.." && pwd)}"
 WORK="${CLOTH_WORK:-/tmp/cloth_men}"
 mkdir -p "$WORK" && cd "$WORK" && ln -sfn "$HERE/gaits" gaits
-declare -A KIN=([USA]="USA_nco USA_bar USA_bazooka USA_loader USA_radio" [GER]="GER_lmg GER_lmg34" [ITA]="ITA_desert")
+declare -A KIN=([USA]="USA_nco USA_bar USA_bazooka USA_loader USA_radio" [GER]="GER_lmg GER_lmg34"
+  [ITA]="ITA_desert ITA_lmg ITA_desert_lmg" [SOV]="SOV_lmg" [SOV_winter]="SOV_winter_lmg" [UK]="UK_lmg" [JAP]="JAP_lmg"
+  [FRA]="FRA_lmg" [POL]="POL_lmg" [CHN]="CHN_lmg")
 for a in "$@"; do
   for s in ${STEPS:-sew dress fit levels weigh export kin limbs}; do
     case "$s$a" in

@@ -21,7 +21,9 @@ load.SWITCHES = ["nicknames","marked","taskforcerule","rearguardrule","rearbridg
 const DIR = __dirname;
 const files = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.steps.txt'));
 const FAR = new Set(['far-pacific.steps.txt']);
-const AIR_KEYS = new Set(['skip', 'continue', 'return', 'enter', 'escape', 'esc', 'chase', 'c', 'next', 'prev', 'up', 'down', 'right', 'left', 'pause', 'play', 'space', 'x0.5', 'x1', 'x2', 'x4']);
+const AIR_KEYS = new Set(['skip', 'continue', 'return', 'enter', 'escape', 'esc', 'chase', 'c', 'next', 'prev', 'up', 'down', 'right', 'left', 'pause', 'play', 'space', 'x0.5', 'x1', 'x2', 'x4',
+  // the plainer air screen's own (the row flyClearHud on in the run): squadrons by number, orders, pace, map, lock
+  '1', '2', '3', '4', '5', '6', '7', '8', '9', 'tab', 'h', 'r', 'l', 'g', 't', 'f', 'j', 'm', 'b', 'slower', 'faster', 'attack']);
 const LAND_KEYS = new Set(['l', 'esc', 'escape', 'h', 'g', 'r', 'f', 'x', 'k', 't', 'b', 'tab', 'c', 'v', 'w', 'a', 's', 'd', 'q', 'e', 'up', 'down', 'left', 'right', 'space', 'enter', 'return', '1', '2', '3']);
 const ORDER_KEYS = new Set(['l', 'h', 'g', 'r', 'f', 'x', 'k', 't', 'b']);
 const MAP_KEYS = new Set(['tab', 'enter', 'return', 'esc', 'escape', 'space', 't', 'r', 'y']);

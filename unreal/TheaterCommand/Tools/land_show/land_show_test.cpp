@@ -1244,10 +1244,11 @@ int main(int Argc, char** Argv)
 
 	// ---- Release 2's section machine gunners (the scene reads soldier_<ARMY>_lmg and _lmg34 only on trial "gunners"):
 	// a section's gunner is drawn from his army's gunner's file, the earlier gun's before July 1942 where it is made,
-	// his burst from his gun's own clip and his muzzle by him; a rifleman of his section from the rifleman's file.
+	// his burst from his gun's own clip and his muzzle by him; a rifleman of his section from the rifleman's file. Every
+	// army's gunner, 24 December 2026.
 	{
 		std::map<std::string, std::shared_ptr<Soldier>> Gunners;
-		for (const char* Army : { "GER_lmg", "GER_lmg34" })
+		for (const char* Army : { "GER_lmg", "GER_lmg34", "SOV_lmg", "SOV_winter_lmg", "UK_lmg", "JAP_lmg", "ITA_lmg", "ITA_desert_lmg", "FRA_lmg", "POL_lmg", "CHN_lmg" })
 		{
 			const std::string Text = ReadFile(std::string(Argv[2]) + "/soldier_" + Army + ".json");
 			if (Text.empty()) continue; // (not made yet)
@@ -1258,11 +1259,20 @@ int main(int Argc, char** Argv)
 			Gunners[Army] = S;
 		}
 		if (Gunners.empty()) std::printf("the sections' machine gunners (release 2): no soldier_GER_lmg.json here\n");
-		for (const char* Date : { "July 1944", "May 1940" })
+		struct GunnerCase { const char* Army; const char* Date; const char* Rifle; const char* Gun; const char* Where; };
+		for (const GunnerCase& Case : { GunnerCase{ "GER", "July 1944", "GER", "GER_lmg", "49.1, -1.1" }, GunnerCase{ "GER", "May 1940", "GER", "GER_lmg34", "49.1, -1.1" },
+			GunnerCase{ "SOV", "July 1943", "SOV", "SOV_lmg", "51.8, 36.9" }, GunnerCase{ "SOV", "January 1943", "SOV_winter", "SOV_winter_lmg", "51.8, 36.9" },
+			GunnerCase{ "UK", "July 1944", "UK", "UK_lmg", "49.1, -1.1" }, GunnerCase{ "JAP", "July 1942", "JAP", "JAP_lmg", "14.6, 121.0" },
+			GunnerCase{ "ITA", "July 1943", "ITA", "ITA_lmg", "37.5, 14.0" }, GunnerCase{ "ITA", "October 1942", "ITA_desert", "ITA_desert_lmg", "30.8, 28.9" },
+			GunnerCase{ "FRA", "May 1940", "FRA", "FRA_lmg", "49.1, 4.0" }, GunnerCase{ "POL", "September 1939", "POL", "POL_lmg", "52.2, 20.0" },
+			GunnerCase{ "CHN", "July 1938", "CHN", "CHN_lmg", "30.6, 114.3" } })
 		{
 			if (Gunners.empty()) break;
+			const std::string Army = Case.Army, Rifle = Case.Rifle, When = std::string(Case.Date) + ", " + Case.Army;
+			const char* const Date = When.c_str();
+			if (!Gunners.count(Case.Gun)) { Fail("soldier_%s.json is not here", Case.Gun); continue; }
 			std::ostringstream R;
-			R << "{\"seed\": 7, \"date\": \"" << Date << "\", \"sky\": {\"latLon\": [49.1, -1.1]}, \"blocks\": [{\"id\": 1, \"army\": \"GER\", \"nat\": \"GER\"}], \"men\": ["
+			R << "{\"seed\": 7, \"date\": \"" << Case.Date << "\", \"sky\": {\"latLon\": [" << Case.Where << "]}, \"blocks\": [{\"id\": 1, \"army\": \"" << Army << "\", \"nat\": \"" << Army << "\"}], \"men\": ["
 			  << "{\"b\": 1, \"k\": 0, \"r\": \"mg\", \"at\": [[0, 0, 0, 0], [20, 0, 0, 0]], \"ch\": [[0, \"lmg_burst\", \"none\", 0, 300, 0, 0]]},"
 			  << "{\"b\": 1, \"k\": 1, \"r\": \"rifle\", \"at\": [[0, 10, 0, 0], [20, 10, 0, 0]], \"ch\": [[0, \"fire_prone\", \"none\", 10, 300, 0, 0]]},"
 			  // (a second gunner and a rifleman by him, halted and waiting: in the open, then with fieldworks before
@@ -1271,21 +1281,25 @@ int main(int Argc, char** Argv)
 			  << "{\"b\": 1, \"k\": 3, \"r\": \"rifle\", \"at\": [[0, 10, 20, 0], [20, 10, 20, 0]], \"ch\": [[0, \"wait\", \"none\", 10, 300, 0, 0], [6, \"wait\", \"works\", 10, 300, 0, 0]]}"
 			  << "], \"rounds\": []}";
 			Crowd Section;
-			Section.AddSoldier("GER", Files["GER"]);
+			for (const std::string& Name : { Army, Rifle })
+			{
+				auto Man = std::make_shared<Soldier>();
+				if (Man->Load(ReadFile(std::string(Argv[2]) + "/soldier_" + Name + ".json"), Err)) Section.AddSoldier(Name, Man);
+				else Fail("soldier_%s.json: %s", Name.c_str(), Err.c_str());
+			}
 			for (const auto& KV : Gunners) Section.AddSoldier(KV.first, KV.second);
 			Section.ReadArmies(ReadFile(Argv[3]), Err);
 			const GroundFn Level = [](double, double) { return Ground(); };
 			if (!Section.Build(R.str(), Level, Err)) { Fail("the section gunners' battle (%s): %s", Date, Err.c_str()); continue; }
-			const bool bEarlyGun = std::string(Date) == "May 1940";
-			const std::string GunFile = bEarlyGun && Gunners.count("GER_lmg34") ? "GER_lmg34" : Gunners.count("GER_lmg") ? "GER_lmg" : "GER";
+			const std::string GunFile = Case.Gun;
 			const int Gunner = Section.Find(1, 0), Rifleman = Section.Find(1, 1);
 			int Faults = 0;
 			if (Gunner < 0 || Rifleman < 0) { Fail("the section gunners' battle (%s): its two men are not both made", Date); continue; }
 			if (Section.Info(Gunner).FileArmy != GunFile) { ++Faults; Fail("%s: the section's gunner is drawn from soldier_%s, not soldier_%s", Date, Section.Info(Gunner).FileArmy.c_str(), GunFile.c_str()); }
-			if (Section.Info(Rifleman).FileArmy != "GER") { ++Faults; Fail("%s: the section's rifleman is drawn from soldier_%s, not soldier_GER", Date, Section.Info(Rifleman).FileArmy.c_str()); }
+			if (Section.Info(Rifleman).FileArmy != Rifle) { ++Faults; Fail("%s: the section's rifleman is drawn from soldier_%s, not soldier_%s", Date, Section.Info(Rifleman).FileArmy.c_str(), Rifle.c_str()); }
 			for (int Fr = 0; Fr * Dt <= 3.0; ++Fr) Section.Update(Fr * Dt);
 			const Playing Pl = Section.PlayingOf(Gunner);
-			if (GunFile != "GER" && Pl.Clip != "lmg_burst") { ++Faults; Fail("%s: the section's gunner shows %s at his gun, not lmg_burst", Date, Pl.Clip.c_str()); }
+			if (Pl.Clip != "lmg_burst") { ++Faults; Fail("%s: the section's gunner shows %s at his gun, not lmg_burst", Date, Pl.Clip.c_str()); }
 			double GunnerX = 0.0, GunnerY = 0.0, GunnerZ = 0.0;
 			float GunnerFacing = 0.f;
 			Vec3 MuzzleAt, MuzzleWay;
@@ -1311,15 +1325,15 @@ int main(int Argc, char** Argv)
 				Halted[1] = Section.PlayingOf(Waiting).Clip;
 				for (int Fr = static_cast<int>(10.0 / Dt) + 1; Fr * Dt <= 16.0; ++Fr) Section.Update(Fr * Dt);
 				Halted[2] = Section.PlayingOf(Waiting).Clip;
-				if (GunFile != "GER" && (Halted[0] != "fire_prone" || Halted[1] != "fire_kneel" || Halted[2] != "fire_stand"))
+				if (Halted[0] != "fire_prone" || Halted[1] != "fire_kneel" || Halted[2] != "fire_stand")
 				{
 					++Faults;
 					Fail("%s: the section's gunner halted shows %s in the open, %s behind fieldworks and %s for his burst on his feet (fire_prone, fire_kneel, fire_stand)", Date, Halted[0].c_str(), Halted[1].c_str(), Halted[2].c_str());
 				}
 				if (RifleHalted != "fire_kneel") { ++Faults; Fail("%s: the section's rifleman waiting in the open shows %s, not fire_kneel as before", Date, RifleHalted.c_str()); }
 			}
-			std::printf("the sections' machine gunners (release 2, %s): the gunner from soldier_%s, lmg_burst, his muzzle %.2f m before him and %.2f m up; his rifleman from soldier_GER; halted in the open %s, behind fieldworks %s, on his feet %s, a rifleman waiting %s: %s\n",
-				Date, GunFile.c_str(), Off, bMuzzle ? static_cast<double>(MuzzleAt.Z) - GunnerZ : -1.0, Halted[0].c_str(), Halted[1].c_str(), Halted[2].c_str(), RifleHalted.c_str(), Faults ? "FAIL" : "ok");
+			std::printf("the sections' machine gunners (release 2, %s): the gunner from soldier_%s, lmg_burst, his muzzle %.2f m before him and %.2f m up; his rifleman from soldier_%s; halted in the open %s, behind fieldworks %s, on his feet %s, a rifleman waiting %s: %s\n",
+				Date, GunFile.c_str(), Off, bMuzzle ? static_cast<double>(MuzzleAt.Z) - GunnerZ : -1.0, Rifle.c_str(), Halted[0].c_str(), Halted[1].c_str(), Halted[2].c_str(), RifleHalted.c_str(), Faults ? "FAIL" : "ok");
 		}
 	}
 

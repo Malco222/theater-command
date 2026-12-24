@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -4373,6 +4374,14 @@ namespace LandKit
 		return It == Times.begin() ? -1e9 : *(It - 1);
 	}
 
+	double Vehicle::SinceShot(double T) const { return std::min(1e9, T - Latest(Shots, T)); }
+
+	double Vehicle::TillShot(double T) const
+	{
+		const auto It = std::upper_bound(Shots.begin(), Shots.end(), T);
+		return It == Shots.end() ? -1.0 : *It - T;
+	}
+
 	void Vehicle::PlaceAt(double T, double& OutX, double& OutY, double& OutF) const
 	{
 		const std::vector<double>& A = Track.At;
@@ -7565,6 +7574,11 @@ namespace LandKit
 		// quarters of a battle second (the screen keeps a second or more behind the pieces: never past what she is worked
 		// out to). A fire to the battle's end burns to its limit until the end is known.
 		const double Loops = bOver ? 0.0 : std::max(Limit, End);
+		const auto GrowOne = [this](size_t V, const TrackWords& Words)
+		{
+			All[V].Grow(Words, Own[V], End, Brew[V] != 0);
+		};
+		Due.clear();
 		for (size_t V = 0; V < All.size(); ++V)
 		{
 			const bool bNew = V >= Before;
@@ -7577,6 +7591,12 @@ namespace LandKit
 			Ve.LoopsUntil = Loops;
 			Ve.BrewWait = BrewWaitOf(V); // (Effects (R2))
 			Ve.SmoothTanks = SmoothTanks;
+			WorkedTo[V] = End;
+			if (!bNew && Run)
+			{
+				Due.push_back(V); // (over the cores, below)
+				continue;
+			}
 			TrackWords Wreck;
 			const TrackWords* W = &Grown[V];
 			if (W->Died >= 0.0)
@@ -7595,9 +7615,31 @@ namespace LandKit
 			}
 			else
 			{
-				Ve.Grow(*W, Own[V], End, Brew[V] != 0);
+				GrowOne(V, *W);
 			}
-			WorkedTo[V] = End;
+		}
+		if (!Due.empty())
+		{
+			// (SetRun: a few vehicles a stretch. Each reads her own words, rounds and kept steps, her model, which nobody
+			// writes, and the ground)
+			const int Count = static_cast<int>(Due.size());
+			const int Runs = (Count + 3) / 4;
+			Run(Runs, [this, &GrowOne, &Laid, Count, Runs](int Go)
+			{
+				for (int K = Count * Go / Runs; K < Count * (Go + 1) / Runs; ++K)
+				{
+					const size_t V = Due[static_cast<size_t>(K)];
+					const TrackWords& W = Grown[V];
+					if (W.Died >= 0.0)
+					{
+						GrowOne(V, Laid(W));
+					}
+					else
+					{
+						GrowOne(V, W);
+					}
+				}
+			});
 		}
 		return true;
 	}
@@ -7605,6 +7647,31 @@ namespace LandKit
 	void Battle::Update(double T)
 	{
 		Shown = T;
+		const int Count = static_cast<int>(All.size());
+		if (Run && Count > 16)
+		{
+			// (SetRun: eight vehicles or so a stretch, what they did put together in the vehicles' order)
+			const int Runs = (Count + 7) / 8;
+			if (RunOut.size() < static_cast<size_t>(Runs))
+			{
+				RunOut.resize(static_cast<size_t>(Runs));
+			}
+			Run(Runs, [this, T, Count, Runs](int R)
+			{
+				std::vector<Event>& Out = RunOut[static_cast<size_t>(R)];
+				Out.clear();
+				for (int V = Count * R / Runs; V < Count * (R + 1) / Runs; ++V)
+				{
+					All[static_cast<size_t>(V)].Update(T, &Out);
+				}
+			});
+			for (int R = 0; R < Runs; ++R)
+			{
+				std::vector<Event>& Out = RunOut[static_cast<size_t>(R)];
+				Events.insert(Events.end(), std::make_move_iterator(Out.begin()), std::make_move_iterator(Out.end()));
+			}
+			return;
+		}
 		for (Vehicle& V : All)
 		{
 			V.Update(T, &Events);

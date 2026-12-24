@@ -5176,6 +5176,16 @@ namespace AirShow
 		{
 		case Phase::Peel:
 		{
+			// (SetShipStruck: her ship too far off for a dive yet, she flies on level)
+			if (bShipStruck && C.StepT >= 0.0 && !C.bOver)
+			{
+				if (Flat(To - C.P) > C.P.Z / std::tan(DiveReachDeg * Deg) && C.RunIn < DiveRunInMost)
+				{
+					C.RunIn += Dt;
+					C.StepT = -1e-6;
+				}
+				else C.bOver = true;
+			}
 			if (C.StepT < 0.0) { Fly(C, Toward(C, To + Up * C.P.Z, C.Spd), Dt, true); return; }
 			Cmd K = Toward(C, To, 110.0);
 			K.bBank = C.StepT < 2.0;
@@ -5187,7 +5197,7 @@ namespace AirShow
 		}
 		case Phase::Plunge:
 		{
-			Cmd K = Toward(C, To, 110.0);
+			Cmd K = Toward(C, bShipStruck && Mark ? DiveAim(C, ShipPlace(C, *Mark, WillStrike(C))) : To, 110.0);
 			K.Gam = std::min(K.Gam, -55.0 * Deg);
 			Fly(C, K, Dt, false);
 			C.Spd = std::min(C.Spd, 115.0); // (the dive brakes)
@@ -5228,6 +5238,286 @@ namespace AirShow
 			}
 			break;
 		}
+		}
+	}
+
+	// ---- A ship is struck when the bombs come down (SetShipStruck, AIR-SCENE.md item 148).
+
+	std::vector<int> Show::DiveMarks(const Event& Bombs, const Vec& Aim, const std::vector<int>& Keys) const
+	{
+		struct Mark
+		{
+			int Id = 0, Blows = 0, Given = 0;
+			double Far = 0.0;
+		};
+		std::vector<Mark> Owed, Rest;
+		auto Told = [&Bombs, &Owed](const Event& E)
+		{
+			const bool bHit = E.What == "air:ship-hit";
+			if ((!bHit && E.What != "air:ship-sunk") || E.Unit != Bombs.Unit || E.Strike != "dive" || std::fabs(E.T - Bombs.T) > 2.0) return;
+			for (Mark& M : Owed)
+				if (M.Id == E.Ship)
+				{
+					M.Blows += bHit ? 1 : 0;
+					return;
+				}
+			Mark M;
+			M.Id = E.Ship;
+			M.Blows = bHit ? 1 : 0;
+			Owed.push_back(M);
+		};
+		for (const Held& H : Later) if (H.bForBomb) Told(H.E);
+		for (const Event& E : Queue) Told(E);
+		// (from where the strike is: the middle of its divers, and how far one of them can fly on level first)
+		Vec Mid;
+		for (int Key : Keys) Mid += Crafts.find(Key)->second.P * (1.0 / std::max<size_t>(1, Keys.size()));
+		const double Reach = Mid.Z / std::tan(DiveReachDeg * Deg) + 80.0 * DiveRunInMost;
+		for (size_t K = 0; K < Owed.size();)
+		{
+			const Ship* Her = nullptr;
+			for (const Ship& S : ShipsNow) if (S.Id == Owed[K].Id) Her = &S;
+			if (!Her || Flat(Her->At - Mid) > Reach)
+			{
+				Owed.erase(Owed.begin() + static_cast<long>(K));
+				continue;
+			}
+			Owed[K].Blows = std::max(1, Owed[K].Blows); // (sunk by this strike on another's hits: a blow of its own)
+			++K;
+		}
+		for (const Ship& S : ShipsNow)
+		{
+			if (S.bSunk || std::any_of(Owed.begin(), Owed.end(), [&S](const Mark& M) { return M.Id == S.Id; })) continue;
+			Mark M;
+			M.Id = S.Id;
+			M.Far = Flat(S.At - Aim);
+			Rest.push_back(M);
+		}
+		std::stable_sort(Rest.begin(), Rest.end(), [](const Mark& A, const Mark& B) { return A.Far < B.Far; });
+		if (Rest.size() + Owed.size() > 4) Rest.resize(Owed.size() >= 4 ? 0 : 4 - Owed.size());
+		std::vector<int> Plan;
+		// (round after round: a bomb more than her hits at each ship hit, for the one that misses; then the others; then
+		// the ships hit again)
+		while (Plan.size() < Keys.size())
+		{
+			const size_t Was = Plan.size();
+			for (Mark& M : Owed)
+				if (Plan.size() < Keys.size() && M.Given <= M.Blows)
+				{
+					Plan.push_back(M.Id);
+					M.Given++;
+				}
+			if (Plan.size() > Was) continue;
+			for (Mark& M : Rest)
+				if (Plan.size() < Keys.size() && M.Given < 2)
+				{
+					Plan.push_back(M.Id);
+					M.Given++;
+				}
+			if (Plan.size() > Was) continue;
+			if (Owed.empty() && Rest.empty()) break;
+			for (Mark& M : Owed) M.Given = 0;
+			for (Mark& M : Rest) M.Given = 0;
+		}
+		return Plan;
+	}
+
+	int Show::BlowsHeld(int Unit, int Ship) const
+	{
+		int Hits = 0, Ends = 0;
+		for (const Held& H : Later)
+		{
+			if (!H.bForBomb || H.E.Unit != Unit || H.E.Ship != Ship) continue;
+			(H.E.What == "air:ship-hit" ? Hits : Ends)++;
+		}
+		return Hits > 0 ? Hits : Ends > 0 ? 1 : 0;
+	}
+
+	int Show::BlowsFalling(int Unit, int Ship) const
+	{
+		int Count = 0;
+		for (const Thing& B : Small) Count += B.Kind == ThingKind::Bomb && B.bStrikes && B.Ship == Ship && B.Group == Unit ? 1 : 0;
+		return Count;
+	}
+
+	int Show::DiversAt(int Unit, int Ship) const
+	{
+		int Count = 0;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& C = Pair.second;
+			if (C.Group == Unit && C.Doing == Role::Dive && (C.Step == Phase::Peel || C.Step == Phase::Plunge) && !C.bDropped && (Ship < 0 || C.Target == Ship)) Count++;
+		}
+		return Count;
+	}
+
+	Vec Show::DiveAim(const Craft& C, const Vec& To) const
+	{
+		// (let go at 600 m a bomb falls away under her line of sight: 90 m short from a dive of 55 degrees, 15 from 80)
+		const double Down = Clamp(-C.Gam, 40.0 * Deg, 85.0 * Deg);
+		const double Sink = C.Spd * std::sin(Down);
+		const double Fall = (std::sqrt(Sink * Sink + 2.0 * Gee * 600.0) - Sink) / Gee;
+		const double Short = Clamp(600.0 / std::tan(Down) - C.Spd * std::cos(Down) * Fall, 0.0, 250.0);
+		const Vec Way(To.X - C.P.X, To.Y - C.P.Y, 0.0);
+		return Len(Way) > 1.0 ? To + Norm(Way) * Short : To;
+	}
+
+	const Ship* Show::DivesOn(const Craft& C) const
+	{
+		for (const Ship& S : ShipsNow) if (S.Id == C.Target) return &S;
+		return nullptr;
+	}
+
+	bool Show::WillStrike(const Craft& C) const
+	{
+		// (those of her group still to let go at the same ship, and how many of them will before her: the lower)
+		int With = 0, Before = 0;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& O = Pair.second;
+			if (O.Key == C.Key || O.Group != C.Group || O.Target != C.Target || O.Doing != Role::Dive || O.bDropped || (O.Step != Phase::Peel && O.Step != Phase::Plunge)) continue;
+			With++;
+			Before += O.P.Z < C.P.Z || (O.P.Z <= C.P.Z && O.Key < C.Key) ? 1 : 0;
+		}
+		const int Owed = BlowsHeld(C.Group, C.Target) - BlowsFalling(C.Group, C.Target);
+		const auto D = DiveStrikes.find(C.Group);
+		const bool bFirst = D == DiveStrikes.end() || !D->second.Gone.count(C.Target);
+		// (the first at a ship misses her where the hits can wait for those behind)
+		const int Skip = bFirst && Owed <= With ? 1 : 0;
+		return Before >= Skip && Before < Owed + Skip;
+	}
+
+	Vec Show::ShipPlace(const Craft& C, const Ship& Her, bool bStrikes) const
+	{
+		// (by her own key: no draw of the dice)
+		auto Share = [&C](uint32_t Salt)
+		{
+			return static_cast<double>((static_cast<uint32_t>(C.Key) * 2654435761u + Salt * 2246822519u) % 65536u) / 65536.0;
+		};
+		const Vec Along = Ahead(Her.Face), Abeam = RightOf(Her.Face);
+		if (bStrikes) return Her.At + Along * ((Share(1) - 0.5) * 0.6 * Her.Long) + Abeam * ((Share(2) - 0.5) * 0.5 * Her.Beam);
+		auto InHull = [](const Ship& S, const Vec& P)
+		{
+			const Vec Off(P.X - S.At.X, P.Y - S.At.Y, 0.0);
+			return std::fabs(Off.Dot(Ahead(S.Face))) < S.Long * 0.5 + 8.0 && std::fabs(Off.Dot(RightOf(S.Face))) < S.Beam * 0.5 + 8.0;
+		};
+		// (beside her, one side or the other, clear of every hull: farther out until it is)
+		const double Side = Share(3) < 0.5 ? -1.0 : 1.0;
+		Vec Down;
+		for (int Try = 0; Try < 8; ++Try)
+		{
+			const double Off = Her.Beam * 0.5 + DiveMissLeast + DiveMissMore * (Share(4) + Try / 2);
+			Down = Her.At + Along * ((Share(1) - 0.5) * 1.1 * Her.Long) + Abeam * ((Try % 2 ? -Side : Side) * Off);
+			if (std::none_of(ShipsNow.begin(), ShipsNow.end(), [&InHull, &Down](const Ship& S) { return InHull(S, Down); })) break;
+		}
+		return Down;
+	}
+
+	void Show::LayOnShip(Thing& B, const Craft& C)
+	{
+		const Ship* Her = DivesOn(C);
+		if (!Her) return;
+		B.Group = C.Group;
+		B.Ship = Her->Id;
+		B.bStrikes = WillStrike(C);
+		DiveStrikes[C.Group].Gone[Her->Id]++;
+		const Vec Down = ShipPlace(C, *Her, B.bStrikes);
+		double X = 0.0, Y = 0.0;
+		LandsAt(B, X, Y);
+		B.bWant = true;
+		B.WantX = Down.X;
+		B.WantY = Down.Y;
+		Check.ShipBombs++;
+		Check.ShipBombMove = std::max(Check.ShipBombMove, std::hypot(X - Down.X, Y - Down.Y));
+	}
+
+	bool Show::ShowBlow(int Unit, int Ship)
+	{
+		std::vector<Event> Blow;
+		for (size_t K = 0; K < Later.size();)
+		{
+			const Held& H = Later[K];
+			if (!H.bForBomb || H.E.Unit != Unit || H.E.Ship != Ship) { ++K; continue; }
+			// (a hit, and the end that follows it before her next hit; or an end alone)
+			if (!Blow.empty() && H.E.What == "air:ship-hit") break;
+			Blow.push_back(H.E);
+			Later.erase(Later.begin() + static_cast<long>(K));
+		}
+		for (const Event& E : Blow) Release(E);
+		return !Blow.empty();
+	}
+
+	std::vector<Show::ShipBlow> Show::BlowsToCome() const
+	{
+		std::vector<ShipBlow> Told;
+		auto Take_ = [this, &Told](const Event& E, double At)
+		{
+			const bool bHit = E.What == "air:ship-hit", bTorpedo = E.Strike == "torpedo";
+			if ((!bHit && E.What != "air:ship-sunk") || (E.Strike != "dive" && !bTorpedo)) return;
+			// (an end goes with the last hit before it by the same strike)
+			for (size_t K = Told.size(); !bHit && K-- > 0;)
+			{
+				ShipBlow& B = Told[K];
+				if (B.Group != E.Unit || B.Ship != E.Ship || B.bTorpedo != bTorpedo) continue;
+				B.bEnds = true;
+				B.bBig = E.bBig;
+				return;
+			}
+			ShipBlow B;
+			B.Group = E.Unit;
+			B.Ship = E.Ship;
+			B.bTorpedo = bTorpedo;
+			B.bEnds = !bHit;
+			B.bBig = !bHit && E.bBig;
+			B.At = bTorpedo ? At : 0.0;
+			B.Divers = bTorpedo ? 0 : DiversAt(E.Unit, E.Ship);
+			Told.push_back(B);
+		};
+		for (const Held& H : Later) Take_(H.E, H.At);
+		for (const Event& E : Queue) Take_(E, AirT + std::max(0.0, E.T - ShownT) * Scale + TorpedoWait);
+		return Told;
+	}
+
+	std::vector<Show::Diver> Show::DiversDown() const
+	{
+		std::vector<Diver> Told;
+		if (!bShipStruck) return Told;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& C = Pair.second;
+			if (C.Doing != Role::Dive || C.Step != Phase::Plunge || C.bDropped || C.bLaneRun) continue;
+			const Ship* Her = DivesOn(C);
+			if (!Her) continue;
+			Diver D;
+			D.Plane = C.Key;
+			D.Group = C.Group;
+			D.Ship = Her->Id;
+			D.bStrikes = WillStrike(C);
+			D.Down = ShipPlace(C, *Her, D.bStrikes);
+			Told.push_back(D);
+		}
+		return Told;
+	}
+
+	void Show::LooseBlows()
+	{
+		if (!bShipStruck) return;
+		for (size_t K = 0; K < Later.size(); ++K)
+		{
+			if (!Later[K].bForBomb) continue;
+			const int Unit = Later[K].E.Unit, Ship = Later[K].E.Ship;
+			DiveStrike& D = DiveStrikes[Unit];
+			if (!bEnded && Later[K].At > AirT)
+			{
+				if (BlowsFalling(Unit, Ship) > 0 || DiversAt(Unit, Ship) > 0) continue;
+				if (AirT < D.LooseAt + ShipLooseGap) continue;
+				// (the strike's first bomb down, or nobody left to let one go)
+				const bool bAnyFalling = std::any_of(Small.begin(), Small.end(), [Unit](const Thing& B) { return B.Kind == ThingKind::Bomb && B.Ship >= 0 && B.Group == Unit; });
+				if (D.FirstDown >= 0.0 ? AirT < D.FirstDown + ShipLooseGap : bAnyFalling || DiversAt(Unit, -1) > 0) continue;
+			}
+			D.LooseAt = AirT;
+			Check.BlowsLoose++;
+			ShowBlow(Unit, Ship);
+			return; // (one a frame: the list has changed under this)
 		}
 	}
 
@@ -7103,6 +7393,8 @@ namespace AirShow
 					B.Group = C.Group;
 					LayBomb(B);
 				}
+				// (a dive bomber's, on the ship she dived on or beside her: SetShipStruck)
+				if (bShipStruck && C.Doing == Role::Dive && !B.bTorpedo && !B.bWant) LayOnShip(B, C);
 				Small.push_back(B);
 				C.StickAway++;
 				Check.StickBombs++;
@@ -7141,8 +7433,14 @@ namespace AirShow
 		if (bShips)
 		{
 			// Held until the bombs or the torpedoes could have reached her: the stage shows the hit as the bombs land.
-			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? 14.0 : 20.0;
+			const double Wait = E.Strike == "level" ? 26.0 : E.Strike == "dive" ? 30.0 : E.Strike == "torpedo" ? TorpedoWait : 20.0;
 			Later.push_back(Held{ E, AirT + Wait, false });
+			// (a dive bomber's: until her own bomb lands, SetShipStruck)
+			if (bShipStruck && E.Strike == "dive" && !bEnded)
+			{
+				Later.back().At = AirT + DiveWaitMost;
+				Later.back().bForBomb = true;
+			}
 			return;
 		}
 		if (E.What == "end") bEnded = true;
@@ -7465,6 +7763,13 @@ namespace AirShow
 				for (const Ship& S : ShipsNow) if (!S.bSunk) Marks.push_back(&S);
 				std::sort(Marks.begin(), Marks.end(), [&At](const Ship* A, const Ship* B) { return Flat(A->At - At) < Flat(B->At - At); });
 				if (Marks.size() > 4) Marks.resize(4);
+				// (SetShipStruck: at the ships the battle has them hit, first)
+				std::vector<int> Plan;
+				if (bShipStruck)
+				{
+					Keys.erase(std::remove_if(Keys.begin(), Keys.end(), [this](int Key) { return Find(Key)->Doing != Role::Slot; }), Keys.end());
+					Plan = DiveMarks(E, At, Keys);
+				}
 				int K = 0;
 				for (int Key : Keys)
 				{
@@ -7474,6 +7779,9 @@ namespace AirShow
 					C.Step = Phase::Peel;
 					C.StepT = -K * 0.9;
 					C.Target = Marks.empty() ? -1 : Marks[static_cast<size_t>(K) % Marks.size()]->Id;
+					if (static_cast<size_t>(K) < Plan.size()) C.Target = Plan[static_cast<size_t>(K)];
+					C.RunIn = 0.0;
+					C.bOver = false;
 					K++;
 				}
 				return;
@@ -10359,7 +10667,17 @@ namespace AirShow
 					Hit.Text = T.Lead > 1 ? "stick" : T.Lead == 1 ? "one" : "";
 					Hit.Id = T.Serial;
 					Check.Bombs++;
-					if (T.bWant) BombDown(T);
+					if (T.Ship >= 0)
+					{
+						// (SetShipStruck: on her deck the stage draws what it does, ShipHit; beside her, a column of water)
+						if (T.bStrikes) Hit.What = "ship";
+						Hit.Key = T.Ship;
+						const int Unit = T.Group, Ship = T.Ship;
+						DiveStrike& D = DiveStrikes[Unit];
+						if (D.FirstDown < 0.0) D.FirstDown = AirT;
+						if (T.bStrikes && ShowBlow(Unit, Ship)) Check.BlowsCarried++;
+					}
+					else if (T.bWant) BombDown(T);
 				}
 			}
 			else if (T.Kind == ThingKind::Piece)
@@ -10394,6 +10712,7 @@ namespace AirShow
 		}
 		// (the sticks due on their lead's, let go where the battle's own drops are: before the pilots fly this frame)
 		DropOnLead();
+		LooseBlows();
 		for (size_t K = 0; K < Later.size();)
 		{
 			// (its time up, a fighter the gunners are to have and one coming into their reach: until it is there)

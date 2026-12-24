@@ -828,6 +828,11 @@ struct FMonthCard
 	FString OffersText;
 	bool bOffersAmber = false;
 	FString OffersAct;
+	/** (Release 2, tc.UI.QuietMonths; the campaign playtest of 24 December 2026, finding 1.) On the card a run of quiet
+	 * months stopped at: the one line it leads with ("Five quiet months passed: it is now March 1941. Stopped because: Italy has
+	 * declared war on you.") and the short list of what the months he did not see brought. Empty on every other card. */
+	FString QuietLine;
+	TArray<FString> QuietList;
 };
 
 /** (Rules 84.3.3) One of FIRST COMMAND's staff notes, a tip or the closing note, in the rules' words for this game. */
@@ -1018,7 +1023,7 @@ struct FHomeBoard
 	TArray<FHomeTile> Tiles;
 	int32 Ready = 0, Going = 0, All = 0;
 	int32 Waits = 0; // (release 2, a queue for a town) towns whose first queued building waits for money
-	TArray<FHomeTown> Towns; // richest first, as the staff ranks them
+	TArray<FHomeTown> Towns; // the best value first (townworth.ts)
 	TArray<FHomeRaise> Raise;
 	// ORDER AGAIN: his own orders of the last month he ordered in, at today's prices.
 	bool bAgain = false, bAgainOk = false;
@@ -1594,9 +1599,13 @@ struct FCampaignView
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
 	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
+	bool bNeutralPorts = false; // (release 2, neutralports.ts) a friend's harbour is shut to warships and troopships fighting an enemy it is at peace with (the switch as set)
+	bool bArmClock = false; // (release 2, armclock.ts) America's new formations, its factories' turn to war work and its fleets' moves follow its patience and its wars, not the calendar (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
+	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
 	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
+	TArray<FIntPoint> SeatsMoved; // (release 2, exile.ts) a government away from its capital: X the capital it left, Y the town it sits in now (province ids). The map moves the capital's mark by it.
 	bool bRoads = false; // (release 2, roads.ts) the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set)
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
@@ -1608,6 +1617,10 @@ struct FCampaignView
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
 	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
+	bool bCabinetAlarm = false; // (release 2, government.ts; the playtest's find 12 of 24 December 2026) the cabinet asks for no enemy town while the country can fall next month
+	bool bNextAim = false; // (release 2, aims.ts; the playtest's find 1 of 24 December 2026) one near aim stands beside the three campaigns
+	bool bStaffSpends = false; // (release 2, staffspends.ts; the playtest's third round of 24 December 2026, find 2) his staff spends its share of each month's money and lets none pile up
+	bool bAnnexAsks = false; // (release 2, annexasks.ts; the playtest's second look of 24 December 2026, find 6) land a dated event would hand him is his cabinet's question first
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
@@ -1690,6 +1703,10 @@ struct FCampaignView
 	bool bCaptured = false;
 	/** (Release 2, foreseen.ts) 'He has read your book': whoever throws the same attack back from one province month after month expects the next one there. */
 	bool bForeseen = false;
+	/** (Release 2, frontier.ts) 'Frontier posts': the player is warned when an army he can see gathers beside his border in peacetime. */
+	bool bPosts = false;
+	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
+	bool bCoastHeld = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;
@@ -1798,6 +1815,15 @@ struct FAttackPreview
 	int32 ChancePct = -1, ChancePctLow = -1, ChancePctHigh = -1; // the chance of taking the place, in whole per cent (100 only when it cannot fail); -1 where the rules give none
 	FString Mass; // where more corps stand in reach than were picked: what sending everyone would come to, in a sentence
 	TArray<int32> MassIds; // ...and the corps to pick to make it so
+	// (Release 2, leftempty.ts; the campaign playtest of 24 December 2026: Flanders won at "about 90%", Antwerp emptied
+	// for it and lost the same month.) What the attack would leave empty behind it, as the rules say it: the warning,
+	// whether it is the red one (a road closed behind an army), who would stay or why nobody can, the words of the
+	// button, and the corps to open the card with instead (none: there is no guard to offer, and no button).
+	FString Empties;
+	bool bEmptiesRed = false;
+	FString EmptiesGuard;
+	FString EmptiesLabel;
+	TArray<int32> GuardIds;
 	// (Version 63) The chance in words (a best guess with its limits where the band is too wide to plan on), what the
 	// fight is likely to cost each side in men either way, and how the card opened: the corps it counts, a sentence
 	// where the staff brought in more than were picked, and the corps that were picked.
@@ -2421,6 +2447,7 @@ struct FLandingPlan
 	// (rules version 83) The test of strength, the card's last note: its heading ("Three months on"), its line, and
 	// how it is to be read ("holds", "even" or "lost").
 	FString AshoreHead, AshoreLine, AshoreTone;
+	FString Shore; // (the campaign playtest, 24 December 2026) a neutral's shore looked at before war: the war question's lines on it, or empty
 };
 
 struct FLandingResult
