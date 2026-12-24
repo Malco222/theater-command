@@ -243,6 +243,7 @@ const oKey = (x: string, y: string): string => `parley:offer:${x}:${y}`;
 const tKey = (a: string, b: string): string => (a < b ? `parley:truce:${a}:${b}` : `parley:truce:${b}:${a}`);
 const hKey = (x: string, y: string): string => `parley:held:${x}:${y}`;
 const wKey = (x: string, y: string): string => `parley:why:${x}:${y}`;
+const fKey = (x: string, y: string): string => `parley:full:${x}:${y}`;
 
 // ---- A war over a claim (where nothing is scripted) ---------------------------------------------------------
 // (Late December 2026.) At Anything goes a neighbour may march on the player for a province it claims (claims.ts,
@@ -269,6 +270,17 @@ function claimWar(g: Game, x: string, y: string): { id: string; ground: Region[]
 const rivalWar = (g: Game, y: string): boolean => rivalOn(g) && !!g.flags[claimKeys(y).rival];
 /** Ground of x's own that y holds beside the ground it claimed. */
 const beyond = (g: Game, x: string, y: string, claimed: Region[]): Region[] => g.regions.filter((r) => r.owner === x && r.ctrl === y && !claimed.includes(r));
+/**
+ * (A rival's demand, the mended rule played by hand to the war's end that December: America took Attu back in the middle
+ * of the great war, with twenty-five of its places in Japan's hands, and Japan's army stood still again and went for
+ * Attu alone: one division on one rock stopped an empire.) A rival that has once held more of his ground than it
+ * named has made it a war for more, and fights it in full for good: marked here as the months turn and as its own month
+ * ends, read by claimAims, struck with the war. Never written for a neighbour's claim, nor with that rule's switch off.
+ */
+function markFull(g: Game, x: string, y: string): void {
+  const c = claimWar(g, x, y);
+  if (c && rivalWar(g, y) && g.flags[fKey(x, y)] === undefined && beyond(g, x, y, c.ground).length) g.flags[fKey(x, y)] = g.turn;
+}
 function settleOf(g: Game, x: string, y: string): ParleySettle | null {
   const c = claimWar(g, x, y);
   if (!c) return null;
@@ -287,14 +299,16 @@ function settleOf(g: Game, x: string, y: string): ParleySettle | null {
 /**
  * Where a neighbour that marched on the player for a claim may still attack him: the ground it claimed while he holds
  * it, and nowhere once it holds all of it, until it has held it at 'stand' openings of a month. Null where it fights the
- * war in full: no such war, the offer grown old, another war beside this one, or ground of its own in his hands (he has
- * made it a war for more).
+ * war in full: no such war, the offer grown old, another war beside this one, ground of its own in his hands (he has
+ * made it a war for more), or, a rival's, more of his ground once in its hands than it named (it has).
  */
 export function claimAims(g: Game, y: string): string[] | null {
   const me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return null;
   const c = claimWar(g, me.id, y);
   if (!c || !c.ground.length || (g.flags[hKey(me.id, y)] ?? 0) >= PARLEY.sand.stand) return null;
+  // (a rival that has held more of his than it named: markFull)
+  if (g.flags[fKey(me.id, y)] !== undefined) return null;
   if (g.nations[y].atWar.some((e) => e !== me.id) || g.regions.some((r) => r.owner === y && r.ctrl === me.id)) return null;
   return c.ground.filter((r) => r.ctrl !== y).map((r) => r.name);
 }
@@ -337,6 +351,23 @@ function standReach(g: Game, x: string, y: string): Region[] {
   return [...out];
 }
 /**
+ * (A rival's demand, the same game: the warning named Manila, Honolulu and Pearl Harbor, the three places worth most, and
+ * what fell first was Alaska, beside the island Japan had taken.) What a rival can reach, named for its warning: first the
+ * place nearest the ground it named and holds (beside it by land, or the fewest seas from it; the one worth most, then by
+ * name), said to be so, then the largest of the rest. As `places` where it holds none of that ground or nothing is nearer.
+ */
+function reachNamed(g: Game, y: string, reach: Region[], ground: Region[]): string {
+  const S = PARLEY.says, held = ground.filter((r) => r.ctrl === y);
+  if (!held.length || reach.length < 2) return places(reach);
+  const d = new Int16Array(g.seas.length).fill(-1), q: number[] = [];
+  for (const r of held) for (const z of r.seas) if (d[z] < 0) { d[z] = 1; q.push(z); }
+  for (let i = 0; i < q.length; i++) for (const j of g.seas[q[i]].adj) if (d[j] < 0) { d[j] = d[q[i]] + 1; q.push(j); }
+  const far = (r: Region): number => (held.some((h) => h.nb.includes(r.id)) ? 0 : r.seas.reduce((m, z) => (d[z] > 0 && d[z] < m ? d[z] : m), 9999));
+  const near = [...reach].sort((a, b) => far(a) - far(b) || b.vp - a.vp || (a.name < b.name ? -1 : 1))[0];
+  if (far(near) >= 9999) return places(reach);
+  return fill(S.reachNear, { near: near.name, ground: places(held), places: places(reach.filter((r) => r !== near)) });
+}
+/**
  * What the card says of its army beside an offer for the ground it claimed: how long it still stands, or that it no
  * longer does. In the last month it stands, and from then on, also what comes: the war in full, and what of his it can
  * reach. (The rival's demand played by hand that December: "Its army no longer waits for your answer" in May, and in
@@ -346,9 +377,10 @@ function standWords(g: Game, x: string, y: string): string {
   const S = PARLEY.says, left = standLeft(g, x, y);
   if (left === null) return '';
   if (left > 0) return left === 1 ? S.claimStandNext : fill(S.claimStandMore, { n: left });
-  const reach = standReach(g, x, y), c = claimWar(g, x, y);
-  const then = left === 0 ? (reach.length ? fill(S.claimThen, { places: places(reach) }) : S.claimThenBare) : reach.length ? fill(S.claimNow, { places: places(reach) }) : S.claimNowBare;
-  const goes = c && rivalWar(g, y) ? ` ${fill(S.rivalGoes, { places: places(c.ground) })}` : '';
+  const reach = standReach(g, x, y), c = claimWar(g, x, y), rival = !!c && rivalWar(g, y);
+  const where = rival ? reachNamed(g, y, reach, c!.ground) : places(reach);
+  const then = left === 0 ? (reach.length ? fill(S.claimThen, { places: where }) : S.claimThenBare) : reach.length ? fill(S.claimNow, { places: where }) : S.claimNowBare;
+  const goes = rival ? ` ${fill(S.rivalGoes, { places: places(c!.ground) })}` : '';
   return `${left === 0 ? S.claimStand : S.claimStandOver} ${then}${goes}`;
 }
 /** Why an offer for the ground y claimed is withdrawn: it no longer holds that ground, or (a rival's) it has taken more. */
@@ -435,7 +467,7 @@ export function parleyMonth(g: Game): void {
   const foes = me ? parleyFoes(g) : [];
   // The count of a war that is over, or no longer the player's, is struck.
   for (const k of Object.keys(g.flags)) {
-    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:') && !k.startsWith('parley:base:') && !k.startsWith('parley:held:') && !k.startsWith('parley:why:')) continue;
+    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:') && !k.startsWith('parley:base:') && !k.startsWith('parley:held:') && !k.startsWith('parley:why:') && !k.startsWith('parley:full:')) continue;
     const [, , x, y] = k.split(':');
     if (!me || x !== me.id || !foes.includes(y)) delete g.flags[k];
   }
@@ -449,6 +481,7 @@ export function parleyMonth(g: Game): void {
     const c = claimWar(g, me.id, y);
     if (c && c.ground.length && c.ground.every((r) => r.ctrl === y)) g.flags[hKey(me.id, y)] = (g.flags[hKey(me.id, y)] ?? 0) + 1;
     else delete g.flags[hKey(me.id, y)];
+    markFull(g, me.id, y);
     const settle = settleOf(g, me.id, y), due = read.all && (g.flags[nKey(me.id, y)] ?? 0) >= parleyNeed(g);
     const offered = g.flags[oKey(me.id, y)] !== undefined, was = kinds[(g.flags[wKey(me.id, y)] ?? 0) - 1];
     if (offered && !read.all && !settle) {
@@ -479,6 +512,7 @@ export function parleyTaken(g: Game, y: string): void {
   if (!g.human || g.flags.parley !== 1 || g.flags[claimKeys(y).at] === undefined) return;
   const me = player(g);
   if (!me || !parleyOn(g) || !covered(g, me.id, y)) return;
+  markFull(g, me.id, y);
   if (g.flags[oKey(me.id, y)] !== undefined) {
     // (A rival's demand, settleOf: its offer for the ground it named alone is withdrawn the month it takes more, as its
     // own month ends, so that he reads it in his next turn and no offer stands on his list that it would not sign.)
@@ -566,6 +600,7 @@ function makePeace(g: Game, x: string, y: string, settle: ParleySettle | null = 
   delete g.flags[oKey(x, y)];
   delete g.flags[hKey(x, y)];
   delete g.flags[wKey(x, y)];
+  delete g.flags[fKey(x, y)];
   // (the claim it marched for is settled, or has come to nothing: its country looks round for another in time, sandclaims.ts)
   if (settle) g.flags[`amb:done:${settle.id}`] = g.turn;
   // America's patience (roused.ts), on a peace between Japan and America: what is used up is set down to what one
