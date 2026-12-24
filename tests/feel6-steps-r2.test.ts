@@ -37,9 +37,9 @@ function press(words: string): string {
 const holder = (name: string): string => { const g = loadGame(TC().save().text)!; return g.regions.find((r) => r.name === name)!.ctrl; };
 
 describe('the sixth round\'s picture steps say what the rules give', () => {
-  it('has nine steps, each numbered above it', () => {
-    expect(orders).toHaveLength(9);
-    for (let i = 1; i <= 9; i++) expect(steps).toMatch(new RegExp(`^# 00${i}: `, 'm'));
+  it('has thirteen steps, each numbered above it', () => {
+    expect(orders).toHaveLength(13);
+    for (let i = 1; i <= 13; i++) expect(steps).toMatch(new RegExp(`^# ${String(i).padStart(3, '0')}: `, 'm'));
   });
 
   it('the Soviet Union, December 1941', () => {
@@ -52,7 +52,14 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     says(part.heading);
     says(`"${part.rows[0].title}" and "${part.rows[0].lines[0]}"`);
     says(`"${part.rows[1].title}" and "${part.rows[1].lines[0]}"`);
-    expect(part.rows.map((r) => r.buttons.map((b) => b.label))).toEqual(part.rows.map((r) => [r.title.startsWith('Storm ') ? 'STORM IT' : 'ATTACK', 'PICK UP THE ARMY']));
+    expect(part.rows.map((r) => r.buttons.map((b) => b.label))).toEqual(part.rows.map((r) => (r.title.startsWith('Storm ') ? ['STORM IT', 'PICK UP THE ARMY'] : ['ATTACK', 'OPEN ITS CARD'])));
+    // (The biggest battle, and the first card's own place: the list's last steps open it.)
+    const big = part.rows.filter((r) => r.lines.some((l) => l.startsWith('The biggest battle')));
+    expect(big).toHaveLength(1);
+    says(`in the row "${big[0].title}", the line "${big[0].lines.find((l) => l.startsWith('The biggest battle'))}"`);
+    const card = part.rows.flatMap((r) => r.buttons).find((b) => b.label === 'OPEN ITS CARD')!, [, , army, at] = card.act.split(':').map(Number), g = loadGame(TC().save().text)!;
+    says(`the army at ${g.regions[army].name} in hand`);
+    says(`"The attack on ${g.regions[at].name}"`);
     const note = press('ATTACK AT 4 PLACES');
     says(`"${note}"`);
     const q = moves(), then = q.sections[0];

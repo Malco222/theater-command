@@ -190,7 +190,7 @@ describe('the page MOVE THE ARMY', () => {
       expect(row.title).toMatch(/ {2}\u00B7 {2}(about \d+%|\d+ to \d+%)$/);
       expect(row.title.startsWith('Storm ')).toBe(x.what === 'storm');
       expect(row.lines[0]).toContain(`${x.corps.length} corps`);
-      expect(row.buttons.map((b) => b.act)).toEqual([key, `goto:army:${x.from[0]}`]);
+      expect(row.buttons.map((b) => [b.label, b.act])).toEqual(x.what === 'storm' ? [['STORM IT', key], ['PICK UP THE ARMY', `goto:army:${x.from[0]}`]] : [['ATTACK', key], ['OPEN ITS CARD', `goto:attack:${x.from[0]}:${x.at}`]]);
       expect(row.lines.some((l) => /yours to call\.$/.test(l))).toBe(!x.sure);
       // What it costs if it is won, and what if it is not.
       if (x.what === 'attack') expect(row.lines[1]).toMatch(/^Likely to cost you about [\d,]+ men if it is won, [\d,]+ if it is thrown back\.$/);
@@ -198,6 +198,21 @@ describe('the page MOVE THE ARMY', () => {
     const bill = Number(/Likely to cost you about ([\d,]+) men in all\./.exec(all(p)!.tip)![1].replace(/,/g, ''));
     expect(Math.abs(bill - sure.reduce((n, x) => n + (x.won ?? 0), 0))).toBeLessThan(60);
     expect(part.text).toContain('Armies you told to hold and corps you sent somewhere yourself are left out.');
+  });
+
+  it('names the biggest battle his own field command could fight, once, and opens its card from the row', () => {
+    for (const name of [SOV, GER]) {
+      const g = open(name), list = attacksNow(g).slice(0, 8), part = attacks(page())!, size = (x: GoodAttack): number => x.corps.length + x.foes;
+      const at = part.rows.findIndex((r) => r.lines.includes('The biggest battle on this list. To command it yourself, open its card.'));
+      expect(part.rows.filter((r) => r.lines.some((l) => /^The biggest battle/.test(l)))).toHaveLength(1);
+      expect(list[at].what).toBe('attack');
+      expect(size(list[at])).toBe(Math.max(...list.filter((x) => x.what === 'attack' && x.foes > 0).map(size)));
+      // The ground has a field of its own for these corps, as the card asks (CampaignPlayerController::WeighFieldOffer).
+      expect((TC().battleLook(list[at].corps, list[at].at) as { ticket: unknown }).ticket).toBeTruthy();
+    }
+    // The 3D side of that press: the army at the first number in hand, and the card of the attack on the second.
+    const cpp = read('Source/TheaterCommand/Campaign/CampaignPlayerController.cpp'), way = cpp.slice(cpp.indexOf('Parts[1] == TEXT("attack") && Parts.Num() >= 4 && PickUpArmyIn(Number)'));
+    expect(way.slice(0, 700)).toMatch(/FCString::Atoi\(\*Parts\[3\]\);[\s\S]*bAttack\)[\s\S]*OpenFaceOffAside\(Enemy\);/);
   });
 
   it('orders one attack from its row, with exactly the corps it names', () => {

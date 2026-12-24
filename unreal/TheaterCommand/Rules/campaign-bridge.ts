@@ -12166,7 +12166,7 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
  * first, since the march up follows what they win; the armies with nothing to do last (moves-attacks.ts, moves-open.ts).
  */
 function frontHalves(s: Game, up: boolean): [PageHalf, PageHalf] {
-  const hits = attackHalf(s, up), open = openHalf(s, up, holdOrderOn());
+  const hits = attackHalf(s, up, (x) => !!battleTable.battleLook(x.corps, x.at)?.ticket), open = openHalf(s, up, holdOrderOn());
   const idle = (x: { heading: string }): boolean => x.heading.startsWith('NOTHING WORTH DOING');
   return [
     { top: [...hits.top, ...open.top.filter((b) => b.act !== 'postidle')], sections: [...hits.sections, ...open.sections.filter((x) => !idle(x))], head: [hits.head, open.head].filter(Boolean).join('. ') },

@@ -5262,6 +5262,21 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 			{
 				CampaignSounds::Play(this, TEXT("pickup"), 0.5f);
 			}
+			else if (Parts[1] == TEXT("attack") && Parts.Num() >= 4 && PickUpArmyIn(Number))
+			{
+				// (release 2, the campaign's sixth round: a row of MOVE THE ARMY, "goto:attack:<where the army stands>:<the
+				// enemy province>".) The card of that attack, as a right click on the province with this army in hand opens it.
+				const int32 Enemy = FCString::Atoi(*Parts[3]);
+				const FReachRegion* There = FindReach(Enemy);
+				if (There && There->bAttack)
+				{
+					OpenFaceOffAside(Enemy);
+				}
+				else
+				{
+					CampaignSounds::Play(this, TEXT("pickup"), 0.5f); // (no longer in its reach: the army is in hand, and the map shows where it can go)
+				}
+			}
 		}
 		return;
 	}

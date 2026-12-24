@@ -42,14 +42,24 @@ function yours(s: Game, x: GoodAttack): string {
   return 'What stands there is half a guess, so it is yours to call.';
 }
 
-function attackRow(s: Game, up: boolean, x: GoodAttack): PageRow {
-  const why = yours(s, x), cost = price(x), storm = x.what === 'storm';
+/** Corps on both sides from which a battle is worth a word of its own. */
+const BIG = 4;
+/** The largest battle on the list that his own field command could fight (`field`: the ground has one), or null: the generals settle them all at one press, and this is the one he would be sorry to miss. */
+function biggest(all: GoodAttack[], field: (x: GoodAttack) => boolean): GoodAttack | null {
+  const size = (x: GoodAttack): number => x.corps.length + x.foes;
+  return all.filter((x) => x.what === 'attack' && x.foes > 0 && size(x) >= BIG).sort((a, b) => size(b) - size(a) || a.at - b.at).slice(0, 3).find(field) ?? null;
+}
+
+function attackRow(s: Game, up: boolean, x: GoodAttack, big: boolean): PageRow {
+  const why = yours(s, x), cost = price(x), storm = x.what === 'storm', from = x.from[0] ?? x.at;
   return {
     nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
-    lines: [whoGoes(s, x), ...(cost ? [cost] : []), ...(why ? [why] : [])], tones: ['', ...(cost ? ['muted'] : []), ...(why ? ['amber'] : [])],
+    lines: [whoGoes(s, x), ...(cost ? [cost] : []), ...(big ? ['The biggest battle on this list. To command it yourself, open its card.'] : []), ...(why ? [why] : [])],
+    tones: ['', ...(cost ? ['muted'] : []), ...(big ? [''] : []), ...(why ? ['amber'] : [])],
     buttons: [
-      { label: storm ? 'STORM IT' : 'ATTACK', act: `strike:${storm ? 's' : 'a'}${x.at}`, ok: up, tip: up ? `${whoGoes(s, x)} The battle is decided at once, as when you leave it to your generals. To command it yourself, press PICK UP THE ARMY and ${storm ? 'choose STORM on its card' : `right-click ${place(s, x)}`}.` : NOT_UP },
-      { label: 'PICK UP THE ARMY', act: `goto:army:${x.from[0] ?? x.at}`, ok: true, tip: `Takes the army at ${s.regions[x.from[0] ?? x.at].name} in hand on the map.` },
+      { label: storm ? 'STORM IT' : 'ATTACK', act: `strike:${storm ? 's' : 'a'}${x.at}`, ok: up, tip: up ? `${whoGoes(s, x)} The battle is decided at once, as when you leave it to your generals. ${storm ? 'To see to it on the map, press PICK UP THE ARMY and choose STORM on its card.' : 'To command it yourself, press OPEN ITS CARD.'}` : NOT_UP },
+      storm ? { label: 'PICK UP THE ARMY', act: `goto:army:${from}`, ok: true, tip: `Takes the army at ${s.regions[from].name} in hand on the map.` }
+        : { label: 'OPEN ITS CARD', act: `goto:attack:${from}:${x.at}`, ok: up, tip: up ? `Takes the army at ${s.regions[from].name} in hand and opens the card of the attack on ${place(s, x)}, where you choose who goes and whether you fight it yourself or send them in.` : NOT_UP },
     ],
   };
 }
@@ -57,10 +67,11 @@ function attackRow(s: Game, up: boolean, x: GoodAttack): PageRow {
 export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections']; head: string }
 
 /** This half as the bridge puts it on the page: its button, its section, and its words for the page's head. */
-export function attackHalf(s: Game, up: boolean, all: GoodAttack[] = up ? attacksNow(s) : []): AttackHalf {
+export function attackHalf(s: Game, up: boolean, field: (x: GoodAttack) => boolean = () => false): AttackHalf {
+  const all = up ? attacksNow(s) : [];
   const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
   if (!all.length && !done.length) return { top: [], sections: [], head: '' };
-  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0);
+  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS), bill = sure.reduce((sum, x) => sum + (x.won ?? 0), 0), big = biggest(all.slice(0, ROWS), field);
   const top: PageButton[] = !sure.length ? [] : [{
     label: sure.length === 1 ? `ATTACK ${place(s, sure[0]).toUpperCase()}` : `ATTACK AT ${sure.length} PLACES`, act: 'strike:all', ok: up,
     tip: `Orders ${sure.length === 1 ? 'the attack' : 'the attacks'} at ${listed([...sure.slice(0, 6).map((x) => place(s, x)), ...(sure.length > 6 ? [`${sure.length - 6} more`] : [])])}, ${sure.length === 1 ? '' : 'each '}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind.${bill >= 100 ? ` Likely to cost you about ${men(bill)} men${sure.length === 1 ? '' : ' in all'}.` : ''} The ${sure.length === 1 ? 'battle is' : 'battles are'} decided at once.`,
@@ -71,7 +82,7 @@ export function attackHalf(s: Game, up: boolean, all: GoodAttack[] = up ? attack
       heading: `ATTACKS WORTH MAKING${n ? `  \u00B7  ${n}` : ''}`,
       text: [...done, n ? 'Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all. Armies you told to hold and corps you sent somewhere yourself are left out.' : 'No other attack looks worth making this month.'].join('\n'),
       rows: [
-        ...all.slice(0, ROWS).map((x) => attackRow(s, up, x)),
+        ...all.slice(0, ROWS).map((x) => attackRow(s, up, x, x === big)),
         ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${place(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []),
       ],
     }],
