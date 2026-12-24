@@ -32,7 +32,6 @@ namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Batt
 namespace AirHull { struct FLaying; struct FSooting; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
-namespace AirWreck { struct Mesh; } // (Battle/AirWreck.h: the row flyRealWreck)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -791,15 +790,24 @@ private:
 		int32 Mask = 0, Kind = 0, Variant = 0;
 		double Share = 0.2;
 		bool bNear = false, bShadow = false;
+		/** (what is left of her, not what fell) */
+		bool bRest = false;
 		FQuat Stood = FQuat::Identity;
 		FTransform From;
 		FVector Born = FVector::ZeroVector, Heart = FVector::ZeroVector, Off = FVector::ZeroVector;
 		uint64 Drawn = 0;
+		/** (one of a painted aircraft drawn close to) Her pack, what is laid on it, the level it is cut from, and her inks as
+		 * worn as she was (AirWreck::Ink's order); all empty for one in plain paint. */
+		TSharedPtr<const AirHull::FPack, ESPMode::ThreadSafe> Pack;
+		TSharedPtr<AirHull::FLaying, ESPMode::ThreadSafe> Laid;
+		int32 Level = 0;
+		TArray<TWeakObjectPtr<UMaterialInterface>> Inks;
 	};
 	struct FWreckCut;
+	struct FWreckWhole;
 	TMap<int32, FWreckPiece> WreckPieces;
 	TMap<FString, TSharedPtr<FWreckCut, ESPMode::ThreadSafe>> WreckCuts;
-	TMap<FString, TSharedPtr<AirWreck::Mesh, ESPMode::ThreadSafe>> WreckFrom;
+	TMap<FString, TSharedPtr<FWreckWhole, ESPMode::ThreadSafe>> WreckFrom;
 	uint64 WreckFrame = 0;
 	double WreckMs = 0.0;
 	int32 WreckSaid = 0;
@@ -1474,7 +1482,8 @@ private:
 	bool WreckHolds(const FPlaneMade& Made, const AirShow::PlaneOut& P, double Away) const;
 	bool WreckRest(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, double Away);
 	void WreckTick();
-	FWreckCut* WreckCutOf(const FString& Shape, int32 Mask, double Share, int32 Kind, int32 Variant);
+	FWreckCut* WreckCutOf(const FWreckPiece& Piece);
+	void WreckPaint(FWreckPiece& Piece, const FPlaneMade& Made, int32 Key, double Away) const;
 	UProceduralMeshComponent* WreckMeshOf(FWreckPiece& Piece, USceneComponent* On, bool bShadow);
 	FString WreckShapeOf(const FPlaneMade& Made, double Away) const;
 	void HullShow(FPlaneMade& Made, bool bShow);

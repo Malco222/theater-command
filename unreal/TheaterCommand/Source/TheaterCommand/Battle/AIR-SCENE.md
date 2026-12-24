@@ -3879,7 +3879,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Left as they are, seen by rights: the gunners in the open (Dauntless, Devastator, Sturmovik), the open waist and beam
    windows (B-17, Wellington), the He 111's upper hood open behind, the padding of a cockpit's rim. The slit under the hood's
    foot on the Betty, the Nell and the twin-engined bomber shows a finger of a pilot's waist inside it.
-   Known, not of this: the SM.79's windscreen is badly closed in the modeller's file (a hole over each pilot).
+   The SM.79's windscreen, badly closed in the modeller's file (a hole over each pilot), is item 132's.
    The first run left the glasses of the moved men's goggles where they had been, 2 to 8 cm off them (Betty, Nell, SM.79, the
    twin-engined bomber: eighteen glasses): moved after them the same evening. `air_glass_test` G1 finds a cup under every glass.
    Tests: `python Tools/men_inside.py --check Content/Models` (any Python with bpy, 2 minutes); air_planes_fine_test pins the
@@ -3932,7 +3932,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    until now. Within 2,500 m she is drawn as what is left of her, cut at the same line, her strikes put by and the
    airscrews of the wing that went gone with it.
    The new B-17's wings, tail and fuselage are her own breaks (item 123) while `flyTornOff` is on; only her scraps are these.
-   Known: a painted type's piece wears her model file's paint, not her sheets', and a falling wing has no airscrew.
+   (A painted type's piece wore her model file's paint, not her sheets', and a falling wing had no airscrew: item 133.)
    Tests: air_wreck_test (over 12,000 checks: every part and scrap of all 42 aircraft files, near shape and far). Look for on the Mac:
    any aircraft breaking up near the eye (Bremen's Fw 190s and Bf 109s, a Lancaster over the Ruhr), no flat board anywhere, no
    jump in frames as one breaks up, and the lines "wreckage cut from the aircraft: ..." with each cut's faces and time.
@@ -3959,3 +3959,47 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for on the Mac: "Air battle ground: ... painted aside in ..." well under its old 8 to 9 s; no frame over 200 ms in the three
    seconds after "24 close-up shapes made" (the timing eye jumps into the box 2.0 s into the flyover, `-TheaterAirTimeEye`; in a
    played raid it comes when the player goes to the formation); and "the opening held ..." no longer than before. Not timed on a Mac yet.
+132. **The SM.79 has a cabin** (release 2, 24 December 2026; no row, no switch, no engine call: `Tools/sm79_cabin.py`, her model
+   file, her pack and her sheets). Brian, 23 December: "make sure all the planes have the same level of detail and glass
+   cockpits"; hers was the one that did not. The modeller laid her hump, her pilots' cabin and her roof as three bodies
+   through one another, and the roof came out on top: sheet metal where her windscreen and side windows are, slivers of
+   glass standing out of it, and a dorsal gun out of a closed hump with nobody behind it. The tool cuts away all of her above the
+   shoulder from the wing's leading edge to behind the hump, near shape and far, and lays one skin there by the same three-view
+   the modeller measured: a framed windscreen with a middle post, two side windows and two rear windows a side, the open step
+   at the hump's end, and behind the glass a panel, a wheel before each pilot with his arms to it, a floor and a bulkhead.
+   Her dorsal gunner is her second pilot's shape stood in his opening, his hands at a gun that now has a breech. Near
+   90,621 triangles (86,974 before), far 9,344 (11,028).
+   With it: her pack and three sheets painted again (a changed sheet needs `TC_REBUILD=M_AirHull`; json and pack go together,
+   or the game refuses the pack), her row in `AirTurretLaws.h` for the gun over the cabin, which clears the wider roof at 20 to
+   25 degrees down where it was 22.5 to 30, and her pin in air_planes_fine_test. `men_inside.py` knows her gunner stands in
+   the open by rights, `planes_fine.py` her three crew. `tools/plane-skins/shot.py` drew every number twice as high as the
+   game does (`PaintedNumerals`: the mark's radius is its whole height), which had looked like a fault of the Wellington and
+   the Lancaster and was none.
+   Tests: planes_fine, glass, turret, gunners, skins, looks, wreck, bombs, perf, unit colours, box apart, shots, engine out.
+   Look for: the sky seen through her cabin from abeam, two pilots, a gunner behind the hump. Known: a hair line on the left of
+   her deck ahead of the windscreen, where the new skin laps the old.
+133. **A painted aircraft's wing falls in the paint it flew in, with its airscrews** (release 2, 24 December 2026; inside the row
+   `flyRealWreck`, no new row, switch or asset). Item 125 painted the 29 types; item 128 cut their pieces out of the model
+   file's plain shape. So near the eye a wing changed its paint in the frame it parted: soft-edged camouflage for sharp, no
+   wear, no plate edges, and an engine with no airscrew on it.
+   **The cut** (`AirWreck::TakeHull`, `TakeInk`): out of the pack she is drawn by, each point keeping its place on her sheet, and
+   out of what is laid over her, so that a star that the tear runs through is torn with the skin under it. What is new (her
+   frames, bars, the insides of her plates) reads the sheet's one white square (`Hull.White`) in its own colour. The burnt edge
+   is laid over the sheet's colour, so it is a lighter black there than on a plain one. One mesh with a section an ink (`ByInk`).
+   **Its ink** (`WreckPaint`): the four she wears herself, with her own share of dirt, not copies. Only a piece first told of
+   within 350 m through the lens, cut from her first level within 24 m and from her second farther out; the new B-17's scraps
+   always from her second, her first is 259,000 triangles. One shot down before her marks are laid falls without them, and the
+   log says so.
+   **Airscrews** (`AirWreck::Screw`, `AirParts::StoppedScrew`): a part takes those whose hubs are on it, standing still, each
+   stopped at another angle: the same blades her near disc shows when an engine is out. On what is left of her they are discs
+   that turn, as before.
+   What is laid on her skin (`FLaying::Ink`, `Far`) is now kept while the row is on, where it was let go once its mesh was made.
+   Off, all of that as before; and the plain types' cuts are the same to the byte (40 of 40 compared, built with clang++), but
+   for the airscrews on them.
+   Tests: air_wreck_test (now over 16,000 checks) cuts all 29 painted types and the new B-17 with a mark on each wing: every
+   point on a sheet, her skin where it was on it, marks and airscrews on the right part and no other, all of it in its four
+   inks. `AirBattleWreck.inl` was built against a stand-in for the engine with g++ and clang++ and run on packs: 13 to 63 ms a
+   cut on a thread. Not built by Unreal yet.
+   Look for on the Mac: "wreckage cut from the aircraft: ... in her painted sheets" with its times (a mesh well under 5 ms); a
+   Lancaster's or a Heinkel's wing falling near the eye in the same green and brown as the rest of her, her cross or roundel on
+   it, its airscrew still.

@@ -56,7 +56,7 @@ def mark(tag, r, px):
     if tag.startswith("UK") or tag.startswith("FRA"):
         w = 2 * r + 0.02; out, inn = ((22, 32, 58), (140, 30, 26)) if tag.startswith("UK") else ((140, 30, 26), (22, 32, 58))
         return K.draw([(disc(r), out), (disc(r * 0.66), K.WHITE), (disc(r * 0.34), inn)], w, w, px), w, w
-    if tag == "#": return K.word("24", 2 * r, 0.32 * r, px, K.WHITE)
+    if tag == "#": return K.word("24", r, 0.15 * r, px, K.WHITE)      # (r is a number's whole height: CampaignMiniatures.cpp, PaintedNumerals)
     return None
 
 
