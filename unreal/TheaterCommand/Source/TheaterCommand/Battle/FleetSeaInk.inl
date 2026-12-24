@@ -267,7 +267,7 @@ struct FleetSeaFns
 		// showing as rows; so does letting them go toward the far sea)
 		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
 		// (and no two seas break alike: here a whole crest goes over, there only its tip, so that they are not all of a size)
-		Gate = Gate + 0.36f * (Large.w - 0.5f) - 0.045f;
+		Gate = Gate + 0.30f * (Large.w - 0.5f) - 0.065f;
 		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
 		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
 		// (what a crest leaves where it broke: thin foam, that lies there some seconds more and goes)
