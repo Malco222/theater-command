@@ -157,7 +157,7 @@ describe('from FIGHT to the after card, on the table\'s own calls', () => {
     expect(start, String(TC().customWhy())).toBeTruthy();
     if (orders) {
       const of = (side: boolean) => start.view.units.filter((u: any) => (u.side === start.view.me) === side);
-      expect(TC().battleOrder({ do: 'attack', units: of(true).map((u: any) => u.id), target: of(false)[0].id })).toBeTruthy();
+      expect(TC().battleOrder({ do: 'attack', units: of(true).map((u: any) => u.id), target: of(false)[0].id }).ok).toBe(true);
     }
     TC().battleSpeed(4);
     let out = start.view;
@@ -188,7 +188,7 @@ describe('from FIGHT to the after card, on the table\'s own calls', () => {
     TC().customSeaStart(spec({ size: 'great' }));
     TC().battleSpeed(1);
     let out = TC().battleTick(1);
-    TC().battleOrder({ do: 'dice' });
+    expect(TC().battleOrder({ do: 'dice' }).ok).toBe(true);
     for (let k = 0; k < 20 && !out.over; k++) out = TC().battleTick(4);
     expect(out.over).toBeTruthy();
     const end = TC().battleEnd();

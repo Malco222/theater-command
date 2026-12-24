@@ -31,11 +31,11 @@ function fight(TC, st, { staffAt = Infinity } = {}) {
   const units = st.view.units, me = st.view.me, his = units.filter((u) => u.side === me), foes = units.filter((u) => u.side !== me);
   ok(his.length > 0 && foes.length > 0 && units.every((u) => text(u.nat)), 'both sides have ships, each with whose she is');
   TC('battleSpeed', 1);
-  ok(TC('battleOrder', { do: 'attack', units: his.map((u) => u.id), target: foes[0].id }), 'his fleet takes an order');
+  ok(TC('battleOrder', { do: 'attack', units: his.map((u) => u.id), target: foes[0].id }).ok === true, 'his fleet takes an order');
   let v = st.view, n = 0, handed = false;
   while (!v.over && n < 600) {
     if (n === 1) ok(his.some((u) => v.sea.orders[u.id]) && !foes.some((u) => v.sea.orders[u.id]), 'the view says his orders and none of the enemy\'s');
-    if (!handed && v.t >= staffAt) { TC('battleOrder', { do: 'dice' }); handed = true; }
+    if (!handed && v.t >= staffAt) { ok(TC('battleOrder', { do: 'dice' }).ok === true, 'the staff takes the rest'); handed = true; }
     v = TC('battleTick', 4); n++;
     ok(v && v.sea && v.sea.chance >= 0 && v.sea.chance <= 1, 'every view has the desk\'s part', v && v.sea);
   }

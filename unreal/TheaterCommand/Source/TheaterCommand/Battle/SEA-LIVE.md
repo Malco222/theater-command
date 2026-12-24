@@ -77,7 +77,7 @@ sea: {
   strike: { "<id>": { ready: bool, in: seconds, why?: string } }    // his carriers
 }
 ```
-- Orders: `TC.battleOrder(command)`: `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
+- Orders: `TC.battleOrder(command)`, which answers `{ ok }` (an object either way: read its `ok`): `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
   main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll'}`,
   `{do:'dice'}`, `{do:'sea:speed',units,speed:'slow'|'cruise'|'flank'}`, the strike `{do:'ability',key:'strike',...}` as `sea-page.ts` sends it.
 - `TC.battleTick(battleSeconds)` answers the view. `battleSpeed [1]` first, so that a battle second asked is one given, and
