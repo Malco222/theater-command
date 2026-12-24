@@ -14,6 +14,10 @@
 #     uneven mix of the two, so "does the fight HOLD 60" is the question, and speed-hold60-vin asks it: on a warm Mac the general's
 #     fight needs about 3.7 ms less of 20.
 #   - New, and only in a game that has the switch: speed-leaves-vin, speed-leaves-off and speed-leaves-on (tc.Speed.StillLeaves).
+#   - The processor is at the limit too: in the general's fight the game thread reads 12 to 17 ms a frame of the 16.7 a steady 60 allows
+#     (the live news' pump, the men, the smoke's sending), and the RHI thread 6 to 7.5 where the quiet view has 1.6. phases.py beside this
+#     script lays any unbilled log out five seconds at a time (game, the battle's tick and its jobs, RHI, draw, chip): read it beside
+#     viewbill.py for every piece in turns, since a way that lightens the chip alone cannot hold 60 where the game thread is over.
 # THE FIRST DECIDES A SWITCH, with the day's pair (row picturesize passes at Vinnitsa); before 24 Dec 15:50Z the first three did: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
