@@ -162099,7 +162099,7 @@ ${standing8}`,
       const cost = handDownPrice(s, nat, kind, o.at, t.cost);
       sizes.push({ divs: d, cost, months: corpsTurns(s, kind, o.at, t.months), pays: whyNoSize(s, nat, kind, d, o.at) === null, men: menFor(d), wait: saving(cost) });
     }
-    const pick5 = sizes.find((x) => x.pays) ?? (near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
+    const pick5 = sizes.find((x) => x.pays) ?? (quick(s) ? sizes[sizes.length - 1] : near2 ? void 0 : sizes.find((x) => x.men && x.wait <= 6) ?? sizes[sizes.length - 1]);
     return pick5 ? { divs: pick5.divs, own: own2, cost: pick5.cost, months: pick5.months, ok: pick5.pays && !held4, men: pick5.men, fullMen: menFor(own2), fullIn } : null;
   }
   function homeBoard(s) {
