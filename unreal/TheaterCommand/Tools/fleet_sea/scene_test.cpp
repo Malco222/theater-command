@@ -6,6 +6,7 @@
 // Usage: scene_test recording.json [out=FILE at=SECONDS ship=N away=METRES round=DEGREES up=METRES lens=DEGREES fire=1]
 #include "marks_shim.h"
 
+#include "Battle/FleetSeaCore.h"
 #include "Battle/FleetWake.h"
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaShow.h"
@@ -36,10 +37,7 @@ struct FSeaBattleState
 class FFleetSeaSheet
 {
 public:
-	struct FFire
-	{
-		double X = 0.0, Y = 0.0, High = 10.0, Broad = 10.0, Bright = 1.0;
-	};
+	using FFire = FleetSea::Fire;
 	FleetWake::Scene& Scene() { return Laying; }
 	void SetFires(const TArray<FFire>& Given) { Fires = Given; }
 	FleetWake::Scene Laying;
@@ -57,6 +55,22 @@ public:
 	int32 Hurt = -1;
 };
 
+/** The effects kit (Effects/BattleEffects.h), as the burning oil asks it where its flames stand: an oval turned by its
+ * number, told only from the third time it is asked on (as while the kit is still drawing). */
+class FBattleEffects
+{
+public:
+	bool OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
+	{
+		if (++Asked[Id] < 3) return false;
+		const double Way = 0.7 * Id;
+		Long = FVector2D(35.0 * std::cos(Way), 35.0 * std::sin(Way));
+		Wide = FVector2D(-14.0 * std::sin(Way), 14.0 * std::cos(Way));
+		return true;
+	}
+	mutable std::map<int32, int> Asked;
+};
+
 class ASeaBattle
 {
 public:
@@ -72,6 +86,7 @@ public:
 	TMap<int32, FSeaFire> SeaFires;
 	static constexpr int32 StageOil = 238000;
 	AAirStage* Stage = nullptr;
+	std::unique_ptr<FBattleEffects> Effects = std::make_unique<FBattleEffects>();
 	TSet<int32> MenJumping;
 	TMap<int32, double> MenLanded;
 	FVector EyeAt = FVector::ZeroVector;
@@ -134,7 +149,7 @@ namespace
 		}
 		for (const FleetWake::Track& T : S.Tracks) F << "track " << T.HeadX << ' ' << T.HeadY << ' ' << T.WayX << ' ' << T.WayY << ' ' << T.Run << ' ' << T.Strong << ' ' << T.Along << '\n';
 		for (const FleetWake::Patch& P : S.Patches) F << "patch " << P.X << ' ' << P.Y << ' ' << P.WayX << ' ' << P.WayY << ' ' << P.A << ' ' << P.B << ' ' << P.Fresh << ' ' << P.Old << ' ' << P.Smooth << ' ' << P.Oil << ' ' << P.Up << ' ' << P.Hollow << ' ' << P.Ragged << ' ' << P.Seed << '\n';
-		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Broad << ' ' << One.Bright << '\n';
+		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Ax << ' ' << One.Ay << ' ' << One.Bx << ' ' << One.By << ' ' << One.Bright << '\n';
 		for (const SeaShow::ShipOut& Ship : G.State->Show.Ships())
 		{
 			if (Ship.bShown && Ship.Dived < 3.0) F << "hull " << Ship.At.X << ' ' << Ship.At.Y << ' ' << Ship.At.Z + Ship.Heave << ' ' << Ship.Heading << ' ' << Ship.Heel << ' ' << Ship.Pitch << ' ' << Ship.Long << ' ' << Ship.Class << ' ' << (Ship.Nation.empty() ? "-" : Ship.Nation) << '\n';
@@ -331,7 +346,7 @@ int main(int Argc, char** Argv)
 		}
 		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires)
 		{
-			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright }), T, -2);
+			Numbers.Ask(Fine({ Fire.X, Fire.Y, Fire.High, Fire.Ax, Fire.Ay, Fire.Bx, Fire.By, Fire.Bright }), T, -2);
 			Shares.Ask(Whole(Fire.Bright), T, -2);
 		}
 		MostShips = std::max(MostShips, S.Ships.size());
@@ -348,7 +363,7 @@ int main(int Argc, char** Argv)
 	if (Ask.count("list"))
 	{
 		for (const SeaShow::ShipOut& Ship : Show.Ships()) std::printf("  ship %d %s %s at %.0f %.0f heading %.0f, %.1f m/s, wake %.2f%s%s\n", Ship.Key, Ship.Class.c_str(), Ship.Nation.c_str(), Ship.At.X, Ship.At.Y, Ship.Heading, Ship.Speed, Ship.Wake, Ship.bBurning ? ", burning" : "", Ship.Doing == SeaShow::Fate::Sinking ? ", sinking" : "");
-		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires) std::printf("  fire at %.0f %.0f, %.0f high, %.0f broad, %.2f\n", Fire.X, Fire.Y, Fire.High, Fire.Broad, Fire.Bright);
+		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires) std::printf("  fire at %.0f %.0f, %.0f high, on %.0f by %.0f, %.2f\n", Fire.X, Fire.Y, Fire.High, std::hypot(Fire.Ax, Fire.Ay), std::hypot(Fire.Bx, Fire.By), Fire.Bright);
 	}
 	if (Ask.count("out"))
 	{
