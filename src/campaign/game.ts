@@ -71,6 +71,7 @@ import { govCapital, govMonth, govMul, judgeDirective } from './government';
 import { footHold } from './footing';
 import { MANPOWER, classArrives, drawMen, menLeft, menRules, menSpare, menWarning, menWords, poolAtStart, raisable } from './manpower';
 import { rowHooks } from './musterhooks';
+import { armHooks } from './armhooks';
 import { legionDrafts } from './legions';
 import { draftsMul } from './difficulty';
 import { traitAttack, traitDefence, traitDrafts, traitLevy, traitNames } from './traits';
@@ -91,6 +92,7 @@ import { clientWar, tiedPair } from './far';
 import { atomFallen, atomMonth, atomPress } from './atom';
 import { demandInstead, keepersOf, keptForces, pacificWar } from './pacific';
 import { fits, fitCount, islandOf, roomLeft, roomRefusal, roomSays, swapFits, swapRefusal, roomForDivision } from './islands';
+import { takesNoRoom } from './postroom';
 import { frontOfRow, onLiveFront } from './planfronts';
 import { bookKept } from './stations';
 import { floorWords, witherAt, witherDrop, witherFed, witherMonth, withered } from './wither';
@@ -366,6 +368,13 @@ export function placeOwns(name: string, start = false): string {
  * island test, as the first line does, never typed".
  */
 export const onOrAt = (r: Region): 'on' | 'at' => (r.nb.length === 0 ? 'on' : 'at');
+
+/**
+ * The title of the news that troops were taken off by sea (display only): with a title of its own the line is a band of
+ * news on the month's card of the player whose troops they were, his allies and his enemies; without one it was left to
+ * the newsreel, and a player never read on his card that his own army had been lifted off a beach.
+ */
+const EVACUATED = 'Taken off by sea';
 
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
   g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag, ...(tag?.head ? { head: theWords(tag.head) } : {}) });
@@ -731,8 +740,12 @@ export const friendlyUnits = (g: Game, r: Region, nat: string): Corps[] => r.uni
 export const fortRows = (g: Game): boolean => g.flags.open === 1 && g.flags.fortRows === 1;
 /** True for a fortress row under the fortress rows' rules: any corps of the fortress kind, every nation's, the book's rows and release 1's alike. */
 export const fortRow = (g: Game, u: Corps): boolean => u.kind === 'fort' && g.flags.fortRows === 1 && g.flags.open === 1;
-/** True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z). */
-export const roomless = fortRow;
+/**
+ * True for a corps that takes no place among the five a province holds: fortress troops, as engineers do not (06:12Z).
+ * (Release 2, postroom.ts, behind its own switch: and a guard post in the field, a corps of a few hundred men, among
+ * the first few of its side there. With that switch off this is `fortRow` and nothing more.)
+ */
+export const roomless = (g: Game, u: Corps): boolean => fortRow(g, u) || takesNoRoom(g, u);
 /**
  * The fortress rows' share of a defence (06:15Z (a)), by their base strength against everyone's: their works face
  * every attacker, those come from behind as well, while the field corps in the intervals keep the outflanked rule.
@@ -3705,7 +3718,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
         c.str *= 0.75; c.org = 0.2; c.ap = 0;
         liftedOut(c, target, dest);
         defU[i].fate = 'evacuated';
-        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat }); }
+        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
       } else if ((back = !town && !overrun && !shattered ? fallThrough(g, c, target, outs) : null)) {
         // (Units decide: its side's ground next to the field is full, not lost. It falls back through it, or into it.)
         place(g, c, back); c.ap = 0; defU[i].fate = 'retreated'; if (driveOut(g)) defU[i].to = back.id; chased(c, back, i);
@@ -4985,7 +4998,7 @@ export function evacuate(g: Game, c: Corps): boolean {
   liftedOut(c, r, dest);
   if (!g.flags[`evac:${g.turn}`]) {
     g.flags[`evac:${g.turn}`] = 1;
-    headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat });
+    headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat, head: EVACUATED });
   }
   return true;
 }
@@ -5570,7 +5583,9 @@ export function rowComes(g: Game, nat: string, j: number): 'notYet' | 'due' | 'e
   if (g.flags[`sent:${j}`]) return 'ended';
   // (Japan's war plans, the muster: a row the staff has not called is still to come from its date on, whatever holds
   // it; one it has called comes from that month. `rowHooks`; null everywhere else.)
-  const M = rowHooks.when?.(g, nat, j, row) ?? null;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, America's rows wait for the army's
+  // clock in the same way. `armHooks`; null everywhere else.)
+  const M: { hold: true } | { at: number; place?: string } | null = rowHooks.when?.(g, nat, j, row) ?? armHooks.when?.(g, nat, j, row) ?? null;
   if (M && 'hold' in M) return g.turn >= row[0] ? 'due' : 'notYet';
   if (M?.place) { row = [...row]; row[5] = M.place; }
   const { booked, o } = rowWords(g, nat, row);
@@ -6801,7 +6816,9 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // staff calls it, not on its date. Uncalled it waits, and from its date on the wait is written so that no half
     // year runs against it; called, the month of the call stands in the place of its date, and it gathers on the
     // quay the staff names where its own is not Japan's. `rowHooks`: null for every row where the rule does not read.)
-    const M = row[1] === nat && !g.flags[`sent:${i}`] ? rowHooks.when?.(g, nat, i, row) ?? null : null;
+    // (America arms as the war comes closer, armclock.ts: America's rows wait for the army's clock by the same two
+    // answers, held or come. `armHooks`: null for every row where that rule does not read.)
+    const M: { hold: true } | { at: number; place?: string } | null = row[1] === nat && !g.flags[`sent:${i}`] ? rowHooks.when?.(g, nat, i, row) ?? armHooks.when?.(g, nat, i, row) ?? null : null;
     if (M && 'hold' in M) { if (g.turn >= row[0]) waitRow(g, i); return; }
     if (M?.place) { row = [...row]; row[5] = M.place; }
     // (The row's words as this month reads them: `rowWords`, which `rowComes` reads too.)
@@ -7546,6 +7563,30 @@ function formRow(g: Game, nat: string, row: any[], id: number, take = false): bo
   return true;
 }
 
+/**
+ * The player's one line of news for the corps and garrisons his army's dated rows gave him this month (24 December
+ * 2026, from a war as America: twelve corps stood on the map one September with no word on his month's card). News
+ * of home, words only: what forms, where and when is the rows' own and is not touched.
+ */
+function datedNews(g: Game, nat: string, came: Corps[]): void {
+  if (!came.length) return;
+  const at = (c: Corps): string => `${onOrAt(g.regions[c.reg])} ${g.regions[c.reg].name}`;
+  let where: string;
+  if (came.length <= 2) where = came.map((c) => `${c.name} ${at(c)}`).join(' and ');
+  else {
+    const places = new Map<number, number>();
+    for (const c of came) places.set(c.reg, (places.get(c.reg) ?? 0) + 1);
+    const said = [...places].map(([reg, n]) => `${g.regions[reg].name}${n > 1 ? ` (${n})` : ''}`);
+    where = `at ${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}`;
+    if (said.length === 1) where = `at ${said[0]}`;
+  }
+  const lead = came.length === 1 ? 'A new formation joins your army' : `${came.length} new formations join your army`;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, the rows come by the army's clock and
+  // the line says so. `armHooks`; null everywhere else.)
+  const how = armHooks.words?.(g, nat) ?? "by the army's own schedule";
+  headline(g, 'info', `${lead} this month ${how}, at no cost to you: ${where}.`, nat, came[0].reg);
+}
+
 export function startPhase(g: Game, nat: string): void {
   const n = g.nations[nat];
   fadeWorks(g, nat);
@@ -7557,8 +7598,14 @@ export function startPhase(g: Game, nat: string): void {
   // Reinforcements from the pre-war mobilisation, and the armies and fronts formed later from men already under arms.
   // (A row of the formations list is numbered in the one list of offers after the dated rows: `formId`.)
   const early = (setup as any).reinforcements as any[];
+  // (What stood before the month's dated rows, for the player's one line of news below: read, never written.)
+  const stood = nat === g.human && g.turn > 1 ? new Set(g.corps) : null;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, America's rows of these lists come as
+  // the army's clock passes their months, later than the first month of `span` and up to the second, in the place of
+  // the calendar's month. `armHooks`: null for every other country, and with that rule's switch off.)
+  const span = armHooks.span?.(g, nat) ?? null;
   [...early, ...((setup as any).formations ?? [])].forEach((row: any[], j: number) => {
-    if (row[0] !== g.turn || row[1] !== nat) return;
+    if (row[1] !== nat || (span ? !(row[0] > span[0] && row[0] <= span[1]) : row[0] !== g.turn)) return;
     formRow(g, nat, row, j >= early.length ? formId(j - early.length) : -1);
   });
   // (The far side: the player's reorganisations offered and not yet answered stand or lapse as any offer does: ruling
@@ -7566,6 +7613,7 @@ export function startPhase(g: Game, nat: string): void {
   if (hisOffers(g, nat)) ((setup as any).formations ?? []).forEach((row: any[], k: number) => { if (offerOpen(g, nat, formId(k))) offerStands(g, nat, row, formId(k)); });
   // The fortress rows of this month, and those whose orders take them out of their works (the fortress rows' switch on).
   fortsMonth(g, nat);
+  if (stood) datedNews(g, nat, g.corps.filter((c) => c.nat === nat && !c.dead && !stood.has(c)));
   expeditions(g, nat);
   // Corps whose long passage ends this month come ashore after the month's arrival rows (ruling 229, part 1).
   landVoyages(g, nat);

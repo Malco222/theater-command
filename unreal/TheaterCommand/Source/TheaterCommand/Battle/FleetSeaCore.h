@@ -12,7 +12,7 @@ namespace FleetSea
 {
 	enum class Number : int
 	{
-		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Fire0, Fire1, Fire2, Fire3, Fires, Count
+		Fan0, Fan1, Turn0, Turn1, Per0, Per1, Cells, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun, Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, Count
 	};
 	inline constexpr int NumberCount = static_cast<int>(Number::Count);
 	/** The parameter's name in the material. */
@@ -40,11 +40,11 @@ namespace FleetSea
 	 * (Subject metres off along the sea; 0: where its middle meets the water), a broad one some twelve times as wide. */
 	void WindowsFor(double EyeX, double EyeY, double EyeUp, double Facing, double Pitch, double HalfWide, double Subject, Window (&Out)[2]);
 
-	/** A fire on or over the water: its foot on the board, how high its flames stand and how broad it is (metres), how bright
-	 * (0 to 1; 0: none). The waves mirror the nearest and brightest four. */
+	/** A fire on or over the water: its foot on the board, how high its flames stand (metres), the two half axes of the oval
+	 * they stand on (metres, on the board), how bright (0 to 1; 0: none). The waves mirror the nearest and brightest four. */
 	struct Fire
 	{
-		double X = 0.0, Y = 0.0, High = 0.0, Broad = 0.0, Bright = 0.0;
+		double X = 0.0, Y = 0.0, High = 0.0, Ax = 5.0, Ay = 0.0, Bx = 0.0, By = 5.0, Bright = 0.0;
 	};
 	inline constexpr int MostFires = 4;
 

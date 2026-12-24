@@ -37,6 +37,8 @@ namespace LandShade
 		/** The outline's pieces: no straight piece longer than Step, Arc pieces a corner. */
 		double Step = 0.7;
 		int Arc = 5;
+		/** Laid as a ring alone: nothing further inside the outline than Deep (FromAbove). */
+		bool bRing = false;
 		/** For the outer edge's waver. */
 		uint32_t Seed = 1;
 	};
@@ -103,7 +105,8 @@ namespace LandShade
 	/**
 	 * Lays the shade (Out emptied first). Rings round the outline's core (the box less its corners' radius): four
 	 * inside, from Deep in to the outline, and five outside to the feather's edge, its distance wavering along the
-	 * outline (two waves round it, from the seed); the core filled from its middle at the deepest share.
+	 * outline (two waves round it, from the seed); the core filled from its middle at the deepest share, or left open
+	 * where only a ring is asked for.
 	 */
 	inline void Make(const Shape& S, Mesh& Out)
 	{
@@ -170,7 +173,10 @@ namespace LandShade
 			Out.Light.push_back(static_cast<float>(std::clamp(Light, 0.0, 1.0)));
 		};
 		// (the core's middle, at the deepest share)
-		Put(F.CX, F.CY, S.Belly);
+		if (!S.bRing)
+		{
+			Put(F.CX, F.CY, S.Belly);
+		}
 		for (int J = 0; J < Rings; ++J)
 		{
 			for (const Way& W : Ring)
@@ -183,8 +189,8 @@ namespace LandShade
 			}
 		}
 		// The core's fill: a fan from its middle to the first ring (the core's edge pushed out by R - Deep, convex).
-		const uint32_t First = 1;
-		for (size_t K = 0; K < N; ++K)
+		const uint32_t First = S.bRing ? 0u : 1u;
+		for (size_t K = 0; K < N && !S.bRing; ++K)
 		{
 			const uint32_t A = First + static_cast<uint32_t>(K), B = First + static_cast<uint32_t>((K + 1) % N);
 			Out.Triangles.insert(Out.Triangles.end(), { 0u, A, B });
@@ -250,6 +256,32 @@ namespace LandShade
 		return S;
 	}
 
+	/**
+	 * The shade in the general's view (with the row "armourskin"). His view used to lay her whole shade 1.4 times as big:
+	 * its dark middle, a tenth of the light, came out a metre and more round her as a smudge, and the Mac drew it over her
+	 * own hull too, all but her highest parts (24 December: the same two half-tracks black with it and pale without), so
+	 * tanks stood near-black on the field. So from above only what shows of it is laid: a ring, darkest at her outline,
+	 * soft to nothing outside her and half a metre in under her, and nothing further in, where her hull hides the ground;
+	 * drawn over her by mistake it cannot blacken her. A gun is open and the ground shows through her (bOpen): hers is
+	 * whole, and faint.
+	 */
+	inline Shape FromAbove(const Shape& Laid, bool bOpen)
+	{
+		Shape S = Laid;
+		S.Edge = 1.0 - 0.76 * (1.0 - Laid.Edge);
+		S.Feather = 0.9 * Laid.Feather;
+		if (bOpen)
+		{
+			S.Belly = std::max(0.8, Laid.Belly);
+			S.Edge = std::max(0.86, S.Edge);
+			return S;
+		}
+		S.bRing = true;
+		S.Belly = 1.0;
+		S.Deep = 0.85 * Laid.Deep;
+		return S;
+	}
+
 	/** The shade's strength where snow lies (0 none to 1 the whole field): the snow throws the sun back up under a
 	 * vehicle, so less of it is lost there; at full snow 0.6 of the shade, which keeps a tank's belly over L 100 on
 	 * snow at L 158 (the material lays it as 1 - Strength x (1 - the share, linear)). */
@@ -306,6 +338,48 @@ namespace LandShade
 		S.Lift = 0.03;
 		S.Arc = 3;
 		return S;
+	}
+
+	/** A man's shadow in the sun as the general sees it from above (the row "longshadows"), CastLong metres from his feet
+	 * (the root) along x and 0.44 m wide at the shoulders' height, made longer or shorter by the instance's own x: a man is
+	 * four or five of the picture's points from 250 m, but his shadow is as long as the sun is low, and in a picture from
+	 * the air it is the shadows that are seen first. Light: the share of the open ground's light left in it, as the eye
+	 * measures it (Sunlit's). Laid higher than his own footprint, since the far tiles' ground lies a few centimetres off
+	 * the ground he stands on. */
+	inline constexpr double CastLong = 3.0;
+	inline Shape Cast(double Light)
+	{
+		Shape S;
+		S.LoX = -0.12;
+		S.LoY = -0.22;
+		S.HiX = CastLong;
+		S.HiY = 0.22;
+		S.Corner = 0.2;
+		S.Deep = 0.14;
+		S.Belly = std::clamp(Light, 0.0, 1.0);
+		S.Edge = S.Belly + 0.3 * (1.0 - S.Belly);
+		S.Feather = 0.16;
+		S.Wander = 0.0;
+		S.Lift = 0.12;
+		// (as few pieces as still read as one from 80 m and more: there are as many of these as men in the picture)
+		S.Step = CastLong;
+		S.Arc = 1;
+		return S;
+	}
+
+	/** What the eye measures of the open ground's light in a cast shadow, for Cast: Shade the share left there (linear, the
+	 * day's), Overcast 0 to 1 (under a closed sky nothing throws a shadow of its own: 1, none). */
+	inline double Sunlit(double Shade, double Overcast)
+	{
+		return 1.0 - (1.0 - std::pow(std::clamp(Shade, 0.0, 1.0), 1.0 / 2.2)) * std::clamp(1.0 - Overcast, 0.0, 1.0);
+	}
+
+	/** How long a standing man's shadow is on level ground, metres, by the sun's way up (the sine of its height): never
+	 * under half a metre (the sun overhead) and never past 7, a winter's low sun. */
+	inline double CastLength(double SunUp)
+	{
+		const double Up = std::clamp(SunUp, 0.02, 1.0);
+		return std::clamp(1.7 * std::sqrt(std::max(0.0, 1.0 - Up * Up)) / Up, 0.5, 7.0);
 	}
 
 	/** A body at rest: which way he fell is not known here, so a round shade a metre across at 0.75. */

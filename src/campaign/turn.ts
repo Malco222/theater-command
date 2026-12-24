@@ -95,6 +95,7 @@ import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
+import { frontierMonth } from './frontier';
 import { aiWaits } from './stormstaff';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
@@ -245,6 +246,8 @@ export function beginHuman(g: Game): void {
   yieldMonth(g, current(g));
   // The month's reports come in: what the player's agents have in view is identified afresh.
   reconnoitre(g);
+  // And his frontier posts report what has gathered beside his border in peacetime (release 2, frontier.ts; nothing with that switch off).
+  frontierMonth(g);
   // Fog on raids (airfog.ts, its switch on): and what his side sees of the enemy's air defence is noted, as every staff's is.
   if (raidFogOn(g)) rememberSkies(g, g.human);
   // And the cabinet notes what the attack card reads against the towns he could promise, the way his page now reckons it.
@@ -2945,7 +2948,9 @@ export function rivalStaff(g: Game, nat: string): StaffView | null {
   }
   const cap = n.capital >= 0 ? g.regions[n.capital].name : 'its capital';
   const line = !n.atWar.length ? 'At peace: its staff has no plan of attack.'
-    : !source ? `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`
+    // (24 December 2026, from a war as America at Theatre command: a player whose staff runs his agents has none to
+    // send, and is not told to send one. Words only.)
+    : !source ? (staffRuns(g, me, 'spies') ? `Where its main effort will fall is not known: your staff has no agent reading its books in ${cap}.` : `Where its main effort will fall is not known. An agent reading its books in ${cap} would learn it.`)
     : efforts.length ? efforts.map((e) => `Main effort: ${e.name}, against ${name(e.enemy)}, until ${turnToDate(e.to).label}${e.target !== e.first ? `. It has moved on to ${e.targetName}` : ''}.`).join(' ')
     : offensives.length ? `A general offensive against ${offensives.map((o) => name(o.enemy)).join(' and ')}, under way since ${turnToDate(Math.min(...offensives.map((o) => o.since))).label}.`
     : 'It stands on the defensive: no main effort is named.';

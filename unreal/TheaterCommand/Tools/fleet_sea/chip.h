@@ -134,5 +134,6 @@ namespace Chip
 #define FS_READ(Name, Uv, X, Y) (Name).Grad(Uv, X, Y)
 #define FS_READ_AT(Name, Uv, Lod) (Name).Level(Uv, Lod)
 #define FS_OUT(Type) Type&
+#define FS_BRANCH
 #include "Battle/FleetSeaInk.inl"
 }

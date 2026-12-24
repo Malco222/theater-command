@@ -24,6 +24,8 @@ import type { Side } from '../core/types';
 import { coverAt, groundAt, type Ground } from './field';
 import type { LandBattle } from './sim';
 import { LAND, MOTION, reachOf } from './rules';
+import { fireWhereTheFightIs, gunwise, supportUp, toTheTanks } from './staffguns';
+import { answerTanks, footElsewhere, tankwise, tanksForTanks } from './stafftanks';
 import { STYLE, type Style } from './styles';
 import type { LandUnit } from './units';
 
@@ -105,11 +107,14 @@ export function thinkFor(b: LandBattle, side: Side): void {
     if (b.smoke) smokeIn(b, side, mine, foes);
     if (b.hide) counterSnipers(b, mine, foes);
     if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+    // (The general uses his guns well, sim.gunwise: its teams and batteries fire where the fight is; a plan's on its main effort.)
+    if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, style?.plan && b.plan[side] ? mainNow(b, b.plan[side]!) : null);
     return;
   }
   defend(b, side, style, mine, foes, stand);
   if (b.hide) counterSnipers(b, mine, foes);
   if (knowsKit(b)) gunsOnTanks(b, side, mine, foes);
+  if (gunwise(b, side)) fireWhereTheFightIs(b, side, mine, foes, null);
   // A reserve sent in at a tank block goes round her too; the line's own tanks hold where they stand.
   if (b.measured) seekFlanks(b, side, mine.filter((u) => u.reserve === 'sent'));
   if (b.smoke) smokeIn(b, side, mine, foes);
@@ -245,7 +250,9 @@ function laneFor(b: LandBattle, u: LandUnit, foes: LandUnit[]): LandUnit {
   const t = inLane(u, foes);
   if (!knowsKit(b) || t.kind !== 'arm' || bite(b, u, t) >= LAND.pierce.shy) return t;
   const others = foes.filter((f) => f.kind !== 'arm' && Math.abs(f.x - u.x) < LAND.quiet);
-  return others.length ? inLane(u, others) : t;
+  if (others.length) return inLane(u, others);
+  // (The general plans around tanks, sim.tankwise: with none in its lane, one further across the field that is no tank.)
+  return footElsewhere(b, u, foes) ?? t;
 }
 
 /**
@@ -347,6 +354,8 @@ const ofLine = (f: LandUnit): boolean => f.kind !== 'art' && f.kind !== 'fort';
 
 /** Guns come up until the enemy is in reach, and stand. */
 function gunsUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
+  // (The general uses his guns well, sim.gunwise: an attack's machine-gun teams and batteries go in with their foot.)
+  if (gunwise(b, side) && supportUp(b, side, u, foes)) return;
   const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
   const reach = reachOf(u);
   if (near > reach * 0.9 && !u.order) {
@@ -645,6 +654,9 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
       if (hasTarget(u, foes)) continue;
       // Tanks and lorries go with the nearest pinning foot block, at its target; alone where the line has none.
       const partner = pinFoot.filter((f) => ok(f) && f.order?.kind === 'attack').reduce<LandUnit | null>((m, f) => (!m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m), null);
+      // (The general plans around tanks, sim.tankwise: the tank block of theirs its foot was sent away from is this one's.)
+      const hers = tankwise(b, side) ? tanksForTanks(b, side, u, partner, foes) : null;
+      if (hers) { goIn(b, side, u, hers, foes); continue; }
       const t = partner ? foes.find((f) => f.id === partner.order!.target) : undefined;
       if (partner && t) { P.group[u.id] = partner.id; by(b, side, u, t, partner.id); }
       else goIn(b, side, u, laneFor(b, u, foes), foes);
@@ -761,11 +773,16 @@ function defend(b: LandBattle, side: Side, style: Style | null, mine: LandUnit[]
   for (const u of mine) {
     if (u.team === 'snp' && !skip?.has(u.id)) { snipersUp(b, side, u, mine, foes); continue; }
     if (u.team === 'mg' && u.order?.kind !== 'withdraw' && !skip?.has(u.id)) teamUp(b, side, u, foes);
+    // (The general uses his guns well, sim.gunwise: a battery with no tank before it goes to where the tanks are.)
+    if (u.team === 'atg' && !skip?.has(u.id) && gunwise(b, side)) toTheTanks(b, side, u, foes);
     if (u.kind === 'art' || u.order?.kind === 'withdraw' || skip?.has(u.id)) continue;
     // Hidden in the woods (release 2): its line keeps there, holding its fire, until the enemy finds it.
     if (u.hid && u.reserve !== 'held') continue;
     if (u.reserve === 'held') { if (struck.length) sendTo(u); else if (near) walk(b, side, u, near); continue; }
     if (u.reserve === 'sent') { if (!hasTarget(u, foes) && struck.length) sendTo(u); continue; }
+    // (The general plans around tanks, sim.tankwise: a tank block of the line with no front of its own to hold goes at
+    // the enemy's tanks that are in a fight with its side's foot.)
+    if (tankwise(b, side) && answerTanks(b, side, u, foes, outside)) continue;
     // A quiet stretch: no enemy in this block's lane anywhere on the field, while the line is struck elsewhere.
     if (struck.length && !hasTarget(u, foes) && u.engaged === undefined && !foes.some((f) => Math.abs(f.x - u.home[0]) < LAND.quiet)) { sendTo(u); continue; }
     const away = dist(u.x, u.y, u.home[0], u.home[1]);

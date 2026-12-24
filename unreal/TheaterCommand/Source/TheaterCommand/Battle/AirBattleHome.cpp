@@ -7,19 +7,25 @@
 //  - nothing was ever built there: Battle/AirField lays the runway and all that stands on the field and round it.
 // Painted and built on the pool's threads once the battle's own ground is laid (some 9 s into the opening on the Mac;
 // the shot begins some 17 s in), then laid a piece a frame, out of sight; shown with the shot and gone once the eye has
-// glided off to the battle. Not ready when the shot begins, it is left out whole: the shot is then as it was, and the
-// log says so. The row flyHomeField, "An airfield under the take-off" (off for a run: -TheaterAirNoHomeField). A battle
-// whose ground no painter painted (a stage) has none.
+// glided off to the battle. Not ready when the shot is due, the shot before it stands on its last picture up to 3 s for it
+// (AirDesk::Flyover::Clock); not ready then, it is left out whole: the shot is then as it was, and the log says so.
+// The row flyHomeField, "An airfield under the take-off" (off for a run: -TheaterAirNoHomeField).
+// A battle fought over a stage (Oahu) had none till item 142: its land is a mesh made to be seen from the raid's height, no
+// painter's picture. Battle/AirStageLand paints that same land from close to and lays the field on its slopes; the stage's
+// own bare runway there is left out while the field shows. A stage's field that does not lie on land wide and even enough
+// is left out.
 
 #include "Battle/AirBattle.h"
 
 #include "Async/Async.h"
-#include "Async/ParallelFor.h"
+#include "Battle/AirBands.h"
 #include "Battle/AirBattleLand.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirField.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirSky.h"
+#include "Battle/AirStage.h"
+#include "Battle/AirStageLand.h"
 #include "Campaign/CampaignTextures.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -29,6 +35,7 @@
 #include "TheaterCommand.h"
 
 #include <cmath>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -38,9 +45,18 @@ struct FAirHomeMade
 	struct FPiece
 	{
 		TArray<FVector> Points, Normals;
+		TArray<FVector2D> Uv; // (a sheet's alone)
 		TArray<FColor> Colours;
 		TArray<int32> Triangles;
 	};
+	/** A stage's land, given before the painting begins, and that land as the field paints it (made with the painting); no
+	 * stage, neither. */
+	AirStageLand::Given StageGiven;
+	std::unique_ptr<const AirStageLand::Near> StageLand;
+	/** A stage's: whether the field can lie there. */
+	bool bFits = true;
+	/** A stage's: each picture's sheet, on the land's own triangles. */
+	TArray<FPiece> Sheets;
 	AirField::Site Site;
 	std::string Model;
 	std::vector<AirLand::Frame> Frames;
@@ -50,6 +66,29 @@ struct FAirHomeMade
 	std::vector<AirField::Stand> Fighters;
 	int32 Faces = 0, Trees = 0, Houses = 0;
 	double Asked = 0.0, Seconds = 0.0;
+
+	bool OnStage() const { return StageGiven.Land != nullptr; }
+	/** The ground the field lies on at a board point, metres. */
+	double Ground(double X, double Y) const { return StageLand ? StageLand->Height(X, Y) : AirGround::BoardLand::LandHigh; }
+	/** How far those that roll have come up or down with the ground, Into seconds into the shot, metres: one height for all
+	 * of them, so that their wheels, one mesh, stay under them. */
+	double Risen(double Into) const
+	{
+		double Sum = 0.0;
+		int32 Rolling = 0;
+		for (const AirField::Stand& F : Fighters)
+		{
+			if (F.bRolls && StageLand)
+			{
+				double X = 0.0, Y = 0.0, X0 = 0.0, Y0 = 0.0;
+				AirField::ToBoard(Site, F.Ahead, F.Aside, X0, Y0);
+				AirField::ToBoard(Site, F.Ahead - AirField::RollSpeed * Into, F.Aside, X, Y);
+				Sum += Ground(X, Y) - Ground(X0, Y0);
+				++Rolling;
+			}
+		}
+		return Rolling > 0 ? Sum / Rolling : 0.0;
+	}
 };
 
 namespace
@@ -84,6 +123,34 @@ namespace
 		Out.Triangles.Append(From.Triangles.data(), static_cast<int32>(From.Triangles.size()));
 		return Out;
 	}
+
+	/** A stage's land under a picture as that picture's sheet, Lift metres over it (AAirBattle::World's axes: the board's
+	 * north is the engine's X, its east the engine's Y). */
+	FAirHomeMade::FPiece SheetOf(const AirStageLand::Sheet& From, const AirLand::Frame& F, double Lift, double Units)
+	{
+		FAirHomeMade::FPiece Out;
+		const int32 N = static_cast<int32>(From.Count());
+		Out.Points.Reserve(N);
+		Out.Normals.Reserve(N);
+		Out.Uv.Reserve(N);
+		for (int32 K = 0; K < N; ++K)
+		{
+			const size_t At = static_cast<size_t>(K) * 3;
+			const double X = From.Points[At], Y = From.Points[At + 1];
+			Out.Points.Add(FVector(Y, X, From.Points[At + 2] + Lift) * Units);
+			Out.Normals.Add(FVector(From.Normals[At + 1], From.Normals[At], From.Normals[At + 2]));
+			Out.Uv.Add(FVector2D((X - F.X0) / (F.X1() - F.X0), (F.Y1() - Y) / (F.Y1() - F.Y0)));
+		}
+		Out.Colours.Init(FColor::White, N);
+		Out.Triangles.Reserve(static_cast<int32>(From.Triangles.size()));
+		for (size_t K = 0; K + 2 < From.Triangles.size(); K += 3)
+		{
+			const int32 A = From.Triangles[K], B = From.Triangles[K + 1], C = From.Triangles[K + 2];
+			const FVector Facing = (Out.Points[B] - Out.Points[C]) ^ (Out.Points[A] - Out.Points[C]);
+			Out.Triangles.Append(Facing.Z >= 0.0 ? TArray<int32>{ A, B, C } : TArray<int32>{ A, C, B });
+		}
+		return Out;
+	}
 }
 
 void AAirBattle::HomeSun()
@@ -103,6 +170,7 @@ void AAirBattle::HomeSun()
 	const FVector Sun = TowardSun().GetSafeNormal();
 	AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
 	const AirSky::Vec Middle(X, Y, AirGround::BoardLand::LandHigh), Toward(Sun.Y, Sun.X, Sun.Z);
+	AirSky::OpenTarget(Shade, State->Sky, Toward); // (kept: the picture is laid whole again)
 	const double Was = Shade.At(Middle, Toward);
 	AirSky::OpenOver(Shade, Middle, Toward, HomeSunWhole, HomeSunFade);
 	UTexture2D* Sheet = DeckShadePicture(Shade);
@@ -135,26 +203,62 @@ void AAirBattle::HomeAsk()
 	HomeMade->Site.Seed = S.Recording.Seed ? S.Recording.Seed : 238;
 	HomeMade->Model = Home.Model;
 	HomeMade->Asked = FPlatformTime::Seconds();
+	if (Stage && Stage->IsRaised())
+	{
+		AirStageLand::Given& Given = HomeMade->StageGiven;
+		Given.Land = Stage->LandDrawn();
+		Given.Stage = S.Board.StageKey;
+		Given.AimX = S.Board.StageAimX;
+		Given.AimY = S.Board.StageAimY;
+		Given.Turn = S.Board.StageTurn;
+		Given.TargetX = S.Board.TargetX;
+		Given.TargetY = S.Board.TargetY;
+		const FVector Sun = TowardSun().GetSafeNormal();
+		Given.SunX = Sun.Y;
+		Given.SunY = Sun.X;
+		Given.SunZ = Sun.Z;
+		Given.X = Home.At.X;
+		Given.Y = Home.At.Y;
+		Given.Seed = HomeMade->Site.Seed;
+		// (the raid that opens the battle is the first this field ever sees, and the stages lie in the tropics)
+		HomeMade->Site.bUntouched = true;
+		HomeMade->Site.bPalms = true;
+	}
 	// (at the background's priority, as the battle's own ground is painted: never before the frame's own jobs. The
-	// country's painter is only read: nothing it holds is changed by painting)
+	// country's painter is only read: nothing it holds is changed by painting; nor is a stage's land)
 	HomePainting = Async(EAsyncExecution::ThreadPool, [Made = HomeMade, Land = LandMade, Units = UnitsPerMetre]()
 	{
 		const double Began = FPlatformTime::Seconds();
-		const AirLand::Painter& Country = *Land->Painter;
 		const AirField::Site& Site = Made->Site;
+		if (Made->OnStage())
+		{
+			Made->StageLand = std::make_unique<const AirStageLand::Near>(Made->StageGiven);
+			Made->bFits = Made->StageLand->Carries(Site);
+			if (!Made->bFits)
+			{
+				return;
+			}
+		}
+		const AirLand::Country& Country = Made->OnStage() ? static_cast<const AirLand::Country&>(*Made->StageLand) : *Land->Painter;
 		Made->Frames = AirField::Frames(Site);
 		Made->Levels.SetNum(static_cast<int32>(Made->Frames.size()));
+		Made->Sheets.SetNum(Made->OnStage() ? Made->Levels.Num() : 0);
 		for (int32 K = 0; K < Made->Levels.Num(); ++K)
 		{
 			const AirLand::Frame& F = Made->Frames[static_cast<size_t>(K)];
 			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4);
 			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H);
-			const int32 Bands = (F.H + 63) / 64;
-			ParallelFor(Bands, [&](int32 B) { AirField::Paint(Site, Country, F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, EParallelForFlags::BackgroundPriority);
+			// (in small bands of rows, as the battle's own ground: Battle/AirBands.h)
+			AirBands::Rows(F.H, AirBands::PaintEach, EParallelForFlags::BackgroundPriority, [&](int32 Row0, int32 Row1) { AirField::Paint(Site, Country, F, Row0, Row1, Rgba.data(), Heights.data()); });
 			if (K == 1)
 			{
 				// (what stands there, off the middle picture before its shadows are laid)
-				const AirField::Made Built = AirField::Build(Site, Country, F, Rgba.data(), Heights.data());
+				AirField::Made Built = AirField::Build(Site, Country, F, Rgba.data(), Heights.data());
+				if (Made->OnStage())
+				{
+					AirStageLand::Drape(Built.Works, Site, *Made->StageLand);
+					AirStageLand::Drape(Built.Wheels, Site, *Made->StageLand);
+				}
 				for (const AirField::Mesh& Piece : AirField::Cut(Built.Works, 30000))
 				{
 					Made->Works.Add(PieceOf(Piece, Units));
@@ -167,7 +271,7 @@ void AAirBattle::HomeAsk()
 			}
 			if (AirLand::Painter::Shades(F))
 			{
-				ParallelFor(Bands, [&](int32 B) { Country.ShadeRows(F, B * 64, (B + 1) * 64, Rgba.data(), Heights.data()); }, EParallelForFlags::BackgroundPriority);
+				AirBands::Rows(F.H, AirBands::ShadeEach, EParallelForFlags::BackgroundPriority, [&](int32 Row0, int32 Row1) { Country.ShadeRows(F, Row0, Row1, Rgba.data(), Heights.data()); });
 			}
 			TArray<FColor> Pixels;
 			Pixels.SetNumUninitialized(F.W * F.H);
@@ -176,7 +280,11 @@ void AAirBattle::HomeAsk()
 				const uint8_t* C = &Rgba[static_cast<size_t>(I) * 4];
 				Pixels[I] = FColor(C[0], C[1], C[2], 255);
 			}
-			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K]);
+			CampaignTextures::MakeLevels(F.W, F.H, Pixels, true, Made->Levels[K], true);
+			if (Made->Sheets.IsValidIndex(K))
+			{
+				Made->Sheets[K] = SheetOf(Made->StageLand->Under(F), F, HomeLifts[FMath::Min(K, 2)], Units);
+			}
 		}
 		Made->Seconds = FPlatformTime::Seconds() - Began;
 	});
@@ -201,7 +309,7 @@ bool AAirBattle::HomeLay(int32 Piece)
 		HomeWorks.Add(Mesh);
 		return Mesh;
 	};
-	const double Field = AirGround::BoardLand::LandHigh + HomeLifts[0];
+	const double Field = Made.Ground(Made.Site.X, Made.Site.Y) + HomeLifts[0];
 	const FVector At = World(Made.Site.X, Made.Site.Y, Field);
 	const FRotator Way(0.0, FMath::RadiansToDegrees(Made.Site.Heading), 0.0);
 	auto Works = [&](const FString& Name, const FAirHomeMade::FPiece& Of)
@@ -231,6 +339,17 @@ bool AAirBattle::HomeLay(int32 Piece)
 		Ink->SetScalarParameterValue(TEXT("Veiled"), 0.0f);
 		Ink->SetScalarParameterValue(TEXT("Roughness"), 0.92f);
 		HomeInks.Add(Ink);
+		if (Made.Sheets.IsValidIndex(Piece))
+		{
+			// (a stage's: on the land's own triangles, made aside with the picture)
+			const FAirHomeMade::FPiece& Sheet = Made.Sheets[Piece];
+			UProceduralMeshComponent* Laid = Hang(FString::Printf(TEXT("AirHomeSheet_%d"), Piece));
+			Laid->CreateMeshSection(0, Sheet.Points, Sheet.Triangles, Sheet.Normals, Sheet.Uv, Sheet.Colours, TArray<FProcMeshTangent>(), false);
+			Laid->SetMaterial(0, Ink);
+			Made.Sheets[Piece] = FAirHomeMade::FPiece();
+			Made.Levels[Piece] = CampaignTextures::FLevels();
+			return true;
+		}
 		// (cells of some 150 to 400 m, their corners at the ground's own height: a coast's step is kept)
 		const AirGround::BoardLand Land(S.Board.Land);
 		const int32 Cells = Piece == 0 ? 6 : 24;
@@ -307,6 +426,7 @@ void AAirBattle::HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) 
 		return;
 	}
 	const FAirHomeMade& Made = *HomeMade;
+	const double Risen = Made.Risen(Into);
 	for (size_t K = 0; K < Made.Fighters.size(); ++K)
 	{
 		const AirField::Stand& F = Made.Fighters[K];
@@ -318,8 +438,10 @@ void AAirBattle::HomeFighters(double Into, std::vector<AirShow::PlaneOut>& Out) 
 		P.Model = Made.Model;
 		P.Nation = Made.Site.Nation;
 		double X = 0.0, Y = 0.0;
+		AirField::ToBoard(Made.Site, F.Ahead, F.Aside, X, Y);
+		const double Under = Made.Ground(X, Y) + (F.bRolls ? Risen : 0.0);
 		AirField::ToBoard(Made.Site, F.Ahead - (F.bRolls ? AirField::RollSpeed * Into : 0.0), F.Aside, X, Y);
-		P.At = AirShow::Vec(X, Y, AirGround::BoardLand::LandHigh + HomeLifts[0] + F.Up);
+		P.At = AirShow::Vec(X, Y, Under + HomeLifts[0] + F.Up);
 		P.Heading = std::fmod(FMath::RadiansToDegrees(Made.Site.Heading) + F.Heading + 720.0, 360.0);
 		P.Pitch = F.Pitch;
 		P.Span = Made.Site.Span;
@@ -353,6 +475,13 @@ void AAirBattle::HomeStep()
 		HomeGone();
 		return;
 	}
+	const bool bStage = Stage && Stage->IsRaised(); // (its ground is laid as it is raised: nothing to wait for)
+	if (!HomeMade.IsValid() && bStage && !Stage->LandDrawn())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off has no field built: this stage has no land."));
+		HomeGone();
+		return;
+	}
 	if (!HomeMade.IsValid())
 	{
 		if (bSeen)
@@ -362,7 +491,7 @@ void AAirBattle::HomeStep()
 			HomeGone();
 			return;
 		}
-		if (LandPainting.IsValid() || !LandMade.IsValid() || !LandMade->Painter || LandPictures.Num() == 0)
+		if (!bStage && (LandPainting.IsValid() || !LandMade.IsValid() || !LandMade->Painter || LandPictures.Num() == 0))
 		{
 			return; // (after the battle's own ground, never beside it)
 		}
@@ -375,8 +504,8 @@ void AAirBattle::HomeStep()
 		{
 			if (bSeen)
 			{
-				UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's field was still being painted when the shot began, %.1f s after it was asked for: left out."),
-					FPlatformTime::Seconds() - (HomeMade.IsValid() ? HomeMade->Asked : FPlatformTime::Seconds()));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's field was still being painted when the shot began, %.1f s after it was asked for, the shot having waited %.1f s: left out."),
+					FPlatformTime::Seconds() - (HomeMade.IsValid() ? HomeMade->Asked : FPlatformTime::Seconds()), S.FlyWaited);
 				HomeGone();
 			}
 			return;
@@ -386,6 +515,12 @@ void AAirBattle::HomeStep()
 	}
 	if (!HomeMade.IsValid())
 	{
+		HomeGone();
+		return;
+	}
+	if (!HomeMade->bFits)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off has no field built: the stage's land there is too steep for one, or too near the water."));
 		HomeGone();
 		return;
 	}
@@ -410,12 +545,20 @@ void AAirBattle::HomeStep()
 	if (bSeen && !bHomeShown)
 	{
 		bHomeShown = true;
+		if (S.FlyWaited > 0.0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the take-off's shot waited %.2f s for its field."), S.FlyWaited);
+		}
 		for (UProceduralMeshComponent* Mesh : HomeWorks)
 		{
 			if (Mesh)
 			{
 				Mesh->SetVisibility(true);
 			}
+		}
+		if (bStage)
+		{
+			Stage->ShowRunwayBy(HomeMade->Site.X, HomeMade->Site.Y, false); // (the stage's own bare strip lies there)
 		}
 	}
 	if (bHomeShown && HomeWheels)
@@ -424,7 +567,7 @@ void AAirBattle::HomeStep()
 		const double Rolled = AirField::RollSpeed * HomeInto();
 		double X = 0.0, Y = 0.0;
 		AirField::ToBoard(HomeMade->Site, -Rolled, 0.0, X, Y);
-		HomeWheels->SetRelativeLocation(World(X, Y, AirGround::BoardLand::LandHigh + HomeLifts[0]));
+		HomeWheels->SetRelativeLocation(World(X, Y, HomeMade->Ground(HomeMade->Site.X, HomeMade->Site.Y) + HomeMade->Risen(HomeInto()) + HomeLifts[0]));
 	}
 }
 
@@ -454,6 +597,10 @@ void AAirBattle::HomeDrawn(std::vector<AirShow::PlaneOut>& Out) const
 void AAirBattle::HomeGone()
 {
 	bHomeDone = true;
+	if (bHomeShown && HomeMade.IsValid() && HomeMade->OnStage() && Stage)
+	{
+		Stage->ShowRunwayBy(HomeMade->Site.X, HomeMade->Site.Y, true);
+	}
 	bHomeShown = false;
 	HomeLaid = -1;
 	for (UProceduralMeshComponent* Mesh : HomeWorks)

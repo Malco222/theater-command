@@ -55,6 +55,7 @@ import { bureauCost } from './research';
 import { MEN_PER_DIV, type AirReport, type Game, type Headline, type SeaSide, type ShipClass, type Ships } from './types';
 import { cityDefences } from './citydefences';
 import { harbourOf } from './air';
+import { berthsNews } from './berthsea';
 import { seaSaid, seaWhere } from './sea-words';
 import { rowsWaitingOnRows, struckOnCard } from './arrivalwaits';
 import { inExile } from './exile';
@@ -1960,6 +1961,13 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     // The month the siege of his capital runs out leads in the same frame (ruling 133(a), point 3).
     card.lead = { ...blank(), cls: 2, stake: true, tag: 'LAST MONTH', tone: 'bad', ours: fall.nat, place: g.nations[fall.nat]?.name ?? '', kind: 'THE CAPITAL', month: fall.frame.month,
       head: fall.frame.head, line: fall.frame.sub, follows: fall.frame.sentence, facts: fall.frame.figures, region: fall.region };
+  }
+  // (Ships in harbour, berthsea.ts: where a fleet based in the raided harbour was on its month at sea, the raid's own
+  // story says so after what was sunk, and the line is not said a second time at the foot. As a line of small news it
+  // was lost among a dozen others the month of a great raid: the Mac's pictures of 24 December 2026.)
+  if (card.lead && card.lead.report?.type === 'air' && card.lead.picture === 'harbour' && card.lead.region !== undefined) {
+    const away = berthsNews(hs, me, card.lead.region).filter((h) => !used.has(h));
+    if (away.length) { card.lead.follows = [card.lead.follows, ...away.map((h) => h.text)].filter(Boolean).join(' '); for (const h of away) used.add(h); }
   }
   card.rows = all.filter((r) => r !== card.lead);
   // (Seven rows; six beside the lead story; and a second band takes the room of one more.)

@@ -9,6 +9,7 @@
 #include "Campaign/EdgeNewsLayer.h" // (Release 2, news at the map's edge: merge by hand)
 #include "Campaign/EdgeSeals.h" // (Release 2, the seal signs read as the screen is built: merge by hand)
 #include "Campaign/EnemyMoves.h" // (Release 2, the enemy's month near you: the corner pings)
+#include "Campaign/FactorySign.h" // (release 2, tc.Map.FactorySign: the factory signs beside the towns' names)
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "Campaign/CampaignOptionShelves.h" // (release 2, tc.UI.OptionShelves: which row of OPTIONS stands on which shelf)
 #include "Battle/LandBattle.h"
@@ -735,6 +736,12 @@ namespace
 			}
 			TArray<FMapLetter> Letters;
 			Controller->GetMapLetters(Letters);
+			TArray<FBox2D> LetterRooms; // (release 2, tc.Map.FactorySign: where the names of countries and provinces stand, for the towns' signs to keep off)
+			const bool bKeepRooms = ACampaignPlayerController::IsFactorySignStyle();
+			ON_SCOPE_EXIT
+			{
+				Controller->NoteLetterRooms(MoveTemp(LetterRooms));
+			};
 			const float Moon = Controller->GetMoonlight();
 			const float Sheet = Controller->GetPaper(); // (on the staff's paper map the names are in ink, not in cream)
 			if (Letters.Num() == 0)
@@ -794,6 +801,12 @@ namespace
 					if (UnderFrame(Frame, FBox2D(Middle - Half, Middle + Half)))
 					{
 						continue;
+					}
+					if (bKeepRooms && !Each.bSea && Each.Alpha > 0.25f)
+					{
+						// (the letter itself, a capital high: its line of type is half as high again)
+						const FVector2D Ground(FMath::Abs(Right.X) * Box.X * 0.5 + FMath::Abs(Down.X) * Unit * 0.5, FMath::Abs(Right.Y) * Box.X * 0.5 + FMath::Abs(Down.Y) * Unit * 0.5);
+						LetterRooms.Add(FBox2D(Middle - Ground, Middle + Ground));
 					}
 				}
 				const FGeometry Place = Geometry.MakeChild(Box, FSlateLayoutTransform(Each.At / Scale - Box * 0.5), Lying, FVector2D(0.5, 0.5));
@@ -4294,6 +4307,32 @@ namespace
 		TArray<FSlateRoundedBoxBrush> Rounds;
 	};
 
+	// ---- (release 2, tc.Map.FactorySign) The places tried round a town for a sign that has no room at the very spot, the nearest
+	// first: how far it is, for a sign of the usual size (a place higher up counts a quarter more, for it lies over the town's
+	// own roofs), and the step to it in shares of the sign's breadth and height.
+	const TArray<TPair<double, FVector2D>>& BareSignPlaces()
+	{
+		static const TArray<TPair<double, FVector2D>> Places = []()
+		{
+			TArray<TPair<double, FVector2D>> Made;
+			for (int32 Across = -3; Across <= 3; ++Across)
+			{
+				for (int32 Down = -5; Down <= 5; ++Down)
+				{
+					if (Across != 0 || Down != 0)
+					{
+						const FVector2D Share(Across * 0.5, Down * 0.5);
+						Made.Emplace(FMath::Sqrt(FMath::Square(Share.X * 58.0) + FMath::Square(Share.Y * (Down < 0 ? 36.0 : 29.0))), Share);
+					}
+				}
+			}
+			Made.StableSort([](const TPair<double, FVector2D>& A, const TPair<double, FVector2D>& B) { return A.Key < B.Key; });
+			return Made;
+		}();
+		return Places;
+	}
+	// ---- (end release 2)
+
 	/**
 	 * The name plates of the towns: each hangs before its town and faces the player, so a name can be read from
 	 * any side of the table and is never hidden by the models. A stripe in the holder's colour says whose it is.
@@ -4437,7 +4476,8 @@ namespace
 			// Where each will be drawn is worked out here first, as the plates' loop below works it out, for a tag to keep
 			// clear of. None with the tags off: the plates lie as they did.)
 			TArray<FBox2D> FieldRooms;
-			if (bStandingTags)
+			const bool bFactorySigns = ACampaignPlayerController::IsFactorySignStyle(); // (release 2, tc.Map.FactorySign: see below)
+			if (bStandingTags || bFactorySigns)
 			{
 				const FSlateFontInfo RoomFont = Font(TEXT("Bold"), 13);
 				for (const FTownPlate& Badged : Plates)
@@ -4457,14 +4497,22 @@ namespace
 					}
 				}
 			}
+			// (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map". The factories
+			// are counted on a sign of their own, to the right of the name, and no longer in notches on the tag's foot.)
+			const FSlateFontInfo FactoryFace = Typed(12.0f, true);
+			const double BareSignTall = 17.0 * StandingUnit;
+			static const TArray<FBox2D> NoLetters;
+			const TArray<FBox2D>& LetterRooms = bFactorySigns ? Controller->GetLetterRooms() : NoLetters; // (the names lettered across the map, painted just before this)
+			auto SignHand = [](const FTownPlate& Each) { return Each.FactoriesOf == 1 ? TheaterFactorySign::EHand::Own : Each.FactoriesOf == 2 ? TheaterFactorySign::EHand::AtWar : TheaterFactorySign::EHand::Other; };
+			auto NotchesOf = [bFactorySigns](const FTownPlate& Each) { return bFactorySigns ? 0 : Each.StandingFactories; };
 			auto StandingTagSize = [&](const FTownPlate& Each) -> FVector2D
 			{
 				if (!bStandingTags || Each.Standing <= 0)
 				{
 					return FVector2D::ZeroVector;
 				}
-				const int32 Notches = FMath::Clamp(Each.StandingFactories, 0, TheaterTownStanding::MostNotches);
-				const bool bMore = Each.StandingFactories > TheaterTownStanding::MostNotches;
+				const int32 Notches = FMath::Clamp(NotchesOf(Each), 0, TheaterTownStanding::MostNotches);
+				const bool bMore = NotchesOf(Each) > TheaterTownStanding::MostNotches;
 				const double NotchRow = Notches > 0 ? (4.0 + Notches * 2.4 + (Notches - 1) * 1.6 + (bMore ? 4.4 : 0.0)) * StandingUnit : 0.0;
 				return FVector2D(FMath::Max(StandingDigit.X + 9.0, NotchRow), StandingDigit.Y + (Notches > 0 ? 2.5 * StandingUnit : 0.5));
 			};
@@ -4495,8 +4543,8 @@ namespace
 				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(StandingDigit, FSlateLayoutTransform(TagAt + FVector2D(FMath::Max((TagSize.X - StandingDigit.X) * 0.5 - 1.5, 1.5), 0.0))),
 					Numeral, StandingFont, ESlateDrawEffect::None, Ink);
 				// (the factories: a notch cut into the foot for each, centred; an outline only for one out of use)
-				const int32 Notches = FMath::Clamp(Each.StandingFactories, 0, TheaterTownStanding::MostNotches);
-				const bool bMore = Each.StandingFactories > TheaterTownStanding::MostNotches;
+				const int32 Notches = FMath::Clamp(NotchesOf(Each), 0, TheaterTownStanding::MostNotches);
+				const bool bMore = NotchesOf(Each) > TheaterTownStanding::MostNotches;
 				if (Notches > 0)
 				{
 					const double NotchWide = 2.4 * StandingUnit, NotchHigh = 3.0 * StandingUnit, NotchGap = 1.6 * StandingUnit;
@@ -4540,26 +4588,126 @@ namespace
 			// a pin in its holder's colour; never over a name, a badge, an army's colours or the frame, and at most 40)
 			auto DrawBareTag = [&](const FTownPlate& Each, const FVector2D& Middle) -> bool
 			{
-				const FVector2D TagSize = StandingTagSize(Each);
-				if (TagSize.X <= 0.0 || StandingBareShown >= TheaterTownStanding::BareMost)
+				const FVector2D TagSize = Each.Standing >= TheaterTownStanding::BareFrom ? StandingTagSize(Each) : FVector2D::ZeroVector;
+				// (release 2, tc.Map.FactorySign: the factory sign hangs to the tag's right, or by itself where the town has no tag)
+				FVector2D SignSize = bFactorySigns ? TheaterFactorySign::SizeOf(Each.Factories, Each.FactoriesOut, BareSignTall, FactoryFace) : FVector2D::ZeroVector;
+				if ((TagSize.X <= 0.0 && SignSize.X <= 0.0) || StandingBareShown >= TheaterTownStanding::BareMost)
 				{
 					return false;
 				}
-				FVector2D TagAt(Middle.X - TagSize.X * 0.5, Middle.Y);
-				FBox2D Room(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
-				// (22 December 2026: where an airfield's or a harbour's badge will be drawn there, the tag hangs under it)
-				if (const FBox2D* Badge = FieldRooms.FindByPredicate([&Room](const FBox2D& Field) { return Field.Intersect(Room); }))
+				double SignFrom = SignSize.X > 0.0 && TagSize.X > 0.0 ? TagSize.X + 4.0 : 0.0;
+				FVector2D GroupSize(SignSize.X > 0.0 ? SignFrom + SignSize.X : TagSize.X, FMath::Max(TagSize.Y, SignSize.Y)), TagAt = FVector2D::ZeroVector;
+				FBox2D Room;
+				auto Hang = [&]()
 				{
-					TagAt.Y = Badge->Max.Y + 8.0;
-					Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
-				}
-				auto Crosses = [&Room](const FBox2D& Other) { return Other.Intersect(Room); };
-				if (UnderFrame(Frame, Room) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || FieldRooms.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses))
+					TagAt = FVector2D(Middle.X - GroupSize.X * 0.5, Middle.Y);
+					Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + GroupSize + FVector2D(2.0, 2.0));
+					// (22 December 2026: where an airfield's or a harbour's badge will be drawn there, the tag hangs under it)
+					if (const FBox2D* Badge = FieldRooms.FindByPredicate([&Room](const FBox2D& Field) { return Field.Intersect(Room); }))
+					{
+						TagAt.Y = Badge->Max.Y + 8.0;
+						Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + GroupSize + FVector2D(2.0, 2.0));
+					}
+				};
+				Hang();
+				auto Blocked = [&](const FBox2D& Test)
 				{
-					return false;
+					auto Crosses = [&Test](const FBox2D& Other) { return Other.Intersect(Test); };
+					return UnderFrame(Frame, Test) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || FieldRooms.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses);
+				};
+				bool bMoved = false;
+				if (Blocked(Room) || (SignSize.X > 0.0 && UnderFrame(LetterRooms, Room)))
+				{
+					// (a town with factories is not left out for want of room at the very spot: the nearest clear place round it is
+					// found, clear of the letters of the countries' and provinces' names too (the Mac's pictures of 24 December: the
+					// Ruhr's sign lay on the G of GERMANY), and if it can be had one whose thread back to the town crosses none of
+					// them; no farther than its own size, and a little more for three factories or more, for the greatest works lie
+					// where the armies' flags stand thickest.)
+					if (SignSize.X > 0.0)
+					{
+						const FVector2D Stride(GroupSize.X + 5.0, GroupSize.Y + 10.0), Town(Middle.X, Middle.Y - 5.0);
+						const FBox2D Field(Room.Min - Stride * 2.5, Room.Max + Stride * 2.5);
+						TArray<FBox2D, TInlineAllocator<96>> Near; // (what lies about the town, gathered once for all the places tried)
+						const TArray<FBox2D>* const Lots[] = { &Frame, &Taken, &Badges, &FieldRooms, &Colours, &LetterRooms };
+						for (const TArray<FBox2D>* Lot : Lots)
+						{
+							for (const FBox2D& Other : *Lot)
+							{
+								if (Other.Intersect(Field))
+								{
+									Near.Add(Other);
+								}
+							}
+						}
+						const double Farthest = Each.Factories >= 3 ? 95.0 : 64.0;
+						FVector2D Found = FVector2D::ZeroVector;
+						for (const TPair<double, FVector2D>& Place : BareSignPlaces())
+						{
+							if (Place.Key > Farthest)
+							{
+								break;
+							}
+							const FVector2D Step = Place.Value * Stride;
+							const FBox2D Test = Room.ShiftBy(Step);
+							if (Near.ContainsByPredicate([&Test](const FBox2D& Other) { return Other.Intersect(Test); }))
+							{
+								continue;
+							}
+							const FVector2D From(FMath::Clamp(Town.X, Test.Min.X, Test.Max.X), FMath::Clamp(Town.Y, Test.Min.Y, Test.Max.Y));
+							const FBox2D Thread(FVector2D(FMath::Min(From.X, Town.X), FMath::Min(From.Y, Town.Y)), FVector2D(FMath::Max(From.X, Town.X), FMath::Max(From.Y, Town.Y)));
+							const bool bCrosses = UnderFrame(LetterRooms, Thread);
+							if (!bCrosses || !bMoved)
+							{
+								Found = Step;
+								bMoved = true;
+							}
+							if (!bCrosses)
+							{
+								break;
+							}
+						}
+						if (bMoved)
+						{
+							TagAt += Found;
+							Room = Room.ShiftBy(Found);
+						}
+					}
+					if (!bMoved)
+					{
+						// (no place for the two: the tag alone where it hung before there were signs, if that has room)
+						if (TagSize.X <= 0.0)
+						{
+							return false;
+						}
+						SignSize = FVector2D::ZeroVector;
+						SignFrom = 0.0;
+						GroupSize = TagSize;
+						Hang();
+						if (Blocked(Room))
+						{
+							return false;
+						}
+					}
 				}
-				const FVector2D Pin(TagAt.X + TagSize.X - 3.4, TagAt.Y - 4.5);
-				DrawStandingTag(Each, TagAt, TagSize, Pin);
+				if (bMoved)
+				{
+					// (a thread back to the town it speaks for, from the side of it that is nearest)
+					const FVector2D Town(Middle.X, Middle.Y - 5.0);
+					StandingLine.Reset();
+					StandingLine.Add(FVector2D(FMath::Clamp(Town.X, TagAt.X + 3.0, TagAt.X + GroupSize.X - 3.0), FMath::Clamp(Town.Y, TagAt.Y, TagAt.Y + GroupSize.Y)));
+					StandingLine.Add(Town);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingCut, true, 2.6f);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId, Geometry.ToPaintGeometry(), StandingLine, ESlateDrawEffect::None, StandingMetals[1].CopyWithNewOpacity(0.85f), true, 1.1f);
+				}
+				const FVector2D Pin(TagAt.X + (TagSize.X > 0.0 ? TagSize.X - 3.4 : 5.0), TagAt.Y - 4.5);
+				if (TagSize.X > 0.0)
+				{
+					DrawStandingTag(Each, TagAt, TagSize, Pin);
+				}
+				if (SignSize.X > 0.0)
+				{
+					TheaterFactorySign::Draw(OutDrawElements, LayerId, Geometry, TagAt + FVector2D(SignFrom, 0.0), Each.Factories, Each.FactoriesOut, SignHand(Each), BareSignTall, FactoryFace);
+				}
 				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(5.0, 5.0), FSlateLayoutTransform(Pin - FVector2D(2.5, 2.5))), &GlanceDot, ESlateDrawEffect::None, StandingCut);
 				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FVector2D(3.4, 3.4), FSlateLayoutTransform(Pin - FVector2D(1.7, 1.7))), &GlanceDot, ESlateDrawEffect::None, Each.Colour.CopyWithNewOpacity(1.0f));
 				Taken.Add(Room);
@@ -5155,7 +5303,12 @@ namespace
 				// spaced with it.
 				const double GlanceTall = !Each.bGlance ? 0.0 : Each.GlanceStage >= 2 ? 11.0 : Each.GlanceStage == 0 ? 22.0 : 16.0;
 				const double GlanceWide = Each.bGlance ? GlanceLay(Each, FVector2D::ZeroVector, GlanceTall, false) : 0.0;
-				const double AllWide = FMath::Max(Wide, GlanceWide), AllHigh = High + (Each.bGlance ? GlanceTall + 3.0 : 0.0);
+				// (release 2, tc.Map.FactorySign: the factory sign stands to the right of the name, as high as a name of one line)
+				const double SignTall = FMath::Clamp(NameSize.Y + 5.0, 15.0 * StandingUnit, 26.0);
+				const FVector2D SignSize = bFactorySigns ? TheaterFactorySign::SizeOf(Each.Factories, Each.FactoriesOut, SignTall, FactoryFace) : FVector2D::ZeroVector;
+				bool bSign = SignSize.X > 0.0, bSignUnder = false; // (where there is no room for it beside the name, it hangs under it)
+				const double SignRight = bSign ? SignSize.X + 5.0 : 0.0, SignDown = 0.5 * (NameSize.Y + 5.0 - SignTall);
+				const double AllWide = FMath::Max(Wide + SignRight, GlanceWide), AllHigh = FMath::Max(High, SignSize.Y) + (Each.bGlance ? GlanceTall + 3.0 : 0.0);
 				// ---- (release 2, tc.Map.TownStanding) The standing tag hangs left of the plate, its top a little below the
 				// plate's: the room the plate takes reaches over it (none where there is no tag).
 				const FVector2D StandingTag = StandingTagSize(Each);
@@ -5245,19 +5398,46 @@ namespace
 				FBox2D Box(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(AllWide + 3.0, FMath::Max(AllHigh, TagFoot) + 2.0));
 				if (Crowded(Box))
 				{
-					Box = FBox2D(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(Wide + 3.0, FMath::Max(High, TagFoot) + 2.0));
-					if (!bGlancePlate || Crowded(Box))
+					Box = FBox2D(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(Wide + SignRight + 3.0, FMath::Max3(High, SignSize.Y, TagFoot) + 2.0));
+					if (bSign && (!bGlancePlate || Crowded(Box)))
+					{
+						const FBox2D Under(Box.Min, Corner + FVector2D(FMath::Max(Wide, SignSize.X) + 3.0, FMath::Max(High + 3.0 + SignSize.Y, TagFoot) + 2.0));
+						bSignUnder = !Crowded(Under);
+						Box = bSignUnder ? Under : Box;
+					}
+					if (!bSignUnder && (!bGlancePlate || Crowded(Box)))
 					{
 						// ---- (release 2, tc.Map.TownStanding) Where the name has no room, a town of standing 5 or more keeps
 						// its tag alone, if that has.
-						if (Each.Standing >= TheaterTownStanding::BareFrom)
+						bool bBare = false;
+						if (Each.Standing >= TheaterTownStanding::BareFrom || bSign) // (or a town with factories its tag and its sign)
 						{
-							DrawBareTag(Each, FVector2D(Each.At.X / Scale, Each.At.Y / Scale));
+							bBare = DrawBareTag(Each, FVector2D(Each.At.X / Scale, Each.At.Y / Scale));
 						}
 						// ---- (end release 2)
-						continue;
+						// (release 2, tc.Map.FactorySign: where the sign finds no room in any way, the name is drawn as it was without it)
+						Box = FBox2D(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(Wide + 3.0, FMath::Max(High, TagFoot) + 2.0));
+						if (bBare || !bSign || Crowded(Box))
+						{
+							continue;
+						}
+						bSign = false;
 					}
 					bGlancePlate = false;
+				}
+				const double SignFoot = High + 3.0 + (bGlancePlate ? GlanceTall + 3.0 : 0.0);
+				if (bSign && !bSignUnder)
+				{
+					// (release 2, tc.Map.FactorySign: where it would lie across an airfield's or a harbour's badge, which are drawn
+					// after the names, or across a letter of a country's name, it hangs under the name too, if it is clear of them there)
+					const FBox2D Beside(Corner + FVector2D(Wide + 3.0, SignDown - 1.0), Corner + FVector2D(Wide + 5.0 + SignSize.X, SignDown + SignSize.Y + 1.0));
+					const FBox2D Below(Corner + FVector2D(0.0, SignFoot - 1.0), Corner + FVector2D(2.0 + SignSize.X, SignFoot + SignSize.Y + 1.0));
+					const FBox2D Lower(Box.Min, FVector2D(Corner.X + FMath::Max3(Wide, SignSize.X, bGlancePlate ? GlanceWide : 0.0) + 3.0, FMath::Max(Box.Max.Y, Below.Max.Y + 1.0)));
+					if ((UnderFrame(FieldRooms, Beside) || UnderFrame(LetterRooms, Beside)) && !UnderFrame(FieldRooms, Below) && !UnderFrame(LetterRooms, Below) && !Crowded(Lower))
+					{
+						bSignUnder = true;
+						Box = Lower;
+					}
 				}
 				Taken.Add(Box);
 				PlateBoxes.Add(TPair<int32, FBox2D>(Each.Region, Box));
@@ -5268,6 +5448,11 @@ namespace
 				{
 					// (release 2, tc.Map.TownStanding: the tag, tied to the plate's left end beside its holder's stripe)
 					DrawStandingTag(Each, Corner + FVector2D(-TagLeft, 3.0), StandingTag, Corner + FVector2D(2.5, 4.5));
+				}
+				if (bSign)
+				{
+					// (release 2, tc.Map.FactorySign)
+					TheaterFactorySign::Draw(OutDrawElements, LayerId, Geometry, Corner + (bSignUnder ? FVector2D(1.0, SignFoot) : FVector2D(Wide + 4.0, SignDown)), Each.Factories, Each.FactoriesOut, SignHand(Each), SignTall, FactoryFace);
 				}
 				if (bGlancePlate)
 				{
@@ -9448,8 +9633,8 @@ namespace
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
-												// (24 December 2026: "The sky is closed over Northern Russia and Southern Ru": a headline too long for the card
-												// was cut at its edge. It goes on a second line.)
+												// (The Pacific's pictures on the Mac, 24 December 2026: a headline longer than the page was cut off at its
+												// edge. It runs on to a second line, as the note under it does.)
 												SNew(STextBlock).Font(Font(TEXT("Regular"), 26)).ColorAndOpacity(Cream).AutoWrapText(true)
 												.Visibility_Lambda([this]() { return IsRaidCard() ? EVisibility::Collapsed : EVisibility::Visible; })
 												.Text_Lambda([this]() { return Controller.IsValid() ? FText::FromString(Controller->GetPage().Headline) : FText::GetEmpty(); })
@@ -23685,8 +23870,8 @@ namespace
 					On = ListLastStop;
 				}
 				// ("-TheaterOpeningScroll" rests the scenarios on their last stop the same way: for the Mac's picture of the
-				// practice and Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end
-				// when the list is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
+				// Battle rules cards at the list's foot, under the 38 MORE it cannot press; a scroll to the end when the list
+				// is laid out was undone by the rows still taking their sizes, 22 November 22:25Z)
 				static const bool bScenariosFromEnd = FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll"));
 				if (bScenariosFromEnd && Controller.IsValid() && Controller->GetOpening().Tab != 2
 					&& !(Controller->GetOpening().Tab == 0 && Controller->GetOpening().Years.Num() > 0))
@@ -23819,6 +24004,7 @@ namespace
 			{
 				return;
 			}
+			static const bool bStepFile = FString(FCommandLine::Get()).Contains(TEXT("-TheaterSteps="));
 			const float Last = ListLastStop;
 			float To = 0.0f;
 			if (FSlateApplication::Get().GetPressedMouseButtons().Contains(EKeys::LeftMouseButton))
@@ -23829,6 +24015,24 @@ namespace
 					if (Stop <= Last + 0.5f && FMath::Abs(Stop - Offset) < Nearest)
 					{
 						Nearest = FMath::Abs(Stop - Offset);
+						To = Stop;
+					}
+				}
+				ListOwed = 0.0f;
+				ListWheelAt = 0.0;
+			}
+			else if (bStepFile)
+			{
+				// (A run that takes pictures: its step file's "scroll-to" brings a card to the middle of the view, and the box
+				// tells of it as of a wheel, so the list went one line that way and stopped: the practice battle's card was in
+				// none of the Mac's pictures of 24 December 2026, nor the rows low on OPTIONS before that. A place asked for,
+				// then, not a notch: the line that stands in the middle goes to the top, its heading with it. No step turns a
+				// wheel on this list, and his own game has no step file.)
+				const float Middle = Offset + FMath::Max(ListViewHigh, 0.0f) * 0.5f;
+				for (const float Stop : ListStops)
+				{
+					if (Stop <= FMath::Min(Middle, Last) + 0.5f)
+					{
 						To = Stop;
 					}
 				}
@@ -24964,8 +25168,18 @@ namespace
 				return;
 			}
 
+			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
+			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// First on the page since 24 December 2026: a beginner's way in stood under every scenario, at the foot of the
+			// longest page of the front door, where the Mac's pictures did not find it in four launches.
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+			];
+			AddGrid({ MakePractice() }, 1);
+
 			// ---- The scenarios: single campaigns in which the other nations keep to history's plan.
-			Starts->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			Starts->AddSlot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 14.0f)
 			[
 				Folding(TEXT("Scenarios.Intro"), SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
 				.Text(FText::FromString(TEXT("Single campaigns from the war as it was fought. You lead one side; the other nations keep to history's plan. Or watch one play out."))))
@@ -24984,22 +25198,20 @@ namespace
 				AddGrid(Cells, 2);
 			}
 
-			// ---- (release 2) The practice battle: Normandy fought in the 3D scene, the player its American general
-			// (Brian, 22 November 03:09Z: "do 1 2 and 3", the third this door). A battle on its own: no campaign changes.
+			// ---- (release 2) The rules of every battle he commands, at the page's foot.
 			Starts->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 8.0f)
 			[
-				ListHead(TEXT("PRACTICE BATTLE: YOU COMMAND"))
+				ListHead(TEXT("IN EVERY BATTLE YOU COMMAND"))
 			];
 			{
 				TArray<TSharedRef<SWidget>> Cells;
-				Cells.Add(MakePractice());
 				for (const TArray<int32>& Part : BattleRuleParts())
 				{
-					Cells.Add(MakeBattleRules(Part, Cells.Num() == 1));
+					Cells.Add(MakeBattleRules(Part, Cells.Num() == 0));
 				}
 				AddGrid(Cells, 2);
 				// (for the Mac's pictures, which cannot scroll by hand: "-TheaterOpeningScroll" opens the list at its foot,
-				// where the practice and Battle rules cards are)
+				// where the Battle rules cards are)
 				if (StartsScroll.IsValid() && FParse::Param(FCommandLine::Get(), TEXT("TheaterOpeningScroll")))
 				{
 					StartsScroll->ScrollToEnd();
@@ -25450,8 +25662,8 @@ namespace
 			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; the UI director, 28 November 02:16Z: "the way in
 			// must be the press the eye lands on". With the notes' row on, the card is the one lit press on this page: a brass
 			// edge, and at its foot the press's own words, as the custom battle's. No key cap, for no key opens it: ENTER does
-			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page above
-			// it, any of them as likely his choice, and the card itself is below them, out of sight till he scrolls.)
+			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page with
+			// it, any of them as likely his choice.)
 			const bool bLit = FieldNotesStore::PracticeOn();
 			if (bLit)
 			{

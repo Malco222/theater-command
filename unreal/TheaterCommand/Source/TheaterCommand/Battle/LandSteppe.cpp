@@ -393,6 +393,39 @@ namespace LandSteppe
 		return true;
 	}
 
+	void LiftAsh(LandField::Mesh& M)
+	{
+		// (the kit's melt 34312D, the oval, and its ash 5D5853, the floor: both lie flat within a hand's breadth of the ground)
+		auto Flat = [&M](uint32_t I) {
+			const LandField::Rgb8& C = M.Colours[I];
+			const bool bIs = (C.R == 0x34 && C.G == 0x31 && C.B == 0x2D) || (C.R == 0x5D && C.G == 0x58 && C.B == 0x53);
+			return bIs && M.Positions[3 * static_cast<size_t>(I) + 2] < 0.1f;
+		};
+		std::vector<uint32_t> Kept;
+		Kept.reserve(M.Triangles.size());
+		for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+			if (!(Flat(M.Triangles[T]) && Flat(M.Triangles[T + 1]) && Flat(M.Triangles[T + 2]))) Kept.insert(Kept.end(), { M.Triangles[T], M.Triangles[T + 1], M.Triangles[T + 2] });
+		// (the points no face holds any more go with them)
+		std::vector<uint32_t> To(M.Points(), 0xFFFFFFFFu);
+		LandField::Mesh Out;
+		const bool bUvs = M.Uvs.size() == 2 * M.Points();
+		for (uint32_t& I : Kept)
+		{
+			if (To[I] == 0xFFFFFFFFu)
+			{
+				To[I] = static_cast<uint32_t>(Out.Colours.size());
+				const size_t P = static_cast<size_t>(I);
+				Out.Positions.insert(Out.Positions.end(), { M.Positions[3 * P], M.Positions[3 * P + 1], M.Positions[3 * P + 2] });
+				Out.Normals.insert(Out.Normals.end(), { M.Normals[3 * P], M.Normals[3 * P + 1], M.Normals[3 * P + 2] });
+				Out.Colours.push_back(M.Colours[P]);
+				if (bUvs) Out.Uvs.insert(Out.Uvs.end(), { M.Uvs[2 * P], M.Uvs[2 * P + 1] });
+			}
+			I = To[I];
+		}
+		Out.Triangles = std::move(Kept);
+		M = std::move(Out);
+	}
+
 	void BirchBark(LandField::Mesh& M, bool bMarks)
 	{
 		using LandField::Rgb8;

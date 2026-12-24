@@ -2,7 +2,7 @@
 // M_FleetSea's Custom nodes hold (Tools/build_content.py, build_fleet_sea) and that the cloud's picture maker
 // (Tools/fleet_sea/look.cpp) compiles as C++ through stand-ins for the shader's types, so that the sea seen in the cloud's
 // pictures is the sea the Mac draws. The common part of C++ and HLSL only: float to float4 by name (.x, no .xyz), int,
-// the plain functions, fixed loops, one struct. Textures are read through FS_READ and FS_READ_AT, which each side defines.
+// the plain functions, fixed loops, one struct. Textures are read through FS_READ and FS_READ_AT, which each side defines; FS_BRANCH before an if asks the graphics chip to skip what it leaves out.
 //
 // Places are metres round the point of the still sea under the eye, x east, y north, z up ("local"); the material turns
 // them into the engine's own. The numbers a frame needs (Battle/FleetSea.cpp sets them, FleetSeaNumbers.h names them):
@@ -16,12 +16,17 @@
 //   Sky     the sky's light low over the sea, and how fast it falls off with height (1 / radians)
 //   High    the sky's light higher up, and the reflection's strength
 //   Deep    the water's own colour, and the light through a crest's strength
-//   Haze    how much of the sky the far sea takes, 1 / the distance it takes it over, its sharpness, the sun's bearing's use
+//   Haze    how much of the sky the far sea takes, 1 / the distance it takes it over (by the eye's height), its sharpness;
+//           and the water's squeeze in the mean, less one
 //   Sun     toward the sun (east, north, up), its light through the water
 //   Win0, Win1  a wake window: its middle from the eye (east, north), 1 / its size, 1 if it is on
-//   Fire0 to Fire3  a fire over the water: its foot from the eye (east, north), how high its flames stand, how bright (0: none)
-//   Fires   how broad each of the four is (metres)
-//   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres)
+//   Fire0 to Fire3  a fire over the water: its foot from the eye (east, north), how high its flames stand, how bright (0: none);
+//           its smoke stands over it as broad as it is, and leans the way the waves run
+//   Fires   half how broad each of the four is as the eye sees it, Deeps half how deep along the eye's way (metres)
+//   Kept    where the old foam that a crest leaves first shows and lies whole (the squeeze kept), that squeeze in the mean, less
+//           one, and how thick the foam is at the most
+//   Lift    1 / the height at which a crest is thin, then a point of window 0 and of window 1 (metres), and 1 / how much
+//           water a point covers when half the squeeze's spread is too fine for it
 struct FleetSeaFns
 {
 	float2 Two(float X, float Y) { return float2(X, Y); }
@@ -102,45 +107,79 @@ struct FleetSeaFns
 	// (foam where it takes Level of the lace's picture to show: crisp near by, its mean where the lace is finer than a point)
 	float Broken(float Much, float Level, float Soft) { return saturate((Much - Level) / Soft + 0.5f) * saturate(Much * 12.0f); }
 
-	// (a fire over the water, seen in the rough mirror of the waves and shining on the foam: At is the point, from the eye;
-	// Sx, Sy its slope; Vary the slopes' square too fine to draw. The flames are a block of light, High by Broad: the share of
-	// the little faces that turn it to the eye, off a bell of slopes, times how much of the sky it fills)
-	float3 Fired(float2 At, float Up, float Sx, float Sy, float Vary, float3 ToEye, float Seen, float White, float4 Fire, float Broad)
+	// (the share of a bell of slopes that lies under X, X in the bell's own widths, from -1 to 1: the error function, within
+	// a hundredth)
+	float Under(float X)
 	{
-		float Dx = Fire.x - At.x, Dy = Fire.y - At.y, Tall = 0.45f * Fire.z - Up;
-		float Way = max(Dx * Dx + Dy * Dy + Tall * Tall, 1.0f), Off = sqrt(Way);
-		float Fills = min(0.55f * Fire.z * Broad / Way, 1.6f);
-		float Lx = Dx / Off, Ly = Dy / Off, Lz = max(Tall / Off, 0.02f);
-		float Hx = Lx + ToEye.x, Hy = Ly + ToEye.y, Hz = Lz + max(ToEye.z, 0.0f);
-		float Long = sqrt(Hx * Hx + Hy * Hy + Hz * Hz);
-		// (what the slope lacks of turning the flames' middle to the eye, along the line to them and across it; the flames'
-		// own size takes from both)
-		float Ex = -Hx / Hz - Sx, Ey = -Hy / Hz - Sy;
-		float Flat = max(sqrt(Dx * Dx + Dy * Dy), 0.01f), Wx = Dx / Flat, Wy = Dy / Flat;
-		float Wide = 0.42f * Broad / (Off * Hz), Deep = 0.42f * Fire.z / (Off * Hz);
-		float Side = Ey * Wx - Ex * Wy, Far = Side / Wide;
-		float Along = max(abs(Ex * Wx + Ey * Wy) - Deep, 0.0f), Across = max(abs(Side) - Wide, 0.0f);
-		// (flames stand in tongues, taller toward the middle, so the mirrored sheet is streaked and not even)
-		float Tongue = max(0.62f + 0.40f * sin(Far * 6.3f + 0.9f) + 0.30f * sin(Far * 13.7f + 2.1f), 0.08f) * (1.25f - 0.75f * min(Far * Far, 1.0f));
-		float Bell = sqrt(3.14159f * Vary);
-		float Share = exp(-min((Along * Along + Across * Across) / Vary, 40.0f)) / ((Bell + 2.0f * Wide) * (Bell + 2.0f * Deep));
-		float Face = Hz / Long, Turn = saturate((ToEye.x * Hx + ToEye.y * Hy + max(ToEye.z, 0.0f) * Hz) / Long);
-		float Gives = 0.02f + 0.98f * pow(1.0f - Turn, 5.0f);
-		float Much = min(1.35f * Tongue * Gives * Share * Fills / (4.0f * max(Seen, 0.08f) * Face * Face * Face * Face), 1.8f * Gives + 0.15f) * (1.0f - White);
-		Much = (Much + 0.50f * White * Fills * (0.15f + 0.85f * Lz) * 0.3183f) * Fire.w;
-		return float3(9.0f * Much, 2.55f * Much, 0.34f * Much);
+		float R = sqrt(1.0f - exp(-1.2732f * X * X));
+		return X < 0.0f ? -R : R;
+	}
+
+	// (a fire over the water and its smoke, seen in the rough mirror of the waves, and its light on the foam. At is the point,
+	// from the eye; Lx, Ly the slope of the water there as the eye sees it; Vary the slopes' square too fine to draw. The
+	// flames stand in ragged tongues all over their slick, half Rw across the eye's way and half Rd along it, the smoke as a
+	// dark column over them that leans down the wind: of the little faces of the water, the share that turns the one or the
+	// other to the eye mirrors it, and only the rest the sky. Out: the flames' light, and the share of the sky the smoke hides)
+	float4 Fired(float2 At, float Up, float Lx, float Ly, float Vary, float3 ToEye, float Mirror, float White, float4 Fire, float Rw, float Rd, float4 Wind)
+	{
+		float Dx = Fire.x - At.x, Dy = Fire.y - At.y, Mid = max(sqrt(Dx * Dx + Dy * Dy), 0.01f);
+		// (where the point lies against the slick: 1 on its edge, under it inside. From inside, the flames mirrored to the eye
+		// are those behind the point; from outside, the nearest of them give the mirror its foot)
+		float Way = max(sqrt(Fire.x * Fire.x + Fire.y * Fire.y), 0.01f), Ux = Fire.x / Way, Uy = Fire.y / Way;
+		float Ahead = Dx * Ux + Dy * Uy, Aback = Dy * Ux - Dx * Uy, Far = Mid / max(Fire.z, 1.0f);
+		// (nothing of it shows on most of the sea: behind the fire, far to its side, or more than a hundred flames' heights off)
+		FS_BRANCH if (Fire.w <= 0.0f || Far > 110.0f || abs(Aback) > Rw + 4.0f * Fire.z + max(Ahead, 0.0f) || Ahead < -Rd - 3.0f * Fire.z) { return float4(0.0f, 0.0f, 0.0f, 0.0f); }
+		float Pd = Ahead / Rd, Pw = Aback / Rw, Reach = max(sqrt(Pd * Pd + Pw * Pw), 0.01f), Shown = (1.0f - Ease(60.0f, 110.0f, Far)) * Ease(-Rd - 3.0f * Fire.z, 0.0f, Ahead);
+		float In = 1.0f - Ease(0.7f, 1.4f, Reach);
+		float Wx = Dx / Mid + (Ux - Dx / Mid) * In, Wy = Dy / Mid + (Uy - Dy / Mid) * In, Wl = 1.0f / max(sqrt(Wx * Wx + Wy * Wy), 0.05f);
+		Wx = Wx * Wl;
+		Wy = Wy * Wl;
+		float Off = Mid * max(1.0f - 1.0f / Reach, 0.0f) + 0.40f * Fire.z + 0.35f * Rd, Mean = Off + 0.4f * Rd, Shift = Dy * Wx - Dx * Wy;
+		float Vz = max(ToEye.z, 0.02f), Toward = ToEye.x * Wx + ToEye.y * Wy, Aside = ToEye.y * Wx - ToEye.x * Wy;
+		float Width = sqrt(max(Vary, 1e-5f)), Along = Lx * Wx + Ly * Wy, Across = Ly * Wx - Lx * Wy;
+		// Where the water as it lies here points the eye: how high, and how far to the side.
+		float Nz = 1.0f / sqrt(1.0f + Lx * Lx + Ly * Ly), Twice = 2.0f * (Vz - Along * Toward - Across * Aside) * Nz * Nz;
+		float Ma = max(-Along * Twice - Toward, 0.05f), Mc = -Across * Twice - Aside, Mz = max(Twice - Vz, 0.0f);
+		float High = Up + Off * Mz / Ma, Hit = Mean * Mc / Ma - Shift;
+		// The flames: taller toward the middle, in tongues that never stand still (the fire's own flicker moves them).
+		float X = Hit / Rw, Edge = min(X * X, 1.0f), Beat = Hit / Fire.z;
+		float Tongues = 0.74f + 0.24f * sin(Beat * 3.1f + 11.0f * Fire.w + 0.7f * Rw) + 0.18f * sin(Beat * 6.7f - 17.0f * Fire.w);
+		float Tall = Fire.z * Tongues * (1.0f - 0.7f * Edge * Edge);
+		// (what the slope must be to turn a height over the fire to the eye, along the line to it; and a place beside its middle)
+		float Z0 = max(-Up, -0.5f * Off) / Off, Z1 = max(Tall - Up, 0.02f) / Off, C0 = 1.0f / sqrt(1.0f + Z0 * Z0), C1 = 1.0f / sqrt(1.0f + Z1 * Z1);
+		float A0 = -(C0 + Toward) / max(Z0 * C0 + Vz, 0.01f), A1 = -(C1 + Toward) / (Z1 * C1 + Vz);
+		float Hz = 0.5f * (Z0 * C0 + Z1 * C1) + Vz, E0 = (Shift - Rw) / Mean, E1 = (Shift + Rw) / Mean;
+		float S0 = -(E0 / sqrt(1.0f + E0 * E0) + Aside) / Hz, S1 = -(E1 / sqrt(1.0f + E1 * E1) + Aside) / Hz;
+		float Turned = 0.25f * max(Under((A1 - Along) / Width) - Under((A0 - Along) / Width), 0.0f) * abs(Under((S0 - Across) / Width) - Under((S1 - Across) / Width));
+		// (the smoke, from the flames' own middle up: one column, as broad as the fire at its foot, drawn in over it and further
+		// down the wind the higher)
+		float Climb = clamp(High, 0.0f, 6.0f * Fire.z), Lean = Shift + 0.60f * Climb * (Wind.y * Wx - Wind.x * Wy), Wide = Rw * (1.0f - 0.3f * min(Climb / (3.0f * Fire.z), 1.0f)) + 0.06f * Climb;
+		float Sz = max(0.6f * Fire.z - Up, 0.0f) / Off, Cz = 1.0f / sqrt(1.0f + Sz * Sz), B0 = -(Cz + Toward) / (Sz * Cz + Vz);
+		float Kz = max(Mz, Sz * Cz) + Vz, G0 = (Lean - Wide) / Mean, G1 = (Lean + Wide) / Mean;
+		float T0 = -(G0 / sqrt(1.0f + G0 * G0) + Aside) / Kz, T1 = -(G1 / sqrt(1.0f + G1 * G1) + Aside) / Kz;
+		float Hid = 0.25f * (1.0f - Under((B0 - Along) / Width)) * abs(Under((T0 - Across) / Width) - Under((T1 - Across) / Width));
+		Hid = 0.92f * Hid * saturate(2.5f * Fire.w) * Shown;
+		// (the flames as the effects kit draws them: brightest and yellow at the foot, dim and red at their tips, with dark
+		// gaps between. On rough water each bit of it mirrors many of them at once, and only their mean is left)
+		float Blur = 2.0f * Width * Mean / Fire.z, Fine = exp(-1.4f * Blur), Tip = clamp(High / max(Tall, 0.5f), 0.0f, 1.0f);
+		Tip = 0.45f + (Tip - 0.45f) * Fine;
+		float Gaps = 0.5f + 0.5f * sin(Beat * 3.7f + 6.0f * Fire.w + Rw) * sin(Beat * 8.3f + 2.5f * Tip - 9.0f * Fire.w);
+		float Fills = min(1.1f * Fire.z * Rw / (Mean * Mean + 0.2f * Fire.z * Fire.z), 1.6f);
+		float Much = (1.0f - White) * Mirror * Turned * (0.75f + Fine * (2.2f * Gaps * Gaps - 0.65f)) * Fire.w * Shown, Cloth = (0.10f * White + 0.006f) * Fills * Fire.w;
+		return float4((2.75f - 1.25f * Tip) * Much + 1.9f * Cloth, (1.40f - 1.10f * Tip) * Much + 0.92f * Cloth, (0.11f - 0.10f * Tip) * Much + 0.08f * Cloth, Hid);
 	}
 
 	// ---- A point of the picture.
 
 	// What the water is there. At: its place on the still sea, before the waves pushed it, with how it runs across the
-	// picture (Gx a point to the right, Gy a point down). Stands: where it stands now, which the ships' marks go by. ToEye: the way to the eye, Off: how far it is (metres).
+	// picture (Gx a point to the right, Gy a point down). Stands: where it stands now, which the ships' marks go by, and Up how
+	// high (the waves and the wakes, as the sheet's points have it). ToEye: the way to the eye, Off: how far it is (metres).
 	// Out: Base the paint the lamps light, Glow the light it gives itself (the sky mirrored, the light through a crest, the
 	// haze), Facing its face, Finish its roughness, its specular share and how much of the sky's soft light the lamps may lay on
 	// it (clear water takes its sky from Glow, foam from the lamps as every ship does), Said the foam and the haze (for the tests).
-	void Water(float2 At, float2 Stands, float2 Gx, float2 Gy, float3 ToEye, float Off,
+	void Water(float2 At, float2 Stands, float Up, float2 Gx, float2 Gy, float3 ToEye, float Off,
 		float4 Turn0, float4 Turn1, float4 Per0, float4 Per1, float4 Foam, float4 Slope, float4 Wind, float4 Sky, float4 High, float4 Deep, float4 Haze, float4 Sun,
-		float4 Win0, float4 Win1, float4 Lift, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
+		float4 Win0, float4 Win1, float4 Lift, float4 Kept, float4 Fire0, float4 Fire1, float4 Fire2, float4 Fire3, float4 Fires, float4 Deeps, FS_TEXTURES4(L), FS_TEXTURE(Lace), FS_TEXTURE(Mark0), FS_TEXTURE(Mark1), FS_TEXTURE(Shape0), FS_TEXTURE(Shape1),
 		FS_OUT(float3) Base, FS_OUT(float3) Glow, FS_OUT(float3) Facing, FS_OUT(float3) Finish, FS_OUT(float2) Said)
 	{
 		// How much water the point covers: the longer way (along the line of sight, far off) and the shorter.
@@ -151,7 +190,7 @@ struct FleetSeaFns
 		float In0 = WinIn(Uv0, Win0), In1 = WinIn(Uv1, Win1) * (1.0f - In0);
 		float4 Mark = FS_READ(Mark0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Mark1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
 		float4 Shape = FS_READ(Shape0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Shape1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
-		// The waves: their slopes, how squeezed the water is, how high it stands.
+		// The waves: their slopes, how squeezed the water is, how squeezed it was.
 		float4 A = FS_READ(L0, Two(Turn0.x, Turn0.y) + Laid(At, Per0.x, Per0.y), Laid(Gx, Per0.x, Per0.y), Laid(Gy, Per0.x, Per0.y));
 		float4 B = FS_READ(L1, Two(Turn0.z, Turn0.w) + Laid(At, Per0.z, Per0.w), Laid(Gx, Per0.z, Per0.w), Laid(Gy, Per0.z, Per0.w));
 		float4 C = FS_READ(L2, Two(Turn1.x, Turn1.y) + Laid(At, Per1.x, Per1.y), Laid(Gx, Per1.x, Per1.y), Laid(Gy, Per1.x, Per1.y));
@@ -161,7 +200,7 @@ struct FleetSeaFns
 		float Sx = A.x + B.x + C.x * ChopLeft + D.x * RippleLeft + Shape.x;
 		float Sy = A.y + B.y + C.y * ChopLeft + D.y * RippleLeft + Shape.y;
 		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * RippleLeft);
-		float Up = A.w + B.w + C.w + Shape.z;
+		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * ChopLeft;
 
 		// The wind's slow patches: the ripples lie thicker in one than in the next.
 		float4 Patch = FS_READ(Lace, At * Wind.w, Gx * Wind.w, Gy * Wind.w);
@@ -203,12 +242,24 @@ struct FleetSeaFns
 		float4 Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
 		float4 Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
 		float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
-		float Crest = saturate((Foam.x - Squeeze) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth);
+		// (seen from high up the smaller waves are too fine to draw, and what is left of the squeeze would hardly reach where foam
+		// begins, a sea without a crest on it: it is spread round its mean as wide again as the whole sea's, so that as much of
+		// the water breaks as near by, each crest a point or two large. Far enough off too little is left to go by, and it ends)
+		float Wider = min(1.0f + pow(Finer * Lift.w, 0.85f), 2.2f);
+		// (more of them break where a gust runs, which also keeps the waves' own squares, side by side to the horizon, from
+		// showing as rows; so does letting them go toward the far sea)
+		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
+		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
+		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
+		// (what a crest leaves where it broke: thin foam, that lies there some seconds more and goes)
+		float Left = saturate((Kept.x - 1.0f - Kept.z - (Was - Kept.z) * Wider) / max(Kept.x - Kept.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
 		// (the wind's long streaks, thin and dull, where it blows)
 		float Streaks = Ease(0.80f, 1.0f, Large.z) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
 		// (thin foam is a net with the water showing through it, thick foam a sheet)
 		float White = lerp(Ease(0.10f + 0.62f * Net, 0.42f + 0.62f * Net, Much) * (0.35f + 0.65f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
+		// (the old foam is a veil of fine bubbles that the water shows through, in holes first)
+		White = 1.0f - (1.0f - White) * (1.0f - Kept.w * Left * lerp(saturate(0.35f + 1.3f * Left - 1.1f * (0.35f * Lc.x + 0.65f * Ls.x)), 0.20f, Far));
 		// (fresh from a bow or a screw it is thick: only its edge is torn)
 		float Thick = saturate(Mark.x);
 		White = max(White, lerp(Ease(0.0f, 0.30f, Thick * 1.40f - 0.55f * Net - 0.12f * Lc.y), Thick, Far));
@@ -216,12 +267,16 @@ struct FleetSeaFns
 
 		// The water's own light: dark, greener where the air the foam drove down still hangs in it, and where a crest stands
 		// thin between the eye and the light.
-		float Bubbles = saturate(max(Much * 0.8f, saturate(Mark.x * 1.2f + Mark.y * 0.7f)));
+		float Bubbles = saturate(max(max(Much * 0.8f, Left * 0.5f), saturate(Mark.x * 1.2f + Mark.y * 0.7f)));
 		float3 Own = float3(Deep.x + 0.016f * Bubbles, Deep.y + 0.050f * Bubbles, Deep.z + 0.048f * Bubbles);
 		float Against = saturate(-(ToEye.x * Sun.x + ToEye.y * Sun.y) * 0.75f + 0.25f);
 		float Thin = saturate(Up * Lift.x + 0.15f) * saturate(1.0f - N.z + 0.25f) * (0.25f + 0.75f * Against * Against) * Deep.w * (1.0f - White);
 		float3 Through = float3(0.010f, 0.060f, 0.052f) * (Thin * Sun.w);
 		float Oil = saturate(Mark.w);
+		// (looked down on, the light that comes back up out of the deep shows through the mirror: bluer and stronger than along
+		// the water, and not the same everywhere, for clouds and gusts pass over it)
+		float Down = Ease(0.12f, 0.70f, Low);
+		Own = float3(Own.x * (1.0f + 0.45f * Down), Own.y * (1.0f + 1.05f * Down), Own.z * (1.0f + 1.50f * Down)) * (1.0f + 0.45f * Down * Gust);
 		Own = Own * (1.0f - 0.7f * Oil);
 
 		float Hz = Hazed(Off, Haze);
@@ -231,16 +286,20 @@ struct FleetSeaFns
 		// (the sky's soft light in the dark water itself, which the lamps leave out)
 		float3 Soft = float3(Own.x * (High.x + Sky.x) * 0.36f, Own.y * (High.y + Sky.y) * 0.36f, Own.z * (High.z + Sky.z) * 0.36f);
 		float3 Lit = Reflected + Through + Soft;
-		if (Fire0.w + Fire1.w + Fire2.w + Fire3.w > 0.0f)
+		float3 Flames = float3(0.0f, 0.0f, 0.0f);
+		FS_BRANCH if (Fire0.w + Fire1.w + Fire2.w + Fire3.w > 0.0f)
 		{
-			float2 From = Stands;
-			Lit = Lit * (1.0f - White) + Fired(From, Up, Sx, Sy, Lost, ToEye, Seen, White, Fire0, Fires.x) + Fired(From, Up, Sx, Sy, Lost, ToEye, Seen, White, Fire1, Fires.y)
-				+ Fired(From, Up, Sx, Sy, Lost, ToEye, Seen, White, Fire2, Fires.z) + Fired(From, Up, Sx, Sy, Lost, ToEye, Seen, White, Fire3, Fires.w);
+			// (the faces the eye sees when it looks low lean its way)
+			float Leans = 0.575f * Rough * (1.0f - 0.7f * Low), Flat2 = max(sqrt(ToEye.x * ToEye.x + ToEye.y * ToEye.y), 0.01f);
+			float Ex = -N.x / max(N.z, 0.05f) - Leans * ToEye.x / Flat2, Ey = -N.y / max(N.z, 0.05f) - Leans * ToEye.y / Flat2;
+			float4 Lights = Fired(Stands, Up, Ex, Ey, Lost, ToEye, Mirror, White, Fire0, Fires.x, Deeps.x, Wind) + Fired(Stands, Up, Ex, Ey, Lost, ToEye, Mirror, White, Fire1, Fires.y, Deeps.y, Wind)
+				+ Fired(Stands, Up, Ex, Ey, Lost, ToEye, Mirror, White, Fire2, Fires.z, Deeps.z, Wind) + Fired(Stands, Up, Ex, Ey, Lost, ToEye, Mirror, White, Fire3, Fires.w, Deeps.w, Wind);
+			Flames = float3(Lights.x, Lights.y, Lights.z);
+			// (where the smoke stands in the mirror there is no sky, only its own dark brown)
+			float Hides = min(Lights.w, 0.95f);
+			Lit = Lit - Reflected * Hides + float3(0.030f, 0.025f, 0.021f) * (Mirror * Hides);
 		}
-		else
-		{
-			Lit = Lit * (1.0f - White);
-		}
+		Lit = Lit * (1.0f - White) + Flames;
 		Glow = Lit * Clear + float3(Sky.x, Sky.y, Sky.z) * Hz;
 		// (foam lies on the wave: flatter than the ripples under it, lit as a rough cloth is)
 		float Flat = 0.45f * White;

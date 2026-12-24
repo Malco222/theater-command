@@ -16,6 +16,7 @@ import { byHand } from './depth';
 import { stopOf } from './history';
 import { farOn } from './world';
 import { NAVY, atSea, zoneOf } from './navy';
+import { armHooks } from './armhooks';
 
 interface Rules {
   nation: string; stops: number[];
@@ -27,6 +28,8 @@ interface Rules {
   ships: { routes: string[]; share: number; escorted: number; tons: number; jolt: number };
   marks: { forward: number; protest: number; escort: number; arming: number };
   says: Record<string, string>;
+  /** The foreign office's card, in the third person and in the second (words only). */
+  card: { manyYears: number; sides: Record<string, string>; them: Record<string, string>; you: Record<string, string> };
 }
 export const ROUSED = data as unknown as Rules;
 
@@ -104,9 +107,13 @@ function full(g: Game): void {
 function begin(g: Game, U: Nation): void {
   if (g.flags[`${K}:at`] !== undefined) return;
   g.flags[`${K}:at`] = g.turn;
-  const months = g.turn - 2;
+  g.flags[K] = opening(g, U, g.turn);
+}
+/** What the count opens with in a month ('late': an older war begins with what its present hold would have used up). Pure. */
+function opening(g: Game, U: Nation, turn: number): number {
+  const months = turn - 2;
   const pace = Object.values(wear(g)).reduce((a, b) => a + b, 0) - mend(U);
-  g.flags[K] = months > 0 && pace > 0 ? round2(clamp(pace * months * ROUSED.late.share, 0, ROUSED.late.most)) : 0;
+  return months > 0 && pace > 0 ? round2(clamp(pace * months * ROUSED.late.share, 0, ROUSED.late.most)) : 0;
 }
 
 /**
@@ -150,7 +157,9 @@ function shipsMonth(g: Game, U: Nation): void {
     g.flags[`${K}:ships:${by.nat.id}`] = (g.flags[`${K}:ships:${by.nat.id}`] ?? 0) + n;
     g.flags[K] = round2(clamp(rousedAt(g) + n * S.jolt, 0, FULL));
     const T = g.nations[route.to];
-    headline(g, 'event', fill(n === 1 ? ROUSED.says.ship : ROUSED.says.shipsMany, { Adj: by.nat.adj, raiders: by.boats ? 'submarines' : 'raiders', n: String(n), to: T ? newsName(T) : route.to }), U.id);
+    // (To the nation's own player it is news of home, which his month's card shows: an 'event' with no title of its
+    // own is left to the newsreel, and he never read it on his card. To everybody else it is the line it was.)
+    headline(g, g.human === U.id ? 'info' : 'event', fill(n === 1 ? ROUSED.says.ship : ROUSED.says.shipsMany, { Adj: by.nat.adj, raiders: by.boats ? 'submarines' : 'raiders', n: String(n), to: T ? newsName(T) : route.to }), U.id);
   }
 }
 
@@ -168,14 +177,17 @@ function marksMonth(g: Game, U: Nation): void {
   const name = who ? newsName(who) : 'the Axis';
   // (A month that passes more than one mark tells the last of them, and the month patience is used up tells none: the
   // entry is that month's news.)
-  let news: string | null = null;
-  if (pass('protest')) news = fill(ROUSED.says.protest, { who: name });
+  // (Each mark's news has a title of its own, display only: the month's card of a player it touches, the nation's own
+  // first, heads the line with it as a band of news, where a line without one was left to the newsreel.)
+  let news: string | null = null, head = '';
+  if (pass('protest')) { news = fill(ROUSED.says.protest, { who: name }); head = ROUSED.says.protestHead; }
   if (pass('escort')) {
     const route = ROUSED.ships.routes.map((id) => NAVY.convoys.find((x) => x.id === id)).find((x) => !!x && !!g.nations[x.to]?.alive && g.nations[x.to].atWar.length > 0);
     news = route ? fill(ROUSED.says.escort, { to: newsName(g.nations[route.to]) }) : fill(ROUSED.says.escortNone, { who: name });
+    head = route ? ROUSED.says.escortHead : ROUSED.says.escortNoneHead;
   }
-  if (pass('arming')) news = fill(ROUSED.says.arming, { who: name });
-  if (news !== null && at < FULL) headline(g, 'event', news, U.id);
+  if (pass('arming')) { news = fill(ROUSED.says.arming, { who: name }); head = ROUSED.says.armingHead; }
+  if (news !== null && at < FULL) headline(g, 'event', news, U.id, undefined, head ? { head } : undefined);
 }
 
 /** War with an aggressor, read the day it comes and again as each month opens: a member of the bloc uses patience up; one outside it costs 'struck' once. */
@@ -254,51 +266,89 @@ export interface RousedView {
   calm: number; ships: number; jolt: number; months: number;
   /** The marks still ahead, nearest first. */
   marks: { at: number; label: string }[];
+  /** The headline of the page that shows the lines: one short line, as the screen draws it. */
+  head: string;
   /** One sentence for a page's head, and the whole of it in lines. */
   short: string; lines: string[];
+  /** True once the nation stands in an alliance (shown to its own player only): the lines say what holds now. */
+  over?: boolean;
+  /** The title of the page that shows the lines (the bridge's list of rooms). */
+  title: string;
 }
 
 const tenth = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
+/** "Germany", "Germany and Italy", "Germany, Italy and Japan". */
+const andList = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /**
  * America's patience as any player may read it (the bridge's foreign office): how much is used up, how fast it wears
- * and by whose doing, the ships sunk, the marks ahead. Null where the rule does not read, where nothing has been
- * counted yet, or once the nation stands in an alliance.
+ * and by whose doing, the ships sunk, the marks ahead. Null where the rule does not read. Told in the second person
+ * to the player who is the nation ('card.you'), in the third to everybody else ('card.them'). Before the count's first
+ * month it shows what the count will open with (nothing is written). Once the nation stands in an alliance the card
+ * is closed: null for everybody else, as it was, and for the nation's own player a card that says what holds now
+ * ('over'). Words only: nothing here is read by the rule.
  */
 export function rousedView(g: Game): RousedView | null {
   if (!rousedOn(g)) return null;
   const U = nation(g);
-  if (!U || (!U.alive && !U.dormant) || entered(U) || g.flags[`${K}:at`] === undefined) return null;
-  const at = rousedAt(g), w = wear(g), calm = mend(U);
+  if (!U || (!U.alive && !U.dormant)) return null;
+  const me = g.human === U.id, C = ROUSED.card, W = me ? C.you : C.them;
+  const begun = g.flags[`${K}:at`] !== undefined;
+  if (entered(U)) {
+    if (!me) return null;
+    const side = bloc(U), where = (side && C.sides[side]) || 'your allies';
+    const foes = U.atWar.map((id) => g.nations[id]).filter((n) => aggressor(n)).map((n) => newsName(n));
+    // (Those he is still at peace with, in one sentence: the countries named beside the bloc first, Japan, then the
+    // largest armies; three by name and the rest counted.)
+    const quiet = Object.values(g.nations).filter((n) => aggressor(n) && !atWar(g, U.id, n.id))
+      .sort((a, b) => (ROUSED.aggressors.also.includes(b.id) ? 1 : 0) - (ROUSED.aggressors.also.includes(a.id) ? 1 : 0) || b.armyPeak - a.armyPeak || (a.id < b.id ? -1 : 1))
+      .map((n) => newsName(n));
+    const named = quiet.length > 3 ? [...quiet.slice(0, 3), fill(W.overMore, { n: String(quiet.length - 3) })] : quiet;
+    const lines = [
+      fill(W.over, { side: where, foes: foes.length ? fill(W.overFoes, { list: andList(foes) }) : '' }),
+      ...(quiet.length === 1 ? [fill(W.overPeace, { name: quiet[0] })] : quiet.length ? [fill(W.overPeaceMany, { list: andList(named) })] : []),
+      // (America arms as the war comes closer, armclock.ts: one sentence where that rule reads. Null with its switch off.)
+      ...[armHooks.card?.(g, me, true) ?? null].filter((x): x is string => !!x),
+    ];
+    return { nation: U.id, name: U.name, at: Math.floor(rousedAt(g) * 10 + 1e-6) / 10, rise: 0, parts: [], calm: 0, ships: rousedShips(g), jolt: ROUSED.ships.jolt, months: 0, marks: [], over: true, title: W.page, head: W.overHead, short: lines.join(' '), lines };
+  }
+  const w = wear(g), calm = mend(U);
+  // (before the count's first month: what it will open with, as 'begin' will write it when the month ends)
+  const at = begun ? rousedAt(g) : opening(g, U, g.turn + 1);
   const parts = Object.entries(w).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .map(([id, v]) => ({ nat: id, name: newsName(g.nations[id]), rise: Math.round(v * 10) / 10 }));
   const rise = Object.values(w).reduce((a, b) => a + b, 0) - calm;
   const months = at >= FULL ? 0 : rise > 0.05 ? Math.max(1, Math.ceil((FULL - at) / rise)) : -1;
   const M = ROUSED.marks, far = farOn(g) && U.alive && !U.dormant && !byHand(g, U.id, 'navy');
   const ahead: { at: number; label: string }[] = [
-    ...(far && g.flags[`${K}:mark:forward`] === undefined ? [{ at: M.forward, label: 'its Pacific Fleet is ordered forward to Pearl Harbor' }] : []),
-    ...(g.flags[`${K}:mark:protest`] === undefined ? [{ at: M.protest, label: 'Washington protests' }] : []),
-    ...(g.flags[`${K}:mark:escort`] === undefined ? [{ at: M.escort, label: 'its warships escort the convoys, and more of its ships are sunk' }] : []),
-    ...(g.flags[`${K}:mark:arming`] === undefined ? [{ at: M.arming, label: 'it arms in earnest' }] : []),
-    { at: FULL, label: 'it joins the Allies' },
+    ...(far && g.flags[`${K}:mark:forward`] === undefined ? [{ at: M.forward, label: W.forward }] : []),
+    ...(g.flags[`${K}:mark:protest`] === undefined ? [{ at: M.protest, label: W.protest }] : []),
+    ...(g.flags[`${K}:mark:escort`] === undefined ? [{ at: M.escort, label: W.escort }] : []),
+    ...(g.flags[`${K}:mark:arming`] === undefined ? [{ at: M.arming, label: W.arming }] : []),
+    { at: FULL, label: W.join },
   ].filter((m) => m.at > at || m.at === FULL).sort((a, b) => a.at - b.at);
-  const used = Math.round(at), ships = rousedShips(g);
-  const whose = parts.map((p, i) => `${p.name}'s${i === 0 ? ' conquests' : ''} ${tenth(p.rise)}`);
-  const pace = at >= FULL ? 'It is used up: America enters the war this month.'
-    : rise > 0.05 ? `It is wearing away by about ${tenth(rise)} a month: ${whose.join(', ')}${calm > 0 ? `, less ${tenth(calm)} as tempers cool` : ''}.`
-    : parts.length ? `It is not wearing away now: ${whose.join(', ')} a month, and ${tenth(calm)} mends as tempers cool.`
-    : 'It is not wearing away now: nobody America fears holds ground that is not his own.';
+  // (rounded down: 99.7 reads 99, since at 100 the nation is in the war, and a mark not yet passed is not shown as reached)
+  const used = at >= FULL ? FULL : Math.floor(at + 1e-6), ships = rousedShips(g);
+  const whose = parts.map((p, i) => `${p.name}'s${i === 0 ? ' conquests' : ''} ${tenth(p.rise)}`).join(', ');
+  const pace = at >= FULL ? W.full
+    : rise > 0.05 ? fill(W.wearing, { rise: tenth(rise), whose, calm: calm > 0 ? fill(W.calmTail, { calm: tenth(calm) }) : '' })
+    : parts.length ? fill(W.holding, { whose, calm: tenth(calm) })
+    : W.quiet;
+  const many = months > C.manyYears, count = { n: String(months), s: months === 1 ? '' : 's' };
   const lines = [
-    `America's patience: ${used} of 100 used up.`,
+    fill(W.head, { used: String(used) }),
     pace,
-    ...(U.atWar.length && at < FULL ? ['America is at war, and its temper no longer cools.'] : []),
-    ...(ships > 0 ? [`American ships sunk so far: ${ships}. Each one costs ${tenth(ROUSED.ships.jolt)}.`] : []),
-    ...(months > 0 ? [`At this pace America is in the war in about ${months} month${months === 1 ? '' : 's'}.`] : months < 0 ? ['At this pace America stays out of the war.'] : []),
-    ...(at < FULL ? [`Still ahead: ${ahead.map((m) => `at ${m.at} ${m.label}`).join('; ')}.`, 'War made on America by the Axis uses its patience up at once.'] : []),
+    ...(!begun ? [W.first] : []),
+    ...(U.atWar.length && at < FULL ? [W.atWar] : []),
+    ...(ships > 0 ? [fill(W.ships, { n: String(ships), jolt: tenth(ROUSED.ships.jolt) })] : []),
+    ...(many ? [W.years] : months > 0 ? [fill(W.months, count)] : months < 0 ? [W.never] : []),
+    ...(at < FULL ? [fill(W.ahead, { marks: ahead.map((m) => `at ${m.at} ${m.label}`).join('; ') }), W.struck] : []),
+    // (America arms as the war comes closer, armclock.ts: one sentence where that rule reads. Null with its switch off.)
+    ...[armHooks.card?.(g, me, false) ?? null].filter((x): x is string => !!x),
   ];
-  const short = at >= FULL ? "America's patience is used up: it enters the war this month."
-    : `America's patience: ${used} of 100 used up${months > 0 ? `, about ${months} month${months === 1 ? '' : 's'} left at this pace` : ', and holding'}.`;
-  return { nation: U.id, name: U.name, at: Math.round(at * 10) / 10, rise: Math.round(rise * 10) / 10, parts, calm, ships, jolt: ROUSED.ships.jolt, months, marks: ahead, short, lines };
+  const short = at >= FULL ? W.shortFull
+    : fill(W.short, { used: String(used), tail: many ? W.shortYears : months > 0 ? fill(W.shortMonths, count) : W.shortHold });
+  return { nation: U.id, name: U.name, at: Math.floor(at * 10 + 1e-6) / 10, rise: Math.round(rise * 10) / 10, parts, calm, ships, jolt: ROUSED.ships.jolt, months, marks: ahead, title: W.page, head: lines[0], short, lines };
 }
 
 /** What the declare card says of war on the nation, for the country that would declare it: null where the rule does not read. */

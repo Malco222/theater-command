@@ -670,13 +670,14 @@ int main(int Argc, char** Argv)
 			"its strength 1 unless the development word gives another, read with the row");
 		Check(Count(Battle, "const bool bFilm = PropFilmOn();") == 1
 				&& Count(Battle, "AirParts::LayDisc(AirLooks::MakeFilmDisc(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr, State->PropFilmStrength), FVector::ZeroVector, Points, Triangles, Normals, Colours);") == 1
-				&& Count(Battle, "const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr);") == 1,
+				&& Count(Battle, "const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? Tip : nullptr);") == 1
+				&& Count(Battle, "AirParts::StoppedScrew(Screw, bFilm, Points, Triangles, Normals, Colours);") == 1,
 			"on: the near disc laid as film shows it, the feathered blades with their tips");
 		// (off: every line of before still there, each once, so the scene draws what it drew)
 		Check(Count(Battle, "AirParts::LayDisc(AirLooks::MakeSoftDisc(Screw.Radius, Screw.Blades), FVector::ZeroVector, Points, Triangles, Normals, Colours);") == 1
 				&& Count(Battle, "AirParts::DiscOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours, bSmear);") == 1
 				&& Count(Battle, "AirParts::LayDisc(AirScrew::MakeTipArcs(Screw.Radius, Screw.Blades, Tip), FVector::ZeroVector, Points, Triangles, Normals, Colours);") == 1
-				&& Count(Battle, "AirParts::BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);") == 1
+				&& Count(Battle, "\t\t\tBladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);") == 1
 				&& Count(Battle, "if (bTips && !bFilm)") == 1 && Count(Battle, "else if (bSoft)") == 1,
 			"off: flyPropSoft's disc, DiscOf, the tips' arcs and the still blades as before (the tips' arcs not laid over the film disc)");
 		Check(Count(Battle, "const double Steps[4] = { 0.12, 0.45, 0.8, 1.0 };") == 1 && Count(Battle, "const double Chords[4] = { 0.15, 0.16, 0.12, 0.07 };") == 1

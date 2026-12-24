@@ -604,6 +604,14 @@ struct FTownPlate
 	int32 StandingHollow = 0;
 	bool bStandingBare = false;
 	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+	// The factory sign to the right of the name, or beside the bare tag (FactorySign.h): how many factories the town has
+	// (0: no sign), how many of them the player knows to be out of use, and whose they are to him: 0 another country's,
+	// 1 his own, 2 one's he is at war with.
+	int32 Factories = 0;
+	int32 FactoriesOut = 0;
+	int32 FactoriesOf = 0;
+	// ---- (end release 2)
 };
 
 // ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
@@ -1038,6 +1046,13 @@ public:
 
 	/** Picks up the player's army in a region, if there is one that can be given orders. */
 	bool PickUpArmyIn(int32 RegionId);
+	/**
+	 * (Speed, tc.Speed.HandAhead.) What his army in a region will ask of the rules as it is taken in hand, asked ahead on
+	 * the rules' thread while the pointer rests on its flag (FCampaignSession::HandAhead), so the press finds it answered.
+	 */
+	void HandAheadIn(int32 RegionId);
+	/** (The same, for a run's steps, which move no pointer: "rest-select-province".) The pointer come to rest on the flag of his army there, and the press a quarter of a second after. */
+	void PickUpRested(int32 RegionId);
 	void PutDownArmy();
 
 	/** Leaves a corps of the picked-up army behind, or takes it along again. */
@@ -1249,6 +1264,9 @@ public:
 	/** For the photographer: with a fleet in hand, the pointer resting on the sea whose name begins so. */
 	void StageSea(const FString& NameBegins);
 	int32 StagedSea = INDEX_NONE;
+	/** (Release 2, tc.Map.FactorySign.) Where the letters of the countries' and provinces' names were last drawn, in the frame's own units: told by the lettering as it is painted, for the towns' plates over it, which are painted next. */
+	void NoteLetterRooms(TArray<FBox2D>&& Rooms) { LetterRooms = MoveTemp(Rooms); }
+	const TArray<FBox2D>& GetLetterRooms() const { return LetterRooms; }
 	/** (Ruling 86.) Where the gates' marks were last drawn, in the window's own pixels: told by the screen as it paints them. */
 	void NoteGateMarks(const TArray<TPair<int32, FBox2D>>& Marks, float PixelsToAUnit = 1.0f) { GateMarks = Marks; GateMarkScale = FMath::Max(PixelsToAUnit, 0.01f); }
 	/**
@@ -1413,6 +1431,16 @@ public:
 	static bool IsTownStandingStyle();
 	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
 	FString TownStandingLine(int32 RegionId) const;
+	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they
+	// are strategic assets to attack or try to capture")
+	/**
+	 * The factory sign, under tc.Map.FactorySign (-TheaterFactorySign for a run; the release 2 ship list's row "factorysign"
+	 * sets it): a small stamped plate to the right of a town's name with a works on it and how many factories stand there
+	 * (FactorySign.h), brass for the player's own, dark red for those of a country at war with him, steel for the rest. It
+	 * takes the place of the notches on the standing tag's foot; a town of two or more shows it from far off too.
+	 */
+	static bool IsFactorySignStyle();
 	// ---- (end release 2)
 	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
 	static int32 GetScreenSize();
@@ -2404,6 +2432,10 @@ private:
 	// (Release 2, tc.Map.Trackpad) an army's flag pressed and not yet taken in hand: a click or a short hold takes it, a slide moves the map
 	TWeakObjectPtr<AArmyPiece> WaitingFlag;
 	double WaitingFlagSince = 0.0;
+	/** (tc.Speed.HandAhead) The flag of his that the pointer lay on in the last frame; and a run's rested press still to come (PickUpRested). */
+	TWeakObjectPtr<AArmyPiece> RestedFlag;
+	int32 RestedPickUp = INDEX_NONE;
+	double RestedPickUpAt = 0.0;
 	// (Release 2; Brian 23 November 2026 22:23Z) One of the player's fleets the left button went down on: carried like a
 	// flag, and let go over a sea it sails there, or over an enemy fleet it attacks it (the attack card first). And
 	// whether it was the fleet in hand already, so a plain click on it puts it down.
@@ -2857,6 +2889,7 @@ private:
 	bool bStagedField = false; // (for the photographer: the staged pointer rests on that province's airfield)
 	// (Ruling 86.) The gates' marks as last drawn; the gate under the pointer, and what its box says.
 	TArray<TPair<int32, FBox2D>> GateMarks;
+	TArray<FBox2D> LetterRooms; // (release 2, tc.Map.FactorySign)
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
 	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
@@ -2871,6 +2904,11 @@ private:
 	void ForgetTownStanding();
 	/** The tag's fields of a town's plate, from its row; nothing where none is known. */
 	void PutTownStanding(FTownPlate& Plate) const;
+	/** (tc.Map.FactorySign) The factory sign's fields of a town's plate, from the same rows; nothing for a town with no factory. */
+	void PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const;
+	TSet<FString> FactoryFoes; // (tc.Map.FactorySign: the countries at war with the player at this picture of the war, told once and read for every plate)
+	/** Whether the rules' list of towns is wanted this run: by the standing tags, the factory signs or the great works. */
+	static bool WantsTownRows();
 	TArray<FTownStandingRow> TownStandingRows;
 	int32 TownStandingTurn = -1; // the month the rules' list was last asked for, and for whom
 	FString TownStandingHuman;

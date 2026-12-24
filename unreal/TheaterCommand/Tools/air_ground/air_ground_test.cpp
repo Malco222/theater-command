@@ -14,12 +14,17 @@
 //      hash in a sample of rows of each of its three pictures, and its tally, given Bremen's place on the earth and
 //      given none, for the recording's month and the four a season turns in and four terrains. Every line must be the expected file's,
 //      to the byte: data/paint-europe-b519bae2.txt, made by this very program built against b519bae2's own Battle files
-//      (AIR_GROUND_BASE, which knows no place on the earth: run.sh says how). Then the same board as Singapore and as
-//      Darwin, which must differ from it.
+//      (AIR_GROUND_BASE, which knows no place on the earth: run.sh says how). That painter's pictures were sharp to
+//      their edges, so these are painted without the rims they have had since 54767a26 (AIR-SCENE.md item 127). Then,
+//      with their rims as the game paints them, the same board in December, and as Singapore, Darwin and Chungking,
+//      which must differ from it: every line the second file's, to the byte: data/paint-rims-54767a26.txt, that
+//      commit's painter's, before it kept what neighbouring points share (item 131).
+//   D. (with C) The painted ground is the same bytes however its rows are shared out: whole, by 32 and by 2 rows
+//      (Battle/AirBands.h), its shadows by 64 and by 32.
 //
 //     Tools/air_ground/run.sh [out folder]
 //     air_ground_test                                     (A and B)
-//     air_ground_test --paint <recording.json> <towns.json> [expected.txt]   (C)
+//     air_ground_test --paint <recording.json> <towns.json> [expected.txt [expected rims.txt]]   (C and D)
 
 #ifndef AIR_GROUND_BASE
 #include "Battle/AirLandClimate.h"
@@ -393,8 +398,9 @@ namespace
 		return H;
 	}
 
-	/** A sample of a painter's ground: 24 bands of 4 rows in each picture, and its tally. */
-	std::string PaintLine(const AirLand::Place& P, const std::string& Plans)
+	/** A sample of a painter's ground: 24 bands of 4 rows in each picture, and its tally. bRims: with the pictures' edges
+	 * painted ever coarser, as the game has them; without, sharp to the edge, as b519bae2 painted them. */
+	std::string PaintLine(const AirLand::Place& P, const std::string& Plans, [[maybe_unused]] bool bRims = false)
 	{
 		const AirLand::Painter Painter(P, Plans);
 		const std::vector<AirLand::Frame> Frames = AirLand::Frames(P);
@@ -402,7 +408,10 @@ namespace
 		char Buf[160];
 		for (size_t K = 0; K < Frames.size(); ++K)
 		{
-			const AirLand::Frame& F = Frames[K];
+			AirLand::Frame F = Frames[K];
+#ifndef AIR_GROUND_BASE
+			F.Rim = bRims ? F.Rim : 0.0;
+#endif
 			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4, 0);
 			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H, 0.0f);
 			uint64_t H = 0xcbf29ce484222325ull;
@@ -421,7 +430,35 @@ namespace
 		return Out + Buf;
 	}
 
-	int Paint(const char* RecordingPath, const char* TownsPath, const char* ExpectedPath)
+#ifndef AIR_GROUND_BASE
+	/** Some 256 rows of each picture, painted and shaded in bands of so many rows. */
+	uint64_t BandsHash(const AirLand::Painter& Painter, const AirLand::Place& P, int PaintEach, int ShadeEach)
+	{
+		uint64_t H = 0xcbf29ce484222325ull;
+		for (const AirLand::Frame& F : AirLand::Frames(P))
+		{
+			const int From = F.H / 2 - 128, To = From + 256;
+			std::vector<uint8_t> Rgba(static_cast<size_t>(F.W) * F.H * 4, 0);
+			std::vector<float> Heights(static_cast<size_t>(F.W) * F.H, 0.0f);
+			for (int Row = From; Row < To; Row += PaintEach)
+			{
+				Painter.PaintRows(F, Row, std::min(To, Row + PaintEach), Rgba.data(), Heights.data());
+			}
+			if (AirLand::Painter::Shades(F))
+			{
+				for (int Row = From; Row < To; Row += ShadeEach)
+				{
+					Painter.ShadeRows(F, Row, std::min(To, Row + ShadeEach), Rgba.data(), Heights.data());
+				}
+			}
+			H = Fnv(Rgba.data(), Rgba.size(), H);
+			H = Fnv(reinterpret_cast<const uint8_t*>(Heights.data()), Heights.size() * sizeof(float), H);
+		}
+		return H;
+	}
+#endif
+
+	int Paint(const char* RecordingPath, const char* TownsPath, const char* ExpectedPath, [[maybe_unused]] const char* RimsPath)
 	{
 		AirFeed::Recording Rec;
 		std::string Error;
@@ -501,7 +538,10 @@ namespace
 			if (!bSame) Status = 1;
 #ifndef AIR_GROUND_BASE
 			// The same board as Singapore's and as Darwin's: another country.
-			const std::string Europe = PaintLine([&] { AirLand::Place P = Base; P.Month = 12; P.Terrain = "plains"; return P; }(), Plans);
+			const AirLand::Place Home = [&] { AirLand::Place P = Base; P.Month = 12; P.Terrain = "plains"; return P; }();
+			const std::string Europe = PaintLine(Home, Plans, true);
+			std::vector<std::string> Rims = { B.PlaceName + ":" + Europe };
+			std::printf("  %s in December with its pictures' rims:%s\n", B.PlaceName.c_str(), Europe.c_str());
 			bool bOther = true;
 			for (const Target& T : { Target{ "Singapore", 1.29, 103.85 }, Target{ "Darwin", -12.46, 130.84 }, Target{ "Chungking", 29.56, 106.55 } })
 			{
@@ -510,13 +550,30 @@ namespace
 				P.Terrain = "plains";
 				P.Latitude = T.Lat;
 				P.Longitude = T.Lon;
-				const std::string Line = PaintLine(P, Plans);
+				const std::string Line = PaintLine(P, Plans, true);
+				Rims.push_back(std::string(T.Name) + ":" + Line);
 				const AirLand::Painter Painter(P, Plans);
 				std::printf("  %s as %s in December (%s):%s\n", B.PlaceName.c_str(), T.Name, Painter.Laid().Climate.c_str(), Line.c_str());
 				bOther = bOther && Line.substr(0, 54) != Europe.substr(0, 54);
 			}
 			std::printf("  %s the board painted as Singapore's, Darwin's and Chungking's is not Bremen's\n", bOther ? "ok  " : "FAIL");
 			if (!bOther) Status = 1;
+			if (RimsPath)
+			{
+				std::vector<std::string> WantRims;
+				std::istringstream InRims(ReadAll(RimsPath));
+				for (std::string L; std::getline(InRims, L);)
+				{
+					if (!L.empty() && L[0] != '#') WantRims.push_back(L);
+				}
+				const bool bRims = Rims == WantRims;
+				std::printf("  %s these four with their rims: 54767a26's to the byte\n", bRims ? "ok  " : "FAIL");
+				if (!bRims) Status = 1;
+			}
+			const AirLand::Painter Banded(Home, Plans);
+			const uint64_t Whole = BandsHash(Banded, Home, 256, 256), Mid = BandsHash(Banded, Home, 32, 64), Small = BandsHash(Banded, Home, 2, 32);
+			std::printf("  %s 256 rows of each picture whole, by 32 and by 2: the same bytes (%016llx)\n", Whole == Mid && Whole == Small ? "ok  " : "FAIL", static_cast<unsigned long long>(Whole));
+			if (Whole != Mid || Whole != Small) Status = 1;
 #endif
 		}
 		return Status;
@@ -529,7 +586,7 @@ int main(int Argc, char** Argv)
 	if (Argc >= 4 && std::strcmp(Argv[1], "--paint") == 0)
 	{
 #ifdef AIR_GROUND_PAINT
-		return Paint(Argv[2], Argv[3], Argc >= 5 ? Argv[4] : nullptr);
+		return Paint(Argv[2], Argv[3], Argc >= 5 ? Argv[4] : nullptr, Argc >= 6 ? Argv[5] : nullptr);
 #else
 		std::fprintf(stderr, "built without the painter (AIR_GROUND_PAINT)\n");
 		return 2;

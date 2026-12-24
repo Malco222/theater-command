@@ -292,6 +292,9 @@ namespace SeaShow
 		Fate Doing = Fate::Line;
 		std::string How;     // sinking: settle, sink, capsize, explode, burn, break; a boat also crushed, scuttled, rammed, shelled
 		double Down = 0.0;   // sinking: 0 as she starts to go, 1 under
+		/** Sinking: whether she lies where she will go under, her way all but off her (or her end too near to wait for it):
+		 * what burns on the water burns there (the stage's LightOil), not where she was struck, far astern of her. */
+		bool bLies = false;
 		double DownFor = 0.0; // sinking: seconds from the first to the last
 		/** Her main turrets: their bearing off her bow (degrees, clockwise) and elevation (degrees); the ship they are
 		 * laid on (its Key, -1 none) and whether a salvo went this frame. */
@@ -748,7 +751,7 @@ namespace SeaShow
 		double MostLeadClearing = 0.0; // the same at any time, keeping clear or not
 		double MostKeep = 0.0;      // metres a leader's station lay off the battle's place to keep clear of other ships
 		double MostJump = 0.0;      // metres a ship moved in a frame beyond her speed (a pop)
-		double MostGap = 0.0;       // metres a follower lay off her place in the line (once closed up)
+		double MostGap = 0.0;       // metres a follower lay off her place in the line (once closed up, and after keeping clear of a ship once back in it, or five minutes on)
 		double MostHeel = 0.0;      // degrees
 		double MostZigAfter = 0.0;  // metres of zig-zag still in the course a minute after contact
 		int Salvos = 0, Splashes = 0, ShellHits = 0, TorpedoHits = 0, BombHits = 0, NearMisses = 0;
@@ -1058,6 +1061,7 @@ namespace SeaShow
 			// she keeps, when she chose it, and when she last held one.
 			bool bClearing = false, bEverCleared = false;
 			double ClearOff = 0.0, ClearKeep = 1.0, ClearAt = -1e9, ClearLast = -1e9;
+			double InPlaceAt = -1e9; // when she last lay in her place in the line, on her leader's track (Checks::MostGap)
 			double ClearSince = -1e9; // when she took the alteration she holds
 			double ClearAbs = 0.0;    // the course she holds to keep clear (radians), where she alters course
 		};
@@ -1455,6 +1459,12 @@ namespace SeaShow
 		/** An abandoned ship (sea:abandon): her going down drawn over this long until the battle says she goes (she settles
 		 * a sixtieth of the way a minute while her men leave her), and the way she loses a second, her engines stopped. */
 		static constexpr double AbandonedFor = 3600.0, AbandonedSlowing = 0.3;
+		/** How far a ship going down by How runs on as the sea's drag takes her way off her (metres: the way over which her
+		 * speed falls to a third of itself at speed; the last of it goes by a steady 0.12 m/s each second), her engines
+		 * stopped. A whole hull of Long metres runs four of her lengths; one broken in two has her open ends to the sea and
+		 * stops within about her own length, as one does whose bow is blown in; one rolling over takes a length and a half
+		 * (the Mac's pictures of 24 December: broken destroyers slid on for 300 m, out of their own fire and steam). */
+		static double RunsOn(const std::string& How, double Long);
 		/** The share of the wind's speed an abandoned ship drifts at, empty and stopped: far more than her men in the water (a
 		 * sixtieth) or her rafts (a thirtieth), so that she drifts away from them (the art director, 22 November 18:54Z). */
 		static constexpr double AbandonedLeeway = 0.05;
