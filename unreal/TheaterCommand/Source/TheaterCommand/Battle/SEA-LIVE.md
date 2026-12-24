@@ -37,12 +37,24 @@ Every order works from every place he can see a ship: her hull, her tag, her car
 
 ## What the rules give (TC)
 
-- `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all. Only then `TC.seaLook()` is asked.
-- `TC.seaLook()`, `TC.seaStart(key)`: as in `battle-bridge.ts`. `TC.customSeaStart(spec)`: a battle of his own; null, and
-  `TC.customWhy()` says why.
-- Both starts answer `{ field, head, view }`: `field` as before (size, edge, zoneName, ownWater?), and
-  `head: { title, date, zoneName, odds, chance, att: { nat, adj, human, fleets: [name] }, def: {...} }`.
+- The month that stops at sea (`Rules/sea-offer.ts`). The month is played once, not looked ahead at on a copy, so a month
+  that meets nobody costs him nothing. `TC.seaMode('ask' | 'never'[, again])` before the month's end, as the scramble's
+  mode is told (the rules open at `never`). Then `TC.endMonth()` answers either the month, or
+  `{ steps: [], month: null, sea: { key, title, date, zone, zoneName, words, mine: { nat, adj, fleets, name, line, ships }, theirs, chance, staff } }`
+  with no `view`: his fleet has met the enemy, the month has not ended, and the card stands. COMMAND THE FLEET:
+  `TC.seaStart(key)`, the battle, `TC.battleEnd()`, then `TC.endMonth()` again, which books his result and may stop at a
+  later action. LEAVE IT TO THE STAFF, or a battle that failed: `TC.seaLeave(key[, { rest: true }])` answers the month (or
+  its next action) at once; null, and `TC.endMonth()` ends it. `rest`: don't ask again in this war.
+- `TC.seaMaybe()` -> bool: cheap; whether his fleets could meet an enemy this month at all (never false where they do).
+  `TC.endMonth()` asks it by itself. `TC.seaLook()` is the older way, a look ahead on a copy; `TC.seaStart(key)` opens
+  either's actions. `TC.customSeaStart(spec)`: a battle of his own; null, and `TC.customWhy()` says why.
+- Both starts answer `{ field, head, look, view }`: `field` as before (size, edge, zoneName, ownWater?), and
+  `head: { title, date, zoneName, odds, chance, att: { nat, adj, human, fleets: [name], ships: {bb,cv,ca,dd} }, def: {...} }`.
   (`chance` is his side's, 0 to 1, as the staff has it before a shot.)
+- `look` is the whole field as a recording has it (`SeaFeed::ReadField`): `field`'s keys, the title, the date and month, the
+  latitude and longitude, the two sides, the classes' sizes, the torpedo's and the strike's reach, and the wind.
+- A view's sea units carry `nat` (whose ship to draw) and a carrier's `abilities: [{ key: 'strike', winding }]` (her aircraft
+  are in the air), as a recording's do.
 - Every view of a fleet action has `sea` beside the shared fields (looks only: nothing in the fight reads it):
 
 ```
@@ -61,7 +73,8 @@ sea: {
 - Orders: `TC.battleOrder(command)`: `{do:'move',units,x,y}`, `{do:'attack',units,target}` (two or more pieces: the fleet's
   main effort), `{do:'line',units,x0,y0,x1,y1}`, `{do:'hold',units}`, `{do:'withdraw',units}`, `{do:'withdrawAll'}`,
   `{do:'dice'}`, `{do:'sea:speed',units,speed:'slow'|'cruise'|'flank'}`, the strike `{do:'ability',key:'strike',...}` as `sea-page.ts` sends it.
-- `TC.battleTick(battleSeconds)` answers the view. `battleSpeed [1]` first, so that a battle second asked is one given.
+- `TC.battleTick(battleSeconds)` answers the view. `battleSpeed [1]` first, so that a battle second asked is one given, and
+  never more than 4 in one call: the shared clock drops what is over (core/clock.ts, 40 steps of a tenth).
 - `TC.battleEnd()` -> as before, and `after: { won, level, title, kicker, lines: [], mine: {bb,cv,ca,dd}, theirs: {...}, expected }`:
   `level` from HIS side ("Close victory"), `mine`/`theirs` the ships sunk, `expected` one line against the staff's reckoning.
   The words follow `sea-page.ts` showAfter.

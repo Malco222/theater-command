@@ -13,16 +13,16 @@ import { sail, seaBattles } from '../../campaign/navy';
 import { beginHuman, humanUp, stepAI } from '../../campaign/turn';
 import type { Game, SeaReport } from '../../campaign/types';
 import { Clock, type Speed } from '../core/clock';
-import { diceChance } from '../core/parity';
 import { lineUp } from '../core/select';
 import type { Command, FieldEvent, Side } from '../core/types';
+import { afterLines, chanceFor, chanceOf, handFor, levelFor, minutesToRange, oddsNow, reckoned } from '../sea/desk';
 import { closeWith, foughtOf, seaAhead, type SeaAhead } from '../sea/handoff';
 import { SEA } from '../sea/numbers';
-import { SeaSim, type SeaLosses } from '../sea/sim';
+import { SeaSim } from '../sea/sim';
 import { PRACTICE, practiceTicket as practicePlain, type Practice } from '../sea/practice';
 import { plainTicket } from '../sea/ticket';
 import type { SeaClass, SeaShips, SeaSpeed, SeaTicket, SeaUnit } from '../sea/types';
-import { andList, repairLines } from '../sea/words';
+import { andList } from '../sea/words';
 import { toField, toScreen, type Camera } from './draw';
 import { aircraftOf, aircraftSaid, drawSea, layoutSea, live, PICK, pieceAt, piecesIn, shipSvg, shownName, sideColours, takeEvents, type SeaScene } from './sea-draw';
 import { seaWhere } from '../../campaign/sea-words';
@@ -31,7 +31,6 @@ const KEY_GUARD = 0.5;
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mmss = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const odds = (o: number): string => (o >= 10 ? o.toFixed(0) : o.toFixed(2));
-const chanceOf = (t: SeaTicket): number => diceChance(t.reckoning.odds, t.reckoning.dice, t.reckoning.even);
 /** Facts in a row, each kept whole, as on the land page (battle.css .facts). */
 const facts = (bits: string[]): string => `<span class="facts"><span>${bits.map((b) => `<span class="fact">${b}</span>`).join('')}</span></span>`;
 const cap = (k: string): string => `<span class="tc-key">${k}</span>`;
@@ -39,15 +38,12 @@ const cap = (k: string): string => `<span class="tc-key">${k}</span>`;
  *  under that, where "Space pause" and "1 2 3 speed" join it because the clock's buttons drop their key caps there (b467). */
 const KEYS = facts(['Click or drag a box: pick up', 'Right-click: steer there, or engage an enemy', 'Right-drag: form a line', `${cap('H')} hold`, `${cap('R')} break off`, `${cap('Tab')} next`, `${cap('Esc')} put down`, 'Arrows or two-finger drag: look round', `<span class="knarrow">${cap('Space')} pause</span>`, `<span class="knarrow">${cap('1')} ${cap('2')} ${cap('3')} speed</span>`])
   .replace('<span class="fact">Arrows', '<span class="kbreak"></span><span class="fact">Arrows');
-const CLASS_ONE: Record<SeaClass | 'ss', [string, string]> = { bb: ['battleship', 'battleships'], cv: ['carrier', 'carriers'], ca: ['cruiser', 'cruisers'], dd: ['destroyer', 'destroyers'], ss: ['submarine', 'submarines'] };
 /** Ships by kind, a kind at 0 left out: ["1 battleship", "2 cruisers"]. */
+const CLASS_ONE: Record<SeaClass | 'ss', [string, string]> = { bb: ['battleship', 'battleships'], cv: ['carrier', 'carriers'], ca: ['cruiser', 'cruisers'], dd: ['destroyer', 'destroyers'], ss: ['submarine', 'submarines'] };
 const shipBits = (s: Partial<Record<SeaClass | 'ss', number>>): string[] =>
   (['bb', 'cv', 'ca', 'dd', 'ss'] as const).filter((c) => (s[c] ?? 0) > 0).map((c) => `${s[c]} ${CLASS_ONE[c][s[c] === 1 ? 0 : 1]}`);
 /** A number never parts from its noun (the UI director's fold rule). */
 const shipsKept = (s: Partial<Record<SeaClass, number>>): string => shipBits(s).map((b) => `<span class="nw">${esc(b)}</span>`).join(', ');
-/** A nation's people, for "you had lost 3 destroyers and the Germans 8". */
-const PEOPLE: Record<string, string> = { British: 'the British', French: 'the French', 'Vichy French': 'the Vichy French', Dutch: 'the Dutch', Irish: 'the Irish', Swiss: 'the Swiss', Polish: 'the Poles', Danish: 'the Danes', Swedish: 'the Swedes', Finnish: 'the Finns', Turkish: 'the Turks', Spanish: 'the Spanish', Enemy: 'the enemy', Your: 'you' };
-const people = (adj: string): string => PEOPLE[adj] ?? `the ${adj}s`;
 const DISPATCH_FOR = 8;
 
 /** An action the campaign is about to fight: the game it comes from, and the look-ahead's meeting and ticket. */
@@ -381,7 +377,7 @@ function trayMore(): void {
 
 /** HAND IT TO THE STAFF's question, with the staff's chance now (the UI director's words, ruling 226, 5). */
 function handQuestion(sim: SeaSim): string {
-  const p = S.scene.me === 'att' ? sim.handChance() : 1 - sim.handChance();
+  const p = handFor(sim, S.scene.me);
   const chance = p >= 0.995 ? 'They are sure of it.' : p <= 0.005 ? 'They give you no chance of it.' : `They give you about ${Math.round(p * 100)}% to win the action.`;
   return sim.fired() ? `Hand the action to the staff? They settle the rest at once, from where it stands now. ${chance}`
     : `Hand the action to the staff? No shot has been fired: they settle the whole action at once. ${chance}`;
@@ -444,7 +440,7 @@ function updateTop(force = false): void {
   // whole wear, aircraft included), so before a shot the two agree and the bar and the staff's chance tell one story.
   // Once the result is in, the odds and the bar keep the last figure they showed (b476).
   if (!over || !el('ratio').dataset.was) {
-    const k = sim.ticket.reckoning.odds, nowOdds = (k * (1 - sim.lostShare('att'))) / Math.max(1e-6, 1 - sim.lostShare('def'));
+    const k = sim.ticket.reckoning.odds, nowOdds = oddsNow(sim);
     const share = (o: number): number => (me === 'att' ? o : 1) / (1 + o);
     el('balMe').style.width = `${(share(nowOdds) * 100).toFixed(1)}%`;
     el('balThem').style.width = `${((1 - share(nowOdds)) * 100).toFixed(1)}%`;
@@ -864,7 +860,7 @@ function frame(): void {
   takeEvents(S.scene, sim, v.events, t);
   // At the press of Space, one line so the wait has a meaning (the UI director, 6).
   if (sim.t > 0 && S.dispatch?.t === 0 && !S.dispatch.unit) {
-    const m = minutesToRange(sim);
+    const m = minutesToRange(sim, S.scene.me);
     S.dispatch = m > 0 ? { t: sim.t, what: 'contact', text: `The fleets are closing: in range in about ${m === 1 ? 'a minute' : `${m} minutes`}.`, unit: -1 } : null;
     S.dispatchAge = 0;
   }
@@ -903,32 +899,7 @@ function setClock(to: Speed | 'toggle'): void {
   updateTop();
 }
 
-/** About how many minutes on the battle clock before the nearest guns of either side reach the other: the gap closed
- *  at the speed each ship then makes, its fleet's while it keeps with it (sim.fleetSpeed), held ships closing at none
- *  (the design director: it never disagrees with the clock on screen). */
-function minutesToRange(sim: SeaSim): number {
-  let best = Infinity;
-  const us = sim.units.filter(live);
-  const way = (u: SeaUnit): number => (sim.orderOf(u.id)?.kind === 'hold' ? 0 : sim.fleetSpeed(u) ?? SEA.classes[u.extra.cls as SeaClass].speed * SEA.speeds[u.extra.speed as SeaSpeed]);
-  for (const a of us) for (const b of us) {
-    if (a.side !== S.scene.me || b.side === a.side) continue;
-    const A = SEA.classes[a.extra.cls as SeaClass], B = SEA.classes[b.extra.cls as SeaClass];
-    const reach = Math.max(a.extra.cls === 'cv' ? 0 : A.reach, b.extra.cls === 'cv' ? 0 : B.reach);
-    const close = way(a) + way(b);
-    if (close > 0) best = Math.min(best, (Math.hypot(a.x - b.x, a.y - b.y) - reach) / close);
-  }
-  return Number.isFinite(best) ? Math.round(best / 60) : 0;
-}
-
 // ---- After the action: what the campaign makes of it ------------------------------------------------------------------
-
-function reckoned(carried: boolean, chance: number): string {
-  if (chance >= 0.995) return carried ? 'As the staff expected: they were sure of it.' : 'Worse than the staff expected: they were sure of it.';
-  if (chance <= 0.005) return carried ? 'Better than the staff expected: they gave it no chance.' : 'As the staff expected: they gave it no chance.';
-  const p = `they gave you about ${Math.round(chance * 100)}% to win it.`;
-  if (carried) return chance < 0.5 ? `You did better than the staff expected: ${p}` : `As the staff expected: ${p}`;
-  return chance >= 0.5 ? `You did worse than the staff expected: ${p}` : `As the staff feared: ${p}`;
-}
 
 function showAfter(): void {
   const sim = S.sim!, r = sim.over!;
@@ -950,31 +921,7 @@ function showAfter(): void {
   }
   const won = rep ? rep.won === (S.scene.me === 'att') : r.winner === S.scene.me;
   const level = rep ? rep.level : r.level;
-  // The card's list, in the land and air cards' shape (the UI director's review, 2): the staff's line if it was handed
-  // over, who holds the sea, what went down in sight, and the ships that came home for repair.
-  const x = r.extra as unknown as SeaLosses;
-  const me = S.scene.me, them: Side = me === 'att' ? 'def' : 'att';
-  const bySide = (side: Side, what: 'sunk' | 'burnt' | 'hurt'): SeaShips => {
-    const n: SeaShips = { bb: 0, cv: 0, ca: 0, dd: 0 };
-    for (const f of t.place.fleets) if (f.side === side) for (const c of ['bb', 'cv', 'ca', 'dd'] as SeaClass[]) n[c] += x[what][f.id]?.[c] ?? 0;
-    return n;
-  };
-  const count = (n: SeaShips): number => n.bb + n.cv + n.ca + n.dd;
-  const lost = (side: Side): string => andList(shipBits(bySide(side, 'sunk'))) || 'none';
-  const staffLine = r.lines.find((l) => l.startsWith('The staff settled'));
-  const noShot = !!staffLine && staffLine.endsWith('no shot had been fired.');
-  const noneSunk = count(bySide(me, 'sunk')) + count(bySide(them, 'sunk')) === 0;
-  // Fought to the end, the campaign's headline is the one bill of losses (the UI director, round 2): the line says them
-  // only where there is no headline, as in practice. Handed to the staff, it says what went down before, which differs.
-  const lossLine = x.toDice
-    ? noShot ? '' : noneSunk ? 'Before you handed it to the staff, no ship had gone down on either side.' : `Before you handed it to the staff, you had lost ${lost(me)} and ${people(t[them].adj)} ${lost(them)}.`
-    : headline ? '' : noneSunk ? 'No ship went down on either side.' : `You lost ${lost(me)} and ${people(t[them].adj)} ${lost(them)}.`;
-  // The ships each side took home badly hurt, every one named by its kind (b458, 3): out of the fight burning, or
-  // afloat at half its hull or less, so a close victory reads as one. Handed to the staff, only those burning: the
-  // staff's settlement may yet sink a ship that was afloat when it took over.
-  const repair = repairLines({ att: bySide('att', x.toDice ? 'burnt' : 'hurt'), def: bySide('def', x.toDice ? 'burnt' : 'hurt') }, me, t[them].adj);
-  // The staff's line, then the facts, then what stood before the hand-over (the UI director, sea-226 mend 6).
-  const list = (x.toDice ? [staffLine, r.lines[0], ...repair, lossLine] : [staffLine, r.lines[0], lossLine, ...repair]).filter((l): l is string => !!l);
+  const list = afterLines(t, r, S.scene.me, !!headline);
   const sides = rep ? `<div class="aside2">${(['att', 'def'] as const).map((sd) => `<div><h3 class="tc-label">${esc(t[sd].adj)} fleet</h3><ul>${rep![sd].map((s) => `<li><b>${esc(s.fleet)}</b> <span>lost ${esc(andList(shipBits(s.sunk)) || 'no ships')}</span></li>`).join('')}</ul></div>`).join('')}</div>` : '';
   const veil = document.createElement('div');
   // In the kit's type like the page it lies over: appended to the body, outside the app, it took the body's face (the UI
@@ -983,11 +930,11 @@ function showAfter(): void {
   veil.innerHTML = `<div class="after tc-paper" role="dialog" aria-label="Action result">
     <div class="tc-label kick">${rep ? `Fleet action · ${esc(t.date)}` : 'Practice action'}</div>
     <h2 class="tc-title-2">${esc(t.title)}</h2>
-    <div class="verdict"><span class="tc-stamp ${won ? 'tc-stamp--won' : ''}">${esc(S.scene.me === 'att' ? level : level.replace('victory', 'X').replace('defeat', 'victory').replace('X', 'defeat'))}</span></div>
+    <div class="verdict"><span class="tc-stamp ${won ? 'tc-stamp--won' : ''}">${esc(levelFor(level, S.scene.me))}</span></div>
     ${headline ? `<p class="told"><b>${esc(headline)}</b></p>` : ''}
     <h3 class="tc-label">On the water</h3><ul class="flines">${list.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <h3 class="tc-label">Against the staff's reckoning</h3>
-    <p class="dice">${esc(reckoned(won, S.scene.me === 'att' ? chanceOf(t) : 1 - chanceOf(t)))}${rep ? '' : ' A practice action hands nothing back.'}</p>
+    <p class="dice">${esc(reckoned(won, chanceFor(t, S.scene.me)))}${rep ? '' : ' A practice action hands nothing back.'}</p>
     ${sides}
     <div class="afoot"><button class="tc-btn tc-btn--primary tc-btn--lg" data-act="continue">Continue <span class="tc-key">Enter</span></button></div>
   </div>`;
