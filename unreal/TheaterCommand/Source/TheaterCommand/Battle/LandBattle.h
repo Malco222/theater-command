@@ -639,6 +639,8 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> BodyMeshes;
 	TArray<float> LinkPoints;
+	/** (tc.Speed.LeanTracks) The places of the tracks' points that go round between the game and the drawing thread. */
+	TArray<TSharedPtr<TArray<FVector3f>, ESPMode::ThreadSafe>> TrackPlaces;
 	/** TK1: far vehicles as instances of their models' merged far pieces, and TK3's who is in the picture
 	 * (Battle/LandCrowd); what it makes is held here. */
 	TSharedPtr<FLandCrowd> FarCrowd;

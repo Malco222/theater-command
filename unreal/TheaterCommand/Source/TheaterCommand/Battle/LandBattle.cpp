@@ -16,6 +16,7 @@
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
 #include "Battle/LandTeamGun.h"
+#include "Battle/LandTrackMesh.h"
 #include "Battle/LandCloth.h"
 #include "Battle/LandVat.h" // SO1
 #include "Battle/StraightMesh.h"
@@ -1124,9 +1125,10 @@ namespace LandParts
 		return FMath::Abs(To.Dot(Right)) / Depth <= TanH && FMath::Abs(To.Dot(Up)) / Depth <= TanV;
 	}
 
-	static UProceduralMeshComponent* NewMesh(AActor* Owner, USceneComponent* Parent, const FName& Name, bool bShadow)
+	/** Kind: the class to make, UProceduralMeshComponent's or one of its own kind (a track: ULandTrackMesh). */
+	static UProceduralMeshComponent* NewMesh(AActor* Owner, USceneComponent* Parent, const FName& Name, bool bShadow, const UClass* Kind = UProceduralMeshComponent::StaticClass())
 	{
-		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Owner, Name);
+		UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Owner, Kind, Name);
 		Mesh->SetupAttachment(Parent);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Mesh->SetCastShadow(bShadow);
@@ -6419,7 +6421,7 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 			const bool bFarSection = !Body.Far.Triangles.empty() && !(bEnlisted && FarCrowd->TakesFar(static_cast<int32>(V), static_cast<int32>(B))); // TK1
 			const FString Name = BodyRound == 0 ? FString::Printf(TEXT("LandBody%d_%d"), static_cast<int32>(V), static_cast<int32>(B))
 				: FString::Printf(TEXT("LandBody%d_%d_%d"), static_cast<int32>(V), static_cast<int32>(B), BodyRound);
-			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*Name), true);
+			UProceduralMeshComponent* Mesh = LandParts::NewMesh(this, Root, FName(*Name), true, Body.bTrack ? ULandTrackMesh::StaticClass() : UProceduralMeshComponent::StaticClass());
 			const LandGear::Load* Load = nullptr;
 			if (WornInk && !Body.Near.Triangles.empty())
 			{
@@ -6514,6 +6516,7 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 	// (the wrecks' soot steps spread over frames: at most this many points sent a frame, a body shown again sent at once)
 	int32 SootRoom = 40000; // TK1 (soot)
 	const bool bBareParts = TheaterSpeed::BareParts();
+	const bool bLeanTracks = TheaterSpeed::LeanTracks();
 	for (FBodyDrawn& D : BodiesDrawn)
 	{
 		UProceduralMeshComponent* Mesh = D.Mesh.Get();
@@ -6540,6 +6543,20 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		{
 			continue;
 		}
+		// (tc.Speed.LeanTracks: a track's sections are shown and hidden through her own kind of mesh, whichever way she is
+		// sent now)
+		ULandTrackMesh* Track = D.bTrack ? Cast<ULandTrackMesh>(Mesh) : nullptr;
+		const auto ShowSection = [Mesh, Track](int32 Section, bool bShow)
+		{
+			if (Track)
+			{
+				Track->SetMeshSectionVisible(Section, bShow);
+			}
+			else
+			{
+				Mesh->SetMeshSectionVisible(Section, bShow);
+			}
+		};
 		// TK1: far and drawn by her instances: this body's sections hidden (no rebuild) and the body not moved; shown
 		// again at its level the frame she comes back
 		const bool bHeld = FarCrowd.IsValid() && FarCrowd->Holds(D.Vehicle, D.Body); // TK1
@@ -6552,11 +6569,11 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 			Mesh->SetCullDistance(bHeld && bBareParts ? 1.0f : 0.0f);
 			if (!Body.Near.Triangles.empty())
 			{
-				Mesh->SetMeshSectionVisible(0, !bHeld && D.bNear);
+				ShowSection(0, !bHeld && D.bNear);
 			}
 			if (D.bFarSection)
 			{
-				Mesh->SetMeshSectionVisible(1, !bHeld && !D.bNear);
+				ShowSection(1, !bHeld && !D.bNear);
 			}
 		}
 		if (bHeld)
@@ -6584,8 +6601,8 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 		if (bNear != D.bNear && !Body.Near.Triangles.empty() && D.bFarSection) // TK1
 		{
 			D.bNear = bNear;
-			Mesh->SetMeshSectionVisible(0, bNear);
-			Mesh->SetMeshSectionVisible(1, !bNear);
+			ShowSection(0, bNear);
+			ShowSection(1, !bNear);
 		}
 		// A track's links, posed for her run while she is near, and (TK3) only while she is in the picture: out of it
 		// she keeps the links she had, and is posed at once as she comes back into it, moving or not.
@@ -6597,18 +6614,43 @@ void ALandBattle::DrawArmour(const FVector& EyeWorld)
 			const int32 Points = static_cast<int32>(Body.Near.Count());
 			LinkPoints.SetNumUninitialized(Points * 3);
 			V.PoseLinks(Body.Side, LinkPoints.GetData());
-			P.SetNumUninitialized(Points);
-			for (int32 I = 0; I < Points; ++I)
+			// (tc.Speed.LeanTracks: the places alone, straight to the chip's buffer; not while she burns, for then her colours
+			// change too, through the sections below)
+			if (bLeanTracks && Track && V.Soot <= 0.0 && Track->Takes(Points))
 			{
-				P[I] = FVector(LinkPoints[I * 3], LinkPoints[I * 3 + 1], LinkPoints[I * 3 + 2]) * UnitsPerMetre;
+				const FLandTrackPlaces Places = ULandTrackMesh::Spare(TrackPlaces, Points);
+				FBox Round(ForceInit);
+				for (int32 I = 0; I < Points; ++I)
+				{
+					const FVector At = FVector(LinkPoints[I * 3], LinkPoints[I * 3 + 1], LinkPoints[I * 3 + 2]) * UnitsPerMetre;
+					(*Places)[I] = FVector3f(At);
+					Round += At;
+				}
+				Track->Send(Places, Round);
 			}
-			Mesh->UpdateMeshSection(0, P, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+			else
+			{
+				if (Track)
+				{
+					Track->Plain();
+				}
+				P.SetNumUninitialized(Points);
+				for (int32 I = 0; I < Points; ++I)
+				{
+					P[I] = FVector(LinkPoints[I * 3], LinkPoints[I * 3 + 1], LinkPoints[I * 3 + 2]) * UnitsPerMetre;
+				}
+				Mesh->UpdateMeshSection(0, P, TArray<FVector>(), TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+			}
 		}
 		// The burning blackens her, a step at a time (spread over frames by SootRoom: a whole Sherman's step is some 89,000
 		// points; a body coming back from her instances is brought up to date at once).
 		if ((V.Soot - D.SootShown > 0.05 || (V.Soot >= 1.0 && D.SootShown < 1.0)) && (SootRoom > 0 || bBack)) // TK1 (soot)
 		{
 			D.SootShown = V.Soot;
+			if (Track)
+			{
+				Track->Plain(); // (tc.Speed.LeanTracks: a track that blackens is sent whole)
+			}
 			for (int32 Section = 0; Section < 2; ++Section)
 			{
 				const LandKit::Mesh& M = Section == 0 ? Body.Near : Body.Far;
