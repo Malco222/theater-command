@@ -63,6 +63,90 @@ const at = (c: MonthCard, r: Region): CardRow[] => order(c).filter((x) => x.regi
 /** The ground changes hands as the month's fighting left it: the card reads who holds it now against its mark. */
 const hold = (who: string, ...rs: Region[]): void => { for (const r of rs) r.ctrl = who; };
 
+describe('the outcome weighs (find 2a)', () => {
+  it('two provinces occupied without a battle lead four submarines sunk', () => {
+    const g = game();
+    const [a, b] = fields(g);
+    const mark = monthMark(g, ME);
+    hold(ME, a, b);
+    news(g, { kind: 'battle', arm: 'sea', text: 'The escorts of the Baltic Fleet sink 4 Polish submarines in the Baltic.', nat: ME, won: ME, lost: 'POL' });
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'WON', head: '2 provinces occupied from Poland', kind: 'GROUND' });
+    expect(card.rows.map((r) => r.tag)).toContain('SUNK');
+    // One province taken the same way still leads them, half a corps for the ground against four small hulls, and its
+    // headline names it: over the picture "1 province occupied" would name no place.
+    const h = game(), mark2 = monthMark(h, ME), first = fields(h)[0];
+    hold(ME, first);
+    news(h, { kind: 'battle', arm: 'sea', text: 'The escorts of the Baltic Fleet sink 4 Polish submarines in the Baltic.', nat: ME, won: ME, lost: 'POL' });
+    const one = monthCard(h, mark2, ME).lead!;
+    expect(one).toMatchObject({ tag: 'WON', head: `${first.name} is occupied`, line: 'No battle was fought.' });
+  });
+
+  it('a landing that stands ashore is one row, and leads a fleet action that sank no great ship', () => {
+    const g = game();
+    const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
+    const mark = monthMark(g, ME);
+    hold(ME, beach);
+    news(g, { kind: 'battle', arm: 'land', text: `German troops land at ${beach.name} from the sea.`, nat: ME, won: ME, lost: 'POL', region: beach.id });
+    sea(g, { attNat: ME, defNat: 'POL', att: [fleet(ME, 'Baltic Fleet', { ca: 2, dd: 6 })], def: [fleet('POL', 'Polish Navy', { dd: 4 }, { dd: 2 })] });
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'WON', region: beach.id });
+    expect(card.lead!.line).toBe(`German troops land at ${beach.name} from the sea.`);
+    // The province is in no count of "provinces occupied" beside its own row.
+    expect(order(card).filter((r) => r.line === 'No battle was fought.')).toHaveLength(0);
+    expect(order(card).filter((r) => r.region === beach.id && r.cls === 3)).toHaveLength(1);
+  });
+
+  it('a landing thrown back into the sea adds nothing, and the fleet action leads', () => {
+    const g = game();
+    const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
+    const mark = monthMark(g, ME);
+    news(g, { kind: 'battle', arm: 'land', text: `The German landing at ${beach.name} is thrown back into the sea.`, nat: ME, won: 'POL', lost: ME, region: beach.id });
+    sea(g, { attNat: ME, defNat: 'POL', att: [fleet(ME, 'Baltic Fleet', { ca: 2, dd: 6 })], def: [fleet('POL', 'Polish Navy', { dd: 4 }, { dd: 2 })] });
+    expect(monthCard(g, mark, ME).lead).toMatchObject({ cls: 4, arm: 'sea' });
+  });
+
+  it('a battle fought on the beach is told as the landing it was', () => {
+    const g = game();
+    const beach = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL' && r.port)!;
+    const mark = monthMark(g, ME);
+    hold(ME, beach);
+    land(g, beach, { attLost: 4000, defLost: 9000 });
+    news(g, { kind: 'battle', arm: 'land', text: `German troops land at ${beach.name} from the sea.`, nat: ME, won: ME, lost: 'POL', region: beach.id });
+    const rows = at(monthCard(g, mark, ME), beach);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ tag: 'WON', line: 'One corps landed from the sea and took it.' });
+    expect(rows[0].head).toMatch(/ is taken from the sea$/);
+  });
+
+  it('a fight whose ground changed hands again inside the month weighs by where it ended', () => {
+    // Two fights of the same cost: the province that is still his as the card is made stands first.
+    const g = game();
+    const [a, b] = fields(g);
+    const mark = monthMark(g, ME);
+    land(g, a, { attLost: 5000, defLost: 5000 });
+    land(g, b, { attLost: 5000, defLost: 5000 });
+    hold(ME, b);
+    const card = monthCard(g, mark, ME);
+    expect(card.lead).toMatchObject({ tag: 'WON', region: b.id });
+  });
+
+  it('taken and lost again inside the month is told as lost, and adds no ground to its weight', () => {
+    const g = game();
+    const [a, b] = fields(g);
+    const mark = monthMark(g, ME);
+    land(g, a, { attLost: 5000, defLost: 5000 });
+    land(g, a, { attNat: 'POL', defNat: ME, attLost: 100, defLost: 100 });
+    land(g, b, { attLost: 5000, defLost: 5000 });
+    hold(ME, b);
+    const card = monthCard(g, mark, ME);
+    expect(at(card, a)).toHaveLength(1);
+    expect(at(card, a)[0]).toMatchObject({ tag: 'LOST', head: `${a.name} is taken and lost again`, line: 'Taken earlier in the month and lost again.' });
+    // The province he still holds leads it, though what is LOST ranks at twice its men.
+    expect(card.lead).toMatchObject({ tag: 'WON', region: b.id });
+  });
+});
+
 describe('one row a town, with its end state (find 2e)', () => {
   it('an attack thrown back and then the province taken: taken at the second attempt', () => {
     const g = game();
