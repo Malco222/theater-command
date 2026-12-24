@@ -214,6 +214,7 @@ import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
+import { attackHalf, strike, type Struck } from './moves-attacks';
 import { reservesOf, sendNewCorps } from '../../../src/campaign/reserves';
 import { movesAct, movesPage, movesRow } from './moves-page';
 import { keepsStores } from '../../../src/campaign/resources';
@@ -12146,6 +12147,25 @@ function raidCardOf(s: Game, kind: string, target: number, picked: number[]) {
   } catch { return null; }
 }
 
+/** The front's half of MOVE THE ARMY: the open ground and the attacks worth making, what costs nothing first (moves-open.ts, moves-attacks.ts). */
+function frontHalf(s: Game, up: boolean): { top: PageButton[]; sections: Page['sections']; head: string } {
+  const open = openHalf(s, up, holdOrderOn()), hits = attackHalf(s, up);
+  const at = open.sections.findIndex((x) => x.heading.startsWith('NOTHING WORTH DOING')), idle = at < 0 ? open.sections.length : at;
+  return { top: [...hits.top, ...open.top], sections: [...open.sections.slice(0, idle), ...hits.sections, ...open.sections.slice(idle)], head: [open.head, hits.head].filter(Boolean).join('. ') };
+}
+
+/** One attack of that page, by the order its own card gives: orderAttack for ground, orderStorm for a town. */
+function struckAt(s: Game, x: { what: 'attack' | 'storm'; at: number; corps: number[] }): Struck | null {
+  const cs = corpsById(s, x.corps);
+  const report = x.what === 'storm' ? orderStorm(s, x.at, cs) : orderAttack(s, cs, s.regions[x.at]);
+  if (!report) return null;
+  forgetMarch(s, x.corps); // (an order carried out ends a standing march)
+  return {
+    note: battleNote(s, report), won: report.taken, siege: !!(report as BattleReport & { siege?: boolean }).siege,
+    ours: lostIn(report.attackers, report.attLost).lost, theirs: lostIn(report.defenders, report.defLost).lost,
+  };
+}
+
 function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
@@ -12157,7 +12177,7 @@ function page(id: string, region = -1) {
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
     : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : id === 'peace' ? peacePage(s) : id === 'annex' ? annexPage(s) : id === 'patience' ? patiencePage(s) : id === 'south' ? southPage(s) : id === 'occupied' ? occupiedPage(s, humanUp(s) && !onEve(s)) : id === 'weather' ? weatherPage(s, humanUp(s) && !onEve(s)) : id === 'bread' ? breadPage(s, humanUp(s) && !onEve(s))
     : id === 'goods' ? goodsPage(s, humanUp(s) && !onEve(s))
-    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), openHalf(s, humanUp(s) && !onEve(s), holdOrderOn()))
+    : id === 'moves' ? movesPage(s, humanUp(s) && !onEve(s), region, goalTownsNear(s), frontHalf(s, humanUp(s) && !onEve(s)))
     : id === 'oil' ? stockPage(s, 'oil') : id === 'supplies' ? stockPage(s, 'sup') : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
@@ -12588,6 +12608,11 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     try { ok = !why && !!dialCalls.order && dialCalls.order(s, stop); } catch { ok = false; }
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
     return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'strike') {
+    // (Release 2, MOVE THE ARMY, moves-attacks.ts.) An attack worth making ordered from its row, or every sure one at one press.
+    const did = humanUp(s) && !onEve(s) ? strike(s, part[1], (x) => struckAt(s, x)) : { ok: false, note: 'It is not your month.' };
+    return { ...did, fly, flies, open, view: view() };
   }
   if (part[0] === 'walkin' || part[0] === 'postidle') {
     // (Release 2, MOVE THE ARMY, moves-open.ts.) Every open province walked into at one press, or one of them; and the

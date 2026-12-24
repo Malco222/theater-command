@@ -1,0 +1,107 @@
+// MOVE THE ARMY, the attacks worth making (release 2, the campaign's sixth round; src/campaign/goodattacks.ts). One row for
+// each, with its chance, its corps and its price; a press for each, and one at the page's head for all the sure ones. The
+// page is drawn by C++ that knows none of this: buttons and sections are data, their acts come back to the bridge.
+
+import { SURE, attacksNow, readAgain, type GoodAttack } from '../../../src/campaign/goodattacks';
+import { townSiege } from '../../../src/campaign/turn';
+import type { Game } from '../../../src/campaign/types';
+import { NOT_UP, cap, listed, type PageButton, type PageRow, type RoomPage } from './page-words';
+
+/** Attacks the page shows one by one; the rest are named in one line. */
+const ROWS = 8;
+
+const corpsN = (n: number): string => `${n} corps`;
+const names = (s: Game, ids: number[], most = 4): string => listed([...ids.slice(0, most).map((id) => s.regions[id].name), ...(ids.length > most ? [`${ids.length - most} more`] : [])]);
+const pct = (x: number): number => Math.min(99, Math.max(1, Math.round(x * 100)));
+const men = (n: number): string => (Math.round(n / 100) * 100).toLocaleString('en-US');
+/** "about 88%", or "62 to 90%" where the defence is partly a guess: as the attack's card has it. */
+const chance = (x: GoodAttack): string => (pct(x.lo) === pct(x.hi) ? `about ${pct(x.chance)}%` : `${pct(x.lo)} to ${pct(x.hi)}%`);
+const place = (s: Game, x: GoodAttack): string => (x.what === 'storm' ? townSiege(s, x.at)?.town ?? s.regions[x.at].name : s.regions[x.at].name);
+
+/** What the attacks ordered from this page came to: shown on it for the rest of that month. */
+let struck: { s: Game; turn: number; lines: string[] } | null = null;
+
+/** "5 corps from Warsaw and Lublin against 3 seen there. 1 stays behind on guard." */
+function whoGoes(s: Game, x: GoodAttack): string {
+  const n = x.corps.length, against = x.foes ? ` against ${x.foes} ${x.what === 'storm' ? 'inside' : 'there'}` : x.what === 'storm' ? " against the town's own guard" : '';
+  const go = x.what === 'storm' ? `${corpsN(n)} round the town${n === 1 ? ' goes' : ' go'} in` : `${corpsN(n)} from ${names(s, x.from)}`;
+  return `${go}${against}.${x.guard ? ` ${x.guard === 1 ? 'One stays' : `${x.guard} stay`} behind.` : ''}`;
+}
+const price = (x: GoodAttack): string => {
+  const won = x.won !== null ? `about ${men(x.won)} men if it is won` : '', lost = x.lost !== null && !x.sure ? `${men(x.lost)} if it is thrown back` : '';
+  return won || lost ? `Likely to cost you ${[won, lost].filter(Boolean).join(', ')}.` : '';
+};
+/** Why the press for all of them leaves this one to him; '' where it takes it. */
+function yours(s: Game, x: GoodAttack): string {
+  if (x.sure) return '';
+  if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
+  if (x.bare.length) return `Nobody can be spared to guard ${names(s, x.bare)} behind it, so it is yours to call.`;
+  if (Math.round(x.chance * 100) >= SURE * 100) return 'What stands there is half a guess, so it is yours to call.';
+  return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;
+}
+
+function attackRow(s: Game, up: boolean, x: GoodAttack): PageRow {
+  const why = yours(s, x), cost = price(x), storm = x.what === 'storm';
+  return {
+    nat: s.regions[x.at].ctrl, title: `${storm ? 'Storm ' : ''}${place(s, x)}  \u00B7  ${chance(x)}`,
+    lines: [whoGoes(s, x), ...(cost ? [cost] : []), ...(why ? [why] : [])], tones: ['', ...(cost ? ['muted'] : []), ...(why ? ['amber'] : [])],
+    buttons: [
+      { label: storm ? 'STORM IT' : 'ATTACK', act: `strike:${storm ? 's' : 'a'}${x.at}`, ok: up, tip: up ? `${whoGoes(s, x)} The battle is decided at once, as when you leave it to your generals. To command it yourself, press PICK UP THE ARMY and ${storm ? 'choose STORM on its card' : `right-click ${place(s, x)}`}.` : NOT_UP },
+      { label: 'PICK UP THE ARMY', act: `goto:army:${x.from[0] ?? x.at}`, ok: true, tip: `Takes the army at ${s.regions[x.from[0] ?? x.at].name} in hand on the map.` },
+    ],
+  };
+}
+
+export interface AttackHalf { top: PageButton[]; sections: RoomPage['sections']; head: string }
+
+/** This half as the bridge puts it on the page: its button, its section, and its words for the page's head. */
+export function attackHalf(s: Game, up: boolean, all: GoodAttack[] = up ? attacksNow(s) : []): AttackHalf {
+  const done = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
+  if (!all.length && !done.length) return { top: [], sections: [], head: '' };
+  const sure = all.filter((x) => x.sure), n = all.length, more = all.slice(ROWS);
+  const top: PageButton[] = !sure.length ? [] : [{
+    label: sure.length === 1 ? `ATTACK ${place(s, sure[0]).toUpperCase()}` : `ATTACK AT ${sure.length} PLACES`, act: 'strike:all', ok: up,
+    tip: `Orders ${sure.length === 1 ? 'the attack' : 'the attacks'} at ${listed([...sure.slice(0, 6).map((x) => place(s, x)), ...(sure.length > 6 ? [`${sure.length - 6} more`] : [])])}, ${sure.length === 1 ? '' : 'each '}${Math.round(SURE * 100)}% or better. Every corps fights once, and a guard stays where an enemy could come in behind. The battles are decided at once.`,
+  }];
+  return {
+    top, head: n ? `${n === 1 ? 'One attack looks' : `${n} attacks look`} worth making` : '',
+    sections: [{
+      heading: `ATTACKS WORTH MAKING${n ? `  \u00B7  ${n}` : ''}`,
+      text: [...done, n ? 'Every place your armies could take this month at 40% or better. Each row has corps of its own, so you can order them all.' : 'No other attack looks worth making this month.'].join('\n'),
+      rows: [
+        ...all.slice(0, ROWS).map((x) => attackRow(s, up, x)),
+        ...(more.length ? [{ nat: '', title: `${more.length} more`, lines: [`${listed(more.map((x) => `${place(s, x)} (${chance(x)})`))}.`], buttons: [] }] : []),
+      ],
+    }],
+  };
+}
+
+/** What one attack came to, as the bridge's own order answers it. */
+export interface Struck { note: string; won: boolean; siege: boolean; ours: number; theirs: number }
+
+/**
+ * ATTACK, for one row or for every sure one: each read again just before it goes in, since the last one may have changed
+ * the front beside it, and left out where it is no longer what the page said.
+ */
+export function strike(s: Game, which: string, hit: (x: GoodAttack) => Struck | null): { ok: boolean; note: string } {
+  const all = attacksNow(s), every = which === 'all';
+  const goals = every ? all.filter((x) => x.sure) : all.filter((x) => `${x.what === 'storm' ? 's' : 'a'}${x.at}` === which);
+  if (!goals.length) return { ok: false, note: every ? 'No attack is 70% or better now.' : 'That attack is no longer worth making. Look at the place on the map for what stands there now.' };
+  const took: string[] = [], ring: string[] = [], held: string[] = [], left: string[] = [];
+  let ours = 0, theirs = 0, only = '';
+  for (const x of goals) {
+    const now = every ? readAgain(s, x) : x, at = place(s, x);
+    const res = now && (!every || now.sure) ? hit(now) : null;
+    if (!res) { left.push(at); continue; }
+    (res.siege ? ring : res.won ? took : held).push(at);
+    ours += res.ours; theirs += res.theirs; only = res.note;
+  }
+  const n = took.length + ring.length + held.length;
+  const lines = n === 1 && !left.length ? [only] : [
+    n ? `${n === 1 ? 'One attack' : `${n} attacks`}: ${[took.length ? `${listed(took)} taken` : '', ring.length ? `${listed(ring)} surrounded` : '', held.length ? `thrown back at ${listed(held)}` : ''].filter(Boolean).join('; ')}. ${cap(`${ours.toLocaleString('en-US')} of your men lost, ${theirs.toLocaleString('en-US')} of theirs.`)}` : '',
+    left.length ? `Not ordered at ${listed(left)}: the front there has changed, and it no longer looks safe.` : '',
+  ].filter(Boolean);
+  const was = struck && struck.s === s && struck.turn === s.turn ? struck.lines : [];
+  struck = { s, turn: s.turn, lines: [...was, ...lines] };
+  return { ok: n > 0, note: lines.join(' ') };
+}
