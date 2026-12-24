@@ -2153,7 +2153,7 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       if (!asks.every((c) => cond(g, nat, c, real))) {
         // (The campaign playtest of 24 December 2026, find 7.) Where the only thing in the way is that the player's
         // country has its friends in the League (the Winter War asks for a Finland that stands alone), and the choice
-        // would else be taken this month, he hears that the League has held. The choice is let go as it always was.
+        // would else be taken this month, he hears that the League holds for now. The choice is let go as it always was.
         const alone = `notInBloc:${g.human}`;
         if (g.human && asks.includes(alone) && asks.every((c) => c === alone || cond(g, nat, c, real)) && op.ratio === undefined && inSeason(g, op)
           && (L.kind !== 'free' || op.sure || monthly(g, nat, op.id, g.turn) < op.chance * L.chance * guaranteeDeters(g, nat, [g.human]))) noteKept(g, nat, targets(g, nat, op));

@@ -16,7 +16,7 @@ const start = (human: string, seed: number): void => { TC().start({ human, view:
 /** Ends months, and gives back the League's lines on what it kept away, with the month each was read in. */
 const months = (n: number): { at: string; text: string }[] => {
   const out: { at: string; text: string }[] = [];
-  for (let i = 0; i < n; i++) { const r = TC().endMonth(); for (const h of r.headlines) if (h.head === 'The League has held') out.push({ at: r.view.date, text: h.text }); }
+  for (let i = 0; i < n; i++) { const r = TC().endMonth(); for (const h of r.headlines) if (h.head === 'The League holds, for now') out.push({ at: r.view.date, text: h.text }); }
   return out;
 };
 beforeAll(async () => { await import('../unreal/TheaterCommand/Rules/campaign-bridge'); });
@@ -62,7 +62,7 @@ describe('a war the League kept away', () => {
       const told = months(3);
       expect(told).toEqual([]);
       expect(game().flags['lgkept:SOV']).toBe(4);
-      expect(months(5)).toEqual([{ at: 'January 1940', text: 'The Soviet Union has not moved against Finland, and its neighbours say the League is why: war on Finland would be war on Sweden too.' }]);
+      expect(months(5)).toEqual([{ at: 'January 1940', text: 'The Soviet Union has not moved against Finland, and its neighbours say the League is why: war on Finland would be war on Sweden too. The League makes that war dearer, not impossible.' }]);
       expect(game().nations.FIN.atWar).not.toContain('SOV');
     }
   }, 240_000);

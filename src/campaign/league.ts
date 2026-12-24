@@ -325,6 +325,8 @@ export function deterred(g: Game, nat: string, targets: string[]): number {
  * player who is a member with others beside him.
  */
 const keptKey = (nat: string): string => `lgkept:${nat}`;
+/** The headline over the one line that tells him the League kept a war away this far. */
+export const LEAGUE_HOLDS = 'The League holds, for now';
 export function noteKept(g: Game, nat: string, targets: string[]): void {
   const me = g.human;
   if (!me || g.flags[keptKey(nat)] !== undefined || !targets.includes(me) || !standsWith(g, nat, me).length) return;
@@ -345,7 +347,10 @@ export function leagueKept(g: Game): void {
     const beside = standsWith(g, n.id, me.id);
     if (!n.alive || atWar(g, n.id, me.id) || !beside.length) continue;
     const all = beside.length > 3 ? `all ${beside.length + 1} members` : listOf(beside.map((id) => theName(g.nations[id])));
-    headline(g, 'event', `${theName(n, true)} has not moved against ${theName(me)}, and its neighbours say the League is why: war on ${theName(me)} would be war on ${all}${beside.length > 3 ? '' : ' too'}.`, me.id, undefined, { head: 'The League has held' });
+    // (The review of the night it was built: "The League has held" read as a promise, and where the League only makes a
+    // staff's war less likely that country may still come later: Belgium beside the Netherlands read it of Germany in
+    // January 1940. He is told once, so the line says what it is worth: the war is dearer, not ruled out.)
+    headline(g, 'event', `${theName(n, true)} has not moved against ${theName(me)}, and its neighbours say the League is why: war on ${theName(me)} would be war on ${all}${beside.length > 3 ? '' : ' too'}. The League makes that war dearer, not impossible.`, me.id, undefined, { head: LEAGUE_HOLDS });
   }
 }
 
