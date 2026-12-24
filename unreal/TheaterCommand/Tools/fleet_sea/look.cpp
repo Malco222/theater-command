@@ -395,7 +395,7 @@ int main(int Argc, char** Argv)
 	FleetSwell::MakeLace(LaceSide, LaceBytes);
 	Chip::Picture Lace, Mark0, Mark1, Shape0, Shape1;
 	LoadBytes(LaceBytes, LaceSide, true, Lace);
-	const int Rows = static_cast<int>(Ask.Of("rows", 800)), Columns = static_cast<int>(Ask.Of("columns", 176));
+	const int Rows = static_cast<int>(Ask.Of("rows", 560)), Columns = static_cast<int>(Ask.Of("columns", 144));
 	FleetSea::Light By;
 	By.SunFrom = Ask.Of("sunfrom", 250.0) * Deg;
 	By.SunUp = Ask.Of("sunup", 32.0) * Deg;
