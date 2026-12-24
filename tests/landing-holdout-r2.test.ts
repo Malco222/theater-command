@@ -91,7 +91,7 @@ describe('how long a landing force lasts cut off on an island', () => {
     TC.load(JSON.stringify(opened));
     const card = TC.landingPlan(cs.map((c) => c.id), to.id);
     expect(card.verdict).toBe('Ashore, but on its own');
-    expect(card.under).toContain('Cut off, it can hold out for about two months on what it carries, or about three if it rests before it sails.');
+    expect(card.under).toMatch(/Cut off, it can hold out for about two months on what it carries, this month counted: until \w+ ends, or about three if it rests before it sails\./);
     expect(card.lines.join('\n')).toContain('the force can hold out for about two months on what it carries');
     expect([monthsLong(1), monthsLong(3)]).toEqual(['a month', 'three months']);
   });

@@ -3,17 +3,19 @@
 // where it can: the rule's own answer is read beside the card's.
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { addCorps, assess, atWar, createGame, setWar } from '../src/campaign/game';
+import { addCorps, assess, atWar, createGame, computeSupply, handsUpIn, monthsUnfed, setWar } from '../src/campaign/game';
+import { turnToDate } from '../src/core/ticket';
 import { carrierRules } from '../src/campaign/air';
 import { fleetKnown } from '../src/campaign/carriers';
 import { fogOn } from '../src/campaign/intel';
-import { afterCrossing, fleetPower, landCorps, landingOpts, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
+import { afterCrossing, closedTo, fleetPower, landCorps, landingOpts, planLanding, sail, seaHold, shipCount, surfaceShips } from '../src/campaign/navy';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import { unfedAdvice } from '../src/campaign/unfedwords';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 
 interface Card { ok: boolean; verdict: string; tone: string; under: string; lines: string[] }
-const TC = (globalThis as unknown as { TC: { load(t: string): unknown; landingPlan(ids: number[], to: number): Card } }).TC;
+const TC = (globalThis as unknown as { TC: { load(t: string): unknown; landingPlan(ids: number[], to: number): Card; view(): { todo: { k: string; t: string; tip: string }[]; alarms?: unknown[] } } }).TC;
 
 /**
  * Italy the player's, at war with Britain and France, a corps at Rhodes for Cyprus. Every enemy fleet lies in harbour
@@ -182,3 +184,77 @@ function afterOdds(g: Game, cs: Corps[], to: Region): number {
   const p = planLanding(g, cs, to);
   return assess(g, afterCrossing(cs, p.risk), to, landingOpts(g, cs, to)).odds;
 }
+
+const monthOf = (turn: number): string => turnToDate(turn).label.split(' ')[0];
+const noSupplies = (): { t: string; tip: string } | undefined => TC.view().todo.find((x) => / NO SUPPLIES$/.test(x.t));
+
+describe('mend 3: troops cut off overseas are told one count of months, and the sea\'s own way out', () => {
+  it('an island garrison is told the month by name, the sea that is shut, and to bring a fleet or lift it off', () => {
+    const g = startOpen(createGame(3, null));
+    g.human = 'ITA';
+    setWar(g, 'ITA', 'UK');
+    setWar(g, 'ITA', 'FRA');
+    const to = g.byName.Malta, sea = to.seas[0];
+    for (const c of g.corps) if (c.reg === to.id) { to.units.splice(to.units.indexOf(c), 1); c.dead = true; }
+    g.corps = g.corps.filter((c) => !c.dead);
+    to.ctrl = 'ITA';
+    // Every fleet in harbour but the strongest British one, which holds the sea off the island.
+    for (const f of g.fleets) if (f.stance !== 'port') sail(g, f, f.home, 'port');
+    const foe = g.fleets.filter((f) => f.nat === 'UK' && surfaceShips(f) > 0).sort((a, b) => fleetPower(g, b) - fleetPower(g, a))[0];
+    foe.base = -1; foe.home = sea; foe.zone = sea; foe.stance = 'patrol';
+    const c = addCorps(g, 'ITA', 'Corps on the Rock', 'inf', 2, to.id, {});
+    c.org = 0.5;
+    computeSupply(g);
+    // (On the old chart a harbour feeds its own garrison whatever the sea; on the whole world it does not. The words are the same.)
+    expect(closedTo(g, sea, 'ITA')).toBe(true);
+    expect(handsUpIn(g, { ...c, supplied: false } as Corps)).toBe(2);
+    const tip = unfedAdvice(g, 'ITA', [to.id], true);
+    expect(tip).toBe('No supply ship gets through: the enemy holds the Central Mediterranean. Put a fleet there to open it, or lift it off by sea.');
+    // With the sea open the same garrison is told to keep it so.
+    sail(g, foe, foe.base >= 0 ? foe.base : g.byName.Gibraltar.id, 'port');
+    foe.stance = 'port';
+    if (!closedTo(g, sea, 'ITA')) expect(unfedAdvice(g, 'ITA', [to.id], true)).toBe('It is fed by sea: keep a fleet on the Central Mediterranean so the supply ships get through, or lift it off by sea.');
+  });
+
+  it('an army whose road is cut is told which ground cuts it, where the map shows it', () => {
+    const g = startOpen(createGame(3, null));
+    g.human = 'ITA';
+    setWar(g, 'ITA', 'FRA');
+    const ita = (r: Region): boolean => r.ctrl === 'ITA';
+    // A French province with no harbour, one province beyond the frontier: held by an Italian corps, with French ground between it and Italy.
+    let far: Region | undefined, between: Region | undefined;
+    for (const e of g.regions) {
+      if (e.ctrl !== 'FRA' || e.port || e.nb.some((k) => ita(g.regions[k]))) continue;
+      const n = e.nb.map((k) => g.regions[k]).find((r) => r.ctrl === 'FRA' && r.nb.some((k) => ita(g.regions[k])));
+      if (n) { far = e; between = n; break; }
+    }
+    expect(far && between).toBeTruthy();
+    for (const c of g.corps) if (c.reg === far!.id) { far!.units.splice(far!.units.indexOf(c), 1); c.dead = true; }
+    g.corps = g.corps.filter((c) => !c.dead);
+    far!.ctrl = 'ITA';
+    const c = addCorps(g, 'ITA', 'Corps beyond the Frontier', 'inf', 2, far!.id, {});
+    c.org = 0.3;
+    computeSupply(g);
+    expect(c.supplied).toBe(false);
+    TC.load(saveGame(g));
+    const tip = unfedAdvice(g, 'ITA', [far!.id], true);
+    expect(tip).toMatch(/^March it back to ground your supplies reach, or take .*: enemy ground there cuts the road\.$/);
+    expect(tip).toContain(between!.name);
+    expect(tip).not.toContain('by sea');
+    // And the row itself in the 3D game's list: the month by name, then that advice.
+    const row = noSupplies();
+    if (row) expect(row.tip).toBe(`${c.name} in ${far!.name} will lay down its arms when this month ends (${monthOf(g.turn)}). ${tip}`);
+  });
+
+  it('the landing card names the same month the list will name', () => {
+    const { g, cs, to } = forMalta();
+    const h = planLanding(g, cs, to).hold!;
+    expect([h.island, h.open]).toEqual([true, false]);
+    TC.load(saveGame(g));
+    const card = TC.landingPlan(cs.map((c) => c.id), to.id);
+    const all = `${card.verdict}\n${card.under}\n${card.lines.join('\n')}`;
+    // Ashore this month with the order the card reckons, the corps is unfed at each month's end: `months` of them, this one counted.
+    expect(all).toContain(`on what it carries, this month counted: until ${monthOf(g.turn + h.months - 1)} ends`);
+    expect(monthsUnfed(1)).toBe(3);
+  });
+});

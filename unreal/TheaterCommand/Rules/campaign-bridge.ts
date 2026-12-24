@@ -188,6 +188,7 @@ import { FIGHTERS } from '../../../src/campaign/fighters';
 import { whyNotCash, drillTo, whyNoSchool, wearOf } from '../../../src/campaign/stories';
 import { popular } from '../../../src/campaign/commanders';
 import { afterCrossing, landingOpts, numberWord, seaOpenAt } from '../../../src/campaign/navy';
+import { unfedAdvice } from '../../../src/campaign/unfedwords';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../../../src/campaign/navy';
 import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
@@ -5095,7 +5096,8 @@ function landingPlan(ids: number[], to: number) {
     const lossAtSea = p.air ? 0 : Math.round(p.risk * NAVY.intercept.loss * 100);
     const word = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n);
     // (How long the corps that would sail last cut off, and, where they are worn, what a rest before sailing would add: navy.ts holdFor.)
-    const months = `${holdNow?.months === 1 ? 'a month' : `${word(holdNow?.months ?? 0)} months`} on what it carries${holdNow?.rested ? `, or about ${word(holdNow.rested)} if it rests before it sails` : ''}`;
+    // (The month is named, this one counted, as the list's row on a corps with no supplies names it: one count, said one way.)
+    const months = `${holdNow?.months === 1 ? 'a month' : `${word(holdNow?.months ?? 0)} months`} on what it carries, this month counted: until ${monthOf(s.turn + Math.max(1, holdNow?.months ?? 1) - 1)} ends${holdNow?.rested ? `, or about ${word(holdNow.rested)} if it rests before it sails` : ''}`;
     const warns: { tone: 'red' | 'amber'; head: string; text: string; also: string }[] = [];
     if (holdNow && !holdNow.open && !holdNow.island) warns.push({ tone: 'red', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close the ${seaBehind} behind it and the troops would be cut off from their supplies.`, also: `And a force that did get ashore could be cut off: the enemy can close the ${seaBehind} behind it.` });
     // (Version 83.1, ruling 134(d).) The test of strength's own head, in the rules' words: red, third in the order,
@@ -5157,6 +5159,8 @@ function landingPlan(ids: number[], to: number) {
   return { ok: !p.why, why: p.why ?? '', name: s.regions[to].name, lines, warn: '', verdict: '', tone: '', under: '', underTone: '', ashore: null };
 }
 
+/** A month by its name alone: "October". */
+const monthOf = (turn: number): string => turnToDate(turn).label.split(' ')[0];
 /** Lands the chosen corps on an enemy coast. */
 function landOn(ids: number[], to: number) {
   const s = game();
@@ -6394,7 +6398,11 @@ function todoRows(s: Game): TodoRow[] {
       const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`));
       out.push({
         k: `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
-        tip: `${upFirst(theWords(who))} will lay down ${named.length === 1 ? 'its' : 'their'} arms when ${now.length ? 'this month' : 'next month'} ends${now.length && n > now.length ? `, and ${n - now.length === 1 ? 'another corps' : `${inWords(n - now.length)} more corps`} a month later` : ''}. March ${n === 1 ? 'it' : 'them'} back to ground your supplies reach, or take the ground that cuts the road.`,
+        // (The Pacific playtest, 24 December 2026.) The month is named, as the landing card now names it: "this month"
+        // a month after a card that said "about two months" read as a month taken away, when both count the same
+        // month-ends (game.ts monthsUnfed). And the way out is the map's own: by sea where the corps' ground ends at
+        // the water, the ground to take where the rules can name it (unfedAdvice).
+        tip: `${upFirst(theWords(who))} will lay down ${named.length === 1 ? 'its' : 'their'} arms when ${now.length ? 'this month' : 'next month'} ends (${monthOf(s.turn + (now.length ? 0 : 1))})${now.length && n > now.length ? `, and ${n - now.length === 1 ? 'another corps' : `${inWords(n - now.length)} more corps`} a month later` : ''}. ${unfedAdvice(s, me.id, named.map((x) => x.c.reg), n === 1)}`,
       });
     }
   } catch { /* the list stands without the row */ }
