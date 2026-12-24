@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The text of M_LandFire and M_AirFire compiled as the shader it becomes (no Unreal needed): BATTLE_FIRE_LOOK_HLSL taken out
 of Tools/build_content.py, wrapped as the engine wraps a Custom node's with the pins build_battle_fire gives it, and a
-shader compiler asked.
+shader compiler asked. With "sea": the same for M_SeaFilm, SEA_FILM_LOOK_HLSL and build_sea_film.
 
-    python3 Tools/battle_fire/chip_check.py [the compiler]     (from unreal/TheaterCommand; glslangValidator, Ubuntu's
-                                                               glslang-tools, when none is named, or Microsoft's dxc)
+    python3 Tools/battle_fire/chip_check.py [sea] [the compiler]     (from unreal/TheaterCommand; glslangValidator, Ubuntu's
+                                                                     glslang-tools, when none is named, or Microsoft's dxc)
 """
 import ast
 import os
@@ -13,18 +13,20 @@ import subprocess
 import sys
 import tempfile
 
-compiler = sys.argv[1] if len(sys.argv) > 1 else "glslangValidator"
+sea = "sea" in sys.argv[1:]
+look, builder, called = ("SEA_FILM_LOOK_HLSL", "build_sea_film", "sea film's") if sea else ("BATTLE_FIRE_LOOK_HLSL", "build_battle_fire", "battle fire's")
+compiler = next((a for a in sys.argv[1:] if a != "sea"), "glslangValidator")
 here = os.path.dirname(os.path.abspath(__file__))
 source = open(os.path.join(here, "..", "build_content.py"), encoding="utf-8").read()
 tree = ast.parse(source).body
-text = next(n.value.value for n in tree if isinstance(n, ast.Assign) and n.targets[0].id == "BATTLE_FIRE_LOOK_HLSL")
-glue = next(ast.get_source_segment(source, n) for n in tree if isinstance(n, ast.FunctionDef) and n.name == "build_battle_fire")
+text = next(n.value.value for n in tree if isinstance(n, ast.Assign) and n.targets[0].id == look)
+glue = next(ast.get_source_segment(source, n) for n in tree if isinstance(n, ast.FunctionDef) and n.name == builder)
 
-# (what build_battle_fire wires to it, read from its own text, so that a pin forgotten there fails here)
-pins = re.search(r"BATTLE_FIRE_LOOK_HLSL,\s*\{(.*?)\}, \(\(\"Seen\"", glue, re.S).group(1)
+# (what its builder wires to it, read from its own text, so that a pin forgotten there fails here)
+pins = re.search(look + r",\s*\{(.*?)\},\s*\(\(\"Seen\"", glue, re.S).group(1)
 names = re.findall(r'"(\w+)": (?:\(|\w)', pins)
-kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
-         "Paint": "float3", "Tint": "float3", "UnderGlow": "float3"}
+kinds = {"Sheet": "Texture2D", "Smoke": "Texture2D", "Fire": "Texture2D", "Water": "Texture2D", "Spot": "float2", "Shows": "float2", "Light": "float2", "Wear": "float2",
+         "Paint": "float3", "Tint": "float3", "UnderGlow": "float3", "WaterShade": "float3"}
 kind = {n: kinds.get(n, "float") for n in names}
 images = [n for n in names if kind[n] == "Texture2D"]
 numbers = [n for n in names if n not in images]
@@ -43,5 +45,5 @@ with tempfile.TemporaryDirectory() as folder:
     how = [compiler, "-T", "ps_6_0", "-E", "main", "-WX", path, "-Fc", path + ".txt"] if "dxc" in os.path.basename(compiler) else [compiler, "-D", "-V", "-e", "main", "-S", "frag", path, "-o", path + ".spv"]
     ran = subprocess.run(how, capture_output=True, text=True)
     said = (ran.stdout + ran.stderr).replace(path, "").strip()
-    print("battle fire's shader", "FAILED\n" + said[:3000] if ran.returncode else f"compiled ({os.path.basename(compiler)}), pins: " + " ".join(names))
+    print(f"{called} shader", "FAILED\n" + said[:3000] if ran.returncode else f"compiled ({os.path.basename(compiler)}), pins: " + " ".join(names))
 sys.exit(1 if ran.returncode else 0)
