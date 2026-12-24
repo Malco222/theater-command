@@ -12,6 +12,8 @@
 # Mended after the first look (24 December 2026), so look for these on every card: the price whole with all its noughts,
 # the turns in words at the right ("2 turns", green in a city with many factories), a clear gap between the two, also on
 # Greece's eight cards in a row; the ticks and crosses big enough to tell apart at a glance; no hourglass anywhere.
+# And in the Greek and the American war: men, tanks and aircraft in their own paint (Greece khaki with olive patches), never
+# bare grey. The studio's models used to read the fog of war over the middle of the map.
 
 # ---- Germany, September 1939 ----------------------------------------------------------------------------------------
 # 001 and 002: the table as it opens, the opening flight skipped
