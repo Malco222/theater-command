@@ -9,7 +9,7 @@
     "machines": { "each": 1, "share": 0.5 }
   },
   "_spends": "A staff that spends what it is given (release 2; the campaign playtest of 24 December 2026, third round, find 2; src/campaign/staffspends.ts, behind its own switch 'staffspendsrule', the player's staff alone and only with recruitment on its desk). The share is then a share of what comes in each month, with whatever lay in the treasury before it over a reserve of 'months' months of upkeep. Recruitment saves at most 'save' months for a corps of full size before it raises a smaller one. What it leaves goes into the home towns: of the staff's building plan for that money and 'window' production points more, the buildings that pay for themselves within 'pays' months first, soonest first, and for one of those too it saves 'save' months. It never takes the treasury under the reserve every staff keeps.",
-  "spends": { "months": 3, "save": 2, "pays": 36, "window": 80 },
+  "spends": { "months": 3, "save": 2, "pays": 36, "window": 80, "keep": 2, "first": 12, "turn": 6 },
   "desks": [
     {
       "id": "research", "name": "Research", "tab": "research", "lead": "Your advisers",

@@ -17,6 +17,7 @@
 // 6. It is the player's order only, a saved game from before loads and marches, and nothing new is left written down.
 import { describe, expect, it } from 'vitest';
 import { addCorps, createGame, hasRoom, placeName, relocate } from '../src/campaign/game';
+import { RESERVE_BEHIND, reservesOf } from '../src/campaign/reserves';
 import { advanceMarches, forgetMarch, marchOf, orderMarch, roomAtGoal, settleMarches, WAIT_MONTHS } from '../src/campaign/marches';
 import { holdArmy } from '../src/campaign/round';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -287,31 +288,36 @@ describe('the chief\'s list: many corps far behind a front that is fighting', ()
 
   it('where the front is full, it stands once a third of the field army is idle four provinces back, takes the largest group in hand, and counts no corps told to march or to hold', () => {
     flags.TC_HOLD_ORDER = true;
-    const { g, put } = idle(6);
+    const each = 9, { g, put } = idle(each);
     for (const name of ['Alsace', 'Lorraine']) expect(fill(g, place(g, name), put[0]).length).toBeGreaterThan(0);
+    TC.load(saveGame(g));
+    // (With room left just behind the front MOVE THE ARMY brings them up to there, and that is the one row.)
+    expect(waits()!.tip).toContain('The front is full, but there is room just behind it, a month from the next battle.');
+    expect(rear()).toBeUndefined();
+    for (const f of reservesOf(g)!.behind) for (let k = 0; k < RESERVE_BEHIND; k++) addCorps(g, ME, `Close Corps ${f.region} ${k}`, 'inf', 1, f.region, {});
     TC.load(saveGame(g));
     expect(waits()).toBeUndefined();
     const row = rear()!;
     expect(row).toBeDefined();
     const n = count(row);
-    expect(n).toBeGreaterThanOrEqual(24);
+    expect(n).toBeGreaterThanOrEqual(4 * each);
     expect(row.t).toBe(`${n} CORPS STAND FAR FROM THE FRONT`);
     expect(row.t.length).toBeLessThanOrEqual(34);
     // (A tip, not an alarm: it has no tone.)
     expect(row.tone).toBeUndefined();
     expect(row.k).toBe(`siege:${Math.min(...REAR.map((name) => at(g, name)))}`);
-    expect(row.tip).toMatch(new RegExp(`^${n} of your \\d+ fighting corps in the field stand four provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: 6 (in|at) `));
+    expect(row.tip).toMatch(new RegExp(`^${n} of your \\d+ fighting corps in the field stand four provinces or more from the enemy and on no frontier, with no march ordered and no line to hold: ${each} (in|at) `));
     expect(row.tip).toContain('A press takes the largest group in hand. Right-click ground near the front and it marches there, going on by itself as each month opens.');
     expect(row.tip.endsWith('A corps you keep back on purpose stops counting once it is told HOLD THIS LINE.')).toBe(true);
-    // Two are ordered to the front, and the six at Poitou are told to hold where they stand: eight fewer are counted.
+    // Two are ordered to the front, and all at Poitou are told to hold where they stand: so many fewer are counted.
     put[0].ap = 0; put[1].ap = 0;
     expect(orderMarch(g, put[0], at(g, 'Verdun')).kept).toBe(true);
     expect(orderMarch(g, put[1], at(g, 'Verdun')).kept).toBe(true);
-    expect(holdArmy(g, at(g, 'Poitou'), true)).toBe(6);
+    expect(holdArmy(g, at(g, 'Poitou'), true)).toBe(each);
     TC.load(saveGame(g));
     // Asking is not ordering: the list reads the game and leaves it as it was.
     const before = TC.save().text;
-    expect(count(rear()!)).toBe(n - 8);
+    expect(count(rear()!)).toBe(n - 2 - each);
     expect(TC.save().text).toBe(before);
   });
 
