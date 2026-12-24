@@ -12,6 +12,7 @@
 #include "Battle/LandField.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandScape.h"
+#include "Battle/LandTrench.h"
 #include "land_field_picture.h"
 #include "Battle/LandWeather.h"
 #include "weather_fall_picture.h"
@@ -284,6 +285,211 @@ namespace
 		if (V.empty()) return 0.0;
 		std::sort(V.begin(), V.end());
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
+	}
+
+	// The trenches of a dug-in line (the trial "trenches": LandTrench; Brian, 24 December: "realistic like I'm watching a
+	// World War II movie"): the ground is whole over them, seen from above at every place; what is drawn is what is stood on;
+	// a man fits into every place; and the rest of the field is as it was.
+	void CheckTrenches(const LandField::Field& F, const LandField::Ground& G)
+	{
+		if (!F.Tried("trenches")) return;
+		const LandTrench::Works* W = G.Trenches();
+		int Works = 0;
+		for (const int K : F.Ground) Works += K >= 0 && static_cast<size_t>(K) < F.Grounds.size() && F.Grounds[static_cast<size_t>(K)] == "works" ? 1 : 0;
+		if (!W)
+		{
+			std::printf("  trenches: none dug (%d squares of field works)\n", Works);
+			return;
+		}
+		using LandTrench::Kind;
+		using LandTrench::Pt;
+		double Metres[5] = {};
+		int Count[5] = {};
+		for (const LandTrench::Run& R : W->Runs())
+		{
+			++Count[static_cast<int>(R.What)];
+			for (size_t K = 1; K < R.Points.size(); ++K) Metres[static_cast<int>(R.What)] += std::hypot(R.Points[K].X - R.Points[K - 1].X, R.Points[K].Y - R.Points[K - 1].Y);
+		}
+		const std::vector<LandTrench::Slot> Slots = W->Slots();
+		std::printf("  trenches on %d squares of field works: %d fire trenches (%.0f m), %d support (%.0f m), %d ways (%.0f m), %d rifle pits, %d machine gun posts, %zu places for men\n", Works, Count[0], Metres[0], Count[1], Metres[1],
+		            Count[2], Metres[2], Count[3], Count[4], Slots.size());
+		Check(Count[0] > 0 && Slots.size() >= 60, "a dug-in line has its fire trench, and places for its men", Fmt("%.0f places", static_cast<double>(Slots.size())));
+
+		// The near ground's triangles about the trenches, filed by the metre: what is on top at a place, and every face.
+		constexpr double Reach = LandTrench::Works::Reach + 0.6;
+		struct Face
+		{
+			const LandField::Mesh* M;
+			size_t T;
+		};
+		std::map<std::pair<int, int>, std::vector<Face>> Filed;
+		int Turned = 0, Faces = 0;
+		for (const LandField::Tile& Tl : G.Tiles())
+			for (const LandField::Mesh* M : { &Tl.Near, &Tl.Built })
+				for (size_t T = 0; T + 2 < M->Triangles.size(); T += 3)
+				{
+					const float *A = &M->Positions[M->Triangles[T] * 3], *B = &M->Positions[M->Triangles[T + 1] * 3], *C = &M->Positions[M->Triangles[T + 2] * 3];
+					const double X0 = std::min({ A[0], B[0], C[0] }), X1 = std::max({ A[0], B[0], C[0] }), Y0 = std::min({ A[1], B[1], C[1] }), Y1 = std::max({ A[1], B[1], C[1] });
+					if (W->Off(0.5 * (X0 + X1), 0.5 * (Y0 + Y1)) > Reach + 0.5 * std::hypot(X1 - X0, Y1 - Y0)) continue;
+					const double U[3] = { B[0] - A[0], B[1] - A[1], B[2] - A[2] }, V[3] = { C[0] - A[0], C[1] - A[1], C[2] - A[2] };
+					const double N[3] = { U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0] };
+					double Lit = 0.0;
+					for (int K = 0; K < 3; ++K) Lit += N[K] * (M->Normals[M->Triangles[T] * 3 + K] + M->Normals[M->Triangles[T + 1] * 3 + K] + M->Normals[M->Triangles[T + 2] * 3 + K]);
+					// (a tile's skirt hangs straight down, lit as the ground over it)
+					const double Size = std::hypot(N[0], N[1], N[2]);
+					if (Size > 0.003) // (nor a sliver under 15 square centimetres)
+					{
+						Turned += Lit < -0.3 * Size ? 1 : 0;
+						++Faces;
+					}
+					if (M == &Tl.Built) continue;
+					for (int J = static_cast<int>(std::floor(Y0)); J <= static_cast<int>(std::floor(Y1)); ++J)
+						for (int I = static_cast<int>(std::floor(X0)); I <= static_cast<int>(std::floor(X1)); ++I) Filed[{ I, J }].push_back({ M, T });
+				}
+		Check(Turned == 0, "every face of the trenches and of what stands in them is turned the way it is lit", Fmt("%.0f of %.0f turned away", Turned, Faces));
+		const auto Top = [&Filed](double X, double Y) {
+			double Best = std::nan("");
+			const auto Found = Filed.find({ static_cast<int>(std::floor(X)), static_cast<int>(std::floor(Y)) });
+			if (Found == Filed.end()) return Best;
+			for (const Face& One : Found->second)
+			{
+				const LandField::Mesh& M = *One.M;
+				const float *A = &M.Positions[M.Triangles[One.T] * 3], *B = &M.Positions[M.Triangles[One.T + 1] * 3], *C = &M.Positions[M.Triangles[One.T + 2] * 3];
+				const double Den = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+				if (std::fabs(Den) < 1e-9) continue;
+				const double L1 = ((B[1] - C[1]) * (X - C[0]) + (C[0] - B[0]) * (Y - C[1])) / Den, L2 = ((C[1] - A[1]) * (X - C[0]) + (A[0] - C[0]) * (Y - C[1])) / Den, L3 = 1.0 - L1 - L2;
+				if (L1 < -1e-6 || L2 < -1e-6 || L3 < -1e-6) continue;
+				const double Z = L1 * A[2] + L2 * B[2] + L3 * C[2];
+				if (std::isnan(Best) || Z > Best) Best = Z;
+			}
+			return Best;
+		};
+		// Seen from above, a quarter of a metre apart, over every trench and its banks.
+		int Looked = 0, Gaps = 0, InSeen = 0, InWrong = 0, OutWrong = 0;
+		double Worst = 0.0, GapX = 0.0, GapY = 0.0, OffX = 0.0, OffY = 0.0;
+		std::set<std::pair<int, int>> Seen;
+		for (const LandTrench::Run& R : W->Runs())
+			for (size_t K = 1; K < R.Points.size(); ++K)
+			{
+				const Pt A = R.Points[K - 1], B = R.Points[K];
+				const double Wide = R.Half + Reach;
+				for (double Y = std::min(A.Y, B.Y) - Wide; Y <= std::max(A.Y, B.Y) + Wide; Y += 0.25)
+					for (double X = std::min(A.X, B.X) - Wide; X <= std::max(A.X, B.X) + Wide; X += 0.25)
+					{
+						const int I = static_cast<int>(std::floor(X * 4.0)), J = static_cast<int>(std::floor(Y * 4.0));
+						const double Px = I * 0.25 + 0.113, Py = J * 0.25 + 0.137, Off = W->Off(Px, Py);
+						if (Off > Reach - 0.3 || !Seen.insert({ I, J }).second) continue;
+						++Looked;
+						const double Z = Top(Px, Py);
+						if (std::isnan(Z))
+						{
+							++Gaps;
+							GapX = Px;
+							GapY = Py;
+							continue;
+						}
+						double Stood = G.HeightAt(Px, Py);
+						bool bIn = false;
+						W->StandsAt(Px, Py, Stood, bIn);
+						// (the wall between the lip and the floor's edge: any height)
+						if (Off > -0.24 && Off < 0.04) continue;
+						const double Wrong = std::fabs(Z - Stood);
+						InSeen += bIn ? 1 : 0;
+						if (Wrong > (bIn ? 0.12 : 0.2))
+						{
+							++(bIn ? InWrong : OutWrong);
+							if (Wrong > Worst)
+							{
+								Worst = Wrong;
+								OffX = Px;
+								OffY = Py;
+							}
+						}
+					}
+			}
+		Check(Gaps == 0, "no hole in the ground over the trenches and their banks", Fmt("%.0f of %.0f places, the last at %.1f, %.1f", Gaps, Looked, GapX, GapY));
+		Check(InSeen > 500 && InWrong <= InSeen / 200 && OutWrong <= Looked / 200, "a trench is as deep, and a bank as high, as the men find them", Fmt("%.0f in and %.0f by them off, ", InWrong, OutWrong) + Fmt("the worst %.2f m at %.1f, %.1f", Worst, OffX, OffY));
+
+		// The men's places: each on a floor, a step from the next, nothing standing in it.
+		int NotIn = 0, Tight = 0, Blocked = 0;
+		double Least = 1e9;
+		for (size_t K = 0; K < Slots.size(); ++K)
+		{
+			const LandTrench::Slot& S = Slots[K];
+			double Z = G.HeightAt(S.X, S.Y);
+			const double Field = Z;
+			bool bIn = false;
+			NotIn += W->StandsAt(S.X, S.Y, Z, bIn) && bIn && Field - Z > 0.45 && Field - Z < 1.4 ? 0 : 1;
+			for (size_t J = K + 1; J < Slots.size(); ++J)
+			{
+				const double D = std::hypot(Slots[J].X - S.X, Slots[J].Y - S.Y);
+				Least = std::min(Least, D);
+				Tight += D < 0.6 ? 1 : 0;
+			}
+		}
+		for (int B = 0; B < static_cast<int>(LandField::Base::Tuft); ++B)
+			for (const LandField::Placed& P : G.Instances(static_cast<LandField::Base>(B))) Blocked += W->Off(P.X, P.Y) < 0.5 ? 1 : 0;
+		for (const auto& L : G.Lanes())
+			for (const auto& P : L) Blocked += W->Off(P.first, P.second) < 1.5 ? 1 : 0;
+		Check(NotIn == 0 && Tight == 0, "every man's place is on a trench's floor, a step from the next", Fmt("%.0f not, %.0f too near, the nearest two %.2f m apart", NotIn, Tight, Least));
+		Check(Blocked == 0, "no tree, no house's thing and no lane where a trench is dug", Fmt("%.0f", Blocked));
+		// No grass in them nor on the lip.
+		int Grown = 0, Plants = 0;
+		std::vector<LandField::Placed> Out;
+		for (const LandTrench::Run& R : W->Runs())
+		{
+			if (R.What != Kind::Post && R.What != Kind::Way) continue;
+			const Pt C = R.Points.front();
+			Out.clear();
+			G.Clutter(C.X - 12.0, C.Y - 12.0, C.X + 12.0, C.Y + 12.0, Out);
+			for (const LandField::Placed& P : Out)
+			{
+				Grown += W->Off(P.X, P.Y) < 0.5 ? 1 : 0;
+				++Plants;
+			}
+		}
+		Check(Grown == 0, "nothing grows in a trench nor on its lip", Fmt("%.0f of %.0f plants", Grown, Plants));
+
+		// The same field without them: what stands on it is the same, and so is its ground but for the works and the banks.
+		LandField::Field Old = F;
+		for (size_t At = Old.Trial.find("trenches"); At != std::string::npos; At = Old.Trial.find("trenches")) Old.Trial.replace(At, 8, "-");
+		const LandField::Ground Before(Old);
+		size_t Unlike = 0, Strayed = 0, NearMore = 0, BuiltMore = 0, FarMore = 0;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const auto &A = Before.Instances(static_cast<LandField::Base>(B)), &C = G.Instances(static_cast<LandField::Base>(B));
+			bool bSame = A.size() == C.size();
+			for (size_t K = 0; bSame && K < A.size(); ++K) bSame = A[K].X == C[K].X && A[K].Y == C[K].Y && A[K].Z == C[K].Z && A[K].Yaw == C[K].Yaw;
+			Unlike += bSame ? 0 : 1;
+		}
+		for (size_t T = 0; T < G.Tiles().size(); ++T)
+		{
+			const LandField::Tile &A = Before.Tiles()[T], &C = G.Tiles()[T];
+			NearMore += C.Near.Tris() - A.Near.Tris();
+			BuiltMore += C.Built.Tris() - A.Built.Tris();
+			FarMore += C.Far.Tris() - A.Far.Tris();
+			for (size_t K = 0; K < A.Near.Points(); ++K)
+			{
+				const float *P = &A.Near.Positions[3 * K], *Q = &C.Near.Positions[3 * K];
+				const LandField::Rgb8 Ca = A.Near.Colours[K], Cc = C.Near.Colours[K];
+				if (P[0] == Q[0] && P[1] == Q[1] && P[2] == Q[2] && Ca.R == Cc.R && Ca.G == Cc.G && Ca.B == Cc.B) continue;
+				// (only on the works, whose brown is grass again, and where the grass about them is trodden)
+				const int I = static_cast<int>(std::floor(P[0] / F.Cell)), J = static_cast<int>(std::floor(P[1] / F.Cell));
+				bool bWorks = W->Off(P[0], P[1]) < LandTrench::Works::Trod + 1.0;
+				// (the drawn works' edge wanders some metres past the rules' squares)
+				for (int V = -2; V <= 2 && !bWorks; ++V)
+					for (int U = -2; U <= 2 && !bWorks; ++U)
+						if (I + U >= 0 && J + V >= 0 && I + U < F.Cols && J + V < F.Rows)
+						{
+							const int Kind = F.Ground[static_cast<size_t>(J + V) * F.Cols + I + U];
+							bWorks = Kind >= 0 && static_cast<size_t>(Kind) < F.Grounds.size() && (F.Grounds[static_cast<size_t>(Kind)] == "works" || F.Grounds[static_cast<size_t>(Kind)] == "bunker");
+						}
+				Strayed += bWorks && P[0] == Q[0] && P[1] == Q[1] && P[2] == Q[2] ? 0 : 1;
+			}
+		}
+		Check(Unlike == 0 && Strayed == 0, "the rest of the field is as it was without them", Fmt("%.0f kinds of thing and %.0f points of the ground differ", static_cast<double>(Unlike), static_cast<double>(Strayed)));
+		const double Long = Metres[0] + Metres[1] + Metres[2];
+		Check(static_cast<double>(NearMore + BuiltMore) < 260.0 * Long && NearMore + BuiltMore < 260000, "and what they cost to draw", Fmt("%.0f triangles of earth and %.0f of timber and sandbags near, %.0f far, for %.0f m", static_cast<double>(NearMore), static_cast<double>(BuiltMore), static_cast<double>(FarMore), Long));
 	}
 
 	// The grass and the corn as slabs of the field (the trial "thickgrass": LandGrass; Brian, 24 December: "like I'm
@@ -1297,6 +1503,7 @@ int main(int Argc, char** Argv)
 		            static_cast<unsigned long long>(Bases), static_cast<unsigned long long>(Things));
 	}
 	CheckSlabs(F, G);
+	CheckTrenches(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{

@@ -5,6 +5,7 @@
 
 #include "Battle/LandScape.h"
 #include "Battle/LandTree.h"
+#include "Battle/LandTrench.h"
 #include "Battle/LandSteppe.h"
 
 #include <algorithm>
@@ -856,6 +857,18 @@ namespace LandField
 		double CowPath(double X, double Y) const;
 		void MakePlants();
 		void MakeYoung();
+		/** The dug-in line's trenches (on trial, "trenches"): planned once everything that stands on the field stands, and dug
+		 * into the tiles when those are laid. The works about them then grow and are painted as the pasture they were dug in,
+		 * the grass trodden away beside them (Trodden). None in a city, nor on the rock of the desert and the south, whose
+		 * works are sangars of piled stone. */
+		LandTrench::Works Trench;
+		bool bTrenches = false;
+		void MakeTrenches();
+		void DigTrenches();
+		/** The bare soil of the works at a place: as the works were painted, no grass in it. */
+		Col DugSoil(double X, double Y) const;
+		/** The ground's colour with the grass trodden away about the trenches. */
+		Col Trodden(Col C, double X, double Y) const;
 		void Plant(Base B, double X, double Y, double Yaw, double Scale, double ScaleZ, Rgb8 Tint, bool bThrough = false);
 
 		// meshes
@@ -1560,6 +1573,7 @@ namespace LandField
 		bSlabs = Fd.ThickGrass();
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
+		bTrenches = !Fd.Trial.empty() && Fd.Tried("trenches") && LookIs != LandScape::Look::City && LookIs != LandScape::Look::Desert && LookIs != LandScape::Look::Med && !LandScape::IsCityField(Fd);
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
 		if (bRolling) LayRises();
@@ -5653,7 +5667,10 @@ namespace LandField
 		const LandScape::Spot S = SpotAt(X, Y, true);
 		const Col C = Wetted(Gritted(bTone ? Toned(GroundBare(X, Y, &S), X, Y) : GroundBare(X, Y, &S), X, Y), X, Y);
 		const LandScape::Tone T = SnowLay->Over(LandScape::Tone{ C.R, C.G, C.B }, S);
-		return GrittySnow(Col{ T.R, T.G, T.B }, X, Y);
+		Col White{ T.R, T.G, T.B };
+		// (by the trenches the snow trodden to slush, the thrown earth in it)
+		if (!Trench.Empty()) White = Mixed(White, Mixed(Rgb(150, 143, 132), DugSoil(X, Y), 0.45), 0.6 * Trench.Worn(X, Y));
+		return GrittySnow(White, X, Y);
 	}
 
 	bool Ground::Impl::CornStands(double X, double Y) const
@@ -5779,8 +5796,8 @@ namespace LandField
 
 	Col Ground::Impl::GroundBare(double X, double Y, const LandScape::Spot* Pre) const
 	{
-		if (Rg) return RegionColour(X, Y, Pre);
-		if (Sp) return SteppeColour(X, Y, Pre);
+		if (Rg) return Trodden(RegionColour(X, Y, Pre), X, Y);
+		if (Sp) return Trodden(SteppeColour(X, Y, Pre), X, Y);
 		if (!InRaster(X, Y)) return FarBare(X, Y);
 		const size_t P = Pix(X, Y);
 		const ParcelInfo& Q = Parcels[static_cast<size_t>(Pid[P])];
@@ -5817,6 +5834,14 @@ namespace LandField
 			return Varied(C, 1.0 + 0.08 * N2 + 0.05 * Broad, 0.02 * N1);
 		}
 		case RgWorks:
+			if (!Trench.Empty())
+			{
+				// (grazed pasture, a line dug across it)
+				C = Varied(PastureGrazed, 1.0 + 0.08 * N1, 0.03 * N1);
+				C = Mixed(C, PastureLush, 0.3 * Smooth(0.2, 0.55, N2));
+				C = Mixed(C, RoughGrass, 0.45 * Smooth(0.1, 0.5, N1 - 0.4 * N2));
+				return Trodden(Varied(C, 1.0 + 0.06 * N2 + 0.05 * Broad, 0.02 * Broad), X, Y);
+			}
 			C = Mixed(Churned, Spoil, Smooth(0.0, 0.45, N1 + 0.3 * N2));
 			C = Mixed(C, RoughGrass, 0.35 * Smooth(0.2, -0.3, N1));
 			return Varied(C, 1.0 + 0.07 * N2, 0.0);
@@ -5911,6 +5936,11 @@ namespace LandField
 			C = Varied(C, 1.0 + 0.08 * N2 + 0.05 * Broad, 0.02 * N1);
 			break;
 		case RgWorks:
+			if (!Trench.Empty())
+			{
+				C = Varied(OfTone(LandSteppe::RoughColour(N1, N2)), 1.0 + 0.07 * N2, 0.0);
+				break;
+			}
 			C = Mixed(Rgb(82, 72, 58), Rgb(96, 84, 66), Smooth(0.0, 0.45, N1 + 0.3 * N2)); // black earth dug and thrown up
 			C = Mixed(C, OfTone(LandSteppe::RoughColour(N1, N2)), 0.35 * Smooth(0.2, -0.3, N1));
 			C = Varied(C, 1.0 + 0.07 * N2, 0.0);
@@ -6024,6 +6054,7 @@ namespace LandField
 			S.Along = (X - Q.CX) * Ca + (Y - Q.CY) * Sa;
 			S.Across = -(X - Q.CX) * Sa + (Y - Q.CY) * Ca;
 		}
+		if (K == RgWorks && !Trench.Empty()) K = RgOpen; // (the grass the trenches are dug in)
 		S.Kind = K < LandScape::KCount ? K : static_cast<int>(LandScape::KOpen);
 		S.Edge = DistE.size() != Rgn.size() ? 1e6 : bNoise ? Bilinear(DistE, X, Y) : DistE[P];
 		S.Lane = bNoise ? Bilinear(LaneD, X, Y) : LaneD[P];
@@ -7503,6 +7534,141 @@ namespace LandField
 			Own.B += By[K] * M.Colours[P].B;
 		}
 		N = Unit3(N);
+	}
+
+	Col Ground::Impl::DugSoil(double X, double Y) const
+	{
+		const double N1 = Fbm(X, Y, 30.0, 2, Seed ^ 0x11), N2 = Noise(X / 7.0, Y / 7.0, Seed ^ 0x12);
+		if (!Rg)
+		{
+			const Col C = Sp ? Mixed(Rgb(82, 72, 58), Rgb(96, 84, 66), Smooth(0.0, 0.45, N1 + 0.3 * N2)) : Mixed(Churned, Spoil, 0.7 * Smooth(0.0, 0.45, N1 + 0.3 * N2));
+			return Varied(C, 1.0 + 0.07 * N2, 0.0);
+		}
+		// (a region's works as it paints them; where that is grass with some earth in it, the earth alone, at its value)
+		LandScape::Spot S = SpotAt(X, Y, true);
+		S.Kind = LandScape::KWorks;
+		const LandScape::Tone T = Rg->Colour(S);
+		const Col C{ T.R, T.G, T.B };
+		const double Green = Smooth(-0.12, 0.02, (C.G - C.R) / std::max(1.0, C.R));
+		return Mixed(C, Scaled(Earth, 0.94 * LumaOf(C) / LumaOf(Earth)), Green);
+	}
+
+	Col Ground::Impl::Trodden(Col C, double X, double Y) const
+	{
+		if (Trench.Empty()) return C;
+		const double W = Trench.Worn(X, Y);
+		if (W <= 0.0) return C;
+		// (first the grass walked flat and dead, then the earth bare)
+		const Col Flat = Scaled(Mixed(C, Rgb(126, 112, 76), 0.55), 0.95);
+		C = Mixed(C, Flat, Smooth(0.0, 0.45, W));
+		return Mixed(C, DugSoil(X, Y), 0.9 * Smooth(0.35, 0.95, W));
+	}
+
+	/**
+	 * Where the rules marked works, a block of the defence dug in: the oblong it held, 150 m by 40, marks the 25 m squares
+	 * it touches, so its middle is known from the marks' own edge on the enemy's side to a few metres. Each stretch of
+	 * squares whose fronts are level is one line. (The defence holds the field's far side: works beyond the middle look
+	 * down the field, any before it up.)
+	 */
+	void Ground::Impl::MakeTrenches()
+	{
+		const auto IsWorks = [this](int C, int R) {
+			if (C < 0 || R < 0 || C >= Fd.Cols || R >= Fd.Rows) return false;
+			const int G = Fd.Ground[static_cast<size_t>(R) * Fd.Cols + C];
+			return G >= 0 && static_cast<size_t>(G) < Fd.Grounds.size() && (Fd.Grounds[static_cast<size_t>(G)] == "works" || Fd.Grounds[static_cast<size_t>(G)] == "bunker");
+		};
+		std::vector<LandTrench::Site> Sites;
+		std::vector<uint8_t> Done(static_cast<size_t>(Fd.Cols) * Fd.Rows, 0);
+		for (int R = 0; R < Fd.Rows; ++R)
+			for (int C = 0; C < Fd.Cols; ++C)
+			{
+				if (Done[static_cast<size_t>(R) * Fd.Cols + C] || !IsWorks(C, R)) continue;
+				// (a column's squares from its first up; the columns beside it that start level with it, a road's own between)
+				int C1 = C, Deep = 1;
+				while (IsWorks(C, R + Deep)) ++Deep;
+				const auto Same = [&](int K) { return IsWorks(K, R) && !IsWorks(K, R - 1); };
+				while (Same(C1 + 1) || Same(C1 + 2))
+				{
+					C1 += Same(C1 + 1) ? 1 : 2;
+					int D = 1;
+					while (IsWorks(C1, R + D)) ++D;
+					Deep = std::max(Deep, D);
+				}
+				for (int K = C; K <= C1; ++K)
+					for (int D = 0; IsWorks(K, R + D); ++D) Done[static_cast<size_t>(R + D) * Fd.Cols + K] = 1;
+				if (C1 - C + 1 < 3 || Deep < 2) continue; // (a scrap: no room for a line)
+				LandTrench::Site S;
+				S.X0 = C * Fd.Cell;
+				S.X1 = (C1 + 1) * Fd.Cell;
+				const double Y0 = R * Fd.Cell, Y1 = (R + Deep) * Fd.Cell;
+				S.Front = 0.5 * (Y0 + Y1) > 0.5 * FH ? -1.0 : 1.0;
+				S.Ahead = std::min(0.5 * (Y1 - Y0) + 3.75, Y1 - Y0 - 12.0);
+				S.Behind = (Y1 - Y0) - S.Ahead;
+				S.Y = S.Front < 0.0 ? Y0 + S.Ahead : Y1 - S.Ahead;
+				Sites.push_back(S);
+			}
+		if (Sites.empty()) return;
+		// (what stands about there, by 8 m squares)
+		constexpr double Square = 8.0;
+		std::unordered_map<uint64_t, std::vector<V2>> Stands;
+		const auto Key = [](double X, double Y) { return SquareKeyIJ(static_cast<int>(std::floor(X / Square)), static_cast<int>(std::floor(Y / Square))); };
+		for (const std::vector<Placed>& Them : Inst)
+			for (const Placed& P : Them)
+				for (const LandTrench::Site& S : Sites)
+					if (P.X > S.X0 - 10.0 && P.X < S.X1 + 10.0 && std::fabs(P.Y - S.Y) < 110.0)
+					{
+						Stands[Key(P.X, P.Y)].push_back({ P.X, P.Y });
+						break;
+					}
+		const auto Room = [&](double X, double Y, double Want) {
+			if (!InRaster(X - Want, Y - Want) || !InRaster(X + Want, Y + Want)) return false;
+			if (Rgn[Pix(X, Y)] != RgWorks) return false;
+			if (LaneD[Pix(X, Y)] < LaneWall + Want + 0.5) return false;
+			if (BankNear(X, Y, Want + 2.2) < Want + 2.2 || NearCut(X, Y, Want)) return false;
+			for (int K = 0; K < 8; ++K)
+			{
+				const double A = 0.25 * Pi * K;
+				const size_t P = Pix(X + std::cos(A) * Want, Y + std::sin(A) * Want);
+				if ((OccR[P] & (OcHouse | OcNear | OcWall)) || Rgn[P] == RgWater || Rgn[P] == RgMarsh || Rgn[P] == RgLane) return false;
+			}
+			for (int J = -1; J <= 1; ++J)
+				for (int I = -1; I <= 1; ++I)
+				{
+					const auto Found = Stands.find(Key(X + I * Square, Y + J * Square));
+					if (Found == Stands.end()) continue;
+					for (const V2& P : Found->second)
+						if (Sq(P.X - X) + Sq(P.Y - Y) < Sq(Want)) return false;
+				}
+			return true;
+		};
+		Trench.Lay(Sites, Seed ^ 0x7E9Cull, Room);
+	}
+
+	void Ground::Impl::DigTrenches()
+	{
+		LandTrench::Land L;
+		const auto Read = [this](double X, double Y, bool bFar, double& Z, double (&Up)[3], LandTrench::Tone& Own) {
+			V3 N;
+			Col C;
+			DrawnAt(X, Y, bFar, Z, N, C);
+			Up[0] = N.X;
+			Up[1] = N.Y;
+			Up[2] = N.Z;
+			Own = { C.R, C.G, C.B };
+		};
+		L.Drawn = [Read](double X, double Y, double& Z, double (&Up)[3], LandTrench::Tone& Own) { Read(X, Y, false, Z, Up, Own); };
+		L.DrawnFar = [Read](double X, double Y, double& Z, double (&Up)[3], LandTrench::Tone& Own) { Read(X, Y, true, Z, Up, Own); };
+		L.Soil = [this](double X, double Y) {
+			const Col C = Wetted(Gritted(DugSoil(X, Y), X, Y), X, Y);
+			return LandTrench::Tone{ C.R, C.G, C.B };
+		};
+		const auto Inside = [this](double X, double Y) { return X >= -Band && Y >= -Band && X < FW + Band && Y < FH + Band; };
+		L.Near = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Near : nullptr; };
+		L.Built = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Built : nullptr; };
+		L.Far = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Far : nullptr; };
+		L.Snow = SnowLay ? SnowIs : 0.0;
+		L.bWet = bWet;
+		Trench.Build(L);
 	}
 
 	/**
@@ -9966,6 +10132,7 @@ namespace LandField
 		MakeCowPaths();
 		MakePlants();
 		if (Fd.Tried("bigtrees") && Fd.Tried("knockdown")) MakeYoung();
+		if (bTrenches) MakeTrenches();
 		// (rain: the hay in its cocks and stacks soaked darker, Soaked; the corn and the stubble as they are laid, Clutter)
 		if (RainWet > 0.0)
 			for (const Base B : { Base::Haycock, Base::Haystack })
@@ -9977,6 +10144,7 @@ namespace LandField
 		TakeUpTallLowKit();
 		MakeFeet();
 		MakeTiles();
+		if (!Trench.Empty()) DigTrenches();
 		MakeRing();
 		// (the grass thin and dry on a ruin's ashes)
 		if (bRuinAsh)
@@ -10306,6 +10474,7 @@ namespace LandField
 		return bFound;
 	}
 	const std::vector<std::vector<std::pair<double, double>>>& Ground::Lanes() const { return In->LaneOut; }
+	const LandTrench::Works* Ground::Trenches() const { return In->Trench.Empty() ? nullptr : &In->Trench; }
 	const Tally& Ground::Laid() const { return In->Count; }
 	const char* Ground::LookWord() const { return LandScape::NameOf(In->LookIs); }
 	double Ground::SnowLying() const { return In->SnowIs; }
@@ -10505,8 +10674,21 @@ namespace LandField
 						if (Keep >= (G.Rg || IsCorn(Crop) ? 1.0 : Crop <= CpMeadow ? 0.95 : 0.75)) continue;
 					}
 					Drawn What = Drawn::Beyond;
-					const double Z = G.Top(X, Y, &What);
+					double Z = G.Top(X, Y, &What);
 					if (G.Sp && G.Sp->HasRail() && G.Sp->RailDistance(X, Y) < 3.0) continue; // (nothing grows on the railway's ballast)
+					// (on trial, "trenches": the works are pasture with a line dug across it; nothing in a trench or on its lip, a
+					// tuft here and there on its bank, the grass thinned where it is trodden)
+					double Tread = 0.0, Heap = 0.0;
+					const double FromTrench = G.Trench.Empty() ? 1e9 : G.Trench.Off(X, Y);
+					if (FromTrench < 0.55) continue;
+					if (What == Drawn::Works && !G.Trench.Empty())
+					{
+						What = Drawn::Pasture;
+						Crop = G.Sp ? CpSteppe : CpGrazed;
+						Tread = std::max(G.Trench.Worn(X, Y), Smooth(2.6, 1.4, FromTrench));
+						Heap = std::max(0.0, G.Trench.Rise(X, Y));
+						Z += Heap;
+					}
 					// The bocage's grass in clumps, not spread even (the review's item 3): in some patches tussocks and
 					// flowers together, between them the short sward. On
 					// a cow path, the ground trodden bare (its own pieces of earth laid below), its edge thinned.
@@ -10529,6 +10711,7 @@ namespace LandField
 					}
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
 					if (Gr.Kind == Base::Count) continue;
+					Gr.Density *= 1.0 - 0.9 * Tread;
 					// (on trial, "thickgrass": a slab is a few triangles, so a meadow closes over more of its floor)
 					const int Slot = static_cast<int>(Gr.Kind) - static_cast<int>(Base::Clut0);
 					const LandGrass::Slab RgSlab = G.bSlabs && G.Rg && Slot >= 0 && Slot < 6 ? G.Rg->SlabOf(Slot) : LandGrass::Slab::None;
@@ -10735,7 +10918,7 @@ namespace LandField
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
 					// works, where the ground falls away under it, it is drawn in)
-					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works)) P.Scale *= 0.45f;
+					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02)) P.Scale *= 0.45f;
 					// (on trial, "feet": nothing grows inside a bush's body, a trunk or a stack that would stand more than a
 					// hand's height over its foot, nor so near its edge that its blades would blow through the leaves; the
 					// short sward, a stone, what lies flat and what stands lower down a bank's flank stay)
@@ -10799,6 +10982,7 @@ namespace LandField
 					const bool bFieldFoot = (What == Drawn::Pasture || What == Drawn::Crop || What == Drawn::Rough) && G.DistE[Px] > 2.5f && G.DistE[Px] < 5.5f;
 					const bool bLaneSide = What == Drawn::Lane && G.LaneD[Px] > -1.0f && G.LaneD[Px] < 0.3f;
 					const bool bWorks = What == Drawn::Works;
+					if (bWorks && !G.Trench.Empty()) continue; // (the spoil lies along the trenches)
 					if (!bGate && !bFieldFoot && !bLaneSide && !bWorks) continue;
 					if (G.Sp && !bWorks) continue; // (the black earth has no stones)
 					// Clumps: a stretch of bank foot here and there, the rest bare (on the works fewer and sparser: some 0.007

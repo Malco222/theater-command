@@ -39,6 +39,11 @@
  * Instances (Near close, Far beyond FarFrom); each frame ask Clutter for the squares round the eye; and stand men,
  * tanks, guns and shell bursts on At(), which is the surface drawn, banks and lanes included.
  */
+namespace LandTrench
+{
+	class Works;
+}
+
 namespace LandField
 {
 	/** A vertex colour: 8-bit sRGB. */
@@ -704,6 +709,10 @@ namespace LandField
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",
 		 * "lush", "hay cut", "meadow", "rye", "steppe", "fallow"; "" for none), for tests and sheets. */
 		std::string CropOfParcel(int Parcel) const;
+
+		/** The trenches of the dug-in line (on trial, "trenches": LandTrench.h), dug into the tiles' near meshes; null where
+		 * none is dug. */
+		const LandTrench::Works* Trenches() const;
 
 		const Tally& Laid() const;
 		/** The look laid (LandScape::NameOf: "bocage", "steppe", "desert", ...) and the snow lying on it (0 to 1). */
