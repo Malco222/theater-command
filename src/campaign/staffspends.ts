@@ -83,9 +83,12 @@ const forming = (g: Game, nat: string): Build[] => g.nations[nat].queue.filter((
  * it would raise, at the size the money and the men there are allow, where little is forming: nothing at all in peace,
  * fewer than its production has in hand at a time in war. `free` is what is left of the month's money and `all` the
  * whole treasury. Returns true while recruitment is saving for a corps no more than two months away: the towns then wait.
+ * `bought`: production has ordered a corps this month, and any saving begins anew.
  */
-export function smallerCorps(g: Game, nat: string, free: number, all: number): boolean {
-  delete g.flags['spend:near'];
+export function smallerCorps(g: Game, nat: string, free: number, all: number, bought: boolean): boolean {
+  // The month it began to save for the corps of full size it is saving for.
+  const since = bought ? g.turn : g.flags['spend:since'] ?? g.turn;
+  delete g.flags['spend:near']; delete g.flags['spend:since'];
   const n = g.nations[nat], cap = g.regions[n.capital];
   if (!cap || byHand(g, nat, 'build') || !isHome(g, nat, cap) || armyIdle(g, nat)) return false;
   const home = lineFactories(g, nat), most = n.atWar.length ? (PRODUCTION.aiLine ? Math.max(2, Math.floor(home / PRODUCTION.aiLine)) : 2) : 1;
@@ -102,9 +105,10 @@ export function smallerCorps(g: Game, nat: string, free: number, all: number): b
     for (let k = 1; k <= most; k++) if (mayOf(g, nat, all + (k - 1) * gain, gain) >= price - 1e-9) { g.flags['spend:near'] = k; return true; }
     return false;
   };
-  // (A country that earns a corps of full size in so many months raises no smaller one for want of money: it waits while its reserve fills.)
-  const whole = corpsCost(g, nat, kind);
-  if (fits(own) && whole > free && near(whole, gain * S.save >= whole ? 12 : S.save)) return true;
+  // (Losses to make good can eat what was laid by: after two months of saving it is a smaller one all the same. But a
+  // country that earns a corps of full size in so many months raises no smaller one for want of money: it waits while its reserve fills.)
+  const whole = corpsCost(g, nat, kind), earns = gain * S.save >= whole;
+  if (fits(own) && whole > free && (earns || g.turn - since < S.save) && near(whole, earns ? 12 : S.save)) { g.flags['spend:since'] = since; return true; }
   if (!ownCorpsOn(g)) return false;
   for (let d = Math.min(own - 1, SIZES.most); d >= SIZES.least; d--) {
     const t = sizeTerms(g, nat, kind, d);
