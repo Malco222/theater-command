@@ -249,6 +249,10 @@ struct FMiniatureMesh
 	static double VehicleRoom(const FString& Name);
 	static double VehicleAloft(const FString& Name);
 
+	/** What the coat of one of the countries' own aircraft (NationKit::ForMany; the row ownmachines) is multiplied by to be this
+	 * country's: its painted sheets by it, and its plain paint by the same. White for any other, and for one not read yet. */
+	static FLinearColor OwnTint(const FString& Name, const FString& Tag);
+
 	/** The fighter and the bomber a nation's air force is known by: names for Vehicle(). Nothing if none is modelled. */
 	static FString MainFighterOf(const FString& Tag);
 	static FString MainBomberOf(const FString& Tag);
@@ -261,6 +265,9 @@ struct FMiniatureMesh
 	static void WarmModels(const TArray<FString>& Nations, int32 CalendarYear, const TMap<FString, FIntVector>& Designs);
 	/** One file read is put in the table, and the next begun, once a frame. Game thread only. */
 	static void PumpWarm(float DeltaSeconds);
+	/** (Release 2, tc.UI.WornCards.) Whether a model's file has been read, or need not be waited for (none of that name, or
+	 * tc.Speed.ModelWarm at 0): Sculpted then has it without a late read. Else it is the next file the thread reads. Game thread. */
+	static bool WarmFile(const FString& Name);
 	/** Drops the queue and waits for the file in flight (a table's end of play), and for any ReadTogether still has. */
 	static void StopWarm();
 	/**
@@ -316,6 +323,26 @@ struct FMiniatureMesh
 
 	/** Where the windows of the houses built since this was set are noted, each as its place and the way it faces: for lighting them at night. Null to note none. */
 	TArray<FVector>* Windows = nullptr;
+
+	/**
+	 * (Release 2, tc.Map.TrueTowns: Campaign/MapTowns.h.) The towns' sheet of house fronts and roofs. With bTrim, set before
+	 * anything is built, each point is also told where on that sheet it lies (Trim, one for each point): a wall wears a row
+	 * of windows for each of its storeys, a roof its tiles, a street its setts, by which way the face lies, how large it is
+	 * and what it is said to be (TrimAs); its paint is dirtied, each house its own way, by where it stands and never by the
+	 * dice; and a house has its chimneys. Off, the default, nothing is noted and every model is what it was.
+	 */
+	enum class ETrim : uint8 { Own, Stone, Works, Paving, Garden, Leaf };
+	bool bTrim = false, bTrimStacks = false; // (the second: chimneys on the houses' ridges)
+	ETrim TrimAs = ETrim::Own;
+	double TrimUnit = 21.0; // the house-unit the town is built to
+	TArray<FVector2D> Trim;
+	TArray<FVector> TrimPlots; // where its houses and works stand on the table, and in Z how far each reaches: for the ground they dirty
+	/** (bTrimTrees: the broad-leaved trees of its squares and gardens are not built but noted, for the woods' painted ones to be planted there.) */
+	struct FTrimTree { FVector Foot; double High; };
+	bool bTrimTrees = false;
+	TArray<FTrimTree> TrimTrees;
+	/** A paint that is the same in every town, stone, copper or gilding, with the soot on it: so much of its light is Left. As it is with bTrim off. */
+	FLinearColor Sooted(const FLinearColor& Clean, float Left) const;
 
 	/** A fir: a cone. A broad-leaved tree: a ball on a short trunk. */
 	void Fir(const FVector& Where, double Height, double Radius, const FLinearColor& Leaf);
@@ -417,4 +444,10 @@ struct FMiniatureMesh
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);
 	void Face(int32 A, int32 B, int32 C, const FVector& Outward);
 	void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Outward, const FColor& Colour);
+
+private:
+	/** (tc.Map.TrueTowns) Lays the last four points, a face built by Quad, on the towns' sheet. */
+	void TrimQuad(int32 First, const FVector& Normal, const FColor& Colour);
+	/** (tc.Map.TrueTowns) A paint as it looks after a century of soot and rain, by where the thing stands. */
+	FLinearColor Weathered(const FLinearColor& Colour, const FVector& Where, uint32 Which) const;
 };

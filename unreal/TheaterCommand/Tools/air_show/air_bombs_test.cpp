@@ -244,9 +244,9 @@ namespace
 		using AirBombs::Making::V3;
 		// (what the flight core lets go, AirShow's BombsOf, which air_bombs_fly_test holds these to)
 		const std::map<std::string, int> Lets = { { "B17", 12 }, { "B17Fine", 12 }, { "Lancaster", 14 }, { "LancasterFine", 14 }, { "He111", 8 }, { "He111Fine", 8 }, { "Betty", 4 },
-			{ "SM79", 5 }, { "SturmovikFine", 4 }, { "Nell", 2 }, { "Wellington", 9 }, { "Pe2", 4 }, { "LeO451", 6 }, { "Bomber", 6 }, { "BomberFine", 6 } };
+			{ "SM79", 5 }, { "SturmovikFine", 4 }, { "Nell", 2 }, { "Blenheim", 2 }, { "Wellington", 9 }, { "Pe2", 4 }, { "LeO451", 6 }, { "Bomber", 6 }, { "BomberFine", 6 } };
 		const std::map<std::string, std::string> Whose = { { "Lancaster", "UK" }, { "LancasterFine", "UK" }, { "Wellington", "UK" }, { "He111", "GER" }, { "He111Fine", "GER" }, { "StukaFine", "GER" }, { "Bomber", "GER" },
-			{ "BomberFine", "USA" }, { "Betty", "JAP" }, { "Nell", "JAP" }, { "Kate", "JAP" }, { "KateFine", "JAP" }, { "Val", "JAP" }, { "ValFine", "JAP" }, { "SM79", "ITA" }, { "Pe2", "SOV" }, { "SturmovikFine", "SOV" }, { "LeO451", "FRA" } };
+			{ "BomberFine", "USA" }, { "Betty", "JAP" }, { "Nell", "JAP" }, { "Kate", "JAP" }, { "KateFine", "JAP" }, { "Val", "JAP" }, { "ValFine", "JAP" }, { "SM79", "ITA" }, { "Pe2", "SOV" }, { "SturmovikFine", "SOV" }, { "LeO451", "FRA" }, { "Blenheim", "GRE" } };
 		std::vector<std::string> Files;
 		for (const auto& Each : std::filesystem::directory_iterator(Models)) if (Each.path().extension() == ".json") Files.push_back(Each.path().stem().string());
 		std::sort(Files.begin(), Files.end());
@@ -526,7 +526,7 @@ int main(int Argc, char** Argv)
 		Check(Has(Scene, "AirBombs::Sway(T.Age, T.Sway, T.bTailFirst, T.bTorpedo, NoseUp, NoseAside);"), "each stands along its fall, turned by its own rocking");
 		Check(Has(Scene, "Made.Rod(FVector(-Long * 0.5, 0.0, 0.0), FVector(Long * 0.5, 0.0, 0.0), (bTorpedo ? 0.28 : 0.2) * U, AirParts::Casing, 6);")
 			&& Has(Scene, "RealBomb ? RealBomb : bCopiesOn ? BombCopies(T.bTorpedo) : nullptr"), "with the row off every bomb is the plain rod's copy, as before");
-		Check(Has(Core, "const AirBombs::Load Carried = AirBombs::LoadFor(C.Model, C.Nation, C.bStickTorpedo);"), "the flight core names each bomb's kind by the aircraft that lets it go");
+		Check(Has(Core, "const std::string OwnType = OwnMachineOf(C.Model);") && Has(Core, "const AirBombs::Load Carried = AirBombs::LoadFor(OwnType.empty() ? C.Model : OwnType, C.Nation, C.bStickTorpedo);"), "the flight core names each bomb's kind by the aircraft that lets it go, as she is drawn");
 		// (the load still hanging, item 106)
 		Check(Has(Scene, "AirParts::TakeBay(Near, Made, Kind, Middle, Fit, UnitsPerMetre, !bHang ? nullptr : bTorpedo ? TEXT(\"torpedo\") : TEXT(\"bombs\"));")
 			&& Has(Scene, "const bool bHang = State && !bFighter && BombLookNow(*State);"), "a store slung outside is lifted out of her shape only with the row on");

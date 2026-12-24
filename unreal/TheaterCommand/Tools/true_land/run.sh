@@ -9,7 +9,7 @@ OUT="${TRUELAND_OUT:-${TMPDIR:-/tmp}/true_land}"
 mkdir -p "$OUT"
 python3 "$HERE/cut.py" "$SRC/Campaign/CampaignMapActor.h" "$SRC/Campaign/CampaignMapActor.cpp" "$OUT"
 # (the sums that need no engine at all, by themselves and at their strictest)
-for SUMS in MapWoods MapFields MapRivers MapSmoke MapCrowns MapBridges; do
+for SUMS in MapWoods MapFields MapRivers MapSmoke MapCrowns MapBridges MapTowns; do
   echo "#include \"Campaign/$SUMS.h\"" > "$OUT/$SUMS.cpp"
   ${CXX:-g++} -std=c++20 -O1 -Wall -Wextra -Wshadow -Wfloat-conversion -Werror -I"$SRC" -c "$OUT/$SUMS.cpp" -o "$OUT/$SUMS.o"
 done

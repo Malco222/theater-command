@@ -4,12 +4,13 @@
 // near the eye, the smoke, the marks of tracks) are not of those kinds, so theirs were made in the fight: on the Mac,
 // 24 December 2026, Vinnitsa stood for about a second as the fight began and for 0.4 s at the film's first close
 // shot. With the switch on a small sheet in each such paint hangs round the eye while the opening's picture stands.
-// It ships OFF until the Mac has timed it. Held here: off by default and not on the ship list; with it off nothing is
-// made or moved; the two places of a sheet lie behind and above the lens in the eye's own frame with the eye between
+// The Mac timed it once, 24 December 2026 (the freeze at the fight's start gone), and Brian's card of that day puts it
+// on the ship list for the update of 26 December. Held here: the variable comes 0 and the ship list's row sets it on,
+// with words for OPTIONS that say what off is; with it off nothing is made or moved; the two places of a sheet lie behind and above the lens in the eye's own frame with the eye between
 // them, so that no picture of any width holds either; a sheet is hung as the mesh it stands for is drawn (its paint,
 // its shadow, its custom depth) and a fallen copy as a knock-down makes one; the shelf goes with the eye and is taken
-// down; the night's reader reads the game's own line of it; and the Mac's list flies the same billed run with it on,
-// right after the run without.
+// down; the night's reader reads the game's own line of it; and the Mac's list flies the same billed run without it
+// (off by name, now that it ships on) and with it, one after the other.
 // @ts-ignore (node's own modules: the test reads the 3D game's sources from the tree and runs the reader)
 import { spawnSync } from 'node:child_process';
 // @ts-ignore
@@ -57,13 +58,17 @@ const number = (name: string): number => {
 };
 
 describe('the paints of a land battle\'s own meshes drawn once as the field comes up', () => {
-  it('is off unless asked for, with no row on the ship list until the Mac has timed it', () => {
+  it('comes 0 as a variable, and ships on by its row of the ship list, with a switch on OPTIONS', () => {
     expect(speed).toMatch(/CVarWarmField\(\s*TEXT\("tc\.Speed\.WarmField"\), 0,/);
     expect(speed).toMatch(/bool WarmField\(\)\s*\{\s*return CVarWarmField\.GetValueOnGameThread\(\) != 0;\s*\}/);
     expect(head).toContain('tc.Speed.WarmField    0 (default)');
-    expect(between(head, 'tc.Speed.WarmField    0 (default)', 'And the census\'s line')).toContain('OFF until the Mac has timed it');
+    expect(between(head, 'tc.Speed.WarmField    0 (default)', 'tc.Speed.WarmTell ')).toContain('the ship list\'s row "warmfield" sets it on');
     expect(head).toMatch(/bool WarmField\(\); \/\/ \(tc\.Speed\.WarmField\)/);
-    expect(readFileSync(`${source}/Release2Ship.cpp`, 'utf8')).not.toContain('tc.Speed.WarmField');
+    // (Brian's card of 24 December 2026, "Add the fix on Saturday": on only while the Mac's night shows the freeze gone)
+    const rows = readFileSync(`${source}/Release2Ship.cpp`, 'utf8').split('\n').filter((line: string) => line.includes('tc.Speed.WarmField'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatch(/^\t\t\{ TEXT\("warmfield"\), EKind::Variable, TEXT\("Speed: [^"]+"\), TEXT\("[^"]{80,}Off: [^"]+"\), TEXT\("tc\.Speed\.WarmField"\), true, TEXT\("ON by Brian's card of 24 Dec 2026 19:46Z, /);
+    expect(rows[0]).toContain('else back to false and he is told');
   });
 
   it('is begun as a battle opens and asked once a frame, after the eye is aimed and before the men and vehicles are drawn', () => {
@@ -288,8 +293,11 @@ describe('the Mac\'s list times the cure beside the run without it', () => {
     // (one launch for both pieces: the name first, then any words more)
     expect(night).toMatch(/^pipes\(\) \{ local c b n="\$1" G=\(/m);
     expect(night).toContain('price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?');
-    expect(night).toContain('speed-pipes-vin) once "$NOW$n" pipes "$n";;');
-    expect(night).toContain('speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" -TheaterSet=tc.Speed.WarmField=1');
+    // (the run without it says so by name: the ship list sets the switch on, and a word on the command line outranks it)
+    expect(night).toContain('speed-pipes-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; else once "$NOW$n" pipes "$n"; fi;;');
+    expect(night).toContain('speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"');
+    expect(speed).toContain('Variable->Set(*Value, ECVF_SetByConsole);');
+    expect(readFileSync(`${source}/Release2Ship.cpp`, 'utf8')).toContain('Variable->Set(bOn ? 1 : 0, ECVF_SetByCode);');
     expect(night).toMatch(/else out "\$n" "this game has no tc\.Speed\.WarmField yet"; fi;;/);
     const order = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m);
     expect(order).not.toBeNull();
@@ -297,14 +305,14 @@ describe('the Mac\'s list times the cure beside the run without it', () => {
     expect(names[names.indexOf('speed-pipes-vin') + 1]).toBe('speed-warm-vin');
     // (and says in its head what the piece is for)
     expect(night).toMatch(/^#   speed-warm-vin +5 min +DOES THE CURE WORK/m);
-    expect(names).toHaveLength(23);
-    expect(night).toContain('twenty-three pieces');
+    expect(names).toHaveLength(25);
+    expect(night).toContain('twenty-five pieces');
   });
 
   it('flies it once more with the lean ways on, whose own proxies a plain sheet may not cover', () => {
     // (the lean ways as the game at hand has them, in the one word -TheaterSet reads)
     expect(night).toMatch(/^LEAN="-TheaterLookTime=base\|leantracks:tc\.Speed\.LeanTracks=1"; LEANALL="tc\.Speed\.LeanTracks=1"$/m);
-    expect(night).toContain('once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,$LEANALL"');
+    expect(night).toContain('once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"');
     expect(night).toMatch(/speed-warmlean-vin\) if ! has "tc\.Speed\.WarmField" Campaign\/TheaterSpeed\.cpp; then out "\$n" "this game has no tc\.Speed\.WarmField yet"\n +elif has "tc\.Speed\.LeanTracks" Campaign\/TheaterSpeed\.cpp; then once /);
     const names = night.match(/^\[ \$# -gt 0 \] \|\| set -- (.+)$/m)![1].split(' ');
     // (after the lean ways' own pieces, which say whether they are worth switching on at all)

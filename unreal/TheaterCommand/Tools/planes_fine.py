@@ -538,7 +538,7 @@ MODELLED = {"He111": 3, "Bomber": 4, "Lancaster": 6, "B17Fine": 9, "Betty": 8, "
 # modeller's files as handed over. Not the Dauntless, the Kate and the Val of 19 November, whose men are another make
 # (whole heads, right side out), and not the finer B-17, whose file Tools/plane_crew.py keeps.
 PLAIN = ("Betty", "Bf109", "C202", "CarrierFighter", "D520", "Devastator", "Fighter", "Fw190", "Hellcat", "Hurricane", "LeO451", "Me262",
-         "Mustang", "MustangBare", "Nell", "Pe2", "SM79", "Spitfire", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero")
+         "Mustang", "MustangBare", "I16", "Hawk75", "C200", "Blenheim", "P24", "Gladiator", "D21", "MS406", "Nell", "Pe2", "SM79", "Spitfire", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero")
 HEAD_INSIDE = 0.003       # (the back of a head lies this far inside the least reach of its helmet's shell behind the ears)
 HEAD_BEHIND = 0.012       # (and begins this far behind the middle of the head: behind the after edge of the face)
 HEAD_RINGS, HEAD_AROUND = 6, 16
@@ -916,7 +916,7 @@ def mend_men(models, names=PLAIN, log=print):
         changed = sorted(k for k in set(D) | set(Out) if D.get(k) != Out.get(k))
         bad = men_whole(Out, name)
         log("  %s.json: %s; %s; changed: %s%s" % (name, turned, backs, ", ".join(changed), "".join("; FAIL " + b for b in bad)))
-        if bad or changed != ["about", "far", "near"]:
+        if bad or changed not in (["about", "far", "near"], ["about", "near"]):      # (a file fresh from the workshop has no shade to strip from its far shape)
             ok = False
             continue
         with open(path + ".tmp", "w") as f:

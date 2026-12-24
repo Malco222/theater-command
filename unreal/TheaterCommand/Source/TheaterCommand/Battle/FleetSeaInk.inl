@@ -90,7 +90,10 @@ struct FleetSeaFns
 	{
 		float2 Uv0 = WinUv(At, Win0), Uv1 = WinUv(At, Win1);
 		float In0 = WinIn(Uv0, Win0), In1 = WinIn(Uv1, Win1) * (1.0f - In0);
-		return FS_READ_AT(Shape0, Uv0, LevelOf(Apart1, Lift.y)).z * In0 + FS_READ_AT(Shape1, Uv1, LevelOf(Apart1, Lift.z)).z * In1;
+		float Up = 0.0f;
+		FS_BRANCH if (In0 > 0.0f) { Up = FS_READ_AT(Shape0, Uv0, LevelOf(Apart1, Lift.y)).z * In0; }
+		FS_BRANCH if (In1 > 0.0f) { Up = Up + FS_READ_AT(Shape1, Uv1, LevelOf(Apart1, Lift.z)).z * In1; }
+		return Up;
 	}
 
 	// ---- The sea's light.
@@ -185,31 +188,49 @@ struct FleetSeaFns
 		// How much water the point covers: the longer way (along the line of sight, far off) and the shorter.
 		float LongX = sqrt(Gx.x * Gx.x + Gx.y * Gx.y), LongY = sqrt(Gy.x * Gy.x + Gy.y * Gy.y);
 		float Most = max(max(LongX, LongY), 1e-4f), Least = max(min(LongX, LongY), 1e-4f);
+		// (the shortest wave that can be drawn here)
+		float Finer = 2.6f * sqrt(Most * max(Least, Most * 0.06f));
+		// (a picture read at a slant is read up to eight times along the point's longer way, the dearest thing on the sea. What has
+		// no fine lines in it, the gusts and the wakes seen from far, is read over a rounder point: three times at most)
+		float RoundX = max(1.0f, LongY / max(3.0f * LongX, 1e-4f)), RoundY = max(1.0f, LongX / max(3.0f * LongY, 1e-4f));
+		float2 Rx = Gx * RoundX, Ry = Gy * RoundY;
 		// The wakes.
 		float2 Uv0 = WinUv(Stands, Win0), Uv1 = WinUv(Stands, Win1);
 		float In0 = WinIn(Uv0, Win0), In1 = WinIn(Uv1, Win1) * (1.0f - In0);
-		float4 Mark = FS_READ(Mark0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Mark1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
-		float4 Shape = FS_READ(Shape0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0 + FS_READ(Shape1, Uv1, Gx * Win1.z, Gy * Win1.z) * In1;
+		float4 Mark = float4(0.0f, 0.0f, 0.0f, 0.0f), Shape = float4(0.0f, 0.0f, 0.0f, 0.0f);
+		FS_BRANCH if (In0 > 0.0f)
+		{
+			Mark = FS_READ(Mark0, Uv0, Gx * Win0.z, Gy * Win0.z) * In0;
+			Shape = FS_READ(Shape0, Uv0, Rx * Win0.z, Ry * Win0.z) * In0;
+		}
+		FS_BRANCH if (In1 > 0.0f)
+		{
+			Mark = Mark + FS_READ(Mark1, Uv1, Rx * Win1.z, Ry * Win1.z) * In1;
+			Shape = Shape + FS_READ(Shape1, Uv1, Rx * Win1.z, Ry * Win1.z) * In1;
+		}
 		// The waves: their slopes, how squeezed the water is, how squeezed it was.
 		float4 A = FS_READ(L0, Two(Turn0.x, Turn0.y) + Laid(At, Per0.x, Per0.y), Laid(Gx, Per0.x, Per0.y), Laid(Gy, Per0.x, Per0.y));
 		float4 B = FS_READ(L1, Two(Turn0.z, Turn0.w) + Laid(At, Per0.z, Per0.w), Laid(Gx, Per0.z, Per0.w), Laid(Gy, Per0.z, Per0.w));
-		float4 C = FS_READ(L2, Two(Turn1.x, Turn1.y) + Laid(At, Per1.x, Per1.y), Laid(Gx, Per1.x, Per1.y), Laid(Gy, Per1.x, Per1.y));
-		float4 D = FS_READ(L3, Two(Turn1.z, Turn1.w) + Laid(At, Per1.z, Per1.w), Laid(Gx, Per1.z, Per1.w), Laid(Gy, Per1.z, Per1.w));
+		// (the two finer sizes end where their longest wave is too fine to draw: 7.5 and 76 times the shortest of all (Field::Begin).
+		// Past that they are left unread, and the roughness below has them)
+		float KeepC = 1.0f - Ease(110.0f, 170.0f, Finer / Slope.y), KeepD = 1.0f - Ease(5.0f, 9.0f, Finer / Slope.y);
+		float4 C = float4(0.0f, 0.0f, 1.0f, 1.0f), D = float4(0.0f, 0.0f, 1.0f, 1.0f);
+		FS_BRANCH if (KeepC > 0.0f) { C = FS_READ(L2, Two(Turn1.x, Turn1.y) + Laid(At, Per1.x, Per1.y), Laid(Gx, Per1.x, Per1.y), Laid(Gy, Per1.x, Per1.y)); }
+		FS_BRANCH if (KeepD > 0.0f) { D = FS_READ(L3, Two(Turn1.z, Turn1.w) + Laid(At, Per1.z, Per1.w), Laid(Gx, Per1.z, Per1.w), Laid(Gy, Per1.z, Per1.w)); }
 		float Smooth = saturate(Mark.z);
-		float ChopLeft = 1.0f - 0.55f * Smooth, RippleLeft = 1.0f - 0.9f * Smooth;
-		float Sx = A.x + B.x + C.x * ChopLeft + D.x * RippleLeft + Shape.x;
-		float Sy = A.y + B.y + C.y * ChopLeft + D.y * RippleLeft + Shape.y;
-		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * RippleLeft);
+		float ChopLeft = (1.0f - 0.55f * Smooth) * KeepC, RippleLeft = 1.0f - 0.9f * Smooth, FineLeft = RippleLeft * KeepD;
+		float Sx = A.x + B.x + C.x * ChopLeft + D.x * FineLeft + Shape.x;
+		float Sy = A.y + B.y + C.y * ChopLeft + D.y * FineLeft + Shape.y;
+		float Squeeze = 1.0f + (A.z - 1.0f) + (B.z - 1.0f) + (C.z - 1.0f) * ChopLeft + (D.z - 1.0f) * (0.35f * FineLeft);
 		float Was = (A.w - 1.0f) + (B.w - 1.0f) + (C.w - 1.0f) * ChopLeft;
 
 		// The wind's slow patches: the ripples lie thicker in one than in the next.
-		float4 Patch = FS_READ(Lace, At * Wind.w, Gx * Wind.w, Gy * Wind.w);
-		float4 Patch2 = FS_READ(Lace, float2(At.y * 0.37f + At.x * 0.11f, At.y * 0.11f - At.x * 0.37f) * Wind.w, float2(Gx.y, -Gx.x) * (0.386f * Wind.w), float2(Gy.y, -Gy.x) * (0.386f * Wind.w));
+		float4 Patch = FS_READ(Lace, At * Wind.w, Rx * Wind.w, Ry * Wind.w);
+		float4 Patch2 = FS_READ(Lace, float2(At.y * 0.37f + At.x * 0.11f, At.y * 0.11f - At.x * 0.37f) * Wind.w, float2(Rx.y, -Rx.x) * (0.386f * Wind.w), float2(Ry.y, -Ry.x) * (0.386f * Wind.w));
 		float Gust = (Patch.w + Patch2.w) - 1.0f; // -1 to 1, about 0
 		float Rippled = saturate(1.0f + 0.55f * Gust) * RippleLeft;
 
 		// What is too fine to draw here roughens the water instead: the slopes' square is shared evenly over the wave lengths.
-		float Finer = 2.6f * sqrt(Most * max(Least, Most * 0.06f));
 		float Lost = Slope.x * clamp(log(max(Finer, Slope.y) / Slope.y), 0.0f, Slope.z) + Slope.w;
 		Lost = Lost * (0.55f + 0.45f * Rippled);
 
@@ -237,11 +258,7 @@ struct FleetSeaFns
 		// (the lace comes again every 17 m, which a long wake seen from above would show as rungs: the slow patches pull it about,
 		// and the same lace drawn eleven times as large takes over as the small one gets too fine to see)
 		float2 Along = Two(Wind.x * Wind.z, Wind.y * Wind.z);
-		float4 Large = FS_READ(Lace, Laid(At, Along.x, Along.y), Laid(Gx, Along.x, Along.y), Laid(Gy, Along.x, Along.y));
-		float2 LaceAt = float2(At.x * Foam.w + 1.7f * Patch.w, At.y * Foam.w - 1.7f * Patch2.w);
-		float4 Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
-		float4 Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
-		float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
+		float4 Large = FS_READ(Lace, Laid(At, Along.x, Along.y), Laid(Rx, Along.x, Along.y), Laid(Ry, Along.x, Along.y));
 		// (seen from high up the smaller waves are too fine to draw, and what is left of the squeeze would hardly reach where foam
 		// begins, a sea without a crest on it: it is spread round its mean as wide again as the whole sea's, so that as much of
 		// the water breaks as near by, each crest a point or two large. Far enough off too little is left to go by, and it ends)
@@ -249,6 +266,8 @@ struct FleetSeaFns
 		// (more of them break where a gust runs, which also keeps the waves' own squares, side by side to the horizon, from
 		// showing as rows; so does letting them go toward the far sea)
 		float Gate = Foam.x - 1.0f - Haze.w + 0.30f * Haze.w * (1.0f - 1.6f * Gust) * saturate(Wider - 1.0f);
+		// (and no two seas break alike: here a whole crest goes over, there only its tip, so that they are not all of a size)
+		Gate = Gate + 0.30f * (Large.w - 0.5f) - 0.065f;
 		float Crest = saturate((Gate - (Squeeze - 1.0f - Haze.w) * Wider) / max(Foam.x - Foam.y, 1e-3f)) * (1.0f - 0.8f * Smooth) * (1.0f - 0.8f * Ease(12.0f, 60.0f, Finer));
 		Crest = lerp(Crest, 0.76f * sqrt(Crest), Far); // (and none fills its point: many dull ones, not a few as white as stars)
 		// (what a crest leaves where it broke: thin foam, that lies there some seconds more and goes)
@@ -256,14 +275,26 @@ struct FleetSeaFns
 		// (the wind's long streaks, thin and dull, where it blows)
 		float Streaks = Ease(0.80f, 1.0f, Large.z) * Foam.z * saturate(0.6f + Gust) * (1.0f - Smooth);
 		float Much = 1.0f - (1.0f - Crest) * (1.0f - Streaks * 0.5f) * (1.0f - saturate(Mark.y));
-		// (thin foam is a net with the water showing through it, thick foam a sheet)
-		float White = lerp(Ease(0.10f + 0.62f * Net, 0.42f + 0.62f * Net, Much) * (0.35f + 0.65f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
-		// (the old foam is a veil of fine bubbles that the water shows through, in holes first)
-		White = 1.0f - (1.0f - White) * (1.0f - Kept.w * Left * lerp(saturate(0.35f + 1.3f * Left - 1.1f * (0.35f * Lc.x + 0.65f * Ls.x)), 0.20f, Far));
-		// (fresh from a bow or a screw it is thick: only its edge is torn)
-		float Thick = saturate(Mark.x);
-		White = max(White, lerp(Ease(0.0f, 0.30f, Thick * 1.40f - 0.55f * Net - 0.12f * Lc.y), Thick, Far));
-		float Bright = lerp(0.62f + 0.38f * Lc.y, 0.86f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
+		float Thick = saturate(Mark.x), White = 0.0f, Bright = 0.0f;
+		// (most of the sea has no foam on it: the lace is read only where there is some)
+		FS_BRANCH if (Much + Left + Thick > 0.03f)
+		{
+			float2 LaceAt = float2(At.x * Foam.w + 1.7f * Patch.w, At.y * Foam.w - 1.7f * Patch2.w);
+			float4 Lc = float4(0.0f, 0.0f, 0.0f, 0.0f), Ls = float4(0.0f, 0.0f, 0.0f, 0.0f);
+			FS_BRANCH if (Far < 1.0f)
+			{
+				Lc = FS_READ(Lace, LaceAt, Gx * Foam.w, Gy * Foam.w);
+				Ls = FS_READ(Lace, float2(LaceAt.y * 2.7f + 0.31f, 0.17f - LaceAt.x * 2.7f), float2(Gx.y, -Gx.x) * (2.7f * Foam.w), float2(Gy.y, -Gy.x) * (2.7f * Foam.w));
+			}
+			float Net = lerp(Lc.x * 0.62f + Ls.x * 0.38f, Large.x, 0.15f + 0.55f * saturate(Most * 1.5f - 0.25f));
+			// (thin foam is a net with the water showing through it, thick foam a sheet)
+			White = lerp(Ease(0.07f + 0.70f * Net, 0.36f + 0.70f * Net, Much) * (0.32f + 0.68f * Much), Much * Much * (0.9f - 0.1f * Much), Far);
+			// (the old foam is a veil of fine bubbles that the water shows through, in holes first)
+			White = 1.0f - (1.0f - White) * (1.0f - Kept.w * Left * lerp(saturate(0.35f + 1.3f * Left - 1.1f * (0.35f * Lc.x + 0.65f * Ls.x)), 0.20f, Far));
+			// (fresh from a bow or a screw it is thick: in heaps and hollows, and holes in it from the first)
+			White = max(White, lerp(Ease(0.0f, 0.42f, Thick * 1.34f - 0.76f * Net - 0.14f * Ls.y - 0.16f * Lc.w + 0.04f) * saturate(Thick * 12.0f), Thick * (0.55f + 0.42f * Thick), Far));
+			Bright = lerp(0.24f + 0.28f * Ls.y + 0.52f * Lc.y * (1.0f - 0.45f * Lc.x) + 0.44f * Lc.w, 0.86f, Far) * lerp(0.66f + 0.30f * Patch2.y + 0.36f * Large.w, 0.98f, Far) * lerp(0.70f, 1.0f, saturate(Much * 1.1f + Thick));
+		}
 
 		// The water's own light: dark, greener where the air the foam drove down still hangs in it, and where a crest stands
 		// thin between the eye and the light.

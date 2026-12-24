@@ -6,7 +6,8 @@
 //     and a fighter's tank on fire in the air, seen from four eyes, laid to the byte as the kit laid them before (run.sh
 //     holds the printed sum to golden-film-off.txt), and Films() is empty;
 //   - on land every fire shows flames at every moment from its first seconds to its end, standing on its own seat, none
-//     when it is put out, none that comes or goes at a stroke;
+//     when it is put out, none that comes or goes at a stroke; and their pictures are told how much of the day there is, none
+//     at night, for the sky's light lies in their smoke;
 //   - in the air a burning engine's flame starts at the engine in every frame, however fast she goes and however few frames
 //     there are, points aft, and is gone when the fire is; an aircraft that only smokes has none;
 //   - the smoke of both is pictures too (the owner, the same night: "The smoke needs to be more realistic though", "The way it
@@ -244,6 +245,7 @@ namespace
 		float Kind, Picture;
 		Vec Foot, Far;
 		int Seen;
+		float ByDay;
 	};
 
 	/** One laid piece of smoke out of the filmed column: its middle, from there to the middle of its picture's top edge, how much of it is seen, how brightly the fire lights it. */
@@ -297,7 +299,8 @@ namespace
 				}
 				continue;
 			}
-			bSound = bSound && (Film[0] == 3.0f || Film[0] == 4.0f) && Film[1] >= 0.0f && Film[1] < Battle::FilmFrames;
+			bSound = bSound && (Film[0] == 3.0f || Film[0] == 4.0f) && Film[1] >= 0.0f && Film[1] < Battle::FilmFrames
+				&& Film[2] >= 0.0f && Film[2] <= 1.0f && (Film[0] == 3.0f || Film[2] == 1.0f) && Film[3] == 0.0f && Film[4] == 0.0f && Film[5] == 0.0f;
 			// (land: foot to top, v 1 to 0. Air: root to tip, u 0 to 1)
 			Vec Foot, Far;
 			int Feet = 0, Tops = 0;
@@ -317,7 +320,7 @@ namespace
 					++Tops;
 				}
 			}
-			All.push_back({ Film[0], Film[1], Foot * (1.0 / std::max(Feet, 1)), Far * (1.0 / std::max(Tops, 1)), Kit.Colours()[I * Each * 4 + 3] });
+			All.push_back({ Film[0], Film[1], Foot * (1.0 / std::max(Feet, 1)), Far * (1.0 / std::max(Tops, 1)), Kit.Colours()[I * Each * 4 + 3], Film[2] });
 		}
 		return All;
 	}
@@ -343,11 +346,23 @@ namespace
 		double Jump = 0.0, Was = -1.0;
 		std::vector<double> Before(LandEyes().size(), -1.0);
 		std::vector<Billow> Smoke;
+		int ByHour[3] = {0, 0, 0}; // (flames told right by day, at dawn and at night, and -1000 for a wrong one)
 		for (int Frame = 0; Frame < 900; ++Frame)
 		{
 			const double Now = Frame * Step;
 			LandScript(Kit, Was, Now);
 			LandScript(Plain, Was, Now);
+			for (int Hour = 0; Frame == 300 && Hour < 3; ++Hour)
+			{
+				Battle::View Eye = LandEyes()[1];
+				const float Sky[3] = { 1.0f, 0.64f, 0.2f };
+				Eye.SmokeLight = TheaterFx::Rgb(Sky[Hour], Sky[Hour], Sky[Hour]);
+				for (const Flame& Each : FlamesOf(Kit, Kit.Draw(Now, Eye), bSound))
+				{
+					const bool bRight = Hour == 0 ? Each.ByDay == 1.0f : Hour == 1 ? Each.ByDay > 0.3f && Each.ByDay < 0.7f : Each.ByDay == 0.0f;
+					ByHour[Hour] += bRight ? 1 : -1000;
+				}
+			}
 			Was = Now;
 			for (size_t Eye = 0; Eye < LandEyes().size(); ++Eye)
 			{
@@ -411,6 +426,7 @@ namespace
 		Check("and is lit by the fire under it", Fires[0].Lit > 0.2 && Fires[1].Lit > 0.2 && Fires[2].Lit > 0.2);
 		// (of all the flames in sight together, frame to frame: one whole flame put in or taken out would make near 1)
 		Check("no flame comes or goes at a stroke", Jump < 0.6);
+		Check("by day all of the sky's light lies in their smoke, at dawn some, at night none", ByHour[0] > 0 && ByHour[1] > 0 && ByHour[2] > 0);
 		Check("fewer pieces than the drawn tongues", Asked < AskedPlain);
 	}
 

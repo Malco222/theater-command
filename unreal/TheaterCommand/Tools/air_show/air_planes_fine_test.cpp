@@ -473,7 +473,7 @@ int main(int Argc, char** Argv)
 			Check(Count(Battle, Named) == 0 && Count(Land, Named) == 0, ("nothing in the battles names " + Named).c_str());
 		}
 		Check(Count(BattleH, "bool bPlanesFine = false;") == 1 && Count(StateH, "int PlanesFineOn = -1;") == 1, "the aircraft's flag and the battle's state");
-		Check(Count(Land, "AirShow::FinePlaneFileOf(Model, FLandLive::RuleNow(TEXT(\"flyPlanesFine\")))") == 1 && Count(Land, "*AirWide(Drawn), *AirWide(Nat), Span") == 1,
+		Check(Count(Land, "AirShow::FinePlaneFileOf(Own.empty() ? Model : Own, FLandLive::RuleNow(TEXT(\"flyPlanesFine\")))") == 1 && Count(Land, "*AirWide(Drawn), *AirWide(Nat), Span") == 1,
 			"the land battle's strikes draw the finer files' far forms while the row is on, kept apart");
 		Check(Count(Rules, "TEXT(\"flyPlanesFine\"), TEXT(\"Finer bombers and attack aircraft\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoPlanesFine\"), false, TEXT(\"TheaterAirPlanesFine\")") == 1,
 			"the row on the card, its key \"fly\" so never sent to the land rules");

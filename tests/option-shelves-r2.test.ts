@@ -116,6 +116,11 @@ describe('where a row stands', () => {
       expect(shipRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
+    // (THE CAMPAIGN MAP had grown to 41 the same evening, with the worn towns: the month's own switches stand with the month.)
+    for (const [id, shelf] of [['r2:monthcard', 'month'], ['r2:smoothmonth', 'month'], ['r2:monthaside', 'month'], ['r2:quietmonths', 'month'], ['r2:truetowns', 'map']]) {
+      expect(shipRows.some((r) => r.id === id), id).toBe(true);
+      expect(shelfOf(id, shipRows.find((r) => r.id === id)!.name), id).toBe(shelf);
+    }
     expect([...on.keys()].length).toBeLessThanOrEqual(15);
   });
 

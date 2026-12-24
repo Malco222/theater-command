@@ -3,7 +3,8 @@
 #   - scene_test: the sea battle's own LayRealSea and LightRealSea, cut out of Battle/SeaBattle.cpp as they stand
 #     (scene_cut.py), played over each recorded battle and held to their rules, and what they lay drawn every 11 seconds;
 #     and the flat sea's torn foam (row "seafoam", Battle/SeaFoam), laid by the game's own LayFoam at the same moments;
-#   - wake_test: a ship's own waves have no steps in them;
+#   - wake_test: a ship's own waves have no steps in them, and the kept pictures of the wakes astern hold through pauses,
+#     haste and cuts;
 #   - look: the picture maker built (the waves, the wakes and the shader's own text, compiled as C++, with the effects
 #     kit's flames and smoke), and one moment of Samar drawn with it into OUT/samar.ppm, to be looked at;
 #   - chip_check: the shaders' texts as the materials get them (the sea's two, the torn foam's and the torn whitecaps'),
@@ -41,7 +42,7 @@ for AIR_PART in AirShowTroops.cpp AirMarks.cpp; do
 done
 rm -f "$OUT/scene_test" "$OUT/look" "$OUT/wake_test"
 step "scene_cut" python3 -I -B "$HERE/scene_cut.py" "$SRC" "$OUT/cut"
-step "scene_test (build)" build scene_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" -- "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/SeaFoam.cpp"
+step "scene_test (build)" build scene_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -I"$OUT/cut" -I"$ROOT/Tools/sea_waves" -- "$HERE/scene_test.cpp" "${PARTS[@]}" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/SeaFoam.cpp"
 if [ -x "$OUT/scene_test" ]; then
   # (as many battles at a time as there are cores, each battle's words kept whole)
   BATTLES=("$ROOT"/Content/Data/SeaBattles/*.json "$ROOT"/Tools/sea_show/stand-ins/*.json)

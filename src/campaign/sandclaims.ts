@@ -19,6 +19,8 @@ import { pinQuarrel } from './sandgoals';
 import type { Game, Region } from './types';
 
 const up = (g: Game, nat: string): boolean => { const n = g.nations[nat]; return !!n?.alive && !n.dormant; };
+/** The flag that keeps the month the neighbour the seed sends the player was to wake on the first day (claimOnPlayer), while one may still be looked for (sendAgain). */
+const SENT = 'ns:onp';
 
 /**
  * Two countries that get along in this campaign: neither presses a claim on the other, whatever comes. The draw is the
@@ -92,17 +94,27 @@ export function dealClaims(g: Game): void {
  * warned before it marches, and what it weighs is the troops he keeps on that border (claims.ts). With 'share' 0 nothing
  * is done here and who looks his way is left to the claims as they fell. Nothing for a player the first day deals a war.
  * (The playtester's 57 first years in small countries' seats, 24 December 2026: 48 at peace all year.)
+ * Nobody at war with somebody else is sent, though it holds a claim on him already: a claimant marches from peace only
+ * (the playtester's Iran of that day: Turkey, dealt a war with France on the first day, was the one chosen, and no demand
+ * came all year). 'again' is the month's second look (sendAgain): the month the first one was to wake is kept if it is
+ * still ahead, and no country is turned his way that has begun to press what it holds.
  */
-export function claimOnPlayer(g: Game, me: string): void {
+export function claimOnPlayer(g: Game, me: string, again = false): void {
   const P = SANDBOX.claims.player, ids = Object.keys(g.nations);
   if (!(P.share > 0) || !up(g, me) || g.nations[me].atWar.length || scriptDraw(g, 'onplayer') >= P.share) return;
-  const wakes = g.turn + P.from - 1 + Math.floor(scriptDraw(g, 'onplayer', 'wakes') * (P.to - P.from + 1));
+  const first = again ? g.flags[SENT] : g.turn + P.from - 1 + Math.floor(scriptDraw(g, 'onplayer', 'wakes') * (P.to - P.from + 1));
+  if (first === undefined) return;
+  const wakes = again ? Math.max(first, g.turn + 1) : first;
+  // (The month his neighbour wakes: kept so that the month's second look knows one was to come, and when.)
+  g.flags[SENT] = first;
   const own = mapStrength(g, me), rows: { claim: DealtClaim; held: boolean; weight: number }[] = [], great = majorsOf(g);
   for (const x of ids.slice().sort()) {
-    if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own || (great.includes(x) && !great.includes(me))) continue;
+    if (x === me || !up(g, x) || mapStrength(g, x) * P.even > own || (great.includes(x) && !great.includes(me)) || g.nations[x].atWar.length) continue;
     const c = dealtClaim(g, x);
     if (c?.on === me) { if (!g.byName[c.name]?.cap) rows.push({ claim: c, held: true, weight: 1 }); continue; }
-    if (g.nations[x].atWar.length || allied(g, x, me) || !matches(g, x, me)) continue;
+    // (At the month's second look: one that has made its claim on somebody else known keeps it.)
+    if (again && c && ['', 'ask:', 'go:'].some((f) => g.flags[`amb:${f}${c.id}`] !== undefined)) continue;
+    if (allied(g, x, me) || !matches(g, x, me)) continue;
     const b = besides(g, x).get(me);
     if (!b) continue;
     const his = mapStrength(g, x), line = b.line.filter((r) => !r.cap).sort((p, q) => p.id - q.id);
@@ -124,10 +136,30 @@ export function claimOnPlayer(g: Game, me: string): void {
   g.flags[k.wakes] = wakes;
 }
 
+/**
+ * The month's second look for the player's neighbour, in the months up to 'to': where the seed sends him one, and nobody
+ * who could still make a demand this year holds a claim on his ground (the one chosen has gone to war with somebody
+ * else, has fallen, or its claim came to nothing), another is looked for as on the first day. Over for good once a
+ * demand has been shown him, pressed or fought for, once he is at war, or once the months have passed.
+ * (The playtester's 57 first years of 24 December 2026: Portugal, chosen for the Netherlands, went to war with Italy in
+ * month 4, and Australia's claim beside it slept until month 23.)
+ */
+function sendAgain(g: Game, me: string): void {
+  const P = SANDBOX.claims.player;
+  if (g.flags[SENT] === undefined) return;
+  const mine = dealtClaims(g).filter((c) => c.on === me);
+  if (!up(g, me) || g.nations[me].atWar.length || g.turn >= P.to || g.flags['ns:onme'] !== undefined
+    || mine.some((c) => ['', 'ask:', 'go:'].some((f) => g.flags[`amb:${f}${c.id}`] !== undefined))) { delete g.flags[SENT]; return; }
+  const own = mapStrength(g, me), great = majorsOf(g);
+  const comes = (c: DealtClaim): boolean => up(g, c.nat) && !g.nations[c.nat].atWar.length && c.wakes <= P.to && !g.byName[c.name]?.cap
+    && mapStrength(g, c.nat) * P.even <= own && !(great.includes(c.nat) && !great.includes(me)) && !allied(g, c.nat, me) && matches(g, c.nat, me);
+  if (!mine.some(comes)) claimOnPlayer(g, me, true);
+}
+
 /** The month's reading of every claim: one that is settled or has come to nothing is put away, and its country finds another. */
 export function renewClaims(g: Game): void {
   const C = SANDBOX.claims;
-  if (g.human) pinQuarrel(g, g.human);
+  if (g.human) { pinQuarrel(g, g.human); sendAgain(g, g.human); }
   for (const nat of Object.keys(g.nations).sort()) {
     const n = g.nations[nat], k = claimKeys(nat), nth = g.flags[k.nth];
     // (The player's country has the ground its goals name, and nobody presses a claim for it.)
@@ -160,7 +192,7 @@ export interface DemandView {
   busy: string[];
   /** The first month it may march (pressing), and the months until the demand rests (eased). */
   from: number; rests: number;
-  /** What would hold it off (claims.ts claimGuard), where a front is weighed. */
+  /** What would hold it off (claims.ts claimGuard): by the odds on a front, or by the troops on ground no front reaches. */
   guard: ClaimGuard | null;
 }
 

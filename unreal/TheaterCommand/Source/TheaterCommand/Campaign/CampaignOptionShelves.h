@@ -74,6 +74,8 @@ namespace OptionShelves
 			{ TEXT("watch"), TEXT("month") }, { TEXT("enemymoves"), TEXT("month") }, { TEXT("alliesnear"), TEXT("month") }, { TEXT("takeme"), TEXT("month") },
 			{ TEXT("cornerpings"), TEXT("month") }, { TEXT("showsfirst"), TEXT("month") }, { TEXT("cardself"), TEXT("month") }, { TEXT("askend"), TEXT("month") },
 			{ TEXT("readynotice"), TEXT("month") }, { TEXT("scramble"), TEXT("month") }, { TEXT("subscene"), TEXT("month") }, { TEXT("diaryrule"), TEXT("month") },
+			// (THE CAMPAIGN MAP had grown to 41 rows on 24 December 2026: what a month's end shows and how it goes by stands here)
+			{ TEXT("r2:monthcard"), TEXT("month") }, { TEXT("r2:smoothmonth"), TEXT("month") }, { TEXT("r2:monthaside"), TEXT("month") }, { TEXT("r2:quietmonths"), TEXT("month") },
 			// ---- SOUND AND FILM
 			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
 			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },
@@ -112,6 +114,8 @@ namespace OptionShelves
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
 			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") },
+			// ---- THE ARMIES (how the units look, on their cards and in battle; THE CAMPAIGN MAP and BATTLE LOOKS are full)
+			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)
 			{ TEXT("r2:wind"), TEXT("effects") }, { TEXT("r2:cloudshadows"), TEXT("effects") }, { TEXT("r2:sunshafts"), TEXT("effects") },
 		};

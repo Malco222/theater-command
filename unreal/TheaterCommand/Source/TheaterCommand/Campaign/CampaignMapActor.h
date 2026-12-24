@@ -16,6 +16,7 @@
 #include "CampaignMapActor.generated.h"
 
 class UProceduralMeshComponent;
+struct FStreamableHandle;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UTextRenderComponent;
@@ -511,6 +512,11 @@ public:
 	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
 	 * sheets. Always false with the switch off. */
 	bool AreBattlePortraitsComing() const;
+	/** (Release 2, tc.UI.WornCards or "-TheaterWornCards"; the row cardpaint.) Whether the studio takes tanks, lorries, guns and
+	 * aircraft in the battles' worn paint: Campaign/CampaignWornCards.cpp. Off: in flat colours, as before. */
+	static bool IsWornCardStyle();
+	/** (tc.UI.WornCards) Whether a machine is still being put together aside for her pictures; false with the switch off. */
+	bool AreWornCardsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -986,6 +992,16 @@ private:
 	UProceduralMeshComponent* StandTrueSquare(const FTrueSquare& From);
 	/** Owes every square a second planting, now that the rivers and the railways are laid. */
 	void PlantBanks();
+	/** (tc.Map.TrueTowns) What a town of Europe's sheet leaves to the woods to plant and to lay: its trees, each its place on the map and in Z its height on the table; and the plots its houses stand on, each its middle and in Z its reach on the map, for the ground trodden dark. */
+	struct FTownGround
+	{
+		int32 Region = INDEX_NONE;
+		TArray<FVector> Plots, Trees;
+		FBox2D Round = FBox2D(ForceInit); // all of it, on the map
+	};
+	TArray<FTownGround> TownGrounds;
+	/** Takes the towns' grounds as they were last built, and owes a second planting to every square of the woods that one of them has changed in. */
+	void KeepTownGrounds(TArray<FTownGround>&& Now);
 	/** How strongly the woods' shade is drawn from this height, by day and by moonlight. */
 	void FadeTreeShade(float CameraDistance);
 	float TreeShadeShown = -1.0f, RiverShadeShown = -1.0f;
@@ -1087,6 +1103,19 @@ private:
 	void RetakePortrait(const FString& Model);
 	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
 	TArray<FString> PortraitsToRetake;
+	// (Release 2, tc.UI.WornCards: Campaign/CampaignWornCards.cpp.)
+	/** A tank, lorry, gun or aircraft as the battles paint her, on the stage and framed as StageModel frames her miniature. False
+	 * where she cannot be had, or not yet: she is then being put together aside, and her pictures are taken again as she comes. */
+	bool StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
+	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
+	void UpdateWornCards();
+	int32 WornCardsWere = -1; // (the switch at the last frame: -1 before the first)
+	/** The models last staged, and their inks, UnitCard::PaintSorts a model, which hold their sheets loaded. */
+	TArray<FString> WornCardsHeld;
+	UPROPERTY()
+	TArray<TObjectPtr<UMaterialInterface>> WornCardInks;
+	/** The sheets being loaded for the next machine, held until the one after her is asked for. */
+	TSharedPtr<FStreamableHandle> WornCardSheets;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight
@@ -2031,6 +2060,10 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> StudioMaterial;
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> WoodsMaterial; // the trees' own, so that they can be cooled by moonlight
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> TownMaterial; // (release 2, tc.Map.TrueTowns) the towns' own, with their painted sheet; null while they wear plain paint
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> StudioTownMaterial; // (the same for the town in the studio's picture of a raid: no fog of war and no weather)
 	/** (Release 2, the land as it lies.) The dark laid on the ground: under the woods, and along the rivers. */
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> TreeShadeInk;

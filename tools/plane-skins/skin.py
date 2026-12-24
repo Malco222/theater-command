@@ -77,9 +77,10 @@ SPLINTER = {"Bf109": (2.7, 2.9, 1.0, 0.16), "Fw190": (2.9, 3.1, 1.45, 0.30), "St
 # Any other top in two tones keeps the file's own patches, which lie point by point and so are blurred over half a metre: here
 # they get the edge they were painted with (how soft, how ragged, how fine the raggedness; the first is of the blur's width)
 EDGED = {"": (0.10, 0.30, 2.2), "Yak": (0.22, 0.40, 2.2), "Pe2": (0.22, 0.40, 1.6), "SturmovikFine": (0.22, 0.40, 1.8), "Betty": (0.16, 0.45, 1.2), "Nell": (0.16, 0.45, 1.2),
-         "C202": (0.12, 0.75, 4.5), "SM79": (0.12, 0.75, 3.0), "D520": (0.16, 0.45, 2.2), "LeO451": (0.16, 0.45, 1.4), "Me262": (0.28, 0.80, 3.2), "LancasterFine": (0.07, 0.25, 1.1),
-         "Wellington": (0.07, 0.25, 1.1)}
+         "C202": (0.12, 0.75, 4.5), "C200": (0.12, 0.85, 6.5), "SM79": (0.12, 0.75, 3.0), "D520": (0.16, 0.45, 2.2), "LeO451": (0.16, 0.45, 1.4), "Me262": (0.28, 0.80, 3.2), "LancasterFine": (0.07, 0.25, 1.1),
+         "Wellington": (0.07, 0.25, 1.1), "Blenheim": (0.07, 0.25, 1.1)}
 GRADED = {"Hellcat"}                               # (one tone fading into the other: as the file has it)
+LONE = {"I16"}                                     # (her exhausts are single pipes round her cowling: each its own short stain, not one broad one a side)
 FABRIC = ("rudder", "elevator", "aileron")         # parts covered in cloth: no chips, and the ribs show through
 LODS = [None, dict(G.LODS[1]), dict(G.LODS[2])]   # the close mesh as it is, then the new B-17's two coarser errors
 
@@ -303,7 +304,14 @@ def stains(c, Pt, Nt):
     streak = 0.45 + 1.1 * noise(Pt, 0.9, 14.0, 14.0, 3, 17.0)
     ex = c.P[c.T[c.tname == "exhaust"]].mean(1) if (c.tname == "exhaust").any() else np.zeros((0, 3))
     eng = [np.array(s["at"], float) for s in c.D["sockets"] if s["name"].startswith("engine")]
-    if len(ex):
+    if len(ex) and c.kind in LONE:
+        # (the pipes apart: the triangles of each lie within a hand's breadth of each other round her)
+        left = np.ones(len(ex), bool)
+        while left.any():
+            m = left & (np.linalg.norm(ex[:, 1:] - ex[np.argmax(left), 1:], axis=1) < 0.12); left &= ~m
+            at = np.array([ex[m][:, 0].min(), ex[m][:, 1].mean(), ex[m][:, 2].mean()])
+            soot = np.maximum(soot, 1.05 * runs_back(Pt, Nt, at, 1.5, 0.035, 0.055, deep=0.25))
+    elif len(ex):
         # one stain an engine and a side of it: from the hindmost of its stacks
         which = np.array([int(np.argmin([np.linalg.norm(e - q) for q in eng])) if eng else 0 for e in ex])
         for k in np.unique(which):

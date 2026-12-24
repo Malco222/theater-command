@@ -98,6 +98,33 @@ export function yardLevel(g: Game, r: Region): number {
   return r.port ? Math.max(g.flags[`wk:yard:${r.id}`] ?? 0, ARSENAL.yards[r.name] ?? 0) : 0;
 }
 
+/** Whether a country holds a harbour of its own at home. */
+export const homePort = (g: Game, nat: string): boolean => g.regions.some((x) => x.port && !x.overseas && isHome(g, nat, x));
+
+/**
+ * (Release 2, quickbuild.ts, behind its switch; the playtests of 24 December 2026: "Sweden and Portugal can never build a
+ * ship", for the chart marks no harbour in any province of theirs, and "Finland builds its navy at Petsamo, on the
+ * Arctic", its only one.) True where the player may build a harbour: at home, in a seaport the chart draws none in
+ * (quickbuild.json 'harbours'), or, where his country has neither a harbour nor such a town, anywhere on its coast. The
+ * first shipyard brings the harbour with it. One built stays with the place, whoever holds it afterwards (the mark
+ * 'harbour:<region>', which save.ts reads back). The computer's countries keep to the harbours they have (sandstaff.ts).
+ */
+export const harbourSite = (g: Game, nat: string, r: Region): boolean => {
+  const coast = (x: Region): boolean => !x.port && !x.overseas && x.seas.length > 0 && isHome(g, nat, x);
+  if (!quick(g) || !coast(r)) return false;
+  return QUICK.harbours.includes(r.name) || (!homePort(g, nat) && !g.regions.some((x) => QUICK.harbours.includes(x.name) && coast(x)));
+};
+
+/** What the next `steps` levels of a shipyard, or factories, in a province cost together, those on order there counted as built. */
+export function stepsCost(g: Game, nat: string, what: 'factory' | 'yard', r: Region, steps: number): number {
+  let sum = 0;
+  for (let k = 0; k < steps; k++) {
+    sum += what === 'factory' ? factoryPrice(g, nat, factoriesBuilt(g, r.id) + queued(g, nat, 'factory', r.id) + k, k)
+      : priceOf(g, nat, 'work:yard', ARSENAL.works.yard.cost[Math.min(TOP, yardLevel(g, r) + queued(g, nat, 'yard', r.id) + k + 1)]);
+  }
+  return sum;
+}
+
 /** A city: a province where a factory can be built. */
 export const isCity = (r: Region): boolean => r.terrain === 'urban' || r.cap || r.fac > 0 || r.vp >= 2;
 
@@ -353,13 +380,13 @@ export function factoryTag(g: Game, nat: string): string | null {
 /**
  * What the next factory in a province costs, where `have` have been added there already. (Release 2, quickbuild.ts,
  * behind its switch: a smaller power's first ones are cheap, and each it owns makes the next dearer, up to the price
- * every country pays.)
+ * every country pays. `more`: with so many others ordered before it.)
  */
-export function factoryPrice(g: Game, nat: string, have: number): number {
+export function factoryPrice(g: Game, nat: string, have: number, more = 0): number {
   const F = ARSENAL.works.factory, full = F.cost + F.step * have;
   if (!quick(g) || greatPower(g, nat)) return full;
   const { held, building } = factoriesHeld(g, nat);
-  return Math.min(full, QUICK.first.cost + QUICK.first.step * (held + building));
+  return Math.min(full, QUICK.first.cost + QUICK.first.step * (held + building + more));
 }
 
 /** The best airfield a country holds: the largest, its capital before others. */
@@ -844,11 +871,12 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const building = next - 1 > now ? `, level ${next - 1} building` : '';
     out.push({
       key: `work:${what}`, group: 'works', label: spec.label, blurb: spec.blurb, size: `level ${Math.min(TOP, next)}`, cost, months: quickTurns(g, what, spec.months), upkeep, at: r ? r.id : -1,
-      note: !r ? '' : what === 'aa' ? gunsNote(r, now, building) : `${r.name} has ${now ? `level ${now}` : NONE[what]}${building}.`,
+      note: !r ? '' : what === 'aa' ? gunsNote(r, now, building) : what === 'yard' && harbourSite(g, nat, r) ? `${r.name} has no harbour yet: its first shipyard is built with one${building}.` : `${r.name} has ${now ? `level ${now}` : NONE[what]}${building}.`,
       why: why ?? (next > TOP ? FULL[what].replace('%', r!.name) : poor(cost)),
     });
   };
-  level('yard', W.yard, r ? yardLevel(g, r) : 0, 0, !r ? pick : whyNotWorksHere(g, nat, r, 'Shipyards are built in the home country.', !r.port ? `${r.name} has no harbour.` : null) ?? (!r.port ? `${r.name} has no harbour.` : null));
+  const dry = r && !r.port && !harbourSite(g, nat, r) ? `${r.name} has no harbour.` : null;
+  level('yard', W.yard, r ? yardLevel(g, r) : 0, 0, !r ? pick : whyNotWorksHere(g, nat, r, 'Shipyards are built in the home country.', dry) ?? dry);
   level('aa', W.aa, r ? workLevel(g, 'aa', r.id) : 0, W.aa.upkeep, !r ? pick : r.ctrl !== nat ? 'That ground is not in your hands.' : null);
   // City defences (release 2; the design director's ruling of 25 Nov 2026 02:23Z): searchlights straight after the
   // guns, by the guns' own rule (any ground the nation holds). Offered only with the switch on.
@@ -978,6 +1006,8 @@ export function orderOffer(g: Game, nat: string, key: string, sel = -1): Build |
   // Airfields as targets: a strip goes on the books as a level of 'field' marked 'strip' (one counter, one cap, and a
   // save an older build loads still delivers it as a level of airfield).
   if (key === 'work:strip') { b.item = 'field'; (b as { kind?: string }).kind = 'strip'; }
+  // (A harbour for a country that has none at home, harbourSite: the order carries it, whatever stands by then.)
+  if (key === 'work:yard' && r && !r.port) b.harbour = true;
   // (Release 2, lines.ts, behind its switch: the factory's line or the slip it holds until it is handed over.)
   if (quick(g) && group === 'air' && o.line !== undefined) b.line = o.line;
   if (quick(g) && group === 'ship') b.line = o.at;
@@ -1085,7 +1115,15 @@ export function deliverArsenal(g: Game, nat: string, b: Build, air?: AirDelivery
     return;
   }
   if (what === 'yard') {
-    if ((!isHome(g, nat, r) && !((settledTownsOn(g) || b.conq) && r.ctrl === nat)) || !r.port) return;
+    if ((!isHome(g, nat, r) && !((settledTownsOn(g) || b.conq) && r.ctrl === nat)) || (!r.port && !b.harbour)) return;
+    if (!r.port) {
+      r.port = true;
+      g.flags[`harbour:${r.id}`] = g.turn;
+      g.supplyDirty = true;
+      g.flags[`wk:yard:${r.id}`] = 1;
+      tell(`The harbour at ${r.name} is open, with a shipyard of level 1: warships can be built and based there.`);
+      return;
+    }
     g.flags[`wk:yard:${r.id}`] = Math.min(TOP, yardLevel(g, r) + 1);
     tell(`The shipyard at ${r.name} is enlarged to level ${yardLevel(g, r)}.`);
     return;

@@ -38,6 +38,7 @@
 #include "Campaign/CampaignSounds.h"
 #include "Campaign/CampaignTextures.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Campaign/OwnMachines.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h" // (TheaterSpeed::LastWindow: the timing eye's frames)
 #include "Components/AudioComponent.h"
@@ -653,6 +654,14 @@ namespace AirParts
 			At = At->TryGetObjectField(Steps[K], Next) ? *Next : nullptr;
 		}
 		return Default;
+	}
+
+	/** The name of the type an aircraft is drawn as: a nation's plain machine that is a type it had by that type's (the row
+	 * ownmachines, AirShow::OwnMachineOf), any other by her own. */
+	static std::string DrawnAs(const std::string& Model)
+	{
+		const std::string Own = AirShow::OwnMachineOf(Model);
+		return Own.empty() ? Model : Own;
 	}
 
 	/** How many engines an aircraft of this model has (mix.json air.engineLost: its drone drops as they die). */
@@ -1372,6 +1381,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.bReplay = true;
 	S.Board = S.Recording.Board;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	S.Show = AirShow::Show(S.Recording.Seed ? S.Recording.Seed : 238);
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
@@ -1479,6 +1489,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	}
 	S.bReplay = false;
 	::UnitTable::SetMonth(S.Board.Year, S.Board.Month + 1); // (its aircraft wear the paint of its month; the feed's months count from 0)
+	OwnMachines::TellAirShow(S.Board.Year); // (and a country without models of its own flies the types it had, the row ownmachines)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
@@ -6184,6 +6195,13 @@ bool AAirBattle::BareStands() const
 
 FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
 {
+	// (the row ownmachines, Campaign/OwnMachines.h, as this battle read it when it began: a country's plain fighter or bomber is
+	// a type it had, by that type's name from here on. Its own nation's word is taken off the name with it: "Fighter:GRE" with
+	// "GRE" put after it asked for the paint and the roundel of a country called "GRE:GRE", and got a white disc)
+	if (const std::string OwnMachine = AirShow::OwnMachineOf(AirParts::Narrow(Model), AirParts::Narrow(Nation)); !OwnMachine.empty())
+	{
+		return ModelFor(AirParts::Wide(OwnMachine), Nation, bFighter);
+	}
 	// A sculpted model of the name (FileFor's) where Content/Models has one, else the nation's plain fighter or bomber in its
 	// paint. Kept for the run, by the rows that change the file.
 	static TMap<FString, FString> Found;
@@ -8102,7 +8120,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	FString HungKey;
 	if (State && !bFighter && Bayed && Bayed->Racked.Points.Num() > 0 && BombLookNow(*State))
 	{
-		const std::string Flown = AirParts::Narrow(Model);
+		const std::string Flown = AirParts::DrawnAs(AirParts::Narrow(Model));
 		const AirBombs::Load Carried = AirBombs::LoadFor(Flown, AirParts::Narrow(Nation), bTorpedo);
 		const int32 Many = bTorpedo ? 1 : AirShow::Show::BombsOf(Flown, Span, false);
 		HungKey = ShapeKey + FString::Printf(TEXT("|hung%d x%d"), Carried.Sort, Many);
@@ -8956,23 +8974,23 @@ void AAirBattle::WarmUp()
 
 /** Every aircraft this battle is known to fly as it opens: the groups', a recording's to its end, and the place's main models of
  * both sides ("<nat>:ftr", "<nat>:bmr"). One name may come more than once. */
-static void EachModel(const FAirBattleState& S, TFunctionRef<void(const std::string& Model, bool bFighter, bool bTorpedo)> Tell)
+static void EachModel(const FAirBattleState& S, TFunctionRef<void(const std::string& Model, const std::string& Nation, bool bFighter, bool bTorpedo)> Tell)
 {
 	for (const auto& Pair : S.Show.Groups())
 	{
-		Tell(Pair.second.Model, Pair.second.bFighter, !Pair.second.bFighter && Pair.second.Strike == "torpedo");
+		Tell(Pair.second.Model, Pair.second.Nation, Pair.second.bFighter, !Pair.second.bFighter && Pair.second.Strike == "torpedo");
 	}
 	if (S.bReplay)
 	{
-		std::set<std::pair<std::string, bool>> Told; // (a recording has thousands of views of the same few groups)
+		std::set<std::string> Told; // (a recording has thousands of views of the same few groups)
 		for (const AirFeed::Frame& View : S.Recording.Views)
 		{
 			for (const AirShow::Group& Each : View.Groups)
 			{
 				const bool bTorpedo = !Each.bFighter && Each.Strike == "torpedo";
-				if (Told.emplace(Each.Model, bTorpedo).second)
+				if (Told.insert(Each.Model + "|" + Each.Nation + (bTorpedo ? "|t" : "")).second)
 				{
-					Tell(Each.Model, Each.bFighter, bTorpedo);
+					Tell(Each.Model, Each.Nation, Each.bFighter, bTorpedo);
 				}
 			}
 		}
@@ -8982,7 +9000,7 @@ static void EachModel(const FAirBattleState& S, TFunctionRef<void(const std::str
 		const size_t Colon = Pair.first.find(':');
 		if (Colon != std::string::npos)
 		{
-			Tell(Pair.second, Pair.first.compare(Colon + 1, std::string::npos, "ftr") == 0, false);
+			Tell(Pair.second, Pair.first.substr(0, Colon), Pair.first.compare(Colon + 1, std::string::npos, "ftr") == 0, false);
 		}
 	}
 }
@@ -8992,7 +9010,7 @@ bool AAirBattle::HullFlies() const
 	bool bFlies = false;
 	if (State && State->B17NewOn == 1)
 	{
-		EachModel(*State, [this, &bFlies](const std::string& Model, bool, bool)
+		EachModel(*State, [this, &bFlies](const std::string& Model, const std::string&, bool, bool)
 		{
 			bFlies = bFlies || FileFor(AirParts::Wide(Model)) == AirParts::HullKind;
 		});
@@ -9012,13 +9030,15 @@ void AAirBattle::ReadModels()
 	}
 	const bool bPlanesFine = State->PlanesFineOn == 1;
 	TArray<FString> Plain, Torpedo;
-	EachModel(*State, [this, bPlanesFine, &Plain, &Torpedo](const std::string& Model, bool bFighter, bool bTorpedo)
+	EachModel(*State, [this, bPlanesFine, &Plain, &Torpedo](const std::string& Model, const std::string& Nation, bool bFighter, bool bTorpedo)
 	{
 		if (Model.empty())
 		{
 			return;
 		}
-		FString File = FileFor(AirParts::Wide(Model));
+		// (the row ownmachines: a country's plain fighter or bomber is a type it had, as in ModelFor)
+		const std::string OwnMachine = AirShow::OwnMachineOf(Model, Nation);
+		FString File = FileFor(AirParts::Wide(OwnMachine.empty() ? Model : OwnMachine));
 		if (!FMiniatureMesh::HasFile(File))
 		{
 			File = bFighter ? TEXT("Fighter") : bPlanesFine ? TEXT("BomberFine") : TEXT("Bomber"); // (ModelFor's stand-ins)
@@ -9083,7 +9103,7 @@ void AAirBattle::WarmShapes()
 			}
 			const auto Flown = S.Show.Groups().find(P.Group);
 			const bool bTorpedo = Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
-			const int32 Carried = AirBombs::LoadFor(P.Model, P.Nation, bTorpedo).Sort;
+			const int32 Carried = AirBombs::LoadFor(AirParts::DrawnAs(P.Model), P.Nation, bTorpedo).Sort;
 			if (Carried >= 0 && !BombsReady.Contains(Carried))
 			{
 				BombsReady.Add(Carried);

@@ -157,11 +157,16 @@ namespace LandField
 		bool bNoBoughs = false;
 		/** The ground's surface has no rows to draw (M_LandFields is missing): the fields painted as before "fieldrows". */
 		bool bNoRows = false;
+		/** The buildings' surface cannot tell stone from slate (M_LandWall is missing): built and painted as before "wallwork". */
+		bool bNoWalls = false;
 		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
 		 * before the trial "thickgrass", also where it is asked for. */
 		bool bNoGrass = false;
 		/** A recorded battle, whose men know no trenches: none are dug, also where the trial "trenches" is asked for. */
 		bool bNoTrenches = false;
+		/** The game has no material for the rivers' water (M_LandRiver not built): a river stays painted on the ground, also
+		 * where the trial "riverwater" is asked for. */
+		bool bNoRiver = false;
 		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
 		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
@@ -252,6 +257,28 @@ namespace LandField
 		Drawn What = Drawn::Pasture;
 	};
 
+	/** What a point of a building, a wall or a bridge is made of (release 2, "wallwork"): LandWallInk.inl's Code, (8 x what
+	 * + 4), as Mesh's Marks carry it. */
+	enum Stuff : uint8_t
+	{
+		OfDaub = 4,       // daub, plaster or render, limewashed
+		OfFieldstone = 12, // stones as found, in uneven courses
+		OfBlocks = 20,    // squared blocks: a bridge, a church
+		OfBrick = 28,
+		OfSlate = 36,
+		OfTile = 44,
+		OfThatch = 52,
+		OfBoards = 60, // side by side, up the wall or the slope
+		OfChar = 68,
+		OfRubble = 76, // broken stuff: a lump, a broken wall's core
+		OfSetts = 84,
+		OfSlabs = 92, // cut stone in a row: a coping
+		OfWood = 100, // one plank, one beam: its grain and no joints
+		OfSacking = 108,
+		OfHewn = 116, // one cut stone
+		OfNone = 255
+	};
+
 	/** A mesh as the game's procedural mesh takes it. Triangles wind counter-clockwise seen from their front. */
 	struct Mesh
 	{
@@ -260,6 +287,10 @@ namespace LandField
 		std::vector<Rgb8> Colours;    // a point
 		/** u, v a point, on the leaves' picture (T_LandLeaves): a leaf card mesh's only; empty on every other. */
 		std::vector<float> Uvs;
+		/** What mark lies there, a point (LandTrackInk.inl's Code, 255 none), with its place on it in Uvs: the vehicles' marks'
+		 * (LandCrater's Ruts, with "trackprints"). Or, with no Uvs, what a building's point is made of (Stuff): a tile's Built
+		 * with "wallwork". Empty on every other. */
+		std::vector<uint8_t> Marks;
 		std::vector<uint32_t> Triangles;
 
 		size_t Points() const { return Colours.size(); }
@@ -397,6 +428,8 @@ namespace LandField
 		         // only within a few metres of the lens (the art director's cut 4, fix 4), the Wheat there cleared
 		Rosette, // clutter: a broad-leaved dock and a plantain or two lying close to the ground, in the open grass (the
 		         // bracken keeps to the banks: the art director's cut 5 note)
+		Reed,    // clutter: a clump of reeds, 1.7 to 2.3 m, a bulrush among them, along a river's edge (the trial
+		         // "riverwater"; no mesh on a field without its water)
 		// clutter of a region's own (LandScape: the desert's pebbles and camel thorn, the jungle's leaf litter ...), its
 		// mesh the region's (Region::ClutterMesh); none where the ground has no region
 		Clut0,
@@ -719,6 +752,25 @@ namespace LandField
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",
 		 * "lush", "hay cut", "meadow", "rye", "steppe", "fallow"; "" for none), for tests and sheets. */
 		std::string CropOfParcel(int Parcel) const;
+
+		/** The rivers' water (on trial, "riverwater": LandRiver.h): its sheet, level, over the bed dug in the tiles; empty where
+		 * no river runs. */
+		const Mesh& WaterSheet() const;
+		/**
+		 * What the water's paint reads, two pictures of the river's part of the field, W by H pixels of Metre metres, their
+		 * first pixel's outer corner at X0, Y0, four bytes a pixel, row 0 the south edge. Lies: R how far in from the
+		 * water's edge (128 on it, 16 a metre, more in the water), G how high over the water what stands there reaches, B how
+		 * high over it that begins (both 8 a metre: 0 for all that stands on the ground, more under a bridge's arch or a
+		 * tree's crown), A how deep the water is (100 a metre). Looks: the colour of what stands there, and in A how cut the
+		 * bank is. Empty where no river runs.
+		 */
+		struct RiverMap
+		{
+			int W = 0, H = 0;
+			double X0 = 0.0, Y0 = 0.0, Metre = 2.0;
+			std::vector<uint8_t> Lies, Looks;
+		};
+		RiverMap MapRiver() const;
 
 		/** The trenches of the dug-in line (on trial, "trenches": LandTrench.h), dug into the tiles' near meshes; null where
 		 * none is dug. */

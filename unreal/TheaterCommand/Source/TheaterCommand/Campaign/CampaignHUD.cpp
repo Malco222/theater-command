@@ -665,6 +665,11 @@ namespace
 				Line({ { 0.5, 0.188 }, { 0.5, 0.812 } });
 				Line({ { 0.188, 0.5 }, { 0.812, 0.5 } });
 				break;
+			case 52: // (release 2, the BUILD screen) a rifle, its muzzle up: the store of rifles a corps is paid for from
+				Line({ { 0.95, 0.08 }, { 0.69, 0.33 } });
+				Line({ { 0.63, 0.29 }, { 0.4, 0.5 }, { 0.07, 0.72 }, { 0.19, 0.93 }, { 0.45, 0.63 }, { 0.74, 0.36 }, { 0.63, 0.29 } });
+				Line({ { 0.47, 0.61 }, { 0.57, 0.7 } });
+				break;
 			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
 			{
 				const double North = FMath::DegreesToRadians(static_cast<double>(Hand.Get()));
