@@ -105,7 +105,7 @@ import { arsenalTop } from '../../../src/campaign/rifles';
 import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { annexAsksOn, annexQuestions, setAnnexAsks, type AnnexQuestion } from '../../../src/campaign/annexasks';
 import { answerAnnex } from '../../../src/campaign/diplomacy';
-import { AIM_NEWS, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
+import { AIM_NEWS, aimOnlyLeft, aimView, judgeAims, layAim, nextAimOn, setNextAim, type AimEnd } from '../../../src/campaign/aims';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules } from './custom-bridge';
@@ -5055,9 +5055,11 @@ function quietSigns(s: Game): QuietSign[] {
     if (goalState(s, key) !== mark.goals[i]) { if (told.length) out.push({ key: 'goal', why: stop(told[told.length - 1].text) }); }
     else if (title && title !== mark.aims[i]) out.push({ key: 'goal', why: `A new goal: ${title}.` });
   });
-  // (The campaign playtest of 24 December 2026, finding 1.) His next aim won or left, and the new one set, since the
-  // hand-over: the run stops, and says it in the news's own lines, the end before the beginning.
-  if (aimed.length && aimView(s, me.id).key !== mark.aim) out.push({ key: 'goal', why: aimed.map((h) => stop(h.text)).join(' ') });
+  // (The campaign playtest of 24 December 2026, finding 1.) His next aim won, or set aside for a war, and the new one
+  // set, since the hand-over: the run stops, and says it in the news's own lines, the end before the beginning.
+  // (Its second look: an aim he let pass, with the next laid in its place, asks nothing of him. It stopped a quiet
+  // Greece once a year; now it is told among the months he did not see, quietNote.)
+  if (aimed.length && !aimOnlyLeft(aimed.map((h) => h.text)) && aimView(s, me.id).key !== mark.aim) out.push({ key: 'goal', why: aimed.map((h) => stop(h.text)).join(' ') });
   return out;
 }
 
@@ -5094,7 +5096,13 @@ function quietNote(month: number, card: MonthCard | null): void {
   const s = game();
   let fights: QuietFights | null = null, rows: string[] = [];
   try {
-    if (quietMark && quietMark.turn === month && s.human) { fights = quietFights(s, quietMark, s.human).fights; rows = quietRowsTold(quietRows(s), quietMark.rows, quietNames(s)); }
+    if (quietMark && quietMark.turn === month && s.human) {
+      fights = quietFights(s, quietMark, s.human).fights;
+      rows = quietRowsTold(quietRows(s), quietMark.rows, quietNames(s));
+      // (An aim he let pass and the next one laid: the news's own two lines, the end before the beginning.)
+      const aimed = s.headlines.slice(quietMark.h).filter((h) => h.kind === 'goal' && h.nat === s.human && h.text.indexOf(AIM_NEWS) >= 0).map((h) => h.text);
+      if (aimOnlyLeft(aimed)) rows.push(aimed.join(' '));
+    }
   } catch { /* the list stands without them */ }
   quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows });
 }
@@ -7109,7 +7117,7 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
     });
     const rest = groups.length - told.length;
     out.push({
-      k: `siege:${groups[0].region}`, tone: 1, t: `${one ? 'A CORPS' : `${n} CORPS`} WITH ${sea ? `${one ? 'ITS BACK' : 'THEIR BACKS'} TO THE SEA` : 'NO WAY BACK'}`,
+      k: `siege:${groups[0].region}`, tone: 1, t: `${one ? 'A CORPS' : `${n} CORPS`} WITH ${sea ? `${one ? 'ITS BACK' : 'BACKS'} TO THE SEA` : 'NO WAY BACK'}`,
       tip: `${told.join(' ')}${rest > 0 ? ` ${upFirst(inWords(rest))} more ${rest === 1 ? 'place is' : 'places are'} as badly off.` : ''} Beaten again, ${one ? 'it has' : 'they have'} nowhere to go: ${groups.some((x) => x.ships) ? `take ${one ? 'it' : 'them'} off by sea, ` : ''}bring up fresh corps beside ${one ? 'it' : 'them'}, or dig in. A press takes ${groups.length === 1 ? (one ? 'it' : 'them') : 'the largest group'} in hand.`,
     });
   }

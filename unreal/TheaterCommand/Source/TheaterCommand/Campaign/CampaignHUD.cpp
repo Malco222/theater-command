@@ -16819,7 +16819,7 @@ namespace
 				.Visibility_Lambda([QuietRunShown]() { return QuietRunShown() ? EVisibility::Visible : EVisibility::Collapsed; })
 				[
 					SNew(SButton).ButtonStyle(&NoButton).ContentPadding(FMargin(0.0f)).IsFocusable(false)
-					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of yours, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
+					.ToolTipText(FText::FromString(TEXT("Ends this month, then every quiet month after it, twelve at most. It stops by itself in the month something needs you: war declared on you, an enemy on or beside your ground, a battle of your army, a raid or sea fight that cost you dear, a red alarm, a warning or an offer, a goal won or lost, something built or designed, or money for something new. Any key or click stops it after the month in hand. Armies that wait without orders or hold a line do not stop it.")))
 					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->RunQuietMonths(); } return FReply::Handled(); })
 					[
 						SNew(SBorder).BorderImage(&RearChipBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(0.0f))

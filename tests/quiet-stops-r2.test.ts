@@ -7,12 +7,17 @@
 //
 // 1. A raid or a sea fight that cost little does not stop the run. It is counted in one line under the stop.
 // 2. The first raid of the war on his capital, a town newly damaged, a ship of the line sunk and dear losses do.
-// 3. A directive that asks for no town is told when it is set, and stops the run in the month before it runs out.
+// 3. A directive stops the run once, when it is set, and never when it falls due: one left unmet costs the cabinet's
+//    trust, and a town or an army is not built up in the month before. (A stop when a small one falls due was built
+//    and measured first: Greece pressed 14 times where it had pressed 15.) "Spare the army" is kept by doing nothing,
+//    and is only told.
+// 5. An aim he let pass, with the next one laid in its place, is told and does not stop the run: it stopped a quiet
+//    Greece once a year. An aim won, or set aside because a war came, still does.
 // 4. A chance to trade that stands from month to month is told and does not stop the run.
 import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore (node's own module: the test reads the ship list from the tree)
 import { readFileSync } from 'node:fs';
-import { QUIET_CHORES, QUIET_LITTLE, quietDear, quietFightsLine, quietRowClass, quietRowMark, quietRowSigns, quietRowsTold, type QuietFights, type QuietRow } from '../src/campaign/quiet';
+import { QUIET_KEPT, QUIET_LITTLE, quietDear, quietFightsLine, quietRowClass, quietRowMark, quietRowSigns, quietRowsTold, type QuietFights, type QuietRow } from '../src/campaign/quiet';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 interface Need { stop: boolean; why: string; key: string; reasons: { key: string; why: string }[]; full: boolean }
@@ -82,23 +87,22 @@ describe('the small jobs of the chief\'s list', () => {
   const names = (): boolean => false;
   const row = (t: string, sort?: string, tip = 'The war cabinet: Recruit an agent. By the end of June.'): QuietRow => ({ k: 'page:cabinet', t, tip, ...(sort ? { sort } : {}) });
 
-  it('a directive that asks for no town is told when set and stops the run when due; one that asks for a town the other way round', () => {
-    expect(QUIET_CHORES).toEqual(['raise', 'spare', 'trade', 'build', 'agent']);
-    for (const sort of QUIET_CHORES) {
-      expect(quietRowSigns([row('A NEW DIRECTIVE', sort)], [], names), sort).toEqual([]);
-      expect(quietRowsTold([row('A NEW DIRECTIVE', sort)], [], names), sort).toEqual(['The cabinet set a new directive: Recruit an agent.']);
-      const due = quietRowSigns([row('A DIRECTIVE IS DUE NEXT MONTH', sort, 'Recruit an agent. You have no agents.')], [], names);
-      // ('spare the army' is kept by doing nothing: there is nothing to remind him of)
-      expect(due, sort).toEqual(sort === 'spare' ? [] : [{ key: 'cabinet', why: 'A directive is due next month: Recruit an agent.' }]);
-    }
-    for (const sort of ['take', 'relief', 'hold']) {
+  it('every directive stops the run once, when it is set, and never when it falls due; "spare the army" is only told', () => {
+    // (A stop when a small directive falls due was built and measured: Greece pressed 14 times where it had pressed 15.
+    // One left unmet costs the cabinet's trust, and a town or an army is not built up in a month: so it is said when set.)
+    expect(QUIET_KEPT).toEqual(['spare']);
+    for (const sort of ['raise', 'trade', 'build', 'agent', 'take', 'relief', 'hold']) {
       expect(quietRowSigns([row('A NEW DIRECTIVE', sort)], [], names), sort).toEqual([{ key: 'cabinet', why: 'The cabinet has set a new directive: Recruit an agent.' }]);
-      expect(quietRowSigns([row('A DIRECTIVE IS DUE NEXT MONTH', sort)], [], names), sort).toEqual([]);
       expect(quietRowsTold([row('A NEW DIRECTIVE', sort)], [], names), sort).toEqual([]);
+      expect(quietRowSigns([row('A DIRECTIVE IS DUE NEXT MONTH', sort, 'Recruit an agent. You have no agents.')], [], names), sort).toEqual([]);
     }
+    // ('spare the army' is kept by doing nothing: it asks nothing of him, set or due)
+    expect(quietRowSigns([row('A NEW DIRECTIVE', 'spare')], [], names)).toEqual([]);
+    expect(quietRowsTold([row('A NEW DIRECTIVE', 'spare')], [], names)).toEqual(['The cabinet set a new directive: Recruit an agent.']);
+    expect(quietRowSigns([row('A DIRECTIVE IS DUE NEXT MONTH', 'spare')], [], names)).toEqual([]);
     // Told once: what stood at the hand-over is not said again, set aside it asks nothing.
-    const due = row('A DIRECTIVE IS DUE THIS MONTH', 'agent');
-    expect(quietRowSigns([due], [quietRowMark(row('A DIRECTIVE IS DUE NEXT MONTH', 'agent'))], names)).toEqual([]);
+    const set = row('A NEW DIRECTIVE', 'agent');
+    expect(quietRowSigns([set], [quietRowMark(set)], names)).toEqual([]);
     expect(quietRowClass(row('THE DIRECTIVE IS SET ASIDE', 'agent')).id).toBe('directive-due');
   });
 
@@ -133,10 +137,11 @@ describe('Britain from September 1939, by the run alone', () => {
     for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/came over|Your ships fought: |Your aircraft flew against/);
   });
 
-  it('a directive that asks for a town still stops the run when it is set', () => {
+  it('a directive stops the run when it is set, whether it asks for a town or for an army', () => {
     const all = presses.flatMap((p) => p.need.reasons.map((r) => r.why));
     expect(all).toContain('The cabinet has set a new directive: Take Sidi Barrani.');
-    expect(all.join(' ')).not.toContain('new directive: Build up the army');
+    expect(all).toContain('The cabinet has set a new directive: Build up the army.');
+    expect(all.join(' ')).not.toMatch(/directive is due/i);
   });
 });
 
@@ -144,15 +149,17 @@ describe('Greece from September 1939, by the run alone', () => {
   let presses: Press[];
   beforeAll(() => { presses = run('GRE', 24); }, 600_000);
 
-  it('no stop is a small directive newly set or a country ready to trade', () => {
-    for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/new directive|ready to sign/);
+  it('no stop is a country ready to trade, an aim he let pass or a directive falling due; a directive stops it once, when set', () => {
+    for (const p of presses) for (const r of p.need.reasons) expect(r.why).not.toMatch(/ready to sign|was not taken up|directive is due/i);
+    expect(presses[3]).toMatchObject({ from: 'March 1940', to: 'August 1940', months: 5 });
+    expect(presses[3].need.why).toBe('The cabinet has set a new directive: Recruit an agent.');
+    // (Two years by the run alone: six presses, where the second round's build pressed eight times.)
+    expect(presses.map((p) => p.to)).toEqual(['November 1939', 'December 1939', 'March 1940', 'August 1940', 'April 1941', 'December 1941']);
   });
 
-  it('a small directive stops it while a month is left to do it, and is told where it was set in a month run past', () => {
-    expect(presses[2]).toMatchObject({ from: 'December 1939', to: 'February 1940' });
-    expect(presses[2].need.why).toBe('A directive is due next month: Build up a town.');
+  it('what did not stop it is told under the next stop, each with its month', () => {
     const lines = presses.flatMap((p) => p.list);
-    expect(lines).toContain('August 1940: The cabinet set a new directive: Recruit an agent.');
+    expect(lines).toContain("September 1940: Greece's next aim was not taken up: New research. Greece's next aim is set: Build at home.");
     expect(lines).toContain('July 1941: A country was ready to sign a trade agreement, and a trading house of yours was free.');
   });
 

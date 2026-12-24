@@ -55,7 +55,7 @@ function calais(str: number, ring = true): Game {
 describe('an army abroad with nowhere to fall back to', () => {
   it('is one amber row that names the corps, the place, their strength and the way out; a press takes them in hand', () => {
     const g = calais(0.45), x = row(list(g), BACKS)!;
-    expect(x).toMatchObject({ k: `siege:${at(g, 'Calais').id}`, t: '3 CORPS WITH THEIR BACKS TO THE SEA', tone: 1 });
+    expect(x).toMatchObject({ k: `siege:${at(g, 'Calais').id}`, t: '3 CORPS WITH BACKS TO THE SEA', tone: 1 });
     for (const s of ['1st Test', '2nd Test', '3rd Test', 'at Calais', 'at 45% of their strength', 'no friendly ground behind', 'BY SEA']) expect(x.tip).toContain(s);
     expect(TC.view().alarms).toEqual([]);
   });
@@ -130,12 +130,12 @@ describe('a goal town under threat', () => {
 describe('the run of quiet months stops for both, the month each first stands', () => {
   it('each has a class of its own, told once', () => {
     const names = (): boolean => false;
-    const backs = { k: 'siege:1', t: '3 CORPS WITH THEIR BACKS TO THE SEA', tip: '' }, one = { k: 'siege:1', t: 'A CORPS WITH ITS BACK TO THE SEA', tip: '' };
+    const backs = { k: 'siege:1', t: '3 CORPS WITH BACKS TO THE SEA', tip: '' }, one = { k: 'siege:1', t: 'A CORPS WITH ITS BACK TO THE SEA', tip: '' };
     const goal = { k: 'goto:2', t: 'CAIRO IS THREATENED', tip: '' }, siege = { k: 'goto:2', t: 'PARIS IS UNDER SIEGE', tip: '' };
     expect([backs, one, goal, siege, { k: 'goto:2', t: '2 GOAL TOWNS ARE THREATENED', tip: '' }].map((r) => quietRowClass(r).id)).toEqual(['cornered', 'cornered', 'goal-town', 'goal-town', 'goal-town']);
     expect(quietRowSigns([backs, goal], [], names).map((s) => s.key)).toEqual(['enemy', 'enemy']);
     expect(quietRowSigns([backs, goal], [quietRowMark(backs), quietRowMark(goal)], names)).toEqual([]);
-    expect(quietRowSigns([backs], [quietRowMark(one)], names)[0].why).toBe('Trouble abroad: 3 corps with their backs to the sea.');
+    expect(quietRowSigns([backs], [quietRowMark(one)], names)[0].why).toBe('Trouble abroad: 3 corps with backs to the sea.');
     expect(quietRowSigns([siege], [quietRowMark(goal)], names)).toHaveLength(1);
   });
 });

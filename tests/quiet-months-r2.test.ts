@@ -126,9 +126,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (31 since find 7 of the playtest of 24 December 2026: his army in trouble abroad, and a goal town under threat)
     // (33 since finds 5 and 6 of that playtest's second look: how a decided war ends, and his cabinet's question
     // about land, each stops a run the month it comes)
-    // (35 since fix 1 of that second look: a small directive has two rows of its own, set and due)
-    expect(QUIET_ROWS.length).toBe(35);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(35);
+    // (34 since fix 1 of that second look: the directive that is kept by doing nothing has a row of its own)
+    expect(QUIET_ROWS.length).toBe(34);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(34);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();
@@ -137,7 +137,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
       else expect(c.why, c.id).toBe('');
     }
     // (the same fix: a small directive newly set and a country ready to trade are told among the skipped months, no more)
-    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-chore', 'directive-due', 'besieging', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
+    expect(QUIET_ROWS.filter((c) => !c.key).map((c) => c.id)).toEqual(['promise-next', 'directive-kept', 'directive-due', 'besieging', 'generals', 'house', 'airfield', 'ruins', 'spies', 'queue', 'short', 'aim']);
     // The last class takes every row, so a row a later build adds is told once and never run past.
     const last = QUIET_ROWS[QUIET_ROWS.length - 1];
     expect(last).toEqual({ id: 'other', k: '', t: '', key: 'list', by: 'title', why: 'New on your list: {t}.' });
@@ -151,7 +151,7 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     expect(cls('goto:12', 'ATHENS IS BESIEGED')).toBe('besieged');
     expect(cls('goto:12', '3 CORPS HAVE NO SUPPLIES')).toBe('supplies');
     // (find 7 of the playtest of 24 December 2026: trouble abroad)
-    expect(cls('siege:12', '3 CORPS WITH THEIR BACKS TO THE SEA')).toBe('cornered');
+    expect(cls('siege:12', '3 CORPS WITH BACKS TO THE SEA')).toBe('cornered');
     expect(cls('goto:12', 'CAIRO IS THREATENED')).toBe('goal-town');
     expect(cls('page:cabinet', 'A NEW DIRECTIVE')).toBe('directive');
     expect(cls('page:cabinet', 'THE DIRECTIVE IS DUE NEXT MONTH')).toBe('directive-due');
@@ -496,12 +496,12 @@ describe('the button', () => {
   it('its tip says what it does and what stops it', () => {
     const tip = /\.ToolTipText\(FText::FromString\(TEXT\("([^"]+)"\)\)\)/.exec(chip)![1];
     expect(tip.startsWith('Ends this month, then every quiet month after it, twelve at most.')).toBe(true);
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(tip, said).toContain(said);
     expect(tip).toContain('Any key or click stops it after the month in hand.');
     expect(tip).toContain('Armies that wait without orders or hold a line do not stop it.');
     // the ship row's words name the same things
     const row = ship.split('\n').find((l) => l.includes('TEXT("quietmonths")')) ?? '';
-    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of yours', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
+    for (const said of ['war declared on you', 'an enemy on or beside your ground', 'a battle of your army, a raid or sea fight that cost you dear', 'a red alarm', 'a warning or an offer', 'a goal won or lost', 'something built or designed', 'money for something new']) expect(row, said).toContain(said);
   });
 });
 

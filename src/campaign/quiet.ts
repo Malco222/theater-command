@@ -38,7 +38,7 @@ export const QUIET_REASONS: QuietReason[] = [
   { key: 'ready', mode: 'new', says: 'something you ordered is ready' },
   { key: 'research', mode: 'new', says: 'a research is done and a design team is idle' },
   { key: 'afford', mode: 'new', says: 'the treasury can now pay for something it could not last month' },
-  { key: 'cabinet', mode: 'new', says: 'the cabinet asks something of you, or a small directive of its falls due' },
+  { key: 'cabinet', mode: 'new', says: 'the cabinet asks something of you' },
   { key: 'list', mode: 'new', says: "something new stands on the chief of staff's list" },
 ];
 
@@ -67,13 +67,14 @@ export interface QuietRowClass {
 }
 
 /**
- * The cabinet's directives that ask for no battle and for no town, taken or held (government.json `directives`): build up
- * the army, spare it, sign a trade agreement, build up a town, recruit an agent. (The playtest of 24 December 2026,
- * second look, fix 1: 6 of Greece's 12 stops were one of these being set.) Set, such a one is told among the skipped
- * months and does not stop a run; it does in the month it falls due, while there is a month left to do it. All but
- * 'spare', which is kept by doing nothing. A directive to take a town, to relieve one or to hold one stops the run when set.
+ * The cabinet's directive that is kept by doing nothing: spare the army (government.json `directives`). Set, it is told
+ * among the skipped months and does not stop a run. Every other directive stops the run once, when it is set: one left
+ * unmet costs him the cabinet's trust, and building up a town or the army takes months, so a word a month before it
+ * is due would come too late to act on. (The campaign playtest of 24 December 2026, second look, fix 1, asked that
+ * the small directives stop no run. A stop when one falls due was built and measured: it moved Greece's stops and
+ * removed one, 14 presses where 15 stood. So they stop it when set, as before, and the reminders never do.)
  */
-export const QUIET_CHORES = ['raise', 'spare', 'trade', 'build', 'agent'];
+export const QUIET_KEPT = ['spare'];
 
 export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'peace', k: '^page:peace$', t: '', key: 'peace', by: 'title', why: '{t}.' },
@@ -92,12 +93,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'cabinet-head', k: '^page:cabinet$', t: 'WANTS A HEAD$', key: 'offer', by: 'there', why: 'The cabinet wants a head, and waits for your answer.' },
   { id: 'promise-due', k: '^page:cabinet$', t: 'PROMISE IS DUE THIS MONTH$', key: 'cabinet', by: 'there', why: 'Your promise to the cabinet is due this month.' },
   { id: 'promise-next', k: '^page:cabinet$', t: 'PROMISE IS DUE NEXT MONTH$', key: null, by: 'there', why: '' },
-  { id: 'directive-chore', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: null, by: 'there', why: '', sort: QUIET_CHORES, told: 'The cabinet set a new directive: {task}.' },
+  { id: 'directive-kept', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: null, by: 'there', why: '', sort: QUIET_KEPT, told: 'The cabinet set a new directive: {task}.' },
   { id: 'directive', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: 'cabinet', by: 'there', why: 'The cabinet has set a new directive: {task}.' },
-  // (A directive is told once. One that asks for a town stops the run when it is set, and its reminders are chores: with
-  // every reminder a quiet country stopped three months in every five. A chore stops it once too, and not when it is set
-  // but when it falls due: the playtest of 24 December 2026, second look, fix 1; QUIET_CHORES above.)
-  { id: 'directive-chore-due', k: '^page:cabinet$', t: 'DIRECTIVE IS DUE', key: 'cabinet', by: 'there', why: '{t}: {task}.', sort: QUIET_CHORES.filter((x) => x !== 'spare') },
+  // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
