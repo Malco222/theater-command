@@ -174,7 +174,7 @@ void ALandBattle::PickWeather()
 		}
 	};
 	Wetted(GroundInk, W.GroundRough, W.GroundSpecular);
-	for (UMaterialInstanceDynamic* Ink : { ThingInk.Get(), BladeInk.Get(), GrainInk.Get(), BushInk.Get(), WoodInk.Get(), LivelyInk.Get(), PalmInk.Get() })
+	for (UMaterialInstanceDynamic* Ink : { ThingInk.Get(), BladeInk.Get(), GrainInk.Get(), BushInk.Get(), WoodInk.Get(), LivelyInk.Get(), PalmInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
 	{
 		Wetted(Ink, W.ThingRough, W.ThingSpecular);
 	}

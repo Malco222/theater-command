@@ -151,6 +151,11 @@ namespace LandField
 		bool bNoBoughs = false;
 		/** The ground's surface has no rows to draw (M_LandFields is missing): the fields painted as before "fieldrows". */
 		bool bNoRows = false;
+		/** The game has no material for the grass's picture (M_LandGrass not built): the grass and the corn as they were
+		 * before the trial "thickgrass", also where it is asked for. */
+		bool bNoGrass = false;
+		/** Whether the grass and the corn are LandGrass's slabs of the field (the trial "thickgrass"). */
+		bool ThickGrass() const { return !Trial.empty() && Tried("thickgrass") && !bNoGrass; }
 		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
 		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
 
@@ -417,6 +422,9 @@ namespace LandField
 		 */
 		Mesh FarCards, Crown, CrownCards;
 		bool bBoughs = false;
+		/** A clump of grass or corn of LandGrass's (release 2, the trial "thickgrass"): its cards carry the grass's picture
+		 * (T_LandGrass, M_LandGrass). */
+		bool bGrass = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;

@@ -3134,6 +3134,110 @@ def build_land_stalks():
     finish(m)
 
 
+def build_land_grass():
+    """THE GRASS AND THE CORN AS SLABS OF THE FIELD (release 2, the trial "thickgrass"; Brian, 24 December 2026:
+    "improving the graphics", "like I'm watching a World War II movie"). A clump of the meadow or a bundle of ripe wheat
+    is a few standing cards a metre across (Battle/LandGrass.cpp), each a cell of T_LandGrass
+    (Tools/land_look/make_grass_textures.py): a hundred blades, or forty stalks with nodding ears, cut out by the
+    picture's alpha. The card's vertex colour is its paint (sRGB, made linear, as M_LandLeaves'), the picture's colour a
+    number about it (0.5 as painted). Both faces are in the mesh, each with its normals to the sky, so it is drawn
+    one-sided: a two-sided material turns the normal round on a card's back, and half the meadow would go dark. Lit as
+    foliage (what the sun shines through glows a little, "Through", "ThroughStrength").
+    It is faded in by dither from "NearFrom" over "NearSpan" metres of depth, so that no card stands across the lens. And
+    it melts into the field with distance, so that the ripe corn does not end in a wall where the last squares round the
+    eye are laid: past "MeltFrom" metres each clump sinks into the ground over "MeltOver" metres, sooner or later within
+    "MeltSpread" by its own number (LandGrass::Stands, whose numbers LandBattle::LoadInks hands over). The wind bends it as
+    M_LandBlades. Instanced. Without it the game keeps the clumps before it, said once."""
+    m = new_material("M_LandGrass")
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("two_sided", False)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("opacity_mask_clip_value", 0.5)
+    picture = land_texture("T_LandGrass", cut_out=True)
+    colour = node(m, unreal.MaterialExpressionVertexColor, -900, 0)
+    to_linear = node(m, unreal.MaterialExpressionPower, -700, 0, const_exponent=2.2)
+    connect(colour, "", to_linear, "Base")
+    blades = node(m, unreal.MaterialExpressionTextureSample, -900, 300, texture=picture, sampler_type=sampler_for(picture))
+    # (the picture's numbers: 0.5 as painted)
+    painted = times(m, times(m, to_linear, (blades, "RGB"), -500, 100), scalar(m, "BladeValue", 2.0, -500, 220), -350, 100)
+
+    def over(a, b, x, y):
+        n = node(m, unreal.MaterialExpressionDivide, x, y)
+        _feed(m, n, "A", a)
+        _feed(m, n, "B", b)
+        return n
+
+    def sat(v, x, y):
+        return one_in(m, unreal.MaterialExpressionSaturate, v, x, y)
+
+    # How far it has sunk, 0 to 1: by the vertex's distance from the eye along the ground, and the instance's own number.
+    where = node(m, unreal.MaterialExpressionWorldPosition, -2700, 2600)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    here = node_from(m, unreal.MaterialExpressionComponentMask, where, -2500, 2600, r=True, g=True, b=False, a=False)
+    eye = node_from(m, unreal.MaterialExpressionComponentMask, node(m, unreal.MaterialExpressionCameraPositionWS, -2700, 2750), -2500, 2750,
+                    r=True, g=True, b=False, a=False)
+    apart = node(m, unreal.MaterialExpressionDistance, -2300, 2650)
+    connect(here, "", apart, "A")
+    connect(eye, "", apart, "B")
+    start = plus(m, scalar(m, "MeltFrom", 34.0, -2300, 2800),
+                 times(m, node(m, unreal.MaterialExpressionPerInstanceRandom, -2300, 2900), scalar(m, "MeltSpread", 20.0, -2300, 3000), -2100, 2900), -1950, 2800)
+    sunk = sat(over(plus(m, times(m, apart, 0.01, -2100, 2650), times(m, start, -1.0, -1800, 2800), -1650, 2700),
+                    scalar(m, "MeltOver", 8.0, -1650, 2850), -1500, 2700), -1350, 2700)
+    # (each point down by its own height over the clump's foot, and half as much again for a clump planted larger)
+    own = node(m, unreal.MaterialExpressionTransformPosition, -2500, 3100,
+               transform_source_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD,
+               transform_type=unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_LOCAL)
+    connect(where, "", own, "")
+    high = node(m, unreal.MaterialExpressionMax, -2100, 3100)
+    _feed(m, high, "A", node_from(m, unreal.MaterialExpressionComponentMask, own, -2300, 3100, r=False, g=False, b=True, a=False))
+    _feed(m, high, "B", 0.0)
+    drop = times(m, times(m, high, sunk, -1200, 3000), scalar(m, "MeltDeep", -1.6, -1200, 3150), -1050, 3000)
+    still = node(m, unreal.MaterialExpressionConstant2Vector, -1050, 2850, r=0.0, g=0.0)
+    offset = pair(m, still, drop, -900, 2900)
+    # The wind, as the solid blades and the corn's stalks beside it (M_LandBlades' numbers; nothing unless C++ says).
+    sheen = windy("M_LandGrass", lambda: wind_sheen(m, -2400, 1000))
+    sway = windy("M_LandGrass", lambda: wind_sway(m, -2400, 1500)) if sheen is not None else None
+    if sheen is not None and sway is not None:
+        painted = times(m, painted, sheen, -300, 0)
+        offset = plus(m, offset, sway, -750, 2600)
+    to_property(offset, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    to_property(painted, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    through = times(m, times(m, painted, vector(m, "Through", (0.9, 1.0, 0.45, 1.0), -350, 300), -200, 250),
+                    scalar(m, "ThroughStrength", 0.45, -350, 400), -50, 300)
+    to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    # In by the depth from the lens (metres); its shadow keeps the whole of it.
+    cut = node_from(m, unreal.MaterialExpressionComponentMask, (blades, "A"), -500, 500, r=True, g=False, b=False, a=False)
+    depth = times(m, node(m, unreal.MaterialExpressionPixelDepth, -1600, 500), 0.01, -1450, 500)
+    near_in = sat(over(plus(m, depth, times(m, scalar(m, "NearFrom", 0.7, -1450, 580), -1.0, -1300, 580), -1150, 500),
+                       scalar(m, "NearSpan", 0.8, -1150, 600), -1000, 500), -850, 600)
+    dither = node(m, unreal.MaterialExpressionMaterialFunctionCall, -700, 650)
+    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
+    connect(near_in, "", dither, "Alpha Threshold")
+    cast = node(m, unreal.MaterialExpressionShadowReplace, -250, 550)
+    connect(times(m, cut, dither, -400, 550), "", cast, "Default")
+    connect(cut, "", cast, "Shadow")
+    to_property(cast, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    to_property(scalar(m, "Roughness", 0.85, -200, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(scalar(m, "Specular", 0.2, -200, 800), "", unreal.MaterialProperty.MP_SPECULAR)
+    finish(m)
+
+
+def build_land_grass_or_tell():
+    """M_LandGrass is the ground battle's alone, and the battle keeps the grass before it without it: whatever goes wrong in
+    it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_grass()
+    except Exception:
+        unreal.log_error("Theater Command: M_LandGrass was not built (the ground battle keeps its grass and corn as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandGrass"):
+                eal.delete_asset(f"{MATERIALS}/M_LandGrass")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandGrass could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_stalks_or_tell():
     """M_LandStalks is the ground battle's alone, and the corn keeps its bundles to the lens without it: whatever goes
     wrong in it is told, and the rest of the content is built as before."""
@@ -4588,9 +4692,12 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 24 December: M_LandFields, M_LandSurface with the fields' rows and the lanes' tracks (the row "fieldrows"), the
 # same: built once when missing; TC_REBUILD=M_LandFields after a change to Battle/LandRowsChip.inl, whose text its Custom
 # node holds, to build_land_surface, or to Tools/land_look's pictures (make_field_textures.py). It reads T_LandCloudWind too.)
+# (Release 2, 24 December: M_LandGrass, the grass and the corn as slabs of the field (the row "thickgrass"), the same: built
+# once when missing; TC_REBUILD=M_LandGrass after a change to build_land_grass, to make_grass_textures.py's T_LandGrass, or
+# to the wind's part, which it shares with M_LandBlades.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/LandField.h"
+#include "Battle/LandGrass.h"
 #include "Battle/LandHouse.h"
 
 #include <cmath>
@@ -407,6 +408,9 @@ namespace LandScape
 		virtual int DrawStep() const;
 		/** A clutter slot's mesh (Clut0..Clut5), built here. */
 		virtual void ClutterMesh(int Slot, LandField::BaseMesh& M) const { (void)Slot; (void)M; }
+		/** What a clutter slot grows, on trial ("thickgrass"): where it is grass or corn, LandGrass grows its mesh anew as
+		 * slabs of the field, as tall and of the same colours. None keeps the mesh above. */
+		virtual LandGrass::Slab SlabOf(int Slot) const { (void)Slot; return LandGrass::Slab::None; }
 		/** A clutter base of the frame's own (Tuft to Rosette) that this region never lays, made one of the region's here
 		 * (its mesh as ClutterMesh makes them; its things laid by Dress setting Placed::Kind to it): true where it is. The
 		 * jungle's plumed kunai on trial in Poppies' slot. */
