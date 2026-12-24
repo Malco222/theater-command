@@ -1653,6 +1653,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	// ---- (release 2, captured orders: Rules captured.ts) the switch, and the arrows of the plans he holds this month
 	Object->TryGetBoolField(TEXT("captured"), Out.bCaptured);
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
+	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
+	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
 	const TArray<TSharedPtr<FJsonValue>>* OrdersHeld = nullptr;

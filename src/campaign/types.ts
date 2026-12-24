@@ -2523,6 +2523,12 @@ export interface Intel {
    */
   foreseen?: { hits: Record<number, { t: number; by: string; def: string }[]>; kept?: Record<string, { want: number; had: number; since: number }>; swept?: number };
   /**
+   * (Release 2, frontier.ts 'Frontier posts', behind its switch.) By country at peace with the player: what his posts
+   * counted of its army near his ground in the last months (the newest last), the month of the last count, and, once
+   * he has been warned of it, the count he was warned of and the month.
+   */
+  frontier?: Record<string, { seen: number[]; at: number; told?: number; since?: number }>;
+  /**
    * Cut railways as the player last knew them (rulings 113 and 114): the month, whether he saw the cut or has it by
    * the report of his own raid, agent or troops, and the cause where it was known. One record a province.
    */

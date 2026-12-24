@@ -1695,6 +1695,10 @@ struct FCampaignView
 	bool bCaptured = false;
 	/** (Release 2, foreseen.ts) 'He has read your book': whoever throws the same attack back from one province month after month expects the next one there. */
 	bool bForeseen = false;
+	/** (Release 2, frontier.ts) 'Frontier posts': the player is warned when an army he can see gathers beside his border in peacetime. */
+	bool bPosts = false;
+	/** (Release 2, coastheld.ts) 'The conquered coast is watched': a computer staff's coast watch covers the harbours it has taken too. */
+	bool bCoastHeld = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;
