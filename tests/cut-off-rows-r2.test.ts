@@ -14,8 +14,10 @@ import { addCorps, atWar, capture, computeSupply, createGame, declareWar, endPha
 import { setFog } from '../src/campaign/intel';
 import { corpsMood } from '../src/campaign/morale';
 import { closedTo } from '../src/campaign/navy';
+import { PRIZES, prizeOut, wreckPrize } from '../src/campaign/prizes';
 import { quietRowClass, quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import { saveGame } from '../src/campaign/save';
+import { pocketView } from '../src/campaign/siege';
 import { startOpen } from '../src/campaign/staff';
 import { goalThreats } from '../src/campaign/troubleabroad';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -136,6 +138,64 @@ describe('corps cut off where only a ship can reach them', () => {
     expect(quietRowSigns([{ k: 'siege:9', t: '3 CORPS HOLD OUT UNFED ON WAKE', tip: '' }], [], names)).toEqual([]);
     expect(UNFED.test('3 CORPS HOLD OUT UNFED ON WAKE')).toBe(true);
   });
+});
+
+describe('a force ashore whose harbour is wrecked', () => {
+  /**
+   * France fallen, and two British corps ashore in the Cotentin with Germans all round them; the harbour of Cherbourg,
+   * its town, blown up for so many months (0: whole). As Britain's month opens.
+   */
+  function cherbourg(months: number): { g: Game; r: Region } {
+    const g = war('UK'), r = g.byName['Cotentin'];
+    for (const x of g.regions) if (x.owner === 'FRA' && !x.overseas && x.nb.length) { empty(g, x); if (x.ctrl !== 'GER') capture(g, x, 'GER'); }
+    g.nations.FRA.alive = false;
+    for (const j of r.nb) addCorps(g, 'GER', `Test ${g.regions[j].name}`, 'inf', 3, g.regions[j].name, {});
+    hold(g, 'Cotentin', 'UK', 2);
+    if (months) wreckPrize(g, r, 'harbour', months);
+    next(g);
+    return { g, r };
+  }
+  const next = (g: Game): void => { g.turn++; startPhase(g, 'UK'); };
+  const about = (g: Game, r: Region): Todo[] => list(g).filter((y) => y.k === `goto:${r.id}` || y.k === `siege:${r.id}`);
+
+  it('is told which harbour, for how long, what it lives on and what engineers would do, in the rules\' own numbers', () => {
+    const { g, r } = cherbourg(7), v = pocketView(g, r.id)!;
+    expect(r.ctrl).toBe('UK');
+    expect([v.nat, v.left], 'cut off by the rules\' own count').toEqual(['UK', 1]);
+    const [x, ...more] = about(g, r);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({ k: `goto:${r.id}`, t: 'NO HARBOUR AT CHERBOURG', tone: 1 });
+    const out = prizeOut(g, r, 'harbour');
+    expect([out, PRIZES.mend]).toEqual([6, 1]);
+    expect(x.tip).toBe('The harbour of Cherbourg is wrecked, and no ship can use it for six months more. An engineer corps standing there would have the quays working in three months. None is there now. '
+      + 'Until a ship can come in, your two corps ashore live on the stores of Cherbourg, enough for one month more, and then on what they carry. Another harbour taken beside it would feed them too.');
+    expect(quietRowClass(x).id).toBe('no-harbour');
+    expect(quietRowSigns([x], [], () => false)[0].key).toBe('supplies');
+    expect(quietRowSigns([x], [quietRowMark(x)], () => false)).toEqual([]);
+
+    // The months it gives engineers are the rules' own: with a corps of them there the quays work three months on.
+    const e = addCorps(g, 'UK', 'Test Engineers', 'eng', 1, 'Cotentin', {});
+    expect(about(g, r).some((y) => /NO HARBOUR/.test(y.t)), 'engineers at work').toBe(false);
+    // (Kept fed here: with the town's stores spent they would starve with the rest before they were done.)
+    const mend = [0, 1, 2].map(() => { endPhase(g, 'UK'); next(g); e.org = 1; e.dead = false; return prizeOut(g, r, 'harbour'); });
+    expect(mend).toEqual([4, 2, 0]);
+  }, LONG);
+
+  it('with the town\'s stores gone it is one row still: corps cut off, the wreck and all', () => {
+    const { g, r } = cherbourg(7);
+    next(g);
+    const [x, ...more] = about(g, r);
+    expect(more).toEqual([]);
+    expect(x).toMatchObject({ k: `siege:${r.id}`, t: '2 CORPS CUT OFF IN THE COTENTIN', tone: 1 });
+    expect(x.tip).toContain('The harbour of Cherbourg is wrecked, and no ship can use it for five months more.');
+    expect(x.tip).toContain('and then they lay down their arms.');
+    expect(list(g).some((y) => /NO SUPPLIES/.test(y.t)), 'and not in the row for a march back as well').toBe(false);
+  }, LONG);
+
+  it('is not said where the harbour is whole', () => {
+    const { g, r } = cherbourg(0);
+    expect(about(g, r).filter((y) => /HARBOUR/.test(y.t))).toEqual([]);
+  }, LONG);
 });
 
 describe('a town his campaign asks for, threatened from the sea', () => {

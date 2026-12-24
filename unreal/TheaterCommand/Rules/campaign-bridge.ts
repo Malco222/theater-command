@@ -64,7 +64,7 @@ import * as everyAirRule from '../../../src/campaign/air';
 import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
-import { cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted } from '../../../src/campaign/forgotten';
+import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
@@ -7279,9 +7279,9 @@ function todoRows(s: Game): TodoRow[] {
     // (Release 2, forgotten.ts; the Pacific playtest of 24 December 2026, find A37: Wake's three corps ran out of stores
     // and no row said so. This row counts the corps that will lay down their arms, and a garrison on an island withers
     // and holds on instead.) Corps that only a ship can reach have rows of their own, a row a place: marching, this
-    // row's advice, is no help to them.
+    // row's advice, is no help to them. And a force ashore whose harbour is wrecked, before its stores are gone.
     const over = cutOffPlaces(s, me.id, shut);
-    out.push(...cutOffRows(s, me.id, over));
+    out.push(...cutOffRows(s, me.id, over), ...harbourRows(s, me.id, new Set(over.filter((x) => x.left <= STORES_TOLD).map((x) => x.region))));
     for (const x of over) shut.add(x.region);
     const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
       .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);

@@ -4,7 +4,9 @@
 // "3 MORE WARNINGS", red if any of them is red, its hover naming each as the list says it, and a press opens the first.
 // Today's list makes seven kinds of urgent row at most (his towns besieged, corps without supplies, taken ground that goes
 // back, the cabinet's business, an enemy come up to a held line, a corps abroad with its back to the sea, a goal town under
-// threat), so six of them would have to stand in one month for this row to be seen.
+// threat), so six of them would have to stand in one month for this row to be seen. (Since the Pacific playtest of the
+// same day three kinds more, forgotten.ts: corps cut off overseas, a row a place, a force ashore with no harbour, and a
+// fleet that waits for his order while the enemy is about.)
 // Display only: nothing here reads or changes the game.
 
 /** A row of the list with its standing: 2 red, 1 amber, 0 plain. */

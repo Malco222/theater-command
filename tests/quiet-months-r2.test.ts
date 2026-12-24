@@ -130,8 +130,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (36 since finds J34 and J64 of the Pacific playtest of 24 December 2026: a fleet that waits for his order, amber
     // while the enemy is about and a chore else)
     // (39 since its find A37: corps cut off where only a ship can reach them, twice, and garrisons that hold on withered)
-    expect(QUIET_ROWS.length).toBe(39);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(39);
+    // (40 since the landings' notes of that day: a force ashore with its harbour wrecked)
+    expect(QUIET_ROWS.length).toBe(40);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(40);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();

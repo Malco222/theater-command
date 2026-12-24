@@ -1,20 +1,23 @@
-// Forces forgotten overseas (release 2; the Pacific playtest of 24 December 2026, finds J34, J64 and A37).
+// Forces forgotten overseas (release 2; the Pacific playtest of 24 December 2026, finds J34, J64 and A37, and the third
+// of the landings' notes of the same day).
 //
 // Japan's main battle fleet lay in harbour at Aomori for thirty months because of one order given by hand in 1941, and
-// no row of the chief of staff's list said that it waited; and three American corps on Wake ran out of stores with no
-// word. Two readings for that list:
+// no row of the chief of staff's list said that it waited; three American corps on Wake ran out of stores with no word;
+// and a force ashore whose harbour was blown up as it fell starved in its second month. Three readings for that list:
 //   fleetRow      his fleets that he keeps under his own orders, in harbour with no order for two months or more;
-//   cutOffRows    his corps cut off from supply on ground only a ship can reach, a row a place, with what ends it.
+//   cutOffRows    his corps cut off from supply on ground only a ship can reach, a row a place, with what ends it;
+//   harbourRows   a force on a shore he took from the sea whose only harbour is wrecked, with no engineers there.
 // Each is the war as it stands and only what his own side can see (fleetKnown for the enemy's ships). Nothing is written,
 // no dice are thrown, no order is given for him, and no computer country reads it: only the bridge imports this file.
 import { turnToDate } from '../core/ticket';
 import { fleetKnown } from './carriers';
+import { abroad } from './exile';
 import { storesLeft } from './fortrows';
 import { allied, atWar, enemyAshore, fortRow, monthsUnfed, placeName, theWords } from './game';
 import { NAVY, atSea, canPass, closedTo, fleetReach, numberWord, openSeas, seaReading, shipCount, surfaceShips } from './navy';
-import { PRIZES, prizeOut } from './prizes';
+import { PRIZES, harbourOpen, prizeOut } from './prizes';
 import { seaWhat, seaWhere } from './sea-words';
-import { fieldCtrl, pocketNat } from './siege';
+import { fieldCtrl, pocketNat, pocketView } from './siege';
 import { inOrAt, townName } from './towns';
 import { shipsOff } from './troubleabroad';
 import type { Corps, Fleet, Game, Region } from './types';
@@ -112,7 +115,7 @@ const ISLAND_MOST = 40;
 /** Friendly ground joined to a place is looked over as far as this many provinces, for its harbours and its shore. */
 const FRIENDLY_MOST = 12;
 /** The row stands from the month its stores last this many months more, this month counted: the same notice as the row for corps with no supplies. */
-const STORES_TOLD = 2;
+export const STORES_TOLD = 2;
 /** So many places have a row of their own; the rest are one row that counts them. */
 const PLACES_TOLD = 3;
 
@@ -256,6 +259,34 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
       k: `siege:${gone[0].region}`, cls: 'withered', n, said: `${one ? 'a corps holds' : `${n} corps hold`} out with no stores ${place || 'overseas'}`,
       t: fit(`${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED ${place.toUpperCase()}`.trimEnd(), `${corps(n)} HOLD${one ? 'S' : ''} OUT UNFED`),
       tip: `Cut off and out of stores, ${one ? 'a corps of yours holds' : `${n} of your corps hold`} out${place ? ` ${place}` : `: ${listed(rest ? [...at, `the rest at ${numberWord(rest)} more ${rest === 1 ? 'place' : 'places'}`] : at)}`}. ${one ? 'It has' : 'They have'} withered as far as ${one ? 'it' : 'they'} will, cannot attack and ${one ? 'gets' : 'get'} no drafts until stores reach ${one ? 'it' : 'them'} by sea.${way ? ` ${way}` : ''} A press takes ${gone.length === 1 ? (one ? 'it' : 'them') : 'the first'} in hand.`,
+    });
+  }
+  return out;
+}
+
+// ---- Ashore with no harbour -------------------------------------------------------------------------------------
+
+/**
+ * A force of his on a shore he came to by sea, cut off by the rules' own count (siege.ts, a pocket: no road home and no
+ * ship can come in), whose harbours are all wrecked with no engineers at work on them. It lives on the town's stores;
+ * a row a harbour, amber. `told`: the places that have a row for corps cut off already, which says the same and the wreck too.
+ */
+export function harbourRows(g: Game, nat: string, told: Set<number>): ForgottenRow[] {
+  const out: ForgottenRow[] = [], done = new Set<number>();
+  for (const c of g.corps) {
+    if (c.dead || c.nat !== nat || c.kind === 'fort' || done.has(c.reg)) continue;
+    done.add(c.reg);
+    if (g.flags[`pkt:${c.reg}`] === undefined || pocketNat(g, g.regions[c.reg]) !== nat) continue;
+    const ground = friendlyRound(g, nat, c.reg), ports = ground.filter((x) => x.port && x.seas.length > 0 && allied(g, nat, x.ctrl));
+    for (const x of ground) done.add(x.id);
+    if (!ports.length || ground.some((x) => told.has(x.id)) || ports.some((x) => harbourOpen(g, x))) continue;
+    const h = ports.filter((x) => prizeOut(g, x, 'harbour') > 0 && (x.owner !== nat || abroad(g, nat, x))).sort((a, b) => prizeOut(g, a, 'harbour') - prizeOut(g, b, 'harbour') || a.id - b.id)[0];
+    if (!h || ports.some((x) => x.units.some((u) => !u.dead && u.kind === 'eng' && u.leave === undefined && allied(g, nat, u.nat)))) continue;
+    const force = g.corps.filter((u) => !u.dead && u.nat === nat && u.kind !== 'fort' && ground.some((x) => x.id === u.reg)).length;
+    const v = pocketView(g, c.reg), town = townName(h), one = force === 1;
+    out.push({
+      k: `goto:${h.id}`, tone: 1, t: fit(`NO HARBOUR AT ${town.toUpperCase()}`, 'A FORCE ASHORE HAS NO HARBOUR'),
+      tip: `${wreckWords(g, h)} None is there now. Until a ship can come in, ${one ? 'your corps ashore lives' : `your ${numberWord(force)} corps ashore live`} on ${v && !v.spent ? `the stores of ${v.town}, enough for ${monthsOf(v.left)} more, and then on what ${one ? 'it carries' : 'they carry'}` : `what ${one ? 'it carries' : 'they carry'}: the stores of ${v?.town ?? town} are spent`}. Another harbour taken beside it would feed ${one ? 'it' : 'them'} too.`,
     });
   }
   return out;

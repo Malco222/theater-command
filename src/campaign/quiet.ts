@@ -91,11 +91,12 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'supplies', k: '^goto:', t: 'NO SUPPLIES$', key: 'supplies', by: 'stands', why: '{t}.' },
   // (The Pacific playtest of 24 December 2026, finds A37, J34 and J64; forgotten.ts.) Corps cut off where only a ship can
   // reach them stop a run the month the row comes and again the month their stores give out; garrisons that have
-  // withered and hold on are told by the list alone. A fleet that waits for his order stops it once, while the enemy is
-  // about; with nobody near, it is a chore.
+  // withered and hold on are told by the list alone. A force ashore with its harbour wrecked stops it once, and so
+  // does a fleet that waits for his order while the enemy is about; with nobody near, the fleet is a chore.
   { id: 'cut-off-last', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}: their stores run out this month.', sort: ['last'] },
   { id: 'cut-off', k: '^siege:', t: '( CUT OFF | ARE CUT OFF )', key: 'supplies', by: 'title', why: '{t}.' },
   { id: 'withered', k: '^siege:', t: ' HOLDS? OUT UNFED', key: null, by: 'there', why: '' },
+  { id: 'no-harbour', k: '^goto:', t: '(^NO HARBOUR AT | HAS NO HARBOUR$)', key: 'supplies', by: 'title', why: '{tip}.' },
   { id: 'fleet-near', k: '^page:fleet:', t: '', key: 'list', by: 'there', why: 'A fleet under your own orders lies idle in harbour while the enemy is about.', sort: ['near'] },
   { id: 'fleet-idle', k: '^page:fleet:', t: '', key: null, by: 'there', why: '' },
   { id: 'cabinet-falls', k: '^page:cabinet$', t: 'ABOUT TO FALL$', key: 'cabinet', by: 'there', why: 'The cabinet is about to fall.' },
