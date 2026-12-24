@@ -265,6 +265,17 @@ class APlayerController;
  *                         masked paint): that may change with time, and stays as before. A change of the switch is
  *                         seen at once (every still model's proxy is made again). 0: as before. The same picture
  *                         either way.
+ *   tc.Speed.PieceShade   1 (default, 24 December 2026): the table gives a piece a shadow only near what the eye looks
+ *                         at, and none from over 7,000 (ACampaignMapActor::UpdateForCamera, AArmyPiece::SetShadows), and
+ *                         the piece remembers which. But a piece whose model was made again (its strength changed by a
+ *                         thousand men, snow came or went, a camp was dug: most armies at the front, most months) got a
+ *                         new body that threw a shadow whatever the piece remembered, and the table, for which nothing
+ *                         had changed, never took it off. Until the eye had been close to that piece and gone again, its
+ *                         whole model was drawn into the shadow maps every frame, from any height the lamp throws
+ *                         shadows at; a body is hand-built, so its shadow is never kept (TheaterStillMesh.h). The longer
+ *                         a war ran, the more pieces did. The new body is given the shadow the piece remembers, as its
+ *                         camp and a fleet's ships always were. AArmyPiece::Rebuild. 0: as before. Seen only as shadows
+ *                         gone that the table's own rule never meant: under pieces away from where the eye looks.
  * (Release 2, the UI director's bar of 22 November 2026: every press answers within a tenth of a second.)
  *   tc.Speed.CardAside    1 (default): the attack card stands the moment the army is ordered at enemy ground, named
  *                         and in the two sides' colours, the staff at work on the odds; its forecast (previewAttack,
@@ -486,6 +497,7 @@ namespace TheaterSpeed
 	bool TreesEven(); // (tc.Speed.TreesEven) the woods' turn a square at a time while the frame's ms last, those in sight counted by their points too: false by a square's average cost, as before
 	double ParkedSpread(); // (tc.Speed.ParkedSpread) the ms a frame the airfields' parked aircraft may take to be made as the eye comes close: 0 all in one frame, as before
 	bool StillShade(); // (tc.Speed.StillShade; on any thread) a still model says its shape cannot change, so its shadow is kept: false drawn again every frame, as before
+	bool PieceShade(); // (tc.Speed.PieceShade) a piece's model made again keeps the shadow the table gave the piece: false throws one until the eye has been close, as before
 	bool CardAside(); // (tc.Speed.CardAside) the attack card's forecast asked on the rules' thread: false in the press's frame, as before
 	bool WarSpread(); // (tc.Speed.WarSpread) a war begun is laid a step a frame under a plate: false all in the press's frame, as before
 	bool SaveAside(); // (tc.Speed.SaveAside) the month's save written out off the game thread: false in the month's frames, as before
