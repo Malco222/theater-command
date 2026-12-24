@@ -218,7 +218,7 @@ export function railTownsMonth(g: Game, nat: string): void {
       b.slip = (b.slip ?? 0) + 1;
       slipped.set(b.region, [...(slipped.get(b.region) ?? []), b]);
     }
-    for (const [region, bs] of slipped) say(`No trains reach ${townName(g.regions[region])}: ${listOf(bs)} there ${bs.length === 1 ? 'slips' : 'slip'} a month.`, region);
+    for (const [region, bs] of slipped) say(`No trains reach ${townName(g.regions[region])}: ${listOf(bs)} there ${bs.length === 1 && !/s$/.test(bs[0].name.split(' at ')[0]) ? 'slips' : 'slip'} a month.`, region);
   }
   // Builders or soldiers: last month's raising took the men off the building sites.
   if (buildersSoldiersOn(g)) {

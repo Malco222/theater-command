@@ -5,7 +5,8 @@
 //    kind "city" (oil_fires.city in Content/Effects/battle-fx.json), and burns until the scene closes. With the filmed fire
 //    on (the row flyGroundFire) it is a "block" (oil_fires.block; AIR-SCENE.md item 153): Battle/AirCityBlaze says which of
 //    the houses painted there burn and when, each has flames of its own, and the picture of the ground shows them glow and
-//    then stand gutted.
+//    then stand gutted. On the target's close picture (the row flySharpTown, AirBattleTown.cpp) Battle/AirCityHouses says it,
+//    one house at a time.
 //  - CityLook, each frame before the effects are played: Battle/AirLookBack, told how long his hand has been off the camera
 //    and whether anything else has it. Its shot is laid by BombEyeAim, as the bomb run's own eye is, and given up the same
 //    way; while it is on the clock keeps the player's pace (Tick).
@@ -17,6 +18,7 @@
 #include "Battle/AirBattleState.h"
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
+#include "Battle/AirCityHouses.h"
 #include "Battle/AirLookBack.h"
 #include "Battle/AirSky.h"
 #include "Battle/AirStage.h"
@@ -43,7 +45,11 @@ void AAirBattle::CityRead()
 	FAirBattleState& S = *State;
 	S.bCityBurns = CityBurnsOn();
 	S.bCityBlocks = S.bCityBurns && FLandLive::RuleNow(TEXT("flyGroundFire"));
-	S.bCityBlaze = false;
+	S.bCityBlaze = S.bCityHouses = S.bTownGone = false;
+	S.bSharpTown = FLandLive::RuleNow(TEXT("flySharpTown"));
+	S.TownStruck.Empty();
+	S.CityBlaze = AirCityFire::Blaze();
+	S.CityHouses = AirCityFire::Houses();
 	S.City.Begin(CitySeed(S), S.bCityBlocks ? AirCityFire::Tune::Blocks() : AirCityFire::Tune());
 	S.CityLit = 0;
 	S.LookBack = AirLookBack();
@@ -91,12 +97,25 @@ void AAirBattle::CityFires(double Now)
 		TArray<FBattleEffects::FBurningHouse> Houses;
 		if (CityPicture())
 		{
-			if (!S.bCityBlaze)
+			std::vector<AirCityFire::Blaze::Seat> Seats;
+			if (TownLies() && !S.bCityHouses)
 			{
-				S.CityBlaze.Begin(LandMade->Frames[0], AirSky::Wind.X, AirSky::Wind.Y, CitySeed(S));
-				S.bCityBlaze = true;
+				S.CityHouses.Begin(AirSky::Wind.X, AirSky::Wind.Y, TownMade->SunX, TownMade->SunY, CitySeed(S));
+				S.bCityHouses = true;
 			}
-			const std::vector<AirCityFire::Blaze::Seat> Seats = S.CityBlaze.Catch(*LandMade->Painter, Now, Fire.X, Fire.Y, Fire.Across);
+			if (TownLies() && S.CityHouses.Holds(TownMade->Picture(), Fire.X, Fire.Y, Fire.Across))
+			{
+				Seats = S.CityHouses.Catch(TownMade->Picture(), Now, Fire.X, Fire.Y, Fire.Across);
+			}
+			else
+			{
+				if (!S.bCityBlaze)
+				{
+					S.CityBlaze.Begin(LandMade->Frames[0], AirSky::Wind.X, AirSky::Wind.Y, CitySeed(S));
+					S.bCityBlaze = true;
+				}
+				Seats = S.CityBlaze.Catch(*LandMade->Painter, Now, Fire.X, Fire.Y, Fire.Across);
+			}
 			if (Seats.empty())
 			{
 				continue; // (all that could burn here burns already)
@@ -111,11 +130,19 @@ void AAirBattle::CityFires(double Now)
 		}
 		Kit->BlockFire(Id, At, static_cast<float>(Fire.Across), TEXT("block"), Houses);
 	}
-	if (!S.bCityBlaze || !CityPicture())
+	if (!CityPicture())
 	{
 		return;
 	}
 	// (what they have burnt so far, on the picture and its smaller copies: twice a second each, a few dozen texels across)
+	for (size_t Which = 0; Which < S.CityHouses.Count() && TownLies(); ++Which)
+	{
+		int Box[4] = { 1, 0, 0, 0 };
+		if (S.CityHouses.Paint(TownMade->Picture(), Which, Now, Box))
+		{
+			TownSend(Box);
+		}
+	}
 	for (size_t Which = 0; Which < S.CityBlaze.Count(); ++Which)
 	{
 		int Box[4] = { 1, 0, 0, 0 };
