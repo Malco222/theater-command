@@ -3044,6 +3044,10 @@ void ASeaBattle::LayAndSteer()
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater); // S6 hook (bow spray)
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only
 		Stage->Steer(Ship.Key, At, Face, Ship.Heel + (Under ? Under->Shudder(Ship.Key, S.BattleT) : 0.0), Ship.Pitch, Heave);
+		if (Ship.bLies)
+		{
+			Stage->LightOil(Ship.Key, S.BattleT); // (going down, and her way off her: her oil burns where she lies)
+		}
 		// (an enemy boat the player has not found: steered in her place, so that found she is where she should be, but not
 		// drawn, and no last sight of her for the camera: SeaShow's SetMine)
 		Stage->SetShown(Ship.Key, Ship.bShown);
@@ -6135,6 +6139,19 @@ void ASeaBattle::RunTrails()
 	{
 		FBreakUp& B = Pair.Value;
 		const double Age = Now - B.T;
+		// (she runs on a little after her back breaks, and her boil, steam and smoke go with her: the Mac's pictures of 24
+		// December had them hundreds of metres astern, over an empty sea, and her halves bare)
+		FVector Cut = FVector::ZeroVector, Way = FVector::ZeroVector;
+		double When = 0.0;
+		const SeaShow::ShipOut* Her = S.Show.Ship(Pair.Key);
+		if (Stage && Her && Her->Doing == SeaShow::Fate::Sinking && Stage->BreakOf(Pair.Key, Cut, When))
+		{
+			const FVector Board = BoardOf(Cut);
+			B.At = FVector2D(Board.X, Board.Y);
+			B.Heading = Her->Heading;
+			const FVector2D Bow = SeaParts::Ahead(Her->Heading) * Her->Speed;
+			Way = WorldVector(Bow.X, Bow.Y, 0.0);
+		}
 		const FVector Gap = World(B.At.X, B.At.Y, 1.5);
 		const int32 Id = SeaParts::BreakIds + Pair.Key;
 		if (Age < 30.0 && Now >= B.NextSteam)
@@ -6149,13 +6166,13 @@ void ASeaBattle::RunTrails()
 		{
 			if (B.bSmoke)
 			{
-				SeaParts::FunnelMove(Kit, Now, Id, Gap, FVector::ZeroVector, 1.0f);
+				SeaParts::FunnelMove(Kit, Now, Id, Gap, Way, 1.0f);
 			}
 			else if (bFunnels)
 			{
 				// (from a fifth of full power, so the rise to full on the next frame reads as the kit's black surge)
-				Kit->TrailStart(Now, Id, Gap, FVector::ZeroVector, TEXT("funnel"), static_cast<float>(FMath::Clamp(B.Beam * 0.5, 1.0, 14.0)));
-				SeaParts::FunnelMove(Kit, Now, Id, Gap, FVector::ZeroVector, 0.2f);
+				Kit->TrailStart(Now, Id, Gap, Way, TEXT("funnel"), static_cast<float>(FMath::Clamp(B.Beam * 0.5, 1.0, 14.0)));
+				SeaParts::FunnelMove(Kit, Now, Id, Gap, Way, 0.2f);
 				B.bSmoke = true;
 				BreakTrails.Add(Id);
 			}

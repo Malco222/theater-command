@@ -265,6 +265,9 @@ public:
 	/** Whether a ship's oil burns on the water where she went down (or round her, ablaze from end to end): one of the
 	 * stage's own black columns. For the real water, which mirrors it (row "realsea"). */
 	bool OilBurns(int32 Id) const { return OilLit.Contains(Id); }
+	/** A ship that went down under way (Steer) lies still now, or near enough: her oil, which waited, is set burning on the
+	 * water where she lies (Sink lights a ship's that lay still at once). Nothing for any other ship, or a second time. */
+	void LightOil(int32 Id, double Now);
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/** The way toward the sun at the hour of the record's attack, in world axes. */
@@ -320,6 +323,7 @@ private:
 		double WayList = 0.0, WayTrim = 0.0;
 		double WayHeave = 0.0; // metres the swell lifts her from her waterline (minus: lets her fall)
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
+		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
 		// stretch fitting it took, and whether her hull holds its far model too (section 1) and which is shown.
 		FString File;
@@ -491,6 +495,7 @@ private:
 	FVector2D ShoreAt(double East, double North) const;
 	void LayShip(const FStageShip& Given);
 	void MoveShip(FShip& Ship, double Now);
+	void BurnOil(FShip& Ship, double Now); // her oil set burning on the water where she is now
 	/** Each ship's near or far model by how far the camera is from her (Advance). */
 	void ShowNearOrFar();
 	/** (SetFineShips.) Lays a ship with her finer model, her Hull made and her turrets on it; false, with nothing made, where

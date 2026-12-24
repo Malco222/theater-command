@@ -2392,7 +2392,18 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 		if (Effects)
 		{
 			Effects->ShellOfSize(GetActorTransform().TransformPosition(Ship->Base + FVector(0.0, 0.0, 3.0 * U)), TEXT("bomb500"), TEXT("water"), true);
-			Effects->Burn(GetActorTransform().TransformPosition(Ship->Base), static_cast<float>(Ship->Beam), 400.0f, -1, true);
+			if (Ship->bUnderWay)
+			{
+				// (under way she takes her fires with her, one on each side of the break, until the sea comes over them)
+				for (const double Off : { -0.05, 0.09 })
+				{
+					Looks.Light(Id, Lie, Ship->Cut + Off, Ship->Beam * 0.8, 400.0, Now, Effects, false);
+				}
+			}
+			else
+			{
+				Effects->Burn(GetActorTransform().TransformPosition(Ship->Base), static_cast<float>(Ship->Beam), 400.0f, -1, true);
+			}
 		}
 	}
 	else if (Effects)
@@ -2405,15 +2416,37 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 			Looks.Light(Id, Lie, 0.0, Ship->Beam * 0.6, 600.0, Now, Effects, false);
 		}
 	}
+	// (her oil: at once where she lies still; a ship under way runs on out of it, so it waits for her, LightOil)
+	Ship->bOilOwed = Ship->bUnderWay;
+	if (!Ship->bUnderWay)
+	{
+		BurnOil(*Ship, Now);
+	}
+	MoveShip(*Ship, Now);
+}
+
+void AAirStage::LightOil(int32 Id, double Now)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (Ship && Ship->bOilOwed)
+	{
+		BurnOil(*Ship, Now);
+	}
+}
+
+void AAirStage::BurnOil(FShip& Ship, double Now)
+{
+	Ship.bOilOwed = false;
 	// Her oil burning on the water where she lies: a fat black column off the slick, one fire a ship, its reach 0.6 of
 	// her length, until the scene ends. A ship ablaze from end to end takes the same black column, its slick round her
 	// and the fires on her deck at its foot (the art director on build 1734: Akagi's greyer deck column read pale
 	// grey-brown, some 97 luma, where a carrier burning end to end sends up Pearl Harbor's black).
 	// A submarine going down leaves none. At most MostOilFires columns (the effects kit, 05:25Z: at 24 the shell bursts
 	// get no room at all): past that a battleship's or a carrier's puts out a destroyer's, and a destroyer's is not lit.
-	if (Ship->Given.Class != TEXT("ss") && !OilLit.Contains(Id))
+	const int32 Id = Ship.Given.Id;
+	if (Ship.Given.Class != TEXT("ss") && !OilLit.Contains(Id))
 	{
-		const int32 Rank = StageParts::OilRank(Ship->Given.Class);
+		const int32 Rank = StageParts::OilRank(Ship.Given.Class);
 		bool bLight = OilLit.Num() < MostOilFires;
 		if (!bLight)
 		{
@@ -2438,15 +2471,15 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 			// "ablaze" row, 01f2dfc7; the art director on Midway 06: a soft black ball, not a column), grown as a fire
 			// burning since her first hit and three minutes at least (Akagi burned for hours). One that goes down leaves
 			// her burning oil, as before. A kit without the ablaze row draws "sunk".
-			const bool bAblaze = How == TEXT("burn");
-			const float Since = bAblaze ? static_cast<float>(FMath::Max(180.0, Ship->FirstHitAt >= 0.0 ? Now - Ship->FirstHitAt : 0.0)) : 0.0f;
-			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship->Base), static_cast<float>(Ship->Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
+			const bool bAblaze = Ship.How == TEXT("burn");
+			// (one that ran on to where she lies grows hers from there: a grown one would hang where she has never been)
+			const float Since = bAblaze && !Ship.bUnderWay ? static_cast<float>(FMath::Max(180.0, Ship.FirstHitAt >= 0.0 ? Now - Ship.FirstHitAt : 0.0)) : 0.0f;
+			if (StageParts::OilFire(Effects, 238000 + Id, GetActorTransform().TransformPosition(Ship.Base), static_cast<float>(Ship.Long * 0.6), bAblaze ? TEXT("ablaze") : TEXT("sunk"), Since))
 			{
 				OilLit.Add(Id, Rank);
 			}
 		}
 	}
-	MoveShip(*Ship, Now);
 }
 
 void AAirStage::MoveShip(FShip& Ship, double Now)
@@ -2556,6 +2589,10 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	}
 	if (Depth >= Ship.High + 25.0)
 	{
+		if (Ship.bOilOwed)
+		{
+			BurnOil(Ship, Now); // (under before she lay still: over the place she went)
+		}
 		Ship.bGone = true;
 		Ship.Hull->SetVisibility(false);
 		if (Ship.Fore)
