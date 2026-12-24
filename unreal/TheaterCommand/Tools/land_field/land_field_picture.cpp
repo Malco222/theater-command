@@ -12,6 +12,8 @@
 #include "Battle/LandCarpet.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandRiver.h"
+#include "Battle/LandDay.h"
+#include "Battle/LandDome.h"
 #include "land_surface_picture.h"
 #include "../fleet_sea/chip.h"
 
@@ -1008,6 +1010,11 @@ namespace LandFieldPicture
 			// (the clouds' shadows' picture moved so its clear disc lies over the field's middle at the start, as the
 			// game's LandBattle lays M_LandCloudShade's "Anchor": U along the field's y, V along its x, in repeats)
 			double AnchorU = 0.0, AnchorV = 0.0;
+			// (the game's own lamps, haze, clouds and grade: GameDay)
+			bool bGame = false;
+			LandDome::Kind Dome = LandDome::Kind::Fair;
+			bool bDomeTurned = false;
+			double CloudSun[3] = { 0, 0, 0 }, CloudSky[3] = { 0, 0, 0 }, Colour = 0.48, Tight = 4.0, Overhead = 1.0, Glitter = 1.0;
 		};
 
 		Light Morning(const Sky& Sk)
@@ -1070,10 +1077,135 @@ namespace LandFieldPicture
 			return L;
 		}
 
+		/** The engine's colour of a lamp by its warmth (FLinearColor::MakeFromColorTemperature). */
+		void WarmthOf(double T, double Out[3])
+		{
+			T = std::clamp(T, 1000.0, 15000.0);
+			const double U = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T) / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
+			const double W = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T) / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
+			const double X = 3.0 * U / (2.0 * U - 8.0 * W + 4.0), Y = 2.0 * W / (2.0 * U - 8.0 * W + 4.0), Z = 1.0 - X - Y;
+			const double Bx = X / Y, Bz = Z / Y;
+			Out[0] = std::max(0.0, 3.2404542 * Bx - 1.5371385 - 0.4985314 * Bz);
+			Out[1] = std::max(0.0, -0.9692660 * Bx + 1.8760108 + 0.0415560 * Bz);
+			Out[2] = std::max(0.0, 0.0556434 * Bx - 0.2040259 + 1.0572252 * Bz);
+		}
+
+		/** What the picture makes of a light in the game: its stop down and the curve's own measure together (found from the
+		 * Mac's stills of 24 December: the horizon's haze at 175 of 255, evening ground at 14). */
+		constexpr double GameStop = 0.39;
+
+		/** LAND_FIELD_LAMPS=1: the picture lit as the game lights the battle, by the same sums (LandDay), its haze, its film sky
+		 * (LandDome's pictures) and its grade, with the words on trial ("lowsun", "hours"). LAND_FIELD_HOUR=19: at another hour
+		 * of sun time; LAND_FIELD_LOWSUN=open,shade,kelvin,colour: other numbers for the low sun. */
+		bool GameDay(Light& L, const LandField::Ground& G, const LandField::Field& F, const Sky& Sk)
+		{
+			const char* Asked = std::getenv("LAND_FIELD_LAMPS");
+			if (!Asked || std::atoi(Asked) == 0) return false;
+			const bool bDeck = Sk.Cover >= 0.8 || Sk.Overcast >= 1.0;
+			double Hour = F.Tried("hours") ? LandDay::HourOf(F.Seed, Sk.Lat, F.Month, Sk.Cover, bDeck, Sk.Hour) : Sk.Hour;
+			if (const char* H = std::getenv("LAND_FIELD_HOUR")) Hour = std::atof(H);
+			const LandDay::Way Way = LandDay::SunWay(Sk.Lat, F.Month, Hour);
+			L.Sun = { Way.X, Way.Y, Way.Z };
+			LandDay::Ask Day;
+			Day.Cover = Sk.Cover;
+			const double T = std::clamp((Sk.Cover - 0.55) / 0.3, 0.0, 1.0);
+			Day.Overcast = bDeck ? 1.0 : T * T * (3.0 - 2.0 * T);
+			Day.SunZ = Way.Z;
+			Day.Snow = G.SnowLying();
+			Day.bLow = F.Tried("lowsun") || F.Tried("hours");
+			double Colour = LandDay::ColourLow;
+			if (const char* N = std::getenv("LAND_FIELD_LOWSUN")) std::sscanf(N, "%lf,%lf,%lf,%lf", &Day.Open, &Day.ShadeLow, &Day.KelvinLow, &Colour);
+			const LandDay::Lamps Lit = LandDay::LampsOf(Day);
+			double Warm[3], Cool[3];
+			WarmthOf(Lit.KeyKelvin, Warm);
+			WarmthOf(Lit.FillKelvin, Cool);
+			const double Haze[3] = { 0.62 * Sk.HazeTint[0], 0.66 * Sk.HazeTint[1], 0.70 * Sk.HazeTint[2] };
+			const double Dull[3] = { 0.50, 0.52, 0.54 };
+			double Ink[3];
+			for (int C = 0; C < 3; ++C) Ink[C] = Haze[C] + (Dull[C] - Haze[C]) * Day.Overcast;
+			LandDay::Air Air{ { Ink[0], Ink[1], Ink[2] }, { 0.0, 0.0, 0.0 } };
+			if (Day.bLow) Air = LandDay::AirOf(Ink, Day.SunZ, Day.Overcast);
+			const double Up = std::asin(std::clamp(Way.Z, 0.0, 1.0)) * 180.0 / Pi;
+			L.Dome = LandDome::KindOf(bDeck, Sk.Cover, Up);
+			L.bDomeTurned = (F.Seed & 1) != 0;
+			const LandDome::Ink Clouds = LandDome::InksOf(L.Dome, Up, Day.Overcast);
+			for (int C = 0; C < 3; ++C)
+			{
+				L.SunCol[C] = GameStop * Lit.Key * Warm[C] / Pi;
+				L.Sky[C] = GameStop * Lit.Shade * Lit.Whole * Cool[C] / Pi;
+				L.Bounce[C] = 0.10 * GameStop * Lit.Whole * Warm[C] / Pi;
+				L.HazeCol[C] = GameStop * Air.Ink[C];
+				L.HazeSun[C] = GameStop * (Air.Ink[C] + Air.Toward[C]);
+				L.CloudSun[C] = Clouds.Sun[C];
+				L.CloudSky[C] = Clouds.Sky[C];
+			}
+			L.Tight = Air.Tight;
+			L.Glitter = Lit.Glitter;
+			if (Day.bLow) L.Overhead = LandDay::SkyTimes(Day.SunZ, Day.Overcast);
+			if (Day.bLow) L.Colour += (Colour - L.Colour) * LandDay::Evening(Day.SunZ, Day.Overcast);
+			L.Exposure = 0.82; // (the haze's strengths are told against this: they stand as they are)
+			L.Soft = Day.Overcast;
+			L.Cover = Sk.Cover;
+			L.bGame = true;
+			std::printf("  the game's lamps: %s (%.2f h), the sun %.0f degrees up; key %.2f at %.0f K, fill %.2f, the sky light %.2f, shade %.2f of %.2f; the sky %s%s\n", LandDay::NameOf(Sk.Lat, F.Month, Hour), Hour, Up,
+				Lit.Key, Lit.KeyKelvin, Lit.Fill, Lit.SkyLight, Lit.Shade, Lit.Whole, LandDome::NameOf(L.Dome), Day.bLow ? ", lowsun" : "");
+			return true;
+		}
+
+		/** The film sky's picture for a kind of day (Tools/land_look/T_LandSky*.png), read once. */
+		struct DomePicture
+		{
+			int W = 0, H = 0;
+			std::vector<uint8_t> Px;
+			explicit DomePicture(const char* Kind)
+			{
+				std::string Path = __FILE__;
+				const size_t Cut = Path.rfind("land_field/");
+				Path = (Cut == std::string::npos ? std::string("Tools/") : Path.substr(0, Cut)) + "land_look/T_LandSky" + Kind + ".png";
+				FILE* P = popen(("convert '" + Path + "' -resize 4096x512! -depth 8 RGBA:- 2>/dev/null").c_str(), "r");
+				if (!P) return;
+				Px.resize(4096u * 512u * 4u);
+				const size_t Got = std::fread(Px.data(), 1, Px.size(), P);
+				pclose(P);
+				if (Got == Px.size())
+				{
+					W = 4096;
+					H = 512;
+				}
+			}
+			void At(double U, double V, double Out[4]) const
+			{
+				const double X = (U - std::floor(U)) * W - 0.5, Y = std::clamp(V * H - 0.5, 0.0, H - 1.001);
+				const int I = static_cast<int>(std::floor(X)), J = static_cast<int>(Y);
+				const double FX = X - I, FY = Y - J;
+				for (int C = 0; C < 4; ++C)
+				{
+					auto P = [&](int A, int B) { return Px[(static_cast<size_t>(std::min(B, H - 1)) * W + static_cast<size_t>((A + W) % W)) * 4 + static_cast<size_t>(C)] / 255.0; };
+					Out[C] = (P(I, J) * (1.0 - FX) + P(I + 1, J) * FX) * (1.0 - FY) + (P(I, J + 1) * (1.0 - FX) + P(I + 1, J + 1) * FX) * FY;
+				}
+			}
+		};
+		const DomePicture& DomeOf(LandDome::Kind K)
+		{
+			static const DomePicture Fair("Fair"), Towers("Towers"), Low("Low"), Deck("Deck");
+			return K == LandDome::Kind::Fair ? Fair : K == LandDome::Kind::Towers ? Towers : K == LandDome::Kind::Low ? Low : Deck;
+		}
+
+		/** What the game's grade and curve make of a light: colour held back, contrast about middle grey, the filmic curve. */
+		void GameTone(const Light& L, double Out[3])
+		{
+			const double Grey = 0.2126 * Out[0] + 0.7152 * Out[1] + 0.0722 * Out[2];
+			for (int C = 0; C < 3; ++C)
+			{
+				const double Held = std::max(0.0, Grey + (Out[C] - Grey) * L.Colour);
+				Out[C] = Filmic(0.18 * std::pow(Held / 0.18, 1.42));
+			}
+		}
+
 		/** The haze's colour along a ray: bluish away from the sun, warmer and brighter toward it. */
 		void HazeOf(const Light& L, const V3& Ray, double Out[3])
 		{
-			const double Toward = std::pow(std::max(0.0, Dot(Ray, L.Sun)), 3.0);
+			const double Toward = std::pow(std::max(0.0, Dot(Ray, L.Sun)), L.bGame ? L.Tight : 3.0);
 			for (int C = 0; C < 3; ++C) Out[C] = L.HazeCol[C] + (L.HazeSun[C] - L.HazeCol[C]) * Toward;
 		}
 
@@ -1081,6 +1213,26 @@ namespace LandFieldPicture
 		{
 			double Haze[3];
 			HazeOf(L, Ray, Haze);
+			if (L.bGame)
+			{
+				// (the film sky, M_LandFilmSky's sum with LandDome's inks, the clear sky behind it as the Mac's stills have it, and
+				// the low haze over both)
+				const double Cos = std::max(0.0, Dot(Ray, L.Sun)), High = std::asin(std::clamp(Ray.Z, 0.0, 1.0)), Fair = 1.0 - L.Soft;
+				const double Round = std::atan2(Ray.X, Ray.Y) - std::atan2(L.Sun.X, L.Sun.Y);
+				double Of[4];
+				DomeOf(L.Dome).At((L.bDomeTurned ? -Round : Round) / (2.0 * Pi), 1.0 - LandDome::UpAt(High * 180.0 / Pi), Of);
+				const double Fog = std::min(0.98, 1.0 - std::pow(2.0, -0.055 / std::max(Ray.Z, 0.004)));
+				const double Blue[3] = { 0.050, 0.060, 0.080 }, Glow[3] = { 1.0, 0.93, 0.8 };
+				const double There = Of[3] * std::clamp((High * 180.0 / Pi - 0.35) / 1.65, 0.0, 1.0), Clear = std::pow(Of[2], 0.4);
+				for (int C = 0; C < 3; ++C)
+				{
+					const double Sheer = L.Overhead * Blue[C] + 0.01 * std::exp(-4.0 * Ray.Z) + Fair * (0.12 * std::pow(Cos, 12.0) + 0.5 * std::pow(Cos, 200.0) + (Cos > 0.99996 ? 20.0 : 0.0)) * Glow[C];
+					const double Cloud = GameStop * (std::pow(4.0 * Of[0] * Of[0], 1.5) * L.CloudSun[C] + Of[1] * Of[1] * L.CloudSky[C]);
+					const double Seen = Haze[C] + (Cloud - Haze[C]) * Clear;
+					Out[C] = (GameStop * Sheer * (1.0 - There) + Seen * There) * (1.0 - Fog) + Haze[C] * Fog;
+				}
+				return;
+			}
 			const double Up = std::max(0.0, Ray.Z);
 			const double Zenith[3] = { 0.14, 0.26, 0.52 };
 			const double T = std::pow(Up, 0.45);
@@ -1231,7 +1383,7 @@ namespace LandFieldPicture
 			const float3 Eye{ F(Ray.X), F(Ray.Y), F(Ray.Z) }, Turn = Ink.Turned(Eye, Lean);
 			double Above[3];
 			SkyOf(L, P, { Turn.x, Turn.y, Turn.z }, Above);
-			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), 0.6f }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
+			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
 			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
 			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
 			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean), { Crust.x, Crust.y, Crust.z }, Ice);
@@ -1297,7 +1449,7 @@ namespace LandFieldPicture
 									break;
 								}
 							}
-							Lit += (1.0 - Lit) * 0.8 * L.Soft; // (a grey day's shadows soft)
+							Lit += (1.0 - Lit) * (L.bGame ? 0.25 : 0.8) * L.Soft; // (a grey day's shadows soft)
 							// (the game's clouds' shadows: where this point's sun ray meets the clouds' base, as M_LandCloudShade lays
 							// them: how far inside a cloud (red, metres either side of 0.5 over 400), the edge blurred over 30 m,
 							// the clouds the day's cover keeps (blue under four fifths of the cover, at most 0.4, over the 0.41 the
@@ -1370,7 +1522,8 @@ namespace LandFieldPicture
 							const double Hide = std::clamp(static_cast<double>((*OverCover)[K]), 0.0, 1.0), Add = (*OverLight)[K];
 							for (int C = 0; C < 3; ++C) Out[C] = Out[C] * (1.0 - Hide) + Haze[C] / L.Exposure * 0.82 * Add;
 						}
-						for (int C = 0; C < 3; ++C) Lin[K * 3 + C] = static_cast<float>(Filmic(Out[C] * L.Exposure));
+						if (L.bGame) GameTone(L, Out);
+						for (int C = 0; C < 3; ++C) Lin[K * 3 + C] = static_cast<float>(L.bGame ? Out[C] : Filmic(Out[C] * L.Exposure));
 					}
 			};
 			const int Of = Threads();
@@ -1531,6 +1684,7 @@ namespace LandFieldPicture
 	{
 		for (int K = 0; K < 256; ++K) LinearOf[K] = static_cast<float>(Linear(K));
 		Light Lamp = Morning(Sk);
+		GameDay(Lamp, G, F, Sk);
 		{
 			const double MidX = 0.5 * F.Width(), MidY = 0.5 * F.Depth(), MidZ = G.At(MidX, MidY).Z;
 			const double Climb = (Lamp.Base - MidZ) / std::max(Lamp.Sun.Z, 0.15);

@@ -10,6 +10,7 @@
 #include "Battle/LandShade.h"
 #include "Battle/LandCrater.h"
 #include "Battle/LandField.h"
+#include "Battle/LandDay.h"
 #include "Battle/LandGrass.h"
 #include "Battle/LandScape.h"
 #include "Battle/LandTrench.h"
@@ -1291,6 +1292,51 @@ namespace
 	}
 }
 
+/** The day's light (Battle/LandDay): a high sun keeps the numbers that every battle was lit by, a low one opens the field
+ * to them without a jump on the way down, and the hours stand where a sun is up. */
+void CheckDay()
+{
+	const double Rad = 3.14159265358979323846 / 180.0;
+	double Off = 0.0, Darkest = 1e9, Jump = 0.0;
+	for (const double Cover : { 0.1, 0.45, 0.7 })
+	{
+		LandDay::Lamps Last;
+		for (int Tenths = 900; Tenths >= 80; --Tenths)
+		{
+			LandDay::Ask A;
+			A.Cover = Cover;
+			A.SunZ = std::sin(Tenths / 10.0 * Rad);
+			// (HideTheTable's own sums, as they stood before LandDay)
+			const double Whole = (7.0 - 2.5 * Cover) * A.SunZ + 0.5, Key = 0.64 * Whole / A.SunZ, Sky = std::max(0.72 + 0.25 * Cover, 0.6 * 0.36 * Whole / 0.15);
+			const double Fill = std::max(0.05, (0.36 * Whole - 0.15 * Sky) / std::sin(60.0 * Rad));
+			const LandDay::Lamps Was = LandDay::LampsOf(A);
+			Off = std::max({ Off, std::fabs(Was.Key - Key), std::fabs(Was.SkyLight - Sky), std::fabs(Was.Fill - Fill) });
+			A.bLow = true;
+			const LandDay::Lamps Now = LandDay::LampsOf(A);
+			if (Tenths >= 400) Off = std::max({ Off, std::fabs(Now.Key - Key), std::fabs(Now.SkyLight - Sky), std::fabs(Now.Fill - Fill), std::fabs(Now.KeyKelvin - 5200.0) });
+			Darkest = std::min(Darkest, Now.Whole / ((7.0 - 2.5 * Cover) * std::sin(40.0 * Rad) + 0.5));
+			if (Tenths < 900) Jump = std::max({ Jump, std::fabs(Now.Key - Last.Key), std::fabs(Now.Shade - Last.Shade) * 10.0, std::fabs(Now.KeyKelvin - Last.KeyKelvin) / 200.0 });
+			Last = Now;
+		}
+	}
+	Check(Off < 1e-9, "a high sun's lamps are what they were", Fmt("%.12f off at the most", Off));
+	Check(Darkest > 0.8 && Jump < 0.2, "a low sun lights the field, and sinks without a jump", Fmt("%.2f of a high sun's light at the least; %.3f the most a tenth of a degree changes", Darkest, Jump));
+	int Lows = 0, Kept = 0, All = 0;
+	double Least = 90.0;
+	for (int Month = 1; Month <= 12; ++Month)
+		for (uint64_t Seed = 1; Seed <= 200; ++Seed)
+		{
+			const double Hour = LandDay::HourOf(Seed * 7919, 49.0, Month, 0.3, false, 10.0), Height = LandDay::SunHeight(49.0, Month, Hour);
+			++All;
+			Kept += Hour == 10.0 ? 1 : 0;
+			Lows += Height < 18.0 ? 1 : 0;
+			Least = std::min(Least, Height);
+		}
+	Check(Least > LandDay::LeastSun && Lows > All / 4 && Kept > All / 5 && Kept < All * 2 / 5, "the campaign's battles are fought from the first light to the last sun",
+		Fmt("the lowest sun %.0f degrees; %.0f in a hundred under 18", Least, 100.0 * Lows / All) + Fmt(", %.0f at ten as before", 100.0 * Kept / All));
+	Check(LandDay::HourOf(5, 49.0, 7, 0.3, false, 9.5) == 9.5 && LandDay::HourOf(5, 49.0, 7, 0.9, true, 11.0) == 11.0, "a recording's own hour and a closed sky's stay", "");
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2)
@@ -1298,6 +1344,7 @@ int main(int Argc, char** Argv)
 		std::fprintf(stderr, "usage: land_field_test <recording.json> [picture folder]\n");
 		return 2;
 	}
+	CheckDay();
 	std::ifstream In(Argv[1], std::ios::binary);
 	std::stringstream Buf;
 	Buf << In.rdbuf();

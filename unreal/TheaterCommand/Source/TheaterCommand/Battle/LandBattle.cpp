@@ -10,6 +10,7 @@
 #include "Battle/LandBench.h"
 #include "Battle/LandCarpet.h"
 #include "Battle/LandFell.h"
+#include "Battle/LandDay.h"
 #include "Battle/LandDome.h"
 #include "Battle/LandRiver.h"
 #include "Battle/LandGrass.h"
@@ -193,6 +194,21 @@ namespace LandParts
 		}
 	}
 
+	/**
+	 * The last light keeps its colour (release 2, the trial "lowsun"; Battle/LandDay): the grade that drains a war film's
+	 * day to a half lets go of it as the sun sinks, Late 0 (by day) to 1. Laid over Grade's numbers, never under them.
+	 */
+	static void KeepColour(FPostProcessSettings& Lens, double Late, double Most)
+	{
+		if (Late <= 0.0 || !Lens.bOverride_ColorSaturationMidtones)
+		{
+			return;
+		}
+		const auto Kept = [Late, Most](const FVector4& Now) { const double To = FMath::Lerp(Now.X, FMath::Max(Now.X, Most), FMath::Min(1.0, Late)); return FVector4(To, To, To, 1.0); };
+		Lens.ColorSaturationShadows = Kept(Lens.ColorSaturationShadows);
+		Lens.ColorSaturationMidtones = Kept(Lens.ColorSaturationMidtones);
+	}
+
 	static std::string Narrow(const FString& Text)
 	{
 		const FTCHARToUTF8 Utf8(*Text);
@@ -358,22 +374,9 @@ namespace LandParts
 	 */
 	static FVector SunWay(double Lat, int Month, double Hour)
 	{
-		const double Day = (Month - 1) * 30.4 + 15.0;
-		const double Decl = FMath::DegreesToRadians(23.44) * FMath::Sin(2.0 * PI * (284.0 + Day) / 365.0);
-		const double Phi = FMath::DegreesToRadians(Lat);
-		const double H = FMath::DegreesToRadians(15.0 * (Hour - 12.0));
-		const double SinAlt = FMath::Sin(Phi) * FMath::Sin(Decl) + FMath::Cos(Phi) * FMath::Cos(Decl) * FMath::Cos(H);
-		const double Alt = FMath::Asin(FMath::Clamp(SinAlt, -1.0, 1.0));
-		// (bearing from north, clockwise: east in the morning, west after noon)
-		const double CosAz = (FMath::Sin(Decl) - FMath::Sin(Alt) * FMath::Sin(Phi)) / FMath::Max(1e-6, FMath::Cos(Alt) * FMath::Cos(Phi));
-		double Az = FMath::Acos(FMath::Clamp(CosAz, -1.0, 1.0));
-		if (H > 0.0)
-		{
-			Az = 2.0 * PI - Az;
-		}
-		// (never under 8 degrees: a battle by day keeps a sun over the hedges)
-		const double Up = FMath::Max(Alt, FMath::DegreesToRadians(8.0));
-		return FVector(FMath::Sin(Az) * FMath::Cos(Up), FMath::Cos(Az) * FMath::Cos(Up), FMath::Sin(Up));
+		// (the sums are LandDay's: the cloud's painter lights its pictures by the same sun)
+		const LandDay::Way Way = LandDay::SunWay(Lat, Month, Hour);
+		return FVector(Way.X, Way.Y, Way.Z);
 	}
 
 	/** A mesh of the ground's (field frame, metres) as the engine takes it: the field's x and y swapped (x east is
@@ -1486,6 +1489,15 @@ bool ALandBattle::BeginReplay(const FString& InKey)
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the night patrol: block %d, %d men (%d written in), out %.0f s to %.0f s, %s, %d flares%s"),
 			S.Rec.Night.Unit, S.Rec.Night.Count, PatrolMen, S.Rec.Night.T0, S.Rec.Night.T1, S.Rec.Night.bFound ? TEXT("the post found") : TEXT("nothing found"),
 			static_cast<int32>(S.Rec.Night.Flares.size()), S.Rec.Night.Alerted >= 0.0 ? TEXT(", the defence alerted") : TEXT(""));
+	}
+	// (release 2, on trial "hours", Battle/LandDay: a battle of the campaign at the hour its seed picks, from the first
+	// light to the last sun, not at ten or eleven every time. The look of it only: the fight knows no hour)
+	if (LandParts::OnTrial("hours"))
+	{
+		LandFeed::Sky& Sky = S.Rec.Weather;
+		const int Month = LandParts::MonthOf(S.Rec.Date);
+		Sky.Hour = LandDay::HourOf(S.Rec.Seed, Sky.Lat, Month, Sky.Cover, Sky.Kind == "deck", Sky.Hour);
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: fought in %s, %.1f by the sun, which stands %.0f degrees up (hours, release 2)"), ANSI_TO_TCHAR(LandDay::NameOf(Sky.Lat, Month, Sky.Hour)), Sky.Hour, LandDay::SunHeight(Sky.Lat, Month, Sky.Hour));
 	}
 	UE_LOG(LogTheater, Display, TEXT("Land battle: %s read in %.0f ms: \"%s\", %s, %d tracks, %d rounds, %.0f s"), *Key, (LandParts::Seconds() - Began) * 1000.0,
 		*LandParts::Wide(S.Rec.Title), *LandParts::Wide(S.Rec.Date), static_cast<int32>(S.Rec.Tracks.size()), static_cast<int32>(S.Rec.Rounds.size()), S.Rec.End);
@@ -2942,6 +2954,7 @@ bool ALandBattle::Open()
 		// (the recording's grade where it gives one, over the look's own where its ground is not the bocage's: LandScape)
 		const LandScape::Air LookAir = LandScape::AirOf(LandScape::LookOf(FieldPtr->LookWord()), FieldPtr->SnowLying(), Rec.Weather.Lat, Rec.Weather.Lon, LandParts::MonthOf(Rec.Date), LandParts::TrialWords());
 		LandParts::Grade(Lens->PostProcessSettings, &Rec.Weather, &LookAir);
+		LandParts::KeepColour(Lens->PostProcessSettings, SunLate, SunLateColour);
 		// The footprint shade lighter where snow lies (LandShade::SnowStrength; the art director's Mac pass 1, B4: a
 		// jeep stood in a near-black patch on the snow), over LoadInks' strength ("-TheaterLandFootShade=").
 		if (ShadeInk)
@@ -7400,6 +7413,12 @@ struct FLandSky
 	double Overcast = 0.0;
 	// The light it gives (strengths in the engine's lux; the fill a lamp that throws no shadow).
 	float Key = 4.0f, Fill = 1.5f, SkyLight = 0.8f, FillKelvin = 7500.0f, KeyAngle = 0.53f, Disc = 0.006f;
+	/** The sun's warmth; and, on trial "lowsun" (Battle/LandDay), how much of an evening it is, 0 to 1, how much of the
+	 * picture's colour the grade then keeps, how strong the sun's glitter on water is, and what of the sun's stronger,
+	 * redder light the open sky is to leave out. */
+	float KeyKelvin = 5200.0f;
+	double Late = 0.0, ColourLate = LandDay::ColourLow, Glitter = 1.0;
+	FLinearColor SkyKept = FLinearColor::White;
 	FRotator FillFacing = FRotator::ZeroRotator;
 	/** Shaded open ground's light against sunlit, before the grade (the share asked, -TheaterLandFill). */
 	double Shade = 0.36;
@@ -7601,17 +7620,45 @@ void ALandBattle::HideTheTable()
 		double SkyShare = 0.6;
 		LandLook::Asked(TEXT("TheaterLandSkyShare="), { &SkyShare });
 		SkyShare = FMath::Clamp(SkyShare, 0.0, 0.95);
-		Day.Shade = FMath::Clamp(FMath::Lerp(ShadeFair, ShadeDull, Day.Overcast), 0.02, 0.95);
+		// (the sums stand in Battle/LandDay, with the low sun's own on trial "hours", or "lowsun" alone: "-TheaterLandLowSun=open,shade,kelvin,
+		// colour" tries other numbers for the sun at its lowest)
+		LandDay::Ask Asks;
+		Asks.Cover = Day.Cover;
+		Asks.Overcast = Day.Overcast;
+		Asks.SunZ = TowardSun.Z;
+		Asks.Snow = State.IsValid() && State->Field ? FMath::Clamp(State->Field->SnowLying(), 0.0, 1.0) : 0.0;
+		Asks.ShadeFair = ShadeFair;
+		Asks.ShadeDull = ShadeDull;
+		Asks.FillKelvin = Kelvin;
+		Asks.FillUp = FillUpDeg;
+		Asks.SkyShare = SkyShare;
+		const LandDay::Lamps Plain = LandDay::LampsOf(Asks);
+		Asks.bLow = LandParts::OnTrial("lowsun") || LandParts::OnTrial("hours");
+		LandLook::Asked(TEXT("TheaterLandLowSun="), { &Asks.Open, &Asks.ShadeLow, &Asks.KelvinLow, &Day.ColourLate });
+		const LandDay::Lamps Lit = LandDay::LampsOf(Asks);
+		Day.Shade = Lit.Shade;
 		// (what a far man's shadow leaves of it, DrawManShades)
 		SunShadeLight = LandShade::Sunlit(Day.Shade, Day.Overcast);
-		const double SunUp = FMath::Max(TowardSun.Z, FMath::Sin(FMath::DegreesToRadians(8.0)));
-		const double Whole = (7.0 - 2.5 * Day.Cover) * SunUp + 0.5;
-		Day.Key = static_cast<float>((1.0 - Day.Shade) * Whole / SunUp);
-		// (the sky light's own share on open ground, from the table's daylight cubemap: about 0.15 of its strength, as
-		// cut 1's shade measured; SkyShare of the shade from it, never less than cut 4's; the fill gives the rest)
-		Day.SkyLight = static_cast<float>(FMath::Max(0.72 + 0.25 * Day.Cover, SkyShare * Day.Shade * Whole / 0.15));
+		Day.Key = static_cast<float>(Lit.Key);
+		Day.KeyKelvin = static_cast<float>(Lit.KeyKelvin);
+		Day.Glitter = Lit.Glitter;
+		Day.SkyLight = static_cast<float>(Lit.SkyLight);
+		Day.Fill = static_cast<float>(Lit.Fill);
+		if (Asks.bLow)
+		{
+			// (the engine draws its open sky from the key: a stronger, redder key would turn it to brass overhead. It keeps the
+			// day's own blue, a little lighter as the lens opens)
+			Day.Late = LandDay::Evening(TowardSun.Z, Day.Overcast);
+			const FLinearColor Was = FLinearColor::MakeFromColorTemperature(5200.0f), Now = FLinearColor::MakeFromColorTemperature(Day.KeyKelvin);
+			const double Times = LandDay::SkyTimes(TowardSun.Z, Day.Overcast) * Plain.Key / FMath::Max(0.01, Lit.Key);
+			const auto Part = [Times](float From, float To) { return static_cast<float>(FMath::Clamp(Times * From / FMath::Max(0.05f, To), 0.05, 4.0)); };
+			Day.SkyKept = FLinearColor(Part(Was.R, Now.R), Part(Was.G, Now.G), Part(Was.B, Now.B));
+			UE_LOG(LogTheater, Display, TEXT("Land battle look: a low sun's light (lowsun, release 2): %.0f per cent an evening; on open ground %.2f where it was %.2f, in the shade %.2f where it was %.2f; the sun at %.0f K"),
+				Day.Late * 100.0, Lit.Whole, Plain.Whole, Lit.Shade * Lit.Whole, Plain.Shade * Plain.Whole, Lit.KeyKelvin);
+		}
+		SunLate = Day.Late;
+		SunLateColour = Day.ColourLate;
 		const double FillUp = FMath::DegreesToRadians(FMath::Clamp(FillUpDeg, 15.0, 90.0));
-		Day.Fill = static_cast<float>(FMath::Max(0.05, (Day.Shade * Whole - 0.15 * Day.SkyLight) / FMath::Sin(FillUp)));
 		FVector Away = FVector(-TowardSun.X, -TowardSun.Y, 0.0).GetSafeNormal();
 		if (Away.IsNearlyZero())
 		{
@@ -7658,6 +7705,14 @@ void ALandBattle::HideTheTable()
 		const LandWeather::Weather& Falls = State->Weather;
 		HazeDensity *= Falls.HazeTimes;
 		HazeInk = FMath::Lerp(HazeInk, FLinearColor(static_cast<float>(Falls.HazeInk[0]), static_cast<float>(Falls.HazeInk[1]), static_cast<float>(Falls.HazeInk[2])), static_cast<float>(Falls.HazeToward));
+	}
+	// (release 2, on trial "lowsun": the evening's air, gold into the sun and mauve away from it; Battle/LandDay)
+	LandDay::Air Evening{ { HazeInk.R, HazeInk.G, HazeInk.B }, { 0.0, 0.0, 0.0 } };
+	if (Day.Late > 0.0)
+	{
+		const double Own[3] = { HazeInk.R, HazeInk.G, HazeInk.B };
+		Evening = LandDay::AirOf(Own, TowardSun.Z, Day.Overcast);
+		HazeInk = FLinearColor(static_cast<float>(Evening.Ink[0]), static_cast<float>(Evening.Ink[1]), static_cast<float>(Evening.Ink[2]));
 	}
 	FallInk = HazeInk;
 	// (old smoke pales into the air behind it, the effects kit's slow smoke: the horizon's haze as the screen shows it,
@@ -7718,6 +7773,15 @@ void ALandBattle::HideTheTable()
 				Fog->SetFogHeightFalloff(static_cast<float>(HazeFalloff));
 				Fog->SetFogMaxOpacity(static_cast<float>(FMath::Clamp(HazeMost, 0.0, 1.0)));
 				Fog->SetFogInscatteringColor(HazeInk);
+				Kept.Toward = Fog->DirectionalInscatteringLuminance;
+				Kept.TowardTight = Fog->DirectionalInscatteringExponent;
+				Kept.TowardStart = Fog->DirectionalInscatteringStartDistance;
+				if (Day.Late > 0.0)
+				{
+					Fog->SetDirectionalInscatteringExponent(static_cast<float>(Evening.Tight));
+					Fog->SetDirectionalInscatteringStartDistance(static_cast<float>(FMath::Max(0.0, HazeStart) * UnitsPerMetre));
+					Fog->SetDirectionalInscatteringColor(FLinearColor(static_cast<float>(Evening.Toward[0]), static_cast<float>(Evening.Toward[1]), static_cast<float>(Evening.Toward[2])));
+				}
 			}
 			TArray<UDirectionalLightComponent*> Lights;
 			Environment->GetComponents(Lights);
@@ -7863,7 +7927,7 @@ void ALandBattle::HideTheTable()
 					KeyLight->SetEnableLightShaftBloom(true);
 					KeyLight->SetBloomScale(SunShaftBloom);
 					KeyLight->SetBloomThreshold(8.0f);
-					KeyLight->SetBloomTint(FColor(255, 236, 200));
+					KeyLight->SetBloomTint(Day.Late > 0.0 ? FColor(255, static_cast<uint8>(236 - FMath::RoundToInt(30.0 * Day.Late)), static_cast<uint8>(200 - FMath::RoundToInt(64.0 * Day.Late))) : FColor(255, 236, 200));
 				}
 				UE_LOG(LogTheater, Display, TEXT("Land battle look: the clouds' shadows %s, the sun's shafts %s"),
 					bShadows ? *FString::Printf(TEXT("ON (cover %.3f, %.2f of the sun under a cloud, the ground's paint %s)"), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Cover")), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Dark")),
@@ -7984,7 +8048,7 @@ void ALandBattle::HideTheTable()
 	GetComponents(Atmospheres);
 	for (USkyAtmosphereComponent* Atmosphere : Atmospheres)
 	{
-		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Lift, Lift, Lift));
+		Atmosphere->SetSkyLuminanceFactor(FLinearColor(Lift * Day.SkyKept.R, Lift * Day.SkyKept.G, Lift * Day.SkyKept.B));
 		Atmosphere->SetMieAnisotropy(0.75f);
 		Atmosphere->SetRayleighScatteringScale(static_cast<float>(0.0331 * FMath::Max(0.0, SkyAir)));
 		Atmosphere->SetMieScatteringScale(static_cast<float>(0.003996 * FMath::Max(0.0, SkyDust)));
@@ -8004,6 +8068,7 @@ void ALandBattle::HideTheTable()
 			Over->Priority = 0.0f;
 			Over->BlendWeight = 1.0f;
 			LandParts::Grade(Over->Settings, State.IsValid() ? &State->Rec.Weather : nullptr, &LookAir);
+			LandParts::KeepColour(Over->Settings, Day.Late, Day.ColourLate);
 			Day.Grade = Over;
 		}
 	}
@@ -8018,9 +8083,9 @@ void ALandBattle::HideTheTable()
 	LightTheBattle();
 	LaySky();
 	LayRiver();
-	UE_LOG(LogTheater, Display, TEXT("Land battle look: %s, cover %.2f (overcast %.2f), clouds from %.0f m; the sun %.0f degrees up; key %.2f, the sky's fill %.2f at %.0f K and the sky light %.2f, shaded open ground %.2f of sunlit in light before the grade; the haze from %.0f m, %.4f at the ground (%.0f m), falloff %.3f, at most %.2f; the sky %.2f bright (its own pixels %.2f, for the sun's height), air %.2f, dust %.2f, haze over it %.2f (%d skies)"),
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: %s, cover %.2f (overcast %.2f), clouds from %.0f m; the sun %.0f degrees up; key %.2f at %.0f K, the sky's fill %.2f at %.0f K and the sky light %.2f, shaded open ground %.2f of sunlit in light before the grade; the haze from %.0f m, %.4f at the ground (%.0f m), falloff %.3f, at most %.2f; the sky %.2f bright (its own pixels %.2f, for the sun's height), air %.2f, dust %.2f, haze over it %.2f (%d skies)"),
 		Day.bDeck ? TEXT("a deck") : TEXT("cumulus"), Day.Cover, Day.Overcast, Day.Base, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(TowardSun.Z, -1.0, 1.0))),
-		Day.Key, Day.Fill, Day.FillKelvin, Day.SkyLight, Day.Shade, HazeStart, HazeDensity, GroundMean, HazeFalloff, HazeMost, SkyShine, Lift, SkyAir, SkyDust, HazeOver, Atmospheres.Num());
+		Day.Key, Day.KeyKelvin, Day.Fill, Day.FillKelvin, Day.SkyLight, Day.Shade, HazeStart, HazeDensity, GroundMean, HazeFalloff, HazeMost, SkyShine, Lift, SkyAir, SkyDust, HazeOver, Atmospheres.Num());
 }
 
 void ALandBattle::LightTheBattle()
@@ -8051,7 +8116,7 @@ void ALandBattle::LightTheBattle()
 		{
 			Light->SetIntensity(Want);
 		}
-		const float Warmth = bKey ? 5200.0f : Day->FillKelvin;
+		const float Warmth = bKey ? Day->KeyKelvin : Day->FillKelvin;
 		if (!FMath::IsNearlyEqual(Light->Temperature, Warmth, 1.0f))
 		{
 			Light->SetTemperature(Warmth);
@@ -8096,6 +8161,12 @@ void ALandBattle::LaySky()
 	const LandFeed::Recording& Rec = State->Rec;
 	Day.Sun = AirSky::Vec(TowardSun.Y, TowardSun.X, TowardSun.Z);
 	Day.Light = Day.bDeck ? AirSky::Rgb(0.82f, 0.83f, 0.86f) : AirSky::Rgb(1.0f, 1.0f, 1.0f);
+	if (Day.Late > 0.0 && !Day.bDeck)
+	{
+		// (an evening's puffs, where the film sky is not hung: gilded, as their sun is)
+		const float Late = static_cast<float>(Day.Late);
+		Day.Light = AirSky::Rgb(1.0f, 1.0f - 0.18f * Late, 1.0f - 0.42f * Late);
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoClouds")) || Day.Cover < 0.05)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle look: no clouds (%s)."), Day.Cover < 0.05 ? TEXT("a clear day") : TEXT("-TheaterLandNoClouds"));
@@ -8375,10 +8446,10 @@ void ALandBattle::LayRiver()
 	}
 	Four(TEXT("Wind"), Ripples ? FMath::Clamp(Small, 0.0, 2.0) : 0.0, Ripples ? FMath::Clamp(Slow, 0.0, 2.0) : 0.0, FMath::Clamp(Pace, 0.0, 5.0), 0.0);
 	// (the field's own axes: x east is the world's Y, y north its X)
-	Four(TEXT("Sun"), TowardSun.Y, TowardSun.X, TowardSun.Z, 0.6);
+	Four(TEXT("Sun"), TowardSun.Y, TowardSun.X, TowardSun.Z, 0.6 * Day.Glitter);
 	// (a lamp's light on a face, as the picture's: its strength over pi. The shade's is the fill's and the sky light's together,
 	// as HideTheTable shares it; what stands up sees four fifths of the sky)
-	const FLinearColor Warm = FLinearColor::MakeFromColorTemperature(5200.0f), Cool = FLinearColor::MakeFromColorTemperature(Day.FillKelvin);
+	const FLinearColor Warm = FLinearColor::MakeFromColorTemperature(Day.KeyKelvin), Cool = FLinearColor::MakeFromColorTemperature(Day.FillKelvin);
 	const double SunOn = Day.Key / UE_DOUBLE_PI, SkyOn = FMath::Clamp(Shaded, 0.0, 4.0) * 0.8 * (Day.Fill * FMath::Sin(FMath::DegreesToRadians(60.0)) + 0.15 * Day.SkyLight) / UE_DOUBLE_PI;
 	Four(TEXT("Key"), SunOn * Warm.R, SunOn * Warm.G, SunOn * Warm.B, 0.0);
 	Four(TEXT("Shade"), SkyOn * Cool.R, SkyOn * Cool.G, SkyOn * Cool.B, 0.0);
@@ -8941,6 +9012,9 @@ void ALandBattle::ShowTheTable()
 			Fog->SetFogHeightFalloff(Kept.Falloff);
 			Fog->SetFogMaxOpacity(Kept.MostOpacity);
 			Fog->SetFogInscatteringColor(Kept.Colour);
+			Fog->SetDirectionalInscatteringColor(Kept.Toward);
+			Fog->SetDirectionalInscatteringExponent(Kept.TowardTight);
+			Fog->SetDirectionalInscatteringStartDistance(Kept.TowardStart);
 		}
 	}
 	BattleLook::AirSkyEnd();
