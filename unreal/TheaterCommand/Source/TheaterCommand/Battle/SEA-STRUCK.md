@@ -1,6 +1,6 @@
 # Hits on ships, and a ship lost to fire (row `seastruck`, `-TheaterSeaStruck=1`)
 
-Release 2, 24 December 2026. The row is OFF: it is not in the update of Saturday 26 December, and the owner has not been asked yet.
+Release 2, 24 December 2026. The row is ON by the project coordinator's choice of that day, not the owner's word, who can still say no. It is for the update after that of Saturday 26 December, and stays only if it passes the Mac's check below.
 It began with the owner's words of that day on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 
 ## What was wrong
