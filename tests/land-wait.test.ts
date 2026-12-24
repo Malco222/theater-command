@@ -97,4 +97,45 @@ describe('nobody at the wheel waits for nothing', () => {
     expect(p).not.toBeNull();
     for (let k = 0; k <= 20; k++) { const x = m.x + ((p![0] - m.x) * k) / 20, y = m.y + ((p![1] - m.y) * k) / 20; expect(Math.abs(x - 1000) < 5.5 && Math.abs(y - 800) < 3.3, `${x}, ${y}`).toBe(false); }
   });
+
+  // (Normandy, 24 December: a tank and a rifleman who each waited for the other, 12 s, twice over)
+  type On = M & { k: number; spot: [number, number]; aside?: [number, number, number]; manned?: number; mannedTo?: number };
+  interface Drilled {
+    squads: Map<number, { u: { x: number; y: number; side: string; kind: string }; men: On[] }>;
+    hullGrid: Map<number, unknown[]>; footGrid: Map<number, [On, string][]>;
+    steer(sq: unknown, m: On, way: number, d: number): { way: number; cap: number; stop: boolean };
+    clearOfVehicles(): void;
+  }
+  const besideHer = () => {
+    const L = livePiece('prokhorovka-1943', 14, ROWS), D = L.drill as unknown as Drilled;
+    while (L.sim.t < 2) L.tick(0.1, 1);
+    const sq = D.squads.get(1)!, tank = sq.men.find((q) => q.role === 'tank')!;
+    const foot = [...D.squads.values()].find((q) => q.u.side === sq.u.side && q.u.kind !== 'arm' && q.u.kind !== 'art' && q.men.some((r) => r.role === 'rifle'))!, man = foot.men.find((r) => r.role === 'rifle')!;
+    for (const q of D.squads.values()) if (q !== sq) for (const r of q.men) if (r !== man && Math.hypot(r.x - tank.x, r.y - tank.y) < 20) r.x += 200;
+    tank.face = 0; tank.pose = 'drive'; tank.v = 6; tank.spot = [tank.x, tank.y + 40];
+    man.pose = 'wait'; man.v = 0; foot.u.x = tank.x; foot.u.y = tank.y;
+    return { L, D, sq, tank, man };
+  };
+
+  it('a man who creeps along in and out of her way does not begin her wait anew each time: she goes round him', () => {
+    const { L, D, sq, tank, man } = besideHer(), cell = (x: number, y: number): number => Math.floor(x / 10) * 65536 + Math.floor(y / 10);
+    D.hullGrid = new Map();
+    let round = 0;
+    for (let k = 0; k < 50; k++) {
+      L.sim.t += 0.1;
+      // (half a second right by her track, a fifth of one a hand's breadth clear of it)
+      man.x = tank.x + (k % 7 < 5 ? 2 : 2.9); man.y = tank.y + 4;
+      D.footGrid = new Map([[cell(man.x, man.y), [[man, sq.u.side]]]]);
+      if (D.steer(sq, tank, 0, 40).way !== 0) round++;
+    }
+    expect(round).toBeGreaterThan(5);
+  });
+
+  it('a man who keeps aside for her moves on when she swings to where he stands', () => {
+    const { L, D, tank, man } = besideHer(), t = L.sim.t;
+    man.x = tank.x + 0.5; man.y = tank.y + 4.5; man.spot = [man.x, man.y]; man.aside = [man.x, man.y, t + 6];
+    tank.manned = tank.mannedTo = t;
+    D.clearOfVehicles();
+    expect(Math.abs(man.aside![0] - tank.x)).toBeGreaterThan(3);
+  });
 });

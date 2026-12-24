@@ -274,8 +274,9 @@ export interface Man {
    * k), and the battle time he last stepped out of a vehicle's way (Drill.clearOfVehicles).
    */
   esc?: number;
-  /** The battle time since when a man of her own side on foot stands in her way (Drill.steer), while he does. */
+  /** The battle time since when a man of her own side on foot stands in her way (Drill.steer), and the last he did. */
   manned?: number;
+  mannedTo?: number;
   /** Out of a vehicle's way he stopped (Drill.clearOfVehicles): where he goes, and the battle time he keeps there to. */
   aside?: [number, number, number];
   dodged?: number;
@@ -345,7 +346,7 @@ const NO_MAN_YET: Blank<Man> = {
   lv: undefined, lvGo: undefined, lvV: undefined, lvDir: undefined, lvA: undefined, lvP: undefined, lvOut: undefined, lvHk: undefined,
   road: undefined, roadF: undefined, fired: undefined, burst: undefined, marks: undefined, el: undefined, rapid: undefined, call: undefined,
   short: undefined, callAt: undefined, due: undefined, coax: undefined, cmdDown: undefined, shutAt: undefined, shutTo: undefined, wd: undefined,
-  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined, manned: undefined, aside: undefined,
+  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined, manned: undefined, mannedTo: undefined, aside: undefined,
   lagTo: undefined, riseAt: undefined, sentry: undefined, lay: undefined, cj: undefined, feed: undefined, hand: undefined, dn: undefined,
   dk: undefined, doom: undefined, doomAt: undefined, hug: undefined, hp: undefined, kept: undefined, stay: undefined, hunt: undefined, low: undefined, lowAt: undefined, closing: undefined,
 };
@@ -2463,7 +2464,7 @@ export class Drill {
           if (m.esc === undefined) m.spot = out;
           // (one who has stopped her a while keeps out of her way till she is by, whatever his section is at; and he moves
           // on from there when she swings to where he stands, or both waited, he for her and she for him)
-          if (m.aside || (o.v.manned !== undefined && t - o.v.manned > DR.hulls.men.patience)) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
+          if (m.aside || (o.v.mannedTo !== undefined && t - o.v.mannedTo < 0.5 && t - o.v.manned! > DR.hulls.men.patience)) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
           break;
         }
       }
@@ -2631,11 +2632,13 @@ export class Drill {
         return cap;
       };
       let cap = room(way + turn);
-      if (cap > 0.05) m.manned = undefined;
-      else if (!D && m.lined === undefined) {
+      if (cap <= 0.05 && !D && m.lined === undefined) {
+        // (one wait, till she has been free of him a second: he creeps on beside her and she gains a hand's breadth, over
+        // and over, and neither lost patience)
         const t = this.b.t;
-        m.manned ??= t;
-        if (t - m.manned > H.men.wait) {
+        if (m.mannedTo === undefined || t - m.mannedTo > 1) m.manned = t;
+        m.mannedTo = t;
+        if (t - m.manned! > H.men.wait) {
           if (last && Math.hypot(who!.x - m.spot[0], who!.y - m.spot[1]) < half + 0.5) out.stop = true;
           else for (const a of H.men.round) {
             const on = hl + H.men.ahead;
