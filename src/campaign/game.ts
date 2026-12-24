@@ -359,6 +359,13 @@ export function placeOwns(name: string, start = false): string {
  */
 export const onOrAt = (r: Region): 'on' | 'at' => (r.nb.length === 0 ? 'on' : 'at');
 
+/**
+ * The title of the news that troops were taken off by sea (display only): with a title of its own the line is a band of
+ * news on the month's card of the player whose troops they were, his allies and his enemies; without one it was left to
+ * the newsreel, and a player never read on his card that his own army had been lifted off a beach.
+ */
+const EVACUATED = 'Taken off by sea';
+
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
   g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag, ...(tag?.head ? { head: theWords(tag.head) } : {}) });
 }
@@ -3689,7 +3696,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
         c.str *= 0.75; c.org = 0.2; c.ap = 0;
         liftedOut(c, target, dest);
         defU[i].fate = 'evacuated';
-        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat }); }
+        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
       } else if ((back = !town && !overrun && !shattered ? fallThrough(g, c, target, outs) : null)) {
         // (Units decide: its side's ground next to the field is full, not lost. It falls back through it, or into it.)
         place(g, c, back); c.ap = 0; defU[i].fate = 'retreated'; if (driveOut(g)) defU[i].to = back.id; chased(c, back, i);
@@ -4965,7 +4972,7 @@ export function evacuate(g: Game, c: Corps): boolean {
   liftedOut(c, r, dest);
   if (!g.flags[`evac:${g.turn}`]) {
     g.flags[`evac:${g.turn}`] = 1;
-    headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat });
+    headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat, head: EVACUATED });
   }
   return true;
 }

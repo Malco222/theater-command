@@ -3,15 +3,17 @@
 // that could tell reads the campaign's own numbers before and after to say so.
 //  1. The patience card (src/campaign/roused.ts rousedView): there on day one; in the second person to the player who
 //     is America; rounded down; no "278 months"; and a card that says what holds once America stands in an alliance.
+//  2. America's own patience news, and its own troops lifted off a beach, reach its own month's card.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
 import { closeDiplomacy, monthlyDiplomacy } from '../src/campaign/diplomacy';
-import { atWar, bloc, createGame, setWar } from '../src/campaign/game';
+import { atWar, bloc, createGame, evacuate, setWar } from '../src/campaign/game';
+import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { ROUSED, rousedAt, rousedOn, rousedView, setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import type { Game } from '../src/campaign/types';
+import type { ConvoyMonth, Game } from '../src/campaign/types';
 
 const K = 'roused:USA';
 const month = (g: Game): void => { monthlyDiplomacy(g); closeDiplomacy(g); };
@@ -159,5 +161,75 @@ describe('1. the patience card', () => {
     g.human = null;
     expect(rousedView(g)).toBeNull();
     expect(said(g, /patience is at an end/)).toBe(1);
+  });
+});
+
+describe("2. America's own news reaches America's own month's card", () => {
+  const sunk = (g: Game, tons: number): void => { g.convoys.atlantic = { turn: g.turn - 1, raid: 1, guard: 1, tons, total: tons, share: 0.1, loss: 0.1, subsLost: 0, escortsLost: 0 } as ConvoyMonth; };
+
+  it('each mark of the patience is a band of news with a title of its own, for America\'s player', () => {
+    for (const [at, title, re] of [[24.9, 'Washington protests', /Washington protests at Germany's conquests/], [49.9, 'America escorts the convoys', /America's warships begin to escort the convoys/], [74.9, 'America arms in earnest', /America is arming in earnest/]] as [number, string, RegExp][]) {
+      const g = war('USA', 12);
+      conquer(g, 'GER', 'FRA', 40);
+      g.flags[K] = at; g.flags[`${K}:at`] = 2;
+      for (const m of ['forward', 'protest', 'escort', 'arming']) if (ROUSED.marks[m as 'protest'] < at) g.flags[`${K}:mark:${m}`] = 3;
+      const mark = monthMark(g, 'USA');
+      month(g);
+      const h = g.headlines.find((x) => re.test(x.text))!;
+      expect(h, title).toBeTruthy();
+      expect([h.kind, h.nat, h.head]).toEqual(['event', 'USA', title]);
+      const mine = monthCard(g, mark, 'USA');
+      expect(mine.bands.map((b) => [b.word, b.head]), title).toContainEqual(['NEWS', title]);
+      expect(mine.bands.find((b) => b.head === title)!.text).toMatch(re);
+    }
+  });
+
+  it('an American ship sunk is news of home on America\'s card; to everybody else it is the line it was', () => {
+    const one = (human: string | null): Game => {
+      const g = war(human, 12);
+      g.flags[K] = 10; g.flags[`${K}:at`] = 2; g.flags[`${K}:mark:forward`] = 3;
+      sunk(g, 1500000);
+      return g;
+    };
+    const g = one('USA'), mark = monthMark(g, 'USA');
+    month(g);
+    const h = g.headlines.find((x) => /have sunk \d+ American ships? bound for Britain|have sunk an American ship bound for Britain/.test(x.text))!;
+    expect(h).toBeTruthy();
+    expect([h.kind, h.nat]).toEqual(['info', 'USA']);
+    expect(JSON.stringify(monthCard(g, mark, 'USA', { whole: true }))).toContain('American ship');
+    const o = one('GER');
+    month(o);
+    expect(o.headlines.find((x) => /American ships? bound for Britain/.test(x.text))!.kind).toBe('event');
+    const n = one(null);
+    month(n);
+    expect(n.headlines.find((x) => /American ships? bound for Britain/.test(x.text))!.kind).toBe('event');
+    // the count is the same whoever is seated
+    expect([rousedAt(g), g.flags[`${K}:ships`]]).toEqual([rousedAt(o), o.flags[`${K}:ships`]]);
+    expect([rousedAt(g), g.flags[`${K}:ships`]]).toEqual([rousedAt(n), n.flags[`${K}:ships`]]);
+  });
+
+  it('his own troops taken off a beach are a band of news on his card', () => {
+    const g = war('USA', 12);
+    setWar(g, 'USA', 'GER');
+    // an American corps in a French port, the sea open behind it
+    const port = g.regions.find((r) => r.owner === 'FRA' && r.port && !r.cap && r.ctrl === 'FRA')!;
+    const c = g.corps.find((x) => x.nat === 'USA' && g.regions[x.reg].owner === 'USA')!;
+    const from = g.regions[c.reg];
+    from.units.splice(from.units.indexOf(c), 1);
+    port.units.push(c); c.reg = port.id;
+    const mark = monthMark(g, 'USA');
+    const str = c.str;
+    const went = evacuate(g, c);
+    expect(went).toBe(true);
+    if (went) {
+      expect(c.str).toBeCloseTo(str * 0.75, 6);
+      const h = g.headlines.find((x) => /American troops are lifted off the beaches/.test(x.text))!;
+      expect([h.kind, h.nat, h.head]).toEqual(['event', 'USA', 'Taken off by sea']);
+      const card = monthCard(g, mark, 'USA');
+      expect(card.bands.map((b) => [b.word, b.head])).toContainEqual(['NEWS', 'Taken off by sea']);
+    } else {
+      // (the map gave no haven: the title is still the rules' own)
+      expect(g.headlines.some((x) => /lifted off the beaches/.test(x.text))).toBe(false);
+    }
   });
 });

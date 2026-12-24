@@ -156,7 +156,9 @@ function shipsMonth(g: Game, U: Nation): void {
     g.flags[`${K}:ships:${by.nat.id}`] = (g.flags[`${K}:ships:${by.nat.id}`] ?? 0) + n;
     g.flags[K] = round2(clamp(rousedAt(g) + n * S.jolt, 0, FULL));
     const T = g.nations[route.to];
-    headline(g, 'event', fill(n === 1 ? ROUSED.says.ship : ROUSED.says.shipsMany, { Adj: by.nat.adj, raiders: by.boats ? 'submarines' : 'raiders', n: String(n), to: T ? newsName(T) : route.to }), U.id);
+    // (To the nation's own player it is news of home, which his month's card shows: an 'event' with no title of its
+    // own is left to the newsreel, and he never read it on his card. To everybody else it is the line it was.)
+    headline(g, g.human === U.id ? 'info' : 'event', fill(n === 1 ? ROUSED.says.ship : ROUSED.says.shipsMany, { Adj: by.nat.adj, raiders: by.boats ? 'submarines' : 'raiders', n: String(n), to: T ? newsName(T) : route.to }), U.id);
   }
 }
 
@@ -174,14 +176,17 @@ function marksMonth(g: Game, U: Nation): void {
   const name = who ? newsName(who) : 'the Axis';
   // (A month that passes more than one mark tells the last of them, and the month patience is used up tells none: the
   // entry is that month's news.)
-  let news: string | null = null;
-  if (pass('protest')) news = fill(ROUSED.says.protest, { who: name });
+  // (Each mark's news has a title of its own, display only: the month's card of a player it touches, the nation's own
+  // first, heads the line with it as a band of news, where a line without one was left to the newsreel.)
+  let news: string | null = null, head = '';
+  if (pass('protest')) { news = fill(ROUSED.says.protest, { who: name }); head = ROUSED.says.protestHead; }
   if (pass('escort')) {
     const route = ROUSED.ships.routes.map((id) => NAVY.convoys.find((x) => x.id === id)).find((x) => !!x && !!g.nations[x.to]?.alive && g.nations[x.to].atWar.length > 0);
     news = route ? fill(ROUSED.says.escort, { to: newsName(g.nations[route.to]) }) : fill(ROUSED.says.escortNone, { who: name });
+    head = route ? ROUSED.says.escortHead : ROUSED.says.escortNoneHead;
   }
-  if (pass('arming')) news = fill(ROUSED.says.arming, { who: name });
-  if (news !== null && at < FULL) headline(g, 'event', news, U.id);
+  if (pass('arming')) { news = fill(ROUSED.says.arming, { who: name }); head = ROUSED.says.armingHead; }
+  if (news !== null && at < FULL) headline(g, 'event', news, U.id, undefined, head ? { head } : undefined);
 }
 
 /** War with an aggressor, read the day it comes and again as each month opens: a member of the bloc uses patience up; one outside it costs 'struck' once. */
