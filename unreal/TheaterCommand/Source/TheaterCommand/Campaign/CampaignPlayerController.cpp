@@ -2338,7 +2338,7 @@ void ACampaignPlayerController::EnterCampaign()
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
 	// (a war begun or read in: the standings start afresh, with no rise or fall in its first month)
 	ForgetTownStanding();
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(Session->GetView());
 	}
@@ -3134,6 +3134,27 @@ bool ACampaignPlayerController::IsTownStandingStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTownStanding"));
 	return bAsked || CVarTownStanding.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they are
+// strategic assets to attack or try to capture"; that day's pick: "Factory signs and smoking factories")
+namespace
+{
+	TAutoConsoleVariable<int32> CVarFactorySign(
+		TEXT("tc.Map.FactorySign"), 0,
+		TEXT("1: a town with factories wears a small stamped plate to the right of its name, a works and how many (\"3/5\" where two of five are known to be out of use): brass for the player's own, dark red for a country's at war with him, steel for the rest; it takes the place of the notches on the standing tag, and from far off a town of two factories or more keeps it where its name is hidden; 0 the notches alone, as before (as -TheaterFactorySign)."));
+}
+
+bool ACampaignPlayerController::IsFactorySignStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterFactorySign"));
+	return bAsked || CVarFactorySign.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::WantsTownRows()
+{
+	return IsTownStandingStyle() || IsFactorySignStyle() || ACampaignMapActor::BigWorksWanted();
 }
 // ---- (end release 2)
 
@@ -5804,6 +5825,17 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 	// this height keeps its tag alone, so that the whole map reads as where the value is. Those are gathered here (on the
 	// stack: this runs every frame), and at most the 40 highest on the screen handed over, after the name plates.
 	const bool bStanding = IsTownStandingStyle() && TownStandingRows.Num() > 0;
+	// (release 2, tc.Map.FactorySign; Brian, 24 December 2026: a town of two factories or more keeps its sign where its
+	// name is hidden too, from the middle distance a town of one as well; they go before others of the same standing)
+	const bool bFactorySigns = IsFactorySignStyle() && TownStandingRows.Num() > 0;
+	const int32 FewestShown = State == 0 ? 2 : 1;
+	auto BareLevel = [this, bStanding, bFactorySigns, FewestShown](int32 RegionId) -> int32 // (0: nothing of the town is shown without its name)
+	{
+		const FTownStandingRow& Row = TownStandingRows[RegionId];
+		const int32 Tagged = bStanding && Row.Now >= TheaterTownStanding::BareFrom ? Row.Now : 0;
+		const int32 Signed = bFactorySigns && Row.bKnown && Row.Factories >= FewestShown ? (Row.Factories == 1 ? 1 : FMath::Min(4 + Row.Factories, 9)) : 0;
+		return FMath::Clamp(FMath::Max(Tagged, Signed), 0, 9);
+	};
 	TArray<TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>, TInlineAllocator<160>> BareTags;
 	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
@@ -5812,7 +5844,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			// ---- (release 2, tc.Map.TownStanding)
 			FVector2D BareAt;
-			if (bStanding && TownStandingRows.IsValidIndex(Spot.Region) && TownStandingRows[Spot.Region].Now >= TheaterTownStanding::BareFrom
+			if ((bStanding || bFactorySigns) && TownStandingRows.IsValidIndex(Spot.Region) && BareLevel(Spot.Region) > 0
 				&& OneView.Project(Spot.World + Toward * Spot.Reach, BareAt)
 				&& BareAt.X > -40.0 && BareAt.X < Width + 40.0 && BareAt.Y > -20.0 && BareAt.Y < Height + 20.0)
 			{
@@ -5844,6 +5876,10 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			PutTownStanding(Plate); // (release 2, tc.Map.TownStanding: the tag at the plate's left end)
 		}
+		if (bFactorySigns)
+		{
+			PutFactorySign(Plate, Holder, View); // (release 2, tc.Map.FactorySign: the sign at its right end)
+		}
 	}
 	// (The same read of run 4.) The plates are laid down in this order and a plate that would overlap one already down is
 	// left out, so the picked town's goes first: where it and a neighbour's would overlap, it is the neighbour's that goes.
@@ -5864,7 +5900,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		int32 Room[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			++Room[FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9)];
+			++Room[BareLevel(Bare.Key->Region)];
 		}
 		int32 Left = TheaterTownStanding::BareMost;
 		for (int32 Level = 9; Level >= 0; --Level)
@@ -5874,7 +5910,7 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
 		{
-			const int32 Level = FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9);
+			const int32 Level = BareLevel(Bare.Key->Region);
 			if (Room[Level] <= 0)
 			{
 				continue;
@@ -5890,7 +5926,14 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			{
 				Tag.Colour = FLinearColor(Nation->Color);
 			}
-			PutTownStanding(Tag);
+			if (bStanding && TownStandingRows[Tag.Region].Now >= TheaterTownStanding::BareFrom)
+			{
+				PutTownStanding(Tag);
+			}
+			if (bFactorySigns)
+			{
+				PutFactorySign(Tag, BareHolder, View); // (release 2, tc.Map.FactorySign)
+			}
 		}
 	}
 	// ---- (end release 2)
@@ -6172,6 +6215,32 @@ void ACampaignPlayerController::NoteTownStanding(const FCampaignView& View)
 				: Town.Size.Equals(TEXT("town"), ESearchCase::IgnoreCase) ? 1 : 0;
 		}
 	}
+	// ---- (release 2, tc.Map.BigWorks: the great works beside the towns stand one hall for each, by the same count)
+	{
+		TMap<int32, int32> Counted;
+		for (int32 Region = 0; Region < TownStandingRows.Num(); ++Region)
+		{
+			if (TownStandingRows[Region].bKnown)
+			{
+				Counted.Add(Region, TownStandingRows[Region].Factories);
+			}
+		}
+		Map->ShowFactories(Counted);
+	}
+	// (tc.Map.FactorySign: and whom he is at war with, for the red of their signs; View.Wars holds every pair at war, two by two)
+	FactoryFoes.Reset();
+	for (int32 Index = 0; Index + 1 < View.Wars.Num(); Index += 2)
+	{
+		if (View.Wars[Index] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index + 1]);
+		}
+		else if (View.Wars[Index + 1] == View.Human)
+		{
+			FactoryFoes.Add(View.Wars[Index]);
+		}
+	}
+	// ---- (end release 2)
 	// The damage he knows of: his own towns' and those his intelligence reaches, as their plates under the name say it
 	// (the rules' list has every town's, but another country's ruins are not his to see unless his eyes are there).
 	for (FTownStandingRow& Row : TownStandingRows)
@@ -6210,6 +6279,19 @@ void ACampaignPlayerController::PutTownStanding(FTownPlate& Plate) const
 	Plate.StandingHollow = Row.Hollow;
 }
 
+// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+void ACampaignPlayerController::PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const
+{
+	if (!TownStandingRows.IsValidIndex(Plate.Region) || !TownStandingRows[Plate.Region].bKnown || !Map.IsValid())
+	{
+		return;
+	}
+	Plate.Factories = TownStandingRows[Plate.Region].Factories;
+	Plate.FactoriesOut = FMath::Min(Map->FactoriesLostAt(Plate.Region), Plate.Factories);
+	Plate.FactoriesOf = Holder == View.Human ? 1 : FactoryFoes.Contains(Holder) ? 2 : 0;
+}
+// ---- (end release 2)
+
 FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 {
 	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
@@ -6242,9 +6324,10 @@ FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
 	if (Row.Factories > 0)
 	{
 		FString Works = FString::Printf(TEXT("%d %s"), Row.Factories, Row.Factories == 1 ? TEXT("factory") : TEXT("factories"));
-		if (Row.Hollow > 0)
+		const int32 OutOfUse = IsFactorySignStyle() ? Map->FactoriesLostAt(RegionId) : Row.Hollow; // (release 2, tc.Map.FactorySign: the same count as its sign)
+		if (OutOfUse > 0)
 		{
-			Works += FString::Printf(TEXT(" (%d out of use)"), Row.Hollow);
+			Works += FString::Printf(TEXT(" (%d out of use)"), OutOfUse);
 		}
 		Parts.Add(Works);
 	}
@@ -7127,13 +7210,24 @@ void ACampaignPlayerController::OpenHowToPlay()
 		Section.Heading = ArmsHeading();
 		Section.Body = Arms;
 	}
-	if (IsTownStandingStyle() || IsBuildDoorStyle())
+	if (IsTownStandingStyle() || IsFactorySignStyle() || IsBuildDoorStyle())
 	{
 		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
 		Section.Heading = TEXT("YOUR TOWNS");
 		Section.Body = IsTownStandingStyle()
 			? TEXT("The number on the tag by a town's name, 1 to 9, says what the town is worth: what it pays its country each month, and how much it counts toward winning the war. Each notch at the tag's foot is a factory.")
 			: TEXT("");
+		// ---- (release 2, tc.Map.FactorySign and tc.Map.BigWorks)
+		if (IsFactorySignStyle())
+		{
+			Section.Body = IsTownStandingStyle() ? Section.Body.Replace(TEXT(" Each notch at the tag's foot is a factory."), TEXT("\n")) : FString();
+			Section.Body += TEXT("The plate with a factory on it says how many factories a town has: gold for yours, red for a country at war with you, grey for everyone else. Tanks, planes and guns are built in them, so they are worth guarding, bombing and capturing. \"3/5\" means that two of the five are known to be out of use.");
+			if (ACampaignMapActor::BigWorksWanted())
+			{
+				Section.Body += TEXT(" Beside the town stands a brick hall with a tall chimney for each.");
+			}
+		}
+		// ---- (end release 2)
 		if (IsBuildDoorStyle())
 		{
 			Section.Body += Section.Body.IsEmpty() ? TEXT("") : TEXT("\n");
@@ -16156,7 +16250,7 @@ void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
 	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
-	if (IsTownStandingStyle())
+	if (WantsTownRows()) // (release 2, tc.Map.FactorySign and tc.Map.BigWorks count the factories from the same rows)
 	{
 		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
 	}

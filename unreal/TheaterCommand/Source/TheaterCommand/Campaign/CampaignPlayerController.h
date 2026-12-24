@@ -604,6 +604,14 @@ struct FTownPlate
 	int32 StandingHollow = 0;
 	bool bStandingBare = false;
 	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map")
+	// The factory sign to the right of the name, or beside the bare tag (FactorySign.h): how many factories the town has
+	// (0: no sign), how many of them the player knows to be out of use, and whose they are to him: 0 another country's,
+	// 1 his own, 2 one's he is at war with.
+	int32 Factories = 0;
+	int32 FactoriesOut = 0;
+	int32 FactoriesOf = 0;
+	// ---- (end release 2)
 };
 
 // ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
@@ -1406,6 +1414,16 @@ public:
 	static bool IsTownStandingStyle();
 	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
 	FString TownStandingLine(int32 RegionId) const;
+	// ---- (end release 2)
+	// ---- (release 2, tc.Map.FactorySign; Brian, 24 December 2026: "Make factories more noticeable on the map because they
+	// are strategic assets to attack or try to capture")
+	/**
+	 * The factory sign, under tc.Map.FactorySign (-TheaterFactorySign for a run; the release 2 ship list's row "factorysign"
+	 * sets it): a small stamped plate to the right of a town's name with a works on it and how many factories stand there
+	 * (FactorySign.h), brass for the player's own, dark red for those of a country at war with him, steel for the rest. It
+	 * takes the place of the notches on the standing tag's foot; a town of two or more shows it from far off too.
+	 */
+	static bool IsFactorySignStyle();
 	// ---- (end release 2)
 	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
 	static int32 GetScreenSize();
@@ -2843,6 +2861,11 @@ private:
 	void ForgetTownStanding();
 	/** The tag's fields of a town's plate, from its row; nothing where none is known. */
 	void PutTownStanding(FTownPlate& Plate) const;
+	/** (tc.Map.FactorySign) The factory sign's fields of a town's plate, from the same rows; nothing for a town with no factory. */
+	void PutFactorySign(FTownPlate& Plate, const FString& Holder, const FCampaignView& View) const;
+	TSet<FString> FactoryFoes; // (tc.Map.FactorySign: the countries at war with the player at this picture of the war, told once and read for every plate)
+	/** Whether the rules' list of towns is wanted this run: by the standing tags, the factory signs or the great works. */
+	static bool WantsTownRows();
 	TArray<FTownStandingRow> TownStandingRows;
 	int32 TownStandingTurn = -1; // the month the rules' list was last asked for, and for whom
 	FString TownStandingHuman;

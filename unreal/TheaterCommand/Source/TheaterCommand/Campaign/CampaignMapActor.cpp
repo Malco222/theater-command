@@ -10,6 +10,7 @@
 #include "Campaign/CampaignClimate.h"
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignFilmLook.h" // (release 2, the film look: tc.Map.Film)
+#include "Campaign/BigWorks.h" // (release 2, the great works: tc.Map.BigWorks)
 #include "Campaign/CampaignSnowLook.h" // (release 2, winter that looks like winter: tc.Map.TrueSnow)
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 
@@ -328,6 +329,7 @@ ACampaignMapActor::ACampaignMapActor()
 	RailMesh = MakeStill(TEXT("Railways"), false);
 	WorksMesh = MakeStill(TEXT("Works"), false);
 	BuildingsMesh = MakeStill(TEXT("Buildings"), false);
+	BigWorksMesh = MakeStill(TEXT("BigWorks"), true); // (release 2, tc.Map.BigWorks: empty while it is off; its stacks throw long shadows)
 	RoomMesh = MakeStill(TEXT("WarRoom"), false);
 	CloudMesh = MakeMesh(TEXT("Clouds"), false);
 	SmokeMesh = MakeMesh(TEXT("Smoke"), false);
@@ -746,7 +748,7 @@ void ACampaignMapActor::KeepSeamTwins()
 	// SquaresRound. Still laid once: the shadows of the clouds, which lie over the home map alone.)
 	UProceduralMeshComponent* const Kept[] = {
 		BorderMesh.Get(), RailMesh.Get(), RiverMesh.Get(), WorksMesh.Get(), WorksLeftMesh.Get(), CivicMesh.Get(), PrizesMesh.Get(), ScarsMesh.Get(),
-		BuildingsMesh.Get(), TownMesh.Get(), TownFarMesh.Get(), AirSignMesh.Get(), AirPennantMesh.Get(), GunLineMesh.Get(), ColumnsMesh.Get(),
+		BuildingsMesh.Get(), BigWorksMesh.Get(), TownMesh.Get(), TownFarMesh.Get(), AirSignMesh.Get(), AirPennantMesh.Get(), GunLineMesh.Get(), ColumnsMesh.Get(),
 		LanesMesh.Get(), ChartMesh.Get(), WrecksMesh.Get(), WatchMesh.Get(), FrontLineMesh.Get(), EnemyReachMesh.Get(), CutLampMesh.Get(),
 		RailLightMesh.Get(), OrdersMesh.Get(), HighlightMesh.Get(), MovesMesh.Get(), PointerMesh.Get(), WakeMesh.Get() };
 	const bool bOverSeam = OverSeam();
@@ -1731,7 +1733,10 @@ void ACampaignMapActor::ShowWrecked(const TArray<int32>& FromRules)
 	}
 	const bool bTowns = TownMesh != nullptr;
 	WreckedIn = MoveTemp(Now);
-	if (bTowns)
+	// (release 2, tc.Map.BigWorks: the wrecks stand in the yards beside the towns, a mesh of their own, and the towns
+	// themselves need not be built again for them, which was the longest part of a month a raid told in)
+	bBigWorksStale = true;
+	if (bTowns && !BigWorksWanted())
 	{
 		BuildTowns();
 	}
@@ -5346,6 +5351,18 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 {
 	THEATER_SPEED_SCOPE(ShowBuildings);
+	// ---- (release 2, tc.Map.BigWorks: the factories stand first, beside their towns; where a yard came or moved, all the
+	// province's other works are stood again, clear of it)
+	const bool bBigWorks = BigWorksWanted();
+	if (BuildingsMesh && Data.IsLoaded() && (bBigWorks || BigWorksShown == 1))
+	{
+		LastWorks = Works; // (the factories built since are counted from it)
+		if (TendBigWorks())
+		{
+			ShownBuildings.Reset();
+		}
+	}
+	// ---- (end release 2)
 	// (release 2, the flak brief: the guns are stood again where the switch is turned)
 	const bool bFlakRing = FlakRingAsked();
 	if (!BuildingsMesh || !Data.IsLoaded() || (Works == ShownBuildings && bFlakRing == bFlakRingShown))
@@ -5403,16 +5420,22 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 		auto Place = [this, &Middle, Id, Roofs](const FVector2D& Offset, FVector2D& OutSpot) -> bool
 		{
 			const double Beyond = FMath::Max(Offset.Size() - 6.4, 2.5);
-			// (its own side of the town first; then, for a town that stands by the sea or a frontier, round to another)
-			for (const double Round : { 0.0, 40.0, -40.0, 80.0, -80.0, 125.0, -125.0, 180.0 })
+			// (release 2, tc.Map.BigWorks: clear of the great works' yard, an airfield by more than a builder's yard; where
+			// the province has no such ground, anywhere it may stand, as before. With no yard the first look finds it.)
+			const double Off = Offset.Y > 12.0 ? 5.0 : 2.4;
+			for (const bool bClearOfYard : { true, false })
 			{
-				const FVector2D Way = Offset.GetSafeNormal().GetRotated(static_cast<float>(Round));
-				for (const double Share : { 1.0, 0.65, 0.35 })
+				// (its own side of the town first; then, for a town that stands by the sea or a frontier, round to another)
+				for (const double Round : { 0.0, 40.0, -40.0, 80.0, -80.0, 125.0, -125.0, 180.0 })
 				{
-					OutSpot = Middle + Way * (Roofs + Beyond * Share);
-					if (Data.FindRegionAt(OutSpot.X, OutSpot.Y) == Id && GroundAt(OutSpot.X, OutSpot.Y) > 0.0f)
+					const FVector2D Way = Offset.GetSafeNormal().GetRotated(static_cast<float>(Round));
+					for (const double Share : { 1.0, 0.65, 0.35 })
 					{
-						return true;
+						OutSpot = Middle + Way * (Roofs + Beyond * Share);
+						if (Data.FindRegionAt(OutSpot.X, OutSpot.Y) == Id && GroundAt(OutSpot.X, OutSpot.Y) > 0.0f && (!bClearOfYard || OffBigWorks(Id, OutSpot) > Off))
+						{
+							return true;
+						}
 					}
 				}
 			}
@@ -5434,7 +5457,7 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 					{
 						continue;
 					}
-					bool bClear = true;
+					bool bClear = OffBigWorks(Id, Spot) > 4.0; // (release 2, tc.Map.BigWorks)
 					for (const FVector2D& Other : Taken)
 					{
 						bClear &= FVector2D::Distance(Offset, Other * Grown) > 6.0;
@@ -5517,7 +5540,8 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 			++Count;
 		}
 		// Factories built since the war began: a works with a saw-tooth roof and tall chimneys, one bay for each.
-		if (Built.X > 0 && Place(FVector2D(0.0, -9.0), Spot))
+		// (release 2, tc.Map.BigWorks: not where the town's factories stand in a yard of their own, one hall for each)
+		if (Built.X > 0 && OffBigWorks(Id, Middle) > 1.0e8 && Place(FVector2D(0.0, -9.0), Spot))
 		{
 			const FVector At = SurfacePoint(Spot.X, Spot.Y, 0.02);
 			const double Turn = Facing(Spot) + 90.0;
@@ -5750,7 +5774,14 @@ void ACampaignMapActor::ShowBuildings(const TArray<FIntVector4>& Works)
 						{
 							KeptPlaces.Emplace(WorksAt, 2.6 + Ring);
 						}
-						if (Built.X > 0 && Place(FVector2D(0.0, -9.0), WorksAt))
+						// (release 2, tc.Map.BigWorks: the yard its factories stand in, a row of places)
+						TArray<FVector2D> YardSpots;
+						BigWorksSpots(Id, 5.0, YardSpots);
+						for (const FVector2D& YardSpot : YardSpots)
+						{
+							KeptPlaces.Emplace(YardSpot, 4.2 + Ring);
+						}
+						if (Built.X > 0 && YardSpots.Num() == 0 && Place(FVector2D(0.0, -9.0), WorksAt))
 						{
 							KeptPlaces.Emplace(WorksAt, 3.0 + Ring);
 						}
@@ -9566,6 +9597,16 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 	Site.Tier = Region.bCapital ? 3 : bCity ? (TownHumbled.IsValidIndex(Region.Id) && TownHumbled[Region.Id] ? 1 : 2) : bBig ? 1 : 0;
 	Site.Factories = Region.Factories;
 	Site.Ruined = FMath::Clamp(WreckedIn.FindRef(Region.Id), 0, Region.Factories); // (bombed-out works: the first of them are wrecks)
+	// ---- (release 2, tc.Map.BigWorks: its factories stand in a yard beside it and not among its houses; and where the
+	// yard stands in among its roofs, no house is built there. A town with no ground for a yard keeps its sheds.)
+	const FBigWorksYard* const WorksYard = BigWorksWanted() ? BigWorksYards.Find(Region.Id) : nullptr;
+	if (BigWorksWanted() && (!WorksYard || WorksYard->bStands))
+	{
+		Site.Factories = 0;
+		Site.Ruined = 0;
+	}
+	const bool bYardInside = WorksYard && BigWorksInTown(Region.Id);
+	// ---- (end release 2)
 	Site.Seed = Region.Id;
 	Site.bGrand = GrandCitiesWanted(); // (release 2, grander great cities: the builder keeps it to cities and capitals)
 	Site.bGrandFar = GrandCitiesFarWanted(); // (and the far side's own kits, behind their own switch)
@@ -9658,8 +9699,12 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 	// (and a greater town leaves green beside a lesser one that gave way to it: the art director's rule for close towns)
 	const TArray<FVector>* const Green = TownClear.Find(Region.Id);
 	const TArray<FTownKeepOff>* const Beside = TownKeepOff.Find(Region.Id);
-	Site.Dry = [this, Id = Region.Id, Clear = Green ? *Green : TArray<FVector>(), KeepOff = Beside ? *Beside : TArray<FTownKeepOff>()](double X, double Y)
+	Site.Dry = [this, bYardInside, Id = Region.Id, Clear = Green ? *Green : TArray<FVector>(), KeepOff = Beside ? *Beside : TArray<FTownKeepOff>()](double X, double Y)
 	{
+		if (bYardInside && OffBigWorks(Id, FVector2D(X, Y)) < 0.9) // (release 2, tc.Map.BigWorks)
+		{
+			return false;
+		}
 		for (const FVector& Each : Clear)
 		{
 			if (FMath::Square(X - Each.X) + FMath::Square(Y - Each.Y) < FMath::Square(Each.Z))
@@ -9784,6 +9829,7 @@ void ACampaignMapActor::BuildTowns()
 	const bool bSquares = TheaterSpeed::TownSquares();
 	TownsCut = bSquares ? 1 : 0;
 	TownsGrand = (GrandCitiesWanted() ? 1 : 0) + (GrandCitiesFarWanted() ? 2 : 0); // (release 2, grander great cities: how the towns are built this time)
+	TownsBuiltForWorks = BigWorksTownStamp(); // (release 2, tc.Map.BigWorks: which yards they leave clear)
 	const double SquareSide = 260.0; // (in map units: twice a square of the woods, a few to the width of the view from playing height)
 	TMap<FIntPoint, int32> SquareOf;
 	TArray<FMiniatureMesh> NearModels, FarModels; // (FarModels: the same towns for the eye high up, see FTownSite::bFar)
@@ -11082,6 +11128,10 @@ void ACampaignMapActor::BuildTrees(const TSet<FIntPoint>* Only)
 			}
 			TreeClearingsKept[Region.Id].Add(Region.Center + FVector2D(-0.92, 0.4) * (TownRadius(Region.Id) + 5.0));
 			TreeClearingsKept[Region.Id].Add(Region.Center + FVector2D(0.92, 0.4) * (TownRadius(Region.Id) + 5.0));
+			// (release 2, tc.Map.BigWorks: and its factories' yard, the last of them: ClearBigWorksTrees counts on it)
+			const int32 BeforeYard = TreeClearingsKept[Region.Id].Num();
+			BigWorksSpots(Region.Id, 7.0, TreeClearingsKept[Region.Id]);
+			BigWorksCleared.Add(Region.Id, TreeClearingsKept[Region.Id].Num() - BeforeYard);
 		}
 	}
 	const TArray<TArray<FVector2D>>& Clearings = TreeClearingsKept;
@@ -16944,6 +16994,7 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		};
 		for (FVector& Place : TownChimneys) { Brought(Place); }
 		for (FVector& Place : WorksChimneys) { Brought(Place); }
+		for (FBigWorksStack& Stack : BigWorksStacks) { Brought(Stack.Top); Brought(Stack.Gate); } // (release 2, tc.Map.BigWorks)
 		for (FVector& Place : Smoulders) { Brought(Place); }
 		for (FVector& Place : SiegeFires) { Brought(Place); }
 		for (FVector& Place : PrizeFires) { Brought(Place); }
@@ -17693,6 +17744,53 @@ void ACampaignMapActor::UpdateSmoke(float CameraDistance, const FVector& CameraF
 		}
 		Plume(WorksChimneys[K], K + 500);
 	}
+	// ---- (release 2, tc.Map.BigWorks: THE GREAT WORKS' SMOKE; the numbers are Campaign/BigWorks.h's.) A heavy brown smoke
+	// from every stack of a country at work, leaning with the wind and paling as it goes; a thin pale one where nothing is
+	// on order; none from a wreck, which has no stack in the list. The nearest to what the eye looks at, so many and no
+	// more; and from high up one plume for a town, larger for more stacks, and none for a single one. By night the hearths glow at the gates.
+	if (BigWorksStacks.Num() > 0 && BigWorksSmokeThick() > 0.0)
+	{
+		const bool bOneEach = CameraDistance > TheaterBigWorks::OnePlumeFrom;
+		TArray<TPair<double, int32>, TInlineAllocator<128>> Smoking;
+		for (int32 K = 0; K < BigWorksStacks.Num(); ++K)
+		{
+			const double Away = FVector::DistSquared2D(BigWorksStacks[K].Top, CameraFocus);
+			if (Away <= Reach * Reach && (!bOneEach || (BigWorksStacks[K].bMiddle && BigWorksStacks[K].Of >= TheaterBigWorks::FewestFromFar)))
+			{
+				Smoking.Emplace(Away, K);
+			}
+		}
+		if (Smoking.Num() > TheaterBigWorks::MostPlumes)
+		{
+			Smoking.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+			Smoking.SetNum(TheaterBigWorks::MostPlumes);
+			Smoking.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Value < B.Value; }); // (drawn in the list's order, whatever is nearest: no plume jumps over another as the eye moves)
+		}
+		const FVector Leeward = Wind.GetSafeNormal();
+		const FLinearColor Sooty(0.150f, 0.132f, 0.112f), Paled(0.36f, 0.33f, 0.295f), Thin(0.46f, 0.46f, 0.47f), Hearth(1.0f, 0.42f, 0.12f);
+		const float WorksDark = FMath::SmoothStep(0.25f, 0.8f, NightNow);
+		for (const TPair<double, int32>& Each : Smoking)
+		{
+			const FBigWorksStack& Stack = BigWorksStacks[Each.Value];
+			const bool bIdle = IdleIn.Contains(Stack.Region);
+			const double Large = Stack.Size * (bOneEach ? TheaterBigWorks::Together(Stack.Of) * TheaterBigWorks::Farther(CameraDistance) : 1.0);
+			const int32 Puffs = bIdle ? TheaterBigWorks::IdlePuffs : TheaterBigWorks::BusyPuffs;
+			for (int32 K = 0; K < Puffs; ++K)
+			{
+				const double Turned = Now / TheaterBigWorks::PuffLife + static_cast<double>(K) / Puffs + Each.Value * 0.137;
+				const TheaterBigWorks::FPuff Of = TheaterBigWorks::PuffAt(FMath::Frac(Turned), bIdle);
+				// (each puff a little larger or smaller than the last and a little to one side, the same for its whole life)
+				const double Own = FMath::Frac(FMath::Sin(FMath::FloorToDouble(Turned) * 12.9898 + K * 78.233 + Each.Value * 3.7) * 43758.5453);
+				const FVector At = Stack.Top + FVector(0.0, 0.0, Of.Up * Large) + Leeward * (Of.Lee * Large) + Right * ((Own - 0.5) * 0.5 * Of.Out * Large);
+				Draw(At, Of.Out * (0.85 + 0.3 * Own) * Large, bIdle ? Thin : FMath::Lerp(Sooty, Paled, static_cast<float>(Of.Paled)), static_cast<float>(Of.Thick * BigWorksSmokeThick()));
+			}
+			if (WorksDark > 0.02f && !bIdle && !bOneEach)
+			{
+				Draw(Stack.Gate, 0.75 * Stack.Size, Hearth, 0.5f * WorksDark);
+			}
+		}
+	}
+	// ---- (end release 2)
 
 	// (Release 2, funnel smoke: the campaign map's upgrade 3, Campaign/ShipSmoke.h; tc.Map.ShipSmoke.) Every ship of a
 	// fleet at sea has steam up: a pale wisp over her lying still, and under way a plume that streams astern along the
@@ -19476,6 +19574,15 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			ShownNight = -1.0f;
 			SetNight(NightNow, bLamplightNow);
 		}
+		// ---- (release 2, tc.Map.BigWorks turned, or a raid, a sabotage or an evacuation told: the yards are tended once,
+		// after the province's works were first shown)
+		if (LastWorks.Num() > 0 && (BigWorksWanted() != (BigWorksShown == 1) || (bBigWorksStale && BigWorksShown == 1)) && TendBigWorks())
+		{
+			const TArray<FIntVector4> Again = LastWorks;
+			ShownBuildings.Reset();
+			ShowBuildings(Again);
+		}
+		// ---- (end release 2)
 		if ((TownShadowsCast == 0) == TheaterSpeed::TownShadows())
 		{
 			SetTownShadows(TheaterSpeed::TownShadows());
@@ -20566,6 +20673,15 @@ FVector2D ACampaignMapActor::AgentSpot(int32 RegionId, int32 Slot, int32 Count) 
 		Keep.Emplace(*Field, 6.5);
 	}
 	Keep.Emplace(CutSpot(RegionId), 3.0);
+	{
+		// (release 2, tc.Map.BigWorks: nor among the factories)
+		TArray<FVector2D> YardSpots;
+		BigWorksSpots(RegionId, 5.0, YardSpots);
+		for (const FVector2D& YardSpot : YardSpots)
+		{
+			Keep.Emplace(YardSpot, 5.2);
+		}
+	}
 	auto Bearing = [](double Degrees) { const double Rad = FMath::DegreesToRadians(Degrees); return FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)); }; // (east of north)
 	// Beside the town first, east of it or west, where neither its roofs nor its name plate (which hangs toward the
 	// eye) cover him; then round it by other bearings.
