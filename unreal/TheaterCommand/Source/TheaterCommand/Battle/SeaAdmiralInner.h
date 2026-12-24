@@ -3,6 +3,7 @@
 #include "Battle/LandTags.h"
 #include "Battle/SeaAdmiral.h"
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <string>
@@ -10,7 +11,7 @@
 
 /**
  * The admiral's desk from inside (Battle/SeaAdmiral.h): what SeaAdmiral.cpp keeps and SeaAdmiralPaint.cpp lays out. For
- * those two files alone.
+ * those two files alone, and their test (Tools/sea_admiral), which holds Rule to the rules' own numbers.
  */
 namespace SeaAdmiral
 {
@@ -240,7 +241,7 @@ namespace SeaAdmiral
 		// ---- the end ------------------------------------------------------------------------------------------------------
 		bool bEnded = false, bFailed = false, bClosed = false;
 		double EndedAt = -99.0;
-		std::string EndTitle, EndLevel, EndKicker, EndExpected;
+		std::string EndTitle, EndLevel, EndKicker, EndExpected, EndFault;
 		bool bWon = false, bLosses = false;
 		std::vector<std::string> EndLines;
 		int Lost[2][4] = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -277,6 +278,8 @@ namespace SeaAdmiral
 		std::vector<std::string> Cut;
 		/** What lay under the pointer as the frame began. */
 		Found Over;
+		/** The ships of his in the box he is drawing now: those it would pick. */
+		std::vector<int> Boxed;
 		/** The enemy's tracks running at his ships now: the piece, and which side of her they come from. */
 		int Warned = -1, WarnedMore = 0;
 		const char* WarnedFrom = "";
@@ -287,6 +290,7 @@ namespace SeaAdmiral
 		Piece* Find(int Id);
 		const Piece* Find(int Id) const { return const_cast<Inner*>(this)->Find(Id); }
 		bool InHand(int Id) const;
+		bool InTheBox(int Id) const { return std::find(Boxed.begin(), Boxed.end(), Id) != Boxed.end(); }
 		void ReadHead(const Json& Opened);
 		void ReadView(const Json& View);
 		void ReadPiece(const Json& U);
@@ -301,6 +305,7 @@ namespace SeaAdmiral
 		std::vector<int> Heeding(const std::vector<int>& Ids) const;
 		void Pick(int Id, bool bAdd);
 		void Gather(std::vector<int> Ids, bool bAdd);
+		std::vector<int> InBox(const Grip& G, double X, double Y) const;
 		void KeepHand();
 		void MarkFoe(int Id);
 		void LookAt(double X, double Y);

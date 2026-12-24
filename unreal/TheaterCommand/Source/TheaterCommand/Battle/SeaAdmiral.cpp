@@ -553,6 +553,25 @@ namespace SeaAdmiral
 		}
 	}
 
+	std::vector<int> Desk::Inner::InBox(const Grip& G, double X, double Y) const
+	{
+		std::vector<int> In0;
+		const double L = std::min(X, G.X0), R = std::max(X, G.X0), T0 = std::min(Y, G.Y0), B = std::max(Y, G.Y0);
+		if (G.bPlot)
+		{
+			for (const Painted& M : Marks)
+				if (const double Cx = M.At.X + M.At.W / 2.0, Cy = M.At.Y + M.At.H / 2.0; M.bPlot && Cx >= L && Cx <= R && Cy >= T0 && Cy <= B) In0.push_back(M.Piece);
+		}
+		else
+			for (const Piece& P : Pieces)
+			{
+				if (!P.bAhead || !P.bShown) continue;
+				const double Px = P.U * W, Py = P.V * H, Tx = P.TopU * W, Ty = P.TopV * H;
+				if ((Px >= L && Px <= R && Py >= T0 && Py <= B) || (Tx >= L && Tx <= R && Ty >= T0 && Ty <= B)) In0.push_back(P.Id);
+			}
+		return Heeding(In0);
+	}
+
 	void Desk::Inner::Pick(int Id, bool bAdd)
 	{
 		const Piece* P = Find(Id);
@@ -1602,21 +1621,7 @@ namespace SeaAdmiral
 		if (bEnded || Asking != Question::None) return true;
 		if (G.bDrag && Button == 0)
 		{
-			std::vector<int> In0;
-			const double L = std::min(X, G.X0), R = std::max(X, G.X0), T0 = std::min(Y, G.Y0), B = std::max(Y, G.Y0);
-			if (G.bPlot)
-			{
-				for (const Painted& M : Marks)
-					if (const double Cx = M.At.X + M.At.W / 2.0, Cy = M.At.Y + M.At.H / 2.0; M.bPlot && Cx >= L && Cx <= R && Cy >= T0 && Cy <= B) In0.push_back(M.Piece);
-			}
-			else
-				for (const Piece& P : Pieces)
-				{
-					if (!P.bMine || !P.bAhead || !P.bShown) continue;
-					const double Px = P.U * W, Py = P.V * H, Tx = P.TopU * W, Ty = P.TopV * H;
-					if ((Px >= L && Px <= R && Py >= T0 && Py <= B) || (Tx >= L && Tx <= R && Ty >= T0 && Ty <= B)) In0.push_back(P.Id);
-				}
-			Gather(In0, G.bShift || G.bChord);
+			Gather(InBox(G, X, Y), G.bShift || G.bChord);
 			return true;
 		}
 		if (G.bDrag)
@@ -1755,7 +1760,7 @@ namespace SeaAdmiral
 		I.EndLevel = "This battle cannot go on";
 		I.EndTitle = I.Title;
 		I.EndLines = { "Something went wrong in its rules. Nothing you did caused it." };
-		I.EndExpected = Why.substr(0, 160);
+		I.EndFault = Why.substr(0, 160);
 	}
 
 	bool Desk::Over() const { return In->bOver && !In->bEnded; }

@@ -77,6 +77,9 @@ namespace SheetCheck
 			{
 				if (I.Word < 0 || P.WordOf(I).empty()) return "empty words";
 				if (I.Size < 6) return "words too small: " + Called(I);
+				// (a name may be cut with dots; what a ship is doing, in capitals, is said in a shorter word instead)
+				const std::string& S = P.WordOf(I);
+				if (S.size() > 5 && S.compare(S.size() - 3, 3, "\xE2\x80\xA6") == 0 && S[0] >= 'A' && S[0] <= 'Z' && S[1] >= 'A' && S[1] <= 'Z') return "cut short: " + Called(I);
 				if (I.Fill.A > 0.05f && (R.L < -0.5 || R.T < -0.5 || R.R > P.Wide + 0.5 || R.B > P.High + 0.5))
 				{
 					std::snprintf(Said, sizeof Said, "words off the picture: %s at %.0f %.0f to %.0f %.0f of %.0f x %.0f", Called(I).c_str(), R.L, R.T, R.R, R.B, P.Wide, P.High);

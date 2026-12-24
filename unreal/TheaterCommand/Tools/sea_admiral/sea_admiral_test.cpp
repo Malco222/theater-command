@@ -404,6 +404,19 @@ namespace
 		A.Hull(2, X1, Y1);
 		A.Drag(0, std::min(X, X1) - 40, std::min(Y, Y1) - 25, std::max(X, X1) + 40, std::max(Y, Y1) + 25);
 		Check(A.S.D.InHand() == Ids({ 1, 2 }), "a drag on the sea picks what its box holds");
+		{
+			// (while the box is drawn the two are ringed already, softer than those in hand, and nothing is said by the pointer)
+			A.Key("Esc");
+			const auto Rings = [&A]() { int N = 0; for (const Item& I : A.Frame().Items) N += I.What == Shape::Line && I.Layer == 0 && I.Count > 20; return N; };
+			const int Was = Rings();
+			A.S.D.Down(0, std::min(X, X1) - 40, std::min(Y, Y1) - 25, false, false);
+			A.S.D.Move(std::max(X, X1) + 40, std::max(Y, Y1) + 25);
+			Check(Rings() == Was + 2 && A.S.D.InHand().empty(), "the ships in the box are ringed while he draws it");
+			A.S.D.Move(std::min(X, X1) - 30, std::min(Y, Y1) - 20);
+			Check(Rings() == Was, "and no longer when it is drawn small again");
+			A.S.D.Up(0, std::max(X, X1) + 40, std::max(Y, Y1) + 25);
+			Check(A.S.D.InHand() == Ids({ 1, 2 }), "what it held when he let go is in hand");
+		}
 		A.Twice(X, Y);
 		Check(A.S.D.InHand() == Ids({ 1, 2 }), "a double click picks every ship of that kind");
 		A.Key("Esc");
