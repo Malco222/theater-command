@@ -9108,6 +9108,11 @@ void ALandBattle::Tick(float DeltaSeconds)
 			static_cast<double>(MenRebuilt) / LogFrames, static_cast<double>(RebuildsPut) / LogFrames, Vat.IsValid() ? TEXT("on") : TEXT("off"),
 			static_cast<double>(VatMid) / LogFrames, static_cast<double>(VatFar) / LogFrames, MassMinPx, static_cast<double>(MassGrown) / LogFrames, MostGrow, ClutterPlaces, ClutterLaid,
 			TornSent, TornBakedCount, TornHot.Num(), TornBakeMostMs, PuffsMost, PuffsMostAsked);
+		if (S.Ruts.LaidInAll() > S.Ruts.Fine)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles' marks: %d pieces lie (at most %d), %lld laid in all, one drawn out %lld times, %lld old ones far off given up"), S.Ruts.Pieces(),
+				LandCrater::Ruts::Most, static_cast<long long>(S.Ruts.LaidInAll()), static_cast<long long>(S.Ruts.DrawnOut()), static_cast<long long>(S.Ruts.GivenUp()));
+		}
 		if (Cloth.IsValid())
 		{
 			UE_LOG(LogTheater, Display, TEXT("Land battle: %s"), *Cloth->Told());
@@ -11831,7 +11836,10 @@ void ALandBattle::MakeRuts()
 	// Each tank, lorry and towed gun that moves on the ground leaves her tracks' marks behind her (laid from the front of
 	// her tracks' ground, under her: Vehicle::TreadLeft): pressed grass, torn stubble or plough, and in standing corn the
 	// corn between her tracks laid flat. A knocked-out tank, or one gone from the field, lays none; seen to jump (a seek), her
-	// marks start afresh.
+	// marks start afresh. (told where the eye is: past the battle's first marks they are laid short round it only, and the
+	// oldest far from it make room for the new ones, LandCrater::Ruts::Fine)
+	S.Ruts.EyeX = S.Pose.Eye.X;
+	S.Ruts.EyeY = S.Pose.Eye.Y;
 	for (const LandKit::Vehicle& V : S.Armour->Vehicles())
 	{
 		if (V.bDead || V.Fade < 0.5)
@@ -11876,6 +11884,13 @@ void ALandBattle::MakeRuts()
 		UProceduralMeshComponent* Mesh = RutMeshes[Where.Patch];
 		if (!Mesh)
 		{
+			continue;
+		}
+		if (S.Ruts.Section(Where).Empty())
+		{
+			// (given up for newer ones, or cut away whole)
+			Mesh->ClearMeshSection(Where.Section);
+			TornChanged(1, Where.Patch, Where.Section);
 			continue;
 		}
 		LandParts::FromField(S.Ruts.Section(Where), UnitsPerMetre, P, N, C, T);
