@@ -2190,6 +2190,7 @@ bool AAirBattle::Open(const FString& Why)
 			{ TEXT("07-the-fight-goes-on"), 120.0, false, false, false },
 			{ TEXT("09-strike-marks"), 105.0, true, false, false, false, false, false, true }, // (riding the aircraft struck the most)
 			{ TEXT("10-dead-engine"), 85.0, true, false, false, false, false, false, false, true }, // (riding an aircraft with an engine out)
+			{ TEXT("10b-engine-dies"), 0.0, true, false, false, false, false, false, false, false, false, false, true }, // (riding a bomber as her engine dies: the moment is AirDiesShot's)
 			{ TEXT("11-parachutes"), 3.0, false, false, false, false, false, false, false, false, true }, // (after three canopies first hang together)
 			{ TEXT("12-ace-close"), 30.0, true, false, false, false, false, false, false, false, false, true }, // (an ace's marks, 8 m off them)
 			{ TEXT("12b-ace-chase"), 36.0, true, false, false, false, true, false, false, false, false, true }, // (the chase view behind the ace)
@@ -10399,6 +10400,11 @@ void AAirBattle::AimEye(double Real)
 				{
 					Hand = ScrewEyeHand;
 				}
+				// (and the engine-dies picture's)
+				if (Rider->Key == DiesEyeKey)
+				{
+					Hand = DiesEyeHand;
+				}
 				const double Size = FMath::Max(12.0, Rider->Span);
 				Want = Body - CloseAhead * Size * 1.8 * U + FlatRight * Hand * Size * 0.55 * U + FVector::UpVector * Size * (bUnder ? -0.3 : 0.45) * U;
 				Look = Body + CloseAhead * Size * 1.2 * U;
@@ -12643,13 +12649,77 @@ void AAirBattle::TakeShots(double Real)
 			}
 		}
 	}
+	// (the picture of an engine dying, Battle/AirDiesShot.h; the row "An engine dies where you can see it" on. Once the
+	// formations have met, the first bomber seen to lose her first engine while the eye is no other picture's, and none
+	// is due within DiesClear real seconds, has the ride's eye at once, on the side of the dead engine. Her picture is
+	// taken AirDiesShot::After air seconds on if her wing is down toward it and its airscrew's blades are seen; if
+	// not, or if she falls or the ride leaves her first, she is let go and the next one's death is looked for.)
+	{
+		bool bDiesWanted = false;
+		bool bEyeFree = MetRealT >= 0.0 && DiesRealT < 0.0 && S.Show.EngineOut() && !S.bClose && ShipsLook < 0 && GunsLook < 0 && !bChutesLook;
+		for (const FShot& Shot : Shots)
+		{
+			if (Shot.bDies)
+			{
+				bDiesWanted = !Shot.bTaken;
+				continue;
+			}
+			const double OtherBase = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : MetRealT;
+			if (!Shot.bTaken && OtherBase >= 0.0 && OtherBase + Shot.At < RealT + DiesClear)
+			{
+				bEyeFree = false;
+			}
+		}
+		bDiesTake = false;
+		AirDiesShot::Found Got;
+		if (S.DiesWatch.See(S.Show.Planes(), S.Show.AirNow(), bDiesWanted && bEyeFree, Got))
+		{
+			S.DiesOf = Got;
+			DiesRealT = RealT;
+			DiesEyeKey = Got.Key;
+			DiesEyeHand = Got.Hand;
+			RideOn(Got.Group, Got.Key);
+			CloseOffAt = -1.0; // (a ride held from an earlier picture must not take this one off before it is taken)
+			UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture: the eye on key %d as engine %d of %d dies, on its %s; its picture %.1f air seconds on."),
+				Got.Key, Got.Engine, Got.Engines, Got.Hand > 0.0 ? TEXT("right") : TEXT("left"), AirDiesShot::After(S.Show));
+		}
+		else if (bDiesWanted && DiesRealT >= 0.0)
+		{
+			double Toward = 0.0, Turned = -2.0;
+			AirDiesShot::Step Do = AirDiesShot::Due(S.Show.Planes(), S.DiesOf, S.Show.AirNow(), AirDiesShot::After(S.Show), Toward, Turned);
+			if (!S.bClose || S.Subject.Plane != S.DiesOf.Key)
+			{
+				Do = AirDiesShot::Step::LetGo; // (the ride is no longer hers)
+			}
+			if (Do == AirDiesShot::Step::Take)
+			{
+				bDiesTake = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture on key %d: her wing %.1f degrees down toward the dead engine, its blades %.0f degrees round since they showed."),
+					S.DiesOf.Key, Toward, Turned);
+			}
+			else if (Do == AirDiesShot::Step::LetGo)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: engine dies picture: key %d let go (fallen, out of sight, her bay open, the ride gone from her, or no run down to see: her wing %.1f degrees, its airscrew %.0f); the next is looked for."),
+					S.DiesOf.Key, Toward, Turned);
+				S.DiesWatch.Again();
+				DiesRealT = -1.0;
+				const bool bHers = S.bClose && S.Subject.Plane == S.DiesOf.Key;
+				DiesEyeKey = INDEX_NONE;
+				if (bHers)
+				{
+					Press(TEXT("ride"));
+					CloseOffAt = -1.0;
+				}
+			}
+		}
+	}
 	for (FShot& Shot : Shots)
 	{
 		if (Shot.bTaken)
 		{
 			continue;
 		}
-		const double Base = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : MetRealT;
+		const double Base = Shot.bGuns ? GunsRealT : Shot.bShips ? ShipRealT : Shot.bChutes ? ChutesRealT : Shot.bDies ? DiesRealT : MetRealT;
 		if (Base < 0.0)
 		{
 			// (the approach is taken before the formations meet: the clock's x10 brings them together in some 20 s;
@@ -12665,6 +12735,17 @@ void AAirBattle::TakeShots(double Real)
 			continue;
 		}
 		const double Due = Base + Shot.At;
+		// (the engine-dies picture holds the eye from every other until it is taken or let go, and is itself taken only
+		// at its moment, found above)
+		if (!Shot.bDies && DiesEyeKey != INDEX_NONE && RealT >= Due - 2.0)
+		{
+			Shot.At = RealT + 2.0 - Base;
+			continue;
+		}
+		if (Shot.bDies && !bDiesTake)
+		{
+			continue;
+		}
 		if (((Shot.bClose && ShipsLook >= 0) || (!Shot.bGuns && GunsLook >= 0) || (Shot.bGuns && ShipsLook >= 0) || (!Shot.bChutes && bChutesLook)
 			|| (Shot.bChutes && (ShipsLook >= 0 || GunsLook >= 0))) && RealT >= Due - 1.5)
 		{
@@ -12871,6 +12952,7 @@ void AAirBattle::TakeShots(double Real)
 		MarksEyeKey = INDEX_NONE;
 		ScrewEyeKey = INDEX_NONE;
 		AceEyeKey = INDEX_NONE;
+		DiesEyeKey = INDEX_NONE;
 		if (S.bClose)
 		{
 			Press(TEXT("ride"));

@@ -1075,7 +1075,7 @@ private:
 	 * both rides fell on a Mustang and the German fighters were small in every frame). bChase: one in the chase view,
 	 * taken as he would take it (his first fighter squadron ridden, then one step along it), its plate in the picture.
 	 * bGuns: "the guns fire back", timed from the first attack run on a ship (GunsRealT). */
-	struct FShot { FString Name; double At; bool bClose; bool bShips; bool bTaken; bool bOther = false; bool bChase = false; bool bGuns = false; bool bMarks = false; bool bScrew = false; bool bChutes = false; bool bAce = false; };
+	struct FShot { FString Name; double At; bool bClose; bool bShips; bool bTaken; bool bOther = false; bool bChase = false; bool bGuns = false; bool bMarks = false; bool bScrew = false; bool bChutes = false; bool bAce = false; bool bDies = false; };
 	TArray<FShot> Shots;
 	double MetRealT = -1.0, ShipRealT = -1.0;
 	int32 ShotsTaken = 0;
@@ -1094,6 +1094,16 @@ private:
 	 * -1 its left), the bomber's eye on that side. */
 	int32 ScrewEyeKey = INDEX_NONE;
 	double ScrewEyeHand = 1.0;
+	/** The picture of an engine dying (Brian, 23 December 2026: "i want it to feel like a movie and realistic with
+	 * engines being show out an bombers being slowed"; AIR-SCENE.md item 122, Battle/AirDiesShot.h): the real time the
+	 * eye went to the bomber found (FAirBattleState::DiesOf; -1 none yet); her key and the side of her dead engine
+	 * while the ride's eye is hers; whether her picture is taken this tick; and the real seconds no other picture may
+	 * be due in for the eye to go to her. */
+	double DiesRealT = -1.0;
+	int32 DiesEyeKey = INDEX_NONE;
+	double DiesEyeHand = 1.0;
+	bool bDiesTake = false;
+	static constexpr double DiesClear = 8.0;
 	/** The ace's close picture's ride (the art director, 18:31Z 22 November: "one close frame and one chase-view frame"):
 	 * the eye 8 m off his marks, square to them; INDEX_NONE for the chase picture, the fighter's own eye behind him. */
 	int32 AceEyeKey = INDEX_NONE;

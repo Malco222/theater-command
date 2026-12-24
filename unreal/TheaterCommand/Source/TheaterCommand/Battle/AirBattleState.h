@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirDiesShot.h"
 #include "Battle/AirFeed.h"
 #include "Battle/AirGrit.h"
 #include "Battle/AirNoseArt.h"
@@ -27,6 +28,10 @@ struct FAirBattleState
 
 	AirFeed::Sky Board;
 	AirShow::Show Show;
+	/** The picture of an engine dying (the picture run's "10b-engine-dies", Battle/AirDiesShot.h): every aircraft's
+	 * engines as the run last saw them, and the bomber it found. */
+	AirDiesShot::Watch DiesWatch;
+	AirDiesShot::Found DiesOf;
 	AirDesk::Desk Desk;
 	AirDesk::Clock Clock;
 	AirDesk::Words Words;
