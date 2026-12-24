@@ -4490,3 +4490,46 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: at Midway, low over the fleet, small broken crests of many sizes with a large one here and there; from high up, faint
    flecks thinning out toward the haze. Wrong: white rectangles, an empty sea beyond some distance, flecks that glitter or crawl as the
    camera moves, or fewer pictures a second over open sea than with -TheaterAirOldCaps.
+160. **Columns of water** (release 2, 24 December 2026; with the sea battles' row splashfilm and the ground's filmed fire, flyGroundFire).
+   What was wrong, on the Mac's Midway of 24 December: a torpedo's column was white splinters above and a black clump below, two halves badly
+   joined. Now everything that falls into the sea of an air battle throws up the sea battles' own column, a simulated burst of drops from
+   launch to mist (`TheaterFx::Battle::FilmColumn`, M_SeaFilm, Tools/sea_splash):
+   - a torpedo in a ship's side sea_torpedo, a bomb of 500 kg and more sea_heavy11, a lighter one sea_bomb250, a 5-inch shell fired into the
+     sea before torpedo planes sea_light, an aircraft by its span sea_medium or sea_light (`SeaSplashRows::InTheAir`). An aircraft put down
+     on the water under control, and a scrap of one, keep the few metres of spray they had;
+   - they are seen from where the bombers are: battle-fx-air-splash.json lies over the sea battles' two overlays and says how far
+     (a size's `spout.beyond_m`, 6 to 12 km), since the ground's kit draws nothing else past 4 km. So a filmed bomb in the water has no far form beside it.
+   Off: -TheaterAirOldSplash, or the row splashfilm: every column as before. The log: "torpedoes, bombs and aircraft in the sea throw up ...".
+   TC_REBUILD: nothing of its own; M_SeaFilm is made with the sea battles' row, and without it a line in the log says the columns are painted.
+   Tests: air_struck_test, Tools/sea_splash. Picture: 19 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway a tall white column that climbs past the flight deck in about two seconds, dark only at its foot, falls back as
+   mist and leaves a ring of foam. Wrong: splinters, a square edge, a column that blinks out as the camera draws off, or white scraps left in the air.
+161. **A ship's fire runs along her** (release 2, 24 December 2026; with the filmed fires, flyGroundFire, and the burning ships of item 152).
+   What was wrong, on the same films: from one still to the next, a second, the whole after half of the carrier stood in flame at its full
+   height and ended in a straight upright edge, since her fire was lit as one already six seconds old. Now:
+   - it breaks out where she was last struck (`FShipLooks::StruckAt`: her looks' last burst, column or fire on her), or, with no blow
+     known, at a place of her own;
+   - it runs from there to both ends of the part of her that burns in 3.5 s, gathering way as it goes, with a ragged front, each stretch
+     growing up over 3 s after the front has passed; toward both ends it burns less than half as high (oil_fires.wall: `run_s`,
+     `run_grow_s`, `run_ragged_s`, `run_ends`; `TheaterFx::Battle::ShipFire`'s last argument, From);
+   - her petrol and her bombs go up just behind that front, toward her bow and her stern by turns (`ShipFireRun::Edge`), and nothing of
+     her deck is burnt black before the fire has come to it.
+   Effects/ShipFireRun.h has the front's place by the second, for the kit and the scene alike.
+   Off: -TheaterShipFireAtOnce. TC_REBUILD: nothing. Tests: air_struck_test (no flame and no smoke where the front has not come, all of it by
+   4.4 s, no jump from one frame to the next). Picture: 20.
+   Look for: at Midway the hit, a ball of fire, and flames running both ways along the deck from there, her aircraft going up as it
+   reaches them; four or five seconds until all of her burns, lower at the ends. Wrong: the whole deck alight at once, flames that stand apart from
+   where she was hit, a straight end, or a black deck before the flames.
+162. **Bombs on a deck, and burning petrol** (release 2, 24 December 2026; with the ground's filmed fire, flyGroundFire). What was
+   wrong: a bomb that hit a ship was drawn as a shell on a tank's armour, some sparks and one grey puff three metres wide, nothing at all from where an air
+   battle is watched; and the fuel that goes up on a deck was a flat yellow flower with an edge. Now, from the filmed smoke:
+   - **the bomb** (`DeckBurst`, a size's `deck`: across_m, fire_s, climb_m, scraps ...): a white-hot ball that tears open, rolls through
+     orange into its own black smoke within about a second and climbs, thinning over a quarter of a minute; burning scraps arc out of it.
+     A 500 kg bomb's is about 30 m wide, a 250 kg one's 20, a 6-inch shell's 11;
+   - **the petrol** (`FuelBall`, `fuel_ball.filmed`): the same, rounder and blacker, by its own width.
+   battle-fx-air-struck.json lies over the ground kit's recipe alone, so land and sea battles keep theirs. For the sea battles it needs the
+   same overlay on their kit, no code.
+   Off: -TheaterAirOldBursts. The log: "bombs on a ship's deck and burning petrol from the filmed smoke". TC_REBUILD: nothing.
+   Tests: air_struck_test (fire first, smoke after, so wide and so high, 23 to 56 pieces; as it was without the overlay, to the byte), fx_lamps, battle_fire. Picture: 21.
+   Look for: each hit on a carrier's deck seen from a kilometre off as a flash and a ball of fire that turns black. Wrong: a ball with an edge, a
+   cream or brown bubble, a cut edge at the deck, or fewer pictures a second as several go up.

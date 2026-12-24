@@ -1881,6 +1881,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaBroadside=1 refused: its smoke is the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
 	}
+	// (and the columns of water, which stood like white claws on the owner's Mac, 24 December: a few strips with gaps between
+	// them. -TheaterSeaSplashFilm=1: moving pictures of a simulated column, in the filmed fires' material; without those it is
+	// refused and taken as off. It shows the naval rows' columns, -TheaterSeaSplashes=1 and -TheaterSeaTorpedoColumn=1)
+	{
+		bool bRefused = false;
+		bFilmedColumns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaSplashFilm=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaSplashFilm=1 refused: its pictures are drawn with the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -2074,7 +2085,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->SetWind(FVector(Blow.Y, Blow.X, 0.0));
 		if (bFilmedFires)
 		{
-			bFilmedFires = Effects->SetFilm(true); // (without its sheet: a line in the log, and the fires as before)
+			bFilmedFires = Effects->SetFilm(true, bFilmedColumns); // (without a sheet: a line in the log, and the fires or the columns as before)
 			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
 			// before the kit's Tick; 0 with the flat sea)
 			Effects->SetSeaUp([this](const FVector& World)

@@ -74,6 +74,8 @@ namespace OptionShelves
 			{ TEXT("watch"), TEXT("month") }, { TEXT("enemymoves"), TEXT("month") }, { TEXT("alliesnear"), TEXT("month") }, { TEXT("takeme"), TEXT("month") },
 			{ TEXT("cornerpings"), TEXT("month") }, { TEXT("showsfirst"), TEXT("month") }, { TEXT("cardself"), TEXT("month") }, { TEXT("askend"), TEXT("month") },
 			{ TEXT("readynotice"), TEXT("month") }, { TEXT("scramble"), TEXT("month") }, { TEXT("subscene"), TEXT("month") }, { TEXT("diaryrule"), TEXT("month") },
+			// (THE CAMPAIGN MAP had grown to 41 rows on 24 December 2026: what a month's end shows and how it goes by stands here)
+			{ TEXT("r2:monthcard"), TEXT("month") }, { TEXT("r2:smoothmonth"), TEXT("month") }, { TEXT("r2:monthaside"), TEXT("month") }, { TEXT("r2:quietmonths"), TEXT("month") },
 			// ---- SOUND AND FILM
 			{ TEXT("music"), TEXT("sound") }, { TEXT("loud"), TEXT("sound") }, { TEXT("sounds"), TEXT("sound") }, { TEXT("newsreels"), TEXT("sound") },
 			{ TEXT("narrator"), TEXT("sound") }, { TEXT("briefing"), TEXT("sound") }, { TEXT("moments"), TEXT("sound") },

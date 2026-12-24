@@ -24,6 +24,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Effects/ShipFireRun.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -2619,9 +2620,22 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 	}
 	const double DeckZ = FMath::Max(FMath::Min(Tops[0], Tops[1]), FMath::Min(FMath::Max(Tops[0], Tops[1]), Tops[2]));
 	// (grown as a fire that began with the hits that lit it, a few seconds and no more: it takes hold as the eye watches)
-	const float Since = Ship.FirstHitAt >= 0.0 && !Ship.bUnderWay ? static_cast<float>(FMath::Clamp(Now - Ship.FirstHitAt, 0.0, 6.0)) : 0.0f;
+	float Since = Ship.FirstHitAt >= 0.0 && !Ship.bUnderWay ? static_cast<float>(FMath::Clamp(Now - Ship.FirstHitAt, 0.0, 6.0)) : 0.0f;
+	// (item 161; the Mac's Midway of 24 December: from one still to the next, a second, all her after half stood in flame at its
+	// full height and ended in a straight edge. A fire breaks out where she was struck, her looks' last burst on her or beside
+	// her, else a place of her own, and runs along her deck from there)
+	static const bool bAtOnce = FParse::Param(FCommandLine::Get(), TEXT("TheaterShipFireAtOnce"));
+	if (!bAtOnce)
+	{
+		const double Turn = Ship.Given.Id * 0.7548776662;
+		double Share = 0.3 - 0.6 * (Turn - FMath::FloorToDouble(Turn)); // (of her length, minus toward her bow, as StruckAt's)
+		Looks.StruckAt(Ship.Given.Id, Share);
+		Ship.BurnsFrom = FMath::Clamp(-2.0 * Share - Shift, -0.85, 0.45); // (inside the part of her that burns)
+		Ship.BurnsSince = Now;
+		Since = 0.0f;
+	}
 	Effects->ShipFire(238000 + Ship.Given.Id, FShipLooks::InWorld(Lie, FVector(-Shift * Half, 0.0, DeckZ)), static_cast<float>(Ship.Long * 0.6), TEXT("wall"),
-		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since);
+		FShipLooks::WayInWorld(Lie, FVector(-1.0, 0.0, 0.0)) * Half, static_cast<float>(0.42 * Ship.Beam), 0.0, Since, bAtOnce ? 9.0f : static_cast<float>(Ship.BurnsFrom));
 	if (ScarredSteel() && !Ship.FineName.IsEmpty())
 	{
 		// What it leaves on her: burnt out along all of it, black from side to side, marks so close that they run together. (Fewer
@@ -2632,8 +2646,10 @@ void AAirStage::BurnWhole(FShip& Ship, double Now)
 		const ShipScarCore::Size Soot = ShipScarCore::BurntOf(FMath::Clamp(0.95 * Ship.Beam, 6.0, 30.0));
 		for (int32 K = 0; K < Marks; ++K)
 		{
-			const double Along = (From + (To - From) * (K + 0.5) / Marks + Shift) * Half;
-			Ship.Scars.Take(static_cast<float>(Along), static_cast<float>((K % 2 ? 0.15 : -0.15) * Ship.Beam), static_cast<float>(DeckZ), 0, Soot, Now, ShipScarCore::FireSpreads);
+			const double Lies = From + (To - From) * (K + 0.5) / Marks;
+			// (each from when the fire comes to it, so that nothing is burnt before it has: item 161)
+			const double Later = bAtOnce ? 0.0 : ShipFireRun::Reaches(ShipFireRun::OnDeck(Lies), ShipFireRun::OnDeck(Ship.BurnsFrom), ShipFireRun::Seconds);
+			Ship.Scars.Take(static_cast<float>((Lies + Shift) * Half), static_cast<float>((K % 2 ? 0.15 : -0.15) * Ship.Beam), static_cast<float>(DeckZ), 0, Soot, Now + Later, ShipScarCore::FireSpreads);
 		}
 	}
 }
@@ -2657,7 +2673,13 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 		FShipLie Lie;
 		LieOf(Ship, Lie);
 		// (where the fire is, on one side of her and then the other, never two together at one place)
-		const double Turn = (K + Ship.Given.Id * 3) * 0.7548776662, Share = -0.86 + 1.3 * (Turn - FMath::FloorToDouble(Turn)) + WholeShift(Ship.Given.Id);
+		const double Turn = (K + Ship.Given.Id * 3) * 0.7548776662;
+		double Share = -0.86 + 1.3 * (Turn - FMath::FloorToDouble(Turn)) + WholeShift(Ship.Given.Id);
+		if (Ship.BurnsSince >= 0.0 && Ship.SunkAt + At[K] < Ship.BurnsSince + 2.0 * ShipFireRun::Seconds)
+		{
+			// (item 161: while the fire runs along her, what it reaches goes up at its edge, toward her bow and her stern by turns)
+			Share = ShipFireRun::Edge(Ship.BurnsFrom, K, Ship.SunkAt + At[K] + 0.2 - Ship.BurnsSince) + WholeShift(Ship.Given.Id);
+		}
 		const FVector Seat = FShipLooks::FireSeat(Lie, -0.5 * FMath::Clamp(Share, -0.9, 0.9), 0.4 * Ship.Beam);
 		const FVector Where = FShipLooks::InWorld(Lie, Seat);
 		// Petrol: a ball of fire off the deck. A bomb or a warhead: a burst that throws her deck about.

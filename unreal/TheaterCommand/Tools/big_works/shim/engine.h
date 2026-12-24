@@ -32,6 +32,7 @@ struct FMath
 	static double DegreesToRadians(double X) { return X * UE_DOUBLE_TWO_PI / 360.0; }
 	template <class T> static T Max(T A, T B) { return A >= B ? A : B; }
 	template <class T> static T Min(T A, T B) { return A <= B ? A : B; }
+	template <class T, class U> static T Lerp(const T& A, const T& B, U K) { return A + (B - A) * K; }
 	template <class T> static T Clamp(T X, T Low, T High) { return X < Low ? Low : X > High ? High : X; }
 	static int32 CeilToInt32(double X) { return static_cast<int32>(std::ceil(X)); }
 	static int32 FloorToInt32(double X) { return static_cast<int32>(std::floor(X)); }
@@ -63,6 +64,7 @@ struct FVector
 	FVector operator-(const FVector& V) const { return { X - V.X, Y - V.Y, Z - V.Z }; }
 	FVector operator-() const { return { -X, -Y, -Z }; }
 	FVector operator*(double S) const { return { X * S, Y * S, Z * S }; }
+	double Size() const { return std::sqrt(X * X + Y * Y + Z * Z); }
 	FVector GetSafeNormal() const { const double L = std::sqrt(X * X + Y * Y + Z * Z); return L > 1.0e-8 ? *this * (1.0 / L) : FVector(); }
 	static double DotProduct(const FVector& A, const FVector& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 	static FVector CrossProduct(const FVector& A, const FVector& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
@@ -108,6 +110,8 @@ struct FLinearColor
 	FLinearColor(float InR, float InG, float InB, float InA = 1.0f) : R(InR), G(InG), B(InB), A(InA) {}
 	explicit FLinearColor(const FColor& C) : R(In(C.R)), G(In(C.G)), B(In(C.B)), A(static_cast<float>(C.A) / 255.0f) {}
 	FLinearColor operator*(float S) const { return { R * S, G * S, B * S, A * S }; }
+	FLinearColor operator+(const FLinearColor& C) const { return { R + C.R, G + C.G, B + C.B, A + C.A }; }
+	FLinearColor operator-(const FLinearColor& C) const { return { R - C.R, G - C.G, B - C.B, A - C.A }; }
 	FLinearColor GetClamped() const { return { FMath::Clamp(R, 0.0f, 1.0f), FMath::Clamp(G, 0.0f, 1.0f), FMath::Clamp(B, 0.0f, 1.0f), FMath::Clamp(A, 0.0f, 1.0f) }; }
 	FColor ToFColor(bool) const { FColor C; C.R = Out(R); C.G = Out(G); C.B = Out(B); C.A = static_cast<uint8>(A * 255.0f); return C; }
 	static float In(uint8 L) { const double C = L / 255.0; return static_cast<float>(C <= 0.04045 ? C / 12.92 : std::pow((C + 0.055) / 1.055, 2.4)); }

@@ -187,6 +187,8 @@ import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/cam
 import { ANYTHING, noScript, noscriptSet } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
 import { demandOnPlayer, type DemandView } from '../../../src/campaign/sandclaims';
+import { gatheringOnPlayer, type Gathering } from '../../../src/campaign/gathering';
+import { OWN, wants as ownWants } from '../../../src/campaign/ownwars';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords, type WiderView } from '../../../src/campaign/wider';
@@ -7557,6 +7559,8 @@ function demandNeeds(d: DemandView): string {
   // (Its reason is not the frontier: he is hard pressed in a war of his own, claims.ts moment.)
   if (!G.more && d.state === 'pressing') return `It presses because ${d.why ?? 'its moment has come'}: troops at ${d.ground} alone will not hold it off.`;
   if (!G.more) return `Your staff reckons ${d.ground} is held strongly enough as it stands.`;
+  // (Ground no front reaches, a colony or an island: it goes by the divisions that stand there, and a watch alone ends it.)
+  if (G.apart) return `It goes for ${d.ground} only while no more than ${G.apart.most === 1 ? '1 division stands' : `${G.apart.most} divisions stand`} there: your staff reckons ${divs(G.more)} there would hold it off${G.watch ? ', or a border watch alone' : ''}.`;
   if (G.watch && G.watched < G.more) return G.watched ? `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or ${divs(G.watched)} with a border watch kept.` : `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off, or a border watch alone.`;
   return `As its army stands today, your staff reckons ${divs(G.more)} at ${d.ground} would hold it off.`;
 }
@@ -7592,7 +7596,7 @@ function demandRow(s: Game): TodoRow | null {
   if (d.state === 'eased') {
     return {
       k, t: fit(`${NAME} IS HELD OFF AT ${AT}`, fit(`${NAME} IS HELD OFF`, 'YOUR NEIGHBOUR IS HELD OFF')),
-      tip: `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
+      tip: d.guard?.apart ? `${name} still demands ${d.ground}, and no longer finds it thinly held. Hold it as it is and it lets the demand rest in ${rests}.` : `${name} still demands ${d.ground}, and no longer has the odds to march for it. Hold that frontier as it is and it lets the demand rest in ${rests}.`,
     };
   }
   const when = s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`;
@@ -7600,6 +7604,63 @@ function demandRow(s: Game): TodoRow | null {
     k, tone: s.turn + 1 >= d.from ? 2 : 1, t: fit(`${NAME} DEMANDS ${AT}`, fit(`A NEIGHBOUR DEMANDS ${AT}`, 'A NEIGHBOUR DEMANDS YOUR GROUND')),
     tip: `${name} demands ${d.ground} and may march for it ${when}. ${demandNeeds(d)}${press}`,
   };
+}
+
+// ---- AN ARMY GATHERING AGAINST HIM (release 2, gathering.ts; the Pacific thread's Bolivia of 24 December 2026, a player
+// who answers: Brazil's card in November 1940, war in February, and in December and January nothing on the list; "man the
+// frontier and it will think again", and Brazil had 27 divisions to his 11) ----
+
+/**
+ * The rows of the chief's list while a country that warned him is bringing its army or its ships up against him, until it
+ * declares war or stands them down: amber while war is months off, red from the month before it may be declared. Each
+ * says who, from which month, and what his own staff reckons would hold that country off as both armies stand today: so
+ * many divisions more on the frontier, with how many he has to bring; or, where that is beyond anything he could raise
+ * in time, that it is, and what counts for more. A press shows him the frontier, or opens DIPLOMACY where
+ * friends are the better answer.
+ */
+function gatherRows(s: Game): TodoRow[] {
+  const me = s.human;
+  if (!me) return [];
+  const fit = (long: string, short: string): string => (long.length <= 34 ? long : short);
+  const divs = (n: number): string => (n === 1 ? '1 more division' : `${n} more divisions`);
+  const or = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+  return gatheringOnPlayer(s).slice(0, 2).map((G: Gathering): TodoRow => {
+    const name = s.nations[G.nat]?.name ?? G.nat, NAME = name.toUpperCase();
+    // (The title names the month and not a count of months, so that it stands unchanged while the army comes up: a run
+    // of quiet months stops for a new title, quiet.ts, and so stops when the row first stands, the month before war may
+    // be declared, and from then on once.)
+    const when = G.from > s.turn + 1 ? `FROM ${turnToDate(G.from).label.split(' ')[0].toUpperCase()}` : G.from === s.turn + 1 ? 'NEXT MONTH' : 'ANY MONTH NOW';
+    const may = G.from > s.turn + 1 ? `It may declare war from ${turnToDate(G.from).label} on.` : G.from === s.turn + 1 ? 'It may declare war next month.' : 'It may declare war any month now.';
+    const why = G.own && G.on === me ? `: its staff wants ${ownWants(s, G.nat, me)}` : '';
+    const tone = s.turn + 1 >= G.from ? 2 : 1;
+    const t = fit(`${NAME} MAY ATTACK ${when}`, fit(`AN ATTACK MAY COME ${when}`, 'AN ATTACK MAY COME'));
+    const places = G.at.map((id) => s.regions[id]?.name ?? '').filter(Boolean);
+    const k = G.at.length ? `goto:${G.at[0]}` : 'diplomacy';
+    const press = G.at.length ? ` A press shows you ${places[0]}.` : '';
+    if (G.on !== me) {
+      const ally = s.nations[G.on]?.name ?? G.on;
+      return { k: 'diplomacy', tone, t, tip: `${name} is bringing its army up against ${ally}, and war on ${ally} would be war on you. ${may}` };
+    }
+    if (G.sea) {
+      const lead = `${name} is gathering ships and troops in its harbours${why}`;
+      if (!G.at.length) return { k: 'diplomacy', t: fit(`${NAME} IS HELD OFF FOR NOW`, 'THE LANDING IS HELD OFF FOR NOW'), tip: `${lead}, but as it reads your army today none of your harbours would take a landing. Keep them guarded and it will think again.` };
+      return { k, tone, t, tip: `${lead}. ${may} It lands only where it reckons no more than ${G.most === 1 ? '1 division' : `${G.most} divisions`} within a march of a harbour: as it reads your army today, ${or(places.slice(0, 3))} would take a landing. Raise troops, and keep them at or beside ${places.length === 1 ? 'that harbour' : 'those harbours'}.${press}` };
+    }
+    const lead = `${name} is bringing its army up to your frontier${why}`;
+    if (G.more === null) return { k, tone, t, tip: `${lead}. ${may} Your staff cannot yet say what would hold it off.` };
+    if (G.more === 0) return { k, t: fit(`${NAME} IS HELD OFF FOR NOW`, 'THE ATTACK IS HELD OFF FOR NOW'), tip: `${lead}, but as both armies stand today your staff reckons that frontier is held strongly enough. Keep it so and ${name} will stand its army down.${press}` };
+    const where = places.length ? `, at ${or(places.slice(0, 2))}` : '';
+    const count = `As both armies stand today, your staff reckons ${divs(G.more)} on that frontier${where} would hold it off.`;
+    if (G.more <= G.free) return { k, tone, t, tip: `${lead}. ${may} ${count} You have ${G.free} elsewhere to bring.${press}` };
+    if (G.more - G.free <= OWN.player.raise) return { k, tone, t, tip: `${lead}. ${may} ${count} You have ${G.free ? `only ${G.free}` : 'none'} elsewhere to bring: the rest would have to be raised.${press}` };
+    // (Beyond anything he could raise while the army comes up: said plainly, with what counts for more.)
+    const theirs = G.theirs.exact ? `${G.theirs.divs} divisions` : `about ${G.theirs.divs} divisions`;
+    const friends = G.friends ? " A league or an alliance with a strong neighbour would count for more: a press opens DIPLOMACY, where YOUR COUNTRY'S PATH is." : '';
+    return {
+      k: G.friends ? 'diplomacy' : k, tone, t,
+      tip: `${lead}. ${may} Its army is ${theirs} to your ${G.mine}, too strong for a frontier guard to hold off: your staff reckons that would take ${divs(G.more)} there.${friends} Raise what you can and gather your army on your strongest ground.${G.friends ? '' : press}`,
+    };
+  });
 }
 
 /** The row of the chief's list while a question is open, or null. */
@@ -8140,6 +8201,8 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = annexRow(s); if (row) out.push(row); } catch { /* rules without the question */ }
   // (Release 2, Anything goes) A neighbour presses a demand for ground of his: its row stands until the demand is settled.
   try { const row = demandRow(s); if (row) out.push(row); } catch { /* rules without the demand */ }
+  // (Release 2) A country that warned him is bringing its army or its ships up against him: its row stands until it declares war or stands them down.
+  try { out.push(...gatherRows(s)); } catch { /* rules without the reading */ }
   // (Release 2, stormwait.ts) The storm an army of his waited for is there, this month only: the first of todoRows' rows.
   // (Since the playtest of 24 December 2026, find 5, todoOf lifts what he loses this month, and what falls due next
   // month, above it: the storm leads everything that is not a loss, and never shares a row.)
@@ -10292,11 +10355,14 @@ function demandPageRows(s: Game): PageRow[] {
     const d = demandOnPlayer(s);
     if (!d) return [];
     const name = s.nations[d.nat]?.name ?? d.nat, G = d.guard, odds = (x: number): string => `${x >= 10 ? Math.round(x) : Math.round(x * 10) / 10} to 1`;
-    const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
-    const lines = d.state === 'held' ? [`It does not march while the frontier is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
+    const there = (n: number): string => (n === 0 ? 'none of your divisions' : n === 1 ? '1 division of yours' : `${n} divisions of yours`);
+    const counts = !G ? `It weighs the troops you keep at ${d.ground}.` : G.apart ? `Its staff counts ${there(G.apart.stand)} at ${d.ground}${keepsWatch(s, s.human ?? '') ? ', and a border watch kept' : ''}.` : G.near >= 100 ? `Its staff counts next to nobody of yours on that frontier, and wants odds of ${odds(G.want)} before it marches.` : `Its staff counts odds of ${odds(G.near)} on that frontier and wants ${odds(G.want)} before it marches.`;
+    // (Ground no front reaches is named: there is no frontier, and no odds, to speak of.)
+    const where = G?.apart ? d.ground : 'the frontier';
+    const lines = d.state === 'held' ? [`It does not march while ${where} is held as it is today. ${counts}`, 'Take troops away from there and it will press the demand.']
       : d.state === 'eased' && d.busy.length ? [`It is at war with ${listOf(d.busy.slice(0, 2).map((e) => s.nations[e]?.name ?? e))} now, and marches on nobody else meanwhile.`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
       : d.state === 'eased' && G?.more ? [`It does not press the demand this month. ${counts}`, `If that lasts ${d.rests === 1 ? 'a month' : `${d.rests} months`} it lets the demand rest.`]
-      : d.state === 'eased' ? [`It no longer has the odds to march. ${counts}`, `Hold the frontier as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
+      : d.state === 'eased' ? [`${G?.apart ? `It no longer finds ${d.ground} thinly held.` : 'It no longer has the odds to march.'} ${counts}`, `Hold ${where} as it is and it lets the demand rest in ${d.rests === 1 ? 'a month' : `${d.rests} months`}.`]
       : [`It may march ${s.turn + 1 >= d.from ? 'any month now' : `from ${turnToDate(d.from).label} on`}. ${counts}`, demandNeeds(d)];
     return [{ nat: d.nat, title: `${name.toUpperCase()} DEMANDS ${d.ground.toUpperCase()}`, lines, buttons: [] }];
   } catch { return []; }

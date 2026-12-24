@@ -457,7 +457,7 @@ describe('the switch', () => {
     expect(controllerH).toContain('static bool IsQuietMonthsStyle();');
   });
 
-  it('ships on, as a row of its own directly after HOLD THIS LINE, that OPTIONS lists under THE CAMPAIGN MAP', () => {
+  it('ships on, as a row of its own directly after HOLD THIS LINE, that OPTIONS lists under THE MONTH\'S END', () => {
     const rows = ship.split('\n');
     const at = rows.findIndex((l) => l.includes('TEXT("quietmonths")'));
     const row = rows[at];
@@ -467,8 +467,9 @@ describe('the switch', () => {
     // directly after the hold order's row: one line of comment between them and nothing else
     expect(rows[at - 1].trim().startsWith('// ---- (release 2, tc.UI.QuietMonths;')).toBe(true);
     expect(rows[at - 2]).toContain('{ TEXT("holdorder"), EKind::Variable, ');
-    // (the OPTIONS page puts a row the table does not name on the shelf its name's subject says: "Map:" is the map's)
-    expect(shelvesH).not.toContain('quietmonths');
+    // (its name's subject, "Map:", would put it on the map's shelf; that one was full on 24 December 2026, so the table
+    // names the four switches of the month and they stand together under THE MONTH'S END)
+    expect(shelvesH).toContain('{ TEXT("r2:quietmonths"), TEXT("month") }');
     expect(shelvesH).toContain('{ TEXT("Map:"), TEXT("map") }');
     // What the row tells him is what the button does, and its first sentence fits a short card (45 letters).
     const words = /TEXT\("Map: RUN QUIET MONTHS, until something needs you"\), TEXT\("([^"]+)"\)/.exec(row)![1];

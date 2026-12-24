@@ -32,6 +32,8 @@ using TCHAR = char;
 #define UE_DOUBLE_PI (3.141592653589793238462643383279502884197169399)
 #define UPROPERTY(...)
 extern int32 Warned; // how many warnings and errors the game's code has written
+#define UE_DOUBLE_HALF_PI (1.5707963267948966192313216916398)
+#define MAX_int32 0x7fffffff
 #define UE_DOUBLE_TWO_PI (6.283185307179586476925286766559)
 #define UE_LOG(Category, Verbosity, Format, ...) ((void)(Log##Verbosity && ++Warned), std::printf(Format "\n" __VA_OPT__(, ) __VA_ARGS__))
 constexpr bool LogLog = false, LogDisplay = false, LogWarning = true, LogError = true;
@@ -45,6 +47,8 @@ struct FMath
 	static double Asin(double X) { return std::asin(X); }
 	static double Atan2(double Y, double X) { return std::atan2(Y, X); }
 	static double RadiansToDegrees(double X) { return X * (180.0 / 3.14159265358979323846); }
+	static double Fmod(double X, double Y) { return std::fmod(X, Y); }
+	static bool IsNearlyZero(double X) { return std::abs(X) < 1.0e-8; }
 	static double Exp(double X) { return std::exp(X); }
 	static double Pow(double X, double Y) { return std::pow(X, Y); }
 	static double Frac(double X) { return X - std::floor(X); }
@@ -99,7 +103,14 @@ struct FVector
 	FVector GetSafeNormal2D() const { const double L = std::hypot(X, Y); return L > 1.0e-8 ? FVector(X / L, Y / L, 0.0) : FVector(0.0, 0.0, 0.0); }
 	FVector operator^(const FVector& V) const { return { Y * V.Z - Z * V.Y, Z * V.X - X * V.Z, X * V.Y - Y * V.X }; }
 	double Size() const { return std::sqrt(X * X + Y * Y + Z * Z); }
+	bool Equals(const FVector& V, double By) const { return std::abs(X - V.X) <= By && std::abs(Y - V.Y) <= By && std::abs(Z - V.Z) <= By; }
 	FVector GetSafeNormal() const { const double L = Size(); return L > 1.0e-8 ? *this * (1.0 / L) : FVector(0.0, 0.0, 0.0); }
+	void FindBestAxisVectors(FVector& A, FVector& B) const
+	{
+		const FVector First = std::abs(Z) > std::abs(X) && std::abs(Z) > std::abs(Y) ? FVector(1.0, 0.0, 0.0) : FVector(0.0, 0.0, 1.0);
+		A = (First - *this * DotProduct(First, *this)).GetSafeNormal();
+		B = A ^ *this;
+	}
 	static double DotProduct(const FVector& A, const FVector& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 	static double Distance(const FVector& A, const FVector& B) { return (A - B).Size(); }
 	static double DistSquared(const FVector& A, const FVector& B) { const FVector V = A - B; return V.X * V.X + V.Y * V.Y + V.Z * V.Z; }
@@ -111,6 +122,7 @@ struct FIntPoint
 	int32 X, Y;
 	FIntPoint() = default;
 	FIntPoint(int32 InX, int32 InY) : X(InX), Y(InY) {}
+	bool operator==(const FIntPoint& P) const { return X == P.X && Y == P.Y; }
 };
 
 struct FColor
@@ -147,6 +159,8 @@ struct TArray : std::vector<T>
 	using std::vector<T>::vector;
 	int32 Num() const { return static_cast<int32>(this->size()); }
 	bool IsValidIndex(int32 K) const { return K >= 0 && K < Num(); }
+	T* GetData() { return this->data(); }
+	const T* GetData() const { return this->data(); }
 	int32 Add(const T& One) { this->push_back(One); return Num() - 1; }
 	T& AddDefaulted_GetRef() { this->emplace_back(); return this->back(); }
 	bool Contains(const T& One) const { return std::find(this->begin(), this->end(), One) != this->end(); }
@@ -228,6 +242,8 @@ struct FRandomStream
 	uint32 Seed;
 	explicit FRandomStream(int32 From) : Seed(static_cast<uint32>(From)) {}
 	float FRandRange(float Low, float High) { Seed = Seed * 196314165u + 907633515u; return Low + (High - Low) * static_cast<float>(Seed >> 9) / 8388608.0f; }
+	float FRand() { return FRandRange(0.0f, 1.0f); }
+	int32 RandRange(int32 Low, int32 High) { const int32 Range = High - Low + 1; return Low + (Range > 0 ? FMath::Min(static_cast<int32>(FRand() * static_cast<float>(Range)), Range - 1) : 0); }
 };
 struct FName { FName(const char*) {} };
 struct FCString

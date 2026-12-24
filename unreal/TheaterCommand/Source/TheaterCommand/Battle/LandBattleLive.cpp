@@ -235,10 +235,13 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
 	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
-	// between two; PlacedEye in LandBattle.cpp; or "mg/<battle s>/<seconds>": by the first such crew at work then)
+	// between two; PlacedEye in LandBattle.cpp; "/<to x>/<to y>/<to up>" after the fov and it rides there; or
+	// "mg/<battle s>/<seconds>": by the first such crew at work then)
 	PlacedEyes.Reset();
 	PlacedEyeNow = -1;
 	PlacedPace = 1.0;
+	PlacedEvery = 1.0;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyesEvery="), PlacedEvery);
 	FString EyesAsked;
 	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterLandEyes="), EyesAsked, false))
 	{
@@ -265,7 +268,7 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			}
 			if (N.Num() < 8)
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);
+				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine, or twelve to ride: %s"), *One);
 				continue;
 			}
 			FPlacedEye E;
@@ -278,6 +281,13 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			E.LookY = FCString::Atod(*N[6]);
 			E.LookUp = FCString::Atod(*N[7]);
 			E.Fov = N.Num() > 8 ? FMath::Clamp(FCString::Atod(*N[8]), 5.0, 90.0) : 40.0;
+			if (N.Num() > 11)
+			{
+				E.bRides = true;
+				E.ToX = FCString::Atod(*N[9]);
+				E.ToY = FCString::Atod(*N[10]);
+				E.ToUp = FMath::Clamp(FCString::Atod(*N[11]), 0.3, 200.0);
+			}
 			PlacedEyes.Add(E);
 		}
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d placed eyes asked"), PlacedEyes.Num());

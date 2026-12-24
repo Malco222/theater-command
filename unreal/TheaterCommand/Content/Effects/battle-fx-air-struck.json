@@ -1,0 +1,26 @@
+{
+	"what": "What goes up on a struck ship's deck in an air battle (AIR-SCENE.md item 162, 24 December 2026; Brian: 'Make this the new go forward standard on all graphicw'). On the MacBook Air a bomb on a carrier's deck was a tank shell's few sparks, one grey dot from where the camera watches, and her burning petrol a flat pale yellow flower or an orange ball with an edge. Here both are one rolling cloud out of the filmed smoke: white-yellow in its folds as it is born, orange, red, and then the black smoke it leaves. Laid over battle-fx.json for the air battle's ground kit alone (FBattleEffects::LayOver), where its filmed fire is on (row flyGroundFire) and not with -TheaterAirOldBursts. It adds rows and changes no number of the recipe's; the kit reads them in Battle::FuelBall (fuel_ball.filmed) and Battle::DeckBurst (sizes.<size>.deck, a burst on a ship's steel), and only with the film on.",
+	"how": "Battle::FilmBall reads both. per_m: pieces to a metre of its width, held to pieces; hot: how bright they burn, the first outside, the second in the middle; hot_s: how long, a share of the fire's seconds, in the same order; tongues: small ones flung out past it, which tear its outline; stem: pieces of smoke it drags up after it off the deck; smoke_s: seconds its smoke hangs; grow: how many times wider it is by then; colour, old: its smoke's, young and old; punch: the share of its climb it is thrown up at once, the rest it rises as hot gas; beyond_m: metres from the camera at which it is still drawn. A deck row has besides: across_m, its width; fire_s, seconds of fire; climb_m, metres it climbs while it burns; scraps: glowing and dark pieces of deck thrown about.",
+	"sources": "Films and photographs of ships bombed in the war (Franklin, 19 March 1945; Bunker Hill, 11 May 1945; Yorktown at Midway, 4 June 1942): a 500 lb or 250 kg bomb on a wooden flight deck throws up a flash some 15 to 25 m across and a brown-black column to about the height of her masts in the first seconds; burning petrol is orange, and its smoke black.",
+	"fuel_ball": {
+		"filmed": {
+			"beyond_m": 12000,
+			"per_m": 0.7,
+			"pieces": [9, 18],
+			"hot": [0.56, 0.86],
+			"hot_s": [0.25, 0.7],
+			"tongues": 6,
+			"stem": 3,
+			"smoke_s": [14, 24],
+			"grow": 1.9,
+			"colour": [34, 31, 29],
+			"old": [62, 58, 55]
+		}
+	},
+	"sizes": {
+		"bomb500": { "deck": { "beyond_m": 12000, "across_m": 23, "fire_s": 0.6, "climb_m": 26, "scraps": 22, "per_m": 0.8, "pieces": [12, 20], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 5, "smoke_s": [16, 28], "grow": 2.1, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } },
+		"bomb250": { "deck": { "beyond_m": 12000, "across_m": 16, "fire_s": 0.5, "climb_m": 19, "scraps": 18, "per_m": 0.8, "pieces": [9, 16], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 5, "smoke_s": [13, 22], "grow": 2.1, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } },
+		"how150": { "deck": { "beyond_m": 6000, "across_m": 8.5, "fire_s": 0.35, "climb_m": 9, "scraps": 12, "per_m": 0.8, "pieces": [6, 9], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 5, "smoke_s": [8, 14], "grow": 2.1, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } },
+		"how105": { "deck": { "beyond_m": 6000, "across_m": 6, "fire_s": 0.28, "climb_m": 7, "scraps": 10, "per_m": 0.8, "pieces": [5, 7], "hot": [0.42, 0.95], "hot_s": [0.35, 1.0], "tongues": 9, "stem": 5, "smoke_s": [6, 11], "grow": 2.1, "colour": [50, 43, 37], "old": [104, 98, 91], "punch": 0.7 } }
+	}
+}

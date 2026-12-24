@@ -3079,6 +3079,27 @@ void ACampaignMapActor::LoadMaterials()
 			UE_LOG(LogTheater, Warning, TEXT("True woods: tc.Map.TrueWoods is on, but M_MapWoods is missing (run Tools/build_content.sh to make it). The trees are drawn as before."));
 		}
 	}
+	// (and the towns, their walls and roofs cut from one painted sheet: Campaign/MapTowns.h)
+	TownMaterial = nullptr;
+	StudioTownMaterial = nullptr;
+	if (TrueLand::Towns())
+	{
+		if (UMaterialInterface* Painted = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapTown.M_MapTown")))
+		{
+			TownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
+			TownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White * TrueLand::Numbers().Towns);
+			// (the town in the raid's picture stands in the studio, high over the middle of the table: like StudioMaterial it knows
+			// neither the fog of war nor the weather down there, only the film look's darker tone)
+			StudioTownMaterial = UMaterialInstanceDynamic::Create(Painted, this);
+			StudioTownMaterial->SetTextureParameterValue(TEXT("Trim"), TrueLand::TownSheet());
+			StudioTownMaterial->SetVectorParameterValue(TEXT("Tint"), (FilmLook::On() ? FLinearColor(1.0f, 0.95f, 0.88f) * FilmLook::Numbers().Town : FLinearColor::White) * TrueLand::Numbers().Towns);
+		}
+		else
+		{
+			UE_LOG(LogTheater, Warning, TEXT("True towns: tc.Map.TrueTowns is on, but M_MapTown is missing (run Tools/build_content.sh to make it). The towns are drawn in their plain paint."));
+		}
+	}
 	if (bTrueWoods || TrueLand::Rivers())
 	{
 		UMaterialInterface* Dark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapShade.M_MapShade"));
@@ -3366,7 +3387,7 @@ void ACampaignMapActor::PaintGround()
 		LandMaterial->SetTextureParameterValue(TEXT("WetInk"), NoWatersPicture);
 	}
 	// (what stands on unseen ground is drawn, not coloured: the towns and the woods read the same picture by where they stand)
-	for (UMaterialInstanceDynamic* Stands : { SceneryMaterial.Get(), WoodsMaterial.Get() })
+	for (UMaterialInstanceDynamic* Stands : { SceneryMaterial.Get(), WoodsMaterial.Get(), TownMaterial.Get() })
 	{
 		if (Stands && Data.Width > 0.0 && Data.Height > 0.0)
 		{
@@ -3404,6 +3425,11 @@ void ACampaignMapActor::PaintGround()
 			// (and the towns' roofs, the trains and the works stand in their own soot)
 			SceneryMaterial->SetScalarParameterValue(TEXT("Grey"), Film.TownGrey);
 			SceneryMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * Film.Town);
+		}
+		if (TownMaterial)
+		{
+			TownMaterial->SetScalarParameterValue(TEXT("Grey"), Film.TownGrey);
+			TownMaterial->SetVectorParameterValue(TEXT("Tint"), FLinearColor(1.0f, 0.95f, 0.88f) * (Film.Town * TrueLand::Numbers().Towns));
 		}
 	}
 	{
@@ -8827,6 +8853,7 @@ void ACampaignMapActor::ShowCivic(const TArray<int32>& Civic)
 	}
 	CivicMesh->ClearAllMeshSections();
 	FMiniatureMesh Model;
+	Model.bTrim = TownMaterial != nullptr; // (release 2, tc.Map.TrueTowns: they wear the town's sheet, as the houses round them do)
 	const double U = UnitScale;
 	// The buildings stand together as a new quarter on the south side of the town, before it as the table is
 	// usually looked at, where no flag or aeroplane hides them: the market, the hall and the school in the near
@@ -8859,8 +8886,8 @@ void ACampaignMapActor::ShowCivic(const TArray<int32>& Civic)
 	}
 	if (Model.Vertices.Num() > 0)
 	{
-		CivicMesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
-		CivicMesh->SetMaterial(0, SceneryMaterial);
+		CivicMesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, Model.Trim, Model.Colors, TArray<FProcMeshTangent>(), false);
+		CivicMesh->SetMaterial(0, Model.bTrim ? TownMaterial : SceneryMaterial);
 		SeamLaidAgain(CivicMesh); // (seam-2: its twin over the chart's seam is laid again)
 	}
 	if (bPlotsMoved && LastWorks.Num() > 0)
@@ -10166,6 +10193,11 @@ void ACampaignMapActor::BuildTowns()
 	const double SquareSide = 260.0; // (in map units: twice a square of the woods, a few to the width of the view from playing height)
 	TMap<FIntPoint, int32> SquareOf;
 	TArray<FMiniatureMesh> NearModels, FarModels; // (FarModels: the same towns for the eye high up, see FTownSite::bFar)
+	// (Release 2, tc.Map.TrueTowns: the towns wear their painted sheet, in a material of their own; the coins and the
+	// derricks beside them keep their plain paint, and stand in a second section of the same mesh.)
+	const bool bTrim = TownMaterial != nullptr;
+	TArray<FMiniatureMesh> LooseModels;
+	TArray<FTownGround> Grounds;
 	auto SquareFor = [&](const FVector2D& Where)
 	{
 		const FIntPoint Key = bSquares ? FIntPoint(FMath::FloorToInt32(Where.X / SquareSide), FMath::FloorToInt32(Where.Y / SquareSide)) : FIntPoint(0, 0);
@@ -10177,6 +10209,8 @@ void ACampaignMapActor::BuildTowns()
 		NearModels.AddDefaulted();
 		FarModels.AddDefaulted();
 		NearModels[Index].Windows = &TownWindows;
+		NearModels[Index].bTrim = FarModels[Index].bTrim = bTrim;
+		LooseModels.AddDefaulted();
 		SquareOf.Add(Key, Index);
 		return Index;
 	};
@@ -10208,6 +10242,7 @@ void ACampaignMapActor::BuildTowns()
 		const int32 Square = SquareFor(Region.Center);
 		FMiniatureMesh& Model = NearModels[Square];
 		FMiniatureMesh& FarModel = FarModels[Square];
+		FMiniatureMesh& Loose = bTrim ? LooseModels[Square] : Model;
 		// What the place is worth, where the eye can count it: a stack of gold coins beside the town, one for each
 		// point it scores toward victory.
 		if (Region.VictoryPoints > 0)
@@ -10216,8 +10251,8 @@ void ACampaignMapActor::BuildTowns()
 			const FLinearColor Gold(FColor::FromHex(TEXT("D9A521"))), GoldEdge(FColor::FromHex(TEXT("9C7412")));
 			for (int32 Coin = 0; Coin < FMath::Min(Region.VictoryPoints, 9); ++Coin)
 			{
-				Model.Pillar(Foot + FVector(0.0, 0.0, Coin * 0.3 * U), 0.62 * U, 0.62 * U, 0.2 * U, Gold, 14);
-				Model.Pillar(Foot + FVector(0.0, 0.0, Coin * 0.3 * U + 0.2 * U), 0.56 * U, 0.56 * U, 0.1 * U, GoldEdge, 14);
+				Loose.Pillar(Foot + FVector(0.0, 0.0, Coin * 0.3 * U), 0.62 * U, 0.62 * U, 0.2 * U, Gold, 14);
+				Loose.Pillar(Foot + FVector(0.0, 0.0, Coin * 0.3 * U + 0.2 * U), 0.56 * U, 0.56 * U, 0.1 * U, GoldEdge, 14);
 			}
 		}
 		// Oil: two derricks and a storage tank.
@@ -10228,10 +10263,10 @@ void ACampaignMapActor::BuildTowns()
 			for (int32 Rig = 0; Rig < 2; ++Rig)
 			{
 				const FVector At = Foot + FVector(Rig * 1.5 * U, Rig * 0.9 * U, 0.0);
-				Model.Pillar(At, 0.55 * U, 0.08 * U, 3.0 * U, Iron, 4);
-				Model.Box(At + FVector(0.0, 0.0, 3.05 * U), FVector(0.3, 0.3, 0.12) * U, Iron);
+				Loose.Pillar(At, 0.55 * U, 0.08 * U, 3.0 * U, Iron, 4);
+				Loose.Box(At + FVector(0.0, 0.0, 3.05 * U), FVector(0.3, 0.3, 0.12) * U, Iron);
 			}
-			Model.Pillar(Foot + FVector(-1.3 * U, 0.6 * U, 0.0), 0.7 * U, 0.7 * U, 0.8 * U, Tank, 12);
+			Loose.Pillar(Foot + FVector(-1.3 * U, 0.6 * U, 0.0), 0.7 * U, 0.7 * U, 0.8 * U, Tank, 12);
 		}
 		const int32 WindowsBefore = TownWindows.Num();
 		// (Art fix 9: the town is built to a plan of its own, with streets and blocks, and by the manner of its part
@@ -10245,7 +10280,28 @@ void ACampaignMapActor::BuildTowns()
 		TArray<FVector2D> Quarters;
 		FVector Beacon = FVector::ZeroVector, LandmarkTop = FVector::ZeroVector;
 		TArray<FVector2D> Avenues; // (release 2, street cars: where a car may run on each arm of a city's avenues)
+		// (Release 2, tc.Map.TrueTowns with tc.Map.TrueWoods: the trees of its squares and gardens are planted with the
+		// woods, and the ground its houses stand on is laid dark with the floor of the woods: CampaignTrueWoods.cpp. Both are
+		// Europe's own sheet's; a town beyond it has the trees it had.)
+		const bool bHome = Region.Center.X >= 0.0 && Region.Center.Y >= 0.0 && Region.Center.X < Data.Width && Region.Center.Y < Data.Height;
+		Model.bTrimTrees = bTrim && bTrueWoods && bHome;
+		const int32 PlotsBefore = Model.TrimPlots.Num(), TreesBefore = Model.TrimTrees.Num();
 		Model.Township(Site, &TownChimneys, &Quarters, &Beacon, &LandmarkTop, &Avenues);
+		if (Model.bTrimTrees)
+		{
+			FTownGround& Ground = Grounds.AddDefaulted_GetRef();
+			Ground.Region = Region.Id;
+			for (int32 K = PlotsBefore; K < Model.TrimPlots.Num(); ++K)
+			{
+				const FVector2D Middle = WorldToMap(Model.TrimPlots[K]);
+				Ground.Plots.Add(FVector(Middle.X, Middle.Y, Model.TrimPlots[K].Z / U));
+			}
+			for (int32 K = TreesBefore; K < Model.TrimTrees.Num(); ++K)
+			{
+				const FVector2D Foot = WorldToMap(Model.TrimTrees[K].Foot);
+				Ground.Trees.Add(FVector(Foot.X, Foot.Y, Model.TrimTrees[K].High));
+			}
+		}
 		if (Avenues.Num() >= 2)
 		{
 			TownAvenues.Add(Region.Id, MoveTemp(Avenues));
@@ -10289,22 +10345,28 @@ void ACampaignMapActor::BuildTowns()
 		}
 		return Pool[Index].Get();
 	};
-	auto Fill = [this](UProceduralMeshComponent* Mesh, const FMiniatureMesh& Each)
+	auto Fill = [this, bTrim](UProceduralMeshComponent* Mesh, const FMiniatureMesh& Each, const FMiniatureMesh* Beside)
 	{
 		Mesh->ClearAllMeshSections();
+		int32 Section = 0;
 		if (Each.Vertices.Num() > 0)
 		{
-			Mesh->CreateMeshSection(0, Each.Vertices, Each.Triangles, Each.Normals, TArray<FVector2D>(), Each.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(0, SceneryMaterial);
+			Mesh->CreateMeshSection(Section, Each.Vertices, Each.Triangles, Each.Normals, Each.Trim, Each.Colors, TArray<FProcMeshTangent>(), false); // (Trim: empty with the switch off)
+			Mesh->SetMaterial(Section++, bTrim ? TownMaterial : SceneryMaterial);
+		}
+		if (Beside && Beside->Vertices.Num() > 0)
+		{
+			Mesh->CreateMeshSection(Section, Beside->Vertices, Beside->Triangles, Beside->Normals, TArray<FVector2D>(), Beside->Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(Section, SceneryMaterial);
 		}
 	};
 	int32 NearPoints = 0, FarPoints = 0;
 	for (int32 Index = 0; Index < NearModels.Num(); ++Index)
 	{
-		NearPoints += NearModels[Index].Vertices.Num();
+		NearPoints += NearModels[Index].Vertices.Num() + LooseModels[Index].Vertices.Num();
 		FarPoints += FarModels[Index].Vertices.Num();
-		Fill(bSquares ? SquareMesh(TownSquares, Index, false) : TownMesh.Get(), NearModels[Index]);
-		Fill(bSquares ? SquareMesh(TownFarSquares, Index, true) : TownFarMesh.Get(), FarModels[Index]);
+		Fill(bSquares ? SquareMesh(TownSquares, Index, false) : TownMesh.Get(), NearModels[Index], &LooseModels[Index]);
+		Fill(bSquares ? SquareMesh(TownFarSquares, Index, true) : TownFarMesh.Get(), FarModels[Index], nullptr);
 	}
 	for (int32 Index = bSquares ? NearModels.Num() : 0; Index < TownSquares.Num(); ++Index)
 	{
@@ -10322,6 +10384,7 @@ void ACampaignMapActor::BuildTowns()
 	}
 	UE_LOG(LogTheater, Log, TEXT("Towns: %d, in %d points (and %d from high up), in %d square%s of country"), Count, NearPoints, FarPoints,
 		bSquares ? NearModels.Num() : 1, bSquares && NearModels.Num() != 1 ? TEXT("s") : TEXT(""));
+	KeepTownGrounds(MoveTemp(Grounds)); // (release 2, tc.Map.TrueTowns)
 	UE_LOG(LogTheater, Log, TEXT("Grander great cities (tc.Map.GrandCities): %s"), (TownsGrand & 1) != 0 ? TEXT("on, the cities and capitals stand in their grander form") : TEXT("off"));
 	UE_LOG(LogTheater, Log, TEXT("Grander great cities, the far side (tc.Map.GrandCitiesFar): %s"), (TownsGrand & 2) != 0 ? TEXT("on, the walled, timber, thatch and Indian towns stand in theirs") : TEXT("off"));
 
@@ -10804,7 +10867,7 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			// (and out of sight, by day, a town and a wood stand in the haze; by moonlight they are in shadow with their ground, as before)
 			const SoftFog::FNumbers& Soft = SoftFog::Numbers();
 			const float ByDay = bStandsInMist ? Soft.Stands : Soft.StandsAlone;
-			for (UMaterialInstanceDynamic* Stands : { SceneryMaterial.Get(), WoodsMaterial.Get() })
+			for (UMaterialInstanceDynamic* Stands : { SceneryMaterial.Get(), WoodsMaterial.Get(), TownMaterial.Get() })
 			{
 				if (Stands)
 				{
@@ -16218,6 +16281,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	// Everything is built to one scale, a hundred units to the metre, and then set with its middle at the stage's.
 	const double Metre = 100.0;
 	FMiniatureMesh Built;
+	int32 TrimmedTo = 0; // (release 2, tc.Map.TrueTowns: how many of its triangles' corners wear the towns' sheet, from the first)
 	FString Kind, Tag;
 	// (Release 2, tc.UI.BattlePortraits: a foot soldier as the land battle draws him, on his patch of ground before the
 	// sky. The picture is framed on the man alone, Framing, not on the ground he stands on; the sky and the far ground
@@ -16306,7 +16370,11 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 			const double High = U * VerticalScale;
 			Site.Ground = [U, High, Middle](double X, double Y, double Lift) { return FVector((Middle.Y - Y) * U, (X - Middle.X) * U, Lift * High); };
 			Site.bPlots = false;
+			// (Release 2, tc.Map.TrueTowns: the town wears its sheet here too; its board, built after it, its plain paint.)
+			Built.bTrim = TownMaterial != nullptr;
 			Built.Township(Site);
+			Built.bTrim = false;
+			TrimmedTo = Built.Trim.Num() > 0 ? Built.Triangles.Num() : 0;
 			// (The board: a round wooden base, wide enough for a port's quay and the ships alongside it, laid with the
 			// town's own ground where that is dry and with water where it is not.)
 			const double Reach = FMath::Max(Site.Radius + 2.5, Site.bQuay ? FVector2D::Distance(Site.Quay, Middle) + 5.5 : 0.0);
@@ -16421,8 +16489,17 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	}
 	StagedPoints = MoveTemp(Framing);
 	Stage->ClearAllMeshSections();
-	Stage->CreateMeshSection(0, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
-	Stage->SetMaterial(0, StudioMaterial);
+	int32 PlainAt = 0;
+	if (TrimmedTo > 0 && TrimmedTo < Built.Triangles.Num())
+	{
+		Built.Trim.SetNumZeroed(Built.Vertices.Num());
+		const TArray<int32> Town(Built.Triangles.GetData(), TrimmedTo);
+		Built.Triangles.RemoveAt(0, TrimmedTo);
+		Stage->CreateMeshSection(PlainAt, Built.Vertices, Town, Built.Normals, Built.Trim, Built.Colors, TArray<FProcMeshTangent>(), false);
+		Stage->SetMaterial(PlainAt++, StudioTownMaterial);
+	}
+	Stage->CreateMeshSection(PlainAt, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
+	Stage->SetMaterial(PlainAt, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
 	return true;
@@ -21425,7 +21502,7 @@ void ACampaignMapActor::UpdateSky(float CameraDistance, const FVector& CameraFoc
 	// Everything that wears the sky: the ground, the sea, the towns and the woods. Never a piece, a flag or a plate.
 	TArray<UMaterialInstanceDynamic*, TInlineAllocator<16>> Wearing;
 	// (and the rivers that are laid as ribbons: left out, they ran bright blue through a closed zone)
-	for (UMaterialInstanceDynamic* Each : { LandMaterial.Get(), WorldLandMaterial.Get(), SeaMaterial.Get(), WorldSeaMaterial.Get(), SceneryMaterial.Get(), WoodsMaterial.Get(), WaterMaterial.Get() })
+	for (UMaterialInstanceDynamic* Each : { LandMaterial.Get(), WorldLandMaterial.Get(), SeaMaterial.Get(), WorldSeaMaterial.Get(), SceneryMaterial.Get(), WoodsMaterial.Get(), TownMaterial.Get(), WaterMaterial.Get() })
 	{
 		if (Each)
 		{

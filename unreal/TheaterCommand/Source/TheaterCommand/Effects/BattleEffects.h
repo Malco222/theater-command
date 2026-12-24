@@ -268,8 +268,10 @@ public:
 	/** A ship ablaze along her length, with the filmed fire on (SetFilm): WorldAt her middle on the deck that burns, Lies the
 	 * way to her bow and as long as half her length (metres), HalfBeamMetres half that deck's width. Flames along the deck
 	 * and out of her sides, and one wall of smoke off all of it (the oil_fires row Kind's "line"). One fire with OilFire's:
-	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt. */
-	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f);
+	 * OilStop puts it out, and the same Id starts it afresh. Without the filmed fire, OilFire's round place at WorldAt.
+	 * From: where along her it breaks out, a share of half her length from WorldAt, her stern -1 and her bow 1, and it runs
+	 * from there to both ends in the row's run_s (Effects/ShipFireRun.h); outside that, all of her takes at once. */
+	void ShipFire(int32 Id, const FVector& WorldAt, float ReachMetres, const FString& Kind, const FVector& Lies, float HalfBeamMetres, double UntilSeconds = 0.0, float SinceSeconds = 0.0f, float From = 9.0f);
 	/** One burning house of BlockFire's: where, how big its flames are as a share of the row's, and how many seconds after
 	 * the fire was lit it catches. */
 	struct FBurningHouse
@@ -375,8 +377,11 @@ public:
 	 * reads for each of the kit's pixels; the scenes that never call it pay nothing. False, with a log line, without
 	 * M_BattlePuffs and M_SeaFire (Tools/build_content.sh with TC_REBUILD=M_SeaFire), and the kit draws as before. Not
 	 * together with SetSoftContact, which hangs a material of its own on the mesh. "-TheaterFilmGain=" is how brightly the
-	 * flames burn, for review pictures. */
-	bool SetFilm(bool bOn);
+	 * flames burn, for review pictures.
+	 * bWater: the columns of water that shells, bombs and torpedoes throw up are moving pictures too, of a simulated column of
+	 * drops (TheaterFx::Battle::SetFilmWater): the mesh takes M_SeaFilm, which draws all that M_SeaFire does, and reads a sheet
+	 * only for the pieces that show one. Without it (TC_REBUILD=M_SeaFilm) a log line, M_SeaFire, and the columns as before. */
+	bool SetFilm(bool bOn, bool bWater = false);
 	/** Whether SetFilm is on: this kit's oil and ship fires are the filmed ones. */
 	bool IsFilmed() const { return bFilmInk; }
 	/** The land and air battles' fires as moving pictures (the owner, 24 December 2026, of the sea's: "Can we have that same
@@ -470,7 +475,7 @@ private:
 	TWeakObjectPtr<UMaterialInstanceDynamic> SpreadInk; // (M_FireSpread as last put in a lens, so it is taken out again)
 	float InkBrightness = 1.0f; // (the Brightness Begin gave Ink: picture.lit_gain)
 	bool bSoftInk = false; // (Ink is M_BattlePuffsSoft's: SetSoftContact)
-	bool bFilmInk = false; // (Ink is M_SeaFire's: SetFilm)
+	bool bFilmInk = false; // (Ink is M_SeaFire's or M_SeaFilm's: SetFilm)
 	float SoftMetres = 0.0f; // (SetSoftContact's, while it is on)
 	EFilmFires FilmFires = EFilmFires::None; // (OfferFilmFires: which this scene has)
 	bool bFilmFires = false; // (and they burn as pictures now: Ink is M_LandFire's or M_AirFire's)

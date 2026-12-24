@@ -1,4 +1,4 @@
-// The campaign map's fourth look (release 2: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke) without the engine.
+// The campaign map's fourth look (release 2: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke; and the ground, the trees and the sheet of TrueTowns) without the engine.
 // Builds Campaign/CampaignTrueLand.cpp and CampaignTrueWoods.cpp as they are, and the rivers' and the smoke's lines cut
 // out of CampaignMapActor.cpp (cut.py), on the engine's stand-ins of shim/, runs them and counts faults.
 //   land_test [rivers.txt net.txt]   the checks, and over Europe's own rivers, tracks and crossings where they are given (run.sh writes them)
@@ -20,11 +20,12 @@
 #include "Campaign/MapFields.h"
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
+#include "Campaign/MapTowns.h"
 #include "Campaign/MapWoods.h"
 #include "ProceduralMeshComponent.h"
 
 int32 Warned = 0;
-std::string Words = "-TheaterTrueWoods -TheaterTrueFields=1 -TheaterTrueRivers -TheaterTrueSmoke -TheaterTrueLandLook=Sand:1,Smoke:1.0 ";
+std::string Words = "-TheaterTrueWoods -TheaterTrueFields=1 -TheaterTrueRivers -TheaterTrueSmoke -TheaterTrueTowns -TheaterTrueLandLook=Sand:1,Smoke:1.0 ";
 bool bMaterialsMade = true;
 double FPlatformTime::Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -243,6 +244,35 @@ namespace
 				Wants(Sum / (CellSide * CellSide) > (Cell / Across == Torn ? 0.015 : 0.08), "a picture of smoke is empty", Sum / (CellSide * CellSide)); // (torn smoke is wisps)
 			}
 		}
+		// the towns
+		Wants(TrueLand::TownSheet() != nullptr, "no sheet of the towns");
+		{
+			using namespace TheaterMapTowns;
+			Wants(Kept.Width == Wide && Kept.Height == High && !Kept.bColour, "the towns' sheet is not whole");
+			Wants(Kept.Each.Num() == Levels, "the towns' sheet has not its own levels", Kept.Each.Num());
+			for (int32 Level = 0; Level < Kept.Each.Num(); ++Level) { Wants(Kept.Each[Level].Num() == Kept.Sizes[Level].X * Kept.Sizes[Level].Y && Kept.Sizes[Level].X == Wide >> Level, "a level of the towns' sheet is not whole", Level); }
+			for (int32 Strip = 0; Strip < Strips; ++Strip)
+			{
+				// (near one in the mean, so that a house keeps its country's own colour; and with something on it)
+				double Sum = 0.0, Square = 0.0;
+				const FStrip Of = StripOf(static_cast<EStrip>(Strip));
+				int32 Dots = 0;
+				for (int32 J = Of.Top + 2; J < Of.Top + Of.Deep - 2; J += 3)
+				{
+					for (int32 I = 0; I < Wide; I += 3)
+					{
+						const FColor& Dot = Kept.Each[0][J * Wide + I];
+						const double Light = (Dot.R + Dot.G + Dot.B) / 765.0;
+						Sum += Light;
+						Square += Light * Light;
+						++Dots;
+					}
+				}
+				const double Mid = Sum / Dots, Rough = std::sqrt(FMath::Max(Square / Dots - Mid * Mid, 0.0));
+				std::printf("  the towns' strip %d: %.2f bright, %.2f rough\n", Strip, Mid, Rough);
+				Wants(Mid > 0.1 && Mid < 0.95 && Rough > 0.01, "a strip of the towns' sheet is empty", Mid);
+			}
+		}
 		// the fields
 		FLinearColor Mean(1.0f, 1.0f, 1.0f);
 		Wants(TrueLand::FieldsSheet(Mean) != nullptr, "no sheet of fields");
@@ -318,6 +348,106 @@ namespace
 			delete Mesh;
 		}
 		std::printf("  %s: %d trees on %.0f square units (%.2f a unit), %d faces, %d points and %d faces of shade, %.0f ms on one thread\n", bBanks ? "with the banks" : "the woods", Trees, 240.0 * 240.0, Trees / (240.0 * 240.0), Faces, Dark, DarkFaces, 1000.0 * Took);
+	}
+
+	/** The towns' trodden ground and their trees (tc.Map.TrueTowns), laid with the woods; and which squares are planted again when a town is built again. */
+	void Towns(ACampaignMapActor& Map)
+	{
+		std::printf("the towns' ground\n");
+		using FTown = ACampaignMapActor::FTownGround;
+		const double Side = 40.0;
+		TArray<FIntPoint> Squares;
+		for (int32 J = 0; J < 6; ++J) { for (int32 I = 0; I < 6; ++I) { Squares.Add(FIntPoint(I, J)); } }
+		TArray<FTrueSquare> Before, After;
+		Map.LayTrueSquares(Squares, Side, Before);
+		// two towns, one across the line of four squares and one by the river
+		auto Built = [&Map](int32 Region, double Wide)
+		{
+			FTown Town;
+			Town.Region = Region;
+			const FVector2D Middle = Map.Data.Regions[Region].Center;
+			for (int32 K = 0; K < 60; ++K)
+			{
+				const double Out = Wide * std::sqrt((K + 0.5) / 60.0), Turn = K * 2.4;
+				Town.Plots.Add(FVector(Middle.X + Out * std::cos(Turn), Middle.Y + Out * std::sin(Turn), 0.3 + 0.1 * (K % 4)));
+			}
+			for (int32 K = 0; K < 25; ++K) { Town.Trees.Add(FVector(Middle.X + 0.18 * K - 2.0, Middle.Y + 1.7 * std::sin(K * 1.3), 9.0 + K % 5)); }
+			return Town;
+		};
+		auto Both = [&Built](double Wide) { TArray<FTown> All; All.Add(Built(0, Wide)); All.Add(Built(1, 4.2)); return All; };
+		Map.KeepTownGrounds(Both(3.6));
+		Wants(Map.TreesDue.Num() == 0, "a town asks for woods before any are planted", Map.TreesDue.Num());
+		Map.TreeSquare = Side * Map.UnitScale;
+		Map.TreeSquareOf = Squares;
+		Map.LayTrueSquares(Squares, Side, After);
+		int32 Asked = 0, Stand = 0, More = 0, Lit = 0;
+		for (const FTown& Town : Map.TownGrounds) { Asked += Town.Trees.Num(); }
+		for (int32 K = 0; K < Squares.Num(); ++K)
+		{
+			More += After[K].Trees - Before[K].Trees;
+			Finite(After[K].Points, "a town's tree stands nowhere");
+			Finite(After[K].Dark, "a town's ground lies nowhere");
+			for (int32 Tree = Before[K].Trees; Tree < After[K].Trees; ++Tree)
+			{
+				const FVector2D At = Map.WorldToMap(After[K].Points[Tree * 4]);
+				Stand += Map.TownGrounds.ContainsByPredicate([&At](const FTown& Town) { return Town.Trees.ContainsByPredicate([&At](const FVector& T) { return FVector2D::Distance(FVector2D(T.X, T.Y), At) < 0.02; }); }) ? 1 : 0;
+			}
+		}
+		std::printf("  %d trees asked for, %d planted, %d of them where the town has them\n", Asked, More, Stand);
+		Wants(More == Stand && More == Asked, "a town's trees are lost or stand elsewhere", More);
+		// under every house the ground is dark, it lies just over the land, and it runs out to nothing (on the net's own knots: a tree's shade lies between them)
+		auto Knot = [](const FVector2D& At) { return std::abs(At.X / 1.5 - std::round(At.X / 1.5)) < 1.0e-6 && std::abs(At.Y / 1.5 - std::round(At.Y / 1.5)) < 1.0e-6; };
+		for (const FTown& Town : Map.TownGrounds)
+		{
+			for (const FVector& Plot : Town.Plots)
+			{
+				double Near = 1.0e9, Ink = 0.0, Over = 0.0;
+				for (const FTrueSquare& One : After)
+				{
+					for (int32 P = 0; P < One.Dark.Num(); ++P)
+					{
+						const FVector2D At = Map.WorldToMap(One.Dark[P]);
+						const double Off = FVector2D::Distance(At, FVector2D(Plot.X, Plot.Y));
+						if (Off < Near && Knot(At)) { Near = Off; Ink = One.DarkPaint[P].A / 255.0; Over = One.Dark[P].Z / 10.0 - Map.HeightAt(At.X, At.Y); }
+					}
+				}
+				Wants(Near < 1.1 && Ink > 0.45, "a house stands on clean grass", Ink);
+				Wants(Over > 0.012 && Over < 0.03, "a town's ground covers its streets, or the land covers it", Over);
+				Lit += Ink < 0.6 ? 1 : 0;
+			}
+		}
+		std::printf("  %d of 120 houses stand on ground that is not quite dark\n", Lit);
+		int32 Far = 0;
+		for (const FTrueSquare& One : After)
+		{
+			for (int32 F = 0; F + 2 < One.DarkFaces.Num(); F += 3)
+			{
+				const FVector &A = One.Dark[One.DarkFaces[F]], &B = One.Dark[One.DarkFaces[F + 1]], &C = One.Dark[One.DarkFaces[F + 2]];
+				Wants(((B - C) ^ (A - C)).Z >= 0.0, "a town's ground looks down");
+			}
+			for (int32 P = 0; P < One.Dark.Num(); ++P)
+			{
+				const FVector2D At = Map.WorldToMap(One.Dark[P]);
+				if (!Knot(At)) { continue; }
+				const double Off = FMath::Min(FVector2D::Distance(At, Map.Data.Regions[0].Center) - 3.6, FVector2D::Distance(At, Map.Data.Regions[1].Center) - 4.2);
+				Far += Off > 5.0 && std::abs(One.Dark[P].Z / 10.0 - Map.HeightAt(At.X, At.Y) - 0.02) < 1.0e-6 && One.DarkPaint[P].A > 0 ? 1 : 0;
+			}
+		}
+		Wants(Far == 0, "a town's dark ground runs out into the country", Far);
+		// built again as they were: nothing is owed; one of them wider: its squares, and no others
+		Map.KeepTownGrounds(Both(3.6));
+		Wants(Map.TreesDue.Num() == 0, "towns that came out the same ask for new woods", Map.TreesDue.Num());
+		Map.KeepTownGrounds(Both(4.4));
+		std::printf("  a town built wider: %d of 36 squares are planted again\n", Map.TreesDue.Num());
+		Wants(Map.TreesDue.Num() > 0 && Map.TreesDue.Num() <= 6, "a wider town asks for none or for all", Map.TreesDue.Num());
+		for (int32 Due : Map.TreesDue) { Wants(FMath::Abs(Map.TreeSquareOf[Due].X * Side + 0.5 * Side - 40.0) < 40.0 + 1.0e-6 && FMath::Abs(Map.TreeSquareOf[Due].Y * Side + 0.5 * Side - 120.0) < 40.0 + 1.0e-6, "a square far from the town is planted again", Due); }
+		Map.TreesDue.Reset();
+		Map.KeepTownGrounds(TArray<FTown>());
+		Wants(Map.TreesDue.Num() > 0, "a town that is gone leaves its trees and its ground", 0.0);
+		Map.TreesDue.Reset();
+		TArray<FTrueSquare> Again;
+		Map.LayTrueSquares(Squares, Side, Again);
+		for (int32 K = 0; K < Squares.Num(); ++K) { Wants(Again[K].Trees == Before[K].Trees && Again[K].Dark.Num() == Before[K].Dark.Num() && Again[K].DarkFaces.Num() == Before[K].DarkFaces.Num(), "without towns the woods are not what they were", K); }
 	}
 
 	/** Whether two stretches cross. */
@@ -841,6 +971,7 @@ int main(int Count, char** Said)
 		RealRivers(Said[1], Europe);
 		Bridges(Said[2], Europe);
 	}
+	Towns(Map);
 	std::printf("the woods again\n");
 	Planted(Map, true);
 	Map.TreeLook = 4;

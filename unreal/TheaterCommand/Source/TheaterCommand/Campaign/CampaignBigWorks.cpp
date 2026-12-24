@@ -2,6 +2,7 @@
 
 #include "Campaign/BigWorks.h"
 #include "Campaign/CampaignMiniatures.h"
+#include "Campaign/MapTowns.h"
 #include "Campaign/TheaterSpeed.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -29,6 +30,8 @@
  *   - ShowBuildings no longer stands its own small works for the factories built since the war began: a new factory is one
  *     hall more in the row.
  *   - The smoke is drawn with the rest of the table's (UpdateSmoke), from BigWorksStacks.
+ *   - With "tc.Map.TrueTowns" the halls wear the towns' painted sheet (Campaign/MapTowns.h) as the houses beside them do:
+ *     brick with rows of tall windows, slate on the saw-teeth, soot on all of it and up the stacks.
  * One mesh for the world, a still one, stood again only when a count changes. Looks only: no rule reads it, nothing of it
  * is saved. "-TheaterBigWorks" turns it on for a picture.
  */
@@ -52,14 +55,24 @@ namespace
 		double Size; // the yard's own unit, in the table's
 		float Light;
 
-		FColor Paint(const TCHAR* Hex) const
+		using EStrip = TheaterMapTowns::EStrip;
+
+		/** The colour written, and (tc.Map.TrueTowns) how much of its light it keeps under the soot. */
+		FColor Paint(const TCHAR* Hex, float Left = 1.0f) const
 		{
-			const FLinearColor Drawn(FColor::FromHex(Hex));
+			const FLinearColor Clean(FColor::FromHex(Hex));
+			const FLinearColor Drawn = Left < 1.0f ? Into.Sooted(Clean, Left) : Clean;
 			FLinearColor Lit = Drawn * Light;
 			Lit.A = 1.0f;
 			return Lit.GetClamped().ToFColor(true);
 		}
-		void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Outward, const FColor& Ink)
+		/** A place on the sheet's plain stone, for what is neither wall nor roof. */
+		FVector2D Bare(double Along, double Down) const
+		{
+			return FVector2D(Along / (TheaterMapTowns::Spans * Size), TheaterMapTowns::DownAt(EStrip::Stone, Down));
+		}
+		/** A face by its four corners, the first two its lower edge; and what of the sheet it wears, Top of the strip's height left out over it (a wall broken off). */
+		void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Outward, const FColor& Ink, EStrip Wears = EStrip::Stone, double Top = 0.0)
 		{
 			const FVector Facing = Outward.GetSafeNormal();
 			const int32 First = Into.Vertices.Num();
@@ -69,6 +82,29 @@ namespace
 				Into.Normals.Add(Facing);
 				Into.Colors.Add(Ink);
 			}
+			if (Into.bTrim)
+			{
+				namespace Sheet = TheaterMapTowns;
+				const double Long = (B - A).Size() / Size, Deep = (C - B).Size() / Size;
+				const double Start = Sheet::Throw(static_cast<uint32>(FMath::FloorToInt32(A.X * 0.5)) + 70000u, static_cast<uint32>(FMath::FloorToInt32(A.Y * 0.5)) + 70000u);
+				double Left = Start, Run = Long / Sheet::Spans, Foot = 1.0;
+				if (Wears == EStrip::Works)
+				{
+					// (as many whole windows as are as broad as they were painted, and at least one)
+					const Sheet::FStrip Strip = Sheet::StripOf(Wears);
+					Left = static_cast<double>(FMath::FloorToInt32(Start * Sheet::Bays)) / Sheet::Bays;
+					Run = static_cast<double>(FMath::Max(1, FMath::RoundToInt32(Long / FMath::Max(Deep, 0.05) * (1.0 - Top) * Strip.Deep * Sheet::Bays / Sheet::Wide))) / Sheet::Bays;
+				}
+				else if (Wears == EStrip::Stone)
+				{
+					Foot = FMath::Clamp(Deep / 0.4, 0.1, 1.0);
+				}
+				const double Upper = Sheet::DownAt(Wears, Top), Lower = Sheet::DownAt(Wears, Foot);
+				Into.Trim.Add(FVector2D(Left, Lower));
+				Into.Trim.Add(FVector2D(Left + Run, Lower));
+				Into.Trim.Add(FVector2D(Left + Run, Upper));
+				Into.Trim.Add(FVector2D(Left, Upper));
+			}
 			// (wound as the engine wants it: its front is the side the corners run round clockwise)
 			const bool bAsGiven = FVector::DotProduct(FVector::CrossProduct(B - A, C - A), Facing) < 0.0;
 			for (const int32 Corner : { 0, bAsGiven ? 1 : 2, bAsGiven ? 2 : 1, 0, bAsGiven ? 2 : 3, bAsGiven ? 3 : 2 })
@@ -76,21 +112,22 @@ namespace
 				Into.Triangles.Add(First + Corner);
 			}
 		}
-		/** A block standing square to the map: from its south-west foot corner, so far north, east and up (in the yard's unit); its top and its four sides. */
-		void Block(const FVector& Foot, double North, double East, double Up, const FColor& Ink, bool bTop = true)
+		/** A block standing square to the map: from its south-west foot corner, so far north, east and up (in the yard's unit); its top and its four sides, which wear Sides where they are broad enough for it. */
+		void Block(const FVector& Foot, double North, double East, double Up, const FColor& Ink, bool bTop = true, EStrip Sides = EStrip::Stone, EStrip Lid = EStrip::Stone, double Top = 0.0)
 		{
+			const EStrip AlongEast = East > 0.25 && Up > 0.12 ? Sides : EStrip::Stone, AlongNorth = North > 0.25 && Up > 0.12 ? Sides : EStrip::Stone;
 			const FVector N(North * Size, 0.0, 0.0), E(0.0, East * Size, 0.0), U(0.0, 0.0, Up * Size);
-			Quad(Foot, Foot + E, Foot + E + U, Foot + U, -FVector::ForwardVector, Ink);
-			Quad(Foot + N, Foot + N + E, Foot + N + E + U, Foot + N + U, FVector::ForwardVector, Ink);
-			Quad(Foot, Foot + N, Foot + N + U, Foot + U, -FVector::RightVector, Ink);
-			Quad(Foot + E, Foot + E + N, Foot + E + N + U, Foot + E + U, FVector::RightVector, Ink);
+			Quad(Foot, Foot + E, Foot + E + U, Foot + U, -FVector::ForwardVector, Ink, AlongEast, Top);
+			Quad(Foot + N, Foot + N + E, Foot + N + E + U, Foot + N + U, FVector::ForwardVector, Ink, AlongEast, Top);
+			Quad(Foot, Foot + N, Foot + N + U, Foot + U, -FVector::RightVector, Ink, AlongNorth, Top);
+			Quad(Foot + E, Foot + E + N, Foot + E + N + U, Foot + E + U, FVector::RightVector, Ink, AlongNorth, Top);
 			if (bTop)
 			{
-				Quad(Foot + U, Foot + U + N, Foot + U + N + E, Foot + U + E, FVector::UpVector, Ink);
+				Quad(Foot + U, Foot + U + N, Foot + U + N + E, Foot + U + E, FVector::UpVector, Ink, Lid);
 			}
 		}
-		/** A round stack or a ring of it: sides alone, and a lid where it is asked for. */
-		void Round(const FVector& Foot, double FootOut, double TopOut, double Up, const FColor& Ink, int32 Sides, bool bLid)
+		/** A round stack or a ring of it: sides alone, and a lid where it is asked for; its upper end in an ink of its own (blackened by its smoke). */
+		void Round(const FVector& Foot, double FootOut, double TopOut, double Up, const FColor& Ink, const FColor& TopInk, int32 Sides, bool bLid)
 		{
 			const FVector Top = Foot + FVector(0.0, 0.0, Up * Size);
 			const int32 First = Into.Vertices.Num();
@@ -100,10 +137,16 @@ namespace
 				const FVector Out(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
 				Into.Vertices.Add(Foot + Out * (FootOut * Size));
 				Into.Vertices.Add(Top + Out * (TopOut * Size));
-				for (int32 Twice = 0; Twice < 2; ++Twice)
+				for (const FColor& Each : { Ink, TopInk })
 				{
 					Into.Normals.Add(Out);
-					Into.Colors.Add(Ink);
+					Into.Colors.Add(Each);
+				}
+				if (Into.bTrim)
+				{
+					const double Along = UE_DOUBLE_TWO_PI * FootOut * Size * K / Sides + Foot.X + Foot.Y;
+					Into.Trim.Add(Bare(Along, 1.0));
+					Into.Trim.Add(Bare(Along, 0.0));
 				}
 			}
 			for (int32 K = 0; K < Sides; ++K)
@@ -126,6 +169,10 @@ namespace
 					Into.Vertices.Add(Rim);
 					Into.Normals.Add(FVector::UpVector);
 					Into.Colors.Add(Ink);
+				}
+				for (int32 K = 0; K < Sides + 2 && Into.bTrim; ++K)
+				{
+					Into.Trim.Add(Bare(Foot.X + Foot.Y, 0.5));
 				}
 				for (int32 K = 0; K < Sides; ++K)
 				{
@@ -491,6 +538,8 @@ void ACampaignMapActor::StandBigWorks()
 	BigWorksMesh->ClearAllMeshSections();
 
 	FMiniatureMesh Model;
+	Model.bTrim = TownMaterial != nullptr; // (release 2, tc.Map.TrueTowns)
+	using EStrip = TheaterMapTowns::EStrip;
 	int32 HallsStood = 0, WrecksStood = 0;
 	for (const FIntVector& Town : Standing)
 	{
@@ -498,9 +547,10 @@ void ACampaignMapActor::StandBigWorks()
 		const TheaterBigWorks::FLay Lay{ TheaterBigWorks::RowsNow(Town.Y, Yard.PlannedFor, TheaterBigWorks::FLay{ Yard.Rows, Yard.Size }), Yard.Size };
 		const double OnMap = TheaterBigWorks::Unit * Yard.Size, Pitch = TheaterBigWorks::Pitch(Town.Y);
 		FWorksBuilder Set{ Model, OnMap * UnitScale, Light };
-		const FColor Bricks[3] = { Set.Paint(TEXT("A0563F")), Set.Paint(TEXT("8F4D3A")), Set.Paint(TEXT("A86249")) };
-		const FColor Roof = Set.Paint(TEXT("6B5D52")), Glass = Set.Paint(TEXT("8AA0A4")), StackBrick = Set.Paint(TEXT("A8644C")), Band = Set.Paint(TEXT("CFC4B0"));
-		const FColor Ground = Set.Paint(TEXT("6A5D50")), Glow = Set.Paint(TEXT("FFB452")), Char = Set.Paint(TEXT("2B2725")), Rubble = Set.Paint(TEXT("8F887C"));
+		// (the number after a colour: what the soot leaves of it with tc.Map.TrueTowns; the colour as it is without)
+		const FColor Bricks[3] = { Set.Paint(TEXT("A0563F"), 0.85f), Set.Paint(TEXT("8F4D3A"), 0.85f), Set.Paint(TEXT("A86249"), 0.8f) };
+		const FColor Roof = Set.Paint(TEXT("6B5D52"), 0.8f), Glass = Set.Paint(TEXT("8AA0A4"), 0.6f), StackBrick = Set.Paint(TEXT("A8644C"), 0.85f), StackSoot = Set.Paint(TEXT("A8644C"), 0.4f), Band = Set.Paint(TEXT("CFC4B0"), 0.6f);
+		const FColor Ground = Set.Paint(TEXT("6A5D50"), 0.75f), Glow = Set.Paint(TEXT("FFB452")), Char = Set.Paint(TEXT("2B2725")), Rubble = Set.Paint(TEXT("8F887C"), 0.7f);
 		const double Deep = TheaterBigWorks::HallDeep, Wide = TheaterBigWorks::HallWide, High = TheaterBigWorks::HallHigh;
 		for (int32 Hall = 0; Hall < Town.Y; ++Hall)
 		{
@@ -521,7 +571,7 @@ void ACampaignMapActor::StandBigWorks()
 			Floor = FMath::Max(Floor, Base.Z);
 			Base.Z = FMath::Min(Sunk, Base.Z);
 			const double Footing = (Floor - Base.Z) / Set.Size + 0.05;
-			Set.Block(Base + FVector(-0.5 * TheaterBigWorks::YardDeep, -0.5 * Pitch, -0.05) * Set.Size, TheaterBigWorks::YardDeep, Pitch, Footing + 0.05, Ground);
+			Set.Block(Base + FVector(-0.5 * TheaterBigWorks::YardDeep, -0.5 * Pitch, -0.05) * Set.Size, TheaterBigWorks::YardDeep, Pitch, Footing + 0.05, Ground, true, EStrip::Stone, EStrip::Paving);
 			// (from here on: a point of this hall's own ground, so far north, east and up of its middle)
 			const FVector Level = FVector(Base.X, Base.Y, Base.Z + Footing * Set.Size);
 			auto On = [&Level, &Set](double North, double East, double Up) { return Level + FVector(North, East, Up) * Set.Size; };
@@ -540,30 +590,30 @@ void ACampaignMapActor::StandBigWorks()
 					for (int32 K = 0; K < 4; ++K)
 					{
 						const double Left = High * Broken.FRandRange(0.25f, 1.05f);
-						Set.Block(On(South + K * Deep / 4.0, Side ? -West - 0.09 : West, 0.0), Deep / 4.0, 0.09, Left, K % 2 ? Char : Brick);
+						Set.Block(On(South + K * Deep / 4.0, Side ? -West - 0.09 : West, 0.0), Deep / 4.0, 0.09, Left, K % 2 ? Char : Brick, true, EStrip::Works, EStrip::Stone, FMath::Clamp(1.0 - Left / High, 0.0, 0.9));
 					}
 				}
 				Set.Block(On(South, West, 0.0), 0.09, 0.34, High * Broken.FRandRange(0.5f, 1.0f), Brick);
 				Set.Block(On(South, -West - 0.3, 0.0), 0.09, 0.3, High * Broken.FRandRange(0.3f, 0.8f), Char);
-				Set.Block(On(South + Deep - 0.09, West, 0.0), 0.09, Wide, High * 0.7, Char);
+				Set.Block(On(South + Deep - 0.09, West, 0.0), 0.09, Wide, High * 0.7, Char, true, EStrip::Works, EStrip::Stone, 0.3);
 				for (int32 K = 0; K < 7; ++K)
 				{
 					const double Wider = Broken.FRandRange(0.14f, 0.4f);
 					Set.Block(On(South + 0.15 + Broken.FRand() * (Deep - 0.6), West + 0.12 + Broken.FRand() * (Wide - 0.6), 0.0), Wider, Wider * 0.8, 0.08 + Broken.FRand() * 0.14, K % 3 ? Rubble : Char);
 				}
-				Set.Round(StackAt, TheaterBigWorks::StackFoot, 0.21, 0.9 + 0.5 * Broken.FRand(), Bricks[1], 8, false);
+				Set.Round(StackAt, TheaterBigWorks::StackFoot, 0.21, 0.9 + 0.5 * Broken.FRand(), Bricks[1], Bricks[1], 8, false);
 				Set.Quad(StackAt + FVector(-0.21, -0.21, 0.85) * Set.Size, StackAt + FVector(0.21, -0.21, 0.85) * Set.Size, StackAt + FVector(0.21, 0.21, 0.85) * Set.Size, StackAt + FVector(-0.21, 0.21, 0.85) * Set.Size, FVector::UpVector, Char);
 				continue;
 			}
 			// THE HALL: four walls, a saw-tooth roof with its glass toward the player, and the glow of its hearth at the gate.
-			Set.Block(On(South, West, 0.0), Deep, Wide, High, Brick, false);
+			Set.Block(On(South, West, 0.0), Deep, Wide, High, Brick, false, EStrip::Works);
 			const int32 Teeth = 5;
 			const double Tooth = Deep / Teeth, Rise = 0.3;
 			for (int32 K = 0; K < Teeth; ++K)
 			{
 				const double From = South + K * Tooth, To = From + Tooth;
 				Set.Quad(On(From, West, High), On(From, -West, High), On(From, -West, High + Rise), On(From, West, High + Rise), -FVector::ForwardVector, Glass);
-				Set.Quad(On(From, West, High + Rise), On(From, -West, High + Rise), On(To, -West, High), On(To, West, High), FVector(Rise, 0.0, Tooth), Roof);
+				Set.Quad(On(From, West, High + Rise), On(From, -West, High + Rise), On(To, -West, High), On(To, West, High), FVector(Rise, 0.0, Tooth), Roof, EStrip::Slates);
 				for (const double Edge : { West, -West })
 				{
 					Set.Quad(On(From, Edge, High), On(From, Edge, High + Rise), On(To, Edge, High), On(To, Edge, High), FVector(0.0, Edge, 0.0), Brick);
@@ -572,9 +622,9 @@ void ACampaignMapActor::StandBigWorks()
 			Set.Quad(On(South - 0.02, -0.25, 0.0), On(South - 0.02, 0.25, 0.0), On(South - 0.02, 0.25, 0.42), On(South - 0.02, -0.25, 0.42), -FVector::ForwardVector, Glow);
 			// THE STACK: brick, a pale band near its top and a black mouth.
 			const double Tall = TheaterBigWorks::StackTall * (1.0 + 0.03 * ((Town.X + Hall * 2) % 3 - 1)), Ring = 0.8 * Tall;
-			Set.Round(StackAt, TheaterBigWorks::StackFoot, TheaterBigWorks::StackTop, Tall, StackBrick, 8, false);
-			Set.Round(StackAt + FVector(0.0, 0.0, Ring * Set.Size), 0.19, 0.18, 0.24, Band, 8, false);
-			Set.Round(StackAt + FVector(0.0, 0.0, Tall * Set.Size), 0.175, 0.175, 0.13, Char, 8, true);
+			Set.Round(StackAt, TheaterBigWorks::StackFoot, TheaterBigWorks::StackTop, Tall, StackBrick, StackSoot, 8, false);
+			Set.Round(StackAt + FVector(0.0, 0.0, Ring * Set.Size), 0.19, 0.18, 0.24, Band, Band, 8, false);
+			Set.Round(StackAt + FVector(0.0, 0.0, Tall * Set.Size), 0.175, 0.175, 0.13, Char, Char, 8, true);
 			FBigWorksStack& Stack = BigWorksStacks.AddDefaulted_GetRef();
 			Stack.Top = StackAt + FVector(0.0, 0.0, (Tall + 0.13) * Set.Size);
 			Stack.Gate = On(South - 0.1, 0.0, 0.25);
@@ -599,8 +649,8 @@ void ACampaignMapActor::StandBigWorks()
 	}
 	if (Model.Vertices.Num() > 0)
 	{
-		BigWorksMesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, TArray<FVector2D>(), Model.Colors, TArray<FProcMeshTangent>(), false);
-		BigWorksMesh->SetMaterial(0, SceneryMaterial);
+		BigWorksMesh->CreateMeshSection(0, Model.Vertices, Model.Triangles, Model.Normals, Model.Trim, Model.Colors, TArray<FProcMeshTangent>(), false); // (Trim: empty with tc.Map.TrueTowns off)
+		BigWorksMesh->SetMaterial(0, Model.bTrim ? TownMaterial : SceneryMaterial);
 	}
 	SeamLaidAgain(BigWorksMesh); // (seam-2: its twin over the chart's seam is laid again)
 	UE_LOG(LogTheater, Log, TEXT("Great works (tc.Map.BigWorks): %s, %d halls beside %d towns, %d of them wrecks, in %d points"), bWanted ? TEXT("on") : TEXT("off"), HallsStood, Standing.Num(), WrecksStood, Model.Vertices.Num());
