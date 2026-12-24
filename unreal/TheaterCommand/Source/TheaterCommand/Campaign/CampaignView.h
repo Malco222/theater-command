@@ -1598,6 +1598,8 @@ struct FCampaignView
 	bool bArmClock = false; // (release 2, armclock.ts) America's new formations, its factories' turn to war work and its fleets' moves follow its patience and its wars, not the calendar (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bPostRoom = false; // (release 2, postroom.ts) a guard post of a few hundred men takes none of a province's five corps places and none of an island's room (the switch as set)
+	bool bCratedAir = false; // (release 2, cratedair.ts) more air groups than one cross an ocean in a month, each further one in the place of a corps in the troopships (the switch as set)
+	bool bSecondWave = false; // (release 2, secondwave.ts) a coast just taken from the sea takes more troops for some months without a port (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)
 	bool bExile = false; // (release 2, exile.ts) the player's government sails to his colonies and fights on when his home country falls (the switch as set)
 	TArray<FIntPoint> SeatsMoved; // (release 2, exile.ts) a government away from its capital: X the capital it left, Y the town it sits in now (province ids). The map moves the capital's mark by it.

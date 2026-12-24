@@ -1,0 +1,21 @@
+{
+  "_about": {
+    "what": "More air groups by sea (release 2, src/campaign/cratedair.ts; built switched off on 24 December 2026 for Brian to choose). One rule behind one switch (the flag 'cratedair', act 'cratedairrule:on' and 'cratedairrule:off', ship list row 'cratedair'). Found by playing America on the whole-world map: one air group a month crosses an ocean, whatever shipping stands idle, so in November 1943 22 of its 52 groups were still at home, and each month ended with the same order given to one group more.",
+    "reads": "Free play on the whole-world map, at the history dial's stops this table names (the stops that keep no book). The same for the player and for every computer staff.",
+    "off": "With the switch off nothing here is read and nothing is written: no key in a save, the same war."
+  },
+  "_share": "The most of a month's troopships that carry aircraft, the corps' places counted whole and rounded down. The first group of the month sails free, as it always did; each one more takes a corps' place. Half leaves the army the other half whatever is ordered for the air. An estimate of ours: the record gives no one figure, and a carrier or two freighters took a group's aircraft, its men a part of a liner.",
+  "share": 0.5,
+  "stops": [3, 4, 5],
+  "says": {
+    "on": "More air groups by sea is on. On the whole-world map, the first air group of a month crosses an ocean at no cost, and more can follow it the same month, each in the place of a corps in your troopships, up to half of them. The more ships you have, the faster your air force crosses. It is the same for the computer's countries.",
+    "off": "More air groups by sea is off. One air group a month crosses an ocean by sea, however many ships you have.",
+    "first": "A group crosses an ocean by sea, to a friendly airfield with room for all of it. The first of the month sails at no cost{more}. Settling in costs it some readiness.",
+    "more": ", and {n} more can follow, each in the place of a corps in your troopships",
+    "next": "It crosses by sea in the place of a corps in your troopships: {n} more air group{s} can sail this month. Settling in costs it some readiness.",
+    "place": "It takes the place of a corps in your troopships.",
+    "share": "No more aircraft can sail this month: at most half of your troopships carry them.",
+    "lift": "No more aircraft can sail this month: all your troopships are in use.",
+    "none": "One air group has crossed by sea this month. A second needs troopships for two corps or more."
+  }
+}

@@ -59,6 +59,7 @@ import { traitFleet, traitSeaLoss } from './traits';
 import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, garrisonOf, roomIn, siegeRules, housed, whyNotTakeField } from './siege';
 import { harbourOpen, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
+import { beachFar, beachOpen, beachShut } from './secondwave';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -1476,7 +1477,8 @@ function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null
   if (c.kind === 'fort' || c.ap < Math.min(4, c.apMax)) return c.kind !== 'fort' && g.flags.eve === 1 ? `No ship for ${c.name} before the war opens: the voyage takes a whole month of movement, and it has less.` : 'Only a corps that has not moved this month can embark.';
   // (The place at fault is named, so a refused order by sea says what is wrong with it: the UI director, build 1638.)
   if (to.id === from.id) return `They are in ${placeName(to.name)} already.`;
-  for (const p of [to, from]) if (!p.port) return `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
+  // (Release 2, secondwave.ts: a coast its side has just landed on takes ships without a port, from a harbour within a landing's reach. Neither line is read with that switch off.)
+  for (const p of [to, from]) if (!p.port && !(p === to && beachOpen(g, c.nat, to))) return (p === to ? beachShut(g, c.nat, to) : null) ?? `${placeName(p.name, true)} has no port: troops are shipped from one port to another.`;
   if (!allied(g, c.nat, to.ctrl)) return `${to.name} is not in friendly hands.`;
   // (Release 2, neutralports.ts: nor into a harbour whose holder is at peace with an enemy of theirs in reach of it. Null with that switch off.)
   const neutral = shutLine(g, c.nat, to);
@@ -1494,7 +1496,7 @@ function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string | null
     if (c.kind === 'eng') return `The enemy holds the country round ${to.name}: only fighting troops are run into the town.`;
     if (housed(g, to) >= roomIn(g, to)) return `${to.name} is under siege, and the town has no room for another corps.`;
   }
-  const steep = whyBarred(g, c, to);
+  const steep = whyBarred(g, c, to) ?? beachFar(g, c.nat, from, to);
   if (steep) return steep;
   // (A harbour holds five corps of a side, and an island of the Pacific its own room in men, said in its own words:
   // islands.ts `fits`. On an island the quay counts as a march and a landing count, engineers apart: a ship must not be

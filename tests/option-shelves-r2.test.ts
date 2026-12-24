@@ -102,7 +102,7 @@ describe('where a row stands', () => {
     expect(shelfOf('askend', 'Ask before a month ends with idle armies')).toBe('month');
     expect(shelfOf('armisticearmyrule', 'The Armistice Army')).toBe('armies');
     // (the Pacific's rows, 23 December 2026: three of them were promised him with "you can turn it off in Options")
-    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals']]) {
+    for (const [id, shelf] of [['parleyrule', 'war'], ['exilerule', 'war'], ['fromwaitrule', 'armies'], ['takenheldrule', 'armies'], ['widerrule', 'armies'], ['shorefreerule', 'sea'], ['berthsrule', 'sea'], ['neutralportsrule', 'sea'], ['postroomrule', 'armies'], ['cratedairrule', 'air'], ['secondwaverule', 'sea'], ['roadsrule', 'rivals'], ['armclockrule', 'rivals']]) {
       expect(ownRows.some((r) => r.id === id), id).toBe(true);
       expect(shelfOf(id, ownRows.find((r) => r.id === id)!.name), id).toBe(shelf);
     }
