@@ -1,0 +1,151 @@
+#pragma once
+
+#include "Battle/SeaAdmiralPaint.h"
+#include "Battle/SeaFeed.h"
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+/**
+ * The admiral's desk (release 2, the row "seacommand"; Battle/SEA-LIVE.md): his hands on a live sea battle and what he
+ * reads. It takes the rules' views, keeps which ships he has in hand, turns his clicks, drags and keys into the rules' own
+ * orders (TC.battleOrder's commands, JSON), says how fast the battle runs, writes every word and lays out the whole screen
+ * (SeaAdmiralPaint's list). It decides nothing of the battle: an order shows as given only once a view says so.
+ *
+ * Like the captain of the fleet beside his admiral: he hears a word and a pointed finger, makes the signal, and reports
+ * what the ships did.
+ *
+ * Plain C++, no engine: Tools/sea_admiral plays whole battles through it and draws its screen as pictures.
+ *
+ * The frame's order, for the scene: Take (when a view came), See, then Paint (the screen does that), then TakeOrders,
+ * TakeLook and TakeSounds; Pace() for the next frame's battle seconds. Places on the board are metres (x east, y north),
+ * places on the screen its own units from the top left, headings degrees clockwise from north.
+ */
+namespace SeaAdmiral
+{
+	using Json = SeaFeed::Json;
+
+	/** A piece's leading ship as drawn. */
+	struct Stand
+	{
+		int Piece = -1;
+		double X = 0.0, Y = 0.0;
+		/** Degrees clockwise from north. */
+		double Face = 0.0;
+		/** Her drawn length, metres. */
+		double Long = 0.0;
+		/** She is drawn (afloat, or going down). A piece not shown has no tag. */
+		bool bShown = false;
+	};
+
+	/** The picture as drawn, for tags and pointing. Either may be left empty: then nothing is laid on the sea. */
+	struct Lens
+	{
+		/** Where a board point Up metres over the water stands in the picture: shares 0 to 1 from the top left (outside them
+		 * off the picture), Deep metres from the eye; false behind the eye. */
+		std::function<bool(double X, double Y, double Up, double& U, double& V, double& Deep)> OnScreen;
+		/** The board point under a point of the picture; false in the sky. */
+		std::function<bool(double U, double V, double& X, double& Y)> SeaUnder;
+	};
+
+	/** Which eye the scene shows: his own over the fleet, the film, or riding with a ship. */
+	enum class View : uint8_t { Fleet, Film, Ride };
+
+	class Desk
+	{
+	public:
+		Desk();
+		~Desk();
+		Desk(Desk&&) noexcept;
+		Desk& operator=(Desk&&) noexcept;
+		Desk(const Desk&) = delete;
+		Desk& operator=(const Desk&) = delete;
+
+		// ---- What the rules say -----------------------------------------------------------------------------------------
+		/** TC.seaStart's or TC.customSeaStart's answer: { field, head, view }. Everything of a battle before it is dropped. */
+		void Begin(const Json& Opened);
+		/** Every TC.battleTick's answer (and TC.battleView's). */
+		void Take(const Json& View);
+		/** TC.battleEnd's answer: the card stands until CONTINUE. */
+		void Ended(const Json& End);
+		/** The rules failed: the card says so, and CONTINUE still hands back. */
+		void Failed(const std::string& Why);
+		/** The battle is over by the last view (its "over"): the scene asks TC.battleEnd and gives the answer to Ended. */
+		bool Over() const;
+
+		// ---- Each frame ---------------------------------------------------------------------------------------------------
+		/** The ships as drawn, the picture, and the screen's size and DPI scale (Wide or High 0 or less: as the screen last
+		 * said, Room). RealSeconds: real seconds since the last. */
+		void See(double BattleT, double RealSeconds, const std::vector<Stand>& Ships, const Lens& Through, double Wide, double High, double Scale);
+		/** The screen's own size, as it is about to be painted. */
+		void Room(double Wide, double High, double Scale);
+		/** How wide words are (the screen's own font measure). */
+		void SetMeasure(Measure How);
+		/** The whole screen, laid out for the last See. The list is the desk's: good until the next Paint. */
+		const Sheet& Paint();
+
+		// ---- His hands (true: the desk took it; false: the camera's or nobody's) --------------------------------------------
+		/** Keys by plain name: "A" to "Z", "0" to "9", "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "Up", "Down", "Left",
+		 * "Right". bChord: Control, Command or Option held. */
+		bool Key(const std::string& Name, bool bDown, bool bShift, bool bChord, bool bRepeat);
+		/** Buttons: 0 left, 1 right, 2 middle (the middle is always the camera's: false). */
+		bool Down(int Button, double X, double Y, bool bShift, bool bChord);
+		void Move(double X, double Y);
+		bool Up(int Button, double X, double Y);
+		/** A double click, in place of its second Down (Slate's own order: Down, Up, Double, Up). */
+		bool Double(int Button, double X, double Y);
+		bool Wheel(double X, double Y, double Notches);
+		/** The pointer left the window, or the screen lost the mouse: drags are dropped, no hover stands. */
+		void Leave();
+		/** A button by its name, as a click on it; false where there is no such button or it cannot be pressed now.
+		 * "begin", "pause", "speed:1|2|4", "slower", "faster", "pick:<piece>", "hold", "breakoff", "allbreak", "full",
+		 * "main", "strike", "engage", "lock", "film", "ride", "back", "plot", "fold", "staff", "yes", "no", "clear",
+		 * "next", "prev", "tip", "tray:more", "tray:less", "news:<n>", "continue". */
+		bool Press(const std::string& Button);
+
+		// ---- What the scene takes from him ------------------------------------------------------------------------------------
+		/** The rules' commands since last asked, in order, each a JSON object for TC.battleOrder. */
+		std::vector<std::string> TakeOrders();
+		/** The answer to the oldest of them not yet answered: TC.battleOrder's ok. Call it once for each, in order. */
+		void Answered(bool bOk);
+		/** Battle seconds a real second now: 0 held; with the approach's and the chase's rush. */
+		double Pace() const;
+		View Looking() const;
+		/** The piece he rides with, -1 none. */
+		int RideOn() const;
+		/** The piece the camera follows, -1 none. */
+		int Locked() const;
+		/** The scene could not hold it (she was lost to sight, or his hands moved the view off her): the desk lets go too. */
+		void LetGo();
+		/** Once: he asked to be taken to a place on the board. */
+		bool TakeLook(double& X, double& Y);
+		/** CONTINUE was pressed: the scene hands back. */
+		bool Closed() const;
+		/** CampaignSounds' names: "click", "stamp", "bell", "tick". */
+		std::vector<std::string> TakeSounds();
+		/** The opening card is up: he has not begun yet. */
+		bool Waiting() const;
+
+		// ---- First battles' tips -----------------------------------------------------------------------------------------------
+		/** The tips he has learnt in earlier battles (names as TakeLearnt gives them); all of them: none is shown. */
+		void Knows(const std::vector<std::string>& Tips);
+		/** Those learnt since last asked, for the scene to keep. */
+		std::vector<std::string> TakeLearnt();
+
+		// ---- For the scene's looks and the tests ---------------------------------------------------------------------------------
+		/** His ships in hand, in the order picked. */
+		std::vector<int> InHand() const;
+		/** The enemy he has marked or points at, -1 none. */
+		int EnemyInMind() const;
+		/** 0 the attacker, 1 the defender. */
+		int Side() const;
+
+		/** The desk's own insides (SeaAdmiral.cpp, SeaAdmiralPaint.cpp). */
+		struct Inner;
+
+	private:
+		std::unique_ptr<Inner> In;
+	};
+}
