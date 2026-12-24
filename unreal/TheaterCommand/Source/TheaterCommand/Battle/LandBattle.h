@@ -757,6 +757,9 @@ private:
 	 * the eye measures it (LandShade::Sunlit, the day's; 1 under a closed sky: none laid). */
 	bool bLongShadows = false;
 	double SunShadeLight = 1.0;
+	/** How much of an evening it is (Battle/LandDay, the row "hours"; 0 by day or without it) and how much of the picture's
+	 * colour the eye's lens keeps then: HideTheTable's, for the lens that is graded after it. */
+	double SunLate = 0.0, SunLateColour = 0.8;
 
 	// ---- The sound (LandSound, the sound director's mix) ----
 	TSharedPtr<FJsonObject> Mix;
@@ -835,7 +838,7 @@ private:
 		// (the wind and the clouds' shadows, 23 November: the sun's light function and shafts as the table had them)
 		TWeakObjectPtr<UMaterialInterface> Function; float FunctionFade = 0.0f, FunctionDisabled = 0.0f; bool bShaftBloom = false, bShaftOcclusion = false; float BloomScale = 0.0f, BloomThreshold = 0.0f, ShaftDark = 0.0f; FColor BloomTint = FColor::White; };
 	struct FKeptSky { TWeakObjectPtr<USkyLightComponent> Sky; float Intensity = 0.0f; FLinearColor Colour; bool bLowerBlack = true; FLinearColor Lower = FLinearColor::Black; };
-	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; };
+	struct FKeptHaze { TWeakObjectPtr<UExponentialHeightFogComponent> Haze; float Start = 0.0f, Density = 0.0f, Falloff = 0.0f, MostOpacity = 0.0f; FLinearColor Colour; FLinearColor Toward = FLinearColor::Black; float TowardTight = 4.0f, TowardStart = 10000.0f; };
 	TArray<FKeptLamp> KeptLamps;
 	TArray<FKeptSky> KeptSkies;
 	TArray<FKeptHaze> KeptHazes;
