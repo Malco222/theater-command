@@ -72,7 +72,8 @@ import { QUIET_MOST, QUIET_REASONS, quietDear, quietFightsLine, quietLine, quiet
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
-import { setStaffSpends, shareNote, shareTip, spendsNow, staffSpendsOn } from '../../../src/campaign/staffspends';
+import { staffSells } from '../../../src/campaign/staffsells';
+import { savingWords, setStaffSpends, shareNote, shareTip, spendsNow, spentOf, staffSpendsOn } from '../../../src/campaign/staffspends';
 import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
@@ -96,7 +97,7 @@ import {
   engineerJobs, orderBlowBridges, orderCutRailway, orderEngineers, orderStopWork, whyNotBlowBridges, whyNotCutRailway,
 } from '../../../src/campaign/turn';
 import { jobLine, type JobKind } from '../../../src/campaign/engineers';
-import { BUDGET, PRODUCTION, budgeted, canRaise, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf } from '../../../src/campaign/economy';
+import { BUDGET, PRODUCTION, budgeted, canRaise, corpsCost, corpsUpkeep, fortCost, income, isHome, ledger as ledgerOf, needsOf, orderCorps, provinceYield, specOf, upkeepTotal } from '../../../src/campaign/economy';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../../../src/campaign/prizes';
 import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyNotAssign, whyNotPromote, xpToNext } from '../../../src/campaign/commanders';
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
@@ -262,7 +263,7 @@ import { YIELD_ODDS, fights } from '../../../src/campaign/game';
 import { harbourName } from '../../../src/campaign/towns';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bidsRow, goodsAct, goodsPage } from './goods-page';
+import { bidsRow, goodsAct, goodsPage, THEIRS } from './goods-page';
 import { bargainRules, heldOf, rowById, rowsOf as bargainRows, sells as sellsNow, setBargains, setSplitSale, splitSaleOn, SPLIT, standing as standingBids, yours as yourGoods, type BargainRow } from '../../../src/campaign/bargains';
 import { angerLine, closedLine, landJobs, occupiedPage, occupiedRoom, skyLandAct, skyLandRule, skyZones, squeezeOn, stationsSet, weatherOn as skyOn, weatherPage, weatherRoom } from './sky-land-pages';
 import { breadOn, breadPage, breadRoom, hungerLine, stormBreadAct, stormBreadJobs, stormBreadRule, stormLine, stormRow, stormStep, stormTodo, stormWaitSet } from './storm-bread-pages';
@@ -5150,7 +5151,7 @@ interface QuietMark {
 /** Whether his staff runs a desk; no where the rules cannot say. */
 const deskRun = (s: Game) => (desk: DeskId): boolean => { try { return staffRunsDesk(s, desk); } catch { return false; } };
 /** A run in hand: the months it has ended, the treasury and every province's holder as it began, and each ended month's news of the world, its raids and sea fights, and the rows of his list that came and did not stop it. */
-interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[]; fights: QuietFights | null; rows: string[]; ready: OnOrder[] }[] }
+interface QuietRun { months: number; pp: number; held: string[]; told: { month: string; lines: string[]; fights: QuietFights | null; rows: string[]; ready: OnOrder[]; staff: string[] }[] }
 let quietRun: QuietRun | null = null;
 let quietMark: QuietMark | null = null;
 /** The rules' own card of the month just closed, and the month it was made in: its warnings, deliveries and research are read from it. */
@@ -5412,9 +5413,10 @@ function quietNote(month: number, card: MonthCard | null): void {
   if (card?.lead && (card.lead.stamp === 'WAR' || card.lead.stamp === 'FALLEN')) lines.unshift(card.lead.headline);
   // (What passed and did not stop the run, for the lines a stop shows: his raids and sea fights, and the small jobs.)
   const s = game();
-  let fights: QuietFights | null = null, rows: string[] = [], ready: OnOrder[] = [];
+  let fights: QuietFights | null = null, rows: string[] = [], ready: OnOrder[] = [], staff: string[] = [];
   try {
     if (quietMark && quietMark.turn === month && s.human) {
+      staff = s.headlines.slice(quietMark.h).filter((h) => h.nat === s.human && (h.desk === 'build' || h.desk === 'towns')).map((h) => h.text);
       const come = readyNow(s, s.human, quietMark.orders, deskRun(s));
       ready = [...come.stops, ...come.told];
       fights = quietFights(s, quietMark, s.human).fights;
@@ -5424,7 +5426,21 @@ function quietNote(month: number, card: MonthCard | null): void {
       if (aimOnlyLeft(aimed)) rows.push(aimed.join(' '));
     }
   } catch { /* the list stands without them */ }
-  quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows, ready });
+  quietRun.told.push({ month: turnToDate(month).label, lines, fights, rows, ready, staff });
+}
+
+/**
+ * What his staff did with the money in the months a run went past, in one line (the campaign playtest of 24 December
+ * 2026, on round five, find 5: "The treasury went from 1,911 to 2,153", and no word of the 810 that a market hall at
+ * Athens had cost): the sum, what it bought, the goods it sold, and what it is saving for now.
+ */
+function quietStaffLine(s: Game, texts: string[]): string {
+  const spent = texts.map(spentOf).filter((x): x is NonNullable<typeof x> => !!x), on = spent.map((x) => x.on).filter(Boolean), sum = spent.reduce((n, x) => n + x.sum, 0);
+  const sold = texts.flatMap((t) => t.match(/sold (?:your|the) .+? a month/g) ?? []);
+  const most = 3, things = on.length > most ? `${on.slice(0, most).join('; ')}; and more` : on.join('; ');
+  const saves = s.human && spendsNow(s, s.human) ? savingWords(s).trim() : '';
+  const parts = [sum ? `Your staff spent ${sum.toLocaleString('en-US')}${things ? `: ${things}` : ' in your towns'}.` : '', ...sold.slice(0, 2).map((x) => `Your ministers ${x}.`), saves ? (sum ? saves.replace(/^Your staff/, 'It') : saves) : ''];
+  return parts.filter(Boolean).join(' ');
 }
 
 /** The short list under a run's line: what the months whose cards he did not see brought. The last month's card is the one he reads, whole. */
@@ -5435,6 +5451,8 @@ function quietMeanwhile(s: Game, run: QuietRun): string[] {
   const me = s.human ? s.nations[s.human] : null;
   const num = (n: number): string => n.toLocaleString('en-US');
   if (me && inHand(me.pp) !== inHand(run.pp)) out.push(`The treasury went from ${num(inHand(run.pp))} to ${num(inHand(me.pp))}.`);
+  const spent = quietStaffLine(s, unseen.flatMap((m) => m.staff));
+  if (spent) out.push(spent);
   // Provinces that changed hands elsewhere, counted by who holds them now.
   const took = new Map<string, number>();
   s.regions.forEach((r, i) => { if (r.ctrl !== run.held[i] && r.ctrl !== s.human && run.held[i] !== s.human) took.set(r.ctrl, (took.get(r.ctrl) ?? 0) + 1); });
@@ -9394,6 +9412,20 @@ function divsLate(s: Game, me: string, goal: Goal, c: GoalCheck): string {
 }
 
 /**
+ * (The campaign playtest of 24 December 2026, on round five, find 6: "6 DIVISIONS SHORT OF YOUR GOAL" on the list from
+ * March 1940 on, for a day in January 1946, with the staff in charge of recruitment.) Whether the divisions a goal still
+ * lacks press by now: always where he raises his army himself; where his staff does, from the month in which the time
+ * left is about what they take at the pace his country can pay for, with a quarter of it to spare.
+ */
+function divsPress(s: Game, me: string, goal: Goal, c: GoalCheck): boolean {
+  if (!spendsNow(s, me)) return true;
+  const own = specOf(s, 'inf'), gain = income(s, me) - upkeepTotal(s, me), short = (c.need ?? 0) - (c.have ?? 0);
+  if (!own || gain <= 0) return true;
+  const takes = (short * corpsCost(s, me, 'inf')) / own.divs / gain + own.months;
+  return goalEndsIn(s, me, goal) + 1 - s.turn <= takes * 1.25 + 3;
+}
+
+/**
  * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
  * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
  * smaller countries ask for armies, leagues and trade contracts, which no "GO THERE" answers).
@@ -9462,12 +9494,13 @@ function goalRow(s: Game, me: Nation): TodoRow | null {
     if (league) return { k: 'page:goals', t: fit(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who!]?.name ?? '').toUpperCase()}`, 'YOUR GOAL NEEDS A LEAGUE'), tip: `${head} ${goalLine(s, me.id, league)}` };
     // (A contract is his to sign only while bids stand: with none there is nothing to press, and the next thing is named.)
     const bids = trade ? goalBids(s, goal.trade ?? []) : undefined;
-    if (trade && bids) return { k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}`, sort: bidsRow(s)?.sort };
+    if (trade && bids) return { k: 'page:goods', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bidsWait(bids)}${staffSells(s, bids.row) ? ` ${THEIRS}` : ''}`, sort: bidsRow(s)?.sort };
     // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
     if (open.every((c) => c.kind === 'trade')) continue;
     if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
     // (Nothing is left to order for it: the next campaign, or his next aim, has the next step. The page says why.)
-    if (div && divsLate(s, me.id, goal, div)) { if (open.every((c) => c === div || c.kind === 'trade')) continue; }
+    // (Nor while his staff raises the army and there is time and to spare: the page counts them, and the row comes when it is wanted.)
+    if (div && (divsLate(s, me.id, goal, div) || !divsPress(s, me.id, goal, div))) { if (open.every((c) => c === div || c.kind === 'trade')) continue; }
     else if (div) {
       const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
       return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.`, chore: 1, said: `your army is ${short} division${short === 1 ? '' : 's'} short of your goal (${orderDoor()})` };
@@ -9715,7 +9748,7 @@ function forcesPage(s: Game): Page | null {
     // "1 infantry divisions"; the kinds' words as a division is named, "armoured" and "engineer".)
     // (The words are offers-look.ts's DIV_WORD, which the offers page reads too.)
     const what = [...kinds.entries()].map(([k, n]) => `${n} ${DIV_WORD[k] ?? k.toLowerCase()} division${n === 1 ? '' : 's'}`).join(', ');
-    const held = holds === 'all' && idle.has(reg) ? 'It holds this line until an attack from here looks fair, ground beside it lies open or an enemy army comes close.'
+    const held = holds === 'all' && idle.has(reg) ? 'It holds this line until an attack from here looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.'
       : holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
       : holds === 'some' ? 'Part of it holds this line and asks for no orders.' : '';
     const hides = stormLine(s, s.regions[reg]); // (release 2, stormwait.ts)

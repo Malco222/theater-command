@@ -5,9 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { computeSupply, removeCorps } from '../src/campaign/game';
-import { armyHolds, armyRound, heldArmies, holdArmy, roundCount, settleStands } from '../src/campaign/round';
+import { atWar, capture, computeSupply, removeCorps } from '../src/campaign/game';
+import { armyHolds, armyRound, atFront, heldArmies, holdArmy, roundCount, settleStands } from '../src/campaign/round';
 import { frontNow, lulled, lullsBack, settleLulls } from '../src/campaign/openground';
+import { reservesOf } from '../src/campaign/reserves';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -49,18 +50,18 @@ describe('one press for the armies with nothing worth doing', () => {
     const b = page().top.find((x) => x.act === 'postidle')!;
     expect(b.label).toBe('HOLD 1 ARMY WITH NOTHING TO DO');
     expect(b.tip).toContain('no attack of 40% or better');
-    expect(b.tip).toContain('until an attack from there looks fair, ground beside it lies open or an enemy army comes close');
+    expect(b.tip).toContain('until an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on');
     // The same button stands beside HOLD THE REAR on YOUR FORCES.
     const top = (TC().page('forces') as Page).top.map((x) => x.act);
     expect(top.indexOf('postidle')).toBe(top.indexOf('postrear') + 1);
     const before = armyRound(g).length;
-    expect(act('postidle')).toMatchObject({ ok: true, note: 'One army holds its line now and asks for no more orders. It comes back by itself when an attack from there looks fair, ground beside it lies open or an enemy army comes close.' });
+    expect(act('postidle')).toMatchObject({ ok: true, note: 'One army holds its line now and asks for no more orders. It comes back by itself when an attack from there looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.' });
     g = game();
     expect(armyHolds(g, at(g, 'Kharkov').id)).toBe('all');
     expect(armyRound(g).length).toBe(before - 1);
     expect(lulled(g)).toEqual([at(g, 'Kharkov').id]);
     expect(page().top.some((x) => x.act === 'postidle')).toBe(false);
-    expect((TC().page('forces') as Page).sections.flatMap((x) => x.rows).find((r) => r.title.startsWith('Kharkov'))!.lines).toContain('It holds this line until an attack from here looks fair, ground beside it lies open or an enemy army comes close.');
+    expect((TC().page('forces') as Page).sections.flatMap((x) => x.rows).find((r) => r.title.startsWith('Kharkov'))!.lines).toContain('It holds this line until an attack from here looks fair, ground beside it lies open, an enemy army comes close or the front has moved on.');
     expect(act('postidle').ok).toBe(false);
   }, 60000);
 
@@ -87,6 +88,23 @@ describe('one press for the armies with nothing worth doing', () => {
     g = next((x) => { for (const c of at(x, 'Kharkov').units) c.str = 0.1; });
     expect(settleLulls(g)).toEqual([kharkov]);
     expect(worthAt(g, 'Kharkov')?.what).toBe('danger');
+  }, 60000);
+
+  // (The playtest of round five, find 1: Lwow fell, the front moved on, and in February 17 German corps still held their
+  // lines with no enemy beside them, asleep and in no count of those that wait.)
+  it('ends without a word where the front has moved on, and the army counts among those in the rear', () => {
+    open(); act('postidle');
+    const g = loadGame((TC().save() as { text: string }).text)!, kharkov = at(g, 'Kharkov'), corps = kharkov.units.filter((c) => !c.dead && c.nat === 'SOV');
+    for (const j of kharkov.nb) for (const c of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) if (c.nat !== 'SOV') removeCorps(g, c);
+    for (const j of kharkov.nb) if (atWar(g, 'SOV', g.regions[j].ctrl)) capture(g, g.regions[j], 'SOV');
+    g.turn++; computeSupply(g); settleStands(g);
+    expect(atFront(g, kharkov.id)).toBe(false);
+    expect(settleLulls(g)).toEqual([]);
+    expect(lulled(g)).toEqual([]);
+    expect(lullsBack(g)).toEqual([]);
+    expect(armyHolds(g, kharkov.id)).toBe('none');
+    const now = reservesOf(g)!;
+    for (const c of corps) expect(now.waiting.includes(c) || now.stays.some((x) => x.corps.includes(c) && x.why !== 'held')).toBe(true);
   }, 60000);
 
   it('is asked by the bridge as the month opens, and an army he told to hold by hand is left as he told it', () => {

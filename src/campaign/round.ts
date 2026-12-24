@@ -52,6 +52,7 @@
 import { atWar } from './game';
 import { sightOf } from './intel';
 import { marchOf } from './marches';
+import { fieldCtrl } from './siege';
 import { waitsForStorm } from './stormwait';
 import { canOrder, humanUp, onEve, reach } from './turn';
 import type { Corps, Game } from './types';
@@ -94,13 +95,16 @@ export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !s
  * True where the army there stands beside the enemy: the province, or one next door, is held by a country the player
  * is at war with (his army round an enemy town stands in the enemy's own province), or an enemy army he can see
  * stands in one of them. The second is a siege seen from the other side: while a town of his own holds out, the
- * ground round it keeps its own side's colour with the enemy's army on it.
+ * ground round it keeps its own side's colour with the enemy's army on it. And the same the other way about (the campaign
+ * playtest of 24 December 2026, on round five): next door to an enemy town that his own side stands round is no front.
+ * Germany, November 1941: 33 of 73 corps stood beside Lwow, Minsk and Kiev with the war gone on past them, counted
+ * neither at the front nor in the rear, while one corps at Mogilev faced sixteen.
  */
 export function atFront(g: Game, reg: number): boolean {
   const me = g.human;
   if (!me) return false;
   const near = [reg, ...g.regions[reg].nb];
-  if (near.some((j) => { const o = g.regions[j].ctrl; return !!o && atWar(g, me, o); })) return true;
+  if (near.some((j) => { const r = g.regions[j]; return !!r.ctrl && atWar(g, me, r.ctrl) && (j === reg || atWar(g, me, fieldCtrl(g, r))); })) return true;
   let sight: Uint8Array | null = null;
   return near.some((j) => g.regions[j].units.some((c) => !c.dead && atWar(g, me, c.nat)) && !!(sight ??= sightOf(g, me))[j]);
 }
