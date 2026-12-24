@@ -39,7 +39,7 @@ import { CAPITAL_BESIEGED, fallWarning, withinReach } from './danger';
 import { NO_LAST_MONTH, ROME_HOLDS, majorsOf, stakeDue, stakeWarning } from './diplomacy';
 import { ARSENAL, workLevel, yardLevel } from './arsenal';
 import { BUDGET, PRODUCTION, ledger } from './economy';
-import { allied, atWar, isPluralPlace, men, placeName, theName } from './game';
+import { DEFENCE, allied, atWar, isPluralPlace, men, placeName, theName } from './game';
 import { AIRWAR, loweredOf, loweredShort, loweredSum } from './air';
 import { CLASSES, NAVY, shipCount, shipList } from './navy';
 import { cityOrders } from './orders';
@@ -688,6 +688,37 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
   };
   const besiegedTowns = new Set<number>();
   const fought = new Set<number>();
+  /** What a place is worth to him, said as it is won or lost: the seat of a government, factories, oil or a harbour; '' where it has none. */
+  const worthOf = (reg: Game['regions'][number] | undefined, gone: boolean): string => {
+    const prize = reg ? prizeOf(g, reg.id, me) : null;
+    if (!prize) return '';
+    if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
+    if (prize.factories > 0) {
+      // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
+      const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;
+      return gone ? `${its} ${prize.factories === 1 ? 'is' : 'are'} lost to you.` : `${its} now ${prize.factories === 1 ? 'works' : 'work'} for you.`;
+    }
+    // (A field on colony ground gives nothing at home, to owner or conqueror: resources.ts fieldOverseas.)
+    if (prize.oil > 0 && !reg!.overseas) return gone ? 'Its oil is lost to you.' : 'Its oil now flows to your depots.';
+    if (prize.harbour) {
+      // (The campaign playtest of 24 December 2026, the landings: "Its harbour is open to your ships." stood over
+      // Cherbourg, wrecked as it fell, while no ship could use it. A harbour that is out says so, and for how long.)
+      const out = gone || !reg ? 0 : prizeOut(g, reg, 'harbour');
+      return gone ? 'Its harbour is closed to your ships.' : out > 0 ? `Its harbour is wrecked: no ship can use it for ${out === 1 ? 'a month' : `${out} months`}.` : 'Its harbour is open to your ships.';
+    }
+    return '';
+  };
+  /**
+   * What his attack that was thrown back did to their works, by the battle report's own two figures (game.ts writes them
+   * together: the months it took off, and the months left). (The Pacific playtest of 24 December 2026, J26, Singapore:
+   * the report said "the attack took a month off the defenders' works, and they stand at 1.5 of 3 months", and the lead
+   * said "The attack gained no ground, and their works still stand". It says now what the report says.)
+   */
+  const worksWords = (worn = 0, left = 0): string => {
+    if (!worn) return 'The attack gained no ground.';
+    if (left < 0.05) return 'The attack gained no ground, but nothing is left of their works.';
+    return `The attack gained no ground, but it took ${worn >= 0.95 && worn < 1.05 ? 'a month' : `${worn} months`} off their works: they stand at ${left} of ${DEFENCE.entrench.months} months.`;
+  };
   for (const r of lands) {
     const att = mine(r.attNat) || r.attackers.some((u) => mine(u.nat));
     const def = !att && (mine(r.defNat) || r.defenders.some((u) => mine(u.nat)));
@@ -731,25 +762,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     row.kind = forTown ? 'SIEGE' : 'BATTLE';
     row.figures = [{ n: num(oursLost), label: 'lost' }, { n: num(theirsLost), label: 'theirs' }];
     row.facts = [corps ? { n: plural(corps, 'corps', 'corps'), label: att ? 'went in' : good ? 'held the line' : 'fought' } : { n: 'The guard', label: 'stood alone' }, { n: num(oursLost), label: 'men lost' }, { n: num(theirsLost), label: 'of theirs' }];
-    const prize = reg ? prizeOf(g, reg.id, me) : null;
-    const worth = (gone: boolean): string => {
-      if (!prize) return '';
-      if (prize.capitalOf && prize.capitalOf !== me) return gone ? '' : `The seat of ${theName(g.nations[prize.capitalOf])}'s government is in your hands.`;
-      if (prize.factories > 0) {
-        // (The campaign playtest of 24 December 2026, second look: "Its 1 factory is lost to you". One is not counted.)
-        const its = prize.factories === 1 ? 'Its factory' : `Its ${plural(prize.factories, 'factory', 'factories')}`;
-        return gone ? `${its} ${prize.factories === 1 ? 'is' : 'are'} lost to you.` : `${its} now ${prize.factories === 1 ? 'works' : 'work'} for you.`;
-      }
-      // (A field on colony ground gives nothing at home, to owner or conqueror: resources.ts fieldOverseas.)
-      if (prize.oil > 0 && !reg!.overseas) return gone ? 'Its oil is lost to you.' : 'Its oil now flows to your depots.';
-      if (prize.harbour) {
-        // (The campaign playtest of 24 December 2026, the landings: "Its harbour is open to your ships." stood over
-        // Cherbourg, wrecked as it fell, while no ship could use it. A harbour that is out says so, and for how long.)
-        const out = gone || !reg ? 0 : prizeOut(g, reg, 'harbour');
-        return gone ? 'Its harbour is closed to your ships.' : out > 0 ? `Its harbour is wrecked: no ship can use it for ${out === 1 ? 'a month' : `${out} months`}.` : 'Its harbour is open to your ships.';
-      }
-      return '';
-    };
+    const worth = (gone: boolean): string => worthOf(reg, gone);
     if (r.yielded) {
       row.tag = att ? 'WON' : 'LOST'; row.tone = att ? 'good' : 'bad';
       row.line = att ? 'Taken without a fight.' : 'Given up under orders.';
@@ -791,7 +804,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         ? (r.gates ? 'The town opened its gates.' : forTown ? `${count(corps)} corps stormed the town.` : r.prisoners >= 1000 ? `${count(corps)} corps took it, with ${num(r.prisoners)} prisoners.` : `${count(corps)} corps took the province.`)
         : (forTown ? 'The assault on the town was thrown back.' : 'The attack was thrown back.');
       row.head = r.taken ? `${at} ${is} taken` : `The attack on ${inside} is thrown back`;
-      row.follows = r.taken ? worth(false) || (r.prisoners > 0 ? `${num(r.prisoners)} prisoners were taken.` : 'The front moves forward.') : `The attack gained no ground${r.works ? `, and their works still stand` : ''}.`;
+      row.follows = r.taken ? worth(false) || (r.prisoners > 0 ? `${num(r.prisoners)} prisoners were taken.` : 'The front moves forward.') : worksWords(r.worn, r.works);
     } else {
       row.tag = r.taken ? 'LOST' : 'HELD'; row.tone = r.taken ? 'bad' : 'good';
       row.line = r.taken
