@@ -163,6 +163,16 @@ namespace SeaShow
 			const int I = std::min(static_cast<int>(K), 2);
 			return Row[I] + (Row[I + 1] - Row[I]) * (K - I);
 		}
+		/**
+		 * Her pitch (degrees, bow up plus) on the sea as it is drawn, which is level about her: a stern that lifts far shows
+		 * her red bottom and her screws in the open air (the Mac's pictures, 24 December). So the stern lifts by the black
+		 * band at her waterline and no farther, the bow by some more, each coming softly to its most.
+		 */
+		double InTheWater(double Pitch, double Long)
+		{
+			const double Half = 0.5 * std::max(Long, 20.0), Lift = Half * std::sin(Pitch * Deg), Most = Lift < 0.0 ? 0.8 : 2.2;
+			return std::asin(Most * std::tanh(Lift / Most) / Half) / Deg;
+		}
 		/** Three swells summed, their periods within 15% of each other, so a ship's ride never repeats (and never bobs
 		 * like a toy): about 1 at its most. */
 		double Swells(double T, double Period, double Phase)
@@ -3517,6 +3527,7 @@ namespace SeaShow
 			H.Heave = R.Heave * High * Swells(ShownT, H.PitchT * 1.05, H.Roll0 * 2.3 + 1.3) * Calm;
 			H.DiveAngle = Sinking != 0.0 ? Clamp(-std::atan(Sinking / std::max(1.5, std::fabs(H.Spd))) / Deg, -12.0, 12.0) : 0.0;
 			H.Pitch += H.DiveAngle;
+			if (H.Class != "ss") H.Pitch = InTheWater(H.Pitch, SizeOf(H.Class).Long);
 			if (H.Doing != Fate::Sinking && std::fabs(H.Heel) > Check.MostHeel)
 			{
 				Check.MostHeel = std::fabs(H.Heel);
