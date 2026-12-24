@@ -83,7 +83,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 		return TownRounds.IsValidIndex(RegionId) && FVector2D::Distance(Data.Regions[RegionId].Center, FVector2D(X, Y)) < TownRounds[RegionId] + More;
 	};
 
-	// ---- what keeps its ground: the railways, the bridges and fords, the pieces, the guns
+	// ---- what keeps its ground: the railways, the rivers, the bridges and fords, the pieces, the guns
 	struct FLeg { FVector2D A, B; };
 	TArray<FLeg, TInlineAllocator<32>> Lines;
 	const FBox2D Near(FVector2D(West - 2.0, North - 2.0), FVector2D(East + 2.0, South + 2.0));
@@ -122,6 +122,43 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			Guns.Add(Spot);
 		}
 	}
+	// (A river in a wood is open to the sky: no tree stands in it or on its very bank, and on the bank toward the eye, which
+	// looks north over the table, none so near that its crown lies over the water.)
+	struct FWater { FVector2D A, Along; double Long, HalfA, HalfB; };
+	TArray<FWater, TInlineAllocator<32>> Waters;
+	const FBox2D NearWater = Near.ExpandBy(2.0);
+	for (int32 River = 0; River < RiverPaths.Num(); ++River)
+	{
+		const TArray<FVector2D>& Path = RiverPaths[River];
+		for (int32 K = 1; K < Path.Num() && RiverHalf.IsValidIndex(River) && K < RiverHalf[River].Num(); ++K)
+		{
+			FBox2D Round(ForceInit);
+			Round += Path[K - 1];
+			Round += Path[K];
+			if (Round.Intersect(NearWater))
+			{
+				const FVector2D Along = Path[K] - Path[K - 1];
+				Waters.Add({ Path[K - 1], Along, FMath::Max(Along.SizeSquared(), 1.0e-9), RiverHalf[River][K - 1], RiverHalf[River][K] });
+			}
+		}
+	}
+	auto Drowned = [&Waters](double X, double Y)
+	{
+		return Waters.ContainsByPredicate([X, Y](const FWater& Water)
+		{
+			for (int32 Way = 0; Way < 2; ++Way)
+			{
+				const FVector2D From(X - Water.A.X, Y - Way * 1.1 - Water.A.Y);
+				const double T = FMath::Clamp(FVector2D::DotProduct(From, Water.Along) / Water.Long, 0.0, 1.0);
+				const double Clear = FMath::Lerp(Water.HalfA, Water.HalfB, T) + (Way == 0 ? 0.4 : 0.1);
+				if ((From - Water.Along * T).SizeSquared() < Clear * Clear)
+				{
+					return true;
+				}
+			}
+			return false;
+		});
+	};
 	auto Held = [&](double X, double Y)
 	{
 		const FVector2D Here(X, Y);
@@ -219,7 +256,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 			const double Standing = Woods::Stand(At.X, At.Y, Wooded);
 			if (At.Chance <= Standing * Look.Close)
 			{
-				if (InTown(At.X, At.Y, 2.1) || Held(At.X, At.Y))
+				if (InTown(At.X, At.Y, 2.1) || Held(At.X, At.Y) || Drowned(At.X, At.Y))
 				{
 					continue;
 				}
@@ -234,7 +271,7 @@ void ACampaignMapActor::LayTrueSquare(const FIntPoint& Of, double Side, const TA
 				continue;
 			}
 			const double Farm = Paint.Cover[Index].R / 255.0; // (how much of the ground is farmed: CampaignGround.h)
-			if (Wooded < 0.3 && Farm > 0.25 && Paint.Masks[Index].A < 90 && At.Chance < Woods::Copse(At.X, At.Y, Farm) && !InTown(At.X, At.Y, 2.1) && !Held(At.X, At.Y))
+			if (Wooded < 0.3 && Farm > 0.25 && Paint.Masks[Index].A < 90 && At.Chance < Woods::Copse(At.X, At.Y, Farm) && !InTown(At.X, At.Y, 2.1) && !Held(At.X, At.Y) && !Drowned(At.X, At.Y))
 			{
 				Plant(At, At.Size * 0.8, 0.3 * Woods::Firs(At.Y, High), true);
 			}

@@ -1,7 +1,8 @@
 // The campaign map's fourth look (release 2: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke) without the engine.
 // Builds Campaign/CampaignTrueLand.cpp and CampaignTrueWoods.cpp as they are, and the rivers' and the smoke's lines cut
 // out of CampaignMapActor.cpp (cut.py), on the engine's stand-ins of shim/, runs them and counts faults.
-//   land_test                    the checks
+//   land_test [rivers.txt]       the checks, and over Europe's own rivers where their courses are given (run.sh writes them)
+//   land_test land <out.txt>     the test's own country, its trees, their shade and its rivers, for a picture (draw_land.py)
 //   land_test smoke <out.txt> <seconds>   the billows of a small scene at that moment, for a picture (draw_smoke.py)
 
 #include <chrono>
@@ -89,7 +90,7 @@ void ACampaignMapActor::TestLayRivers()
 	for (int32 RiverIndex = 0; RiverIndex < Land.Rivers.Num(); ++RiverIndex)
 	{
 		const TArray<FVector2D> Path = Land.Rivers[RiverIndex].Course;
-		const double Broad = 0.9;
+		const double Broad = TestBroads.IsValidIndex(RiverIndex) ? TestBroads[RiverIndex] : 0.9;
 		RiverPaths.Add(Path);
 		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
 #include "true_rivers.inc"
@@ -287,6 +288,13 @@ namespace
 				Wants(FVector2D::Distance(At, Map.Data.Regions[0].Center) > 5.0 && FVector2D::Distance(At, Map.Data.Regions[1].Center) > 6.0, "a tree stands in a town");
 				Wants(FVector2D::Distance(At, Map.GunClearings[0]) >= 4.6 - 1.0e-6 && FVector2D::Distance(At, Map.TreeClearingsKept[0][0]) >= 7.8 - 1.0e-6, "a tree stands where guns or a piece do");
 				Wants(Map.HeightAt(At.X, At.Y) > -0.7, "a tree stands in the sea", Map.HeightAt(At.X, At.Y));
+				for (int32 River = 0; River < Map.RiverPaths.Num(); ++River)
+				{
+					for (int32 P = 0; P < Map.RiverPaths[River].Num(); ++P)
+					{
+						Wants(FVector2D::Distance(At, Map.RiverPaths[River][P]) > Map.RiverHalf[River][P] + 0.2, "a tree stands in a river", River);
+					}
+				}
 				const FColor& Ink = One.Paint[Tree * 4];
 				Wants(Ink.R + Ink.G + Ink.B > 24, "a tree is black", Ink.G);
 			}
@@ -355,6 +363,69 @@ namespace
 		Icy.Frozen = 1.0f;
 		ACampaignMapActor::RiverCutInks(Icy, Then);
 		Wants(Then[2].R > Was[2].R + 40 && Then[0].R > Was[0].R + 40, "a frozen river is not pale", Then[2].R);
+	}
+
+	/** Europe's own rivers, as the game lays their courses (a line each: how broad, then x and y of every point; its curve and its wander are ACampaignMapActor::BuildWaterways'). */
+	void RealRivers(const char* From)
+	{
+		std::FILE* In = std::fopen(From, "r");
+		Wants(In != nullptr, "no courses of Europe's rivers");
+		if (!In) { return; }
+		ACampaignMapActor Map;
+		Map.Data.Width = 1491.0;
+		Map.Data.Height = 1712.0;
+		Map.Terrain.NX = 995;
+		Map.Terrain.NY = 1143;
+		Map.Terrain.Height.Init(1.0f, 995 * 1143);
+		std::vector<char> Line(1 << 20);
+		while (std::fgets(Line.data(), static_cast<int>(Line.size()), In))
+		{
+			char* At = Line.data();
+			auto Next = [&At]() { return std::strtod(At, &At); };
+			const double Broad = Next();
+			const int32 Count = static_cast<int32>(Next());
+			TArray<FVector2D> Course;
+			for (int32 K = 0; K < Count; ++K) { const double X = Next(), Y = Next(); Course.Add(FVector2D(X, Y)); }
+			FLandRiver River;
+			for (int32 K = 0; K + 1 < Count; ++K)
+			{
+				const FVector2D P0 = Course[FMath::Max(K - 1, 0)], P1 = Course[K], P2 = Course[K + 1], P3 = Course[FMath::Min(K + 2, Count - 1)];
+				const int32 Steps = FMath::Max(2, FMath::CeilToInt32(FVector2D::Distance(P1, P2) / 2.0));
+				for (int32 Step = 0; Step < Steps; ++Step)
+				{
+					const double T = static_cast<double>(Step) / Steps;
+					River.Course.Add((P1 * 2.0 + (P2 - P0) * T + (P0 * 2.0 - P1 * 5.0 + P2 * 4.0 - P3) * (T * T) + (P1 * 3.0 - P0 - P2 * 3.0 + P3) * (T * T * T)) * 0.5);
+				}
+			}
+			River.Course.Add(Course.Last());
+			const TArray<FVector2D> Straight = River.Course;
+			for (int32 K = 1; K + 1 < Straight.Num(); ++K)
+			{
+				const double T = static_cast<double>(K) / (Straight.Num() - 1), Turn = 2.0 * UE_DOUBLE_PI;
+				const FVector2D Along = (Straight[K + 1] - Straight[K - 1]).GetSafeNormal();
+				River.Course[K] = Straight[K] + FVector2D(Along.Y, -Along.X) * ((0.5 * FMath::Sin(T * 7.0 * Turn) + 0.28 * FMath::Sin(T * 17.0 * Turn) + 0.16 * FMath::Sin(T * 31.0 * Turn)) * FMath::Sin(T * UE_DOUBLE_PI));
+			}
+			Map.Land.Rivers.Add(River);
+			Map.TestBroads.Add(Broad);
+		}
+		std::fclose(In);
+		const double Began = FPlatformTime::Seconds();
+		Map.TestLayRivers();
+		const double Took = FPlatformTime::Seconds() - Began;
+		Finite(Map.TestRivers.Vertices, "a river of Europe lies nowhere");
+		int32 Folded = 0;
+		for (int32 K = 1; K < Map.RiverCuts.Num(); ++K)
+		{
+			if (FVector2D::Distance(Map.RiverCuts[K].At, Map.RiverCuts[K - 1].At) > 1.5) { continue; } // (another river)
+			const FVector *Cut = &Map.TestRivers.Vertices[K * 5], *Was = Cut - 5;
+			if (Cross(Map.WorldToMap(Was[0]), Map.WorldToMap(Was[4]), Map.WorldToMap(Cut[0]), Map.WorldToMap(Cut[4])))
+			{
+				++Folded;
+				std::printf("  folded at %.0f, %.0f\n", Map.RiverCuts[K].At.X, Map.RiverCuts[K].At.Y);
+			}
+		}
+		std::printf("  Europe's %d rivers: %d cross-sections, %d faces of water and %d of damp ground, %d folded, %.0f ms\n", Map.Land.Rivers.Num(), Map.RiverCuts.Num(), Map.TestRivers.Triangles.Num() / 3, Map.TestDamps.Triangles.Num() / 3, Folded, 1000.0 * Took);
+		Wants(Folded * 200 < Map.RiverCuts.Num(), "Europe's rivers fold over themselves", Folded);
 	}
 
 	/** A town that smokes, a wrecked prize that burns, wrecks, a siege, a ship going down, a battle; an army behind a chimney. */
@@ -446,6 +517,61 @@ namespace
 
 int main(int Count, char** Said)
 {
+	if (Count == 3 && std::string(Said[1]) == "land")
+	{
+		ACampaignMapActor Map;
+		Country(Map);
+		Map.TestLayRivers();
+		TArray<FIntPoint> Squares;
+		for (int32 J = 0; J < 6; ++J) { for (int32 I = 0; I < 6; ++I) { Squares.Add(FIntPoint(I, J)); } }
+		TArray<FTrueSquare> Laid;
+		Map.LayTrueSquares(Squares, 40.0, Laid);
+		std::FILE* Out = std::fopen(Said[2], "w");
+		auto Face = [Out](const char* What, const TArray<FVector>& Points, const TArray<FColor>& Inks, const TArray<int32>& Faces)
+		{
+			for (int32 F = 0; F + 2 < Faces.Num(); F += 3)
+			{
+				std::fprintf(Out, "%s", What);
+				for (int32 P = 0; P < 3; ++P)
+				{
+					const FVector& At = Points[Faces[F + P]];
+					const FColor& Ink = Inks[Faces[F + P]];
+					std::fprintf(Out, " %.2f %.2f %.2f %d %d %d %d", At.X, At.Y, At.Z, Ink.R, Ink.G, Ink.B, Ink.A);
+				}
+				std::fprintf(Out, "\n");
+			}
+		};
+		TArray<FVector> Ground;
+		TArray<FColor> GroundInk;
+		TArray<int32> GroundFaces;
+		for (int32 J = 0; J < 161; ++J)
+		{
+			for (int32 I = 0; I < 161; ++I)
+			{
+				Ground.Add(Map.MapToWorld(I * 1.5, J * 1.5, Map.Terrain.Height[J * 161 + I]));
+				GroundInk.Add(Map.Terrain.Height[J * 161 + I] > 0.0f ? FColor(92, 92, 62) : FColor(48, 66, 78));
+				if (I < 160 && J < 160) { const int32 A = J * 161 + I; GroundFaces.Append({ A, A + 161, A + 1, A + 1, A + 161, A + 162 }); }
+			}
+		}
+		Face("ground", Ground, GroundInk, GroundFaces);
+		Face("dark", Map.TestDamps.Vertices, Map.TestDamps.Colors, Map.TestDamps.Triangles);
+		Face("water", Map.TestRivers.Vertices, Map.TestRivers.Colors, Map.TestRivers.Triangles);
+		for (const FTrueSquare& One : Laid) { Face("dark", One.Dark, One.DarkPaint, One.DarkFaces); }
+		for (const FTrueSquare& One : Laid)
+		{
+			for (int32 K = 0; K < One.Trees * 4; K += 4)
+			{
+				std::fprintf(Out, "tree %.2f %.2f %.2f %.3f %.3f %.6f %.6f %.6f %.6f %d %d %d\n", One.Points[K].X, One.Points[K].Y, One.Points[K].Z, One.Corner[K + 2].X, One.Corner[K + 2].Y, One.Sheet[K].X, One.Sheet[K + 2].Y, One.Sheet[K + 2].X, One.Sheet[K].Y, One.Paint[K].R, One.Paint[K].G, One.Paint[K].B);
+			}
+		}
+		std::fclose(Out);
+		std::vector<uint8_t> Sheet(static_cast<size_t>(TheaterMapCrowns::SheetSide) * TheaterMapCrowns::SheetSide * 4);
+		for (int32 Cell = 0; Cell < TheaterMapCrowns::Across * TheaterMapCrowns::Down; ++Cell) { TheaterMapCrowns::PaintCell(Cell, Sheet); }
+		std::FILE* Picture = std::fopen((std::string(Said[2]) + ".sheet").c_str(), "wb");
+		std::fwrite(Sheet.data(), 1, Sheet.size(), Picture);
+		std::fclose(Picture);
+		return 0;
+	}
 	if (Count == 4 && std::string(Said[1]) == "smoke")
 	{
 		ACampaignMapActor Map;
@@ -482,6 +608,7 @@ int main(int Count, char** Said)
 	Map.bTrueWoods = true;
 	Planted(Map, false);
 	Rivers(Map);
+	if (Count == 2) { RealRivers(Said[1]); }
 	std::printf("the woods again\n");
 	Planted(Map, true);
 	Map.TreeLook = 4;
