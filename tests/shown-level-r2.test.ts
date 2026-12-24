@@ -1,11 +1,12 @@
 // The word a won battle is told by (the campaign playtest, 24 December 2026, find 4), through the rules' doorway the 3D
 // game plays by. 51 of the playtest's 73 wins read "Heroic victory", 40 of them where the attack card had said nine in
 // ten or better: the rules' level goes by how far a battle was won, whoever was the stronger. The level stays, for the
-// rules that read it; the player reads "Heroic victory" only where the attackers were fewer than the men they beat.
+// rules that read it; the player reads "Heroic victory" only where the attackers beat at least half as many men again as
+// they brought.
 import { describe, expect, it } from 'vitest';
 import { createGame, relocate } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { shownLevel } from '../src/campaign/shownlevel';
+import { OUTNUMBERED, shownLevel } from '../src/campaign/shownlevel';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { BattleReport, Game } from '../src/campaign/types';
@@ -55,9 +56,21 @@ describe('"Heroic victory" is kept for a win against the odds', () => {
     for (const c of g.regions[POMORZE].units) { c.org = 0.02; c.dug = false; }
     const { report, note, kept } = attack(g, [tanks.id]);
     expect(kept.level).toBe('Heroic victory');
-    expect(brought(report.attackers)).toBeLessThan(brought(report.defenders));
+    expect(brought(report.defenders)).toBeGreaterThanOrEqual(OUTNUMBERED * brought(report.attackers));
     expect(report.level).toBe('Heroic victory');
     expect(note.startsWith('Heroic victory at Pomorze: ')).toBe(true);
+  });
+
+  it('two armies of a size are no long odds: the line is half as many men again', () => {
+    const men = (n: number): { men: number }[] => [{ men: n }];
+    // (The playtest's Somme: 25,290 Germans against 26,062 French at 10 to 1 by the rules' weighing.)
+    expect(shownLevel({ level: 'Heroic victory', attackers: men(25290), defenders: men(26062) })).toBe('Decisive victory');
+    expect(shownLevel({ level: 'Heroic victory', attackers: men(20000), defenders: men(29999) })).toBe('Decisive victory');
+    expect(shownLevel({ level: 'Heroic victory', attackers: men(20000), defenders: men(30000) })).toBe('Heroic victory');
+    // (Its Pomorze, as the computer's Germany fought it: one armoured corps through three times its number.)
+    expect(shownLevel({ level: 'Heroic victory', attackers: men(29580), defenders: men(87394) })).toBe('Heroic victory');
+    // (Several corps a side are counted together.)
+    expect(shownLevel({ level: 'Heroic victory', attackers: [{ men: 10000 }, { men: 10000 }], defenders: [{ men: 15000 }, { men: 15000 }] })).toBe('Heroic victory');
   });
 
   it('touches no other level', () => {
