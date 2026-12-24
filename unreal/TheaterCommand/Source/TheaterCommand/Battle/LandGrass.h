@@ -23,7 +23,7 @@ namespace LandGrass
 	struct Where
 	{
 		bool bSteppe = false; // the black earth's open grass: feather grass and a fallow's weeds, gone buff
-		bool bSnow = false;   // snow lies: what stands out of it is dead and straw-coloured
+		bool bSnow = false;   // snow lies: what stands out of it is dead and straw-coloured, bunches of blades and no slabs
 	};
 
 	/** The base B's mesh grown anew into M (its FarFrom kept but for the sward's): the tuft, the tall grass, the wheat,
@@ -45,8 +45,9 @@ namespace LandGrass
 	};
 
 	/** A region's clutter M grown anew as slabs of the kind What: as tall as its own mesh was, and in its colours, so that
-	 * the region's dressing (its months' tints and heights) goes on holding. False, and M untouched, for None. */
-	bool Retuft(Slab What, LandField::BaseMesh& M, uint64_t Seed);
+	 * the region's dressing (its months' tints and heights) goes on holding; bSnow: with snow lying a tuft is a lone bunch
+	 * of dead blades, no slabs. False, and M untouched, for None. */
+	bool Retuft(Slab What, LandField::BaseMesh& M, uint64_t Seed, bool bSnow);
 
 	/** How far round the eye the slabs are laid, metres each way (LandCarpet's EyeHalf is the old clumps', 45), and where
 	 * they melt into the field, so that the ripe corn does not end in a wall: past MeltFrom each clump sinks into the

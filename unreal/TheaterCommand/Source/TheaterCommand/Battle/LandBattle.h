@@ -288,10 +288,19 @@ private:
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PalmLeafInk;
 	/** The clouds' shadows on the field (M_LandCloudShade, the light function on the battle's sun), on with
-	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud, 0.2) or "-TheaterLandEpic". */
+	 * "-TheaterLandCloudShadows" (or "=darkness", the sun's share left under a cloud: 0.26 where the
+	 * ground's paint answers the shade, 0.42 where it does not) or "-TheaterLandEpic". */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> CloudShadeInk;
+	/** Whether the ground's paint knows where the clouds' shadows lie and answers them (build_content.py's cloud_tone). */
+	bool bCloudToned = false;
 	bool bWindOn = false;
+	/** (tc.Speed.StillLeaves) The copies the wind bends, the grass, corn and flowers round the eye apart from what stands
+	 * on the field (trees, hedges, shrubs), and the switch as it was last laid into them: whether they write their
+	 * bending into the picture's map of movement. Laid as they are made (LayThings) and again when the switch turns. */
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingClutter;
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> SwayingThings;
+	int32 LeavesStill = 0;
 	/** The sun's shafts through the crowns, the hedges and the smoke when it stands low (under 25 degrees) before the
 	 * lens ("-TheaterLandSunShafts", or "=bloom", 0.2; or "-TheaterLandEpic"). */
 	bool bSunShafts = false;
@@ -1275,6 +1284,11 @@ private:
 	 * the ink told which: at the first lay, and again when that switch turns. */
 	void LayTurnedClouds(bool bOneFace);
 	void TurnCloudsOnce();
+	/** (tc.Speed.StillLeaves) Once a frame: the switch turned while the battle stands, as a measurement's turns do. */
+	void TurnStillLeaves();
+	/** Unreal's own switch on a mesh, whether a material that moves its points writes that into the map of movement:
+	 * true when it was changed. A registered mesh's proxy must then be made again (MarkRenderStateDirty). */
+	static bool TellWindMotion(UStaticMeshComponent* Mesh, bool bWrites);
 	/** The battle's eye kept as the camera the picture is drawn through, and its grade said in the log once. */
 	void KeepTheLook();
 	void ShowTheTable();

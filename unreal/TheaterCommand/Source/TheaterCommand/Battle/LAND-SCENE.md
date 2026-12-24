@@ -35,6 +35,7 @@ No gore until Brian rules: a man struck shows a puff of dust and a faint dark mi
 | `../../../Tools/land_look/` | The ground's own detail pictures, made by `make_ground_textures.py` from numbers with a fixed seed (nothing fetched or copied): `T_LandGrain.png` (a grazed sward and a loam's clods, about 2 m a repeat), `T_LandBump.png` (which way each leans) and `T_LandPatch.png` (the broad lie of a field, about 40 m: value, warmth, trodden places, and where the tussocks gather, which the material lays on grass only, never on soil). |
 | `M_LandSurface` (`Tools/build_content.py`, `build_land_surface`) | The ground tiles' material (near, far and the ring): M_MapSurface's vertex colours with that grain over them, strong close by and calm far off, only where the ground faces up. The hedges, trees, grass, houses, tanks and men stay on M_MapSurface, and the campaign map never uses it. Without it the ground falls back to M_MapSurface and the log says so once. |
 | `M_LandFields` (the same function, `rows=True`; `LandRowsChip.inl`, `LandRowsChip.h`) | The same ground with what each field was worked into (release 2, the row `fieldrows`): drill rows, swaths, furrows and plants in rows, turned the field's own way, the rough edge of a field, a lane's two wheel tracks and the grass between them; a finer picture of the lie (`T_LandLie.png`) and the rows' own (`T_LandRows.png`, 24 by 64 m), both by `make_field_textures.py`. Where what lies comes from `Ground::MapFields`, a map of the field at 2 m a point that `ALandBattle::LayFieldRows` hands in as the battle opens; each region says what its crops lie like (`LandScape::Region::LiesOf`, `LiesAt`, `LaneRutted`, `LaneGreen`). The arithmetic is one text for the Custom node and the cloud's painter (`Tools/land_field/land_surface_picture.h`, `LAND_FIELD_SURFACE=1`); `Tools/land_field/rows_chip_check.py` compiles it as a shader. Without the material, or under snow, the ground is on M_LandSurface as before. |
+| `LandGrass.h/.cpp`, `M_LandGrass`, `T_LandGrass.png` (`make_grass_textures.py`) | Grass and corn as slabs of the field (release 2, the row `thickgrass`): a clump is a few standing cards a metre across, each a picture of a hundred blades or forty stalks with ears, and a few solid blades over them. Laid to 62 m and sunk into the field from 34 m on. With snow lying a tuft is a bunch of thirty dead blades, no cards. A region says which of its clutter is grass (`LandScape::Region::SlabOf`). |
 | `Content/Data/LandBattles/normandy-1944.json` | The dry run: Le Mesnil, July 1944, a 3 by 2 km field; 113 tracks, 3,725 rounds; American infantry, Shermans and 105 mm howitzers against German infantry dug in, a Tiger platoon beside Panzer IVs, and leFH 18s. (Tigers in Normandy mostly faced the British; the platoon is kept small for that reason.) |
 | `Sounds/Real/*.wav` (95 new) | The ground recordings of the approved battle pack: each army's rifles, machine guns and sub-machine guns, tank guns and engines, artillery and mortars, shells landing, the men's falls, orders and kit. Credits are in `credits.json` and `CREDITS.md`. |
 
@@ -459,11 +460,27 @@ their own copy of the leaf ink, so they sway with their wood. Things bend only w
 (`-TheaterLandSwayTo=`; the clutter within 120 m). Each swaying copy's shadow is kept as cached (VSM `Rigid`), so the
 shadows are not redrawn for every leaf. With the wind off, the leaves' and stalks' copies are told not to move.
 
+### The opening shot (release 2, the row `openshot`)
+
+After BEGIN THE BATTLE the general's view comes down from the map to 35 to 50 m over the ground behind a part of his
+line, his men below and the enemy's ground ahead under the sky, in about six seconds (`LandGeneralEye`: `FindOpening`
+tries every unit of his from seven sides and three heights and takes the view with the most of his men, the most open
+ground ahead and the least turn from his front; `FlyToView`, `OpenPace`). Any move of the view ends it. The bench:
+`LAND_PLAY_ONLY_OPEN=1 Tools/land_play` (both sides of both battles, never lower than a tree or a roof).
+
 ### The clouds' shadows
 
-`-TheaterLandCloudShadows`, or `=darkness`: the sun's share left under a cloud, 0.2. That leaves a shadowed field about
-0.49 of sunlit in game: the sky's light of 0.36, plus 0.2 of the sun's remaining 0.64. A tree's cast shadow stays
-darker, at 0.36, and cast shadows fade under a cloud as they should.
+`-TheaterLandCloudShadows`, or `=darkness`: the sun's share left under a cloud. By itself 0.26 where the ground's paint
+answers the shade (below), 0.42 where it was built before that. A tree's cast shadow stays darker, and cast shadows fade
+under a cloud as they should.
+
+- The ground's and the grass's paints answer the shade (`cloud_tone` in `build_content.py`, 24 December 2026): the light
+  function can only take the sun away, and what is left is the sky's light, blue, so a summer pasture under a cloud read
+  as a lake at Vinnitsa. Where the shadow lies (the light function's own sum, `clouds_over`, given the same numbers under
+  names that begin with `Clouds`) the paint is times `CloudsTone`, 1.13, 1.08, 0.82, less of it under snow.
+  `-TheaterLandCloudTone=r,g,b` tries others. Needs `TC_REBUILD=M_LandCloudShade,M_LandSurface,M_LandFields,M_LandGrass`.
+- The cover is kept halfway between two clouds' numbers, and `T_LandCloudWind` is imported unpacked. A cover on a cloud's
+  own number let that cloud through block by block where BC7 had put the number one off: dark square tiles 16 m wide.
 
 - The light function `M_LandCloudShade` on the battle's sun lays the fair-weather cumulus seen from below. The clouds
   are lobed, cauliflower outlines 150 to 600 m across with a 30 m soft edge, with sun between.

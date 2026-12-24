@@ -87,6 +87,7 @@
 #include "TheaterCommand.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "UObject/UnrealType.h"
 #include "Widgets/Layout/SDPIScaler.h"
 
 #include <algorithm>
@@ -3548,6 +3549,14 @@ void ALandBattle::LayThings()
 	// stalks' materials, which hold the wind, are told not to move at all)
 	float SwayTo = 250.0f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandSwayTo="), SwayTo);
+	SwayingClutter.Reset();
+	SwayingThings.Reset();
+	LeavesStill = TheaterSpeed::StillLeaves();
+	if (LeavesStill != 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle look: tc.Speed.StillLeaves %d: %s the wind bends there %s out of the picture's map of movement."), LeavesStill,
+			LeavesStill == 1 ? TEXT("the grass, corn and flowers") : LeavesStill == 2 ? TEXT("the trees, hedges and shrubs") : TEXT("all"), LeavesStill == 3 ? TEXT("is left") : TEXT("are left"));
+	}
 	const auto Windblown = [this, SwayTo, U](UInstancedStaticMeshComponent* Copies, bool bSways, bool bClutterCopy, bool bSlab)
 	{
 		// (a slab of the field sinks into it with distance by the same offset, LandGrass::Stands: never let go while it is
@@ -3555,6 +3564,9 @@ void ALandBattle::LayThings()
 		if (bSlab)
 		{
 			Copies->ShadowCacheInvalidationBehavior = bWindOn ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			// (tc.Speed.StillLeaves: a slab is the field's grass and corn too)
+			SwayingClutter.Add(Copies);
+			TellWindMotion(Copies, (LeavesStill & 1) == 0);
 			return;
 		}
 		if (!bSways)
@@ -3568,6 +3580,9 @@ void ALandBattle::LayThings()
 		}
 		Copies->WorldPositionOffsetDisableDistance = FMath::RoundToInt32((bClutterCopy ? FMath::Min(SwayTo, 120.0f) : SwayTo) * U);
 		Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+		// (tc.Speed.StillLeaves: told before it enters the field, and kept for TurnStillLeaves)
+		(bClutterCopy ? SwayingClutter : SwayingThings).Add(Copies);
+		TellWindMotion(Copies, (LeavesStill & (bClutterCopy ? 1 : 2)) == 0);
 	};
 	for (int32 Kind = 0; Kind < Kinds; ++Kind)
 	{
@@ -7620,8 +7635,14 @@ void ALandBattle::HideTheTable()
 					CloudShadeInk->SetVectorParameterValue(TEXT("SunWay"), FLinearColor(static_cast<float>(TowardSun.X), static_cast<float>(TowardSun.Y), static_cast<float>(TowardSun.Z), 0.0f));
 					CloudShadeInk->SetScalarParameterValue(TEXT("CloudBase"), static_cast<float>(Day.Base));
 					// (a cumulus' shadow is a little smaller than the cloud seen from the side: four fifths of the cover, and
-					// never more than 0.4 of the field, the art director's round 1: sun between the shadows)
-					CloudShadeInk->SetScalarParameterValue(TEXT("Cover"), static_cast<float>(FMath::Clamp(0.8 * Day.Cover, 0.0, 0.4)));
+					// never more than 0.4 of the field, the art director's round 1: sun between the shadows; then halfway
+					// between two clouds' numbers, which the picture holds as so many 55ths (make_sky_textures.py's clouds and
+					// FULL_COVER). A cover that fell on a cloud's own number let that cloud through block by block, wherever
+					// the picture's packing had put the number one off: about six dark square tiles on Prokhorovka's plough,
+					// pale rings and hooks in the shade at Vinnitsa, the Mac's stills of 24 December 2026)
+					constexpr double PaintedClouds = 55.0, PaintedCover = 0.41;
+					const double Cover = FMath::Max(1.0, FMath::RoundToDouble(FMath::Clamp(0.8 * Day.Cover, 0.0, 0.4) / PaintedCover * PaintedClouds)) / PaintedClouds * PaintedCover;
+					CloudShadeInk->SetScalarParameterValue(TEXT("Cover"), static_cast<float>(Cover));
 					CloudShadeInk->SetScalarParameterValue(TEXT("Strength"), 1.0f);
 					// The opening in sun, as a film crew waits for it: the picture's clear disc (280 m round its middle,
 					// make_sky_textures.py) over what the opening shot looks at (the director's first pose, between the two
@@ -7639,7 +7660,36 @@ void ALandBattle::HideTheTable()
 						const double Climb = (Day.Base - Mid.Z) / FMath::Max(TowardSun.Z, 0.15);
 						const double UnderX = Mid.X + TowardSun.X * Climb, UnderY = Mid.Y + TowardSun.Y * Climb;
 						const double ShadeSize = 4000.0;
-						CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), FLinearColor(static_cast<float>(0.5 - FMath::Frac(UnderX / ShadeSize)), static_cast<float>(0.5 - FMath::Frac(UnderY / ShadeSize)), 0.0f, 0.0f));
+						const FLinearColor Anchor(static_cast<float>(0.5 - FMath::Frac(UnderX / ShadeSize)), static_cast<float>(0.5 - FMath::Frac(UnderY / ShadeSize)), 0.0f, 0.0f);
+						CloudShadeInk->SetVectorParameterValue(TEXT("Anchor"), Anchor);
+						// The ground and the grass on it told of the same shade (build_content.py's cloud_tone), to be a darker
+						// green under a cloud and not a blue: the sky's light is all that is left there, and a summer pasture in
+						// it read as water (Vinnitsa, the Mac's stills of 24 December 2026). Under snow less of it, as snow in
+						// the shade is blue. Paints built before cloud_tone do not know it: more of the sun is let through then,
+						// the only other way to less blue. "-TheaterLandCloudTone=1.13,1.08,0.82" tries others, 1,1,1 none.
+						double ToneR = 1.13, ToneG = 1.08, ToneB = 0.82;
+						LandLook::Asked(TEXT("TheaterLandCloudTone="), { &ToneR, &ToneG, &ToneB });
+						const float ToneShare = static_cast<float>(1.0 - (State->Field ? FMath::Clamp(State->Field->SnowLying(), 0.0, 1.0) : 0.0));
+						bCloudToned = false;
+						for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+						{
+							if (!Paint || Paint->K2_GetScalarParameterValue(TEXT("CloudsFullCover")) <= 0.0f)
+							{
+								continue;
+							}
+							bCloudToned |= Paint == GroundInk.Get();
+							Paint->SetVectorParameterValue(TEXT("CloudsSunWay"), FLinearColor(static_cast<float>(TowardSun.X), static_cast<float>(TowardSun.Y), static_cast<float>(TowardSun.Z), 0.0f));
+							Paint->SetScalarParameterValue(TEXT("CloudsCloudBase"), static_cast<float>(Day.Base));
+							Paint->SetScalarParameterValue(TEXT("CloudsCover"), static_cast<float>(Cover));
+							Paint->SetVectorParameterValue(TEXT("CloudsAnchor"), Anchor);
+							Paint->SetVectorParameterValue(TEXT("CloudsTone"), FMath::Lerp(FLinearColor::White,
+								FLinearColor(static_cast<float>(ToneR), static_cast<float>(ToneG), static_cast<float>(ToneB), 1.0f), ToneShare));
+						}
+						float SunLeft = 0.2f;
+						if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandCloudShadows="), SunLeft))
+						{
+							CloudShadeInk->SetScalarParameterValue(TEXT("Dark"), bCloudToned ? 0.26f : 0.42f);
+						}
 					}
 					KeyLight->SetLightFunctionMaterial(CloudShadeInk);
 					KeyLight->SetLightFunctionFadeDistance(5.0e6f);
@@ -7677,7 +7727,8 @@ void ALandBattle::HideTheTable()
 					KeyLight->SetBloomTint(FColor(255, 236, 200));
 				}
 				UE_LOG(LogTheater, Display, TEXT("Land battle look: the clouds' shadows %s, the sun's shafts %s"),
-					bShadows ? *FString::Printf(TEXT("ON (cover %.2f, %.2f of the sun under a cloud)"), FMath::Min(0.8 * Day.Cover, 0.4), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Dark")))
+					bShadows ? *FString::Printf(TEXT("ON (cover %.3f, %.2f of the sun under a cloud, the ground's paint %s)"), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Cover")), CloudShadeInk->K2_GetScalarParameterValue(TEXT("Dark")),
+								  bCloudToned ? TEXT("answering it") : TEXT("as it was: built before cloud_tone"))
 							 : CloudShadeInk ? TEXT("off for this day (overcast, clear or no clouds)") : TEXT("off"),
 					bShafts ? *FString::Printf(TEXT("ON (bloom %.2f)"), SunShaftBloom) : bSunShafts ? (bLowSun ? TEXT("off for this day (overcast)") : TEXT("off for this hour (the sun over 25 degrees)")) : TEXT("off"));
 				KeyLight->MarkRenderStateDirty();
@@ -8136,7 +8187,18 @@ void ALandBattle::DrawSky()
 	{
 		const AirSky::Vec ShadeDrift = Day.Clouds.DriftAt(State->Battle);
 		const FVector ShadeCarried = WorldWay(ShadeDrift.X, ShadeDrift.Y, 0.0);
-		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), FLinearColor(static_cast<float>(ShadeCarried.X), static_cast<float>(ShadeCarried.Y), 0.0f, 0.0f));
+		const FLinearColor Carry(static_cast<float>(ShadeCarried.X), static_cast<float>(ShadeCarried.Y), 0.0f, 0.0f);
+		CloudShadeInk->SetVectorParameterValue(TEXT("Drift"), Carry);
+		if (bCloudToned)
+		{
+			for (UMaterialInstanceDynamic* Paint : { GroundInk.Get(), SlabInk.Get(), SlabCornInk.Get() })
+			{
+				if (Paint)
+				{
+					Paint->SetVectorParameterValue(TEXT("CloudsDrift"), Carry);
+				}
+			}
+		}
 	}
 	if (Day.Chip.IsValid())
 	{
@@ -8319,6 +8381,62 @@ void ALandBattle::TurnCloudsOnce()
 	{
 		LayTurnedClouds(!SkyDay->bOneFace);
 	}
+}
+
+bool ALandBattle::TellWindMotion(UStaticMeshComponent* Mesh, bool bWrites)
+{
+	// Unreal's "world position offset writes velocity" on a static mesh, reached by its name and not as a member, so that
+	// an engine without it still builds: found once, nothing changed without it, and the log says so once.
+	static const FBoolProperty* const Writes = FindFProperty<FBoolProperty>(UStaticMeshComponent::StaticClass(), FName(TEXT("bWorldPositionOffsetWritesVelocity")));
+	if (!Writes)
+	{
+		static bool bSaid = false;
+		if (!bSaid)
+		{
+			bSaid = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle look: this engine's static meshes have no bWorldPositionOffsetWritesVelocity: tc.Speed.StillLeaves changes nothing."));
+		}
+		return false;
+	}
+	if (!Mesh || Writes->GetPropertyValue_InContainer(Mesh) == bWrites)
+	{
+		return false;
+	}
+	Writes->SetPropertyValue_InContainer(Mesh, bWrites);
+	return true;
+}
+
+void ALandBattle::TurnStillLeaves()
+{
+	// (tc.Speed.StillLeaves) A material that moves its own points, as the wind's do, has its mesh drawn into the picture's
+	// map of movement every frame, standing or not: every tree, hedge and blade of the field a second time, with the
+	// points worked out twice, for this frame and the last, the far ones too, which the wind does not bend at all
+	// (Windblown's SwayTo). Told not to, the same copies go into the plain depth pass with everything else that stands,
+	// and the smoothing between frames takes them for still. Laid into each copy as it is made; here only a turn of the
+	// switch while the battle stands, as a measurement's turns do: the proxies of the copies it changes are made again.
+	const int32 Now = TheaterSpeed::StillLeaves();
+	if (Now == LeavesStill)
+	{
+		return;
+	}
+	LeavesStill = Now;
+	int32 Told = 0;
+	const auto Tell = [&Told](const TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>>& Them, bool bWrites)
+	{
+		for (const TWeakObjectPtr<UInstancedStaticMeshComponent>& One : Them)
+		{
+			UInstancedStaticMeshComponent* Copies = One.Get();
+			if (Copies && TellWindMotion(Copies, bWrites))
+			{
+				Copies->MarkRenderStateDirty();
+				++Told;
+			}
+		}
+	};
+	Tell(SwayingClutter, (Now & 1) == 0);
+	Tell(SwayingThings, (Now & 2) == 0);
+	UE_LOG(LogTheater, Display, TEXT("Land battle look: tc.Speed.StillLeaves turned to %d: %d of the %d kinds of copies the wind bends were told and made again."), Now, Told,
+		SwayingClutter.Num() + SwayingThings.Num());
 }
 
 void ALandBattle::TrimSky()
@@ -8919,6 +9037,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		bEffectsBegun = true;
 	}
 	TrimSky(); // (once the eye is aimed and jolted: nothing moves it after this)
+	TurnStillLeaves();
 	Mark = LandParts::Seconds();
 	const int32 InPictureWas = MenInPicture;
 	LandFell::Phase("tick: the men drawn");

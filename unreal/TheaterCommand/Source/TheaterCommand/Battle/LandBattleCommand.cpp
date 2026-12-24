@@ -51,6 +51,19 @@ namespace
 		return FString(UTF8_TO_TCHAR(Text.c_str()));
 	}
 
+	/** Whether a battle opens on a crane's shot of his line (release 2, the trial word "openshot"). */
+	bool OpenShotOn()
+	{
+		FString Trial;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false))
+		{
+			return false;
+		}
+		TArray<FString> Words;
+		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
+		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("openshot"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
+	}
+
 	/** How high over the ground a block's tag hangs on its stalk, metres. */
 	constexpr double TagLift = 14.0;
 	/** A press that moves this far, pixels, is a drag. */
@@ -1420,6 +1433,43 @@ void ALandBattle::GeneralView(double Real)
 		}
 	}
 	LandGeneralEye::Input& In = S.GeneralIn;
+	// (BEGIN THE BATTLE pressed, or the setup step skipped: from high over his ground, where he set his army out, the view
+	// comes down as a crane would to behind a part of his line, his men below and the enemy's ground ahead under the sky
+	// (LandGeneralEye::FindOpening). Not where he has gone down to something himself, looks straight down or follows a
+	// unit: that view is his. Any move of his takes it, and HILL VIEW goes back up)
+	if (!S.bOpenShotDone && !G.Clipboard.Deploying() && !G.bFilm && !S.bCard && S.Battle > 0.0)
+	{
+		S.bOpenShotDone = true;
+		const LandEye::Pose& Own = S.GeneralEye.Current();
+		if (OpenShotOn() && !S.GeneralEye.HillView() && !S.GeneralEye.TopView() && S.GeneralEye.Following() < 0 && Own.Eye.Z - Own.Look.Z > 90.0)
+		{
+			std::vector<LandGeneralEye::OpenUnit> Mine;
+			for (const LandCommand::Tag& T : G.Clipboard.Tags())
+			{
+				if (T.bMine && T.Says != LandCommand::Chip::Gone)
+				{
+					Mine.push_back({ T.X, T.Y, LandGeneralEye::OpenWorth(T.Kind, std::max(T.Drawn, T.Figures)), T.W });
+				}
+			}
+			const LandGeneralEye::OpenShot Shot = LandGeneralEye::FindOpening(Mine, G.Clipboard.Side() == 1 ? UE_DOUBLE_PI : 0.0, S.Rec.Ground.W, S.Rec.Ground.H, S.EyeWorld);
+			if (Shot.bFound)
+			{
+				In.bOpen = true;
+				In.OpenAt = Shot.LookAt;
+				In.OpenHeading = Shot.Heading;
+				In.OpenUp = Shot.Up;
+				In.OpenTilt = Shot.Tilt;
+				if (S.bFreeView)
+				{
+					S.Note = "PRESS I TO GO BACK UP OVER THE WHOLE FIELD";
+					S.NoteAge = 0.0;
+				}
+			}
+			UE_LOG(LogTheater, Display, TEXT("Land battle (the opening shot): %s, %d of his %d units in it, %.0f%% of the ground ahead seen, at %.0f, %.0f, %.0f m up, tilt %.0f, heading %.0f"),
+				Shot.bFound ? TEXT("coming down") : TEXT("none found"), Shot.Units, static_cast<int32>(Mine.size()), 100.0 * Shot.Ahead, Shot.LookAt.X, Shot.LookAt.Y, Shot.Up, Shot.Tilt,
+				FMath::RadiansToDegrees(Shot.Heading));
+		}
+	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
 	if (S.bCard || G.bFilm)
@@ -1604,6 +1654,7 @@ void ALandBattle::GeneralView(double Real)
 	In.FollowAtId = -1;
 	In.GoBlock = -1;
 	In.KeepView = In.CallView = -1;
+	In.bOpen = false;
 }
 
 // ---- The film in a corner (release 2) ----------------------------------------------------------------------------

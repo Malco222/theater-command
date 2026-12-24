@@ -1,8 +1,20 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 14:05Z: nineteen pieces, each done once (marks/), most wanted first, so the list can be cut from the end; about
-# 104 minutes in all. THE FIRST THREE DECIDE A SWITCH: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: twenty pieces, each done once (marks/), most wanted first, so the list
+# can be cut from the end; about 115 minutes in all. What the day changed:
+#   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
+#     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
+#     speed-gpu-vin.
+#   - THE ENGINE'S BILL SLOWS THE GAME: with -csvGpuStats and the two rhi.Metal.Sample settings a frame takes 3.5 to 6 ms longer in
+#     every view (the same game, the same heat, four minutes apart on 24 December: the general's fight 20.7 ms unbilled, 25.2 billed;
+#     the quiet view 60 a second unbilled, 50 billed). A billed run says what a pass costs beside another pass; whether a way is worth
+#     a frame is read from UNBILLED turns, with base windows of their own. speed-gear-vin says which part of the gear costs.
+#   - Frames are whole refreshes of the 60 Hz screen even with r.VSync 0 (16.77 or 33.34 ms each): between 30 and 60 the picture is an
+#     uneven mix of the two, so "does the fight HOLD 60" is the question, and speed-hold60-vin asks it: on a warm Mac the general's
+#     fight needs about 3.7 ms less of 20.
+#   - New, and only in a game that has the switch: speed-leaves-vin, speed-leaves-off and speed-leaves-on (tc.Speed.StillLeaves).
+# THE FIRST DECIDES A SWITCH, with the day's pair (row picturesize passes at Vinnitsa); before 24 Dec 15:50Z the first three did: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
 # heaviest and Vinnitsa 35 to 43; shadows 4 ms and instanced meshes 3 ms of Vinnitsa's 18; the smoke's see-through pass
@@ -11,6 +23,26 @@
 # shooting; in the fight it makes 46 to 51 and the film's close shots 36 to 38. The picture at 85 hundredths lifts the close
 # shots (40 to 47) and hardly the general's view in the fight (51 to 52.5), where shadows off saves 4.3 ms and instanced
 # meshes off 3.6. Tula, 23 December: 33 in the general's view in the fight, 36 in the film.)
+#   speed-hold60-vin  7 min  CAN THE GENERAL'S FIGHT HOLD 60: Vinnitsa's step run, unbilled, the ways that leave the picture as it is taking turns
+#                            and then all on at once: the picture at 85 hundredths ("size85", row picturesize held down), the shadows' soft edge
+#                            at 4 rays of 2 samples ("rays4": a little coarser at shadow edges, pairs before it could be a switch), what the wind
+#                            bends out of the map of movement ("leaves", in a game with tc.Speed.StillLeaves), the lean ways together ("lean":
+#                            LeanTracks, LeanPuffs, NewsCores, each in a game that has it), "four" all of them at once, and "plain" the
+#                            engine's plainer upscaler as a bound (it shows). Read: "four" against "base" in the general's view in the fight
+#                            (viewbill.py --windows): 60 held or not, and how many ms short
+#   speed-lean-gen    6 min  the lean ways of speed-lean-vin in the general's view (Vinnitsa's step run), where the smoke is thickest: the
+#                            day's bills put the fight's extra time beside the smoke's sending there and beside the vehicles' drawing in the film
+#   speed-leaves-vin  6 min  WHAT tc.Speed.StillLeaves GIVES, unbilled, Vinnitsa's step run: "grass" (1), "trees" (2), "both" (3) in turns.
+#                            Expected 0.3 to 0.6 ms of the general's fight for "both"; under 0.3 it is not worth its look. Each turn
+#                            makes the proxies of some 30 to 60 kinds of copies again (the log says how many): settled 2.5 s
+#   speed-leaves-off, speed-leaves-on  4 min each  HOW IT LOOKS, and only worth flying if speed-leaves-vin gave 0.3 ms or more: the day's
+#                            size pair's own launch and cameras, once as built and once with tc.Speed.StillLeaves=3. A still cannot say: leaves
+#                            stand still in a held view. Look in the film's photographs and the six cameras' rows of stills at the NEAREST
+#                            leaves, grass and corn while they sway: blurred, doubled or crawling against "off". sizelook.py reads the two
+#                            folders as it read the size pair's (its "crawl" figure is the one). Nothing here judges it: pictures for Brian
+#   speed-gear-vin    5 min  WHAT THE BILL'S GEAR COSTS: the engine's bill of Vinnitsa's step run WITHOUT the two rhi.Metal.Sample settings.
+#                            Beside the day's vin-gpu (with them) and speed-hold60-vin's base windows (no bill at all), view by view
+#                            (viewbill.py): if the passes are still priced and the frames are near the unbilled ones, later bills fly so
 #   speed-size-full, speed-size-small  4 min each  DOES IT LOOK RIGHT: the same Vinnitsa fight twice (the bridge-line launch, no side), once as a
 #                            test run always is, at full size, once with the switch held down at its least, 85 hundredths each way (2 = in any
 #                            run, asked for 60 a second, which this fight never makes). While the film cuts its first two minutes the window is
@@ -129,6 +161,13 @@ LEAN="$LEAN|all:$LEANALL"
 FILMKINDS="-TheaterLookTime=base|nosky:tc.Speed.ProbeHide=LandClouds+LandNearClouds|nofx:tc.Speed.ProbeHide=BattleEffects|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nothings:tc.Speed.ProbeHide=LandThing|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|thingshade:tc.Speed.ProbeNoShade=LandThing|nearshade:tc.Speed.ProbeNoShade=LandBody+LandCloth+LandMan"
 FARS="-TheaterLookTime=base|shade1:tc.Speed.FarShade=1|shade2:tc.Speed.FarShade=2|box:tc.Speed.FarShade=9"
 if grep -q "tc.Speed.FarShadeTurns" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then FARS="$FARS|turns2:tc.Speed.FarShade=1,tc.Speed.FarShadeTurns=2"; fi
+# (24 Dec 15:50Z) what could give the general's fight its 60 back without a change anybody sees, in turns and then together; and the new switch by itself
+RAYS4="r.Shadow.Virtual.SMRT.RayCountDirectional=4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2"
+HOLD="-TheaterLookTime=base|size85:r.ScreenPercentage=64|rays4:$RAYS4"; HOLDALL="r.ScreenPercentage=64,$RAYS4"
+if grep -q "tc.Speed.StillLeaves" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then HOLD="$HOLD|leaves:tc.Speed.StillLeaves=3"; HOLDALL="$HOLDALL,tc.Speed.StillLeaves=3"; fi
+if grep -q "tc.Speed.LeanTracks" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then HOLD="$HOLD|lean:$LEANALL"; HOLDALL="$HOLDALL,$LEANALL"; fi
+HOLD="$HOLD|four:$HOLDALL|plain:r.AntiAliasingMethod=2"
+LEAVES="-TheaterLookTime=base|grass:tc.Speed.StillLeaves=1|trees:tc.Speed.StillLeaves=2|both:tc.Speed.StillLeaves=3"
 TRIMS="-TheaterLookTime=base|halfsmoke:r.SeparateTranslucencyScreenPercentage=50|plainupscale:r.AntiAliasingMethod=2|size50:r.ScreenPercentage=50|nolooks:tc.Look.Crisp=0,tc.Look.Depth=0|noglow:ShowFlag.Bloom=0,ShowFlag.Grain=0,ShowFlag.LensFlares=0"
 # one fight with the settings taking turns, each settled for the seconds given second; its whole log kept, the sums and any setting the game did not know printed
 turns() { local n="$1" settle="$2" c; shift 2; fly "$D/tool/timed.sh" "$n" 660 take "$@" -TheaterFightEveryLook "-TheaterLookTimeSettle=$settle" -TheaterLookTimeMeasure=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/"
@@ -158,6 +197,8 @@ price() { local n="$1" f; shift; touch "$O/gpu/$n.began"; fly "$D/tool/timed.sh"
 # watch for flicker, field0 plainer edges in motion, aa1 all of the engine's middle quality), velo0 (what sways in the wind hands over no motion), rays4, rad03;
 # "kindbill": whole kinds of part left out in turn (tc.Speed.ProbeHide: only in a game with 414f0bc75). None is a switch for the game as it stands.
 TURNBILL="-TheaterLookTime=base|res0:r.TSR.Resurrection=0|flick0:r.TSR.ShadingRejection.Flickering=0|field0:r.TSR.ReprojectionField=0|aa1:r.TSR.ReprojectionField=0,r.TSR.ShadingRejection.Flickering=0,r.TSR.History.UpdateQuality=1|velo0:r.Velocity.EnableVertexDeformation=0|rays4:r.Shadow.Virtual.SMRT.RayCountDirectional=4,r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=2|rad03:r.Shadow.RadiusThreshold=0.03"
+# (the game's own switch beside velo0: only its pass by pass reading tells whether the trees left the map of movement for the depth pass)
+if grep -q "tc.Speed.StillLeaves" "$P/Source/TheaterCommand/Campaign/TheaterSpeed.cpp" 2>/dev/null; then TURNBILL="$TURNBILL|leaves:tc.Speed.StillLeaves=3"; fi
 KINDBILL="-TheaterLookTime=base|nothings:tc.Speed.ProbeHide=LandThing|noclutter:tc.Speed.ProbeHide=LandThing_Clut|nomen:tc.Speed.ProbeHide=LandCloth+LandMan|notanks:tc.Speed.ProbeHide=LandCrowd+LandBody|nobodies:tc.Speed.ProbeHide=LandBody|noground:tc.Speed.ProbeHide=LandTorn+LandDug+LandCraters+LandRuts+LandFelled|nofx:tc.Speed.ProbeHide=BattleEffects"
 bills() { local n="$1" settle="$2" c b G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-TheaterSet=rhi.Metal.SampleComputeEncoderTimings=1,rhi.Metal.SampleBlitEncoderTimings=1"); shift 2; # (price() reads this G; 8,500 frames are most of the fight)
   b="$(dirname "$0")/gputurns.py"; [ -e "$b" ] || b="$D/tool/gputurns.py"
@@ -179,17 +220,24 @@ fars() { local c n=speed-fars-vin; mkdir -p "$O/farpairs"; fly "$D/tool/timed.sh
 # tc.Speed.Size to look at (Brian's term of 24 December): "full" the game as a test run draws it, "small" the switch held down at 85 hundredths. The window's
 # photographs begin at the film's first cut and end at the first placed camera; the placed cameras' numbers are the film's own shots of the night of
 # 24 December (a watch shot of men firing, one down a street, the whole field from 120 m, a track shot) and that night's two cameras at the bridge
-size_once() { local v="$1" n="speed-size-$1" r c id i w; w=(); [ "$v" = small ] && w=("-TheaterSet=tc.Speed.Size=2,tc.Speed.SizeAim=60"); mkdir -p "$D/shots/$n" "$O/size"
+# (24 Dec 15:50Z: the same launch serves the leaves pair, eyes_once <name> <settings or none> <folder under speed/>; the size pair flies as it did)
+size_once() { local set=""; [ "$1" = small ] && set="tc.Speed.Size=2,tc.Speed.SizeAim=60"; eyes_once "speed-size-$1" "$set" size; }
+leaves_once() { local set="" c; [ "$1" = on ] && set="tc.Speed.StillLeaves=3"; eyes_once "speed-leaves-$1" "$set" leaves; c=$?; grep -E "tc.Speed.StillLeaves" "$D/logs/speed-leaves-$1.log" 2>/dev/null | clean | cut -c1-230; return $c; }
+eyes_once() { local n="$1" set="$2" sub="$3" r c id i w; w=(); [ -n "$set" ] && w=("-TheaterSet=$set"); mkdir -p "$D/shots/$n" "$O/$sub"
   fly "$D/tool/run.sh" "$n" 420 take "-TheaterLandTicket=$T/land_fix/scenes/vinnitsa.json" -TheaterLandSide=none "-TheaterLandEyes=131/7/2350/1252/3/2366.7/1258.5/1.2/32,148/7/1431/925/6.5/1394/967/1.2/24,184/8/1249/666/120/1277/1156/0/55,198/6/1534/1266/2.5/1522.4/1237/1.2/17,212/8/1640/915/16/1616/975/0/40,234/8/1590/955/2.5/1622/955/1.2/40" ${w[@]+"${w[@]}"} & r=$!
   ( until grep -qa "the film cuts" "$D/logs/$n.log" 2>/dev/null; do kill -0 $r 2>/dev/null || exit; sleep 0.5; done
     id="$("$TC/tools/winid/winid" | tail -1 | awk '{print $1}')"; [ -n "$id" ] || exit
     for i in $(seq 110); do kill -0 $r 2>/dev/null || exit; grep -qa "placed eye 00 from" "$D/logs/$n.log" && exit
       screencapture -x -o -l "$id" "$D/shots/$n/film-$(perl -MTime::HiRes=time -e 'printf "%.2f", time').png"; sleep 0.4; done ) &
-  wait $r; c=$?; wait; "$D/tool/jpg.sh" "$n"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
+  wait $r; c=$?; wait; "$D/tool/jpg.sh" "$n"; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/$sub/"
   grep -E "Speed: the picture is drawn at|placed eye [0-9]+ from" "$D/logs/$n.log" | clean | cut -c1-230
   echo "    $n: $(ls "$D/shots/$n" | grep -c '^film-') photographs of the film, $(ls "$D/shots/$n" | grep -c -- '-eye[0-9]') stills of the six cameras (about 88)"; return $c; }
 size_look() { local c n="speed-size-$1"; size_once "$1"; c=$?; if undressed "$n"; then echo "    $n: once more"; mv "$D/logs/$n.log" "$D/logs/$NOW$n-undressed.log"; mv "$D/shots/$n" "$D/shots/$NOW$n-undressed"
   size_once "$1"; c=$?; fi; return $c; }
+leaves_look() { local c n="speed-leaves-$1"; leaves_once "$1"; c=$?; if undressed "$n"; then echo "    $n: once more"; mv "$D/logs/$n.log" "$D/logs/$NOW$n-undressed.log"; mv "$D/shots/$n" "$D/shots/$NOW$n-undressed"
+  leaves_once "$1"; c=$?; fi; return $c; }
+# the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
+gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
 # the switch as it ships, through the town fight at Tula
 size_ships() { local n=speed-size-tula c; mkdir -p "$O/size"; fly "$D/tool/timed.sh" "$n" 660 take "-TheaterSteps=$S/tula.steps.txt" -TheaterFightEveryLook -TheaterSet=tc.Speed.Size=2; c=$?; [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/size/"
   grep -E "Speed: the picture is drawn at" "$D/logs/$n.log" | clean | cut -c1-230
@@ -206,6 +254,15 @@ out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
 piece() { local n="$1"; case "$n" in
   speed-size-full|speed-size-small) if [ -e "$TICKET" ]; then once "$NOW$n" size_look "${n##*-}"; else out "$n" "no ticket at $TICKET"; fi;;
   speed-size-tula) once "$NOW$n" size_ships;;
+  speed-hold60-vin) once "$NOW$n" turns "$n" 1.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$HOLD";;
+  speed-lean-gen) if has "tc.Speed.LeanTracks" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$LEAN"
+    else out "$n" "this game has no tc.Speed.LeanTracks yet (d5f29d419 not built in)"; fi;;
+  speed-leaves-vin) if has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/vinnitsa.steps.txt" "$LEAVES"; grep -E "tc.Speed.StillLeaves turned" "$O/$n.log" 2>/dev/null | clean | cut -c1-200 | head -6
+    else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
+  speed-leaves-off|speed-leaves-on) if [ ! -e "$TICKET" ]; then out "$n" "no ticket at $TICKET"
+    elif has "tc.Speed.StillLeaves" Campaign/TheaterSpeed.cpp; then once "$NOW$n" leaves_look "${n##*-}"
+    else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
+  speed-gear-vin) once "$NOW$n" gear;;
   speed-straight-nor) if has "tc.Speed.StraightMesh" Campaign/TheaterSpeed.cpp; then once "$NOW$n" straight; else out "$n" "this game has no tc.Speed.StraightMesh yet (ded03c5f7 not built in)"; fi;;
   speed-looks-tula) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/tula.steps.txt" "$LOOKS";;
   speed-film-vin) if [ -e "$TICKET" ]; then once "$NOW$n" film "$n" 1 420 -TheaterLookTimeHold=30,80,130 "-TheaterLookTimeStills=$O/filmpairs" "$FILM"; else out "$n" "no ticket at $TICKET"; fi;;
@@ -229,7 +286,7 @@ piece() { local n="$1"; case "$n" in
   speed-parts-tula) once "$NOW$n" turns "$n" 2.5 "-TheaterSteps=$S/tula.steps.txt" "$PARTS";;
   speed-trims-vin) once "$NOW$n" turns "$n" 1 "-TheaterSteps=$S/vinnitsa.steps.txt" "$TRIMS";;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-full speed-size-small speed-size-tula speed-straight-nor speed-looks-tula speed-lean-vin speed-film-vin speed-filmkinds-vin speed-kinds-vin speed-fars-vin speed-turnbill-vin speed-kindbill-vin speed-gpu-vin speed-shade-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-lean-vin speed-lean-gen speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }

@@ -282,14 +282,16 @@ def patch_map(rng):
     warmth = 0.7 * periodic_noise(rng, N, 2, 24, 1.2) + 0.2 * periodic_noise(rng, N, 20, 80, 0.6)
     # Wear: trodden and grazed-bare places, a few metres across and ragged (a gateway, where the cattle stood, a
     # path), the grass not wholly gone inside them.
-    warp_u = periodic_noise(rng, N, 4, 24, 1.0)
-    warp_v = periodic_noise(rng, N, 4, 24, 1.0)
-    big = periodic_noise(rng, N, 3, 12, 1.0)
-    ys, xs = np.mgrid[0:N, 0:N]
-    big = big[(ys + (warp_v * 28).astype(int)) % N, (xs + (warp_u * 28).astype(int)) % N]
-    wear = np.clip((big - 1.35) / 0.6, 0, 1)
-    within = periodic_noise(rng, N, 25, 100, 0.5)
-    wear = periodic_blur(np.clip(wear * (0.75 + 0.3 * within), 0, 1), 2.0)
+    # (from numbers of its own: ragged all the way round and bare in the middle. Until 24 December 2026 it was one broad
+    # noise pulled about by another, whose hills the pulling drew out into rings, hooks and figures: a "5" and an "8" lay
+    # on the pasture at Vinnitsa in the Mac's stills)
+    for _ in range(4):
+        rng.standard_normal((N, N))  # (the old way's numbers passed over, so that the tussocks stand where they stood)
+    own = np.random.default_rng(SEED + 7)
+    ragged = periodic_noise(own, N, 30, 300, 0.9)
+    wear = np.clip((periodic_noise(own, N, 4, 40, 1.15) + 0.28 * ragged - 1.6) / 0.5, 0, 1)
+    within = periodic_noise(own, N, 25, 100, 0.5)
+    wear = periodic_blur(np.clip(wear * (0.8 + 0.2 * within), 0, 1), 1.5)
     # (where it is worn it is drier and paler: trodden ground is lighter and yellower than grass)
     warmth = warmth + 0.6 * wear
     # Where the tussocks gather (a few metres to a dozen across): thick in some places, a few in others, none at all
