@@ -14593,7 +14593,7 @@ namespace TheaterFx
 			B.R0 = std::max(0.9 * B.R0, 0.6 * Each);
 			B.R1 = std::max(B.R1, B.R0);
 			B.From = Vec(S.At.X + 0.6 * (B.From.X - S.At.X), S.At.Y + 0.6 * (B.From.Y - S.At.Y), S.At.Z + Up) + Lean * (0.6 * Up);
-			B.FadeIn = std::max(B.FadeIn, 0.25);
+			B.FadeIn = std::max(B.FadeIn, 0.4);
 		}
 		B.Film = 2;
 		B.FilmFlip = D.U() < 0.5;
@@ -14801,14 +14801,17 @@ namespace TheaterFx
 
 	int Battle::LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye)
 	{
+		// (a piece comes up small and thick inside the smoke it is born in and swells out of it, and at its end shrinks to a
+		// rag: never whole and see-through, for where such a piece hangs out of the column it is a pale flat ghost with an edge)
+		const double Old = Clamp01(Age / B.Life), Come = Clamp01(Age / std::max(B.FadeIn, 1e-3));
+		const double Solid = Clamp01(1.35 * std::min(Alpha / std::max(Come, 1e-3), B.Alpha)), Left = Clamp01(2.2 * Solid);
 		// (the smoke fills the middle three quarters of its picture)
-		const double Half = 1.35 * Rad;
+		const double Half = 1.35 * Rad * (0.3 + 0.7 * std::sqrt(Come)) * (0.4 + 0.6 * Left);
 		const bool bSlip = B.FilmWay.Dot(B.FilmWay) > 0.5; // (in an aircraft's slipstream: SlipBillow)
-		// (thin smoke is smoke eaten away from its edges in, a rag of itself, never a see-through ghost of the whole billow:
-		// so as it ages, and so too where the recipe lays it thin)
-		const double Old = Clamp01(Age / B.Life), Solid = Clamp01(1.35 * Alpha);
+		// (thin smoke is smoke eaten away from its edges in, a rag of itself: so as it ages, and so too where the recipe lays
+		// it thin)
 		const double Eaten = 0.85 * (1.0 - (1.0 - 0.5 * Clamp01((Old - 0.25) / 0.75)) * Solid);
-		const double A = std::pow(Solid, 0.4);
+		const double A = Left * Clamp01(8.0 * Come);
 		// (it stands on the sea and is never cut by it)
 		const double Low = Height(At.X, At.Y) + 0.8 * Half;
 		const Vec Mid(At.X, At.Y, std::max(At.Z, Low));
@@ -14818,7 +14821,7 @@ namespace TheaterFx
 		const double GoesRight = Goes.Dot(Eye.Right), GoesUp = Goes.Dot(Eye.Up), Seen = std::hypot(GoesRight, GoesUp);
 		const double Turn = B.Turn + (bSlip ? (Seen > 1e-3 ? std::atan2(-GoesRight, GoesUp) : 0.0)
 			: Seen > 1e-3 ? std::clamp(std::atan2(-GoesRight, GoesUp), -1.2, 1.2) * Clamp01(Seen / 6.0) : 0.0);
-		const double HalfUp = bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * Clamp01(0.3 + 0.7 * Age / B.FadeIn) - Half) * Seen : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft)
+		const double HalfUp = bSlip ? Half + (std::max(B.FilmTall, 1.9 * Half) * (0.3 + 0.7 * Come) - Half) * Seen : Half; // (drawn out along its way, as far as the eye sees that; just out of the flame it does not reach ahead over the aircraft)
 		// (the sun, as the picture is turned: how much of it comes from its side, from above and from behind the eye)
 		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		const Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin;
@@ -15491,7 +15494,11 @@ namespace TheaterFx
 						SmokeBank(S, S.NextSmoke, bFlames, After, SmokeFoot, FootClear, BigIs == BigIs ? Clamp01(BigIs) : 0.0, Pale, PaleCol);
 						if (bFilmSmoke && S.bOnShip)
 						{
-							AsBillow(Bits.back(), S);
+							// (up into the column as it goes down the wind: level, it ran out under it to a dark ball that hung
+							// where its lumps' lives ended)
+							Bit& Lump = Bits.back();
+							Lump.Rise = std::max(Lump.Rise, 0.85 * std::hypot(Lump.Vel.X, Lump.Vel.Y));
+							AsBillow(Lump, S);
 						}
 						else if (bBurns)
 						{
