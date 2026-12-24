@@ -272,6 +272,39 @@ namespace LandFieldPicture
 			return Of;
 		}
 
+		// What buildings, walls and bridges are made of, as M_LandWall draws it ("wallwork"): Battle/LandWallInk.inl over the two
+		// pictures of Tools/land_look/make_wall_textures.py. LAND_WALL_HOW: its four numbers.
+		namespace WallInk
+		{
+			using namespace Chip;
+#include "Battle/LandWallInk.inl"
+		}
+		struct WallPictures
+		{
+			bool bOk = false;
+			Chip::Picture Stone, Daub;
+			Chip::float4 How{ 1.0f, 1.0f, 1.0f, 0.0f };
+			WallPictures()
+			{
+				const LandSurfacePicture::Tiled S = LandSurfacePicture::Read("T_LandStone.png"), D = LandSurfacePicture::Read("T_LandDaub.png");
+				bOk = S.Ok() && D.Ok();
+				if (!bOk) return;
+				for (const auto& [From, To] : { std::pair<const LandSurfacePicture::Tiled*, Chip::Picture*>{ &S, &Stone }, { &D, &Daub } })
+				{
+					const std::vector<uint8_t>& Px = From->Sizes[0].Px;
+					To->Shape(From->Sizes[0].N, 11, true);
+					for (size_t K = 0; K < Px.size(); ++K) To->At[K] = static_cast<float>(Px[K]) / 255.0f;
+					To->Shrink();
+				}
+				if (const char* Asked = std::getenv("LAND_WALL_HOW")) std::sscanf(Asked, "%f %f %f %f", &How.x, &How.y, &How.z, &How.w);
+			}
+		};
+		const WallPictures& WallsOf()
+		{
+			static const WallPictures Of;
+			return Of;
+		}
+
 		LandSurfacePicture::Surface& GroundSurface()
 		{
 			static LandSurfacePicture::Surface S = [] {
@@ -582,6 +615,7 @@ namespace LandFieldPicture
 			float C[3], N[3];
 			float U = 0.0f, V = 0.0f;
 			int Mark = -1; // (a vehicle's mark on the ground: LandField::Mesh's Marks; -1 none of them)
+			int Wall = -1; // (what a building's point is made of: Marks with no Uvs; -1 not said)
 		};
 
 		/** How far a leaf's own lean turns the light on it (M_LandBoughs' "LeafLean"). */
@@ -676,6 +710,13 @@ namespace LandFieldPicture
 				Uv = { static_cast<float>(G0 * A.U + G1 * B.U + G2 * C.U), static_cast<float>(G0 * A.V + G1 * B.V + G2 * C.V) };
 				At = { static_cast<float>(Q.X), static_cast<float>(Q.Y) };
 			};
+			// (what a wall is made of: its place in the field, a sample to the right and one down likewise)
+			const bool bWall = A.Wall >= 0 && A.Wall < 255 && !T.bDepthOnly && bPersp && WallsOf().bOk;
+			auto OnWall = [&](double PX, double PY) {
+				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
+				const V3 Q = V.FromSample(PX, PY, 1.0 / (M0 * IA + M1 * IB + M2 * IC));
+				return Chip::float3{ static_cast<float>(Q.X), static_cast<float>(Q.Y), static_cast<float>(Q.Z) };
+			};
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
 				if ((Y / Strip) % Of != Me)
@@ -766,6 +807,20 @@ namespace LandFieldPicture
 						T.Normal[K * 3] += Marked.Lean.x;
 						T.Normal[K * 3 + 1] += Marked.Lean.y;
 					}
+					if (bWall)
+					{
+						float Own[3];
+						for (int Q = 0; Q < 3; ++Q) Own[Q] = std::pow(std::max(0.0f, T.Albedo[K * 3 + Q]), 1.0f / 2.2f);
+						const V3 Nw = Unit({ T.Normal[K * 3], T.Normal[K * 3 + 1], T.Normal[K * 3 + 2] });
+						const Chip::float3 At = OnWall(PX, PY), Fw{ static_cast<float>(Nw.X), static_cast<float>(Nw.Y), static_cast<float>(Nw.Z) };
+						const WallInk::LandWallLook Is = WallInk::LandWallFns().Look(At, Fw, OnWall(PX + 1.0, PY) - At, OnWall(PX, PY + 1.0) - At, static_cast<float>(A.Wall) / 255.0f, { Own[0], Own[1], Own[2] }, WallsOf().How, WallsOf().Stone, WallsOf().Daub);
+						const float Paint[3] = { Is.Paint.x, Is.Paint.y, Is.Paint.z }, Bent[3] = { Is.Lean.x, Is.Lean.y, Is.Lean.z };
+						for (int Q = 0; Q < 3; ++Q)
+						{
+							T.Albedo[K * 3 + Q] = std::pow(std::max(0.0f, Paint[Q]), 2.2f);
+							T.Normal[K * 3 + Q] = (Q == 0 ? Fw.x : Q == 1 ? Fw.y : Fw.z) + Bent[Q];
+						}
+					}
 					if (Lean)
 					{
 						// (LEAF_LEAN_HLSL: its own lean, then "SkyLift")
@@ -808,6 +863,7 @@ namespace LandFieldPicture
 			O.U = static_cast<float>(A.U + (B.U - A.U) * T);
 			O.V = static_cast<float>(A.V + (B.V - A.V) * T);
 			O.Mark = A.Mark;
+			O.Wall = A.Wall;
 			return O;
 		}
 
@@ -843,7 +899,8 @@ namespace LandFieldPicture
 							O.U = M.Uvs[K * 2];
 							O.V = M.Uvs[K * 2 + 1];
 						}
-						O.Mark = M.Marks.empty() ? -1 : M.Marks[K];
+						O.Mark = M.Marks.empty() || M.Uvs.empty() ? -1 : M.Marks[K];
+						O.Wall = M.Marks.empty() || !M.Uvs.empty() ? -1 : M.Marks[K];
 						if (!T.bDepthOnly)
 						{
 							const LandField::Rgb8 Cl = M.Colours[K];

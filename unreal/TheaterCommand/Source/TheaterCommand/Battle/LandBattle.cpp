@@ -274,6 +274,24 @@ namespace LandParts
 		return Tracked;
 	}
 
+	/** What buildings, garden walls and bridges are made of (release 2, "wallwork": M_LandWall, build_content.py); none with the
+	 * word off, or without it, said once. */
+	static UMaterialInterface* WallPaint()
+	{
+		if (!OnTrial("wallwork"))
+		{
+			return nullptr;
+		}
+		UMaterialInterface* Walls = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandWall.M_LandWall"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		static bool bToldNoWalls = false;
+		if (!Walls && !bToldNoWalls)
+		{
+			bToldNoWalls = true;
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandWall is missing (run Tools/build_content.sh): the buildings keep the smooth paint from before \"wallwork\"."));
+		}
+		return Walls;
+	}
+
 	/** The rivers' water (release 2, "riverwater": M_LandRiver, build_content.py); none with the word off, or without it, said
 	 * once. */
 	static UMaterialInterface* RiverPaint()
@@ -404,8 +422,9 @@ namespace LandParts
 	 * Unreal's Y), which keeps each triangle facing the same way. */
 	static void FromField(const LandField::Mesh& M, double U, TArray<FVector>& P, TArray<FVector>& N, TArray<FColor>& C, TArray<int32>& T, TArray<FVector2D>* Uvs = nullptr)
 	{
-		// (a vehicle's marks, "trackprints": what mark each point is of in its colour's alpha, its place on it in Uvs)
-		const bool bMarks = Uvs && M.Marks.size() == M.Points() && M.Uvs.size() == 2 * M.Points();
+		// (a vehicle's marks, "trackprints": what mark each point is of in its colour's alpha, its place on it in Uvs; a
+		// building's, "wallwork": what it is made of, and no place)
+		const bool bMarks = M.Marks.size() == M.Points() && (Uvs ? M.Uvs.size() == 2 * M.Points() : M.Uvs.empty());
 		const int32 Count = static_cast<int32>(M.Points());
 		P.SetNumUninitialized(Count);
 		N.SetNumUninitialized(Count);
@@ -724,7 +743,8 @@ namespace LandParts
 	}
 
 	/** A point of the ground's mesh as Unreal takes it: its paint's bytes as they are, no place on a picture (a vehicle's
-	 * marks have one, and what mark it is in the alpha: "trackprints"), the tangent along Unreal's x laid flat on the
+	 * marks have one, and what mark it is in the alpha: "trackprints"; a building's alpha is what it is made of:
+	 * "wallwork"), the tangent along Unreal's x laid flat on the
 	 * normal. */
 	static StraightMesh::FPoint GroundPoint(const LandField::Mesh& M, size_t K, double U)
 	{
@@ -739,9 +759,9 @@ namespace LandParts
 			P.Along = FVector3f::RightVector;
 		}
 		const LandField::Rgb8& Paint = M.Colours[K];
-		const bool bMarks = M.Marks.size() == M.Points() && M.Uvs.size() == 2 * M.Points();
-		P.Colour = FColor(Paint.R, Paint.G, Paint.B, bMarks ? M.Marks[K] : 255);
-		if (bMarks)
+		const bool bPlaced = M.Uvs.size() == 2 * M.Points();
+		P.Colour = FColor(Paint.R, Paint.G, Paint.B, M.Marks.size() == M.Points() && (bPlaced || M.Uvs.empty()) ? M.Marks[K] : 255);
+		if (bPlaced)
 		{
 			P.Uv = FVector2f(M.Uvs[K * 2], M.Uvs[K * 2 + 1]);
 		}
@@ -1592,6 +1612,14 @@ void ALandBattle::LoadInks()
 		GroundInk = Ink(0.95f, 0.15f, 0.14f);
 	}
 	ThingInk = Ink(0.9f, 0.2f, 0.06f);
+	// (what LandField builds itself in its stone and wood, "wallwork": the same surface told the same, and what each point is)
+	UMaterialInterface* Walls = LandParts::WallPaint();
+	WallInk = Walls ? UMaterialInstanceDynamic::Create(Walls, this) : nullptr;
+	if (WallInk)
+	{
+		WallInk->CopyParameterOverrides(ThingInk);
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the buildings, walls and bridges in stone, limewash, slate and wood (\"wallwork\") on %s"), *Walls->GetName());
+	}
 	// The hedges' and trees' leaves on their cards (M_LandLeaves, build_content.py): without it, their solid sprigs.
 	UMaterialInterface* Leaves = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandLeaves.M_LandLeaves"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	LeafInk = Leaves ? UMaterialInstanceDynamic::Create(Leaves, this) : nullptr;
@@ -1895,7 +1923,7 @@ void ALandBattle::LoadInks()
 	float TopLight = 0.08f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTopLight="), TopLight);
 	TopLight = FMath::Clamp(TopLight, 0.0f, 1.0f);
-	for (UMaterialInstanceDynamic* Made : { GroundInk.Get(), ThingInk.Get(), ManInk.Get(), SteelInk.Get() })
+	for (UMaterialInstanceDynamic* Made : { GroundInk.Get(), ThingInk.Get(), WallInk.Get(), ManInk.Get(), SteelInk.Get() })
 	{
 		if (Made)
 		{
@@ -2071,6 +2099,8 @@ bool ALandBattle::Open()
 			Lay.bNoRinds = !BarkInk;
 			// (and "fieldrows" without its surface: the fields' paint as before it)
 			Lay.bNoRows = !LandParts::RowedGround();
+			// (and "wallwork" without its material: smooth paint)
+			Lay.bNoWalls = !WallInk;
 			// (and "thickgrass" without its material, said by LoadInks: the clumps before it)
 			Lay.bNoGrass = !SlabInk;
 			// (and "riverwater" without its material: a river painted on the ground, as before it)
@@ -3393,7 +3423,7 @@ void ALandBattle::LayField()
 		// (GS8: the far ring's tiles, 1 km and more off, cast no shadow: the shadows' far pages hold the field's own)
 		D.Near = Lay(Tile.Near, GroundInk, !bRing);
 		D.Far = Lay(Tile.Far, GroundInk, !bRing);
-		D.Built = Lay(Tile.Built, ThingInk, !bRing);
+		D.Built = Lay(Tile.Built, WallInk ? WallInk.Get() : ThingInk.Get(), !bRing);
 		// (the near ground within 700 m, as the field's own painter switches, the far beyond: a tile of the ring has
 		// only its one level)
 		D.FarFrom = Tile.Far.Empty() ? 1e12 : 700.0;

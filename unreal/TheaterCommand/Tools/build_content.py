@@ -78,7 +78,7 @@ def world_uv(material, tiling_name, tiling_default, x, y):
     return scaled
 
 
-def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False, shroud=False):
+def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, worn=False, alpha_rough=False, air=False, shroud=False, walls=False):
     """Land, sea and inked lines: the colour comes from the mesh itself, painted point by point in C++.
     The material adds what paint on a model has and a computer colour does not: a little unevenness and a slight tooth.
     (TK1: with soot, M_LandSteel, the far tanks', guns' and lorries' instanced pieces: the same surface, each point's
@@ -113,7 +113,10 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     tc.Map.SoftFog (Campaign/CampaignSoftFog.h): the same surface, and on ground out of sight a share, "DrawnMist", of
     the haze's own slate, "DrawnMistColour", laid over its paint, as it is laid over the ground. A town there was a
     block of near black: its dark roofs were only made darker. "DrawnMist" 0, the default, gives M_MapSurface's
-    numbers exactly.)"""
+    numbers exactly.)
+    (With walls, M_LandWall, the ground battle's buildings, garden walls and bridges, the row "wallwork": the same surface,
+    its paint, its lean and its roughness worked out by what each point is made of, which the mesh's alpha says: see
+    wall_work.)"""
     m = new_material(name)
     # (the air battle draws its aircraft past 300 m with this surface by instancing, AS1; the ground battle its hedges,
     # trees and grass)
@@ -136,6 +139,10 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
         own = pair(m, own_red, node(m, unreal.MaterialExpressionTextureCoordinate, -1500, 500, coordinate_index=1), -1150, 450)
         to = lerp(m, vector(m, "BurntColour", (38.0 / 255.0, 33.0 / 255.0, 29.0 / 255.0, 1.0), -1150, 50), own, scalar(m, "BurntByPoint", 0.0, -1150, 600), -1000, 300)
         connect(lerp(m, colour, to, burnt, -850, 100), "", to_linear, "Base")
+    elif walls:
+        m.set_editor_property("tangent_space_normal", False)  # its lean is worked out in the world, from the mesh's normal
+        made, posed_facing, dull = wall_work(m, colour)
+        connect(made, "", to_linear, "Base")
     else:
         connect(colour, "", to_linear, "Base")
 
@@ -204,8 +211,8 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     wear = scalar(m, "Wear", 0.0, 300, -1500)
     # (A ship's wake and bow wave are paint laid on the water, which the mesh marks by an alpha of 240: no metal, and
     # by night it is dimmed with the sea by "WakeTone", which is white unless C++ says otherwise.)
-    if alpha_rough:
-        # (the men's alpha is their paint's roughness: no metal and no wake in it)
+    if alpha_rough or walls:
+        # (the men's alpha is their paint's roughness, a building's what it is made of: no metal and no wake in it)
         on_water = node(m, unreal.MaterialExpressionConstant, -700, -1380, r=0.0)
         metal = node(m, unreal.MaterialExpressionConstant, -500, -1480, r=0.0)
     else:
@@ -249,7 +256,7 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
                                              scalar(m, "ChipSharp", 9.0, -50, -1850), 150, -1750), 300, -1750), metal, 450, -1750), wear, 600, -1750)
     # (and what faces the sky is paler than what faces the side: the light from above, and the dust that settles)
     skyward = node(m, unreal.MaterialExpressionComponentMask, -900, -2100, r=False, g=False, b=True, a=False)
-    connect(posed_facing if crowd else node(m, unreal.MaterialExpressionVertexNormalWS, -1100, -2100), "", skyward, "")
+    connect(posed_facing if crowd or walls else node(m, unreal.MaterialExpressionVertexNormalWS, -1100, -2100), "", skyward, "")
     lit_top = plus(m, 1.0, times(m, times(m, one_in(m, unreal.MaterialExpressionSaturate, skyward, -750, -2100), scalar(m, "TopLight", 0.26, -750, -2000), -600, -2050),
                                  times(m, metal, wear, -600, -2150), -450, -2100), -300, -2100)
     # (worn's patches have their own depth, "Patches", so the vehicles' mottle can be made deeper without the chips and
@@ -282,7 +289,7 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     # says so, which only the pieces' material does: the land, the towns and the woods are as they were. No light
     # is added to the scene and nothing throws a new shadow.)
     figure_sun = vector(m, "FigureSun", (0.0, 0.0, 1.0, 0.0), 900, -2600)
-    facing = posed_facing if crowd else node(m, unreal.MaterialExpressionVertexNormalWS, 900, -2400)
+    facing = posed_facing if crowd or walls else node(m, unreal.MaterialExpressionVertexNormalWS, 900, -2400)
     to_sun = node(m, unreal.MaterialExpressionDotProduct, 1100, -2500)
     connect(facing, "", to_sun, "A")
     connect(figure_sun, "", to_sun, "B")
@@ -313,8 +320,8 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
     connect(flat, "", tooth, "A")
     connect(bump, "RGB", tooth, "B")
     connect(scalar(m, "Tooth", 0.35, -850, 1250), "", tooth, "Alpha")
-    # (a posed man: his facing as posed, in the world; the men's ink has no tooth)
-    to_property(posed_facing if crowd else tooth, "", unreal.MaterialProperty.MP_NORMAL)
+    # (a posed man: his facing as posed, in the world; the men's ink has no tooth. A building's: as its stones and boards lean)
+    to_property(posed_facing if crowd or walls else tooth, "", unreal.MaterialProperty.MP_NORMAL)
 
     # (bare metal is smoother than paint: the lamp glints on the chips)
     rough = lerp(m, scalar(m, "Roughness", 0.9, -450, 200), 0.34, chipped, -250, 200)
@@ -327,6 +334,8 @@ def build_map_surface(name="M_MapSurface", soot=False, crowd=False, sway=False, 
         # moves with it, so a dark oily patch has a little sheen and a pale dusty one none, and stays within 0 to 1)
         rough = one_in(m, unreal.MaterialExpressionSaturate,
                        plus(m, rough, times(m, plus(m, mottle, -1.0, -250, 320), scalar(m, "WearRough", 1.3, -250, 380), -100, 340), 0, 260), 150, 260)
+    if walls:  # (a slate, a glazed tile and cut stone are smoother than daub)
+        rough = times(m, rough, dull, 150, 200)
     if not air:
         # (M_AirPaint wires its own roughness and specular below; the ground's roughness above is left unwired there)
         to_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -2873,32 +2882,82 @@ return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRea
 """
 
 
-def plain_metres(m, metres, x, y):
-    """The world's metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round."""
-    return times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / 65536.0, x, y), 0.5, x + 150, y), x + 300, y), -0.5, x + 450, y), 65536.0, x + 600, y)
+def plain_metres(m, metres, x, y, near=False):
+    """The world's metres as plain numbers: the world's own hold more places than a Custom node takes; right for 32 km round,
+    in steps of 4 mm. near: for a battle's own field, right from 512 m short of its corner to 3,584 m past it, in steps of a
+    quarter of a millimetre: what is read by the centimetre close to the eye (a mark's print, a wall's stones) would
+    stand in stairs else."""
+    span, back = (4096.0, 0.125) if near else (65536.0, 0.5)
+    return times(m, plus(m, one_in(m, unreal.MaterialExpressionFrac, plus(m, times(m, metres, 1.0 / span, x, y), back, x + 150, y), x + 300, y), -back, x + 450, y), span, x + 600, y)
 
 
-def _land_track_text():
-    """The text of M_LandTracks' Custom node: Battle/LandTrackInk.inl, its words for pictures turned into the shader's, and
-    the glue that hands it one point of a mark (Tools/land_field/track_chip_check.py compiles it in the cloud)."""
+def eye_relative(m, x, y):
+    """Where a point is from the eye, in centimetres: a small number, whole and smooth, for how far it moves over a pixel
+    (the slopes of its place in the world, however kept, are noise close by)."""
+    where = node(m, unreal.MaterialExpressionWorldPosition, x, y)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    return where
+
+
+def _shader_words(file):
+    """A Battle/*.inl that the cloud's painter compiles as C++, its words for pictures turned into the shader's."""
     import re
-    ink = _battle_text("LandTrackInk.inl")
+    ink = _battle_text(file)
     ink = re.sub(r"LT_TEXTURE\((\w+)\)", r"Texture2D \1, SamplerState \1Sampler", ink)
     ink = re.sub(r"LT_READ_LOD\((\w+), ", r"\1.SampleLevel(\1Sampler, ", ink)
     ink = re.sub(r"LT_READ\((\w+), ", r"\1.SampleGrad(\1Sampler, ", ink)
     left = re.search(r"LT_\w+\(.{0,40}", re.sub(r"//[^\n]*", "", ink))
     if left:
-        raise RuntimeError("Battle/LandTrackInk.inl holds a word that build_land_surface does not know: " + left.group(0))
-    return ink + """
+        raise RuntimeError(f"Battle/{file} holds a word that _shader_words does not know: " + left.group(0))
+    return ink
+
+
+def _land_track_text():
+    """The text of M_LandTracks' Custom node: Battle/LandTrackInk.inl, its words for pictures turned into the shader's, and
+    the glue that hands it one point of a mark (Tools/land_field/track_chip_check.py compiles it in the cloud)."""
+    return _shader_words("LandTrackInk.inl") + """
 // (the glue: one point of a mark; the field's east and north are the world's Y and X)
 LandTrackFns Lt;
 float LtSharp = exp2(View.MaterialTextureMipBias);
-float2 LtAt = float2(LtWhere.y, LtWhere.x);
-LandTrackLook LtMark = Lt.Look(LtUv, ddx(LtUv) * LtSharp, ddy(LtUv) * LtSharp, LtAt, ddx(LtAt) * LtSharp, ddy(LtAt) * LtSharp, LtCode, LtGround, TrackHow, Prints, PrintsSampler, Torn, TornSampler);
+float2 LtAt = float2(LtWhere.y, LtWhere.x), LtStep = float2(LtEye.y, LtEye.x) * (0.01f * LtSharp);
+LandTrackLook LtMark = Lt.Look(LtUv, ddx(LtUv) * LtSharp, ddy(LtUv) * LtSharp, LtAt, ddx(LtStep), ddy(LtStep), LtCode, LtGround, TrackHow, Prints, PrintsSampler, Torn, TornSampler);
 LtLean = LtMark.Lean;
 LtKeep = LtMark.Keep;
 return LtMark.Paint;
 """
+
+
+def _land_wall_text():
+    """The text of M_LandWall's Custom node: Battle/LandWallInk.inl and the glue that hands it one point of a building
+    (Tools/land_field/wall_chip_check.py compiles it in the cloud)."""
+    return _shader_words("LandWallInk.inl") + """
+// (the glue: one point of a building; the field's east and north are the world's Y and X)
+LandWallFns Lw;
+float3 LwStep = float3(LwEye.y, LwEye.x, LwEye.z) * (0.01f * exp2(View.MaterialTextureMipBias));
+LandWallLook LwMade = Lw.Look(float3(LwWhere.y, LwWhere.x, LwWhere.z), float3(LwFacing.y, LwFacing.x, LwFacing.z), ddx(LwStep), ddy(LwStep), LwCode, LwOwn, WallHow, Stone, StoneSampler, Daub, DaubSampler);
+LwLean = float3(LwMade.Lean.y, LwMade.Lean.x, LwMade.Lean.z);
+LwDull = LwMade.Rough;
+return LwMade.Paint;
+"""
+
+
+def wall_work(m, colour):
+    """WHAT BUILDINGS, GARDEN WALLS AND BRIDGES ARE MADE OF (release 2, the row "wallwork"; Brian, 24 December 2026, of all
+    graphics: "Make it look great"): each was one smooth paint. The mesh's alpha says what a point is made of, and
+    Battle/LandWallInk.inl lays stones and their joints, flaking limewash, brick, slates, tiles, boards or char on its paint,
+    at their true size, out of T_LandStone and T_LandDaub. Gives back (paint, as the mesh keeps it; the facing leaned by the
+    relief, in the world; how dull, times "Roughness"). "WallHow": how strong the relief is, how much of the wash is gone,
+    how far stone differs from stone, nothing."""
+    O = unreal.CustomMaterialOutputType
+    metres = times(m, node(m, unreal.MaterialExpressionWorldPosition, -3600, 100), 0.01, -3400, 100)
+    outward = node(m, unreal.MaterialExpressionVertexNormalWS, -3000, 450)
+    wires = {"LwWhere": plain_metres(m, metres, -3250, 100, near=True), "LwEye": eye_relative(m, -3000, 250), "LwFacing": outward,
+             "LwCode": (colour, "A"), "LwOwn": colour, "WallHow": (vector(m, "WallHow", (1.0, 1.0, 1.0, 0.0), -3000, 600), "RGBA")}
+    for k, (pin, picture) in enumerate((("Stone", land_texture("T_LandStone")), ("Daub", land_texture("T_LandDaub")))):
+        wires[pin] = node(m, unreal.MaterialExpressionTextureObject, -3000, 800 + 260 * k, texture=picture, sampler_type=sampler_for(picture))
+    made = custom(m, -2400, 100, "LandWallPicture", _land_wall_text(), wires, (("LwLean", O.CMOT_FLOAT3), ("LwDull", O.CMOT_FLOAT1)))
+    leaned = one_in(m, unreal.MaterialExpressionNormalize, plus(m, outward, (made, "LwLean"), -2150, 450), -2000, 450)
+    return made, leaned, (made, "LwDull")
 
 
 def build_land_surface(rows=False, tracks=False):
@@ -2985,7 +3044,7 @@ def build_land_surface(rows=False, tracks=False):
         m.set_editor_property("opacity_mask_clip_value", 0.12)
         O = unreal.CustomMaterialOutputType
         pictures = {k: land_texture(k_name) for k, k_name in (("Prints", "T_LandTracks"), ("Torn", "T_LandTorn"))}
-        wires = {"LtWhere": plain_metres(m, metres, -5200, -1000), "LtUv": node(m, unreal.MaterialExpressionTextureCoordinate, -4600, -800, coordinate_index=0),
+        wires = {"LtWhere": plain_metres(m, metres, -5200, -1000, near=True), "LtEye": eye_relative(m, -5200, -1150), "LtUv": node(m, unreal.MaterialExpressionTextureCoordinate, -4600, -800, coordinate_index=0),
                  "LtCode": (colour, "A"), "LtGround": colour,
                  # (how strong the relief is, how much soil shows, how dark damp earth is)
                  "TrackHow": (vector(m, "TrackHow", (1.0, 1.0, 1.0, 0.0), -4600, -650), "RGBA")}
@@ -5249,6 +5308,22 @@ def build_land_surface_or_tell(rows=False, tracks=False):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
+def build_land_wall_or_tell():
+    """M_LandWall (M_MapSurface with what buildings are made of: see build_map_surface's walls) is the ground battle's alone,
+    and the battle paints its buildings on M_MapSurface without it: whatever goes wrong in it is told, and the rest of the
+    content is built as before."""
+    import traceback
+    try:
+        build_map_surface("M_LandWall", walls=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandWall was not built (the ground battle's buildings keep their smooth paint):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandWall"):
+                eal.delete_asset(f"{MATERIALS}/M_LandWall")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandWall could not be removed:\n" + traceback.format_exc())
+
+
 def build_level():
     """An empty level. The game mode lays the table when play begins."""
     if eal.does_asset_exist(LEVEL):
@@ -5526,11 +5601,14 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 24 December: M_LandTracks and M_LandFieldTracks, M_LandSurface and M_LandFields under a vehicle's marks (the row
 # "trackprints"), the same: built once when missing; TC_REBUILD=M_LandTracks,M_LandFieldTracks after a change to
 # Battle/LandTrackInk.inl, whose text both hold, to make_track_textures.py's two pictures, or to build_land_surface.)
+# (Release 2, 24 December: M_LandWall, a land battle's buildings, garden walls and bridges in stone, limewash, slate and wood (the
+# row "wallwork"), the same: built once when missing; TC_REBUILD=M_LandWall after a change to Battle/LandWallInk.inl, whose
+# text its Custom node holds, to make_wall_textures.py's two pictures, to wall_work, or to M_MapSurface.)
 # (M_ShipSteel, the finer ships' steel worn by the sea (the row "shipgrit"), the same: built once when missing;
 # TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

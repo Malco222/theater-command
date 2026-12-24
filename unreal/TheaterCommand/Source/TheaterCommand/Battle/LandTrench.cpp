@@ -119,6 +119,21 @@ namespace LandTrench
 			M.Triangles.push_back(B);
 			M.Triangles.push_back(C);
 		}
+		/** What the points laid in its time are made of (LandField's Stuff, for the walls' surface, "wallwork"). */
+		struct MadeOf
+		{
+			Mesh& M;
+			const size_t First;
+			const uint8_t Of;
+			MadeOf(Mesh& InMesh, LandField::Stuff InOf) : M(InMesh), First(InMesh.Points()), Of(static_cast<uint8_t>(InOf)) {}
+			~MadeOf()
+			{
+				M.Marks.resize(First, static_cast<uint8_t>(LandField::OfNone));
+				M.Marks.resize(M.Points(), Of);
+			}
+			MadeOf(const MadeOf&) = delete;
+			MadeOf& operator=(const MadeOf&) = delete;
+		};
 		/** A flat quad, its corners in order round it, turned to face Toward. */
 		void Quad(Mesh& M, V3 A, V3 B, V3 C, V3 D, const Tone& T, const V3& Toward)
 		{
@@ -140,6 +155,7 @@ namespace LandTrench
 		/** A plank or a beam: its middle and three half extents, all six sides. */
 		void Beam(Mesh& M, const V3& O, const V3& AX, const V3& AY, const V3& AZ, const Tone& T)
 		{
+			const MadeOf Wood(M, LandField::OfWood);
 			for (const double S : { -1.0, 1.0 })
 			{
 				const V3 X = AX * S, Y = AY * S, Z = AZ * S;
@@ -151,6 +167,7 @@ namespace LandTrench
 		/** A log or a stake: round, from A to B, its two ends closed and paler (the sawn wood). */
 		void Log(Mesh& M, const V3& A, const V3& B, double R, const Tone& T, const Tone& End)
 		{
+			const MadeOf Wood(M, LandField::OfWood);
 			constexpr int Sides = 7;
 			const V3 U = Unit3(B - A), Side = Unit3(Cross(U, std::fabs(U.Z) > 0.9 ? V3{ 1.0, 0.0, 0.0 } : V3{ 0.0, 0.0, 1.0 })), Up = Cross(Side, U);
 			uint32_t Ring[2] = {}, Cap[2] = {};
@@ -186,6 +203,7 @@ namespace LandTrench
 		/** A pole laid against a wall: only its near half, from A to B, facing Toward; its ends closed. */
 		void Pole(Mesh& M, const V3& A, const V3& B, double R, V3 Toward, const Tone& T, const Tone& End)
 		{
+			const MadeOf Wood(M, LandField::OfWood);
 			constexpr int Sides = 4;
 			const V3 U = Unit3(B - A);
 			Toward = Unit3(Toward - U * Dot3(Toward, U));
@@ -219,24 +237,47 @@ namespace LandTrench
 				Tri(M, Cap[1], Cap[1] + K + 1, Cap[1] + K);
 			}
 		}
-		/** A filled sandbag lying along U: flat below, round over its top, drawn in at its two ends. */
+		/**
+		 * A filled sandbag lying along U: a pillow of coarse cloth, flat and wide below, round over its top. Its two ends are
+		 * sewn or tied: pressed flat to a seam whose corners stand out like ears. Its middle sinks into what lies under it, and
+		 * the sand has slid to one side or been beaten flat with a spade, each bag's its own way.
+		 */
 		void Bag(Mesh& M, const V3& O, const V3& U, const V3& Up, double Long, double Wide, double High, const Tone& T, uint64_t Key)
 		{
-			constexpr int Round = 8, Rows = 5;
-			static constexpr double At[Rows] = { -1.0, -0.8, 0.0, 0.8, 1.0 }, Fat[Rows] = { 0.45, 0.92, 1.03, 0.92, 0.45 };
+			const MadeOf Cloth(M, LandField::OfSacking);
+			constexpr int Round = 10, Rows = 7;
+			static constexpr double At[Rows] = { -1.0, -0.92, -0.62, 0.0, 0.62, 0.92, 1.0 };
+			static constexpr double Broad[Rows] = { 0.84, 0.92, 1.02, 1.04, 1.02, 0.92, 0.84 }, Tall[Rows] = { 0.09, 0.56, 0.96, 1.0, 0.96, 0.56, 0.09 };
 			const V3 Side = Unit3(Cross(Up, U));
+			const auto Odd = [Key](uint64_t K) { return Unit(Hash(Key, K)) - 0.5; };
+			const double Sag = 0.16 + 0.16 * Odd(901), Slid = 0.30 * Odd(902), Beaten = 0.26 * Odd(903);
+			V3 P[Rows][Round];
+			for (int R = 0; R < Rows; ++R)
+			{
+				const double Way = At[R], Middle = 1.0 - Way * Way;
+				for (int K = 0; K < Round; ++K)
+				{
+					const double W = 2.0 * Pi * K / Round, C = std::cos(W), S = std::sin(W);
+					const double Px = std::copysign(std::pow(std::fabs(C), 0.75), C), Pz = S > 0.0 ? std::pow(S, 0.85) : -0.86 * std::pow(-S, 0.45);
+					const double Lump = 1.0 + 0.10 * Odd(static_cast<uint64_t>(R * 16 + K)) * (0.4 + 0.6 * Tall[R]);
+					// (the ears: the seam's two corners reach out past its middle)
+					const double Ear = (R == 0 || R == Rows - 1) ? 0.028 * std::pow(std::fabs(Px), 3.0) - 0.012 : 0.0;
+					const double Full = Tall[R] * (1.0 + Slid * Way + (S > 0.0 ? Beaten * Px : 0.0));
+					P[R][K] = O + U * (Way * 0.5 * Long + std::copysign(Ear, Way)) + Side * (Px * 0.5 * Wide * Broad[R] * Lump) + Up * (0.5 * High * (Pz * Full * Lump - Sag * Middle - 0.30 * (1.0 - Tall[R])));
+				}
+			}
 			const uint32_t First = static_cast<uint32_t>(M.Points());
 			for (int R = 0; R < Rows; ++R)
 			{
 				for (int K = 0; K < Round; ++K)
 				{
-					const double W = 2.0 * Pi * K / Round, C = std::cos(W), S = std::sin(W);
-					// (squarer than an ellipse: the sand fills it out to its seams; one bag slumps more than the next)
-					const double Px = std::copysign(std::pow(std::fabs(C), 0.7), C), Pz = std::copysign(std::pow(std::fabs(S), 0.75), S);
-					const double Lump = 1.0 + 0.09 * (Unit(Hash(Key, static_cast<uint64_t>(R * 16 + K))) - 0.5);
-					const V3 P = O + U * (At[R] * 0.5 * Long) + Side * (Px * 0.5 * Wide * Fat[R] * Lump) + Up * (Pz * 0.5 * High * (0.55 + 0.45 * Fat[R]) * Lump);
-					const V3 N = Unit3(Side * (C / Wide) + Up * (S / High) + U * ((R == 0 ? -1.2 : R == Rows - 1 ? 1.2 : R == 1 ? -0.5 : R == Rows - 2 ? 0.5 : 0.0) / Wide));
-					Put(M, P, N, Scaled(T, (0.80 + 0.20 * (0.5 + 0.5 * S)) * (R == 0 || R == Rows - 1 ? 0.86 : 1.0)));
+					const V3 Over = P[std::min(R + 1, Rows - 1)][K] - P[std::max(R - 1, 0)][K], Round2 = P[R][(K + 1) % Round] - P[R][(K + Round - 1) % Round];
+					V3 N = Unit3(Cross(Over, Round2));
+					if (Dot3(N, P[R][K] - (O - Up * (0.15 * High))) < 0.0) N = N * -1.0;
+					if (R == 0 || R == Rows - 1) N = Unit3(N + U * (R == 0 ? -0.9 : 0.9));
+					// (what it lies on and what lies beside it take the light from its foot and its ends)
+					const double Lit = (0.58 + 0.42 * Smooth(-0.9, 0.4, Dot3(N, Up))) * (R == 0 || R == Rows - 1 ? 0.58 : R == 1 || R == Rows - 2 ? 0.86 : 1.0);
+					Put(M, P[R][K], N, Scaled(T, Lit * (1.0 + 0.10 * Odd(static_cast<uint64_t>(400 + R * 16 + K)))));
 				}
 			}
 			for (uint32_t R = 0; R + 1 < Rows; ++R)
@@ -1153,22 +1194,27 @@ namespace LandTrench
 			L.Drawn(P.X, P.Y, Z, Up, Own);
 			return Z;
 		};
-		/** A course of sandbags along a way, from S0 to S1, each its own set and its own dirt. */
+		/** A course of sandbags along a way, from S0 to S1, each its own set, its own cloth and its own dirt: butted hard up to
+		 * the last, here and there one laid across with its end to the front, none quite in line. */
 		const auto Course = [&](const std::function<void(double S, Pt& P, Pt& U)>& Along, double S0, double S1, double Up)
 		{
-			constexpr double Long = 0.48, Gap = 0.015;
-			for (double S = S0 + 0.5 * Long; S <= S1; S += Long + Gap)
+			for (double S = S0; S1 - S > 0.24;)
 			{
+				const bool bAcross = S > S0 && S1 - S > 0.7 && Rand.Next() < 0.16;
+				const double Long = Rand.Range(0.46, 0.56), Wide = Rand.Range(0.27, 0.32), Each = (bAcross ? Wide : std::min(Long, S1 - S + 0.12)) - 0.03;
 				Pt P, U;
-				Along(S, P, U);
+				Along(S + 0.5 * Each, P, U);
+				S += Each;
 				Mesh* Into = L.Built(P.X, P.Y);
 				if (!Into) continue;
-				const double Turn = Rand.Range(-0.12, 0.12), C = std::cos(Turn), Sn = std::sin(Turn);
-				const V3 Way = Unit3({ U.X * C - U.Y * Sn, U.X * Sn + U.Y * C, Rand.Range(-0.05, 0.05) });
+				const double Turn = Rand.Range(-0.15, 0.15) + (bAcross ? 0.5 * Pi : 0.0), C = std::cos(Turn), Sn = std::sin(Turn), Set = Rand.Range(-0.025, 0.025);
+				P = P + Left(U) * Set;
+				const V3 Way = Unit3({ U.X * C - U.Y * Sn, U.X * Sn + U.Y * C, Rand.Range(-0.06, 0.06) });
 				const V3 High = Unit3(V3{ 0.0, 0.0, 1.0 } - Way * Way.Z);
-				const double Dirt = Rand.Range(0.72, 1.02);
-				const Tone Cloth = Mixed({ 141.0, 124.0, 92.0 }, L.Soil(P.X, P.Y), Rand.Range(0.15, 0.5));
-				Bag(*Into, { P.X, P.Y, GroundAt(P) + Up + Rand.Range(-0.012, 0.012) }, Way, High, Long + Rand.Range(-0.02, 0.05), Rand.Range(0.26, 0.31), Rand.Range(0.14, 0.17),
+				// (jute new from the bale, or a year in the rain; one in six still wet and dark)
+				const double Dirt = Rand.Next() < 0.17 ? Rand.Range(0.56, 0.68) : Rand.Range(0.74, 1.08);
+				const Tone Cloth = Mixed(Mixed({ 176.0, 154.0, 112.0 }, { 150.0, 145.0, 118.0 }, Rand.Next()), L.Soil(P.X, P.Y), Rand.Range(0.10, 0.45));
+				Bag(*Into, { P.X, P.Y, GroundAt(P) + Up + Rand.Range(-0.01, 0.014) }, Way, High, bAcross ? Rand.Range(0.40, 0.47) : Each + 0.03, Wide, Rand.Range(0.150, 0.182),
 					Scaled(Cloth, Dirt), R.Key ^ static_cast<uint64_t>(std::llround(S * 97.0) + std::llround(Up * 1000.0)));
 			}
 		};

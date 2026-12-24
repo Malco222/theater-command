@@ -289,6 +289,64 @@ namespace
 		return V[std::min(V.size() - 1, static_cast<size_t>(Q * static_cast<double>(V.size())))];
 	}
 
+	/** What the buildings, walls and bridges are made of (the trial "wallwork"): said of every point of theirs, and only with
+	 * the word. And beside the lanes ("worndown") the ground a man sees is the one the marks and paths are laid on: their
+	 * verges, no groove. */
+	void CheckWalls(const LandField::Field& F, const LandField::Ground& G)
+	{
+		size_t Points = 0, Said = 0, Odd = 0, Unsaid = 0;
+		for (const LandField::Tile& Ti : G.Tiles())
+		{
+			const LandField::Mesh& M = Ti.Built;
+			Points += M.Points();
+			Said += M.Marks.size();
+			for (const uint8_t Of : M.Marks)
+			{
+				if (Of == LandField::OfNone) ++Unsaid;
+				else if (Of % 8 != 4 || Of > LandField::OfHewn) ++Odd;
+			}
+		}
+		if (F.Tried("wallwork") && !F.bNoWalls)
+			Check(Said == Points && Odd == 0 && Unsaid * 50 <= Points, "every point built is of a stuff the walls' surface knows",
+			      Fmt("%.0f points, %.0f of none, %.0f odd", static_cast<double>(Points), static_cast<double>(Unsaid), static_cast<double>(Odd)));
+		else Check(Said == 0, "no stuff said of what is built: the word is off", "");
+		if (!F.Tried("worndown") || G.SnowLying() > 0.0) return;
+		int Asked = 0, Apart = 0;
+		double Worst = 0.0;
+		for (const std::vector<std::pair<double, double>>& L : G.Lanes())
+		{
+			for (size_t K = 5; K + 1 < L.size() && Asked < 600; K += 23)
+			{
+				const double DX = L[K + 1].first - L[K].first, DY = L[K + 1].second - L[K].second, Long = std::max(1e-6, std::hypot(DX, DY));
+				for (const double Off : { -8.0, -6.5, -5.3, 5.3, 6.5, 8.0 })
+				{
+					const double X = L[K].first - DY / Long * Off, Y = L[K].second + DX / Long * Off;
+					if (X < 1.0 || Y < 1.0 || X > F.Width() - 1.0 || Y > F.Depth() - 1.0) continue;
+					LandField::Drawn What = LandField::Drawn::Beyond;
+					G.HeightAt(X, Y, &What);
+					if (What != LandField::Drawn::Pasture && What != LandField::Drawn::Crop) continue;
+					// (the highest that is drawn there; a verge along a tile's edge lies in the tile beside it)
+					double Z = -1e9;
+					for (const LandField::Tile& Ti : G.Tiles())
+					{
+						double Here = 0.0, Up[3];
+						if (X > Ti.X0 - 12.0 && Y > Ti.Y0 - 12.0 && X < Ti.X1 + 12.0 && Y < Ti.Y1 + 12.0 && MeshUp(Ti.Near, X, Y, Here, Up)) Z = std::max(Z, Here);
+					}
+					if (Z < -1e8) continue;
+					++Asked;
+					const double Over = Z - G.DrawnZ(X, Y);
+					// (a cattle path lies up to 4 cm over it; a wall's or a bank's foot, higher, is not this one's to say)
+					const bool bApart = Over < -0.03 || (Over > 0.06 && Over < 0.4);
+					Apart += bApart ? 1 : 0;
+					if (bApart && std::getenv("LAND_FIELD_LANES")) std::printf("    %.2f m apart at %.1f, %.1f, %.1f m from a lane's middle\n", Over, X, Y, Off);
+					if (Over < 0.4) Worst = std::max(Worst, std::fabs(Over));
+				}
+			}
+		}
+		Check(Asked == 0 || Apart * 40 <= Asked, "beside the lanes the ground drawn is the one that marks and paths are laid on, no groove between",
+		      Fmt("%.0f places, %.0f apart, ", static_cast<double>(Asked), static_cast<double>(Apart)) + Fmt("%.3f m the most", Worst));
+	}
+
 	// A river with water in it (the trial "riverwater": LandRiver; Brian, 23 December: "the tanks are driving in the water",
 	// 24 December: "Make it look great"): the water stands level between its banks and hides its bed; no square the rules
 	// call dry is under it; nothing but reeds grows in it; the bridges clear it; and its pictures say what is there.
@@ -1783,6 +1841,7 @@ int main(int Argc, char** Argv)
 	CheckSlabs(F, G);
 	CheckTrenches(F, G);
 	CheckRiver(F, G);
+	CheckWalls(F, G);
 	// How the fields lie (the trial "fieldrows"): the map the ground's surface draws their rows and the lanes' tracks from,
 	// and the ground under it, which keeps its shape and, field by field, its colour.
 	{

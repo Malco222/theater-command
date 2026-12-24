@@ -541,6 +541,38 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
+### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
+
+OFF until Brian has seen it. (Brian, 24 December 2026: "improving the graphics", "Make it look great".) What `LandField` builds
+itself, sheds and farms, garden walls, footings, bridges, river walls, a trench's timber and sandbags, was painted point by point:
+every face one smooth paint. With the word:
+
+- Each point says what it is made of: `LandField::Stuff` in `Mesh::Marks`, the colour's alpha as (8 x what + 4) of 255; 255 says
+  nothing. `M_LandWall` is `M_MapSurface` with `Battle/LandWallInk.inl` in a Custom node: it reads the alpha and lays stones
+  and joints, flaking limewash over clay, brick, slates, tiles, thatch, boards, char, rubble, setts, cut stone or sacking on the
+  point's own paint, at its true size, by where the point stands in the field. Two pictures (`Tools/land_look/make_wall_textures.py`:
+  `T_LandStone`, `T_LandDaub`), 5 reads. The paint stays the mesh's own, so soot, damp, snow and dirt are as they were.
+- A wall's direction is snapped to eight, so that a face that turns a little from point to point counts its stones on from one place.
+- A shelled house's walls end in long falls and broken edges, higher at the corners; a roof's hole shows board ends; rubble lies in
+  lumps in `Built`. `Field::bNoWalls` (the material is missing) builds and paints as before the word, said once in the log.
+- `TC_REBUILD=M_LandWall` after a change to the .inl, the pictures, `wall_work` or `build_map_surface`.
+  `Tools/land_field/wall_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
+- "WallHow": the relief's strength, how much wash is gone, how far stone differs from stone (1, 1, 1).
+- The place is read as `(x / 4096 + 0.125)` wrapped (`plain_metres(near=True)`): quarter millimetres from 512 m short of the field's
+  corner to 3,584 m past it. The slopes come from the camera's own frame (`eye_relative`), or close by they are noise. The vehicles'
+  prints use both now too: at 4 mm steps their edges stood in stairs.
+- Mended with it, no word: a sandbag was a smooth round pipe. It is a pillow of cloth that sags, its ends sewn flat with two
+  ears, some laid across, no two of one tone (`LandTrench`'s `Bag`).
+
+### The groove beside every lane (a repair, under the row `worndown`)
+
+The Mac's pictures of 24 December showed a dark line, dead straight, along the roads, and a dark hole at a bridge's end. The near
+ground is dropped 0.35 m under a lane so that the lane's own mesh is seen; the drop is made at the ground's points, 4.17 m apart, and
+the lane's strip ended 0.9 m past its wall. So a groove up to 3 dm deep and 4 m wide lay beside every lane. `MakeTiles` lays
+each lane's verge over it now (`VergeZ`: the ground as if nothing had been dropped), round its open ends too; `Ground::DrawnZ` and
+`DrawnAt` give the verge's height there (`OnVerge`), so that marks, paths and men are on it. 37,000 triangles in Normandy; the
+cattle paths' rows are 1.3 m apart for 1.1 m to pay for them. `land_field_test` looks for the groove beside every lane.
+
 ### The hours of the day and the low sun (release 2, the row `hours`)
 
 OFF until Brian has seen it. (Brian, 24 December 2026: "realistic like I'm watching a World War II movie", "Make it look great";
