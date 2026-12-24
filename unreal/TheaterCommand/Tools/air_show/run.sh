@@ -1126,5 +1126,23 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- What a struck ship shows (AIR-SCENE.md items 160 to 162, release 2, 24 December 2026; the rows splashfilm and airfire).
+# air_struck_test: the effects kit with the air battle's overlays: the filmed columns of water, seen from kilometres off and gone
+# in a minute; a ship's fire that breaks out where she was hit and runs along her, nothing of it where it has not come to; the
+# ball of fire of a bomb on a deck and of burning petrol; all as it was without them; and the scene's side, read from its source.
+# About 8 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_struck_test.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_struck_test"; then echo "FAIL: air_struck_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_struck_test" "$ROOT" > "$OUT/air_struck_test.txt"; then
+    echo "pass: what a struck ship shows ($C)"
+  else
+    echo "FAIL: what a struck ship shows ($C; $OUT/air_struck_test.txt):"
+    grep "FAIL" "$OUT/air_struck_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

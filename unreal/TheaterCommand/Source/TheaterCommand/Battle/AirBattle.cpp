@@ -1974,6 +1974,17 @@ bool AAirBattle::Open(const FString& Why)
 		FString Column;
 		bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
 	}
+	// (AIR-SCENE.md item 160: the sea battles' filmed columns of water here too, wherever they are on there. The Mac's Midway of
+	// 24 December: a torpedo's column was white splinters above and black ones below, like two halves badly joined)
+	{
+		FString Columns;
+		S.bFilmWater = S.GroundFireOn == 1 && FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaSplashFilm="), Columns, false) && Columns == TEXT("1")
+			&& !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldSplash"));
+		if (S.bFilmWater)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: torpedoes, bombs and aircraft in the sea throw up the sea battles' filmed columns of water (their row splashfilm; -TheaterAirOldSplash: as before)."));
+		}
+	}
 	auto LayRows = [&S, bTorpedoColumn](FBattleEffects& Kit)
 	{
 		if (S.bFlakLook)
@@ -1996,9 +2007,14 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
 		}
-		if (bTorpedoColumn)
+		if (bTorpedoColumn || S.bFilmWater)
 		{
 			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::TorpedoFile));
+		}
+		if (S.bFilmWater)
+		{
+			Kit.LayOver(UTF8_TO_TCHAR(SeaSplashRows::SplashesFile));
+			Kit.LayOver(TEXT("battle-fx-air-splash.json")); // (over those two: seen from as far off as an air battle is watched)
 		}
 	};
 	LayRows(*Effects);
@@ -2057,6 +2073,13 @@ bool AAirBattle::Open(const FString& Why)
 		{
 			GroundFx->LayOver(TEXT("battle-fx-air-vapour.json")); // (laid as on the air's kit, so the two read the same recipe)
 		}
+		// (AIR-SCENE.md item 162: a bomb that bursts on a ship's deck was a tank shell's few sparks, one grey dot at 300 m, and
+		// burning petrol a flat yellow flower. With the filmed smoke both are fire that rolls over into its own smoke)
+		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBursts")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-struck.json"));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs on a ship's deck and burning petrol from the filmed smoke (-TheaterAirOldBursts: as before)."));
+		}
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
 				return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -2068,7 +2091,7 @@ bool AAirBattle::Open(const FString& Why)
 			// fires are laid as before, to the byte)
 			if (S.GroundFireOn == 1)
 			{
-				GroundFx->SetFilm(true);
+				GroundFx->SetFilm(true, S.bFilmWater); // (without M_SeaFilm: a line in the log, and those columns painted)
 			}
 			GroundFx->SetWind(WorldVector(AirSky::Wind.X, AirSky::Wind.Y, 0.0) * (1.0 / 100.0));
 			for (const TObjectPtr<USceneComponent>& Child : Root->GetAttachChildren())
@@ -2264,7 +2287,7 @@ void AAirBattle::Raise()
 			TMap<FString, FString> ShipColumns;
 			FString Column;
 			const bool bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
-			for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(false, bTorpedoColumn))
+			for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(S.bFilmWater, bTorpedoColumn || S.bFilmWater))
 			{
 				ShipColumns.Add(AirParts::Wide(Row.first), AirParts::Wide(Row.second));
 			}
@@ -10113,7 +10136,9 @@ void AAirBattle::PlayEffects()
 			{
 				// (a ditching, a glide on to the sea under control: a skip and spray, never a bomb's column)
 				// (flyShipFlak: the splash wall's 5-inch shells, "wall", a 105 to 127 mm shell's column)
-				Kit->ShellOfSize(At, E.What == "ditch" ? TEXT("light") : E.What == "wall" ? TEXT("how105") : E.Size >= 8.0 ? TEXT("bomb250") : E.Size >= 3.0 ? TEXT("light") : TEXT("grenade"), TEXT("water"));
+				// (bFilmWater: an aircraft's and a 5-inch shell's by the sea battles' rows, SeaSplashRows::InTheAir)
+				const std::string Filmed = S.bFilmWater ? SeaSplashRows::InTheAir(E.What, E.Size) : std::string();
+				Kit->ShellOfSize(At, !Filmed.empty() ? *AirParts::Wide(Filmed) : E.What == "ditch" ? TEXT("light") : E.What == "wall" ? TEXT("how105") : E.Size >= 8.0 ? TEXT("bomb250") : E.Size >= 3.0 ? TEXT("light") : TEXT("grenade"), TEXT("water"));
 			}
 			break;
 		case AirShow::FxKind::Crash:
@@ -10146,7 +10171,16 @@ void AAirBattle::PlayEffects()
 			// here it is only heard)
 			if (FBattleEffects* Kit = E.What != "ship" ? GroundKit() : nullptr)
 			{
-				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
+				if (S.bFilmWater && Struck == TEXT("water"))
+				{
+					// (a filmed column is seen from as far off as it needs, so no far form beside it; its number is taken all the same)
+					BombNext++;
+					Kit->ShellOfSize(At, AirParts::Wide(SeaSplashRows::InTheAir("bomb", E.Size)), Struck);
+				}
+				else
+				{
+					AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
+				}
 			}
 			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
 			if (Struck != TEXT("water"))
