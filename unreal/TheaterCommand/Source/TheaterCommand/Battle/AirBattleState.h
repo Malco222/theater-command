@@ -155,6 +155,7 @@ struct FAirBattleState
 	bool bFlying = false;
 	bool bFlyTried = false;     // looked for once, when the battle's first groups stand
 	double FlyT = 0.0;
+	double FlyWaited = 0.0;     // real seconds the target's shot has stood for the take-off's field (Flyover::Clock)
 	double GlideT = -1.0;       // real seconds into the glide; -1 before it
 	double GlideLong = 2.5;     // 0.8 when a click or a key cut the shots short
 	double FlyBars = 0.0;

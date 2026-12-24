@@ -186,6 +186,20 @@ describe('the foreign office and the room', () => {
     expect(TC.save().text).toBe(before);
   });
 
+  it('three times Yes and nothing counted yet: the line says when the count is taken', () => {
+    const g = loadGame(japan)!;
+    setParley(g, true);
+    chinaLosing(g);
+    TC.load(saveGame(g));
+    const row = TC.page('peace')!.sections[0].rows[0];
+    expect(row.tones?.slice(1, 4)).toEqual(['green', 'green', 'green']);
+    expect(row.lines[4]).toBe('0 of 6 months. All three hold now. The count is taken as each month turns, before the armies move, and last time they did not all hold.');
+    // (counted once, the months speak for themselves)
+    opening(g, 1);
+    TC.load(saveGame(g));
+    expect(TC.page('peace')!.sections[0].rows[0].lines[4]).toBe('1 of 6 months.');
+  });
+
   it('an offer: the chip, the head of the foreign office, ACCEPT on the page; accepted, the room shows the truce', () => {
     const g = loadGame(japan)!;
     setParley(g, true);
@@ -200,7 +214,7 @@ describe('the foreign office and the room', () => {
     expect(d.powers.find((p) => p.nat === 'CHN')!.note).toBe('At war with Japan and Manchukuo. China has offered you peace: open PEACE TALKS');
     expect(d.parley!.cards[0]).toMatchObject({ nat: 'CHN', n: 6, months: '6 of 6 months', signs: true, offer: true, then: 'China will sign if you ask.' });
     const p = TC.page('peace')!;
-    expect(p.headline).toBe('China has offered you peace. The offer stands while all three hold.');
+    expect(p.headline).toBe('China has offered you peace.'); // (one short line: the whole sentence stands in the card below)
     const row = p.sections[0].rows[0];
     expect(row.meter).toBe(1);
     expect(row.lines.slice(4)).toEqual(['6 of 6 months.', 'China has offered you peace. The offer stands while all three hold.', 'Each side keeps the ground it holds.', 'You would keep Nanking, Shanghai, Canton and 41 more.']);

@@ -1,0 +1,14 @@
+# Factories that stand out on the campaign map, on the whole world's map (run with -TheaterWorld): see NOTES-factories.md.
+# 001-003: Japan, September 1939
+start	JAP 1939-09 seed 1
+key	space
+close
+# 004: Tokyo at the height he plays at: a gold 3 beside its name, three halls beside the town, none in the sea or on its fleet's harbour
+look-at	Tokyo middle
+# 005: Osaka near: four halls, four plumes
+look-at	Osaka near
+# 006-007: America's east: grey signs, four each at New York, Pittsburgh and Detroit; their halls on land, none on a lake
+look-at	New York middle
+look-at	Detroit near
+# 008: Japan from high up: only towns of two factories or more keep a sign
+look-at	Tokyo far

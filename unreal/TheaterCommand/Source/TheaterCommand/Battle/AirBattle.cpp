@@ -2128,6 +2128,7 @@ bool AAirBattle::Open(const FString& Why)
 			Lens.ColorGain = FVector4(FMath::Clamp(Red, 0.5, 1.5), 1.0, FMath::Clamp(Blue, 0.5, 1.5), 1.0);
 			UE_LOG(LogTheater, Display, TEXT("Air battle: over land, the grade's warmth eased to red %.2f, blue %.2f."), Red, Blue);
 		}
+		FilmLook(Eye->GetCameraComponent()->PostProcessSettings); // (the row "flyFilmLook": the dark film look)
 	}
 	{
 		// The scene's own drawing size, for timing (build 1734: on Brian's 2881 by 1786 window the scene is drawn at the
@@ -2771,6 +2772,16 @@ void AAirBattle::LayLand()
 		LandNear = MoveTemp(Made.Levels[0].Each[0]);
 	}
 	Made.Levels.Empty();
+}
+
+FString AAirBattle::BombGround(double X, double Y) const
+{
+	// (no painted country, a stage's own ground, or the pool still painting: earth, as every bomb was)
+	if (LandPictures.Num() == 0 || !LandMade.IsValid() || !LandMade->Painter || (Stage && Stage->IsRaised()))
+	{
+		return TEXT("earth");
+	}
+	return UTF8_TO_TCHAR(AirLand::BurstsOn(LandMade->Painter->What(X, Y)));
 }
 
 void AAirBattle::ScarLand(double X, double Y, double Kilograms)
@@ -3834,11 +3845,15 @@ void AAirBattle::LayDeckShade()
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: M_DeckShade is missing (run Tools/build_content.sh): under the deck the sun is dimmed by the eye's height alone."));
 		return;
 	}
-	const AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
+	AirSky::DeckShade Shade = AirSky::ShadeOf(State->Sky);
 	if (Shade.Side <= 0)
 	{
 		return;
 	}
+	// (the target under its break in the sun: the light through the break itself falls kilometres down-sun of it)
+	const AirSky::Vec Aim(State->Sky.TargetX, State->Sky.TargetY, AirGround::BoardLand::LandHigh), Toward = State->SkyPlace.Sun.Unit(AirSky::Vec(0.0, 0.0, 1.0));
+	const double Shaded = Shade.At(Aim, Toward);
+	const bool bOpened = AirSky::OpenTarget(Shade, State->Sky, Toward);
 	DeckShadeSheet = DeckShadePicture(Shade);
 	if (!DeckShadeSheet)
 	{
@@ -3866,6 +3881,11 @@ void AAirBattle::LayDeckShade()
 	bDeckShade = true;
 	UE_LOG(LogTheater, Display, TEXT("Air battle: the deck's shade on the sun, %d squares a side over %.0f km, %.2f of the sun through a tile, %.2f on the whole; read at %.0f m, none over %.0f m."),
 		Shade.Side, Shade.Period / 1000.0, Shade.Through, Shade.Mean(), Shade.Z, Shade.Top);
+	if (bOpened)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the target under its break in the clouds gets %.2f of the sun (%.2f through the deck alone), all of it out to %.1f km."),
+			Shade.At(Aim, Toward), Shaded, AirSky::TargetSunWhole / 1000.0);
+	}
 }
 
 UTexture2D* AAirBattle::DeckShadePicture(const AirSky::DeckShade& Shade)
@@ -4912,6 +4932,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.bFlyTried = true;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
+			// (a squadron that takes off from one of a stage's own runways runs along it: AIR-SCENE.md item 142)
+			if (S.bHomeField && Stage && Stage->IsRaised())
+			{
+				std::vector<AirDesk::Flyover::Strip> Strips;
+				for (const FStageRunway& Runway : Stage->RunwaysOnBoard())
+				{
+					Strips.push_back({ Runway.At.X, Runway.At.Y, Runway.Heading, Runway.Long });
+				}
+				S.Fly.SetStrips(Strips);
+			}
 			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
 			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was.
 			// 23 December 2026, "why does the scramble fighters clip new show the fighters": where the defence still
@@ -4924,6 +4954,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
+			S.FlyWaited = 0.0;
 			S.GlideT = -1.0;
 			S.FlyBars = 1.0;
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover, %.1f s: the raid (group %d), the target, %s"), S.Fly.Length(), S.Fly.RaidGroup(),
@@ -9776,7 +9807,7 @@ void AAirBattle::PlayEffects()
 					}
 					if (Was->Kit && Was->Kit != On.Kit)
 					{
-						Was->Kit->TrailStop(E.Key);
+						Was->Kit->TrailStop(E.Key, true);
 					}
 				}
 				TrailKits.Add(E.Key, On);
@@ -9802,7 +9833,7 @@ void AAirBattle::PlayEffects()
 						// does not light again, and laid on from here)
 						if (On->Kit)
 						{
-							On->Kit->TrailStop(E.Key);
+							On->Kit->TrailStop(E.Key, true);
 						}
 						On->Kit = Kit;
 						AirParts::TrailStart(Kit, On->KindT, E.Key, At, Velocity, On->Kind, On->Span);
@@ -10024,11 +10055,15 @@ void AAirBattle::PlayEffects()
 			}
 			break;
 		case AirShow::FxKind::BombHit:
+		{
+			// (what it strikes: the flight core knows the open sea; what the painted country has there, a town, a wood or a
+			// river, its painter knows. AIR-SCENE.md item 140)
+			const FString Struck = E.What == "water" ? FString(TEXT("water")) : BombGround(E.At.X, E.At.Y);
 			if (FBattleEffects* Kit = GroundKit())
 			{
-				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), E.What == "water" ? TEXT("water") : TEXT("earth"));
+				AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 			}
-			if (E.What != "water")
+			if (Struck != TEXT("water"))
 			{
 				ScarLand(E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0);
 				// (on or beside an oil tank of the stage: it goes up, once, its ball kept for rule 13)
@@ -10067,6 +10102,7 @@ void AAirBattle::PlayEffects()
 				}
 			}
 			break;
+		}
 		case AirShow::FxKind::Sound:
 		{
 			// The event's cue at its point (handoff section 3), a far take for a blast past the explosions' farTakesFrom.
@@ -10215,7 +10251,7 @@ void AAirBattle::AimEye(double Real)
 	// strategy camera has found its place).
 	if (S.bFlying && S.GlideT < 0.0)
 	{
-		S.FlyT += Real;
+		S.FlyT = S.Fly.Clock(S.FlyT, Real, HomeMaking(), S.FlyWaited);
 		if (S.FlyT < S.Fly.Length())
 		{
 			const AirDesk::Flyover::Shot Shot = S.Fly.At(S.FlyT, S.Show.Groups(), S.Show.Planes());

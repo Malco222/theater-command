@@ -4065,3 +4065,96 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_hull_test K10, air_wreck_test. Run against a stand-in for the engine over all 29 types: the number lies where the
    type's did, to the last point, and is there on the first frame near. Not built by Unreal yet, not on the Mac.
    Look for: two or three Spitfires, Mustangs or Lancasters side by side, each with a different number, also right after a cut.
+139. **The target lies in the sun** (release 2, 24 December 2026; inside the row "flyBombBreak": no new row, no asset). The Mac's
+   night of 24 December: Bremen under the clouds near black at half past twelve. The break in the deck lets the eye see the
+   city, but the light that comes through it falls down-sun, 6 km off under Bremen's 13 degree sun, so the city itself lay in
+   the deck's shade with a sixth of the sun. `AirSky::OpenTarget` lets all of it through to the target out to 4.5 km from the
+   aim, faded into the deck's shade over 3.5 km more, as `HomeSun` does for the take-off's field; it is laid with the deck's
+   shade (`LayDeckShade`) and again when the field's own gap is opened. Only a land target with a break has it: ships under
+   a deck (`bShips`) are as they were.
+   The log: "the target under its break in the clouds gets 1.00 of the sun".
+   Tests: air_bomb_eye_test, on Bremen's and the Lancasters' raids, at a sun 13, 30 and 60 degrees up: over 0.98 of the sun
+   on every burst in the picture and within 4 km of the aim, the deck's own shade from 9 km out, nothing darker anywhere.
+   Look for: the city's streets, river and fields to be told apart in the bomb run and after the bombs have struck.
+140. **Bombs no longer stand on the city in square bars** (release 2, 24 December 2026; `far.bombs` in
+   `Content/Effects/battle-fx.json`, `FarPart` in the effects kit, one call in the air battle: no row, no asset). A bomber's
+   nine to twelve bombs strike some 13 m apart, and each laid the same cloud 60 m across, so a stick was one even bar with
+   straight sides and square ends, and white. Now no two clouds are alike (`loose` on a part: its width, its place, its tint,
+   its climb), and one to three smaller ones roll out of each in its first two seconds. `ground_light.town` 0.45: brick dust
+   and soot, not flour. Only a part that stands for one bomb; a part drawn out along a row (the land battles') is as it was.
+   What a bomb strikes: the flight core knows only the open sea, so a bomb in the Weser threw up earth and left a crater in
+   the water. `AAirBattle::BombGround` asks the painted country (`Painter::What`, about a microsecond) and gives the kit
+   "town", "woods", "water" or "earth" (`AirLand::BurstsOn`); a stage's ground is earth as before.
+   To leave the look out: take the `loose` and `ground_light` keys out; every bomb then lays the pieces it laid.
+   Tests: `Tools/fx_air_ends` (the bombs), air_field_test (the grounds).
+   Look for: a ragged gray cloud over the city that grows and drifts, white columns where a stick crosses the river.
+141. **A smoke trail's end** (release 2, 24 December 2026; the effects kit, and `game.trail_fray` in battle-fx.json: no row, no
+   asset). The Mac's black slab behind a bomber, its square cut and the ruled edges at Oahu and behind the Lancaster were four
+   faults of `TheaterFxCore`:
+   - when a crew puts a fire out, or smoke catches fire, the trail goes on as another kind and the kit forgot which of its
+     long lengths hung behind it: every old short piece came back to stand in for its length, so the whole trail turned twice
+     as dark, in square steps. Each run of a trail now keeps the count of its own (`RunGone`, `NewRun`, `Bit::Run`);
+   - the first piece of the new kind started where the aircraft was, a gap of up to 190 m behind her from far off. It now
+     reaches back to the last piece of the old, and shows, pales and comes up by both ends' own clocks;
+   - a trail's last length ended square. It now thins toward its last piece and is slowly eaten back (`trail_fray`: over 1 s of
+     flight, 1.5 s after the end; over 4 s of it, 6 s after): fire put out, aircraft gone, or a place given up to another trail.
+     Smoke handed from one kit to the other as she falls through the cloud's base does not fray (`TrailStop(Id, true)`);
+   - where a strip's side bows out more than its neighbour, its two fans were laid back over themselves, a dark ruled line
+     along the trail. A point drawn in past the line from the strip's middle to its next corner is now held on that line.
+   To leave the fray out: take `trail_fray` out. The other three have no key: they are faults.
+   Tests: `Tools/fx_air_ends`, new: 18 checks, 13 of which the kit fails as it was. A fire put out 2.5 km off: the largest step
+   along the trail 0.4 pixels, before 10.6; the fold's 0.2, before 62.9. `Tools/battle_fire/golden-film-off.txt` is made again.
+   Look for: a bomber whose crew puts out an engine: the black trail stays, turns white at the engine and thins away.
+142. **Wheeler Field under the American take-off** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no
+   asset). The Mac's night of 24 December, Oahu: the Warhawks took off over bare golden hills. Items 121 and 127 lay a field only
+   over a country the painter painted; a stage's land is a mesh, a point every 150 m, made to be seen from the raid's height.
+   `Battle/AirStageLand` paints that same land from close to, for that shot alone, by the stage's own colours: where it is
+   green, sugar cane and pineapple in plots with rows and red dirt lanes; where it is red earth, fields newly planted; where
+   dark, forest; wooded gulches between them, plantation camps, the town of Wahiawa and the reservoir where the map has them.
+   Toward the last picture's edge it runs out into the stage's own colours. The pictures lie on the land's own triangles
+   (`Under`) and all that stands there is lifted onto the slope (`Drape`), so nothing hangs in the air or sinks.
+   - The squadron takes off along the stage's own runway (`Flyover::SetStrips`: 70 degrees by the compass at Wheeler), no
+     longer straight at the harbour; so the shot looks north-east over the field to the mountains, not into the low sun.
+   - `Site.bUntouched`: the field as it stood that morning, no hangar burnt, no craters, no flak posts, fourteen Warhawks
+     wing to wing in two rows on the apron, two in pens and four taxiing out; palms along the huts.
+   - The stage's bare gray strip there is left out while the field shows (`ShowRunwayBy`): each runway of a stage is a mesh of
+     its own now (`AirGround::TakePaint`), eleven faces to three on Midway, fifteen to seven on Oahu.
+   - No field where the land is too steep or at the water's edge (Ford Island, Haleiwa): the shot is as it was.
+   It is asked for as the flyover begins, 9.5 s before its shot, for there is no ground of the battle's own to wait for.
+   The log: "the take-off's field, USA: ... faces in ... pieces, ... laid ... s before its shot", or why there is none.
+   Tests: air_field_test, over the Oahu stage itself (`Tools/air_show/stage_ground.h` reads and paints a stage as the scene does).
+   Look for: the first picture of the third shot: a runway under them, hangars and rows of parked fighters to the left, green
+   and red fields beyond, no gray slab across the grass, no edge where the painted ground ends; the glide away clean.
+143. **The take-off's shot waits for its field** (release 2, 24 December 2026; inside the row "flyHomeField": no new row, no asset).
+   In one of the Mac's runs of 24 December Bremen's third shot came without its airfield. A field over a painted country can be
+   asked for only once the battle's own ground is laid; that run's ground was late, the field was asked for 2.4 s before its shot,
+   and a field still being made as its shot begins is left out whole. Item 131's faster painter makes that rare (both together 7 s
+   on four cloud threads, 9.5 s are there), but a warm Mac may still be late.
+   - `Flyover::Clock`: while the field is being painted or laid (`HomeMaking`), the opening's clock stands 1 ms before the cut to
+     the third shot, `FieldWait` = 3 s of real time at most, and goes on with the very frame that has the field whole. Only that
+     clock stands: the eye rests where the second shot ends anyway, and the bombers, flak and clouds of the picture go on.
+   - A field made in time, a stage without one, an opening without a scramble, the row off: the clock is as it was.
+   - Later than 3 s: left out whole as before.
+   The log: "the take-off's shot waited ... s for its field", or, left out, how long it had waited.
+   Tests: air_field_test, on all eight recordings with a scramble: no wait; 1.2 s late is 1.2 s of wait with the eye at rest; never
+   made is 3 s, also at a picture a second.
+144. **The dark film look in the air** (release 2, 24 December 2026; row "flyFilmLook", "The dark film look in the air", OFF
+   until Brian's pick; `-TheaterAirFilmLook` / `-TheaterAirNoFilmLook`). His words of 23 December: "gritty and dark not
+   pristine", "like a 3d movie production". What the Mac's pictures of 24 December measure: half of a raid's picture over Bremen
+   lies above 204 to 221 of 255; the silver Mustang's side is 226 to 240, white paint; Oahu's Zero 235 on a paint of 143. The
+   battles' grade leaves the light as it comes (0 stops) at a contrast of 1.42; the land battles were taken half a stop down on
+   22 November, the air never was.
+   `Battle/AirFilmLook.h`, laid over the grade as the eye is made (`AAirBattle::FilmLook`): over land 1.05 stops down at a
+   contrast of 1.30 and the darks (light up to 0.28) given 1.75 times their light back, so only what is bright comes down.
+   A pale sky of 221 comes to 164, a cloud's lit top of 245 to 217 (more between the two than before), 24 (the city under its
+   deck, smoke, a hull's shaded side) to 18. At sea and over an island, darker already, about half of that. By night nothing.
+   A plain stop down was tried first: it took the city under its deck and the sea near the eye down to 12.
+   `Tools/air_film/film_lens.py` writes out the grade and the engine's film curve, takes a picture of the Mac's back to its
+   light and develops it with other numbers, so a lens can be judged on the Mac's own pictures before anything is built:
+   `film_lens.py picture.jpg out.jpg --new "stops=-0.8 contrast=1.2"` (over land add `--old "red=1 blue=1"`). `--check` holds
+   the two lenses to the above, reading the header. The words over a picture darken with it there; in the game they do not.
+   Numbers to try on the Mac: `-TheaterAirFilm=stops,contrast,darkgain,darkmost,darks,middles,brights,red,blue`, empty = its own.
+   Cost: none, the same step with other numbers. The log: "the dark film look is on (over land): ...", or that night leaves it out.
+   Look for: Bremen by day, from above and riding a Mustang: a steel sky, clouds with shape, metal that is grey; a B-17's
+   letters and star still read; the city under the deck no darker than hard to see; flames still bright. Wrong: a murky
+   picture, enemies lost against the sky, the menus darker.

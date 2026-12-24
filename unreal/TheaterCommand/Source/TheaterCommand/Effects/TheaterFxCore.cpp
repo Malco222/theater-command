@@ -488,6 +488,9 @@ namespace TheaterFx
 		MostLying = static_cast<size_t>(std::clamp(Num("ground_cases.most_lying", 200.0), 0.0, 5000.0));
 		CaseFar = std::max(1.0, Num("ground_cases.draw_within_m", 150.0));
 		TrailCutFade = SafeNum(Num("game.trail_cut_fade_s", 3.0), 0.05, 60.0, 3.0); // (an aircraft trail's piece cut to end with a later one: Bit::CutAt)
+		TrailFray.A = SafeNum(Num("game.trail_fray.over_s.0", 0.0), 0.0, 60.0, 0.0); // (where an aircraft's smoke leaves off: see TrailEnd)
+		TrailFray.B = SafeNum(Num("game.trail_fray.over_s.1", TrailFray.A), 0.0, 60.0, TrailFray.A);
+		TrailFrayIn = SafeNum(Num("game.trail_fray.in_s", 2.0), 0.05, 60.0, 2.0);
 		// (burst.far, FX3: see Shell. The row is on with its full_px; every number held to what it can mean)
 		bLandFar = Has("burst.far.full_px");
 		LandFullPx = bLandFar ? SafeNum(Num("burst.far.full_px", 0.0), 0.0, 1.0e4, 0.0) : 0.0;
@@ -658,6 +661,8 @@ namespace TheaterFx
 		GunRounds.clear();
 		Firings.clear();
 		Trails.clear();
+		TrailEnds.clear();
+		RunsGone.clear();
 		Falls.clear();
 		Dusts.clear();
 		FlamesDue.clear();
@@ -6439,6 +6444,27 @@ namespace TheaterFx
 		Du->Owed = std::fmod(Du->Owed + Long, Spacing);
 	}
 
+	double Battle::OverGround(const Vec& From, const Vec& To) const
+	{
+		// (asked every 10 m or so; the first and last 8% of the way are the gun's own and the target's: a man lying behind
+		// his crest shoots over it, and no arc could lift him clear of the ground he lies on)
+		const Vec Line = To - From;
+		const double Dist = Line.Length();
+		const int N = std::clamp(static_cast<int>(Dist / 10.0), 6, 48);
+		double Most = 0.0;
+		for (int K = 1; K < N; ++K)
+		{
+			const double U = static_cast<double>(K) / N;
+			if (U < 0.08 || U > 0.92) continue;
+			const Vec P = From + Line * U;
+			const double Arc = 4.0 * U * (1.0 - U); // (the arc's height here, of its middle's)
+			const double Short = Height(P.X, P.Y) - P.Z;
+			if (Short > 0.0) Most = std::max(Most, Short / Arc + 0.25);
+		}
+		// (never more than a gun laid a degree or so high: past that the ground is a hill, and the fight's business)
+		return std::min(Most, 0.008 * Dist);
+	}
+
 	void Battle::Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* GroundIn)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
@@ -6497,6 +6523,7 @@ namespace TheaterFx
 		const double SpurtChance = bOnGround ? Num("bullet_strike.spurt_chance", 0.5) : 0.0;
 		const double Scatter = 0.4 + Dist * Num("bullet_strike.spread_mil", 12.0) * 0.001;
 		const double Reach = Dist / std::max(Speed, 1.0);
+		double Over = -1.0; // (SetTracersOver: how high this burst's tracers arc over the ground between; not asked yet)
 		// (art director: the grit up close. Within ground_cases.within_m of the eye a machine gun throws its spent brass out
 		// of its right side every round, flicking, tumbling and glinting, to lie a moment in the dirt beside it. Its own
 		// dice, so the rounds and strikes fall as they always did)
@@ -6709,7 +6736,18 @@ namespace TheaterFx
 			}
 			else
 			{
-				Streak(T, From, Aim, Speed, std::min(Life, Reach));
+				if (bTracersOver && Over < 0.0) Over = OverGround(From, To); // (once a burst: the way to the mark, not each round's own scatter)
+				if (Over > 0.0)
+				{
+					// (thrown Over metres up at its middle and back to the strike: the climb and the pull that does it)
+					const double Pull = 8.0 * Over / (Reach * Reach);
+					const Vec Vel = Aim * Speed + ZUp * (0.5 * Pull * Reach);
+					Tracer(T, From, Vel.Unit(Aim), Vel, std::min(Life, Reach), 0.0, Pull);
+				}
+				else
+				{
+					Streak(T, From, Aim, Speed, std::min(Life, Reach));
+				}
 			}
 			// (a tracer striking the ground or armour sometimes skips up at an angle)
 			if (Reach < Life && D.U() < Num("tracer.ricochet.chance", 0.18))
@@ -8763,6 +8801,7 @@ namespace TheaterFx
 						Tr.Prev.bOn = Tr.Kept.bOn = Tr.bWander = false;
 						Tr.Wide = 0.0;
 						Tr.NextKept = Tr.Puffs;
+						NewRun(Tr, Now); // (the smoke it left off with frays at its end, by its run: what comes now is another's)
 					}
 				}
 				if (Tr.Kind != Name)
@@ -8784,6 +8823,20 @@ namespace TheaterFx
 		Tr.NextStream = Now;
 		TrailKind(Tr, Name, Now, false);
 		Trails.push_back(Tr);
+	}
+
+	void Battle::NewRun(Trailing& Tr, double Now)
+	{
+		if (Tr.Run != 0 && (Tr.BarsLaid > 0 || Tr.FarK > 1.0))
+		{
+			RunGone G;
+			G.Run = Tr.Run;
+			G.Bars = Tr.BarsLaid;
+			G.At = Now;
+			RunsGone.push_back(G);
+		}
+		Tr.Run = ++TrailRuns;
+		Tr.RunEnd = -1.0e18;
 	}
 
 	void Battle::TrailKind(Trailing& Tr, const std::string& Name, double Now, bool bChange)
@@ -8821,10 +8874,19 @@ namespace TheaterFx
 				Tr.FlameStartWas = Old.SmokeStart;
 			}
 		}
+		if (bChange && bOldBars)
+		{
+			// (a kind that lays lengths of its own that hang on takes the line on from the old one's. One that lays none, as the
+			// extinguisher's white puff does, leaves the old one's end standing: that frays as the puff thins)
+			const TrailRow& To = TrailRowOf(Name);
+			if (!(To.Core > 0.0 && To.ThinAfter > 0.0 && To.ThinKeep > 1 && To.Life > To.ThinAfter))
+			{
+				EndTrail(Tr, Now + 0.3 * SafeNum(To.Life, 0.0, 60.0, 0.0), TrailRuns + 1);
+			}
+		}
 		Tr.Kind = Name;
 		Tr.KindBorn = Now;
-		Tr.Run = ++TrailRuns; // (a kind of its own: a kind change is ruled by its own rows, never a cut. Bit::CutAt)
-		Tr.RunEnd = -1.0e18;
+		NewRun(Tr, Now); // (a kind of its own: a kind change is ruled by its own rows, never a cut. Bit::CutAt)
 		const TrailRow& Row = TrailRowOf(Name);
 		Tr.NextGout = Tr.GoutFrom = Tr.GoutUntil = Tr.FadeFor = Tr.KindFor = Tr.FlameWas = Tr.FlameOutBy = Tr.FlameShrinkS = 0.0;
 		// (blend_s: the new kind's pieces start as the last piece laid was, and go over to their own; no dice)
@@ -9033,10 +9095,13 @@ namespace TheaterFx
 				}
 			}
 			B.Smear = 3.0 * Row.Spacing; // (the most it reaches back: for what is off the screen, and the sun through its edge)
-			if (Tr.bPuffAt && (At - Tr.PuffAt).Length() < 3.0 * Row.Spacing)
+			const double Behind = Tr.bPuffAt ? (At - Tr.PuffAt).Length() : 1.0e18;
+			if (Behind < std::max(3.0 * Row.Spacing, Tr.Prev.Run != Tr.Run ? Tr.PuffReach : 0.0))
 			{
 				B.Back = Tr.Prev;
+				B.Smear = std::max(B.Smear, Behind); // (the first piece after a far trail's kind, which stood further apart)
 			}
+			Tr.PuffReach = 3.0 * Row.Spacing;
 		}
 		if (Row.TailWide.B > 0.0)
 		{
@@ -9086,7 +9151,9 @@ namespace TheaterFx
 				// the last, as wide and as dark there as that one is and nothing at this end, so the old trail thins away
 				// to where it ended. Left as it was, its last length ended square across the sky. A kind that lays its
 				// own carries the line on instead)
-				if (bRibbon && Tr.Kept.bOn && Tr.bKeptAt && (At - Tr.KeptAt).Length() < Tr.Close.Smear)
+				// (nor any where it frays at its end, game.trail_fray: the short pieces out there stand in for it, and with both
+				// the last stretch was dark twice over)
+				if (bRibbon && Tr.Kept.bOn && Tr.bKeptAt && TrailFray.B <= 0.0 && (At - Tr.KeptAt).Length() < Tr.Close.Smear)
 				{
 					Bit C = B;
 					C.R0 = Tr.Kept.R0;
@@ -9206,11 +9273,18 @@ namespace TheaterFx
 					{
 						C.Back = Tr.Kept;
 					}
+					else if (TrailFray.B > 0.0 && T - Tr.KindBorn < Row.RampS + Row.ThinKeep * Row.Spacing / std::max(Carry.Length(), 20.0))
+					{
+						// (the first length of a trail that begins here: it comes up from nothing, so the old end is no square
+						// one either. Not one taken over from another kit, long since at its full look)
+						C.Alpha = 0.0015;
+					}
 					Tr.Kept.From = C.From;
 					Tr.Kept.Vel = C.Vel;
 					Tr.Kept.Way = Way;
 					Tr.Kept.Rise = C.Rise;
 					Tr.Kept.Born = C.Born;
+					Tr.Kept.Run = Tr.Run;
 					Tr.Kept.R0 = C.R0;
 					Tr.Kept.RMid = C.RMid;
 					Tr.Kept.R1 = C.R1;
@@ -9228,6 +9302,12 @@ namespace TheaterFx
 					Tr.Kept.Cool = C.Cool;
 					Tr.Kept.PaleTo = C.bSoft ? (C.PaleBy > 0.0 ? C.PaleTo : 1.0) : -1.0;
 					Tr.Kept.LumpsFrom = C.SmearHold;
+					Tr.Kept.PaleFrom = C.PaleFrom;
+					Tr.Kept.PaleBy = C.PaleBy > 0.0 ? C.PaleBy : -1.0;
+					Tr.Kept.ShowFrom = C.ShowFrom;
+					Tr.Kept.ShowBy = C.ShowBy > 0.0 ? C.ShowBy : -1.0;
+					Tr.Kept.Hold = C.Hold;
+					Tr.Kept.Core = C.Ribbon;
 					Tr.Kept.bOn = true;
 					Tr.Kept.CutAt = C.CutAt; // (the pre-check on d2356292: re-pointed field by field, it kept an old cut, and every later piece took it as its far end's)
 					Tr.KeptWay = Way;
@@ -9239,6 +9319,17 @@ namespace TheaterFx
 					}
 					Bits.push_back(C);
 					++Tr.BarsLaid;
+					if (C.Back.bOn && C.Back.Run != Tr.Run)
+					{
+						// (this one lies over the last short pieces of the kind before too)
+						for (RunGone& G : RunsGone)
+						{
+							if (G.Run == C.Back.Run)
+							{
+								++G.Bars;
+							}
+						}
+					}
 					if (Tr.FarK > 1.0)
 					{
 						B.Billow = FarTrailBillow * Clamp01(Tr.FarK - 1.0); // (the short piece here as lumpy as the rest: Bit::Billow)
@@ -9328,6 +9419,7 @@ namespace TheaterFx
 			Tr.Prev.Way = Way;
 			Tr.Prev.Rise = B.Rise;
 			Tr.Prev.Born = B.Born;
+			Tr.Prev.Run = Tr.Run;
 			Tr.Prev.R0 = B.R0;
 			Tr.Prev.RMid = B.RMid;
 			Tr.Prev.R1 = B.R1;
@@ -9345,6 +9437,16 @@ namespace TheaterFx
 			Tr.Prev.Cool = B.Cool;
 			Tr.Prev.PaleTo = B.bSoft ? (B.PaleBy > 0.0 ? B.PaleTo : 1.0) : -1.0;
 			Tr.Prev.LumpsFrom = B.SmearHold;
+			Tr.Prev.PaleFrom = B.PaleFrom;
+			Tr.Prev.PaleBy = B.PaleBy > 0.0 ? B.PaleBy : -1.0;
+			Tr.Prev.ShowFrom = B.ShowFrom;
+			Tr.Prev.ShowBy = B.ShowBy > 0.0 ? B.ShowBy : -1.0;
+			Tr.Prev.Hold = B.Hold;
+			Tr.Prev.Core = B.Ribbon;
+			Tr.Prev.StandA = B.StandA;
+			Tr.Prev.StandFrom = B.StandFrom;
+			Tr.Prev.StandBy = B.StandBy;
+			Tr.Prev.StandBars = B.StandBars;
 			Tr.Prev.bOn = true;
 			Tr.Prev.CutAt = B.CutAt; // (as Kept: a new piece is uncut)
 		}
@@ -10095,15 +10197,74 @@ namespace TheaterFx
 		Tr.LastPuffAt = At;
 	}
 
-	void Battle::TrailStop(int Id)
+	void Battle::TrailStop(int Id, bool bGoesOn)
 	{
 		for (Trailing& Tr : Trails)
 		{
 			if (Tr.Id == Id)
 			{
+				if (Tr.bOn && !bGoesOn)
+				{
+					EndTrail(Tr, Tr.Last);
+				}
 				Tr.bOn = false;
 			}
 		}
+	}
+
+	void Battle::EndTrail(const Trailing& Tr, double At, uint32_t NextRun)
+	{
+		// (nothing of its own in the air to end: no strip laid by this run)
+		if (TrailFray.B <= 0.0 || Tr.Run == 0 || !((Tr.Prev.bOn && Tr.Prev.Run == Tr.Run) || (Tr.Kept.bOn && Tr.Kept.Run == Tr.Run)))
+		{
+			return;
+		}
+		auto Add = [this](const TrailEnd& E)
+		{
+			const auto Low = std::lower_bound(TrailEnds.begin(), TrailEnds.end(), E.Run, [](const TrailEnd& L, uint32_t R) { return L.Run < R; });
+			if (Low == TrailEnds.end() || Low->Run != E.Run)
+			{
+				TrailEnds.insert(Low, E);
+			}
+		};
+		TrailEnd E;
+		E.Run = Tr.Run;
+		E.At = At;
+		E.LastPuff = Tr.Prev.Run == Tr.Run ? Tr.Prev.Born : At;
+		E.LastBar = Tr.Kept.Run == Tr.Run ? Tr.Kept.Born : E.LastPuff;
+		E.bStoodIn = Tr.Prev.StandA > 0.0;
+		Add(E);
+		if (NextRun != 0)
+		{
+			E.Run = NextRun;
+			E.bAhead = true;
+			Add(E);
+		}
+	}
+
+	double Battle::Frayed(uint32_t Run, double Born, bool bBar, double Now) const
+	{
+		if (TrailEnds.empty() || Run == 0)
+		{
+			return 1.0;
+		}
+		const auto Low = std::lower_bound(TrailEnds.begin(), TrailEnds.end(), Run, [](const TrailEnd& L, uint32_t R) { return L.Run < R; });
+		if (Low == TrailEnds.end() || Low->Run != Run || Now <= Low->At)
+		{
+			return 1.0;
+		}
+		// (thinnest at its end, nothing there, whole again Over seconds of flight behind it. The end thins in over in_s; how
+		// far back it does eats on more slowly, over four times that, so the smoke already in the air stays there. The
+		// lengths that hang on end short of the last short pieces, and would stand square there once those have gone: so its
+		// end moves back to theirs before then. A far trail's last short pieces stand in for a length to come, so there the
+		// two kinds thin alike, or a step showed where the last length ends; near, nothing is as dark past it as it is with
+		// it, and the lengths thin to their own end from the start)
+		const double In = Clamp01((Now - Low->At) / TrailFrayIn), Eased = In * In * (3.0 - 2.0 * In);
+		const double Eats = Clamp01((Now - Low->At) / (4.0 * TrailFrayIn)), Back = Eats * Eats * (3.0 - 2.0 * Eats);
+		const double Last = Low->LastPuff + (std::min(Low->LastBar, Low->LastPuff) - Low->LastPuff) * (bBar && !Low->bStoodIn ? 1.0 : Back);
+		const double Over = std::max(TrailFray.A + (TrailFray.B - TrailFray.A) * Back, 1.0e-3);
+		const double Behind = Clamp01(Low->bAhead ? (Born - Low->LastPuff) / std::max(TrailFray.A, 1.0e-3) : (Last - Born) / Over);
+		return 1.0 - Eased * (1.0 - Behind * Behind * (3.0 - 2.0 * Behind));
 	}
 
 	void Battle::AirFall(double Now, int Id, const Vec& At, const Vec& Velocity, const char* Kind, double SpanM, double DeckZ, int Look, bool bBombs)
@@ -16226,8 +16387,8 @@ namespace TheaterFx
 		std::sort(TrailCuts.begin(), TrailCuts.end(), [](const TrailCut& L, const TrailCut& R) { return L.Run != R.Run ? L.Run < R.Run : L.LaidBy < R.LaidBy; });
 		for (Trailing& Tr : Trails)
 		{
-			Tr.Kept.CutAt = CutOf(Tr.Run, Tr.Kept.Born, Tr.Kept.CutAt);
-			Tr.Prev.CutAt = CutOf(Tr.Run, Tr.Prev.Born, Tr.Prev.CutAt);
+			Tr.Kept.CutAt = CutOf(Tr.Kept.Run != 0 ? Tr.Kept.Run : Tr.Run, Tr.Kept.Born, Tr.Kept.CutAt);
+			Tr.Prev.CutAt = CutOf(Tr.Prev.Run != 0 ? Tr.Prev.Run : Tr.Run, Tr.Prev.Born, Tr.Prev.CutAt);
 		}
 	}
 
@@ -16247,7 +16408,7 @@ namespace TheaterFx
 				B.CutAt = CutOf(B.TrailRun, B.Born, B.CutAt);
 				if (B.Back.bOn)
 				{
-					B.Back.CutAt = CutOf(B.TrailRun, B.Back.Born, B.Back.CutAt);
+					B.Back.CutAt = CutOf(B.Back.Run != 0 ? B.Back.Run : B.TrailRun, B.Back.Born, B.Back.CutAt); // (where the trail changed kind, by the old kind's own, as the piece it reaches back to is)
 				}
 			}
 			if (!Gone(Bits[I]))
@@ -16263,6 +16424,8 @@ namespace TheaterFx
 		}
 		Numbered = Bits.size();
 		TrailCuts.clear();
+		TrailEnds.erase(std::remove_if(TrailEnds.begin(), TrailEnds.end(), [Now](const TrailEnd& E) { return Now - E.At > 90.0; }), TrailEnds.end()); // (its smoke is long gone)
+		RunsGone.erase(std::remove_if(RunsGone.begin(), RunsGone.end(), [Now](const RunGone& G) { return Now - G.At > 60.0; }), RunsGone.end()); // (its short pieces are)
 		BallLamps.erase(std::remove_if(BallLamps.begin(), BallLamps.end(), [Now](const BallLamp& L) { return !(Now <= L.Born + L.Life + 1.0); }), BallLamps.end());
 		// (a flash goes once its lamp has had its two frames, or after half a second unseen)
 		Flashes.erase(std::remove_if(Flashes.begin(), Flashes.end(), [this, Now](const Flash& F) { return (F.FirstFrame >= 0 && FrameNo - F.FirstFrame >= 2 && !(F.LampS > 0.0 && Now < F.Born + F.LampS)) || Now > F.Born + 0.5; }), Flashes.end()); // (a naval gun's, LampS: kept while its lamp goes down)
@@ -16424,8 +16587,11 @@ namespace TheaterFx
 		else
 		{
 			const Paint P = PaintOf(S.Ground);
-			F.Dark = P.Heavy.Mix(P.Soil, 0.5);
-			F.Light = P.Smoke.Mix(P.Dust, 0.35);
+			// (ground_light: a ground's own share of its light, none asked 1. A town's rubble is paler than the rest, and a
+			// whole raid's of it, one layer and not a near cloud's many, stood on a dark city as white as snow)
+			const double Lit = SafeNum(Num("far.bombs.ground_light." + S.Ground, 1.0), 0.0, 3.0, 1.0);
+			F.Dark = P.Heavy.Mix(P.Soil, 0.5) * Lit;
+			F.Light = P.Smoke.Mix(P.Dust, 0.35) * Lit;
 		}
 		F.Seed = Mix64(S.Seed ^ (static_cast<uint64_t>(K) + 1ull) * 0x94D049BB133111EBull);
 		FarLay(F, R, bFar ? 3 : 2);
@@ -16474,6 +16640,21 @@ namespace TheaterFx
 		P.LifeThick = Got("life_thick", 0.0, 20.0, 0.0);
 		P.Third = Got("left_third", 0.0, 1.0, 0.0);
 		P.TwoThirds = Got("left_two_thirds", 0.0, P.Third > 0.0 ? P.Third : 1.0, 0.0);
+		P.bLoose = Num(Path + "loose.on", 0.0) > 0.5;
+		if (P.bLoose)
+		{
+			P.Small = Got("loose.wide.0", 0.2, 1.0, 1.0);
+			P.Big = Got("loose.wide.1", 1.0, 3.0, 1.0);
+			P.Aside = Got("loose.aside", 0.0, 2.0, 0.0);
+			P.Tint = Got("loose.tint", 0.0, 1.0, 0.0);
+			P.Stir = Got("loose.stir", 0.0, 0.9, 0.0);
+			P.LobesFrom = Got("loose.lobes.0", 0.0, 8.0, 0.0);
+			P.LobesTo = Got("loose.lobes.1", P.LobesFrom, 8.0, P.LobesFrom);
+			P.LobeR0 = Got("loose.lobe_r.0", 0.1, 1.5, 0.5);
+			P.LobeR1 = Got("loose.lobe_r.1", P.LobeR0, 1.5, P.LobeR0);
+			P.LobeOut = Got("loose.lobe_out", 0.0, 3.0, 0.8);
+			P.LobeS = Got("loose.lobe_s", 0.0, 10.0, 0.0);
+		}
 		return P;
 	}
 
@@ -16656,33 +16837,81 @@ namespace TheaterFx
 			B.LeastPx = P.LeastPx;
 			B.LeastKeep = P.Keep;
 			// (its life: its own seconds; or a share of its cloud's thick time; or its cloud's whole slow going)
-			const bool bLingers = P.bLingers && Lasts.bOn && P.LifeS <= 0.0 && P.LifeThick <= 0.0;
-			B.Life = P.LifeS > 0.0 ? P.LifeS * Var : P.LifeThick > 0.0 && Row.ThickS > 0.0 ? P.LifeThick * Row.ThickS * Var : std::max(Lasts.GoneS, 1.0);
-			B.Cool = std::min(B.Life / P.SettleS, 1.0e6);
-			if (bLingers)
+			auto Finish = [&](Bit& F, uint64_t No)
 			{
-				// (as its near cloud goes, by the row's own clock: it stays, and takes the smoke of the cloud. Its own dice
-				// for the row's lift, so nothing near moves for it)
-				const uint64_t LingerWas = LingerNo;
-				LingerNo = Mix64(S.Seed ^ (static_cast<uint64_t>(I) + 1ull) * 0x2545F4914F6CDD1Dull);
-				Lingering(B, Lasts, S.Born, Vec(Mid.X, Mid.Y, S.At.Z), P.Windage, 0.0, 1.0, 8.0, 1.0);
-				LingerNo = LingerWas;
-				B.TailLift *= P.bUpright ? 0.0 : P.Lift;
-				// (how thick it looks through its tail, Third and TwoThirds of how thick it looked: the smoke it must have
-				// left for that, one layer as thick as Alpha, as much wider as the tail has widened it)
-				const double Thick = std::clamp(B.Alpha, 0.01, 0.99), Thin = std::log(1.0 - Thick);
-				auto Left = [&](double Looks, double Into)
+				const bool bLingers = P.bLingers && Lasts.bOn && P.LifeS <= 0.0 && P.LifeThick <= 0.0;
+				F.Life = P.LifeS > 0.0 ? P.LifeS * Var : P.LifeThick > 0.0 && Row.ThickS > 0.0 ? P.LifeThick * Row.ThickS * Var : std::max(Lasts.GoneS, 1.0);
+				F.Cool = std::min(F.Life / P.SettleS, 1.0e6);
+				if (bLingers)
 				{
-					const double Wider = 1.0 + std::clamp(B.TailWide, 0.0, 4.0) * Into;
-					return std::log(1.0 - Thick * std::clamp(Looks, 1.0e-4, 1.0)) / Thin * Wider * Wider;
-				};
-				if (P.Third > 0.0)
-				{
-					B.TailThird = std::clamp(Left(P.Third, 1.0 / 3.0), 1.0e-4, 1.0);
-					B.TailTwoThirds = std::clamp(P.TwoThirds > 0.0 ? Left(P.TwoThirds, 2.0 / 3.0) : B.TailThird * 0.2, 1.0e-6, B.TailThird);
+					// (as its near cloud goes, by the row's own clock: it stays, and takes the smoke of the cloud. Its own dice
+					// for the row's lift, so nothing near moves for it)
+					const uint64_t LingerWas = LingerNo;
+					LingerNo = Mix64(S.Seed ^ No * 0x2545F4914F6CDD1Dull);
+					Lingering(F, Lasts, S.Born, Vec(Mid.X, Mid.Y, S.At.Z), P.Windage, 0.0, 1.0, 8.0, 1.0);
+					LingerNo = LingerWas;
+					F.TailLift *= P.bUpright ? 0.0 : P.Lift;
+					// (how thick it looks through its tail, Third and TwoThirds of how thick it looked: the smoke it must have
+					// left for that, one layer as thick as Alpha, as much wider as the tail has widened it)
+					const double Thick = std::clamp(F.Alpha, 0.01, 0.99), Thin = std::log(1.0 - Thick);
+					auto Left = [&](double Looks, double Into)
+					{
+						const double Wider = 1.0 + std::clamp(F.TailWide, 0.0, 4.0) * Into;
+						return std::log(1.0 - Thick * std::clamp(Looks, 1.0e-4, 1.0)) / Thin * Wider * Wider;
+					};
+					if (P.Third > 0.0)
+					{
+						F.TailThird = std::clamp(Left(P.Third, 1.0 / 3.0), 1.0e-4, 1.0);
+						F.TailTwoThirds = std::clamp(P.TwoThirds > 0.0 ? Left(P.TwoThirds, 2.0 / 3.0) : F.TailThird * 0.2, 1.0e-6, F.TailThird);
+					}
 				}
+				Bits.push_back(F);
+			};
+			if (!P.bLoose || bLong)
+			{
+				Finish(B, static_cast<uint64_t>(I) + 1ull);
+				continue;
 			}
-			Bits.push_back(B);
+			// No two alike (loose). Bombs of one stick strike 13 m apart and each lays the same cloud 60 m across: from above
+			// they ran together into one even bar with straight sides and square ends (Brian's Mac, 24 December, Bremen from
+			// 4.4 km up). So each has its own width, place, shade and drift, and smaller clouds of its own roll out of it.
+			// Their own dice, so the parts after them are as they were
+			Dice L(Mix64(S.Seed ^ (static_cast<uint64_t>(I) + 1ull) * 0xC2B2AE3D27D4EB4Full));
+			const double Size = L.U() < 0.5 ? P.Small + (1.0 - P.Small) * L.U() : 1.0 + (P.Big - 1.0) * L.U();
+			const double Bear = L.U(0.0, 2.0 * Pi), Off = P.Aside * Wide * std::sqrt(L.U());
+			const double Shift = P.Tint * L.U(-1.0, 1.0);
+			auto Loosen = [&](Bit& C, double Times, const Vec& Off2, double Tinted)
+			{
+				C.R0 *= Times;
+				C.RMid *= Times;
+				C.R1 *= Times;
+				C.From = Vec(Mid.X + Off2.X, Mid.Y + Off2.Y, S.At.Z) + ZUp * (C.Rest * C.R0);
+				C.Rise *= 1.0 + P.Stir * L.U(-1.0, 1.0);
+				C.Windage *= 1.0 + P.Stir * L.U(-1.0, 1.0);
+				C.Col = S.Dark.Mix(S.Light, Clamp01(P.PaintFrom + Tinted)) * P.Light;
+				C.Col2 = S.Dark.Mix(S.Light, Clamp01(P.PaintTo + Tinted)) * P.Light;
+			};
+			const Vec Aside(Off * std::cos(Bear), Off * std::sin(Bear), 0.0);
+			const Bit Like = B;
+			Loosen(B, Size, Aside, Shift);
+			Finish(B, static_cast<uint64_t>(I) + 1ull);
+			const int Lobes = static_cast<int>(P.LobesFrom + (P.LobesTo - P.LobesFrom + 1.0) * L.U());
+			const double Turn = L.U(0.0, 2.0 * Pi);
+			for (int K = 0; K < Lobes; ++K)
+			{
+				// (round the cloud, never two on one side; each a moment after the last, and lower than the cloud itself)
+				Bit C = Like;
+				const double Way2 = Turn + (K + L.U(-0.3, 0.3)) * 2.0 * Pi / Lobes, Reach = P.LobeOut * Like.RMid * Size * L.U(0.6, 1.3);
+				C.Born = Like.Born + P.LobeS * (K + L.U()) / Lobes;
+				C.LumpSeed = static_cast<uint32_t>(L.U() * 4294967295.0);
+				const double Low = L.U(0.45, 0.9);
+				C.Stretch = 1.0 + (Like.Stretch - 1.0) * Low;
+				C.StretchFrom = 1.0 + (Like.StretchFrom - 1.0) * Low;
+				C.Rest = Like.Along.Length() > 0.5 ? P.Up * std::max(C.Stretch, C.StretchFrom) : Like.Rest;
+				const double Times = Size * L.U(P.LobeR0, P.LobeR1), Tinted = Shift + P.Tint * L.U(-0.7, 0.7);
+				Loosen(C, Times, Aside + Vec(Reach * std::cos(Way2), Reach * std::sin(Way2), 0.0), Tinted);
+				Finish(C, static_cast<uint64_t>(I) + 1ull + 16ull * (static_cast<uint64_t>(K) + 1ull));
+			}
 		}
 		for (size_t J = From; J < Bits.size(); ++J)
 		{
@@ -16792,7 +17021,7 @@ namespace TheaterFx
 			{
 				return 1.0;
 			}
-			const double S = Clamp01((LayAgeNear + (LayAgeFar - LayAgeNear) * T_ - LayShowFrom) / std::max(LayShowBy - LayShowFrom, 1e-6));
+			const double S = Clamp01((LayAgeNear + (LayAgeFar - LayAgeNear) * T_ - (LayShowFrom + LayShowFromBy * T_)) / std::max((LayShowBy + LayShowByBy * T_) - (LayShowFrom + LayShowFromBy * T_), 1e-6));
 			return S * S * (3.0 - 2.0 * S);
 		};
 		Put(First, bHub ? Middle + LayHub : Middle, Rgb(std::max(0.0f, std::max(Mid.R + MidBy.R, Floor.R + MidFloor.R)), std::max(0.0f, std::max(Mid.G + MidBy.G, Floor.G + MidFloor.G)), std::max(0.0f, std::max(Mid.B + MidBy.B, Floor.B + MidFloor.B))), bLayLong ? std::min(1.0, Alpha * (1.0 + 0.5 * (LayTailAlpha - 1.0) * (1.0 - Clamp01(2.0 * LayLump))) * ShowAt(0.5)) : Alpha);
@@ -16989,7 +17218,8 @@ namespace TheaterFx
 				const Vec Edge = (AxisB + (LayFar - AxisB) * T) * (OutSide * Wob * Swell * (1.0 - 0.7 * Soft * Along * Along));
 				const double Dark = (1.0 + (LayTailAlpha - 1.0) * T * (1.0 - Draw)) * (1.0 - Soft * std::fabs(Along) * (1.0 - Draw)) * ShowAt(T);
 				const double RimA = OutSide == 0.0 ? HeartAlpha + (RimAlpha - HeartAlpha) * Draw : RimAlpha;
-				const double InAt = In + std::max(0.0, 0.5 - In) * Soft; // (a lump is dense half way out, where a link is only at its core)
+				const double InHere = In + LayInnerFarBy * T;
+				const double InAt = InHere + std::max(0.0, 0.5 - InHere) * Soft; // (a lump is dense half way out, where a link is only at its core)
 				const Vec HeartAt = OnStrip + Edge * InAt, RimAt = OnStrip + Edge;
 				// (Bit::Lean: thinner on the one side of the strip it leans from, by the lean at each end, so a fold of
 				// lighter smoke runs along inside it; never denser than the strip is, and nothing at an edge's middle,
@@ -17037,6 +17267,49 @@ namespace TheaterFx
 					for (size_t C = 0; C < 4; ++C)
 					{
 						OutRgba[To * 4 + C] = OutRgba[Of * 4 + C];
+					}
+				}
+			}
+		}
+		if (bLayLong)
+		{
+			// (a ribbon's piece is two such fans round the strip's middle, its dense heart and its soft edge. Where its billows
+			// or its bend draw a point of a side in past the line from the middle to the corner beyond it, the fan folds
+			// over itself there and lays the smoke three times over: a dark ruled line along the strip, a pixel or two wide
+			// and tens of metres long. From each corner in toward the middle, such a point is held out on that line)
+			const Vec Hub = Out[First];
+			const Vec Ua = (LayLong - Eye.Forward * LayLong.Dot(Eye.Forward)).Unit(Vec());
+			const Vec Vb = Eye.Forward.Cross(Ua);
+			const int Half_ = Sides / 2, In2 = (Half_ - 2) / 2;
+			for (int Ring_ = 0; Ring_ < 2 && Ua.Dot(Ua) > 0.5; ++Ring_)
+			{
+				const size_t Ring0 = First + 1 + static_cast<size_t>(Ring_ * Sides);
+				for (int Run = 0; Run < 4; ++Run)
+				{
+					const int Side = (Run & 1) != 0 ? -1 : 1; // (which way round the ring the run goes in from its corner)
+					const int Corner = Run < 2 ? (Side > 0 ? 1 : Sides - 1) : (Side > 0 ? Half_ + 1 : Half_ - 1);
+					const Vec C0 = Out[Ring0 + static_cast<size_t>(Corner)] - Hub;
+					double Px = C0.Dot(Ua), Py = C0.Dot(Vb);
+					// (the way round of this run: from the corner toward the middle of its side)
+					const Vec E0 = Out[Ring0 + static_cast<size_t>(Run < 2 ? 0 : Half_)] - Hub;
+					const double Round_ = E0.Dot(Ua) * Py - E0.Dot(Vb) * Px >= 0.0 ? 1.0 : -1.0;
+					for (int Step = 1; Step <= In2; ++Step)
+					{
+						const size_t I = Ring0 + static_cast<size_t>(Corner + Side * Step);
+						const Vec Q = Out[I] - Hub;
+						const double X = Q.Dot(Ua), Y = Q.Dot(Vb);
+						if ((Px * Y - Py * X) * Round_ < 0.0 && std::fabs(Px) > 1e-9)
+						{
+							const double Held = X * Py / Px;
+							Out[I] = Out[I] + Vb * (Held - Y);
+							Px = X;
+							Py = Held;
+						}
+						else
+						{
+							Px = X;
+							Py = Y;
+						}
 					}
 				}
 			}
@@ -17367,21 +17640,26 @@ namespace TheaterFx
 			A *= Paled(Age);
 		}
 		// (Bit::StandA: a far trail's short piece standing in for the bar to be laid over it, until it is)
-		bool bStand = false;
-		if (B.StandA > 0.0)
+		auto Stands = [this](uint32_t Run_, unsigned Bars_)
 		{
-			const auto Of = std::lower_bound(RunBars.begin(), RunBars.end(), std::make_pair(B.TrailRun, 0u));
-			bStand = !(Of != RunBars.end() && Of->first == B.TrailRun && Of->second > B.StandBars);
-		}
-		auto StandIn = [&B, &Paled](double Alpha_, double Age_)
+			const auto Of = std::lower_bound(RunBars.begin(), RunBars.end(), std::make_pair(Run_, 0u));
+			return !(Of != RunBars.end() && Of->first == Run_ && Of->second > Bars_);
+		};
+		const bool bStand = B.StandA > 0.0 && Stands(B.TrailRun, B.StandBars);
+		// (a trail that has left off thins out toward its end, Frayed. A piece standing in for a bar thins as the two over
+		// each other do, each by itself, or a step showed where the last bar ends)
+		const bool bFrays = B.Ribbon > 0.0 && !TrailEnds.empty();
+		const double FrayHere = bFrays ? Frayed(B.TrailRun, B.Born, B.ShowBy > 0.0, Now) : 1.0, FrayFar = bFrays && B.Back.bOn ? Frayed(B.Back.Run, B.Back.Born, B.ShowBy > 0.0, Now) : 1.0;
+		A *= FrayHere;
+		auto StandIn = [&B, &Paled](double Alpha_, double Age_, double Frays_)
 		{
 			const double S = Clamp01((Age_ - B.StandFrom) / std::max(B.StandBy - B.StandFrom, 1e-6));
 			const double Bar = B.StandA * S * S * (3.0 - 2.0 * S) * (B.PaleBy > 0.0 ? Paled(Age_) : 1.0);
-			return 1.0 - (1.0 - Clamp01(Alpha_)) * (1.0 - Clamp01(Bar));
+			return 1.0 - (1.0 - Clamp01(Alpha_)) * (1.0 - Clamp01(Bar * Frays_));
 		};
 		if (bStand)
 		{
-			A = StandIn(A, Age);
+			A = StandIn(A, Age, FrayHere);
 		}
 		if (B.DayAlpha != 1.0)
 		{
@@ -17489,16 +17767,20 @@ namespace TheaterFx
 		{
 			const double AgeT = Now - B.Back.Born;
 			const double FT = Clamp01(AgeT / std::max(B.Back.Life, 1e-6));
+			// (by that piece's own clocks, which are another row's where the trail changed kind at this join, as its width is)
+			const double HoldT = B.Back.Hold >= 0.0 ? B.Back.Hold : B.Hold;
+			const double ShowFromT = B.Back.ShowBy > 0.0 ? B.Back.ShowFrom : B.ShowFrom, ShowByT = B.Back.ShowBy > 0.0 ? B.Back.ShowBy : B.ShowBy;
+			const double PaleFromT = B.Back.PaleBy > 0.0 ? B.Back.PaleFrom : B.PaleFrom, PaleByT = B.Back.PaleBy > 0.0 ? B.Back.PaleBy : B.PaleBy;
 			if (AgeT <= B.Back.Life && Now <= B.Back.CutAt)
 			{
-				TailA = B.Back.Alpha * (bBornFull ? 1.0 : std::min(1.0, AgeT / std::max(B.FadeIn, 1e-3))) * (FT < B.Hold ? 1.0 : std::pow(std::max(0.0, 1.0 - (FT - B.Hold) / std::max(1.0 - B.Hold, 1e-6)), 1.4)) * CutFade(B.Back.CutAt, Now, TrailCutFade);
+				TailA = B.Back.Alpha * (bBornFull ? 1.0 : std::min(1.0, AgeT / std::max(B.FadeIn, 1e-3))) * (FT < HoldT ? 1.0 : std::pow(std::max(0.0, 1.0 - (FT - HoldT) / std::max(1.0 - HoldT, 1e-6)), 1.4)) * CutFade(B.Back.CutAt, Now, TrailCutFade);
 				if (B.DayAlpha != 1.0)
 				{
 					TailA *= 1.0 + (B.DayAlpha - 1.0) * DayOf(Eye.SmokeLight);
 				}
 				if (B.ShowBy > 0.0)
 				{
-					const double T = Clamp01((AgeT - B.ShowFrom) / std::max(B.ShowBy - B.ShowFrom, 1e-6));
+					const double T = Clamp01((AgeT - ShowFromT) / std::max(ShowByT - ShowFromT, 1e-6));
 					if (bShowEach)
 					{
 						ShowFar = T * T * (3.0 - 2.0 * T);
@@ -17508,12 +17790,12 @@ namespace TheaterFx
 						TailA *= T * T * (3.0 - 2.0 * T);
 					}
 				}
-				if (B.PaleBy > 0.0)
+				if (PaleByT > 0.0)
 				{
 					if (B.Back.PaleTo >= 0.0)
 					{
 						// (that piece pales as far as its own kind does: a trail going over from one kind to another)
-						const double G = Clamp01((AgeT - B.PaleFrom) / std::max(B.PaleBy - B.PaleFrom, 1e-6));
+						const double G = Clamp01((AgeT - PaleFromT) / std::max(PaleByT - PaleFromT, 1e-6));
 						TailA *= 1.0 - (1.0 - std::min(1.0, B.Back.PaleTo)) * G * G * (3.0 - 2.0 * G);
 					}
 					else
@@ -17522,9 +17804,18 @@ namespace TheaterFx
 					}
 				}
 			}
+			TailA *= FrayFar;
 			if (bStand && AgeT <= B.Back.Life && Now <= B.Back.CutAt)
 			{
-				TailA = StandIn(TailA, AgeT); // (its far end too: the piece behind, up to the bar over both)
+				TailA = StandIn(TailA, AgeT, FrayFar); // (its far end too: the piece behind, up to the bar over both)
+			}
+			else if (!(B.StandA > 0.0) && B.Back.StandA > 0.0 && AgeT <= B.Back.Life && Now <= B.Back.CutAt && Stands(B.Back.Run, B.Back.StandBars))
+			{
+				// (a piece that stands in for none, reaching back to one that does: where a far trail goes over to a kind that lays no bars)
+				const double S = Clamp01((AgeT - B.Back.StandFrom) / std::max(B.Back.StandBy - B.Back.StandFrom, 1e-6));
+				const double Pales = PaleByT > 0.0 && B.Back.PaleTo >= 0.0 ? Clamp01((AgeT - PaleFromT) / std::max(PaleByT - PaleFromT, 1e-6)) : 0.0;
+				const double Bar = B.Back.StandA * S * S * (3.0 - 2.0 * S) * (1.0 - (1.0 - std::min(1.0, B.Back.PaleTo)) * Pales * Pales * (3.0 - 2.0 * Pales));
+				TailA = 1.0 - (1.0 - Clamp01(TailA)) * (1.0 - Clamp01(Bar * FrayFar));
 			}
 			if (B.Back.LumpsFrom >= 0.0 && FT > B.Back.LumpsFrom)
 			{
@@ -17774,7 +18065,7 @@ namespace TheaterFx
 						A *= 1.0 - Near * (1.0 - T * T * (3.0 - 2.0 * T));
 					}
 				}
-				if (A < 0.004)
+				if (A < 0.004 && !bTailShows) // (a strip whose near end has faded and far end has not is kept, as below: left out here, every trail that thinned toward an end lost its last length whole and stood square, and one passing the lens was cut in a step)
 				{
 					return 0;
 				}
@@ -17833,6 +18124,7 @@ namespace TheaterFx
 		LayWob = 1.0;
 		LayBillow = 0.0;
 		bLayShowEach = false;
+		LayShowFromBy = LayShowByBy = LayInnerFarBy = 0.0;
 		EdgeK = B.EdgeK;
 		EdgeTo = B.Edge;
 		EdgeIn = B.EdgeIn;
@@ -18143,6 +18435,7 @@ namespace TheaterFx
 						AlongSideFar = SideT;
 						AlongRadFar = RadT;
 						LayTailAlpha = TailA / A;
+						LayInnerFarBy = T.Core > 0.0 ? std::clamp(T.Core, 0.1, 0.9) - InnerNow : 0.0;
 						if (B.bSoft && !B.bLight)
 						{
 							// (soft: its far edge is the colour the piece behind is now, so the strip's colour runs through its joins)
@@ -18178,6 +18471,8 @@ namespace TheaterFx
 							bLayShowEach = true;
 							LayShowFrom = B.ShowFrom;
 							LayShowBy = B.ShowBy;
+							LayShowFromBy = T.ShowBy > 0.0 ? T.ShowFrom - B.ShowFrom : 0.0;
+							LayShowByBy = T.ShowBy > 0.0 ? T.ShowBy - B.ShowBy : 0.0;
 							LayAgeNear = Age;
 							LayAgeFar = AgeT;
 						}
@@ -18907,6 +19202,10 @@ namespace TheaterFx
 			{
 				RunBars.emplace_back(Each.Run, Each.BarsLaid);
 			}
+		}
+		for (const RunGone& G : RunsGone)
+		{
+			RunBars.emplace_back(G.Run, G.Bars);
 		}
 		std::sort(RunBars.begin(), RunBars.end());
 		++FrameNo;

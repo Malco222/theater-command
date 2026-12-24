@@ -1,0 +1,20 @@
+{
+  "_about": {
+    "what": "Neutral harbours are closed (release 2, src/campaign/neutralports.ts; built 24 December 2026, switched on by Brian's pick on a card that day). One rule behind one switch (the flag 'neutralports', acts 'neutralportsrule:on' and 'neutralportsrule:off', a row on OPTIONS). Found by playing whole Pacific wars: while Japan and the Soviet Union were at peace, Australian troops gathered at Sovetskaya Gavan to land at Kyoto, and America's fleet sailed out of Vladivostok into the Tsushima Strait. A harbour was open to every ally of its holder, whatever wars the holder was in.",
+    "rule": "A harbour held by a friend is shut to a country's warships and troopships while that country is at war with a great power (the list 'foes') the holder is at peace with, and that power's own home coast lies within 'reach' seas of the harbour. Shut means: no fleet of that country may take it as its base (one found there as its month opens moves to the nearest open harbour, or stays where none is in reach), no landing may be launched from it, and no corps may be shipped into it. Shipping out of it to an open friendly harbour is allowed, so nobody is stranded. Supply and trade are not touched. It binds the player and the computer alike, and reads who is at war with whom on the map, never the date.",
+    "where": "Free play on the whole-world map at the dial's stops in 'stops', as 'Taken ground must be held' reads. With the switch off nothing here is read or written, and a save has no new key."
+  },
+  "_reach": "Seas between the harbour and the enemy's home coast, counted as the landing rules count them (a harbour and a coast on one sea are 1 apart): the landing range of data/campaign/navy.json, so a shut harbour is one a landing on that enemy's homeland could be launched from. Counted on the plain chart of the seas, whatever straits or minefields are shut that month, so a harbour does not open and shut with them.",
+  "reach": 3,
+  "stops": [3, 4, 5],
+  "_foes": "The enemies whose peace with the holder shuts a harbour: the great powers, by their tags. A harbour is shut only over its holder's peace with one of these, so that small quarrels shut no harbours. With every enemy counted (an empty list here), the saved wars of 24 December 2026 also had Japan shut out of Thailand's harbours (Thailand is at peace with China) and Britain out of Bataan and Palawan (America is at peace with Thailand), which nobody would expect.",
+  "foes": ["GER", "ITA", "JAP", "UK", "FRA", "USA", "SOV"],
+  "says": {
+    "on": "Neutral harbours are closed is on. A friend's harbour gives your warships and troopships no base against a great power that friend is at peace with, where that power's home coast lies within a landing's reach of it: no fleet may be based there, no landing sails from it, and no corps is shipped into it. Troops already there may still be shipped out to an open harbour. It binds the computer's navies and armies too.",
+    "off": "Neutral harbours are closed is off. Your warships and troopships may use every harbour your friends hold, whatever wars they are in.",
+    "shut": "{PLACE} is closed to your warships and troopships: {host} is at peace with {foe}, and a neutral's harbour gives no base against {foe}'s coast. It opens the month {host} is at war with {foe}.",
+    "shutFrom": "No landing sails from {place}: {host} is at peace with {foe}, and a neutral's harbour gives no base against {foe}'s coast. Ship the troops out to a harbour of your own, or one of a friend who is at war with {foe}, and land from there.",
+    "left": "{Fleet} leaves {place}: {host} is at peace with {foe} and has closed its harbours to warships at war with {foe}. Its new base is {to}.",
+    "leftBack": "{Fleet} turns back from {place}: {host} is at peace with {foe} and has closed its harbours to warships at war with {foe}."
+  }
+}

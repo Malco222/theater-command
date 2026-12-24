@@ -92,6 +92,16 @@ struct FLandGeneralShown
 	int Carried = -1;
 	double Corners[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 	bool bCarryOk = false;
+	/** Several carried as one in the setup step (release 2, drawing up): the others' grounds' corners where they would
+	 * be set down, eight numbers a block as Corners (the one he holds is Corners'); empty: one carried alone. */
+	std::vector<double> CarryMore;
+	/** The map of the field (release 2): the ground under the screen's four corners this frame, field metres, x then y,
+	 * round the screen from its bottom left (a corner that looks over the horizon is set far off along its way); empty
+	 * with the map's row off. */
+	std::vector<double> MapView;
+	/** The formation his units were last drawn up in (release 2: "line", "two", "wedge", "column"; empty: none yet, or
+	 * he has dragged a unit by hand since): its button is lit. */
+	std::string DrawnUp;
 	/** His ground's edge in the setup step, along the ground. */
 	std::vector<std::pair<double, double>> RoomEdge;
 	/** The woods' edges on and near his ground (field metres, two points a stretch), made once; and in the setup step on
@@ -120,8 +130,9 @@ struct FLandGeneralShown
 		bool bHidden = false;
 		double Metres = 0.0;
 		std::vector<std::vector<std::pair<double, double>>> Front, Rear;
-		/** Where its word hangs on the screen, at the middle of the bright half. */
-		bool bWord = false;
+		/** Where its word hangs on the screen, at the middle of the bright half; where that is out of sight (the ring is far
+		 * wider than a near view), by the battery itself, and by his pointer while he holds it. */
+		bool bWord = false, bWordByIt = false, bHeld = false;
 		double WordX = 0.0, WordY = 0.0;
 	};
 	std::vector<GunRing> GunRings;

@@ -172,6 +172,9 @@ describe('1. the patience card', () => {
     const v = rousedView(g)!;
     expect(v.over).toBe(true);
     expect(v.lines[0]).toMatch(/^Your people's patience counts for nothing more: you stand with the Allies, at war with .*Germany/);
+    // (the page's headline is one line of about 55 letters: the short form there, the whole sentence below it)
+    expect(v.head).toBe("Your people's patience counts for nothing more.");
+    for (const s of [ROUSED.card.you.overHead, ROUSED.card.them.overHead]) expect(s.length).toBeLessThanOrEqual(52);
     // Japan stands outside the Axis and has not been fought: that war is named as his to declare
     if (!atWar(g, 'USA', 'JAP') && g.nations.JAP.alive) {
       expect(v.lines.length).toBe(2);

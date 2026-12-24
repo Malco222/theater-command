@@ -47,7 +47,7 @@ namespace
 		}
 		StaffWhisper::Facts F;
 		F.bGeneral = G.bOn && !G.bFilm;
-		F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.NightNow.bNight;
+		F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight;
 		F.bNoteUp = S.FieldDesk.Showing() && S.FieldDesk.Now().bShown;
 		F.bDeploying = G.Clipboard.Deploying();
 		F.Real = S.Real;
@@ -122,7 +122,7 @@ void ALandBattle::TickFieldNotes()
 	}
 	FieldNotes::Facts F;
 	F.bGeneral = G.bOn && !G.bFilm;
-	F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.NightNow.bNight;
+	F.bBusy = S.bCard || S.bOver || G.bAllBackAsk || S.AfterUp > 0.0 || S.NightNow.bNight;
 	F.bDeploying = G.Clipboard.Deploying();
 	F.Placed = S.FieldPlaced;
 	F.Orders = S.FieldOrders;

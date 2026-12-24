@@ -34,6 +34,7 @@ import { civicSum } from './buildings';
 import { PRODUCTION, income } from './economy';
 import { WORLD, peaceFooting, warFooting } from './world';
 import type { Footing, Game, Nation } from './types';
+import { armHooks } from './armhooks';
 
 export type FootingId = 'peace' | 'rearm' | 'war' | 'allout';
 type Step = 'rearm' | 'allout';
@@ -153,10 +154,19 @@ export function peaceStepNews(g: Game): void {
   if (!me || !n?.alive || n.dormant || n.atWar.length || g.turn <= 1) return;
   const now = peaceFooting(g, me), rows = WORLD.peace[me];
   if (now === null || !rows) return;
+  // (America arms as the war comes closer, armclock.ts: where that rule reads, the table's steps come by America's
+  // patience and that rule tells each in its month, `peaceStepTell`. Null with its switch off.)
+  if ((armHooks.peace?.(g, me, rows) ?? null) !== null) return;
   let was = rows[0][1];
   for (const [from, share] of rows) if (g.turn - 1 >= from) was = share;
+  peaceStepTell(g, me, was, now);
+}
+
+/** The line itself, for a step of the peace table from `was` to `now` (shares of industry on war work). */
+export function peaceStepTell(g: Game, me: string, was: number, now: number): void {
+  const n = g.nations[me];
   const share = footShare(g, me, now), before = footShare(g, me, was);
-  if (!(share > before + 1e-9)) return;
+  if (!n || !(share > before + 1e-9)) return;
   const text = `${n.adj} industry turns more of its work to arms: ${idx(share)} in 100 of it is on war work from this month, where ${idx(before)} was. Your income rises with it.`;
   if (!g.headlines.some((h) => h.turn === g.turn && h.text === text)) headline(g, 'info', text, me);
 }

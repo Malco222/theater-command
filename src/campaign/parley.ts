@@ -490,6 +490,8 @@ export interface ParleyCard {
   label: string; rows: ParleyRow[];
   /** The months counted of the months wanted, and the same in words: "3 of 6 months". */
   n: number; of: number; months: string;
+  /** Why the count stands at nothing though every row reads met today (the count is the month's opening's, the rows are now's); '' otherwise. */
+  late: string;
   /** What follows: "America will sign if you ask." or "America will not talk yet." */
   then: string; signs: boolean;
   /** True while its offer of peace stands. */
@@ -559,15 +561,17 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground, now: off.ground }];
   const months = fill(S.count, { n, months: PARLEY.months });
   const label = fill(S.label, { Name, months: PARLEY.months });
+  // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
+  const late = !n && read.all ? S.countLate : '';
   const then = fill(signs ? S.willSign : S.wontTalk, { Name });
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
-    `${cap(months)}.`,
+    `${cap(months)}.${late ? ` ${late}` : ''}`,
     offer ? fill(S.offered, { Name }) : then,
     ...(signs || offer ? terms : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: PARLEY.months, months, then, signs, offer, terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: PARLEY.months, months, late, then, signs, offer, terms, lines };
 }
 
 /** True where the player has something to read of it: a war the rule reads, or a truce he stands in. Cheap, for the list of rooms. */
