@@ -15312,8 +15312,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // 2026. Their ship list rows ship ON since the owner's pick "Add both rules" of that day.)
   cratedairrule: (s) => setCrated(s, true),
   secondwaverule: (s) => setWave(s, true),
-  // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Built switched off: its ship list row ships OFF
-  // until the owner has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  // (Release 2, noscript.ts rivalOn: A rival's demand, 24 December 2026. Its ship list row ships ON since the owner's
+  // pick "Let Japan demand land" of that day, for the update after 26 December's.)
   rivalrule: (s) => setRival(s, true),
   armclockrule: (s) => setArmclock(s, true),
   // (Release 2, noscript.ts and sandbox.ts: Anything goes has no script, 24 December 2026, Brian's ask and card pick of

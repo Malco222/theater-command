@@ -1,16 +1,17 @@
 // A rival's demand (release 2, Anything goes; its own switch `rival`, act `rivalrule`; built 24 December 2026 for the
-// update after that Saturday's and shipped switched off until the owner says yes). The neighbour's demand asks a country
-// about the player's size on a land border, so America and the Soviet Union in his hands were asked for nothing in ten
-// first years of ten. With the switch on another great power at peace demands far ground of his: one that borders him,
-// by land (Japan for North Sakhalin); one that borders him nowhere, by sea, for a harbour its admirals would dare to
-// sail for and it has the men for (Japan for Attu). Here: it is off and inert until switched, and a saved rival claim
-// reads as an ordinary one with it off; the deal for America and for the Soviet Union; the warning and the list, with
+// update after that Saturday's; its ship list row is on since the owner's pick "Let Japan demand land" of that day).
+// The neighbour's demand asks a country about the player's size on a land border, so America and the Soviet Union in
+// his hands were asked for nothing in ten first years of ten. With the switch on another great power at peace demands
+// far ground of his: one that borders him, by land (Japan for North Sakhalin); one that borders him nowhere, by sea,
+// for a harbour its admirals would dare to sail for and it has the men for (Japan for Attu). Here: it is off and inert
+// until switched, and a saved rival claim reads as an ordinary one with it off; the deal for America and for the
+// Soviet Union; the warning and the list, with
 // "sail" for "march" and one division enough on an island with room for one; the three things that hold a rival by sea
 // off (troops on the ground, a fleet beside its way, no landing force at its harbour once its notice has run) and what
 // his list says of each; its staff brings that force to the harbour in the months of its notice; its war is for the
 // ground it named and nowhere else, from the quay its staff picks for that shore; a landing that has not come off in a
-// season ends in a peace for no ground; and nothing of it reads for a small country, at another stop
-// of the dial, or in the C++ rows before the owner's yes.
+// season ends in a peace for no ground; nothing of it reads for a small country or at another stop of the dial; and
+// the C++ rows name the one switch, on in the ship list.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -396,10 +397,10 @@ describe('where none of it reads', () => {
 });
 
 describe('the C++ rows', () => {
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF until the owner has chosen', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON by the owner\'s pick', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h'), sh = src('Campaign/CampaignOptionShelves.h');
-    expect(ship).toMatch(/\{ TEXT\("rival"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("rivalrule"\), false, TEXT\("A rival's demand .*OFF until the owner has chosen.*the C\+\+ rows NOT COMPILED.*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("rival"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("rivalrule"\), true, TEXT\("A rival's demand .*ON since 24 Dec 2026, the owner's pick on a card \(\\"Let Japan demand land\\"\).*the C\+\+ rows NOT COMPILED.*"\), false \},/);
     expect(ship.match(/TEXT\("rivalrule"\)/g)!.length).toBe(1);
     expect(pc).toContain('Add(TEXT("rivalrule"), TEXT("A rival\'s demand")');
     expect(pc).toContain('Now.bRival ? TEXT("ON") : TEXT("OFF"), Now.bRival);');
@@ -410,7 +411,7 @@ describe('the C++ rows', () => {
     expect(sh).toContain('{ TEXT("rivalrule"), TEXT("rivals") }');
   });
 
-  it('the ship list leaves it off in his campaign: the bridge\'s list switches it only when it is named', () => {
+  it('the bridge\'s list switches it only when it is named', () => {
     const g = seated('USA', false);
     TC.load(saveGame(g));
     TC.r2Ship(['noscriptrule']);
