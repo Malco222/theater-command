@@ -416,6 +416,10 @@ namespace TheaterFx
 		// (smoke in a slipstream, SetFilmFires: FilmWay is which way the fire's wind blows, a unit; the picture's top points
 		// there, drawn out to at least FilmTall metres to each side of its middle, and the fire's glow is gone in a blink)
 		Vec FilmWay;
+		// (an aircraft blowing up, FilmBlast: a billow that is itself alight. FilmHeat seconds is how long its fire lasts,
+		// 0 for smoke that never burnt, FilmBorn how bright it is born; the picture's foot points in to the blast's middle,
+		// so the fire inside shows in its folds after its skin has gone black)
+		double FilmHeat = 0.0, FilmBorn = 1.0;
 		// (smoke gone off down the wind: FilmDrawn times as long as wide along the way it goes by StretchBy seconds;
 		// FilmAstern the speed of the ship that left it, for her trail lies the way it goes from her)
 		double FilmDrawn = 1.0;
@@ -1140,6 +1144,11 @@ namespace TheaterFx
 			// sun, see Bit::ShadowCol)
 			bool bSoft = false; double Blend = 0.0, ShadowK = 0.0; Rgb Shadow;
 			bool bThenStreak = false;
+			// (film_colour, SetFilmFires: a kind without a flame that is laid of filmed billows all the same, going over to
+			// this colour and film_alpha within film_over_s from the smoke it follows)
+			bool bFilm = false;
+			Rgb FilmCol{ 0.2f, 0.2f, 0.2f };
+			double FilmAlpha = 0.6, FilmOver = 1.0, FilmLong = 1.0;
 			// (a funnel's plume, the row's "plume" keys: see Battle::PlumeMove. A look for full power, one for cruising and
 			// one for the black surge as she rings up: a puff's opacity at the lip, the seconds by which it has fallen by e
 			// and the power it falls by (Bit::AgeFade), how long the oldest hang, and its colour at the lip and at OldBy seconds)
@@ -1190,7 +1199,7 @@ namespace TheaterFx
 			double NextStream = 0.0; int LookNo = -1; // (a flamer: its stream's next tongue, and the event's look, 0 to 3)
 			// (the last piece laid, as it was laid; and, while the trail goes over to a new kind in BlendFor seconds, the
 			// piece the old kind laid last, which the new kind's pieces start from)
-			struct Look { Rgb Col, Col2, Shadow; double Alpha = 0.0, R0 = 0.0, R1 = 0.0, WakeR = 0.0, Life = 0.0, ShadowK = 0.0, Core = 0.0; bool bOn = false; };
+			struct Look { Rgb Col, Col2, Shadow; double Alpha = 0.0, R0 = 0.0, R1 = 0.0, WakeR = 0.0, Life = 0.0, ShadowK = 0.0, Core = 0.0; bool bOn = false, bInk = false; }; // (bInk: a filmed piece of a fire put out, its colour kept as SlipBillow takes it)
 			Look Laid, Was; double BlendFor = 0.0;
 			// (bClose: the old kind left lengths that hang on, and the new kind lays none: the next piece closes their
 			// line, by the old kind's clocks in Close, so the old trail thins away to its end and is never cut square)
@@ -1844,6 +1853,7 @@ namespace TheaterFx
 		int AirTracerMost = 1500; double AirOneFanBeyond = 0.0;
 		double AirGlowSoft = 0.0; // (over 0: by day its glow is that strong beside the core and fades smoothly to nothing at its edge, never a solid bar; 0: solid across, as it was)
 		double AirFarPx = 0.0; // (over 0: a one-fan tracer is a solid dash that wide in the core's colour; 0: the glow alone, as it was)
+		double AirFarAlpha = 1.0, AirFarLong = 1.0; // (air_guns.tracers.one_fan_alpha, one_fan_long: how strong, and how many times as long, a far tracer's dash is)
 		// (game.air_far, the air scene's far forms; 0: off. See Setup)
 		double FarTrailFromM = 0.0, FarTrailBand = 0.15, FarTrailPuffs = 40.0, FarTrailBillow = 0.25; int FarTrailKeep = 3; double FarGunFromM = 0.0, FarGunDashS = 0.2, FarGunFlightS = 0.12;
 		void FarGunDash(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, const TracerHue& Hue);
@@ -1932,6 +1942,8 @@ namespace TheaterFx
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
 		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
+		double BendAstern(Bit& B, const Source& S, double Across, double Slim, double Drag, Dice& D) const; // (how a piece of the smoke behind a ship under way goes, and the wind over her deck)
+		double TrailAstern(const Source& S, double T, bool bFlames, double After, double Pale, const Rgb& PaleCol); // (a piece of the smoke a fire leaves behind a ship under way, and the seconds to the next)
 		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye);
 		int LayBlast(int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye); // (a piece of a big gun's blast, GunBlast)
 		struct Order
@@ -2087,6 +2099,7 @@ namespace TheaterFx
 		void TrailPuff(double T, const Vec& At, const Vec& Carry, Trailing& Tr, const TrailRow& Row, Dice& D);
 		void PlumeMove(double Now, Trailing& Tr, const TrailRow& Row, const Vec& At, const Vec& Carry, double PowerIn); // (a funnel's plume, laid by time)
 		void Shed(double Now, const Vec& At, const Vec& Vel, const Vec& Throw, double SpanM, double DeckZ, int Sort, Dice& D); // (one piece: Sort 0 a skin plate, 1 a heavy piece, 2 a wing)
+		void FilmBlast(double Now, const Vec& At, const Vec& Vel, double SpanM, double Across, double Hang, double Whiter, uint64_t Seed); // (the ruled fire cloud out of the sea fire's filmed billows: SetFilmFires)
 		void TornFireball(double Now, const Vec& At, const Vec& Vel, double SpanM, Dice& D, double Across = 0.0, double Hang = 0.0, double Whiter = 1.0); // (Across over 0: the ruled fire cloud, that many spans across, its smoke hanging Hang s)
 		void FuelStreaks(double Now, const Vec& At, const Vec& Vel, double SpanM, int Count, uint64_t Seed, double CloudR = 0.0); // (burning fuel curving down out of an explosion: orange heads, black tails)
 		void MetalSparkle(double Now, const Vec& At, const Vec& Vel, double SpanM, int Count, double Over, uint64_t Seed); // (small metal catching the sun as it falls away)

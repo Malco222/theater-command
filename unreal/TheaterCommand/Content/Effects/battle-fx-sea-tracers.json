@@ -1,10 +1,13 @@
 {
- "what": "Tracers at sea as thin streaks (release 2, behind the sea battle's -TheaterSeaTracers=1, row seatracers; the owner, 23 December 2026, of a fleet seen from high up: 'the tracers look to fat'). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). The fleet action was still drawn by the recipe's first rows, which the air battle left on 11 December (battle-fx-air-tracers.json): past one_fan_beyond_m a ship's tracer was one_fan_px 5.5 times its row's tracer_wide 2.0 wide, 11 of the kit's pixels, about as long as wide from 5 km (22 m of flight), and the Mac's upscaling doubled it again: cream blocks 15 to 20 m across, as wide as a cruiser. Now a far one is one_fan_px 2.4, one point as his Mac draws the scene, times 1.0 (aa25) or 1.15 (aa40), and its streak 1/30 s of flight, about 29 m: from 5 km six times as long as it is wide, a streak and not a block. Near, as the air battle's: body 5.4 px round a core of 2.8, no hose line joining one round to the next. American and British ships' red-orange, hardly past white, so that the picture's bloom does not swell them; Japanese, German and Italian ships keep the ruled pale yellow, no brighter than white; the Soviet ships' and every other the same. Rates, reach, burn-out and one round in three (every round of the 40 mm) are unchanged.",
+ "what": "Tracers at sea as thin streaks (release 2, behind the sea battle's -TheaterSeaTracers=1, row seatracers; the owner, 23 December 2026, of a fleet seen from high up: 'the tracers look to fat'). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver). The fleet action was still drawn by the recipe's first rows, which the air battle left on 11 December (battle-fx-air-tracers.json): past one_fan_beyond_m a ship's tracer was one_fan_px 5.5 times its row's tracer_wide 2.0 wide, 11 of the kit's pixels, about as long as wide from 5 km (22 m of flight), and the Mac's upscaling doubled it again: cream blocks 15 to 20 m across, as wide as a cruiser. Then a far one was one_fan_px 2.4 and solid, and a near one 5.4 round a core of 2.8: from his MacBook Air's picture of 24 December, 1.3 km up, still 5 to 6 points wide on the screen, for its scene is drawn smaller and enlarged, and nothing in it is thinner than one of its own points. So now a far one is as thin as that point (1.7), as faint as it is thin (one_fan_alpha) and twice as long as a near one (one_fan_long; a near one 0.045 s of flight, about 37 m, body 2.6 round a core of 1.4), and every one dies away toward its tail: a line and not a brick. No hose line joins one round to the next. American and British ships' red-orange, hardly past white, so that the picture's bloom does not swell them; Japanese, German and Italian ships keep the ruled pale yellow, no brighter than white; the Soviet ships' and every other the same. Rates, reach, burn-out and one round in three (every round of the 40 mm) are unchanged.",
  "air_guns": {
   "tracers": {
-   "body_px": 5.4,
-   "core_px": 2.8,
-   "one_fan_px": 2.4,
+   "body_px": 2.6,
+   "core_px": 1.4,
+   "one_fan_px": 1.7,
+   "one_fan_alpha": 0.4,
+   "one_fan_long": 2.0,
+   "glow_soft": 0.7,
    "nations": {
     "us": { "ship": { "body": [226, 84, 52], "body_over": 1.0, "core": [255, 150, 80], "core_over": 1.35 } },
     "gb": { "ship": { "body": [226, 84, 52], "body_over": 1.0, "core": [255, 150, 80], "core_over": 1.35 } },
@@ -15,7 +18,7 @@
     "default": { "ship": { "core_over": 1.0 } }
    }
   },
-  "aa25": { "hose": 0, "tracer_wide": 1.0, "streak_s": 0.0333 },
-  "aa40": { "hose": 0, "tracer_wide": 1.15, "streak_s": 0.0333 }
+  "aa25": { "hose": 0, "tracer_wide": 1.0, "streak_s": 0.045, "tail_fade": 0.9, "core_tail_fade": 0.95 },
+  "aa40": { "hose": 0, "tracer_wide": 1.15, "streak_s": 0.045, "tail_fade": 0.9, "core_tail_fade": 0.95 }
  }
 }

@@ -118,6 +118,10 @@ public:
 	/** The open sea's sheet drawn or not: the sea battle draws its own water in its place (Battle/FleetSea, row "realsea"),
 	 * but for the eye under the water, which sees this one from below. */
 	void ShowSea(bool bShown);
+	/** The whitecaps near the eye torn into bubbles and threads by the ships' foam's own picture (the sea battle's, after
+	 * RaiseSea, on the row "seafoam"; Battle/SeaFoamInk.inl in M_StageSea). Never called, as by the air scene, Pearl Harbor and
+	 * Midway, or with a sea made before it: the whitecaps as ever. */
+	void TearCaps(UTexture2D* Lace);
 	/** S6 hook (ship ice; the sea battle's, before its ships are laid, under -TheaterSeaIce=1): the frost each hull is glazed by
 	 * as LayShip lays her (Battle/ShipIce). Never set, as in every air battle, Pearl Harbor and Midway: none, the hulls as made. */
 	void SetFrost(const ShipIce::Frost& Given) { Frost = Given; }

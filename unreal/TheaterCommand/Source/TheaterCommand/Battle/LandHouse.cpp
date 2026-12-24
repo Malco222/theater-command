@@ -354,6 +354,10 @@ namespace LandHouse
 			double HoleX = 0.0, HoleS = 0.0, HoleRX = 1.3, HoleRS = 1.1;
 		};
 
+		/** Whether the house stands on a field that rises and dips ("rollingground": the field then asks for heaps whose rim
+		 * reaches as deep as the plinth), so its floor may stand well over the ground at one side. */
+		bool OnRises(const Plan& P) { return P.S.HeapBelow > 0.95; }
+
 		Face FaceOf(const Plan& P, int F)
 		{
 			const double L = P.L, D = P.D;
@@ -3487,6 +3491,8 @@ namespace LandHouse
 			auto Slab = [&](double A0, double A1, double Z0, double Z1, double D0, double D1, const Col& C, const Col* Top = nullptr) {
 				B.Box(At(Fc, 0.5 * (A0 + A1), 0.5 * (Z0 + Z1), 0.5 * (D0 + D1)), T * (0.5 * (A1 - A0)), N * (0.5 * (D1 - D0)), Up * (0.5 * (Z1 - Z0)), C, 4, Top);
 			};
+			// (over risen ground the wall's foot under it, which the plinth leaves out)
+			if (OnRises(P)) Slab(O.A0 - ShopPilaster, O.A1 + ShopPilaster, -P.S.Below, 0.0, 0.0, 0.06, Weathered(P, Fc, F, AM, 0.0, Varied(P.K.Dressed, 0.84, 0.0)));
 			// The pilasters.
 			for (int S = -1; S <= 1; S += 2)
 			{
@@ -3761,6 +3767,45 @@ namespace LandHouse
 			Flat(DA0, DA0 + DW, 0.0, ZT - 0.34, -0.07, O.bLeaf && !bBurnt ? Scaled(Paint, 0.8) : Dark);
 		}
 
+		/**
+		 * A barn's or a byre's way in where its floor stands over the ground (a field that rises and dips): the wall's foot
+		 * under the threshold, which the plinth leaves out, and before it a ramp of trodden earth, as wheels and hooves
+		 * need, falling away and spreading as far down as the plinth goes; the ground cuts it off where it lies.
+		 */
+		void EarthRamp(Pen& B, const Plan& P, const Face& Fc, double A0, double A1, uint64_t Seed)
+		{
+			const double Deep = P.S.Below, Run = 2.3 * Deep, Wide = 1.3 * Deep;
+			const Col Earth = Scaled(Rgb(110, 98, 80), 0.88);
+			B.Quad1(At(Fc, A0, -Deep, 0.0), At(Fc, A1, -Deep, 0.0), At(Fc, A1, 0.02, 0.0), At(Fc, A0, 0.02, 0.0), Scaled(Earth, 0.8), Fc.N);
+			// (across it: the two sides' feet, its two edges and the ruts between them; down it six steps)
+			const int NA = std::max(5, static_cast<int>(std::ceil((A1 - A0) / 0.4)) + 3), NR = 6;
+			std::vector<V3> Pt;
+			std::vector<Col> Cl;
+			for (int R = 0; R <= NR; ++R)
+				for (int K = 0; K <= NA; ++K)
+				{
+					const double T = static_cast<double>(R) / NR, D = 0.05 + Run * T;
+					const bool bSide = K == 0 || K == NA;
+					const double In = bSide ? 0.0 : (K - 1.0) / (NA - 2.0), Rough = Noise(K * 1.7, R * 1.1, Seed);
+					const double Top = 0.02 - Deep * T, Spread = Wide * T * 0.6 + 0.06;
+					double A = A0 - Spread + (A1 - A0 + 2.0 * Spread) * In, Z = Top + (R > 0 ? 0.035 * Rough - 0.03 * std::sin(Pi * In) * std::sin(Pi * T) : 0.0);
+					if (K == 1 || K == NA - 1) Z -= R > 0 ? 0.07 : 0.0; // (its shoulders worn round)
+					if (bSide)
+					{
+						A = K == 0 ? A0 - Spread - Wide * (1.0 - T) : A1 + Spread + Wide * (1.0 - T);
+						Z = -Deep;
+					}
+					Pt.push_back(At(Fc, A, Z, D));
+					Cl.push_back(Scaled(Earth, 0.93 + 0.12 * Noise01(K * 2.3, R * 1.9, Seed ^ 7)));
+				}
+			for (int R = 0; R < NR; ++R)
+				for (int K = 0; K < NA; ++K)
+				{
+					const size_t I0 = static_cast<size_t>(R * (NA + 1) + K), I1 = I0 + 1, I3 = I0 + static_cast<size_t>(NA) + 1, I2 = I3 + 1;
+					B.Quad(Pt[I0], Pt[I1], Pt[I2], Pt[I3], Cl[I0], Cl[I1], Cl[I2], Cl[I3], Up);
+				}
+		}
+
 		/** A window's frame and two casements with their glazing bars and panes, its shutters; or the door, its fanlight
 		 * and its step. Then the reveal round it. */
 		void OpeningNear(Pen& B, const Plan& P, const Opening& O, bool bInside)
@@ -3789,7 +3834,10 @@ namespace LandHouse
 				B.Quad1(At(Fc, O.A0, 0.02, 0.05), At(Fc, O.A1, 0.02, 0.05), At(Fc, O.A1, 0.02, -Dp), At(Fc, O.A0, 0.02, -Dp), Varied(P.K.Dressed, 0.82, 0.0), Up);
 			// (a cart door's threshold worn to the earth and the cobbles, a stable door's a stone)
 			else if (Grounded(O.What))
+			{
 				B.Quad1(At(Fc, O.A0, 0.02, 0.05), At(Fc, O.A1, 0.02, 0.05), At(Fc, O.A1, 0.02, -Dp), At(Fc, O.A0, 0.02, -Dp), O.What == OpCart ? Rgb(110, 98, 80) : Varied(P.K.Dressed, 0.8, 0.0), Up);
+				if (OnRises(P)) EarthRamp(B, P, Fc, O.A0, O.A1, Hash(P.Key, 0xEA27, static_cast<uint64_t>(F * 1000) + static_cast<uint64_t>(std::llround(O.A0 * 20.0))));
+			}
 			const uint64_t H = Hash(P.Key, 0x0BE, static_cast<uint64_t>(F * 1000) + static_cast<uint64_t>(std::llround(O.A0 * 20.0)));
 			if (O.What >= OpCart)
 			{
@@ -4291,6 +4339,13 @@ namespace LandHouse
 					// The water butt: an oak cask on two stones, its iron hoops, the water dark in it.
 					const V3 C{ PX, Side * (WV + 0.3), -0.2 };
 					const Col Oak = Rgb(88, 72, 54);
+					// (over risen ground its two stones are a stand built up from the ground, as deep as the plinth)
+					if (OnRises(P))
+						for (int St = -1; St <= 1; St += 2)
+						{
+							const double High = P.S.Below - 0.2 + (St > 0 ? 0.03 : 0.0);
+							B.Box(C + V3{ 0.17 * St, 0.0, 0.01 - 0.5 * High }, V3{ 0.165, 0.0, 0.0 }, V3{ 0.0, 0.31 + 0.02 * St, 0.0 }, Up * (0.5 * High), Varied(P.K.StoneMean, St > 0 ? 0.92 : 0.84, 0.0), 0);
+						}
 					const int NS = 12;
 					const double Hh[4] = { 0.0, 0.33, 0.66, 1.0 }, Rr[4] = { 0.29, 0.33, 0.33, 0.29 };
 					std::vector<uint32_t> Rings;
@@ -4356,10 +4411,18 @@ namespace LandHouse
 			}
 		}
 
-		/** A heap of fallen stone and earth, lumpy, its rim sunk well into the ground; stones and slates on it. */
+		/**
+		 * A heap of fallen stone and earth, lumpy, its rim sunk well into the ground; stones and slates on it. Over risen
+		 * ground ("rollingground": HeapBelow as deep as the plinth) a heap outside the walls spills down and out to its rim
+		 * at the slope loose stone lies at, its stones on that slope too: the rim let straight down stood round it like the
+		 * side of a tub, and the stones by its edge hung over the grass.
+		 */
 		void Heap(Pen& B, const Plan& P, V3 O, double RX, double RY, double High, double Yaw, int NA, int NR, uint64_t Seed, bool bBlocks, double Many, double Big)
 		{
 			const double C = std::cos(Yaw), S = std::sin(Yaw);
+			const int NRing = NR;
+			const bool bSpill = OnRises(P) && O.Z < -0.05; // (outside the walls: an inside one's rim is under the floor)
+			const double Spill = bSpill ? 1.15 * P.S.HeapBelow : 0.0;
 			std::vector<V3> Pt;
 			std::vector<Col> Cl;
 			for (int R = 0; R <= NR; ++R)
@@ -4367,14 +4430,38 @@ namespace LandHouse
 				{
 					const double T = static_cast<double>(R) / NR, Ang = 2.0 * Pi * A / NA;
 					const double Lump = 1.0 + 0.25 * Noise(A * 0.9, R * 1.3, Seed);
-					const double X = RX * T * std::cos(Ang) * Lump, Y = RY * T * std::sin(Ang) * Lump;
+					double X = RX * T * std::cos(Ang) * Lump, Y = RY * T * std::sin(Ang) * Lump;
 					const double Z = High * (1.0 - T * T) * (0.78 + 0.32 * Noise01(A * 1.7, R * 0.7, Seed ^ 9)) - (R == NR ? P.S.HeapBelow : 0.0);
+					if (R == NR && bSpill)
+					{
+						const V3 Off = Norm(V3{ std::cos(Ang) / RX, std::sin(Ang) / RY, 0.0 });
+						const double Far = Spill * (0.8 + 0.4 * Noise01(A * 1.3, 0.5, Seed ^ 0x5B));
+						X += Off.X * Far;
+						Y += Off.Y * Far;
+					}
 					Pt.push_back({ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Z });
 					// (the wall's own stone, broken, its mortar's dust over it: the art director's round 3)
 					Col K = Varied(Mixed(P.K.StoneMean, Rgb(158, 148, 130), 0.18 + 0.32 * Noise01(A * 2.1, R * 1.9, Seed ^ 3)), (bBlocks ? 0.9 : 1.0) + 0.2 * Unit(Hash(Seed, static_cast<uint64_t>(R * NA + A))), 0.0);
 					if (P.Hurt == 3) K = Mixed(K, P.K.Soot, 0.12);
 					Cl.push_back(K);
 				}
+			// (near, the spill in three steps, hollowed and lumpy as loose stone slides: one flat face down it looked like clay)
+			if (bSpill && bBlocks && Many > 9.0)
+			{
+				const std::vector<V3> In(Pt.end() - 2 * NA, Pt.end() - NA), Out(Pt.end() - NA, Pt.end());
+				const std::vector<Col> ClIn(Cl.end() - 2 * NA, Cl.end() - NA), ClOut(Cl.end() - NA, Cl.end());
+				Pt.resize(Pt.size() - static_cast<size_t>(NA));
+				Cl.resize(Cl.size() - static_cast<size_t>(NA));
+				for (int St = 1; St <= 3; ++St)
+					for (int A = 0; A < NA; ++A)
+					{
+						const size_t I = static_cast<size_t>(A);
+						const double T = St / 3.0, Hump = St == 3 ? 0.0 : 0.22 * Noise(A * 1.9, St * 2.7, Seed ^ 0x5C) - 0.1;
+						Pt.push_back(In[I] * (1.0 - T) + Out[I] * T + Up * Hump);
+						Cl.push_back(Scaled(Mixed(ClIn[I], ClOut[I], T), 0.84 + 0.26 * Unit(Hash(Seed, 0x5D, static_cast<uint64_t>(St * NA + A)))));
+					}
+				NR += 2;
+			}
 			for (int R = 0; R < NR; ++R)
 				for (int A = 0; A < NA; ++A)
 				{
@@ -4384,13 +4471,24 @@ namespace LandHouse
 				}
 			if (!bBlocks) return;
 			Rng R(Seed ^ 0xB10C);
-			const int N = static_cast<int>(Many * RX * RY);
+			const double Cap = NRing - 1.0; // (the rings of the heap proper, within its spill)
+			// (a place on the heap as it is drawn: so many rings out, so much of the way round)
+			auto OnHeap = [&](double Ring, double Round) {
+				const int R0 = std::clamp(static_cast<int>(Ring), 0, NR - 1), A0 = static_cast<int>(Round * NA) % NA, A1 = (A0 + 1) % NA;
+				const double Fr = Ring - R0, Fa = Round * NA - std::floor(Round * NA);
+				auto Of = [&](int Rn, int An) { return Pt[static_cast<size_t>(Rn * NA + An)]; };
+				return (Of(R0, A0) * (1.0 - Fa) + Of(R0, A1) * Fa) * (1.0 - Fr) + (Of(R0 + 1, A0) * (1.0 - Fa) + Of(R0 + 1, A1) * Fa) * Fr;
+			};
+			// (the heap's own, a quarter fewer on the smaller top the spill leaves it; and on the spill's upper two thirds, below
+			// which it is under the grass at most places, as many again for its room)
+			const int NCap = static_cast<int>((bSpill ? 0.75 : 1.0) * Many * RX * RY), N = NCap + (bSpill ? static_cast<int>(0.28 * Many * Spill * (RX + RY)) : 0);
 			for (int K = 0; K < N; ++K)
 			{
 				const double T = std::sqrt(R.Next()) * 0.95, Ang = R.Range(0.0, 2.0 * Pi);
 				const double X = RX * T * std::cos(Ang), Y = RY * T * std::sin(Ang);
 				const double Z = High * (1.0 - T * T) * 0.85;
-				const V3 At3{ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Z };
+				V3 At3{ O.X + X * C - Y * S, O.Y + X * S + Y * C, O.Z + Z };
+				if (bSpill) At3 = OnHeap(K < NCap ? T / 0.95 * Cap : Cap + 0.7 * T * (NR - Cap), Ang / (2.0 * Pi) * 0.999999);
 				const double Yw = R.Range(0.0, Pi), Tl = R.Range(-0.5, 0.5);
 				const V3 AX{ std::cos(Yw) * std::cos(Tl), std::sin(Yw) * std::cos(Tl), std::sin(Tl) };
 				const V3 AY = Norm(Cross(Up, AX));
@@ -4408,6 +4506,28 @@ namespace LandHouse
 					B.Box(At3, AX * Sz * Lx_, AY * Sz, AZ * Sz * Hz_, StoneOwn(P, Hash(Seed, static_cast<uint64_t>(K))), 16);
 				}
 			}
+			// (near, the small stuff between them: shards, three faces each, most of them run down to the foot of the spill)
+			if (bSpill && Many > 9.0)
+				for (int K = 0; K < N; ++K)
+				{
+					const V3 Pl = OnHeap(NR * (0.25 + 0.68 * std::sqrt(R.Next())), R.Next() * 0.999999) - Up * 0.02;
+					const double Sz = 0.07 + 0.13 * R.Next() * R.Next(), Turn = R.Range(0.0, 2.0 * Pi);
+					V3 Foot[3];
+					for (int A = 0; A < 3; ++A)
+					{
+						const double At3 = Turn + 2.0 * Pi * A / 3.0 + R.Range(-0.4, 0.4), Rd = Sz * R.Range(0.7, 1.3);
+						Foot[A] = Pl + V3{ Rd * std::cos(At3), Rd * std::sin(At3), -0.3 * Sz };
+					}
+					const V3 Tip = Pl + V3{ Sz * R.Range(-0.4, 0.4), Sz * R.Range(-0.4, 0.4), Sz * R.Range(0.5, 1.0) };
+					const Col Cs = StoneOwn(P, Hash(Seed, 0x5E, static_cast<uint64_t>(K)));
+					for (int A = 0; A < 3; ++A)
+					{
+						const V3 E0 = Foot[A], E1 = Foot[(A + 1) % 3];
+						V3 Nm = Norm(Cross(E1 - E0, Tip - E0));
+						if (Nm.Z < 0.0) Nm = Nm * -1.0;
+						B.Tri1(E0, E1, Tip, Cs, Nm);
+					}
+				}
 		}
 
 		void InsideNear(Pen& B, const Plan& P)
