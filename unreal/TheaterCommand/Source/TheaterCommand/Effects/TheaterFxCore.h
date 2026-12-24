@@ -1844,6 +1844,7 @@ namespace TheaterFx
 		int AirTracerMost = 1500; double AirOneFanBeyond = 0.0;
 		double AirGlowSoft = 0.0; // (over 0: by day its glow is that strong beside the core and fades smoothly to nothing at its edge, never a solid bar; 0: solid across, as it was)
 		double AirFarPx = 0.0; // (over 0: a one-fan tracer is a solid dash that wide in the core's colour; 0: the glow alone, as it was)
+		double AirFarAlpha = 1.0, AirFarLong = 1.0; // (air_guns.tracers.one_fan_alpha, one_fan_long: how strong, and how many times as long, a far tracer's dash is)
 		// (game.air_far, the air scene's far forms; 0: off. See Setup)
 		double FarTrailFromM = 0.0, FarTrailBand = 0.15, FarTrailPuffs = 40.0, FarTrailBillow = 0.25; int FarTrailKeep = 3; double FarGunFromM = 0.0, FarGunDashS = 0.2, FarGunFlightS = 0.12;
 		void FarGunDash(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, const TracerHue& Hue);
@@ -1932,6 +1933,8 @@ namespace TheaterFx
 		void FilmFire(Source& S, double Now); // (a fire's standing flames up to now: each seat's next as its last burns down)
 		int LayFlames(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		void AsBillow(Bit& B, const Source& S) const; // (a puff of a fire's smoke made a billow of the smoke's sheet)
+		double BendAstern(Bit& B, const Source& S, double Across, double Slim, double Drag, Dice& D) const; // (how a piece of the smoke behind a ship under way goes, and the wind over her deck)
+		double TrailAstern(const Source& S, double T, bool bFlames, double After, double Pale, const Rgb& PaleCol); // (a piece of the smoke a fire leaves behind a ship under way, and the seconds to the next)
 		int LaySmokeFilm(int Slot, const Bit& B, double Age, const Vec& At, double Rad, const Rgb& Dark, const Rgb& Lit, double Alpha, const View& Eye);
 		int LayBlast(int Slot, const Bit& B, double Age, const Vec& At, double Half, double Left, double Come, double Old, double Eaten, const Rgb& Dark, const Rgb& Lit, const View& Eye); // (a piece of a big gun's blast, GunBlast)
 		struct Order
