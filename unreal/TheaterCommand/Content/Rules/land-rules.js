@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 8eb36b561 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 823e9b0dd 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -7186,7 +7186,7 @@
             m.dodged = t;
             m.spot = Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) < 0.5 ? out : m.spot;
             if (m.esc === void 0) m.spot = out;
-            if (o.v.manned !== void 0 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
+            if (m.aside || o.v.manned !== void 0 && t - o.v.manned > DR.hulls.men.patience) m.aside = [out[0], out[1], t + DR.hulls.men.aside];
             break;
           }
         }
@@ -14284,7 +14284,7 @@
   var OPEN_GROUND2 = ["open", "field", "road", "bridge", "marsh"];
   var GATE_CELL = 25;
   var GATE_REACH = 120;
-  var GATE_ROUND = 30;
+  var GATE_ROUND = 35;
   var HEDGE_KINDS = ["hedgerow", "bank", "garden", "wall"];
   var kindOf = (k) => Math.max(0, HEDGE_KINDS.indexOf(k));
   var NO_SEGS = [];
@@ -16886,8 +16886,8 @@
         if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
       }
       near.sort((a, b) => a.d - b.d);
-      for (const { g } of near) {
-        if (!drives && (Math.hypot(g.x - x0, g.y - y0) + Math.hypot(x1 - g.x, y1 - g.y) - Math.hypot(x1 - x0, y1 - y0) > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1))) continue;
+      for (const { g, d } of near) {
+        if (!drives && (d > GATE_ROUND || this.throughAlready(g, x0, y0, x1, y1))) continue;
         const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
         if (!to || Math.hypot(to[0] - g.x, to[1] - g.y) <= LAND.hide.hedge.gap) return g;
       }
