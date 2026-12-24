@@ -15767,6 +15767,24 @@ namespace TheaterFx
 		if (bFilmSmoke)
 		{
 			B.FadeIn = bPall ? 14.0 : B.FadeIn; // (the pall's, thin and pale, come up inside the column and show only where they leave it)
+			// (a small fire on the water, no more than 30 m of it and in part up to 70: its pieces were as small as itself and
+			// each went off at a pace of its own, so its smoke ended in a string of dark balls (the Mac's Samar of 24 December).
+			// So they keep nearly one pace and one height, widen by the law of a bent plume, reach each other along the wind and
+			// are thin haze by their end)
+			const double Slight = S.Kind != 2 || S.bLine || !S.Houses.empty() ? 0.0 : Clamp01((70.0 - Across) / 40.0);
+			if (Slight > 0.0)
+			{
+				const double Blow = std::clamp(std::hypot(Wind.X, Wind.Y), 2.0, 60.0);
+				const double Wide = 8.0 * std::pow(0.45 * Across / 9.0, 2.0 / 3.0) * std::pow(B.Life, 2.0 / 3.0) / std::cbrt(Blow);
+				auto Toward = [Slight](double& Value, double To, double Share) { Value += (To - Value) * Share * Slight; };
+				Toward(B.Windage, B.AxisWindage, 0.75);
+				Toward(B.Vel.Z, 0.5 * (R.Burst.A + R.Burst.B) * Big, 0.6);
+				Toward(B.R1, std::max(B.R1, Wide * D.U(0.42, 0.6)), 1.0);
+				B.Along = Vec(Wind.X, Wind.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+				B.FilmDrawn = std::max(B.FilmDrawn, 1.0 + Slight * (bPall ? D.U(2.2, 3.0) : D.U(0.5, 1.0)));
+				Toward(B.Hold, 0.12, 1.0);
+				Toward(B.Alpha, bPall ? 0.14 : B.Alpha, 1.0);
+			}
 			AsBillow(B, S);
 		}
 		Bits.push_back(B);
