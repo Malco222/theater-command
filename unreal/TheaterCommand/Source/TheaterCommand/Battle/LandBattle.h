@@ -877,10 +877,18 @@ private:
 	 * each battle second, for so many battle seconds, the eye stands at x, y (the field's metres), so high over the ground,
 	 * and looks at a point so high over the ground there, a still half a second after the cut and each real second after
 	 * it. The battle runs at four times its pace between them, and the game quits after the last. A live battle's only.
+	 * Or by a crew at work, wherever it is then ("mg", "mortar", "atgun", "gun", or "lmg" for a rifle section's own gunner,
+	 * and "-att" or "-def" behind it for one side's alone, for the first word: <what>/<battle s>/
+	 * <seconds>[/<metres from her>[/<up>[/<degrees to the right of the way she points>[/<fov>]]]], a 0 for any of the three
+	 * left to the eye; Battle/LandCrewEye): it waits up to a minute for one.
 	 * Which of them holds the eye now (-1 none), the stills' next real time, its stills, and the pace last set. */
 	struct FPlacedEye
 	{
 		double At = 0.0, For = 6.0, X = 0.0, Y = 0.0, Up = 2.0, LookX = 0.0, LookY = 0.0, LookUp = 1.0, Fov = 40.0;
+		/** By a crew at work: which kind (empty: on its spot), how far off and at what angle, whether it is found, and how long it has waited. */
+		FString By;
+		double Far = 0.0, Turn = 0.0, Waited = 0.0;
+		bool bFound = false;
 	};
 	TArray<FPlacedEye> PlacedEyes;
 	int32 PlacedEyeNow = -1, PlacedStills = 0;

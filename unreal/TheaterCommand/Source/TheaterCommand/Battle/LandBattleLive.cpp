@@ -14,6 +14,7 @@
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandArmourInk.h"
+#include "Battle/LandCrewEye.h"
 
 #include "Battle/LandBattleState.h"
 #include "Battle/LandFell.h"
@@ -222,7 +223,7 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 			LorryPanAt, LorryPanFor, LorryPanBlock >= 0 ? *FString::Printf(TEXT(" of block %d"), LorryPanBlock) : TEXT(""));
 	}
 	// (the placed eyes: "-TheaterLandEyes=<battle s>/<seconds>/<x>/<y>/<up>/<look x>/<look y>/<look up>[/<fov>]", a comma
-	// between two; PlacedEye in LandBattle.cpp)
+	// between two; PlacedEye in LandBattle.cpp; or "mg/<battle s>/<seconds>": by the first such crew at work then)
 	PlacedEyes.Reset();
 	PlacedEyeNow = -1;
 	PlacedPace = 1.0;
@@ -235,6 +236,21 @@ bool ALandBattle::BeginLiveFrom(const FString& InKey, int32 Seed, const FString&
 		{
 			TArray<FString> N;
 			One.ParseIntoArray(N, TEXT("/"), false);
+			// (by a crew at work, wherever it stands then)
+			if (N.Num() >= 3 && LandCrewEye::Names(TCHAR_TO_UTF8(*N[0])))
+			{
+				FPlacedEye E;
+				E.By = N[0];
+				E.At = FMath::Max(0.0, FCString::Atod(*N[1]));
+				E.For = FMath::Clamp(FCString::Atod(*N[2]), 1.0, 180.0);
+				const double Far = N.Num() > 3 ? FCString::Atod(*N[3]) : 0.0, Up = N.Num() > 4 ? FCString::Atod(*N[4]) : 0.0, Turn = N.Num() > 5 ? FCString::Atod(*N[5]) : 0.0;
+				E.Far = Far > 0.0 ? FMath::Clamp(Far, 1.5, 60.0) : LandCrewEye::FarFor(TCHAR_TO_UTF8(*N[0]));
+				E.Up = Up > 0.0 ? FMath::Clamp(Up, 0.3, 60.0) : 1.4;
+				E.Turn = Turn != 0.0 ? Turn : LandCrewEye::Stand::Own;
+				E.Fov = N.Num() > 6 ? FMath::Clamp(FCString::Atod(*N[6]), 5.0, 90.0) : 45.0;
+				PlacedEyes.Add(E);
+				continue;
+			}
 			if (N.Num() < 8)
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle (live): a placed eye takes eight numbers or nine: %s"), *One);

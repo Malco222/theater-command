@@ -130,8 +130,9 @@ struct FLandGeneralShown
 		bool bHidden = false;
 		double Metres = 0.0;
 		std::vector<std::vector<std::pair<double, double>>> Front, Rear;
-		/** Where its word hangs on the screen, at the middle of the bright half. */
-		bool bWord = false;
+		/** Where its word hangs on the screen, at the middle of the bright half; where that is out of sight (the ring is far
+		 * wider than a near view), by the battery itself, and by his pointer while he holds it. */
+		bool bWord = false, bWordByIt = false, bHeld = false;
 		double WordX = 0.0, WordY = 0.0;
 	};
 	std::vector<GunRing> GunRings;
