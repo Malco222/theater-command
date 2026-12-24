@@ -16,8 +16,8 @@ export const boxKey = (x: number, y: number): number => (Math.floor(x / BOX_CELL
 
 /** Someone on his way round: the corners still to pass, with the houses on this hand (1 his left); where he came up to the first, the place he was going to then, and the steps since. No corners: his place is no nearer by any way he would take, and he stays on this side of the houses till it moves. */
 export interface Turn { side: 1 | -1; pts: [number, number][]; x: number; y: number; to: [number, number]; n: number }
-/** How a man or a vehicle goes round: clear of a wall by 'r', by the corners 'gap' further out, looking 'look' metres ahead, past a corner within 'reach' metres of it, and no way longer than 'far' metres and three times the straight one; 'hulks': round the wrecks by its corners too (Houses.hulks). */
-export interface Girth { r: number; gap: number; look: number; reach: number; far: number; hulks?: boolean }
+/** How a man or a vehicle goes round: clear of a wall by 'r', by the corners 'gap' further out, looking 'look' metres ahead, past a corner within 'reach' metres of it, and no way longer than 'far' metres and three times the straight one; 'hulks': round the wrecks by its corners too (Houses.hulks); 'open': round those that stand clear of any house as well. */
+export interface Girth { r: number; gap: number; look: number; reach: number; far: number; hulks?: boolean; open?: boolean }
 
 /** The most corners a way round is followed over, and how far his place moves before it is found again, metres. */
 const CORNERS = 40;
@@ -146,7 +146,7 @@ export class Houses {
       if (len > g.far + 3 * d0) return undefined;
       const d = Math.hypot(tx - px, ty - py), k = Math.min(1, look / Math.max(d, 1e-6));
       const q = this.first(px, py, px + (tx - px) * k, py + (ty - py) * k, g.r, g.hulks);
-      if (q < 0 && (d < d0 - 0.3 || (d < 60 && this.first(px, py, tx, ty, g.r) < 0))) return this.taut(pts, x, y, tx, ty, g, bad);
+      if (q < 0 && (d < d0 - 0.3 || (d < 60 && this.first(px, py, tx, ty, g.r, g.hulks && g.open) < 0))) return this.taut(pts, x, y, tx, ty, g, bad);
       if ((on || q >= this.boxes.length) && q >= 0 && q !== b) { b = q; c = this.outer(q, side, px, py, e); } else c = (c + side + 4) % 4;
     }
     return undefined;
@@ -180,8 +180,8 @@ export class Houses {
   next(who: { turn?: Turn }, x: number, y: number, tx: number, ty: number, g: Girth, bad?: (x: number, y: number) => boolean): [number, number] | null {
     const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy), T = who.turn;
     if (d < 0.3) { who.turn = undefined; return null; }
-    // (a wreck in the open is no matter here, but on her way round she goes on till she is by those too)
-    const ahead = (): number => { const k = Math.min(1, g.look / d); return this.first(x, y, x + dx * k, y + dy * k, g.r, g.hulks && !!T); };
+    // (a wreck in the open is no matter here to a vehicle, but on her way round she goes on till she is by those too)
+    const ahead = (): number => { const k = Math.min(1, g.look / d); return this.first(x, y, x + dx * k, y + dy * k, g.r, g.hulks && (g.open || !!T)); };
     let hit = -1;
     if (T) {
       // (a place far off that goes on with his block hardly turns his way: found again every few metres it moved, the way out
@@ -192,7 +192,7 @@ export class Houses {
       while (T.pts.length && Math.hypot(T.pts[0][0] - x, T.pts[0][1] - y) < g.reach) { T.pts.shift(); on = true; }
       if (!on && !moved) return T.pts[0];
       hit = ahead();
-      if (hit < 0 && (d < Math.hypot(T.x - tx, T.y - ty) - 0.3 || (d < 60 && this.first(x, y, tx, ty, g.r) < 0))) { who.turn = undefined; return null; }
+      if (hit < 0 && (d < Math.hypot(T.x - tx, T.y - ty) - 0.3 || (d < 60 && this.first(x, y, tx, ty, g.r, g.hulks && g.open) < 0))) { who.turn = undefined; return null; }
       while (T.pts.length > 1 && this.sees(x, y, T.pts[1][0], T.pts[1][1], g, bad)) T.pts.shift();
       if (T.pts.length && !moved && this.first(x, y, T.pts[0][0], T.pts[0][1], g.r, g.hulks) < 0) return T.pts[0];
     } else hit = ahead();
