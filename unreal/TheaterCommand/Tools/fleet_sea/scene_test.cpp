@@ -150,6 +150,154 @@ namespace
 		return true;
 	}
 
+	/** The wakes as the game draws them, the long part astern from pictures kept for up to half a second (FleetWake::Rota),
+	 * beside the same picture drawn whole: a second and a half of the battle every 22, from an eye that glides past a ship and turns
+	 * after her. What the two differ by, and what each of them changes by from one picture to the next. */
+	struct Keeping
+	{
+		FleetWake::Window Whole{ 512 }, Over{ 512 }, WholeWas{ 512 }, OverWas{ 512 };
+		std::unique_ptr<FleetWake::Rota> Turns;
+		std::shared_ptr<FleetWake::Rota::Job> Job;
+		int Key = 0, Late = 0, Run = 0;
+		double Until = -1.0e9, Began = 0.0, Away = 300.0, High = 30.0, Glide = 20.0;
+		long long Pictures = 0, Shared = 0, Drawn = 0, Points = 0, OffUp = 0, OffMarks = 0, WholeSteps = 0, OverSteps = 0, Stepped = 0;
+		double MostUp = 0.0, SumUp = 0.0, TookWhole = 0.0, TookOver = 0.0, TookKept = 0.0;
+		std::string Worst, Where;
+		long long Climbs = 0, Cliffs = 0;
+		double Highest = 0.0;
+
+		static float Half(uint16_t H)
+		{
+			const int E = (H >> 10) & 31, M = H & 1023;
+			const float V = E ? std::ldexp(1.0f + static_cast<float>(M) / 1024.0f, E - 15) : std::ldexp(static_cast<float>(M) / 1024.0f, -14);
+			return (H & 0x8000) ? -V : V;
+		}
+		void Begin(const FleetWake::Ship& About, double T)
+		{
+			static constexpr double Aways[4] = { 160.0, 420.0, 900.0, 260.0 }, Highs[4] = { 14.0, 60.0, 300.0, 120.0 }, Glides[4] = { 25.0, -40.0, 90.0, 0.0 };
+			const int K = Run++ % 4;
+			Key = About.Key;
+			Away = Aways[K];
+			High = Highs[K];
+			Glide = Glides[K];
+			Began = T;
+			Until = T + 1.6;
+			Turns = std::make_unique<FleetWake::Rota>(512);
+			Job.reset();
+		}
+		void Take(const FleetWake::Scene& Of, double T)
+		{
+			using Clock = std::chrono::steady_clock;
+			auto Ms = [](Clock::time_point From) { return std::chrono::duration<double, std::milli>(Clock::now() - From).count(); };
+			const FleetWake::Ship* About = nullptr;
+			for (const FleetWake::Ship& One : Of.Ships) About = One.Key == Key ? &One : About;
+			if (!About || T > Until) return;
+			const double On = T - Began, Round = 0.9 + 0.7 * Run + 0.12 * On;
+			const double EyeX = About->X + Away * std::cos(Round) + Glide * On, EyeY = About->Y + Away * std::sin(Round), Off = std::hypot(About->X - EyeX, About->Y - EyeY);
+			const double Facing = std::atan2(About->Y - EyeY, About->X - EyeX), Pitch = -std::atan2(High - 6.0, Off), Lens = 0.35;
+			FleetSea::Window Wins[2];
+			FleetSea::WindowsFor(EyeX, EyeY, High, Facing, Pitch, Lens, Off, Wins);
+			const FleetSea::Window& W = Wins[0];
+			// (a kept picture comes back two pictures after it was asked for, as from a busy machine)
+			if (Job && ++Late >= 2)
+			{
+				Turns->Done(Job);
+				Job.reset();
+			}
+			if (!Job)
+			{
+				Late = 0;
+				Job = Turns->Next(T, 1.0, W.X, W.Y, W.Size, Glide, 0.0, Of);
+				if (Job)
+				{
+					const auto Start = Clock::now();
+					Job->Draw();
+					TookKept += Ms(Start);
+					Drawn += Job->Into[1] ? 2 : 1;
+				}
+			}
+			++Pictures;
+			auto Start = Clock::now();
+			Whole.Draw(Of, W.X, W.Y, W.Size);
+			const double Took = Ms(Start);
+			// (far from the ships the sea has no cliffs: from one point to the next it climbs no more than a wave does)
+			for (int Iy = 0; Iy + 1 < 512; ++Iy)
+			{
+				for (int Ix = 0; Ix + 1 < 512; ++Ix)
+				{
+					const size_t I = static_cast<size_t>(Iy) * 512 + static_cast<size_t>(Ix);
+					const float A = Half(Whole.Shapes()[4 * I + 2]);
+					const double Step = std::max(std::fabs(A - Half(Whole.Shapes()[4 * I + 6])), std::fabs(A - Half(Whole.Shapes()[4 * (I + 512) + 2])));
+					++Climbs;
+					if (Step < 0.12 + 0.2 * W.Size / 512.0) continue;
+					const double X = Whole.MiddleX() + ((Ix + 0.5) / 512.0 - 0.5) * W.Size, Y = Whole.MiddleY() + ((Iy + 0.5) / 512.0 - 0.5) * W.Size;
+					bool bNear = false;
+					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0);
+					Cliffs += bNear ? 0 : 1;
+					if (!bNear && Step > Highest)
+					{
+						Highest = Step;
+						Where = "at " + std::to_string(T) + " s, by ship " + std::to_string(Key) + ", point " + std::to_string(Ix) + " " + std::to_string(Iy) + " of " + std::to_string(W.Size) + " m";
+					}
+				}
+			}
+			const FleetWake::Rota::Pair Pair = Turns->For(T, W.X, W.Y, W.Size);
+			const bool bBefore = WholeWas.Any() && std::fabs(WholeWas.Size() - W.Size) < 1e-9 && On > 0.01;
+			if (Pair.Any())
+			{
+				Start = Clock::now();
+				const FleetWake::Parting By = Pair.Shared();
+				FleetWake::Window::Strip All;
+				Over.Begin(W.X, W.Y, W.Size);
+				Over.Lay(Of, 0, Over.Side(), All, &By);
+				Over.LayKept(*Pair.First, *Pair.Second, Pair.Share, All);
+				Over.Finish(&All, 1);
+				TookOver += Ms(Start);
+				TookWhole += Took;
+				++Shared;
+				for (size_t I = 0; I < 512u * 512u; ++I)
+				{
+					const float A = Half(Whole.Shapes()[4 * I + 2]), B = Half(Over.Shapes()[4 * I + 2]);
+					int Mark = 0;
+					for (size_t C = 0; C < 4; ++C) Mark = std::max(Mark, std::abs(static_cast<int>(Whole.Marks()[4 * I + C]) - static_cast<int>(Over.Marks()[4 * I + C])));
+					if (A == 0.0f && B == 0.0f && Mark == 0) continue;
+					const double Up = std::fabs(A - B);
+					++Points;
+					SumUp += Up;
+					OffUp += Up > 0.05 ? 1 : 0;
+					OffMarks += Mark > 25 ? 1 : 0;
+					if (Up > MostUp)
+					{
+						MostUp = Up;
+						Worst = "at " + std::to_string(T) + " s, by ship " + std::to_string(Key) + ", point " + std::to_string(I % 512) + " " + std::to_string(I / 512) + " of " + std::to_string(W.Size) + " m, " + std::to_string(A) + " and " + std::to_string(B);
+					}
+				}
+			}
+			else
+			{
+				Over.Draw(Of, W.X, W.Y, W.Size);
+			}
+			// (what jumps from one picture to the next, at the same places of the sea)
+			if (bBefore && OverWas.Any() && std::fabs(OverWas.Size() - W.Size) < 1e-9)
+			{
+				for (int K = 0; K < 160 * 160; ++K)
+				{
+					const double X = Whole.MiddleX() + ((K % 160) / 160.0 - 0.5) * W.Size * 0.9, Y = Whole.MiddleY() + ((K / 160) / 160.0 - 0.5) * W.Size * 0.9;
+					const double A = Whole.UpAt(X, Y), B = WholeWas.UpAt(X, Y), C = Over.UpAt(X, Y), D = OverWas.UpAt(X, Y);
+					if (A == 0.0 || B == 0.0 || C == 0.0 || D == 0.0) continue;
+					bool bNear = false;
+					for (const FleetWake::Ship& One : Of.Ships) bNear = bNear || (One.bUnderWay && std::hypot(One.X - X, One.Y - Y) < 1.2 * One.Long + 60.0);
+					if (bNear) continue; // (by a ship the water does move)
+					++Stepped;
+					WholeSteps += std::fabs(A - B) > 0.1 ? 1 : 0;
+					OverSteps += std::fabs(C - D) > 0.1 ? 1 : 0;
+				}
+			}
+			std::swap(Whole, WholeWas);
+			std::swap(Over, OverWas);
+		}
+	};
+
 	void WriteOut(const std::string& Path, ASeaBattle& G, const SeaFeed::Recording& Rec, const SeaShow::Vec& Eye, double Lens, const SeaShow::Vec& At)
 	{
 		std::ofstream F(Path);
@@ -243,6 +391,7 @@ int main(int Argc, char** Argv)
 	FleetWake::Window NearPane(512), BroadPane(512);
 	double DrawAt = -1.0e9;
 	size_t Drew = 0;
+	Keeping Kept;
 	size_t MostShips = 0, MostTracks = 0, MostPatches = 0, MostSteps = 0;
 	int32 MostFires = 0;
 	double Took = 0.0, Longest = 0.0;
@@ -392,11 +541,13 @@ int main(int Argc, char** Argv)
 				Joined.Ask(bHas && std::hypot(Ship.Path.back().X - Sx, Ship.Path.back().Y - Sy) < 1.0 && std::fabs(Ship.Path.back().T - T) < 1e-6, T, Ship.Key);
 			}
 		}
+		Kept.Take(S, T);
 		// (now and then the scene is drawn as the game draws it, near one of the ships and over the whole action)
 		if (T >= DrawAt && !S.Ships.empty())
 		{
 			DrawAt = T + 11.0;
 			const FleetWake::Ship& About = S.Ships[Drew++ % S.Ships.size()];
+			if (Drew % 2 == 1) Kept.Begin(About, T);
 			for (FleetWake::Window* Pane : { &NearPane, &BroadPane })
 			{
 				const double Size = Pane == &NearPane ? 340.0 : 4000.0;
@@ -450,6 +601,20 @@ int main(int Argc, char** Argv)
 	}
 	std::printf("  note  at the most %zu ships, %zu points of their wakes, %zu tracks, %zu patches, %d fires; %.3f ms to lay (longest %.2f)\n", MostShips, MostSteps, MostTracks, MostPatches, MostFires, Took / static_cast<double>(std::max<long long>(1, Laid)), Longest);
 	std::printf("  note  the torn foam: at the most %zu points (%zu on the whole) and %zu triangles; %.3f ms to lay (longest %.2f); at the most %.6f of all of it folded, %.6f of one ship's\n", MostFoam, SumFoam / static_cast<size_t>(std::max<long long>(1, FoamLaid)), MostCorners / 3, FoamTook / static_cast<double>(std::max<long long>(1, FoamLaid)), FoamLongest, FoldedMost, FoldedEach);
+	{
+		const double Pts = static_cast<double>(std::max(1LL, Kept.Points)), Over = static_cast<double>(std::max(1LL, Kept.Shared)), Places = static_cast<double>(std::max(1LL, Kept.Stepped));
+		const double Up = 100.0 * static_cast<double>(Kept.OffUp) / Pts, Marks = 100.0 * static_cast<double>(Kept.OffMarks) / Pts, Steps = 100.0 * static_cast<double>(Kept.OverSteps) / Places, Before = 100.0 * static_cast<double>(Kept.WholeSteps) / Places;
+		char Said[600];
+		std::snprintf(Said, sizeof(Said), "%.4f m on the mean, %.3f at the most (%s), %.4f%% of points over 0.05 m, %.4f%% of the foam a tenth off", Kept.SumUp / Pts, Kept.MostUp, Kept.Worst.c_str(), Up, Marks);
+		Check("kept wakes: a picture over them is the one drawn whole (under 0.15 m at any point, under 0.05 m and a tenth of the foam at all but one in a thousand)", Kept.MostUp < 0.15 && Up < 0.1 && Marks < 0.1, Said);
+		std::snprintf(Said, sizeof(Said), "away from the ships %.4f%% of places move over 0.1 m from one to the next, drawn whole %.4f%%", Steps, Before);
+		Check("kept wakes: no more of the sea jumps between two pictures than drawn whole", Steps <= 1.05 * Before + 0.002, Said);
+		std::snprintf(Said, sizeof(Said), "%lld points of %lld, the highest %.3f m (%s)", Kept.Cliffs, Kept.Climbs, Kept.Highest, Kept.Where.c_str());
+		Check("wakes: no cliffs in the sea away from the ships", Kept.Cliffs == 0, Said);
+		std::snprintf(Said, sizeof(Said), "%lld of %lld", Kept.Shared, Kept.Pictures);
+		Check("kept wakes: at least half the pictures have some to be drawn over", Kept.Pictures == 0 || 2 * Kept.Shared >= Kept.Pictures, Said);
+		std::printf("  note  kept wakes: %.1f ms a picture over them against %.1f drawn whole (one hand), and %.1f for each kept one\n", Kept.TookOver / Over, Kept.TookWhole / Over, Kept.TookKept / static_cast<double>(std::max(1LL, Kept.Drawn)));
+	}
 	if (Ask.count("list"))
 	{
 		for (const SeaShow::ShipOut& Ship : Show.Ships()) std::printf("  ship %d %s %s at %.0f %.0f heading %.0f, %.1f m/s, wake %.2f%s%s\n", Ship.Key, Ship.Class.c_str(), Ship.Nation.c_str(), Ship.At.X, Ship.At.Y, Ship.Heading, Ship.Speed, Ship.Wake, Ship.bBurning ? ", burning" : "", Ship.Doing == SeaShow::Fate::Sinking ? ", sinking" : "");

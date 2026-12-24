@@ -342,7 +342,7 @@ int main(int Argc, char** Argv)
 		const size_t Eq = Word.find('=');
 		if (Eq == std::string::npos)
 		{
-			std::printf("look out=PIC.ppm [ship=MODEL] [scene=FILE (scene_test's) models=FOLDER] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super=\n");
+			std::printf("look out=PIC.ppm [ship=MODEL] [scene=FILE (scene_test's) models=FOLDER] wide= high= up= pitch= facing= lens= wind= toward= t= seed= sunfrom= sunup= super= kept=\n");
 			return 2;
 		}
 		const std::string Name = Word.substr(0, Eq), Value = Word.substr(Eq + 1);
@@ -554,7 +554,33 @@ int main(int Argc, char** Argv)
 		FleetSea::WindowsFor(EyeX, EyeY, EyeUp, Facing, Pitch, HalfWide, bMoment ? Told0.Subject : bShip ? Away : !Fires.empty() ? Ask.Of("fireaway", 220.0) : 0.0, Wins);
 		FleetWake::Window Fine(Wins[0].Side), Broad(Wins[1].Side);
 		const auto Began = std::chrono::steady_clock::now();
-		Fine.Draw(Marks, Wins[0].X, Wins[0].Y, Wins[0].Size);
+		// ("kept=1": the near window over two kept pictures of the wakes astern, half way from the one to the next, as the battle draws it)
+		FleetWake::Rota Turns(Wins[0].Side);
+		FleetWake::Rota::Pair Pair;
+		if (Ask.Of("kept", 0.0) > 0.0)
+		{
+			if (const auto Job = Turns.Next(Marks.Now, 1.0, Wins[0].X, Wins[0].Y, Wins[0].Size, 0.0, 0.0, Marks))
+			{
+				Job->Draw();
+				Turns.Done(Job);
+			}
+			FleetWake::Ahead(Marks, 0.5 * FleetWake::Rota::Slowest);
+			Pair = Turns.For(Marks.Now, Wins[0].X, Wins[0].Y, Wins[0].Size);
+			std::printf("over kept wakes: %s\n", Pair.Any() ? "yes" : "no");
+		}
+		if (Pair.Any())
+		{
+			const FleetWake::Parting Shared = Pair.Shared();
+			FleetWake::Window::Strip All;
+			Fine.Begin(Wins[0].X, Wins[0].Y, Wins[0].Size);
+			Fine.Lay(Marks, 0, Fine.Side(), All, &Shared);
+			Fine.LayKept(*Pair.First, *Pair.Second, Pair.Share, All);
+			Fine.Finish(&All, 1);
+		}
+		else
+		{
+			Fine.Draw(Marks, Wins[0].X, Wins[0].Y, Wins[0].Size);
+		}
 		const auto Half = std::chrono::steady_clock::now();
 		Broad.Draw(Marks, Wins[1].X, Wins[1].Y, Wins[1].Size);
 		const auto Ended = std::chrono::steady_clock::now();
@@ -984,8 +1010,8 @@ int main(int Argc, char** Argv)
 					const double Along = T.Pivot[0] + X * std::cos(By) - Y * std::sin(By), Star = T.Pivot[1] + X * std::sin(By) + Y * std::cos(By);
 					const double Left = Speed * (Ends - Now); // (she has gone on since)
 					const double East = ShipX + (Along - Left) * std::cos(Head) + Star * std::sin(Head), North = ShipY + (Along - Left) * std::sin(Head) - Star * std::cos(Head);
-					const double Bx = std::cos(Lift) * std::cos(Aim), By2 = std::cos(Lift) * std::sin(Aim);
-					Kit->Kit.Muzzle(Now, Vec(North, East, High2), Vec(Bx * std::sin(Head) - By2 * std::cos(Head), Bx * std::cos(Head) + By2 * std::sin(Head), std::sin(Lift)), Ask.Guns.c_str(), "water");
+					const double Bx = std::cos(Lift) * std::cos(Aim), Shared = std::cos(Lift) * std::sin(Aim);
+					Kit->Kit.Muzzle(Now, Vec(North, East, High2), Vec(Bx * std::sin(Head) - Shared * std::cos(Head), Bx * std::cos(Head) + Shared * std::sin(Head), std::sin(Lift)), Ask.Guns.c_str(), "water");
 				}
 				Kit->Draw(Now, Eye);
 			}

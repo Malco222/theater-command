@@ -3,6 +3,7 @@
 #include "Battle/FleetSwell.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 
 namespace FleetWake
@@ -370,7 +371,7 @@ namespace FleetWake
 		bAny = false;
 	}
 
-	void Window::Lay(const Scene& Of, int From, int To, Strip& In)
+	void Window::Lay(const Scene& Of, int From, int To, Strip& In, const Parting* Shared)
 	{
 		In.From = std::max(From, 0);
 		In.To = std::min(To, Points);
@@ -378,7 +379,11 @@ namespace FleetWake
 		In.High[0] = In.High[1] = -1;
 		for (const Ship& One : Of.Ships)
 		{
-			LayShip(One, Of.Now, In);
+			LayShip(One, Of.Now, In, Shared);
+		}
+		if (Shared && Shared->bKept)
+		{
+			return; // (tracks, boils and oil are few: they are drawn afresh in each picture)
 		}
 		for (const Track& One : Of.Tracks)
 		{
@@ -398,9 +403,43 @@ namespace FleetWake
 		High[1] = std::max(High[1], Y1);
 	}
 
-	void Window::LayShip(const Ship& Of, double Now, Strip& Into)
+	namespace
+	{
+		/** How far along her path her wake is in a kept picture (nothing of it: a long way before all). */
+		double CutOf(const std::vector<Cut>* In, int Key)
+		{
+			if (In)
+			{
+				for (const Cut& One : *In)
+				{
+					if (One.Key == Key)
+					{
+						return One.Along;
+					}
+				}
+			}
+			return -1.0e9;
+		}
+		/** Where a ship's path has come to: her stern. */
+		double CameTo(const Ship& Of)
+		{
+			if (Of.Path.empty())
+			{
+				return 0.0;
+			}
+			const Step& Last = Of.Path.back();
+			return Last.Along + std::hypot(Of.X - Of.AheadX * 0.48 * Of.Long - Last.X, Of.Y - Of.AheadY * 0.48 * Of.Long - Last.Y);
+		}
+	}
+
+	void Window::LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared)
 	{
 		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
+		// (which part of her wake is this picture's, when it shares it with kept ones: see Parting)
+		const bool bOld = Shared && Shared->bKept, bNew = Shared && !Shared->bKept;
+		const double CutA = Shared ? CutOf(Shared->First, Of.Key) : 0.0, CutB = bNew ? CutOf(Shared->Second, Of.Key) : CutA;
+		const double AllKept = std::min(CutA, CutB) - CutEase; // (before it the kept ones hold all of it)
+		const float ShareB = Shared ? static_cast<float>(Shared->Share) : 0.0f;
 		// The line she has come by: from ahead of her stem to her stern, then back along her path.
 		struct Node
 		{
@@ -408,7 +447,7 @@ namespace FleetWake
 		};
 		std::vector<Node> Line;
 		const double SternX = Of.X - Of.AheadX * 0.48 * Of.Long, SternY = Of.Y - Of.AheadY * 0.48 * Of.Long;
-		const double Came = Of.Path.empty() ? 0.0 : Of.Path.back().Along + std::hypot(SternX - Of.Path.back().X, SternY - Of.Path.back().Y);
+		const double Came = CameTo(Of);
 		const double L = Of.Long;
 		double Back = L;
 		if (Of.bUnderWay)
@@ -427,9 +466,11 @@ namespace FleetWake
 			else
 			{
 				const double Gap = std::hypot(Line.back().X - P.X, Line.back().Y - P.Y);
-				// (far astern, or in a coarse picture, a piece of her path is longer than the steps she left: only a bend needs them)
-				const double Asked = std::max(std::max(0.5, 2.0 * Cell), 0.035 * Back);
-				if (Gap < Asked && K > 0 && Line.back().T - P.T < 5.0)
+				// (far astern, or in a coarse picture, a piece of her path is longer than the steps she left: only a bend needs them. Which
+				// of them stand is told by the path, the first one before each whole stretch of it, and not by where she is now: so the same
+				// ones stand from one picture to the next, and in a bend the arms of her wave do not shift from piece to piece)
+				const double Stretch = 0.5 * std::exp2(std::round(std::log2(2.0 * std::max(std::max(0.5, 2.0 * Cell), 0.035 * Back))));
+				if ((Gap < 0.3 * Stretch || std::floor(P.Along / Stretch) >= std::floor(Line.back().Along / Stretch)) && K > 0 && Line.back().T - P.T < 5.0)
 				{
 					continue;
 				}
@@ -452,6 +493,89 @@ namespace FleetWake
 			const bool bArms = N.Back < ArmsLast(N.Speed);
 			return std::max(bArms ? Arms : 0.0, 1.4 * Of.Beam + 1.0 * std::sqrt(std::max(N.Back, 0.0)) + 6.0);
 		};
+		// Her way across at each of them, to starboard, eased between the piece before and the one behind, so that a turning wake has
+		// no steps. (She herself is straight: across her stern it is her own way across, for the piece behind it too.)
+		struct Lie
+		{
+			double X = 0.0, Y = 0.0;
+			float Closes[2] = { 0.0f, 0.0f }; // to port, to starboard: 1 / how far out one of the two pieces it ends has run to nothing
+			float Stays = 1.0f;               // how much of her waves stands there
+		};
+		std::vector<Lie> Lies(Line.size());
+		// (far astern her arms reach hundreds of metres out, where a kink of a degree or two in her path is metres: there her way is
+		// taken over the longer a piece of it, up to 70 metres to each side. So it is also the same however finely the path is cut)
+		for (size_t K = 0, Newer = 0, Older = 0; K < Line.size(); ++K)
+		{
+			const bool bHers = Of.bUnderWay && K <= 1;
+			double P[2] = { Line[K > 0 ? K - 1 : 0].X, Line[K > 0 ? K - 1 : 0].Y }, Q[2] = { Line[std::min(bHers ? 1 : K + 1, Line.size() - 1)].X, Line[std::min(bHers ? 1 : K + 1, Line.size() - 1)].Y };
+			const double Half = std::min(0.08 * Line[K].Back, 70.0);
+			const size_t Begins = Of.bUnderWay ? 1 : 0;
+			if (!bHers)
+			{
+				auto At = [&Line](size_t From, double Astern, double (&Out)[2])
+				{
+					const Node& A = Line[From];
+					const Node& B = Line[From + 1];
+					const double Share = std::min(std::max((Astern - A.Back) / std::max(B.Back - A.Back, 1e-6), 0.0), 1.0);
+					Out[0] = A.X + (B.X - A.X) * Share;
+					Out[1] = A.Y + (B.Y - A.Y) * Share;
+				};
+				Newer = std::max(Newer, Begins);
+				while (Newer + 1 < K && Line[Newer + 1].Back <= Line[K].Back - Half)
+				{
+					++Newer;
+				}
+				Older = std::max(Older, K);
+				while (Older + 2 < Line.size() && Line[Older + 1].Back < Line[K].Back + Half)
+				{
+					++Older;
+				}
+				if (K > Begins && Line[K - 1].Back > Line[K].Back - Half)
+				{
+					At(Newer, Line[K].Back - Half, P);
+				}
+				if (K + 1 < Line.size() && Line[K + 1].Back < Line[K].Back + Half)
+				{
+					At(Older, Line[K].Back + Half, Q);
+				}
+			}
+			const double Dx = P[0] - Q[0], Dy = P[1] - Q[1], Run = std::max(std::hypot(Dx, Dy), 1e-6);
+			Lies[K].X = Dy / Run;
+			Lies[K].Y = -Dx / Run;
+		}
+		// (where she quickly lost way, the long waves of her faster hour and the short ones of the slower would be crowded together, far
+		// astern into ruled lines: there they are eased out. Told over twenty metres of her path and more to each side)
+		for (size_t K = 0, Newer = 0, Older = 0; K < Line.size(); ++K)
+		{
+			const double Round = std::clamp(0.08 * Line[K].Back, 20.0, 70.0);
+			while (Newer + 1 < K && Line[Newer + 1].Back <= Line[K].Back - Round)
+			{
+				++Newer;
+			}
+			Older = std::max(Older, K);
+			while (Older + 1 < Line.size() && Line[Older].Back < Line[K].Back + Round)
+			{
+				++Older;
+			}
+			const double Changed = std::fabs(Line[Older].Speed * Line[Older].Speed - Line[Newer].Speed * Line[Newer].Speed) / std::max(Line[K].Speed * Line[K].Speed, 1.0);
+			Lies[K].Stays = static_cast<float>(1.0 - Ease(1.5, 3.5, std::max(Line[K].Back, 0.0) * Changed / std::max(Line[Older].Back - Line[Newer].Back, Round)));
+		}
+		// (and where her path begins, which is where the battle did, her wake comes in over its first sixty metres: or it would end
+		// along a line)
+		const double Begun = Line.back().Along;
+		const float ComesIn = static_cast<float>(std::clamp(0.5 * (Came - Begun), 1.0, 60.0));
+		// (within a bend the lines across her path meet, and past that a piece covers no water at all: her waves are eased out before
+		// it does, on it and on both its neighbours alike, or the sea would drop along a straight line where it ends)
+		for (size_t K = 0; K + 1 < Line.size(); ++K)
+		{
+			const double Dx = Line[K].X - Line[K + 1].X, Dy = Line[K].Y - Line[K + 1].Y;
+			const float Port = static_cast<float>(((Lies[K].X - Lies[K + 1].X) * Dx + (Lies[K].Y - Lies[K + 1].Y) * Dy) / std::max(Dx * Dx + Dy * Dy, 1e-6));
+			for (Lie* End : { &Lies[K], &Lies[K + 1] })
+			{
+				End->Closes[0] = std::max(End->Closes[0], Port);
+				End->Closes[1] = std::max(End->Closes[1], -Port);
+			}
+		}
 		std::vector<Lane> Lanes;
 		for (size_t K = 0; K + 1 < Line.size(); ++K)
 		{
@@ -463,6 +587,14 @@ namespace FleetWake
 				continue;
 			}
 			if (std::max(A.Made, B.Made) < 0.02)
+			{
+				continue;
+			}
+			if (bNew && A.Along <= AllKept)
+			{
+				break; // (all that follows is older still)
+			}
+			if (bOld && B.Along >= CutA)
 			{
 				continue;
 			}
@@ -481,35 +613,8 @@ namespace FleetWake
 			{
 				continue;
 			}
-			// (the ways across at its two ends, eased between this piece and its neighbours, so that a turning wake has no steps)
-			// (she herself is straight: across her stern it is her own way across, for the piece behind it too)
-			auto Side = [&Line, &Of](size_t At, double& Ox, double& Oy)
-			{
-				const bool bHers = Of.bUnderWay && At <= 1;
-				const Node& P = Line[At > 0 ? At - 1 : 0];
-				const Node& Q = Line[std::min(bHers ? 1 : At + 1, Line.size() - 1)];
-				const double X = P.X - Q.X, Y = P.Y - Q.Y, Len = std::max(std::hypot(X, Y), 1e-6);
-				Ox = Y / Len;
-				Oy = -X / Len;
-			};
-			// (how sharply her path bends at each end, 1 / metres, to starboard positive: within the bend the lines across it meet, and her
-			// waves are eased out before they do)
-			auto Bend = [&Line, &Of](size_t At)
-			{
-				if (At == 0 || At + 1 >= Line.size() || (Of.bUnderWay && At == 1 && Line.size() < 3))
-				{
-					return 0.0;
-				}
-				const Node& P = Line[At - 1];
-				const Node& M = Line[At];
-				const Node& Q = Line[At + 1];
-				const double Ux = P.X - M.X, Uy = P.Y - M.Y, Vx = M.X - Q.X, Vy = M.Y - Q.Y, Lu = std::hypot(Ux, Uy), Lv = std::hypot(Vx, Vy);
-				return (Uy * Vx - Ux * Vy) / std::max(Lu * Lv * 0.5 * (std::min(Lu, 2.0 * Lv) + Lv), 1e-6);
-			};
-			const float BendA = static_cast<float>(Bend(K)), BendB = static_cast<float>(Bend(K + 1));
-			double Ax, Ay, Bx, Bz;
-			Side(K, Ax, Ay);
-			Side(K + 1, Bx, Bz);
+			const double Ax = Lies[K].X, Ay = Lies[K].Y, Bx = Lies[K + 1].X, Bz = Lies[K + 1].Y;
+			const float CloseA[2] = { Lies[K].Closes[0], Lies[K].Closes[1] }, CloseB[2] = { Lies[K + 1].Closes[0], Lies[K + 1].Closes[1] };
 			// Row by row, over the four corners' own breadth.
 			const double Corner[4][2] = { { A.X - Ax * Wide, A.Y - Ay * Wide }, { A.X + Ax * Wide, A.Y + Ay * Wide }, { B.X + Bx * Wide, B.Y + Bz * Wide }, { B.X - Bx * Wide, B.Y - Bz * Wide } };
 			const auto [LowY, HighY] = std::minmax({ Corner[0][1], Corner[1][1], Corner[2][1], Corner[3][1] });
@@ -539,7 +644,9 @@ namespace FleetWake
 			}
 			const float FirstDa = static_cast<float>(-(West + 0.5 * Cell - A.X) * Ay), FirstDb = static_cast<float>(-(West + 0.5 * Cell - B.X) * Bz);
 			const float Fdx = static_cast<float>(Dx), Fdy = static_cast<float>(Dy), Fwide = static_cast<float>(Wide), Frun = static_cast<float>(Run), Fcell = static_cast<float>(Cell);
+			const float SinceA = static_cast<float>(A.Along - Begun), StaysA = Lies[K].Stays, StaysB = Lies[K + 1].Stays;
 			const float FromA = static_cast<float>(A.Along), ToB = static_cast<float>(B.Along - A.Along);
+			const float PastA = static_cast<float>(CutA - A.Along), PastB = static_cast<float>(CutB - A.Along), EaseCut = static_cast<float>(CutEase);
 			for (int Iy = Y0; Iy <= Y1; ++Iy)
 			{
 				const double Py = South + (Iy + 0.5) * Cell;
@@ -590,6 +697,25 @@ namespace FleetWake
 						continue;
 					}
 					const float Share = Da / (Da - Db);
+					// (what of the water here is this picture's: a kept one's part grows from nothing at its cut to all of it CutEase before)
+					float Mine = 1.0f;
+					if (Shared)
+					{
+						const float Older = ToB * Share;
+						const float KeptA = Slope(PastA, PastA - EaseCut, Older);
+						if (bOld)
+						{
+							Mine = KeptA;
+						}
+						else
+						{
+							Mine = 1.0f - KeptA + (KeptA - Slope(PastB, PastB - EaseCut, Older)) * ShareB;
+						}
+						if (Mine <= 0.0f)
+						{
+							continue;
+						}
+					}
 					// (from the point of her path beside it)
 					const float Ox = Rx0 + Fcell * Fx + Fdx * Frun * Share, Oy = Ry + Fdy * Frun * Share;
 					const float Away = std::sqrt(Ox * Ox + Oy * Oy);
@@ -601,12 +727,19 @@ namespace FleetWake
 					const float Piece1 = Share * static_cast<float>(Pieces);
 					const int First = std::min(static_cast<int>(Piece1), Pieces - 1);
 					const Lane* In = Lanes.data() + First;
-					const Water W = WaterIn(In[0], In[1], Piece1 - static_cast<float>(First), Hand < 0.0f ? -Away : Away, FromA + ToB * Share, Of.Key);
+					Water W = WaterIn(In[0], In[1], Piece1 - static_cast<float>(First), Hand < 0.0f ? -Away : Away, FromA + ToB * Share, Of.Key);
 					const size_t I = static_cast<size_t>(Iy) * static_cast<size_t>(Points) + static_cast<size_t>(Ix);
+					// (a kept picture's foam comes in with its part of the water; one drawn over it draws its own as far as it is not whole
+					// here, and the stronger of the two is what lies there)
+					const float Comes = Slope(0.0f, ComesIn, SinceA + ToB * Share), Foam = bOld ? Mine * Comes : Comes;
+					W.Fresh *= Foam;
+					W.Old *= Foam;
+					W.Smooth *= Foam;
 					Fresh[I] = std::max(Fresh[I], W.Fresh);
 					Old[I] = std::max(Old[I], W.Old);
 					Smooth[I] = std::max(Smooth[I], W.Smooth);
-					Up[I] += W.Up * Slope(0.95f, 0.45f, (Hand < 0.0f ? Away : -Away) * (BendA + (BendB - BendA) * Share));
+					const int Star = Hand < 0.0f ? 0 : 1;
+					Up[I] += Mine * W.Up * Comes * (StaysA + (StaysB - StaysA) * Share) * Slope(0.95f, 0.45f, Away * (CloseA[Star] + (CloseB[Star] - CloseA[Star]) * Share));
 					bDrew = true;
 				}
 				if (bDrew)
@@ -708,7 +841,78 @@ namespace FleetWake
 		}
 	}
 
-	void Window::Finish(const Strip* Of, int Many)
+	void Window::LayKept(const Kept& First, const Kept& Second, double Share, Strip& In)
+	{
+		const Window* const Two[2] = { &First.Picture(), &Second.Picture() };
+		// Where each of them holds anything, in this window's own points: they lie on the same whole points of the world.
+		int Dx[2], Dy[2], X0 = Points, Y0 = Points, X1 = -1, Y1 = -1;
+		for (int K = 0; K < 2; ++K)
+		{
+			const Window& One = *Two[K];
+			if (std::fabs(One.Cell - Cell) > 1e-6 * Cell)
+			{
+				return; // (another size: Rota never pairs them)
+			}
+			Dx[K] = static_cast<int>(std::lround((One.Mx - Mx) / Cell)) - One.Points / 2 + Points / 2;
+			Dy[K] = static_cast<int>(std::lround((One.My - My) / Cell)) - One.Points / 2 + Points / 2;
+			if (One.bAny)
+			{
+				X0 = std::min(X0, One.Low[0] + Dx[K]);
+				Y0 = std::min(Y0, One.Low[1] + Dy[K]);
+				X1 = std::max(X1, One.High[0] + Dx[K]);
+				Y1 = std::max(Y1, One.High[1] + Dy[K]);
+			}
+		}
+		// (only where both pictures reach: outside either there is nothing to ease from or to)
+		for (int K = 0; K < 2; ++K)
+		{
+			X0 = std::max(X0, Dx[K]);
+			Y0 = std::max(Y0, Dy[K]);
+			X1 = std::min(X1, Dx[K] + Two[K]->Points - 1);
+			Y1 = std::min(Y1, Dy[K] + Two[K]->Points - 1);
+		}
+		X0 = std::max(X0, 0);
+		X1 = std::min(X1, Points - 1);
+		Y0 = std::max(Y0, In.From);
+		Y1 = std::min(Y1, In.To - 1);
+		if (X0 > X1 || Y0 > Y1)
+		{
+			return;
+		}
+		In.Touch(X0, Y0, X1, Y1);
+		const float B = static_cast<float>(Share), A = 1.0f - B;
+		const int Many = X1 - X0 + 1;
+		for (int Row = Y0; Row <= Y1; ++Row)
+		{
+			const size_t At = static_cast<size_t>(Row) * static_cast<size_t>(Points) + static_cast<size_t>(X0);
+			size_t Of[2];
+			for (int K = 0; K < 2; ++K)
+			{
+				Of[K] = static_cast<size_t>(Row - Dy[K]) * static_cast<size_t>(Two[K]->Points) + static_cast<size_t>(X0 - Dx[K]);
+			}
+			// (what is white, old or smooth: the stronger of the two; what stands up: both)
+			for (std::vector<float> Window::* What : { &Window::Fresh, &Window::Old, &Window::Smooth })
+			{
+				float* __restrict Out = (this->*What).data() + At;
+				const float* __restrict P = (Two[0]->*What).data() + Of[0];
+				const float* __restrict Q = (Two[1]->*What).data() + Of[1];
+				for (int X = 0; X < Many; ++X)
+				{
+					const float Lies = A * P[X] + B * Q[X];
+					Out[X] = Out[X] < Lies ? Lies : Out[X];
+				}
+			}
+			float* __restrict Out = Up.data() + At;
+			const float* __restrict P = Two[0]->Up.data() + Of[0];
+			const float* __restrict Q = Two[1]->Up.data() + Of[1];
+			for (int X = 0; X < Many; ++X)
+			{
+				Out[X] += A * P[X] + B * Q[X];
+			}
+		}
+	}
+
+	void Window::Close(const Strip* Of, int Many)
 	{
 		for (int K = 0; K < Many; ++K)
 		{
@@ -718,6 +922,11 @@ namespace FleetWake
 			High[1] = std::max(High[1], Of[K].High[1]);
 		}
 		bAny = High[0] >= Low[0] && High[1] >= Low[1];
+	}
+
+	void Window::Finish(const Strip* Of, int Many)
+	{
+		Close(Of, Many);
 		size_t Whole = 0;
 		for (int L = 0; L < Deep; ++L)
 		{
@@ -879,5 +1088,196 @@ namespace FleetWake
 		const size_t X0 = static_cast<size_t>(U), Y0 = static_cast<size_t>(V), N = static_cast<size_t>(Points);
 		const double A = U - static_cast<double>(X0), B = V - static_cast<double>(Y0);
 		return (Up[Y0 * N + X0] * (1.0 - A) + Up[Y0 * N + X0 + 1] * A) * (1.0 - B) + (Up[(Y0 + 1) * N + X0] * (1.0 - A) + Up[(Y0 + 1) * N + X0 + 1] * A) * B;
+	}
+
+	void Kept::Draw(const Scene& Of, double X, double Y, double Size)
+	{
+		When = Of.Now;
+		Where.clear();
+		for (const Ship& One : Of.Ships)
+		{
+			// (her wake up to a little behind her stern: what is nearer moves with her. The water her screws heap up there ends some
+			// quarter of her own wave's length behind it)
+			const double Near = One.bUnderWay ? 8.0 + 0.28 * 2.0 * Pi * One.Speed * One.Speed / G : 0.0;
+			Where.push_back({ One.Key, CameTo(One) - Near });
+		}
+		Drawn.Begin(X, Y, Size);
+		Window::Strip Whole;
+		const Parting Mine{ &Where, nullptr, 0.0, true };
+		Drawn.Lay(Of, 0, Drawn.Side(), Whole, &Mine);
+		Drawn.Close(&Whole, 1);
+	}
+
+	void Ahead(Scene& Of, double Lead)
+	{
+		Of.Now += Lead;
+		for (Ship& One : Of.Ships)
+		{
+			if (!One.bUnderWay)
+			{
+				continue;
+			}
+			const double Far = One.Speed * Lead;
+			One.X += One.AheadX * Far;
+			One.Y += One.AheadY * Far;
+			if (!One.Path.empty())
+			{
+				Step& Stern = One.Path.back();
+				Stern.X += One.AheadX * Far;
+				Stern.Y += One.AheadY * Far;
+				Stern.Along += Far;
+				Stern.T += Lead;
+			}
+		}
+	}
+
+	// (a quarter wider than the window, whose place moves with the eye and with what it looks at)
+	Rota::Rota(int InSide) : Points(InSide), Side(InSide + InSide / 4)
+	{
+		for (std::shared_ptr<Kept>& One : All)
+		{
+			One = std::make_shared<Kept>(Side);
+		}
+	}
+
+	std::shared_ptr<Kept> Rota::Free() const
+	{
+		for (const std::shared_ptr<Kept>& One : All)
+		{
+			if (One.use_count() == 1) // (held by nobody else: neither shown, nor being drawn, nor read by a picture)
+			{
+				std::atomic_thread_fence(std::memory_order_acquire); // (whoever let go of it has done reading)
+				return One;
+			}
+		}
+		return nullptr;
+	}
+
+	bool Rota::Covers(const Kept& One, double X, double Y, double Size) const
+	{
+		const Window& P = One.Picture();
+		const double Cell = Size / Points, Room = 0.5 * (P.Size() - Size) - Cell;
+		return std::fabs(P.Size() / Side - Cell) < 1e-6 * Cell && std::fabs(P.MiddleX() - X) <= Room && std::fabs(P.MiddleY() - Y) <= Room;
+	}
+
+	Rota::Pair Rota::For(double Now, double X, double Y, double Size) const
+	{
+		Pair Out;
+		// (the pair whose time it is: when the third is there and the second's moment is past, those two)
+		const bool bOn = Third && Second && Now > Second->At();
+		const std::shared_ptr<const Kept>& A = bOn ? Second : First;
+		const std::shared_ptr<const Kept>& B = bOn ? Third : Second;
+		if (!A || !B || !Covers(*A, X, Y, Size) || !Covers(*B, X, Y, Size))
+		{
+			return Out;
+		}
+		const double Between = std::max(B->At() - A->At(), 1e-6), Share = (Now - A->At()) / Between;
+		if (Share < -0.5 || Share > 2.0)
+		{
+			return Out; // (of another time: the battle was moved on, or the next is long overdue)
+		}
+		Out.First = A;
+		Out.Second = B;
+		Out.Share = std::min(std::max(Share, 0.0), 1.0);
+		return Out;
+	}
+
+	bool Rota::Wants(double Now, double X, double Y, double Size) const
+	{
+		if (bDrawing)
+		{
+			return false;
+		}
+		return !Third || Now > Second->At() || !For(Now, X, Y, Size).Any();
+	}
+
+	std::shared_ptr<Rota::Job> Rota::Next(double Now, double Rate, double X, double Y, double Size, double MoveX, double MoveY, const Scene& Of)
+	{
+		if (!Wants(Now, X, Y, Size))
+		{
+			return nullptr;
+		}
+		const bool bGoesOn = For(Now, X, Y, Size).Any();
+		if (bGoesOn && Third && Now > Second->At())
+		{
+			First = Second;
+			Second = Third;
+			Third.reset();
+		}
+		else if (!bGoesOn)
+		{
+			First.reset();
+			Second.reset();
+			Third.reset();
+		}
+		else if (Third)
+		{
+			return nullptr;
+		}
+		const double Cell = Size / Points, Most = 0.5 * (Side - Points) * Cell * 0.6, Moves = std::hypot(MoveX, MoveY);
+		// (the window has to lie within them for the time of two, and two of them no more than some seconds of the battle apart: while
+		// it glides, or the battle is hurried on, they come the quicker)
+		const double Every = std::max(std::min(0.4 * Most / std::max(Moves, 1e-3), Slowest / std::max(Rate, 1.0)), Quickest);
+		const double Apart = std::max(Every * Rate, 0.02);
+		if (!bGoesOn && Moves * 2.0 * Quickest > Most)
+		{
+			return nullptr; // (the window runs off too fast for any to be worth keeping: it is drawn whole meanwhile)
+		}
+		std::shared_ptr<Job> Out = std::make_shared<Job>();
+		// (where the window will be by then)
+		const double Real = bGoesOn ? 1.5 * Every : 0.75 * Every;
+		Out->X = X + std::min(std::max(MoveX * Real, -Most), Most);
+		Out->Y = Y + std::min(std::max(MoveY * Real, -Most), Most);
+		Out->Size = Cell * Side;
+		for (int K = 0; K < (bGoesOn ? 1 : 2); ++K)
+		{
+			Out->Into[K] = Free();
+			if (!Out->Into[K])
+			{
+				return nullptr; // (all still held by pictures being drawn: the next frame)
+			}
+			Out->Of[K] = Of;
+			Ahead(Out->Of[K], bGoesOn ? std::max(Second->At() + Apart - Of.Now, 0.0) : K * Apart);
+		}
+		bDrawing = true;
+		return Out;
+	}
+
+	void Rota::Job::Draw()
+	{
+		for (int K = 0; K < 2; ++K)
+		{
+			if (Into[K])
+			{
+				Into[K]->Draw(Of[K], X, Y, Size);
+			}
+		}
+	}
+
+	void Rota::Done(const std::shared_ptr<Job>& Made)
+	{
+		bDrawing = false;
+		if (!Made)
+		{
+			return;
+		}
+		if (Made->Into[1])
+		{
+			First = Made->Into[0];
+			Second = Made->Into[1];
+			Third.reset();
+		}
+		else if (Second)
+		{
+			Third = Made->Into[0];
+		}
+	}
+
+	void Rota::Clear()
+	{
+		First.reset();
+		Second.reset();
+		Third.reset();
+		bDrawing = false;
 	}
 }

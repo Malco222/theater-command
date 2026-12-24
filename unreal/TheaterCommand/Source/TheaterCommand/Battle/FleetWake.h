@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 /**
@@ -14,8 +15,10 @@
  * wave and a wake follows the swell. Two windows lie one in the other: a fine one round what the camera looks at, a broad
  * one far around.
  *
- * Nothing is remembered between two pictures but the ships' own paths, so a window may be drawn for any moment, and a
- * run that skips on shows the wakes the ships made. Places are the board's: metres, X east, Y north. Numbers marked
+ * Nothing of a ship's is remembered between two pictures but her own path, so a window may be drawn for any moment, and a
+ * run that skips on shows the wakes the ships made. Only to save work the long wakes astern, which hardly change from one
+ * picture to the next, may be kept for a fifth of a second (Kept, Rota): a picture drawn over them is the one that would
+ * have been drawn without. Places are the board's: metres, X east, Y north. Numbers marked
  * [EST] were chosen by eye on the cloud's pictures against photographs' look.
  */
 namespace FleetWake
@@ -100,10 +103,30 @@ namespace FleetWake
 	double BowRise(double Speed, double Made);
 	double BowCrest(double Long, double Beam, double X);
 
+	class Kept;
+
+	/** A ship's place in a kept picture (Kept): that holds her wake up to Along of her path, eased in over the last CutEase
+	 * metres before it. */
+	struct Cut
+	{
+		int Key = 0;
+		double Along = 0.0;
+	};
+	constexpr double CutEase = 22.0;
+	/** How a picture shares the ships' wakes with the kept ones. bKept: it is one itself, and holds what lies before First.
+	 * Otherwise it is drawn over two, Share of the way from the first to the second, and holds the rest. */
+	struct Parting
+	{
+		const std::vector<Cut>* First = nullptr;
+		const std::vector<Cut>* Second = nullptr;
+		double Share = 0.0;
+		bool bKept = false;
+	};
+
 	class Window
 	{
 	public:
-		/** Side: points a side (a power of two). */
+		/** Side: points a side (a power of two; of a kept picture, which has no smaller copies, any number). */
 		explicit Window(int InSide);
 		/** Draws the scene over a square Size metres a side round X, Y. */
 		void Draw(const Scene& Of, double X, double Y, double InSize);
@@ -117,8 +140,12 @@ namespace FleetWake
 			void Touch(int X0, int Y0, int X1, int Y1);
 		};
 		void Begin(double X, double Y, double InSize);
-		void Lay(const Scene& Of, int From, int To, Strip& In);
+		void Lay(const Scene& Of, int From, int To, Strip& In, const Parting* Shared = nullptr);
+		/** The kept wakes laid over a band's rows, after its Lay with the same two and the same share. */
+		void LayKept(const Kept& First, const Kept& Second, double Share, Strip& In);
 		void Finish(const Strip* Of, int Many);
+		/** Finish without the bytes for the chip: all that a kept picture needs. */
+		void Close(const Strip* Of, int Many);
 
 		int Side() const { return Points; }
 		int Levels() const { return Deep; }
@@ -154,8 +181,78 @@ namespace FleetWake
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
 
-		void LayShip(const Ship& Of, double Now, Strip& Into);
+		void LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared);
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
+	};
+
+	/** A picture of the ships' older wakes only, a little wider than the window it is kept for, at one moment. */
+	class Kept
+	{
+	public:
+		explicit Kept(int Side) : Drawn(Side) {}
+		/** Of: the ships at the moment it is for (Of.Now). */
+		void Draw(const Scene& Of, double X, double Y, double Size);
+		double At() const { return When; }
+		const Window& Picture() const { return Drawn; }
+		const std::vector<Cut>& Cuts() const { return Where; }
+	private:
+		Window Drawn;
+		double When = 0.0;
+		std::vector<Cut> Where;
+	};
+
+	/** The ships as they will be Lead seconds from Of.Now, if they hold their ways. */
+	void Ahead(Scene& Of, double Lead);
+
+	/**
+	 * Whose turn it is among the kept pictures of a window. A window near a ship is drawn up to thirty times a second, and
+	 * most of the work went into wakes hundreds of metres long that lie still in the water but for growing older (the Mac's
+	 * runs of 24 December: from the battle's second minute on they kept two more of its eight cores busy, and the whole game
+	 * slowed). So those are drawn twice a second (up to five times while the window glides or the battle is hurried on), always
+	 * one picture ahead, and each picture in between eases from the one before it to the one after; only the water by the ships
+	 * is drawn afresh.
+	 *
+	 * Whoever draws asks For() what a picture can be drawn over; and Next() whether a kept one is due, draws it whenever it
+	 * suits (Job::Draw, on any thread), and hands it back with Done(). What For() gives stays as it is while it is held.
+	 */
+	class Rota
+	{
+	public:
+		static constexpr double Quickest = 0.2, Slowest = 0.5; // (real seconds between two kept pictures)
+		/** Side: the window's own points a side. */
+		explicit Rota(int Side);
+		struct Pair
+		{
+			std::shared_ptr<const Kept> First, Second;
+			double Share = 0.0;
+			bool Any() const { return First && Second; }
+			Parting Shared() const { return Parting{ &First->Cuts(), &Second->Cuts(), Share, false }; }
+		};
+		/** For a picture of the moment Now, Size metres a side round X, Y. None: it is drawn whole. */
+		Pair For(double Now, double X, double Y, double Size) const;
+		struct Job
+		{
+			std::shared_ptr<Kept> Into[2]; // (the second only when a new row is begun)
+			Scene Of[2];
+			double X = 0.0, Y = 0.0, Size = 1.0;
+			void Draw();
+		};
+		/** The next kept picture, when one is due; none while one is being drawn. Now: the battle's seconds; Rate: how many of
+		 * them run in a real one; the window as it is asked for now (X, Y, Size) and how it moves (metres a real second); Of: the
+		 * ships as they are. */
+		std::shared_ptr<Job> Next(double Now, double Rate, double X, double Y, double Size, double MoveX, double MoveY, const Scene& Of);
+		/** Whether Next would have one, so that the scene is laid out first. */
+		bool Wants(double Now, double X, double Y, double Size) const;
+		void Done(const std::shared_ptr<Job>& Made);
+		bool IsDrawing() const { return bDrawing; }
+		void Clear();
+	private:
+		int Points = 512, Side = 640;
+		std::shared_ptr<Kept> All[5];
+		std::shared_ptr<const Kept> First, Second, Third;
+		bool bDrawing = false;
+		std::shared_ptr<Kept> Free() const;
+		bool Covers(const Kept& One, double X, double Y, double Size) const;
 	};
 }
