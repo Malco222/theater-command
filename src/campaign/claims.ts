@@ -20,7 +20,8 @@ import { SIGHT } from './intel';
 import { reckonSeen, staffEye, unseenAt } from './staffknows';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
-import { claimsList, matches, noScript, treatyMonths } from './noscript';
+import { SANDBOX, claimsList, matches, noScript, treatyMonths, type DealtClaim } from './noscript';
+import { renewClaims } from './sandclaims';
 import { keepsWatch, watchOdds } from './watch';
 import { truceBars } from './parley';
 
@@ -160,7 +161,8 @@ export function readable(g: Game, a: Ambition): boolean {
   }
   // Where anything goes, not every claim is alive in every war: who holds which is dealt from the war's seed.
   // (A claim for patience spent is the war's own, not dealt: release 2's bargains.)
-  if (!a.feeds && S.share !== undefined && dialDraw(g, 'claim', a.id) >= S.share) return false;
+  // (Nor for one dealt where nothing is scripted: each of those wakes in its own month. sandclaims.ts.)
+  if (!a.feeds && (a as DealtClaim).wakes === undefined && S.share !== undefined && dialDraw(g, 'claim', a.id) >= S.share) return false;
   return stillHeld(g, a).length > 0;
 }
 
@@ -175,7 +177,9 @@ export function moment(g: Game, a: Ambition): string | null {
   if (majorsOf(g).includes(a.nat) && bloc(H)) return null;
   // (Anything goes has no script, noscript.ts: a claim may be dealt on any neighbour there. Nobody marches on a country far
   // beyond its strength, unless that country's other enemies make up the difference.)
-  if (noScript(g) && !matches(g, a.nat, a.on)) return null;
+  // And each bides its own month, also when the other is at war already: else every neighbour of a country the campaign
+  // opens at war marches in the same spring. Nor does anybody join a war the other already fights against several.
+  if (noScript(g) && (!matches(g, a.nat, a.on) || g.turn < ((a as DealtClaim).wakes ?? 0) || H.atWar.filter((e) => g.nations[e]?.alive).length > SANDBOX.claims.crowd)) return null;
   const held = stillHeld(g, a);
   if (!held.length) return null;
   const lost = collapseScore(g, a.on) / H.resilience;
@@ -194,7 +198,7 @@ export function moment(g: Game, a: Ambition): string | null {
   const thin = !keepsWatch(g, a.on) && held.every((r) => standing(r) <= C.thin);
   const good = f ? f.near >= C.odds * watchOdds(g, a.on) : thin;
   // Where anything goes each claimant bides its own time, some for years: the month is dealt from the war's seed.
-  const waited = g.turn >= 3 + Math.floor(dialDraw(g, 'wait', a.id) * (S.wait ?? 0));
+  const waited = g.turn >= ((a as DealtClaim).wakes ?? 3 + Math.floor(dialDraw(g, 'wait', a.id) * (S.wait ?? 0)));
   if (busy.length) {
     // A great power of the holder's alliance on the claimant's own border deters it, until that power is hard pressed
     // itself (not asked where anything goes).
@@ -295,6 +299,8 @@ function treaty(g: Game, a: Ambition): boolean {
 export function claimsMonth(g: Game): void {
   // (A neutral's bargains, release 2: a warning for a feed claim no longer listed lapses first.)
   lapseFeedClaims(g);
+  // (Anything goes has no script, noscript.ts: a country whose claim is settled, or has come to nothing, finds another.)
+  if (noScript(g)) renewClaims(g);
   let live = false;
   for (const a of [...claimsList(g, HISTORY.ambitions), ...feedClaims(g)] as Ambition[]) {
     const went = g.flags[`amb:go:${a.id}`];

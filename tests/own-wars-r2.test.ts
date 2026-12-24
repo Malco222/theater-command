@@ -5,12 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import ownData from '../data/campaign/ownwars.json';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
+import { dealClaim } from '../src/campaign/sandclaims';
 import { ANYTHING, dealtClaims, mapStrength, noScript } from '../src/campaign/noscript';
 import { isOpeningOp, pounceRead, pounceTold, setOpenings } from '../src/campaign/opening';
-import { FRIEND_OP, OWN, OWN_OP, acrossSea, armsWanted, behind, bigEnough, bordering, choosesOwn, covets, facing, friendCalls, grudgeOf, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
+import { FRIEND_OP, OWN, OWN_OP, acrossSea, armsWanted, beachesOf, behind, bigEnough, bordering, choosesOwn, colonyShare, covets, facing, friendCalls, grudgeOf, inMarch, isOwnOp, markOf, nerveDealt, numbersOn, ownOps, passOver, shoresOf, wants, willOf } from '../src/campaign/ownwars';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { decide, ops, opsOf, startOpen, temper } from '../src/campaign/staff';
-import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { OPEN, decide, ops, opsOf, seaBase, seaFoe, startOpen, temper } from '../src/campaign/staff';
+import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
 /** A grand campaign's first month at the last stop of the dial, with no script unless told otherwise. */
@@ -41,6 +42,11 @@ const seedWhere = (want: (g: Game) => boolean, me: string | null = null): Game =
   throw new Error('no such seed');
 };
 const awake = (g: Game, nat: string): boolean => !willOf(g, nat).content;
+/** A country's commands at home taken off their standing orders: an army that can sail. */
+function afield(g: Game, nat: string): Game {
+  for (const c of g.corps) if (c.nat === nat) c.hold = false;
+  return g;
+}
 const news = (g: Game): string => g.headlines.map((h) => h.text).join('\n');
 
 describe('where it reads', () => {
@@ -142,7 +148,8 @@ describe('the neighbour a staff marks', () => {
         expect(w.content).toBe(false);
         const sea = acrossSea(g, nat, x);
         expect(facing(g, nat, x) || sea).toBe(true);
-        expect(numbersOn(g, nat, x, sea ? OWN.sea.colony : 1)).toBeGreaterThanOrEqual(w.bar);
+        expect(numbersOn(g, nat, x, colonyShare(g, x))).toBeGreaterThanOrEqual(w.bar);
+        expect(grudgeOf(g, nat, x)).toBeGreaterThanOrEqual(OWN.mark.cold);
       }
     }
     expect(marks).toBeGreaterThan(12);
@@ -175,12 +182,14 @@ describe('the neighbour a staff marks', () => {
     expect(k).toBeLessThan(bar); expect(k).toBeGreaterThan(bar * OWN.mark.held);
     expect(covets(g, 'GER', 'POL', false)).toBe(false);
     expect(covets(g, 'GER', 'POL', true)).toBe(true);
-    army(g, 'POL', 60);
+    army(g, 'POL', 60 / (bar * OWN.mark.held * 0.9));
     expect(covets(g, 'GER', 'POL', true)).toBe(false);
   });
 
   it('is likelier the one whose ground it claims', () => {
-    const g = sandbox(), c = dealtClaims(g).find((a) => a.nat === 'GER')!;
+    const g = sandbox();
+    for (let nth = 0; !dealClaim(g, 'GER', nth, 1); nth++);;
+    const c = dealtClaims(g).find((a) => a.nat === 'GER')!;
     expect(grudgeOf(g, 'GER', c.on)).toBeGreaterThanOrEqual(OWN.mark.claim);
     const least = Math.min(...Object.keys(g.nations).filter((x) => x !== 'GER' && x !== c.on).map((x) => grudgeOf(g, 'GER', x)));
     expect(least).toBeLessThan(0.2);
@@ -195,10 +204,10 @@ describe('the neighbour a staff marks', () => {
     expect(markOf(g, 'GER')).toBe(x);
   });
 
-  it('lies across ground of its own, never across a colony\'s frontier alone', () => {
+  it('lies across ground of its own or of a colony close by, never across a far colony\'s frontier alone', () => {
     const g = calm(sandbox());
-    const far = g.regions.find((r) => r.overseas && r.ctrl === r.owner && r.nb.some((j) => { const z = g.regions[j].ctrl; return z !== r.ctrl && facing(g, r.ctrl, z) && !bordering(g, r.ctrl, z); }))!;
-    const z = far.nb.map((j) => g.regions[j].ctrl).find((y) => y !== far.ctrl && !bordering(g, far.ctrl, y))!;
+    const far = g.regions.find((r) => r.overseas && r.ctrl === r.owner && r.nb.some((j) => { const z = g.regions[j].ctrl; return z !== r.ctrl && facing(g, r.ctrl, z) && !inMarch(g, r.ctrl, z); }))!;
+    const z = far.nb.map((j) => g.regions[j].ctrl).find((y) => y !== far.ctrl && !inMarch(g, far.ctrl, y))!;
     army(g, far.ctrl, 400);
     g.nations[far.ctrl].sealift = 0;
     expect(covets(g, far.ctrl, z, true)).toBe(false);
@@ -212,6 +221,19 @@ describe('the neighbour a staff marks', () => {
     for (let t = 2; t < 80; t += 6) { g.turn = t; expect(markOf(g, dwarf)).not.toBe('GER'); }
     expect(pounceRead(g, dwarf, 'GER')).toBeNull();
     expect(bigEnough(g, 'GER', dwarf)).toBe(true);
+  });
+
+  it('has no more than two enemies already: nobody begins his own war with a country that is fighting three', () => {
+    const g = seedWhere((h) => { h.turn = 40; return markOf(h, 'GER') !== null; });
+    const x = markOf(g, 'GER')!, most = OWN.mark.crowd;
+    const far = Object.keys(g.nations).filter((k) => k !== 'GER' && k !== x && g.nations[k].alive && !facing(g, 'GER', k) && !facing(g, x, k)).slice(0, most + 1);
+    expect(far.length).toBe(most + 1);
+    for (const k of far.slice(0, most)) setWar(g, x, k);
+    expect(markOf(g, 'GER')).toBe(x);
+    expect(covets(g, 'GER', x, true)).toBe(true);
+    setWar(g, x, far[most]);
+    expect(markOf(g, 'GER')).not.toBe(x);
+    expect(covets(g, 'GER', x, true)).toBe(false);
   });
 
   it('is weighed with the friends who would stand beside it', () => {
@@ -283,7 +305,7 @@ describe('the war itself', () => {
 describe('a war across the sea', () => {
   /** Britain with its eye on a country it cannot walk to, its army the stronger, in the first war that deals it so. */
   const over = (me: string | null = null): { g: Game; x: string } => {
-    const g = seedWhere((h) => { if (!awake(h, 'UK')) return false; h.turn = 40; army(h, 'UK', 120); const x = markOf(h, 'UK'); return x !== null && acrossSea(h, 'UK', x) && (me === null || x === me); }, me);
+    const g = seedWhere((h) => { if (!awake(h, 'UK')) return false; h.turn = 40; army(afield(h, 'UK'), 'UK', 120); const x = markOf(h, 'UK'); return x !== null && acrossSea(h, 'UK', x) && (me === null || x === me); }, me);
     return { g, x: markOf(g, 'UK')! };
   };
 
@@ -322,9 +344,69 @@ describe('a war across the sea', () => {
   });
 });
 
-describe('a war over a colony', () => {
-  it('is for the colony: its prize and its words are the places along that line, and half the army is in the way', () => {
+describe('a war that begins with ships', () => {
+  it('is only for harbours a landing force could hold, as the staff knows the army behind them', () => {
+    const g = calm(sandbox()), shores = shoresOf(g, 'UK').get('NED')!;
+    expect(shores.length).toBeGreaterThan(0);
+    army(g, 'UK', 120); army(g, 'NED', 1);
+    // (An army whose corps at home all hold their places has nobody to send.)
+    for (const c of g.corps) if (c.nat === 'UK' && !g.regions[c.reg].overseas) c.hold = true;
+    expect(beachesOf(g, 'UK', 'NED', shores)).toEqual([]);
+    afield(g, 'UK');
+    expect(beachesOf(g, 'UK', 'NED', shores)).toEqual(shores);
+    army(g, 'NED', 300);
+    expect(beachesOf(g, 'UK', 'NED', shores).length).toBeLessThan(shores.length);
+    army(g, 'UK', 1);
+    expect(beachesOf(g, 'UK', 'NED', shores)).toEqual([]);
+    expect(acrossSea(g, 'UK', 'NED')).toBe(false);
+    expect(covets(g, 'UK', 'NED', true)).toBe(false);
+  });
+
+  it('looks for its beach at once, and a march over the home frontier does not touch the ships\' orders', () => {
+    const g = calm(sandbox()), ids = Object.keys(g.nations);
+    army(g, 'UK', 120); army(g, 'NED', 1);
+    pounceTold(g, 'UK', 'NED', 'go', 1, [], true);
+    expect(ids[g.flags['st:claim:UK'] - 1]).toBe('NED');
+    expect(seaFoe(g, 'UK')).toBeNull(); // no war yet
+    setWar(g, 'UK', 'NED');
+    expect(seaFoe(g, 'UK')?.foe).toBe('NED');
+    // (Nor does a war that was dealt on the first day wait a quiet year for its beach; with history's script it does.)
+    const h = calm(sandbox()); setWar(h, 'UK', 'NED');
+    expect(seaFoe(h, 'UK')?.foe).toBe('NED');
+    const old = calm(sandbox(null, 1, true)); setWar(old, 'UK', 'NED');
+    expect(seaFoe(old, 'UK')?.foe).not.toBe('NED');
+    pounceTold(g, 'GER', 'POL', 'go', 1, [], true);
+    expect(g.flags['st:claim:GER']).toBeUndefined();
+  });
+
+  it('a colony by the home coast counts as home ground: Japan marches from Korea, Britain not from India', () => {
     const g = calm(sandbox());
+    if (!g.nations.MAN) return; // the old chart has no Korea
+    expect(bordering(g, 'JAP', 'MAN')).toBe(false);
+    expect(inMarch(g, 'JAP', 'MAN')).toBe(true);
+    expect(facing(g, 'UK', 'SIA') || facing(g, 'UK', 'CHN')).toBe(true);
+    expect(inMarch(g, 'UK', 'CHN')).toBe(false);
+  });
+});
+
+describe('the force for a landing', () => {
+  it('stands at one harbour two months into a war across the sea, with no quiet year; by history\'s script nobody gathers yet', () => {
+    const atQuay = (script: boolean): number => {
+      const g = calm(sandbox(null, 1, script));
+      setWar(g, 'GER', 'UK');
+      runTurnAI(g); runTurnAI(g);
+      const quay = atWar(g, 'GER', 'UK') ? seaBase(g, 'GER') : null;
+      return quay ? quay.units.filter((u) => u.nat === 'GER' && !u.dead && !u.hold && u.kind !== 'fort' && u.kind !== 'eng').length : 0;
+    };
+    expect(atQuay(false)).toBeGreaterThanOrEqual(OPEN.descent.force);
+    expect(atQuay(true)).toBe(0);
+  });
+});
+
+describe('a war over a colony', () => {
+  it('is for the colony: its prize and its words are the places along that line, and only a share of the army is in the way', () => {
+    const g = seedWhere((h) => colonyShare(h, 'FRA') < 0.7);
+    const share = colonyShare(g, 'FRA');
     const line = g.regions.filter((r) => r.ctrl === 'FRA' && r.nb.some((j) => g.regions[j].ctrl === 'ESP' && !g.regions[j].overseas));
     expect(line.length).toBeGreaterThan(0);
     army(g, 'FRA', 100); army(g, 'ESP', 100 * willOf(g, 'ESP').bar);
@@ -335,12 +417,28 @@ describe('a war over a colony', () => {
     const said = wants(g, 'ESP', 'FRA').replace(/^the (oil|factories) of /, '');
     expect(near.has(said)).toBe(true);
     expect(homeland).toContain('the ');
-    // Half the army it would meet at home: what is enough here is not enough there.
-    army(g, 'ESP', 100 * willOf(g, 'ESP').bar * 0.6);
+    // A share of the army it would meet at home: what is enough here is not enough there.
+    army(g, 'ESP', 100 * willOf(g, 'ESP').bar * share * 0.95);
     const colony = covets(g, 'ESP', 'FRA', true);
     for (const r of line) r.overseas = false;
     expect(covets(g, 'ESP', 'FRA', true)).toBe(false);
     if (choosesOwn(g, 'ESP') && whole) expect(colony).toBe(true);
+  });
+});
+
+describe('the share of an empire\'s army that stands in the way of a war for its colonies', () => {
+  it('is dealt once a war for each empire, inside its range, the same for every staff and in a loaded war, and differs from war to war', () => {
+    const seen = new Set<number>();
+    for (let s = 1; s <= 8; s++) {
+      const g = sandbox(null, s), k = colonyShare(g, 'UK');
+      expect(k).toBeGreaterThanOrEqual(OWN.sea.colony[0]); expect(k).toBeLessThanOrEqual(OWN.sea.colony[1]);
+      g.turn = 30;
+      expect(colonyShare(clone(g), 'UK')).toBe(k);
+      seen.add(Math.round(k * 20));
+    }
+    expect(seen.size).toBeGreaterThan(3);
+    const g = sandbox();
+    expect(colonyShare(g, 'UK')).not.toBe(colonyShare(g, 'FRA'));
   });
 });
 
@@ -397,6 +495,16 @@ describe('a friend\'s war', () => {
     g.nations.UK.sealift = 0;
     if (!facing(g, 'UK', 'GER')) expect(friendCalls(g, 'UK', 'GER')).toBeNull();
     expect(friendCalls(g, 'FRA', 'SOV')).toBeNull(); // no friend is fighting it
+  });
+
+  it('never beside one no better able than itself to stand up to a giant', () => {
+    const g = calm(sandbox());
+    const small = Object.keys(g.nations).filter((k) => g.nations[k].alive && k !== 'SOV' && bordering(g, k, 'SOV') && mapStrength(g, k) < 0.2 * mapStrength(g, 'SOV'));
+    const [a, b] = small;
+    g.nations[a].align = 'allies'; g.nations[b].align = 'allies'; setWar(g, 'SOV', b);
+    expect(friendCalls(g, a, 'SOV')).toBeNull();
+    g.nations.GER.align = 'allies'; setWar(g, 'SOV', 'GER');
+    expect(friendCalls(g, a, 'SOV')).not.toBeNull();
   });
 
   it('over the sea only against the friend\'s chief enemy', () => {

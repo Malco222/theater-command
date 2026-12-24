@@ -88,8 +88,10 @@ export interface Op {
   season?: number[];
   /** Months the offensive is pressed whatever the odds, once begun. */
   push?: number;
-  /** A war across the sea with no frontier to weigh (ownwars.ts): the build-up is of ships, and no prospect on land is asked of it. */
+  /** A war that begins with ships (ownwars.ts): the build-up is of ships, and no prospect on land is asked of it before the army is over. */
   sea?: boolean;
+  /** With `sea` and `ratio`: the months past `prep` in which the army shipped to a colony's frontier may still come up to the odds, before the staff gives it up. */
+  late?: number;
   /** A side operation: no build-up, and the main army is not taken for it. */
   side?: boolean;
   /** Off the book its month is drawn elsewhere, by the test that raises the flag it waits on (readiness.ts): once its conditions hold it goes, with no second draw. */
@@ -140,7 +142,7 @@ export interface Op {
  * 'behind', 'base' and 'joinFrom' are for a staff that waits on its base behind the allies named.
  */
 interface Planned { open: string[]; join?: string[]; with?: number; from?: Record<string, number>; lapse?: Record<string, string>; not?: string[]; book?: boolean; behind?: string[]; base?: string[]; joinFrom?: number }
-const OPEN = openData as unknown as {
+export const OPEN = openData as unknown as {
   mood: number; major: number; rest: number; stall: number; headOn: number; commit: number; bound: number; boundOverseas: number; thrust: [number, number]; weak: number; foothold: number; general: number; guard: number; guardWithin: number;
   temper: Record<string, Partial<Temper>>;
   ops: Record<string, Op[]>;
@@ -2136,10 +2138,13 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
     const L = op ? leash(g, nat, op.id) : null;
     const dated = L?.kind === 'dated';
     const need = op?.ratio !== undefined ? op.ratio * (dated ? L!.nerve : 1) : 0;
-    if (!op || (!p && !op.sea) || !still || (op.ratio !== undefined && (p?.ratio ?? 0) < 0.8 * need)) {
+    // (An army that is being shipped to a colony's frontier, ownwars.ts, is weighed when it is over: it has its months.)
+    const over = !!op?.sea && g.turn - flag(g, `st:opAt:${nat}`) <= (op.prep ?? 0) + (op.late ?? 0);
+    if (!op || (!p && !op.sea) || !still || (op.ratio !== undefined && !over && (p?.ratio ?? 0) < 0.8 * need)) {
       // The moment has passed: stand the army down and think again in half a year.
       delete g.flags[`st:op:${nat}`];
       if (op) g.flags[`st:cool:${nat}:${op.id}`] = g.turn + 6;
+      if (op?.sea && op.ratio !== undefined) passOver(g, nat, op.chief!);
       // (A chance the staff made up for itself: whoever was warned of the army on his frontier is told it has gone.)
       if (op && isOpeningOp(op)) pounceTold(g, nat, op.declare![0], 'off', 1, [], isOwnOp(op));
       cur = 0;
@@ -2181,7 +2186,7 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
       }
       const who = targets(g, nat, op);
       if ((op.declare ?? []).length && !who.length) { g.flags[`st:done:${nat}:${op.id}`] = -1; continue; }
-      if (op.ratio !== undefined) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) { if (isOwnOp(op)) passOver(g, nat, op.chief!); continue; } }
+      if (op.ratio !== undefined && !op.sea) { const p = prospect(g, nat, op, skip); if (!p || p.ratio < 0.9 * op.ratio * L.nerve) { if (isOwnOp(op)) passOver(g, nat, op.chief!); continue; } }
       // The blow has to be able to fall in season once the army is up.
       // (A blow the book has dated falls in its month, or the month after it is taken up if that is later.)
       const falls = L.kind === 'dated' ? Math.max(g.turn + 1, L.date!) : g.turn + (op.prep ?? 0);
@@ -2929,7 +2934,9 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
     const x = g.nations[e];
     if (!x?.alive || x.capital < 0) continue;
     // (Nor does a staff beyond the old chart wait a year for an enemy on its own side of the ocean: he is its first business. Version 81.)
-    const q = e === claim ? 999 : e === ours ? 950 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
+    // (Nor any staff that picks its own wars, ownwars.ts: the quiet year is history's, and a war dealt on the first
+    // day against a country only ships can reach ran its two years with nobody put ashore.)
+    const q = e === claim ? 999 : e === ours ? 950 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) || choosesOwn(g, nat) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
     if (q > bq) { if (!inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; chance = false; } continue; }
     // (A chance at sea: the enemy the staff sees an opening on comes before one it has merely not fought for a year,
     // the widest opening first, and after every enemy the older rules put first.)

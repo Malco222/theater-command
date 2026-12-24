@@ -3,28 +3,35 @@
 // going to be much easier as a superpower than it would one of the smaller groups").
 //
 // On the first day of a grand campaign that is played at Anything goes, with the switch of noscript.ts on, every country
-// is dealt factories, an army, a reserve of men, a treasury and an air force by one formula for all, from the size of the
+// is dealt factories, an army, a reserve of men, a treasury, an air force and its small ships by one formula for all, from the size of the
 // country as it stands on the map: no list of 1939's armies is read. The corps that stand already stay, under their own
 // names; the largest armies give some up, and the small ones raise what they lack. Dealt once, in the first month, and
 // never again: a campaign turned to Anything goes later keeps the armies it has, and only the calendar goes.
 //
 // Every number is in data/campaign/sandbox.json. No dice of the war are drawn.
 
-import type { Corps, Game, Kind, Region } from './types';
+import type { Corps, Game, Kind, Region, ShipClass } from './types';
 import { addCorps, allied, bloc, computeSupply, headline, removeCorps, setWar } from './game';
 import { majorsOf } from './diplomacy';
 import { corpsName } from './economy';
 import { isCity } from './arsenal';
 import { foundAirFleet, seedField } from './air';
+import { foundFleet, openingStations } from './navy';
+import { mendStars } from './stars';
 import { roomForDivision } from './islands';
 import { openGoals } from './goals';
-import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, scriptDraw, shoresNear } from './noscript';
+import { dealClaims } from './sandclaims';
+import { pinQuarrel } from './sandgoals';
+import { SANDBOX, borders, dealtClaims, homeWorks, levelArmy, mapStrength, noScript, noscriptSet, noteDealt, noteLeader, scriptDraw, shoresNear } from './noscript';
 
 const DEALT = 'ns:dealt';
 
-/** Switches the rule on or off in a campaign under way. Switched on in the first month at Anything goes, it deals the level strengths. */
-export function setNoscript(g: Game, on: boolean): boolean {
-  if (on) { g.flags.noscript = 1; dealLevel(g); } else delete g.flags.noscript;
+/**
+ * Switches the rule on or off in a campaign under way. Switched on at Anything goes on a first day nobody has moved in,
+ * it deals the level strengths; `deal` false leaves them as they stand (a saved war read in again is never dealt anew).
+ */
+export function setNoscript(g: Game, on: boolean, deal = true): boolean {
+  if (on) { g.flags.noscript = 1; if (deal) dealLevel(g); } else delete g.flags.noscript;
   return noscriptSet(g);
 }
 /** What the switch says when it is turned. */
@@ -134,6 +141,54 @@ function dealAir(g: Game, nat: string): void {
   }
 }
 
+/**
+ * A country with a harbour opens with at least the small ships its works could keep: 1939 gave Sweden, Turkey, Greece
+ * and Spain none at all. A battleship or a carrier is for each country to build.
+ */
+function dealFleet(g: Game, nat: string, works: number): void {
+  const ports = homeOf(g, nat).filter((r) => r.port && r.seas.length).sort((a, b) => worth(g, b) - worth(g, a) || a.id - b.id);
+  if (!ports.length) return;
+  const mine = g.fleets.filter((f) => f.nat === nat);
+  let to = mine[0];
+  for (const [cls, per] of Object.entries(SANDBOX.fleet) as [ShipClass, number][]) {
+    const lack = Math.round(per * works) - mine.reduce((n, f) => n + f.ships[cls], 0);
+    if (lack <= 0) continue;
+    to ??= foundFleet(g, nat, ports[0], `${g.nations[nat].adj} Fleet`);
+    mendStars(to, cls);
+    to.ships[cls] += lack;
+  }
+}
+
+/**
+ * The great navies are cut toward what their country's works could keep, as its army and its aircraft are: of the ships
+ * beyond that a share stays, class by class, spread over its fleets as before. Britain still has the largest navy, but no
+ * longer ten times anybody else's. A fleet's aircraft go with the carriers they flew from.
+ */
+function levelNavy(g: Game, nat: string, works: number): void {
+  const mine = g.fleets.filter((f) => f.nat === nat);
+  for (const [cls, per] of Object.entries(SANDBOX.navy.own) as [ShipClass, number][]) {
+    const have = mine.reduce((n, f) => n + f.ships[cls], 0), could = per * works, keep = Math.round(could + SANDBOX.navy.high * (have - could));
+    if (have <= could || keep >= have) continue;
+    // (Each fleet's share in whole ships; those left over go where the most was cut off in the rounding.)
+    const exact = mine.map((f) => (f.ships[cls] * keep) / have), to = exact.map(Math.floor);
+    const next = exact.map((x, i) => i).sort((a, b) => (exact[b] - to[b]) - (exact[a] - to[a]) || mine[a].id - mine[b].id);
+    for (let left = keep - to.reduce((a, b) => a + b, 0), i = 0; left > 0; left--, i++) to[next[i]]++;
+    mine.forEach((f, i) => {
+      const was = f.ships[cls];
+      f.ships[cls] = to[i];
+      mendStars(f, cls);
+      if (cls !== 'cv' || was === to[i]) return;
+      for (const w of g.airFleets.filter((x) => x.ship === f.id)) {
+        if (!to[i]) { g.airFleets.splice(g.airFleets.indexOf(w), 1); continue; }
+        const share = to[i] / was;
+        w.ftr = Math.round(w.ftr * share); w.bmr = Math.round(w.bmr * share);
+        w.est = { ftr: Math.round(w.est.ftr * share), bmr: Math.round(w.est.bmr * share) };
+      }
+    });
+  }
+  // (A fleet left without a ship is struck off the list.)
+  for (const f of mine) if (Object.values(f.ships).every((n) => n <= 0)) g.fleets.splice(g.fleets.indexOf(f), 1);
+}
 
 /** Puts September 1939's wars and alliances away: every country stands alone, on its own ground, with a leaning drawn from the war's seed. */
 function clearSides(g: Game): void {
@@ -144,7 +199,7 @@ function clearSides(g: Game): void {
     n.home = Math.round((2 * scriptDraw(g, 'lean', id) - 1) * lean);
     n.opinion = n.home;
   }
-  for (const k of Object.keys(g.flags)) if (/^(war|sneak|shock|st:on|st:gain|tie):/.test(k)) delete g.flags[k];
+  for (const k of Object.keys(g.flags)) if (/^(war|sneak|shock|st:on|st:gain|tie|tied|duty):/.test(k)) delete g.flags[k];
   // (The leanings are dealt here, so the month that deals them at this stop has nothing left to do: claims.ts dealMonth.)
   g.flags['hist:dealt'] = 1;
   g.headlines.length = 0;
@@ -192,7 +247,7 @@ function dealWars(g: Game): void {
   const a = pick(great, 'great'), b = a ? pick(near(a), 'foe') : undefined;
   if (a && b) {
     const flip = scriptDraw(g, 'war', 'side') < 0.5;
-    for (const [id, side] of [[a, flip ? 'axis' : 'allies'], [b, flip ? 'allies' : 'axis']] as const) { const n = g.nations[id]; n.align = side; n.opinion = n.home = side === 'axis' ? 100 : -100; }
+    for (const [id, side] of [[a, flip ? 'axis' : 'allies'], [b, flip ? 'allies' : 'axis']] as const) { const n = g.nations[id]; n.align = side; n.opinion = n.home = side === 'axis' ? 100 : -100; noteLeader(g, side, id); }
     begin(a, b);
     headline(g, 'war', `${g.nations[a].name} and ${g.nations[b].name} are at war. Every other country is choosing whom to stand by, or whom to go for next.`, a);
   }
@@ -209,9 +264,15 @@ function dealWars(g: Game): void {
   }
 }
 
-/** Deals every living country the strengths a level campaign opens with. Once, in the first month of a campaign at Anything goes. */
+/**
+ * Deals every living country the strengths a level campaign opens with. Once, on the first day of a campaign at Anything
+ * goes, and only while nobody has moved: a country that has played its September has fought it by history's book
+ * (Germany in Poland, a siege round Warsaw), and a deal laid over that month would leave its losses, its sieges and its
+ * news standing in a world where that war never was. With the player in a later seat the bridge therefore begins the
+ * campaign again and deals before the first country moves (campaign-bridge.ts, r2Ship).
+ */
 export function dealLevel(g: Game): boolean {
-  if (!noScript(g) || g.turn !== 1 || g.flags[DEALT] !== undefined) return false;
+  if (!noScript(g) || g.turn !== 1 || g.phase !== 0 || g.flags[DEALT] !== undefined) return false;
   g.flags[DEALT] = 1;
   clearSides(g);
   for (const nat of Object.keys(g.nations).sort()) {
@@ -231,11 +292,17 @@ export function dealLevel(g: Game): boolean {
     g.flags[`mp:${nat}`] = men;
     n.pp = Math.max(SANDBOX.money.least, Math.min(SANDBOX.money.most, n.pp));
     dealAir(g, nat);
+    levelNavy(g, nat, works);
+    dealFleet(g, nat, works);
     n.armyPeak = want;
   }
+  dealClaims(g);
   dealWars(g);
+  // (The navies of the countries at war are at their stations, and the others' in harbour.)
+  for (const f of g.fleets) if (!g.nations[f.nat].atWar.length && f.base >= 0) { f.stance = 'port'; f.zone = g.regions[f.base].seas[0] ?? f.zone; }
+  openingStations(g);
   // (What the player plays for is counted from the country as it was dealt.)
-  if (g.human) openGoals(g, g.human, g.turn);
+  if (g.human) { pinQuarrel(g, g.human); openGoals(g, g.human, g.turn); }
   // (The supply picture is drawn at once: a country that had no army before the deal had none to save.)
   computeSupply(g);
   return true;

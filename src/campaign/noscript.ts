@@ -16,7 +16,7 @@
 import data from '../../data/campaign/sandbox.json';
 import type { Ambition } from './history';
 import { Rng, hashString } from '../core/rng';
-import type { Game, Region } from './types';
+import type { Game, Region, ShipClass } from './types';
 
 interface Rules {
   factories: { least: number; low: number; knee: number; high: number; floor: number; city: number; town: number; next: number; steps: number[]; centreFrom: number; centreFor: number };
@@ -24,11 +24,14 @@ interface Rules {
   men: { base: number; perDiv: number; class: number };
   money: { least: number; most: number };
   air: { knee: number; high: number; least: number; perFactory: number; ftr: number; peace: number };
+  fleet: Record<string, number>;
+  navy: { high: number; own: Record<ShipClass, number> };
   idle: { base: number; perFactory: number };
   wars: { two: number; near: number; sea: number; lean: number };
-  claims: { peer: number; treaty: number; strong: number; stubborn: number };
+  claims: { peer: number; alone: number; treaty: number; strong: number; stubborn: number; home: number; first: number; wait: number; rest: number; stale: number; content: number; crowd: number };
   goods: number;
-  goals: { least: number; perRoot: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
+  staff: { least: number; each: number; look: number; ships: Record<string, number>; air: Record<string, number>; yards: number[] };
+  goals: { least: number; perRoot: number; seas: number } & Record<'short' | 'long' | 'bold', { title: string; text: string; month: number }>;
   says: { on: string; off: string; other: string };
 }
 export const SANDBOX = data as unknown as Rules;
@@ -44,6 +47,20 @@ export const noScript = (g: Game): boolean => g.flags[K] === 1 && g.flags.open =
 
 /** The month a year in the data is read against: this one, or a month past every year where nothing is scripted, so that no research is ahead of its time. */
 export const bookTurn = (g: Game, turn: number): number => (noScript(g) ? 999 : turn);
+
+const LEAD = (b: 'axis' | 'allies'): string => `ns:lead:${b}`;
+/** Notes the country that heads one of the two alliances on the first day. */
+export const noteLeader = (g: Game, b: 'axis' | 'allies', nat: string): void => { g.flags[LEAD(b)] = Object.keys(g.nations).indexOf(nat) + 1; };
+/**
+ * The country that leads an alliance: by the book Germany and Britain (diplomacy.json, 'leaders'). Where nothing is
+ * scripted it is whoever headed it on the first day, and once that one has fallen or left it, its strongest member.
+ */
+export function leaderOf(g: Game, b: 'axis' | 'allies', book: Record<string, string>): string {
+  if (!noScript(g)) return book[b];
+  const first = Object.keys(g.nations)[(g.flags[LEAD(b)] ?? 0) - 1], full = (id: string): boolean => { const n = g.nations[id]; return !!n?.alive && !n.dormant && (n.align === b || n.align === `${b}_cobelligerent`); };
+  if (first && full(first)) return first;
+  return Object.keys(g.nations).filter(full).sort((x, y) => mapStrength(g, y) - mapStrength(g, x) || (x < y ? -1 : 1))[0] ?? first ?? book[b];
+}
 
 /** The factories a country holds on its own home ground. */
 export function homeWorks(g: Game, nat: string): number {
@@ -84,8 +101,11 @@ export function mapStrength(g: Game, nat: string): number {
 /** True where a country and the enemies the other already has come near enough to that other's strength for a march on it. */
 export function matches(g: Game, nat: string, on: string): boolean {
   let own = mapStrength(g, nat);
+  const his = mapStrength(g, on);
+  // (However many enemies the other has, nobody a fraction of its size joins them for a province: an empire at war is no carcass.)
+  if (own < SANDBOX.claims.alone * his) return false;
   for (const e of g.nations[on].atWar) if (e !== nat && g.nations[e]?.alive) own += mapStrength(g, e);
-  return own >= SANDBOX.claims.peer * mapStrength(g, on);
+  return own >= SANDBOX.claims.peer * his;
 }
 /** The months a claimant must hold what it claims before the other signs it away. */
 export const treatyMonths = (g: Game, nat: string, on: string): number => (mapStrength(g, on) > SANDBOX.claims.strong * mapStrength(g, nat) ? SANDBOX.claims.stubborn : SANDBOX.claims.treaty);
@@ -93,7 +113,7 @@ export const treatyMonths = (g: Game, nat: string, on: string): number => (mapSt
 // ---- Claims dealt afresh ------------------------------------------------------------------------------------
 // History's list of claims (history.json 'ambitions': Hungary on Transylvania, Bulgaria on the Dobruja) is the same in
 // every war. With no script each country's claim is dealt from the war's seed: a neighbour, and a province of his on
-// their common border. claims.ts reads them by its own rules: the odds, the warning, the march, the treaty.
+// their common border (sandclaims.ts). claims.ts reads them by its own rules: the odds, the warning, the march, the treaty.
 
 /** A draw between 0 and 1 that depends only on the war's seed and what is being decided. */
 export const scriptDraw = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:ns:${key.join(':')}`)).next();
@@ -135,23 +155,20 @@ export function shoresNear(g: Game, nat: string, far = 1, most = 12): Map<string
 }
 
 /** Why a country wants a province, by what stands in it. */
-const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
+export const wants = (g: Game, r: Region): string => (r.oil ? 'its army runs on oil, and there are wells there' : r.fac > (g.flags[`wk:fac:${r.id}`] ?? 0) ? 'there are factories there that it wants for itself'
   : r.port ? 'it wants the harbour' : r.terrain === 'mountain' ? 'its staff wants the heights for a safer frontier' : 'it says the ground was always its own');
 
-const DEALT = new WeakMap<Region[], { seed: number; list: Ambition[] }>();
-/** The claims of this war where nothing is scripted: one for each country with a neighbour, dealt from the seed. */
-export function dealtClaims(g: Game): Ambition[] {
-  const had = DEALT.get(g.regions);
-  if (had && had.seed === g.seed) return had.list;
-  const list: Ambition[] = [], map = borders(g);
-  for (const nat of [...map.keys()].sort()) {
-    const row = map.get(nat)!, who = [...row.keys()].sort();
-    const on = who[Math.floor(scriptDraw(g, 'claim', nat) * who.length)];
-    const line = [...row.get(on)!].sort((x, y) => x.id - y.id), r = line[Math.floor(scriptDraw(g, 'ground', nat) * line.length)];
-    list.push({ id: `ns-${nat}-${on}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r) });
-  }
-  DEALT.set(g.regions, { seed: g.seed, list });
-  return list;
+/** A claim dealt from the seed: `wakes` is the month its country begins to look for its moment. */
+export type DealtClaim = Ambition & { wakes: number };
+/** The flags a country's claim is kept in: the province, whose it was, the how-manieth claim it is, and the month it wakes. */
+export const claimKeys = (nat: string): Record<'at' | 'on' | 'nth' | 'wakes', string> => ({ at: `ns:cl:${nat}`, on: `ns:co:${nat}`, nth: `ns:ck:${nat}`, wakes: `ns:cw:${nat}` });
+
+/** The claim a country holds this month where nothing is scripted, or undefined. sandclaims.ts deals them, on the first day and again as each is settled. */
+export function dealtClaim(g: Game, nat: string): DealtClaim | undefined {
+  const k = claimKeys(nat), r = g.regions[g.flags[k.at] ?? -1], on = Object.keys(g.nations)[(g.flags[k.on] ?? 0) - 1];
+  return r && on ? { id: `ns-${nat}-${on}-${g.flags[k.nth] ?? 0}`, nat, on, ground: [r.name], name: r.name, why: wants(g, r), wakes: g.flags[k.wakes] ?? 0 } : undefined;
 }
+/** Every claim of this war where nothing is scripted. */
+export const dealtClaims = (g: Game): DealtClaim[] => Object.keys(g.nations).sort().map((nat) => dealtClaim(g, nat)).filter((c): c is DealtClaim => !!c);
 /** The claims that stand in this war: history's list, or the ones dealt where nothing is scripted. */
 export const claimsList = (g: Game, record: Ambition[]): Ambition[] => (noScript(g) ? dealtClaims(g) : record);

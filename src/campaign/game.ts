@@ -4838,7 +4838,8 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   rememberWars(g, nat);
   // In the last act of the grand campaign nobody signs an armistice: a fallen France is simply conquered. So is a
   // France that had been liberated and falls a second time.
-  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn;
+  // (Anything goes has no script, noscript.ts: nor is there a Vichy or a pact over Poland there. Whoever falls, falls alike.)
+  const armistice = nat === 'FRA' && !g.flags.dom && !X.freedOn && !noScript(g);
   delete X.freedOn;
   // The far side (ruling 199(b)): its forces on far ground that passes into keeping stay at their posts and answer to the keeper.
   const keeping = keptForces(g, nat, by, armistice ? (r) => r.vichy : undefined);
@@ -4856,7 +4857,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   endVoyages(g, nat);
   fleetsOnFall(g, nat);
   airOnFall(g, nat);
-  const pact = g.nations.SOV.alive && !atWar(g, 'SOV', by);
+  const pact = !noScript(g) && g.nations.SOV.alive && !atWar(g, 'SOV', by);
   // Its sieges end with it: nobody is left to hold the towns, or to stand round them.
   dropSieges(g, nat);
   const kept: Region[] = [];
