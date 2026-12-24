@@ -269,7 +269,9 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
       repaired = aiRepair(g, nat);
       repaired.push(...aiFieldRepair(g, nat, (x) => allied(g, nat, x)).map((x) => `the airfield at ${x}`));
     }
-    if (forces) { aiProduction(g, nat); aiTeams(g, nat); }
+    // (A staff that spends by staffspends.ts looks to its gun crews last: a brigade a month out of its share kept it from
+    // ever saving a corps' price together. Quick building, which gives every staff its crews, showed it in Germany.)
+    if (forces) { aiProduction(g, nat); if (!spends) aiTeams(g, nat); }
     aiArsenal(g, nat, towns, forces);
     // Guns before town halls while the staff holds recruitment too; while the player raises the forces himself the
     // towns staff cannot know his plan and does not wait (the share is his guard).
@@ -279,6 +281,7 @@ function building(g: Game, nat: string, towns: boolean, forces: boolean): string
       // What production left: a smaller corps where the full one is out of reach, and then the towns, but for the price
       // of an agent the secret service is about to ask for, and for a corps no more than two months of saving away.
       const saving = forces ? smallerCorps(g, nat, n.pp - cushion, n.pp + held, n.queue.some((b) => b.what === 'corps' && !had.has(b.id))) : !!g.flags['spend:near'];
+      if (forces && !saving) aiTeams(g, nat);
       if (towns && !saving) spendOnTowns(g, nat, n.pp - cushion - (agentWanted(g, nat, n.pp + held) ? INTEL.agents.cost : 0), n.pp + held, keepsStores(g, nat));
     }
   });

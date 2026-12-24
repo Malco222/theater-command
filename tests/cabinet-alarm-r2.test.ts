@@ -28,7 +28,9 @@ const news = (g: Game, re: RegExp): string[] => g.headlines.filter((h) => h.turn
 const ID = 'cabinetalarmrule';
 const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8') as string;
 const SHIP: string[] = [];
-for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') SHIP.push(m[2]);
+for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true' && m[2] !== 'quickbuildrule') SHIP.push(m[2]);
+// (Without Quick building: these scenes are months of one war, found by playing it, in which the alarm comes and goes. With
+// it the Soviet Union has other divisions at the frontier and the alarm stands in other months.)
 const doors = globalThis as { TC_BUILD_DOOR?: unknown; TC_HOME_FRONT?: unknown };
 beforeEach(() => { doors.TC_HOME_FRONT = 1; doors.TC_BUILD_DOOR = 1; });
 afterEach(() => { delete doors.TC_BUILD_DOOR; delete doors.TC_HOME_FRONT; });

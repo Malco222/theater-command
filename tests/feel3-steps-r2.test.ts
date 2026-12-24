@@ -172,7 +172,7 @@ describe('the third round\'s picture steps say what the rules give', () => {
     expect(second.months).toBe(2);
     expect(second.line).toBe('Two quiet months passed: it is now December 1939. Stopped because: Your ships fought in the North Sea: the German battleship Gneisenau went down.');
     says(`"${second.line}"`);
-    expect(second.list).toEqual(['The treasury went from 3,383 to 6,545.', 'London was raided in October 1939: no aircraft lost, 2 shot down. Your own aircraft went out three times: 11 aircraft lost, 4 shot down. Your ships fought once in the North Sea: one ship lost, six sunk.']);
+    expect(second.list).toEqual(['The treasury went from 3,407 to 6,598.', 'London was raided in October 1939: no aircraft lost, 2 shot down. Your own aircraft went out three times: 10 aircraft lost, 4 shot down. Your ships fought once in the North Sea: one ship lost, six sunk.']);
     for (const l of second.list) says(`"${l}"`);
   }, 120000);
 });
