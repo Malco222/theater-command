@@ -7,6 +7,7 @@
 
 #include <cctype>
 #include <cstdio>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -505,12 +506,26 @@ int main(int Argc, char** Argv)
 		Check(Up() == "-", "a quick click past a unit says nothing");
 		Run(0.5);
 		Check(Up() == "hidden", "a unit hidden in cover, in hand a moment: the hidden line (" + Up() + ")");
+		// (the Mac's pictures of 24 December 2026: a line stood under a staff note for as long as the note did)
 		F.bNoteUp = true;
+		Run(0.1);
+		Check(Up() == "-", "a staff note comes: the line goes at once, never the two together");
 		Run(10.0);
-		Check(Up() == "hidden", "under a staff note it holds, its time not counted");
+		Check(Up() == "-", "and none comes while the note is up");
 		F.bNoteUp = false;
-		Run(7.5);
-		Check(Up() == "-", "its time up: gone");
+		Run(0.1);
+		Check(Up() == "hidden", "taken away before it could be read, it has not been said: it comes again after the note");
+		F.bBusy = true;
+		Run(10.0);
+		Check(Up() == "hidden" && D.Now().bHeld, "under a question or the after card it holds, not drawn, its time not counted");
+		F.bBusy = false;
+		Run(5.0);
+		Check(Up() == "hidden" && !D.Now().bHeld, "and stands again after it");
+		F.bNoteUp = true;
+		Run(0.1);
+		F.bNoteUp = false;
+		Run(20.0);
+		Check(Up() == "-", "taken away by a note once he has read it: said, and not said again");
 		F.Block = 7;
 		F.Kind = "arm";
 		F.bHidden = true;
@@ -530,6 +545,29 @@ int main(int Argc, char** Argv)
 		F.OrderIn = 3.0;
 		Run(1.0);
 		Check(D.Now().Text.find("about 12 seconds") != std::string::npos, "its seconds as first said, not counting down under his eyes");
+		// (the Mac's pictures of 24 December 2026: "in about 1 seconds of battle", there 46 seconds after it had landed)
+		F.OrderIn = -1.0;
+		Run(2.0);
+		Check(Up() == "radio", "the order landed: he still has time to read the line");
+		Run(1.6);
+		Check(Up() == "-", "and then it goes, before its own time is up");
+		F.Block = 8;
+		F.bCutter = false;
+		F.bHidden = false;
+		F.OrderIn = 2.4;
+		Run(12.0);
+		Check(Up() == "-", "an order about to land is not worth a line: never \"about 1 seconds\"");
+		bool bEnglish = true;
+		for (double In = 0.0; In < 40.0; In += 0.1)
+		{
+			StaffWhisper::Facts One = F;
+			One.OrderIn = In;
+			for (const StaffWhisper::Line& L : SW.Lines)
+			{
+				bEnglish = bEnglish && (!StaffWhisper::Holds(L, One) || (StaffWhisper::Said(L, One).find("about 1 ") == std::string::npos && StaffWhisper::Said(L, One).find("about 0 ") == std::string::npos));
+			}
+		}
+		Check(bEnglish, "whatever the wait, no line says \"about 1 seconds\"");
 		F.OrderIn = -1.0;
 		F.Block = 9;
 		F.Kind = "art";
@@ -537,7 +575,7 @@ int main(int Argc, char** Argv)
 		F.bCutter = false;
 		F.bHidden = false;
 		F.State = "wavering";
-		Run(11.0);
+		Run(2.0);
 		Check(Up() == "wavering", "a wavering unit's warning before the guns' lesson (" + Up() + ")");
 		Run(18.0);
 		Check(Up() == "guns", "then the guns' (" + Up() + ")");
@@ -566,6 +604,36 @@ int main(int Argc, char** Argv)
 	// ---- The words: ruling 147's rule (30 words at most a note), one short deed line, the tip and the closing note ----
 	Check(W.Notes.size() == 7, "seven notes");
 	Check(W.Label == "STAFF NOTE", "the head row's word, as FIRST COMMAND's");
+	// The deed inside the paper (the Mac's pictures of 24 December 2026: notes 1 and 7 ran over its right edge and DONE was
+	// stamped on the words). The painter folds it and stamps in the foot; here, that every deed takes two lines at most in the
+	// 280 beside its box, a Courier Prime character 0.6 of the face's 11 points, rounded up to a whole pixel as drawn: 9.
+	{
+		std::string Screen;
+		Check(LandJson::ReadFile(Argc > 2 ? Argv[2] : "Source/TheaterCommand/Battle/LandBattleScreen.cpp", Screen), "the screen's code read for its painter");
+		const size_t Paints = Screen.find("void SLandBattleScreen::PaintFieldNote("), PaintsEnd = Screen.find("void SLandBattleScreen::PaintReplay(");
+		const std::string Painter = Paints != std::string::npos && PaintsEnd != std::string::npos ? Screen.substr(Paints, PaintsEnd - Paints) : std::string();
+		Check(Painter.find("DeedFace = Typed(11.0f)") != std::string::npos && Painter.find("Wrap(Wide(N->Deed), DeedFace, Inner - DeedIn)") != std::string::npos
+			&& Painter.find("Write(Wide(N->Deed)") == std::string::npos, "the painter folds the deed to the room beside its box");
+		const size_t LastDeed = Painter.find("Y += DeedLineH;"), Stamp = Painter.find("SY = Y + 2.0 - Grow * 0.5");
+		Check(LastDeed != std::string::npos && Stamp != std::string::npos && LastDeed < Stamp, "DONE is stamped under the deed's last line, never on it");
+		for (const FieldNotes::Note& Each : W.Notes)
+		{
+			const size_t Room = 280 / 9;
+			size_t Lines = 1, Wide = 0;
+			std::istringstream Words(Each.Deed);
+			for (std::string Word; Words >> Word;)
+			{
+				Check(Word.size() <= Room, Each.Id + ": no word of its deed is wider than the paper");
+				if (Wide > 0 && Wide + 1 + Word.size() > Room)
+				{
+					++Lines;
+					Wide = 0;
+				}
+				Wide += (Wide > 0 ? 1 : 0) + Word.size();
+			}
+			Check(Lines <= 2, Each.Id + ": its deed takes two lines at most (" + std::to_string(Lines) + ")");
+		}
+	}
 	Check(!W.OffLine.empty() && FieldNotes::CountWords(W.OffLine) <= 30, "NOTES OFF says where they come back");
 	{
 		std::string Ids;

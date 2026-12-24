@@ -23801,6 +23801,7 @@ namespace
 			{
 				return;
 			}
+			static const bool bStepFile = FString(FCommandLine::Get()).Contains(TEXT("-TheaterSteps="));
 			const float Last = ListLastStop;
 			float To = 0.0f;
 			if (FSlateApplication::Get().GetPressedMouseButtons().Contains(EKeys::LeftMouseButton))
@@ -23811,6 +23812,24 @@ namespace
 					if (Stop <= Last + 0.5f && FMath::Abs(Stop - Offset) < Nearest)
 					{
 						Nearest = FMath::Abs(Stop - Offset);
+						To = Stop;
+					}
+				}
+				ListOwed = 0.0f;
+				ListWheelAt = 0.0;
+			}
+			else if (bStepFile)
+			{
+				// (A run that takes pictures: its step file's "scroll-to" brings a card to the middle of the view, and the box
+				// tells of it as of a wheel, so the list went one line that way and stopped: the practice battle's card was in
+				// none of the Mac's pictures of 24 December 2026, nor the rows low on OPTIONS before that. A place asked for,
+				// then, not a notch: the line that stands in the middle goes to the top, its heading with it. No step turns a
+				// wheel on this list, and his own game has no step file.)
+				const float Middle = Offset + FMath::Max(ListViewHigh, 0.0f) * 0.5f;
+				for (const float Stop : ListStops)
+				{
+					if (Stop <= FMath::Min(Middle, Last) + 0.5f)
+					{
 						To = Stop;
 					}
 				}
