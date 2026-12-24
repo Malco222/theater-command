@@ -120,6 +120,7 @@ struct ACampaignMapActor
 	void TestSmoke(float CameraDistance, const FVector& CameraFocus);
 	/** The rivers' ribbon and their damp ground, laid by the game's own lines (Land.Rivers' courses as they stand). */
 	FCampaignMeshBuffers TestRivers, TestDamps;
+	TArray<double> TestBroads; // how broad each of them is
 	void TestLayRivers();
 
 #include "true_land_members.inc"
