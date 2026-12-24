@@ -632,6 +632,17 @@ namespace LandField
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
+		/** Gentle rises and dips over the fields (on trial, "rollingground"): Rise, LayRises. RiseOf and HumpOf, a cell each:
+		 * how much of them it takes (none at water, little among houses), and of their short humps (few by a road). */
+		bool bRolling = false;
+		double RiseHigh = 0.0;
+		std::vector<float> RiseOf, HumpOf;
+		/** The rises at the near ground's own points (the tiles' lattice, from the band's south-west corner), read once: so
+		 * what stands between them stands on the ground as it is drawn, and asking costs next to nothing. */
+		std::vector<float> RiseGrid;
+		int RiseNX = 0, RiseNY = 0;
+		Col RisePaint(Col C, double X, double Y) const;
+		Col GroundLaid(double X, double Y) const;
 		/** The land worn and dirty, as weeks of war leave it (on trial, "gritty"): Gritted and GritPaint. */
 		bool bGritty = false;
 		/** The steppe's burnt-out cottages on burnt ground laid for each, not on the kit's flat black oval (on trial, "ruinash"). */
@@ -739,6 +750,10 @@ namespace LandField
 		double Cells(double X, double Y) const;
 		double Rolling(double X, double Y) const;
 		double Outside(double X, double Y) const;
+		/** The field's own gentle rises and dips (on trial, "rollingground"), metres; 0 where they are off. */
+		double Rise(double X, double Y) const;
+		double RiseNoise(double X, double Y) const;
+		void LayRises();
 		double Land(double X, double Y) const;
 		double Ridges(double X, double Y) const;
 		double Terrain(double X, double Y) const { return Land(X, Y) + (Sp ? Sp->BankRise(X, Y) : Rg ? 0.0 : Ridges(X, Y)); }
@@ -1172,6 +1187,94 @@ namespace LandField
 	}
 
 	/**
+	 * The field's gentle rises and dips (release 2, on trial: "rollingground"; Brian, 24 December 2026: "Not talking about
+	 * drastic slopes, but just little bits of elevation so it just doesn't look like a flat pain of glass"). The rules'
+	 * cells are 25 m across and smoothed, so between them the land lay as level as a football pitch: about 1 m of rise and
+	 * fall inside a circle 100 m across. These add about as much again and a little over: swells some 45 m across and
+	 * lower humps of 16 m on them, bolder in one part of the field and nearly gone in another. A look only: the fight
+	 * reads its own cells. Kept low on purpose, since the fight's sight does not know them: at twice this height half the
+	 * lines from a tank to a tank 300 m off went under the grass, at this about one in five more than on the old ground.
+	 * Longer swells (55 m and more) of the same height do not show at all.
+	 *
+	 * Level where the ground must be: water and bridges (the water is the ground's own mesh), nearly so among houses and
+	 * on a marsh, no short humps by a road (they stood up through its edge), nothing by the railway; and gone at the
+	 * band's outer edge, where the ground's points stand too far apart to carry them.
+	 */
+	double Ground::Impl::Rise(double X, double Y) const
+	{
+		if (RiseGrid.empty()) return 0.0;
+		constexpr double Step = TileSize / NearQuads;
+		const double U = (X + Band) / Step, V = (Y + Band) / Step;
+		if (!(U >= 0.0 && V >= 0.0 && U < RiseNX - 1.0 && V < RiseNY - 1.0)) return 0.0;
+		const int I = static_cast<int>(U), J = static_cast<int>(V);
+		const float* R = &RiseGrid[static_cast<size_t>(J) * RiseNX + I];
+		return Lerp(Lerp(R[0], R[1], U - I), Lerp(R[RiseNX], R[RiseNX + 1], U - I), V - J);
+	}
+
+	double Ground::Impl::RiseNoise(double X, double Y) const
+	{
+		const double Out = Outside(X, Y);
+		if (Out >= Band) return 0.0;
+		const double U = std::clamp(X / Fd.Cell - 0.5, 0.0, Fd.Cols - 1.0), V = std::clamp(Y / Fd.Cell - 0.5, 0.0, Fd.Rows - 1.0);
+		const int I = std::min(static_cast<int>(U), Fd.Cols - 2), J = std::min(static_cast<int>(V), Fd.Rows - 2);
+		const double A = U - I, B = V - J;
+		const size_t K = static_cast<size_t>(J) * Fd.Cols + I, Up = static_cast<size_t>(Fd.Cols);
+		auto At = [&](const std::vector<float>& Of) { return Lerp(Lerp(Of[K], Of[K + 1], A), Lerp(Of[K + Up], Of[K + Up + 1], A), B); };
+		double Much = At(RiseOf);
+		if (Much <= 0.0) return 0.0;
+		if (Out > 0.0) Much *= Smooth(Band, 0.3 * Band, Out);
+		if (Sp && Sp->HasRail()) Much *= Smooth(12.0, 45.0, Sp->RailDistance(X, Y));
+		if (Much <= 0.0) return 0.0;
+		const double Humps = At(HumpOf);
+		const double Bold = 0.65 + 0.7 * Smooth(-0.45, 0.45, Noise(X / 260.0, Y / 260.0, Seed ^ 0x51E0));
+		return RiseHigh * Much * Bold * ((0.5 + 0.5 * Humps) * Fbm(X, Y, 45.0, 2, Seed ^ 0x51E1) + 0.5 * Humps * Noise(X / 16.0, Y / 16.0, Seed ^ 0x51E2));
+	}
+
+	/** What each cell takes of the rises, read from the rules' own grounds once (ReadCells). */
+	void Ground::Impl::LayRises()
+	{
+		// (a city's streets and squares are paved level; a paddy's water lies level, so rice country keeps its own)
+		const double Take = Rg ? std::clamp(Rg->Rises(), 0.0, 1.5) : LookIs == LandScape::Look::City ? 0.0 : 1.0;
+		if (Take <= 0.0 || Fd.Cols < 2 || Fd.Rows < 2)
+		{
+			bRolling = false;
+			return;
+		}
+		RiseHigh = 1.25 * Take;
+		const size_t N = static_cast<size_t>(Fd.Cols) * Fd.Rows;
+		std::vector<float> Own(N, 1.0f), Road(N, 1.0f);
+		for (size_t K = 0; K < N; ++K)
+		{
+			const int G = Fd.Ground[K];
+			if (G < 0 || static_cast<size_t>(G) >= Fd.Grounds.size()) continue;
+			const std::string& W = Fd.Grounds[static_cast<size_t>(G)];
+			if (W == "water" || W == "blown" || W == "bridge") Own[K] = 0.0f;
+			else if (W == "buildings" || W == "industry" || W == "suburb" || W == "park") Own[K] = 0.2f;
+			else if (W == "marsh") Own[K] = 0.3f;
+			else if (W == "works" || W == "bunker") Own[K] = 0.6f;
+			else if (W == "road") Road[K] = 0.1f;
+		}
+		RiseOf.assign(N, 1.0f);
+		HumpOf = Road;
+		// (the least of a cell and the eight round it: level a whole cell out from a river's bank or a house's wall)
+		for (int J = 0; J < Fd.Rows; ++J)
+			for (int I = 0; I < Fd.Cols; ++I)
+			{
+				float Least = 1.0f;
+				for (int B = std::max(0, J - 1); B <= std::min(Fd.Rows - 1, J + 1); ++B)
+					for (int A = std::max(0, I - 1); A <= std::min(Fd.Cols - 1, I + 1); ++A)
+						Least = std::min(Least, Own[static_cast<size_t>(B) * Fd.Cols + A]);
+				RiseOf[static_cast<size_t>(J) * Fd.Cols + I] = Least;
+			}
+		constexpr double Step = TileSize / NearQuads;
+		RiseNX = TilesX() * NearQuads + 1;
+		RiseNY = TilesY() * NearQuads + 1;
+		RiseGrid.resize(static_cast<size_t>(RiseNX) * RiseNY);
+		for (int J = 0; J < RiseNY; ++J)
+			for (int I = 0; I < RiseNX; ++I) RiseGrid[static_cast<size_t>(J) * RiseNX + I] = static_cast<float>(RiseNoise(-Band + I * Step, -Band + J * Step));
+	}
+
+	/**
 	 * The land without lanes, banks or ploughing: the cells' heights smoothed, and an undulation of 0.2 to 0.6 m (no
 	 * field is a table). Beyond the field it turns over a kilometre into the rolling country, and falls away with the
 	 * earth's curve (2 m at 5 km), so the far edge sinks under the haze.
@@ -1181,6 +1284,7 @@ namespace LandField
 		double Z = Cells(X, Y);
 		const double Amp = 0.25 + 0.4 * (0.5 + 0.5 * Noise(X / 420.0, Y / 420.0, Seed ^ 0xA1));
 		Z += Amp * (0.75 * Fbm(X, Y, 80.0, 2, Seed ^ 0xA2) + 0.35 * Noise(X / 24.0, Y / 24.0, Seed ^ 0xA3));
+		if (bRolling) Z += Rise(X, Y);
 		const double D = Outside(X, Y);
 		if (D > 0.0)
 		{
@@ -1422,6 +1526,8 @@ namespace LandField
 		bGritty = !Fd.Trial.empty() && Fd.Tried("gritty"); // (the land worn and dirty: on trial)
 		bRuinAsh = !Fd.Trial.empty() && Fd.Tried("ruinash");
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
+		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
+		if (bRolling) LayRises();
 		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		if (bOnBuilt)
 		{
@@ -5398,6 +5504,24 @@ namespace LandField
 	 * woods' leaf litter with ivy; trodden gateways; the village's gardens and the yards' earth and cobbles.
 	 */
 	Col Ground::Impl::GroundColour(double X, double Y) const
+	{
+		return bRolling ? RisePaint(GroundLaid(X, Y), X, Y) : GroundLaid(X, Y);
+	}
+
+	/**
+	 * The rises seen from above, where their own light and shade is slight ("rollingground"): a crest dries out paler and
+	 * warmer, a dip holds the damp, darker and greener. A tenth either way at the most, half that on snow (blown thin on
+	 * a crest, deep and blue in a dip), so men and tanks stand out as before.
+	 */
+	Col Ground::Impl::RisePaint(Col C, double X, double Y) const
+	{
+		const double High = std::clamp(Rise(X, Y) / (0.55 * RiseHigh), -1.0, 1.0);
+		if (High == 0.0) return C;
+		const double P = High * Lerp(0.10, 0.05, Smooth(150.0, 190.0, LumaOf(C)));
+		return { C.R * (1.0 + 1.25 * P), C.G * (1.0 + P), C.B * (1.0 + 0.75 * P) };
+	}
+
+	Col Ground::Impl::GroundLaid(double X, double Y) const
 	{
 		if (!SnowLay) return Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y);
 		if (!InRaster(X, Y)) return GrittySnow(Snowed(Wetted(Gritted(bTone ? Toned(GroundBare(X, Y), X, Y) : GroundBare(X, Y), X, Y), X, Y), X, Y, false), X, Y);

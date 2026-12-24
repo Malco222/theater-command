@@ -786,6 +786,10 @@ namespace TheaterFx
 		 * burning oil's standing flames ride it, each on its own bit of water. Asked in Draw, on the thread that calls it,
 		 * once a flame shown. Empty, as at the start: a still sea. */
 		void SetSeaUp(std::function<double(double X, double Y)> Up) { SeaUp = std::move(Up); }
+		/** Whether a gun's tracer (Shots) clears a rise in the ground on its way: where the straight line from muzzle to
+		 * strike would run under the ground drawn, it flies in a flat arc over it, still from the one to the other. Off as it
+		 * comes: every tracer straight. For a battle whose ground rises and dips where its rules do not. */
+		void SetTracersOver(bool bOn) { bTracersOver = bOn; }
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
 		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
@@ -1788,6 +1792,9 @@ namespace TheaterFx
 		void TellFilm(int Slot, int Kind, double Picture); // (what a piece shows, into OutFilm)
 		int LayStream(int Slot, const Bit& B, double Now, const View& Eye); // (a piece of them)
 		std::function<double(double, double)> SeaUp;
+		bool bTracersOver = false; // (SetTracersOver)
+		/** How high the middle of a flat arc from From to To must stand over the straight line to clear the ground, metres. */
+		double OverGround(const Vec& From, const Vec& To) const;
 		/** Where a filmed fire's flames stand (FilmFire): the half axes of its ground, how many seats of flames are spread over
 		 * it and how far apart, how high a middling picture of them stands (its lowest third flames, over them the smoke they
 		 * turn into), how much is left of it as it is put out, and how far the wind blows its top over, metres for each metre

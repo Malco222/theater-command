@@ -950,6 +950,14 @@ void FBattleEffects::SetSeaUp(TFunction<double(const FVector& World)> MetresUp)
 	Core.SetSeaUp([Up = MoveTemp(MetresUp), Units = UnitsPerMetre](double X, double Y) { return Up(FVector(X * Units, Y * Units, 0.0)); });
 }
 
+void FBattleEffects::SetTracersOver(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetTracersOver(bOn);
+	});
+}
+
 bool FBattleEffects::SetFilm(bool bOn)
 {
 	// (on this thread only, as SetSoftContact)
