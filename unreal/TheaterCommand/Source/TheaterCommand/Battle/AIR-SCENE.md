@@ -4158,3 +4158,68 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: Bremen by day, from above and riding a Mustang: a steel sky, clouds with shape, metal that is grey; a B-17's
    letters and star still read; the city under the deck no darker than hard to see; flames still bright. Wrong: a murky
    picture, enemies lost against the sky, the menus darker.
+145. **The city burns after the bombs, and one last look back at it** (release 2, 24 December 2026; Brian, that day: "realistic
+   like I'm watching a World War II movie"; the new row "flyCityBurns", on by Brian's pick
+   of 24 December, off again if it looks wrong or slows battles on the Mac; no new asset, no material).
+   In the Mac's pictures of 24 December Bremen's bombs burst, their dust drifted off, and the city stood as it had before.
+   - Which bombs light a fire (`Battle/AirCityFire`): only a bomb that lands among houses and works, now and then one in a wood
+     (`AirLand::BurstsOn`, item 140); never on water or a field. The chance is saved up from bomb to bomb, so a raid lights
+     about as many every time (Bremen's 24 bombers 6 or 7, a raid of hundreds of bombs 16, the most); no two within 130 m; each
+     catches 0.6 to 5 s after its bomb, 55 to 130 m across.
+   - What one looks like: the effects kit's oil fire of a new kind, "city" (`oil_fires.city` in battle-fx.json), in the ground's
+     own kit, so clouds pass over it. New keys, each 0 = as before for every other kind: `take_s` and `take_from` (it takes hold:
+     small at first, whole after 20 s), `flame_beyond_m` (its flames and low smoke drawn past the scene's 4 km: without it nothing of
+     them shows from the bombers' height), `flame_over` and `flame_glow` (the flames through the foot of their own smoke). Its
+     smoke stands some 800 m high as the raid leaves, well over a kilometre at the end, leaning down the wind, paler and thinner aloft.
+   - The look back (`Battle/AirLookBack`): once a battle, 55 s after the first fire was lit (25 s when the fight has wound down),
+     the strategy camera is taken for seven real seconds: ahead of the raid's foremost bombers and a little above them, back past
+     one of them at the burning target, through a lens that closes in slowly. Of the bombers in front it goes with the one that
+     has the most others in the picture round her (Bremen 3 or 4 together, a raid of forty 6 to 8). Never over the bomb run's own shots, a cut's black, the close
+     view, a ridden aircraft or a question; never with his hand on the camera in the last 6 s; none where fewer than two fires burn
+     or a deck lies between. A pick, a drag or the wheel ends it for good. The clock keeps the player's pace through it, and the
+     top line says "THE TARGET BURNS BEHIND THEM".
+   - The scene's side: AirBattleCity.cpp; the shot is laid by `BombEyeAim`, as the bomb run's eye is.
+   Off (-TheaterAirNoCityBurns): the scene as it was. On for a run: -TheaterAirCityBurns. The log says each fire and the look
+   back's beginning and end.
+   With the dark film look (item 144) flames and lit smoke come out about a stop darker; the smoke is laid a grey to stand it.
+   Tests: air_city_burn_test, every recorded raid played as the scene plays it (seven burn; Midway's, Oahu's and the two short ones do
+   not), at most 1,650 of the kit's 3,000 pieces.
+   Look for: at Bremen, from the bomb run's eye, small flames among the streets as the dust goes, then columns leaning one way; the look
+   back with one B-17 large and low in the picture, others behind her, and the smoke beyond; no hard square of smoke, no flame floating over a roof line.
+146. **The camera keeps to the fight** (release 2, 24 December 2026; Brian, that day: "easy and fun yet realistic like I'm
+   watching a World War II movie"; the new row "flyHoldFight", a repair with a switch; no asset, no material).
+   In the Mac's pictures of 24 December (Bremen, Midway, Oahu) the strategy camera, with nothing chosen, looked at cloud with one
+   to three specks in it, the bombers and those after them somewhere else. It went with the thickest crowd of all who fight, and
+   as the fighters strewed over kilometres it left the bombers for them.
+   - What it holds now (`Battle/AirHold`): one formation (its aircraft within 15 spans of one of them) or one fighter and those within
+     260 m, whichever is worth the most: a formation counts its aircraft, twice the enemy's fighters at it, more while it has its
+     bombs, more if it is his own; a fighter counts the company it has, the enemy's above its own. It keeps to that until it is
+     gone, or something else has been half as good again for 4 s, never within 12 s of the last change nor within 6 s of his hand on
+     the camera. Farther than 900 m off is a cut, told to the renderer (log: "the camera goes over to group ...").
+   - How near: nine in ten of what is held fit in 72% of the picture; no nearer than an aircraft of 130 pixels at 1920, no farther
+     than the old framing. His own zoom, turn and tilt multiply that as before.
+   - A squadron he follows (a click, or the end of a ride) stays his: of a scattered fighter squadron the one with company is
+     looked at, changed at most every 30 s. Several squadrons in his hand and none followed: as it was.
+   - The scene's side: AirBattleHold.cpp, asked in `AimEye`'s strategy camera; the easing is `AirDesk::Overview`'s (its Step takes the
+     distance to stand at).
+   Measured over twelve recorded battles at x1, before and now: all but empty 0 to 25% of the time, now 0 to 1%; nothing larger than
+   60 pixels up to 72%, now up to 14%; the largest aircraft 53 to 110 pixels in the middle case, now 80 to 146; and the eye goes evenly (the
+   uneven part of its step in the 99th of 100 frames 0.7 to 29 px, now 0.4 to 5.4). No cut in eight battles, one to seven in the rest.
+   Off (-TheaterAirNoHoldFight): the camera as it was. On for a run: -TheaterAirHoldFight.
+   Not in it: the dives and torpedo runs on ships, which the camera still sees only from the formation that waits its turn.
+   Tests: air_hold_test, every recorded battle played with both cameras side by side, the law on made-up skies, and the source.
+   Look for: at Bremen, from the opening to the end, a formation whose engines can be counted; at Midway the bombers, not cloud;
+   no sweep across empty sky; with a squadron followed, its pilot in his fight.
+147. **A group's letter in the middle of its triangle** (release 2, 24 December 2026; a repair, no row). Brian: "The C on the
+   bomber isn't centered". The letters are laid in her file's frame, her nose at +X; the white shape is laid by
+   CampaignMiniatures.cpp on points whose X and Y run the other way, and the triangle's foot was moved along X there with the
+   sign of the file. So on her fin the triangle stood 0.24 m ahead of its letter, and on her wing it pointed aft with the letter
+   on its apex. The squares are the same both ways round and were right. The cloud test laid its own triangle in the file's
+   frame, so it saw nothing.
+   Now `AirHullOwn::GroupShape` is the one place that knows the shape, in the file's frame; the game turns her mark into it and
+   each point back, and the test lays the same. A letter's strokes are also cut off at its own box where they ran more than
+   2 cm past it: the points of an M, an N, a V and a W reached up to 15 cm lower than any other letter.
+   Tests: air_hull_test, every letter A to Z on both sides of her fin and on her wing, on a square and on a triangle: at most
+   9 mm to one side, at least 10 cm of white all round it.
+   Look for, on the Mac: Bremen with the 303rd: C in the middle of the triangle on her fin; on her starboard wing, from above,
+   a triangle that points ahead with the C upright in it. It moves a mark only: no pack, sheet or TC_REBUILD.

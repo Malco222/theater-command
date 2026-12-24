@@ -1264,6 +1264,9 @@ public:
 	/** For the photographer: with a fleet in hand, the pointer resting on the sea whose name begins so. */
 	void StageSea(const FString& NameBegins);
 	int32 StagedSea = INDEX_NONE;
+	/** (Release 2, tc.Map.FactorySign.) Where the letters of the countries' and provinces' names were last drawn, in the frame's own units: told by the lettering as it is painted, for the towns' plates over it, which are painted next. */
+	void NoteLetterRooms(TArray<FBox2D>&& Rooms) { LetterRooms = MoveTemp(Rooms); }
+	const TArray<FBox2D>& GetLetterRooms() const { return LetterRooms; }
 	/** (Ruling 86.) Where the gates' marks were last drawn, in the window's own pixels: told by the screen as it paints them. */
 	void NoteGateMarks(const TArray<TPair<int32, FBox2D>>& Marks, float PixelsToAUnit = 1.0f) { GateMarks = Marks; GateMarkScale = FMath::Max(PixelsToAUnit, 0.01f); }
 	/**
@@ -2886,6 +2889,7 @@ private:
 	bool bStagedField = false; // (for the photographer: the staged pointer rests on that province's airfield)
 	// (Ruling 86.) The gates' marks as last drawn; the gate under the pointer, and what its box says.
 	TArray<TPair<int32, FBox2D>> GateMarks;
+	TArray<FBox2D> LetterRooms; // (release 2, tc.Map.FactorySign)
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
 	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
