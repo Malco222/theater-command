@@ -70,7 +70,7 @@ import type { RepairView } from '../repairs';
 import { dealsOf, endTrade, housesOf, signTrade, tradePath, tradeRules, type TradeOffer, type TradeRow } from '../trade';
 import { TECH, idleTeams, techView, type TechNode } from '../tech';
 import { GOOD_NAME, RES, fieldCard, fieldOverseas, fieldYield, keepsStores, laneKey, laneNotCounted, resRules, seaLanes, standing as depotState, stores, type Book, type Lane, type ResLine } from '../resources';
-import { LEAGUE, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
+import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
 import { ARSENAL, canLay, canStation, factoriesBuilt, aircraftTag, factoryTag, workLevel, worksOpening, yardLevel, type Hull, type Offer } from '../arsenal';
 import { arsenalTop, riflesWait } from '../rifles';
 import { foldCardLines, foldCardWords } from '../fold';
@@ -5735,8 +5735,9 @@ const PATH_TEXT: Record<PathId, { title: string; text: string }> = {
   axis: { title: 'Join the Axis', text: 'Germany\'s side. Axis armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Allies do.' },
   allies: { title: 'Join the Allies', text: 'Britain\'s side. Allied armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Axis does.' },
   alone: { title: 'Stand alone', text: 'You are at nobody\'s side and nobody\'s quarrel is yours. If you are attacked you fight alone, unless you choose a side then.' },
-  found: { title: 'Found the League', text: 'A third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all. Pick the country that founds it with you; as a member you can invite more.' },
-  join: { title: 'Join the League', text: 'The third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all.' },
+  // (The campaign playtest of 24 December 2026, find 7: what he binds himself to is said in one sentence, before he does.)
+  found: { title: 'Found the League', text: `A third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS} An alliance, once joined, is not left. Pick the country that founds it with you; as a member you can invite more.` },
+  join: { title: 'Join the League', text: `The third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS}` },
 };
 
 /** The card where a small country in the player's hands chooses its path. 'ask' is a path waiting for the player's yes. */

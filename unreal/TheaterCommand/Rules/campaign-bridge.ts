@@ -69,7 +69,7 @@ import { QUIET_MOST, QUIET_REASONS, quietLine, quietOrder, quietRowMark, quietRo
 import { visibleArmies } from '../../../src/campaign/turn';
 import { DEPTH, deskDef, deskRan, type DeskId } from '../../../src/campaign/depth';
 import { deskRuns } from '../../../src/campaign/desks';
-import { LEAGUE, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
+import { LEAGUE, LEAGUE_SIGNS, leagueFounded, leagueMembers, type PathId } from '../../../src/campaign/league';
 import { causeLine, causeRow, commonCause } from '../../../src/campaign/commoncause';
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
@@ -11888,6 +11888,7 @@ function diplomacy() {
       let text = T.text;
       if (o.id === 'alone' && !o.now && o.ok) text = `Step back to strict neutrality: you stop leaning toward ${at > 0 ? 'the Axis' : 'the Allies'}, and answer to nobody.`;
       if (o.id === 'join' && others.length) text += ` Its members today: ${listOf(others.map((n) => theName(s, n.id)))}.`;
+      if (o.id === 'join' && o.now && leagueInvites(s).some((x) => x.ok)) text += ' Every country you invite is one more whose war becomes yours.'; // (find 7: said over the INVITE buttons)
       return {
         id: o.id, ok: o.ok && up, now: o.now, why: o.ok && !up ? 'Not in your month.' : o.why,
         title: !o.now ? T.title : o.id === 'join' ? upFirst(LEAGUE.full) : o.id === 'axis' ? 'The Axis' : o.id === 'allies' ? 'The Allies' : T.title,
@@ -12226,8 +12227,9 @@ const PATH_TEXT: Record<PathId, { title: string; text: string }> = {
   axis: { title: 'Join the Axis', text: 'Germany\'s side. Axis armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Allies do.' },
   allies: { title: 'Join the Allies', text: 'Britain\'s side. Allied armies may cross your land and yours theirs, you share their supply lines, and you can go to war beside them. You are at war with nobody until you declare it or the Axis does.' },
   alone: { title: 'Stand alone', text: 'You are at nobody\'s side and nobody\'s quarrel is yours. If you are attacked you fight alone, unless you choose a side then.' },
-  found: { title: 'Found the League', text: 'A third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all. Pick the country that founds it with you; as a member you can invite more.' },
-  join: { title: 'Join the League', text: 'The third alliance, of smaller nations, apart from the Axis and the Allies. Its members are allies of one another, and war on one is war on them all.' },
+  // (The campaign playtest of 24 December 2026, find 7: what he binds himself to is said in one sentence, before he does.)
+  found: { title: 'Found the League', text: `A third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS} An alliance, once joined, is not left. Pick the country that founds it with you; as a member you can invite more.` },
+  join: { title: 'Join the League', text: `The third alliance, of smaller nations, apart from the Axis and the Allies. ${LEAGUE_SIGNS}` },
 };
 
 /** The player's small country takes a path: joins a bloc, stands alone, founds the League with a partner, or joins it. */
