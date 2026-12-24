@@ -81,7 +81,7 @@ import {
   type PrizeIncome, type PrizeKind, type PrizeMark, type PrizesView, type ScorchPolicy,
 } from './prizes';
 import {
-  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setCabinet, setCanFall, standBy, takeBack,
+  appoint, cabinetBill, cabinetOff, decree, govMul, government, headAsked, headGiven, headOf, noteReadings, officeSecure, promise, promiseTargets, promiseTerms, setAside, setAsideInAlarm, setCabinet, setCanFall, standBy, takeBack,
   whyNotAppoint, whyNotDecree, whyNotPromise, whyNotSetAside, whyNotStandBy, whyNotTakeBack, type GovView, type PromiseTarget, type PromiseTerms,
 } from './government';
 import { footingView, orderFooting, whyNotFooting, type FootingId, type FootingView } from './footing';
@@ -263,6 +263,8 @@ export function beginHuman(g: Game): void {
   stormNews(g);
   // (The supply window: his month opens on a fresh supply picture, whatever his desks and his queue did.)
   ensureSupply(g);
+  // Last of all, the alarm for his country as his card will read it: a cabinet that heeds it sets its directive to take a town aside (release 2; nothing with that switch off).
+  setAsideInAlarm(g);
 }
 
 export function endHuman(g: Game): void {

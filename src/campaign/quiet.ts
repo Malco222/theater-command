@@ -67,7 +67,8 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'promise-next', k: '^page:cabinet$', t: 'PROMISE IS DUE NEXT MONTH$', key: null, by: 'there', why: '' },
   { id: 'directive', k: '^page:cabinet$', t: '^A NEW DIRECTIVE$', key: 'cabinet', by: 'there', why: 'The cabinet has set a new directive: {task}.' },
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
-  { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS DUE', key: null, by: 'there', why: '' },
+  // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
+  { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },

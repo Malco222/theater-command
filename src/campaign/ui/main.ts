@@ -3080,7 +3080,8 @@ function alertList(): Alert[] {
     if (gv.secure && gv.trust <= gv.fallsAt) out.push({ kind: 'cabinetdoubt', text: `The war cabinet has no trust left in you. Your office is secure, but it holds back ${Math.round(GOV.capital.lowIncome * 100)}% of your income and ${Math.round(GOV.capital.lowShare * 100)}% of your political capital` });
     else if (gv.low > 0 || gv.trust <= gv.fallsAt) out.push({ kind: 'cabinetfall', text: 'The war cabinet has no trust left in you, and will fall' });
     else if (gv.doubts) out.push({ kind: 'cabinetdoubt', text: `The war cabinet doubts you: it holds back ${Math.round(GOV.capital.lowIncome * 100)}% of your income and ${Math.round(GOV.capital.lowShare * 100)}% of your political capital` });
-    if (d && d.left <= 2) out.push({ kind: 'directive', text: `${d.left <= 1 ? 'Last month' : 'Two months left'}: ${d.title}` });
+    if (d && d.waits) { /* set aside while his country is in danger: nothing to answer */ }
+    else if (d && d.left <= 2) out.push({ kind: 'directive', text: `${d.left <= 1 ? 'Last month' : 'Two months left'}: ${d.title}` });
     else if (d && ui.govSeen !== d.id) out.push({ kind: 'directive', text: `A directive from ${d.from === me ? 'the war cabinet' : theName(d.from)}: ${d.title}` });
     if (g.turn - gv.since <= 2 && gv.seats.every((s) => s.minister.id === 'caretaker') && gv.seats.some((s) => s.options.some((o) => o.id !== 'caretaker' && o.why === null))) out.push({ kind: 'cabinetseat', text: 'Your war cabinet is all caretakers: appoint a minister' });
     if (gv.head) out.push({ kind: 'cabinethead', text: `The war cabinet wants ${gv.head.name} dismissed: ${gv.head.left <= 1 ? 'it wants your answer this month' : 'it awaits your answer'}` });
@@ -7332,7 +7333,7 @@ function cabinetFlag(): string {
   if (v.low > 0 || v.trust <= v.fallsAt) return 'The war cabinet has no trust left in you.';
   if (v.head) return `The war cabinet wants ${v.head.name} dismissed, and awaits your answer.`;
   const d = v.directive;
-  if (d && d.left <= 2) return `${d.left <= 1 ? 'The last month' : 'Two months left'} for the directive: ${d.title}.`;
+  if (d && d.left <= 2 && !d.waits) return `${d.left <= 1 ? 'The last month' : 'Two months left'} for the directive: ${d.title}.`;
   if (d && ui.govSeen !== d.id) return `A new directive: ${d.title}.`;
   if (v.doubts) return `The war cabinet doubts you. ${v.withheld ?? ''}`;
   return '';
