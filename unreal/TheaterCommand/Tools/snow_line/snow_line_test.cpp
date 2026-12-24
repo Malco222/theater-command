@@ -262,6 +262,28 @@ int main()
 	Check(bNoStep, "at the Urals the painted snow does not jump");
 	Check(MaskSnow(0.0, 0.0, 9.0, XOf(37.3), YOf(-3.1), 0.0, 1.0, 1.0) == 0.0 && MaskSnow(0.0, 0.0, 9.0, XOf(38.4), YOf(13.2), 0.0, 1.0, 0.0) == 0.0, "no month's snow on Africa's mountains");
 
+	// (tc.Map.TrueSnow, 24 December 2026: drifts and bare patches in place of the dusting.) With the numbers of
+	// Campaign/CampaignSnowLook.h: nothing where the line lays nothing; a drift is thick and a bare patch bare; more lies
+	// where more is laid, in a harder winter and off the rock; and at the winter's edge only the thickest drifts are left.
+	{
+		auto Laid = [](double Patch, double Lying, double Hard = 1.0, double Rock = 0.0) { return Drift(Patch, Lying, Hard, Rock, 0.38, 0.3, 2.6, 2.2, 0.45); };
+		bool bBareThere = true, bGrows = true, bWithin = true;
+		for (double Patch = -4.0; Patch <= 4.0; Patch += 0.25)
+		{
+			bBareThere = bBareThere && Laid(Patch, 0.0) == 0.0 && Laid(Patch, 1.0, 0.0) == 0.0;
+			for (double Lying = 0.05; Lying <= 1.0; Lying += 0.05)
+			{
+				bGrows = bGrows && Laid(Patch + 0.25, Lying) >= Laid(Patch, Lying) && Laid(Patch, Lying) >= Laid(Patch, Lying - 0.05) && Laid(Patch, Lying) >= Laid(Patch, Lying, 0.5) && Laid(Patch, Lying) >= Laid(Patch, Lying, 1.0, 0.5);
+				bWithin = bWithin && Laid(Patch, Lying) >= 0.0 && Laid(Patch, Lying) <= 0.68 + 1.0e-9;
+			}
+		}
+		Check(bBareThere, "no drifts where no snow lies");
+		Check(bGrows, "the drifts grow with the snow, the winter and the lie of the ground");
+		Check(bWithin, "a third of the country's colour shows through the deepest drift");
+		Check(Laid(2.0, 1.0) > 0.6 && Laid(-2.0, 1.0) < 0.15, Fmt("a drift is thick (%.2f)", Laid(2.0, 1.0)) + Fmt(" and a bare patch bare (%.2f)", Laid(-2.0, 1.0)));
+		Check(Laid(0.0, 0.3) < 0.1 && Laid(2.5, 0.3) > 0.2, Fmt("at the winter's edge the middling ground is bare (%.2f)", Laid(0.0, 0.3)) + Fmt(" and the thickest drifts are left (%.2f)", Laid(2.5, 0.3)));
+	}
+
 	std::printf("%d checks, %d faults\n", Checks, Faults);
 	return Faults == 0 ? 0 : 1;
 }
