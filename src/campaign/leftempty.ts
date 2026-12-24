@@ -22,7 +22,8 @@
 // fought exactly as before. Only an enemy the viewer can see is counted (his sightOf, and the reports on his map,
 // true or false, as his map shows them): the card never tells him of an army the fog hides.
 //
-// Only the bridge's attack card imports this file, so nothing waits on it when the rules load.
+// Only the bridge's attack card and the red row's order of alarms (alarms.ts, which only the bridge imports) read this
+// file, so nothing waits on it when the rules load.
 import { YIELD_ODDS, allied, atWar, corpsBase, fights, gunsRule, hasRoom, moveCost } from './game';
 import { sightOf } from './intel';
 import { islandOf } from './islands';
@@ -185,6 +186,26 @@ export function leftEmpty(g: Game, nat: string, going: Corps[], target: Region, 
   const bad = (p: LeftEmpty): number => Number(p.cut || !!p.strands);
   places.sort((a, b) => bad(b) - bad(a) || Number(!b.stay.length) - Number(!a.stay.length) || Number(b.siege && !b.foes) - Number(a.siege && !a.foes) || b.weight - a.weight || a.region - b.region);
   return { places, cutTogether };
+}
+
+/**
+ * (The campaign playtest of 24 December 2026, find 3.) Of these provinces of his side's, those whose loss, each alone,
+ * would leave an army of his own with no road back to his country where it has one today: the province, and where the
+ * most of his corps would stand so, and how many. The same walk as the attack card's own warning above.
+ */
+export function roadsClosedBy(g: Game, nat: string, ids: Iterable<number>): Map<number, { region: number; corps: number }> {
+  const out = new Map<number, { region: number; corps: number }>();
+  const side = new Uint8Array(g.regions.length);
+  for (const r of g.regions) if (allied(g, nat, fieldCtrl(g, r))) side[r.id] = 1;
+  const today = roads(g, nat, side, -1, new Set());
+  const armies = new Map<number, number>();
+  for (const c of g.corps) if (!c.dead && c.nat === nat && c.kind !== 'fort' && today[c.reg] === 1) armies.set(c.reg, (armies.get(c.reg) ?? 0) + 1);
+  for (const id of new Set(ids)) {
+    if (!side[id]) continue;
+    const then = roads(g, nat, side, -1, new Set([id]));
+    for (const [at, n] of armies) if (at !== id && !then[at] && n > (out.get(id)?.corps ?? 0)) out.set(id, { region: at, corps: n });
+  }
+  return out;
 }
 
 /** What would have to stay behind: for each province, the corps (none where nothing he sends from it would do), and why none. */

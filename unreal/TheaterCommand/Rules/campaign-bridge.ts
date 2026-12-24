@@ -61,7 +61,8 @@ import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk
 import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
-import { gunsAlone, homeAlarms, type HomeAlarm } from '../../../src/campaign/danger';
+import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
+import { shownAlarms } from '../../../src/campaign/alarms';
 // (Release 2, "run the quiet months"; the campaign playtest of 24 December 2026, finding 1.) What can stop a run, as data
 // (quiet.ts); the warning's own title, to tell a country in danger from the other warnings; and the armies he can see.
 import { IN_DANGER } from '../../../src/campaign/danger';
@@ -3054,16 +3055,15 @@ function leadOf(ids: number[], to: number) {
 // where no army can come).
 // (Release 2; the campaign playtest of 22 December 2026.) First among them, where it is so: the army his capital lies
 // open to, two marches off, on a row of its own ('open') or on the row it had with a sentence more.
+// (The campaign playtest of 24 December 2026, find 3: "1 of 29".) Of those the card is given three at most, by what is at
+// stake, and one row that counts the rest; and an army is sent only where its attack card gives an even chance (alarms.ts).
 function alarmsOf(s: Game) {
   if (!s.human || !humanUp(s)) return [];
-  let all: HomeAlarm[] = [];
-  try { all = homeAlarms(s, s.human) ?? []; } catch { return []; }
-  return all.map((a) => ({
-    // (Release 2, danger.ts openRoad.) Where his capital lies open to this army too, the row says so before the help.
-    case: a.case, region: a.region, by: a.by, lines: [a.lines?.[0], a.lines?.[1], a.capital, a.lines?.[2]].filter((t): t is string => !!t),
-    help: a.help ? a.help.region : -1, pick: a.help?.corps ?? [], to: a.help?.to ?? a.region, hand: a.hand ?? '',
-  }));
+  const say = (look: Look): string => { const t = chanceWords(look); return t === 'about 0%' ? 'no chance' : t; };
+  try { return shownAlarms(s, s.human, say, pictureSight(s)); } catch { return []; }
 }
+/** His own side's sight, worked out once a picture. */
+const pictureSight = (s: Game): Uint8Array => inPicture(s, 'own sight', () => sightOf(s, s.human!));
 
 // (Rules 84.2.6; ruling 211(a) as passed at 16:54 UTC.) His own guns left alone round an enemy town: his siege's own row
 // in the tray, red while the cure is in his hands, plain where nothing of his can reach them. (Rules 84.3: a press on a
