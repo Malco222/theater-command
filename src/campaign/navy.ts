@@ -5,7 +5,7 @@
 
 import { chartDist, seaDist } from './wrap';
 import { byHand } from './depth';
-import { SIGHT, sightOf } from './intel';
+import { SIGHT, fogOn, sightOf } from './intel';
 import { STAFF_FOG, underFog } from './staffknows';
 import mapData from '../generated/campaign-map.json';
 import americasMap from '../generated/world-americas.json';
@@ -25,7 +25,7 @@ import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, g
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
 import { timesGale } from './wxstations';
-import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, syncWings, wingShare, wingStep } from './carriers';
+import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, seaPicture, syncWings, wingShare, wingStep } from './carriers';
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
 import { storyConvoy, storyEdge, storySea } from './stories';
@@ -1809,6 +1809,11 @@ export interface SeaHold {
   rested?: number;
   /** False where the beach has no harbour: a force is fed only through a port. */
   port: boolean;
+  /**
+   * (The Pacific playtest, 24 December 2026.) Under the player's fog, the same sums made on the enemy his side knows of:
+   * what the card's lines say, and what its warnings go by. No rule reads it. Absent with the fog off and for a computer staff.
+   */
+  known?: { foe: number; need: number; open: boolean; contested: boolean };
   lines: TicketLine[];
 }
 
@@ -1892,6 +1897,32 @@ function holdFor(h: SeaHold, cs: Corps[], risk: number, odds: number | null): Se
   return { ...h, months, ...(rested > months ? { rested } : {}), lines: h.lines.map((l) => (l.effect === was ? { ...l, effect: holdsOut(months) } : l)) };
 }
 
+/**
+ * Enemy fleets as a landing card's reader knows them, in the fleet page's own count (fleets.ts seaOptions): the ships
+ * of the fleets his side has identified; the forces it has only a report of, weighed by the report's own word as a
+ * staff weighs them (fleetReckoned); and nothing of a fleet nobody has found. With the fog off, or for a computer
+ * staff, every fleet as it is. For the card's words only: the rule reads seaSide and fleetsAnswer.
+ */
+interface FleetsTold { power: number; surface: number; subs: number; reported: number; guess: number }
+function fleetsTold(g: Game, nat: string, fs: Fleet[], fog: boolean): FleetsTold {
+  const t: FleetsTold = { power: 0, surface: 0, subs: 0, reported: 0, guess: 0 }, S = STAFF_FOG.sea;
+  for (const f of fs) {
+    const k = fog ? fleetKnown(g, f, nat) : 'exact';
+    if (k === 'exact') { t.power += fleetPower(g, f); t.surface += surfaceShips(f); t.subs += Math.round(boatsOut(g, f)); continue; }
+    if (k !== 'report') continue;
+    const n = surfaceShips(f);
+    t.reported++;
+    t.guess += n > 0 ? (n <= SIZE_FEW ? S.few : n <= SIZE_SMALL ? S.small : S.fleet) * yearbookShip(g, f.nat) : f.ships.ss > 0 ? S.boats * NAVY.classes.ss.power * quality(g, f.nat) * traitFleet(g, f.nat) : 0;
+  }
+  return t;
+}
+/** Those ships in the fleet page's words: "16 surface warships and 5 submarines". */
+const shipsTold = (t: { surface: number; subs: number }): string => {
+  const a = t.surface > 0 || t.subs <= 0 ? [`${round(t.surface)} surface warship${t.surface === 1 ? '' : 's'}`] : [];
+  if (t.subs > 0) a.push(`${round(t.subs)} submarine${t.subs === 1 ? '' : 's'}`);
+  return a.join(' and ');
+};
+
 /** Whether the sea behind a beach could be kept open, as things stand. Nothing is changed. */
 export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHold {
   const sea = path[path.length - 1];
@@ -1906,19 +1937,54 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
   const island = to.nb.length === 0;
   const months = monthsUnfed();
   const name = g.seas[sea].name;
+  // (The Pacific playtest, 24 December 2026.) The lines are the card's words and nothing else: the rule above reads
+  // every fleet as it is. They used to call strength "ships" (245 "ships" where three fleets counted 71) and to count
+  // enemy fleets the player had never found (46 "ships" where the fleet page knew of none). Now each figure is named
+  // as strength, with the ships behind it in the fleet page's own count, and under the player's fog the enemy is
+  // what his side has identified or had reported (fleetsTold), said to be so: "as far as is known".
+  const fog = nat === g.human && carrierRules(g) && fogOn(g, nat);
+  const told = (fs: Fleet[]): FleetsTold => fleetsTold(g, nat, fs, fog);
+  const here = told(g.fleets.filter((f) => f.zone === sea && holdsSea(f) && atWar(g, f.nat, nat)));
+  const tc = told(ans.come), tk = told(ans.kept), ts = told(ans.shy);
+  // The enemy as the card's reader knows him, and the sea as it would then stand: the same sums as the rule's, on what is known.
+  const foeT = fog ? here.power + here.guess + tc.power + tc.guess + e.air : foe;
+  const needT = fog ? (foeT >= NAVY.closed.min ? foeT / NAVY.closed.ratio : 0) : need;
+  const openT = fog ? !(foeT >= NAVY.closed.min && foeT >= NAVY.closed.ratio * own.total) : open;
+  const contestedT = fog ? openT && needT > 0 && own.total < foeT : contested;
+  const asKnown = fog ? ', as far as is known' : '';
   const lines: TicketLine[] = [];
-  if (e.ships >= 0.5) lines.push({ label: `Enemy ships ${seaWhere(name)} now`, value: round(e.ships), effect: 'at sea there already' });
-  if (come >= 0.5) lines.push({ label: 'Enemy ships that could come', value: round(come), effect: 'at their full strength: every fleet within a month of that sea that his admirals would send' });
-  if (kept >= 0.5) lines.push({ label: 'Enemy ships your aircraft keep away', value: round(kept), effect: 'no admiral takes his fleet under your bombers, except to save his own homeland' });
-  if (shy >= 0.5) lines.push({ label: 'Enemy ships that will not risk it', value: round(shy), effect: 'none of them will face what you have in that sea, while it stays there' });
-  if (e.air >= 0.5) lines.push({ label: `Enemy aircraft over ${seaWhat(name)}`, value: round(e.air), effect: 'count against the supply ships too' });
-  lines.push({ label: `Your ships and aircraft ${seaWhere(name)}`, value: `${round(own.ships)} and ${round(own.air)}`, effect: need <= 0 ? 'the enemy has too little in reach to close it' : contested ? `more than the ${round(need)} that keep it open today, and fewer than the ${round(foe)} he can bring` : open ? `more than the ${round(need)} that keep it open` : `${round(need)} would keep it open: one for every ${NAVY.closed.ratio} of his` });
+  const C = NAVY.classes;
+  lines.push({ label: 'Strength at sea', value: 'by weight of ship', effect: `a battleship counts ${C.bb.power}, a carrier with its aircraft about ${C.cv.power}, a cruiser ${C.ca.power}, a destroyer ${C.dd.power}; good crews and admirals count for more` });
+  const enemy = (label: string, t: FleetsTold, effect: string, always = false): void => {
+    const sum = t.power + t.guess;
+    if (sum < 0.5 && !t.reported && !always) return;
+    const parts: string[] = [];
+    if (t.power >= 0.5) parts.push(`${shipsTold(t)}${fog ? ' identified' : ''}`);
+    if (t.reported) parts.push(`${t.reported === 1 ? 'one force' : `${numberWord(t.reported)} forces`} reported and not identified, reckoned by ${t.reported === 1 ? 'its' : 'their'} reported size`);
+    if (effect) parts.push(effect);
+    lines.push({ label: `${label}${asKnown}`, value: sum >= 0.5 ? round(sum) : 'none known', effect: parts.join('; ') });
+  };
+  enemy(`Enemy strength ${seaWhere(name)} now`, here, here.power + here.guess >= 0.5 ? 'at sea there already' : '', fog);
+  enemy('Enemy strength that could come', tc, 'at their full strength: every fleet within a month of that sea that his admirals would send');
+  enemy('Enemy strength your aircraft keep away', tk, 'no admiral takes his fleet under your bombers, except to save his own homeland');
+  enemy('Enemy strength that will not risk it', ts, 'none of them will face what you have in that sea, while it stays there');
+  if (e.air >= 0.5) lines.push({ label: `Enemy air strength over ${seaWhat(name)}`, value: round(e.air), effect: 'his aircraft in reach, weighed as ships: they count against the supply ships too' });
+  if (fog) {
+    // How far "as far as is known" goes in this sea: the fleet page's own word for the search of it (carriers.ts seaPicture).
+    const w = seaPicture(g, sea, nat).word.split(': ');
+    lines.push({ label: `Your search of ${seaWhat(name)}`, value: w[0].toLowerCase(), effect: w[1] ?? '' });
+  }
+  const beside = besideIn(g, sea, nat, farOn(g), true);
+  const mine = g.fleets.filter((f) => f.zone === sea && holdsSea(f) && allied(g, f.nat, nat) && (!beside || beside(f.nat)));
+  const hulls = mine.reduce((n, f) => n + surfaceShips(f) + Math.round(boatsOut(g, f)), 0);
+  const afloat = `${hulls > 0 ? `${round(hulls)} warship${hulls === 1 ? '' : 's'}` : 'no warships'} at sea there${mine.length > 1 ? ` in ${numberWord(mine.length)} fleets` : ''}${own.air >= 0.5 ? `, and aircraft in reach worth ${round(own.air)}` : ''}`;
+  lines.push({ label: `Your strength ${seaWhere(name)}`, value: round(own.total), effect: `${afloat}; ${needT <= 0 ? `the enemy has too little in reach to close it${asKnown}` : contestedT ? `more than the ${round(needT)} that keep it open today, and fewer than the ${round(foeT)} he can bring` : openT ? `more than the ${round(needT)} that keep it open` : `${round(needT)} would keep it open: one for every ${NAVY.closed.ratio} of his`}` });
   lines.push({
-    label: 'The sea behind the beach', value: contested ? 'contested' : open ? 'stays open' : 'can be closed',
-    effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
+    label: 'The sea behind the beach', value: contestedT ? 'contested' : openT ? 'stays open' : 'can be closed',
+    effect: contestedT ? 'yours today, but he can bring enough to fight you for it' : openT ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
-  return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines };
+  return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines, ...(fog ? { known: { foe: foeT, need: needT, open: openT, contested: contestedT } } : {}) };
 }
 
 const round = (x: number): string => Math.round(x).toLocaleString('en-US');
@@ -1941,13 +2007,14 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
   // Where the fight for the sky over the beach could be flown from, if anywhere.
   const fly = sky === 'ours' ? null : reach(to.id);
   const skyWon = fly ? withSky(g, to.id, nat, () => landingRisk(g, nat, path, to)) : null;
+  // (The Pacific playtest, 24 December 2026: these figures are strength, a battleship counting ten, and are now called so. They used to be called "ships".)
   const lines: TicketLine[] = [{ label: 'The way', value: path.map((z, i) => (i ? `then ${seaWhat(name(z))}` : seaWhat(name(z)))).join(', '), effect: path.length > 1 ? 'every sea crossed is a chance to be found' : undefined }];
   for (const d of ds) {
-    if (d.ships >= 0.5) lines.push({ label: `Enemy ships at sea ${seaWhere(name(d.z))}`, value: round(d.ships), effect: 'hunt the troopships' });
-    if (d.air >= 0.5) lines.push({ label: `Enemy aircraft over ${seaWhat(name(d.z))}`, value: round(d.air), effect: 'count for half against ships under way' });
-    if (d.last && d.sortie >= 0.5) lines.push({ label: 'Enemy ships that will come out', value: round(d.sortie), effect: 'from harbours on these seas and the seas next to them' });
+    if (d.ships >= 0.5) lines.push({ label: `Enemy strength at sea ${seaWhere(name(d.z))}`, value: round(d.ships), effect: 'hunt the troopships' });
+    if (d.air >= 0.5) lines.push({ label: `Enemy air strength over ${seaWhat(name(d.z))}`, value: round(d.air), effect: 'count for half against ships under way' });
+    if (d.last && d.sortie >= 0.5) lines.push({ label: 'Enemy strength that will come out', value: round(d.sortie), effect: 'from harbours on these seas and the seas next to them' });
     if (d.last) lines.push({ label: `The sky over ${to.name}`, value: sky === 'ours' ? 'yours' : sky === 'denied' ? 'held by enemy fighters' : 'nobody holds it', effect: sky === 'ours' ? `keeps ${Math.round((1 - AIR.sky.seaFoe) * 100)}% of them off the troopships` : sky === 'denied' ? 'no invasion fleet can cross under them' : fly ? 'no help to either side' : 'out of reach of your fighters from any airfield you hold' });
-    if (d.hunters > 0 || d.last) lines.push({ label: `Your ships and aircraft ${seaWhere(name(d.z))}`, value: `${round(d.own.ships)} and ${round(d.own.air)}`, effect: d.own.total >= 0.5 ? 'each counts double against the hunters' : 'nothing covers the troopships' });
+    if (d.hunters > 0 || d.last) lines.push({ label: `Your strength ${seaWhere(name(d.z))}`, value: `${round(d.own.ships)} at sea and ${round(d.own.air)} in the air`, effect: d.own.total >= 0.5 ? 'each counts double against the hunters' : 'nothing covers the troopships' });
   }
   // (A share that rounds to nothing is said in words, as the chances at the ends are: the UI director, build 1638.)
   const lost = Math.round(risk * NAVY.intercept.loss * 100);

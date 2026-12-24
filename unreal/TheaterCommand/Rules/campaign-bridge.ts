@@ -3032,7 +3032,13 @@ function gunsAloneOf(s: Game) {
 // names as his plan, and the shipping that carries his armies.
 
 // (Version 73) Whether the sea behind a beach stays open to the supply ships once the force is ashore: a ticket shaped like the reckoning.
-interface SeaHoldView { sea: number; open: boolean; port: boolean; lines: { label?: string; value?: string; effect?: string }[]; contested?: boolean; island?: boolean; months?: number; rested?: number }
+interface SeaHoldView { sea: number; open: boolean; port: boolean; lines: { label?: string; value?: string; effect?: string }[]; contested?: boolean; island?: boolean; months?: number; rested?: number; known?: { open: boolean; contested: boolean } }
+/**
+ * (The Pacific playtest, 24 December 2026.) The sea behind a beach as the player's card may speak of it: under his fog,
+ * the sums made on the enemy his side knows of (navy.ts seaHold, `known`), so that the warning never counts a fleet
+ * the fleet page has not found. With the fog off it is the rule's own answer. No order and no rule reads it.
+ */
+const holdSeen = <T extends SeaHoldView>(h: T): T => (h.known ? { ...h, open: h.known.open, contested: h.known.contested } : h);
 interface CrossAccount { risk: number; loss: number; sky: string; worst: number; skyWon: number | null; lines: { label?: string; value?: string; effect?: string }[]; helps: { id: string; text: string; risk: number }[]; hold?: SeaHoldView }
 interface CrossingRow { foe: string; owner: string; home: boolean; from: { id: number; name: string }; to: { id: number; name: string }; path: number[]; bar: string | null; barred: string | null; account: CrossAccount; planned: boolean; hope?: boolean }
 const seaCalls = {
@@ -3057,8 +3063,9 @@ function holdLines(h: SeaHoldView | undefined | null): string[] {
   return ['ONCE ASHORE: HOLDING THE SEA BEHIND THE BEACH', ...h.lines.map((l) => `\u00B7 ${l.label ?? ''}${l.value ? `: ${l.value}` : ''}${l.effect ? `  (${l.effect})` : ''}`)];
 }
 /** (Version 73) The warning where the enemy could close that sea behind the force, in the browser's own words; nothing where he could not. */
-function holdWarning(s: Game, h: SeaHoldView | undefined | null, landing: boolean): string {
-  if (!h) return '';
+function holdWarning(s: Game, h0: SeaHoldView | undefined | null, landing: boolean): string {
+  if (!h0) return '';
+  const h = holdSeen(h0);
   const sea = s.seas[h.sea]?.name ?? 'sea';
   // (Version 76: a whole island that can be cut off, where the force lives a while on what it carries, and a sea that is contested)
   if (!h.open && h.island) return `Once ashore the force is on its own: the enemy can close the ${sea} behind it. Cut off, it can hold out for about ${h.months === 1 ? 'a month' : `${h.months ?? 0} months`} on what it carries.`;
@@ -5080,7 +5087,9 @@ function landingPlan(ids: number[], to: number) {
     // off, where the force lives a while on what it carries; a contested sea (these three amber). The worst leads,
     // the next is the line under it, and the fight for the beach then has a line of its own. A fight that is itself
     // all but lost keeps the headline, with the worst warning under it.
-    const holdNow = p.air ? null : ((p as { hold?: SeaHoldView }).hold ?? null);
+    const holdTrue = p.air ? null : ((p as { hold?: SeaHoldView }).hold ?? null);
+    // (The warnings go by what the player's side knows of the enemy at sea, as the lines under them do: holdSeen.)
+    const holdNow = holdTrue ? holdSeen(holdTrue) : null;
     const seaBehind = holdNow ? s.seas[holdNow.sea]?.name ?? 'sea' : 'sea';
     const place = s.regions[to].name;
     const lossAtSea = p.air ? 0 : Math.round(p.risk * NAVY.intercept.loss * 100);
@@ -5125,7 +5134,7 @@ function landingPlan(ids: number[], to: number) {
     const hold = (p as { hold?: SeaHoldView }).hold;
     const holding = holdLines(hold);
     if (holding.length) lines.push('', ...holding);
-    if (hold && hold.open && !p.air) lines.push('', `As things stand the enemy cannot close the ${s.seas[hold.sea]?.name ?? 'sea'} behind it.`);
+    if (hold && holdSeen(hold).open && !p.air) lines.push('', `${hold.known ? 'As far as is known' : 'As things stand'} the enemy cannot close the ${s.seas[hold.sea]?.name ?? 'sea'} behind it.`);
     // (the long warning in red stays under the card where the headline does not already say it)
     // (the headline and the line under it now say what the long warning in red said)
     // (Version 83, ruling 89(f).) The test of strength, as the card's last note: the reckoning his rivals' staffs make
