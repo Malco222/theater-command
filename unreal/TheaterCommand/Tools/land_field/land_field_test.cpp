@@ -1711,7 +1711,10 @@ int main(int Argc, char** Argv)
 		for (int B = 0; bSame && B < static_cast<int>(LandField::Base::Count); ++B)
 		{
 			const LandField::Base K = static_cast<LandField::Base>(B);
-			bSame = G.BaseOf(K).Near.Positions == Clean.BaseOf(K).Near.Positions && G.Instances(K).size() == Clean.Instances(K).size();
+			// (a tuft in the snow leaves off the little drift at its foot, its mesh's last points: LandSnow's Tail)
+			const std::vector<float>&Now = G.BaseOf(K).Near.Positions, &Was = Clean.BaseOf(K).Near.Positions;
+			const bool bDriftLess = K >= LandField::Base::Tuft && Now.size() + 15 == Was.size() && std::equal(Now.begin(), Now.end(), Was.begin());
+			bSame = (Now == Was || bDriftLess) && G.Instances(K).size() == Clean.Instances(K).size();
 		}
 		const auto Luma = [](const double (&C)[3]) { return 0.2126 * C[0] + 0.7152 * C[1] + 0.0722 * C[2]; };
 		const double Darker = bSame && Points > 0.0 ? Luma(Sum[1]) / std::max(1.0, Luma(Sum[0])) : 0.0;
