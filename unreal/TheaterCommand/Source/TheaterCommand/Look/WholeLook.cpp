@@ -518,9 +518,13 @@ namespace
 		LookTimeHoldIn += DeltaSeconds;
 		if (LookTimeHoldStep < LookTimeSets.Num())
 		{
-			// (the speed thread, 24 December 2026: the frames from half a second after the setting was laid until its still
-			// is asked are timed as a window's are; nothing is changed by it, one more line in the log)
-			if (!bLookTimeHoldShot && LookTimeHoldIn >= 0.5f && LookTimeHoldIn < 1.5f && DeltaSeconds <= 0.1f)
+			// (the speed thread, 24 December 2026: the held view is timed as a window is, twice under each setting: from half
+			// a second after the setting was laid until its still is asked, and again in the last second, once the still is
+			// written. Two readings of one standing picture: where they agree, the picture had settled and the still's
+			// writing weighed nothing. Nothing is changed by it, two more lines in the log.)
+			const bool bTimedBefore = !bLookTimeHoldShot && LookTimeHoldIn >= 0.5f && LookTimeHoldIn < 1.5f;
+			const bool bTimedAfter = bLookTimeHoldShot && LookTimeHoldIn >= 2.0f && LookTimeHoldIn < 3.0f;
+			if ((bTimedBefore || bTimedAfter) && DeltaSeconds <= 0.1f)
 			{
 				++LookTimeHeldFrames;
 				LookTimeHeldSum += DeltaSeconds;
@@ -528,25 +532,30 @@ namespace
 				LookTimeHeldDraw += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 				LookTimeHeldChip += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
 			}
+			const auto SayHeld = [](const TCHAR* Which)
+			{
+				if (LookTimeHeldFrames > 0 && LookTimeHeldSum > 0.0)
+				{
+					UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d, %s, %s: %.1f frames a second (game %.2f ms, draw %.2f ms, graphics chip %.2f ms), %d frames timed"),
+						LookTimeHoldAt + 1, *LookTimeSets[LookTimeHoldStep].Name, Which, LookTimeHeldFrames / LookTimeHeldSum, LookTimeHeldGame / LookTimeHeldFrames,
+						LookTimeHeldDraw / LookTimeHeldFrames, LookTimeHeldChip / LookTimeHeldFrames, LookTimeHeldFrames);
+				}
+				LookTimeHeldFrames = 0;
+				LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = 0.0;
+			};
 			if (!bLookTimeHoldShot && LookTimeHoldIn >= 1.5f)
 			{
 				bLookTimeHoldShot = true;
-				if (LookTimeHeldFrames > 0 && LookTimeHeldSum > 0.0)
-				{
-					UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d, %s, held still: %.1f frames a second (game %.2f ms, draw %.2f ms, graphics chip %.2f ms), %d frames timed"),
-						LookTimeHoldAt + 1, *LookTimeSets[LookTimeHoldStep].Name, LookTimeHeldFrames / LookTimeHeldSum, LookTimeHeldGame / LookTimeHeldFrames,
-						LookTimeHeldDraw / LookTimeHeldFrames, LookTimeHeldChip / LookTimeHeldFrames, LookTimeHeldFrames);
-				}
+				SayHeld(TEXT("held still"));
 				const FString File = FPaths::Combine(LookTimeStills, FString::Printf(TEXT("held-%d-%s.png"), LookTimeHoldAt + 1, *LookTimeSets[LookTimeHoldStep].Name));
 				FScreenshotRequest::RequestScreenshot(File, false, false);
 				UE_LOG(LogTheater, Display, TEXT("Whole look timing: view %d, %s: still %s"), LookTimeHoldAt + 1, *LookTimeSets[LookTimeHoldStep].Name, *File);
 			}
 			if (LookTimeHoldIn >= 3.0f)
 			{
+				SayHeld(TEXT("held still again"));
 				LookTimeHoldIn = 0.0f;
 				bLookTimeHoldShot = false;
-				LookTimeHeldFrames = 0;
-				LookTimeHeldSum = LookTimeHeldGame = LookTimeHeldDraw = LookTimeHeldChip = 0.0;
 				if (++LookTimeHoldStep < LookTimeSets.Num())
 				{
 					LayLookTimeSet(LookTimeHoldStep);
