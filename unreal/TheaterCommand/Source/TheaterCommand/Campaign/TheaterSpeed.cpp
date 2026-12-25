@@ -125,7 +125,10 @@ namespace
 		TEXT("The ms of tiles of ground stood up in one frame, over every sheet together, after which the rest wait for the next frame (one is always stood up); 0 stands up five a sheet whatever they take, as before."));
 	TAutoConsoleVariable<int32> CVarQuietModel(
 		TEXT("tc.Speed.QuietModel"), 0,
-		TEXT("(for measuring first) How a fine sheet is modelled. 0: on the engine's pool with its loops spread over every spare core, as before. 1: its loops on its one pool thread. 2: its loops spread at the background's priority. 3: on a thread of its own at the lowest priority, its loops on that thread. 4: as 3, and on a Mac that thread is marked as background work, which the system keeps to the efficiency cores. The same ground whichever; it comes later the quieter it is made."));
+		TEXT("(for measuring first) How a fine sheet is modelled. 0: on the engine's pool with its loops spread over every spare core, as before. 1: its loops on its one pool thread. 2: its loops spread at the background's priority. 3: on a thread of its own at the lowest priority, its loops on that thread. 4: as 3, and on a Mac that thread is marked as background work, which the system keeps to the efficiency cores. 5: as 3, with helpers of the sheet's own for its loops (tc.Speed.SheetHands), so that none of the engine's workers is at the ground. The same ground whichever; it comes later the quieter it is made."));
+	TAutoConsoleVariable<int32> CVarSheetHands(
+		TEXT("tc.Speed.SheetHands"), 2,
+		TEXT("With tc.Speed.QuietModel 5: how many helpers of its own, at the lowest priority, a fine sheet has beside the thread that models it (up to 6; two sheets are modelled at a time). Read as a sheet is begun."));
 	TAutoConsoleVariable<int32> CVarFontRoom(
 		TEXT("tc.Speed.FontRoom"), 1,
 		TEXT("1 gives Unreal eight pages for the letters it has cut, where it had one and threw every letter away when a second was wanted; 0 leaves it at one, as before. Read as the table is laid. The same letters either way."));
@@ -331,6 +334,7 @@ namespace
 	FRWLock HoldersGuard; // (tc.Speed.HoldersLock: see TheaterSpeed::FHoldersRead)
 
 	thread_local int32 QuietHere = 0; // (tc.Speed.QuietModel: this thread is modelling a fine sheet quietly, and how)
+	thread_local TheaterSheetCrew::FCrew* CrewHere = nullptr; // (tc.Speed.QuietModel 5: and its helpers, while no loop of its is under way)
 
 	// (What was made, counted on whichever thread made it; read and cleared on the game thread.)
 	std::atomic<int32> MadeNow[static_cast<int32>(TheaterSpeed::EMade::Count)];
@@ -834,7 +838,12 @@ namespace TheaterSpeed
 
 	int32 QuietModel()
 	{
-		return FMath::Clamp(CVarQuietModel.GetValueOnGameThread(), 0, 4);
+		return FMath::Clamp(CVarQuietModel.GetValueOnGameThread(), 0, 5);
+	}
+
+	int32 SheetHands()
+	{
+		return QuietModel() == 5 ? FMath::Clamp(CVarSheetHands.GetValueOnGameThread(), 0, 6) : 0;
 	}
 
 	bool StandOne()
@@ -1075,14 +1084,53 @@ namespace TheaterSpeed
 		QuietHere = Was;
 	}
 
-	EParallelForFlags ModelLoop()
+	FModelLoop ModelLoop(EParallelForFlags AsEver)
 	{
-		// (1, 3 and 4 keep the loop to the thread it is on; 2 spreads it at the background's priority)
-		return QuietHere == 2 ? EParallelForFlags::BackgroundPriority : QuietHere != 0 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None;
+		// (1, 3 and 4 keep the loop to the thread it is on, and so does 5 where it has no helpers free: a loop inside a
+		// loop; 2 spreads it at the background's priority)
+		return { QuietHere == 2 ? EParallelForFlags::BackgroundPriority : QuietHere != 0 ? EParallelForFlags::ForceSingleThread : AsEver, QuietHere == 5 ? CrewHere : nullptr };
 	}
 
-	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work)
+	void ParallelFor(int32 Num, TFunctionRef<void(int32)> Body, FModelLoop How)
 	{
+		if (!How.Crew)
+		{
+			::ParallelFor(Num, Body, How.Flags); // (as before)
+			return;
+		}
+		CrewHere = nullptr; // (one loop at a time: one inside this one runs on the thread it is met on)
+		How.Crew->Do(Num, &Body, [](const void* Loop, int32_t Index) { (*static_cast<const TFunctionRef<void(int32)>*>(Loop))(Index); });
+		CrewHere = How.Crew;
+	}
+
+	TFuture<void> ModelAside(int32 How, TUniqueFunction<void()> Work, int32 Hands)
+	{
+		if (How == 5 && Hands > 0)
+		{
+			// The sheet's thread as with 3, and its helpers with it (Campaign/SheetCrew.h). They stand idle between its
+			// loops, and are gone before the future says that the sheet is done.
+			return AsyncThread([Hands, Mine = MoveTemp(Work)]()
+			{
+				TheaterSheetCrew::FCrew Crew;
+				TArray<TFuture<void>> Helpers;
+				for (int32 Hand = 0; Hand < Hands; ++Hand)
+				{
+					Helpers.Add(AsyncThread([&Crew]()
+					{
+						const FQuietModelling Alone(1); // (a loop inside a helper's row runs on the helper)
+						Crew.Serve();
+					}, 8 * 1024 * 1024, TPri_Lowest));
+				}
+				CrewHere = &Crew;
+				Mine();
+				CrewHere = nullptr;
+				Crew.Close();
+				for (const TFuture<void>& Helper : Helpers)
+				{
+					Helper.Wait();
+				}
+			}, 8 * 1024 * 1024, TPri_Lowest);
+		}
 		if (How >= 3)
 		{
 			// A thread of its own for this one sheet, at the lowest priority the engine has, so that the frame's own

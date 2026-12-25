@@ -99,6 +99,42 @@ describe('the stops while fine ground is modelled (groundstop.py)', () => {
   });
 });
 
+describe('the ground modelled with helpers of its own (tc.Speed.QuietModel 5)', () => {
+  const head: string = readFileSync(`${game}/Source/TheaterCommand/Campaign/TheaterSpeed.h`, 'utf8');
+
+  it('comes switched off, and says how many helpers a sheet has', () => {
+    expect(speed).toMatch(/TEXT\("tc\.Speed\.QuietModel"\), 0,/);
+    expect(speed).toMatch(/TEXT\("tc\.Speed\.SheetHands"\), 2,/);
+    expect(speed).toContain('return QuietModel() == 5 ? FMath::Clamp(CVarSheetHands.GetValueOnGameThread(), 0, 6) : 0;');
+    expect(head).toContain('tc.Speed.SheetHands   2 (default)');
+  });
+
+  it('keeps every loop of a sheet off the engine\'s workers: none on its way is left without the word', () => {
+    // (what a sheet's own thread calls: BuildOver and Build; the pictures' smaller copies are made on it alone, MakeLevels without bAside)
+    for (const file of ['CampaignGround.cpp', 'CampaignTerrain.cpp']) {
+      const text: string = readFileSync(`${game}/Source/TheaterCommand/Campaign/${file}`, 'utf8');
+      const loops = text.match(/(?<![\w:"])ParallelFor\(/g)?.length ?? 0;
+      const words = text.match(/TheaterSpeed::ModelLoop\(/g)?.length ?? 0;
+      expect(loops, file).toBeGreaterThan(0);
+      expect(words, file).toBe(loops);
+    }
+    expect(map).toContain('CampaignTextures::MakeLevels(Wide, High, Pixels, bColour, Sheet.Ahead.FindOrAdd(FName(Name)));');
+    const snow = map.slice(map.indexOf('int32 ACampaignMapActor::MakeSnowMasksBeyond('), map.indexOf('void ACampaignMapActor::WintersBeyond('));
+    expect(snow).toContain('}, TheaterSpeed::ModelLoop());');
+    const asked = map.slice(map.indexOf('Sheet->Building = TheaterSpeed::ModelAside(Quiet,'));
+    expect(asked.slice(0, asked.indexOf('bFineSheetsComing'))).toContain('}, TheaterSpeed::SheetHands());');
+  });
+
+  it('is flown second once the game has it, and its crew is checked with real threads', () => {
+    expect(night).toContain('has "tc.Speed.SheetHands" Campaign/TheaterSpeed.cpp && ways="0 5 3 2 0"');
+    const tool: string = readFileSync(`${game}/Tools/sheet_crew/run.sh`, 'utf8');
+    for (const from of ['\\tstruct FQuietModelling\\n', '\\tthread_local int32 QuietHere', '\\tFQuietModelling::FQuietModelling(']) expect(tool).toContain(from);
+    expect(speed).toContain('\tthread_local int32 QuietHere');
+    expect(speed).toContain('\tFQuietModelling::FQuietModelling(');
+    expect(head).toContain('\tstruct FQuietModelling\n');
+  });
+});
+
 describe('quicker openings of a war and quicker buttons (openwar.py)', () => {
   const flight = (sculpted: number, setLand: number, still: number): [string, object[]] => [
     at(2, long(7500.1, 47.6, 'StillModelHandOver 109.7')) + at(4, long(26.9, 2163.6)) + at(9, 'Steps: 2 steps to play from /x/open-war.steps.txt')
