@@ -81,6 +81,7 @@
 
 #include <cctype>
 #include <map>
+#include <set>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -2423,13 +2424,32 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// The sailor files (the soldiers thread's: Content/Models/Soldiers/soldier_<ARMY>_sailor.json, the soldiers' man on
 	// their 32 bones with the clips of a man going over the side and in the water): the men drawn whole are their men
 	// where one is read, each navy in its own file or, until that is made, in the American's rig in its own dress. (The
-	// soldiers thread names the Royal Navy's file UK; a navy's first file read is its own.)
+	// soldiers thread names the Royal Navy's file UK; a navy's first file read is its own.) Only the navies that fight here:
+	// a file is 2.7 MB to read, and no ship joins a battle once it is on. The American's last, and also where another
+	// navy's was not read, for he stands in for it (Crew::FileFor).
+	std::set<std::string> Nations, Fighting;
+	for (const SeaFeed::Frame& View : S.Rec.Views)
+	{
+		for (const SeaShow::Piece& Of : View.Pieces)
+		{
+			Nations.insert(Of.Nation);
+		}
+	}
+	for (const std::string& Nation : Nations)
+	{
+		Fighting.insert(SeaSailors::ArmyOf(Nation));
+	}
 	TSet<FString> NaviesRead;
-	for (const TPair<const TCHAR*, const TCHAR*>& Navy : { TPair<const TCHAR*, const TCHAR*>(TEXT("USA"), TEXT("USA")), TPair<const TCHAR*, const TCHAR*>(TEXT("JAP"), TEXT("JAP")),
-			 TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("UK")), TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("GBR")), TPair<const TCHAR*, const TCHAR*>(TEXT("GER"), TEXT("GER")),
-			 TPair<const TCHAR*, const TCHAR*>(TEXT("ITA"), TEXT("ITA")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("SOV")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("USSR")) })
+	for (const TPair<const TCHAR*, const TCHAR*>& Navy : { TPair<const TCHAR*, const TCHAR*>(TEXT("JAP"), TEXT("JAP")), TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("UK")),
+			 TPair<const TCHAR*, const TCHAR*>(TEXT("GBR"), TEXT("GBR")), TPair<const TCHAR*, const TCHAR*>(TEXT("GER"), TEXT("GER")), TPair<const TCHAR*, const TCHAR*>(TEXT("ITA"), TEXT("ITA")),
+			 TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("SOV")), TPair<const TCHAR*, const TCHAR*>(TEXT("SOV"), TEXT("USSR")), TPair<const TCHAR*, const TCHAR*>(TEXT("USA"), TEXT("USA")) })
 	{
 		const FString Army(Navy.Key);
+		const bool bStandsIn = Army == TEXT("USA") && NaviesRead.Num() < static_cast<int32>(Fighting.size());
+		if (!bStandsIn && Fighting.count(Narrow(Army)) == 0)
+		{
+			continue;
+		}
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Models/Soldiers") / FString::Printf(TEXT("soldier_%s_sailor.json"), Navy.Value);
 		FString Json;
 		if (NaviesRead.Contains(Army) || !FPaths::FileExists(Path) || !FFileHelper::LoadFileToString(Json, *Path))
@@ -2446,7 +2466,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: %s: %s (that navy's men drawn as stand-ins)"), *Path, *Wide(Why));
 		}
 	}
-	UE_LOG(LogTheater, Display, TEXT("Sea battle: %d sailor files read%s."), S.Crew.Files(), S.Crew.Files() == 0 ? TEXT(" (the men in the water drawn as stand-ins)") : TEXT(""));
+	UE_LOG(LogTheater, Display, TEXT("Sea battle: %d sailor files read for %d navies%s."), S.Crew.Files(), static_cast<int32>(Fighting.size()), S.Crew.Files() == 0 ? TEXT(" (the men in the water drawn as stand-ins)") : TEXT(""));
 
 	Eye = Here->SpawnActor<ACameraActor>();
 	if (Eye)
