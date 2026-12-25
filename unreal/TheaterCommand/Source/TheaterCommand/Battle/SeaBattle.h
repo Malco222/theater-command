@@ -475,10 +475,33 @@ private:
 	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
 	 * shell's sparks and five fires on her deck, as before. */
 	bool bStruck = false;
+	/** And, with it, a magazine that goes up: the great blast, a cloud that stands for a minute and her hull torn in two
+	 * (-TheaterSeaMagazine=1: battle-fx-sea-magazine.json). Off: three bursts, and she goes down whole. */
+	bool bMagazine = false;
 	/** And how she takes it (25 December): a blow rolls, pitches and shakes the ship it strikes, by its weight and hers
 	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
 	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
 	bool bRock = false, bWreckage = false;
+	/** And her light guns at the aircraft (25 December, "how about the machine gun fire from the ships"; -TheaterSeaGuns=1): each
+	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
+	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
+	bool bLightGuns = false;
+	/** And her men (25 December: "What about soldiers on deck", "Should they be jumping off if going down?"; -TheaterSeaDeckCrew=1,
+	 * only with the finer ships: AAirStage::SetCrews, Battle/DECK-CREW.md): a living crew on every deck in place of the model's
+	 * still figures. Off: those figures, on the two nearest ships, and empty decks past them. */
+	bool bDeckCrew = false;
+	/** (bDeckCrew.) The ships whose crews have been told to leave them, and when that was last looked at. */
+	TSet<int32> CrewsLeaving;
+	double CrewsToldAt = -1.0;
+	/** (bDeckCrew.) The men of the show's seen going over the side: how far from there one of her crew stood who is him now (the
+	 * board's metres), and since when; he is brought from the one to the other in his first half second (FromTheRail). */
+	struct FOverRail
+	{
+		FVector Off = FVector::ZeroVector;
+		double At = 0.0;
+		bool bIn = false; // (he is in the water, and has thrown up his splash)
+	};
+	TMap<int32, FOverRail> OverRail;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact
@@ -725,6 +748,12 @@ private:
 	void StepTo(double T, bool bSkip);
 	void LayAndSteer();
 	void PlayEffects(bool bSkip);
+	/** (bDeckCrew.) Each ship whose men leave her has her crew told, once, and the show which side they gather at. */
+	void TellCrews();
+	/** (bDeckCrew.) The show's men who go over the side now begin where one of her crew stood: MenJoined is filled with them
+	 * all, and those moved, only while there are any on their way (as DrawWrecks joins a struck boat's hands to them). And each
+	 * who goes into the water throws up a splash (with the filmed columns: the row man_over of battle-fx-crew.json). */
+	void FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::vector<SeaShow::ManOut>& MenJoined);
 	void DrawPlanes();
 	void LayWakes();
 	void DrawMarks();

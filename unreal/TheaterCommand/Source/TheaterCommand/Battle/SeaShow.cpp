@@ -5241,6 +5241,31 @@ namespace SeaShow
 		Check.MenKept += W.Men;
 	}
 
+	void Show::Leavers(std::vector<Leaver>& Out) const
+	{
+		Out.clear();
+		for (const Wreck& W : Wrecked)
+		{
+			// (one left under the water waits, LeaveUp: nobody leaves her until she is up)
+			if (W.bGone || W.Start > 1e17) continue;
+			Leaver L;
+			L.Ship = W.Ship;
+			L.Start = W.Start;
+			L.End = W.End;
+			L.Men = W.Men;
+			L.Out = W.Out;
+			L.bLeft = W.bLeft;
+			L.bStruck = W.bStruck;
+			Out.push_back(L);
+		}
+	}
+
+	void Show::OverSide(int Ship, double Side)
+	{
+		for (Wreck& W : Wrecked)
+			if (W.Ship == Ship) W.Lee = Side < 0.0 ? -1.0 : 1.0;
+	}
+
 	void Show::AbandonShip(Hull& H, const std::string& Words)
 	{
 		(void)Words; // (her words are the battle's dispatch, told as every event's)

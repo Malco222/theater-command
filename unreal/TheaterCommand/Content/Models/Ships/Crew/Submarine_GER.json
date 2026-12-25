@@ -1,0 +1,14 @@
+{"name": "Submarine_GER", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.", "near_points": 36961,
+"rails": {"port": [[-3.35, -1.00, 5.07], [-6.02, -1.23, 5.07], [-6.64, -1.11, 5.07]],
+"starboard": [[-3.35, 1.00, 5.07], [-6.02, 1.23, 5.07], [-6.64, 1.11, 5.07]]},
+"men": [
+  {"at": [-4.94, -0.58, 4.29], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [22978, 386]},
+  {"at": [-4.94, 0.58, 4.29], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [23477, 385]},
+  {"at": [-3.75, 0.62, 4.04], "yaw": 145, "does": "ease", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [24403, 388]},
+  {"at": [2.45, -0.52, 4.05], "yaw": -28, "does": "look", "seat": 1.04, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [24791, 378]},
+  {"at": [2.40, 0.86, 4.05], "yaw": 59, "does": "look", "seat": 1.04, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [25169, 368]},
+  {"at": [-1.05, -0.84, 4.05], "yaw": -118, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [25537, 392]},
+  {"at": [-1.75, 0.62, 4.05], "yaw": 155, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [25929, 400]},
+  {"at": [-1.90, -0.30, 4.05], "yaw": -170, "does": "stand", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [26329, 420]},
+  {"at": [6.00, -0.55, 1.54], "yaw": -20, "does": "ease", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [33475, 392]}
+]}

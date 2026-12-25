@@ -1905,11 +1905,26 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaStruck=1 refused: its fire and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
+		// (and a magazine that goes up and tears her in two: -TheaterSeaMagazine=1)
+		bMagazine = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaMagazine=", bStruck, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaMagazine=1 refused: it is part of what a hit on a ship shows, and -TheaterSeaStruck=1 is not on. Taken as off."));
+		}
 	}
 	// (and the ship herself, which took a torpedo without stirring: the owner, 25 December, "if a boat gets hit shouldnt it rock
 	// a bit or a lot?" and "i also think debris should come off". -TheaterSeaRock=1, -TheaterSeaWreckage=1, each its own)
 	bRock = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRock=");
 	bWreckage = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaWreckage=");
+	// (and her light guns seen from near: the owner, 25 December, "how about the machine gun fire from the ships")
+	{
+		bool bRefused = false;
+		bLightGuns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaGuns=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGuns=1 refused: its flashes and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -1962,6 +1977,19 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaTurrets=1 refused: it turns the finer ships' turrets, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// (and her men, who stood as still figures on the two nearest ships and nowhere else: "What about soldiers on deck". They
+	// stand on the finer ships' decks, by those ships' own crew files: without them refused and taken as off)
+	{
+		bool bRefused = false;
+		bDeckCrew = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaDeckCrew=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDeckCrew=1 refused: the crews stand on the finer ships, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
+	CrewsLeaving.Reset();
+	OverRail.Reset();
+	CrewsToldAt = -1.0;
 	// -TheaterSeaShipGrit=1: the finer ships' steel worn by the sea (Battle/ShipGritInk.inl); on the older ones there is nothing
 	// to lay it on, so without the finer ships it is refused and taken as off.
 	bool bShipGrit = false;
@@ -2095,6 +2123,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-sea-struck.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: a hit on a ship is a ball of fire that turns into its own smoke, and a ship lost to fire burns from end to end (-TheaterSeaStruck=1, release 2)"));
+		if (bMagazine)
+		{
+			Effects->LayOver(TEXT("battle-fx-sea-magazine.json"));
+			UE_LOG(LogTheater, Log, TEXT("Sea battle: a magazine that goes up tears the ship in two under a great cloud (-TheaterSeaMagazine=1, release 2)"));
+		}
 		// (its smoke leaves by what is open in her, the hole, her portholes, doors and shutters, and never by blank plate: the
 		// owner, 25 December 2026. Battle/ShipOpenings says which, Battle/ShipLooks lays them, the kit draws them)
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoHullSmoke")))
@@ -2103,10 +2136,19 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Log, TEXT("Sea battle: a struck ship smokes out of her own openings (off with -TheaterSeaNoHullSmoke, release 2)"));
 		}
 	}
+	if (bDeckCrew)
+	{
+		Effects->LayOver(TEXT("battle-fx-crew.json")); // (a man's splash who goes over the side: FromTheRail)
+	}
 	if (bWreckage)
 	{
 		Effects->LayOver(TEXT("battle-fx-sea-shipbits.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: planks, plates and splinters fly off a ship that is hit (-TheaterSeaWreckage=1, release 2)"));
+	}
+	if (bLightGuns)
+	{
+		Effects->LayOver(TEXT("battle-fx-ship-guns.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near (-TheaterSeaGuns=1, release 2)"));
 	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
@@ -2235,6 +2277,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : Stage->PlatedSteel() ? TEXT("plated, on clean paint") : TEXT("plain"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
+		if (bDeckCrew)
+		{
+			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: a living crew on every finer ship's deck."));
+		}
 	}
 
 	if (bShipFlags)
@@ -3226,6 +3273,45 @@ void ASeaBattle::StepTo(double T, bool bSkip)
 	LayAndSteer();
 	LayWakes();
 	PlayEffects(bSkip);
+	if (bDeckCrew)
+	{
+		TellCrews();
+	}
+}
+
+void ASeaBattle::TellCrews()
+{
+	FSeaBattleState& S = *State;
+	if (S.BattleT < CrewsToldAt - 0.5)
+	{
+		CrewsLeaving.Reset(); // (the clock has run back: her crew has forgotten it too)
+		OverRail.Reset();
+	}
+	CrewsToldAt = S.BattleT;
+	std::vector<SeaShow::Show::Leaver> Going;
+	S.Show.Leavers(Going);
+	for (const SeaShow::Show::Leaver& Her : Going)
+	{
+		if (!Stage->HasCrew(Her.Ship))
+		{
+			continue;
+		}
+		if (Her.bStruck)
+		{
+			Stage->CrewOff(Her.Ship); // (a boat that struck: the show has her men up on her casing itself, Hands)
+			continue;
+		}
+		if (CrewsLeaving.Contains(Her.Ship))
+		{
+			continue;
+		}
+		CrewsLeaving.Add(Her.Ship);
+		const int32 Side = Stage->CrewLeaves(Her.Ship, S.BattleT, !Her.bLeft && Her.End < S.BattleT + 50.0, Her.Men - Her.Out);
+		if (Side != 0)
+		{
+			S.Show.OverSide(Her.Ship, Side);
+		}
+	}
 }
 
 void ASeaBattle::LayAndSteer()
@@ -3734,7 +3820,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// stream of tracer from her deck, laid each step while it fires, in her nation's colour.
 			if (Kit)
 			{
-				AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
+				FVector Muzzle = At;
+				if (bLightGuns && Stage)
+				{
+					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+				}
+				AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
 				       static_cast<float>(E.Mv * UnitsPerMetre), KitNation(E.Text));
 			}
 			GunFired(E.Key, ShipGuns::KindSlot(E.What), At);
@@ -3745,6 +3836,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// there): the flash and smoke along the bore at her deck (muzzle.ship_aa; a main battery's, muzzle.ship_main),
 			// and the boom (the mix's flak firing take, family big_guns) after its flash, no closer together than the mix's
 			// soundEvery.
+			Stage->CrewFires(E.Key, S.BattleT + 6.0); // (her crews serve her light guns with it)
 			if (Kit)
 			{
 				const FVector Bore = (World(E.Aim.X, E.Aim.Y, E.Aim.Z) - At).GetSafeNormal();
@@ -5247,6 +5339,70 @@ void ASeaBattle::PoolMarks(SeaMarksPool::Shape& Into, UProceduralMeshComponent* 
 	}
 }
 
+void ASeaBattle::FromTheRail(const std::vector<SeaShow::ManOut>& ShowMen, std::vector<SeaShow::ManOut>& MenJoined)
+{
+	constexpr double Eases = 0.6;
+	const double Now = State->BattleT;
+	bool bAnyOnTheWay = false;
+	for (const SeaShow::ManOut& Man : ShowMen)
+	{
+		FOverRail* Known = OverRail.Find(Man.Key);
+		if (Man.Doing != SeaShow::Swim::Jump)
+		{
+			if (Known && !Known->bIn)
+			{
+				Known->bIn = true;
+				const FVector WentIn = World(Man.At.X, Man.At.Y, 0.0);
+				if (bFilmedColumns && Effects.IsValid() && Now < Known->At + 6.0 && Stage->ShowsCrewSplash(WentIn))
+				{
+					Effects->ShellOfSize(WentIn, TEXT("man_over"), TEXT("water"));
+				}
+			}
+			continue;
+		}
+		if (Known)
+		{
+			continue;
+		}
+		FOverRail& From = OverRail.Add(Man.Key);
+		From.At = Now;
+		FVector Stood = FVector::ZeroVector;
+		if (Man.Since < 0.35 && Stage->CrewGoesOver(Man.Ship, World(Man.At.X, Man.At.Y, Man.At.Z), Stood))
+		{
+			From.Off = BoardOf(Stood) - FVector(Man.At.X, Man.At.Y, Man.At.Z);
+		}
+	}
+	for (auto It = OverRail.CreateIterator(); It; ++It)
+	{
+		// (kept while he may still be in the air, so that he is not taken for another)
+		if (Now > It.Value().At + 20.0 || Now < It.Value().At - 0.5)
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		bAnyOnTheWay = bAnyOnTheWay || (Now < It.Value().At + Eases && !It.Value().Off.IsZero());
+	}
+	if (!bAnyOnTheWay)
+	{
+		return;
+	}
+	if (MenJoined.empty())
+	{
+		MenJoined = ShowMen;
+	}
+	for (SeaShow::ManOut& Man : MenJoined)
+	{
+		const FOverRail* From = Man.Doing == SeaShow::Swim::Jump ? OverRail.Find(Man.Key) : nullptr;
+		const double Left = From ? 1.0 - FMath::SmoothStep(0.0, 1.0, (Now - From->At) / Eases) : 0.0;
+		if (Left > 0.0)
+		{
+			Man.At.X += From->Off.X * Left;
+			Man.At.Y += From->Off.Y * Left;
+			Man.At.Z += From->Off.Z * Left;
+		}
+	}
+}
+
 void ASeaBattle::DrawWrecks()
 {
 	using namespace SeaParts;
@@ -5275,6 +5431,10 @@ void ASeaBattle::DrawWrecks()
 		MenJoined.reserve(ShowMen.size() + S.Show.Hands().size());
 		MenJoined.insert(MenJoined.end(), ShowMen.begin(), ShowMen.end());
 		MenJoined.insert(MenJoined.end(), S.Show.Hands().begin(), S.Show.Hands().end());
+	}
+	if (bDeckCrew && Stage)
+	{
+		FromTheRail(ShowMen, MenJoined);
 	}
 	const std::vector<SeaShow::FloatOut>& Floats = FloatsJoined.empty() ? ShowFloats : FloatsJoined;
 	const std::vector<SeaShow::ManOut>& Men = MenJoined.empty() ? ShowMen : MenJoined;

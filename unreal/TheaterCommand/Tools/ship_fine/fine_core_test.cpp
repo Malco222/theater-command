@@ -53,6 +53,52 @@ namespace
 		return uncompress(Out.data(), &Got, File.data() + From, static_cast<uLong>(File.size() - From)) == Z_OK && Got == Long;
 	}
 
+	/** Her still figures left out of her near form, as the living crew's rows do it (her crew file names each one's points):
+	 *  every figure's plates go and nobody else's, and her runs still lie end to end. */
+	void LeavesHerFigures(const std::filesystem::path& Crews, const std::string& Name, const ShipFineCore::Mesh& Near)
+	{
+		std::string Text, Error;
+		LandJson::Json Crew;
+		if (!LandJson::ReadFile((Crews / (Name + ".json")).string(), Text) || !LandJson::Parse(Text, Crew, Error))
+		{
+			Check(false, Name + ": her crew file reads (" + Error + ")");
+			return;
+		}
+		Check(Crew["near_points"].Int() == static_cast<int>(Near.Points), Name + ": her crew file is this near form's (else run Tools/ship_crew's stations again)");
+		std::vector<std::pair<uint32_t, uint32_t>> Runs;
+		std::vector<uint8_t> His(Near.Points, 0);
+		for (const LandJson::Json& Man : Crew["men"].Items)
+		{
+			const uint32_t First = static_cast<uint32_t>(Man["points"].At(0).Int()), Many = static_cast<uint32_t>(Man["points"].At(1).Int());
+			Runs.emplace_back(First, Many);
+			for (uint32_t K = First; K < First + Many && K < Near.Points; ++K) His[K] = 1;
+		}
+		uint32_t Theirs = 0, Shared = 0;
+		for (size_t K = 0; K + 2 < Near.Index.size(); K += 3)
+		{
+			const int In = His[Near.Index[K]] + His[Near.Index[K + 1]] + His[Near.Index[K + 2]];
+			Theirs += In == 3 ? 1 : 0;
+			Shared += In == 1 || In == 2 ? 1 : 0;
+		}
+		ShipFineCore::Mesh Left = Near;
+		const uint32_t Gone = ShipFineCore::LeaveOut(Left, Runs);
+		Check(Shared == 0, Name + ": no plate hangs between a figure and his ship");
+		Check(Gone == Theirs && Gone > Runs.size() * 100 && Left.Triangles == Near.Triangles - Gone && Left.Index.size() == static_cast<size_t>(Left.Triangles) * 3 && Left.Points == Near.Points, Name + ": her figures left out, and no more");
+		uint32_t Next = 0;
+		bool bInOrder = Left.Groups.size() == Near.Groups.size();
+		for (const ShipFineCore::Range& Run : Left.Groups)
+		{
+			bInOrder = bInOrder && Run.FirstIndex == Next;
+			Next = Run.FirstIndex + Run.Indices;
+		}
+		bool bNone = true;
+		for (const uint32_t K : Left.Index) bNone = bNone && !His[K];
+		Check(bInOrder && Next == Left.Triangles * 3 && bNone, Name + ": without them her runs lie end to end");
+		// (runs past her points leave her as she is)
+		ShipFineCore::Mesh Whole = Near;
+		Check(ShipFineCore::LeaveOut(Whole, { { Near.Points + 5, 40 } }) == 0 && Whole.Index == Near.Index, Name + ": a run past her points takes nothing");
+	}
+
 	bool Same(const ShipFineCore::Mesh& A, const ShipFineCore::Mesh& B)
 	{
 		return A.Points == B.Points && A.Triangles == B.Triangles && A.Index == B.Index && A.At == B.At;
@@ -223,6 +269,7 @@ namespace
 				{
 					const double Backs = BackShare(Mesh);
 					Check(Backs < 0.01, Told + ": her bow is closed (" + std::to_string(Backs * 100.0) + " percent of it shows a back)");
+					LeavesHerFigures(Folder.parent_path() / "Crew", Name, Mesh);
 				}
 				// each turret's guns lie ahead of her house, where the game's own frame has it (her bow at -X)
 				for (size_t K = 0; K < Turrets.Count(); ++K)

@@ -1,0 +1,14 @@
+{"name": "Submarine_SOV", "about": "Made by Tools/ship_crew (stations): the men her modeller stood on her, read off her near form. Metres; x ahead, y starboard, z up from her waterline; yaw degrees from her bow toward starboard; seat, his hips over his soles; group, the part of her he stands on (0 her hull, 1 + 2K a turret's house); points, the figure's in her near form. Rails: places of the top wire, from forward aft.", "near_points": 32073,
+"rails": {"port": [[-1.50, -1.16, 5.30], [-2.60, -1.11, 5.29], [-3.21, -0.83, 5.29], [-6.41, -1.11, 3.97], [-7.18, -0.87, 3.97]],
+"starboard": [[-1.50, 1.16, 5.30], [-2.60, 1.11, 5.30], [-3.20, 0.82, 5.30], [-6.41, 1.11, 3.97], [-7.18, 0.87, 3.97]]},
+"men": [
+  {"at": [2.75, -0.62, 4.28], "yaw": -20, "does": "look", "seat": 1.04, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [15763, 378]},
+  {"at": [2.20, 0.90, 4.28], "yaw": 66, "does": "look", "seat": 1.04, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [16141, 378]},
+  {"at": [1.00, 0.92, 4.28], "yaw": 105, "does": "ease", "seat": 1.02, "wears": "cap", "vest": false, "holds": "", "group": 0, "points": [16519, 400]},
+  {"at": [-1.60, -0.60, 4.28], "yaw": -150, "does": "look", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [17241, 400]},
+  {"at": [-2.50, 0.50, 4.28], "yaw": 150, "does": "stand", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [17641, 400]},
+  {"at": [-5.39, -0.58, 3.23], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [20421, 386]},
+  {"at": [-5.39, 0.58, 3.23], "yaw": -180, "does": "sit", "seat": 0.57, "wears": "helmet", "vest": true, "holds": "", "group": 0, "points": [20920, 385]},
+  {"at": [-5.09, 0.22, 2.94], "yaw": -170, "does": "load", "seat": 1.02, "wears": "helmet", "vest": true, "holds": "round", "group": 0, "points": [21305, 376]},
+  {"at": [7.20, 0.60, 1.84], "yaw": -15, "does": "ease", "seat": 1.02, "wears": "bare", "vest": false, "holds": "", "group": 0, "points": [29152, 392]}
+]}
