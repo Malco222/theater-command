@@ -70,69 +70,62 @@ describe('the picture steps of The coast watch reports real sailings say what th
     says('The chief\'s list has no red row; its first is in amber, 2 CORPS CUT OFF ON GUAM');
   });
 
-  it('three months with nothing ordered: the warning, the red row, the second warning, and the landing it warned of', () => {
+  it('three months with nothing ordered: a quiet month, the warning with its red row, and the row gone again with no landing made', () => {
     load();
     expect(orders.filter((l) => l.startsWith('end-month'))).toEqual(['end-month', 'end-month\t\tdoes', 'end-month', 'end-month\t\tdoes', 'end-month', 'end-month\t\tdoes']);
+    // (Until 25 December 2026 this war went on to a landing on Adak from Tokyo. With the row isleguard on in the ship
+    // list Japan's home army does not sail, and the months below are what the rules play now.)
+    expect(SHIP).toContain('isleguardrule');
+    says('with the row isleguard on, Japan\'s home army no longer sails');
     // ---- September ends: October 1942 ----
     expect(nudge()).toContain('1 army at the front still has moves left');
     says('1 army at the front still has moves left: the first press shows the nudge');
     let e = TC().endMonth() as Ended;
     expect([TC().view().date, e.month?.lead?.headline]).toEqual(['October 1942', 'Defeat in the Celebes Sea']);
     says('October 1942, and the month\'s card, which leads "Defeat in the Celebes Sea"');
-    let cards = watch(e);
-    expect(cards).toHaveLength(1);
-    expect(e.month!.bands![0]).toBe(cards[0]);
-    expect(cards[0].text).toBe('The coast watch reports Japanese shipping gathering at Tokyo');
-    says('Its first band is a WARNING titled Coast watch: "The coast watch reports Japanese shipping gathering at Tokyo"');
-    const first = 'The coast watch reports Japanese shipping gathering at Tokyo, with troops on the quays: enough to carry one corps. Nothing bars their way to Adak, Kiska or Attu, and they can sail before you next give orders. Ships of yours on a crossing, fighters over a shore or a garrison strong enough to throw them back would hold them off there.';
-    expect(whole(cards[0])).toBe(first);
-    says(`"${first}"`);
-    let row = red()!;
-    expect(list()[0]).toEqual(row);
-    expect([row.t, row.tone, row.k.startsWith('goto:'), goes(row)]).toEqual(['LANDINGS CAN SAIL FOR 3 OF YOUR SHORES', 2, true, 'Adak']);
-    says('First in the chief\'s list, in red: LANDINGS CAN SAIL FOR 3 OF YOUR SHORES');
-    const tip = 'Japanese troops at Tokyo can land on Adak. Japanese troops at Tokyo can land on Kiska. Japanese troops at Tokyo can land on Attu. Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to Adak.';
-    expect(plain(row.tip)).toBe(tip);
-    says(`"${tip}"`);
-    expect(orders).toContain('press\tLANDINGS CAN SAIL FOR 3 OF YOUR SHORES');
-    says('the map goes to Adak');
-    expect(['Adak', 'Kiska', 'Attu', 'Dutch Harbor'].map(holder)).toEqual(['USA', 'USA', 'USA', 'USA']);
+    expect(watch(e)).toHaveLength(0);
+    says('It has no Coast watch warning: no shipping is gathering yet');
+    expect(red()).toBeUndefined();
+    expect(list().some((r) => r.tone === 2)).toBe(false);
+    says('---- October 1942: still quiet ---- 004: Esc. The chief\'s list has no red row');
     // ---- October ends: November 1942 ----
     expect(nudge()).toContain('2 armies still have moves left');
     says('2 armies still have moves left: the first press shows the nudge');
     e = TC().endMonth() as Ended;
-    expect(TC().view().date).toBe('November 1942');
-    cards = watch(e);
-    // (one card a month for an enemy, whatever the number of harbours: the month's card keeps a band for other news)
-    expect(cards.map((b) => b.text)).toEqual(['The coast watch reports Japanese shipping gathering at two harbours']);
-    says('November 1942. The card has one Coast watch warning for both harbours, "The coast watch reports Japanese shipping gathering at two harbours"');
-    const both = 'Tokyo and Kuantan, with troops on the quays, enough to carry 3 corps in all. Nothing bars their way to Dutch Harbor or Palawan';
-    expect(whole(cards[0])).toContain(`gathering at two harbours: ${both}, and they can sail before you next give orders.`);
-    says(`Read in full it names them: "${both}"`);
-    // (a shore is named by a card once in half a year: the three islands of October are in the row, not on a card)
-    expect(cards.some((b) => /Adak|Kiska|Attu/.test(whole(b)))).toBe(false);
-    says('Adak, Kiska and Attu are not named again');
-    row = red()!;
-    expect([row.t, row.tone, goes(row)]).toEqual(['LANDINGS CAN SAIL FOR 5 OF YOUR SHORES', 2, 'Dutch Harbor']);
-    says('In red: LANDINGS CAN SAIL FOR 5 OF YOUR SHORES');
-    expect(plain(row.tip).startsWith('Japanese troops at Tokyo can land on Dutch Harbor. ')).toBe(true);
-    expect((plain(row.tip).match(/ can land on /g) ?? []).length).toBe(4);
-    expect(plain(row.tip)).toContain(' And 1 more. ');
-    says('Its tip names four, Dutch Harbor first, and then says "And 1 more."');
+    expect([TC().view().date, e.month?.lead?.headline]).toEqual(['November 1942', 'The Combined Fleet is struck from the air']);
+    says('November 1942, and the card leads "The Combined Fleet is struck from the air"');
+    let cards = watch(e);
+    expect(cards).toHaveLength(1);
+    expect(e.month!.bands![0]).toBe(cards[0]);
+    expect(cards[0].text).toBe('The coast watch reports Japanese shipping gathering at Kuantan');
+    says('Its first band is a WARNING titled Coast watch: "The coast watch reports Japanese shipping gathering at Kuantan"');
+    const first = 'The coast watch reports Japanese shipping gathering at Kuantan, with troops on the quays: enough to carry one corps. Nothing bars their way to Palawan, and they can sail before you next give orders. Ships of yours on the crossing, fighters over Palawan or troops in it would hold them off: nobody holds it now.';
+    expect(whole(cards[0])).toBe(first);
+    says(`"${first}"`);
+    let row = red()!;
+    expect(list()[0]).toEqual(row);
+    expect([row.t, row.tone, row.k.startsWith('goto:'), goes(row)]).toEqual(['A LANDING CAN SAIL FOR PALAWAN', 2, true, 'Palawan']);
+    says('First in the chief\'s list, in red: A LANDING CAN SAIL FOR PALAWAN');
+    const tip = 'Japanese troops at Kuantan can land on Palawan. Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to Palawan.';
+    expect(plain(row.tip)).toBe(tip);
+    says(`"${tip}"`);
+    expect(orders).toContain('press\tA LANDING CAN SAIL FOR PALAWAN');
+    says('the map goes to Palawan');
+    expect(['Palawan', 'Adak', 'Kiska', 'Attu', 'Dutch Harbor'].map(holder)).toEqual(['USA', 'USA', 'USA', 'USA', 'USA']);
     // ---- November ends: December 1942 ----
-    expect(nudge()).toContain('2 armies newly raised still have moves left');
-    says('2 armies newly raised still have moves left: the first press shows the nudge');
+    expect(nudge()).toContain('3 armies still have moves left');
+    says('3 armies still have moves left: the first press shows the nudge');
     e = TC().endMonth() as Ended;
-    expect([TC().view().date, e.month?.lead?.headline]).toEqual(['December 1942', 'Japanese troops land at Adak from the sea']);
-    says('December 1942, and the card leads "Japanese troops land at Adak from the sea"');
-    expect(['Adak', 'Kiska', 'Attu'].map(holder)).toEqual(['JAP', 'USA', 'USA']);
-    row = red()!;
-    expect([row.t, row.tone, goes(row)]).toEqual(['LANDINGS CAN SAIL FOR 2 OF YOUR SHORES', 2, 'Kiska']);
-    says('In red: LANDINGS CAN SAIL FOR 2 OF YOUR SHORES');
-    const from = 'Japanese troops at Adak can land on Kiska. Japanese troops at Adak can land on Attu.';
-    expect(plain(row.tip).startsWith(from)).toBe(true);
-    expect(plain(row.tip).endsWith('A press goes to Kiska.')).toBe(true);
-    says(`"${from}" and "A press goes to Kiska."`);
+    expect([TC().view().date, e.month?.lead?.headline]).toEqual(['December 1942', 'The Pacific Carrier Fleet is struck from the air']);
+    says('December 1942, and the card leads "The Pacific Carrier Fleet is struck from the air"');
+    expect(watch(e)).toHaveLength(0);
+    says('It has no Coast watch warning');
+    // (the watch tells what can sail, not what will: the row leaves the list and nobody has landed)
+    expect(red()).toBeUndefined();
+    expect(list().some((r) => r.tone === 2)).toBe(false);
+    expect(['Palawan', 'Adak', 'Kiska', 'Attu'].map(holder)).toEqual(['USA', 'USA', 'USA', 'USA']);
+    says('The chief\'s list has no red row any more, and Palawan is still America\'s');
+    says('in December the row has left the list again with no landing made');
     // (the switch is still on in the game as it stands at the Options steps)
     expect(TC().view().trueWatch).toBe(true);
   }, 900000);
