@@ -57,6 +57,9 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     // (a section that something may stand on or hit keeps its copy: its points are read whenever collision is worked out)
     expect(still).toMatch(/Kept\.Is\(\) \|\| Source->bEnableCollision \|\|/);
     expect(still).toMatch(/if \(bAside \|\| \(Kept && !Source->bEnableCollision\)\)/);
+    // (a hidden lean square counts its every point in the map's pacing as it comes, so the squares come as before)
+    expect(still).toMatch(/TAutoConsoleVariable<int32> CVarLeanStillResend\(\s*TEXT\("tc\.Speed\.LeanStillResend"\), 100,/);
+    expect(still).toMatch(/const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;/);
     // (a lean model is drawn as a still mesh also with tc.Speed.StillMeshes 0: the old way would find nothing to draw)
     expect(still).toMatch(/if \(!TheaterSpeed::StillMeshes\(\) && !Keeps\)\s*\{\s*return Super::CreateSceneProxy\(\);/);
   });
@@ -123,8 +126,9 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
   });
 
   it('nobody new reads a model\'s editing copy in the campaign\'s sources', () => {
-    // Who asks a model for its sections today, and at most how often. None of these is handed a lean kind after the
-    // frame it was laid in, except the two marked, which only count points and are told to the speed thread.
+    // Who asks a model for its sections today, and at most how often. None of these reads the points of a lean kind
+    // after the frame it was laid in. (ShowSpread's pacing and the census did; since 25 December they ask the still
+    // mesh: tests/speed-lean-still-count.test.ts.)
     const known: Record<string, Record<string, number>> = {
       'Campaign/ArmyPiece.cpp': { Body: 3 }, // (an army's own body, of the kind "Body")
       'Campaign/CampaignMapActor.cpp': {
@@ -135,9 +139,8 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
         OrdersMesh: 1,
         SidesMesh: 1,
         'TreeMeshes[Next]': 1, // (a square of woods in the frame it is planted in: its copy is still there)
-        Mesh: 1, // (ShowSpread's count of what a showing costs: reads 0 for a lean square; UTheaterStillMesh::OwedOf answers it)
       },
-      'Campaign/TheaterSpeed.cpp': { Mesh: 1 }, // (the speed log's census: UTheaterStillMesh::PointsOf and CornersOf answer it)
+      'Campaign/TheaterSpeed.cpp': { Mesh: 1 }, // (the speed log's census, for a section's bSectionVisible alone: its counts ask the still mesh)
     };
     const found: Record<string, Record<string, number>> = {};
     for (const file of campaign()) {

@@ -54,9 +54,9 @@ struct FTheaterStillKeeps;
  * model is always drawn as a still mesh, also with tc.Speed.StillMeshes 0, because the old way has nothing to read.
  *
  * What that asks of the rest of the game: GetProcMeshSection of such a model shows no points and no corners from the
- * end of the frame it was laid in. A count of what the model is made of asks PointsOf and CornersOf below, and a
- * count of what is still to be turned over on the game's side when it is shown asks OwedOf; nothing may read the
- * points themselves back. tests/waste-lean-still.test.ts holds the list of who reads an editing copy.
+ * end of the frame it was laid in. A count of what the model is made of asks PointsOf and CornersOf below, and the
+ * pacing of what is shown in a frame asks OwedOf, which as it comes counts a hidden model's every point, switch off
+ * or on (tc.Speed.LeanStillResend); nothing may read the points themselves back. tests/waste-lean-still.test.ts holds the list of who reads an editing copy.
  * Tools/lean_still/run.sh builds this file on stand-ins for the engine and compares what is drawn, and what the chip
  * holds, with the switch off and on, through thousands of models laid, shown, hidden, cleared, laid again and thrown
  * away.
@@ -87,9 +87,12 @@ public:
 	/** The same for its corners, three a triangle. */
 	static int32 CornersOf(UProceduralMeshComponent* Mesh, int32 Section);
 
-	/** How many of Mesh's points are still to be turned over or filled into buffers on the game's side when it is next
-	 * shown: every point of a model that keeps its editing copy, as the map counted them before, and of one that has
-	 * given it back (tc.Speed.LeanStill) only those not yet in buffers. For pacing what is shown in a frame. */
+	/** What showing Mesh still costs, in points, for pacing what is shown in a frame (tc.Speed.ShowSpread). Every
+	 * point of a model that keeps its editing copy, as the map counted them before. Of one that has given it back
+	 * (tc.Speed.LeanStill): the points not yet in buffers, which the game's side still has to fill, and, while the
+	 * model is out of the scene, the points in buffers that the drawing thread will send to the chip again, at the
+	 * share tc.Speed.LeanStillResend (100 hundredths as it comes: every point, so a hidden square counts exactly as
+	 * with the switch off and the squares come at the same pace). Nothing for buffers that are on the chip. */
 	static int32 OwedOf(UProceduralMeshComponent* Mesh);
 
 	/** (tc.Speed.LeanStill; its own and its proxy's, nobody else's.) What is kept of the sections whose editing copy

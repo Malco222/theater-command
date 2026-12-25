@@ -419,7 +419,9 @@ namespace
 				}
 				const int64 Its = UTheaterStillMesh::OwedOf(One.Mesh);
 				Owed += Its;
-				Expect(Still && Still->Keeps ? Its <= Laid : Its == Laid, "OwedOf is not what is still to be turned over", Its, Laid);
+				// (a lean model in the scene owes nothing for buffers on the chip; out of the scene it counts every point,
+				// as with the switch off, so that the map shows squares at the same pace: tc.Speed.LeanStillResend 100)
+				Expect(Still && Still->Keeps && Still->SceneProxy ? Its <= Laid : Its == Laid, "OwedOf is not what the next showing costs", Its, Laid);
 				if (One.Kind >= LeanKinds)
 				{
 					Copy = Stand::Mix(Copy, CopyOf(One.Mesh));
@@ -602,6 +604,19 @@ namespace
 		const uint64 Seen = Told.Pictures.back();
 		Expect(ChipShown > 0, "a shown square is on the chip");
 
+		// hidden: what its next showing counts in the map's pacing. As it comes, every point, switch off or on.
+		Tile.Mesh->SetVisibility(false);
+		Frame();
+		Expect(UTheaterStillMesh::OwedOf(Tile.Mesh) == Points, "a hidden square counts every point in the pacing, the switch off or on", UTheaterStillMesh::OwedOf(Tile.Mesh), Points);
+		Stand::Set("tc.Speed.LeanStillResend", 50);
+		Expect(UTheaterStillMesh::OwedOf(Tile.Mesh) == (bLean ? (Points + 1) / 2 : Points), "a hidden square at half its share", UTheaterStillMesh::OwedOf(Tile.Mesh));
+		Stand::Set("tc.Speed.LeanStillResend", 0);
+		Expect(UTheaterStillMesh::OwedOf(Tile.Mesh) == (bLean ? 0 : Points), "a hidden square at no share", UTheaterStillMesh::OwedOf(Tile.Mesh));
+		Stand::Set("tc.Speed.LeanStillResend", 100);
+		Tile.Mesh->SetVisibility(true);
+		Frame();
+		Expect(Told.Pictures.back() == Seen && Stand::ChipBytes == ChipShown, "a square shown again is the same picture from the same memory", Stand::ChipBytes, ChipShown);
+
 		// hidden and shown again, five times; then its shadow switched and an ink changed
 		for (int32 Time = 0; Time < 5; ++Time)
 		{
@@ -617,8 +632,8 @@ namespace
 		UMaterialInterface* Ink = NewObject<UMaterialInterface>(&World, FName("Ink"));
 		Tile.Mesh->SetMaterial(0, Ink);
 		Frame();
-		Expect(Stand::Fills == (bLean ? 1 : 8), "a square shown again is filled again only with the switch off", Stand::Fills);
-		Expect(Stand::Uploads == (bLean ? 6 : 8), "a square shown again is sent to the chip again; one only made anew while shown is not, with the switch on", Stand::Uploads);
+		Expect(Stand::Fills == (bLean ? 1 : 9), "a square shown again is filled again only with the switch off", Stand::Fills);
+		Expect(Stand::Uploads == (bLean ? 7 : 9), "a square shown again is sent to the chip again; one only made anew while shown is not, with the switch on", Stand::Uploads);
 		Expect(Stand::ChipBytes == ChipShown, "the chip holds the square once", Stand::ChipBytes, ChipShown);
 		SideOf(Tile);
 

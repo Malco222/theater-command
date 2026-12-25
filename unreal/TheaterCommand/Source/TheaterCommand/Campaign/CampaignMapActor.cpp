@@ -20205,8 +20205,10 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	const int32 ShowSpread = TheaterSpeed::ShowSpread();
 	// (Waste, 25 December 2026, the whole-game thread's find: a square that has given Unreal's editing copy back
 	// (tc.Speed.LeanStill) has no points left there to count, so every such square would have passed in the one
-	// frame. The still mesh itself says what a showing still costs the game's side: every point of a model that keeps
-	// its copy, the very number counted here before, and of a lean one only the points not yet in buffers.)
+	// frame. The still mesh itself says what a showing still costs: every point of a model that keeps its copy, the
+	// very number counted here before; and of a lean one the points not yet in buffers and, while it is hidden, those
+	// the drawing thread will send to the chip again, at tc.Speed.LeanStillResend's share: all of them as it comes,
+	// so the squares come at the same pace with the switch off and on.)
 	auto PointsOf = [](UProceduralMeshComponent* Mesh)
 	{
 		return UTheaterStillMesh::OwedOf(Mesh);

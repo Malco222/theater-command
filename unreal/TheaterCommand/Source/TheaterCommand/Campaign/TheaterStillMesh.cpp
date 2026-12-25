@@ -26,6 +26,14 @@ namespace
 		TEXT("tc.Speed.LeanStill"), 0,
 		TEXT("0 (as it comes): every still model keeps Unreal's editing copy of its points for life, 152 bytes a point, shown or not, and each new proxy of it turns every point into the chip's form again, as before. 1: the ground's tiles and the squares of towns and of woods made from now on give that copy back at the end of the frame they are laid in, and keep their points once, in the chip's form (56 bytes a point); shown, the chip gets them from there, and hidden, the chip gives its memory back as before. A square hidden and shown again is not turned over again. The same buffers filled by the same calls: the same picture."));
 
+	// (With tc.Speed.LeanStill.) A square hidden and shown again costs the game's side nothing: its buffers stand. But
+	// the drawing thread sends every one of its points to the chip again in that frame, as it did before. The map
+	// paces the squares it shows by their points (tc.Speed.ShowSpread), and that pacing held both costs down. So such
+	// a square goes on counting there, at this share of its points.
+	TAutoConsoleVariable<int32> CVarLeanStillResend(
+		TEXT("tc.Speed.LeanStillResend"), 100,
+		TEXT("With tc.Speed.LeanStill 1: how much of a square that is hidden and shown again counts in the pacing of squares newly shown (tc.Speed.ShowSpread), in hundredths of its points. 100 (as it comes): all of it, so the squares come so many a frame exactly as with the switch off and the drawing thread sends no more to the chip in a frame than before. 0: nothing, so all such squares come in the one frame: the game's side has no work for them, the drawing thread sends them all at once."));
+
 	/** The kinds of still mesh (the names given to UTheaterStillMesh::Make) that give their editing copy back under
 	 * tc.Speed.LeanStill: the map's largest, and the ones nothing reads back. Not the lines and works of the table,
 	 * which the seam's keeper reads every time it looks (KeepSeamTwins, LayOverSeam), nor the rivers and the sides'
@@ -621,11 +629,26 @@ int32 UTheaterStillMesh::CornersOf(UProceduralMeshComponent* Mesh, int32 Section
 int32 UTheaterStillMesh::OwedOf(UProceduralMeshComponent* Mesh)
 {
 	int32 Points = 0;
+	int64 Resent = 0;
 	const UTheaterStillMesh* Still = Cast<UTheaterStillMesh>(Mesh);
+	// (tc.Speed.LeanStill: a model that is not in the scene has its standing buffers off the chip, and the drawing
+	// thread sends them again when it is shown: tc.Speed.LeanStillResend)
+	const bool bOffChip = Still && Still->Keeps && Still->SceneProxy == nullptr;
 	for (int32 Section = 0; Mesh && Section < Mesh->GetNumSections(); ++Section)
 	{
 		const FProcMeshSection* Its = Mesh->GetProcMeshSection(Section);
 		Points += Still && Still->Keeps ? Still->Keeps->Owed(*Mesh, Section) : Its ? Its->ProcVertexBuffer.Num() : 0;
+		if (bOffChip && Its)
+		{
+			const FTheaterStillKeeps::FKept* Kept = KeptOf(Mesh, Section, *Its);
+			Resent += Kept && Kept->Section ? Kept->Points : 0;
+		}
+	}
+	if (Resent > 0)
+	{
+		const int32 Asked = CVarLeanStillResend.GetValueOnGameThread();
+		const int64 Share = Asked < 0 ? 0 : Asked > 100 ? 100 : Asked;
+		Points += static_cast<int32>((Resent * Share + 50) / 100);
 	}
 	return Points;
 }
