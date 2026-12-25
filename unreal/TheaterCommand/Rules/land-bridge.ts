@@ -22,6 +22,13 @@
 //   TC.landTick(seconds, maxSteps)         -> a delta: what was fought in up to `seconds` more (none while setup is open).
 //                                             It opens {"t":..., and {"t":...,"end":... when it is the battle's last
 //   TC.landTo(t, maxSteps)                 -> a delta: fought on to battle time t
+//   TC.landScout(t, maxSteps)              -> a delta of events and views alone: what a copy of the battle, sent ahead, finds
+//                                             up to battle time t (the row "quickpass"). The battle itself has not moved; the next
+//                                             call goes on from there, an order or a landTo calls it home. {"t":...,"halt":true:
+//                                             the battle ends there, or asks the player
+//   TC.landPass(t, maxSteps)               -> a delta: fought on to battle time t with nobody watching the men (the same row):
+//                                             the same fight, a fortieth of the work, no men in it; they stand again where
+//                                             their blocks have got to in the next landTo
 //   TC.landOrder(command)                  -> { ok, why?, note? }: one of the player's orders, in the rules' shapes (core/types Command):
 //                                             move { units, x, y, face?, run? }, line, attack { units, target }, hold,
 //                                             withdraw, land:fire, land:staff { units } (back to his staff), auto. Each
@@ -190,6 +197,14 @@ function cannotGo(who: string, why: string, on?: keyof typeof BARRED | null): st
 
   landTo(t: number, maxSteps?: number) {
     return live ? live.to(t, maxSteps ?? 50) : none;
+  },
+
+  landScout(t: number, maxSteps?: number) {
+    return live ? live.scout(t, maxSteps ?? 100) : none;
+  },
+
+  landPass(t: number, maxSteps?: number) {
+    return live ? live.pass(t, maxSteps ?? 200) : none;
   },
 
   landOrder(c: Command) {
