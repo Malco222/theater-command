@@ -116,7 +116,9 @@ def cost(eye):
                 rhi.append(st.mean(x["rhi"] for x in near) - w["rhi"])
                 calls.append(st.mean(x["calls"] for x in near) - w["calls"])
         err = st.stdev(chip) / len(chip) ** 0.5 if len(chip) > 1 else float("nan")
-        found.append(dict(name=name, wins=mine, chip=chip, fps=fps, rhi=rhi, calls=calls, mean=st.mean(chip) if chip else float("nan"), err=err))
+        # (frames a second are whole refreshes of the screen counted over a window: their own error, for a bar set in frames a second)
+        ferr = st.stdev(fps) / len(fps) ** 0.5 if len(fps) > 1 else float("nan")
+        found.append(dict(name=name, wins=mine, chip=chip, fps=fps, rhi=rhi, calls=calls, mean=st.mean(chip) if chip else float("nan"), err=err, ferr=ferr))
     return base, found
 
 
@@ -156,8 +158,9 @@ def tell(run):
             print(line)
             if f["chip"] and not (kinds and most == 0):
                 give = f", give or take {f['err']:.2f}" if f["err"] == f["err"] else " (one pair: no error to give)"
+                fgive = f", give or take {f['ferr']:.1f}" if f["ferr"] == f["ferr"] else ""
                 what = f'what tc.Speed.ProbeHide "{short(kinds)}" hides ({most} parts at the most)' if kinds else f'what "{f["name"]}" leaves out'
-                print(f"      SO {what} costs {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without it)")
+                print(f"      SO {what} costs {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without it{fgive})")
                 first.setdefault(e["n"], f)
         if kinds and most == 0:
             print("      NOTHING WAS HIDDEN (the probe found no part of that name in the world): no reading")

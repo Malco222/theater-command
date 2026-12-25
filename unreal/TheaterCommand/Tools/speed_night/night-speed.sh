@@ -1,8 +1,9 @@
 #!/bin/bash
 # night-speed.sh: the speed thread's measurements on the night's game, best on a Mac already hot from battles (straight after
 # night-2-timed.sh, no rest). Nothing of the game is switched on, built or kept by it; no row is judged by it.
-# Since 24 Dec 15:50Z, after the day's flights on the Mac: thirty-two pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec), each done once (marks/),
-# most wanted first, so the list can be cut from the end; about 171 minutes in all. What the day changed:
+# Since 24 Dec 15:50Z, after the day's flights on the Mac: thirty-seven pieces (speed-pipes-vin since 24 Dec 17:13Z, speed-warm-vin since 24 Dec 18:07Z, speed-warmlean-vin since 24 Dec 18:55Z; the three with the game's own names of what is first drawn, tc.Speed.WarmTell, since 24 Dec 19:48Z; speed-prints-vin and speed-marks-vin since 24 Dec 21:20Z; speed-walls-vin and speed-houses-vin since 24 Dec 23:19Z, last; speed-twins-vin and the pairs speed-shells-nor with speed-spikes-nor and speed-shells-pro with speed-spikes-pro since 25 Dec, for the night of 26 Dec; speed-crowns-nor second, its stand-in trio speed-far1-nor, speed-far0-nor, speed-far2-nor, and speed-crowns-pro since 25 Dec 03:58Z, for that night too; speed-crowns2k-nor by its name only), each done once (marks/),
+# most wanted first, so the list can be cut from the end; about 177 minutes in all (of the far crowns' four Normandy pieces either the one flies or the trio, by what the
+# game has: with the trio 3 minutes more). What the day changed:
 #   - Flown and read, so no longer in the night's own list (each still flies by its name): speed-size-full and speed-size-small (the
 #     picture at 85 hundredths looks the same at Vinnitsa and gives 40.5 to 47.0 frames a second), speed-kindbill-vin, speed-shade-vin,
 #     speed-gpu-vin.
@@ -21,6 +22,7 @@
 #     At the player's own pace the game thread's largest named job in the fight is the effects' end (1.7 to 2.6 ms, at worst 24): in a
 #     game that has the gauge, "phases.py <log> smoke" splits it into its wait for the kit's worker, its sending and what was asked of
 #     the kit meanwhile, with the worker's own time for the kit's Draw beside them.
+# THE SECOND gives the figure a bar on another thread's row asks for (farcrowns: at most 2 frames a second lost); the Mac update manager judges by it, not this script.
 # THE FIRST DECIDES A SWITCH, with the day's pair (row picturesize passes at Vinnitsa); before 24 Dec 15:50Z the first three did: Brian picked "Draw busy battles smaller" on 24 December (row picturesize,
 # tc.Speed.Size, ON in this update) "only if battles look right on your Mac"; the first two are pictures and need no warm Mac. (The night of 24 December ran speed-parts-vin and speedlooks before its 1:20 AM cut: read, and no
 # longer in the list. What they said: the picture at 85 hundredths gives Normandy 40 to 46 frames a second where it is
@@ -101,6 +103,32 @@
 #                            (vinnitsa-...-warm-shelf.png among its step pictures; the log's line says where): look at it for a speck or a dark
 #                            dot near the middle and the top of the picture; there should be none. (Taken here and not in speed-warm-vin, whose
 #                            opening is timed.) A game without the switch or without tc.Speed.LeanTracks leaves this piece out, unmarked
+#   speed-crowns-nor, speed-crowns-pro  3 min each  WHAT THE WOODS OUT TO THE SKYLINE COST (the land thread's row farcrowns, ON as a repair since 25 Dec: past the
+#                            trees' reach every tree stands on to 3,200 m as some 25 plain triangles with no picture and no shadow, up to
+#                            1.5 million triangles from Normandy's hill). The land thread and the Mac update manager hold the row to a bar:
+#                            it stays ON only if the Mac loses at most 2 FRAMES A SECOND with it. Two launches cannot settle a bar that
+#                            fine (the night of 24 December's filmtrees pair read 59.1 against 58.3 cool and 50.9 against 52.3 warm: the
+#                            heat between two launches is as large as the bar), the row is laid with the field, and the far crowns are a
+#                            further level of the trees' own instanced components, so the probe cannot hide them by name. So ONE launch,
+#                            unbilled, Normandy's live battle under the land thread's hill eye (the view a battle opens with: 1400/1130,
+#                            70 m up, looking at 1200/1380) for 120 s, the row on by its trial word, and the land thread's live switch
+#                            (tc.Battle.FarCrowns, 0: every tree's reach pulled back to where it ends without the row; the trees are
+#                            drawn anew at a change, so each window settles 3 s) in turns with the launch's own picture between every
+#                            two: about eleven pairs of windows. eyeturns.py reads them: its line "SO what "near" leaves out costs ..."
+#                            gives the chip's ms and, at its end, the FRAMES A SECOND gained without the far crowns with their own
+#                            error: that figure is what the bar asks for. Stills every 24 s, with the far woods and without, on the
+#                            Mac. It judges nothing itself. speed-crowns-pro is the same over Prokhorovka (1200/300, 120 m up, looking
+#                            north at 1200/820): few trees, a small price expected; Normandy decides, so it flies far down the list. If
+#                            Normandy's price is over the bar, the far crowns' reach is the first thing to try (3,200 m as it comes):
+#                            speed-crowns2k-nor, by its name only and not in the night's list, is the same launch with
+#                            -TheaterLandFarTreesTo=2000. A game without the switch flies the trio below instead
+#   speed-far1-nor, speed-far0-nor, speed-far2-nor  2 min each  the same question where the game has no live switch: three launches straight
+#                            after one another under the same eye for 75 s, the row on by its trial word, off by it, and on again, each
+#                            with two settings that change nothing ("base" and "same") in turns, so every launch has windows of 2 s to
+#                            read and its own measure of how much two windows differ by nothing. eyetrio.py (beside this script) reads
+#                            the three once the last has flown: frames a second and the chip's ms with the row and without, and the
+#                            drift between the two launches WITH the row, which is the heat's share and bounds what the three can say
+#                            (a price under that drift is no price). Left out, unmarked, where the game has the switch
 #   speed-shells-nor, speed-spikes-nor, speed-shells-pro, speed-spikes-pro  3.5 min each  WHAT A BARRAGE COSTS AS MOVING PICTURES: the land
 #                            thread's row shellfilm draws a shell that bursts in the ground as ONE piece showing a film of a simulated burst,
 #                            where the kit drew some 900 pieces (in the cloud a barrage of 75 shells has 45% of the pieces and about 37% of
@@ -400,6 +428,33 @@ eyeturns() { local n="$1" eye="$2" kinds="$3" c b stills; shift 3; b="$(dirname 
   grep -E "Speed probe: " "$D/logs/$n.log" | clean | sed -E 's/ProbeHide "([^"+]*\+[^"+]*)\+[^"]*"/ProbeHide "\1+..."/' | cut -c1-200 | tail -2 # (a long list of kinds by its first two: what was hid stays inside the line)
   if [ -e "$b" ]; then python3 -I "$b" ${BESIDE:+"$BESIDE"} "$O/eyes/$n.log" | cut -c1-260 | head -30; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# what the far crowns cost (the land thread's row farcrowns; its and the Mac update manager's bar: at most 2 frames a second lost). Its name first, the live battle
+# second, the eye third; the row on by its trial word whatever it is by then, and the land thread's live switch in turns (0: the trees' reach as without the row)
+CROWNVAR="tc.Battle.FarCrowns"; CROWNFILE="Battle/LandBattle.cpp"; CROWNSNOR="2/120/1400/1130/70/1200/1380/2/55"; CROWNSPRO="2/120/1200/300/120/1200/820/2/55"; FARNOR="2/75/1400/1130/70/1200/1380/2/55"
+crowns() { local n="$1" live="$2" eye="$3" c c2 b stills; shift 3; b="$(dirname "$0")/eyeturns.py"; [ -e "$b" ] || b="$D/tool/eyeturns.py"; mkdir -p "$O/eyes"
+  stills=$(echo "$eye" | tr ',' '\n' | awk -F/ '{ s += int(($2 - 0.5) / 24) + 1 } END { print s + 0 }')
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 -TheaterR2With=farcrowns "-TheaterLookTime=base|near:$CROWNVAR=0" -TheaterLookTimeSettle=3 -TheaterLookTimeMeasure=2 "$@"; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "names no console variable|Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|[0-9]+ trees stand on past)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -8
+  grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE NOT LAID (the log has no 'trees stand on past': the row's trial word did not hold): both settings are the same picture, no reading"
+  c2=$(grep -c 'Land battle: the trees drawn to' "$D/logs/$n.log")
+  if [ "$c2" -lt 2 ]; then echo "    $n: THE SWITCH $CROWNVAR ACTED $c2 TIMES (the log's 'Land battle: the trees drawn to'): both settings are the same picture, no reading"
+  else echo "    $n: the switch acted $c2 times; its last two: $(grep 'Land battle: the trees drawn to' "$D/logs/$n.log" | tail -2 | clean | sed -E 's/^.*Land battle: //' | cut -c1-90 | tr '\n' ';')"; fi
+  if [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$n.log" | cut -c1-260 | head -12; else echo "    $n: no eyeturns.py beside this script or in $D/tool: read the log in the speed thread"; fi
+  echo "    $n: the row's bar is at most 2 frames a second lost: read 'frames a second without it' and its 'give or take' in the line SO above (this script judges no row)"
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye ($stills), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+# the same where the game has no live switch: one launch of three (with, without, with again), two settings that change nothing in turns; its name first, the live
+# battle second, the eye third, the row's trial word fourth, then the three launches' names in their order (eyetrio.py reads them once the last has flown)
+fartrio() { local n="$1" live="$2" eye="$3" word="$4" one="$5" two="$6" three="$7" c b; b="$(dirname "$0")/eyetrio.py"; [ -e "$b" ] || b="$D/tool/eyetrio.py"; mkdir -p "$O/eyes"
+  fly "$D/tool/timed.sh" "$n" 480 take "-TheaterLandLive=$live" "-TheaterLandScript={OUT}" "-TheaterLandEyes=$eye" -TheaterLandEyesEvery=24 "$word" "-TheaterLookTime=base|same" -TheaterLookTimeSettle=0.5 -TheaterLookTimeMeasure=2; c=$?
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/eyes/"; "$D/tool/jpg.sh" "$n" 2>/dev/null
+  grep -E "Whole look timing: (no such setting|[0-9]+ settings read)|Land battle: (placed eye [0-9]+ (from|done)|[0-9]+ trees stand on past)" "$D/logs/$n.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
+  if [ "$word" = -TheaterR2With=farcrowns ]; then grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE NOT LAID in a launch that should have them (the log has no 'trees stand on past')"
+  else ! grep -q "trees stand on past" "$D/logs/$n.log" || echo "    $n: THE FAR CROWNS WERE LAID in the launch that should have none (-TheaterR2Without=farcrowns did not hold)"; fi
+  if [ ! -e "$O/eyes/$one.log" ] || [ ! -e "$O/eyes/$two.log" ] || [ ! -e "$O/eyes/$three.log" ]; then echo "    $n: the three are read once $one, $two and $three have all flown"
+  elif [ -e "$b" ]; then python3 -I "$b" "$O/eyes/$one.log" "$O/eyes/$two.log" "$O/eyes/$three.log" | cut -c1-260 | head -16
+  else echo "    $n: no eyetrio.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eye, heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 MARKSEYE="172/72/1355/890/4/1383/900/2.2/45"; MARKS="LandRuts+LandTorn1_"
 # (what wears M_LandWall with the row wallwork, by the start of its part's name: a tile's own buildings, LandHouse's nine kinds of house (LandField's Kinds), and of the east
 # kit's models the one its paints call built, the rick. Parts hidden that wear another paint do no harm: both launches hide the same, and their difference is the surface's)
@@ -431,6 +486,17 @@ piece() { local n="$1"; case "$n" in
   speed-twins-vin) if has "tc.Speed.WarmTwins" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1,tc.Speed.WarmTwins=1$TELL"
     grep -a -E "Land battle: the opening('s shelf held| hung)" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-900 | head -3
     else out "$n" "this game has no tc.Speed.WarmTwins yet (the speed thread's twins not built in)"; fi;;
+  speed-crowns-nor|speed-crowns-pro|speed-crowns2k-nor) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif ! has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has no live switch $CROWNVAR for the far crowns: speed-far1-nor, speed-far0-nor and speed-far2-nor fly in Normandy's place"
+    elif [ "$n" = speed-crowns-pro ]; then once "$NOW$n" crowns "$n" prokhorovka-1943 "$CROWNSPRO"
+    elif [ "$n" = speed-crowns2k-nor ]; then once "$NOW$n" crowns "$n" normandy-1944 "$CROWNSNOR" -TheaterLandFarTreesTo=2000
+    else once "$NOW$n" crowns "$n" normandy-1944 "$CROWNSNOR"; fi;;
+  speed-far1-nor|speed-far0-nor|speed-far2-nor) if ! has '"farcrowns"' Release2Ship.cpp; then out "$n" "this game has no row farcrowns yet (the land thread's 2ef102e5f not built in)"
+    elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
+    elif has "$CROWNVAR" "$CROWNFILE"; then out "$n" "this game has the live switch $CROWNVAR: speed-crowns-nor prices the far crowns inside one launch"
+    elif [ "$n" = speed-far0-nor ]; then once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2Without=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor
+    else once "$NOW$n" fartrio "$n" normandy-1944 "$FARNOR" -TheaterR2With=farcrowns speed-far1-nor speed-far0-nor speed-far2-nor; fi;;
   speed-shells-nor|speed-spikes-nor|speed-shells-pro|speed-spikes-pro) if ! has '"shellfilm"' Release2Ship.cpp; then out "$n" "this game has no row shellfilm yet (the land thread's 7876b38ce not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game's placed eyes take a still every second (no -TheaterLandEyesEvery: f63e2859d not built in)"
     else case "$n" in
@@ -480,7 +546,7 @@ piece() { local n="$1"; case "$n" in
       [ ! -e "$O/eyes/$n.log" ] || grep -q 'in stone, limewash, slate and wood ("wallwork")' "$O/eyes/$n.log" || echo "    $n: THE NEW SURFACE WAS NOT DRAWN (the log has no 'in stone, limewash, slate and wood (\"wallwork\")': M_LandWall not built?): this reading is of the smooth paint"
     else out "$n" "this game has no row wallwork yet (the land thread's 003c3f670 not built in)"; fi;;
   *) echo "[$(date +%T)] $n: NO SUCH PIECE";; esac; }
-[ $# -gt 0 ] || set -- speed-size-tula speed-hold60-vin speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
+[ $# -gt 0 ] || set -- speed-size-tula speed-crowns-nor speed-far1-nor speed-far0-nor speed-far2-nor speed-hold60-vin speed-pipes-vin speed-warm-vin speed-twins-vin speed-lean-vin speed-lean-gen speed-warmlean-vin speed-shells-nor speed-spikes-nor speed-shells-pro speed-spikes-pro speed-leaves-vin speed-crowns-pro speed-straight-nor speed-leaves-off speed-leaves-on speed-looks-tula speed-film-vin speed-filmkinds-vin speed-turnbill-vin speed-gear-vin speed-kinds-vin speed-fars-vin speed-parts-nor speed-trim-stills speed-gpu-tula speed-parts-tula speed-trims-vin speed-prints-vin speed-marks-vin speed-walls-vin speed-houses-vin
 # (a daytime run's log and pictures put aside under now-<name>: run.sh begins no run whose log is there already, so the night's would be left out)
 aside() { local n; [ -n "$NOW" ] || return 0; for n in "$@"; do [ -e "$D/logs/$n.log" ] && [ ! -e "$D/logs/$NOW$n.log" ] && mv "$D/logs/$n.log" "$D/logs/$NOW$n.log"
   [ -e "$D/shots/$n" ] && [ ! -e "$D/shots/$NOW$n" ] && mv "$D/shots/$n" "$D/shots/$NOW$n"; done; return 0; }
