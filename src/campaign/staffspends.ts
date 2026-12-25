@@ -41,6 +41,7 @@ import { staffSells } from './staffsells';
 import { coastsNamed } from './reserves';
 import { fillsUp, meantFor, whyNoPlace } from './billets';
 import { offers } from './arsenal';
+import { wishMen, wishMoney } from './wish';
 import { MEN_PER_DIV, type Build, type Game } from './types';
 
 /** The figures of the rule (depth.json, 'spends'). */
@@ -108,13 +109,13 @@ export const armyFirst = (g: Game, nat: string): boolean => (g.nations[nat].atWa
 // enough and let a year of quiet months pass, and the staff's corps of one division each took the men the unit was to be
 // filled with.) So its men stay in the reserve as its price stays in the treasury: 'spend:men', in divisions' worth.
 const FOR = 'spend:for', FOR_UNIT = 'spend:for:', FOR_MEN = 'spend:men';
-/** The price the staff leaves in the treasury because the player saves for a unit of his own; 0 where he saves for none. */
-export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0);
+/** The price the staff leaves in the treasury because the player saves for a unit of his own, and what it puts by itself for the units he has told it to bring about (wish.ts); 0 where there is neither. */
+export const putBy = (g: Game, nat: string): number => (nat === g.human && staffSpendsOn(g) ? g.flags[FOR] ?? 0 : 0) + wishMoney(g, nat);
 /** The men of that unit, in divisions' worth, which no desk of his staff puts into another. The armies in the field are made good before it all the same, and with an enemy on his own ground the staff takes every man there is. */
-export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? g.flags[FOR_MEN] ?? 0 : 0);
+export const menBy = (g: Game, nat: string): number => (putBy(g, nat) && !invaded(g, nat) ? (staffSpendsOn(g) ? g.flags[FOR_MEN] ?? 0 : 0) + wishMen(g, nat) : 0);
 /** What he saves for, by the key of the BUILD screen's card, and its price as last read; null for nothing. */
 export function savesFor(g: Game): { key: string; cost: number } | null {
-  if (!g.human || !putBy(g, g.human)) return null;
+  if (!g.human || !staffSpendsOn(g) || !g.flags[FOR]) return null;
   const k = Object.keys(g.flags).find((f) => f.startsWith(FOR_UNIT));
   return k ? { key: k.slice(FOR_UNIT.length), cost: g.flags[FOR] } : null;
 }

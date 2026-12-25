@@ -1610,6 +1610,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("nextAim"), Out.bNextAim); // (release 2, aims.ts)
 	Object->TryGetBoolField(TEXT("annexAsks"), Out.bAnnexAsks); // (release 2, annexasks.ts)
 	Object->TryGetBoolField(TEXT("staffSpends"), Out.bStaffSpends); // (release 2, staffspends.ts)
+	Object->TryGetBoolField(TEXT("wish"), Out.bWish); // (release 2, wish.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);
@@ -3777,6 +3778,8 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			Entry->TryGetBoolField(TEXT("ending"), Told.bEnding);
 			Entry->TryGetStringField(TEXT("more"), Told.More);
 			Entry->TryGetNumberField(TEXT("region"), Told.Region);
+			Entry->TryGetStringField(TEXT("unit"), Told.Unit); // (release 2, wish.ts)
+			Entry->TryGetBoolField(TEXT("own"), Told.bOwnUnit);
 			const TArray<TSharedPtr<FJsonValue>>* Facts = nullptr;
 			if (Entry->TryGetArrayField(TEXT("facts"), Facts))
 			{
@@ -5436,6 +5439,55 @@ namespace
 		}
 	}
 
+	/** A share between 0 and 1, as the bridge sends it. */
+	float ReadShare(const TSharedPtr<FJsonObject>& Told, const TCHAR* Field)
+	{
+		double Share = 0.0;
+		Told->TryGetNumberField(Field, Share);
+		return FMath::Clamp(static_cast<float>(Share), 0.0f, 1.0f);
+	}
+
+	/** (Release 2, wish.ts.) The road to a unit he cannot order yet: the bridge's wishCard, field for field. */
+	void ReadRaiseWish(const TSharedPtr<FJsonObject>& Told, FRaiseWish& Out)
+	{
+		Out.bValid = true;
+		Told->TryGetBoolField(TEXT("on"), Out.bOn);
+		Told->TryGetBoolField(TEXT("can"), Out.bCan);
+		Told->TryGetStringField(TEXT("why"), Out.WhyNot);
+		Told->TryGetStringField(TEXT("label"), Out.Label);
+		Told->TryGetStringField(TEXT("terms"), Out.Terms);
+		Told->TryGetStringField(TEXT("under"), Out.Under);
+		Told->TryGetStringField(TEXT("act"), Out.Act);
+		Told->TryGetStringField(TEXT("title"), Out.Title);
+		Told->TryGetStringField(TEXT("has"), Out.Has);
+		Told->TryGetStringField(TEXT("step"), Out.Step);
+		Told->TryGetStringField(TEXT("ready"), Out.Ready);
+		Told->TryGetNumberField(TEXT("turns"), Out.Turns);
+		Out.Share = ReadShare(Told, TEXT("share"));
+		Out.Now = ReadShare(Told, TEXT("now"));
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (Told->TryGetArrayField(TEXT("rows"), Rows))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Rows)
+			{
+				const TSharedPtr<FJsonObject>* Entry = nullptr;
+				if (Value->TryGetObject(Entry))
+				{
+					FRaiseStep& Step = Out.Road.AddDefaulted_GetRef();
+					FString State;
+					(*Entry)->TryGetStringField(TEXT("k"), Step.Kind);
+					(*Entry)->TryGetStringField(TEXT("text"), Step.Text);
+					(*Entry)->TryGetStringField(TEXT("when"), Step.When);
+					(*Entry)->TryGetStringField(TEXT("state"), State);
+					Step.bDone = State == TEXT("done");
+					Step.bNow = State == TEXT("now");
+					Step.From = ReadShare(*Entry, TEXT("from"));
+					Step.To = ReadShare(*Entry, TEXT("to"));
+				}
+			}
+		}
+	}
+
 	/** (Release 2, Quick building.) The BUILD screen: the bridge's raiseScreen, field for field. */
 	void ReadRaiseScreen(const TSharedPtr<FJsonObject>& Told, FRaiseScreen& Out)
 	{
@@ -5483,6 +5535,11 @@ namespace
 				Entry->TryGetBoolField(TEXT("own"), Unit.bOwn);
 				Entry->TryGetBoolField(TEXT("faster"), Unit.bFaster);
 				Entry->TryGetStringArrayField(TEXT("plans"), Unit.Plans);
+				const TSharedPtr<FJsonObject>* Wish = nullptr;
+				if (Entry->TryGetObjectField(TEXT("wish"), Wish) && Wish && Wish->IsValid())
+				{
+					ReadRaiseWish(*Wish, Unit.Wish);
+				}
 				const TArray<TSharedPtr<FJsonValue>>* Needs = nullptr;
 				if (Entry->TryGetArrayField(TEXT("needs"), Needs))
 				{
@@ -5544,6 +5601,28 @@ namespace
 							(*SlotEntry)->TryGetNumberField(TEXT("left"), Line.Left);
 						}
 					}
+				}
+			}
+		}
+		// (wish.ts) The units his staff is bringing about.
+		const TArray<TSharedPtr<FJsonValue>>* Wishes = nullptr;
+		if (Told->TryGetArrayField(TEXT("wishes"), Wishes))
+		{
+			for (const TSharedPtr<FJsonValue>& Value : *Wishes)
+			{
+				const TSharedPtr<FJsonObject>* Entry = nullptr;
+				if (Value->TryGetObject(Entry))
+				{
+					FRaiseComing& Coming = Out.Coming.AddDefaulted_GetRef();
+					(*Entry)->TryGetStringField(TEXT("id"), Coming.Id);
+					(*Entry)->TryGetStringField(TEXT("name"), Coming.Name);
+					(*Entry)->TryGetStringField(TEXT("ready"), Coming.Ready);
+					(*Entry)->TryGetStringField(TEXT("step"), Coming.Step);
+					(*Entry)->TryGetStringField(TEXT("act"), Coming.Act);
+					(*Entry)->TryGetNumberField(TEXT("turns"), Coming.Turns);
+					(*Entry)->TryGetNumberField(TEXT("order"), Coming.Order);
+					(*Entry)->TryGetBoolField(TEXT("own"), Coming.bOwn);
+					Coming.Share = ReadShare(*Entry, TEXT("share"));
 				}
 			}
 		}
