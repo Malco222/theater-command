@@ -4907,7 +4907,10 @@ with what they send (nothing of it is in any recording today, so every golden st
 185. **A crew that bails out, filmed** (release 2, 25 December 2026; "make it realistic and cinimatic feeling", "remember parachutes"; the row "flyBailFilm", "A crew bails out, filmed"). Crews leave by their own hatches and come
    down under real parachutes (item 176), but the strategy camera holds the formations from a kilometre off, where a man is less than a dot. Once a battle it is taken for one crew, in one take (Battle/AirBailFilm,
    AirBattleBailFilm.cpp), 14 to 19 real seconds at x1:
-   - beside her: off the sunny side of a bomber going down, a little behind and over her, as the first man drops away behind (2 to 7 s);
+   - beside her: off a bomber going down, a little behind and over her, as the first man drops away behind (2 to 7 s). From the sunny side and low (11 degrees over her) where it can; but **no man is to look as if he fell
+     through her fire**, so Begin tries both sides at five heights (Overs, to 54 degrees) and takes the first from which neither of her first two men passes before her flames (PastFlames, from the doors, the wind and where the
+     fall's trail starts), and as she rolls and dives the eye rises or sinks round her to keep it so for the next man (RiseClear). A crew who would be seen before them for longer than half a real second from everywhere is
+     left alone, and the next one is looked at;
    - with the next man out: the bomber flies on out of the picture, the eye closes in to 25 m as he falls, looks up his lines as they stream so that the silk fills inside the picture, stands 28 m
      off man and canopy, and goes slowly round under him, looking up past him at the rest of the raid (8 s once his canopy is full).
    Only a bomber of whom four or more get out, still going 60 m a second or more over the ground, over the deck with room under her: in a flat spin she and her men come down side by side. One that has slowed by the time
@@ -4918,5 +4921,6 @@ with what they send (nothing of it is in any recording today, so every golden st
    The log: "Air battle: a crew bails out, filmed: begins at air 714.5 s (bomber 19, 7 men)." and "... over at air 723.0 s, 8.5 air seconds, man 1, his canopy seen full."
    To see it soon: -TheaterAirBattle=../../../Tools/air_show/data/bail-soon -TheaterAirBailFilm at x1, hands off the camera: the take begins 45 to 65 real seconds in (sooner where the opening film is skipped) and lasts 19 (cut from
    Tools/air_show/data/grand/bremen-48.json, battle seconds 320 to 365).
-   Tests: air_bail_film_test, over every recorded raid at both heights. Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
-   man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast.
+   Tests: air_bail_film_test, over every recorded raid at both heights (no man where her flames are for half a second, most in 0.0 to 0.4). Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
+   man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast, a man
+   seen against the flames.

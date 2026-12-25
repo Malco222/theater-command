@@ -72,6 +72,62 @@ namespace
 		}
 		return Least;
 	}
+
+	/** Where her fire is (the trail of a fall, by its key), or she where she has none. */
+	Vec FireOf(const AirShow::Show& Show, const AirShow::PlaneOut& P)
+	{
+		Vec At = P.At;
+		for (const AirShow::Fx& One : Show.Effects)
+		{
+			if (One.Kind == AirShow::FxKind::TrailMove && One.Key == P.Key * 8 + 1)
+			{
+				At = One.At;
+			}
+		}
+		return At;
+	}
+
+	/** How far to a side of her flames her man Nth of Of is seen to pass (metres, where he is; FlameOffM at the most), as far
+	 * as can be told; and where he passes before them, less than nothing: ten for each air second of it. From an eye Stand
+	 * from her middle, which goes with him where bWith. Out: himself where he is out of her already. */
+	double PastFlames(const AirShow::Show& Show, const AirShow::PlaneOut& P, const Vec& Going, const Vec& Stand, int Nth, int Of, const AirShow::Thing* Out, bool bWith)
+	{
+		const AirShow::Shape Hers = AirShow::ShapeOf(P.Model, P.bFighter);
+		const double Up = P.Pitch * Deg, Cb = std::cos(P.Bank * Deg), Sb = std::sin(P.Bank * Deg);
+		const Vec Head = HeadOf(P.Heading * Deg), F = Head * std::cos(Up) + Vec(0.0, 0.0, std::sin(Up)), Flat(Head.Y, -Head.X, 0.0), Over = Flat.Cross(F);
+		const Vec R = Flat * Cb - Over * Sb, U = Over * Cb + Flat * Sb;
+		const auto InHer = [&](const Vec& L) { return F * L.X + R * L.Y + U * L.Z; };
+		// (they stream back along the way she goes)
+		const Vec Root = FireOf(Show, P) - P.At, Back = Going.Unit(F) * -1.0;
+		const AirBail::Door D = AirBail::DoorOf(Nth, Of, P.bFighter, static_cast<int>(Hers.Engines.size()), Hers.Long, Hers.Body, 1.0);
+		Vec Him = Out ? Out->At - P.At : InHer(D.At), Goes = Out ? Out->Vel : Going + InHer(D.Push);
+		const Vec Off = Stand - Him;
+		constexpr double Dt = 0.1;
+		double Least = AirBailFilm::FlameOffM, Before = 0.0;
+		for (int K = 0; K < 16 && Him.Length() < 30.0; ++K)
+		{
+			const Vec Eye = bWith ? Him + Off : Stand, To = Him - Eye;
+			double Past = AirBailFilm::FlameOffM;
+			for (double S = 0.0; S <= AirBailFilm::FlameM; S += 1.0)
+			{
+				// (how far off his middle the line from the eye to that much of the flame goes by)
+				const Vec On = Root + Back * S - Eye;
+				Past = To.Dot(On) > 0.0 ? std::min(Past, To.Cross(On).Length() / std::max(1e-9, On.Length())) : Past;
+			}
+			Least = std::min(Least, Past);
+			Before += Past < AirBailFilm::FlameHalfM ? Dt : 0.0;
+			Vec There = P.At + Him;
+			AirBail::Through(There, Goes, Dt, 55.0 * AirBail::Thin(There.Z), Show.BailsIn());
+			Him = Him + (Goes - Going) * Dt;
+		}
+		return Before > 0.0 ? -10.0 * Before : Least;
+	}
+
+	/** Two men's together: the times before them summed, else the nearer. */
+	double Both(double One, double Other)
+	{
+		return One < 0.0 || Other < 0.0 ? std::min(0.0, One) + std::min(0.0, Other) : std::min(One, Other);
+	}
 }
 
 bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX, double TargetY)
@@ -94,7 +150,41 @@ bool AirBailFilm::RunSoon(const AirShow::Show& Show, int MySide, double TargetX,
 AirShow::Vec AirBailFilm::Beside() const
 {
 	const Vec Right(Fore.Y, -Fore.X, 0.0);
-	return At + (Fore * -Behind + Right * (Side * Aside) + Vec(0.0, 0.0, Above)) * Span;
+	return At + (Fore * -Behind + Right * (Side * Aside * std::cos(OverHer * Deg)) + Vec(0.0, 0.0, Aside * std::sin(OverHer * Deg))) * Span;
+}
+
+void AirBailFilm::RiseClear(const AirShow::Show& Show, double Step)
+{
+	const AirShow::PlaneOut* P = FallingBy(Show, Plane);
+	double To = OverHer;
+	if (P)
+	{
+		int Next = 1;
+		for (const AirShow::Thing& T : Show.Things())
+		{
+			Next = IsMan(T) && T.Man.From == Plane && !T.Man.bHeld ? std::max(Next, T.Man.Nth + 1) : Next;
+		}
+		const double Was = OverHer;
+		double Best = -1e9;
+		// (the nearest height to the one it has that clears them, else the one that clears them best)
+		for (int K = 0; K < 26 && Best < FlameOffM; ++K)
+		{
+			OverHer = Was + (K % 2 ? 4.0 : -4.0) * ((K + 1) / 2);
+			if (OverHer < Overs[0] - 1e-9 || OverHer > Overs[4] + 1e-9 || (K > 0 && ClearOf(Show, Plane, Beside(), Going, BesideS) < 1.0))
+			{
+				continue;
+			}
+			const double Past = PastFlames(Show, *P, Going, Beside() - At, Next, All.back().Men, nullptr, true);
+			if (Past > Best + 0.05)
+			{
+				Best = Past;
+				To = OverHer;
+			}
+		}
+		OverHer = Was;
+	}
+	OverGoing += (std::clamp((To - OverHer) * 3.0, -RiseMost, RiseMost) - OverGoing) * Ease(Step, 0.25);
+	OverHer += OverGoing * Step;
 }
 
 bool AirBailFilm::Begin(const AirShow::Show& Show, const Told& Now, double Air)
@@ -122,24 +212,38 @@ bool AirBailFilm::Begin(const AirShow::Show& Show, const Told& Now, double Air)
 		Fore = FlatOf(T.Vel).Unit(HeadOf(P->Heading * Deg));
 		At = P->At;
 		Span = P->Span;
-		// The side of her the sun is on, or the other where an aircraft would be in the eye's way.
+		// The side of her the sun is on, and low over her; higher, or from the other side, where a man would pass before her
+		// flames or an aircraft would be in the eye's way.
 		const Vec Right(Fore.Y, -Fore.X, 0.0);
 		const double Sunny = Now.Sun.Dot(Right) >= 0.0 ? 1.0 : -1.0;
-		double Best = 0.0;
-		for (const double Try : { Sunny, -Sunny })
+		double Best = -1e9, BestSide = Sunny, BestHigh = Overs[0];
+		for (const double TrySide : { Sunny, -Sunny })
 		{
-			Side = Try;
-			const double Clear = ClearOf(Show, P->Key, Beside(), Going, BesideS);
-			if (Clear >= 1.0)
+			for (const double TryHigh : Overs)
 			{
-				Best = Try;
-				break;
+				Side = TrySide;
+				OverHer = TryHigh;
+				if (Best >= FlameOffM || ClearOf(Show, P->Key, Beside(), Going, BesideS) < 1.0)
+				{
+					continue;
+				}
+				const Vec Stand = Beside() - At;
+				const double Past = Both(PastFlames(Show, *P, Going, Stand, 0, T.Man.Of, &T, false), PastFlames(Show, *P, Going, Stand, 1, T.Man.Of, nullptr, true));
+				if (Past > Best)
+				{
+					Best = Past;
+					BestSide = TrySide;
+					BestHigh = TryHigh;
+				}
 			}
 		}
-		if (Best == 0.0)
+		if (Best < -10.0 * BeforeMostS)
 		{
 			continue;
 		}
+		Side = BestSide;
+		OverHer = BestHigh;
+		OverGoing = 0.0;
 		What = Take::Beside;
 		Plane = P->Key;
 		Nth = -1;
@@ -277,11 +381,13 @@ bool AirBailFilm::StayWith(const AirShow::Show& Show, const Told& Now, double Ai
 		Spring(Base, BaseGoing, Lead, Him->Vel, BaseStiff);
 	}
 	const double Since = Air - All.back().OutAt;
+	// (the higher over him the eye was, the longer it takes to come down to him)
+	const double Drops = DropS + DropMoreS * AirBail::Smooth((std::atan2(From.Z, std::max(1e-6, FlatOf(From).Length())) / Deg - 15.0) / 45.0);
 	// (no nearer to him than she lets it: slow in a spin, she falls beside him for a while)
 	const AirShow::PlaneOut* P = FallingBy(Show, Plane);
 	const double Hers = P ? AirBail::Smooth(((P->At - Him->At).Length() / Span - 0.6) / 1.2) : 1.0;
 	Freed = std::max(Freed, Hers);
-	const double Near = AirBail::Smooth(Since / 1.7) * Freed, Full = AirBail::Smooth((Him->Age - (Him->Man.Opens - AirBail::FillS - 0.7)) / 1.5);
+	const double Near = AirBail::Smooth(Since / Drops) * Freed, Full = AirBail::Smooth((Him->Age - (Him->Man.Opens - AirBail::FillS - 0.7)) / 1.5);
 	Turned += RoundDeg * Deg * Step * Full;
 	// Where from: over from the place beside her to his own bearing, and down under him as he hangs.
 	const double Here = std::atan2(From.X, From.Y), Swing = std::remainder(Bearing - Here, 360.0 * Deg);
@@ -373,6 +479,7 @@ void AirBailFilm::Watch(const AirShow::Show& Show, const Told& Now)
 		}
 		const Vec Flat = FlatOf(Going);
 		Fore = Flat.Length() > 10.0 ? Between(Fore, Flat.Unit(), Ease(Step, 0.8)).Unit(Fore) : Fore;
+		RiseClear(Show, Step);
 		// (from her toward the men behind her, more and more)
 		const double Back = 0.2 + 0.13 * AirBail::Smooth((Air - Began) / BesideS);
 		const Vec Eye = Beside(), Look = At - Fore * (Back * Span) + Vec(0.0, 0.0, 0.04 * Span);

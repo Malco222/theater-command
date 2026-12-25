@@ -2,7 +2,8 @@
 // their aircraft one by one, by their own hatches, and come down under real parachutes (item 176, Battle/AirBail.h); but the
 // strategy camera holds the formations from a kilometre off, where a man is less than a dot. Here it is taken for one crew,
 // once a battle, in one take:
-//  - beside her: off the sunny side of a bomber going down, a little behind and over her, as the first of them leave;
+//  - beside her: off a bomber going down, a little behind and over her, as the first of them leave: from the sunny side, or
+//    from wherever none of them is seen before her flames;
 //  - with one of them: the next man out is gone out with. She flies on out of the picture (or, slow in a spin by then, goes
 //    down behind him, the eye cut to his far side); the eye closes in on him as he falls, is left a little behind as his canopy catches him, draws back until man and canopy fill the picture, and goes
 //    slowly round under him, looking up past him at the rest of the raid.
@@ -33,10 +34,21 @@ public:
 	static constexpr double BesideS = 1.0, BesideMostS = 2.6;
 	/** Real seconds: with him once his canopy is full; since a hand was last on the camera; the longest it may all last. */
 	static constexpr double HoldS = 8.0, QuietS = 6.0, MostS = 45.0;
-	/** The eye beside her, in her spans: behind her along her way, out to the side, over her. */
-	static constexpr double Behind = 0.42, Aside = 1.35, Above = 0.26;
+	/** The eye beside her: behind her along her way and off that line (her spans), and how high over her (degrees; in the
+	 * order they are tried in, from the sun's side first: Begin). */
+	static constexpr double Behind = 0.42, Aside = 1.4;
+	static constexpr double Overs[5] = { 11.0, 22.0, 33.0, 44.0, 54.0 };
+	/** Nobody is to look as if he fell through her fire: her flames stream this far from her engine (metres), and the first
+	 * two men out are to pass this far to a side of them as the eye sees it (metres, where they are). */
+	static constexpr double FlameM = 23.0, FlameHalfM = 2.0, FlameOffM = 2.2;
+	/** And a crew who would be seen before her flames for longer than this (air seconds) from everywhere is not filmed. */
+	static constexpr double BeforeMostS = 0.25;
+	/** As she rolls and dives, the eye rises or sinks round her to keep it so for the next man: degrees an air second. */
+	static constexpr double RiseMost = 16.0;
 	/** The eye with him, metres off: while he falls, and once his canopy is full; and how far down it looks up from there. */
 	static constexpr double FallM = 25.0, HangM = 28.0, FallUp = 0.05, HangUp = -0.06;
+	/** Air seconds it takes to come over to him from beside her; and so much more from high over him. */
+	static constexpr double DropS = 1.7, DropMoreS = 1.6;
 	/** How stiff the springs are that carry the eye with him (an air second): on his way down, round him, and what it looks at. */
 	static constexpr double BaseStiff = 3.4, OffStiff = 3.0, SeesStiff = 4.5;
 	/** He is flown to from no farther off than this (metres); from farther the eye cuts to him. */
@@ -100,7 +112,7 @@ private:
 	Take What = Take::None;
 	bool bOver = false;
 	int Plane = -1, Nth = -1;
-	double LastAir = -1.0, Shown = 0.0, Began = 0.0, FullFor = -1.0, Side = 1.0, Span = 30.0;
+	double LastAir = -1.0, Shown = 0.0, Began = 0.0, FullFor = -1.0, Side = 1.0, Span = 30.0, OverHer = Overs[0], OverGoing = 0.0;
 	Vec At, Going, Fore;       // the bomber, or where she would be had she flown on; metres an air second; the way she goes
 	Vec EyeGoing, LookGoing;   // the eye and what it looks at, beside her
 	Vec Base, BaseGoing;       // the place the eye keeps by once it is with a man: his own, but slower to be snatched up
@@ -113,6 +125,7 @@ private:
 	bool Begin(const AirShow::Show& Show, const Told& Now, double Air);
 	void End(double Air);
 	Vec Beside() const;
+	void RiseClear(const AirShow::Show& Show, double Step);
 	bool GoWith(const AirShow::Show& Show, const Told& Now, double Air);
 	bool StayWith(const AirShow::Show& Show, const Told& Now, double Air, double Step);
 };

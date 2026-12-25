@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -93,6 +94,20 @@ namespace
 		return (P - (A + D * T)).Length();
 	}
 
+	/** How near him, in metres where he is, a flame streaming Long metres from Root along Way stands to a man as the eye sees them. */
+	double BesideFlame(const Vec& Eye, const Vec& Him, const Vec& Root, const Vec& Way, double Long)
+	{
+		const Vec To = Him - Eye;
+		const double Far = To.Length();
+		double Least = 1e9;
+		for (double S = 0.0; S <= Long; S += 1.0)
+		{
+			const Vec On = Root + Way * S - Eye;
+			Least = std::min(Least, std::acos(std::clamp(To.Dot(On) / std::max(1e-9, Far * On.Length()), -1.0, 1.0)) * Far);
+		}
+		return Least;
+	}
+
 	/** A take as it was seen. */
 	struct Seen
 	{
@@ -103,6 +118,7 @@ namespace
 		double Her = 1e9, Nearest = 1e9, Low = 1e9;                       // metres: the bomber, another aircraft, the ground
 		double Turn = 0.0, Jolt = 0.0, Pace = 0.0;                        // degrees a real second; metres a real second, squared; air seconds a real one
 		double Fast = 0.0;
+		double Flames = 0.0;                                              // real seconds a man stood in the picture where her flames are
 	};
 
 	struct Played
@@ -159,8 +175,9 @@ namespace
 		while (Next < Rec.Views.size() && Rec.Views[Next].Head.T <= T + 1.0 + 1e-9) TakeNext();
 		Show.Advance(T);
 		Show.Effects.clear();
-		Vec EyeWas, GoWas, WayWas;
+		Vec EyeWas, GoWas, WayWas, HerWas;
 		int Smooth = 0;
+		std::map<int, Vec> Fires; // (where each burning aircraft's fire is, by its trail's key: eight a craft, the first its own)
 		while (T < End - 1e-9)
 		{
 			// (half an air second in each of his, as the player's own pace is; coarser while nothing is filmed, to be quick)
@@ -199,6 +216,11 @@ namespace
 					Out.bTouchedOver = true;
 				}
 			}
+			for (const AirShow::Fx& One : Show.Effects)
+			{
+				if (One.Kind == AirShow::FxKind::TrailStart && One.What != "fire") Fires.erase(One.Key);
+				else if (One.Kind == AirShow::FxKind::TrailStart || (One.Kind == AirShow::FxKind::TrailMove && Fires.count(One.Key))) Fires[One.Key] = One.At;
+			}
 			Out.Together += Film.On() && Bombs.Now().What != Part::None ? 1 : 0;
 			const AirDesk::BombEye::Shot& Shot = Film.Now();
 			if (Film.On())
@@ -220,6 +242,17 @@ namespace
 					if (P.Key == Told.Plane) Her = &P;
 					else It.Nearest = std::min(It.Nearest, (P.At - Shot.Eye).Length());
 				}
+				const auto Burns = Her ? Fires.find(Her->Key * 8 + 1) : Fires.end();
+				if (Burns != Fires.end() && Was != Take::None)
+				{
+					// (a man out of her a moment ago, seen where her flames stream from her engine: it looks as if he fell through them)
+					const Vec Back = (HerWas - Her->At).Unit(Vec(0.0, 0.0, 1.0));
+					It.Flames += std::any_of(Show.Things().begin(), Show.Things().end(), [&](const AirShow::Thing& One) {
+						return One.Kind == AirShow::ThingKind::Chute && One.Man.bOn && !One.Man.bHeld && One.Man.From == Told.Plane && (One.At - Her->At).Length() < 30.0
+							&& InPicture(Shot, One.At, 1.8, X, Y, Wide) && Inside(X, Y, 1.0) && BesideFlame(Shot.Eye, One.At, Burns->second, Back, 17.0) < 1.9;
+					}) ? Dt : 0.0;
+				}
+				HerWas = Her ? Her->At : Vec();
 				if (Her) It.Her = std::min(It.Her, (Her->At - Shot.Eye).Length() / Her->Span);
 				It.Low = std::min(It.Low, Shot.Eye.Z - (Show.Ground ? std::max(0.0, Show.Ground(Shot.Eye.X, Shot.Eye.Y)) : 0.0));
 				if (Film.Of() == Take::Beside)
@@ -323,6 +356,7 @@ namespace
 			Check(Told.Men >= AirBailFilm::MenLeast && S.Fast > AirBailFilm::FastLeast, "a crew of four or more, out of a bomber going fast", Said("%.0f men, %.0f m a second", Told.Men, S.Fast));
 			Check(S.Beside > 1.5 && S.Beside < 12.0 && S.Falling > 1.5 && S.Hanging > AirBailFilm::HoldS - 0.2 && S.Real < AirBailFilm::MostS, "beside her, out with one of them, and held on him under his canopy", Said("%.1f, %.1f and %.1f s", S.Beside, S.Falling, S.Hanging));
 			Check(S.HerOut == 0, "she in the picture while the eye is beside her", Said("%.0f frames not", S.HerOut));
+			Check(S.Flames < 0.5, "no man seen for long where her flames are", Said("%.2f s", S.Flames));
 			Check(S.ManOut == 0 && S.SilkOut == 0 && S.Small > 0.012 && S.Big < 0.25, "he in the picture from a second after he is out, and his canopy when it is full", Said("%.0f and %.0f frames not; he %.2f of the way to its edge at the most", S.ManOut, S.SilkOut, S.ManFar));
 			Check(S.FillOut == 0, "and his canopy as it fills", Said("%.0f frames not, %.2f of the way to the picture's edge at the most", S.FillOut, S.FillFar));
 			Check(S.Hidden == 0 && S.Clouded == 0, "neither she nor a cloud between", Said("%.0f and %.0f frames", S.Hidden, S.Clouded));
