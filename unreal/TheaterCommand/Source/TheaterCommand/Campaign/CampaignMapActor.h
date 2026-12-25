@@ -1018,8 +1018,8 @@ private:
 		FVector2D From = FVector2D::ZeroVector, To = FVector2D::ZeroVector; // its two ends, on the banks
 	};
 	TArray<FDrawnBridge> DrawnBridges;
-	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. */
-	void SeatBridges();
+	/** Seats the rules' crossings on the rivers as they are laid, and finds where else a track runs over water. A track may be bent a little for it. (tc.Speed.LandQuick, bNearOnly: each track held only against the rivers in its reach; the bridges are the same.) */
+	void SeatBridges(bool bNearOnly = false);
 	/** Builds those with a track; one that is blown has lost its middle. */
 	void StandBridges(FMiniatureMesh& Model) const;
 	// ---- (end release 2) ----
@@ -1956,6 +1956,8 @@ private:
 	/** The paints of a cross-section's five points before the haze: the margin on the left, the bank, the midstream, the bank, the margin on the right. */
 	static void RiverCutInks(const FRiverCut& Cut, FColor (&Inks)[5]);
 	bool TurnRivers();
+	/** (tc.Speed.LandOnce) Whether the rivers may stay as they lie for another war on the same land: their ice and their haze are, or are put, as a laying would have them now. */
+	bool KeepRivers();
 	/**
 	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
 	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the
@@ -1990,6 +1992,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> AirPennantMesh; // the player's pennants on fields other countries hold: never sunk with the box aircraft
 	FLandFeatures Land;
+	FLandFeatures LandGiven; // (tc.Speed.LandOnce) the same as the rules gave it, kept only with that switch on
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> WaterMaterial;
 	TArray<int32> ShownDown, ShownCut;

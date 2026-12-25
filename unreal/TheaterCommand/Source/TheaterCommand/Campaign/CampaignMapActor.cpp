@@ -286,6 +286,55 @@ namespace
 		TEXT("0 (as it comes): as a war is laid on the table each model file its armies, fleets and agents want is read in the frame that first asks for it, one after another, as before. 1: they are read at once on other threads from the moment the laying begins, and each is waited for only where it is not in yet; the pieces are the same. The log tells it: \"model files of the war's pieces read at once\", then \"read aside in N ms, with others; waited for N ms\" for each."),
 		ECVF_Default);
 
+	// (Loading, 25 December 2026: tc.Speed.LandOnce.) Every war opened on the table, a save loaded too, had every river, bridge
+	// and railway of the map laid afresh: on the whole world 700 to 842 ms of the 1.0 to 1.3 s a second war of a sitting took
+	// on the MacBook Air the night of 24 December 2026. They are the map's, the same in every war on it.
+	TAutoConsoleVariable<int32> CVarLandOnce(
+		TEXT("tc.Speed.LandOnce"), 0,
+		TEXT("0 (as it comes): the rivers, their bridges and the railways are laid afresh for each war opened on the table, as before. 1: where a war's rivers, crossings and tracks are those the table already has, they stay as they were first laid. One thing only is not the same: near a shore beyond Europe a river laid again took the height of a fine sheet that stood there by then; now it keeps the height a freshly started game gives it. The log tells it: \"The land is the one on the table\"."),
+		ECVF_Default);
+
+	// (Loading, 25 December 2026: tc.Speed.LandQuick.) The first laying of that land is one thread's work: on the whole world some
+	// 285 ms for the rivers, 253 for seating the bridges, 175 for the railways. The same sums, shared out.
+	TAutoConsoleVariable<int32> CVarLandQuick(
+		TEXT("tc.Speed.LandQuick"), 0,
+		TEXT("0 (as it comes): the rivers and the railways are laid one after another on the game's own thread, and each track is held against every stretch of every river for its bridges, as before. 1: the rivers and the railways are laid several at a time on the pool's threads and joined in their own order, and a track is held only against the stretches in its reach; the land is the same point for point. The time is the speed log's SetLand."),
+		ECVF_Default);
+
+	/** Whether two wars' geography is the same, to the last digit. */
+	bool SameLand(const FLandFeatures& One, const FLandFeatures& Other)
+	{
+		if (One.Rivers.Num() != Other.Rivers.Num() || One.Crossings.Num() != Other.Crossings.Num() || One.Rails.Num() != Other.Rails.Num() || One.Steep != Other.Steep)
+		{
+			return false;
+		}
+		for (int32 K = 0; K < One.Rivers.Num(); ++K)
+		{
+			const FLandRiver &A = One.Rivers[K], &B = Other.Rivers[K];
+			if (!A.Name.Equals(B.Name) || !A.Into.Equals(B.Into) || A.Course != B.Course)
+			{
+				return false;
+			}
+		}
+		for (int32 K = 0; K < One.Crossings.Num(); ++K)
+		{
+			const FLandCrossing &A = One.Crossings[K], &B = Other.Crossings[K];
+			if (A.A != B.A || A.B != B.B || A.River != B.River || A.At != B.At)
+			{
+				return false;
+			}
+		}
+		for (int32 K = 0; K < One.Rails.Num(); ++K)
+		{
+			const FLandRail &A = One.Rails[K], &B = Other.Rails[K];
+			if (A.A != B.A || A.B != B.B || A.At != B.At)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** What LoadMaterials left for LayOwedSheets (tc.Speed.LateSheets): owed from the one to the other within one building of the table. */
 	bool bLeavesOwed = false;
 	bool bTrimOwed = false;
@@ -5565,6 +5614,17 @@ void ACampaignMapActor::ForgetBorderEdges(const FBox2D& Box)
 void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 {
 	THEATER_SPEED_SCOPE(SetLand);
+	const bool bLandOnce = CVarLandOnce.GetValueOnGameThread() != 0;
+	if (bLandOnce && bLandLaid && SameLand(InLand, LandGiven) && KeepRivers())
+	{
+		// (tc.Speed.LandOnce. Its bridges are stood again for this war's blown ones and cut tracks, by ShowWorks a step on, and
+		// the trees are owed another planting, both as after a laying.)
+		bWorksShown = false;
+		PlantBanks();
+		UE_LOG(LogTheater, Display, TEXT("The land is the one on the table: its %d rivers, %d crossings and %d tracks are kept as they lie (tc.Speed.LandOnce)"), Land.Rivers.Num(), Land.Crossings.Num(), Land.Rails.Num());
+		return;
+	}
+	LandGiven = bLandOnce ? InLand : FLandFeatures(); // (as the rules gave it: the table's own is drawn on, and its tracks bent, below)
 	Land = InLand;
 	// (The art director, 18 November 2026, at Quebec: the rules' bridges over the St Lawrence stood on dry land beside a
 	// pond. The chart's line for that river ends where its estuary begins, a channel too narrow for a sheet of ground
@@ -5620,7 +5680,7 @@ void ACampaignMapActor::SetLand(const FLandFeatures& InLand)
 	bLandLaid = true;
 	bWorksShown = false;
 	BuildWaterways();
-	SeatBridges(); // (release 2, tc.Map.TrueRivers: every bridge on its river as it is drawn, under the track that crosses there)
+	SeatBridges(CVarLandQuick.GetValueOnGameThread() != 0); // (release 2, tc.Map.TrueRivers: every bridge on its river as it is drawn, under the track that crosses there)
 	BuildRailways();
 	BuildWorks();
 	PlantBanks(); // (release 2, tc.Map.TrueWoods: the trees along the rivers, and none on the railways)
@@ -7355,6 +7415,18 @@ bool ACampaignMapActor::TurnRivers()
 	return true;
 }
 
+bool ACampaignMapActor::KeepRivers()
+{
+	// The rivers as BuildWaterways would lay them this moment, but for their courses: their ice is the winter's and their
+	// haze this picture's. Both are kept as they change; what is not quite there is put right in place, or they are laid again.
+	if (!RiverMesh || bRiverInksFor != TheaterSpeed::RiverInks() || RiversHazedFor.Num() != HazeSet.Num() || !RiversHazedFor.Includes(HazeSet))
+	{
+		return false;
+	}
+	const bool bHour = HazeSet.Num() > 0 && (NightNow > 0.5f) != bRiversNightFor;
+	return (RiversDrawnFor == WinterHard && !bHour) || TurnRivers();
+}
+
 void ACampaignMapActor::BuildWaterways()
 {
 	RiverMesh->ClearAllMeshSections();
@@ -7601,37 +7673,51 @@ void ACampaignMapActor::BuildWaterways()
 			}
 		}
 	}
-	FCampaignMeshBuffers Buffers, BuffersBeyond;
-	FCampaignMeshBuffers Damps; // (release 2, tc.Map.TrueRivers: the damp ground along Europe's rivers)
+	/** What the laying gives: the ribbons in Europe [0] and beyond it [1], and what is kept of them. */
+	struct FRiversLaid
+	{
+		FCampaignMeshBuffers Water[2];
+		FCampaignMeshBuffers Damps; // (release 2, tc.Map.TrueRivers: the damp ground along Europe's rivers)
+		TArray<FColor> PlainInks[2];
+		TArray<int32> InkRegions[2];
+		TArray<FRiverCut> Cuts;
+		TArray<TArray<FVector2D>> Paths;
+		TArray<double> Broads;
+		TArray<TArray<double>> Halves;
+	};
+	FRiversLaid All;
 	// (Speed, 18 November 2026: tc.Speed.RiverInks. Each point's ink as it is before the haze, and the province the
 	// haze is asked of for it, none for a point it never darkens: so that where the haze moves the inks are changed
 	// in place, the same inks, and the rivers are not laid again, a tenth of a second on the wider chart.)
 	const bool bKeepInks = TheaterSpeed::RiverInks();
-	TArray<FColor> PlainInks[2];
-	TArray<int32> InkRegions[2];
 	// (tc.Speed.MonthQuick: and each cross-section's own paints before any ice, so that a new month's ice is laid the same way: TurnRivers)
 	RiverCuts.Reset();
-	for (const FLandRiver& River : Land.Rivers)
+	// (One river, laid after what To already holds. It reads the table and writes nothing but To: tc.Speed.LandQuick.)
+	auto LayRiver = [&](const FLandRiver& River, FRiversLaid& To)
 	{
+		TArray<FColor> (&PlainInks)[2] = To.PlainInks;
+		TArray<int32> (&InkRegions)[2] = To.InkRegions;
+		TArray<FRiverCut>& Cuts = To.Cuts;
+		FCampaignMeshBuffers& Damps = To.Damps;
 		const int32 Count = River.Course.Num();
 		if (Count < 2)
 		{
-			continue;
+			return;
 		}
 		// (a river of the wider chart goes in a section of its own, which is put away when the eye is high: from
 		// there the coarse sheet's painted great rivers stand for them, and a ribbon laid at the fine ground's
 		// height would show through the coarse ground only in scraps)
 		const bool bRiverBeyond = Data.bWorld && (River.Course[0].X < 0.0 || River.Course[0].Y < 0.0 || River.Course[0].X > Data.Width || River.Course[0].Y > Data.Height);
-		FCampaignMeshBuffers& Into = bRiverBeyond ? BuffersBeyond : Buffers;
 		const int32 Kind = bRiverBeyond ? 1 : 0;
+		FCampaignMeshBuffers& Into = To.Water[Kind];
 		const int32 RiverIndex = static_cast<int32>(&River - Land.Rivers.GetData());
 		TArray<FVector2D> Path = RiverLaid[RiverIndex];
 		const double Broad = FCampaignMapData::RiverBroad(River.Name);
-		RiverPaths.Add(Path); // (kept, with how broad it is, for the towns' own bridges)
-		RiverBroad.Add(Broad);
+		To.Paths.Add(Path); // (kept, with how broad it is, for the towns' own bridges)
+		To.Broads.Add(Broad);
 		// (release 2, the flak ring's second mend: and its ribbon's half breadth at each point as it is laid below, wander,
 		// flare and widening and all, for the gun pits that keep off the water; none past where the ribbon stops)
-		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
+		TArray<double>& Halves = To.Halves.AddDefaulted_GetRef();
 		int32 Previous[5] = { INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE, INDEX_NONE };
 		// (The art director, 18 November 2026, at Quebec on build 1668: past the town the St Lawrence's ribbon carried on
 		// across the estuary's open water, a river drawn on top of the sea. The coarse sheet of ground, which is what
@@ -7741,7 +7827,7 @@ void ACampaignMapActor::BuildWaterways()
 				RiverCutInks(Cut, Plain);
 				if (bKeepInks)
 				{
-					RiverCuts.Add(Cut);
+					Cuts.Add(Cut);
 				}
 				const int32 RegionHere = HazeSet.Num() > 0 || bKeepInks ? Data.FindRegionAt(At.X, At.Y) : INDEX_NONE;
 				const bool bUnderHaze = HazeSet.Num() > 0 && HazeSet.Contains(RegionHere);
@@ -7785,7 +7871,7 @@ void ACampaignMapActor::BuildWaterways()
 					Damp[P] = Wet[P];
 				}
 			}
-			continue;
+			return;
 		}
 		// (how far along the river each point lies, how broad the river is there and how brown: for its sand bars)
 		TArray<double> RunAt, HalfAt;
@@ -7879,7 +7965,7 @@ void ACampaignMapActor::BuildWaterways()
 			RiverCutInks(Cut, Plain);
 			if (bKeepInks)
 			{
-				RiverCuts.Add(Cut);
+				Cuts.Add(Cut);
 			}
 			const int32 RegionHere = HazeSet.Num() > 0 || bKeepInks ? Data.FindRegionAt(Path[K].X, Path[K].Y) : INDEX_NONE;
 			const bool bUnderHaze = HazeSet.Num() > 0 && HazeSet.Contains(RegionHere);
@@ -7997,7 +8083,55 @@ void ACampaignMapActor::BuildWaterways()
 				}
 			}
 		}
+	};
+	if (CVarLandQuick.GetValueOnGameThread() == 0 || Land.Rivers.Num() < 2)
+	{
+		for (const FLandRiver& River : Land.Rivers)
+		{
+			LayRiver(River, All);
+		}
 	}
+	else
+	{
+		// (tc.Speed.LandQuick) Each river laid by itself, several at a time, then joined in the rules' own order. What is
+		// worked out the first time it is asked for is asked for here, on the game's own thread.
+		TrueLand::Rivers();
+		TrueLand::Numbers();
+		RiverDayTint();
+		FCampaignClimate::Get();
+		FCampaignMapData::RiverBroad(FString());
+		TArray<FRiversLaid> Each;
+		Each.SetNum(Land.Rivers.Num());
+		ParallelFor(Each.Num(), [this, &LayRiver, &Each](int32 K)
+		{
+			LayRiver(Land.Rivers[K], Each[K]);
+		}, EParallelForFlags::Unbalanced);
+		for (FRiversLaid& One : Each)
+		{
+			for (FRiverCut& Cut : One.Cuts)
+			{
+				Cut.First += All.PlainInks[Cut.Section].Num();
+			}
+			All.Cuts.Append(One.Cuts);
+			for (int32 Kind = 0; Kind < 2; ++Kind)
+			{
+				All.Water[Kind].Append(One.Water[Kind]);
+				All.PlainInks[Kind].Append(One.PlainInks[Kind]);
+				All.InkRegions[Kind].Append(One.InkRegions[Kind]);
+			}
+			All.Damps.Append(One.Damps);
+			All.Paths.Append(MoveTemp(One.Paths));
+			All.Broads.Append(One.Broads);
+			All.Halves.Append(MoveTemp(One.Halves));
+		}
+	}
+	RiverPaths = MoveTemp(All.Paths);
+	RiverBroad = MoveTemp(All.Broads);
+	RiverHalf = MoveTemp(All.Halves);
+	RiverCuts = MoveTemp(All.Cuts);
+	const FCampaignMeshBuffers &Buffers = All.Water[0], &BuffersBeyond = All.Water[1], &Damps = All.Damps;
+	TArray<FColor> (&PlainInks)[2] = All.PlainInks;
+	TArray<int32> (&InkRegions)[2] = All.InkRegions;
 	if (!WaterMaterial)
 	{
 		WaterMaterial = UMaterialInstanceDynamic::Create(SurfaceMaterial, this);
@@ -8378,11 +8512,12 @@ void ACampaignMapActor::BuildRailways()
 	const FColor Iron = FromHex(TEXT("34261E")).ToFColor(false);
 	const double Lift = 0.16, Half = 0.14;
 	FCampaignMeshBuffers Buffers, Sleepers;
-	for (const FLandRail& Rail : Land.Rails)
+	// (One track, laid after what is already there. It reads the table and writes nothing but the two it is given: tc.Speed.LandQuick.)
+	auto LayRail = [&](const FLandRail& Rail, FCampaignMeshBuffers& Line, FCampaignMeshBuffers& Across)
 	{
 		if (!Data.Regions.IsValidIndex(Rail.A) || !Data.Regions.IsValidIndex(Rail.B))
 		{
-			continue;
+			return;
 		}
 		const FVector2D Stops[3] = { Data.Regions[Rail.A].Center, Rail.At, Data.Regions[Rail.B].Center };
 		for (int32 Leg = 0; Leg < 2; ++Leg)
@@ -8399,24 +8534,51 @@ void ACampaignMapActor::BuildRailways()
 			for (int32 K = 0; K <= Steps; ++K)
 			{
 				const FVector2D P = A + Dir * (Length * K / Steps);
-				const int32 Left = Buffers.AddVertex(SurfacePointOver(P.X + Side.X * Half, P.Y + Side.Y * Half, Lift), FVector::UpVector, Iron);
-				const int32 Right = Buffers.AddVertex(SurfacePointOver(P.X - Side.X * Half, P.Y - Side.Y * Half, Lift), FVector::UpVector, Iron);
+				const int32 Left = Line.AddVertex(SurfacePointOver(P.X + Side.X * Half, P.Y + Side.Y * Half, Lift), FVector::UpVector, Iron);
+				const int32 Right = Line.AddVertex(SurfacePointOver(P.X - Side.X * Half, P.Y - Side.Y * Half, Lift), FVector::UpVector, Iron);
 				if (PrevLeft != INDEX_NONE)
 				{
-					Buffers.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
-					Buffers.AddTriangleFacingUp(PrevRight, Left, Right);
+					Line.AddTriangleFacingUp(PrevLeft, PrevRight, Left);
+					Line.AddTriangleFacingUp(PrevRight, Left, Right);
 				}
 				PrevLeft = Left;
 				PrevRight = Right;
 				// A sleeper across the line at every step.
 				const FVector2D S0 = P + Side * 0.55, S1 = P - Side * 0.55, Back = Dir * 0.13;
-				const int32 T0 = Sleepers.AddVertex(SurfacePointOver(S0.X - Back.X, S0.Y - Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T1 = Sleepers.AddVertex(SurfacePointOver(S1.X - Back.X, S1.Y - Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T2 = Sleepers.AddVertex(SurfacePointOver(S0.X + Back.X, S0.Y + Back.Y, Lift), FVector::UpVector, Iron);
-				const int32 T3 = Sleepers.AddVertex(SurfacePointOver(S1.X + Back.X, S1.Y + Back.Y, Lift), FVector::UpVector, Iron);
-				Sleepers.AddTriangleFacingUp(T0, T1, T2);
-				Sleepers.AddTriangleFacingUp(T1, T2, T3);
+				const int32 T0 = Across.AddVertex(SurfacePointOver(S0.X - Back.X, S0.Y - Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T1 = Across.AddVertex(SurfacePointOver(S1.X - Back.X, S1.Y - Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T2 = Across.AddVertex(SurfacePointOver(S0.X + Back.X, S0.Y + Back.Y, Lift), FVector::UpVector, Iron);
+				const int32 T3 = Across.AddVertex(SurfacePointOver(S1.X + Back.X, S1.Y + Back.Y, Lift), FVector::UpVector, Iron);
+				Across.AddTriangleFacingUp(T0, T1, T2);
+				Across.AddTriangleFacingUp(T1, T2, T3);
 			}
+		}
+	};
+	if (CVarLandQuick.GetValueOnGameThread() == 0)
+	{
+		for (const FLandRail& Rail : Land.Rails)
+		{
+			LayRail(Rail, Buffers, Sleepers);
+		}
+	}
+	else
+	{
+		// (tc.Speed.LandQuick) Sixteen tracks to a part, several parts at a time, joined in the rules' own order.
+		struct FRailsLaid { FCampaignMeshBuffers Line, Across; };
+		const int32 Block = 16;
+		TArray<FRailsLaid> Each;
+		Each.SetNum(FMath::DivideAndRoundUp(Land.Rails.Num(), Block));
+		ParallelFor(Each.Num(), [this, &LayRail, &Each, Block](int32 Part)
+		{
+			for (int32 K = Part * Block; K < FMath::Min((Part + 1) * Block, Land.Rails.Num()); ++K)
+			{
+				LayRail(Land.Rails[K], Each[Part].Line, Each[Part].Across);
+			}
+		});
+		for (const FRailsLaid& One : Each)
+		{
+			Buffers.Append(One.Line);
+			Sleepers.Append(One.Across);
 		}
 	}
 	Buffers.Commit(RailMesh, 0, RailInk);
