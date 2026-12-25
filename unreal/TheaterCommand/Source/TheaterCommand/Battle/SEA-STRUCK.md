@@ -8,7 +8,7 @@ Release 2, 24 and 25 December 2026. Every row here stays only if it passes the M
 | `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name; a no turns it off |
 | `searock` ships rock when hit | `-TheaterSeaRock=1` | ON for Saturday | "if a boat gets hit shouldnt it rock a bit or a lot?" |
 | `seawreckage` wreckage flies off them | `-TheaterSeaWreckage=1` | ON for Saturday | "i also think debris should come off", then "The debris doesn't look good" of its first film |
-| `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | OFF until the owner has seen it beside today's | "how about the machine gun fire from the ships" |
+| `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | ON for Saturday 26 December, once the owner has seen it beside today's; a no turns it off | "how about the machine gun fire from the ships" |
 
 It began with the owner's words on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 

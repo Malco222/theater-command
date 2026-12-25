@@ -126,7 +126,7 @@ namespace
 		{ "Battle/SeaBattle.cpp", "const double H = FMath::DegreesToRadians(15.0 * (Hour - 12.0));" },
 		{ "Battle/SeaBattle.cpp", "const double SinUp = FMath::Sin(Phi) * FMath::Sin(Decl) + FMath::Cos(Phi) * FMath::Cos(Decl) * FMath::Cos(H);" },
 		{ "Battle/SeaBattle.cpp", "const double Bearing = FMath::Atan2(-FMath::Sin(H) * FMath::Cos(Decl), FMath::Sin(Decl) * FMath::Cos(Phi) - FMath::Cos(Decl) * FMath::Sin(Phi) * FMath::Cos(H));" },
-		{ "Battle/SeaBattle.cpp", "const float Want = (bMain ? 7.0f : 0.75f) * (Under ? Under->LightShare() : 1.0f);" },
+		{ "Battle/SeaBattle.cpp", "const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);" },
 		// PlanShots: the trial, its eye, and the shots and their moments
 		{ "Battle/SeaBattle.cpp", "static constexpr double CutBefore = 4.0;" },
 		{ "Battle/SeaBattle.cpp", "Trial.Eye = SeaShow::Vec(Mid, Mid - 3000.0, 900.0);" },
