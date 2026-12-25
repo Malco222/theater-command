@@ -22,6 +22,7 @@
 // an army, and kept until the corps that could fight there change: so it is paid as the month opens, and an order costs
 // again only for the provinces next to it.
 import type { Corps, Game, Region } from './types';
+import { chanceAgainst } from './arrived';
 import { allied, atWar, ensureSupply, fights, gunsRule, hostileUnits, roomForAll, storesEnd } from './game';
 import { SIGHT, sightOf } from './intel';
 import { guardFor } from './leftempty';
@@ -49,7 +50,7 @@ export interface OpenGoal {
   go: number[];
   stay: number;
   keep: 'guard' | 'attack' | 'end' | '';
-  /** The enemy corps he can see beside that ground (his reports counted), and whether they outweigh those that go two to one. */
+  /** The enemy corps he can see beside that ground (his reports counted), and whether they outweigh those that go two to one and have a fair chance of driving them out again. */
   foes: number;
   risky: boolean;
   /** The town there has a guard of its own, which opens its gates to this force. */
@@ -273,10 +274,13 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     // (A town that opens its gates to the whole army may shut them on the part of it that would go.)
     if (gates.has(to) && marchOutlook(g, cs, to)?.meets !== 'gates') { out.left.push({ to, from: by.get(to)!.reg, why: 'town' }); given.delete(to); }
   }
+  // (The playtest of 25 December 2026, its fourth round: 17 such provinces taken by hand were all still his three months on.
+  // A third of them were no risk at all by the attack card's own reckoning: many corps, worn down to a tenth.)
+  const drivenOut = (to: number, cs: Corps[]): boolean => { try { const c = chanceAgainst(g, { ...g.regions[to], ctrl: me }, seen, cs); return c === null || c >= FAIR; } catch { return true; } };
   for (const [to, cs] of given) {
     const from = by.get(to)!.reg, foe = beside(to), leaving = new Set([...given].filter(([j]) => by.get(j)!.reg === from).flatMap(([, x]) => x));
     const stay = g.regions[from].units.filter((u) => !u.dead && u.kind !== 'fort' && (u.nat === me || u.joint === me) && !leaving.has(u)).length;
-    out.goals.push({ to, from, go: cs.map((c) => c.id), stay, keep: !stay ? '' : waits.has(from) ? 'attack' : ends.has(from) ? 'end' : 'guard', foes: foe.n, risky: foe.weight > OUTWEIGHED * weight(g, cs), gates: gates.has(to) });
+    out.goals.push({ to, from, go: cs.map((c) => c.id), stay, keep: !stay ? '' : waits.has(from) ? 'attack' : ends.has(from) ? 'end' : 'guard', foes: foe.n, risky: foe.weight > OUTWEIGHED * weight(g, cs) && drivenOut(to, cs), gates: gates.has(to) });
   }
   out.goals.sort((p, q) => Number(p.risky) - Number(q.risky) || Number(g.regions[q.to].owner === me) - Number(g.regions[p.to].owner === me) || (g.regions[q.to].fac ?? 0) - (g.regions[p.to].fac ?? 0) || p.to - q.to);
   for (const [j, why] of bar) out.left.push({ to: j, from: open.get(j)![0].a.reg, why });

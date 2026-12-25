@@ -103,7 +103,7 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
 /** This half as moves-page.ts puts it on the page after the reserves: its buttons, its sections, and its words for the page's head. */
 export function openHalf(s: Game, up: boolean, hold = true): { top: PageButton[]; sections: RoomPage['sections']; head: string } {
   if (!s.human || !s.nations[s.human]?.alive) return { top: [], sections: [], head: '' };
-  const f = frontNow(s), n = f.goals.length;
+  const f = frontNow(s), n = worthTelling(s, f).length || f.goals.length;
   return { top: openTop(s, up, hold, f), sections: openSections(s, up, f), head: n ? `${n === 1 ? 'One province lies' : `${n} provinces lie`} open` : '' };
 }
 
@@ -168,22 +168,27 @@ export function keepHolding(g: Game, on: boolean): { ok: boolean; note: string }
   return { ok: true, note: `From now on armies at the front with nothing to do hold their lines as each month opens.${now.ok ? ` ${now.note}` : ''}` };
 }
 
+/** Of the ground that lies open, what the list and the page's headline count: what one press takes, and his own towns and works among the rest. */
+function worthTelling(s: Game, f: Front): OpenGoal[] {
+  return f.goals.filter((x) => { const r = s.regions[x.to]; return !x.risky || (r.owner === s.human && (r.vp > 0 || r.cap || (r.fac ?? 0) > 0)); });
+}
+
 /**
- * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as
- * it was. `cls`: none of them is one the press would take. Then it is a standing job like the others, and shares their row
- * on a long list. (It stood so in 9 of 21 months of a British war, the campaign playtest of 25 December 2026.)
+ * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands
+ * as it was. It counts what one press takes, and beside that only his own towns and works among the ground the press leaves
+ * to him. (The campaign playtest of 25 December 2026: the row stood 19, 14 and 16 months running in three British wars, for
+ * Gedaref, Tokar and Wajir, his own desert with a dozen Italian corps next door, where a press on it took nothing.) `cls`:
+ * the press would take none of them. Then it is a standing job like the others, and shares their row on a long list.
  */
 export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string; cls?: string } | null {
-  const n = f.goals.length;
-  if (n < 2) return null;
-  const go = sure(f).length, his = f.goals.some((x) => s.regions[x.to].owner === s.human);
-  // (None the press for all of them would take, and none his own ground: the page lists them, and the list is quiet. It
-  // stood so in 7 of 23 months of a British war, the campaign playtest of 25 December 2026.)
-  if (!go && !his) return null;
+  if (f.goals.length < 2) return null;
+  const go = sure(f).length, own = (x: OpenGoal): boolean => s.regions[x.to].owner === s.human;
+  const told = worthTelling(s, f), n = told.length, one = n === 1;
+  if (!n) return null;
   return {
-    k: 'page:moves', t: `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : 'your staff would walk into none of them unasked, and says why'}.`,
+    k: 'page:moves', t: one ? 'A PROVINCE LIES OPEN' : `${n} PROVINCES LIE OPEN`,
+    tip: `Nobody is seen at ${names(s, told.map((x) => x.to))}, beside ${one ? 'an army of yours that can still move' : 'armies of yours that can still move'}. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : `your staff would ${one ? 'not walk into it' : 'walk into none of them'} unasked, and says why`}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
-    offer: !his, said: `${n} provinces lie open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
+    offer: !told.some(own), said: `${one ? 'a province lies' : `${n} provinces lie`} open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };
 }

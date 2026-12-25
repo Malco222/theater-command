@@ -23,8 +23,8 @@ import { NOT_UP, cap, listed, type PageRow } from './page-words';
 /** The most towns the section lists, the first of the chief's list first. */
 const ROWS = 3;
 
-/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts). */
-export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true }
+/** A town his list warns of: `words`, that row's sentence; `via`, a province on the enemy's road to it whose troops must stay; `shut`, the enemy is round it already; `near`, a stronger enemy stands beside it (arrived.ts); `leave`, places whose last troops do not go to it. */
+export interface HelpTown { region: number; town: string; words: string; via?: number; shut: boolean; near?: true; leave?: readonly number[] }
 interface Help { x: HelpTown; go: Corps[]; to: number; from: number; name: string; months: number; bare: '' | 'open' | 'empty'; past: boolean; keep: Corps | null; /** Whether it gets there only once the enemy has moved. */ late: boolean; /** Its attack on the army round a besieged town, as far as the staff can say today. */ ring: Outlook | null }
 
 /** The chance the staff would name: the forecast's own, or its best guess where the enemy is partly a guess. */
@@ -79,8 +79,9 @@ function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: Reado
   const stays = r.units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !go.includes(u));
   // (No press of the page's leaves his own capital with nobody in it.)
   if (!stays && h.region === g.nations[me].capital) return null;
-  // (Nor with nobody in another town of the same list: Lingayen's corps for Manila, and Manila's for Lingayen.)
-  if (!stays && x.near && towns.some((t) => t.region === h.region)) return null;
+  // (Nor with nobody in another town of the same list: Lingayen's corps for Manila, and Manila's for Lingayen. Nor in a goal town
+  // with the enemy next door, though the corps that came to it made it safe enough to be off that list.)
+  if (!stays && x.near && (towns.some((t) => t.region === h.region) || x.leave?.includes(h.region))) return null;
   // (Find 45: help that could not break the ring, or that left its own place to the enemy, did a besieged town no good.)
   const ring = x.shut ? attackOutlook(g, [...go, ...others(g, me, to, go)], g.regions[x.region]) : null;
   if (x.shut && ((open && !stays) || (ring && chanceOf(ring) < FAIR))) return null;

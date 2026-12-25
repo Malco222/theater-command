@@ -32,12 +32,12 @@ press	GO THERE
 # 006: the war loaded. Must show, first in the chief's list, CALCUTTA IS BESIEGED. Its card ends "Its garrison can break out by
 # itself, with a chance of 83 to 89%: SALLY OUT stands on MOVE THE ARMY and on the town's own card."
 load	feel7-far-uk-apr1942.save.json
-# 007: the page MOVE THE ARMY. Must show the headline "Calcutta can break the siege alone. 6 attacks look worth making. 6 provinces
+# 007: the page MOVE THE ARMY. Must show the headline "Calcutta can break the siege alone. 6 attacks look worth making. 3 provinces
 # lie open. 1 corps waits in the rear, and no place at the front has room" (check that it is not cut off), and as the first
 # section HELP FOR A TOWN IN DANGER with one row, "Calcutta  ·  besieged  ·  its garrison can break out", under it "A sortie has
 # a chance of 83 to 89% to drive off the army round the town and end the siege. Thrown back, the garrison goes in again with
 # its losses, and can try once a month." and the buttons SALLY OUT and GO THERE
-press	6 PROVINCES LIE OPEN
+press	3 PROVINCES LIE OPEN
 # 008: SALLY OUT. Must show the notice "Decisive victory at Calcutta: the garrison of Calcutta breaks the ring: the siege is raised.",
 # with its losses, and the page at once with the next thing to do: its headline now begins "Help can reach Calcutta.", and the first
 # section has "Calcutta  ·  threatened", under it "Japanese troops stand at Chittagong, beside Calcutta, and can attack it next month.", with
