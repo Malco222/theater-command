@@ -63,7 +63,9 @@ describe('what the wind bends left out of the picture\'s map of movement', () =>
     // (the same word says how far it sways: a clutter copy to 120 m, a standing thing to SwayTo)
     expect(windblown).toContain('(bClutterCopy ? FMath::Min(SwayTo, 120.0f) : SwayTo)');
     // (its three users, each before the copy is registered: no proxy is made twice as the field is laid)
-    const calls = [...battle.matchAll(/\bWindblown\((\w+), bSways, (\w+), Shape\.bGrass\);/g)];
+    // (bSlab: the grass slabs; hay is cut from the same picture, but lies still, so it goes with the things)
+    expect(battle).toContain('const bool bOfHay = Shape.bGrass && Base == LandField::Base::Haycock, bSlab = Shape.bGrass && !bOfHay;');
+    const calls = [...battle.matchAll(/\bWindblown\((\w+), bSways, (\w+), bSlab\);/g)];
     expect(calls.map((c) => `${c[1]} ${c[2]}`)).toEqual(['Copies bClutter', 'Shadowed true', 'Own false']);
     for (const call of calls) {
       const made = battle.lastIndexOf('NewObject<', call.index!);
