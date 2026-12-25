@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 93914f2ce 2026-12-24. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 1085b53bf 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2539,10 +2539,10 @@
   function fireWhereTheFightIs(b, side, mine, foes, main) {
     const human = !!b.ticket[side].human;
     const want = /* @__PURE__ */ new Map();
-    const live4 = (g) => g.order?.kind !== "withdraw" && g.hunts === void 0;
+    const live5 = (g) => g.order?.kind !== "withdraw" && g.hunts === void 0;
     const inReach = (g, t) => !t.hid && b.gap(g, t) <= reachOf(g);
     const tanks = b.units.filter((u) => u.side === side && ok(u) && u.kind === "arm");
-    const mortars = mine.filter((g) => g.team === "mor" && live4(g));
+    const mortars = mine.filter((g) => g.team === "mor" && live5(g));
     if (tanks.length && GUNWISE.fire.onGuns > 0) {
       const guns = foes.filter((f) => f.team === "atg" && !f.hid && tanks.some((t) => b.gap(f, t) <= reachOf(f))).sort((a, c) => a.id - c.id);
       for (const f of guns) {
@@ -2551,7 +2551,7 @@
       }
     }
     for (const g of mine) {
-      if (!live4(g) || want.has(g.id)) continue;
+      if (!live5(g) || want.has(g.id)) continue;
       if (g.team === "mg" || g.team === "mor") {
         const own = quarry(b, footOf(b, side, g), foes);
         const t = [g.team === "mor" ? main : null, own].find((x) => !!x && x.kind !== "arm" && x.kind !== "fort" && inReach(g, x) && (g.team === "mor" || b.canSee(g, x)));
@@ -11086,10 +11086,10 @@
     flee(sq) {
       const u = sq.u, t = this.b.t, back = u.side === "att" ? Math.PI : 0, v = Math.max(2, sq.speed);
       for (const m of this.up(sq)) {
-        const spread = Math.min(1, (t - sq.since) / 15);
-        const a = back + (roll(this.seed, u.id, m.n, 13) - 0.5) * 0.9 * spread;
-        const lag = (roll(this.seed, u.id, m.n, 14) - 0.5) * 30 * spread;
-        const across = (m.jx * 2 + (roll(this.seed, u.id, m.n, 15) - 0.5) * u.w) * (0.5 + spread * 0.7);
+        const spread2 = Math.min(1, (t - sq.since) / 15);
+        const a = back + (roll(this.seed, u.id, m.n, 13) - 0.5) * 0.9 * spread2;
+        const lag = (roll(this.seed, u.id, m.n, 14) - 0.5) * 30 * spread2;
+        const across = (m.jx * 2 + (roll(this.seed, u.id, m.n, 15) - 0.5) * u.w) * (0.5 + spread2 * 0.7);
         const [rx, ry] = right(u.face);
         const s = [u.x + across * rx + Math.sin(a) * (10 + lag), u.y + across * ry + Math.cos(a) * (10 + lag)];
         m.aim = void 0;
@@ -21267,6 +21267,103 @@
     return slots;
   }
 
+  // ../../src/battle/land/outlook.ts
+  var OUTLOOK = {
+    /** Where an attacker stands and fights, as a share of his reach (sim.ts closeTo). */
+    stand: 0.6,
+    /**
+     * From the reckoning to what came of it: the log of (what his blocks did over what they took, the way there counted) is
+     * about base + ratio x log(did / took), held within 'most' either way and fading over 'fade' metres of way, + many x
+     * log(how many of his blocks go) + far x the way in metres / 1,000 ('farthest' at the most) + ahead x the enemies between
+     * (three at the most). The farther he sends them, the less the count of who stands where now is worth, and the more they
+     * are struck on the way: a battery behind its own front looks an easy prey and is not. Fitted on 1,626 attacks of up to
+     * three blocks at any distance in staff-run battles on the practice grounds, from the order to a minute after they met.
+     */
+    read: { base: 0.5, ratio: 1.26, fade: 500, many: -0.45, far: -0.73, farthest: 1200, ahead: -0.21, most: 2.5 },
+    /**
+     * The least of that log for each word ('dear' below the last). In 1,538 attacks it had not been fitted on, on the
+     * practice grounds and in the set battles by the rules the game has on, his blocks came out ahead in 8 of 10 'good'
+     * ones, 5 of 10 'even', 2 of 10 'costly' and 1 of 13 'dear', and paid 0.6, 1.1, 1.9 and 2.8 for each one the enemy lost.
+     */
+    words: { good: 0.36, even: -0.14, costly: -0.74 },
+    /**
+     * No more of his blocks than this for a word: four or more sent at one enemy are a battle of their own, and what comes
+     * of it no longer hangs on whom they were sent at (rank correlation 0.58, 0.55 and 0.47 for one, two and three blocks,
+     * 0.32 for four, 0.2 and less beyond: 600 attacks).
+     */
+    upTo: 3
+  };
+  var live3 = (u) => u.state === "steady" || u.state === "wavering";
+  var spread = (a, b) => (Math.max(a.w, a.d) + Math.max(b.w, b.d)) / 4;
+  function strike(b, u, t, uAt, tAt, aspect) {
+    const gap = Math.max(0, dist(uAt[0], uAt[1], tAt[0], tAt[1]) - spread(u, t));
+    let p = u.power0 * (0.35 + 0.65 * (u.str / u.str0)) * LAND.rate * LAND.aspect[aspect][0];
+    if (u.state === "wavering") p *= LAND.wavering;
+    if (u.kind === "art") {
+      const G2 = gunsOf(u);
+      p *= gap < G2.closeAt ? G2.close : G2.punch;
+    }
+    if (u.kind === "arm" && LAND.tanksClose.ground.includes(coverAt(b.field, uAt[0], uAt[1]))) p *= LAND.tanksClose.punch;
+    const rise = b.sight ? b.lines().heightAt(uAt[0], uAt[1]) - b.lines().heightAt(tAt[0], tAt[1]) : heightAt(b.field, uAt[0], uAt[1]) - heightAt(b.field, tAt[0], tAt[1]);
+    if (rise > LAND.height.over) p *= LAND.height.up;
+    else if (rise < -LAND.height.over) p *= LAND.height.down;
+    let take = b.groundTake(t, tAt);
+    if (t.side === "def" && dist(tAt[0], tAt[1], t.home[0], t.home[1]) < LAND.hold.within) take *= b.holdTake(u, t);
+    if (t.kind === "arm") {
+      if (b.measured && (u.kind === "arm" || u.team === "atg")) take *= b.armourAt(u, t, faceOfAspect(aspect), gap) ?? 1;
+      if (b.pierce) take *= b.pierceShare(u, t, gap, uAt, tAt);
+    }
+    return p * take;
+  }
+  function reckon(b, us, t) {
+    const at = us.map((u) => {
+      const far = Math.max(1, dist(u.x, u.y, t.x, t.y)), to = Math.min(far, reachOf(u) * OUTLOOK.stand + spread(u, t));
+      return [t.x + (u.x - t.x) / far * to, t.y + (u.y - t.y) / far * to];
+    });
+    let did = 0, took = 0, near = 0;
+    us.forEach((u, i) => {
+      did += strike(b, u, t, at[i], [t.x, t.y], aspectOf(t.face, t.x, t.y, at[i][0], at[i][1]));
+    });
+    for (const e of b.units) {
+      if (e.side !== t.side || !live3(e) || e.hid || !b.known(e)) continue;
+      let k = -1, least = Infinity;
+      us.forEach((u, i) => {
+        const g = Math.max(0, dist(e.x, e.y, at[i][0], at[i][1]) - spread(e, u));
+        if (g < least) {
+          least = g;
+          k = i;
+        }
+      });
+      if (k < 0 || least > reachOf(e)) continue;
+      if (e !== t && (e.kind !== "art" || e.team)) near++;
+      if (e !== t && e.engaged !== void 0 && !us.some((u) => u.id === e.engaged)) continue;
+      took += strike(b, e, us[k], [e.x, e.y], at[k], "front");
+    }
+    return { did, took, near };
+  }
+  function between(b, u, t) {
+    const way = Math.max(1, dist(u.x, u.y, t.x, t.y)), dx = (t.x - u.x) / way, dy = (t.y - u.y) / way;
+    return b.units.filter((e) => {
+      if (e === t || e.side !== t.side || !live3(e) || e.hid || !b.known(e)) return false;
+      const along = (e.x - u.x) * dx + (e.y - u.y) * dy, off = Math.abs((e.x - u.x) * dy - (e.y - u.y) * dx);
+      return along > 0 && dist(e.x, e.y, u.x, u.y) < way - 60 && off < (e.w + u.w) / 2;
+    }).length;
+  }
+  function outlook(b, ids, target, me) {
+    if (b.t <= 0 || b.over) return null;
+    const t = b.unit(target);
+    if (!t || t.side === me || !live3(t) || t.hid || !b.known(t) || b.ring(t)) return null;
+    const us = ids.map((id) => b.unit(id)).filter((u) => !!u && u.side === me && live3(u) && u.kind !== "art" && u.kind !== "fort");
+    if (!us.length || us.length > OUTLOOK.upTo) return null;
+    const r = reckon(b, us, t), R = OUTLOOK.read, W = OUTLOOK.words;
+    const lead = us.reduce((n, u) => dist(u.x, u.y, t.x, t.y) < dist(n.x, n.y, t.x, t.y) ? u : n);
+    const way = dist(lead.x, lead.y, t.x, t.y), ahead2 = between(b, lead, t);
+    const raw = Math.max(-R.most, Math.min(R.most, Math.log(Math.max(1e-6, r.did) / Math.max(1e-6, r.took))));
+    const log = R.base + R.ratio * raw * Math.exp(-way / R.fade) + R.many * Math.log(us.length) + R.far * Math.min(way, R.farthest) / 1e3 + R.ahead * Math.min(ahead2, 3);
+    const word = log >= W.good ? "good" : log >= W.even ? "even" : log >= W.costly ? "costly" : "dear";
+    return { word, price: Math.round(Math.exp(-log) * 10) / 10, near: r.near, ahead: ahead2 };
+  }
+
   // ../../src/battle/land/pieces.ts
   var NORMANDY = {
     key: "normandy-1944",
@@ -22050,10 +22147,10 @@
     }
     return true;
   };
-  var misses = (a, p, between) => {
+  var misses = (a, p, between2) => {
     const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], span2 = p[0] - a0, dx = p[1] - a1, dy = p[2] - a2, df = turn2(a3, p[3]);
-    for (let i = 0; i < between.length; i++) {
-      const q = between[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
+    for (let i = 0; i < between2.length; i++) {
+      const q = between2[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
       if (farther(q[1] - (a1 + dx * u), q[2] - (a2 + dy * u), KEEP_M)) return true;
       if (Math.abs(turn2(a3 + df * u, q[3])) > KEEP_F) return true;
     }
@@ -22734,6 +22831,13 @@
       return null;
     }
     /**
+     * What sending those of his blocks at that enemy would be like, for the words by his pointer (outlook.ts); null where
+     * nothing honest can be said. Asked as often as he points: it changes nothing in the battle.
+     */
+    outlook(ids, target) {
+      return this.me ? outlook(this.sim, ids, target, this.me) : null;
+    }
+    /**
      * Hold until relieved: why one of his blocks may not wait for help (null where it may), and the battle second help
      * could reach it there (null where it may not wait).
      */
@@ -22947,11 +23051,11 @@
   }
 
   // Rules/land-bridge.ts
-  var live3 = null;
+  var live4 = null;
   var none = { t: 0, men: [], tails: [], rounds: [], events: [], views: [], phases: [], contact: null };
   function need() {
-    if (!live3) throw new Error("No ground battle is being fought: TC.landStart first.");
-    return live3;
+    if (!live4) throw new Error("No ground battle is being fought: TC.landStart first.");
+    return live4;
   }
   var DUG = "It is dug in where it stands.";
   var DRAWN2 = { line: "in a line", two: "in two lines", wedge: "in a wedge", column: "in a column" };
@@ -22986,7 +23090,7 @@
       }));
     },
     landStart(key, seed, opts) {
-      live3 = livePiece(key, seed ?? void 0, {
+      live4 = livePiece(key, seed ?? void 0, {
         me: opts?.me ?? null,
         setup: !!opts?.setup,
         platoons: opts?.platoons !== false,
@@ -23047,7 +23151,7 @@
         looksOn: opts?.looksOn,
         crossing: opts?.crossing === true
       });
-      return live3.header();
+      return live4.header();
     },
     /**
      * A campaign battle live (release 2, behind the game's switch): its ticket as the campaign's TC.battleLook gives it,
@@ -23061,7 +23165,7 @@
       const ticket = look ? look.ticket : ticketOrLook;
       const o = { ...look?.live ?? {}, ...opts ?? {} };
       const sky = o.sky ?? (Array.isArray(o.latLon) && o.latLon.length === 2 ? { ...ticketSky(o.wet === false ? { ...ticket, weather: void 0 } : ticket), latLon: o.latLon } : void 0);
-      live3 = liveTicket(ticket, {
+      live4 = liveTicket(ticket, {
         me: o.me ?? null,
         setup: !!o.setup,
         platoons: o.platoons !== false,
@@ -23130,13 +23234,13 @@
         crossing: o.crossing === true,
         ...o.kitYears ? { kitYears: o.kitYears } : {}
       });
-      return live3.header();
+      return live4.header();
     },
     landTick(seconds, maxSteps) {
-      return live3 ? live3.tick(seconds, maxSteps ?? 50) : none;
+      return live4 ? live4.tick(seconds, maxSteps ?? 50) : none;
     },
     landTo(t, maxSteps) {
-      return live3 ? live3.to(t, maxSteps ?? 50) : none;
+      return live4 ? live4.to(t, maxSteps ?? 50) : none;
     },
     landOrder(c) {
       const ok4 = need().order(c);
@@ -23169,6 +23273,10 @@
     },
     landSmokeWhy(id, x0, y0, x1, y1) {
       return { why: need().smokeWhy(Number(id), x0 ?? void 0, y0 ?? void 0, x1 ?? void 0, y1 ?? void 0) };
+    },
+    landOutlook(ids, target) {
+      const o = need().outlook((ids ?? []).map(Number), Number(target));
+      return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near} ${o.ahead}` : "" };
     },
     landCanPlace(id, x, y) {
       const why = need().canPlace(id, x, y);
@@ -23215,11 +23323,11 @@
       return { ok: ok4, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes, decks: over, ...stems, ...places };
     },
     landResult() {
-      return { over: live3?.sim.over ?? null };
+      return { over: live4?.sim.over ?? null };
     },
     landEnd() {
-      const over = live3?.sim.over ?? null;
-      live3 = null;
+      const over = live4?.sim.over ?? null;
+      live4 = null;
       return { over };
     }
   };

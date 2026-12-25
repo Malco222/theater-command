@@ -7,8 +7,14 @@
 //   at=<battle seconds>, w=, h=, rules=<row,row>, hand=<how many units of his in hand>, x=, y= (the pointer), up=<metres>,
 //   press=<key,key: letters, or words as "enter">, speed=, words=<note>, woods (a wood on his ground in the setup;
 //   woods=late: known only from the second frame on), paints=<frames of a twentieth of a second, 40>, would=<the words at
-//   the pointer, laid at x, y>, tip=<0 to 6: a new general's staff note of that number up>,
-//   film=1 (the film over his battle)
+//   the pointer, laid at x, y>, tip=<0 to 6, 7 with the rule nextmoment: a new general's staff note of that number up; its
+//   own, 5, wants quiet=1 too>,
+//   film=1 (the film over his battle), replay=<real seconds> (the after card's replay map that far on),
+//   pass=<real seconds> (N pressed at the time shown, that far into the skip; the rules fight on ahead of it), quiet=1 (as if
+//   nothing had been happening for a while), odds="costly 1.8 3 1" (the rule odds: the rules' note on what an attack would
+//   cost, at x, y; on an enemy's tag there, on its card), away=<0 to 1> (the battle's first shot filmed, his screen so far
+//   away; taken: and he has pressed something), click=<x,y>, wheel=<notches> (after the keys; "does:" lines tell what each
+//   of them reached)
 
 #include "Battle/LandBattle.h"
 #include "Battle/LandBattleScreen.h"
@@ -24,6 +30,12 @@ std::wstring FPaths::Content;
 double FPlatformTime::Now = 100.0;
 std::set<std::wstring> FLandLive::On;
 std::map<std::string, std::map<std::uint32_t, double>> FSlateFontMeasure::Advances;
+
+void ALandBattle::GeneralDo(const FString& Word)
+{
+	Done.push_back(ShimNarrow(Word.S));
+	State->bScreenTaken = State->bScreenTaken || Done.back() == "takeview"; // (as the scene does)
+}
 
 bool FSlateFontMeasure::Load(const char* File)
 {
@@ -109,13 +121,45 @@ int main(int Argc, char** Argv)
 			}
 		}
 	}
+	// (the moments, the row nextmoment: what the screen offers now, or the skip begun here and played on)
+	const bool bMoments = FLandLive::RuleNow(TEXT("nextmoment")) && !S.Rec.bSetup;
+	double Shown = At;
+	if (bMoments)
+	{
+		S.Moments.Read(S.Rec);
+		if (Asked.count("pass"))
+		{
+			std::ifstream In(Folder + "/deltas.jsonl");
+			std::string Line;
+			LandFeed::Grown Grown;
+			LandFeed::Recording Ahead;
+			LandFeed::ReadRecording(Header, Ahead, Error);
+			S.Pass.Start(At);
+			for (double Real = 0.0; Real < Num("pass", 0.0) && S.Pass.IsOn(); Real += 1.0 / 30.0)
+			{
+				while (Ahead.Fought < Shown + S.Pass.AheadOf(Shown) && std::getline(In, Line) && LandFeed::AppendDelta(Line, Ahead, Grown, Error)) {}
+				S.Moments.Read(Ahead);
+				Shown = S.Pass.Step(1.0 / 30.0, Shown, Ahead, S.Moments).Battle;
+			}
+			S.Rec = Ahead;
+			std::string Why;
+			S.PassLaid = LandReplay::Build(S.Rec, S.PassMap, Why) ? 1 : -1;
+			std::printf("pass: from %.1f s to %.1f s, the cover %.2f, came to %d\n", At, Shown, S.Pass.Cover(), S.Pass.CameTo());
+		}
+		else
+		{
+			S.MomentHere = S.Moments.Here(S.Rec, At);
+			S.QuietFor = Asked.count("quiet") || S.Moments.IsQuiet(S.Rec, At) ? 10.0 : 0.0;
+		}
+	}
 	ALandBattle Scene;
+	Scene.bMoments = bMoments;
 	Scene.State = &S;
 	for (int Side = 0; Side < 2; ++Side) Scene.Cloth[Side].Name = "flag:" + S.Rec.Sides[Side].Nat;
 	S.General.bOn = S.Rec.bLive && S.Rec.Me >= 0;
 	S.General.bFilm = Asked.count("film") > 0;
 	S.bFreeView = FLandLive::RuleNow(TEXT("freeview"));
-	S.Battle = At;
+	S.Battle = Shown;
 	S.Real = 100.0;
 	S.Speed = Num("speed", 1.0);
 	S.SpeedNow = S.General.bOn && S.Rec.bSetup ? 0.0 : S.Speed;
@@ -136,6 +180,8 @@ int main(int Argc, char** Argv)
 	for (double T = std::max(0.0, At - 20.0); T < At; T += 0.25) S.Desk.Update(T, 0.25);
 	S.Words = S.Desk.Update(At, 0.1);
 	S.Note = Asked["note"];
+	S.ScreenAway = Num("away", 0.0);
+	S.bScreenTaken = Asked.count("taken") > 0;
 
 	const FVector2D Size(Num("w", 1441.0), Num("h", 893.0));
 	const double Scale = 2.0;
@@ -193,6 +239,16 @@ int main(int Argc, char** Argv)
 		G.PointerX = Num("x", 600.0) * Scale;
 		G.PointerY = Num("y", 300.0) * Scale;
 	}
+	// (what an attack would cost, by the pointer: the rules' own note, as "costly 1.8 3 1")
+	if (Asked.count("odds"))
+	{
+		std::string Question;
+		G.Would = "ATTACK";
+		G.PointerX = Num("x", 600.0) * Scale;
+		G.PointerY = Num("y", 300.0) * Scale;
+		G.Odds.Ask({ 1 }, 2, 0.0, Question);
+		G.Odds.Take(Question, Asked["odds"]);
+	}
 	if (FLandLive::RuleNow(TEXT("fieldmap")))
 	{
 		LandPlay::Vec Corner[4];
@@ -205,6 +261,15 @@ int main(int Argc, char** Argv)
 	{
 		S.bOver = S.bCard = true;
 		S.Words.bOver = true;
+	}
+	if (Asked.count("replay"))
+	{
+		std::string Why;
+		S.bCard = true;
+		S.ReplayLaid = LandReplay::Build(S.Rec, S.ReplayMap, Why) ? 1 : -1;
+		S.Replay.Open();
+		S.Replay.Tick(Num("replay", 0.0));
+		Scene.bReplay = S.ReplayLaid > 0;
 	}
 	if (Asked.count("ask")) G.bAllBackAsk = true;
 	if (Asked.count("broke")) { S.Rec.After = std::atoi(Asked["broke"].c_str()); S.Rec.AfterWinner = S.Rec.Me; S.AfterUp = S.Rec.After == 1 ? 1.0 : 0.0; }
@@ -225,6 +290,7 @@ int main(int Argc, char** Argv)
 		FieldNotes::Facts Facts;
 		Facts.bGeneral = true;
 		Facts.bDeploying = Clip.Deploying();
+		Facts.bQuiet = Asked.count("quiet") > 0;
 		Facts.Battle = At;
 		for (int K = 0; K < 20; ++K)
 		{
@@ -247,13 +313,32 @@ int main(int Argc, char** Argv)
 		FPointerEvent Move;
 		Move.At = FVector2D(Num("x", 0.0), Num("y", 0.0)) * Scale;
 		Screen.OnMouseMove(Geometry, Move);
+		// (what an attack would cost, asked of the enemy whose tag he points at: on its card; of nobody's: by the pointer)
+		G.OddsFoe = Asked.count("odds") ? S.FieldHover : -1;
 	}
 	for (const std::string& Key : List("press"))
 	{
 		FKeyEvent Event;
-		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash } };
-		const auto It = Keys.find(Key);
+		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen }, { "plus", EKeys::Equals }, { "u", EKeys::U }, { "p", EKeys::P }, { "slash", EKeys::Slash }, { "n", EKeys::N }, { "o", EKeys::O }, { "w", EKeys::W }, { "esc", EKeys::Escape }, { "shift", EKeys::LeftShift } };
+		// ("held:" before a key: its repeat, as while it is held down)
+		Event.bRepeat = Key.rfind("held:", 0) == 0;
+		const auto It = Keys.find(Event.bRepeat ? Key.substr(5) : Key);
 		if (It != Keys.end()) { Event.Key = It->second; Screen.OnKeyDown(Geometry, Event); }
+	}
+	if (Asked.count("click"))
+	{
+		FPointerEvent Event;
+		Event.Button = EKeys::LeftMouseButton;
+		std::sscanf(Asked["click"].c_str(), "%lf,%lf", &Event.At.X, &Event.At.Y);
+		Event.At = Event.At * Scale;
+		Screen.OnMouseButtonDown(Geometry, Event);
+		Screen.OnMouseButtonUp(Geometry, Event);
+	}
+	if (Asked.count("wheel"))
+	{
+		FPointerEvent Event;
+		Event.Wheel = static_cast<float>(Num("wheel", 1.0));
+		Screen.OnMouseWheel(Geometry, Event);
 	}
 	if (Asked.count("woods"))
 	{
@@ -269,6 +354,8 @@ int main(int Argc, char** Argv)
 		Screen.OnPaint(FPaintArgs(), Geometry, FSlateRect(), Drawn, 0, FWidgetStyle(), true);
 	}
 	for (const std::string& Did : Scene.Done) std::printf("does: %s\n", Did.c_str());
+	std::printf("the shot taken: %s, the wheel's notches %.0f, his pan %.0f %.0f, at the edge %.0f %.0f\n", S.bScreenTaken ? "yes" : "no", S.GeneralIn.Zoom, S.GeneralIn.PanRight, S.GeneralIn.PanAhead,
+		S.GeneralIn.EdgeRight, S.GeneralIn.EdgeAhead);
 
 	std::ofstream Out(Argv[3]);
 	Out << "size " << Size.X << ' ' << Size.Y << '\n';

@@ -31,6 +31,8 @@ public:
 	void Press(const FString& Button) { Done.push_back("press " + ShimNarrow(Button.S)); }
 	void SetSpeed(double Speed) { Done.push_back("speed " + std::to_string(Speed)); }
 	static bool ClearHudOn() { return ShimClearHud; }
+	bool FirstWordOffered() const; // (air_screen_look.cpp, as the game's)
+	void GiveFirstWord();
 	void TakeSquadron(int32 Id, bool bAdd) { Done.push_back((bAdd ? "take and add " : "take ") + std::to_string(Id)); }
 	void LetGoOfHand() { Done.push_back("let go of the hand"); }
 	void RideSquadron(int32 Id) { Done.push_back("ride " + std::to_string(Id)); }

@@ -792,12 +792,45 @@ namespace
 		// button under the pointer. LandBattleScreen's ClearHud reads it each frame, LandHudWords has the words. Looks and
 		// words only. Off here; -TheaterLandRuleClearHud turns it on for a run, -TheaterLandNoClearHud off.)
 		{ TEXT("clearhud"), TEXT("A plainer battle screen"), TEXT("The top of the battle's screen says what wins the battle and how long is left. Every unit has its card in one row at the foot, units under your own orders stand out in brass, several reports of one kind become one line, and a button under the pointer says what it does. The result shows what each side lost and how each of your units did. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterLandNoClearHud"), false, TEXT("TheaterLandRuleClearHud") },
+		// (release 2, 24 December 2026, Brian 12:37Z: "making sure the gameplay during the battles is easy and fun yet
+		// realistic like I'm watching a World War II movie", 23:23Z "Keep going. Full build ahead!". 80 battles played in the
+		// cloud: three to four minutes at x1 before anything of his fires, and a unit of his that wavers runs 25 battle
+		// seconds later, unseen. The key N and a plate under the top band go to what is happening; where nothing is, the
+		// quiet is passed over on a staff map. Battle/LandMoments has the moments and the clock, LandBattleMoments.cpp the
+		// scene's part, SLandBattleScreen::PaintPass the map. The rules' clock alone runs faster: no result changes. Off
+		// here; -TheaterLandRuleNextMoment turns it on for a run, -TheaterLandNoNextMoment off.)
+		{ TEXT("nextmoment"), TEXT("Go to the action, skip the quiet"), TEXT("While you command a battle, a small sign at the top says what is happening: a unit of yours in trouble, the first shots, a march that has ended. Press N, or the sign, and your view goes there. When all is quiet, N shows a staff map with both armies on the move and brings you back just before the next thing happens. No fight of your units is ever skipped, and any key stops it. Off: no sign, and you wait or speed the battle up yourself. Looks and controls only: no result changes."), TEXT("TheaterLandNoNextMoment"), false, TEXT("TheaterLandRuleNextMoment") },
+		// (release 2, 25 December 2026, from the same words of Brian's: the second find of the 80 battles played. Pointing at an
+		// enemy said ATTACK and nothing of what it would cost, and two thirds of what an attacker loses comes from the units
+		// beside the one he goes at. The rules are asked (TC.landOutlook, src/battle/land/outlook.ts: only what his staff may
+		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
+		// turns it on for a run, -TheaterLandNoOdds off.)
+		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, how many enemy units stand in your way and how many can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
 		// pointer; the keys are the land battle's own. AirBattleScreen reads it as it opens, Battle/AirHudWords has the words.
 		// Looks and words only. Off here; -TheaterAirClearHud turns it on for a run, -TheaterAirNoClearHud off.)
 		{ TEXT("flyClearHud"), TEXT("A plainer air battle screen"), TEXT("In the battle in the air, the top of the screen says what wins the raid and who is ahead. Every squadron of yours has its card and its number at the foot, a small map shows the whole sky, the keys are the same as in a land battle, and a button under the pointer says what it does. The result shows what each side lost, side by side. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterAirNoClearHud"), false, TEXT("TheaterAirClearHud") },
+		// (release 2, 25 December 2026, for the same words of Brian's: that small map drew the whole way in from first to
+		// last, so over the target every squadron lay on one spot, their marks pushed apart to where nobody was. It draws
+		// closer to the fight, up to four times, and out again; Battle/AirSkyMap fits it, Tools/air_screen/sky_map.sh holds
+		// it. Only with flyClearHud on. Looks only. Off here; -TheaterAirSkyZoom turns it on for a run, -TheaterAirNoSkyZoom
+		// off.)
+		{ TEXT("flySkyZoom"), TEXT("The map of the sky follows the fight"), TEXT("In the battle in the air, the small map of the sky moves in closer to where the squadrons fight, and out again when they part. A right click on it sends a squadron to a place more exactly. If the target lies off the map, an arrow points the way. Off: the map always shows the whole way in. It needs the plainer air battle screen. Looks only: no result changes."), TEXT("TheaterAirNoSkyZoom"), false, TEXT("TheaterAirSkyZoom") },
+		// (release 2, 25 December 2026, for the same words of Brian's: the opening film runs straight into the fight, so a
+		// battle in the air gave no moment to command before its first shot, and that is when height is decided. The film asks
+		// once, and nothing waits for the answer. Battle/AirFirstOrders has whom it asks and who is sent up when,
+		// Tools/air_screen/first_orders.sh holds it; read with the pace in AAirBattle::RealPaceRead. Only with flyClearHud on.
+		// No rule changes: the same orders, given sooner. Off here; -TheaterAirFirstOrders turns it on for a run, a run nobody
+		// watches too, -TheaterAirNoFirstOrders off.)
+		{ TEXT("flyFirstOrders"), TEXT("Send your fighters high from the opening film"), TEXT("In the battle in the air, the opening film has one button, SEND YOUR FIGHTERS HIGH (the U key). Press it and your fighters climb above the enemy on the way in, if there is time. From above, they dive first and hit harder. The film runs on, and nothing waits for your answer. The HIGH button in the battle says whether there is still time to climb. Off: the film has no button. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoFirstOrders"), false, TEXT("TheaterAirFirstOrders") },
+		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
+		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
+		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
+		// Tools/air_show/air_straight_in_test. Only with flyTimeCut on; read with it in AAirBattle::RealPaceRead. Off here;
+		// -TheaterAirStraightIn turns it on for a run, with -TheaterAirTimeCut in one nobody watches; -TheaterAirNoStraightIn off.)
+		{ TEXT("flyStraightIn"), TEXT("Straight into the fight"), TEXT("In the battle in the air, the opening film leads straight into the fight. The minutes in between, and the flight home, pass in a blink of black, with no title, no words and no count of minutes. Off: the black screen counts the minutes until the formations meet. It needs long flights to be cut. Looks only: no result changes."), TEXT("TheaterAirNoStraightIn"), false, TEXT("TheaterAirStraightIn") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
@@ -1028,6 +1061,12 @@ bool FLandLive::TakeOne(std::string& OutDelta)
 void FLandLive::Order(const FString& CommandJson)
 {
 	Requests.Enqueue({ TEXT("order"), TEXT("landOrder"), TEXT("[") + CommandJson + TEXT("]"), CommandJson });
+	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::Outlook(const FString& ArgumentsJson)
+{
+	Requests.Enqueue({ TEXT("outlook"), TEXT("landOutlook"), ArgumentsJson, ArgumentsJson });
 	if (Wake) Wake->Trigger();
 }
 

@@ -3,16 +3,20 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called.
+// here is called. At the end, the word he gives in the opening film (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirDesk.h"
+#include "Battle/AirFirstOrders.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "Campaign/CampaignSounds.h"
+#include "TheaterCommand.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 
 #include <algorithm>
 #include <cmath>
@@ -161,4 +165,113 @@ void AAirBattle::Tell(const FString& Words)
 {
 	State->Note = std::string(TCHAR_TO_UTF8(*Words));
 	State->NoteAge = 0.0;
+}
+
+bool AAirBattle::FirstWordOffered() const
+{
+	const FAirBattleState& S = *State;
+	return S.bFirstOrders && !S.bReplay && S.bFlying && S.GlideT < 0.0 && !S.First.Given() && S.Desk.Head().Contact < 0.0
+		&& AirFirstOrders::Asks(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+}
+
+void AAirBattle::GiveFirstWord()
+{
+	FAirBattleState& S = *State;
+	if (!FirstWordOffered())
+	{
+		return;
+	}
+	S.First.Give();
+	CampaignSounds::Play(this, TEXT("stamp"));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: his word in the opening film, battle second %.1f: the fighters climb above them first"), S.BattleT);
+	FirstWordStep();
+}
+
+void AAirBattle::FirstWordStep()
+{
+	FAirBattleState& S = *State;
+	if (!S.bFirstOrders || !S.First.Given() || S.First.Over())
+	{
+		return;
+	}
+	const AirFeed::Top& Head = S.Desk.Head();
+	const std::vector<int> Up = S.First.Next(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale, Head.Contact >= 0.0 || Head.bOver);
+	if (!Up.empty())
+	{
+		// (quietly: the stamp was heard as he gave his word)
+		const bool bTaken = Order(FString(UTF8_TO_TCHAR(S.Desk.Band(Up, 2).c_str())), true);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d of his fighter squadrons sent up at battle second %.1f, on his word in the film: %s"), static_cast<int32>(Up.size()), S.BattleT,
+			bTaken ? TEXT("they climb") : TEXT("the rules did not take it"));
+	}
+	if (S.First.Over() && !Head.bOver)
+	{
+		Tell(FString(UTF8_TO_TCHAR(AirFirstOrders::MetSays(S.First.Sent(), S.First.There()).c_str())));
+	}
+}
+
+bool AAirBattle::FilmCuts() const
+{
+	const FAirBattleState& S = *State;
+	const AirFeed::Top& Head = S.Desk.Head();
+	return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);
+}
+
+void AAirBattle::FilmStep()
+{
+	FAirBattleState& S = *State;
+	if (!S.bStraightIn || !S.bFlying || S.GlideT >= 0.0)
+	{
+		return;
+	}
+	if (S.Cut.Cover() >= 1.0)
+	{
+		// (dark: the film is over at once, its frame with it, and the eye goes to the fight in this same frame, AimEye)
+		S.GlideT = S.GlideLong = 0.1;
+		S.FlyBars = S.Curtain = 0.0;
+		bLookSet = false;
+	}
+	else if (S.bFilmCut && !FilmCuts())
+	{
+		// (they met while it was still growing dark: the short glide, as with the row off)
+		S.GlideT = 0.0;
+		S.GlideLong = 0.8;
+		bLookSet = false;
+	}
+}
+
+void AAirBattle::StraightOn()
+{
+	FAirBattleState& S = *State;
+	if (!S.bStraightIn || !S.Cut.Hurries())
+	{
+		return;
+	}
+	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_StraightOn);
+	const double End = S.bReplay ? S.Recording.Views.back().Head.T : 1e18;
+	const double From = FPlatformTime::Seconds();
+	while (FPlatformTime::Seconds() - From < AirDesk::TimeCut::HurryS)
+	{
+		S.Desk.Reach(S.Show.Shown());
+		const AirFeed::Top& Head = S.Desk.Head();
+		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding) || S.Show.StrikeOn() || TickFailures > 0)
+		{
+			break; // (there: they meet, or the bombs are about to fall, or the last are home)
+		}
+		const double Was = S.BattleT;
+		S.BattleT = FMath::Min(End, Was + (Head.Contact < 0.0 && S.Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
+		Feed();
+		if (!S.bReplay)
+		{
+			S.BattleT = FMath::Min(S.BattleT, S.FedT);
+		}
+		if (S.BattleT <= Was + 1e-6)
+		{
+			break; // (the rules gave nothing new: Tick counts and tells that)
+		}
+		AirDesk::KeepLasting(S.Show.Effects);
+		S.Show.Advance(S.BattleT);
+		FirstWordStep();
+		S.Cut.Flew(S.BattleT - Was, S.Board.Scale);
+		bLookSet = false; // (kilometres on in one frame: the eye is put there, not swept)
+	}
 }

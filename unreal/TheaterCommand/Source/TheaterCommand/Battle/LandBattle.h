@@ -47,6 +47,10 @@ namespace LandFeed
 {
 	struct Grown;
 }
+namespace LandReplay
+{
+	struct Map;
+}
 namespace LandKit
 {
 	class Model;
@@ -180,6 +184,9 @@ public:
 	void ReplayDo(const FString& Word);
 	/** The after card offers REPLAY MAP: its row on and the map laid. */
 	bool ReplayShown() const;
+	/** The key N goes to what is happening (release 2, the rule row `nextmoment`; LandBattleMoments.cpp): his own live battle
+	 * is being fought and the row is on. */
+	bool MomentsShown() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -1138,6 +1145,15 @@ private:
 	void TickFieldNotes();
 	/** The replay map: laid once the after card is up (its row on), its 20 seconds played (LandBattleReplay.cpp). */
 	void TickReplay(double Real);
+	/** The hedgerows, walls, lanes and houses the scene laid, put on a staff map (LandBattleReplay.cpp). */
+	void GroundOnMap(LandReplay::Map& Out) const;
+	/** The battle's moments, release 2 (LandBattleMoments.cpp). Each frame of a live battle: what has happened read, and
+	 * while a quiet stretch is passed over the clock run fast to the next; the battle time to show, To where nothing is
+	 * passed over. NextMoment, the key N: to what is happening, or the skip begun, or ended. GoToMoment: his view to a
+	 * moment's place, its unit in his hand if it is his. */
+	double MomentClock(double From, double To, double Real);
+	void NextMoment();
+	void GoToMoment(int32 Which);
 	/** Each frame, after the film's pose: the general's own view takes the picture while his map is up (the film's
 	 * again on C), cutting where the two switch. */
 	void GeneralView(double Real);

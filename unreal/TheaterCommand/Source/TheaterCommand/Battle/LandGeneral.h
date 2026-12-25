@@ -6,6 +6,7 @@
 // draws it. Every place is in the viewport's pixels.
 
 #include "Battle/LandCommand.h"
+#include "Battle/LandOdds.h"
 
 #include <algorithm>
 #include <map>
@@ -206,4 +207,8 @@ struct FLandGeneralShown
 	/** A block whose plate is held up with no pointer over it (-1 none): the walk pressed in code (-TheaterLandScript)
 	 * has no hand on the mouse to hover with. */
 	int ShowPlate = -1;
+	/** What an attack would cost (release 2, row `odds`): the enemy under his pointer where the pointer says ATTACK, and
+	 * what the rules say of sending his hand there (nothing asked with the row off, so nothing said). */
+	int OddsFoe = -1;
+	LandOdds::Desk Odds;
 };

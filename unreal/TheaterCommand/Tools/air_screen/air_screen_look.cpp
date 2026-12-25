@@ -8,7 +8,10 @@
 //   2,882 by 1,786 pixels the game-screen size is 1.65 and the screen's own letters 1.25 of it), rows=<row,row>, live (his to fight, not a recording's), me=att|def, hand=<how many of his
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
-//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second)
+//   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), word (with the row
+//   flyFirstOrders: he has given his word in the film), cut=<real seconds>
+//   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
+//   far out of it again), film (in the opening film's frame)
 
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
@@ -18,6 +21,19 @@
 
 #include <fstream>
 #include <sstream>
+
+bool AAirBattle::FirstWordOffered() const
+{
+	const FAirBattleState& S = *State;
+	return S.bFirstOrders && !S.bReplay && S.bFlying && S.GlideT < 0.0 && !S.First.Given() && S.Desk.Head().Contact < 0.0
+		&& AirFirstOrders::Asks(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+}
+
+void AAirBattle::GiveFirstWord()
+{
+	Done.push_back(FirstWordOffered() ? "climb above them" : "no word asked");
+	State->First.Give();
+}
 
 std::wstring FCommandLine::Given;
 std::wstring FPaths::Content;
@@ -109,6 +125,7 @@ int main(int Argc, char** Argv)
 	S.Desk.Begin(S.Board, Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.bFollowKeep = S.bLockOn = true;
+	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 
 	// The battle flown to the time asked, one view in hand ahead of what is shown, at the clock's own paces.
 	const double At = std::min(Num("at", 60.0), S.Recording.Views.back().Head.T);
@@ -136,6 +153,14 @@ int main(int Argc, char** Argv)
 	}
 	if (Asked.count("tag")) S.ClockTag = S.Words.ClockTag = Asked["tag"];
 	S.Clock.Speed = Num("speed", 1.0);
+	if (S.bFirstOrders && Asked.count("word")) S.First.Give();
+	S.bTimeCut = Asked.count("cut") > 0;
+	S.bStraightIn = S.bTimeCut && FLandLive::RuleNow(TEXT("flyStraightIn"));
+	S.Cut.SetStraight(S.bStraightIn);
+	S.bFlying = Asked.count("film") > 0;
+	S.FlyBars = S.bFlying ? 1.0 : 0.0;
+	for (double T = 0.0; S.bTimeCut && T < Num("cut", 0.0); T += Real) S.Cut.Step(Real, Real / S.Board.Scale, 1.0, false, Real, S.Board.Scale);
+	for (double T = 0.0; S.bTimeCut && T < Num("lift", 0.0); T += Real) S.Cut.Step(Real / S.Board.Scale, Real / S.Board.Scale, 0.0, false, Real, S.Board.Scale);
 	S.Question = static_cast<int>(Num("ask", 0.0));
 	S.bCard = Asked.count("card") > 0;
 	S.Note = Asked["note"];
@@ -271,7 +296,7 @@ int main(int Argc, char** Argv)
 		FKeyEvent Event;
 		static const std::map<std::string, FKey> Keys = { { "m", EKeys::M }, { "1", EKeys::One }, { "2", EKeys::Two }, { "3", EKeys::Three }, { "enter", EKeys::Enter }, { "space", EKeys::SpaceBar }, { "minus", EKeys::Hyphen },
 			{ "plus", EKeys::Equals }, { "esc", EKeys::Escape }, { "tab", EKeys::Tab }, { "c", EKeys::C }, { "h", EKeys::H }, { "r", EKeys::R }, { "j", EKeys::J }, { "left", EKeys::Left },
-			{ "l", EKeys::L }, { "b", EKeys::B }, { "g", EKeys::G }, { "t", EKeys::T }, { "f", EKeys::F }, { "w", EKeys::W }, { "a", EKeys::A }, { "right", EKeys::Right }, { "up", EKeys::Up } };
+			{ "l", EKeys::L }, { "b", EKeys::B }, { "g", EKeys::G }, { "t", EKeys::T }, { "f", EKeys::F }, { "w", EKeys::W }, { "a", EKeys::A }, { "right", EKeys::Right }, { "up", EKeys::Up }, { "u", EKeys::U } };
 		const auto It = Keys.find(Key);
 		if (It == Keys.end()) { std::fprintf(stderr, "no key called %s\n", Key.c_str()); return 1; }
 		Event.Key = It->second;

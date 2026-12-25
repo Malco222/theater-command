@@ -4658,3 +4658,36 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: from the bomb sight and in the look back, streets, roofs, river and fields told apart at a glance, still a grey winter's
    day; the fires and the smoke still the brightest and the darkest things in it. Wrong: a town as bright as the clouds, a square of other brightness
    round the target or the take-off's field, hangars that look dark on pale grass, or white balls over the city.
+180. **Straight into the fight** (release 2, 25 December 2026; the row `flyStraightIn`, shipped ON; it needs `flyTimeCut`). Brian, 03:47Z: "i dont
+   like the minute later count down before the battle", "it is just a waste of time". What stood there: the opening film ran out, its
+   camera glided 2.5 s to the strategy view, and then item 116's black stood with the raid's title and THE FORMATIONS CLOSE · 1 MINUTE
+   LATER, 2 MINUTES LATER until they met: 4.0 s on the Mac on 23 December, 5 to 8 s over ten recordings, 9 to 12 s from the film's last picture to the fight.
+   Now the film goes dark over its own last quarter second, or the quarter second after a key (`AAirBattle::FilmCuts`); under the black the film is put away with
+   no glide (`FilmStep`) and the same battle seconds are flown as fast as the machine can, 30 ms of them a frame (`StraightOn`:
+   steps of 0.8 battle s, of 0.2 once the rules, a second ahead, say they meet); it stays dark until frames come quickly again, 0.12 s of them, never
+   past 1 s, and lifts over half a second at his own pace, the camera put on the fight and not swept to it. No title, no words, no count. The flight home
+   goes the same way. Of the effects of hidden steps only what begins, ends or stays is played (`AirDesk::KeepLasting`), so no minute of flak
+   sounds in one bang. The old fast run is never seen, the results are the same, and with the row off everything is item 116's to the byte.
+   Whoever lays something along a flight frame by frame (the contrails) finds steps of up to 1.6 air seconds inside one frame: hook it in after `S.Show.Advance`
+   in `StraightOn` too.
+   Tests: `air_straight_in_test` (the blink's law; ten recordings from the film to the end with the row off and on: 0.9 to 1.6 s from the film to the
+   fight, nothing in view past his pace, the same aircraft fallen, the meeting not flown past; what a hidden step leaves; the scene's side);
+   Tools/air_screen draws it (rows=flyStraightIn, film, cut=, lift=).
+   Off: -TheaterAirNoStraightIn, or the Battle rules card. In a run nobody watches: -TheaterAirTimeCut with it. The log: "Air battle: a cut ends: 10.1
+   air minutes flown behind the black in 0.9 real seconds".
+   Look for: a live raid of his own, once with the film let run out and once ended with a key: a blink, then both formations in the picture
+   and the fight on. Wrong: a jerk or a half-built picture as the black lifts, the camera sweeping across the country, a bang of many shells at once, or a black that stands for more than two seconds.
+181. **A first order from the opening film** (release 2, 25 December 2026; the row `flyFirstOrders`, OFF until Brian picks it; it needs `flyClearHud`).
+   Item 180 takes the player from the film into the fight, so there was no moment for the one order that decides it: height. Bombing raids flown in the cloud
+   came out well 72 times in 100 with the fighters sent high from the start, 61 without; for the defender 73 against 66. Now the film has one button on the picture's
+   lower edge, SEND YOUR FIGHTERS HIGH (U, or a click on it), and runs on: any other key or click takes command as before. His word is kept
+   (`AirFirstOrders::FirstWord`) and carried out after each step of the show, the hidden ones under the blink too (`AAirBattle::FirstWordStep`): each
+   fighter squadron is sent up once, as soon as it flies, while it can still be above them in time; one that would be caught on the way up stays as it
+   is. As they meet a note says what came of it. Nothing waits for the answer: a first form of this row held the sky for up to 20 seconds and was
+   never in his game. The film asks nobody who has no fighters, and never in a recording.
+   Tests: Tools/air_screen/first_orders.sh (who is asked, who is sent and when, and that every step of the show is followed by it); Tools/air_screen draws it
+   (rows=flyClearHud,flyFirstOrders live film, word, press=u).
+   Off: -TheaterAirNoFirstOrders. In a run nobody watches: -TheaterAirFirstOrders, with Tools/air_screen/first-orders.steps.txt. The log: "Air battle: his word in the
+   opening film", "1 of his fighter squadrons sent up at battle second 1.2, on his word in the film: they climb".
+   Look for: the button read at a glance and not in the way of the film; after U the film still running; the fight opening with his fighters above
+   and their dive. Wrong: the film ended by U, or the note saying they come from above while they are seen climbing.
