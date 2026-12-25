@@ -618,6 +618,16 @@ every face one smooth paint. With the word:
   seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
   soil at its foot, lichen on top).
 
+A desert battle watched the same way (25 December) showed what a painted bush needs. The bushes of dry country are in
+the ground's own picture (`T_LandSand`, bushes 0.04 to 0.24, sand 0.34 and up) and stand as models over it near the
+camera (`StandBushes`). None stood where men or vehicles went, nor where the picture has them faint, and a painted bush
+with nothing over it reads as a pool of oil. So one stands wherever the picture has one: at 0.6 of its height where men
+go, at 0.3 where wheels go; and `Laid` no longer darkens the ground at a bush's place where none is shown. Two more
+things lay on the desert like plates: the pale sand a sangar's model was built on (`LandScape::Without` takes it off, in
+the desert and in Italy) and the sand hummock under a dead shrub, whose twigs now root in the ground. A dug-in line's
+ground is the plain with stone thrown up on it in heaps, not one tone from edge to edge. All of it only with
+`fieldrows`; without the row every digest is the same.
+
 ### Rice country (release 2, the row `rice`; made anew 25 December)
 
 OFF until Brian has seen it: without the word battles in southern China

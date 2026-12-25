@@ -403,7 +403,10 @@ struct FLandRows
 			Out.Lean = float2(-(0.94f * Up + 0.34f * Side), -(-0.34f * Up + 0.94f * Side));
 			// (fresh snow or sand is lightest where it lies highest; the hollows are older and greyer)
 			float Scrub = 1.0f - Drifts;
-			float Own = 1.0f + Here * ((Clamp01(1.0f - 9.0f * Scrub * (Over.w - 0.85f)) * (Over.w - 0.5f)) * How.w * Mix1(1.0f, 0.1f + 0.9f * Shown, Scrub) + 0.07f * Drifts * (High - 0.5f) * (1.0f - Shown));
+			// (the places of the desert's bushes, the darkest of its picture, are no shade of the ground's: where none stands
+			// they were stains on it)
+			float Shade = Mix1(Over.w, 0.5f, Thorny * Clamp01((0.42f - Over.w) / 0.08f));
+			float Own = 1.0f + Here * ((Clamp01(1.0f - 9.0f * Scrub * (Over.w - 0.85f)) * (Shade - 0.5f)) * How.w * Mix1(1.0f, 0.1f + 0.9f * Shown, Scrub) + 0.07f * Drifts * (High - 0.5f) * (1.0f - Shown));
 			// (snow's is the field's own tone, the tussocks' the meadow's own colour turned)
 			float3 Second = Under.w > 0.5f ? float3(Under.x, Under.y, Under.z) : float3(Tone.x, Tone.y, Tone.z);
 			Second = float3(Second.x * Mix1(1.0f, Out.Paint.x, Tussocks), Second.y * Mix1(1.0f, Out.Paint.y, Tussocks), Second.z * Mix1(1.0f, Out.Paint.z, Tussocks));
