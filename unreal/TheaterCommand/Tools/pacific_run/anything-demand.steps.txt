@@ -73,7 +73,8 @@ load	bol-1940-02-argentina-offers-peace.json	does
 # 016: the row pressed: the room PEACE TALKS. Headline "Argentina has offered you peace." Under Argentina: "Argentina
 # has offered you peace. The offer stands while it holds Tarija. Its army goes no further this month or the next 2." and
 # "Argentina would keep Tarija, the ground it claimed. Everything else either side has taken goes back to its owner.",
-# and the button ACCEPT. Check that the long note at the head of the room is not cut off.
+# then in amber "It would end your last war: your industry goes back to half speed, about 920 a month less.", and the
+# button ACCEPT. Check that the long note at the head of the room is not cut off.
 press	ARGENTINA OFFERS PEACE
 # 017: pressed: "Bolivia makes peace with Argentina and gives up Tarija."
 press	ACCEPT	does

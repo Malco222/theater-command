@@ -23,6 +23,7 @@ import { feedClaims, lapseFeedClaims } from './bargains';
 import { SANDBOX, claimsList, mapStrength, matches, noScript, scriptDraw, treatyMonths, type DealtClaim } from './noscript';
 import { renewClaims } from './sandclaims';
 import { WATCH, keepsWatch, watchOdds, whyNoWatch } from './watch';
+import { islandOf } from './islands';
 import { truceBars } from './parley';
 
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -132,6 +133,15 @@ export type ClaimState = 'claims' | 'pressing' | 'marched';
 
 const C = HISTORY.claims;
 const groundOf = (g: Game, a: Ambition): Region[] => a.ground.map((nm) => g.byName[nm]).filter((r): r is Region => !!r);
+/** A great power's demand on a greater one in the player's hands (noscript.ts rivalOn; sandclaims.ts deals it): never with that switch off. */
+const rival = (a: Ambition): boolean => !!(a as DealtClaim).rival;
+/** Such a demand across the sea in a month it would not sail: its admirals would not risk the crossing, or its notice has run and its landing force is not at its harbour (sandclaims.ts rivalDares). */
+const shy = (a: Ambition): boolean => !!(a as DealtClaim).shy;
+/**
+ * True where the claimant is a match for the holder (noscript.ts matches), or is his rival: a rival's demand is for far
+ * ground, and what it weighs is the troops that stand there, not one country against the other.
+ */
+const fits = (g: Game, a: Ambition): boolean => rival(a) || matches(g, a.nat, a.on);
 /** The claimed ground the holder still owns and holds. */
 const stillHeld = (g: Game, a: Ambition): Region[] => groundOf(g, a).filter((r) => r.owner === a.on && r.ctrl === a.on);
 
@@ -171,7 +181,7 @@ export function readable(g: Game, a: Ambition): boolean {
  * ground lies on, and whether the odds a claim needs are there. Ground across the sea has no front to weigh: it is
  * weakly held when few stand on it.
  */
-function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fronts>[number] | undefined; good: boolean; stand: number } {
+function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fronts>[number] | undefined; good: boolean; stand: number; most: number } {
   // (Anything goes has no script, noscript.ts: a demand for ground of the player's is weighed by the troops that stand
   // on that frontier, not by the claimant's fogged count of them, which moves a quarter up or down by the month's draw.
   // The playtest of 24 December 2026, Bolivia: with the divisions brought that held Argentina off for three months it
@@ -188,8 +198,12 @@ function weigh(g: Game, a: Ambition, held: Region[]): { f: ReturnType<typeof fro
     : r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0));
   // (The most that stand on any one province of it: what a claim with no front goes by.)
   const stand = Math.max(0, ...held.map(standing));
-  const thin = !keepsWatch(g, a.on) && stand <= C.thin;
-  return { f, good: f ? f.near >= C.odds * watchOdds(g, a.on) : thin, stand };
+  // (A rival's demand, noscript.ts rivalOn, for an island of the Pacific's table: one division less than the island has
+  // room for is the most that still leaves it thinly held. Attu has room for one division, and his list asked him for
+  // three there; a garrison he can keep must count. Every other claim goes by 'thin', as before.)
+  const most = rival(a) ? Math.min(C.thin, ...held.map((r) => { const isle = islandOf(g, r); return isle ? Math.max(0, Math.floor(isle.room) - 1) : C.thin; })) : C.thin;
+  const thin = !keepsWatch(g, a.on) && stand <= most;
+  return { f, good: f ? f.near >= C.odds * watchOdds(g, a.on) : thin, stand, most };
 }
 
 /**
@@ -254,10 +268,10 @@ export interface ClaimGuard {
 export function claimGuard(g: Game, a: Ambition): ClaimGuard | null {
   const held = stillHeld(g, a);
   if (!held.length) return null;
-  const { f, stand } = weigh(g, a, held);
+  const { f, stand, most } = weigh(g, a, held);
   if (!f) {
     const kept = keepsWatch(g, a.on);
-    return { near: 0, want: 0, more: kept ? 0 : Math.max(0, Math.floor(C.thin - stand) + 1), watched: 0, watch: !kept && whyNoWatch(g, a.on) === null, apart: { stand, most: C.thin } };
+    return { near: 0, want: 0, more: kept ? 0 : Math.max(0, Math.floor(most - stand) + 1), watched: 0, watch: !kept && whyNoWatch(g, a.on) === null, apart: { stand, most } };
   }
   const at = held[0], field = g.corps.filter((c) => c.nat === a.on && !c.dead && c.kind !== 'fort' && c.divs > 0);
   const own = field.length ? Math.min(...field.map((c) => (corpsBase(g, c) * KIND[c.kind].def) / c.divs)) : genericDiv(g, a.on) * KIND.inf.def;
@@ -278,7 +292,7 @@ function asks(g: Game, a: Ambition): boolean {
   if (!noScript(g) || a.on !== g.human || a.feeds) return false;
   const n = g.nations[a.nat], H = g.nations[a.on];
   if (n.atWar.length || n.league || allied(g, a.nat, a.on) || H.atWar.length || (majorsOf(g).includes(a.nat) && bloc(H))) return false;
-  if (!matches(g, a.nat, a.on) || g.turn < ((a as DealtClaim).wakes ?? 0) || anotherOnPlayer(g, a) || notOnPlayer(g, a)) return false;
+  if (!fits(g, a) || g.turn < ((a as DealtClaim).wakes ?? 0) || anotherOnPlayer(g, a) || notOnPlayer(g, a)) return false;
   // (Nor while another neighbour's demand stands that he was shown: one demand at a time is on his list.)
   if ((claimsList(g, HISTORY.ambitions) as Ambition[]).some((b) => b.id !== a.id && b.on === a.on && !g.flags[`amb:go:${b.id}`] && g.flags[`amb:ask:${b.id}`] !== undefined)) return false;
   return stillHeld(g, a).length > 0;
@@ -297,9 +311,13 @@ export function moment(g: Game, a: Ambition): string | null {
   // beyond its strength, unless that country's other enemies make up the difference.)
   // And each bides its own month, also when the other is at war already: else every neighbour of a country the campaign
   // opens at war marches in the same spring. Nor does anybody join a war the other already fights against several.
-  if (noScript(g) && (!matches(g, a.nat, a.on) || g.turn < ((a as DealtClaim).wakes ?? 0) || H.atWar.filter((e) => g.nations[e]?.alive).length > SANDBOX.claims.crowd)) return null;
+  if (noScript(g) && (!fits(g, a) || g.turn < ((a as DealtClaim).wakes ?? 0) || H.atWar.filter((e) => g.nations[e]?.alive).length > SANDBOX.claims.crowd)) return null;
   // (And one neighbour at a time comes for the player's ground, none of them far beyond his strength: notOnPlayer.)
   if (noScript(g) && (anotherOnPlayer(g, a) || notOnPlayer(g, a))) return null;
+  // (A rival's demand, noscript.ts rivalOn: one that would come by ship holds back in a month its admirals would not risk
+  // the crossing, as his fleets and aircraft stood at the month's opening, and, once its notice has run, in a month its
+  // landing force does not stand at its harbour. sandclaims.ts rivalDares.)
+  if (shy(a)) return null;
   const held = stillHeld(g, a);
   if (!held.length) return null;
   const lost = collapseScore(g, a.on) / H.resilience;
@@ -343,6 +361,9 @@ export function claimedNow(g: Game): Set<string> {
   return out;
 }
 
+/** How a claimant comes for the ground, in the words of its cards: a rival across the sea sails, everybody else marches. */
+const goes = (a: Ambition): string => (rival(a) && a.lift ? 'sail' : 'march');
+
 /** The claimant takes the field: war on the holder, a side if the holder has enemies, and an offensive pressed for a season. */
 function march(g: Game, a: Ambition, why: string): void {
   const n = g.nations[a.nat], H = g.nations[a.on];
@@ -366,7 +387,7 @@ function march(g: Game, a: Ambition, why: string): void {
   g.flags[`amb:go:${a.id}`] = g.turn;
   if (noScript(g) && a.on === g.human) g.flags['ns:onme'] = g.turn;
   g.flags['hist:live'] = 1;
-  headline(g, 'war', `${n.name} marches for ${a.name}: ${why}. ${cap(a.why)}.`, a.nat, a.on === g.human ? groundOf(g, a)[0]?.id : undefined);
+  headline(g, 'war', `${n.name} ${rival(a) && a.lift ? 'sails' : 'marches'} for ${a.name}: ${why}. ${cap(a.why)}.`, a.nat, a.on === g.human ? groundOf(g, a)[0]?.id : undefined);
 }
 
 /** A great power of the holder's alliance that borders the claimant may stand by its ally. */
@@ -448,14 +469,14 @@ export function claimsMonth(g: Game): void {
         // (Anything goes: a neighbour that had lost the odds on the player's frontier and has them again gives its notice
         // afresh. The playtest of 24 December 2026, Bolivia: held off for three months, it marched in the fourth without a word.)
         g.flags[`amb:${a.id}`] = g.turn;
-        warning(g, 'A claim on your ground', `${n.name} presses its demand for ${a.name} again: ${why}. It will not march for ${C.notice === 1 ? 'a month' : `${C.notice} months`} at least. Your list says how many more troops there would hold it off.`, a.on, groundOf(g, a)[0]?.id, a.nat);
+        warning(g, 'A claim on your ground', `${n.name} presses its demand for ${a.name} again: ${why}. It will not ${goes(a)} for ${C.notice === 1 ? 'a month' : `${C.notice} months`} at least. Your list says how many more troops there would hold it off.`, a.on, groundOf(g, a)[0]?.id, a.nat);
       } else if (!warned) {
         g.flags[`amb:${a.id}`] = g.turn;
-        const told = `${n.name} presses its claim to ${a.name}: ${why}. ${cap(a.why)}. ${theName(H, true)} is warned that it may march.`;
+        const told = `${n.name} presses its claim to ${a.name}: ${why}. ${cap(a.why)}. ${theName(H, true)} is warned that it may ${goes(a)}.`;
         // (A claim on the player's own ground is a warning to him, on a card of its own, with the ground to look at.)
         // (Anything goes: how many divisions there would hold it off moves with both armies by the month, so the card
         // sends him to the list, where his staff says it as things stand. claimGuard, sandclaims.ts demandOnPlayer.)
-        if (a.on === g.human) { warning(g, 'A claim on your ground', `${told} It will not march for ${C.notice === 1 ? 'a month' : `${C.notice} months`} at least, and what it weighs is the troops you keep there.${noScript(g) ? ' Your list says how many more would hold it off.' : ''}`, a.on, groundOf(g, a)[0]?.id, a.nat); if (noScript(g)) g.flags[`amb:ask:${a.id}`] = g.turn; }
+        if (a.on === g.human) { warning(g, 'A claim on your ground', `${told} It will not ${goes(a)} for ${C.notice === 1 ? 'a month' : `${C.notice} months`} at least, and what it weighs is the troops you keep there.${noScript(g) ? ' Your list says how many more would hold it off.' : ''}`, a.on, groundOf(g, a)[0]?.id, a.nat); if (noScript(g)) g.flags[`amb:ask:${a.id}`] = g.turn; }
         else headline(g, 'event', told, a.nat);
       } else if (g.turn - warned >= C.notice && stale && dialDraw(g, 'march', a.id, g.turn) < C.chance * deterred(g, a.nat, [a.on])) {
         // (A staff thinks twice before a march that would bring the whole League down on it.)
@@ -476,7 +497,9 @@ export function claimsMonth(g: Game): void {
       g.flags[`amb:ask:${a.id}`] = g.turn;
       // (Ground no front reaches, a colony or an island, is no frontier: it is named.)
       const where = weigh(g, a, stillHeld(g, a)).f ? 'that frontier' : a.name;
-      warning(g, 'A neighbour demands your ground', `${n.name} demands ${a.name} of you. ${cap(a.why)}. It does not march while ${where} is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf(g, a)[0]?.id, a.nat);
+      // (A rival that would come by ship and does not dare the crossing: it is his ships and aircraft that hold it off, and the card says so.)
+      if (shy(a)) warning(g, 'A rival demands your ground', `${n.name} demands ${a.name} of you. ${cap(a.why)}. It does not ${goes(a)} while your fleets and aircraft cover those waters as they do today: its admirals will not risk the crossing. Should they leave, what it weighs is the troops you keep at ${a.name}.`, a.on, groundOf(g, a)[0]?.id, a.nat);
+      else warning(g, rival(a) ? 'A rival demands your ground' : 'A neighbour demands your ground', `${n.name} demands ${a.name} of you. ${cap(a.why)}. It does not ${goes(a)} while ${where} is held as it is today: what it weighs is the troops you keep there. Take them away and it will press the demand.`, a.on, groundOf(g, a)[0]?.id, a.nat);
     }
   }
   if (live) g.flags['hist:live'] = 1; else delete g.flags['hist:live'];

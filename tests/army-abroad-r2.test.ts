@@ -39,15 +39,15 @@ const list = (g: Game): Todo[] => { TC.load(saveGame(g)); return TC.view().todo;
 const row = (rows: Todo[], what: RegExp): Todo | undefined => rows.find((r) => what.test(r.t));
 const BACKS = /BACKS? TO THE SEA$|NO WAY BACK$/, GOAL = /(IS|ARE) THREATENED$|IS UNDER SIEGE$/;
 
-/** Three British corps at Calais with everything round it in German hands. */
-function calais(str: number, ring = true): Game {
+/** Three British corps at Calais with everything round it in German hands (a German army of `foe` divisions in each province). */
+function calais(str: number, ring = true, foe = 12): Game {
   const g = britain(), r = at(g, 'Calais');
   clear(g, r);
   for (const name of ['1st Test', '2nd Test', '3rd Test']) put(g, 'UK', name, 3, r).str = str;
   for (const j of r.nb) {
     const x = g.regions[j];
     if (!ring && x !== g.regions[r.nb[0]]) continue;
-    clear(g, x); x.ctrl = 'GER'; put(g, 'GER', `Test ${x.name}`, 12, x);
+    clear(g, x); x.ctrl = 'GER'; put(g, 'GER', `Test ${x.name}`, foe, x);
   }
   return g;
 }
@@ -68,6 +68,30 @@ describe('an army abroad with nowhere to fall back to', () => {
     const x = row(TC.view().todo, BACKS)!;
     expect(x).toBeDefined();
     expect(x.tone).toBe(1);
+  });
+
+  // (The Pacific playtest by hand of 25 December 2026, mend 6: Japan's landing force at Lingayen, detachments at their
+  // full quarter of a division, stood "at 24 to 39% of their strength, with their backs to the sea" while it besieged Manila.)
+  it('half strength is half of what a formation can hold: a detachment at its full quarter of a division is whole', () => {
+    const g = calais(0.24);
+    for (const c of g.corps) if (c.nat === 'UK' && c.reg === at(g, 'Calais').id) c.full = 0.25;
+    expect(row(list(g), BACKS)).toBeUndefined();
+    for (const c of g.corps) if (c.nat === 'UK' && c.reg === at(g, 'Calais').id) c.str = 0.1;
+    const x = row(list(g), BACKS)!;
+    expect(x.t).toBe('3 CORPS WITH BACKS TO THE SEA');
+    expect(x.tip).toContain('at 40% of their strength');
+  });
+
+  it('is not said of an army that outweighs every enemy army it can see beside it, worn or beaten: it is the one attacking', () => {
+    // (Nine British divisions at 45% weigh about four; one German division stands in each province round them.)
+    const g = calais(0.45, true, 1);
+    expect(at(g, 'Calais').nb.length).toBeLessThan(4);
+    expect(row(list(g), BACKS)).toBeUndefined();
+    const ids = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.reg === at(g, 'Calais').id).map((c) => c.id);
+    TC.attack(ids, at(g, 'Calais').nb[0]);
+    expect(row(TC.view().todo, BACKS)).toBeUndefined();
+    // Outweighed, the same corps are cornered as before.
+    expect(row(list(calais(0.45)), BACKS)).toBeDefined();
   });
 
   it('is not said where friendly land lies behind them, nor of an army at home', () => {
@@ -93,16 +117,18 @@ describe('a goal town under threat', () => {
 
   it('two marches off with the road open: amber, with who, how far, the goal and the help', () => {
     const g = egypt(12, 'Mersa Matruh'), x = row(list(g), GOAL)!;
-    expect(x).toMatchObject({ k: `goto:${at(g, 'Cairo').id}`, t: 'CAIRO IS THREATENED', tone: 1 });
+    // (25 December 2026: Alexandria, a city of Britain's own overseas within the same army's reach, shares the row,
+    // after the goal's town: troubleabroad.ts cityThreats, tests/city-overseas-r2.)
+    expect(x).toMatchObject({ k: `goto:${at(g, 'Cairo').id}`, t: '2 TOWNS OF YOURS ARE THREATENED', tone: 1 });
     expect(x.tip).toMatch(/^An Italian corps( of infantry)? stands at Mersa Matruh, two marches from Cairo\. Next month it can reach the town: /);
     expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for. You have one corps in it. ');
-    expect(x.tip).toMatch(/(Nearest other help: .+|No other army of yours can come by road or rail)\.$/);
+    expect(x.tip).toMatch(/(Nearest other help: .+|No other army of yours can come by road or rail)\. The enemy threatens Alexandria too\.$/);
     expect(TC.view().alarms).toEqual([]);
   });
 
   it('beside the town it is told as beside it, whatever its weight', () => {
     const g = egypt(1, 'El Alamein'), x = row(list(g), GOAL)!;
-    expect(x.t).toBe('CAIRO IS THREATENED');
+    expect(x.t).toBe('2 TOWNS OF YOURS ARE THREATENED');
     expect(x.tip).toContain('stands at El Alamein, beside Cairo, and can attack it next month.');
   });
 
@@ -123,7 +149,8 @@ describe('a goal town under threat', () => {
     const rows = list(g), x = row(rows, /^CAIRO IS BESIEGED$/)!;
     expect(x.tone).toBe(2);
     expect(x.tip).toContain('Cairo is a town your short campaign, Alone, asks for.');
-    expect(row(rows, GOAL)).toBeUndefined();
+    // (No second row for Cairo. The army round it stands beside Alexandria, whose own row that is: tests/city-overseas-r2.)
+    expect(rows.filter((r) => GOAL.test(r.t)).map((r) => r.t)).toEqual(['ALEXANDRIA IS THREATENED']);
   });
 });
 

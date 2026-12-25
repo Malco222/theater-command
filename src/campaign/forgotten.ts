@@ -59,19 +59,32 @@ function inHarbourSince(g: Game, f: Fleet): number | null {
   if (log[i]?.t === g.turn) i--;
   if (!voyageOn(g) || log[i]?.t !== t) return null;
   for (; i >= 0 && log[i].t === t && log[i].s === 'port' && log[i].p === f.port; i--, t--) since = t;
-  return Math.max(since ?? g.turn, ...[f.shelled, f.attacked, f.mined].map((x) => (x ?? -1) + 1));
+  return Math.max(since ?? g.turn, handedSince(f), ...[f.shelled, f.attacked, f.mined].map((x) => (x ?? -1) + 1));
 }
+
+/**
+ * The first month a fleet can have waited for him: the month after his admirals last ordered it (fleetwhy.ts writes
+ * the month, where that is switched on; 0 where it is not known). A fleet they sailed and brought in again inside one
+ * month lies in harbour in every line of its voyage log, and it was not waiting for him then (the Pacific playtest of
+ * 25 December 2026: "the Mobile Fleet at Guam (since December 1942, six months)", which the admirals had sailed in
+ * April and brought in during May 1943).
+ */
+const handedSince = (f: Fleet): number => (f.why?.[0] ?? -1) + 1;
 
 /** His idle fleets whose months the voyage log does not tell: the bridge counts those itself, month by month, as it counts the list's standing jobs. */
 export const fleetsUncounted = (g: Game, nat: string): number[] => g.fleets.filter((f) => idles(g, nat, f) && inHarbourSince(g, f) === null).map((f) => f.id);
 
-/** The fleets that wait for him, the largest first. `counted` is the bridge's own count for a fleet the log does not tell of. */
-export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => number): FleetWaiting[] {
+/**
+ * The fleets that wait for him, the largest first. `counted` is the bridge's own count for a fleet the log does not tell
+ * of. `spared`: a fleet that is in harbour by his own choice for a reason that still holds, which is not asked about
+ * (one he sent in from the OIL page while the oil is short: laidup.ts).
+ */
+export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => number, spared?: (f: Fleet) => boolean): FleetWaiting[] {
   if (!g.nations[nat]?.atWar.some((id) => g.nations[id]?.alive)) return [];
   const out: FleetWaiting[] = [];
   for (const f of g.fleets) {
-    if (!idles(g, nat, f)) continue;
-    const since = inHarbourSince(g, f), months = since === null ? counted(f.id) : g.turn - since;
+    if (!idles(g, nat, f) || spared?.(f)) continue;
+    const since = inHarbourSince(g, f), months = since === null ? Math.min(counted(f.id), g.turn - handedSince(f)) : g.turn - since;
     if (months < FLEET_WAITS) continue;
     const reach = new Set(fleetReach(g, f));
     const foe = g.fleets.find((x) => reach.has(x.zone) && atSea(x) && surfaceShips(x) > 0 && atWar(g, x.nat, nat) && fleetKnown(g, x, nat) !== 'none');
@@ -85,8 +98,8 @@ export function fleetsWaiting(g: Game, nat: string, counted: (id: number) => num
  * island or a coast of the player's lost as this month opened. Otherwise a standing job like the rest. `staff` says that
  * his admirals run the navy, so that HAND BACK TO YOUR ADMIRALS stands on the fleet's page.
  */
-export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: number) => number): ForgottenRow | null {
-  const all = fleetsWaiting(g, nat, counted), x = all[0];
+export function fleetRow(g: Game, nat: string, staff: boolean, counted: (id: number) => number, spared?: (f: Fleet) => boolean): ForgottenRow | null {
+  const all = fleetsWaiting(g, nat, counted, spared), x = all[0];
   if (!x) return null;
   const lost = g.regions.filter((r) => r.prev === nat && r.since >= g.turn - 1 && r.seas.length > 0 && atWar(g, nat, r.ctrl));
   const near = all.filter((y) => y.sea >= 0), hot = near.length > 0 || lost.length > 0, one = all.length === 1;
@@ -238,7 +251,8 @@ export function cutOffRows(g: Game, nat: string, all: CutOff[]): ForgottenRow[] 
     return {
       k: `siege:${x.region}`, tone: x.left <= 1 ? 2 : 1, ...(x.left <= 1 ? { sort: 'last' } : {}),
       t: fit(`${corps(x.corps.length)} CUT OFF ${where(r).toUpperCase()}`, `${corps(x.corps.length)} CUT OFF OVERSEAS`),
-      tip: `${upFirst(names(x.corps))} ${where(r)} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
+      // (A detachment named for its island says where it is in its own name: "299th Infantry, on Maui", not "on Maui on Maui".)
+      tip: `${upFirst(names(x.corps))}${names(x.corps).endsWith(where(r)) ? '' : ` ${where(r)}`} ${one ? 'is' : 'are'} cut off from supply. ${whose} stores run out ${x.left === 1 ? 'this month' : 'next month'}, and then ${then}.`
         + `${way ? ` ${way}` : ` The way by sea is open again: your supply ships reach ${them} as next month opens.`}`
         + ` ${off.ships ? `Or your ships can take ${off.ships < x.corps.length ? `${numberWord(off.ships)} of them` : them} off to ${placeName(g.regions[off.port].name)} this month: BY SEA on the army's tray.` : `No ship of yours can take ${them} off this month.`} A press takes ${them} in hand.`,
     };

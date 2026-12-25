@@ -1,0 +1,53 @@
+# Peace at a price (row cedepeace; OFF in the ship list until the owner answers, so the one saved game below carries
+# the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch, 13 steps, about two
+# minutes.
+# Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
+# -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
+# The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
+#   gunzip -kc saves/jap-1944-06-manchuria-falling.json.gz > "<folder of the step file>/jap-1944-06-manchuria-falling.json"
+# It is the playtester's own game of Japan (history stop 3, played by hand from September 1939), taken up in June 1944
+# with the Soviet Union in Manchuria and down into Korea, the switch turned on in the save and nothing else changed.
+# Every sentence quoted below is what the rules gave there on the version this file came with
+# (tests/peace-price-steps-r2 pins them). How any of it LOOKS, and whether a line is cut off, is only known from the
+# Mac.
+# Right: no ERROR in the log, no blank page, no sentence cut off, and two buttons on each country's entry.
+
+# ---- Japan, June 1944: Manchuria is falling ----
+# 001: the saved game opens: Japan, June 1944
+load	jap-1944-06-manchuria-falling.json	does
+# 002: the room PEACE TALKS, headed "Nobody you are fighting signs as things stand, but 10 of them would for a
+# price." The first entry is The Soviet Union. Its last two lines read "The Soviet Union will not sign as things
+# stand." and, in amber, "It would sign today at a price: you give up Seoul, Taihoku and Pyongyang; it keeps Dairen,
+# Karafuto, Chongjin and 3 more, which it holds." Beside it two buttons: ASK FOR PEACE, and in red PAY THE PRICE. Held
+# over the second, its tip reads "Peace with the Soviet Union is made at once, and it cannot be taken back. You give
+# up: Seoul, Taihoku and Pyongyang. Your armies, aircraft and ships there go home. It keeps what it holds of yours:
+# Dairen, Karafuto, Chongjin, Hamhung, Kanggye and Sinuiju. What other countries hold stays with them. A truce of 24
+# months follows." Further down (the page must scroll there) France, Belgium, Luxembourg, Denmark and Nepal ask for no ground, and their second button is MAKE
+# PEACE
+open-page	peace
+# 003: the price paid. The note says "Japan buys peace from the Soviet Union: it gives up Dairen, Seoul, Taihoku and 6
+# more." The page is read again: "Nobody you are fighting signs as things stand, but 9 of them would for a price.",
+# the Soviet Union is gone from AT WAR WITH YOU and stands under TRUCES: "Truce with the Soviet Union: 24 of 24 months
+# left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce."
+press	PAY THE PRICE	does
+# 004: Esc. On the map all of Manchuria's edge and Korea north of Pusan and Kwangju wear the Soviet Union's color,
+# Taihoku in the north of Formosa too, and no Japanese army or aircraft stands on that ground
+close
+# 005: 19 armies still have moves left: the first press shows the nudge
+end-month
+# 006: the second ends the month. July 1944, and the month's card, which leads "Peace between Japan and the Soviet
+# Union"
+end-month		does
+# 007: Esc puts the card away
+close
+# 008: PEACE TALKS again: the truce now has "23 of 24 months left"
+open-page	peace
+# 009: Esc
+close
+# 010 to 012: OPTIONS, THIS WAR: the switch "Peace at a price" reads ON (this saved game has it on; a new campaign has
+# it OFF until the owner has chosen)
+press	MENU
+press	OPTIONS
+press	THIS WAR
+# 013: back on the map
+press	BACK TO THE WAR

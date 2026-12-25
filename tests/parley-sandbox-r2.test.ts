@@ -269,7 +269,9 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     expect(news.text).not.toContain('goes no further');
     const card = parleyCard(g, 'PAR')!;
     expect(card).toMatchObject({ signs: true, offer: true });
-    expect(card.offered).toBe(`Paraguay has offered you peace. The offer stands while it holds ${ground}. Its army no longer waits for your answer.`);
+    // (and what that means is said with it: the war in full, and what of his its army can reach)
+    expect(card.offered).toMatch(new RegExp(`^Paraguay has offered you peace\\. The offer stands while it holds ${ground}\\. Its army no longer waits for your answer\\. It fights the war in full now and can reach [^.]+\\.$`));
+    expect(card.urgent).toBe(true);
     expect(card.terms).toEqual([`Paraguay would keep ${ground}, the ground it claimed. Everything else either side has taken goes back to its owner.`]);
     expect(card.tips!.accept).toContain(`Paraguay keeps ${ground}`);
     expect(card.lines.join(' ')).not.toMatch(/undefined|NaN|\{|\}|\bPAR\b|\bBOL\b|Each side keeps the ground it holds/);
@@ -405,17 +407,23 @@ describe('a war a neighbour began for a claim on the player (parley.ts parleySet
     expect(shut()).toEqual(mine());
     expect(said()).toBe(`Its army goes no further this month or the next ${stand - 1}.`);
     expect(parleyCard(g, 'PAR')!.tips!.chip).toContain('Its army goes no further this month or the next');
+    expect(parleyCard(g, 'PAR')!.urgent).toBeUndefined();
     opening(g, stand - 2);
     expect(said()).toBe('Its army goes no further this month or the next.');
     opening(g);
     expect(claimAims(g, 'PAR')).toEqual([]);
-    expect(said()).toBe('Its army goes no further this month.');
+    // (the last month it stands: what comes is said a month before it comes, and his list shows the offer in red)
+    expect(said()).toMatch(/^Its army goes no further this month\. From next month it fights the war in full and can reach [^.]+\.$/);
+    expect(said()).not.toContain('no longer signs');
+    expect(parleyCard(g, 'PAR')!.urgent).toBe(true);
+    for (const nm of said().replace(/^.* can reach /, '').replace(/\.$/, '').replace(/ and \d+ more$/, '').split(/, | and /)) expect(g.byName[nm], nm).toMatchObject({ ctrl: 'BOL' });
     // (a save keeps the count)
     expect(claimAims(loadGame(saveGame(g))!, 'PAR')).toEqual([]);
     opening(g);
     expect(claimAims(g, 'PAR')).toBeNull();
     expect(shut()).toEqual([]);
-    expect(said()).toBe('Its army no longer waits for your answer.');
+    expect(said()).toMatch(/^Its army no longer waits for your answer\. It fights the war in full now and can reach [^.]+\.$/);
+    expect(parleyCard(g, 'PAR')!.urgent).toBe(true);
     expect(parleyOffer(g, 'PAR')).toBe(true);
     // (taken back, it is the province again; and held again the season is counted from the start)
     hold(g, ground, 'BOL');

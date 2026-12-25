@@ -47,12 +47,14 @@ import { whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
+import { withered } from './wither';
+import { rivalShut } from './parley';
 import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
-import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
+import { PACIFIC, coversBeaches, hopAims, hopShores, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { lostOverSea } from './staff';
 import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
-import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
+import { aloneLine, allied, thornGround, assess, atWar, capture, chanceOn, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
 import { fits, islandOf, roomRefusal, roomSays } from './islands';
 import { placesTaken } from './postroom';
 import { traitFleet, traitSeaLoss } from './traits';
@@ -60,6 +62,9 @@ import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, g
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
+import { cityShutLine, type BesideCard } from './cityshore';
+import { trueWatchOn } from './truewatch';
+import { landingsFor } from './difficulty';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -1451,6 +1456,12 @@ function harbourWrecked(g: Game, p: Region): string | null {
   return out > 0 ? `The harbour of ${placeName(p.name)} is wrecked: no ship will use it for ${out === 1 ? 'a month' : `${out} months`} more.` : null;
 }
 
+
+/** Why a withered island garrison (ruling 173(e), wither.ts) boards no ship: the corps card's own reason, with its name. */
+function witheredAboard(g: Game, cs: Corps[]): string {
+  const l = cs.map((c) => c.name), who = l.length === 1 ? l[0] : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`;
+  return `${who} ${l.length === 1 ? 'is' : 'are'} cut off and out of stores on ${placeName(g.regions[cs[0].reg].name)}: ${l.length === 1 ? 'it' : 'they'} cannot attack, march or sail until stores reach ${l.length === 1 ? 'it' : 'them'} by sea.`;
+}
 /** Why a corps cannot be shipped to a friendly port, or null if it can. */
 export function whyNotShip(g: Game, c: Corps, to: Region, rides = false): string | null {
   const why = whyNotQuay(g, c, to, rides);
@@ -1476,6 +1487,9 @@ export function whyNotQuay(g: Game, c: Corps, to: Region, rides = false): string
   if (c.town !== undefined) return !from.port ? `${placeName(from.name, true)} has no port: troops are shipped from one port to another.` : harbourWrecked(g, from) ?? (!rides && ownShips !== c.nat ? noLift(g, c.nat, 1) : null) ?? garrisonAboard(g, c);
   // (The 1.5.3 review. On the eve of war no month passes: a corps brought out of its town then has moved nowhere, though
   // it has no move until the war opens.)
+  // (The Pacific playtest of 24 December 2026, A57: a corps starved for months on Marcus Island was refused with "has
+  // not moved this month". Ruling 173(e)'s garrison has no move because it has withered: the refusal says that.)
+  if (c.kind !== 'fort' && withered(g, c)) return witheredAboard(g, [c]);
   if (c.kind === 'fort' || c.ap < Math.min(4, c.apMax)) return c.kind !== 'fort' && g.flags.eve === 1 ? `No ship for ${c.name} before the war opens: the voyage takes a whole month of movement, and it has less.` : 'Only a corps that has not moved this month can embark.';
   // (The place at fault is named, so a refused order by sea says what is wrong with it: the UI director, build 1638.)
   if (to.id === from.id) return `They are in ${placeName(to.name)} already.`;
@@ -1584,6 +1598,10 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (gunsRule(g) && !cs.some(fights) && !allied(g, nat, to.ctrl) && !gunsMayFollow(g, cs[0], to)) return aloneLine(cs);
   // (By the book a computer staff lands nobody beyond the record's line: line.ts. Never the player's.)
   if (lineShut(g, nat, to)) return `By the book, ${to.name} lies beyond the record's line this month.`;
+  // (A rival's demand, noscript.ts rivalOn. A country that came for ground it named puts nobody ashore anywhere else on
+  // the player's coast while it fights him alone and its offer of peace is young: parley.ts rivalShut, as its army
+  // marches nowhere else, ai.ts shutTo. Never the player's own landings: the ground is his.)
+  if (rivalShut(g, nat, to)) return `${n.name} came for the ground it named, and lands nowhere else this month.`;
   if (airborne(cs)) {
     if (cs.some((c) => c.nat !== nat || c.reg !== from.id)) return 'An airborne force takes off from one place.';
     if (!allied(g, nat, from.ctrl)) return 'Airborne troops take off from friendly airfields.';
@@ -1611,6 +1629,9 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   const inside = cs.filter((c) => c.town !== undefined);
   if (inside.length) return liftShort() ?? garrisonsAboard(g, inside);
   if (cs.some((c) => c.kind === 'fort')) return 'Only corps that have not moved this month can embark.';
+  // (A57, as in whyNotShip: a withered island garrison is told what holds it, by name where others sail with it.)
+  const gone = cs.filter((c) => withered(g, c));
+  if (gone.length) return witheredAboard(g, gone);
   if (cs.some((c) => c.ap < Math.min(4, c.apMax))) return g.flags.eve === 1 ? 'No landing is made before the war opens.' : 'Only corps that have not moved this month can embark.';
   if (!to.seas.length) return `${to.name} has no coast.`;
   if (allied(g, nat, to.ctrl) || cs.some((c) => !atWar(g, c.nat, to.ctrl))) return `${to.name} is not enemy ground.`;
@@ -1629,8 +1650,31 @@ export function whyNotLand(g: Game, cs: Corps[], to: Region): string | null {
   if (!seaPath(g, nat, from, to, { max: NAVY.landing.range, surprise: surpriseOn(g, nat, to) })) return laneWhy(g, nat, from, to, laneBar(g, nat, from, to, surpriseOn(g, nat, to)));
   // Troopships cannot cross under an enemy sky. Only surprise, or winning the sky over the beach, gets them there.
   if (!surpriseOn(g, nat, to) && skyDenies(g, nat, to.id)) return `${g.nations[to.ctrl].adj} fighters still hold the sky over ${to.name}, and no invasion fleet can cross under them. Win the sky there first.`;
+  // (Release 2, cityshore.ts: nor from the sea in a city enemy troops hold, where there is ground beside it to come by.
+  // Null with that switch off. Asked of a force that could otherwise sail there, after the ships, the sea and the sky:
+  // asked before them it told a player from any port on earth whether a city he could not see was held, where his
+  // landing card says as much only of a shore within his reach. To him it names the shores beside the city that this
+  // force's own card lets it reach: besideCard.)
+  const city = cityShutLine(g, nat, to, nat === g.human ? (x) => besideCard(g, cs, x) : undefined);
+  if (city) return city;
   // (The island's room is asked last, of a force that could otherwise sail: every older refusal is said as it was.)
   return islandFull(g, cs, to);
+}
+
+/**
+ * What a force's own landing card says of a shore beside a city that is shut to it (cityshore.ts cityShutLine): why
+ * it cannot land there; or how good a landing it is, the lower the better, as the card's own headline ranks it: a sea
+ * behind the beach that stays open before a contested one, an island held on what the force carries, and a beach the
+ * enemy can cut off; within each the better chance on the beach first; and a fight all but lost last of all. The sea
+ * as the force's own side knows it. It reads the plan and changes nothing.
+ */
+function besideCard(g: Game, cs: Corps[], x: Region): BesideCard {
+  const p = planLanding(g, cs, x);
+  if (p.why) return { why: p.why, rank: 0 };
+  const h = p.hold ? { ...p.hold, ...(p.hold.known ? { open: p.hold.known.open, contested: p.hold.known.contested } : {}) } : null;
+  const sea = !h || (h.open && !h.contested) ? 0 : h.open ? 1 : h.island ? 2 : 3;
+  const beach = p.assess ? chanceOn(p.assess.odds, p.assess.dice) : 1;
+  return { why: null, rank: (beach < 0.3 ? 10 : 0) + sea + (1 - beach) * 0.999 };
 }
 
 /**
@@ -2274,7 +2318,7 @@ function armyReach(g: Game, nat: string): Uint8Array {
 }
 
 /** One crossing looked at: the lane (through a closed sea if there is no other), what bars it, and its account. */
-function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingOutlook, 'foe' | 'owner' | 'home' | 'planned'> | null {
+export function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: ReturnType<typeof skyReach>): Omit<CrossingOutlook, 'foe' | 'owner' | 'home' | 'planned'> | null {
   const n = g.nations[nat];
   let path = seaPath(g, nat, from, to, { max: NAVY.landing.range });
   let shut = -1;
@@ -2419,6 +2463,9 @@ export function coastReport(g: Game, att: string): void {
   const W = NAVY.watch;
   const n = g.nations[att];
   if (!W || !seaWar(g) || !n?.alive || n.sealift <= 0 || !n.atWar.length) return;
+  // (Release 2, truewatch.ts: where that rule reads, the player's watch asks of a staff that lands of its own accord
+  // in the Pacific whether a landing can sail, as his month opens: watchnow.ts. Nothing with that switch off.)
+  const truly = trueWatchOn(g) && att !== g.human && hopShores(g, att) !== null;
   // The field corps on a quay as the month closes: they will have had no march to make when the next one opens. A town's garrison is not counted.
   const idle = (r: Region): number => r.units.reduce((s, u) => s + (u.nat === att && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && !u.town ? 1 : 0), 0);
   const quaysOf = (least: number): Region[] => g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, att, r.ctrl) && idle(r) >= least && !harbourShut(g, att, r)).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
@@ -2434,7 +2481,10 @@ export function coastReport(g: Game, att: string): void {
     // (The Japan playtest of 15 December 2026, finding 6: only a coast the landing rules' own count of the Pacific's
     // landing ships would carry these troops to, so the watch never warns of a landing that cannot come.)
     const ours = lost.filter((r) => r.ctrl === d);
-    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g, att, r));
+    // (A rival's demand, parley.ts rivalShut, played by hand on 24 December 2026: while Japan was bound to Attu alone the
+    // watch warned America twice that three corps at Kushiro could try a landing at Puget Sound. True of the ships, not of
+    // the rule: a coast that country's ships leave alone this month is no coast the watch warns for.)
+    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g, att, r) && !rivalShut(g, att, r));
     if (!coasts.length) continue;
     let seen: { quay: Region; coast: Region; corps: number } | null = null;
     for (const q of ours.length ? lone : quays) {
@@ -2460,6 +2510,11 @@ export function coastReport(g: Game, att: string): void {
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
     if (landedOn(g, att, d)) continue;
     const force = seen.corps === 1 ? 'one corps' : `${seen.corps} corps`;
+    // (Release 2, truewatch.ts: against such a staff the older card, of troops and ships on a quay with his home coast
+    // in reach, is not written for a coast of the Pacific's ground: there the watch reports a landing that can sail,
+    // and no other. It is kept for ground of this enemy's own country that he holds, and for a rival that lands by its
+    // level's own rules.)
+    if (d === g.human && truly && !ours.length && pacificGround(g, seen.coast) && !landingsFor(g, att)) continue;
     if (d === g.human) {
       // (The campaign playtest of 24 December 2026: six such warnings for Hamburg in two years, "a landing could come as soon
       // as next month", and none came; in some of them his own fighters held the sky, which no landing crosses under.) The watch sees troops
@@ -6570,11 +6625,19 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   bookSeaAction(g, z, win);
   // (Ruling 240: the ships damage control kept afloat, a line for each fleet that has any.)
   const afloat = [...mine.map((f, i) => keptAfloat(f, keptA[i])), ...met.map((f, i) => keptAfloat(f, keptD[i]))].filter(Boolean);
-  headline(g, 'battle', `${cap(names(win))} ${win.length === 1 ? 'defeats' : 'defeat'} ${names(lose)} ${where}: ${shipList(ls)} sunk${shipCount(ws) ? ` for the loss of ${shipList(ws)}` : ''}.${afloat.length ? ` ${afloat.join(' ')}` : ''}`, win[0].nat, undefined, { arm: 'sea', won: win[0].nat, lost: lose[0].nat });
+  // (The Pacific playtest of 24 December 2026, J62: "The China Area Fleet defeats the Pacific Fleet in the Tsushima
+  // Strait", two cruisers and five destroyers against four battleships and twenty destroyers, read nine times in
+  // twenty months. The fleets were 12 of the winner's 124: the aircraft from the coast were the rest.) Where the
+  // winner's air from the coast outweighs its fleets as they were counted, the headline and the fleets' logs name
+  // the aircraft first. Words only: no dice, no ship and no record is touched.
+  const byAir = won ? airA > powA : airD > (at ? powD * at.anchor + at.shore : powD);
+  const victor = byAir ? `Aircraft from the coast and ${names(win)} defeat` : `${cap(names(win))} ${win.length === 1 ? 'defeats' : 'defeat'}`;
+  headline(g, 'battle', `${victor} ${names(lose)} ${where}: ${shipList(ls)} sunk${shipCount(ws) ? ` for the loss of ${shipList(ws)}` : ''}.${afloat.length ? ` ${afloat.join(' ')}` : ''}`, win[0].nat, undefined, { arm: 'sea', won: win[0].nat, lost: lose[0].nat });
   // (Release 2, voyage.ts) Each fleet's log has the action, from its own side: a record only, nothing with that switch off.
   const sankA = total(def), sankD = total(att);
-  mine.forEach((f, i) => noteFight(g, f, `${won ? 'Won' : 'Lost'} a fleet action ${where} against ${names(met)}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
-  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : 'Won'} a fleet action ${where} against ${names(mine)}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
+  const airOurs = byAir ? ', with the aircraft from the coast' : '', airTheirs = byAir ? ' and the aircraft from its coast' : '';
+  mine.forEach((f, i) => noteFight(g, f, `${won ? 'Won' : 'Lost'} a fleet action ${where} against ${names(met)}${won ? airOurs : airTheirs}: sank ${shipList(sankA)}, lost ${shipList(att[i].sunk)}.`));
+  met.forEach((f, i) => noteFight(g, f, `${won ? 'Lost' : 'Won'} a fleet action ${where} against ${names(mine)}${won ? airTheirs : airOurs}: sank ${shipList(sankD)}, lost ${shipList(def[i].sunk)}.`));
   return rep;
 }
 

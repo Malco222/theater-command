@@ -239,7 +239,7 @@ describe('the harbour struck, and nothing more', () => {
     expect(parleyMonths(g, 'USA')).toBe(0);
     const b = parleyAsk(g, 'USA');
     expect(b.ok).toBe(false);
-    expect(b.said).toBe('America will not talk yet: it has not lost more ground to you than it has taken from you. All three must hold together for 6 months running: 0 of 6 months so far.');
+    expect(b.said).toBe('America will not talk yet: it has not lost more ground to you than it has taken from you by the 5 it takes (you are 5 short). All three must hold together for 6 months running: 0 of 6 months so far.');
     expect(parleyCard(g, 'USA')!.then).toBe('America will not talk yet.');
     // Asking costs nothing and throws no dice: the war is what it was.
     const before = saveGame(g);
@@ -303,7 +303,7 @@ describe('Japan holds the Pacific: peace for the asking', () => {
     expect(card.rows).toEqual([
       { text: 'It cannot come at you by sea', met: true, now: '' },
       { text: 'It cannot come at you by land', met: true, now: '' },
-      { text: 'It has lost more ground to you than it has taken from you', met: true, now: '' },
+      { text: 'It has lost more ground to you than it has taken from you, by 5 or more', met: true, now: '' },
     ]);
     expect(card.terms[0]).toBe('Each side keeps the ground it holds.');
     expect(card.terms[1]).toBe('You would keep Manila, Honolulu, Pearl Harbor and 6 more.');
@@ -393,7 +393,7 @@ describe('China, at a land front', () => {
     const g = loadGame(japan)!;
     // (On the first day neither holds: its armies stand, and it has lost nothing in the war the player fights.)
     expect(parleyRead(g, 'JAP', 'CHN')).toEqual({ sea: true, land: false, ground: false, all: false });
-    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
+    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you by the 5 it takes (you are 5 short; what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
     // Five inland cities fall, and its armies stand all the same.
     parleyMonth(g);
     take(g, INLAND, 'JAP');
@@ -413,8 +413,8 @@ describe('China, at a land front', () => {
     opening(g, 12);
     expect(parleyMonths(g, 'CHN')).toBe(0);
     expect(parleyOffer(g, 'CHN')).toBe(false);
-    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
-    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false, now: 'You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).' });
+    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it has not lost more ground to you since this campaign began than it has taken from you by the 5 it takes (you are 5 short; what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
+    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you, by 5 or more', met: false, now: 'You are 5 short; each place counts for the number beside it. Of its own ground, what lies beside ground your side holds: Changsha (1), Foochow (1). The place of its own that counts most is Chungking (4).' });
     for (const l of parleyCard(g, 'CHN')!.lines) plainWords(l);
   });
 

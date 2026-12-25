@@ -1,0 +1,33 @@
+{
+  "_about": {
+    "what": "The coast watch reports real sailings (release 2, src/campaign/truewatch.ts and watchnow.ts; built 25 December 2026; its ship list row is ON since the owner's pick \"Use the rebuilt warnings\" of that day, for the update after 26 December's, only if it runs without faults on the owner's MacBook Air). One rule behind one switch (the flag 'truewatch', acts 'truewatchrule:on' and 'truewatchrule:off', ship list row 'truewatch'). From the Pacific playtest of 24 December 2026, notes J56, J67 and A61: as Japan the watch warned thirteen times of landings at Kushiro and Kyoto that never came, and none of the four landings that did come was warned of; as America it warned four months running of the same force.",
+    "rule": "Where this rule reads, the watch warns a player of a landing only where one can sail as things stand. As his month opens it asks of every enemy staff that lands of its own accord in the Pacific (pacific.ts hopShores) what that staff asks itself before a landing (ai.ts hop): troops free for it in a harbour of its side within a landing's reach of a shore he holds, and kept for no other shore; a way there his ships do not keep closed; a sky over the shore his fighters do not hold; a crossing no riskier than the staff's own figure (open.json descent.risk); a sea behind the beach it could keep open, where it heeds that; and a force with the staff's own odds against what holds the shore (open.json descent.odds), that passes its test of strength. A shore that passes every one is reported: one card a month for each enemy, naming the harbours such forces stand in and their shores, and a red row for as long as a way lies open. The row asks again as he moves his ships, his aircraft and his garrisons, so that a shore he covers leaves it at once.",
+    "kept": "The older card, of any two corps left on a quay within reach of his home coast, is no longer written for a coast of the Pacific's ground against such a staff. It is kept everywhere else, for ground of the enemy's own country that he holds across the water (staff.ts lostOverSea), and for a rival that lands by its level's own rules (difficulty.ts landingsFor). What a computer's coast watchers report of the player's own gatherings is as before, and so is everything a computer staff does: no staff plans or lands differently, and a war between computers is the same war with the switch on or off.",
+    "limit": "The watch reads the map as the player's month opens, and says 'can sail', never 'will'. A staff whose own fleet or fighters clear a way later in the month can still land where the watch saw the way barred, and one with other uses for its troops that month does not come where the watch saw the way open. Measured on three of the playtest's wars (46 months, 16 landings on shores the player held): 8 of the 16 were in the row as their month opened and 9 had a card in the half year before; the watch wrote 15 cards, 7 of them followed within three months by a landing on a shore they named; of the 36 shore-months the row called open, a landing came in 11 within a month. The older watch wrote 14 cards, none of them followed by a landing, and warned of none of the 16."
+  },
+  "_again": "Months before the same shore is named by a card again, whether its way has stayed open or was barred in between (a fleet that goes in to refit every other month opens and bars the same crossing all year: the row says so each time, a card twice a year).",
+  "again": 6,
+  "_names": "The most shores the red row names in its tip.",
+  "names": 4,
+  "_cardNames": "The most shores a card names (the worthiest first), and the most harbours where it names more than one; the rest are counted.",
+  "cardNames": 3,
+  "_keep": "The most open shores kept for the row (the worthiest first). Each is asked again whenever the list is drawn.",
+  "keep": 6,
+  "_quays": "The most harbours asked for each shore and each enemy, the nearest first (a staff sails from the nearest that has a force that will do).",
+  "quays": 3,
+  "says": {
+    "on": "The coast watch reports real sailings is on. In the Pacific the watch warns you of a landing only where one can sail as things stand: enemy troops free for it in a harbour within reach, a crossing your ships and aircraft do not bar, and a shore whose garrison would not throw them back. You get a card when a shore's way first lies open, and a red row for as long as it does. Troops that only wait on a quay are no longer reported there.",
+    "off": "The coast watch reports real sailings is off. The watch reports any enemy troops and shipping left on a quay within reach of your home coast, and names the coast nearest to them.",
+    "card": "The coast watch reports {adj} shipping gathering at {quay}, with troops on the quays: enough to carry {force}. Nothing bars their way to {shores}, and they can sail before you next give orders. {stop}",
+    "cardMany": "The coast watch reports {adj} shipping gathering at {n} harbours: {quays}, with troops on the quays, enough to carry {force} in all. Nothing bars their way to {shores}, and they can sail before you next give orders. {stop}",
+    "cardMore": "{n} more of your shores",
+    "stop": "Ships of yours on the crossing, fighters over {shore} or a garrison strong enough to throw them back would hold them off.",
+    "stopBare": "Ships of yours on the crossing, fighters over {shore} or troops in it would hold them off: nobody holds it now.",
+    "stopMany": "Ships of yours on a crossing, fighters over a shore or a garrison strong enough to throw them back would hold them off there.",
+    "rowOne": "A LANDING CAN SAIL FOR {SHORE}",
+    "rowMany": "LANDINGS CAN SAIL FOR {n} OF YOUR SHORES",
+    "rowTip": "{list}{more} Nothing bars the way as things stand. Close the crossing with a fleet, hold the sky over the shore, or strengthen its garrison, and it leaves this list. A press goes to {first}.",
+    "rowLine": "{Adj} troops at {quay} can land on {shore}.",
+    "rowMore": " And {n} more."
+  }
+}
