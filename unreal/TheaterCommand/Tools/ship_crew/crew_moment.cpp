@@ -195,7 +195,7 @@ int main(int Argc, char** Argv)
 
 	ShipFineCore::Mesh Her;
 	{
-		const std::string Packed = Text(Fine + ".near.shp");
+		const std::string Packed = Text(Fine + ".mid.shp");
 		uint32_t Long = 0;
 		const size_t Head = ShipFineCore::PackedHead(reinterpret_cast<const uint8_t*>(Packed.data()), Packed.size(), Long);
 		std::vector<uint8_t> Raw(Long);
