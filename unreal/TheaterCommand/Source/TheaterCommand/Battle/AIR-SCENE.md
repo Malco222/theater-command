@@ -4742,8 +4742,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    have a shape, thrown fast, stopped by the air within a second, and only a few great pieces.
    - **the blast** (`Tools/ship_debris`: debris.cpp, sheet.py, make_sheet.sh; T_ShipDebris.png, 4096 by 4096): 6,500 fragments thrown out of a deck by numbers, each slowed by its size,
      tumbling and blurred by its speed, the hot ones drawing ragged arcs of smoke that the air stirs, rendered lit from three sides, 56 pictures over 7.5 s. In the game it is one
-     piece that shows the film (Bit::Film 6), as wide as the recipe's film_m says: 96 to 122 m for a thousand-pound bomb.
-   - **the great pieces** (Film 7): a sheet of deck on its beams, a bent plate, a length of catwalk, splintered timbers, modelled and rendered in 32 poses each. Three to seven to a
+     piece that shows the film (Bit::Film 7), as wide as the recipe's film_m says: 96 to 122 m for a thousand-pound bomb.
+   - **the great pieces** (Film 8): a sheet of deck on its beams, a bent plate, a length of catwalk, splintered timbers, modelled and rendered in 32 poses each. Three to seven to a
      blow, 2.4 to 8.5 m long, they turn over, go up over her mast and are down in the sea within seven seconds. At most two of them throw up water, low and broad; the
      others only beat the sea white, and the small ones patter down round her.
    - It costs less: a bomb 12 to 16 of the kit's 3,000 pieces where item 171's took 190 to 260, a magazine 33 for 550. They have dice of their own: every other burst is as it was, to

@@ -2874,11 +2874,16 @@ float LrWay = Lr.Way(LrNear);
 float LrSharp = exp2(View.MaterialTextureMipBias);
 float2 LrStepX = ddx(LrWhere);
 float2 LrStepY = ddy(LrWhere);
-float4 LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
-	Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
+float4 LrRead;
+if (Lr.Grown(LrNear) > 0.5f)
+	LrRead = LrSward.SampleGrad(LrSwardSampler, LrWhere.yx / 32.0f, LrStepX.yx * (LrSharp / 32.0f), LrStepY.yx * (LrSharp / 32.0f));
+else
+	LrRead = LrRows.SampleGrad(LrRowsSampler, Lr.Turned(LrWay, LrWhere.y, LrWhere.x),
+		Lr.Turned(LrWay, LrStepX.y, LrStepX.x) * LrSharp, Lr.Turned(LrWay, LrStepY.y, LrStepY.x) * LrSharp);
+float LrLongest = sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY)));
 return Lr.Tint(LrNear, Lr.Between(LrA, LrB, LrC, LrD, LrPart.x, LrPart.y), LrRead, LrLieA, LrLieB, LrUp, LrHow.x, LrHow.y, LrHow.z, LrGreen,
 	Lr.Turned(LrWay, LrWhere.y, LrWhere.x).x * 24.0f, (abs(Lr.Turned(LrWay, LrStepX.y, LrStepX.x).x) + abs(Lr.Turned(LrWay, LrStepY.y, LrStepY.x).x)) * 24.0f,
-	sqrt(max(dot(LrStepX, LrStepX), dot(LrStepY, LrStepY))));
+	LrLongest, LrLongest * LrLongest / max(abs(LrStepX.x * LrStepY.y - LrStepX.y * LrStepY.x), 0.0000001f), LrDeep, LrWorn);
 """
 
 
@@ -3005,6 +3010,7 @@ def build_land_surface(rows=False, tracks=False):
     bump_picture = land_texture("T_LandBump")
     patch_picture = land_texture("T_LandLie" if rows else "T_LandPatch")
     rows_picture = land_texture("T_LandRows") if rows else None
+    sward_picture = land_texture("T_LandSward") if rows else None
 
     def sample(texture, uv, x, y):
         n = node(m, unreal.MaterialExpressionTextureSample, x, y, texture=texture, sampler_type=sampler_for(texture))
@@ -3170,7 +3176,10 @@ def build_land_surface(rows=False, tracks=False):
                 # (its corner's metres east and north, how many of its points go to a metre; how wide and high it is)
                 "LrPlace": vector(m, "FieldPlace", (0.0, 0.0, 0.5, 0.0), -2000, 3000), "LrSize": vector(m, "FieldSize", (0.0, 0.0, 0.0, 0.0), -2000, 3150),
                 # (how strong the rows are, the rank edge of a field, a lane's tracks; how green a lane's verge grows)
-                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 3300), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 3450)}
+                "LrHow": vector(m, "FieldRows", (0.9, 0.6, 1.0, 0.0), -2000, 3300), "LrGreen": scalar(m, "LaneGreen", 1.0, -2000, 3450),
+                # (how far off it is, metres, and where the sward is trodden bare: the rank grass past the standing clumps)
+                "LrDeep": depth, "LrWorn": wear,
+                "LrSward": node(m, unreal.MaterialExpressionTextureObject, -2000, 3550, texture=sward_picture, sampler_type=sampler_for(sward_picture))}
         base = times(m, base, custom(m, -1500, 2500, "LandFieldRows", _land_rows_text(), pins, ()), -250, 0)
     lit_top = plus(m, times(m, sat(skyward, -500, -200), scalar(m, "TopLight", 0.26, -500, -120), -350, -200), 1.0, -200, -200)
     # The wind's gusts running over the grass and the corn as a sheen (wind_sheen; nothing unless C++ says "Sheen"):
@@ -5847,7 +5856,7 @@ def build_sea_fire_or_tell():
 # reaches each spot from the right (red), from above (green) and from the left (blue), and what none reaches is not black but
 # the grey-blue of the sky's own light in it, WaterShade; its alpha is what it hides, eaten from its thin edges in by Wear.x, and
 # Wear.y is how far its foot is lost in the white water round it, from high up.
-# Where Shows.x is 6 it is what a blast throws off a ship, and where it is 7 one great piece of it turning over, both out of a
+# Where Shows.x is 7 it is what a blast throws off a ship, and where it is 8 one great piece of it turning over, both out of a
 # third sheet (TheaterFx::Battle::SetFilmWreck; Tools/ship_debris): the blast's 56 pictures eight to a row, and under them the
 # four pieces' 32 each, a row to a piece. A picture holds how pale each spot is under the light from the right, from above and
 # from the left, sky and all, so the light is only weighed and laid on the piece's colour.
@@ -5865,9 +5874,9 @@ if (Shows.x > 0.5)
 	float Frame = Shows.y + 0.01;
 	float Part = frac(Frame);
 	[branch]
-	if (Shows.x > 5.5)
+	if (Shows.x > 6.5)
 	{
-		bool bPiece = Shows.x > 6.5;
+		bool bPiece = Shows.x > 7.5;
 		float Across = bPiece ? 32.0 : 8.0;
 		float Down = bPiece ? 28.0 : 0.0;
 		float One = floor(Frame);
@@ -6025,14 +6034,43 @@ return max(Lit, 0.0) * Tint;
 """
 
 
-def battle_fire_sheet(name):
-    """One of the sheets that Tools/battle_fire/make_sheets.sh paints (kept beside its makers): brought in under
-    /Game/Campaign/Textures/Battle as plain numbers, BC7, always whole in memory, as the sea fire's is."""
+# What M_LandFilm does before that (build_battle_fire): where Shows.x is 6 the piece is a shell burst in the ground, out of a
+# sheet of its own: two films of 64 pictures, sixteen to a row (TheaterFx::Battle::SetFilmBursts; Tools/land_burst). A picture
+# holds how much light comes back from each spot from the right (red), from above (green) and from the left (blue), less from
+# black smoke than from dust; what gives none back is not black but has the sky's own light in it, BurstShade. Its alpha is
+# what it hides, eaten from its thin edges in by Wear.x as the smoke goes.
+LAND_FILM_BURST_HLSL = """
+[branch]
+if (Shows.x > 5.5)
+{
+	float2 Own = clamp(Spot, 0.004, 0.996);
+	float2 Grid = float2(16.0, 8.0);
+	float Frame = Shows.y + 0.01;
+	float One = fmod(floor(Frame), 128.0);
+	float Two = fmod(One + 1.0, 128.0);
+	float4 Is = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(One, 16.0), floor(One / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	float4 Next = Texture2DSampleGrad(Burst, BurstSampler, (float2(fmod(Two, 16.0), floor(Two / 16.0)) + Own) / Grid, SlopeX / Grid, SlopeY / Grid);
+	float4 Film = lerp(Is, Next, frac(Frame));
+	float Side = abs(Light.x);
+	float Lights = Side * (Light.x >= 0.0 ? Film.r : Film.b) + Light.y * Film.g + (1.0 - Side - Light.y) * 0.5 * (Film.r + Film.b);
+	Lights = saturate(1.5 * pow(max(Lights, 0.0), 1.2));
+	Lit *= BurstShade + (1.0 - BurstShade) * Lights;
+	float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
+	There *= 1.0 - Thin * sqrt(Thin);
+}
+else
+"""
+LAND_FILM_LOOK_HLSL = BATTLE_FIRE_LOOK_HLSL.replace("[branch]\n", LAND_FILM_BURST_HLSL.lstrip("\n") + "[branch]\n", 1)
+
+
+def battle_fire_sheet(name, maker="battle_fire", script="make_sheets.sh"):
+    """One of the sheets that Tools/battle_fire/make_sheets.sh paints (kept beside its makers; or another maker's): brought in
+    under /Game/Campaign/Textures/Battle as plain numbers, BC7, always whole in memory, as the sea fire's is."""
     import os
     folder = "/Game/Campaign/Textures/Battle"
-    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "battle_fire", name + ".png")
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", maker, name + ".png")
     if not os.path.isfile(source):
-        raise RuntimeError(f"{source} is missing: run Tools/battle_fire/make_sheets.sh")
+        raise RuntimeError(f"{source} is missing: run Tools/{maker}/{script}")
     task = unreal.AssetImportTask()
     for key, value in (("filename", source), ("destination_path", folder), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False)):
         task.set_editor_property(key, value)
@@ -6048,12 +6086,14 @@ def battle_fire_sheet(name):
     return texture
 
 
-def build_battle_fire(name, sheet_name, across, soft):
+def build_battle_fire(name, sheet_name, across, soft, bursts=False):
     """M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (release 2, the rows "landfire" and
     "airfire"; the owner, 24 December 2026, of the sea's filmed fire: "Can we have that same fire in air and land
     battles?"). Every piece as M_BattlePuffs draws it (soft: as M_BattlePuffsSoft does, thinning out within FadeCm of the
     ground or a hull), and a piece may show a picture of a flame out of its sheet, pictures standing Across to a row, or of
-    the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires)."""
+    the smoke those flames turn into, out of T_SeaFire (FBattleEffects::OfferFilmFires; TheaterFx::Battle::SetFilmFires).
+    bursts: M_LandFilm, which is M_LandFire and besides it shows a shell burst out of T_LandBurst (release 2, the row
+    "shellfilm"; the owner, 24 December 2026, on all graphics: "Make it look great")."""
     m = new_material(name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -6064,8 +6104,13 @@ def build_battle_fire(name, sheet_name, across, soft):
     spot, shows, light, wear = (node(m, unreal.MaterialExpressionTextureCoordinate, -1450, 150 * k, coordinate_index=k) for k in range(4))
     paint = node(m, unreal.MaterialExpressionVertexColor, -1150, 350)
     rgb = lambda name, value, y: node_from(m, unreal.MaterialExpressionComponentMask, vector(m, name, value, -1350, y), -1150, y, r=True, g=True, b=True, a=False)
-    look = custom(m, -600, 0, name[2:] + "Look", BATTLE_FIRE_LOOK_HLSL,
-                  {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
+    own = {}
+    if bursts:
+        thrown = battle_fire_sheet("T_LandBurst", "land_burst", "make_sheet.sh")
+        own = {"Burst": node(m, unreal.MaterialExpressionTextureObjectParameter, -1150, -750, parameter_name="Burst", texture=thrown, sampler_type=sampler_for(thrown)),
+               "BurstShade": rgb("BurstShade", (0.14, 0.15, 0.17, 1.0), 1200)}
+    look = custom(m, -600, 0, name[2:] + "Look", LAND_FILM_LOOK_HLSL if bursts else BATTLE_FIRE_LOOK_HLSL,
+                  own | {"Sheet": sheet, "Smoke": smoke, "Spot": spot, "Shows": shows, "Light": light, "Wear": wear, "Paint": paint, "PaintSeen": (paint, "A"),
                    "Across": node(m, unreal.MaterialExpressionConstant, -1150, 450, r=float(across)),
                    "Brightness": scalar(m, "Brightness", 1.0, -1150, 550), "Opacity": scalar(m, "Opacity", 1.0, -1150, 650),
                    "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 750), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 900),
@@ -6192,7 +6237,8 @@ else:
     unreal.log(f"Theater Command: {MATERIALS}/M_SeaFilm already exists, left alone")
 # (M_LandFire and M_AirFire, the land and air battles' fires as moving pictures (FBattleEffects::OfferFilmFires): built when
 # missing, or with TC_REBUILD=M_LandFire,M_AirFire or all, which also brings their sheets in again)
-for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_AirFire", "T_AirFire", 4, False)):
+# (and M_LandFilm, which the land battle takes in M_LandFire's place where its shell bursts are filmed too: the same way)
+for name, *how in (("M_LandFire", "T_LandFire", 8, True), ("M_LandFilm", "T_LandFire", 8, True, True), ("M_AirFire", "T_AirFire", 4, False)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         build_battle_fire_or_tell(name, *how)
     else:
