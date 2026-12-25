@@ -6,6 +6,7 @@
 #include "Battle/AirSky.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -383,6 +384,100 @@ namespace
 		Check(bSame, "a day of single clouds has none of it");
 	}
 
+	/** The deck past the drawn tiles (item 198): two pictures of the laid square, the cloud and the sun on it. */
+	void TheFarDeck()
+	{
+		int Wrong = 0, Skies = 0, InSun = 0, InShade = 0, Steps = 0, Holes = 0, Open = 0;
+		double Bright = 0.0, Dim = 0.0, Under = 0.0, Sunny = 0.0, Edge = 0.0, Inside = 0.0, Milliseconds = 0.0;
+		long EdgeN = 0, InsideN = 0;
+		for (uint64_t Seed = 1; Seed <= 8; ++Seed)
+		{
+			AirSky::Day Day;
+			Day.bGiven = true;
+			Day.bDeck = true;
+			Day.Base = 900.0;
+			Day.Top = 2000.0;
+			AirSky::Placing At;
+			At.Seed = Seed;
+			At.TargetX = 50000.0;
+			At.TargetY = 70000.0;
+			At.bBreak = true;
+			At.bFilm = true;
+			const AirGroundLight::Way Winter = SunAt(13.0, 40.0 * static_cast<double>(Seed));
+			At.Sun = AirSky::Vec(Winter.X, Winter.Y, Winter.Z);
+			const AirSky::Field Flat = AirSky::Lay(Day, At);
+			At.bHills = true;
+			const AirSky::Field Now = AirSky::Lay(Day, At);
+			const auto Before = std::chrono::steady_clock::now();
+			const AirSky::FarTops Far = AirSky::FarTopsOf(Now, At.Sun);
+			Milliseconds = std::max(Milliseconds, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Before).count());
+			const size_t N = static_cast<size_t>(Far.Side) * static_cast<size_t>(Far.Side);
+			++Skies;
+			Wrong += Far.Side != 512 || Far.Cloud.size() != 4 * N || Far.Sun.size() != 4 * N || AirSky::FarTopsOf(Flat, At.Sun).Side != 0;
+			if (Far.Sun.size() != 4 * N || Far.Cloud.size() != 4 * N || N == 0)
+			{
+				continue;
+			}
+			Wrong += AirSky::FarTopsOf(Now, At.Sun).Sun != Far.Sun; // (the same each time)
+			Under += Far.Covered;
+			Sunny += Far.Sunny;
+			const double Step = Far.Period / Far.Side;
+			auto Shown = [&Far, Step](const std::vector<uint8_t>& Of, double X, double Y)
+			{
+				const int U = static_cast<int>(std::floor((X - Far.Origin.X) / Step)), V = static_cast<int>(std::floor((Y - Far.Origin.Y) / Step));
+				const int A = ((U % Far.Side) + Far.Side) % Far.Side, B = ((V % Far.Side) + Far.Side) % Far.Side;
+				return Of[(static_cast<size_t>(B) * static_cast<size_t>(Far.Side) + static_cast<size_t>(A)) * 4 + 3] / 255.0;
+			};
+			for (size_t K = 0; K < Now.Clouds.size(); ++K)
+			{
+				const AirSky::Cloud& C = Now.Clouds[K];
+				if (C.bScrap)
+				{
+					continue;
+				}
+				const AirSky::Puff& Top = Now.Puffs[static_cast<size_t>(C.First)];
+				if (Now.ShownAt(static_cast<int>(K), C.At.X, C.At.Y) < 0.5)
+				{
+					++Holes;
+					Open += Shown(Far.Cloud, C.At.X, C.At.Y) < 0.5;
+				}
+				else if (Top.Lit > 0.9)
+				{
+					Bright += Shown(Far.Sun, C.At.X, C.At.Y);
+					++InSun;
+				}
+				else if (Top.Lit < 0.1)
+				{
+					Dim += Shown(Far.Sun, C.At.X, C.At.Y);
+					++InShade;
+				}
+			}
+			for (size_t K = 0; K < N; ++K)
+			{
+				Wrong += Far.Sun[K * 4 + 3] > Far.Cloud[K * 4 + 3] + 1; // (no sun where there is no cloud)
+				Wrong += Far.Cloud[K * 4] != Far.Cloud[K * 4 + 1] || Far.Cloud[K * 4] != Far.Cloud[K * 4 + 2]; // (one light, whatever the sun's way)
+			}
+			// (the square repeats: from its last row to its first no more of a step than between any two)
+			const size_t Side = static_cast<size_t>(Far.Side);
+			for (size_t K = 0; K < Side; ++K)
+			{
+				Edge += std::abs(Far.Sun[((Side - 1) * Side + K) * 4 + 3] - Far.Sun[K * 4 + 3]) + std::abs(Far.Sun[(K * Side + Side - 1) * 4 + 3] - Far.Sun[K * Side * 4 + 3]);
+				Inside += std::abs(Far.Sun[((Side / 3) * Side + K) * 4 + 3] - Far.Sun[((Side / 3 + 1) * Side + K) * 4 + 3]) + std::abs(Far.Sun[(K * Side + Side / 3) * 4 + 3] - Far.Sun[(K * Side + Side / 3 + 1) * 4 + 3]);
+				EdgeN += 2;
+				InsideN += 2;
+				Steps += Far.Cloud[K * 4 + 3] > 0;
+			}
+		}
+		std::printf("  %d skies: %.2f of the far deck is cloud, %.2f of that in the sun; %.2f over a sunny tile, %.2f over one in shade; %d of %d tiles cleared from over the target open; %.1f and %.1f from square to square over the edge and inside; %.0f ms at most\n",
+			Skies, Under / std::max(1, Skies), Sunny / std::max(1, Skies), Bright / std::max(1, InSun), Dim / std::max(1, InShade), Open, Holes,
+			Edge / static_cast<double>(std::max(1L, EdgeN)), Inside / static_cast<double>(std::max(1L, InsideN)), Milliseconds);
+		Check(Wrong == 0 && Steps > 0, "a deck with hills has its two far pictures, the same each time, and a deck without has none");
+		Check(Under > 0.6 * Skies && Under < 0.95 * Skies && Sunny > 0.25 * Skies && Sunny < 0.6 * Skies, "most of it cloud, a quarter to three fifths of that in the sun");
+		Check(InSun > 100 && InShade > 100 && Bright / std::max(1, InSun) > Dim / std::max(1, InShade) + 0.3, "sunny where the drawn tiles are sunny, blue where they are in shade");
+		Check(Holes > 20 && Open * 10 > Holes * 6, "the break over the target is open in it");
+		Check(Edge / static_cast<double>(std::max(1L, EdgeN)) < 1.4 * Inside / static_cast<double>(std::max(1L, InsideN)), "no line where it repeats");
+	}
+
 	std::string Read(const std::string& Path)
 	{
 		std::ifstream In(Path);
@@ -412,6 +507,11 @@ namespace
 		const size_t Sheet = Main.find("void AAirBattle::LayDeckSheet()"), Ends = Main.find("\n}\n", Sheet);
 		const std::string Far = Sheet == std::string::npos ? "" : Main.substr(Sheet, Ends - Sheet);
 		Check(Has(Far, "Byte(Sky.HillsMean.R)") && Has(Far, "FColor(Red, Green, Blue, Share)"), "the sheet that carries it on to the horizon is as bright as its tiles taken together");
+		const size_t First = Main.find("void AAirBattle::AskDeckTops()"), Last = Main.find("void AAirBattle::LayCirrus()", First == std::string::npos ? 0 : First);
+		const std::string Tops = First == std::string::npos ? "" : Main.substr(First, Last - First);
+		Check(Has(Far, "AskDeckTops();") && Has(Tops, "!State->Sky.bHills") && Has(Tops, "TheaterAirPlainFarDeck") && Has(Tops, "AirBands::Aside(") && Has(Tops, "Sky.Ground = nullptr;"), "its hills are painted aside, never asking the ground, and not with -TheaterAirPlainFarDeck");
+		Check(Has(Tops, "SetTranslucentSortPriority(Which == 0 ? -44 : -43)") && Has(Tops, "AirSky::FilmShadeSide * (1.0 / CloudBright) : AirSky::SunSide") && Has(Tops, "Local.Y / UnitsPerMetre, Local.X / UnitsPerMetre"), "over the plain sheet and under the drawn clouds, in the drawn tiles' two paints, placed by the board");
+		Check(Has(Main, "DeckTopsAt(EyeWorld, Over);") && Has(Tops, "2.0 * Over - 1.0"), "and seen from over the deck alone");
 	}
 }
 
@@ -425,6 +525,7 @@ int main(int Argc, char** Argv)
 	TheSmallOnes();
 	std::printf("The deck's hills and valleys\n");
 	TheHills();
+	TheFarDeck();
 	if (Argc > 2 && std::string(Argv[1]) == "--source")
 	{
 		std::printf("The scene\n");
