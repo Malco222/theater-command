@@ -19,6 +19,7 @@
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/AirVapour.h"
+#include "Battle/ShipGunSound.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -505,5 +506,7 @@ struct FAirBattleState
 	std::map<int, double> DeepHitAt;
 	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
 	ShipAlarm::Watch Alarm;
+	/** (Row "deepsound", shipLightGuns.) The light guns of the ships below, each size with takes of its own. */
+	ShipGunSound::Guns LightGuns;
 	std::set<int> AlarmSinking; // (the ships shown going down)
 };

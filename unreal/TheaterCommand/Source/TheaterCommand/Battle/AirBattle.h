@@ -1520,6 +1520,9 @@ private:
 	bool SoundShipHit(int32 Ship, const std::string& What, double Weight, const FVector& Where);
 	/** Each frame, the loops of the ships and the cities that burn; and their end. */
 	void DeepFires();
+	/** (shipLightGuns, Battle/ShipGunSound.h.) Each frame: the takes of the ships' light guns due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
 	void DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepSound::Fire>& Alight, TMap<int32, TObjectPtr<UAudioComponent>>& Loops);
 	void DeepEnd();
 	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----

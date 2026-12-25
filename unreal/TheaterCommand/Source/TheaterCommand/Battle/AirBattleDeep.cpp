@@ -13,6 +13,7 @@
 #include "Components/AudioComponent.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "TheaterCommand.h"
 
 #include <string>
 #include <vector>
@@ -34,6 +35,50 @@ void AAirBattle::DeepOpen(const FString& MixText)
 	for (const std::string& Name : S.Deep.Names())
 	{
 		SoundOf(UTF8_TO_TCHAR(Name.c_str())); // (fetched now, not in the fight)
+	}
+	BattleMix::ReadLightGuns(MixText, S.Recording.Seed ? S.Recording.Seed : 238, S.LightGuns);
+	S.LightGuns.Dice.Has = S.Deep.Dice.Has;
+	for (const std::string& Name : S.LightGuns.Names())
+	{
+		SoundOf(UTF8_TO_TCHAR(Name.c_str()));
+	}
+	if (S.LightGuns.bOn)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the ships' light guns have takes of their own: 20 and 25 mm %s, 40 mm %s."), S.LightGuns.Plays(1) ? TEXT("yes") : TEXT("no"), S.LightGuns.Plays(2) ? TEXT("yes") : TEXT("no"));
+	}
+}
+
+void AAirBattle::LightGunsHeard()
+{
+	ShipGunSound::Guns& LightGuns = State->LightGuns;
+	if (!LightGuns.bOn)
+	{
+		return;
+	}
+	std::vector<ShipGunSound::Cue> Begin;
+	std::vector<int> Hush;
+	LightGuns.Frame(RealT, Begin, Hush);
+	for (const int Battery : Hush)
+	{
+		TArray<TWeakObjectPtr<UAudioComponent>> Playing;
+		GunTakes.MultiFind(Battery, Playing);
+		GunTakes.Remove(Battery);
+		for (const TWeakObjectPtr<UAudioComponent>& Take : Playing)
+		{
+			if (Take.IsValid())
+			{
+				Take->FadeOut(static_cast<float>(LightGuns.FadeOut), 0.0f);
+			}
+		}
+	}
+	for (const ShipGunSound::Cue& Cue : Begin)
+	{
+		const FString Take = UTF8_TO_TCHAR(Cue.Take.c_str());
+		if (UAudioComponent* Played = SoundNow(*Take, *Take, FVector(Cue.X, Cue.Y, Cue.Z), UTF8_TO_TCHAR(LightGuns.Family.c_str()), AirDeepGain(Cue.Db), 0.0f, 0.0f, 0.0f, 0.0))
+		{
+			GunTakes.Remove(Cue.Battery); // (the take before it, its firing over, is left to ring out under this one)
+			GunTakes.Add(Cue.Battery, Played);
+		}
 	}
 }
 
