@@ -1,4 +1,4 @@
-// Armies under attack hit back (release 2, behind g.flags.hitback, off as shipped).
+// Armies under attack hit back (release 2, behind g.flags.hitback, on by Brian's pick of 25 December 2026).
 //
 // The find (the computer opponent thread, 25 December 2026, while measuring ownarmy.ts): in this game the Soviet
 // general offensive against Germany begins by accident. A staff opens a general offensive on a front when the
@@ -45,6 +45,11 @@
 // The old chart of Europe alone, 60 months, seeds 1 to 12: Germany has fallen by month 60 in 3 wars without it and in
 // 11 with it, the Soviet Union in 2 and in none. So it takes back something of the edge Germany's staff had won over
 // Russia's; on the map the 3D game plays on the difference is small.
+// With the second front on as well (secondfront.ts, on since 25 December), the whole world again, seeds 1 to 8, in
+// months from the German attack to the first three months with nine Soviet attacks: 0, 2, 3, 4, 4, 7, 12 and 14
+// without it, 0, 1, 2, 3, 4, 4, 5 and 8 with it, 0, 0, 2, 3, 4, 4, 4 and 8 with it and ownarmy.ts. Germany falls in
+// month 57.9, 56.0 and 55.5 on the average. All sixteen wars without it against all thirty-two with it: 6.5 months
+// and 4.0. (The staff's word alone misleads: it can be given for a small front while the main army stands still.)
 //
 // Nothing here is read with the switch off, and nothing is written.
 

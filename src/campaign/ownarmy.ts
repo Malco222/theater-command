@@ -1,4 +1,4 @@
-// An offensive needs an army of its own (release 2, behind g.flags.ownarmy, off as shipped).
+// An offensive needs an army of its own (release 2, behind g.flags.ownarmy, on by Brian's pick of 25 December 2026).
 //
 // The find (the allied meetings thread's playtest save of 25 December 2026, America's seat, December 1942; traced by
 // the computer opponent thread): in January 1943 the computer's Soviet staff opened a general offensive against four
@@ -69,6 +69,10 @@
 // attacks nowhere for two years and the Soviet Union falls in month 62. In seed 1 it is France's orders in month 8;
 // with the rule on for Germany's side alone that war runs as it did (Germany falls in month 45, Trondheim opens the
 // word in month 27 as before).
+//
+// Mended since by hitback.ts, which opens that offensive on what the staff sees. The two together, on the whole world,
+// 84 months, seeds 1 to 8: with the second front off Germany falls in month 58.2 on the average against 56.6 with
+// neither; with it on in 55.5 against 57.9; the Soviet Union falls in none. So this rule goes with that one, never alone.
 //
 // Nothing in the rule follows the calendar or the record. No number is new. A front counts for an ally's staff as
 // before: Britain's staff decides for the desert, and the Red Army's corps on the eastern front still count toward
