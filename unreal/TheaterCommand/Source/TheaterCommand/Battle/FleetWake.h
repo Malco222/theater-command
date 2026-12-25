@@ -17,9 +17,12 @@
  *
  * Nothing of a ship's is remembered between two pictures but her own path, so a window may be drawn for any moment, and a
  * run that skips on shows the wakes the ships made. Only to save work the long wakes astern, which hardly change from one
- * picture to the next, may be kept for a fifth of a second (Kept, Rota): a picture drawn over them is the one that would
- * have been drawn without. Places are the board's: metres, X east, Y north. Numbers marked
- * [EST] were chosen by eye on the cloud's pictures against photographs' look.
+ * picture to the next, may be kept for up to half a second (Kept, Rota): a picture drawn over them is the one that would
+ * have been drawn without. And a wake is not worked out point by point: along lines across her path, as close together as
+ * what shows of it asks, and eased between two of them; what is wiped, halved and written goes by tiles that hold anything.
+ *
+ * Places are the board's: metres, X east, Y north. Numbers marked [EST] were chosen by eye on the cloud's pictures against
+ * photographs' look.
  */
 namespace FleetWake
 {
@@ -83,19 +86,12 @@ namespace FleetWake
 		OilNet Oil;
 	};
 
-	/** What the water is at a place by a ship. */
-	struct Water
-	{
-		float Fresh = 0.0f, Old = 0.0f, Smooth = 0.0f, Up = 0.0f;
-	};
 	/** A ship at one place of her path: X metres aft of her stem, Age seconds since her stern passed it (0 beside her). */
 	struct By
 	{
 		double Long = 100.0, Beam = 10.0, Speed = 10.0, Made = 1.0;
 		double X = 0.0, Age = 0.0;
 		double Point = 0.3; // how fine the picture is (metres a point)
-		double Along = 0.0; // the place's own point of her path (metres), so that its pattern stays with the water
-		int Seed = 0;
 	};
 	/** All that holds across her path there, worked out once for the end of each stretch of it. */
 	struct Lane
@@ -106,14 +102,10 @@ namespace FleetWake
 		float Wash = 0, Left = 0, LeftAt = 0, LeftIn = 1, LeftOut = 1;           // between it and her side; the thread it leaves
 		float Side = 0, SideOut = 1, Along = 0, AlongOut = 1, Slick = 0;         // the white line along her, and her own wave there
 		float Boil = 0, Net = 0, Rim = 0, Glass = 0, Half = 1, Soft = 1, Heap = 0, HeapOut = 1; // her screws' water
-		float Ragged[2] = { 0.5f, 0.5f }, Longer[2] = { 0.5f, 0.5f }, Broader[2] = { 0.5f, 0.5f }; // 0 to 1 along her path, to port and to starboard
 		float Clear3 = 1;                                                        // whether the picture is fine enough for a pattern of three metres
 		float Roll = 0, Unit = 0, Fade = 0, Sternward = 0, Breaks = 0, Clear = 0, Widest = 1; // her arms and rollers
 	};
 	Lane LaneBy(const By& Her);
-	/** The water between two such, Share of the way (0 to 1) from First to Second. Off: metres from her path (starboard positive). Along: the place's own point of her path (metres), so that its
-	 * pattern stays with the water. */
-	Water WaterIn(const Lane& First, const Lane& Second, float Share, float Off, float Along, int Seed);
 	/** Her half breadth at the water X metres aft of her stem. */
 	double HullHalf(double Long, double Beam, double X);
 	/** How high her bow wave stands (metres), and where its crest runs, out from her middle line X metres aft of her stem. */
@@ -155,6 +147,8 @@ namespace FleetWake
 			int From = 0, To = 0;
 			int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
 			bool bOil = false;                           // whether oil lies in it
+			int Side = 0, Tiles = 0;                     // (the picture's points and tiles a side)
+			std::vector<uint8_t> Dirty;                  // the tiles touched, row after row of the whole picture
 			void Touch(int X0, int Y0, int X1, int Y1);
 		};
 		void Begin(double X, double Y, double InSize);
@@ -197,7 +191,12 @@ namespace FleetWake
 		int Filled[2][2] = { { 0, 0 }, { -1, -1 } }; // (Part)
 		bool bOiled = false; // (Oil and Sheen hold anything: most pictures have none, and are spared the work on them)
 		std::vector<float> Fresh, Old, Smooth, Up, Oil, Sheen;
+		static constexpr int Tile = 16; // (points a side: what is wiped, halved and written goes by tiles that hold anything)
+		int Tiles = 32;
+		std::vector<uint8_t> Dirty, Written; // (the tiles this picture touched; those of the bytes that are not empty)
 		std::vector<float> Halved; // (Finish works in it)
+		/** Each(Row, First, End) for every run of tiles set in Of, over its rows From to To. */
+		template <class Do> void EachRun(const std::vector<uint8_t>& Of, int From, int To, Do&& Each) const;
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
 
