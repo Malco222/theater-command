@@ -31,6 +31,8 @@ namespace
 		TEXT("1: burning vehicles, wrecks and houses in a land battle carry moving pictures of a real fuel fire. 0: the drawn tongues."));
 	TAutoConsoleVariable<int32> ShellFilmSwitch(TEXT("tc.Battle.ShellFilm"), 0,
 		TEXT("Release 2 (the row shellfilm): a land battle's shells and bombs that burst in the ground as moving pictures of a simulated burst (FBattleEffects::OfferFilmFires; needs M_LandFilm). 0: drawn piece by piece."));
+	TAutoConsoleVariable<int32> CloseSmokeSwitch(TEXT("tc.Battle.CloseSmoke"), 0,
+		TEXT("Release 2 (the row nearsmoke): 1: filmed smoke and shell bursts so close to the lens that a dot of their picture is wider than a pixel are rolled by eddies smaller than a dot (CloseBy in M_LandFire and M_LandFilm). 0: the picture's own dots."));
 	TAutoConsoleVariable<int32> AirFireSwitch(TEXT("tc.Battle.AirFire"), 0,
 		TEXT("1: a burning engine's or tank's flame in an air battle is a moving picture of a fire in the slipstream. 0: the drawn tongues."));
 }
@@ -1076,6 +1078,7 @@ bool FBattleEffects::HangInk(UMaterialInterface* Base)
 		Mesh->SetMaterial(Section, Instance);
 	}
 	Ink = Instance;
+	bCloseInk = false; // (the material's own; ReadFilmFires asks again)
 	return true;
 }
 
@@ -1101,6 +1104,12 @@ void FBattleEffects::ReadFilmFires()
 		return;
 	}
 	const bool bLand = FilmFires == EFilmFires::Land;
+	const bool bClose = bLand && CloseSmokeSwitch.GetValueOnGameThread() != 0;
+	if (bClose != bCloseInk && Ink.IsValid())
+	{
+		bCloseInk = bClose;
+		Ink->SetScalarParameterValue(TEXT("CloseBy"), bClose ? 1.0f : 0.0f); // (a material without the number passes it by)
+	}
 	const bool bFires = !bNoFilmFires && (bLand ? LandFireSwitch : AirFireSwitch).GetValueOnGameThread() != 0;
 	const bool bBursts = bLand && !bNoFilmBursts && ShellFilmSwitch.GetValueOnGameThread() != 0;
 	if (bFires == bFilmFires && bBursts == bFilmBursts)

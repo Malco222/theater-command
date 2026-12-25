@@ -27,7 +27,7 @@ if burst:
     made = {}
     exec(compile(ast.Module([know[k] for k in ("BATTLE_FIRE_LOOK_HLSL", "LAND_FILM_BURST_HLSL", "LAND_FILM_LOOK_HLSL")], []), "build_content.py", "exec"), made)
     text = made["LAND_FILM_LOOK_HLSL"]
-    assert text.count("Shows.x > 5.5") == 1 and text.index("Shows.x > 5.5") < text.index("Shows.x > 0.5"), "the burst's branch is not before the others"
+    assert text.count("Shows.x > 5.5") == 1 and text.index("if (Shows.x > 5.5)") < text.index("if (Shows.x > 0.5)"), "the burst's branch is not before the others"
 glue = next(ast.get_source_segment(source, n) for n in tree if isinstance(n, ast.FunctionDef) and n.name == builder)
 
 # (what its builder wires to it, read from its own text, so that a pin forgotten there fails here)
