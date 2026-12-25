@@ -224,7 +224,7 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
     }
     const learned = a.road.tech.reduce((t, id) => Math.max(t, s.done.includes(id) ? 0 : seen.get(id)?.to ?? MOST), 0);
     if (a.call && reserve && a.road.called < MOST) reserve.add(Math.max(0, a.men - reserve.room(a.road.called)), a.road.called);
-    const men = reserve ? reserve.when(a.men, 0) : a.road.men, own = Math.max(first, learned, end, a.road.line, a.road.arms);
+    const own = Math.max(first, learned, end, a.road.line, a.road.arms);
     /** A line that is free in this turn, and for as long as the unit is built there: in the card's own city before others. */
     const lineAt = (t: number): string | null => {
       const l = a.road.lines.filter((x) => (free.get(x.id) ?? 0) <= t && !(taken.get(x.id) ?? []).some(([p, q]) => p < t + a.turns && q > t));
@@ -232,6 +232,9 @@ function lay(g: Game, nat: string, aims: Aim[], order: number[], money: number, 
     };
     const lined = (t: number): boolean => !a.road.lines.length || lineAt(t) !== null, manned = (t: number): boolean => (reserve ? reserve.room(t) >= a.men - eps : t >= a.road.men);
     let line = own; while (line < MOST && !lined(line)) line++;
+    // (Men who are there today and drawn by the armies before all else is ready are men it waits for: Finland's heavy tanks came ten turns later in May 1940, and "its research takes longer" was the reason given.)
+    let men = reserve ? reserve.when(a.men, 0) : a.road.men;
+    if (reserve && men <= line && line < MOST && !manned(line)) men = reserve.when(a.men, line);
     let there = Math.max(line, men); while (there < MOST && !(lined(there) && manned(there))) there++;
     let at = there; while (at < MOST && !(lined(at) && manned(at) && purse.room(at) >= a.cost - eps)) at++;
     out.men[i] = men; out.else[i] = Math.max(own, line);
