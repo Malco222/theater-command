@@ -429,6 +429,8 @@ namespace
 		uint64 Total = 0; // over the summary's five seconds
 		uint64 Worst = 0; // the most in any one frame of them
 		int32 Calls = 0;
+		int32 FrameCalls = 0; // how often it ran in this frame so far...
+		uint64 FrameLongest = 0; // ...and the longest single run of those
 	};
 	TArray<FSlot>& Slots()
 	{
@@ -1358,7 +1360,37 @@ namespace TheaterSpeed
 		{
 			Each[Slot].Frame += Cycles;
 			++Each[Slot].Calls;
+			++Each[Slot].FrameCalls;
+			Each[Slot].FrameLongest = FMath::Max(Each[Slot].FrameLongest, Cycles);
 		}
+	}
+
+	// (Speed, 25 December 2026: the step player's "set	tc.NAME=VALUE".) One of the game's own console variables set
+	// between two steps of a step run, so that one sitting plays the same months both ways of a switch: two launches
+	// differ by the Mac's heat and by what its disk holds ready, the second war of one launch by neither. Only names
+	// that begin with "tc." are taken: a step file prices the game's switches and sets nothing of the engine's.
+	bool SetByStep(const FString& NameIsValue, FString& OutSays)
+	{
+		FString Name, Value;
+		if (!NameIsValue.Split(TEXT("="), &Name, &Value))
+		{
+			OutSays = TEXT("not tc.NAME=VALUE");
+			return false;
+		}
+		Name.TrimStartAndEndInline();
+		Value.TrimStartAndEndInline();
+		IConsoleVariable* Variable = Name.StartsWith(TEXT("tc.")) ? IConsoleManager::Get().FindConsoleVariable(*Name) : nullptr;
+		if (!Variable)
+		{
+			OutSays = TEXT("no console variable of the game's by that name");
+			UE_LOG(LogTheater, Warning, TEXT("Speed: a step names no console variable of the game's called %s"), *Name);
+			return false;
+		}
+		const FString Was = Variable->GetString();
+		Variable->Set(*Value, ECVF_SetByConsole);
+		OutSays = FString::Printf(TEXT("%s, was %s"), *Variable->GetString(), *Was);
+		UE_LOG(LogTheater, Display, TEXT("Speed: %s set to %s, was %s (a step of the step player)"), *Name, *Variable->GetString(), *Was);
+		return true;
 	}
 
 	void NoteRulesCall(const FString& Function, double Seconds, bool bFromMemo)
@@ -2967,6 +2999,24 @@ namespace TheaterSpeed
 					}
 					UE_LOG(LogTheater, Display, TEXT("Speed: still models of that frame by kind, the most points first: %s"), *Kinds);
 				}
+				// (25 December 2026, a line of its own once more: a job that ran more than once in that frame and took 20 ms
+				// of it together, how often it ran and its longest single run. A month's end makes some 180 of the map's
+				// army pieces in one frame, and the line above gives their sum alone: whether that was 180 of 2 ms or one
+				// great fleet of 40 could not be told.)
+				{
+					FString Often;
+					for (const FSlot* Slot : Heavy)
+					{
+						if (Slot->FrameCalls > 1 && Ms(Slot->Frame) >= 20.0)
+						{
+							Often += FString::Printf(TEXT("%s%s %d times (the longest %.1f ms)"), Often.IsEmpty() ? TEXT("") : TEXT(", "), *Slot->Name, Slot->FrameCalls, Ms(Slot->FrameLongest));
+						}
+					}
+					if (!Often.IsEmpty())
+					{
+						UE_LOG(LogTheater, Display, TEXT("Speed: jobs of that frame run more than once: %s"), *Often);
+					}
+				}
 			}
 		}
 		// (25 December) Whether the engine was at work on materials' shaders in this frame. A game run from the editor's
@@ -2995,6 +3045,8 @@ namespace TheaterSpeed
 			Slot.Total += Slot.Frame;
 			Slot.Worst = FMath::Max(Slot.Worst, Slot.Frame);
 			Slot.Frame = 0;
+			Slot.FrameCalls = 0;
+			Slot.FrameLongest = 0;
 		}
 		WindowClock += DeltaSeconds;
 		++WindowFrames;

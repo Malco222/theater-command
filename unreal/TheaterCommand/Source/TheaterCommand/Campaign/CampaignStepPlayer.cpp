@@ -1360,6 +1360,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		bMonthWatched = Step.Target.Equals(TEXT("watched"), ESearchCase::IgnoreCase);
 		Context.Reset();
 	}
+	else if (Verb == TEXT("set"))
+	{
+		// (Speed, 25 December 2026: "set	tc.Speed.PiecesSpread=3". One of the game's own switches is set between two steps,
+		// so that one sitting plays the same months with it and without: TheaterSpeed::SetByStep. A switch set is the
+		// step's doing, as an option pressed is.)
+		bOptionDid = TheaterSpeed::SetByStep(Step.Target, Note);
+		bMissing = !bOptionDid;
+	}
 	else if (Verb == TEXT("air-key") || Verb == TEXT("air-wait"))
 	{
 		ActAir(Player, Step);
