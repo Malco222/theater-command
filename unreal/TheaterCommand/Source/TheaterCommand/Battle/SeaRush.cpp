@@ -20,7 +20,7 @@ namespace SeaRush
 		/** One of the men at one moment, as that camera has him: round from its middle, up, and what he is worth in the picture. */
 		struct Seen
 		{
-			double Round = 0.0, Up = 0.0, Worth = 0.0;
+			double Round = 0.0, Up = 0.0, Worth = 0.0, Hides = 0.0;
 			bool bWhole = false;
 		};
 
@@ -136,10 +136,27 @@ namespace SeaRush
 		for (const std::vector<ShipCrew::Foreseen>& Men : Then)
 			for (const ShipCrew::Foreseen& Man : Men)
 				if (Man.bRuns || Man.bLadder) Goes.insert(Man.Whose);
+		// (one who waits at a ladder's foot for the men before him is on his way as well, and yet he only stands there)
+		const auto Moves = [&Then, Many, Every](size_t K, size_t At)
+		{
+			const int Whose = Then[K][At].Whose;
+			const auto Where = [&Then, At, Whose](size_t When) -> const ShipCrew::Foreseen*
+			{
+				const std::vector<ShipCrew::Foreseen>& Men = Then[When];
+				if (At < Men.size() && Men[At].Whose == Whose) return &Men[At];
+				const auto Found = std::find_if(Men.begin(), Men.end(), [Whose](const ShipCrew::Foreseen& O) { return O.Whose == Whose; });
+				return Found == Men.end() ? nullptr : &*Found;
+			};
+			const size_t Before = K > 0 ? K - 1 : 0, After = std::min(K + 1, Many - 1);
+			const ShipCrew::Foreseen *Was = Where(Before), *Will = Where(After);
+			if (!Was || !Will) return true;
+			return Vec{ Will->Feet.X - Was->Feet.X, Will->Feet.Y - Was->Feet.Y, Will->Feet.Z - Was->Feet.Z }.Length() > 0.5 * Every * static_cast<double>(After - Before);
+		};
 		std::vector<std::vector<Seen>> All(Many);
 		for (size_t K = 0; K < Many; ++K)
-			for (const ShipCrew::Foreseen& Man : Then[K])
+			for (size_t Which = 0; Which < Then[K].size(); ++Which)
 			{
+				const ShipCrew::Foreseen& Man = Then[K][Which];
 				const Vec Feet{ Man.Feet.X, Man.Feet.Y, Man.Feet.Z }, Off = Feet - From.Eye;
 				const double Flat = std::hypot(Off.X, Off.Y);
 				if (Flat > 26.0) continue;
@@ -156,8 +173,11 @@ namespace SeaRush
 				// (as large as he stands in the picture; one who runs, and toward it, before one who stands with his back to it)
 				const double Size = std::pow(std::min(1.0, 4.2 / Long), 1.25) * (Long < 2.2 ? 0.5 : 1.0);
 				const double Faces = -(std::cos(Man.Facing) * Chest.X + std::sin(Man.Facing) * Chest.Y) / std::max(std::hypot(Chest.X, Chest.Y), 0.1);
-				const double Does = Man.bLadder ? 2.0 : Man.bRuns ? 1.7 : What == Part::Rush ? 0.35 : Goes.count(Man.Whose) > 0 ? 1.2 : 0.22;
+				const bool bGoes = Man.bLadder || Man.bRuns, bStands = What == Part::Rush && !(bGoes && Moves(K, Which));
+				const double Does = bStands ? (bGoes ? 0.5 : 0.12) : Man.bLadder ? 2.0 : Man.bRuns ? 1.7 : Goes.count(Man.Whose) > 0 ? 1.2 : 0.22;
 				One.Worth = Size * Does * (1.0 + 0.4 * Faces) * (bChest ? 1.0 : 0.45);
+				// (and how much of the picture a broad back close by takes from those who run)
+				if (bStands && Long < 6.0) One.Hides = 2.0 * std::atan(0.27 / Long) / Rad / Lens * (0.65 - 0.35 * Faces);
 				All[K].push_back(One);
 			}
 
@@ -208,7 +228,7 @@ namespace SeaRush
 				// (the first half's middle and the second's are a quarter and three quarters of the way)
 				const double Up0 = Up[0] - 0.5 * (Up[1] - Up[0]), Up1 = Up[1] + 0.5 * (Up[1] - Up[0]);
 
-				double Sum = 0.0, Thirds[3] = {}, Count = 0.0;
+				double Sum = 0.0, Thirds[3] = {}, Count = 0.0, Hidden = 0.0;
 				int Of[3] = {};
 				for (size_t K = 0; K < Many; ++K)
 				{
@@ -218,6 +238,7 @@ namespace SeaRush
 					{
 						const double In = Inside(One.Round - Yaw, Half) * Inside(One.Up - Tilt, HalfUp);
 						Here += One.Worth * In;
+						Hidden += One.Hides * In;
 						Count += In > 0.4 && One.bWhole ? 1.0 : 0.0;
 					}
 					const double Full = Here / (Here + 1.4);
@@ -230,6 +251,8 @@ namespace SeaRush
 				Worth = 0.84 * Worth + (Frame(A, Up0) + Frame(0.5 * (A + B), 0.5 * (Up0 + Up1)) + Frame(B, Up1)) / 3.0;
 				// (a level camera before one that looks at her deck or at the sky)
 				Worth -= 0.004 * std::max(0.0, std::fabs(0.5 * (Up0 + Up1) + 3.0) - 9.0);
+				// (no picture of the rush is made of the backs of men who stand)
+				Worth -= 0.6 * std::max(0.0, Hidden / static_cast<double>(Many) - 0.12);
 				// (a man in the glass: his shoulder fills the picture)
 				Worth -= 0.25 * std::clamp((1.7 - Near) / 0.75, 0.0, 1.0);
 				if (Sun.Length() > 0.5)

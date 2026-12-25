@@ -176,6 +176,9 @@ By night (row `seanights`, `SEA-NIGHT.md`) it is the same film under the moon, a
 be. What was foreseen up to seven seconds ahead is 9 cm out in the middle; one man in fifty is more than 0.6 m from there, for
 he was kept waiting at a ladder. Which place shows those men best is `SeaRush::Judge`'s choice: how many, how near and how
 clear, whether they run, the sun on them; and it turns the camera with them. **A place a man would run through is none.**
+In the second picture only men on the move make it: one who waits at a ladder's foot or stands at his gun already counts for next to
+nothing there, and a broad back close by counts against the place. Before that rule five men who stood round a gun outweighed one
+who ran, and on Iowa the rush was filmed over their shoulders.
 
 **The places** are baked, as those at her guns are: `Tools/sea_aboard/bake.sh` tries some thousands on every ship, on her decks
 and just off her rails, against her finest model, with a dozen crews running past, and writes the 13 to 30 best into

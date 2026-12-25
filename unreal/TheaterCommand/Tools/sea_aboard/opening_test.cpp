@@ -32,8 +32,8 @@ namespace
 	struct Filmed
 	{
 		Part What = Part::Ease;
-		double From = 0.0, For = 0.0, Men = 0.0, Runs = 0.0, Near = 1.0e9, Room = 1.0e9;
-		int Moments = 0, Bare = 0, Dons = 0;
+		double From = 0.0, For = 0.0, Men = 0.0, Runs = 0.0, Backs = 0.0, Near = 1.0e9, Room = 1.0e9;
+		int Moments = 0, Bare = 0, Still = 0, Dons = 0;
 	};
 }
 
@@ -50,6 +50,8 @@ int main(int Argc, char** Argv)
 	constexpr int Parts = static_cast<int>(Part::Count);
 	int Battles = 0, Opened = 0, Whole = 0, Had[Parts] = {}, Moments[Parts] = {}, Bare[Parts] = {}, Dons = 0;
 	double Men[Parts] = {}, Runs[Parts] = {}, WaitMost = 0.0, BeginMost = 0.0, FrameMost = 0.0, FrameSum = 0.0, Astray = 0.0, AstrayMost = 0.0;
+	int Still = 0;     // (moments of the rush with nobody on the move,
+	double Backs = 0.0; //  and how much of its picture the backs of men who stand take)
 	long Frames = 0, Foreseen = 0, Off = 0;
 	for (int I = bSay ? 3 : 2; I < Argc; ++I)
 	{
@@ -131,6 +133,7 @@ int main(int Argc, char** Argv)
 			SeaRush::Crew Then;
 			double ThenAt = -1.0;
 			double Next = 0.0;
+			std::map<int, Vec> Stood; // (each man a quarter of a second before)
 			SeaLiveEye::Shot Shot;
 			for (;;)
 			{
@@ -192,7 +195,9 @@ int main(int Argc, char** Argv)
 				if (Are.empty() && !Fleet.Foresee(1, 0.5, 0, -1.0, Are)) break;
 				++Is1.Moments;
 				Is1.Room = std::min(Is1.Room, Hers.Room(Shot.Eye));
-				int Whom = 0;
+				int Whom = 0, Move = 0;
+				std::map<int, Vec> Stands;
+				for (const ShipCrew::Foreseen& Man : Are[0]) Stands[Man.Whose] = Vec{ Man.Feet.X, Man.Feet.Y, Man.Feet.Z };
 				const Vec F = (Shot.Look - Shot.Eye).Unit(), R = Vec{ -F.Y, F.X, 0.0 }.Unit(), U{ F.Y * R.Z - F.Z * R.Y, F.Z * R.X - F.X * R.Z, F.X * R.Y - F.Y * R.X };
 				const double Half = std::tan(0.5 * Shot.Lens * 3.14159265 / 180.0);
 				for (const ShipCrew::Foreseen& Man : Are[0])
@@ -207,10 +212,16 @@ int main(int Argc, char** Argv)
 					if (Hers.Hit(Shot.Eye, To.Unit(), Long) < Long - 0.5 && (Is1.What != Part::Guns || Hers.Hit(Shot.Eye, Head.Unit(), Head.Length()) < Head.Length() - 0.5)) continue;
 					++Whom;
 					Is1.Runs += Man.bRuns || Man.bLadder ? 1.0 : 0.0;
+					const auto Was = Stood.find(Man.Whose);
+					const bool bMoves = (Man.bRuns || Man.bLadder) && (Was == Stood.end() || (Feet - Was->second).Length() > 0.12);
+					Move += bMoves ? 1 : 0;
+					if (!bMoves && Long < 6.0 && std::cos(Man.Facing) * To.X + std::sin(Man.Facing) * To.Y > 0.5 * std::hypot(To.X, To.Y)) Is1.Backs += 0.27 / (Half * Long);
 					Is1.Dons += Is1.What == Part::Guns && Man.Gun == Film.AtGun() && Man.bRuns ? 1 : 0;
 				}
 				Is1.Men += Whom;
 				Is1.Bare += Whom == 0 ? 1 : 0;
+				Is1.Still += Move == 0 ? 1 : 0;
+				Stood.swap(Stands);
 			}
 			const std::string Named = Her.Name + ", battle " + std::to_string(Battle);
 			Is(!All.empty() && All[0].What == Part::Ease && All[0].From < 0.05, Named + ": it opens at BEGIN on her men at ease");
@@ -231,6 +242,13 @@ int main(int Argc, char** Argv)
 				Is(One.Room > (One.What == Part::Guns ? 0.2 : 0.3), Named + ": the camera stands in the open (" + SeaOpening::NameOf(One.What) + ", " + std::to_string(One.Room) + " m)");
 				Is(One.Bare * 3 <= One.Moments, Named + ": her men are in the picture (" + SeaOpening::NameOf(One.What) + ", none at " + std::to_string(One.Bare) + " of " + std::to_string(One.Moments) + ")");
 				Is(std::fabs(One.For - SeaOpening::Stands[K]) < 0.1, Named + ": each picture stands its time (" + SeaOpening::NameOf(One.What) + ", " + std::to_string(One.For) + " s)");
+				if (One.What == Part::Rush)
+				{
+					Still += One.Still;
+					Backs += One.Backs;
+					Is(One.Still * 2 <= One.Moments, Named + ": the rush is of men on the move (nobody moves at " + std::to_string(One.Still) + " of " + std::to_string(One.Moments) + ")");
+					Is(One.Backs < 0.4 * One.Moments, Named + ": the rush is not seen over the backs of men who stand (" + std::to_string(One.Backs / std::max(One.Moments, 1)) + " of the picture)");
+				}
 				if (bSay) std::printf("%-16s %d %-17s from %5.2f for %4.2f s: %4.1f men, %4.1f of them run, none at %d of %d, nearest %4.2f, room %4.2f\n", Her.Name.c_str(), Battle, SeaOpening::NameOf(One.What), One.From, One.For,
 					One.Men / std::max(One.Moments, 1), One.Runs / std::max(One.Moments, 1), One.Bare, One.Moments, One.Near, One.Room);
 			}
@@ -242,6 +260,7 @@ int main(int Argc, char** Argv)
 	for (int K = 0; K < Parts; ++K)
 		std::printf("  %-17s %d times: %.1f men in the picture, %.1f of them on the run; nobody in %.1f %% of its moments\n", SeaOpening::NameOf(static_cast<Part>(K)), Had[K], Men[K] / std::max(Moments[K], 1), Runs[K] / std::max(Moments[K], 1),
 			100.0 * Bare[K] / std::max(Moments[K], 1));
+	std::printf("  of the rush, nobody on the move in %.1f %% of its moments, backs of men who stand across %.1f %% of the picture\n", 100.0 * Still / std::max(Moments[1], 1), 100.0 * Backs / std::max(Moments[1], 1));
 	std::printf("  a man comes to the gun as it is filmed in %d of %d; what is foreseen up to 7 s ahead is %.2f m out (at most %.1f), more than 0.6 m for %.1f %% of the men\n", Dons, Had[2], Astray / static_cast<double>(std::max(Foreseen, 1L)), AstrayMost,
 		100.0 * static_cast<double>(Off) / static_cast<double>(std::max(Foreseen, 1L)));
 	std::printf("  ms: a frame of the card at most %.2f, BEGIN at most %.2f, a frame of the film %.3f, at most %.2f\n", WaitMost, BeginMost, FrameSum / static_cast<double>(std::max(Frames, 1L)), FrameMost);
