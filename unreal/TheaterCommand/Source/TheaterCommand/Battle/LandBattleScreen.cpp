@@ -524,7 +524,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			MomentDoes = TEXT("GO THERE");
 			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side;
 		}
-		else if (S.QuietFor > 1.5)
+		else if (S.QuietFor > FLandBattleState::QuietSaid)
 		{
 			MomentWords = TEXT("ALL QUIET");
 			MomentDoes = TEXT("SKIP AHEAD");
@@ -3329,14 +3329,15 @@ void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowEl
 	const double HeadH = 18.0, DeedH = bDeed ? 1.0 + 10.0 + DeedLineH * Deed.Num() + 4.0 : 0.0, FootH = bClosing ? 0.0 : 26.0; // (the closing note: no foot)
 	const double NH = 18.0 + HeadH + 10.0 + 24.0 * Heading.Num() + 6.0 + 22.0 * Text.Num() + 10.0 + DeedH + FootH + 12.0;
 
-	// What it points at (the brass corners), as drawn this frame: a button, one of his units' tags, the tug of war.
+	// What it points at (the brass corners), as drawn this frame: a button, the plate that says what is happening, one of his
+	// units' tags, the tug of war.
 	bool bAim = false;
 	FSlateRect AimAt;
 	if (!NoteUp.bStamped && !bClosing)
 	{
-		if (N->Aim == "begin" || N->Aim == "pause")
+		if (N->Aim == "begin" || N->Aim == "pause" || N->Aim == "moment")
 		{
-			const FString Want = N->Aim == "begin" ? FString(TEXT("general:begin")) : FString(TEXT("speed:0"));
+			const FString Want = N->Aim == "begin" ? FString(TEXT("general:begin")) : N->Aim == "pause" ? FString(TEXT("speed:0")) : FString(TEXT("general:moment"));
 			for (const FButton& B : Buttons)
 			{
 				if (B.Action == Want)

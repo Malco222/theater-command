@@ -281,11 +281,11 @@ struct FLandBattleState
 	 * Field notes (release 2, -TheaterFieldNotes; FieldNotes.h): a new general's first battle taught on his screen, one
 	 * note at a time (LandBattleNotes.cpp fills the desk's facts, SLandBattleScreen draws the note). Begun once his
 	 * screen first comes up; the units he has set down and the orders he has given so far, counted where they go to the
-	 * rules (PlaceLive, OrderLive); the unit under his pointer, a tag or a card (the screen's, -1 none).
+	 * rules (PlaceLive, OrderLive), and his presses of the key N (NextMoment); the unit under his pointer, a tag or a card (the screen's, -1 none).
 	 */
 	FieldNotes::Desk FieldDesk;
 	bool bFieldBegun = false;
-	int FieldPlaced = 0, FieldOrders = 0, FieldHover = -1;
+	int FieldPlaced = 0, FieldOrders = 0, FieldMoments = 0, FieldHover = -1;
 	/** The chief of staff's whisper (release 2, -TheaterStaffWhisper; StaffWhisper.h): one line about the unit in his
 	 * hand, begun with his screen as the notes are (LandBattleNotes.cpp), drawn by SLandBattleScreen. */
 	StaffWhisper::Desk WhisperDesk;
@@ -303,6 +303,8 @@ struct FLandBattleState
 	LandMoments::Skip Pass;
 	int MomentHere = -1;
 	double QuietFor = 0.0;
+	/** His screen says ALL QUIET from this many real seconds of it on. */
+	static constexpr double QuietSaid = 1.5;
 	LandReplay::Map PassMap;
 	int PassLaid = 0;
 	size_t PassViews = 0;

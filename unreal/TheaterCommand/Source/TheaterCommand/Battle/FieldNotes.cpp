@@ -124,6 +124,11 @@ namespace FieldNotes
 		for (size_t K = 0; K < List.Count(); ++K)
 		{
 			const LandJson::Json& J = List.At(K);
+			const std::string Row = J["row"].Str("");
+			if (!Row.empty() && !Has(On, Row))
+			{
+				continue;
+			}
 			Note N;
 			N.Id = J["id"].Str("");
 			N.When = J["when"].Str("any");
@@ -269,6 +274,10 @@ namespace FieldNotes
 		{
 			return !F.bDeploying;
 		}
+		if (N.When == "quiet")
+		{
+			return !F.bDeploying && F.bQuiet;
+		}
 		return true;
 	}
 
@@ -292,6 +301,10 @@ namespace FieldNotes
 		if (N.Id == "order")
 		{
 			return F.Orders > At.Orders;
+		}
+		if (N.Id == "quiet")
+		{
+			return F.Moments > At.Moments;
 		}
 		if (N.Id == "clock")
 		{
