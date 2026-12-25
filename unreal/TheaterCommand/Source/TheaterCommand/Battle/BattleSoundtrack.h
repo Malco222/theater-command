@@ -4,11 +4,11 @@
 #include "Battle/BattleScore.h"
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Sound/SoundEffectSubmix.h" // (whole, for the strong pointer below: a file that only names the class does not compile)
 #include "UObject/StrongObjectPtr.h"
 
 class ACampaignGameMode;
 class UAudioComponent;
-class USoundEffectSubmixPreset;
 
 /**
  * The battles' layered music and their background, played through the engine (release 2, the rows layeredscore,
