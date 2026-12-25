@@ -605,6 +605,7 @@ namespace TheaterFx
 		{
 			Vec Middle, Bow = Vec(1.0, 0.0, 0.0);
 			double HalfLong = 0.0, HalfBeam = 0.0, SeaZ = 0.0;
+			Vec Goes; // (of a ship under way: her velocity, metres a second, level. Every piece starts with it)
 		};
 		/** What a blow tears off a ship (AIR-SCENE.md item 171): sheets of her deck, planks, plates and splinters thrown up
 		 * from At, turning over and over as they climb and come down round her, some of them trailing smoke, each big one

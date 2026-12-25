@@ -178,9 +178,10 @@ public:
 	/**
 	 * Every ship that nobody steers rocks when she is struck, and rides the swell on the open sea (AIR-SCENE.md item 171;
 	 * Battle/ShipRock.h). Off as it comes: she lies as still as a pier, as she did. A ship under way (Steer) is moved by
-	 * whoever steers her, with it or without.
+	 * whoever steers her, with it or without. bUnderWayToo (the fleet action's, row "searock"): a blow rocks her as well, on
+	 * top of how she is steered, whose own ride on the sea is left alone.
 	 */
-	void SetRocking(bool bOn) { bRocking = bOn; }
+	void SetRocking(bool bOn, bool bUnderWayToo = false) { bRocking = bOn; bRockUnderWay = bOn && bUnderWayToo; }
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
 	void NearMiss(const FVector& WorldAt, double Kilos, double Now);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
@@ -532,6 +533,7 @@ private:
 	bool bWholeFires = false; // (SetWholeFires)
 	bool bSteelHits = false;
 	bool bRocking = false;    // (SetRocking)
+	bool bRockUnderWay = false;
 	/** (SetRocking.) What a blow is to ShipRock, and the ship it struck told of it; and every such ship laid as she lies now. */
 	void Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share = 1.0);
 	void RockShips(double Now);

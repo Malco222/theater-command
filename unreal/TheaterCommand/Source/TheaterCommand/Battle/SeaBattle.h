@@ -469,6 +469,10 @@ private:
 	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
 	 * shell's sparks and five fires on her deck, as before. */
 	bool bStruck = false;
+	/** And how she takes it (25 December): a blow rolls, pitches and shakes the ship it strikes, by its weight and hers
+	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
+	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
+	bool bRock = false, bWreckage = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

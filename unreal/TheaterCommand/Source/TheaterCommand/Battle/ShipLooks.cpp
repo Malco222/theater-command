@@ -731,7 +731,7 @@ void FShipLooks::Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVecto
 	}
 	// (her bow is toward her model's -X)
 	const FVector Bow = Lie.World.TransformVectorNoScale(FRotator(0.0, Lie.Yaw, 0.0).RotateVector(-FVector::ForwardVector));
-	Effects->ShipBits(WorldAt, Kind, Lie.World.TransformPosition(FVector(Lie.Base.X, Lie.Base.Y, Lie.SeaZ)), Bow, static_cast<float>(Lie.Long), static_cast<float>(Lie.Beam), Outboard);
+	Effects->ShipBits(WorldAt, Kind, Lie.World.TransformPosition(FVector(Lie.Base.X, Lie.Base.Y, Lie.SeaZ)), Bow, static_cast<float>(Lie.Long), static_cast<float>(Lie.Beam), Outboard, Lie.Goes);
 }
 
 void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Effects, double Now)

@@ -11433,6 +11433,8 @@ namespace TheaterFx
 		const Span Up = Spread("up_mps", 14.0, 34.0, 0.0, 120.0), Out_ = Spread("out_mps", 4.0, 22.0, 0.0, 120.0);
 		const Vec Bow = Vec(Ship.Bow.X, Ship.Bow.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0)), Beam(-Bow.Y, Bow.X, 0.0), Away = Vec(Outboard.X, Outboard.Y, 0.0);
 		const bool bSide = Away.Length() > 0.5;
+		// (a speed no ship has, or no number, is none)
+		const Vec Goes = std::hypot(Ship.Goes.X, Ship.Goes.Y) < 60.0 ? Vec(Ship.Goes.X, Ship.Goes.Y, 0.0) : Vec();
 		const double Reach = SafeNum(Num("ship_bits.beyond_m", 7000.0), 0.0, 1.0e5, 7000.0);
 		const Rgb Plank = Picture("ship_bits.plank", Rgb::FromPicture(96, 88, 76)), Raw = Picture("ship_bits.plank_inside", Rgb::FromPicture(126, 114, 96));
 		const Rgb Steel = Picture("ship_bits.plate", Rgb::FromPicture(96, 104, 112)), Bare = Picture("ship_bits.plate_inside", Rgb::FromPicture(58, 50, 44));
@@ -11453,7 +11455,7 @@ namespace TheaterFx
 			B.Born = Now + D.U(0.0, 0.07);
 			B.From = At + Vec(D.Bell(), D.Bell(), 0.0) * 0.8;
 			B.Drag = 9.8 / Sink;
-			B.Vel = Start + ZUp * Sink;
+			B.Vel = Start + ZUp * Sink + Goes; // (and the way she has on her)
 			B.Rise = -Sink;
 			B.Gravity = 0.0;
 			B.Windage = std::min(1.0, 8.0 / Sink);
@@ -11469,7 +11471,7 @@ namespace TheaterFx
 					bSea = true;
 					break;
 				}
-				const Vec Off = Is - Ship.Middle;
+				const Vec Off = Is - Ship.Middle - Goes * T;
 				if (Is.Z < At.Z && T > 0.4 && std::fabs(Off.Dot(Bow)) < Ship.HalfLong && std::fabs(Off.Dot(Beam)) < 0.92 * Ship.HalfBeam)
 				{
 					break; // (back on her)

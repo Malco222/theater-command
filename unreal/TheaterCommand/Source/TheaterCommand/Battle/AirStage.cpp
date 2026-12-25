@@ -2285,7 +2285,7 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		// (and she rocks with it, where her look has it strike: SetRocking)
 		double Along = 0.0;
 		Looks.StruckAt(Id, Along);
-		Jolt(*Ship, Strike == TEXT("torpedo") ? ShipRock::Blow::Torpedo : Strike == TEXT("dive") ? ShipRock::Blow::Bomb : ShipRock::Blow::HeavyBomb,
+		Jolt(*Ship, ShipRock::BlowOf(TCHAR_TO_UTF8(*Strike)),
 			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
 		return;
 	}
@@ -2744,6 +2744,9 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	{
 		return;
 	}
+	// (what she still moves from blows, on top of how she is steered: SetRocking's bUnderWayToo; none otherwise, a ship nobody
+	// steers having it in her Way list, trim and heave already)
+	const ShipRock::Lean Struck = bRockUnderWay && Ship.bUnderWay ? Ship.Lay : ShipRock::Lean();
 	if (Ship.How.IsEmpty())
 	{
 		// Afloat: her looks' list, trim and settle (a torpedo's flooding, a bow stove in), eased in, counter-flooded back.
@@ -2752,7 +2755,7 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		if (Looks.Pose(Ship.Given.Id, Now, List, Trim, Settle) || Ship.bUnderWay)
 		{
 			Settle = Ship.bDocked ? FMath::Min(Settle, 0.5) : Settle;
-			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base - FVector(0.0, 0.0, (Settle - Ship.WayHeave) * UnitsPerMetre), FRotator(Trim + Ship.WayTrim, Ship.Yaw, List + Ship.WayList));
+			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base - FVector(0.0, 0.0, (Settle - Ship.WayHeave - Struck.Heave) * UnitsPerMetre), FRotator(Trim + Ship.WayTrim + Struck.Trim, Ship.Yaw, List + Ship.WayList + Struck.List));
 		}
 		return;
 	}
@@ -2806,9 +2809,9 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Break = (Ship.bHarbour ? 12.0 : 28.0) * StageParts::Ease(T / 25.0);
 		Depth = Ship.bHarbour ? 6.0 * StageParts::Ease(T / 20.0) : (Ship.High + 30.0) * StageParts::EaseIn(T / 40.0);
 	}
-	Roll += WasList + Ship.WayList;
-	Pitch += WasTrim + Ship.WayTrim;
-	Depth += WasSettle - Ship.WayHeave;
+	Roll += WasList + Ship.WayList + Struck.List;
+	Pitch += WasTrim + Ship.WayTrim + Struck.Trim;
+	Depth += WasSettle - Ship.WayHeave - Struck.Heave;
 	if (Ship.bDocked)
 	{
 		// (on a dock's floor she goes no lower: Cassin and Downes burned out where they lay, Cassin rolled onto Downes)
@@ -2881,7 +2884,7 @@ ShipRock::Body AAirStage::BodyOf(const FShip& Ship)
 
 void AAirStage::Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share)
 {
-	if (!bRocking || Ship.bUnderWay || Ship.bDocked)
+	if (!bRocking || (Ship.bUnderWay && !bRockUnderWay) || Ship.bDocked)
 	{
 		return;
 	}
@@ -2928,6 +2931,12 @@ void AAirStage::RockShips(double Now)
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
 		FShip& Ship = Pair.Value;
+		if (bRockUnderWay && Ship.bUnderWay)
+		{
+			// (one somebody steers is laid afresh every frame, her ride on the sea with it: the blows alone, on top, MoveShip)
+			Ship.Lay = Ship.Rocks.Moving(Now) ? Ship.Rocks.Lies(BodyOf(Ship), Now, 0.0) : ShipRock::Lean();
+			continue;
+		}
 		if (Ship.bUnderWay || Ship.bDocked || Ship.bGone || Ship.bHidden || !Ship.Hull)
 		{
 			continue;

@@ -9,6 +9,7 @@
 #include "Battle/SeaFilmSky.h"
 #include "Battle/SeaFoam.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipRock.h"
 #include "chip.h"
 #include "kit_fires.h"
 
@@ -511,6 +512,46 @@ int main(int Argc, char** Argv)
 			C2.Facing = float3(static_cast<float>(To[0]), static_cast<float>(To[1]), static_cast<float>(To[2]));
 		}
 	}
+	// Hits on the ship ("hits=ROW:ALONG:ACROSS:UP:AGE,...": a sizes row, where on her in metres, her bow and starboard plus, and
+	// seconds since), as Battle/ShipLooks bursts them, a torpedo's column "torpedo" in her side; where the recipes laid over have rows
+	// for it (battle-fx-sea-shipbits.json), what each tears off her too; and "rock=1": she rolls and pitches with them as she does
+	// in the game (Battle/ShipRock.h). And "whole=AGE": she burns from end to end, her fire lit so many seconds ago at
+	// "from" (a share of half her length, her bow plus) on a deck "deckup" metres over the sea, as AAirStage::BurnWhole lights it,
+	// going on with her at "go" metres a second, and at "slows" more for each second before that.
+	struct Blow { std::string Row; double Along, Across, Up, Age; };
+	std::vector<Blow> Bursts;
+	for (std::stringstream Each(Ask.Hits); bShip && Each.good();)
+	{
+		std::string One, Part;
+		std::getline(Each, One, ',');
+		std::vector<std::string> Parts;
+		for (std::stringstream In(One); std::getline(In, Part, ':');) { Parts.push_back(Part); }
+		if (Parts.size() < 5) { continue; }
+		Bursts.push_back({ Parts[0], std::atof(Parts[1].c_str()), std::atof(Parts[2].c_str()), std::atof(Parts[3].c_str()), std::atof(Parts[4].c_str()) });
+	}
+	std::sort(Bursts.begin(), Bursts.end(), [](const Blow& A, const Blow& B) { return A.Age > B.Age; });
+	if (bShip && Ask.Of("rock", 0.0) > 0.0)
+	{
+		const ShipRock::Body Body{ Her.Long, Her.Beam, true, 3 };
+		ShipRock::Rock Rocks;
+		for (const Blow& B : Bursts)
+		{
+			const std::string Word = B.Row == "torpedo" ? "torpedo" : B.Row == "bomb500" ? "shell_heavy" : B.Row == "how150" ? "shell_medium" : B.Row == "how105" ? "shell_light" : "dive";
+			Rocks.Take({ 100.0 - B.Age, ShipRock::BlowOf(Word), B.Across > 0.0 ? -1.0 : 1.0, -B.Along / Her.Long, 1.0 });
+		}
+		// (its list goes down to port, its trim down by the bow: here x is ahead, y to starboard)
+		const ShipRock::Lean Lies = Rocks.Lies(Body, 100.0, 0.0);
+		auto Turned = [](float& A, float& B, double By) { const double A0 = A; A = static_cast<float>(A0 * std::cos(By) - B * std::sin(By)); B = static_cast<float>(A0 * std::sin(By) + B * std::cos(By)); };
+		for (Hull::Corner& C2 : Her.Corners)
+		{
+			for (float3* V : { &C2.At, &C2.Facing })
+			{
+				Turned(V->y, V->z, Lies.List * Deg);
+				Turned(V->x, V->z, -Lies.Trim * Deg);
+			}
+			C2.At.z += static_cast<float>(Lies.Heave);
+		}
+	}
 	for (const Moment::Ship& One : Told0.Ships)
 	{
 		const double Off = std::hypot(One.X - EyeX, One.Y - EyeY);
@@ -600,22 +641,6 @@ int main(int Argc, char** Argv)
 		Shells.push_back({ Parts[0], EyeX + std::cos(Facing) * Off + std::sin(Facing) * Right, EyeY + std::sin(Facing) * Off - std::cos(Facing) * Right, std::atof(Parts[3].c_str()), Parts.size() > 4 ? std::atof(Parts[4].c_str()) : -1.0 });
 	}
 	std::sort(Shells.begin(), Shells.end(), [](const Struck& A, const Struck& B) { return A.Age > B.Age; });
-	// Hits on the ship ("hits=ROW:ALONG:ACROSS:UP:AGE,...": a sizes row, where on her in metres, her bow and starboard plus, and
-	// seconds since), as Battle/ShipLooks bursts them; and "whole=AGE": she burns from end to end, her fire lit so many seconds ago at
-	// "from" (a share of half her length, her bow plus) on a deck "deckup" metres over the sea, as AAirStage::BurnWhole lights it,
-	// going on with her at "go" metres a second, and at "slows" more for each second before that.
-	struct Blow { std::string Row; double Along, Across, Up, Age; };
-	std::vector<Blow> Bursts;
-	for (std::stringstream Each(Ask.Hits); bShip && Each.good();)
-	{
-		std::string One, Part;
-		std::getline(Each, One, ',');
-		std::vector<std::string> Parts;
-		for (std::stringstream In(One); std::getline(In, Part, ':');) { Parts.push_back(Part); }
-		if (Parts.size() < 5) { continue; }
-		Bursts.push_back({ Parts[0], std::atof(Parts[1].c_str()), std::atof(Parts[2].c_str()), std::atof(Parts[3].c_str()), std::atof(Parts[4].c_str()) });
-	}
-	std::sort(Bursts.begin(), Bursts.end(), [](const Blow& A, const Blow& B) { return A.Age > B.Age; });
 	const double Whole = bShip ? Ask.Of("whole", -1.0) : -1.0;
 	const double Light = Ask.Of("light", 0.0); // ("light": so many of her light guns fire tracer, out over the sea on the bearing "aim", climbing "rise")
 	if (!Fires.empty() || bGuns || Light > 0.0 || !Shells.empty() || !Bursts.empty() || Whole >= 0.0)
@@ -1141,7 +1166,17 @@ int main(int Argc, char** Argv)
 			{
 				const Blow& B = Bursts[Struck2];
 				const double Along = B.Along - Behind(B.Age); // (she has gone on since)
-				Kit->Kit.Shell(Ends - B.Age, Vec(ShipY + Along * std::sin(Head) - B.Across * std::cos(Head), ShipX + Along * std::cos(Head) + B.Across * std::sin(Head), B.Up), B.Row.c_str(), "town", true, Vec(), Vec(std::sin(Head), std::cos(Head), 0.0) * (Go + Slows * B.Age));
+				const Vec Bow(std::sin(Head), std::cos(Head), 0.0), Abeam(std::cos(Head), -std::sin(Head), 0.0), Goes = Bow * (Go + Slows * B.Age), Middle = Vec(ShipY, ShipX, 0.0) - Bow * Behind(B.Age);
+				const Vec Burst = Vec(ShipY, ShipX, B.Up) + Bow * Along - Abeam * B.Across;
+				const bool bFish = B.Row == "torpedo";
+				if (!bFish) { Kit->Kit.Shell(Ends - B.Age, Burst, B.Row.c_str(), "town", true, Vec(), Goes); }
+				TheaterFx::Battle::Hulk Hers;
+				Hers.Middle = Middle;
+				Hers.Bow = Bow;
+				Hers.HalfLong = 0.5 * Her.Long;
+				Hers.HalfBeam = 0.5 * Her.Beam;
+				Hers.Goes = Goes;
+				Kit->Kit.ShipBits(Ends - B.Age, Burst, B.Row.c_str(), Hers, bFish ? Abeam * (B.Across > 0.0 ? -1.0 : 1.0) : Vec());
 			}
 			if (!bLit && Ends - Whole < Now + Runs)
 			{

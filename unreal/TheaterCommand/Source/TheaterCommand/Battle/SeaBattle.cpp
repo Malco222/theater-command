@@ -1906,6 +1906,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaStruck=1 refused: its fire and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
 	}
+	// (and the ship herself, which took a torpedo without stirring: the owner, 25 December, "if a boat gets hit shouldnt it rock
+	// a bit or a lot?" and "i also think debris should come off". -TheaterSeaRock=1, -TheaterSeaWreckage=1, each its own)
+	bRock = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRock=");
+	bWreckage = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaWreckage=");
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -2081,6 +2085,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Effects->LayOver(TEXT("battle-fx-sea-struck.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: a hit on a ship is a ball of fire that turns into its own smoke, and a ship lost to fire burns from end to end (-TheaterSeaStruck=1, release 2)"));
 	}
+	if (bWreckage)
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-shipbits.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: planks, plates and splinters fly off a ship that is hit (-TheaterSeaWreckage=1, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -2157,6 +2166,12 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		// (and a ship lost to fire ablaze from end to end, the fire going with her, and every hit on a ship a ball of fire:
 		// -TheaterSeaStruck=1)
 		Stage->SetWholeFires(bStruck, bStruck);
+		// (and a blow rolls and shakes the ship it strikes, on top of how the show has her ride: -TheaterSeaRock=1)
+		Stage->SetRocking(bRock, true);
+		if (bRock)
+		{
+			UE_LOG(LogTheater, Log, TEXT("Sea battle: a ship rolls and shakes when she is hit (-TheaterSeaRock=1, release 2)"));
+		}
 	}
 	if (!Stage || !Stage->RaiseSea(FVector2D(Middle, Middle), SunAzimuth, SunElevation, UnitsPerMetre, Effects.Get(), Seed))
 	{
@@ -3625,6 +3640,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			{
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::Shell(E.What, E.Size, bSplashRows)), TEXT("water"));
 			}
+			if (E.Size >= 280.0)
+			{
+				Stage->NearMiss(OnSea, 250.0, Now); // (a battleship's shell close beside a ship shakes her: SetRocking)
+			}
 			{
 				// (heard by its size, as it is drawn: the mix's sea.splashes.<heavy|medium|light|small>, its takes and its
 				// level; a size with none listed is the pack's one shell_splash at -1.9 dB, as every splash was before the
@@ -3645,6 +3664,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			if (Kit)
 			{
 				Kit->ShellOfSize(OnSea, UTF8_TO_TCHAR(SeaSplashRows::NearMiss(E.What, bSplashRows)), TEXT("water"));
+			}
+			if (E.What == "bomb250")
+			{
+				Stage->NearMiss(OnSea, 250.0, Now); // (and a dive bomber's)
 			}
 			Sound(TEXT("shell_splash"), OnSea, TEXT("explosions"));
 			break;

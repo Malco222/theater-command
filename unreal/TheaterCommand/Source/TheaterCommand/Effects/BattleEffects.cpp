@@ -623,7 +623,7 @@ void FBattleEffects::AirFallStop(int32 Id)
 	});
 }
 
-void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard)
+void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard, const FVector& Goes)
 {
 	Do([=, this]()
 	{
@@ -633,6 +633,7 @@ void FBattleEffects::ShipBits(const FVector& WorldAt, const FString& Kind, const
 		Ship.HalfLong = 0.5 * LongMetres;
 		Ship.HalfBeam = 0.5 * BeamMetres;
 		Ship.SeaZ = Ship.Middle.Z;
+		Ship.Goes = ToFx(Goes);
 		Core.ShipBits(Time(), ToFx(WorldAt), Named(Kind).c_str(), Ship, ToFxWay(Outboard));
 	});
 }
