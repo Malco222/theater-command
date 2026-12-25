@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -205,6 +206,236 @@ namespace
 		In.End = 99;
 		Expect(ModelText::Field(Long, In, "a", Value) == Found::Unsure, "a span that runs past the text's end");
 	}
+
+	// ---- LiftLists (tc.Speed.ModelFlat): a model's long lists of numbers lifted out of its text ----
+
+	bool SameBits(double A, double B)
+	{
+		return std::memcmp(&A, &B, sizeof(double)) == 0;
+	}
+
+	/** One number where Text stands at At, by PlainNumber and by strtod: the same double to the bit, and the same end. */
+	bool AsStrtod(const std::string& Text, size_t At, size_t& OutPast)
+	{
+		double Mine = 0.0;
+		OutPast = At;
+		const bool bRead = ModelText::PlainNumber(Text, OutPast, Text.size(), Mine);
+		char* Stopped = nullptr;
+		const double Theirs = std::strtod(Text.c_str() + At, &Stopped);
+		return bRead && static_cast<size_t>(Stopped - Text.c_str()) == OutPast && SameBits(Mine, Theirs);
+	}
+
+	const char* const LiftObjects[] = { "near", "far" };
+	const char* const LiftNames[] = { "points", "facings", "paints", "triangles", "shade", "part", "camo_a", "camo_b", "wear", "blend", "soot", "salt" };
+	const size_t LiftNameCount = sizeof(LiftNames) / sizeof(LiftNames[0]);
+
+	void MadeLifts()
+	{
+		// What is lifted, and the text that is left. A null Rest: nothing may be said (the caller reads the long way).
+		struct FCase { const char* Text; const char* Rest; size_t Count; };
+		const FCase Cases[] = {
+			{ "{}", "{}", 0 },
+			{ " {  } \n", " {  } \n", 0 },
+			{ "{\"near\":{\"points\":[1,2,3],\"wear\":[4]},\"far\":{\"points\":[]}}", "{\"near\":{\"points\":[],\"wear\":[]},\"far\":{\"points\":[]}}", 4 },
+			{ " { \"near\" : { \"points\" : [ 1 , 2.5 ,\n-3e2 ] , \"x\" : [1] } } ", " { \"near\" : { \"points\" : [] , \"x\" : [1] } } ", 3 },
+			{ "{\"far\":{\"soot\":[ ]},\"near\":{\"salt\":[\t7\r\n]}}", "{\"far\":{\"soot\":[]},\"near\":{\"salt\":[]}}", 1 },
+			{ "{\"near\":{\"other\":[1,2]},\"far\":{}}", "{\"near\":{\"other\":[1,2]},\"far\":{}}", 0 }, // (a list that was not asked for)
+			{ "{\"a\":{\"near\":{\"points\":[1]}},\"near\":{\"points\":[2]}}", "{\"a\":{\"near\":{\"points\":[1]}},\"near\":{\"points\":[]}}", 1 }, // (a near inside something else is not the model's)
+			{ "{\"near\":{\"b\":{\"points\":[1]},\"points\":[2,3]}}", "{\"near\":{\"b\":{\"points\":[1]},\"points\":[]}}", 2 }, // (nor a list inside something inside a form)
+			{ "{\"points\":[1,2],\"near\":{\"wear\":[3]}}", "{\"points\":[1,2],\"near\":{\"wear\":[]}}", 1 }, // (nor a list of the top object's own)
+			{ "{\"near\":[1,2],\"far\":null}", "{\"near\":[1,2],\"far\":null}", 0 }, // (a form that is no object)
+			{ "{\"near\":{\"points\":[1,\"2\"],\"wear\":[5]}}", "{\"near\":{\"points\":[1,\"2\"],\"wear\":[]}}", 1 }, // (a list that holds a word stays, whole)
+			{ "{\"near\":{\"points\":[[1,2],[3]],\"wear\":[5,[6]]}}", "{\"near\":{\"points\":[[1,2],[3]],\"wear\":[5,[6]]}}", 0 },
+			{ "{\"near\":{\"points\":\"[1,2]\",\"wear\":{\"a\":[1]},\"soot\":null,\"salt\":7}}", "{\"near\":{\"points\":\"[1,2]\",\"wear\":{\"a\":[1]},\"soot\":null,\"salt\":7}}", 0 },
+			{ "{\"near\":{\"points\":[1,null],\"wear\":[true],\"soot\":[{}],\"salt\":[1,2,[]]}}", "{\"near\":{\"points\":[1,null],\"wear\":[true],\"soot\":[{}],\"salt\":[1,2,[]]}}", 0 },
+			{ "{\"about\":\"a\\u00e9\\\"]}[{\",\"near\":{\"points\":[1]}}", "{\"about\":\"a\\u00e9\\\"]}[{\",\"near\":{\"points\":[]}}", 1 }, // (brackets and an escape inside a string that is no name)
+			// (numbers not as JSON writes them: the list stays as it stood, for whoever reads the rest to judge)
+			{ "{\"near\":{\"points\":[01]}}", "{\"near\":{\"points\":[01]}}", 0 },
+			{ "{\"near\":{\"points\":[1.]}}", "{\"near\":{\"points\":[1.]}}", 0 },
+			{ "{\"near\":{\"points\":[.5]}}", "{\"near\":{\"points\":[.5]}}", 0 },
+			{ "{\"near\":{\"points\":[+1]}}", "{\"near\":{\"points\":[+1]}}", 0 },
+			{ "{\"near\":{\"points\":[1e]}}", "{\"near\":{\"points\":[1e]}}", 0 },
+			{ "{\"near\":{\"points\":[1,]}}", "{\"near\":{\"points\":[1,]}}", 0 },
+			{ "{\"near\":{\"points\":[,1]}}", "{\"near\":{\"points\":[,1]}}", 0 },
+			{ "{\"near\":{\"points\":[1 2]}}", "{\"near\":{\"points\":[1 2]}}", 0 },
+			{ "{\"near\":{\"points\":[-]}}", "{\"near\":{\"points\":[-]}}", 0 },
+			{ "{\"near\":{\"points\":[NaN]}}", "{\"near\":{\"points\":[NaN]}}", 0 },
+			{ "{\"near\":{\"points\":[1e5.5]}}", "{\"near\":{\"points\":[1e5.5]}}", 0 },
+			{ "{\"near\":{\"points\":[0x10]}}", "{\"near\":{\"points\":[0x10]}}", 0 },
+			{ "{\"near\":{\"points\":[1,2,3,4,5,6,7,8,9,1.5.5]}}", "{\"near\":{\"points\":[1,2,3,4,5,6,7,8,9,1.5.5]}}", 0 },
+			// (not certain: nothing is said)
+			{ "{\"near\":{\"points\":[1],\"points\":[2]}}", nullptr, 0 }, // (twice)
+			{ "{\"near\":{\"points\":[1],\"Points\":[2]}}", nullptr, 0 },
+			{ "{\"near\":{\"Points\":[1]}}", nullptr, 0 }, // (once, in other letters' case)
+			{ "{\"near\":{\"points\":[1],\"POINTS\":\"x\"}}", nullptr, 0 },
+			{ "{\"near\":{},\"near\":{}}", nullptr, 0 },
+			{ "{\"near\":{},\"NEAR\":1}", nullptr, 0 },
+			{ "{\"Far\":{}}", nullptr, 0 },
+			{ "{\"\\u006eear\":{\"points\":[1]}}", nullptr, 0 }, // (a name written with an escape, which may spell a form)
+			{ "{\"a\\\"b\":1,\"near\":{\"points\":[1]}}", nullptr, 0 },
+			{ "{\"near\":{\"p\\u006fints\":[1]}}", nullptr, 0 }, // (or a list)
+			{ "{\"about\":\"\xC3\xA9\",\"near\":{\"points\":[1]}}", nullptr, 0 }, // (a letter beyond ASCII in the rest)
+			{ "\xEF\xBB\xBF{\"near\":{\"points\":[1]}}", nullptr, 0 }, // (a byte order mark)
+			{ "[{\"near\":{\"points\":[1]}}]", nullptr, 0 }, // (not an object)
+			{ "", nullptr, 0 },
+			{ "   ", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2", nullptr, 0 }, // (cut short)
+			{ "{\"near\":{\"points\":[1,2]", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2]}", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2]}} x", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2]x}}", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2],}}", nullptr, 0 },
+			{ "{\"near\":{\"points\" [1,2]}}", nullptr, 0 },
+			{ "{\"near\":{points:[1,2]}}", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2]},}", nullptr, 0 },
+			{ "{\"near\":{\"points\":[1,2]} \"far\":{}}", nullptr, 0 },
+			{ "{\"near\":{\"points\":}}", nullptr, 0 },
+		};
+		for (const FCase& Each : Cases)
+		{
+			const std::string Text(Each.Text);
+			ModelText::Lifted Out;
+			Out.Rest = "left from before";
+			Out.Count = 99;
+			const bool bSaid = ModelText::LiftLists(Text, LiftObjects, 2, LiftNames, LiftNameCount, Out);
+			if (Each.Rest == nullptr)
+			{
+				Expect(!bSaid && Out.Rest.empty() && Out.Of.empty() && Out.Count == 0, std::string("made-up lift ") + Each.Text + ": something is said where nothing is certain");
+				continue;
+			}
+			Expect(bSaid && Out.Rest == Each.Rest && Out.Count == Each.Count && Out.Of.size() == 2, std::string("made-up lift ") + Each.Text + ": not lifted as it must be, the rest is " + Out.Rest);
+			size_t Held = 0;
+			for (const std::vector<ModelText::Numbers>& Form : Out.Of)
+			{
+				for (const ModelText::Numbers& List : Form)
+				{
+					Held += List.Values.size();
+				}
+			}
+			Expect(Held == Out.Count, std::string("made-up lift ") + Each.Text + ": the count is not the numbers held");
+		}
+		// (the very numbers, in their order and under their names, the far form's apart from the near's)
+		{
+			const std::string Text = "{\"far\":{\"wear\":[9,8],\"points\":[0.5]},\"near\":{\"points\":[1, -2.5, 3e2, 0.1, -0, 0.30000000000000004, 123456789012345678901234567890],\"wear\":[]}}";
+			ModelText::Lifted Out;
+			const bool bSaid = ModelText::LiftLists(Text, LiftObjects, 2, LiftNames, LiftNameCount, Out);
+			const std::vector<double> NearPoints = { 1.0, -2.5, 300.0, 0.1, -0.0, 0.30000000000000004, 123456789012345678901234567890.0 };
+			bool bRight = bSaid && Out.Of.size() == 2 && Out.Of[0].size() == 2 && Out.Of[1].size() == 2
+				&& Out.Of[0][0].Name == "points" && Out.Of[0][1].Name == "wear" && Out.Of[0][1].Values.empty()
+				&& Out.Of[1][0].Name == "wear" && Out.Of[1][0].Values == std::vector<double>({ 9.0, 8.0 })
+				&& Out.Of[1][1].Name == "points" && Out.Of[1][1].Values == std::vector<double>({ 0.5 })
+				&& Out.Of[0][0].Values.size() == NearPoints.size();
+			for (size_t K = 0; bRight && K < NearPoints.size(); ++K)
+			{
+				bRight = SameBits(Out.Of[0][0].Values[K], NearPoints[K]);
+			}
+			Expect(bRight, "the lifted numbers are not the text's, in their order and under their names");
+			// (other names and other objects asked for: nothing is the model's own in the reader)
+			const char* const Others[] = { "far" };
+			const char* const Wanted[] = { "wear" };
+			Expect(ModelText::LiftLists(Text, Others, 1, Wanted, 1, Out) && Out.Of.size() == 1 && Out.Of[0].size() == 1 && Out.Count == 2
+				&& Out.Rest == "{\"far\":{\"wear\":[],\"points\":[0.5]},\"near\":{\"points\":[1, -2.5, 3e2, 0.1, -0, 0.30000000000000004, 123456789012345678901234567890],\"wear\":[]}}",
+				"asked for one list of one object, more or less was lifted");
+		}
+		// One number: what JSON writes is read as strtod reads it, and what it does not write is not read.
+		const char* const Good[] = { "0", "-0", "7", "10", "-12.5", "0.001", "1e3", "1E3", "1e+3", "1e-3", "12.5e-1", "0.30000000000000004", "0.1", "0.3", "3e-1",
+			"123456789012345", "1234567890123456", "123456789012345678901234567890", "0.000000000000000000000001", "4.9e-324", "2.2250738585072014e-308",
+			"1.7976931348623157e308", "1e400", "-1e400", "1e-400", "9007199254740993", "0.1e1", "100e-2", "5e22", "5e23", "5e-22", "5e-23", "0e5", "-0.0e-5",
+			"1.5,2", "1.5]", "1.5 ", "1.5.2", "1e5e", "12abc" };
+		for (const char* Each : Good)
+		{
+			const std::string Text(Each);
+			size_t Past = 0;
+			Expect(AsStrtod(Text, 0, Past) && Past > 0, std::string("made-up number ") + Each + ": not read as strtod reads it");
+		}
+		const char* const Bad[] = { "", "-", "+1", "01", "-01", ".5", "1.", "1.e5", "1e", "1e+", "1e-", "e5", "NaN", "nan", "Infinity", "-Infinity", "inf", " 1", "x" };
+		for (const char* Each : Bad)
+		{
+			const std::string Text(Each);
+			size_t At = 0;
+			double Value = 123.0;
+			Expect(!ModelText::PlainNumber(Text, At, Text.size(), Value) && At == 0, std::string("made-up number ") + Each + ": read, and JSON writes no such number");
+		}
+		// (and a few million made at random, long and short, with and without a point and an exponent)
+		unsigned long long Seed = 0x9E3779B97F4A7C15ull;
+		auto Next = [&Seed](unsigned Under) {
+			Seed = Seed * 6364136223846793005ull + 1442695040888963407ull;
+			return static_cast<unsigned>((Seed >> 33) % Under);
+		};
+		int Unlike = 0;
+		for (int K = 0; K < 3000000; ++K)
+		{
+			std::string Text;
+			if (Next(2)) { Text += '-'; }
+			const unsigned Whole = Next(8) == 0 ? 1 + Next(22) : 1 + Next(6);
+			for (unsigned D = 0; D < Whole; ++D)
+			{
+				Text += static_cast<char>('0' + (D == 0 && Whole > 1 ? 1 + Next(9) : Next(10)));
+			}
+			if (Next(4) != 0)
+			{
+				Text += '.';
+				const unsigned Behind = Next(8) == 0 ? 1 + Next(24) : 1 + Next(7);
+				for (unsigned D = 0; D < Behind; ++D)
+				{
+					Text += static_cast<char>('0' + Next(10));
+				}
+			}
+			if (Next(6) == 0)
+			{
+				Text += Next(2) ? 'e' : 'E';
+				const unsigned Sign = Next(3);
+				if (Sign == 1) { Text += '-'; }
+				if (Sign == 2) { Text += '+'; }
+				Text += std::to_string(Next(8) == 0 ? Next(340) : Next(30));
+			}
+			size_t Past = 0;
+			if (!AsStrtod(Text, 0, Past) || Past != Text.size())
+			{
+				if (++Unlike <= 5)
+				{
+					std::printf("WRONG: the number %s is not read as strtod reads it\n", Text.c_str());
+				}
+			}
+		}
+		Expect(Unlike == 0, "numbers made at random are not all read as strtod reads them");
+	}
+
+	/** Every number written anywhere in a model's text, outside its strings: read as strtod reads it, to the bit. */
+	long long EveryNumber(const std::string& File, const std::string& Text)
+	{
+		long long Met = 0;
+		int Unlike = 0;
+		bool bInString = false;
+		for (size_t K = 0; K < Text.size();)
+		{
+			const char C = Text[K];
+			if (bInString)
+			{
+				if (C == '\\') { K += 2; continue; }
+				bInString = C != '"';
+				++K;
+				continue;
+			}
+			if (C == '"')
+			{
+				bInString = true;
+				++K;
+				continue;
+			}
+			if (C == '-' || (C >= '0' && C <= '9'))
+			{
+				size_t Past = K;
+				Unlike += AsStrtod(Text, K, Past) ? 0 : 1;
+				++Met;
+				K = Past > K ? Past : K + 1;
+				continue;
+			}
+			++K;
+		}
+		Expect(Unlike == 0, File + ": " + std::to_string(Unlike) + " of its numbers are not read as strtod reads them");
+		return Met;
+	}
 }
 
 int main(int Count, char** Words)
@@ -215,6 +446,7 @@ int main(int Count, char** Words)
 		return 2;
 	}
 	Made();
+	MadeLifts();
 	const int MadeChecks = static_cast<int>(Checks);
 	std::vector<std::string> Files;
 	for (const std::filesystem::directory_entry& Each : std::filesystem::recursive_directory_iterator(Words[1]))
@@ -224,9 +456,9 @@ int main(int Count, char** Words)
 			Files.push_back(Each.path().string());
 		}
 	}
-	double WholeSeconds = 0.0, BaySeconds = 0.0;
-	long long Bytes = 0;
-	int WithBay = 0;
+	double WholeSeconds = 0.0, BaySeconds = 0.0, LiftSeconds = 0.0;
+	long long Bytes = 0, Numbers = 0, Lifted = 0, RestBytes = 0;
+	int WithBay = 0, LiftedFiles = 0;
 	for (const std::string& File : Files)
 	{
 		std::string Text;
@@ -244,6 +476,22 @@ int main(int Count, char** Words)
 		}
 		const std::string Short = std::filesystem::path(File).filename().string();
 		Fields(Short, Text, ModelText::Top(Text), Whole, 2);
+
+		// The long lists lifted out of the text (tc.Speed.ModelFlat), timed; and every number of the text against strtod.
+		{
+			ModelText::Lifted Out;
+			const double LiftBegan = Now();
+			const bool bSaid = ModelText::LiftLists(Text, LiftObjects, 2, LiftNames, LiftNameCount, Out);
+			LiftSeconds += Now() - LiftBegan;
+			Expect(bSaid, Short + ": its long lists are not lifted out of the text");
+			if (bSaid)
+			{
+				++LiftedFiles;
+				Lifted += static_cast<long long>(Out.Count);
+				RestBytes += static_cast<long long>(Out.Rest.size());
+			}
+			Numbers += EveryNumber(Short, Text);
+		}
 
 		// What the bay's reader asks of a file, the short way, timed: "parts", and "part" of "near".
 		const double BayBegan = Now();
@@ -272,6 +520,8 @@ int main(int Count, char** Words)
 	}
 	std::printf("%d made-up checks; %zu model files, %.1f MB, %d with parts: %lld checks\n", MadeChecks, Files.size(), static_cast<double>(Bytes) / 1e6, WithBay, Checks);
 	std::printf("  every file read into a whole tree: %.0f ms; what the bay's reader asks, found the short way: %.0f ms\n", WholeSeconds * 1000.0, BaySeconds * 1000.0);
+	std::printf("  %lld million numbers in the files, each read as strtod reads it; %d files' long lists lifted in %.0f ms: %lld million numbers, %.1f MB of text left\n",
+		Numbers / 1000000, LiftedFiles, LiftSeconds * 1000.0, Lifted / 1000000, static_cast<double>(RestBytes) / 1e6);
 	if (Wrong > 0 || Files.size() < 100)
 	{
 		std::printf("FAIL: %d wrong%s\n", Wrong, Files.size() < 100 ? ", and too few model files found" : "");

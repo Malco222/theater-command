@@ -10,6 +10,7 @@
 #include "Battle/AirHullOwn.h"
 #include "Battle/AirLooks.h"
 #include "Battle/AirGrit.h"
+#include "Battle/ModelText.h"
 #include "TheaterCommand.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -19,6 +20,7 @@
 #include "Async/Async.h"
 #include "Async/Future.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/Crc.h"
@@ -182,44 +184,127 @@ namespace
 		return Path;
 	}
 
+	/**
+	 * (Waste, 25 December 2026; tc.Speed.ModelFlat, 0 as it comes.) A model's file is megabytes of JSON and nearly all
+	 * of it a dozen long lists of numbers in its two forms: a bomber's six megabytes hold a million and a half. The
+	 * engine's reader builds the whole text into a tree, a string on the heap for every one of those numbers, before
+	 * BuildRaw takes each out again as a number: a quarter of a second for one bomber on the Mac, 66 ms a file over
+	 * the 2,609 reads of its logs of 23 and 24 December, under every start, every battle's opening black and the
+	 * first opening of the BUILD screen.
+	 *
+	 *   0  as before: the whole text built into a tree, and every list read out of the tree.
+	 *   1  the long lists (FlatLists below) are lifted straight out of the text as numbers (Battle/ModelText), and the
+	 *      engine's reader is given the rest of the text with [] where they stood, a few score kilobytes. BuildRaw
+	 *      reads everything else from that tree as it always did. A file that cannot surely be read so (see
+	 *      ModelText::LiftLists) is read as at 0. The built model's lists are also made at their final size in one
+	 *      piece, where the engine's growing left up to three eighths of spare room in a read model.
+	 *   2  the proof, never the price: every file is read both ways, the old way's model is the one used, and the log
+	 *      says for each file whether the short way made the very same model (RawHash of both forms).
+	 *
+	 * Read on the game's thread wherever a file's read is begun, and handed to ReadModelFile as bOld is.
+	 */
+	TAutoConsoleVariable<int32> CVarModelFlat(
+		TEXT("tc.Speed.ModelFlat"), 0,
+		TEXT("0 (as it comes): a model's file (the JSON of Content/Models) is built whole into the engine's tree before its numbers are read out of it. 1: its long lists of numbers (points, facings, paints, triangles and the like) are read straight out of the text, and only the rest is built into a tree; the same model. 2: every file is read both ways and the log says whether they agree; slower, a check only."),
+		ECVF_Default);
+
+	/** tc.Speed.ModelFlat, on the game's thread. */
+	int32 ModelFlat()
+	{
+		return CVarModelFlat.GetValueOnGameThread();
+	}
+
+	/** The lists of a form that tc.Speed.ModelFlat lifts out of the text. BuildRaw reads each of these through
+	 * NumbersOf and never from the tree itself, where with the switch on it would find them empty
+	 * (tests/waste-model-flat.test.ts holds it to that). A list not named here is read from the tree as ever. */
+	const char* const FlatLists[] = { "points", "facings", "paints", "triangles", "shade", "part", "camo_a", "camo_b", "wear", "blend", "soot", "salt" };
+
+	/** One of a form's long lists of numbers, wherever they are: in the tree, or lifted out of the text. */
+	struct FNumberList
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Tree = nullptr;
+		const std::vector<double>* Flat = nullptr;
+		int32 Num() const { return Flat != nullptr ? static_cast<int32>(Flat->size()) : Tree->Num(); }
+		double operator[](int32 K) const { return Flat != nullptr ? (*Flat)[static_cast<size_t>(K)] : (*Tree)[K]->AsNumber(); }
+		bool IsValidIndex(int32 K) const { return K >= 0 && K < Num(); }
+	};
+
+	/** The form's list of that name: false where the form has no such array, as TryGetArrayField says. Lifted is the
+	 * form's lifted lists, or null where the whole text was built into the tree. */
+	bool NumbersOf(const TSharedPtr<FJsonObject>& Part, const std::vector<ModelText::Numbers>* Lifted, const TCHAR* Field, FNumberList& Out)
+	{
+		Out = FNumberList();
+		if (!Part->TryGetArrayField(Field, Out.Tree))
+		{
+			return false;
+		}
+		if (Lifted != nullptr)
+		{
+			for (const ModelText::Numbers& Each : *Lifted)
+			{
+				size_t K = 0;
+				while (K < Each.Name.size() && Field[K] != 0 && Field[K] == static_cast<TCHAR>(Each.Name[K]))
+				{
+					++K;
+				}
+				if (K == Each.Name.size() && Field[K] == 0)
+				{
+					Out.Flat = &Each.Values;
+					break;
+				}
+			}
+		}
+		return true;
+	}
+
 	/** One form (near or far) of a model, made from its file's parsed JSON: null where the file does not give it. Touches
-	 * nothing but its arguments, so that it may be run on any thread. */
-	TSharedPtr<FRaw> BuildRaw(const TSharedPtr<FJsonObject>& File, bool bFar, bool bTorpedo)
+	 * nothing but its arguments, so that it may be run on any thread. Lifted: the form's lists that were lifted out of
+	 * the text (tc.Speed.ModelFlat), null where the tree holds them all. */
+	TSharedPtr<FRaw> BuildRaw(const TSharedPtr<FJsonObject>& File, bool bFar, bool bTorpedo, const std::vector<ModelText::Numbers>* Lifted = nullptr)
 	{
 		TSharedPtr<FRaw> Raw;
 		const TSharedPtr<FJsonObject>* Part = nullptr;
-		const TArray<TSharedPtr<FJsonValue>> *PointList = nullptr, *FacingList = nullptr, *PaintList = nullptr, *TriangleList = nullptr;
-		if (File->TryGetObjectField(bFar ? TEXT("far") : TEXT("near"), Part) && (*Part)->TryGetArrayField(TEXT("points"), PointList) && (*Part)->TryGetArrayField(TEXT("facings"), FacingList)
-			&& (*Part)->TryGetArrayField(TEXT("paints"), PaintList) && (*Part)->TryGetArrayField(TEXT("triangles"), TriangleList)
-			&& PointList->Num() == PaintList->Num() * 3 && FacingList->Num() == PointList->Num() && TriangleList->Num() % 3 == 0)
+		FNumberList PointList, FacingList, PaintList, TriangleList;
+		if (File->TryGetObjectField(bFar ? TEXT("far") : TEXT("near"), Part) && NumbersOf(*Part, Lifted, TEXT("points"), PointList) && NumbersOf(*Part, Lifted, TEXT("facings"), FacingList)
+			&& NumbersOf(*Part, Lifted, TEXT("paints"), PaintList) && NumbersOf(*Part, Lifted, TEXT("triangles"), TriangleList)
+			&& PointList.Num() == PaintList.Num() * 3 && FacingList.Num() == PointList.Num() && TriangleList.Num() % 3 == 0)
 		{
 			Raw = MakeShared<FRaw>();
-			for (int32 K = 0; K + 2 < PointList->Num(); K += 3)
+			if (Lifted != nullptr)
+			{
+				// (the short way: each list at its final size in one piece, with no spare room left in the read model)
+				Raw->Points.Reserve(PaintList.Num());
+				Raw->Facings.Reserve(PaintList.Num());
+				Raw->Paints.Reserve(PaintList.Num());
+				Raw->Triangles.Reserve(TriangleList.Num());
+			}
+			for (int32 K = 0; K + 2 < PointList.Num(); K += 3)
 			{
 				// (the file has x forward and y to the right; the game's vehicles are built nose toward -X with their right hand at -Y)
-				Raw->Points.Add(FVector(-(*PointList)[K]->AsNumber(), -(*PointList)[K + 1]->AsNumber(), (*PointList)[K + 2]->AsNumber()));
-				Raw->Facings.Add(FVector(-(*FacingList)[K]->AsNumber(), -(*FacingList)[K + 1]->AsNumber(), (*FacingList)[K + 2]->AsNumber()).GetSafeNormal());
+				Raw->Points.Add(FVector(-PointList[K], -PointList[K + 1], PointList[K + 2]));
+				Raw->Facings.Add(FVector(-FacingList[K], -FacingList[K + 1], FacingList[K + 2]).GetSafeNormal());
 			}
-			for (const TSharedPtr<FJsonValue>& Value : *PaintList)
+			for (int32 K = 0; K < PaintList.Num(); ++K)
 			{
-				Raw->Paints.Add(static_cast<int32>(Value->AsNumber()));
+				Raw->Paints.Add(static_cast<int32>(PaintList[K]));
 			}
-			const TArray<TSharedPtr<FJsonValue>>* ShadeList = nullptr;
-			if ((*Part)->TryGetArrayField(TEXT("shade"), ShadeList) && ShadeList->Num() == PaintList->Num())
+			FNumberList ShadeList;
+			if (NumbersOf(*Part, Lifted, TEXT("shade"), ShadeList) && ShadeList.Num() == PaintList.Num())
 			{
-				Raw->Worn.Reserve(ShadeList->Num());
-				for (const TSharedPtr<FJsonValue>& Value : *ShadeList)
+				Raw->Worn.Reserve(ShadeList.Num());
+				for (int32 K = 0; K < ShadeList.Num(); ++K)
 				{
-					Raw->Worn.Add(FMath::Clamp(static_cast<float>(Value->AsNumber()), 0.0f, 1.0f));
+					Raw->Worn.Add(FMath::Clamp(static_cast<float>(ShadeList[K]), 0.0f, 1.0f));
 				}
 			}
 			// (A model that carries a torpedo or bombs, never both (its "loads"; the aircraft modeller, 20 November
 			// 2026): the load it does not fly with is left out, a triangle at a time, so that every point keeps its
 			// place for the bay, the airscrews and the marks the air battle finds by point. Bombs unless asked.)
 			TSet<int32> Unflown;
-			const TArray<TSharedPtr<FJsonValue>> *Loads = nullptr, *PartNames = nullptr, *PartOf = nullptr;
+			const TArray<TSharedPtr<FJsonValue>> *Loads = nullptr, *PartNames = nullptr;
+			FNumberList PartOf;
 			if (File->TryGetArrayField(TEXT("loads"), Loads) && Loads->Num() >= 2 && File->TryGetArrayField(TEXT("parts"), PartNames)
-				&& (*Part)->TryGetArrayField(TEXT("part"), PartOf) && PartOf->Num() == PaintList->Num())
+				&& NumbersOf(*Part, Lifted, TEXT("part"), PartOf) && PartOf.Num() == PaintList.Num())
 			{
 				for (int32 K = 0; K < PartNames->Num(); ++K)
 				{
@@ -262,12 +347,12 @@ namespace
 					}
 				}
 			}
-			for (int32 K = 0; K + 2 < TriangleList->Num(); K += 3)
+			for (int32 K = 0; K + 2 < TriangleList.Num(); K += 3)
 			{
-				const int32 A = static_cast<int32>((*TriangleList)[K]->AsNumber()), B = static_cast<int32>((*TriangleList)[K + 1]->AsNumber()), C = static_cast<int32>((*TriangleList)[K + 2]->AsNumber());
-				if (Unflown.Num() > 0 && PartOf->IsValidIndex(A) && PartOf->IsValidIndex(B) && PartOf->IsValidIndex(C)
-					&& Unflown.Contains(static_cast<int32>((*PartOf)[A]->AsNumber())) && Unflown.Contains(static_cast<int32>((*PartOf)[B]->AsNumber()))
-					&& Unflown.Contains(static_cast<int32>((*PartOf)[C]->AsNumber())))
+				const int32 A = static_cast<int32>(TriangleList[K]), B = static_cast<int32>(TriangleList[K + 1]), C = static_cast<int32>(TriangleList[K + 2]);
+				if (Unflown.Num() > 0 && PartOf.IsValidIndex(A) && PartOf.IsValidIndex(B) && PartOf.IsValidIndex(C)
+					&& Unflown.Contains(static_cast<int32>(PartOf[A])) && Unflown.Contains(static_cast<int32>(PartOf[B]))
+					&& Unflown.Contains(static_cast<int32>(PartOf[C])))
 				{
 					continue;
 				}
@@ -296,16 +381,21 @@ namespace
 				(*Marks)->TryGetNumberField(TEXT("roof"), Raw->Roof);
 			}
 			const TSharedPtr<FJsonObject>* Fields = nullptr;
-			const TArray<TSharedPtr<FJsonValue>> *FieldListA = nullptr, *FieldListB = nullptr;
-			if (File->TryGetObjectField(TEXT("camo"), Fields) && (*Part)->TryGetArrayField(TEXT("camo_a"), FieldListA) && (*Part)->TryGetArrayField(TEXT("camo_b"), FieldListB))
+			FNumberList FieldListA, FieldListB;
+			if (File->TryGetObjectField(TEXT("camo"), Fields) && NumbersOf(*Part, Lifted, TEXT("camo_a"), FieldListA) && NumbersOf(*Part, Lifted, TEXT("camo_b"), FieldListB))
 			{
 				Raw->bFields = true;
 				FString Hexed;
 				if ((*Fields)->TryGetStringField(TEXT("a"), Hexed)) { Raw->FieldColourA = FLinearColor(FColor::FromHex(Hexed)); }
 				if ((*Fields)->TryGetStringField(TEXT("b"), Hexed)) { Raw->FieldColourB = FLinearColor(FColor::FromHex(Hexed)); }
 				if ((*Fields)->TryGetStringField(TEXT("stripe"), Hexed)) { Raw->FieldStripe = FLinearColor(FColor::FromHex(Hexed)); }
-				for (const TSharedPtr<FJsonValue>& Value : *FieldListA) { Raw->FieldA.Add(static_cast<int32>(Value->AsNumber())); }
-				for (const TSharedPtr<FJsonValue>& Value : *FieldListB) { Raw->FieldB.Add(static_cast<int32>(Value->AsNumber())); }
+				if (Lifted != nullptr)
+				{
+					Raw->FieldA.Reserve(FieldListA.Num());
+					Raw->FieldB.Reserve(FieldListB.Num());
+				}
+				for (int32 K = 0; K < FieldListA.Num(); ++K) { Raw->FieldA.Add(static_cast<int32>(FieldListA[K])); }
+				for (int32 K = 0; K < FieldListB.Num(); ++K) { Raw->FieldB.Add(static_cast<int32>(FieldListB[K])); }
 			}
 			FString KindOfModel;
 			if (File->TryGetStringField(TEXT("kind"), KindOfModel) && KindOfModel == TEXT("piece"))
@@ -323,15 +413,15 @@ namespace
 			if (KindOfModel == TEXT("battle-vehicle"))
 			{
 				Raw->bBattle = true;
-				auto Numbers = [&Part](const TCHAR* Field, TArray<int32>& Into)
+				auto Numbers = [&Part, Lifted](const TCHAR* Field, TArray<int32>& Into)
 				{
-					const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
-					if ((*Part)->TryGetArrayField(Field, List))
+					FNumberList List;
+					if (NumbersOf(*Part, Lifted, Field, List))
 					{
-						Into.Reserve(List->Num());
-						for (const TSharedPtr<FJsonValue>& Value : *List)
+						Into.Reserve(List.Num());
+						for (int32 At = 0; At < List.Num(); ++At)
 						{
-							Into.Add(static_cast<int32>(Value->AsNumber()));
+							Into.Add(static_cast<int32>(List[At]));
 						}
 					}
 				};
@@ -382,15 +472,15 @@ namespace
 				{
 					Raw->Rust = FLinearColor(FColor::FromHex(Hexed));
 				}
-				auto Numbers = [&Part](const TCHAR* Field, TArray<int32>& Into)
+				auto Numbers = [&Part, Lifted](const TCHAR* Field, TArray<int32>& Into)
 				{
-					const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
-					if ((*Part)->TryGetArrayField(Field, List))
+					FNumberList List;
+					if (NumbersOf(*Part, Lifted, Field, List))
 					{
-						Into.Reserve(List->Num());
-						for (const TSharedPtr<FJsonValue>& Value : *List)
+						Into.Reserve(List.Num());
+						for (int32 At = 0; At < List.Num(); ++At)
 						{
-							Into.Add(static_cast<int32>(Value->AsNumber()));
+							Into.Add(static_cast<int32>(List[At]));
 						}
 					}
 				};
@@ -419,7 +509,7 @@ namespace
 			{
 				Raw->bAircraft = true;
 				File->TryGetBoolField(TEXT("nation_paint"), Raw->bNationPaint);
-				const TArray<TSharedPtr<FJsonValue>> *ColourList = nullptr, *WearList = nullptr, *MarkList = nullptr;
+				const TArray<TSharedPtr<FJsonValue>> *ColourList = nullptr, *MarkList = nullptr;
 				if (File->TryGetArrayField(TEXT("colours"), ColourList))
 				{
 					for (const TSharedPtr<FJsonValue>& Value : *ColourList)
@@ -427,28 +517,25 @@ namespace
 						Raw->PaintColours.Add(FLinearColor(FColor::FromHex(Value->AsString())));
 					}
 				}
-				if ((*Part)->TryGetArrayField(TEXT("wear"), WearList))
+				// (a point's wear, blend and soot: with the short way each list at its final size in one piece)
+				auto Whole = [&Part, Lifted](const TCHAR* Field, TArray<int32>& Into)
 				{
-					for (const TSharedPtr<FJsonValue>& Value : *WearList)
+					FNumberList List;
+					if (NumbersOf(*Part, Lifted, Field, List))
 					{
-						Raw->Wear.Add(static_cast<int32>(Value->AsNumber()));
+						if (Lifted != nullptr)
+						{
+							Into.Reserve(List.Num());
+						}
+						for (int32 At = 0; At < List.Num(); ++At)
+						{
+							Into.Add(static_cast<int32>(List[At]));
+						}
 					}
-				}
-				const TArray<TSharedPtr<FJsonValue>> *BlendList = nullptr, *SootList = nullptr;
-				if ((*Part)->TryGetArrayField(TEXT("blend"), BlendList))
-				{
-					for (const TSharedPtr<FJsonValue>& Value : *BlendList)
-					{
-						Raw->Blend.Add(static_cast<int32>(Value->AsNumber()));
-					}
-				}
-				if ((*Part)->TryGetArrayField(TEXT("soot"), SootList))
-				{
-					for (const TSharedPtr<FJsonValue>& Value : *SootList)
-					{
-						Raw->Soot.Add(static_cast<int32>(Value->AsNumber()));
-					}
-				}
+				};
+				Whole(TEXT("wear"), Raw->Wear);
+				Whole(TEXT("blend"), Raw->Blend);
+				Whole(TEXT("soot"), Raw->Soot);
 				{
 					TArray<FString> GritNames;
 					if (File->TryGetStringArrayField(TEXT("paint_names"), GritNames))
@@ -664,26 +751,109 @@ namespace
 		std::atomic<bool> bDone{ false };
 	};
 
-	/** Reads and parses a model's file, once, and builds the wanted forms (both, by default) from the one parse. Any thread. */
-	void ReadModelFile(const FString& Name, bool bOld, bool bTorpedo, FWarmJob& Out, bool bWantNear = true, bool bWantFar = true)
+	/** The wanted forms of a parsed file, each with its hash. Lifted: what was lifted out of the text, or null. */
+	void BuildForms(const TSharedPtr<FJsonObject>& File, const ModelText::Lifted* Lifted, bool bTorpedo, FWarmJob& Out, bool bWantNear, bool bWantFar)
+	{
+		if (bWantNear)
+		{
+			Out.Near = BuildRaw(File, false, bTorpedo, Lifted != nullptr ? &Lifted->Of[0] : nullptr);
+			Out.NearHash = Out.Near.IsValid() ? RawHash(*Out.Near) : 0;
+		}
+		if (bWantFar)
+		{
+			Out.Far = BuildRaw(File, true, bTorpedo, Lifted != nullptr ? &Lifted->Of[1] : nullptr);
+			Out.FarHash = Out.Far.IsValid() ? RawHash(*Out.Far) : 0;
+		}
+	}
+
+	/** (tc.Speed.ModelFlat.) A model's file read the short way: its long lists lifted out of its bytes as numbers, and
+	 * the rest of its text built into the engine's tree. False, and nothing said, wherever that is not certain or the
+	 * file is not there or not JSON: the caller then reads it whole, as before, and says of it what was always said.
+	 * Touches nothing but its arguments. Any thread. */
+	bool ReadFlat(const FString& Path, TSharedPtr<FJsonObject>& OutFile, ModelText::Lifted& OutLifted)
+	{
+		static const char* const Forms[] = { "near", "far" }; // (BuildForms takes them in this order)
+		std::string Plain;
+		{
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *Path, FILEREAD_Silent) || Bytes.Num() == 0)
+			{
+				return false;
+			}
+			Plain.assign(reinterpret_cast<const char*>(Bytes.GetData()), static_cast<size_t>(Bytes.Num()));
+		}
+		if (!ModelText::LiftLists(Plain, Forms, 2, FlatLists, sizeof(FlatLists) / sizeof(FlatLists[0]), OutLifted))
+		{
+			return false;
+		}
+		std::string().swap(Plain); // (the bytes are done with: only the lifted numbers and the rest are held from here)
+		// (the rest is plain ASCII with no nought in it, LiftLists saw to that: the very letters the whole file's read gives)
+		const FString Rest(UTF8_TO_TCHAR(OutLifted.Rest.c_str()));
+		std::string().swap(OutLifted.Rest);
+		return FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Rest), OutFile) && OutFile.IsValid();
+	}
+
+	/** Reads and parses a model's file, once, and builds the wanted forms (both, by default) from the one parse. Any
+	 * thread. Flat: tc.Speed.ModelFlat as the game's thread read it. */
+	void ReadModelFile(const FString& Name, bool bOld, bool bTorpedo, int32 Flat, FWarmJob& Out, bool bWantNear = true, bool bWantFar = true)
 	{
 		const double Began = FPlatformTime::Seconds();
-		FString Text;
-		TSharedPtr<FJsonObject> File;
-		if (FFileHelper::LoadFileToString(Text, *ModelPath(Name, bOld)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) && File.IsValid())
+		const FString Path = ModelPath(Name, bOld);
+		bool bShort = false;
+		if (Flat == 1)
 		{
-			if (bWantNear)
+			TSharedPtr<FJsonObject> File;
+			ModelText::Lifted Lifted;
+			if (ReadFlat(Path, File, Lifted))
 			{
-				Out.Near = BuildRaw(File, false, bTorpedo);
-				Out.NearHash = Out.Near.IsValid() ? RawHash(*Out.Near) : 0;
+				BuildForms(File, &Lifted, bTorpedo, Out, bWantNear, bWantFar);
+				bShort = true;
 			}
-			if (bWantFar)
+		}
+		if (!bShort)
+		{
+			FString Text;
+			TSharedPtr<FJsonObject> File;
+			if (FFileHelper::LoadFileToString(Text, *Path) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) && File.IsValid())
 			{
-				Out.Far = BuildRaw(File, true, bTorpedo);
-				Out.FarHash = Out.Far.IsValid() ? RawHash(*Out.Far) : 0;
+				BuildForms(File, nullptr, bTorpedo, Out, bWantNear, bWantFar);
 			}
 		}
 		Out.Seconds = FPlatformTime::Seconds() - Began;
+		if (Flat == 2)
+		{
+			// (the proof: the same file once more, the short way, and both forms' hashes held against the old way's.
+			// Its time is not the read's: Out.Seconds is the old way's alone.)
+			const double TwinBegan = FPlatformTime::Seconds();
+			FWarmJob Twin;
+			TSharedPtr<FJsonObject> File;
+			ModelText::Lifted Lifted;
+			const bool bRead = ReadFlat(Path, File, Lifted);
+			const int32 Lists = bRead ? static_cast<int32>(Lifted.Of[0].size() + Lifted.Of[1].size()) : 0;
+			const int32 Lifts = bRead ? static_cast<int32>(Lifted.Count) : 0;
+			if (bRead)
+			{
+				BuildForms(File, &Lifted, bTorpedo, Twin, bWantNear, bWantFar);
+			}
+			const double TwinSeconds = FPlatformTime::Seconds() - TwinBegan;
+			if (!bRead)
+			{
+				if (Out.Near.IsValid() || Out.Far.IsValid())
+				{
+					UE_LOG(LogTheater, Display, TEXT("Speed: model %s is not read the short way (tc.Speed.ModelFlat): it would be read whole, as before"), *Name);
+				}
+			}
+			else if (Twin.Near.IsValid() != Out.Near.IsValid() || Twin.Far.IsValid() != Out.Far.IsValid() || Twin.NearHash != Out.NearHash || Twin.FarHash != Out.FarHash)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Speed: model %s reads DIFFERENTLY the short way (tc.Speed.ModelFlat): near hash %08x against %08x, far %08x against %08x"),
+					*Name, Twin.NearHash, Out.NearHash, Twin.FarHash, Out.FarHash);
+			}
+			else
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: model %s reads the same the short way (tc.Speed.ModelFlat): %d numbers in %d lists lifted, whole %.1f ms, short %.1f ms"),
+					*Name, Lifts, Lists, Out.Seconds * 1000.0, TwinSeconds * 1000.0);
+			}
+		}
 	}
 
 	/** Puts a file's wanted forms in the table of read models, as Sculpted would have, and logs each as it always has. Game thread. */
@@ -1607,7 +1777,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 			// (not read ahead, or a torpedo load: read here and now, one parse for both forms)
 			FWarmJob Job;
 			Job.Name = Name;
-			ReadModelFile(Name, OldVehiclesFlag(), bTorpedoLoad, Job, !bFar, bFar); // (only the form asked for, as before the mend)
+			ReadModelFile(Name, OldVehiclesFlag(), bTorpedoLoad, ModelFlat(), Job, !bFar, bFar); // (only the form asked for, as before the mend)
 			if (Job.Near.IsValid() || Job.Far.IsValid())
 			{
 				// (a model with no file of its own, such as a ship kind, is not a late read)
@@ -2491,13 +2661,14 @@ void FMiniatureMesh::PumpWarm(float DeltaSeconds)
 		return;
 	}
 	const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the worker)
+	const int32 Flat = ModelFlat(); // (and so tc.Speed.ModelFlat)
 	const TSharedPtr<FWarmJob, ESPMode::ThreadSafe> Job = MakeShared<FWarmJob, ESPMode::ThreadSafe>();
 	Job->Name = Name;
 	WarmRunning = Job;
 	// (on a thread of its own at the lowest priority, as a fine sheet's modelling is)
-	WarmFuture = TheaterSpeed::ModelAside(FMath::Max(TheaterSpeed::QuietModel(), 3), [Job, bOld]()
+	WarmFuture = TheaterSpeed::ModelAside(FMath::Max(TheaterSpeed::QuietModel(), 3), [Job, bOld, Flat]()
 	{
-		ReadModelFile(Job->Name, bOld, false, *Job);
+		ReadModelFile(Job->Name, bOld, false, Flat, *Job);
 		Job->bDone.store(true, std::memory_order_release);
 	});
 }
@@ -2583,14 +2754,15 @@ int32 FMiniatureMesh::ReadTogether(const TArray<FString>& Names, bool bTorpedo)
 	// over the painters of the scene, since the frame that builds the models waits for these)
 	const int32 Hands = FMath::Min(Jobs.Num(), FMath::Clamp(FPlatformMisc::NumberOfCores() / 2, 1, 4));
 	const bool bOld = OldVehiclesFlag(); // (read here, on the game thread, for the workers)
+	const int32 Flat = ModelFlat(); // (and so tc.Speed.ModelFlat)
 	const TSharedRef<std::atomic<int32>, ESPMode::ThreadSafe> Next = MakeShared<std::atomic<int32>, ESPMode::ThreadSafe>(0);
 	for (int32 Hand = 0; Hand < Hands; ++Hand)
 	{
-		AsyncThread([Jobs, Next, bOld, bTorpedo]()
+		AsyncThread([Jobs, Next, bOld, Flat, bTorpedo]()
 		{
 			for (int32 K = Next->fetch_add(1); K < Jobs.Num(); K = Next->fetch_add(1))
 			{
-				ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Jobs[K]->Job);
+				ReadModelFile(Jobs[K]->Job.Name, bOld, bTorpedo, Flat, Jobs[K]->Job);
 				Jobs[K]->Promise.SetValue();
 			}
 		}, 8 * 1024 * 1024, TPri_BelowNormal);

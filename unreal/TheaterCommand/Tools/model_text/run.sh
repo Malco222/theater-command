@@ -5,6 +5,11 @@
 #  2. bay_test: the air battle's own lines that use it (Battle/AirBattle.cpp, from CVarAirFileOnce to the end of
 #     BayOf, cut out here), built on hand-written stand-ins (bay_shim.h, no engine text) and tried with the switch
 #     tc.Speed.AirFileOnce off and on over every model file and a row of made-up ones.
+#  3. raw_test: a model's own read (Campaign/CampaignMiniatures.cpp, SchemeMonth and from FRaw to the end of
+#     ReadModelFile, cut out here), built on stand-ins (raw_shim.h) beside the same lines as they stood before the
+#     switch tc.Speed.ModelFlat (raw_before.inl): every model file and a row of made-up ones read the old way, with
+#     the whole text in the tree, and with the long lists lifted out of the text, must be the very same model.
+#     Some minutes: it reads every file a dozen times. MODELTEXT_ONLY=Betty tries one model alone.
 # Usage: Tools/model_text/run.sh        (from anywhere; -O2 so that the times it prints mean something)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -27,3 +32,17 @@ awk '/static TAutoConsoleVariable<int32> CVarAirFileOnce\(/ { on = 1 }
 ${CXX:-g++} $FLAGS -I"$SRC" -I"$HERE" -I"$OUT/slice" \
   "$HERE/bay_test.cpp" "$SRC/Battle/ModelText.cpp" "$SRC/Battle/LandJson.cpp" -o "$OUT/bay_test"
 "$OUT/bay_test" "$GAME/Content" "$OUT/scratch"
+
+
+# A model's own read: SchemeMonth, and from FRaw to the closing brace of ReadModelFile.
+awk '/^\tint32 SchemeMonth\(const FString& From\)$/ { a = 1 }
+     /^\tstruct FRaw$/ { b = 1 }
+     a || b { print }
+     a && /^\t}$/ { a = 0; first = 1 }
+     b && /^\tvoid ReadModelFile\(/ { last = 1 }
+     b && last && /^\t}$/ { done = 1; exit }
+     END { if (!first || !done) { print "the model reader'"'"'s lines were not found" > "/dev/stderr"; exit 1 } }' \
+  "$SRC/Campaign/CampaignMiniatures.cpp" > "$OUT/slice/raw_slice.inl"
+${CXX:-g++} $FLAGS -I"$SRC" -I"$HERE" -I"$OUT/slice" \
+  "$HERE/raw_test.cpp" "$SRC/Battle/ModelText.cpp" "$SRC/Battle/AirGrit.cpp" -o "$OUT/raw_test"
+"$OUT/raw_test" "$GAME/Content" "$OUT/scratch/raw" ${MODELTEXT_ONLY:-}
