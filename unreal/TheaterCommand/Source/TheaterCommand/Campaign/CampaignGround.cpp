@@ -429,7 +429,7 @@ float FCampaignGround::WashBoost(const FColor& NationColour)
 	return 1.0f + 0.2f * (1.0f - FMath::SmoothStep(0.2f, 0.34f, Colourful));
 }
 
-void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale)
+void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear)
 {
 	NX = Terrain.NX;
 	NY = Terrain.NY;
@@ -737,6 +737,92 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 			}
 			return Best;
 		};
+		// (Speed, 25 December 2026: tc.Speed.RiversNear.) The same asked of the ruled stretches near the place alone.
+		// The chart is ruled in squares of 64 units, and a stretch is entered in every square that its own box,
+		// widened by 32 units each way, touches, in the order the stretches are kept. A place asks the stretches of its
+		// own square. Every stretch that runs within 32 units of the place is among them, and they come in the old
+		// order: so wherever the nearest ruled river is under 32 units off, the distance, the nearest place on it,
+		// and which of two equally near stretches is taken are what asking all of them gives; and where it is
+		// further off, the answer is 32 or more either way. Nothing asks more of either than "under 25" or "under 30".
+		// (Each asker below chooses between the two where it asks: ToRuled itself is as it was, to the letter.)
+		// (A stretch's far end is its near end plus the step, not wrapped, so the ruling is sized from RuledBox, which
+		// holds both; and a place off the ruling is not pushed into a square at its edge: it is far from every one.)
+		const bool bRuledNear = RiversNear != 0 && Ruled.Num() > 0;
+		const double NearSide = 64.0, NearWiden = 32.0;
+		const double NearMinX = RuledBox.Min.X - NearWiden, NearMinY = RuledBox.Min.Y - NearWiden;
+		int32 NearWide = 0, NearHigh = 0;
+		TArray<int32> NearStart, NearItems; // the stretches of square N are NearItems[NearStart[N]] up to, not with, NearItems[NearStart[N + 1]]
+		if (bRuledNear)
+		{
+			NearWide = FMath::FloorToInt32((RuledBox.Max.X + NearWiden - NearMinX) / NearSide) + 1;
+			NearHigh = FMath::FloorToInt32((RuledBox.Max.Y + NearWiden - NearMinY) / NearSide) + 1;
+			NearStart.Init(0, NearWide * NearHigh + 1);
+			TArray<int32> NearFilled;
+			for (int32 Round = 0; Round < 2; ++Round)
+			{
+				// (the first round counts each square's stretches, the second enters them)
+				for (int32 Which = 0; Which < Ruled.Num(); ++Which)
+				{
+					const FRuledStretch& Stretch = Ruled[Which];
+					const int32 Across0 = FMath::Clamp(FMath::FloorToInt32((FMath::Min(Stretch.A.X, Stretch.B.X) - NearWiden - NearMinX) / NearSide), 0, NearWide - 1);
+					const int32 Across1 = FMath::Clamp(FMath::FloorToInt32((FMath::Max(Stretch.A.X, Stretch.B.X) + NearWiden - NearMinX) / NearSide), 0, NearWide - 1);
+					const int32 Down0 = FMath::Clamp(FMath::FloorToInt32((FMath::Min(Stretch.A.Y, Stretch.B.Y) - NearWiden - NearMinY) / NearSide), 0, NearHigh - 1);
+					const int32 Down1 = FMath::Clamp(FMath::FloorToInt32((FMath::Max(Stretch.A.Y, Stretch.B.Y) + NearWiden - NearMinY) / NearSide), 0, NearHigh - 1);
+					for (int32 Down = Down0; Down <= Down1; ++Down)
+					{
+						for (int32 Across = Across0; Across <= Across1; ++Across)
+						{
+							if (Round == 0)
+							{
+								++NearStart[Down * NearWide + Across + 1];
+							}
+							else
+							{
+								NearItems[NearFilled[Down * NearWide + Across]++] = Which;
+							}
+						}
+					}
+				}
+				if (Round == 0)
+				{
+					for (int32 Sum = 1; Sum < NearStart.Num(); ++Sum)
+					{
+						NearStart[Sum] += NearStart[Sum - 1];
+					}
+					NearItems.Init(0, NearStart.Last());
+					NearFilled = NearStart;
+				}
+			}
+		}
+		auto ToRuledNear = [&Ruled, &NearStart, &NearItems, NearSide, NearMinX, NearMinY, NearWide, NearHigh](const FVector2D& P, FVector2D& OutNearest) -> double
+		{
+			double Best = 1.0e9;
+			const double AcrossAt = (P.X - NearMinX) / NearSide, DownAt = (P.Y - NearMinY) / NearSide;
+			if (!(AcrossAt >= 0.0 && DownAt >= 0.0 && AcrossAt < NearWide && DownAt < NearHigh))
+			{
+				return Best; // (off the ruling altogether: no ruled river runs within 32 units)
+			}
+			const int32 InSquare = FMath::FloorToInt32(DownAt) * NearWide + FMath::FloorToInt32(AcrossAt);
+			for (int32 Item = NearStart[InSquare]; Item < NearStart[InSquare + 1]; ++Item)
+			{
+				// (each weighed as ToRuled weighs it, line for line)
+				const FRuledStretch& Stretch = Ruled[NearItems[Item]];
+				const FVector2D Along = Stretch.B - Stretch.A;
+				const double T = ((P - Stretch.A) | Along) / FMath::Max(Along.SizeSquared(), 1.0e-9);
+				const FVector2D Nearest = Stretch.A + Along * FMath::Clamp(T, 0.0, 1.0);
+				double Off = FVector2D::Distance(P, Nearest);
+				if (((T < 0.0 && Stretch.bSource) || (T > 1.0 && Stretch.bMouth)) && Off > 1.2)
+				{
+					Off += 100.0;
+				}
+				if (Off < Best)
+				{
+					Best = Off;
+					OutNearest = Nearest;
+				}
+			}
+			return Best;
+		};
 		// (which turn of the world brings a course over the ruled rivers, if any does)
 		auto RuledTurn = [&](const FCampaignWorldRivers::FCourse& Of, double& OutOffset)
 		{
@@ -773,10 +859,22 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 				int32 Near = 0;
 				if (Of.Points.Num() >= 4 && RuledTurn(Of, Offset))
 				{
-					FVector2D Unused;
-					for (const FVector2f& Point : Of.Points)
+					if (bRuledNear)
 					{
-						Near += ToRuled(FVector2D(Point.X + Offset, Point.Y), Unused) < 25.0 ? 1 : 0;
+						// (tc.Speed.RiversNear: the same count, each point asked of the stretches near it)
+						FVector2D UnusedNear;
+						for (const FVector2f& Point : Of.Points)
+						{
+							Near += ToRuledNear(FVector2D(Point.X + Offset, Point.Y), UnusedNear) < 25.0 ? 1 : 0;
+						}
+					}
+					else
+					{
+						FVector2D Unused;
+						for (const FVector2f& Point : Of.Points)
+						{
+							Near += ToRuled(FVector2D(Point.X + Offset, Point.Y), Unused) < 25.0 ? 1 : 0;
+						}
 					}
 				}
 				SameRiver[Index] = Near * 2 >= Of.Points.Num() && Near > 0 ? 1 : 0;
@@ -792,6 +890,23 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 			if (Course.MaxY < BoxMinY || Course.MinY > BoxMaxY)
 			{
 				continue;
+			}
+			if (RiversNear != 0)
+			{
+				// (Speed, 25 December 2026: tc.Speed.RiversNear.) A course that no turn of the world brings onto this
+				// sheet is laid nowhere on it: the test its laying makes at the foot of this loop, asked before the
+				// work and not after it. (Whether such a course is a ruled river itself is still worked out when a
+				// tributary of it that is laid here asks: IsSameRiver keeps no more than it kept.)
+				bool bLaidSomewhere = false;
+				for (int32 Turn = -2; Turn <= 2 && !bLaidSomewhere; ++Turn)
+				{
+					const double Shift = Turn * Data.WorldWidth - Data.ShiftX;
+					bLaidSomewhere = !(Course.MaxX + Shift < BoxMinX || Course.MinX + Shift > BoxMaxX);
+				}
+				if (!bLaidSomewhere)
+				{
+					continue;
+				}
 			}
 			const int32 Last = Course.Points.Num() - 1;
 			if (Last < 1)
@@ -878,11 +993,25 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 						// the same water all the way down, however far the heights' course and the ribbon part. What
 						// is left is its headwaters above the ribbon's source, which run into the ribbon.)
 						int32 First = INDEX_NONE;
-						for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
+						if (bRuledNear)
 						{
-							if (ToRuled(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+							// (tc.Speed.RiversNear: the same search, each point asked of the stretches near it)
+							for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
 							{
-								First = K;
+								if (ToRuledNear(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+								{
+									First = K;
+								}
+							}
+						}
+						else
+						{
+							for (int32 K = 0; K <= LaidTo && First == INDEX_NONE; ++K)
+							{
+								if (ToRuled(CourseLine[K] + FVector2D(Offset, 0.0), Nearest) < 25.0)
+								{
+									First = K;
+								}
 							}
 						}
 						if (First != INDEX_NONE)
@@ -896,7 +1025,7 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 							bMeetsRibbon = true;
 						}
 					}
-					else if ((IsSameRiver(Course.Joins) || Course.Joins < 0) && ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest) < 30.0)
+					else if ((IsSameRiver(Course.Joins) || Course.Joins < 0) && (bRuledNear ? ToRuledNear(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest) : ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest)) < 30.0)
 					{
 						// (a tributary of it: the painted river it joined has stood aside, so it runs on to the ribbon.
 						// Where its course crosses the ribbon on the way to where the painted river ran, it stops there.)
@@ -925,7 +1054,17 @@ void FCampaignGround::Build(const FCampaignMapData& Data, const FCampaignTerrain
 						}
 						if (!bCrossed)
 						{
-							ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							// (tc.Speed.RiversNear: this asks with no bound, and may: nothing was crossed, so LaidTo and its
+							// point are as they stood when the same place was found under 30 units from a ruled river
+							// just above, and the nearest place on it is found again)
+							if (bRuledNear)
+							{
+								ToRuledNear(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							}
+							else
+							{
+								ToRuled(CourseLine[LaidTo] + FVector2D(Offset, 0.0), Nearest);
+							}
 							CourseLine[LaidTo] = Nearest - FVector2D(Offset, 0.0);
 						}
 						bMeetsRibbon = true;

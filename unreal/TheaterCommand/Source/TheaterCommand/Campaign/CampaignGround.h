@@ -34,8 +34,16 @@ class FCampaignTerrain;
 class FCampaignGround
 {
 public:
-	/** Paints every picture from the terrain and the map. */
-	void Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale);
+	/**
+	 * Paints every picture from the terrain and the map.
+	 *
+	 * RiversNear (speed, 25 December 2026: the console's tc.Speed.RiversNear, 0 as it comes, which the map's actor
+	 * reads on the game's own thread and hands in, for Build may run on another and reads no console variable itself).
+	 * At 0 a sheet matches every painted river course in its rows of the world with every ruled stretch of river.
+	 * Otherwise only the courses that some turn of the world brings onto the sheet, and each place against the
+	 * ruled stretches near it alone. The same waters either way.
+	 */
+	void Build(const FCampaignMapData& Data, const FCampaignTerrain& Terrain, float VerticalScale, int32 RiversNear = 0);
 
 	/**
 	 * A fine sheet let into a coarse one (the whole-world map): well offshore its sea takes the coarse sheet's own
