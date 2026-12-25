@@ -18,6 +18,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // @ts-ignore
 import process from 'node:process';
+// @ts-ignore
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 
 const game = 'unreal/TheaterCommand';
@@ -89,7 +91,7 @@ describe('the rules timed in the Mac\'s own shell (months.py)', () => {
     }
   });
 
-  it.skipIf(!python || !has('git'))('times both rules over both wars, lays the change over the committed rules, and says when the wars part', () => {
+  it.skipIf(!python || !has('git'))('times the rules and both changes to them over both wars, laid over the committed rules, and says when the wars part', () => {
     const run = (after: string): { out: string; status: number; left: boolean } => {
       const home = fresh(), project = join(home, game);
       mkdirSync(join(project, 'Content/Rules'), { recursive: true });
@@ -103,6 +105,9 @@ describe('the rules timed in the Mac\'s own shell (months.py)', () => {
       git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'the rules');
       const fast = [...old.slice(0, 3), `  endMonth: function () { war.turn++; ${after} },`, ...old.slice(4)];
       writeFileSync(join(home, 'kit/shorter-wait.patch.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD').stdout.trim(), old_sha256: sha(old.join('\n')), new_sha256: sha(fast.join('\n')), replacements: [[3, 1, [fast[3]]]] }));
+      // (the third round: a longer change, two places, packed; its wars must be the same too)
+      const third = [...old.slice(0, 3), '  endMonth: function () { war.turn += 1; },', ...old.slice(4), 'var more;'];
+      writeFileSync(join(home, 'kit/third-round.patch.json.gz'), gzipSync(JSON.stringify({ commit: '', old_sha256: sha(old.join('\n')), new_sha256: sha(third.join('\n')), replacements: [[3, 1, [third[3]]], [5, 0, ['var more;']]] })));
       for (const file of ['months.py', 'sui-1944-03-late-war.json.gz', 'ger-1943-09-late-war.json.gz']) copyFileSync(`${tools}/month_wait/${file}`, join(home, 'kit', file));
       // (a shell with the three words the doorway uses, on node)
       writeFileSync(join(home, 'shell.cjs'), [`const fs = require('fs'); let held = Buffer.alloc(0); const room = Buffer.alloc(1 << 20);`,
@@ -110,18 +115,19 @@ describe('the rules timed in the Mac\'s own shell (months.py)', () => {
         `  let n = 0; try { n = fs.readSync(0, room, 0, room.length, null); } catch (e) { if (e.code === 'EAGAIN') continue; } if (!n) return null; held = Buffer.concat([held, room.subarray(0, n)]); } };`,
         `globalThis.print = (s) => fs.writeSync(1, s + '\\n'); globalThis.load = (p) => (0, eval)(fs.readFileSync(p, 'utf8')); (0, eval)(fs.readFileSync(process.argv[2], 'utf8'));`].join('\n'));
       const done = spawnSync('python3', ['-I', join(home, 'kit/months.py'), project, join(home, 'out')], { encoding: 'utf8', env: { ...process.env, TC_RULES_SHELL: `node ${join(home, 'shell.cjs')}` } });
-      expect(readFileSync(join(home, 'out/months.tsv'), 'utf8').trim().split('\n').length, done.stdout + done.stderr).toBe(9);
-      return { out: done.stdout, status: done.status, left: existsSync(join(home, 'out/rules-old.js')) || existsSync(join(home, 'out/rules-new.js')) };
+      expect(readFileSync(join(home, 'out/months.tsv'), 'utf8').trim().split('\n').length, done.stdout + done.stderr).toBe(13);
+      return { out: done.stdout, status: done.status, left: ['old', 'new', 'third'].some((side) => existsSync(join(home, `out/rules-${side}.js`))) };
     };
     const same = run('');
     expect(same.status, same.out).toBe(0);
     expect(same.out).toContain('1 rules of the ship list on');
     expect(same.out.match(/the same war after it/g)?.length).toBe(4);
+    expect(same.out.match(/as it is +[\d.]+  with the shorter wait +[\d.]+ \([\d.]+ times\)  with the third round too +[\d.]+ \([\d.]+ times\)/g)?.length).toBe(4);
     for (const named of ['Switzerland, idle  March 1944', 'Switzerland, idle  April 1944', 'Germany, played    September 1943', 'Germany, played    October 1943']) expect(same.out).toContain(named);
     expect(same.left).toBe(false);
     const parted = run('war.other = 1;');
     expect(parted.status).toBe(1);
-    expect(parted.out.match(/NOT THE SAME WAR AFTER IT/g)?.length).toBe(4);
+    expect(parted.out.match(/NOT THE SAME WAR AFTER IT with the shorter wait$/gm)?.length).toBe(4);
   }, 60000);
 });
 
