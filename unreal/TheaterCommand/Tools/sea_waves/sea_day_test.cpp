@@ -545,11 +545,13 @@ namespace
 			Shaded += It->str().find(", HourShade, ViewH);") != std::string::npos;
 		}
 		// (step 11: the one Tick line takes HourShade, which is white unless field mode is on, and the day's HourLight in
-		// field mode; seed mode's smoke is today's white, as before the wiring)
+		// field mode; seed mode's smoke is today's white, as before the wiring, but for what a film sky's clouds leave, row
+		// seaclouds)
 		const std::string ShadeLine = "const FLinearColor HourShade = bFieldDay ? FLinearColor(static_cast<float>(Day.HourLight.R), "
-			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor::White;";
-		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: FLinearColor::White in seed mode, Day.HourLight in field mode)",
-			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, "HourShade") == 2,
+			"static_cast<float>(Day.HourLight.G), static_cast<float>(Day.HourLight.B), 1.0f) : FLinearColor(Clouded, Clouded, Clouded, 1.0f);";
+		const std::string CloudedLine = "const float Clouded = bFilmDay ? static_cast<float>(FilmDay.Unlit) : 1.0f;";
+		Check("pins: today's smoke hour is white (the kit's one Tick given HourShade: white in seed mode, or what a film sky leaves, Day.HourLight in field mode)",
+			TickN == 1 && Shaded == 1 && CountOf(Sea, ShadeLine) == 1 && CountOf(Sea, CloudedLine) == 1 && CountOf(Sea, "HourShade") == 2,
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;
@@ -621,7 +623,10 @@ namespace
 		// and no other game file's code does. As strict as the check before the wiring, which held every file to none: a
 		// comment wires nothing, so the code is read with its comments blanked, and the namespace's own name, SeaDay::, is
 		// caught as well as the header's; the comments that name it are said)
-		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h" };
+		// (and SeaGrand.cpp, the grand battle's hour, asks it where the sun stands, SeaDay::SunAt, and nothing else)
+		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h", "SeaGrand.cpp" };
+		const std::string Grand = CodeOf(ReadAll(Src + "/Battle/SeaGrand.cpp"));
+		const bool bSunOnly = CountOf(Grand, "SeaDay::") == CountOf(Grand, "SeaDay::SunAt(");
 		std::set<std::string> Readers;
 		std::string Told;
 		const std::regex Wired("SeaDayCore|\\bSeaDay::");
@@ -638,8 +643,8 @@ namespace
 		}
 		std::string ReaderNames;
 		for (const std::string& R : Readers) ReaderNames += R + " ";
-		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, no other game file does)",
-			Readers == Wiring, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
+		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, SeaGrand.cpp for the sun's place alone, no other game file does)",
+			Readers == Wiring && bSunOnly, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------
