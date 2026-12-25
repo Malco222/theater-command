@@ -302,7 +302,7 @@ int main(int Argc, char** Argv)
 			WithWrong += bRight ? 0 : 1;
 			WithWhich = !bRight && WithWhich.empty() ? std::string(One.Name) + " " + OnAt : WithWhich;
 		}
-		Check("every switch counted only with another names a switch of the table, built whenever it is built", WithWrong == 0 && WithRows == 22,
+		Check("every switch counted only with another names a switch of the table, built whenever it is built", WithWrong == 0 && WithRows == 23,
 			std::to_string(WithRows) + " such rows" + (WithWhich.empty() ? "" : "; " + WithWhich));
 		int Collide = 0;
 		std::string Which;
