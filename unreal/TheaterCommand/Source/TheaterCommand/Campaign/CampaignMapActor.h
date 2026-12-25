@@ -1125,6 +1125,15 @@ private:
 	/** Each frame, before UpdateBattlePortraits: the machines put together aside brought in, and the switch turned. */
 	void UpdateWornCards();
 	int32 WornCardsWere = -1; // (the switches at the last frame: -1 before the first)
+	/** (tc.UI.WornCards: Campaign/CampaignCardShips.cpp.) A warship as the sea battles draw her, a carrier with aircraft on her deck,
+	 * into Built. False, and nothing built, for any other model, where she has no file, or until it is read: her pictures are taken
+	 * again then. */
+	bool BuildSeaShip(const FString& Model, FMiniatureMesh& Built);
+	/** Each frame, from UpdateWornCards: the first ship that waits for her file. */
+	void UpdateCardShips();
+	TArray<FString> CardShipsWaiting;
+	double CardShipsSince = 0.0;     // (when the first of them began to wait)
+	TSet<FString> CardShipsGivenUp;  // (their files never came)
 	/** Whether the engine has everything a held machine's paint needs, so that her picture shows it and not a grey stand-in. */
 	bool IsWornPaintReady(const FString& Model) const;
 	/** Each frame, from UpdateWornCards: the first machine whose paint is not ready is photographed on trial until it is. */
