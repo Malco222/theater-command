@@ -1,0 +1,33 @@
+# towns-changed.steps.txt (speed thread, 25 December 2026): what the whole-game thread's tc.Speed.TownsChanged spares on
+# the Mac. Whenever one town of the campaign map changes, every town is raised again and every square of country they
+# stand in is laid afresh (BuildTowns: 203 to 278 ms on the whole world in the Mac's logs of 24 December, and 48 to
+# 120 ms more for handing the models over); with the switch only the squares that came out different are laid. One
+# sitting: a first war opened (the towns are built twice: the plots, then the yards), a second on the same land, a
+# month played to its end (a yard seated or a works wrecked builds them again), a third war. Flown four times by the
+# piece speed-townschanged of night-speed.sh (the switch off, on, on, off), which unpacks the saved wars beside a
+# copy of this file. Launch words: -TheaterWorld -TheaterFar -TheaterR2RowsAsShipped. Read with townsbuilt.py beside
+# night-speed.sh, by the game's own line "Towns built in N ms: raised in N, ..." and its long frames.
+# Looked at, the same place every time, so that a flight with the switch can be held beside one without, step for
+# step: Berlin from near by (its plots and the buildings on them), from the middle height and from far (the towns'
+# far form).
+# 001: the first war of the sitting: Germany, September 1943
+load	ger-1943-09-late-war.json	does
+# 002 to 004: the capital, near, middle, far
+look-at	Berlin near
+look-at	Berlin middle
+look-at	Berlin far
+# 005: a second war on the same land: the same one in January 1944
+load	ger-1944-01-late-war.json	does
+# 006: the capital again
+look-at	Berlin near
+# 007, 008: a month played to its end, and its pages closed
+end-month
+close
+# 009, 010: the capital after it, near and far
+look-at	Berlin near
+look-at	Berlin far
+# 011: a third war, another country's: Switzerland, March 1944
+load	sui-1944-03-late-war.json	does
+# 012, 013: Berlin as a foreign capital, near and far
+look-at	Berlin near
+look-at	Berlin far
