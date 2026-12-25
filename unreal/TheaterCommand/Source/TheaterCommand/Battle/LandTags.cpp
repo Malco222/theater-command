@@ -115,6 +115,31 @@ namespace LandTags
 			P.Y = Held(BestY + S.LagY, Field.T, LastY);
 			P.bAside = std::fabs(P.X - HomeX) > 0.5 || std::fabs(P.Y - HomeY) > 0.5;
 		}
+		// (none slides across another: one that would lie over a name on its way stands in its new place at once. Two printed
+		// over each other are neither, however short it is: the MacBook Air's pictures of 25 December)
+		for (bool bAgain = true; bAgain;)
+		{
+			bAgain = false;
+			for (size_t A = 0; A < Wants.size(); ++A)
+			{
+				Stand& S = Stands[Wants[A].Block];
+				if (std::hypot(S.LagX, S.LagY) < 0.5) continue;
+				const Place& P = Places[A];
+				bool bOver = false;
+				for (size_t B = 0; B < Wants.size() && !bOver; ++B)
+				{
+					const Place& Q = Places[B];
+					bOver = B != A && P.X < Q.X + Wants[B].W && P.X + Wants[A].W > Q.X && P.Y < Q.Y + Wants[B].H && P.Y + Wants[A].H > Q.Y;
+				}
+				if (!bOver) continue;
+				S.LagX = S.LagY = 0.0;
+				const double HomeX = Held(Wants[A].X, Field.L, Field.R - Wants[A].W), HomeY = Held(Wants[A].Y, Field.T, Field.B - Wants[A].H);
+				Places[A].X = HomeX + S.X;
+				Places[A].Y = HomeY + S.Y;
+				Places[A].bAside = std::fabs(S.X) > 0.5 || std::fabs(S.Y) > 0.5;
+				bAgain = true;
+			}
+		}
 		if (Stands.size() > Wants.size())
 		{
 			for (auto It = Stands.begin(); It != Stands.end();)

@@ -162,6 +162,7 @@ Then a straight cut to what every battle opens on: low beside the flagship and u
 at the battle's own pace; what the quiet approach would have run faster meanwhile is made good at that cut (section 1, at most
 90 battle seconds), so the first gun comes about when it did. Any key, and his hand on the camera, ends it at once with the view
 over his fleet, and he has the command (`SeaAdmiral::Desk::OpensOnFilm`). His flagship is his heaviest ship with a living crew.
+By night (row `seanights`, `SEA-NIGHT.md`) it is the same film under the moon, and an enemy who is made out ends it like the first gun.
 
 **Nobody is placed for the camera.** Who takes which way to his post is each crew's own chance. So the camera looks ahead:
 `ShipCrew::Fleet::Foresee` plays a copy of her crew some seconds on, in a thousandth of a second, and tells where each man will
@@ -221,7 +222,7 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
   takes the men to be; six of `sea_director`'s battles are filmed with those shots, with the
   guns as built and with guns that turn, and it looks whether the gun fires, whether men go over, and where the barrel points
   while they last. `opening_test` films the alarm five times aboard each ship: men in the picture, nobody through the camera, the
-  camera clear of her steel, and the men where they were foreseen. `battle_test` plays 24 battles of the game's own rules from the
+  camera clear of her steel, and the men where they were foreseen. `battle_test` plays 28 battles, four of them by night, of the game's own rules from the
   opening card to the first gun: the film to its end, cut short by a key, by his hand on the camera, and with the row off.
 - `Tools/sea_live/run.sh`, `Tools/sea_admiral/run.sh`: the desk and the clock behind it, unchanged without the row.
 

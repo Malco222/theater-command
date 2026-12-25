@@ -31,7 +31,24 @@ namespace AirCityFire
 		/** Seconds a house burns: one of the many, and one of a great block. */
 		double FewLeast = 14.0, FewMost = 90.0, GreatLeast = 90.0, GreatMost = 240.0;
 		/** The flames that stand over the roofs: the great blocks' first, then this many small ones between them. */
-		int GreatSeats = 5, SmallSeats = 12;
+		int GreatSeats = 8, SmallSeats = 20;
+		/** Size of a small flame, the least and what chance adds to it, shares of the kit's own. */
+		double SmallLeast = 0.48, SmallMore = 0.27;
+		/** Roof beams painted across the glow as even stripes, as before 25 December 2026: from the air they read as courses of
+		 * orange brick. */
+		bool bBeams = false;
+
+		/** As it was before then ("-TheaterAirOldBlocks"). */
+		static HouseTune Before()
+		{
+			HouseTune Old;
+			Old.GreatSeats = 5;
+			Old.SmallSeats = 12;
+			Old.SmallLeast = 0.28;
+			Old.SmallMore = 0.35;
+			Old.bBeams = true;
+			return Old;
+		}
 	};
 
 	class Houses

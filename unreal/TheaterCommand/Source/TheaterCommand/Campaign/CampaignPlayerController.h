@@ -437,7 +437,7 @@ struct FCustomPage
 	TArray<FCustomChip> Places; // the battlefields of the kind chosen, only those that passed the art director and the Mac
 	TArray<FCustomChip> Sizes; // the treasury
 	TArray<FCustomChip> Roles; // attack, defend
-	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky
+	TArray<FCustomChip> Kinds; // in the air: a bombing raid or a fight for the sky; at sea, where it is offered: by day or by night
 	FText PlaceBlurb;
 	FCustomSideView Mine;
 	FCustomSideView Theirs;
@@ -452,11 +452,13 @@ struct FCustomState
 {
 	TSharedPtr<FJsonObject> Offer; // TC.customOffer, read once
 	bool bOfferSea = false; // it was asked for with the sea (read again when the row seacommand is turned on or off)
+	bool bOfferNight = false; // and with battles at sea by night (the row seanights)
 	FString Domain = TEXT("land");
 	FString Place, AirPlace, SeaPlace;
 	FString Size = TEXT("battle");
 	FString Role = TEXT("att");
-	FString Kind = TEXT("bomb");
+	FString Kind = TEXT("bomb"); // in the air
+	FString SeaKind = TEXT("day"); // at sea, where a night battle is offered
 	int32 Nat[2] = { 0, 1 }; // his and the computer's, as places in the offer's list of nations
 	int32 Kit[2] = { 3, 3 };
 	int32 Train[2] = { 2, 2 }; // 1 raw to 4 veteran
@@ -466,6 +468,9 @@ struct FCustomState
 	bool bPicked = false; // his own army has been made at least once
 	FText Last;
 	bool bOpen = false; // a battle of his own is being fought
+
+	/** A battle at sea by night is on the page. */
+	bool IsSeaNight() const { return bOfferNight && Domain == TEXT("sea") && SeaKind == TEXT("night"); }
 };
 
 /** The opening screen: where a campaign can begin and as whom, and the campaign saved on this computer if there is one. */
@@ -1668,6 +1673,9 @@ public:
 	bool PickUpFleet(int32 FleetId);
 	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
 	const struct FViewFleet* FleetNow(int32 FleetId) const;
+	FString MyCountry() const; // the player's own country, for what its units sound like
+	const TCHAR* WingAnswer(int32 WingId) const; // what an air group on the map answers a click with
+	const TCHAR* FieldAnswer(int32 RegionId); // what the aircraft on an airfield answer: null where none are known, or armies and aircraft are switched to answer as before
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */
@@ -2118,6 +2126,10 @@ public:
 	 * False, and nothing done, where that fleet has no figure or a card lies over the table.
 	 */
 	bool ClickOnFleetFigure(int32 FleetId);
+	/** (Release 2, for the step player.) A left click on the flag of his army there: it is in hand. False where he has none to give orders to, or a card lies over the table. */
+	bool ClickOnArmyFigure(int32 RegionId);
+	/** (Release 2, for the step player.) A left click on a province's airfield, nothing in hand: its page opens. False where there is no airfield, an army is in hand, or a card lies over the table. */
+	bool ClickOnAirfield(int32 RegionId);
 	/** On the approach order's card: another way up is picked. */
 	void PickApproach(int32 Index);
 	/** True while a card, a page or a screen lies over the table and its clicks do not reach the map. */
@@ -2987,6 +2999,7 @@ private:
 	void LayOutFleet();
 	int32 SeaNear(const FVector2D& MapPoint) const;
 	int32 PointedField = INDEX_NONE; // the province whose airfield the pointer is over
+	bool bBombersAnswered = false; // (row armyanswers) the last airfield clicked: its bombers were heard, or its fighters
 	/**
 	 * (Brian, 24 November 2026: "its hard to click on an airfield"; the art director's spec, item 1.) The airfield whose
 	 * ring, 28 of the screen's units across round the middle of its runway, the pointer is in, at any height of the eye;
@@ -3122,6 +3135,7 @@ private:
 	{
 		return Id == TEXT("home") ? City : Selected == INDEX_NONE && Id == TEXT("spies") ? Army : Selected;
 	}
+	TSharedPtr<class FCampaignMapAir> MapHeard; // (Release 2, row mapair: Campaign/CampaignMapAir.h) the campaign map's background
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;

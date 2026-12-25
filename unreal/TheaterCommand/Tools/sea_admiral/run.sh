@@ -62,6 +62,11 @@ if [ -n "${SEA_ADMIRAL_PICTURES:-}" ]; then
 31-skip skip 1440 900 day
 25-torpedo-few torpedo-few+ 1920 1080 day
 23-chase-few chase-few 1440 900 day
+32-night-setup setup-few-moon* 1440 900 night
+33-night-dark night-few-tips* 1440 900 night
+34-night-sight night-few-sight* 1440 900 night
+35-night-silent night-few-silent-moon-tips* 1440 900 night
+36-night-guns night-few-guns* 1440 900 night
 MOMENTS
   exit 0
 fi
@@ -80,6 +85,6 @@ ${CXX:-g++} $FLAGS -Wno-conversion -O1 $SAN "$HERE/sea_admiral_test.cpp" $(all "
 # Two battles at a time: practice, seed, his side. (A seed's remainder by four: 1 he breaks off, 2 he hands it over, else to the end.)
 battles() { local kind="$1" with="$2"; shift 2; local pids=() ok=0; for b in "$@"; do $with "$kind" "$OUT/live.mjs" ${b//:/ } & pids+=($!); if [ ${#pids[@]} -eq 2 ]; then for p in "${pids[@]}"; do wait "$p" || ok=1; done; pids=(); fi; done; for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || ok=1; done; return $ok; }
 battles news "$OUT/test" 0:3:att:1 5:8:att:2 1:4:def:1 4:5:att:4
-battles play "$OUT/test" 0:3:att 1:4:def 3:11:def 5:8:att 6:9:att 2:6:def 2:9:att:admiral 5:12:def:admiral 7:3:att:admiral ${SEA_ADMIRAL_LONG:+4:12:att 6:15:def 5:20:def 0:21:def 1:22:att 2:23:att 3:24:att 4:25:def}
-battles fuzz "$OUT/asan/test" 0:31:att 2:22:def 1:13:att:admiral ${SEA_ADMIRAL_LONG:+1:9:att 3:23:def 6:26:def 5:13:att 4:36:att}
+battles play "$OUT/test" 0:3:att 1:4:def 3:11:def 5:8:att 6:9:att 2:6:def 2:9:att:admiral 5:12:def:admiral 7:3:att:admiral 0:5:att:night 7:4:def:night ${SEA_ADMIRAL_LONG:+4:12:att 6:15:def 5:20:def 0:21:def 1:22:att 2:23:att 3:24:att 4:25:def}
+battles fuzz "$OUT/asan/test" 0:31:att 2:22:def 1:13:att:admiral 0:6:def:night ${SEA_ADMIRAL_LONG:+1:9:att 3:23:def 6:26:def 5:13:att 4:36:att}
 echo "sea_admiral: all well"

@@ -1,4 +1,4 @@
-// Every front has a commander (release 2, behind g.flags.sidewar, off as shipped).
+// Every front has a commander (release 2, behind g.flags.sidewar, on by Brian's pick of 25 December 2026).
 //
 // The find (the computer opponent thread, 25 December 2026, reading sixteen whole-world wars between the computers at
 // September 1942 and the months round a landing in France). In four wars of eight computer Germany never ended its war
@@ -36,6 +36,13 @@
 // ground by ground there already); the player's own country; what is shipped where (landings, their follow-up and the
 // ways home are as they were); and the last act, where every neighbour is a front of its own. Nothing follows the
 // calendar or the record, and the staff knows no more of the enemy than before.
+//
+// Measured (sixteen whole wars between the computers, the whole world, 84 months, seeds 1 to 8, hitback.ts and
+// ownarmy.ts on): the longest run of months a German army apart, five divisions or more and twice the enemy beside it,
+// attacked nothing was 3, 23, 1, 14, 9, 1, 4 and 1 without it and 4, 3, 1, 1, 0, 1, 2 and 1 with it; Norway was wholly
+// taken in six wars of the seven it was entered in, and in eight of eight; three corps a war sailed home. Germany's
+// last month was 55.5 and 54.6 on the average, Japan's 67.0 and 66.9, and a month costs the same to work out.
+// Not cured: a force under 'least' divisions is no army under the rule.
 //
 // Nothing here is read with the switch off, and nothing is written.
 
@@ -194,7 +201,7 @@ function find(g: Game, nat: string, theatre: (r: Region) => boolean): SideArmy[]
  * The strength of an enemy's field corps in one province as a staff reckons it, in divisions at full strength: what
  * its side can see there, and on ground out of its sight that he holds what it reckons he has there.
  */
-function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
+export function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
   const his = (u: Corps): boolean => !u.dead && atWar(g, u.nat, nat) && u.kind !== 'fort' && u.kind !== 'eng';
   if (!eye) return r.units.reduce((s, u) => s + (his(u) ? u.divs * u.str : 0), 0);
   const seen = reckonSeen(g, eye, r, his).reduce((s, x) => s + x.divs, 0);
@@ -203,15 +210,16 @@ function foeAt(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
 
 /**
  * What an army overseas can spare for the front at home, in divisions at full strength: what stands on its ground above
- * 'cover' times the enemy its staff knows of there or next door, and above 'stay' divisions.
+ * 'cover' times the enemy its staff knows of there or next door, and above 'stay' divisions. (colonyhelp.ts asks the
+ * same of an army with nobody left to fight, by its own table.)
  */
-export function spareIn(g: Game, nat: string, eye: StaffEye | null, ground: ReadonlySet<number>): number {
+export function spareIn(g: Game, nat: string, eye: StaffEye | null, ground: ReadonlySet<number>, K: { stay: number; cover: number } = SIDEWAR): number {
   const near = new Set(ground);
   for (const id of ground) for (const j of g.regions[id].nb) near.add(j);
   let foe = 0, ours = 0;
   for (const id of near) foe += foeAt(g, nat, g.regions[id], eye);
   for (const id of ground) for (const u of g.regions[id].units) if (u.nat === nat && field(u)) ours += u.divs * u.str;
-  return ours - Math.max(SIDEWAR.stay, SIDEWAR.cover * foe);
+  return ours - Math.max(K.stay, K.cover * foe);
 }
 
 /** The Options switch. (Off, the side staffs' memory goes with it: the save keeps nothing of the rule.) */

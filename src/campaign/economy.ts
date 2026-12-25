@@ -53,6 +53,7 @@ import { noScript } from './noscript';
 import { QUICK, quick, quickNeeds, quickTurns, specialTurns } from './quickbuild';
 import { captured, corpsTurns, kindSlot, lineFree, pickSite } from './lines';
 import { billeted, joinHome, joinsOne, meantFor, waitForRoom, whyNoPlace } from './billets';
+import { orderLost } from './wish';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -900,7 +901,7 @@ export function deliver(g: Game, nat: string): void {
       if (b.joins !== undefined) { delete b.joins; b.name = corpsName(nat, b.kind!, n.corpsNo++); }
       if (!at) waitForRoom(g, nat, b);
     }
-    if (!at) continue; // nowhere left to form up
+    if (!at) { orderLost(g, nat, b.id); continue; } // nowhere left to form up
     if (b.cadre !== undefined) {
       const i = (n.cadres ?? []).findIndex((x) => x.id === b.cadre);
       if (i < 0) continue;

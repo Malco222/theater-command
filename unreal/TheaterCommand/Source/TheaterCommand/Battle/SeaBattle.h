@@ -334,11 +334,13 @@ private:
 	// plume a funnel, 1 one plume) and when they were chosen.
 	TSet<int32> Laid;
 	TMap<int32, double> DrawnLong; // (her model's length as the stage fitted it, metres: her stern for the wake)
+	TMap<int32, double> DrawnRake; // (how far behind the tip of her deck her model's stem meets the water, metres: where her bow wave begins)
 	TMap<int32, FVector> Falling;
 	TSet<int32> FireTrails, FunnelTrails;
 	TMap<int32, uint8> FunnelsChosen;
 	double FunnelsChosenAt = -100.0;
 	int32 FunnelsShot = -2; // (the shot the funnels were chosen for: chosen again at once on a cut)
+	double FunnelsFedAt = -100.0; // (when their smoke was last laid: a leap of the clock leaves a hole in it)
 	// The ships broken in two, by the show's key, and the trails pouring smoke from their breaks.
 	TMap<int32, FBreakUp> Breaks;
 	TSet<int32> BreakTrails;
@@ -586,6 +588,13 @@ private:
 	void OpenRealSea(uint64 Seed, const FVector& SunWay);
 	/** Each frame, once the eye is aimed: the real water's waves, wakes and fires, and the eye held clear of its crests. */
 	void TickRealSea();
+	/** The foam that the columns of water left in it and that is still there (the effects kit's SetSeaTakesFoam): the oldest first,
+	 * at most MostSeaScars, and none so small that it would not be seen. TakeSeaScars: what fell since the last frame. */
+	std::vector<FleetWake::Scar> SeaScars;
+	int32 SeaScarsTold = 0; // (how many there have been: each one's own number)
+	static constexpr size_t MostSeaScars = 256;
+	static constexpr double LeastSeaScar = 1.5; // (metres of reach)
+	void TakeSeaScars(bool bPaints);
 	/** What the ships do to the water now, for the real water's pictures of it. */
 	void LayRealSea();
 	/** Of that, the ships' ways through it and the torpedoes' tracks (LayRealSea, LayFoam). */
@@ -724,6 +733,15 @@ private:
 	SeaDay::StageSun DaySun;
 	SeaDay::Asked DayAsked;
 	bool bFieldDay = false;
+	/** A night battle by the rules (the row "seanights"): field mode by itself, lit as a film lights a night (SeaDay::FilmNight)
+	 * under the film sky's clouds; "-TheaterSeaDay=field" asks for the true, nearly black night instead. */
+	bool bFilmNight = false;
+	SeaDay::NightFilm NightLight;
+	/** The night's own lamps (star shells, searchlights) under a lens opened by its stops: a little more than the stops take. */
+	static constexpr double NightLamps = 0.4;
+	/** The fires' under the same lens: those burn a few metres off the steel, so less of them is left (at 0.4 a burning bridge
+	 * was a white patch; at 0.2 its paint and windows stand). A gun's flash keeps all of its light: it should fill the deck. */
+	static constexpr float NightFires = 0.2f;
 	/** The sky's cover as it reads (SeaSky's chosen day, as FSeaWeather lays it), 0 to 1: the light core's sky and the
 	 * stars' (the cover is counted once, here, never through StarField::Visible as well). */
 	double DayCover = 0.0;
@@ -742,7 +760,7 @@ private:
 	void DressTheDay();
 	/** The film sky over this battle (-TheaterSeaClouds=film; Battle/SeaFilmSky), chosen in OpenOn before the sea is raised,
 	 * since the lamps, the haze and what the sea mirrors take their shares of light from it. None at night, in field mode, or
-	 * without its paint and picture. */
+	 * without its paint and picture; but a film night (bFilmNight) has its clouds too, with the moon in the sun's place. */
 	SeaFilmSky::Day FilmDay;
 	bool bFilmDay = false;
 	void ChooseFilmSky(const FString& Text, uint64 Seed, double SunElevation);

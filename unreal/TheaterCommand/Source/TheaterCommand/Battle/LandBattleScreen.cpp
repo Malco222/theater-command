@@ -566,7 +566,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			const LandMoments::Moment& M = S.Moments.All()[static_cast<size_t>(S.MomentHere)];
 			MomentWords = Wide(LandMoments::Plate(M));
 			MomentDoes = TEXT("GO THERE");
-			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side;
+			bMomentTrouble = M.What == LandMoments::Kind::Shaken || M.What == LandMoments::Kind::Running || M.What == LandMoments::Kind::Side || M.What == LandMoments::Kind::Losing;
 		}
 		else if (S.QuietFor > FLandBattleState::QuietSaid)
 		{
@@ -642,7 +642,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (the plainer screen's title band says already that his army has broken)
 		const FString RunWord = bHisPursuit ? TEXT("Your army pursues. ") + Till
 			: bClear ? TEXT("Your men are falling back. ") + Till
-			: FString::Printf(TEXT("Your army has broken and falls back to your own edge of the field, with %s in pursuit. "), *ByName) + Till;
+			: FString::Printf(TEXT("Your army %s and falls back to your own edge of the field, with %s in pursuit. "), LandHudWords::WasSpent(S.Rec) ? TEXT("is spent") : TEXT("has broken"), *ByName) + Till;
 		const double Clear = bGeneral ? Size.X - 2.0 * (18.0 + NewsRoom + 16.0 + 8.0) - 20.0 : Size.X - 560.0;
 		RunLines = Wrap(RunWord, RunFace, FMath::Clamp(Clear, 200.0, 550.0));
 	}
@@ -795,9 +795,10 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 				X += Wd + 5.0;
 			}
 		}
-		else if (!bGeneral)
+		else if (!bGeneral && !S.bCard)
 		{
-			const FString Pace = S.SpeedNow <= 0.0 ? FString(TEXT("HELD")) : FString::Printf(TEXT("x%s"), *FString::SanitizeFloat(S.SpeedNow, 0));
+			// (PAUSED, never HELD, which beside a defeat read as "you held"; and with the result's card up no pace at all)
+			const FString Pace = S.SpeedNow <= 0.0 ? FString(TEXT("PAUSED")) : FString::Printf(TEXT("x%s"), *FString::SanitizeFloat(S.SpeedNow, 0));
 			const FSlateFontInfo PaceFace = SmallCaps();
 			Write(Pace, Size.X - 22.0 - WideOf(Pace, PaceFace), 38.0, PaceFace, S.SpeedNow <= 0.0 ? Amber : Muted, 2);
 		}
@@ -1113,7 +1114,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
 		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
-		const FString Head = (S.Rec.AfterBrokeName.empty() ? FString(TEXT("The enemy army")) : Wide(S.Rec.AfterBrokeName)) + TEXT(" has broken.");
+		const FString Head = Wide(LandHudWords::BreakHead(S.Rec));
 		const TArray<FString> Lines = Wrap(TEXT("Pursue it, or end the battle now. The clock stands until you choose. A pursuit goes on until the last of that army has left the field. It can cost them more men, and you can call it off at any time."), LineFace, Inner);
 		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
 		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
@@ -1283,7 +1284,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		if (bDay)
 		{
-			// ---- Both armies, side by side: what each lost, and a bar of what each has left. ----
+			// ---- Both armies, side by side: what each lost, in figures and as a bar filled as far as the loss goes (filled for
+			// what was left, 131 of 480 tanks lost looked like three quarters: the MacBook Air's pictures of 25 December). ----
 			const FSlateFontInfo LabelFace = Typed(9.5f, true, 30), FigureFace = Typed(11.0f, true);
 			const FLinearColor Gone(DeskInk.R, DeskInk.G, DeskInk.B, 0.22f), Cold = Slate;
 			const double LabelW = 112.0, ColGap = 24.0, ColW = (Inner - LabelW - ColGap) * 0.5;
@@ -1312,9 +1314,9 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 					Write(Figure, Cols[K], CY2 - 1.0, FigureFace, DeskInk, 22);
 					const double At = Cols[K] + FMath::Max(58.0, WideOf(Figure, FigureFace) + 8.0);
 					Write(Rest, At, CY2 + 1.0, LineFace, InkSoft, 22);
-					const double BarX = Cols[K] + 158.0, BarW = FMath::Max(0.0, ColW - 158.0), Left = FMath::Clamp(1.0 - static_cast<double>(LostNow) / Had, 0.0, 1.0);
+					const double BarX = Cols[K] + 158.0, BarW = FMath::Max(0.0, ColW - 158.0), Share = FMath::Clamp(static_cast<double>(LostNow) / Had, 0.0, 1.0);
 					Fill(BarX, CY2 + 4.0, BarW, 9.0, Gone, 22);
-					Fill(BarX, CY2 + 4.0, BarW * Left, 9.0, K == 0 ? Brass : Cold, 23);
+					Fill(BarX, CY2 + 4.0, BarW * Share, 9.0, K == 0 ? Brass : Cold, 23);
 				}
 				CY2 += 24.0;
 			}
@@ -1578,6 +1580,28 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		return Kind == "inf" ? TEXT("RIFLES") : Kind == "arm" ? TEXT("TANKS") : Kind == "art" ? TEXT("GUNS") : Kind == "mot" ? TEXT("MOTORISED") : Kind == "eng" ? TEXT("ENGINEERS")
 			: Kind == "mtn" ? TEXT("MOUNTAIN") : Kind == "cav" ? TEXT("CAVALRY") : Kind == "fort" ? TEXT("WORKS") : TEXT("");
 	};
+	// How each of his fights is going (release 2, the row `fares`; LandFares.h), while the day is undecided: null where the
+	// row is off or the unit is in no fight that can be told of. WINNING takes FIGHTING's place on its card; LOSING, and
+	// with the row on SHAKEN too, is an amber chip on its card and its name plate, and its mark on the small map is amber.
+	const bool bFares = S.Rec.After == 0 && !S.bCard && !Clip.Deploying() && FLandLive::RuleNow(TEXT("fares"));
+	auto FareOf = [&S, bFares, FaresAt = Clip.Now()](const LandCommand::Tag& T) -> const LandFares::Fare*
+	{
+		return bFares && T.bMine ? S.Fares.Of(T.Block, FaresAt) : nullptr;
+	};
+	// Its trouble, in a word: none where it has none, or the row is off.
+	auto TroubleOf = [bFares, &FareOf](const LandCommand::Tag& T) -> const TCHAR*
+	{
+		if (!bFares || !T.bMine || T.Says == LandCommand::Chip::Gone)
+		{
+			return nullptr;
+		}
+		if (T.State == "wavering")
+		{
+			return TEXT("SHAKEN");
+		}
+		const LandFares::Fare* Fare = T.State == "steady" ? FareOf(T) : nullptr;
+		return Fare && Fare->Says == LandFares::Word::Losing ? TEXT("LOSING") : nullptr;
+	};
 	// What it is doing now, in plain words, once the battle runs (the production lead, 22 November 23:10Z: plain feedback
 	// on what each unit is doing): the longer words first and a shorter where the card has no room; empty where a chip
 	// already says how it stands, or nothing is worth saying. Busy words in the desk's ink, a quiet one in the soft ink.
@@ -1653,7 +1677,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	auto HisOwn = [](const LandCommand::Tag& T) { return T.Says == LandCommand::Chip::Yours || T.Says == LandCommand::Chip::Radio; };
 	// How it stands, where that is news: running, holding until relieved (when help is due; help late, its men break
 	// sooner), gone from the field.
-	auto StateOf = [ClockNow = Clip.Now()](const LandCommand::Tag& T, FString& OutWords, FLinearColor& OutPaper, FLinearColor& OutInk)
+	auto StateOf = [ClockNow = Clip.Now(), &TroubleOf](const LandCommand::Tag& T, FString& OutWords, FLinearColor& OutPaper, FLinearColor& OutInk)
 	{
 		OutWords.Reset();
 		if (!T.bOrderable && T.Says == LandCommand::Chip::Gone) { OutWords = TEXT("GONE"); OutPaper = Track; OutInk = Muted; return; }
@@ -1664,6 +1688,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			OutWords = T.bWaitLate ? FString(TEXT("HELP LATE")) : Secs > 0 ? FString::Printf(TEXT("HELP IN %d:%02d"), Secs / 60, Secs % 60) : FString(TEXT("DUG IN"));
 			OutPaper = T.bWaitLate ? Alarm : LeafInk;
 			OutInk = Cream;
+		}
+		else if (const TCHAR* Trouble = TroubleOf(T))
+		{
+			OutWords = Trouble;
+			OutPaper = Amber;
+			OutInk = DeskInk;
 		}
 	};
 	// An order's time on the air, in the clock's own style ("0:01", never "1s").
@@ -1974,10 +2004,22 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- The woods' edges near his ground, while he deploys: a unit set down inside starts hidden. ----
+	// (pieces that go on one from the other are drawn as one line: rounded woods have many short ones)
+	TArray<FVector2D> WoodsRun;
 	for (size_t K = 0; K + 1 < G.WoodsEdge.size(); K += 2)
 	{
-		Lines({ Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second), Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second) }, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+		if (K > 0 && G.WoodsEdge[K] != G.WoodsEdge[K - 1])
+		{
+			Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+			WoodsRun.Reset();
+		}
+		if (WoodsRun.Num() == 0)
+		{
+			WoodsRun.Add(Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second));
+		}
+		WoodsRun.Add(Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second));
 	}
+	Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
 
 	// ---- His ground, while he stands his blocks on it: a dashed brass edge along the ground. ----
 	if (G.RoomEdge.size() >= 2)
@@ -2906,8 +2948,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			StateOf(T, StateWords, StatePaper, StateInk);
 			const double ChipH = 18.0, LineY = RowY + 22.0;
-			// Line 1: its full name, never cut. A name wider than the card steps down to about 11 px first, still over the
-			// floor; only one too wide at 11 takes the army's short words (the UI director, 20:56Z).
+			// Line 1: its full name. A name wider than the card steps down to about 11 px first, still over the floor; only
+			// one too wide at 11 takes the army's short words (the UI director, 20:56Z), and only one too wide even so is cut.
 			FString Name = Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
 			FSlateFontInfo LineFace = NameFace;
 			if (WideOf(Name, LineFace) > CW - 12.0 - TiedW)
@@ -2918,7 +2960,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				static const TCHAR* const Shorter[][2] = { { TEXT("MACHINE-GUN"), TEXT("MG") }, { TEXT("PANZERGRENADIER"), TEXT("PZ.GREN.") }, { TEXT("INFANTRY"), TEXT("INF.") },
 					{ TEXT("ARMORED"), TEXT("ARMD.") }, { TEXT("ARMOURED"), TEXT("ARMD.") }, { TEXT("ARTILLERY"), TEXT("ARTY.") }, { TEXT("MOTORIZED"), TEXT("MOT.") },
-					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
+					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISIONS"), TEXT("DIVS.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
 					{ TEXT("BRIGADE"), TEXT("BDE.") }, { TEXT("BATTALION"), TEXT("BN.") } };
 				for (const auto& Pair : Shorter)
 				{
@@ -2927,6 +2969,50 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 						break;
 					}
 					Name.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+			}
+			// (still running out of its card, as "PANZER-REGT. 13" and "3RD BLACKSHIRT LEGION" on the plainer screen's narrow
+			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
+			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
+			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
+			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
+			// A name that only crowds its card's margin stays as it was.)
+			const double NameRoom = CW - 8.0 - TiedW;
+			if (WideOf(Name, LineFace) > NameRoom)
+			{
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				FString Tried = Name;
+				for (const auto& Pair : Shortest)
+				{
+					if (WideOf(Tried, LineFace) <= NameRoom)
+					{
+						break;
+					}
+					Tried.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+				if (WideOf(Tried, LineFace) <= NameRoom)
+				{
+					Name = Tried;
+				}
+				else
+				{
+					FString Tail;
+					int32 Last = Name.Len() - 1;
+					while (Last > 0 && Name[Last] != TEXT(' '))
+					{
+						--Last;
+					}
+					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					{
+						Tail = Name.Mid(Last);
+						Name = Name.Left(Last);
+					}
+					while (Name.Len() > 1 && WideOf(Name + TEXT("\u2026") + Tail, LineFace) > NameRoom)
+					{
+						Name = Name.LeftChop(1);
+					}
+					Name = Name.TrimEnd() + TEXT("\u2026") + Tail;
 				}
 			}
 			Write(Name, X + 6.0 + TiedW, RowY + 4.0 + (LineFace.Size < NameFace.Size ? 1.0 : 0.0), LineFace, bGone ? Muted : DeskInk, 14);
@@ -2971,6 +3057,17 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const TCHAR* DoingShort = nullptr;
 			bool bBusy = true;
 			const TCHAR* Doing = Clip.Deploying() || !StateWords.IsEmpty() || bGone ? nullptr : DoingWords(T, DoingShort, bBusy);
+			// (release 2, `fares`: a fight that goes his way says so, in the woods' green)
+			FLinearColor DoingInk = bBusy ? DeskInk : InkSoft;
+			if (Doing && FCString::Strcmp(Doing, TEXT("FIGHTING")) == 0)
+			{
+				const LandFares::Fare* Fare = FareOf(T);
+				if (Fare && Fare->Says == LandFares::Word::Winning)
+				{
+					Doing = TEXT("WINNING");
+					DoingInk = LeafInk;
+				}
+			}
 			const TCHAR* DoingFits = Doing && WideOf(Doing, KindFace) <= Right - (X + 6.0) ? Doing
 				: DoingShort && WideOf(DoingShort, KindFace) <= Right - (X + 6.0) ? DoingShort : nullptr;
 			if (bClear && Doing && !DoingFits)
@@ -2978,7 +3075,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				// (the plainer screen's narrow cards: a shorter word still, rather than none)
 				static const TCHAR* const Least[][2] = { { TEXT("FALLING BACK"), TEXT("BACK") }, { TEXT("FIRING INTO COVER"), TEXT("FIRING") }, { TEXT("PINNED BY THE ENEMY"), TEXT("PINNED") },
 					{ TEXT("AT THE DOUBLE"), TEXT("RUNNING") }, { TEXT("CHARGING"), TEXT("CHARGE") }, { TEXT("ADVANCING"), TEXT("ATTACK") }, { TEXT("IN AMBUSH"), TEXT("AMBUSH") },
-					{ TEXT("AWAITING ORDERS"), TEXT("WAITING") }, { TEXT("FIGHTING"), TEXT("FIGHT") } };
+					{ TEXT("AWAITING ORDERS"), TEXT("WAITING") }, { TEXT("FIGHTING"), TEXT("FIGHT") }, { TEXT("WINNING"), TEXT("WINS") } };
 				for (const auto& Pair : Least)
 				{
 					if (FCString::Strcmp(Doing, Pair[0]) == 0 && WideOf(Pair[1], KindFace) <= Right - (X + 6.0))
@@ -2990,7 +3087,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const FString Kind = KindWord(T);
 			if (DoingFits)
 			{
-				Write(DoingFits, X + 6.0, LineY + 1.0, KindFace, bBusy ? DeskInk : InkSoft, 14);
+				Write(DoingFits, X + 6.0, LineY + 1.0, KindFace, DoingInk, 14);
 			}
 			else if (WideOf(Kind, KindFace) <= Right - (X + 6.0))
 			{
@@ -3270,7 +3367,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			else if (!Each->bChosen)
 			{
-				Stroke(Each->X, Each->Y, Each->W, Each->D, Each->Face, 0.0, Brass, MapLayer + 5);
+				// (release 2, `fares`: his unit that wavers, or whose fight goes against it, in amber)
+				Stroke(Each->X, Each->Y, Each->W, Each->D, Each->Face, 0.0, TroubleOf(*Each) ? Amber : Brass, MapLayer + 5);
 			}
 			else
 			{
@@ -3360,8 +3458,18 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			bool bNowBusy = true;
 			if (const TCHAR* NowDoing = DoingWords(*Over, NowShort, bNowBusy))
 			{
-				const FString NowSaid(NowDoing);
-				Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
+				// (release 2, `fares`: of a unit in a fight, how the fight goes, with whom and against how many)
+				const LandFares::Fare* Fare = FareOf(*Over);
+				if (!Fare || FCString::Strcmp(NowDoing, TEXT("FIGHTING")) != 0)
+				{
+					const FString NowSaid(NowDoing);
+					Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
+				}
+				if (Fare)
+				{
+					const LandFeed::Block* Foe = S.Rec.BlockOf(Fare->Foe);
+					Said.Add(Wide(LandFares::Sentence(*Fare, Foe ? (Foe->Short.empty() ? Foe->Name : Foe->Short) : std::string())));
+				}
 			}
 		}
 		// (his unit told to move but held by an enemy on top of it: why it barely moves, and what breaks off, AI-8)
@@ -3919,14 +4027,16 @@ void SLandBattleScreen::PaintStaffMap(const FGeometry& Geometry, FSlateWindowEle
 	}
 	if (!M.TownName.empty() && M.TownR > 0.0)
 	{
-		// (the town's name on a pale plate of the field's paper, over the blocks, so it reads over the town's shading and
-		// whatever stands in it: the plate 2 units round the capitals' ink, no more, so it covers little; Courier Prime's
-		// capitals stand from 0.20 to 0.78 of its size below the line's top)
+		// (the town's name on a pale plate of the field's paper, so it reads over the town's shading and its roads: the plate
+		// 2 units round the capitals' ink, no more, so it covers little; Courier Prime's capitals stand from 0.20 to 0.78 of
+		// its size below the line's top. Under the blocks still in the fight, as print lies under the pieces on a map table:
+		// on the MacBook Air's pictures of 25 December VINNITSA was printed over a unit that fought in the town, and a
+		// unit is what the map is read for. The plate with the ways, the name with the ended blocks' keylines.)
 		const FString Name = Wide(M.TownName).ToUpper();
 		const FVector2D At = On(M.TownX, M.TownY);
 		const double NameW = WideOf(Name, SmallCaps()), Em = SmallCaps().Size * 4.0 / 3.0, LineTop = At.Y - 6.0;
-		Fill(At.X - NameW * 0.5 - 2.0, LineTop + 0.2 * Em - 2.0, NameW + 4.0, 0.58 * Em + 4.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 34);
-		Write(Name, At.X - NameW * 0.5, LineTop, SmallCaps(), DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f), 35);
+		Fill(At.X - NameW * 0.5 - 2.0, LineTop + 0.2 * Em - 2.0, NameW + 4.0, 0.58 * Em + 4.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 28);
+		Write(Name, At.X - NameW * 0.5, LineTop, SmallCaps(), DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f), 29);
 	}
 
 	// The blocks at the battle time shown: the way each went behind it (one that moved far enough),
@@ -4084,14 +4194,15 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 	};
 
 	// The panel: the map as large as the screen allows, its head (REPLAY MAP and the battle's name) above, its clock,
-	// key and buttons below; paper, with a brass edge, over the dimmed battle.
-	const double Pad = 26.0, HeadH = 62.0, FootH = 84.0;
-	const double MostW = FMath::Max(320.0, FMath::Min(Size.X - 40.0, 1400.0)), MostH = FMath::Max(240.0, Size.Y - 40.0);
+	// key and buttons below; paper, with a brass edge, over the dimmed battle, and clear of the top bar, whose title and
+	// flags it cut through (the MacBook Air's pictures of 25 December).
+	const double Pad = 26.0, HeadH = 62.0, FootH = 84.0, Roof = 67.0 + 12.0;
+	const double MostW = FMath::Max(320.0, FMath::Min(Size.X - 40.0, 1400.0)), MostH = FMath::Max(240.0, Size.Y - Roof - 12.0);
 	LandReplay::Fit Fit;
 	Fit.Into(M.W, M.H, 0.0, 0.0, MostW - 2.0 * Pad, FMath::Max(120.0, MostH - HeadH - FootH));
 	const double MapW = M.W * Fit.Scale, MapH = M.H * Fit.Scale;
 	const double PW = FMath::Min(MostW, FMath::Max(MapW + 2.0 * Pad, 620.0)), PH = HeadH + MapH + FootH;
-	const double PX = (Size.X - PW) * 0.5, PY = FMath::Max(10.0, (Size.Y - PH) * 0.5);
+	const double PX = (Size.X - PW) * 0.5, PY = Roof + FMath::Max(0.0, (Size.Y - 12.0 - Roof - PH) * 0.5);
 	Fit.Into(M.W, M.H, PX + (PW - MapW) * 0.5, PY + HeadH, MapW, MapH);
 	Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 20);
 	Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 21);

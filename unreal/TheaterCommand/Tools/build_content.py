@@ -4523,6 +4523,17 @@ def hull_texture(name, sheet, kind):
     return texture
 
 
+def hull_sheet_or_keep(name, sheet, kind):
+    """hull_texture, or nothing with TC_AIR_SHEETS=keep where that sheet is in the project already: M_AirHull alone is then
+    made again in seconds (its graph, and the small stand-ins it names in its sheets' place), where bringing every
+    aircraft's sheets in again takes minutes and working room on the disk. Only where no sheet's picture file has changed:
+    one that has is not brought in by it. Without it, as before."""
+    import os
+    if os.environ.get("TC_AIR_SHEETS", "") == "keep" and eal.does_asset_exist(f"{AIR_TEXTURES}/T_{name}_{sheet}_{kind}"):
+        return
+    hull_texture(name, sheet, kind)
+
+
 def other_hulls_or_tell():
     """The sheets of every other painted aircraft, brought in with M_AirHull, which wears them all. One type whose sheets
     cannot be is told, and flies in its plain paint; the others, and the new B-17, are made as before."""
@@ -4531,7 +4542,7 @@ def other_hulls_or_tell():
     for kind, sheets in sorted(painted_sheets(os.listdir(hull_folder())).items()):
         try:
             for each in sheets:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
         except Exception:
             unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
@@ -4722,7 +4733,7 @@ def build_air_hull_or_tell(name, ink, far=False):
                 hull_texture(*each)
         if not ink and not far:
             for each in HULL_SHEETS:
-                hull_texture(*each)
+                hull_sheet_or_keep(*each)
             other_hulls_or_tell()
         build_air_hull(name, ink, far)
     except Exception:
@@ -5071,7 +5082,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -5121,7 +5132,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5274,13 +5285,13 @@ SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at on
 
 
 def _ship_steel_text():
-    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl and Battle/ShipPlateInk.inl, their words for what they
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, ShipPlateInk.inl and ShipSeaInk.inl, their words for what they
     hand back turned into the shader's, and what gives them one point of one ship."""
     import re
-    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl"))
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl") + _battle_text("ShipSeaInk.inl"))
     left = re.search(r"SG_\w+.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/ShipGritInk.inl or ShipPlateInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+        raise RuntimeError("Battle/ShipGritInk.inl, ShipPlateInk.inl or ShipSeaInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
     return ink + """
 // (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
 // the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
@@ -5309,6 +5320,20 @@ float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
 SteelFinish = SgEnd;
+// (the sea's light on her side and the wet along her waterline: the row "shipsealight", none where half her length is nought)
+float3 SgSent = float3(0.0f, 0.0f, 0.0f);
+if (SgSeaLong > 0.0f && SgKind > 0.5f && SgPixel < 0.30f)
+{
+ShipSeaFns SgSea;
+float SgBy = SgSea.Near(SgPixel);
+float3 SgSun = float3(-SgSeaSun.x, -SgSeaSun.y, SgSeaSun.z);
+SgSun = SgSun / max(length(SgSun), 0.0001f);
+SgLeant = float3(-SteelFacing.x, -SteelFacing.y, SteelFacing.z);
+SgOut = SgSea.Soaked(SgOut, SgBy * SgSea.Wet(SgHere, SgKind, SgSeaLong, SgNow, SgPixel), SteelFinish, SgEnd);
+SteelFinish = SgEnd;
+SgSent = SgSeaLight.xyz * (SgBy * SgSea.Thrown(SgHere, SgLeant, SgSun, SgKind, SgSeaGlow.w, SgSeaLight.w, SgNow, SgPixel))
+	+ SgSeaGlow.xyz * (SgBy * SgSea.Glows(SgHere, SgLeant, SgKind, SgSeaGlow.w, SgSeaLight.w));
+}
 // (the marks of the hits she has taken, from the first pin on; a ship not hit yet has none and costs one question)
 if (SgScar0.w >= 0.0f)
 {
@@ -5317,6 +5342,7 @@ float3 SgMet = float3(0.0f, 0.0f, 1000.0f);
 SgOut = Grit.Scarred(SgHere, SgFace, SgOut, SgKind, SgPixel, SgMet, SgEnd, SgLast);
 SteelFinish = SgLast;
 }
+SteelGlow = SgOut * SgSent;
 return SgOut;
 """
 
@@ -5331,7 +5357,9 @@ def build_ship_steel():
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
     how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
     marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. "Plates" and "Strakes" are
-    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. The
+    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. "SeaLong"
+    (half her length), "SeaSun", "SeaLight" and "SeaGlow" are the sea's light on her side and the wet along her waterline (the
+    row "shipsealight", Battle/ShipSeaInk.inl, Battle/ShipSeaCore.h), none while SeaLong is nought. The
     cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
@@ -5351,9 +5379,17 @@ def build_ship_steel():
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
     # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
     pins.update({"SgPlates": (vector(m, "Plates", (0.0, 0.0, 100.0, 0.3), -2300, 800), "RGBA"), "SgStrakes": (vector(m, "Strakes", (1.8, 0.17, 1.62, 0.17), -2300, 950), "RGBA")})
+    # (the way to the sun is given in the world and asked for in her own frame, as her facing is)
+    sun = node(m, unreal.MaterialExpressionTransform, -2000, 1100,
+               transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD,
+               transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    connect(vector(m, "SeaSun", (0.5, 0.5, 0.7, 0.0), -2300, 1100), "", sun, "")
+    pins.update({"SgSeaSun": sun, "SgSeaLong": scalar(m, "SeaLong", 0.0, -2300, 1250), "SgNow": node(m, unreal.MaterialExpressionTime, -2300, 1350),
+                 "SgSeaLight": (vector(m, "SeaLight", (0.0, 0.0, 0.0, 6.0), -2300, 1450), "RGBA"), "SgSeaGlow": (vector(m, "SeaGlow", (0.0, 0.0, 0.0, 10.0), -2300, 1600), "RGBA")})
     pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
-    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
+    steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3), ("SteelGlow", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    to_property(steel, "SteelGlow", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     leant = node(m, unreal.MaterialExpressionTransform, -700, 400,
                  transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL,
                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
@@ -6043,7 +6079,10 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # after a change to build_air_glass.)
 # (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
 # built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
-# Content/Models/Hull, which M_AirHull's build brings in again.)
+# Content/Models/Hull, which M_AirHull's build brings in again. With TC_AIR_SHEETS=keep beside it the sheets that are in the
+# project already are left alone and only the two materials are made again: for a change to build_air_hull alone, as the
+# small stand-ins the materials name since 25 December in her sheets' place, without which her first sheets stay in the
+# chip's memory with any painted aircraft.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks

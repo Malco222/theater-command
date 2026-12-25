@@ -3,8 +3,9 @@
 // ASeaBattle plays them. The card stands, he presses BEGIN, a second later the gong rings; and what comes after the film is held to
 // what he was promised: the view is his at once, and the first gun no later than without it.
 //
-//   battle_test <serve.mjs> <rules.js> <Content/Models/Ships> <place> <size> <att|def> <seed> <his> <theirs> [film|key|hand|off]
-//       film: it runs to its end; key: Space ends it at its sixth second; hand: he turns the camera; off: without the row
+//   battle_test <serve.mjs> <rules.js> <Content/Models/Ships> <place> <size> <att|def> <seed> <his> <theirs> [film|key|hand|off] [night]
+//       film: it runs to its end; key: Space ends it at its sixth second; hand: he turns the camera; off: without the row;
+//       night: a night action (the row "seanights"): nobody of theirs is made out while the film runs
 #include "../sea_live/stage.h"
 #include "ships.h"
 
@@ -130,10 +131,11 @@ int main(int Argc, char** Argv)
 {
 	if (Argc < 10) return 2;
 	const std::string Ships = Argv[3], Manner = Argc > 10 ? Argv[10] : "film";
+	const bool bNight = Argc > 11 && std::string(Argv[11]) == "night";
 	const bool bRow = Manner != "off";
 	LiveBench::Pipe Rules(Argv[1], Argv[2]);
 	std::string Spec, Error, Wrong;
-	if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + "\"]", Spec, Error)) throw std::runtime_error(Error);
+	if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + (bNight ? "\",true]" : "\"]"), Spec, Error)) throw std::runtime_error(Error);
 	LiveBench::Stage S([&](const std::string& Function, const std::string& Arguments, std::string& Reply, std::string& Why) { return Rules.Ask(Function, Arguments, Reply, Why); });
 	if (!S.Open("customSeaStart", "[" + Spec + "]")) throw std::runtime_error(S.Why);
 	SeaAdmiral::Desk& D = S.Live.Desk();
@@ -283,8 +285,8 @@ int main(int Argc, char** Argv)
 		if (bAfter && OverAt > 0.0 && UpThen == 0.0 && Real > OverAt + 12.0) UpThen = S.Seen.Eye.Z;
 	}
 	const double Film1 = bRolled ? OverAt - BeganAt : 0.0;
-	std::printf("  %s/%s %s seed %s %s-%s %-4s: aboard %s, %d pictures in %.1f s, gong at %.1f s; %.1f men in the picture, %.1f of them on the run, nobody in %d of %d; the eye %.1f to %.1f m up; %.0f s leapt after it; first shot %.1f s after BEGIN, %.0f s into the battle\n", Argv[4],
-		Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], Manner.c_str(), Called.empty() ? "nobody" : Called.c_str(), Pictures, Film1, RungAt, static_cast<double>(Seen) / std::max(Moments, 1), static_cast<double>(Runs) / std::max(Moments, 1), Bare, Moments, Least, Highest, Leapt,
+	std::printf("  %s/%s %s seed %s %s-%s %s%s: aboard %s, %d pictures in %.1f s, gong at %.1f s; %.1f men in the picture, %.1f of them on the run, nobody in %d of %d; the eye %.1f to %.1f m up; %.0f s leapt after it; first shot %.1f s after BEGIN, %.0f s into the battle\n", Argv[4],
+		Argv[5], Argv[6], Argv[7], Argv[8], Argv[9], Manner.c_str(), bNight ? " night" : "", Called.empty() ? "nobody" : Called.c_str(), Pictures, Film1, RungAt, static_cast<double>(Seen) / std::max(Moments, 1), static_cast<double>(Runs) / std::max(Moments, 1), Bare, Moments, Least, Highest, Leapt,
 		ContactReal < 0.0 ? -1.0 : ContactReal - BeganAt, ContactReal < 0.0 ? -1.0 : S.Show->ContactAt());
 	Is(BeganAt > 0.0, "he begins it");
 	if (!bRow) Is(!bRolled && Pictures == 0, "without its row there is no opening film");

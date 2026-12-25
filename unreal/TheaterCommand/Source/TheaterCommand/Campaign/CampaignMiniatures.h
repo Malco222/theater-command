@@ -373,10 +373,14 @@ struct FMiniatureMesh
 		bool bQuay = false; // it is a port, and its shore has been found:
 		FVector2D Quay = FVector2D::ZeroVector; // where its quay stands on the map, at the water's edge
 		double SeaBearing = 0.0; // and which way the open water lies from there, in degrees east of north
+		int32 Berths = 3; // (release 2, tc.Map.TrueQuays) which of its two ships are there, 1 and 2: none lies on the beach
+		bool bQuayLow = false; // (and it stands at a quay's own height over the water, its ships on the water and its sheds on the ground behind)
+		double QuayBack = 0.0; // (where the ground behind a shore is not known yet, beyond Europe: how high it will lie there at least, in map units)
 		bool bPlots = false; // ground is kept clear inside it for the buildings its owner will give it:
 		double PlotsNear = 0.0, PlotsTurn = 0.0; // how far south of its middle that ground begins, and how far the whole quarter is turned (degrees)
 		TFunction<FVector(double, double, double)> Ground; // a point of the map standing on the ground, lifted a little
 		TFunction<bool(double, double)> Dry; // true where the town may be built: land, and its own province's
+		TFunction<bool(double, double)> Sea; // (release 2, tc.Map.TrueSeats) true over the water and its surf: no floor, street or house reaches out over it. Not given: only their middles are looked at, as before
 		bool bPacked = false; // a city or capital in a province too small for it: built tight and tall, with no parks, works or detached houses
 		TArray<double> Arms; // the bearings (degrees east of north) of the roads and railways out of it: the town runs out along them
 		bool bFar = false; // the same town as seen from high up: one piece for each block, no trees, streets or cranes (laid out exactly as the near one is)

@@ -9,6 +9,7 @@
 #include "Campaign/EdgeNewsLayer.h" // (Release 2, news at the map's edge: merge by hand)
 #include "Campaign/EdgeSeals.h" // (Release 2, the seal signs read as the screen is built: merge by hand)
 #include "Campaign/EnemyMoves.h" // (Release 2, the enemy's month near you: the corner pings)
+#include "Campaign/MapLetters.h" // (release 2, tc.Map.NamesUnder: the names lie under the armies' flags)
 #include "Campaign/FactorySign.h" // (release 2, tc.Map.FactorySign: the factory signs beside the towns' names)
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "Campaign/CampaignOptionShelves.h" // (release 2, tc.UI.OptionShelves: which row of OPTIONS stands on which shelf)
@@ -40,6 +41,7 @@
 #include "Campaign/CampaignTextures.h"
 #include "HAL/IConsoleManager.h" // (release 2, tc.UI.MonthCard)
 #include "Layout/ArrangedChildren.h"
+#include "Layout/Clipping.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -816,6 +818,42 @@ namespace
 			const float Scale = FMath::Max(Geometry.Scale, 0.01f);
 			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 			const TArray<FBox2D> Frame = FrameBoxes(Geometry);
+			// (release 2, tc.Map.NamesUnder; the Mac's pictures of 25 December 2026: POLAND stood across the flags of its own
+			// armies.) A name lies on the ground and a flag stands on it: a letter is drawn round the flags in front of it.
+			std::vector<TheaterMapLetters::FBox> FlagRooms, InFront, Showing;
+			if (ACampaignMapActor::NamesUnderWanted())
+			{
+				TArray<FBox2D> Colours;
+				Controller->GetColoursOnScreen(Colours);
+				for (const FBox2D& Flag : Colours)
+				{
+					FlagRooms.push_back({ Flag.Min.X / Scale, Flag.Min.Y / Scale, Flag.Max.X / Scale, Flag.Max.Y / Scale });
+				}
+			}
+			auto Write = [&](const FString& Words, const FVector2D& Middle, const FVector2D& Half, const FGeometry& Lies, const FSlateFontInfo& With, const FLinearColor& Colour)
+			{
+				const TheaterMapLetters::FBox Room{ Middle.X - Half.X, Middle.Y - Half.Y, Middle.X + Half.X, Middle.Y + Half.Y };
+				InFront.clear();
+				for (const TheaterMapLetters::FBox& Flag : FlagRooms)
+				{
+					if (Flag.Meets(Room))
+					{
+						InFront.push_back(Flag);
+					}
+				}
+				if (InFront.empty())
+				{
+					FSlateDrawElement::MakeText(OutDrawElements, LayerId, Lies.ToPaintGeometry(), Words, With, ESlateDrawEffect::None, Colour);
+					return;
+				}
+				TheaterMapLetters::LeftOf(Room, InFront, 0.75, Showing);
+				for (const TheaterMapLetters::FBox& Part : Showing)
+				{
+					OutDrawElements.PushClip(FSlateClippingZone(Geometry.MakeChild(FVector2D(Part.Right - Part.Left, Part.Bottom - Part.Top), FSlateLayoutTransform(FVector2D(Part.Left, Part.Top)))));
+					FSlateDrawElement::MakeText(OutDrawElements, LayerId, Lies.ToPaintGeometry(), Words, With, ESlateDrawEffect::None, Colour);
+					OutDrawElements.PopClip();
+				}
+			};
 			// A few sizes of type only, so the letters are cut once and not afresh for every size on the screen.
 			static const float Sizes[] = { 10.0f, 14.0f, 20.0f, 28.0f, 40.0f, 56.0f, 80.0f };
 			for (const FMapLetter& Each : Letters)
@@ -899,12 +937,12 @@ namespace
 						{
 							const FVector2D Middle = Each.At / Scale + Right * (Left + 0.5 * LetterBox.X);
 							const FGeometry Stood = Geometry.MakeChild(LetterBox, FSlateLayoutTransform(Middle - LetterBox * 0.5), Lying, FVector2D(0.5, 0.5));
-							FSlateDrawElement::MakeText(OutDrawElements, LayerId, Stood.ToPaintGeometry(), Letter, Type, ESlateDrawEffect::None, Ink);
+							Write(Letter, Middle, FVector2D(FMath::Abs(Right.X) * LetterBox.X * 0.5 + FMath::Abs(Down.X) * LetterBox.Y * 0.5, FMath::Abs(Right.Y) * LetterBox.X * 0.5 + FMath::Abs(Down.Y) * LetterBox.Y * 0.5), Stood, Type, Ink);
 						}
 					}
 					continue;
 				}
-				FSlateDrawElement::MakeText(OutDrawElements, LayerId, Place.ToPaintGeometry(), Glyph, Type, ESlateDrawEffect::None, Ink);
+				Write(Glyph, Each.At / Scale, FVector2D(FMath::Abs(Right.X) * Box.X * 0.5 + FMath::Abs(Down.X) * Box.Y * 0.5, FMath::Abs(Right.Y) * Box.X * 0.5 + FMath::Abs(Down.Y) * Box.Y * 0.5), Place, Type, Ink);
 			}
 			return LayerId;
 		}
@@ -7668,9 +7706,16 @@ namespace
 						.ColorAndOpacity_Lambda([this]() { return FLinearColor(1.0f, 1.0f, 1.0f, Controller.IsValid() ? Controller->GetMomentBannerShown() : 0.0f); })
 						[
 							SNew(SHorizontalBox)
+							// (wish.ts: a unit of his that is here stands in its own picture, the flag's place left empty)
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 							[
+								SAssignNew(MomentUnitPlace, SBox)
+								.Visibility_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up && !Up->Told.Unit.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(TAttribute<FMargin>::CreateLambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FMargin(0.0f, 0.0f, Up && !Up->Told.Unit.IsEmpty() ? 0.0f : 16.0f, 0.0f); }))
+							[
 								SNew(SBox).WidthOverride(48.0f).HeightOverride(32.0f)
+								.Visibility_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up && !Up->Told.Unit.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 								[
 									SNew(SImage).Image_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FlagBrush(Up ? Up->Tag : FString()); })
 								]
@@ -10194,9 +10239,16 @@ namespace
 								SNew(STextBlock).Font(Font(TEXT("Bold"), 12, 300)).ColorAndOpacity(Brass)
 								.Text_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told ? FText::FromString(Told->Kicker.ToUpper()) : FText::GetEmpty(); })
 							]
+							// (release 2, wish.ts: news of a unit shows the unit itself, large, in the flag's place)
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+							[
+								SAssignNew(NewsUnitPlace, SBox)
+								.Visibility_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told && !Told->Unit.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+							]
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 							[
 								SNew(SBox).WidthOverride(300.0f).HeightOverride(200.0f)
+								.Visibility_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return Told && !Told->Unit.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 								[
 									SNew(SImage).Image_Lambda([this]() { const FAnnouncement* Told = Controller.IsValid() ? Controller->GetAnnouncement() : nullptr; return FlagBrush(Told ? Told->Tag : FString()); })
 								]
@@ -10474,6 +10526,16 @@ namespace
 									[
 										SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(1.2f)
 										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Words : FString()); })
+									]
+									// (the row seanights) By night only: the moon, and whose radar finds the range.
+									+ SVerticalBox::Slot().AutoHeight()
+									[
+										SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))
+										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetSeaCard().Offer.Light.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+										[
+											SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Brass).AutoWrapText(true).LineHeightPercentage(1.2f)
+											.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetSeaCard().Offer.Light : FString()); })
+										]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
 									[
@@ -11146,6 +11208,13 @@ namespace
 				});
 				TakePlaces(AllottedGeometry, bMeasured);
 			};
+			// (release 2, wish.ts) The picture of a unit that is here, on the news over the whole screen and on the banner.
+			if (Controller.IsValid())
+			{
+				const FMomentBanner* Moment = Controller->GetMomentBanner();
+				KeepNewsPicture(NewsUnitPlace, NewsUnitShown, Controller->GetAnnouncement(), 460.0f);
+				KeepNewsPicture(MomentUnitPlace, MomentUnitShown, Moment ? &Moment->Told : nullptr, 104.0f);
+			}
 			TakeOwedPortrait(); // (release 2, tc.Speed.PicturesAside: one picture a frame, owed by a card laid before this frame)
 			UpdateBigCard();
 			UpdateFold(InDeltaTime); // (release 2: before the staff's note, which stands under the date card)
@@ -23885,7 +23954,7 @@ namespace
 							// (the UI director's HUD read, 22 November: NOTHING IS ON ORDER asks for his eye, a factory line standing idle,
 							// so its words take the kit's amber, which the kit keeps for what is due or needs his eye)
 							SNew(STextBlock).Font(Typed(8.5f, true))
-							.ColorAndOpacity_Lambda([this, Index, DueAmber]() { return FSlateColor(Controller.IsValid() && Controller->GetToDoText(Index) == TEXT("NOTHING IS ON ORDER") ? DueAmber : BrightBrass.CopyWithNewOpacity(0.9f)); })
+							.ColorAndOpacity_Lambda([this, Index, DueAmber]() { return FSlateColor(Controller.IsValid() && (Controller->GetToDoText(Index) == TEXT("NOTHING IS ON ORDER") || Controller->GetToDoText(Index) == TEXT("NOTHING ELSE IS ON ORDER")) ? DueAmber : BrightBrass.CopyWithNewOpacity(0.9f)); })
 							.Text_Lambda([this, Index]() { return FText::FromString(Controller.IsValid() ? Controller->GetToDoText(Index) : FString()); })
 						]
 					]
@@ -27646,6 +27715,8 @@ namespace
 		TArray<TWeakPtr<SWidget>> FootPieces; // (release 2) the panels along the screen's foot that can reach up to it
 		int32 ShownAdviser = -1;
 		TSharedPtr<SHorizontalBox> WatchStrip;
+		TSharedPtr<SBox> NewsUnitPlace, MomentUnitPlace; // (release 2, wish.ts) where the news of a unit shows it, and which model stands there now
+		FString NewsUnitShown, MomentUnitShown;
 		TSharedPtr<SBorder> MomentPiece; // (release 2, tc.UI.MomentBanner) the big moment's banner: the news line stands under it
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
 		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it

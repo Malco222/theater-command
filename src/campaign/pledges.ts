@@ -11,11 +11,16 @@
 //     (secondfront.ts planFor), and that is all it does: its quay fills, its allies' forces are counted beside its own, and
 //     it sails the month every test of a landing passes. `noteSea` is what the staff tells the promise of it, and
 //     `landedFor` where a landing is entered as made. All of it only while second fronts go by the map.
+//   - `swornShores`: in the Pacific a staff has a list of shores and lands on the richest it can reach (ai.ts hop), so there a
+//     landing is promised at one shore. The promise puts that shore first in the staff's own list and keeps its turn there;
+//     the force, the ships, the sky and the danger of the crossing are asked as for any other. `noteShores` is what the staff
+//     tells the promise of its shores.
 // The player's own word is read here too, by the pages that order many armies at one press (moves-attacks.ts and its like):
 // `troopsOwed` is where corps of his have to stay, `attacksOwed` the attacks that count only from a month on.
 // With the switch off nothing here answers and nothing is written.
 
-import type { Game, Pledge, PlanPhase, SeaWord } from './types';
+import type { Game, Pledge, PlanPhase, SeaWord, ShoreWord } from './types';
+import { allied } from './game';
 import { planFor, secondFrontOn } from './secondfront';
 
 /** True where promises between allies are kept in this game: the grand campaign, with the switch on. */
@@ -29,7 +34,7 @@ export const landingsOn = (g: Game): boolean => meetingOn(g) && secondFrontOn(g)
 
 /** Before a staff moves: the landings it has promised keep its plans for them. */
 export function keepsPlan(g: Game, nat: string): void {
-  if (landingsOn(g)) for (const v of openPledges(g, nat)) if (v.kind === 'land' && !v.met) planFor(g, nat, v.enemy!);
+  if (landingsOn(g)) for (const v of openPledges(g, nat)) if (v.kind === 'land' && !v.named && !v.met) planFor(g, nat, v.enemy!);
 }
 /** What an ally's staff notes of its landing as it looks at it, each month: `slot` is its army at home (0) or overseas (1). Null: it has none in hand. */
 export function noteSea(g: Game, nat: string, slot: number, x: Omit<SeaWord, 'turn'> | null): void {
@@ -38,11 +43,23 @@ export function noteSea(g: Game, nat: string, slot: number, x: Omit<SeaWord, 'tu
   if (x) ((g.council ??= { next: 1, pledges: [], word: {}, mine: {} }).sea ??= {})[k] = { turn: g.turn, ...x };
   else if (g.council?.sea) delete g.council.sea[k];
 }
+/** True where a staff notes how the Pacific's shores stand to it: an ally of the player's, with the meetings on. */
+export const notesShores = (g: Game, nat: string): boolean => meetingOn(g) && g.human !== null && nat !== g.human && allied(g, nat, g.human);
+/** What an ally's staff notes of the Pacific's shores as it looks at them, each month: those a force of its could sail for. */
+export function noteShores(g: Game, nat: string, at: Record<number, ShoreWord>): void {
+  if (Object.keys(at).length) ((g.council ??= { next: 1, pledges: [], word: {}, mine: {} }).shores ??= {})[nat] = { turn: g.turn, at };
+  else if (g.council?.shores) { delete g.council.shores[nat]; if (!Object.keys(g.council.shores).length) delete g.council.shores; }
+}
+/** The shores of the Pacific a staff has promised to land on, and has not yet. */
+export const swornShores = (g: Game, nat: string): Set<number> => new Set(openPledges(g, nat).filter((v) => v.kind === 'land' && v.named && !v.met).map((v) => v.at!));
+
 /** Troops have come ashore from the sea at a place held by one of these: whoever promised a landing on him, or an attack, has made it. */
 export function landedFor(g: Game, nats: string[], foes: string[], at: number, taken: boolean): void {
   if (!meetingOn(g)) return;
   for (const v of g.council?.pledges ?? []) {
-    if (v.end || v.met || (v.kind !== 'land' && v.kind !== 'busy') || !nats.includes(v.by) || !foes.includes(v.enemy!) || g.turn < countsFrom(v)) continue;
+    if (v.end || v.met || (v.kind !== 'land' && v.kind !== 'busy') || !nats.includes(v.by) || g.turn < countsFrom(v)) continue;
+    // (A named shore is that shore, whoever of the enemy's side stands on it by then.)
+    if (v.named ? v.at !== at : !foes.includes(v.enemy!)) continue;
     v.met = 1; v.at = at;
     if (!taken) v.lost = 1;
   }

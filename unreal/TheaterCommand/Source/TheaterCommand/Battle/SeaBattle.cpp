@@ -82,6 +82,7 @@
 #include "UnrealClient.h"
 #include "Widgets/Layout/SDPIScaler.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 #include <set>
@@ -2102,6 +2103,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipPlates=1 refused: it plates the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// -TheaterSeaShipSeaLight=1: the sun off the waves over the finer ships' sides, and those wet along the waterline
+	// (Battle/ShipSeaInk.inl), whatever else their steel wears; without the finer ships it is refused and taken as off.
+	bool bShipSeaLight = false;
+	{
+		bool bRefused = false;
+		bShipSeaLight = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipSeaLight=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipSeaLight=1 refused: it lights the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -2338,7 +2350,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	// (the release 2 ocean plan, step 11: the battle's day from its field; in seed mode, the default, nothing reads it)
 	OpenTheDay(Text, Seed, SunAzimuth, SunElevation);
-	ChooseFilmSky(Text, Seed, SunElevation);
+	if (!bFilmNight) // (a film night has chosen its own by its moon)
+	{
+		ChooseFilmSky(Text, Seed, SunElevation);
+	}
+	if (bFilmNight)
+	{
+		GrandKey = 1.0; // (what a low sun is given: a night has none)
+		GrandFill = 1.0;
+	}
 
 	// The open sea and its ships: the Pearl Harbor stage's sea, hulls, hit looks and ends, raised with no land.
 	Stage = Here->SpawnActor<AAirStage>(FVector::ZeroVector, FRotator::ZeroRotator);
@@ -2411,9 +2431,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	if (bFineShips)
 	{
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
+		Stage->SetSeaLight(bShipSeaLight);
 		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars, bShipPlates);
-		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s, %s; their hits %s."), NearMost,
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : Stage->PlatedSteel() ? TEXT("plated, on clean paint") : TEXT("plain"),
+			Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline") : TEXT("with no light off the waves"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 		if (bGunsTurn)
 		{
@@ -2496,12 +2518,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Marks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Marks->SetCastShadow(false);
 	Marks->bUseAsyncCooking = false;
+	Marks->SetTranslucentSortPriority(-2); // (the oil, under the foam)
 	Marks->RegisterComponent();
 	Foam = NewObject<UProceduralMeshComponent>(this, TEXT("SeaFoam"));
 	Foam->SetupAttachment(Root);
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
 	Foam->bUseAsyncCooking = false;
+	// (One sheet holds every ship's foam, and the engine sorts see-through things by their middles: foam of ships far
+	// behind came out over the smoke and the fire of the ship beside the eye. It lies on the water, so whatever stands
+	// between it and the eye is in front of it: drawn before all of that.)
+	Foam->SetTranslucentSortPriority(-1);
 	Foam->RegisterComponent();
 	bSeaOil = bSeaOil && OpenOil();
 	if (bSeaOil)
@@ -2625,7 +2652,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		WeatherRoom.Horizon = SeaSkyNow();
 		const SeaShow::Vec Blow = S.Show.Wind();
 		SkyWeather->Begin(WeatherRoom, SeaLook, Text, Seed, Middle, Middle, FVector2D(Blow.X, Blow.Y));
-		if (bFieldDay)
+		if (bFieldDay && !bFilmDay) // (a film night's clouds have its light in their inks)
 		{
 			SkyWeather->SetDayLight(Day.UnlitShare); // (step 11: the dome, the sheets and the rain dim with the day)
 		}
@@ -2701,16 +2728,25 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	OpenRealSea(Seed, bFieldDay ? DayKeyWay() : (Stage ? Stage->TowardSun() : FRotator(SunElevation, SunAzimuth, 0.0).Vector())); // (row "realsea")
 	// (the release 2 ocean plan, step 11: night fighting's looks, off by default: -TheaterSeaNightFight=1 lays the
 	// searchlights' beams and the fleet's star shells, by the recording's own light; Battle/SeaNight)
-	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight="), Seed);
+	// (a night battle by the rules has the beams by itself, unless "-TheaterSeaNightFight=0"; its star shells are the rules')
+	FString AskedFight;
+	const bool bAskedFight = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaNightFight="), AskedFight);
+	const bool bNightFight = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaNightFight=");
+	Night.Begin(FSeaNight::FRoom{ this, Root.Get(), UnitsPerMetre }, S.Show, bAskedFight ? bNightFight : bNightFight || bFilmNight, Seed);
 	if (bFieldDay)
 	{
 		// (step 11: the night fighting's night by the day's light on the sea, in place of the recording's own reckoning)
 		Night.SetShare(Day.UnlitShare);
+		Night.SetLamps(bFilmNight ? NightLamps : 1.0);
+		if (bFilmNight && Effects)
+		{
+			Effects->SetFireLampShare(NightFires);
+		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
 		if (NightDome.Open(FSeaNightDome::FRoom{ this, Root.Get(), UnitsPerMetre }, DayWhen, StarStrength))
 		{
-			NightDome.SetSeeing(DayCover, Day.StarShare);
+			NightDome.SetSeeing(bFilmDay ? 0.0 : DayCover, Day.StarShare); // (a film sky's clouds hide the stars themselves)
 			NightDome.SetExposure(Day.Bias);
 		}
 		bDomeLaid = false;
@@ -2902,7 +2938,7 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 			Fog->SetFogDensity(0.00045f);
 			Fog->SetFogHeightFalloff(0.006f);
 			Fog->SetFogMaxOpacity(0.8f);
-			const float HazeLeft = bFilmDay ? static_cast<float>(FilmDay.Horizon) : 1.0f;
+			const float HazeLeft = bFilmDay && !bFilmNight ? static_cast<float>(FilmDay.Horizon) : 1.0f; // (a film night's haze is the light core's)
 			Fog->SetFogInscatteringColor(FLinearColor(SeaParts::HazeInk.R * HazeLeft, SeaParts::HazeInk.G * HazeLeft, SeaParts::HazeInk.B * HazeLeft, SeaParts::HazeInk.A));
 			BattleLook::AirHaze(*Fog, UnitsPerMetre);
 		}
@@ -2966,6 +3002,11 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 					// (the air behind a film sky is lit by the sun's lamp, dimmed to what lies on the sea: here to the horizon's)
 					const float Behind = static_cast<float>(FilmDay.Horizon / FMath::Max(FilmDay.Sun, 0.05));
 					Atmosphere->SetSkyLuminanceFactor(FLinearColor(Behind, Behind, Behind));
+				}
+				if (Day.Behind.R >= 0.0)
+				{
+					// (a film night: the moon's lamp lights the air by day's measure; here to the night's own horizon)
+					Atmosphere->SetSkyLuminanceFactor(FLinearColor(static_cast<float>(Day.Behind.R), static_cast<float>(Day.Behind.G), static_cast<float>(Day.Behind.B)));
 				}
 			}
 		}
@@ -3033,8 +3074,14 @@ void ASeaBattle::LightTheBattle()
 		const float Want = (bMain ? 7.0f : 0.75f) * Left * (Under ? Under->LightShare() : 1.0f);
 		// (the release 2 ocean plan, step 11: field mode's key and fills as shares of today's; seed mode never reads them)
 		// (and a grand battle's low sun a little stronger, for what the air takes of it, -TheaterSeaGrand=1: 1 otherwise)
-		const float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
-		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		float KeyWant = bFieldDay ? Want * static_cast<float>(bMain ? Day.KeyShare : Day.FillShare) : bMain ? Want * static_cast<float>(GrandKey) : Want;
+		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		if (bFilmNight)
+		{
+			const SeaDay::LampPaint Paint = SeaDay::PaintOf(bMain ? Day.KeyLamp : Day.FillTint);
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
+			KeyWant *= static_cast<float>(Paint.Strength);
+		}
 		if (!Light->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Light->SetLightColor(Shade);
@@ -3066,10 +3113,15 @@ void ASeaBattle::LightTheBattle()
 		}
 		// U1 hook (under water): the sky's light tinted and dimmed with the sun's, so the under-water picture does not
 		// wash out and nothing pops at the face
-		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
+		const SeaDay::LampPaint Paint = bFilmNight ? SeaDay::PaintOf(Day.FillTint) : SeaDay::LampPaint();
+		if (bFilmNight)
+		{
+			Shade = FLinearColor(Shade.R * static_cast<float>(Paint.Colour.R), Shade.G * static_cast<float>(Paint.Colour.G), Shade.B * static_cast<float>(Paint.Colour.B), 1.0f);
+		}
 		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
 		// (step 11: field mode's sky light; -TheaterSeaGrand=1: more of it under a low sun)
-		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill);
+		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill * Paint.Strength);
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Sky->SetLightColor(Shade);
@@ -3208,6 +3260,13 @@ void ASeaBattle::OpenTheDay(const FString& Text, uint64 Seed, double SunAzimuth,
 	{
 		bFieldDay = FString(UTF8_TO_TCHAR(Mode->Value.c_str())).TrimStartAndEnd().Equals(TEXT("field"), ESearchCase::IgnoreCase);
 		Mode->Value = bFieldDay ? "field" : "seed";
+		bFilmNight = false;
+	}
+	else if (State->Rec.Board.bByNight)
+	{
+		// (a night battle by the rules: a daylight scene would be a lie, so it lights itself by its field)
+		bFieldDay = true;
+		bFilmNight = true;
 	}
 	DayAsked.Day = bFieldDay ? SeaDay::Mode::Field : SeaDay::Mode::Seed;
 	if (SeaLookSwitches::Asked* Contrast = Find("TheaterSeaVisContrast="))
@@ -3268,6 +3327,27 @@ void ASeaBattle::OpenTheDay(const FString& Text, uint64 Seed, double SunAzimuth,
 	}
 	DaySun.Up = SunElevation;
 	DaySun.From = SunAzimuth;
+	if (bFilmNight)
+	{
+		NightLight = SeaDay::FilmNightOf(DayField);
+		// (for weighing it on the Mac without a build: the key, the horizon, the shadow sides' share, stops, contrast)
+		FString Asked;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaNightFilm="), Asked, false))
+		{
+			TArray<FString> Given;
+			Asked.ParseIntoArray(Given, TEXT(","), false);
+			double* const Numbers[] = { &NightLight.Key, &NightLight.Sky, &NightLight.Fill, &NightLight.Stops, &NightLight.Contrast };
+			for (int32 I = 0; I < Given.Num() && I < static_cast<int32>(UE_ARRAY_COUNT(Numbers)); ++I)
+			{
+				if (!Given[I].IsEmpty())
+				{
+					*Numbers[I] = FMath::Clamp(FCString::Atod(*Given[I]), 0.0, 8.0);
+				}
+			}
+		}
+		// (its clouds are chosen before the light is worked out: the light needs what they leave of it)
+		ChooseFilmSky(Text, Seed, NightLight.KeyUp);
+	}
 	WorkOutTheDay(0.0, SeaParts::SceneNow(nullptr, UnitsPerMetre), false);
 
 	// The night dome's when: the field's place and date (night.day where given), with the day's own sun and moon, so the
@@ -3293,10 +3373,21 @@ void ASeaBattle::WorkOutTheDay(double FogZ, const SeaDay::TodayScene& Scene, boo
 {
 	DayAsked.FogZ = FogZ;
 	Day = SeaDay::LookOf(DayField, DaySun, DayAsked, Scene);
+	if (bFilmNight)
+	{
+		SeaDay::CloudsLeave Left;
+		if (bFilmDay)
+		{
+			Left.Key = FilmDay.Sun;
+			Left.Above = FilmDay.Above;
+			Left.Horizon = FilmDay.Horizon;
+		}
+		Day = SeaDay::FilmNight(Day, NightLight, Scene, Left, UnitsPerMetre);
+	}
 	if (bSay)
 	{
 		UE_LOG(LogTheater, Display, TEXT("%s%s."), *SeaParts::Wide(SeaDay::Say(Day)),
-			bFieldDay ? TEXT("") : TEXT(" (seed mode: the scene reads none of it; \"-TheaterSeaDay=field\" lights the battle by its field)"));
+			bFilmNight ? *FString::Printf(TEXT(" (a film's night: %.2f of a full moon, contrast %.2f)"), NightLight.Moon, Day.Contrast) : bFieldDay ? TEXT("") : TEXT(" (seed mode: the scene reads none of it; \"-TheaterSeaDay=field\" lights the battle by its field)"));
 	}
 }
 
@@ -3334,6 +3425,12 @@ void ASeaBattle::DressTheDay()
 		const float Graded = Lens.bOverride_AutoExposureBias ? Lens.AutoExposureBias : 0.0f;
 		Lens.bOverride_AutoExposureBias = true;
 		Lens.AutoExposureBias = Graded + static_cast<float>(Day.Bias);
+		if (Day.Contrast > 0.0)
+		{
+			// (the battle's hard day contrast drowns a night in black, whatever the lamps do)
+			Lens.bOverride_ColorContrast = true;
+			Lens.ColorContrast = FVector4(Day.Contrast, Day.Contrast, Day.Contrast, 1.0);
+		}
 		if (Day.Saturation < 1.0)
 		{
 			const double Less = Day.Saturation;
@@ -3369,7 +3466,7 @@ void ASeaBattle::ChooseFilmSky(const FString& Text, uint64 Seed, double SunEleva
 	{
 		return;
 	}
-	if (bFieldDay || (Board.bLight && Board.SunUp < 0.0))
+	if (!bFilmNight && (bFieldDay || (Board.bLight && Board.SunUp < 0.0)))
 	{
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: no film sky: %s."), bFieldDay ? TEXT("-TheaterSeaDay=field lights this battle itself") : TEXT("a night action keeps its own sky"));
 		return;
@@ -3386,6 +3483,16 @@ void ASeaBattle::ChooseFilmSky(const FString& Text, uint64 Seed, double SunEleva
 		FilmDay = SeaFilmSky::ByChance(Seed, Board.Lat, SunElevation, State->Show.WindSpeed());
 	}
 	bFilmDay = FSeaWeather::HasFilm(FilmDay.Picture);
+	if (bFilmDay && bFilmNight)
+	{
+		// (the clouds in the night's own light: their lit edges by the moon, a share of it, their bodies by the sky)
+		const double Edge[3] = { NightLight.KeyTint.R, NightLight.KeyTint.G, NightLight.KeyTint.B }, Body[3] = { NightLight.SkyTint.R, NightLight.SkyTint.G, NightLight.SkyTint.B };
+		for (int32 C = 0; C < 3; ++C)
+		{
+			FilmDay.Inks.Sun[C] *= NightLight.Key * NightLight.CloudEdge * Edge[C];
+			FilmDay.Inks.Sky[C] *= NightLight.Sky * Body[C];
+		}
+	}
 }
 
 FVector ASeaBattle::DayKeyWay() const
@@ -3518,11 +3625,26 @@ void ASeaBattle::LayAndSteer()
 			if (Stage->ShipLie(Ship.Key, Long, Bow, bHarbour))
 			{
 				DrawnLong.Add(Ship.Key, Long);
+				// (her model tells where her stem meets the water; the tip of her deck stands 2 to 11 metres ahead of that)
+				FVector StemWorld = FVector::ZeroVector, StemWay = FVector::ZeroVector;
+				if (Stage->SocketAt(Ship.Key, TEXT("wake.bow"), StemWorld, StemWay))
+				{
+					const FVector StemAt = BoardOf(StemWorld);
+					const double Rake = 0.5 * Long - FVector2D::DotProduct(FVector2D(StemAt.X, StemAt.Y) - At, SeaParts::Ahead(Ship.Heading));
+					if (Rake > 0.0 && Rake < 0.08 * Long)
+					{
+						DrawnRake.Add(Ship.Key, Rake);
+					}
+				}
 			}
 		}
 		// A boat (ruling 241) drawn as far under as the show has her dived. D1 hook (convoy looks): the submarine scene's
 		// boat states (surfaced, periscope, deep) may give her own heave here.
 		const double Heave = FConvoyLooks::Steer(SubLooks, Root, Stage, Effects.Get(), S.Show, UnitsPerMetre, S.BattleT, bSkipping, bOnWater, Ship); // D1 hook (convoy looks)
+		if (bFilmNight && SubLooks)
+		{
+			SubLooks->SetLamps(NightLamps);
+		}
 		// S6 hook (heavy weather): her bow's sheet of spray, for the 4 ships nearest the eye (nothing unless -TheaterSeaSpray=1)
 		FHeavyWeather::Ship(Weather, Effects.Get(), S.Show, Ship, UnitsPerMetre, S.BattleT, bSkipping, bOnWater); // S6 hook (bow spray)
 		// U1 hook (under water): the boat in the picture shaken by a burst near her, under the water only
@@ -4959,6 +5081,8 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 {
 	RealSea.Reset();
 	SeaFires.Reset();
+	SeaScars.clear();
+	SeaScarsTold = 0;
 	bMarksPutAway = false;
 	if (!bRealWater || !Stage || !State.IsValid())
 	{
@@ -5065,6 +5189,7 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			const FVector2D Bow = Ahead(Ship->Heading);
 			Her.Long = FMath::Max(DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long, 10.0);
 			Her.Beam = FMath::Max(Ship->Beam, 3.0);
+			Her.Rake = DrawnRake.Contains(It.Key()) ? DrawnRake[It.Key()] : -1.0;
 			Her.X = Ship->At.X;
 			Her.Y = Ship->At.Y;
 			Her.AheadX = Bow.X;
@@ -5208,7 +5333,7 @@ bool ASeaBattle::OpenOil()
 	OilSheet->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	OilSheet->SetCastShadow(false);
 	OilSheet->bUseAsyncCooking = false;
-	OilSheet->SetTranslucentSortPriority(-1); // (under the foam, the spray and the smoke, wherever its middle lies)
+	OilSheet->SetTranslucentSortPriority(-2); // (under the foam, the spray and the smoke, wherever its middle lies)
 	OilSheet->RegisterComponent();
 	return true;
 }
@@ -5292,6 +5417,42 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	}
 }
 
+void ASeaBattle::TakeSeaScars(bool bPaints)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	const double Now = State->BattleT;
+	SeaScars.erase(std::remove_if(SeaScars.begin(), SeaScars.end(), [Now](const FleetWake::Scar& Is) { return Now >= Is.Ends(); }), SeaScars.end());
+	TArray<FBattleEffects::FFoamLeft> Fell;
+	if (Effects->TakeSeaFoam(Fell))
+	{
+		for (const FBattleEffects::FFoamLeft& Is : Fell)
+		{
+			if (Is.Reach < LeastSeaScar)
+			{
+				continue;
+			}
+			const FVector At = BoardOf(Is.At);
+			FleetWake::Scar& Made = SeaScars.emplace_back();
+			Made.X = At.X;
+			Made.Y = At.Y;
+			Made.T = Is.Born;
+			Made.Reach = Is.Reach;
+			Made.Down = Is.Down;
+			Made.Lasts = Is.Lasts;
+			Made.bBoil = Is.bBoil;
+			Made.Seed = SeaScarsTold++;
+		}
+		if (SeaScars.size() > MostSeaScars)
+		{
+			SeaScars.erase(SeaScars.begin(), SeaScars.end() - static_cast<std::ptrdiff_t>(MostSeaScars));
+		}
+	}
+	Effects->SetSeaTakesFoam(bPaints); // (after the taking: switched off, the kit forgets what it was not asked for)
+}
+
 void ASeaBattle::LayRealSea()
 {
 	using namespace SeaParts;
@@ -5313,17 +5474,12 @@ void ASeaBattle::LayRealSea()
 		Made.Seed = Key;
 		return Made;
 	};
-	// The oil: every slick where a ship went down, down the wind, and a smaller one under the oil that burns round a ship.
-	for (const SeaShow::SlickOut& Oil : S.Show.Slicks())
-	{
-		if (Oil.Dark > 0.01 && Oil.Long >= 1.0)
-		{
-			FleetWake::Patch& Made = Patch(FVector2D(Oil.At.X, Oil.At.Y), FVector2D(FMath::Sin(Oil.Heading), FMath::Cos(Oil.Heading)), 0.5 * Oil.Long, 0.5 * FMath::Max(Oil.Wide, 1.0), Oil.Key * 7 + 1);
-			Made.Oil = FMath::Clamp(Oil.Dark, 0.0, 1.0);
-			Made.Smooth = 0.9 * Made.Oil;
-			Made.Ragged = 0.4;
-		}
-	}
+	// The oil: the trails out of the ships' holes and every slick where one went down, the same net as LayOil draws on the stage's
+	// sea (without its row, "seaoil", the slicks alone), and a smaller patch under the oil that burns round a ship.
+	static const std::vector<SeaShow::OilLeak> NoLeaks;
+	Into.Scars = SeaScars;
+	OilTrails.Take(Into, bSeaOil ? S.Show.OilLeaks() : NoLeaks, OilWind());
+	SeaOil::Lay(OilTrails, S.Show.Slicks(), EyeBoard.X, EyeBoard.Y, Into.Oil);
 	const SeaShow::Vec Blow = S.Show.Wind();
 	const FVector2D Down = S.Show.WindSpeed() > 0.0 ? FVector2D(Blow.X, Blow.Y).GetSafeNormal() : FVector2D(FMath::Sin(S.Show.WindFrom() + UE_DOUBLE_PI), FMath::Cos(S.Show.WindFrom() + UE_DOUBLE_PI));
 	for (const TPair<int32, FSeaFire>& Pair : SeaFires)
@@ -5479,6 +5635,7 @@ void ASeaBattle::TickRealSea()
 	Look.Facing = EyeFacing;
 	Look.LensDegrees = EyeLens;
 	Look.bCut = bCut;
+	TakeSeaScars(!bBelow);
 	if (!bBelow)
 	{
 		if (RealSea->WantsScene(RealT, bCut))
@@ -6811,6 +6968,11 @@ void ASeaBattle::RunTrails()
 	// funnels picture went without, Samar r2e frame 01)
 	// (the sea free eye: while it owns the camera, chosen again on its own cut, a change of the ship it follows, or once
 	// it has moved 1 km or 4 real seconds have passed, never on the director's shot changing unseen; its hero first)
+	// (and behind a cut or a leap of the clock every plume is made whole: begun again at the funnel, the smoke let go before
+	// hung by itself in the empty air beside her. The Mac's pictures of 25 December)
+	const bool bFunnelsLeap = Now < FunnelsFedAt || Now - FunnelsFedAt > 0.5;
+	const bool bFunnelsAtOnce = bFunnelsLeap || TicksSinceCut == 0 || (!bFreeNow && ShotNow != FunnelsShot);
+	FunnelsFedAt = Now;
 	const bool bFunnelsFree = bFunnels && bFreeNow;
 	if (bFunnelsFree ? SeaFreeEye::FunnelsDue(FunnelsFree, FreeRealNow, SeaFreeEye::Vec{ BoardOf(EyeAt).X, BoardOf(EyeAt).Y, BoardOf(EyeAt).Z }, TicksSinceCut == 0, FreeHero)
 	                 : (bFunnels && (Now - FunnelsChosenAt >= 4.0 || ShotNow != FunnelsShot)))
@@ -6856,7 +7018,7 @@ void ASeaBattle::RunTrails()
 			}
 		}
 	}
-	TSet<int32> Fires, Funnels;
+	TSet<int32> Fires, Funnels, Steaming;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
@@ -6898,7 +7060,11 @@ void ASeaBattle::RunTrails()
 		// stopped (she smokes on, straight up). Power: her speed over her flank speed, as her wake has it; the kit
 		// darkens it toward full power and gives a black surge when it rises fast.
 		const uint8* Tier = FunnelsChosen.Find(Ship.Key);
-		if (bFunnels && Tier && Ship.bShown && !Ship.bBurning && (Ship.Doing == SeaShow::Fate::Line || Ship.Doing == SeaShow::Fate::Limping))
+		if (!Ship.bBurning && (Ship.Doing == SeaShow::Fate::Line || Ship.Doing == SeaShow::Fate::Limping))
+		{
+			Steaming.Add(Ship.Key);
+		}
+		if (bFunnels && Tier && Ship.bShown && Steaming.Contains(Ship.Key))
 		{
 			TArray<FVector4> Tops;
 			if (!Stage || !Stage->FunnelTops(Ship.Key, Tops))
@@ -6931,13 +7097,14 @@ void ASeaBattle::RunTrails()
 			{
 				const int32 Id = SeaParts::FunnelIds + Ship.Key * 4 + (bOne ? 3 : K);
 				const FVector Spot(Tops[K].X, Tops[K].Y, Tops[K].Z);
-				if (FunnelTrails.Contains(Id))
+				if (FunnelTrails.Contains(Id) && !bFunnelsLeap)
 				{
 					SeaParts::FunnelMove(Kit, Now, Id, Spot, Velocity, Power);
 				}
 				else
 				{
-					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W));
+					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W)); // (nothing, on one that runs)
+					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce);
 					FunnelTrails.Add(Id);
 				}
 				Funnels.Add(Id);
@@ -6963,7 +7130,16 @@ void ASeaBattle::RunTrails()
 	{
 		if (!Funnels.Contains(*It))
 		{
-			Kit->TrailStop(*It);
+			// (a ship who steams on, under another plume or past the count, leaves none of this one behind; one whose fires
+			// are out leaves hers to drift)
+			if (bFunnelsLeap || Steaming.Contains((*It - SeaParts::FunnelIds) / 4))
+			{
+				Kit->PlumeGone(Now, *It, bFunnelsAtOnce);
+			}
+			else
+			{
+				Kit->TrailStop(*It);
+			}
 			It.RemoveCurrent();
 		}
 	}
@@ -9563,6 +9739,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
+	Stage->SeaLitBy(BattleKey.Get());
 	Stage->Advance(S.BattleT);
 	DrawPlanes();
 	RunTrails();

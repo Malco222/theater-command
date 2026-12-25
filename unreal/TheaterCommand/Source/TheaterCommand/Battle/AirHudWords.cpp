@@ -1,5 +1,6 @@
 #include "Battle/AirHudWords.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 
@@ -208,7 +209,8 @@ namespace AirHudWords
 		return Out;
 	}
 
-	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling)
+	Standing StandingOf(const AirFeed::Sky& Board, const AirFeed::Top& Head, int MyIndex, const std::string& Theirs, bool bToFall, int ShipsHit, int ShipsSunk, int Won, bool bFalling,
+		int ShipsAblaze)
 	{
 		Standing Out;
 		const int Mine = MyIndex == 0 ? Head.LostAtt : Head.LostDef, Their = MyIndex == 0 ? Head.LostDef : Head.LostAtt;
@@ -221,6 +223,14 @@ namespace AirHudWords
 		else if (Mine + Their == 0 && Head.Worth <= 0.0)
 		{
 			Out.Word = "NO LOSSES YET";
+		}
+		else if (!bSky && (bToFall || bFalling) && Head.Worth <= 0.0 && ShipsHit <= 0 && !Head.bCut && !Head.bRuined)
+		{
+			// (the bombs still aboard or in the air, none counted yet: the rules' scale has only the aircraft lost on it, and a
+			// raid loses aircraft on its way in whatever its bombs go on to do. Over Oahu that read BEHIND SO FAR for 196
+			// battle seconds, thirteen minutes at x1, beside "Your chance now: about 100%", and AHEAD SO FAR to a defender
+			// about to lose his ships. No verdict where there is none yet: the losses, and that the bombs are still to come.)
+			Out.Word = "SO FAR";
 		}
 		else
 		{
@@ -237,7 +247,9 @@ namespace AirHudWords
 		if (bSky) return Out;
 		if (ShipsHit > 0)
 		{
-			Add("Ships hit: " + std::to_string(ShipsHit) + (ShipsSunk > 0 ? ", sunk: " + std::to_string(ShipsSunk) : std::string()));
+			// (a ship lost to fire is ablaze and afloat in the picture to the battle's end: she is not told as sunk)
+			const int Ablaze = std::clamp(ShipsAblaze, 0, std::max(ShipsSunk, 0)), Down = ShipsSunk - Ablaze;
+			Add("Ships hit: " + std::to_string(ShipsHit) + (Down > 0 ? ", sunk: " + std::to_string(Down) : std::string()) + (Ablaze > 0 ? ", ablaze: " + std::to_string(Ablaze) : std::string()));
 		}
 		else if (Head.bCut) Add("The rail line is cut");
 		else if (Head.bRuined) Add("A factory is wrecked");
@@ -398,6 +410,9 @@ namespace AirHudWords
 			{ "moment", "Go to what matters most now and stay with it. No order is given. Esc goes back to the whole fight." },
 			{ "hunt", "Your fighters leave the bombers and go after the enemy's fighters." },
 			{ "strafe", "Your fighters go down to the road and shoot up the column. Its guns shoot back." },
+			{ "flares:red", "Bomb on the red target flares as they lie. One run and home, but the first flares often fall wide." },
+			{ "flares:green", "Fly one more circle over the target and bomb on the green flares, which mostly fall closer. The guns and night fighters get longer at you." },
+			{ "corkscrew", "The bombers weave steeply to shake off a searchlight or a night fighter. They cannot bomb while they do." },
 			{ "breakoffall", "Every squadron turns for home and the battle ends, most often as a defeat. You are asked first." },
 			{ "staff", "Your staff fights the rest of this battle for you, and you see the result. You are asked first." },
 			{ "ride", "Watch from right behind one aircraft, as in a film. Press it again to come back." },

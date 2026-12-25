@@ -1,0 +1,25 @@
+# A battle at sea by night (the row "seanights"): silent guns (Z), an enemy found in the dark, the first blow, star shell (X).
+# A low half moon over the Coral Sea. From the opening card to the first ships found with N, then four minutes of battle.
+# (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
+2.5     picture 01-the-card
+4       key Z
++1      picture 02-the-fleet-in-the-dark-guns-silent
++0.5    key N
+@330    picture 03-the-enemy-found
++0.5    press speed:1
+@344    picture 04-closing-in-silence
+@348    key Z
+@352    picture 05-the-first-blow
+@358    key 3
++0.5    key X
+@369    picture 06-star-shell-over-them
+@371    press plot
++1.5    picture 07-the-chart-by-night
++0.5    press plot
+@385    picture 08-gun-flashes-and-searchlights
+@388    press speed:4
+@420    picture 09-the-fight-in-the-dark
+@456    picture 10-a-ship-goes-down-at-night
+@470    key 1
+@474    picture 11-behind-the-battleships
++1      quit

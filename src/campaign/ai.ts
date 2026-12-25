@@ -7,7 +7,7 @@ import { phantoms } from './spyops';
 import { chartDist } from './wrap';
 import plan from '../../data/campaign/plan-historical.json';
 import theatreData from '../../data/campaign/theatres.json';
-import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, skyKept, skyReadingKept, whyNotBase } from './air';
+import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, skyKept, skyReadingKept, whyNotBase, skyDenies } from './air';
 import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
@@ -23,7 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaKept, seaPath, seaReading, seaReadingKept, shipCount, shipsFor, useLift, whyNotLand, seaRisk } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
@@ -33,11 +33,12 @@ import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, homeGuard, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { NEXTWAR, idleOver, nextWarOn, wonOcean } from './nextwar';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
-import { landingsOn, noteSea } from './pledges';
+import { landingsOn, noteSea, noteShores, notesShores, swornShores } from './pledges';
 import { hitBackWatch } from './hitback';
+import { COLONYHELP, colonyHelpOn, colonyHelpWatch, forgetSent, frontsOf, groundAbout, keptCorps, markSent, spareFor, type Plea } from './colonyhelp';
 import { SIDEWAR, SIDE_FIRST, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
@@ -53,7 +54,7 @@ import { byThePlan, followKey, frontsAgain, frontsClear, frontsNow, frontsTick, 
 import { hashString } from '../core/rng';
 import { GREAT, SIEGE, arrive, besieged, driveOut, monthsShut, storesOf, feeders, fedByBook, fieldCtrl, garrison, garrisonOf, greatCity, greatPlace, guardOf, investedOn, previewSally, ringClosed, roomIn, sally, siegeRules, storm, stormBar, stormForce, takeField, townHeld, whyNotSally, housed } from './siege';
 import { townSize } from './towns';
-import { KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
+import { KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region, type ShoreWord } from './types';
 import { isTeam, TEAMS } from './teams';
 import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
@@ -818,6 +819,11 @@ function sorties(g: Game, nat: string): void {
   }
 }
 
+/** The corps of an army overseas while the main plan is carried out: on hold for that alone (`campaignMoves`). */
+let abroad: ReadonlySet<number> = new Set();
+/** (Help for threatened colonies, colonyhelp.ts `keptCorps`: the corps that rule shipped which the front they came for still needs, for this country's month. Null with it off.) */
+let colonyKept: ReadonlySet<number> | null = null;
+
 function campaignMoves(g: Game, nat: string): void {
   const n = g.nations[nat];
   // An army overseas fights its own war to its own plan. It stands aside while the main plan is
@@ -832,10 +838,11 @@ function campaignMoves(g: Game, nat: string): void {
     // (The floor at home is measured against the whole field army, those overseas included: ruling 229, 1b.)
     countField(g, nat);
     for (const c of away) c.hold = true;
-    try { mainCampaign(g, nat); } finally { for (const c of away) c.hold = false; }
+    abroad = new Set(away.map((c) => c.id));
+    try { mainCampaign(g, nat); } finally { for (const c of away) c.hold = false; abroad = new Set(); }
     if (n.alive) overseas(g, nat);
     for (const a of all) sideMonth(g, nat, a);
-  } finally { sideNow = null; }
+  } finally { sideNow = null; colonyKept = null; }
 }
 
 /** One month of an army that stands apart on Europe's chart (sidewar.ts): what is needed at home sails, and the rest fights its own front to its own staff's plan. */
@@ -1353,9 +1360,13 @@ function mainCampaign(g: Game, nat: string): void {
   const owed = FR && !ph?.landings ? owedLandings(g, nat, FR) : null;
   if (owed) landings(g, nat, owed);
   const sea = FR ? frontsMonth(g, nat, FR, ph?.landings ? ph : owed, ph) : ph;
+  // (Help for threatened colonies, release 2, colonyhelp.ts behind its switch: the corps that rule shipped to a
+  // front overseas are that front's for some months, and the month's landings elsewhere do not take them. Read
+  // here for the country's whole month, `campaignMoves`. Nothing with the switch off.)
+  colonyKept = open && colonyHelpOn(g) && nat !== g.human && n.atWar.length ? keptCorps(g, nat, eyeOf(g, nat), abroad) : null;
   // (Release 2, nextwar.ts, behind its switch: one corps of an army whose war across the other ocean is won sails before the month's landings.)
   const gone = open && nextWarOn(g) ? toTheNextWar(g, nat, NEXTWAR.first) : 0;
-  if (open) { descent(g, nat); hop(g, nat, sea); followAshore(g, nat); ferry(g, nat); reinforce(g, nat); overToTheLine(g, nat); }
+  if (open) { descent(g, nat); hop(g, nat, sea); followAshore(g, nat); ferry(g, nat); reinforce(g, nat); overToTheLine(g, nat); helpColonies(g, nat); }
   if (open && nextWarOn(g)) toTheNextWar(g, nat, NEXTWAR.most - gone);
   if (ph?.release) release(g, nat, ph.release);
   const posture = ph?.posture ?? 'defend';
@@ -1376,7 +1387,7 @@ function mainCampaign(g: Game, nat: string): void {
 }
 
 /** The staff's month is over: the corps it massed, entrusted and gave are free again, and the phase's manner is forgotten. */
-export function endStaffMonth(): void { entrusted = new Set(); massed = new Set(); given = new Set(); quiet = false; single = false; waves = 2; bound = null; near = null; }
+export function endStaffMonth(): void { colonyKept = null; entrusted = new Set(); massed = new Set(); given = new Set(); quiet = false; single = false; waves = 2; bound = null; near = null; }
 
 /**
  * By the book, when a raid's months are over its corps go back inside the record's line (ruling 215(c)): every corps
@@ -1636,6 +1647,8 @@ function callToQuay(g: Game, nat: string, ph: PlanPhase): void {
     const faced = (c: Corps): boolean => g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0);
     const pool = g.corps
       .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !KIND[c.kind].mobile && fit(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c)
+        // (Help for threatened colonies, colonyhelp.ts behind its switch: nor a corps that rule shipped to a front that still needs it.)
+        && !colonyKept?.has(c.id)
         && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g.regions[c.reg].name in ph.staging!))
       .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
     for (const c of pool) {
@@ -2800,6 +2813,9 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (!fit(c)) continue;
     const q = g.regions[c.reg];
     if (!q.port || !q.seas.length || !pacificGround(g, q) || !allied(g, nat, q.ctrl) || hasFront(q)) continue;
+    // (Help for threatened colonies, colonyhelp.ts behind its switch: nor a corps that rule shipped to a colony an
+    // enemy has marched into, while its front still needs it.)
+    if (colonyKept?.has(c.id)) continue;
     const at = quays.get(q.id);
     if (at) at.push(c); else quays.set(q.id, [c]);
   }
@@ -2825,7 +2841,10 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     return null;
   };
   const worth = (r: Region): number => (2 + r.vp + r.fac + (r.cap ? 6 : 0)) * (fought(r) ? 1 : 1.5);
-  const rank = S.book ? S.open : [...S.open].sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  const rank = S.book ? [...S.open] : [...S.open].sort((a, b) => worth(b) - worth(a) || a.id - b.id);
+  // (Release 2, pledges.ts, behind its switch: a shore promised to an ally comes first and keeps its turn. Every test of a landing there stands.)
+  const sworn = swornShores(g, nat), tells = notesShores(g, nat), seen = new Map<number, ShoreWord & { w: Corps[]; far: number }>();
+  if (sworn.size) rank.sort((a, b) => Number(sworn.has(b.id)) - Number(sworn.has(a.id)));
   // The shores in the staff's own hands this month: not the plan's, not the army's (`armysShore`).
   const armys = (r: Region): boolean => armysShore(g, nat, r, ph);
   const mine = (r: Region, ahead: boolean): boolean => atWar(g, nat, r.ctrl) && !plans.has(r.id) && (ahead || !lineShut(g, nat, r)) && !armys(r);
@@ -2833,7 +2852,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
   // for three months, and the force it kept is free for them meanwhile (HOP_STUCK). It may still land if its way clears.
   const aside = (r: Region): boolean => {
     const k = `st:hopOff:${nat}:${r.id}`, t = g.flags[k];
-    if (t === undefined) return false;
+    if (t === undefined || sworn.has(r.id)) return false;
     if (g.turn - t < HOP_STUCK) return true;
     delete g.flags[k];
     return false;
@@ -2861,6 +2880,16 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
   const seas = seaKept(), eyes = eyesKept(), skies = skyKept();
   const ask = <T>(f: () => T): T => seaReadingKept(g, seas, () => staffEyesKept(g, eyes, () => skyReadingKept(g, skies, f)));
   const moved = (): void => { seas.r = null; eyes.eyes.clear(); skies.over.clear(); skies.close.clear(); };
+  // (What keeps a force in its harbour, for an ally to be told; and whether a force that was looked at still stands there.)
+  const keptBy = (r: Region, plan: ReturnType<typeof planLanding>): Pick<ShoreWord, 'no' | 'risk' | 'zone'> | null => {
+    if (plan.why) {
+      const zone = plan.bar?.kind === 'sea' ? plan.bar.sea : plan.bar?.kind === 'far' ? plan.bar.round : undefined;
+      return { no: plan.bar ? 'sea' : skyDenies(g, nat, r.id) ? 'air' : 'other', ...(zone === undefined ? {} : { zone }) };
+    }
+    if (plan.risk > D.risk) return { no: 'risk', risk: Math.round(plan.risk * 100), ...(plan.path.length ? { zone: plan.path.reduce((a, z) => (seaRisk(g, z, nat) > seaRisk(g, a, nat) ? z : a)) } : {}) };
+    return heedsCard(r) && !!plan.hold && !plan.hold.open ? { no: 'cut' } : null;
+  };
+  const still = (s?: { quay: number; w: Corps[] }): boolean => !!s && s.w.every((c) => !c.dead && c.reg === s.quay);
   // The nearest harbour with a force that will do, and that force. With `now`, only one that can sail this month.
   const pickFor = (r: Region, now: boolean): { q: Region; w: Corps[]; far: number; warned: boolean; sea: number } | null => {
     const defended = fought(r);
@@ -2875,10 +2904,13 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       if (!w) continue;
       let warned = false, sea = -1;
       if (now) {
-        if (liftLeft(g, nat) < w.length) continue;
+        // (What an ally's staff could tell the player of this shore: the nearest harbour with a force that would do, and what keeps it there.)
+        const note = (why: Pick<ShoreWord, 'no' | 'risk' | 'zone'> | null): void => { if (why && path.length < (seen.get(r.id)?.far ?? Infinity)) seen.set(r.id, { quay: q.id, n: w.length, ...why, w, far: path.length }); };
+        if (liftLeft(g, nat) < w.length) { if (tells) note({ no: 'lift' }); continue; }
         const plan = planLanding(g, w, r);
         warned = !!plan.hold && !plan.hold.open;
         sea = plan.hold?.sea ?? -1;
+        if (tells) note(keptBy(r, plan));
         if (plan.why || plan.risk > D.risk || (heedsCard(r) && warned)) continue;
       }
       pick = { q, w, far: path.length, warned, sea };
@@ -2912,10 +2944,12 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     const pick = ask(() => pickFor(r, false));
     if (!pick) { wanting.push(r); continue; }
     const plan = ahead ? null : ask(() => planLanding(g, pick.w, r));
+    // (Told of a shore it names too, where the ships were all out, or the force it looked at first has sailed for another.)
+    if (tells && plan && !still(seen.get(r.id))) seen.set(r.id, { quay: pick.q.id, n: pick.w.length, ...(liftLeft(g, nat) < pick.w.length ? { no: 'lift' as const } : keptBy(r, plan) ?? { no: 'other' as const }), w: pick.w, far: pick.far });
     const cnt = `st:hopStuck:${nat}:${r.id}`, at = `st:hopStuckAt:${nat}:${r.id}`;
     if (plan && !plan.why && plan.risk > D.risk) {
       const k = g.flags[at] === g.turn - 1 ? g.flags[cnt] ?? 0 : 0;
-      if (k >= HOP_STUCK) {
+      if (k >= HOP_STUCK && !sworn.has(r.id)) {
         delete g.flags[cnt];
         delete g.flags[at];
         g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
@@ -2930,7 +2964,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
       const sk = `st:hopShut:${nat}:${r.id}`, sa = `st:hopShutAt:${nat}:${r.id}`;
       if (plan?.bar) {
         const k = g.flags[sa] === g.turn - 1 ? g.flags[sk] ?? 0 : 0;
-        if (k >= TWO.shut) {
+        if (k >= TWO.shut && !sworn.has(r.id)) {
           delete g.flags[sk];
           delete g.flags[sa];
           g.flags[`st:hopOff:${nat}:${r.id}`] = g.turn;
@@ -2955,10 +2989,14 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     if (liftLeft(g, nat) < 1) break;
     const defended = fought(r);
     const near: Corps[] = [], far: Corps[] = [];
+    // (Speed, the month's wait: what may still leave home is counted once for this shore, when a corps first needs it.
+    // Nobody moves before every harbour has been looked at.)
+    let leave: number | undefined;
     for (const [id, cs] of quays) {
       const q = g.regions[id];
       const inReach = !!ask(() => seaPath(g, nat, q, r, { max: range, surprise: true }));
-      for (const c of cs) { if (inReach) { if (forShore(c, r)) near.push(c); } else if (fresh(c) && !(leavesHome(g, nat, q) && mayLeave(g, nat) < 1)) far.push(c); }
+      if (inReach) { for (const c of cs) if (forShore(c, r)) near.push(c); }
+      else if (cs.some(fresh) && !(leavesHome(g, nat, q) && (leave ??= mayLeave(g, nat)) < 1)) { for (const c of cs) if (fresh(c)) far.push(c); }
     }
     if (!far.length) continue;
     near.sort(byWorth); far.sort(byWorth);
@@ -3018,6 +3056,7 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
     // (Those in reach wait for them: nobody takes them for another shore meanwhile.)
     taken([...near, ...send]);
   }
+  if (tells) noteShores(g, nat, Object.fromEntries([...seen].filter(([id, s]) => !done.has(id) && atWar(g, nat, g.regions[id].ctrl) && still(s)).map(([id, { w: _w, far: _far, ...s }]) => [id, s])));
 }
 
 /**
@@ -3552,6 +3591,130 @@ function reinforce(g: Game, nat: string): void {
     if (have >= want) break;
     if (!fits(g, best, nat, [c], { rows: placed(g, best, nat).length })) { if (islandOf(g, best)) continue; break; }
     if (c.reg !== best.id && railToward(g, c, best) && c.reg === best.id) have++;
+  }
+}
+
+/**
+ * Help for a threatened colony (release 2, colonyhelp.ts behind its switch; nothing with it off). Where ground of the
+ * country's own overseas is short of men against an enemy who has come by land, its staff ships corps that fight to
+ * the harbour behind it, infantry first and tanks last, until the shortage is made good. They come from an army
+ * overseas that has nobody left to fight, as long as that army keeps its guard and the force at its quay for a
+ * landing; and from home, as long as home keeps what covers a landing an enemy could really make there, and only while
+ * the staff plans no landing of its own across the water. A corps sails the way every staff's corps does, leg by leg
+ * where it is long (`shipMove`), never by a way too dangerous, and never to a harbour the men there would not hold
+ * with it. The next to sail come down by rail to the nearest harbour the way there starts from. It runs after every
+ * other sailing of the month.
+ */
+function helpColonies(g: Game, nat: string): void {
+  const n = g.nations[nat];
+  if (!colonyHelpOn(g) || nat === g.human || !n.alive || !n.atWar.length) return;
+  forgetSent(g, nat);
+  if (liftLeft(g, nat) < 1) return;
+  const eye = eyeOf(g, nat), C = COLONYHELP;
+  // (The corps of an army overseas are on hold for the main plan's month alone, ai.ts `abroad`: free men all the same.)
+  const fronts = frontsOf(g, nat, eye, abroad);
+  const short = (): Plea[] => frontsOf(g, nat, eye, abroad).filter((p) => p.short > 0);
+  let pleas = fronts.filter((p) => p.short > 0);
+  if (!pleas.length) return;
+  const field = (c: Corps): boolean => c.nat === nat && !c.dead && fights(c) && (!c.hold || abroad.has(c.id)) && c.str >= C.fit;
+  const atHome = (): number => g.corps.filter((c) => field(c) && homeland(g.regions[c.reg], nat)).length;
+  // (While its staff plans a landing across the water, home sends nobody: what stands there is that force's.)
+  const homeGives = C.plan === 1 || !n.atWar.some((e) => planOn(g, nat, e));
+  const guard = homeGuard(g, nat);
+  // Never the force at a quay named for a landing, nor the corps that stands alone in a harbour on the coast watch.
+  // (An army overseas names its quay in most months and a beach in few: only while a beach is named is the force
+  // at that quay a landing's. In one saved war five British divisions stood nine months at Tripoli's quay for one
+  // landing on Rhodes.)
+  const named = (key: string, months: number): number => (g.turn - (g.flags[`st:quayAt:${nat}${key}`] ?? -99) < months ? (g.flags[`st:quay:${nat}${key}`] ?? 0) - 1 : -1);
+  const quay = named('', 6), quayAbroad = (g.flags[`st:aim:${nat}:o`] ?? 0) > 0 ? named(':o', 3) : -1;
+  const watch = coastWatch(g, nat);
+  const lone = (c: Corps): boolean => g.regions[c.reg].name in watch && g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2;
+  const onAFront = (c: Corps): number => Number(fronts.some((p) => p.ground.has(c.reg)));
+  const quiet = (r: Region): boolean => homeland(r, nat) || (!!r.overseas && allied(g, nat, r.ctrl) && !hostileUnits(g, r, nat).length && !r.nb.some((j) => atWar(g, nat, g.regions[j].ctrl)));
+  const pool = g.corps
+    .filter((c) => field(c) && !c.airborne && !c.town && c.joint === undefined && c.sail === undefined && c.supplied && c.ap >= c.apMax && !onFront(c) && quiet(g.regions[c.reg]) && c.reg !== quay && c.reg !== quayAbroad && !massed.has(c.id) && !lentOut(g, c) && !colonyKept?.has(c.id))
+    // (An army with nobody left to fight gives before a front this rule looks after gives of its surplus.)
+    .sort((a, b) => onAFront(a) - onAFront(b) || Number(KIND[a.kind].mobile) - Number(KIND[b.kind].mobile) || atkPower(g, b) - atkPower(g, a) || a.id - b.id);
+  const why = (c: Corps, w: string): void => colonyHelpWatch.tell?.({ turn: g.turn, nat, what: 'why', to: pleas[0]?.ports[0].name ?? '', from: g.regions[c.reg].name, corps: c.name, plea: pleas[0], why: w });
+  // (For whoever listens: why a corps overseas that fights is not even asked.)
+  if (colonyHelpWatch.tell) for (const c of g.corps) {
+    if (c.nat !== nat || c.dead || !fights(c) || c.reg < 0 || homeland(g.regions[c.reg], nat) || pool.includes(c)) continue;
+    const r = g.regions[c.reg];
+    why(c, c.hold && !abroad.has(c.id) ? 'told to hold' : c.str < C.fit ? 'worn' : !quiet(r) ? 'an enemy next door' : onFront(c) ? 'in the line' : c.reg === quay || c.reg === quayAbroad ? 'at the quay of a landing' : colonyKept?.has(c.id) ? 'shipped here by this rule' : massed.has(c.id) ? 'gathered for something else' : !c.supplied ? 'unsupplied' : c.ap < c.apMax ? 'has moved' : 'other');
+  }
+  if (!pool.length) return;
+  const way = (from: Region, p: Region): number => { const path = seaPath(g, nat, from, p); return path && crossingRisk(g, nat, path) <= C.risk ? path.length : Infinity; };
+  const month = Math.max(1, Math.floor(C.share * n.sealift));
+  let ships = Math.min(liftLeft(g, nat), month);
+  // An army overseas gives what it can do without (colonyhelp.ts `spareFor`), less what has been told to go this
+  // month: the army of a theatre from that theatre's ground, any other from the ground about it.
+  const theatres = theatreRegions(g), left = new Map<string, number>();
+  const armyOf = (c: Corps): string => { const k = theatres.findIndex((t) => t.has(c.reg)); return k >= 0 ? `t${k}` : `r${c.reg}`; };
+  const spare = (c: Corps): number => {
+    const key = armyOf(c);
+    if (!left.has(key)) left.set(key, spareFor(g, nat, eye, key[0] === 't' ? theatres[Number(key.slice(1))] : groundAbout(g, nat, c.reg)));
+    return left.get(key)!;
+  };
+  // (A corps on the ground of a front this rule looks after goes only from what that front has over its own need:
+  // a front that has given is not short by it, and gets nothing back for it. Where the ground of two fronts
+  // overlaps, their men are counted for both, and both must be able to do without.)
+  const over = new Map<Plea, number>();
+  const frontsAt = (c: Corps): Plea[] => fronts.filter((p) => p.ground.has(c.reg));
+  const surplus = (p: Plea): number => { if (!over.has(p)) over.set(p, -p.short); return over.get(p)!; };
+  const notNow = (c: Corps): string | null => {
+    if (!homeland(g.regions[c.reg], nat)) {
+      return frontsAt(c).some((f) => surplus(f) < c.divs * c.str) ? 'its front cannot spare it' : spare(c) >= c.divs * c.str ? null : 'its army cannot spare it';
+    }
+    return !homeGives ? 'home plans a landing' : mayLeave(g, nat) < 1 ? 'the floor at home' : atHome() <= guard ? 'the guard at home' : lone(c) ? 'the coast watch' : null;
+  };
+  const gone = (c: Corps, key: string, from: Plea[]): void => {
+    if (left.has(key)) left.set(key, left.get(key)! - c.divs * c.str);
+    for (const f of from) over.set(f, surplus(f) - c.divs * c.str);
+  };
+  const waiting: Corps[] = [];
+  for (const c of pool) {
+    if (!pleas.length || ships < 1) break;
+    const no = notNow(c);
+    if (no) { why(c, no); continue; }
+    const here = g.regions[c.reg], key = armyOf(c), from = frontsAt(c);
+    let went: Plea | null = null, at: Region | undefined;
+    for (const p of here.port ? pleas : []) {
+      // (The harbour nearest the enemy that a safe way leads to, with room, where the men there would hold with it: the
+      // rest of the way is by rail. shipMove says yes only where the whole way is one month's: a corps gone a first
+      // leg has sailed too.)
+      at = p.ports.find((q) => way(here, q) < Infinity && fits(g, q, nat, [c], { rows: placed(g, q, nat).length }) && holdsAshore(g, nat, q, [c], p.coming + followUp(g, nat, here, [c], q)) && (shipMove(g, c, q) || c.reg !== here.id));
+      if (at) { went = p; break; }
+    }
+    if (!went || !at) {
+      if (here.port && colonyHelpWatch.tell) { const q = pleas[0].ports[0]; why(c, way(here, q) === Infinity ? 'no safe way by sea' : !fits(g, q, nat, [c], { rows: placed(g, q, nat).length }) ? 'no room in the harbour' : !holdsAshore(g, nat, q, [c], pleas[0].coming + followUp(g, nat, here, [c], q)) ? 'the men there would not hold' : 'no ship'); }
+      waiting.push(c);
+      continue;
+    }
+    colonyHelpWatch.tell?.({ turn: g.turn, nat, what: 'sent', to: at.name, from: here.name, corps: c.name, plea: went });
+    markSent(g, c);
+    gone(c, key, from);
+    ships--;
+    pleas = short();
+  }
+  // The next to sail come down to a harbour the way there starts from, the nearest over their own ground: what is
+  // still short, and no more than the ships take in a month.
+  if (!pleas.length || !waiting.length) return;
+  const quays = g.regions.filter((r) => r.port && r.id !== quay && r.id !== quayAbroad && allied(g, nat, r.ctrl) && quiet(r) && (!homeland(r, nat) || r.ctrl === nat) && pleas[0].ports.some((p) => way(r, p) < Infinity));
+  let next = month, wanting = pleas[0].short;
+  for (const c of waiting) {
+    if (next < 1 || wanting <= 0 || !quays.length) break;
+    if (g.regions[c.reg].port && quays.some((q) => q.id === c.reg)) { next--; wanting -= c.divs * c.str; continue; }
+    if (notNow(c)) continue;
+    const far = hops(g, c.reg, (r) => allied(g, nat, ctl(g, r)));
+    const near = quays.filter((q) => far[q.id] >= 0).sort((a, b) => far[a.id] - far[b.id] || a.id - b.id);
+    const q = near.find((x) => fits(g, x, nat, [c], { rows: placed(g, x, nat).length }));
+    const key = armyOf(c), from = frontsAt(c);
+    if (!q || !railToward(g, c, q)) continue;
+    massed.add(c.id);
+    gone(c, key, from);
+    next--;
+    wanting -= c.divs * c.str;
+    colonyHelpWatch.tell?.({ turn: g.turn, nat, what: 'rail', to: pleas[0].ports[0].name, from: q.name, corps: c.name, plea: pleas[0] });
   }
 }
 

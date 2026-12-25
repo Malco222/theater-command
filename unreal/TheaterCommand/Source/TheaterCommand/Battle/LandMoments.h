@@ -44,7 +44,9 @@ namespace LandMoments
 		NearBreak,
 		Broken,
 		/** The day's last minute. */
-		LastMinute
+		LastMinute,
+		/** One of his units' fights has turned against it (the row `fares`; LandFares tells it). */
+		Losing
 	};
 
 	struct Moment
@@ -80,6 +82,12 @@ namespace LandMoments
 		int BestFrom(int From, double Window) const;
 		/** He is taken to it: it and its unit's others till Until are told. */
 		void See(int Which, double Until);
+		/** One of his units' fights has turned against it at a battle time (LandFares, the row `fares`): a moment of its own,
+		 * unless that unit was told of so within LosingAgain, or any unit of his within LosingApart. */
+		void Losing(const LandFeed::Recording& Rec, double T, int Unit);
+		/** A unit's fight goes against it no longer at a battle time: its moments of that kind up to then are over, so that
+		 * the plate offers nothing that is no longer so. */
+		void NotLosing(int Unit, double Battle);
 		/** Nothing is happening at a battle time: none of his units but his guns is in a fight, or was within Lull, nothing
 		 * is there to go to and nothing the rules know of comes within Soon, told or not. */
 		bool IsQuiet(const LandFeed::Recording& Rec, double Battle) const;
@@ -98,6 +106,9 @@ namespace LandMoments
 		/** A fight is over this long after the last of his units was in one; the next after it is a moment again (battle
 		 * seconds). */
 		static constexpr double Lull = 8.0;
+		/** A unit's losing fight is a moment again only after this; and no two such moments come nearer each other than that
+		 * (battle seconds): a line of ten in a hard fight must not ring ten bells. */
+		static constexpr double LosingAgain = 40.0, LosingApart = 12.0;
 
 	private:
 		std::vector<Moment> Moments;
@@ -115,6 +126,8 @@ namespace LandMoments
 		std::vector<Mine> Own;
 		/** The last shots told of, or run into them; and the last view one of his was in a fight in. */
 		double ShotsAt = -1.0e9, FoughtAt = -1.0e9;
+		/** The last losing fight told of. */
+		double LosingAt = -1.0e9;
 
 		Mine& OwnOf(int Block);
 		void Add(const Moment& M);

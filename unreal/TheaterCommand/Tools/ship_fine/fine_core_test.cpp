@@ -386,6 +386,82 @@ namespace
 		}
 	}
 
+	/** "BCA27A" as the engine reads it: linear light. */
+	ShipPaintCore::Linear HexLinear(const std::string& Hex)
+	{
+		const unsigned long Said = std::strtoul(Hex.c_str(), nullptr, 16);
+		const auto One = [Said](int Shift)
+		{
+			const double V = static_cast<double>((Said >> Shift) & 255u) / 255.0;
+			return static_cast<float>(V <= 0.04045 ? V / 12.92 : std::pow((V + 0.055) / 1.055, 2.4));
+		};
+		return { One(16), One(8), One(0), 1.0f };
+	}
+
+	/** Her decks as the air battles' lens can show them (Paints::ForTheAir), on every finer ship the game has. */
+	void AirDecks(const std::filesystem::path& Source, const std::filesystem::path& Folder)
+	{
+		const auto Bright = [](const ShipPaintCore::Linear& Of) { return 0.2126f * Of.R + 0.7152f * Of.G + 0.0722f * Of.B; };
+		int Ships = 0, Paled = 0, Kept = 0;
+		bool bHeld = true, bWood = true, bMarks = true, bRest = true, bLines = true;
+		for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(Folder))
+		{
+			std::string Text, Wrong;
+			LandJson::Json File;
+			if (Entry.path().extension() != ".json" || !LandJson::ReadFile(Entry.path().string(), Text) || !LandJson::Parse(Text, File, Wrong))
+			{
+				continue;
+			}
+			ShipFineCore::Paints Paints;
+			std::vector<std::string> Names;
+			for (const LandJson::Json& Each : File["colours"].Items) Paints.Colours.push_back(HexLinear(Each.Str("")));
+			for (const LandJson::Json& Each : File["paint_names"].Items) Names.push_back(Each.Str(""));
+			Paints.Names(Names);
+			const std::vector<ShipPaintCore::Linear> Was = Paints.Colours;
+			Paints.ForTheAir(Names);
+			++Ships;
+			float Deck = 0.0f, Line = 0.0f;
+			for (size_t K = 0; K < Was.size() && K < Names.size(); ++K)
+			{
+				const ShipPaintCore::Linear &Old = Was[K], &New = Paints.Colours[K];
+				const bool bSame = Old.R == New.R && Old.G == New.G && Old.B == New.B;
+				if (Names[K] == "planks" || Names[K] == "flight")
+				{
+					bHeld = bHeld && Bright(New) <= 0.1251f && Bright(New) <= Bright(Old) + 1e-6f;
+					bSame ? ++Kept : ++Paled;
+					bHeld = bHeld && bSame == (Bright(Old) <= 0.09f);
+					// (still wood: as warm in its order, red over green over blue, and none of them gone)
+					bWood = bWood && (bSame || ((New.R > New.G) == (Old.R > Old.G) && (New.G > New.B) == (Old.G > Old.B) && New.B > 0.04f));
+					Deck = std::max(Deck, Bright(New));
+				}
+				else if (Names[K] == "red" || Names[K] == "white" || Names[K] == "line")
+				{
+					bMarks = bMarks && New.R == 0.5f * Old.R && New.G == 0.5f * Old.G && New.B == 0.5f * Old.B;
+					Line = Names[K] == "line" ? Bright(New) : Line;
+				}
+				else
+				{
+					bRest = bRest && bSame;
+				}
+			}
+			bLines = bLines && Line > 2.0f * Deck;
+		}
+		Check(Ships > 30 && Paled > 30 && Kept > 3, "every ship's decks looked at, pale ones and dark");
+		Check(bHeld, "the air battles' decks: pale wood held under the lens's flat part, a dark deck as it was");
+		Check(bWood, "and still wood, no grey");
+		Check(bMarks && bLines, "the red, the white and the lines at half their light, the lines still twice as bright as the deck");
+		Check(bRest, "and no other paint touched");
+		std::string Air, Sea, Store;
+		Check(LandJson::ReadFile((Source / "Battle/AirBattle.cpp").string(), Air) && LandJson::ReadFile((Source / "Battle/SeaBattle.cpp").string(), Sea)
+			&& LandJson::ReadFile((Source / "Battle/ShipFineMesh.cpp").string(), Store), "the scenes' text");
+		const size_t Fine = Air.find("Stage->SetFineShips("), Asked = Air.find("Stage->PaintDecksForTheAir()"), Laid = Air.find("The ships as the battle lays them");
+		Check(Fine != std::string::npos && Asked != std::string::npos && Laid != std::string::npos && Fine < Asked && Asked < Laid, "asked for once her finer ships are on, before one is laid");
+		Check(Air.find("!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT(\"TheaterAirPaleDecks\")) && Stage->PaintDecksForTheAir()") != std::string::npos, "by day, and never with -TheaterAirPaleDecks");
+		Check(Sea.find("PaintDecksForTheAir") == std::string::npos, "never at sea");
+		const size_t Named = Store.find("Paints.Names(PaintNames);"), Toned = Store.find("Paints.ForTheAir(PaintNames);"), Black = Store.find("Paints.Palette.Soot = ");
+		Check(Named < Toned && Toned < Black && Black != std::string::npos, "each ship's paints toned as she is read");
+	}
+
 	/** What draws her takes her corners from Turned alone: Index itself is only read to find each point's group. */
 	void Corners(const std::filesystem::path& Source)
 	{
@@ -724,6 +800,7 @@ int main(int Many, char** Given)
 	}
 	Files(Given[2]);
 	PaintLists(Given[1]);
+	AirDecks(Given[1], Given[2]);
 	Corners(Given[1]);
 	Names(Given[2]);
 	Boats(Given[2]);

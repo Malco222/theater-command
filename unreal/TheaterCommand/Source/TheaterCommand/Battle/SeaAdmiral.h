@@ -152,8 +152,8 @@ namespace SeaAdmiral
 
 		// ---- The opening, filmed (the row "seaopening") ----------------------------------------------------------------------
 		/** Said after Begin: this battle opens on the film. BEGIN gives the picture to it, the desk gone but for one line at the
-		 * foot, and any key or click of his ends it: he has the command. So do the first gun, aircraft over a fleet, and
-		 * OpeningMost. N passes the quiet over as ever, and there is no film. */
+		 * foot, and any key or click of his ends it: he has the command. So do the first gun, a ship made out in the dark,
+		 * aircraft over a fleet, and OpeningMost. N passes the quiet over as ever, and there is no film. */
 		void OpensOnFilm(bool bDoes);
 		/** That film has the picture. */
 		bool Opening() const;

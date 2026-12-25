@@ -75,6 +75,7 @@ import { roadHooks } from './musterhooks';
 import { WHERES } from './wheres';
 import { besideOf } from './beside';
 import { BEATREACH_STAGE } from './stage';
+import { colonyHelpOn, keptAt } from './colonyhelp';
 import { homeFaces, sideWarOn } from './sidewar';
 import { idleKey, ownArmyOn, ownArmyWatch } from './ownarmy';
 
@@ -2665,7 +2666,15 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // German army in Poland from 1941 to the war's end, every lift of its army abroad was kept for Berbera, and that
   // army landed on no island of the Mediterranean. Nor is a colony built up to the fifteen divisions a lodgment
   // on the enemy's own continent is. A landing on a mainland is reckoned as it always was. 0 with that rule off.)
-  const reach = at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+  const colony = at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+  // (And with that rule a landing on a mainland is the ground within 'plan.far' marches of its harbour: a front
+  // farther off than that is the business of the armies that marched there, fed by the roads behind them. With
+  // Germany and Italy beaten and Europe in friendly hands the ground won from Sicily ran overland through Russia
+  // to Korea: in a playtest war America's landing in Sicily was "short" against Japan's army there, its second
+  // force's ships were kept to feed Sicily, and six American corps sailed from Korea to Florida to Sicily, losing
+  // 1,300 to 4,600 men a crossing. From any harbour of France or Italy every front of Europe lies within the
+  // table's marches. 0 or no number: no limit, as it was.)
+  const reach = colony > 0 ? colony : !at.overseas && secondFrontOn(g) ? SECONDFRONT.plan?.far ?? 0 : 0;
   const far = reach > 0 ? new Int16Array(g.regions.length).fill(-1) : null;
   if (far) far[at.id] = 0;
   let front = false, mine = 0, foes = 0;
@@ -2694,7 +2703,7 @@ export function lodgment(g: Game, nat: string, slot = 0): { at: Region; ports: R
   // (A force put ashore for an enemy on the staff's own side of the ocean is the force its forecast asks for and no
   // more: it is short only against the enemy army next to its ground, never against the fifteen divisions a
   // lodgment across the water is built up to. Version 81, ruling 80.)
-  const hold = reach > 0 || (keepsDoor(g, nat) && beyondEurope(at.id)) ? 0 : D.hold ?? 15;
+  const hold = colony > 0 || (keepsDoor(g, nat) && beyondEurope(at.id)) ? 0 : D.hold ?? 15;
   return { at, ports: q.map((id) => g.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)), short: mine < Math.max(hold, (D.feed ?? 2) * foes) };
 }
 
@@ -3436,7 +3445,12 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
   const foe = ids[flag(g, kf) - 1], quay = g.regions[flag(g, kq) - 1];
   // A quay must have room for the force among whatever corps of its allies stand there: three Americans can never stand in a harbour five British corps fill.
   const room = (p: Region): boolean => roomLeft(g, p, nat, placed(g, p, nat).filter((u) => u.nat !== nat).length, placed(g, p, nat).filter((u) => u.nat === nat)) >= D.force;
-  if (foe && quay && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < 3 || lodgment(g, nat, 1)?.short)) return { foe, quay };
+  // (Help for threatened colonies, release 2, colonyhelp.ts behind its switch: a harbour where corps that rule
+  // shipped still stand for their front is no quay for a landing elsewhere. In a saved war three British corps
+  // shipped to Chittagong to win Bengal back were named the landing force for Singapore the month they came, and
+  // Bengal stayed lost. Nothing is read with the switch off.)
+  const kept = colonyHelpOn(g) && nat !== g.human ? keptAt(g, nat, staffEye(g, nat, characterOf(g, nat))) : null;
+  if (foe && quay && !kept?.has(quay.id) && g.nations[foe].alive && atWar(g, nat, foe) && allied(g, nat, quay.ctrl) && room(quay) && (g.turn - flag(g, at) < 3 || lodgment(g, nat, 1)?.short)) return { foe, quay };
   if (flag(g, none) === g.turn) return null;
   const drop = (why = ''): null => { delete g.flags[kf]; delete g.flags[kq]; g.flags[none] = g.turn; if (why) abroadWatch.tell?.({ turn: g.turn, nat, why }); return null; };
   // (The second front by the map, secondfront.ts behind its switch, 'plan.clear' below: the quiet season stood for
@@ -3488,6 +3502,7 @@ function abroad(g: Game, nat: string): { foe: string; quay: Region } | null {
     for (let i = 0; i < edge.length; i++) for (const j of g.regions[edge[i]].nb) if (far[j] < 0 && seen[j] && !home[j] && allied(g, nat, g.regions[j].ctrl)) { far[j] = far[edge[i]] + 1; edge.push(j); }
     for (const id of q) if ((far[id] < 0 || far[id] >= clear) && g.regions[id].port && g.regions[id].seas.length > 0) idle.push(g.regions[id]);
   }
+  if (kept) for (let i = idle.length - 1; i >= 0; i--) if (kept.has(idle[i].id)) idle.splice(i, 1);
   if (!idle.length) return drop('no quiet harbour abroad');
   const shut = g.seas.map((z) => closedTo(g, z.id, nat));
   let best: { foe: string; quay: Region } | null = null, bw = 0, bs = Infinity, bh = -1;

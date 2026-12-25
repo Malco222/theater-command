@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of b8176a024 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 68ebc3cbc 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -4114,6 +4114,7 @@
         "drift: on the move no line is dressed as on parade: each man drifts up to 'along' metres ahead of and behind his place and 'across' to either side of it, over 'every' [least, most] seconds of his own. rout: in a rout the share in headlong flight, and the share running upright with their rifles (the rest bent low), each for a spell of his own.",
         "react: seconds [least, most] over which a squad's men take up a new order, never all in one moment. rise: a man lying or kneeling who must get up and go (his block gone on, its line swung round) gets up within this many seconds, his own moment; leash: each man's own slack, up to this many metres, before a block going on without him gets him up; calm: a change of the squad's task within this many seconds of its last is taken up by all at once (a squad creeping forward in a firefight changes from moving to firing and back each half second: no man's moment is set back by that). ground: going to ground when fire comes (raw men 'raw' times slower); up: getting up to move, the leader's team first and the rest by teams; settle: taking their firing places as the squad halts; back: falling back, the gun team last; break: a rout (a few go, then the rest); rally: gathering again.",
         "watch: holding or waiting, the men of a squad take different stances by what shelters each (open: the share lying; cover: woods, a bank, a wreck; works: fieldworks and houses) and each keeps his for 'keep' [least, most] seconds of his own; 'sentries' of each squad kneel watching, the duty passing on every 'turn' [least, most] seconds; far from the enemy ('far' metres) a share 'easy' stand easy; its leader has his glasses up a share 'glasses' of the time.",
+        "bare: men on field works with no trench drawn before them (more men than places, works taken from their owners, a field drawn without them) shoot as on open ground: this share from the knee, each man always the same way, the rest lying. Before, a whole line stood upright in the open to shoot (25 Dec 2026, seen in the desert, Italy and China).",
         "scan: a man watching faces his own way: his own lean of up to 'own' radians off the squad's front, a fresh look every 'every' [least, most] seconds within 'arc' radians (sentries the whole of it, the rest 'rest' of it, a man lying 'lying' of it), turning his head and shoulders at 'rate' radians a second; a leader looks along his line to his men a share 'back' of his looks.",
         "pause: a man firing from the line breaks off every 'every' [least, most] seconds for 'for' [least, most] (a fresh clip, a look for his target); a machine gun every 'gun' [least, most] seconds for 'gunFor' (a new belt or drum, a hot barrel).",
         "ready: on the approach, not yet under fire, the distance from the enemy at which each man brings his rifle to the ready, as a share of rifle range (ranges.bound), by his own number between 'ready' [least, most]: the scouts and the wary first, the rest trotting on with rifles at the port.",
@@ -4124,6 +4125,7 @@
       rout: [0.55, 0.27],
       react: { rise: 1.4, leash: 10, calm: 3, ground: [0, 1], raw: 1.5, up: [0, 2.5], settle: [0, 1.5], back: [0, 2], break: [0, 2.5], rally: [0, 2] },
       watch: { open: 0.75, cover: 0.5, works: 0.3, keep: [25, 45], sentries: 2, turn: [40, 80], far: 600, easy: 0.3, glasses: 0.35 },
+      bare: 0.3,
       scan: { own: 0.22, every: [4, 9], arc: 0.6, rest: 0.4, lying: 0.3, rate: 1.6, back: 0.12 },
       pause: { every: [8, 14], for: [2, 3.5], gun: [25, 40], gunFor: [3, 4.5] },
       ready: [0.6, 2.4],
@@ -8862,7 +8864,7 @@
       }
       const keep = W.keep[0] + (W.keep[1] - W.keep[0]) * roll(this.seed, u.id, m.n, 115), win = Math.floor((t + keep * roll(this.seed, u.id, m.n, 116)) / keep);
       if (near >= W.far && roll(this.seed, u.id, m.n, win, 118) < W.easy) return "idle";
-      const lying = m.cover === "works" || m.cover === "building" ? W.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W.cover : W.open;
+      const lying = this.bare(m) ? W.open : m.cover === "works" || m.cover === "building" ? W.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W.cover : W.open;
       return roll(this.seed, u.id, m.n, win, 117) < lying ? "hide" : "wait";
     }
     /**
@@ -10434,9 +10436,23 @@
         m.until = Math.max(until, this.b.t + d / BODY.pace + 0.5);
       } else m.v = Math.min(pace, Math.max(1.4, d / BODY.rush));
     }
+    /**
+     * Squad life: on ground the rules call field works, with nothing before him all the same. The 3D field digs trenches
+     * there and gives most of the men a place at their wall (trenchesOn, digIn); where it has none (a man over their number,
+     * one who took the works from their owners, a field drawn without them) a whole line stood upright in the open to shoot.
+     * Such a man goes down as he would on any open ground.
+     */
+    bare(m) {
+      return this.life && m.cover === "works" && m.dig === void 0;
+    }
+    /** Which of those shoot from the knee (DR.life.bare), each man always the same way. */
+    knees(m) {
+      return roll(this.seed, m.n, 171) < DR.life.bare;
+    }
     /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
     firePose(m) {
       if (m.role === "mg") return "lmg_burst";
+      if (this.bare(m)) return this.knees(m) ? "fire_kneel" : "fire_prone";
       switch (m.cover) {
         case "works":
         case "building":
@@ -10458,6 +10474,7 @@
      */
     lowPose(m) {
       if (m.role === "mg") return "hide";
+      if (this.bare(m)) return this.knees(m) ? "cower" : "hide";
       switch (m.cover) {
         case "works":
         case "building":
@@ -11210,11 +11227,11 @@
           m.aim = void 0;
           m.until = t + 2;
         } else if (r < 0.35) {
-          m.pose = "cower";
+          m.pose = this.bare(m) ? this.lowPose(m) : "cower";
           m.aim = void 0;
           m.until = t + 2 + r * 4;
         } else {
-          m.pose = m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
+          m.pose = this.bare(m) ? this.firePose(m) : m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
           m.aim = this.aimAt(m, e);
           m.until = t + 2 + r * 3;
         }

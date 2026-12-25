@@ -147,8 +147,9 @@ describe('what can stop a run, as data (src/campaign/quiet.ts)', () => {
     // (57 since the campaign's sixth round: the ground his armies could take this month is an offer, which stops no run.)
     // (60 since the war meetings: an ally's letter and a place owed to an ally each stop a run once, a meeting he left stops none.)
     // (62 since the seventh round: corps that wait for ships are a chore, and a stronger enemy newly beside his ground stops a run once.)
-    expect(QUIET_ROWS.length).toBe(62);
-    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(62);
+    // (64 since MAKE IT HAPPEN was played: a unit he asked for comes later, and money is free beside one.)
+    expect(QUIET_ROWS.length).toBe(64);
+    expect(new Set(QUIET_ROWS.map((c) => c.id)).size).toBe(64);
     for (const c of QUIET_ROWS) {
       expect(() => new RegExp(c.k), c.id).not.toThrow();
       expect(() => new RegExp(c.t), c.id).not.toThrow();

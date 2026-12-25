@@ -71,19 +71,34 @@ int main(int Count, char** Words)
 		Same(At.Word, "NO LOSSES YET", "nothing lost yet");
 		Check(At.Way == 0, "nobody ahead yet");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are still to fall", "the raid behind, its bombs aboard");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are still to fall", "its bombs aboard: the losses, no verdict yet");
+		Check(At.Way == 0, "nobody ahead while the bombs are still to count");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 1, "American", true, 0, 0, -1);
-		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 1, American 16" + Dot + "The bombs are still to fall", "the same to the defender");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 1, American 16" + Dot + "The bombs are still to fall", "the same to the defender");
+		// (no clock on the raid, nothing falling: the rules' scale as it stands)
+		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1);
+		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "behind where no bombs are to come");
+		// (a fight for the sky has no bombs to wait for)
+		At = StandingOf(Over("superiority", "Kent"), Lost(16, 1, 0.0, 0.42), 0, "German", true, 0, 0, -1);
+		Check(At.Word == "BEHIND SO FAR" && At.Way == -1, "a fight for the sky is weighed at once");
 		// (Midway: fewer enemy aircraft down than his, and ahead by the carriers alone. The ships are said)
 		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 3", "ahead by the ships");
+		// (the film critic's A7, 25 December 2026: a carrier lost to fire floats upright under her flames to the battle's end,
+		// and the plate said "sunk: 1" over her. She is ablaze; "sunk" is kept for the ends that go under)
+		At = StandingOf(Fleet, Lost(25, 6, 80.0, 2.7), 0, "Japanese", false, 4, 3, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 4, sunk: 2, ablaze: 1", "a ship that burns out is not told as sunk");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 1);
+		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, ablaze: 1", "the one ship lost is ablaze: no word of a sinking");
+		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, false, 5);
+		Check(At.Why.find("sunk") == std::string::npos && At.Why.find("ablaze: 1") != std::string::npos, "never more ablaze than lost");
 		// (what the bombs did still to be seen: said so, and no more)
 		At = StandingOf(Fleet, Lost(25, 6, 0.0, 0.46), 0, "Japanese", false, 0, 0, -1, true);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "The attack on the ships is going in", "the torpedoes on their way");
 		At = StandingOf(Fleet, Lost(25, 6, 27.0, 1.2), 0, "Japanese", false, 1, 1, -1, true);
 		Same(At.Word + ": " + At.Why, "AHEAD SO FAR: Aircraft lost: yours 25, Japanese 6" + Dot + "Ships hit: 1, sunk: 1", "the first of them down");
 		At = StandingOf(City, Lost(16, 1, 0.0, 0.42), 0, "German", false, 0, 0, -1, true);
-		Same(At.Word + ": " + At.Why, "BEHIND SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
+		Same(At.Word + ": " + At.Why, "SO FAR: Aircraft lost: yours 16, German 1" + Dot + "The bombs are falling", "the bombs on their way down");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 0, "German", false, 0, 0, 1);
 		Check(At.Word == "YOU LOST" && At.Way == -1, "the raid lost");
 		At = StandingOf(City, Lost(9, 7, 0.0, 0.8), 1, "American", false, 0, 0, 1);

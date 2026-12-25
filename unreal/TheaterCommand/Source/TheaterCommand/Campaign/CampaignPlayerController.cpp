@@ -13,6 +13,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapAir.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
@@ -22,6 +23,7 @@
 #include "Async/Async.h" // (AsyncThread)
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Components/AudioComponent.h" // (the campaign map's background sound keeps its players: TStrongObjectPtr wants the whole class)
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -644,6 +646,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, the sea field's admiral: battle/sea/ticket.ts) What the player orders in a fleet action counts.
 			Add(TEXT("seaordersrule"), TEXT("Your orders at sea"), TEXT("In a fleet action fought on the sea field, ships you send to a spot, or tell to hold, keep moving and turn side-on, so all their guns can fire. BROADSIDE turns them side-on together, big ships fire at the ship you name, and TURN AWAY can make torpedoes miss. It works only in fleet actions fought live; those settled without the sea field are as before. It can be switched in any month."),
 				Now.bSeaOrders ? TEXT("ON") : TEXT("OFF"), Now.bSeaOrders);
+			// (Release 2, the sea field by night: battle/sea/ticket.ts) Some fleet actions are fought in the dark.
+			Add(TEXT("seanightsrule"), TEXT("Battles at sea by night"), TEXT("Some fleet actions without carriers are fought by night. A ship fires only at what her lookouts or her radar have found, so you can creep close with silent guns, or light the enemy up with star shells. The battle's card tells you of the moon and of whose radar finds the range. It can be switched in any month: off, every fleet action is fought by day."),
+				Now.bSeaNights ? TEXT("ON") : TEXT("OFF"), Now.bSeaNights);
 			// (Release 2, mines.ts; Brian 24 November 2026 20:38Z) Minefields laid across a narrow sea or off an enemy harbour.
 			Add(TEXT("seaminesrule"), TEXT("Mines at sea"), TEXT("A fleet with destroyers, cruisers or submarines can lay a field of mines from its page with LAY MINES, across a narrow sea or off a harbour an enemy fleet sails from. Enemy ships at sea there, or sailing from a harbour on it, may lose a ship each month until their destroyers sweep it, and a field wears down over a few months. The computer's admirals lay fields too. It can be switched in any month: off, every field is gone."),
 				Now.bSeaMines ? TEXT("ON") : TEXT("OFF"), Now.bSeaMines);
@@ -767,6 +772,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, staffspends.ts; the campaign playtest's third round of 24 December 2026, find 2) A staff that spends what it is given.
 			Add(TEXT("staffspendsrule"), TEXT("The staff spends"), TEXT("With recruitment on your staff's desk it spends its share of each month's money, raises smaller corps where a full one is out of reach, puts the rest into your towns, and says so each month. Off, it spends a share of the treasury as it stands, on corps of full size only, and money can pile up. It can be switched in any month."),
 				Now.bStaffSpends ? TEXT("ON") : TEXT("OFF"), Now.bStaffSpends);
+			// (Release 2, wish.ts) MAKE IT HAPPEN on the BUILD screen: one press, and his staff takes every step to a unit.
+			Add(TEXT("wishrule"), TEXT("One press to any unit"), TEXT("On the BUILD screen, a unit you cannot order yet shows the road to it, with a month for every step, and one button: MAKE IT HAPPEN. Your staff then does the research, builds the factory or the shipyard, saves the money and orders the unit, each in the first turn it can, for up to three units at once. Off, each step is a press of your own. It needs Quick building, and it can be switched in any month."),
+				Now.bWish ? TEXT("ON") : TEXT("OFF"), Now.bWish);
 			Add(TEXT("dumpfiresrule"), TEXT("Supply dumps that burn"), TEXT("Where enemy aircraft badly bomb a forward dump, it burns: it smokes on the map that month and the next, and in the month after the bombing the corps of its side near it have one move less, for want of the fuel and shells that went up. Every country's dumps burn the same way. It needs the forward dumps, which a war takes only as it opens, so it reaches new wars."),
 				Now.bDumpFires ? TEXT("ON") : TEXT("OFF"), Now.bDumpFires);
 			// (Release 2, game.ts trueReach; the design director's fairness gate passed 27 November 2026 15:53Z) Ports fed only where an ally's ships truly reach.
@@ -941,6 +949,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, hitback.ts; the computer opponent thread's find of 25 December 2026: the Red Army's great counter-offensive began by accident, or never.)
 			Add(TEXT("hitbackrule"), TEXT("Armies under attack hit back"), TEXT("A computer country that has been attacked strikes weak points in the enemy's line at once, up to two a month at good odds, and opens its general offensive when it sees three such places and has the strength to keep one going. Off: on the defensive it waits nine quiet months before it strikes a weak point, and opens a general offensive only on the overall advantage its character asks."),
 				Now.bHitBack ? TEXT("ON") : TEXT("OFF"), Now.bHitBack);
+			// (Release 2, colonyhelp.ts; the computer opponent thread's find of 25 December 2026: Japan walked through Burma and India while Britain's armies in England and Egypt stood idle.)
+			Add(TEXT("colonyhelprule"), TEXT("Help for threatened colonies"), TEXT("When an enemy army marches on a computer country's colonies, that country ships over field armies it can spare, from home or from a front overseas that has gone quiet. Enough stay behind to guard against a landing. Off: the colony fights with the troops that already stand there."),
+				Now.bColonyHelp ? TEXT("ON") : TEXT("OFF"), Now.bColonyHelp);
 			// (Release 2, sidewar.ts; the computer opponent thread's find of 25 December 2026: a fifth of Germany's army stood in Norway for years beside an empty town.)
 			Add(TEXT("sidewarrule"), TEXT("Every front has a commander"), TEXT("A computer country's army across the sea fights its own war, whatever the main army is doing: it attacks when it is strong enough there and takes the empty town in front of it. When its war is won it sails home if the main army needs it. Off, a computer country runs one offensive at a time, and its armies overseas stand still meanwhile."),
 				Now.bSideWar ? TEXT("ON") : TEXT("OFF"), Now.bSideWar);
@@ -959,6 +970,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, meeting.ts; Brian, 25 December 2026: "host a meeting with your allies".)
 			Add(TEXT("warmeetingrule"), TEXT("War meetings and messages to allies"), TEXT("Write to an ally and ask for one thing, or call your allies to a meeting twice a year: you argue about where to strike, share out who does what, and shake hands. An ally looks after itself. It agrees only when there is something in it for its own side, it weighs its promise again each month and may go back on it, and the game tells you why. Break your own word, and it asks for more next time. Off: allies fight their own war, and nobody asks anybody for anything."),
 				Now.bWarMeeting ? TEXT("ON") : TEXT("OFF"), Now.bWarMeeting);
+			// (Release 2, joinwar.ts; Brian, 25 December 2026: "so it has to be mutually benificial".)
+			Add(TEXT("joinwarrule"), TEXT("Ask an ally to join your war"), TEXT("Ask an ally that is at peace with one of your enemies to declare war on it: SEND WORD under DIPLOMACY, then Join my war. Its staff counts its own troops against his and what it could win, and names what it wants from you. It refuses a war it would lose, and it may go back on its word before the month it named. Works only with war meetings and messages to allies. Off: an ally at peace with your enemy decides alone when to come in."),
+				Now.bJoinWar ? TEXT("ON") : TEXT("OFF"), Now.bJoinWar);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1347,15 +1361,15 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("staffspendsrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaordersrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("afterwarrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule") || Id == TEXT("quickbuildrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("fromwaitrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("armisticearmyrule") || Id == TEXT("cabinetalarmrule") || Id == TEXT("nextaimrule") || Id == TEXT("annexasksrule") || Id == TEXT("staffspendsrule") || Id == TEXT("wishrule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaordersrule") || Id == TEXT("seanightsrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("parleyrule") || Id == TEXT("afterwarrule") || Id == TEXT("shorefreerule") || Id == TEXT("takenheldrule") || Id == TEXT("berthsrule") || Id == TEXT("armclockrule") || Id == TEXT("noscriptrule") || Id == TEXT("cratedairrule") || Id == TEXT("secondwaverule") || Id == TEXT("postroomrule") || Id == TEXT("neutralportsrule") || Id == TEXT("widerrule") || Id == TEXT("exilerule") || Id == TEXT("roadsrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule") || Id == TEXT("realluckrule") || Id == TEXT("tankstandrule") || Id == TEXT("tankworthrule") || Id == TEXT("weatherrule") || Id == TEXT("wxstationsrule") || Id == TEXT("squeezerule") || Id == TEXT("stormwaitrule") || Id == TEXT("breadrule") || Id == TEXT("quickbuildrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
 		{
 			FString Note;
 			const FCampaignView& Now = Session->GetView();
-			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : Id == TEXT("nextaimrule") ? Now.bNextAim : Id == TEXT("annexasksrule") ? Now.bAnnexAsks : Id == TEXT("quickbuildrule") ? Now.bQuickBuild : Id == TEXT("staffspendsrule") ? Now.bStaffSpends : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
-				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater : Id == TEXT("seaordersrule") ? Now.bSeaOrders
+			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("fromwaitrule") ? Now.bFromWait : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("armisticearmyrule") ? Now.bArmisticeArmy : Id == TEXT("cabinetalarmrule") ? Now.bCabinetAlarm : Id == TEXT("nextaimrule") ? Now.bNextAim : Id == TEXT("annexasksrule") ? Now.bAnnexAsks : Id == TEXT("quickbuildrule") ? Now.bQuickBuild : Id == TEXT("staffspendsrule") ? Now.bStaffSpends : Id == TEXT("wishrule") ? Now.bWish : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
+				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater : Id == TEXT("seaordersrule") ? Now.bSeaOrders : Id == TEXT("seanightsrule") ? Now.bSeaNights
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("parleyrule") ? Now.bParley : Id == TEXT("afterwarrule") ? Now.bAfterWar : Id == TEXT("shorefreerule") ? Now.bShoreFree : Id == TEXT("takenheldrule") ? Now.bTakenHeld : Id == TEXT("neutralportsrule") ? Now.bNeutralPorts : Id == TEXT("berthsrule") ? Now.bBerths : Id == TEXT("armclockrule") ? Now.bArmClock : Id == TEXT("noscriptrule") ? Now.bNoScript : Id == TEXT("cratedairrule") ? Now.bCratedAir : Id == TEXT("secondwaverule") ? Now.bSecondWave : Id == TEXT("postroomrule") ? Now.bPostRoom : Id == TEXT("widerrule") ? Now.bWiderCall : Id == TEXT("exilerule") ? Now.bExile : Id == TEXT("roadsrule") ? Now.bRoads : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("weatherrule") ? Now.bWeatherOver : Id == TEXT("wxstationsrule") ? Now.bWxStations : Id == TEXT("squeezerule") ? Now.bSqueezeLand
 				: Id == TEXT("stormwaitrule") ? Now.bStormWait : Id == TEXT("breadrule") ? Now.bBreadTrains
@@ -1504,12 +1518,12 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("warmeetingrule"))
+	else if (Id == TEXT("warmeetingrule") || Id == TEXT("joinwarrule"))
 	{
-		// (Release 2, meeting.ts: war meetings and messages to allies) In any month.
+		// (Release 2, meeting.ts: war meetings and messages to allies; joinwar.ts: asking an ally into a war) In any month.
 		if (FCampaignSession* Session = GetSession())
 		{
-			const bool bOn = Session->GetView().bWarMeeting;
+			const bool bOn = Id == TEXT("joinwarrule") ? Session->GetView().bJoinWar : Session->GetView().bWarMeeting;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -1586,6 +1600,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bHitBack;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("colonyhelprule"))
+	{
+		// (Release 2, colonyhelp.ts: help for threatened colonies; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bColonyHelp;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -2789,6 +2822,7 @@ void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason
 		Fingers.Reset();
 	}
 	HushNarrator();
+	MapHeard.Reset(); // (release 2, row mapair)
 	// Leaving the game keeps the campaign.
 	if (ACampaignGameMode* Mode = GetMode())
 	{
@@ -3029,7 +3063,8 @@ void ACampaignPlayerController::ProvinceAction(const FString& Action)
 			if (bGiven)
 			{
 				CampaignSounds::Play(this, TEXT("stamp"), 0.7f);
-				CampaignSounds::PlayLater(this, Action.StartsWith(TEXT("fleet:")) ? TEXT("ship_guns") : (Action.Contains(TEXT(":bomb:")) || Action.Contains(TEXT(":night:")) ? TEXT("bomber_drone") : TEXT("fighter_pass")), 0.3f, 0.3f);
+				const bool bRaid = Action.Contains(TEXT(":bomb:")) || Action.Contains(TEXT(":night:"));
+				CampaignSounds::PlayLater(this, Action.StartsWith(TEXT("fleet:")) ? TEXT("ship_guns") : CampaignSounds::OfAircraft(bRaid, MyCountry(), bRaid), 0.3f, 0.3f);
 			}
 		}
 		return;
@@ -4018,7 +4053,7 @@ void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 
 			? FString::Printf(TEXT("Only %d of %d could be ordered: %s."), Names.Num(), Count, *FString::Join(Names, TEXT(", ")))
 			: FString::Printf(TEXT("Ordered, to form side by side: %s."), *FString::Join(Names, TEXT(", "))), 6.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	const int32 Revision = Arsenal.Revision + 1;
 	Arsenal = Session->Arsenal(bMine ? SelectedRegion : INDEX_NONE);
@@ -5171,7 +5206,7 @@ void ACampaignPlayerController::RingRaise(const FString& Action) const
 	{
 		if (Action.EndsWith(TEXT(":") + Unit.Key))
 		{
-			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id))
+			if (const TCHAR* const Sound = CampaignSounds::OfUnit(Unit.Id, MyCountry()))
 			{
 				CampaignSounds::PlayLater(this, Sound, 0.35f, 0.35f);
 			}
@@ -5799,7 +5834,7 @@ void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, cons
 			Middle += Map->SortieStart(Sortie);
 		}
 		Middle = (Middle / Sorties.Num() + Sorties[0].To) * 0.5;
-		CampaignSounds::Play(this, bBombers ? TEXT("bomber_drone") : TEXT("fighter_pass"), 0.45f);
+		CampaignSounds::Play(this, CampaignSounds::OfAircraft(bBombers, Sorties[0].Nation, bBombers), 0.45f);
 		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 		{
 			// Far enough back to hold the airfields and the target in one look.
@@ -6436,6 +6471,12 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
+	// (release 2, tc.Map.NamesUnder: under an army that has come to stand on it a province's name sinks back, and is there again when it marches)
+	TArray<FVector> Armies;
+	if (Provinces > 0.01f && ACampaignMapActor::NamesUnderWanted())
+	{
+		Map->ArmyRounds(Armies);
+	}
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
 		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
@@ -6459,7 +6500,7 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 				Name.Along = -Name.Along;
 				Name.Up = -Name.Up;
 			}
-			Name.Alpha = Provinces;
+			Name.Alpha = Provinces * (ACampaignMapActor::ArmyOnWord(Armies, Word.From, 0.55 * Word.Height * Word.Text.Len(), Word.Height) ? 0.22f : 1.0f);
 			Name.bShadowed = Word.bOverRoofs;
 			continue;
 		}
@@ -7612,7 +7653,7 @@ void ACampaignPlayerController::OrderFromArsenal(const FString& Key)
 	{
 		Notify(FString::Printf(TEXT("Ordered: %s."), *Name), 5.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	else
 	{
@@ -7644,7 +7685,7 @@ void ACampaignPlayerController::OrderHere(const FString& Key)
 	{
 		Notify(FString::Printf(TEXT("Ordered: %s."), *Name), 5.0);
 		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
-		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key, MyCountry()), 0.35f, 0.35f);
 	}
 	else
 	{
@@ -10766,6 +10807,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		// (Release 2, weather.ts) The zones' plates over the map while the sky is what he is reading: THE WEATHER, an airfield, a raid.
 		Map->SetSkyView(bPageOpen && (Page.Id == TEXT("weather") || Page.Id == TEXT("airfield") || Page.Id == TEXT("raids")
 			|| Page.Id.StartsWith(TEXT("raid:")) || Page.Id.StartsWith(TEXT("plan:"))));
+		// ---- (Release 2, row mapair) What is heard of the ground the camera looks at, while the map is what he sees.
+		if (const ACampaignCameraPawn* const Ear = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			if (!MapHeard.IsValid())
+			{
+				MapHeard = MakeShared<FCampaignMapAir>();
+			}
+			const bool bMapSeen = IsMapShown() && !IsFightingLive() && GetViewTarget() == Ear && !Map->IsPutAway();
+			MapHeard->Tick(this, *Map, Ear->GetFocus(), Ear->GetDistance(), bMapSeen && CampaignSounds::IsOn(), DeltaTime);
+		}
+		// ---- (end release 2)
 	}
 	// (Speed, b414 mark 1.) An order the rules answered on their own thread: its answer is taken once it is in, and what
 	// follows it is laid on the table a step a frame.
@@ -12777,14 +12829,8 @@ bool ACampaignPlayerController::Hold(AArmyPiece* Piece)
 		}
 		FrameReachSoon(); // (the UI director's 84.3 check, item 3: a press that becomes a carry never moves the map; see PlayerTick)
 		// The army answers: boots, hooves, lorries or tracks.
-		TArray<FString> Kinds;
-		for (const FViewCorps& Unit : Piece->GetCorps())
-		{
-			Kinds.Add(Unit.Kind);
-		}
-		const FCampaignSession* Session = GetSession();
-		const TCHAR* Stir = CampaignSounds::OfArmy(Kinds, Session ? Session->GetView().Human : FString());
-		CampaignSounds::Play(this, Stir, FCString::Strcmp(Stir, TEXT("marching")) == 0 || FCString::Strcmp(Stir, TEXT("horses")) == 0 ? 0.6f : 0.3f);
+		const TCHAR* Stir = CampaignSounds::OfArmy(Piece->GetCorps(), MyCountry());
+		CampaignSounds::Play(this, Stir, CampaignSounds::ArmiesAnswer() ? 0.35f : FCString::Strcmp(Stir, TEXT("marching")) == 0 || FCString::Strcmp(Stir, TEXT("horses")) == 0 ? 0.6f : 0.3f);
 	}
 	HeldPiece = RingedPiece.IsValid() ? RingedPiece.Get() : Piece;
 	return true;
@@ -13061,6 +13107,62 @@ const FViewFleet* ACampaignPlayerController::FleetNow(int32 FleetId) const
 	return Session ? Session->GetView().Fleets.FindByPredicate([FleetId](const FViewFleet& Each) { return Each.Id == FleetId; }) : nullptr;
 }
 
+FString ACampaignPlayerController::MyCountry() const
+{
+	const FCampaignSession* Session = GetSession();
+	return Session ? Session->GetView().Human : FString();
+}
+
+const TCHAR* ACampaignPlayerController::WingAnswer(int32 WingId) const
+{
+	const FCampaignSession* Session = GetSession();
+	const FViewAirFleet* const Wing = Session ? Session->GetView().AirFleets.FindByPredicate([WingId](const FViewAirFleet& Each) { return Each.Id == WingId; }) : nullptr;
+	// (before the row armyanswers every one of them was a fighter)
+	return CampaignSounds::OfAircraft(Wing && Wing->Bombers >= Wing->Fighters && Wing->Bombers > 0, Wing ? Wing->Nation : FString(), false);
+}
+
+const TCHAR* ACampaignPlayerController::FieldAnswer(int32 RegionId)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !CampaignSounds::ArmiesAnswer())
+	{
+		return nullptr;
+	}
+	// The view holds only the groups the player knows of. His own speak first, on an ally's airfield too; else the largest
+	// group's country does. Where fighters and bombers share an airfield, as on most of the big ones, they answer by turns.
+	const FCampaignView& View = Session->GetView();
+	const bool bHis = View.AirFleets.ContainsByPredicate([RegionId, &View](const FViewAirFleet& Each) { return Each.Base == RegionId && Each.Nation == View.Human; });
+	int32 Fighters = 0, Bombers = 0, Largest = 0;
+	FString Nation;
+	for (const FViewAirFleet& Wing : View.AirFleets)
+	{
+		if (Wing.Base != RegionId || (bHis && Wing.Nation != View.Human))
+		{
+			continue;
+		}
+		Fighters += Wing.Fighters;
+		Bombers += Wing.Bombers;
+		if (Wing.Fighters + Wing.Bombers > Largest)
+		{
+			Largest = Wing.Fighters + Wing.Bombers;
+			Nation = Wing.Nation;
+		}
+	}
+	if (Largest == 0)
+	{
+		return nullptr;
+	}
+	if (Fighters > 0 && Bombers > 0)
+	{
+		bBombersAnswered = !bBombersAnswered;
+	}
+	else
+	{
+		bBombersAnswered = Bombers > 0;
+	}
+	return CampaignSounds::OfAircraft(bBombersAnswered, Nation, false);
+}
+
 bool ACampaignPlayerController::PickUpFleet(int32 FleetId)
 {
 	FCampaignSession* Session = GetSession();
@@ -13191,6 +13293,28 @@ bool ACampaignPlayerController::ClickOnFleetFigure(int32 FleetId)
 		return false;
 	}
 	ClickOnTable(Figure, INDEX_NONE);
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnArmyFigure(int32 RegionId)
+{
+	if (IsTableBusy() || !HoldArmyIn(RegionId))
+	{
+		return false;
+	}
+	HeldPiece.Reset(); // (let go where it stands: a click, not a carry)
+	return true;
+}
+
+bool ACampaignPlayerController::ClickOnAirfield(int32 RegionId)
+{
+	const FCampaignSession* Now = GetSession();
+	if (IsTableBusy() || ArmyRegion != INDEX_NONE || !Now || !Now->GetView().Airfields.ContainsByPredicate([RegionId](const FViewAirfield& Each) { return Each.Region == RegionId; }))
+	{
+		return false;
+	}
+	TGuardValue<int32> Pointing(PointedField, RegionId);
+	ClickOnTable(nullptr, RegionId);
 	return true;
 }
 
@@ -13663,7 +13787,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownArmy();
 			SelectRegion(Piece->GetBaseRegion());
 			OpenPage(TEXT("airfield"));
-			CampaignSounds::Play(this, TEXT("fighter_pass"), 0.35f);
+			CampaignSounds::Play(this, WingAnswer(Piece->GetForceId()), 0.35f);
 			return;
 		}
 		if (Piece->IsFleet())
@@ -13694,7 +13818,7 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 			PutDownFleet();
 		}
 		ShowForce(Piece->IsFleet(), Piece->GetForceId());
-		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : TEXT("fighter_pass"), 0.35f);
+		CampaignSounds::Play(this, Piece->IsFleet() ? CampaignSounds::OfFleet(FleetNow(Piece->GetForceId())) : WingAnswer(Piece->GetForceId()), 0.35f);
 		return;
 	}
 	if (FleetInHand != INDEX_NONE && !Piece)
@@ -13721,7 +13845,9 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 	{
 		SelectRegion(PointedField);
 		OpenPage(TEXT("airfield"));
-		CampaignSounds::Play(this, TEXT("click"), 0.5f);
+		// (release 2, row armyanswers: on the big map aircraft have no figure of their own, so their airfield answers for them)
+		const TCHAR* const Aircraft = FieldAnswer(PointedField);
+		CampaignSounds::Play(this, Aircraft ? Aircraft : TEXT("click"), Aircraft ? 0.35f : 0.5f);
 		return;
 	}
 
@@ -16809,7 +16935,7 @@ void ACampaignPlayerController::DescribeScreen(FString& OutOpen, FString& OutWor
 	}
 	else if (WarPrompt.bVisible) { Said.Add(WarPrompt.Body.ToString()); }
 	else if (Scramble.bVisible) { Said.Add(ScrambleBody()); } // (release 2, the scramble offer)
-	else if (SeaCard.bVisible) { Said.Add(SeaCard.Offer.Words + TEXT(" ") + SeaCard.Offer.Mine.Ships + TEXT(" against ") + SeaCard.Offer.Theirs.Ships + TEXT(". ") + SeaCard.Offer.Staff); } // (release 2, the row seacommand)
+	else if (SeaCard.bVisible) { Said.Add(SeaCard.Offer.Words + TEXT(" ") + (SeaCard.Offer.Light.IsEmpty() ? FString() : SeaCard.Offer.Light + TEXT(" ")) + SeaCard.Offer.Mine.Ships + TEXT(" against ") + SeaCard.Offer.Theirs.Ships + TEXT(". ") + SeaCard.Offer.Staff); } // (release 2, the row seacommand)
 	else if (bLessonGuideOpen)
 	{
 		if (!LessonGuidePage.State.IsEmpty()) { Said.Add(LessonGuidePage.State); }
@@ -18392,19 +18518,20 @@ namespace
 	 * a factory or town and they get intercepted than i want that playable"), but each kind only while its own switch on
 	 * the Battle rules card is on (AAirBattle::CampaignLiveOn(Kind): "ground" reads "Fly raids on troops yourself", off
 	 * until it passes), and still only where TC.airLook gives the raid a ticket (CanFlyLive). With that row off a raid on
-	 * troops is never offered, as before.
+	 * troops is never offered, as before. And a raid by night ("night": Brian, 25 December 2026, "Fly the night raid"),
+	 * behind "Fly night raids yourself".
 	 */
 	bool IsFlownKind(const FString& Kind)
 	{
-		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground")) && AAirBattle::CampaignLiveOn(Kind);
+		return (Kind == TEXT("bomb") || Kind == TEXT("superiority") || Kind == TEXT("ground") || Kind == TEXT("night")) && AAirBattle::CampaignLiveOn(Kind);
 	}
 
 	/**
 	 * (Release 2) The raids beyond the release 1.6 pair that he flies himself, told to the rules before they are asked
 	 * for a raid's battle in the air (the air rules thread's switch, raid-troops-ticket.md: "TC.airKinds([...]) on the
 	 * battle bridge; default none"; the reviewer, 25 November: the row had been read on this side only, so the rules were
-	 * never told that a raid on troops is flown). Each kind whose own row is on: today "ground" ("Fly raids on troops
-	 * yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
+	 * never told that a raid on troops is flown). Each kind whose own row is on: "ground" ("Fly raids on troops
+	 * yourself") and "night" ("Fly night raids yourself"). The pair are the rules' own FOUGHT_KINDS and are not named. Sent only while one of those rows is on,
 	 * and once more, with none, after the last goes off: with every such row off (as it ships) nothing is sent, and the
 	 * calls to the rules are as before. False where the rules could not be told (this base's rules have no TC.airKinds
 	 * yet, and answer "The rules have no function called airKinds"): a raid of such a kind is then not offered.
@@ -18412,7 +18539,15 @@ namespace
 	bool TellFlownKinds(FCampaignSession& Session)
 	{
 		static FString Told; // (what the rules were last told: empty, their default, none)
-		const FString Kinds = AAirBattle::CampaignLiveOn(TEXT("ground")) ? FString(TEXT("\"ground\"")) : FString();
+		TArray<FString> Flown;
+		for (const TCHAR* Kind : { TEXT("ground"), TEXT("night") })
+		{
+			if (AAirBattle::CampaignLiveOn(Kind))
+			{
+				Flown.Add(FString::Printf(TEXT("\"%s\""), Kind));
+			}
+		}
+		const FString Kinds = FString::Join(Flown, TEXT(","));
 		if (Kinds.IsEmpty() && Told.IsEmpty())
 		{
 			return true;
@@ -18436,9 +18571,9 @@ namespace
 
 bool ACampaignPlayerController::CanFlyLive() const
 {
-	// (the raid card up, a raid by day or for the sky (or, release 2, on troops) that can go as picked, and no battle of his
+	// (the raid card up, a raid by day or for the sky (or, release 2, on troops or by night) that can go as picked, and no battle of his
 	// already open; each kind behind its own switch, read again in IsFlownKind)
-	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
+	if ((!AAirBattle::CampaignLiveOn() && !AAirBattle::CampaignLiveOn(TEXT("ground")) && !AAirBattle::CampaignLiveOn(TEXT("night"))) || bScripted || !bPageOpen || !Page.Card.bValid || !Page.Card.Fly.bOk || LiveRaid.IsValid() || LiveBattle.IsValid())
 	{
 		return false;
 	}

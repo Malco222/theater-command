@@ -67,6 +67,18 @@ namespace ShipFineCore
 	std::vector<Range> Without(const Range& Hull, const std::vector<Range>& Apart, const std::vector<int>& Out);
 
 	/**
+	 * Her corners' shade kept in the corners. The files give a shade a point (how much sky it sees), and a triangle carries it
+	 * from point to point: the rim of a porthole in the middle of a bare plate is dark, the next point of that plate stands
+	 * metres off, and the dark runs all the way there, a smudge in the shape of a star. So a point that is darker than the
+	 * points far off on its own flat plate keeps its dark only for the hand's breadths that a corner's shade is wide
+	 * (ShadeReach): the longer the way to them, the less of it is left. Where a whole edge is dark (a wall's foot, the plate
+	 * under a platform) the points far off along it are dark too, and it stays. The shade only, never lower than the file's.
+	 * How many points were lifted. 6 to 18 ms for a near form: for the thread that reads her.
+	 */
+	inline constexpr double ShadeReach = 0.35, ShadeFar = 0.6, ShadeLeast = 0.06; // (metres, metres, and a share of the light)
+	uint32_t EvenShade(Mesh& Of);
+
+	/**
 	 * Her triangles' corners as the engine wants them, three a triangle, into Into (as many as Index has). The files' run the
 	 * other way round (their cross points out along the facing; FMiniatureMesh::Face turns the older models' for the same
 	 * reason): drawn as they lie, each plate shows from inside alone, and what is seen of a ship is the far side's lining,
@@ -93,6 +105,15 @@ namespace ShipFineCore
 		/** Which paints are steel, which painted steel that rusts and salts, and which a wooden deck's planks, by their names
 		 * (the same lists as Campaign/CampaignMiniatures.cpp's ReadModelFile: the test holds the two together). */
 		void Names(const std::vector<std::string>& PaintNames);
+		/**
+		 * Her decks as the air battles' lens can show them (AIR-SCENE.md item 208). That lens is set for dark aircraft on a
+		 * bright sky, and a wooden deck in full sun, as pale as a file has it for the sea battles' softer light, lies past where
+		 * its film goes flat: cream from bow to stern, no line on it, and the red on it salmon. The deck's wood ("planks" and
+		 * "flight") is brought down to weathered wood, dark enough for its lines to show, a little nearer grey; a deck already
+		 * dark, a blue one, stays as it is. The red, the white and the line paint give half their light back. All of it stays
+		 * clean paint: no dirt, no grain, no two points of one paint apart. Names: PaintNames, as Names was given them.
+		 */
+		void ForTheAir(const std::vector<std::string>& PaintNames);
 	};
 
 	/** One point's coat: its colour (linear) and its finish (the material's metal, 128 less half its wear on steel; 255 not metal). */

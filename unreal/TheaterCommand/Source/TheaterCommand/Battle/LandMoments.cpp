@@ -31,6 +31,8 @@ namespace LandMoments
 			{ Kind::EnemyRuns, 3, 8.0 },
 			{ Kind::Arrived, 3, 20.0 },
 			{ Kind::Help, 2, 12.0 },
+			// (a fight going against a unit: worth a look, below everything that is already lost or gained)
+			{ Kind::Losing, 2, 15.0 },
 			{ Kind::Shots, 1, 6.0 },
 			{ Kind::NearBreak, 0, 0.0 },
 			{ Kind::Broken, 0, 0.0 },
@@ -217,6 +219,8 @@ namespace LandMoments
 			if (M.What == Kind::Shaken && U->State != "wavering") continue;
 			if (M.What == Kind::Side && U->State == "routing") continue;
 			if (M.What == Kind::Arrived && (!U->OrderKind.empty() || U->OrderIn >= 0.0 || U->Engaged >= 0)) continue;
+			// (over: it wavers, which is told by itself, or it is out of the fight)
+			if (M.What == Kind::Losing && (U->State != "steady" || U->Engaged < 0)) continue;
 			if (Best < 0 || W.Much >= WeightOf(Moments[static_cast<size_t>(Best)].What).Much) Best = static_cast<int>(K);
 		}
 		return Best;
@@ -252,6 +256,32 @@ namespace LandMoments
 		{
 			// (its unit's running is news of its own, never told by its wavering)
 			if (Unit >= 0 && M.Unit == Unit && M.T <= Until && M.What != Kind::Running) M.bSeen = true;
+		}
+	}
+
+	void Book::Losing(const LandFeed::Recording& Rec, double T, int Unit)
+	{
+		if (Unit < 0 || T - LosingAt < LosingApart) return;
+		for (const Moment& M : Moments)
+		{
+			if (M.What == Kind::Losing && M.Unit == Unit && T - M.T < LosingAgain) return;
+		}
+		LosingAt = T;
+		Moment M;
+		M.T = T;
+		M.What = Kind::Losing;
+		M.Unit = Unit;
+		M.bMine = true;
+		const LandFeed::Block* B = Rec.BlockOf(Unit);
+		M.Words = (B ? B->Name : std::string("Your unit")) + " is losing its fight.";
+		Add(M);
+	}
+
+	void Book::NotLosing(int Unit, double Battle)
+	{
+		for (Moment& M : Moments)
+		{
+			if (M.What == Kind::Losing && M.Unit == Unit && M.T <= Battle) M.bSeen = true;
 		}
 	}
 

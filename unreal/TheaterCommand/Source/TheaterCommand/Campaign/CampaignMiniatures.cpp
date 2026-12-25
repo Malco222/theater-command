@@ -4234,10 +4234,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		return X > -4.0 && X < 22.0 && Y > Site.PlotsNear - 4.0 && Y < Site.PlotsNear + 11.5;
 	};
 	auto NearQuay = [&](const FVector2D& M) { return Site.bQuay && FVector2D::DistSquared(M, Site.Quay) < FMath::Square(2.6 * Um); };
+	// (release 2, tc.Map.TrueSeats: whether any corner or side of so large a piece of ground lies over the sea. The floors
+	// of a capital's blocks stood out over the surf where only their middles were on land.)
+	auto OverSea = [&](double A, double B, double HalfA, double HalfB)
+	{
+		for (int32 Side = 0; Site.Sea && Side < 9; ++Side)
+		{
+			const FVector2D M = MapAt(A + (Side % 3 - 1) * HalfA, B + (Side / 3 - 1) * HalfB);
+			if (Site.Sea(M.X, M.Y))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
 	auto CanBuild = [&](double A, double B)
 	{
 		const FVector2D M = MapAt(A, B);
-		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M);
+		return (!Site.Dry || Site.Dry(M.X, M.Y)) && !InPlots(M) && !NearQuay(M) && !OverSea(A, B, 0.42 * Um, 0.42 * Um);
 	};
 	TArray<FVector>* const AllWindows = Windows;
 	// (Not every house keeps a lamp in its window: a great city would be all lamps.)
@@ -4881,14 +4895,24 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		}
 		const double Sea = FMath::DegreesToRadians(Site.SeaBearing);
 		const FVector Seaward(FMath::Cos(Sea), FMath::Sin(Sea), 0.0), Shoreline(-FMath::Sin(Sea), FMath::Cos(Sea), 0.0); // (on the table: north is +X, east +Y)
-		const FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		FVector Edge = Site.Ground(Site.Quay.X, Site.Quay.Y, 0.03);
+		if (Site.bQuayLow)
+		{
+			Edge.Z = FMath::Clamp(Edge.Z, 0.15 * PerMap, 0.32 * PerMap);
+		}
 		const double ShoreYaw = Site.SeaBearing + 90.0;
 		TrimAs = ETrim::Paving;
 		Box(Edge - Seaward * (0.25 * U) + FVector(0.0, 0.0, 0.05 * U), FVector(3.4, 0.8, 0.1) * U, Cobbles, ShoreYaw);
 		TrimAs = ETrim::Works;
 		for (const double Along : { -0.9, 0.5 })
 		{
-			House(Edge - Seaward * (0.95 * U) + Shoreline * (Along * U), 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
+			FVector Shed = Edge - Seaward * (0.95 * U) + Shoreline * (Along * U);
+			if (Site.bQuayLow)
+			{
+				const FVector Behind = (Shed - Edge) / PerMap; // (on the table: north and east of the quay, in the map's units)
+				Shed.Z = FMath::Clamp(Site.Ground(Site.Quay.X + Behind.Y, Site.Quay.Y - Behind.X, -0.04).Z, FMath::Max(Edge.Z, Site.QuayBack * PerMap), 1.4 * PerMap);
+			}
+			House(Shed, 1.1 * U, 0.5 * U, 0.34 * U, 0.16 * U, RedBrick, Sooty, ShoreYaw);
 		}
 		TrimAs = ETrim::Stone; // (the cranes, the lighthouse and the ships)
 		ON_SCOPE_EXIT { TrimAs = ETrim::Own; };
@@ -4922,8 +4946,12 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 		// Two merchant ships lying alongside: a black hull, a white house amidships, a funnel and two masts.
 		for (const double Along : { -1.05, 1.15 })
 		{
+			if ((Site.Berths & (Along < 0.0 ? 1 : 2)) == 0)
+			{
+				continue; // (release 2, tc.Map.TrueQuays: she would lie on the beach)
+			}
 			const FVector Berth = Edge + Seaward * (0.72 * U) + Shoreline * (Along * U);
-			const FVector Afloat(Berth.X, Berth.Y, Edge.Z - 0.02 * U);
+			const FVector Afloat(Berth.X, Berth.Y, Site.bQuayLow ? 0.03 * PerMap : Edge.Z - 0.02 * U);
 			const double Long = 1.9 * U;
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.2), 0.0, 0.085, HullBlack);
 			Slab(Afloat, Long, ShoreYaw, HullPlan(0.16), 0.085, 0.092, DeckPlanks);
@@ -5254,10 +5282,13 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			// How near this block is to the town's edge on its own bearing: the town thins out there, wherever
 			// that edge lies.
 			const double Local = Far / Limit;
+			// (release 2, tc.Map.TrueSeats: a block that would reach out over the sea has no floor and no terraces, only houses
+			// standing apart on what is dry of it)
+			const bool bAshore = !OverSea(A, B, PitchA * 0.52, PitchB * 0.52);
 			// The floor of the town: cobbles that meet the next block's at the heart, and toward the edge a smaller
 			// and lower patch of trodden earth under each block, so that the town has no hard square edge.
 			const double Fade = bPacked ? 0.8 * FMath::SmoothStep(0.66, 1.0, Ring) : FMath::Max(FMath::SmoothStep(Heart * 0.85, Middle, Ring), FMath::SmoothStep(0.6, 0.94, Local));
-			if (Fade < 0.97)
+			if (Fade < 0.97 && bAshore)
 			{
 				TrimAs = ETrim::Paving;
 				Box(Stand(A, B, 0.0), FVector(FMath::Lerp(PitchA, BlockA, Fade) * PerMap * 1.02, FMath::Lerp(PitchB, BlockB, Fade) * PerMap * 1.02, FMath::Lerp(0.2, 0.06, Fade) * U),
@@ -5274,7 +5305,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			const bool bTurned = ((((I >> 1) * 73856093) ^ ((J >> 1) * 19349663) ^ (Site.Seed * 83492791)) & 4) != 0;
 			// (A town packed into a small province is built tight and tall: closed blocks round its square, half as
 			// tall again, and tall terraces to its edge, with no parks and no houses standing apart.)
-			const bool bClosed = bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86));
+			const bool bClosed = bAshore && (bSquareCorner || (bPacked ? (FMath::Abs(A) < SquareHalfA + PitchA && FMath::Abs(B) < SquareHalfB + PitchB) : (Ring < Heart && Local < 0.86)));
 			const double Storeys = bPacked ? 1.3 : bGrandTall ? TheaterGrandCity::Storeys(Ring, Heart, Middle) : 1.0;
 			if (bClosed)
 			{
@@ -5342,7 +5373,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 					Bright.Add(MapAt(A, B));
 				}
 			}
-			else if (bPacked || Local < (bCapital ? 0.88 : 0.8))
+			else if (bAshore && (bPacked || Local < (bCapital ? 0.88 : 0.8)))
 			{
 				if (!bPacked && Dice.FRand() < 0.08f)
 				{
@@ -5399,7 +5430,7 @@ void FMiniatureMesh::Township(const FTownSite& Site, TArray<FVector>* OutChimney
 			else
 			{
 				// The edge: houses standing apart, each its own way, with trees in their gardens.
-				const int32 Homes = Dice.RandRange(1, 3);
+				const int32 Homes = Dice.RandRange(1, 3) + (bAshore ? 0 : 1);
 				for (int32 K = 0; K < Homes; ++K)
 				{
 					const double HA = A + Dice.FRandRange(-0.55f, 0.55f) * Um, HB = B + Dice.FRandRange(-0.4f, 0.4f) * Um;

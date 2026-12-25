@@ -47,6 +47,23 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 			for (const AirShow::PlaneOut* B : In) Near += Far2(*A, *B) <= Box * Box ? 1 : 0;
 			if (Near > Most) { Most = Near; Middle = A; }
 		}
+		const bool bStream = G->second.Dark.bTold;
+		if (bStream && Held.Group == Id && Held.Lead >= 0)
+		{
+			// (the one the look is on, for as long as anyone is with her; she lost, the nearest to where she was who has company)
+			const AirShow::PlaneOut* Her = nullptr;
+			double Least = 1e18;
+			for (const AirShow::PlaneOut* A : In)
+			{
+				int Near = 0;
+				const double Box = Loose * BoxOf(*A);
+				for (const AirShow::PlaneOut* B : In) Near += Far2(*A, *B) <= Box * Box ? 1 : 0;
+				const Vec Off = A->At - Held.At;
+				const double Far = A->Key == Held.Lead ? -1.0 : Off.Dot(Off);
+				if (Near >= BoxLeast && Far < Least) { Least = Far; Her = A; }
+			}
+			if (Her) { Middle = Her; Most = std::max(Most, BoxLeast); }
+		}
 		if (Most < BoxLeast) continue;
 		int AtIt = 0, Laden = 0;
 		for (const AirShow::PlaneOut* B : In) Laden += B->bBombsGone ? 0 : 1;
@@ -58,6 +75,7 @@ AirHold::Find AirHold::Best(const std::vector<const AirShow::PlaneOut*>& Up, con
 		F.Group = Id;
 		F.At = Middle->At;
 		F.Reach = BoxOf(*Middle);
+		F.Lead = bStream ? Middle->Key : -1;
 		// (with their bombs still to drop they are what the battle is about; homeward and left alone, less than a good fight)
 		const bool bLaden = Laden * 2 > static_cast<int>(In.size());
 		F.Worth = (bLaden || AtIt > 0 ? 0.5 : 0.3) * std::min(Most, 12) + 2.0 * std::min(AtIt, 8) + (bLaden ? 6.0 : 0.0) + (Middle->Side == Now.MySide ? 2.0 : 0.0);
@@ -163,10 +181,13 @@ const AirHold::Aim& AirHold::Step(const std::vector<AirShow::PlaneOut>& Planes, 
 	{
 		if (Held.Plane < 0 && P->Group != Held.Group) continue;
 		const Vec Off = P->At - Held.At;
-		if (P->Key != Held.Plane && Off.Dot(Off) > Held.Reach * Held.Reach) continue;
+		const double Reach = Held.Lead >= 0 && Mates.count(P->Key) != 0 ? Loose * Held.Reach : Held.Reach;
+		if (P->Key != Held.Plane && Off.Dot(Off) > Reach * Reach) continue;
 		Out.Keys.insert(P->Key);
 		In.push_back(P);
 	}
+	if (Held.Lead >= 0) Mates = Out.Keys;
+	else Mates.clear();
 	if (!In.empty()) Out.Away = Fit(In, Now);
 	return Out;
 }

@@ -147,6 +147,11 @@ describe('War meetings: a promise and what comes of it', () => {
     expect(M.wordOf(g, 'FRA')).toEqual([1, 0]);
     expect(told(g, 'France kept its word to you')).toBe(1);
   }, 60_000);
+  it('France goes back on it when he has not done his own part, and names the place as the map does', () => {
+    const g = war(true, true), v = deal(g, [{ kind: 'favor' }]), mine = openPledges(g, 'UK')[0], place = g.regions[v.at!].name;
+    Object.assign(mine, { kind: 'strike', at: v.at, enemy: 'GER', first: g.turn, last: g.turn, end: 'broken', ended: g.turn });
+    expect(M.secondThoughts(g, v)).toMatch(new RegExp(`^You did not do your own part: attack (the )?${place} in [A-Z]`));
+  });
   it('France goes back on it when the enemy sends his army there, and tells why', () => {
     const g = war(true, true), v = deal(g), at = g.regions[v.at!];
     const spare = g.corps.filter((c) => c.nat === 'GER' && !c.dead && c.kind !== 'fort').slice(0, 14);
@@ -460,6 +465,21 @@ describe('War meetings: the table as the 3D game draws it', () => {
     expect(g.council).toBeUndefined();
   });
 
+  it('says before the call when nobody has a place to put on the map', () => {
+    // (No ships for a landing, nobody with the strength to attack, and no strong German army before a line of theirs.)
+    const g = war(); g.nations.UK.sealift = 0;
+    for (const c of g.corps) if (c.nat !== 'GER' && c.kind !== 'fort') c.str = c.org = 0.05;
+    for (const r of g.regions) if (r.ctrl === 'GER' && r.nb.some((j) => ['FRA', 'UK'].includes(g.regions[j].ctrl))) for (const u of r.units) if (u.nat === 'GER') u.str = 0.3;
+    expect(T.plansWith(g, T.guests(g))).toEqual([]);
+    const pc = g.nations.UK.pc = 30, v = press(g, 'table:meet');
+    sound(v);
+    expect(v.main!.ok).toBe(false);
+    expect(v.foot).toMatch(/^Nobody at this table sees an attack worth making this month/);
+    expect(T.openMeeting(g)).toBe(T.NO_PLAN);
+    expect(g.nations.UK.pc).toBe(pc);
+    expect(g.council?.met).toBeUndefined();
+  });
+
   it('a meeting from the first word to the handshake, and the promises in the book', () => {
     const g = war(true, true);
     let v = press(g, 'table:meet');
@@ -589,7 +609,7 @@ describe('War meetings: the 3D game', () => {
     expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("warmeeting"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("warmeetingrule"\), (true|false),/);
     const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
     expect(pc).toContain('Add(TEXT("warmeetingrule"), TEXT("War meetings and messages to allies")');
-    expect(pc).toContain('else if (Id == TEXT("warmeetingrule"))');
+    expect(pc).toMatch(/else if \(Id == TEXT\("warmeetingrule"\)( \|\| Id == TEXT\("joinwarrule"\))?\)/);
     expect(pc).toContain('Now.bWarMeeting ? TEXT("ON") : TEXT("OFF"), Now.bWarMeeting');
     expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bWarMeeting = false;');
     expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting)');

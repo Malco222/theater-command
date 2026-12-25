@@ -32,7 +32,7 @@
 //                                TC.customOffer({ sea: true }) opens it, with its price list, its places and what each
 //                                nation can sail ('ships' on a nation: the kinds, none where it has no coast). A nation with
 //                                'only: sea' (Japan, the dominions) is for a battle at sea alone.
-// A spec: { domain: 'land' | 'air' | 'sea', place, size, role: 'att' | 'def', kind?: 'bomb' | 'superiority', seed?,
+// A spec: { domain: 'land' | 'air' | 'sea', place, size, role: 'att' | 'def', kind?: 'bomb' | 'superiority' (air), 'day' | 'night' (sea), seed?,
 //           me: { nat, kit?, train?, buys?, works? }, them: { nat, kit?, train?, buys?, works? } }
 // A side's buys: { inf: 2, arm: 1, ... } on land, { ftr: 2, bmr: 3 } in the air, { bb: 1, ca: 3, dd: 2 } at sea (dd: flotillas
 // of four); null or absent: the computer picks.
@@ -46,7 +46,7 @@ import { landTicket } from '../../../src/battle/land/ticket';
 import { seaAfter, type FieldLook } from '../../../src/battle/sea/desk';
 import { foughtOf } from '../../../src/battle/sea/handoff';
 import { DICE, waterOf } from '../../../src/battle/sea/numbers';
-import { fleetTicket, ownWaterOn, sailorsOn, seaOrdersOn, seaTicket, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
+import { fleetTicket, nightFor, ownWaterOn, sailorsOn, seaOrdersOn, seaTicket, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { SEA_CLASSES, type SeaClass, type SeaShips, type SeaTicket } from '../../../src/battle/sea/types';
 import type { FieldResult } from '../../../src/battle/core/types';
 import { openCarriers } from '../../../src/campaign/carriers';
@@ -270,11 +270,18 @@ function nationList(more: typeof NATIONS = {}) {
     .sort((a, b) => (a.major !== b.major ? (a.major ? -1 : 1) : a.major ? order.indexOf(a.nat) - order.indexOf(b.nat) : a.name.localeCompare(b.name)));
 }
 
+/** The light a sea battle of his own is fought in. */
+const SEA_KINDS = [
+  { id: 'day', name: 'By day', blurb: 'The two fleets see each other from the first minute.' },
+  { id: 'night', name: 'By night', blurb: 'Nobody shoots at what he cannot see: creep close with silent guns, or light the enemy up with star shells. Carriers stay in port.' },
+];
+
 /** Why the sea is shown and locked at a table that cannot command it. */
 const SEA_SHUT = 'Sea battles of your own come once the 3D sea battle can be commanded and has passed the Mac\'s speed check and the art director.';
 
-/** 'can.sea': the table can command a fleet (the 3D game's row `seacommand`), and the sea is offered with the rest. */
-export function customOffer(can?: { sea?: boolean }) {
+/** 'can.sea': the table can command a fleet (the 3D game's row `seacommand`), and the sea is offered with the rest.
+ *  'can.night': it can fight a fleet action by night too (its row `seanights`), and the sea is offered by day or by night. */
+export function customOffer(can?: { sea?: boolean; night?: boolean }) {
   const sea = !!can?.sea;
   return {
     nations: sea ? nationList(SEA_NATIONS).map((n) => ({ ...n, ships: shipsOf(n.nat), ...(SEA_NATIONS[n.nat] ? { only: 'sea' } : {}) })) : nationList(),
@@ -295,7 +302,7 @@ export function customOffer(can?: { sea?: boolean }) {
     places: LAND_PLACES.map(({ id, region, month, name, blurb }) => ({ id, region, month, name, blurb })),
     airPlaces: AIR_PLACES.map(({ id, region, month, name, blurb }) => ({ id, region, month, name, blurb })),
     // (the sea: shown and locked, with why, until the table says it can command one)
-    sea: sea ? { open: true, why: '', buys: seaBuys() } : { open: false, why: SEA_SHUT },
+    sea: sea ? { open: true, why: '', buys: seaBuys(), ...(can?.night ? { kinds: SEA_KINDS } : {}) } : { open: false, why: SEA_SHUT },
     ...(sea ? { seaPlaces: SEA_PLACES.map(({ id, sea: region, month, name, blurb }) => ({ id, region, month, name, blurb })) } : {}),
   };
 }
@@ -460,7 +467,8 @@ function pickAir(budget: number, attacking: boolean, kind: string): { buys: Reco
  * with neither sails cruisers and destroyers. Of every mix the treasury pays for and the sea has room for, the one that
  * leaves the least unspent and stands nearest those shares. Neither side's pick reads the other's.
  */
-function pickSea(budget: number, has: SeaClass[]): { buys: Record<string, number>; works: number } {
+function pickSea(budget: number, all: SeaClass[], night = false): { buys: Record<string, number>; works: number } {
+  const has = night ? all.filter((k) => k !== 'cv') : all; // (nothing flies off a deck in the dark)
   const shares: Record<SeaClass, number> = has.includes('bb') ? { bb: 0.5, cv: has.includes('cv') ? 0.13 : 0, ca: 0.21, dd: 0.16 } : { bb: 0, cv: 0, ca: 0.65, dd: 0.35 };
   const most = (k: SeaClass, left: number, room: number): number => (has.includes(k) ? Math.min(Math.floor(left / seaCost(k)), Math.floor(room / SHIPS[k].count)) : 0);
   let best: Record<string, number> = {}, bestAt = -Infinity;
@@ -483,7 +491,7 @@ function pickSea(budget: number, has: SeaClass[]): { buys: Record<string, number
 export function customArmy(spec: CustomSpec, who: 'me' | 'them' = 'them') {
   readTerrain();
   if (spec.domain === 'sea') {
-    const mine = who === 'me' ? spec.me : spec.them, pick = pickSea(budgetOf(spec), shipsOf(mine.nat));
+    const mine = who === 'me' ? spec.me : spec.them, pick = pickSea(budgetOf(spec), shipsOf(mine.nat), spec.kind === 'night');
     return { ...pick, spent: spentOf(spec, { ...mine, ...pick }, false), budget: budgetOf(spec), room: SEA_ROOM };
   }
   const terrain = terrainOf(spec);
@@ -549,6 +557,7 @@ function whyNotSea(spec: CustomSpec, place: unknown, me: { spent: number; budget
     if (never) return `${name} has no ${NAVY.classes[never].many} and could not build one: only a great power's navy can.`;
     if (of(s, 'bb') + of(s, 'ca') + of(s, 'dd') === 0) return `${who} needs ships with guns: carriers cannot hold the sea alone.`;
   }
+  if (spec.kind === 'night' && (of(me, 'cv') || of(them, 'cv'))) return 'Aircraft cannot fly off a carrier in the dark: leave the carriers in port, or fight by day.';
   // (the field flies no planes: an action of carriers on both sides with no battleship in it is one the staff settles)
   if (of(me, 'cv') && of(them, 'cv') && !of(me, 'bb') && !of(them, 'bb')) return 'Carriers on both sides and no battleship: the two fleets would never come within gun range. Put a battleship in one of them.';
   return null;
@@ -850,12 +859,13 @@ export function seaSandbox(raw: CustomSpec): SeaBox | null {
   t.place.fleets[0].mul = mulOf(attSide);
   t.place.fleets[1].mul = mulOf(defSide);
   const water = sailorsOn(g) ? waterOf(place.key, place.month - 1) : null;
-  const { sailors: _band, ...rest } = t.place;
+  const { sailors: _band, night: _dark, ...rest } = t.place;
+  const night = spec.kind === 'night' ? nightFor(g, { turn: g.turn, zone: zone.id, nat: att.nat }, { att: att.nat, def: def.nat }) : null;
   const ticket: SeaTicket = {
     ...t,
     seed: (spec.seed ?? 1939) >>> 0,
     title: `A battle of your own: ${place.name.replace(/^The /, 'the ')}`.replace(/: the /, ': The '),
-    place: { ...rest, zoneName: place.sea, ...(water ? { sailors: { water } } : {}) },
+    place: { ...rest, zoneName: place.sea, ...(water ? { sailors: { water } } : {}), ...(night ? { night } : {}) },
     reckoning: { A, D, odds: A / D, dice: DICE, even: 1 },
     att: { ...t.att, human: spec.role === 'att' },
     def: { ...t.def, human: spec.role === 'def' },

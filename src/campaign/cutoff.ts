@@ -55,29 +55,40 @@ export const depotSpent = (eaten: number): boolean => eaten >= 10 * CUTOFF.stock
  * lives on a cut-off depot, which depot that is, and -1 for every other; null where no depot is cut off.
  */
 export function trimRoads(regions: Region[], ok: Uint8Array, seeds: number[], cuts: number[], carry: number[], lorry: (r: Region) => number, own: (r: Region) => boolean, rails: (r: number) => number[], left?: Uint8Array): Int16Array | null {
+  return trimRoadsBy(regions, ok, seeds, cuts, carry, Uint8Array.from(regions, lorry), own, rails, left);
+}
+/** The same with `lorry` set down for every province beforehand (the supply picture draws thirty countries at a time). */
+export function trimRoadsBy(regions: Region[], ok: Uint8Array, seeds: number[], cuts: number[], carry: number[], lorry: Uint8Array, own: (r: Region) => boolean, rails: (r: number) => number[], left?: Uint8Array): Int16Array | null {
   const near = new Uint8Array(ok.length), { from, to } = besideOf(regions);
   const take = (j: number, ring: number[]): void => { near[j] = 1; ring.push(j); };
   // First the sources that are refilled, a ring at a time: what the source's own railway joins on is the first ring's,
-  // and ground where roads are not counted (Europe's map, a country's own) is the ring's it is reached in.
-  let ring: number[] = [];
-  for (const s of seeds) if (!near[s] && !cuts.includes(s)) take(s, ring);
-  for (let step = 0; ring.length; step++) {
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[i], joined = step === 0 ? rails(a) : null;
-      for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && (!lorry(regions[j]) || (joined !== null && joined.includes(j)))) take(j, ring); }
+  // and ground where roads are not counted (Europe's map, a country's own) is the ring's it is reached in. (`q` holds
+  // the rings one after the other: a province is taken once.)
+  const q = new Int32Array(ok.length);
+  let done = 0, n = 0;
+  for (const s of seeds) if (!near[s] && !cuts.includes(s)) { near[s] = 1; q[n++] = s; }
+  for (let step = 0; done < n; step++) {
+    const first = done;
+    for (; done < n; done++) {
+      const a = q[done];
+      let joined: number[] | null = null;
+      for (let k = from[a], end = from[a + 1]; k < end; k++) {
+        const j = to[k];
+        if (!ok[j] || near[j]) continue;
+        if (lorry[j] && (step > 0 || !(joined ??= rails(a)).includes(j))) continue;
+        near[j] = 1; q[n++] = j;
+      }
     }
-    if (left) for (const a of ring) left[a] = CUTOFF.road - step;
+    if (left) for (let i = first; i < done; i++) left[q[i]] = CUTOFF.road - step;
     if (step === CUTOFF.road) break;
-    const next: number[] = [];
-    for (const a of ring) for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && step < lorry(regions[j])) take(j, next); }
-    ring = next;
+    for (let i = first; i < done; i++) for (let a = q[i], k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j] && step < lorry[j]) { near[j] = 1; q[n++] = j; } }
   }
   // Then the depots none of that reached, those that still carry furthest first. One that carries less joins in at its
   // own ring, unless a fuller one's lorries came there before.
   const alone = cuts.map((_, i) => i).filter((i) => !near[cuts[i]]);
   const by = alone.length ? new Int16Array(ok.length).fill(-1) : null;
   if (by) {
-    ring = [];
+    let ring: number[] = [];
     for (let far = Math.max(...alone.map((i) => carry[i])); far > 0; far--) {
       const next: number[] = [];
       for (const a of ring) for (let k = from[a], end = from[a + 1]; k < end; k++) { const j = to[k]; if (ok[j] && !near[j]) { take(j, next); by[j] = by[a]; } }

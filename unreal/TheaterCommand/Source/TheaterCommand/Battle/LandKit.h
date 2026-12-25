@@ -343,6 +343,10 @@ namespace LandKit
 		 * on a burnt tyre's rim, rust on upright plates and the running gear, in patches some 0.3 to 0.8 m across; never
 		 * ash on an edge. Each point's colour is kept in Mesh::Burnt. Off: one colour, as before. */
 		bool bBurntCoat = false;
+		/** Real openings under her hatches (release 2, the row "openhatches"): the plate cut away under every lid of the near
+		 * mesh and a dark well below it, in place of the file's black disc, which dust covered: a lid stood open over closed
+		 * armour. Off: the disc, as before. */
+		bool bOpenHatches = false;
 		/** The country's own machines (release 2, the row "ownmachines"; Battle/NationKit.h): the paint and the mark of a
 		 * country that has no coat of the game's own (NationCoat) and no marking among MarkWorn's. The paint goes on a model
 		 * that several armies share, and where bOwnMachine says she was made for another army (Greece's in the file of
@@ -398,6 +402,14 @@ namespace LandKit
 		double TurretDps = 0.0, TraverseDps = 0.0; // degrees a second
 		std::vector<int> Hatches;      // every hatch (the commander's first, where the model has one)
 		int CommanderHatch = -1;
+		/** The opening cut under a hatch (Dress::bOpenHatches): how deep its well goes (metres; 0: none cut), its middle in the
+		 * plate and the way out of it (model frame, lid shut), and how large it is (square metres). */
+		struct HatchHole
+		{
+			double Depth = 0.0, Area = 0.0;
+			V3 Middle, Out;
+		};
+		std::vector<HatchHole> Holes; // one for each of Hatches; empty with the row off
 		std::vector<int> Steer;        // a lorry's front wheels' kingpins
 		double SteerLimit = 32.0;
 		std::vector<int> Trails;       // a gun's trail legs
@@ -614,6 +626,9 @@ namespace LandKit
 		 * November 15:25Z.) Her dust sockets where her model has no footprint.
 		 */
 		V3 TreadLeft, TreadRight;
+		/** How far behind those middles her tracks (her rear wheels) leave the ground, metres: what they throw up lies behind
+		 * it (Ruts::LipFrom). */
+		double TreadBehind = 1.7;
 
 		/** A socket's field point and way at the pose now; false if the model has none of that name. */
 		bool SocketNow(const std::string& Name, V3& OutAt, V3& OutFacing) const;
@@ -903,6 +918,8 @@ namespace LandKit
 		/** The burnt coat (release 2, the trial word "burntcoat"; Dress::bBurntCoat): on, every vehicle's wreck burns to
 		 * soot, rust and ash, each point to its own. Off unless set; set before Load. */
 		bool bBurntCoat = false;
+		/** Real openings under every vehicle's hatches (release 2, the row "openhatches"; Dress::bOpenHatches). Set before Load. */
+		bool bOpenHatches = false;
 		/** The vehicles' worn skin (release 2, the row "armourskin"): gives the bytes of a model file's .skin by its name,
 		 * and false for one drawn as before; and Skinned is called with each model that took hers, to dirty her far mesh
 		 * (LandArmour::DirtFar). Unset: every vehicle as before. Set before Load. */

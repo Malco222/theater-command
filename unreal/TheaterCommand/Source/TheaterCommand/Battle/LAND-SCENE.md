@@ -527,11 +527,19 @@ Where a block stands dug in, the ground is dug. Before, that was a brown patch w
 
 - `LandTrench::Works` plans them when the field is laid (`LandField::Ground::Begin`): along each stretch of field works a
   zigzag fire trench, crawl trenches back to a second line, rifle pits, and machine gun posts out before the line, clear of
-  hedges, lanes, houses, trees and water. None in the desert or on Mediterranean rock (stone sangars there, as before), in
-  a city, or in a battle played from a recording (`bNoTrenches`: its men know none).
+  hedges, lanes, houses, trees and water. None in a city, or in a battle played from a recording (`bNoTrenches`: its men
+  know none). In the desert and on Mediterranean rock too since 25 December 2026, with the stone sangars about them: until
+  then their lines lay on bare ground, and every man of them stood upright in the open to shoot.
+- A stretch is as deep as most of its columns of works squares. Where one column alone ran on into other works behind (Italy,
+  Ceprano), the whole line was dug 60 m behind its men.
+- Men on field works for whom there is no place (`Drill.bare`: more men than places, works taken from their owners) lie down
+  or kneel to shoot (`DR.life.bare`, part of `life`).
 - `Rise(X, Y)` is the one height for all: the bank up to 0.3 m over the ground, the floor 1.05 m under it. The tiles' near
   meshes are cut open there and given walls and floor, so nothing more is drawn a frame; the far meshes keep a brown strip.
   `LandCrater::Field::Trench` gives it to the men's feet, the wires and the tracks; a shell in a trench digs no bowl.
+- A line has 600 to 900 sandbags of 136 triangles, and a tile's `Built` is drawn at any distance. A tile with bags has a
+  `BuiltFar` (from `Tile::BuiltFrom`, 300 m) in which each is a block of 12 (`BagPlain`), so a line's timber and bags cost 30
+  triangles a metre there, 110 near by. (Found and measured by the thread that looks for waste.)
 - Every machine gun post, and the fire trench every 15 to 24 m, has an opening through the bank for a gun (`Nests`), with
   sandbags on either side; the ground there is 1.07 m over the floor (`GunRest`).
 - `Slots()` are the places where a man can stand. `TrenchesForTheRules` hands them to the rules' drill (`TC.landHedges`,
@@ -569,6 +577,25 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
 - On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
   same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
+- **In a city** (`LandField::Ground::TownAt`, 25 December: pressed grass lay over Warsaw's brick dust as an olive carpet). The grit
+  of its yards takes a mark as sand does, and so does a ruined block's street, whose setts lie deep in dust (0.5 of `Paving::Dust`
+  and more). A cleaner street is `Under::Street`: no mark but under snow, and where a mark comes to its kerb or leaves it her
+  tracks carry the yard's dirt onto the setts, a churned patch `Carried` metres long over the mark's straight end.
+- **What the tank stands on** (25 December, the Mac's pictures of that night: heaped snow cut off square over a tank's own track,
+  brown slabs with cut corners where she turned). What her track throws out lies beside the mark only once she has gone by:
+  a strip begins under her with `LipLeast` of its lip, and `Ruts::Widen` lays its ends again as she drives on (`LipFrom`,
+  `LipOver`; `Vehicle::TreadBehind`, half her track's length on the ground). A mark's first end and its last keep the narrow lip.
+  Past `Fine` pieces, far from the eye, every lip is whole at once. Where she stops and turns on the spot her mark runs on under
+  the front of her track (`RunOn`), so its end lies under the torn ground, and the torn ground (`Churned`) runs out as a blunt
+  oval among its clods before its strip's edges.
+- Each piece lies at its own height (`Own`: the newest on top, a millimetre each 32 pieces, twelve and round again), and a strip
+  begins at the height her last one ended (`StripInk::From`): the step of up to 13 mm between two showed the snow under it as a
+  pale line across her track, every thirty metres or so.
+- Snow is read point by point from the ground's own paint (`SnowOn`: none under 0.49 of white, all from 0.69), in the shader as
+  in the mesh: a limit for each piece made one mark flip from brown to white and back on a field half blown bare.
+- `Ruts::Drawn`: the ground as it is drawn is flat triangles some 4 m wide, in a hollow up to a few centimetres over
+  `HeightAt`, and a mark was gone under them a stride at a time. Asked once for each end of a strip; more than `HollowMost` is no
+  hollow (a sunken lane's floor).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
@@ -720,6 +747,27 @@ of the trunk. In `LandTree.cpp`, for the Near trees' wood only (the far levels a
   width further on (`Timber`). A `Crotch` tells `Tube` which wood it leaves: close to it the limb's shading leans to the
   trunk's, and its lower points are drawn down along it, so the two read as one piece.
 - Bends in limbs of 8 cm and more are rounded (they were from 14 cm). A tree's triangles are as many as before.
+
+### Birches, roots and hedge bushes (a repair, under the row `filmtrees`; 25 December)
+
+What the Mac's pictures of the night of 25 December showed, and what `LandTree.cpp` draws instead (mesh only; with the word
+off every tree is as it was, to the byte):
+
+- A birch was grown as an oak is, out of rounded lumps, and stood on the skyline as a few loose balls round a pole, the
+  whole boughs set in behind them showing through as dark clods. `Weep` grows it as one stem with 30 limbs that climb and
+  bow over, its leaves hung from them tips down; the same limbs bear all three levels.
+- A birch's bark came round at even steps up the stem. Its picture now goes round the stem as it goes up, drawn out here
+  and closed up there (`Tube`); it must stay on its own strip of the picture, which the ground test checks.
+- Every trunk met the ground in one clean ring, like a sawn-off post. `Roots` sets five or six ridges round its foot that
+  run out and dive into the ground, steeply at their ends, so that on a hedge's bank they go down its side. The square block
+  under a fir was its trunk's foot; its lowest boughs hang down over it too.
+- A hedge's bush was rounded in below and stood on bare stems, so over the edge of a bank it was a flat dark cut-out. It
+  stands down to the ground now, its body goes 0.9 m into it, and its low boughs hang out and over.
+- The whole boughs of a bush near the eye lie inside it, under its sprays: one that stood out against the sky was a flat
+  slanting board of leaves. Single shoots make up its height, so a hedge stands as high as it did.
+- Triangles near (wood and leaves), far, crown: a birch about 2,900, 610 (750 bare) and 72, against 2,420, 580 and 64
+  before, its leaves' area 346, 269 and 144 square metres against 339, 195 and 257; another tree has 240 more near, for its
+  roots; a bush as many as before. The ground test holds a tree to 3,100, 800 and 100.
 
 ### Spruce woods with a skyline (a repair, the row `sprucedepth`, ON; written 25 November, switched on 25 December)
 
@@ -1254,6 +1302,12 @@ the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scr
 - **Earth by the lens** (`scraps.lens`): `game.lens_cap` has always had a thrown clod fade out from 8 to 4 m in front of the
   lens, but it asked for a puff, and clods are streaks along their flight. One a hand wide that flew by 1.5 m off was a black
   smear across a fifth of the picture for a tenth of a second. The cap holds for clods and splinters now.
+- **The fire's own light** (`fire.lamp`: `land_up_least_m`, `land_day`, `land_own`, read by `Battle::SteadyLamps`). The Mac's
+  pictures of 25 December had white scraps at a burning tank's hatches: her open lids and her deck. A lamp is a point, the engine
+  lights by the square of the way, and by day the land battle's sun is some 4 lux, so a lamp of 100 candela half a metre over a
+  hatch burnt what stood beside it white and laid a cold white pool on the grass. The light starts 2 m up now, where the flame
+  is; by full day it is a quarter of what it was and keeps three quarters of the fire's orange. At night only the height is new.
+  The cloud's film maker softens lamps near a face, so it showed none of this until told to light as the engine does.
 - The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
 - `Tools/land_scraps/run.sh` checks all of it.
 
@@ -1285,6 +1339,31 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
   whatever is wider than 15% of the picture within 10 m, and a grenade's puff 4 m off was never seen at all.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
+
+## Smoke screens (release 2, the row `screenfilm`, ON as a repair)
+
+A mortar's or a gun's smoke round laid soft white balls of one tone, so every screen, in the desert, in Italy, in China, stood on
+the field as one pure white, shapeless wall with a hard foot. The recipe is `Content/Effects/battle-fx-land-screen.json` (its
+twin: `tools/battle-fx/fx-land-screen.json`), laid over `battle-fx.json` for this battle alone; `Battle::RollScreen` lays the
+pieces and `Battle::ReadScreens` reads the numbers.
+
+- **It is the filmed smoke, white.** The pieces are pieces of the filmed column (Film 2). That column is burning oil's, black at
+  its seat and mostly its own grey; `Bit::FilmPale` 1 keeps the colour a piece was given, white from its first second, with a
+  shaded side. In a brown desert light a neutral grey reads as blue, so both sides are a little warm.
+- **It winds and heaps up.** What leaves the canister together goes together: its swing to the sides, how the wind hurries it,
+  how it gushes up and how tall it grows are slow waves of the time it left, as with the black column. Every fifth piece, by
+  turns and not by dice, is a rag torn off the top, thin and soon gone: one that lived on hung over the screen as a ball.
+- **It hides whom it hid.** Near the canister a stream of small pieces has gaps, and a strong wind strings them out like beads,
+  so a piece is as wide from the first as it is far to the next one. A standing man is covered nearly as well as by the wall
+  (in still air 0.94 to 0.98 of him, before 0.99; in a breeze 0.8 to 0.9, before 0.9 to 0.98). The rules' own screen is not
+  asked and has not changed.
+- **A phosphorus round** (the Americans') keeps its thin white arms as soft puffs, for the filmed smoke in pieces so small is all
+  folds and specks; its ball is filmed, and whiter (`dazzle`).
+- A tank commander's smoke grenade is as it was. No more pieces than before, and no material: it needs the filmed fires.
+- Traps: the row `landfire` is a console variable (`tc.Battle.LandFire`), not a trial word, so `LandParts::OnTrial("landfire")` is
+  never true; `LandParts::FilmedFires()` asks it. `tanksmoke` asked the wrong one until 25 December and would not have come on.
+- `Tools/land_smoke_screen/run.sh` checks it with both compilers: still air, a breeze and a strong wind, screens of 18 and 30 m,
+  and that without the file, or without the filmed fires, every frame is the same to the byte.
 
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
@@ -1714,6 +1793,34 @@ for fall and skin for skin the same as with none).
   to rule, with both figures before her. The half metre is the falls' own, read from their first frames: his limb leaves
   from his pose as struck, a little less or more, and nothing holds it so (in the band's battle 10 of its 1053 limbs
   under half a metre away, none toward).
+
+## Real holes under open hatches (release 2, the row `openhatches`, ON as a repair)
+
+The Mac's close film shots of the night of 24 December 2026 showed a T-34's lids, and a German tank's in the snow, standing
+open over closed armour. The model files (tools/battle-models/land/fittings.py, `well`) show the inside of a hatch as a
+black disc or a 4 mm plate laid two millimetres over the solid roof. That passed while the paint was plain; the worn paint
+(`armourskin`) lays dust on whatever looks up, and the disc turned the colour of the ground.
+
+- **LandKit cuts the plate as it reads the file** (`Dress::bOpenHatches`, `Battle::bOpenHatches`, `OpenHoles` in LandKit.cpp;
+  no model file, sheet or material changes). Under each lid it finds the disc, takes its outline, takes the disc away and
+  clips every face of hers inside the outline, down to the well's floor. A side or back door (the M13's, the Char B1's, the
+  R35's) has no disc: there the outline is the door's own, 0.88 of its size. A door in a spaced plate (the Panzer IV's skirts)
+  and a mesh screen (the Sd.Kfz. 222) get none.
+- **The well**: the armour's thickness in worn steel (3.5 cm), then the inside's pale paint, a third as bright at the lip and
+  black within a forearm, a leather seat where the way in is from above, and a black floor 55 cm down, or less where her own
+  underside is nearer. Its points carry colours of their own (`RawMesh::Own`): no coat, camouflage, dust, mud or snow reaches
+  them, and a burnt-out tank's go to soot. The floor's facing looks down so nothing settles on it.
+- **The inner side of a lid** wears plain paint: her sheet was baked with the lids shut, so there it held the crack's dark and
+  wear, drawn out over the lid like wooden planks.
+- `Model::Holes` says what was cut (depth, middle, way out, size), one for each of `Hatches`.
+- Near the camera only. The far copies (past 140 m) keep closed armour.
+- 64 openings on 28 vehicles. About 2 ms a kind of vehicle at the load, at most 1,700 small triangles a vehicle.
+- Check: `Tools/land_kit/run.sh` (`LAND_KIT_ONLY_HATCHES=1` runs this part alone, 45 s): 54,000 lines dropped on the plates
+  round the openings meet what they met before or go down the well; none slips through a crack. With the row off all models
+  come out the same to the byte. Pictures: `Tools/land_armour/armour_picture.cpp`, the scene's words `holes 1` and the last
+  number of a `car` line (how far her lids stand open).
+- Trap: the wells poke through nothing the camera can see, since M_LandArmour is one-sided. If it is ever made two-sided, look at the
+  turrets from below.
 
 ## The fighters on call over the field (release 2, off until passed)
 

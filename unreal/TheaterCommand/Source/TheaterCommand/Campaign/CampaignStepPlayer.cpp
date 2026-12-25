@@ -1234,6 +1234,41 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			Note = TEXT("found with no list that scrolls round it: nothing to do");
 		}
 	}
+	else if (Verb == TEXT("click-army"))
+	{
+		// (Release 2, row armyanswers) "select-unit" puts an army in hand without the press on its flag, which is what is heard.
+		if (!Find(Step.Target) || (Corps == INDEX_NONE && Region == INDEX_NONE))
+		{
+			bMissing = true;
+			Note = TEXT("no corps or place of that name");
+		}
+		else
+		{
+			TargetRegion = Corps != INDEX_NONE ? CorpsRegion : Region;
+			if (!Player.ClickOnArmyFigure(TargetRegion))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that army's flag") : TEXT("no army of the player's there that takes orders");
+			}
+		}
+	}
+	else if (Verb == TEXT("click-airfield"))
+	{
+		if (!Find(Step.Target) || Region == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no such place");
+		}
+		else
+		{
+			TargetRegion = Region;
+			if (!Player.ClickOnAirfield(Region))
+			{
+				bMissing = true;
+				Note = Player.IsTableBusy() ? TEXT("a card lies over the table: the click does not reach that airfield") : TEXT("no airfield there, or an army is in hand");
+			}
+		}
+	}
 	else if (Verb == TEXT("press-option"))
 	{
 		// (Release 2, row shipanswers) The button on a row of the OPTIONS page, found by the row's title: the button itself

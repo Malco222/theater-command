@@ -343,7 +343,7 @@ bool AAirBattle::FilmCuts() const
 {
 	const FAirBattleState& S = *State;
 	const AirFeed::Top& Head = S.Desk.Head();
-	return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);
+	return S.bStraightIn && S.bFlying && S.GlideT < 0.0 && Head.Contact < 0.0 && !S.Desk.AtTheLights() && !Head.bOver && (S.bFilmCut || S.FlyT >= S.Fly.Length() - S.Cut.OutS);
 }
 
 void AAirBattle::FilmStep()
@@ -383,9 +383,9 @@ void AAirBattle::StraightOn()
 	{
 		S.Desk.Reach(S.Show.Shown());
 		const AirFeed::Top& Head = S.Desk.Head();
-		if (Head.bOver || (Head.Contact >= 0.0 && !Head.bWinding && !PassGoesOn()) || S.Show.StrikeOn() || TickFailures > 0)
+		if (Head.bOver || ((Head.Contact >= 0.0 || S.Desk.AtTheLights()) && !Head.bWinding && !PassGoesOn()) || S.Show.StrikeOn() || TickFailures > 0)
 		{
-			break; // (there: they meet, or the bombs are about to fall, or the last are home, or a quiet stretch is over)
+			break; // (there: they meet, or by night the target's lights are near, or the bombs are about to fall, or the last are home, or a quiet stretch is over)
 		}
 		const double Was = S.BattleT;
 		S.BattleT = FMath::Min(End, Was + (Head.Contact < 0.0 && S.Desk.MeetsAt() >= 0.0 ? AirDesk::TimeCut::HurryNear : AirDesk::TimeCut::HurryStep));
