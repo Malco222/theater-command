@@ -6229,17 +6229,28 @@ void ALandBattle::MakeArmour()
 	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare
 	// links strapped on, no two vehicles alike (Battle/LandArmourInk, M_LandArmour). "-TheaterLandNoArmourSkin" off
 	// whatever the trial; "-TheaterLandArmourTone=1.1" the coats paler, "-TheaterLandArmourDirt=0.7" less dirt. A model without a sheet, and all of them without M_LandArmour, are drawn as before.
+	// (The row "farworn", 25 December: past the hand-over, 140 m, she wears it too, M_LandFarArmour on a small sheet of her
+	// far shape's own, in place of one colour a point; "-TheaterLandNoFarWorn" off whatever the trial.)
 	ArmourInk.Reset();
 	ArmourKept.Reset();
 	if (LandParts::OnTrial("armourskin") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoArmourSkin")))
 	{
-		ArmourInk = MakeShared<FLandArmourInk>(this, ArmourKept);
+		const bool bFarWorn = LandParts::OnTrial("farworn") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoFarWorn"));
+		ArmourInk = MakeShared<FLandArmourInk>(this, ArmourKept, bFarWorn);
 		if (ArmourInk->Ready())
 		{
 			ArmourInk->SetField(ArmourField(S));
 			const TSharedPtr<FLandArmourInk> Ink = ArmourInk; // (held by the kit that asks it)
 			Armour->Skins = [Ink](const std::string& ModelFile, std::string& OutBytes) { return Ink->SkinOf(ModelFile, OutBytes); };
 			Armour->Skinned = [Ink](LandKit::Model& Look) { LandArmour::DirtFar(Look, Ink->Field()); };
+			if (Ink->FarReady())
+			{
+				Armour->FarSkins = [Ink](const std::string& ModelFile, std::string& OutBytes) { return Ink->FarSkinOf(ModelFile, OutBytes); };
+			}
+			else if (bFarWorn)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandFarArmour is missing (run Tools/build_content.sh): past 140 m the vehicles are drawn plain, as before"));
+			}
 		}
 		else
 		{
@@ -7286,10 +7297,18 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 		const LandKit::Vehicle& Vehicle = S.Armour->Vehicles()[V];
 		const LandKit::Model& Model = Vehicle.Look();
 		BodyLap(BodyRestS);
-		const bool bEnlisted = FarCrowd->Enlist(static_cast<int32>(V), Model); // TK1
-		BodyLap(BodyFarS);
 		// (release 2, "armourskin": her own ink, and what is strapped on her, by her number in the battle)
 		const uint32 Own = HashCombine(GetTypeHash(static_cast<int32>(V)), GetTypeHash(static_cast<uint64>(S.Rec.Seed)));
+		// (and "farworn": her model's far ink, and who she is on it)
+		UMaterialInstanceDynamic* FarInk = ArmourInk.IsValid() ? ArmourInk->FarInkFor(Model, SteelInk.Get()) : nullptr;
+		if (FarInk)
+		{
+			ArmourInk->KnowFar(static_cast<int32>(V), Model, Own);
+			S.Armour->LetGoFlat(Model);
+		}
+		BodyLap(BodyInkS);
+		const bool bEnlisted = FarCrowd->Enlist(static_cast<int32>(V), Model, FarInk); // TK1
+		BodyLap(BodyFarS);
 		UMaterialInterface* WornInk = Model.bSkin && ArmourInk.IsValid() ? ArmourInk->InkFor(static_cast<int32>(V), Model, Own, SteelInk.Get()) : nullptr;
 		if (ArmourInk.IsValid() && !Model.bSkin)
 		{
@@ -7380,6 +7399,7 @@ void ALandBattle::MakeBodies(int32 FromVehicle)
 	}
 	if (ArmourInk.IsValid())
 	{
+		ArmourInk->SendFar();
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the vehicles as the war leaves them ON (armourskin, release 2): %s"), *ArmourInk->Told());
 	}
 }

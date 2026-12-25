@@ -8,6 +8,7 @@
 #include <tuple>
 #include <vector>
 
+#include "Battle/LandFarSkin.h"
 #include "Battle/NationKit.h"
 
 namespace Fates { class Table; class Director; }
@@ -263,9 +264,13 @@ namespace LandKit
 		std::vector<uint8_t> Burnt;
 		std::vector<uint32_t> Triangles;// three point numbers a triangle
 		/** Where each point lies on the model's own sheet (release 2, the row "armourskin"; Model::bSkin): across and down,
-		 * 0 to 1, two a point, and how sooty her exhaust has left it, 0 to 255. Empty without a sheet, and on the far mesh. */
+		 * 0 to 1, two a point, and how sooty her exhaust has left it, 0 to 255. Empty without a sheet. The far mesh's are on
+		 * its own small sheet (the row "farworn"; Model::Flat), and empty without that. */
 		std::vector<float> Spots;
 		std::vector<uint8_t> Smoke;
+		/** A far mesh that has a sheet: its Colours before they were dirtied (LandArmour::DirtFar), for what has no place on
+		 * the sheet: her marks. Empty otherwise. */
+		std::vector<uint8_t> Clean;
 		/** A track body's links (Near): the run of points of each, in the order of Model::Links(Side). */
 		std::vector<uint32_t> LinkFirst, LinkCount;
 		size_t Count() const { return Soot.size(); }
@@ -353,8 +358,12 @@ namespace LandKit
 		 * bytes of her .skin file (release 2, the row "armourskin"; Tools/land_armour/unwrap.py), or none: with it her near points
 		 * know their places on her sheet (Mesh::Spots) and wear their paint clean, for the chip to dirty
 		 * (LandArmourSkin.inl), far and near: the far mesh is dirtied by whoever loads her (LandArmour::DirtFar). A file that
-		 * is not for this mesh is passed by (bSkin). */
-		bool Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes = nullptr);
+		 * is not for this mesh is passed by (bSkin).
+		 * FarBytes: the same for her far mesh (release 2, the row "farworn"; Tools/land_armour/far.py's <Name>.far, unpacked):
+		 * its points know their places on its own small sheet, and that sheet is painted in her coat (Flat). Read only
+		 * where her near mesh took its skin; one that is not for this mesh is passed by.
+		 */
+		bool Load(const std::string& Text, const Dress& D, std::string& OutError, const std::string* SkinBytes = nullptr, const std::string* FarBytes = nullptr);
 
 		std::string Name, Title, Kind, Nation, Coat; // Kind: tank, gun, carrier; Coat: the coat chosen ("yellow" ...)
 		double Long = 0.0, Wide = 0.0, High = 0.0;
@@ -378,6 +387,8 @@ namespace LandKit
 		bool bBurntCoat = false;
 		/** Her sheet's places were read and fit her mesh: draw her near bodies with the skin (Load's SkinBytes). */
 		bool bSkin = false;
+		/** Her far shape's own sheet, painted in her coat (Load's FarBytes); empty without one. */
+		LandFarSkin::Sheet Flat;
 		/** The model file she was read from (a stand-in's own, where she is drawn by one): her sheet goes by it. Set by a
 		 * Battle; empty for a model loaded by itself. */
 		std::string File;
@@ -897,6 +908,11 @@ namespace LandKit
 		 * (LandArmour::DirtFar). Unset: every vehicle as before. Set before Load. */
 		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> Skins;
 		std::function<void(Model& Look)> Skinned;
+		/** The same for their far shapes (release 2, the row "farworn"): the bytes of a model file's .far, unpacked. Asked for
+		 * a model whose .skin was given. Unset: every far shape as before. Set before Load. */
+		std::function<bool(const std::string& ModelFile, std::string& OutBytes)> FarSkins;
+		/** Look's far sheet is with the graphics chip: its three pictures are let go here (how wide it is stays). */
+		void LetGoFlat(const Model& Look);
 		/** The country's own machines (release 2, the row "ownmachines"): the file a nation's vehicle of the rules' name is drawn
 		 * from in place of the invented stand-in of that name ("LightTank" and "GRE": "T26"; empty: her own name's), and
 		 * the paint and mark of a country the game has no coat for (Dress::Own). The rules' name stays her name in
@@ -935,10 +951,10 @@ namespace LandKit
 		/** (Load with Run) A model asked for and not read yet: what it is read from, and its place in Looks. */
 		struct AskedLook
 		{
-			std::string Key, Called, Text, Skin, Why;
+			std::string Key, Called, Text, Skin, Far, Why;
 			Dress Wants;
 			Model* Into = nullptr;
-			bool bSkin = false, bRead = false;
+			bool bSkin = false, bFar = false, bRead = false;
 		};
 		std::vector<AskedLook>* Asking = nullptr; // (while Load asks for its models: LoadLook only notes them here)
 		/** Reads them all over the cores. False: the first of them, in the order asked, that could not be read, and why; it and
