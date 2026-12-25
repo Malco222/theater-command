@@ -1,0 +1,28 @@
+# A sea like the real one on the campaign map (release 2, row "truesea"). How to run it, what to time and what keeps the row
+# off: NOTES-truesea.md beside this. Played with -TheaterTrueSea, and with -TheaterTrueSea=0 for the pictures "before". Each
+# step's picture is step-NNN.png.
+
+# 001-003: Britain, September 1939
+start	UK 1939-09 seed 1
+key	space
+close
+# 004: the Strait of Dover at the height he plays at. Must show: dark water, blue-grey, with waves lying across the wind,
+# darker gusts, a few white crests; paler over the shallows; broken white surf on the coasts that face the wind and next to
+# none on those that lie away from it. No even blue, no white line ruled round the land, no squares that repeat
+look-at	Kent middle
+# 005: the same close: the waves stand up from the water and move the way the flags fly; the surf is torn foam that comes and
+# goes; no blur, no checkers, no black water
+look-at	Kent near
+# 006: from high up: Britain, France and the North Sea. The waves have lain down, the sea is a dark, quiet sheet with broad
+# streaks of wind; coasts, fleets and names as easy to find as "before"; nothing crawls or flickers
+look-at	Kent far
+# 007: the fjords and the deep sea off Norway: steel dark, not black; pale only close under land
+look-at	Bergen middle
+# 008: Sicily and the Mediterranean: a warmer, bluer dark than the North Sea; Malta stands out
+look-at	Sicily middle
+# 009: the Dover Fleet on patrol in the Channel, close to, and its wake: the ships read better than "before", the foam breaks up astern, and no pale green beam lies on the water
+look-at	Cotentin near
+# 010-012: ten seconds each of moving and zooming, for the frame rate: high up, at working height, and close, all over water
+pan-zoom	Kent far
+pan-zoom	Kent middle
+pan-zoom	Kent near
