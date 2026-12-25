@@ -1,8 +1,8 @@
 {
-	"what": "The end of a ship as the grander sea film stays with it (release 2, row seaepic, -TheaterSeaEpic=1; Battle/SEA-GRAND.md, 'To her very end'), from low on the water 100 to 350 m off. Laid over battle-fx.json, it gives two of its rows filmed pieces in place of painted ones; every other number of theirs stays. steam.vent, the steam out of her boilers and broken pipes: film 1, out of the filmed smoke (Battle::SteamFilm), so fewer and wider rags that live longer. sizes.churn, the sea boiling over her as she goes under: spout.film_boil 1, rags and jets of filmed water, white lace and mist (Battle::FilmBoil). sizes.churn_last is new: her last breath, twice as high and wide. All only with the film's sheets (rows seafire and splashfilm).",
+	"what": "The end of a ship as the grander sea film stays with it (release 2, row seaepic, -TheaterSeaEpic=1; Battle/SEA-GRAND.md, 'To her very end'), from low on the water 100 to 350 m off. Laid over battle-fx.json, it gives two of its rows filmed pieces in place of painted ones; every other number of theirs stays. steam.vent, the steam out of her boilers and broken pipes: filmed 1, out of the filmed smoke (Battle::SteamFilm), so fewer and wider rags that live longer. sizes.churn, the sea boiling over her as she goes under: spout.film_boil 1, rags and jets of filmed water, white lace and mist (Battle::FilmBoil). sizes.churn_last is new: her last breath, twice as high and wide. All only with the film's sheets (rows seafire and splashfilm).",
 	"steam": {
 		"vent": {
-			"film": 1,
+			"filmed": 1,
 			"every_s": 0.11,
 			"cone_deg": 16,
 			"gap_m": 0.3,

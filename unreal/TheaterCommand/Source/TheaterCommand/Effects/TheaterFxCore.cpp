@@ -13474,7 +13474,7 @@ namespace TheaterFx
 		const Span CapLife = Range(P + "cap_life_s", 3.0, 6.0);
 		R.CapLife.A = Safe(CapLife.A, 0.2, 60.0, 3.0);
 		R.CapLife.B = std::max(R.CapLife.A, Safe(CapLife.B, 0.2, 60.0, 6.0));
-		R.Film = Safe(Num(P + "film", 0.0), 0.0, 1.0, 0.0);
+		R.Film = Safe(Num(P + "filmed", 0.0), 0.0, 1.0, 0.0);
 		return R;
 	}
 
