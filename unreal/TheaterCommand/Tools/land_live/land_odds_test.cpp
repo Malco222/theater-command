@@ -26,23 +26,24 @@ int main()
 	using namespace LandOdds;
 	// The note: the four words, and nothing taken of what is not one.
 	Read R;
-	Check(Parse("costly 1.8 3", R) && R.Says == Word::Costly && R.Price == 1.8 && R.Near == 3, "a note is read");
-	Check(Parse("good 0.6 0", R) && R.Says == Word::Good && Parse("even 1.0 1", R) && R.Says == Word::Even && Parse("dear 2.9 5", R) && R.Says == Word::Dear, "each word");
+	Check(Parse("costly 1.8 3 1", R) && R.Says == Word::Costly && R.Price == 1.8 && R.Near == 3 && R.Ahead == 1, "a note is read");
+	Check(Parse("good 0.6 0 0", R) && R.Says == Word::Good && Parse("even 1.0 1 0", R) && R.Says == Word::Even && Parse("dear 2.9 5 0", R) && R.Says == Word::Dear, "each word");
 	const Read Kept = R;
-	for (const char* Bad : { "", "costly", "costly 1.8", "cheap 1.8 3", "costly 0 3", "costly 1.8 -1", "costly x 3" })
+	for (const char* Bad : { "", "costly", "costly 1.8", "costly 1.8 3", "cheap 1.8 3 0", "costly 0 3 0", "costly 1.8 -1 0", "costly 1.8 3 -1", "costly x 3 0" })
 	{
 		Check(!Parse(Bad, R) && R.Says == Kept.Says && R.Price == Kept.Price && R.Near == Kept.Near, std::string("not a note, and nothing taken of it: ") + Bad);
 	}
 	// The words: each its own, and the price it names is the price the rules named.
 	std::set<std::string> Heads;
-	for (const Word W : { Word::Good, Word::Even, Word::Costly, Word::Dear }) Heads.insert(Head({ W, 1.0, 0 }));
+	for (const Word W : { Word::Good, Word::Even, Word::Costly, Word::Dear }) Heads.insert(Head({ W, 1.0, 0, 0 }));
 	Check(Heads.size() == 4, "four heads");
-	Check(Trade({ Word::Costly, 1.5, 2 }) == "You would lose about three for every two of theirs.", "1.5: three for two");
-	Check(Trade({ Word::Costly, 2.0, 2 }) == "You would lose about two for each one of theirs." && Trade({ Word::Dear, 2.0, 2 }) == Trade({ Word::Costly, 2.0, 2 }), "2.0: two for one");
-	Check(Trade({ Word::Dear, 2.4, 2 }) == "You would lose more than two for each one of theirs.", "2.4: more than two");
-	Check(Trade({ Word::Dear, 3.1, 2 }) == "You would lose three or more for each one of theirs.", "3.1: three or more");
-	Check(Others({ Word::Even, 1.0, 1 }) == "1 other enemy unit can fire on you there." && Others({ Word::Even, 1.0, 4 }) == "4 other enemy units can fire on you there.", "one, and more");
-	Check(Others({ Word::Even, 1.0, 0 }) == "No other enemy you have met can fire on you there.", "none that he knows of");
+	Check(Trade({ Word::Costly, 1.3, 2, 0 }) == "You would lose about three for every two of theirs.", "1.3: three for two");
+	Check(Trade({ Word::Costly, 1.4, 2, 0 }) == "You would lose about two for each one of theirs." && Trade({ Word::Costly, 2.1, 2, 0 }) == Trade({ Word::Costly, 1.4, 2, 0 }), "1.4 to 2.1: two for one");
+	Check(Trade({ Word::Dear, 2.1, 2, 0 }) == "You would lose more than two for each one of theirs.", "a bad trade from 2.1: more than two");
+	Check(Trade({ Word::Dear, 2.7, 2, 0 }) == "You would lose about three for each one of theirs.", "2.7: about three");
+	Check(Others({ Word::Even, 1.0, 1, 0 }) == "1 other enemy unit can fire on you there." && Others({ Word::Even, 1.0, 4, 0 }) == "4 other enemy units can fire on you there.", "one, and more");
+	Check(Others({ Word::Even, 1.0, 0, 0 }) == "No other enemy you have met can fire on you there.", "none that he knows of");
+	Check(Others({ Word::Dear, 3.0, 5, 2 }) == "2 enemy units stand in your way. 5 can fire on you there." && Others({ Word::Even, 1.0, 0, 1 }) == "1 enemy unit stands in your way.", "those in the way first");
 
 	// The desk: a new pointing is asked at once, the same one once a second, and an old answer is never said of a new enemy.
 	Desk D;
@@ -57,15 +58,15 @@ int main()
 		Asks += D.Ask({ 1, 2 }, 7, 1.0 + K / 60.0, Same) ? 1 : 0;
 	}
 	Check(Asks >= 4 && Asks <= 5, "five seconds on the same enemy ask five times at most: " + std::to_string(Asks));
-	D.Take(Q, "costly 1.8 3");
+	D.Take(Q, "costly 1.8 3 0");
 	Check(D.Now() && D.Now()->Says == Word::Costly, "the answer is said");
 	std::string Next;
 	Check(D.Ask({ 1, 2 }, 8, 6.05, Next) && Next == "[[1,2],8]" && !D.Now(), "another enemy: asked at once, the old answer gone");
-	D.Take(Q, "good 0.6 0");
+	D.Take(Q, "good 0.6 0 0");
 	Check(!D.Now(), "a late answer about the last one is let go");
 	D.Take(Next, "");
 	Check(!D.Now(), "the rules say nothing: nor does the pointer");
-	D.Take(Next, "even 1.1 2");
+	D.Take(Next, "even 1.1 2 0");
 	Check(D.Now() && D.Now()->Says == Word::Even, "and then they do");
 	Check(!D.Ask({ 1, 2 }, -1, 6.2, Next) && !D.Now(), "he points elsewhere: nothing said");
 

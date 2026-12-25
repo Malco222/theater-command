@@ -10,7 +10,7 @@ namespace LandOdds
 	{
 		char Name[16] = { 0 };
 		Read R;
-		if (std::sscanf(Note.c_str(), "%15s %lf %d", Name, &R.Price, &R.Near) != 3 || !(R.Price > 0.0) || R.Near < 0)
+		if (std::sscanf(Note.c_str(), "%15s %lf %d %d", Name, &R.Price, &R.Near, &R.Ahead) != 4 || !(R.Price > 0.0) || R.Near < 0 || R.Ahead < 0)
 		{
 			return false;
 		}
@@ -33,14 +33,19 @@ namespace LandOdds
 	{
 		if (R.Says == Word::Good) return "They should lose more than you do.";
 		if (R.Says == Word::Even) return "You would lose about as many as they do.";
-		// (the price the rules name was the middle one paid in the battles it was tried on: 1.6 for 1.35 to 1.7, 2.0 to 2.0,
-		// 2.4 to 2.7, and 3.9 above)
-		return R.Price < 1.7 ? "You would lose about three for every two of theirs." : R.Price < 2.05 ? "You would lose about two for each one of theirs."
-			: R.Price < 2.65 ? "You would lose more than two for each one of theirs." : "You would lose three or more for each one of theirs.";
+		// (by what was paid in 1,538 attacks where the rules named that price: 1.5 below 1.35, 2.0 from there to where A BAD
+		// TRADE begins, 2.6 below 2.65 and 3.0 above)
+		if (R.Says == Word::Costly) return R.Price < 1.35 ? "You would lose about three for every two of theirs." : "You would lose about two for each one of theirs.";
+		return R.Price < 2.65 ? "You would lose more than two for each one of theirs." : "You would lose about three for each one of theirs.";
 	}
 
 	std::string Others(const Read& R)
 	{
+		if (R.Ahead > 0)
+		{
+			const std::string Way = R.Ahead == 1 ? "1 enemy unit stands in your way." : std::to_string(R.Ahead) + " enemy units stand in your way.";
+			return R.Near > 0 ? Way + " " + std::to_string(R.Near) + " can fire on you there." : Way;
+		}
 		return R.Near <= 0 ? "No other enemy you have met can fire on you there." : R.Near == 1 ? "1 other enemy unit can fire on you there."
 			: std::to_string(R.Near) + " other enemy units can fire on you there.";
 	}

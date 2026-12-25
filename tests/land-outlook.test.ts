@@ -103,12 +103,33 @@ describe('what an attack would cost', () => {
     expect(held).toBeGreaterThan(3);
   });
 
+  it('an enemy behind his own front costs more than the same enemy with nobody before him', () => {
+    let tried = 0;
+    for (const ground of [0, 1, 2, 3]) {
+      const b = battle(ground, 7, 'att');
+      while (!b.over && b.t < 60) b.step();
+      const us = b.units.find((u) => u.side === 'att' && live(u) && u.kind === 'inf')!;
+      for (const e of b.units.filter((u) => u.side === 'def')) {
+        const said = outlook(b, [us.id], e.id, 'att');
+        if (!said?.ahead) continue;
+        // (those between him and it, sent back out of everybody's reach)
+        const kept = b.units.map((o) => [o, o.x] as const);
+        for (const o of b.units) if (o.side === 'def' && o !== e) o.x = 1e6;
+        const alone = outlook(b, [us.id], e.id, 'att')!;
+        for (const [o, x] of kept) o.x = x;
+        expect(alone.ahead).toBe(0);
+        expect(alone.price).toBeLessThan(said.price); tried++;
+      }
+    }
+    expect(tried).toBeGreaterThan(5);
+  });
+
   it('the 3D game is told in one short line', () => {
     LAND_TC.landStart('normandy-1944', 11, { me: 'att', ...RULES });
     LAND_TC.landTick(150, 5000);
     const view = LAND_TC.landTick(1, 50).views.at(-1).units as { id: number; side: string; kind?: string; known?: boolean; state: string; hid?: number; ring?: number[] }[];
     const mine = view.find((u) => u.side === 'att' && u.kind === 'inf')!, foe = view.find((u) => u.side === 'def' && u.known !== false && u.state === 'steady' && !u.hid && !u.ring)!;
-    expect(LAND_TC.landOutlook([mine.id], foe.id)).toEqual({ ok: true, note: expect.stringMatching(/^(good|even|costly|dear) \d+\.\d \d+$/) });
+    expect(LAND_TC.landOutlook([mine.id], foe.id)).toEqual({ ok: true, note: expect.stringMatching(/^(good|even|costly|dear) \d+\.\d \d+ \d+$/) });
     expect(LAND_TC.landOutlook([mine.id], mine.id)).toEqual({ ok: true, note: '' });
     LAND_TC.landEnd();
   });
@@ -127,13 +148,13 @@ describe('what an attack would cost', () => {
       while (!b.over && b.t < 900) {
         if (!at && b.t > 40) {
           const foes = b.units.filter((e) => e.side !== me && live(e) && !e.hid && b.known(e)), e = foes[roll(Math.max(1, foes.length))];
-          const near = e ? b.units.filter((u) => u.side === me && live(u) && u.kind !== 'art' && u.kind !== 'fort' && Math.hypot(u.x - e.x, u.y - e.y) < 700).sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y)).slice(0, 1 + roll(3)) : [];
+          const near = e ? b.units.filter((u) => u.side === me && live(u) && u.kind !== 'art' && u.kind !== 'fort' && Math.hypot(u.x - e.x, u.y - e.y) < 1000).sort((p, q) => Math.hypot(p.x - e.x, p.y - e.y) - Math.hypot(q.x - e.x, q.y - e.y)).slice(0, 1 + roll(3)) : [];
           const said = e && near.length ? outlook(b, near.map((u) => u.id), e.id, me) : null;
-          if (said) { b.command({ do: 'attack', units: near.map((u) => u.id), target: e.id }, me); at = { us: near, e, word: said.word, from: b.t, met: -1 }; }
+          if (said) { harm.length = 0; b.command({ do: 'attack', units: near.map((u) => u.id), target: e.id }, me); at = { us: near, e, word: said.word, from: b.t, met: -1 }; }
         }
         b.step();
         if (!at) { harm.length = 0; continue; }
-        if (at.met < 0 && (at.us.some((u) => u.engaged === at!.e.id) || b.t - at.from > 120)) { at.met = b.t; harm.length = 0; }
+        if (at.met < 0 && (at.us.some((u) => u.engaged === at!.e.id) || b.t - at.from > 120)) at.met = b.t;
         if (b.over || !live(at.e) || !at.us.some(live) || (at.met >= 0 && b.t - at.met > 60)) {
           const ids = at.us.map((u) => u.id), did = harm.reduce((s, h) => s + (ids.includes(h[0]) ? h[2] : 0), 0), took = harm.reduce((s, h) => s + (ids.includes(h[1]) ? h[2] : 0), 0);
           if (at.met >= 0 && b.t - at.met >= 20 && did + took > 0.05) { const c = came[at.word]; c.n++; c.did += did; c.took += took; if (did > took) c.ahead++; }

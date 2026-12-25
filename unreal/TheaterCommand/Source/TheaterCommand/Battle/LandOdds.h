@@ -22,15 +22,17 @@ namespace LandOdds
 		double Price = 1.0;
 		/** The enemy's other units that could fire on his there. */
 		int Near = 0;
+		/** Those of them that stand between his nearest unit and the one he points at. */
+		int Ahead = 0;
 	};
 
-	/** The rules' note, "costly 1.8 3", read; false where it says nothing ("") or is not one. */
+	/** The rules' note, "costly 1.8 3 1", read; false where it says nothing ("") or is not one. */
 	bool Parse(const std::string& Note, Read& Out);
 	/** IN YOUR FAVOR, ABOUT EVEN, COSTLY, A BAD TRADE. */
 	const char* Head(const Read& R);
 	/** One sentence: what he would lose against what the enemy would. */
 	std::string Trade(const Read& R);
-	/** One sentence: who else could fire on him there. */
+	/** Who else he has to reckon with: who stands in the way, and who could fire on him there. */
 	std::string Others(const Read& R);
 
 	/** A box on his screen, in the screen's own units. */
