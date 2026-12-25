@@ -114,9 +114,9 @@ describe('Every front has a commander: the switch', () => {
     expect(saveGame(g)).toBe(saveGame(plain));
   });
 
-  it('is in the ship list switched off, on the Options shelf of the rivals, and answers its act', () => {
+  it('is in the ship list switched on (Brian\'s pick of 25 December 2026), on the Options shelf of the rivals, and answers its act', () => {
     const cpp = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8') as string;
-    expect(cpp).toMatch(/\{ TEXT\("sidewar"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("sidewarrule"\), false,/);
+    expect(cpp).toMatch(/\{ TEXT\("sidewar"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("sidewarrule"\), true,/);
     const shelf = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Campaign/CampaignOptionShelves.h', 'utf8') as string;
     expect(shelf).toContain('{ TEXT("sidewarrule"), TEXT("rivals") }');
     TC().start({ human: 'GER', view: 'grand', seed: 3, world: true });
