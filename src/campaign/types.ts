@@ -351,13 +351,14 @@ export interface OccupiedGround {
  *   strike: attack a province; busy: attack one enemy, wherever it pays; land: come ashore from the sea on ground that
  *   enemy holds, where its own staff finds a beach, or at one named shore of the Pacific; hold: keep so many corps at a place of its own;
  *   lend: bring so many corps to a place where the player's army stands; goods: money, oil or supplies every month;
- *   ground: a province the giver takes is handed over; favor: one later ask that is not refused.
+ *   war: declare war on an enemy of the player's it is at peace with (joinwar.ts); ground: a province the giver takes is
+ *   handed over; favor: one later ask that is not refused.
  */
 export interface Pledge {
   id: number;
   by: string;
   to: string;
-  kind: 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods' | 'ground' | 'favor';
+  kind: 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods' | 'war' | 'ground' | 'favor';
   /** The bargain it belongs to: every promise made with the same handshake has its number. */
   deal: number;
   made: number;

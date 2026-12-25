@@ -138,6 +138,7 @@ import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { joinHelp, joinersOf, setJoin } from '../../../src/campaign/joinwar';
 import { meetingNow } from '../../../src/campaign/meetingtable';
 import { brokenWords, tableAct, tableRow } from './war-table';
 import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
@@ -1520,6 +1521,7 @@ function drawView(step = false) {
     foreseen: foreseenOn(s), // (release 2, foreseen.ts: he has read your book)
     posts: frontierOn(s), // (release 2, frontier.ts: frontier posts)
     warmeeting: meetingOn(s), // (release 2, meeting.ts: war meetings and messages to allies)
+    joinwar: s.flags.joinwar === 1, // (release 2, joinwar.ts: an ally can be asked into a war it stands aside from)
     coastheld: coastHeldOn(s), // (release 2, coastheld.ts: the conquered coast is watched)
     secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
@@ -7774,8 +7776,10 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (s.stories.awards.some((a) => a.nat === s.human && !a.old)) out.push({ id: 'heroes', label: 'HEROES AT HOME' });
   if (commandBrief(s)) out.push({ id: 'staff', label: 'YOUR STAFF' });
   // (Release 2, war-table.ts) His allies: a meeting with them, and a message to one. The game's side opens the war table for both.
-  if (meetingOn(s) && humanUp(s) && meetingAllies(s).length) {
-    out.push({ id: 'table:meet', label: meetingNow(s) ? 'BACK TO THE MEETING' : 'HOST A MEETING' }, { id: 'table:word', label: 'SEND WORD TO AN ALLY' });
+  // (An ally that stands aside from his wars comes to no meeting, but can be asked into one: joinwar.ts, behind its own switch.)
+  if (meetingOn(s) && humanUp(s) && (meetingAllies(s).length || joinersOf(s).length)) {
+    if (meetingAllies(s).length) out.push({ id: 'table:meet', label: meetingNow(s) ? 'BACK TO THE MEETING' : 'HOST A MEETING' });
+    out.push({ id: 'table:word', label: 'SEND WORD TO AN ALLY' });
     if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
   }
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
@@ -13852,6 +13856,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'joinwarrule') {
+    // (Release 2, joinwar.ts: an ally that stands aside can be asked into a war of his. It works with war meetings on.) In any month.
+    ok = setJoin(s, part[1] === 'on');
+    note = joinHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'warmeetingrule') {
     // (Release 2, meeting.ts: a war meeting with his allies, and messages to one of them. Brian, 25 December 2026.) In any month.
     ok = setMeeting(s, part[1] === 'on');
@@ -15486,6 +15496,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   postsrule: (s) => setFrontier(s, true),
   // (Release 2, meeting.ts: war meetings and messages to allies; switched in any month.)
   warmeetingrule: (s) => setMeeting(s, true),
+  // (Release 2, joinwar.ts: an ally can be asked into a war it stands aside from; switched in any month, with the row above.)
+  joinwarrule: (s) => setJoin(s, true),
   // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
   coastheldrule: (s) => setCoastHeld(s, true),
   // (Release 2, secondfront.ts: the second front comes when the map says so; switched in any month.)

@@ -40,6 +40,7 @@ import { countsFrom, keepsPlan, landingsOn, meetingOn, openPledges } from './ple
 import { planAge } from './secondfront';
 import { hopAims } from './pacific';
 import { seaWhat, seaWhere } from './sea-words';
+import { askedWar, goesToWar, joinersOf, names, warOn } from './joinwar';
 
 export { landingsOn, meetingOn, openPledges } from './pledges';
 export const MEETING = data;
@@ -62,11 +63,11 @@ export const mineTo = (g: Game, nat: string): [number, number] => g.council?.min
 
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 const Name = (g: Game, nat: string): string => newsName(g.nations[nat]);
-const The = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
-const at = (g: Game, id: number): string => placeName(g.regions[id].name);
+export const The = (g: Game, nat: string, start = false): string => (nat === 'UK' ? 'Britain' : theName(g.nations[nat], start));
+export const at = (g: Game, id: number): string => placeName(g.regions[id].name);
 export const monthName = (turn: number): string => turnToDate(turn).label.split(' ')[0];
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-const odds1 = (x: number): string => (x >= 9.95 ? 'more than 10' : x < 0.05 ? 'almost nothing' : x.toFixed(1).replace(/\.0$/, ''));
+export const odds1 = (x: number): string => (x >= 9.95 ? 'more than 10' : x < 0.05 ? 'almost nothing' : x.toFixed(1).replace(/\.0$/, ''));
 
 /** A country's record with a promise, as a sentence without its subject; empty where it has none. */
 export const recordWords = (k: number, b: number): string => (k && b ? `has kept its word to you ${times(k)}, and broken it ${times(b)}` : k ? `has kept its word to you ${times(k)}` : b ? `has broken its word to you ${times(b)}` : '');
@@ -231,7 +232,7 @@ export const mostAt = (g: Game, nat: string, id: number, kind: 'hold' | 'lend'):
   return Math.min(c.there + Math.min(c.near, c.room), kind === 'lend' ? Math.max(c.there, lendLimit(g, nat)) : 99);
 };
 
-export type AskKind = 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods';
+export type AskKind = 'strike' | 'busy' | 'land' | 'hold' | 'lend' | 'goods' | 'war';
 /** The places that can be named for an ask of an ally, the likeliest first. */
 export function placesFor(g: Game, nat: string, kind: AskKind, most = 6): number[] {
   const me = g.human!;
@@ -465,8 +466,10 @@ export interface Weighed {
   odds?: number;
   need?: number;
   going?: boolean;
-  /** What was asked: an attack, a landing, troops at a place, or goods. */
-  what?: 'attack' | 'landing' | 'troops' | 'goods';
+  /** A war its own staff is about to go into in any case (joinwar.ts). */
+  soon?: boolean;
+  /** What was asked: an attack, a landing, troops at a place, goods, or a war (joinwar.ts: there `odds` are its free divisions for each it would meet). */
+  what?: 'attack' | 'landing' | 'troops' | 'goods' | 'war';
   /** A landing: how its force stands; at a named shore of the Pacific, how that shore stands to it. */
   sea?: SeaWord;
   shore?: ShoreWord;
@@ -596,8 +599,10 @@ function offered(g: Game, nat: string, x: PledgeTerm, asks: PledgeTerm[] = []): 
     const land = asks.find((y) => y.kind === 'land' && y.enemy === foe), beach = land ? (land.at === undefined ? M.land.tied : M.shore.tied) : 0;
     const mine = clamp((fieldArmy(g, g.human!) * 1.5) / Math.max(1, fieldArmy(g, foe)), 0.35, 1);
     const own = x.at === undefined ? 0 : g.regions[x.at].owner === nat ? worthTo(g, nat, g.regions[x.at]) * 0.6 : readingOf(g, nat).wish?.target.id === x.at ? worthTo(g, nat, g.regions[x.at]) * 0.4 : 0;
-    const v = atWar(g, nat, foe) ? (facing(g, nat, foe) * M.relief * mine + own + beach + 0.4) * (x.next ? M.next : 1) * f : 0;
-    return { t: x.next ? `Your word: ${where} is next` : where ? `Your attack on ${where}` : `Your attack on ${The(g, foe)}`, v, say: land?.at !== undefined ? 'Your attack draws their ships and planes off me.' : beach > 1 ? 'Your attack keeps its army away from my beaches.' : 'Your attack takes weight off me.' };
+    // (Asked into a war, it weighs his attack on that enemy as it will then stand: two of them at him from two sides.)
+    const beside = asks.some((y) => y.kind === 'war' && warOn(g, nat, y.enemy!).includes(foe));
+    const v = atWar(g, nat, foe) || beside ? (facing(g, nat, foe) * M.relief * mine + own + beach + (beside ? M.war.beside : 0) + 0.4) * (x.next ? M.next : 1) * f : 0;
+    return { t: x.next ? `Your word: ${where} is next` : where ? `Your attack on ${where}` : `Your attack on ${The(g, foe)}`, v, say: beside ? 'With you at him from the other side, I would risk it.' : land?.at !== undefined ? 'Your attack draws their ships and planes off me.' : beach > 1 ? 'Your attack keeps its army away from my beaches.' : 'Your attack takes weight off me.' };
   }
   if (x.kind === 'lend') {
     // (Troops of his beside its own: worth more the harder it is pressed.)
@@ -612,12 +617,13 @@ function offered(g: Game, nat: string, x: PledgeTerm, asks: PledgeTerm[] = []): 
 export function weigh(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], o: { running?: boolean; sway?: number } = {}): Weighed {
   const out: Weighed = { gets: [], gives: [], sum: 0, stop: null };
   for (const x of asks) {
-    out.what = x.kind === 'goods' ? 'goods' : x.kind === 'hold' || x.kind === 'lend' ? 'troops' : x.kind === 'land' ? 'landing' : 'attack';
+    out.what = x.kind === 'goods' ? 'goods' : x.kind === 'hold' || x.kind === 'lend' ? 'troops' : x.kind === 'land' ? 'landing' : x.kind === 'war' ? 'war' : 'attack';
     if (x.kind === 'land' && x.at !== undefined) askedShore(g, nat, x, out, !!o.running);
     else if (x.kind === 'land') askedLanding(g, nat, x, out, !!o.running);
     else if (x.kind === 'strike' || x.kind === 'busy') askedAttack(g, nat, x, out, !!o.running);
     else if (x.kind === 'hold' || x.kind === 'lend') askedTroops(g, nat, x, out, !!o.running);
     else if (x.kind === 'goods') askedGoods(g, nat, x, out);
+    else if (x.kind === 'war') askedWar(g, nat, x, out, !!o.running);
     if (out.stop && !out.later) { out.sum = -99; return out; }
   }
   for (const x of offers) { const w = offered(g, nat, x, asks); if (w.v > 0.05) out.gets.push(w); }
@@ -656,21 +662,24 @@ function clears(g: Game, s: ShoreWord): string {
 /** How far a promise can be trusted, from what the player can know, and why. */
 export function trustIn(g: Game, nat: string, w: Weighed): { word: Trust; p: number; why: string } {
   const T = M.trust, [k, b] = wordOf(g, nat);
-  const thin = w.odds !== undefined && w.need !== undefined ? Math.max(0, (w.need - w.odds) / w.need) : 0;
+  const thin = w.odds !== undefined && w.need !== undefined && !w.soon ? Math.max(0, (w.need - w.odds) / w.need) : 0;
   // (Troops that stand still and goods that are in the depot are easier to promise than an attack. Played in whole wars: goods
   // came nearly always, troops in five cases of six.)
   // (Landings promised in eight wars of two to three and a half years: about half came within their half year, somewhat fewer where the sea or the beaches stood in the way.)
-  const p = clamp(T.base + (w.what === 'goods' ? T.goods : w.what === 'troops' ? T.troops : w.what === 'landing' ? T.landing - (w.shore ? T.isle[w.shore.no === 'risk' && (w.shore.risk ?? 0) >= T.wild ? 'wild' : w.shore.no ?? 'other'] : w.sea && byTroops(w.sea) ? T.shore : w.sea && bySea(w.sea) ? T.sea : 0) : 0) + T.gain * w.sum + T.kept * Math.min(3, k) - T.broken * Math.min(3, b) - T.thin * thin + (w.going ? T.going : 0), 0.05, 0.95);
+  const p = clamp(T.base + (w.what === 'goods' ? T.goods : w.what === 'troops' ? T.troops : w.what === 'war' ? T.war : w.what === 'landing' ? T.landing - (w.shore ? T.isle[w.shore.no === 'risk' && (w.shore.risk ?? 0) >= T.wild ? 'wild' : w.shore.no ?? 'other'] : w.sea && byTroops(w.sea) ? T.shore : w.sea && bySea(w.sea) ? T.sea : 0) : 0) + T.gain * w.sum + T.kept * Math.min(3, k) - T.broken * Math.min(3, b) - T.thin * thin + (w.going ? T.going : w.soon ? T.soon : 0), 0.05, 0.95);
   const word: Trust = p >= T.likely ? 'likely' : p >= T.shaky ? 'shaky' : 'doubt';
   const R = readingOf(g, nat), record = k || b ? `It ${recordWords(k, b)}.` : '';
   const why = w.what === 'landing' && w.shore ? (b > k ? record : clears(g, w.shore))
     : w.what === 'landing' && w.sea ? (b > k ? record : byTroops(w.sea) ? 'There are still too many troops behind the beaches. It sails only once there are fewer.' : bySea(w.sea) ? 'The sea is not safe enough yet. It sails only once it is.' : 'Its force stands ready. About half of such landings come within half a year.')
     : w.going ? 'It is attacking there already.'
+    : w.soon ? 'Its own staff is ready for this war.'
     : word === 'likely' ? (w.sum >= 3 ? 'It needs this as badly as you do.' : record || 'It gains by it.')
       : b > k ? record
+        : thin > 0.02 && w.what === 'war' ? 'The numbers are thin. If the enemy sends an army to that frontier, it will stay out.'
         : thin > 0.02 ? 'The odds are thin. If the enemy sends more troops there, it will not go.'
           : R.wish && w.gives.some((x) => x.t.startsWith('Gives up')) ? `It would still rather go for ${at(g, R.wish.target.id)}.`
             : w.what === 'goods' ? 'It has it to spare today. If its own stores run low, nothing comes.'
+            : w.what === 'war' ? 'It gains little by it. If its own war goes badly, it will stay out of yours.'
             : R.fear > 0.3 ? 'The enemy is on its own land. It may need its army at home.'
               : 'It gains little by it. A better chance elsewhere could draw it away.';
   return { word, p, why };
@@ -699,15 +708,17 @@ export function sweeteners(g: Game, nat: string, asks: PledgeTerm[], offers: Ple
     for (const amt of every ? ROUND.filter((n) => n <= most + 1e-6) : amounts(g, me, good)) add({ kind: 'goods', good, amt, months: M.goods.months }, (amt / Math.max(1, most)) * 2 + 0.4);
   }
   const mine = offers.find((x) => x.kind === 'strike' && !x.next);
+  // (Those it is asked to go to war with, though it is at peace with them today.)
+  const side = asks.flatMap((x) => (x.kind === 'war' ? warOn(g, nat, x.enemy!) : []));
   // (Ground of the enemy's, or its own: land of a friend that both of them came to free is not his to give.)
   const whose = mine?.at === undefined ? null : g.regions[mine.at].owner;
-  if (mine?.at !== undefined && !g.regions[mine.at].cap && (whose === nat || atWar(g, nat, whose!))) add({ kind: 'ground', at: mine.at }, 3);
+  if (mine?.at !== undefined && !g.regions[mine.at].cap && (whose === nat || atWar(g, nat, whose!) || side.includes(whose!))) add({ kind: 'ground', at: mine.at }, 3);
   // (The next place he goes for: of those he could, the one worth most to the ally.)
   if (!offers.some((x) => x.next)) {
     let next: { term: PledgeTerm; v: number } | null = null;
     for (const id of placesOfMine(g)) {
       const foe = fieldCtrl(g, g.regions[id]);
-      if (g.regions[id].cap || asks.some((x) => x.at === id) || offers.some((x) => x.at === id) || !atWar(g, nat, foe)) continue;
+      if (g.regions[id].cap || asks.some((x) => x.at === id) || offers.some((x) => x.at === id) || !(atWar(g, nat, foe) || side.includes(foe))) continue;
       const term: PledgeTerm = { kind: 'strike', at: id, enemy: foe, next: 1, by: g.turn + M.nextIn }, v = offered(g, nat, term, asks).v + g.regions[id].vp * 0.01;
       if (!next || v > next.v + 1e-9) next = { term, v };
     }
@@ -735,12 +746,13 @@ export function priceOf(g: Game, nat: string, asks: PledgeTerm[], offers: Pledge
 }
 
 /** A term as a line of the bargain: what the ally does (`its`), or what the player does. */
-export function termWords(g: Game, x: PledgeTerm, its = true): string {
+export function termWords(g: Game, x: PledgeTerm, its = true, nat?: string): string {
   const where = x.at !== undefined ? at(g, x.at) : '', by = x.by !== undefined ? ` in ${monthName(x.by)}` : '', s = its ? 's' : '';
   switch (x.kind) {
     case 'strike': return x.next ? `${its ? 'Attacks' : 'Your word'}${its ? ` ${where}` : `: ${where} is next`}` : `Attack${s} ${where}${by}`;
     case 'busy': return `Attack${s} ${The(g, x.enemy!)}${by}, so its troops cannot leave`;
     case 'land': return where ? `Land${s} at ${where}${x.by !== undefined ? `, in ${monthName(x.by)} at the latest` : ''}` : `Land${s} by sea against ${The(g, x.enemy!)}${x.by !== undefined ? `, in ${monthName(x.by)} at the latest` : ''}`;
+    case 'war': return `Declare${s} war on ${names(g, warOn(g, its ? nat ?? '' : g.human!, x.enemy!))}${by}`;
     case 'hold': return `Keep${s} ${x.n} corps at ${where}`;
     case 'lend': return `Bring${s} ${x.n} corps to ${where}`;
     case 'goods': return `Send${s} ${goodsWords(x.good!, x.amt!)} a month for ${x.months ?? M.goods.months} months${x.then ? ', once it has done its part' : ''}`;
@@ -760,15 +772,16 @@ export function answer(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeT
   // (Landings by the name of the enemy go one at a time; those at a named shore stand each for itself.)
   const same = open.find((v) => v.kind === ask?.kind && (v.kind === 'land' ? (v.named ? v.at === ask.at : ask.at === undefined) : v.at === ask.at || ask.kind === 'busy'));
   if (same && same.kind === 'land' && !same.named && same.enemy !== ask.enemy) return say(`One landing at a time. I have promised you one against ${The(g, same.enemy!)}.`, {});
+  if (same && same.kind === 'war' && same.enemy !== ask.enemy) return say(`One war at a time. I have promised you one against ${The(g, same.enemy!)}.`, {});
   if (same) return say(`You have my word on that already.`, {});
   if (open.length >= M.most) return say(`I have made you ${open.length} promises. Let me keep those first.`, {});
   if (w.stop) return say(`${w.later ? 'Not yet.' : 'No.'} ${w.stop}`, w.by !== undefined && w.by <= soonest(g, nat) + M.ahead ? { by: w.by } : {});
   if (w.sum >= 0) {
     const up = heaviest(w.gets.filter((x) => x.say)), first = up?.say ?? '';
-    return say(`Agreed. ${first}${ask?.kind === 'land' ? ` Look for my ships by ${monthName(ask.by!)}.` : ''}`.trim(), { yes: true });
+    return say(`Agreed. ${first}${ask?.kind === 'land' ? ` Look for my ships by ${monthName(ask.by!)}.` : ask?.kind === 'war' ? ` I go to war with ${names(g, warOn(g, nat, ask.enemy!))} in ${monthName(ask.by!)}.` : ''}`.trim(), { yes: true });
   }
   const down = heaviest(w.gives)?.say ?? '', price = priceOf(g, nat, asks, offers, sway);
-  if (price) return say(`${down} But I will do it if ${price.map((x) => wants(g, x)).join(', and ')}.`, { price });
+  if (price) return say(`${w.soon ? heaviest(w.gets.filter((x) => x.say))?.say ?? down : down} ${w.soon ? '' : 'But '}I will do it if ${price.map((x) => wants(g, x)).join(', and ')}.`, { price });
   return say(`No. ${down}`, {});
 }
 
@@ -793,6 +806,8 @@ function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pl
     v.enemy = x.enemy!; v.last = x.by ?? now + M.land.months;
     if (x.at !== undefined) v.named = 1;
     if (x.at !== undefined ? hopAims(g, by).some((a) => a.to.id === x.at) : planAge(g, by, x.enemy!) > 0) v.own = 1;
+  } else if (x.kind === 'war') {
+    v.enemy = x.enemy!; v.first = x.by ?? now + 1; v.last = v.first + M.grace;
   } else if (x.kind === 'hold' || x.kind === 'lend') {
     v.n = x.n ?? 1; v.first = x.by ?? now + 1; v.last = v.first + M.stay;
     if (by === g.human) v.size = corpsSize(g, by);
@@ -806,13 +821,13 @@ function write(g: Game, by: string, to: string, deal: number, x: PledgeTerm): Pl
 /** Shakes on a bargain: every promise of it, both ways, goes into the book. Returns its number, or null if the ally would not. */
 export function shake(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], sway = 0): number | null {
   const me = g.human;
-  if (me === null || !alliesOf(g).includes(nat)) return null;
+  if (me === null || !(alliesOf(g).includes(nat) || (asks.every((x) => x.kind === 'war') && joinersOf(g).includes(nat)))) return null;
   const a = answer(g, nat, asks, offers, sway);
   if (!a.yes) return null;
   const B = council(g), deal = B.next++, R = readingOf(g, nat);
   for (const x of asks) {
     const v = write(g, nat, me, deal, x);
-    if (a.weighed.odds !== undefined && (x.kind === 'strike' || x.kind === 'busy')) v.odds = Math.round(a.weighed.odds * 100);
+    if (a.weighed.odds !== undefined && (x.kind === 'strike' || x.kind === 'busy' || x.kind === 'war')) v.odds = Math.round(a.weighed.odds * 100);
     v.fear = Math.round(R.fear * 100);
     B.pledges.push(v);
   }
@@ -829,7 +844,7 @@ export function shake(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTe
 /** A promise as the term it was, for weighing it again. */
 const termOf = (v: Pledge): PledgeTerm => ({ kind: v.kind, ...(v.enemy ? { enemy: v.enemy } : {}), ...(v.at !== undefined && (v.kind !== 'land' || v.named) ? { at: v.at } : {}), ...(v.n ? { n: v.n } : {}), ...(v.good ? { good: v.good, amt: v.amt, months: Math.max(0, (v.months ?? 0) - (v.sent ?? 0)) } : {}), ...(v.then ? { then: 1 as const } : {}), by: v.kind === 'land' ? v.last : v.first, ...(v.kind === 'strike' && v.last - v.first > M.grace ? { next: 1 as const } : {}) });
 /** A promise in the book in words: goods with all the months they were promised for. */
-export const pledgeWords = (g: Game, v: Pledge): string => termWords(g, { ...termOf(v), ...(v.months ? { months: v.months } : {}) }, v.by !== g.human);
+export const pledgeWords = (g: Game, v: Pledge): string => termWords(g, { ...termOf(v), ...(v.months ? { months: v.months } : {}) }, v.by !== g.human, v.by);
 
 function close(g: Game, v: Pledge, end: 'kept' | 'broken' | 'off', why = ''): void {
   v.end = end; v.ended = g.turn;
@@ -845,7 +860,7 @@ function release(g: Game, deal: number): void {
   for (const v of council(g).pledges) if (v.deal === deal && !v.end && v.by === g.human) close(g, v, 'off');
 }
 
-const spoken = (g: Game, v: Pledge): string => (v.kind === 'strike' ? `an attack on ${at(g, v.at!)}` : v.kind === 'busy' ? `an attack on ${The(g, v.enemy!)}` : v.kind === 'land' ? (v.named ? `a landing at ${at(g, v.at!)}` : `a landing by sea against ${The(g, v.enemy!)}`) : v.kind === 'goods' ? `${goodsWords(v.good!, v.amt!)} a month` : `${v.n} corps at ${at(g, v.at!)}`);
+const spoken = (g: Game, v: Pledge): string => (v.kind === 'strike' ? `an attack on ${at(g, v.at!)}` : v.kind === 'busy' ? `an attack on ${The(g, v.enemy!)}` : v.kind === 'land' ? (v.named ? `a landing at ${at(g, v.at!)}` : `a landing by sea against ${The(g, v.enemy!)}`) : v.kind === 'war' ? `war on ${The(g, v.enemy!)}` : v.kind === 'goods' ? `${goodsWords(v.good!, v.amt!)} a month` : `${v.n} corps at ${at(g, v.at!)}`);
 
 function broke(g: Game, v: Pledge, why: string): void {
   close(g, v, 'broken', why);
@@ -873,10 +888,12 @@ export function secondThoughts(g: Game, v: Pledge): string | null {
   const tol = K.tol + (v.nudge ? K.nudge : 0) + R.loyal * K.loyal + (monthly(g, v.by, v.deal, 'grit') - 0.5) * K.grit;
   const attack = v.kind === 'strike' || v.kind === 'busy' || v.kind === 'land';
   // (A landing its staff was planning before it promised costs it nothing to stand by: that one it never takes back for want of a gain.)
-  const never = attack && !v.own && g.turn >= v.first - 1 && sly(g, v, w.sum);
+  const war = v.kind === 'war';
+  const never = (attack || war) && !v.own && g.turn >= v.first - 1 && sly(g, v, w.sum);
   if (!w.stop && w.sum + done >= -tol && !never) return null;
   const was = (v.odds ?? 0) / 100, now = w.odds ?? 0;
   if (attack && was > 0 && now > 0 && now < was * 0.85 && now < (w.need ?? 1) * 1.05) return `The enemy has sent troops ${v.at !== undefined ? `to ${at(g, v.at)}` : 'there'}: its staff now gives the attack ${odds1(now)} to 1, down from ${odds1(was)}.`;
+  if (war && was > 0 && now > 0 && now < was * 0.85 && now < (w.need ?? 1) * 1.05) return `The numbers have turned against it: it counts ${odds1(now)} of its men free for each one it would meet, down from ${odds1(was)}.`;
   if (R.fear * 100 > (v.fear ?? 0) + 15) return 'The enemy has broken into its own country, and it needs its army there.';
   if (w.stop) return attack && now > 0 && w.need && now < w.need ? `Its staff now gives the attack ${odds1(now)} to 1, and wants ${odds1(w.need)}.` : `It says: "${w.stop}"`;
   const top = heaviest(w.gives);
@@ -902,9 +919,12 @@ export function reweigh(g: Game, nat: string): void {
   for (const v of openPledges(g, nat)) {
     if (v.met || g.turn === v.made) continue;
     // (Peace with that enemy, or his fall: nobody broke a word. The month's judgement closes it.)
-    if (v.enemy && !atWar(g, nat, v.enemy)) continue;
+    if (v.enemy && v.kind !== 'war' && !atWar(g, nat, v.enemy)) continue;
+    // (A war promised for a friend who has made his own peace, or one that has come already: nothing to weigh.)
+    if (v.kind === 'war' && (!g.nations[v.enemy!]?.alive || !atWar(g, g.human, v.enemy!) || atWar(g, nat, v.enemy!))) continue;
     const why = secondThoughts(g, v);
     if (why) broke(g, v, why);
+    else if (v.kind === 'war' && g.turn >= v.first) goesToWar(g, v);
   }
   keepsPlan(g, nat);
 }
@@ -970,7 +990,14 @@ export function judge(g: Game): void {
     if (v.end) continue;
     const mine: boolean = v.by === me, ally: string = mine ? v.to : v.by, who = Name(g, ally);
     // A promise dies with the alliance, with either country, and with the war it was made for.
-    if (!g.nations[me].alive || !g.nations[ally]?.alive || !allied(g, me, ally) || (v.enemy && (!g.nations[v.enemy]?.alive || !atWar(g, v.by, v.enemy)))) { close(g, v, 'off'); continue; }
+    if (!g.nations[me].alive || !g.nations[ally]?.alive || !allied(g, me, ally) || (v.enemy && (!g.nations[v.enemy]?.alive || !atWar(g, v.kind === 'war' ? me : v.by, v.enemy)))) { close(g, v, 'off'); continue; }
+    if (v.kind === 'war') {
+      if (atWar(g, v.by, v.enemy!)) {
+        close(g, v, 'kept');
+        headline(g, 'info', `${who} kept its word to you: it is at war with ${The(g, v.enemy!)}.`, ally, undefined, { head: `${who} kept its word to you` });
+      } else if (g.turn >= v.last) broke(g, v, whyNever(g, v));
+      continue;
+    }
     if (v.kind === 'land') {
       if (v.met) {
         close(g, v, 'kept');
