@@ -155288,7 +155288,8 @@
       const than = roads(s, nat, [...aims.slice(0, at5), called, ...aims.slice(at5 + 1)], money9, gain)[at5].ready, now2 = (i >= 0 ? list10[i] : offer(u)).ready;
       return than >= FAR ? 0 : now2 - than;
     };
-    return { on: on2, card, roadOf, dueOf: dueOf2, offer, sooner };
+    const behind5 = (u) => going2.length > 0 && offer(u).ready > roads(s, nat, [aimOf3(s, u)], money9, gain)[0].ready;
+    return { on: on2, card, roadOf, dueOf: dueOf2, offer, sooner, behind: behind5, going: going2.map((x) => x.w) };
   }
   var ROW_WORDS = { tech: (t) => /research$/i.test(t) ? t : `${t} research` };
   function rowsOf4(s, w, road) {
@@ -155336,6 +155337,7 @@
       share: Math.max(0.03, Math.min(1, (s.turn - w.since) / Math.max(1, due - w.since))),
       step: held4 || stepOf(rows, next, road)
     };
+    const first2 = up3 && left < FAR && book3.behind(u) ? ` ${listed17(book3.going.map((x, i) => `${i ? "your" : "Your"} ${saidName(x.name)}`))} ${book3.going.length > 1 || manyOf(book3.going[0].name) ? "come" : "comes"} first${u.state === "poor" ? ": order this unit yourself to have it sooner" : ""}.` : "";
     const why = !up3 ? notYet : whyNoWish(s, nat, u) ?? "", total2 = shown2(u.cost) + (u.road.works?.costs ?? []).reduce((x, y) => x + shown2(y), 0);
     return {
       ...base,
@@ -155344,7 +155346,7 @@
       why,
       label: "Make it happen",
       terms: date3 ? `${manyOf(wholeName(u)) ? "they are" : "it is"} here in ${turns3(left)}: ${date3}` : "no date yet",
-      under: why || held4 || `Your staff takes every step${total2 > 0 ? ` and pays from the treasury: ${num14(total2)} in all` : ""}.${call}`,
+      under: why || held4 || `Your staff takes every step${total2 > 0 ? ` and pays from the treasury: ${num14(total2)} in all` : ""}.${first2}${call}`,
       share: 0,
       step: ""
     };
