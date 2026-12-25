@@ -180,7 +180,7 @@ import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn,
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
-import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleyNeed, parleySet, parleyView, parleyWarLine, setParley, truceBars } from '../../../src/campaign/parley';
+import { PARLEY, afterOn, afterSet, parleyAccept, parleyAll, parleyAsk, parleyAskAll, parleyHas, parleyNeed, parleySet, parleyView, parleyWarLine, setAfterWar, setParley, truceBars } from '../../../src/campaign/parley';
 import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
@@ -1380,6 +1380,8 @@ function drawView(step = false) {
     roused: rousedSet(s),
     // (Release 2, parley.ts) Whether a beaten enemy signs a peace for the asking (the switch as set: it reads only a war Japan is in, on the whole-world chart, at the stops that keep no book).
     parley: parleySet(s),
+    // (Release 2, parley.ts) Whether every country he still fights signs a peace once the war between the alliances is decided (the switch as set).
+    afterWar: afterSet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
     // (Release 2, takenheld.ts) Whether taken ground nobody holds goes back to its people (the switch as set: it reads beyond Europe on the whole-world chart, at the stops that keep no book).
@@ -7440,8 +7442,9 @@ function peacePage(s: Game): Page | null {
     // the row in amber, and the last sentence of the button's own words.)
     const goal = open ? peaceCostsGoal(s, c.nat) : '';
     const costs = goal ? parleyWords(P.goalCost, { goal, name: c.name }) : '';
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`, c.offer ? c.offered : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
-    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), '', open ? 'amber' : '', ...(open ? c.terms.map(() => 'muted') : []), ...(costs ? ['amber'] : [])];
+    // (Once the great war is over the label is a sentence of its own, and there may be nothing to count.)
+    const lines = [c.after ? c.label : `${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), ...(c.months ? [`${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ''}`] : []), c.offer ? c.offered : c.then, ...(open ? c.terms : []), ...(costs ? [costs] : [])];
+    const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), ...(c.months ? [''] : []), open ? 'amber' : '', ...(open ? c.terms.map(() => 'muted') : []), ...(costs ? ['amber'] : [])];
     const button: PageButton = c.offer
       ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: `${c.tips ? c.tips.accept : parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ''}`, danger: true }
       : { label: P.ask, act: `parley:ask:${c.nat}`, ok: up, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P.askTipYes : P.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ''}`, ...(c.signs ? { danger: true } : {}) };
@@ -7453,9 +7456,13 @@ function peacePage(s: Game): Page | null {
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
     : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}`;
+  // (Once the great war is over, one press signs with every one of them, and its words name what that costs.)
+  const A = PARLEY.after.says, all = parleyAll(s), over = afterOn(s);
+  const top: PageButton[] = all.length < 2 ? [] : [{ label: parleyWords(A.allButton, { n: all.length }), act: 'parley:ask:all', ok: up, danger: true,
+    tip: parleyWords(A.allTip, { n: all.length, truce: PARLEY.truce, terms: v.cards.filter((c) => all.includes(c.nat) && c.moves?.length).map((c) => `${c.name}: ${c.moves?.join(' ')} `).join('') }) }];
+  const note = over ? !v.cards.length ? '' : `${up ? '' : `${P.notMonth}\n`}${parleyWords(A.pageNote, { quiet: PARLEY.after.quiet, truce: PARLEY.truce })}` : `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}`;
   return {
-    id: 'peace', title: P.pageTitle, headline, note, top: [],
+    id: 'peace', title: P.pageTitle, headline, note, top,
     sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
   };
 }
@@ -8368,8 +8375,11 @@ function todoRows(s: Game): TodoRow[] {
     const offers = (parleyView(s)?.cards ?? []).filter((c) => c.offer);
     if (offers.length) {
       out.push({
-        k: 'page:peace', t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
-        tip: offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }),
+        k: 'page:peace', ...(afterOn(s) ? {
+          t: offers.length === 1 ? parleyWords(PARLEY.after.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.after.says.chipMany, { n: offers.length }),
+          tip: parleyWords(PARLEY.after.says.chipTip, { Names: listOf(offers.length > 6 ? [...offers.slice(0, 5).map((c) => c.name), `${offers.length - 5} more`] : offers.map((c) => c.name)) }),
+        } : { t: offers.length === 1 ? parleyWords(PARLEY.says.chip, { NAME: offers[0].name.toUpperCase() }) : parleyWords(PARLEY.says.chipMany, { n: offers.length }),
+        tip: offers[0].tips ? offers[0].tips.chip : parleyWords(PARLEY.says.chipTip, { Name: offers[0].name }) }),
       });
     }
   }
@@ -8950,7 +8960,9 @@ function spiesPage(s: Game, region: number): Page | null {
 function warsGoOn(s: Game): string {
   const foes = s.human ? s.nations[s.human].atWar.filter((x) => s.nations[x]?.alive) : [];
   const all = foes.map((x) => theName(s, x)), named = all.length > 6 ? [...all.slice(0, 5), `${inWords(all.length - 5)} more`] : all;
-  return foes.length ? `You are still at war with ${listOf(named)}, and that war goes on.` : '';
+  // (With Peace after the great war switched on, the way out of it is named.)
+  const signs = parleyAll(s).length;
+  return foes.length ? `You are still at war with ${listOf(named)}, and that war goes on.${signs ? ` ${foes.length === 1 ? PARLEY.after.says.lastActOne : signs >= foes.length ? PARLEY.after.says.lastAct : parleyWords(PARLEY.after.says.lastActSome, { N: upFirst(inWords(signs)) })}` : ''}` : '';
 }
 
 function lastActPage(s: Game): Page | null {
@@ -12520,7 +12532,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // its offer. The answer is the act's note: the peace's own news, or the refusal with what is not yet true. The
     // room stays open while it has anything left to show.
     const up = humanUp(s) && !onEve(s);
-    const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? parleyAsk(s, part[2] ?? '', up) : { ok: false, said: '' };
+    const r = part[1] === 'accept' ? parleyAccept(s, part[2] ?? '', up) : part[1] === 'ask' ? (part[2] === 'all' ? parleyAskAll(s, up) : parleyAsk(s, part[2] ?? '', up)) : { ok: false, said: '' };
     return { ok: r.ok, note: r.said, fly, flies, open: r.ok && !parleyHas(s) ? 'close' : '', view: view() };
   }
   if (part[0] === 'annex') {
@@ -13017,6 +13029,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     setParley(s, part[1] === 'on');
     ok = true;
     note = parleySet(s) ? parleyWords(noScript(s) ? PARLEY.says.onSand : PARLEY.says.on, { months: parleyNeed(s), truce: PARLEY.truce }) : PARLEY.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'afterwarrule') {
+    // (Release 2, parley.ts) Peace after the great war, switched in any month. Built switched off.
+    setAfterWar(s, part[1] === 'on');
+    ok = true;
+    note = afterSet(s) ? parleyWords(PARLEY.after.says.on, { quiet: PARLEY.after.quiet }) : PARLEY.after.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'carrierstrikerule') {
@@ -15598,6 +15617,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace by asking, 15 December 2026. Its ship list row ships ON since Brian chose it on 22
   // December. The rule itself is off until this or the options row turns it on.)
   parleyrule: (s) => setParley(s, true),
+  // (Release 2, parley.ts: Peace after the great war, 25 December 2026. Built switched off: its ship list row ships OFF
+  // until Brian says yes.)
+  afterwarrule: (s) => setAfterWar(s, true),
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
   // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)
   shorefreerule: (s) => setShoreFree(s, true),
