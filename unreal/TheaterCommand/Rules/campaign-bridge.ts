@@ -61,7 +61,8 @@ import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk
 import * as everyRule from '../../../src/campaign/turn';
 // (the air war's rules by name too: a rule a later version adds is used when the rules have it, and not missed when they have not)
 import * as everyAirRule from '../../../src/campaign/air';
-import { gunsAlone, homeAlarms } from '../../../src/campaign/danger';
+import { gunsAlone, helpTo, homeAlarms } from '../../../src/campaign/danger';
+import { arrivals, enemyBeside, noteArrivals } from '../../../src/campaign/arrived';
 import { shownAlarms } from '../../../src/campaign/alarms';
 import { cornered, goalThreatWords, goalThreats, type GoalThreat } from '../../../src/campaign/troubleabroad';
 import { STORES_TOLD, cutOffPlaces, cutOffRows, fleetRow, fleetsUncounted, harbourRows } from '../../../src/campaign/forgotten';
@@ -5592,6 +5593,10 @@ function endMonth() {
     // (Release 2, "run the quiet months"; the playtest of 24 December 2026, finding 1.) While a run is in hand, how
     // things stand as he hands the month over is kept, for TC.needsYou to measure the month that opens against. Read only.
     if (quietRun) { try { quietMark = quietMarkOf(s); } catch { quietMark = null; } }
+    // (Release 2, arrived.ts) The enemy he can see beside his ground now: what comes up beside it since is told as his next month opens.
+    let foes0 = new Map<number, number>();
+    const held0 = new Set(s.regions.filter((r) => r.ctrl === me).map((r) => r.id));
+    try { foes0 = enemyBeside(s); } catch { /* the list has one row fewer */ }
     if (onEve(s)) endEve(s);
     else {
       judgeGoals(s, s.human);
@@ -5619,6 +5624,7 @@ function endMonth() {
     if (!fallen && s.human) {
       // (as his month opens, last month's orders to stand are forgotten)
       try { settleStands(s); } catch { /* the marks are dated: an old one counts for nothing */ }
+      try { noteArrivals(s, foes0, held0); } catch { /* the list has one row fewer */ }
       const out = advanceMarches(s);
       // (The same playtest, find 10) An army told to hold because nothing was worth doing there waits again where that has changed.
       try { settleLulls(s); } catch { /* the order stands another month */ }
@@ -8199,6 +8205,25 @@ function abroadRows(s: Game, me: Nation): TodoRow[] {
   return out;
 }
 
+/**
+ * (Release 2; the small countries' playtest of 25 December 2026, find 18: eleven German divisions new beside Salonika's
+ * seven, and a list that said "NEXT AIM: TAKE TIRANA".) The row for an enemy army that came up beside a province of his
+ * this month and outweighs his side there (arrived.ts): one row, the dearest place named and the others in its sentence.
+ * A place that another row of the list speaks of already is not said twice. A press takes the army there in hand.
+ */
+function arrivedRow(s: Game, said: Set<number>): TodoRow | null {
+  const me = s.human!, all = arrivals(s, pictureSight(s)).filter((x) => !said.has(x.region)), x = all[0];
+  if (!x) return null;
+  const r = s.regions[x.region], adj = s.nations[x.by]?.adj ?? 'enemy', long = `A STRONGER ENEMY BESIDE ${r.name.toUpperCase()}`;
+  const n = Math.round(x.held), divs = (k: number): string => `${inWords(k)} ${k === 1 ? 'division' : 'divisions'}`;
+  const own = r.units.some((c) => !c.dead && (c.joint ?? c.nat) === me && c.kind !== 'fort'), help = helpTo(s, me, r.id, [r.id], pictureSight(s));
+  const rest = all.slice(1), more = rest.length ? ` The same goes for ${listNames([...rest.slice(0, 3).map((y) => s.regions[y.region].name), ...(rest.length > 3 ? [`${rest.length - 3} more`] : [])])}.` : '';
+  return {
+    k: `${own ? 'siege' : 'goto'}:${r.id}`, tone: 1, t: long.length <= 34 ? long : 'A STRONGER ENEMY HAS COME UP',
+    tip: `${upFirst(adj)} troops have come up to ${placeName(s.regions[x.from].name)}, beside ${r.name}, and can attack it next month. The enemy has about ${divs(Math.round(x.weight))} beside it, against ${x.held < 0.1 ? 'nobody' : n < 1 ? 'less than one' : inWords(n)} of yours there. ${help ? `Nearest ${own ? 'other ' : ''}help: ${help.name}, ${help.months === 0 ? 'in reach this month' : `${help.months} ${help.months === 1 ? 'month' : 'months'} by ${help.rail ? 'rail' : 'road'}`}.` : `No ${own ? 'other ' : ''}army of yours can come by road or rail.`} Bring more troops there, dig in, or fall back before it comes.${more}`,
+  };
+}
+
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   // (The playtest of 24 December 2026, find 1: 44 walks into open ground in six months, one at a time.) Two or more, and the row opens the page that walks into all of them.
@@ -8476,6 +8501,8 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = movesRow(s, reservesOf(s, pictureSight(s), goalTownsNear(s))) ?? seaWaitRow(s, humanUp(s) && !onEve(s), goalTownsNear(s)) ?? rearRow(s, me); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, troubleabroad.ts; the same playtest, find 7) An army of his in trouble abroad, and a goal town under threat.
   try { out.push(...abroadRows(s, me)); } catch { /* the list stands without the rows */ }
+  // (Release 2, arrived.ts; the small countries' playtest of 25 December 2026, find 18) An enemy army new beside his, and stronger.
+  try { const row = arrivedRow(s, new Set(out.filter((r) => /^(goto|siege):/.test(r.k)).map((r) => Number(r.k.split(':')[1])))); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, forgotten.ts; the Pacific playtest of the same day, finds J34 and J64: Japan's battle fleet lay in harbour
   // for thirty months under one old order of his.) A fleet he keeps for himself and has given nothing to do.
   try { const row = fleetRow(s, me.id, staffRunsDesk(s, 'navy'), (id) => todoStood[`fleet:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }

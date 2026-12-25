@@ -127,6 +127,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   // (A directive is told when it is set. Its two reminders are chores: with them a quiet country stopped three months in every five.)
   // (Set aside while his country is in danger it asks nothing of him either: the alarm itself is what stops a run.)
   { id: 'directive-due', k: '^page:cabinet$', t: 'DIRECTIVE IS (DUE|SET ASIDE)', key: null, by: 'there', why: '' },
+  // (arrived.ts; the small countries' playtest of 25 December 2026, find 18.) A run stops for enemy troops where none stood
+  // by itself, and names the place; so the row adds only the months in which an army there has grown.
+  { id: 'arrived', k: '^(goto|siege):', t: '^A STRONGER ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'woken', k: '^siege:', t: '^THE ENEMY ', key: 'enemy', by: 'title', why: '{t}.' },
   { id: 'besieging', k: '^siege:', t: '^YOU BESIEGE ', key: null, by: 'there', why: '' },
   // (The same playtest, find 1.) Two provinces or more lie open: one row for all of them, which opens MOVE THE ARMY. It stops
@@ -137,7 +140,9 @@ export const QUIET_ROWS: QuietRowClass[] = [
   { id: 'road', k: '^siege:', t: '', key: 'list', by: 'title', why: '{t}.' },
   // (The third playtest of 24 December 2026, find 1; reserves.ts.) Corps that wait in the rear stand on the list for as long
   // as he leaves them: a chore, so it stops no run, and it is told once among the months he did not see.
-  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t}: MOVE THE ARMY sends them up.' },
+  { id: 'reserves', k: '^page:moves$', t: ' WAIT IN THE REAR$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY sends them up).' },
+  // (And those that wait for ships, seareserves.ts: Britain's run of 1939 stopped in November for three of them.)
+  { id: 'reserves-sea', k: '^page:moves$', t: ' WAIT FOR SHIPS$', key: null, by: 'there', why: '', told: '{t} (MOVE THE ARMY ships them out).' },
   { id: 'generals', k: '^generals$', t: '', key: null, by: 'there', why: '' },
   { id: 'idle', k: '^research$', t: '', key: 'research', by: 'count', why: '{t}.' },
   { id: 'route', k: '^page:trade$', t: 'CUT$', key: 'list', by: 'count', why: '{t}.' },
