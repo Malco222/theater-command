@@ -115,6 +115,8 @@ namespace SeaShow
 		 * moon's (degrees, below 0 under the horizon), the moon's bearing (degrees from north) and the share of her lit;
 		 * how far a ship is seen (metres, 0 not said). Look only, apart from vis, which the battle drew. */
 		bool bLight = false;
+		/** A fleet action the rules fight by night (field.night): who sees whom and every star shell are the rules' own. */
+		bool bByNight = false;
 		double SunUp = 90.0, MoonUp = -90.0, MoonFrom = 0.0, MoonLit = 0.0, Seeing = 0.0;
 		/** Boats (the header's subs{scope, deep, crush, dived}): the keel's depth at periscope depth, running deep, and where
 		 * her hull fails (metres below the surface); her best speed dived (metres a second: a Type VIIC's 7.6 knots). */
@@ -143,6 +145,8 @@ namespace SeaShow
 		bool bScreen = false;
 		double Planes = 1.0;
 		bool bStrikeWinding = false;
+		/** By night (the rules' extra.unseen, as each view says): the other side has not made her out. */
+		bool bUnseen = false;
 		/** The battle's own look fields (the ship plan's B1, sim.ts, from claude/project-thread-ty2kvs's look head): set
 		 * when the view carries them, and then read in place of the show's own guesses. */
 		bool bLooks = false;
@@ -246,6 +250,9 @@ namespace SeaShow
 		int Fish = 0;         // sea:torpedo from a boat: the torpedoes of her salvo (0: not said)
 		double Fan = 0.0;     // sea:torpedo from a boat: the salvo's spread, degrees across
 		bool bWakeless = false; // sea:torpedo: electric torpedoes, leaving almost no track
+		// A fleet action by night (sim.ts, field.night), where the event gives them:
+		bool bUnseen = false; // sea:torpedo: let go by ships the other side had not made out: her lookouts see the tracks late
+		double In = 0.0, Burn = 0.0; // sea:starshell: seconds from the gun to the burst, and how long it burns (0: not said)
 		/** sea:surrender (the naval rules, behind their subSurrender switch): the piece she strikes to, an escort or the
 		 * aircraft that forced her up (-1 none said). Her How is "scuttled" (her crew send her down; "scuttle" read the same)
 		 * or "captured" (a boarding party takes her). Her own piece is Unit, so this is read by name, never through it. */
@@ -896,6 +903,8 @@ namespace SeaShow
 		 * hunters' run in on where she was lost and their charges sinking to her (form.md section 5: asdic lost close at 150
 		 * to 300 m, charges 20 to 25 s down). */
 		static constexpr double FoundFor = 90.0;
+		/** How long before it arrives a side's lookouts sight the tracks of a salvo let go unseen by night (the rules' night.fish). */
+		static constexpr double LateSight = 25.0;
 		/** A boat's deck gun and a merchant's guns (the convoy battle's "gun", one gun firing at a time): how far either side
 		 * of where it lies stowed each trains, as the battle modeller's models' mounts turn (their turret.A and turret.Y
 		 * limits, which Tools/convoy_looks reads): a boat's 145 degrees, so it never fires through her own tower (an American
@@ -1162,6 +1171,10 @@ namespace SeaShow
 			bool bFromPoint = false;
 			Vec End;
 			double AimAt = 0.0, Arrive = 0.0, Running = 75.0;
+			// (by night, let go by an enemy nobody had made out: no track in the picture before the lookouts sight it,
+			// LateSight; whose it is, and whether electric, for its track then)
+			bool bHidden = false, bWakeless = false;
+			std::string Nation;
 		};
 		/** A track as it would have been fired at the battle's moment from each ship's place, never drawn (a shadow): the
 		 * shadows keep the room's count and pick the ship a hit strikes as the tracks did before any ship held hers, so the
@@ -1183,7 +1196,7 @@ namespace SeaShow
 		{
 			int Salvo = 0, Ship = -1, Piece = -1, Side = 0;
 			std::string Class, Nation;
-			bool bBoat = false, bWakeless = false;
+			bool bBoat = false, bWakeless = false, bHidden = false;
 			Vec Aim;
 			double Told = 0.0, Arrive = 0.0, Running = 75.0, Fan = 3.5;
 			std::vector<double> Ks, Scatter, Ends;
@@ -1562,6 +1575,8 @@ namespace SeaShow
 		const std::vector<std::vector<std::pair<Vec, double>>>& Foreseen(const Hull& O, double Upto) const;
 		mutable std::map<int, std::vector<std::vector<std::pair<Vec, double>>>> ForeseenWays;
 		mutable double ForeseenAt = -1.0;
+		/** A torpedo's track begins in the picture, from where it is now. */
+		void StartTrack(const Torp& T);
 		/** A held tube fired as planned (its entry taken out of hers). */
 		void LaunchTube(Held& R, size_t Tube, const FirePlace& From, const TubeWay& W);
 		/** Why a held tube's way is not clear now, at the places it may be fired from: 0 her own piece's ships alone, 1 other

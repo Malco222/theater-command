@@ -5,7 +5,8 @@
 //   live_test play <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <manner>
 //       a whole battle by an admiral who points and clicks. Manner: fight (to the end), look (to the end, his hands at the
 //       camera all the time), staff (handed over at 90 s), broken (the rules stop answering at 60 s), hiccup (one call in
-//       fifty fails), throw (as look, but all he does is to spin the wheel at a ship of his from far off, and out again)
+//       fifty fails), throw (as look, but all he does is to spin the wheel at a ship of his from far off, and out again),
+//       night (to the end, in the dark: what nobody of his has made out is not in the picture)
 //   live_test drive <serve.mjs> <rules.js> <spec.json> <drive.txt>
 //       the Mac's own check (Tools/sea_live/mac), played here first: every step of it has to be taken
 
@@ -17,6 +18,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <random>
 
 using FreeEye::Vec;
@@ -191,6 +193,82 @@ namespace
 
 	double Lens(const SeaLiveEye::Shot& P) { return P.Lens; }
 
+	/** A night action as the scene shows it to him: every enemy ship still in the fight in the picture exactly while the rules
+	 * say that his side has made her out, and nothing in the picture that gives another away. */
+	struct Dark
+	{
+		bool bOn = false;
+		std::map<int, bool> Unseen;       // by piece, as the view of the moment says
+		int Frames = 0, Wrong = 0, Hid = 0, Seen = 0, Given = 0, Stars = 0, BadStars = 0, Tracks = 0;
+
+		/** How the camera's way lies to the enemy's side of the board (1: straight at it). */
+		static double Toward(const LiveBench::Stage& S)
+		{
+			double X[2] = {}, Y[2] = {};
+			int N[2] = {};
+			for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+			{
+				const int K = Ship.Side == S.Side ? 0 : 1;
+				X[K] += Ship.At.X; Y[K] += Ship.At.Y; ++N[K];
+			}
+			if (!N[0] || !N[1]) return -1.0;
+			const double Dx = X[1] / N[1] - X[0] / N[0], Dy = Y[1] / N[1] - Y[0] / N[0], Off = std::max(std::hypot(Dx, Dy), 1.0);
+			const Vec Way = S.Seen.Look - S.Seen.Eye;
+			return (Way.X * Dx + Way.Y * Dy) / Off / std::max(std::hypot(Way.X, Way.Y), 1e-6);
+		}
+
+		void Hear(LiveBench::Stage& S)
+		{
+			if (!bOn) return;
+			S.OnEffects = [this, &S](const std::vector<SeaShow::Fx>& All)
+			{
+				for (const SeaShow::Fx& E : All)
+				{
+					if (E.Kind == SeaShow::FxKind::Starshell)
+					{
+						++Stars;
+						BadStars += E.Size > 1.0 && E.Until - S.T > E.Size + 20.0 && E.At.Z > 300.0 ? 0 : 1;
+					}
+					if (E.Side == S.Side || E.Side < 0) continue;
+					if (E.Kind == SeaShow::FxKind::TrackStart) ++Tracks;
+					const SeaShow::ShipOut* Doer = S.Show->Ship(E.Key);
+					const bool bHers = E.Kind == SeaShow::FxKind::Salvo || E.Kind == SeaShow::FxKind::Gun;
+					if (bHers && Doer && Doer->Doing == SeaShow::Fate::Line && !Doer->bShown) { ++Given; if (Given < 4) std::printf("    given away at %.1f: kind %d, ship %d (%s)\n", S.T, static_cast<int>(E.Kind), E.Key, Doer->Class.c_str()); }
+				}
+			};
+		}
+
+		void Look(const LiveBench::Stage& S)
+		{
+			if (!bOn) return;
+			++Frames;
+			Unseen.clear();
+			size_t Last = S.Taken;
+			while (Last > 1 && S.Rec.Views[Last - 1].Head.T > S.T + 1e-9) --Last;
+			if (Last > 0) for (const SeaShow::Piece& P : S.Rec.Views[Last - 1].Pieces) Unseen[P.Id] = P.bUnseen;
+			for (const SeaShow::ShipOut& Ship : S.Show->Ships())
+			{
+				if (Ship.Side == S.Side) { Wrong += Ship.bShown || Ship.Doing == SeaShow::Fate::Gone ? 0 : 1; continue; }
+				if (Ship.Doing != SeaShow::Fate::Line) continue;
+				const auto It = Unseen.find(Ship.Piece);
+				const bool bHide = It != Unseen.end() && It->second;
+				(bHide ? Hid : Seen) += 1;
+				if (Ship.bShown == bHide) { ++Wrong; if (Wrong < 4) std::printf("    wrong at %.1f: ship %d (%s) %s\n", S.T, Ship.Key, Ship.Class.c_str(), bHide ? "shown" : "hidden"); }
+				if (bHide && (Ship.Wake > 0.0 || Ship.Funnel > 0.0)) ++Given;
+			}
+		}
+
+		void Told(const LiveBench::Stage& S) const
+		{
+			std::printf("    by night: %d ships hidden and %d shown over %d frames, %d star shells, %d enemy torpedo tracks\n", Hid, Seen, Frames, Stars, Tracks);
+			Is(S.Rec.Board.bLight && S.Rec.Board.SunUp < -12.0, "the scene is told that it is night");
+			Is(Hid > 0 && Seen > 0, "the enemy lies in the dark first, and is made out");
+			Is(Wrong == 0, Said("a ship is in the picture when she is made out, and not before: %.0f times not", Wrong));
+			Is(Given == 0, Said("no wake, smoke or gun flash gives a hidden ship away: %.0f did", Given));
+			Is(Stars > 0 && BadStars == 0, Said("star shells burst some seconds after the gun and hang: %.0f of %.0f do not", BadStars, Stars));
+		}
+	};
+
 	int Play(int Argc, char** Argv)
 	{
 		if (Argc < 11) return 2;
@@ -199,7 +277,9 @@ namespace
 		const std::string Manner = bThrows ? "look" : Argv[10];
 		LiveBench::Pipe Rules(Argv[2], Argv[3]);
 		std::string Spec, Error;
-		if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + "\"]", Spec, Error)) throw std::runtime_error(Error);
+		if (!Rules.Ask("~spec", std::string("[") + Argv[4] + "," + Argv[5] + ",\"" + Argv[6] + "\"," + Argv[7] + ",\"" + Argv[8] + "\",\"" + Argv[9] + (Manner == "night" ? "\",true]" : "\"]"), Spec, Error)) throw std::runtime_error(Error);
+		Dark Night;
+		Night.bOn = Manner == "night";
 
 		size_t Told = 0;
 		bool bCount = false, bDead = false;
@@ -217,6 +297,7 @@ namespace
 			}
 			return true;
 		});
+		Night.Hear(S);
 		if (!S.Open("customSeaStart", "[" + Spec + "]")) { std::printf("  FAILED to open: %s\n", S.Why.c_str()); return 1; }
 		bCount = true;
 		const size_t Before = S.Rec.Views.front().Events.size();
@@ -239,7 +320,8 @@ namespace
 			Is(SeaLiveEye::NearestHull(S.Looking(0.0), E.X, E.Y) > 15.0, "in open water");
 			int InPicture = 0;
 			for (const SeaShow::ShipOut* Foe : His.Of(false)) InPicture += S.OnScreen(Foe->At.X, Foe->At.Y, 8.0, X, Y) ? 1 : 0;
-			Is(InPicture > 0, "looking past her at the enemy");
+			if (Night.bOn) Is(InPicture == 0 && Night.Toward(S) > 0.0, "looking past her the way the enemy lies, whom nobody has made out");
+			else Is(InPicture > 0, "looking past her at the enemy");
 		}
 
 		const double Dt = 1.0 / 30.0;
@@ -325,6 +407,7 @@ namespace
 
 			const auto Began = std::chrono::steady_clock::now();
 			S.Frame(Step);
+			Night.Look(S);
 			if (bLeaps && !S.Rec.Views.empty())
 				for (; Heard < S.Rec.Views.size(); ++Heard)
 					for (const SeaShow::Event& E : S.Rec.Views[Heard].Events)
@@ -380,7 +463,7 @@ namespace
 					for (const SeaShow::ShipOut* Ship : His.Of(true)) { ++All; Shown += S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y) ? 1 : 0; }
 					for (const SeaShow::ShipOut* Ship : His.Of(false)) Foes += S.OnScreen(Ship->At.X, Ship->At.Y, 8.0, X, Y) ? 1 : 0;
 					Is(Shown * 10 >= All * 6, Said("the crane ends over his fleet: %.0f of %.0f of his ships in the picture", Shown, All));
-					Is(Foes > 0, "and the enemy in it");
+					Is(Night.bOn || Foes > 0, "and the enemy in it");
 					Is(Eye.Z > 300.0 && Eye.Z < 700.0, Said("at %.0f m", Eye.Z));
 				}
 			}
@@ -456,6 +539,7 @@ namespace
 			Is(Before + Told == Given, Said("every event told is shown once: %.0f told, %.0f given", static_cast<double>(Before + Told), static_cast<double>(Given)));
 			Is(S.Live.OrdersSent > 0 && S.Live.OrdersRefused * 3 <= S.Live.OrdersSent, "the rules take his orders");
 		}
+		if (Night.bOn) Night.Told(S);
 		if (Manner == "skip")
 		{
 			Is(Arrived > 0.0 && Leaps > 0, Said("N leads to the first gun: %.0f of them, battle second %.0f", Leaps, Arrived));

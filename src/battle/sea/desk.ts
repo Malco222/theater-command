@@ -148,6 +148,10 @@ export const nightField = (night: SeaNight) => {
   return { ...night, star: { reach, flight, burn, r }, point: SEA.night.point };
 };
 
+/** The same night as the scene's light reads it (SeaFeed.cpp, the form a convoy's night has: degrees, bearings from north): the sun
+ *  well under the horizon and the moon where the rules have her. No 'vis': how far a ship is seen stays the rules' own. */
+const nightLight = ({ moon }: SeaNight) => ({ sun: { up: -18 }, moon: { lit: moon.lit, up: moon.up, from: Math.round((((moon.from * 180) / Math.PI) % 360 + 360) % 360) } });
+
 /**
  * The whole field as the 3D scene reads it (SeaFeed.cpp ReadField): TC.seaStart's field, and what that leaves to the
  * ticket. The recorder (tools/sea-record) writes it at the head of a recording, and a live battle's start hands it as
@@ -169,7 +173,7 @@ export function sceneField(t: SeaTicket, s: Pick<SeaSim, 'wind' | 'windSpeed'>, 
     ...(t.place.ownWater ? { ownWater: true as const } : {}),
     // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
     ...(t.place.admiral ? { admiral: true as const } : {}),
-    ...(t.place.night ? { night: nightField(t.place.night) } : {}),
+    ...(t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}),
   };
 }
 

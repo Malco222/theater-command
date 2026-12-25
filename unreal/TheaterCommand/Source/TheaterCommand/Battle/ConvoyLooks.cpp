@@ -310,9 +310,10 @@ void FConvoyLooks::Effect(const SeaShow::Fx& E, double InNow, bool bInSkip)
 			FStar& S = Stars.AddDefaulted_GetRef();
 			S.Key = E.Key;
 			S.In.Burst = P3(E.At.X, E.At.Y, E.At.Z);
-			S.In.T0 = Now;
+			// (Size: the seconds it still flies before it bursts, a fleet action's)
+			S.In.T0 = Now + FMath::Max(E.Size, 0.0);
 			// (the show's burn-out; a show that gives none, the look's usual)
-			S.In.Until = E.Until > Now + 1.0 ? E.Until : Now + ConvoyLook::StarBurnUsual();
+			S.In.Until = E.Until > S.In.T0 + 1.0 ? E.Until : S.In.T0 + ConvoyLook::StarBurnUsual();
 			if (Show)
 			{
 				const SeaShow::Vec Blow = Show->Wind();

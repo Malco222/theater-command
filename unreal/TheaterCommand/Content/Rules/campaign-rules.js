@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 6555910ac 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1e5430e8b 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -114500,6 +114500,7 @@
     const { reach: reach3, flight, burn, r } = SEA.night.star;
     return { ...night, star: { reach: reach3, flight, burn, r }, point: SEA.night.point };
   };
+  var nightLight = ({ moon }) => ({ sun: { up: -18 }, moon: { lit: moon.lit, up: moon.up, from: Math.round((moon.from * 180 / Math.PI % 360 + 360) % 360) } });
   function sceneField(t, s, P2) {
     const sideOut = (side6) => ({ nat: t[side6].nat, adj: t[side6].adj, human: t[side6].human, fleets: t.place.fleets.filter((f) => f.side === side6).map((f) => ({ id: f.id, name: f.name, ships: f.ships })) });
     return {
@@ -114525,7 +114526,7 @@
       ...t.place.ownWater ? { ownWater: true } : {},
       // And the admiral's orders (place.admiral), for the desk's buttons, tips and warnings.
       ...t.place.admiral ? { admiral: true } : {},
-      ...t.place.night ? { night: nightField(t.place.night) } : {}
+      ...t.place.night ? { night: nightField(t.place.night), light: nightLight(t.place.night) } : {}
     };
   }
   function strikeOf(sim, u) {
