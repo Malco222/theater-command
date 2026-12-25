@@ -2252,6 +2252,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (bFilmedFires)
 		{
 			bFilmedFires = Effects->SetFilm(true, bFilmedColumns); // (without a sheet: a line in the log, and the fires or the columns as before)
+			if (bFlungWater && Effects->HasFilmFling())
+			{
+				S.Show.Columns.Filmed(); // (cheap enough that nearly every shell that misses throws up its water)
+			}
 			// (burning oil's flames ride the real water, row "realsea": its waves are this frame's, since TickRealSea comes
 			// before the kit's Tick; 0 with the flat sea)
 			Effects->SetSeaUp([this](const FVector& World)
@@ -3898,6 +3902,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			{
 				Stage->NearMiss(OnSea, 250.0, Now); // (a battleship's shell close beside a ship shakes her: SetRocking)
 			}
+			if (S.Show.Columns.Heard(S.BattleT, FVector2D::Distance(FVector2D(E.At.X, E.At.Y), FVector2D(S.Show.Eye.X, S.Show.Eye.Y))))
 			{
 				// (heard by its size, as it is drawn: the mix's sea.splashes.<heavy|medium|light|small>, its takes and its
 				// level; a size with none listed is the pack's one shell_splash at -1.9 dB, as every splash was before the
@@ -7065,6 +7070,9 @@ void ASeaBattle::PlanShots()
 	Trial.SetField(S.Rec.Board);
 	// (the player's sight of the enemy's boats as the scene's: a boat not yet found is no shot's subject)
 	Trial.SetMine(S.Show.MineSide());
+	Trial.Columns.Most = S.Show.Columns.Most;
+	Trial.Columns.FarMost = S.Show.Columns.FarMost;
+	Trial.Columns.CloseMost = S.Show.Columns.CloseMost;
 	const double Mid = S.Rec.Board.Size * 0.5;
 	Trial.Eye = SeaShow::Vec(Mid, Mid - 3000.0, 900.0);
 	// U1 hook (under water): the director weighs this same trial for the moments to go under the sea (Battle/SeaUnderCore),

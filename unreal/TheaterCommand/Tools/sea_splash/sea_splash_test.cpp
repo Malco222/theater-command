@@ -551,6 +551,7 @@ namespace
 		Show.SetMine(SeaFeed::SideOf(Rec.Views.front().Head.Me));
 		const double Mid = Rec.Board.Size * 0.5;
 		Show.Eye = SeaShow::Vec(Mid, Mid - 3000.0, 900.0);
+		Show.Columns.Filmed(); // (as ASeaBattle does with the fling's film there)
 		size_t Given = 0;
 		auto TakeNext = [&]() { const SeaFeed::Frame& F = Rec.Views[Given++]; Show.Take(F.Head.T, F.Pieces, F.Events, F.bZones ? &F.Zones : nullptr, F.Head.Contact); };
 		TakeNext();
@@ -613,6 +614,9 @@ namespace
 		Check(Name, Shown > 0 && bRange && Laid[1] <= Laid[0] && Most[1] <= Most[0] && Took[1] < 1.1 * Took[0] + 5.0, Say);
 		std::snprintf(Say, sizeof(Say), "%ld pieces; at most %d a frame; %.0f ms in all", Laid[2], Most[2], Took[2]);
 		Check(Name + ", with the water flung out: no dearer than the strips were", Laid[2] <= Laid[0] && Most[2] <= Most[0] && Took[2] < 1.2 * Took[0] + 10.0, Say);
+		std::snprintf(Say, sizeof(Say), "%d at most of the kit's 3,000 pieces, %d columns at once, %d of %d shells found no room", Most[2], Show.Columns.Peak, Show.Columns.Refused, Show.Columns.Refused + Show.Columns.Given);
+		Check(Name + ", in the filmed columns' room: under a third of the kit's, and most shells throw up their water, which two in three did not in the room as made",
+			Most[2] <= 1000 && Show.Columns.Peak <= Show.Columns.Most && Show.Columns.Refused * 3 <= Show.Columns.Refused + Show.Columns.Given, Say);
 	}
 }
 

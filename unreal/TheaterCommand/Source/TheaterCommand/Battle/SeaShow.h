@@ -732,6 +732,25 @@ namespace SeaShow
 		 * it waits beside a ship for the salvo on its way to her, which found no room left by the destroyers' fire elsewhere. */
 		int Kept = 0;
 		double KeptWithin = 900.0;
+		/**
+		 * The room while a column is one moving picture with the water it flings out (the row seafling and its film there:
+		 * FBattleEffects::HasFilmFling): 34 pieces of the kit's 3,000, not 300 to 450. In the room as made, near half of the
+		 * shells that fell found it full and threw up nothing, some of them 160 m from the film camera
+		 * (Tools/sea_director: a battle of 21 ships had up to 65 to stand at once).
+		 */
+		void Filmed()
+		{
+			Most = 48;
+			FarMost = 36;
+			CloseMost = 7;
+		}
+		/** So many at once within Close of the eye, and the Kept besides (0: as many as there is room for): each of them fills
+		 * much of the picture, and a dozen would paint it ten times over. */
+		int CloseMost = 0;
+		static constexpr double Close = 400.0;
+		/** Whether a shell's fall is heard as well as seen: every one near the eye, and of those farther off as many as when
+		 * no more than 14 stood, so that the sea far away does not take the sounds of the guns. */
+		bool Heard(double T, double FromEye) const { return FromEye <= Near || Standing(T) <= 14; }
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;
@@ -746,7 +765,7 @@ namespace SeaShow
 		struct Lot
 		{
 			double Until = 0.0;
-			bool bFar = false;
+			bool bFar = false, bClose = false;
 		};
 		std::vector<Lot> Lots;
 	};
