@@ -330,6 +330,20 @@ namespace
 		TEXT("tc.Map.NamesUnder"), 1,
 		TEXT("1: the names on the campaign map lie under the armies' flags, a province's name keeps off the place where its army stands and sinks back where one covers it; 0: as before 25 December 2026, over them. The flags at once, the places the next time the names are laid."));
 
+	// (And one of its small ones: from high up Latvia's flag flew over Tallinn, Lithuania's over Riga.)
+	TAutoConsoleVariable<int32> CVarFlagsHome(
+		TEXT("tc.Map.FlagsHome"), 1,
+		TEXT("1: from high up a flag on the campaign map flies close over its own army, its pole no longer than close to, and an army whose flag would fly over another country stands on another side of its town; 0: the pole grows with the flag, as before 25 December 2026. For a launch: -TheaterSet=tc.Map.FlagsHome=0."));
+
+	// (Release 2.) The pictures of 25 December 2026 once more: near Rome a sea lane's dashes lay on the water like bars of
+	// chalk. They are laid as broad as they must be to be seen from high up, and close to that is ten pixels.
+	TAutoConsoleVariable<int32> CVarFineLanes(
+		TEXT("tc.Map.FineLanes"), 1,
+		TEXT("1: the dashes of the sea lanes and trade routes on the campaign map keep to a fine line as the eye comes down; 0: as broad on the ground at every height, as before 25 December 2026."));
+	/** How broad the lanes' dashes are at each of their weights, against the one for the eye high up, and how near the eye is when each takes over. */
+	constexpr double LaneBreadths[] = { 1.0, 0.62, 0.38, 0.23 };
+	constexpr float LaneNearer[] = { 5600.0f, 3400.0f, 2100.0f };
+
 	bool SurfWanted()
 	{
 		static const bool bSurfAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSurf"));
@@ -10307,6 +10321,12 @@ void ACampaignMapActor::FillTownSite(const FCampaignRegion& Region, FMiniatureMe
 				UE_LOG(LogTheater, Verbose, TEXT("Towns: %s has its quay from the real heights' coast"), *Region.Name);
 			}
 		}
+		if (TrueQuaysWanted()) // (release 2, tc.Map.TrueQuays: along the shore, with its ships afloat)
+		{
+			Site.bQuay = SeatQuay(Region.Id, Site.Radius + 16.0, Site.Unit / Site.MapUnit * (Site.bPacked ? 0.85 : 1.0), Site.bQuay, Site.Quay, Site.SeaBearing, Site.Berths);
+			Site.bQuayLow = true;
+			Site.QuayBack = Data.bWorld && Data.FirstBeyond != INDEX_NONE && Region.Id >= Data.FirstBeyond ? 0.6 : 0.0;
+		}
 	}
 	Site.bPlots = bTownPlots && CivicInside(Region.Id);
 	Site.PlotsNear = CivicNear(Region.Id);
@@ -11972,6 +11992,11 @@ bool ACampaignMapActor::NamesUnderWanted()
 	return CVarNamesUnder.GetValueOnGameThread() != 0;
 }
 
+bool ACampaignMapActor::FlagsHomeWanted()
+{
+	return CVarFlagsHome.GetValueOnAnyThread() != 0; // (the shipyards' and airfields' seats ask it from many threads)
+}
+
 void ACampaignMapActor::ArmyRounds(TArray<FVector>& Out) const
 {
 	Out.Reset(Pieces.Num());
@@ -12537,7 +12562,8 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 	auto Collect = [this, &Region, Wanted](double Size, TArray<FVector2D>& Spots)
 	{
 		const double Out = TownRadius(Region.Id) + 8.0 * Size, Apart = 14.6 * Size;
-		auto Try = [this, &Region, &Spots, Wanted, Apart](const FVector2D& Spot)
+		bool bFlagHome = FlagsHomeWanted(); // (release 2, tc.Map.FlagsHome: see below)
+		auto Try = [this, &Region, &Spots, &bFlagHome, Wanted, Apart](const FVector2D& Spot)
 		{
 			if (Spots.Num() >= Wanted || Data.FindRegionAt(Spot.X, Spot.Y) != Region.Id || GroundAt(Spot.X, Spot.Y) <= 0.0f)
 			{
@@ -12550,20 +12576,37 @@ FVector ACampaignMapActor::ArmySpot(int32 RegionId, int32 Slot, int32 Count, boo
 					return;
 				}
 			}
+			// (from high up its flag is seen this far north and east of it)
+			const int32 Under = bFlagHome ? Data.FindRegionAt(Spot.X + 7.0, Spot.Y - 18.0) : INDEX_NONE;
+			if (Under != INDEX_NONE && Data.Regions[Under].Home != Region.Home)
+			{
+				return;
+			}
 			Spots.Add(Spot);
 		};
 		auto Toward = [](double Bearing) { const double Rad = FMath::DegreesToRadians(Bearing); return FVector2D(FMath::Sin(Rad), -FMath::Cos(Rad)); }; // (degrees east of north)
-		for (int32 K = 0; K < 3; ++K)
+		auto Beside = [&Try, &Toward, &Region, Out, Apart]()
 		{
-			Try(Region.Center + FVector2D(0.34 * Out + Apart * K, -0.94 * Out));
-		}
-		for (int32 K = 0; K < 3; ++K)
+			for (int32 K = 0; K < 3; ++K)
+			{
+				Try(Region.Center + FVector2D(0.34 * Out + Apart * K, -0.94 * Out));
+			}
+			for (int32 K = 0; K < 3; ++K)
+			{
+				Try(Region.Center + FVector2D(-0.34 * Out - Apart * K, -0.94 * Out));
+			}
+			for (const double Bearing : { 75.0, -75.0, 125.0, -125.0, 180.0, 100.0, -100.0, 150.0, -150.0 })
+			{
+				Try(Region.Center + Toward(Bearing) * Out);
+			}
+		};
+		// (Release 2, tc.Map.FlagsHome: first the places from which its flag flies over its own country, or the sea; a town
+		// close under a northern border had its army's flag over the neighbour. Then the rest, as before.)
+		Beside();
+		if (bFlagHome)
 		{
-			Try(Region.Center + FVector2D(-0.34 * Out - Apart * K, -0.94 * Out));
-		}
-		for (const double Bearing : { 75.0, -75.0, 125.0, -125.0, 180.0, 100.0, -100.0, 150.0, -150.0 })
-		{
-			Try(Region.Center + Toward(Bearing) * Out);
+			bFlagHome = false;
+			Beside();
 		}
 		for (const double Further : { 6.0, 12.0, 20.0, 30.0 })
 		{
@@ -16421,6 +16464,11 @@ void ACampaignMapActor::ShowLanes(const TArray<FViewLane>& Lanes)
 	{
 		Key += TEXT("~");
 	}
+	const bool bFine = CVarFineLanes.GetValueOnGameThread() != 0;
+	if (bFine)
+	{
+		Key += TEXT("^");
+	}
 	if (Key == ShownLanes)
 	{
 		return;
@@ -16502,8 +16550,49 @@ void ACampaignMapActor::ShowLanes(const TArray<FViewLane>& Lanes)
 		LanesInk->SetScalarParameterValue(TEXT("Brightness"), 1.0f);
 		ShownNight = -1.0f; // (so that the hour's light is laid on it at once)
 	}
-	Buffers.Commit(LanesMesh, 0, LanesInk ? static_cast<UMaterialInterface*>(LanesInk) : static_cast<UMaterialInterface*>(HighlightMaterial));
+	UMaterialInterface* const LaneInk = LanesInk ? static_cast<UMaterialInterface*>(LanesInk) : static_cast<UMaterialInterface*>(HighlightMaterial);
+	if (Buffers.Commit(LanesMesh, 0, LaneInk) && bFine)
+	{
+		// (Release 2, tc.Map.FineLanes: the same dashes drawn in toward their middle line for the eye nearer by, each weight a
+		// section of its own; UpdateLanes shows one. A ribbon's points come in pairs, its left edge and its right.)
+		for (int32 Weight = 1; Weight < static_cast<int32>(UE_ARRAY_COUNT(LaneBreadths)); ++Weight)
+		{
+			FCampaignMeshBuffers Finer = Buffers;
+			for (int32 Left = 0; Left + 1 < Finer.Vertices.Num(); Left += 2)
+			{
+				const FVector Middle = 0.5 * (Buffers.Vertices[Left] + Buffers.Vertices[Left + 1]);
+				Finer.Vertices[Left] = Middle + (Buffers.Vertices[Left] - Middle) * LaneBreadths[Weight];
+				Finer.Vertices[Left + 1] = Middle + (Buffers.Vertices[Left + 1] - Middle) * LaneBreadths[Weight];
+			}
+			Finer.Commit(LanesMesh, Weight, LaneInk);
+		}
+	}
+	LanesWeight = INDEX_NONE;
+	UpdateLanes(LanesSeenFrom);
 	SetNight(NightNow, bLamplightNow);
+}
+
+void ACampaignMapActor::UpdateLanes(float CameraDistance)
+{
+	LanesSeenFrom = CameraDistance;
+	if (!LanesMesh || LanesMesh->GetNumSections() < 2)
+	{
+		return; // (none are drawn, or at one breadth only)
+	}
+	int32 Weight = 0;
+	for (const float Nearer : LaneNearer)
+	{
+		// (a little farther off to go back to the broader than to come to the finer: a hand on the wheel does not make them flicker)
+		Weight += CameraDistance < Nearer * (LanesWeight > Weight ? 1.06f : 1.0f) ? 1 : 0;
+	}
+	if (Weight != LanesWeight)
+	{
+		LanesWeight = Weight;
+		for (int32 Section = 0; Section < LanesMesh->GetNumSections(); ++Section)
+		{
+			LanesMesh->SetMeshSectionVisible(Section, Section == Weight);
+		}
+	}
 }
 
 FString ACampaignMapActor::ModelFor(const FString& Nation, const FString& Kind)
@@ -16622,6 +16711,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 			const FVector2D Middle = Region->Center;
 			const double High = U * VerticalScale;
 			Site.Ground = [U, High, Middle](double X, double Y, double Lift) { return FVector((Middle.Y - Y) * U, (X - Middle.X) * U, Lift * High); };
+			Site.bQuayLow = false; // (its board is flat, and its water lies at the board's own height)
 			Site.bPlots = false;
 			// (Release 2, tc.Map.TrueTowns: the town wears its sheet here too; its board, built after it, its plain paint.)
 			Built.bTrim = TownMaterial != nullptr;
@@ -20410,6 +20500,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateAgents(CameraDistance, CameraYaw); // (before the signs: from high up each agent is one of them)
 	UpdateCutLamps(CameraDistance);
 	UpdateRailLight(CameraDistance);
+	UpdateLanes(CameraDistance);
 	UpdateTrains(CameraFocus, CameraDistance);
 	UpdateColumns(CameraFocus, CameraDistance); // (release 2: supply columns' convoys on the roads, CampaignColumns.cpp)
 	UpdatePortLife(CameraFocus, CameraDistance); // (release 2: the little ships at the ports, CampaignPortLife.cpp; tc.Map.PortLife)
