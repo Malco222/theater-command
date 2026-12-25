@@ -4805,8 +4805,10 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **his canopy**: he pulls after a free fall of 0.6 to 2.3 air seconds; the silk streams out in half a second, fills from the crown in 0.8, squids and springs, and is full on the battle's own
      moment, to the frame, with the crack of it there; it swings him, less and less, and carries him with the smoke's wind at 6 to 10 m/s down;
    - **down**: on land he folds at the knees and the silk falls over downwind; in the sea it spreads on the water beside a man in a yellow vest. Seen for 150 air s;
-   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 4,500 triangles within
+   - **what is drawn**: a man of 1.75 m in his air force's flying clothes, helmet, goggles, life vest and harness, risers, 24 lines and 24 gores of silk with the sun through it: some 6,000 triangles within
      60 m, 1,400 at 400 m, 480 at 1.2 km and 100 far off, all in the one mesh of small things.
+   Mended the same day (found by the thread "Make air battles grand and epic"): tan patches like windows stood in a canopy for the half second it filled. Which side of the silk is seen was asked by the way
+   from the hem's middle, wrong wherever the silk looks down or folds in; now the order of its points gives it, all over. Within 60 m the canopy has 18 rings, no longer 10, so its top is round.
    A man too near the ground for an open canopy leaves sooner, and from under 100 m is not shown: nobody is ever seen to come to harm, as before. Looks only; the dice are thrown as they were, so every
    aircraft, hit and fire goes as before. The crews' radio counts him for the aircraft he left (Thing::Man.From), no longer for the nearest falling one.
    Off: -TheaterAirOldChutes (as before, to the byte). The log: "Air battle: crews who bail out leave by their own hatches and come down under parachutes that stream out and fill".
@@ -4874,6 +4876,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    - **a smoking engine, a leaking one, a dead one** (smoke, oil, streak, spent, doused) trail the same filmed billows as a fire, from the engine on, brown grey or nearly black by the kind;
    - **old smoke** of every kind that burns or smokes hangs in filmed lumps, fading in from 28 pixels wide, and a length of it that points at the eye is one soft round (LayRound), not a dash;
    - **the flame** begins narrow and thin over a slim yellow heart and is at its full strength some 2.5 m on (film_tongue, Battle::LayStream); the loose soft balls at its tips are gone.
+     A burning tank's flame, 20 m and longer, was a pipe with square shoulders 7 m behind the engine at first: it is a short flame at the root now, with the long one widening out of it (Battle::FilmStreams, Bit::TongueLong; picture 37).
    A holed radiator's white vapour is as it was: filmed, it was a rope.
    Cost: over the three recordings on average fewer pieces than before (Bremen 144 to 141, Midway 70 to 65, Oahu 34 to 26) and a little less time; one aircraft that only smokes has some 170 where it had 100.
    Off: -TheaterAirOldEngineSmoke (as before, to the byte). The log: "Air battle: the smoke of hit engines and old smoke rolls and hangs as filmed smoke". New content: that recipe; TC_REBUILD: nothing.
@@ -4937,3 +4940,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    colour as one passes 300 m. Wrong: a star that flickers or shows through a wing, a gap in an outline, an aircraft that turns lighter or
    darker or glossier at 300, 700 or 1,500 m, or airscrews that vanish at 300 m. In the first battle after it is switched on, short stops as
    its new paints are first seen are the engine making them ready, once.
+192. **What a round leaves on the aircraft it strikes** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphics", and of planes that are hit: "i like the debris coming off the planes when
+   hit"). What was wrong: a 20 mm shell was a painted star of three points, then a soft black blob shaped like a spade and a round clod or two; a machine gun's round one white chip, near by a paper cut-out. Now, in one recipe
+   laid on the air battle's kits (Content/Effects/battle-fx-air-strike.json; `TheaterFx::Battle::StrikeFilm`) and only where the kit has a filmed fire on:
+   - **a shell** bursts in a white flash and a torn ball of fire a metre or two across, out in a blink, whose smoke stays hanging where she was struck while she flies on out of it; the hole trails grey smoke for a quarter to
+     half a second; sparks fly; and two to five torn sheets of her skin turn over and glint as they fall behind;
+   - **a bullet or a flak splinter** is a glowing spark with a wisp of pale smoke, now and then a spark or a flake of paint;
+   - **a ship's 25 and 40 mm shells** burst as shells do. Before, they struck as bullets, for the kit has no row of its own for them.
+   When, where and how often a round strikes is the battle's, as before; so are the marks on her skin, the spray of oil or fuel out of the hole (flyOilFilm) and the sound.
+   Cost: a shell some 18 pieces at most near by where it had 10, from 450 m off three; over Bremen's whole raid, seen from beside a bomber that is struck seven times, 143 pieces on average against 142 and at most 622 against 618.
+   Off: -TheaterAirOldStrikes (as before, to the byte), or without filmed fire. The log: "Air battle: a shell that strikes an aircraft bursts in fire and torn smoke and tears off her skin". New content: that recipe; TC_REBUILD: nothing.
+   Tests: air_strike_test (left behind and never ahead of her; the hole's smoke; her skin; each kind of round; from far off; a long fight; off to the byte; no number that is none; the scene's side).
+   Picture 38 in /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Bremen, a B-17 with a fighter behind her: a flash on her wing, a ball of fire that is smoke before it is past her tail, thin grey smoke out of the hole, bits of metal that glint. At Midway, a bomber in the ships' fire
+   struck by the same bursts. Wrong: a star of points, a black spade, a ball of fire that flies along with her, a white chip, sheets of metal as large as a door, or fewer pictures a second than with -TheaterAirOldStrikes.

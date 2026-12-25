@@ -387,10 +387,35 @@ int main(int Argc, char** Argv)
 			for (int J = 1; J <= 10; ++J) Long += std::hypot(Wide[J] - Wide[J - 1], Under[J] - Under[J - 1]);
 			Longest = std::max(Longest, std::fabs(Long - AirBail::SilkLong));
 		}
+		// (Its outside is outside all over: down a gore no piece faces the other way from the one above it. The silk under
+		// the ball of air was once taken for its inside.)
+		int Turned = 0, Pieces = 0;
+		for (uint32_t Own = 1; Own < 7; ++Own)
+		{
+			for (double Age = 1.0; Age < 3.5; Age += 0.05)
+			{
+				AirBail::Man M;
+				M.bOn = true;
+				M.Own = Own;
+				M.Opens = 3.0;
+				const Vec Wind(3.0, -2.0, 0.0), Vel(40.0, 0.0, -30.0);
+				const AirBail::Finish F = AirBail::FinishAt(30.0);
+				AirBail::Mesh Silk;
+				AirBail::DrawSilk(Silk, M, Age, AirBail::StanceAt(M, Vel, Age, Wind), F, Sun, Wind);
+				if (AirBail::Filled(M, Age) <= -1.0) continue;
+				// (a gore's piece of the crown is two triangles, the outer first; every other is four, the outer two first)
+				const auto Faces = [&](int K, int J) { return Silk.Outward[static_cast<size_t>(K == 0 ? J * 2 : F.Round * 2 + ((K - 1) * F.Round + J) * 4)]; };
+				for (int K = 1; K < F.Rings; ++K)
+				{
+					for (int J = 0; J < F.Round; ++J) { ++Pieces; if (Faces(K, J).Dot(Faces(K - 1, J)) < -0.2) ++Turned; }
+				}
+			}
+		}
+		Check(Pieces > 0 && Turned == 0, "B6 the silk's outside is outside all over as it fills", std::to_string(Turned) + " of " + std::to_string(Pieces) + " pieces turned over");
 		Check(Wrong == 0, "B6 every point, facing and colour is one", std::to_string(Wrong) + " wrong");
 		Check(Short == 0, "B6 he is never thrown from one place to another", std::to_string(Short) + " times");
 		Check(Longest < 0.6, "B6 the silk keeps its length as it fills", Say("%.2f m off at most of %.2f", Longest, AirBail::SilkLong));
-		Check(Triangles[0] < 5200 && Triangles[1] < 4200 && Triangles[2] < 1500 && Triangles[3] < 520 && Triangles[4] < 120, "B6 triangles by how far off he is",
+		Check(Triangles[0] < 6100 && Triangles[1] < 4200 && Triangles[2] < 1500 && Triangles[3] < 520 && Triangles[4] < 120, "B6 triangles by how far off he is",
 			std::to_string(Triangles[0]) + " at 30 m, " + std::to_string(Triangles[1]) + " at 120, " + std::to_string(Triangles[2]) + " at 400, " + std::to_string(Triangles[3]) + " at 1,200, " + std::to_string(Triangles[4]) + " at 4,000");
 	}
 

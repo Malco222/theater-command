@@ -9,7 +9,8 @@
 //   B. her smoke is filmed from the engine on, and no soft piece stands between them;
 //   C. the old smoke of every kind has filmed lumps and no soft balls;
 //   D. the filmed flame's root is narrow, thin and gone at its corners, at the engine; today's is a straight edge; and the
-//      soft strip that ended square under the flame's lower side is gone;
+//      soft strip that ended square under the flame's lower side is gone; and a burning tank's long flame widens on its way
+//      back, where it had been a pipe with square shoulders a few metres behind the engine;
 //   E. about as many pieces as today; nothing that is not a number; and without filmed fires no filmed piece at all;
 //   F. a holed radiator's white vapour and an aircraft that is not hit: to the byte as today.
 //
@@ -29,6 +30,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -121,6 +123,7 @@ namespace
 		double FilmFrom = -1.0e9; // the foremost point a piece of filmed smoke reaches
 		// the flame's first points against the rest of its picture: strength and width, and how far they are from the engine
 		double RootThick = 0.0, CornerThick = 0.0, RootWide = 0.0, RootOff = 0.0;
+		double Wide5 = 0.0, Wide20 = 0.0; // how wide the widest flame's body is 5 m and 20 m behind the engine
 		bool bNumbers = true;
 		uint64_t Told = 1469598103934665603ull;
 	};
@@ -214,12 +217,14 @@ namespace
 				{
 					++S.Flames;
 					double Rest = 0.0, Corner = 0.0, Root = 0.0, RootHalf = 0.0, RestHalf = 0.0, Far = 0.0;
+					std::vector<std::pair<double, double>> Edge; // (the body's side: how far back, and how far from the line it burns along)
 					for (size_t I = 1; I < Per; ++I)
 					{
 						double U = 0.0, W = 0.0;
 						Fx.FilmSpot(static_cast<int>(I), U, W);
 						const double A = Col[I * 4 + 3], Aside = std::hypot(At[I].Y - Engine.Y, At[I].Z - Engine.Z);
 						if (U > 0.2) Rest = std::max(Rest, A);
+						if ((U < 0.01 && std::fabs(W - 2.0 / 3.0) < 0.01) || (U > 0.2 && U < 0.8 && std::fabs(W - 0.75) < 0.01)) Edge.push_back({ Engine.X - At[I].X, Aside });
 						if (U > 0.2 && U < 0.3 && W > 0.2 && W < 0.8) RestHalf = std::max(RestHalf, Aside);
 						if (U > 0.01) continue;
 						if (std::fabs(2.0 * W - 1.0) > 0.99) Corner = std::max(Corner, A);
@@ -236,6 +241,13 @@ namespace
 						S.CornerThick = std::max(S.CornerThick, Corner / Rest);
 						S.RootWide = std::max(S.RootWide, RootHalf / std::max(0.01, RestHalf));
 						S.RootOff = std::max(S.RootOff, Far);
+						std::sort(Edge.begin(), Edge.end());
+						for (size_t I = 1; I < Edge.size(); ++I)
+						{
+							const auto At_ = [&](double X) { return Edge[I - 1].second + (Edge[I].second - Edge[I - 1].second) * (X - Edge[I - 1].first) / std::max(0.01, Edge[I].first - Edge[I - 1].first); };
+							if (Edge[I - 1].first <= 5.0 && Edge[I].first > 5.0) S.Wide5 = std::max(S.Wide5, 2.0 * At_(5.0));
+							if (Edge[I - 1].first <= 20.0 && Edge[I].first > 20.0) S.Wide20 = std::max(S.Wide20, 2.0 * At_(20.0));
+						}
 					}
 				}
 				else if (Kind_ > 0.5f)
@@ -283,6 +295,10 @@ namespace
 				Check(B[2].Flames >= 2 && B[2].RootThick < 0.2 && B[2].CornerThick < 0.01 && B[2].RootWide < 0.75 && B[2].RootOff < 1.5, "the flame begins as a tongue at the engine",
 					Said("%.2f of its strength there and %.2f at the corners, %.2f of its width, within %.1f m", B[2].RootThick, B[2].CornerThick, B[2].RootWide, B[2].RootOff));
 				Check(A[2].RootThick > 0.99 && A[2].CornerThick > 0.99, "where today's begins with a straight edge", Said("%.2f and %.2f", A[2].RootThick, A[2].CornerThick));
+				if (!std::strcmp(F.Kind, "fuel"))
+				{
+					Check(B[2].Wide20 > 2.0 && B[2].Wide5 < 0.7 * B[2].Wide20, "and widens on its way back, not a pipe", Said("%.1f m wide at 5 m, %.1f m at 20 m", B[2].Wide5, B[2].Wide20));
+				}
 				Check(B[2].SootNear == 0, "and no soft strip of smoke with a square end lies in it", Said("%d; today %d", B[2].SootNear, A[2].SootNear));
 			}
 			Check(B[3].Balls <= 1 && A[3].Balls >= 15 && B[3].Film > A[3].Film, "old smoke of filmed lumps, not a rope of soft balls", Said("%d balls and %d filmed, today %d and %d", B[3].Balls, B[3].Film, A[3].Balls, A[3].Film));
