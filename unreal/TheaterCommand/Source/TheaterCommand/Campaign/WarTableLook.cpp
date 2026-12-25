@@ -1,0 +1,1347 @@
+#include "Campaign/WarTableLook.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <utility>
+
+// (Release 2, war meetings and messages to allies.) See WarTableLook.h: the rules' answer read, and laid out. No engine here.
+
+namespace WarTableLook
+{
+	namespace
+	{
+		// -----------------------------------------------------------------------------------------------------------
+		// The rules' JSON
+
+		struct FValue
+		{
+			enum class EKind : uint8_t { Null, Flag, Number, Text, List, Object } Kind = EKind::Null;
+			bool bFlag = false;
+			double Number = 0;
+			std::string Text;
+			std::vector<FValue> Items;
+			std::vector<std::pair<std::string, FValue>> Fields;
+
+			const FValue* Field(std::string_view Name) const
+			{
+				for (const auto& Each : Fields)
+				{
+					if (Each.first == Name) { return &Each.second; }
+				}
+				return nullptr;
+			}
+		};
+
+		class FReader
+		{
+		public:
+			explicit FReader(std::string_view InText) : Text(InText) {}
+			bool Read(FValue& Out) { return Value(Out, 0) && (Skip(), At == Text.size()); }
+			size_t Where() const { return At; }
+
+		private:
+			std::string_view Text;
+			size_t At = 0;
+
+			void Skip() { while (At < Text.size() && (Text[At] == ' ' || Text[At] == '\n' || Text[At] == '\r' || Text[At] == '\t')) { ++At; } }
+			bool Take(char Ch) { Skip(); if (At < Text.size() && Text[At] == Ch) { ++At; return true; } return false; }
+			bool Word(std::string_view Name) { if (Text.substr(At, Name.size()) != Name) { return false; } At += Name.size(); return true; }
+
+			static void AddUtf8(std::string& Out, uint32_t Code)
+			{
+				if (Code < 0x80) { Out += static_cast<char>(Code); }
+				else if (Code < 0x800) { Out += static_cast<char>(0xC0 | (Code >> 6)); Out += static_cast<char>(0x80 | (Code & 0x3F)); }
+				else if (Code < 0x10000) { Out += static_cast<char>(0xE0 | (Code >> 12)); Out += static_cast<char>(0x80 | ((Code >> 6) & 0x3F)); Out += static_cast<char>(0x80 | (Code & 0x3F)); }
+				else { Out += static_cast<char>(0xF0 | (Code >> 18)); Out += static_cast<char>(0x80 | ((Code >> 12) & 0x3F)); Out += static_cast<char>(0x80 | ((Code >> 6) & 0x3F)); Out += static_cast<char>(0x80 | (Code & 0x3F)); }
+			}
+			bool Hex(uint32_t& Out)
+			{
+				if (At + 4 > Text.size()) { return false; }
+				Out = 0;
+				for (int K = 0; K < 4; ++K)
+				{
+					const char Ch = Text[At++];
+					const int Digit = Ch >= '0' && Ch <= '9' ? Ch - '0' : Ch >= 'a' && Ch <= 'f' ? Ch - 'a' + 10 : Ch >= 'A' && Ch <= 'F' ? Ch - 'A' + 10 : -1;
+					if (Digit < 0) { return false; }
+					Out = Out * 16 + static_cast<uint32_t>(Digit);
+				}
+				return true;
+			}
+			bool String(std::string& Out)
+			{
+				if (!Take('"')) { return false; }
+				while (At < Text.size())
+				{
+					const char Ch = Text[At++];
+					if (Ch == '"') { return true; }
+					if (Ch != '\\') { Out += Ch; continue; }
+					if (At >= Text.size()) { return false; }
+					const char Kind = Text[At++];
+					switch (Kind)
+					{
+					case 'n': Out += '\n'; break;
+					case 't': Out += '\t'; break;
+					case 'r': case 'b': case 'f': break;
+					case 'u':
+					{
+						uint32_t Code = 0, Low = 0;
+						if (!Hex(Code)) { return false; }
+						if (Code >= 0xD800 && Code < 0xDC00 && Text.substr(At, 2) == "\\u") { At += 2; if (!Hex(Low)) { return false; } Code = 0x10000 + ((Code - 0xD800) << 10) + (Low - 0xDC00); }
+						AddUtf8(Out, Code);
+						break;
+					}
+					default: Out += Kind; break;
+					}
+				}
+				return false;
+			}
+			bool Value(FValue& Out, int Deep)
+			{
+				if (Deep > 24) { return false; }
+				Skip();
+				if (At >= Text.size()) { return false; }
+				const char Ch = Text[At];
+				if (Ch == '{')
+				{
+					++At; Out.Kind = FValue::EKind::Object;
+					if (Take('}')) { return true; }
+					do
+					{
+						std::string Name;
+						Skip();
+						if (!String(Name) || !Take(':')) { return false; }
+						Out.Fields.emplace_back(std::move(Name), FValue());
+						if (!Value(Out.Fields.back().second, Deep + 1)) { return false; }
+					}
+					while (Take(','));
+					return Take('}');
+				}
+				if (Ch == '[')
+				{
+					++At; Out.Kind = FValue::EKind::List;
+					if (Take(']')) { return true; }
+					do { Out.Items.emplace_back(); if (!Value(Out.Items.back(), Deep + 1)) { return false; } } while (Take(','));
+					return Take(']');
+				}
+				if (Ch == '"') { Out.Kind = FValue::EKind::Text; return String(Out.Text); }
+				if (Word("true")) { Out.Kind = FValue::EKind::Flag; Out.bFlag = true; return true; }
+				if (Word("false")) { Out.Kind = FValue::EKind::Flag; return true; }
+				if (Word("null")) { return true; }
+				const size_t From = At;
+				while (At < Text.size() && (std::string_view("+-.eE0123456789").find(Text[At]) != std::string_view::npos)) { ++At; }
+				if (At == From) { return false; }
+				Out.Kind = FValue::EKind::Number;
+				Out.Number = std::strtod(std::string(Text.substr(From, At - From)).c_str(), nullptr);
+				return true;
+			}
+		};
+
+		/** The rules write plain marks; a printed page has curled ones: an opening quote at a line's or a word's start, else a closing one. */
+		std::string Curled(const std::string& Text)
+		{
+			std::string Out;
+			Out.reserve(Text.size() + 8);
+			for (size_t K = 0; K < Text.size(); ++K)
+			{
+				const char Ch = Text[K];
+				const bool bStart = K == 0 || Text[K - 1] == ' ' || Text[K - 1] == '\n' || Text[K - 1] == '(';
+				if (Ch == '"') { Out += bStart ? "\xE2\x80\x9C" : "\xE2\x80\x9D"; }
+				else if (Ch == '\'') { Out += bStart ? "\xE2\x80\x98" : "\xE2\x80\x99"; }
+				else { Out += Ch; }
+			}
+			return Out;
+		}
+		void Get(const FValue& V, const char* Name, std::string& Out)
+		{
+			if (const FValue* F = V.Field(Name)) { if (F->Kind == FValue::EKind::Text) { Out = std::string_view(Name) == "act" ? F->Text : Curled(F->Text); } }
+		}
+		void Get(const FValue& V, const char* Name, bool& Out) { if (const FValue* F = V.Field(Name)) { if (F->Kind == FValue::EKind::Flag) { Out = F->bFlag; } } }
+		void Get(const FValue& V, const char* Name, double& Out) { if (const FValue* F = V.Field(Name)) { if (F->Kind == FValue::EKind::Number) { Out = F->Number; } } }
+		void Get(const FValue& V, const char* Name, int& Out) { double N = Out; Get(V, Name, N); Out = static_cast<int>(N); }
+		void Get(const FValue& V, const char* Name, std::vector<std::string>& Out)
+		{
+			if (const FValue* F = V.Field(Name)) { for (const FValue& Each : F->Items) { if (Each.Kind == FValue::EKind::Text) { Out.push_back(Curled(Each.Text)); } } }
+		}
+		template <typename T, typename Fn> void Each(const FValue& V, const char* Name, std::vector<T>& Out, Fn Take)
+		{
+			if (const FValue* F = V.Field(Name)) { for (const FValue& One : F->Items) { Out.emplace_back(); Take(One, Out.back()); } }
+		}
+		void Take(const FValue& V, FBtn& B)
+		{
+			Get(V, "label", B.Label); Get(V, "act", B.Act); Get(V, "tip", B.Tip); Get(V, "ok", B.bOk); Get(V, "on", B.bOn); Get(V, "up", B.Up);
+		}
+		void Buttons(const FValue& V, const char* Name, std::vector<FBtn>& Out) { Each(V, Name, Out, [](const FValue& One, FBtn& B) { Take(One, B); }); }
+
+		// -----------------------------------------------------------------------------------------------------------
+		// The kit: the drawings' colours, faces and pieces
+
+		namespace Kit
+		{
+			constexpr uint32_t Panel = 0x2B1F17, Card = 0x1F1A15, CardOn = 0x2C2318, Edge = 0x9A7A4C, CardEdge = 0x5D4D35, Brass = 0xE0B872, Kicker = 0xC9A55A,
+				Cream = 0xEDE6D6, Bright = 0xF1E9D8, Quote = 0xF1E3C4, Muted = 0xA89F8D, Good = 0x9CC08A, Bad = 0xE08A6A, Fair = 0xE3B04B, Dark = 0x2A1C0C, Ink = 0x2B2115,
+				MyArrow = 0xE8BD6C, AllyArrow = 0xC9705A, SecondArrow = 0xE6B94A;
+		}
+
+		const FFace Body{ EFace::Serif, 21, 0 }, Small{ EFace::Serif, 18, 0 }, SmallItalic{ EFace::SerifItalic, 18, 0 }, BodyItalic{ EFace::SerifItalic, 21, 0 }, BodyBold{ EFace::SerifBold, 21, 0 },
+			Head{ EFace::Serif, 44, 0 }, HeadSmall{ EFace::Serif, 38, 0 }, Name{ EFace::SerifBold, 31, 0 }, NameSmall{ EFace::SerifBold, 27, 0 }, KickerFace{ EFace::TypedBold, 16, 90 }, KickerBig{ EFace::TypedBold, 18, 90 },
+			ButtonFace{ EFace::TypedBold, 17, 70 }, ButtonBig{ EFace::TypedBold, 19.5, 70 }, ChipFace{ EFace::Serif, 20, 0 }, ChipOn{ EFace::SerifBold, 20, 0 }, ChipSmall{ EFace::Serif, 18, 0 }, ChipSmallOn{ EFace::SerifBold, 18, 0 },
+			BadgeFace{ EFace::TypedBold, 19, 60 }, BadgeSmall{ EFace::TypedBold, 16, 60 }, TypedBody{ EFace::Typed, 21, 0 }, TypedBold{ EFace::TypedBold, 21, 0 }, TypedHead{ EFace::TypedBold, 24, 40 };
+
+		/** The words of a line in capitals, as the typed faces have them (plain letters only; the rules write the rest). */
+		std::string Upper(std::string Text)
+		{
+			for (char& Ch : Text) { if (Ch >= 'a' && Ch <= 'z') { Ch = static_cast<char>(Ch - 'a' + 'A'); } }
+			return Text;
+		}
+
+		void BadgeInks(const std::string& Tone, uint32_t& Fill, uint32_t& Words)
+		{
+			Fill = Tone == "good" ? 0x33502C : Tone == "fair" ? 0x6E5013 : Tone == "bad" ? 0x6F2C21 : 0x3A3128;
+			Words = Tone == "good" ? 0xD5EFC6 : Tone == "fair" ? 0xFFE3A0 : Tone == "bad" ? 0xFFD8CB : 0xCFC6B4;
+		}
+
+		struct FPen
+		{
+			const FMeasure& Measure;
+			std::vector<FDraw>& Out;
+			std::vector<FHit>* Hits = nullptr;
+			double Turn = 0;
+			FPt Mid{};
+
+			FDraw& Add(EDraw Kind, const FRect& At) const
+			{
+				FDraw D;
+				D.Kind = Kind; D.At = At; D.Turn = Turn; D.Mid = Mid;
+				Out.push_back(std::move(D));
+				return Out.back();
+			}
+			void Box(const FRect& At, FInk Fill, FInk Edge = FInk{ 0, 0 }, double EdgeW = 0, double Radius = 0) const
+			{
+				FDraw& D = Add(EDraw::Box, At);
+				D.Fill = Fill; D.Edge = Edge; D.EdgeW = EdgeW; D.Radius = Radius;
+			}
+			void Fade(const FRect& At, FInk From, FInk To, double Radius = 0, bool bAcross = false) const
+			{
+				FDraw& D = Add(EDraw::Fade, At);
+				D.Fill = From; D.Edge = To; D.Radius = Radius; D.bAcross = bAcross;
+			}
+			/** The soft shadow a piece throws: rings of a thin black, the outer ones fainter. */
+			void Shadow(const FRect& At, double Wide, double Drop, double Dark, double Radius) const
+			{
+				const int Rings = std::max(4, std::min(16, static_cast<int>(Wide / 3)));
+				for (int K = Rings; K >= 1; --K)
+				{
+					const double Out1 = static_cast<double>(K) / Rings, Grow = Wide * Out1;
+					Box(FRect{ At.X - Grow, At.Y - Grow + Drop, At.W + 2 * Grow, At.H + 2 * Grow }, FInk{ 0, Dark / Rings * (1.7 - 1.4 * Out1) }, FInk{ 0, 0 }, 0, Radius + Grow);
+				}
+			}
+			double Wide(std::string_view Words, const FFace& Face) const { return Measure(Words, Face).X; }
+			void Text(double X, double Y, double LineH, std::string_view Words, const FFace& Face, FInk Ink) const
+			{
+				if (Words.empty()) { return; }
+				FDraw& D = Add(EDraw::Text, FRect{ X, Y, Wide(Words, Face), LineH });
+				D.Text = std::string(Words); D.Font = Face; D.Fill = Ink;
+			}
+			/** The words broken into lines no wider than Width, at most Most of them (the last then ends in three dots). */
+			std::vector<std::string> Break(const std::string& Words, const FFace& Face, double Width, int Most = 99) const
+			{
+				std::vector<std::string> Lines;
+				std::string Line;
+				size_t At = 0;
+				bool bCut = false;
+				while (At <= Words.size())
+				{
+					const size_t End = std::min(Words.find_first_of(" \n", At), Words.size());
+					const std::string Word = Words.substr(At, End - At);
+					const std::string Tried = Line.empty() ? Word : Line + " " + Word;
+					if (!Line.empty() && Wide(Tried, Face) > Width)
+					{
+						Lines.push_back(Line);
+						Line = Word;
+					}
+					else
+					{
+						Line = Tried;
+					}
+					if (End < Words.size() && Words[End] == '\n') { Lines.push_back(Line); Line.clear(); }
+					if (End >= Words.size()) { break; }
+					At = End + 1;
+				}
+				if (!Line.empty()) { Lines.push_back(Line); }
+				if (static_cast<int>(Lines.size()) > Most) { Lines.resize(static_cast<size_t>(Most)); bCut = true; }
+				if (bCut && !Lines.empty())
+				{
+					std::string& Last = Lines.back();
+					while (!Last.empty() && Wide(Last + "\xE2\x80\xA6", Face) > Width) { const size_t Space = Last.rfind(' '); Last = Space == std::string::npos ? std::string() : Last.substr(0, Space); }
+					Last += "\xE2\x80\xA6";
+				}
+				return Lines;
+			}
+			/** Words in lines from the top left. Returns how high they stand. */
+			double Para(double X, double Y, double Width, const std::string& Words, const FFace& Face, FInk Ink, double Line = 1.34, int Most = 99) const
+			{
+				const double High = std::round(Face.Size * Line);
+				double Down = 0;
+				for (const std::string& Each : Break(Words, Face, Width, Most)) { Text(X, Y + Down, High, Each, Face, Ink); Down += High; }
+				return Down;
+			}
+			double ParaHigh(double Width, const std::string& Words, const FFace& Face, double Line = 1.34, int Most = 99) const
+			{
+				return std::round(Face.Size * Line) * static_cast<double>(Break(Words, Face, Width, Most).size());
+			}
+			void Flag(const FRect& At, const std::string& Nat, double Alpha = 1) const
+			{
+				Box(FRect{ At.X - 1, At.Y - 1, At.W + 2, At.H + 4 }, FInk{ 0, 0.45 * Alpha }, FInk{ 0, 0 }, 0, 2);
+				FDraw& D = Add(EDraw::Flag, At);
+				D.Key = Nat; D.Fill = FInk{ 0xFFFFFF, Alpha };
+			}
+			void Flag(double X, double Y, double W, const std::string& Nat, double Alpha = 1) const { Flag(FRect{ X, Y, W, std::round(W * 0.6) }, Nat, Alpha); }
+			void Kicker(double X, double Y, const std::string& Words, uint32_t Ink = Kit::Kicker, bool bBig = false) const { Text(X, Y, bBig ? 23 : 21, Upper(Words), bBig ? KickerBig : KickerFace, FInk{ Ink, 1 }); }
+			double KickerWide(const std::string& Words, bool bBig = false) const { return Wide(Upper(Words), bBig ? KickerBig : KickerFace); }
+
+			void Hit(const FRect& At, const FBtn& B, double Radius) const { if (Hits && !B.Act.empty()) { Hits->push_back(FHit{ At, B.Act, B.Tip, B.bOk, Radius }); } }
+
+			/** A button. Brass: the one to press; else plain; dim where it does nothing now. Its words shrink to the room they have. */
+			void Button(const FRect& At, const FBtn& B, bool bBrass, bool bQuiet = false) const
+			{
+				const bool bGold = bBrass && B.bOk;
+				if (bGold)
+				{
+					Fade(At, FInk{ 0xE9C587, 1 }, FInk{ 0xC99F5B, 1 }, 6);
+					Box(At, FInk{ 0, 0 }, FInk{ 0xF0D49A, 1 }, 1.5, 6);
+				}
+				else
+				{
+					const bool bDim = bQuiet || !B.bOk;
+					Box(At, FInk{ bDim ? 0x241C16u : 0x2B211Au, 1 }, FInk{ bDim ? Kit::CardEdge : Kit::Edge, 1 }, 1.5, 6);
+				}
+				const FInk Ink{ bGold ? Kit::Dark : !B.bOk ? 0x7B7263u : bQuiet ? Kit::Muted : Kit::Cream, 1 };
+				FFace Face = bBrass && At.H >= 46 ? ButtonBig : ButtonFace;
+				const std::string Words = Upper(B.Label);
+				const double Room = At.W - (At.W > 300 ? 44 : 24);
+				std::vector<std::string> Lines{ Words };
+				while (Wide(Words, Face) > Room && Face.Size > 14.5) { Face.Size -= 0.5; }
+				if (Wide(Words, Face) > Room) { Lines = Break(Words, Face, Room, 2); }
+				const double High = Face.Size * 1.2;
+				double Y = At.Y + (At.H - High * static_cast<double>(Lines.size())) * 0.5 + 1;
+				for (const std::string& Each : Lines) { Text(At.X + (At.W - Wide(Each, Face)) * 0.5, Y, High, Each, Face, Ink); Y += High; }
+				Hit(At, B, 6);
+			}
+			double ButtonWide(const FBtn& B) const { return std::ceil(Wide(Upper(B.Label), ButtonFace) + 42); }
+
+			static std::string Ups(int Up) { std::string Out; for (int K = 0; K < Up; ++K) { Out += "\xE2\x96\xB2"; } return Out; }
+			/** The small triangles after a chip's words: drawn, since not every face has the sign. */
+			double UpsWide(int Up, double Size) const { return Up > 0 ? Up * (Size * 0.62) + (Up - 1) * Size * 0.14 : 0; }
+			void DrawUps(double X, double MidY, int Up, double Size, uint32_t Ink) const
+			{
+				for (int K = 0; K < Up; ++K)
+				{
+					const double L = X + K * Size * 0.76, W = Size * 0.62, H = Size * 0.56;
+					FDraw& D = Add(EDraw::Shape, FRect{ L, MidY - H / 2, W, H });
+					D.Fill = FInk{ Ink, 1 };
+					D.Tris = { FPt{ L, MidY + H / 2 }, FPt{ L + W / 2, MidY - H / 2 }, FPt{ L + W, MidY + H / 2 } };
+				}
+			}
+			double ChipWide(const FBtn& B, bool bSmall) const { return std::ceil(Wide(B.Label, B.bOn ? (bSmall ? ChipSmallOn : ChipOn) : (bSmall ? ChipSmall : ChipFace)) + (bSmall ? 24 : 36) + (B.Up > 0 ? UpsWide(B.Up, 15) + 8 : 0)); }
+			static double ChipHigh(bool bSmall) { return bSmall ? 36 : 40; }
+			void Chip(double X, double Y, const FBtn& B, bool bSmall) const
+			{
+				const double W = ChipWide(B, bSmall), H = ChipHigh(bSmall);
+				const FRect At{ X, Y, W, H };
+				const bool bGold = B.bOn;
+				Box(At, FInk{ bGold ? Kit::Brass : 0x241C16u, 1 }, FInk{ bGold ? 0xF0D49Au : B.bOk ? 0x7C6744u : 0x4A3F30u, 1 }, 1.5, H / 2);
+				const FFace& Face = bGold ? (bSmall ? ChipSmallOn : ChipOn) : (bSmall ? ChipSmall : ChipFace);
+				Text(X + (bSmall ? 12 : 18), Y, H - 1, B.Label, Face, FInk{ bGold ? Kit::Dark : B.bOk ? Kit::Cream : 0x766D5Eu, 1 });
+				if (B.Up > 0) { DrawUps(X + W - (bSmall ? 12 : 18) - UpsWide(B.Up, 15), Y + H / 2, B.Up, 15, bGold ? 0x3F5A2Eu : Kit::Good); }
+				Hit(At, B, H / 2);
+			}
+			/** Chips in rows from the top left. Returns how high they stand. bDraw false only measures. */
+			double Chips(double X, double Y, double Width, const std::vector<FBtn>& List, bool bSmall, bool bDraw = true, double Gap = 9) const
+			{
+				double At = X, Down = 0;
+				const double High = ChipHigh(bSmall);
+				for (const FBtn& Each : List)
+				{
+					const double W = ChipWide(Each, bSmall);
+					if (At > X && At + W > X + Width) { At = X; Down += High + Gap; }
+					if (bDraw) { Chip(At, Y + Down, Each, bSmall); }
+					At += W + Gap;
+				}
+				return List.empty() ? 0 : Down + High;
+			}
+			double BadgeWide(const std::string& Words, bool bSmall = false) const { return std::ceil(Wide(Upper(Words), bSmall ? BadgeSmall : BadgeFace) + (bSmall ? 22 : 28)); }
+			void Badge(double X, double Y, const std::string& Words, const std::string& Tone, bool bSmall = false) const
+			{
+				uint32_t Fill = 0, Ink = 0;
+				BadgeInks(Tone, Fill, Ink);
+				const double H = bSmall ? 28 : 33;
+				Box(FRect{ X, Y, BadgeWide(Words, bSmall), H }, FInk{ Fill, 1 }, FInk{ 0, 0 }, 0, 4);
+				Text(X + (bSmall ? 11 : 14), Y + 1.5, H, Upper(Words), bSmall ? BadgeSmall : BadgeFace, FInk{ Ink, 1 });
+			}
+			void Panel(const FRect& At) const
+			{
+				Shadow(At, 46, 14, 0.62, 7);
+				Box(At, FInk{ Kit::Panel, 0.965 }, FInk{ Kit::Edge, 1 }, 1.5, 7);
+			}
+			void CardBox(const FRect& At, bool bOn = false) const { Box(At, FInk{ bOn ? Kit::CardOn : Kit::Card, 1 }, FInk{ bOn ? Kit::Brass : Kit::CardEdge, 1 }, bOn ? 2 : 1, 5); }
+			/** Cream paper, a little darker toward its foot, its edges worn. */
+			void Paper(const FRect& At) const
+			{
+				Shadow(At, 34, 12, 0.6, 3);
+				Fade(At, FInk{ 0xEFE4C8, 1 }, FInk{ 0xDFCFA8, 1 }, 3);
+				Box(FRect{ At.X + 3, At.Y + 3, At.W - 6, At.H - 6 }, FInk{ 0, 0 }, FInk{ 0x6B573A, 0.16 }, 2, 2);
+			}
+		};
+
+		// -----------------------------------------------------------------------------------------------------------
+		// The scale on the parts' columns: a beam on a post, a pan at each end, red blocks for what it costs, green for the gain
+
+		void Scale(const FPen& Pen, double MidX, double Y, double Tilt, int Costs, int Gains)
+		{
+			const double Turn = Tilt * 9.0 * 3.14159265358979 / 180.0, Arm = 110;
+			auto Stroke = [&Pen](std::vector<FPt> Points, uint32_t Ink, double Wide)
+			{
+				FDraw& D = Pen.Add(EDraw::Line, FRect{});
+				D.Points = std::move(Points); D.Edge = FInk{ Ink, 1 }; D.EdgeW = Wide;
+			};
+			Stroke({ { MidX, Y + 26 }, { MidX, Y + 104 } }, 0xB8934D, 5);
+			Stroke({ { MidX - 35, Y + 106 }, { MidX + 35, Y + 106 } }, 0xB8934D, 5);
+			const double Cos = std::cos(Turn), Sin = std::sin(Turn);
+			Stroke({ { MidX - Arm * Cos, Y + 26 - Arm * Sin }, { MidX + Arm * Cos, Y + 26 + Arm * Sin } }, Kit::Brass, 5);
+			for (int Side = -1; Side <= 1; Side += 2)
+			{
+				const double X = MidX + Side * Arm * Cos, Top = Y + 26 + Side * Arm * Sin, Pan = Top + 44;
+				Stroke({ { X, Top }, { X - 38, Pan } }, 0xA98A55, 1.6);
+				Stroke({ { X, Top }, { X + 38, Pan } }, 0xA98A55, 1.6);
+				const int Blocks = Side < 0 ? Costs : Gains;
+				for (int K = 0; K < Blocks; ++K)
+				{
+					Pen.Box(FRect{ X - 34 + (K % 3) * 23, Pan - 11 - (K / 3) * 12, 21, 11 }, FInk{ Side < 0 ? 0x8A4A38u : 0x567A48u, 1 }, FInk{ 0x1A140F, 1 }, 1, 2);
+				}
+				// (the pan: a shallow bowl)
+				FDraw& D = Pen.Add(EDraw::Shape, FRect{ X - 44, Pan, 88, 10 });
+				D.Fill = FInk{ 0xB8934D, 1 };
+				constexpr int Parts = 12;
+				FPt Last{ X - 44, Pan };
+				for (int K = 1; K <= Parts; ++K)
+				{
+					const double T = static_cast<double>(K) / Parts;
+					const FPt Next{ X - 44 + 88 * T, Pan + 4 * 9.0 * T * (1 - T) };
+					D.Tris.push_back(FPt{ X, Pan }); D.Tris.push_back(Last); D.Tris.push_back(Next);
+					Last = Next;
+				}
+			}
+			Pen.Box(FRect{ MidX - 7, Y + 19, 14, 14 }, FInk{ 0xF0D49A, 1 }, FInk{ 0, 0 }, 0, 7);
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// The steps and the way out, along the top right
+
+		double Steps(const FPen& Pen, const FView& View, double Right, double Y, bool bShort)
+		{
+			const double LeaveW = Pen.ButtonWide(View.Leave);
+			double X = Right - LeaveW;
+			Pen.Button(FRect{ X, Y, LeaveW, 46 }, View.Leave, false);
+			X -= 26;
+			for (size_t K = View.Steps.size(); K-- > 0;)
+			{
+				FBtn Step = View.Steps[K];
+				if (bShort && !Step.bOn) { Step.Label = Step.Label.substr(0, 1); }
+				const double W = Pen.ButtonWide(Step);
+				X -= W;
+				const FRect At{ X, Y, W, 46 };
+				// (the step he is at is brass and does nothing; one behind him goes back to it; one ahead waits)
+				FBtn Face = Step;
+				Face.bOk = Step.bOn || Step.bOk;
+				FPen Plain = Pen;
+				Plain.Hits = nullptr;
+				Plain.Button(At, Face, Step.bOn, !Step.bOn);
+				if (Step.bOk && Pen.Hits) { Pen.Hits->push_back(FHit{ At, Step.Act, Step.Tip.empty() ? std::string("Back to this step.") : Step.Tip, true, 6 }); }
+				X -= 12;
+			}
+			return X;
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// 1. The debate
+
+		/** A side's card: its flag, what it says, what it is after, its word so far, and how it stands. Returns its height. */
+		double AllyCard(const FPen& Pen, const FCard& C, double X, double Y, double W, double Tight, bool bDraw, double Fill = 0)
+		{
+			const double In = 20, Room = W - 2 * In, Gap = 15 * Tight;
+			std::vector<FDraw> Off;
+			FPen P = Pen;
+			FPen Blind{ Pen.Measure, Off };
+			const FPen& Q = bDraw ? P : Blind;
+			if (bDraw)
+			{
+				P.Shadow(FRect{ X, Y, W, Fill }, 46, 14, 0.62, 7);
+				P.Box(FRect{ X, Y, W, Fill }, FInk{ Kit::Panel, 0.965 }, FInk{ 0, 0 }, 0, 7);
+				FDraw& D = P.Add(EDraw::Flag, FRect{ X + 1, Y + 1, W - 2, 112 });
+				D.Key = C.Nat; D.Fill = FInk{ 0xFFFFFF, 1 };
+				D.Radius = 0.12; // (a band of it from a little under its top: a flag's emblem stands high, and a cross stays whole enough)
+				P.Fade(FRect{ X, Y, W, 114 }, FInk{ Kit::Panel, 0.12 }, FInk{ Kit::Panel, 1 }, 0);
+				P.Box(FRect{ X, Y, W, Fill }, FInk{ 0, 0 }, FInk{ C.bOn ? Kit::Brass : Kit::Edge, 1 }, C.bOn ? 2.5 : 1.5, 7);
+				P.Text(X + In, Y + 68, 38, C.Name, Name, FInk{ Kit::Bright, 1 });
+				if (P.Hits) { P.Hits->push_back(FHit{ FRect{ X, Y, W, Fill }, C.Act, C.bOn ? std::string() : "Speak to " + C.Name + ".", true, 7 }); }
+			}
+			double At = Y + 112 + 14 * Tight;
+			const double Quote = Q.Para(X + In + 17, At, Room - 17, "\xE2\x80\x9C" + C.Quote + "\xE2\x80\x9D", BodyItalic, FInk{ Kit::Quote, 1 });
+			if (bDraw) { P.Box(FRect{ X + In, At, 3, Quote }, FInk{ Kit::Kicker, 1 }); }
+			At += Quote + 18 * Tight;
+			auto Part = [&](const char* Title, const std::string& Words)
+			{
+				Q.Kicker(X + In, At, Title);
+				At += 24;
+				At += Q.Para(X + In, At, Room, Words, Body, FInk{ Kit::Cream, 1 }) + Gap;
+			};
+			Part("What it wants", C.Wants);
+			Part("What it fears", C.Fears);
+			Q.Kicker(X + In, At, "Its word so far");
+			At += 24;
+			{
+				double Along = X + In;
+				auto Mark = [&](int Count, bool bKept)
+				{
+					for (int K = 0; K < std::min(Count, 5); ++K)
+					{
+						FDraw& D = Q.Add(EDraw::Line, FRect{});
+						D.Edge = FInk{ bKept ? Kit::Good : Kit::Bad, 1 }; D.EdgeW = 3;
+						if (bKept) { D.Points = { { Along, At + 15 }, { Along + 5, At + 21 }, { Along + 15, At + 7 } }; }
+						else
+						{
+							D.Points = { { Along, At + 7 }, { Along + 13, At + 21 } };
+							FDraw& E = Q.Add(EDraw::Line, FRect{});
+							E.Edge = FInk{ Kit::Bad, 1 }; E.EdgeW = 3; E.Points = { { Along + 13, At + 7 }, { Along, At + 21 } };
+						}
+						Along += 21;
+					}
+				};
+				Mark(C.Kept, true);
+				Mark(C.Broken, false);
+				if (Along > X + In) { Along += 6; }
+				At += std::max(28.0, Q.Para(Along, At, X + W - In - Along, C.Record, Body, FInk{ C.Kept + C.Broken > 0 ? Kit::Cream : Kit::Muted, 1 })) + 18 * Tight;
+			}
+			Q.Kicker(X + In, At, "This plan");
+			At += 27;
+			Q.Badge(X + In, At, C.Stance == "for" ? "For" : "Against", C.Stance == "for" ? "good" : "bad");
+			At += 33;
+			if (!C.Turn.empty() && C.Turn != ".") { At += 12 * Tight; At += Q.Para(X + In, At, Room, C.Turn, Small, FInk{ Kit::Muted, 1 }); }
+			return At + 20 * Tight + 4 - Y;
+		}
+
+		void Debate(const FPen& Pen, const FView& View, double W, double H, FPicture& Out)
+		{
+			// The case at the foot: as high as its fullest card asks.
+			const double Side = 372, Left = 28, Wide = W - 56, In = 24, CasesW = Wide - 2 * In - Side - 26;
+			const size_t Count = std::max<size_t>(1, View.Cases.size());
+			const double CaseW = std::min(560.0, (CasesW - 16.0 * static_cast<double>(Count - 1)) / static_cast<double>(Count));
+			const FFace CaseFace{ EFace::SerifBold, 22, 0 };
+			double CaseH = 132;
+			for (const FCase& Each : View.Cases) { CaseH = std::max(CaseH, 14 + Pen.ParaHigh(CaseW - 36, Each.Text, CaseFace, 1.26) + 4 + Pen.ParaHigh(CaseW - 36, Each.Why, Small) + 9 + 24 + 12); }
+			const double FootH = 18 + 30 + 11 + CaseH + 20;
+			const FRect Foot{ Left, H - 26 - FootH, Wide, FootH };
+
+			// The lamp over the table, and the dark behind the title.
+			{
+				FPen Shade{ Pen.Measure, Out.Under };
+				FDraw& D = Shade.Add(EDraw::Glow, FRect{ 0, 0, W, H });
+				D.Fill = FInk{ 0x140C05, 0.06 }; D.Edge = FInk{ 0x080604, 0.86 };
+				Shade.Fade(FRect{ 0, 0, W, 150 }, FInk{ 0x0C0805, 0.92 }, FInk{ 0x0C0805, 0 });
+			}
+			const double CardW = 344, TitleX = View.Cards.empty() ? 28 : 28 + CardW + 32;
+			Pen.Kicker(TitleX, 22, View.Kicker);
+			Pen.Text(TitleX, 45, 52, View.Title, Head, FInk{ Kit::Bright, 1 });
+			Pen.Text(TitleX, 101, 26, View.Foot, SmallItalic, FInk{ Kit::Muted, 1 });
+			Steps(Pen, View, W - 28, 30, false);
+
+			// The allies: the first at the left, the second at the right.
+			double FreeL = 40, FreeR = W - 40;
+			for (size_t K = 0; K < View.Cards.size() && K < 2; ++K)
+			{
+				const double X = K == 0 ? 28 : W - 28 - CardW, Y = K == 0 ? 28 : 104, Most = Foot.Y - 16 - Y;
+				double Tight = 1, High = AllyCard(Pen, View.Cards[K], X, Y, CardW, Tight, false);
+				while (High > Most && Tight > 0.25) { Tight -= 0.15; High = AllyCard(Pen, View.Cards[K], X, Y, CardW, Tight, false); }
+				AllyCard(Pen, View.Cards[K], X, Y, CardW, Tight, true, High);
+				Out.Solid.push_back(FRect{ X, Y, CardW, High });
+				(K == 0 ? FreeL : FreeR) = K == 0 ? X + CardW + 18 : X - 18;
+			}
+			Out.Free = FRect{ FreeL, 150, FreeR - FreeL, Foot.Y - 16 - 150 };
+
+			Pen.Panel(Foot);
+			Out.Solid.push_back(Foot);
+			double Y = Foot.Y + 18;
+			Pen.Kicker(Foot.X + In, Y + 2, View.CaseHead, Kit::Kicker, true);
+			Pen.Text(Foot.X + In + Pen.KickerWide(View.CaseHead, true) + 18, Y, 26, View.CaseNote, SmallItalic, FInk{ Kit::Muted, 1 });
+			Y += 41;
+			double X = Foot.X + In;
+			for (const FCase& Each : View.Cases)
+			{
+				const FRect At{ X, Y, CaseW, CaseH };
+				Pen.CardBox(At, Each.Force >= 3);
+				double Down = At.Y + 13;
+				Down += Pen.Para(X + 18, Down, CaseW - 36, Each.Text, CaseFace, FInk{ Kit::Bright, 1 }, 1.26) + 4;
+				Pen.Para(X + 18, Down, CaseW - 36, Each.Why, Small, FInk{ Kit::Muted, 1 });
+				const double Low = At.Bottom() - 36;
+				double Along = X + 18;
+				if (Each.Force > 0) { Pen.DrawUps(Along, Low + 13, Each.Force, 17, Kit::Good); Along += Pen.UpsWide(Each.Force, 17) + 9; }
+				Pen.Text(Along, Low, 24, Each.Moves, Small, FInk{ Each.Force > 0 ? Kit::Cream : Kit::Muted, 1 });
+				if (Pen.Hits) { Pen.Hits->push_back(FHit{ At, Each.Act, std::string(), true, 5 }); }
+				X += CaseW + 16;
+			}
+			if (View.Cases.empty())
+			{
+				Pen.CardBox(FRect{ X, Y, CasesW, CaseH });
+				Pen.Para(X + 22, Y + CaseH / 2 - 15, CasesW - 44, View.CaseNote.empty() ? std::string("There is nothing left to say.") : View.CaseNote, Body, FInk{ Kit::Muted, 1 });
+			}
+			// What he does with it.
+			const double Bx = Foot.Right() - In - Side;
+			const size_t Quiet = View.Side.size();
+			const double Plain = std::min(42.0, (CaseH - 50 - 8.0 * static_cast<double>(Quiet)) / std::max<double>(1, static_cast<double>(Quiet)));
+			double By = Y;
+			if (View.bMain) { Pen.Button(FRect{ Bx, By, Side, 50 }, View.Main, true); By += 58; }
+			for (size_t K = 0; K < Quiet; ++K) { Pen.Button(FRect{ Bx, By, Side, Plain }, View.Side[K], false, K + 1 == Quiet); By += Plain + 8; }
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// 2. Who does what
+
+		double List(const FPen& Pen, double X, double Y, double W, const std::string& Title, const std::vector<std::string>& Lines, double Size, bool bDraw)
+		{
+			const FFace Face{ EFace::Serif, Size, 0 };
+			double Down = 0;
+			if (bDraw) { Pen.Kicker(X, Y, Title); }
+			Down += 25;
+			for (const std::string& Each : Lines)
+			{
+				const bool bMore = Each.compare(0, 3, "\xE2\x80\xA6") == 0;
+				const double High = Pen.ParaHigh(W - 16, Each, Face, 1.27);
+				if (bDraw)
+				{
+					if (!bMore) { Pen.Box(FRect{ X + 1, Y + Down + Size * 0.52, 6, 6 }, FInk{ Kit::Kicker, 0.8 }, FInk{ 0, 0 }, 0, 3); }
+					Pen.Para(X + 16, Y + Down, W - 16, Each, Face, FInk{ bMore ? Kit::Muted : Kit::Cream, 1 }, 1.27);
+				}
+				Down += High + 3;
+			}
+			return Down;
+		}
+
+		double Column(const FPen& Pen, const FColumn& C, const FRect& At, double Size, bool bDraw)
+		{
+			const double In = 22, X = At.X + In, Room = At.W - 2 * In;
+			if (bDraw)
+			{
+				Pen.CardBox(At, C.bOn);
+				if (Pen.Hits && !C.Act.empty()) { Pen.Hits->push_back(FHit{ At, C.Act, std::string(), true, 5 }); }
+				Pen.Flag(X, At.Y + 19, 62, C.Nat);
+				Pen.Text(X + 76, At.Y + 18, 40, C.Name, Name, FInk{ Kit::Bright, 1 });
+			}
+			double Y = At.Y + 18 + 40 + 15;
+			Y += Pen.Chips(X, Y, Room, C.Jobs, true, bDraw, 4) + 16;
+			Y += List(Pen, X, Y, Room, C.GivesHead, C.Gives, Size, bDraw) + 9;
+			if (!C.Gets.empty()) { Y += List(Pen, X, Y, Room, C.GetsHead, C.Gets, Size, bDraw) + 4; }
+			if (!C.Says.empty())
+			{
+				Y += 6;
+				Y += bDraw ? Pen.Para(X, Y, Room, C.bMe ? C.Says : "\xE2\x80\x9C" + C.Says + "\xE2\x80\x9D", SmallItalic, FInk{ C.bMe ? Kit::Fair : Kit::Quote, 1 }, 1.34, 4) : Pen.ParaHigh(Room, C.Says, SmallItalic, 1.34, 4);
+			}
+			const double Foot = 118 + 14 + 33 + 18;
+			if (bDraw)
+			{
+				if (C.Costs + C.Gains > 0) { Scale(Pen, At.X + At.W / 2, At.Bottom() - Foot, C.Tilt, C.Costs, C.Gains); }
+				const double Bw = Pen.BadgeWide(C.Badge);
+				Pen.Badge(At.X + (At.W - Bw) / 2, At.Bottom() - 18 - 33, C.Badge, C.Tone);
+			}
+			return Y + 6 + Foot - At.Y;
+		}
+
+		void Parts(const FPen& Pen, const FView& View, double W, double H, FPicture& Out)
+		{
+			{ FPen Shade{ Pen.Measure, Out.Under }; Shade.Box(FRect{ 0, 0, W, H }, FInk{ 0x0C0805, 0.66 }); }
+			const size_t Count = std::max<size_t>(1, View.Columns.size());
+			const double PanelW = Count >= 3 ? 1620 : 1240, X = (W - PanelW) / 2, In = 34, Room = PanelW - 2 * In;
+			const double ColW = (Room - 20.0 * static_cast<double>(Count - 1)) / static_cast<double>(Count);
+			// (what is laid on the scale for the ally picked: its chips on the left, the offer on the right)
+			const double Side = 380, SweetW = Room - Side - 26;
+			const double SweetH = View.SweetHead.empty() ? 0 : 30 + 10 + Pen.Chips(0, 0, SweetW, View.Sweet, false, false, 10) + (View.Pay.empty() ? 0 : 14 + 40);
+			const double ButtonsH = 54 + 10.0 * static_cast<double>(View.Side.size()) + 46.0 * static_cast<double>(View.Side.size());
+			const double LowH = std::max(SweetH, ButtonsH), TopH = View.When.empty() ? 78 : 106;
+			// (long lists are set smaller until the whole of it stands on the screen)
+			double Size = Body.Size, ColH = 0, High = 0;
+			for (; ; Size -= 0.5)
+			{
+				ColH = 0;
+				for (const FColumn& Each : View.Columns) { ColH = std::max(ColH, Column(Pen, Each, FRect{ 0, 0, ColW, 0 }, Size, false)); }
+				High = 24 + TopH + 16 + ColH + 20 + LowH + 26;
+				if (High <= H - 20 || Size <= 16) { break; }
+			}
+			const FRect At{ X, std::max(8.0, (H - High) / 2), PanelW, High };
+			Pen.Panel(At);
+			Out.Solid.push_back(At);
+			double Y = At.Y + 24;
+			Pen.Kicker(X + In, Y, View.Kicker);
+			const double Room1 = Steps(Pen, View, At.Right() - In, Y, true) - (X + In);
+			FFace Title = Head;
+			while (Pen.Wide(View.Title, Title) > Room1 && Title.Size > 26) { Title.Size -= 1; }
+			Pen.Text(X + In, Y + 23, 54, View.Title, Title, FInk{ Kit::Bright, 1 });
+			if (!View.When.empty())
+			{
+				double Wide = 0;
+				for (const FBtn& Each : View.When) { Wide += Pen.ChipWide(Each, true) + 8; }
+				const double Wx = At.Right() - In - Wide + 8;
+				Pen.Kicker(Wx - Pen.KickerWide("When") - 14, Y + 70, "When");
+				Pen.Chips(Wx, Y + 62, Wide + 4, View.When, true, true, 8);
+			}
+			Y += TopH + 16;
+			for (size_t K = 0; K < View.Columns.size(); ++K) { Column(Pen, View.Columns[K], FRect{ X + In + static_cast<double>(K) * (ColW + 20), Y, ColW, ColH }, Size, true); }
+			Y += ColH + 20;
+			if (!View.SweetHead.empty())
+			{
+				Pen.Kicker(X + In, Y + 2, View.SweetHead, Kit::Kicker, true);
+				const double Nx = X + In + Pen.KickerWide(View.SweetHead, true) + 16;
+				// (the note's own sign is drawn: "▲ shows how much it cares")
+				const size_t Skip = View.SweetNote.compare(0, 3, "\xE2\x96\xB2") == 0 ? 4 : 0;
+				if (Skip) { Pen.DrawUps(Nx, Y + 14, 1, 15, Kit::Good); }
+				Pen.Text(Nx + (Skip ? 16 : 0), Y, 26, View.SweetNote.size() > Skip ? View.SweetNote.substr(Skip) : std::string(), SmallItalic, FInk{ Kit::Muted, 1 });
+				double Down = Y + 40;
+				Down += Pen.Chips(X + In, Down, SweetW, View.Sweet, false, true, 10);
+				if (!View.Pay.empty())
+				{
+					Down += 14;
+					Pen.Kicker(X + In, Down + 10, "Pay");
+					const double Px = X + In + Pen.KickerWide("Pay") + 14;
+					Pen.Chips(Px, Down, SweetW, View.Pay, false, true, 10);
+					double Along = Px;
+					for (const FBtn& Each : View.Pay) { Along += Pen.ChipWide(Each, false) + 10; }
+					Pen.Text(Along + 4, Down, 40, View.PayNote, SmallItalic, FInk{ Kit::Muted, 1 });
+				}
+			}
+			double By = Y;
+			const double Bx = At.Right() - In - Side;
+			if (View.bMain) { Pen.Button(FRect{ Bx, By, Side, 54 }, View.Main, true); By += 64; }
+			for (const FBtn& Each : View.Side) { Pen.Button(FRect{ Bx, By, Side, 46 }, Each, false, &Each == &View.Side.back() && View.Side.size() > 1); By += 56; }
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// 3. The handshake
+
+		void Handshake(const FPen& Pen, const FView& View, double W, double H, FPicture& Out)
+		{
+			{ FPen Shade{ Pen.Measure, Out.Under }; Shade.Box(FRect{ 0, 0, W, H }, FInk{ 0x0C0805, 0.66 }); }
+			const double PanelW = 1620, X = (W - PanelW) / 2, In = 34, SheetW = 640;
+			// (the typed sheet: each side's part, and the flags of those who said yes along its foot)
+			double SheetH = 30 + 34 + 24;
+			for (const FSheetRow& Each : View.Sheet) { SheetH += Pen.ParaHigh(SheetW - 76, Each.Name + " " + Each.Text, TypedBody, 1.42) + 20; }
+			SheetH = std::max(430.0, SheetH + 24 + 47 + 34 + 26);
+			const double RowsW = PanelW - 2 * In - SheetW - 40;
+			double RowsH = 0;
+			auto RowHigh = [&](const FTrust& T) { return 22 + 34 + 12 + Pen.ParaHigh(RowsW - 48, T.Why, Body) + (T.Chips.empty() ? 0 : 14 + Pen.Chips(0, 0, RowsW - 48, T.Chips, false, false)) + 22; };
+			for (const FTrust& Each : View.Trust) { RowsH += RowHigh(Each) + 20; }
+			RowsH += 30 + 24 + 54;
+			const double Body1 = std::max(SheetH + 16, RowsH), High = 24 + 80 + 26 + Body1 + 30;
+			const FRect At{ X, std::max(12.0, (H - High) / 2), PanelW, High };
+			Pen.Panel(At);
+			Out.Solid.push_back(At);
+			const double Y = At.Y + 24;
+			Pen.Kicker(X + In, Y, View.Kicker);
+			const double Room = Steps(Pen, View, At.Right() - In, Y, true) - (X + In);
+			FFace Title = Head;
+			while (Pen.Wide(View.Title, Title) > Room && Title.Size > 26) { Title.Size -= 1; }
+			Pen.Text(X + In, Y + 23, 54, View.Title, Title, FInk{ Kit::Bright, 1 });
+
+			const FRect Sheet{ X + In + 6, Y + 80 + 26, SheetW, SheetH };
+			FPen Askew = Pen;
+			Askew.Turn = -1.0;
+			Askew.Mid = FPt{ Sheet.X + Sheet.W / 2, Sheet.Y + Sheet.H / 2 };
+			Askew.Paper(Sheet);
+			double Sy = Sheet.Y + 28;
+			Askew.Text(Sheet.X + 38, Sy, 32, View.SheetHead, TypedHead, FInk{ Kit::Ink, 1 });
+			Askew.Box(FRect{ Sheet.X + 36, Sy + 36, SheetW - 72, 2 }, FInk{ 0x6B573A, 1 });
+			Sy += 56;
+			for (const FSheetRow& Each : View.Sheet)
+			{
+				// (the name in heavy type, the rest on after it: the lines are broken as one, the name's letters struck twice)
+				const std::vector<std::string> Lines = Askew.Break(Each.Name + " " + Each.Text, TypedBody, SheetW - 76);
+				for (size_t K = 0; K < Lines.size(); ++K)
+				{
+					if (K == 0 && Lines[0].compare(0, Each.Name.size(), Each.Name) == 0)
+					{
+						Askew.Text(Sheet.X + 38, Sy, 30, Each.Name, TypedBold, FInk{ Kit::Ink, 1 });
+						Askew.Text(Sheet.X + 38 + Askew.Wide(Each.Name, TypedBody), Sy, 30, Lines[0].substr(Each.Name.size()), TypedBody, FInk{ Kit::Ink, 1 });
+					}
+					else
+					{
+						Askew.Text(Sheet.X + 38, Sy, 30, Lines[K], TypedBody, FInk{ Kit::Ink, 1 });
+					}
+					Sy += 30;
+				}
+				Sy += 20;
+			}
+			if (!View.Flags.empty())
+			{
+				const double Fy = Sheet.Bottom() - 26 - 28 - 47, Step = (SheetW - 76) / static_cast<double>(View.Flags.size());
+				for (size_t K = 0; K < View.Flags.size(); ++K)
+				{
+					const double Mid = Sheet.X + 38 + Step * (static_cast<double>(K) + 0.5);
+					const FFace Hand{ EFace::Typed, 17, 0 };
+					Askew.Flag(Mid - 39, Fy, 78, View.Flags[K].Nat);
+					Askew.Text(Mid - Askew.Wide(View.Flags[K].Word, Hand) / 2, Fy + 52, 24, View.Flags[K].Word, Hand, FInk{ Kit::Ink, 1 });
+				}
+			}
+
+			const double Rx = X + In + SheetW + 46;
+			double Ry = Y + 80 + 22;
+			for (const FTrust& Each : View.Trust)
+			{
+				const FRect Row{ Rx, Ry, RowsW - 6, RowHigh(Each) };
+				Pen.CardBox(Row, Each.Tone != "good");
+				Pen.Flag(Rx + 24, Ry + 23, 54, Each.Nat);
+				Pen.Text(Rx + 92, Ry + 21, 36, Each.Name, NameSmall, FInk{ Kit::Bright, 1 });
+				Pen.Badge(Row.Right() - 24 - Pen.BadgeWide(Each.Badge), Ry + 23, Each.Badge, Each.Tone);
+				double Down = Ry + 22 + 34 + 12;
+				Down += Pen.Para(Rx + 24, Down, RowsW - 54, Each.Why, Body, FInk{ Kit::Cream, 1 });
+				if (!Each.Chips.empty()) { Pen.Chips(Rx + 24, Down + 14, RowsW - 54, Each.Chips, false); }
+				Ry += Row.H + 20;
+			}
+			Pen.Para(Rx + 4, Ry + 2, RowsW, View.Foot, SmallItalic, FInk{ Kit::Muted, 1 });
+			Ry += 30 + 18;
+			double Wide = RowsW - 6;
+			for (const FBtn& Each : View.Side) { const double Bw = std::max(180.0, Pen.ButtonWide(Each)); Wide -= Bw + 14; Pen.Button(FRect{ Rx + Wide + 14, Ry, Bw, 54 }, Each, false, true); }
+			if (View.bMain) { Pen.Button(FRect{ Rx, Ry, Wide, 54 }, View.Main, true); }
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// 4. A message, and the book
+
+		/** The shade under a panel at the right: the map stays clear at the left. */
+		void RightShade(const FMeasure& Measure, FPicture& Out, double W, double H)
+		{
+			FPen Shade{ Measure, Out.Under };
+			Shade.Fade(FRect{ 0, 0, 260, H }, FInk{ 0x080604, 0.72 }, FInk{ 0x080604, 0 }, 0, true);
+			Shade.Fade(FRect{ W - 1000, 0, 1000, H }, FInk{ 0x0C0805, 0 }, FInk{ 0x0C0805, 0.62 }, 0, true);
+			Shade.Box(FRect{ 0, 0, W, H }, FInk{ 0x0C0805, 0.12 });
+		}
+
+		/** An ally's letter: its flag, its words, its buttons under them (or one beside them). Returns its height. */
+		double Letter(const FPen& Pen, const FLetter& L, double X, double Y, double W, bool bDraw)
+		{
+			const bool bOne = L.Buttons.size() == 1;
+			const double Bw = bOne ? Pen.ButtonWide(L.Buttons[0]) : 0, Tx = 66, Tw = W - Tx - (bOne ? Bw + 16 : 0);
+			const std::string Words = "\xE2\x80\x9C" + L.Text + "\xE2\x80\x9D";
+			const double High = std::max(42.0, Pen.ParaHigh(Tw, Words, BodyItalic));
+			if (bDraw)
+			{
+				Pen.Flag(X, Y + 4, 50, L.Nat);
+				Pen.Para(X + Tx, Y, Tw, Words, BodyItalic, FInk{ Kit::Quote, 1 });
+				if (bOne) { Pen.Button(FRect{ X + W - Bw, Y + std::max(0.0, (High - 42) / 2), Bw, 42 }, L.Buttons[0], false); }
+			}
+			if (bOne || L.Buttons.empty()) { return High; }
+			if (bDraw)
+			{
+				const double Half = (W - 12) / 2;
+				for (size_t K = 0; K < L.Buttons.size() && K < 2; ++K) { Pen.Button(FRect{ X + static_cast<double>(K) * (Half + 12), Y + High + 14, Half, 46 }, L.Buttons[K], K == 0, K == 1); }
+			}
+			return High + 14 + 46;
+		}
+
+		/** A row of chips behind its title. Returns its height. */
+		double Named(const FPen& Pen, double X, double Y, double W, const std::string& Title, const std::vector<FBtn>& List, const std::string& Note, double Tab, bool bDraw)
+		{
+			if (List.empty() && Note.empty()) { return 0; }
+			if (bDraw) { Pen.Kicker(X, Y + 10, Title); }
+			const double High = Pen.Chips(X + Tab, Y, W - Tab, List, false, bDraw, 8);
+			if (Note.empty()) { return High; }
+			double Along = X + Tab, Down = Y;
+			for (const FBtn& Each : List) { const double Cw = Pen.ChipWide(Each, false); if (Along > X + Tab && Along + Cw > X + W) { Along = X + Tab; Down += 48; } Along += Cw + 8; }
+			const bool bBeside = Along + 6 + Pen.Wide(Note, SmallItalic) <= X + W;
+			if (bDraw) { Pen.Text(bBeside ? Along + 6 : X + Tab + 2, bBeside ? Down : Y + High + 2, bBeside ? 40 : 26, Note, SmallItalic, FInk{ Kit::Muted, 1 }); }
+			return bBeside ? std::max(High, 40.0) : High + 28;
+		}
+
+		double Message(const FPen& Pen, const FView& View, double Px, double Py, double Pw, double Tight, int Drop, bool bDraw, double High, FPicture& Out)
+		{
+			const double In = 32, X = Px + In, W = Pw - 2 * In;
+			auto G = [Tight](double Gap) { return std::round(Gap * Tight); };
+			if (bDraw)
+			{
+				const FRect At{ Px, Py, Pw, High };
+				Pen.Panel(At);
+				Out.Solid.push_back(At);
+				const double Lw = Pen.ButtonWide(View.Leave);
+				Pen.Button(FRect{ Px + Pw - In - Lw, Py + 28, Lw, 46 }, View.Leave, false, true);
+				Pen.Kicker(X, Py + 24, View.Kicker);
+				FFace Title = HeadSmall;
+				while (Pen.Wide(View.Title, Title) > W - Lw - 16 && Title.Size > 24) { Title.Size -= 1; }
+				Pen.Text(X, Py + 45, 48, View.Title, Title, FInk{ Kit::Bright, 1 });
+			}
+			double Y = Py + 24 + 21 + 48 + G(12);
+			if (!View.Allies.empty())
+			{
+				const size_t Count = View.Allies.size();
+				const double Fw = Count > 5 ? std::floor((W - 14.0 * static_cast<double>(Count)) / static_cast<double>(Count)) - 4 : 74, Fh = std::round(Fw * 0.6);
+				double Along = X;
+				for (const FBtn& Each : View.Allies)
+				{
+					if (bDraw)
+					{
+						const FRect Ring{ Along, Y, Fw + 12, Fh + 12 };
+						if (Each.bOn) { Pen.Box(Ring, FInk{ 0, 0 }, FInk{ Kit::Brass, 1 }, 2, 4); }
+						Pen.Flag(FRect{ Along + 6, Y + 6, Fw, Fh }, Each.Label, Each.bOn ? 1 : 0.62);
+						Pen.Hit(Ring, Each, 4);
+					}
+					Along += Fw + 12 + (Count > 5 ? 2 : 6);
+				}
+				Y += Fh + 12 + G(18);
+			}
+			if (!View.Asks.empty())
+			{
+				if (bDraw) { Pen.Kicker(X, Y, "What do you ask?"); }
+				Y += 28;
+				Y += Pen.Chips(X, Y, W, View.Asks, false, bDraw) + G(16);
+			}
+			{
+				const double Tab = std::max(82.0, std::max(View.Much.empty() ? 0.0 : Pen.KickerWide("How much"), Pen.KickerWide(View.WhereHead)) + 16);
+				double Each = Named(Pen, X, Y, W, View.WhereHead, View.Where, View.WhereNote, Tab, bDraw);
+				if (Each > 0) { Y += Each + G(12); }
+				Each = Named(Pen, X, Y, W, View.Much.empty() ? std::string() : std::string("How much"), View.Much, std::string(), Tab, bDraw);
+				if (Each > 0) { Y += Each + G(12); }
+				Each = Named(Pen, X, Y, W, "When", View.When, std::string(), Tab, bDraw);
+				if (Each > 0) { Y += Each + G(12); }
+			}
+			if (View.bWire)
+			{
+				Y += G(12);
+				const std::string Words = Upper(View.Wire.Text);
+				const double Paper = 18 + 26 + 14 + Pen.ParaHigh(W - 56, Words, TypedBody, 1.4) + 18;
+				if (bDraw)
+				{
+					FPen Askew = Pen;
+					Askew.Turn = 0.6;
+					Askew.Mid = FPt{ X + W / 2, Y + Paper / 2 };
+					Askew.Paper(FRect{ X, Y, W, Paper });
+					Askew.Text(X + 28, Y + 18, 26, View.Wire.From, TypedBold, FInk{ Kit::Ink, 1 });
+					Askew.Text(X + W - 28 - Askew.Wide(View.Wire.When, TypedBold), Y + 18, 26, View.Wire.When, TypedBold, FInk{ Kit::Ink, 1 });
+					Askew.Box(FRect{ X + 26, Y + 47, W - 52, 2 }, FInk{ 0x6B573A, 1 });
+					Askew.Para(X + 28, Y + 58, W - 56, Words, TypedBody, FInk{ Kit::Ink, 1 }, 1.4);
+				}
+				Y += Paper + G(20);
+			}
+			if (!View.Badge.empty() || !View.BadgeWhy.empty())
+			{
+				const double Bw = View.Badge.empty() ? 0 : Pen.BadgeWide(View.Badge) + 14;
+				if (bDraw && Bw > 0) { Pen.Badge(X, Y, View.Badge, View.Tone); }
+				const double Lines = bDraw ? Pen.Para(X + Bw, Y + 4, W - Bw, View.BadgeWhy, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(W - Bw, View.BadgeWhy, SmallItalic);
+				Y += std::max(Bw > 0 ? 33.0 : 0.0, Lines + 6) + G(16);
+			}
+			if (!View.SweetHead.empty())
+			{
+				if (bDraw)
+				{
+					Pen.Kicker(X, Y, View.SweetHead);
+					const double Nx = X + Pen.KickerWide(View.SweetHead) + 16;
+					Pen.DrawUps(Nx, Y + 11, 1, 15, Kit::Good);
+					Pen.Text(Nx + 16, Y - 2, 25, View.SweetNote.size() > 4 ? View.SweetNote.substr(4) : std::string(), SmallItalic, FInk{ Kit::Muted, 1 });
+				}
+				Y += 28;
+				Y += Pen.Chips(X, Y, W, View.Sweet, true, bDraw, 8) + G(16);
+			}
+			if (View.bMain)
+			{
+				if (bDraw) { Pen.Button(FRect{ X, Y, W, 54 }, View.Main, true); }
+				Y += 54 + 11;
+			}
+			if (!View.Side.empty())
+			{
+				const double Bw = (W - 11.0 * static_cast<double>(View.Side.size() - 1)) / static_cast<double>(View.Side.size());
+				for (size_t K = 0; K < View.Side.size(); ++K) { if (bDraw) { Pen.Button(FRect{ X + static_cast<double>(K) * (Bw + 11), Y, Bw, 46 }, View.Side[K], false, K > 0); } }
+				Y += 46 + 11;
+			}
+			if (!View.Letters.empty() && Drop < 1)
+			{
+				Y += G(10);
+				if (bDraw) { Pen.Box(FRect{ X, Y, W, 1 }, FInk{ Kit::CardEdge, 1 }); Pen.Kicker(X, Y + G(14), "They write to you too"); }
+				Y += G(14) + 30;
+				Y += Letter(Pen, View.Letters[0], X, Y, W, bDraw) + 6;
+			}
+			return Y + G(18) - Py;
+		}
+
+		double PromiseCard(const FPen& Pen, const FPromise& P, double X, double Y, double W, bool bDraw, double High)
+		{
+			const double In = 18, Room = W - 2 * In;
+			if (bDraw)
+			{
+				Pen.CardBox(FRect{ X, Y, W, High }, false);
+				Pen.Flag(X + In, Y + 15, 44, P.Nat);
+				Pen.Kicker(X + In + 58, Y + 18, P.Head);
+				Pen.Badge(X + W - In - Pen.BadgeWide(P.Badge, true), Y + 14, P.Badge, P.Tone, true);
+			}
+			double At = Y + 14 + 27 + 9;
+			At += bDraw ? Pen.Para(X + In, At, Room, P.Text, Body, FInk{ Kit::Cream, 1 }) : Pen.ParaHigh(Room, P.Text, Body);
+			if (!P.Why.empty()) { At += 3; At += bDraw ? Pen.Para(X + In, At, Room, "Why: " + P.Why, SmallItalic, FInk{ Kit::Muted, 1 }) : Pen.ParaHigh(Room, "Why: " + P.Why, SmallItalic); }
+			if (!P.Buttons.empty()) { At += 10; At += Pen.Chips(X + In, At, Room, P.Buttons, true, bDraw); }
+			return At + 15 - Y;
+		}
+
+		void Book(const FPen& Pen, const FView& View, double W, double H, int Rolled, FPicture& Out)
+		{
+			RightShade(Pen.Measure, Out, W, H);
+			const double Pw = 700, Px = W - 40 - Pw, In = 32, X = Px + In, Room = Pw - 2 * In, Top = 40, Most = H - 2 * Top;
+			const double FootH = (View.Foot.empty() ? 0 : Pen.ParaHigh(Room, View.Foot, SmallItalic) + 14) + 60.0 * static_cast<double>(View.Side.size()) + 14;
+			// (what is laid: the letters first, then as many promises as there is room for)
+			double Used = 24 + 21 + 48 + 16;
+			std::vector<double> Lh;
+			for (const FLetter& Each : View.Letters) { Lh.push_back(Letter(Pen, Each, 0, 0, Room, false) + 34); Used += Lh.back() + 14; }
+			const int Total = static_cast<int>(View.Promises.size());
+			Rolled = std::max(0, std::min(Rolled, Total - 1));
+			int Shown = 0;
+			std::vector<double> Ph;
+			for (int K = Rolled; K < Total; ++K)
+			{
+				const double Each = PromiseCard(Pen, View.Promises[static_cast<size_t>(K)], 0, 0, Room, false, 0);
+				if (Shown > 0 && Used + Each + 12 + FootH + (K + 1 < Total || Rolled > 0 ? 30 : 0) > Most) { break; }
+				Ph.push_back(Each); Used += Each + 12; ++Shown;
+			}
+			Out.Rolled = Rolled;
+			Out.Below = Total - Rolled - Shown;
+			if (Out.Below > 0 || Rolled > 0) { Used += 30; }
+			const FRect At{ Px, Top, Pw, std::min(Most, Used + FootH) };
+			Pen.Panel(At);
+			Out.Solid.push_back(At);
+			Out.Free = FRect{ 40, 60, Px - 80, H - 120 };
+			const double Lw = Pen.ButtonWide(View.Leave);
+			Pen.Button(FRect{ Px + Pw - In - Lw, Top + 28, Lw, 46 }, View.Leave, false, true);
+			Pen.Kicker(X, Top + 24, View.Kicker);
+			Pen.Text(X, Top + 45, 48, View.Title, HeadSmall, FInk{ Kit::Bright, 1 });
+			double Y = Top + 24 + 21 + 48 + 16;
+			for (size_t K = 0; K < View.Letters.size(); ++K)
+			{
+				Pen.CardBox(FRect{ X - 4, Y, Room + 8, Lh[K] }, true);
+				Letter(Pen, View.Letters[K], X + 14, Y + 17, Room - 28, true);
+				Y += Lh[K] + 14;
+			}
+			for (int K = 0; K < Shown; ++K) { PromiseCard(Pen, View.Promises[static_cast<size_t>(Rolled + K)], X, Y, Room, true, Ph[static_cast<size_t>(K)]); Y += Ph[static_cast<size_t>(K)] + 12; }
+			if (Out.Below > 0 || Rolled > 0)
+			{
+				const std::string More = Out.Below > 0 ? std::to_string(Out.Below) + " more below. Turn the wheel to see " + (Out.Below == 1 ? "it." : "them.") : std::string("Turn the wheel to go back up.");
+				Pen.Text(X + 2, Y - 2, 26, More, SmallItalic, FInk{ Kit::Kicker, 1 });
+				Y += 30;
+			}
+			if (!View.Foot.empty()) { Y += Pen.Para(X, Y, Room, View.Foot, SmallItalic, FInk{ Kit::Muted, 1 }) + 14; }
+			for (const FBtn& Each : View.Side) { Pen.Button(FRect{ X, Y, Room, 48 }, Each, true); Y += 60; }
+		}
+
+		// -----------------------------------------------------------------------------------------------------------
+		// Before the meeting
+
+		void Call(const FPen& Pen, const FView& View, double W, double H, FPicture& Out)
+		{
+			{ FPen Shade{ Pen.Measure, Out.Under }; Shade.Box(FRect{ 0, 0, W, H }, FInk{ 0x0C0805, 0.6 }); }
+			const double Pw = 1060, X = (W - Pw) / 2, In = 40, Room = Pw - 2 * In, ColW = (Room - 2 * 24) / 3;
+			double TextH = 0;
+			for (const FSheetRow& Each : View.Sheet) { TextH = std::max(TextH, Pen.ParaHigh(ColW, Each.Text, Body)); }
+			const double FlagsH = View.Flags.empty() ? 0 : 78 + 40 + 26, FootH = Pen.ParaHigh(Room, View.Foot, SmallItalic) + 18;
+			const double High = 30 + 21 + 54 + 26 + FlagsH + 26 + TextH + 28 + FootH + 56 + 32;
+			const FRect At{ X, (H - High) / 2, Pw, High };
+			Pen.Panel(At);
+			Out.Solid.push_back(At);
+			double Y = At.Y + 30;
+			Pen.Kicker(X + In, Y, View.Kicker);
+			Pen.Text(X + In, Y + 21, 54, View.Title, Head, FInk{ Kit::Bright, 1 });
+			Y += 21 + 54 + 26;
+			if (!View.Flags.empty())
+			{
+				double Along = X + In;
+				for (const FFlagWord& Each : View.Flags)
+				{
+					Pen.Flag(Along, Y, 130, Each.Nat);
+					Pen.Text(Along, Y + 84, 34, Each.Word, FFace{ EFace::SerifBold, 23, 0 }, FInk{ Kit::Bright, 1 });
+					Along += std::max(130.0, Pen.Wide(Each.Word, FFace{ EFace::SerifBold, 23, 0 })) + 34;
+				}
+				Y += FlagsH;
+			}
+			for (size_t K = 0; K < View.Sheet.size(); ++K)
+			{
+				const double Cx = X + In + static_cast<double>(K) * (ColW + 24);
+				Pen.Kicker(Cx, Y, std::to_string(K + 1) + "  " + View.Sheet[K].Name);
+				Pen.Para(Cx, Y + 26, ColW, View.Sheet[K].Text, Body, FInk{ Kit::Cream, 1 });
+			}
+			Y += 26 + TextH + 28;
+			Y += Pen.Para(X + In, Y, Room, View.Foot, SmallItalic, FInk{ View.bMain && View.Main.bOk ? Kit::Muted : Kit::Fair, 1 }) + 18;
+			const double Lw = std::max(220.0, Pen.ButtonWide(View.Leave));
+			if (View.bMain) { Pen.Button(FRect{ X + In, Y, Room - Lw - 14, 56 }, View.Main, true); }
+			Pen.Button(FRect{ X + Pw - In - Lw, Y, Lw, 56 }, View.Leave, false, true);
+		}
+	}
+
+	// -----------------------------------------------------------------------------------------------------------------
+
+	bool ReadView(std::string_view Json, FView& Out, std::string* Error)
+	{
+		Out = FView();
+		FValue V;
+		FReader Reader(Json);
+		if (!Reader.Read(V) || V.Kind != FValue::EKind::Object)
+		{
+			if (Error) { *Error = "not the war table's answer, at byte " + std::to_string(Reader.Where()); }
+			return false;
+		}
+		Get(V, "open", Out.Open); Get(V, "note", Out.Note); Get(V, "dirty", Out.bDirty); Get(V, "look", Out.Look);
+		Get(V, "kicker", Out.Kicker); Get(V, "title", Out.Title); Get(V, "step", Out.Step); Buttons(V, "steps", Out.Steps);
+		if (const FValue* F = V.Field("leave")) { Take(*F, Out.Leave); }
+		if (const FValue* F = V.Field("main")) { if (F->Kind == FValue::EKind::Object) { Take(*F, Out.Main); Out.bMain = true; } }
+		Each(V, "cards", Out.Cards, [](const FValue& One, FCard& C)
+		{
+			Get(One, "nat", C.Nat); Get(One, "name", C.Name); Get(One, "quote", C.Quote); Get(One, "wants", C.Wants); Get(One, "fears", C.Fears); Get(One, "record", C.Record);
+			Get(One, "stance", C.Stance); Get(One, "turn", C.Turn); Get(One, "act", C.Act); Get(One, "kept", C.Kept); Get(One, "broken", C.Broken); Get(One, "on", C.bOn);
+		});
+		Each(V, "plans", Out.Plans, [](const FValue& One, FPlan& P)
+		{
+			Get(One, "from", P.From); Get(One, "region", P.Region); Get(One, "nat", P.Nat); Get(One, "head", P.Head); Get(One, "title", P.Title); Get(One, "act", P.Act); Get(One, "foe", P.Foe); Get(One, "foes", P.Foes);
+			Get(One, "for", P.For); Get(One, "against", P.Against); Get(One, "on", P.bOn); Get(One, "mine", P.bMine); Get(One, "asked", P.bAsked);
+		});
+		Get(V, "caseHead", Out.CaseHead); Get(V, "caseNote", Out.CaseNote);
+		Each(V, "cases", Out.Cases, [](const FValue& One, FCase& C) { Get(One, "id", C.Id); Get(One, "text", C.Text); Get(One, "why", C.Why); Get(One, "moves", C.Moves); Get(One, "act", C.Act); Get(One, "force", C.Force); });
+		Each(V, "columns", Out.Columns, [](const FValue& One, FColumn& C)
+		{
+			Get(One, "nat", C.Nat); Get(One, "name", C.Name); Get(One, "act", C.Act); Get(One, "givesHead", C.GivesHead); Get(One, "getsHead", C.GetsHead); Get(One, "says", C.Says); Get(One, "badge", C.Badge); Get(One, "tone", C.Tone);
+			Get(One, "me", C.bMe); Get(One, "on", C.bOn); Buttons(One, "jobs", C.Jobs); Get(One, "gives", C.Gives); Get(One, "gets", C.Gets); Get(One, "costs", C.Costs); Get(One, "gains", C.Gains); Get(One, "tilt", C.Tilt);
+		});
+		Buttons(V, "when", Out.When); Get(V, "sweetHead", Out.SweetHead); Get(V, "sweetNote", Out.SweetNote); Buttons(V, "sweet", Out.Sweet); Buttons(V, "pay", Out.Pay); Get(V, "payNote", Out.PayNote);
+		Get(V, "sheetHead", Out.SheetHead);
+		Each(V, "sheet", Out.Sheet, [](const FValue& One, FSheetRow& S) { Get(One, "nat", S.Nat); Get(One, "name", S.Name); Get(One, "text", S.Text); });
+		Each(V, "flags", Out.Flags, [](const FValue& One, FFlagWord& S) { Get(One, "nat", S.Nat); Get(One, "word", S.Word); });
+		Each(V, "trust", Out.Trust, [](const FValue& One, FTrust& T) { Get(One, "nat", T.Nat); Get(One, "name", T.Name); Get(One, "badge", T.Badge); Get(One, "tone", T.Tone); Get(One, "why", T.Why); Buttons(One, "chips", T.Chips); });
+		Get(V, "foot", Out.Foot); Buttons(V, "side", Out.Side); Buttons(V, "allies", Out.Allies); Buttons(V, "asks", Out.Asks);
+		Get(V, "whereHead", Out.WhereHead); Buttons(V, "where", Out.Where); Get(V, "whereNote", Out.WhereNote); Buttons(V, "much", Out.Much);
+		if (const FValue* F = V.Field("wire")) { if (F->Kind == FValue::EKind::Object) { Get(*F, "from", Out.Wire.From); Get(*F, "when", Out.Wire.When); Get(*F, "text", Out.Wire.Text); Out.bWire = true; } }
+		Get(V, "badge", Out.Badge); Get(V, "tone", Out.Tone); Get(V, "badgeWhy", Out.BadgeWhy);
+		Each(V, "letters", Out.Letters, [](const FValue& One, FLetter& L) { Get(One, "id", L.Id); Get(One, "nat", L.Nat); Get(One, "name", L.Name); Get(One, "text", L.Text); Buttons(One, "buttons", L.Buttons); });
+		Each(V, "promises", Out.Promises, [](const FValue& One, FPromise& P)
+		{
+			Get(One, "id", P.Id); Get(One, "nat", P.Nat); Get(One, "mine", P.bMine); Get(One, "head", P.Head); Get(One, "badge", P.Badge); Get(One, "tone", P.Tone); Get(One, "text", P.Text); Get(One, "why", P.Why); Buttons(One, "buttons", P.Buttons);
+		});
+		return true;
+	}
+
+	void UnitsOf(double PixelsWide, double PixelsHigh, double& W, double& H, double& PerUnit)
+	{
+		// (1920 across and 1080 down always fit, whichever way the window is the longer)
+		PerUnit = std::max(0.25, std::min(PixelsWide / 1920.0, PixelsHigh / 1080.0));
+		W = std::max(1.0, PixelsWide) / PerUnit;
+		H = std::max(1.0, PixelsHigh) / PerUnit;
+	}
+
+	void LayPanels(const FView& View, double W, double H, int Rolled, const FMeasure& Measure, FPicture& Out)
+	{
+		Out.Clear();
+		if (!View.IsOpen()) { return; }
+		const FPen Pen{ Measure, Out.Draws, &Out.Hits };
+		if (View.Open == "call") { Call(Pen, View, W, H, Out); }
+		else if (View.Open == "meeting")
+		{
+			if (View.Step == 1) { Debate(Pen, View, W, H, Out); }
+			else if (View.Step == 2) { Parts(Pen, View, W, H, Out); }
+			else { Handshake(Pen, View, W, H, Out); }
+		}
+		else if (View.Open == "word")
+		{
+			RightShade(Measure, Out, W, H);
+			const double Pw = 700, Px = W - 40 - Pw, Top = 36, Most = H - 2 * Top;
+			double Tight = 1, High = Message(Pen, View, Px, Top, Pw, Tight, 0, false, 0, Out);
+			int Drop = 0;
+			while (High > Most && Tight > 0.35) { Tight -= 0.15; High = Message(Pen, View, Px, Top, Pw, Tight, Drop, false, 0, Out); }
+			if (High > Most) { Drop = 1; High = Message(Pen, View, Px, Top, Pw, Tight, Drop, false, 0, Out); }
+			Message(Pen, View, Px, Top, Pw, Tight, Drop, true, High, Out);
+			Out.Free = FRect{ 40, 60, Px - 80, H - 120 };
+		}
+		else { Book(Pen, View, W, H, Rolled, Out); }
+	}
+
+	void LayMarks(const FView& View, const std::vector<FMark>& Marks, const FPicture& Panels, const FMeasure& Measure, std::vector<FDraw>& Draws, std::vector<FHit>& Hits)
+	{
+		const FPen Pen{ Measure, Draws, &Hits };
+		const FRect& Free = Panels.Free;
+		if (Free.W < 200 || Free.H < 160) { return; }
+		struct FPlate { FRect At; };
+		std::vector<FRect> Taken;
+		std::vector<std::pair<FPt, FPt>> Shafts;
+		// The arrows first, the plan on the table last of them, so that it lies on top.
+		std::vector<size_t> Order;
+		for (size_t K = 0; K < View.Plans.size(); ++K) { if (!View.Plans[K].bOn) { Order.push_back(K); } }
+		for (size_t K = 0; K < View.Plans.size(); ++K) { if (View.Plans[K].bOn) { Order.push_back(K); } }
+		auto InkOf = [&View](size_t K) { const FPlan& P = View.Plans[K]; return P.bMine ? Kit::MyArrow : K > 0 && View.Plans[K - 1].bMine ? Kit::AllyArrow : K <= 1 ? Kit::AllyArrow : Kit::SecondArrow; };
+		auto Inside = [&Free](const FPt& P) { return Free.Has(P); };
+		for (const size_t K : Order)
+		{
+			if (K >= Marks.size() || !Marks[K].bAt || !Inside(Marks[K].At)) { continue; }
+			const FPlan& P = View.Plans[K];
+			const uint32_t Ink = InkOf(K);
+			const FPt Tip = Marks[K].At;
+			FPt Tail = Marks[K].bFrom ? Marks[K].From : FPt{ Tip.X - 110, Tip.Y - 90 };
+			double Dx = Tip.X - Tail.X, Dy = Tip.Y - Tail.Y, Long = std::sqrt(Dx * Dx + Dy * Dy);
+			if (Long < 1) { Dx = 1; Dy = 0; Long = 1; }
+			// (never a stub, never across half the map: the arrow is a hand's length whatever the height of the eye)
+			const double Want = std::max(110.0, std::min(190.0, Long * 1.25));
+			Tail = FPt{ Tip.X - Dx / Long * Want, Tip.Y - Dy / Long * Want };
+			// (a bend to its left, as a hand would sweep it)
+			const double Bend = Want * 0.22;
+			const FPt Mid{ (Tail.X + Tip.X) / 2 + Dy / Long * Bend, (Tail.Y + Tip.Y) / 2 - Dx / Long * Bend };
+			auto On = [&](double T) { const double U = 1 - T; return FPt{ U * U * Tail.X + 2 * U * T * Mid.X + T * T * Tip.X, U * U * Tail.Y + 2 * U * T * Mid.Y + T * T * Tip.Y }; };
+			auto Way = [&](double T) { const double U = 1 - T; FPt D{ 2 * U * (Mid.X - Tail.X) + 2 * T * (Tip.X - Mid.X), 2 * U * (Mid.Y - Tail.Y) + 2 * T * (Tip.Y - Mid.Y) }; const double L = std::max(1e-6, std::sqrt(D.X * D.X + D.Y * D.Y)); return FPt{ D.X / L, D.Y / L }; };
+			constexpr int Parts = 14;
+			const double Neck = 0.68;
+			std::vector<FPt> LeftSide, RightSide;
+			for (int S = 0; S <= Parts; ++S)
+			{
+				const double T = Neck * S / Parts, Half = 9 + 5.5 * T / Neck;
+				const FPt C = On(T), D = Way(T);
+				LeftSide.push_back(FPt{ C.X + D.Y * Half, C.Y - D.X * Half });
+				RightSide.push_back(FPt{ C.X - D.Y * Half, C.Y + D.X * Half });
+			}
+			const FPt C = On(Neck), D = Way(Neck);
+			const FPt BarbL{ C.X + D.Y * 32 - D.X * 5, C.Y - D.X * 32 - D.Y * 5 }, BarbR{ C.X - D.Y * 32 - D.X * 5, C.Y + D.X * 32 - D.Y * 5 };
+			std::vector<FPt> Rim = LeftSide;
+			Rim.push_back(BarbL); Rim.push_back(Tip); Rim.push_back(BarbR);
+			for (size_t S = RightSide.size(); S-- > 0;) { Rim.push_back(RightSide[S]); }
+			Rim.push_back(LeftSide.front());
+			std::vector<FPt> Tris;
+			for (size_t S = 0; S + 1 < LeftSide.size(); ++S)
+			{
+				Tris.insert(Tris.end(), { LeftSide[S], RightSide[S], LeftSide[S + 1], LeftSide[S + 1], RightSide[S], RightSide[S + 1] });
+			}
+			Tris.insert(Tris.end(), { BarbL, BarbR, Tip });
+			if (P.bAsked)
+			{
+				FDraw& Halo = Pen.Add(EDraw::Line, FRect{});
+				Halo.Points = Rim; Halo.Edge = FInk{ 0x120A05, 0.55 }; Halo.EdgeW = 8;
+				FDraw& Line = Pen.Add(EDraw::Line, FRect{});
+				Line.Points = Rim; Line.Edge = FInk{ Kit::AllyArrow, 1 }; Line.EdgeW = 4.5; Line.Dash = 12;
+			}
+			else
+			{
+				for (int S = 3; S >= 1; --S)
+				{
+					FDraw& Shade = Pen.Add(EDraw::Shape, FRect{});
+					Shade.Fill = FInk{ 0, 0.16 };
+					for (const FPt& Each : Tris) { Shade.Tris.push_back(FPt{ Each.X + S * 1.6, Each.Y + 3 + S * 2.4 }); }
+				}
+				FDraw& Body1 = Pen.Add(EDraw::Shape, FRect{});
+				Body1.Tris = Tris; Body1.Points = Rim; Body1.Fill = FInk{ Ink, P.bOn ? 1.0 : 0.82 }; Body1.Edge = FInk{ 0x33200E, 1 }; Body1.EdgeW = 2.5;
+			}
+			double MinX = 1e9, MinY = 1e9, MaxX = -1e9, MaxY = -1e9;
+			for (const FPt& Each : Rim) { MinX = std::min(MinX, Each.X); MinY = std::min(MinY, Each.Y); MaxX = std::max(MaxX, Each.X); MaxY = std::max(MaxY, Each.Y); }
+			Taken.push_back(FRect{ MinX, MinY, MaxX - MinX, MaxY - MinY });
+			if (!P.Act.empty()) { Hits.push_back(FHit{ Taken.back(), P.Act, P.bOn ? std::string("This plan is on the table.") : "Puts this plan on the table.", true, 8 }); }
+		}
+		// Then a plate for each: beside its arrow where there is room; a place out of sight has its plate at the edge toward it.
+		for (size_t R = Order.size(); R-- > 0;)
+		{
+			const size_t K = Order[R];
+			const FPlan& P = View.Plans[K];
+			if (K >= Marks.size() || !Marks[K].bAt) { continue; }
+			const FFace TitleFace{ EFace::SerifBold, 25, 0 };
+			const uint32_t Ink = P.bAsked ? Kit::Bad : InkOf(K) == Kit::AllyArrow ? Kit::Bad : InkOf(K);
+			const bool bSides = !P.For.empty() || !P.Against.empty(), bFoes = !P.Foes.empty();
+			double Wide = std::max(Pen.KickerWide(P.Head), Pen.Wide(P.Title, TitleFace));
+			double SidesW = 0;
+			if (!P.For.empty()) { SidesW += Pen.Wide("For", Small) + 9 + 43.0 * static_cast<double>(P.For.size()); }
+			if (!P.Against.empty()) { SidesW += (SidesW > 0 ? 12 : 0) + Pen.Wide("Against", Small) + 9 + 43.0 * static_cast<double>(P.Against.size()); }
+			const double FoesW = bFoes ? 34 + 10 + Pen.Wide(P.Foes, BodyBold) : 0;
+			Wide = std::max(Wide, std::max(SidesW, FoesW)) + 30;
+			const double High = 9 + 21 + 33 + (bSides ? 7 + 24 : 0) + (bFoes ? 9 + 28 : 0) + 10;
+			const FPt To = Marks[K].At;
+			const bool bSeen = Inside(To);
+			FRect Best;
+			double Least = 1e18;
+			const FRect Arrow = [&]() { FRect Near{ To.X - 20, To.Y - 20, 40, 40 }; for (const FRect& Each : Taken) { if (Each.Has(To) || (std::abs(Each.X + Each.W / 2 - To.X) < 160 && std::abs(Each.Y + Each.H / 2 - To.Y) < 160 && bSeen)) { return Each; } } return Near; }();
+			const double Cx = Arrow.X + Arrow.W / 2, Cy = Arrow.Y + Arrow.H / 2;
+			const FPt Spots[] = { { Arrow.Right() + 14, Cy - High / 2 }, { Arrow.X - 14 - Wide, Cy - High / 2 }, { Cx - Wide / 2, Arrow.Bottom() + 12 }, { Cx - Wide / 2, Arrow.Y - 12 - High }, { Arrow.Right() + 14, Arrow.Y - High }, { Arrow.X - 14 - Wide, Arrow.Y - High }, { Arrow.Right() + 14, Arrow.Bottom() }, { Arrow.X - 14 - Wide, Arrow.Bottom() },
+				{ Cx - Wide / 2, Arrow.Bottom() + 24 + High }, { Cx - Wide / 2, Arrow.Y - 24 - 2 * High } };
+			for (size_t S = 0; S < sizeof(Spots) / sizeof(Spots[0]); ++S)
+			{
+				FRect Try{ Spots[S].X, Spots[S].Y, Wide, High };
+				const double Kx = std::max(Free.X, std::min(Try.X, Free.Right() - Wide)), Ky = std::max(Free.Y, std::min(Try.Y, Free.Bottom() - High));
+				double Cost = (std::abs(Kx - Try.X) + std::abs(Ky - Try.Y)) * (bSeen ? 6 : 1) + static_cast<double>(S) * 8;
+				Try.X = Kx; Try.Y = Ky;
+				for (const FRect& Each : Taken)
+				{
+					if (Try.Meets(Each)) { Cost += 200 + (std::min(Try.Right(), Each.Right()) - std::max(Try.X, Each.X)) * (std::min(Try.Bottom(), Each.Bottom()) - std::max(Try.Y, Each.Y)) / 20; }
+				}
+				if (Cost < Least) { Least = Cost; Best = Try; }
+			}
+			// (a plate that still lies on another's goes down past it: out of sight, two places may lie the same way)
+			for (int Turn = 0; Turn < 4 && !bSeen; ++Turn) { for (const FRect& Each : Taken) { if (Best.Meets(Each)) { Best.Y = Each.Bottom() + 10 + High <= Free.Bottom() ? Each.Bottom() + 10 : std::max(Free.Y, Each.Y - 10 - High); } } }
+			Taken.push_back(Best);
+			Pen.Shadow(Best, 20, 6, 0.55, 6);
+			Pen.Box(Best, FInk{ 0x1E1813, 0.95 }, FInk{ Ink, P.bAsked ? 0.0 : 1.0 }, P.bOn && bSides ? 2.5 : 1.5, 6);
+			if (P.bAsked)
+			{
+				FDraw& Line = Pen.Add(EDraw::Line, FRect{});
+				Line.Points = { { Best.X, Best.Y }, { Best.Right(), Best.Y }, { Best.Right(), Best.Bottom() }, { Best.X, Best.Bottom() }, { Best.X, Best.Y } };
+				Line.Edge = FInk{ Kit::AllyArrow, 1 }; Line.EdgeW = 1.8; Line.Dash = 7;
+			}
+			double Y = Best.Y + 9;
+			Pen.Kicker(Best.X + 15, Y, P.Head, Ink);
+			Y += 21;
+			Pen.Text(Best.X + 15, Y, 33, P.Title, TitleFace, FInk{ Kit::Bright, 1 });
+			Y += 33;
+			if (bSides)
+			{
+				Y += 7;
+				double X = Best.X + 15;
+				auto Row = [&](const char* Word, const std::vector<std::string>& Who, uint32_t Side)
+				{
+					if (Who.empty()) { return; }
+					Pen.Text(X, Y, 24, Word, Small, FInk{ Side, 1 });
+					X += Pen.Wide(Word, Small) + 9;
+					for (const std::string& Each : Who) { Pen.Flag(X, Y + 2, 34, Each); X += 43; }
+					X += 12;
+				};
+				Row("For", P.For, Kit::Good);
+				Row("Against", P.Against, Kit::Bad);
+				Y += 24;
+			}
+			if (bFoes)
+			{
+				Y += 9;
+				Pen.Flag(Best.X + 15, Y + 4, 34, P.Foe);
+				Pen.Text(Best.X + 15 + 44, Y, 28, P.Foes, BodyBold, FInk{ Kit::Cream, 1 });
+			}
+			if (!P.Act.empty()) { Hits.push_back(FHit{ Best, P.Act, P.bOn ? std::string("This plan is on the table.") : "Puts this plan on the table.", true, 6 }); }
+		}
+	}
+
+	void LayTip(const std::string& Tip, const FPt& Pointer, double W, double H, const FMeasure& Measure, std::vector<FDraw>& Draws)
+	{
+		if (Tip.empty()) { return; }
+		const FPen Pen{ Measure, Draws };
+		const std::vector<std::string> Lines = Pen.Break(Tip, Small, 420);
+		double Wide = 0;
+		for (const std::string& Each : Lines) { Wide = std::max(Wide, Pen.Wide(Each, Small)); }
+		const double Bw = Wide + 28, Bh = 24.0 * static_cast<double>(Lines.size()) + 18;
+		FRect At{ Pointer.X + 18, Pointer.Y + 24, Bw, Bh };
+		if (At.Right() > W - 10) { At.X = std::max(10.0, Pointer.X - 12 - Bw); }
+		if (At.Bottom() > H - 10) { At.Y = std::max(10.0, Pointer.Y - 14 - Bh); }
+		Pen.Shadow(At, 14, 4, 0.5, 4);
+		Pen.Box(At, FInk{ 0x15100B, 0.98 }, FInk{ Kit::Edge, 1 }, 1, 4);
+		double Y = At.Y + 8;
+		for (const std::string& Each : Lines) { Pen.Text(At.X + 14, Y, 24, Each, Small, FInk{ Kit::Cream, 1 }); Y += 24; }
+	}
+
+	void LayNote(const std::string& Note, double W, double H, const FMeasure& Measure, std::vector<FDraw>& Draws)
+	{
+		if (Note.empty()) { return; }
+		const FPen Pen{ Measure, Draws };
+		const std::vector<std::string> Lines = Pen.Break(Note, Body, 760);
+		double Wide = 0;
+		for (const std::string& Each : Lines) { Wide = std::max(Wide, Pen.Wide(Each, Body)); }
+		const double Bw = Wide + 48, Bh = 29.0 * static_cast<double>(Lines.size()) + 24;
+		const FRect At{ (W - Bw) / 2, H * 0.12, Bw, Bh };
+		Pen.Shadow(At, 26, 8, 0.6, 6);
+		Pen.Box(At, FInk{ 0x1E1711, 0.98 }, FInk{ Kit::Brass, 1 }, 1.5, 6);
+		double Y = At.Y + 12;
+		for (const std::string& Each : Lines) { Pen.Text(At.X + (Bw - Pen.Wide(Each, Body)) / 2, Y, 29, Each, Body, FInk{ Kit::Bright, 1 }); Y += 29; }
+	}
+}

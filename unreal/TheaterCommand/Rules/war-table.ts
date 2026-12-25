@@ -85,7 +85,7 @@ const chipWords = (g: Game, x: PledgeTerm): string => (x.kind === 'goods' ? `${c
 
 /** What can be laid on the scale for an ally as chips: what lies there already first, then one step of each kind more. */
 function sweetChips(g: Game, nat: string, asks: PledgeTerm[], offers: PledgeTerm[], act: string): TableButton[] {
-  const added = offers.filter((x) => x.kind !== 'strike' || x.next), rest = M.sweeteners(g, nat, asks, offers);
+  const added = offers.filter((x) => (x.kind === 'strike' ? x.next : x.kind === 'goods' || x.kind === 'ground' || x.kind === 'favor')), rest = M.sweeteners(g, nat, asks, offers);
   const out = added.map((x) => btn(chipWords(g, x), `${act}${code(x)}`, 'Takes it off again.', true, true, ups(M.offerWorth(g, nat, x))));
   for (const { good } of GOODS) {
     const on = added.find((x) => x.good === good)?.amt ?? 0, S = rest.filter((s) => s.term.good === good && s.term.amt! > on);
@@ -325,7 +325,7 @@ function book(g: Game, v: TableView): void {
   v.letters = letters(g);
   v.promises = promises(g);
   if (!v.letters.length && !v.promises.length) v.foot = 'No letters, and no promises yet. Write to an ally, or call them to a meeting.';
-  else if (v.promises.some((x) => !x.mine)) v.foot = 'An ally weighs its promise again each month. If it no longer pays, it may go back on it.';
+  else if (v.promises.some((x) => !x.mine)) v.foot = 'An ally weighs its promise again each month, and may go back on it.';
   if (M.alliesOf(g).length) v.side.push(btn('SEND WORD TO AN ALLY', 'table:word', 'Ask one ally for one thing.'));
 }
 /** The book of promises: those open first, then what came of the last few. */
@@ -340,7 +340,7 @@ export function promises(g: Game, most = 7): TablePromise[] {
     if (!v.end && mine && v.kind === 'goods') buttons.push(btn(`Stop the ${v.good === 'pp' ? 'money' : v.good === 'oil' ? 'oil' : 'supplies'}`, `table:stop:${v.id}`, its ? 'It is late with its own part: nobody can blame you.' : 'It has kept to its side so far: this breaks your word.'));
     if (!v.end && mine && v.kind === 'ground' && g.regions[v.at!].ctrl === me) buttons.push(btn('Hand it over', `table:give:${v.id}`, `${nm(g, v.to, true)} takes over ${at(g, v.at!)}.`));
     if (v.at !== undefined) buttons.push(btn('Look', `table:look:${v.at}`, 'Looks at the place on the map.'));
-    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${bare(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${M.pledgeWords(g, v)}.`, why: v.end === 'broken' && v.why ? v.why : '', buttons };
+    return { id: v.id, nat: who, mine, head: mine ? `YOU TO ${nm(g, who).toUpperCase()}` : bare(g, who).toUpperCase(), badge, tone, text: `${M.pledgeWords(g, v)}.`, why: v.end === 'broken' && v.why ? v.why : '', buttons };
   });
 }
 
