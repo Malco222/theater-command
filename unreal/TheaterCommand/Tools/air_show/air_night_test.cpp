@@ -599,6 +599,7 @@ namespace
 	{
 		double Lifts = -1.0, Red = -1.0, Green = -1.0, Met = -1.0, Home = -1.0, End = 0.0;
 		double DarkLate = 0.0;                // black between the first lift and the flight home
+		bool bRedSeen = false, bGreenSeen = false; // (whether the picture was there as they fell)
 		std::string Tag;                      // the screen's top-left words as the black lifts
 	};
 
@@ -659,12 +660,14 @@ namespace
 			}
 			Out.End += Dt;
 			const AirFeed::Top& Head = Desk.Head();
+			const bool bDark = Cut.Cover() > 0.0;
 			const auto First = [&Out](double& At, bool bNow) { At = At < 0.0 && bNow ? Out.End : At; };
+			Out.bRedSeen = Out.bRedSeen || (Out.Red < 0.0 && Head.Night.Of(false) != nullptr && !bDark);
+			Out.bGreenSeen = Out.bGreenSeen || (Out.Green < 0.0 && Head.Night.Of(true) != nullptr && !bDark);
 			First(Out.Home, Head.bWinding);
 			First(Out.Red, Head.Night.Of(false) != nullptr);
 			First(Out.Green, Head.Night.Of(true) != nullptr);
 			First(Out.Met, Head.Contact >= 0.0);
-			const bool bDark = Cut.Cover() > 0.0;
 			if (Out.Lifts < 0.0 && !bDark && !Cut.Running() && (Head.Contact >= 0.0 || Desk.AtTheLights()))
 			{
 				Out.Lifts = Out.End;
@@ -697,9 +700,9 @@ namespace
 			Check(W.Lifts >= 0.0 && W.Red - W.Lifts >= 15.0 && W.Red - W.Lifts <= 45.0, "the black is gone some 15 to 45 seconds before the first flares" + With, Said("%.0f real s before", W.Red - W.Lifts));
 			Check(W.DarkLate <= 0.0, "and does not come back before the flight home" + With, Said("%.1f s of it", W.DarkLate));
 			Check(W.Tag.rfind("THE TARGET AHEAD", 0) == 0, "the clock says why it slows" + With, W.Tag);
-			Check(W.Green > W.Red && W.Met > W.Red, "he sees both flares fall, the choice between them in his hand" + With, std::string());
+			Check(W.bRedSeen && W.bGreenSeen && W.Green > W.Red, "he sees both flares fall, the choice between them in his hand" + With, std::string());
 		}
-		Check(Seen[2].Lifts > Seen[2].Green, "without it both flares fell unseen behind the black", Said("it was gone %.1f real s after the green", Seen[2].Lifts - Seen[2].Green));
+		Check(!Seen[2].bRedSeen && !Seen[2].bGreenSeen, "without it both flares fell unseen behind the black", std::string());
 	}
 
 	/** Holds the engine's side to what the parts above are given. */
