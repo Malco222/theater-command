@@ -373,6 +373,40 @@ int main(int Count, char** Args)
 		}
 		Check(Most < 2000, "a carrier ablaze and all her openings, seen from 320 m: room left in the kit's 3,000", Fmt("%.0f pieces, %.0f of them without her openings", static_cast<double>(Most), static_cast<double>(Alone)));
 	}
+	{
+		// (a ship torn open, ASeaBattle's Breaks: an opening of half her beam, that climbs faster than a room's window)
+		double Top[2] = {}, Thick[2] = {};
+		size_t Most = 0, Left = 0;
+		for (int Fast = 0; Fast < 2; ++Fast)
+		{
+			Scene In(true, true, Vec(2.0, 3.0, 0.0));
+			Battle::HullMouth Mouth;
+			Mouth.At = Vec(0.0, 0.0, 6.0);
+			Mouth.Wide = 17.6;
+			Mouth.High = 11.2;
+			Mouth.Seconds = 61.6;
+			Mouth.Climbs = Fast ? 1.8 : 1.0;
+			In.Kit.HullSmoke(0.0, 5, Mouth);
+			for (int F = 0; F < 80 * 10; ++F)
+			{
+				const double Now = F / 10.0;
+				if (Now < 44.0) { In.Kit.HullSmokeMove(Now, 5, Mouth.At, Mouth.Way, Vec()); }
+				if (F == 440) { In.Kit.HullSmokeOut(5); }
+				In.Kit.Draw(Now, Eye());
+				Left = In.Kit.Bits.size();
+				Most = std::max(Most, Left);
+				if (F != 200) { continue; }
+				for (const Bit& B : In.Kit.Bits)
+				{
+					if (B.Film != 2) { continue; }
+					Top[Fast] = std::max(Top[Fast], In.Kit.WhereOwn(B, Now - B.Born).Z);
+					Thick[Fast] += 1.0;
+				}
+			}
+		}
+		Check(Top[1] > 1.5 * Top[0] && Top[1] < 200.0, "a ship torn open: told to climb faster, her smoke stands the higher", Fmt("%.0f m after 20 s, %.0f as a window's would", Top[1], Top[0]));
+		Check(Most < 160 && Thick[1] > 20.0 && Left == 0, "a share of the kit's room, and all of it gone half a minute after she is", Fmt("%.0f pieces at most, %.0f of smoke after 20 s", static_cast<double>(Most), Thick[1]));
+	}
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

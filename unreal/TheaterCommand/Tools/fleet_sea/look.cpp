@@ -630,6 +630,7 @@ int main(int Argc, char** Argv)
 	// (and what they leave on her, on the deck and the side she has there, as FShipLooks::Mark puts it: the torn hole in her deck,
 	// the smaller one a shell went in by, a torpedo's cave at her waterline. "holes=0": none)
 	ShipDecks::Grid Decks;
+	double TornHigh = 30.0; // (metres: her masts' top, for a ship a magazine tore in two)
 	ShipScarCore::Scars Torn;
 	std::vector<ShipScarCore::Four> Holes;
 	if (!Bursts.empty() && Ask.Of("holes", 1.0) > 0.0)
@@ -724,6 +725,7 @@ int main(int Argc, char** Argv)
 		if (Went != Bursts.end())
 		{
 			const double Cut = (Went->Along < 0.0 ? -1.0 : 1.0) * ShipTorn::Place * Her.Long, High = std::max_element(Her.Corners.begin(), Her.Corners.end(), [](const Hull::Corner& A, const Hull::Corner& B) { return A.At.z < B.At.z; })->At.z;
+			TornHigh = High;
 			std::vector<Hull::Corner> Parted;
 			std::vector<uint32_t> Order;
 			std::map<std::pair<uint32_t, bool>, uint32_t> Seen;
@@ -1581,7 +1583,9 @@ int main(int Argc, char** Argv)
 		const double Go = Ask.Of("go", 0.0), Slows = Ask.Of("slows", 0.0), Course = Ask.Of("course", Head / Deg) * Deg;
 		auto Behind = [&](double Ago) { return Go * Ago + 0.5 * Slows * Ago * Ago; }; // (metres astern of here, so long ago)
 		size_t Fell = 0, Struck2 = 0;
-		bool bLit = Whole < 0.0;
+		bool bLit = Whole < 0.0, bWoundSmokes = false;
+		double WoundSteams = 0.0;
+		int WoundPuffs = 0;
 		auto Ride = [&](double Now)
 		{
 			if (bLit && Whole >= 0.0 && (Go > 0.0 || Slows > 0.0))
@@ -1594,6 +1598,37 @@ int main(int Argc, char** Argv)
 			for (size_t K = 0; K < Struck2; ++K)
 			{
 				const Vec Bow(std::sin(Head), std::cos(Head), 0.0), Abeam(std::cos(Head), -std::sin(Head), 0.0);
+				if (Bursts[K].Row == "magazine")
+				{
+					// (torn in two: steam in puffs and black smoke from where her longer part goes into the sea, as ASeaBattle's
+					// Breaks has them)
+					const double Broke = Ends - Bursts[K].Age, Fore = Bursts[K].Along < 0.0 ? -1.0 : 1.0;
+					double Off = 0.0, Over = 0.0;
+					const bool bOut = ShipTorn::Mouth(ShipTorn::Lies(Now - Broke, false, (0.5 + ShipTorn::Place) * Her.Long, TornHigh), (0.5 + ShipTorn::Place) * Her.Long, 0.25 * Her.Beam, Off, Over);
+					const Vec Gap = Vec(ShipY, ShipX, Over + 1.0) + Bow * (Fore * (ShipTorn::Place * Her.Long - Off) - Behind(Ends - Now)), Way = Bow * (Go + Slows * (Ends - Now)), Rises(0.0, 0.0, 1.0);
+					Vec Beside = Abeam * ((WoundPuffs % 2 ? -0.5 : 0.5) * Her.Beam); // (out past her side, clear of the black)
+					if (bOut && Now - Broke < 30.0 && Now >= Broke + WoundSteams)
+					{
+						const double Rolled = std::sin((5.0 + WoundPuffs) * 12.9898) * 43758.5453, Seconds = 3.0 + 2.0 * (Rolled - std::floor(Rolled));
+						++WoundPuffs;
+						Beside = Beside * -1.0;
+						Kit->Kit.Steam(Now, 7800 + WoundPuffs % 8, Gap + Beside, Rises, Her.Beam * 0.45, Seconds, "vent");
+						WoundSteams = Now - Broke + Seconds * 0.8;
+					}
+					Kit->Kit.SteamMove(Now, 7800 + WoundPuffs % 8, Gap + Beside, Rises, Way);
+					if (!bWoundSmokes)
+					{
+						TheaterFx::Battle::HullMouth Is;
+						Is.At = Gap;
+						Is.Wide = 0.55 * Her.Beam;
+						Is.High = 0.35 * Her.Beam;
+						Is.Seconds = 1.4 * ShipTorn::Seconds;
+						Is.Climbs = 1.8;
+						bWoundSmokes = Kit->Kit.HullSmoke(Now, 7790, Is);
+					}
+					if (bOut) { Kit->Kit.HullSmokeMove(Now, 7790, Gap, Rises, Way); }
+					else { Kit->Kit.HullSmokeOut(7790); }
+				}
 				for (size_t M = 0; M < Bursts[K].Smokes.size(); ++M)
 				{
 					const ShipOpenings::Opening& One = Bursts[K].Smokes[M];
