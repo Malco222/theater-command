@@ -172,9 +172,13 @@
 #                            of Orel in January twice (1, then 2), one eye held 70 m up over the open ground east of the wood from battle second 150
 #                            to 200, a still every 5 s: shots/speed-farholes-snow-bare against -whole. It leaves itself out without the ticket
 #   speed-farholes-city 9 min  BY NAME ONLY (25 Dec)  AND IN A CITY's pale dust: the land thread's ticket of Kharkov in July twice, one eye held 70 m up over
-#                            the western suburb's yards from battle second 170 to 220, a still every 5 s. An evening fight under a LOW SUN, which
-#                            the graphics thread's MAC-FLIGHTS.md part 8 also asks to be looked at, is NOT in these pieces: fought in the cloud, both
-#                            tickets' skies stand at ten in the morning, and a fight's hour is the land thread's to set
+#                            the western suburb's yards from battle second 170 to 220, a still every 5 s
+#   speed-farholes-dusk 7 min  BY NAME ONLY (25 Dec)  AND UNDER A LOW SUN, where baked holes throw shadows and the cloud's painter throws none (the graphics
+#                            thread's MAC-FLIGHTS.md part 8: far holes must not lose a stubble of small shadows): Prokhorovka's live battle, seed 17,
+#                            twice at seven in the evening by the land thread's launch word -TheaterLandHour=19, the rows hours and longshadows asked
+#                            on for the run (without the low sun's own light the ground goes nearly black). The sun stands 8 degrees up in the
+#                            west-north-west, a clod of 0.3 m throws 2 m of shadow; one eye held 70 m up looking north, across that light, over the
+#                            most torn ground from battle second 204 to 262, a still every 5 s
 #   speed-keepships    12 min BY NAME ONLY (25 Dec)  A FLEET MADE AGAIN KEEPS THE SHIPS THAT STAND THERE, for a night after Saturday 26 December's
 #                            (the map graphics thread's tc.Speed.KeepShips, 0 as it comes, 1 to try: 08ede14fc on
 #                            claude/project-thread-e1kzau; it leaves itself out in a game without it, whose step player has no "set", or
@@ -1416,16 +1420,21 @@ farholes() { local n="$1" eyes="$2" limit="$3" c b r="" stills; shift 3; b="$(di
 # the change of level itself, which only the Mac can show whole (a piece of the holes is up to 64 m across and changes as one, in the frame in which its nearest edge
 # passes the 250 m; and baked holes throw shadows, which the cloud's painter does not): a battle fought twice, once with the switch at 1 from the launch and once
 # with 2 to hold it against, under ONE placed eye, a still every so often and no timing: the stills are the reading, still for still by their numbers (the same
-# battle second in both launches). Three such pieces, each set by its battle fought in the cloud (25 Dec), not flown. THE RIDE: Prokhorovka's live battle, seed 17,
+# battle second in both launches). Four such pieces, each set by its battle fought in the cloud (25 Dec), not flown. THE RIDE: Prokhorovka's live battle, seed 17,
 # the eye at the general's height RIDING straight in over the most torn ground, 70 m up, from 520 m to 100 m short of the point looked at (1700, 1320), 420 m in
 # 58 s, a still every half second, through the usual 50 degree lens the 250 m are meant for; 318 holes are in the picture as it begins at second 204, 263 of them
 # past the 250 m, and all that are left in it at the end have come inside. SNOW and a CITY, where the cloud's pictures did show dark clods and sooty spray vanishing
 # on white before the rule that keeps a hole's loose soil where its tone stands out: the land thread's tickets of Orel in January (its fight ends at second 208;
 # the eye over the open ground east of the wood from second 150, 79 holes in the picture then and 111 at second 200, all but seven past the 250 m) and of Kharkov
 # in July (ends at 230; over the western suburb's yards from second 170, 288 holes in the picture then and some 370 at 220, all but seven past it), a still every
-# 5 s. Its name first, the eye, the seconds between two stills and the launch's limit, then the battle's own words. A ride's 232 stills want room, so it is not
-# begun with under 1500 MB free on the disk
+# 5 s. DUSK, for the shadows: Prokhorovka's live battle again at seven in the evening (the land thread's -TheaterLandHour=19, local sun time: in July the sun
+# stands 7.5 degrees up at bearing 295 there and the picture's sun is held at 8, so a clod of 0.3 m throws 2.1 m of shadow to the east-south-east), the pricing
+# piece's second eye, which looks due north: the light comes from the left and a little ahead, the shadows lie across the picture and are longest to the eye;
+# 272 holes in it at second 200, 230 of them past the 250 m and the nearest 42 whole either way, to hold the far ones against. Its name first, the eye, the
+# seconds between two stills and the launch's limit, then the battle's own words; FHLOWSUN=1 before it asks the log for the low sun's own light (the hours row's
+# line), without which the launch is no evening and stays unmarked. A ride's 232 stills want room, so it is not begun with under 1500 MB free on the disk
 FARHOLESRIDE="204/58/1700/800/70/1700/1320/2/50/1700/1220/70"; FARHOLESSNOW="150/50/1760/860/70/1780/1230/2/55"; FARHOLESCITY="170/50/700/900/70/720/1290/2/55"
+FARHOLESDUSK="204/58/1700/900/70/1700/1300/2/55"
 farholeslook() { local n="$1" eye="$2" every="$3" limit="$4" way i r c=0 f made stills rides; shift 4; mkdir -p "$O/eyes"
   stills=$(echo "$eye" | awk -F/ -v e="$every" '{ print int(($2 - 0.5) / e) + 1 }'); rides=$(echo "$eye" | awk -F/ '{ print (NF > 9) + 0 }')
   f=$(df -k "$HOME" 2>/dev/null | awk 'NR==2{print int($4/1024)}') # (a ride's 232 stills: some 0.5 GB as they are written, by a guess of 2 MB a still, before jpg.sh makes them smaller)
@@ -1436,6 +1445,8 @@ farholeslook() { local n="$1" eye="$2" every="$3" limit="$4" way i r c=0 f made 
     grep -E "names no console variable|Land battle: placed eye [0-9]+ (from|rides|done)" "$D/logs/$i.log" | grep -v "ship list\|ommand line\|commandline" | clean | cut -c1-230 | head -6
     grep -q "Land battle: placed eye 00 done" "$D/logs/$i.log" || { echo "    $i: THE EYE WAS CUT SHORT (no 'placed eye 00 done' in the log: the fight ended under it, or the launch did): its last stills are missing"; c=1; }
     [ "$rides" = 0 ] || grep -q "Land battle: placed eye 00 rides to" "$D/logs/$i.log" || { echo "    $i: THE EYE DID NOT RIDE (no 'placed eye 00 rides to' in the log): its stills are of one place, no reading of the change"; c=1; }
+    [ -z "${FHLOWSUN:-}" ] || { echo "    $i: $(grep -o 'Land battle look: [a-z ]*, cover [0-9.]* (overcast [0-9.]*), clouds from [0-9]* m; the sun [0-9]* degrees up' "$D/logs/$i.log" | tail -1 | cut -c19- | grep . || echo 'no line of the sky and the sun in the log')"
+      grep -q "Land battle look: a low sun's light (lowsun, release 2)" "$D/logs/$i.log" || { echo "    $i: THE LOW SUN'S OWN LIGHT IS NOT IN THIS LAUNCH (no 'a low sun's light' in the log: the hour was not taken, or the rows hours and longshadows did not come on): its stills are no evening"; c=1; }; }
     made="$(grep -o 'far holes bare (tc.Speed.FarHolesBare [0-9]): [0-9]* pieces' "$D/logs/$i.log" | awk '{ s += $(NF-1) } END { print s + 0 }')"
     echo "    $i: $made pieces of the holes baked with a far level in the whole launch, by the game's own lines every 10 s; at the last $(grep 'far holes bare (tc.Speed.FarHolesBare [0-9])' "$D/logs/$i.log" | tail -1 | grep -o '[0-9]* holes lie in all' || echo 'no such line')"
     [ "${made:-0}" -gt 0 ] || { echo "    $i: NO PIECE OF THE HOLES WAS BAKED WITH A FAR LEVEL (a game without the switch, or it did not hold): both launches draw the same holes, no reading of the change"; c=1; }
@@ -1549,11 +1560,14 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
-  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city) if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n" "this game has no tc.Speed.FarHolesBare yet (the thread Improve graphics while cutting waste, 7d6064646 on claude/project-thread-5fwj7q, not built in)"
+  speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n" "this game has no tc.Speed.FarHolesBare yet (the thread Improve graphics while cutting waste, 7d6064646 on claude/project-thread-5fwj7q, not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the thinned stills of a placed eye yet"
     elif [ "$n" = speed-farholes-ride ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESRIDE" 0.5 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17
     elif [ "$n" = speed-farholes-snow ]; then if [ -e "$S/orel-january.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESSNOW" 5 480 "-TheaterLandTicket=$S/orel-january.json"; else out "$n" "no ticket at $S/orel-january.json"; fi
     elif [ "$n" = speed-farholes-city ]; then if [ -e "$S/kharkov-city-july.json" ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESCITY" 5 540 "-TheaterLandTicket=$S/kharkov-city-july.json"; else out "$n" "no ticket at $S/kharkov-city-july.json"; fi
+    elif [ "$n" = speed-farholes-dusk ]; then if has "TheaterLandHour=" Battle/LandBattle.cpp && has '"hours"' Release2Ship.cpp && has '"longshadows"' Release2Ship.cpp; then
+        FHLOWSUN=1 once "$NOW$n" farholeslook "$n" "$FARHOLESDUSK" 5 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17 -TheaterLandHour=19 -TheaterR2With=hours,longshadows
+      else out "$n" "this game has no -TheaterLandHour=, or no rows hours and longshadows: an evening's sun without its own light leaves the ground nearly black"; fi
     elif [ "$n" = speed-farholes-nor ]; then once "$NOW$n" farholes "$n" "$FARHOLESNOR" 500 -TheaterLandLive=normandy-1944 -TheaterLandSeed=11
     else once "$NOW$n" farholes "$n" "$FARHOLESPRO" 560 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17; fi;;
   speed-keepships) if ! has "tc.Speed.KeepShips" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.KeepShips (the map graphics thread's 08ede14fc on claude/project-thread-e1kzau)"
