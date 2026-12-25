@@ -35,6 +35,12 @@ export const SEA = seaData as unknown as {
     answer: number;
     fish: { comb: number; evade: number };
   };
+  /** A night action (sim.ts lookOut; read only where the ticket carries it). */
+  night: {
+    see: Record<SeaClass, number>; moon: number; behind: number; radar: number; fired: number; ablaze: number; flash: number; keep: number;
+    lay: number; caught: number; best: number; far: number; flashes: number; close: number; point: number; fish: number;
+    star: { reach: number; flight: number; burn: number; again: number; r: number; wait: number; first: [number, number] };
+  };
   carriers: { path: Record<string, CarrierWay[]>; grow: string[] };
 };
 

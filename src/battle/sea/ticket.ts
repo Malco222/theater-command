@@ -16,7 +16,7 @@ import type { ForceTicket, Side, SideTicket } from '../core/types';
 import { DICE, RULES_CLASSES, SEA, waterOf } from './numbers';
 import { shipWords } from './result';
 import { hullsOf } from './pieces';
-import { SEA_CLASSES, SEA_KIND, type FleetTicket, type SeaClass, type SeaSailors, type SeaShips, type SeaTicket, type ShipRow } from './types';
+import { SEA_CLASSES, SEA_KIND, type FleetTicket, type SeaClass, type SeaNight, type SeaSailors, type SeaShips, type SeaTicket, type ShipRow } from './types';
 import { seaAction } from '../../campaign/sea-words';
 
 const surfaceOf = (f: Fleet): SeaShips => ({ bb: f.ships.bb, cv: f.ships.cv, ca: f.ships.ca, dd: f.ships.dd });
@@ -216,7 +216,7 @@ export interface PlainFleet { name: string; nat: string; ships: Partial<SeaShips
  * as the switch would put them on the ticket (its 'early' names fleets by their place in att then def, from 1, as the
  * ids are given here); none where left out.
  */
-export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean; admiral?: boolean }): SeaTicket {
+export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Partial<Record<Side, number>>; seed: number; odds?: number; human?: Side | null; zoneName?: string; title?: string; research?: Partial<Record<Side, string[]>>; sailors?: SeaSailors; ownWater?: boolean; admiral?: boolean; night?: SeaNight }): SeaTicket {
   let id = 1;
   const make = (p: PlainFleet, side: Side): FleetTicket => {
     const ships = { bb: p.ships.bb ?? 0, cv: p.ships.cv ?? 0, ca: p.ships.ca ?? 0, dd: p.ships.dd ?? 0 }, rows = rowsOf(p.rows, ships);
@@ -240,7 +240,7 @@ export function plainTicket(o: { att: PlainFleet[]; def: PlainFleet[]; air?: Par
   return {
     domain: 'sea', kind: SEA_KIND, seed: o.seed, turn: 0, date: 'September 1939',
     title: o.title ?? seaAction(o.zoneName ?? 'North Sea'),
-    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}), ...(o.admiral ? { admiral: true as const } : {}) },
+    place: { zone: 0, zoneName: o.zoneName ?? 'North Sea', fleets, air, ...(o.sailors ? { sailors: o.sailors } : {}), ...(o.ownWater ? { ownWater: true as const } : {}), ...(o.admiral ? { admiral: true as const } : {}), ...(o.night ? { night: o.night } : {}) },
     att: sideTicket(nat('att'), nat('att'), '#5577aa', o.human === 'att', fleets.filter((f) => f.side === 'att'), o.research?.att),
     def: sideTicket(nat('def'), nat('def'), '#aa5544', o.human === 'def', fleets.filter((f) => f.side === 'def'), o.research?.def),
     reckoning: { A, D, odds, dice: DICE, even: 1 },

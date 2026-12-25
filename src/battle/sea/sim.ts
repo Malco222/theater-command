@@ -24,7 +24,7 @@ import { drawUp, type PieceInfo } from './pieces';
 import { SEA_CUES } from './cues';
 import { none, seaLevel, seaRatio, shipsIn, shipWords, sunkCaps } from './result';
 import { headCount, hurtAfloat, ofFleet, theFleet } from './words';
-import type { SeaClass, SeaCommand, SeaOrder, SeaSailors, SeaShips, SeaSpeed, SeaStyle, SeaTicket, SeaUnit, SideOn } from './types';
+import type { SeaClass, SeaCommand, SeaNight, SeaOrder, SeaSailors, SeaShips, SeaSpeed, SeaStyle, SeaTicket, SeaUnit, SideOn } from './types';
 import type { CarrierWay, StyleNumbers } from './numbers';
 import { seaWhat, seaWhere } from '../../campaign/sea-words';
 
@@ -98,7 +98,7 @@ interface Run { target: number; phase: 'in' | 'away'; until: number; away: numbe
  * second of that tick): what the ships it runs at comb by (combing; the ship plan's R6). Neither is a number to tune, nor a look field.
  * 'x0', 'y0': the launcher's place at the launch, where the tracks start (release 2's own water: ownWater).
  */
-interface Torp { at: number; side: Side; target: number; x: number; y: number; weight: number; from: number; drawn: number; dir: number; t0: number; x0: number; y0: number }
+interface Torp { at: number; side: Side; target: number; x: number; y: number; weight: number; from: number; drawn: number; dir: number; t0: number; x0: number; y0: number; unseen?: boolean }
 /**
  * A side's battle line (the ship plan's R1, ruling 239's order at 23:20Z): its battleships and cruisers steaming one
  * course together, its rows as they drew up turned into columns in line ahead. 'hand' is the side of its bearing to
@@ -279,6 +279,27 @@ export class SeaSim implements BattleSim<SeaUnit> {
    * fights as it did, on average. Off, nothing below reads or writes anything.
    */
   private readonly admiral: boolean;
+  /**
+   * A night action (release 2; the ticket's place.night, numbers: data/battle/sea.json night). Nobody shoots at what he
+   * cannot see: a side has an enemy piece in sight once a second by lookOut, and holds it for a few seconds more; its guns
+   * fire, and its destroyers run, only at pieces in sight. The fleets still steer for each other in the dark, as fleets sent
+   * to find an enemy did. The rules are the same for both sides. Off, nothing below reads or writes anything.
+   */
+  private readonly dark: SeaNight | undefined;
+  /** The enemy pieces each side has in sight, by id, and until when (sees); and when it first made one out. */
+  private readonly sight: Record<Side, Map<number, number>> = { att: new Map(), def: new Map() };
+  private readonly sighted: Record<Side, number | null> = { att: null, def: null };
+  /** The second each side's guns are laid and may open (night.lay). */
+  private readonly laid: Record<Side, number> = { att: Infinity, def: Infinity };
+  /** The second each piece's guns last fired: her flashes show her. */
+  private readonly flashed = new Map<number, number>();
+  /** The pieces holding their fire on his order (sea:holdFire). */
+  private readonly holds = new Set<number>();
+  /** Star shells fired: over which point, by which side, from when to when they burn; and when each side may fire again. */
+  private stars: { side: Side; x: number; y: number; at: number; until: number }[] = [];
+  private readonly nextStar: Record<Side, number> = { att: 0, def: 0 };
+  /** The range at which the computer's admiral lights the enemy before a gun has fired (night.star.first). */
+  private readonly lightAt: Record<Side, number> = { att: 0, def: 0 };
   /** The salvo each ship the player has told to turn away is turning from, by her id, until it lands (evade). */
   private readonly evading = new Map<number, Torp>();
   /** The computer's side whose line has turned side-on as the player's did (answers), and since when his has lain so. */
@@ -434,6 +455,11 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.sail = ticket.place.sailors;
     this.ownWater = ticket.place.ownWater === true;
     this.admiral = ticket.place.admiral === true;
+    this.dark = ticket.place.night;
+    if (this.dark) {
+      const [near, far] = SEA.night.star.first;
+      for (const side of ['att', 'def'] as Side[]) this.lightAt[side] = near + (far - near) * mix((ticket.seed ^ (side === 'att' ? 0x2c1b3c6d : 0x297a2d39)) >>> 0);
+    }
     this.caps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds);
     this.plainCaps = sunkCaps(ticket.place.fleets, ticket.reckoning.odds, true);
     this.ai = { att: !ticket.att.human, def: !ticket.def.human };
@@ -636,6 +662,17 @@ export class SeaSim implements BattleSim<SeaUnit> {
         }
         return any;
       }
+      case 'sea:holdFire': {
+        // Hold fire in the dark, or open it again (night). They open by themselves once the enemy fires, or is upon them.
+        const hc = c as { units: number[]; on: boolean };
+        if (!this.dark || (hc.on && this.contactAt !== null)) return false;
+        const us = mine(hc.units).filter((u) => u.extra.cls !== 'cv' && this.holds.has(u.id) !== hc.on);
+        for (const u of us) if (hc.on) this.holds.add(u.id); else this.holds.delete(u.id);
+        // (They stood ready: with an enemy made out, their guns are laid already.)
+        if (!hc.on && us.length && this.sighted[by] !== null) this.laid[by] = Math.min(this.laid[by], this.t);
+        return us.length > 0;
+      }
+      case 'sea:star': return !!this.dark && this.starShell(by, mine((c as { units: number[] }).units));
       case 'withdraw': {
         const us = mine(c.units);
         for (const u of us) { this.orders.set(u.id, { kind: 'leave' }); u.extra.speed = 'flank'; }
@@ -750,7 +787,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   /** Orders a carrier's strike on an enemy piece. False if its aircraft are not ready. Counted, not flown. */
   private strike(cv: SeaUnit, foe: SeaUnit): boolean {
     const ab = cv.abilities?.find((a) => a.key === 'strike');
-    if (!ab || ab.ready > 0 || ab.winding || !steady(cv)) return false;
+    if (this.dark || !ab || ab.ready > 0 || ab.winding || !steady(cv)) return false;
     const p = this.info.get(cv.id)!;
     const whole = SEA.fire.rate * this.output(cv) * SEA.strike.share * SEA.strike.every * this.day(cv.side);
     // With enemy aircraft about, it holds its style's cover back over the fleet (cap), a strike the player orders as one
@@ -836,6 +873,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   /** Once a second: targets, carriers' strikes, and the side's own reckoning. */
   private decide(): void {
+    if (this.dark) this.lookOut();
     // A main effort that has gone or broken off gives way to the enemy now nearest the middle of the fleet.
     for (const side of ['att', 'def'] as Side[]) {
       const f = this.byId.get(this.focus[side]);
@@ -895,7 +933,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       // (With the admiral's orders on, a fleet's battleships and cruisers fire on the ship he named too, whenever she is
       // in reach, and do their jobs when she is not.)
       // A destroyer told to attack a bigger ship also makes a torpedo run at it (startRuns).
-      if (foe && live(foe) && dist(u.x, u.y, foe.x, foe.y) <= C.reach) { u.extra.target = foe.id; return; }
+      if (foe && live(foe) && this.sees(u.side, foe) && dist(u.x, u.y, foe.x, foe.y) <= C.reach) { u.extra.target = foe.id; return; }
     }
     u.extra.target = this.job(u);
   }
@@ -918,7 +956,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     if (this.screen.has(u.id) && !this.broken) {
       // The screen fires first on an enemy destroyer piece making a run, the nearest; then on the destroyers nearest its
       // own big ships; then as its job has it.
-      const dds = this.units.filter((e) => e.side !== side && e.extra.cls === 'dd' && live(e) && e.state !== 'routing' && dist(u.x, u.y, e.x, e.y) <= R);
+      const dds = this.units.filter((e) => e.side !== side && e.extra.cls === 'dd' && live(e) && e.state !== 'routing' && this.sees(side, e) && dist(u.x, u.y, e.x, e.y) <= R);
       const running = dds.filter((e) => this.runs.get(e.id)?.phase === 'in');
       const bigs = this.units.filter((f) => f.side === side && f.extra.cls !== 'dd' && live(f));
       const by = (us: SeaUnit[], d: (e: SeaUnit) => number): number => us.map((e) => ({ id: e.id, d: Math.round(d(e)) })).sort((a, b) => a.d - b.d || a.id - b.id)[0].id;
@@ -928,7 +966,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     }
     for (const breaking of [false, true]) {
       for (const tc of classes) {
-        const pool = this.units.filter((e) => e.side !== side && e.extra.cls === tc && live(e) && (breaking || e.state !== 'routing') && dist(u.x, u.y, e.x, e.y) <= R);
+        const pool = this.units.filter((e) => e.side !== side && e.extra.cls === tc && live(e) && (breaking || e.state !== 'routing') && this.sees(side, e) && dist(u.x, u.y, e.x, e.y) <= R);
         if (!pool.length) continue;
         const ranked = pool.map((e) => ({ id: e.id, n: spread ? shooters(e) : 0, d: Math.round(dist(e.x, e.y, mx, my)), l: (e.x - mx) * cs - (e.y - my) * sn }))
           .sort((a, b) => a.n - b.n || a.d - b.d || a.l - b.l || a.id - b.id);
@@ -945,7 +983,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private style(side: Side): StyleNumbers { return SEA.styles[this.styleName(side)]!; }
 
   /** How much of a piece's fire tells at this range: all of it within its best range, falling to fire.far at its reach
-   *  (fire.far is 1: the guns tell as hard anywhere in reach, b415). */
+   *  (fire.far is 1: the guns tell as hard anywhere in reach, b415). By night: laidOn. */
   private reachFactor(C: { reach: number; best: number }, d: number): number {
     return d <= C.best ? 1 : SEA.fire.far + (1 - SEA.fire.far) * (C.reach - d) / (C.reach - C.best);
   }
@@ -1178,7 +1216,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   /** The enemy salvo running at her that lands first, or null. */
   private fishAt(u: SeaUnit): Torp | null {
     let best: Torp | null = null;
-    for (const s of this.torps) if (s.target === u.id && s.side !== u.side && s.weight > 0 && s.at > this.t && (!best || s.at < best.at)) best = s;
+    for (const s of this.torps) if (s.target === u.id && s.side !== u.side && s.weight > 0 && s.at > this.t && this.tracks(s) && (!best || s.at < best.at)) best = s;
     return best;
   }
 
@@ -1201,7 +1239,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     this.hand.set(u.id, h);
     // Out of reach of him, she closes, but no further from the point than a leg: the rows behind come up to fire.
     const C = SEA.classes[u.extra.cls as SeaClass], ahead = (u.x - x) * Math.sin(b) + (u.y - y) * Math.cos(b);
-    if (this.contactAt !== null && dist(u.x, u.y, foe.x, foe.y) > SEA.ai.broadside && ahead < N.leg) return { want: norm(b + h * SEA.line.bend), speed: C.speed };
+    if (this.contactAt !== null && dist(u.x, u.y, foe.x, foe.y) > this.sideAt && ahead < N.leg) return { want: norm(b + h * SEA.line.bend), speed: C.speed };
     return { want: norm(b + (h * Math.PI) / 2), speed: C.speed * SEA.speeds.slow };
   }
 
@@ -1221,7 +1259,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
       G.speed = Math.min(...us.map((f) => SEA.classes[f.extra.cls as SeaClass].speed * SEA.speeds[f.extra.speed]));
       if (foes.length) {
         const N = SEA.orders.broadside, [mx, my] = this.middle(us), [ex, ey] = this.middle(foes);
-        const b = bearing(mx, my, ex, ey), bend = clamp((dist(mx, my, ex, ey) - N.range) / N.band, -1, 1) * N.bend;
+        const b = bearing(mx, my, ex, ey), bend = clamp((dist(mx, my, ex, ey) - (this.dark ? this.sideAt : N.range)) / N.band, -1, 1) * N.bend;
         const on = (h: number): number => norm(b + h * (Math.PI / 2 - bend));
         if (!G.hand) {
           let sx = 0, sy = 0;
@@ -1250,7 +1288,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const N = SEA.orders.fish, o = this.orders.get(foe.id);
     const held = foe.state !== 'routing' && o !== undefined && (o.kind === 'move' || o.kind === 'hold' || o.kind === 'broadside' || o.kind === 'rescue');
     const turned = this.evading.get(foe.id) === s ? N.evade * Math.max(0, Math.cos(turn(foe.face, s.dir))) : 0;
-    return Math.max(held || foe.extra.cls === 'dd' ? 0 : N.comb, turned);
+    return Math.max(held || foe.extra.cls === 'dd' || s.unseen ? 0 : N.comb, turned);
   }
 
   /** What the screens show of the torpedoes running at a side's ships: by ship, the seconds until the first of them lands
@@ -1276,6 +1314,134 @@ export class SeaSim implements BattleSim<SeaUnit> {
     return out;
   }
 
+  // ---- By night (release 2; data/battle/sea.json night) ---------------------------------------------------------------
+
+  /** Whether a side has an enemy piece in sight: always by day. */
+  private sees(side: Side, e: SeaUnit): boolean { return !this.dark || (this.sight[side].get(e.id) ?? -1) >= this.t; }
+  /** The range a ship turns her side to the enemy at. */
+  private get sideAt(): number { return this.dark ? SEA.night.close : SEA.ai.broadside; }
+  /** Whether the side a salvo runs at can know of it: by day as it is launched; by night too where the launcher was in
+   *  sight, else only over its last night.fish seconds. */
+  private tracks(s: Torp): boolean { return !s.unseen || s.at - this.t <= SEA.night.fish; }
+
+  /** Whether an enemy piece lies under a star shell of a side's now. */
+  private lit(side: Side, e: SeaUnit): boolean { return this.stars.some((s) => s.side === side && s.at <= this.t && s.until > this.t && dist(s.x, s.y, e.x, e.y) <= SEA.night.star.r); }
+
+  /** How much of a piece's fire tells on an enemy it has in sight by night (night best, far, flashes). */
+  private laidOn(u: SeaUnit, foe: SeaUnit, d: number): number {
+    if (this.lit(u.side, foe)) return 1;
+    const N = SEA.night, R = SEA.classes[u.extra.cls as SeaClass].reach;
+    if (d > this.outTo(u, foe)) return N.flashes;
+    return d <= N.best ? 1 : N.far + (1 - N.far) * (R - d) / (R - N.best);
+  }
+
+  /** How far off a lookout makes out a ship in the dark: by her size, the moon's light, and whether she stands against it. */
+  private outTo(from: SeaUnit, e: SeaUnit): number {
+    const N = SEA.night, { lit, up, from: at } = this.dark!.moon;
+    const light = up > 0 ? lit * Math.sin(Math.min(90, up) * DEG) : 0;
+    // (A low moon lights the sea little and still shows a ship black against its path.)
+    const behind = up > 0 ? lit * Math.max(0, Math.cos(turn(bearing(from.x, from.y, e.x, e.y), at))) : 0;
+    const eye = N.see[e.extra.cls as SeaClass] * (1 + N.moon * light + N.behind * behind);
+    return this.dark!.radar?.[from.side] ? Math.max(eye, N.radar) : eye;
+  }
+
+  /**
+   * Once a second: what each side makes out (night). A ship within a lookout's sight (outTo) is seen; one whose guns have
+   * just fired, one ablaze, and one under a star shell of the side's are seen as far as night.flash. The first enemy made out lays the
+   * side's guns (night.lay). Ships holding their fire open once the enemy is within night.point of one of them.
+   */
+  private lookOut(): void {
+    const N = SEA.night;
+    this.stars = this.stars.filter((s) => s.until > this.t);
+    for (const side of ['att', 'def'] as Side[]) {
+      const mine = this.units.filter((u) => u.side === side && live(u)), theirs = this.units.filter((e) => e.side !== side && live(e));
+      let seen: SeaUnit | null = null;
+      for (const e of theirs) {
+        const shown = this.t - (this.flashed.get(e.id) ?? -Infinity) <= N.fired || e.str <= N.ablaze
+          || this.lit(side, e);
+        if (!mine.some((u) => { const d = dist(u.x, u.y, e.x, e.y); return d <= (shown ? N.flash : 0) || d <= this.outTo(u, e); })) continue;
+        this.sight[side].set(e.id, this.t + N.keep);
+        seen ??= e;
+      }
+      if (seen && this.sighted[side] === null) {
+        this.sighted[side] = this.t;
+        this.laid[side] = Math.min(this.laid[side], this.t + N.lay);
+        const by = this.nearest(mine, seen);
+        this.say({ what: 'sea:sighted', unit: by.id, side, text: `${this.told(by, true)} ${this.many(by) ? 'make' : 'makes'} out ships in the dark.`, extra: { only: side } });
+      }
+      if (this.holds.size && mine.some((u) => this.holds.has(u.id) && theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= N.point))) this.openFire(side, 'point');
+      // Captains call for light by themselves once the guns have met, and the computer's admiral may do so first.
+      if (this.broken !== null || this.t < this.nextStar[side] || mine.some((u) => this.holds.has(u.id))) continue;
+      const first = this.ai[side] && this.contactAt === null && mine.some((u) => theirs.some((e) => dist(u.x, u.y, e.x, e.y) <= this.lightAt[side]));
+      if (first || (this.contactAt !== null && this.t - this.contactAt >= N.star.wait)) this.starShell(side, mine.filter(steady));
+    }
+  }
+  private nearest(us: SeaUnit[], e: SeaUnit): SeaUnit {
+    return us.reduce((a, b) => (dist(b.x, b.y, e.x, e.y) < dist(a.x, a.y, e.x, e.y) - 1e-6 ? b : a));
+  }
+
+  /** A piece's guns fire: the flash shows her to every enemy ship within night.flash; the enemy's guns are laid on it
+   *  soon after, and those of his that held their fire answer. */
+  private flashes(u: SeaUnit): void {
+    this.flashed.set(u.id, this.t);
+    const foe = other(u.side);
+    if (this.laid[foe] === Infinity) this.laid[foe] = this.t + SEA.night.lay;
+    this.openFire(foe, 'fired');
+  }
+
+  /** The ships of a side that hold their fire open it: they stood ready, so their guns are laid. */
+  private openFire(side: Side, why: 'fired' | 'point'): void {
+    const held = this.units.filter((u) => u.side === side && this.holds.has(u.id));
+    if (!held.length) return;
+    for (const u of held) this.holds.delete(u.id);
+    this.laid[side] = Math.min(this.laid[side], this.t);
+    this.say({ what: 'sea:openFire', unit: held[0].id, side, text: why === 'fired' ? 'The enemy has opened fire: your ships answer.' : 'The enemy is close aboard: your ships open fire.', extra: { why, only: side } });
+  }
+
+  /** One of these ships fires star shells over the enemy nearest any of them: false with none in reach, or too soon. */
+  private starShell(side: Side, us: SeaUnit[]): boolean {
+    const N = SEA.night.star, guns = us.filter((u) => u.extra.cls !== 'cv');
+    if (!guns.length || this.t < this.nextStar[side]) return false;
+    let by: SeaUnit | null = null, at: SeaUnit | null = null, d0 = N.reach;
+    for (const u of guns) for (const e of this.units) {
+      if (e.side === side || !live(e)) continue;
+      const d = dist(u.x, u.y, e.x, e.y);
+      if (d < d0 - 1e-6) { d0 = d; by = u; at = e; }
+    }
+    if (!by || !at) return false;
+    this.nextStar[side] = this.t + N.again;
+    const x = at.x + Math.sin(at.face) * at.extra.way * N.flight, y = at.y + Math.cos(at.face) * at.extra.way * N.flight;
+    this.stars.push({ side, x, y, at: this.t + N.flight, until: this.t + N.flight + N.burn });
+    this.flashes(by);
+    this.mark(`${side}:stars`, 1);
+    this.say({ what: 'sea:starshell', unit: by.id, side, text: `${this.told(by, true)} ${this.many(by) ? 'fire' : 'fires'} star shell.`, extra: { by: by.id, x: Math.round(x), y: Math.round(y), in: N.flight, burn: N.burn } });
+    return true;
+  }
+
+  /** An event as a side hears of it by night: nothing of what only the enemy knows, and no words or sound of what a ship it
+   *  has not in sight does. */
+  private toldTo(side: Side, e: FieldEvent): FieldEvent[] {
+    const only = e.extra?.only;
+    if (only !== undefined) return only === side ? [e] : [];
+    const u = e.unit !== undefined ? this.byId.get(e.unit) : undefined;
+    const hidden = e.what === 'sea:torpedo' ? e.side !== side && e.extra?.unseen === true : !!u && u.side !== side && live(u) && !this.sees(side, u);
+    if (!hidden) return [e];
+    const { cue: _cue, ...rest } = e as FieldEvent & { cue?: string };
+    return [{ ...rest, text: '' }];
+  }
+
+  /** What the screens show of a night action to a side: its ships holding their fire, whether a star shell can be fired, and
+   *  the seconds until it can; whether it has made the enemy out, and whether he has fired yet. Null by day. */
+  nightOf(side: Side): { moon: SeaNight['moon']; held: number; star: number; inReach: boolean; sighted: boolean; met: boolean } | null {
+    if (!this.dark) return null;
+    const mine = this.units.filter((u) => u.side === side && steady(u) && u.extra.cls !== 'cv');
+    return {
+      moon: this.dark.moon, held: mine.filter((u) => this.holds.has(u.id)).length, star: Math.max(0, Math.ceil(this.nextStar[side] - this.t)),
+      inReach: mine.some((u) => this.units.some((e) => e.side !== side && live(e) && dist(u.x, u.y, e.x, e.y) < SEA.night.star.reach)),
+      sighted: this.sighted[side] !== null, met: this.contactAt !== null,
+    };
+  }
+
   // ---- The battle line ---------------------------------------------------------------------------------------------
 
   /** Whether a piece sails in its side's battle line: a battleship or cruiser fighting at will or under a fleet order, at
@@ -1299,7 +1465,8 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private lineCourse(members: SeaUnit[], foes: SeaUnit[], hand: number, answers = false): number {
     const [mx, my] = this.middle(members), [ex, ey] = this.middle(foes), C = SEA.classes.bb, N = SEA.orders.broadside;
     const b = bearing(mx, my, ex, ey), d = dist(mx, my, ex, ey);
-    const bend = answers ? clamp((d - N.range) / N.band, -1, 1) * N.bend : clamp((d - C.best) / (C.reach - C.best), -1, 1) * SEA.line.bend;
+    const best = this.dark ? SEA.night.best : C.best;
+    const bend = answers ? clamp((d - (this.dark ? this.sideAt : N.range)) / N.band, -1, 1) * N.bend : clamp((d - best) / (this.dark ? this.sideAt - best : C.reach - best), -1, 1) * SEA.line.bend;
     return norm(b + hand * (Math.PI / 2 - bend));
   }
 
@@ -1784,7 +1951,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
   private engage(u: SeaUnit, foe: SeaUnit): number {
     const C = SEA.classes[u.extra.cls as SeaClass];
     const d = dist(u.x, u.y, foe.x, foe.y), b = bearing(u.x, u.y, foe.x, foe.y);
-    const want = u.extra.cls === 'cv' ? (C.standoff ?? 2500) : C.best;
+    const want = u.extra.cls === 'cv' ? (C.standoff ?? 2500) : this.dark ? SEA.night.best : C.best;
     let off: number;
     // A carrier keeps behind its screen, out of the destroyers' reach, and its aircraft do its fighting.
     if (u.extra.cls === 'cv') off = d < want ? 2.6 : d > want * 1.3 ? 0.6 : Math.PI / 2;
@@ -1792,7 +1959,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     // Within 'broadside' metres of the enemy it is steering for (the nearest, or its target: see steer) a ship turns
     // its guns' arcs onto it: closing on to its best range left the ships behind their own screen end-on for the
     // whole fight (b407).
-    else if (d > SEA.ai.broadside) off = 0.6;
+    else if (d > this.sideAt) off = 0.6;
     else if (d < want * 0.75) off = 2.1;
     else off = Math.PI / 2;
     // Turn whichever way round is shorter, and keep to it unless the other way becomes much shorter.
@@ -2105,7 +2272,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   /** An enemy salvo still running with weight, launched before this tick. */
   private runningAt(u: SeaUnit, s: Torp): boolean {
-    return s.side !== u.side && s.weight > 0 && s.t0 < this.t && s.at > this.t;
+    return s.side !== u.side && s.weight > 0 && s.t0 < this.t && s.at > this.t && this.tracks(s);
   }
 
   /** The enemy salvoes running that she would take up now: fired at her, or (from the build's step 2) with her in their
@@ -2269,13 +2436,17 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const C = SEA.classes[u.extra.cls as SeaClass];
     const d = dist(u.x, u.y, foe.x, foe.y);
     if (d > C.reach) { this.store(u); return; }
-    const range = this.reachFactor(C, d);
+    if (this.dark && (!this.sees(u.side, foe) || this.t < this.laid[u.side] || this.holds.has(u.id))) { this.store(u); return; }
+    const range = this.dark ? this.laidOn(u, foe, d) : this.reachFactor(C, d);
     const arc = SEA.fire.endOn + (1 - SEA.fire.endOn) * Math.abs(Math.sin(turn(u.face, bearing(u.x, u.y, foe.x, foe.y))));
     const nerve = u.state === 'wavering' ? SEA.nerve.wavering : u.state === 'routing' || this.orders.get(u.id)?.kind === 'leave' ? 0.5 : 1;
-    if (this.contactAt === null) { this.contactAt = this.t; this.say({ what: 'contact', unit: u.id, side: u.side, text: 'The fleets are in range of each other.' }); }
+    if (this.contactAt === null) { this.contactAt = this.t; this.say({ what: 'contact', unit: u.id, side: u.side, text: this.dark ? `${this.told(u, true)} ${this.many(u) ? 'open' : 'opens'} fire in the dark.` : 'The fleets are in range of each other.' }); }
     u.engaged = foe.id;
+    if (this.dark) this.flashes(u);
     // One punch per unit of weight whatever the class (b415): the card already prices a battleship above a cruiser.
     let w = SEA.fire.rate * this.output(u) * range * arc * nerve * this.day(u.side) * DT;
+    // An enemy whose guns are not laid yet is caught by it.
+    if (this.dark && this.t < this.laid[foe.side]) w *= SEA.night.caught;
     // While she combs (R6), her fire at her own angle against her fire at the angle of the course her helm would have
     // steered without the comb, every other term the same (combLost, signed, measured). What her guns could not bring to
     // bear is the bank's, as a destroyer's idle guns' weight is (store; the design director, 11:58Z, by 08:12Z (a): the
@@ -2905,11 +3076,13 @@ export class SeaSim implements BattleSim<SeaUnit> {
    *   her beam (of the course she flees on, for a ship running for home: aheadOf): at once once the guns have met and
    *   while its own side's heavy ships are engaged with the enemy's
    *   (engaged; in daylight against an alert line the record's runs came after the guns met and while the lines were
-   *   engaged; Surigao's runs before them were the night's, and the field fights no night; a destroyer-only side opens
+   *   engaged; Surigao's runs before them were the night's: dark, below; a destroyer-only side opens
    *   none: the design director, 08:10Z and 09:48Z);
    * - its style's torpWhen, the enemy's heavy ships in the big guns' reach shaken to that nerve, slowed by gunfire (at
    *   first contact for torpWhen 1): the cue for a piece abaft the beam, which waits for the enemy to be slowed rather
    *   than chase (North Cape, December 1943: the destroyers closed once a hit had cut Scharnhorst's speed).
+   * By night (dark) the first of these ships she makes out is cue enough, before a gun has fired: at Surigao Strait and
+   * Tassafaronga the destroyers' torpedoes were in the water first. She runs only at a ship her side has in sight.
    * The pieces whose runs open in the same second go as one division at one target, the one the piece nearest its own
    * target would take (a ship threatening the side's charge first), those of them in torpedo reach of her (torp.start),
    * and close in company (runCourse); a lone piece runs alone. One told on its own to attack a bigger ship runs at it.
@@ -2929,9 +3102,9 @@ export class SeaSim implements BattleSim<SeaUnit> {
         if (o && o.kind !== 'attack') continue;
         if (o && !o.fleet) {
           // The player's own order waits for the guns to meet, as before R4: the cues are the staff's.
-          if (this.contactAt === null) continue;
+          if (this.contactAt === null && !this.dark) continue;
           const foe = this.byId.get(o.target);
-          if (foe && live(foe) && foe.extra.cls !== 'dd' && dist(u.x, u.y, foe.x, foe.y) <= SEA.torp.start) this.beginRun(u, foe);
+          if (foe && live(foe) && this.sees(side, foe) && foe.extra.cls !== 'dd' && dist(u.x, u.y, foe.x, foe.y) <= SEA.torp.start) this.beginRun(u, foe);
           continue;
         }
         // (Before the guns meet a screen piece opens nothing, and guarded() is not asked: it may pick a new ship to guard.)
@@ -2939,7 +3112,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
           if (this.contactAt === null || this.bank[u.id] <= 0) continue;
           let foe: SeaUnit | null = null, fd = st.press;
           for (const e of this.units) {
-            if (e.side === side || e.extra.cls === 'dd' || !live(e) || e.state === 'routing') continue;
+            if (e.side === side || e.extra.cls === 'dd' || !live(e) || e.state === 'routing' || !this.sees(side, e)) continue;
             const d = dist(u.x, u.y, e.x, e.y);
             if (d <= fd) { fd = d; foe = e; }
           }
@@ -2955,7 +3128,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
         const guard = foe !== null;
         if (!foe) {
           const t = this.runTarget(u);
-          if (t && ((this.contactAt !== null && engaged && this.aheadOf(t, u)) || slowed)) foe = t;
+          if (t && (this.dark || (this.contactAt !== null && engaged && this.aheadOf(t, u)) || slowed)) foe = t;
         }
         if (foe) opening.push({ u, foe, guard });
       }
@@ -3012,7 +3185,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
    */
   private threats(side: Side): SeaUnit[] {
     const heavy = (e: SeaUnit): boolean => BIG_GUNS.has(e.extra.cls) && live(e) && e.state !== 'routing';
-    const theirs = this.units.filter((e) => e.side !== side && heavy(e));
+    const theirs = this.units.filter((e) => e.side !== side && heavy(e) && this.sees(side, e));
     if (!theirs.length) return [];
     const inReach = (e: SeaUnit, f: SeaUnit): boolean => dist(e.x, e.y, f.x, f.y) <= SEA.classes[e.extra.cls as SeaClass].reach;
     // Closing: the range from e to f falling, from their courses and speeds now.
@@ -3054,7 +3227,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
     // (A runner lost on its run-in is closing on nothing; its run ends as it goes, loseShip.)
     const on = (e: SeaUnit): number => { let n = 0; for (const [id, r] of this.runs) if (r.target === e.id && r.phase === 'in' && live(this.byId.get(id)!)) n++; return n; };
     for (const tc of ['bb', 'ca', 'cv'] as SeaClass[]) {
-      const pool = this.units.filter((e) => e.side !== side && e.extra.cls === tc && live(e) && (e.state !== 'routing' || this.broken === e.side) && dist(u.x, u.y, e.x, e.y) <= SEA.torp.start);
+      const pool = this.units.filter((e) => e.side !== side && e.extra.cls === tc && live(e) && (e.state !== 'routing' || this.broken === e.side) && this.sees(side, e) && dist(u.x, u.y, e.x, e.y) <= SEA.torp.start);
       if (!pool.length) continue;
       const ranked = pool.map((e) => ({ e, n: spread ? on(e) : 0, d: Math.round(dist(e.x, e.y, mx, my)), l: (e.x - mx) * cs }))
         .sort((a, b) => a.n - b.n || a.d - b.d || a.l - b.l || a.e.id - b.e.id);
@@ -3151,14 +3324,15 @@ export class SeaSim implements BattleSim<SeaUnit> {
     const drawn = Math.min(this.loaded[u.id], w);
     this.loaded[u.id] = 0;
     const [x, y] = aim ?? this.aimOf(foe);
-    this.torps.push({ at: this.t + T.travel, side: u.side, target: foe.id, x, y, weight: w, from: u.id, drawn, dir: bearing(u.x, u.y, x, y), t0: this.t, x0: u.x, y0: u.y });
+    const unseen = !this.sees(foe.side, u);
+    this.torps.push({ at: this.t + T.travel, side: u.side, target: foe.id, x, y, weight: w, from: u.id, drawn, dir: bearing(u.x, u.y, x, y), t0: this.t, x0: u.x, y0: u.y, ...(unseen ? { unseen } : {}) });
     this.zones.push({ id: ++this.zoneId, kind: 'torpedo', x, y, r: T.radius, until: this.t + T.travel, side: u.side, at: Math.round(this.t * 10) / 10, unit: u.id });
     // The line once a piece, on its first salvo: most carry little weight, and the scene shows every salvo's wakes, so a
     // miss is the scene's to show (the UI director, 22:55). Every salvo keeps its event and its sound, the later ones blank.
     const first = !this.toldTorp.has(u.id);
     this.toldTorp.add(u.id);
     const text = first ? `${this.told(u, true)} ${this.many(u) ? 'fire' : 'fires'} torpedoes at ${this.told(foe)}.` : '';
-    this.say({ what: 'sea:torpedo', unit: u.id, side: u.side, text, extra: { target: foe.id, x, y, running: T.travel, share } });
+    this.say({ what: 'sea:torpedo', unit: u.id, side: u.side, text, extra: { target: foe.id, x, y, running: T.travel, share, ...(unseen ? { unseen } : {}) } });
     if (!run) { this.nextRun.set(u.id, this.t + T.again); this.mark(`${u.side}:screenLaunch`, 1); return; }
     this.launched[u.side]++;
     this.mark(`${u.side}:runs`, 1);
@@ -3196,7 +3370,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
           this.say({ what: 'sea:torpedoMiss', unit: at.id, side: s.side, text: dodged ? `${this.told(at, true)} ${this.many(at) ? 'turn' : 'turns'} away, and the torpedoes miss.` : `Torpedoes from ${this.told(this.byId.get(s.from)!)} miss ${this.told(at)}.`, extra: { from: s.from, turned: dodged } });
           continue;
         }
-        if (at.extra.cls !== 'dd') {
+        if (at.extra.cls !== 'dd' && !s.unseen) {
           const more = 1 / (1 - SEA.orders.fish.comb);
           s.weight *= more;
           s.drawn *= more;
@@ -3338,6 +3512,7 @@ export class SeaSim implements BattleSim<SeaUnit> {
 
   /** The coasts' aircraft raid the enemy's ships every so often, with the weight the rules give them over this sea. */
   private coastAir(): void {
+    if (this.dark) return;
     for (const side of ['att', 'def'] as Side[]) {
       const w = this.airLeft[side];
       if (w <= 0 || this.t < this.nextAir[side]) continue;
@@ -3624,6 +3799,10 @@ export class SeaSim implements BattleSim<SeaUnit> {
       const light = x.cls === 'dd' || x.cls === 'ca';
       x.smoke = on && light && (r?.phase === 'away' || u.state === 'routing'
         || (x.cls === 'dd' && this.units.some((c) => c.side === u.side && c.extra.cls === 'cv' && live(c) && this.away[c.id] && dist(u.x, u.y, c.x, c.y) <= SEA.torp.station)));
+      if (this.dark) {
+        if (on && !this.sees(other(u.side), u)) x.unseen = true; else delete x.unseen;
+        if (on && this.holds.has(u.id)) x.holdsFire = true; else delete x.holdsFire;
+      }
       if (x.cls !== 'cv') continue;
       x.flight = this.strikes.some((s) => s.cv === u.id) ? 'out' : this.recovers.some((s) => s.cv === u.id) ? 'back' : 'deck';
       x.cover = this.coverHeld[u.id] > 0 ? Math.round(clamp(this.cover[u.id] / this.coverHeld[u.id], 0, 1) * 100) / 100 : 0;
@@ -3640,13 +3819,14 @@ export class SeaSim implements BattleSim<SeaUnit> {
   view(as?: Side): BattleView<SeaUnit> {
     const events = this.events;
     this.events = [];
-    void as; // Everything at sea is in sight in the first slice: spotting and smoke wait for the polish pass (TODO(polish)).
+    // By day everything at sea is in sight. By night a piece the enemy has not in sight says so (SeaExtra.unseen, showLooks),
+    // and what is told of it is kept from the side that could not have seen it ('as').
     return {
       t: this.t,
       limit: this.ticket.limit,
       units: this.units.map((u) => ({ ...u, extra: { ...u.extra }, abilities: u.abilities?.map((a) => ({ ...a })) })),
       balance: this.balance(),
-      events,
+      events: this.dark && as ? events.flatMap((e) => this.toldTo(as, e)) : events,
       zones: this.zones.map((z) => ({ ...z })),
       ai: { ...this.ai },
       over: this.over,
@@ -3670,10 +3850,14 @@ export class SeaSim implements BattleSim<SeaUnit> {
    *  Strikes and the coasts' raids are counted, not flown, so one in the air does not end it, before or after it lands
    *  (b458, 2a): it holds until the guns meet, and once they have it never holds again. A side that breaks off before
    *  they meet ends it too: what follows is the chase, not the approach. */
-  get quiet(): boolean { return this.contactAt === null && this.broken === null; }
+  get quiet(): boolean {
+    if (this.dark && !this.over) for (const side of ['att', 'def'] as Side[]) if (this.sighted[side] !== null && (this.ticket[side].human || !this.ticket[other(side)].human)) return false;
+    return this.contactAt === null && this.broken === null;
+  }
 }
 
 const TAU = Math.PI * 2;
+const DEG = Math.PI / 180;
 const norm = (a: number): number => ((a % TAU) + TAU) % TAU;
 
 /**
