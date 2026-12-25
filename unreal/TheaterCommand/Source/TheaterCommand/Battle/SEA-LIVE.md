@@ -32,6 +32,11 @@ what he reads (`SeaAdmiral`), and the screen only draws the desk and passes on k
   (follow the ship in hand; a double click on her card too). I the look from her deck height. V RIDE WITH HER. O the plot, large (the TOP
   VIEW); M folds the small plot at the bottom right. C FILM; C or Esc back. The battle takes orders by the tray and the plot in every view.
 - One line at the top centre says THE AIM: what wins.
+- The news at the upper left, three lines at most: what a commander would be told, from the first gun on. The first salvos, the
+  battleships' first, the first hit on each side, a battleship, carrier or cruiser down to three quarters, half and a quarter of her hull (each
+  once), the ships lost, counted, and whose work it was where he had named her ("Our Battleship 1 knocked out enemy
+  Battleship 4"). One line in five real seconds, the weightiest first, never the same words twice (SeaAdmiral's Watch, Report and
+  Utter); only a fleet breaking off waits for nothing. `sea_admiral_test news` holds whole battles to it.
 - Both fleets number their own ships, so both may have a Battleship 4. Every line of words that names one says whose she is
   ("Our Battleship 2", "Enemy Battleship 4": SeaAdmiral::Hers). Her tag, her card and her mark on the plot keep the short name: colour and mark
   say the side there. The cloud test holds every page to it.

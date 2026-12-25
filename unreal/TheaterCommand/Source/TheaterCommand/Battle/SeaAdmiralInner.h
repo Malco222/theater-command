@@ -75,6 +75,14 @@ namespace SeaAdmiral
 		/** The desk's own clock: her last hurt, and when she was out. */
 		double HurtAt = -99.0, OutAt = -99.0;
 		bool bSaidHard = false;
+		/** The enemy she was last told to engage (-1 none), with the whole fleet or by herself, and the battle's clock then: who
+		 * knocked a ship out is asked when the rules have dropped the order already. */
+		int Aim = -1;
+		bool bAimFleet = false;
+		double AimedAt = -99.0;
+		/** Her strength as the guns first met (below 0: not yet), and the quarters of her hull already told of (3, 2, 1; 4 none). */
+		double StrMet = -1.0;
+		int Quarter = 4;
 
 		// ---- as drawn ----
 		bool bShown = false, bAfire = false;
@@ -117,11 +125,23 @@ namespace SeaAdmiral
 		int Weight = 1;
 		bool bPlace = false;
 		double X = 0.0, Y = 0.0;
+		/** When it happened, while it waits its turn; when it was said, once it is. */
 		double Born = 0.0;
-		/** Those of one key are said together ("3 enemy destroyers sunk"). */
+		/** Those of one key are said together ("3 enemy destroyers sunk"), or the newer in place of the older ("hull 4"). */
 		std::string Key;
 		int Count = 1;
+		/** The first of several strikes that came together, as it was told ("Our bombers attack enemy Carrier 2"). */
+		std::string First;
 	};
+
+	/** The news, so that they are read and not a flood: one line in this many real seconds, and longer before one of no weight. */
+	namespace Pressroom
+	{
+		constexpr double Every = 5.0, EverySlight = 9.0;
+		constexpr int Slight = 2;
+		/** Of this weight a line waits for nothing: a fleet has broken off. */
+		constexpr int AtOnce = 7;
+	}
 
 	/** Chase: their fleet has broken off, and he says whether to go after it (as on land: PURSUE or END THE BATTLE). */
 	enum class Question : uint8_t { None, AllBreak, Staff, EndChase, Chase };
@@ -245,6 +265,13 @@ namespace SeaAdmiral
 		Chart Small, Large;
 		bool bCardFolded = false;
 		std::vector<News> Said;
+		/** What has happened and is not said yet; when the last line was; ships lost so far, sunk and burnt out, by side and kind; and
+		 * whether the first hit on each side, and its battleships' first salvo, have been told. */
+		std::vector<News> ToSay;
+		std::vector<std::string> SaidEver;
+		double SaidAt = -99.0;
+		int OutSoFar[2][2][4] = {};
+		bool bFirstHit[2] = { false, false }, bBigGuns[2] = { false, false };
 		std::string Toast, Banner;
 		double ToastUntil = -99.0, BannerUntil = -99.0;
 		int TrayFrom = 0, TrayFits = 99;
@@ -310,6 +337,13 @@ namespace SeaAdmiral
 		void ReadEvents(const Json& Events);
 		void Hear(const Json& E);
 		void Report(News N);
+		/** What the views show and no event says: the big guns' first salvo, the first hit on each side, a big ship down a quarter. */
+		void Watch();
+		/** The weightiest of what waits, when its turn has come. */
+		void Utter();
+		std::string Losses(const News& N) const;
+		/** His ship, or his fleet, that was told to go for this enemy; empty: nobody was. */
+		std::string WhoseWork(const Piece& E) const;
 		void Say(const std::string& Words, double For = 3.6);
 		void Announce(const std::string& Words, double For = 3.0);
 		void Ring(const char* Sound);

@@ -5,6 +5,7 @@
  *   sea_admiral_test tapes <recording.json> ...              the recorded actions through the desk, at five window sizes
  *   sea_admiral_test play <live.mjs> <which> <seed> <side>   an admiral who only clicks and presses keys, a whole battle long
  *   sea_admiral_test fuzz <live.mjs> <which> <seed> <side>   the same battle under hands that do anything
+ *   sea_admiral_test news <live.mjs> <which> <seed> <side> <pace>   a battle watched and its news held to their pace (SEA_ADMIRAL_NEWS=1 prints them)
  *   sea_admiral_test junk <rounds> <seed>                    broken views, broken answers, broken places
  *   sea_admiral_test clock <live.mjs>                        what a frame of the largest fleets costs
  */
@@ -95,6 +96,21 @@ namespace
 		return All.find(Words) != std::string::npos;
 	}
 
+	/** The news as they stand on the page, the newest first, each in one piece however many lines it takes. */
+	std::vector<std::string> NewsOn(const Sheet& P)
+	{
+		std::vector<std::string> All;
+		double Last = -99.0;
+		for (const Item& I : P.Items)
+		{
+			if (I.What != Shape::Words || I.Layer != 13 || I.X > 60.0 || I.Y > P.High * 0.4) continue;
+			if (I.Y - Last < 20.0 * I.X / 35.0) All.back() += " " + P.WordOf(I);
+			else All.push_back(P.WordOf(I));
+			Last = I.Y;
+		}
+		return All;
+	}
+
 	/** Whether the word at his pointer, held here, names a ship of his. */
 	bool Names(SeaAdmiral::Desk& D, const std::string& Called, double X, double Y)
 	{
@@ -128,6 +144,7 @@ namespace
 		double Str = 1.0;
 		int Ships = 1, Ships0 = 1;
 		std::string Order = std::string(), Strike = std::string(), Gait = "cruise";
+		int Foe = -1;
 	};
 
 	struct Made
@@ -147,9 +164,9 @@ namespace
 				const auto Add = [&Id](std::string& To, const std::string& What) { To += (To.empty() ? "\"" : ",\"") + Id + "\":" + What; };
 				char B[640];
 				std::snprintf(B, sizeof B,
-					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":-1,"
+					"%s{\"id\":%d,\"side\":\"%s\",\"kind\":\"%s\",\"name\":\"%s\",\"x\":%.1f,\"y\":%.1f,\"face\":%.3f,\"str\":%.3f,\"mor\":1,\"state\":\"%s\",\"figures0\":%d,\"figures\":%d,\"speed\":11,\"engaged\":%d,"
 					"\"extra\":{\"cls\":\"%s\",\"ships0\":%d,\"ships\":%d,\"speed\":\"%s\"}}",
-					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Cls, S.Ships0, S.Ships, S.Gait.c_str());
+					U.empty() ? "" : ",", S.Id, S.bHis ? Me.c_str() : Them.c_str(), S.Cls, S.Name.c_str(), S.X, S.Y, S.bHis ? 0.0 : 3.1416, S.Str, S.State.c_str(), S.Ships0, S.Ships, S.Foe, S.Cls, S.Ships0, S.Ships, S.Gait.c_str());
 				U += B;
 				Add(C, "\"" + S.Name + (S.Ships < S.Ships0 ? " \xC2\xB7 " + std::to_string(S.Ships) + " of " + std::to_string(S.Ships0) : std::string()) + "\"");
 				if (!S.Order.empty()) Add(O, S.Order);
@@ -920,11 +937,23 @@ namespace
 			Many += (I ? "," : "") + std::string("{\"t\":3,\"what\":\"") + Kinds[I % 5] + "\",\"unit\":" + std::to_string(I % 2 ? I % 5 + 1 : 11 + I % 3) + ",\"side\":\"" + (I % 2 ? "att" : "def") + "\",\"x\":9000,\"y\":9000,\"extra\":{\"cls\":\"dd\"}}";
 		A.M.Events = Many + "]";
 		A.Give();
-		P = &A.Frame();
-		Lines = 0;
-		for (const auto& B : P->Spots) Lines += P->Book->Text(B.Name).compare(0, 5, "news:") == 0;
-		Check(Lines == 3, "never more than three, whatever comes at once");
 		A.M.Events = "[]";
+		{
+			int Most = 0, New = 0;
+			double Last = -99.0, Closest = 99.0;
+			std::string Was = NewsOn(A.Frame()).front();
+			for (int I = 0; I < 400; ++I)
+			{
+				const std::vector<std::string> On = NewsOn(A.Frame(0.05));
+				Most = std::max(Most, static_cast<int>(On.size()));
+				if (On.empty() || On.front() == Was) continue;
+				Was = On.front();
+				if (Last > 0.0) Closest = std::min(Closest, I * 0.05 - Last);
+				Last = I * 0.05;
+				++New;
+			}
+			Check(Most <= 3 && New >= 2 && Closest > 4.9, "sixty things at once: three lines at most, a new one every five seconds and no sooner");
+		}
 		A.M.T += 1.0;
 		char Z[256];
 		std::snprintf(Z, sizeof Z, "[{\"id\":900,\"kind\":\"torpedo\",\"unit\":12,\"side\":\"def\",\"at\":%.1f,\"until\":%.1f,\"x\":9300,\"y\":5600,\"extra\":{}}]", A.M.T, A.M.T + 90.0);
@@ -933,6 +962,110 @@ namespace
 		bool bCried = false;
 		for (int I = 0; I < 80 && !bCried; ++I) bCried = Says(A.Give(), "TORPEDOES");
 		Check(bCried, "torpedoes running at his ships are cried out");
+	}
+
+	/** What a commander would be told from the first gun on, the weightiest first and each thing once. */
+	void FirstMinute()
+	{
+		std::printf("The first minute of gunfire\n");
+		Table A;
+		A.Key("Space");
+		std::vector<std::string> All;
+		const auto Watch = [&](double Seconds)
+		{
+			for (double Done = 0.0; Done < Seconds; Done += 0.1)
+			{
+				const std::vector<std::string> On = NewsOn(A.Frame(0.1));
+				if (!On.empty() && (All.empty() || All.back() != On.front())) All.push_back(On.front());
+			}
+		};
+		const auto Told = [&All](const std::string& Words) { return std::count(All.begin(), All.end(), Words) == 1; };
+		A.M.Of(11).Str = 0.99; // (a bomb's work, long before the guns)
+		A.Give();
+		Watch(3.0);
+		Check(All.empty(), "nothing to tell before the guns");
+		A.M.bQuiet = false;
+		A.M.Events = "[{\"t\":2,\"what\":\"contact\",\"side\":\"att\",\"unit\":3}]";
+		A.Give();
+		A.M.Events = "[]";
+		A.M.Of(1).Foe = 11;
+		A.Give();
+		Watch(6.0);
+		Check(All.size() == 2 && All[0] == "The first salvos! The fleets are in range." && All[1] == "Our battleships open fire.", "the first salvos, then the battleships' own");
+		A.M.Of(12).Str = 0.96;
+		A.M.Of(3).Str = 0.95;
+		A.Give();
+		Watch(12.0);
+		Check(Told("First hit! Our guns strike enemy Cruiser 1.") && Told("First hit on us: our Cruiser 1 is struck."), "the first hit on each side");
+		A.M.Of(12).Str = 0.93;
+		A.M.Of(1).Str = 0.96;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 4, "and only the first");
+		A.M.Of(3).Str = 0.86;   // (a cruiser under three quarters)
+		A.M.Of(11).Str = 0.74;  // (a battleship under half)
+		A.M.Of(13).Str = 0.80;  // (destroyers: no word of their hulls)
+		A.Give();
+		Watch(0.5);
+		Check(All.back() == "Enemy Battleship 1 is badly damaged: hull 48%.", "the weightiest first");
+		Watch(12.0);
+		Check(All.size() == 6 && All.back() == "Our Cruiser 1 is damaged: hull 72%.", "then the lesser; nothing of destroyers");
+		A.M.Of(3).Str = 0.80;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 6, "each quarter once");
+		A.M.Of(2).Str = 0.86;
+		A.Give();
+		A.M.Of(4).Str = 0.86;
+		A.Give();
+		A.M.Of(4).Str = 0.61;
+		A.Give();
+		Watch(12.0);
+		Check(All.size() == 8 && All.back() == "Our Carrier 1 is nearly finished: hull 22%.", "two quarters in a breath: only the last is said");
+		// The ship he named, knocked out by the one he sent at her.
+		A.ClickCard(1);
+		double X = 0.0, Y = 0.0;
+		A.Hull(11, X, Y);
+		A.Click(1, X, Y);
+		A.M.Of(11).Str = 0.6;
+		A.M.Events = "[{\"t\":9,\"what\":\"sea:burning\",\"unit\":11,\"side\":\"def\",\"x\":9500,\"y\":9000,\"extra\":{\"cls\":\"bb\"}}]";
+		A.M.Of(11).State = "gone";
+		A.M.Of(1).Order.clear();
+		A.Give();
+		A.M.Events = "[]";
+		Watch(12.0);
+		Check(All.size() == 9 && All.back() == "Our Battleship 1 knocked out enemy Battleship 1: she is burning and out of the fight!", "his own ship's work is said to be hers");
+		Table B;
+		B.Key("Space");
+		B.M.bQuiet = false;
+		B.Hull(11, X, Y);
+		B.S.D.Move(X, Y);
+		B.Key("F");
+		B.M.Of(11).State = "gone";
+		for (Ship& S : B.M.Ships) S.Order.clear();
+		B.M.Events = "[{\"t\":2,\"what\":\"sea:sunk\",\"unit\":11,\"side\":\"def\",\"x\":9500,\"y\":9000,\"extra\":{\"cls\":\"bb\"}}]";
+		B.Give();
+		B.M.Events = "[]";
+		Check(Says(B.Rest(6.0), "Your fleet sank enemy Battleship 1!"), "and his whole fleet's to be its own");
+		if (std::getenv("SEA_ADMIRAL_NEWS")) for (const std::string& L : All) std::printf("    %s\n", L.c_str());
+		// (a strike of three carriers is one line)
+		Table C;
+		C.Key("Space");
+		C.M.Events = "[{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":1}},{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":2}},"
+			"{\"t\":1,\"what\":\"ability\",\"side\":\"def\",\"extra\":{\"key\":\"strike\",\"target\":4}}]";
+		C.Give();
+		C.M.Events = "[]";
+		Check(Says(C.Rest(0.3), "Enemy bombers in the air: they are after our Battleship 1 and 2 more ships."), "three carriers' aircraft together: one line");
+		// (a second strike at the same ship is told as one)
+		C.Rest(20.0);
+		C.M.Events = "[{\"t\":30,\"what\":\"sea:strike\",\"unit\":1,\"side\":\"def\"}]";
+		C.Give();
+		C.M.Events = "[]";
+		C.Rest(20.0);
+		C.M.Events = "[{\"t\":60,\"what\":\"sea:strike\",\"unit\":1,\"side\":\"def\"}]";
+		C.Give();
+		C.M.Events = "[]";
+		Check(Says(C.Rest(6.0), "Enemy bombers attack our Battleship 1 again."), "a second strike comes \"again\", not in the same words");
 	}
 
 	/** Whose ship every line speaks of, both fleets having a Battleship 1, a Cruiser 1 and Destroyers 1 (Whose, above, holds
@@ -1373,6 +1506,63 @@ namespace
 		std::printf("  given:%s; %.0f battle seconds, %ld frames\n", All.c_str(), S.T, H.Frames);
 	}
 
+	/** A whole battle watched, the news written down: from the first gun on something is told, never more than a line in five real
+	 * seconds (but that a fleet has broken off), and never the same line twice. He gives one order: his fleet at one enemy. */
+	void Listen(const char* Script, int Which, int Seed, bool bAttacker, int Speed)
+	{
+		std::printf("The news of a battle: practice %d, seed %d, %s, at \xC3\x97%d\n", Which, Seed, bAttacker ? "attacking" : "defending", Speed);
+		Rules R(Script, Which, Seed, bAttacker);
+		Scene S;
+		S.Window(1920.0, 1080.0);
+		S.Open(R.Opened);
+		Behind(S, 2300.0, 420.0, 8.0);
+		S.D.Press("begin");
+		std::vector<std::string> Shown;
+		std::map<std::string, int> Times;
+		double Now = 0.0, Last = -99.0, Contact = -1.0, Longest = 0.0, Quiet = 0.0;
+		int Close = 0, Twice = 0, Most = 0;
+		while (!S.D.Over() && S.Last["over"].IsNull() && Now < 1500.0)
+		{
+			const Sheet& P = S.Frame(R, 0.1);
+			if (S.D.AsksChase(0.5)) break;
+			if (S.D.Pace() > 0.0) Now += 0.1;
+			if (Contact < 0.0 && S.Last["contact"].IsNumber())
+			{
+				Contact = Last = Now;
+				for (int V = 1; V < Speed; V *= 2) S.D.Key("Plus", true, false, false, false);
+				for (const char* Cls : { "bb", "ca", "dd" })
+				{
+					std::vector<int> Foe;
+					const Json& U = S.Last["units"];
+					for (size_t I = 0; I < U.Count(); ++I)
+						if (U.At(I)["side"].Str("") != S.Last["me"].Str("") && U.At(I)["extra"]["cls"].Str("") == Cls) Foe.push_back(U.At(I)["id"].Int());
+					if (Foe.empty()) continue;
+					S.D.Press("main");
+					S.D.Press("clear");
+					break;
+				}
+			}
+			const std::vector<std::string> On = NewsOn(P);
+			Most = std::max(Most, static_cast<int>(On.size()));
+			if (On.empty() || (!Shown.empty() && On.front() == Shown.back())) continue;
+			const bool bBreak = On.front().find("had enough") != std::string::npos;
+			if (Contact >= 0.0)
+			{
+				if (Now - Last < 4.85 && !bBreak && Shown.size() && Last > Contact) ++Close;
+				if (S.Last["sea"]["broken"].IsNull()) { Longest = std::max(Longest, Now - Last); if (Now - Contact < 60.0) Quiet = std::max(Quiet, Now - Last); }
+				Last = Now;
+			}
+			Shown.push_back(On.front());
+			if (++Times[On.front()] > 1) { ++Twice; std::printf("    twice: %s\n", On.front().c_str()); }
+			if (std::getenv("SEA_ADMIRAL_NEWS")) std::printf("    %6.1f s  %5.0f  %s\n", Contact < 0.0 ? -1.0 : Now - Contact, S.T, On.front().c_str());
+		}
+		std::printf("  %zu lines; the longest silence after the first gun %.0f real seconds (%.0f in the first minute)\n", Shown.size(), Longest, Quiet);
+		Check(Close == 0, "never more than a line in five seconds");
+		Check(Twice == 0, "nothing said twice");
+		Check(Most <= 3, "three lines at most");
+		Check(Quiet > 0.0 && Quiet < 22.0, "the first minute of gunfire is told");
+	}
+
 	// ---- Hands that do anything ------------------------------------------------------------------------------------------------------------
 
 	const char* const Keys[] = { "Space", "Minus", "Plus", "Tab", "Esc", "Enter", "H", "R", "L", "G", "F", "K", "J", "V", "I", "O", "M", "C", "Y", "N", "P", "W", "A", "S", "D", "Q", "E", "U", "Up", "Left", "1", "2", "3", "9", "0", "", "Z", "\xFF" };
@@ -1595,7 +1785,6 @@ int main(int N, char** V)
 		{
 			Opening();
 			AtThePointer();
-		AtThePointer();
 			Picking();
 			Orders();
 			EveryView();
@@ -1604,6 +1793,7 @@ int main(int N, char** V)
 			Asks();
 			Pursuit();
 			News();
+			FirstMinute();
 			WhoseShip();
 			Tips();
 			Ending();
@@ -1612,6 +1802,7 @@ int main(int N, char** V)
 		else if (What == "tapes") for (int I = 2; I < N; ++I) Tape(V[I]);
 		else if (What == "play" && N > 5) Play(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def");
 		else if (What == "fuzz" && N > 5) Fuzz(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def");
+		else if (What == "news" && N > 6) Listen(V[2], std::atoi(V[3]), std::atoi(V[4]), std::string(V[5]) != "def", std::atoi(V[6]));
 		else if (What == "junk" && N > 3) Junk(std::atoi(V[2]), std::atoi(V[3]));
 		else if (What == "clock" && N > 2) Clock(V[2]);
 		else return 2;
