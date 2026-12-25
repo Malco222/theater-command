@@ -9047,6 +9047,8 @@ function lastActPage(s: Game): Page | null {
     if (domAsked === 0) top.push({ label: 'WORLD DOMINATION', act: 'dom:ask', ok: up && why === null, tip: why ?? 'Turn on every nation still standing. You will be asked twice whether you mean it.', danger: true });
     else top.push({ label: domAsked === 1 ? 'YES, I MEAN IT' : 'YES. BEGIN THE LAST ACT. IT CANNOT BE UNDONE', act: domAsked === 1 ? 'dom:ask2' : 'dom:yes', ok: up && why === null, tip: why ?? '', danger: true }, { label: 'NO', act: 'dom:no', ok: true, tip: 'Leave things as they are.' });
     if (!act.peace) top.push({ label: 'TAKE THE VICTORY AND KEEP THE PEACE', act: 'dom:peace', ok: up, tip: `${goOn ? `The war between the alliances is won, and the world stays as it is. ${goOn}` : 'The war is won. The world stays as it is, and'}${goOn ? ' The' : ' the'} last act can still be chosen in a later month.` });
+    // (Peace after the great war: the note names the way out of his own wars, so the door to it stands beside it.)
+    if (goOn && parleyAll(s).length) top.push({ label: PARLEY.says.pageTitle, act: 'open:peace', ok: true, tip: goOn });
   }
   return {
     id: 'lastact', title: act.on ? 'THE WORLD STANDINGS' : 'THE LAST ACT',

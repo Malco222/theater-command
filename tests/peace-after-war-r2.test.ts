@@ -296,6 +296,7 @@ describe('what he reads', () => {
     expect(row?.t).toBe('2 COUNTRIES WILL SIGN A PEACE');
     expect(row?.tip).toMatch(/^The great war is decided\. (Britain and France|France and Britain) will sign a peace with you\./);
     expect(TC.page('lastact').note).toContain('They will sign a peace with you now: open PEACE TALKS.');
+    expect(TC.page('lastact').top?.at(-1)).toMatchObject({ label: 'PEACE TALKS', act: 'open:peace', ok: true });
     const r = TC.act('parley:ask:all');
     expect(r.ok).toBe(true);
     const after = TC.page('peace');
