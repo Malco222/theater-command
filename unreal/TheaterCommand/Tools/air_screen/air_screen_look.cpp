@@ -9,7 +9,8 @@
 //   groups in hand>, hand=ids:<id,id>, close (the close view), x=, y= (the pointer, in the screen's units), press=<key,key>,
 //   click=<x,y>, speed=, ask=1|2, card, note=, away=<metres>, yaw=, pitch=, ship=<id> (the camera staying with that ship),
 //   over=<id> (that ship under the pointer, which has rested at x=, y= for a second), word (with the row
-//   flyFirstOrders: he has given his word in the film), watch=<id> (the squadron followed), cut=<real seconds>
+//   flyFirstOrders: he has given his word in the film), ordered=<hunt> (with the row flyOrderWords: the order he has just
+//   given with a key), watch=<id> (the squadron followed), cut=<real seconds>
 //   (that far into the black of the row flyTimeCut; with the row flyStraightIn, into its blink, and lift=<real seconds> that
 //   far out of it again), film (in the opening film's frame)
 
@@ -156,6 +157,12 @@ int main(int Argc, char** Argv)
 	S.bFollowKeep = S.bLockOn = true;
 	S.bFirstOrders = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 	S.bNextMoment = FLandLive::RuleNow(TEXT("flyNextMoment"));
+	S.bOrderWords = FLandLive::RuleNow(TEXT("flyOrderWords"));
+	if (S.bOrderWords && Asked.count("ordered"))
+	{
+		S.Ordered = ShimWide(Asked["ordered"].c_str());
+		S.OrderedAt = FPlatformTime::Seconds();
+	}
 	S.Watch = static_cast<int>(Num("watch", -1.0));
 
 	// The battle flown to the time asked, one view in hand ahead of what is shown, at the clock's own paces.

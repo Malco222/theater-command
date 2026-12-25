@@ -172,7 +172,9 @@ namespace AirHudWords
 			{ "air:spent:plain", "are out of ammunition and heading home" },
 			{ "withdrawn", "have landed" },
 			{ "wavering", "are wavering" },
-			{ "routing", "break off and head for home" } };
+			{ "routing", "break off and head for home" },
+			{ "air:rejoin", "go back to the bombers" },
+			{ "air:next", "turn on the next of the raiders" } };
 	}
 
 	std::string Aim::Line() const
@@ -410,6 +412,20 @@ namespace AirHudWords
 		{
 			if (Action == One.Action) return One.Says;
 		}
+		return std::string();
+	}
+
+	std::string OrderSays(const std::string& Action, bool bDefends)
+	{
+		if (Action == "close") return "They stay beside the bombers and turn on whatever comes at them. It is the bombers' best cover.";
+		if (Action == "ahead") return "They clear the way ahead. The bombers have less cover while they do.";
+		if (Action == "hunt")
+		{
+			return bDefends ? "They go after the enemy's fighters first, not the bombers."
+				: "They leave the bombers and go after the enemy's fighters. Expect to lose more bombers.";
+		}
+		if (Action == "hold") return bDefends ? "They circle here until you send them on." : "They circle here until you send them on. The bombers fly on without them.";
+		if (Action == "low") return "They go down low. Enemy fighters above can dive on them, and guns on the ground hit more often.";
 		return std::string();
 	}
 }

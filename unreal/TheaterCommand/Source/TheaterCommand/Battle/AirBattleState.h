@@ -415,6 +415,11 @@ struct FAirBattleState
 	/** "Go to what matters" (flyNextMoment, 25 December 2026): what there is to go to, and what he has seen of it. */
 	bool bNextMoment = false;
 	AirMoments::Book Moments;
+	/** "Say what an order does" (flyOrderWords, 25 December 2026): the order last given to squadrons in hand, by its action
+	 * word, and when (real seconds); its sentence stands over the orders for a moment (SAirBattleScreen::PaintFoot). */
+	bool bOrderWords = false;
+	FString Ordered;
+	double OrderedAt = -1.0e9;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

@@ -223,6 +223,10 @@ export class AirSim implements BattleSim<AirUnit> {
   private openTold = new Set<number>();
   /** The enemy group each close escort has broken off to engage, if any. */
   private chasing = new Map<number, number | null>();
+  /** The fighter groups the player sent at an enemy, each with what it did before, to go back to (the switch 'rejoin'). */
+  private sent = new Map<number, AirJob>();
+  /** The watch over the target such a group was left on for want of a raider in sight: not an order of the player's. */
+  private idle = new Map<number, AirJob>();
   /** A strike on ships (ships.ts, ruling 238): the ships under attack, and what the guns' toll is scaled by once carrier groups fly at their own heights. */
   private sea: ShipBook | null = null;
   private flakNorm = 1;
@@ -894,8 +898,9 @@ export class AirSim implements BattleSim<AirUnit> {
     return true;
   }
 
-  private think(side: Side, first = false): void {
+  private think(side: Side, first = false, only?: Set<number>): void {
     for (const u of this.units) {
+      if (only && !only.has(u.id)) continue;
       if (u.side !== side || off(u) || u.job.do === 'home' || u.job.do === 'wait' || u.state === 'routing') continue;
       if (u.air === 'bmr') { if (u.job.do !== 'route') u.job = { do: 'route' }; continue; }
       if (side === 'att') {
@@ -955,6 +960,43 @@ export class AirSim implements BattleSim<AirUnit> {
       }
     }
     this.aimAll();
+  }
+
+  /**
+   * The switch 'rejoin' (rules.ts), a side in the player's hand: a fighter group whose task is over takes up the next by
+   * itself. Without it one whose quarry is beaten follows it home or circles where it was, and an escort whose bombers
+   * are gone circles too, until the player sees it. A raid's group goes back to what it did before he sent it (its
+   * bombers, or its hunt), a defender goes for the next raider still coming on, as its staff would send it (think). An
+   * order that stands is never touched: a quarry still in the fight, a place to hold, a height, a hunt. Told only of a
+   * group he sent.
+   */
+  private takeUp(side: Side): void {
+    const free = new Set<number>();
+    for (const u of this.units) {
+      if (u.side !== side || u.air !== 'ftr' || off(u) || u.state === 'routing') continue;
+      const j = u.job;
+      if (j.do === 'escort' ? this.valid(u, j) : j.do !== 'intercept' && this.idle.get(u.id) !== j) continue;
+      const e = j.do === 'intercept' ? this.unit(j.on) : undefined;
+      if (e && flying(e) && !away(e)) continue;
+      if (j.do !== 'intercept') this.sent.delete(u.id);
+      free.add(u.id);
+      if (side === 'def') continue;
+      const was = this.sent.get(u.id), box = was?.do === 'escort' ? this.unit(was.on) : undefined;
+      if (was?.do === 'hunt') u.job = { do: 'hunt' };
+      else if (was?.do === 'escort' && box && this.valid(u, was)) {
+        u.job = { ...was };
+        u.to = (was.top ? Math.min(2, box.band + 1) : box.band) as Band;
+      } else u.job = { do: 'patrol', x: u.x, y: u.y }; // (think deals it to a box, as at the start)
+    }
+    if (!free.size) return;
+    this.think(side, false, free);
+    for (const id of free) {
+      const u = this.unit(id)!;
+      if (u.job.do === 'patrol') this.idle.set(id, u.job);
+      if (!this.sent.delete(id)) continue;
+      if (u.job.do === 'escort') this.say('air:rejoin', u, told(this.called(u), '{N} [goes|go] back to the bombers.'));
+      else if (u.job.do === 'intercept') this.say('air:next', u, told(this.called(u), '{N} [turns|turn] on the next of the raiders.'));
+    }
   }
 
   /**
@@ -1073,6 +1115,7 @@ export class AirSim implements BattleSim<AirUnit> {
     const dt = DT * SKY.scale;
     this.t = Math.round((this.t + DT) * 1000) / 1000;
     for (const side of ['att', 'def'] as Side[]) if (this.ai[side] && this.t >= this.thinkAt) this.think(side);
+    if (this.rules.rejoin && this.t >= this.thinkAt) for (const side of ['att', 'def'] as Side[]) if (!this.ai[side]) this.takeUp(side);
     if (this.t >= this.thinkAt) this.thinkAt = this.t + SKY.think;
     this.scramble();
     if (this.holds.size || this.catching.size) this.dayHolds();
@@ -1189,7 +1232,8 @@ export class AirSim implements BattleSim<AirUnit> {
       }
       case 'intercept': { const e = this.unit(j.on); return e && this.valid(u, j) ? [e.x, e.y, e] : [u.x, u.y]; }
       case 'hunt': {
-        const e = this.nearest(u, (v) => v.air === 'ftr') ?? this.nearest(u, () => true);
+        // (the switch 'rejoin', in the player's hand: the enemy's fighters still in the fight before those that run)
+        const e = (this.rules.rejoin && !this.ai[u.side] ? this.nearest(u, (v) => v.air === 'ftr' && !away(v)) : null) ?? this.nearest(u, (v) => v.air === 'ftr') ?? this.nearest(u, () => true);
         return e ? [e.x, e.y, e] : [T.x, T.y];
       }
       case 'escort': {
@@ -2650,6 +2694,8 @@ export class AirSim implements BattleSim<AirUnit> {
         const e = this.unit(c.target);
         if (!e || e.side === by || !flying(e)) return false;
         const us = fighters(c.units);
+        // (what it leaves for this, to go back to; one sent on from quarry to quarry goes back to what it did at first)
+        if (this.rules.rejoin) for (const u of us) if (u.job.do !== 'intercept' || !this.sent.has(u.id)) this.sent.set(u.id, { ...u.job });
         for (const u of us) u.job = { do: 'intercept', on: e.id };
         this.keptUp(us);
         this.aimAll();

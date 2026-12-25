@@ -79,7 +79,7 @@ namespace AirHudWords
 		static bool Gathers(const std::string& What)
 		{
 			return OneSquadrons(What) || What == "contact" || What == "air:scramble" || What == "air:split" || What == "air:climb" || What == "air:bounce" || What == "air:spent"
-				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk";
+				|| What == "air:spent:plain" || What == "withdrawn" || What == "wavering" || What == "routing" || What == "air:ship-sunk" || What == "air:rejoin" || What == "air:next";
 		}
 		static int ChutesIn(const std::string& Text)
 		{
@@ -199,6 +199,12 @@ namespace AirHudWords
 
 	/** What a button of the air battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** (the row flyOrderWords) What an order does to his fighters and the battle, on his side of it: what it brings and what
+	 * it costs, as 392 test raids for each order had it (25 December 2026); empty where HintOf's sentence says it. */
+	std::string OrderSays(const std::string& Action, bool bDefends);
+	/** Real seconds the sentence of an order just given stands over the orders. */
+	constexpr double OrderStands = 7.0;
 
 	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
 	 * moved: it comes once the pointer rests on something, stays long enough to be read twice, and goes until it moves again.

@@ -118,6 +118,8 @@ private:
 	/** (Release 2, the row flyFirstOrders) The opening film's one button, SEND YOUR FIGHTERS HIGH, on the picture's lower edge
 	 * (BandTop: where the film's black begins under it); its box as last drawn, no size where there is none. */
 	void PaintFirstWord(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S, double BandTop) const;
+	/** What an order would do to the fighters in hand (the rows flyFirstOrders and flyOrderWords); empty: the button's own sentence stands. */
+	FString OrderSays(const FAirBattleState& S, const FString& Action) const;
 	mutable FSlateRect FirstWordAt = FSlateRect(0.0f, 0.0f, 0.0f, 0.0f);
 	/** The top bar's name, clock and buttons. */
 	void PaintTop(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 LayerId, const FAirBattleState& S) const;

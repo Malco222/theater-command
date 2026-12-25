@@ -126,11 +126,11 @@ describe('the Bremen raid with the switch (the stock film: 161 Fw 190s of "Jagdg
 describe('the 3D game sets the switches through the battle bridge (TC.airRules)', () => {
   it('those given are set, the others kept; with none it answers which are on', () => {
     const TC = battleCalls({ game: () => null as never, attack: () => null });
-    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false });
-    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false });
-    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false });
+    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false, rejoin: false });
+    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false, rejoin: false });
+    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true, rejoin: false });
+    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true, rejoin: false });
+    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false, rejoin: false });
   });
 });
 
@@ -147,7 +147,7 @@ describe("the 3D game's side (Unreal-only files, read as text: they cannot be bu
     const at = sky.indexOf('CallBattle(TEXT("airRules")'), start = sky.indexOf('CallBattle(Function, ArgumentsJson');
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(start);
-    expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s}]');
+    expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s,\\"rejoin\\":%s}]');
     // A battle of your own opens with no war running: the call must be among those answered then.
     const own = src('Campaign/CampaignSession.cpp');
     const set = own.slice(own.indexOf('bool IsOwnBattle('), own.indexOf('return Own.Contains(Function);'));

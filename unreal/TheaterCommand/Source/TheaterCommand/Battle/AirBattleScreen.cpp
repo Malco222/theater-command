@@ -2206,9 +2206,29 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 		}
 		RowY += OrderH + 4.0;
 	}
+	// (the row flyOrderWords: what the order he just gave with a key does, for as long as it takes to read twice; under the
+	// pointer the button says it itself)
+	const FString Given = S.bOrderWords && bLive && bFighters && !S.bClose && S.Question == 0 && FPlatformTime::Seconds() - S.OrderedAt < AirHudWords::OrderStands && !ButtonAt(HoverAt)
+		? OrderSays(S, S.Ordered) : FString();
+	if (!Given.IsEmpty())
+	{
+		const TArray<FString> Lines = Pen.Broken(Given, Typed(10.0f), Right - FootIn - 16.0);
+		double Wd = 0.0;
+		for (const FString& Each : Lines)
+		{
+			Wd = FMath::Max(Wd, Pen.WideOf(Each, Typed(10.0f)));
+		}
+		const double High = 8.0 + 16.0 * Lines.Num();
+		Top -= OrderGap + High;
+		Pen.Fill(FootIn, Top, Wd + 16.0, High, Plate, 6);
+		for (int32 K = 0; K < Lines.Num(); ++K)
+		{
+			Pen.Write(Lines[K], FootIn + 8.0, Top + 4.0 + 16.0 * K, Typed(10.0f), Cream, 7);
+		}
+	}
 	// (with fighters in hand, until the player has sent some with the right button once: that it can be done. It gives way
 	// to the sentence of a button under the pointer)
-	if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
+	else if (bLive && bFighters && !bPointed && !S.bClose && S.Question == 0 && !ButtonAt(HoverAt))
 	{
 		const FString Tip = Pen.Cut(TEXT("Right-click an enemy to attack it, or a place in the sky or on the map to fly there."), Typed(10.0f), Right - FootIn - 16.0);
 		Top -= OrderGap + 24.0;
@@ -2217,6 +2237,16 @@ SAirBattleScreen::FFoot SAirBattleScreen::PaintFoot(const FGeometry& Geometry, F
 	}
 	Foot.Top = Top - 6.0;
 	return Foot;
+}
+
+FString SAirBattleScreen::OrderSays(const FAirBattleState& S, const FString& Action) const
+{
+	// (the rows flyFirstOrders and flyOrderWords: HIGH says whether the fighters in hand would be up in time)
+	if ((S.bFirstOrders || S.bOrderWords) && Action == TEXT("high"))
+	{
+		return Wide(AirFirstOrders::HighSays(AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, S.Board.TargetX, S.Board.TargetY, S.Board.Scale).Now));
+	}
+	return S.bOrderWords ? Wide(AirHudWords::OrderSays(std::string(TCHAR_TO_UTF8(*Action)), S.Desk.DefendRead())) : FString();
 }
 
 AirSkyMap::Frame SAirBattleScreen::SkyMapNow(const FAirBattleState& S, double X, double Y, double Wd, double Ht) const
@@ -2519,12 +2549,8 @@ void SAirBattleScreen::PaintHint(const FGeometry& Geometry, FSlateWindowElementL
 	else if (Over)
 	{
 		Says = Wide(AirHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Over->Action))));
-		// (the row flyFirstOrders: HIGH says whether the fighters in hand would be up in time)
-		if (S.bFirstOrders && Over->Action == TEXT("high") && S.HandHas(true))
-		{
-			const std::string Climb = AirFirstOrders::HighSays(AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), S.Hand, S.Board.TargetX, S.Board.TargetY, S.Board.Scale).Now);
-			Says = Climb.empty() ? Says : Wide(Climb);
-		}
+		const FString Order = S.HandHas(true) ? OrderSays(S, Over->Action) : FString();
+		Says = Order.IsEmpty() ? Says : Order;
 	}
 	else if (SkyMap.Holds(HoverAt))
 	{

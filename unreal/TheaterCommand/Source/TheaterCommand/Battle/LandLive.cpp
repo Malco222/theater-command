@@ -849,7 +849,18 @@ namespace
 		// The land battle's key N (nextmoment), in the air: Battle/AirMoments says what there is to go to,
 		// Tools/air_screen/moments.sh holds it. Only with flyClearHud and flyFollowKeep on. Looks and camera only: no rule
 		// changes, no order is given. Off here; -TheaterAirNextMoment turns it on for a run, -TheaterAirNoNextMoment off.)
-		{ TEXT("flyNextMoment"), TEXT("Go to what matters in the air"), TEXT("In the battle in the air, a line under the raid's plate says what needs you most: enemy fighters coming at your bombers with nobody in their way, a squadron that wavers, the bomb run. The N key takes you there and stays with it. Esc goes back to the whole fight. No order is given, and the squadrons in hand stay in hand. Off: no line, and N does nothing. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoNextMoment"), false, TEXT("TheaterAirNextMoment") },
+		{ TEXT("flyNextMoment"), TEXT("Go to what matters in the air"), TEXT("In the battle in the air, a line under the raid's plate says what matters most: enemy fighters coming at your bombers with nobody in their way, a squadron that wavers, the bomb run. The N key takes you there and stays with it. Esc goes back to the whole fight. No order is given, and the squadrons in hand stay in hand. Off: no line, and N does nothing. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoNextMoment"), false, TEXT("TheaterAirNextMoment") },
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: only a side the computer flies gave
+		// its squadrons new tasks, so one the player sent at an enemy followed it home once it was beaten, or circled on the
+		// spot, while the bombers flew on alone. A rule of the rules (src/battle/air/rules.ts 'rejoin', AirSim takeUp), told
+		// with the three above as a battle opens; tests/air-rules-rejoin holds it. Off here; -TheaterAirRejoin turns it on for
+		// a run, -TheaterAirNoRejoin off.)
+		// (release 2, 25 December 2026, for the same words of Brian's of 24 December 12:37Z: 392 test raids for each order showed
+		// that HUNT, HOLD and a climb in the middle of a fight cost a raid far more than they bring, and nothing on the screen
+		// said so. AirHudWords::OrderSays and AirFirstOrders::HighSays have the sentences. Only with flyClearHud on. Words
+		// only: no rule changes. Off here; -TheaterAirOrderWords turns it on for a run, -TheaterAirNoOrderWords off.)
+		{ TEXT("flyOrderWords"), TEXT("Say what an order does"), TEXT("In the battle in the air, the order you give your fighters says in a sentence what it brings and what it costs: over the orders for a few seconds when you use a key, and at the button under the pointer. HIGH says whether they would be up in time. Off: the buttons say only what the order is. It needs the plainer air battle screen. No rule of the battle changes."), TEXT("TheaterAirNoOrderWords"), false, TEXT("TheaterAirOrderWords") },
+		{ TEXT("flyRejoin"), TEXT("Squadrons take up their next task"), TEXT("In the battle in the air, a fighter squadron you sent at an enemy goes back to your bombers by itself once that enemy is beaten, and the dispatches say so. In the defense it turns on the next raider. An order that still stands is never touched. Off: it chases a beaten enemy home or circles on the spot until you send it on."), TEXT("TheaterAirNoRejoin"), false, TEXT("TheaterAirRejoin") },
 		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
 		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
 		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
