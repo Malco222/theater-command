@@ -209,7 +209,11 @@ namespace FleetWake
 			const double Wide = 0.55 + 0.45 * Quick;
 			Out.Side = F(1.05 * M * std::min(Quick + 0.15, 1.0) * Thin(Wide));
 			Out.SideOut = Over(Wide);
-			Out.Slick = F(0.55 * M * Ease(0.1 * L, 0.6 * L, X));
+		}
+		if (X >= -0.5 && Astern < 0.7 * L)
+		{
+			// (the calmer water between her side and her bow wave, and on past her stern: it does not end along a line across it)
+			Out.Slick = F(0.55 * M * Ease(0.1 * L, 0.6 * L, X) * Ease(0.7 * L, 0.0, Astern));
 		}
 		if (X >= -0.5 && Astern < 0.3 * L)
 		{
@@ -256,7 +260,8 @@ namespace FleetWake
 		Water Out;
 		const Lane& In = Share < 0.5f ? First : Second;
 		// (what stands up in the water is eased from the one to the other: a lane's own height all along it would leave her waves
-		// in terraces, which show as straight dark lines on the sea)
+		// in terraces, which show as straight dark lines on the sea. So is where her foam lies and how much of it: far astern a
+		// lane is up to fifteen metres long, and the edge of her wake went in steps of two metres, seen from above)
 		auto Between = [&First, &Second, Share](float Lane::* What) { return First.*What + (Second.*What - First.*What) * Share; };
 		const float Y = std::fabs(Off);
 		const int Star = Off > 0.0f ? 1 : 0, Hand = (Seed * 2 + Star) & 63;
@@ -274,33 +279,36 @@ namespace FleetWake
 				{
 					// (the white water between the wave and her side, drawn out along her)
 					const float Threads = Seen(0.55f * Wander(Along * 0.071f, Y * 1.33f, Hand + 21) + 0.45f * Wander(Along * 0.2f, Y * 3.1f, Hand + 22));
-					Out.Old = In.Wash * Slope(-0.8f, 0.6f, In.Crest - Y) * (0.25f + 0.95f * Threads);
+					Out.Old = Between(&Lane::Wash) * Slope(-0.8f, 0.6f, In.Crest - Y) * (0.25f + 0.95f * Threads);
 				}
 				if (In.Left > 0.01f)
 				{
-					const float Out2 = Y - In.LeftAt - 1.6f * (Longer - 0.5f);
-					Out.Old = std::max(Out.Old, In.Left * Bell(Out2 * (Out2 < 0.0f ? In.LeftIn : In.LeftOut)) * (0.5f + 0.7f * Ragged));
+					const float Out2 = Y - Between(&Lane::LeftAt) - 1.6f * (Longer - 0.5f);
+					Out.Old = std::max(Out.Old, Between(&Lane::Left) * Bell(Out2 * (Out2 < 0.0f ? In.LeftIn : In.LeftOut)) * (0.5f + 0.7f * Ragged));
 				}
 			}
 			if (In.Side > 0.0f)
 			{
 				const float Away = Y - In.Hull;
 				Out.Fresh = std::max(Out.Fresh, In.Side * Bell(std::max(Away - 0.2f, 0.0f) * In.SideOut) * (0.45f + 0.75f * Ragged));
-				Out.Smooth = In.Slick * Slope(0.5f, -1.0f, Y - In.Crest);
+			}
+			if (In.Slick > 0.0f)
+			{
+				Out.Smooth = Between(&Lane::Slick) * Slope(0.5f, -1.0f, Y - Between(&Lane::Crest));
 			}
 			Out.Up += Between(&Lane::Along) * Bell(std::max(Y - Between(&Lane::Hull), 0.0f) * In.AlongOut) + Between(&Lane::Heap) * Bell(Y * In.HeapOut);
 			if (In.Glass > 0.004f)
 			{
-				const float Half = In.Half * (0.90f + 0.28f * In.Broader[Star] - 0.08f * Longer);
-				Out.Smooth = std::max(Out.Smooth, In.Glass * Slope(1.18f * Half + In.Soft, 0.95f * Half - In.Soft, Y));
+				const float Broader = First.Broader[Star] + (Second.Broader[Star] - First.Broader[Star]) * Share, Half = Between(&Lane::Half) * (0.90f + 0.28f * Broader - 0.08f * Longer);
+				Out.Smooth = std::max(Out.Smooth, Between(&Lane::Glass) * Slope(1.18f * Half + In.Soft, 0.95f * Half - In.Soft, Y));
 				if (Y < Half + 2.0f * In.Soft + 1.0f)
 				{
 					const float Inside = Slope(Half + In.Soft, Half - In.Soft, Y);
-					const float Curds = Seen(0.6f * Wander(Along * 0.32f, Off * 0.43f, 32) + 0.4f * Wander(Along * 0.118f, Off * 0.24f, 33));
-					Out.Fresh = std::max(Out.Fresh, Inside * (In.Boil * (0.62f + 0.44f * Curds) + 0.42f * In.Net * In.Net * Curds));
+					const float Net = Between(&Lane::Net), Curds = Seen(0.6f * Wander(Along * 0.32f, Off * 0.43f, 32) + 0.4f * Wander(Along * 0.118f, Off * 0.24f, 33));
+					Out.Fresh = std::max(Out.Fresh, Inside * (Between(&Lane::Boil) * (0.62f + 0.44f * Curds) + 0.42f * Net * Net * Curds));
 					// (brightest at its two edges, where the water she threw out turns under)
 					const float Rim = Bell((Y - 0.86f * Half) / (Y < 0.86f * Half ? 0.26f * Half + 0.5f : 0.14f * Half + 0.4f));
-					Out.Old = std::max(Out.Old, std::min(Inside * In.Net * 0.50f * (0.40f + 0.85f * Curds) + 0.42f * Rim * In.Rim * (0.35f + 0.8f * Longer), 1.0f));
+					Out.Old = std::max(Out.Old, std::min(Inside * Net * 0.50f * (0.40f + 0.85f * Curds) + 0.42f * Rim * Between(&Lane::Rim) * (0.35f + 0.8f * Longer), 1.0f));
 				}
 			}
 		}
@@ -353,11 +361,15 @@ namespace FleetWake
 		// (laid on whole points of itself, so that what stands still in the world stands still in the picture)
 		Mx = std::round(X / Cell) * Cell;
 		My = std::round(Y / Cell) * Cell;
-		for (std::vector<float>* V : { &Fresh, &Old, &Smooth, &Oil, &Up })
+		for (std::vector<float>* V : { &Fresh, &Old, &Smooth, &Up, &Oil, &Sheen })
 		{
 			if (V->size() != Count)
 			{
 				V->assign(Count, 0.0f);
+				continue;
+			}
+			if (!bOiled && (V == &Oil || V == &Sheen))
+			{
 				continue;
 			}
 			// (only what the last picture touched is wiped)
@@ -368,7 +380,7 @@ namespace FleetWake
 		}
 		Low[0] = Low[1] = Points;
 		High[0] = High[1] = -1;
-		bAny = false;
+		bAny = bOiled = false;
 	}
 
 	void Window::Lay(const Scene& Of, int From, int To, Strip& In, const Parting* Shared)
@@ -377,6 +389,7 @@ namespace FleetWake
 		In.To = std::min(To, Points);
 		In.Low[0] = In.Low[1] = Points;
 		In.High[0] = In.High[1] = -1;
+		In.bOil = false;
 		for (const Ship& One : Of.Ships)
 		{
 			LayShip(One, Of.Now, In, Shared);
@@ -389,6 +402,7 @@ namespace FleetWake
 		{
 			LayTrack(One, In);
 		}
+		LayOil(Of.Oil, In);
 		for (const Patch& One : Of.Patches)
 		{
 			LayPatch(One, In);
@@ -836,7 +850,73 @@ namespace FleetWake
 				Old[I] = std::max(Old[I], static_cast<float>(Of.Old * In * (0.5 + Rag)));
 				Smooth[I] = std::max(Smooth[I], static_cast<float>(Of.Smooth * In));
 				Oil[I] = std::max(Oil[I], static_cast<float>(Of.Oil * In));
+				Sheen[I] = std::max(Sheen[I], static_cast<float>(std::min(1.6 * Of.Oil, 1.0) * Ease(1.0, 0.85, R) * Thin));
 				Up[I] += static_cast<float>(Of.Up * Mid);
+			}
+		}
+		Into.bOil = Into.bOil || Of.Oil > 0.0;
+	}
+
+	void Window::LayOil(const OilNet& Of, Strip& Into)
+	{
+		// Each triangle over the places of a fine grid that lie in it, one row of them after another; every point of the picture gets
+		// the mean of its own. No place lies in two triangles that share a side, nor between them, so the net leaves no seam; and a band
+		// narrower than a point of a broad picture stands there as pale as it is narrow, and does not break up into dots.
+		const double West = Mx - 0.5 * Across, South = My - 0.5 * Across;
+		const int Finer = std::clamp(static_cast<int>(std::ceil(Cell / 1.6)), 1, 4), Many = Points * Finer;
+		const double Small = Cell / Finer;
+		const float Part = 1.0f / static_cast<float>(Finer * Finer);
+		// (the first place whose middle lies at or past V)
+		auto FirstAt = [Small](double V, int Least, int Most) { return static_cast<int>(std::clamp(std::ceil(V / Small - 0.5), static_cast<double>(Least), static_cast<double>(Most))); };
+		for (size_t T = 0; T + 2 < Of.Index.size(); T += 3)
+		{
+			const OilPoint* P[3] = { &Of.Points[static_cast<size_t>(Of.Index[T])], &Of.Points[static_cast<size_t>(Of.Index[T + 1])], &Of.Points[static_cast<size_t>(Of.Index[T + 2])] };
+			if (P[0]->Thin + P[1]->Thin + P[2]->Thin + P[0]->Thick + P[1]->Thick + P[2]->Thick <= 0.0f)
+			{
+				continue;
+			}
+			// (from south to north, so that a side is walked the same way by both its triangles)
+			std::sort(P, P + 3, [](const OilPoint* A, const OilPoint* B) { return A->Y < B->Y || (A->Y == B->Y && A->X < B->X); });
+			const OilPoint &A = *P[0], &B = *P[1], &C = *P[2];
+			const int J0 = FirstAt(A.Y - South, Into.From * Finer, Into.To * Finer), J1 = FirstAt(C.Y - South, Into.From * Finer, Into.To * Finer);
+			const double Area = (B.X - A.X) * (C.Y - A.Y) - (C.X - A.X) * (B.Y - A.Y);
+			if (J0 >= J1 || std::fabs(Area) < 1e-6 || std::max({ A.X, B.X, C.X }) < West || std::min({ A.X, B.X, C.X }) > West + Across)
+			{
+				continue;
+			}
+			auto Leans = [&](float OilPoint::* What, double& East, double& North)
+			{
+				const double Vb = B.*What - A.*What, Vc = C.*What - A.*What;
+				East = (Vb * (C.Y - A.Y) - Vc * (B.Y - A.Y)) / Area;
+				North = (Vc * (B.X - A.X) - Vb * (C.X - A.X)) / Area;
+			};
+			double ThickEast = 0.0, ThickNorth = 0.0, ThinEast = 0.0, ThinNorth = 0.0;
+			Leans(&OilPoint::Thick, ThickEast, ThickNorth);
+			Leans(&OilPoint::Thin, ThinEast, ThinNorth);
+			const float ThickOn = static_cast<float>(ThickEast * Small), ThinOn = static_cast<float>(ThinEast * Small);
+			for (int J = J0; J < J1; ++J)
+			{
+				const double Y = South + (J + 0.5) * Small;
+				auto On = [Y](const OilPoint& Lo, const OilPoint& Hi) { return Lo.X + (Hi.X - Lo.X) * ((Y - Lo.Y) / (Hi.Y - Lo.Y)); };
+				const double Xa = On(A, C), Xb = Y < B.Y ? On(A, B) : On(B, C);
+				const int I0 = FirstAt(std::min(Xa, Xb) - West, 0, Many), I1 = FirstAt(std::max(Xa, Xb) - West, 0, Many);
+				if (I0 >= I1)
+				{
+					continue;
+				}
+				const double X = West + (I0 + 0.5) * Small;
+				float Thick = static_cast<float>(A.Thick + (X - A.X) * ThickEast + (Y - A.Y) * ThickNorth), Thin = static_cast<float>(A.Thin + (X - A.X) * ThinEast + (Y - A.Y) * ThinNorth);
+				const size_t Row = static_cast<size_t>(J / Finer) * static_cast<size_t>(Points);
+				for (int I = I0; I < I1; ++I)
+				{
+					const size_t At = Row + static_cast<size_t>(I / Finer);
+					Oil[At] += Part * std::max(Thick, 0.0f);
+					Sheen[At] += Part * std::max(Thin, 0.0f);
+					Thick += ThickOn;
+					Thin += ThinOn;
+				}
+				Into.Touch(I0 / Finer, J / Finer, (I1 - 1) / Finer, J / Finer);
+				Into.bOil = true;
 			}
 		}
 	}
@@ -920,6 +1000,7 @@ namespace FleetWake
 			Low[1] = std::min(Low[1], Of[K].Low[1]);
 			High[0] = std::max(High[0], Of[K].High[0]);
 			High[1] = std::max(High[1], Of[K].High[1]);
+			bOiled = bOiled || Of[K].bOil;
 		}
 		bAny = High[0] >= Low[0] && High[1] >= Low[1];
 	}
@@ -951,18 +1032,19 @@ namespace FleetWake
 		Filled[1][0] = X1;
 		Filled[1][1] = Y1;
 		const float Per = static_cast<float>(0.5 / Cell);
-		// (seven pictures, each a run of its own, so that the compiler takes several points at a time: the four marks and the
-		// height as they were laid, the two slopes made here)
+		// (eight pictures, each a run of its own, so that the compiler takes several points at a time: the marks and the height as they
+		// were laid, the two slopes made here; the oil's two last, and only where there is any)
 		const size_t Wide0 = static_cast<size_t>(X1 - X0 + 1), Tall0 = static_cast<size_t>(Y1 - Y0 + 1), Here = Wide0 * Tall0;
-		// (room for the two slopes, then for seven quarters, sixteenths and so on: seven thirds of the part in all, and some)
+		// (room for the two slopes, then for eight quarters, sixteenths and so on: eight thirds of the part in all, and some)
 		Halved.resize(std::max(Halved.size(), Here * 5 + 1024));
 		float* Free = Halved.data();
 		const size_t First = static_cast<size_t>(Y0) * static_cast<size_t>(Points) + static_cast<size_t>(X0);
-		const float* Now[7] = { Fresh.data() + First, Old.data() + First, Smooth.data() + First, Oil.data() + First, Free, Free + Here, Up.data() + First };
-		size_t Pitch[7];
-		for (int C = 0; C < 7; ++C)
+		const int Kinds = bOiled ? 8 : 6;
+		const float* Now[8] = { Fresh.data() + First, Old.data() + First, Smooth.data() + First, Free, Free + Here, Up.data() + First, Oil.data() + First, Sheen.data() + First };
+		size_t Pitch[8];
+		for (int C = 0; C < 8; ++C)
 		{
-			Pitch[C] = C == 4 || C == 5 ? Wide0 : static_cast<size_t>(Points);
+			Pitch[C] = C == 3 || C == 4 ? Wide0 : static_cast<size_t>(Points);
 		}
 		for (int Y = Y0; Y <= Y1; ++Y)
 		{
@@ -1003,24 +1085,31 @@ namespace FleetWake
 				const float* const A = Now[0] + Row * Pitch[0];
 				const float* const B = Now[1] + Row * Pitch[1];
 				const float* const C = Now[2] + Row * Pitch[2];
-				const float* const D = Now[3] + Row * Pitch[3];
-				const float* const E = Now[4] + Row * Pitch[4];
-				const float* const F = Now[5] + Row * Pitch[5];
-				const float* const U = Now[6] + Row * Pitch[6];
+				const float* const E = Now[3] + Row * Pitch[3];
+				const float* const F = Now[4] + Row * Pitch[4];
+				const float* const U = Now[5] + Row * Pitch[5];
 				auto Byte = [](float V) { return static_cast<uint8_t>(static_cast<int32_t>(std::min(V, 1.0f) * 255.0f + 0.5f)); };
 				for (int X = 0; X < Wide; ++X)
 				{
 					M[4 * X] = Byte(A[X]);
 					M[4 * X + 1] = Byte(B[X]);
 					M[4 * X + 2] = Byte(C[X]);
-					M[4 * X + 3] = Byte(D[X]);
 				}
 				for (int X = 0; X < Wide; ++X)
 				{
 					H[4 * X] = FleetSwell::Half(E[X]);
 					H[4 * X + 1] = FleetSwell::Half(F[X]);
 					H[4 * X + 2] = FleetSwell::Half(U[X]);
-					H[4 * X + 3] = 0;
+				}
+				if (bOiled)
+				{
+					const float* const D = Now[6] + Row * Pitch[6];
+					const float* const S1 = Now[7] + Row * Pitch[7];
+					for (int X = 0; X < Wide; ++X)
+					{
+						M[4 * X + 3] = Byte(D[X]);
+						H[4 * X + 3] = FleetSwell::Half(std::min(S1[X], 1.0f));
+					}
 				}
 			}
 			Put += static_cast<size_t>(S) * static_cast<size_t>(S);
@@ -1032,7 +1121,7 @@ namespace FleetWake
 			const int Nx0 = X0 / 2, Ny0 = Y0 / 2, Nx1 = X1 / 2, Ny1 = Y1 / 2, Nw = Nx1 - Nx0 + 1, Nt = Ny1 - Ny0 + 1;
 			const size_t Next = static_cast<size_t>(Nw) * static_cast<size_t>(Nt);
 			const bool bWhole = (X0 & 1) == 0 && (Y0 & 1) == 0 && (X1 & 1) == 1 && (Y1 & 1) == 1;
-			for (int C = 0; C < 7; ++C)
+			for (int C = 0; C < Kinds; ++C)
 			{
 				float* const To = Free + Next * static_cast<size_t>(C);
 				for (int Y = 0; Y < Nt; ++Y)
@@ -1061,12 +1150,12 @@ namespace FleetWake
 					}
 				}
 			}
-			for (int C = 0; C < 7; ++C)
+			for (int C = 0; C < Kinds; ++C)
 			{
 				Now[C] = Free + Next * static_cast<size_t>(C);
 				Pitch[C] = static_cast<size_t>(Nw);
 			}
-			Free += Next * 7;
+			Free += Next * static_cast<size_t>(Kinds);
 			X0 = Nx0;
 			Y0 = Ny0;
 			X1 = Nx1;

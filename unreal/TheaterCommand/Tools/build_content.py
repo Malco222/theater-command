@@ -5071,7 +5071,7 @@ float3 SeaFacing;
 float3 SeaFinish;
 float2 SeaSaid;
 Sea.Water(SeaAt, SeaStands, SeaUp, ddx(SeaAt), ddy(SeaAt), SeaWay / SeaOff, SeaOff, Turn0, Turn1, Per0, Per1, Foam, Slope, Wind, Sky, High, Deep, Haze, Sun,
-	Win0, Win1, Lift, Kept, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
+	Win0, Win1, Lift, Kept, Lain, Fire0, Fire1, Fire2, Fire3, Fires, Deeps, {given("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")},
 	SeaBase, SeaGlow, SeaFacing, SeaFinish, SeaSaid);
 SeaLight = SeaGlow;
 SeaNormal = float3(SeaFacing.y, SeaFacing.x, SeaFacing.z);
@@ -5121,7 +5121,7 @@ def build_fleet_sea():
 
     pins = {"SeaPlaces": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaPlaces"), -1800, 200),
             "SeaUp": one_in(m, unreal.MaterialExpressionVertexInterpolator, (sheet, "SeaUp"), -1800, 350)}
-    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
+    pins.update({n: number(n) for n in ("Fan1", "Turn0", "Turn1", "Per0", "Per1", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun", "Win0", "Win1", "Lift", "Kept", "Lain", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps")})
     pins.update({n: given(n) for n in ("Lean0", "Lean1", "Lean2", "Lean3", "Lace", "Mark0", "Mark1", "Shape0", "Shape1")})
     water = custom(m, -1300, 200, "FleetSeaPicture", pixels, pins, (("SeaLight", O.CMOT_FLOAT3), ("SeaNormal", O.CMOT_FLOAT3), ("SeaRest", O.CMOT_FLOAT3)))
     to_property(water, "", unreal.MaterialProperty.MP_BASE_COLOR)

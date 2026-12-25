@@ -58,12 +58,29 @@ namespace FleetWake
 	/** A patch made the oil that burns under flames: they stand on an oval of the half axes (Ax, Ay) and (Bx, By), metres on
 	 * the board, and the oil reaches a little further. Much: how far it has spread (0 to 1). */
 	void UnderFlames(Patch& Oil, double Ax, double Ay, double Bx, double By, double Much);
+	/** A point of the oil that lies on the sea out of holed and sunken ships (Battle/SeaOil lays it, the same for both seas). */
+	struct OilPoint
+	{
+		double X = 0.0, Y = 0.0;
+		float Thick = 0.0f, Thin = 0.0f, Old = 0.0f; // 0 to 1: thick black oil, the thin sheen round it, how long it has lain
+	};
+	struct OilNet
+	{
+		std::vector<OilPoint> Points;
+		std::vector<int32_t> Index; // three to a triangle; seen from above every one turns the same way
+		void Clear()
+		{
+			Points.clear();
+			Index.clear();
+		}
+	};
 	struct Scene
 	{
 		double Now = 0.0;
 		std::vector<Ship> Ships;
 		std::vector<Track> Tracks;
 		std::vector<Patch> Patches;
+		OilNet Oil;
 	};
 
 	/** What the water is at a place by a ship. */
@@ -137,6 +154,7 @@ namespace FleetWake
 		{
 			int From = 0, To = 0;
 			int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
+			bool bOil = false;                           // whether oil lies in it
 			void Touch(int X0, int Y0, int X1, int Y1);
 		};
 		void Begin(double X, double Y, double InSize);
@@ -163,7 +181,8 @@ namespace FleetWake
 				Last[K] = Filled[1][K];
 			}
 		}
-		/** Level after level: four bytes a point (fresh, old, smooth, oil), four halves a point (slope east, slope north, up, 0).
+		/** Level after level: four bytes a point (fresh, old, smooth, thick oil), four halves a point (slope east, slope north, up,
+		 * the oil's sheen).
 		 * A row runs east, the first row the south edge. */
 		const std::vector<uint8_t>& Marks() const { return MarkBytes; }
 		const std::vector<uint16_t>& Shapes() const { return ShapeHalves; }
@@ -176,7 +195,8 @@ namespace FleetWake
 		bool bAny = false;
 		int Low[2] = { 0, 0 }, High[2] = { -1, -1 }; // the points touched, west and south to east and north
 		int Filled[2][2] = { { 0, 0 }, { -1, -1 } }; // (Part)
-		std::vector<float> Fresh, Old, Smooth, Oil, Up;
+		bool bOiled = false; // (Oil and Sheen hold anything: most pictures have none, and are spared the work on them)
+		std::vector<float> Fresh, Old, Smooth, Up, Oil, Sheen;
 		std::vector<float> Halved; // (Finish works in it)
 		std::vector<uint8_t> MarkBytes;
 		std::vector<uint16_t> ShapeHalves;
@@ -184,6 +204,7 @@ namespace FleetWake
 		void LayShip(const Ship& Of, double Now, Strip& Into, const Parting* Shared);
 		void LayTrack(const Track& Of, Strip& Into);
 		void LayPatch(const Patch& Of, Strip& Into);
+		void LayOil(const OilNet& Of, Strip& Into);
 	};
 
 	/** A picture of the ships' older wakes only, a little wider than the window it is kept for, at one moment. */

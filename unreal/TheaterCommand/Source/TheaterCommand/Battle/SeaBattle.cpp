@@ -5192,17 +5192,11 @@ void ASeaBattle::LayRealSea()
 		Made.Seed = Key;
 		return Made;
 	};
-	// The oil: every slick where a ship went down, down the wind, and a smaller one under the oil that burns round a ship.
-	for (const SeaShow::SlickOut& Oil : S.Show.Slicks())
-	{
-		if (Oil.Dark > 0.01 && Oil.Long >= 1.0)
-		{
-			FleetWake::Patch& Made = Patch(FVector2D(Oil.At.X, Oil.At.Y), FVector2D(FMath::Sin(Oil.Heading), FMath::Cos(Oil.Heading)), 0.5 * Oil.Long, 0.5 * FMath::Max(Oil.Wide, 1.0), Oil.Key * 7 + 1);
-			Made.Oil = FMath::Clamp(Oil.Dark, 0.0, 1.0);
-			Made.Smooth = 0.9 * Made.Oil;
-			Made.Ragged = 0.4;
-		}
-	}
+	// The oil: the trails out of the ships' holes and every slick where one went down, the same net as LayOil draws on the stage's
+	// sea (without its row, "seaoil", the slicks alone), and a smaller patch under the oil that burns round a ship.
+	static const std::vector<SeaShow::OilLeak> NoLeaks;
+	OilTrails.Take(Into, bSeaOil ? S.Show.OilLeaks() : NoLeaks, OilWind());
+	SeaOil::Lay(OilTrails, S.Show.Slicks(), EyeBoard.X, EyeBoard.Y, Into.Oil);
 	const SeaShow::Vec Blow = S.Show.Wind();
 	const FVector2D Down = S.Show.WindSpeed() > 0.0 ? FVector2D(Blow.X, Blow.Y).GetSafeNormal() : FVector2D(FMath::Sin(S.Show.WindFrom() + UE_DOUBLE_PI), FMath::Cos(S.Show.WindFrom() + UE_DOUBLE_PI));
 	for (const TPair<int32, FSeaFire>& Pair : SeaFires)

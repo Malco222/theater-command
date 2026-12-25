@@ -342,6 +342,8 @@ namespace
 		}
 		for (const FleetWake::Track& T : S.Tracks) F << "track " << T.HeadX << ' ' << T.HeadY << ' ' << T.WayX << ' ' << T.WayY << ' ' << T.Run << ' ' << T.Strong << ' ' << T.Along << '\n';
 		for (const FleetWake::Patch& P : S.Patches) F << "patch " << P.X << ' ' << P.Y << ' ' << P.WayX << ' ' << P.WayY << ' ' << P.A << ' ' << P.B << ' ' << P.Fresh << ' ' << P.Old << ' ' << P.Smooth << ' ' << P.Oil << ' ' << P.Up << ' ' << P.Hollow << ' ' << P.Ragged << ' ' << P.Seed << '\n';
+		for (const FleetWake::OilPoint& P : S.Oil.Points) F << "oilat " << P.X << ' ' << P.Y << ' ' << P.Thick << ' ' << P.Thin << ' ' << P.Old << '\n';
+		for (size_t K = 0; K + 2 < S.Oil.Index.size(); K += 3) F << "oilof " << S.Oil.Index[K] << ' ' << S.Oil.Index[K + 1] << ' ' << S.Oil.Index[K + 2] << '\n';
 		for (const FFleetSeaSheet::FFire& One : G.RealSea->Fires) F << "fire " << One.X << ' ' << One.Y << ' ' << One.High << ' ' << One.Ax << ' ' << One.Ay << ' ' << One.Bx << ' ' << One.By << ' ' << One.Bright << '\n';
 		for (const SeaShow::ShipOut& Ship : G.State->Show.Ships())
 		{
@@ -396,7 +398,7 @@ int main(int Argc, char** Argv)
 	const int Frames = static_cast<int>(std::floor((EndT - BeginT) * 30.0)) + 1;
 
 	Rule Numbers{ "every number handed to the water is one" }, OnBoard{ "nothing lies further off than the sea is broad" }, Unit{ "every way is of length 1" }, Order{ "a wake's points run on in time, and on along her path" },
-		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "each slick of the battle is in the water, as large as the battle has it" }, Shares{ "every share lies from 0 to 1" }, Drawn{ "drawn, the water stands nowhere higher or deeper than eight metres, and is a number everywhere" },
+		Joined{ "a ship making way has her wake up to her stern" }, WayMade{ "every ship shown making way is there, once" }, Oiled{ "the oil in the water is the net that the flat sea has, point for point" }, OilDrawn{ "drawn, the oil lies where its net has it, and as thick" }, Shares{ "every share lies from 0 to 1" }, Drawn{ "drawn, the water stands nowhere higher or deeper than eight metres, and is a number everywhere" },
 		FoamPoints{ "torn foam: every point a number, on the board, near the sea's level, its shares and its light within their bounds" }, FoamCorners{ "torn foam: every triangle's corners among this frame's points" }, FoamFlat{ "torn foam: no wake folded over itself where its foam shows (the folded part under a thousandth of all the foam)" }, FoamEach{ "torn foam: nor any one ship's, seen near (under three thousandths of hers, or of her deck where she has less foam than that)" },
 		FoamStrip{ "torn foam: a point on the mesh for each of the sheet's, laid after what was there" },
 		OilPoints{ "oil: every point a number, on the board, its shares within 0 and 1" }, OilCornered{ "oil: every triangle's corners among this frame's points, and a point on the mesh for each of the net's" },
@@ -492,6 +494,8 @@ int main(int Argc, char** Argv)
 		}
 		G.SeeMenLand();
 		if ((Fr % 2 != 0 || T < Num("from", -1.0e9)) && Fr + 1 != Frames) continue;
+		// (with the oil's row on, as the game is; the foam below is laid without it first)
+		G.bSeaOil = true;
 		const auto Began = std::chrono::steady_clock::now();
 		G.LayRealSea();
 		G.LightRealSea();
@@ -499,6 +503,7 @@ int main(int Argc, char** Argv)
 		Took += Ms;
 		Longest = std::max(Longest, Ms);
 		++Laid;
+		G.bSeaOil = false;
 
 		{
 			TArray<FVector> FV, FN;
@@ -688,6 +693,20 @@ int main(int Argc, char** Argv)
 					const double Up = Pane->UpAt(About.X + ((K % 128) / 128.0 - 0.5) * Size * 0.96, About.Y + ((K / 128) / 128.0 - 0.5) * Size * 0.96);
 					Drawn.Ask(std::fabs(Up) < 8.0, T, About.Key); // (not a number is not under eight either)
 				}
+				// (and the oil lies in the picture where the net has it: in the middle of each of its larger triangles at least as thick)
+				for (size_t K = 0; K + 2 < S.Oil.Index.size(); K += 3)
+				{
+					const FleetWake::OilPoint* Of[3];
+					for (size_t C = 0; C < 3; ++C) Of[C] = &S.Oil.Points[static_cast<size_t>(S.Oil.Index[K + C])];
+					const double Cell = Size / Pane->Side(), Mx = (Of[0]->X + Of[1]->X + Of[2]->X) / 3.0, My = (Of[0]->Y + Of[1]->Y + Of[2]->Y) / 3.0;
+					const double Twice = std::fabs((Of[1]->X - Of[0]->X) * (Of[2]->Y - Of[0]->Y) - (Of[1]->Y - Of[0]->Y) * (Of[2]->X - Of[0]->X));
+					const double Side = std::max({ std::hypot(Of[1]->X - Of[0]->X, Of[1]->Y - Of[0]->Y), std::hypot(Of[2]->X - Of[1]->X, Of[2]->Y - Of[1]->Y), std::hypot(Of[0]->X - Of[2]->X, Of[0]->Y - Of[2]->Y) });
+					const int Ix = static_cast<int>(std::floor((Mx - Pane->MiddleX()) / Cell)) + Pane->Side() / 2, Iy = static_cast<int>(std::floor((My - Pane->MiddleY()) / Cell)) + Pane->Side() / 2;
+					// (its middle a point's breadth clear of its sides)
+					if (Ix < 0 || Iy < 0 || Ix >= Pane->Side() || Iy >= Pane->Side() || Twice / std::max(Side, 1.0e-6) < 5.0 * Cell) continue;
+					const double Thick = (Of[0]->Thick + Of[1]->Thick + Of[2]->Thick) / 3.0, Lies = Pane->Marks()[4 * (static_cast<size_t>(Iy) * static_cast<size_t>(Pane->Side()) + static_cast<size_t>(Ix)) + 3] / 255.0;
+					OilDrawn.Ask(Lies > Thick - 0.10, T, static_cast<int>(K / 3));
+				}
 			}
 		}
 		for (const SeaShow::ShipOut& Ship : Show.Ships())
@@ -708,12 +727,16 @@ int main(int Argc, char** Argv)
 			Unit.Ask(One(P.WayX, P.WayY), T, P.Seed);
 			Shares.Ask(Whole(P.Fresh) && Whole(P.Old) && Whole(P.Smooth) && Whole(P.Oil) && Whole(P.Hollow) && Whole(P.Ragged), T, P.Seed);
 		}
-		for (const SeaShow::SlickOut& Oil : Show.Slicks())
+		// (the oil on it is the very net that LayOil has just laid on the flat sea, and that is held to its rules above)
 		{
-			if (Oil.Dark <= 0.01 || Oil.Long < 1.0) continue;
-			bool bThere = false;
-			for (const FleetWake::Patch& P : S.Patches) bThere = bThere || (P.Oil > 0.0 && std::hypot(P.X - Oil.At.X, P.Y - Oil.At.Y) < 0.01 && std::fabs(2.0 * P.A - Oil.Long) < 0.01);
-			Oiled.Ask(bThere, T, Oil.Key);
+			const SeaOil::Sheet& Net = G.OilNet;
+			bool bSame = S.Oil.Points.size() == Net.Points.size() && S.Oil.Index == Net.Index;
+			for (size_t K = 0; bSame && K < Net.Points.size(); ++K)
+			{
+				const SeaOil::Point &A = S.Oil.Points[K], &B = Net.Points[K];
+				bSame = A.X == B.X && A.Y == B.Y && A.Thick == B.Thick && A.Thin == B.Thin;
+			}
+			Oiled.Ask(bSame, T, static_cast<int>(S.Oil.Points.size()));
 		}
 		for (const FFleetSeaSheet::FFire& Fire : G.RealSea->Fires)
 		{
@@ -726,7 +749,7 @@ int main(int Argc, char** Argv)
 		MostSteps = std::max(MostSteps, Steps);
 		MostFires = std::max(MostFires, G.RealSea->Fires.Num());
 	}
-	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &Shares, &Drawn, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &FoamStrip,
+	for (const Rule* R : { &Numbers, &OnBoard, &Unit, &Order, &Joined, &WayMade, &Oiled, &OilDrawn, &Shares, &Drawn, &FoamPoints, &FoamCorners, &FoamFlat, &FoamEach, &FoamStrip,
 			 &OilPoints, &OilCornered, &OilNone, &OilBehind, &OilLies, &OilSteady, &OilThins })
 	{
 		Check(R->What, R->Broke == 0, std::to_string(R->Held) + " asked, " + std::to_string(R->Broke) + " broke it" + (R->First.empty() ? "" : ", first " + R->First));
