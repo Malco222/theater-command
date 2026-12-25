@@ -8,7 +8,7 @@ import { inExile } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/resources.json';
 import { civicSum } from './buildings';
-import { KIND, type Corps, type Game, type Kind, type Region, type ShipClass, type Stores, type Terrain } from './types';
+import { KIND, type Corps, type Fleet, type Game, type Kind, type Region, type ShipClass, type Stores, type Terrain } from './types';
 import { allied, atWar, bloc, headline } from './game';
 import { CLASSES, atSea, boatsOut, closedTo, laneCounts, laneLoss, oreRoute, seaRoutes, zoneOf } from './navy';
 import { bargainLanes, carvedShare, replacedDeal } from './bargains';
@@ -289,6 +289,22 @@ function oilUse(g: Game, nat: string, books = false): { fast: number; fastDivs: 
     } else { u.port += allowance > 0 ? burn : burn * N.port; u.inPort += hulls; }
   }
   return u;
+}
+
+/**
+ * What one fleet burns in a month of war as the month's books count it where no peacetime allowance reads (oilUse
+ * above, line for line), and what it would burn lying in harbour: the two figures of the OIL page's "Ships at sea burn
+ * 9.1 a month, and in harbour they would burn 2.3", fleet by fleet (the Pacific playtest of 25 December 2026: "the
+ * bigger saving on the page has no button"). Nothing in the books reads this.
+ */
+export function fleetBurn(g: Game, f: Fleet): { now: number; harbour: number } {
+  const N = RES.oil.need;
+  let burn = 0;
+  for (const c of CLASSES) burn += f.ships[c] * N.ships[c];
+  const harbour = burn * N.port;
+  if (!atSea(f)) return { now: harbour, harbour };
+  const idle = f.ships.ss - boatsOut(g, f);
+  return { now: idle > 0 ? burn - idle * N.ships.ss * (1 - N.port) : burn, harbour };
 }
 
 /** What a province gives in supplies: what its ground grows and what its working factories turn out. */

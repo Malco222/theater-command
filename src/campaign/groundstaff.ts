@@ -9,7 +9,9 @@
 //
 // The player has two orders, on the OIL page: stand down every quiet group now, and put every resting group back on
 // patrol. A group stood down stays down until he says otherwise; when there has been fighting within its reach since
-// last month the chief's list says so, in amber. A computer's air staff stands its quiet groups down by itself in a
+// last month the chief's list says so, in amber the first month it names a group and as a standing job after that,
+// and a third order puts back only the groups that row names (the Pacific playtest of 25 December 2026: the row stood
+// ten to twelve months of twelve, "and its only press puts all five back for the sake of two"). A computer's air staff stands its quiet groups down by itself in a
 // month when its oil is short, after it has based and flown the rest, and orders every group afresh the month after.
 //
 // Nothing here reads unless the switch is on: every function answers "nothing" first.
@@ -160,6 +162,25 @@ export function backOnPatrol(g: Game, nat: string): { groups: AirFleet[]; note: 
   return { groups, note: fill(S.up, { groups: up(groupsSaid(groups.length)), are: groups.length === 1 ? 'is' : 'are' }) };
 }
 
+/**
+ * The player's third order: only the resting groups that had fighting within their reach since last month go back on
+ * patrol, and the others stay down (the Pacific playtest of 25 December 2026: "Give it one that puts back the groups
+ * it names").
+ */
+export function backNearFight(g: Game, nat: string): { groups: AirFleet[]; note: string } {
+  const groups = restingMissed(g, nat).map((x) => x.f);
+  for (const f of groups) { f.mission = 'support'; f.target = -1; }
+  if (!groups.length) return { groups, note: S.nearNone };
+  const left = restingGroups(g, nat).length;
+  return {
+    groups,
+    note: fill(S.nearDid, {
+      groups: up(groupsSaid(groups.length)), are: groups.length === 1 ? 'is' : 'are', names: named(groups),
+      rest: left ? fill(S.nearRest, { groups: up(groupsSaid(left)), stand: left === 1 ? 'stands' : 'stand' }) : S.nearAll,
+    }),
+  };
+}
+
 /** His resting groups that had fighting within their reach since last month, with what each missed. The map is not asked here: only what was fought. */
 export function restingMissed(g: Game, nat: string, L?: Lately): { f: AirFleet; battles: number[]; seas: number[]; raids: number[] }[] {
   const down = restingGroups(g, nat);
@@ -172,11 +193,12 @@ export function restingMissed(g: Game, nat: string, L?: Lately): { f: AirFleet; 
  * What the OIL page says of the aircraft where the rule reads, in the place of "resting them saves nothing"
  * (runningdry.ts): the groups that stand down and what they burn, then the quiet groups and what standing them down
  * would save, or that every group on patrol has had something to fly at. `air`: what the groups that fly burn a month,
- * from the month's books. `order`: which of the two orders the page offers beside the line.
+ * from the month's books. `order`: which of the two orders the page offers beside the line. `near`: the resting groups
+ * with fighting in their reach, where the page offers the third order for them alone.
  */
-export function groundHelps(g: Game, nat: string, air: number): { text: string; gain: number; order: 'down' | 'up' }[] {
+export function groundHelps(g: Game, nat: string, air: number): { text: string; gain: number; order: 'down' | 'up'; near?: string }[] {
   if (!groundedOn(g)) return [];
-  const out: { text: string; gain: number; order: 'down' | 'up' }[] = [];
+  const out: { text: string; gain: number; order: 'down' | 'up'; near?: string }[] = [];
   const L = lately(g, nat), down = restingGroups(g, nat);
   if (down.length) {
     const b = burnOf(g, nat, down), near = restingMissed(g, nat, L).map((x) => x.f), one = down.length === 1;
@@ -184,6 +206,8 @@ export function groundHelps(g: Game, nat: string, air: number): { text: string; 
       text: fill(S.down, { groups: up(groupsSaid(down.length)), planes: Math.round(aircraft(down)).toLocaleString('en-US'), stand: one ? 'stands' : 'stand', burn: one ? 'burns' : 'burn', now: num(b.full - b.saved), full: num(b.full) })
         + (near.length ? fill(S.near, { names: named(near) }) : ''),
       gain: 0, order: 'up',
+      // (some of them, not all: where every resting group missed a fight, ALL BACK ON PATROL is that order)
+      ...(near.length && near.length < down.length ? { near: named(near) } : {}),
     });
   }
   const still = quietGroups(g, nat, L);
@@ -209,15 +233,26 @@ function missedSaid(g: Game, x: { battles: number[]; seas: number[]; raids: numb
   return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** The chief's row while a group he stood down had fighting within its reach since last month: amber, and a press opens OIL. Null otherwise. */
-export function groundRow(g: Game, nat: string): { k: string; t: string; tip: string; tone: number } | null {
+/**
+ * The chief's row while a group he stood down had fighting within its reach since last month; a press opens OIL. Null
+ * otherwise. Amber in the first month it names a group: `stood` is the bridge's count of the months running each
+ * group has been named as his month opened (left out, every group is new). Where he has seen them all named before
+ * and left them down, it is a standing job like the list's others (`cls`, `n`, `said`), which the list lets sink to
+ * its foot in time. (The Pacific playtest of 25 December 2026: "The amber row nags.")
+ */
+export function groundRow(g: Game, nat: string, stood?: (id: number) => number): { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string } | null {
   const near = restingMissed(g, nat);
   if (!near.length) return null;
   const one = near.length === 1, uniq = (xs: number[]): number[] => [...new Set(xs)];
   const all = { battles: uniq(near.flatMap((x) => x.battles)), seas: uniq(near.flatMap((x) => x.seas)), raids: uniq(near.flatMap((x) => x.raids)) };
+  const fresh = !stood || near.some((x) => stood(x.f.id) <= 1), some = near.length < restingGroups(g, nat).length;
   return {
-    k: 'page:oil', t: one ? S.rowOne : fill(S.rowMany, { n: near.length }), tone: 1,
-    tip: fill(S.rowTip, { names: named(near.map((x) => x.f)), stand: one ? 'stands' : 'stand', their: one ? 'its' : 'their', what: missedSaid(g, all), theyFly: one ? 'it flies' : 'they fly', meet: one ? 'meets' : 'meet', them: one ? 'it' : 'them' }),
+    k: 'page:oil', t: one ? S.rowOne : fill(S.rowMany, { n: near.length }),
+    ...(fresh ? { tone: 1 } : { cls: 'ground', n: near.length, said: one ? S.rowSaidOne : fill(S.rowSaidMany, { n: near.length }) }),
+    tip: fill(S.rowTip, {
+      names: named(near.map((x) => x.f)), stand: one ? 'stands' : 'stand', their: one ? 'its' : 'their', what: missedSaid(g, all), theyFly: one ? 'it flies' : 'they fly', meet: one ? 'meets' : 'meet', them: one ? 'it' : 'them',
+      press: some ? `${S.nearLabel}, which leaves the others down, or ${S.upLabel}` : S.upLabel, known: fresh ? '' : ` You have left ${one ? 'it' : 'them'} down before.`,
+    }),
   };
 }
 

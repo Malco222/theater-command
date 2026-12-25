@@ -185,7 +185,7 @@ import { beachOpen, setWave, waveSays, waveSet } from '../../../src/campaign/sec
 import { cityShoreSays, cityShoreSet, setCityShore } from '../../../src/campaign/cityshore';
 import { groundedOn, groundedSays, groundedSet, setGrounded } from '../../../src/campaign/grounded';
 import { setTrueWatch, trueWatchSays, trueWatchSet } from '../../../src/campaign/truewatch';
-import { backOnPatrol, groundRow, standDownQuiet } from '../../../src/campaign/groundstaff';
+import { backNearFight, backOnPatrol, groundRow, restingMissed, standDownQuiet } from '../../../src/campaign/groundstaff';
 import { ARMCLOCK, armArrives, armclockSet, setArmclock } from '../../../src/campaign/armclock';
 import { ANYTHING, SANDBOX, noScript, noscriptSet, rivalOn, rivalSet, setRival } from '../../../src/campaign/noscript';
 import { noscriptSays, setNoscript } from '../../../src/campaign/sandbox';
@@ -213,7 +213,7 @@ import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
 import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
-import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
+import { dryAlert, dryRow, dryState, fleetsAtSea, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
 import { frontNow, lulled, settleLulls, type Front } from '../../../src/campaign/openground';
 import { holdTheIdle, idleButton, openGroundRow, openHalf, walkIn } from './moves-open';
@@ -730,7 +730,7 @@ const pictureWords = (s: Game): ReturnType<typeof offerWords> => inPicture(s, 'w
 const STOCKS = ['oil', 'sup'] as const;
 const dryOf = (v: ReturnType<typeof depots>, good: (typeof STOCKS)[number]): DryState => (v ? dryState(v[good], todoStood[`dry:${good}`] ?? 0) : 0);
 /** The page of one of them (stores-page.ts): a press on its row, and DIPLOMACY's door. */
-const stockPage = (s: Game, good: (typeof STOCKS)[number]): ReturnType<typeof storesPage> => { const v = pictureStores(s); return storesPage(s, v, good, dryOf(v, good)); };
+const stockPage = (s: Game, good: (typeof STOCKS)[number]): ReturnType<typeof storesPage> => { const v = pictureStores(s); return storesPage(s, v, good, dryOf(v, good), humanUp(s) && !onEve(s)); };
 
 function view(step = false) {
   // (The supply window, turn.ts stepAI: an order that answers with the picture hands it a fresh supply picture, as part
@@ -7957,6 +7957,8 @@ function noteTodoOpened(s: Game): void {
   // (The playtest of 24 December 2026, J53 and J63.) And how the oil and the supplies stand, so that a row of theirs is
   // not taken away and laid again as the month's rate goes up and down (runningdry.ts DRY). Nothing for a stock at ease.
   try { const v = pictureStores(s); for (const good of STOCKS) { const d = dryOf(v, good); if (d) next[`dry:${good}`] = d; } } catch { /* the rows stand by the month alone */ }
+  // (groundstaff.ts) And for how many months running each stood-down air group has been named as missing a fight: the row is amber only the first.
+  try { if (s.human) for (const x of restingMissed(s, s.human)) next[`ground:${x.f.id}`] = (todoStood[`ground:${x.f.id}`] ?? 0) + 1; } catch { /* the row stands in amber */ }
   noteIdle(s, next);
   noteMen(s, next);
   todoStood = next;
@@ -8439,7 +8441,8 @@ function todoRows(s: Game): TodoRow[] {
     if (v) for (const good of STOCKS) { const row = dryRow(s, me.id, v, good, dryOf(v, good), ways); if (row) out.push(row.tone ? row : { ...row, chore: 3, said: `${row.t.toLowerCase()} (${good === 'oil' ? 'OIL' : 'SUPPLIES'})` }); }
   } catch { /* the list stands without the rows */ }
   // (Release 2, groundstaff.ts) An air group he stood down to save oil with ground the enemy holds in its reach again: amber, and a press opens OIL.
-  try { const row = groundRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
+  // (The playtest of 25 December 2026: amber the first month it names a group, a standing job once he has left them all down before.)
+  try { const row = groundRow(s, me.id, (id) => todoStood[`ground:${id}`] ?? 0); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, truewatch.ts) A landing that can sail for a shore of his as things stand: red, and a press goes to the shore. A shore he has covered since his month opened has left it.
   try { const row = watchRow(s, me.id); if (row) out.push(row); } catch { /* the list stands without the row */ }
   // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
@@ -12791,15 +12794,28 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'ground') {
-    // (Release 2, groundstaff.ts) The OIL page's two orders: every air group that has had nothing to fly at since last month stands down, or
-    // every group that rests goes back on patrol. The page is read again with what they changed.
+    // (Release 2, groundstaff.ts) The OIL page's orders to the air groups: every group that has had nothing to fly at since last month stands
+    // down, every group that rests goes back on patrol, or only those that rest with fighting in their reach do (the playtest of 25 December
+    // 2026). The page is read again with what they changed.
     const me = s.human ? s.nations[s.human] : null;
-    if (me && groundedOn(s) && (part[1] === 'down' || part[1] === 'up')) {
-      const did = part[1] === 'down' ? standDownQuiet(s, me.id) : backOnPatrol(s, me.id);
+    if (me && groundedOn(s) && (part[1] === 'down' || part[1] === 'up' || part[1] === 'near')) {
+      const did = part[1] === 'down' ? standDownQuiet(s, me.id) : part[1] === 'near' ? backNearFight(s, me.id) : backOnPatrol(s, me.id);
       ok = did.groups.length > 0;
       note = did.note;
       open = 'oil';
     }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'oilport') {
+    // (The Pacific playtest of 25 December 2026: the OIL page's bigger saving had no press.) One of his fleets at sea is sent into its harbour
+    // from the OIL page: the fleet order his own page gives (orderFleet), told with what it saves, and the page is read again.
+    const id = Number(part[1]), f = s.fleets.find((x) => x.id === id && x.nat === s.human);
+    const row = s.human ? fleetsAtSea(s, s.human).find((x) => x.id === id) : undefined, less = row ? row.now - row.harbour : 0;
+    ok = !!f && orderFleet(s, id, f.home, 'port');
+    note = ok && f
+      ? `The ${f.name} makes for harbour at ${f.port}${less >= 0.05 ? ` and burns ${(Math.round(less * 10) / 10).toLocaleString('en-US')} a month less` : ''}. It lies there until you give it another order on its own page${staffRunsDesk(s, 'navy') ? ', or hand it back to your admirals' : ''}.`
+      : (f ? fleetWhyId(s, id) : '') || 'That order cannot be given now.';
+    open = 'oil';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'cityshorerule') {

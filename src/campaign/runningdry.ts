@@ -13,14 +13,17 @@ import { breadBill, runsOf } from './bread';
 import { CIVIC, whyNotCivic } from './buildings';
 import { buildDoorOn, townsDoor } from './doorwords';
 import { allied, atWar, placeName, theName } from './game';
-import { groundHelps } from './groundstaff';
+import { groundHelps, lately } from './groundstaff';
+import { atSea, inPassage, seaRoutes, shipCount } from './navy';
 import { prizeTaker } from './prizes';
 import { workingFactories } from './rails';
-import { RES, fieldOut, fieldOverseas, fieldYield, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
+import { RES, fieldOut, fieldOverseas, fieldYield, fleetBurn, laneKey, navyAllowance, plantRate, shortageWords, type Book, type Good, type Lane, type ResLine, type StoresView } from './resources';
+import { seaWhere } from './sea-words';
 import { TECH, techOf, whyNotResearch } from './tech';
 import { townName } from './towns';
 import type { TradeCtx } from './trade';
 import type { Game, Region } from './types';
+import { turnToDate } from '../core/ticket';
 
 /**
  * How a stock stands: 0 there is nothing to say; 1 it lasts a year or less at this rate; 2 it is about to run out;
@@ -44,6 +47,27 @@ export const DRY = { met: 0.995, soon: 3, clear: RES.ai.armourAt, year: 2 * RES.
 
 /** Whole months the stock lasts at this rate, as the top bar's gauge says it: Infinity when it is steady or growing. */
 export const monthsLeft = (b: Book): number => (Number.isFinite(b.months) ? Math.max(0, Math.floor(b.months)) : Infinity);
+
+/**
+ * The month whose reckoning leaves the depots empty at this month's rate, as a turn; null while the stock is steady or
+ * growing. Each month the stock takes what came in less what went out (resourcesTick), so a stock of 2.3 months of the
+ * shortfall covers two reckonings and is gone in the third.
+ */
+export const dryTurn = (b: Book, turn: number): number | null => (Number.isFinite(b.months) ? turn + Math.max(1, Math.ceil(b.months - 1e-9)) : null);
+
+/**
+ * The page's headline for a stock that runs down: how long it lasts, to a tenth of a month, and the month it is gone.
+ * (The Pacific playtest of 25 December 2026: "Enough for 2 months at this rate" stood before and after the order that
+ * stood five air groups down, "so it seems to do nothing. Name the month the depots run dry." A whole number of months
+ * hides a saving of a fifth; the tenth shows it, and the month moves when the saving is a month's worth.) '' for a
+ * stock that is steady or growing.
+ */
+export function dryLasts(b: Book, turn: number): string {
+  const at = dryTurn(b, turn);
+  if (at === null) return '';
+  const d = turnToDate(at), month = d.year === turnToDate(turn).year ? d.label.split(' ')[0] : d.label, said = num(b.months);
+  return b.months < 1 ? `The depots do not last past this month: empty in ${month}` : `Enough for ${said} month${said === '1' ? '' : 's'} at this rate: empty in ${month}`;
+}
 
 /** How a stock stands this month. `was` is how it stood as this month opened, or the month before where this one is only opening (0 where that is not known). */
 export function dryState(b: Book, was: number): DryState {
@@ -95,7 +119,9 @@ export function dryStands(b: Book, state: DryState): string {
   if (state === 3) return `The need is met again, but only ${num(b.stock)} lies in the depots, less than a month's use: ${flow}. One lane lost, or one more fleet at sea, and it is short again.`;
   const left = monthsLeft(b);
   if (!Number.isFinite(left)) return `${num(b.stock)} lies in the ${word} depots, and the stock is ${b.net > 0.05 ? 'growing' : 'steady'}: ${flow}.`;
-  return `At this rate the ${word} depots ${left < 1 ? 'do not last past this month' : `are empty in ${inMonths(left)}`}: ${num(b.stock)} is left, ${flow}.`;
+  // (The playtest of 25 December 2026: the headline names the month the depots are empty, dryLasts, and "empty in 1
+  // month" under "empty in February" in December read as two answers. The whole months they still last are said.)
+  return `At this rate the ${word} depots ${left < 1 ? 'do not last past this month' : `last ${left} more month${left === 1 ? '' : 's'}`}: ${num(b.stock)} is left, ${flow}.`;
 }
 
 /** What the shortage costs now, or would cost once the depots are empty and only what comes in is there. In the rules' own figures (resources.ts). '' where it would cost nothing. */
@@ -123,6 +149,10 @@ export interface DryHelp {
   research?: boolean;
   /** An order to the air groups (release 2, groundstaff.ts): the page gives it the button that stands the quiet ones down, or puts those that rest back on patrol. */
   ground?: 'down' | 'up';
+  /** With `ground` 'up': the names of the resting groups that had fighting within their reach since last month, where they are some of them and not all: the page gives those a button of their own. */
+  near?: string;
+  /** The ships at sea: the page shows what bringing them in would save and lists each fleet under it, with its own order (fleetsAtSea). */
+  fleets?: true;
 }
 
 /** How far a field may lie from his ground to be called in reach: provinces by land, and a sea counted as one. */
@@ -245,13 +275,52 @@ function oilHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[
   // the order that pulls it: groundstaff.ts. What standing the quiet groups down would save ranks with the other gains,
   // by its size; the groups that already stand down are said under "where it goes", however little the rest burn.)
   const ground = groundHelps(g, nat, air);
-  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}) }); }
+  if (ground.length) { for (const x of ground) if (x.order === 'up' || air >= least || x.gain >= 0.05) grounds.push({ text: x.text, gain: x.gain, region: -1, ...(x.gain >= 0.05 ? {} : { drain: true }), ...(x.order === 'up' || x.gain > 0 ? { ground: x.order } : {}), ...(x.near ? { near: x.near } : {}) }); }
   else if (air >= least) drains.push({ a: air, gain: 0, text: `Aircraft burn ${num(air)} a month whether they fly or not, so resting them saves nothing. Raise no more of them for now.` });
-  if (sea >= least && navyAllowance(g, nat) <= 0) drains.push({ a: sea, gain: sea * (1 - RES.oil.need.port), text: `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing.` });
+  // (The playtest of 25 December 2026: "the bigger saving on the page has no button". Where he has fleets at sea that he
+  // can order in from the page, what that would save ranks with the other gains by its size, and is said also where
+  // the ships are not the largest burner, while the stock runs down and it is half a point a month or more.)
+  const inPort = sea * (1 - RES.oil.need.port), shipsText = `Ships at sea burn ${num(sea)} a month, and in harbour they would burn ${num(sea * RES.oil.need.port)}: bring home the fleets that guard nothing.`;
+  if ((sea >= least || (b.net < 0 && inPort >= 0.5)) && navyAllowance(g, nat) <= 0) {
+    if (inPort >= 0.05 && fleetsAtSea(g, nat).length) out.push({ text: shipsText, gain: inPort, region: -1, fleets: true });
+    else drains.push({ a: sea, gain: inPort, text: shipsText });
+  }
   if (fast >= least) drains.push({ a: fast, gain: 0, text: `Tanks and lorried troops burn ${num(fast)} a month: a division on foot burns ${pc(RES.oil.need.corps._default / RES.oil.need.corps.arm)} of what a tank division does.` });
   out.push(...grounds);
   for (const x of drains.sort((p, q) => q.gain - p.gain || q.a - p.a)) out.push({ text: x.text, gain: x.gain, region: -1, drain: true });
   return out;
+}
+
+/** One of his fleets at sea, for the OIL page: what it burns a month where it is and what it would burn in harbour, what it is doing there, and whether it can be ordered in from the page. */
+export interface FleetAtSea { id: number; name: string; port: string; now: number; harbour: number; text: string; can: boolean }
+
+/**
+ * His fleets at sea, the one that would save the most first (the Pacific playtest of 25 December 2026: "Ships at sea
+ * burn 9.1 a month, and in harbour they would burn 2.3" was the bigger saving on the page, 6.8 a month against 3.3 for
+ * the aircraft, "but its row is headed Where it goes with no amount and no press. Four fleet orders do it"). Each is
+ * said with what it is doing, so that he sees what bringing it in gives up: the lane it escorts, or whether his side
+ * has fought in its sea since last month (the same record a quiet air group is judged on, groundstaff.ts). Only what
+ * he knows of his own fleets and his own side's fights is read. A fleet that would save next to nothing is left out.
+ */
+export function fleetsAtSea(g: Game, nat: string): FleetAtSea[] {
+  const n = g.nations[nat];
+  if (!n?.alive || navyAllowance(g, nat) > 0) return [];
+  const k = n.atWar.length ? 1 : RES.oil.need.peace, L = lately(g, nat), out: FleetAtSea[] = [];
+  for (const f of g.fleets) {
+    if (f.nat !== nat || !atSea(f) || !shipCount(f.ships)) continue;
+    const b = fleetBurn(g, f), now = b.now * k, harbour = b.harbour * k;
+    if (now - harbour < 0.05) continue;
+    const sea = g.seas[f.zone], where = sea ? seaWhere(sea.name) : 'at sea';
+    if (inPassage(f)) { out.push({ id: f.id, name: f.name, port: f.port, now, harbour, can: false, text: `On passage to ${f.port}: it comes into harbour there by itself, and burns ${num(harbour)} a month once it lies there.` }); continue; }
+    const lane = f.stance === 'escort' ? seaRoutes(g).find((r) => r.id === f.lane)?.name ?? 'a shipping lane' : '';
+    const doing = lane ? `Escorting ${lane} ${where}` : f.stance === 'raid' ? `Raiding ${where}` : f.stance === 'hunt' ? `Hunting submarines ${where}` : `On patrol ${where}`;
+    const gives = lane ? 'Without it raiders sink more of what that lane carries.' : L.seas.includes(f.zone) ? 'Your side has fought there since last month.' : 'Your side has fought no sea fight there since last month.';
+    out.push({
+      id: f.id, name: f.name, port: f.port, now, harbour, can: true,
+      text: `${doing}, from ${f.port}. In harbour it would burn ${num(harbour)} a month, ${num(now - harbour)} less. ${gives}${f.task ? ' It is a task force: sent into harbour it is released from its standing job.' : ''}`,
+    });
+  }
+  return out.sort((a, b) => (b.now - b.harbour) - (a.now - a.harbour) || a.id - b.id);
 }
 
 function supplyHelps(g: Game, nat: string, v: StoresView, ways: TradeCtx): DryHelp[] {

@@ -18,7 +18,7 @@ export const GROUNDED = data as unknown as {
   burn: number;
   staff: { left: number; back: number };
   quiet: { months: number };
-  says: Record<'on' | 'off' | 'rest' | 'idle' | 'busy' | 'down' | 'near' | 'did' | 'didNone' | 'up' | 'upNone' | 'downLabel' | 'downTip' | 'upLabel' | 'upTip' | 'rowOne' | 'rowMany' | 'rowTip' | 'whatBattle' | 'whatBattles' | 'whatRaid' | 'whatRaids' | 'whatSea' | 'whatSeas', string>;
+  says: Record<'on' | 'off' | 'rest' | 'idle' | 'busy' | 'down' | 'near' | 'did' | 'didNone' | 'up' | 'upNone' | 'downLabel' | 'downTip' | 'upLabel' | 'upTip' | 'nearLabel' | 'nearTip' | 'nearDid' | 'nearRest' | 'nearAll' | 'nearNone' | 'rowSaidOne' | 'rowSaidMany' | 'rowOne' | 'rowMany' | 'rowTip' | 'whatBattle' | 'whatBattles' | 'whatRaid' | 'whatRaids' | 'whatSea' | 'whatSeas', string>;
 };
 
 /** The switch as set (the flag 'grounded'; Options row "Grounded aircraft burn less"). */

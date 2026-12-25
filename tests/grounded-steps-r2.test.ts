@@ -45,6 +45,7 @@ interface Page { title: string; headline: string; sections: { heading: string; r
 const list = (): Row[] => TC().view().todo as Row[];
 const page = (): Page => TC().page('oil') as Page;
 const can = (): Entry[] => page().sections.find((s) => s.heading === 'WHAT YOU CAN DO')!.rows;
+const fleets = (): Entry[] => page().sections.find((s) => s.heading === 'YOUR FLEETS AT SEA')?.rows ?? [];
 const out = (): { heading: string; titles: string[] } => { const s = page().sections.find((x) => x.heading.startsWith('GOES OUT'))!; return { heading: s.heading.replace(/\s+/g, ' '), titles: s.rows.map((r) => r.title.replace(/\s+/g, ' ')) }; };
 const resting = (): string[] => game().airFleets.filter((f) => f.nat === 'JAP' && f.mission === 'rest').map((f) => f.name);
 
@@ -69,17 +70,28 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
 
   it('the page names five quiet groups and what standing them down saves, with the order beside it', () => {
     load();
-    expect(page().headline).toBe('Enough for 2 months at this rate');
-    says('headed "Enough for 2 months at this rate"');
+    expect(page().headline).toBe('Enough for 2.3 months at this rate: empty in July');
+    says('headed "Enough for 2.3 months at this rate: empty in July"');
     const rows = can(), mine = rows.findIndex((r) => r.buttons.some((b) => b.act === 'ground:down'));
-    expect(mine).toBe(1);
-    says('the second entry is titled "Up to 2.2 a month"');
+    // (the playtest of 25 December 2026: what the fleets would save in harbour ranks with the other gains, above it)
+    expect(rows.map((r) => r.title).slice(0, 4)).toEqual(['Up to 6.6 a month', 'Up to 3.2 a month', 'Up to 2.2 a month', 'Up to 1 a month']);
+    const ships = 'Ships at sea burn 4.2 a month, and in harbour they would burn 1.1: bring home the fleets that guard nothing. Each fleet at sea has its own order below.';
+    expect([rows[1].lines.join(' '), rows[1].buttons]).toEqual([ships, []]);
+    says(`The second entry is titled "Up to 3.2 a month" and reads: "${ships}"`);
+    expect(mine).toBe(2);
+    says('The third entry is titled "Up to 2.2 a month"');
     expect(rows[mine].title).toBe('Up to 2.2 a month');
     const text = rows[mine].lines.join(' ');
     expect(text).toBe('Aircraft burn 13.9 a month. Five air groups on patrol (720 aircraft) have had nothing to fly at since last month: no battle and no raid within their reach, and no raid of their own. Stood down they would burn a quarter, 2.2 a month less, and fly nothing until you put them back on patrol.');
     says(`"${text}"`);
     expect(rows[mine].buttons.map((b) => b.label)).toEqual(['STAND DOWN THE QUIET GROUPS']);
     says('the button STAND DOWN THE QUIET GROUPS');
+    const sea = fleets();
+    expect(sea.map((r) => [r.title.replace(/\s+/g, ' '), r.buttons.map((b) => b.label)])).toEqual([['2nd Fleet · 1.9', ['INTO HARBOUR']], ['3rd Fleet · 1.2', ['INTO HARBOUR']], ['4th Fleet · 0.8', ['INTO HARBOUR']], ['China Area Fleet · 0.3', ['INTO HARBOUR']]]);
+    says('the block YOUR FLEETS AT SEA lists four fleets, each with the button INTO HARBOUR: "2nd Fleet · 1.9", "3rd Fleet · 1.2", "4th Fleet · 0.8" and "China Area Fleet · 0.3"');
+    const first = 'Escorting the southern oil lane in the Luzon Sea, from Palembang. In harbour it would burn 0.5 a month, 1.4 less. Without it raiders sink more of what that lane carries.';
+    expect(sea[0].lines.join(' ')).toBe(first);
+    says(`The first reads "${first}"`);
     expect(out()).toMatchObject({ heading: 'GOES OUT EACH MONTH · 24.6' });
     expect(out().titles).toContain('Aircraft · 13.9');
     says('GOES OUT EACH MONTH · 24.6 with the line "Aircraft · 13.9"');
@@ -93,6 +105,8 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     expect(did.note).toBe('Five air groups stand down: 1st Air Brigade, 8th Air Brigade, 2nd Air Division and 2 more. They burn 2.2 a month less, and fly nothing until they are put back on patrol.');
     says(`"${did.note}"`);
     expect(resting().sort()).toEqual(['14th Air Brigade', '15th Air Brigade', '1st Air Brigade', '2nd Air Division', '8th Air Brigade']);
+    expect(page().headline).toBe('Enough for 2.9 months at this rate: empty in July');
+    says('headed now "Enough for 2.9 months at this rate: empty in July"');
     const mine = can().find((r) => r.buttons.some((b) => b.act === 'ground:up'))!;
     expect([mine.title, mine.lines.join(' '), mine.buttons.map((b) => b.label)]).toEqual(['Where it goes', 'Five air groups (720 aircraft) stand down and burn 0.7 a month in place of 2.9.', ['ALL BACK ON PATROL']]);
     says('under "Where it goes" and reads "Five air groups (720 aircraft) stand down and burn 0.7 a month in place of 2.9."');
@@ -102,7 +116,7 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     says('GOES OUT EACH MONTH · 22.4 has two lines for the aircraft, "Aircraft · 11.1" and "Aircraft stood down · 0.7"');
   });
 
-  it('the month ends on the second press, a raid finds two of them on the ground, and the second order puts all five back', () => {
+  it('the month ends on the second press, a raid finds two of them on the ground, and the order for those two alone puts them back', () => {
     load();
     expect(TC().view().round.bright).toBe(22);
     says('22 armies at the front still have moves left: the first press shows the nudge');
@@ -121,18 +135,22 @@ describe('the picture steps of Grounded aircraft burn less say what the rules gi
     expect(row.tip.startsWith(begins)).toBe(true);
     says(`its tip begins "${begins}"`);
     expect(orders).toContain('press\t2 STOOD-DOWN AIR GROUPS MISSED A FIGHT');
-    expect(page().headline).toBe('Enough for 1 month at this rate');
-    says('headed "Enough for 1 month at this rate"');
+    // (the playtest of 25 December 2026: the row names the order that puts back the groups it names)
+    expect(row.tip).toContain('Put them back on patrol with BACK ON PATROL NEAR THE FIGHTING, which leaves the others down, or ALL BACK ON PATROL on the OIL page');
+    expect(page().headline).toBe('Enough for 1.3 months at this rate: empty in July');
+    says('headed "Enough for 1.3 months at this rate: empty in July"');
     const mine = can().find((r) => r.buttons.some((b) => b.act === 'ground:up'))!;
     expect(mine.lines.join(' ').endsWith('Since last month there was fighting within reach of 1st Air Brigade and 2nd Air Division.')).toBe(true);
     says('now ends "Since last month there was fighting within reach of 1st Air Brigade and 2nd Air Division."');
-    expect(orders).toContain('press\tALL BACK ON PATROL\tdoes');
-    const up = TC().act('ground:up') as { ok: boolean; note: string };
-    expect([up.ok, up.note]).toEqual([true, 'Five air groups are back on patrol.']);
-    says('"Five air groups are back on patrol."');
-    expect(resting()).toEqual([]);
-    expect(out().titles.filter((t) => t.startsWith('Aircraft'))).toEqual(['Aircraft · 13.8']);
-    says('one line for the aircraft again, "Aircraft · 13.8"');
+    expect(mine.buttons.map((b) => [b.label, b.act])).toEqual([['BACK ON PATROL NEAR THE FIGHTING', 'ground:near'], ['ALL BACK ON PATROL', 'ground:up']]);
+    says('with two buttons beside it: BACK ON PATROL NEAR THE FIGHTING and ALL BACK ON PATROL');
+    expect(orders).toContain('press\tBACK ON PATROL NEAR THE FIGHTING\tdoes');
+    const up = TC().act('ground:near') as { ok: boolean; note: string; open: string };
+    expect([up.ok, up.open, up.note]).toEqual([true, 'oil', 'Two air groups are back on patrol: 1st Air Brigade and 2nd Air Division. Three air groups still stand down.']);
+    says('"Two air groups are back on patrol: 1st Air Brigade and 2nd Air Division. Three air groups still stand down."');
+    expect(resting().sort()).toEqual(['14th Air Brigade', '15th Air Brigade', '8th Air Brigade']);
+    expect(can().find((r) => r.buttons.some((b) => b.act === 'ground:up'))!.buttons.map((b) => b.label)).toEqual(['ALL BACK ON PATROL']);
+    says('the entry keeps the one button ALL BACK ON PATROL');
     expect(list().some((r) => /STOOD-DOWN/.test(r.t))).toBe(false);
     says('The amber row of the stood-down groups is gone from the chief\'s list');
   }, 600000);
