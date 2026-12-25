@@ -3847,7 +3847,7 @@ void ALandBattle::LayThings()
 			break;
 		}
 		const int32 K = static_cast<int32>(B);
-		const bool bRegion = (K >= static_cast<int32>(LB::Clut0) && K <= static_cast<int32>(LB::Clut5))
+		const bool bRegion = (K >= static_cast<int32>(LB::Clut0) && K < static_cast<int32>(LB::Count))
 			|| (K >= static_cast<int32>(LB::Kit0) && K < static_cast<int32>(LB::Kit0) + LandField::KitSlots);
 		if (!bRegion || Shape.Paint == 0)
 		{

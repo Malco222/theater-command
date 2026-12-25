@@ -468,6 +468,14 @@ namespace LandField
 		Clut3,
 		Clut4,
 		Clut5,
+		// (a city's own, on trial "outskirts", where the country round it fills the six before)
+		Clut6,
+		Clut7,
+		Clut8,
+		Clut9,
+		Clut10,
+		Clut11,
+		Clut12,
 		Count
 	};
 	/** The kit's slots, Kit0 to Kit63 one after another (a region names its slot K as Kit0 + K, from its first twenty; the

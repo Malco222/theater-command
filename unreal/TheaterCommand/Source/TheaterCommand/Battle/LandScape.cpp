@@ -104,7 +104,7 @@ namespace LandScape
 	}
 
 	/** The country's look at a place from the climate (Pick's, without a recording's word or the city's). */
-	static Look CountryOf(const LandField::Field& F)
+	Look CountryOf(const LandField::Field& F)
 	{
 		const char* C = ClimateOf(F);
 		if (F.Terrain == "desert" || Is(C, "desert")) return Look::Desert;

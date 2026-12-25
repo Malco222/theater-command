@@ -389,7 +389,9 @@ namespace LandTree
 		// twigs are half snow, and far off the picture keeps no gaps between them), and a wood of such crowns is a field of
 		// cauliflowers, whiter than the snow it stands in. So: wet twigs under a frost (FrostPaint), and here and there a bough
 		// that bears its snow, a day or two old (LadenPaint; new snow's, which the pictures are made for, is SNOW_PAINT there).
-		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 66, 59, 53 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
+		// (A shrub is a closed heap of twigs that shades itself, beside white ground: in a wet twig's paint it stood in a snowy
+		// village as a black ball. Its thorn and hazel are the dry grey-brown of frozen bark.)
+		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 118, 109, 99 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
 
 		/** Whether a bough bears snow: one in so many (Share) of those that lie level and high enough for it (Open, 0 to 1).
 		 * Taken from where it grows, so that no tree changes its shape for it. */

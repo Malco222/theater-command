@@ -79,6 +79,8 @@ namespace LandScape
 
 	/** The look of a field: its own word where the recording names one, the steppe where it lays one, else the place's. */
 	Look Pick(const LandField::Field& F);
+	/** The country's look at a field's place from its climate alone, whatever a recording says or the rules built there. */
+	Look CountryOf(const LandField::Field& F);
 	/** Snow lying, 0 (none) to 1 (deep and everywhere): the field's own where it gives one (0 or more), else by the place,
 	 * the look and the month (the Ardennes and the Eifel in December and January, Russia from November to March, ...). */
 	double SnowOf(const LandField::Field& F, Look L);
@@ -230,6 +232,9 @@ namespace LandScape
 		bool bLaid = true;
 		/** Only the crop's own tone is asked for, none of a region's own patches at the place (Ground::MapFields' Paint). */
 		bool bPlain = false;
+		/** With bPlain: asked for the fields' own picture, whose points lie 2 m apart, so what is a stride wide counts too
+		 * (a garden's trodden paths). */
+		bool bFine = false;
 		/** How much of what lies over the land the ground's own surface draws there, 0 to 1 (Ground::MapFields: none beyond the
 		 * map's rim, none without "fieldrows"): a region or the snow leaves so much of it out of its colours. */
 		double Ours = 0.0;
@@ -290,6 +295,8 @@ namespace LandScape
 		virtual size_t Lanes() const = 0;
 		virtual const std::vector<std::pair<double, double>>& LaneLine(size_t K) const = 0;
 		virtual double LaneHalf(size_t K) const = 0;
+		/** Whether a lane is the high road into a city: trees along it whatever the country's dice say. */
+		virtual bool HighRoad(size_t K) const { (void)K; return false; }
 		/** The field's own seed for the region (the same ground every time for the same field). */
 		virtual uint64_t Seed() const = 0;
 		/** Count a house (with Damaged when it is hurt) and a farmstead for the tally. */
@@ -309,6 +316,9 @@ namespace LandScape
 		Region(const LandField::Field& F, uint64_t InSeed) : Fd(F), Seed(InSeed) {}
 		virtual ~Region() = default;
 		virtual Look Which() const = 0;
+		/** The look of its open land: its own; for a city on trial ("outskirts") that of the country it stands in, whose fields
+		 * and woods lie round it (its clutter then fills Clut0 to Clut5 and the city's own comes after). */
+		virtual Look Country() const { return Which(); }
 
 		// ---- the land
 		/** The land inside the field and round it, after the rules' heights and the small undulation (Z): dunes, wadis,
@@ -326,8 +336,12 @@ namespace LandScape
 		/** How deep a road's floor runs below the land, and its half width (a village's wider). */
 		virtual double LaneDepth(double /*X*/, double /*Y*/) const { return 0.12; }
 		virtual double LaneHalf(bool bVillage, double U) const { return (bVillage ? 3.2 : 2.6) + 0.8 * U; }
+		/** Whether its roads cut the corners of the rules' squares, outside the town (LandField's MakeLanes). */
+		virtual bool RoadsRunStraight() const { return false; }
 		/** Whether wheels leave their tracks on its lanes: earth and gravel do, a paved street does not. */
 		virtual bool LaneRutted() const { return true; }
+		/** The same at a place, where some of its lanes are paved and some are earth. */
+		virtual bool RutsAt(double /*X*/, double /*Y*/) const { return true; }
 		/** How green the rank strip beside a lane and down its middle grows, 1 to 0 (dry stones and dust). */
 		virtual double LaneGreen() const { return 1.0; }
 
@@ -350,6 +364,9 @@ namespace LandScape
 		virtual bool Surveyed() const { return false; }
 		/** A parcel's crop (the region's own number, 0 to 63) for its kind (KOpen, KField, KRough) and a number U. */
 		virtual int CropOf(int Kind, double U) const = 0;
+		/** The same crop, or another in its place because of where the parcel lies (its middle; Key its own number): the
+		 * gardens at a city's edge. Asked of the field's own parcels and its band's, not of the ring's. */
+		virtual int CropBy(int Crop, int /*Kind*/, double /*X*/, double /*Y*/, uint64_t /*Key*/) const { return Crop; }
 		/** Its word for sheets and tests. */
 		virtual const char* CropWord(int Crop) const = 0;
 		/** Whether a crop is standing corn (a tank lays it flat between its tracks). */
@@ -472,7 +489,9 @@ namespace LandScape
 		 * GS9's own, to 4; production/theatre-budgets-1122/budgets.md section B): its dense woods' trees and shrubs turn
 		 * plain, to crowns and out sooner. By its look unless the region says. */
 		virtual int DrawStep() const;
-		/** A clutter slot's mesh (Clut0..Clut5), built here. */
+		/** How many clutter slots it fills, from Clut0 on: six, a city with its country round it more. */
+		virtual int Clutters() const { return 6; }
+		/** A clutter slot's mesh (Clut0 on, Clutters of them), built here. */
 		virtual void ClutterMesh(int Slot, LandField::BaseMesh& M) const { (void)Slot; (void)M; }
 		/** What a clutter slot grows, on trial ("thickgrass"): where it is grass or corn, LandGrass grows its mesh anew as
 		 * slabs of the field, as tall and of the same colours. None keeps the mesh above. */

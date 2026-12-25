@@ -2595,6 +2595,24 @@ the climate's look exactly as it did, byte for byte.
   a wall one face, a bay's windows one stripe as dark as they and the wall between them are together, no patches, 50 to 190
   triangles, 1.27 million in all. The ground test holds it against the plain level from four sides (what it hides, how light).
   In the cloud: `SHOT_FARX=9` in the scratch shot tool draws the near models everywhere, the picture to hold it against.
+- **The country round it** (the row `outskirts`, OFF, 25 December): a city's battle opens on some 800 m of open ground,
+  which was one worn lawn. With the word City makes the region of the country it stands in (`LandScape::CountryOf`: the
+  climate's look, whatever the rules built there; open farmland where that is the bocage or the steppe, which are
+  LandField's own) and asks it for everything outside its own squares: parcels, crops, colours, walls, woods, trees, clutter.
+  `Afield` says whose a place is, `Gap` how many metres it lies from the last street. What the country plants goes through
+  `RoundIt`, a host that lets nothing stand in the city, builds no farm, and puts the country's models into the kit slots
+  after the city's own 51 (`LandKit`; its houses are left out). Its clutter fills Clut0 to Clut5, the city's own Clut6 to
+  Clut12.
+  - *The gardens.* Within 260 m of the houses four parcels in five are the townsfolk's plots (crop 63): 10 to 14 m wide,
+    26 to 36 m long, two or three beds each (dug over, potatoes, cabbages, roots, corn, or let go to grass, by the month),
+    trodden paths between, board fences with boards gone for firewood (`GardenFence`), a hut in one plot of seven
+    (`GardenHut`), fruit trees. A vehicle takes fence and hut down as any fence. Under snow the beds' leaves are gone.
+  - *The high road* (`Host::HighRoad`: a lane that reaches the first houses and has 150 m or more outside them) runs straight
+    and between its trees, a quarter of them felled.
+  - *The hills* rise from the last street, one in eleven at most: a town that reaches the field's end has its streets run on
+    250 m through the band, and with the south's hills begun at the field's edge they climbed a cliff on ramps.
+  - *Colours.* What a garden shows finer than the tiles' points lie apart must be in the plain tone too (`Spot::bFine` for
+    the fields' 2 m picture), or it comes out as pink and turquoise fringes, for tiles and picture divide by each other.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
