@@ -3819,6 +3819,7 @@ namespace SeaShow
 				if (OnHull(Fall, 4.0, -1)) continue;
 				// (a boat's or a merchant's one round throws a light column, which takes none of the kit's room for the big
 				// ones: as a ship's anti-aircraft gun's splash, GunShots)
+				if (!bOneGun && Fell.Calibre < 180.0 && !Columns.RoomForLight(ShownT, Flat(Fall - Eye))) continue;
 				if (!bOneGun && !Columns.Take(ShownT, Flat(Fall - Eye))) continue;
 				Fx& E = Emit(FxKind::Splash, Fall, Splash);
 				E.Size = Fell.Calibre;
