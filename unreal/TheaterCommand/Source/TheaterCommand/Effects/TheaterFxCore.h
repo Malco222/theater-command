@@ -115,6 +115,8 @@ namespace TheaterFx
 		// tracer.day_px or day_core_px. bOwnDay: by day it keeps its own colours and burns its own Over past white,
 		// where the ruled streak takes tracer.day_edge and day_core)
 		double BySpeed = 0.0, DimFrom = 1.0, DimTo = 1.0, DayPx = 0.0;
+		// (a land battle's spark, LandTracer: DayPx wide near the eye, narrowing to FarPx far off; 0: DayPx at any distance)
+		double FarPx = 0.0;
 		bool bOwnDay = false;
 		double Alpha = 1.0, FadeIn = 0.02, Hold = 0.2, Cool = 1.0;
 		// (CoolFrom over 0: its colour holds as laid until this share of its life and only then cools, Cool of the way to
@@ -532,7 +534,7 @@ namespace TheaterFx
 		 * default): as ever, the same dice. */
 		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec());
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
-		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground);
+		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground, const char* Nation = nullptr);
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
 		 * Ground (a grounds row) is what its blast throws up: on sand a tank or field gun's shot raises a veil of dust
 		 * in front of it that hides the gun and its line of sight for a second or two, then lingers. */
@@ -545,7 +547,13 @@ namespace TheaterFx
 		void VehicleDust(double Now, int Id, const Vec& At, const Vec& Velocity, const char* Ground, bool bTracked = true);
 		/** Rounds fired by one gun (Gun: any number that is the same for the same gun) from From toward To, PerSecond:
 		 * every fifth is a tracer (tracer.one_in), out of step between guns; machine guns flicker at the muzzle. */
-		void Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* Ground = "earth");
+		void Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* Ground = "earth", const char* Nation = nullptr);
+
+		/** A tank's or an anti-tank gun's solid shot on its way (release 2, battle-fx-land-tracers.json laid over the
+		 * recipe: tracer.spark.on; nothing without it): the tracer burning in its base, from the muzzle at From to where
+		 * it strikes, To, Seconds of the kit's clock later. Nation, the gun's army as the rules name it, in lower
+		 * case ("usa", "ger", "sov"), gives its colour (Shots and Skip take it too). The strike itself is the caller's (Shell on armour, Glance, Skip). */
+		void SolidShot(double Now, const Vec& From, const Vec& To, double Seconds, const char* Nation = nullptr);
 		/** A gun on an aircraft firing, called every frame while its trigger is down. Muzzle is where the gun is now;
 		 * Aim the point this gun is laid on (the battle decides lead and convergence, so wing guns converge where it
 		 * says); Carry the aircraft's own velocity (metres a second). Kind is an air_guns row ("rifle", "hmg",
@@ -1865,6 +1873,7 @@ namespace TheaterFx
 			double BodyOver = 1.0, CoreOver = 1.0;
 		};
 		std::deque<TracerHue> TracerHues; // (a deque: a hue handed out stays where it is as others are added, ShipFarHueOf)
+		const TracerHue* ReadHue(const std::string& Name, const std::string& Path, const TracerHue* Otherwise = nullptr); // (the colours at Path, kept under Name)
 		const TracerHue* HueOf(const char* Nation, bool bCannon, bool bShip = false); // (null: no air look in the recipe. bShip: a ship gun's, the nation's ship colours where it has them)
 		// ("Ships throw up a wall of anti-aircraft fire", battle-fx-air-shipflak.json; Brian's Pearl Harbor of 15 December, the
 		// ships' guns from far and low a band of big soft peach dots) air_guns.tracers.ship_far_px over 0: a standing gun's (slower
@@ -2158,6 +2167,22 @@ namespace TheaterFx
 		/** A tracer's streak (two layers, paler along its middle), its tail at Start when born, flying at Vel along Way;
 		 * Drag and Drop (gravity) slow and bend it, for the air guns' long flights. */
 		void Tracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, double For, double Drag, double Drop, double Half = -1.0, double AlphaK = 1.0, double Behind = 0.0, double Until = 0.0);
+		/** The land battles' tracers as thin burning sparks (release 2, row landtracers, battle-fx-land-tracers.json;
+		 * tracer.spark, read at Setup): short bright streaks as long as the round flies while a film camera's shutter is
+		 * open, thinner far off, dying away toward the tail, in the colour the firing army's tracer burned. */
+		struct SparkLook
+		{
+			bool bOn = false;
+			double BodyPx = 3.0, CorePx = 1.5, FarBodyPx = 1.7, FarCorePx = 1.1, NearM = 120.0, FarM = 900.0;
+			double ShutterS = 1.0 / 48.0, TailFade = 0.9, CoreTailFade = 0.95, Glow = 0.7, Uneven = 0.2;
+			double ShotWide = 1.6, ShotLeast = 350.0, ShotMost = 1300.0;           // (a solid shot's: how many times as wide; its speed held between these)
+			double SkipChance = 0.6; Span SkipDeg, SkipSlower, SkipS;               // (one that misses skips on: how often, at what angle, how much slower, how long it still burns)
+		};
+		SparkLook LandSpark;
+		void ReadSpark();
+		const TracerHue* LandHueOf(const char* Nation, bool bShot);
+		/** One such spark from Start, flying at Vel (m/s) for For seconds under the pull Drop. */
+		void LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength);
 		/** An air gun's tracer in a nation's colours (the air look): see Bit::BySpeed. */
 		void AirTracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, const AirRow& Row, const TracerHue& Hue, bool bOneFan = false);
 		const AirRow& AirRowOf(const std::string& Kind);

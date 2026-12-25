@@ -1162,6 +1162,31 @@ The art director's Mac shots, with `-TheaterLandCraterVariety` against without: 
 from a man's height, on the bocage and on snow or sand. A field after tanks have shot high explosive at a hedge line
 should show the long holes pointing back at the guns.
 
+## Tracers as thin sparks, tank shots seen on their way (release 2, ON as a repair)
+
+Watched through the film camera in the cloud (Tools/land_film, Prokhorovka, 25 December): bright white streaks lay on the
+horizon. They were tracers. The land battle was the last still drawn by the recipe's first one, a solid pale bar of one
+colour, 16 m long however far off; the air battle left it on 11 December (Brian: "the fire from the machine guns didn't
+look that real also") and the sea on 23 December ("the tracers look to fat"). The row `landtracers`, a word of the trial.
+
+- **The recipe** is `Content/Effects/battle-fx-land-tracers.json` (its twin: `tools/battle-fx/fx-land-tracers.json`),
+  laid over `battle-fx.json` for this battle alone. Without the word or the file the kit draws as before, point for point.
+- **A tracer** (`Battle::LandTracer`) is as long as it flies while a film camera's shutter is open (1/48 s), hot at its
+  head and dying toward its tail, 3 pixels wide near by and 1.7 past 900 m, no two quite alike. Close in too it flies:
+  the whole path drawn at once was a beam. One round in five, as Brian asked on 18 November.
+- **Its colour is its army's**, by the rules' name in lower case (`FBattleEffects::Named` lowers every name): American,
+  British and their allies' red, Soviet green, German, Italian and Japanese yellow, as in the air battle. They are written
+  far more saturated than they land: the land battle's grade takes most of a colour out.
+- **A tank's or an anti-tank gun's round fired at armour is seen** (`LandPlay::FxKind::Solid`, `Battle::SolidShot`): the
+  tracer in its base, twice as wide, from the muzzle at the shot to the strike when the rules strike (`Hang`, battle
+  seconds, made life seconds by `S.Life`). One that misses may skip on off the ground, slower, until it burns out; one that
+  glances was already followed. Red for the western and Soviet guns, yellow for the German. High explosive has none, so a
+  tank that fires at infantry shows none.
+- The effects that were there are sent as before, in the same order; `Army` on them says whose round it was.
+- `Tools/land_sparks/run.sh` checks the kit (nothing new without the overlay; place, width, length and colours with it)
+  and the replay over both recordings (one Solid for each round at armour, ending where and when its strike is drawn).
+  `Tools/land_tracers` stays the check of how a tracer clears a rise in the ground.
+
 ## Each gun its own flash (release 2, off until passed)
 
 Brian, 23 November: "how does the gun fire look when they shoot? can we make the mussel flash realistic?" Behind

@@ -367,6 +367,7 @@ namespace TheaterFx
 		TracerDayCorePx = std::clamp(Num("tracer.day_core_px", TracerDayPx * 0.6), 0.0, TracerDayPx);
 		TracerDayEdge = Picture("tracer.day_edge", Rgb::FromPicture(235, 180, 70));
 		TracerDayOver = std::max(1.0, Num("tracer.day_over", 1.0));
+		ReadSpark();
 		CannonHeartCol = Picture("air_guns.flash_heart", Rgb::FromPicture(240, 220, 150));
 		FlameCol = Picture("fire.flame_colour", Rgb::FromPicture(207, 134, 56));
 		FlashCoreCol = Picture("burst.flash.core_colour", Rgb::FromPicture(236, 168, 72));
@@ -4598,7 +4599,7 @@ namespace TheaterFx
 		Flashes.push_back(F);
 	}
 
-	void Battle::Skip(double Now, const Vec& AtIn, const Vec& Heading, const char* GroundIn)
+	void Battle::Skip(double Now, const Vec& AtIn, const Vec& Heading, const char* GroundIn, const char* Nation)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
 		// An armour-piercing round that misses: a single low spurt of earth and a skip; no crown, no crater.
@@ -4661,6 +4662,18 @@ namespace TheaterFx
 			B.Life = B.Land2 + 2.0;
 			B.Hold = std::min(0.95, (B.Land2 + 0.5) / B.Life);
 			Bits.push_back(B);
+		}
+		if (LandSpark.bOn)
+		{
+			// (its tracer still burns: off the ground at a shallow angle, slower, until it is out. Its own dice, so the
+			// spurt falls as it always did)
+			Dice S(PlaceKey(AtIn) * 0xD6E8FEB86659FD93ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Now) * 1000.0)) ^ 0x5C1Bull);
+			if (S.U() < LandSpark.SkipChance)
+			{
+				const double Up_ = Radians(LandSpark.SkipDeg.Pick(S)), Aside = Radians(S.Bell() * 9.0);
+				const Vec Off = ((Fw * std::cos(Aside) + Side * std::sin(Aside)) * std::cos(Up_) + ZUp * std::sin(Up_)).Unit(Fw);
+				LandTracer(Now, At + ZUp * 0.1, Off * (Num("tracer.speed_mps", 760.0) * LandSpark.SkipSlower.Pick(S)), LandSpark.SkipS.Pick(S), 9.81, *LandHueOf(Nation, true), LandSpark.ShotWide * 0.85, 0.85);
+			}
 		}
 	}
 
@@ -6887,7 +6900,7 @@ namespace TheaterFx
 		return std::min(Most, 0.008 * Dist);
 	}
 
-	void Battle::Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* GroundIn)
+	void Battle::Shots(double Now, int Gun, const Vec& From, const Vec& To, const char* Weapon, int Rounds, double PerSecond, const char* GroundIn, const char* Nation)
 	{
 		GroundIn = GroundOn(GroundIn); // (a ground whose own switch is off is drawn as earth)
 		// (Effects (R2): "mg:star", the row mg with its own look; a name with no colon as ever)
@@ -7145,7 +7158,15 @@ namespace TheaterFx
 				continue;
 			}
 			const Vec Aim = (Dir + Vec(D.Bell(), D.Bell(), D.Bell()) * 0.006).Unit();
-			if (Dist < WholePathBelow && !(bLook && GL.bStreak)) // (Effects (R2): a look's tracer a travelling streak even close in)
+			if (LandSpark.bOn)
+			{
+				// (the land battles' sparks: each flies its own way, close in too, where the whole path drawn at once was a
+				// beam from muzzle to mark)
+				if (bTracersOver && Over < 0.0) Over = OverGround(From, To);
+				const double Pull = Over > 0.0 ? 8.0 * Over / std::max(Reach * Reach, 1e-6) : 0.0;
+				LandTracer(T, From, Aim * Speed + ZUp * (0.5 * Pull * Reach), std::min(Life, Reach), Pull, *LandHueOf(Nation, false), 1.0, 1.0);
+			}
+			else if (Dist < WholePathBelow && !(bLook && GL.bStreak)) // (Effects (R2): a look's tracer a travelling streak even close in)
 			{
 				// (close in, a tracer crosses in under a frame or two: its whole path is drawn at once, muzzle to strike,
 				// fading toward the muzzle, for one frame (whole_path_s, under a frame at 60 a second; a frame is never
@@ -7178,9 +7199,141 @@ namespace TheaterFx
 				const double Yaw = Radians(D.U(-25.0, 25.0));
 				const Vec Flat_ = Vec(Aim.X * std::cos(Yaw) - Aim.Y * std::sin(Yaw), Aim.X * std::sin(Yaw) + Aim.Y * std::cos(Yaw), 0.0).Unit(Vec(1.0, 0.0, 0.0));
 				const Vec Off = (Flat_ * std::cos(Up_) + ZUp * std::sin(Up_)).Unit();
+				if (LandSpark.bOn)
+				{
+					LandTracer(T + Reach, From + Aim * Dist, Off * (Speed * Num("tracer.ricochet.slower", 0.5)), std::max(0.15, Life - Reach), 9.81, *LandHueOf(Nation, false), 0.9, 0.8);
+					continue;
+				}
 				Streak(T + Reach, From + Aim * Dist, Off, Speed * Num("tracer.ricochet.slower", 0.5), std::max(0.15, Life - Reach)); // (from the strike point, never behind it)
 			}
 		}
+	}
+
+	void Battle::ReadSpark()
+	{
+		LandSpark = SparkLook();
+		const std::string P = "tracer.spark.";
+		LandSpark.bOn = Num(P + "on", 0.0) > 0.5;
+		if (!LandSpark.bOn)
+		{
+			return;
+		}
+		LandSpark.BodyPx = SafeNum(Num(P + "body_px", 3.0), 0.5, 32.0, 3.0);
+		LandSpark.CorePx = SafeNum(Num(P + "core_px", 1.5), 0.5, 32.0, 1.5);
+		LandSpark.FarBodyPx = SafeNum(Num(P + "far_body_px", 1.7), 0.5, 32.0, 1.7);
+		LandSpark.FarCorePx = SafeNum(Num(P + "far_core_px", 1.1), 0.5, 32.0, 1.1);
+		LandSpark.NearM = SafeNum(Num(P + "near_m", 120.0), 0.0, 1e5, 120.0);
+		LandSpark.FarM = std::max(LandSpark.NearM + 1.0, SafeNum(Num(P + "far_m", 900.0), 0.0, 1e5, 900.0));
+		LandSpark.ShutterS = SafeNum(Num(P + "shutter_s", 1.0 / 48.0), 0.002, 0.2, 1.0 / 48.0);
+		LandSpark.TailFade = SafeNum(Num(P + "tail_fade", 0.9), 0.0, 1.0, 0.9);
+		LandSpark.CoreTailFade = SafeNum(Num(P + "core_tail_fade", 0.95), 0.0, 1.0, 0.95);
+		LandSpark.Glow = SafeNum(Num(P + "glow", 0.7), 0.0, 1.0, 0.7);
+		LandSpark.Uneven = SafeNum(Num(P + "uneven", 0.2), 0.0, 0.8, 0.2);
+		LandSpark.ShotWide = SafeNum(Num(P + "shot.wide", 1.6), 0.2, 8.0, 1.6);
+		LandSpark.ShotLeast = SafeNum(Num(P + "shot.least_mps", 350.0), 50.0, 2000.0, 350.0);
+		LandSpark.ShotMost = std::max(LandSpark.ShotLeast, SafeNum(Num(P + "shot.most_mps", 1300.0), 50.0, 4000.0, 1300.0));
+		LandSpark.SkipChance = SafeNum(Num(P + "shot.skip_chance", 0.6), 0.0, 1.0, 0.6);
+		LandSpark.SkipDeg = Range(P + "shot.skip_deg", 3.0, 14.0);
+		LandSpark.SkipSlower = Range(P + "shot.skip_slower", 0.3, 0.55);
+		LandSpark.SkipS = Range(P + "shot.skip_s", 0.5, 1.3);
+	}
+
+	const Battle::TracerHue* Battle::LandHueOf(const char* Nation, bool bShot)
+	{
+		// (an army the recipe does not know, or none: the recipe's default. Its guns' solid shot has colours of its own
+		// where the recipe gives them)
+		const std::string N = "tracer.spark.nations.";
+		std::string Name;
+		for (const char* Ch = Nation; Ch && *Ch && Name.size() < 16; ++Ch)
+		{
+			Name += *Ch;
+		}
+		if (Name.empty() || !Has(N + Name + ".body.0"))
+		{
+			Name = "default";
+		}
+		if (bShot && Has(N + Name + ".shot.body.0"))
+		{
+			Name += ".shot";
+		}
+		const std::string Kept = "land." + Name;
+		for (const TracerHue& H : TracerHues)
+		{
+			if (H.Name == Kept)
+			{
+				return &H;
+			}
+		}
+		return ReadHue(Kept, N + Name + ".");
+	}
+
+	void Battle::LandTracer(double Born, const Vec& Start, const Vec& Vel, double For, double Drop, const TracerHue& Hue, double Wide, double Strength)
+	{
+		const double Fast = Vel.Length();
+		if (!(Fast > 1.0) || !(For > 0.0))
+		{
+			return;
+		}
+		const Vec Way = Vel * (1.0 / Fast);
+		// (no two pellets burn alike: a little brighter or duller, longer or shorter)
+		const uint64_t Mine = Mix64(PlaceKey(Start) ^ static_cast<uint64_t>(static_cast<int64_t>(std::max(0.0, Born) * 10000.0)));
+		const double One = static_cast<double>(Mine & 0xFFFFu) / 65535.0, Two = static_cast<double>((Mine >> 16) & 0xFFFFu) / 65535.0;
+		const double Shutter = LandSpark.ShutterS * (1.0 + LandSpark.Uneven * (2.0 * Two - 1.0));
+		const double Half = SafeNum(0.5 * Shutter * Fast, 0.3, 40.0, 8.0);
+		for (int Layer = 0; Layer < 2; ++Layer)
+		{
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = Born;
+			B.From = Start + Way * Half;
+			B.Vel = Vel;
+			B.Gravity = Drop;
+			B.Life = For;
+			B.HalfLength = Half;
+			B.BySpeed = Shutter;
+			B.Origin = Start;
+			B.bFired = true;
+			B.Along = Way;
+			B.R0 = B.R1 = (Layer == 0 ? 0.045 : 0.018) * Wide;
+			const double OwnPx = (Layer == 0 ? LandSpark.BodyPx : LandSpark.CorePx) * Wide;
+			B.LeastPx = 0.75 * OwnPx;
+			B.MostPx = B.DayPx = OwnPx;
+			B.FarPx = (Layer == 0 ? LandSpark.FarBodyPx : LandSpark.FarCorePx) * Wide;
+			B.Col = Layer == 0 ? Hue.Body : Hue.Core;
+			B.Col2 = B.Col;
+			B.Over = Layer == 0 ? Hue.BodyOver : Hue.CoreOver;
+			B.bOwnDay = true;
+			B.Alpha = (Layer == 0 ? LandSpark.Glow : 1.0) * Strength * (1.0 - LandSpark.Uneven * One);
+			B.FadeIn = 0.001;
+			B.Hold = 0.9;
+			B.Heart = 0.9;
+			B.Rim = Layer == 0 ? 0.2 : 0.5;
+			B.Point = 0.3;
+			B.Tail = 0.7;
+			B.bLight = true;
+			B.Glow = static_cast<uint8_t>(Layer + 1);
+			B.Nearer = Layer == 1 ? 0.01 : 0.0;
+			B.TailFade = Layer == 0 ? LandSpark.TailFade : LandSpark.CoreTailFade;
+			Bits.push_back(B);
+		}
+	}
+
+	void Battle::SolidShot(double Now, const Vec& From, const Vec& To, double Seconds, const char* Nation)
+	{
+		const Vec Line = To - From;
+		const double Dist = Line.Length();
+		if (!LandSpark.bOn || !(Dist > 5.0) || !(Dist < 1.0e5))
+		{
+			return;
+		}
+		// (its speed is the fight's own, muzzle to strike in the time the rules gave it; their clock ticks in tenths, so a
+		// near shot's is held to what a gun can do)
+		const double Usual = Num("tracer.speed_mps", 760.0);
+		const double Speed = std::clamp(Seconds > 0.0 ? Dist / Seconds : Usual, LandSpark.ShotLeast, LandSpark.ShotMost);
+		const double Reach = Dist / Speed;
+		const double Over = std::max(bTracersOver ? OverGround(From, To) : 0.0, 9.81 * Reach * Reach / 8.0);
+		const double Pull = 8.0 * Over / (Reach * Reach);
+		LandTracer(Now, From, Line * (1.0 / Reach) + ZUp * (0.5 * Pull * Reach), Reach, Pull, *LandHueOf(Nation, true), LandSpark.ShotWide, 1.0);
 	}
 
 	void Battle::Tracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, double For, double Drag, double Drop, double Half, double AlphaK, double Behind, double Until)
@@ -7518,11 +7671,15 @@ namespace TheaterFx
 				return &H;
 			}
 		}
-		const std::string P = N + Name + ".";
+		return ReadHue(Name, N + Name + ".");
+	}
+
+	const Battle::TracerHue* Battle::ReadHue(const std::string& Name, const std::string& P, const TracerHue* Otherwise)
+	{
 		TracerHue H;
 		H.Name = Name;
-		H.Body = Picture(P + "body", Rgb::FromPicture(255, 220, 127));
-		H.Core = Picture(P + "core", Rgb::FromPicture(255, 225, 131));
+		H.Body = Picture(P + "body", Otherwise ? Otherwise->Body : Rgb::FromPicture(255, 220, 127));
+		H.Core = Picture(P + "core", Otherwise ? Otherwise->Core : Rgb::FromPicture(255, 225, 131));
 		H.BodyOver = SafeNum(Num(P + "body_over", 1.0), 1.0, 4.0, 1.0);
 		H.CoreOver = SafeNum(Num(P + "core_over", 1.0), 1.0, 4.0, 1.0);
 		TracerHues.push_back(H);
@@ -7550,15 +7707,7 @@ namespace TheaterFx
 				return &H;
 			}
 		}
-		const std::string P = N + Name + ".";
-		TracerHue H;
-		H.Name = Name;
-		H.Body = Picture(P + "body", Otherwise ? Otherwise->Body : Rgb::FromPicture(255, 220, 127));
-		H.Core = Picture(P + "core", Otherwise ? Otherwise->Core : Rgb::FromPicture(255, 225, 131));
-		H.BodyOver = SafeNum(Num(P + "body_over", 1.0), 1.0, 4.0, 1.0);
-		H.CoreOver = SafeNum(Num(P + "core_over", 1.0), 1.0, 4.0, 1.0);
-		TracerHues.push_back(H);
-		return &TracerHues.back();
+		return ReadHue(Name, N + Name + ".", Otherwise);
 	}
 
 	const Battle::AirRow& Battle::AirRowOf(const std::string& Kind)
@@ -20039,7 +20188,8 @@ namespace TheaterFx
 					// (laid half a pixel wider each side, solid to half a pixel inside its width and fading out over that
 					// one pixel: each pixel takes the share of it the line covers, so it is one straight line at any slope)
 					const double PerPixel = Deep > 1e-3 ? std::min(MetresAPixel, Deep / Ppr) : MetresAPixel;
-					const double Px = std::max(1.0, B.DayPx > 0.0 ? B.DayPx : (B.Glow == 2 ? TracerDayCorePx : TracerDayPx));
+					const double DayNow = B.FarPx > 0.0 ? B.DayPx + (B.FarPx - B.DayPx) * Clamp01((Deep - LandSpark.NearM) / (LandSpark.FarM - LandSpark.NearM)) : B.DayPx; // (a land spark narrows with distance)
+					const double Px = std::max(1.0, B.DayPx > 0.0 ? DayNow : (B.Glow == 2 ? TracerDayCorePx : TracerDayPx));
 					const double ByDay = 0.5 * (Px + 1.0) * PerPixel;
 					Wide = 1.0 + (ByDay / Width - 1.0) * Day;
 					const bool bSoftGlow = B.bOwnDay && B.Glow == 1 && AirGlowSoft > 0.0 && AirBodyPx > 0.0;
@@ -20104,7 +20254,7 @@ namespace TheaterFx
 				const float Spot = static_cast<float>(B.Glint * DayOf(Eye.SmokeLight) * std::pow(std::fabs(std::cos(Th)), 12.0));
 				Col = Rgb(Col.R + Spot * Eye.SunLight.R, Col.G + Spot * Eye.SunLight.G, Col.B + Spot * Eye.SunLight.B);
 			}
-			if (SoftGlowDay > 0.0)
+			if (SoftGlowDay > 0.0 && !(B.FarPx > 0.0)) // (a land spark burns in the round's base: seen from behind it glows its fullest)
 			{
 				// (and seen from behind or far off, short on the screen, the glow closed round its core as a ring: there it
 				// thins to a faint halo, and the tracer is its core, a solid dot or dash)
