@@ -38,6 +38,7 @@ import { NEXTWAR, idleOver, nextWarOn, wonOcean } from './nextwar';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { landingsOn, noteSea } from './pledges';
 import { hitBackWatch } from './hitback';
+import { SIDEWAR, SIDE_FIRST, sideArmies, sideWarWatch, spareIn, type SideArmy } from './sidewar';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -236,6 +237,10 @@ let waves = 2;
 let near: number | null = null;
 /** True while an army overseas is fighting its staff's main effort: the force massed opposite the target is there to attack it. */
 let striking = false;
+/** The ground of the country's armies that stand apart on Europe's chart (sidewar.ts), while its month is run. Null with that rule off. */
+let sideNow: { g: Game; nat: string; on: Set<number> } | null = null;
+/** Set while the army being run stands apart on Europe's chart (sidewar.ts): cut off or broken it is taken off by sea, as the main staff's corps are. */
+let sideRun = false;
 /** Set while the army being run has orders to leave the theatre once the front there has gone. */
 let leaving: PlanPhase['withdraw'] | null = null;
 /** Sectors the plan in force has handed over to an ally whose troops have arrived: the nation's own corps leave them, all but one. */
@@ -270,7 +275,9 @@ const wornOut = (g: Game, c: Corps): boolean => {
 const spared = (g: Game, c: Corps): boolean => relieves(g, c.nat) && wornOut(g, c);
 
 /** True for ground in a side theatre where this nation has a plan of its own: the army there looks after it, not the main plan. */
-export const aside = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
+export const aside = (g: Game, r: Region, nat: string): boolean => ofTheatre(g, r, nat) || (sideNow !== null && sideNow.nat === nat && sideNow.g === g && sideNow.on.has(r.id));
+/** (A side theatre's ground alone: what the ground of an army with a staff of its own, sidewar.ts, is read beside.) */
+const ofTheatre = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
 /** The staffs a computer nation's army has in the grand campaign and the ground of each: the main one, and one in every theatre overseas where it has an army apart (staff.ts `blowsOf`; meeting.ts). */
 export const staffsOf = (g: Game, nat: string): { where: string; scope?: Set<number>; skip?: (r: Region) => boolean }[] => [
   { where: '', skip: (r) => aside(g, r, nat) },
@@ -815,12 +822,81 @@ function campaignMoves(g: Game, nat: string): void {
   const n = g.nations[nat];
   // An army overseas fights its own war to its own plan. It stands aside while the main plan is
   // carried out, and the main army stands aside in its turn.
-  const away = g.corps.filter((c) => c.nat === nat && !c.hold && theatreOf(g, c) >= 0);
-  // (The floor at home is measured against the whole field army, those overseas included: ruling 229, 1b.)
-  countField(g, nat);
-  for (const c of away) c.hold = true;
-  try { mainCampaign(g, nat); } finally { for (const c of away) c.hold = false; }
-  if (n.alive) overseas(g, nat);
+  // (Every front has a commander, release 2, sidewar.ts behind its switch: so does an army that stands apart on
+  // Europe's chart, across the water from home and touching an enemy there. Read afresh here, before the main staff.
+  // None with the switch off.)
+  const all = sideArmies(g, nat, (r) => ofTheatre(g, r, nat)), sides = all.filter((a) => a.slot >= 0);
+  if (sides.length) sideNow = { g, nat, on: new Set(sides.flatMap((a) => [...a.ground])) };
+  try {
+    const away = g.corps.filter((c) => c.nat === nat && !c.hold && (theatreOf(g, c) >= 0 || sides.some((a) => a.ground.has(c.reg))));
+    // (The floor at home is measured against the whole field army, those overseas included: ruling 229, 1b.)
+    countField(g, nat);
+    for (const c of away) c.hold = true;
+    try { mainCampaign(g, nat); } finally { for (const c of away) c.hold = false; }
+    if (n.alive) overseas(g, nat);
+    for (const a of all) sideMonth(g, nat, a);
+  } finally { sideNow = null; }
+}
+
+/** One month of an army that stands apart on Europe's chart (sidewar.ts): what is needed at home sails, and the rest fights its own front to its own staff's plan. */
+function sideMonth(g: Game, nat: string, a: SideArmy): void {
+  const n = g.nations[nat];
+  if (!n.alive || !n.atWar.length || !g.corps.some((c) => c.nat === nat && !c.dead && a.ground.has(c.reg))) return;
+  const going = a.done ? comeHome(g, nat, a) : [];
+  if (a.slot < 0) return;
+  const k = SIDE_FIRST + a.slot;
+  const ph = quayInTheatre(g, nat, theatreStaff(g, nat, a.ground, k), a.ground);
+  sideWarWatch.tell?.({ turn: g.turn, nat, army: a, posture: ph?.posture ?? 'defend', name: ph?.name ?? '', home: 0 });
+  // (Those on their way to the ships take no other orders this month.)
+  for (const c of going) c.hold = true;
+  sideRun = true;
+  try { armyApart(g, nat, a.ground, k, ph, [], undefined); } finally { sideRun = false; for (const c of going) c.hold = false; }
+}
+
+/**
+ * An army overseas whose own war is won is fetched home where it is needed (sidewar.ts): while the army at home is
+ * the weaker on a front of its own, what the ground overseas can spare goes down to its harbours and takes ship for
+ * home, as the month's shipping allows, the strongest corps first and none that has an enemy next to it. Returns the
+ * corps on their way that are still overseas.
+ */
+function comeHome(g: Game, nat: string, a: SideArmy): Corps[] {
+  const S = SIDEWAR;
+  if (!fronts(g, nat, { skip: (r) => aside(g, r, nat) }).some((f) => f.ratio < S.need && f.enemies.some((e) => g.nations[e]?.alive))) return [];
+  let spare = spareIn(g, nat, eyeOf(g, nat), new Set([...a.ground].filter((id) => allied(g, nat, ctl(g, g.regions[id])))));
+  const havens = g.regions.filter((r) => r.owner === nat && !r.overseas && r.port && r.ctrl === nat && !a.ground.has(r.id));
+  if (spare <= 0 || !havens.length) return [];
+  const quays = [...a.ground].map((id) => g.regions[id]).filter((r) => r.port && allied(g, nat, r.ctrl) && !harbourShut(g, nat, r)).sort((x, y) => x.id - y.id);
+  const pool = g.corps
+    .filter((c) => c.nat === nat && !c.dead && a.ground.has(c.reg) && c.kind !== 'fort' && c.kind !== 'eng' && !c.hold && !c.town && !c.garr && c.joint === undefined && c.sail === undefined && !onFront(c)
+      && !g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0))
+    .sort((x, y) => Number(!!g.regions[y.reg].port) - Number(!!g.regions[x.reg].port) || atkPower(g, y) - atkPower(g, x) || x.id - y.id);
+  const going: Corps[] = [];
+  let left = 0;
+  for (const c of pool) {
+    const d = c.divs * c.str;
+    if (d > spare) continue;
+    const here = g.regions[c.reg];
+    if (here.port) {
+      if (liftLeft(g, nat) < 1) { going.push(c); spare -= d; continue; }
+      const way = havens
+        .filter((p) => fits(g, p, nat, [c], { rows: placed(g, p, nat).length }))
+        .map((p) => { const path = seaPath(g, nat, here, p); return { p, far: path && crossingRisk(g, nat, path) <= S.risk ? path.length : Infinity }; })
+        .filter((x) => x.far < Infinity)
+        .sort((x, y) => x.far - y.far || x.p.id - y.p.id);
+      if (!way.length) continue;
+      spare -= d;
+      if (way.some((x) => shipMove(g, c, x.p))) { delete g.flags[`sf:${c.id}`]; left++; } else going.push(c);
+      continue;
+    }
+    const far = hops(g, here.id, (r) => a.ground.has(r.id) && allied(g, nat, ctl(g, r)));
+    const quay = quays.filter((r) => far[r.id] > 0).sort((x, y) => far[x.id] - far[y.id] || x.id - y.id)[0];
+    if (!quay) continue;
+    spare -= d;
+    walkToward(g, c, quay);
+    going.push(c);
+  }
+  if (left) sideWarWatch.tell?.({ turn: g.turn, nat, army: a, posture: 'home', name: '', home: left });
+  return going;
 }
 
 /**
@@ -1130,70 +1206,84 @@ function overseas(g: Game, nat: string): void {
     // Some phases wait on someone else's war, as in the main plan, or on how the theatre's own war has gone.
     // In free play the army's own staff weighs up the theatre instead.
     const ph = quayInTheatre(g, nat, open ? theatreStaff(g, nat, ids[k], k) : theatrePhase(g, nat, phases), ids[k]);
-    if (ph?.declare) for (const e of ph.declare) declareWar(g, nat, e);
-    if (!n.alive || !n.atWar.length) return;
-    if (ph?.landings) landings(g, nat, ph, ids[k]);
-    if (ph?.release) release(g, nat, ph.release);
-    const rest = g.corps.filter((c) => c.nat === nat && !c.hold && !ids[k].has(c.reg));
-    for (const c of rest) c.hold = true;
-    scope = ids[k];
-    quiet = !!ph?.quiet;
-    single = ph?.renew === false;
-    waves = ph?.waves ?? 2;
-    striking = ph?.effort !== undefined;
-    leaving = ph?.withdraw ?? null;
-    given = new Set((ph?.abandon ?? []).map((nm) => g.byName[nm]?.id).filter((id): id is number => id !== undefined && ids[k].has(id)));
-    entrusted = handedOver(g, nat, ph);
-    masked = new Set((ph?.mask ?? []).map((nm) => g.byName[nm]?.id).filter((id): id is number => id !== undefined));
-    try {
-      sorties(g, nat);
-      sieges(g, nat);
-      overrun(g, nat);
-      // The plan's standing orders come first: the force it keeps at a place stays, and ground it gives up is left,
-      // the army falling back along the road to the base that feeds it.
-      hold(g, nat, ph);
-      const base = g.byName[ph?.base ?? T.bases?.[nat] ?? ''];
-      if (base) fallBack(g, nat, base.id);
-      // Whoever the plan has named so far, and anyone at war with this nation who is on the theatre's ground.
-      const enemies = new Set<string>();
-      for (const p of phases) if (p.from <= g.turn) for (const e of p.enemies ?? []) if (n.atWar.includes(e)) enemies.add(e);
-      for (const id of ids[k]) { const r = g.regions[id]; if (n.atWar.includes(r.ctrl)) enemies.add(r.ctrl); }
-      // An army overseas brings its guns up as the main army does: the guns go where the works are (the grand campaign).
-      if (enemies.size) { gunsUp(g, nat, enemies, ph?.targets ? new Set(ph.targets) : null); teamsUp(g, nat, enemies, ph?.targets ? new Set(ph.targets) : null); }
-      // (The support teams' reckoning reads where this theatre's plan attacks this month: plannow.ts.)
-      planSet(g, nat, k, ids[k], { attack: ph?.posture === 'attack' && enemies.size > 0, only: ph?.targets ? new Set(ph.targets) : null });
-      if (ph?.posture === 'attack' && enemies.size) {
-        const only = ph.targets ? new Set(ph.targets) : null;
-        // Nothing outside the theatre, and nothing the plan has not named, draws this army on.
-        const halt = new Set([...(ph.siege ?? []), ...(ph.mask ?? [])]), edge = new Set(halt);
-        for (const r of g.regions) {
-          if (!ids[k].has(r.id)) { halt.add(r.name); edge.add(r.name); }
-          else if (only && !only.has(r.name)) halt.add(r.name);
-        }
-        // (The month a main effort is named the army masses and attacks nowhere: the word of it runs ahead of the blow.)
-        if (!ph.massing) {
-          softenLine(g, nat, enemies, halt, only, ph.minOdds ?? 1.3, ph.oddsFor);
-          offensive(g, nat, ph.objectives ?? [], enemies, ph.minOdds ?? 1.3, [], true, true, halt, only, ph.oddsFor);
-        }
-        // With the month's fighting done the rest of the army closes up to wherever the enemy now stands.
-        if (n.alive) { inEffort(g, () => advance(g, nat, enemies, 0, null, edge)); mass(g, nat, ph); inEffort(g, () => defend(g, nat, false)); }
-      } else { gather(g, nat, ph); mass(g, nat, ph); defend(g, nat); }
-    } finally {
-      // The troops that have just won the country round a town go straight on into it, if the odds allow.
-      if (n.alive) sieges(g, nat, true);
-      scope = null;
-      quiet = false;
-      single = false;
-      waves = 2;
-      striking = false;
-      leaving = null;
-      given = new Set();
-      entrusted = new Set();
-      masked = new Set();
-      massed = new Set();
-      for (const c of rest) c.hold = false;
-    }
+    armyApart(g, nat, ids[k], k, ph, phases, g.byName[ph?.base ?? T.bases?.[nat] ?? '']);
   });
+}
+
+/**
+ * One month of an army that is run apart from the main one, on its own ground and to its own plan: a theatre's
+ * overseas (`overseas`), or one that stands apart on Europe's chart (sidewar.ts). `k` is the number its staff's
+ * memory goes by, `phases` the plan the record gives it (none in free play), `base` the place it falls back on.
+ */
+function armyApart(g: Game, nat: string, ground: Set<number>, k: number, ph: PlanPhase | null, phases: PlanPhase[], base: Region | undefined): void {
+  const n = g.nations[nat];
+  if (ph?.declare) for (const e of ph.declare) declareWar(g, nat, e);
+  if (!n.alive || !n.atWar.length) return;
+  if (ph?.landings) landings(g, nat, ph, ground);
+  if (ph?.release) release(g, nat, ph.release);
+  const rest = g.corps.filter((c) => c.nat === nat && !c.hold && !ground.has(c.reg));
+  for (const c of rest) c.hold = true;
+  scope = ground;
+  quiet = !!ph?.quiet;
+  single = ph?.renew === false;
+  waves = ph?.waves ?? 2;
+  striking = ph?.effort !== undefined;
+  leaving = ph?.withdraw ?? null;
+  given = new Set((ph?.abandon ?? []).map((nm) => g.byName[nm]?.id).filter((id): id is number => id !== undefined && ground.has(id)));
+  entrusted = handedOver(g, nat, ph);
+  masked = new Set((ph?.mask ?? []).map((nm) => g.byName[nm]?.id).filter((id): id is number => id !== undefined));
+  try {
+    sorties(g, nat);
+    sieges(g, nat);
+    overrun(g, nat);
+    // The plan's standing orders come first: the force it keeps at a place stays, and ground it gives up is left,
+    // the army falling back along the road to the base that feeds it.
+    hold(g, nat, ph);
+    if (base) fallBack(g, nat, base.id);
+    // Whoever the plan has named so far, and anyone at war with this nation who is on the theatre's ground.
+    const enemies = new Set<string>();
+    for (const p of phases) if (p.from <= g.turn) for (const e of p.enemies ?? []) if (n.atWar.includes(e)) enemies.add(e);
+    for (const id of ground) { const r = g.regions[id]; if (n.atWar.includes(r.ctrl)) enemies.add(r.ctrl); }
+    // An army overseas brings its guns up as the main army does: the guns go where the works are (the grand campaign).
+    if (enemies.size) { gunsUp(g, nat, enemies, ph?.targets ? new Set(ph.targets) : null); teamsUp(g, nat, enemies, ph?.targets ? new Set(ph.targets) : null); }
+    // (The support teams' reckoning reads where this theatre's plan attacks this month: plannow.ts.)
+    planSet(g, nat, k, ground, { attack: ph?.posture === 'attack' && enemies.size > 0, only: ph?.targets ? new Set(ph.targets) : null });
+    if (ph?.posture === 'attack' && enemies.size) {
+      const only = ph.targets ? new Set(ph.targets) : null;
+      // Nothing outside the theatre, and nothing the plan has not named, draws this army on.
+      const halt = new Set([...(ph.siege ?? []), ...(ph.mask ?? [])]), edge = new Set(halt);
+      for (const r of g.regions) {
+        if (!ground.has(r.id)) { halt.add(r.name); edge.add(r.name); }
+        else if (only && !only.has(r.name)) halt.add(r.name);
+      }
+      // (The month a main effort is named the army masses and attacks nowhere: the word of it runs ahead of the blow.)
+      if (!ph.massing) {
+        softenLine(g, nat, enemies, halt, only, ph.minOdds ?? 1.3, ph.oddsFor);
+        offensive(g, nat, ph.objectives ?? [], enemies, ph.minOdds ?? 1.3, [], true, true, halt, only, ph.oddsFor);
+      }
+      // With the month's fighting done the rest of the army closes up to wherever the enemy now stands.
+      if (n.alive) { inEffort(g, () => advance(g, nat, enemies, 0, null, edge)); mass(g, nat, ph); inEffort(g, () => defend(g, nat, false)); }
+    } else {
+      gather(g, nat, ph); mass(g, nat, ph);
+      // (An army that stands apart on Europe's chart takes the weak point before it on the defensive too: sidewar.ts.)
+      if (sideRun) localAttacks(g, nat);
+      if (n.alive) defend(g, nat);
+    }
+  } finally {
+    // The troops that have just won the country round a town go straight on into it, if the odds allow.
+    if (n.alive) sieges(g, nat, true);
+    scope = null;
+    quiet = false;
+    single = false;
+    waves = 2;
+    striking = false;
+    leaving = null;
+    given = new Set();
+    entrusted = new Set();
+    masked = new Set();
+    massed = new Set();
+    for (const c of rest) c.hold = false;
+  }
 }
 
 function mainCampaign(g: Game, nat: string): void {
@@ -4050,8 +4140,10 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
  * more, with no pursuit: the line is put in order again afterwards.
  */
 function localAttacks(g: Game, nat: string): void {
-  const P = probing(g, nat);
+  // (An army with a staff of its own does not wait for its front to go quiet: sidewar.ts.)
+  const P = probing(g, nat) ?? (sideRun && OPEN.impatience?.local ? { enemies: new Set<string>(), odds: OPEN.impatience.local[0], most: OPEN.impatience.locals, step: 1 } : null);
   if (!P) return;
+  if (sideRun && scope) for (const id of scope) if (atWar(g, nat, g.regions[id].ctrl)) P.enemies.add(g.regions[id].ctrl);
   const failed = new Set<number>();
   for (let made = 0; made < P.most && g.nations[nat].alive; made++) {
     ensureSupply(g);
@@ -4063,7 +4155,7 @@ function localAttacks(g: Game, nat: string): void {
       for (const j of g.regions[c.reg].nb) {
         const r = g.regions[j];
         const lord = ctl(g, r);
-        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || aside(g, r, nat) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
+        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || (sideRun ? !within(r) : aside(g, r, nat)) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
         let list = cand.get(j);
         if (!list) cand.set(j, (list = []));
         list.push(c);
@@ -4370,7 +4462,7 @@ export const reserveWatch: { tell: ((e: { nat: string; corps: Corps; from: Regio
 function defend(g: Game, nat: string, line = true): void {
   ensureSupply(g);
   const n = g.nations[nat];
-  if (n.seaSupply && (!scope || leaving)) evacuations(g, nat);
+  if (n.seaSupply && (!scope || leaving || sideRun)) evacuations(g, nat);
 
   // Where is the danger, and how well is each place held?
   const N = g.regions.length;

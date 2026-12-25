@@ -935,6 +935,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, hitback.ts; the computer opponent thread's find of 25 December 2026: the Red Army's great counter-offensive began by accident, or never.)
 			Add(TEXT("hitbackrule"), TEXT("Armies under attack hit back"), TEXT("A computer country that has been attacked strikes weak points in the enemy's line at once, up to two a month at good odds, and opens its general offensive when it sees three such places and has the strength to keep one going. Off: on the defensive it waits nine quiet months before it strikes a weak point, and opens a general offensive only on the overall advantage its character asks."),
 				Now.bHitBack ? TEXT("ON") : TEXT("OFF"), Now.bHitBack);
+			// (Release 2, sidewar.ts; the computer opponent thread's find of 25 December 2026: a fifth of Germany's army stood in Norway for years beside an empty town.)
+			Add(TEXT("sidewarrule"), TEXT("Every front has a commander"), TEXT("A computer country's army across the sea fights its own war, whatever the main army is doing: it attacks when it is strong enough there and takes the empty town in front of it. When its war is won it sails home if the main army needs it. Off, a computer country runs one offensive at a time, and its armies overseas stand still meanwhile."),
+				Now.bSideWar ? TEXT("ON") : TEXT("OFF"), Now.bSideWar);
 			// (Release 2, isleguard.ts; the Pacific thread's find of 25 December 2026: computer Japan left its home islands almost empty all war long, with men and money for an army it never raised.)
 			Add(TEXT("isleguardrule"), TEXT("Island countries guard their home"), TEXT("A computer-run country surrounded by sea, as Japan is, raises an army for its home islands and keeps it there, and more of it the nearer an enemy with troopships comes. Its small island garrisons no longer stop it from raising new armies. Off: Japan's home islands stay almost empty, and one landing can take Tokyo."),
 				Now.bIsleGuard ? TEXT("ON") : TEXT("OFF"), Now.bIsleGuard);
@@ -1577,6 +1580,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bHitBack;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("sidewarrule"))
+	{
+		// (Release 2, sidewar.ts: every front has a commander; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bSideWar;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

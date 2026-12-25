@@ -144,6 +144,7 @@ import { brokenWords, tableAct, tableRow } from './war-table';
 import { secondFrontHelp, secondFrontOn, setSecondFront } from '../../../src/campaign/secondfront';
 import { ownArmyHelp, ownArmyOn, setOwnArmy } from '../../../src/campaign/ownarmy';
 import { hitBackHelp, hitBackOn, setHitBack } from '../../../src/campaign/hitback';
+import { setSideWar, sideWarHelp, sideWarOn } from '../../../src/campaign/sidewar';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { isleGuardHelp, isleGuardOn, setIsleGuard } from '../../../src/campaign/isleguard';
 import { nextWarHelp, nextWarOn, setNextWar } from '../../../src/campaign/nextwar';
@@ -1540,6 +1541,7 @@ function drawView(step = false) {
     secondfront: secondFrontOn(s), // (release 2, secondfront.ts: the second front comes when the map says so)
     ownarmy: ownArmyOn(s), // (release 2, ownarmy.ts: an offensive needs an army of its own)
     hitback: hitBackOn(s), // (release 2, hitback.ts: armies under attack hit back)
+    sidewar: sideWarOn(s), // (release 2, sidewar.ts: every front has a commander)
     twooceans: twoOceansOn(s), // (release 2, twooceans.ts: an army for two oceans)
     isleguard: isleGuardOn(s), // (release 2, isleguard.ts: island countries guard their home)
     nextwar: nextWarOn(s), // (release 2, nextwar.ts: armies sail on to the next war)
@@ -14163,6 +14165,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = hitBackHelp(s);
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'sidewarrule') {
+    // (Release 2, sidewar.ts: a computer country's army across the sea fights its own front whatever the main army does,
+    // and comes home when its war is won. The computer opponent thread's find of 25 December 2026.) In any month.
+    const on = part[1] === 'on';
+    ok = setSideWar(s, on);
+    note = sideWarHelp(s);
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'twooceansrule') {
     // (Release 2, twooceans.ts: computer America goes on raising an army after its lost garrisons have come home.
     // The Pacific playtest's find of 24 December 2026.) In any month.
@@ -15810,6 +15820,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   ownarmyrule: (s) => setOwnArmy(s, true),
   // (Release 2, hitback.ts: armies under attack hit back; switched in any month.)
   hitbackrule: (s) => setHitBack(s, true),
+  // (Release 2, sidewar.ts: every front has a commander; switched in any month.)
+  sidewarrule: (s) => setSideWar(s, true),
   // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
   twooceansrule: (s) => setTwoOceans(s, true),
   // (Release 2, isleguard.ts: island countries guard their home; switched in any month.)

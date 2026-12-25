@@ -1,0 +1,12 @@
+{
+  "_about": "Every front has a commander (release 2, src/campaign/sidewar.ts). An army of a computer country that stands apart from home, on ground of Europe's chart that no friendly road joins to its capital, is given a staff of its own while it touches an enemy: it weighs its own front, masses, attacks and defends there, as an army in a theatre overseas does. 'least' is the divisions of its own field corps (at their present strength) such an army needs; 'share' is the least part of its side's strength on that ground that must be its own (a small force beside a great ally's army fights under the main staff, as before); 'reach' is how many marches of enemy ground beyond its own the army looks after, the ground nearer to the army at home left to the main staff; 'near' is the marches over land, whoever holds it, within which a cut-off army is a pocket of the main front and none of these; 'most' is how many such armies one country may have at a time. An army overseas whose own war is won (it touches no enemy but those the army at home fights by land) is shipped home while the army at home reads less than 'need' to one on its own front: all of it above 'cover' times the enemy its staff knows of on that ground or next door, and above 'stay' divisions, on no way more dangerous than 'risk'.",
+  "least": 4,
+  "share": 0.25,
+  "reach": 6,
+  "near": 3,
+  "most": 3,
+  "need": 1,
+  "cover": 1.2,
+  "stay": 4,
+  "risk": 0.25
+}
