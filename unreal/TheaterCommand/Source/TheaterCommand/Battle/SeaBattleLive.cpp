@@ -250,6 +250,15 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 		return false;
 	}
 	L.Action.Orders();
+	// (-TheaterSeaGrand=1, while the film is on: the ships at their own weight in the quiet minutes too, and the time made good
+	// where one shot ends and the next begins)
+	const bool bFilmed = GrandBody && L.Film.Rolling();
+	L.Action.Stroll = bFilmed ? SeaGrand::Stroll : 0.0;
+	if (bFilmed && L.Action.Behind() > 1.0 && L.Film.Ends(FreeDt))
+	{
+		RunOnTo(L.Action.RunOn(Views));
+		L.Film.Leave(); // (a fresh shot from where they have come to)
+	}
 	OutT = L.Action.Step(FreeDt, Views);
 	if (L.Action.Failures > 0 && !L.bSaidFailure)
 	{

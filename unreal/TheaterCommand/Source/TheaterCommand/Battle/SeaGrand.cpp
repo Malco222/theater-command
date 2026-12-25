@@ -147,6 +147,11 @@ namespace SeaGrand
 		return 1.0 + 0.35 * std::clamp((12.0 - SunUp) / 6.0, 0.0, 1.0);
 	}
 
+	double FillOf(double SunUp)
+	{
+		return 1.0 + 0.6 * std::clamp((24.0 - SunUp) / 14.0, 0.0, 1.0);
+	}
+
 	double HourOf(uint64_t Seed, double Latitude, int Month0)
 	{
 		const double Which = Dice(Seed * 3 + 1), When = Dice(Seed * 3 + 2);

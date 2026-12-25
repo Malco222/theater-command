@@ -189,6 +189,7 @@ int main(int Argc, char** Argv)
 	Is(Least > 0.0, Said("never a sun that has set: %.1f", Least));
 	Is(SeaGrand::HourOf(1, 80.0, 0) >= 8.0 && SeaGrand::HourOf(2, 80.0, 0) <= 16.0, "in the polar night, somewhere about noon");
 	Is(SeaGrand::KeyOf(12.0) == 1.0 && SeaGrand::KeyOf(40.0) == 1.0 && SeaGrand::KeyOf(6.0) > 1.2 && SeaGrand::KeyOf(6.0) < 1.5, "the lamp as it is from 12 degrees up, stronger under that");
+	Is(SeaGrand::FillOf(24.0) == 1.0 && SeaGrand::FillOf(60.0) == 1.0 && SeaGrand::FillOf(17.0) == 1.3 && SeaGrand::FillOf(10.0) == 1.6 && SeaGrand::FillOf(6.0) == 1.6, "the sky's light as it is from 24 degrees up, stronger under a low sun");
 
 	// ---- The scene's lines -----------------------------------------------------------------------------------------------
 	const std::string Scene = Read(Src + "Battle/SeaBattle.cpp"), Live = Read(Src + "Battle/SeaBattleLive.cpp"), Rows = Read(Src + "Release2Ship.cpp"), Switches = Read(Src + "Battle/SeaLookSwitches.h");

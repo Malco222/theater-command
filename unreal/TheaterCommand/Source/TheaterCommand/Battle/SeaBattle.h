@@ -485,7 +485,7 @@ private:
 	 * with it. GrandFelt: how much of the shaking the picture takes (1 in the film, less in his own view); GrandRoll: the
 	 * picture turned over to the right, degrees, by a camera made fast to a rolling ship. Off: as before, all of it. */
 	TSharedPtr<SeaGrand::Body> GrandBody;
-	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0;
+	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
 	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
 	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
 	 * that no cut comes of it). */
@@ -691,6 +691,9 @@ private:
 	/** The show on to battle time To at once, keeping what lasts (ships gone down, oil burning), the camera cut: a
 	 * picture run's skip, or the month's scene's cut between its windows. */
 	void SkipTo(double To);
+	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
+	 * them, wakes and funnel smoke, is laid all the way. */
+	void RunOnTo(double To);
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its

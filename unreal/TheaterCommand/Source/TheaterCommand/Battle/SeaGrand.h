@@ -72,6 +72,13 @@ namespace SeaGrand
 	/** The sun's lamp over what it is by a high sun: a low one shines through so much air that it loses half its light and more
 	 * (the engine's own air takes it), and the eye makes up for some of that. 1 from 12 degrees up. */
 	double KeyOf(double SunUp);
+	/** The sky's lamp over what it is by a high sun: against a low one a ship's near side has only the sky to see her by, and the
+	 * eye opens to it, so that she stands there as steel and not as a hole cut out of the light. 1 from 24 degrees up. */
+	double FillOf(double SunUp);
+
+	/** Battle seconds a real second in the filmed quiet minutes before the first shot (SeaLive::Action::Stroll): at eight, the
+	 * desk's own hurry, forty thousand tons go by like a speedboat. */
+	inline constexpr double Stroll = 1.0;
 
 	/** The lowest the sun stands over a grand battle, degrees. */
 	inline constexpr double LeastSun = 6.0;

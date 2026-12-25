@@ -72,6 +72,8 @@ namespace SeaDirector
 		/** It stands by a ship for the shells that are to fall round her: how many of the scene's columns of water to keep for
 		 * them (SeaShow::ColumnRoom::Kept). */
 		int KeepsColumns() const { return bGrand && bRolling && (Now.What == Kind::UnderFire || Now.What == Kind::NearMiss) ? 6 : 0; }
+		/** The shot has stood its time by the next frame, and waits for no moment. */
+		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
@@ -141,6 +143,8 @@ namespace SeaDirector
 
 		Take Now;
 		bool bRolling = false, bCut = false;
+		/** A battleship's broadside has been filmed. */
+		bool bGreatGuns = false;
 		SeaLiveEye::Hulls Floor;
 		std::vector<Mark> Marks;
 		/** What it shows, where it was last frame and how it went (metres a real second): when a torpedo has struck or an

@@ -201,57 +201,69 @@ namespace SeaLive
 		}
 	}
 
+	bool Action::Fetch(double Seconds, std::vector<SeaFeed::Frame>& Given)
+	{
+		std::string Reply;
+		SeaFeed::Frame F;
+		if (!Ask("battleTick", "[" + Numbered(Seconds) + "]", Reply) || !Read(Reply, F))
+		{
+			if (InARow >= FailuresMost) Fail(LastError);
+			return false;
+		}
+		if (!Owed.empty())
+		{
+			F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
+			Owed.clear();
+		}
+		if (bOwedZones && !F.bZones)
+		{
+			F.Zones = OwedZones;
+			F.bZones = true;
+		}
+		bOwedZones = false;
+		if (F.Head.bOver)
+		{
+			bOver = true;
+			OverAt = F.Head.T;
+		}
+		else if (F.Head.T <= Fed + 1e-9)
+		{
+			// (the rules' clock stands: asked again next frame, and given up when it never moves)
+			if (++InARow >= FailuresMost * 10) Fail("the battle's clock stands still");
+			return false;
+		}
+		if (F.Head.T > Fed + 1e-9)
+		{
+			Fed = F.Head.T;
+			Last = F;
+			Given.push_back(std::move(F));
+		}
+		else
+		{
+			// (over on the very second it was asked: what it told goes with the first of the seconds after)
+			Owed = F.Events;
+			F.Events.clear();
+			Last = F;
+		}
+		return true;
+	}
+
+	double Action::RunOn(std::vector<SeaFeed::Frame>& Given)
+	{
+		const double Goal = T + std::min(std::exchange(Owing, 0.0), LongestRun);
+		while (!bOver && !bFailed && His.Hurries() && Fed <= Goal + 1e-9 && Fetch(LongStride, Given)) {}
+		// (stopped short by the first contact: the picture goes on from just before it)
+		T = std::max(T, His.Hurries() && !Over() ? std::min(Goal, Fed) : std::min(Goal, Fed - LongStride));
+		return T;
+	}
+
 	double Action::Step(double RealSeconds, std::vector<SeaFeed::Frame>& Given)
 	{
 		const double Real = std::isfinite(RealSeconds) ? std::clamp(RealSeconds, 0.0, LongestFrame) : 0.0;
 		const double Pace = this->Pace();
+		Owing = Stroll > 0.0 && His.Hurries() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
 		T += Real * Pace;
-		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0)
-		{
-			std::string Reply;
-			SeaFeed::Frame F;
-			const double Seconds = Pace > 4.0 + 1e-9 ? LongStride : Stride;
-			if (!Ask("battleTick", "[" + Numbered(Seconds) + "]", Reply) || !Read(Reply, F))
-			{
-				if (InARow >= FailuresMost) Fail(LastError);
-				break;
-			}
-			if (!Owed.empty())
-			{
-				F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
-				Owed.clear();
-			}
-			if (bOwedZones && !F.bZones)
-			{
-				F.Zones = OwedZones;
-				F.bZones = true;
-			}
-			bOwedZones = false;
-			if (F.Head.bOver)
-			{
-				bOver = true;
-				OverAt = F.Head.T;
-			}
-			else if (F.Head.T <= Fed + 1e-9)
-			{
-				// (the rules' clock stands: asked again next frame, and given up when it never moves)
-				if (++InARow >= FailuresMost * 10) Fail("the battle's clock stands still");
-				break;
-			}
-			if (F.Head.T > Fed + 1e-9)
-			{
-				Fed = F.Head.T;
-				Last = F;
-				Given.push_back(std::move(F));
-			}
-			else
-			{
-				// (over on the very second it was asked: what it told goes with the first of the seconds after)
-				Owed = F.Events;
-				F.Events.clear();
-				Last = F;
-			}
-		}
+		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0 && Fetch(Pace > 4.0 + 1e-9 ? LongStride : Stride, Given)) {}
 		// The end: the ships steam on as they lay, their guns silent.
 		while (Over() && Fed <= T + 1e-9)
 		{

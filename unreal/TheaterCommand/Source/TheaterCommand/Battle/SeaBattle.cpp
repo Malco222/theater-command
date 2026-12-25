@@ -2158,6 +2158,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		SunAt(S.Rec.Board.Lat, S.Rec.Board.Month, Hour, SunAzimuth, SunElevation);
 		SunElevation = FMath::Clamp(SunElevation, SeaGrand::LeastSun, 70.0);
 		GrandKey = SeaGrand::KeyOf(SunElevation);
+		GrandFill = SeaGrand::FillOf(SunElevation);
 	}
 	// (the release 2 ocean plan, step 11: the battle's day from its field; in seed mode, the default, nothing reads it)
 	OpenTheDay(Text, Seed, SunAzimuth, SunElevation);
@@ -2859,7 +2860,8 @@ void ASeaBattle::LightTheBattle()
 		// wash out and nothing pops at the face
 		const FLinearColor Shade = Under ? Under->LightTint() : FLinearColor::White;
 		const float SkyWant = 0.72f * (bFilmDay ? static_cast<float>(FilmDay.Above) : 1.0f) * (Under ? FMath::Max(0.3f, Under->LightShare()) : 1.0f);
-		const float SkyLit = bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant; // (step 11: field mode's sky light)
+		// (step 11: field mode's sky light; -TheaterSeaGrand=1: more of it under a low sun)
+		const float SkyLit = (bFieldDay ? SkyWant * static_cast<float>(Day.SkyShare) : SkyWant) * static_cast<float>(GrandFill);
 		if (!Sky->GetLightColor().Equals(Shade, 0.002f))
 		{
 			Sky->SetLightColor(Shade);
@@ -8865,6 +8867,26 @@ void ASeaBattle::SkipTo(double To)
 	{
 		Under->Skipped(); // U1 hook (under water): nothing of what was skipped is heard under the water
 	}
+}
+
+void ASeaBattle::RunOnTo(double To)
+{
+	if (!State.IsValid())
+	{
+		return;
+	}
+	FSeaBattleState& S = *State;
+	bSkipping = true;
+	for (double T = S.BattleT + 1.0; T < To; T += 1.0)
+	{
+		StepTo(T, true);
+		RunTrails();
+	}
+	StepTo(To, true);
+	RunTrails();
+	bSkipping = false;
+	bEyeCut = true;
+	bLastFrameApart = true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

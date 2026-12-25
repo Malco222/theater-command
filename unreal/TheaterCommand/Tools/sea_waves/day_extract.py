@@ -140,6 +140,7 @@ def main():
         out.own("}")
         # LightTheBattle's lamps
         out.own("inline float WantOf(bool bMain, const FUnderStandIn* Under)\n{")
+        take("single", "sea", "const float Left = bFilmDay ? static_cast<float>(bMain ? ")
         take("single", "sea", "const float Want = (bMain ? 7.0f : 0.75f)")
         out.own("\treturn Want;\n}\ninline float SkyWantOf(const FUnderStandIn* Under)\n{")
         take("single", "sea", "const float SkyWant = 0.72f")

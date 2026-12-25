@@ -58,11 +58,21 @@ namespace SeaLive
 		 * steam on with their guns silent, so the picture stays alive behind the card. */
 		double Step(double RealSeconds, std::vector<SeaFeed::Frame>& Views);
 
+		/** Above 0, and while the film is on (the row "seagrand"): where the desk hurries through the quiet minutes the picture
+		 * runs at this pace instead, a ship as heavy as she is, and what it falls behind is kept (Behind). RunOn makes it good
+		 * between two shots: the rules run on by as much at once, no further than the first contact, and the battle time to go
+		 * on from is given back. So the first shot falls as soon as it did. */
+		double Stroll = 0.0;
+		double Behind() const { return Owing; }
+		double RunOn(std::vector<SeaFeed::Frame>& Views);
+		/** RunOn never makes good more than this at once, battle seconds: the rest is forgiven. */
+		static constexpr double LongestRun = 90.0;
+
 		SeaAdmiral::Desk& Desk() { return His; }
 		const SeaAdmiral::Desk& Desk() const { return His; }
 		double Now() const { return T; }
 		/** The pace the picture runs at now: the desk's, 1 after the end. */
-		double Pace() const { return bOver || bFailed ? 1.0 : His.Pace(); }
+		double Pace() const { return bOver || bFailed ? 1.0 : Stroll > 0.0 && His.Hurries() ? Stroll : His.Pace(); }
 		bool Over() const { return bOver || bFailed; }
 		/** He has pressed CONTINUE: hand back Answer(). */
 		bool Closed() const { return His.Closed(); }
@@ -77,6 +87,8 @@ namespace SeaLive
 		bool Ask(const char* Function, const std::string& Arguments, std::string& Reply);
 		bool Read(const std::string& Reply, SeaFeed::Frame& Out);
 		void Fail(const std::string& Why);
+		/** The rules' next Seconds as a view after Views; false where there is none to be had this frame. */
+		bool Fetch(double Seconds, std::vector<SeaFeed::Frame>& Views);
 
 		Rules Call;
 		SeaAdmiral::Desk His;
@@ -87,7 +99,7 @@ namespace SeaLive
 		std::vector<SeaShow::Zone> OwedZones;
 		bool bOwedZones = false;
 		std::string Opening, End;
-		double T = 0.0, Fed = 0.0, OverAt = 0.0;
+		double T = 0.0, Fed = 0.0, OverAt = 0.0, Owing = 0.0;
 		int InARow = 0;
 		bool bOver = false, bHanded = false, bAsked = false, bFailed = false;
 	};

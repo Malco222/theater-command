@@ -143,6 +143,8 @@ namespace SeaDirector
 			B.Due = Ship.NextSalvo;
 			B.Lead = 2.4;
 			B.Worth = Ship.Class == "bb" ? 44.0 : Ship.Class == "ca" ? 30.0 : 17.0;
+			// (the first time a battleship's great guns are filmed is an occasion: little goes before it)
+			if (bGrand && !bGreatGuns && Ship.Class == "bb") B.Worth += 45.0;
 			Out.push_back(B);
 			if (!bGrand) continue;
 			// (the same moment from her bridge, where her forward guns bear, and for the big ships from down on the water)
@@ -382,19 +384,28 @@ namespace SeaDirector
 				Out.Off0 = std::clamp(6.0 * Long, 700.0, 1500.0);
 				Out.Off1 = 0.95 * Out.Off0;
 				Out.Up0 = Out.Up1 = 11.0;
-				Out.Lens0 = 15.0;
-				Out.Lens1 = 14.0;
-				// (she need not stand in the middle: looked past her at the others, if that shows more of them)
-				double Shows = -9.0, Past = 0.0;
-				for (const double Ahead : { 0.0, 0.9, -0.9 })
+				// (looked at over her: the horizon lies in the lower third, and the sky stands over the line)
+				Out.LookUp0 = Out.LookUp1 = 0.45 * High + 0.013 * Out.Off0;
+				// (she need not stand in the middle: looked past her at the others, if that shows more of them; and as long a lens
+				// as still holds them, which draws the line together and lets it fill the picture)
+				double Shows = -9.0, Past = 0.0, Lens = 15.5;
+				for (const double Wide : { 15.5, 13.0, 11.0 })
 				{
-					Out.Ahead = Ahead * Long;
-					if (const double Has = Line(In, Out, Ship) - 0.1 * std::fabs(Ahead); Has > Shows)
+					Out.Lens0 = Wide;
+					Out.Lens1 = 0.94 * Wide;
+					for (const double Ahead : { 0.0, 0.9, -0.9, 1.8, -1.8 })
 					{
-						Shows = Has;
-						Past = Out.Ahead;
+						Out.Ahead = Ahead * Long;
+						if (const double Has = Line(In, Out, Ship) - 0.1 * std::fabs(Ahead) - 0.09 * (Wide - 11.0); Has > Shows)
+						{
+							Shows = Has;
+							Past = Out.Ahead;
+							Lens = Wide;
+						}
 					}
 				}
+				Out.Lens0 = Lens;
+				Out.Lens1 = 0.94 * Lens;
 				Out.Ahead = Past;
 				Good += Shows + 0.8 * std::max(Near(std::fabs(Bow), 35.0 * Rad, 0.8), 0.7 * Near(std::fabs(Bow), 145.0 * Rad, 0.8));
 			}
@@ -729,6 +740,7 @@ namespace SeaDirector
 		if (Good <= 0.0) return false;
 		Now = Best;
 		bRolling = bCut = true;
+		if (Fires(Now.What) && Ship->Class == "bb") bGreatGuns = true;
 		bRiding = Now.Rides >= 0;
 		Going = Vec{};
 		HiddenFor = 0.0;

@@ -123,6 +123,8 @@ namespace SeaAdmiral
 		void Answered(bool bOk);
 		/** Battle seconds a real second now: 0 held; with the approach's and the chase's rush. */
 		double Pace() const;
+		/** The quiet minutes before the first shot are run by faster than he set (Pace() above x4): nothing is asked of him. */
+		bool Hurries() const;
 		View Looking() const;
 		/** The piece he rides with, -1 none. */
 		int RideOn() const;

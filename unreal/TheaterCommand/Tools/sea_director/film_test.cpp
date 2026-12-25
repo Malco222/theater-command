@@ -112,6 +112,18 @@ int main(int Argc, char** Argv)
 		return P;
 	};
 
+	// (the quiet minutes at the ships' own pace, the time made good at the cuts: ASeaBattle::StepLive with the row "seagrand")
+	double Quiet = 0.0, QuietFrom = -1.0, QuietTo = 0.0, Fastest = 0.0, Leapt = 0.0, WasT = S.T;
+	int Leaps = 0, OffCut = 0;
+	if (bGrand)
+	{
+		S.Stroll = SeaGrand::Stroll;
+		S.Rolling = [&]() { return Film.Rolling(); };
+		S.Ends = [&](double Dt) { return Film.Ends(Dt); };
+		S.Leave = [&]() { Film.Leave(); };
+		S.OnRunOn = S.OnEffects;
+	}
+
 	std::FILE* Out = Argc > 10 ? std::fopen(Argv[10], "w") : nullptr;
 	const double Dt = 1.0 / 30.0;
 	Vec WasEye, WasWay, WasTurn, WasSpeed;
@@ -135,7 +147,23 @@ int main(int Argc, char** Argv)
 		}
 		if (D.AsksChase(0.5)) D.Press("no");
 		if (Speed && D.Pace() > 0.0 && D.Pace() < 8.0 && D.Pace() != Speed) D.Press("speed:" + std::to_string(Speed));
+		const bool bHurries = D.Hurries();
 		S.Frame(Dt);
+		const double Went = S.T - WasT;
+		WasT = S.T;
+		if (bGrand && bHurries && Film.Rolling() && D.Looking() == SeaAdmiral::View::Film)
+		{
+			if (QuietFrom < 0.0) QuietFrom = S.T;
+			Quiet += Dt;
+			QuietTo = S.T;
+			if (Went > 1.0)
+			{
+				++Leaps;
+				Leapt = std::max(Leapt, Went);
+				OffCut += S.Seen.bCut ? 0 : 1;
+			}
+			else if (Quiet > 0.2) Fastest = std::max(Fastest, Went / Dt);
+		}
 		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
 		const SeaLiveEye::Shot& P = S.Seen;
 		const Vec Way = (P.Look - P.Eye).Unit();
@@ -262,6 +290,14 @@ int main(int Argc, char** Argv)
 		std::printf("  shaken: %.1f%% of the picture at most, more than 0.4%% of it for %.0f of %.0f s, %d blows at once at most\n", 100.0 * MostJolt, Shaken, Filmed, MostBlows);
 		Is(MostJolt > 0.005 && MostJolt < 0.026, Said("the guns shake the camera, and never throw it off: %.1f%% of the picture", 100.0 * MostJolt));
 		Is(Shaken < 0.35 * Filmed, Said("it stands still between: shaken %.0f of %.0f s", Shaken, Filmed));
+		if (Quiet > 10.0)
+		{
+			std::printf("  the quiet: %.0f battle s in %.1f s, %d leaps of %.0f s at most\n", QuietTo - QuietFrom, Quiet, Leaps, Leapt);
+			Is(Fastest < 1.01, Said("the ships keep their own pace before the first shot: %.2f times", Fastest));
+			Is(Leaps > 0 && OffCut == 0 && Leapt < 100.0, Said("time leaps at the cuts alone: %.0f times, %.0f off them", Leaps, OffCut));
+			// (a last shot begun just before the first contact is let run its time)
+			Is(Quiet < (QuietTo - QuietFrom) / 8.0 + 9.0, Said("and nobody waits longer for it than at eight times the pace: %.1f s for %.0f", Quiet, QuietTo - QuietFrom));
+		}
 		const int Grand = Kinds["under her bow"] + Kinds["from her bridge"] + Kinds["low broadside"] + Kinds["near miss"];
 		Is(Grand * 6 >= static_cast<int>(Shots.size()), Said("the grand shots are there: %.0f of %.0f", Grand, static_cast<double>(Shots.size())));
 	}
