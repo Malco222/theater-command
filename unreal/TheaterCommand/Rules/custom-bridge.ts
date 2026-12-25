@@ -100,8 +100,8 @@ export const customRules = (war: Game | null): string[] =>
 
 /**
  * And the switches of the sea field a sea battle of his own follows: his captains mind their own side's torpedoes as they
- * do in his war (on, as it ships, unless he has turned it off there); men go into the water, and his orders count (row
- * seaorders, OFF until picked), only where his war has them.
+ * do in his war and his orders count as they do there (each on, as it ships, unless he has turned it off there), and men
+ * go into the water only where his war has it.
  */
 export const SEA_RULES: Record<string, (g: Game) => void> = {
   ownwaterrule: (g) => setOwnWater(g, true),
@@ -111,7 +111,7 @@ export const SEA_RULES: Record<string, (g: Game) => void> = {
 export const seaRules = (war: Game | null): string[] => [
   ...(!war || war.flags['r2:ownwaterrule'] !== 1 || ownWaterOn(war) ? ['ownwaterrule'] : []),
   ...(war && sailorsOn(war) ? ['sailorsrule'] : []),
-  ...(war && seaOrdersOn(war) ? ['seaordersrule'] : []),
+  ...(!war || war.flags['r2:seaordersrule'] !== 1 || seaOrdersOn(war) ? ['seaordersrule'] : []),
 ];
 
 const TECH = techData as unknown as {
