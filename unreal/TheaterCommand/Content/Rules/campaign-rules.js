@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 14a6a11ea 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 0dc2af883 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -30315,7 +30315,7 @@
     });
   }
   var shoreMonth = (g2, id, month3, slack) => month3 + (slack ? Math.floor(dialDraw(g2, "shore", id) * (2 * slack + 1)) - slack : 0);
-  function shoreOpen(g2, owner, overseas2, where2, pacific = false) {
+  function shoreOpen(g2, owner, overseas2, where2, pacific = false, early2 = false) {
     const S5 = stopDef(g2);
     if (pacific) return !S5.book || !onBook(g2, "pacific");
     const own2 = overseas2 ? void 0 : SHORE.get(owner);
@@ -30326,7 +30326,13 @@
       return g2.turn >= shoreMonth(g2, rule.id, from2, S5.slack ?? 0) && (rule !== own2 || facingClear(g2, owner, rule.facing));
     }
     if (!own2 || own2.usual === void 0 || !dialRules(g2) || S5.ambitions) return true;
-    return g2.turn >= own2.usual && facingClear(g2, owner, own2.facing);
+    return (early2 || g2.turn >= own2.usual) && facingClear(g2, owner, own2.facing);
+  }
+  function usualAhead(g2, owner, overseas2) {
+    const S5 = stopDef(g2);
+    if (overseas2 || S5.book && onBook(g2, "second")) return false;
+    const own2 = SHORE.get(owner);
+    return !!own2 && own2.usual !== void 0 && dialRules(g2) && !S5.ambitions && g2.turn < own2.usual;
   }
   function straitOpen(g2, c, from2, to) {
     const rule = to.overseas ? void 0 : SHORE.get(to.owner);
@@ -30518,12 +30524,12 @@
     }
     return out;
   }
-  function formedLine(g2, i, was, own2, c, reg, bySea, acts = false) {
+  function formedLine(g2, i, was, own2, c, reg, bySea2, acts = false) {
     const row2 = ROWS()[i];
     const held5 = acts && g2.flags[placeKey(i)] === reg.id;
     rowDone(g2, i);
     if (!row2 || !g2.human || row2[1] !== g2.human) return null;
-    const verb2 = bySea ? "landed at" : "arrived in";
+    const verb2 = bySea2 ? "landed at" : "arrived in";
     const head = `${named(c.name, true)} ${hasOf(c.name)} ${verb2} ${reg.name}${held5 && !own2 ? ", now in friendly hands" : ""}`;
     if (own2) {
       const from2 = fromOf(row2);
@@ -30537,10 +30543,10 @@
     if (!tail) return held5 ? { alone: `${head}.`, after: null } : null;
     return { alone: `${head}, ${tail}`, after: `The arrival is ${tail}` };
   }
-  function drawnLine(g2, i, skipped, c, reg, bySea) {
+  function drawnLine(g2, i, skipped, c, reg, bySea2) {
     const row2 = ROWS()[i];
     if (!row2 || g2.flags.fromWait !== 1 || !g2.human || row2[1] !== g2.human || !skipped.length || skipped.some((x) => x.nat !== g2.human)) return null;
-    const head = `${named(c.name, true)} ${hasOf(c.name)} ${bySea ? "landed at" : "arrived in"} ${reg.name}`;
+    const head = `${named(c.name, true)} ${hasOf(c.name)} ${bySea2 ? "landed at" : "arrived in"} ${reg.name}`;
     if (skipped.length === 1) {
       const tail = `without your ${skipped[0].name}, which is at the front in ${placeOf(g2, skipped[0])} and stays a corps of its own.`;
       return { alone: `${head} ${tail}`, after: `The arrival is formed ${tail}` };
@@ -40502,14 +40508,14 @@
     }
     return scene;
   }
-  function holds(g2, w, c, target, landing2) {
+  function holds(g2, w, c, target, landing3) {
     if (!w) return true;
     if (w.kinds && !w.kinds.includes(c.kind)) return false;
     if (w.mobile && !KIND[c.kind].mobile) return false;
     if (w.terrain && !w.terrain.includes(target.terrain)) return false;
     if (w.home && target.owner !== c.nat) return false;
     if (w.works && !worksFor(g2, target, c.nat)) return false;
-    if (w.landing && !landing2) return false;
+    if (w.landing && !landing3) return false;
     if (w.winter || w.from !== void 0 || w.until !== void 0) {
       const s = sceneOf(g2);
       if (w.winter && !s.winter) return false;
@@ -40518,35 +40524,35 @@
     }
     return true;
   }
-  function edge(g2, c, target, landing2, side6, names3) {
+  function edge(g2, c, target, landing3, side6, names3) {
     if (!traitRules(g2)) return 1;
     const row2 = TRAITS.nations[c.nat];
     let m = 1;
     if (row2 && !g2.flags.custom) for (const t of row2.traits) {
       const x2 = t[side6];
-      if (x2 === void 0 || t.builtin || !holds(g2, t.when, c, target, landing2)) continue;
+      if (x2 === void 0 || t.builtin || !holds(g2, t.when, c, target, landing3)) continue;
       m *= x2;
       names3?.add(t.name);
     }
     for (const t of techTraits(g2, c.nat)) {
       const x2 = t[side6];
-      if (x2 === void 0 || !holds(g2, t.when, c, target, landing2)) continue;
+      if (x2 === void 0 || !holds(g2, t.when, c, target, landing3)) continue;
       m *= x2;
       names3?.add(t.name);
     }
     const u = eliteIn(c);
     const x = u?.[side6];
-    if (u && x !== void 0 && holds(g2, u.when, c, target, landing2)) {
+    if (u && x !== void 0 && holds(g2, u.when, c, target, landing3)) {
       m *= x;
       names3?.add(u.label);
     }
     return m;
   }
-  var traitAttack = (g2, c, target, landing2 = false) => edge(g2, c, target, landing2, "attack");
+  var traitAttack = (g2, c, target, landing3 = false) => edge(g2, c, target, landing3, "attack");
   var traitDefence = (g2, c, target) => edge(g2, c, target, false, "defence");
-  function traitNames(g2, cs, target, side6, landing2 = false) {
+  function traitNames(g2, cs, target, side6, landing3 = false) {
     const names3 = /* @__PURE__ */ new Set();
-    for (const c of cs) edge(g2, c, target, side6 === "attack" && landing2, side6, names3);
+    for (const c of cs) edge(g2, c, target, side6 === "attack" && landing3, side6, names3);
     return [...names3];
   }
   var NO_MONEY = { lines: [], flat: 0, mul: 1, mulBy: "" };
@@ -46100,8 +46106,8 @@
         if (!book4) endCampaign(g2, c, c.kind === "support" ? "Its offensive is over, the ground taken." : "Its targets are no longer in enemy hands.");
         continue;
       }
-      const ready2 = main.filter((f) => f.flew !== g2.turn);
-      if (!ready2.length) continue;
+      const ready3 = main.filter((f) => f.flew !== g2.turn);
+      if (!ready3.length) continue;
       let target = -1;
       if (c.kind === "sky") {
         const notHeld = targets2.filter((t) => {
@@ -46109,16 +46115,16 @@
           return !(s && s.now === "held" && allied(g2, s.by, nat));
         });
         const pool = notHeld.length ? notHeld : targets2;
-        const flyable = pool.filter((t) => ready2.some((f) => whyNotMission(g2, f, "superiority", t) === null));
+        const flyable = pool.filter((t) => ready3.some((f) => whyNotMission(g2, f, "superiority", t) === null));
         const small2 = book4 && smallArm(g2, nat);
         if (small2) {
-          for (const f of ready2) if (f.mission === "superiority") {
+          for (const f of ready3) if (f.mission === "superiority") {
             f.mission = "support";
             f.target = -1;
           }
         }
         target = flyable.length && !small2 ? notHeld.length ? flyable[0] : flyable[c.next++ % flyable.length] : -1;
-        for (const f of ready2) if (target >= 0 && whyNotMission(g2, f, "superiority", target) === null) {
+        for (const f of ready3) if (target >= 0 && whyNotMission(g2, f, "superiority", target) === null) {
           f.mission = "superiority";
           f.target = target;
           f.camp = c.id;
@@ -46127,14 +46133,14 @@
         const m = missionOf(c);
         for (let k = 0; k < targets2.length; k++) {
           const t = targets2[(c.next + k) % targets2.length];
-          if (!ready2.some((f) => f.bmr > 0 && whyNotMission(g2, f, m, t) === null)) continue;
+          if (!ready3.some((f) => f.bmr > 0 && whyNotMission(g2, f, m, t) === null)) continue;
           target = t;
           c.next = (c.next + k + 1) % targets2.length;
           break;
         }
         if (target >= 0) {
           let lead2 = null;
-          for (const f of ready2) if (f.bmr > 0 && whyNotMission(g2, f, m, target) === null) {
+          for (const f of ready3) if (f.bmr > 0 && whyNotMission(g2, f, m, target) === null) {
             f.mission = m;
             f.target = target;
             f.camp = c.id;
@@ -46150,9 +46156,9 @@
           }
         }
       } else {
-        const sky = targets2.find((t) => ready2.some((f) => f.ftr > 0 && whyNotMission(g2, f, "superiority", t) === null)) ?? -1;
+        const sky = targets2.find((t) => ready3.some((f) => f.ftr > 0 && whyNotMission(g2, f, "superiority", t) === null)) ?? -1;
         target = targets2[0];
-        for (const f of ready2) {
+        for (const f of ready3) {
           f.camp = c.id;
           if (f.bmr <= 0 || f.kind === "ftr") {
             if (byHand(g2, nat, "air") ? closeRules(g2) : closeStaffRules(g2)) {
@@ -47626,8 +47632,8 @@
   function deliverArsenal(g2, nat, b, air2) {
     const n = g2.nations[nat];
     const r = g2.regions[b.region];
-    const tell7 = (text, ready2) => {
-      if (nat === g2.human) headline(g2, "info", text, nat, r.id, ready2 ? { ready: ready2 } : void 0);
+    const tell7 = (text, ready3) => {
+      if (nat === g2.human) headline(g2, "info", text, nat, r.id, ready3 ? { ready: ready3 } : void 0);
     };
     if (b.what === "air") {
       const seller = b.from && g2.nations[b.from] ? theName(g2.nations[b.from]) : "";
@@ -49023,9 +49029,72 @@
     return coastHeldOn(g2) ? "The conquered coast is watched: a computer country at war with a sea power posts corps in the harbours it has taken when it sees an army gathering in his ports across the water, one for every three corps it counts there, and first in the harbours its own reserves would reach last." : "The conquered coast is not watched: a computer country guards only the harbours of its own homeland, and meets a landing on taken ground with its reserves.";
   }
 
+  // ../../data/campaign/secondfront.json
+  var secondfront_default = {
+    _note: "The second front comes when the map says so (release 2, src/campaign/secondfront.ts, staff.ts `earlyMonth` and `homeGuard`, middleeast.ts; behind its switch, off as shipped). Two old gates stood between the western Allies' computer staffs and a landing in Europe, and both went by the calendar. With this on, both go by the map as the staff knows it. 'hold': history's month for a shore of a staff's list (open.json 'descent.planned', 'from'; history.json 'shores', 'usual') no longer shuts that shore by itself at the dial's stop that keeps the dates: a shore is open to the staff while it has read an opening on the enemy who holds it within the last 'hold' months (opening.ts openingFor, the reading 'Countries take their chance' makes: his army, as the staff knows it, taken up against his other enemies and away from that shore by more than this staff's eye asks, or a friend he is pressing). A landing takes a season to mount, so a reading holds that long. Every test of a landing stands whole. From history's month on the shore is open as it always was. 'guard': Britain's field corps at home are no longer held by a share of its whole field army by the month (middle-east.json 'floor': a third to June 1941, a quarter to the end of 1942, written when the army was the army of Europe's chart). Its staff keeps at home 'cover' times the corps an enemy could really put ashore on the home coast: his field corps standing together, as many as a coast watch reports (navy.json 'watch', 'corps'), on the quays he and his friends hold from which his troopships have a way to a home harbour within a landing's range at the risk a staff runs (open.json 'descent.risk'), and no more of them than his shipping carries in 'waves' months; never fewer than 'least' field corps; and a guard once set is kept 'keep' months after the count that called for it. The guard is never more than the share it stands in for: the rule frees corps and pins none. The five home commands that hold in place are beside it, as before. 'plan' (the second half, the invasion plan; secondfront.ts planOn, planFor; staff.ts earlyMonth, seaFoe, planGo, planBeside; ai.ts crossSea, mass, hold; world.ts oceanShares): a staff that reads its opening on an enemy from a shore of its list, shut by history's month or already open, holds a plan for a second front against him for 'stand' months past its last reading (the reading itself lapses as he weakens, which used to end the plan in the month it could at last be carried out). While it stands: the shore stays open to the staff; its home army turns to that enemy; its quay is filled by rail and its landing force is counted in fighting corps with 'fit' of their men or more (a machine-gun brigade or a battalion under a corps' name is no part of a wave); the forces of computer allies who hold a plan or a list of their own against him are reckoned beside its wave on a beach they can reach; a staff with a share of its ships on the Atlantic smaller than 'atlantic' sails that share there until 'army' of its field corps stand on the old chart's side of the ocean, its runs for the Pacific and what it has banked left as they are; and once the plan is as old as the months this war dealt the staff to prepare (opening.ts tasteOf, prep) it lands the month every test passes, without the monthly dice. While a staff fills an invasion quay and the home commands that hold in place are as many as the guard it reckons it needs, its machine-gun, mortar and anti-tank brigades with 'fit' of their men stand the watch of the home harbours, a home command of two divisions or more stands the watch of the harbour it holds, and the corps of the landing force go to the quay, by rail from near by too (ai.ts watchRelief, watchFirst, mass). 'wait': the staff keeps that quay while a lane from it is open, without the half-yearly look round, and waits there that many months when its lanes shut before it chooses another (staff.ts seaBase). The armies abroad (staff.ts abroad; ai.ts quayInTheatre, callToQuay): 'clear': a piece of friendly ground away from home with the enemy on it or next to it is not all front; its harbours that many marches or more from the nearest enemy troops the staff knows of are quays for a crossing as those of a quiet piece are, and the staff may name an enemy it still fights elsewhere on land. 'reach': the fighting foot of the plan in hand that such a quay's force still wants are called to it with the plan's standing orders from that many marches, and kept for it from the day they set out; where the quay lies on a theatre's ground (middle-east.json) it is a staging place of the theatre's own plan too.",
+    hold: 3,
+    guard: { cover: 1.3, waves: 2, least: 2, keep: 6 },
+    plan: { stand: 12, fit: 0.7, atlantic: 0.5, army: 10, clear: 6, wait: 3, reach: 6 }
+  };
+
+  // ../../src/campaign/secondfront.ts
+  var SECONDFRONT = secondfront_default;
+  var secondFrontOn = (g2) => g2.flags.open === 1 && g2.flags.secondfront === 1;
+  function setSecondFront(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (on2) g2.flags.secondfront = 1;
+    else {
+      delete g2.flags.secondfront;
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("st:early:") || k.startsWith("st:guard:") || k.startsWith("st:guardAt:") || k.startsWith("st:plan:") || k.startsWith("st:planFrom:")) delete g2.flags[k];
+    }
+    return secondFrontOn(g2) === on2;
+  }
+  var planKey = (nat, e) => `st:plan:${nat}:${e}`;
+  var planFromKey = (nat, e) => `st:planFrom:${nat}:${e}`;
+  function planOn(g2, nat, e) {
+    if (!secondFrontOn(g2)) return false;
+    const at8 = g2.flags[planKey(nat, e)] ?? 0;
+    return at8 > 0 && g2.turn + 1 - at8 < SECONDFRONT.plan.stand;
+  }
+  function planAge(g2, nat, e) {
+    return planOn(g2, nat, e) ? Math.max(1, g2.turn + 2 - (g2.flags[planFromKey(nat, e)] ?? g2.turn + 1)) : 0;
+  }
+  function planFor(g2, nat, e) {
+    if (!secondFrontOn(g2) || nat === g2.human || !g2.nations[nat]?.alive || !g2.nations[nat].atWar.includes(e)) return false;
+    if (!planOn(g2, nat, e)) g2.flags[planFromKey(nat, e)] = g2.turn + 1;
+    g2.flags[planKey(nat, e)] = g2.turn + 1;
+    return true;
+  }
+  var secondFrontWatch = { tell: null };
+  function secondFrontHelp(g2) {
+    return secondFrontOn(g2) ? "The second front comes when the map says so: computer-run Britain and America may land in France or Italy before history's months once their staffs see the army that holds that coast tied down elsewhere. A staff that sees it makes a plan and keeps it a year: it gathers a landing force of full-strength corps at its quay, America ships its army across the Atlantic faster, the allies count each other's forces as one invasion, and they land the month every test passes. Their armies overseas sail on once no enemy troops are left near them. Britain keeps at home only what covers the troops an enemy could really ship across, never more than before. Every test of a landing still stands." : "The second front keeps history's order: computer-run Britain and America open no front of their own on the Italian mainland before July 1943 or in France before May 1944, and Britain keeps a third and then a quarter of its field army at home until the end of 1942.";
+  }
+
   // ../../src/campaign/pledges.ts
   var meetingOn = (g2) => g2.flags.open === 1 && g2.flags.warmeeting === 1;
   var openPledges = (g2, by2) => meetingOn(g2) ? (g2.council?.pledges ?? []).filter((v) => v.by === by2 && !v.end) : [];
+  var landingsOn = (g2) => meetingOn(g2) && secondFrontOn(g2);
+  function keepsPlan(g2, nat) {
+    if (landingsOn(g2)) {
+      for (const v of openPledges(g2, nat)) if (v.kind === "land" && !v.met) planFor(g2, nat, v.enemy);
+    }
+  }
+  function noteSea(g2, nat, slot, x) {
+    var _a;
+    if (!landingsOn(g2)) return;
+    const k = slot ? `${nat}:o` : nat;
+    if (x) ((_a = g2.council ?? (g2.council = { next: 1, pledges: [], word: {}, mine: {} })).sea ?? (_a.sea = {}))[k] = { turn: g2.turn, ...x };
+    else if (g2.council?.sea) delete g2.council.sea[k];
+  }
+  function landedFor(g2, nats, foes, at8, taken3) {
+    if (!meetingOn(g2)) return;
+    for (const v of g2.council?.pledges ?? []) {
+      if (v.end || v.met || v.kind !== "land" && v.kind !== "busy" || !nats.includes(v.by) || !foes.includes(v.enemy) || g2.turn < countsFrom(v)) continue;
+      v.met = 1;
+      v.at = at8;
+      if (!taken3) v.lost = 1;
+    }
+  }
   function pledgesDue(g2, nat) {
     if (nat === g2.human) return null;
     const out = openPledges(g2, nat).filter((v) => (v.kind === "strike" || v.kind === "busy") && v.enemy !== void 0 && g2.turn >= v.first - 1 && g2.turn < v.last).map((v) => v.at === void 0 ? { enemy: v.enemy } : { enemy: v.enemy, at: v.at });
@@ -49046,6 +49115,114 @@
     return phase;
   }
   var countsFrom = (v) => Math.max(v.made, v.first - 1);
+
+  // ../../data/campaign/middle-east.json
+  var middle_east_default = {
+    _about: "Britain's army between home and the Middle East (ruling 229, part 1, with the historian's facts: /mnt/project-files/historian/ruling-229-facts.md, section 1). The grand campaign only, and only for a country the computer runs. 'floor': the field corps its staff keeps at home, from the record. From June 1940 to June 1941 (turns 10 to 22) the Chiefs kept at least twelve divisions in reserve apart from the troops on the beaches, about a third of the field army; from July 1941 to the end of 1942 (turns 23 to 40) about a quarter. The five home commands that hold in place stand for the beach troops and are not counted either way; the field corps are the country's corps that do not hold in place, wherever they stand (the Commonwealth's rows in the desert count among them, as the army the floor is measured against, and never as troops at home). No corps leaves the homeland by sea while its going would leave fewer than 'share' of them at home: not to a landing, not across a narrow sea, not to Egypt. Before turn 10 and after turn 40 no floor is set beyond the five commands. 'reinforce': at the stops of the history dial from 'stop' on, the staff sails its spare field corps from home to the first of the harbours in 'to' its side holds, with room, by the sailing every staff's corps take (one month, as far as the sea lets them), for as long as the theatre's threat outweighs home's. A theatre's threat is the strength of the enemy's corps in or next to the ground its side holds there, joined by land to that harbour; home's is what can really cross the sea to it: the strongest of each enemy's corps in a harbour within a landing's range of its coast, as many as 'waves' months of his shipping carry. Each is weighed against the strength its side stands there with, the threat counted 'cover' times over: a corps sails while the theatre is short and shorter than home. No corps sails over a crossing more dangerous than 'risk', and the sealift caps how many go in a month. 'by' names the seas a sailing to the theatre may cross, and a way that needs any other is not taken (empty: any). Where no harbour at home has a way open to the theatre (with Italy at war the Mediterranean is over 'risk'), the staff sends its spare field corps round the Cape instead, as the War Cabinet did in August 1940 (the design director's b460): under the same weighing, floor and sealift, put to sea from home with no loss on the way (the escorted troop convoys round the Cape lost very little), they land 'cape' months later at the theatre's harbour, or at the nearest its side holds on that front if the enemy has taken it, by the arrival rows' own code. At sea a corps counts in its country's field army, and neither at home nor in the theatre; the staff counts one already at sea for the theatre as on its way. A player's Britain sails as it always has. Stops 1 and 2 keep history's arrival rows alone.",
+    floor: {
+      UK: [
+        { from: 10, to: 22, share: 0.3333333333333333 },
+        { from: 23, to: 40, share: 0.25 }
+      ]
+    },
+    reinforce: {
+      UK: { theatre: "desert", to: ["Alexandria", "Port Said"], stop: 3, risk: 0.1, cover: 1.3, waves: 2, by: [], cape: 2 }
+    }
+  };
+
+  // ../../src/campaign/middleeast.ts
+  var MIDDLE_EAST = middle_east_default;
+  var field2 = (c, nat) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.hold;
+  var homeland = (r, nat) => r.owner === nat && !r.overseas;
+  function floorShare(g2, nat) {
+    if (g2.flags.open !== 1 || nat === g2.human || noScript(g2)) return null;
+    return MIDDLE_EAST.floor[nat]?.find((f) => g2.turn >= f.from && g2.turn <= f.to)?.share ?? null;
+  }
+  var counted = /* @__PURE__ */ new WeakMap();
+  var fieldNow = (g2, nat) => g2.corps.filter((c) => field2(c, nat)).length + voyagesOf(g2, nat).filter((v) => field2(v.corps, nat)).length;
+  var fieldSize = (g2, nat) => {
+    const m = counted.get(g2)?.[nat];
+    return m && m[0] === g2.turn ? m[1] : fieldNow(g2, nat);
+  };
+  function countField(g2, nat) {
+    if (floorShare(g2, nat) === null) return;
+    const m = counted.get(g2) ?? {};
+    m[nat] = [g2.turn, fieldNow(g2, nat)];
+    counted.set(g2, m);
+  }
+  function homeFloor(g2, nat) {
+    const share2 = floorShare(g2, nat);
+    if (share2 === null) return 0;
+    const was = Math.ceil(share2 * fieldSize(g2, nat) - 1e-6);
+    const guard = secondFrontOn(g2) ? g2.flags[`st:guard:${nat}`] : void 0;
+    return guard !== void 0 ? Math.min(was, guard) : was;
+  }
+  function mayLeave(g2, nat) {
+    if (floorShare(g2, nat) === null) return Infinity;
+    const home2 = g2.corps.filter((c) => field2(c, nat) && homeland(g2.regions[c.reg], nat)).length;
+    return Math.max(0, home2 - homeFloor(g2, nat));
+  }
+  var leavesHome = (g2, nat, from2) => homeland(from2, nat) && floorShare(g2, nat) !== null;
+  var weight = (us) => us.reduce((s, u) => s + u.divs * u.str, 0);
+  function theatreFront(g2, nat, ground, ports) {
+    const at8 = ports.find((p) => allied(g2, nat, p.ctrl));
+    if (!at8) return null;
+    const on2 = /* @__PURE__ */ new Set([at8.id]);
+    const list10 = [at8.id];
+    for (let i = 0; i < list10.length; i++) for (const j of g2.regions[list10[i]].nb) if (!on2.has(j) && ground.has(j) && allied(g2, nat, g2.regions[j].ctrl)) {
+      on2.add(j);
+      list10.push(j);
+    }
+    const near2 = new Set(on2);
+    for (const id of on2) for (const j of g2.regions[id].nb) near2.add(j);
+    let threat2 = 0, held5 = 0;
+    for (const id of near2) for (const u of g2.regions[id].units) {
+      if (u.dead || u.kind === "eng") continue;
+      if (atWar(g2, u.nat, nat) && u.kind !== "fort") threat2 += u.divs * u.str;
+      else if (on2.has(id) && allied(g2, u.nat, nat)) held5 += u.divs * u.str;
+    }
+    return { at: at8, on: on2, threat: threat2, held: held5 };
+  }
+  function homeThreat(g2, nat, waves2) {
+    const coast = new Uint8Array(g2.seas.length);
+    let held5 = 0;
+    for (const r of g2.regions) {
+      if (!homeland(r, nat)) continue;
+      for (const u of r.units) if (!u.dead && u.kind !== "eng" && allied(g2, u.nat, nat)) held5 += u.divs * u.str;
+      if (r.port) for (const z of r.seas) coast[z] = 1;
+    }
+    let threat2 = 0;
+    for (const e of [...g2.nations[nat].atWar].sort()) {
+      const x = g2.nations[e];
+      if (!x?.alive || x.dormant || x.sealift <= 0) continue;
+      const d = new Int16Array(g2.seas.length).fill(-1);
+      const q = [];
+      for (let z = 0; z < g2.seas.length; z++) if (coast[z]) {
+        d[z] = 1;
+        q.push(z);
+      }
+      for (let i = 0; i < q.length; i++) {
+        if (d[q[i]] >= NAVY.landing.range) continue;
+        for (const j of g2.seas[q[i]].adj) if (d[j] < 0 && canPass(g2, j, q[i], e)) {
+          d[j] = d[q[i]] + 1;
+          q.push(j);
+        }
+      }
+      const ready3 = [];
+      for (const r of g2.regions) {
+        if (!r.port || r.ctrl !== e || !r.seas.some((z) => d[z] > 0)) continue;
+        for (const u of r.units) if (u.nat === e && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.town) ready3.push(u);
+      }
+      ready3.sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id);
+      threat2 += weight(ready3.slice(0, Math.max(0, Math.round(waves2 * x.sealift))));
+    }
+    return { threat: threat2, held: held5 };
+  }
+  function reinforceRules(g2, nat) {
+    const R3 = MIDDLE_EAST.reinforce[nat];
+    if (!R3 || g2.flags.open !== 1 || nat === g2.human || stopOf(g2) < R3.stop) return null;
+    return R3;
+  }
 
   // ../../data/campaign/twooceans.json
   var twooceans_default = {
@@ -51036,7 +51213,7 @@
   var STRENGTH = open_default.descent?.strength ?? null;
   var strikes = (g2, c) => corpsBase(g2, c) * KIND[c.kind].atk;
   var stands = (g2, c, r) => corpsBase(g2, c) * KIND[c.kind].def * TERRAIN_DEF[r.terrain];
-  var field2 = (c) => !c.dead && c.kind !== "fort" && !c.town;
+  var field3 = (c) => !c.dead && c.kind !== "fort" && !c.town;
   function reckon(g2, nat, at8, force4, follow3 = 0, seen2, also, beside2, eye) {
     const S5 = STRENGTH;
     if (!S5) return null;
@@ -51113,7 +51290,7 @@
       if (far2[id] < 0 && !rail2[id]) continue;
       const r = g2.regions[id];
       for (const u of r.units) {
-        if (!field2(u) || mine6.has(u.id)) continue;
+        if (!field3(u) || mine6.has(u.id)) continue;
         if (ours2(u.nat)) {
           if (far2[id] < 0) continue;
           if (joined4 && !joined4.has(id)) {
@@ -51161,7 +51338,7 @@
           }
           return { tied: tied2, here: here || r.id === at8.id };
         };
-        for (const x of reckonSeen(g2, eye, r, (u) => field2(u) && foe(u.nat) && !mine6.has(u.id))) {
+        for (const x of reckonSeen(g2, eye, r, (u) => field3(u) && foe(u.nat) && !mine6.has(u.id))) {
           if (x.corps) put4(x.nat, strikes(g2, x.corps) * x.mul, x.divs, inLine3(x.corps, r), 1);
           else put4(x.nat, x.divs * genericDiv(g2, x.nat) * KIND.inf.atk, x.divs, lineOf4(x.nat, true), x.n);
         }
@@ -51187,7 +51364,7 @@
     if (room2 <= 0) return 0;
     const ours2 = (c) => c === nat || allied(g2, nat, c);
     const quiet2 = (r) => ours2(r.ctrl) && !r.units.some((u) => !u.dead && atWar(g2, nat, u.nat)) && !r.nb.some((j) => atWar(g2, nat, fieldCtrl(g2, g2.regions[j])));
-    const ranked = [quay, ...quay.nb.map((j) => g2.regions[j]).filter(quiet2)].flatMap((r) => r.units).filter((u) => u.nat === nat && field2(u) && u.kind !== "eng" && !u.airborne && u.joint === void 0 && u.str >= 0.6 && !gone.has(u.id)).map((u) => ({ u, s: stands(g2, u, at8) })).sort((a, b) => b.s - a.s);
+    const ranked = [quay, ...quay.nb.map((j) => g2.regions[j]).filter(quiet2)].flatMap((r) => r.units).filter((u) => u.nat === nat && field3(u) && u.kind !== "eng" && !u.airborne && u.joint === void 0 && u.str >= 0.6 && !gone.has(u.id)).map((u) => ({ u, s: stands(g2, u, at8) })).sort((a, b) => b.s - a.s);
     const goes = isle ? new Set(fitWave(g2, at8, nat, [...wave, ...ranked.map((x) => x.u)])) : null;
     return ranked.filter((x) => !goes || goes.has(x.u)).slice(0, room2).reduce((s, x) => s + x.s, 0);
   }
@@ -53971,6 +54148,7 @@
     const n = g2.nations[nat];
     if (!n.alive || n.dormant) return;
     memo.get(g2)?.delete(nat);
+    secondFrontMonth(g2, nat);
     const T3 = temper(g2, nat);
     const real = fronts(g2, nat, { skip, busy: (f) => onSince(g2, nat, f) > 0 });
     const held5 = g2.regions.reduce((s, r) => s + (r.ctrl === nat ? 1 : 0), 0);
@@ -53980,12 +54158,12 @@
     const pushed = g2.turn <= flag2(g2, `st:push:${nat}`);
     const list10 = opsOf(g2, nat);
     const meant2 = (op, f) => !op.side && f.enemies.some((e) => (op.if ?? []).includes(`war:${nat},${e}`));
-    const planned3 = (f) => list10.some((op) => meant2(op, f) && !flag2(g2, `st:done:${nat}:${op.id}`) && g2.turn <= (op.to ?? 999) && (op.if ?? []).filter((c) => c !== "quiet").every((c) => cond(g2, nat, c, real)));
+    const planned4 = (f) => list10.some((op) => meant2(op, f) && !flag2(g2, `st:done:${nat}:${op.id}`) && g2.turn <= (op.to ?? 999) && (op.if ?? []).filter((c) => c !== "quiet").every((c) => cond(g2, nat, c, real)));
     const hurried = (op) => real.some((f) => meant2(op, f) && boldness(g2, nat, f) > 0);
     const waits4 = (f) => list10.some((op) => op.wait && meant2(op, f) && !flag2(g2, `st:done:${nat}:${op.id}`) && g2.turn <= (op.to ?? 999) && leash(g2, nat, op.id).kind === "dated" && (bookIf(nat, op.id) ?? op.if ?? []).filter((c) => c !== "quiet").every((c) => cond(g2, nat, c, real)));
     for (const f of real) {
       if (ownFront(g2, f)) {
-        ownMonth(g2, nat, f, T3, stalled, { planned: planned3, waits: waits4 });
+        ownMonth(g2, nat, f, T3, stalled, { planned: planned4, waits: waits4 });
         readMembers(real, (x) => onSince(g2, nat, x) > 0);
         continue;
       }
@@ -54011,7 +54189,7 @@
         const usual = alone * (O?.ask ?? 1);
         const I = OPEN.impatience;
         const k0 = boldness(g2, nat, f);
-        const k = k0 < (I?.after.length ?? 0) && planned3(f) ? 0 : k0;
+        const k = k0 < (I?.after.length ?? 0) && planned4(f) ? 0 : k0;
         const none4 = T3.attackAt >= 50;
         const asked4 = (u) => !k ? u : none4 ? k >= I.after.length ? I.any : u : Math.max(I.floor, u * I.ratio[k - 1]);
         const eager = asked4(usual);
@@ -54028,7 +54206,7 @@
       } else told3("quiet");
     }
     frontsKept(g2, nat, real);
-    mainEffort(g2, nat, real, T3, "", planned3);
+    mainEffort(g2, nat, real, T3, "", planned4);
     const busy = real.some((f) => onSince(g2, nat, f) && !cond(g2, nat, "quiet", [f]) && g2.turn - flag2(g2, `st:gain:${nat}`) <= 1);
     let cur = flag2(g2, `st:op:${nat}`);
     const book4 = !!stopDef(g2).book;
@@ -54309,6 +54487,9 @@
     const seen2 = new Uint8Array(g2.regions.length);
     const q = [at8.id];
     seen2[at8.id] = 1;
+    const reach3 = at8.overseas && secondFrontOn(g2) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+    const far2 = reach3 > 0 ? new Int16Array(g2.regions.length).fill(-1) : null;
+    if (far2) far2[at8.id] = 0;
     let front = false, mine6 = 0, foes = 0;
     for (let i = 0; i < q.length; i++) {
       const r = g2.regions[q[i]];
@@ -54318,6 +54499,10 @@
         if (seen2[j]) continue;
         const c = fieldCtrl(g2, g2.regions[j]);
         if (allied(g2, nat, c)) {
+          if (far2) {
+            if (far2[r.id] >= reach3) continue;
+            far2[j] = far2[r.id] + 1;
+          }
           seen2[j] = 1;
           q.push(j);
           continue;
@@ -54329,7 +54514,7 @@
       }
     }
     if (!front) return null;
-    const hold4 = keepsDoor(g2, nat) && beyondEurope(at8.id) ? 0 : D5.hold ?? 15;
+    const hold4 = reach3 > 0 || keepsDoor(g2, nat) && beyondEurope(at8.id) ? 0 : D5.hold ?? 15;
     return { at: at8, ports: q.map((id) => g2.regions[id]).filter((r) => r.port && r.seas.length > 0 && allied(g2, nat, r.ctrl) && !harbourShut(g2, nat, r)), short: mine6 < Math.max(hold4, (D5.feed ?? 2) * foes) };
   }
   function lanes(g2, nat, from2, shut) {
@@ -54433,8 +54618,167 @@
   function seaChance(g2, nat, e, from2 = homeSeas(g2, nat)) {
     if (!staffsOwn(g2) || nat === g2.human || !OPENINGS.atSea || OPENINGS.leave.includes(nat) || !from2.length) return null;
     const reach3 = seasInReach(g2, from2);
-    const shores = harbours(g2, e).filter((r) => r.seas.some((z) => reach3[z]) && !pacificGround(g2, r) && opensOn(g2, nat, r) && shoreOpen(g2, r.owner, !!r.overseas, r.name)).map((r) => r.id);
+    const shores = harbours(g2, e).filter((r) => r.seas.some((z) => reach3[z]) && !pacificGround(g2, r) && opensOn(g2, nat, r) && shoreOpen(g2, r.owner, !!r.overseas, r.name, false, earlyOn(g2, nat, r))).map((r) => r.id);
     return shores.length ? openingFor(g2, nat, { enemies: [e], ours: [], edge: shores, self: true }) : null;
+  }
+  var earlyKey = (nat, r) => `st:early:${nat}:${r.owner}:${r.ctrl}`;
+  function earlyOn(g2, nat, r) {
+    if (!secondFrontOn(g2)) return false;
+    const at8 = flag2(g2, earlyKey(nat, r));
+    return at8 > 0 && (g2.turn + 1 - at8 < SECONDFRONT.hold || planOn(g2, nat, r.ctrl));
+  }
+  function earlyDoor(g2, nat) {
+    if (!secondFrontOn(g2) || nat === g2.human) return false;
+    const foe = Object.keys(g2.nations)[flag2(g2, `st:foe:${nat}`) - 1];
+    if (!foe || !atWar(g2, nat, foe)) return false;
+    if (planOn(g2, nat, foe)) return true;
+    const pre = `st:early:${nat}:`, end2 = `:${foe}`;
+    for (const k in g2.flags) if (k.startsWith(pre) && k.endsWith(end2) && g2.turn + 1 - g2.flags[k] < SECONDFRONT.hold) return true;
+    return false;
+  }
+  function planGo(g2, nat, e) {
+    return nat !== g2.human && planOn(g2, nat, e) && planAge(g2, nat, e) >= tasteOf(g2, nat).prep;
+  }
+  function planBeside(g2, nat, you) {
+    if (nat === g2.human || !planOn(g2, nat, you)) return null;
+    const fit4 = SECONDFRONT.plan.fit, months6 = STRENGTH?.months ?? 3;
+    const forces2 = [];
+    for (const b of Object.keys(g2.nations).sort()) {
+      const x = g2.nations[b];
+      if (b === nat || b === g2.human || !x?.alive || x.sealift <= 0 || !allied(g2, nat, b) || !atWar(g2, b, you)) continue;
+      const plan = planOn(g2, b, you);
+      if (!plan && !planned(g2, b)?.join?.length) continue;
+      let shut = null;
+      const seen2 = /* @__PURE__ */ new Set();
+      for (const c of g2.corps) {
+        if (c.nat !== b || c.dead || seen2.has(c.reg)) continue;
+        seen2.add(c.reg);
+        const q = g2.regions[c.reg];
+        if (!q.port || !q.seas.length || !(q.ctrl === b || allied(g2, b, q.ctrl))) continue;
+        const corps2 = q.units.filter((u) => u.nat === b && !u.dead && fights(u) && !u.hold && !u.airborne && u.town === void 0 && u.joint === void 0 && u.str >= fit4);
+        if (!corps2.length) continue;
+        shut ?? (shut = g2.seas.map((z) => closedTo(g2, z.id, b)));
+        forces2.push({ b, plan, d: lanes(g2, b, q, shut), corps: corps2 });
+      }
+    }
+    if (!forces2.length) return null;
+    return (at8) => {
+      const by2 = {};
+      for (const f of forces2) {
+        if (!at8.seas.some((z) => f.d[z] > 0) || !f.plan && !joinsOn(g2, f.b, at8, nat)) continue;
+        const v = f.corps.map((u) => stands(g2, u, at8)).sort((p, r) => r - p).slice(0, Math.min(STACK, months6 * g2.nations[f.b].sealift)).reduce((t, k) => t + k, 0);
+        if (v > (by2[f.b] ?? 0)) by2[f.b] = v;
+      }
+      let sum4 = 0;
+      for (const b of Object.keys(by2).sort()) sum4 += by2[b];
+      return sum4;
+    };
+  }
+  function planFoe(g2, nat, from2, ok4) {
+    if (!secondFrontOn(g2) || nat === g2.human || !from2.length) return null;
+    let best = null, bd = Infinity;
+    for (const e of [...g2.nations[nat].atWar].sort()) {
+      const x = g2.nations[e];
+      if (!x?.alive || x.capital < 0 || !planOn(g2, nat, e) || !ok4(e)) continue;
+      const d = seaHops(g2, from2, harbours(g2, e).filter((r) => opensOn(g2, nat, r)));
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+  function monthShuts(g2, nat, P2, r) {
+    if (r.overseas || pacificGround(g2, r) || lostOverSea(g2, nat, r)) return false;
+    const main = r.nb.length > 0 && !ownShore(g2, nat, r);
+    if (main && (P2 ? !P2.open.includes(r.owner) || !!P2.not?.includes(r.name) : !!waitsUndated(g2, nat))) return false;
+    const from2 = main ? P2?.from?.[r.owner] : void 0;
+    const lapse = P2?.lapse?.[r.owner];
+    const byList = from2 !== void 0 && g2.turn < from2 && !(lapse && entered2(g2, lapse));
+    return byList || usualAhead(g2, r.owner, !!r.overseas);
+  }
+  function sailSeas(g2, nat) {
+    const out = new Set(homeSeas(g2, nat));
+    for (const c of g2.corps) {
+      if (c.nat !== nat || c.dead || c.reg < 0 || c.kind === "fort" || c.kind === "eng") continue;
+      const r = g2.regions[c.reg];
+      if (r.port && r.seas.length > 0 && (r.ctrl === nat || allied(g2, nat, r.ctrl))) for (const z of r.seas) out.add(z);
+    }
+    return [...out].sort((a, b) => a - b);
+  }
+  function earlyMonth(g2, nat) {
+    const n = g2.nations[nat];
+    if (!staffsOwn(g2) || n.sealift <= 0 || n.capital < 0) return;
+    const P2 = planned(g2, nat);
+    const from2 = sailSeas(g2, nat);
+    if (!from2.length) return;
+    const reach3 = seasInReach(g2, from2);
+    const dates = dated(g2);
+    for (const e of [...n.atWar].sort()) {
+      const x = g2.nations[e];
+      if (!x?.alive || x.capital < 0) continue;
+      const by2 = /* @__PURE__ */ new Map();
+      const near2 = harbours(g2, e).filter((r) => r.seas.some((z) => reach3[z]));
+      if (dates) for (const r of near2) {
+        if (!monthShuts(g2, nat, P2, r)) continue;
+        const l = by2.get(r.owner);
+        if (l) l.push(r);
+        else by2.set(r.owner, [r]);
+      }
+      let read4 = null;
+      for (const owner of [...by2.keys()].sort()) {
+        const shores = by2.get(owner);
+        const O = openingFor(g2, nat, { enemies: [e], ours: [], edge: shores.map((r) => r.id), self: true });
+        if (!O) continue;
+        g2.flags[earlyKey(nat, shores[0])] = g2.turn + 1;
+        read4 ?? (read4 = O);
+        secondFrontWatch.tell?.({ turn: g2.turn, nat, what: "early", on: `${owner}:${e}`, why: O.why, tied: O.tied });
+      }
+      if (!read4 && P2) {
+        const listed18 = near2.filter((r) => !r.overseas && r.nb.length > 0 && !pacificGround(g2, r) && !ownShore(g2, nat, r) && P2.open.includes(r.owner) && !P2.not?.includes(r.name) && opensOn(g2, nat, r));
+        if (listed18.length) read4 = openingFor(g2, nat, { enemies: [e], ours: [], edge: listed18.map((r) => r.id), self: true });
+      }
+      if (!read4) continue;
+      const k = planKey(nat, e), was = flag2(g2, k);
+      if (!(was > 0 && planOn(g2, nat, e))) g2.flags[planFromKey(nat, e)] = g2.turn + 1;
+      g2.flags[k] = g2.turn + 1;
+      secondFrontWatch.tell?.({ turn: g2.turn, nat, what: "plan", on: e, why: read4.why, tied: read4.tied });
+    }
+  }
+  function homeGuard(g2, nat) {
+    const S5 = SECONDFRONT.guard, n = g2.nations[nat], few = NAVY.watch?.corps ?? 2;
+    const home2 = g2.regions.filter((r) => r.owner === nat && !r.overseas && r.port && r.seas.length > 0 && (r.ctrl === nat || allied(g2, nat, r.ctrl)));
+    if (!home2.length) return S5.least;
+    let threat2 = 0;
+    for (const e of [...n.atWar].sort()) {
+      const x = g2.nations[e];
+      if (!x?.alive || x.dormant || x.sealift <= 0) continue;
+      let here = 0;
+      for (const q of g2.regions) {
+        if (!q.port || !q.seas.length || !(q.ctrl === e || allied(g2, e, q.ctrl))) continue;
+        const idle = q.units.reduce((k, u) => k + (u.nat === e && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.airborne && u.town === void 0 ? 1 : 0), 0);
+        if (idle < few) continue;
+        const from2 = seaSearch(g2, e, q, { max: NAVY.landing.range });
+        if (home2.some((h) => {
+          const path = seaPathTo(from2, h);
+          return !!path && crossingRisk(g2, e, path) <= OPEN.descent.risk;
+        })) here += idle;
+      }
+      threat2 += Math.min(S5.waves * x.sealift, here);
+    }
+    return Math.max(S5.least, Math.ceil(S5.cover * threat2 - 1e-6));
+  }
+  function secondFrontMonth(g2, nat) {
+    if (!secondFrontOn(g2) || nat === g2.human) return;
+    earlyMonth(g2, nat);
+    if (!MIDDLE_EAST.floor[nat]) return;
+    const S5 = SECONDFRONT.guard, k = `st:guard:${nat}`, at8 = `st:guardAt:${nat}`;
+    let guard = homeGuard(g2, nat);
+    if (flag2(g2, k) > guard && flag2(g2, at8) > 0 && g2.turn + 1 - flag2(g2, at8) < S5.keep) guard = flag2(g2, k);
+    else if (guard > S5.least) g2.flags[at8] = g2.turn + 1;
+    else delete g2.flags[at8];
+    g2.flags[k] = guard;
+    secondFrontWatch.tell?.({ turn: g2.turn, nat, what: "guard", guard });
   }
   function opensOn(g2, nat, r) {
     if (lostOverSea(g2, nat, r)) return true;
@@ -54444,6 +54788,7 @@
     if (!P2.open.includes(r.owner) || P2.not?.includes(r.name)) return false;
     const from2 = P2.from?.[r.owner];
     if (from2 === void 0 || !dated(g2) || !r.nb.length || g2.turn >= from2) return true;
+    if (earlyOn(g2, nat, r)) return true;
     const lapse = P2.lapse?.[r.owner];
     return !!lapse && entered2(g2, lapse);
   }
@@ -54607,6 +54952,15 @@
     const ours2 = staffsOwn(g2) ? [...n.atWar].sort().find((e) => g2.nations[e]?.alive && g2.nations[e].capital >= 0 && holdsOurs(g2, nat, e) && !inTouch(g2, nat, e, home2.on) && inReach(e)) : void 0;
     const first2 = ours2 !== void 0 && kept8 !== ours2 && !lodgment(g2, nat);
     const by2 = `st:foeCh:${nat}`, chosen = flag2(g2, by2) === 1;
+    const sf = !first2 && !lodgment(g2, nat) && !(kept8 && atWar(g2, nat, kept8) && neighbourAcrossTheWater(g2, nat, kept8)) ? planFoe(g2, nat, from2, (e) => !inTouch(g2, nat, e, home2.on) && inReach(e)) : null;
+    if (sf) {
+      if (sf !== kept8) {
+        g2.flags[key10] = ids2.indexOf(sf) + 1;
+        g2.flags[by2] = 1;
+        g2.flags[at8] = g2.turn;
+      }
+      return { foe: sf, L: D5, second: true };
+    }
     if (kept8 && g2.nations[kept8].alive && atWar(g2, nat, kept8) && !later && !first2) {
       if (g2.turn - flag2(g2, at8) < (chosen ? D5.every : 12) || lodgment(g2, nat)) return { foe: kept8, L: D5, second: true };
       if (inReach(kept8) && !inTouch(g2, nat, kept8, home2.on) && (!chosen || quietWith(g2, nat, kept8) >= D5.after || seaChance(g2, nat, kept8, from2))) {
@@ -54647,6 +55001,7 @@
     g2.flags[at8] = g2.turn;
     return { foe: best, L: D5, second: true };
   }
+  var abroadWatch = { tell: null };
   function abroad(g2, nat) {
     const D5 = OPEN.descent, n = g2.nations[nat];
     const ids2 = Object.keys(g2.nations);
@@ -54655,66 +55010,95 @@
     const room2 = (p) => roomLeft(g2, p, nat, placed(g2, p, nat).filter((u) => u.nat !== nat).length, placed(g2, p, nat).filter((u) => u.nat === nat)) >= D5.force;
     if (foe && quay && g2.nations[foe].alive && atWar(g2, nat, foe) && allied(g2, nat, quay.ctrl) && room2(quay) && (g2.turn - flag2(g2, at8) < 3 || lodgment(g2, nat, 1)?.short)) return { foe, quay };
     if (flag2(g2, none4) === g2.turn) return null;
-    const drop3 = () => {
+    const drop3 = (why = "") => {
       delete g2.flags[kf];
       delete g2.flags[kq];
       g2.flags[none4] = g2.turn;
+      if (why) abroadWatch.tell?.({ turn: g2.turn, nat, why });
       return null;
     };
+    const byMap = secondFrontOn(g2) && (SECONDFRONT.plan?.clear ?? 0) > 0;
     const foes = [...n.atWar].sort().filter((e) => {
       const x = g2.nations[e];
-      return !!x?.alive && x.capital >= 0 && quietWith(g2, nat, e) >= (D5.abroad ?? 3);
+      return !!x?.alive && x.capital >= 0 && (byMap || quietWith(g2, nat, e) >= (D5.abroad ?? 3));
     });
-    if (!foes.length) return drop3();
+    if (!foes.length) return drop3("no enemy quiet long enough");
     const shores = foes.map((e) => harbours(g2, e).filter((r) => opensOn(g2, nat, r) || opensSoon(g2, nat, r)));
-    if (!shores.some((s) => s.length)) return drop3();
+    if (!shores.some((s) => s.length)) return drop3(`no shore of the list open (${foes.join(",")})`);
     const home2 = homeGround(g2, nat).on;
     const seen2 = new Uint8Array(g2.regions.length);
     const idle = [];
+    const clear = secondFrontOn(g2) ? SECONDFRONT.plan?.clear ?? 0 : 0;
+    const far2 = clear > 0 ? new Int16Array(g2.regions.length).fill(-1) : null;
+    const armed = (x) => x.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, nat, u.nat) && staffKnows(g2, nat, u).level !== "none");
     for (const r0 of g2.regions) {
       if (seen2[r0.id] || home2[r0.id] || !allied(g2, nat, r0.ctrl)) continue;
       const q = [r0.id];
       seen2[r0.id] = 1;
       let front = false, mine6 = 0;
+      const edge5 = [];
       for (let i = 0; i < q.length; i++) {
         const r = g2.regions[q[i]];
-        if (hostileUnits(g2, r, nat).length) front = true;
+        let here = hostileUnits(g2, r, nat).length > 0, troops = here;
         for (const u of r.units) if (u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng") mine6++;
         for (const j of r.nb) {
           const c = g2.regions[j].ctrl;
-          if (atWar(g2, nat, c)) front = true;
-          else if (!seen2[j] && !home2[j] && allied(g2, nat, c)) {
+          if (atWar(g2, nat, c)) {
+            here = true;
+            if (far2 && !troops && armed(g2.regions[j])) troops = true;
+          } else if (!seen2[j] && !home2[j] && allied(g2, nat, c)) {
             seen2[j] = 1;
             q.push(j);
           }
         }
+        if (here) front = true;
+        if (far2 && troops) {
+          far2[r.id] = 0;
+          edge5.push(r.id);
+        }
       }
-      if (!front && mine6 >= D5.force) {
+      if (mine6 < D5.force) continue;
+      if (!front) {
         for (const id of q) if (g2.regions[id].port && g2.regions[id].seas.length > 0) idle.push(g2.regions[id]);
+        continue;
       }
+      if (!far2) continue;
+      for (let i = 0; i < edge5.length; i++) for (const j of g2.regions[edge5[i]].nb) if (far2[j] < 0 && seen2[j] && !home2[j] && allied(g2, nat, g2.regions[j].ctrl)) {
+        far2[j] = far2[edge5[i]] + 1;
+        edge5.push(j);
+      }
+      for (const id of q) if ((far2[id] < 0 || far2[id] >= clear) && g2.regions[id].port && g2.regions[id].seas.length > 0) idle.push(g2.regions[id]);
     }
-    if (!idle.length) return drop3();
+    if (!idle.length) return drop3("no quiet harbour abroad");
     const shut = g2.seas.map((z) => closedTo(g2, z.id, nat));
     let best = null, bw = 0, bs = Infinity, bh = -1;
     let near2 = null, bd = Infinity;
+    const lands2 = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
     for (const p of idle) {
-      if (!room2(p)) continue;
+      if (!room2(p)) {
+        abroadWatch.tell?.({ turn: g2.turn, nat, why: `${p.name}: no room` });
+        continue;
+      }
       const d = new Int16Array(g2.regions.length).fill(-1);
       const q = [p.id];
       d[p.id] = 0;
       let spare2 = 0;
       for (let i = 0; i < q.length; i++) {
         const r = g2.regions[q[i]];
-        const own2 = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng");
-        spare2 += r.id === p.id ? own2.length : Math.min(own2.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, own2.length - 1));
+        const all = r.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng");
+        const own2 = byMap ? all.filter(lands2) : all;
+        spare2 += r.id === p.id ? own2.length : Math.min(own2.filter((u) => !KIND[u.kind].mobile).length, Math.max(0, all.length - 1));
         if (d[r.id] >= 3) continue;
         for (const j of r.nb) if (d[j] < 0 && allied(g2, nat, g2.regions[j].ctrl)) {
           d[j] = d[r.id] + 1;
           q.push(j);
         }
       }
-      if (spare2 < D5.force) continue;
-      const stands3 = D5.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng").length + spare2 : 0;
+      if (spare2 < D5.force) {
+        abroadWatch.tell?.({ turn: g2.turn, nat, why: `${p.name}: ${spare2} corps within three marches` });
+        continue;
+      }
+      const stands3 = D5.stands ? 100 * p.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && (!byMap || lands2(u))).length + spare2 : 0;
       foes.forEach((e, k) => {
         const w = quayWorth(g2, nat, p, shores[k], shut);
         const even = w.worth > 0 && Math.abs(w.worth - bw) <= 1e-9;
@@ -54735,7 +55119,7 @@
       if (foe && quay && foes.includes(foe) && shores[foes.indexOf(foe)].length && idle.includes(quay) && room2(quay)) return { foe, quay };
       if (near2 !== null && bd <= NAVY.landing.range) best = near2;
     }
-    if (!best) return drop3();
+    if (!best) return drop3(`no lane from ${idle.length} quiet harbours`);
     const got = best;
     g2.flags[kf] = ids2.indexOf(got.foe) + 1;
     g2.flags[kq] = got.quay.id + 1;
@@ -54756,6 +55140,14 @@
     const target = D5.afresh ? 1 + hashString(`${you}:${[...new Set(listed18.map((r) => r.owner))].sort().join(",")}`) % 1e6 : 0;
     const room2 = (p) => !D5.room || roomLeft(g2, p, nat, placed(g2, p, nat).filter((u) => u.nat !== nat).length, placed(g2, p, nat).filter((u) => u.nat === nat)) >= sea.L.force;
     const kept8 = g2.regions[flag2(g2, key10) - 1];
+    const wait = secondFrontOn(g2) && !lod?.short && planOn(g2, nat, you) ? SECONDFRONT.plan.wait ?? 0 : 0;
+    if (wait > 0 && kept8 && kept8.ctrl === nat && (!target || flag2(g2, tk) === target) && room2(kept8)) {
+      if (quayWorth(g2, nat, kept8, shores, shut).worth > 0) {
+        g2.flags[at8] = g2.turn;
+        return kept8;
+      }
+      if (g2.turn - flag2(g2, at8) < wait) return kept8;
+    }
     const fresh6 = !!kept8 && kept8.ctrl === nat && g2.turn - flag2(g2, at8) < 6 && (!target || flag2(g2, tk) === target);
     if (fresh6 && room2(kept8) && quayWorth(g2, nat, kept8, shores, shut).worth > 0) return kept8;
     let best = null, bw = 0, bs = Infinity;
@@ -55477,7 +55869,7 @@
       rows.push({ claim: { id: `ns-${x}-${me}-${g2.flags[claimKeys(x).nth] ?? 0}`, nat: x, on: me, ground: [at8.name], name: at8.name, why: "", wakes }, held: false, weight: Math.min(own2, his) / Math.max(own2, his, 1) * (b.home ? SANDBOX.claims.home : 1) });
     }
     const today = (c) => ({ ...c, wakes: 0 });
-    const ready2 = rows.filter((r) => moment2(g2, today(r.claim)) !== null), pool = ready2.length ? ready2 : rows;
+    const ready3 = rows.filter((r) => moment2(g2, today(r.claim)) !== null), pool = ready3.length ? ready3 : rows;
     const held5 = pool.filter((r) => r.held).sort((x, y) => x.claim.wakes - y.claim.wakes || (x.claim.nat < y.claim.nat ? -1 : 1))[0];
     if (held5) {
       g2.flags[claimKeys(held5.claim.nat).wakes] = Math.min(held5.claim.wakes, wakes);
@@ -60378,7 +60770,7 @@
     if (!N?.alive || !N.atWar.length) return;
     const road = railheads(g2, nat);
     if (!road) return;
-    const ready2 = tendDumps(g2, nat);
+    const ready3 = tendDumps(g2, nat);
     const fed2 = /* @__PURE__ */ new Map();
     for (const c of g2.corps) {
       if (c.nat !== nat || c.dead || c.kind === "fort" || !c.supplied || !(road[c.reg] >= 1)) continue;
@@ -60409,7 +60801,7 @@
     const runs = [];
     for (const [to, divs] of [...fed2].sort((a, b) => a[0] - b[0])) {
       let from2 = null;
-      for (const r of ready2) {
+      for (const r of ready3) {
         const d = r.road[to];
         if (d < 0 || d >= road[to] || r.dump.stock < divs) continue;
         if (!from2 || d < from2.road[to] || d === from2.road[to] && r.dump.region < from2.dump.region) from2 = r;
@@ -60896,11 +61288,11 @@
     const rule = "An enemy staff that means to attack sends an agent in behind the sector first: a saboteur for the railway on your home ground, rifles for the partisans in ground you occupy, and a watcher on the province itself. An enemy agent uncovered just behind your front is a warning of where the blow will fall.";
     return [rule, armedAgainstWords(g2)].filter(Boolean).join(" ");
   }
-  function eyesSector(g2, nat, foe, ready2) {
+  function eyesSector(g2, nat, foe, ready3) {
     if (!staffSpiesOn(g2)) return null;
     const sides = [foe, ...g2.order.filter((a) => a !== foe && a !== nat && !!g2.nations[a]?.alive && allied(g2, a, foe))];
     for (const a of sides) {
-      const e = effortsOn(g2, nat, a).find((x) => x.to >= g2.turn + ready2);
+      const e = effortsOn(g2, nat, a).find((x) => x.to >= g2.turn + ready3);
       if (e) return { nat: a, target: e.target, effort: e };
     }
     for (const a of sides) {
@@ -60909,15 +61301,15 @@
     }
     return null;
   }
-  function staffWeighs(g2, nat, foe, places6, ready2) {
-    const s = eyesSector(g2, nat, foe, ready2);
+  function staffWeighs(g2, nat, foe, places6, ready3) {
+    const s = eyesSector(g2, nat, foe, ready3);
     if (!s || !places6.some((p) => p.reg === s.target)) return places6;
     const share2 = SPYSTAFF.eyes.share;
     const rest = places6.reduce((t, p) => t + (p.reg === s.target ? 0 : p.w), 0);
     return places6.map((p) => p.reg === s.target ? { reg: p.reg, w: Math.max(p.w, rest * share2 / (1 - share2)) } : p);
   }
-  function staffRepost(g2, nat, f, taken3, ready2) {
-    const s = eyesSector(g2, nat, f.nat, ready2);
+  function staffRepost(g2, nat, f, taken3, ready3) {
+    const s = eyesSector(g2, nat, f.nat, ready3);
     if (!s || f.reg === s.target || taken3.has(s.target)) return null;
     const e = s.effort;
     const key10 = e ? `ss:eye:${f.nat}:${e.nat}:${e.first}` : eyeKey(f.nat);
@@ -62904,7 +63296,7 @@
 
   // ../../src/campaign/support.ts
   var SUPPORT = support_default;
-  var weight = (c) => c.divs * c.str;
+  var weight2 = (c) => c.divs * c.str;
   var clamp012 = (x) => Math.max(0, Math.min(1, x));
   var listAnd3 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var cap10 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -62938,7 +63330,7 @@
     let all = 0, carry = 0, tanks = 0, guns2 = 0, destroyers = 0, handHeld = 0, kit = true, against = 0;
     for (const d of defenders) {
       if (isTeam(d)) continue;
-      const k = weight(d);
+      const k = weight2(d);
       all += k;
       if (d.kind === "arm") {
         tanks += k;
@@ -62966,7 +63358,7 @@
     let armour = 0, tw = 0;
     for (const c of attackers2) {
       if (c.kind !== "arm") continue;
-      const k = weight(c);
+      const k = weight2(c);
       tw += k;
       armour += k * (T3.armour.filter((id) => hasTech(g2, c.nat, id)).length - due);
     }
@@ -62987,7 +63379,7 @@
     let all = 0, foot = 0;
     for (const c of attackers2) {
       if (isTeam(c)) continue;
-      const k = weight(c);
+      const k = weight2(c);
       all += k;
       if (isFoot(c)) foot += k;
     }
@@ -63002,7 +63394,7 @@
     let all = 0, have = 0;
     for (const c of attackers2) {
       if (isTeam(c)) continue;
-      const k = weight(c);
+      const k = weight2(c);
       all += k;
       if (isFoot(c) && hasTech(g2, c.nat, SUPPORT.tech.support)) have += k;
     }
@@ -63017,7 +63409,7 @@
     let all = 0, mg = 0;
     for (const d of defenders) {
       if (isTeam(d)) continue;
-      const k = weight(d);
+      const k = weight2(d);
       all += k;
       if (carries(d) && hasTech(g2, d.nat, SUPPORT.tech.support)) mg += k * (M4.open + (1 - M4.open) * f.works(d));
       if (mgUp && carries(d)) mg += k * (M4.open + (1 - M4.open) * f.works(d)) * mgUp / M4.defence;
@@ -63025,7 +63417,7 @@
     let mine6 = 0, armour = 0;
     for (const c of attackers2) {
       if (isTeam(c)) continue;
-      const k = weight(c);
+      const k = weight2(c);
       mine6 += k;
       if (c.kind === "arm") armour += k;
     }
@@ -63717,7 +64109,7 @@
         const quays = (row2.from ?? []).map((nm2) => g2.byName[nm2]).filter((r) => !!r && r.port && allied(g2, nat, r.ctrl) && main.every((c) => door(g2, c, r)));
         const again = main.filter((c) => g2.flags[`bsl:${c.id}`] === g2.turn);
         const spent = again.map((c) => c.ap);
-        const ready2 = (on2) => again.forEach((c, k2) => {
+        const ready3 = (on2) => again.forEach((c, k2) => {
           c.ap = on2 ? Math.max(spent[k2], Math.min(4, c.apMax)) : spent[k2];
         });
         let why = "none of its ports is its side's";
@@ -63730,10 +64122,10 @@
             why = "a corps of it is shut in";
             break;
           }
-          ready2(true);
+          ready3(true);
           const no2 = onOwnShipping(nat, () => whyNotLand(g2, main, to)) ?? reckons(main, true);
           if (no2) {
-            ready2(false);
+            ready3(false);
             why = no2;
             continue;
           }
@@ -63741,7 +64133,7 @@
           bookWatch.tell?.({ row: row2, what: "due", to, force: [...main, ...aboard] });
           const res = onOwnShipping(nat, () => landCorps(g2, main, to, row2.met ? (cs, at8) => fightMet(g2, [...cs, ...aboard], at8, row2, { sea: 1 }) : void 0, true));
           if (!res.ok) {
-            ready2(false);
+            ready3(false);
             why = res.why ?? "the landing could not sail";
             continue;
           }
@@ -63961,8 +64353,8 @@
       besides3[place4] = K5?.rows ?? [];
       strength3[place4] = !K5 || K5.chance >= ask;
     }
-    const ready2 = fleet && onQuays.length >= asked4 && (pressed2 || Object.values(strength3).every((v) => v !== false));
-    return { fleet, forces: onQuays.length, asked: asked4, strength: strength3, waves: waves2, beside: besides3, ready: ready2 };
+    const ready3 = fleet && onQuays.length >= asked4 && (pressed2 || Object.values(strength3).every((v) => v !== false));
+    return { fleet, forces: onQuays.length, asked: asked4, strength: strength3, waves: waves2, beside: besides3, ready: ready3 };
   }
   function gatherFleet(g2, nat, R3) {
     const f = fleetsOf(g2, nat).find((x) => x.name === R3.gather.fleet);
@@ -64579,9 +64971,9 @@
     if (roads2.some((x) => (x.as.strikes ?? []).some((s) => s.fleet === R3.gather.fleet) && armyOnQuays(g2, nat, x.as))) gatherFleet(g2, nat, R3);
     const best = (list10) => list10.reduce((a, b) => a && a.want >= b.want ? a : b, null);
     const favoured2 = best(roads2.filter((x) => x.want > 0));
-    const ready2 = (x) => x.test.ready && mustered(g2, nat, op, x);
-    if (roads2.some(ready2) && g2.flags[READY] === void 0) g2.flags[READY] = g2.turn;
-    const pick5 = favoured2 && ready2(favoured2) ? favoured2 : pressed2 ? best(roads2.filter((x) => x.want > 0 && x.road.oil && ready2(x))) : null;
+    const ready3 = (x) => x.test.ready && mustered(g2, nat, op, x);
+    if (roads2.some(ready3) && g2.flags[READY] === void 0) g2.flags[READY] = g2.turn;
+    const pick5 = favoured2 && ready3(favoured2) ? favoured2 : pressed2 ? best(roads2.filter((x) => x.want > 0 && x.road.oil && ready3(x))) : null;
     let chance2 = 0, struck3 = false;
     if (pick5) {
       const waited = g2.turn - (g2.flags[READY] ?? g2.turn);
@@ -64601,7 +64993,7 @@
       turn: g2.turn,
       terms: terms2,
       pressed: pressed2,
-      roads: roads2.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: ready2(x), forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
+      roads: roads2.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: ready3(x), forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
       favoured: favoured2?.road.id ?? null,
       pick: pick5?.road.id ?? null,
       chance: chance2,
@@ -64706,8 +65098,8 @@
   var sourceForming = (g2, nat, row2) => Array.isArray(row2[6]?.from) && datedRows().some((r, j) => r[1] === nat && row2[6].from.includes(r[2]) && g2.turn >= r[0] && g2.turn - r[0] <= 1 && rowComes(g2, nat, j) === "due");
   function gather(g2, nat, op, rows, first2, how) {
     const U = ROADS.muster, n = g2.nations[nat], all = datedRows(), called = [];
-    const landing2 = new Set((op.landings ?? []).map((L3) => L3.corps));
-    const rank2 = (i) => first2.has(all[i][2]) ? 0 : landing2.has(all[i][2]) ? 1 : 2;
+    const landing3 = new Set((op.landings ?? []).map((L3) => L3.corps));
+    const rank2 = (i) => first2.has(all[i][2]) ? 0 : landing3.has(all[i][2]) ? 1 : 2;
     const open4 = rows.filter((i) => !g2.flags[`sent:${i}`] && g2.flags[mRow(i)] === void 0).sort((a, b) => rank2(a) - rank2(b) || a - b);
     let budget = U.pace * how.pace;
     for (const i of open4) {
@@ -65046,112 +65438,6 @@
     if (!road || !R3 || nat !== PACIFIC.power || op.id !== R3.choice || !op.fronts) return null;
     return { op: asGoes(g2, nat, op), fronts: frontsOf(road, op.fronts) };
   };
-
-  // ../../data/campaign/middle-east.json
-  var middle_east_default = {
-    _about: "Britain's army between home and the Middle East (ruling 229, part 1, with the historian's facts: /mnt/project-files/historian/ruling-229-facts.md, section 1). The grand campaign only, and only for a country the computer runs. 'floor': the field corps its staff keeps at home, from the record. From June 1940 to June 1941 (turns 10 to 22) the Chiefs kept at least twelve divisions in reserve apart from the troops on the beaches, about a third of the field army; from July 1941 to the end of 1942 (turns 23 to 40) about a quarter. The five home commands that hold in place stand for the beach troops and are not counted either way; the field corps are the country's corps that do not hold in place, wherever they stand (the Commonwealth's rows in the desert count among them, as the army the floor is measured against, and never as troops at home). No corps leaves the homeland by sea while its going would leave fewer than 'share' of them at home: not to a landing, not across a narrow sea, not to Egypt. Before turn 10 and after turn 40 no floor is set beyond the five commands. 'reinforce': at the stops of the history dial from 'stop' on, the staff sails its spare field corps from home to the first of the harbours in 'to' its side holds, with room, by the sailing every staff's corps take (one month, as far as the sea lets them), for as long as the theatre's threat outweighs home's. A theatre's threat is the strength of the enemy's corps in or next to the ground its side holds there, joined by land to that harbour; home's is what can really cross the sea to it: the strongest of each enemy's corps in a harbour within a landing's range of its coast, as many as 'waves' months of his shipping carry. Each is weighed against the strength its side stands there with, the threat counted 'cover' times over: a corps sails while the theatre is short and shorter than home. No corps sails over a crossing more dangerous than 'risk', and the sealift caps how many go in a month. 'by' names the seas a sailing to the theatre may cross, and a way that needs any other is not taken (empty: any). Where no harbour at home has a way open to the theatre (with Italy at war the Mediterranean is over 'risk'), the staff sends its spare field corps round the Cape instead, as the War Cabinet did in August 1940 (the design director's b460): under the same weighing, floor and sealift, put to sea from home with no loss on the way (the escorted troop convoys round the Cape lost very little), they land 'cape' months later at the theatre's harbour, or at the nearest its side holds on that front if the enemy has taken it, by the arrival rows' own code. At sea a corps counts in its country's field army, and neither at home nor in the theatre; the staff counts one already at sea for the theatre as on its way. A player's Britain sails as it always has. Stops 1 and 2 keep history's arrival rows alone.",
-    floor: {
-      UK: [
-        { from: 10, to: 22, share: 0.3333333333333333 },
-        { from: 23, to: 40, share: 0.25 }
-      ]
-    },
-    reinforce: {
-      UK: { theatre: "desert", to: ["Alexandria", "Port Said"], stop: 3, risk: 0.1, cover: 1.3, waves: 2, by: [], cape: 2 }
-    }
-  };
-
-  // ../../src/campaign/middleeast.ts
-  var MIDDLE_EAST = middle_east_default;
-  var field3 = (c, nat) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.hold;
-  var homeland = (r, nat) => r.owner === nat && !r.overseas;
-  function floorShare(g2, nat) {
-    if (g2.flags.open !== 1 || nat === g2.human || noScript(g2)) return null;
-    return MIDDLE_EAST.floor[nat]?.find((f) => g2.turn >= f.from && g2.turn <= f.to)?.share ?? null;
-  }
-  var counted = /* @__PURE__ */ new WeakMap();
-  var fieldNow = (g2, nat) => g2.corps.filter((c) => field3(c, nat)).length + voyagesOf(g2, nat).filter((v) => field3(v.corps, nat)).length;
-  var fieldSize = (g2, nat) => {
-    const m = counted.get(g2)?.[nat];
-    return m && m[0] === g2.turn ? m[1] : fieldNow(g2, nat);
-  };
-  function countField(g2, nat) {
-    if (floorShare(g2, nat) === null) return;
-    const m = counted.get(g2) ?? {};
-    m[nat] = [g2.turn, fieldNow(g2, nat)];
-    counted.set(g2, m);
-  }
-  function homeFloor(g2, nat) {
-    const share2 = floorShare(g2, nat);
-    if (share2 === null) return 0;
-    return Math.ceil(share2 * fieldSize(g2, nat) - 1e-6);
-  }
-  function mayLeave(g2, nat) {
-    if (floorShare(g2, nat) === null) return Infinity;
-    const home2 = g2.corps.filter((c) => field3(c, nat) && homeland(g2.regions[c.reg], nat)).length;
-    return Math.max(0, home2 - homeFloor(g2, nat));
-  }
-  var leavesHome = (g2, nat, from2) => homeland(from2, nat) && floorShare(g2, nat) !== null;
-  var weight2 = (us) => us.reduce((s, u) => s + u.divs * u.str, 0);
-  function theatreFront(g2, nat, ground, ports) {
-    const at8 = ports.find((p) => allied(g2, nat, p.ctrl));
-    if (!at8) return null;
-    const on2 = /* @__PURE__ */ new Set([at8.id]);
-    const list10 = [at8.id];
-    for (let i = 0; i < list10.length; i++) for (const j of g2.regions[list10[i]].nb) if (!on2.has(j) && ground.has(j) && allied(g2, nat, g2.regions[j].ctrl)) {
-      on2.add(j);
-      list10.push(j);
-    }
-    const near2 = new Set(on2);
-    for (const id of on2) for (const j of g2.regions[id].nb) near2.add(j);
-    let threat2 = 0, held5 = 0;
-    for (const id of near2) for (const u of g2.regions[id].units) {
-      if (u.dead || u.kind === "eng") continue;
-      if (atWar(g2, u.nat, nat) && u.kind !== "fort") threat2 += u.divs * u.str;
-      else if (on2.has(id) && allied(g2, u.nat, nat)) held5 += u.divs * u.str;
-    }
-    return { at: at8, on: on2, threat: threat2, held: held5 };
-  }
-  function homeThreat(g2, nat, waves2) {
-    const coast = new Uint8Array(g2.seas.length);
-    let held5 = 0;
-    for (const r of g2.regions) {
-      if (!homeland(r, nat)) continue;
-      for (const u of r.units) if (!u.dead && u.kind !== "eng" && allied(g2, u.nat, nat)) held5 += u.divs * u.str;
-      if (r.port) for (const z of r.seas) coast[z] = 1;
-    }
-    let threat2 = 0;
-    for (const e of [...g2.nations[nat].atWar].sort()) {
-      const x = g2.nations[e];
-      if (!x?.alive || x.dormant || x.sealift <= 0) continue;
-      const d = new Int16Array(g2.seas.length).fill(-1);
-      const q = [];
-      for (let z = 0; z < g2.seas.length; z++) if (coast[z]) {
-        d[z] = 1;
-        q.push(z);
-      }
-      for (let i = 0; i < q.length; i++) {
-        if (d[q[i]] >= NAVY.landing.range) continue;
-        for (const j of g2.seas[q[i]].adj) if (d[j] < 0 && canPass(g2, j, q[i], e)) {
-          d[j] = d[q[i]] + 1;
-          q.push(j);
-        }
-      }
-      const ready2 = [];
-      for (const r of g2.regions) {
-        if (!r.port || r.ctrl !== e || !r.seas.some((z) => d[z] > 0)) continue;
-        for (const u of r.units) if (u.nat === e && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.town) ready2.push(u);
-      }
-      ready2.sort((a, b) => b.divs * b.str - a.divs * a.str || a.id - b.id);
-      threat2 += weight2(ready2.slice(0, Math.max(0, Math.round(waves2 * x.sealift))));
-    }
-    return { threat: threat2, held: held5 };
-  }
-  function reinforceRules(g2, nat) {
-    const R3 = MIDDLE_EAST.reinforce[nat];
-    if (!R3 || g2.flags.open !== 1 || nat === g2.human || stopOf(g2) < R3.stop) return null;
-    return R3;
-  }
 
   // ../../src/campaign/fold.ts
   var foldRules = (g2) => g2.flags.open === 1 && !!MANPOWER.fold;
@@ -65970,6 +66256,20 @@
     }
     return rows.filter((c) => grounds2.has(c)).map((c) => ({ c, on: grounds2.get(c) }));
   }
+  function quayInTheatre(g2, nat, ph, ground) {
+    if (!secondFrontOn(g2) || ph?.posture === "redeploy") return ph;
+    const q = g2.regions[(g2.flags[`st:quay:${nat}:o`] ?? 0) - 1];
+    if (!q || !allied(g2, nat, q.ctrl) || g2.turn - (g2.flags[`st:quayAt:${nat}:o`] ?? -99) >= 3) return ph;
+    if (!ground.has(q.id) && !quayRoad(g2, nat, q).some((id) => ground.has(id))) return ph;
+    const want = Math.max(ph?.staging?.[q.name] ?? 0, OPEN.descent.force);
+    return ph ? { ...ph, staging: { ...ph.staging ?? {}, [q.name]: want } } : { from: g2.turn, to: g2.turn, posture: "defend", staging: { [q.name]: want } };
+  }
+  function quayRoad(g2, nat, q) {
+    const d = hops(g2, q.id, (r) => allied(g2, nat, ctl(g2, r)));
+    const on2 = [];
+    for (let id = 0; id < d.length; id++) if (d[id] >= 0 && d[id] <= 3) on2.push(id);
+    return on2;
+  }
   function overseas(g2, nat) {
     const n = g2.nations[nat];
     const ids2 = theatreRegions(g2);
@@ -65977,7 +66277,7 @@
       const open4 = isOpen(g2);
       const phases2 = open4 ? [] : T3.plans[nat];
       if (!(open4 ? apart(g2, k, nat) : phases2 && begun(g2, k)) || !n.alive || !g2.corps.some((c) => c.nat === nat && ids2[k].has(c.reg))) return;
-      const ph = open4 ? theatreStaff(g2, nat, ids2[k], k) : theatrePhase(g2, nat, phases2);
+      const ph = quayInTheatre(g2, nat, open4 ? theatreStaff(g2, nat, ids2[k], k) : theatrePhase(g2, nat, phases2), ids2[k]);
       if (ph?.declare) for (const e of ph.declare) declareWar(g2, nat, e);
       if (!n.alive || !n.atWar.length) return;
       if (ph?.landings) landings(g2, nat, ph, ids2[k]);
@@ -66065,8 +66365,8 @@
     if (open4) plansHold(g2, nat);
     const FR = open4 ? frontsTick(g2, nat) : null;
     if (FR) hopsRead(g2, nat, FR.plan);
-    const planned3 = phaseFor(g2, nat);
-    const ph = planned3?.ifAtWar && !atWar(g2, planned3.ifAtWar[0], planned3.ifAtWar[1]) ? null : planned3;
+    const planned4 = phaseFor(g2, nat);
+    const ph = planned4?.ifAtWar && !atWar(g2, planned4.ifAtWar[0], planned4.ifAtWar[1]) ? null : planned4;
     ordersIssued(g2, nat, ph);
     if (ph?.declare) {
       let go = true;
@@ -66287,14 +66587,49 @@
     const fast = (c) => KIND[c.kind].mobile ? 1 : 0;
     return r.units.filter((u) => u.nat === nat && u.kind !== "fort").sort((a, b) => fast(a) - fast(b));
   }
+  function invasionQuay(g2, nat) {
+    if (!earlyDoor(g2, nat) || !isOpen(g2) || doorQuay(g2, nat)) return null;
+    return seaBase(g2, nat);
+  }
+  var invader = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
   function hold3(g2, nat, ph) {
     if (!ph?.staging || ph.posture === "redeploy") return;
+    const inv = invasionQuay(g2, nat)?.name;
+    const relief = !!inv && watchRelief(g2, nat);
     for (const [name, count6] of Object.entries(ph.staging)) {
       const r = g2.byName[name];
       if (!r || !allied(g2, nat, r.ctrl)) continue;
-      standing(g2, nat, r).filter((u) => watchman(ph, name, u) && !commandAtHome(g2, nat, r, u)).slice(0, count6).forEach((u, k) => {
+      const eased = relief && name !== inv && !!ph.watch?.includes(name);
+      watchFirst(r, nat, standing(g2, nat, r).filter((u) => watchman(ph, name, u, eased) && !commandAtHome(g2, nat, r, u) && (name !== inv || invader(u))), eased).slice(0, count6).forEach((u, k) => {
         if (!KIND[u.kind].mobile || k < 2) massed.add(u.id);
       });
+    }
+    callToQuay(g2, nat, ph);
+  }
+  function callToQuay(g2, nat, ph) {
+    if (!secondFrontOn(g2)) return;
+    const q = g2.regions[(g2.flags[`st:quay:${nat}:o`] ?? 0) - 1];
+    const count6 = q ? ph.staging?.[q.name] ?? 0 : 0;
+    if (!q || !count6 || !allied(g2, nat, q.ctrl)) return;
+    const fit4 = (u) => fights(u) && u.str >= SECONDFRONT.plan.fit;
+    let have = q.units.filter((u) => u.nat === nat && !u.dead && massed.has(u.id) && fit4(u)).length;
+    if (have >= count6) return;
+    const theatre = scope;
+    if (theatre && !theatre.has(q.id)) scope = /* @__PURE__ */ new Set([...theatre, ...quayRoad(g2, nat, q)]);
+    try {
+      const d = hops(g2, q.id, (x) => allied(g2, nat, ctl(g2, x)) && within2(x));
+      const reach3 = Math.max(3, SECONDFRONT.plan.reach ?? 3);
+      const lone = (c) => g2.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort").length < 2;
+      const faced = (c) => g2.regions[c.reg].nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0);
+      const pool = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== "fort" && c.kind !== "eng" && !KIND[c.kind].mobile && fit4(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g2, c) && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach3 && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g2.regions[c.reg].name in ph.staging)).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
+      for (const c of pool) {
+        if (have >= count6) break;
+        walkToward(g2, c, q);
+        massed.add(c.id);
+        have++;
+      }
+    } finally {
+      scope = theatre;
     }
   }
   function keepWards(g2, nat, ph, held5 = massed) {
@@ -66348,11 +66683,27 @@
     return false;
   }
   var commandAtHome = (g2, nat, r, u) => u.hold && leavesHome(g2, nat, r);
-  var watchman = (ph, name, u) => !ph.watch?.includes(name) || !u.hold && u.divs >= 2 && u.kind !== "eng";
+  var watchman = (ph, name, u, relief = false) => !ph.watch?.includes(name) || !u.hold && u.kind !== "eng" && (u.divs >= 2 || relief && isTeam(u) && u.str >= SECONDFRONT.plan.fit);
+  function watchRelief(g2, nat) {
+    const guard = g2.flags[`st:guard:${nat}`];
+    if (guard === void 0 || !invasionQuay(g2, nat)) return false;
+    let stay = 0;
+    for (const c of g2.corps) if (c.nat === nat && !c.dead && c.hold && invader(c) && homeland(g2.regions[c.reg], nat)) stay++;
+    return stay >= guard;
+  }
+  var commandHolds = (r, nat) => r.units.some((u) => u.nat === nat && !u.dead && u.hold && u.divs >= 2 && u.kind !== "eng" && u.kind !== "fort");
+  var watchFirst = (r, nat, us, relief) => {
+    if (!relief) return us;
+    const teams2 = us.filter((u) => !invader(u));
+    return teams2.length ? teams2 : commandHolds(r, nat) ? [] : us;
+  };
   function mass(g2, nat, ph, watchOnly = false) {
     if (!ph?.staging || ph.posture === "redeploy") return;
     const own2 = (r) => r.units.filter((u) => u.nat === nat && u.kind !== "fort");
-    const door2 = !watchOnly && isOpen(g2) ? doorQuay(g2, nat) ?? (choosesOwn(g2, nat) ? seaBase(g2, nat) : null) : null;
+    const byEarly = !watchOnly && earlyDoor(g2, nat);
+    const relief = watchRelief(g2, nat);
+    const abroadQuay = !watchOnly && secondFrontOn(g2) ? g2.regions[(g2.flags[`st:quay:${nat}:o`] ?? 0) - 1]?.name : void 0;
+    const door2 = !watchOnly && isOpen(g2) ? doorQuay(g2, nat) ?? (choosesOwn(g2, nat) || byEarly ? seaBase(g2, nat) : null) : null;
     const loose = !!door2 && (keepsDoor(g2, nat) ? !enemyAtTheDoor(g2, nat) : !frontOnLand(g2, nat, door2));
     const pledge = (name) => !watchOnly && !!ph.pledged?.includes(name);
     const safeAt = (r) => ![r, ...r.nb.map((j) => g2.regions[j])].some((x) => atWar(g2, nat, ctl(g2, x)));
@@ -66366,11 +66717,21 @@
       const count6 = watchOnly ? Math.min(all, coastRules()?.each ?? 1) : all;
       const r = g2.byName[name];
       if (!r || !allied(g2, nat, r.ctrl)) continue;
-      let have = own2(r).filter((u) => massed.has(u.id)).length;
-      if (have >= count6) continue;
-      for (const u of standing(g2, nat, r)) if (have < count6 && !massed.has(u.id) && watchman(ph, name, u) && !commandAtHome(g2, nat, r, u) && (!KIND[u.kind].mobile || have < 2)) {
+      const inv = byEarly && door2?.name === name && !doorQuay(g2, nat);
+      const eased = relief && !inv && !!ph.watch?.includes(name);
+      let have = own2(r).filter((u) => massed.has(u.id) && (!inv || invader(u)) && (!eased || !invader(u))).length;
+      if (have >= count6 || eased && commandHolds(r, nat)) continue;
+      for (const u of watchFirst(r, nat, standing(g2, nat, r).filter((x) => watchman(ph, name, x, eased)), eased)) if (have < count6 && !massed.has(u.id) && !commandAtHome(g2, nat, r, u) && (!inv || invader(u)) && (!KIND[u.kind].mobile || have < 2)) {
         massed.add(u.id);
         have++;
+      }
+      if (inv && have < count6) {
+        const places6 = () => STACK - placed(g2, r, nat).filter((u) => u.kind !== "eng").length;
+        for (const u of own2(r).filter((x) => !invader(x) && !x.hold && x.kind !== "eng" && x.ap > 0 && !massed.has(x.id)).sort((a, b) => a.id - b.id)) {
+          if (places6() >= count6 - have) break;
+          const to = r.nb.map((j) => g2.regions[j]).filter((x) => x.ctrl === nat && !(x.name in ph.staging) && hasRoom(g2, x, u)).sort((a, b) => placed(g2, a, nat).length - placed(g2, b, nat).length || a.id - b.id)[0];
+          if (to) moveCorps2(g2, u, to);
+        }
       }
       if (have < count6 && ph.lent?.length && ph.watch?.includes(name) && r.owner !== nat) {
         const man = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === "inf" && c.divs >= 2 && c.ap >= 4 && !massed.has(c.id) && !lentOut(g2, c) && ph.lent.includes(g2.regions[c.reg].name)).sort((x, y) => x.id - y.id).find((c) => fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length }) && railCorps(g2, c, r));
@@ -66382,14 +66743,22 @@
       const d = hops(g2, r.id, (x) => allied(g2, nat, ctl(g2, x)));
       sworn = pledge(name);
       const first2 = door2?.name === name || sworn;
-      const pool = g2.corps.filter((c) => c.nat === nat && !c.hold && c.kind !== "fort" && !KIND[c.kind].mobile && c.ap > 0 && !massed.has(c.id) && !lentOut(g2, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own2(g2.regions[c.reg]).length >= 2 || first2 && spare2(c, 2))).sort((a, b) => d[a.reg] - d[b.reg] || atkPower(g2, b) - atkPower(g2, a));
+      const noRoom = (c) => !(inv ? hasRoom(g2, r, c) : fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length }));
+      if (name === abroadQuay && !sworn) continue;
+      const pool = g2.corps.filter((c) => c.nat === nat && !c.hold && c.kind !== "fort" && (!KIND[c.kind].mobile || byEarly && first2) && (!inv || invader(c)) && (!eased || !invader(c) && watchman(ph, name, c, true)) && c.ap > 0 && !massed.has(c.id) && !lentOut(g2, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own2(g2.regions[c.reg]).length >= 2 || first2 && spare2(c, 2))).sort((a, b) => d[a.reg] - d[b.reg] || atkPower(g2, b) - atkPower(g2, a));
       for (const c of pool) {
         if (have >= count6) break;
-        if (!fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length })) {
+        if (noRoom(c)) {
           if (islandOf(g2, r)) continue;
           break;
         }
         if (own2(g2.regions[c.reg]).length < 2 && !(first2 && spare2(c, 2))) continue;
+        if (KIND[c.kind].mobile && have >= 2) continue;
+        if (inv && c.ap >= 4 && railCorps(g2, c, r)) {
+          massed.add(c.id);
+          have++;
+          continue;
+        }
         walkToward(g2, c, r);
         if (c.reg === r.id) {
           massed.add(c.id);
@@ -66397,20 +66766,21 @@
         }
       }
       if (first2) {
-        const far2 = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === "inf" && c.ap >= 4 && !massed.has(c.id) && !lentOut(g2, c) && d[c.reg] > 3 && spare2(c, 2)).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
+        const far2 = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && (c.kind === "inf" || byEarly && KIND[c.kind].mobile) && (!inv || invader(c)) && c.ap >= 4 && !massed.has(c.id) && !lentOut(g2, c) && d[c.reg] > 3 && spare2(c, 2)).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
         for (const c of far2) {
           if (have >= count6) break;
-          if (!fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length })) {
+          if (noRoom(c)) {
             if (islandOf(g2, r)) continue;
             break;
           }
           if (!spare2(c, 2)) continue;
+          if (KIND[c.kind].mobile && have >= 2) continue;
           if (railCorps(g2, c, r)) {
             massed.add(c.id);
             have++;
           } else if (railToward(g2, c, r)) have++;
         }
-      } else if (have < count6 && !pool.length && ph.watch?.includes(name) && roomForDivision(g2, r, nat, placed(g2, r, nat).length)) {
+      } else if (have < count6 && !pool.length && !eased && ph.watch?.includes(name) && roomForDivision(g2, r, nat, placed(g2, r, nat).length)) {
         const far2 = g2.corps.filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === "inf" && c.ap >= 4 && !massed.has(c.id) && !lentOut(g2, c) && d[c.reg] > 3 && own2(g2.regions[c.reg]).length >= 3).sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
         const got = far2.slice(0, 12).find((c) => railCorps(g2, c, r));
         if (got) {
@@ -67041,6 +67411,7 @@
     if (!still.length) return ph;
     return { ...ph ?? { name: "", from: g2.turn, to: g2.turn, posture: "defend" }, landings: still };
   }
+  var crossWatch = { tell: null };
   var landingWatch = { tell: null };
   function homeAgain2(g2, nat) {
     const n = g2.nations[nat];
@@ -67109,13 +67480,13 @@
       g2.flags[`st:hopQ:${nat}:${aims}`] = q.id + 1;
       aims++;
     };
-    const planned3 = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Set();
+    const planned4 = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Set();
     for (const L3 of ph?.landings ?? []) {
       const c = g2.corps.find((x) => x.nat === nat && x.name === L3.corps && !x.dead);
       if (!c) continue;
       const q = g2.regions[c.reg], to = L3.to.map((nm2) => g2.byName[nm2]).find((r) => !!r && atWar(g2, nat, r.ctrl));
       if (!q.port || !allied(g2, nat, q.ctrl) || !to || L3.to.includes(q.name)) continue;
-      planned3.add(c);
+      planned4.add(c);
       plans.add(to.id);
       if (aims < HOP_AIMS) aim(q, to);
     }
@@ -67140,7 +67511,7 @@
     }
     const waits4 = (c) => g2.flags[`st:hopUp:${c.id}`] !== void 0;
     const booked2 = farOn(g2);
-    const fit4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && (!c.hold || waits4(c)) && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !planned3.has(c) && !onFront(c) && !(booked2 && bookedAhead(g2, c));
+    const fit4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.airborne && !c.town && c.joint === void 0 && (!c.hold || waits4(c)) && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !planned4.has(c) && !onFront(c) && !(booked2 && bookedAhead(g2, c));
     const quays = /* @__PURE__ */ new Map();
     for (const c of g2.corps) {
       if (!fit4(c)) continue;
@@ -67358,19 +67729,33 @@
   function crossSea(g2, nat, slot) {
     var _a;
     const sea = seaFoe(g2, nat, slot);
-    if (!sea) return;
+    const why = (w) => crossWatch.tell?.({ nat, slot, why: w });
+    const tells = landingsOn(g2) && g2.human !== null && allied(g2, nat, g2.human);
+    if (tells) noteSea(g2, nat, slot, null);
+    if (!sea) {
+      why("no enemy chosen");
+      return;
+    }
     const L3 = sea.L, you = sea.foe;
     const quay = seaBase(g2, nat, slot);
-    if (!quay) return;
+    if (!quay) {
+      why(`${sea.foe}: no quay`);
+      return;
+    }
     const sfx = slot ? ":o" : "";
+    const note4 = (x = {}) => {
+      if (tells) noteSea(g2, nat, slot, { foe: you, quay: quay.id, have: L3.force, need: L3.force, ...x });
+    };
     const day = sea.second && onTheDay(g2, nat, you, sfx);
-    const ready2 = quay.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.airborne && u.supplied && u.str >= 0.7 && u.ap >= u.apMax && !onFront(u)).sort((a, b) => (gunsRule(g2) ? Number(fights(b)) - Number(fights(a)) : 0) || atkPower(g2, b) - atkPower(g2, a) || a.id - b.id);
-    const atQuay = leavesHome(g2, nat, quay) ? ready2.filter((u) => !u.hold) : [...ready2];
-    if (leavesHome(g2, nat, quay)) ready2.splice(0, ready2.length, ...atQuay.slice(0, mayLeave(g2, nat)));
+    const beach2 = sea.second && planOn(g2, nat, you);
+    const ready3 = quay.units.filter((u) => u.nat === nat && !u.dead && u.kind !== "fort" && u.kind !== "eng" && !u.airborne && u.supplied && u.str >= 0.7 && u.ap >= u.apMax && !onFront(u) && (!beach2 || fights(u))).sort((a, b) => (gunsRule(g2) ? Number(fights(b)) - Number(fights(a)) : 0) || atkPower(g2, b) - atkPower(g2, a) || a.id - b.id);
+    const atQuay = leavesHome(g2, nat, quay) ? ready3.filter((u) => !u.hold) : [...ready3];
+    if (leavesHome(g2, nat, quay)) ready3.splice(0, ready3.length, ...atQuay.slice(0, mayLeave(g2, nat)));
     if (sea.second) {
       const ashore2 = lodgment(g2, nat, slot);
+      if (ashore2?.short) note4({ ashore: ashore2.at.id });
       if (ashore2?.short && ashore2.ports.length) {
-        for (const c of ready2) {
+        for (const c of ready3) {
           if (liftLeft(g2, nat) < 1) break;
           if (ashore2.ports.some((p) => fits(g2, p, nat, [c], { rows: placed(g2, p, nat).length }) && holdsAshore(g2, nat, p, [c], followUp(g2, nat, quay, [c], p)) && shipMove(g2, c, p))) {
             c.hold = false;
@@ -67380,7 +67765,7 @@
         return;
       }
       if (ashore2?.short) {
-        const wave = fitWave(g2, ashore2.at, nat, ready2).slice(0, Math.min(liftLeft(g2, nat), islandOf(g2, ashore2.at) ? Infinity : roomLeft(g2, ashore2.at, nat, placed(g2, ashore2.at, nat).length)));
+        const wave = fitWave(g2, ashore2.at, nat, ready3).slice(0, Math.min(liftLeft(g2, nat), islandOf(g2, ashore2.at) ? Infinity : roomLeft(g2, ashore2.at, nat, placed(g2, ashore2.at, nat).length)));
         if (wave.length) {
           const plan = planLanding(g2, wave, ashore2.at);
           const warned = !!plan.hold && !plan.hold.open;
@@ -67395,41 +67780,55 @@
         return;
       }
     }
-    if (sea.second && !slot && neighbourAcrossTheWater(g2, nat, you) && lodgment(g2, nat)) return;
-    if (ready2.length && ready2.length < L3.force) ready2.push(...quayGuests(g2, nat, quay, you).slice(0, L3.force - ready2.length));
+    if (sea.second && !slot && neighbourAcrossTheWater(g2, nat, you) && lodgment(g2, nat)) {
+      note4({ ashore: lodgment(g2, nat).at.id });
+      return;
+    }
+    if (ready3.length && ready3.length < L3.force) ready3.push(...quayGuests(g2, nat, quay, you).slice(0, L3.force - ready3.length));
     const ask = strengthAsked(g2, nat);
-    const most = ask === null || !STRENGTH ? L3.force : Math.max(L3.force, Math.min(ready2.length, liftLeft(g2, nat), STRENGTH.wave, STACK));
+    const most = ask === null || !STRENGTH ? L3.force : Math.max(L3.force, Math.min(ready3.length, liftLeft(g2, nat), STRENGTH.wave, STACK));
     const mixed = (r, w) => {
       if (gunsRule(g2) && !w.some(fights)) return null;
       if (!hostileUnits(g2, r, nat).length) return w;
-      const sent = notTanksAlone(g2, w, ready2, r);
+      const sent = notTanksAlone(g2, w, ready3, r);
       return !sent || sent === w ? sent : [...w.slice(0, -1), sent[sent.length - 1]];
     };
+    const beside2 = sea.second ? planBeside(g2, nat, you) : null;
     const waveFor = (r) => {
-      const pool = fitWave(g2, r, nat, ready2), top = Math.min(most, shoreRoom(g2, r, nat, ready2)), low3 = Math.min(L3.force, top);
+      const pool = fitWave(g2, r, nat, ready3), top = Math.min(most, shoreRoom(g2, r, nat, ready3)), low3 = Math.min(L3.force, top);
       if (top < 1) return null;
+      const more = beside2 ? beside2(r) : 0;
       for (let k = low3; k <= top; k++) {
         const w2 = mixed(r, pool.slice(0, k));
-        if (w2 && lands(g2, r, w2) && holdsAshore(g2, nat, r, w2)) return w2;
+        if (w2 && lands(g2, r, w2) && holdsAshore(g2, nat, r, w2, more)) return w2;
       }
       const w = mixed(r, pool.slice(0, top));
-      return w && lands(g2, r, w) && holdsAshore(g2, nat, r, w, followUp(g2, nat, quay, w, r)) ? w : null;
+      return w && lands(g2, r, w) && holdsAshore(g2, nat, r, w, followUp(g2, nat, quay, w, r) + more) ? w : null;
     };
-    if (sea.second) takeAim(g2, nat, sfx, quay, ready2.slice(0, L3.force), L3, you, ask === null ? null : waveFor);
-    const force4 = ready2.slice(0, Math.min(L3.force, liftLeft(g2, nat)));
+    if (sea.second) takeAim(g2, nat, sfx, quay, ready3.slice(0, L3.force), L3, you, ask === null ? null : waveFor);
+    const force4 = ready3.slice(0, Math.min(L3.force, liftLeft(g2, nat)));
     const ours2 = sea.second && !slot && holdsOurs(g2, nat, you);
     const own2 = ours2 ? atQuay.slice(0, Math.min(L3.force, liftLeft(g2, nat))) : [];
-    if (force4.length < L3.force && !own2.length) return;
+    if (force4.length < L3.force) note4(ready3.length >= L3.force ? { no: "ships" } : { have: ready3.length });
+    if (force4.length < L3.force && !own2.length) {
+      why(`${you}: force ${force4.length} of ${L3.force} at ${quay.name} (ready ${ready3.length}, at quay ${atQuay.length}, may leave ${leavesHome(g2, nat, quay) ? mayLeave(g2, nat) : -1}, lift ${liftLeft(g2, nat)})`);
+      return;
+    }
     const went = (k) => {
       for (const c of force4) c.hold = false;
       g2.flags[`st:seaNext:${nat}${sfx}`] = g2.turn + k;
     };
-    if (g2.turn < (g2.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) return;
+    if (g2.turn < (g2.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) {
+      if (force4.length >= L3.force) note4({ rest: g2.flags[`st:seaNext:${nat}${sfx}`] });
+      why(`${you}: resting`);
+      return;
+    }
     const lodged = g2.regions[(g2.flags[`st:lodged:${nat}${sfx}`] ?? 0) - 1];
     if (lodged && lodged.ctrl === nat && (lodged.port || beachOpen(g2, nat, lodged)) && lodged.nb.some((j) => atWar(g2, nat, g2.regions[j].ctrl))) {
       let sent = 0;
       for (const c of force4) if (c.nat === nat && fits(g2, lodged, nat, [c], { rows: placed(g2, lodged, nat).length }) && holdsAshore(g2, nat, lodged, [c], followUp(g2, nat, quay, [c], lodged)) && shipMove(g2, c, lodged)) sent++;
       if (sent) {
+        note4({ ashore: lodged.id });
         went(2);
         return;
       }
@@ -67466,9 +67865,13 @@
       if (force4.length < L3.force) return;
     }
     const chance2 = sea.second && !ours2 && !neighbourAcrossTheWater(g2, nat, you) ? seaChance(g2, nat, you, slot ? quay.seas : void 0) : null;
-    const atOnce2 = sea.second && (neighbourAcrossTheWater(g2, nat, you) || ours2 || !!chance2);
+    const atOnce2 = sea.second && (neighbourAcrossTheWater(g2, nat, you) || ours2 || !!chance2 || planGo(g2, nat, you));
     const diced = !atOnce2 && hashString(`descent:${g2.seed}:${g2.turn}:${nat}${sfx}`) / 4294967296 >= L3.chance;
-    if (diced && !day) return;
+    if (diced && !day) {
+      note4();
+      why(`${you}: dice`);
+      return;
+    }
     let best = null, bv = 0, bw = false, bz = -1, bf = force4, weak = false, weakMain = false;
     const lesser = (r) => r.nb.length === 0 || !!r.overseas;
     const forceFor = (r) => shoreWave(g2, r, nat, force4).wave;
@@ -67481,28 +67884,57 @@
       shores.sort((a, b) => a.id - b.id);
     }
     const eye = eyeOf2(g2, nat);
+    const no = {};
+    const not = (k, r) => {
+      (no[k] ?? (no[k] = [])).push(r.name);
+    };
     for (const r of shores) {
       const part2 = forceFor(r), men3 = part2.reduce((s, c) => s + c.divs * c.str, 0);
       if (r.ctrl !== you || !r.port) continue;
       if (diced && !opensNow(g2, nat, r)) continue;
       const soon = sea.second && opensSoon(g2, nat, r);
-      if (sea.second && (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r))) continue;
-      if (part2.some((c) => c.nat !== nat && !joinsOn(g2, c.nat, r, nat))) continue;
-      if (!soon && !shoreOpen(g2, r.owner, !!r.overseas, r.name, pacificGround(g2, r))) continue;
+      if (sea.second && (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r))) {
+        not(!soon && !opensOn(g2, nat, r) ? "shut" : "build-up", r);
+        continue;
+      }
+      if (part2.some((c) => c.nat !== nat && !joinsOn(g2, c.nat, r, nat))) {
+        not("guest", r);
+        continue;
+      }
+      if (!soon && !shoreOpen(g2, r.owner, !!r.overseas, r.name, pacificGround(g2, r), earlyOn(g2, nat, r))) {
+        not("dial", r);
+        continue;
+      }
       const plan = planLanding(g2, part2, r);
-      if (plan.why || plan.risk > L3.risk) continue;
+      if (plan.why || plan.risk > L3.risk) {
+        not(plan.why ? "cannot" : "risk", r);
+        continue;
+      }
       const warned = !!plan.hold && !plan.hold.open;
-      if (heedsCard(r) && warned) continue;
-      if (plan.defended && (!plan.assess || oddsAs(g2, nat, plan.assess.odds, r) < L3.odds)) continue;
+      if (heedsCard(r) && warned) {
+        not("sea behind", r);
+        continue;
+      }
+      if (plan.defended && (!plan.assess || oddsAs(g2, nat, plan.assess.odds, r) < L3.odds)) {
+        not("odds", r);
+        continue;
+      }
       const near2 = nearShore(g2, nat, r, eye);
-      if (near2 > L3.near * men3) continue;
+      if (near2 > L3.near * men3) {
+        not("army near", r);
+        continue;
+      }
       const wave = waveFor(r);
       if (!wave) {
         weak = true;
         if (!lesser(r)) weakMain = true;
+        not("strength", r);
         continue;
       }
-      if (soon) continue;
+      if (soon) {
+        not("soon", r);
+        continue;
+      }
       const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (shoreHeld(eye, r, plan.defended) ? 1 : 1.5) - 10 * plan.risk - 0.2 * near2;
       if (!best || v > bv) {
         best = r;
@@ -67512,7 +67944,12 @@
         bf = wave;
       }
     }
-    if (diced && !best) return;
+    const told3 = () => Object.entries(no).map(([k, v]) => `${k} ${v.length} (${v.slice(0, 4).join(", ")})`).join("; ");
+    if (!best || weakMain && lesser(best)) note4({ no: ["soon", "strength", "army near", "odds", "sea behind", "risk", "cannot", "build-up", "guest", "dial", "shut"].find((k) => no[k]) ?? "reach" });
+    if (diced && !best) {
+      why(`${you}: dice, no beach of the day`);
+      return;
+    }
     const since = `st:moreFrom:${nat}${sfx}`;
     if ((g2.flags[`st:more:${nat}${sfx}`] ?? 0) < g2.turn - 2) delete g2.flags[since];
     const waits4 = !!best && weakMain && lesser(best) && g2.turn - (g2.flags[since] ?? g2.turn) < L3.every;
@@ -67520,9 +67957,17 @@
       g2.flags[`st:more:${nat}${sfx}`] = g2.turn;
       (_a = g2.flags)[since] ?? (_a[since] = g2.turn);
     }
-    if (!best || waits4) return;
+    if (!best || waits4) {
+      why(`${you}: ${best ? "waits for the mainland" : "no beach"} from ${quay.name}: ${told3() || "none in reach"}`);
+      return;
+    }
     const res = landCorps(g2, bf, best);
-    if (!res.ok) return;
+    if (!res.ok) {
+      note4({ no: "cannot" });
+      why(`${you}: landing refused at ${best.name}`);
+      return;
+    }
+    if (tells) noteSea(g2, nat, slot, null);
     for (const c of bf) c.hold = false;
     landingWatch.tell?.({ nat, to: best, force: bf, warned: bw, sea: bz, wave: false, taken: !!res.taken });
     if (chance2) openingLanded(g2, nat, chance2, best.id);
@@ -67740,17 +68185,17 @@
     if (!D5) return;
     const shores = g2.regions.filter((r) => beachOpen(g2, nat, r) && r.nb.some((j) => atWar(g2, nat, g2.regions[j].ctrl)));
     if (!shores.length) return;
-    const ready2 = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.hold && !c.airborne && !c.town && c.joint === void 0 && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !onFront(c) && !lentOut(g2, c)).filter((c) => {
+    const ready3 = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && !c.hold && !c.airborne && !c.town && c.joint === void 0 && c.supplied && c.str >= 0.7 * (c.full ?? 1) && c.ap >= c.apMax && !onFront(c) && !lentOut(g2, c)).filter((c) => {
       const q = g2.regions[c.reg];
       return q.port && !q.nb.some((j) => atWar(g2, nat, g2.regions[j].ctrl));
     }).sort((a, b) => atkPower(g2, b) - atkPower(g2, a) || a.id - b.id);
     for (const r of shores) {
       let sent = 0;
-      for (let i = 0; i < ready2.length && sent < WAVE.staff && liftLeft(g2, nat) >= 1; ) {
-        const c = ready2[i], q = g2.regions[c.reg];
+      for (let i = 0; i < ready3.length && sent < WAVE.staff && liftLeft(g2, nat) >= 1; ) {
+        const c = ready3[i], q = g2.regions[c.reg];
         const path = seaPath(g2, nat, q, r, { max: NAVY.landing.range });
         if (path && crossingRisk(g2, nat, path) <= D5.risk && !(leavesHome(g2, nat, q) && mayLeave(g2, nat) < 1) && shipMove(g2, c, r)) {
-          ready2.splice(i, 1);
+          ready3.splice(i, 1);
           sent++;
         } else i++;
       }
@@ -67850,7 +68295,7 @@
       if (sw.left < 1) continue;
       const force5 = sw.wave, men3 = force5.reduce((s, c) => s + c.divs * c.str, 0);
       const soon = opensSoon(g2, nat, r);
-      if (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r) || !soon && !shoreOpen(g2, r.owner, !!r.overseas, r.name, pacificGround(g2, r))) continue;
+      if (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r) || !soon && !shoreOpen(g2, r.owner, !!r.overseas, r.name, pacificGround(g2, r), earlyOn(g2, nat, r))) continue;
       if (force5.some((c) => c.nat !== nat && !joinsOn(g2, c.nat, r, nat))) continue;
       if (!seaPath(g2, nat, quay, r, { max: NAVY.landing.range, surprise: true })) continue;
       const defended = hostileUnits(g2, r, nat).length > 0;
@@ -68150,11 +68595,11 @@
               pool.sort((a, b) => gun2(b) - gun2(a) || (main ? fast(b) - fast(a) : fast(a) - fast(b)) || atkPower(g2, b) - atkPower(g2, a));
               const least = main ? Math.max(1, pool.filter((c) => fast(c)).length) : 1;
               const share2 = rubber.has(j) ? shareAs(g2, nat, target, rubber.get(j)) : 1;
-              let pick5 = null, odds2 = 0, ready2 = 0;
+              let pick5 = null, odds2 = 0, ready3 = 0;
               for (let k = least; k <= pool.length; k++) {
                 const a = assessAs(g2, nat, pool.slice(0, k), target);
                 odds2 = a.odds * share2;
-                ready2 = a.prepared;
+                ready3 = a.prepared;
                 if (odds2 >= 2.6) {
                   pick5 = pool.slice(0, k);
                   break;
@@ -68164,7 +68609,7 @@
               let groups;
               if (!pick5) {
                 const sore = g2.flags.open === 1 && g2.turn - (g2.flags[`relieved:${j}`] ?? -99) <= SIEGE.ai.relieved.months ? SIEGE.ai.relieved.odds : 0;
-                const need = (oddsFor[target.name] ?? minOdds) + DEFENCE.staff.odds * ready2 + sore;
+                const need = (oddsFor[target.name] ?? minOdds) + DEFENCE.staff.odds * ready3 + sore;
                 const grouped = odds2 >= need ? null : staffGroups(g2, nat, pool, free2, target, need / share2);
                 if (odds2 >= need) pick5 = pool;
                 else if (grouped) {
@@ -71411,10 +71856,10 @@
   var holdWeight = (g2, cs) => cs.reduce((sum4, c) => sum4 + (gunsRule(g2) && !fights(c) ? 0 : c.divs * c.str), 0);
   var home = (g2, nat, r) => r.ctrl === r.owner && allied(g2, nat, r.ctrl) && (r.cap || r.fac >= 3 || !!g2.flags[`depot:${r.id}`]);
   function roads(g2, nat, side6, won, lost) {
-    const bySea = !!g2.nations[nat]?.seaSupply;
+    const bySea2 = !!g2.nations[nat]?.seaSupply;
     const out = new Uint8Array(g2.regions.length);
     const walk2 = [];
-    for (const r of g2.regions) if (r.id !== won && !lost.has(r.id) && side6[r.id] && (home(g2, nat, r) || bySea && r.port)) {
+    for (const r of g2.regions) if (r.id !== won && !lost.has(r.id) && side6[r.id] && (home(g2, nat, r) || bySea2 && r.port)) {
       out[r.id] = 1;
       walk2.push(r.id);
     }
@@ -72409,14 +72854,14 @@
   }
   function closeUp(g2, pool, behind5) {
     if (!pool.length || !behind5.length) return { goals: [], ready: [], full: pool, far: [] };
-    const ready2 = [], places6 = behind5.map((b) => {
+    const ready3 = [], places6 = behind5.map((b) => {
       const here = pool.filter((c) => c.reg === b.region).slice(0, spareBehind(b));
-      ready2.push(...here);
+      ready3.push(...here);
       return { ...b, held: [...b.held, ...here] };
     });
-    const rest = pool.filter((c) => !ready2.includes(c)), road = joined2(g2, g2.human, behind5.map((b) => b.region));
+    const rest = pool.filter((c) => !ready3.includes(c)), road = joined2(g2, g2.human, behind5.map((b) => b.region));
     const out = shareOut(g2, rest.filter((c) => road[c.reg]), places6);
-    return { goals: out.goals, ready: ready2, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far };
+    return { goals: out.goals, ready: ready3, full: [...out.full, ...rest.filter((c) => !road[c.reg])], far: out.far };
   }
   function sendReserves(g2, plan, only = -1) {
     const went = [], stayed = [], goals = [];
@@ -72457,12 +72902,12 @@
   function sendNewCorps(g2) {
     const me = g2.human, order2 = newCorpsTo(g2);
     if (!me || order2.to === "home" || !humanUp(g2) || onEve(g2)) return null;
-    const ready2 = /* @__PURE__ */ new Map();
+    const ready3 = /* @__PURE__ */ new Map();
     for (let i = g2.headlines.length - 1; i >= 0 && g2.headlines[i].turn === g2.turn; i--) {
       const h = g2.headlines[i];
-      if (h.ready === "corps" && h.nat === me && h.unit !== void 0) ready2.set(h.unit, h.region);
+      if (h.ready === "corps" && h.nat === me && h.unit !== void 0) ready3.set(h.unit, h.region);
     }
-    const born = g2.corps.filter((c) => ready2.has(c.id) && (ready2.get(c.id) ?? c.reg) === c.reg && !c.dead && c.nat === me && c.kind !== "fort" && c.town === void 0 && !c.job && canOrder(g2, c) && marchOf(g2, c) < 0);
+    const born = g2.corps.filter((c) => ready3.has(c.id) && (ready3.get(c.id) ?? c.reg) === c.reg && !c.dead && c.nat === me && c.kind !== "fort" && c.town === void 0 && !c.job && canOrder(g2, c) && marchOf(g2, c) < 0);
     if (!born.length) return null;
     const gone = [];
     const send3 = (c, to, close4 = false) => {
@@ -73791,6 +74236,8 @@
     chance: { from: 0.6, sure: 1.4, least: 0.85, going: 0.75 },
     _cost: "What an attack costs an ally: 'blood' whatever its size, 'share' more the larger the part of its army it takes ('force' corps make an attack); 'thin' for each whole part its odds fall short of what it asks; 'fear' with the enemy on its own land; 'wish' of what it would sooner go for. Where its general offensive already runs on that front only 'going' of the cost counts.",
     cost: { blood: 1.6, share: 4, force: 5, thin: 12, fear: 4, wish: 0.7, going: 0.35, busy: 0.6 },
+    _land: "A landing from the sea against an enemy (only where second fronts go by the map, secondfront.json): promised for 'months'. It gets 'worth' of the shore its staff has its eye on, and 'plan' where its staff means to land there by itself; it gives 'blood', 'share' more the larger a part of its army lands ('force' corps where nothing else is known), and 'troops' or 'sea' where its staff's last look found the beaches or the crossing too dangerous. 'tied': what an attack of the player's on the same enemy is worth to it besides, since the troops it holds cannot stand behind the beaches.",
+    land: { months: 6, worth: 0.8, plan: 1.2, blood: 2, share: 5, force: 3, troops: 1.2, sea: 1, tied: 1.4 },
     _stand: "Corps kept or lent: the part of its field army they are, times this; and 'far' more for each corps it has to send there.",
     stand: { hold: 9, lend: 13, far: 0.25, fear: 3, brought: 0.7, broughtMost: 4, bring: 3 },
     _threat: "A place is in danger from 'from' times the troops of its own beside it on the other side; more than 'most' counts no further.",
@@ -73812,7 +74259,7 @@
     _keep: "Every month an ally weighs its promise again. It drops it once the deal has fallen this far below nothing: 'tol', more for a loyal one, and a hidden part dealt with each handshake. 'sly': the chance that one with little to gain and no loyalty never meant it. 'grateful': what the player's own part, done, is worth.",
     keep: { nudge: 0.6, tol: 1.2, loyal: 3, grit: 3, sly: 0.35, slyUnder: 2, grateful: 1.5 },
     _trust: "How far the player is told he can trust a promise, from what he can know: how much the ally gains by it, its record, and the odds.",
-    trust: { base: 0.5, goods: 0.3, troops: 0.15, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, likely: 0.68, shaky: 0.42 },
+    trust: { base: 0.5, goods: 0.3, troops: 0.15, landing: 0.12, shore: 0.1, sea: 0.15, gain: 0.07, kept: 0.08, broken: 0.16, thin: 1.1, going: 0.2, likely: 0.68, shaky: 0.42 },
     busyFrom: 0.12,
     quays: 4,
     grace: 1,
@@ -74107,6 +74554,62 @@
     shoresOf3.set(R3, ids2);
     return ids2;
   }
+  function landingOf(g2, nat, e) {
+    const S5 = landingsOn(g2) ? g2.council?.sea : void 0;
+    if (!S5) return null;
+    const all = [nat, `${nat}:o`].map((k, slot) => S5[k] && S5[k].foe === e && S5[k].turn >= g2.turn - 1 ? { ...S5[k], slot } : null).filter((x) => !!x);
+    return all.find((x) => ready(x)) ?? all[0] ?? null;
+  }
+  var ready = (x) => x.ashore === void 0 && x.have >= x.need;
+  var landFoes = (g2, nat) => landingsOn(g2) ? foesWith(g2, nat).filter((e) => landingOf(g2, nat, e)) : [];
+  function aimOf2(g2, nat, e) {
+    const s = landingOf(g2, nat, e), r = s && ready(s) ? g2.regions[(g2.flags[`st:aim:${nat}${s.slot ? ":o" : ""}`] ?? 0) - 1] : void 0;
+    return r && fieldCtrl(g2, r) === e ? r : null;
+  }
+  var shoreWorth = (g2, nat, e) => {
+    const r = aimOf2(g2, nat, e);
+    return r ? worthTo(g2, nat, r) : M.worth.base + M.worth.vp;
+  };
+  var landAsk = (g2, enemy) => ({ kind: "land", enemy, by: g2.turn + M.land.months });
+  function keepsAshore(g2, s) {
+    const F2 = The2(g2, s.foe), F1 = The2(g2, s.foe, true);
+    switch (s.no) {
+      case "strength":
+        return `I could get ashore, but not hold a beach against the troops ${F2} would send.`;
+      case "army near":
+        return `${F1} keeps an army close behind the beaches.`;
+      case "odds":
+        return "The beaches are too well guarded.";
+      case "sea behind":
+        return `${F1} could close the sea behind my men, and starve them out.`;
+      case "risk":
+      case "cannot":
+        return "The crossing is too dangerous for my ships as yet.";
+      case "ships":
+        return "I have the men, but not the ships to carry them.";
+      case "build-up":
+        return "Too few of my troops have crossed the ocean yet.";
+      case "reach":
+        return `${F1} bars every way to a beach just now, by sea or from the air.`;
+      case "dial":
+      case "shut":
+      case "guest":
+        return `My staff sees no opening against ${F2} yet.`;
+      default:
+        return s.rest !== void 0 && s.rest > g2.turn + 1 ? `My ships are back from a landing, and sail again in ${monthName(s.rest)}.` : null;
+    }
+  }
+  var byTroops = (s) => s.no === "strength" || s.no === "army near" || s.no === "odds";
+  var bySea = (s) => s.no === "reach" || s.no === "sea behind" || s.no === "risk" || s.no === "cannot" || s.no === "ships";
+  function landingNow(g2, v) {
+    const s = landingOf(g2, v.by, v.enemy);
+    if (v.met) return v.lost ? `It landed at ${at(g2, v.at)}, and was thrown back.` : `It landed at ${at(g2, v.at)}.`;
+    if (!s) return "Its landing force has gone from the coast.";
+    if (s.ashore !== void 0) return `Its men are ashore at ${at(g2, s.ashore)}.`;
+    if (!ready(s)) return `${s.have} of ${s.need} corps stand at ${at(g2, s.quay)}.`;
+    const why = keepsAshore(g2, s), r = aimOf2(g2, v.by, v.enemy);
+    return `Its force stands ready at ${at(g2, s.quay)}. ${why ? `It says: "${why}"` : r ? `Its staff looks at ${at(g2, r.id)}.` : "It waits for its day."}`;
+  }
   var goodsWords = (good, amt) => good === "pp" ? `${Math.round(amt * BUDGET.scale).toLocaleString("en-US")} in money` : `${Math.round(amt)} ${good === "oil" ? "oil" : "supplies"}`;
   function canSend2(g2, nat, good) {
     const n = g2.nations[nat];
@@ -74192,6 +74695,39 @@
       if (miss > 0.2) out.gives.push({ t: `Gives up ${at(g2, W2.target.id)}, which it wants more`, v: miss, say: `I would sooner go for ${at(g2, W2.target.id)}.` });
     }
   }
+  function askedLanding(g2, nat, x, out, running) {
+    const R3 = readingOf(g2, nat), L3 = M.land, foe = x.enemy ?? "", s = landingOf(g2, nat, foe);
+    if (!g2.nations[foe]?.alive || !atWar(g2, nat, foe)) {
+      out.stop = "I am not at war with that country.";
+      return;
+    }
+    if (!running) {
+      if (!s) {
+        out.stop = `I have no landing force that could sail against ${The2(g2, foe)}.`;
+        return;
+      }
+      if (s.ashore !== void 0) {
+        out.stop = `My men are ashore at ${at(g2, s.ashore)} already. They need every ship I have.`;
+        return;
+      }
+      if (!ready(s)) {
+        out.stop = `My landing force is not together yet: ${s.have || "none"} of the ${s.need} corps it takes ${s.have === 1 ? "stands" : "stand"} at ${at(g2, s.quay)}. Ask me again later.`;
+        return;
+      }
+      if (s.no === "ships") {
+        out.stop = keepsAshore(g2, s);
+        return;
+      }
+    }
+    if (s) out.sea = s;
+    const aim = aimOf2(g2, nat, foe), push = facing4(g2, nat, foe), age = planAge(g2, nat, foe);
+    out.gets.push({ t: aim ? `${at(g2, aim.id)[0].toUpperCase()}${at(g2, aim.id).slice(1)}, or a beach like it` : `A foothold on ground ${The2(g2, foe)} holds`, v: shoreWorth(g2, nat, foe) * L3.worth, say: aim ? `My staff has its eye on ${at(g2, aim.id)}.` : "It is time we went over the water." });
+    if (age > 0) out.gets.push({ t: "Its staff means to land there anyway", v: L3.plan, say: "My staff has been planning it." });
+    if (push > 0.1) out.gets.push({ t: `Pushes ${The2(g2, foe)} back from its own line`, v: push * 1.5, say: `It draws ${The2(g2, foe)} off my own line.` });
+    out.gives.push({ t: "Men lost on the beaches", v: L3.blood + L3.share * Math.min(1, (s?.need ?? L3.force) / Math.max(1, R3.corps)), say: "A landing costs more men than any battle on land." });
+    if (s && !running && (byTroops(s) || bySea(s))) out.gives.push({ t: byTroops(s) ? "Strong troops behind the beaches" : "A dangerous crossing", v: byTroops(s) ? L3.troops : L3.sea, say: keepsAshore(g2, s) ?? "" });
+    if (R3.fear > 0.05) out.gives.push({ t: "Fewer troops to guard its own land", v: R3.fear * M.cost.fear, say: "The enemy stands on my own land. I need my men there." });
+  }
   function askedTroops(g2, nat, x, out, running) {
     const R3 = readingOf(g2, nat), S5 = M.stand, r = g2.regions[x.at], n = x.n ?? 1, where2 = at(g2, r.id), lend = x.kind === "lend";
     if (!allied(g2, nat, fieldCtrl(g2, r))) {
@@ -74221,19 +74757,20 @@
     }
     out.gives.push({ t: `${goodsWords(good, amt)} a month`, v: M.goods.least + amt / Math.max(1, good === "pp" ? payOf(g2, nat) : needOf(g2, nat, good) + 1) * (x.months ?? M.goods.months) * M.goods.give / 3, say: "I need my own stores for my own war." });
   }
-  var offerWorth = (g2, nat, x) => offered(g2, nat, x).v;
-  function offered(g2, nat, x) {
+  var offerWorth = (g2, nat, x, asks2 = []) => offered(g2, nat, x, asks2).v;
+  function offered(g2, nat, x, asks2 = []) {
     const f = faithIn(g2, nat), where2 = x.at !== void 0 ? at(g2, x.at) : "";
     if (x.kind === "goods") {
       const v = goodsWorth(g2, nat, x.good, x.amt, x.months ?? M.goods.months) * (x.then ? M.goods.later * f : 1);
       return { t: `${goodsWords(x.good, x.amt)} a month from you`, v, say: v < 0.5 && x.good !== "pp" ? `I have ${x.good === "oil" ? "oil" : "supplies"} enough.` : "That helps." };
     }
-    if (x.kind === "strike" || x.kind === "busy") {
+    if (x.kind === "strike" || x.kind === "busy" || x.kind === "land") {
       const foe = x.enemy ?? fieldCtrl(g2, g2.regions[x.at]);
+      const beach2 = asks2.some((y) => y.kind === "land" && y.enemy === foe) ? M.land.tied : 0;
       const mine6 = clamp6(fieldArmy(g2, g2.human) * 1.5 / Math.max(1, fieldArmy(g2, foe)), 0.35, 1);
       const own2 = x.at === void 0 ? 0 : g2.regions[x.at].owner === nat ? worthTo(g2, nat, g2.regions[x.at]) * 0.6 : readingOf(g2, nat).wish?.target.id === x.at ? worthTo(g2, nat, g2.regions[x.at]) * 0.4 : 0;
-      const v = atWar(g2, nat, foe) ? (facing4(g2, nat, foe) * M.relief * mine6 + own2 + 0.4) * (x.next ? M.next : 1) * f : 0;
-      return { t: x.next ? `Your word: ${where2} is next` : where2 ? `Your attack on ${where2}` : `Your attack on ${The2(g2, foe)}`, v, say: "Your attack takes weight off me." };
+      const v = atWar(g2, nat, foe) ? (facing4(g2, nat, foe) * M.relief * mine6 + own2 + beach2 + 0.4) * (x.next ? M.next : 1) * f : 0;
+      return { t: x.next ? `Your word: ${where2} is next` : where2 ? `Your attack on ${where2}` : `Your attack on ${The2(g2, foe)}`, v, say: beach2 > 1 ? "Your attack keeps its army away from my beaches." : "Your attack takes weight off me." };
     }
     if (x.kind === "lend") {
       const v = Math.min(M.stand.broughtMost, (x.n ?? 1) * (M.stand.brought + readingOf(g2, nat).fear)) * f;
@@ -74245,8 +74782,9 @@
   function weigh4(g2, nat, asks2, offers2, o = {}) {
     const out = { gets: [], gives: [], sum: 0, stop: null };
     for (const x of asks2) {
-      out.what = x.kind === "goods" ? "goods" : x.kind === "hold" || x.kind === "lend" ? "troops" : "attack";
-      if (x.kind === "strike" || x.kind === "busy") askedAttack(g2, nat, x, out, !!o.running);
+      out.what = x.kind === "goods" ? "goods" : x.kind === "hold" || x.kind === "lend" ? "troops" : x.kind === "land" ? "landing" : "attack";
+      if (x.kind === "land") askedLanding(g2, nat, x, out, !!o.running);
+      else if (x.kind === "strike" || x.kind === "busy") askedAttack(g2, nat, x, out, !!o.running);
       else if (x.kind === "hold" || x.kind === "lend") askedTroops(g2, nat, x, out, !!o.running);
       else if (x.kind === "goods") askedGoods(g2, nat, x, out);
       if (out.stop) {
@@ -74255,7 +74793,7 @@
       }
     }
     for (const x of offers2) {
-      const w = offered(g2, nat, x);
+      const w = offered(g2, nat, x, asks2);
       if (w.v > 0.05) out.gets.push(w);
     }
     if (o.sway) (o.sway > 0 ? out.gets : out.gives).push({ t: o.sway > 0 ? "You talked it round" : "It does not like the plan", v: Math.abs(o.sway), say: o.sway > 0 ? "You have a point." : "I do not like this plan." });
@@ -74271,17 +74809,17 @@
   function trustIn(g2, nat, w) {
     const T3 = M.trust, [k, b] = wordOf(g2, nat);
     const thin = w.odds !== void 0 && w.need !== void 0 ? Math.max(0, (w.need - w.odds) / w.need) : 0;
-    const p = clamp6(T3.base + (w.what === "goods" ? T3.goods : w.what === "troops" ? T3.troops : 0) + T3.gain * w.sum + T3.kept * Math.min(3, k) - T3.broken * Math.min(3, b) - T3.thin * thin + (w.going ? T3.going : 0), 0.05, 0.95);
+    const p = clamp6(T3.base + (w.what === "goods" ? T3.goods : w.what === "troops" ? T3.troops : w.what === "landing" ? T3.landing - (w.sea && byTroops(w.sea) ? T3.shore : w.sea && bySea(w.sea) ? T3.sea : 0) : 0) + T3.gain * w.sum + T3.kept * Math.min(3, k) - T3.broken * Math.min(3, b) - T3.thin * thin + (w.going ? T3.going : 0), 0.05, 0.95);
     const word3 = p >= T3.likely ? "likely" : p >= T3.shaky ? "shaky" : "doubt";
     const R3 = readingOf(g2, nat), record4 = k || b ? `It ${recordWords(k, b)}.` : "";
-    const why = w.going ? "It is attacking there already." : word3 === "likely" ? w.sum >= 3 ? "It needs this as badly as you do." : record4 || "It gains by it." : b > k ? record4 : thin > 0.02 ? "The odds are thin. If the enemy sends more troops there, it will not go." : R3.wish && w.gives.some((x) => x.t.startsWith("Gives up")) ? `It would still rather go for ${at(g2, R3.wish.target.id)}.` : w.what === "goods" ? "It has it to spare today. If its own stores run low, nothing comes." : R3.fear > 0.3 ? "The enemy is on its own land. It may need its army at home." : "It gains little by it. A better chance elsewhere could draw it away.";
+    const why = w.what === "landing" && w.sea ? b > k ? record4 : byTroops(w.sea) ? "There are still too many troops behind the beaches. It sails only once there are fewer." : bySea(w.sea) ? "The sea is not safe enough yet. It sails only once it is." : "Its force stands ready. About three such landings in four come within half a year." : w.going ? "It is attacking there already." : word3 === "likely" ? w.sum >= 3 ? "It needs this as badly as you do." : record4 || "It gains by it." : b > k ? record4 : thin > 0.02 ? "The odds are thin. If the enemy sends more troops there, it will not go." : R3.wish && w.gives.some((x) => x.t.startsWith("Gives up")) ? `It would still rather go for ${at(g2, R3.wish.target.id)}.` : w.what === "goods" ? "It has it to spare today. If its own stores run low, nothing comes." : R3.fear > 0.3 ? "The enemy is on its own land. It may need its army at home." : "It gains little by it. A better chance elsewhere could draw it away.";
     return { word: word3, p, why };
   }
   function sweeteners(g2, nat, asks2, offers2, every = false) {
     const me = g2.human, out = [];
     const open4 = wayOpen(g2, me, nat);
     const add = (term2, cost) => {
-      const worth9 = offered(g2, nat, term2).v;
+      const worth9 = offered(g2, nat, term2, asks2).v;
       if (worth9 >= 0.15) out.push({ term: term2, worth: worth9, cost });
     };
     if (open4) for (const good of ["pp", "oil", "sup"]) {
@@ -74297,7 +74835,7 @@
       for (const id of placesOfMine(g2)) {
         const foe = fieldCtrl(g2, g2.regions[id]);
         if (g2.regions[id].cap || asks2.some((x) => x.at === id) || offers2.some((x) => x.at === id) || !atWar(g2, nat, foe)) continue;
-        const term2 = { kind: "strike", at: id, enemy: foe, next: 1, by: g2.turn + M.nextIn }, v = offered(g2, nat, term2).v + g2.regions[id].vp * 0.01;
+        const term2 = { kind: "strike", at: id, enemy: foe, next: 1, by: g2.turn + M.nextIn }, v = offered(g2, nat, term2, asks2).v + g2.regions[id].vp * 0.01;
         if (!next || v > next.v + 1e-9) next = { term: term2, v };
       }
       if (next) add(next.term, 2.2);
@@ -74326,6 +74864,8 @@
         return x.next ? `${its ? "Attacks" : "Your word"}${its ? ` ${where2}` : `: ${where2} is next`}` : `Attack${s} ${where2}${by2}`;
       case "busy":
         return `Attack${s} ${The2(g2, x.enemy)}${by2}, so its troops cannot leave`;
+      case "land":
+        return `Land${s} by sea against ${The2(g2, x.enemy)}${x.by !== void 0 ? `, in ${monthName(x.by)} at the latest` : ""}`;
       case "hold":
         return `Keep${s} ${x.n} corps at ${where2}`;
       case "lend":
@@ -74345,12 +74885,13 @@
     const say3 = (words3, x) => ({ yes: false, price: null, weighed: w, trust, ...x, words: words3 });
     const open4 = openPledges(g2, nat);
     const same7 = open4.find((v) => v.kind === ask?.kind && (v.at === ask.at || ask.kind === "busy"));
+    if (same7 && same7.kind === "land" && same7.enemy !== ask.enemy) return say3(`One landing at a time. I have promised you one against ${The2(g2, same7.enemy)}.`, {});
     if (same7) return say3(`You have my word on that already.`, {});
     if (open4.length >= M.most) return say3(`I have made you ${open4.length} promises. Let me keep those first.`, {});
     if (w.stop) return say3(`No. ${w.stop}`, w.by !== void 0 && w.by <= soonest(g2, nat) + M.ahead ? { by: w.by } : {});
     if (w.sum >= 0) {
       const up3 = heaviest(w.gets.filter((x) => x.say)), first2 = up3?.say ?? "";
-      return say3(`Agreed. ${first2}`.trim(), { yes: true });
+      return say3(`Agreed. ${first2}${ask?.kind === "land" ? ` Look for my ships by ${monthName(ask.by)}.` : ""}`.trim(), { yes: true });
     }
     const down = heaviest(w.gives)?.say ?? "", price3 = priceOf2(g2, nat, asks2, offers2, sway);
     if (price3) return say3(`${down} But I will do it if ${price3.map((x) => wants4(g2, x)).join(", and ")}.`, { price: price3 });
@@ -74369,6 +74910,10 @@
       v.last = x.next ? x.by ?? now2 + M.nextIn : v.first + M.grace;
       const was = blowsMade(g2, v, now2);
       if (was) v.was = was;
+    } else if (x.kind === "land") {
+      v.enemy = x.enemy;
+      v.last = x.by ?? now2 + M.land.months;
+      if (planAge(g2, by2, x.enemy) > 0) v.own = 1;
     } else if (x.kind === "hold" || x.kind === "lend") {
       v.n = x.n ?? 1;
       v.first = x.by ?? now2 + 1;
@@ -74399,7 +74944,7 @@
     for (const x of offers2) B3.pledges.push(write(g2, me, nat, deal3, x));
     return deal3;
   }
-  var termOf = (v) => ({ kind: v.kind, ...v.enemy ? { enemy: v.enemy } : {}, ...v.at !== void 0 ? { at: v.at } : {}, ...v.n ? { n: v.n } : {}, ...v.good ? { good: v.good, amt: v.amt, months: Math.max(0, (v.months ?? 0) - (v.sent ?? 0)) } : {}, ...v.then ? { then: 1 } : {}, by: v.first, ...v.kind === "strike" && v.last - v.first > M.grace ? { next: 1 } : {} });
+  var termOf = (v) => ({ kind: v.kind, ...v.enemy ? { enemy: v.enemy } : {}, ...v.at !== void 0 ? { at: v.at } : {}, ...v.n ? { n: v.n } : {}, ...v.good ? { good: v.good, amt: v.amt, months: Math.max(0, (v.months ?? 0) - (v.sent ?? 0)) } : {}, ...v.then ? { then: 1 } : {}, by: v.kind === "land" ? v.last : v.first, ...v.kind === "strike" && v.last - v.first > M.grace ? { next: 1 } : {} });
   var pledgeWords = (g2, v) => termWords(g2, { ...termOf(v), ...v.months ? { months: v.months } : {} }, v.by !== g2.human);
   function close2(g2, v, end2, why = "") {
     v.end = end2;
@@ -74413,10 +74958,10 @@
   function release3(g2, deal3) {
     for (const v of council(g2).pledges) if (v.deal === deal3 && !v.end && v.by === g2.human) close2(g2, v, "off");
   }
-  var spoken = (g2, v) => v.kind === "strike" ? `an attack on ${at(g2, v.at)}` : v.kind === "busy" ? `an attack on ${The2(g2, v.enemy)}` : v.kind === "goods" ? `${goodsWords(v.good, v.amt)} a month` : `${v.n} corps at ${at(g2, v.at)}`;
+  var spoken = (g2, v) => v.kind === "strike" ? `an attack on ${at(g2, v.at)}` : v.kind === "busy" ? `an attack on ${The2(g2, v.enemy)}` : v.kind === "land" ? `a landing by sea against ${The2(g2, v.enemy)}` : v.kind === "goods" ? `${goodsWords(v.good, v.amt)} a month` : `${v.n} corps at ${at(g2, v.at)}`;
   function broke(g2, v, why) {
     close2(g2, v, "broken", why);
-    headline(g2, "event", `${Name2(g2, v.by)} broke its word to you: it promised ${spoken(g2, v)}, and nothing will come of it. ${why}`, v.by, v.at, { head: `${Name2(g2, v.by)} broke its word to you` });
+    headline(g2, "event", `${Name2(g2, v.by)} broke its word to you: it promised ${spoken(g2, v)}, and ${v.kind !== "land" ? "nothing will come of it" : g2.turn >= v.last ? "none came" : "it takes that back"}. ${why}`, v.by, v.at, { head: `${Name2(g2, v.by)} broke its word to you` });
     release3(g2, v.deal);
   }
   var sly = (g2, v, sum4) => sum4 < M.keep.slyUnder && monthly(g2, v.by, v.id, "sly") < (1 - readingOf(g2, v.by).loyal) * M.keep.sly;
@@ -74430,8 +74975,8 @@
     const w = weigh4(g2, v.by, [termOf(v)], mine6.filter((x) => !x.end).map(termOf), { running: true });
     const done = mine6.some((x) => x.end === "kept") ? K5.grateful : 0;
     const tol = K5.tol + (v.nudge ? K5.nudge : 0) + R3.loyal * K5.loyal + (monthly(g2, v.by, v.deal, "grit") - 0.5) * K5.grit;
-    const attack2 = v.kind === "strike" || v.kind === "busy";
-    const never = attack2 && g2.turn >= v.first - 1 && sly(g2, v, w.sum);
+    const attack2 = v.kind === "strike" || v.kind === "busy" || v.kind === "land";
+    const never = attack2 && !v.own && g2.turn >= v.first - 1 && sly(g2, v, w.sum);
     if (!w.stop && w.sum + done >= -tol && !never) return null;
     const was = (v.odds ?? 0) / 100, now2 = w.odds ?? 0;
     if (attack2 && was > 0 && now2 > 0 && now2 < was * 0.85 && now2 < (w.need ?? 1) * 1.05) return `The enemy has sent troops ${v.at !== void 0 ? `to ${at(g2, v.at)}` : "there"}: its staff now gives the attack ${odds1(now2)} to 1, down from ${odds1(was)}.`;
@@ -74448,6 +74993,7 @@
     if (v.nudge) return `${Name2(g2, v.by)} has heard you.`;
     v.nudge = 1;
     const doubts = v.met ? null : secondThoughts(g2, v);
+    if (v.kind === "land") return `${Name2(g2, v.by)} ${doubts ? `hesitates. ${doubts}` : "stands by its word."} ${landingNow(g2, v)}`;
     return doubts ? `${Name2(g2, v.by)} hesitates. ${doubts}` : `${Name2(g2, v.by)} answers: "You have my word. ${v.kind === "goods" ? "It is on its way." : v.met ? "My men are there." : `Look for it in ${monthName(Math.max(v.first, g2.turn))}.`}"`;
   }
   function reweigh(g2, nat) {
@@ -74457,6 +75003,7 @@
       const why = secondThoughts(g2, v);
       if (why) broke(g2, v, why);
     }
+    keepsPlan(g2, nat);
   }
   function blowsMade(g2, v, from2) {
     let n = 0;
@@ -74507,9 +75054,16 @@
         close2(g2, v, "off");
         continue;
       }
+      if (v.kind === "land") {
+        if (v.met) {
+          close2(g2, v, "kept");
+          if (!mine6) headline(g2, "info", `${who} kept its word to you: its troops landed at ${at(g2, v.at)}${v.lost ? ", and were thrown back into the sea" : ""}.`, ally, v.at, { head: `${who} kept its word to you` });
+        } else if (g2.turn >= v.last) broke(g2, v, whyNoLanding(g2, v));
+        continue;
+      }
       if (v.kind === "strike" || v.kind === "busy") {
         const r = v.at !== void 0 ? g2.regions[v.at] : null;
-        if (struck(g2, v) || r && fieldCtrl(g2, r) === v.by) {
+        if (struck(g2, v) || v.kind === "busy" && v.met || r && fieldCtrl(g2, r) === v.by) {
           close2(g2, v, "kept");
           if (!mine6) headline(g2, "info", `${who} kept its word to you: it attacked ${r ? at(g2, r.id) : The2(g2, v.enemy)}.`, ally, v.at, { head: `${who} kept its word to you` });
           continue;
@@ -74611,6 +75165,13 @@
     if (!B3.letters.length) delete B3.letters;
     allyWrites(g2);
   }
+  function whyNoLanding(g2, v) {
+    const s = landingOf(g2, v.by, v.enemy);
+    if (!s) return "It has sent its landing force elsewhere.";
+    if (s.ashore !== void 0) return `Its men at ${at(g2, s.ashore)} needed every ship.`;
+    if (!ready(s)) return `Only ${s.have} of the ${s.need} corps it takes stood at ${at(g2, s.quay)}.`;
+    return `It says: "${keepsAshore(g2, s) ?? "My staff never found its day."}"`;
+  }
   function whyNever(g2, v) {
     const w = weigh4(g2, v.by, [termOf(v)], [], { running: true });
     if (w.stop) return `It says: "${w.stop}"`;
@@ -74675,10 +75236,25 @@
       const x = { kind: "strike", at: b.target.id, enemy: foe, by: g2.turn + 2 };
       out.push({ x, v: offered(g2, nat, x).v });
     }
+    if (landingsOn(g2)) {
+      let best = null;
+      const seen2 = armiesSeen(g2, me);
+      for (const id of shoresOfMine(g2)) {
+        const r = g2.regions[id], foe = fieldCtrl(g2, r), w = worthTo(g2, me, r);
+        if (r.overseas || !r.nb.length || !foesWith(g2, nat).includes(foe) || facing4(g2, nat, foe) < M.table.face || blowAt(g2, me, id)) continue;
+        if (seen2.reduce((s, a) => a.reg === id && !a.mine ? s + a.corps : s, 0) >= M.land.force) continue;
+        if (!best || w > best.w) best = { r, w };
+      }
+      if (best) {
+        const x = { kind: "strike", at: best.r.id, enemy: fieldCtrl(g2, best.r), by: g2.turn + 3 };
+        out.push({ x, v: offered(g2, nat, x).v + 0.5 });
+      }
+    }
     return out.filter((o) => o.v >= 1).sort((a, b) => b.v - a.v).slice(0, 4).map((o) => o.x);
   }
   function wouldGive(g2, nat, ask) {
     const by2 = g2.turn + 3, tries = [
+      ...landFoes(g2, nat).map((e) => landAsk(g2, e)),
       ...placesFor(g2, nat, "strike", 3).map((id) => ({ kind: "strike", at: id, enemy: fieldCtrl(g2, g2.regions[id]), by: by2 })),
       ...busyFoes(g2, nat).slice(0, 2).map((enemy) => ({ kind: "busy", enemy, by: by2 }))
     ];
@@ -74689,8 +75265,9 @@
   }
   function letterWords(g2, l) {
     const a = l.asks[0], G5 = l.gives[0];
-    const ask = a.kind === "goods" ? `Send me ${goodsWords(a.good, a.amt)} a month for ${a.months} months` : `Attack ${at(g2, a.at)} in ${monthName(a.by)}`;
+    const ask = a.kind === "goods" ? `Send me ${goodsWords(a.good, a.amt)} a month for ${a.months} months` : `${blowAt(g2, g2.human, a.at) || !landingsOn(g2) ? "Attack" : "Open a second front: land at"} ${at(g2, a.at)} in ${monthName(a.by)}`;
     if (l.due) return `You owe me a favor. ${ask}.`;
+    if (G5.kind === "land") return `${ask}, and I will land by sea against ${The2(g2, G5.enemy)}, in ${monthName(G5.by)} at the latest.`;
     return `${ask}, and I will attack ${G5.kind === "busy" ? The2(g2, G5.enemy) : at(g2, G5.at)}${G5.by !== void 0 && a.kind !== "goods" && G5.by === a.by ? " the same month" : ` in ${monthName(G5.by)}`}.`;
   }
   function turnedDown(g2, l) {
@@ -74972,15 +75549,15 @@
     for (const to of new Set(waitsOf(g2, nat).map((w) => w.to))) {
       const target = g2.regions[to], mine6 = waitsOf(g2, nat).filter((w) => w.to === to);
       const force4 = limitAttackers(g2, reaching(g2, nat, target).filter((c) => (waitOf(g2, c)?.to ?? to) === to), target);
-      const ready2 = force4.some(fights) && hostileUnits(g2, target, nat).length > 0, storm4 = skyAt(g2, to) === "closed";
-      const chance2 = ready2 ? chanceAs(g2, nat, force4, target) : 0;
+      const ready3 = force4.some(fights) && hostileUnits(g2, target, nat).length > 0, storm4 = skyAt(g2, to) === "closed";
+      const chance2 = ready3 ? chanceAs(g2, nat, force4, target) : 0;
       if (storm4 && force4.some((c) => waitOf(g2, c)) && chance2 >= A3.strike) {
         resolveBattle(g2, force4, target);
         if (!n.alive) return;
         settleWaits(g2, nat);
         continue;
       }
-      if (!ready2 || mine6.some((w) => g2.turn - w.told >= A3.months) || capitalPressed(g2, nat) || chance2 >= A3.sure) dropWaits(g2, mine6);
+      if (!ready3 || mine6.some((w) => g2.turn - w.told >= A3.months) || capitalPressed(g2, nat) || chance2 >= A3.sure) dropWaits(g2, mine6);
     }
     if (stopDef(g2).book || waitsOf(g2, nat).length || capitalPressed(g2, nat)) return;
     const gambles = waitDraw(g2, g2.turn, "think", nat) < patience2(g2, nat);
@@ -78149,7 +78726,7 @@
     for (const c of corps2) if (c.reg !== to && roomForAll(g2, r, [...taken3, c])) taken3.push(c);
     return taken3.length;
   }
-  function aimOf2(g2, c, to, ground, spoken2) {
+  function aimOf3(g2, c, to, ground, spoken2) {
     const room2 = (id) => id === c.reg || roomForAll(g2, g2.regions[id], [...(spoken2.get(id) ?? []).filter((x) => x !== c), c]);
     if (room2(to)) return { aim: to, rings: 0 };
     const seen2 = /* @__PURE__ */ new Set([to]);
@@ -78292,7 +78869,7 @@
         halt("closed", "the way is closed");
         continue;
       }
-      const { aim, rings: rings2 } = aimOf2(g2, c, sea ? sea.quay : to, ground, spoken2);
+      const { aim, rings: rings2 } = aimOf3(g2, c, sea ? sea.quay : to, ground, spoken2);
       spoken2.set(aim, [...spoken2.get(aim) ?? [], c]);
       if (aim === c.reg) {
         if (!sea) {
@@ -78455,7 +79032,7 @@
     const limit = n.resilience;
     const held5 = allied(g2, viewer, seat5.ctrl);
     const gates = held5 ? atTheGates(g2, viewer, seat5.id) : null;
-    const invader = held5 ? atTheGates(g2, viewer, seat5.id, true) : null;
+    const invader2 = held5 ? atTheGates(g2, viewer, seat5.id, true) : null;
     const sieged = held5 && besieged(g2, seat5);
     const shut = sieged && siegeRules(g2) && ringClosed(g2, seat5);
     const state = !held5 ? "lost" : sieged ? "besieged" : gates ? "reach" : "free";
@@ -78520,8 +79097,8 @@
       seat: state,
       by: gates?.by ?? null,
       from: gates?.from ?? null,
-      reachBy: invader?.by ?? null,
-      reachFrom: invader?.from ?? null,
+      reachBy: invader2?.by ?? null,
+      reachFrom: invader2?.from ?? null,
       lost,
       of: of2,
       capital: capital3,
@@ -78531,7 +79108,7 @@
       how,
       sure: sure2,
       lastMonth: shut && now2.score >= limit,
-      within: !!invader || !!road,
+      within: !!invader2 || !!road,
       twoThirds: limit > 0 && now2.score >= REACH_AT * limit,
       open: road
     };
@@ -82795,13 +83372,13 @@
   }
   function staffScouts(g2, nat, mine6, targets2) {
     if (!raidFogOn(g2) || !fogOn(g2, nat)) return;
-    const ready2 = AIRWAR.ai.raids.ready, cost = AIRWAR.recon.ready;
+    const ready3 = AIRWAR.ai.raids.ready, cost = AIRWAR.recon.ready;
     let sight2 = sightOf(g2, nat);
     let flown2 = 0;
     for (const t of targets2) {
       if (flown2 >= F().scouts) break;
       if (!wantsLook(g2, nat, t, sight2)) continue;
-      const by2 = mine6.filter((f) => f.ftr + f.bmr > 0 && f.scouted !== g2.turn && !(f.ready >= ready2 && f.ready - cost < ready2)).map((f) => ({ f, d: kmTo(g2, f, t) })).sort((a, b) => a.d - b.d || a.f.id - b.f.id);
+      const by2 = mine6.filter((f) => f.ftr + f.bmr > 0 && f.scouted !== g2.turn && !(f.ready >= ready3 && f.ready - cost < ready3)).map((f) => ({ f, d: kmTo(g2, f, t) })).sort((a, b) => a.d - b.d || a.f.id - b.f.id);
       for (const { f } of by2) {
         if (!scout(g2, f.id, t, nat).ok) continue;
         flown2++;
@@ -83186,11 +83763,11 @@
     }
     c.bare[kind] -= take3;
     trimBare(c);
-    const ready2 = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
+    const ready3 = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
     const b = wingOf2(g2, c.id, kind);
     if (b) {
       const n = f[kind], both = b[kind] + n;
-      b.ready = both > 0 ? (b.ready * b[kind] + ready2 * n) / both : b.ready;
+      b.ready = both > 0 ? (b.ready * b[kind] + ready3 * n) / both : b.ready;
       b[kind] += n;
       b.est[kind] += take3;
       b.lost.ftr += f.lost.ftr;
@@ -83208,7 +83785,7 @@
     f.est = { ftr: 0, bmr: 0 };
     f.est[kind] = take3;
     f.moved = g2.turn;
-    f.ready = ready2;
+    f.ready = ready3;
     if (isOffensive(f.mission) && whyNotMission(g2, f, f.mission, f.target)) {
       f.mission = "support";
       f.target = -1;
@@ -83458,8 +84035,8 @@
     for (let i = 0; i < beat.length; i++) want(beat[(i + g2.turn) % beat.length]);
     const by2 = (_b = (_a = g2.intel).seaBy ?? (_a.seaBy = {}))[nat] ?? (_b[nat] = {});
     for (const k of Object.keys(by2)) if (by2[+k] !== g2.turn) delete by2[+k];
-    const ready2 = AIRWAR.ai.raids.ready;
-    const groups = airFleetsOf(g2, nat).filter((f) => f.ftr + f.bmr > 0 && f.scouted !== g2.turn && !(f.ready >= ready2 && f.ready - S5.ready < ready2));
+    const ready3 = AIRWAR.ai.raids.ready;
+    const groups = airFleetsOf(g2, nat).filter((f) => f.ftr + f.bmr > 0 && f.scouted !== g2.turn && !(f.ready >= ready3 && f.ready - S5.ready < ready3));
     let flown2 = Object.keys(by2).length;
     for (const z of wanted2) {
       if (flown2 >= most || !groups.length) break;
@@ -85461,7 +86038,7 @@
     return r.cap ? S5.base : r.fac >= S5.city.fac || r.vp >= S5.city.vp ? S5.city.class : r.fac >= S5.town.fac || r.vp >= S5.town.vp ? S5.town.class : 0;
   };
   var seedClass = (g2, r) => Math.max(groundClass(r), AIR.fleets.some((row2) => !row2.scripted && g2.byName[row2.base]?.id === r.id) ? AIRWAR.fields.seed.base : 0);
-  function whyNotBase(g2, f, r, bySea = false) {
+  function whyNotBase(g2, f, r, bySea2 = false) {
     if (f.ship !== void 0) return "It flies from the carriers of its fleet, and goes where they go.";
     if (f.way !== void 0) return `It is on its way to ${g2.regions[f.way.to]?.name ?? "another airfield"}: send it somewhere else from its page, or call it off.`;
     if (r.id === f.base) return "It is already based there.";
@@ -85471,7 +86048,7 @@
     if (g2.flags.fields === 1 && fieldRules(g2) && fieldShut(g2, f.base)) return `Grounded: the runway at ${g2.regions[f.base].name} is cratered until it is repaired.`;
     const on2 = landsOn(g2, f, r);
     if (on2) return on2;
-    if (!bySea && km(g2, f.base, r.id) > AIR.ferry) return "Too far to move in one month.";
+    if (!bySea2 && km(g2, f.base, r.id) > AIR.ferry) return "Too far to move in one month.";
     return null;
   }
   function landsAt(g2, f, r) {
@@ -85552,8 +86129,8 @@
       return out;
     };
   }
-  function rebaseAir(g2, f, r, bySea = false) {
-    if (whyNotBase(g2, f, r, bySea)) return false;
+  function rebaseAir(g2, f, r, bySea2 = false) {
+    if (whyNotBase(g2, f, r, bySea2)) return false;
     f.base = r.id;
     f.moved = g2.turn;
     f.ready = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
@@ -90229,7 +90806,7 @@
     if (!r || !siegeRules(g2)) return null;
     const size = townSize(g2, r), by2 = besiegerOf(g2, r);
     const walk2 = trueReach(g2) ? reach3 ?? walkedOnce(g2) : void 0;
-    const stores3 = storesOf(g2, r), shut = monthsShut(g2, r), bySea = !walk2 ? fedBySea(g2, r) : !!by2 && fedBySea(g2, r, walk2), byBook = fedByBook(g2, r);
+    const stores3 = storesOf(g2, r), shut = monthsShut(g2, r), bySea2 = !walk2 ? fedBySea(g2, r) : !!by2 && fedBySea(g2, r, walk2), byBook = fedByBook(g2, r);
     const inside2 = garrisonOf(r).length, guard = guardOf(g2, r), bonus = townBonus(g2, r), broken = breachOf(g2, r);
     const left = Math.max(0, stores3 - shut);
     const clock = by2 ? crewClock(g2, r) : null;
@@ -90241,8 +90818,8 @@
     if (driveOut(g2) && inside2 && !by2) lines2.push("The garrison will hold the town after the field is lost: it must then be stormed or starved out.");
     if (by2) {
       const closed = ringClosed(g2, r);
-      const seas = bySea ? feedingSeas(g2, r, walk2).map((z) => g2.seas[z].name) : [];
-      lines2.push(bySea ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ""}: the town cannot be starved while they do.${byBook ? " Food comes in across the lake as well, so closing the sea would not starve it." : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? "those waters" : "that water"} to them, starts its stores running down.`}` : byBook ? "Food still comes in across the lake: however close the ring, the town is not starved while no player's troops stand in it." : !closed ? "The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down. Take the ground next door, or bring more troops up beside it." : left > 0 ? `Closely invested. Its stores will feed the defenders ${left === 1 ? "one more month" : `${left} more months`}; after that they go hungry.` : inside2 ? "Its stores are gone: the garrison is starving, and loses men and heart every month." : "Its stores are gone: it is about to give in.");
+      const seas = bySea2 ? feedingSeas(g2, r, walk2).map((z) => g2.seas[z].name) : [];
+      lines2.push(bySea2 ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ""}: the town cannot be starved while they do.${byBook ? " Food comes in across the lake as well, so closing the sea would not starve it." : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? "those waters" : "that water"} to them, starts its stores running down.`}` : byBook ? "Food still comes in across the lake: however close the ring, the town is not starved while no player's troops stand in it." : !closed ? "The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down. Take the ground next door, or bring more troops up beside it." : left > 0 ? `Closely invested. Its stores will feed the defenders ${left === 1 ? "one more month" : `${left} more months`}; after that they go hungry.` : inside2 ? "Its stores are gone: the garrison is starving, and loses men and heart every month." : "Its stores are gone: it is about to give in.");
       if (crew) lines2.push(`Its fortress crews live on their works' own stores: ${crew.left === 1 ? "one month" : `${crew.left} months`} of them left. When they run out the crews give in, whatever the town's own stores.`);
       if (closed && r.cap && r.owner === r.ctrl) {
         const sat = Math.max(0, g2.turn - investedOn(g2, r));
@@ -90269,7 +90846,7 @@
       months: shut,
       stores: stores3,
       left,
-      bySea,
+      bySea: bySea2,
       byBook,
       closed: by2 ? ringClosed(g2, r) : false,
       crew,
@@ -96775,9 +97352,9 @@
   function watchHelp(g2) {
     const lv = INTEL.enemy.level[levelIndex(g2)] ?? 1, each3 = (INTEL.enemy.chance + WATCHERS().chance) * lv;
     if (each3 <= 0) return "At this level of the campaign the enemy's services send no agents against you.";
-    const k = SMALLER(), ready2 = WATCHERS().ready;
+    const k = SMALLER(), ready3 = WATCHERS().ready;
     const smaller = everyoneOn(g2) ? `, a smaller country ${k === 0.5 ? "half as many" : `${Math.round(k * 100)}% as many`}` : "";
-    const from2 = ready2 <= 1 ? "from the month after they arrive" : `from ${countWord2(ready2)} months after they arrive`;
+    const from2 = ready3 <= 1 ? "from the month after they arrive" : `from ${countWord2(ready3)} months after they arrive`;
     return `The enemy's services send agents to watch your front as well as saboteurs. Each great power at war with you sends up to about one ${Math.round(1 / each3) <= 1 ? "a month" : `every ${countWord2(Math.round(1 / each3))} months`}${smaller}, most of them watchers. A service sends no more watchers once it has as many agents on your ground as it can spare, or once every province of your front has one, until some are arrested, turned or move on. With no land front they watch your coast facing the enemy. A watcher maps the defences of the province they are in: ${from2}, attacks there by their country and its allies go in ${Math.round(WATCHERS().attack * 100)}% harder, until they are arrested. Guards do not stop watchers: put an agent at home on HUNT ENEMY AGENTS on your front to find them. When a battle for a province you still hold says the enemy knew your defences, a watcher is there.`;
   }
   var HUNT_WATCH_TEXT = "Searches this province and the provinces around it for the other side's agents. An enemy agent uncovered can be arrested before they strike or, if they are watching your defences, before they help more of the enemy's attacks.";
@@ -98409,6 +98986,7 @@
     const held5 = to.ctrl;
     const field5 = farOn(g2) || unitsFree(g2) ? fieldCtrl(g2, to) : null;
     const air2 = airborne(cs);
+    const foes = !air2 && meetingOn(g2) ? [held5, ...hostileUnits(g2, to, nat).map((c) => c.nat)] : null;
     const surprise = !air2 && surpriseOn(g2, nat, to);
     const rode = air2 ? [] : riding(g2, cs);
     let lostAtSea = 0;
@@ -98433,6 +99011,7 @@
       for (const c of cs) relocate(g2, c, to);
       arrive3(g2, to, nat);
     }
+    if (foes) landedFor(g2, [...new Set(cs.map((c) => c.nat))], foes, to.id, taken3);
     for (const c of cs) if (!c.dead) c.ap = 0;
     if (taken3) {
       for (const c of rode) if (!c.dead) c.hold = false;
@@ -101915,7 +102494,7 @@
   function oceanShares(g2, nat, O) {
     const table = Object.entries(O.oceans);
     const far2 = pacificRuns(g2, nat), freed2 = far2.length ? 0 : pacificFreed(g2, nat);
-    if (!far2.length && !freed2) return table;
+    if (!far2.length && !freed2) return planned2(g2, nat, table);
     const sum4 = (xs) => xs.reduce((s, x) => s + x[1], 0);
     const n = g2.nations[nat];
     const east = n.atWar.some((e) => {
@@ -101924,11 +102503,24 @@
     });
     if (freed2) {
       const k2 = east ? (sum4(table) + freed2) / sum4(table) : 1;
-      return table.map(([o, x]) => [o, x * k2]);
+      return planned2(g2, nat, table.map(([o, x]) => [o, x * k2]));
     }
-    if (east) return [...table, ...far2];
+    if (east) return [...planned2(g2, nat, table), ...far2];
     const k = (sum4(table) + sum4(far2)) / sum4(far2);
     return far2.map(([o, x]) => [o, x * k]);
+  }
+  function planned2(g2, nat, table) {
+    if (!secondFrontOn(g2) || nat === g2.human) return table;
+    const to = SECONDFRONT.plan?.atlantic ?? 0;
+    if (!table.some(([o, x]) => o === "atlantic" && x > 0 && x < to)) return table;
+    if (!g2.nations[nat].atWar.some((e) => {
+      const x = g2.nations[e];
+      return !!x?.alive && x.capital >= 0 && !beyondEurope(x.capital) && planOn(g2, nat, e);
+    })) return table;
+    let across = 0;
+    for (const c of g2.corps) if (c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && shoreOf(c.reg) === 0) across++;
+    if (across >= (SECONDFRONT.plan.army ?? Infinity)) return table;
+    return table.map(([o, x]) => o === "atlantic" && x > 0 && x < to ? [o, to] : [o, x]);
   }
   var sailings = (g2, nat, O) => oceanShares(g2, nat, O).reduce((s, x) => s + x[1], 0) * g2.nations[nat].sealift;
   function acrossOcean(g2, ocean, r) {
@@ -105461,12 +106053,12 @@
     return n / f.ground.length;
   }
   var CITY_PLANS = { ...city_plans_default.plans };
-  function planKey(place4) {
+  function planKey2(place4) {
     return city_plans_default.shared[place4.town ?? ""]?.[place4.name] ?? place4.town ?? "";
   }
   function planSeed(place4, seed) {
     if (!(place4.region >= 0 && place4.town)) return seed;
-    const key10 = planKey(place4), n = CITY_PLANS[key10] ?? 1;
+    const key10 = planKey2(place4), n = CITY_PLANS[key10] ?? 1;
     return hashString(n > 1 ? `streets:${key10}#${n}` : `streets:${key10}`);
   }
   function streetsOf(place4) {
@@ -108091,10 +108683,10 @@
     return s;
   }
   var FIELD_HOLD = 1.15;
-  function fieldScale(cs, planned3, share2, whole4, own2 = 1) {
+  function fieldScale(cs, planned4, share2, whole4, own2 = 1) {
     if (share2 === void 0) return 1;
     const m = cs.map((c) => men(c)), tot = m.reduce((a, b) => a + b, 0);
-    const now2 = tot > 0 ? cs.reduce((a, _c, i) => a + m[i] * planned3[i], 0) / tot : 0;
+    const now2 = tot > 0 ? cs.reduce((a, _c, i) => a + m[i] * planned4[i], 0) / tot : 0;
     if (now2 <= 1e-9) return 1;
     const want = Math.max(share2 / FIELD_HOLD, whole4 ? Math.min(now2, share2 * FIELD_HOLD) : now2 * own2);
     return want / now2;
@@ -109347,18 +109939,18 @@
   }
   function battleCost(g2, a, attackers2, target, opts = {}, odds2 = a.odds) {
     const town = !!opts.town;
-    const ready2 = town ? 0 : a.prepared;
+    const ready3 = town ? 0 : a.prepared;
     const mobile = attackers2.some((c) => KIND[c.kind].mobile);
     const weight8 = odds2 === a.odds ? a.weight : g2.flags.open === 1 && !town ? Math.min(1, odds2 / DEFENCE.wear.fullAt) : 1;
     const all = a.defenders.reduce((s, c) => s + men(c), 0);
     const at8 = (R3, win) => {
-      const attFrac = attackLoss(R3) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready2);
+      const attFrac = attackLoss(R3) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready3);
       const defFrac = defenceLoss(R3);
       const stood = win ? 1 : HELD_LOSS;
       const caught = win && mobile && target.terrain === DESERT.terrain && !target.fort && !unitsDecide(g2) ? DESERT.retreat[R3 >= 2 ? 1 : 0] : 1;
       let ours2 = 0, theirs = 0;
       for (const c of attackers2) ours2 += men(c) * Math.min(0.6, attFrac * tollFor(a.faced?.toll, c) * cmdLoss(g2, c));
-      for (const c of a.defenders) theirs += men(c) * Math.min(0.8, defFrac * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready2)) * weight8;
+      for (const c of a.defenders) theirs += men(c) * Math.min(0.8, defFrac * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready3)) * weight8;
       return { ours: Math.round(ours2), theirs: Math.round(theirs), share: all > 0 ? theirs / all : 0 };
     };
     if (a.luck) {
@@ -109438,15 +110030,15 @@
     const attGens = attackers2.map((c) => generalOf(g2, c)), defGens = defenders.map((c) => generalOf(g2, c));
     const mobile = attackers2.some((c) => KIND[c.kind].mobile);
     const defFrac = defenceLoss(RL);
-    const ready2 = town ? 0 : a.prepared;
-    const attFrac = attackLoss(RL) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready2);
+    const ready3 = town ? 0 : a.prepared;
+    const attFrac = attackLoss(RL) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready3);
     let attLost = 0, defLost = 0, prisoners = 0, attHad = 0, defHad = 0;
     let held5 = false, gates = false;
     let flakOut = null;
     const bled = /* @__PURE__ */ new Map();
     const attW = splitWeights(attackers2, opts.field?.corps), defW = splitWeights(defenders, opts.field?.corps);
     const attPart = (c, i, w = attW[i]) => attFrac * w * tollFor(a.faced?.toll, c) * cmdLoss(g2, c);
-    const attPlain = (c) => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready2) * tollFor(a.faced?.toll, c) * cmdLoss(g2, c) * own2.att;
+    const attPlain = (c) => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready3) * tollFor(a.faced?.toll, c) * cmdLoss(g2, c) * own2.att;
     const own2 = real && a.luck ? billSpread(fieldSeed(g2, target, attNat), attemptsOn(g2, target, attNat), !!opts.field?.broke) : { att: 1, def: 1 };
     const pulled = (s) => opts.field?.pulled?.side === s ? Math.min(1, Math.max(0, opts.field.pulled.bar)) ** 2 : null;
     const attOut = pulled("att");
@@ -109466,14 +110058,14 @@
     const win = R3 >= 1.2;
     const stood = win ? 1 : HELD_LOSS;
     const caught = win && mobile && target.terrain === DESERT.terrain && !target.fort && !unitsDecide(g2) ? DESERT.retreat[RL >= 2 ? 1 : 0] : 1;
-    const defPart = (c, i, w = defW[i]) => defFrac * w * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready2);
+    const defPart = (c, i, w = defW[i]) => defFrac * w * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready3);
     const caughtRolled = win && mobile && target.terrain === DESERT.terrain && !target.fort && !unitsDecide(g2) ? DESERT.retreat[billed >= 2 ? 1 : 0] : 1;
-    const defPlain = (c) => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready2) * own2.def;
+    const defPlain = (c) => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready3) * own2.def;
     const defOut = pulled("def");
     const defK = !opts.field ? win ? own2.def : 1 : opts.field.broke === "def" && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def) : defOut !== null && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def, defOut) : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole, win ? own2.def : 1);
     defenders.forEach((c, i) => {
       const before = men(c), had = c.str;
-      c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready2)) * a.weight;
+      c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g2, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready3)) * a.weight;
       woundedBook(g2, c, had - c.str);
       c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g2, c) * nerve(c) * a.weight, 0, 1);
       c.xp = Math.min(1, c.xp + 0.04);
@@ -111768,16 +112360,16 @@
         if (o.until) g2.flags[`lent:${i}`] = c.id;
         else if (g2.flags.open === 1 && o.war && (c.drew?.length || c.rowed)) g2.flags[`lent:${i}`] = c.id;
         const the6 = generalsThe(c.name);
-        const bySea = reg.port && (reg.overseas || g2.nations[nat].seaSupply && reg.owner !== nat);
-        const formed = formedLine(g2, i, was, inFight && own2, c, reg, !!bySea, inFight);
-        const drew = !formed && !(own2 && inFight) && skipped.length ? drawnLine(g2, i, skipped, c, reg, !!bySea) : null;
+        const bySea2 = reg.port && (reg.overseas || g2.nations[nat].seaSupply && reg.owner !== nat);
+        const formed = formedLine(g2, i, was, inFight && own2, c, reg, !!bySea2, inFight);
+        const drew = !formed && !(own2 && inFight) && skipped.length ? drawnLine(g2, i, skipped, c, reg, !!bySea2) : null;
         const said = formed ?? drew;
         if (own2 && inFight) heardOwn(g2, nat, i, row2[1] === g2.human && g2.human ? !!(said?.alone || said?.after) : null);
         const by2 = o.news ? "after" : o.gen && (!claims.length || generalOf(g2, c)?.name === o.gen) ? "after" : nat === g2.human ? "alone" : null;
         if (skipped.length) heardDraw(g2, nat, i, row2[1] === g2.human && g2.human ? !!drew && !!by2 && !!drew[by2] : null);
         if (o.news) headline(g2, "event", said?.after ? `${o.news} ${said.after}` : o.news, nat, reg.id);
-        else if (o.gen && (!claims.length || generalOf(g2, c)?.name === o.gen)) headline(g2, "event", `${o.gen} ${bySea ? "lands at" : "arrives in"} ${reg.name} with ${the6}${c.name}.${said?.after ? ` ${said.after}` : ""}`, nat, reg.id);
-        else if (nat === g2.human) headline(g2, "info", said?.alone ?? `${c.name} ${pluralName(c.name) ? "have" : "has"} ${bySea ? "landed at" : "arrived in"} ${reg.name}.`, nat, reg.id);
+        else if (o.gen && (!claims.length || generalOf(g2, c)?.name === o.gen)) headline(g2, "event", `${o.gen} ${bySea2 ? "lands at" : "arrives in"} ${reg.name} with ${the6}${c.name}.${said?.after ? ` ${said.after}` : ""}`, nat, reg.id);
+        else if (nat === g2.human) headline(g2, "info", said?.alone ?? `${c.name} ${pluralName(c.name) ? "have" : "has"} ${bySea2 ? "landed at" : "arrived in"} ${reg.name}.`, nat, reg.id);
       });
     } finally {
       PASS = outer;
@@ -115532,9 +116124,9 @@
       lines: [`${b.word}, ${num9(b.km)} km away: serves ${num9(b.holds)} aircraft, room for ${num9(b.free)} more.${b.free < x.aircraft ? " It would be crowded: not all of the group could fly." : ""}${b.why ? ` ${b.why}` : ""}`],
       buttons: [{ label: "MOVE HERE", act: `airbase:${id}:${b.region}`, ok: up3 && !b.why, tip: b.why ?? "Settling in costs it some readiness for a month." }]
     }));
-    const bySea = all.filter((b) => b.sea).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || a.km - b.km);
+    const bySea2 = all.filter((b) => b.sea).sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || a.km - b.km);
     const nameOf6 = (n) => g2.nations[n]?.name ?? n;
-    const over = countryGroups(g2, bySea, (b) => b.region, (b) => g2.regions[b.region].ctrl).flatMap((c) => c.list.map((b, i) => {
+    const over = countryGroups(g2, bySea2, (b) => b.region, (b) => g2.regions[b.region].ctrl).flatMap((c) => c.list.map((b, i) => {
       const country = c.owner === c.holder ? nameOf6(c.owner) : `${nameOf6(c.owner)}, held by ${g2.nations[c.holder] ? theName(g2.nations[c.holder]) : c.holder}`;
       return {
         nat: g2.regions[b.region].ctrl,
@@ -116545,10 +117137,10 @@
     const level = workLevel(g2, "aa", region);
     const own2 = !!viewer && !!g2.nations[viewer]?.alive && r.ctrl === viewer;
     const due = own2 ? g2.nations[viewer].queue.filter((b) => b.what === "work" && b.item === "aa" && b.region === region).map((b) => b.eta).sort((a, b) => a - b) : [];
-    const coming3 = due.length, ready2 = coming3 ? due[0] : null;
+    const coming3 = due.length, ready3 = coming3 ? due[0] : null;
     const stops = guardStops(level);
     const guards = level > 0 ? `Level ${level} guns guard the railway here: they stop ${Math.round(stops * 100)}% of the bombing that would cut it.` : "No guns are built here to guard the railway.";
-    const building3 = ready2 !== null ? `Level ${level + 1} guns are being built here: ready in ${turnToDate(ready2).label}.` : "";
+    const building3 = ready3 !== null ? `Level ${level + 1} guns are being built here: ready in ${turnToDate(ready3).label}.` : "";
     const line = !building3 ? guards : level > 0 ? `${guards} ${building3}` : building3;
     let order2 = null;
     if (own2 && level + coming3 < GUARD_TOP) {
@@ -116558,7 +117150,7 @@
         order2 = { head: level + coming3 > 0 ? "Guard it better" : "Guard the line", text: `build level ${next} guns`, level: next, cost: o.cost, months: o.months, why: o.why, poor: o.poor };
       }
     }
-    return { level, coming: coming3, ready: ready2, stops, line, order: order2 };
+    return { level, coming: coming3, ready: ready3, stops, line, order: order2 };
   }
 
   // ../../src/campaign/meetingtable.ts
@@ -116579,27 +117171,42 @@
   }
   var monthOfMine = (g2, who) => Math.max(g2.turn + 1, who.length ? Math.min(...who.map((n) => soonest(g2, n))) : 0);
   var holdPlan = (g2, by2, id, enemy) => ({ by: by2, at: id, enemy, month: g2.turn + 1, hold: 1 });
+  function landing2(g2, nat, enemy) {
+    if (!landFoes(g2, nat).includes(enemy)) return null;
+    const x = landAsk(g2, enemy);
+    return weigh4(g2, nat, [x], []).stop ? null : x;
+  }
+  function shoreOf2(g2, nat) {
+    for (const e of landFoes(g2, nat)) {
+      const r = aimOf2(g2, nat, e);
+      if (r && landing2(g2, nat, e)) return r;
+    }
+    return null;
+  }
   function planOf2(g2, nat, who) {
     const danger = threatsTo(g2, nat).find((x) => nat === g2.human || mostAt(g2, nat, x.at, "hold") > 0), hard = readingOf(g2, nat).fear > T2.fear;
     if (nat === g2.human) {
       let best = null;
       for (const id2 of placesOfMine(g2)) {
-        const r = g2.regions[id2], b = blowAt(g2, nat, id2);
-        const v = (worthTo(g2, nat, r) + who.reduce((s, x) => s + likes(g2, x, id2), 0) * 0.5) * (b ? 0.4 + 0.6 * chanceOf2(g2, nat, b) : 0.45) * (r.cap && !b ? 0.3 : 1);
+        const r = g2.regions[id2], b2 = blowAt(g2, nat, id2);
+        const v = (worthTo(g2, nat, r) + who.reduce((s, x) => s + likes(g2, x, id2), 0) * 0.5) * (b2 ? 0.4 + 0.6 * chanceOf2(g2, nat, b2) : 0.45) * (r.cap && !b2 ? 0.3 : 1);
         if (!best || v > best.v + 1e-9) best = { id: id2, v };
       }
       if (danger && (hard || !best)) return holdPlan(g2, nat, danger.at, danger.enemy);
       return best ? { by: nat, at: best.id, enemy: fieldCtrl(g2, g2.regions[best.id]), month: monthOfMine(g2, who) } : null;
     }
     const w = readingOf(g2, nat).wish, can2 = wouldStrike(g2, nat), id = w && can2.includes(w.target.id) ? w.target.id : can2[0];
+    const shore = hard ? null : shoreOf2(g2, nat), b = id === void 0 ? null : blowAt(g2, nat, id);
+    if (shore && worthTo(g2, nat, shore) * M3.land.worth > (b ? worthTo(g2, nat, b.target) * chanceOf2(g2, nat, b) : 0)) return { by: nat, at: shore.id, enemy: fieldCtrl(g2, shore), month: soonest(g2, nat) };
     if (danger && (hard || id === void 0)) return holdPlan(g2, nat, danger.at, danger.enemy);
     return id === void 0 ? null : { by: nat, at: id, enemy: fieldCtrl(g2, g2.regions[id]), month: soonest(g2, nat) };
   }
   function couldDo(g2, nat) {
-    if (openPledges(g2, nat).length >= M3.most) return { full: true, strike: [], lend: false, hold: false, goods: false };
+    if (openPledges(g2, nat).length >= M3.most) return { full: true, strike: [], land: [], lend: false, hold: false, goods: false };
     return {
       full: false,
       strike: wouldStrike(g2, nat),
+      land: landFoes(g2, nat).filter((e) => landing2(g2, nat, e)),
       lend: placesFor(g2, nat, "lend", 3).some((id) => mostAt(g2, nat, id, "lend") > 0),
       hold: placesFor(g2, nat, "hold", 1).length > 0,
       goods: ["pp", "oil", "sup"].some((good) => {
@@ -116612,7 +117219,7 @@
     const all = alliesOf(g2).slice(0, T2.asked);
     const use = new Map(all.map((n, k) => {
       const c = couldDo(g2, n);
-      return [n, (c.strike.length ? 3 : 0) + (c.lend ? 1.5 : 0) + (c.hold ? 1 : 0) + (c.goods ? 0.5 : 0) + (threatsTo(g2, n).length ? 1 : 0) - k * 0.4];
+      return [n, (c.strike.length ? 3 : 0) + (c.land.length ? 3 : 0) + (c.lend ? 1.5 : 0) + (c.hold ? 1 : 0) + (c.goods ? 0.5 : 0) + (threatsTo(g2, n).length ? 1 : 0) - k * 0.4];
     }));
     return all.sort((a, b) => use.get(b) - use.get(a)).slice(0, M3.meeting.seats);
   }
@@ -116772,13 +117379,16 @@
     }
     if (plan.hold) {
       if (job === "main") return holder === nat && mostAt(g2, nat, plan.at, "hold") > 0 ? { kind: "hold", at: plan.at, n: stand2(g2, nat, plan.at), by: by2 } : null;
-      if (job === "pin") return busyFoes(g2, nat).includes(plan.enemy) ? { kind: "busy", enemy: plan.enemy, by: Math.max(by2, soonest(g2, nat)) } : null;
+      if (job === "pin") return landing2(g2, nat, plan.enemy) ?? (busyFoes(g2, nat).includes(plan.enemy) ? { kind: "busy", enemy: plan.enemy, by: Math.max(by2, soonest(g2, nat)) } : null);
       if (holder === nat) return null;
       const n = Math.min(T2.lend, mostAt(g2, nat, plan.at, "lend"));
       return n > 0 ? { kind: "lend", at: plan.at, n, by: by2 } : holder === me ? stores2(g2, nat) : null;
     }
-    if (job === "main") return { kind: "strike", at: plan.at, enemy: plan.enemy, by: by2 };
-    if (job === "pin") return busyFoes(g2, nat).includes(plan.enemy) && !blowAt(g2, nat, plan.at) ? { kind: "busy", enemy: plan.enemy, by: by2 } : null;
+    const sails = blowAt(g2, nat, plan.at) ? null : landing2(g2, nat, plan.enemy), aim = sails ? aimOf2(g2, nat, plan.enemy) : null;
+    const there2 = !!aim && (aim.id === plan.at || aim.nb.includes(plan.at) || aim.seas.some((s) => g2.regions[plan.at].seas.includes(s)));
+    if (job === "main") return there2 ? sails : { kind: "strike", at: plan.at, enemy: plan.enemy, by: by2 };
+    if (job === "pin") return sails && !there2 ? sails : busyFoes(g2, nat).includes(plan.enemy) && !blowAt(g2, nat, plan.at) ? { kind: "busy", enemy: plan.enemy, by: by2 } : null;
+    if (there2) return sails;
     if (blowAt(g2, nat, plan.at) && m.jobs[me] === "main") return { kind: "strike", at: plan.at, enemy: plan.enemy, by: by2 };
     const beside2 = readingOf(g2, nat).blows.filter((b) => b.target.nb.includes(plan.at) && fieldCtrl(g2, b.target) === plan.enemy).sort((a, b) => b.odds - a.odds)[0];
     if (beside2 && chanceOf2(g2, nat, beside2) > 0) return { kind: "strike", at: beside2.target.id, enemy: plan.enemy, by: by2 };
@@ -116891,13 +117501,13 @@
     const m = meetingNow(g2), x = m ? askOf(g2, nat, m.jobs[nat] ?? "none") : null;
     return m && x ? answer(g2, nat, [x], offersTo(g2, nat), swayOf(g2, nat)) : null;
   }
-  var ready = (g2) => (meetingNow(g2)?.who ?? []).filter((n) => standsAt2(g2, n)?.yes);
+  var ready2 = (g2) => (meetingNow(g2)?.who ?? []).filter((n) => standsAt2(g2, n)?.yes);
   function whyNoHands(g2) {
     const m = meetingNow(g2);
     if (!m) return "The talk has moved on.";
-    if (!ready(g2).length) return "Nobody at the table will shake on this yet.";
+    if (!ready2(g2).length) return "Nobody at the table will shake on this yet.";
     const plan = m.plans[m.on], holder = g2.regions[plan.at].ctrl;
-    if (plan.hold && m.who.includes(holder) && !ready(g2).includes(holder)) return `${The4(g2, holder, true)} must agree to stand there first.`;
+    if (plan.hold && m.who.includes(holder) && !ready2(g2).includes(holder)) return `${The4(g2, holder, true)} must agree to stand there first.`;
     return null;
   }
   function toHandshake(g2) {
@@ -116909,7 +117519,7 @@
     const m = meetingNow(g2);
     if (!m) return [];
     const done = [];
-    for (const nat of ready(g2)) if (shake(g2, nat, [askOf(g2, nat, m.jobs[nat])], offersTo(g2, nat), swayOf(g2, nat)) !== null) done.push(nat);
+    for (const nat of ready2(g2)) if (shake(g2, nat, [askOf(g2, nat, m.jobs[nat])], offersTo(g2, nat), swayOf(g2, nat)) !== null) done.push(nat);
     leaveMeeting(g2);
     return done;
   }
@@ -116917,7 +117527,8 @@
   function wantsOf(g2, nat) {
     const R3 = readingOf(g2, nat), n = g2.nations[nat], danger = threatsTo(g2, nat)[0], foe = n.atWar.filter((e) => g2.nations[e]?.alive).sort((a, b) => brunt(g2, nat, b) - brunt(g2, nat, a))[0];
     const cap25 = n.capital !== void 0 && n.capital >= 0 ? at3(g2, n.capital) : The4(g2, nat);
-    const wants5 = R3.fear > T2.fear ? `${foe ? The4(g2, foe, true) : "The enemy"} off its own land` : R3.wish && wouldStrike(g2, nat).includes(R3.wish.target.id) ? `${at3(g2, R3.wish.target.id)[0].toUpperCase()}${at3(g2, R3.wish.target.id).slice(1)}, in its own hands` : danger ? `To keep ${at3(g2, danger.at)}` : "To hold what it has, and build up";
+    const shore = R3.fear > T2.fear ? null : shoreOf2(g2, nat), own2 = meetingNow(g2)?.plans.find((p) => p.by === nat);
+    const wants5 = shore && own2?.at === shore.id ? `A landing at ${at3(g2, shore.id)}` : R3.fear > T2.fear ? `${foe ? The4(g2, foe, true) : "The enemy"} off its own land` : R3.wish && wouldStrike(g2, nat).includes(R3.wish.target.id) ? `${at3(g2, R3.wish.target.id)[0].toUpperCase()}${at3(g2, R3.wish.target.id).slice(1)}, in its own hands` : danger ? `To keep ${at3(g2, danger.at)}` : "To hold what it has, and build up";
     const fears = R3.fear > T2.fear ? `${foe ? The4(g2, foe, true) : "The enemy"} at the gates of ${cap25}` : R3.corps < T2.small ? "Losing the few corps it has" : R3.loyal < 0.35 ? "Dying for somebody else's war" : "Heavy losses for little ground";
     return { wants: wants5, fears };
   }
@@ -116956,9 +117567,11 @@
     { id: "strike", label: "Attack with me", tip: "It attacks a place you name, in a month you name." },
     { id: "hold", label: "Hold your ground here", tip: "It keeps troops at a place, so that you need not guard it." },
     { id: "busy", label: "Keep them busy elsewhere", tip: "It attacks an enemy on its own front, so that his troops cannot leave for yours." },
+    { id: "land", label: "Land from the sea", tip: "It brings an army ashore on ground an enemy holds, where its own staff finds a beach, within half a year." },
     { id: "lend", label: "Lend me troops", tip: "It sends corps to stand beside your army." },
     { id: "goods", label: "Send money or stores", tip: "It sends you money, oil or supplies for three months." }
   ];
+  var asksOf = (g2) => landingsOn(g2) ? ASKS : ASKS.filter((a) => a.id !== "land");
   var GOODS2 = [{ good: "pp", label: "Money" }, { good: "oil", label: "Oil" }, { good: "sup", label: "Supplies" }];
   var ups = (worth9) => worth9 >= 1.8 ? 3 : worth9 >= 0.9 ? 2 : 1;
   var btn = (label, act2, tip = "", ok4 = true, on2 = false, up3 = 0) => ({ label, act: act2, ok: ok4, tip, ...on2 ? { on: on2 } : {}, ...up3 ? { up: up3 } : {} });
@@ -116985,7 +117598,7 @@
   var chipWords = (g2, x) => x.kind === "goods" ? `${cap23(goodsWords(x.good, x.amt))} a month` : x.kind === "ground" ? `It keeps ${at4(g2, x.at)}` : x.kind === "strike" ? `Your word: ${at4(g2, x.at)} is next` : "You owe it a favor";
   function sweetChips(g2, nat, asks2, offers2, act2) {
     const added = offers2.filter((x) => x.kind === "strike" ? x.next : x.kind === "goods" || x.kind === "ground" || x.kind === "favor"), rest = sweeteners(g2, nat, asks2, offers2);
-    const out = added.map((x) => btn(chipWords(g2, x), `${act2}${code(x)}`, "Takes it off again.", true, true, ups(offerWorth(g2, nat, x))));
+    const out = added.map((x) => btn(chipWords(g2, x), `${act2}${code(x)}`, "Takes it off again.", true, true, ups(offerWorth(g2, nat, x, asks2))));
     for (const { good } of GOODS2) {
       const on2 = added.find((x) => x.good === good)?.amt ?? 0, S5 = rest.filter((s) => s.term.good === good && s.term.amt > on2);
       for (const s of S5.slice(0, on2 ? 1 : 2)) out.push(btn(chipWords(g2, s.term), `${act2}${code(s.term)}`, `You send it for ${s.term.months} months.`, true, false, ups(s.worth)));
@@ -117026,6 +117639,7 @@
       if (s >= 0) return g2.regions[plan.at].nb.some((j) => g2.regions[j].ctrl === nat) ? `If ${P2} goes, I am next. Tell me what you need.` : `${cap23(P2)} must not fall. Tell me what you need.`;
       return own2 && !own2.hold ? `You talk of holding on. I could be in ${at4(g2, own2.at)}.` : own2 ? `And who helps me at ${at4(g2, own2.at)}?` : `${cap23(P2)} is a long way from my war.`;
     }
+    if (plan.by === nat && !b && shoreOf2(g2, nat)?.id === plan.at) return `My ships lie ready. ${cap23(P2)}, if you keep its army away.`;
     if (plan.by === nat) return b && b.odds >= 1 ? `My staff gives ${P2} ${b.odds.toFixed(1)} to 1. Why wait?` : `${cap23(P2)} is what I need. Come with me.`;
     if ((m.swayed[`${nat}:${plan.at}`] ?? 0) > 0 && s >= 0) return `You have a point. ${cap23(P2)}, then.`;
     if (!foesWith(g2, nat).includes(plan.enemy)) return `${nm(g2, plan.enemy, true)} is no enemy of mine. What is ${P2} to me?`;
@@ -117150,11 +117764,11 @@
       if (a?.price) v.side.push(btn("GIVE IT WHAT IT ASKS", `table:price:${nat}`, `${cap23(listed14(a.price.map((x) => chipWords(g2, x).replace(/^./, (c) => c.toLowerCase()))))}.`));
       if (!a?.yes && !(plan.hold && g2.regions[plan.at].ctrl === nat)) v.side.push(btn(`GO WITHOUT ${nm(g2, nat).toUpperCase()}`, `table:job:${nat}:none`, "It stays out of it, and fights its own war."));
     }
-    const R3 = ready(g2), open4 = others.filter((n) => !R3.includes(n)), wait = whyNoHands(g2);
+    const R3 = ready2(g2), open4 = others.filter((n) => !R3.includes(n)), wait = whyNoHands(g2);
     v.main = btn("READ THE PLAN OUT", "table:hand", wait ?? (open4.length ? `${listed14(open4.map((n) => nm(g2, n, true)))} would not shake hands on it as it stands.` : "Everybody at the table is ready to shake hands."), !wait);
   }
   function handshake(g2, v) {
-    const m = meetingNow(g2), plan = m.plans[m.on], me = g2.human, R3 = ready(g2), part2 = partOfMine(g2), all = m.who.filter((n) => m.jobs[n] !== "none").every((n) => R3.includes(n));
+    const m = meetingNow(g2), plan = m.plans[m.on], me = g2.human, R3 = ready2(g2), part2 = partOfMine(g2), all = m.who.filter((n) => m.jobs[n] !== "none").every((n) => R3.includes(n));
     v.title = all ? `${R3.length > 1 ? "Everyone" : nm(g2, R3[0], true)} said yes. Do you believe ${R3.length > 1 ? "them" : "it"}?` : `${listed14(R3.map((n) => nm(g2, n, true)))} said yes. Do you believe ${R3.length > 1 ? "them" : "it"}?`;
     v.kicker = `WAR MEETING  ·  OPERATION ${coverName(g2, plan)}`;
     v.sheetHead = `THE PLAN FOR ${year(plan.month).toUpperCase()}`;
@@ -117178,6 +117792,7 @@
     if (!kind) return null;
     if (kind === "goods") return { kind, good: D3.good, amt: D3.amt, months: MEETING.goods.months };
     if (kind === "busy") return D3.foe ? { kind, enemy: D3.foe, by: D3.by } : null;
+    if (kind === "land") return D3.foe ? landAsk(g2, D3.foe) : null;
     if (D3.at < 0) return null;
     return kind === "strike" ? { kind, at: D3.at, enemy: fieldCtrl(g2, g2.regions[D3.at]), by: D3.by } : { kind, at: D3.at, n: D3.n, by: g2.turn + 1 };
   }
@@ -117189,10 +117804,10 @@
       D3.offers = [];
     }
     if (!D3.nat) return;
-    if (!D3.ask) D3.ask = ASKS.find((a) => canAsk(g2, a.id) === null)?.id ?? "goods";
+    if (!D3.ask) D3.ask = asksOf(g2).find((a) => canAsk(g2, a.id) === null)?.id ?? "goods";
     if (!monthsFor2(g2, D3.nat).includes(D3.by)) D3.by = soonest(g2, D3.nat);
-    if (D3.ask === "busy") {
-      const F2 = busyFoes(g2, D3.nat);
+    if (D3.ask === "busy" || D3.ask === "land") {
+      const F2 = D3.ask === "land" ? landFoes(g2, D3.nat) : busyFoes(g2, D3.nat);
       if (!F2.includes(D3.foe)) D3.foe = F2[0] ?? "";
     }
     if (D3.ask === "goods") {
@@ -117211,6 +117826,7 @@
   }
   function canAsk(g2, ask) {
     if (ask === "busy") return busyFoes(g2, D3.nat).length ? null : `No army of ${nm(g2, D3.nat)} stands against an enemy of yours on a front of its own.`;
+    if (ask === "land") return landFoes(g2, D3.nat).length ? null : `${nm(g2, D3.nat, true)} has no landing force that could sail against an enemy of yours.`;
     if (ask === "goods") return GOODS2.some((x) => amounts(g2, D3.nat, x.good).length) ? null : `${nm(g2, D3.nat, true)} has nothing to spare.`;
     return placesFor(g2, D3.nat, ask, 1).length ? null : ask === "strike" ? `No enemy place lies within reach of an army of ${nm(g2, D3.nat)}.` : `No army of ${nm(g2, D3.nat)} stands near a front of yours.`;
   }
@@ -117231,13 +117847,17 @@
     }
     v.title = `A message to ${nm(g2, nat)}`;
     v.allies = alliesOf(g2).slice(0, 8).map((n) => btn(n, `table:word:${n}`, bare(g2, n), true, n === nat));
-    v.asks = ASKS.map((a2) => {
+    v.asks = asksOf(g2).map((a2) => {
       const no = canAsk(g2, a2.id);
       return btn(a2.label, `table:ask:${a2.id}`, no ?? a2.tip, !no, a2.id === D3.ask);
     });
     if (D3.ask === "busy") {
       v.whereHead = "WHOM";
       v.where = busyFoes(g2, nat).slice(0, 4).map((e) => btn(cap23(bare(g2, e)), `table:foe:${e}`, `It attacks ${nm(g2, e)} where its own staff thinks best.`, true, e === D3.foe));
+    } else if (D3.ask === "land") {
+      v.whereHead = "WHOM";
+      v.where = landFoes(g2, nat).slice(0, 4).map((e) => btn(cap23(bare(g2, e)), `table:foe:${e}`, `It lands on ground ${nm(g2, e)} holds, where its own staff finds a beach.`, true, e === D3.foe));
+      v.whereNote = `by ${monthName(g2.turn + MEETING.land.months)}, where its staff finds a beach`;
     } else if (D3.ask === "goods") {
       v.whereHead = "WHAT";
       v.where = GOODS2.map((x2) => {
@@ -117259,6 +117879,8 @@
     const x = termOf2(g2), N = g2.nations[nat], from2 = N.capital !== void 0 && N.capital >= 0 ? g2.regions[N.capital].name : bare(g2, nat);
     if (!x) return;
     if (x.at !== void 0) v.plans = [{ from: x.kind === "strike" ? startOf(g2, nat, x.at) : pressFrom(g2, x.at), hold: x.kind !== "strike", region: x.at, nat, head: `YOU ASK ${nm(g2, nat).toUpperCase()} FOR`, title: `${cap23(at4(g2, x.at))}${x.kind === "strike" ? `, ${monthName(D3.by)}` : `, ${D3.n} corps`}`, for: [], against: [], act: "", on: true, mine: false, asked: true, ...x.kind === "strike" ? foesAt4(g2, x.at) : { foe: "", foes: "" } }];
+    const eye = x.kind === "land" ? aimOf2(g2, nat, x.enemy) : null, force4 = eye ? landingOf(g2, nat, x.enemy) : null;
+    if (eye && force4) v.plans = [{ from: force4.quay, hold: false, region: eye.id, nat, head: `${nm(g2, nat).toUpperCase()}'S STAFF LOOKS AT`, title: cap23(at4(g2, eye.id)), for: [], against: [], act: "", on: true, mine: false, asked: true, ...foesAt4(g2, eye.id) }];
     const a = answer(g2, nat, [x], D3.offers);
     v.wire = { from: `TELEGRAM FROM ${from2.toUpperCase()}`, when: "THE SAME DAY", text: `${a.words}${a.by !== void 0 ? ` ${monthName(a.by)} would suit me better.` : ""}` };
     if (a.yes || a.price) {
@@ -117289,10 +117911,10 @@
     }));
   }
   function couldWords(g2, nat) {
-    const c = couldDo(g2, nat), rest = [...c.lend ? ["send you troops"] : [], ...c.hold ? ["hold its own line"] : [], ...c.goods ? ["send money or stores"] : []];
+    const c = couldDo(g2, nat), rest = [...c.land.length ? [`land by sea against ${nm(g2, c.land[0])}`] : [], ...c.lend ? ["send you troops"] : [], ...c.hold ? ["hold its own line"] : [], ...c.goods ? ["send money or stores"] : []];
     if (c.full) return "It has promised you two things already, and will keep those first.";
     if (c.strike.length) return `It could attack ${listed14(c.strike.slice(0, 2).map((id) => at4(g2, id))).replace(" and ", " or ")}${rest.length ? `, ${listed14(rest).replace(" and ", " or ")}` : ""}.`;
-    return rest.length ? `It is in no state to attack yet. It could ${listed14(rest).replace(" and ", " or ")}.` : "It can do little for you just now.";
+    return rest.length ? `${c.land.length ? "It has no front to attack on." : "It is in no state to attack yet."} It could ${listed14(rest).replace(" and ", " or ")}.` : "It can do little for you just now.";
   }
   function seated(g2) {
     const all = alliesOf(g2), kept8 = D3.seats.filter((n) => all.includes(n));
@@ -117317,7 +117939,7 @@
     ];
     const idle = who.length > 0 && who.every((n) => {
       const c = couldDo(g2, n);
-      return !c.strike.length && !c.lend && !c.hold && !c.goods;
+      return !c.strike.length && !c.land.length && !c.lend && !c.hold && !c.goods;
     });
     v.foot = no ?? `${idle ? `${who.length > 1 ? "Neither of them can do much" : `${nm(g2, who[0], true)} can do little`} for you just now. You may want to wait. ` : ""}It takes ${pc2} political capital, and you have ${Math.floor(g2.nations[g2.human].pc)}. Your allies come again in ${monthName(g2.turn + MEETING.meeting.every)} at the earliest.`;
     v.main = btn("CALL THE MEETING", "table:call", no ?? `Takes ${pc2} political capital.`, !no);
@@ -117337,14 +117959,14 @@
     return [...open4, ...done].slice(0, most).map((v) => {
       const mine6 = v.by === me, who = mine6 ? v.to : v.by, its = open4.some((x) => x.by === v.to && x.deal === v.deal && x.late && !x.met);
       const troops = v.kind === "hold" || v.kind === "lend", there2 = troops ? standing3(g2, v) : 0, fell2 = troops && !v.end && !allied(g2, me, fieldCtrl(g2, g2.regions[v.at]));
-      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.last).toUpperCase()}`;
+      const badge = v.end === "kept" ? "KEPT" : v.end === "broken" ? "BROKEN" : v.end === "off" ? "FELL AWAY" : v.late && !v.met ? "LATE" : fell2 ? "FALLEN" : v.met && !troops && v.kind !== "ground" ? "DONE" : v.met ? there2 < v.n ? `${there2} OF ${v.n}` : "IN PLACE" : v.kind === "goods" ? v.then ? "WAITS" : `${v.sent ?? 0} OF ${v.months}` : v.kind === "favor" ? "OWED" : `${v.kind === "hold" ? "UNTIL" : "BY"} ${monthName(v.last).toUpperCase()}`;
       const tone = v.end === "kept" || v.met && !v.end && !fell2 && there2 * 2 >= (v.n ?? 0) ? "good" : v.end === "broken" ? "bad" : (v.late || v.met) && !v.end ? "fair" : "dim";
       const buttons = [];
       if (!v.end && !mine6 && !v.nudge && v.kind !== "favor") buttons.push(btn("Remind them", `table:remind:${v.id}`, "It thinks twice before it goes back on it, and tells you how it stands today."));
       if (!v.end && mine6 && v.kind === "goods") buttons.push(btn(`Stop the ${v.good === "pp" ? "money" : v.good === "oil" ? "oil" : "supplies"}`, `table:stop:${v.id}`, its ? "It is late with its own part: nobody can blame you." : "It has kept to its side so far: this breaks your word."));
       if (!v.end && mine6 && v.kind === "ground" && g2.regions[v.at].ctrl === me) buttons.push(btn("Hand it over", `table:give:${v.id}`, `${nm(g2, v.to, true)} takes over ${at4(g2, v.at)}.`));
       if (v.at !== void 0) buttons.push(btn("Look", `table:look:${v.at}`, "Looks at the place on the map."));
-      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm(g2, who).toUpperCase()}` : bare(g2, who).toUpperCase(), badge, tone, text: `${pledgeWords(g2, v)}.`, why: v.end === "broken" && v.why ? v.why : "", buttons };
+      return { id: v.id, nat: who, mine: mine6, head: mine6 ? `YOU TO ${nm(g2, who).toUpperCase()}` : bare(g2, who).toUpperCase(), badge, tone, text: `${pledgeWords(g2, v)}.${v.kind === "land" && !v.end ? ` ${landingNow(g2, v)}` : ""}`, why: v.end === "broken" && v.why ? v.why : "", buttons };
     });
   }
   function tableView(g2, note4 = "", dirty = false, look = -1) {
@@ -117473,7 +118095,7 @@
         return say3("", false, D3.at);
       }
       case "ask":
-        if (!ASKS.some((a) => a.id === p[2])) return say3("");
+        if (!asksOf(g2).some((a) => a.id === p[2])) return say3("");
         D3.ask = p[2];
         D3.at = -1;
         D3.offers = [];
@@ -117486,7 +118108,7 @@
           const no = m?.step === 1 ? putPlan(g2, id) : null;
           return say3(no ?? "", false, no || m?.step !== 1 ? -1 : id);
         }
-        if (D3.ask === "busy" || D3.ask === "goods") return say3("");
+        if (D3.ask === "busy" || D3.ask === "land" || D3.ask === "goods") return say3("");
         if (D3.ask === "strike" ? !foesWith(g2, me).includes(fieldCtrl(g2, g2.regions[id])) : foesWith(g2, me).includes(fieldCtrl(g2, g2.regions[id]))) return say3(D3.ask === "strike" ? `You are not at war with whoever holds ${at4(g2, id)}.` : `${cap23(at4(g2, id))} is in enemy hands.`);
         D3.at = id;
         D3.offers = [];
@@ -118050,7 +118672,7 @@
     if (side6 === "att") {
       sendOn(b, side6, mine6, foes, stand3);
       const line = mine6.some((u) => u.reserve === "sent" || stand3?.has(u.id)) ? mine6.filter((u) => u.reserve !== "sent" && !stand3?.has(u.id)) : mine6;
-      if (style) planned2(b, side6, style, line, foes);
+      if (style) planned3(b, side6, style, line, foes);
       else plain2(b, side6, line, foes);
       if (b.measured) seekFlanks(b, side6, mine6);
       if (b.hide && b.ambushed.has(side6)) searchCover(b, side6, mine6);
@@ -118437,7 +119059,7 @@
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
     return laneFor(b, u, foes);
   }
-  function planned2(b, side6, s, mine6, foes) {
+  function planned3(b, side6, s, mine6, foes) {
     var _a;
     const P2 = (_a = b.plan)[side6] ?? (_a[side6] = makePlan(b, side6, s, mine6, foes));
     const limit = b.ticket.limit;
@@ -124843,13 +125465,13 @@
       me.seen = t;
       m.lined = m.late = true;
       if (line.ready(me, t)) {
-        const ready2 = (q) => t - q.seen < 0.3 && line.ready(q, t), left = (q) => N.line.files[q.file] < 0;
-        const due = (q) => q.since - (q.tank ? N.tank : 0), one2 = lanes2.length < 2 || this.narrow[k], lefts = line.all.some((q) => left(q) && ready2(q));
+        const ready3 = (q) => t - q.seen < 0.3 && line.ready(q, t), left = (q) => N.line.files[q.file] < 0;
+        const due = (q) => q.since - (q.tank ? N.tank : 0), one2 = lanes2.length < 2 || this.narrow[k], lefts = line.all.some((q) => left(q) && ready3(q));
         const may = (q) => one2 ? [lanes2.length > 1 ? e : 0] : left(q) ? theirs ? [e] : [1 - e] : theirs || lefts ? [e] : [e, 1 - e];
         const by2 = me.s > -N.lead && Math.abs(me.v) < F2.runs[k].half + 2;
         const room2 = (l2) => lanes2[l2].on[1 - e] === 0 && (by2 || lanes2.every((q, i) => q.last[e] > (i === l2 ? Math.min(N.go, me.s + 9) : N.abreast)));
         let l = may(me).find((q) => room2(q)) ?? -1;
-        if (l >= 0 && !by2 && line.all.some((q) => q !== me && q.file !== me.file && may(q).includes(l) && ready2(q) && due(q) < due(me))) l = -1;
+        if (l >= 0 && !by2 && line.all.some((q) => q !== me && q.file !== me.file && may(q).includes(l) && ready3(q) && due(q) < due(me))) l = -1;
         if (l >= 0 && one2) {
           const own2 = this.turnsAt[k] ?? (this.turnsAt[k] = [dir, t]), ours2 = own2[0] === dir;
           if (!lanes2.every((_, i) => room2(i)) || theirs && t - own2[1] > N.turn === ours2) l = -1;
@@ -125295,8 +125917,8 @@
           m.aim = void 0;
           m.until = t + 1;
           m.el = void 0;
-          const ready2 = this.life && e ? this.readyNow(sq, m, gapE) : close4;
-          this.follow(sq, m, s, dbl ? "run" : ready2 ? "advance" : "walk");
+          const ready3 = this.life && e ? this.readyNow(sq, m, gapE) : close4;
+          this.follow(sq, m, s, dbl ? "run" : ready3 ? "advance" : "walk");
           continue;
         }
         if (m.role === "officer" && sq.leap) {
@@ -127259,22 +127881,22 @@
         w.shift = void 0;
         w.run = void 0;
       }
-      const ready2 = (g2) => {
+      const ready3 = (g2) => {
         const w = W2(g2);
         return !!w.at && w.set <= t && !w.shift && Math.hypot(g2.x - w.at[0], g2.y - w.at[1]) <= 1.5;
       };
       const inSpell = (g2) => {
         const w = W2(g2);
-        return ready2(g2) && w.on && !(w.cool !== void 0 && t < w.cool) && w.jam === void 0 && w.ammo >= (mg ? 0.5 : 1);
+        return ready3(g2) && w.on && !(w.cool !== void 0 && t < w.cool) && w.jam === void 0 && w.ammo >= (mg ? 0.5 : 1);
       };
       const down = /* @__PURE__ */ new Map();
-      for (const g2 of guns2) down.set(g2, ready2(g2) && this.crewDown(sq, g2, mg && inSpell(g2)));
+      for (const g2 of guns2) down.set(g2, ready3(g2) && this.crewDown(sq, g2, mg && inSpell(g2)));
       const talking = (g2) => inSpell(g2) && !down.get(g2);
       const f0 = e ? bearing2(u.x, u.y, e.x, e.y) : Math.atan2(dir[0], dir[1]), [rx, ry] = right(f0);
       const order2 = [...guns2].sort((p, q) => (p.x - u.x) * rx + (p.y - u.y) * ry - ((q.x - u.x) * rx + (q.y - u.y) * ry) || p.k - q.k);
       const near2 = e ? this.friendsAt(u, e) : null;
       const fpl = this.finalLine(sq, tw, e, firing);
-      const up3 = guns2.filter((g2) => ready2(g2) && !down.get(g2));
+      const up3 = guns2.filter((g2) => ready3(g2) && !down.get(g2));
       const ranging = !mg && firing && e && !fpl ? this.mission(sq, up3, e, BOOK2.mission.mortar, N) : void 0;
       for (const g2 of guns2) {
         const w = W2(g2), at8 = w.at;
@@ -127941,15 +128563,15 @@
       const u = sq.u, t = this.b.t, z = Math.round(t * 2);
       const [ms, shoot] = missionStep(sq.ms, e.id, t, k, (i) => roll(this.seed, u.id, z, i, 81));
       sq.ms = ms;
-      const ready2 = guns2.filter((g3) => !g3.hidden && Math.hypot(g3.x - g3.spot[0], g3.y - g3.spot[1]) <= 1.5);
-      if (!shoot || !ready2.length) return void 0;
+      const ready3 = guns2.filter((g3) => !g3.hidden && Math.hypot(g3.x - g3.spot[0], g3.y - g3.spot[1]) <= 1.5);
+      if (!shoot || !ready3.length) return void 0;
       if (shoot === "salvo") {
-        ready2.forEach((g3, i) => {
+        ready3.forEach((g3, i) => {
           g3.due = t + (N.salvo === "ripple" ? i * 0.5 : 1.5 * roll(this.seed, u.id, g3.n, z, 82));
         });
         return void 0;
       }
-      const g2 = ready2[0], dx = e.x - g2.x, dy = e.y - g2.y, d = Math.hypot(dx, dy) || 1, o = (shoot === "over" ? 1 : -1) * (e.d / 2 + BOOK2.mission.range);
+      const g2 = ready3[0], dx = e.x - g2.x, dy = e.y - g2.y, d = Math.hypot(dx, dy) || 1, o = (shoot === "over" ? 1 : -1) * (e.d / 2 + BOOK2.mission.range);
       g2.due = t;
       return [g2, [clamp15(e.x + dx / d * o, 1, this.b.field.w - 1), clamp15(e.y + dy / d * o, 1, this.b.field.h - 1)]];
     }
@@ -152160,10 +152782,10 @@
   var CLOSE_ROWS = 5;
   function headOf3(p) {
     if (!p) return "No army can be ordered now";
-    const n = p.now.waiting.length, send3 = sum3(p.goals), close4 = sum3(p.close), ready2 = p.ready.length;
+    const n = p.now.waiting.length, send3 = sum3(p.goals), close4 = sum3(p.close), ready3 = p.ready.length;
     if (!n) return "No corps waits in the rear";
-    if (close4 || ready2) {
-      const back = send3 ? n : n - ready2, stand3 = `${corpsN3(ready2)} ${ready2 === 1 ? "stands" : "stand"} ready just behind it`;
+    if (close4 || ready3) {
+      const back = send3 ? n : n - ready3, stand3 = `${corpsN3(ready3)} ${ready3 === 1 ? "stands" : "stand"} ready just behind it`;
       if (!back) return `The front is full, and ${stand3}`;
       return `${corpsN3(back)} ${back === 1 ? "waits" : "wait"} in the rear. The front ${send3 ? `has a place for ${send3}` : "is full"}, and ${close4 ? `there is room for ${close4} just behind it` : stand3}`;
     }
@@ -152179,12 +152801,12 @@
     if (!me) return [];
     const p = planReserves(s, void 0, named8), out = [];
     if (p) {
-      const goals = p.goals, rest = goals.slice(ROWS6), left = p.full.length, close4 = p.close, more = close4.slice(CLOSE_ROWS), ready2 = p.ready.length;
+      const goals = p.goals, rest = goals.slice(ROWS6), left = p.full.length, close4 = p.close, more = close4.slice(CLOSE_ROWS), ready3 = p.ready.length;
       const text = !p.now.waiting.length ? p.now.fronts.length ? "Every corps that can march has a place or an order." : "No enemy stands beside your ground, and there is no front to send anybody to." : [
         p.now.eve ? "You have no front by land. These places lie on the border of a country your campaign asks you to fight, and you are at peace with it." : goals.length ? "The thinnest places come first, by what you can see of the enemy." : "",
         rest.length ? `${corpsN3(sum3(rest))} more go to ${places5(s, rest.map((x) => x.front.region))}.` : "",
-        ready2 ? `${corpsN3(ready2)} ${ready2 === 1 ? "stands" : "stand"} ready just behind the front, at ${places5(s, p.ready.map((c) => c.reg))}.` : "",
-        left ? `${corpsN3(left)} ${left === 1 ? "finds" : "find"} no place: ${p.now.room.length ? "where the enemy stands the front is full" : "the front is full"}${close4.length || ready2 ? ", and so is the ground behind it" : ""}. ${left === 1 ? "It waits" : "They wait"} at ${places5(s, p.full.map((c) => c.reg))}.` : ""
+        ready3 ? `${corpsN3(ready3)} ${ready3 === 1 ? "stands" : "stand"} ready just behind the front, at ${places5(s, p.ready.map((c) => c.reg))}.` : "",
+        left ? `${corpsN3(left)} ${left === 1 ? "finds" : "find"} no place: ${p.now.room.length ? "where the enemy stands the front is full" : "the front is full"}${close4.length || ready3 ? ", and so is the ground behind it" : ""}. ${left === 1 ? "It waits" : "They wait"} at ${places5(s, p.full.map((c) => c.reg))}.` : ""
       ].filter(Boolean).join(" ");
       const stay = staysRow(s, me, p.now.stays, p);
       out.push({ heading: "BRING THE RESERVES UP", text, rows: [...goals.slice(0, ROWS6).map((x) => goalRow2(s, x, up3)), ...stay && !close4.length ? [stay] : []] });
@@ -152259,7 +152881,7 @@
     const ours2 = (r) => r.ctrl === me || allied(s, r.ctrl, me);
     const it = one2 ? "it" : "them";
     const shutSeas = /* @__PURE__ */ new Set(), openSeas2 = /* @__PURE__ */ new Set(), bare3 = /* @__PURE__ */ new Set(), take3 = /* @__PURE__ */ new Set();
-    let road = false, bySea = false;
+    let road = false, bySea2 = false;
     for (const id of [...new Set(regs)]) {
       const seen2 = /* @__PURE__ */ new Set([id]), q = [id];
       for (let i = 0; i < q.length && q.length < 600; i++) for (const k of s.regions[q[i]].nb) if (!seen2.has(k) && ours2(s.regions[k])) {
@@ -152268,12 +152890,12 @@
       }
       const ports = q.map((k) => s.regions[k]).filter((r) => r.port && r.seas.length > 0);
       if (ports.length) {
-        bySea = true;
+        bySea2 = true;
         const shut = ports.flatMap((r) => r.seas).filter((z) => closedTo(s, z, me));
         if (shut.length) for (const z of shut) shutSeas.add(seaWhat(s.seas[z].name));
         else openSeas2.add(seaWhat(s.seas[ports[0].seas[0]].name));
       } else if (!q.some((k) => s.regions[k].nb.some((n) => !seen2.has(n)))) {
-        bySea = true;
+        bySea2 = true;
         bare3.add(s.regions[id].name);
       } else {
         road = true;
@@ -153787,11 +154409,11 @@
     const sendAt = (b, t) => {
       let best = null;
       for (const e of escorts) {
-        const ready2 = Math.max(t, e.busy ?? 0);
-        if (ready2 >= END || keep4.has(e)) continue;
-        const p = e.track.at(ready2), q = b.track.at(ready2);
-        const at9 = ready2 + dist2(p, q) / esc2.speed + Math.abs(wrapPi(bearing4(p.x, p.y, q.x, q.y) - p.h)) / esc2.turn + Math.max(0, esc2.speed - p.v) / (2 * escK.acc);
-        if (!best || at9 < best.at - 1e-6) best = { e, t: ready2, at: at9 };
+        const ready3 = Math.max(t, e.busy ?? 0);
+        if (ready3 >= END || keep4.has(e)) continue;
+        const p = e.track.at(ready3), q = b.track.at(ready3);
+        const at9 = ready3 + dist2(p, q) / esc2.speed + Math.abs(wrapPi(bearing4(p.x, p.y, q.x, q.y) - p.h)) / esc2.turn + Math.max(0, esc2.speed - p.v) / (2 * escK.acc);
+        if (!best || at9 < best.at - 1e-6) best = { e, t: ready3, at: at9 };
       }
       return best;
     };
@@ -156285,7 +156907,7 @@
       const o = d.a === nat ? d.b : d.a;
       return { nat: o, pays: d.state === "cut" ? 0 : d.worth * (1 - d.lost) * (1 + boost), full: d.worth * (1 + boost), state: d.state, path: tradePath(s, d) };
     }).sort((x, y) => y.full - x.full || (x.nat < y.nat ? -1 : 1));
-    let ready2 = null;
+    let ready3 = null;
     const houses = housesOf(s, nat);
     return {
       used: deals.length,
@@ -156301,11 +156923,11 @@
       // houses above, the same dealsOf and housesOf it uses), so it is asked once and whyNoTrade is told to skip it: the
       // same countries come out ready.
       anyReady: () => {
-        if (ready2 === null) {
+        if (ready3 === null) {
           const ctx = /* @__PURE__ */ new Map();
-          ready2 = n.pc >= TRADE.sign.pc && deals.length < houses && Object.values(s.nations).some((b) => whyNoTrade(s, nat, b.id, ctx, false) === null);
+          ready3 = n.pc >= TRADE.sign.pc && deals.length < houses && Object.values(s.nations).some((b) => whyNoTrade(s, nat, b.id, ctx, false) === null);
         }
-        return ready2;
+        return ready3;
       }
     };
   }
@@ -157355,6 +157977,8 @@
       // (release 2, meeting.ts: war meetings and messages to allies)
       coastheld: coastHeldOn(s),
       // (release 2, coastheld.ts: the conquered coast is watched)
+      secondfront: secondFrontOn(s),
+      // (release 2, secondfront.ts: the second front comes when the map says so)
       twooceans: twoOceansOn(s),
       // (release 2, twooceans.ts: an army for two oceans)
       captured: capturedOn(s),
@@ -158878,13 +159502,13 @@
     if (!h || !(h.lines ?? []).length) return [];
     return ["ONCE ASHORE: HOLDING THE SEA BEHIND THE BEACH", ...h.lines.map((l) => `· ${l.label ?? ""}${l.value ? `: ${l.value}` : ""}${l.effect ? `  (${l.effect})` : ""}`)];
   }
-  function holdWarning(s, h0, landing2) {
+  function holdWarning(s, h0, landing3) {
     if (!h0) return "";
     const h = holdSeen(h0);
     const sea = s.seas[h.sea]?.name ?? "sea";
     if (!h.open && h.island) return `Once ashore the force is on its own: the enemy can close the ${sea} behind it. Cut off, it can hold out for about ${h.months === 1 ? "a month" : `${h.months ?? 0} months`} on what it carries.`;
     if (h.open) return h.contested ? `Once ashore, the ${sea} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.` : "";
-    return landing2 ? `As things stand the enemy can close the ${sea} behind the force, and the troops would be cut off from their supplies: beat his fleets, or bring more of your own ships and aircraft into that sea first.` : `Once ashore, the enemy can close the ${sea} behind the force: he can bring more than twice your strength into it.`;
+    return landing3 ? `As things stand the enemy can close the ${sea} behind the force, and the troops would be cut off from their supplies: beat his fleets, or bring more of your own ships and aircraft into that sea first.` : `Once ashore, the enemy can close the ${sea} behind the force: he can bring more than twice your strength into it.`;
   }
   function accountLines(a) {
     if (!a) return [];
@@ -159470,7 +160094,7 @@
     let note4 = "";
     const kept8 = [];
     let keptMonths = 0, setOff = false;
-    const bySea = [];
+    const bySea2 = [];
     let seaMonths = -1, seaWords2 = "";
     const trySwap = (c) => {
       let others = [];
@@ -159528,7 +160152,7 @@
         const sea = plan && !plan.ok ? orderSeaMarch(s, c, to) : null;
         if (sea && !sea.why) {
           if (sea.path.length) moved.push({ id: c.id, path: sea.path });
-          bySea.push(c);
+          bySea2.push(c);
           if (sea.months >= seaMonths) {
             seaMonths = sea.months;
             seaWords2 = sea.words;
@@ -159556,10 +160180,10 @@
       } catch {
       }
     }
-    if (bySea.length) {
-      const armies2 = new Set(bySea.map((c) => stoodAt.get(c.id))).size;
-      const { who, many: many2 } = armies2 > 1 ? { who: `${armies2} armies`, many: true } : whoOf(bySea, army2, armyIds);
-      const stillGoing = bySea.some((c) => marchOf(s, c) >= 0);
+    if (bySea2.length) {
+      const armies2 = new Set(bySea2.map((c) => stoodAt.get(c.id))).size;
+      const { who, many: many2 } = armies2 > 1 ? { who: `${armies2} armies`, many: true } : whoOf(bySea2, army2, armyIds);
+      const stillGoing = bySea2.some((c) => marchOf(s, c) >= 0);
       const said = `${leading(who)} ${many2 ? "go" : "goes"} to ${placeName(s.regions[to].name)}${seaWords2 ? `. ${seaWords2}` : "."}${stillGoing ? " Any other order ends the march." : ""}`;
       note4 = note4 ? `${said} ${note4}` : said;
     }
@@ -159582,8 +160206,8 @@
       if (alone) note4 = note4 ? `${note4} ${alone}` : alone;
     }
     if (from2.size > 1) {
-      const gone = new Set(moved.map((m) => m.id)), marching2 = new Set([...kept8, ...bySea].map((c) => c.id));
-      if (!kept8.length && !bySea.length && moved.length) {
+      const gone = new Set(moved.map((m) => m.id)), marching2 = new Set([...kept8, ...bySea2].map((c) => c.id));
+      if (!kept8.length && !bySea2.length && moved.length) {
         const went = new Set(moved.map((m) => stoodAt.get(m.id))).size;
         const said = `${went === 1 ? "One army has" : `${went} armies have`} marched to ${placeName(s.regions[to].name)}.`;
         note4 = note4 ? `${said} ${note4}` : said;
@@ -160557,8 +161181,8 @@
     let home2 = homeAll.slice(0, homeRoom), homeOver = 0;
     if (homeAll.length > homeRoom) {
       const hid = homeAll.slice(homeRoom - 1);
-      const ready2 = hid.reduce((n, x) => n + x.ready, 0), next = hid.reduce((n, x) => n + x.next, 0);
-      const said = [ready2 ? `${ready2} more ready` : "", next ? `${next} due next month` : ""].filter(Boolean).join("  ·  ");
+      const ready3 = hid.reduce((n, x) => n + x.ready, 0), next = hid.reduce((n, x) => n + x.next, 0);
+      const said = [ready3 ? `${ready3} more ready` : "", next ? `${next} due next month` : ""].filter(Boolean).join("  ·  ");
       if (said) home2 = [...homeAll.slice(0, homeRoom - 1), { sign: "", count: "", text: said, where: "", grey: true, tip: "", ready: 0, next: 0 }];
       homeOver = (said ? hid : homeAll.slice(homeRoom)).filter((x) => !x.ready && !x.next && !x.waits).length;
     }
@@ -160883,12 +161507,12 @@
     const lines2 = card ? card.bands.filter((b) => b.kind === "WAR" || b.kind === "FALLEN" || b.kind === "FREED").map((b) => b.text) : [];
     if (card?.lead && (card.lead.stamp === "WAR" || card.lead.stamp === "FALLEN")) lines2.unshift(card.lead.headline);
     const s = game();
-    let fights3 = null, rows = [], ready2 = [], staff = [];
+    let fights3 = null, rows = [], ready3 = [], staff = [];
     try {
       if (quietMark && quietMark.turn === month3 && s.human) {
         staff = s.headlines.slice(quietMark.h).filter((h) => h.nat === s.human && (h.desk === "build" || h.desk === "towns")).map((h) => h.text);
         const come = readyNow(s, s.human, quietMark.orders, deskRun(s));
-        ready2 = [...come.stops, ...come.told];
+        ready3 = [...come.stops, ...come.told];
         fights3 = quietFights(s, quietMark, s.human).fights;
         rows = quietRowsTold(quietRows(s), quietMark.rows, quietNames2(s));
         const aimed2 = s.headlines.slice(quietMark.h).filter((h) => h.kind === "goal" && h.nat === s.human && h.text.indexOf(AIM_NEWS) >= 0).map((h) => h.text);
@@ -160896,7 +161520,7 @@
       }
     } catch {
     }
-    quietRun.told.push({ month: turnToDate(month3).label, lines: lines2, fights: fights3, rows, ready: ready2, staff });
+    quietRun.told.push({ month: turnToDate(month3).label, lines: lines2, fights: fights3, rows, ready: ready3, staff });
   }
   function quietStaffLine(s, texts) {
     const spent = texts.map(spentOf).filter((x) => !!x), on2 = spent.map((x) => x.on).filter(Boolean), sum4 = spent.reduce((n, x) => n + x.sum, 0);
@@ -161263,8 +161887,8 @@
     } catch {
       monthBook = null;
     }
-    const ready2 = fallen ? [] : readyOf(s, h0);
-    return { steps, headlines, events, fallen, announce, newsreel, year: year2, month: month3, ready: ready2, view: view2() };
+    const ready3 = fallen ? [] : readyOf(s, h0);
+    return { steps, headlines, events, fallen, announce, newsreel, year: year2, month: month3, ready: ready3, view: view2() };
   }
   function stance(ids2, posture) {
     const s = game();
@@ -165780,12 +166404,12 @@ ${standing9}`,
       });
     }
     const waits4 = heads.filter((h) => !h.after && h.short > 0).length;
-    const ready2 = towns2.filter((t) => t.state === "ready" || t.state === "short").length, goingUp = towns2.filter((t) => t.state === "going").length;
-    let payable = ready2;
+    const ready3 = towns2.filter((t) => t.state === "ready" || t.state === "short").length, goingUp = towns2.filter((t) => t.state === "going").length;
+    let payable = ready3;
     try {
-      payable = Math.min(ready2, civicReach(s, me.id).pays);
+      payable = Math.min(ready3, civicReach(s, me.id).pays);
     } catch {
-      payable = ready2;
+      payable = ready3;
     }
     let few = null;
     try {
@@ -165870,7 +166494,7 @@ ${standing9}`,
       { k: "money", label: "TREASURY", figure: money9.toLocaleString("en-US"), sub: T3 && T3.budget ? `${net < 0 ? "−" : "+"}${Math.abs(net).toLocaleString("en-US")} a month` : "" },
       { k: "orders", label: "ON ORDER", figure: String(orders2.length), sub: orders2.length ? `next ready ${orders2[0].due}` : "nothing is being raised" },
       // (The Pacific playtest of 24 December 2026, find A2.) Where the treasury pays for fewer than could build, both are said, as the list's row counts them.
-      { k: "towns", label: "TOWNS", figure: String(towns2.length), sub: `${payable < ready2 ? `${payable} of ${ready2}` : ready2} can build  ·  ${goingUp} building${waits4 ? `  ·  ${waits4} waiting` : ""}` },
+      { k: "towns", label: "TOWNS", figure: String(towns2.length), sub: `${payable < ready3 ? `${payable} of ${ready3}` : ready3} can build  ·  ${goingUp} building${waits4 ? `  ·  ${waits4} waiting` : ""}` },
       ...men3 ? [{ k: "men", label: "MEN IN RESERVE", figure: short(men3.men), sub: men3.word }] : []
     ];
     let staff = null;
@@ -165900,7 +166524,7 @@ ${standing9}`,
     } catch {
       staff = null;
     }
-    return { nation: me.name, date: turnToDate(s.turn).label, up: up3, money: money9, net, tiles, counts: { ready: ready2, going: goingUp, all: towns2.length, waits: waits4 }, towns: towns2, raise: raise2, again, orders: orders2, staff };
+    return { nation: me.name, date: turnToDate(s.turn).label, up: up3, money: money9, net, tiles, counts: { ready: ready3, going: goingUp, all: towns2.length, waits: waits4 }, towns: towns2, raise: raise2, again, orders: orders2, staff };
   }
   function warWorkWords(s, nat) {
     const share2 = Math.round(warShare(s, nat) * 100);
@@ -168647,6 +169271,12 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
       note4 = coastHeldHelp(s);
       return { ok: ok4, note: note4, fly: fly2, flies, open: open4, view: view2() };
     }
+    if (part2[0] === "secondfrontrule") {
+      const on2 = part2[1] === "on";
+      ok4 = setSecondFront(s, on2);
+      note4 = secondFrontHelp(s);
+      return { ok: ok4, note: note4, fly: fly2, flies, open: open4, view: view2() };
+    }
     if (part2[0] === "twooceansrule") {
       const on2 = part2[1] === "on";
       ok4 = setTwoOceans(s, on2);
@@ -170475,6 +171105,8 @@ ${[...groups].map(([why, names3]) => `${why}: ${some4(names3)}.`).join("\n")}`, 
     warmeetingrule: (s) => setMeeting(s, true),
     // (Release 2, coastheld.ts: the conquered coast is watched; switched in any month.)
     coastheldrule: (s) => setCoastHeld(s, true),
+    // (Release 2, secondfront.ts: the second front comes when the map says so; switched in any month.)
+    secondfrontrule: (s) => setSecondFront(s, true),
     // (Release 2, twooceans.ts: an army for two oceans; switched in any month.)
     twooceansrule: (s) => setTwoOceans(s, true),
     dummyrule: (s) => setDummyRule(s, true),
