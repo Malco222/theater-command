@@ -9,11 +9,15 @@
 #include "Battle/SeaFilmSky.h"
 #include "Battle/SeaFoam.h"
 #include "Battle/SeaOil.h"
+#include "Battle/ShipDecks.h"
 #include "Battle/ShipFineCore.h"
+#include "Battle/ShipGritCore.h"
+#include "Battle/ShipOpenings.h"
 #include "Battle/ShipRock.h"
 #include "Battle/ShipTorn.h"
 #include "chip.h"
 #include "kit_fires.h"
+#include "scar_ink.h"
 
 #include <zlib.h>
 
@@ -214,7 +218,7 @@ namespace
 	/** A ship's own model, painted: her points in the board's way about her middle (x ahead, y to starboard, z up). */
 	struct Hull
 	{
-		struct Corner { float3 At, Facing, Paint; int Group = 0; };
+		struct Corner { float3 At, Facing, Paint; int Group = 0; float3 Rest, RestFacing; int Kind = 0; }; // (Rest: as she is built, before she is laid over)
 		std::vector<Corner> Corners;
 		/** Her turrets as her .json has them (ahead, starboard, up): group 1 + 2K of her mesh is one's house, 2 + 2K its guns. */
 		struct Turret { double Rest = 0.0, Back = 0.0; std::array<double, 3> Pivot{}, GunPivot{}; std::vector<std::array<double, 3>> Muzzles; };
@@ -266,6 +270,8 @@ namespace
 		Paints.Names(Strings(Json, "paint_names"));
 		std::vector<ShipFineCore::Coat> Coats;
 		ShipFineCore::PaintAll(Mesh, Paints, ShipPaintCore::Options(), Coats);
+		std::vector<int> Kinds;
+		for (const std::string& Name : Strings(Json, "paint_names")) { Kinds.push_back(static_cast<int>(ShipGritCore::KindOf(Name))); }
 		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
 		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
 		for (uint32_t I = 0; I < Mesh.Points; ++I)
@@ -274,6 +280,9 @@ namespace
 			C.At = float3(-Mesh.At[3 * I], -Mesh.At[3 * I + 1], Mesh.At[3 * I + 2]);
 			C.Facing = float3(-static_cast<float>(Mesh.Facing[3 * I]) / 127.0f, -static_cast<float>(Mesh.Facing[3 * I + 1]) / 127.0f, static_cast<float>(Mesh.Facing[3 * I + 2]) / 127.0f);
 			C.Paint = float3(Coats[I].Colour.R, Coats[I].Colour.G, Coats[I].Colour.B);
+			C.Rest = C.At;
+			C.RestFacing = C.Facing;
+			C.Kind = Mesh.Paint[I] < Kinds.size() ? Kinds[Mesh.Paint[I]] : 0;
 			Out.Corners.push_back(C);
 		}
 		for (size_t G = 1; G < Mesh.Groups.size(); ++G)
@@ -305,6 +314,7 @@ namespace
 	{
 		const Hull* Of = nullptr;
 		double X = 0.0, Y = 0.0, Z = 0.0, Way = 0.0;
+		const std::vector<ShipScarCore::Four>* Scars = nullptr; // (the holes and the soot on her hull, in the ink's frame)
 	};
 	/** A moment of a battle, as scene_test.cpp writes it from the game's own code. */
 	struct Moment
@@ -542,6 +552,39 @@ int main(int Argc, char** Argv)
 		Bursts.push_back({ Parts[0], std::atof(Parts[1].c_str()), std::atof(Parts[2].c_str()), std::atof(Parts[3].c_str()), std::atof(Parts[4].c_str()) });
 	}
 	std::sort(Bursts.begin(), Bursts.end(), [](const Blow& A, const Blow& B) { return A.Age > B.Age; });
+	// (and what they leave on her, on the deck and the side she has there, as FShipLooks::Mark puts it: the torn hole in her deck,
+	// the smaller one a shell went in by, a torpedo's cave at her waterline. "holes=0": none)
+	ShipDecks::Grid Decks;
+	ShipScarCore::Scars Torn;
+	std::vector<ShipScarCore::Four> Holes;
+	if (!Bursts.empty() && Ask.Of("holes", 1.0) > 0.0)
+	{
+		std::vector<float> At;
+		for (const Hull::Corner& C2 : Her.Corners) { At.insert(At.end(), { -C2.Rest.x, -C2.Rest.y, C2.Rest.z }); }
+		Decks = ShipDecks::Of(At.data(), Her.Corners.size(), Her.Index.data(), Her.Index.size());
+		for (size_t K = 0; K < Bursts.size(); ++K)
+		{
+			Blow& B = Bursts[K];
+			const double Chance = std::fmod(0.37 + 0.41 * static_cast<double>(K), 1.0), Hand = B.Across > 0.0 ? -1.0 : 1.0;
+			ShipDecks::Place Found;
+			if (B.Row == "magazine") { continue; }
+			if (B.Row == "torpedo")
+			{
+				if (ShipDecks::Plating(Decks, -B.Along, 0.5, Hand, Found)) { Torn.Take(static_cast<float>(-Found.X), static_cast<float>(-Found.Y + ShipScarCore::SideIn * Hand), -ShipScarCore::TorpedoDeep, 0, ShipScarCore::TorpedoOf(Chance), 0.0); }
+				continue;
+			}
+			const ShipScarCore::Size Burst = ShipScarCore::BurstOf(B.Row, false, Chance);
+			ShipDecks::DeckAt(Decks, -B.Along, -B.Across, B.Up);
+			Torn.Take(static_cast<float>(B.Along), static_cast<float>(B.Across), static_cast<float>(B.Up), 0, Burst, 0.0);
+			if (ShipDecks::Plating(Decks, -B.Along - 1.5, ShipScarCore::EntryHigh(B.Up, Chance), Hand, Found))
+			{
+				Torn.Take(static_cast<float>(-Found.X), static_cast<float>(-Found.Y + ShipScarCore::SideIn * Hand), static_cast<float>(Found.Z), 0, ShipScarCore::EntryOf(Burst), 0.0);
+			}
+		}
+		Torn.Stir(0.0);
+		for (int K = 0; K < Torn.Num(); ++K) { Holes.push_back(Torn.Of(K)); }
+		Standing.front().Scars = &Holes;
+	}
 	if (bShip && Ask.Of("rock", 0.0) > 0.0)
 	{
 		const ShipRock::Body Body{ Her.Long, Her.Beam, true, 3 };
@@ -1103,7 +1146,18 @@ int main(int Argc, char** Argv)
 					V = Chip::normalize(V);
 					float3 N = Chip::normalize(A.Facing * Wa + B.Facing * Wb + D.Facing * Wd);
 					if (N.x * V.x + N.y * V.y + N.z * V.z < 0.0f) { N = N * -1.0f; }
-					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(A.Paint * Wa + B.Paint * Wb + D.Paint * Wd, N, V, 0.6f, 0.4f, 1.0f);
+					const float3 Clean = A.Paint * Wa + B.Paint * Wb + D.Paint * Wd;
+					float Coat[3] = { Clean.x, Clean.y, Clean.z }, Finish[2] = { 0.6f, 0.4f };
+					const Hull::Corner& First = Built.Corners[Built.Index[K]];
+					if (One.Scars && First.Group == 0)
+					{
+						const Hull::Corner& Second = Built.Corners[Built.Index[K + 1]];
+						const Hull::Corner& Third = Built.Corners[Built.Index[K + 2]];
+						const float3 Rest = First.Rest * Wa + Second.Rest * Wb + Third.Rest * Wd, Faces = First.RestFacing * Wa + Second.RestFacing * Wb + Third.RestFacing * Wd;
+						const float Far = std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z));
+						ScarInk::Lay({ Rest.x, Rest.y, Rest.z }, { Faces.x, Faces.y, Faces.z }, Coat, Finish, First.Kind, Far / static_cast<float>(Scale), 0, *One.Scars);
+					}
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(float3(Coat[0], Coat[1], Coat[2]), N, V, Finish[0], Finish[1], 1.0f);
 				});
 			}
 		});
