@@ -4763,3 +4763,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    over it; afterwards smoke that stays on the deck where it burns and drifts off paler and paler. Wrong: a square edge or a hard rim round the burst, pieces that are white, black or
    transparent all over, a picture of flames or water where debris should be (the sheet is not the one the kit thinks), brown bursts in front of a torpedo's water, a cloud that goes out at once,
    or fewer pictures a second than with -TheaterAirNoShipDebris.
+174. **The country as it lies** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"). What was wrong: round the town the country was a
+   clean quilt. Every field was one flat colour with a ruled edge, a wood a flat sheet of mauve with dark blots, a farm a ring with a red spot in it, and a small river's meadows
+   the teeth of a zip, all of one length. The fields' lines stay where they were; what fills them is new (Battle/AirLandCountry.inl, painted by the same painter):
+   - **woods in stands**: rides and older, crooked lines cut a wood into pieces of one kind and one age, old oak and beech with the brown floor between bare crowns in December, poles,
+     thickets, spruce and pine that stay dark, now and then a felling with a few trees left;
+   - **worked fields**: one soil runs on under many of them, with damp hollows and dry backs, so a hedge no longer divides two paints; furrows lie along a field's length, and here and there the
+     plough has done only half of it;
+   - **hedges** with trees in them and gaps, lone trees in the pastures; **farms** as a yard with a house, barns and sheds round it, trees on the weather side and an orchard on the other;
+   - **river meadows** as wide as the river made them, here broad and there none.
+   Measured over Bremen: of a hundred squares of 25 m, 18 were one flat colour in December and 25 in June; now 3 of a hundred in both. The painting takes 1.25 to 1.4 times as long as before,
+   off the game's thread; nothing is added to a frame.
+   Off: -TheaterAirOldCountry (then as before, to the byte). The log: "Air battle ground: the country as it lies, woods in stands, worked fields, hedges, farms and river meadows". New content:
+   none; TC_REBUILD: nothing.
+   Tests: Tools/air_ground/run.sh (air_country_test: off as before to the byte; flat squares; the coarse pictures and the sharp ones agree in brightness in every month; the time it takes).
+   Look for: on the way in to Bremen, dark woods with paths and lighter pieces in them, fields with a grain to them, farms with their buildings. Wrong: a pattern that repeats, a
+   square seam where the sharp picture ends, woods that go black or grey as the camera climbs, a flicker in the furrows as it moves, or an opening that stands still longer than with the switch off.
