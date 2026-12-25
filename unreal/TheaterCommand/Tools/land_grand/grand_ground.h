@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,8 +36,16 @@ namespace Grand
 		bool Read(const std::string& Path)
 		{
 			std::string Text, Error;
-			if (!LandJson::ReadFile(Path, Text)) { std::printf("cannot read %s\n", Path.c_str()); return false; }
-			LandFeed::AddPatrolMen(Text);
+			// (a folder: a live battle as Tools/land_live/deltas.ts writes it, its header now and its pieces as Grow asks)
+			const bool bFolder = Path.size() < 5 || Path.compare(Path.size() - 5, 5, ".json") != 0;
+			if (!LandJson::ReadFile(bFolder ? Path + "/header.json" : Path, Text)) { std::printf("cannot read %s\n", Path.c_str()); return false; }
+			if (bFolder)
+			{
+				std::ifstream In(Path + "/deltas.jsonl");
+				for (std::string Line; std::getline(In, Line);)
+					if (!Line.empty()) Pieces.push_back(Line);
+			}
+			else LandFeed::AddPatrolMen(Text);
 			if (!LandFeed::ReadRecording(Text, Rec, Error)) { std::printf("cannot read the recording: %s\n", Error.c_str()); return false; }
 			const LandField::Field F = LandSight::FieldOf(Rec);
 			Field = std::make_unique<LandField::Ground>(F);
@@ -90,6 +99,22 @@ namespace Grand
 			World.Solid = [this](const Vec& At, int Except) { return static_cast<int>(Sight.At(At, Except)); };
 			return true;
 		}
+
+		/** A live battle's pieces, and how many are read: the rules fought Lead battle seconds ahead of the picture, as the
+		 * game has it (LandLive). Nothing to do for a battle read whole. */
+		std::vector<std::string> Pieces;
+		size_t Grown = 0;
+		void Grow(double Battle, double Lead = 2.5)
+		{
+			while (Grown < Pieces.size() && !Rec.bOver && Rec.Fought < Battle + Lead)
+			{
+				LandFeed::Grown G;
+				std::string Error;
+				if (!LandFeed::AppendDelta(Pieces[Grown++], Rec, G, Error)) { std::printf("a piece not read: %s\n", Error.c_str()); return; }
+			}
+		}
+		/** When the battle is over for the picture: a recording's end, or the last piece's. */
+		bool Over(double Battle) const { return Pieces.empty() ? Battle > Rec.End : Grown >= Pieces.size() && Battle > Rec.End; }
 
 		/** The men and vehicles where the recording has them at a battle second (the game asks its own posed ones). */
 		void Place(double T)

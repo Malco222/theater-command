@@ -569,11 +569,23 @@ namespace LandReveal
 			for (const One& M : His)
 				if (std::hypot(M.X - P.Eye.X, M.Y - P.Eye.Y) < 70.0) Round.push_back(&M);
 			const int Steps = static_cast<int>(std::ceil(P.Seconds / 0.1));
+			Vec Was = At(P, 0.0).Eye;
 			for (int K = 0; K <= Steps; ++K)
 			{
 				const double Real = std::min(P.Seconds, 0.1 * K);
 				const LandEye::Pose Now = At(P, Real);
 				const double Ground = World.Height(Now.Eye.X, Now.Eye.Y), Over = Now.Eye.Z - Ground;
+				// (and as it goes fast, every half metre between: a wall or a trunk is thinner than a tenth of a second's way)
+				const Vec Went = Now.Eye - Was;
+				if (Over < Set.Tallest)
+					for (int Part = 1, Parts = static_cast<int>(std::ceil(Went.Length() / 0.5)); Part < Parts; ++Part)
+					{
+						const Vec Mid = Was + Went * (static_cast<double>(Part) / Parts);
+						const double High = Mid.Z - World.Height(Mid.X, Mid.Y);
+						if (High < Set.GroundClear || (High < 12.0 && World.Free && !World.Free(Mid))) return false;
+						if (ThingNear(World, Mid, 0.9)) return false;
+					}
+				Was = Now.Eye;
 				if (Over < Set.GroundClear) return false;
 				if (Over < 4.0 && Over < CornAt(World, Now.Eye.X, Now.Eye.Y) + Set.OverCrop - 0.05) return false;
 				if (Over < Set.Tallest)
