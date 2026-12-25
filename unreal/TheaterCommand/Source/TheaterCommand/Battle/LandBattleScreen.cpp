@@ -2522,12 +2522,13 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// (ATTACK: COSTLY, and why in two lines, on a dark plate PW wide, over everything of his screen)
 	auto PaintOdds = [&](double PX, double PY, double PW)
 	{
-		const bool bGood = Odds->Says == LandOdds::Word::Good, bEven = Odds->Says == LandOdds::Word::Even;
+		// (green, brass, amber and red, so that the word is known before it is read)
+		const FLinearColor Ink = Odds->Says == LandOdds::Word::Good ? Leaf : Odds->Says == LandOdds::Word::Even ? BrightBrass : Odds->Says == LandOdds::Word::Costly ? Amber : FLinearColor(FColor::FromHex(TEXT("E27159")));
 		const FString Told = TEXT("ATTACK: ");
 		Fill(PX, PY, PW, OddsH, FLinearColor(Plate.R, Plate.G, Plate.B, 0.92f), 31);
-		Fill(PX, PY, 3.0, OddsH, bGood ? Leaf : bEven ? Brass : Amber, 32);
+		Fill(PX, PY, 3.0, OddsH, Ink, 32);
 		Write(Told, PX + 11.0, PY + 6.0, OddsFace, BrightBrass, 32);
-		Write(Wide(LandOdds::Head(*Odds)), PX + 11.0 + WideOf(Told, OddsFace), PY + 6.0, OddsFace, bGood ? Leaf : bEven ? BrightBrass : Amber, 32);
+		Write(Wide(LandOdds::Head(*Odds)), PX + 11.0 + WideOf(Told, OddsFace), PY + 6.0, OddsFace, Ink, 32);
 		Write(Wide(LandOdds::Trade(*Odds)), PX + 11.0, PY + 25.0, OddsWhyFace, Cream, 32);
 		Write(Wide(LandOdds::Others(*Odds)), PX + 11.0, PY + 44.0, OddsWhyFace, Muted, 32);
 	};
