@@ -114933,7 +114933,7 @@
   var seaRules = (war) => [
     ...!war || war.flags["r2:ownwaterrule"] !== 1 || ownWaterOn(war) ? ["ownwaterrule"] : [],
     ...war && sailorsOn(war) ? ["sailorsrule"] : [],
-    ...!war || war.flags["r2:seaordersrule"] !== 1 || seaOrdersOn(war) ? ["seaordersrule"] : []
+    ...war && seaOrdersOn(war) ? ["seaordersrule"] : []
   ];
   var TECH2 = tech_default;
   var NATIONS = nations_default;
