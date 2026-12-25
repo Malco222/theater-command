@@ -723,6 +723,17 @@ void FShipLooks::Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, con
 	Rider.LastAt = Now;
 }
 
+void FShipLooks::Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVector& WorldAt, const FString& Kind, const FVector& Outboard)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	// (her bow is toward her model's -X)
+	const FVector Bow = Lie.World.TransformVectorNoScale(FRotator(0.0, Lie.Yaw, 0.0).RotateVector(-FVector::ForwardVector));
+	Effects->ShipBits(WorldAt, Kind, Lie.World.TransformPosition(FVector(Lie.Base.X, Lie.Base.Y, Lie.SeaZ)), Bow, static_cast<float>(Lie.Long), static_cast<float>(Lie.Beam), Outboard);
+}
+
 void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Effects, double Now)
 {
 	if (!Effects)
@@ -751,6 +762,8 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// ground under it, which a scene makes her deck)
 		const bool bAbove = At == TEXT("bridge") || At == TEXT("funnel") || At.StartsWith(TEXT("turret"));
 		Effects->ShellOfSize(Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, TEXT("town"), Step.A > 0.5 || bAbove);
+		// (and what it tears off her: AIR-SCENE.md item 171, where the kit has a row for it)
+		Bits(Lie, Effects, Place, Kind.IsEmpty() ? FString(TEXT("bomb250")) : Kind, FVector::ZeroVector);
 		Mark(Item, Lie, Mine, Before, Side);
 	}
 	else if (Do == TEXT("column"))
@@ -763,6 +776,12 @@ void FShipLooks::Play(const FDue& Item, const FShipLie& Lie, FBattleEffects* Eff
 		// no lean and draws as it did)
 		Effects->ShellOfSize(Lie.World.TransformPosition(Beside), Kind.IsEmpty() ? FString(TEXT("bomb500")) : Kind, TEXT("water"), false,
 			Lie.World.TransformVectorNoScale(-Abeam * Toward));
+		if (Item.bTorpedo)
+		{
+			// (a torpedo's: out of her side with the water, from under the edge of her deck)
+			const FVector Side_ = Beside - Abeam * (2.0 * U * Toward) + FVector(0.0, 0.0, 0.6 * FMath::Max(Mine.Z, 4.0) * U);
+			Bits(Lie, Effects, Lie.World.TransformPosition(Side_), TEXT("torpedo"), Lie.World.TransformVectorNoScale(Abeam * Toward));
+		}
 		Mark(Item, Lie, Mine, Before, Toward);
 	}
 	else if (Do == TEXT("fire"))

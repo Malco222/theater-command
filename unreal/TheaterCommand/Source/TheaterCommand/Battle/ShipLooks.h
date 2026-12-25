@@ -138,6 +138,9 @@ public:
 	static FVector FireSeat(const FShipLie& Lie, double Share, double Across);
 	/** A place (a way) in her own frame, metres, in the world where she lies: leaning, settled, or broken as she is drawn. */
 	static FVector InWorld(const FShipLie& Lie, const FVector& Mine);
+	/** What a blow of Kind tears off a ship that lies so, thrown up from WorldAt (the kit's ShipBits; a kit whose recipe has
+	 * no row for it throws nothing). Outboard: the way out from her side where it came through that. */
+	static void Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVector& WorldAt, const FString& Kind, const FVector& Outboard);
 	static FVector WayInWorld(const FShipLie& Lie, const FVector& Mine);
 	/** How far over the sea's face a place on her stands now (metres; under 0, under it). */
 	static double OverSea(const FShipLie& Lie, const FVector& Mine);
