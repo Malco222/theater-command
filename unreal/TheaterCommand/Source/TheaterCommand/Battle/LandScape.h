@@ -557,6 +557,10 @@ namespace LandScape
 	 * their order (0 to 1): fewest where the ground is barest. Battle/LandRowsChip.inl's Laid has the same. */
 	inline double BushAt(double First, double Share) { return Clamp01(6.0 * (1.05 - First - Share)); }
 
+	/** A kit model without what is painted Of (within a step or two): the pale sand some were built on, which lies as a plate
+	 * on ground of any other colour. All three of its levels. */
+	void Without(LandField::BaseMesh& M, const Tone& Of);
+
 	/** A low thorn bush of dry country a metre in radius, for the clutter: a dome of stiff twigs with small grey-green leaves
 	 * on them, its sand hummock left to the ground's own paint. */
 	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf);
