@@ -1286,6 +1286,31 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
+## Smoke screens (release 2, the row `screenfilm`, ON as a repair)
+
+A mortar's or a gun's smoke round laid soft white balls of one tone, so every screen, in the desert, in Italy, in China, stood on
+the field as one pure white, shapeless wall with a hard foot. The recipe is `Content/Effects/battle-fx-land-screen.json` (its
+twin: `tools/battle-fx/fx-land-screen.json`), laid over `battle-fx.json` for this battle alone; `Battle::RollScreen` lays the
+pieces and `Battle::ReadScreens` reads the numbers.
+
+- **It is the filmed smoke, white.** The pieces are pieces of the filmed column (Film 2). That column is burning oil's, black at
+  its seat and mostly its own grey; `Bit::FilmPale` 1 keeps the colour a piece was given, white from its first second, with a
+  shaded side. In a brown desert light a neutral grey reads as blue, so both sides are a little warm.
+- **It winds and heaps up.** What leaves the canister together goes together: its swing to the sides, how the wind hurries it,
+  how it gushes up and how tall it grows are slow waves of the time it left, as with the black column. Every fifth piece, by
+  turns and not by dice, is a rag torn off the top, thin and soon gone: one that lived on hung over the screen as a ball.
+- **It hides whom it hid.** Near the canister a stream of small pieces has gaps, and a strong wind strings them out like beads,
+  so a piece is as wide from the first as it is far to the next one. A standing man is covered nearly as well as by the wall
+  (in still air 0.94 to 0.98 of him, before 0.99; in a breeze 0.8 to 0.9, before 0.9 to 0.98). The rules' own screen is not
+  asked and has not changed.
+- **A phosphorus round** (the Americans') keeps its thin white arms as soft puffs, for the filmed smoke in pieces so small is all
+  folds and specks; its ball is filmed, and whiter (`dazzle`).
+- A tank commander's smoke grenade is as it was. No more pieces than before, and no material: it needs the filmed fires.
+- Traps: the row `landfire` is a console variable (`tc.Battle.LandFire`), not a trial word, so `LandParts::OnTrial("landfire")` is
+  never true; `LandParts::FilmedFires()` asks it. `tanksmoke` asked the wrong one until 25 December and would not have come on.
+- `Tools/land_smoke_screen/run.sh` checks it with both compilers: still air, a breeze and a strong wind, screens of 18 and 30 m,
+  and that without the file, or without the filmed fires, every frame is the same to the byte.
+
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
 The MacBook Air's picture of Vinnitsa of 25 December (June 1944, at 0:32): yellow clumps leaning on a bare green field.
