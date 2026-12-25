@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 2f149d0ef 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 1085b53bf 2026-12-25. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -21272,19 +21272,20 @@
     /** Where an attacker stands and fights, as a share of his reach (sim.ts closeTo). */
     stand: 0.6,
     /**
-     * From the reckoning to what came of it: the log of (what the enemy lost to his blocks over what they lost) is about
-     * base + ratio x log(did / took), held within 'most' either way, + many x log(how many of his blocks go). Fitted on 823
-     * attacks of up to three blocks in 256 staff-run battles on the practice grounds, the minute after they met, and tried
-     * on others it had not seen (rank correlation 0.59). More blocks make the enemy break sooner but not the trade better:
-     * each of them is struck by whoever stands beside the enemy they go at.
+     * From the reckoning to what came of it: the log of (what his blocks did over what they took, the way there counted) is
+     * about base + ratio x log(did / took), held within 'most' either way and fading over 'fade' metres of way, + many x
+     * log(how many of his blocks go) + far x the way in metres / 1,000 ('farthest' at the most) + ahead x the enemies between
+     * (three at the most). The farther he sends them, the less the count of who stands where now is worth, and the more they
+     * are struck on the way: a battery behind its own front looks an easy prey and is not. Fitted on 1,626 attacks of up to
+     * three blocks at any distance in staff-run battles on the practice grounds, from the order to a minute after they met.
      */
-    read: { base: 0.18, ratio: 0.71, many: -0.5, most: 2.5 },
+    read: { base: 0.5, ratio: 1.26, fade: 500, many: -0.45, far: -0.73, farthest: 1200, ahead: -0.21, most: 2.5 },
     /**
-     * The least of that log for each word ('dear' below the last). In 812 attacks it had not been fitted on (the practice
-     * grounds, Prokhorovka and Normandy) his blocks came out ahead in 7 of 10 'good' ones, 4 of 10 'even', 2 of 10 'costly'
-     * and 1 of 20 'dear', and the price said was the middle one paid within a tenth but for the dearest (2.7 and up: 3.9).
+     * The least of that log for each word ('dear' below the last). In 1,538 attacks it had not been fitted on, on the
+     * practice grounds and in the set battles by the rules the game has on, his blocks came out ahead in 8 of 10 'good'
+     * ones, 5 of 10 'even', 2 of 10 'costly' and 1 of 13 'dear', and paid 0.6, 1.1, 1.9 and 2.8 for each one the enemy lost.
      */
-    words: { good: 0.3, even: -0.3, costly: -0.7 },
+    words: { good: 0.36, even: -0.14, costly: -0.74 },
     /**
      * No more of his blocks than this for a word: four or more sent at one enemy are a battle of their own, and what comes
      * of it no longer hangs on whom they were sent at (rank correlation 0.58, 0.55 and 0.47 for one, two and three blocks,
@@ -21340,6 +21341,14 @@
     }
     return { did, took, near };
   }
+  function between(b, u, t) {
+    const way = Math.max(1, dist(u.x, u.y, t.x, t.y)), dx = (t.x - u.x) / way, dy = (t.y - u.y) / way;
+    return b.units.filter((e) => {
+      if (e === t || e.side !== t.side || !live3(e) || e.hid || !b.known(e)) return false;
+      const along = (e.x - u.x) * dx + (e.y - u.y) * dy, off = Math.abs((e.x - u.x) * dy - (e.y - u.y) * dx);
+      return along > 0 && dist(e.x, e.y, u.x, u.y) < way - 60 && off < (e.w + u.w) / 2;
+    }).length;
+  }
   function outlook(b, ids, target, me) {
     if (b.t <= 0 || b.over) return null;
     const t = b.unit(target);
@@ -21347,10 +21356,12 @@
     const us = ids.map((id) => b.unit(id)).filter((u) => !!u && u.side === me && live3(u) && u.kind !== "art" && u.kind !== "fort");
     if (!us.length || us.length > OUTLOOK.upTo) return null;
     const r = reckon(b, us, t), R = OUTLOOK.read, W = OUTLOOK.words;
-    const raw = Math.log(Math.max(1e-6, r.did) / Math.max(1e-6, r.took));
-    const log = R.base + R.ratio * Math.max(-R.most, Math.min(R.most, raw)) + R.many * Math.log(us.length);
+    const lead = us.reduce((n, u) => dist(u.x, u.y, t.x, t.y) < dist(n.x, n.y, t.x, t.y) ? u : n);
+    const way = dist(lead.x, lead.y, t.x, t.y), ahead2 = between(b, lead, t);
+    const raw = Math.max(-R.most, Math.min(R.most, Math.log(Math.max(1e-6, r.did) / Math.max(1e-6, r.took))));
+    const log = R.base + R.ratio * raw * Math.exp(-way / R.fade) + R.many * Math.log(us.length) + R.far * Math.min(way, R.farthest) / 1e3 + R.ahead * Math.min(ahead2, 3);
     const word = log >= W.good ? "good" : log >= W.even ? "even" : log >= W.costly ? "costly" : "dear";
-    return { word, price: Math.round(Math.exp(-log) * 10) / 10, near: r.near };
+    return { word, price: Math.round(Math.exp(-log) * 10) / 10, near: r.near, ahead: ahead2 };
   }
 
   // ../../src/battle/land/pieces.ts
@@ -22136,10 +22147,10 @@
     }
     return true;
   };
-  var misses = (a, p, between) => {
+  var misses = (a, p, between2) => {
     const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], span2 = p[0] - a0, dx = p[1] - a1, dy = p[2] - a2, df = turn2(a3, p[3]);
-    for (let i = 0; i < between.length; i++) {
-      const q = between[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
+    for (let i = 0; i < between2.length; i++) {
+      const q = between2[i], u = span2 > 0 ? (q[0] - a0) / span2 : 0;
       if (farther(q[1] - (a1 + dx * u), q[2] - (a2 + dy * u), KEEP_M)) return true;
       if (Math.abs(turn2(a3 + df * u, q[3])) > KEEP_F) return true;
     }
@@ -23265,7 +23276,7 @@
     },
     landOutlook(ids, target) {
       const o = need().outlook((ids ?? []).map(Number), Number(target));
-      return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near}` : "" };
+      return { ok: true, note: o ? `${o.word} ${o.price.toFixed(1)} ${o.near} ${o.ahead}` : "" };
     },
     landCanPlace(id, x, y) {
       const why = need().canPlace(id, x, y);
