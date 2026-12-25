@@ -5,6 +5,10 @@
 #include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
+
+#include <string>
+#include <vector>
+
 #include "AirBattle.generated.h"
 
 class AAirStage;
@@ -31,6 +35,7 @@ namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; stru
 namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 namespace AirHull { struct FLaying; struct FSooting; struct FTearing; struct FLook; struct FPack; } // (Battle/AirHull.h: the rows flyB17New and flyTornOff)
 namespace AirSky { struct DeckShade; } // (Battle/AirSky.h)
+namespace DeepSound { struct Choice; struct Blaze; struct Fire; } // (Battle/DeepSound.h: the row "deepsound")
 namespace AirHullOwn { struct Dirt; } // (Battle/AirHullOwn.h: how worn one of her raid is)
 class USceneComponent;
 class USkyLightComponent;
@@ -985,6 +990,11 @@ private:
 	/** Each formation's engines, by group, and the kind of loop each was chosen as (B-17, fourEngined, ...). */
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> Engines;
+	/** (Row "deepsound".) The loops of what burns: the ships, by their numbers, and the cities, by their first fire's. */
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> ShipFireLoops;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> CityFireLoops;
 	TMap<int32, FName> EngineKind;
 	/** The mix's distance families, by name (mix.json distance). */
 	UPROPERTY()
@@ -1091,7 +1101,7 @@ private:
 	double ShipGunHeardAt = -10.0; // a ship's heavy gun's last boom heard
 	/** The bombs landing heard (BombHit): when the last stick take began and how far off it was, and the last crump. */
 	double StickHeardAt = -10.0, StickHeardMetres = 0.0, CrumpHeardAt = -10.0;
-	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; };
+	struct FLater { double At; FName Name; FVector Where; FName Family; float Volume; float Cut; float From; double BigWithin = 0.0; };
 	TArray<FLater> Later;
 	TSet<FName> SoundsMissing;
 	// The sound director's release 2 air sound (Brian, 21 November 16:20Z: "lets work on the sound effects more",
@@ -1411,8 +1421,24 @@ private:
 	void AimEye(double Real);
 	void PlaceTags();
 	/** A one-shot at a world point, in a distance family of the mix; After: held that many real seconds; Cut: only the first seconds of the take. */
-	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
-	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);
+	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take.
+	 * BigWithin: a big moment when it is heard this near, metres, whatever its name (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f, double BigWithin = 0.0);
+	/** The take itself begun now; Moment is the name it was asked for by, which the mix's big moments go by. */
+	UAudioComponent* SoundNow(const TCHAR* Take, const TCHAR* Moment, const FVector& Where, const TCHAR* Family, float Volume, float Cut, float From, float Priority, double BigWithin);
+	// ---- The row "deepsound" (Battle/AirBattleDeep.cpp): with it off none of these is reached, or returns at once. ----
+	/** The deep mix's air rows read, once as the battle opens. */
+	void DeepOpen(const FString& MixText);
+	/** One of a row's takes, after its flash: false where the row gives none and today's take is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const TCHAR* Family);
+	/** A bomb of Weight kilograms or a torpedo striking a ship: false where today's sound is to play. */
+	bool SoundShipHit(int32 Ship, const std::string& What, double Weight, const FVector& Where);
+	/** Each frame, the loops of the ships and the cities that burn; and their end. */
+	void DeepFires();
+	void DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepSound::Fire>& Alight, TMap<int32, TObjectPtr<UAudioComponent>>& Loops);
+	void DeepEnd();
+	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
+	bool DeepMoment(const FVector& Where, double BigWithin);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
 	/** (release 2, the crew radio) A crew's line by its take's name, from /Game/Campaign/Sounds/Radio (Tools/build_sounds.py
 	 * brings Sounds/Radio in); null when it is not there. */
