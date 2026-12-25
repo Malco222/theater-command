@@ -138,6 +138,8 @@ namespace ShipCrew
 		void Tell(int Id, const Happening& What);
 		/** Whether she has been told she is lost. */
 		bool Lost(int Id) const;
+		/** Where she was struck hard enough to burn, metres ahead of amidships: her men keep away from there (Crew::Lose). */
+		void Burns(int Id, std::vector<double>& Out) const;
 		/** Her light guns fire, or not. */
 		void Fights(int Id, bool bFires);
 

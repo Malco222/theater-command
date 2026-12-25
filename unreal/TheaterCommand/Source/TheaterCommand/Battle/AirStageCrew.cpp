@@ -125,6 +125,7 @@ bool AAirStage::AboardOf(int32 Id, FAboard& Out) const
 		return false;
 	}
 	Out.Guns = Ship->LightGuns.IsValid() ? &Ship->LightGuns->Places() : nullptr;
+	Crews->Men().Burns(Id, Out.Burns);
 	Out.Model = Ship->FineName;
 	Out.At = FShipLooks::InWorld(Lie, FVector::ZeroVector);
 	Out.Ahead = FShipLooks::InWorld(Lie, FVector(-1.0, 0.0, 0.0));

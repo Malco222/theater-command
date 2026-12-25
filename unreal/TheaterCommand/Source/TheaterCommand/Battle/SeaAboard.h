@@ -22,9 +22,11 @@
  *
  * A gun's own shield, half a metre from the faces behind it, is too fine a thing for her decks' heights (half of the faces chosen
  * by those alone were behind steel on the ships with shields, 25 December 2026). So Tools/sea_aboard/bake.sh tries every place at
- * every gun against her finest model, triangle by triangle, and writes how many faces each shows into Content/Data/SeaAboard.json;
- * the game only reads it. The file names the model it was made from by its points: for another there are no shots by the guns until
- * it is baked again.
+ * every gun against her finest model, triangle by triangle, and writes the best of them into Content/Data/SeaAboard.json, with how
+ * many faces each shows and how good a picture it is: whether the muzzle is in it, and how much of it is her steel close by.
+ * Her rails likewise: her men come together at them in two or three crowds with long empty stretches between, so the crew's own
+ * rules send them there (ShipCrew::Crew) and the places are those that see the crowds. The game only reads the file. It names the
+ * model it was made from by its points: for another there are no such shots until it is baked again.
  *
  * Her own frame, as the crews have it: x ahead of amidships, y to starboard, z up from her waterline, metres.
  * Plain C++, no engine: Tools/sea_aboard tries every light gun and every rail of every ship.
@@ -35,12 +37,18 @@ namespace SeaAboard
 
 	/** The places tried at a gun: both sides, eight ways round from its barrel, three distances, four heights. */
 	inline constexpr int Places = 2 * 8 * 3 * 4;
-	/** What the baked file knows of one ship: for each gun's number a figure for each place, how many of its men's faces are seen
-	 * from there ('0': none, or no room for a camera). */
+	/** One of them as the baked file has it: how many of the men show their faces, and what the picture is worth, 0 to 1. */
+	struct Shown
+	{
+		int Which = 0, Faces = 0;
+		double Worth = 0.0;
+	};
+	/** What the baked file knows of one ship, the best places first: by a gun's number, and at her rails (port, starboard). */
 	struct Faces
 	{
 		uint32_t NearPoints = 0;
-		std::map<int, std::string> Guns;
+		std::map<int, std::vector<Shown>> Guns;
+		std::vector<Shown> Rails[2];
 	};
 	/** Content/Data/SeaAboard.json: by the finer model's name. False, with the reason, where it does not read. */
 	bool ReadFaces(const std::string& Json, std::map<std::string, Faces>& Out, std::string& OutError);
@@ -52,6 +60,7 @@ namespace SeaAboard
 		const ShipCrew::Plan* Men = nullptr;
 		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
 		const Faces* Seen = nullptr;
+		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships: nobody stands at the rail there
 		SeaDirector::Aboard::Frame Lies;
 	};
 
@@ -59,12 +68,13 @@ namespace SeaAboard
 	struct Crew
 	{
 		std::vector<Vec> Heads;
-		Vec Middle, Breech, Way, Look; // (Look: between their faces and the gun)
+		Vec Middle, Breech, Muzzle, Way; // (Way: level, where the barrel points)
 		double Feet = 0.0;
 	};
 	/** False where nobody stands by it. */
 	bool CrewOf(const Her& Ship, int Gun, Crew& Out);
-	/** Place number Which of Places: where the camera would stand and look, nothing asked of her yet. */
+	/** Place number Which of Places: where the camera would stand and look, nothing asked of her yet. The picture holds the men
+	 * from the chest up and the gun out to her muzzle, or as much of the barrel as a lens that keeps the men large can. */
 	SeaDirector::Aboard::Stand PlaceOf(const Crew& Of, int Which);
 	/** Whether a camera has room there by her decks' heights, and nobody stands in the glass. */
 	bool HasRoom(const Her& Ship, const SeaDirector::Aboard::Stand& At);
@@ -72,7 +82,12 @@ namespace SeaAboard
 	/** Beside gun number Gun ("aa.N") of hers and the men who serve it. Sun: the way to the sun in her own frame (0, 0, 0: not
 	 * known). Turn: another each time, so that two shots at one gun are not one. */
 	bool ByGun(const Her& Ship, int Gun, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Stand& Out);
-	/** Off her rail on Side (+1 starboard) where the most men stand at it, looking along it. */
+	/** Off a place at her rail, looking along it at the men by it: Which is four times the number of the place among her
+	 * Plan::Rails on that side, and from which end and how she is looked at besides. Its Men and Good are not told yet. */
+	SeaDirector::Aboard::Rail RailOf(const ShipCrew::Plan& Men, int Side, int Which);
+	/** The camera of a shot off the rail, from 0 its beginning to 1 its end, in her own frame while she lies so. */
+	Vec RailEye(const SeaDirector::Aboard::Frame& Lies, const SeaDirector::Aboard::Rail& Of, double Share);
+	/** Off her rail on Side (+1 starboard) where the most men come together at it, looking along it. */
 	bool ByRail(const Her& Ship, int Side, const Vec& Sun, unsigned Turn, SeaDirector::Aboard::Rail& Out);
 
 	/** What the scene hands the director (Director::Men). */

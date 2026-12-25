@@ -274,12 +274,12 @@ bool ASeaBattle::StepLive(std::vector<SeaFeed::Frame>& Views, double& OutT)
 
 void ASeaBattle::BoardShips()
 {
-	// (how many faces every place at every gun shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
+	// (what every place at every gun and off every rail shows, worked out beforehand on her finest model: Tools/sea_aboard/bake.sh)
 	std::string Text, Why;
 	const std::shared_ptr<std::map<std::string, SeaAboard::Faces>> Faces = std::make_shared<std::map<std::string, SeaAboard::Faces>>();
 	if (!LandJson::ReadFile(TCHAR_TO_UTF8(*FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("Data/SeaAboard.json"))), Text) || !SeaAboard::ReadFaces(Text, *Faces, Why))
 	{
-		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): no light gun's crew is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: Content/Data/SeaAboard.json does not read (%s): nobody aboard is filmed from near."), Why.empty() ? TEXT("no such file") : UTF8_TO_TCHAR(Why.c_str()));
 	}
 	Aboard = MakeShared<SeaAboard::Men>();
 	Aboard->Of = [this, Faces](int Key, SeaAboard::Her& Out)
@@ -293,6 +293,7 @@ void ASeaBattle::BoardShips()
 		Out.Decks = Hers.Decks;
 		Out.Men = Hers.Men;
 		Out.Guns = Hers.Guns;
+		Out.Burns = Hers.Burns;
 		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;
 		const FVector At = BoardOf(Hers.At);
 		const auto Way = [this, &At](const FVector& Metre)

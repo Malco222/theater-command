@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes Content/Data/SeaAboard.json again (Battle/SeaAboard.h says what it is): after a ship's finest model or her crew's file has
-# changed. A cloud machine, about a minute.
+# changed. A cloud machine, about a minute and a half.
 #
 #   Tools/sea_aboard/bake.sh            writes the file
 #   Tools/sea_aboard/bake.sh check      only says whether it is still the same
@@ -15,7 +15,7 @@ Build "$HERE/bake.cpp" "$OUT/bake"
 rm -f "$OUT"/ships/*.txt
 ls "$ROOT/Content/Models/Ships/Crew" | sed 's/\.json$//' | xargs -P "$(nproc)" -I{} sh -c "nice -n 10 '$OUT/bake' '$ROOT/Content/Models/Ships' {} > '$OUT/ships/{}.txt'"
 {
-  printf '{"about": "How many faces of each light gun'"'"'s men every place for the film camera shows: made by Tools/sea_aboard/bake.sh, read by Battle/SeaAboard", "places": 192, "ships": {\n'
+  printf '{"about": "For each light gun the places for the film camera worth standing at: which, how many of its men'"'"'s faces it shows, what the picture is worth in hundredths; and so off her rails, port and starboard, where her men gather to leave her. Made by Tools/sea_aboard/bake.sh, read by Battle/SeaAboard", "places": 192, "ships": {\n'
   FIRST=1
   for ONE in "$OUT"/ships/*.txt; do
     if [ "$FIRST" = 0 ]; then printf ',\n'; fi

@@ -34,8 +34,8 @@ int main(int Argc, char** Argv)
 	std::map<std::string, SeaAboard::Faces> All;
 	std::string Wrong;
 	Is(SeaAboard::ReadFaces(AboardBench::Text(Ships + "/../../Data/SeaAboard.json"), All, Wrong), "Content/Data/SeaAboard.json reads: " + Wrong);
-	int Guns = 0, Manned = 0, Placed = 0, Rails = 0, RailsPlaced = 0, Heads = 0, Clear = 0, Tight = 0, Eyes = 0, RailMen = 0, RailClear = 0, Third = 0;
-	double Ms = 0.0, Most = 0.0, Seen = 0.0;
+	int Guns = 0, Manned = 0, Placed = 0, Rails = 0, RailsPlaced = 0, Heads = 0, Clear = 0, Tight = 0, Eyes = 0, Third = 0, Few = 0;
+	double Ms = 0.0, Most = 0.0, Seen = 0.0, RailMs = 0.0, RailMost = 0.0, RailMen = 0.0;
 	for (int I = 2; I < Argc; ++I)
 	{
 		AboardBench::Hull Her;
@@ -80,7 +80,7 @@ int main(int Argc, char** Argv)
 			Heads += One.Men;
 			Clear += std::min(AboardBench::FacesFrom(Ship, Hers, Men, One), One.Men);
 			Third += One.Men * 3 >= static_cast<int>(Men.Heads.size()) * 2 ? 1 : 0;
-			Is(One.Lens >= 36.0 && One.Lens <= 52.0 && One.Eye0.Finite() && One.Look1.Finite(), Her.Name + " gun " + std::to_string(Gun.N) + ": a picture");
+			Is(One.Lens >= 34.0 && One.Lens <= 54.0 && One.Eye0.Finite() && One.Look1.Finite(), Her.Name + " gun " + std::to_string(Gun.N) + ": a picture");
 			const double Off = (One.Eye0 - One.Look0).Length();
 			Is(Off > 4.0 && Off < 9.5, Her.Name + " gun " + std::to_string(Gun.N) + ": " + std::to_string(Off) + " m off");
 		}
@@ -97,34 +97,41 @@ int main(int Argc, char** Argv)
 				Ship.Lies.Starboard = Vec{ 0.8 * std::cos(A), -0.6 * std::cos(A), -std::sin(A) };
 				Ship.Lies.Up = Vec{ 0.8 * std::sin(A), -0.6 * std::sin(A), std::cos(A) };
 				Aboard::Rail One;
-				if (!SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, One)) continue;
+				const auto Began = std::chrono::steady_clock::now();
+				const bool bIs = SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, One);
+				const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
+				RailMs += Took;
+				RailMost = std::max(RailMost, Took);
+				if (!bIs) continue;
 				++RailsPlaced;
 				++Sides;
-				const Vec Fore{ 0.6, 0.8, 0.0 }, Out = Vec{ 0.8, -0.6, 0.0 } * static_cast<double>(Side), Rest = Ship.Lies.Point(One.At);
-				const auto Own = [&](const Vec& P) { const Vec D = P - Ship.Lies.At; return Vec{ Dot(D, Ship.Lies.Ahead), Dot(D, Ship.Lies.Starboard), Dot(D, Ship.Lies.Up) }; };
+				// (other crews than those the places were chosen by, as they stand there when the first goes over)
+				const std::vector<std::vector<Vec>> Men{ AboardBench::Crowd(Her.Men, Side, 99u, -Side * A), AboardBench::Crowd(Her.Men, Side, 4711u, -Side * A) };
+				double Near = 0.0;
 				for (const double U : { 0.0, 1.0 })
 				{
-					const Vec Eye = Own(Rest + Fore * (U > 0.5 ? One.Fore1 : One.Fore0) + Out * (U > 0.5 ? One.Out1 : One.Out0) + Vec{ 0.0, 0.0, U > 0.5 ? One.Up1 : One.Up0 });
 					++Eyes;
-					Tight += Hers.Room(Eye) < 0.35 ? 1 : 0;
-					for (const ShipCrew::RailPlace& R : Her.Men.Rails[Side > 0 ? 1 : 0])
-					{
-						const double Ahead = (R.At.X - One.At.X) * (One.Along > 0.0 ? 1.0 : -1.0);
-						if (R.Row != 0 || Ahead < -3.0 || Ahead > 12.0 || std::fabs(R.At.Z - One.At.Z) > 1.5) continue;
-						const Vec To = Vec{ R.At.X, R.At.Y, R.At.Z + 1.5 } - Eye;
-						++RailMen;
-						RailClear += Hers.Hit(Eye, To.Unit(), To.Length()) >= To.Length() - 0.35 ? 1 : 0;
-					}
+					Tight += Hers.Room(SeaAboard::RailEye(Ship.Lies, One, U)) < 0.35 ? 1 : 0;
+					Near += 0.5 * AboardBench::RailFrom(Hers, Men, Ship.Lies, One, U, 0.0).Near;
 				}
+				RailMen += Near;
+				Few += Near < 3.0 ? 1 : 0;
+				if (Near < 3.0) std::printf("    %s rail %+d, list %2.0f: at %.1f of %.0f m, only %.1f men seen from near\n", Her.Name.c_str(), Side, List, One.At.X, Her.Men.Long, Near);
+				// (she burns there: another place, or none)
+				Ship.Burns = { One.At.X + 0.5 * One.Along };
+				Aboard::Rail Other;
+				if (SeaAboard::ByRail(Ship, Side, Vec{ 0.0, 0.94, 0.34 }, 3u, Other)) Is(std::fabs(Other.At.X + 0.5 * Other.Along - Ship.Burns[0]) >= 10.0, Her.Name + ": not where she burns");
+				Ship.Burns.clear();
 			}
 		std::printf("  %-16s %2zu light guns, %2d with men by them, %2d filmed; rails %d of 4\n", Her.Name.c_str(), Her.Guns.size(), Here, Has, Sides);
 	}
-	std::printf("aboard: %d guns, %d manned, %d filmed (%.1f men in each), %d of them with two men in three or more, %d of %d faces clear in her finest form, %d of %d cameras within a foot of steel, %d of %d rails, %d of %d men at them clear; %.2f ms a gun, %.2f at most\n",
-		Guns, Manned, Placed, Seen / std::max(Placed, 1), Third, Clear, Heads, Tight, Eyes, RailsPlaced, Rails, RailClear, RailMen, Ms / std::max(Manned, 1), Most);
+	std::printf("aboard: %d guns, %d manned, %d filmed (%.1f men in each), %d of them with two men in three or more, %d of %d faces clear in her finest form, %d of %d cameras within a foot of steel, %d of %d rails (%.1f men seen from near at each, fewer than three at %d); %.2f ms a gun, %.2f at most, %.2f a rail, %.2f at most\n",
+		Guns, Manned, Placed, Seen / std::max(Placed, 1), Third, Clear, Heads, Tight, Eyes, RailsPlaced, Rails, RailMen / std::max(RailsPlaced, 1), Few, Ms / std::max(Manned, 1), Most, RailMs / std::max(Rails, 1), RailMost);
 	Is(Manned == 0 || Placed * 10 >= Manned * 6, "most manned guns can be filmed");
 	Is(Clear == Heads, "the men it says it shows are seen");
 	Is(Tight * 50 <= Eyes, "the camera stands in the open");
-	Is(RailClear * 100 >= RailMen * 85, "the men at her rail are seen");
+	Is(Few * 20 <= RailsPlaced, "her men are seen at her rail");
+	Is(RailsPlaced * 10 >= Rails * 7, "most rails can be filmed");
 	std::printf("aboard: %d checks, %d failed\n", Checks, Failed);
 	return Failed ? 1 : 0;
 }

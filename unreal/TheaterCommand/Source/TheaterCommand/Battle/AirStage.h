@@ -362,6 +362,7 @@ public:
 		const ShipDecks::Grid* Decks = nullptr;
 		const ShipCrew::Plan* Men = nullptr;
 		const std::vector<ShipGunPlaces::Place>* Guns = nullptr;
+		std::vector<double> Burns; // where she was struck hard, metres ahead of amidships
 		FString Model;
 		FVector At = FVector::ZeroVector, Ahead = FVector::ZeroVector, Starboard = FVector::ZeroVector, Up = FVector::ZeroVector;
 	};

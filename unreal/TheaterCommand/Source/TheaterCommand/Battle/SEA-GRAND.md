@@ -46,18 +46,28 @@ rolls with her and the men stand still in the picture while the sea tilts.
 
 | Shot | Where the camera is | When |
 |---|---|---|
-| At a gun | 5 to 8 m off the side of a light gun, at the height of the men's faces, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first, and away again as soon as it falls silent |
-| Over her side | 8 to 12 m off the high rail where the most men stand, looking along it | While men go over that rail from a ship going down |
+| At a gun | 5 to 8 m off the side of a light gun, a little over the men's heads: the crew from the chest up and the gun out to its muzzle, their faces rather than their backs, the sun on them where it can be | While that gun fires at aircraft: a fresh burst first, and away again as soon as it falls silent |
+| Over her side | 9 to 13 m off the high rail where her men come together, looking along it at them, the sea beyond where it can be | While men go over that rail from a ship going down |
 
 `SeaDirector` chooses the moment, `Battle/SeaAboard` the place. A gun's shield stands half a metre from the faces behind it, too
 fine a thing for the half-metre heights of her decks (`ShipDecks`), and half of the places those heights allowed looked at steel.
 So `Tools/sea_aboard/bake.sh` tries 192 places at every gun of every ship against her finest model, triangle by triangle, and
-writes how many faces each shows into `Content/Data/SeaAboard.json`; the game reads it. **Run it again after a finest model or a
-crew's file (`Content/Models/Ships/Crew`) has changed** (a minute): a model with other points gets no gun shots until then, a crew
-that has moved gets wrong ones, and `bake.sh check` says which files are old.
+writes the best of them into `Content/Data/SeaAboard.json`: how many faces each shows, and what the picture is worth. Faces alone
+are not enough: places chosen by them had a shield across half the picture, or cut the muzzle and its flash off at the edge,
+which only drawing them showed. So steel close before the camera counts against a place, the muzzle in the picture and open sea
+or sky behind the men count for it.
 
-There is no such shot while the ship is not yet drawn in her nearest form, is torn in two, or has nobody at the gun; 45 of the
-618 light guns with a crew have no place that shows them. Among her men the camera may stand nearer than elsewhere (4 m and more
+Her rails likewise. Her men come together at a rail in two or three crowds, with long empty stretches between, so the bake sends
+three crews there by the game's own rules (`ShipCrew::Crew::Lose`) and keeps the places that see the crowds: about 14 men from
+near. The game leaves out those within 10 m of where she was struck hard, since her men keep away from there too
+(`ShipCrew::Fleet::Burns`).
+
+**Run `bake.sh` again after a finest model, a crew's file (`Content/Models/Ships/Crew`) or the way crews leave a ship has
+changed** (a minute and a half): a model with other points gets no shots aboard until then, a crew that has moved gets wrong
+ones. `bake.sh check` says whether the file is old.
+
+There is no such shot while the ship is not yet drawn in her nearest form, is torn in two, or has nobody at the gun; 53 of the
+612 light guns with a crew have no place that is worth it, nor has the American submarine's rail. Among her men the camera may stand nearer than elsewhere (4 m and more
 from a face): the sailors' thread found that their clothes hold up from there. Without that row a sailor stays 12 m off.
 
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)

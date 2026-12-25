@@ -216,4 +216,96 @@ namespace AboardBench
 			if (Hers.Room(At.Eye0 + (At.Eye1 - At.Eye0) * U) < 0.45) return 0;
 		return std::min(Seen, 9);
 	}
+
+	/** What the picture from there is worth, 0 to 1, of which Faces show their faces: her steel close before the camera spoils it,
+	 * the gun's muzzle in it and the open sea or sky behind the men make it. */
+	inline double WorthOf(const Steel& Hers, const SeaAboard::Crew& Men, const SeaDirector::Aboard::Stand& At, int Faces)
+	{
+		constexpr int Wide = 12, Tall = 7;
+		constexpr double Aspect = 1.7;
+		double Close = 0.0, Open = 0.0, Muzzle = 0.0;
+		for (const bool bEnd : { false, true })
+		{
+			const Vec Eye = bEnd ? At.Eye1 : At.Eye0, F = ((bEnd ? At.Look1 : At.Look0) - Eye).Unit(), Right = Vec{ -F.Y, F.X, 0.0 }.Unit(), Up = Cross(F, Right);
+			const double Half = std::tan(0.5 * At.Lens * 3.14159265358979 / 180.0);
+			double Nearest = 1e9;
+			for (const Vec& Top : Men.Heads) Nearest = std::min(Nearest, (Top - Eye).Length());
+			for (int I = 0; I < Wide; ++I)
+				for (int J = 0; J < Tall; ++J)
+				{
+					const Vec Way = (F + Right * (Half * (2.0 * (I + 0.5) / Wide - 1.0)) + Up * (Half / Aspect * (2.0 * (J + 0.5) / Tall - 1.0))).Unit();
+					const double Off = Hers.Hit(Eye, Way, 25.0);
+					Close += Off < Nearest - 1.0 ? 0.5 / (Wide * Tall) : 0.0;
+					Open += Off >= 25.0 ? 0.5 / (Wide * Tall) : 0.0;
+				}
+			const Vec To = Men.Muzzle + Men.Way * 0.15 - Eye;
+			const double Deep = Dot(To, F);
+			const bool bIn = Deep > 0.5 && std::fabs(Dot(To, Right)) < 0.96 * Half * Deep && std::fabs(Dot(To, Up)) < 0.96 * Half / Aspect * Deep;
+			Muzzle += bIn && Hers.Hit(Eye, To.Unit(), To.Length()) >= To.Length() - 0.1 ? 0.5 : 0.0;
+		}
+		const double Share = static_cast<double>(Faces) / static_cast<double>(Men.Heads.size());
+		return 0.22 * std::min(Share, 1.0) + 0.14 * std::min(Faces, 4) / 4.0 + 0.28 * std::max(0.0, 1.0 - Close / 0.30) + 0.14 * std::min(1.0, Open / 0.35) + 0.22 * Muzzle;
+	}
+
+	/** Where a ship's men stand at her rail on Side half a minute after the word to leave her, before any has gone over: as the
+	 * game's own crew would. */
+	inline std::vector<Vec> Crowd(const ShipCrew::Plan& Of, int Side, uint32_t Seed, double List)
+	{
+		ShipCrew::Crew Men;
+		Men.Begin(Of, Seed, 0.0);
+		Men.Lose(Side, false);
+		Men.FromBelow(30);
+		for (double T = 0.1; T < 25.0; T += 0.1) Men.Step(T, false, { 0.0, Side * std::sin(List), std::cos(List) });
+		std::vector<Vec> Out;
+		for (const ShipCrew::Man& One : Men.Men())
+			if (One.State == ShipCrew::Man::Is::AtRail && One.Side == Side) Out.push_back({ One.At.X, One.At.Y, One.At.Z });
+		return Out;
+	}
+
+	/** How she lies afloat and leaning List (radians) away from Side. */
+	inline SeaDirector::Aboard::Frame Leans(int Side, double List)
+	{
+		SeaDirector::Aboard::Frame Out;
+		Out.At = Vec{ 0.0, 0.0, -1.0 };
+		Out.Ahead = Vec{ 1.0, 0.0, 0.0 };
+		Out.Starboard = Vec{ 0.0, std::cos(List), Side * std::sin(List) };
+		Out.Up = Vec{ 0.0, -Side * std::sin(List), std::cos(List) };
+		return Out;
+	}
+
+	/** The picture from off her rail (the director's lens, and level), from one moment of the shot: how many of the men are seen
+	 * in it from near and farther off (Men: so many crews one after the other, the numbers for one), and what it is worth, 0 to 1.
+	 * No room for the camera, or fewer than Few of them near: Near 0. */
+	struct AtRail
+	{
+		double Near = 0.0, Far = 0.0, Worth = 0.0;
+	};
+	inline AtRail RailFrom(const Steel& Hers, const std::vector<std::vector<Vec>>& Men, const SeaDirector::Aboard::Frame& Lies, const SeaDirector::Aboard::Rail& Of, double Share, double Few)
+	{
+		constexpr int Wide = 12, Tall = 7;
+		constexpr double Aspect = 1.7, Half = 0.41;
+		AtRail Out;
+		const Vec Eye = SeaAboard::RailEye(Lies, Of, Share), Look = Of.At + Vec{ Of.Along, 0.0, 0.0 } + Lies.Up * 0.6;
+		const Vec F = (Look - Eye).Unit(), Up{ 0.0, Lies.Starboard.Z, Lies.Up.Z }, Right = Cross(Up, F).Unit(), Top = Cross(F, Right);
+		for (const std::vector<Vec>& Crew : Men)
+			for (const Vec& Man : Crew)
+			{
+				const Vec To = Man + Vec{ 0.0, 0.0, 1.45 } - Eye;
+				const double Deep = Dot(To, F), Long = To.Length();
+				if (Deep < 3.0 || Long > 32.0 || std::fabs(Dot(To, Right)) > 0.95 * Half * Deep || std::fabs(Dot(To, Top)) > 0.95 * Half / Aspect * Deep) continue;
+				if (Hers.Hit(Eye, To.Unit(), Long) < Long - 0.35) continue;
+				(Long < 17.0 ? Out.Near : Out.Far) += 1.0 / static_cast<double>(Men.size());
+			}
+		if (Out.Near < Few || Hers.Room(Eye) < 0.6) return {};
+		double Close = 0.0, Open = 0.0;
+		for (int I = 0; I < Wide; ++I)
+			for (int J = 0; J < Tall; ++J)
+			{
+				const double Off = Hers.Hit(Eye, (F + Right * (Half * (2.0 * (I + 0.5) / Wide - 1.0)) + Top * (Half / Aspect * (2.0 * (J + 0.5) / Tall - 1.0))).Unit(), 25.0);
+				Close += Off < 5.0 ? 1.0 / (Wide * Tall) : 0.0;
+				Open += Off >= 25.0 ? 1.0 / (Wide * Tall) : 0.0;
+			}
+		Out.Worth = 0.60 * std::min(1.0, (Out.Near + 0.35 * Out.Far) / 14.0) + 0.20 * std::max(0.0, 1.0 - Close / 0.25) + 0.20 * std::min(1.0, Open / 0.35);
+		return Out;
+	}
 }

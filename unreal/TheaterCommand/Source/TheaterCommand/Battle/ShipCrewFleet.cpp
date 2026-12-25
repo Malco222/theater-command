@@ -163,6 +163,15 @@ namespace ShipCrew
 		return It != Ships.end() && std::any_of(It->second.Told.begin(), It->second.Told.end(), [](const Happening& H) { return H.What == Happening::Is::Lose; });
 	}
 
+	void Fleet::Burns(int Id, std::vector<double>& Out) const
+	{
+		Out.clear();
+		const auto It = Ships.find(Id);
+		if (It == Ships.end()) return;
+		for (const Happening& H : It->second.Told)
+			if (H.What == Happening::Is::Strike && H.Hard >= 2.0) Out.push_back(H.Along * It->second.Her->Long);
+	}
+
 	void Fleet::Fights(int Id, bool bFires)
 	{
 		const auto It = Ships.find(Id);

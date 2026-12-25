@@ -198,6 +198,9 @@ int main(int Argc, char** Argv)
 					if (Run == 1) F.Tell(5, { Happening::Is::BlowUp, T, 0.05, 0, 1.0, false, 0 });
 					F.Tell(5, { Happening::Is::Lose, T, 0.0, Run == 0 ? -1 : 1, 1.0, Run == 1, 40 });
 					Hold(F.Lost(5), Name, "told, and not lost");
+					std::vector<double> Burnt;
+					F.Burns(5, Burnt);
+					Hold(Burnt.size() == 1 && std::fabs(Burnt[0] - 0.1 * P->Long) < 1e-9, Name, "she does not say where she was struck hard");
 				}
 				F.Fights(5, On > 5.0);
 				// (from 90 m, from 25, and for two seconds the other way)
