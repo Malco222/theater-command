@@ -475,10 +475,17 @@ private:
 	 * from where she was struck to both ends of her, and takes that fire with her (AAirStage::SetWholeFires). Off: a tank
 	 * shell's sparks and five fires on her deck, as before. */
 	bool bStruck = false;
+	/** And, with it, a magazine that goes up: the great blast, a cloud that stands for a minute and her hull torn in two
+	 * (-TheaterSeaMagazine=1: battle-fx-sea-magazine.json). Off: three bursts, and she goes down whole. */
+	bool bMagazine = false;
 	/** And how she takes it (25 December): a blow rolls, pitches and shakes the ship it strikes, by its weight and hers
 	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
 	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
 	bool bRock = false, bWreckage = false;
+	/** And her light guns at the aircraft (25 December, "how about the machine gun fire from the ships"; -TheaterSeaGuns=1): each
+	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
+	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
+	bool bLightGuns = false;
 	SeaMarksPool::Shape FoamShape, MarksShape;
 	/** (the ship detail plan, round 1) -TheaterSeaShipShade=1: occlusion, contact shadows and shadow quality 3 at sea, the
 	 * console's own values kept (KeptShipShade) and given back however the scene ends (EndPlay), and the sun's own contact

@@ -6,6 +6,7 @@
 #include "Battle/ShipIce.h" // S6 hook (ship ice)
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
+#include "Battle/ShipGunPlaces.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
 #include "Battle/ShipRock.h"
 #include "Battle/ShipScarCore.h"
@@ -303,6 +304,12 @@ public:
 	 * False for a ship drawn with the kit's code-built miniature (no model file), a model without the socket, or a ship
 	 * going down, gone or out of the player's sight. */
 	bool SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVector& OutWay) const;
+	/** One of ship Id's light guns fires (ShipGuns' streams; Stream, the key's part under 64: a mount's two are 2 M and 2 M + 1) at
+	 * Aim (world): InOutMuzzle, where ShipGuns' even rows have it, becomes the muzzle of a real gun on her model that looks that
+	 * way (its sockets "aa.1" and on; Battle/ShipGunPlaces says which, and it keeps it through the burst), where she lies this
+	 * frame, leaning, trimmed and on the swell. The gun's number there; 0, and the muzzle left as it was, for a ship drawn with
+	 * the code-built miniature, a model without light guns, or a ship going down, gone or out of sight. */
+	int32 LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle);
 	/**
 	 * A gun of ship Id's model that trains (a boat's deck gun, a merchant's bow or stern gun: Mount, the model's
 	 * "turret.A" or "turret.Y"), laid as the show lays it: Bearing degrees off her bow (clockwise, 0 ahead, 180 astern),
@@ -411,6 +418,8 @@ private:
 		FVector Stretch = FVector::OneVector;
 		bool bTwoMeshes = false;
 		bool bNearShown = true;
+		// Which of her model's light guns each of her mounts fires (LightGunAt), from her first round on.
+		TSharedPtr<ShipGunPlaces::Ship> LightGuns;
 		bool bHidden = false; // out of the player's sight (SetShown)
 		// Her guns that train (TrainGun): each mount of her model (its "turret.A", a merchant's "turret.Y" too) and its
 		// barrel cut out of her hull's meshes and drawn on their own, the mount on her hull at its pivot and the barrel on the

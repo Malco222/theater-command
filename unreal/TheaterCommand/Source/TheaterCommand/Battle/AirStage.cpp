@@ -230,9 +230,15 @@ namespace StageParts
 	 * A model file's sockets (its "sockets": funnel mouths, periscope heads, gun muzzles, depth-charge racks), each at
 	 * its place in the game's frame (nose toward -X, right hand at -Y, metres), read once a file.
 	 */
-	static const TMap<FString, FVector>& SocketsOf(const FString& File)
+	static const TMap<FString, FVector>& SocketsOf(const FString& File, std::vector<ShipGunPlaces::Place>* OutLightGuns = nullptr)
 	{
 		static TMap<FString, TMap<FString, FVector>> Read;
+		static TMap<FString, std::vector<ShipGunPlaces::Place>> LightGuns; // (her "aa.1" and on, in her own metres, with the way each looks)
+		if (OutLightGuns)
+		{
+			SocketsOf(File);
+			*OutLightGuns = LightGuns.FindRef(File);
+		}
 		if (const TMap<FString, FVector>* Known = Read.Find(File))
 		{
 			return *Known;
@@ -255,6 +261,21 @@ namespace StageParts
 				if (Socket.IsValid() && Socket->TryGetStringField(TEXT("name"), Name) && Socket->TryGetArrayField(TEXT("at"), At) && At->Num() >= 3)
 				{
 					Out.Add(Name, FVector(-(*At)[0]->AsNumber(), -(*At)[1]->AsNumber(), (*At)[2]->AsNumber()));
+					if (Name.StartsWith(TEXT("aa.")))
+					{
+						ShipGunPlaces::Place Gun;
+						Gun.Fore = (*At)[0]->AsNumber();
+						Gun.Right = (*At)[1]->AsNumber();
+						Gun.Up = (*At)[2]->AsNumber();
+						Gun.N = FCString::Atoi(*Name.RightChop(3));
+						const TArray<TSharedPtr<FJsonValue>>* Way = nullptr;
+						if (Socket->TryGetArrayField(TEXT("facing"), Way) && Way->Num() >= 2)
+						{
+							Gun.WayFore = (*Way)[0]->AsNumber();
+							Gun.WayRight = (*Way)[1]->AsNumber();
+						}
+						LightGuns.FindOrAdd(File).push_back(Gun);
+					}
 				}
 			}
 		}
@@ -1019,6 +1040,35 @@ bool AAirStage::SocketAt(int32 Id, const FString& Name, FVector& OutWorld, FVect
 	OutWorld = Frame.TransformPosition(*Socket * Ship->Stretch * UnitsPerMetre);
 	OutWay = Frame.TransformVectorNoScale(FVector(Socket->X < 0.0 ? -1.0 : 1.0, 0.0, 0.0)).GetSafeNormal();
 	return true;
+}
+
+int32 AAirStage::LightGunAt(int32 Id, int32 Stream, double Now, const FVector& Aim, FVector& InOutMuzzle)
+{
+	FShip* Ship = Ships.Find(Id);
+	if (!Ship || !Ship->Hull || Ship->bGone || Ship->SunkAt >= 0.0 || Ship->bHidden || Ship->File.IsEmpty() || Stream < 0)
+	{
+		return 0;
+	}
+	if (!Ship->LightGuns.IsValid())
+	{
+		std::vector<ShipGunPlaces::Place> Guns;
+		StageParts::SocketsOf(Ship->File, &Guns);
+		Ship->LightGuns = MakeShared<ShipGunPlaces::Ship>(std::move(Guns));
+	}
+	// (in her model's frame, metres: her bow its -X, her starboard its -Y, as her sockets are kept; drawn Stretch times that)
+	const FTransform Frame = Ship->Hull->GetComponentTransform();
+	const FVector Fit = Ship->Stretch * UnitsPerMetre;
+	const FVector Row = Frame.InverseTransformPosition(InOutMuzzle), Way = Frame.InverseTransformVectorNoScale(Aim - InOutMuzzle);
+	const int32 Gun = Ship->LightGuns->Of(Stream / 2, -Row.X / Fit.X, -Row.Y / Fit.Y, -Way.X, -Way.Y, Now);
+	if (Gun < 0)
+	{
+		return 0;
+	}
+	const ShipGunPlaces::Place& At = Ship->LightGuns->Places()[static_cast<size_t>(Gun)];
+	// (a mount's second stream a barrel's breadth beside the first)
+	const double Beside = Stream % 2 ? 0.3 / FMath::Max(1.0e-6, FMath::Sqrt(At.WayFore * At.WayFore + At.WayRight * At.WayRight)) : 0.0;
+	InOutMuzzle = Frame.TransformPosition(FVector(-(At.Fore - At.WayRight * Beside), -(At.Right + At.WayFore * Beside), At.Up) * Fit);
+	return At.N;
 }
 
 void AAirStage::TrainGun(int32 Id, const FString& Mount, double Bearing, double Elevation, double Back)

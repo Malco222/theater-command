@@ -1905,11 +1905,26 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaStruck=1 refused: its fire and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
 		}
+		// (and a magazine that goes up and tears her in two: -TheaterSeaMagazine=1)
+		bMagazine = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaMagazine=", bStruck, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaMagazine=1 refused: it is part of what a hit on a ship shows, and -TheaterSeaStruck=1 is not on. Taken as off."));
+		}
 	}
 	// (and the ship herself, which took a torpedo without stirring: the owner, 25 December, "if a boat gets hit shouldnt it rock
 	// a bit or a lot?" and "i also think debris should come off". -TheaterSeaRock=1, -TheaterSeaWreckage=1, each its own)
 	bRock = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaRock=");
 	bWreckage = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaWreckage=");
+	// (and her light guns seen from near: the owner, 25 December, "how about the machine gun fire from the ships")
+	{
+		bool bRefused = false;
+		bLightGuns = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaGuns=", bFilmedFires, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaGuns=1 refused: its flashes and smoke are the filmed fires', and -TheaterSeaFire=1 is not on. Taken as off."));
+		}
+	}
 	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
 	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
 	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
@@ -2084,6 +2099,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-sea-struck.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: a hit on a ship is a ball of fire that turns into its own smoke, and a ship lost to fire burns from end to end (-TheaterSeaStruck=1, release 2)"));
+		if (bMagazine)
+		{
+			Effects->LayOver(TEXT("battle-fx-sea-magazine.json"));
+			UE_LOG(LogTheater, Log, TEXT("Sea battle: a magazine that goes up tears the ship in two under a great cloud (-TheaterSeaMagazine=1, release 2)"));
+		}
 		// (its smoke leaves by what is open in her, the hole, her portholes, doors and shutters, and never by blank plate: the
 		// owner, 25 December 2026. Battle/ShipOpenings says which, Battle/ShipLooks lays them, the kit draws them)
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoHullSmoke")))
@@ -2096,6 +2116,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	{
 		Effects->LayOver(TEXT("battle-fx-sea-shipbits.json"));
 		UE_LOG(LogTheater, Log, TEXT("Sea battle: planks, plates and splinters fly off a ship that is hit (-TheaterSeaWreckage=1, release 2)"));
+	}
+	if (bLightGuns)
+	{
+		Effects->LayOver(TEXT("battle-fx-ship-guns.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: ships' light guns fire from the guns on their models, with burning gas, gun smoke and brass seen from near (-TheaterSeaGuns=1, release 2)"));
 	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
@@ -3723,7 +3748,12 @@ void ASeaBattle::PlayEffects(bool bSkip)
 			// stream of tracer from her deck, laid each step while it fires, in her nation's colour.
 			if (Kit)
 			{
-				AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
+				FVector Muzzle = At;
+				if (bLightGuns && Stage)
+				{
+					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+				}
+				AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
 				       static_cast<float>(E.Mv * UnitsPerMetre), KitNation(E.Text));
 			}
 			GunFired(E.Key, ShipGuns::KindSlot(E.What), At);

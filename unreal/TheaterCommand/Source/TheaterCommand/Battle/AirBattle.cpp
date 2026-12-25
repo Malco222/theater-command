@@ -1621,6 +1621,15 @@ static void AirRowsRead(FAirBattleState& S)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: filmed fire on the ground and on ships: on (the Battle rules card's row flyGroundFire, or -TheaterAirGroundFire): the ground kit's fires from the sea battles' sheet."));
 		}
 	}
+	if (S.ShipGunsOn < 0)
+	{
+		// (its flash and smoke are out of the filmed sheet, so it needs the filmed fire)
+		S.ShipGunsOn = FLandLive::RuleNow(TEXT("flyShipGuns")) && S.GroundFireOn == 1 ? 1 : 0;
+		if (S.ShipGunsOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: ships' machine guns up close: on (the Battle rules card's row flyShipGuns, or -TheaterAirShipGuns): every stream leaves a gun on the ship's model; battle-fx-ship-guns.json laid on both kits."));
+		}
+	}
 	// (The aircraft's looks of 11 December 2026, Brian's raid of 10 December; Battle/AirLooks.h. Each said only when on.)
 	if (S.NoseArtSkinOn < 0)
 	{
@@ -2118,6 +2127,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bShipFlak)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
+		}
+		if (S.ShipGunsOn == 1)
+		{
+			Kit.LayOver(TEXT("battle-fx-ship-guns.json")); // (the light guns on a ship's deck seen from near, flyShipGuns)
 		}
 		// (AIR-SCENE.md item 170: anti-aircraft bursts out of the filmed smoke, wherever the kit has a filmed fire on; near the
 		// eye the painted ones were a grey blur. Over the two above, whose kinds it films)
@@ -9957,7 +9970,13 @@ void AAirBattle::PlayEffects()
 				const FString GunKind = S.bGunCases && E.Text == "hand" ? AirParts::Wide(E.What) + TEXT("/kept") : AirParts::Wide(E.What);
 				// (the row "flyGunsTurn": from the muzzle as it is drawn turned, to the same place; none kept with it off)
 				const FVector* const Swung = GunSwung.Find(E.Key);
-				AirParts::AirGun(Kit, Now, E.Key, Swung ? At + *Swung : At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
+				// (the row "flyShipGuns": a ship's stream out of a real gun on her model, as she lies this frame)
+				FVector Muzzle = Swung ? At + *Swung : At;
+				if (S.ShipGunsOn == 1 && Stage && ShipGuns::IsStream(E.Key))
+				{
+					Stage->LightGunAt((E.Key - ShipGuns::StreamBase) / 64, E.Key & 63, Now, World(E.Aim.X, E.Aim.Y, E.Aim.Z), Muzzle);
+				}
+				AirParts::AirGun(Kit, Now, E.Key, Muzzle, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
 				                 static_cast<float>(E.Mv * U), Nation ? *Nation : FString());
 			}
 			// The burst heard (mix.json air.gunsByCalibre): takes laid end to end while the trigger is down, each the
