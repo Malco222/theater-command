@@ -17,6 +17,12 @@
  * on the water while she goes on. How high her bow wave stands and where its crest runs is FleetWake's, the real water's,
  * so both seas show the same ship.
  *
+ * The Mac's pictures of the night of 24 to 25 December showed that bow wave as one solid white strip, cut off square ahead of
+ * her bow, with her dark side under it. It began under the tip of her deck, but her stem meets the water 2 to 11 metres further
+ * aft (FleetWake::StemAft; ASeaBattle asks each ship's model); its foam was whole for a quarter of her length; and its outer
+ * side was bare. Now it starts on her stem, is torn from there on, and foam runs down its outer side over the wave's own water.
+ * Tools/fleet_sea/scene_test.cpp's BowWaves holds all three.
+ *
  * Nothing is remembered between two pictures but the ships' own paths (FleetWake::Scene). Places are the board's: metres,
  * X east, Y north. Numbers marked [EST] were chosen by eye on the cloud's pictures against photographs' look.
  */

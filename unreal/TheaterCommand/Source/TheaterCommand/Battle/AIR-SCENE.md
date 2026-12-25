@@ -2824,6 +2824,16 @@ with what they send (nothing of it is in any recording today, so every golden st
    curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
    the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
    orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
+   **And item 205, aircraft's rounds are sparks too** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of
+   Midway the bullets round a carrier were thick cream bars, square at both ends. They were not the ships' but the Japanese
+   fighters': aircraft's tracers had no `tail_fade`, and by day a streak is drawn straight-sided, so each was one
+   even bar of the round's palest colour. Now every aircraft's round fades to nothing at its tail (`tail_fade` 1.0,
+   `core_tail_fade` 0.9), is a little thinner (`body_px` 5.0 for 5.4, the cannon's `tracer_wide` 1.1 for 1.25), and burns
+   orange with a pale head (body 255,150,58, core 255,214,130; Japan, Germany, Italy and any other nation. America, Britain
+   and the Soviet Union keep their own colours). Only `battle-fx-air-tracers.json` and its twin in tools/battle-fx; no code.
+   To turn it back for a run: `-TheaterFxSet=air_guns.cannon20.tail_fade=0,air_guns.cannon20.core_tail_fade=0`, and the same
+   for `rifle` and `hmg`. Tests: Tools/fx_air_ten and Tools/fx_brisk, air_strike_test. Not seen on the Mac yet. Look for
+   (`-TheaterAirBattle=midway-fleet`): short hot streaks with a bright head and no square end.
 
 106. **Real bombs hanging in the open bay and under her** (release 2, 22 December 2026; Brian's "make the bombs look
    realistic" again). Inside the row `flyBombLook` (item 103): no new row; off, every aircraft is drawn as before, her
@@ -4047,6 +4057,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for: in a raid of 48, the bombers beside the one you ride all with guns, glass and rivets, also after many presses of
    AIRCRAFT >; a cut to a B-17 with her letters on her from its first frame. "-TheaterAirB17FineNear=48" doubles the room, if
    the Mac has the time to spare; the frames after a cut into the box are the ones to time.
+   **And item 206, near by how near she looks** (25 December 2026; a repair, no row, no asset). In the Mac's look back at Bremen
+   one of two B-17s beside each other had an empty white triangle on her fin and airscrews that stood still: 320 m off, she
+   was on her far shape, which has the triangle but not her group's letter. The shot's lens is 34 degrees and narrows to 18,
+   so she looked as near as one at 190 m does through the battle's own 55. `AirNearest::Seen` now counts the lens: a B-17 or a
+   painted bomber is drawn close to from 300 m times what the lens enlarges, at most twice as far (`LensMost`), and still only
+   the nearest two dozen at once. Through the battle's own lens, or a wider one, nothing changes; nor for fighters, which are
+   small at that distance. `-TheaterAirNoNearLens` turns it off for a run; the log says "a bomber drawn close to by how near she
+   looks through a long lens". Tests: air_nearest_test N7. Not built by Unreal yet, not on the Mac. Look for: the look back
+   and the parachute shot, every B-17 as big as your thumb with the letter in her triangle and turning airscrews.
 137. **The Wildcat's number stands clear of her star** (release 2, 24 December 2026; two model files' lists of marks, nothing else).
    It stood ahead of the star, 23 cm into its white bar. It is now behind it, on the rear fuselage, tilted as the skin is there.
    The Mustang's moves 5 cm aft: a number of two figures touched her star's edge. Measured on all 41 files that carry a number:
@@ -4361,6 +4380,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    after another, black smoke off all her length, her side and the sea lit orange, her deck black. Wrong: flames hanging beside her
    or over the sea, separate stalks of smoke, a ship that floats or sits too deep, a deck fire inside the hull, a jerk as a ship comes near
    (her nearest form being read), or fewer pictures a second than with -TheaterAirNoFineShips.
+   **And item 208, decks that are wood again** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Midway Kaga's flight deck was one flat cream sheet from bow to stern, no line on it, the red on it salmon.
+   The models' wood is as pale as the sea battles' softer light wants it; the air battles' lens is set for dark aircraft on a bright sky, and there a deck in the noon sun lay past where the film goes flat (worked back with
+   Tools/air_film/film_lens.py: 254, 236, 187 of 255 drawn, 249, 233, 194 measured). Now each ship read for an air battle by day has her deck's paint ("planks", "flight") brought down to weathered wood, about 204, 167, 116 on the screen,
+   and the red, the white and the lines at half their light, so that they stand clear on it (`ShipFineCore::Paints::ForTheAir`, asked for by `AAirStage::PaintDecksForTheAir`). It is still clean paint, as the owner picked: no grain, no
+   dirt. Blue and grey decks, the hulls, the guns and all of the sea battles' ships are untouched, and so are the older models. Cost: none, a ship's paints are changed once as she is read. TC_REBUILD: nothing.
+   Off: -TheaterAirPaleDecks. The log: "ships' decks are weathered wood in the sun". Tests: Tools/ship_fine (every ship's decks: under the limit, still wood, the lines twice as bright, no other paint touched, never asked for at sea).
+   Picture 48 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud with that lens. Look for: at Midway, from above, a tan deck with white lines and red and white stripes at the stern. Wrong: orange or chocolate decks, or men and
+   aircraft on it hard to see. Not seen on the Mac yet.
+   **And item 209, a flag on every ship** (25 December 2026; a repair, no row, no asset). The sea battles' ships fly their nations' flags; the air battles' flew none, since only the sea battle asked its stage for them. Now by day the air
+   battle asks too (`AAirStage::SetFlags`), and each warship and merchant has the same cloth at the same place on her mast or staff (Battle/SeaFlags), torn a little more by each hit; a submarine flies none, and by night they are down. They
+   blow the way the ships' smoke drifts, 6 m/s of wind [EST]; a ship at sea makes way by her wake while she herself stands still (item 196), so her way is told to her flag from there and it streams aft. The sea battles keep their own wind,
+   and their flags are as they were. Cost: some 90 points a ship laid again each frame while one is wide enough to be a point of the picture; from a raid's height none is, and nothing is laid or drawn (which the sea battles gain too).
+   TC_REBUILD: nothing (M_Flag is there). Off: -TheaterAirNoShipFlags. The log: "a flag on every ship", then "the flag "JAP" on 9 ships" and the like. Tests: Tools/sea_flags (asked for by day only, before the ships are laid; the smoke's
+   wind; a flag streams aft with the wind ahead, abeam and astern). Picture 49 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud. Look for: low over a carrier, her flag at the mast behind the island, moving, streaming aft.
+   Wrong: a flag in the air beside its mast, one that streams forward, or one that stays behind when a ship goes down. Not seen on the Mac yet.
 153. **A quarter of the town on fire, house to house** (release 2, 24 December 2026; Brian of the burning carrier: "Make it look great",
    "Make this the new go forward standard on all graphicw"; no row of its own: it is item 145's city, flyCityBurns, with item 151's filmed
    fire, flyGroundFire. With flyGroundFire off the city burns as item 145 has it).
@@ -4423,6 +4457,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    smoke; in the look back glowing blocks by the river, black shells beside them. Wrong: a sharp square with an edge where the coarse town
    begins, the ground flickering as the eye moves (the two sheets fighting), a jerk in the flyover as it is laid, burning houses that are
    white or plain orange paint (turn tc.Battle.TownFire down or up), black squares, or fewer pictures a second than without it.
+   **And item 204, no more orange bricks** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Bremen the burning
+   blocks were flat grids of orange brick with no flame over them, under soft orange balls. Three causes. The beams of a burning roof were
+   painted as every third texel (6 m): even stripes, brick courses from the air; the fire now lies in uneven heaps, a dull red round
+   them, black between, and its walls stand dark against it. The flames faded from a look 33 degrees down on, so the camera that rides down
+   with the bombs saw them half gone: oil_fires.block.house_above_from 0.8 (53 degrees) keeps them whole there, and 8 great and 20 small
+   ones stand over a fire for 5 and 12 (house_wide_m, line_tall, house_flame go with it). And the light over a young fire
+   (house_glow_young) lay in front of the smoke as a disc: half as strong now, wider, over every second house.
+   "-TheaterAirOldBlocks" paints and seats them as before; the flames' own numbers go back with
+   "-TheaterFxSet=oil_fires.block.house_above_from=0.55,oil_fires.block.house_glow_young.0=0.26". The log says "burning houses glow in
+   heaps". Test: air_city_burn_test ("the glow has no rows in it", "and stand whole to a camera that looks down at them aslant"). A crashed
+   aircraft's fire and the ships' keep theirs. Not seen on the Mac yet.
 155. **The words wait for the bombs** (release 2, 24 December 2026; a mend of item 148's row flyShipStruck, ON; no row of its own).
    What was wrong: at Midway the line at the top said "sunk: 3" and gave the staff's odds for a won battle while the torpedoes were still in
    the water (the Mac's film of 24 December). The battle counts all that a raid's bombs will do in the moment they are let go, and the
@@ -5028,6 +5073,15 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_noon_ground_test (36 skies: the tiles' places, the deck's room, the light toward and away from the sun, the laid square's edge, the lumps drawn, the scene's side); air_sky_chip_test (the graphics chip draws them as the painter does).
    Picture 43 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned by a curve fitted to the Mac's own picture of Bremen.
    Look for: at Bremen, from the bombers' height, rows of white crowns with blue hollows between them. Wrong: single tiles that stand out like tiles, a hard line where the far sheet begins, hollows as dark as the ground in the gaps.
+   **And item 207, clouds with relief seen from over them** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Midway the scattered clouds under the aircraft were white cotton balls: every top seen from above lay
+   where the battle's grade goes flat, so nothing on it showed (8 to 36 of 100 of the cloud's dots over 235 of 255 there). Two changes, for cumulus alone (`AirSky::Placing::bRelief`). Each lump's light is spread out, high and sunward
+   ones brighter, low and lee ones darker, no two alike, and it is darker where it meets the next (`Puff::Lit`, `Puff::Trough`). And as the eye climbs from the clouds' foot to just over their tops their paint comes down to half
+   (`AirSky::DimFrom`), where the grade is steep: white crowns, grey hollows, shaded sides, nothing burnt out. From under them they are painted as bright as ever. Each cloud lies where it did, with as many lumps; the deck, the night and
+   the land and sea battles' skies are untouched. Only numbers in the clouds' table change, not the text the graphics chip runs: TC_REBUILD: nothing. Cost: none.
+   Off: -TheaterAirWhiteClouds (as before, to the byte); -TheaterAirOldClouds takes it too. The log: "the clouds have relief seen from over them".
+   Tests: air_noon_ground_test ("single clouds seen from over them": how far the lumps stand apart in the picture, none burnt out, no lump moved, the low eye's light, the scene's side); air_sky_chip_test (the chip draws it as the
+   painter does). Picture 47 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud and toned as the Mac's own picture. Look for: at Midway, from over the clouds, heaps with grey folds. Wrong: grey, dirty clouds, or clouds that
+   visibly darken as the camera climbs past them. Not seen on the Mac yet.
 198. **Cloud out to the horizon** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"; the Mac's own pictures of that night). What was wrong: the deck's tiles end 14 to 20 km from the eye, and past them it went
    on as one plain sheet, a blank white band a fifth of the picture high between the clouds and the sky. Now the hills and hollows of item 197 go on over that sheet from 14 km out to 80, thinning from 30: two flat rings round the eye
    (`AAirBattle::LayDeckTops`), the cloud and over it the sun on it, in the drawn tiles' two paints. Each has one picture of the whole laid square from above (`AirSky::FarTopsOf`, 512 dots a side, 86 m a dot), which repeats as the
@@ -5138,12 +5192,20 @@ with what they send (nothing of it is in any recording today, so every golden st
    - the one to strike is one that comes near a bomber of that box by itself (Strikes, StrikesEasily); where none does yet, the loss waits for one, 36 air seconds at the most, a minute for a fighter, whose pilots press in meanwhile;
    - her way down is laid to the bomber and the moment that ask the least of it, clear of all the others (EasiestMeeting), and bent there a little all the way (BendToMeet): 1 to 15 m/s2, 28 for a fighter; a fighter keeps the way it had
      when it was hit (bCarry) and does not drop like a stone;
-   - the two touch, airframe on airframe (MeetNow): she loses the wing or the tail that was struck, or is cut in two or set on fire; the one that struck her loses what it struck with, a fighter breaks up;
+   - the two touch, airframe on airframe (MeetNow), and go through one another step by step (Grind; the owner, the same day, of the first film: "when the bomber hits the other bomber it should have ripped off the wing not the tail", "use the
+     physics to make it realistic", "that german fighter should have ripped through the middle of the bomber in half"). Each is a fuselage and a wing with a weight along them (Hulk). What they meet with is the energy of the two weights at the
+     speed the one goes past the other; it is spent, by the metre, tearing whichever of the two parts is the weaker where they touch, and both are slowed by it. A part torn through goes: a wing cut, or snapped by a blow across it, a fuselage
+     cut in two behind the wing, a tail; a fuselage torn a quarter through does not hold either. So one that comes down on a wing takes that wing off, a fighter diving into a fuselage goes through it, she breaks in two and it blows up a few
+     metres on the other side, and two bombers spring apart instead of going down inside one another. The weights are the aircraft's; what a kilogram of torn metal takes (20 kJ) and how much stronger the wing's middle and weaker the rear
+     fuselage are, are estimates, said so there: no measured figures were found;
+   - so that the blow can be told, a bomber's way down is laid to a wing or the fuselage of the other rather than to her nose or tail, a fighter's across her middle rather than along her;
+   - nobody is seen to jump into it or out of its fire (item 185: nobody comes to harm in the picture): a fighter's pilot is out 1.2 air seconds before the two meet; the crew of a bomber coming down jump before that or 1.6 after; those of one
+     that is struck stay 1.6, and those of one cut in two 3, till she has fallen clear, and leave the half they are in (JumpBefore, JumpAfter, LetClear). A canopy may open that much after the battle's own time;
    - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
    A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
    Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
    -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
-   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 358, 379 and 382; the second by a fighter).
+   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 356, 379 and 383, give or take a few seconds by the frame rate; the second by a fighter).
    The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
-   Tests: tests/battle-air-crash.test.ts; air_collide_test; air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come clear of one another); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
    folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.

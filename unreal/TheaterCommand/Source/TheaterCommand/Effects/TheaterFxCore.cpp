@@ -676,8 +676,33 @@ namespace TheaterFx
 		AboveShadowCol = Picture("game.from_above.shadow_colour", Rgb::FromPicture(30, 34, 42));
 	}
 
+	void Battle::SetSeaTakesFoam(bool bOn)
+	{
+		bSeaTakesFoam = bOn;
+		if (!bOn)
+		{
+			FoamLeft.clear();
+		}
+	}
+
+	void Battle::LeaveFoam(const SeaFoamLeft& Is)
+	{
+		if (FoamLeft.size() >= MostSeaFoam)
+		{
+			FoamLeft.erase(FoamLeft.begin(), FoamLeft.begin() + static_cast<std::ptrdiff_t>(FoamLeft.size() + 1 - MostSeaFoam));
+		}
+		FoamLeft.push_back(Is);
+	}
+
+	void Battle::TakeSeaFoam(std::vector<SeaFoamLeft>& Into)
+	{
+		Into.insert(Into.end(), FoamLeft.begin(), FoamLeft.end());
+		FoamLeft.clear();
+	}
+
 	void Battle::Clear()
 	{
+		FoamLeft.clear();
 		Bits.clear();
 		Marks.clear();
 		Flashes.clear();
@@ -3522,7 +3547,13 @@ namespace TheaterFx
 		const double FoamReach = Look ? 0.5 * Look->FoamM : NumOf("foam_reach", 0.42, 0.05, 2.0) * H;
 		const Span FoamS = Look ? Span{ 0.85 * Look->FoamS / Tall, 1.15 * Look->FoamS / Tall } : SpanOf("foam_s", 10.0, 16.0, 1.0, 120.0); // (SeaSplash: its calibre's patch, so long whatever its height)
 		const double FoamAlpha = NumOf("foam_alpha", 0.6, 0.0, 1.0);
-		const int NFoam = FoamAlpha > 0.0 ? std::max(6, static_cast<int>(NumOf("foam", 22.0, 0.0, 60.0) * FoamMany)) : 0;
+		const int NFoam = bSeaTakesFoam ? -1 : FoamAlpha > 0.0 ? std::max(6, static_cast<int>(NumOf("foam", 22.0, 0.0, 60.0) * FoamMany)) : 0;
+		if (bSeaTakesFoam && FoamAlpha > 0.0)
+		{
+			// (SetSeaTakesFoam: told, and none of it laid)
+			const double Stands = Look ? Look->HangS + Look->FallS : 0.5 * (FallS.A + FallS.B) * Tall;
+			LeaveFoam({ At, T0, FoamReach, RiseS + Stands, 0.5 * (FoamS.A + FoamS.B) * Tall, bBoil });
+		}
 		for (int I = -1; I < NFoam; ++I)
 		{
 			// (the patch first, then the pieces: every other one in the patch, mottling it, the rest a broken band round
@@ -3570,7 +3601,7 @@ namespace TheaterFx
 			// (SetFilmWater: all that stands and falls over that foam is one filmed piece. One thrown up against a ship's side
 			// brings her oil and smoke with it: its foot is the row's base_colour, for as long as it goes up)
 			const Rgb Own = WaterCol.Mix(Tinted(WaterCol, Look->Tint, 1.0), Look->DyeK);
-			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D, H >= SkirtFromM);
+			FilmColumn(T0, At, H, RiseS + Look->HangS + Look->FallS, Own, InK > 0.0 ? WetCol : Own, Look->FarOver, InWay * InK, D, H >= SkirtFromM, true);
 			// (lean: how much of the wind it goes with. A man's splash, two metres of it, is down again before the wind has it)
 			Bits.back().FilmLean = Bits.back().FilmLean * NumOf("lean", 1.0, 0.0, 1.0);
 			return;
@@ -16527,6 +16558,7 @@ namespace TheaterFx
 			R.HouseGlowWide = SafeNum(Num(P + "house_glow_wide", 3.0), 0.5, 12.0, 3.0);
 			R.HouseGlowEach = static_cast<int>(SafeNum(Num(P + "house_glow_each", 2.0), 1.0, 40.0, 2.0));
 			R.HouseAbove = SafeNum(Num(P + "house_above", 1.0), 0.0, 1.0, 1.0);
+			R.HouseAboveFrom = SafeNum(Num(P + "house_above_from", 0.55), 0.0, 0.9, 0.55);
 		}
 		if (Has(P + "line.0") || R.Houses())
 		{
@@ -17885,6 +17917,7 @@ namespace TheaterFx
 					F.FilmWhole = S.Oil.HouseFlame.A;
 					F.FilmGone = S.Oil.HouseFlame.B;
 					F.FilmAbove = S.Oil.HouseAbove;
+					F.FilmAboveFrom = S.Oil.HouseAboveFrom;
 				}
 				F.R0 = F.R1 = 0.5 * W;
 				F.FilmLean = On.Lean * D.U(0.8, 1.2);
@@ -17974,7 +18007,7 @@ namespace TheaterFx
 		const double Steep = Eased((-In.Z - 0.25) / 0.7) * B.FilmAbove;
 		if (B.FilmAbove < 1.0)
 		{
-			A *= 1.0 - (1.0 - B.FilmAbove) * Eased((-In.Z - 0.55) / 0.4);
+			A *= 1.0 - (1.0 - B.FilmAbove) * Eased((-In.Z - B.FilmAboveFrom) / std::min(0.4, 0.97 - B.FilmAboveFrom));
 		}
 		const Vec Facing = Across_.Cross(In);
 		const Vec Lifted = (ZUp * (1.0 - 0.75 * Steep) + (Facing.Z < 0.0 ? Facing * -1.0 : Facing) * (0.75 * Steep)).Unit(ZUp);
@@ -18021,7 +18054,7 @@ namespace TheaterFx
 		return 1;
 	}
 
-	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt)
+	void Battle::FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt, bool bFoamTold)
 	{
 		// (the film is a 60 m column's, 11 s from the hit to its last mist; a lower one is as much sooner over as the root of its
 		// height, and its row's own times have it within a quarter of that)
@@ -18030,7 +18063,12 @@ namespace TheaterFx
 		// and smaller ones torn off it on every side, so that from low over the sea its near edge is no ruled line)
 		const int Torn = bSkirt ? 3 : 0, Splashes = bSkirt ? 7 : 0, Early = 4;
 		const double Start = bSkirt ? D.U(0.0, 2.0 * Pi) : 0.0;
-		for (int I = 0; I <= Torn; ++I)
+		if (bSeaTakesFoam && !bFoamTold)
+		{
+			// (as wide for its height as a shell's, and white as long as one so high: battle-fx-sea-splashes.json)
+			LeaveFoam({ At, T0, 0.45 * High, Whole, 20.0 * std::sqrt(High / WaterHighM), false });
+		}
+		for (int I = 0; I <= Torn && !bSeaTakesFoam; ++I)
 		{
 			const double Way = I > 0 ? Start + 2.0 * Pi * (I + D.U(-0.3, 0.3)) / Torn : 0.0, Off = I > 0 ? High * D.U(0.2, 0.34) : 0.0;
 			Bit Beaten;
@@ -24903,6 +24941,13 @@ namespace TheaterFx
 		const double PowerLand = bLandPower ? SafeNum(Num(P + "land_strength", 0.25), 0.0, 100.0, 0.25) : Power;
 		const double ReachLand = bLandReach ? SafeNum(Num(P + "land_reach", 8.0), 0.1, 100.0, 8.0) : Reach;
 		const double UpLand = bLandUp ? SafeNum(Num(P + "land_up", 0.6), -10.0, 20.0, 0.6) : UpBy;
+		// (land_up_least_m, land_day, land_own, for the filmed flames: the lamp is a point and the engine lights by the square
+		// of the way, so at half a metre over a hatch it burnt the open lids beside it to white scraps, the Mac's pictures of
+		// 25 December. A flame is a metre and more across: its light starts so far up. By full day a fire's light is little
+		// beside the sun's, and it is the fire's own colour, not the day's. No such key: as before)
+		const double UpLandLeast = SafeNum(Num(P + "land_up_least_m", 0.0), 0.0, 20.0, 0.0);
+		const double LandDay = 1.0 + (SafeNum(Num(P + "land_day", 1.0), 0.0, 4.0, 1.0) - 1.0) * Day;
+		const double LandOwn = Clamp01(SafeNum(Num(P + "land_own", 0.0), 0.0, 1.0, 0.0));
 		const int Steady = std::clamp(static_cast<int>(SafeNum(Num("game.steady_lamps", 1.0), 0.0, 64.0, 1.0)), 0, Room);
 		const LateRow LateNow = LateRowOf();
 		const double Since = Now == Now && Now >= LampsAt ? std::min(Now - LampsAt, 1.0) : 0.0;
@@ -25022,13 +25067,13 @@ namespace TheaterFx
 				On *= Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3));
 			}
 			const bool bOnLand = (bLandPower || bLandReach || bLandUp) && LandFire(S);
-			const double Steadily = ByDay * (bOnLand ? PowerLand : Power) * std::sqrt(std::min(S.Across, 5000.0)) * On * (1.0 - (1.0 - LateNow.Light) * LateShare(LateNow, S.Seed, S.Start, Now));
+			const double Steadily = ByDay * (bOnLand ? PowerLand * LandDay : Power) * std::sqrt(std::min(S.Across, 5000.0)) * On * (1.0 - (1.0 - LateNow.Light) * LateShare(LateNow, S.Seed, S.Start, Now));
 			if (Steadily <= 1e-4)
 			{
 				continue;
 			}
-			Is.L.At = S.At + ZUp * (std::min(S.Across, 5000.0) * (bOnLand ? UpLand : UpBy));
-			Is.L.Col = Flame.Mix(DayLampCol, Day);
+			Is.L.At = S.At + ZUp * (bOnLand ? std::max(UpLandLeast, std::min(S.Across, 5000.0) * UpLand) : std::min(S.Across, 5000.0) * UpBy);
+			Is.L.Col = Flame.Mix(DayLampCol, bOnLand ? Day * (1.0 - LandOwn) : Day);
 			Is.L.Strength = Steadily * (1.0 + Flick * Flickering(Seed32, 3u, Now, Hz.A, Hz.B));
 			Is.L.Radius = std::max(ReachLeast, (bOnLand ? ReachLand : Reach) * std::min(S.Across, 5000.0));
 			Is.Rank = RankOf(Is, Steadily);

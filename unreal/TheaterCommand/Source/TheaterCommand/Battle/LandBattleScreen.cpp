@@ -1864,10 +1864,22 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	}
 
 	// ---- The woods' edges near his ground, while he deploys: a unit set down inside starts hidden. ----
+	// (pieces that go on one from the other are drawn as one line: rounded woods have many short ones)
+	TArray<FVector2D> WoodsRun;
 	for (size_t K = 0; K + 1 < G.WoodsEdge.size(); K += 2)
 	{
-		Lines({ Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second), Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second) }, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+		if (K > 0 && G.WoodsEdge[K] != G.WoodsEdge[K - 1])
+		{
+			Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
+			WoodsRun.Reset();
+		}
+		if (WoodsRun.Num() == 0)
+		{
+			WoodsRun.Add(Local(G.WoodsEdge[K].first, G.WoodsEdge[K].second));
+		}
+		WoodsRun.Add(Local(G.WoodsEdge[K + 1].first, G.WoodsEdge[K + 1].second));
 	}
+	Lines(WoodsRun, Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 1);
 
 	// ---- His ground, while he stands his blocks on it: a dashed brass edge along the ground. ----
 	if (G.RoomEdge.size() >= 2)
@@ -2794,8 +2806,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			}
 			StateOf(T, StateWords, StatePaper, StateInk);
 			const double ChipH = 18.0, LineY = RowY + 22.0;
-			// Line 1: its full name, never cut. A name wider than the card steps down to about 11 px first, still over the
-			// floor; only one too wide at 11 takes the army's short words (the UI director, 20:56Z).
+			// Line 1: its full name. A name wider than the card steps down to about 11 px first, still over the floor; only
+			// one too wide at 11 takes the army's short words (the UI director, 20:56Z), and only one too wide even so is cut.
 			FString Name = Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
 			FSlateFontInfo LineFace = NameFace;
 			if (WideOf(Name, LineFace) > CW - 12.0 - TiedW)
@@ -2806,7 +2818,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			{
 				static const TCHAR* const Shorter[][2] = { { TEXT("MACHINE-GUN"), TEXT("MG") }, { TEXT("PANZERGRENADIER"), TEXT("PZ.GREN.") }, { TEXT("INFANTRY"), TEXT("INF.") },
 					{ TEXT("ARMORED"), TEXT("ARMD.") }, { TEXT("ARMOURED"), TEXT("ARMD.") }, { TEXT("ARTILLERY"), TEXT("ARTY.") }, { TEXT("MOTORIZED"), TEXT("MOT.") },
-					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
+					{ TEXT("MOTORISED"), TEXT("MOT.") }, { TEXT("MOUNTAIN"), TEXT("MTN.") }, { TEXT("DIVISIONS"), TEXT("DIVS.") }, { TEXT("DIVISION"), TEXT("DIV.") }, { TEXT("REGIMENT"), TEXT("REGT.") },
 					{ TEXT("BRIGADE"), TEXT("BDE.") }, { TEXT("BATTALION"), TEXT("BN.") } };
 				for (const auto& Pair : Shorter)
 				{
@@ -2815,6 +2827,50 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 						break;
 					}
 					Name.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+			}
+			// (still running out of its card, as "PANZER-REGT. 13" and "3RD BLACKSHIRT LEGION" on the plainer screen's narrow
+			// cards: each ran on over the next card's name, and the last card's under the arrow; campaign battles of
+			// Germany's and Italy's drawn in the cloud, 25 December 2026. First it takes shorter words still and loses the
+			// gaps after them ("PZ.REGT.13", "101ST ABN.", "1ST INF.RGT."); a name too long even so is cut with three dots,
+			// its end kept where the end says which it is (a number, or a gun team's MGS or MORTARS). A name over its
+			// neighbour's is no name for either, and the whole of it stands on the plate that comes up under the pointer.
+			// A name that only crowds its card's margin stays as it was.)
+			const double NameRoom = CW - 8.0 - TiedW;
+			if (WideOf(Name, LineFace) > NameRoom)
+			{
+				static const TCHAR* const Shortest[][2] = { { TEXT(". "), TEXT(".") }, { TEXT("PANZER-"), TEXT("PZ.") }, { TEXT("AIRBORNE"), TEXT("ABN.") }, { TEXT("REGT."), TEXT("RGT.") } };
+				FString Tried = Name;
+				for (const auto& Pair : Shortest)
+				{
+					if (WideOf(Tried, LineFace) <= NameRoom)
+					{
+						break;
+					}
+					Tried.ReplaceInline(Pair[0], Pair[1], ESearchCase::CaseSensitive);
+				}
+				if (WideOf(Tried, LineFace) <= NameRoom)
+				{
+					Name = Tried;
+				}
+				else
+				{
+					FString Tail;
+					int32 Last = Name.Len() - 1;
+					while (Last > 0 && Name[Last] != TEXT(' '))
+					{
+						--Last;
+					}
+					if (Last > 0 && (!T.Team.empty() || (Name[Last + 1] >= TEXT('0') && Name[Last + 1] <= TEXT('9'))))
+					{
+						Tail = Name.Mid(Last);
+						Name = Name.Left(Last);
+					}
+					while (Name.Len() > 1 && WideOf(Name + TEXT("\u2026") + Tail, LineFace) > NameRoom)
+					{
+						Name = Name.LeftChop(1);
+					}
+					Name = Name.TrimEnd() + TEXT("\u2026") + Tail;
 				}
 			}
 			Write(Name, X + 6.0 + TiedW, RowY + 4.0 + (LineFace.Size < NameFace.Size ? 1.0 : 0.0), LineFace, bGone ? Muted : DeskInk, 14);
@@ -3807,14 +3863,16 @@ void SLandBattleScreen::PaintStaffMap(const FGeometry& Geometry, FSlateWindowEle
 	}
 	if (!M.TownName.empty() && M.TownR > 0.0)
 	{
-		// (the town's name on a pale plate of the field's paper, over the blocks, so it reads over the town's shading and
-		// whatever stands in it: the plate 2 units round the capitals' ink, no more, so it covers little; Courier Prime's
-		// capitals stand from 0.20 to 0.78 of its size below the line's top)
+		// (the town's name on a pale plate of the field's paper, so it reads over the town's shading and its roads: the plate
+		// 2 units round the capitals' ink, no more, so it covers little; Courier Prime's capitals stand from 0.20 to 0.78 of
+		// its size below the line's top. Under the blocks still in the fight, as print lies under the pieces on a map table:
+		// on the MacBook Air's pictures of 25 December VINNITSA was printed over a unit that fought in the town, and a
+		// unit is what the map is read for. The plate with the ways, the name with the ended blocks' keylines.)
 		const FString Name = Wide(M.TownName).ToUpper();
 		const FVector2D At = On(M.TownX, M.TownY);
 		const double NameW = WideOf(Name, SmallCaps()), Em = SmallCaps().Size * 4.0 / 3.0, LineTop = At.Y - 6.0;
-		Fill(At.X - NameW * 0.5 - 2.0, LineTop + 0.2 * Em - 2.0, NameW + 4.0, 0.58 * Em + 4.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 34);
-		Write(Name, At.X - NameW * 0.5, LineTop, SmallCaps(), DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f), 35);
+		Fill(At.X - NameW * 0.5 - 2.0, LineTop + 0.2 * Em - 2.0, NameW + 4.0, 0.58 * Em + 4.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 28);
+		Write(Name, At.X - NameW * 0.5, LineTop, SmallCaps(), DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f), 29);
 	}
 
 	// The blocks at the battle time shown: the way each went behind it (one that moved far enough),

@@ -269,7 +269,8 @@ describe('the Mac\'s list asks for the names, and for the still once', () => {
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"');
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"');
     expect(night).toContain('pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELLSTILL,$LEANALL"');
-    expect(night.match(/\$TELLSTILL/g)).toHaveLength(1);
+    expect(night.match(/\$TELLSTILL/g)).toHaveLength(2);
+    expect(night).toContain('tc.Speed.BattleCard=1$TELLSTILL"');
     // (and no longer for the engine's own account, which the editor's binary does not have)
     expect(night).not.toContain('-dpcvars=');
     expect(night).toContain('kinds of mesh and paint first drawn after the opening, named by the game');

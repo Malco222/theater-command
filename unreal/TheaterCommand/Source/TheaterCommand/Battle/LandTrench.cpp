@@ -297,6 +297,31 @@ namespace LandTrench
 			}
 		}
 
+		/**
+		 * The same bag for the eye from 300 m on, where it is two or three points long: a block of eight corners a little
+		 * smaller than the round bag about it, so it covers as much of the picture, in the cloth's own light above and below.
+		 */
+		void BagPlain(Mesh& M, const V3& O, const V3& U, const V3& Up, double Long, double Wide, double High, const Tone& T)
+		{
+			const MadeOf Cloth(M, LandField::OfSacking);
+			const V3 Side = Unit3(Cross(Up, U)), Middle = O - Up * (0.05 * High);
+			const V3 A = U * (0.5 * 0.90 * Long), B = Side * (0.5 * 0.93 * Wide), C = Up * (0.5 * 0.93 * High);
+			const uint32_t First = static_cast<uint32_t>(M.Points());
+			for (int K = 0; K < 8; ++K)
+			{
+				const V3 Way = A * ((K & 1) != 0 ? 1.0 : -1.0) + B * ((K & 2) != 0 ? 1.0 : -1.0) + C * ((K & 4) != 0 ? 1.0 : -1.0);
+				// (its broad top looks up, its foot out to the sides)
+				const V3 Faces = Unit3(Unit3(Way) + Up * ((K & 4) != 0 ? 1.1 : -0.1));
+				Put(M, Middle + Way, Faces, Scaled(T, (K & 4) != 0 ? 0.97 : 0.68));
+			}
+			static constexpr uint32_t Sides[6][4] = { { 0, 2, 3, 1 }, { 4, 5, 7, 6 }, { 0, 1, 5, 4 }, { 2, 6, 7, 3 }, { 0, 4, 6, 2 }, { 1, 3, 7, 5 } };
+			for (const auto& S : Sides)
+			{
+				Tri(M, First + S[0], First + S[1], First + S[2]);
+				Tri(M, First + S[0], First + S[2], First + S[3]);
+			}
+		}
+
 		// ------------------------------------------------------------------ the shape across a trench
 
 		/** How far in from its edge a wall's foot stands. */
@@ -1205,7 +1230,7 @@ namespace LandTrench
 				Pt P, U;
 				Along(S + 0.5 * Each, P, U);
 				S += Each;
-				Mesh* Into = L.Built(P.X, P.Y);
+				Mesh *Into = L.Sacks ? L.Sacks(P.X, P.Y) : L.Built(P.X, P.Y), *Plain = L.SacksFar ? L.SacksFar(P.X, P.Y) : nullptr;
 				if (!Into) continue;
 				const double Turn = Rand.Range(-0.15, 0.15) + (bAcross ? 0.5 * Pi : 0.0), C = std::cos(Turn), Sn = std::sin(Turn), Set = Rand.Range(-0.025, 0.025);
 				P = P + Left(U) * Set;
@@ -1214,8 +1239,10 @@ namespace LandTrench
 				// (jute new from the bale, or a year in the rain; one in six still wet and dark)
 				const double Dirt = Rand.Next() < 0.17 ? Rand.Range(0.56, 0.68) : Rand.Range(0.74, 1.08);
 				const Tone Cloth = Mixed(Mixed({ 176.0, 154.0, 112.0 }, { 150.0, 145.0, 118.0 }, Rand.Next()), L.Soil(P.X, P.Y), Rand.Range(0.10, 0.45));
-				Bag(*Into, { P.X, P.Y, GroundAt(P) + Up + Rand.Range(-0.01, 0.014) }, Way, High, bAcross ? Rand.Range(0.40, 0.47) : Each + 0.03, Wide, Rand.Range(0.150, 0.182),
-					Scaled(Cloth, Dirt), R.Key ^ static_cast<uint64_t>(std::llround(S * 97.0) + std::llround(Up * 1000.0)));
+				const V3 At{ P.X, P.Y, GroundAt(P) + Up + Rand.Range(-0.01, 0.014) };
+				const double Length = bAcross ? Rand.Range(0.40, 0.47) : Each + 0.03, Thick = Rand.Range(0.150, 0.182);
+				Bag(*Into, At, Way, High, Length, Wide, Thick, Scaled(Cloth, Dirt), R.Key ^ static_cast<uint64_t>(std::llround(S * 97.0) + std::llround(Up * 1000.0)));
+				if (Plain) BagPlain(*Plain, At, Way, High, Length, Wide, Thick, Scaled(Cloth, Dirt));
 			}
 		};
 

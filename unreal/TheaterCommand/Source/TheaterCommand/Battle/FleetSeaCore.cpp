@@ -8,7 +8,7 @@ namespace FleetSea
 	const char* NameOf(Number Which)
 	{
 		static const char* const Names[NumberCount] = { "Fan0", "Fan1", "Turn0", "Turn1", "Per0", "Per1", "Cells", "Foam", "Slope", "Wind", "Sky", "High", "Deep", "Haze", "Sun",
-			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Foot" };
+			"Win0", "Win1", "Lift", "Kept", "Fire0", "Fire1", "Fire2", "Fire3", "Fires", "Deeps", "Foot", "Lain" };
 		return Names[static_cast<int>(Which)];
 	}
 
@@ -124,6 +124,11 @@ namespace FleetSea
 			Put(Out[K == 0 ? Number::Win0 : Number::Win1], W.X - EyeX, W.Y - EyeY, 1.0 / std::max(W.Size, 1.0), W.bOn ? 1.0 : 0.0);
 			Out[Number::Lift][1 + K] = static_cast<float>(std::max(W.Size, 1.0) / std::max(W.Side, 1));
 		}
+	}
+
+	void NumbersLain(double East, double North, double Drift, Numbers& Out)
+	{
+		Put(Out[Number::Lain], East, North, Drift, 0.0);
 	}
 
 	void NumbersFire(int K, const Fire& One, double EyeX, double EyeY, Numbers& Out)

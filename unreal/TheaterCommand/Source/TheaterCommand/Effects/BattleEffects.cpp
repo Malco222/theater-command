@@ -961,6 +961,30 @@ bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	return true;
 }
 
+void FBattleEffects::SetSeaTakesFoam(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetSeaTakesFoam(bOn);
+	});
+}
+
+bool FBattleEffects::TakeSeaFoam(TArray<FFoamLeft>& Into)
+{
+	Into.Reset();
+	if (!IsReady() || bDrawing)
+	{
+		return false;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	Core.TakeSeaFoam(Left);
+	for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+	{
+		Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * UnitsPerMetre, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+	}
+	return Into.Num() > 0;
+}
+
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)
 {
 	Do([=, this]()

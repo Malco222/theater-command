@@ -384,6 +384,100 @@ namespace
 		Check(bSame, "a day of single clouds has none of it");
 	}
 
+	/** Single clouds seen from over them (item 207): light and shade on them where every top was the one white. */
+	void TheHeaps()
+	{
+		// (a paint's light as the painter's bytes hold it, with the scene's ink on it, and what the battle's grade makes of it: a
+		// curve fitted to the Mac's own picture of the deck over Bremen, 25 December, from the byte of half that light to the
+		// picture's)
+		constexpr double Ink = 1.3;
+		auto OnScreen = [](double Whole)
+		{
+			const double Light = 0.5 * Whole;
+			const double Byte = 255.0 * (Light <= 0.0031308 ? 12.92 * Light : 1.055 * std::pow(Light, 1.0 / 2.4) - 0.055);
+			constexpr double In[] = { 0, 30, 60, 90, 120, 135, 150, 165, 180, 195, 225, 255 }, Out[] = { 0, 57, 106, 155, 203, 221, 230, 235, 238, 241, 243, 246 };
+			for (int K = 1; K < 12; ++K)
+			{
+				if (Byte <= In[K]) return Out[K - 1] + (Out[K] - Out[K - 1]) * (Byte - In[K - 1]) / (In[K] - In[K - 1]);
+			}
+			return 246.0;
+		};
+		int Moved = 0, Skies = 0, Wrong = 0;
+		double SpreadWas = 0.0, SpreadNow = 0.0, BurntWas = 0.0, BurntNow = 0.0, CrownNow = 0.0, FromUnder = 0.0;
+		for (uint64_t Seed = 1; Seed <= 6; ++Seed)
+		{
+			AirSky::Day Day;
+			Day.bGiven = true;
+			AirSky::Placing At;
+			At.Seed = Seed;
+			At.bFilm = true;
+			At.Sun = AirSky::Vec(0.433, -0.75, 0.5);
+			const AirSky::Field Was = AirSky::Lay(Day, At);
+			At.bRelief = true;
+			const AirSky::Field Now = AirSky::Lay(Day, At);
+			++Skies;
+			Moved += Was.Puffs.size() != Now.Puffs.size() || Was.Clouds.size() != Now.Clouds.size() || Was.bRelief || !Now.bRelief;
+			for (size_t K = 0; K < std::min(Was.Puffs.size(), Now.Puffs.size()); ++K)
+			{
+				const AirSky::Puff &A = Was.Puffs[K], &B = Now.Puffs[K];
+				Moved += A.At.X != B.At.X || A.At.Y != B.At.Y || A.At.Z != B.At.Z || A.R != B.R || A.Alpha != B.Alpha || A.Shadowed != B.Shadowed;
+				Wrong += (B.Lod >= 2 || B.bFlatFoot) && (A.Lit != B.Lit || A.Trough != B.Trough);
+			}
+			// (the light at the middle of every lump drawn, from 3 km up, the sun behind the eye, and from 60 m over the sea)
+			auto Lights = [&At](const AirSky::Field& F, double Up)
+			{
+				AirSky::Painter Paint;
+				Paint.SetSprites(true);
+				Paint.SetInk(Ink);
+				std::vector<AirSky::Vec> Points, Shadows;
+				std::vector<uint8_t> Rgba, ShadowRgba;
+				std::vector<float> Uvs;
+				Paint.Paint(F, AirSky::Vec(-3000.0, 5000.0, Up), AirSky::Vec(), At.Sun, AirSky::Rgb(1.0f, 1.0f, 1.0f), Points, Rgba, &Shadows, &ShadowRgba, &Uvs);
+				std::vector<double> Out;
+				for (size_t K = 0; K + 3 < Rgba.size(); K += 4 * static_cast<size_t>(Paint.PerPuff()))
+				{
+					if (Rgba[K + 3] > 100) Out.push_back(Ink * Rgba[K + 1] / 255.0);
+				}
+				std::sort(Out.begin(), Out.end());
+				return Out;
+			};
+			auto Share = [](const std::vector<double>& All, double Of) { return All.empty() ? 0.0 : All[static_cast<size_t>(Of * static_cast<double>(All.size() - 1))]; };
+			const std::vector<double> Before = Lights(Was, 3000.0), After = Lights(Now, 3000.0), LowWas = Lights(Was, 60.0), LowNow = Lights(Now, 60.0);
+			SpreadWas += OnScreen(Share(Before, 0.9)) - OnScreen(Share(Before, 0.1));
+			SpreadNow += OnScreen(Share(After, 0.9)) - OnScreen(Share(After, 0.1));
+			// (burnt out: up where five steps more of the paint's byte are one on the screen)
+			auto Burnt = [&OnScreen](const std::vector<double>& All) { return static_cast<double>(std::count_if(All.begin(), All.end(), [&](double L) { return OnScreen(L) > 235.0; })) / static_cast<double>(std::max<size_t>(1, All.size())); };
+			BurntWas += Burnt(Before);
+			BurntNow += Burnt(After);
+			CrownNow += OnScreen(Share(After, 0.9));
+			FromUnder = std::max(FromUnder, std::fabs(Share(LowNow, 0.9) - Share(LowWas, 0.9)));
+		}
+		std::printf("  from the darker tenth of the lumps to the brighter: %.0f of the picture's 255 now, %.0f before; the brighter %.0f; %.0f in 100 burnt out, %.0f before\n", SpreadNow / Skies, SpreadWas / Skies, CrownNow / Skies, 100.0 * BurntNow / Skies, 100.0 * BurntWas / Skies);
+		Check(Moved == 0, "every cloud lies where it did, each lump as big, as thick and as deep in its cloud's shade");
+		Check(Wrong == 0, "a cloud's foot and its shape from afar are lit as they were");
+		Check(SpreadNow > 2.0 * SpreadWas, "seen from over them the lumps stand apart in light twice as much as they did, or more");
+		Check(CrownNow > 215.0 * Skies && BurntNow < 0.4 * BurntWas, "their crowns still white, and far fewer of them burnt out");
+		Check(FromUnder < 0.06, "from low over the sea the bright ones are as bright as they were");
+
+		AirSky::Day Day;
+		Day.bGiven = true;
+		AirSky::Placing At;
+		At.bFilm = At.bRelief = true;
+		const AirSky::Field Heaps = AirSky::Lay(Day, At);
+		bool bEases = AirSky::DimFrom(Heaps, 0.0) == 1.0 && AirSky::DimFrom(Heaps, Heaps.Base) == 1.0 && std::fabs(AirSky::DimFrom(Heaps, 9000.0) - 0.5) < 1e-12;
+		for (double Up = 0.0; Up < 6000.0; Up += 10.0)
+		{
+			const double Step = AirSky::DimFrom(Heaps, Up) - AirSky::DimFrom(Heaps, Up + 10.0);
+			bEases = bEases && Step >= 0.0 && Step < 0.01;
+		}
+		Check(bEases, "the light comes down by degrees as the eye climbs past them, never by more than a hundredth in ten metres");
+		Day.bDeck = true;
+		const AirSky::Field Deck = AirSky::Lay(Day, At);
+		At.bRelief = false;
+		Day.bDeck = false;
+		Check(!Deck.bRelief && AirSky::DimFrom(Deck, 5000.0) == 1.0 && AirSky::DimFrom(AirSky::Lay(Day, At), 5000.0) == 1.0, "a deck has none of it, nor single clouds where it is not asked for");
+	}
+
 	/** The deck past the drawn tiles (item 198): two pictures of the laid square, the cloud and the sun on it. */
 	void TheFarDeck()
 	{
@@ -504,6 +598,12 @@ namespace
 		const size_t Asked = Main.find("S.SkyPlace.bHills = "), Laid = Main.find("S.Sky = AirSky::Lay(S.Board.Cloud, S.SkyPlace);");
 		const std::string Hills = Asked == std::string::npos ? "" : Main.substr(Asked, Main.find(";", Asked) - Asked);
 		Check(Asked < Laid && Has(Hills, "S.SkyPlace.bFilm &&") && Has(Hills, "!S.Board.bNight") && Has(Hills, "TheaterAirFlatDeck"), "a deck by day gets its hills before it is laid, with the real-looking clouds alone and not with -TheaterAirFlatDeck");
+		const size_t Heaped = Main.find("S.SkyPlace.bRelief = ");
+		const std::string Relief = Heaped == std::string::npos ? "" : Main.substr(Heaped, Main.find(";", Heaped) - Heaped);
+		Check(Heaped < Laid && Has(Relief, "S.SkyPlace.bFilm &&") && Has(Relief, "!S.Board.bNight") && Has(Relief, "TheaterAirWhiteClouds"), "single clouds by day get their relief the same way, and not with -TheaterAirWhiteClouds");
+		size_t Lamps = 0;
+		for (size_t K = Sky.find("const Rgb Lamp = Light * DimFrom(F, Seen.Z);"); K != std::string::npos; K = Sky.find("const Rgb Lamp = Light * DimFrom(F, Seen.Z);", K + 1)) ++Lamps;
+		Check(Lamps == 2, "and are as bright by the painter and on the graphics chip");
 		const size_t Sheet = Main.find("void AAirBattle::LayDeckSheet()"), Ends = Main.find("\n}\n", Sheet);
 		const std::string Far = Sheet == std::string::npos ? "" : Main.substr(Sheet, Ends - Sheet);
 		Check(Has(Far, "Byte(Sky.HillsMean.R)") && Has(Far, "FColor(Red, Green, Blue, Share)"), "the sheet that carries it on to the horizon is as bright as its tiles taken together");
@@ -526,6 +626,8 @@ int main(int Argc, char** Argv)
 	std::printf("The deck's hills and valleys\n");
 	TheHills();
 	TheFarDeck();
+	std::printf("Single clouds seen from over them\n");
+	TheHeaps();
 	if (Argc > 2 && std::string(Argv[1]) == "--source")
 	{
 		std::printf("The scene\n");
