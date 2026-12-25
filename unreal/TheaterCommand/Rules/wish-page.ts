@@ -65,7 +65,9 @@ export function wishBook(s: Game, home: RaiseBoard | null, money: number, gain: 
   };
   /** Whether the units he asked for before this one hold it up: their price and their factories come first. */
   const behind = (u: BoardUnit): boolean => going.length > 0 && offer(u).ready > roads(s, nat, [aimOf(s, u)], money, gain)[0].ready;
-  return { on, card, roadOf, dueOf, offer, sooner, behind, going: going.map((x) => x.w) };
+  /** What a division of infantry costs, for a price said in them; 0 where it costs no money (China pays in rifles). */
+  const inf = home?.units.find((u) => bare(u.key) === 'corps:inf'), division = inf && inf.men > 0 ? shown(inf.cost) / inf.men : 0;
+  return { on, card, roadOf, dueOf, offer, sooner, behind, division, going: going.map((x) => x.w) };
 }
 export type WishBook = ReturnType<typeof wishBook>;
 
@@ -95,6 +97,18 @@ export function heldWords(s: Game, u: BoardUnit, gain: number): string {
   if (u.road.men >= FAR) return u.needs.some((x) => x.k === 'men' && x.fix) ? 'There are no men for it: call up more of your people.' : 'There are no men for it.';
   return gain <= 0 ? 'Your treasury is not growing, so there is no date yet.' : '';
 }
+/** Why a unit comes later than it was promised, by the last thing it still waits on. */
+function lateWords(s: Game, u: BoardUnit, road: Road | null): string {
+  const last = (road?.legs ?? []).filter((x) => x.k !== 'build').reduce<Road['legs'][number] | null>((x, y) => (x && x.to >= y.to ? x : y), null);
+  switch (last?.k) {
+    case 'men': return s.nations[s.human!].atWar.length ? 'the war is taking your men' : 'your reserve of men is short';
+    case 'arms': return 'rifles are short';
+    case 'line': return u.road.lines[0]?.id.split(':')[1] === 'slip' ? 'your shipyard is busy' : u.road.lines[0]?.id.split(':')[1] === 'foot' ? 'your towns are busy' : 'your factory is busy';
+    case 'tech': return 'its research takes longer';
+    case 'factory': case 'yard': return `the ${last.k === 'factory' ? 'factory' : 'shipyard'} for it is not up yet`;
+    default: return 'the money comes in more slowly';
+  }
+}
 /** What he has of what it takes: "Already there: 2 factories in one city, the men and the money." */
 function hasWords(u: BoardUnit): string {
   const said = u.needs.filter((x) => x.ok).map((x) => (x.k === 'men' ? 'the men' : x.k === 'money' ? 'the money' : x.k === 'tech' ? 'the research' : x.text));
@@ -110,17 +124,21 @@ export function wishCard(s: Game, u: BoardUnit, book: WishBook, gain: number, up
   const { rows, now, next } = rowsOf(s, w, road), date = left >= FAR ? '' : when(due), held = left >= FAR ? heldWords(s, u, gain) : '';
   const base = { act, turns: left, ready: date, rows, now, title: `The road to your ${saidName(wholeName(u))}`, has: hasWords(u) };
   const soon = up && due - s.turn > 1 ? book.sooner(u) : 0, call = soon > 0 ? ` ${cap(turns(soon))} sooner if you call up more men.` : '';
+  // (The playtest of 25 December 2026: Finland's heavy tanks went from January 1941 to April 1942, and the card named the new month and never that it had moved.)
+  const moved = w && w.order === undefined && due > w.due && left < FAR ? `Promised for ${when(w.due)}, now ${date}: ${lateWords(s, u, road)}.` : '';
   if (w) return {
     ...base, on: true, can: up, why: up ? '' : notYet, label: 'Stop working toward it', terms: '',
-    under: held || (w.order !== undefined ? 'Ordered and paid for.' : `Your staff takes every step by itself.${call}`),
+    under: held || (w.order !== undefined ? 'Ordered and paid for.' : `${moved || 'Your staff takes every step by itself.'}${call}`),
     share: Math.max(0.03, Math.min(1, (s.turn - w.since) / Math.max(1, due - w.since))), step: held || stepOf(rows, next, road),
   };
   // (With heavy tanks under way, anti-tank guns a turn of saving away read "here in 10 turns" and nothing said why.)
   const first = up && left < FAR && book.behind(u) ? ` ${listed(book.going.map((x, i) => `${i ? 'your' : 'Your'} ${saidName(x.name)}`))} ${book.going.length > 1 || manyOf(book.going[0].name) ? 'come' : 'comes'} first${u.state === 'poor' ? ': order this unit yourself to have it sooner' : ''}.` : '';
   const why = !up ? notYet : whyNoWish(s, nat, u) ?? '', total = shown(u.cost) + (u.road.works?.costs ?? []).reduce((x, y) => x + shown(y), 0);
+  // (The same playtest: in peace a corps of heavy tanks stood for a third to a half of a small country's new infantry. The choice is his, so its price is said in divisions too.)
+  const worth = book.division > 0 ? Math.round(total / book.division) : 0, price = `${num(total)} in all${worth > 1 ? `, the price of about ${num(worth)} infantry divisions` : ''}`;
   return {
     ...base, on: false, can: !why, why, label: 'Make it happen', terms: date ? `${manyOf(wholeName(u)) ? 'they are' : 'it is'} here in ${turns(left)}: ${date}` : 'no date yet',
-    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${num(total)} in all` : ''}.${first}${call}`, share: 0, step: '',
+    under: why || held || `Your staff takes every step${total > 0 ? ` and pays from the treasury: ${price}` : ''}.${first}${call}`, share: 0, step: '',
   };
 }
 
@@ -134,26 +152,39 @@ export function wishOrders(s: Game, book: WishBook, gain: number, up: boolean): 
   });
 }
 
-/** A unit he is told of that waits on what only he can give: the men of a wider call-up, or something his staff cannot bring. Null while every one is on its way. */
+/** A unit he is told of: it comes later than promised (the month that is found, wish.ts noteLate), or waits on what only he can give, the men of a wider call-up or something his staff cannot bring. Nothing while every one is on its way. */
 export function wishWaits(s: Game, book: WishBook, gain: number, menSaid: boolean): { title: string; tip: string }[] {
-  return book.on.flatMap((w) => {
-    if (w.order !== undefined) return [];
-    const u = book.card(w), name = w.name.toUpperCase(), it = manyOf(w.name);
-    if (!u) return [{ title: `YOUR ${name} CANNOT COME`, tip: `Your staff was at work on ${saidName(w.name)}, which your country can no longer raise. Drop ${it ? 'them' : 'it'} on the BUILD screen.` }];
-    if (u.road.stuck) return [{ title: `YOUR ${name} ${it ? 'ARE' : 'IS'} HELD UP`, tip: `${heldWords(s, u, gain)} Your staff goes on when that has changed.` }];
+  const late = book.on.filter((w) => { const u = w.order === undefined && w.late === s.turn ? book.card(w) : null; return !!u && !u.road.stuck && book.dueOf(w) - s.turn < FAR; });
+  const rows = book.on.flatMap((w) => {
+    if (w.order !== undefined || (late.length > 1 && late.includes(w))) return [];
+    const u = book.card(w), name = w.name.toUpperCase(), it = manyOf(w.name), said = saidName(w.name);
+    // (Its staff gives it up as the next month opens, wish.ts stillHad: until then the card may come back.)
+    if (!u) return w.lost === undefined ? [] : [{ title: `YOUR ${name} CANNOT COME`, tip: `Your country can no longer raise ${said}. If that is still so next month your staff gives ${it ? 'them' : 'it'} up, and you can ask for another unit in ${it ? 'their' : 'its'} place.` }];
+    if (u.road.stuck) return [{ title: `YOUR ${name} ${it ? 'ARE' : 'IS'} HELD UP`, tip: `Your ${said} ${it ? 'are' : 'is'} held up. ${heldWords(s, u, gain)} Your staff goes on when that has changed.` }];
     const men = u.needs.find((x) => x.k === 'men' && !x.ok && x.fix);
+    if (w.late === s.turn) {
+      const day = book.dueOf(w), call = men ? book.sooner(u) : 0;
+      if (day - s.turn >= FAR) return [{ title: `YOUR ${name} ${it ? 'ARE' : 'IS'} HELD UP`, tip: `Your ${said} ${it ? 'were' : 'was'} promised for ${when(w.due)}, and now there is no date. ${heldWords(s, u, gain)}` }];
+      return [{ title: `YOUR ${name} ${it ? 'COME' : 'COMES'} LATER`, tip: `Your ${said} ${it ? 'were' : 'was'} promised for ${when(w.due)} and now ${it ? 'come' : 'comes'} in ${when(day)}: ${lateWords(s, u, book.roadOf(w))}.${call > 0 ? ` If you call up more of your people, ${it ? 'they are' : 'it is'} here ${turns(call)} sooner.` : ''}` }];
+    }
     // (Only once nothing else holds it up: while the research runs, the next classes come of age.)
     const soon = men && !menSaid && !u.needs.some((x) => !x.ok && x.k !== 'men' && x.k !== 'money') ? book.sooner(u) : 0;
     if (!men || soon <= 0) return [];
     return [{ title: `YOUR ${name} ${it ? 'WAIT' : 'WAITS'} FOR MEN`, tip: `Your staff has done what it can: ${it ? 'they take' : 'it takes'} ${men.text}, and ${men.tail}. If you call up more of your people, ${it ? 'they are' : 'it is'} here ${turns(soon)} sooner. That is yours to decide.` }];
   });
+  if (late.length < 2) return rows;
+  // (Two or three that a bad month puts off share one row.)
+  const whys = late.map((w) => lateWords(s, book.card(w)!, book.roadOf(w))), one = whys.every((x) => x === whys[0]);
+  const each = late.map((w, i) => `${saidName(w.name)} in ${when(book.dueOf(w))} (promised for ${when(w.due)}${one ? '' : `; ${whys[i]}`})`);
+  const call = late.some((w) => { const u = book.card(w)!; return u.needs.some((x) => x.k === 'men' && !x.ok && x.fix) && book.sooner(u) > 0; });
+  return [{ title: `${late.length} UNITS COME LATER`, tip: `${late.length === 2 ? 'Two' : 'Three'} units come later than promised${one ? `, because ${whys[0]}` : ''}: ${each.length > 1 ? `${each.slice(0, -1).join(', ')} and ${each[each.length - 1]}` : each[0]}.${call ? ' If you call up more of your people, they come sooner.' : ''}` }, ...rows];
 }
 
-const HERE: Record<string, (where: string) => string> = {
+const HERE: Record<string, (where: string, many: boolean) => string> = {
   air: (at) => `The first crews are flying${at ? ` from ${at}` : ''}.`,
   ship: (at) => `The yard${at ? ` at ${at}` : ''} has launched, fitted out and handed over.`,
-  tank: (at) => `They have rolled out of the works${at ? ` in ${at}` : ''}.`,
-  men: (at) => `They have marched out of their barracks${at ? ` in ${at}` : ''}.`,
+  tank: (at, many) => `${many ? 'They have' : 'It has'} rolled out of the works${at ? ` in ${at}` : ''}.`,
+  men: (at, many) => `${many ? 'They have marched out of their' : 'It has marched out of its'} barracks${at ? ` in ${at}` : ''}.`,
 };
 /** (By the unit's own id: "elite" is Germany's heavy tanks and America's Marines both.) */
 const kindOf = (key: string, id: string): string => (/^air:/.test(key) ? 'air' : /^ship:/.test(key) ? 'ship' : ['arm', 'heavy', 'mot', 'art', 'at'].includes(id) ? 'tank' : 'men');
@@ -165,7 +196,7 @@ export function wishHere(s: Game, w: Wish, u: BoardUnit | undefined): { nat: str
   const took = s.turn - w.since;
   return {
     nat: s.human!, title: `YOUR ${name.toUpperCase()} ${it ? 'ARE' : 'IS'} HERE`, kicker: `As you asked \u00B7 ${when(s.turn)}`, good: true,
-    text: `${HERE[kindOf(w.key, u?.id ?? '')](town)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
+    text: `${HERE[kindOf(w.key, u?.id ?? '')](town, it)} You asked for ${it ? 'them' : 'it'} ${took <= 0 ? 'this month' : `${turns(took)} ago`}.`,
     more: spot ? `${corps ? `${corps.name} waits` : it ? 'They wait' : 'It waits'} for your orders in ${spot.name}.` : '',
     facts: [
       ...(corps ? [{ label: 'Strength', value: turnsOf(corps.divs, 'division') }] : []),
