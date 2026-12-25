@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 333367c31 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 90ba3f1f7 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -47407,7 +47407,7 @@
       }
       const learned = a.road.tech.reduce((t, id2) => Math.max(t, s.done.includes(id2) ? 0 : seen2.get(id2)?.to ?? MOST), 0);
       if (a.call && reserve2 && a.road.called < MOST) reserve2.add(Math.max(0, a.men - reserve2.room(a.road.called)), a.road.called);
-      const men3 = reserve2 ? reserve2.when(a.men, 0) : a.road.men, own2 = Math.max(first2, learned, end2, a.road.line, a.road.arms);
+      const own2 = Math.max(first2, learned, end2, a.road.line, a.road.arms);
       const lineAt2 = (t) => {
         const l = a.road.lines.filter((x) => (free2.get(x.id) ?? 0) <= t && !(taken3.get(x.id) ?? []).some(([p, q]) => p < t + a.turns && q > t));
         return (l.find((x) => x.id.startsWith(`${a.city ?? -1}:`)) ?? l[0])?.id ?? null;
@@ -47415,6 +47415,8 @@
       const lined = (t) => !a.road.lines.length || lineAt2(t) !== null, manned = (t) => reserve2 ? reserve2.room(t) >= a.men - eps : t >= a.road.men;
       let line = own2;
       while (line < MOST && !lined(line)) line++;
+      let men3 = reserve2 ? reserve2.when(a.men, 0) : a.road.men;
+      if (reserve2 && men3 <= line && line < MOST && !manned(line)) men3 = reserve2.when(a.men, line);
       let there2 = Math.max(line, men3);
       while (there2 < MOST && !(lined(there2) && manned(there2))) there2++;
       let at5 = there2;
