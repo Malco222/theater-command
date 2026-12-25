@@ -3,6 +3,7 @@
 #include "Battle/LandLive.h"
 #include "Campaign/CampaignMapData.h"
 #include "Campaign/TheaterSpeed.h"
+#include "LaunchAhead.h"
 #include "Release2Ship.h"
 #include "Rules/RulesHost.h"
 #include "TheaterCommand.h"
@@ -57,6 +58,19 @@ namespace
 		TEXT("tc.Speed.RulesAside"), 1,
 		TEXT("1 (default): a march, a landing and an attack are answered by the rules on a thread of their own, with the questions the army in hand asks next, and the press waits for nothing. 0: answered in the frame of the press, as before."),
 		ECVF_Default);
+
+	/** (Loading, 25 December 2026: see FCampaignSession::BeginRulesAhead.) */
+	TAutoConsoleVariable<int32> CVarRulesAhead(
+		TEXT("tc.Speed.RulesAhead"), 0,
+		TEXT("1: the rules' helper is started before the campaign table is built and told everything the start tells it, its 14 MB book among it, without being waited for; once the table stands the same is told again, and where it is letter for letter the same those answers are taken (a quarter of a second of the start on the Mac), and where it is not the rules are begun again as before. 0 (default): begun once the table stands and waited for, as before. Read as the game mode starts: -TheaterSet= gives it too."),
+		ECVF_Default);
+
+	/**
+	 * (tc.Speed.RulesAhead) The rules' host begun before the table and told ahead, until Prepare takes it, and when it
+	 * was begun. Prepare or DropRulesAhead ends it, never the program's own end: a host says its last to the speed log.
+	 */
+	FRulesHost* RulesBegunAhead = nullptr;
+	double RulesBegunAt = 0.0;
 }
 
 FCampaignSession::FCampaignSession() = default;
@@ -138,7 +152,86 @@ namespace
 	}
 }
 
+void FCampaignSession::BeginRulesAhead()
+{
+	DropRulesAhead(); // (one begun for an earlier table that never stood)
+	if (LaunchAhead::WishAtStart(TEXT("tc.Speed.RulesAhead"), CVarRulesAhead.GetValueOnGameThread()) == 0
+		|| FParse::Param(FCommandLine::Get(), TEXT("TheaterRulesInside"))) // (the rules inside the game answer as they are told: nothing can go ahead)
+	{
+		return;
+	}
+	const double Began = FPlatformTime::Seconds();
+	TUniquePtr<FRulesHost> Fresh = MakeUnique<FRulesHost>();
+	if (!Fresh->TellAhead())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules have no helper here, and nothing can be told ahead. They are begun once the table stands, as before."));
+		return;
+	}
+	// Prepare itself, gone through on a session nobody keeps: whatever it tells the rules goes down the pipe and is
+	// answered "null" at once. (The map is the one the table is about to lay; Prepare sets it against the one it laid.)
+	FString Error;
+	TUniquePtr<FRulesHost> Told;
+	bool bTold = false;
+	{
+		FCampaignSession Rehearsal;
+		bTold = Rehearsal.PrepareWith(MoveTemp(Fresh), FCampaignMapData::ChartForeseen(), Error);
+		Told = MoveTemp(Rehearsal.Host);
+	}
+	if (!bTold || !Told.IsValid() || !Told->IsAvailable() || Told->ToldAheadCount() == 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: nothing is begun before the table (%s). The rules are begun once it stands, as before."),
+			bTold ? TEXT("nothing could be told without waiting") : *Error);
+		return; // (the helper goes with Told)
+	}
+	RulesBegunAt = Began;
+	UE_LOG(LogTheater, Display, TEXT("Rules ahead: the rules are begun before the table is built and not waited for (tc.Speed.RulesAhead): lines told %d; starting their helper and telling them took %.0f ms"),
+		Told->ToldAheadCount(), (FPlatformTime::Seconds() - Began) * 1000.0);
+	RulesBegunAhead = Told.Release();
+}
+
+void FCampaignSession::DropRulesAhead()
+{
+	if (RulesBegunAhead)
+	{
+		delete RulesBegunAhead;
+		RulesBegunAhead = nullptr;
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun was not wanted (no table stood for it), and its helper is ended."));
+	}
+}
+
 bool FCampaignSession::Prepare(FString& OutError)
+{
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead.) Where the rules were begun before the table (BeginRulesAhead),
+	// Prepare is gone through on that host now that they are wanted: each thing it tells is set against what was told
+	// then and takes that answer. The host is kept only where everything told then was told again now, letter for
+	// letter and in its order, and every answer was a good one. Anything else, and it goes: the rules are begun from
+	// nothing, as they always were.
+	if (RulesBegunAhead)
+	{
+		TUniquePtr<FRulesHost> Begun(RulesBegunAhead);
+		RulesBegunAhead = nullptr;
+		const double Came = FPlatformTime::Seconds();
+		const int32 Told = Begun->ToldAheadCount();
+		Begun->AskAgain();
+		FString Why;
+		if (PrepareWith(MoveTemp(Begun), FCampaignMapData::ChartChoice(), Why) && Host.IsValid() && Host->AllTaken())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Rules ahead: taken %.2f s after they were begun; what was told then was told again letter for letter (lines %d), and %.0f ms were left to wait for the answers"),
+				Came - RulesBegunAt, Told, Host->WaitedForAhead() * 1000.0);
+			return true;
+		}
+		if (Why.IsEmpty() && Host.IsValid())
+		{
+			Why = Host->AheadFault(); // (where Prepare itself went on past what went wrong, as it does with the player's notes)
+		}
+		UE_LOG(LogTheater, Display, TEXT("Rules ahead: what was begun before the table is not used (%s). The rules are begun again from nothing, as before."), *Why);
+		bReady = false;
+		Host.Reset();
+	}
+	return PrepareWith(nullptr, FCampaignMapData::ChartChoice(), OutError);
+}
+
+bool FCampaignSession::PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartChoice& Chart, FString& OutError)
 {
 	DropAside(); // (before the engine it was asked of goes)
 	bReady = false;
@@ -147,7 +240,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	ScrambleModeSent = TEXT("never"); // (and start at "never", as the contract has it, until told otherwise)
 	bNoSeaMode = false; // (release 2, the row seacommand: the same of TC.seaMode)
 	bSeaModeAsks = false;
-	Host = MakeUnique<FRulesHost>();
+	Host = Begun.IsValid() ? MoveTemp(Begun) : MakeUnique<FRulesHost>(); // (tc.Speed.RulesAhead: the one told ahead, where there is one)
 	if (!Host->IsAvailable())
 	{
 		OutError = TEXT("This build has no engine to run the rules on");
@@ -214,7 +307,7 @@ bool FCampaignSession::Prepare(FString& OutError)
 	// has switched it OFF under OPTIONS, or this build has no chart of it), they are told it is off. Otherwise they are
 	// told nothing, and the run is the run it always was. (It was -TheaterFar beside -TheaterWorld, in development
 	// builds only: the table now makes that wish with the others, FCampaignMapData::ChartChoice.)
-	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FChartChoice& Laid = Chart; // (FCampaignMapData::ChartChoice; told before the table, tc.Speed.RulesAhead, the map it is about to lay)
 	if (bReal && (Laid.bWholeLaid || Laid.bStageFar)
 		&& !Host->Evaluate(Laid.bWholeLaid ? TEXT("globalThis.TC_FAR = 1;") : TEXT("globalThis.TC_FAR = 0;"), TEXT("release 2 the far side"), OutError))
 	{

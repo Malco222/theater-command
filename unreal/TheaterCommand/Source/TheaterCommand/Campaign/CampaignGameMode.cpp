@@ -135,6 +135,9 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 	{
 		return;
 	}
+	// (Loading, 25 December 2026: tc.Speed.RulesAhead, 0 as it comes.) The rules read their book beside the table's
+	// building, where the game waited for it after the table before: FCampaignSession::BeginRulesAhead.
+	FCampaignSession::BeginRulesAhead();
 	World->SpawnActor<ACampaignEnvironment>(FVector::ZeroVector, FRotator::ZeroRotator);
 	Table = World->SpawnActor<ACampaignMapActor>(FVector::ZeroVector, FRotator::ZeroRotator);
 	if (Table && Table->BuildMap())
@@ -159,6 +162,7 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 			StartCampaign(Human, 1, TEXT("grand"));
 		}
 	}
+	FCampaignSession::DropRulesAhead(); // (tc.Speed.RulesAhead: begun, and no table stood to want it)
 
 	// "-TheaterFlags=<file.png>" on the command line saves every flag on one sheet, for checking them.
 	FString FlagSheet;

@@ -6,6 +6,7 @@
 
 class FRulesHost;
 class FJsonObject;
+struct FChartChoice;
 
 /**
  * One campaign in progress. It owns the rules engine, asks it questions, gives
@@ -21,6 +22,19 @@ public:
 	/** Starts the rules engine and loads the rules. No campaign is under way yet. */
 	bool Prepare(FString& OutError);
 	bool IsReady() const { return bReady; }
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.RulesAhead, 0 as it comes.) The rules read their book, 14 MB, in a quarter
+	 * of a second on the Mac, and the game stood and waited for it once the table was built. With the switch on the
+	 * game mode calls this before it builds the table: the rules' helper is started and told everything Prepare tells
+	 * it, the book among it, without waiting for an answer, and works through it beside the table's 3 s. Prepare then
+	 * tells it all again; only where that is, letter for letter, what was told here are those answers taken. Where it
+	 * is not (a console variable the table has laid since, another map than the one foreseen, a failure) that helper
+	 * goes and the rules are begun as they always were. Either way the rules have been told exactly what a start
+	 * without the switch tells them, in the same order. The game's own thread.
+	 */
+	static void BeginRulesAhead();
+	/** What BeginRulesAhead began, where no Prepare came for it (no table stood): its helper is ended. */
+	static void DropRulesAhead();
 
 	/** The points in the war a campaign can begin at. */
 	TArray<FStartGroup> Starts();
@@ -612,6 +626,11 @@ private:
 	int32 WarsBegun = 0;
 
 	TUniquePtr<FRulesHost> Host;
+	/**
+	 * (tc.Speed.RulesAhead) Prepare itself, as it always was, on the host given (a new one where none is) and for the
+	 * map given: Prepare gives it the map the table laid, BeginRulesAhead the one it is about to lay.
+	 */
+	bool PrepareWith(TUniquePtr<FRulesHost>&& Begun, const FChartChoice& Chart, FString& OutError);
 	/** The order being answered on the rules' thread, and that thread's work; the Then of an answer taken and not yet run. */
 	TSharedPtr<FAside, ESPMode::ThreadSafe> Aside;
 	TFuture<void> AsideRun;

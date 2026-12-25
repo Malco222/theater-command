@@ -124,6 +124,13 @@ public:
 	 * honoured as it always was.
 	 */
 	static const FChartChoice& ChartChoice();
+	/**
+	 * (Loading, 25 December 2026: tc.Speed.RulesAhead.) ChartChoice as it will read once the table has laid its map,
+	 * said before it has: the wish, with the whole world laid where it is wished and its chart is in this build, which
+	 * is what Load finds. For what is begun before the table on the strength of it and set against ChartChoice once the
+	 * table stands. After the table has laid its map it is ChartChoice itself. The game's own thread.
+	 */
+	static FChartChoice ChartForeseen();
 	/** What the player has kept under OPTIONS for the next start: true for the whole world. Where he has kept nothing, what a start lays untold. */
 	static bool ChartKept();
 	/**
