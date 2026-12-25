@@ -49,6 +49,7 @@
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Misc/Parse.h"
 #include "Release2Ship.h"
+#include "Rules/RulesHost.h" // (release 2, tc.UI.WorldMoves: how many countries have had their month)
 #include <atomic>
 
 namespace
@@ -3001,6 +3002,33 @@ bool ACampaignPlayerController::IsSmoothMonthStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSmoothMonth"));
 	return bAsked || CVarSmoothMonth.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.WorldMoves) The wait at a month's end, counted.
+namespace
+{
+	// Late in a war on the whole world the rules need 5 to 20 seconds for a month (cloud, 25 December 2026), and all the
+	// table said meanwhile was evening. END THE MONTH, the button he has just pressed, tells how far the world has come:
+	// its dial's hand goes from this month to the next, and its words count the countries that have moved. The hand and
+	// the line go by the wait's share, not by the count: a great power's month takes ten times a small country's.
+	// -TheaterWorldMoves for a run. Off as it comes until Brian has seen it.
+	TAutoConsoleVariable<int32> CVarWorldMoves(
+		TEXT("tc.UI.WorldMoves"), 0,
+		TEXT("1 counts the other countries on END THE MONTH while they play their month (\"31 of 62 countries\"), the hand of its dial and a line under the words going with them; 0 shows the button as it always was. Read as a war's rules start."));
+}
+
+bool ACampaignPlayerController::IsWorldMovesStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterWorldMoves"));
+	return bAsked || CVarWorldMoves.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const
+{
+	OutMoved = OutOf = 0;
+	OutShare = 0.0f;
+	return bMonthTurning && IsWorldMovesStyle() && FRulesHost::GetMonthProgress(OutMoved, OutOf, OutShare);
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::EndSmoothGlide()
 {

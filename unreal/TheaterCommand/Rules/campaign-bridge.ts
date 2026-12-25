@@ -2629,11 +2629,37 @@ function stepOne(s: Game, steps: unknown[] | null): void {
   }
 }
 
+/**
+ * (Release 2, tc.UI.WorldMoves.) How far the others' month has come: late in a war on the whole world it takes seconds,
+ * and the 3D game counts the countries on END THE MONTH meanwhile. It hands over a function of its own for that before the
+ * rules load (CampaignSession.cpp, TC_HOST_MONTH_PROGRESS). It is told three whole numbers between two countries: how many
+ * have moved, of how many, and about how much of the wait that is, in thousandths. Nothing it says is read, and a fault in
+ * it stays outside the rules. Where there is none, nothing is told.
+ */
+function tellMoved(moved: number, of: number, share: number): void {
+  const host = (globalThis as { TC_HOST_MONTH_PROGRESS?: unknown }).TC_HOST_MONTH_PROGRESS;
+  if (typeof host !== 'function') return;
+  try { host(moved, of, share); } catch { /* the wait is told by the evening alone */ }
+}
+
 /** Every computer nation's month until the player is up again, or has fallen. */
 function runOthers(s: Game, steps: unknown[] | null): void {
+  // (those in the war's list who are up, he not among them: a country that rises or falls on the way moves no goalpost)
+  const up = (n: string): boolean => n !== s.human && !!s.nations[n]?.alive && !s.nations[n].dormant;
+  // A country's month takes about as long as it has corps, a small one's a little. Germany in September and October 1943 and
+  // Switzerland in March and April 1944, 51 and 52 countries: told so, the line is never more than 16 hundredths ahead of
+  // the clock or behind it; told by the count of the countries, up to 44.
+  const long: Record<string, number> = {};
+  let all = 0, of = 0;
+  for (const n of s.order) if (up(n)) { long[n] = 4; all += 4; of++; }
+  for (const c of s.corps) if (long[c.nat]) { long[c.nat]++; all++; }
+  let moved = 0, done = 0;
+  tellMoved(0, of, 0);
   for (let guard = 0; guard < 80 && !humanUp(s); guard++) {
     if (s.human && !s.nations[s.human].alive) break;
+    const now = long[s.order[s.phase]] ?? 0;
     stepOne(s, steps);
+    if (now && moved < of) { done += now; tellMoved(++moved, of, Math.round((1000 * done) / all)); }
   }
 }
 
