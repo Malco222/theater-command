@@ -22,7 +22,7 @@ import { clamp } from '../core/math';
 /** The wider world's chart: the Americas with their cities, or the whole world once the far stage is on (stage.ts). */
 const worldMap = FAR_STAGE ? wholeMap : americasMap;
 import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
-import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
+import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, groupsOverSeas, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
 import { timesGale } from './wxstations';
@@ -755,7 +755,24 @@ export function seaOdds(g: Game, z: number, nat: string): { shut: boolean; risk:
   if (a[z] < 0 || Number.isNaN(b[z])) { const o = oddsNow(g, z, nat); a[z] = o.shut ? 1 : 0; b[z] = o.risk; }
   return { shut: a[z] === 1, risk: b[z] };
 }
+/**
+ * (Speed, the month's wait, 25 December 2026.) The seas as they stand while a reading lasts: what each holds is looked at
+ * once, and each nation that asks only adds up its own side and the other. Asked sea by sea, every sea's fleets and every
+ * air group in reach of it were gone through three times over for each nation. Not while a sky is lent (withSky): then
+ * the seas are not as they stand.
+ */
+const standing = new WeakMap<SeaReading, SeaPicture>();
+function seasStanding(g: Game): SeaPicture | null {
+  const R = skiesLent > 0 ? null : readingOf(g);
+  if (!R) return null;
+  let P = standing.get(R);
+  if (!P) standing.set(R, (P = new SeaPicture(g)));
+  return P;
+}
+let skiesLent = 0;
 function oddsNow(g: Game, z: number, nat: string): { shut: boolean; risk: number } {
+  const P = seasStanding(g);
+  if (P) return P.odds(z, nat);
   const e = seaSide(g, z, nat, true);
   const hunters = e.ships + e.air * 0.5;
   const closes = e.total >= NAVY.closed.min;
@@ -764,6 +781,8 @@ function oddsNow(g: Game, z: number, nat: string): { shut: boolean; risk: number
   return { shut: closes && e.total >= NAVY.closed.ratio * own, risk: hunters <= 0 ? 0 : hunters / (hunters + 2 * own + NAVY.intercept.sea) };
 }
 function closedNow(g: Game, z: number, nat: string): boolean {
+  const P = seasStanding(g);
+  if (P) return P.closed(z, nat);
   const e = seaSide(g, z, nat, true);
   if (e.total < NAVY.closed.min) return false;
   return e.total >= NAVY.closed.ratio * seaSide(g, z, nat, false).total;
@@ -806,6 +825,7 @@ export class SeaPicture {
   private coasts: ({ ctrl: string; air: number; sky: string | null; skyAir: number }[] | undefined)[] = [];
   private groups: ({ nat: string; n: number }[] | undefined)[] = [];
   private most: Float64Array | null = null;
+  private over: ((z: number) => { nat: string; n: number }[]) | null = null;
   private harbours: Region[] | null = null;
   private byHolder: Map<string, Region[]> | null = null;
   /** closed()'s answers so far, a row of seas for each nation that asked: -1 until a sea is first asked of. */
@@ -865,6 +885,18 @@ export class SeaPicture {
     const e = this.side(z, nat, true);
     if (e < NAVY.closed.min) return false;
     return e >= NAVY.closed.ratio * this.side(z, nat, false);
+  }
+
+  /** seaOdds, from the picture: whether the sea is closed to a nation, and what its ships risk there. The enemy's ships and air are counted apart, as oddsNow has them. */
+  odds(z: number, nat: string): { shut: boolean; risk: number } {
+    const g = this.g;
+    if (this.mostIn(z) <= 0 && NAVY.closed.min > 0) return { shut: false, risk: 0 };
+    let ships = 0;
+    for (const f of this.afloat(z)) if (atWar(g, f.nat, nat)) ships += f.power;
+    const air = this.air(z, nat, true, null) * NAVY.air.weight, total = ships + air;
+    const hunters = ships + air * 0.5, closes = total >= NAVY.closed.min;
+    const own = closes || hunters > 0 ? this.side(z, nat, false) : 0;
+    return { shut: closes && total >= NAVY.closed.ratio * own, risk: hunters <= 0 ? 0 : hunters / (hunters + 2 * own + NAVY.intercept.sea) };
   }
 
   /**
@@ -930,9 +962,7 @@ export class SeaPicture {
     const g = this.g;
     let gs = this.groups[z];
     if (!gs) {
-      gs = [];
-      const near = nearRow(g, z);
-      for (const f of g.airFleets) { if (!fieldNear(g, near, f.base, z)) continue; const n = groupOverSea(g, f, z, S); if (n > 0) gs.push({ nat: f.nat, n }); }
+      gs = (this.over ??= groupsOverSeas(g, S))(z);
       this.groups[z] = gs;
     }
     return gs;
@@ -956,7 +986,8 @@ export class SeaPicture {
     for (const f of this.afloat(z)) if (f.power > 0 && atWar(g, f.nat, nat)) foe(f.nat);
     const S = skiesOver(g, z);
     if (S) {
-      for (const x of this.groupsOf(z, S)) if (atWar(g, x.nat, nat)) foe(x.nat);
+      let last = '';
+      for (const x of this.groupsOf(z, S)) if (x.nat !== last) { last = x.nat; if (atWar(g, x.nat, nat)) foe(x.nat); }
     } else if (g.seas[z].coast.length && seaSkyMul(g, z) !== 0) {
       for (const c of this.coastsOf(z)) {
         if (atWar(g, c.ctrl, nat)) { if (c.air > 0) foe(c.ctrl); }
@@ -973,8 +1004,14 @@ export class SeaPicture {
     const side = (x: string): boolean => (hostile ? atWar(g, x, nat) : allied(g, x, nat) && (!beside || beside(x)));
     const S = skiesOver(g, z);
     if (S) {
+      // (Asked once a nation: a dozen groups of one country may reach the sea.)
+      const gs = this.groupsOf(z, S), said = new Map<string, boolean>();
       let s = 0;
-      for (const x of this.groupsOf(z, S)) if (side(x.nat)) s += x.n;
+      for (const x of gs) {
+        let on = said.get(x.nat);
+        if (on === undefined) said.set(x.nat, (on = side(x.nat)));
+        if (on) s += x.n;
+      }
       return (s / S.per) * zone.air;
     }
     if (!zone.coast.length) return 0;
@@ -1147,6 +1184,8 @@ export function seaRisk(g: Game, z: number, nat: string): number {
   return a[z];
 }
 function riskNow(g: Game, z: number, nat: string): number {
+  const P = seasStanding(g);
+  if (P) return P.odds(z, nat).risk;
   const e = seaSide(g, z, nat, true);
   const hunters = e.ships + e.air * 0.5;
   if (hunters <= 0) return 0;
@@ -1205,8 +1244,10 @@ function searchNow(g: Game, nat: string, from: Region, o: { max?: number; surpri
   const N = g.seas.length;
   const cost = new Float64Array(N).fill(1e9), prev = new Int16Array(N).fill(-1), len = new Int16Array(N), done = new Uint8Array(N);
   const shutAt = new Int8Array(N).fill(-1), weightAt = new Float64Array(N);
-  // (Each sea's closing and risk from one count of its sides: seaOdds.)
-  const look = (z: number): void => { const s = seaOdds(g, z, nat); shutAt[z] = s.shut ? 1 : 0; weightAt[z] = 1 + 20 * s.risk; };
+  // (Each sea's closing and risk from one count of its sides: seaOdds. Outside a sea reading the seas are looked at once
+  // for the whole search, which changes nothing: SeaPicture.)
+  const seas = o.surprise || readingOf(g) ? null : new SeaPicture(g);
+  const look = (z: number): void => { const s = seas ? seas.odds(z, nat) : seaOdds(g, z, nat); shutAt[z] = s.shut ? 1 : 0; weightAt[z] = 1 + 20 * s.risk; };
   const shut = (z: number): boolean => {
     if (o.surprise) return false;
     if (shutAt[z] < 0) look(z);
@@ -1805,7 +1846,8 @@ function caughtIn(ds: SeaDanger[]): number {
 function withSky<T>(g: Game, region: number, nat: string, f: () => T): T {
   const was = g.sky[region];
   g.sky[region] = { nat, turn: g.turn };
-  try { return f(); } finally { if (was) g.sky[region] = was; else delete g.sky[region]; }
+  skiesLent++;
+  try { return f(); } finally { skiesLent--; if (was) g.sky[region] = was; else delete g.sky[region]; }
 }
 
 /** What would make a crossing safer, and how dangerous it would be then. */
@@ -2459,6 +2501,9 @@ export function coastReport(g: Game, att: string): void {
   if (!quays.length && !lost.length) return;
   const lone = lost.length ? quaysOf(1) : quays;
   const byLand = armyReach(g, att);
+  // (Speed, the month's wait: the searches from a quay are the same whichever enemy's coast is looked at, and nothing
+  // told or marked here moves a ship or an aircraft.)
+  const kept = seaKept();
   for (const d of [...n.atWar].sort()) {
     const x = g.nations[d];
     if (!x?.alive || x.capital < 0) continue;
@@ -2471,7 +2516,7 @@ export function coastReport(g: Game, att: string): void {
     for (const q of ours.length ? lone : quays) {
       let near: Region | null = null, len = Infinity;
       // (one search from the quay for all the coasts: seaPath's, which reads nothing of where it goes)
-      const from = seaSearch(g, att, q, { max: NAVY.landing.range });
+      const from = seaReadingKept(g, kept, () => seaSearch(g, att, q, { max: NAVY.landing.range }));
       for (const c of coasts) {
         const path = seaPathTo(from, c);
         if (path && (path.length < len || (path.length === len && near !== null && 2 * c.vp + c.fac + (c.cap ? 8 : 0) > 2 * near.vp + near.fac + (near.cap ? 8 : 0)))) { near = c; len = path.length; }
@@ -5115,8 +5160,9 @@ function newBase(g: Game, f: Fleet, form: boolean = farOn(g), shut = ''): boolea
   const open = farOn(g) ? seasOpen(g, f) : null;
   const nearest = (ok: (r: Region) => boolean): Region | null => {
     let best: Region | null = null, bd = 1e9;
+    const seas = seasInReach(g, f);
     for (const r of g.regions) {
-      if (!r.port || !r.seas.length || !ok(r) || harbourShut(g, f.nat, r) || !canSailTo(g, f, r) || (open && !r.seas.some((z) => open[z]))) continue;
+      if (!r.port || !r.seas.length || !ok(r) || harbourShut(g, f.nat, r) || !r.seas.some((z) => seas[z] === 1) || (open && !r.seas.some((z) => open[z]))) continue;
       const d = chartDist(g, r, old);
       if (d < bd) { bd = d; best = r; }
     }

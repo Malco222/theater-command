@@ -681,7 +681,8 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
     const own = r.owner === nat;
     // A damaged town's shops and offices take that much less until it is repaired (citydamage.ts); farms lie outside it.
     // (A merchant governor: the shops and the taxes pay more.)
-    const keep = civicKeep(g, r);
+    // (Asked where a line stands that pays: most of a great power's provinces have none.)
+    let keep = -1;
     for (const l of CIVIC.lines) {
       const at = g.flags[key(l.id, r.id)] ?? 0;
       if (at <= 0) continue;
@@ -690,6 +691,7 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
       const lv = at >= TOP ? titled(g, at) : at;
       if (l.money) {
         const pays = l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED);
+        if (keep < 0) keep = civicKeep(g, r);
         s.commerce += pays * keep;
         each?.(r, 'commerce', pays);
       }
@@ -705,6 +707,7 @@ export function civicSum(g: Game, nat: string, keeps = false, each?: CivicPay): 
       if (!own) continue;
       if (l.tax) {
         const pays = l.tax * lv;
+        if (keep < 0) keep = civicKeep(g, r);
         s.tax += pays * keep;
         each?.(r, 'tax', pays);
       }
