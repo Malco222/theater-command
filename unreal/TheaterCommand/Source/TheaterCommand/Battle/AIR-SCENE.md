@@ -4380,6 +4380,14 @@ with what they send (nothing of it is in any recording today, so every golden st
    after another, black smoke off all her length, her side and the sea lit orange, her deck black. Wrong: flames hanging beside her
    or over the sea, separate stalks of smoke, a ship that floats or sits too deep, a deck fire inside the hull, a jerk as a ship comes near
    (her nearest form being read), or fewer pictures a second than with -TheaterAirNoFineShips.
+   **And item 208, decks that are wood again** (25 December 2026; a repair, no row, no asset). In the Mac's pictures of Midway Kaga's flight deck was one flat cream sheet from bow to stern, no line on it, the red on it salmon.
+   The models' wood is as pale as the sea battles' softer light wants it; the air battles' lens is set for dark aircraft on a bright sky, and there a deck in the noon sun lay past where the film goes flat (worked back with
+   Tools/air_film/film_lens.py: 254, 236, 187 of 255 drawn, 249, 233, 194 measured). Now each ship read for an air battle by day has her deck's paint ("planks", "flight") brought down to weathered wood, about 204, 167, 116 on the screen,
+   and the red, the white and the lines at half their light, so that they stand clear on it (`ShipFineCore::Paints::ForTheAir`, asked for by `AAirStage::PaintDecksForTheAir`). It is still clean paint, as the owner picked: no grain, no
+   dirt. Blue and grey decks, the hulls, the guns and all of the sea battles' ships are untouched, and so are the older models. Cost: none, a ship's paints are changed once as she is read. TC_REBUILD: nothing.
+   Off: -TheaterAirPaleDecks. The log: "ships' decks are weathered wood in the sun". Tests: Tools/ship_fine (every ship's decks: under the limit, still wood, the lines twice as bright, no other paint touched, never asked for at sea).
+   Picture 48 in /mnt/project-files/air-raid-looks-1224/, drawn in the cloud with that lens. Look for: at Midway, from above, a tan deck with white lines and red and white stripes at the stern. Wrong: orange or chocolate decks, or men and
+   aircraft on it hard to see. Not seen on the Mac yet.
 153. **A quarter of the town on fire, house to house** (release 2, 24 December 2026; Brian of the burning carrier: "Make it look great",
    "Make this the new go forward standard on all graphicw"; no row of its own: it is item 145's city, flyCityBurns, with item 151's filmed
    fire, flyGroundFire. With flyGroundFire off the city burns as item 145 has it).

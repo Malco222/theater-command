@@ -2595,6 +2595,11 @@ void AAirBattle::Raise()
 					UE_LOG(LogTheater, Display, TEXT("Air battle: a living crew on every finer ship's deck (the Battle rules card's row flyDeckCrew, or -TheaterAirDeckCrew)."));
 				}
 			}
+			// (AIR-SCENE.md item 208: a finer ship's deck in the noon sun is wood again, no longer burnt out to cream)
+			if (!S.Board.bNight && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirPaleDecks")) && Stage->PaintDecksForTheAir())
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: ships' decks are weathered wood in the sun (-TheaterAirPaleDecks: pale, as before)."));
+			}
 			// The ships as the battle lays them (the first view that carries them).
 			if (S.bReplay)
 			{

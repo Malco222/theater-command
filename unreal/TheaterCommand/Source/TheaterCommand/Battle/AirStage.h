@@ -169,6 +169,10 @@ public:
 	 * the three. Off, or never called, as by the air scene, Pearl Harbor and Midway: the ships as ever.
 	 */
 	void SetFineShips(bool bOn, int32 NearMost = 2, bool bAtOnce = false, bool bWorn = false, bool bScarred = false, bool bPlated = false);
+	/** The finer ships' decks as the air battles' lens can show them, no longer burnt out to cream (AIR-SCENE.md item 208;
+	 * ShipFineCore::Paints::ForTheAir). Right after SetFineShips, before the ships are laid. Never called at sea. False where
+	 * there are no finer ships. */
+	bool PaintDecksForTheAir();
 	/** Whether the finer ships laid now are worn by the sea, whether their hits scar them, and whether their paint lies on
 	 * plating (each asked for, and the material there). */
 	bool WornSteel() const { return bWornSteel && WornInk != nullptr; }
