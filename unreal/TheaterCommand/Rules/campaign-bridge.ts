@@ -194,7 +194,7 @@ import { gatheringOnPlayer, type Gathering } from '../../../src/campaign/gatheri
 import { OWN, wants as ownWants } from '../../../src/campaign/ownwars';
 import { CUTOFF } from '../../../src/campaign/cutoff';
 import { EXILE, exileSet, seatsMoved, setExile } from '../../../src/campaign/exile';
-import { WIDER, callWider, setWider, widerHint, widerSet, widerView, widerWords, type WiderView } from '../../../src/campaign/wider';
+import { WIDER, callWider, keepWider, setWider, widerHint, widerKept, widerMonth, widerSet, widerView, widerWords, type WiderView } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -5621,6 +5621,8 @@ function endMonth() {
       try { settleLulls(s); } catch { /* the order stands another month */ }
       // (Release 2, reserves.ts; the same playtest, find 1) And the corps that became ready with it go where he said new corps go.
       try { const fresh = sendNewCorps(s); if (fresh) out.told.push(fresh); } catch { /* they wait where they formed */ }
+      // (Release 2, wider.ts) And his ministers call up more of his people, where he has told them to go on with it.
+      try { widerMonth(s); } catch { /* nobody is called up this month */ }
       // (The campaign playtest of 24 December 2026: 29 marches halted in one July, a row each. The rules now say a
       // month's marches in a few lines, marches.ts `told`: an army's halt, all that wait, a goal's arrivals.)
       marched = out.told;
@@ -8238,7 +8240,7 @@ function menRow(s: Game, me: Nation): TodoRow | null {
     k: 'page:men', t: 'NO MEN LEFT FOR A NEW CORPS', cls: 'men', sort: todoStood['men:new'] ? 'new' : 'old',
     // (The third look of the same playtest: the treasury went from 2,982 to 49,310 with the row folded into "2 STANDING JOBS".)
     stays: (early || !!wide) && gone.piles, said: 'the reserve has no men left for a new corps (THE RESERVE OF MEN)',
-    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
+    tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}, but money buys no men and the reserve is spent${theirs ? ', so your staff can raise no new corps' : ''}. ${comes}${m.gap === 0 && m.oneIn > 0 ? `: the men for one division are about ${m.oneIn === 1 ? 'a month' : monthsWords(m.oneIn)} away` : ''}.${early ? ' The next class can be called up early.' : ''}${wide ? ` You can call up more of your people: ${men(wide.men)} men for ${wide.cost} political capital, of the ${Math.floor(me.pc)} you hold.` : widerKept(s) ? ' Your ministers go on calling up more of your people by themselves.' : ''} Aircraft, ships, works and town buildings take none. A press opens THE RESERVE OF MEN.`,
   };
 }
 
@@ -8256,7 +8258,7 @@ function menGone(s: Game, me: Nation): { m: NonNullable<ReturnType<typeof pictur
   const wants = corps.filter((o) => !!o.why && !o.poor && me.pp >= least(o) && /^The reserve /.test(o.why));
   if (corps.some((o) => !o.why) || !wants.length) return null;
   const c = callUpOf(s), w = widerView(s);
-  return { m, early: !!c && !c.early.why && c.early.men >= 1000, wide: w && !w.why ? w : null, piles: wants.some((o) => me.pp >= 2 * o.cost) };
+  return { m, early: !!c && !c.early.why && c.early.men >= 1000, wide: w && !w.why && !widerKept(s) ? w : null, piles: wants.some((o) => me.pp >= 2 * o.cost) };
 }
 /** The months after which a reserve that stands spent, with a call-up he has not made, stops a run of quiet months again. */
 const MEN_AGAIN = { left: 12, called: 6 };
@@ -11935,6 +11937,9 @@ function cabinetPage(s: Game): Page | null {
   };
 }
 
+/** What the standing order to widen the call-up does (wider.ts widerMonth). */
+const keepWords = (w: WiderView): string => `From next month your ministers call up more of your people by themselves: every ${WIDER.gap} months at most, only while the reserve is short, and only while you hold twice the ${w.cost} political capital a call takes. Each call costs what CALL UP MORE costs. You can stop it in any month.`;
+
 /** (Version 62) The reserve of men as a sum, and the player's two orders over the call-up. */
 function menPage(s: Game): Page | null {
   let m: ReturnType<typeof manpowerOf> = null;
@@ -11961,9 +11966,11 @@ function menPage(s: Game): Page | null {
   // (Release 2, wider.ts) More of the country's people than the yearly classes bring. No row with that switch off, nor for a great power.
   const w = widerView(s);
   if (w) {
-    const t = widerWords(w), why = up ? w.why : 'It is not your month.', could = !w.why || w.wants === 'capital';
-    rows.push({ nat: s.human, title: 'A wider call-up', lines: [could ? `${t.brings} ${t.costs}` : '', t.gone ?? '', why ?? ''].filter(Boolean),
-      buttons: [{ label: 'CALL UP MORE', act: 'men:wider', ok: !why, danger: true, tip: why ?? `${t.brings} ${t.costs} The next such call can go out ${WIDER.gap} months after. It cannot be undone, and you are asked twice.` }] });
+    const t = widerWords(w), why = up ? w.why : 'It is not your month.', could = !w.why || w.wants === 'capital', kept = widerKept(s);
+    rows.push({ nat: s.human, title: 'A wider call-up', lines: [could ? `${t.brings} ${t.costs}` : '', t.gone ?? '', why ?? '', kept ? 'Your ministers go on with it by themselves while the reserve is short.' : ''].filter(Boolean),
+      buttons: [{ label: 'CALL UP MORE', act: 'men:wider', ok: !why, danger: true, tip: why ?? `${t.brings} ${t.costs} The next such call can go out ${WIDER.gap} months after. It cannot be undone, and you are asked twice.` },
+        // (One order in place of the same press every three months.) While the country has nobody more to call there is nothing to go on with.
+        ...(kept || could || w.wants ? [{ label: kept ? 'STOP CALLING THEM UP' : 'KEEP CALLING THEM UP', act: `men:keep:${kept ? 0 : 1}`, ok: up, tip: !up ? 'It is not your month.' : kept ? 'Your ministers call up nobody more by themselves. Those who came stay with the colours.' : keepWords(w) }] : [])] });
   }
   return {
     id: 'men', title: 'THE RESERVE OF MEN',
@@ -12652,6 +12659,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const came = why ? 0 : callWider(s);
       ok = came > 0;
       note = ok ? `${came.toLocaleString('en')} men leave their work and join the reserve.` : why ?? 'They cannot be called up now.';
+    } else if (part[1] === 'keep') {
+      // (Release 2, wider.ts) The same call again and again, by one order.
+      const w = widerView(s), on = part[2] === '1', why = !w ? 'A wider call-up is not open to your country.' : !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+      if (!why) keepWider(s, on);
+      ok = !why;
+      note = why ?? (on ? keepWords(w!) : 'Your ministers call up nobody more by themselves.');
     } else if (part[1] === 'hold') {
       const hold = part[2] === '1';
       ok = orderCallUp(s, hold);

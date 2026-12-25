@@ -16,12 +16,13 @@
 //   wide:<nat>   men called so far, all told
 //   widet:<nat>  the month of the last call
 //   widew:<nat>  men missed from their work as that month closed (what is missed since is reckoned from the two)
+//   widek:<nat>  1 while his ministers call again by themselves (keepWider)
 // With the switch off no order is offered. The price of men already called is still paid: they are still away.
 
 import data from '../../data/campaign/wider.json';
 import { turnToDate } from '../core/ticket';
 import { headline } from './game';
-import { homeShare, levyMen, menPer, menRules, menWords } from './manpower';
+import { homeShare, levyMen, menLevel, menPer, menRules, menWords } from './manpower';
 import type { Game } from './types';
 
 interface Rules {
@@ -105,6 +106,32 @@ export function callWider(g: Game): number {
   g.flags[`widet:${nat}`] = g.turn;
   headline(g, 'info', `The call-up is widened: ${menWords(v.men)} men leave their work and join the reserve.`, nat);
   return v.men;
+}
+
+/**
+ * (The campaign playtest of 25 December 2026, small countries' whole wars.) The same order given again every three
+ * months, nineteen times in one war of the Netherlands, each time by two presses on a page of its own. So he may give it
+ * once: his ministers then call again as each month opens, whenever a call can go out, while the reserve is short or
+ * spent (manpower.ts menLevel) and he holds twice the political capital it takes, so that they never spend his last. It
+ * ends when he takes it back, or when the country can spare nobody more.
+ */
+export const widerKept = (g: Game): boolean => widerOn(g) && g.flags[`widek:${g.human}`] === 1;
+/** Gives that order or takes it back. */
+export function keepWider(g: Game, on: boolean): boolean {
+  if (on && widerOn(g)) g.flags[`widek:${g.human}`] = 1;
+  else delete g.flags[`widek:${g.human}`];
+  return widerKept(g);
+}
+/** What his ministers do by that order as his month opens: the men who came, or 0. */
+export function widerMonth(g: Game): number {
+  const v = widerKept(g) ? widerView(g) : null, nat = g.human!;
+  if (!v) return 0;
+  if (v.all - v.called < 1000) {
+    keepWider(g, false);
+    headline(g, 'info', 'The country can spare nobody more: your ministers call up no more of your people.', nat);
+    return 0;
+  }
+  return v.why || menLevel(g, nat) < 2 || g.nations[nat].pc < 2 * v.cost ? 0 : callWider(g);
 }
 
 /** A hundredth part in words for the page: "0.2", "3", never "0". */
