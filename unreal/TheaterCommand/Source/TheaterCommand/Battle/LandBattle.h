@@ -353,8 +353,20 @@ private:
 		TArray<TWeakObjectPtr<UProceduralMeshComponent>> NearParts;
 		bool bNearShown = false;
 		double FarFrom = 0.0;
+		/** Under a low sun, what throws Near's and Far's shadow in their place (SinkGroundShade); none otherwise. */
+		TWeakObjectPtr<UStaticMeshComponent> SunkNear, SunkFar;
+		/** The same for NearParts (SinkPart), in SunkNear's place once the tile is dug in. */
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> SunkParts;
 	};
 	TArray<FTileDrawn> Tiles;
+	/** The row "lowsunshade": under a sun lower than 24 degrees the ground's shadow is thrown by copies of its tiles laid a
+	 * little under it, and by nothing else of the ground's (holes, torn squares, tracks). Thrown by the ground itself, a
+	 * shadow so slanted falls on the very triangle that throws it wherever the engine's shadow map is a hand too coarse:
+	 * whole triangles dark and others not, changing as the eye moves (Orel, the Mac's night of 25 December). */
+	void SinkGroundShade();
+	/** One part of a tile dug in, as it is now with its holes: its shadow's own copy made or made anew. */
+	void SinkPart(int32 TileIndex, int32 Part);
+	bool bGroundShadeSunk = false;
 	UPROPERTY()
 	TArray<TObjectPtr<UProceduralMeshComponent>> FieldMeshes;
 	/** GS8: the ground tiles' own static meshes and their components. */
