@@ -432,6 +432,10 @@ namespace LandField
 			CpRye,
 			CpSteppe,
 			CpFallow,
+			// the hedged country's in the months July is not (the trial "fieldmonths"): winter corn a hand high in its drills,
+			// and land ploughed after the harvest
+			CpSprout,
+			CpTilled,
 			// a region's own (LandScape::Region::CropOf): CpRegion + its number, 0 to 63
 			CpRegion = 64
 		};
@@ -707,6 +711,9 @@ namespace LandField
 		/** On trial, "beetrows": in a field of beet the beet stands, plant by plant in the very rows the ground's surface
 		 * draws there (LandRowsChip.inl, T_LandRows), and not tufts of grass strewn over it. */
 		bool bBeetRows = false;
+		/** The bocage's fields as they stand in the battle's own month (the trial "fieldmonths"): the month as it is north of
+		 * the line, 0 where the fields are July's as ever. */
+		int FieldMonth = 0;
 		/** Whether beet stands in leaf in a parcel of this crop. */
 		bool BeetIn(int Crop) const;
 		/** A piece of a beet row standing in a square: its middle and the way its row runs. */
@@ -910,6 +917,8 @@ namespace LandField
 		V2 PlotFrame(double X, double Y) const;
 		int Plot(double X, double Y, double* OutGap, uint8_t* OutKind) const;
 		int CropOf(int SeedIndex, int Kind) const;
+		int JulyCropOf(int SeedIndex, int Kind) const;
+		static int CropInMonth(int Crop, int Month, double V);
 		void MakePlots();
 		/** The tiles across the field and its band (the last row and column may reach a little past the band). */
 		int TilesX() const { return static_cast<int>(std::ceil((FW + 2.0 * Band) / TileSize - 1e-6)); }
@@ -1812,7 +1821,10 @@ namespace LandField
 		bWallWork = !Fd.Trial.empty() && Fd.Tried("wallwork") && !Fd.bNoWalls;
 		bSlabs = Fd.ThickGrass();
 		bFullCorn = !Fd.Trial.empty() && Fd.Tried("fullcorn");
-		bBeetRows = !Fd.Trial.empty() && Fd.Tried("beetrows") && !SnowLay;
+		// (in leaf from June to October, south of the line half a year on; the rest of the year the field lies as it did)
+		const int Season = Fd.Lat < 0.0 ? (Fd.Month + 5) % 12 + 1 : Fd.Month;
+		bBeetRows = !Fd.Trial.empty() && Fd.Tried("beetrows") && !SnowLay && Season >= 6 && Season <= 10;
+		if (!Rg && !Sp && !Fd.Trial.empty() && Fd.Tried("fieldmonths") && Season != 7) FieldMonth = std::clamp(Season, 0, 12);
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
 		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && LookIs != LandScape::Look::Desert && LookIs != LandScape::Look::Med && !LandScape::IsCityField(Fd);
@@ -3049,6 +3061,58 @@ namespace LandField
 	 * cut to stubble, a few roots.
 	 */
 	int Ground::Impl::CropOf(int SeedIndex, int Kind) const
+	{
+		const int July = JulyCropOf(SeedIndex, Kind);
+		return FieldMonth == 0 ? July : CropInMonth(July, FieldMonth, Unit(Hash(Seed ^ 0xC80C, static_cast<uint64_t>(SeedIndex), static_cast<uint64_t>(July))));
+	}
+
+	/**
+	 * What a hedged field of July's stands in in another month (1 to 12, as north of the line), by its own draw V (0 to 1):
+	 * corn sown in October, a hand high through the winter, green in May and June, ripe in July and cut through August; its
+	 * stubble grazed, then ploughed; beet drilled in May and lifted in November; hay mown from mid June, carted by
+	 * September; the meadows shut up for hay from May. Pasture stays pasture all year.
+	 */
+	int Ground::Impl::CropInMonth(int Crop, int Month, double V)
+	{
+		const bool bWinter = Month >= 11 || Month <= 3;
+		switch (Crop)
+		{
+		case CpWheat:
+			if (bWinter) return V < 0.65 ? CpSprout : CpTilled;
+			if (Month <= 6) return Month == 4 ? CpSprout : CpGreenWheat;
+			if (Month == 8) return V < 0.55 ? CpStubble : CpWheat;
+			return V < (Month == 9 ? 0.7 : 0.3) ? CpStubble : CpTilled;
+		case CpBarley:
+			if (bWinter) return V < 0.4 ? CpSprout : V < 0.65 ? CpStubble : CpTilled;
+			if (Month <= 6) return Month == 4 ? CpSprout : Month == 6 && V < 0.5 ? CpBarley : CpGreenWheat;
+			return Month == 8 || (Month == 9 && V < 0.5) ? CpStubble : CpTilled;
+		case CpOats: // (sown in March)
+			if (bWinter) return V < 0.4 ? CpStubble : CpTilled;
+			if (Month <= 6) return Month <= 5 ? CpSprout : CpGreenWheat;
+			if (Month == 8) return V < 0.5 ? CpOats : CpStubble;
+			return Month == 9 || V < 0.5 ? CpStubble : CpTilled;
+		case CpGreenWheat: // (a late field)
+			if (bWinter || Month == 4) return CpSprout;
+			if (Month <= 6) return CpGreenWheat;
+			return Month == 8 ? CpWheat : Month == 9 ? CpStubble : CpTilled;
+		case CpStubble: // (July's first cut field)
+			if (Month == 5 || Month == 6) return Month == 5 ? CpGreenWheat : CpBarley;
+			return Month == 8 || Month == 9 ? CpStubble : CpTilled;
+		case CpRoots: return Month >= 6 && Month <= 10 ? CpRoots : CpTilled;
+		case CpHayCut:
+			if (Month == 6) return V < 0.45 ? CpHayCut : CpMeadow;
+			if (Month == 8) return V < 0.5 ? CpHayCut : CpGrazed;
+			return Month == 5 ? CpMeadow : Month == 4 ? CpLush : CpGrazed;
+		case CpMeadow:
+			if (Month == 5 || Month == 6) return CpMeadow;
+			if (Month == 8) return V < 0.6 ? CpHayCut : CpMeadow;
+			return Month == 4 ? CpLush : CpGrazed;
+		case CpLush: return bWinter && V < 0.6 ? CpGrazed : CpLush;
+		default: return Crop;
+		}
+	}
+
+	int Ground::Impl::JulyCropOf(int SeedIndex, int Kind) const
 	{
 		// (a surveyed field one crop whatever the rules' ground under it: its open, rough and field parts drawn alike)
 		const int KindKey = bSurvey && (Kind == RgOpen || Kind == RgRough) ? static_cast<int>(RgField) : Kind;
@@ -5023,7 +5087,9 @@ namespace LandField
 			const size_t K = Pix(P.X, P.Y);
 			if (Pid[K] < 0 || (OccR[K] & (OcHouse | OcNear | OcWall)) || Rgn[K] != RgOpen) return false;
 			const ParcelInfo& Q = Parcels[static_cast<size_t>(Pid[K])];
-			return Q.Crop == CpGrazed || Q.Crop == CpLush;
+			// (their own pasture all summer: a hay meadow they are let into after the harvest has no paths worn, "fieldmonths")
+			const int Summer = FieldMonth == 0 ? Q.Crop : JulyCropOf(Q.Seed, Q.Kind);
+			return Summer == CpGrazed || Summer == CpLush;
 		};
 		std::vector<std::vector<V2>> Paths;
 		std::vector<double> Halves;
@@ -5939,6 +6005,9 @@ namespace LandField
 		const Col BrambleGreen = Rgb(66, 80, 42);    // brambles, nettles
 		const Col Litter = Rgb(72, 62, 44);          // a wood's floor: last year's leaves
 		const Col WoodGreen = Rgb(60, 78, 40);       // ivy and dog's mercury on a wood's floor
+		const Col SpringWheat = Rgb(82, 112, 46);      // the same in May and June, when every field of it is
+		const Col Sprouting = Rgb(92, 98, 52);       // winter corn a hand high, the soil between its drills
+		const Col Tilled = Rgb(104, 84, 62);         // ploughed land, damp and brown
 		const Col Earth = Rgb(112, 92, 68);          // bare earth: banks, lane walls, gateways
 		const Col Dust = Rgb(156, 138, 106);         // a lane's dry floor
 		const Col RutCol = Rgb(118, 102, 80);        // its wheel ruts
@@ -5958,7 +6027,8 @@ namespace LandField
 		const Col FarHedge = Rgb(50, 66, 34);        // a hedge seen from far off
 		const Col CanopyCol = Rgb(52, 70, 34);          // a wood's top from far off
 
-		Col CropColour(int Crop)
+		/** (Month: the bocage's own, 0 where its fields are July's: Impl::FieldMonth) */
+		Col CropColour(int Crop, int Month = 0)
 		{
 			switch (Crop)
 			{
@@ -5969,7 +6039,7 @@ namespace LandField
 			case CpWheat: return Wheat;
 			case CpBarley: return Barley;
 			case CpOats: return Oats;
-			case CpGreenWheat: return GreenWheat;
+			case CpGreenWheat: return Month == 5 || Month == 6 ? SpringWheat : GreenWheat;
 			case CpStubble: return Stubble;
 			case CpRoots: return Roots;
 			case CpRough: return RoughGrass;
@@ -5980,6 +6050,8 @@ namespace LandField
 			case CpRye: return Rgb(162, 146, 104);
 			case CpSteppe: return Rgb(130, 128, 80);
 			case CpFallow: return Rgb(76, 70, 52);
+			case CpSprout: return Sprouting;
+			case CpTilled: return Tilled;
 			default: return PastureGrazed;
 			}
 		}
@@ -5998,7 +6070,9 @@ namespace LandField
 			case CpRye: return Lies::Standing;
 			case CpStubble: return Lies::Swaths;
 			case CpHayCut: return Lies::Mown;
-			case CpFallow: return Lies::Ploughed;
+			case CpFallow:
+			case CpTilled: return Lies::Ploughed;
+			case CpSprout: return Lies::Standing;
 			case CpRoots: return Lies::Planted;
 			default: return Lies::None;
 			}
@@ -6432,7 +6506,7 @@ namespace LandField
 			return Varied(C, 1.0 + 0.07 * N2, 0.0);
 		default: break;
 		}
-		C = bBeetRows && Q.Crop == CpRoots ? (bFieldRows ? BeetField : Mixed(BeetField, Earth, 0.3)) : CropColour(Q.Crop);
+		C = bBeetRows && Q.Crop == CpRoots ? (bFieldRows ? BeetField : Mixed(BeetField, Earth, 0.3)) : CropColour(Q.Crop, FieldMonth);
 		if (Q.Kind == RgRough)
 		{
 			C = Mixed(C, BrambleGreen, Smooth(0.15, 0.45, N1));
@@ -6446,7 +6520,7 @@ namespace LandField
 			const double Streak = bFieldRows ? 0.0 : Noise(Along / 40.0, Across / 2.5, Seed ^ 0x14);
 			// (strong enough to read from a hill or a turret, or a field of corn is a flat yellow sheet)
 			C = Varied(C, 1.0 + 0.09 * Lands + 0.08 * Streak + 0.1 * N1, 0.0);
-			if (IsCorn(Q.Crop)) C = Mixed(C, GreenWheat, 0.4 * Smooth(0.2, 0.6, N2 + 0.6 * N1));
+			if (IsCorn(Q.Crop)) C = Mixed(C, CropColour(CpGreenWheat, FieldMonth), 0.4 * Smooth(0.2, 0.6, N2 + 0.6 * N1));
 			if (Q.Crop == CpStubble)
 			{
 				// Bare in bands along the lands (the binder's swath and the carts' wheels) and in patches; green in others.
@@ -6591,7 +6665,7 @@ namespace LandField
 		uint8_t Kind = RgOpen;
 		const int S = Plot(X, Y, &Gap, &Kind);
 		const int Crop = CropOf(S, Kind);
-		Col C = CropColour(Crop);
+		Col C = CropColour(Crop, FieldMonth);
 		// (a stubble far off: its straw, earth and green together, as the near ground's paint comes out on the whole)
 		if (Crop == CpStubble) C = Mixed(Mixed(C, StubbleEarth, 0.3), Regrowth, 0.2);
 		C = Varied(C, 1.0 + 0.08 * N1 + 0.05 * Broad, 0.02 * Broad);
@@ -12009,7 +12083,7 @@ namespace LandField
 				const double N = static_cast<double>(std::max<size_t>(1, Cs.size()));
 				(K < 3 ? SlabMean[K] : SlabRg[K - 3]) = Col{ std::max(20.0, Sum.R / N), std::max(20.0, Sum.G / N), std::max(20.0, Sum.B / N) };
 			}
-		if (bFullCorn)
+		if (bFullCorn || FieldMonth == 5 || FieldMonth == 6)
 		{
 			const BaseMesh& M = At(Base::Wheat);
 			Col Sum;
@@ -12458,7 +12532,7 @@ namespace LandField
 				PlainOf[K] = Col{ T.R, T.G, T.B };
 			}
 			else if (Sp) PlainOf[K] = Q.Kind == RgRough ? OfTone(LandSteppe::RoughColour(0.0, 0.0)) : OfTone(LandSteppe::FieldColour(SteppeCrop(Q.Crop), 0.0, 0.0, 0.0, 0.0, 0.0, 50.0));
-			else PlainOf[K] = CropColour(Q.Crop);
+			else PlainOf[K] = CropColour(Q.Crop, FieldMonth);
 		}
 		if (!SnowLay) return;
 		Col Sum;
@@ -12955,6 +13029,8 @@ namespace LandField
 				case CpMeadow: Cover = 0.85; Awns = 0.5; break;
 				case CpLush: Cover = 0.6; Awns = 0.15; break;
 				case CpHayCut: Cover = 0.12; break;
+				case CpSprout:
+				case CpTilled: break;
 				default: Cover = IsCorn(Crop) ? 0.0 : 0.38; Awns = 0.1; break;
 				}
 			return static_cast<int>(std::lround(15.0 * std::clamp(Cover, 0.0, 1.0))) * 16 + static_cast<int>(std::lround(15.0 * std::clamp(Awns, 0.0, 1.0)));
@@ -13321,6 +13397,8 @@ namespace LandField
 		case CpRye: return "rye";
 		case CpSteppe: return "steppe";
 		case CpFallow: return "fallow";
+		case CpSprout: return "young corn";
+		case CpTilled: return "ploughed";
 		default: return "";
 		}
 	}
@@ -13367,6 +13445,8 @@ namespace LandField
 				if (IsCorn(Crop))
 					G = Edge > 4.0 ? Of(2.0, { { 0.93, Base::Wheat }, { 0.04, Base::Poppies }, { 0.02, Base::Tuft }, { 0.01, Base::Flowers } })
 								   : Of(1.4, { { 0.4, Base::Wheat }, { 0.22, Base::Poppies }, { 0.18, Base::TallGrass }, { 0.1, Base::Flowers }, { 0.1, Base::Tuft } });
+				else if (Crop == CpSprout) G = Of(2.4, { { 0.985, Base::Sward }, { 0.015, Base::Tuft } });
+				else if (Crop == CpTilled) G = Of(0.06, { { 0.7, Base::Tuft }, { 0.3, Base::Stone } });
 				else if (Crop == CpStubble) G = Of(1.0, { { 0.84, Base::Stubble }, { 0.11, Base::Tuft }, { 0.03, Base::Poppies }, { 0.02, Base::Flowers } });
 				else G = Of(1.6, { { 1.0, Base::Tuft } });
 				break;
@@ -13695,6 +13775,8 @@ namespace LandField
 						else if (Occ & OcMan) Gr.Density *= 0.75;
 					}
 					else Gr = Grow(What, Crop, Edge, LaneEdge, Occ, Pick, G.Sp != nullptr);
+					// (nothing flowers from October to March, no poppies before June: grass stands there in their place)
+					if (G.FieldMonth != 0 && ((Gr.Kind == Base::Flowers && (G.FieldMonth >= 10 || G.FieldMonth <= 3)) || (Gr.Kind == Base::Poppies && (G.FieldMonth >= 9 || G.FieldMonth <= 5)))) Gr.Kind = Base::Tuft;
 					// (between the rows a small weed here and there: the hoe has been through)
 					if (G.bBeetRows && What == Drawn::Crop && G.BeetIn(Crop) && (!G.Rg || G.Rg->BeetAt(Seen)))
 					{
@@ -13795,10 +13877,13 @@ namespace LandField
 						}
 						else if (Crop == CpGreenWheat)
 						{
-							ScaleZ *= 0.95;
-							TR = 0.62;
-							TG = 0.84;
-							TB = 0.7;
+							ScaleZ *= G.FieldMonth == 5 ? 0.7 : 0.95; // (knee high in May)
+							if (G.FieldMonth != 5 && G.FieldMonth != 6) // (there it takes the field's own green, below)
+							{
+								TR = 0.62;
+								TG = 0.84;
+								TB = 0.7;
+							}
 						}
 						else if (Crop == CpRye)
 						{
@@ -13873,7 +13958,7 @@ namespace LandField
 							TB *= 0.72;
 						}
 						Scale = 0.8 + 0.4 * U4;
-						ScaleZ = Crop == CpHayCut || Crop == CpGrazed ? 0.7 + 0.4 * U5 : 0.9 + 0.5 * U5;
+						ScaleZ = Crop == CpHayCut || Crop == CpGrazed || Crop == CpSprout ? 0.7 + 0.4 * U5 : 0.9 + 0.5 * U5;
 						break;
 					}
 					case Base::Rosette:
@@ -13892,7 +13977,7 @@ namespace LandField
 						// part of a field than in the next)
 						const double Well = Noise(X / 17.0, Y / 17.0, G.Seed ^ 0xBEE2), Warm = Unit(Hash(H, 7));
 						P.Yaw = static_cast<float>(Beet->Way + (U6 < 0.5 ? 0.0 : Pi) + 0.05 * (U4 - 0.5));
-						Scale = (G.Fd.Month <= 6 ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
+						Scale = (G.Fd.Month == (G.Fd.Lat < 0.0 ? 12 : 6) ? 0.88 : 1.02) * (1.0 + 0.12 * Well) * (0.94 + 0.12 * U4);
 						ScaleZ = Scale * (0.92 + 0.16 * U5);
 						TR = 0.95 + 0.1 * Warm - 0.05 * Well;
 						TB = 1.02 - 0.08 * Warm;
@@ -13947,12 +14032,16 @@ namespace LandField
 					}
 					// (and the corn that of its own field as it is painted, light and all, so that from above it is the same crop
 					// that runs on beyond where the bundles end)
-					if (G.bFullCorn && G.Rg && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
+					// (the bocage's too, in May and June: "fieldmonths")
+					const bool bSpring = !G.Rg && Crop == CpGreenWheat && (G.FieldMonth == 5 || G.FieldMonth == 6);
+					if (((G.bFullCorn && G.Rg) || bSpring) && !G.SnowLay && !bDressed && P.Kind == Base::Wheat)
 					{
 						// (on trial, "fullcorn": a region's corn ripens by its month, green in June and gold in July. A tint
 						// multiplies light, not paint's numbers, so it is reckoned in light: by the numbers a green field's corn
 						// stood orange on it)
-						const Col Paint = Scaled(PaintAt(X, Y, What), 0.96);
+						Col Paint = Scaled(PaintAt(X, Y, What), 0.96);
+						// (spring's ears are the leaves' green, where the mesh has them pale: a little more green than the paint)
+						if (bSpring) Paint = Col{ 0.88 * Paint.R, 1.03 * Paint.G, 0.92 * Paint.B };
 						constexpr double Share = 0.92;
 						P.Tint = Tint8(P.Tint.R / 128.0 * Lerp(1.0, SunLinear(Paint.R) / G.CornMean.R, Share), P.Tint.G / 128.0 * Lerp(1.0, SunLinear(Paint.G) / G.CornMean.G, Share),
 							P.Tint.B / 128.0 * Lerp(1.0, SunLinear(Paint.B) / G.CornMean.B, Share));

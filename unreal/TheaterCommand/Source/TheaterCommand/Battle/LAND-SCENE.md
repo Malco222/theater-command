@@ -1220,7 +1220,7 @@ same tufts of grass as on a meadow. Without `fieldrows` there was only a green f
 - **The ground under them** is a lie of its own (`Lies::Beet`, 7): near the camera hoed soil between leaves' shade,
   from 34 m on the leaves' green closing over it, so that the field keeps its colour where the plants end. From high up
   the rows stay open.
-- Which fields: the bocage's roots; the farmland's (`LandFarm::IsBeet`, June to September), in strips too (`BeetAt`).
+- Which fields: the bocage's roots, June to October; the farmland's (`LandFarm::IsBeet`, June to September), in strips too (`BeetAt`).
   Never under snow. A city forwards both to its country.
 - With it came `Lies::Mown` (6), part of `fieldrows`: a meadow cut some weeks ago shows a breath of its swaths, not the
   stripes of fresh stubble.
@@ -1236,6 +1236,22 @@ past the outline, and strews hay round its foot. Paler and greener than before, 
 - The far level (130 + 30 triangles) carries thirty locks of one triangle each. Without them the change from one level to
   the other showed as a line across the meadow, ragged heaps in front and smooth ones behind.
 - Same places and sizes; 2,798 triangles close by against 2,172.
+
+## The hedged country follows the month (`fieldmonths`, ON as a repair)
+
+`CropOf` gave the bocage mid July's crops whatever the month, so a battle in England in January had ripe wheat, poppies
+and haycocks under bare trees. Every other country's fields knew the month already.
+
+- `Impl::CropInMonth` turns July's crop into the month's, each field by its own draw: corn sown in autumn stands a hand
+  high in its drills through the winter (`CpSprout`), green in May (knee high) and June, ripe in July, cut through
+  August; stubble, then ploughed land (`CpTilled`). Roots June to October. Hay cut from mid June, its cocks gone by
+  September; the meadows grow up from May. Pasture is pasture all year. South of the line half a year on.
+- The green corn of May and June is tinted to its field's paint in light, as `fullcorn` does for the farmland; its paint
+  (`SpringWheat`) is greener than July's late field.
+- No flowers from October to March, no poppies outside June to August.
+- July is unchanged, to the bit, and so is every other country (`FieldMonth` stays 0 there). The far fields beyond the
+  tiles follow, since they ask `CropOf` too.
+- Corn hides men from the film camera only where it stands (`IsCorn`), so in winter the open fields are open.
 
 ## Each gun its own flash (release 2, off until passed)
 

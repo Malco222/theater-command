@@ -1701,6 +1701,9 @@ int main(int Argc, char** Argv)
 	std::printf("  %d parcels in the field and its band, mean %.0f m across; %d lanes, %.1f km; %.1f km of banks and walls; %d gates; %d hedges opened by the recording's vehicles\n", T.Parcels, T.ParcelMean, T.Lanes,
 	            T.LaneKm, T.HedgeKm, T.Gates, T.WayGaps);
 	std::printf("  village: %d houses, barns and byres (%d damaged), church %s, %d farmsteads\n", T.Houses, T.Damaged, T.bChurch ? "yes" : "no", T.Farmsteads);
+	// (the bocage's fields in another month than July: the trial "fieldmonths"; as the month is north of the line)
+	const int FieldMonth = !F.Steppe.bOn && !bRegion && F.Tried("fieldmonths") ? (F.Lat < 0.0 ? (F.Month + 5) % 12 + 1 : F.Month) : 0;
+	const bool bCornStands = FieldMonth <= 0 || (FieldMonth >= 5 && FieldMonth <= 8);
 	{
 		// What the fields grow, by their ground in the field (a 4 m sample): mid-July, the harvest barely begun (the
 		// environment review of 22 November: stubble 3% of the arable at most, the barley's only).
@@ -1713,13 +1716,20 @@ int main(int Argc, char** Argv)
 				if (C.empty()) continue;
 				Area[C] += 16.0;
 				All += 16.0;
-				if (C == "wheat" || C == "barley" || C == "oats" || C == "green wheat" || C == "stubble" || C == "roots" || C == "rye") Arable += 16.0;
+				if (C == "wheat" || C == "barley" || C == "oats" || C == "green wheat" || C == "stubble" || C == "roots" || C == "rye" || C == "young corn" || C == "ploughed") Arable += 16.0;
 				else Grass += 16.0;
 			}
 		std::string Line;
 		for (const auto& Kv : Area) Line += Kv.first + Fmt(" %.0f%%, ", 100.0 * Kv.second / std::max(1.0, All));
 		std::printf("  crops by ground: %sarable %.0f%%, grass %.0f%%\n", Line.c_str(), 100.0 * Arable / std::max(1.0, All), 100.0 * Grass / std::max(1.0, All));
-		if (Arable > 0.0 && !F.Steppe.bOn && !bRegion) // Normandy's July only: a region's harvest keeps its own calendar
+		if (FieldMonth > 0)
+		{
+			const double Standing = Area["wheat"] + Area["barley"] + Area["oats"] + Area["green wheat"];
+			const bool bHay = FieldMonth >= 6 && FieldMonth <= 8, bRoots = FieldMonth >= 6 && FieldMonth <= 10;
+			Check((bCornStands || Standing == 0.0) && (bHay || Area["hay cut"] == 0.0) && (bRoots || Area["roots"] == 0.0) && (!bCornStands || Standing > 0.1 * Arable), "the hedged fields are their month's: corn stands from May to August, hay lies from June to August, roots stand from June to October",
+				Fmt("month %.0f: %.0f%% of the arable standing corn, hay cut %.0f sq m, roots %.0f sq m", static_cast<double>(FieldMonth), 100.0 * Standing / std::max(1.0, Arable), Area["hay cut"], Area["roots"]));
+		}
+		if (Arable > 0.0 && !F.Steppe.bOn && !bRegion && (FieldMonth <= 0 || FieldMonth == 7)) // Normandy's July only: a region's harvest keeps its own calendar
 			Check(Area["stubble"] <= 0.035 * Arable, "mid-July: the harvest barely begun (stubble 3% of the arable at most)", Fmt("stubble %.1f%% of the arable", 100.0 * Area["stubble"] / Arable));
 	}
 	if (F.Tried("openroads") && (F.Steppe.bOn || bRegion))
@@ -3922,7 +3932,8 @@ int main(int Argc, char** Argv)
 				Check(T.CowPathKm > 0.5 && Into > 0 && Pathed == 0, "cow paths along the pastures' hedges laid, and under the snow: none trodden through it",
 				      Fmt("%.1f km, %.0f of %.0f gateways with a path showing", T.CowPathKm, Pathed, Into));
 			else
-			Check(T.CowPathKm > 0.5 && Into > 0 && Pathed * 10 >= Into * 8 && Bare < 0.2, "cow paths along the pastures' hedges and out of eight in ten of their gateways, trodden bare",
+			// (in another month than July hay meadows are grazed too, without paths of their own: "fieldmonths")
+			Check(T.CowPathKm > 0.5 && Into > 0 && Pathed * 100 >= Into * (FieldMonth > 0 ? 65 : 80) && Bare < (FieldMonth > 0 ? 0.25 : 0.2), "cow paths along the pastures' hedges and out of eight in ten of their gateways, trodden bare",
 			      Fmt("%.1f km, %.0f of %.0f gateways, grass on them %.2f of round them", T.CowPathKm, Pathed, Into, Bare));
 			Check(Unlike == 0, F.Tried("worndown") ? "no piece of earth laid along a cow path (the ground itself is worn)" : "a cow path's pieces of earth lie where it is told to be",
 			      Fmt("%.0f gateways unlike", Unlike));
@@ -5390,7 +5401,7 @@ int main(int Argc, char** Argv)
 			Check(R.Pieces() > 2000 && ByKind[2] > 100 && ByKind[1] == 0 && ByKind[3] >= 1, F.Rain > 0.0 ? "tanks driven across the rain's wet field leave their marks in corn and torn earth, none pressed on grass" : "tanks driven across the thaw's field leave their marks in corn and torn earth, none pressed on grass",
 				Fmt("%.0f pieces, %.0f in corn, %.0f torn earth, %.0f on grass", R.Pieces(), ByKind[2], ByKind[3], ByKind[1]));
 		else
-		Check(R.Pieces() > 2000 && ByKind[2] > 100 && ByKind[1] > 100, "tanks driven across the field leave their marks in corn and on grass",
+		Check(R.Pieces() > 2000 && (bCornStands ? ByKind[2] > 100 : ByKind[2] == 0) && ByKind[1] > 100, "tanks driven across the field leave their marks in corn and on grass",
 			Fmt("%.0f pieces, %.0f in corn, %.0f on grass", R.Pieces(), ByKind[2], ByKind[1]));
 		Check(EdgeOff / std::max(1L, Edges) < 0.5 && WorstEdge <= 3, "a track mark's edge is the ground's own colour", Fmt("off by %.2f, worst %.0f", EdgeOff / std::max(1L, Edges), WorstEdge));
 		const double Eb = EdgeBand / std::max(1L, Bands), Bp = BandPress / std::max(1L, Bands);
@@ -5403,7 +5414,7 @@ int main(int Argc, char** Argv)
 			Fmt("%.1f%% under, 95%% %.3f m over, %zu points measured", 100.0 * Buried, Pctl(Over, 0.95), Over.size()));
 		// (a river of water keeps the corn off its banks, so fewer of these tanks' ways cross any)
 		const int CornLeast = G.WaterSheet().Empty() ? 50 : 20;
-		Check(((bRegion && CornMid == 0) || (CornMid > CornLeast && CornMidFlat >= CornMid * 0.98)) && OtherMid > 50 && OtherMidFlat <= OtherMid * 0.03 && UnderFlat >= Under_ * 0.98 && BeyondFlat <= Beyond * 0.03,
+		Check((((bRegion || !bCornStands) && CornMid == 0) || (CornMid > CornLeast && CornMidFlat >= CornMid * 0.98)) && OtherMid > 50 && OtherMidFlat <= OtherMid * 0.03 && UnderFlat >= Under_ * 0.98 && BeyondFlat <= Beyond * 0.03,
 			"the corn between a tank's tracks lies flat, and only there", Fmt("corn %.0f of %.0f, grass %.0f of %.0f, ", CornMidFlat, CornMid, OtherMidFlat, OtherMid) + Fmt("under %.0f of %.0f, beyond %.0f of ", UnderFlat, Under_, BeyondFlat) + Fmt("%.0f", Beyond));
 		// (on the steppe most of the ground is standing corn, so nearly every piece lays its flattened strip as well: a
 		// little more a frame, still a quarter of a millisecond for forty tanks)
