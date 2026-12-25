@@ -1,10 +1,11 @@
 // The second front comes when the map says so (release 2, behind g.flags.secondfront, off as shipped).
 //
-// The find (the computer opponent thread, 25 December 2026: sixteen whole wars between the computers on the whole
-// world, seven years each, on the rules of that night's update): Britain and America never opened a second front in
-// Europe. Not once did a western corps stand on French, Italian or German ground before Germany fell; the Soviet
-// Union beat Germany alone between May 1943 and March 1945 and ended the war holding Germany, northern Italy and
-// part of France. Britain kept eleven to twenty-six corps at home for five years and sent none across the Channel.
+// The find (the computer opponent thread, 25 December 2026: whole wars between the computers on the whole world,
+// seven years each, on the rules of that night's update): Britain and America opened no real second front in
+// Europe. Of eight wars read landing by landing, four had no western landing in France before Germany fell, and
+// four had one British landing of three or four corps two to four months before the end; America took Sardinia in
+// two. The Soviet Union beat Germany alone between August 1943 and June 1945 and ended the war holding Germany,
+// northern Italy and part of France. Britain kept eleven to twenty-six corps at home for five years.
 //
 // Two gates stood in the way, and both went by the calendar:
 //   - history's months for the great landings (open.json 'descent.planned', 'from'; history.json 'shores', 'usual';
@@ -32,32 +33,51 @@
 //     from which his troopships have a way to the home coast at a risk a staff would run, and no more of them than
 //     his shipping carries in two months. An enemy who gathers an army on the Channel and can cross it pins
 //     Britain's army at home; one whose army has gone east, or whose ships the fleet keeps off the narrow seas,
-//     frees it.
+//     frees it. The guard is never more than the record's share: the rule frees corps and pins none.
 //
-//     The guard is never more than the record's share: the rule frees corps and pins none;
-//   - a staff that means to cross against an enemy it holds a fresh reading on fills its quay by rail, tanks and
-//     all, as America fills its door quay (staff.ts earlyDoor, ai.ts mass): an army at home stands a corps to a
-//     harbour, and a quay was filled only from places with two.
+// Those two alone moved no landing (twelve test wars of the same night, a bare coast among them): THE CALENDAR WAS
+// NOT THE BRAKE. The staffs read their opening from the summer of 1941 and landed in the same months, because no
+// force ever stood ready. So the rule has a second half, the invasion army, in four pieces:
+//   - the plan ('plan', planOn, planFor): a staff that reads an opening holds a plan against that enemy for
+//     'plan.stand' months past its last reading (the reading lapses as he weakens, the month the calendar would
+//     have begun). While it stands the shore stays open, the staffs of one alliance reckon each other's landing
+//     forces beside their own wave (staff.ts planBeside: each alone was refused by its own test of strength in
+//     every month of every war), America's Atlantic share of ships rises to 'plan.atlantic' until 'plan.army' field
+//     corps stand across (world.ts oceanShares; the Pacific's runs and banks untouched, by that thread's terms),
+//     and after the months the war dealt the staff to prepare it lands the month every test passes, without the
+//     monthly dice. (planFor is also the call a promise between allies makes for each month it stands: the
+//     allied meetings thread's pledges.ts, not in this tree.);
+//   - the landing force at home (ai.ts invasionQuay, mass, hold, watchRelief; staff.ts seaBase): the quay is
+//     filled by rail, tanks and all, with fighting corps at 'plan.fit' of their men, and kept 'plan.wait' months
+//     through a shut lane. Machine-gun, mortar and anti-tank brigades stand the harbour watch in the corps' place
+//     while the home commands cover the guard the staff reckons. (Britain's "force of three" at Cornwall had been
+//     three machine-gun brigades, which may not land alone, for a year.);
+//   - the armies abroad (staff.ts abroad, lodgment; ai.ts callToQuay, quayInTheatre): the map says whether an army
+//     overseas has work left, enemy troops the staff knows of within 'plan.clear' marches of its harbours, and not
+//     a quiet season or empty enemy ground somewhere on its continent. With none left it is called to a quay, from
+//     as far as 'plan.reach' marches, and sails on: the army of the Nile down the Red Sea, then for Rhodes,
+//     Sardinia, Sicily and the mainland;
+//   - three older faults of the whole-world map, each found by replaying a war and mended only behind this switch:
+//     a colonial landing read as short against armies a continent away; a quay named three marches outside its
+//     theatre's ground, which nobody was called to for seventeen months; and a quay named for garrison remnants
+//     that can make no landing force.
 //
-// What the test wars showed (the same night; twelve more wars on Europe's chart and the whole world, a bare coast
-// among them): THE CALENDAR WAS NOT THE BRAKE. With this on the staffs read their opening from the summer of 1941
-// (Britain's on Germany in 13 to 30 months of a war, America's from 1942) and land in the same months as with it
-// off. What holds them is the force:
-//   - of Britain's nine to fourteen corps at home, eight are home commands that hold in place (ruling 229) and one
-//     to three are free; a landing asks three at one quay and a wave the beach's defenders cannot throw back
-//     (ashore.ts): the staff's own test of strength refused every French harbour, guarded or bare;
-//   - the corps Britain raises are shipped to Egypt as they come (middleeast.ts reinforce) and, on the whole
-//     world, to India, Malaya and the islands: 56 to 86 corps in all by 1942-43, eleven to fourteen of them at home;
-//   - America's staff waits for nine corps across the ocean (open.json 'with') and they arrive one in two or three
-//     months: nine stood in Britain in May 1944;
-//   - German aircraft close the Channel to troopships; the way round to Brittany runs a risk of 0.18 to 0.33
-//     against the 0.25 a staff runs, by where the Home Fleet stands that month.
-// So this rule is the first half of a second front and moves nothing alone: the second half is an invasion army,
-// a staff that reads the opening and keeps what it raises at home for it, with America's shipping beside it. It
-// stays off, and is not offered to the player, until that half is built and the two are measured together.
+// What eight whole wars show with all of it on, against the same eight seeds with it off (History's shape, the
+// whole world, seven years each; the same seed is another war once a staff rule differs, so they read as two
+// samples of eight and not as pairs):
+//   - a western landing in France before Germany fell in eight of eight (four of eight off), the first of them 1 to
+//     39 months before the fall, ten in the middle (two to four off); up to 3 to 18 western corps stood in France,
+//     eight in the middle (none to six off);
+//   - Italy's own ground (Sardinia, Sicily, Naples, Apulia) was landed on in six wars (two off), Rhodes in seven;
+//   - of thirty-five landings four were thrown back at the beach, and one beachhead (Bordeaux, August 1942) was
+//     lost and taken again in 1944: every test of a landing is the staff's own, and the corps on the ground decide;
+//   - Germany fell no sooner: month 50 to 74, mean 59.9 (58.6 off). What changes is who stands where at the end;
+//   - Japan fell in month 52 to 79, mean 66.9 (63.6 off): three months later, inside the spread of eight wars and
+//     not shown to be the rule's doing, though the ships that carry America's army to Europe carry none west.
 //
-// Nothing here is read with the switch off, and nothing is written. It needs 'Countries take their chance' for the
-// reading; with that off the dates stand as they did and only the guard at home changes.
+// Nothing here is read with the switch off, and nothing is written: four plays of eight to sixty months, seated and
+// unseated, on Europe's chart and the whole world, give the same save to the last character. It needs 'Countries
+// take their chance' for the reading; with that off the dates stand as they did and only the guard at home changes.
 
 import data from '../../data/campaign/secondfront.json';
 import type { Game } from './types';
