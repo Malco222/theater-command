@@ -14,7 +14,7 @@
 class FCampaignWorldRivers
 {
 public:
-	/** The courses, read once from Content/Data/Campaign/rivers-world.bin. Call it first from the game's own thread. */
+	/** The courses, read once from Content/Data/Campaign/rivers-world.bin by the first thread to ask; any other that asks meanwhile waits for it. */
 	static const FCampaignWorldRivers& Get();
 
 	bool IsLoaded() const { return Courses.Num() > 0; }

@@ -1122,7 +1122,8 @@ export function noteReadings(g: Game): void {
   if (nat && st && g.nations[nat].alive && st.reach?.some((m) => m.t === g.turn)) noteReach(g, nat, st);
 }
 
-function termsAt(g: Game, nat: string, r: Region, months: number, read = promiseOdds(g, nat, r)): PromiseTerms {
+/** (`earns`: what the nation earns a month, where the caller has it: the list of towns asked for it once for every length of time in every town.) */
+function termsAt(g: Game, nat: string, r: Region, months: number, read = promiseOdds(g, nat, r), earns = income(g, nat)): PromiseTerms {
   const P = GOV.promise, swing = GOV.forms[formOf(nat)].swing;
   // The reading the cabinet goes by: the odds and the depth together, as they stood on the best day it remembers.
   const odds = read.odds, depth = read.depth;
@@ -1131,7 +1132,7 @@ function termsAt(g: Game, nat: string, r: Region, months: number, read = promise
   const size = P.size[townSize(g, r)] ?? 1;
   // Within a band a shorter day pays a little more: the longest is no longer always the right pick.
   const longest = P.months[P.months.length - 1], haste = 1 + (P.haste * (longest - months)) / Math.max(1, longest - P.months[0]);
-  const capital = band.capital ? Math.max(1, Math.round(band.capital * size * haste)) : 0, money = round1(income(g, nat) * band.money * size * haste);
+  const capital = band.capital ? Math.max(1, Math.round(band.capital * size * haste)) : 0, money = round1(earns * band.money * size * haste);
   // (What taking it back costs is reckoned from the price as the vow keeps it, rounded, as closeVow charges it.)
   const due = g.turn + months - 1, trust = round1(band.trust * swing * haste), price = round1(band.price * swing), back = round1(price * P.back);
   const parts = [`the cabinet's trust rises ${trust}`];
@@ -1210,9 +1211,10 @@ export function promiseTargets(g: Game, nat: string | null = g.human, most = 8):
   const cap = (x: { w: number }): number => (x.w >= 1000 ? 0 : 1);
   rows.sort((a, b) => cap(a) - cap(b) || a.depth - b.depth || b.w - a.w || a.r.id - b.r.id);
   const caps = rows.filter((x) => cap(x) === 0).slice(0, 3), rest = rows.filter((x) => cap(x) === 1).slice(0, Math.max(0, most - caps.length));
+  const earns = income(g, nat);
   return [...caps, ...rest].map(({ r, depth }) => {
     const read = promiseOdds(g, nat, r, deep);
-    const terms = GOV.promise.months.map((m) => termsAt(g, nat, r, m, read));
+    const terms = GOV.promise.months.map((m) => termsAt(g, nat, r, m, read, earns));
     return { region: r.id, town: townName(r), size: townSize(g, r), holder: r.ctrl, odds: terms[0].odds, depth, terms };
   });
 }

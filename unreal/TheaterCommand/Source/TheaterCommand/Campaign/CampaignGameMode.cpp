@@ -305,6 +305,7 @@ void ACampaignGameMode::LayOutWar()
 	{
 		return;
 	}
+	Table->ReadPieces(Session->GetView()); // (tc.Speed.PiecesTogether: the pieces' model files, read on other threads while the land and the towns are laid)
 	// (Release 2, tc.Speed.WarSpread: in map run 8 the war's first laying took 1.2 to 1.4 s of one frame.) The laying in
 	// its steps, in the order it was always laid. Each reads the session's picture as the step is taken: nothing changes
 	// it between them, for the opening's plate stands over the map and no order is taken until the war is entered.

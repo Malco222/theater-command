@@ -171,6 +171,12 @@ namespace
 		TEXT("1 (default): an order's answer is laid on the table a step a frame: the ground and the armies, then the rest of the table, then the army in hand's orders and the province's card. 0: all in one frame, as before."),
 		ECVF_Default);
 
+	/** (Release 2; the speed work of 25 December 2026: see ACampaignPlayerController::AfterPress.) */
+	TAutoConsoleVariable<int32> CVarPressAside(
+		TEXT("tc.Speed.PressAside"), 0,
+		TEXT("0 (default): a button on a page is answered in the frame it is pressed in, which waits for the rules. 1: the rules answer it on their own thread, with what the page and the army in hand ask after it, and the page changes when the answer is in, a few frames later; the map goes on moving meanwhile. 2: as 1, in a run of steps or pictures too, so that it can be timed. Needs tc.Speed.RulesAside."),
+		ECVF_Default);
+
 	/**
 	 * (Speed, b414 mark 1.) The army in hand after an order that carries the corps that moved into a province, as the
 	 * rules' thread is to ask its questions ahead: see FCampaignSession::MoveAside. Selected: the province whose card is
@@ -5353,6 +5359,7 @@ namespace
 
 void ACampaignPlayerController::OpenPage(const FString& Id)
 {
+	FinishPress(); // (tc.Speed.PressAside)
 	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
 	FCampaignSession* Session = GetSession();
 	if (!Session || IsPageBarred() || Session->GetView().Human.IsEmpty())
@@ -5409,6 +5416,7 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 
 void ACampaignPlayerController::ClosePage()
 {
+	FinishPress(); // (tc.Speed.PressAside: a button's answer still to come is laid on the page it was pressed on)
 	if (HeldBackSquadron != INDEX_NONE)
 	{
 		RejoinHeldBack(); // (closed without its order)
@@ -5420,6 +5428,7 @@ void ACampaignPlayerController::ClosePage()
 
 bool ACampaignPlayerController::StepBackPage()
 {
+	FinishPress(); // (tc.Speed.PressAside)
 	FCampaignSession* Session = GetSession();
 	if (!IsEaseStyle() || !Session || !bPageOpen || PageTrail.Num() == 0)
 	{
@@ -5466,8 +5475,32 @@ void ACampaignPlayerController::ReturnToHomeFront()
 	}
 }
 
+void ACampaignPlayerController::FinishPress()
+{
+	if (bPressOut)
+	{
+		bPressOut = false; // (its Then says so too: here for a press whose war was put away before it was answered)
+		if (FCampaignSession* Session = GetSession())
+		{
+			Session->Deliver(true);
+		}
+	}
+}
+
 void ACampaignPlayerController::PressPage(const FString& Action)
 {
+	if (bPressOut)
+	{
+		// (tc.Speed.PressAside) The button before this one is answered first, and its page laid. A button of a page that
+		// is gone by then is pressed no more. (Copied first: it may be a word of the page about to be read again.)
+		const FString Again = Action, On = Page.Id;
+		FinishPress();
+		if (bPageOpen && Page.Id == On)
+		{
+			PressPage(Again);
+		}
+		return;
+	}
 	FCampaignSession* Session = GetSession();
 	if (!Session || !bPageOpen)
 	{
@@ -5607,10 +5640,70 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		LessonPageChanged();
 		return;
 	}
+	if (const int32 Aside = CVarPressAside.GetValueOnGameThread(); Aside >= 2 || (Aside == 1 && !bScripted))
+	{
+		// (Release 2, tc.Speed.PressAside.) Measured on the MacBook Air's campaign logs of the night of 24 December 2026: a
+		// button's order costs the rules 66 ms on average and 162 at worst, its page read again 50 and 197, all in the frame
+		// of the press. Here the rules answer on their own thread (FCampaignSession::ActAside), with what follows below asked
+		// ahead there in the same order, and AfterPress lays it. The words of the press are copied: a button may be a word of
+		// the page that is about to be read again.
+		const FString Pressed = Action, Room = Page.Id;
+		Session->Deliver(true); // (an army's order still being answered comes first, and may have a page of its own)
+		if (!bPageOpen || Page.Id != Room)
+		{
+			return;
+		}
+		bPressOut = true;
+		const TWeakObjectPtr<ACampaignPlayerController> Self(this);
+		Session->ActAside(Pressed, PageRegion(Room), true,
+			[Room, City = RaiseDesk.City, Selected = SelectedRegion, Army = ArmyRegion, Hand = PickedCorps, bPlain = !bByRail && !bBySea,
+				Adjective = HandAdjective(), Fleet = FleetInHand](const FCampaignSession::FActAnswer& Answer)
+			{
+				// (on the rules' thread: what AfterPress will ask, as it asks it)
+				FCampaignSession::FHandNext Ask;
+				if (Answer.bOk)
+				{
+					Ask.Region = Army;
+					Ask.Ids = Hand;
+					Ask.bPlain = bPlain;
+					Ask.Adjective = Adjective;
+					Ask.Fleet = Army != INDEX_NONE || Fleet == INDEX_NONE ? INDEX_NONE : Answer.Extras.Joined != INDEX_NONE ? Answer.Extras.Joined : Fleet;
+					if (Answer.Extras.Shell != INDEX_NONE || Answer.Extras.SeaFight != INDEX_NONE || Answer.Sorties.Num() > 0 || Answer.Open == TEXT("close"))
+					{
+						return Ask; // (the page is put away: none is read)
+					}
+					if (!Answer.Open.IsEmpty() && Answer.Open != Room)
+					{
+						Ask.Rooms.Emplace(Answer.Open, RegionOfPage(Answer.Open, City, Selected, Army));
+					}
+				}
+				Ask.Rooms.Emplace(Room, RegionOfPage(Room, City, Selected, Army));
+				return Ask;
+			},
+			[Self, Pressed](const FCampaignSession::FActAnswer& Answer)
+			{
+				if (ACampaignPlayerController* Me = Self.Get())
+				{
+					Me->bPressOut = false;
+					Me->AfterPress(Pressed, Answer.bOk, Answer.Note, Answer.Open, Answer.Sorties, Answer.Extras);
+				}
+			});
+		return;
+	}
 	FString Note, Next;
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
 	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
+	AfterPress(Action, bOk, Note, Next, Sorties, Extras);
+}
+
+void ACampaignPlayerController::AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session)
+	{
+		return;
+	}
 	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
 	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
@@ -8058,6 +8151,7 @@ FString ACampaignPlayerController::SafeAnswerOnPage() const
 
 void ACampaignPlayerController::EnterKey()
 {
+	FinishPress(); // (tc.Speed.PressAside: a key pressed after a page's button finds that button answered)
 	if (IsAnswering())
 	{
 		return; // (Speed, b414 mark 1: an order is still being answered, and a hurried second press is not another order)
@@ -8092,6 +8186,7 @@ void ACampaignPlayerController::EscapeKey()
 		KeyShutAt = FPlatformTime::Seconds();
 		return;
 	}
+	FinishPress(); // (tc.Speed.PressAside)
 	if (IsAnswering())
 	{
 		return; // (as Enter)
@@ -8110,6 +8205,7 @@ void ACampaignPlayerController::EscapeKey()
 
 void ACampaignPlayerController::SpaceKey()
 {
+	FinishPress(); // (tc.Speed.PressAside: a key pressed after a page's button finds that button answered)
 	if (IsAnswering())
 	{
 		return; // (as Enter)
@@ -8128,6 +8224,7 @@ void ACampaignPlayerController::SpaceKey()
 
 void ACampaignPlayerController::TabKey()
 {
+	FinishPress(); // (tc.Speed.PressAside: a key pressed after a page's button finds that button answered)
 	if (IsAnswering())
 	{
 		return; // (as Enter)

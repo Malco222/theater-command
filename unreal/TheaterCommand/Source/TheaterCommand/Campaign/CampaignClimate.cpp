@@ -55,13 +55,13 @@ namespace
 
 const FCampaignClimate& FCampaignClimate::Get()
 {
-	static FCampaignClimate Table;
-	static bool bLooked = false;
-	if (!bLooked)
+	// (read by the first thread to ask, and every other waits for it: two sheets may be painted at once, GroundAhead.h)
+	static const FCampaignClimate Table = []()
 	{
-		bLooked = true;
-		Table.Load();
-	}
+		FCampaignClimate Read;
+		Read.Load();
+		return Read;
+	}();
 	return Table;
 }
 

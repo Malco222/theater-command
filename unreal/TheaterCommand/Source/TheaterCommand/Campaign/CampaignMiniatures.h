@@ -439,6 +439,8 @@ struct FMiniatureMesh
 	 * first seven paints). Nothing is built.
 	 */
 	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
+	/** The file of the figure a nation's men stand as: Pose 0 a rifleman, 1 a rider, 2 a pioneer, by the nation's helmet. */
+	static FString FigureFile(const FString& Tag, int32 Pose);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

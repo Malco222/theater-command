@@ -2322,6 +2322,14 @@ private:
 	void FinishAnswer();
 	/** The nation's adjective as the army in hand's tray names it, for the rules' thread, which reads no map. */
 	FString HandAdjective() const;
+	/**
+	 * (tc.Speed.PressAside) What follows a page's button once the rules have answered it: PressPage's second half, run at
+	 * once with the switch off. bPressOut: from such a press until its answer is laid. FinishPress: that answer, now, and
+	 * waited for: called before anything else opens, closes or presses a page, so that everything keeps the order it had.
+	 */
+	void AfterPress(const FString& Action, bool bOk, const FString& Note, const FString& Next, const TArray<FSortie>& Sorties, const FActExtras& Extras);
+	void FinishPress();
+	bool bPressOut = false;
 	/** What follows an order's answer, on the game thread: what OrderTo, ConfirmWar, ConfirmMarch and ResolveAttack did once the rules had answered. */
 	void AfterMarch(int32 RegionId, const TArray<FCorpsMove>& Marches, FString Said, const FString& MarchSays, const FString& MarchMeets, const TOptional<FVector>& Carried);
 	void AfterFarMarch(const TArray<FCorpsMove>& Marches, const FString& Said, bool bWasSpent, const TOptional<FVector>& Carried);
@@ -3107,7 +3115,12 @@ private:
 	{
 		// (Release 2, Quick building: the BUILD screen is read for the city picked on it, and not for the province picked on
 		// the map. Its board asks for no province with that switch off.)
-		return Id == TEXT("home") ? RaiseDesk.City : SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion;
+		return RegionOfPage(Id, RaiseDesk.City, SelectedRegion, ArmyRegion);
+	}
+	/** PageRegion's own rule, given what it reads (tc.Speed.PressAside asks it on the rules' thread). */
+	static int32 RegionOfPage(const FString& Id, int32 City, int32 Selected, int32 Army)
+	{
+		return Id == TEXT("home") ? City : Selected == INDEX_NONE && Id == TEXT("spies") ? Army : Selected;
 	}
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;

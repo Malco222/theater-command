@@ -12,7 +12,7 @@
  * do (they keep to buildings.ts civicNext), so a war nobody plays is the same war with this file or without it.
  */
 import { CIVIC, buildersFull, civicKeep, civicLevel, civicLine, civicPrice, civicRules, civicSum, orderCivic, settledFor, titlesOn, whyNotCivic, type CivicLine, type CivicOrder } from './buildings';
-import { BUDGET, budgeted, ledger, needsOf, provinceYield } from './economy';
+import { BUDGET, budgeted, ledger, needsOf, provinceYield, type Ledger } from './economy';
 import { HOSP, hospOn } from './fieldhospitals';
 import { keepsStores } from './resources';
 import { townName } from './towns';
@@ -42,8 +42,9 @@ export interface TownBooks {
 
 const GROUND_LINES = ['capital', 'factories', 'occupied', 'homeland', 'land', 'ports', 'oil', 'prizes'];
 
-export function townBooks(g: Game, nat: string): TownBooks {
-  const L = ledger(g, nat), keeps = keepsStores(g, nat);
+/** (`L`: his ledger, where the caller has read it already. Here and in planKeeps: one picture or page asks for it many times over.) */
+export function townBooks(g: Game, nat: string, L: Ledger = ledger(g, nat)): TownBooks {
+  const keeps = keepsStores(g, nat);
   const line = (key: string): number => L.income.find((l) => l.key === key)?.amount ?? 0;
   const ground = GROUND_LINES.reduce((sum, key) => sum + line(key), 0);
   const peace = L.changes.find((l) => l.key === 'peace')?.amount ?? 0;
@@ -160,30 +161,11 @@ export interface FactoryOffer { region: number; label: string; cost: number; mon
  * short of now. Home towns and taken towns are judged alike, each by what it would really pay him. Reads only, and costs
  * one reading of the books and one look at each province: the chief's list asks it for every picture of the month.
  */
-export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: FactoryOffer | null = null): TownsWorth {
+export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: FactoryOffer | null = null, looked: TownsLooked | null = null): TownsWorth {
   const n = g.nations[nat], none: TownsWorth = { all: [], best: [], small: 0, pays: 0 };
   if (!civicRules(g) || !n?.alive || !budgeted(g)) return none;
-  const b = townBooks(g, nat), wards = needs.men ? woundedNear(g, nat) : null;
-  const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
-  for (const r of g.regions) {
-    if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
-    for (const l of CIVIC.lines) {
-      const has = civicLevel(g, l.id, r.id);
-      if (has >= TOP || whyNotCivic(g, nat, r, l.id) !== null) continue;
-      free.add(r.id);
-      const men = l.id === 'hospital' ? wards?.get(r.id) ?? 0 : 0;
-      const pays = !!(l.money || l.tax || l.occupiedShare || (l.sup && !b.keeps));
-      if (!pays && !(l.sup && needs.farms > 0) && men < TOWN_WORTH.wounded) continue;
-      const { cost, months, repair } = civicPrice(g, l, r.id, has + 1), gain = pays ? townGain(g, nat, b, r, l.id) : 0, back = backIn(cost, gain);
-      const o: WorthOffer = { region: r.id, town: '', own: r.owner === nat, line: l.id, label: l.levels[has], level: has + 1, repair, cost, months, gain, back, need: '' };
-      if (l.sup && b.keeps) farms.push(o);
-      else if (men >= TOWN_WORTH.wounded) all.push({ ...o, need: `Men are short, and this brings about ${(Math.round(men / 100) * 100).toLocaleString('en-US')} more of your wounded back each month.` });
-      else if (back <= TOWN_WORTH.back) all.push(o);
-    }
-  }
-  // (Only as many farms as would cover what is missing, the cheapest first: forty farms are not asked for where five would do.)
-  farms.sort((x, y) => (y.own ? 1 : 0) - (x.own ? 1 : 0) || x.cost - y.cost || x.region - y.region);
-  for (const o of farms.slice(0, needs.farms)) all.push({ ...o, need: 'Your supplies are running down, and this sends more.' });
+  const { b, all: found, free } = looked ?? lookAtTowns(g, nat, needs);
+  const all = found.slice();
   // (A factory needs no plot; it is listed where the builders of the town have nothing else in hand, and only where it pays or opens the way to tanks.)
   const at = factory ? g.regions[factory.region] : undefined;
   if (factory && at?.ctrl === nat && !buildersFull(g, nat, at.id)) {
@@ -209,12 +191,42 @@ export function townsWorth(g: Game, nat: string, needs: TownNeeds, factory: Fact
 }
 
 /**
+ * The look at each province the list is made from: every building that is worth its price or gives what he is short of,
+ * a factory apart, and the towns that can take one. (Speed, 25 December 2026: a page asks for the list with the factory
+ * and without it, and looked at every province twice.) The list takes a copy and changes nothing here but the towns' names.
+ */
+export interface TownsLooked { b: TownBooks; all: WorthOffer[]; free: Set<number> }
+export function lookAtTowns(g: Game, nat: string, needs: TownNeeds, b: TownBooks = townBooks(g, nat)): TownsLooked {
+  const wards = needs.men ? woundedNear(g, nat) : null;
+  const all: WorthOffer[] = [], farms: WorthOffer[] = [], free = new Set<number>();
+  for (const r of g.regions) {
+    if (r.ctrl !== nat || buildersFull(g, nat, r.id)) continue;
+    for (const l of CIVIC.lines) {
+      const has = civicLevel(g, l.id, r.id);
+      if (has >= TOP || whyNotCivic(g, nat, r, l.id) !== null) continue;
+      free.add(r.id);
+      const men = l.id === 'hospital' ? wards?.get(r.id) ?? 0 : 0;
+      const pays = !!(l.money || l.tax || l.occupiedShare || (l.sup && !b.keeps));
+      if (!pays && !(l.sup && needs.farms > 0) && men < TOWN_WORTH.wounded) continue;
+      const { cost, months, repair } = civicPrice(g, l, r.id, has + 1), gain = pays ? townGain(g, nat, b, r, l.id) : 0, back = backIn(cost, gain);
+      const o: WorthOffer = { region: r.id, town: '', own: r.owner === nat, line: l.id, label: l.levels[has], level: has + 1, repair, cost, months, gain, back, need: '' };
+      if (l.sup && b.keeps) farms.push(o);
+      else if (men >= TOWN_WORTH.wounded) all.push({ ...o, need: `Men are short, and this brings about ${(Math.round(men / 100) * 100).toLocaleString('en-US')} more of your wounded back each month.` });
+      else if (back <= TOWN_WORTH.back) all.push(o);
+    }
+  }
+  // (Only as many farms as would cover what is missing, the cheapest first: forty farms are not asked for where five would do.)
+  farms.sort((x, y) => (y.own ? 1 : 0) - (x.own ? 1 : 0) || x.cost - y.cost || x.region - y.region);
+  for (const o of farms.slice(0, needs.farms)) all.push({ ...o, need: 'Your supplies are running down, and this sends more.' });
+  return { b, all, free };
+}
+
+/**
  * What the staff's plan leaves in his treasury, in points: about two months of what his forces cost and of what he
  * orders a month (what is on order now, each spread over its months), never more than the flat sum every country's
  * builders keep (CIVIC.ai.reserve). (Find 5: "The staff's plan row keeps 3,000 back, so a small country never sees it.")
  */
-export function planKeeps(g: Game, nat: string): number {
-  const L = ledger(g, nat);
+export function planKeeps(g: Game, nat: string, L: Ledger = ledger(g, nat)): number {
   const orders = g.nations[nat].queue.reduce((sum, b) => sum + b.cost / Math.max(1, b.eta - b.ordered), 0);
   return Math.min(CIVIC.ai.reserve, TOWN_WORTH.upkeep * (L.upkeepTotal + orders)) + Math.max(0, -L.net);
 }
@@ -254,8 +266,8 @@ export function worthPlan(g: Game, nat: string, all: WorthOffer[], leave: number
 }
 
 /** What a card says of each building it offers a man in his own towns: the words of worthSaid over the building's own (`effect`), and the months its price takes to come back; the books read once for all of them. */
-export function offerWords(g: Game, nat: string, w: TownsWorth): (region: number, line: string, cost: number, effect: string) => { said: string; back: number } {
-  const b = budgeted(g) && g.nations[nat]?.alive ? townBooks(g, nat) : null;
+export function offerWords(g: Game, nat: string, w: TownsWorth, books: TownBooks | null = null): (region: number, line: string, cost: number, effect: string) => { said: string; back: number } {
+  const b = budgeted(g) && g.nations[nat]?.alive ? books ?? townBooks(g, nat) : null;
   const needs = new Map(w.all.filter((o) => o.need).map((o) => [`${o.region}:${o.line}`, o.need]));
   return (region, line, cost, effect) => {
     if (!b || !g.regions[region]) return { said: effect, back: Infinity };

@@ -589,6 +589,20 @@ FString FMiniatureMesh::FigureKit(const FString& Tag, TArray<FLinearColor>* OutP
 	return Heads[FMath::Clamp(static_cast<int32>(K.Helmet), 0, 11)];
 }
 
+/** The file of a figure in one of the three poses (a rifleman, a rider, a pioneer) under one of the twelve helmets. */
+static FString FigureNamed(int32 Pose, SoldierParts::EHelmet Helmet)
+{
+	static const TCHAR* const Poses[] = { TEXT("Rifleman_"), TEXT("Rider_"), TEXT("Pioneer_") };
+	static const TCHAR* const Helmets[] = { TEXT("Pot"), TEXT("Stahl"), TEXT("Brodie"), TEXT("Soviet"), TEXT("Adrian"), TEXT("Round"), TEXT("Eastern"), TEXT("Cap"), TEXT("Dome"),
+		TEXT("Peaked"), TEXT("Sun"), TEXT("Fieldcap") };
+	return FString(Poses[FMath::Clamp(Pose, 0, 2)]) + Helmets[FMath::Clamp(static_cast<int32>(Helmet), 0, 11)];
+}
+
+FString FMiniatureMesh::FigureFile(const FString& Tag, int32 Pose)
+{
+	return FigureNamed(Pose, SoldierParts::KitFor(Tag).Helmet);
+}
+
 void FMiniatureMesh::Soldier(const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFine)
 {
 	Figure(Tag, 0, Where, Metre, Turn, bFine);
@@ -612,17 +626,13 @@ void FMiniatureMesh::Figure(const FString& Tag, int32 Pose, const FVector& Where
 		// a rider on his horse and a pioneer with his shovel for each helmet, painted in the nation's own kit. On
 		// the table the plainer of its two meshes is used, since a base carries several of them.
 		const SoldierParts::FKit K = SoldierParts::KitFor(Tag);
-		static const TCHAR* const Poses[] = { TEXT("Rifleman_"), TEXT("Rider_"), TEXT("Pioneer_") };
-		static const TCHAR* const Helmets[] = { TEXT("Pot"), TEXT("Stahl"), TEXT("Brodie"), TEXT("Soviet"), TEXT("Adrian"), TEXT("Round"), TEXT("Eastern"), TEXT("Cap"), TEXT("Dome"),
-			TEXT("Peaked"), TEXT("Sun"), TEXT("Fieldcap") };
 		// (the horse's coat is one of three, by the nation, as on the figure built in code)
 		const FLinearColor Coats[3] = { SoldierParts::Hex(TEXT("5B3A26")), SoldierParts::Hex(TEXT("3A2A20")), SoldierParts::Hex(TEXT("7A5636")) };
 		const FLinearColor Coat = Coats[GetTypeHash(K.Tunic.ToFColor(true).ToHex()) % 3];
 		const TArray<FLinearColor> Kit = { K.Tunic, K.Trousers, K.Boots, K.bTallBoots ? K.Boots : K.Lower, K.Straps, K.HelmetPaint, K.Pack,
 			SoldierParts::Hex(TEXT("C49A78")), SoldierParts::Hex(TEXT("5E4128")), SoldierParts::Hex(TEXT("2E2F31")),
 			Coat, Coat * 0.35f, K.Straps * 0.9f, SoldierParts::Hex(TEXT("5C5A48")), SoldierParts::Hex(TEXT("2A2420")) };
-		const FString Name = FString(Poses[Pose]) + Helmets[FMath::Clamp(static_cast<int32>(K.Helmet), 0, 11)];
-		if (Sculpted(Name, Tag, Where, Metre, Turn, !bFine, &Kit))
+		if (Sculpted(FigureNamed(Pose, K.Helmet), Tag, Where, Metre, Turn, !bFine, &Kit))
 		{
 			return;
 		}

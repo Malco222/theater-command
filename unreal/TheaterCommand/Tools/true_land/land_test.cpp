@@ -90,15 +90,17 @@ void ACampaignMapActor::TestLayRivers()
 	const int32 Kind = 0;
 	const double Lift = 0.12;
 	auto GroundAt = [this](double X, double Y) { return static_cast<float>(HeightAt(X, Y)); };
-	RiverCuts.Reset();
-	for (int32 RiverIndex = 0; RiverIndex < Land.Rivers.Num(); ++RiverIndex)
+	TArray<FRiverCut>& Cuts = RiverCuts;
+	Cuts.Reset();
+	auto LayRiver = [&](int32 RiverIndex)
 	{
 		const TArray<FVector2D> Path = Land.Rivers[RiverIndex].Course;
 		const double Broad = TestBroads.IsValidIndex(RiverIndex) ? TestBroads[RiverIndex] : 0.9;
 		RiverPaths.Add(Path);
 		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
 #include "true_rivers.inc"
-	}
+	};
+	for (int32 RiverIndex = 0; RiverIndex < Land.Rivers.Num(); ++RiverIndex) { LayRiver(RiverIndex); }
 	Wants(PlainInks[0].Num() == Into.Vertices.Num() && InkRegions[0].Num() == Into.Vertices.Num(), "a river's point has no ink kept");
 }
 

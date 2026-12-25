@@ -10,7 +10,7 @@ import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOpti
 import { planSeaBattle, type SeaPlan } from './seaplan';
 import { attackTargets, fleetAttackOn, orderFleetAttack, planFleetAttack, whyNotFleetAttack, type FleetAttackPlan, type FleetAttackResult } from './fleetattack';
 import {
-  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
+  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidCount, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
   type AirfieldCard, type AirfieldRow, type BaseOption, type DayNight, type GroupJob, type GroupRow, type RaidKind, type RaidKindView, type RaidPlan, type RaidReplay, type RaidTarget,
 } from './airwar';
 import { beachOpen } from './secondwave';
@@ -496,8 +496,15 @@ const ownOrder = (g: Game, c: Corps): boolean => c.nat === g.human && canOrder(g
 
 export interface Reach { cost: number; prev: number; attack: boolean }
 
-/** Every region this corps could get to this month, and the enemy-held ones it could attack. */
-export function reach(g: Game, c: Corps): Map<number, Reach> {
+/**
+ * Every region this corps could get to this month, and the enemy-held ones it could attack.
+ *
+ * (Speed, 25 December 2026.) `near`: for an asker who will look up a few places only, how many provinces each province
+ * stands from the nearest of them (marches.ts hopsTo). A place too far from all of them to be of any use with what is
+ * left of the month is then not marched on from, and the answer is whole for those places and may lack others. It rests
+ * on what enemyReach's `asked` rests on (marches.ts): no step costs less than one week. The rules never give it.
+ */
+export function reach(g: Game, c: Corps, near?: Int32Array): Map<number, Reach> {
   const out = new Map<number, Reach>();
   if (c.kind === 'fort' || c.ap <= 0) return out;
   out.set(c.reg, { cost: 0, prev: -1, attack: false });
@@ -510,6 +517,7 @@ export function reach(g: Game, c: Corps): Map<number, Reach> {
     open.sort((a, b) => out.get(a)!.cost - out.get(b)!.cost);
     const a = open.shift()!;
     const ca = out.get(a)!.cost;
+    if (near && near[a] > Math.ceil(c.ap - ca)) continue;
     for (const j of g.regions[a].nb) {
       const r = g.regions[j];
       const friendly = allied(g, c.nat, r.ctrl);
@@ -2349,14 +2357,16 @@ export const EVE_NO_RAID = 'It is the eve of war: no raid flies until the first 
 const eveRaid = (g: Game, kind: RaidKind): boolean => onEve(g) && kind !== 'recon';
 const eveMenu = (g: Game, menu: RaidKindView[]): RaidKindView[] => (onEve(g) ? menu.map((k) => (k.key === 'recon' ? k : { ...k, targets: 0, why: EVE_NO_RAID })) : menu);
 
-/** The raid planner's menu: each kind of raid and how many targets are in reach this month. */
-export const raidMenu = (g: Game): RaidKindView[] => eveMenu(g, raidKinds(g, g.human));
+/** The raid planner's menu: each kind of raid (or the one asked for) and how many targets are in reach this month. */
+export const raidMenu = (g: Game, only: RaidKind | null = null): RaidKindView[] => eveMenu(g, raidKinds(g, g.human, only));
 
 /** The same menu with a bombing raid named once, by day or by night (the design director's ruling 117, point 6). */
 export const raidMenuOne = (g: Game): RaidKindView[] => eveMenu(g, raidKindsOne(g, g.human));
 
 /** Every target for one kind of raid, nearest first. With `lead`, only those that one of the player's groups can fly against. */
 export const raidTargetsFor = (g: Game, kind: RaidKind, lead = -1): RaidTarget[] => (eveRaid(g, kind) ? [] : raidTargets(g, kind, g.human, lead));
+/** How many there are, without weighing each up. */
+export const raidCountFor = (g: Game, kind: RaidKind, lead = -1): number => (eveRaid(g, kind) ? 0 : raidCount(g, kind, g.human, lead));
 
 /**
  * A raid weighed up before it is ordered: who could fly it, who is going, what will meet it, the chance of success,
