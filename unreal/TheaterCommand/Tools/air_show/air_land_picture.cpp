@@ -289,6 +289,7 @@ int main(int Argc, char** Argv)
 	{
 		AirLand::SunAt(std::atof(Argv[6]), P.Month, std::atof(Argv[7]), P.NorthX, P.NorthY, P.SunX, P.SunY, P.SunZ);
 	}
+	P.bStreets = std::getenv("AIR_LAND_OLD_TOWN") == nullptr; // (AIR-SCENE.md item 172; the older rows by that word)
 	if (const char* K = std::getenv("AIR_LAND_AT"))
 	{
 		// (the ground's climate at that place, Battle/AirLandClimate; the sun stays the one asked for)

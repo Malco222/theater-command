@@ -2749,6 +2749,9 @@ void AAirBattle::PaintLand()
 			*AirParts::Wide(AirLandClimate::Line(AirLandClimate::Choose(P.Latitude, P.Longitude, P.Month))));
 	}
 	P.Seed = S.Recording.Seed ? S.Recording.Seed : 238;
+	// (the town on streets of its own, every block another: AIR-SCENE.md item 172. -TheaterAirOldTown: the rows of like
+	// houses that ran on across a whole quarter, as before)
+	P.bStreets = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldTown"));
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
 	P.SunY = Sun.X;
@@ -3008,6 +3011,15 @@ void AAirBattle::LayLand()
 		Made.Seconds, LoudPaint() ? TEXT("its loops at the frame's priority: -TheaterAirLoudPaint")
 			: AirBands::OwnHands() ? TEXT("on threads of its own") : TEXT("its loops at the background's priority"),
 		FPlatformTime::Seconds() - LandAsked);
+	if (Count.Blocks > 0)
+	{
+		UE_LOG(LogTheater, Log, TEXT("Air battle ground: the town has streets of its own: %d blocks, %d squares, %d schools, %d works among them (-TheaterAirOldTown: the older rows)."),
+			Count.Blocks, Count.Squares, Count.Schools, Count.Factories);
+	}
+	else
+	{
+		UE_LOG(LogTheater, Log, TEXT("Air battle ground: the town in its older rows, or none (-TheaterAirOldTown, or a place without a town)."));
+	}
 	// (the pictures are on the drawing thread now: the copies here are let go, all but the near picture's own texels
 	// and the painter, for the craters)
 	if (Made.Levels.Num() > 0 && Made.Levels[0].Each.Num() > 0 && LandPictures.Num() > 0)
