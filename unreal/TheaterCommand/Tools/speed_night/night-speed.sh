@@ -137,6 +137,49 @@
 #                            (Brian's card of 24 Dec 19:46Z); if the freeze at the fight's start is back, tell the speed thread and the row goes
 #                            off. The bursts left (the film's first close cuts) now have the game's names under them: the next sheets to hang.
 #                            A game without the switch leaves this piece out, unmarked
+#   speed-pipes2-vin  5 min  BY NAME ONLY (25 Dec)  WHAT THE MAC KEEPS FROM ONE LAUNCH TO THE NEXT: speed-pipes-vin's launch again, word for word. In
+#                            the night of 24 to 25 Dec neither freeze flight froze: the first fallen tree was the same work as on the 24th by the
+#                            engine's own bill (9 shaders, 8 pipelines, 61,000 copies laid again) and took 23 ms, not 991. What differed: on the
+#                            24th the disk was under 2 GiB free and the engine's cache store refused every write (915 in that flight, six in the
+#                            frozen second), so no launch could keep what it prepared. FLY speed-pipes-vin FIRST AFTER A NEW BUILD AND THIS ONE
+#                            RIGHT AFTER IT, with 3 GB or more free: the first pays for whatever the build made new (25 Dec: 14.9 s at the launch,
+#                            3.8 s as the field came up, 71 ms a shader), the second should find it kept (21 ms a shader four minutes later).
+#                            Printed after pipes.py's reading: both flights' sums side by side. Since 25 Dec the speed log also says when the
+#                            engine was at work on shaders (two lines, Campaign/ShaderSpell.h); pipes.py sets each spell under its burst
+#   speed-coldpipes-vin, speed-coldwarm-vin, speed-coldagain-vin  5 min each  BY NAME ONLY (25 Dec)  THE FREEZE ASKED BACK ON PURPOSE, as far as launch
+#                            words can: the billed step run drawn in a colour format of the scene's picture that no flight or sitting on this Mac
+#                            has used (r.SceneColorFormat 1, ten bits a colour; 0, eight bits, for the middle one; the game draws in 3, the bills
+#                            before 25 Dec in 4), so that every pipeline of the lit picture is new to the Mac's own store of them, whatever was
+#                            flown before. coldpipes: tc.Speed.WarmField=0, does the fight's start freeze again when the pipelines are new.
+#                            coldwarm: tc.Speed.WarmField=1 in the other format, does the cure take it out of the fight when all is new.
+#                            coldagain: coldpipes' launch again, after it: does the Mac keep pipelines from one launch to the next (set beside
+#                            coldpipes as speed-pipes2-vin is beside speed-pipes-vin). THE PICTURE OF THESE THREE IS NOT TO BE JUDGED (bright
+#                            parts clip, colours band). What they do NOT make new: the shaders themselves (the engine's cache store keeps those
+#                            by their text, whatever the format) and the passes without a colour picture (depth, shadows). So a smooth coldpipes
+#                            with pipelines made says the freeze of 24 Dec was not the chip's pipelines but shaders compiled anew, which only a
+#                            store that cannot write brings back. Each says whether its format took (the engine's own word at frame 706); a
+#                            flight whose format did not take is a plain one
+#                            (and a test for ONE night a build: what a format's flights made the Mac may keep, so the same format is
+#                            new only until it has been flown)
+#   speed-coldjobs-vin, speed-coldjobswarm-vin  about 8 min each, 25 at most  BY NAME ONLY (25 Dec)  THE FREEZE ASKED BACK ON PURPOSE, THE NEARER WAY,
+#                            AND THE PAIR THAT DECIDES THE ROW warmfield: a plain step run of Vinnitsa (no bill) with the engine's stores of
+#                            compiled shaders switched off for materials (launch word -nomaterialshaderddc, and r.ShaderCompiler.JobCacheDDC=0
+#                            in the -TheaterSet word), so that the Mac compiles everything the battle draws as if it had kept nothing: the
+#                            state of 24 Dec, when the disk was full and the store took no write. coldjobs: tc.Speed.WarmField=0, the first
+#                            thing knocked down should freeze as it did then. coldjobswarm: tc.Speed.WarmField=1, the cure should have its
+#                            paints compiled at the opening and the fight smooth. Read fightstart.py's three lines of each: A FREEZE at THE
+#                            FIRST THING KNOCKED DOWN without the cure and SMOOTH there with it is the card's "shows the same". NEVER FLOWN
+#                            BY 25 DEC, and what the two words do is not read in the engine's source (only their names were found there), so
+#                            each flight says first whether it was A COLD START or NOT (the battle's own wait for its materials, the speed
+#                            log's spells of shader work); a flight that was not cold is a plain one. While the battle waits the screen says
+#                            GETTING THE BATTLEFIELD READY, up to four minutes. They write no shader into the store, and what they compile
+#                            is gone with the launch, so they can be flown any night. FLY THEM AFTER EVERY TIMED FLIGHT OF THE NIGHT OR GIVE
+#                            THE MAC ITS REST AFTER THEM: minutes of compiling on every core warm it. Needs the speed log's two lines
+#                            (Campaign/ShaderSpell.h) in the built game
+#   speed-coldall-vin, speed-coldallwarm-vin  perhaps half an hour each, 45 min at most  BY NAME ONLY (25 Dec)  the same pair with the launch word
+#                            -noshaderddc alone: every store of shaders off from the first moment, the engine's own too, so the launch
+#                            itself compiles for a long time before anything shows. ONLY where coldjobs said NOT A COLD START, and only in a
+#                            night with an hour to spare
 #   speed-twins-vin   5 min  DOES THE NEXT CURE WORK: speed-warm-vin again with tc.Speed.WarmTwins=1 beside tc.Speed.WarmField=1. What the shelf
 #                            left (Mac, 24 Dec): the film's first close shot of men stood 115 ms and its first close shot of a vehicle 153 ms,
 #                            each with one paint first drawn. Those are instanced meshes of kinds no instance of which is in the opening's
@@ -550,12 +593,49 @@ partsbill() { local n="$1" frames="$2" settle="$3" measure="$4" c b took asked G
   if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" GPU/ | cut -c1-140 | head -150; else echo "    $n: no gputurns.py beside this script or in the night's tools, or no CSV: read $O/gpu/$n.csv and the log with it"; fi; return $c; }
 # the engine's bill without the two rhi.Metal.Sample settings: what the gear itself costs (price() reads this G)
 gear() { local G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500); price speed-gear-vin "-TheaterSteps=$S/vinnitsa.steps.txt"; }
+# (25 Dec, the freeze asked back on purpose) what two launches of one piece made at first use, side by side: the launch's own first frames, the field's
+# coming up, the battle after it, the engine's work on shaders; the later flight first named, then the earlier one it is read against
+kept() { local x b n="$1" first="$2"; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"
+  if [ ! -e "$b" ] || [ ! -e "$O/gpu/$first.csv" ] || [ ! -e "$O/gpu/$n.csv" ]; then echo "    $n: not set beside $first (no pipes.py, or one of the two has no CSV: fly $first first, in the same night)"; return 0; fi
+  echo "    $n beside $first, what each launch made at first use (the same launch words but for what the names say):"
+  for x in "$first" "$n"; do echo "      $x:"; python3 -I "$b" "$O/gpu/$x.csv" "$O/gpu/$x.log" | grep -E "^ +[01]-[0-9]+ |As the field came up|In the battle after that|The engine's own work on shaders|no lines of the engine's work" | cut -c1-230 | sed 's/^ */        /'; done
+  echo "      (kept by the Mac from one launch to the next: the later flight's lost ms far under the earlier one's, at the launch and as the field came up)"; }
+# whether a cold flight's launch words took: the colour format of the scene's picture as the engine gives it at frame 706 (its name, the format asked)
+coldsaid() { local n="$1" want="$2" got; got=$(grep -a -E 'r\.SceneColorFormat = "?[0-9]' "$O/gpu/$n.log" 2>/dev/null | head -1 | sed -E 's/.*r\.SceneColorFormat = "?([0-9]+).*/\1/')
+  if [ "$got" = "$want" ]; then echo "    $n: the scene's picture was drawn in colour format $want, which no flight or sitting on this Mac had drawn in before the freeze test: the lit picture's pipelines are new to it"
+  else echo "    $n: THE COLOUR FORMAT WAS NOT SET (asked $want, the engine gives '${got:-nothing}'): this flight is a plain one and says nothing of a cold start"; fi; }
+# (25 Dec) THE FREEZE ASKED BACK ON PURPOSE, THE NEARER WAY: a plain step run (no bill: while a battle waits for its materials the frames run on, up to four
+# minutes of them by the land battle's own note of 21 Nov, and a bill of 8,500 frames would end before the fight) with the engine's stores of compiled shaders
+# switched off for materials, so that everything the battle draws is compiled on this machine as on a Mac that kept nothing. Its name, 0 or 1 for the cure
+# (tc.Speed.WarmField), then the launch's own words: coldjobs gives -nomaterialshaderddc with r.ShaderCompiler.JobCacheDDC=0 in the -TheaterSet word (set as the
+# campaign table begins to be laid: the engine's own shaders are read from the store as ever, the launch is the usual one); coldall gives -noshaderddc (every
+# store off from the first moment: the engine's own shaders too, a far longer launch). NEVER FLOWN BY 25 DEC: the two launch words and the variable are in the
+# engine's files by name (a names-only search on the Mac, 25 Dec), what they do is my reading, not read there. So each flight says itself whether it was cold:
+# the battle's own wait for its materials (0.2 s with all kept, 25 Dec) and the speed log's spells of shader work (Campaign/ShaderSpell.h)
+coldjobs() { local n="$1" cure="$2" c f q sets ready waits left sp L; shift 2; f="$(dirname "$0")/fightstart.py"; [ -e "$f" ] || f="$D/tool/fightstart.py"
+  q="$(levels)"; sets="tc.Speed.WarmField=$cure$TELL"; case " $* " in *" -noshaderddc "*) ;; *) sets="$sets,r.ShaderCompiler.JobCacheDDC=0";; esac; [ -z "$q" ] || sets="$sets,$q"
+  fly "$D/tool/timed.sh" "$n" "${COLDLIMIT:-1500}" take "-TheaterSteps=$S/vinnitsa.steps.txt" -TheaterFightEveryLook "-TheaterSet=$sets" "$@"; c=$?
+  L="$D/logs/$n.log"; [ -e "$L" ] || return 1; cp "$L" "$O/"
+  ready=$(grep -a -o 'Land battle: the materials ready after [0-9.]* s' "$L" | head -1 | sed -E 's/.*after ([0-9.]+) s/\1/')
+  waits=$(grep -a -c 'Land battle: waiting for the materials' "$L"); sp=$(grep -a -c 'Speed: shader jobs under way' "$L")
+  left=$(grep -a -o 'Land battle: waiting for the materials, [0-9]* shader jobs left' "$L" | head -1 | sed -E 's/.*materials, ([0-9]+) .*/\1/')
+  if [ "$waits" -gt 0 ] || awk -v w="${ready:-0}" 'BEGIN{exit !(w+0 >= 3)}'; then
+    echo "    $n: A COLD START: the battle waited ${ready:-over 240} s for its materials (${left:-0} shader jobs still to do 5 s in; 0.2 s and none with all kept, 25 Dec), and the speed log has $sp spells of the engine's work on shaders"
+  else echo "    $n: NOT A COLD START (the battle's materials were ready after ${ready:-no wait at all}${ready:+ s}; $sp spells of shader work in the speed log): the engine did not take the launch's words, or reads them only at its own start. This flight is a plain one and says nothing of the freeze"; fi
+  grep -a 'Speed: shader jobs done' "$L" | clean | cut -c1-200 | head -14 | sed 's/^/      /'
+  echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$L") kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell); the engine's cache store refused $(grep -a -c 'Insufficient Storage (507)' "$L") writes (with its stores of shaders off this flight should write none of those)"
+  [ "$cure" = 0 ] || grep -a -E "Land battle: the opening hung" "$L" | clean | cut -c1-420 | head -2
+  if [ -e "$f" ]; then python3 -I "$f" "$L" | grep -E "the cure (ON|off)|THE (FIGHT BEGINS|FIRST THING|FILM'S FIRST)" | cut -c1-250; else echo "    $n: no fightstart.py beside this script or in $D/tool: read in the speed thread"; fi
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null): minutes of compiling on every core warm this Mac, so no timed flight right after this one"; return $c; }
 # pipelines made at the moment of drawing: the billed step run (price() reads this G), read by pipes.py; its name first, then any words more for the launch
 # (speed-pipes-vin: tc.Speed.WarmField off by name; speed-warm-vin: on; speed-warmlean-vin: on with the lean ways; each with tc.Speed.WarmTell where the game has it)
-pipes() { local c b f n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources")
+pipes() { local c b f n="$1" G=(-csvGpuStats -csvCategories=VSM -csvCompression=0 -csvCaptureFrames=8500 "-csvExecCmds=700:r.PSOPrecaching,702:r.PSOPrecache.Components,703:r.PSOPrecache.ProxyCreationWhenPSOReady,704:r.PSOPrecache.ProxyCreationDelayStrategy,705:r.PSOPrecache.Resources,706:r.SceneColorFormat")
   shift; b="$(dirname "$0")/pipes.py"; [ -e "$b" ] || b="$D/tool/pipes.py"; f="$(dirname "$0")/fightstart.py"; [ -e "$f" ] || f="$D/tool/fightstart.py"; price "$n" "-TheaterSteps=$S/vinnitsa.steps.txt" "$@"; c=$?
   echo "    $n: $(grep -a -c 'Land battle: first drawn at' "$O/gpu/$n.log" 2>/dev/null) kinds of mesh and paint first drawn after the opening, named by the game (tc.Speed.WarmTell: none where the game has none or the launch did not ask)"
   if [ -e "$b" ] && [ -e "$O/gpu/$n.csv" ]; then python3 -I "$b" "$O/gpu/$n.csv" "$O/gpu/$n.log" | cut -c1-230 | head -70; else echo "    $n: no pipes.py beside this script or in $D/tool, or no CSV: read in the speed thread"; fi
+  # (25 Dec) when the engine was at work on materials' shaders, by the speed log's own two lines (Campaign/ShaderSpell.h): a freeze inside such a spell is compiling
+  echo "    $n: $(grep -a -c 'Speed: shader jobs under way' "$O/gpu/$n.log" 2>/dev/null) spells of the engine's own work on shaders by the speed log (none where nothing was compiled or fetched, or in a game without the lines)"
+  grep -a 'Speed: shader jobs done' "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-200 | head -12 | sed 's/^/      /'
   # (25 Dec) the plain verdict beside the pipelines' count: did the picture stand as the fight began, at the first thing knocked down, at the film's first close cut
   if [ -e "$f" ] && [ -e "$O/gpu/$n.log" ]; then python3 -I "$f" "$O/gpu/$n.log" | grep -E "the cure (ON|off)|THE (FIGHT BEGINS|FIRST THING|FILM'S FIRST)" | cut -c1-250; else echo "    $n: no fightstart.py beside this script or in $D/tool: read in the speed thread"; fi; return $c; }
 # what the Mac does with the game's graphics memory under Normandy's stutters: the live battle as built with the watcher beside it (fly() starts and stops it), then
@@ -743,6 +823,18 @@ piece() { local n="$1"; case "$n" in
     else out "$n" "this game has no tc.Speed.StillLeaves yet (cdde2506d not built in)"; fi;;
   speed-gear-vin) once "$NOW$n" gear;;
   speed-pipes-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; else once "$NOW$n" pipes "$n"; fi;;
+  speed-pipes2-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL"; kept "$n" speed-pipes-vin
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldpipes-vin|speed-coldagain-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=0$TELL,r.SceneColorFormat=1"; coldsaid "$n" 1
+    [ "$n" != speed-coldagain-vin ] || kept "$n" speed-coldpipes-vin
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldwarm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL,r.SceneColorFormat=0"; coldsaid "$n" 0
+    grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
+    else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;
+  speed-coldjobs-vin|speed-coldjobswarm-vin|speed-coldall-vin|speed-coldallwarm-vin) if has "Speed: shader jobs under way" Campaign/TheaterSpeed.cpp; then
+      case "$n" in speed-coldjobs-vin) once "$NOW$n" coldjobs "$n" 0 -nomaterialshaderddc;; speed-coldjobswarm-vin) once "$NOW$n" coldjobs "$n" 1 -nomaterialshaderddc;;
+        speed-coldall-vin) COLDLIMIT=2700 once "$NOW$n" coldjobs "$n" 0 -noshaderddc;; *) COLDLIMIT=2700 once "$NOW$n" coldjobs "$n" 1 -noshaderddc;; esac
+    else out "$n" "this game has not the speed log's two lines on shader work (Campaign/ShaderSpell.h), without which the flight could not say whether it was cold"; fi;;
   speed-warm-vin) if has "tc.Speed.WarmField" Campaign/TheaterSpeed.cpp; then once "$NOW$n" pipes "$n" "-TheaterSet=tc.Speed.WarmField=1$TELL"
     grep -a -E "Land battle: the opening hung" "$O/gpu/$n.log" 2>/dev/null | clean | cut -c1-420 | head -2
     else out "$n" "this game has no tc.Speed.WarmField yet"; fi;;

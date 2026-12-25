@@ -35,6 +35,15 @@ the battle's opening, and this reader sets each under the burst it came with (th
 name comes up to 45 frames after its burst's last pipeline), and lists the rest. It also prints what the log says
 of the engine's settings for making pipelines ahead (r.PSOPrecaching and its fellows), if the run asked for them.
 
+Since 25 December the speed log says when the engine was at work on materials' shaders ("Speed: shader jobs under
+way", "Speed: shader jobs done", Campaign/ShaderSpell.h): a game run from the editor's binary asks for a material's
+shaders as it is first drawn, and they are fetched from the engine's cache store in a few ms or compiled on the
+machine in a tenth of a second each and more. Each such spell is set under the burst it overlaps, and the last lines
+say whether any stood in the battle: a freeze at a burst with a spell is the engine's compiling (a store that could
+not keep its work: a disk under 2 GiB free), a freeze at a burst with none is the graphics chip's own pipelines.
+A flight with a colour format of the scene's picture that the Mac has not drawn in before (r.SceneColorFormat, the
+"cold" pieces of night-speed.sh) has every pipeline of the lit picture to make anew; the setting is printed.
+
 The CSV's header row stands at its END and some rows are shorter than it. Run with python3 -I. Standard library only.
 """
 import csv, re, sys
@@ -55,6 +64,10 @@ COUNTED = re.compile(r"Land battle: as it opened, (\d+) kinds of mesh and paint 
 STILL = re.compile(r"Land battle: a still of the picture while the opening's shelf hangs \((\d+) sheets and (\d+) fallen copies round the eye, its frame (\d+)\): (.*) \(tc\.Speed\.WarmTell 2\)")
 # (a name is set under the burst it came no more than this many frames before, and no more than this many after)
 NAME_BEFORE, NAME_AFTER = 10, 45
+# (the speed log's two lines of the engine's work on shaders, Campaign/TheaterSpeed.cpp; a spell's last line comes
+# QUIET frames after its last job)
+JOBS_BEGAN = re.compile(r"Speed: shader jobs under way, (\d+) as of this frame")
+JOBS_DONE = re.compile(r"Speed: shader jobs done: at most (\d+) under way over ([\d.]+) s \((\d+) frames, the longest (\d+) ms, (\d+) of them over 33 ms\); none for (\d+) frames since")
 FIELD = "the field opened"
 SHELF = "the opening's shelf taken down"
 EVENTS = [
@@ -68,7 +81,7 @@ EVENTS = [
 # (the field's own first frames: the picture is coming up after a load of some seconds, and nobody takes them for the battle)
 FIELD_FRAMES = 30
 CSVFRAME = re.compile(r"CSVEvent .*\[Frame (\d+)\]")
-CVAR = re.compile(r"^(r\.PSOPrecach\S*|r\.PSO\.\S+|r\.ShaderPipelineCache\.\S+) = \"?([^\"\s]+)\"?(?:\s+LastSetBy: (\w+))?")
+CVAR = re.compile(r"^(r\.PSOPrecach\S*|r\.PSO\.\S+|r\.ShaderPipelineCache\.\S+|r\.SceneColorFormat) = \"?([^\"\s]+)\"?(?:\s+LastSetBy: (\w+))?")
 MISS_KEY = re.compile(r"^\s*(Type|PSOPrecachingState|Material|VertexFactoryType|MDCStatsCategory|MeshPassName)\s*:\s*(\S.*?)\s*$")
 
 
@@ -101,7 +114,7 @@ def read_log(path):
     opening's shelf as the game says it took it down (tc.Speed.WarmField), if it did, and what the game told of
     kinds first drawn (tc.Speed.WarmTell): each line by its frame, the opening's count, the shelf's still."""
     events, cvars, misses, blocks, hung = [], [], Counter(), 0, None
-    told = {"drawn": [], "counted": None, "still": None, "twins": None}
+    told = {"drawn": [], "counted": None, "still": None, "twins": None, "jobs": []}
     frame, last_tag, offset = 0, None, None
     lines = open(path, errors="replace").read().split("\n")
     for n, line in enumerate(lines):
@@ -130,6 +143,13 @@ def read_log(path):
         told["counted"] = told["counted"] or COUNTED.search(text)
         told["still"] = told["still"] or STILL.search(text)
         told["twins"] = told["twins"] or TWINS.search(text)
+        j = JOBS_BEGAN.search(text)
+        if j:
+            # (a spell: the frame it began in, the frame of its last job once its second line has come, its count)
+            told["jobs"].append({"first": at, "last": None, "most": int(j[1]), "seconds": None, "frames": None, "worst": None, "slow": None})
+        j = JOBS_DONE.search(text)
+        if j and told["jobs"] and told["jobs"][-1]["last"] is None:
+            told["jobs"][-1].update(last=told["jobs"][-1]["first"] + int(j[3]) - 1, most=int(j[1]), seconds=float(j[2]), frames=int(j[3]), worst=int(j[4]), slow=int(j[5]))
         v = CVAR.match(text)
         if v:
             cvars.append("%s = %s%s" % (v[1], v[2], ", last set by %s" % v[3] if v[3] else ""))
@@ -221,6 +241,17 @@ def main(argv):
         return "%s (%s) in %s, %s, %s since the opening (battle %s s%s)" % (
             d[2], d[3], d[4], "in the picture" if d[5] == "in the picture" else "outside the picture", "there" if d[6] == "on the field" else "made",
             d[1], "" if last is None else ", told %d frames %s" % (abs(row - last), "after" if row >= last else "before the burst's end"))
+    # (the engine's work on shaders, by the CSV's rows; a spell still open at the log's end runs to the last row)
+    spells = [dict(j, first=j["first"] - offset, last=(j["last"] - offset) if j["last"] is not None else len(rows) - 1) for j in told["jobs"]]
+
+    def spells_at(first, last):
+        return [j for j in spells if j["first"] <= last + NAME_AFTER and j["last"] >= first - NAME_BEFORE]
+
+    def spell_line(j):
+        if j["seconds"] is None:
+            return "the engine at work on shaders from row %d, %d jobs at first, to the log's end" % (j["first"], j["most"])
+        return "the engine at work on shaders, rows %d to %d: at most %d jobs under way over %.2f s, its longest frame %d ms, %d over 33 ms" % (
+            j["first"], j["last"], j["most"], j["seconds"], j["worst"], j["slow"])
     for k, (first, last) in enumerate(bursts):
         usual = usual_frame(col, rows, first)
         # (the frames a burst spoils run one or two past its last pipeline: the draw thread's stall lands a frame late)
@@ -246,6 +277,8 @@ def main(argv):
         print("  %5d-%-5d %7.1f %5d+%-3d %7d %8.0f %8.0f %7.1f %8s  %s" % (first, last, seconds[first], g, c, last - first + 1, lost, worst, usual, new, what))
         for row, d in named.get(k, []):
             print("              first drawn: " + name_of(row, d, last))
+        for spell in spells_at(first, last):
+            print("              " + spell_line(spell))
     if made:
         print("  (new: shaders made / materials first drawn in the burst)")
     if opened is not None:
@@ -264,6 +297,20 @@ def main(argv):
             print("  (no shelf hung at the opening: tc.Speed.WarmField off, or a game without it)")
     elif len(argv) > 2:
         print("  (the log has no 'field opened' line: no sum of what a player sees)")
+    if len(argv) > 2:
+        if spells:
+            # (in the battle: begun after the field's own first frames; at a burst: overlapping one, by the names' reach)
+            fought = [j for j in spells if opened is not None and j["first"] > field_end]
+            at_burst = [j for j in fought if any(j["first"] <= last + NAME_AFTER and j["last"] >= first - NAME_BEFORE for first, last in bursts)]
+            print("  The engine's own work on shaders (the speed log's lines): %d spells in the run, %d of them in the battle after the field came up, %d of those at a burst of pipelines%s"
+                  % (len(spells), len(fought), len(at_burst), "" if not fought else "; the longest frame inside one %d ms" % max(j["worst"] or 0 for j in fought)))
+            for j in fought:
+                if j not in at_burst:
+                    print("    at no burst: " + spell_line(j))
+            if fought:
+                print("    (a freeze at a burst with such a spell is shaders being compiled on this machine or fetched; with none, the chip's own pipelines)")
+        else:
+            print("  (no lines of the engine's work on shaders: nothing was compiled or fetched while the game ran, or a game without the lines)")
     if told["counted"]:
         m = told["counted"]
         print("  The game's own names (tc.Speed.WarmTell): as the battle opened %s kinds of mesh and paint were on the field, %s of them drawn and %s in the picture (%s frames, %s s); after it %d kinds were drawn for the first time, %d of them at a burst above%s"
