@@ -485,19 +485,28 @@ namespace LandScape
 				// (Fine worked out here, bent by LandField's 30 m patches and by Mid; its lattice turned 53 degrees)
 				const double U2 = 0.8 * X - 0.6 * Y, V2 = 0.6 * X + 0.8 * Y;
 				Out.Fine = Noise((U2 - 6.0 * N1 + 5.0 * Out.Mid) / 14.0, (V2 + 7.0 * N1) / 14.0, Seed ^ 0x9A3);
+				// (on trial, "fieldrows": what the points can only blur the ground's surface draws itself, so here a breath of it)
+				if (Fd.FieldRows()) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
 				return Out;
 			}
 			/** A ground's colour textured by its mottle (a field's lightness spread near some 30 to 40 per cent from its
 			 * darkest drifts to its lightest, as a field's texture, warmer and cooler by turns) and the country's broad
 			 * noise. */
+			static constexpr double Calm = 0.3;
 			static Tone Textured(const Tone& T, const Mottle& Mo, double Broad)
 			{
 				return Varied(T, 1.0 + 0.12 * Mo.Fine + 0.17 * Mo.Mid + 0.16 * Mo.M + 0.05 * Broad, 0.1 * Mo.Warm + 0.03 * Mo.Mid + 0.015 * Broad);
 			}
 
 			/** The earth: a pale limestone soil, or the red-brown terra rossa in broad patches; wet in the winter. */
-			Tone Soil(double X, double Y, double N1) const
+			Tone Soil(double X, double Y, double N1, uint64_t Key = 0) const
 			{
+				if (Fd.FieldRows() && Key != 0)
+				{
+					// (a field is ploughed as one and is one soil: redder or paler than its neighbour, and only a little across it)
+					const double Red = Smooth(-0.45, 0.5, MotRead(X, Y, 3) + 0.7 * (Unit(Mix(Key ^ 0x5011)) - 0.5) + (bSouth ? -0.14 : 0.0));
+					return Mixed(Mixed(Varied(Rgb(182, 169, 143), 0.94 + 0.1 * Unit(Mix(Key ^ 0x5012)), 0.0), Rgb(160, 104, 74), 0.85 * Red), Rgb(150, 100, 70), 0.35 * Wet);
+				}
 				// (Sicily's interior mostly the pale grey-brown of its clays and marls, the red in patches)
 				const double Red = Smooth(-0.2, 0.3, MotRead(X, Y, 3) + 0.15 * N1 + (bSouth ? -0.12 : 0.05));
 				const Tone Pale = Mixed(Rgb(176, 162, 134), Rgb(192, 184, 164), Smooth(-0.4, 0.9, N1));
@@ -528,7 +537,7 @@ namespace LandScape
 			/** A crop's ground (M the soft mottle, N1 LandField's 30 m patches, used gently). */
 			Tone Ground(int C, double X, double Y, double N1, double M, uint64_t Key) const
 			{
-				const Tone Earth = Soil(X, Y, N1);
+				const Tone Earth = Soil(X, Y, N1, Key);
 				switch (C)
 				{
 				case Olive:
@@ -650,9 +659,46 @@ namespace LandScape
 				return Turns[(Of3 + Step) % 3];
 			}
 
+			// ---- the fields as the ground's surface draws them ("fieldrows"): each parcel and strip one plain tone, its rows,
+			// and on what is not tilled the scrub and the stones (T_LandScrub)
+			bool LiesInStrips(int C) const override { return C == Grain || C == Fallow || C == Plough; }
+			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
+			{
+				double DC = 1.0, DS = 0.0;
+				StripWay(S, DC, DS);
+				Angle = std::atan2(DS, DC);
+				return LiesOf(CropAt(S));
+			}
+			double StripEdge(const Spot& S) const override
+			{
+				if ((S.Crop != Grain && S.Crop != Fallow && S.Crop != Plough) || S.Key == 0 || Unit(Mix(S.Key ^ 0x57A1)) > 0.6) return S.Edge;
+				const double W = 26.0 + 16.0 * Unit(Mix(S.Key ^ 0x57A2));
+				double DC = 1.0, DS = 0.0;
+				StripWay(S, DC, DS);
+				const double At = (DC * S.Y - DS * S.X) / W + Unit(Mix(S.Key ^ 0x57A5)), In = At - std::floor(At);
+				return std::min(S.Edge, W * std::min(In, 1.0 - In));
+			}
+			LandField::LiesOver Over() const override { return LandField::LiesOver::Growth; }
+			Tone OverTone() const override { return Mixed(Rgb(84, 92, 58), Rgb(97, 97, 66), Dry); }
+			double OverStones() const override { return bSouth ? 1.0 : 0.8; }
+			double OverAt(const Spot& S) const override
+			{
+				const double Here = Noise(S.X / 70.0, S.Y / 70.0, Seed ^ 0x5C2B);
+				if (S.Kind == KRough) return std::clamp(0.42 + 0.3 * Here + 0.2 * S.N1, 0.1, 0.72);
+				if (S.Kind != KOpen && S.Kind != KField) return 0.0;
+				const double Verge = 0.35 * Smooth(4.0, 0.5, S.Edge);
+				switch (CropAt(S))
+				{
+				case Maquis: return std::clamp(0.44 + 0.3 * Here + 0.2 * S.N1, 0.12, 0.72);
+				case Fallow: return std::clamp(0.12 + 0.24 * Smooth(-0.35, 0.6, Here + 0.4 * S.N1) + Verge, 0.05, 0.5);
+				default: return Verge;
+				}
+			}
+
 			Tone Colour(const Spot& S) const override
 			{
 				Tone T;
+				if (S.bPlain) return Ground(CropAt(S), S.X, S.Y, 0.0, 0.0, S.Key);
 				switch (S.Kind)
 				{
 				case KLane:
@@ -700,7 +746,7 @@ namespace LandScape
 				const int C = CropAt(S);
 				const Mottle Mo = MottleAt(S.X, S.Y, S.N1);
 				const double M = Mo.M;
-				T = Ground(C, S.X, S.Y, S.N1, M, S.Key);
+				T = Ground(C, S.X, S.Y, Fd.FieldRows() ? Calm * S.N1 : S.N1, M, S.Key);
 				// (the roads' dust laid on the ground beside them)
 				if (S.Lane < 3.5) T = Mixed(T, Dust(), 0.45 * Dry * Smooth(3.5, 0.0, S.Lane));
 				// (the winter's mud on the valley floor: the roads' verges and the field gateways churned, the low wet
@@ -837,6 +883,9 @@ namespace LandScape
 				}
 			}
 
+			/** (the wet winter's furrow ridges are no lumps: they lie along the grain, water between them, in their own paint) */
+			bool EarthLumps(LandField::Base B) const override { return B == ClutOf(CClod) && Wet <= 0.6; }
+
 			bool Dress(LandField::Placed& P, const Spot& S, double U4, double U5, double U6, double U7) const override
 			{
 				if (P.Kind == LandField::Base::Stubble)
@@ -964,36 +1013,67 @@ namespace LandScape
 				}
 				case CStalk:
 				{
-					// wild fennel gone to seed: three tall stems, each with its umbel at the top, flat and yellow-green, some 10
-					// to 15 cm across, its rays spreading under it
+					// wild fennel gone to seed: three tall jointed stems, an umbel at the top of each and a smaller one on each of
+					// its two side shoots, a lace of seeds on fine rays, some 10 to 15 cm across; threads of leaf at its foot.
+					// (Its stems are round: a flat blade is a line from one side, and the heads would hang in the air.)
+					const auto Umbel = [&W, &R](double X, double Y, double Z, double Half, int Rays, const Tone& Seeds)
+					{
+						const double From = R.Range(0.0, 2.0 * Pi);
+						for (int H = 0; H <= Rays; ++H)
+						{
+							const double B2 = From + H * 2.0 * Pi / Rays + R.Range(-0.2, 0.2), Out = H == Rays ? 0.1 * Half : Half * (H % 2 ? 0.62 : 1.0) * R.Range(0.85, 1.1);
+							const double SX = X + Out * std::cos(B2), SY = Y + Out * std::sin(B2), SZ = Z + 0.62 * Half - 0.25 * Out + R.Range(-0.006, 0.006), Size = R.Range(0.009, 0.015);
+							const Tone T = Varied(Seeds, R.Range(0.78, 1.14), 0.0);
+							W.Blade(X, Y, Z, SX, SY, SZ, 0.008, Rgb(126, 114, 72), Varied(T, 0.85, 0.0));
+							// (a pinch of seeds: a small face up, and one aslant)
+							W.Blade(SX - Size * std::cos(B2), SY - Size * std::sin(B2), SZ - 0.004, SX + Size * std::cos(B2), SY + Size * std::sin(B2), SZ + 0.006, 2.0 * Size, Varied(T, 0.8, 0.0), T);
+							W.Blade(SX + Size * std::sin(B2), SY - Size * std::cos(B2), SZ - 0.012, SX - Size * std::sin(B2), SY + Size * std::cos(B2), SZ + 0.012, 1.6 * Size, Varied(T, 0.7, 0.0), T);
+						}
+					};
+					const Tone Foot = Rgb(118, 100, 68), Stem = Rgb(150, 130, 88), Seeds = Mixed(Rgb(150, 146, 74), Rgb(154, 124, 74), Dry);
 					for (int B = 0; B < 3; ++B)
 					{
-						const double A = R.Range(0.0, 2.0 * Pi), High = R.Range(1.0, 1.55), Lean = R.Range(0.05, 0.2), Half = R.Range(0.05, 0.075);
-						const double Round_ = R.Range(0.85, 1.0), Light = R.Range(0.92, 1.06);
+						const double A = R.Range(0.0, 2.0 * Pi), High = R.Range(1.0, 1.55), Lean = R.Range(0.05, 0.2), Half = R.Range(0.05, 0.075), Joint = R.Range(0.45, 0.6);
+						const double BX = 0.7 * Joint * Lean * std::cos(A) + R.Range(-0.02, 0.02), BY = 0.7 * Joint * Lean * std::sin(A) + R.Range(-0.02, 0.02), BZ = Joint * High;
 						const double X1 = Lean * std::cos(A), Y1 = Lean * std::sin(A);
-						W.Blade(0.0, 0.0, -0.02, X1, Y1, High, 0.035, Rgb(116, 100, 70), Rgb(150, 130, 88));
-						for (int H = 0; H < 8; ++H)
+						Tube(W, 0.03 * std::cos(A), 0.03 * std::sin(A), -0.03, 0.011, BX, BY, BZ, 0.008, 3, Foot, Stem);
+						Tube(W, BX, BY, BZ, 0.008, X1, Y1, High, 0.004, 3, Stem, Seeds);
+						Umbel(X1, Y1, High, Half, 14, Seeds);
+						for (int Sd = 0; Sd < 2; ++Sd)
 						{
-							const double B2 = H * 2.0 * Pi / 8.0 + R.Range(-0.2, 0.2);
-							W.Blade(X1, Y1, High - 0.06, X1 + 0.85 * Half * std::cos(B2), Y1 + 0.85 * Half * std::sin(B2), High + 0.02, 0.01, Rgb(122, 118, 70), Rgb(146, 144, 74));
+							const double T = Sd ? 0.55 : 0.1, D = A + 1.4 + 2.6 * Sd + R.Range(-0.4, 0.4), Out = R.Range(0.1, 0.19), Z0 = Lerp(BZ, High, T), Z1 = Z0 + R.Range(0.14, 0.26);
+							const double SX = Lerp(BX, X1, T), SY = Lerp(BY, Y1, T);
+							Tube(W, SX, SY, Z0, 0.005, SX + Out * std::cos(D), SY + Out * std::sin(D), Z1, 0.003, 3, Stem, Seeds);
+							Umbel(SX + Out * std::cos(D), SY + Out * std::sin(D), Z1, 0.6 * Half, 8, Seeds);
 						}
-						const double C[3] = { X1, Y1, High + 0.03 }, AX[3] = { std::cos(A), std::sin(A), 0.0 }, AY[3] = { -std::sin(A), std::cos(A), 0.0 };
-						Pad(W, C, AX, AY, Half, Half * Round_, Varied(Rgb(152, 150, 64), Light, 0.0), 0.012, 0.25);
+						for (int L = 0; L < 7; ++L)
+						{
+							const double D = R.Range(0.0, 2.0 * Pi), Z0 = R.Range(0.02, 0.5) * High, Out = R.Range(0.1, 0.24), T = Z0 / High;
+							W.Blade(X1 * T, Y1 * T, Z0, X1 * T + Out * std::cos(D), Y1 * T + Out * std::sin(D), Z0 + R.Range(-0.03, 0.12), 0.012, Foot, Stem);
+						}
 					}
-					// and a thistle beside it: a stiff stem, its spiny leaves at the foot, two round heads, grey-purple over
-					// their grey-green bracts
+					// and a thistle beside it: a stiff branching stem, spiny leaves up it, three round heads in their bracts,
+					// the purple gone brown and grey as they dry
 					{
 						const double TX = 0.32, TY = 0.12, High = R.Range(0.55, 0.8);
-						for (int L = 0; L < 6; ++L)
+						const Tone Leaf0 = Rgb(120, 112, 84), Leaf1 = Rgb(152, 142, 108), Bloom = Mixed(Rgb(142, 106, 140), Rgb(134, 108, 96), 0.65 * Dry);
+						for (int L = 0; L < 14; ++L)
 						{
-							const double A = L * 2.0 * Pi / 6.0 + R.Range(-0.25, 0.25), Reach = R.Range(0.18, 0.26), Up = R.Range(0.06, 0.14);
-							W.Blade(TX, TY, 0.02, TX + Reach * std::cos(A), TY + Reach * std::sin(A), Up, 0.06, Rgb(120, 112, 84), Rgb(150, 140, 106));
+							const double A = L * 2.4 + R.Range(-0.25, 0.25), Z0 = 0.02 + 0.05 * L * High, Reach = R.Range(0.16, 0.26) * (1.0 - 0.045 * L), Up = Z0 + R.Range(0.02, 0.1);
+							W.Blade(TX, TY, Z0, TX + Reach * std::cos(A), TY + Reach * std::sin(A), Up, 0.045 * (1.0 - 0.04 * L), Leaf0, Leaf1);
 						}
-						W.Blade(TX, TY, -0.02, TX + 0.03, TY, High, 0.03, Rgb(122, 110, 82), Rgb(150, 136, 98));
-						for (int Hd = 0; Hd < 2; ++Hd)
+						for (int Hd = 0; Hd < 3; ++Hd)
 						{
-							const double HX = TX + (Hd ? 0.09 : 0.03), HZ = High - (Hd ? 0.12 : 0.0), Size = Hd ? 0.8 : 1.0;
-							Bead(W, HX, TY, HZ, 0.036 * Size, 0.06 * Size, Rgb(142, 106, 140), Rgb(112, 116, 96));
+							const double D = 2.1 * Hd + 0.4, Out = Hd ? R.Range(0.09, 0.15) : 0.03, Z0 = Hd ? 0.5 * High : -0.02, Z1 = High * (Hd ? R.Range(0.76, 0.9) : 1.0), Size = Hd ? 0.021 : 0.026;
+							const double HX = TX + Out * std::cos(D), HY = TY + Out * std::sin(D);
+							Tube(W, TX, TY, Z0, Hd ? 0.005 : 0.009, HX, HY, Z1, 0.005, 3, Rgb(122, 110, 82), Rgb(150, 136, 98));
+							Bead(W, HX, HY, Z1 + 0.8 * Size, Size, 2.0 * Size, Rgb(140, 128, 100), Rgb(108, 104, 80));
+							for (int Q = 0; Q < 9; ++Q)
+							{
+								const double A = Q * 2.0 * Pi / 9.0;
+								const bool bTuft = Q % 3 != 0;
+								W.Blade(HX, HY, Z1 + (bTuft ? 1.4 : 0.6) * Size, HX + (bTuft ? 0.8 : 1.9) * Size * std::cos(A), HY + (bTuft ? 0.8 : 1.9) * Size * std::sin(A), Z1 + (bTuft ? 2.6 : 0.9) * Size, 0.6 * Size, bTuft ? Varied(Bloom, 0.8, 0.0) : Leaf0, bTuft ? Bloom : Leaf1);
+							}
 						}
 					}
 					M.FarFrom = 55.0f;
@@ -1004,15 +1084,11 @@ namespace LandScape
 				{
 					// a few pieces of weathered limestone, one bigger, each half sunk in the earth (the art director, 24 Nov:
 					// built white and whole they read as popcorn; lit about 150-175 on the screen)
-					const auto Sunk = [&W, &M](double CX, double CY, double Rad, double Ht, uint64_t Sd, const Tone& Lit, const Tone& Under)
-					{
-						const size_t From = M.Near.Positions.size();
-						W.Rock(CX, CY, Rad, Ht, Sd, Lit, Under);
-						for (size_t I = From + 2; I < M.Near.Positions.size(); I += 3) M.Near.Positions[I] -= static_cast<float>(0.45 * Ht);
-					};
-					Sunk(0.0, 0.0, 0.16, 0.1, 31, Rgb(164, 156, 138), Rgb(118, 110, 96));
-					Sunk(0.24, 0.1, 0.07, 0.05, 32, Rgb(158, 150, 134), Rgb(114, 106, 92));
-					Sunk(-0.18, 0.16, 0.06, 0.04, 33, Rgb(152, 144, 128), Rgb(110, 102, 88));
+					// (24 December: broken, not rounded; smooth domes read as river pebbles)
+					W.Stone(0.0, 0.0, 0.17, 0.19, 0.3, 31, Rgb(208, 199, 178), Rgb(160, 150, 130), 6, 10);
+					W.Stone(0.25, 0.1, 0.08, 0.085, 0.28, 32, Rgb(198, 188, 168), Rgb(152, 142, 122), 4, 7);
+					W.Stone(-0.2, 0.17, 0.065, 0.065, 0.3, 33, Rgb(190, 180, 160), Rgb(148, 138, 118), 4, 7);
+					W.Stone(0.13, -0.23, 0.04, 0.045, 0.28, 34, Rgb(200, 187, 162), Rgb(152, 140, 120), 3, 6);
 					M.FarFrom = 40.0f;
 					break;
 				}
@@ -1110,10 +1186,8 @@ namespace LandScape
 						M.FarFrom = 35.0f;
 						break;
 					}
-					// clods: a few lumps of earth, built grey-brown (the tint gives the earth's own colour)
-					W.Rock(0.0, 0.0, 0.11, 0.07, 41, Rgb(136, 130, 124), Rgb(84, 80, 76));
-					W.Rock(0.2, -0.08, 0.08, 0.05, 42, Rgb(132, 126, 120), Rgb(80, 76, 72));
-					W.Rock(-0.12, 0.18, 0.06, 0.04, 43, Rgb(128, 122, 116), Rgb(78, 74, 70));
+					// clods: the plough's lumps and crumbs, the ground's own colour (EarthLumps)
+					W.Clods(Seed ^ 0xC10Dull);
 					M.FarFrom = 35.0f;
 					break;
 				}
@@ -1255,7 +1329,7 @@ namespace LandScape
 				case KStook:
 					if (Stage == 2)
 					{
-						M.FarFrom = 110.0f;
+						M.FarFrom = 80.0f;
 						break;
 					}
 					// (the bare tree: seen through but for its trunk; far off a crown)
@@ -1292,8 +1366,14 @@ namespace LandScape
 				case KStook:
 					if (Stage == 2)
 					{
-						Stook(W, R);
-						Tube(F, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.25, 0.16, 6, Rgb(150, 126, 80), Rgb(206, 180, 118));
+						// (close by its straw, further off fewer, broader runs of it, far off its shape)
+						Rng Same = R;
+						Stook(W, R, 44, true);
+						M.Mid = LandField::Mesh();
+						Writer Middle(M.Mid);
+						Stook(Middle, Same, 9, false);
+						M.MidFrom = 24.0f;
+						Tube(F, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 1.25, 0.2, 6, Rgb(132, 110, 70), Rgb(186, 160, 106));
 						return;
 					}
 					{
@@ -1436,28 +1516,78 @@ namespace LandScape
 				}
 			}
 
-			/** A stook: eight sheaves stood leaning together heads up, a ninth in their middle; the straw gold, some
-			 * 1.3 m. */
-			static void Stook(Writer& W, Rng& R)
+			/** A flat run of straw from A to B, Wa and Wb wide, its face out from the sheaf's middle (OX, OY). */
+			static void Straws(Writer& W, const double A[3], const double B[3], double Wa, double Wb, double OX, double OY, double Lift, const Tone& Ca, const Tone& Cb)
 			{
-				const Tone Butt = Rgb(150, 126, 80), Straw = Rgb(194, 166, 106), Ears = Rgb(212, 188, 128);
+				const double SX = -OY, SY = OX, NL = std::sqrt(1.0 + Lift * Lift), NX = OX / NL, NY = OY / NL, NZ = Lift / NL;
+				const uint32_t P = W.Vert(A[0] - 0.5 * Wa * SX, A[1] - 0.5 * Wa * SY, A[2], NX, NY, NZ, Ca);
+				W.Vert(A[0] + 0.5 * Wa * SX, A[1] + 0.5 * Wa * SY, A[2], NX, NY, NZ, Ca);
+				W.Vert(B[0] + 0.5 * Wb * SX, B[1] + 0.5 * Wb * SY, B[2], NX, NY, NZ, Cb);
+				W.Vert(B[0] - 0.5 * Wb * SX, B[1] - 0.5 * Wb * SY, B[2], NX, NY, NZ, Cb);
+				W.Tri(P, P + 1, P + 2);
+				W.Tri(P, P + 2, P + 3);
+			}
+
+			/** One sheaf of a stook: the dark between its stalks, the straw itself in Runs runs round it, no two of one tone,
+			 * their butts uneven on the ground, drawn in at the band and spread above it; near the eye (bNear) the band of
+			 * twisted straw, each run's ears hanging over it, and stalks that slipped out. FX, FY: its foot; HX, HY: its head. */
+			static void Sheaf(Writer& W, Rng& R, double FX, double FY, double HX, double HY, double High, int Runs, bool bNear)
+			{
+				const Tone Shade = Rgb(108, 88, 54), Butt = Rgb(178, 152, 104), Straw = Rgb(216, 190, 132), Ears = Rgb(204, 170, 104);
+				const double WX = Lerp(FX, HX, 0.55), WY = Lerp(FY, HY, 0.55), WZ = 0.55 * High;
+				Tube(W, FX, FY, 0.0, 0.10, WX, WY, WZ, 0.058, 5, Mixed(Shade, Butt, 0.15), Shade);
+				Tube(W, WX, WY, WZ, 0.058, HX, HY, 0.97 * High, 0.115, 5, Shade, Mixed(Shade, Ears, 0.5));
+				const uint32_t Peak = W.Vert(HX, HY, 1.03 * High, 0.0, 0.0, 1.0, Mixed(Shade, Ears, 0.7));
+				for (int S = 0; S < 5; ++S)
+				{
+					const double A = 2.0 * Pi * S / 5.0;
+					W.Vert(HX + 0.12 * std::cos(A), HY + 0.12 * std::sin(A), 0.97 * High, 0.5 * std::cos(A), 0.5 * std::sin(A), 0.87, Mixed(Shade, Ears, 0.5));
+				}
+				for (int S = 0; S < 5; ++S) W.Tri(Peak, Peak + 1 + S, Peak + 1 + (S + 1) % 5);
+				const double Wide = 2.0 * Pi * 0.13 / Runs, From = R.Range(0.0, 2.0 * Pi);
+				for (int K = 0; K < Runs; ++K)
+				{
+					const double A = From + 2.0 * Pi * (K + R.Range(-0.3, 0.3)) / Runs, B = A + R.Range(-0.35, 0.35), C = A + R.Range(-0.3, 0.3);
+					const double Rf = R.Range(0.11, 0.155), Rh = R.Range(0.11, 0.19), Lit = R.Range(0.72, 1.16), Up = High * R.Range(0.9, 1.03);
+					const double Foot[3] = { FX + Rf * std::cos(A), FY + Rf * std::sin(A), R.Range(0.0, 0.07) };
+					const double Waist[3] = { WX + 0.072 * std::cos(B), WY + 0.072 * std::sin(B), WZ + R.Range(-0.02, 0.02) };
+					const double Head[3] = { HX + Rh * std::cos(C), HY + Rh * std::sin(C), Up };
+					Straws(W, Foot, Waist, Wide * R.Range(0.7, 1.25), 0.62 * Wide, std::cos(A), std::sin(A), 0.15, Varied(Butt, Lit, 0.0), Varied(Straw, 0.92 * Lit, 0.0));
+					Straws(W, Waist, Head, 0.62 * Wide, Wide * R.Range(0.7, 1.2), std::cos(C), std::sin(C), 0.1, Varied(Straw, 0.86 * Lit, 0.0), Varied(Straw, 1.05 * Lit, 0.0));
+					if (!bNear) continue;
+					// (the ears, bowed out and over)
+					for (int E = K % 2; E < 2; ++E)
+					{
+						const double D = C + R.Range(-0.45, 0.45), Out = R.Range(0.04, 0.12), Z = Up + R.Range(-0.07, 0.02);
+						W.Blade(HX + (Rh - 0.02) * std::cos(D), HY + (Rh - 0.02) * std::sin(D), Z, HX + (Rh + Out) * std::cos(D), HY + (Rh + Out) * std::sin(D), Z + R.Range(-0.09, 0.09), 0.022, Varied(Ears, 0.85 * Lit, 0.0), Varied(Ears, 1.05 * Lit, 0.0));
+					}
+				}
+				if (!bNear) return;
+				Tube(W, WX, WY, WZ - 0.02, 0.082, WX, WY, WZ + 0.02, 0.082, 6, Rgb(150, 122, 70), Rgb(206, 180, 118));
+				for (int K = 0; K < 4; ++K)
+				{
+					const double A = R.Range(0.0, 2.0 * Pi), Z = R.Range(0.1, 0.8) * High, T = Z / High, X = Lerp(FX, HX, T), Y = Lerp(FY, HY, T), Out = R.Range(0.16, 0.3);
+					W.Blade(X + 0.08 * std::cos(A), Y + 0.08 * std::sin(A), Z, X + Out * std::cos(A), Y + Out * std::sin(A), std::max(0.02, Z + R.Range(-0.16, 0.1)), 0.012, Straw, Ears);
+				}
+			}
+
+			/** A stook: eight sheaves stood leaning together heads up, a ninth in their middle; some 1.3 m. Runs: of straw round
+			 * each (Sheaf). */
+			static void Stook(Writer& W, Rng& R, int Runs, bool bNear)
+			{
 				for (int K = 0; K < 9; ++K)
 				{
 					const bool bMid = K == 8;
-					const double Az = K * 2.0 * Pi / 8.0 + R.Range(-0.2, 0.2), Foot = bMid ? 0.0 : R.Range(0.34, 0.44), Head = bMid ? 0.0 : 0.1;
-					const double High = bMid ? R.Range(1.3, 1.4) : R.Range(1.12, 1.28);
-					const double FX = Foot * std::cos(Az), FY = Foot * std::sin(Az), HX = Head * std::cos(Az), HY = Head * std::sin(Az);
-					// the butts, the band about the waist, the ears spread over it, their top closed
-					const double WX = Lerp(FX, HX, 0.5), WY = Lerp(FY, HY, 0.5), WZ = 0.5 * High;
-					Tube(W, FX, FY, 0.0, 0.12, WX, WY, WZ, 0.075, 5, Butt, Straw);
-					Tube(W, WX, WY, WZ, 0.075, HX, HY, High, 0.16, 5, Straw, Ears);
-					const uint32_t Peak = W.Vert(HX, HY, High + 0.07, 0.0, 0.0, 1.0, Ears);
-					for (int S = 0; S < 5; ++S)
-					{
-						const double A = 2.0 * Pi * S / 5.0;
-						W.Vert(HX + 0.16 * std::cos(A), HY + 0.16 * std::sin(A), High, 0.5 * std::cos(A), 0.5 * std::sin(A), 0.87, Ears);
-					}
-					for (int S = 0; S < 5; ++S) W.Tri(Peak, Peak + 1 + S, Peak + 1 + (S + 1) % 5);
+					const double Az = K * 2.0 * Pi / 8.0 + R.Range(-0.2, 0.2), Foot = bMid ? 0.0 : R.Range(0.36, 0.5), Head = bMid ? 0.0 : R.Range(0.1, 0.17);
+					const double High = bMid ? R.Range(1.28, 1.4) : R.Range(1.06, 1.28);
+					Sheaf(W, R, Foot * std::cos(Az), Foot * std::sin(Az), Head * std::cos(Az), Head * std::sin(Az), High, Runs, bNear);
+				}
+				if (!bNear) return;
+				// (what fell as they were carted together)
+				for (int K = 0; K < 26; ++K)
+				{
+					const double A = R.Range(0.0, 2.0 * Pi), D = R.Range(0.5, 0.95), B = R.Range(0.0, 2.0 * Pi), Len = R.Range(0.15, 0.4);
+					W.Blade(D * std::cos(A), D * std::sin(A), 0.02, D * std::cos(A) + Len * std::cos(B), D * std::sin(A) + Len * std::sin(B), R.Range(0.02, 0.07), 0.014, Rgb(168, 142, 92), Rgb(204, 178, 118));
 				}
 			}
 

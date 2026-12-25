@@ -67,40 +67,8 @@ namespace LandScape
 		constexpr LandField::Base CGrass = LandField::Base::Clut0;   // a grass tuft, 0.38 m
 		constexpr LandField::Base CStubble = LandField::Base::Clut1; // a cut field's stubble in its drill row, 0.14 m
 		constexpr LandField::Base CStalks = LandField::Base::Clut2;  // dry weed stalks: thistle, mugwort, umbellifer, 0.85 m
-		constexpr LandField::Base CClods = LandField::Base::Clut3;   // the plough's clods, 0.12 m
+		constexpr LandField::Base CClods = LandField::Base::Clut3;   // the plough's clods, 0.08 m
 		constexpr LandField::Base CShoots = LandField::Base::Clut4;  // the young corn in its drill row, 0.12 m
-
-		/** A clod of turned earth: a low lump RX long (along x, the furrow) and RY across, its top Height over the ground and
-		 * its foot sunk a third of that into it, its points pushed by a noise of its seed, few of them (it is small). Its
-		 * normals turned up toward the sky, so its sides take the light as the soil round it does and it reads as earth
-		 * lifted, not as a dark stone set on the field (the art director, Voronezh, 24 Nov). */
-		void Clod(Writer& W, double CX, double CY, double RX, double RY, double Height, uint64_t S, const Tone& Lit, const Tone& Under)
-		{
-			constexpr int Rings = 3, Round = 7;
-			std::vector<uint32_t> Id;
-			const uint32_t Top = W.Vert(CX, CY, Height, 0.0, 0.0, 1.0, Lit);
-			for (int R = 1; R <= Rings; ++R)
-			{
-				const double Phi = 0.5 * Pi * R / Rings; // 0 at the top to pi/2 at the foot
-				for (int K = 0; K < Round; ++K)
-				{
-					const double Th = 2.0 * Pi * (K + 0.5 * (R & 1)) / Round;
-					const double Push = 0.8 + 0.4 * Unit(Hash(S, static_cast<uint64_t>(R), static_cast<uint64_t>(K)));
-					const double X = std::sin(Phi) * std::cos(Th), Y = std::sin(Phi) * std::sin(Th), Z = std::cos(Phi);
-					const double NX = 0.5 * X, NY = 0.5 * Y, NZ = Z + 0.45, NL = std::sqrt(NX * NX + NY * NY + NZ * NZ);
-					Id.push_back(W.Vert(CX + RX * Push * X, CY + RY * Push * Y, Height * (1.35 * Z * Push - 0.35), NX / NL, NY / NL, NZ / NL, Mixed(Under, Lit, Z)));
-				}
-			}
-			for (int K = 0; K < Round; ++K) W.Tri(Top, Id[static_cast<size_t>(K)], Id[static_cast<size_t>((K + 1) % Round)]);
-			for (int R = 0; R + 1 < Rings; ++R)
-				for (int K = 0; K < Round; ++K)
-				{
-					const uint32_t A = Id[static_cast<size_t>(R * Round + K)], B = Id[static_cast<size_t>(R * Round + (K + 1) % Round)];
-					const uint32_t C = Id[static_cast<size_t>((R + 1) * Round + (K + 1) % Round)], D = Id[static_cast<size_t>((R + 1) * Round + K)];
-					W.Tri(A, D, C);
-					W.Tri(A, C, B);
-				}
-		}
 
 		/** A house's stove chimney: its brick dulled (it drew bright orange in the low winter sun: the art director, 20:08Z)
 		 * and sooted at its top, its own shading kept (every level of the kit model). */
@@ -142,6 +110,7 @@ namespace LandScape
 				bDepthTrial = F.Tried("sprucedepth");
 				bSpruceTrial = F.Tried("spruce") || bDepthTrial;
 				bGrassTrial = F.Tried("farmgrass") || F.ThickGrass(); // (the slabs of grass, on trial "thickgrass", want a meadow to stand in)
+				bRows = F.FieldRows();
 				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
 				bBare = Month >= 11 || Month <= 3;
 				// (on trial "climate", the land playtest's GROUND-8: the east's south, the Danube's plain, the Black Sea's
@@ -261,12 +230,19 @@ namespace LandScape
 			bool LiesInStrips(int C) const override { return C == Strips; }
 			LandField::Lies LiesAt(const Spot& S, double& /*Angle*/) const override { return LiesOf(CropAt(S)); }
 
-			/** A strip field's strip here: its crop (a strip's own, by its number across the parcel). */
+			/** A strip field's strip here: its number across the parcel, and how wide its parcel's strips are. */
+			double StripWide(const Spot& S) const { return 12.0 + 16.0 * Unit(Hash(S.Key, 0x57)); }
+			uint64_t StripAt(const Spot& S) const { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(S.Across / StripWide(S) + 0.37)) + 4096); }
+			double StripEdge(const Spot& S) const override
+			{
+				const double W = StripWide(S), Q = S.Across / W + 0.37;
+				return W * (0.5 - std::fabs(Q - std::floor(Q) - 0.5));
+			}
+
+			/** Its crop, the strip's own. */
 			int StripCrop(const Spot& S) const
 			{
-				const double W = 12.0 + 16.0 * Unit(Hash(S.Key, 0x57));
-				const int64_t I = static_cast<int64_t>(std::floor(S.Across / W + 0.37));
-				const double U = Unit(Hash(S.Key, static_cast<uint64_t>(I + 4096)));
+				const double U = Unit(Hash(S.Key, StripAt(S)));
 				return U < 0.3 ? Winter : U < 0.45 ? Rye : U < 0.62 ? Corn : U < 0.76 ? Roots : U < 0.9 ? Plough : Meadow;
 			}
 			int CropAt(const Spot& S) const
@@ -329,6 +305,28 @@ namespace LandScape
 			{
 				const Tone Dry = Mixed(GrassT, Rgb(150, 140, 92), 0.45);
 				return Varied(Mixed(GrassT, Dry, 0.35 * Smooth(0.0, 0.8, N1 + 0.15 * N2)), 1.0 + 0.1 * N1 + 0.03 * N2, 0.03 * N1);
+			}
+
+			/**
+			 * The growing months' crops told apart, as from a hill or an aeroplane ("fieldrows"; the older tones below are all
+			 * one green in June, and the strips showed as stains): the wheat a deep blue green, the rye tall and pale with its
+			 * awns, barley and oats yellower, the roots dark leaves in rows on earth, the hay full of flowers. Own: the field's
+			 * or the strip's own number (0 to 1): another seed, sown a week sooner, dunged or not.
+			 */
+			bool FilmTone(int C, double N1, double Own, Tone& Out) const
+			{
+				if (Month < 5 || Month > 7) return false;
+				const int M = Month - 5;
+				switch (C)
+				{
+				case Winter: Out = Mixed(M == 0 ? Rgb(78, 112, 52) : M == 1 ? Rgb(76, 106, 62) : Rgb(196, 160, 82), M == 0 ? Rgb(92, 122, 50) : M == 1 ? Rgb(96, 118, 62) : Rgb(174, 148, 74), Own); break;
+				case Rye: Out = Mixed(M == 0 ? Rgb(108, 132, 78) : M == 1 ? Rgb(146, 150, 98) : Rgb(190, 172, 118), M == 0 ? Rgb(120, 138, 82) : M == 1 ? Rgb(128, 138, 88) : Rgb(204, 184, 128), Own); break;
+				case Corn: Out = Mixed(M == 0 ? Rgb(112, 116, 66) : M == 1 ? Rgb(122, 140, 62) : Rgb(182, 166, 92), M == 0 ? Rgb(102, 122, 58) : M == 1 ? Rgb(138, 148, 76) : Rgb(158, 156, 78), Own); break;
+				case Roots: Out = M == 0 ? Mixed(Soil, Rgb(80, 106, 48), 0.16) : Mixed(Soil, Rgb(56, 88, 42), M == 1 ? 0.55 + 0.25 * Own : 0.75 + 0.2 * Own); break;
+				default: return false;
+				}
+				Out = Varied(Out, 1.0 + 0.03 * N1, 0.02 * N1);
+				return true;
 			}
 
 			/** A field's crop as the month shows it; Bands the plough's lands across it (-1..1), Streak its drill rows. */
@@ -452,13 +450,23 @@ namespace LandScape
 				const double Q = S.Across / (9.0 + 5.0 * Unit(S.Key));
 				const double Lands = 4.0 * std::fabs(Q - std::floor(Q) - 0.5) - 1.0;
 				Tone T = CropTone(C, S.N1, S.N2, Lands, 0.6 * S.N2);
+				double Calm = 1.0;
+				if (bRows)
+				{
+					// (each field and each strip its own; the rest of the detail is the surface's, by the blade, and the soft
+					// breakup, which from the hill read as a stained cloth, a third of itself)
+					const double Own = Unit(Hash(S.Key, 0xF1E1D + (S.Crop == Strips && S.bLaid ? StripAt(S) : 0)));
+					if (!FilmTone(C, S.N1, Own, T)) T = Varied(T, 0.92 + 0.16 * Own, 0.0);
+					if (S.bPlain) return T;
+					Calm = 0.35;
+				}
 				// the headland: the plough's turn, weedy grass round the field's edge; a baulk of grass between strips
 				const bool bTilled = C != Pasture && C != Meadow && C != Fallow;
 				if (bTilled) T = Mixed(T, Mixed(Grass(S.N1, S.N2), Soil, 0.3), 0.5 * Smooth(4.0, 1.0, S.Edge));
 				// (the breakup: the sward's and the tilth's own lighter and darker drifts, warmer and cooler)
 				double Lt = 0.0, Wm = 0.0;
 				ReadBreakup(S.X, S.Y, Lt, Wm);
-				return Varied(T, 1.0 + 0.03 * S.N2 + 0.05 * S.Broad + 0.085 * Lt, 0.02 * S.Broad + 0.04 * Wm);
+				return Varied(T, 1.0 + 0.03 * S.N2 + 0.05 * S.Broad + 0.085 * Calm * Lt, 0.02 * S.Broad + 0.04 * Calm * Wm);
 			}
 
 			Tone Far(const Spot& S, bool bWoods, double Gap) const override
@@ -473,6 +481,7 @@ namespace LandScape
 				}
 				const int C = CropAt(S);
 				Tone T = CropTone(C, S.N1, 0.0, 0.0, 0.0);
+				if (bRows && !FilmTone(C, S.N1, Unit(Hash(S.Key, 0xF1E1D)), T)) T = Varied(T, 0.92 + 0.16 * Unit(Hash(S.Key, 0xF1E1D)), 0.0);
 				// (a grass baulk or a farm track between the fields: a faint line)
 				T = Mixed(T, Mixed(GrassT, Soil, 0.4), 0.3 * Smooth(6.0, 1.0, Gap));
 				double Lt = 0.0, Wm = 0.0;
@@ -573,6 +582,8 @@ namespace LandScape
 				return Grown{ Weed, Total * (Weed == B::Rosette ? Clumped : 1.0) };
 			}
 
+			bool EarthLumps(LandField::Base B) const override { return B == CClods; }
+
 			bool Dress(LandField::Placed& P, const Spot& S, double U4, double U5, double U6, double U7) const override
 			{
 				const int C = S.Kind == KField || S.Kind == KOpen || S.Kind == KRough ? CropAt(S) : -1;
@@ -620,12 +631,12 @@ namespace LandScape
 				}
 				if (P.Kind == CClods)
 				{
-					// the plough's clods, set along its furrows
-					P.Yaw = static_cast<float>(S.Angle + (U6 < 0.5 ? 0.0 : Pi) + 0.2 * (U4 - 0.5));
-					P.Scale = static_cast<float>(0.75 + 0.6 * U4);
-					P.ScaleZ = static_cast<float>(0.7 + 0.6 * U5);
+					// the plough's clods, any way round (one spill, laid the same way, is a pattern on the field)
+					P.Yaw = static_cast<float>(2.0 * Pi * U6);
+					P.Scale = static_cast<float>(0.7 + 0.7 * U4);
+					P.ScaleZ = static_cast<float>(P.Scale * (0.8 + 0.4 * U5));
 					const double L = 0.9 + 0.2 * U7;
-					P.Tint = Tint(L * Soil.R / 128.0, L * Soil.G / 112.0, L * Soil.B / 94.0);
+					P.Tint = Tint(L, L, L);
 					return true;
 				}
 				if (P.Kind == CShoots)
@@ -921,20 +932,10 @@ namespace LandScape
 				}
 				case 3:
 				{
-					// clods: a loose spill of turned earth over a metre of furrow (x), seven lumps of mixed size, 6 to 26 cm
-					// long, each longer along the furrow than across it, low and half sunk, built the soil's own colour (the
-					// tint gives the soil), their undersides hardly darker. Not three same-size lumps in a file (the art
-					// director, 24 Nov, Voronezh re-shoot 2: dark stepping stones in single-file lines; as boxes before that,
-					// hard brown bricks round the men, a boot through one)
-					static constexpr double Spill[7][3] = { // (x, y, its half length)
-						{ -0.44, 0.06, 0.05 }, { -0.2, -0.17, 0.09 }, { 0.03, 0.13, 0.13 }, { 0.27, -0.06, 0.07 },
-						{ -0.07, -0.33, 0.035 }, { 0.2, 0.3, 0.045 }, { 0.47, 0.16, 0.03 } };
-					for (int B = 0; B < 7; ++B)
-					{
-						const double RX = Spill[B][2] * R.Range(0.85, 1.15), RY = RX * R.Range(0.55, 0.8);
-						Clod(W, Spill[B][0] + R.Range(-0.05, 0.05), Spill[B][1] + R.Range(-0.05, 0.05), RX, RY, RY * R.Range(0.45, 0.7), 51 + static_cast<uint64_t>(B),
-							Rgb(128, 112, 94), Rgb(116, 101, 85));
-					}
+					// clods: the plough's lumps and crumbs, the ground's own colour (EarthLumps; under snow the soil's, snow on them). Not seven smooth low domes of one flat brown, which read from a hill as holes or paw prints in the
+					// field; nor, before those, stepping stones in a file (the art director, 24 Nov, Voronezh), nor boxes
+					if (SnowLying > 0.02) W.Clods(Seed ^ 0xC10Dull, Mixed(Soil, Rgb(150, 148, 148), 0.25), Smooth(0.02, 0.3, SnowLying));
+					else W.Clods(Seed ^ 0xC10Dull);
 					M.Paint = 0;
 					M.FarFrom = 40.0f;
 					break;
@@ -1804,6 +1805,8 @@ namespace LandScape
 			/** The east's summer on trial "eastgold" (LandScape::EastGold): its ripe corn and stubble a step darker
 			 * (CropTone), for its own grade. */
 			bool bGold = false;
+			/** The fields as the ground's own surface draws them ("fieldrows"). */
+			bool bRows = false;
 			/**
 			 * The spruce wood with depth on trial (Field::Tried("sprucedepth"), which takes in "spruce"): a deep, ragged wood,
 			 * not a comb of cut-outs of one height at one rhythm. Its trees of their stand's age and each its own height

@@ -41,7 +41,8 @@ namespace LandGrass
 		Weeds,   // a headland's weeds with their seed heads
 		Corn,    // a bundle of wheat, oats or millet
 		Row,     // young corn: a drill row of it along x
-		Rows     // four rows 0.3 m apart along x: the paddy's rice
+		Rows,    // four rows 0.3 m apart along x: the paddy's rice
+		Bank     // a length of earth bank along x keeps its own mesh, and is grown over: its crown and its sides
 	};
 
 	/** A region's clutter M grown anew as slabs of the kind What: as tall as its own mesh was, and in its colours, so that

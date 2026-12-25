@@ -221,6 +221,46 @@ namespace LandScape
 			return Smooth(bOpenCountry ? 0.05 : 0.25, bOpenCountry ? 0.55 : 0.75, N);
 		}
 
+		/** How much of the ground it hides: less in the wind's scoured patches (the hollows between the drifts, more where the
+		 * broad noise lifts), more along a field's edge. Over 1 and under 0 as it comes. */
+		double Hides(const Spot& S, double Dr, double Drift) const
+		{
+			const double Sc = Smooth(bOpenCountry ? -0.05 : 0.12, bOpenCountry ? 0.45 : 0.62, -0.55 * Dr + 0.45 * S.Broad + 0.25 * S.N1) * (1.0 - Drift);
+			return Lay + Patchy * (-0.2 * S.N2 - 0.12 * S.N1 + 0.3 * Dr + 0.4 * Drift - (bOpenCountry ? 1.35 : 0.32) * Sc);
+		}
+
+		/** The same under trees: patchy, thinnest under the spruce, the floor's litter and needles through it. */
+		double HidesFloor(const Spot& S, double Drift) const
+		{
+			return (bBroadleafWoods ? 0.85 : 0.55) * Lay + (0.35 - 0.2 * Cover) * (-0.5 * S.N2 - 0.3 * S.N1) + 0.25 * Drift;
+		}
+
+		double Shows(const Spot& S) const override
+		{
+			double Dr = 0.0, Pk = 0.0;
+			const double Drift = Smooth(7.0, 1.2, S.Edge), Deep = Smooth(0.05, 0.35, Cover);
+			switch (S.Kind)
+			{
+			case KWoods: return Clamp01(1.0 - HidesFloor(S, Drift));
+			case KVillage:
+				// (trodden round the houses and along the street, the gardens behind them white but for a path or two)
+				return Clamp01(std::max(1.0 - Lay, Deep * (0.1 + 0.3 * Smooth(-0.1, 0.6, S.N2 + 0.5 * S.N1) + 0.45 * Smooth(9.0, 1.0, S.Lane) + (S.bNear ? 0.5 : 0.0))));
+			case KYard: return Clamp01(std::max(1.0 - Lay, Deep * (0.55 + 0.3 * S.N2 + (S.bNear ? 0.2 : 0.0))));
+			case KOpen:
+			case KField:
+			case KRough:
+				Read(S.X, S.Y, Dr, Pk);
+				return Clamp01(1.0 - Hides(S, Dr, Drift));
+			default: return 0.0;
+			}
+		}
+
+		Tone Through(const Tone& C, const Spot& S) const override
+		{
+			if (S.Kind != KVillage && S.Kind != KYard) return C;
+			return Mixed(C, Mixed(Trodden, Mud, S.Kind == KYard ? 0.6 : 0.4), Smooth(0.05, 0.35, Cover));
+		}
+
 		Tone Over(const Tone& C, const Spot& S) const override
 		{
 			// the snow's own white, never one flat white: freshest and lightest on the drifts, cooler in the scoured
@@ -233,10 +273,16 @@ namespace LandScape
 			White = Mixed(White, Rgb(206, 220, 244), 0.75 * Smooth(-0.05, -0.5, Dr));
 			White = Varied(White, 1.0 + 0.12 * Dr, 0.0);
 			const double Drift = Smooth(7.0, 1.2, S.Edge);
-			// (the wind's scoured patches: the hollows between the drifts, more where the broad noise lifts)
-			const double Sc = Smooth(bOpenCountry ? -0.05 : 0.12, bOpenCountry ? 0.45 : 0.62, -0.55 * Dr + 0.45 * S.Broad + 0.25 * S.N1) * (1.0 - Drift);
-			double Hide = Lay + Patchy * (-0.2 * S.N2 - 0.12 * S.N1 + 0.3 * Dr + 0.4 * Drift - (bOpenCountry ? 1.35 : 0.32) * Sc);
+			double Hide = Hides(S, Dr, Drift);
 			Tone Out;
+			const bool bBuilt = S.Kind == KVillage || S.Kind == KYard;
+			if (S.Ours > 0.0 && (S.Kind == KOpen || S.Kind == KField || S.Kind == KRough || S.Kind == KWoods || bBuilt))
+			{
+				// (the ground's surface draws the drifts and what shows between them, by the metre: points four metres apart
+				// smeared both to grey and brown stains. Here only the broad old and new of it)
+				White = Mixed(White, Varied(Mixed(Fresh, Crust, Clamp01(0.4 + 0.2 * Pk + 0.12 * S.Broad)), 1.0 + 0.035 * Dr, 0.012 * Pk), S.Ours);
+				Hide = Lerp(Clamp01(Hide), 1.0, S.Ours);
+			}
 			switch (S.Kind)
 			{
 			case KLane:
@@ -267,7 +313,7 @@ namespace LandScape
 				// gardens white, but trodden round the houses and in the yards; muck in the yards
 				const double Worn = S.Kind == KYard ? 0.55 + 0.3 * S.N2 : 0.18 + 0.3 * Smooth(0.1, 0.7, S.N2);
 				Out = Mixed(C, White, Clamp01(Hide));
-				Out = Mixed(Out, Mixed(Trodden, Mud, S.Kind == KYard ? 0.45 : 0.2), Clamp01(Worn) * Smooth(0.05, 0.35, Cover));
+				Out = Mixed(Out, Mixed(Trodden, Mud, S.Kind == KYard ? 0.45 : 0.2), Clamp01(Worn) * Smooth(0.05, 0.35, Cover) * (1.0 - S.Ours));
 				break;
 			}
 			case KWorks:
@@ -282,8 +328,7 @@ namespace LandScape
 			}
 			case KWoods:
 				// under the trees: patchy, thinnest under the spruce, the floor's litter and needles through it
-				Hide = (bBroadleafWoods ? 0.85 : 0.55) * Lay + (0.35 - 0.2 * Cover) * (-0.5 * S.N2 - 0.3 * S.N1) + 0.25 * Drift;
-				Out = Mixed(C, Crust, Clamp01(Hide));
+				Out = Mixed(C, Crust, Lerp(Clamp01(HidesFloor(S, Drift)), 1.0, S.Ours));
 				break;
 			case KWater:
 				// the river and the ponds frozen: grey ice, snow lying on it in patches
@@ -317,7 +362,7 @@ namespace LandScape
 			if (S.bVehicle) Out = Mixed(Out, Mixed(Slush, Mud, 0.45 + 0.35 * S.N2), 0.72 * Marked);
 			if (S.bMan) Out = Mixed(Out, S.bVehicle ? Mud : Mixed(Trodden, Slush, 0.2 + 0.25 * S.N2), (S.bVehicle ? 0.3 : 0.5 * Patches) * Marked);
 			if (S.bGate) Out = Mixed(Out, Mud, 0.55 * Marked);
-			if (S.bNear) Out = Mixed(Out, Mixed(Trodden, Mud, 0.3 + 0.3 * S.N2), 0.45 * Marked);
+			if (S.bNear) Out = Mixed(Out, Mixed(Trodden, Mud, 0.3 + 0.3 * S.N2), 0.45 * Marked * (bBuilt ? 1.0 - S.Ours : 1.0));
 			return Out;
 		}
 
@@ -369,7 +414,7 @@ namespace LandScape
 				// as grass)
 				if (Under == Look::Farmland)
 				{
-					static const double Farm[6] = { 0.38, 0.14, 0.85, 0.12, 0.12, 1.25 };
+					static const double Farm[6] = { 0.38, 0.14, 0.85, 0.08, 0.12, 1.25 };
 					return Farm[static_cast<int>(K) - static_cast<int>(B::Clut0)];
 				}
 				return 0.35;
@@ -429,8 +474,9 @@ namespace LandScape
 			if (Out < 0.035 || Out < 0.12 * High) return false;
 			// What stands out of it: its foot hidden (drawn only from the snow up), dry and pale, frosted.
 			const double Show = Out / std::max(1e-3, High);
-			// (dead grass and stalks sunk to that depth, not pressed flat: pressed, a tuft was a star of broad spikes)
-			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && (P.Kind == B::Clut0 || P.Kind == B::Clut2))) P.Z = static_cast<float>(P.Z - D);
+			// (dead grass, stalks and clods sunk to that depth, not pressed flat: pressed, a tuft was a star of broad spikes and
+			// a clod a brown shard lying on the snow)
+			if (P.Kind == B::Tuft || P.Kind == B::TallGrass || (Under == Look::Farmland && (P.Kind == B::Clut0 || P.Kind == B::Clut2 || P.Kind == B::Clut3))) P.Z = static_cast<float>(P.Z - D);
 			else P.ScaleZ = static_cast<float>(P.ScaleZ * std::max(0.2, Show));
 			if (P.Kind == B::Sward || P.Kind == B::Rosette)
 			{

@@ -366,6 +366,9 @@ namespace LandHouse
 		/** Whether the house stands on a field that rises and dips ("rollingground": the field then asks for heaps whose rim
 		 * reaches as deep as the plinth), so its floor may stand well over the ground at one side. */
 		bool OnRises(const Plan& P) { return P.S.HeapBelow > 0.95; }
+		/** Whether what stands beside a house of the east (its woodpile, porch, bench and barrel, a khata's doorstep) goes down
+		 * to the ground where that falls away from the walls. */
+		bool ToGround(const Spec& S) { return S.bWork || S.HeapBelow > 0.95; }
 
 		Face FaceOf(const Plan& P, int F)
 		{
@@ -6914,7 +6917,7 @@ namespace LandHouse
 					WBox(B, W, G.U, Zf - 0.02, 0.5 * (D0 + D1), Hw, 0.5 * (D1 - D0) - 0.004, 0.022, Varied(Wd, 0.92 + 0.04 * (K % 3), 0.0), 0);
 				}
 				// (its sills go down to the ground where that falls away before the door: they hung over the grass there)
-				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 				WBox(B, W, G.U, 0.5 * (Zf - 0.04 + Foot), F + 0.5 * Out, Hw - 0.04, 0.5 * Out - 0.04, 0.5 * (Zf - 0.04 - Foot), Scaled(Wd2, 0.7), 0);
 				// (its steps down at its +x side, along the wall)
 				const int Steps = PorchSteps(Zf);
@@ -7201,7 +7204,16 @@ namespace LandHouse
 				const double Ae = 0.5 * Pi - std::atan2(P.SinP, P.CosP); // (the eaves' roll: from the slope's normal round to the level)
 				const double Qw = (P.Bh + P.R) / P.CosP;                  // (the underside back to the wall)
 				// (the butts' rise dies away toward the verges, the roll round them smooth)
-				auto Lift = [&](double X, double Q, double Fr) { return 0.01 * Noise(X / 0.4, Q / 0.3, P.S.Key ^ 0x57A3) + Lip * Fr * Smooth(Xt, Xt - 0.35, std::fabs(X)); };
+				// ("wallwork": laid by hand, bundle by bundle: each course's line wanders and jags, its butts proud in one stretch and
+				// combed flat in the next, so that no line can be followed along the roof)
+				auto Proud = [&](double X, double Q) { return P.S.bWork ? 0.08 + 1.15 * Smooth(0.42, 0.78, Noise01(X / 0.75, 3.1 * std::floor(Q * NQ / Qt + 0.5), P.S.Key ^ 0x57A8)) : 1.0; };
+				auto Line = [&](int I, int J, int Sd) {
+					const double Q = Qt * I / NQ;
+					if (!P.S.bWork || I <= 0 || I >= NQ) return Q;
+					const double X = -Xt + 2.0 * Xt * J / NX;
+					return Q + (0.075 * Noise(X / 1.5, 1.7 * I + 40.0 * Sd, P.S.Key ^ 0x57A9) + 0.045 * (Unit(Hash(P.S.Key ^ 0x57AA, static_cast<uint64_t>((I * 256 + J) * 2 + (Sd > 0)))) - 0.5)) * Smooth(Xt, Xt - 0.35, std::fabs(X));
+				};
+				auto Lift = [&](double X, double Q, double Fr) { return 0.01 * Noise(X / 0.4, Q / 0.3, P.S.Key ^ 0x57A3) + Lip * Fr * Proud(X, Q) * Smooth(Xt, Xt - 0.35, std::fabs(X)); };
 				for (int Sd = -1; Sd <= 1; Sd += 2)
 				{
 					const V3 Nr = RoofN(P, Sd), Dn{ 0.0, Sd * P.CosP, -P.SinP }, Ho{ 0.0, static_cast<double>(Sd), 0.0 };
@@ -7217,13 +7229,14 @@ namespace LandHouse
 						for (int J = 0; J < NX; ++J)
 						{
 							const double X0 = -Xt + 2.0 * Xt * J / NX, X1 = -Xt + 2.0 * Xt * (J + 1) / NX;
-							const V3 A0 = RoofAt(P, Sd, X0, Q0, Lift(X0, Q0, 0.0)), A1 = RoofAt(P, Sd, X1, Q0, Lift(X1, Q0, 0.0));
-							const V3 A2 = RoofAt(P, Sd, X1, Q1, Lift(X1, Q1, F1)), A3 = RoofAt(P, Sd, X0, Q1, Lift(X0, Q1, F1));
-							B.Quad(A0, A1, A2, A3, Straw(X0, Q0), Straw(X1, Q0), Straw(X1, Q1), Straw(X0, Q1), Nr);
+							const double Qa = Line(I, J, Sd), Qb = Line(I, J + 1, Sd), Qc = Line(I + 1, J + 1, Sd), Qd = Line(I + 1, J, Sd);
+							const V3 A0 = RoofAt(P, Sd, X0, Qa, Lift(X0, Qa, 0.0)), A1 = RoofAt(P, Sd, X1, Qb, Lift(X1, Qb, 0.0));
+							const V3 A2 = RoofAt(P, Sd, X1, Qc, Lift(X1, Qc, F1)), A3 = RoofAt(P, Sd, X0, Qd, Lift(X0, Qd, F1));
+							B.Quad(A0, A1, A2, A3, Straw(X0, Qa), Straw(X1, Qb), Straw(X1, Qc), Straw(X0, Qd), Nr);
 							if (I + 1 < NQ)
 							{
-								const V3 B2 = RoofAt(P, Sd, X1, Q1, Lift(X1, Q1, 0.0)), B3 = RoofAt(P, Sd, X0, Q1, Lift(X0, Q1, 0.0));
-								const Col Ca = Scaled(Straw(X0, Q1), 0.84), Cb = Scaled(Straw(X1, Q1), 0.84);
+								const V3 B2 = RoofAt(P, Sd, X1, Qc, Lift(X1, Qc, 0.0)), B3 = RoofAt(P, Sd, X0, Qd, Lift(X0, Qd, 0.0));
+								const Col Ca = Scaled(Straw(X0, Qd), 0.84), Cb = Scaled(Straw(X1, Qc), 0.84);
 								B.Quad(A3, A2, B2, B3, Ca, Cb, Cb, Ca, Dn);
 							}
 							// (its straws combed down: long thin wisps lying along the slope, paler and darker)
@@ -7381,15 +7394,15 @@ namespace LandHouse
 			}
 
 			/** Along the back wall: firewood split and stacked, its ends out, under two planks; a bench by the door; a barrel
-			 * at the porch's corner. All of it down to the ground where that falls away from the house ("wallwork"). */
+			 * at the porch's corner. All of it down to the ground where that falls away from the house (ToGround). */
 			void Yard(Pen& B, const Plan& P)
 			{
 				const Wall W = WallOf(P, 2);
 				Rng Rw(P.S.Key ^ 0x60D);
 				const double U0 = -0.8 * P.A, U1 = 0.1 * P.A, Hp = 1.35, D0 = P.R + 0.1, D1 = D0 + 0.38;
-				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 				WBox(B, W, 0.5 * (U0 + U1), 0.5 * (Hp + Foot), 0.5 * (D0 + D1), 0.5 * (U1 - U0), 0.5 * (D1 - D0) - 0.01, 0.5 * (Hp - Foot), Rgb(48, 40, 32), 0);
-				for (double Z = P.S.bWork ? 0.07 - 4.0 * 0.125 : 0.07; Z < Hp - 0.05; Z += 0.125)
+				for (double Z = ToGround(P.S) ? 0.07 - 8.0 * 0.125 : 0.07; Z < Hp - 0.05; Z += 0.125)
 				{
 					double U = U0 + Rw.Range(0.0, 0.05);
 					while (U < U1 - 0.06)
@@ -7746,7 +7759,7 @@ namespace LandHouse
 						const Wall W = WallOf(P, 0);
 						const double F = P.R, Zf = G.Z0 - 0.02, Hw = 0.82, Out = PorchOut;
 						const Col Wd = Rgb(118, 104, 86), Wd2 = Rgb(104, 92, 78);
-						const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+						const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 						WBox(B, W, G.U, 0.5 * (Zf + Foot), F + 0.5 * Out, Hw, 0.5 * Out, 0.5 * (Zf - Foot), Scaled(Wd2, 0.7), 16);
 						B.Quad1(On(W, G.U - Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F + Out), On(W, G.U - Hw, Zf + 0.002, F + Out), Wd, Up);
 						const double Sr = 0.26 * PorchSteps(Zf);
@@ -7779,7 +7792,7 @@ namespace LandHouse
 				{
 					const Wall W = WallOf(P, 2);
 					const double U0 = -0.8 * P.A, U1 = 0.1 * P.A;
-					const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+					const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 					WBox(B, W, 0.5 * (U0 + U1), 0.675 + 0.5 * Foot, P.R + 0.29, 0.5 * (U1 - U0), 0.19, 0.675 - 0.5 * Foot, Rgb(132, 114, 90), 16);
 					WBox(B, W, 0.5 * (U0 + U1), 1.39, P.R + 0.3, 0.5 * (U1 - U0) + 0.12, 0.21, 0.02, P.Plank, 16);
 				}
@@ -8643,7 +8656,15 @@ namespace LandHouse
 				Bx(G.U, Z1 + 0.06, 0.0, 0.5 * G.W + 0.12, 0.045, 0.05, Fr);
 				// (the threshold, and a step of old planks on a stone before the prizba)
 				Bx(G.U, Z0 + 0.015, -0.04, 0.5 * G.W, 0.08, 0.015, Rgb(104, 94, 80));
-				Bx(G.U, 0.11, P.Pb + 0.2, 0.55, 0.18, 0.11, Rgb(118, 110, 98));
+				// (the stone goes down into the ground as the house does; where the ground falls away before the door, flat stones
+				// lie one below the other as far as it goes, and on the level they lie under the grass)
+				const double Deep = ToGround(P.S) ? P.S.Below : 0.0;
+				Bx(G.U, 0.5 * (0.22 - Deep), P.Pb + 0.2, 0.55, 0.18, 0.5 * (0.22 + Deep), Rgb(118, 110, 98));
+				for (int K = 1; bFine && K <= 4 && 0.2 * K < Deep; ++K)
+				{
+					const double Up1 = 0.17 - 0.2 * K, Off = 0.06 * (Unit(Hash(P.S.Key ^ 0xD57, static_cast<uint64_t>(K))) - 0.5), Pale = 0.92 + 0.14 * Unit(Hash(P.S.Key ^ 0xD58, static_cast<uint64_t>(K)));
+					Bx(G.U + Off, 0.5 * (Up1 - Deep), P.Pb + 0.2 + 0.3 * K, 0.52 - 0.5 * std::fabs(Off), 0.17, 0.5 * (Up1 + Deep), Scaled(Rgb(118, 110, 98), Pale));
+				}
 				if (bFine) Bx(G.U, 0.235, P.Pb + 0.2, 0.52, 0.17, 0.015, Rgb(108, 96, 80));
 			}
 
@@ -8665,7 +8686,11 @@ namespace LandHouse
 				for (int I = 0; I < NQ; ++I) Cum[static_cast<size_t>(I) + 1] = Cum[static_cast<size_t>(I)] + 1.0 + 0.4 * (Unit(Hash(P.S.Key ^ 0x57C0, static_cast<uint64_t>(I))) - 0.5);
 				for (int I = 0; I <= NQ; ++I) En[static_cast<size_t>(I)] = (Eb - Er) * Cum[static_cast<size_t>(I)] / Cum[static_cast<size_t>(NQ)];
 				// (each butts' line: its own E at each place round the roof; the slopes' top and the eaves' roll stay true)
-				auto Ec = [&](int I, size_t K) { return En[static_cast<size_t>(I)] + (I > 0 && I < NQ ? 0.035 * Noise(Shape[K].U / 1.3, 1.7 * I, P.S.Key ^ 0x57C1) : 0.0); };
+				// ("wallwork": laid by hand, bundle by bundle: the line wanders twice as far and jags, and its butts stand proud in
+				// one stretch and lie combed flat in the next, so that no line can be followed round the roof)
+				auto Jag = [&](int I, size_t K) { return P.S.bWork ? 0.045 * Noise(Shape[K].U / 2.1, 2.3 * I, P.S.Key ^ 0x57C6) + 0.05 * (Unit(Hash(P.S.Key ^ 0x57C7, static_cast<uint64_t>(I) * 4096 + K)) - 0.5) : 0.0; };
+				auto Proud = [&](int I, size_t K) { return P.S.bWork ? 0.08 + 1.15 * Smooth(0.42, 0.78, Noise01(Shape[K].U / 0.75, 3.1 * I, P.S.Key ^ 0x57C8)) : 1.0; };
+				auto Ec = [&](int I, size_t K) { return En[static_cast<size_t>(I)] + (I > 0 && I < NQ ? 0.035 * Noise(Shape[K].U / 1.3, 1.7 * I, P.S.Key ^ 0x57C1) + Jag(I, K) : 0.0); };
 				// (how far a place on a ring at an inset is from the nearest hip, as a share of the butts' rise kept)
 				auto HipOf = [&](const V3& Pt, double Inset) {
 					const double Ha = P.Ex - Inset, Hb = P.Ey - Inset, Hr = std::clamp(std::min(P.Rc, Hb - 0.02), 0.0, P.Rc);
@@ -8686,11 +8711,11 @@ namespace LandHouse
 					{
 						const RingPt& Rp = Qi[K];
 						const double E = Ec(I, K) + Dn, Hf = HipOf(Rp.P, Si);
-						const double Fk = bPer && I + 1 <= NQ ? Fr * Dn / std::max(0.05, Ec(I + 1, K) - Ec(I, K)) : Fr;
+						const double Fk = (bPer && I + 1 <= NQ ? Fr * Dn / std::max(0.05, Ec(I + 1, K) - Ec(I, K)) : Fr) * Proud(bPer ? I + 1 : I, K);
 						const V3 Nn = SlopeN(P, Rp.H), Dw = Rp.H * P.CosP - Up * P.SinP;
 						const V3 At_ = Rp.P + Rp.H * ((E - En[static_cast<size_t>(I)]) * P.CosP) + V3{ 0.0, 0.0, TopZ(P, (Eb - E) * P.CosP) } + Nn * Lift(Rp.U, E, Fk, Hf);
 						const Col C = StrawAt(P, Rp.U, E, Rp.H, true);
-						Out.push_back(B.Vert(At_, bButt ? Norm(Nn + Dw) : Nn, Scaled(C, bButt ? 0.93 : 1.0 - Shadow * Hf)));
+						Out.push_back(B.Vert(At_, bButt ? Norm(Nn + Dw) : Nn, Scaled(C, bButt ? 0.93 : 1.0 - Shadow * Hf * std::min(1.0, Proud(I, K)))));
 					}
 				};
 				std::vector<uint32_t> Va, Vm, Vb, Vc, Vd;
@@ -8740,7 +8765,7 @@ namespace LandHouse
 							const double Fb = std::min(0.97, Fa + Ln);
 							const V3 H = Norm(Shape[K].H + (Shape[J].H - Shape[K].H) * A);
 							const double E0 = Lerp(Ec(I, K), Ec(I, J), A), E1 = Lerp(Ec(I + 1, K), Ec(I + 1, J), A);
-							const double Hf = HipOf(Q0[K].P + (Q0[J].P - Q0[K].P) * A, S0);
+							const double Hf = HipOf(Q0[K].P + (Q0[J].P - Q0[K].P) * A, S0) * Lerp(Proud(I + 1, K), Proud(I + 1, J), A);
 							auto Pt = [&](double Fq) {
 								const V3 Pa = Q0[K].P + (Q0[J].P - Q0[K].P) * A, Pb = Q1[K].P + (Q1[J].P - Q1[K].P) * A;
 								const double E = E0 + (E1 - E0) * Fq, Enm = En[static_cast<size_t>(I)] + (En[static_cast<size_t>(I) + 1] - En[static_cast<size_t>(I)]) * Fq;
@@ -11726,24 +11751,45 @@ namespace LandHouse
 				auto Reach = [&](double Pm) { return 0.05 + 0.2 * Bump(Pm) * (0.55 + 0.45 * Noise01(Pm / 0.16, 1.5, S.Seed ^ 0xF5)); };
 				auto High = [&](double Pm, double Out) {
 					const double Bm = Bump(Pm), Rm = Reach(Pm), Zw = -0.07 + 0.15 * Bm, Zr = -0.07 + 0.09 * Bm;
-					return Out < Rm ? Lerp(Zw, Zr, Out / Rm) : Lerp(Zr, -0.32, Clamp01((Out - Rm) / 0.3));
+					return Out < Rm ? Lerp(Zw, Zr, Out / Rm) : Lerp(Zr, -0.32, Clamp01((Out - Rm) / 0.3)) - 0.9 * std::max(0.0, Out - Rm - 0.3);
 				};
 				auto At3 = [&](double Pm, double Out, double Up3) { return Ring(Bk, Along(Bk, Pm), -0.02 - std::max(0.0, Out)) + V3{ 0.0, 0.0, High(Pm, std::max(0.0, Out)) + Up3 }; };
 				const int N = 12;
-				uint32_t Was[3] = { 0, 0, 0 };
+				uint32_t Was[4] = { 0, 0, 0, 0 };
 				for (int I = 0; I <= N; ++I)
 				{
 					const double Pm = Pc + Len * (static_cast<double>(I) / N - 0.5), Rm = Reach(Pm);
 					const V3 H = Along(Bk, Pm).H;
-					const uint32_t Now[3] = { B.Vert(At3(Pm, 0.0, 0.0), Norm(H + Up), Heap), B.Vert(At3(Pm, Rm, 0.0), Norm(H * 0.5 + Up), Scaled(Heap, 0.96)), B.Vert(At3(Pm, Rm + 0.3, 0.0), Norm(H + Up), Mixed(Heap, P.Dust, 0.5)) };
+					// (its last row where the walls end: over a fall of the ground it has run on down to it)
+					const double Rest = std::max(0.0, P.S.Below - 0.32) / 0.9;
+					const Col Rim = Mixed(Heap, P.Dust, 0.5);
+					const uint32_t Now[4] = { B.Vert(At3(Pm, 0.0, 0.0), Norm(H + Up), Heap), B.Vert(At3(Pm, Rm, 0.0), Norm(H * 0.5 + Up), Scaled(Heap, 0.96)), B.Vert(At3(Pm, Rm + 0.3, 0.0), Norm(H + Up), Rim), B.Vert(At3(Pm, Rm + 0.3 + Rest, 0.0), Norm(H + Up), Rim) };
 					if (I > 0)
-						for (int J = 0; J < 2; ++J)
+						for (int J = 0; J < (Rest > 0.0 ? 3 : 2); ++J)
 						{
 							B.Tri(Was[J], Now[J], Now[J + 1], Up);
 							B.Tri(Was[J], Now[J + 1], Was[J + 1], Up);
 						}
-					for (int J = 0; J < 3; ++J) Was[J] = Now[J];
+					for (int J = 0; J < 4; ++J) Was[J] = Now[J];
 				}
+				// (over a fall it has run out to both sides as well, or one would look in under it from its ends)
+				if (P.S.Below > 0.32)
+					for (const double Side : { -1.0, 1.0 })
+					{
+						const double Pm = Pc + 0.5 * Side * Len, Rm = Reach(Pm), Rest = (P.S.Below - 0.32) / 0.9;
+						const Col Rim = Mixed(Heap, P.Dust, 0.5);
+						auto Foot = [&](double Beside, double Out) { return Ring(Bk, Along(Bk, Pm + Side * Beside), -0.02 - Out) + V3{ 0.0, 0.0, -P.S.Below }; };
+						const V3 Top[3] = { At3(Pm, 0.0, 0.0), At3(Pm, Rm, 0.0), At3(Pm, Rm + 0.3, 0.0) };
+						const V3 Low[3] = { Foot(Rest + 0.25, 0.0), Foot(0.7 * Rest, Rm + 0.3 + 0.7 * Rest), Foot(0.0, Rm + 0.3 + Rest) };
+						auto Face = [&](const V3& U, const V3& V, const V3& W) {
+							const V3 Is = Cross(V - U, W - U), Out = Norm(Is.Z < 0.0 ? Is * -1.0 : Is);
+							B.Tri(B.Vert(U, Out, Rim), B.Vert(V, Out, Rim), B.Vert(W, Out, Rim), Out);
+						};
+						Face(Top[0], Low[0], Low[1]);
+						Face(Top[0], Low[1], Top[1]);
+						Face(Top[1], Low[1], Top[2]);
+						Face(Top[2], Low[1], Low[2]);
+					}
 				// (the crumbs: flakes of the plaster, each tipped its own way)
 				const int NC = 7 + static_cast<int>(4.0 * Unit(Hash(S.Seed, 0xF3)));
 				for (int K = 0; K < NC; ++K)
@@ -12463,6 +12509,55 @@ namespace LandHouse
 			/** Whether a place is well inside the rooms. */
 			bool InRoom(const Plan& P, double X, double Y, double In) { return (X < P.Main.X1() - In && Y < P.Main.Y1() - In) || (X > P.Wing.X0() + In && Y < P.Wing.Y1() - In); }
 
+			/**
+			 * Out through the yard's gate: the wall's foot under its sill, which the wall leaves out from the ground to its top,
+			 * and before it a ramp of trodden earth that falls away and spreads as far down as the walls go; the ground cuts it
+			 * off where it lies, close by the sill on the level, a few paces out where the house stands over a fall. Rows: how
+			 * many steps it takes down (0: the wall's foot alone).
+			 */
+			void GateWay(Pen& B, const Plan& P, Col Earth, int Rows)
+			{
+				const Block& Yd = P.Yard;
+				const Gap& G = Yd.Gaps[0];
+				const double Mid = MidOf(Yd, G).X, Gw = 0.5 * G.W + 0.02, Deep = std::max(0.25, P.S.Below), Sill = Yd.Y1() - 0.04;
+				const Col Lo = WallCol(P, Yd, At(Yd, 0, G.U), -0.1, 0);
+				B.Quad1(V3{ Mid - Gw, Sill, -Deep }, V3{ Mid + Gw, Sill, -Deep }, V3{ Mid + Gw, Sill, 0.012 }, V3{ Mid - Gw, Sill, 0.012 }, Lo, V3{ 0.0, 1.0, 0.0 });
+				if (Rows <= 0) return;
+				// (across it: the two sides' feet, its shoulders and what feet have worn between them)
+				constexpr int Across = 6;
+				const double Run = 2.4 * Deep, Wide = 1.2 * Deep, Ya = Yd.Y1() - 0.25;
+				std::vector<V3> Pt;
+				std::vector<Col> Cl;
+				for (int R = 0; R <= Rows; ++R)
+					for (int K = 0; K <= Across; ++K)
+					{
+						// (its first steps short, where the ground most often cuts it off)
+						const double T = std::pow(static_cast<double>(R) / Rows, 1.5), Out = T * (Run + 0.25), Spread = 0.55 * Wide * T;
+						const bool bSide = K == 0 || K == Across;
+						const double In = (K - 1.0) / (Across - 2.0);
+						double X = Mid - Gw - Spread + 2.0 * (Gw + Spread) * In, Z = 0.012 - Deep * T;
+						if (R > 0) Z += 0.03 * Noise(K * 1.7, R * 1.1, P.S.Key ^ 0xF5) - 0.03 * std::sin(3.14159265358979323846 * Clamp01(In)) - (K == 1 || K == Across - 1 ? 0.05 : 0.0);
+						if (bSide)
+						{
+							const double Fall = R > 0 ? Wide * (1.0 - T) : 0.0;
+							X = K == 0 ? Mid - Gw - Spread - Fall : Mid + Gw + Spread + Fall;
+							Z = R > 0 ? -Deep : 0.012;
+						}
+						// (a gate near the yard's corner: past the wall's end the earth lies round the corner, no farther than it
+						// lies before the wall, or one would look in under the ramp from behind)
+						const double Round = 0.9 * std::max(0.0, Out - 0.25) - (bSide ? 0.0 : 0.04);
+						X = std::clamp(X, Yd.X0() - Round, Yd.X1() + Round);
+						Pt.push_back(V3{ X, Ya + Out, Z });
+						Cl.push_back(Scaled(Mixed(Earth, P.Earth, bSide ? 0.45 : 0.45 * T), 0.95 + 0.09 * Noise01(K * 2.3, R * 1.9, P.S.Key ^ 0xF6)));
+					}
+				for (int R = 0; R < Rows; ++R)
+					for (int K = 0; K < Across; ++K)
+					{
+						const size_t I0 = static_cast<size_t>(R * (Across + 1) + K), I1 = I0 + 1, I3 = I0 + static_cast<size_t>(Across) + 1, I2 = I3 + 1;
+						B.Quad(Pt[I0], Pt[I1], Pt[I2], Pt[I3], Cl[I0], Cl[I1], Cl[I2], Cl[I3], Up);
+					}
+			}
+
 			/** The yard's floor of beaten earth, in cells of about Step: paler where feet have packed it from the gate to the
 			 * doors, grey with ash round the oven, dark where the jars drip; the gate's sill. */
 			void Floor(Pen& B, const Plan& P, double Step)
@@ -12499,9 +12594,7 @@ namespace LandHouse
 						B.Tri(Id[A], Id[C], Id[C + 1], Up);
 						B.Tri(Id[A], Id[C + 1], Id[A + 1], Up);
 					}
-				// (and out through the gate, a ramp of trodden earth down to the ground outside)
-				const double Gw = 0.5 * Yd.Gaps[0].W + 0.02, Ya = Yd.Y1() - 0.25, Yb = Yd.Y1() + 0.45;
-				B.Quad(V3{ Gt.X - Gw, Ya, 0.012 }, V3{ Gt.X + Gw, Ya, 0.012 }, V3{ Gt.X + Gw, Yb, -0.3 }, V3{ Gt.X - Gw, Yb, -0.3 }, Of(Gt.X - Gw, Ya), Of(Gt.X + Gw, Ya), Of(Gt.X + Gw, Ya), Of(Gt.X - Gw, Ya), Up);
+				GateWay(B, P, Of(Gt.X, Yd.Y1()), Step < 1.0 ? 7 : 2);
 			}
 
 			/** What stands in and on the house, each at its own fineness. */
@@ -12593,6 +12686,7 @@ namespace LandHouse
 				Run(Gx + Gw, Yd.Y1() - T, Yd.X1(), Yd.Y1());
 				const Col Fl = Mixed(P.Earth, P.Dust, 0.6);
 				B.Quad1(V3{ Yd.X0() + T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, Yd.Y1() - T, 0.0 }, V3{ Yd.X0() + T, Yd.Y1() - T, 0.0 }, Fl, Up);
+				GateWay(B, P, Fl, 0);
 				B.Box(V3{ Gx, Yd.Y1() - 0.5 * T, 0.9 }, V3{ Gw, 0.0, 0.0 }, V3{ 0.0, 0.03, 0.0 }, V3{ 0.0, 0.0, 0.8 }, Scaled(Mixed(P.Wood, Rgb(150, 142, 130), 0.45), 0.8), 16);
 				if (P.bShade) B.Box(V3{ Yd.X1() - 1.4, Yd.Y1() - 1.25, Yd.Zp + 0.2 }, V3{ 1.35, 0.0, 0.0 }, V3{ 0.0, 1.2, 0.0 }, V3{ 0.0, 0.0, 0.06 }, Scaled(Rgb(188, 168, 128), 0.85));
 				const Gap& Dr = P.Main.Gaps[0];
