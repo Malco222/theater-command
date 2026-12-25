@@ -294,6 +294,50 @@ namespace
 		std::vector<Door> Doors;
 		std::vector<uint8_t> Used; // by Ways: a thought-of ladder that is there now
 		float FlightAt = 0.f;      // a carrier's flight deck, 0 none
+		std::vector<std::array<Place, 3>> Plates; // her steel itself, but for the light guns' mountings
+
+		/** Between two places a step apart with something as high as Up between them: how many hundredths of the way it is to the
+		 * wall (bWall: to its middle, or to a hand's breadth into a thicker thing), else to the edge of what he gets up on. 0: nothing
+		 * found there. */
+		int EdgeOn(const Place& A, const Place& B, double Up, bool bWall) const
+		{
+			const double Step = std::hypot(B.X - A.X, B.Y - A.Y);
+			if (Step < 0.05) return 0;
+			const double Ux = (B.X - A.X) / Step, Uy = (B.Y - A.Y) / Step;
+			double Begins = 1e9, Ends = -1e9;
+			for (const std::array<Place, 3>& T : Plates)
+			{
+				// (where the upright plane through the two cuts it, and of that what lies under the top of the thing)
+				double On[3], Off[3];
+				for (size_t K = 0; K < 3; ++K)
+				{
+					On[K] = (T[K].X - A.X) * Ux + (T[K].Y - A.Y) * Uy;
+					Off[K] = (T[K].Y - A.Y) * Ux - (T[K].X - A.X) * Uy;
+				}
+				if (std::min({ Off[0], Off[1], Off[2] }) > 0.0 || std::max({ Off[0], Off[1], Off[2] }) <= 0.0) continue;
+				if (std::max({ On[0], On[1], On[2] }) < 0.0 || std::min({ On[0], On[1], On[2] }) > Step) continue;
+				if (std::max({ T[0].Z, T[1].Z, T[2].Z }) < Up - 0.35 || std::min({ T[0].Z, T[1].Z, T[2].Z }) > Up + 0.05) continue;
+				double Cut[2][2];
+				int Many = 0;
+				for (size_t K = 0; K < 3 && Many < 2; ++K)
+				{
+					const size_t N = (K + 1) % 3;
+					if ((Off[K] <= 0.0) == (Off[N] <= 0.0)) continue;
+					const double W = Off[K] / (Off[K] - Off[N]);
+					Cut[Many][0] = On[K] + (On[N] - On[K]) * W;
+					Cut[Many++][1] = T[K].Z + (T[N].Z - T[K].Z) * W;
+				}
+				for (int Q = 0; Many == 2 && Q <= 20; ++Q)
+				{
+					const double W = 0.05 * Q, X = Cut[0][0] + (Cut[1][0] - Cut[0][0]) * W, High = Cut[0][1] + (Cut[1][1] - Cut[0][1]) * W;
+					if (X < 0.02 || X > Step - 0.02 || High < Up - 0.35 || High > Up + 0.05) continue;
+					Begins = std::min(Begins, X);
+					Ends = std::max(Ends, X);
+				}
+			}
+			if (Begins > Ends) return 0;
+			return std::clamp(static_cast<int>(std::lround(100.0 * (bWall ? std::min(0.5 * (Begins + Ends), Begins + 0.10) : Begins) / Step)), 1, 99);
+		}
 
 		int NodeAt(int C, float Height, float Off) const
 		{
@@ -1084,6 +1128,7 @@ namespace
 		Place To;
 		int How = Foot;
 		int Ladder = -1; // of those written: whose rungs
+		int Edge = 0;    // (Over) hundredths of it to the wall in between, or to the ledge's edge; 0 not known
 	};
 	/** A ladder as it is written: where a man climbs it, which way he has his back, whether the game has to draw it. */
 	struct Written
@@ -1188,13 +1233,15 @@ namespace
 			else
 			{
 				const double Up = static_cast<double>(L.Over);
-				if (Up > A.Z + 0.35) Out.push_back({ { A.X, A.Y, Up }, Stretch::Hands, -1 });
-				if (Up > B.Z + 0.35)
+				const bool bClimbs = Up > A.Z + 0.35, bDown = Up > B.Z + 0.35;
+				const int Edge = bClimbs ? S.EdgeOn(A, B, Up, bDown) : 0;
+				if (bClimbs) Out.push_back({ { A.X, A.Y, Up }, Stretch::Hands, -1 });
+				if (bDown)
 				{
-					Out.push_back({ { B.X, B.Y, Up }, Stretch::Over, -1 });
+					Out.push_back({ { B.X, B.Y, Up }, Stretch::Over, -1, Edge });
 					Out.push_back({ B, Stretch::Hands, -1 });
 				}
-				else Out.push_back({ B, Stretch::Over, -1 });
+				else Out.push_back({ B, Stretch::Over, -1, Edge });
 			}
 			++K;
 		}
@@ -1226,7 +1273,7 @@ namespace
 			bool bFirst = true;
 			for (const Stretch& Each : All)
 			{
-				std::snprintf(Line, sizeof(Line), "%s%d,%d,%d,%d", bFirst ? "" : ",", Cm(Each.To.X), Cm(Each.To.Y), Cm(Each.To.Z), Each.How + 10 * (Each.Ladder + 1));
+				std::snprintf(Line, sizeof(Line), "%s%d,%d,%d,%d", bFirst ? "" : ",", Cm(Each.To.X), Cm(Each.To.Y), Cm(Each.To.Z), Each.How + 10 * (Each.How == Stretch::Over ? Each.Edge : Each.Ladder + 1));
 				Ways += Line;
 				bFirst = false;
 				const double Long = std::sqrt(std::pow(Each.To.X - Was.X, 2) + std::pow(Each.To.Y - Was.Y, 2) + std::pow(Each.To.Z - Was.Z, 2));
@@ -1271,7 +1318,7 @@ namespace
 				++From[3];
 			}
 		}
-		std::string Out = "{\"name\":\"" + S.Name + "\",\"about\":\"Where her men are before the gong and their ways to their posts, centimetres: Tools/ship_crew/ways.cpp, Battle/ShipCrewStations.h. leaf: a door's width, height, its foot over the deck, how far it stands out. way: x, y, z and how he comes there (0 on foot, 1 by rungs, with ten times the number of the ladder from 1, 2 by stairs, 3 over something, 4 up or down it by his hands).\",\"near_points\":"
+		std::string Out = "{\"name\":\"" + S.Name + "\",\"about\":\"Where her men are before the gong and their ways to their posts, centimetres: Tools/ship_crew/ways.cpp, Battle/ShipCrewStations.h. leaf: a door's width, height, its foot over the deck, how far it stands out. way: x, y, z and how he comes there (0 on foot, 1 by rungs, with ten times the number of the ladder from 1, 2 by stairs, 3 over something, with ten times the hundredths of that step to the wall in between or to the ledge's edge, 4 up or down it by his hands).\",\"near_points\":"
 			+ std::to_string(NearPoints) + ",\"men\":" + std::to_string(Men.size()) + ",\n\"doors\":[" + Doors + "],\n\"ladders\":[";
 		int Drawn = 0;
 		for (size_t K = 0; K < Ladders.size(); ++K)
@@ -1347,7 +1394,11 @@ namespace
 			const Place A = Corner(Near.Index[K]), B = Corner(Near.Index[K + 1]), C = Corner(Near.Index[K + 2]);
 			if (std::max({ A.Z, B.Z, C.Z }) < 0.3) continue;
 			S.All.Add(A, B, C);
-			if (!OfGun[Near.Index[K]]) S.Fixed.Add(A, B, C);
+			if (!OfGun[Near.Index[K]])
+			{
+				S.Fixed.Add(A, B, C);
+				S.Plates.push_back({ A, B, C });
+			}
 			const bool bPlate = OfGun[Near.Index[K]] == 2 && OfGun[Near.Index[K + 1]] == 2 && OfGun[Near.Index[K + 2]] == 2;
 			if ((OfGun[Near.Index[K]] && !bPlate) || !OnHull(Near, K)) S.Turns.Add(A, B, C);
 		}

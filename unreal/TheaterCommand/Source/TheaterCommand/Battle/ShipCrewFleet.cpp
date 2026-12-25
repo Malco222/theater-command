@@ -604,23 +604,30 @@ namespace ShipCrew
 		const Lying &Now = Her.How, &Was = Her.bWas ? Her.Was : Her.How;
 		for (const Ladder& L : Her.Her->Gong.Ladders)
 		{
-			if (!L.bThought) continue;
 			auto Bar = [&](const Place& A, const Place& B, double Thick) { Out.Ladders.push_back({ Now.Under(L.Foot.X).Point(A), Now.Under(L.Foot.X).Point(B), Was.Under(L.Foot.X).Point(A), Was.Under(L.Foot.X).Point(B), Thick }); };
-			// Two bars and a rung to every foot of height, both bars on over its head for his hands.
-			const Place Side { -0.21 * L.OutY, 0.21 * L.OutX, 0.0 };
+			// Two bars and a rung to every foot of height. Where he steps off it onto a deck both go on over its head for his hands, a
+			// little wider there for him to pass between them (Move::Crest), and bend over at the top; a wall's rim he takes hold of.
+			const auto On = [&L](double Aside, double In, double Z) { return Place { L.Foot.X - Aside * L.OutY - In * L.OutX, L.Foot.Y + Aside * L.OutX - In * L.OutY, Z }; };
 			const double High = L.Top - L.Foot.Z;
-			for (const double S : { -1.0, 1.0 })
+			// (her own ladder may go on up by itself)
+			const bool bGrabs = !L.bRim && (L.bThought || L.Top < L.Head + 0.45);
+			for (const double S : { -0.21, 0.21 })
 			{
-				const Place A = Plus(L.Foot, Side, S);
-				Bar({ A.X, A.Y, A.Z + 0.05 }, { A.X, A.Y, L.Top + 0.12 }, 0.018);
+				const double Neck = L.bThought ? L.Head - 0.10 : std::min(L.Top, L.Head) - 0.20, Wide = S < 0.0 ? -0.25 : 0.25;
+				if (L.bThought) Bar(On(S, 0.0, L.Foot.Z + 0.05), On(S, 0.0, bGrabs ? Neck : L.Head - 0.02), 0.018);
+				if (!bGrabs) continue;
+				Bar(On(S, 0.0, Neck), On(Wide, 0.0, L.Head + 0.18), 0.018);
+				Bar(On(Wide, 0.0, L.Head + 0.18), On(Wide, 0.0, L.Head + 0.92), 0.018);
+				if (Points < 26.0) continue;
+				Bar(On(Wide, 0.0, L.Head + 0.92), On(Wide, 0.04, L.Head + 0.98), 0.018);
+				Bar(On(Wide, 0.04, L.Head + 0.98), On(Wide, 0.13, L.Head + 0.98), 0.018);
 			}
-			if (Points < 26.0) continue;
+			if (!L.bThought || Points < 26.0) continue;
 			const int Rungs = std::max(1, static_cast<int>(High / 0.305));
 			for (int K = 0; K < Rungs; ++K)
 			{
 				const double Z = L.Top - 0.30 * K - 0.02;
-				const Place A = Plus(L.Foot, Side, -1.0), B = Plus(L.Foot, Side);
-				Bar({ A.X, A.Y, Z }, { B.X, B.Y, Z }, 0.011);
+				Bar(On(-0.21, 0.0, Z), On(0.21, 0.0, Z), 0.011);
 			}
 		}
 		for (size_t K = 0; K < Her.Her->Gong.Doors.size(); ++K)
