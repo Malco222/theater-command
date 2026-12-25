@@ -14,86 +14,22 @@
 //   E. (with the sources' folder) the game paints with it, and one word on its command line brings the older town back.
 //     air_town_test <recording.json> <towns.json> [Source/TheaterCommand]
 
+#include "ground_shots.h"
+
 #include "Battle/AirFeed.h"
 #include "Battle/AirLand.h"
 #include "Battle/AirTownPlan.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace
 {
-	int Fails = 0;
-	void Check(bool bOk, const std::string& What)
-	{
-		std::printf("  %s %s\n", bOk ? "ok  " : "FAIL", What.c_str());
-		Fails += bOk ? 0 : 1;
-	}
-	std::string Read(const char* Path)
-	{
-		std::ifstream In(Path, std::ios::binary);
-		std::stringstream S;
-		S << In.rdbuf();
-		return S.str();
-	}
-	std::string Of(const char* Words, double A, double B = 0.0, double C = 0.0)
-	{
-		char Line[320];
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wformat-nonliteral"
-		std::snprintf(Line, sizeof(Line), Words, A, B, C);
-#pragma GCC diagnostic pop
-		return Line;
-	}
-
-	struct Shot
-	{
-		AirLand::Frame F;
-		std::vector<uint8_t> Rgba;
-		std::vector<float> High;
-		double Lit(int X, int Y) const
-		{
-			const uint8_t* P = &Rgba[(static_cast<size_t>(Y) * static_cast<size_t>(F.W) + static_cast<size_t>(X)) * 4];
-			return (P[0] + P[1] + P[2]) / 765.0;
-		}
-	};
-	/** A picture Metres wide round a place off the aim, on four threads by Each rows. */
-	Shot Paint(const AirLand::Painter& By, const AirLand::Place& P, double OffX, double OffY, double Metres, double Step, int Each = 8, bool bShade = true)
-	{
-		Shot S;
-		S.F.Step = Step;
-		S.F.W = S.F.H = static_cast<int>(Metres / Step + 0.5);
-		S.F.X0 = P.AimX + OffX - 0.5 * Metres;
-		S.F.Y0 = P.AimY + OffY - 0.5 * Metres;
-		S.Rgba.resize(static_cast<size_t>(S.F.W) * static_cast<size_t>(S.F.H) * 4);
-		S.High.resize(static_cast<size_t>(S.F.W) * static_cast<size_t>(S.F.H));
-		const auto Share = [&](auto Fn)
-		{
-			std::vector<std::thread> T;
-			for (int K = 0; K < 4; ++K)
-			{
-				T.emplace_back([&, K] { for (int Y = K * Each; Y < S.F.H; Y += 4 * Each) { Fn(Y, std::min(S.F.H, Y + Each)); } });
-			}
-			for (std::thread& One : T)
-			{
-				One.join();
-			}
-		};
-		Share([&](int A, int B) { By.PaintRows(S.F, A, B, S.Rgba.data(), S.High.data()); });
-		if (bShade && AirLand::Painter::Shades(S.F))
-		{
-			Share([&](int A, int B) { By.ShadeRows(S.F, A, B, S.Rgba.data(), S.High.data()); });
-		}
-		return S;
-	}
+	using namespace GroundShots;
 
 	/** How much of a square of a picture is found again in itself: the best match of it laid over itself 40 to 260 m away, any
 	 * way (1: the same picture over and over). */
@@ -325,47 +261,19 @@ namespace
 		// The same bytes however it is shared out.
 		const Shot Other = Paint(New, P, 0.0, 0.0, 3000.0, 2.0, 3);
 		Check(Other.Rgba == Sharp.Rgba && Other.High == Sharp.High, "the same bytes by eight rows and by three");
-		uint64_t Digest = 1469598103934665603ull;
-		for (const uint8_t B : Sharp.Rgba)
-		{
-			Digest = (Digest ^ B) * 1099511628211ull;
-		}
-		std::printf("     digest %016llx\n", static_cast<unsigned long long>(Digest));
+		std::printf("     digest %016llx\n", static_cast<unsigned long long>(DigestOf(Sharp)));
 
 		std::printf("C. the coarse pictures beside the sharp one\n");
 		const Shot Fine = Paint(New, P, 0.0, 0.0, 4608.0, 2.0);
-		const auto Mean = [](const Shot& S)
-		{
-			double Sum_ = 0.0;
-			for (size_t K = 0; K < S.Rgba.size(); K += 4)
-			{
-				for (size_t C = 0; C < 3; ++C)
-				{
-					Sum_ += std::pow(S.Rgba[K + C] / 255.0, 2.2);
-				}
-			}
-			return Sum_ / static_cast<double>(S.Rgba.size());
-		};
-		const double M2 = Mean(Fine);
+		const double M2 = LightOf(Fine);
 		for (const double Step : { 8.0, 24.0, 96.0 })
 		{
-			const double Share = Mean(Paint(New, P, 0.0, 0.0, 4608.0, Step)) / M2;
+			const double Share = LightOf(Paint(New, P, 0.0, 0.0, 4608.0, Step)) / M2;
 			// (the farthest picture begins some 12 km out, where few towns still are: it has been darker over towns all along)
 			Check(Share > (Step > 50.0 ? 0.7 : 0.86) && Share < 1.18, Of("%.0f m a point: %.2f of the sharp one's light", Step, Share));
 		}
 
-		const auto Time = [&](const AirLand::Painter& By)
-		{
-			double Best = 1.0e9;
-			for (int K = 0; K < 3; ++K)
-			{
-				const auto Began = std::chrono::steady_clock::now();
-				Paint(By, P, 0.0, 0.0, 4096.0, 4.0);
-				Best = std::min(Best, std::chrono::duration<double>(std::chrono::steady_clock::now() - Began).count());
-			}
-			return Best;
-		};
-		const double T0 = Time(Old), T1 = Time(New);
+		const double T0 = SecondsOf(Old, P), T1 = SecondsOf(New, P);
 		std::fprintf(stderr, "     painted in %.2f s, the older one in %.2f s\n", T1, T0);
 		Check(T1 < 3.0 * T0, "D. it is painted about as fast as the older one");
 	}

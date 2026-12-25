@@ -402,6 +402,9 @@ namespace AirShow
 		 * from then on once they stand. Read only where bFeathered. Empty with the row off, and for an aircraft with
 		 * no dead engine: the scene stops a feathered airscrew at once where it stands, as before. */
 		std::vector<double> DeadTurned;
+		/** (SetEngineSpent) Its dead airscrew was never feathered: it windmilled until its engine seized, and now stands
+		 * still or runs down to it. bFeathered is told true with it, since it is drawn the same way. */
+		bool bSeized = false;
 		/** A bomber's bay doors, 0 shut to 1 open (the model's bay.port and bay.starboard turned that share of their
 		 * travel): opened on the last seconds of the bomb run, held open while the stick falls away, then shut. */
 		double Bay = 0.0;
@@ -740,6 +743,7 @@ namespace AirShow
 		double ShipBombMove = 0.0;         // the farthest a dive bomb was moved from where it would have come down, metres
 		int WingDrops = 0;                 // engines that died with a wing dropped toward them (SetEngineOut)
 		int Staggers = 0;                  // bombers that fell out of a box and lost way at once (SetEngineOut)
+		int BurntOff = 0;                  // dead engines that did with smoking, their trail thinned out and stopped (SetEngineSpent)
 		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
 		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
 		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
@@ -986,6 +990,26 @@ namespace AirShow
 		 */
 		void SetEngineOut(bool bOn) { bEngineOut = bOn; }
 		bool EngineOut() const { return bEngineOut; }
+		/**
+		 * A dead engine burns off its oil and is done (AIR-SCENE.md item 175; Brian, 25 December 2026: "once an engine is
+		 * out an done shouldnt it eventually stop smoking?", "the propeller will stop"). Until then its thin dark streak
+		 * never cleared, and one that windmilled poured heavy smoke all the way home with its airscrew turning. With this
+		 * on, on an aircraft of two engines or more, by the air clock (his x1 is half an air second a real second):
+		 * - its oil smoke is heavy for SpentOil (SpentWind where it windmills: the airscrew drives its pump on), or its
+		 *   coolant blows off for SpentCoolant; then the trail is the kit's "spent", which thins to nothing over SpentThin,
+		 *   and it is stopped. A fire put out goes over to "spent" from the extinguisher's puff;
+		 * - an airscrew that windmills seizes SeizeAfter after its engine died, dry of oil, and runs down to its stop over
+		 *   SeizeRunDown (PlaneOut::bSeized; only with SetEngineOut, which tells of airscrews running down);
+		 * - a fire nobody puts out burns on, and a single engine that is only hit, and still turns, smokes on as before;
+		 * - an engine that died stays dead: a bomber that got back into her box on three engines and was knocked out of it
+		 *   again by a second hit had the first one running once more (Craft::DeadBefore).
+		 * One whose smoke has stopped still counts as trailing where a hit looks for somebody to light (Smoked), so every
+		 * hit is shown on the same aircraft as before. Looks only. Off here; the air battle has it on
+		 * (-TheaterAirSmokeForever: off). Off: as before, to the byte.
+		 */
+		void SetEngineSpent(bool bOn) { bEngineSpent = bOn; }
+		bool EngineSpent() const { return bEngineSpent; }
+		double SpentOil = 9.0, SpentWind = 15.0, SpentCoolant = 14.0, SpentThin = 14.0, SeizeAfter = 24.0, SeizeRunDown = 2.2;
 		/**
 		 * A ship is struck when the bombs come down (AIR-SCENE.md item 148, 24 December 2026). The battle counts a dive
 		 * strike's hits in the moment its bombers are over the ships, and the show held each a fixed 30 air s; but a dive
@@ -1542,6 +1566,8 @@ namespace AirShow
 			Vec TrailAt2;
 			std::string TrailKind;   // fire, oil, streak, glycol or smoke, as last laid by LayTrail
 			bool bFireOut = false;   // its dead engine's fire put out (the streak stays from then)
+			bool bBurntOff = false;  // (SetEngineSpent) its dead engine has done smoking
+			std::vector<int> DeadBefore; // (SetEngineSpent) engines that died before those of DeadEngines did, their airscrews stopped
 			bool bLiquid = false;    // liquid-cooled engines: white glycol first
 			std::vector<int> DeadEngines;
 			bool bFeathered = false;
@@ -1987,6 +2013,7 @@ namespace AirShow
 		bool bBoxClose = false;              // (SetBoxClose)
 		bool bStragFall = false;             // (SetStragFall)
 		bool bEngineOut = false;             // (SetEngineOut)
+		bool bEngineSpent = false;           // (SetEngineSpent)
 		bool bShipStruck = false;            // (SetShipStruck)
 		/** (SetShipStruck) A dive strike on ships, by its group: how many of its bombs have been let go at each ship, the
 		 * air time its first came down (-1: none yet) and that a hit no bomb was left to carry was last shown. */
@@ -2423,6 +2450,14 @@ namespace AirShow
 		/** A dead engine's trail as its state has it: burning, put out (the thin dark streak that stays), or out and
 		 * running oil smoke (white glycol first on a liquid-cooled type; a feathered one thinning to the streak). */
 		void DeadEngineTrail(Craft& C, bool bFire);
+		/** (SetEngineSpent) Its dead engine's trail from From air seconds on: the kit's "spent", thinning to nothing, and
+		 * then none. False where a dead engine smokes on as before: the row off, or its only engine, which still turns. */
+		bool SpentFrom(Craft& C, double From) const;
+		/** Whether it trails smoke, or did until its dead engine had burnt off: a hit that lights a trail goes to another. */
+		static bool Smoked(const Craft& C) { return C.TrailKey != 0 || C.bBurntOff; }
+		/** (SetEngineSpent) When its windmilling airscrew seizes, air time; 0 or under for one that never does. */
+		std::vector<int> DeadSeen(const Craft& C) const;
+		double SeizesAt(const Craft& C) const;
 		/** (SetEngineOut) Told each time an aircraft's dead engines or their feathering change: when each died, and the
 		 * wing drop the newest gives. Nothing with the row off. */
 		void EnginesNow(Craft& C);

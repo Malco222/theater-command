@@ -1,0 +1,54 @@
+{
+ "hull_smoke": {
+  "_what": "smoke out of a ship's own openings, its windows, doors, casemates, hangar shutters, lifts and hatches (AIR-SCENE.md item 177; TheaterFx::Battle::HullSmoke says what each key is). Pairs: a porthole's, then a hangar shutter's or a lift's. Laid over the effects recipe by the scenes with ships; without it no opening smokes",
+  "smoke_s": [
+   7,
+   13
+  ],
+  "every_s": [
+   0.5,
+   0.32
+  ],
+  "out_mps": [
+   2.6,
+   4.8
+  ],
+  "drag": 0.9,
+  "rise": [
+   2.6,
+   4.2
+  ],
+  "spread": 0.2,
+  "least_m": 0.9,
+  "take_s": 4,
+  "wind": 0.85,
+  "thins": 0.3,
+  "colour": [
+   44,
+   38,
+   33
+  ],
+  "old": [
+   112,
+   106,
+   100
+  ],
+  "hot": 0.8,
+  "flame_share": 0.55,
+  "flame_from_m": 0.9,
+  "flame_wide": [
+   0.8,
+   1.2
+  ],
+  "flame_tall": [
+   1.6,
+   2.2
+  ],
+  "flame_every_s": [
+   1.4,
+   2.4
+  ],
+  "glow": 0.8,
+  "beyond_m": 16000
+ }
+}
