@@ -9,7 +9,7 @@ import pickle
 import numpy as np
 
 import rifles
-from armies import spec
+from armies import RENUMBERED, body, spec
 from export_paints import OWN
 from man import Man
 
@@ -90,6 +90,13 @@ BUDGET = {
     'knob': (60, 20, 0, 0),
     'bay_spike': (96, 30, 8, 0),
     'bay_socket': (100, 24, 0, 0),
+    'vest': (3000, 900, 200, 60),
+    'tape_': (420, 110, 16, 0),
+    'bow_': (420, 110, 14, 0),
+    'mouth_tube': (150, 40, 0, 0),
+    'waistband': (420, 110, 20, 0),
+    'belt_loops': (190, 0, 0, 0),
+    'ribbons': (150, 60, 16, 0),
     'face': (None, 1500, 250, 50),
     'hands': (None, 420, 130, 26),
     'eyes': (None, 0, 0, 0),
@@ -120,6 +127,7 @@ ROUND = (
     'ricebag',
     'cap',
     'cap_turnup',
+    'vest',
     'fur_crown',
     'fur_front',
     'fur_sides',
@@ -144,7 +152,7 @@ def budget(name):
 
 def gaits(army):
     """his own ways of walking and running (run_styles' work); in another dress he moves as he did"""
-    return json.load(open(f"gaits/soldier_{spec(army).get('gaits', army)}.gaits.json"))
+    return json.load(open(f"gaits/soldier_{spec(army).get('gaits', body(army))}.gaits.json"))
 
 
 def round_piece(name):
@@ -163,7 +171,7 @@ class Outfit:
 
     def __init__(s, army):
         s.army, s.spec = army, spec(army)
-        s.man = Man(army)
+        s.man = Man(body(army))
         s.L = L = s.man.lod()
         s.cut = s.spec['cut']
         s.GX, sewn = pickle.load(open(f'{army.lower()}_dress.pkl', 'rb'))
@@ -184,7 +192,7 @@ class Outfit:
             for k, d in sewn.items()
         ]
         one = np.eye(len(s.man.names))
-        for k, (paint, p, t) in rifles.rifle(s.spec['gun']).items():
+        for k, (paint, p, t) in (rifles.rifle(s.spec['gun']) if s.spec['gun'] else {}).items():
             bone = s.man.names.index('bolt' if k in BOLT and 'bolt' in s.man.names else 'weapon')
             s.pieces.append(
                 dict(
@@ -199,6 +207,9 @@ class Outfit:
                     rides=False,
                 )
             )
+        if body(army) != army:
+            for d in s.pieces:
+                d['paint'] = RENUMBERED.get(d['paint'], d['paint'])
         if 'cotton' in OWN.get(army, {}):
             for d in s.pieces:
                 d['paint'] = 'cotton' if d['kind'] == 'cloth' and d['paint'] in (0, 1) else d['paint']
@@ -274,7 +285,7 @@ class Outfit:
         for d in s.pieces:
             if d['kit'] and d['kit'] not in o:
                 o.append(d['kit'])
-        return o + ['weapon']
+        return o + ['weapon'] * bool(s.spec['gun'])
 
     def kit_of(s, name):
         """the kit a piece belongs to, or None"""

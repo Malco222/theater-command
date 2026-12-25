@@ -75,7 +75,7 @@ describe('who would go where, before anything is ordered', () => {
     expect(sent.length).toBeGreaterThanOrEqual(6);
     expect(new Set(sent.map((c) => c.id)).size).toBe(sent.length);
     const close = plan.close.flatMap((x) => x.send.map((w) => w.c));
-    expect(sent.length + close.length + plan.ready.length + plan.full.length + plan.far.length).toBe(plan.now.waiting.length);
+    expect(sent.length + close.length + plan.ready.length + plan.full.length + plan.far.length + plan.jam.length).toBe(plan.now.waiting.length);
     for (const x of plan.goals) {
       const r = g.regions[x.front.region];
       expect(allied(g, ME, r.ctrl)).toBe(true);

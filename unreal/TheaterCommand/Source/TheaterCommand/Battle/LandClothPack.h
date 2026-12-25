@@ -46,15 +46,20 @@ namespace LandClothPack
 		return Part(T[0]) * 65536.f + Part(T[1]) * 256.f + Part(T[2]);
 	}
 
-	/** Which level a man that many pixels tall is drawn at (0 near to 3 far), with some give about where he is now. */
-	inline int LevelOf(double Pixels, int Now)
+	/** Which level a man that many pixels tall is drawn at (0 near to 3 far), with some give about where he is now.
+	 * (Speed, tc.Speed.PictureSizes: Fine is the share of those pixels the picture is really drawn in, 1 in a window
+	 * drawn pixel for pixel and a half in a fine window filled from a picture of half its lines. The two finer sizes
+	 * are counted in the picture's pixels, so they begin where they do in a plain window; the farthest keeps the
+	 * window's measure, where a change would show. At 1 the answer is what it was.) */
+	inline int LevelOf(double Pixels, int Now, double Fine = 1.0)
 	{
 		static constexpr double From[3] = { 460.0, 150.0, 50.0 };
+		const double Drawn = Pixels * (Fine > 0.0 && Fine < 1.0 ? Fine : 1.0);
 		int L = 0;
 		while (L < 3)
 		{
 			const double Mark = From[L] * (Now >= 0 && Now <= L ? 0.95 : Now > L ? 1.05 : 1.0);
-			if (Pixels > Mark) break;
+			if ((L < 2 ? Drawn : Pixels) > Mark) break;
 			++L;
 		}
 		return L;

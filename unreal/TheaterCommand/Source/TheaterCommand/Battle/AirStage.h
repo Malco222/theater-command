@@ -22,6 +22,7 @@ class FJsonObject;
 class FShipCrews;
 class FShipFineShape;
 class FShipFineStore;
+struct FStageWakes;
 class UDirectionalLightComponent;
 class UMeshComponent;
 class UShipFineComponent;
@@ -136,8 +137,9 @@ public:
 	bool SameWaves(UMaterialInstanceDynamic* To) const;
 	/** The breaking waves as an air battle's eye sees them, from the wave tops to a few kilometres up (the air scene's, after Raise;
 	 * Battle/AirCaps.h, AIR-SCENE.md item 159): many sizes, fewer, and torn into foam as TearCaps does it, with a lace of the
-	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. Nothing where the sea lies still. */
-	void AirWaves();
+	 * stage's own. With a sea made before that, fewer and of many sizes, but whole. bBreakers: each painted as a wave breaks, a
+	 * crest with its foam behind it (Battle/AirBreakers.h, item 178), hardly torn. Nothing where the sea lies still. */
+	void AirWaves(bool bBreakers = false);
 	/** The sun on the sea as an air battle's eye sees it, fine sparkle that thins out softly (the air scene's, after Raise;
 	 * Battle/AirShine.h, AIR-SCENE.md item 167). Never called, as by Pearl Harbor, Midway and the sea battles: the sea as made. Nothing
 	 * where it lies still. */
@@ -206,6 +208,15 @@ public:
 	 * top of how she is steered, whose own ride on the sea is left alone.
 	 */
 	void SetRocking(bool bOn, bool bUnderWayToo = false) { bRocking = bOn; bRockUnderWay = bOn && bUnderWayToo; }
+	/**
+	 * Every ship on the open sea that nobody steers makes way through the water (the air battle's; AIR-SCENE.md item 196): a wave
+	 * at her bow, white water along her and a wake behind her, that she loses with her speed when she is struck or lost
+	 * (Battle/AirWakes.h, drawn by Battle/SeaFoam.h with the sea battles' M_SeaFoam). She stays where the battle has her; the
+	 * water goes by. False, and all as before, where that material has not been built.
+	 */
+	bool SetWakes(bool bOn);
+	/** The day's light on that water, as shares of a clear day's: the sun's and the sky's. */
+	void LightWakes(double Sun, double Sky);
 	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
 	void NearMiss(const FVector& WorldAt, double Kilos, double Now);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
@@ -376,6 +387,11 @@ public:
 	bool HasCrew(int32 Id) const;
 	/** Her light guns fire until then (the battle's clock): their crews serve them as in a fight. */
 	void CrewFires(int32 Id, double Until);
+	/** Her light gun Gun (N of her model's "aa.N") fires now (LightGunAt says so of each round): its own men serve it, those at
+	 * her other guns stand ready. */
+	void CrewGunFires(int32 Id, int32 Gun);
+	/** How many living men stand at it: 0 where they are hit, at a fire or leaving her. 1 on a ship without a living crew. */
+	int32 CrewAtGun(int32 Id, int32 Gun) const;
 	/** Her men leave her from now; bQuick: she has not a minute. Over: how many the scene will send over her side in all; those
 	 * who are more than stand on her deck come up from below. Returns the side they go over, her high one: 1 her starboard,
 	 * -1 her port; 0 where she has no crew. A ship that goes down says it of herself
@@ -564,6 +580,9 @@ private:
 	/** What tears the whitecaps under an air battle (FleetSwell::MakeLace), made once, AirWaves. */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SeaLace;
+	/** The breaking waves under an air battle (AirBreakers::Paint), made once, AirWaves. */
+	UPROPERTY()
+	TObjectPtr<UTexture2D> SeaBreakers;
 	/** The sea battle's breaking waves' picture (RoughCaps), once it is wanted. */
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> SeaRough;
@@ -636,6 +655,16 @@ private:
 	/** (SetRocking.) What a blow is to ShipRock, and the ship it struck told of it; and every such ship laid as she lies now. */
 	void Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share = 1.0);
 	void RockShips(double Now);
+	/** (SetWakes.) The ships' ways through the water, and the one sheet all of their foam is laid in, afresh as often as the
+	 * nearest of them wants it. */
+	void LayWakes(double Now);
+	TSharedPtr<FStageWakes> Wakes;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> WakeMesh;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> WakeInk;
+	/** The lace the sea's foam is torn by (FleetSwell::MakeLace), made the first time it is asked for. */
+	UTexture2D* LaceOfSea();
 	static ShipRock::Body BodyOf(const FShip& Ship);
 	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends

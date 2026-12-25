@@ -78,6 +78,12 @@ if [ "${AIR_GROUND_NO_TOWN:-}" != "1" ]; then
     nice -n 10 $CC -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Werror $EXTRA -I"$SRC" "$HERE/air_country_test.cpp" "$OUT/$TAG/town/"*.o -o "$OUT/air_country_test_$TAG" -pthread || return 1
     nice -n 10 "$OUT/air_country_test_$TAG" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirGround/towns.json" "$SRC" > "$OUT/$TAG/country.txt"
   }
+  # (the craters bombs leave on it, item 195: air_crater_test's head; after town, with its object files)
+  crater() {
+    local CC="$1" TAG="$2" EXTRA="$3"
+    nice -n 10 $CC -std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Werror $EXTRA -I"$SRC" "$HERE/air_crater_test.cpp" "$OUT/$TAG/town/"*.o -o "$OUT/air_crater_test_$TAG" -pthread || return 1
+    nice -n 10 "$OUT/air_crater_test_$TAG" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirGround/towns.json" "$SRC" > "$OUT/$TAG/crater.txt"
+  }
   BUILT=()
   for CC in ${AIR_GROUND_ONE:-g++ clang++}; do
     command -v "$CC" > /dev/null 2>&1 || continue
@@ -88,10 +94,12 @@ if [ "${AIR_GROUND_NO_TOWN:-}" != "1" ]; then
     if town "$CC" "$TAG" "$EXTRA"; then echo "  ok   the town on its own streets"; else grep "FAIL" "$OUT/$TAG/town.txt" || echo "  FAIL it does not build"; STATUS=1; fi
     echo "== air_country_test, $CC"
     if country "$CC" "$TAG" "$EXTRA"; then echo "  ok   the country as it lies"; else grep "FAIL" "$OUT/$TAG/country.txt" || echo "  FAIL it does not build"; STATUS=1; fi
+    echo "== air_crater_test, $CC"
+    if crater "$CC" "$TAG" "$EXTRA"; then echo "  ok   the craters bombs leave on it"; else grep "FAIL" "$OUT/$TAG/crater.txt" || echo "  FAIL it does not build"; STATUS=1; fi
     BUILT+=("$TAG")
   done
   if [ "${#BUILT[@]}" -eq 2 ]; then
-    for WHAT in town country; do
+    for WHAT in town country crater; do
       if diff "$OUT/gcc/$WHAT.txt" "$OUT/clang/$WHAT.txt" > "$OUT/$WHAT.diff"; then
         echo "  ok   g++ and clang++ paint the same $WHAT"
       else

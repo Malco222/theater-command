@@ -152,7 +152,7 @@ namespace
 
 	/** What the key does on his screen, read as the table names it: view:N (the view's bit), pace:N, pause, do:word; with
 	 * the ship list's row "groups" slower and faster (the pace's step, and the numbers no pace of their own any more), with
-	 * "freeview" free:word (the hill view, the lock-on). */
+	 * "freeview" free:word (the hill view, the lock-on), with "nextmoment" moment (the key N). */
 	bool DoesIt(const std::vector<std::string>& G, const std::string& Key, const std::string& Does, std::string& Why, const std::string& Row = "")
 	{
 		if (Does == "slower" || Does == "faster")
@@ -177,6 +177,25 @@ namespace
 				if (Row == "freeview" && (Line.find("Key == EKeys::" + Key + " ? TEXT(\"" + Does.substr(5) + "\")") != std::string::npos))
 				{
 					return true;
+				}
+			}
+			return false;
+		}
+		if (Does == "moment")
+		{
+			// (the key N of the row "nextmoment": there only while the scene has moments to show, and his GeneralDo's "moment")
+			Why = "not the key to what is happening";
+			for (size_t K = 0; K < G.size(); ++K)
+			{
+				if (Row == "nextmoment" && G[K].find("if (Key == EKeys::" + Key + " && Scene->MomentsShown())") != std::string::npos)
+				{
+					for (size_t Under = K; Under < G.size() && Under < K + 6; ++Under)
+					{
+						if (G[Under].find("Scene->GeneralDo(TEXT(\"moment\"))") != std::string::npos)
+						{
+							return true;
+						}
+					}
 				}
 			}
 			return false;
@@ -455,6 +474,7 @@ int main(int Argc, char** Argv)
 		Check(!DoesIt(G, "One", "pace:1", Wrong, "groups"), "the test catches 1 named for a pace with the groups on");
 		Check(!DoesIt(G, "Hyphen", "faster", Wrong, "groups") && !DoesIt(G, "Hyphen", "slower", Wrong), "the test catches minus named for faster, and with the groups off");
 		Check(!DoesIt(G, "J", "free:hillview", Wrong, "freeview"), "the test catches J named for the hill view");
+		Check(!DoesIt(G, "M", "moment", Wrong, "nextmoment") && !DoesIt(G, "N", "moment", Wrong), "the test catches M named for the skip, and N with its row off");
 		Check(KeysNamed("A unit set down. W, A, S and D move. Press 2.") == std::vector<std::string>({ "W", "A", "S", "D", "Two" }), "the keys read out of words");
 		Check(NamesShown("Press BEGIN THE BATTLE, or SPACE. FILM watches.") == std::vector<std::string>({ "BEGIN THE BATTLE", "FILM" }), "the screen's words read out of words");
 		Check(!DoesIt(G, "X", "bar:general:smoke", Wrong), "the test catches X named for K's smoke");
@@ -670,7 +690,14 @@ int main(int Argc, char** Argv)
 			&& Painter.find("Write(Wide(N->Deed)") == std::string::npos, "the painter folds the deed to the room beside its box");
 		const size_t LastDeed = Painter.find("Y += DeedLineH;"), Stamp = Painter.find("SY = Y + 2.0 - Grow * 0.5");
 		Check(LastDeed != std::string::npos && Stamp != std::string::npos && LastDeed < Stamp, "DONE is stamped under the deed's last line, never on it");
-		for (const FieldNotes::Note& Each : W.Notes)
+		// (the plate's own note frames the plate, a button drawn before the note is)
+		const size_t Plate = Screen.find("Buttons.Add({ MomentBox, TEXT(\"general:moment\") });");
+		Check(Painter.find("N->Aim == \"moment\"") != std::string::npos && Painter.find("FString(TEXT(\"general:moment\"))") != std::string::npos
+			&& Plate != std::string::npos && Plate < Screen.find("PaintFieldNote(Geometry, OutDrawElements, LayerId, BarH);"), "the skip's note frames the plate with its key N");
+		std::string All, AllWhy;
+		FieldNotes::Words Whole8;
+		Check(LandJson::ReadFile(Path, All) && FieldNotes::ReadWords(All, Whole8, AllWhy, { "groups", "freeview", "clearhud", "nextmoment" }), "the words read with every row on (" + AllWhy + ")");
+		for (const FieldNotes::Note& Each : Whole8.Notes)
 		{
 			const size_t Room = 280 / 9;
 			size_t Lines = 1, Wide = 0;
@@ -716,12 +743,28 @@ int main(int Argc, char** Argv)
 		FieldNotes::Words One;
 		Check(FieldNotes::ReadWords(Text, One, Why, { "clearhud" }) && One.Notes[2].Text == W.Notes[2].Text && One.Notes[6].Text == New.Notes[6].Text, "one control on: only its own notes change");
 	}
-	for (const FieldNotes::Note& N : W.Notes)
+	// (with the key N of 25 December 2026, "Add the skip key": a note of its own, there only while its row is on, after the
+	// first order, when the armies still have their way to go)
+	FieldNotes::Words WithKey;
+	{
+		std::string Text, Why, Ids;
+		Check(LandJson::ReadFile(Path, Text) && FieldNotes::ReadWords(Text, WithKey, Why, { "nextmoment" }), "the words read with the skip's key on (" + Why + ")");
+		for (const FieldNotes::Note& N : WithKey.Notes)
+		{
+			Ids += (Ids.empty() ? "" : " ") + N.Id;
+			for (const FieldNotes::Note& Plain : W.Notes)
+			{
+				Check(Plain.Id != N.Id || (Plain.Text == N.Text && Plain.Deed == N.Deed), N.Id + ": the same words with the skip's key on");
+			}
+		}
+		Check(Ids == "ground look clock pick order quiet decides break", "the skip's note after the order's, only with its row on (" + Ids + ")");
+	}
+	for (const FieldNotes::Note& N : WithKey.Notes)
 	{
 		Check(FieldNotes::CountWords(N.Text) <= 30, N.Id + ": 30 words at most (" + std::to_string(FieldNotes::CountWords(N.Text)) + ")");
 		Check(FieldNotes::CountWords(N.Deed) <= 7, N.Id + ": its deed line short");
-		Check(N.When == "setup" || N.When == "fight" || N.When == "any", N.Id + ": a known moment");
-		Check(N.Aim == "begin" || N.Aim == "pause" || N.Aim == "tag" || N.Aim == "bar" || N.Aim == "none", N.Id + ": a known aim");
+		Check(N.When == "setup" || N.When == "fight" || N.When == "quiet" || N.When == "any", N.Id + ": a known moment");
+		Check(N.Aim == "begin" || N.Aim == "pause" || N.Aim == "tag" || N.Aim == "bar" || N.Aim == "moment" || N.Aim == "none", N.Id + ": a known aim");
 	}
 	Check(FieldNotes::CountWords(W.Closing.Text) <= 30 && !W.Closing.Heading.empty(), "the closing note (" + std::to_string(FieldNotes::CountWords(W.Closing.Text)) + " words, a key such as H or R one of them)");
 	Check(FieldNotes::CountWords("H holds it and R sends it") == 7, "a key such as H or R counts as a word");
@@ -886,6 +929,77 @@ int main(int Argc, char** Argv)
 		Half.MarkDone("look");
 		Half.ArmAgain(W);
 		Check(Half.bOn && Half.IsDone("look"), "with some still to do, FIRST COMMAND turns them on and keeps the done ones");
+	}
+
+	// ---- The key N (the row nextmoment): its note when all is quiet, stamped once he is back from the skip ----
+	{
+		FieldNotes::Book Ordered;
+		for (const char* Id : { "ground", "look", "clock", "pick" })
+		{
+			Ordered.MarkDone(Id);
+		}
+		Play P;
+		P.Desk.Begin(WithKey, Ordered, true);
+		P.F.bGeneral = true;
+		P.F.bQuiet = true;
+		P.Frames(0.5);
+		Check(P.Up() == "order", "quiet from the start: the order's note still comes first (" + P.Up() + ")");
+		P.F.Orders = 1;
+		P.Frames(1.2);
+		P.Frames(3.5);
+		Check(P.Up() == "quiet" && P.Desk.Now().Number == 6 && P.Desk.Now().Of == 8, "then, all still quiet, the skip's (" + P.Up() + ")");
+		P.Frames(5.0);
+		Check(!P.Desk.Now().bStamped, "not done till he presses the key");
+		P.F.bQuiet = false;
+		P.Frames(0.5);
+		Check(P.Up() == "quiet", "something happens while he reads: the note stays, for the key goes there too");
+		P.F.bQuiet = true;
+		P.F.Moments = 1;
+		P.F.bBusy = true;
+		P.Frames(5.0);
+		Check(!P.Desk.Now().bStamped && !P.Saved.IsDone("quiet"), "under the map of the skip: held, not stamped out of his sight");
+		P.F.bBusy = false;
+		P.F.bQuiet = false;
+		P.Frames(0.1);
+		Check(P.Desk.Now().bStamped && P.Desk.Now().StampAge < 0.1 && P.Saved.IsDone("quiet"), "back in the battle: DONE, before his eyes");
+		P.Frames(3.5);
+		Check(P.Up() == "decides", "then what decides it (" + P.Up() + ")");
+
+		// (no quiet yet: the next note does not wait for it)
+		Ordered.MarkDone("order");
+		Play Busy;
+		Busy.Desk.Begin(WithKey, Ordered, true);
+		Busy.F.bGeneral = true;
+		Busy.Frames(0.5);
+		Check(Busy.Up() == "decides", "the fight on already: what decides it comes, the skip's waits for a quiet (" + Busy.Up() + ")");
+		Busy.F.Hover = 2;
+		Busy.F.bQuiet = true;
+		Busy.Frames(4.8);
+		Check(Busy.Up() == "quiet", "and comes with the first quiet (" + Busy.Up() + ")");
+		Busy.F.bDeploying = true;
+		Check(Busy.Desk.Now().bShown, "a note up is not taken away");
+
+		// (a general who had done all seven before the key was there: that one note, and no second closing note)
+		FieldNotes::Book Old;
+		for (const FieldNotes::Note& N : W.Notes)
+		{
+			Old.MarkDone(N.Id);
+		}
+		Old.bClosed = true;
+		Play Known;
+		Known.Desk.Begin(WithKey, Old, true);
+		Known.F.bGeneral = true;
+		Known.F.bDeploying = true;
+		Known.F.bQuiet = true;
+		Known.Frames(5.0);
+		Check(Known.Up() == "-", "an old hand setting out his army: none");
+		Known.F.bDeploying = false;
+		Known.Frames(0.5);
+		Check(Known.Up() == "quiet", "an old hand, all quiet: the new key's note alone (" + Known.Up() + ")");
+		Known.F.Moments = 1;
+		Known.Frames(1.2);
+		Known.Frames(40.0);
+		Check(Known.Up() == "-" && Known.Saved.AllDone(WithKey) && Known.Saved.AllDone(W), "and nothing after it, with the row on or off again");
 	}
 
 	// ---- A battle with no setup step: the ground's note waits for one; the closing note waits for all ----

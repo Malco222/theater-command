@@ -500,10 +500,12 @@ void ALandBattle::FlyOver(const FVector& EyeWorld)
 					Mesh->SetMaterial(0, ThingInk.Get());
 					Mesh->SetMaterial(1, ThingInk.Get());
 				}
-				if (ThingInk && ThingInk->Parent)
+				// (his silk's own ink: the things' ink copied, as a tree's leaves' is, its fill his canopy's glow. On the campaign's
+				// whole surface: the things' own, Battle/FieldPaint.h, has no fill to glow with)
+				UMaterialInterface* Whole = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_MapSurface.M_MapSurface"));
+				if (ThingInk && Whole)
 				{
-					// (his silk's own ink: the things' ink copied, as a tree's leaves' is, its fill his canopy's glow)
-					UMaterialInstanceDynamic* SilkInk = UMaterialInstanceDynamic::Create(ThingInk->Parent.Get(), this);
+					UMaterialInstanceDynamic* SilkInk = UMaterialInstanceDynamic::Create(Whole, this);
 					SilkInk->CopyParameterOverrides(ThingInk.Get());
 					Mesh->SetMaterial(1, SilkInk);
 				}

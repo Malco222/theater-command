@@ -39,6 +39,7 @@ namespace ShipCrew
 		Move Does = Move::Stand;
 		Job For = Job::Hand;
 		int Group = 0;       // the part of her he stands on: 0 her hull, 1 + 2K a turret's house (ShipFineCore::Mesh::Groups)
+		int Gun = 0;         // the light gun he serves, N of her model's socket "aa.N"; 0 none
 		uint32_t FirstPoint = 0, Points = 0; // the figure's, in her near form: left out while he is there himself
 	};
 
@@ -56,19 +57,29 @@ namespace ShipCrew
 		int At(double X, double Y) const;         // the cell, -1 off her
 		Place Middle(int Which) const;
 		bool Stands(int Which) const { return Which >= 0 && Up[static_cast<size_t>(Which)] > Nothing; }
-		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre. */
-		bool Clear(const Place& A, const Place& B) const;
+		/** Whether a man may walk straight from one place to another: a floor all the way, no step over a third of a metre, and
+		 * room for his shoulders; not that on a gallery (bNarrow), where he goes along sideways if he must. */
+		bool Clear(const Place& A, const Place& B, bool bNarrow = false) const;
+		/** Whether that floor is no more than a ledge at her Side: a single cell across, the next one inward higher or none. A rubbing
+		 * strake, the shoulder of a bulge, the round of a submarine's hull: nobody stands there. */
+		bool Ledge(int Which, int Side) const;
+		/** Whether a man who goes over Side (+1 starboard, -1 port) from there falls clear of every deck and roof of hers: past a
+		 * ledge, or over the strip of a deck below if he stands high enough over it, but not onto the deck he stands on nor
+		 * through another. OutSheer: nothing of hers lies outside him at all, so that a rope from there hangs free. */
+		bool Falls(const Place& From, int Side, bool* OutSheer = nullptr) const;
 	};
 	/** A way from here to there: corners to walk between, or, where one is far over the next, a ladder. */
 	using Way = std::vector<Place>;
 
-	/** One place at a rail: in the first row his hands are on it. */
+	/** One place at a rail at her very side: in the first row his hands are on it, and a man who goes over it falls clear of her. */
 	struct RailPlace
 	{
 		Place At;
 		int Row = 0;
 		int Column = 0; // those behind one another have the same
 		double Edge = 0.0; // how far out from her middle her side is there
+		bool bSheer = false; // nothing of hers lies outside him (Floor::Falls)
+		bool bWire = false;  // a guard rail stands there: his hands are on it
 	};
 
 	struct Plan
@@ -82,8 +93,11 @@ namespace ShipCrew
 		std::vector<Way> Beats;
 		std::vector<RailPlace> Rails[2]; // port, starboard, from forward aft
 		std::vector<int> Doors;          // cells by a bulkhead, where men come up from below
+		std::vector<int> AtGuns;         // by the number of a light gun: how many posts are its
+		std::vector<uint8_t> Tight;      // by the deck's cells: 1 where her steel leaves nobody room to stand (none: not known)
 	};
-	/** From her crew file's text and her decks (ShipDecks::Of her model). False, with the reason, where the file does not read. */
+	/** From her crew file's text and her decks (ShipDecks::Of her middle form, as the scene has them: her file's words on single
+	 * places and cells are for those). False, with the reason, where the file does not read. */
 	bool ReadPlan(const std::string& Json, const ShipDecks::Grid& Decks, Plan& Out, std::string& OutError);
 
 	/** A man as he is to be drawn. */
@@ -136,8 +150,10 @@ namespace ShipCrew
 		void Begin(const Plan& Of, uint32_t Seed, double Now);
 		bool Begun() const { return Her != nullptr; }
 		/** On to clock Now. bFights: her light guns are firing. Up: the world's vertical in her own frame (she lists);
-		 * SeaAt: how high the sea stands on her at a place there (her own z), for a man on a rope and one the sea reaches. */
-		void Step(double Now, bool bFights, const Place& Up, double (*SeaAt)(const void*, const Place&) = nullptr, const void* With = nullptr);
+		 * SeaAt: how high the sea stands on her at a place there (her own z), for a man on a rope and one the sea reaches.
+		 * Guns: until when each of her light guns fires, by its number (Post::Gun), where the scene knows: then only the men
+		 * at one that does serve it, and the others stand ready. Null: all of them while bFights. */
+		void Step(double Now, bool bFights, const Place& Up, double (*SeaAt)(const void*, const Place&) = nullptr, const void* With = nullptr, const std::vector<double>* Guns = nullptr);
 
 		/** Something struck her Along (a share of her length, plus ahead of amidships) on Side (+1 starboard, -1 port, 0
 		 * neither), as hard as Hard (1 a destroyer's shell, 2 a cruiser's, 3 a battleship's or a bomb, 4 a torpedo). */
@@ -149,8 +165,9 @@ namespace ShipCrew
 		/** Her magazine: everyone near Along is gone with it, and most of the rest are down. */
 		void BlowUp(double Along);
 		bool Leaving() const { return bLost; }
-		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest at that rail is taken off
-		 * her and where he stood given. False: nobody stands within Reach metres of there. */
+		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest of those with their hands on that
+		 * rail is taken off her and where he stood given. Never one who stands behind them, or higher up inside her: he would
+		 * fall through the deck. False: nobody stands at the rail within Reach metres of there. */
 		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
 		/** Her man of that number in Men is off her. */
 		void Gone(size_t Which);
@@ -158,6 +175,8 @@ namespace ShipCrew
 		void FromBelow(int Many) { Below = Many; }
 
 		const std::vector<Man>& Men() const { return All; }
+		/** How many of her men are at their posts by her light gun Gun now. */
+		int At(int Gun) const { return Gun > 0 && static_cast<size_t>(Gun) < AtGuns.size() ? AtGuns[static_cast<size_t>(Gun)] : 0; }
 		const std::vector<Hose>& Hoses() const { return Lines; }
 		const std::vector<Rope>& Ropes() const { return Over; }
 
@@ -178,6 +197,7 @@ namespace ShipCrew
 		std::vector<Rope> Over;
 		std::vector<Place> Burns; // where she was struck hard
 		std::vector<uint8_t> Taken[2];
+		std::vector<int> AtGuns; // by light gun: how many are at their posts there
 		double Clock = 0.0;
 		uint32_t Dice = 1;
 		bool bLost = false, bHurry = false;
@@ -188,8 +208,10 @@ namespace ShipCrew
 		void Do(Man& M, Move What, double From = 0.0);
 		void Fall(Man& M);
 		void Leave(Man& M);
+		/** He stands behind the others at her side, or found no place there: on to one that has come free nearer the rail. */
+		void MoveUp(Man& M);
 		bool Walk(Man& M, double Dt, double Speed, Move Gait);
-		void Works(Man& M, double Dt, bool bFights);
+		void Works(Man& M, double Dt, bool bFights, const std::vector<double>* Guns);
 		void Muster(const Place& Fire, int Many);
 	};
 

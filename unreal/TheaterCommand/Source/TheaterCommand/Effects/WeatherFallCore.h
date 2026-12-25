@@ -56,7 +56,8 @@ namespace WeatherFall
 	 * most), StrengthAlpha (at no strength the drops show this share of their alpha; at full, all of it), rising with the
 	 * strength to the power StrengthAlphaCurve (over 1, a light rain fainter still: a downpour's drops are bigger, and a
 	 * light rain's streaks lift a third less off the ground than a downpour's, the art director's round 2 C); snow's
-	 * flakes SnowStrengthAlpha (a light snow's flakes each as plain to see, only fewer), StrengthLength
+	 * flakes SnowStrengthAlpha (a light snow's flakes each as plain to see, only fewer) and SnowShutter (seconds the lens
+	 * stands open on them: a flake is drawn out by as far as it drifts meanwhile, as on film), StrengthLength
 	 * (at no strength a streak is this share of its length: a light rain's drops smaller and slower, its streaks shorter).
 	 */
 	struct Recipe
@@ -68,6 +69,7 @@ namespace WeatherFall
 		double StrengthAlpha = 0.0;
 		double StrengthAlphaCurve = 1.5;
 		double SnowStrengthAlpha = 0.7;
+		double SnowShutter = 1.0 / 60.0;
 		double StrengthLength = 0.3;
 
 		/** The recipe's own numbers (the art director's first round). */

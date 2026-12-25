@@ -5,6 +5,7 @@
 #include "Templates/Function.h"
 #include "Async/Future.h"
 #include "Campaign/CampaignView.h"
+#include "Battle/BattleSoundtrack.h" // (the battles' layered music, row "layeredscore")
 #include "CampaignGameMode.generated.h"
 
 class FCampaignSession;
@@ -31,7 +32,7 @@ public:
 
 	/** Turns the music off, or on again. Returns true if it is now playing. */
 	bool ToggleMusic();
-	bool HasMusic() const { return Music != nullptr; }
+	bool HasMusic() const { return Music != nullptr || Orchestra.IsValid(); }
 	bool IsMusicOn() const { return bMusicOn; }
 	/** How loud the music plays: 0 soft, 1 as it was written, 2 full. */
 	int32 GetMusicLevel() const { return MusicLevel; }
@@ -72,6 +73,19 @@ public:
 	/** The battle scene is closing: the moods take over at once (a stinger still playing is heard out). */
 	void StopBattleScore();
 	bool IsBattleScoreOn() const { return bBattleScore; }
+	/**
+	 * (Release 2, the row "layeredscore", -TheaterLayeredScore; Battle/BattleSoundtrack.h.) The battle's music in layers
+	 * that join as the fight grows, Brian's own recording of The Final Salute breaking in when the battle turns the
+	 * player's way. While it is up the map's moods wait and the pieces above are not played. Begin is false, and nothing
+	 * changes, with the row off or a file missing: the caller then does as it did before. The scene tells how things
+	 * stand each frame, with how far a near blast has the music dipped now, and closes it by StopBattleScore: a closing
+	 * piece already playing is heard out.
+	 */
+	bool BeginLayeredScore(BattleAtmosphere::Scene Where);
+	void TellLayeredScore(const BattleScore::Fortunes& Fortunes, double DipDb);
+	bool IsLayeredScoreUp() const { return Orchestra.IsValid(); }
+	/** How far the battle's own sounds are to stand back under it now, dB (0 or under). */
+	double LayeredScoreBackDb() const;
 
 	/** The campaign being played: the rules, and the latest picture of the war. */
 	FCampaignSession* GetSession() const { return Session.Get(); }
@@ -236,4 +250,10 @@ private:
 	double FadeInUntil = 0.0;       // when the piece last begun has faded all the way in
 	/** How long a change of level should take: at least FadeSeconds, and never cutting short a piece's fade-in. */
 	float FadeLeft(float FadeSeconds) const;
+	// The layered music (BeginLayeredScore): nothing but while it plays.
+	TSharedPtr<FBattleOrchestra> Orchestra;
+	double LayeredDipDb = 0.0;
+	void SetLayeredLevel(float FadeSeconds);
+	/** It goes, over FadeSeconds, and the mood asked for next begins its piece. */
+	void LayeredScoreGone(float FadeSeconds);
 };

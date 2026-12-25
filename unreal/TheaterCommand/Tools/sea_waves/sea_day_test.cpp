@@ -623,7 +623,10 @@ namespace
 		// and no other game file's code does. As strict as the check before the wiring, which held every file to none: a
 		// comment wires nothing, so the code is read with its comments blanked, and the namespace's own name, SeaDay::, is
 		// caught as well as the header's; the comments that name it are said)
-		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h" };
+		// (and SeaGrand.cpp, the grand battle's hour, asks it where the sun stands, SeaDay::SunAt, and nothing else)
+		const std::set<std::string> Wiring = { "SeaBattle.cpp", "SeaBattle.h", "SeaGrand.cpp" };
+		const std::string Grand = CodeOf(ReadAll(Src + "/Battle/SeaGrand.cpp"));
+		const bool bSunOnly = CountOf(Grand, "SeaDay::") == CountOf(Grand, "SeaDay::SunAt(");
 		std::set<std::string> Readers;
 		std::string Told;
 		const std::regex Wired("SeaDayCore|\\bSeaDay::");
@@ -640,8 +643,8 @@ namespace
 		}
 		std::string ReaderNames;
 		for (const std::string& R : Readers) ReaderNames += R + " ";
-		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, no other game file does)",
-			Readers == Wiring, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
+		Check("pins: the core is wired only where step 11 wires it (SeaBattle.cpp and SeaBattle.h name SeaDayCore or SeaDay:: in their code, SeaGrand.cpp for the sun's place alone, no other game file does)",
+			Readers == Wiring && bSunOnly, (ReaderNames.empty() ? std::string("none") : ReaderNames) + (Told.empty() ? "" : "; named in comments only: " + Told));
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------

@@ -104,7 +104,7 @@ namespace LandScape
 	}
 
 	/** The country's look at a place from the climate (Pick's, without a recording's word or the city's). */
-	static Look CountryOf(const LandField::Field& F)
+	Look CountryOf(const LandField::Field& F)
 	{
 		const char* C = ClimateOf(F);
 		if (F.Terrain == "desert" || Is(C, "desert")) return Look::Desert;
@@ -565,18 +565,26 @@ namespace LandScape
 			}
 	}
 
-	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames)
+	bool KitWanted(const LandField::Field& F, std::string& OutFolder, std::vector<std::string>& OutNames, int Part)
 	{
 		OutFolder.clear();
 		OutNames.clear();
 		if (F.Steppe.bOn) return false;
 		const std::unique_ptr<Region> R = Make(Pick(F), F, F.Seed);
 		if (!R) return false;
-		OutFolder = R->Folder();
+		std::vector<std::string> Folders; // (in the order their first slots come)
 		for (int K = 0; K < LandField::KitSlots; ++K)
-			if (const char* Name = R->KitName(K); Name && !R->KitBuilt(K))
-				if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
-		return !OutFolder.empty() && !OutNames.empty();
+		{
+			const char* const Name = R->KitName(K);
+			const std::string From = Name && !R->KitBuilt(K) ? R->KitFolder(K) : "";
+			if (From.empty()) continue;
+			const size_t Which = static_cast<size_t>(std::find(Folders.begin(), Folders.end(), From) - Folders.begin());
+			if (Which == Folders.size()) Folders.push_back(From);
+			if (static_cast<int>(Which) != Part) continue;
+			OutFolder = From;
+			if (std::find(OutNames.begin(), OutNames.end(), Name) == OutNames.end()) OutNames.push_back(Name);
+		}
+		return !OutNames.empty();
 	}
 
 	std::unique_ptr<Region> Make(Look L, const LandField::Field& F, uint64_t S)
@@ -616,6 +624,12 @@ namespace LandScape
 		M.Positions.insert(M.Positions.end(), { static_cast<float>(X), static_cast<float>(Y), static_cast<float>(Z) });
 		M.Normals.insert(M.Normals.end(), { static_cast<float>(NX), static_cast<float>(NY), static_cast<float>(NZ) });
 		M.Colours.push_back(Byte(C));
+		// (what it is made of, where anything of the mesh says so)
+		if (C.Made != LandField::OfNone || !M.Marks.empty())
+		{
+			M.Marks.resize(M.Colours.size() - 1, LandField::OfNone);
+			M.Marks.push_back(C.Made);
+		}
 		return static_cast<uint32_t>(M.Colours.size() - 1);
 	}
 
@@ -727,5 +741,194 @@ namespace LandScape
 				Tri(A, D, C);
 				Tri(A, C, B);
 			}
+	}
+
+	void Writer::Stone(double CX, double CY, double Radius, double Height, double Sunk, uint64_t StoneSeed, const Tone& Lit, const Tone& Under, int Rings, int Round)
+	{
+		// What a ball keeps where a dozen planes have cut it: how far out it reaches each way is the nearest plane's say.
+		constexpr int Cuts = 13;
+		struct Cut
+		{
+			double X, Y, Z, Off;
+		};
+		const auto Roll = [StoneSeed](int A, int B) { return Unit(Hash(StoneSeed, 0x57ull + static_cast<uint64_t>(A), static_cast<uint64_t>(B))); };
+		Cut By[Cuts];
+		for (int K = 0; K < Cuts; ++K)
+		{
+			const double Z = 1.0 - 2.0 * (K + 0.25 + 0.5 * Roll(K, 0)) / Cuts, Th = 2.39996 * K + 1.1 * (Roll(K, 1) - 0.5), Flat = std::sqrt(std::max(0.0, 1.0 - Z * Z));
+			By[K] = Cut{ Flat * std::cos(Th), Flat * std::sin(Th), Z, 0.62 + 0.34 * Roll(K, 2) };
+		}
+		const auto At = [&](int R, int K, double Out[3])
+		{
+			const double Phi = Pi * R / Rings, Th = 2.0 * Pi * (K % Round) / Round, X = std::sin(Phi) * std::cos(Th), Y = std::sin(Phi) * std::sin(Th), Z = std::cos(Phi);
+			double Far = 1.25;
+			for (const Cut& C : By)
+			{
+				const double Toward = C.X * X + C.Y * Y + C.Z * Z;
+				if (Toward > 1e-3) Far = std::min(Far, C.Off / Toward);
+			}
+			Out[0] = CX + Radius * Far * X;
+			Out[1] = CY + Radius * Far * Y;
+			Out[2] = Height * (0.5 + 0.62 * Far * Z - Sunk);
+		};
+		int Many = 0;
+		const auto Face = [&](const double A[3], const double B[3], const double C[3])
+		{
+			if (std::max({ A[2], B[2], C[2] }) < -0.01) return; // (all in the earth)
+			double N[3] = { (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) };
+			const double L = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+			if (L < 1e-12) return;
+			for (double& V : N) V /= L;
+			// (faces of one cut are one tone, or nearly: their number is the way they look, by steps)
+			const uint64_t Of = Hash(StoneSeed, static_cast<uint64_t>(std::lround(4.0 * N[0]) + 8), static_cast<uint64_t>((std::lround(4.0 * N[1]) + 8) * 32 + std::lround(4.0 * N[2]) + 8));
+			const double Own = 0.86 + 0.26 * Unit(Of) + 0.05 * (Roll(++Many, 5) - 0.5);
+			const Tone Grey = Varied(Mixed(Under, Lit, std::clamp(0.45 + 0.6 * N[2], 0.0, 1.0)), Own, 0.0);
+			const Tone Lichen = Rgb(178, 174, 142), Soil = Varied(Under, 0.78, 0.05);
+			const double Grown = N[2] > 0.35 && Unit(Of >> 7) > 0.62 ? 0.4 : 0.0;
+			uint32_t Id[3];
+			int K = 0;
+			for (const double* P : { A, B, C }) Id[K++] = Vert(P[0], P[1], P[2], N[0], N[1], N[2], Mixed(Soil, Mixed(Grey, Lichen, Grown), std::clamp(0.25 + P[2] / (0.3 * Height), 0.0, 1.0)));
+			Tri(Id[0], Id[1], Id[2]);
+		};
+		for (int R = 0; R < Rings; ++R)
+			for (int K = 0; K < Round; ++K)
+			{
+				double A[3], B[3], C[3], D[3];
+				At(R, K, A);
+				At(R, K + 1, B);
+				At(R + 1, K, C);
+				At(R + 1, K + 1, D);
+				if (R + 1 < Rings) Face(A, C, D);
+				if (R > 0) Face(A, D, B);
+			}
+	}
+
+	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf)
+	{
+		M.Near = LandField::Mesh();
+		M.Mid = LandField::Mesh();
+		M.Far = LandField::Mesh();
+		M.Cards = LandField::Mesh();
+		M.Sprigs = LandField::Mesh();
+		Writer W(M.Near);
+		// (its heart: a lumpy cushion nobody sees through, dark as the inside of a bush is)
+		constexpr int Round = 8;
+		uint32_t Low[Round], High[Round];
+		const uint32_t Top = W.Vert(0.04, -0.05, 0.42, 0.0, 0.0, 1.0, Mixed(Foot, Leaf, 0.45));
+		for (int K = 0; K < Round; ++K)
+		{
+			const double A = 2.0 * Pi * (K + 0.5 * Unit(Hash(BushSeed, 100 + K))) / Round, X = std::cos(A), Y = std::sin(A);
+			const double Out = 0.62 + 0.24 * Unit(Hash(BushSeed, 120 + K));
+			High[K] = W.Vert(0.62 * Out * X, 0.62 * Out * Y, 0.32, 0.25 * X, 0.25 * Y, 0.95, Mixed(Foot, Leaf, 0.3));
+			Low[K] = W.Vert(0.9 * Out * X, 0.9 * Out * Y, -0.05, 0.3 * X, 0.3 * Y, 0.95, Varied(Foot, 0.8, 0.0));
+		}
+		for (int K = 0; K < Round; ++K)
+		{
+			const int N = (K + 1) % Round;
+			W.Tri(Top, High[K], High[N]);
+			W.Tri(High[K], Low[K], Low[N]);
+			W.Tri(High[K], Low[N], High[N]);
+		}
+		// (its sprays, stiff, on every side of it: each a twig that widens to its leaves and ends in a point, no two in one
+		// plane, drawn from both sides; paler the farther out and up they stand, lit as the bush is there)
+		for (int B = 0; B < 150; ++B)
+		{
+			const double A = 2.0 * Pi * (B * 0.381966 + 0.1 * Unit(Hash(BushSeed, 200 + B))), High1 = (B + 0.5) / 150.0;
+			const double Flat = std::sqrt(std::max(0.0, 1.0 - High1 * High1)), Long = 0.82 + 0.36 * Unit(Hash(BushSeed, 400 + B));
+			const double DX = std::cos(A) * Flat, DY = std::sin(A) * Flat, DZ = 0.68 * High1;
+			// (across it: level, turned about the twig by its own number)
+			const double Spin = Pi * Unit(Hash(BushSeed, 700 + B)), Wide = 0.025 + 0.035 * Unit(Hash(BushSeed, 500 + B));
+			const double AX = -std::sin(A) * std::cos(Spin) - DZ * std::cos(A) * std::sin(Spin), AY = std::cos(A) * std::cos(Spin) - DZ * std::sin(A) * std::sin(Spin), AZ = Flat * std::sin(Spin);
+			const double NX = 0.35 * DX, NY = 0.35 * DY, NZ = 0.9 + 0.1 * High1, Light = (0.74 + 0.34 * High1) * (0.86 + 0.28 * Unit(Hash(BushSeed, 600 + B)));
+			const auto Put = [&](double Along, double Across, const Tone& C) { return W.Vert(Long * Along * DX + Across * AX, Long * Along * DY + Across * AY, Long * Along * DZ + Across * AZ + 0.04, NX, NY, NZ, C); };
+			const uint32_t Root = Put(0.42, 0.0, Varied(Foot, 0.8, 0.0)), L = Put(0.8, Wide, Varied(Leaf, Light, 0.0)), R = Put(0.76, -Wide, Varied(Leaf, 0.92 * Light, 0.0)), Tip = Put(1.0, 0.0, Varied(Leaf, 1.14 * Light, 0.0));
+			W.Tri(Root, R, L);
+			W.Tri(L, R, Tip);
+			W.Tri(Root, L, R);
+			W.Tri(L, Tip, R);
+		}
+		M.Paint = 2;
+		M.FarFrom = 55.0f;
+	}
+
+	void Writer::Clods(uint64_t ClodSeed, const Tone& Earth, double Lying)
+	{
+		uint64_t Said = 0;
+		const auto U = [ClodSeed, &Said](double From, double To) { return From + (To - From) * Unit(Hash(ClodSeed, ++Said)); };
+		struct P3
+		{
+			double X, Y, Z;
+		};
+		// (one flat face. The sun has dried and paled what lies open and the broken sides are damp, but never by much, nor
+		// does a side turn far from the sky: its normal is mostly the ground's own, so that it takes the light as the soil
+		// round it does. A lump with a dark side is a stone, and from above a hole. Its foot goes into the soil's shade. The mid
+		// grey is a little warm: the ground's own grain warms the soil round it, and a lump has none.)
+		const auto Face = [this, &U, &Earth, Lying](const P3& A, const P3& B, const P3& C, double Grain) {
+			const double UX = B.X - A.X, UY = B.Y - A.Y, UZ = B.Z - A.Z, VX = C.X - A.X, VY = C.Y - A.Y, VZ = C.Z - A.Z;
+			double NX = UY * VZ - UZ * VY, NY = UZ * VX - UX * VZ, NZ = UX * VY - UY * VX;
+			const double L = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+			if (L < 1e-12) return;
+			const double Light = (0.95 + 0.13 * Smooth(0.3, 0.9, NZ / L)) * (Grain + U(-0.04, 0.04));
+			const double White = Lying * Smooth(0.45, 0.85, NZ / L);
+			NX = 0.4 * NX / L;
+			NY = 0.4 * NY / L;
+			NZ = 0.4 * NZ / L + 0.6;
+			const double N = std::sqrt(NX * NX + NY * NY + NZ * NZ);
+			const uint32_t First = static_cast<uint32_t>(M.Points());
+			for (const P3* P : { &A, &B, &C })
+				Vert(P->X, P->Y, P->Z, NX / N, NY / N, NZ / N, Mixed(Varied(Earth, Light * (P->Z < 0.0 ? 0.8 : 1.0), 0.0), Rgb(242, 245, 250), White));
+			Tri(First, First + 1, First + 2);
+		};
+		// a lump: five to seven corners round its foot, sunk in the ground, a smaller broken top, tilted as it rolled
+		const auto Lump = [&U, &Face](double CX, double CY, double Long, double Across, double Tall) {
+			constexpr int Most = 7;
+			const int Round = 5 + static_cast<int>(U(0.0, 2.999));
+			const double Way = U(0.0, 2.0 * Pi), Ca = std::cos(Way), Sa = std::sin(Way), LeanX = U(-0.35, 0.35), LeanY = U(-0.35, 0.35), Grain = U(0.94, 1.06);
+			P3 Foot[Most], Top[Most];
+			for (int K = 0; K < Round; ++K)
+			{
+				const double Th = 2.0 * Pi * (K + U(-0.32, 0.32)) / Round, Out = U(0.72, 1.12), In = Out * U(0.42, 0.8);
+				const double X = std::cos(Th), Y = std::sin(Th), TX = In * Long * X, TY = In * Across * Y;
+				Foot[K] = { CX + Out * (Ca * Long * X - Sa * Across * Y), CY + Out * (Sa * Long * X + Ca * Across * Y), -0.3 * Tall };
+				Top[K] = { CX + Ca * TX - Sa * TY, CY + Sa * TX + Ca * TY, Tall * (U(0.62, 0.95) + LeanX * X + LeanY * Y) };
+			}
+			const P3 Crown = { CX + U(-0.2, 0.2) * Long, CY + U(-0.2, 0.2) * Across, Tall * U(0.9, 1.1) };
+			for (int K = 0; K < Round; ++K)
+			{
+				const int N = (K + 1) % Round;
+				Face(Foot[K], Foot[N], Top[N], Grain);
+				Face(Foot[K], Top[N], Top[K], Grain);
+				Face(Top[K], Top[N], Crown, Grain);
+			}
+		};
+		// a crumb: three faces to a point
+		const auto Crumb = [&U, &Face](double CX, double CY, double R) {
+			const double Way = U(0.0, 2.0 * Pi), Tall = R * U(0.5, 0.9), Grain = U(0.93, 1.08);
+			P3 Foot[3];
+			for (int K = 0; K < 3; ++K)
+			{
+				const double Th = Way + 2.0 * Pi * (K + U(-0.2, 0.2)) / 3.0, Out = R * U(0.8, 1.25);
+				Foot[K] = { CX + Out * std::cos(Th), CY + Out * std::sin(Th), -0.25 * Tall };
+			}
+			const P3 Tip = { CX + U(-0.4, 0.4) * R, CY + U(-0.4, 0.4) * R, Tall };
+			for (int K = 0; K < 3; ++K) Face(Foot[K], Foot[(K + 1) % 3], Tip, Grain);
+		};
+		// (one big lump, two of middling size and two small, thrown about; most of the crumbs lie by a lump they broke from)
+		static constexpr double Longs[5] = { 0.115, 0.08, 0.07, 0.045, 0.04 };
+		double At[5][2];
+		for (int K = 0; K < 5; ++K)
+		{
+			const double Far = 0.52 * std::sqrt(U(0.0, 1.0)), Way = U(0.0, 2.0 * Pi), Long = Longs[K] * U(0.85, 1.2);
+			At[K][0] = Far * std::cos(Way);
+			At[K][1] = Far * std::sin(Way);
+			Lump(At[K][0], At[K][1], Long, Long * U(0.55, 0.85), Long * U(0.28, 0.48));
+		}
+		for (int K = 0; K < 22; ++K)
+		{
+			const bool bBy = K < 14;
+			const double* By = At[K % 5];
+			const double Far = bBy ? Longs[K % 5] + 0.12 * U(0.0, 1.0) : 0.62 * std::sqrt(U(0.0, 1.0)), Way = U(0.0, 2.0 * Pi);
+			Crumb((bBy ? By[0] : 0.0) + Far * std::cos(Way), (bBy ? By[1] : 0.0) + Far * std::sin(Way), U(0.010, 0.026));
+		}
 	}
 }

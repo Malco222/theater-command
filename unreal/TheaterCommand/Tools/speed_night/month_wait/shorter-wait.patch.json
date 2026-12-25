@@ -1,0 +1,290 @@
+{
+"what": "The rules bundle of c03cbd67b (installed on the MacBook Air on 25 December 2026) turned into the same rules with the shorter wait at a month's end (570e62a62: commits 9a33b5fdd, 17469c2ce, 9d7a4cebf, b7b25cd6b). Each replacement: how many lines come before it, how many lines go, the lines that come.",
+"commit": "c03cbd67b39d14d6b7eaa88879c00029beb6892f",
+"old_sha256": "422b654deb9a1fa4834432174e2f92b8c9f7251bac3717c9dfc1070cfd3141fc",
+"new_sha256": "a542ff91e6d9871879e3905047b714e3ad10a874af3fd38719ba6aa358ae76d1",
+"replacements": [
+[
+0,
+1,
+[
+"// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c03cbd67b with the shorter month wait 2026-12-25. Do not edit: run Tools/build_rules.sh."
+]
+],
+[
+32480,
+0,
+[
+"    skyKept: () => skyKept,"
+]
+],
+[
+32483,
+0,
+[
+"    skyReadingKept: () => skyReadingKept,"
+]
+],
+[
+48873,
+1,
+[
+"    const K5 = eyesNow !== null && eyesNow.g === g2 ? eyesNow : null;",
+"    if (!K5) return freshEye(g2, nat, character);",
+"    const k = `${nat}|${character}`;",
+"    let eye = K5.eyes.get(k);",
+"    if (!eye) K5.eyes.set(k, eye = freshEye(g2, nat, character));",
+"    return eye;",
+"  }",
+"  var freshEye = (g2, nat, character) => ({ nat, sight: sightOf(g2, nat), q: STAFF_FOG.reads[character] ?? 0.5, books: booksOf(g2, nat), typical: /* @__PURE__ */ new Map(), located: null, spread: /* @__PURE__ */ new Map() });",
+"  var eyesNow = null;",
+"  var eyesKept = () => ({ g: null, eyes: /* @__PURE__ */ new Map() });",
+"  function staffEyesKept(g2, kept8, f) {",
+"    if (eyesNow) return f();",
+"    if (kept8.g !== g2) {",
+"      kept8.g = g2;",
+"      kept8.eyes.clear();",
+"    }",
+"    eyesNow = kept8;",
+"    try {",
+"      return f();",
+"    } finally {",
+"      eyesNow = null;",
+"    }"
+]
+],
+[
+67116,
+0,
+[
+"    const seas = seaKept(), eyes = eyesKept(), skies = skyKept();",
+"    const ask = (f) => seaReadingKept(g2, seas, () => staffEyesKept(g2, eyes, () => skyReadingKept(g2, skies, f)));",
+"    const moved = () => {",
+"      seas.r = null;",
+"      eyes.eyes.clear();",
+"      skies.over.clear();",
+"      skies.close.clear();",
+"    };"
+]
+],
+[
+67143,
+1,
+[
+"      const pick5 = ask(() => pickFor3(r, true));"
+]
+],
+[
+67147,
+0,
+[
+"      moved();"
+]
+],
+[
+67163,
+1,
+[
+"      const pick5 = ask(() => pickFor3(r, false));"
+]
+],
+[
+67168,
+1,
+[
+"      const plan = ahead2 ? null : ask(() => planLanding(g2, pick5.w, r));"
+]
+],
+[
+67218,
+1,
+[
+"        const inReach = !!ask(() => seaPath(g2, nat, q, r, { max: range2, surprise: true }));"
+]
+],
+[
+67228,
+1,
+[
+"      const havens = ask(() => g2.regions.filter((p) => p.port && p.seas.length > 0 && pacificGround(g2, p) && allied(g2, nat, p.ctrl) && !harbourShut(g2, nat, p) && !hostileUnits(g2, p, nat).length && !hasFront(p) && !lineShut(g2, nat, p) && !p.nb.some((j) => hostileUnits(g2, g2.regions[j], nat).length > 0)).map((p) => ({ p, far: seaPath(g2, nat, p, r, { max: range2, surprise: !twoOceansOn(g2) })?.length ?? Infinity })).filter((x) => x.far < Infinity).sort((a, b) => a.far - b.far || a.p.id - b.p.id));"
+]
+],
+[
+67230,
+1,
+[
+"      const tried = /* @__PURE__ */ new Map();",
+"      const will = (w) => {",
+"        const k = `${g2.supplyDirty ? 0 : 1}:${w.map((c) => c.id).join(\",\")}`;",
+"        let v = tried.get(k);",
+"        if (v === void 0) tried.set(k, v = ask(() => shipsFor(g2, w, r) && enough(w, r, defended) && holdsAshore(g2, nat, r, w)));",
+"        return v;",
+"      };",
+"      let send2 = [...far2].reverse().filter((c) => will([c])).slice(0, 1);"
+]
+],
+[
+67247,
+1,
+[
+"            if (will([...w, ...add])) {"
+]
+],
+[
+67261,
+0,
+[
+"        moved();"
+]
+],
+[
+77059,
+1,
+[
+"  var seaKept2 = (g2, id) => ({ quay: (g2.flags[`marchQuay:${id}`] ?? 0) - 1, port: (g2.flags[`marchPort:${id}`] ?? 0) - 1 });"
+]
+],
+[
+77061,
+1,
+[
+"    const kept8 = seaKept2(g2, c.id);"
+]
+],
+[
+77162,
+1,
+[
+"      const quay = g2.flags[`marchSea:${id}`] === void 0 ? -1 : seaKept2(g2, id).quay;"
+]
+],
+[
+77218,
+1,
+[
+"          const kept8 = seaKept2(g2, id), shut = seaShut(g2, c, kept8.quay, kept8.port);"
+]
+],
+[
+83864,
+0,
+[
+"  var skyNow = null;",
+"  var skyKept = () => ({ g: null, over: /* @__PURE__ */ new Map(), close: /* @__PURE__ */ new Map() });",
+"  function skyReadingKept(g2, kept8, f) {",
+"    if (skyNow) return f();",
+"    if (kept8.g !== g2) {",
+"      kept8.g = g2;",
+"      kept8.over.clear();",
+"      kept8.close.clear();",
+"    }",
+"    skyNow = kept8;",
+"    try {",
+"      return f();",
+"    } finally {",
+"      skyNow = null;",
+"    }",
+"  }",
+"  var closeCopy = (c) => ({ W: c.W, share: c.share, strikes: c.strikes, groups: c.groups.map((k) => ({ ...k })) });"
+]
+],
+[
+83865,
+0,
+[
+"    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;",
+"    if (!K5) return airOverNow(g2, side6, foes, region);",
+"    const k = `${[...side6].join(\",\")}|${[...foes].join(\",\")}|${region}`;",
+"    let v = K5.over.get(k);",
+"    if (v === void 0) K5.over.set(k, v = airOverNow(g2, side6, foes, region));",
+"    return v;",
+"  }",
+"  function airOverNow(g2, side6, foes, region) {"
+]
+],
+[
+83969,
+0,
+[
+"    const K5 = skyNow !== null && skyNow.g === g2 ? skyNow : null;",
+"    if (!K5) return closeNow(g2, nats, enemies, region, underFoe);",
+"    const k = `${[...nats].join(\",\")}|${[...enemies].join(\",\")}|${region}|${underFoe ? 1 : 0}`;",
+"    let v = K5.close.get(k);",
+"    if (v === void 0) K5.close.set(k, v = closeCopy(closeNow(g2, nats, enemies, region, underFoe)));",
+"    return closeCopy(v);",
+"  }",
+"  function closeNow(g2, nats, enemies, region, underFoe) {"
+]
+],
+[
+86613,
+1,
+[
+"        const far2 = reach2(f, g2).ftrRange;",
+"        for (const r of g2.regions) {"
+]
+],
+[
+86615,
+2,
+[
+"          if (!(d <= far2) || overOcean(g2, f, r)) continue;",
+"          if (farIsle(g2, f, r) || whyNotMoveAir(g2, f, r) !== null) continue;",
+"          if (!roomOn(r.id, f)) continue;",
+"          if (!move2 || d < move2.d || !!BP && d === move2.d && move2.f.base === cap25 && f.base !== cap25) move2 = { f, to: r, d };"
+]
+],
+[
+96325,
+0,
+[
+"  var seaKept = () => ({ r: null });",
+"  function seaReadingKept(g2, kept8, f) {",
+"    if (reading2) return f();",
+"    reading2 = kept8.r !== null && kept8.r.g === g2 ? kept8.r : kept8.r = { g: g2, closed: /* @__PURE__ */ new Map(), risk: /* @__PURE__ */ new Map(), searches: /* @__PURE__ */ new Map(), steps: /* @__PURE__ */ new Map() };",
+"    try {",
+"      return f();",
+"    } finally {",
+"      reading2 = null;",
+"    }",
+"  }"
+]
+],
+[
+96378,
+0,
+[
+"      /** closed()'s answers so far, a row of seas for each nation that asked: -1 until a sea is first asked of. */",
+"      __publicField(this, \"shut\", /* @__PURE__ */ new Map());"
+]
+],
+[
+96411,
+1,
+[
+"    /**",
+"     * closedTo, from the picture. (Speed, the month's wait, 25 December 2026: an answer is kept for the picture's life.",
+"     * The supply picture asks the same sea of the same nation again for every ally whose ships might carry its stores,",
+"     * and each time both sides of the sea were added up again. The picture is good only while nothing moves, so the",
+"     * second answer is the first.)",
+"     */"
+]
+],
+[
+96413,
+0,
+[
+"      let a = this.shut.get(nat);",
+"      if (!a) this.shut.set(nat, a = new Int8Array(this.g.seas.length).fill(-1));",
+"      const k = a[z];",
+"      if (k === 1) return true;",
+"      if (k === 0) return false;",
+"      const v = this.closedNow(z, nat);",
+"      if (k === -1) a[z] = v ? 1 : 0;",
+"      return v;",
+"    }",
+"    closedNow(z, nat) {"
+]
+]
+]
+}

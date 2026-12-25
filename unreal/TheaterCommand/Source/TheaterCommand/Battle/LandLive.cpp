@@ -408,6 +408,11 @@ namespace
 		// -TheaterAirNoPlaneSkins off. The air battle reads it once as a battle opens (AAirBattle::PlaneSkinsRead); its key begins
 		// "fly" so it is never sent to the land rules.)
 		{ TEXT("flyPlaneSkins"), TEXT("Painted aircraft"), TEXT("In the battle in the air, every aircraft close to you is painted as finely as the new B-17: its own camouflage, panel lines and rivets, chipped and faded paint, soot behind the exhausts, and clear glass over the crew. Each battle takes a little longer to open. Off: each point of an aircraft wears one plain colour."), TEXT("TheaterAirNoPlaneSkins"), false, TEXT("TheaterAirPlaneSkins") },
+		// (And past 300 m too, Brian 25 December 2026: "find ways to make the graphics in the game better but also removing waste".
+		// Looks only. Off here and in Release2Ship.cpp until he has seen it; -TheaterAirFarPaint turns it on for a run,
+		// -TheaterAirNoFarPaint off. The air battle reads it once as a battle opens (AAirBattle::FarPaintRead); its key begins "fly"
+		// so it is never sent to the land rules.)
+		{ TEXT("flyFarPaint"), TEXT("Paint on distant aircraft"), TEXT("In the battle in the air, an aircraft keeps its painted camouflage, stars and wear as it draws away, where it turned plain at 300 metres. Needs \"Painted aircraft\" or \"New B-17\". Off: far aircraft are in plain colours."), TEXT("TheaterAirNoFarPaint"), false, TEXT("TheaterAirFarPaint") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -621,6 +626,16 @@ namespace
 		{ TEXT("flyHomeField"), TEXT("An airfield under the take-off"), TEXT("In the opening of a raid, where the defence's fighters climb out from the ground, their airfield is built under them: runway, hangars, parked fighters, ground crews, and sunlight through a gap in the clouds. Off: they climb out over open country."), TEXT("TheaterAirNoHomeField"), false, TEXT("TheaterAirHomeField") },
 		// (24 December 2026, the Mac's own pictures: raids over Bremen as pale as milk, silver fighters as white paint: Battle/AirFilmLook.h)
 		{ TEXT("flyFilmLook"), TEXT("The dark film look in the air"), TEXT("By day the battle in the air looks like a war film: heavier skies, bare metal that looks like metal, duller colours. Off: the paler picture as it was."), TEXT("TheaterAirNoFilmLook"), false, TEXT("TheaterAirFilmLook") },
+		// (25 December 2026, Brian: "i want the air battles to be grand and epic feeling", "how about vapor trails for bombers at
+		// high levels", "make it realistic and cinimatic feeling", "why is the bomber movie showing only a few bombers?":
+		// AIR-SCENE.md items 181 to 184, looks only, each off = the scene before it)
+		{ TEXT("flyGrandTrails"), TEXT("Vapor trails from every engine"), TEXT("In the battle in the air, on a high mission in cold air, each engine of a bomber or fighter draws its own soft white trail. The trails flow together into ribbons that spread, drift with the wind and hang behind a raid for miles, and turning fighters draw curls. Off: thin trails that fade behind each aircraft."), TEXT("TheaterAirNoGrandTrails"), false, TEXT("TheaterAirGrandTrails") },
+		{ TEXT("flyHighRaid"), TEXT("Bombers at their real height"), TEXT("In the battle in the air, by day over land, raids of heavy bombers fly at different heights. Some are high missions, B-17s at about 26,000 feet, and leave vapor trails. In some only the highest groups do. The others fly lower and leave none. The battle's result and every number stay the same. Off: every raid is drawn at about 15,000 feet."), TEXT("TheaterAirNoHighRaid"), false, TEXT("TheaterAirHighRaid") },
+		{ TEXT("flyGrandOpen"), TEXT("Grand opening shots"), TEXT("The opening of a bomber raid begins close beside one bomber and draws back until every bomber is in the picture, then looks up from below as they pass over. Off: one shot from behind the last three bombers."), TEXT("TheaterAirNoGrandOpen"), false, TEXT("TheaterAirGrandOpen") },
+		{ TEXT("flyFullRaid"), TEXT("Every aircraft drawn"), TEXT("In the battle in the air, every bomber and fighter that takes part is drawn, up to 400 of them. In bigger battles one stands for several. The battle's result is the same. Off: at most about 150 are drawn, so in a raid like Bremen one bomber stands for two."), TEXT("TheaterAirNoFullRaid"), false, TEXT("TheaterAirFullRaid") },
+		// (A crew that bails out, filmed, release 2: Brian, 25 December 2026, "make it realistic and cinimatic feeling",
+		// "remember parachutes": AIR-SCENE.md item 185, AirBailFilm, AirBattleBailFilm.cpp. It needs the crews of item 176.)
+		{ TEXT("flyBailFilm"), TEXT("A crew bails out, filmed"), TEXT("In the battle in the air, once a battle, when the crew of a bomber going down bails out, the camera flies beside her as they leave, then goes down with one of them until he hangs under his parachute. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays with the formations."), TEXT("TheaterAirNoBailFilm"), false, TEXT("TheaterAirBailFilm") },
 		{ TEXT("flyRealWreck"), TEXT("Wreckage cut from the aircraft"), TEXT("When an aircraft breaks up, what falls is its own wing, tail, body and nose, in its own paint, torn ragged and scorched with broken ribs showing, and one that has lost a wing falls without it. Off: every piece is a flat grey board."), TEXT("TheaterAirNoRealWreck"), false, TEXT("TheaterAirRealWreck") },
 		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
 		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
@@ -797,12 +812,32 @@ namespace
 		// button under the pointer. LandBattleScreen's ClearHud reads it each frame, LandHudWords has the words. Looks and
 		// words only. Off here; -TheaterLandRuleClearHud turns it on for a run, -TheaterLandNoClearHud off.)
 		{ TEXT("clearhud"), TEXT("A plainer battle screen"), TEXT("The top of the battle's screen says what wins the battle and how long is left. Every unit has its card in one row at the foot, units under your own orders stand out in brass, several reports of one kind become one line, and a button under the pointer says what it does. The result shows what each side lost and how each of your units did. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterLandNoClearHud"), false, TEXT("TheaterLandRuleClearHud") },
+		// (release 2, 24 December 2026, Brian 12:37Z: "making sure the gameplay during the battles is easy and fun yet
+		// realistic like I'm watching a World War II movie", 23:23Z "Keep going. Full build ahead!". 80 battles played in the
+		// cloud: three to four minutes at x1 before anything of his fires, and a unit of his that wavers runs 25 battle
+		// seconds later, unseen. The key N and a plate under the top band go to what is happening; where nothing is, the
+		// quiet is passed over on a staff map. Battle/LandMoments has the moments and the clock, LandBattleMoments.cpp the
+		// scene's part, SLandBattleScreen::PaintPass the map. The rules' clock alone runs faster: no result changes. Off
+		// here; -TheaterLandRuleNextMoment turns it on for a run, -TheaterLandNoNextMoment off.)
+		{ TEXT("nextmoment"), TEXT("Go to the action, skip the quiet"), TEXT("While you command a battle, a small sign at the top says what is happening: a unit of yours in trouble, the first shots, a march that has ended. Press N, or the sign, and your view goes there. When all is quiet, N shows a staff map with both armies on the move and brings you back just before the next thing happens. No fight of your units is ever skipped, and any key stops it. Off: no sign, and you wait or speed the battle up yourself. Looks and controls only: no result changes."), TEXT("TheaterLandNoNextMoment"), false, TEXT("TheaterLandRuleNextMoment") },
+		// (release 2, 25 December 2026, from the same words of Brian's: the second find of the 80 battles played. Pointing at an
+		// enemy said ATTACK and nothing of what it would cost, and two thirds of what an attacker loses comes from the units
+		// beside the one he goes at. The rules are asked (TC.landOutlook, src/battle/land/outlook.ts: only what his staff may
+		// know) and the pointer says it, LandOdds the words. Words only: no result changes. Off here; -TheaterLandRuleOdds
+		// turns it on for a run, -TheaterLandNoOdds off.)
+		{ TEXT("odds"), TEXT("Say what an attack would cost"), TEXT("With up to three units in hand, point at an enemy unit you have met, and the pointer says whether attacking it is in your favor, about even, costly or a bad trade, how many enemy units stand in your way and how many can fire on you there. It only counts enemies you have met. Off: the pointer says ATTACK. Words only: no result changes."), TEXT("TheaterLandNoOdds"), false, TEXT("TheaterLandRuleOdds") },
 		// (release 2, 24 December 2026: the same for the battles in the air, for the same words of Brian's. What wins the raid
 		// and how it stands under the bar at the top, the orders of the squadron in hand in one row with their keys, a card for
 		// each of the player's squadrons, a small map of the sky, the dispatches gathered, a sentence for the button under the
 		// pointer; the keys are the land battle's own. AirBattleScreen reads it as it opens, Battle/AirHudWords has the words.
 		// Looks and words only. Off here; -TheaterAirClearHud turns it on for a run, -TheaterAirNoClearHud off.)
 		{ TEXT("flyClearHud"), TEXT("A plainer air battle screen"), TEXT("In the battle in the air, the top of the screen says what wins the raid and who is ahead. Every squadron of yours has its card and its number at the foot, a small map shows the whole sky, the keys are the same as in a land battle, and a button under the pointer says what it does. The result shows what each side lost, side by side. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterAirNoClearHud"), false, TEXT("TheaterAirClearHud") },
+		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
+		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
+		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
+		// Tools/air_show/air_straight_in_test. Only with flyTimeCut on; read with it in AAirBattle::RealPaceRead. Off here;
+		// -TheaterAirStraightIn turns it on for a run, with -TheaterAirTimeCut in one nobody watches; -TheaterAirNoStraightIn off.)
+		{ TEXT("flyStraightIn"), TEXT("Straight into the fight"), TEXT("In the battle in the air, the opening film leads straight into the fight. The minutes in between, and the flight home, pass in a blink of black, with no title, no words and no count of minutes. Off: the black screen counts the minutes until the formations meet. It needs long flights to be cut. Looks only: no result changes."), TEXT("TheaterAirNoStraightIn"), false, TEXT("TheaterAirStraightIn") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }
@@ -937,7 +972,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyHoldFight, flyShipStruck, flyShipFilm, flyShipGuns, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, flyCityBurns, flyGroundFire, flySharpTown, flyFineShips, flyDeckCrew, flyHoldFight, flyShipStruck, flyShipFilm, flyGrandTrails, flyHighRaid, flyGrandOpen, flyFullRaid, flyBailFilm, flyFarPaint, flyShipGuns, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
@@ -1033,6 +1068,12 @@ bool FLandLive::TakeOne(std::string& OutDelta)
 void FLandLive::Order(const FString& CommandJson)
 {
 	Requests.Enqueue({ TEXT("order"), TEXT("landOrder"), TEXT("[") + CommandJson + TEXT("]"), CommandJson });
+	if (Wake) Wake->Trigger();
+}
+
+void FLandLive::Outlook(const FString& ArgumentsJson)
+{
+	Requests.Enqueue({ TEXT("outlook"), TEXT("landOutlook"), ArgumentsJson, ArgumentsJson });
 	if (Wake) Wake->Trigger();
 }
 

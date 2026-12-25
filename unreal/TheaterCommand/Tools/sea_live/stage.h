@@ -106,6 +106,22 @@ namespace LiveBench
 		/** The game's own film camera, and another's picture in its place while the desk looks at the film. */
 		SeaDirector::Director Reel;
 		std::function<SeaLiveEye::Shot(double Dt)> Film;
+		/** The quiet minutes at this pace while that camera rolls, the time made good at its cuts: is it rolling, does its shot
+		 * end this frame, begin a fresh one; and each second run on by. */
+		double Stroll = 0.0;
+		std::function<bool()> Rolling;
+		std::function<bool(double Dt)> Ends;
+		std::function<void()> Leave;
+		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
+
+		void RunOnBy(double To)
+		{
+			T = To;
+			Feed();
+			Show->Advance(T);
+			if (OnRunOn) OnRunOn(Show->Effects);
+			Show->Effects.clear();
+		}
 
 		SeaLiveEye::Seen Looking(double Dt) const
 		{
@@ -152,6 +168,15 @@ namespace LiveBench
 		{
 			SeaAdmiral::Desk& D = Live.Desk();
 			Live.Orders();
+			// (ASeaBattle::StepLive with the row "seagrand")
+			Live.Stroll = Stroll > 0.0 && Rolling && Rolling() ? Stroll : 0.0;
+			if (Live.Stroll > 0.0 && Live.Behind() > 1.0 && Ends && Ends(Dt))
+			{
+				const double To = Live.RunOn(Rec.Views);
+				for (double At = T + 1.0; At < To; At += 1.0) RunOnBy(At);
+				RunOnBy(To);
+				if (Leave) Leave();
+			}
 			T = Live.Step(Dt, Rec.Views);
 			Feed();
 			Show->Eye = SeaShow::Vec(Seen.Eye.X, Seen.Eye.Y, std::max(Seen.Eye.Z, 2.0));
@@ -162,7 +187,11 @@ namespace LiveBench
 			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
 			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
-			else Reel.Leave();
+			else
+			{
+				Reel.Leave();
+				if (Leave) Leave();
+			}
 			Show->Effects.clear();
 			Seen = Camera.Frame(Looking(Dt), D, Hands, bFilm ? &Filmed : nullptr);
 			D.Room(Wide, High, 1.0);

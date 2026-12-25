@@ -48,6 +48,7 @@
  *   marchLegs:ID        the legs it has marched (0: not yet set off)
  *   marchAt:ID          the month the order was given
  *   marchAs:ID          how it stood when the march last left it (see settleMarches)
+ *   marchStaff:ID       1 for a march his staff chose the place of, at one press for many (reserves.ts)
  *   marchSea:ID         for an order over the sea, until it is over the water: 1, or 2 where it was given knowing that the
  *                       crossing is dangerous; with marchQuay:ID and marchPort:ID, its harbour and its port (id + 1)
  *   hot:MONTH           1 once that month's reach is written down, and
@@ -77,8 +78,10 @@ const key = (id: number): string => `march:${id}`;
 export const marchOf = (g: Game, c: Corps): number => { const v = g.flags[key(c.id)]; return v !== undefined && v > 0 ? v - 1 : -1; };
 /** Ends the standing marches of these corps, without a word. */
 export function forgetMarch(g: Game, ids: number[]): void {
-  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort']) delete g.flags[`${k}:${id}`];
+  for (const id of ids) for (const k of ['march', 'marchRep', 'marchWait', 'marchAs', 'marchLegs', 'marchAt', 'marchSea', 'marchQuay', 'marchPort', 'marchStaff']) delete g.flags[`${k}:${id}`];
 }
+/** True for a march his staff ordered at a press of SEND (reserves.ts), and not he himself for that corps: a good attack on its way may take it along (goodattacks.ts). */
+export const staffMarch = (g: Game, c: Corps): boolean => marchOf(g, c) >= 0 && g.flags[`marchStaff:${c.id}`] === 1;
 const friendlyTo = (g: Game, c: Corps, id: number): boolean => { const r = g.regions[id]; return !!r && allied(g, c.nat, r.ctrl); };
 const lastReportId = (g: Game): number => (g.reports.length ? g.reports[g.reports.length - 1].id : 0);
 /**
@@ -154,19 +157,52 @@ function marchLeg(g: Game, c: Corps, road: number[]): number[] {
 }
 
 /**
+ * How many provinces lie between each province and the nearest of the places asked about, going as a march goes (from
+ * a province to one beside it, `nb`); a province no march could ever come from keeps a number larger than any month.
+ */
+function hopsTo(g: Game, asked: Iterable<number>): Int32Array {
+  const n = g.regions.length;
+  const hops = new Int32Array(n).fill(1 << 30);
+  // (the roads as they are walked, read backwards from the places asked about: `nb` is not taken to run both ways)
+  const back: number[][] = Array.from({ length: n }, () => []);
+  for (const r of g.regions) for (const j of r.nb) back[j]?.push(r.id);
+  let open: number[] = [];
+  for (const id of asked) if (id >= 0 && id < n && hops[id] !== 0) { hops[id] = 0; open.push(id); }
+  for (let d = 1; open.length; d++) {
+    const next: number[] = [];
+    for (const a of open) for (const j of back[a]) if (hops[j] > d) { hops[j] = d; next.push(j); }
+    open = next;
+  }
+  return hops;
+}
+
+/**
  * How far the enemy corps the player can see could strike next month, were each of them fresh: the ground it could
  * march onto, and the ground beside any place it could reach with a week still in hand. Kept to the ground that
  * matters to the asker. It reads the game and leaves it as it was.
+ *
+ * (Speed, 25 December 2026.) `asked`: the only places the asker will look up in the answer. Where it is given, an
+ * enemy corps too far from every one of them to come near within its month is passed over, its reach never worked
+ * out, and the answer is whole for those places and may lack others. For those places nothing differs. It rests on
+ * one thing: a march step never costs less than one week of a corps' month (moveCost: the road's 1 or the arm's own
+ * pace, and everything after that is added), and no step is begun without something of the month in hand (reach). So
+ * a corps with A weeks ends within A provinces of where it stands, rounded up, an attack is next door, and the
+ * ground beside what it reaches with a week in hand lies within A as well. tests/waste-enemy-reach.test.ts holds
+ * both: the least step, and the same answer with and without `asked` through played months. A rule that ever takes
+ * something off a march step has to leave `asked` out here, or count the steps anew.
  */
-export function enemyReach(g: Game, matters: (id: number) => boolean): Set<number> {
+export function enemyReach(g: Game, matters: (id: number) => boolean, asked?: Iterable<number>): Set<number> {
   const danger = new Set<number>();
   const me = g.human;
   if (!me) return danger;
   const seen = sight(g);
+  const hops = asked ? hopsTo(g, asked) : null;
   for (const e of g.corps) {
     if (e.dead || e.kind === 'fort' || !(seen[e.reg] > 0) || !atWar(g, e.nat, me)) continue;
     const had = e.ap;
-    e.ap = Math.max(e.ap, e.apMax ?? e.ap);
+    const fresh = Math.max(e.ap, e.apMax ?? e.ap);
+    if (hops && hops[e.reg] > Math.ceil(fresh)) continue;
+    e.ap = fresh;
     try {
       for (const [id, r] of reach(g, e)) {
         if (id !== e.reg && matters(id)) danger.add(id);
@@ -276,9 +312,9 @@ export interface MarchOrder {
 /**
  * Orders a march to friendly ground however far: the corps sets off at once with the moves it has, and the rest of
  * the road is kept as a standing order. With no moves left it sets off as the next month opens, to the province
- * next door as to any other.
+ * next door as to any other. `staff`: his staff chose the place, at one press for many (staffMarch).
  */
-export function orderMarch(g: Game, c: Corps, to: number): MarchOrder {
+export function orderMarch(g: Game, c: Corps, to: number, staff = false): MarchOrder {
   const why = whyNotMarch(g, c, to);
   if (why) return { kept: false, moved: 0, months: 0, why };
   forgetMarch(g, [c.id]);
@@ -292,6 +328,7 @@ export function orderMarch(g: Game, c: Corps, to: number): MarchOrder {
   g.flags[`marchLegs:${c.id}`] = moved > 0 ? 1 : 0;
   g.flags[`marchAt:${c.id}`] = g.turn;
   g.flags[`marchAs:${c.id}`] = standing(c);
+  if (staff) g.flags[`marchStaff:${c.id}`] = 1;
   const left = farRoad(g, c, to);
   return { kept: true, moved, months: left ? marchMonths(c, left.cost) : 1, why: '' };
 }

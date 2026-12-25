@@ -1393,7 +1393,10 @@ namespace AirShow
 		const double Depth = Vic[7][1] * Row + WingBack + S.Long + Clear;
 		const double Across = (Vic[V][0] * Lat + Wing[J][0] * WingAcross) * Wide;
 		const double Back = Vic[V][1] * Row + Wing[J][1] * WingBack + Trail * Depth;
-		const double Upward = (Vic[V][2] - 4.0 * Trail) * TightStepM * High;
+		// (a raid with some of its bombers higher than the rest: the first box's three flights stepped up, its high
+		// squadrons, fly that much farther over it still: Group::StepUp)
+		const double Over = Trail == 0 && Vic[V][2] > 0.0 ? G.StepUp : 0.0;
+		const double Upward = (Vic[V][2] - 4.0 * Trail) * TightStepM * High + Over;
 		Vec P = Vec(G.X, G.Y, G.Alt) + R * Across - F * Back + Up * Upward;
 		if (bBroken)
 		{
@@ -5710,6 +5713,7 @@ namespace AirShow
 		if (C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup)
 		{
 			C.bShown = false;
+			if (bBail) LetOut(C, Velocity(C) * 0.8, Dt, C.FallT > 0.8);
 			if (C.FallT > 1.0) C.Doing = Role::Gone;
 			return;
 		}
@@ -5938,7 +5942,15 @@ namespace AirShow
 			}
 		}
 		// Parachutes, one after another, as the crew get out: when the battle says, else every second or two.
-		if (C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
+		if (bBail) LetOut(C, Moved, Dt, false);
+		if (bBail && C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
+		{
+			// (his canopy is full now, wherever he is: FlyMan. The clock and the dice go on as without him)
+			C.ChutesLeft--;
+			C.ChuteNext++;
+			C.ChuteAt = C.ChuteNext < static_cast<int>(C.ChuteTimes.size()) ? C.ChuteTimes[static_cast<size_t>(C.ChuteNext)] : C.ChuteAt + Roll.U(1.0, 2.5);
+		}
+		else if (C.ChutesLeft > 0 && C.FallT > C.ChuteAt)
 		{
 			Thing Chute;
 			Chute.Kind = ThingKind::Chute;
@@ -5984,6 +5996,8 @@ namespace AirShow
 				End.Size = C.Form.Span;
 				// (the way it was going as it struck, as its last FallMove has it: the scene's fireball keeps a little)
 				End.Vel = Moved;
+				// (alight as she struck: AIR-SCENE.md item 191. Her petrol burns on where she went in, on the sea too)
+				if (!bDitching && !bBelly && (C.TrailKind == "fire" || C.Falling == FallHow::Burn || C.Falling == FallHow::Flamer || C.Falling == FallHow::Struck)) End.Text = "fire";
 				if (bDitching || bBelly)
 				{
 					C.P.Z = Floor + (bDitching ? 0.3 : 1.0);
@@ -6293,6 +6307,7 @@ namespace AirShow
 		if (C.Falling == FallHow::Struck && C.FireAt < 0.0) C.FireAt = 0.0;
 		C.FallDeck = DeckFor(C.P);
 		C.bFallOpen = C.FallDeck <= 0.0;
+		if (bBail) PlanBail(C, E);
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
 		Check.FlakFalls += E.bByFlak ? 1 : 0;
@@ -10769,11 +10784,159 @@ namespace AirShow
 		FlakHits.clear();
 	}
 
+	void Show::PlanBail(Craft& C, const Event& E)
+	{
+		C.BailAt.clear();
+		C.BailFull.clear();
+		C.BailNext = 0;
+		const int Of = std::min(E.Chutes, 10);
+		// (nobody is seen to climb out of one that comes apart as she is hit: they are thrown clear of her)
+		const bool bApart = C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
+		double Before = -10.0, Full = C.ChuteAt;
+		for (int K = 0; K < Of; ++K)
+		{
+			const uint32_t Own = static_cast<uint32_t>(C.Key) * 97u + static_cast<uint32_t>(K) * 13u + 5u;
+			// (an old recording says only how many: the first when the show's own clock has it, the rest a second or two apart)
+			if (K > 0) Full = K < static_cast<int>(C.ChuteTimes.size()) ? C.ChuteTimes[static_cast<size_t>(K)] : Full + 1.0 + 1.5 * AirBail::Own01(Own, 1);
+			const double Free = 0.6 + 1.7 * AirBail::Own01(Own, 2);
+			const double At = bApart ? std::min(0.1 + 0.12 * K, std::max(0.0, Full - AirBail::OpenS - 0.4)) : AirBail::LeavesAt(Full, Free, Before);
+			C.BailAt.push_back(At);
+			C.BailFull.push_back(Full);
+			Before = At;
+		}
+	}
+
+	void Show::LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll)
+	{
+		const bool bRolling = C.Falling == FallHow::Wing || C.Falling == FallHow::Spin || C.Falling == FallHow::Tail || C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup;
+		// Her own axes as she is drawn, for a way in her frame.
+		auto InHer = [this, &C](const Vec& L) { return Local(C, L) - C.P; };
+		// Those climbing out go with her, up out of the seat, till they let go.
+		for (Thing& T : Small)
+		{
+			if (T.Kind != ThingKind::Chute || !T.Man.bOn || !T.Man.bHeld || T.Man.From != C.Key) continue;
+			AirBail::Man& M = T.Man;
+			const size_t N = static_cast<size_t>(M.Nth);
+			const AirBail::Door D = AirBail::DoorOf(M.Nth, M.Of, C.bFighter, static_cast<int>(C.Form.Engines.size()), C.Form.Long, C.Form.Body, C.Hand);
+			const double Left = N < C.BailAt.size() ? C.BailAt[N] - C.FallT : 0.0;
+			const double Risen = AirBail::Smooth(1.0 - Left / AirBail::ClimbS); // (0 in his seat, 1 out of it)
+			T.At = Local(C, Vec(D.At.X, D.At.Y * (0.25 + 0.75 * Risen), D.At.Z - 0.55 * (1.0 - Risen)));
+			T.Vel = Moved;
+			M.Head = InHer(Vec(-0.25, D.Push.Y > 0.0 ? 0.35 * Risen : -0.35 * Risen, 1.0)).Unit();
+			M.Chest = InHer(Vec(0.7, D.Push.Y > 0.0 ? 0.7 : -0.7, 0.0)).Unit();
+			if (Left > 0.0 && !bAll) continue;
+			M.bHeld = false;
+			M.Left = T.Age;
+			T.Vel = Moved + InHer(D.Push);
+		}
+		while (C.BailNext < static_cast<int>(C.BailAt.size()))
+		{
+			const size_t N = static_cast<size_t>(C.BailNext);
+			const AirBail::Door D = AirBail::DoorOf(C.BailNext, static_cast<int>(C.BailAt.size()), C.bFighter, static_cast<int>(C.Form.Engines.size()), C.Form.Long, C.Form.Body, C.Hand);
+			const bool bClimbs = D.By == AirBail::Way::Side && !bRolling && C.BailAt[N] > AirBail::ClimbS;
+			if (!bAll && C.FallT < C.BailAt[N] - (bClimbs ? AirBail::ClimbS : 0.0)) return;
+			C.BailNext++;
+			const Vec At = Local(C, D.At);
+			// (his canopy is full after Left more air seconds, from 30 m up at the least; near the ground he pulls at once,
+			// and from too low he is not shown)
+			double Left = std::max(AirBail::OpenS + 0.1, C.BailFull[N] - C.FallT);
+			const double High = At.Z - GroundAt(At.X, At.Y), Falls = std::max(12.0, -Moved.Z);
+			if (High < 100.0) { Check.BailsNone++; continue; }
+			if (High - 30.0 < Falls * Left + 12.0 * Left)
+			{
+				Left = std::max(AirBail::OpenS + 0.1, std::min(Left, (High - 30.0) / (Falls + 12.0)));
+				Check.BailsLow++;
+			}
+			else if (C.FallT > C.BailFull[N] - AirBail::OpenS) Check.ChutesOffTime++;
+			Thing T;
+			T.Kind = ThingKind::Chute;
+			T.At = At;
+			T.Vel = bClimbs ? Moved : Moved + InHer(D.Push);
+			T.Size = 7.0;
+			T.Deck = DeckFor(At);
+			AirBail::Man& M = T.Man;
+			M.bOn = true;
+			M.From = C.Key;
+			M.Nth = static_cast<int>(N);
+			M.Of = static_cast<int>(C.BailAt.size());
+			M.Wears = AirBail::DressOf(C.Nation);
+			M.By = D.By;
+			M.bPilot = C.bFighter;
+			M.bHeld = bClimbs;
+			M.Own = static_cast<uint32_t>(C.Key) * 97u + static_cast<uint32_t>(N) * 13u + 5u;
+			// (FlyMan ages him by this frame's air seconds as he is made, as every small thing)
+			M.Opens = Left + Dt;
+			M.Left = 0.0;
+			const double Side = D.Push.Y >= 0.0 ? 1.0 : -1.0;
+			// (through a hatch head first; out of a door or over the side upright, his chest where he goes)
+			if (D.By == AirBail::Way::Side || D.By == AirBail::Way::Waist || D.By == AirBail::Way::Tail)
+			{
+				M.Head = InHer(Vec(0.15, 0.45 * Side, 0.9)).Unit();
+				M.Chest = InHer(Vec(0.25, Side, -0.4)).Unit();
+			}
+			else
+			{
+				M.Head = InHer(Vec(0.35, 0.1 * Side, -0.93)).Unit();
+				M.Chest = InHer(Vec(-0.95, 0.0, -0.3)).Unit();
+			}
+			M.About = Vec(AirBail::Own(M, 3, -1.0, 1.0), AirBail::Own(M, 4, -1.0, 1.0), AirBail::Own(M, 5, -0.4, 0.4)).Unit();
+			M.Turning = AirBail::Own(M, 6, 1.4, 3.0) * (bRolling ? 1.4 : 1.0);
+			M.bPlate = D.bPlate;
+			M.PlateAt = At + InHer(Vec(0.0, 0.0, D.By == AirBail::Way::Side ? 0.35 : 0.0));
+			M.PlateVel = Moved + InHer(D.By == AirBail::Way::Side ? Vec(-3.0, -1.5 * Side, 7.0) : Vec(-1.0, D.Push.Y * 0.8, D.Push.Z * 0.8));
+			Small.push_back(T);
+			Check.BailsOut++;
+		}
+	}
+
+	bool Show::FlyMan(Thing& T, double Dt)
+	{
+		AirBail::Man& M = T.Man;
+		if (M.bHeld)
+		{
+			// (she may be gone from under him: a fire that reached her tanks, the ground)
+			const Craft* C = Find(M.From);
+			if (C && C->Doing == Role::Fall && C->bShown) return true;
+			M.bHeld = false;
+			M.Left = T.Age;
+		}
+		if (M.Down >= 0.0) return T.Age - M.Down < AirBail::DownS;
+		// (in the moment after he lets go: past her tail, however she turns under him)
+		if (T.Age - M.Left < 2.5)
+		{
+			if (const Craft* C = Find(M.From); C && C->bShown)
+			{
+				const Vec F = Local(*C, Vec(1.0, 0.0, 0.0)) - C->P, R = Local(*C, Vec(0.0, 1.0, 0.0)) - C->P, Over = Local(*C, Vec(0.0, 0.0, 1.0)) - C->P, Off = T.At - C->P;
+				const Vec Past = AirBail::PastTail(Vec(Off.Dot(F), Off.Dot(R), Off.Dot(Over)), C->Form.Long, C->Form.Span);
+				T.Vel += (R * Past.Y + Over * Past.Z) * std::min(Dt, 0.1);
+			}
+		}
+		AirBail::Step(M, T.At, T.Vel, T.Age, Dt, BailWind);
+		if (!T.bOpen && T.Age >= M.Opens - 1e-9)
+		{
+			T.bOpen = true;
+			Check.Chutes++;
+			Emit(FxKind::Sound, T.At, "parachute_open");
+		}
+		const double Floor = GroundAt(T.At.X, T.At.Y);
+		// (his harness is as high as a standing man's hips; in the sea it is under water)
+		const double Hips = Floor > 0.5 ? 0.9 : -0.35;
+		if (T.At.Z > Floor + Hips) return !IntoDeck(T.Deck, T.At) && T.Age < 1500.0;
+		if (!T.bOpen) return false;
+		T.At.Z = Floor + Hips;
+		T.Vel = Vec();
+		M.Down = T.Age;
+		M.bSea = Floor <= 0.5;
+		(M.bSea ? Check.BailsAtSea : Check.BailsDown)++;
+		return true;
+	}
+
 	void Show::SmallThings(double Dt)
 	{
 		for (Thing& T : Small)
 		{
 			T.Age += Dt;
+			if (T.Kind == ThingKind::Chute && T.Man.bOn) continue; // (a man of his own: FlyMan, below)
 			if (T.Kind == ThingKind::Chute)
 			{
 				// Out and falling, then the canopy open and drifting down with the wind.
@@ -10808,6 +10971,12 @@ namespace AirShow
 		for (size_t K = 0; K < Small.size();)
 		{
 			Thing& T = Small[K];
+			if (T.Kind == ThingKind::Chute && T.Man.bOn)
+			{
+				if (FlyMan(T, Dt)) ++K;
+				else Small.erase(Small.begin() + static_cast<long>(K));
+				continue;
+			}
 			const double Floor = GroundAt(T.At.X, T.At.Y);
 			// (a piece fluttering down drifts as it goes: one that drifts into a drawn tile's side is gone into it there)
 			bool bCloud = T.Kind != ThingKind::Bomb && IntoDeck(T.Deck, T.At);
@@ -11053,9 +11222,9 @@ namespace AirShow
 			}
 			P.Speed = C.Spd;
 			P.DeadEngines = DeadSeen(C);
-			// (its vapour trail: from the day's trail height, full 600 m over it; none falling or with every engine dead)
+			// (its vapour trail: from the day's trail height, whole TrailWholeM over it; none falling or with every engine dead)
 			const bool bEngines = C.Form.Engines.empty() || P.DeadEngines.size() < C.Form.Engines.size();
-			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / 600.0, 0.0, 1.0) : 0.0;
+			P.Vapour = TrailM > 0.0 && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground && bEngines ? Clamp((C.P.Z - TrailM) / TrailWholeM, 0.0, 1.0) : 0.0;
 			P.bFeathered = C.bFeathered;
 			// (SetEngineSpent: one that windmilled seizes, dry of oil, and is told as a feathered one is, running down)
 			const double Seizes = SeizesAt(C);

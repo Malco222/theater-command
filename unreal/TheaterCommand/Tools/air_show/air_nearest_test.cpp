@@ -253,7 +253,7 @@ int main(int Argc, char** Argv)
 		const size_t Room = Scene.find("NearRoomFor(Drawn, EyeAt);"), Loop = Scene.find("for (const AirShow::PlaneOut& P : Drawn)", Room);
 		Check(Room != std::string::npos && Loop != std::string::npos && Loop - Room < 60, "N6: the room is given out just before the frame's aircraft are drawn");
 		Check(CountOf(Scene, "NearRoomFor(") == 1 && CountOf(Hull, "NearRoomFor(") == 1, "N6: once a frame");
-		Check(Scene.find("(bRidden || (AirNearest::Wanted(Lit->bNear, Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)))") != std::string::npos, "N6: the ridden one always, the others by Wanted and the room");
+		Check(Scene.find("(bRidden || (AirNearest::Wanted(Lit->bNear || FarStruck(*Lit, P.Key), Lit->bBay && P.Bay > 0.0, Away) && B17FineNearRoom(*Lit, P.Key)))") != std::string::npos, "N6: the ridden one always, the others by Wanted and the room");
 		Check(Hull.find("std::sort(NearKeys.begin(), NearKeys.end());") != std::string::npos && Scene.find("std::binary_search(NearKeys.begin(), NearKeys.end(), Key)") != std::string::npos, "N6: the keys are in order where they are looked up");
 		Check(CountOf(Hull, "AirNearest::Before(") == 1 && CountOf(Hull, "AirNearest::MayBegin(") == 1, "N6: letters begun in this order");
 		Check(Hull.find("State->bWarming || LandPainting.IsValid() || HomePainting.IsValid()") != std::string::npos, "N6: none ahead while the opening's pictures are painted");

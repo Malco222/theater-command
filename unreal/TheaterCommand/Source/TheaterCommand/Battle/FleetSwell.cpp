@@ -559,6 +559,12 @@ namespace FleetSwell
 		Gate(Old, Lies, Lies / 15.0, KeptStart, KeptFull, KeptMid);
 	}
 
+	namespace
+	{
+		/** How far to the side the fan's edges stand clear, times the tallest waves (measured: Tools/fleet_sea/wake_test.cpp). */
+		constexpr double BackShare = 0.75;
+	}
+
 	Fan FanFor(double Height, double Facing, double Pitch, double HalfWide, double HalfHigh, double Tallest)
 	{
 		Fan Out;
@@ -584,19 +590,22 @@ namespace FleetSwell
 		Out.Span = 2.0 * HalfSpan;
 		Out.Left = Facing - HalfSpan;
 		// The nearest water in the picture: where its lower edge meets the tops of the waves (nearer than the still sea's).
-		double Near = 0.0;
+		double Near = 0.0, Begins = 0.0;
 		if (HalfSpan < Pi && -Lowest < Steep)
 		{
 			const double Over = std::max(H - 1.2 * Tallest, 0.25 * H);
 			const double Down = std::max(-Lowest, 0.0);
 			Near = Down > 1e-4 ? Over / std::tan(Down) : 1e9;
-			Near = std::max(0.8 * Near - 1.5 * Tallest, 0.0);
-			Near = std::min(Near, 0.25 * Out.Farthest);
+			Begins = std::min(0.8 * Near - 1.5 * Tallest, 0.25 * Out.Farthest);
+			Near = std::max(Begins, 0.0);
 		}
-		Out.Near = Near;
+		// The waves push the water to and fro by about as much as they are high: the fan's edges stand that much clear of the
+		// picture's at the eye's feet too, where so and so many degrees more are only a hand's breadth.
+		Out.Back = HalfSpan < Pi ? BackShare * std::max(Tallest, 0.0) / std::sin(HalfSpan) : 0.0;
+		Out.Near = HalfSpan < Pi ? std::max(Begins + Out.Back, 0.0) : 0.0;
 		// (from the foot of the eye the rows begin a third of its height apart; from further off, as far apart as they are far)
 		Out.Scale = std::max(Near, 0.35 * H + 2.0);
-		Out.Grow = std::log1p((Out.Farthest - Near) / Out.Scale);
+		Out.Grow = std::log1p((Out.Farthest - Out.Near) / Out.Scale);
 		return Out;
 	}
 

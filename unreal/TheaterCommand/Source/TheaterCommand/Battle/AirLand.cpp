@@ -3303,6 +3303,11 @@ namespace AirLand
 
 	void Painter::Scar(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const
 	{
+		if (Inner->P.bCraters)
+		{
+			Crater(F, X, Y, Kilograms, Pixels, bBgra, Box);
+			return;
+		}
 		// A crater (a 250 kg bomb's some 10 m across on soft ground) and the spoil thrown round it, darker for being
 		// fresh earth; on a roof, the roof broken in to dark rubble some 25 m round.
 		const double R = 5.0 * std::cbrt(std::max(50.0, Kilograms) / 250.0);
@@ -3327,6 +3332,67 @@ namespace AirLand
 				{
 					const double V = Px[C] * (1.0 - Thrown * 0.5) + Earth[bBgra ? 2 - C : C] * Thrown * 0.5;
 					Px[C] = static_cast<uint8_t>(std::clamp(V * Dark + 0.5, 0.0, 255.0));
+				}
+			}
+		}
+	}
+
+	void Painter::Crater(const Frame& F, double X, double Y, double Kilograms, uint8_t* Pixels, bool bBgra, int Box[4]) const
+	{
+		// (AIR-SCENE.md item 195: a stick of bombs left a row of the same dark oval on the Mac of 25 December. Each has dice of its
+		// own, made of where it fell, so that the near picture and the finer one over it have the same hole)
+		const uint64_t Dice = Hash(static_cast<int64_t>(std::llround(X * 10.0)), static_cast<int64_t>(std::llround(Y * 10.0)), 0xC7A7E55EEDull);
+		const auto Throw = [Dice](int Nth) { return Unit(Dice, Nth); };
+		const double Tau = 6.283185307179586;
+		// (a fuse a moment sooner or later: shallow and wide, or deep; and not quite where its stick would have it, less than its
+		// own burst hides)
+		const double R = 5.0 * std::cbrt(std::max(50.0, Kilograms) / 250.0) * (0.72 + 0.62 * Throw(1));
+		const double Off = 0.8 * R * std::sqrt(Throw(2)), OffWay = Tau * Throw(3);
+		const double CX = X + Off * std::cos(OffWay), CY = Y + Off * std::sin(OffWay);
+		const double Way = Tau * Throw(4), Long = 1.0 + 0.35 * Throw(5), WayX = std::cos(Way), WayY = std::sin(Way);
+		double Turn[7];
+		for (int K = 0; K < 7; ++K)
+		{
+			Turn[K] = Tau * Throw(6 + K);
+		}
+		// (among houses the walls it brought down: paler, broken, and farther round it than earth flies)
+		const int On = Inner->What(CX, CY);
+		const bool bHouses = On >= 4;
+		const double Reach = R * (bHouses ? 4.2 : 3.4);
+		const Ink Pit = bHouses ? Ink{ 60.0f, 54.0f, 49.0f, 0.0f } : Ink{ 66.0f, 56.0f, 46.0f, 0.0f };
+		const Ink Spoil = bHouses ? Ink{ 128.0f, 116.0f, 104.0f, 0.0f } : Ink{ 108.0f, 93.0f, 74.0f, 0.0f };
+		const double Most = Reach * 1.3 * Long;
+		Box[0] = std::max(0, static_cast<int>(std::floor((CX - Most - F.X0) / F.Step)));
+		Box[1] = std::max(0, static_cast<int>(std::floor((F.Y1() - (CY + Most)) / F.Step)));
+		Box[2] = std::min(F.W - 1, static_cast<int>(std::floor((CX + Most - F.X0) / F.Step)));
+		Box[3] = std::min(F.H - 1, static_cast<int>(std::floor((F.Y1() - (CY - Most)) / F.Step)));
+		for (int J = Box[1]; J <= Box[3]; ++J)
+		{
+			for (int K = Box[0]; K <= Box[2]; ++K)
+			{
+				const double PX = F.X0 + (K + 0.5) * F.Step, PY = F.Y1() - (J + 0.5) * F.Step;
+				const double DX = PX - CX, DY = PY - CY;
+				const double Along = (DX * WayX + DY * WayY) / Long, Aside = DY * WayX - DX * WayY;
+				const double D = std::hypot(Along, Aside), A = std::atan2(Aside, Along);
+				const double Lip = R * (1.0 + 0.14 * std::sin(2.0 * A + Turn[0]) + 0.1 * std::sin(3.0 * A + Turn[1]) + 0.07 * std::sin(5.0 * A + Turn[2]));
+				const double In = Cover(D, Lip, F.Step);
+				// (thrown out in tongues, most of it by the lip, less and less to their ends, in clods)
+				const double Tongue = 0.72 + 0.22 * std::sin(3.0 * A + Turn[3]) + 0.2 * std::sin(5.0 * A + Turn[4]) + 0.16 * std::sin(8.0 * A + Turn[5]);
+				const double Out = std::clamp((D - Lip) / std::max(0.5 * F.Step, Reach * Tongue - Lip), 0.0, 1.0);
+				const double Clods = 0.45 + 0.95 * Noise(PX / 3.1, PY / 3.1, Dice);
+				const double Thrown = (1.0 - In) * std::clamp((1.0 - std::pow(Out, 1.5)) * Clods * (bHouses ? 1.2 : 1.05), 0.0, 0.94);
+				// (the low sun: it is on the pit's far wall, the near one is in the lip's shadow; the heap round it has its lit side
+				// toward the sun)
+				const double Sunward = (DX * Inner->SunDX + DY * Inner->SunDY) / std::max(1.0, Lip);
+				const double PitLight = std::clamp(0.62 - 0.5 * Sunward, 0.3, 1.25);
+				const double Heap = 1.0 + 0.36 * std::clamp(Sunward, -1.0, 1.0) * std::clamp(1.0 - 2.2 * Out, 0.0, 1.0) + 0.3 * (Clods - 0.92);
+				uint8_t* Px = Pixels + (static_cast<size_t>(J) * F.W + K) * 4;
+				const double Holes[3] = { Pit.R * PitLight, Pit.G * PitLight, Pit.B * PitLight }, Heaps[3] = { Spoil.R * Heap, Spoil.G * Heap, Spoil.B * Heap };
+				for (int C = 0; C < 3; ++C)
+				{
+					const int From = bBgra ? 2 - C : C;
+					const double V = (Px[C] * (1.0 - Thrown) + Heaps[From] * Thrown) * (1.0 - 0.94 * In) + Holes[From] * 0.94 * In;
+					Px[C] = static_cast<uint8_t>(std::clamp(V + 0.5, 0.0, 255.0));
 				}
 			}
 		}

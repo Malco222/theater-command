@@ -1,4 +1,5 @@
 #include "Battle/AirDesk.h"
+#include "Battle/AirGrand.inl"
 
 #include <algorithm>
 #include <cctype>
@@ -1250,6 +1251,7 @@ namespace AirDesk
 		TargetY = InTargetY;
 		bOverHarbour = bHarbour;
 		Raid = Guard = -1;
+		bGrand = false; // (BeginGrand's, after this: the row flyGrandOpen)
 		bClimb = false; // (the climb's shot is BeginClimb's, after this: the row flyClimbShot)
 		bScramble = false;
 		ClimbGround = {};
@@ -1311,6 +1313,12 @@ namespace AirDesk
 		}
 		const auto Kept = Last.find(Id);
 		return Kept != Last.end() ? &Kept->second : nullptr;
+	}
+
+	bool Flyover::BeginGrand(const std::vector<AirShow::PlaneOut>& Planes, const AirShow::Vec& Sun, double CloudTop)
+	{
+		bGrand = Raid >= 0 && Grand.Begin(Planes, Raid, Sun, CloudTop);
+		return bGrand;
 	}
 
 	Flyover::Shot Flyover::At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const
@@ -1612,7 +1620,18 @@ namespace AirDesk
 			Pose(S, Back, On, Out.Eye, Out.Look);
 			Out.Index = Index;
 		};
-		if (T < RaidLong)
+		const double RaidTill = RaidEnds();
+		if (bGrand && T < RaidTill)
+		{
+			// The raid, grand: all of it (Battle/AirGrand). None of it left to show, its last pose stands.
+			// (it is framed between the flyover's bars: RaidHigh)
+			const AirGrand::Shot Big = Grand.At(T, Planes, std::tan(RaidHigh * Pi / 180.0) / std::tan(Lens * 0.5 * Pi / 180.0));
+			Out.Eye = Big.Index >= 0 ? Big.Eye : RaidAt - Toward * 600.0 + Up * 150.0;
+			Out.Look = Big.Index >= 0 ? Big.Look : RaidAt;
+			Out.Wide = Big.Index >= 0 ? Big.Lens : Lens;
+			Out.Index = 0;
+		}
+		else if (T < RaidTill)
 		{
 			// The raid (gone before its shot is over, its last pose stands); out on the side away from the target as the
 			// shot begins.
@@ -1635,9 +1654,9 @@ namespace AirDesk
 				Out.Index = 0;
 			}
 		}
-		else if (T < RaidLong + TargetLong)
+		else if (T < RaidTill + TargetLong)
 		{
-			OverTarget(T - RaidLong);
+			OverTarget(T - RaidTill);
 		}
 		else if (bClimb && bScramble)
 		{
@@ -1646,7 +1665,7 @@ namespace AirDesk
 			// push-in's middle (from 1.15 to 0.9 of that), the look laid on the whole squadron (below), so that the stream
 			// rises away across the picture. The eye rides with the last section; never in a cloud whose base lies over
 			// the field, never nearer the ground under it than ScrambleEyeClear.
-			const double Into = std::clamp(T - RaidLong - TargetLong, 0.0, ClimbLong);
+			const double Into = std::clamp(T - RaidTill - TargetLong, 0.0, ClimbLong);
 			const int Sections = (static_cast<int>(ClimbSlots.size()) + ScramblePer - 1) / std::max(1, ScramblePer);
 			const AirShow::Vec Rear = ScrambleLeader(Sections - 1, Into), Front = ScrambleLeader(0, Into);
 			const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
@@ -1692,7 +1711,7 @@ namespace AirDesk
 			// steep as the look, each wing lay edge on: the test's drawings), their fours opened out across the picture
 			// and the cloud or the ground under them, looking along the climb a little ahead; pushed in from 1.15 to 0.9 of
 			// the distance at which its slots, as seen from there, fill ClimbShare of the lens across.
-			const double Into = std::clamp(T - RaidLong - TargetLong, 0.0, ClimbLong);
+			const double Into = std::clamp(T - RaidTill - TargetLong, 0.0, ClimbLong);
 			const double Gamma = std::asin(std::clamp(ClimbRate / ClimbSpeed, 0.0, 0.5));
 			const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
 			const AirShow::Vec Way = Flat * std::cos(Gamma) + Up * std::sin(Gamma);
@@ -1728,7 +1747,7 @@ namespace AirDesk
 			const AirShow::Group* G = Find(Groups, Guard);
 			if (G)
 			{
-				Behind(*G, 1.0, Ease((T - RaidLong - TargetLong) / GuardLong), 2, LookDown, false, LeadShare);
+				Behind(*G, 1.0, Ease((T - RaidTill - TargetLong) / GuardLong), 2, LookDown, false, LeadShare);
 			}
 			else
 			{
@@ -2182,9 +2201,9 @@ namespace AirDesk
 		{
 			const bool bFalls = Bursts.empty() && LastAir - FallFrom > 0.8 && FirstLands > 3.2 && FirstLands < 1e8;
 			const bool bBurns = BurnFrom >= 0.0 && LastAir - LastBurst > 1.2;
-			Want = bFalls ? FallAirS : bBurns ? BurnAirS : 0.0;
+			Want = bFalls ? FallAirS * FarFall : bBurns ? BurnAirS : 0.0;
 		}
-		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0) : 1.0;
+		const double To = Want > 0.0 && AirS > 1e-6 ? std::clamp(Want / AirS, 1.0, 3.0 * (Bursts.empty() ? FarFall : 1.0)) : 1.0;
 		// (eased as the ear and the eye take a change of pace, by its ratio)
 		Faster *= std::pow(To / Faster, 1.0 - std::exp(-std::max(0.0, Real) / 0.35));
 		if (To == 1.0 && Faster < 1.01) Faster = 1.0;
@@ -2700,6 +2719,7 @@ namespace AirDesk
 				static const double BandsAsWas[3] = { 1800.0, 4500.0, 7200.0 };
 				const size_t Band = static_cast<size_t>(std::clamp(From->Band, 0, 2));
 				double Alt = Band < Board.Bands.size() && Board.Bands[Band] > 0.0 ? Board.Bands[Band] : BandsAsWas[Band];
+				Alt = Board.High.Of(Alt); // (drawn as the rest of the battle is: AirHeights)
 				// (its band just under the cloud or in it: from just under the cloud's base, so the lead flies up into it. A day
 				// with no cloud given stands as the scene lays it, the kind's own; a clear day has none)
 				if (Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt >= Cloud.Base - 600.0 && Alt <= Cloud.Top) Alt = Cloud.Base - ClimbBelowCloud;
@@ -2779,7 +2799,7 @@ namespace AirDesk
 
 	double Flyover::Clock(double T, double Real, bool bMaking, double& Waited) const
 	{
-		const double Cut = RaidLong + TargetLong, Rest = Cut - 1e-3, Next = T + Real;
+		const double Cut = RaidEnds() + TargetLong, Rest = Cut - 1e-3, Next = T + Real;
 		if (!bMaking || Waited >= FieldWait || T >= Cut || Next < Cut || !Scrambling() || Guard >= 0) return Next;
 		Waited += T >= Rest ? Real : Next - Cut;
 		return std::max(T, Rest);
@@ -2792,7 +2812,7 @@ namespace AirDesk
 			return false;
 		}
 		// (the scramble's shot reads neither the groups nor the aircraft: At's branch for it)
-		const Shot Half = At(RaidLong + TargetLong + 0.5 * ClimbLong, {}, {});
+		const Shot Half = At(RaidEnds() + TargetLong + 0.5 * ClimbLong, {}, {});
 		Out.At = ClimbFrom;
 		Out.Eye = Half.Eye;
 		Out.Look = Half.Look;
@@ -2893,7 +2913,7 @@ namespace AirDesk
 	std::vector<AirShow::PlaneOut> Flyover::Climbers(double T, double Past) const
 	{
 		std::vector<AirShow::PlaneOut> Out;
-		const double Into = T - RaidLong - TargetLong;
+		const double Into = T - RaidEnds() - TargetLong;
 		if (!bClimb || Guard >= 0 || Into < 0.0 || Into >= ClimbLong + Past) return Out;
 		if (bScramble)
 		{
@@ -2988,7 +3008,13 @@ namespace AirDesk
 			else
 			{
 				Run = Real * 10.0 * std::max(1.0, Under);
+				if (bStraight) Run = std::min(Run, HurryNear); // (a small step here; the scene flies the rest: StraightOn)
 				AirS += Run * std::max(Scale, 0.1);
+			}
+			if (bStraight)
+			{
+				SettledS = HeldS = 0.0;
+				return Run; // (no words, no count)
 			}
 			const long Minutes = static_cast<long>(AirS / 60.0);
 			Words = bHome ? "THE FLIGHT HOME" : "THE FORMATIONS CLOSE";
@@ -2996,8 +3022,50 @@ namespace AirDesk
 			return Run;
 		}
 		bRunning = false;
+		if (bStraight && Black >= 1.0 && SettledS < SettleS && HeldS < SettleMost)
+		{
+			// (there: dark until the picture runs again)
+			HeldS += Real;
+			if (Real < SlowFrame) SettledS += Real;
+			return Asked;
+		}
 		if (Black > 0.0) Black = std::max(0.0, Black - Real / std::max(InS, 0.01));
 		return Asked;
+	}
+
+	void TimeCut::SetStraight(bool bOn)
+	{
+		bStraight = bOn;
+		OutS = bOn ? 0.25 : 0.6;
+		InS = bOn ? 0.5 : 0.9;
+	}
+
+	void TimeCut::Flew(double Battle, double Scale)
+	{
+		if (Battle > 0.0) AirS += Battle * std::max(Scale, 0.1);
+	}
+
+	void KeepLasting(std::vector<AirShow::Fx>& Effects)
+	{
+		const auto Passing = [](const AirShow::Fx& E)
+		{
+			switch (E.Kind)
+			{
+			case AirShow::FxKind::Gun:
+			case AirShow::FxKind::Hit:
+			case AirShow::FxKind::TrailMove:
+			case AirShow::FxKind::Flak:
+			case AirShow::FxKind::FallMove:
+			case AirShow::FxKind::Splash:
+			case AirShow::FxKind::Sound:
+			case AirShow::FxKind::ShipGun:
+			case AirShow::FxKind::MarkGun:
+				return true;
+			default:
+				return false;
+			}
+		};
+		Effects.erase(std::remove_if(Effects.begin(), Effects.end(), Passing), Effects.end());
 	}
 
 	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)

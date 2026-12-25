@@ -18,8 +18,8 @@
 
 namespace FieldNotes
 {
-	/** One note: its name, when it may come (setup: only while he sets out his army; fight: once the clock runs; any),
-	 * what the brass corners frame (begin, pause, tag, bar, none), its heading, its sentences and its deed line. */
+	/** One note: its name, when it may come (setup: only while he sets out his army; fight: once the clock runs; quiet:
+	 * while nothing is happening; any), what the brass corners frame (begin, pause, tag, bar, moment, none), its heading, its sentences and its deed line. */
 	struct Note
 	{
 		std::string Id, When, Aim, Heading, Text, Deed;
@@ -40,7 +40,8 @@ namespace FieldNotes
 
 	/** The words from the data file's text; false (and why) when it cannot be read or a note lacks a part. On: the ship
 	 * list's rows that are on; where one of a note's "with" names a row in it, its words, deed and aim take the note's
-	 * place, since that row changes the key or the word on the screen the note teaches. */
+	 * place, since that row changes the key or the word on the screen the note teaches; a note with a "row" of its own is
+	 * left out where that row is off, for what it teaches is not there. */
 	bool ReadWords(const std::string& Json, Words& Out, std::string& OutWhy, const std::vector<std::string>& On = {});
 	/** Words in a piece of text, as ruling 147 counts them (split on spaces). */
 	int CountWords(const std::string& Text);
@@ -94,6 +95,9 @@ namespace FieldNotes
 		bool bDeploying = false;
 		/** Units he has set down in the setup step, and orders he has given, so far this battle. */
 		int Placed = 0, Orders = 0;
+		/** Nothing is happening and his screen says so (the row `nextmoment`: ALL QUIET); times he has pressed its key N. */
+		bool bQuiet = false;
+		int Moments = 0;
 		/** His view: where it looks (field metres), its heading (radians), its zoom, and the top view. */
 		double LookX = 0.0, LookY = 0.0, Heading = 0.0, Zoom = 1.0;
 		bool bTopView = false;

@@ -2864,11 +2864,28 @@ export function bookBaseOf(g: Game, f: Fleet): { region: Region; words: string; 
   return b && r && r.id !== f.base && f.nat === g.human ? { region: r, words: b.words, turn: b.turn } : null;
 }
 
+/**
+ * Every sea a fleet could steam to from where it is, through straits open to it: canSailTo's own walk, run to its end
+ * (1 where it can come). A coast can be sailed to exactly where one of its seas is among them.
+ */
+function seasInReach(g: Game, f: Fleet): Uint8Array {
+  const seen = new Uint8Array(g.seas.length);
+  const q = sailFrom(g, f);
+  for (const z of q) seen[z] = 1;
+  for (let i = 0; i < q.length; i++) for (const j of g.seas[q[i]].adj) if (!seen[j] && canPass(g, q[i], j, f.nat)) { seen[j] = 1; q.push(j); }
+  return seen;
+}
+
 /** Friendly ports a fleet could move its base to. */
 export function baseTargets(g: Game, f: Fleet): Region[] {
   // (Waiting at sea with no harbour it could reach, its own base is one too, once a way there opens: release 2.)
   // (Release 2, neutralports.ts: nor a harbour whose holder is at peace with an enemy of the fleet's in reach of it.)
-  return g.regions.filter((r) => r.port && r.seas.length > 0 && (r.id !== f.base || adrift(f)) && allied(g, f.nat, r.ctrl) && !harbourShut(g, f.nat, r) && canSailTo(g, f, r));
+  // (Speed, 25 December 2026: the walk over the seas is made once a fleet, and only when a harbour gets as far as
+  // asking. canSailTo began it again for every friendly harbour, some 150 walks a fleet for a great power on the whole
+  // world, and it was a seventh of every picture of a late America's war. The harbours are the same.)
+  let reach: Uint8Array | null = null;
+  const sails = (r: Region): boolean => { reach ??= seasInReach(g, f); return r.seas.some((z) => reach![z] === 1); };
+  return g.regions.filter((r) => r.port && r.seas.length > 0 && (r.id !== f.base || adrift(f)) && allied(g, f.nat, r.ctrl) && !harbourShut(g, f.nat, r) && sails(r));
 }
 
 /**

@@ -216,7 +216,7 @@ namespace LandTree
 				const Vec Before = K > 1 ? P[K - 2] : P[0] * 2.0 - P[1], After = K + 1 < P.size() ? P[K + 1] : P[K] * 2.0 - P[K - 1];
 				const Vec Along = Way(P[K] - P[K - 1]);
 				const double Bend = std::min(Dot(Along, Way(P[K - 1] - Before)), Dot(Along, Way(After - P[K])));
-				if (R[K - 1] > 0.135 && Bend < 0.91 && Size(P[K] - P[K - 1]) > 1.6 * R[K - 1])
+				if (R[K - 1] > 0.075 && Bend < 0.92 && Size(P[K] - P[K - 1]) > 1.6 * R[K - 1])
 				{
 					Bent.push_back((P[K - 1] + P[K]) * 0.5625 - (Before + After) * 0.0625);
 					Thin.push_back(0.5 * (R[K - 1] + R[K]));
@@ -226,21 +226,30 @@ namespace LandTree
 			}
 		}
 
+		/** Where a limb leaves the wood it grew from: a place on that wood's middle, the way it runs there and its thickness. */
+		struct Crotch
+		{
+			Vec P, Along;
+			double R = 0.0;
+		};
+
 		/** One length of wood along a run of knots: rings turned with it, sharing their points, its bark darker and
 		 * mossier at its foot, its thickness swelling and pinching as Gnarl says. Sides by its thickness, at most Most. It
 		 * wears Of, a whole number of times round, so that the picture meets itself where a ring closes; with a bark on, near
-		 * the eye, it bends along a curve through its knots. */
-		void Tube(Mesh& M, const std::vector<Vec>& Knots, const std::vector<double>& Thicks, const Paint& Bark, double High, double Gnarl, int Most, uint64_t Seed, bool bFoot, double Dim, Rind Of = Rind::None)
+		 * the eye, it bends along a curve through its knots. A limb (Leaves) runs over into the wood it leaves: its bark turns the
+		 * way that wood's does and it stands on a foot drawn down along it, or it looks like a pipe pushed on. */
+		void Tube(Mesh& M, const std::vector<Vec>& Knots, const std::vector<double>& Thicks, const Paint& Bark, double High, double Gnarl, int Most, uint64_t Seed, bool bFoot, double Dim, Rind Of = Rind::None, const Crotch* Leaves = nullptr)
 		{
 			if (Knots.size() < 2) return;
 			std::vector<Vec> Bent;
 			std::vector<double> Thin;
 			// (not a forest giant's: its every limb is as thick as an oak's trunk, and thirty metres from the eye)
-			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thicks[0] > 0.135 && High < 25.0;
+			// (a limb's first ring lies hidden in the wood it leaves: how thick it is shows at its second)
+			const double Thick = Leaves ? std::max(Thicks[0], Thicks[1]) : Thicks[0];
+			const bool bBends = Of != Rind::None && Knots.size() > 2 && Thick > 0.075 && High < 25.0;
 			if (bBends) Curve(Knots, Thicks, Bent, Thin);
 			const std::vector<Vec>& P = bBends ? Bent : Knots;
 			const std::vector<double>& R = bBends ? Thin : Thicks;
-			const double Thick = R[0];
 			const double Round = Of == Rind::None ? 0.0 : std::clamp(std::round(2.0 * TreePi * Thick / RindMetres(Of)), 1.0, 7.0);
 			// (up it by the same measure, or a twig's bark is drawn out long; each length from a place of its own)
 			const double Metres = Of == Rind::None ? 1.0 : std::max(0.25, 2.0 * TreePi * Thick / Round);
@@ -280,14 +289,25 @@ namespace LandTree
 						// (the roots: the foot spread wide, a buttress here and there)
 						if (bFoot) Rr *= 1.0 + (0.55 + 0.35 * std::sin(3.0 * A + static_cast<double>(Seed % 7))) * std::exp(-std::max(0.0, P[K].Z + 0.25) * 2.2);
 					}
-					const Vec Q = P[K] + Out * Rr;
+					Vec Q = P[K] + Out * Rr;
+					Vec Faces = Way(Out + Along * (bLast ? 0.4 : 0.0));
+					if (Leaves)
+					{
+						const Vec From = Q - Leaves->P, Aside = From - Leaves->Along * Dot(From, Leaves->Along);
+						const double Joins = Within01((1.9 * Leaves->R - Size(Aside)) / Leaves->R);
+						if (Joins > 0.0)
+						{
+							Faces = Way(Faces * (1.0 - 0.7 * Joins) + Way(Aside) * (0.7 * Joins));
+							Q = Q - Leaves->Along * (0.8 * Joins * Rr * std::max(0.0, -Dot(Out, Leaves->Along)));
+						}
+					}
 					const double Clear = Within01(P[K].Z / std::max(1.0, 0.35 * High));
 					const double Grain = Rough(Q.X * 5.0, Q.Y * 5.0, Q.Z * 2.0, 0xBA4C);
 					Paint C = Blend(Moss, Bark, 0.25 + 0.75 * Clear);
 					C = Times(C, (0.86 + 0.18 * Grain) * Dim * (0.9 + 0.1 * Out.Z));
 					// (and near the eye a twig is darker than its trunk: as pale as that, it stood out of the leaves like a bone)
 					if (Of != Rind::None) C = Times(C, 0.6 + 0.4 * Within01((R[K] - 0.02) / 0.13));
-					Now.push_back(Put(M, Q, Way(Out + Along * (bLast ? 0.4 : 0.0)), C));
+					Now.push_back(Put(M, Q, Faces, C));
 					if (Of != Rind::None || !M.Uvs.empty()) OnRind(M, Of, Round * S / Sides, Up);
 				}
 				if (K > 0)
@@ -351,12 +371,39 @@ namespace LandTree
 			{
 				std::vector<Vec> P;
 				std::vector<double> R;
+				Crotch Leaves;
 				int At = Starts[S].first;
 				if (Starts[S].second >= 0)
 				{
 					const Knot& In = W.K[static_cast<size_t>(Starts[S].second)];
-					P.push_back(In.P);
-					R.push_back(std::min(In.R * 0.95, W.K[static_cast<size_t>(At)].R * 1.25));
+					const Knot& First = W.K[static_cast<size_t>(At)];
+					if (Of != Rind::None && Skip == 1 && First.R > 0.03)
+					{
+						// (near the eye: from well inside the wood it leaves and from below, or its open end stands out of the bark as
+						// the ring of a pipe pushed on; so it comes out of the bark a little at a time, swollen, as a limb does)
+						const Vec Goes = First.P - In.P, Along = Way(Goes), Up = W.WayAt(Starts[S].second);
+						const double Len = Size(Goes), Aside = std::max(0.35, std::sqrt(std::max(0.0, 1.0 - Dot(Along, Up) * Dot(Along, Up))));
+						const Vec Side = Way(Along - Up * Dot(Along, Up), Square({ 1.0, 0.13, 0.07 }, Up));
+						P.push_back(In.P - Up * (1.5 * In.R) + Side * (0.4 * In.R));
+						R.push_back(std::min(0.42 * In.R, First.R));
+						Leaves = { In.P, Up, In.R };
+						const double Out = 0.95 * In.R / Aside, Slim = Out + 1.3 * In.R;
+						if (Out < 0.55 * Len)
+						{
+							P.push_back(In.P + Along * Out);
+							R.push_back(std::min(0.85 * In.R, First.R * 1.4));
+							if (Slim < 0.75 * Len)
+							{
+								P.push_back(In.P + Along * Slim);
+								R.push_back(First.R * 1.06);
+							}
+						}
+					}
+					else
+					{
+						P.push_back(In.P);
+						R.push_back(std::min(In.R * 0.95, First.R * 1.25));
+					}
 				}
 				int Since = 0;
 				while (At >= 0)
@@ -376,7 +423,7 @@ namespace LandTree
 					}
 					At = bEnds ? -1 : Best;
 				}
-				Tube(M, P, R, Bark, High, Gnarl, Most, Seed + S * 13, S == 0 && Twigs == 0, Dim, Of);
+				Tube(M, P, R, Bark, High, Gnarl, Most, Seed + S * 13, S == 0 && Twigs == 0, Dim, Of, Leaves.R > 0.0 ? &Leaves : nullptr);
 			}
 		}
 
@@ -389,7 +436,9 @@ namespace LandTree
 		// twigs are half snow, and far off the picture keeps no gaps between them), and a wood of such crowns is a field of
 		// cauliflowers, whiter than the snow it stands in. So: wet twigs under a frost (FrostPaint), and here and there a bough
 		// that bears its snow, a day or two old (LadenPaint; new snow's, which the pictures are made for, is SNOW_PAINT there).
-		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 66, 59, 53 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
+		// (A shrub is a closed heap of twigs that shades itself, beside white ground: in a wet twig's paint it stood in a snowy
+		// village as a black ball. Its thorn and hazel are the dry grey-brown of frozen bark.)
+		const Paint WetTwigPaint{ 72, 66, 60 }, WetThornPaint{ 118, 109, 99 }, FrostPaint{ 150, 150, 150 }, LadenPaint{ 158, 162, 168 };
 
 		/** Whether a bough bears snow: one in so many (Share) of those that lie level and high enough for it (Open, 0 to 1).
 		 * Taken from where it grows, so that no tree changes its shape for it. */
@@ -2088,5 +2137,173 @@ namespace LandTree
 		Out.FarFrom = From > 0.0f ? std::min(From, M.FarFrom) : M.FarFrom;
 		M = std::move(Out);
 		return true;
+	}
+
+	Mesh FarCrown(const BaseMesh& Of)
+	{
+		Mesh Out;
+		const Mesh& M = Of.CrownCards;
+		if (!Of.bBoughs || M.Empty()) return Out;
+		auto At = [&M](size_t K) { return Vec{ M.Positions[3 * K], M.Positions[3 * K + 1], M.Positions[3 * K + 2] }; };
+		auto Straight = [](double C) { return C <= 0.04045 ? C / 12.92 : std::pow((C + 0.055) / 1.055, 2.4); };
+		auto Coded = [](double C) { return 255.0 * (C <= 0.0031308 ? 12.92 * C : 1.055 * std::pow(C, 1.0 / 2.4) - 0.055); };
+		auto CellAt = [&M](size_t T) {
+			if (M.Uvs.size() < 2 * M.Points()) return static_cast<int>(Oak);
+			double U = 0.0, V = 0.0;
+			for (size_t Q = 0; Q < 3; ++Q)
+			{
+				U += M.Uvs[2 * M.Triangles[T + Q]] / 3.0;
+				V += M.Uvs[2 * M.Triangles[T + Q] + 1] / 3.0;
+			}
+			return std::clamp(static_cast<int>(U * 4.0), 0, 3) + 4 * std::clamp(static_cast<int>(V * 8.0), 0, 7);
+		};
+		// (every cell of the picture is as light as painted on the whole, but for those with snow on them)
+		auto Gain = [&Of](int Cell) {
+			return Cell == SnowFir || Cell == SnowFirLimb ? (Of.bRinds ? 0.9 : 2.6) : Cell >= SnowTwigs && Cell <= SnowThorn ? 1.7 : 1.0;
+		};
+		struct Leaf
+		{
+			Vec Mid, At[3];
+			double Area = 0.0, C[3] = {};
+		};
+		std::vector<Leaf> Leaves;
+		std::vector<double> Heights;
+		double All = 0.0, Palms = 0.0, Bared = 0.0;
+		Vec Axis;
+		for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+		{
+			Leaf L;
+			const Vec A = At(M.Triangles[T]), B = At(M.Triangles[T + 1]), C = At(M.Triangles[T + 2]);
+			L.Mid = (A + B + C) * (1.0 / 3.0);
+			L.Area = 0.5 * Size(Cross(B - A, C - A));
+			const int Cell = CellAt(T);
+			const double By = Gain(Cell) / 3.0;
+			for (size_t Q = 0; Q < 3; ++Q)
+			{
+				const size_t K = M.Triangles[T + Q];
+				const Rgb8& Is = M.Colours[K];
+				L.C[0] += By * Straight(Is.R / 255.0);
+				L.C[1] += By * Straight(Is.G / 255.0);
+				L.C[2] += By * Straight(Is.B / 255.0);
+			}
+			if (L.Area <= 1e-6) continue;
+			// (the leaves fill a card to near its edges: its corners count for the outline a little drawn in)
+			size_t Corner = 0;
+			for (const Vec& P : { A, B, C })
+			{
+				L.At[Corner++] = L.Mid + (P - L.Mid) * 0.75;
+				Heights.push_back(L.At[Corner - 1].Z);
+			}
+			if (Cell == DateLeaf || Cell == CocoLeaf) Palms += L.Area;
+			if ((Cell >= Twigs && Cell <= ThornTwigs) || (Cell >= SnowTwigs && Cell <= SnowThorn)) Bared += L.Area;
+			Axis = Axis + Vec{ L.Mid.X, L.Mid.Y, 0.0 } * L.Area;
+			All += L.Area;
+			Leaves.push_back(L);
+		}
+		if (Leaves.empty()) return Out;
+		Axis = Axis * (1.0 / All);
+		std::sort(Heights.begin(), Heights.end());
+		const double Foot = std::max(0.0, Heights[Heights.size() / 25]), Top = Heights[Heights.size() - 1 - Heights.size() / 40], High = std::max(0.5, Top - Foot);
+		// (by thirds of its height: how wide it is there, four corners in five inside it, and its paint)
+		double Wide[3] = {}, Paints[3][3] = {}, Weigh[3] = {}, Mean[3] = {}, Broadest = 0.3;
+		std::vector<double> Across[3];
+		for (const Leaf& L : Leaves)
+		{
+			const int Third = std::clamp(static_cast<int>(3.0 * (L.Mid.Z - Foot) / High), 0, 2);
+			Weigh[Third] += L.Area;
+			for (int Q = 0; Q < 3; ++Q) Paints[Third][Q] += L.Area * L.C[Q];
+			for (const Vec& P : L.At) Across[std::clamp(static_cast<int>(3.0 * (P.Z - Foot) / High), 0, 2)].push_back(Size(Vec{ P.X - Axis.X, P.Y - Axis.Y, 0.0 }));
+		}
+		for (int Q = 0; Q < 3; ++Q) Mean[Q] = (Paints[0][Q] + Paints[1][Q] + Paints[2][Q]) / All;
+		for (int K = 0; K < 3; ++K)
+		{
+			for (int Q = 0; Q < 3; ++Q) Paints[K][Q] = Weigh[K] > 0.02 * All ? Paints[K][Q] / Weigh[K] : Mean[Q];
+			std::sort(Across[K].begin(), Across[K].end());
+			Wide[K] = Across[K].size() > 5 ? Across[K][Across[K].size() * 4 / 5] : 0.0;
+			Broadest = std::max(Broadest, Wide[K]);
+		}
+		for (int K = 0; K < 3; ++K) Wide[K] = std::max(Wide[K], 0.15 * Broadest);
+		Dice R(static_cast<uint64_t>(M.Points()) * 7919u + static_cast<uint64_t>(std::lround(100.0 * Of.Height)));
+		auto Tone = [&](int K, double Light) { return Paint{ Coded(std::min(1.0, Light * Paints[K][0])), Coded(std::min(1.0, Light * Paints[K][1])), Coded(std::min(1.0, Light * Paints[K][2])) }; };
+		// A leaf or a spray of twigs from one place over another to a third, broadest at the second; seen from both sides.
+		auto Blade = [&Out](const Vec& From, const Vec& Over, const Vec& To, const Vec& Half, const Vec& N, const Paint& C) {
+			const uint32_t K = Put(Out, From, N, C);
+			Put(Out, Over + Half, N, C);
+			Put(Out, To, N, C);
+			Put(Out, Over - Half, N, C);
+			Three(Out, K, K + 1, K + 2);
+			Three(Out, K, K + 2, K + 3);
+			Three(Out, K, K + 2, K + 1);
+			Three(Out, K, K + 3, K + 2);
+		};
+		const Vec Head = Axis + Vec{ 0.0, 0.0, Foot };
+		if (Palms > 0.5 * All)
+		{
+			// (a palm: its leaves one by one, a star that hangs)
+			for (int S = 0; S < 8; ++S)
+			{
+				const double A = 2.0 * TreePi * (S + R.Range(-0.25, 0.25)) / 8.0, Far = Broadest * R.Range(1.1, 1.35);
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+				Blade(Head + Vec{ 0.0, 0.0, 0.8 * High }, Head + Side * (0.4 * Far) + Vec{ 0.0, 0.0, 0.88 * High }, Head + Side * Far + Vec{ 0.0, 0.0, (S % 2 ? 0.1 : 0.6) * High }, Vec{ -Side.Y, Side.X, 0.0 } * (0.2 * Far), Way(Side * 0.5 + Vec{ 0.0, 0.0, 1.0 }), Tone(S % 2, R.Range(0.85, 1.2)));
+			}
+		}
+		else if (Bared > 0.5 * All)
+		{
+			// (a tree without its leaves: sprays of twigs all round, with the light between them)
+			constexpr int Sprays = 11;
+			for (int S = 0; S < Sprays; ++S)
+			{
+				const double A = 2.0 * TreePi * (S * 0.382 + R.Range(-0.05, 0.05)), Rise = -0.25 + 1.2 * (S + 0.5) / Sprays, Flat = std::sqrt(std::max(0.0, 1.0 - Rise * Rise)), Far = R.Range(0.9, 1.12);
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 }, Mid = Head + Vec{ 0.0, 0.0, 0.42 * High }, To = Side * (Flat * Broadest * Far) + Vec{ 0.0, 0.0, Rise * 0.58 * High * Far };
+				Blade(Mid - Vec{ 0.0, 0.0, 0.2 * High }, Mid + To * 0.7, Mid + To, Vec{ -Side.Y, Side.X, 0.0 } * (0.24 * Broadest), Way(Side * Flat + Vec{ 0.0, 0.0, 0.5 + 0.5 * Rise }), Tone(Rise > 0.3 ? 2 : 1, R.Range(0.85, 1.15)));
+			}
+		}
+		else
+		{
+			// Three uneven rings and a tip a little to one side: clumps of leaves, no cut stone.
+			constexpr int Sides = 5, Rings = 3;
+			constexpr double Up[Rings] = { 0.06, 0.46, 0.82 }, Turned[Rings] = { 0.05, 0.4, 0.75 }, Lit[Rings] = { 0.62, 0.92, 1.18 };
+			const bool bCone = Wide[2] < 0.62 * Wide[0]; // (a fir: broadest at its foot)
+			const double Reach[Rings] = { bCone ? 1.0 : 0.72, bCone ? 0.85 : 1.08, bCone ? 0.5 : 0.8 };
+			uint32_t Ring[Rings][Sides];
+			for (int K = 0; K < Rings; ++K)
+				for (int S = 0; S < Sides; ++S)
+				{
+					const double A = 2.0 * TreePi * (S + 0.5 * K + R.Range(-0.14, 0.14)) / Sides, Far = Wide[K] * Reach[K] * R.Range(0.84, 1.16);
+					const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+					Ring[K][S] = Put(Out, Head + Side * Far + Vec{ 0.0, 0.0, (Up[K] + R.Range(-0.06, 0.06)) * High }, Way(Side + Vec{ 0.0, 0.0, Turned[K] }), Tone(K, Lit[K] * R.Range(0.8, 1.2)));
+				}
+			const uint32_t Tip = Put(Out, Head + Vec{ R.Range(-0.2, 0.2) * Wide[2], R.Range(-0.2, 0.2) * Wide[2], High }, Vec{ 0.0, 0.0, 1.0 }, Tone(2, 1.25));
+			for (int S = 0; S < Sides; ++S)
+			{
+				const int N = (S + 1) % Sides;
+				for (int K = 0; K + 1 < Rings; ++K)
+				{
+					Three(Out, Ring[K][S], Ring[K][N], Ring[K + 1][S]);
+					Three(Out, Ring[K][N], Ring[K + 1][N], Ring[K + 1][S]);
+				}
+				Three(Out, Ring[Rings - 1][S], Ring[Rings - 1][N], Tip);
+			}
+		}
+		if (Foot > 0.35 * Top)
+		{
+			// (its trunk, broad enough to be seen from there at all)
+			const Paint Bark{ 104.0, 96.0, 82.0 };
+			uint32_t Low[3], High3[3];
+			for (int S = 0; S < 3; ++S)
+			{
+				const double A = 2.0 * TreePi * S / 3.0;
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+				Low[S] = Put(Out, Side * 0.2, Side, Bark);
+				High3[S] = Put(Out, Axis + Side * 0.14 + Vec{ 0.0, 0.0, Foot + 0.15 * High }, Side, Bark);
+			}
+			for (int S = 0; S < 3; ++S)
+			{
+				const int N = (S + 1) % 3;
+				Three(Out, Low[S], Low[N], High3[S]);
+				Three(Out, Low[N], High3[N], High3[S]);
+			}
+		}
+		return Out;
 	}
 }

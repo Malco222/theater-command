@@ -201,57 +201,71 @@ namespace SeaLive
 		}
 	}
 
+	bool Action::Fetch(double Seconds, std::vector<SeaFeed::Frame>& Given)
+	{
+		std::string Reply;
+		SeaFeed::Frame F;
+		if (!Ask("battleTick", "[" + Numbered(Seconds) + "]", Reply) || !Read(Reply, F))
+		{
+			if (InARow >= FailuresMost) Fail(LastError);
+			return false;
+		}
+		if (!Owed.empty())
+		{
+			F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
+			Owed.clear();
+		}
+		if (bOwedZones && !F.bZones)
+		{
+			F.Zones = OwedZones;
+			F.bZones = true;
+		}
+		bOwedZones = false;
+		if (F.Head.bOver)
+		{
+			bOver = true;
+			OverAt = F.Head.T;
+		}
+		else if (F.Head.T <= Fed + 1e-9)
+		{
+			// (the rules' clock stands: asked again next frame, and given up when it never moves)
+			if (++InARow >= FailuresMost * 10) Fail("the battle's clock stands still");
+			return false;
+		}
+		if (F.Head.T > Fed + 1e-9)
+		{
+			Fed = F.Head.T;
+			Last = F;
+			Given.push_back(std::move(F));
+		}
+		else
+		{
+			// (over on the very second it was asked: what it told goes with the first of the seconds after)
+			Owed = F.Events;
+			F.Events.clear();
+			Last = F;
+		}
+		return true;
+	}
+
+	double Action::RunOn(std::vector<SeaFeed::Frame>& Given)
+	{
+		const double Goal = T + std::min(std::exchange(Owing, 0.0), LongestRun);
+		while (!bOver && !bFailed && His.Hurries() && Fed <= Goal + 1e-9 && Fetch(LongStride, Given)) {}
+		// (stopped short by the first contact: the picture goes on from just before it)
+		T = std::max(T, His.Hurries() && !Over() ? std::min(Goal, Fed) : std::min(Goal, Fed - LongStride));
+		return T;
+	}
+
 	double Action::Step(double RealSeconds, std::vector<SeaFeed::Frame>& Given)
 	{
 		const double Real = std::isfinite(RealSeconds) ? std::clamp(RealSeconds, 0.0, LongestFrame) : 0.0;
 		const double Pace = this->Pace();
+		Owing = Stroll > 0.0 && His.Hurries() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
 		T += Real * Pace;
 		int Asked = 0;
-		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0)
+		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0 && Fetch(Pace > 4.0 + 1e-9 ? LongStride : Stride, Given))
 		{
-			std::string Reply;
-			SeaFeed::Frame F;
-			const double Seconds = Pace > 4.0 + 1e-9 ? LongStride : Stride;
-			if (!Ask("battleTick", "[" + Numbered(Seconds) + "]", Reply) || !Read(Reply, F))
-			{
-				if (InARow >= FailuresMost) Fail(LastError);
-				break;
-			}
-			if (!Owed.empty())
-			{
-				F.Events.insert(F.Events.begin(), Owed.begin(), Owed.end());
-				Owed.clear();
-			}
-			if (bOwedZones && !F.bZones)
-			{
-				F.Zones = OwedZones;
-				F.bZones = true;
-			}
-			bOwedZones = false;
-			if (F.Head.bOver)
-			{
-				bOver = true;
-				OverAt = F.Head.T;
-			}
-			else if (F.Head.T <= Fed + 1e-9)
-			{
-				// (the rules' clock stands: asked again next frame, and given up when it never moves)
-				if (++InARow >= FailuresMost * 10) Fail("the battle's clock stands still");
-				break;
-			}
-			if (F.Head.T > Fed + 1e-9)
-			{
-				Fed = F.Head.T;
-				Last = F;
-				Given.push_back(std::move(F));
-			}
-			else
-			{
-				// (over on the very second it was asked: what it told goes with the first of the seconds after)
-				Owed = F.Events;
-				F.Events.clear();
-				Last = F;
-			}
 			// (as fast as N goes the frame's strides are counted, not its seconds; and what stopped it is not run past)
 			if (Pace > ApproachPace && (++Asked >= LeapStrides || this->Pace() < Pace)) break;
 		}
@@ -324,13 +338,16 @@ namespace SeaLive
 		}
 	}
 
-	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect)
+	SeaAdmiral::Lens GlassOf(const FreeEye::Vec& Eye, const FreeEye::Vec& Look, double Lens, double Aspect, double Roll)
 	{
 		using FreeEye::Vec;
 		const Vec F = (Look - Eye).Length() > 1e-6 ? (Look - Eye).Unit() : Vec{ 0.0, 1.0, 0.0 };
 		const double Flat = std::hypot(F.X, F.Y);
-		const Vec R = Flat > 1e-6 ? Vec{ F.Y / Flat, -F.X / Flat, 0.0 } : Vec{ 1.0, 0.0, 0.0 };
-		const Vec U{ R.Y * F.Z, -R.X * F.Z, R.X * F.Y - R.Y * F.X };
+		const Vec Level = Flat > 1e-6 ? Vec{ F.Y / Flat, -F.X / Flat, 0.0 } : Vec{ 1.0, 0.0, 0.0 };
+		const Vec Upright{ Level.Y * F.Z, -Level.X * F.Z, Level.X * F.Y - Level.Y * F.X };
+		const double Over = Roll * Pi / 180.0;
+		const Vec R = Roll != 0.0 ? Level * std::cos(Over) - Upright * std::sin(Over) : Level;
+		const Vec U = Roll != 0.0 ? Upright * std::cos(Over) + Level * std::sin(Over) : Upright;
 		const double Wide = std::tan(std::clamp(Lens, 1.0, 170.0) * Pi / 360.0), High = Wide / std::max(Aspect, 0.1);
 		SeaAdmiral::Lens L;
 		L.OnScreen = [=](double X, double Y, double Up, double& Uo, double& Vo, double& Deep)
@@ -338,7 +355,7 @@ namespace SeaLive
 			const Vec D{ X - Eye.X, Y - Eye.Y, Up - Eye.Z };
 			Deep = D.X * F.X + D.Y * F.Y + D.Z * F.Z;
 			if (Deep < 1.0) return false;
-			Uo = 0.5 + 0.5 * (D.X * R.X + D.Y * R.Y) / (Deep * Wide);
+			Uo = 0.5 + 0.5 * (D.X * R.X + D.Y * R.Y + D.Z * R.Z) / (Deep * Wide);
 			Vo = 0.5 - 0.5 * (D.X * U.X + D.Y * U.Y + D.Z * U.Z) / (Deep * High);
 			return true;
 		};

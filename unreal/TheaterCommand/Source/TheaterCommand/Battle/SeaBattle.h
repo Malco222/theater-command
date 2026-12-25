@@ -45,6 +45,8 @@ class SWidget;
 struct FSeaBattleState;
 struct FSeaLivePart;
 namespace SeaAdmiral { class Desk; }
+namespace DeepSound { struct Choice; }
+namespace SeaGrand { class Body; }
 
 /** The sea battle camera's kinds of shot (ASeaBattle::ShotEye). */
 enum class ESeaShot : uint8 { Fleets, Line, Broadside, Rangefinder, Hit, Tracks, Strike, Sinking, Overview, Burning, Funnels, Water, BothLines, Under /* U1 hook (under water) */ };
@@ -221,6 +223,7 @@ private:
 		FVector Where = FVector::ZeroVector;
 		FName Family;
 		float Volume = 1.0f;
+		double BigWithin = 0.0; // (row "deepsound": a big moment when it is heard this near, metres; 0: none)
 	};
 	/** An oil fire lit while the picture run skipped ahead: lit once it lands, as long burning as it should be. */
 	struct FOilLater
@@ -293,6 +296,11 @@ private:
 	TObjectPtr<UAudioComponent> DayBed;
 	UPROPERTY()
 	TObjectPtr<UAudioComponent> BattleBed;
+	/** (Row "deepsound".) Another fight's guns beyond this one, and the loops of the ships that burn, by the ship's key. */
+	UPROPERTY()
+	TObjectPtr<UAudioComponent> FarBed;
+	UPROPERTY()
+	TMap<int32, TObjectPtr<UAudioComponent>> FireLoops;
 	/** The two flags at the bar's ends, the player's and the enemy's (Campaign/CampaignFlags, the card's own). */
 	UPROPERTY()
 	TObjectPtr<UTexture2D> MyFlag;
@@ -482,6 +490,16 @@ private:
 	 * (-TheaterSeaRock=1: AAirStage::SetRocking, Battle/ShipRock.h), and tears wreckage off her that flies, falls round her and
 	 * splashes (-TheaterSeaWreckage=1: battle-fx-sea-shipbits.json over the kit's recipe). Off: at the blow she lies still. */
 	bool bRock = false, bWreckage = false;
+	/** The battle filmed grand (-TheaterSeaGrand=1; Battle/SEA-GRAND.md): the film camera's great shots (SeaDirector), a low sun
+	 * more often than not, and a camera that a broadside or a near shell shakes when its sound arrives. GrandBody stands only
+	 * with it. GrandFelt: how much of the shaking the picture takes (1 in the film, less in his own view); GrandRoll: the
+	 * picture turned over to the right, degrees, by a camera made fast to a rolling ship. Off: as before, all of it. */
+	TSharedPtr<SeaGrand::Body> GrandBody;
+	double GrandFelt = 1.0, GrandRoll = 0.0, GrandKey = 1.0, GrandFill = 1.0;
+	int32 GrandKept = 0; // (SeaShow::ColumnRoom::Kept)
+	/** What the camera is turned to this frame: EyeFacing, and with GrandBody its roll and its shaking (never in EyeFacing, so
+	 * that no cut comes of it). */
+	FRotator GrandFacing(double BattleT);
 	/** And her light guns at the aircraft (25 December, "how about the machine gun fire from the ships"; -TheaterSeaGuns=1): each
 	 * stream out of a real gun on her model (AAirStage::LightGunAt), and seen from near a flash of burning gas, gun smoke, brass
 	 * and spurts in the sea (battle-fx-ship-guns.json, only with the filmed fires). Off: from two even rows along her decks. */
@@ -627,6 +645,15 @@ private:
 		FVector Where = FVector::ZeroVector;
 	};
 	TArray<FFiltered> Filtered;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships. */
+	struct FAboard
+	{
+		TWeakObjectPtr<UAudioComponent> Player;
+		int32 Ship = 0;
+		double Along = 0.0;
+		bool bHull = false; // (her steel groaning: no alarm, and none is hushed with it)
+	};
+	TArray<FAboard> Aboard;
 	void RefilterSounds();
 	TSet<FName> SoundsMissing;
 	TSharedPtr<FJsonObject> Mix;
@@ -703,6 +730,9 @@ private:
 	/** The show on to battle time To at once, keeping what lasts (ships gone down, oil burning), the camera cut: a
 	 * picture run's skip, or the month's scene's cut between its windows. */
 	void SkipTo(double To);
+	/** The live battle on to a battle time between two shots of the film (SeaLive::Action::RunOn): what the ships leave behind
+	 * them, wakes and funnel smoke, is laid all the way. */
+	void RunOnTo(double To);
 	/** "-TheaterSeaBench=drop,span" read (Tools/sea_bench.sh): a recording's, or a live battle's from the command line. */
 	void TakeBench();
 	/** The live battle (SeaBattleLive.cpp), the frame's parts: his orders to the rules, the battle moved on at his pace and its
@@ -794,14 +824,34 @@ private:
 	/** The torpedo words (Battle/SeaWordsCore) for the moment shown, each tag put on the screen through the eye just aimed. */
 	void PlaceTorpedoWords();
 
-	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true);
-	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard
-	 * as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
-	void GunFired(int32 Key, int32 Slot, const FVector& At);
+	/** A one-shot at a world point, in a distance family of the mix, heard after its flash. BigWithin: heard this near
+	 * (metres) it is a big moment, and the sea's beds give way to it (row "deepsound"; 0: none). */
+	UAudioComponent* Sound(const FName& Name, const FVector& Where, const FName& Family, float Volume = 1.0f, bool bFlashFirst = true, double BigWithin = 0.0);
+	/** The take itself started now (Sound, once it has crossed the water). */
+	UAudioComponent* SoundNow(const FName& Name, const FVector& Where, const FName& Family, float Volume, double BigWithin);
+	/** (Row "deepsound".) One of a row's takes in place of today's: false where today's is to play. */
+	bool SoundDeep(const DeepSound::Choice* Row, const FVector& Where, const FName& Family);
+	/** (Row "deepsound".) The beds dipped after a big moment, the far fleets' bed; and the loops of the ships that burn. */
+	void DeepBeds(double Dt);
+	void DeepFires();
+	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
+	 * sound moved with them, and one cut short whose ship is lost. */
+	void ShipAlarms();
+	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40, its rounds'
+	 * metres a second), heard as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
+	void GunFired(int32 Key, int32 Slot, const FVector& At, double Mv);
 	void GunStopped(int32 Key);
+	/** (Row "deepsound", shipLightGuns, Battle/ShipGunSound.h.) Each frame: the light guns' takes due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
 	USoundBase* SoundOf(const FName& Name, bool bLoop = false);
 	USoundAttenuation* FamilyOf(const FName& Name);
 	void Beds();
+	/** (Release 2, rows "layeredscore" and "battleair".) The battle's layered music and its background; null with both
+	 * off. SoundHeat: how thick the firing is, each salvo adding to it and all of it fading over some ten seconds. */
+	TSharedPtr<class FBattleSoundtrack> Soundtrack;
+	double SoundHeat = 0.0, BedsBackDb = 0.0;
+	void PlaySoundtrack(double Real);
 
 	FVector World(double X, double Y, double Z) const;
 	FVector WorldVector(double X, double Y, double Z) const;

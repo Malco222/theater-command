@@ -385,6 +385,7 @@ namespace SeaAdmiral
 		void Say(const std::string& Words, double For = 3.6);
 		void Announce(const std::string& Words, double For = 3.0);
 		void Ring(const char* Sound);
+		void RingShip(Kind What);
 		void Project();
 		Found At(double X, double Y) const;
 		bool HullAt(double X, double Y, bool bFoes, int& Id) const;

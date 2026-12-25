@@ -725,6 +725,10 @@ namespace SeaShow
 	{
 		int Most = 14, FarMost = 6;
 		double Life = 9.0, Far = 3500.0;
+		/** So many of the Most are kept for what falls within KeptWithin of the eye (0: none, as made): the film camera's, while
+		 * it waits beside a ship for the salvo on its way to her, which found no room left by the destroyers' fire elsewhere. */
+		int Kept = 0;
+		double KeptWithin = 900.0;
 		int Peak = 0, Given = 0, Refused = 0;
 		bool Take(double T, double FromEye);
 		int Standing(double T) const;

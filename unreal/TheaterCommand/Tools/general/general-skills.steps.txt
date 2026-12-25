@@ -116,10 +116,10 @@ load	general-frontier-uk-feb1940.save.json
 look-at	Piedmont middle
 # 038: March 1940 (no army waits: once). Germany goes into the Low Countries
 end-month
-# 039: the month's card: a red band, WARNING, AN ARMY ON YOUR FRONTIER: "Italy is bringing its army up to the frontiers
-# of France and its allies" (its whole text: "... , yours among them: its staff reckons France's army is taken up
-# against Germany. It may declare war as soon as next month. Man the frontier you share with it, or see that army
-# freed, and it will think again.")
+# 039: the month's card: a red band, WARNING, AN ARMY ON YOUR FRONTIER: "Italy is bringing its army up to your
+# frontier, and France's" (its whole text: "...: its staff reckons France's army is taken up against
+# Germany. It may declare war as soon as next month. Man the frontier you share with it, or see that army freed, and it
+# will think again.")
 open-page	news
 # 040: back to the map
 close

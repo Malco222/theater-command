@@ -197,7 +197,7 @@ void LetGo();                                        // the scene could not foll
 bool TakeLook(double& X, double& Y);                 // once: he asked to be taken to a place (a double click on the sea, a plot or an enemy, a click on the small plot, a group's number twice, a line of the news, an arrow at the picture's edge)
 bool TakeLow(int& Piece);                            // once: I, the look from her deck height (-1: where his view stands); when the view is low already, back up
 bool Closed() const;                                 // CONTINUE was pressed: the scene hands back
-std::vector<std::string> TakeSounds();               // "click", "stamp", "bell", ...: CampaignSounds' names
+std::vector<std::string> TakeSounds();               // "click", "stamp", "bell", ...: CampaignSounds' names; "ship:bb", "ship:cv", "ship:ca" or "ship:dd" as a ship is picked or marked (CampaignSounds::OfOrder; a click where ships do not answer)
 void Knows(const std::vector<std::string>& Tips);  std::vector<std::string> TakeLearnt();   // the first battles' tips: what he has learnt, kept by the scene between battles
 std::vector<int> InHand() const;  int EnemyInMind() const;  int Side() const;
 

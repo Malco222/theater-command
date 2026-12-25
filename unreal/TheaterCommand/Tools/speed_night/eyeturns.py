@@ -10,6 +10,8 @@ This reader takes the timed windows that lie whole inside each placed eye (the l
 "placed eye NN done" lines), sets each hidden window against the base windows beside it in the same eye, and says
 what the kind costs there: the base's ms less the hidden picture's, with the error of the mean of its pairs. The
 fight's swing and the Mac's warming fall on both alike.
+A setting that takes a kind's shadows and leaves it drawn (tc.Speed.ProbeNoShade, speed-cityparts-kha) is read the same
+way and told as the price of those shadows.
 
 With a second log (the same launch without the row, or with it): each is read, and the difference of the two costs is
 the row's own price in that view, the two errors taken together; under each eye by itself where the launches hold
@@ -25,6 +27,7 @@ SENT = re.compile(r"Whole look timing: sent in window (\d+), (.+?): RHI thread (
 FROM = re.compile(r"Land battle: placed eye (\d+) from ([\d.]+) s for (\d+) s: at ([\d.-]+), ([\d.-]+), ([\d.]+) m up, looking at ([\d.-]+), ([\d.-]+)")
 DONE = re.compile(r"Land battle: placed eye (\d+) done at ([\d.]+) s")
 HID = re.compile(r'Speed probe: tc\.Speed\.ProbeHide "([^"]*)" hid (\d+) parts \((\d+) copies\)')
+SHADED = re.compile(r'tc\.Speed\.ProbeNoShade "([^"]*)" took the shadow of (\d+) parts \((\d+) copies\)')
 HEAT = re.compile(r"Speed: the machine: heat (\w+) \((\d) of 4\)")
 SETTLE = re.compile(r"-TheaterLookTimeSettle=([\d.]+)")
 MEASURE = re.compile(r"-TheaterLookTimeMeasure=([\d.]+)")
@@ -38,7 +41,7 @@ def when(m):
 
 def read(path):
     """The log's placed eyes, each with the timed windows that lie whole inside it."""
-    eyes, wins, hid, heat, last = [], [], [], "?", 0.0
+    eyes, wins, hid, shaded, heat, last = [], [], [], [], "?", 0.0
     settle, measure, asked, row = 0.5, 2.0, "", ""
     for line in open(path, errors="replace"):
         if not asked and "TheaterLookTime=" in line:
@@ -76,6 +79,9 @@ def read(path):
         if m and wins and wins[-1]["n"] == int(m[1]):
             wins[-1]["rhi"], wins[-1]["calls"] = float(m[3]), int(m[4])
             continue
+        m = SHADED.search(line)
+        if m and m[1]:
+            shaded.append(dict(s=last, kinds=m[1], parts=int(m[2]), copies=int(m[3])))
         m = HID.search(line)
         if m and m[1]:
             hid.append(dict(s=last, kinds=m[1], parts=int(m[2]), copies=int(m[3])))
@@ -84,6 +90,7 @@ def read(path):
         # (a window's line is written as its measure ends; its setting was laid a settle and a measure before)
         e["wins"] = [w for w in wins if w["s"] - settle - measure >= e["began"] - 0.05 and w["s"] <= end + 0.05]
         e["hid"] = [h for h in hid if e["began"] <= h["s"] <= end + 0.05]
+        e["shaded"] = [h for h in shaded if e["began"] <= h["s"] <= end + 0.05]
         e["cut"] = e["ended"] is None
     return dict(path=path, eyes=eyes, windows=len(wins), asked=asked, row=row, settle=settle, measure=measure)
 
@@ -116,7 +123,9 @@ def cost(eye):
                 rhi.append(st.mean(x["rhi"] for x in near) - w["rhi"])
                 calls.append(st.mean(x["calls"] for x in near) - w["calls"])
         err = st.stdev(chip) / len(chip) ** 0.5 if len(chip) > 1 else float("nan")
-        found.append(dict(name=name, wins=mine, chip=chip, fps=fps, rhi=rhi, calls=calls, mean=st.mean(chip) if chip else float("nan"), err=err))
+        # (frames a second are whole refreshes of the screen counted over a window: their own error, for a bar set in frames a second)
+        ferr = st.stdev(fps) / len(fps) ** 0.5 if len(fps) > 1 else float("nan")
+        found.append(dict(name=name, wins=mine, chip=chip, fps=fps, rhi=rhi, calls=calls, mean=st.mean(chip) if chip else float("nan"), err=err, ferr=ferr))
     return base, found
 
 
@@ -144,6 +153,8 @@ def tell(run):
                   + (f"; RHI thread {st.mean(w['rhi'] for w in sent):.2f} ms, {st.mean(w['calls'] for w in sent):.0f} draw calls" if sent else ""))
         most = max((h["parts"] for h in e["hid"]), default=0)
         kinds = e["hid"][-1]["kinds"] if e["hid"] else ""
+        # (a setting that takes a kind's shadows and leaves it drawn, tc.Speed.ProbeNoShade: told as that, by its own words in the launch)
+        sets = dict(part.split(":", 1) for part in run["asked"].split("|") if ":" in part)
         for f in found:
             mine = f["wins"]
             line = f"      {f['name']:<10} {len(mine):>2} windows: {st.mean(w['fps'] for w in mine):>5.1f} frames a second, graphics chip {st.mean(w['chip'] for w in mine):>5.2f} ms"
@@ -156,8 +167,15 @@ def tell(run):
             print(line)
             if f["chip"] and not (kinds and most == 0):
                 give = f", give or take {f['err']:.2f}" if f["err"] == f["err"] else " (one pair: no error to give)"
+                fgive = f", give or take {f['ferr']:.1f}" if f["ferr"] == f["ferr"] else ""
                 what = f'what tc.Speed.ProbeHide "{short(kinds)}" hides ({most} parts at the most)' if kinds else f'what "{f["name"]}" leaves out'
-                print(f"      SO {what} costs {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without it)")
+                own = sets.get(f["name"], "")
+                costs, it = "costs", "it"
+                if "tc.Speed.ProbeNoShade=" in own and "tc.Speed.ProbeHide=" not in own:
+                    took = max((h["parts"] for h in e["shaded"]), default=0)
+                    what = f'the shadows of what tc.Speed.ProbeNoShade "{short(own.split("tc.Speed.ProbeNoShade=", 1)[1].split(",")[0])}" names ({took} parts at the most)'
+                    costs, it = "cost", "them"
+                print(f"      SO {what} {costs} {f['mean']:+.2f} ms of the chip a frame in this view{give} ({len(f['chip'])} pairs; {st.mean(f['fps']):+.1f} frames a second without {it}{fgive})")
                 first.setdefault(e["n"], f)
         if kinds and most == 0:
             print("      NOTHING WAS HIDDEN (the probe found no part of that name in the world): no reading")

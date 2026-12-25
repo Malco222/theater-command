@@ -169,6 +169,25 @@ namespace ShipCrew
 		if (It != Ships.end()) It->second.bFires = bFires;
 	}
 
+	void Fleet::GunFires(int Id, int Gun, double Seconds)
+	{
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || Gun < 1 || Gun > 512 || !(Seconds > 0.0)) return;
+		std::vector<double>& Guns = It->second.Guns;
+		if (Guns.size() <= static_cast<size_t>(Gun)) Guns.resize(static_cast<size_t>(Gun) + 1, -1.0e9);
+		Guns[static_cast<size_t>(Gun)] = std::max(Guns[static_cast<size_t>(Gun)], Clock + Seconds);
+	}
+
+	int Fleet::Serves(int Id, int Gun) const
+	{
+		const auto It = Ships.find(Id);
+		if (It == Ships.end() || Gun < 1) return 0;
+		const Aboard& Her = It->second;
+		if (Her.Men.Begun()) return Her.Men.At(Gun);
+		// (not seen yet: her men are where her modeller stood them, unless she is lost)
+		return Lost(Id) || static_cast<size_t>(Gun) >= Her.Her->AtGuns.size() ? 0 : Her.Her->AtGuns[static_cast<size_t>(Gun)];
+	}
+
 	void Fleet::Begin(double Now, const Eye& From)
 	{
 		if (!bBegun) Before = Now;
@@ -183,6 +202,7 @@ namespace ShipCrew
 				Her.Told.erase(std::remove_if(Her.Told.begin(), Her.Told.end(), [Now](const Happening& H) { return H.At > Now; }), Her.Told.end());
 				Her.Men = Crew();
 				Her.Played = 0;
+				std::fill(Her.Guns.begin(), Her.Guns.end(), -1.0e9);
 			}
 			Before = Now;
 		}
@@ -286,7 +306,7 @@ namespace ShipCrew
 					break;
 				}
 			}
-			Her.Men.Step(To, Her.bFires, Her.How.Rest.Vertical(), &SeaOn, &Her.How);
+			Her.Men.Step(To, Her.bFires, Her.How.Rest.Vertical(), &SeaOn, &Her.How, Her.Guns.empty() ? nullptr : &Her.Guns);
 			const size_t First = Water.size();
 			Overboard(Her, To);
 			// (those who went while nobody looked are where they have got to since)
@@ -399,6 +419,8 @@ namespace ShipCrew
 		Man.Tone[0] = Light * (1.f + Warm);
 		Man.Tone[1] = Light;
 		Man.Tone[2] = Light * (1.f - Warm);
+		Man.Seed = Seed;
+		Man.Points = static_cast<float>(Points);
 		Out.Rows[Row.first->second].Men.push_back(Man);
 		++Out.Men;
 	}

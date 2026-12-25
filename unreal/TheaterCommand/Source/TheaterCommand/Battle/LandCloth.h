@@ -61,6 +61,9 @@ public:
 	 * cannot be drawn here.
 	 */
 	bool Place(const LandMen::Crowd& Men, int32 Man, const FTransform& Body, double Pixels, bool bShade);
+	/** (Speed, tc.Speed.PictureSizes) The share of the window's pixels the picture is drawn in, for Place's two finer
+	 * sizes (LandClothPack::LevelOf): 1, as it comes, is the window's own measure. Set each frame before the men are placed. */
+	void SetDrawnShare(double InShare) { DrawnShare = InShare > 0.0 && InShare < 1.0 ? InShare : 1.0; }
 	/** The size he is drawn at, 0 near to 3 far; -1: not drawn here. */
 	int32 LevelNow(int32 Man) const { return Drawn.IsValidIndex(Man) ? Drawn[Man].Level : -1; }
 	/** Gives man Man's instances back (none: nothing). */
@@ -144,4 +147,5 @@ private:
 	FLinearColor Soil = FLinearColor(0.165f, 0.125f, 0.075f);
 	float Rain = 0.0f, Snow = 0.0f;
 	int64 ToldFrames = 0, ToldLines = 0, ToldRuns = 0, ToldAt[LandMen::Cloth::Levels] = {};
+	double DrawnShare = 1.0; // (SetDrawnShare)
 };

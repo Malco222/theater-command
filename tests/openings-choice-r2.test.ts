@@ -358,7 +358,9 @@ describe('at peace', () => {
       expect(['FRA', 'UK']).toContain(op.chief);
       expect(told).toContain(`up:ITA:${op.chief}`);
       const card = g.headlines.find((h) => h.turn === g.turn && h.warn === 'An army on your frontier')!;
-      expect(card.text).toMatch(/^Italy is bringing its army up to /);
+      expect(card.text).toMatch(/^Italy is bringing its army up to your frontier(, and (France|the United Kingdom)'s)?: /);
+      // (The month's band says it whole, or whole up to the comma: never cut in the middle with "…".)
+      expect(monthCard(g, { ...monthMark(g, g.human!), h: 0 }, g.human!).bands.filter((b) => b.title === 'An army on your frontier').map((b) => b.head)).toEqual([expect.stringMatching(/^Italy is bringing its army up to your frontier(, and .+'s)?$/)]);
       expect(card.text).toContain('taken up against Germany');
       expect(card.text).toContain('It may declare war as soon as');
       // While the army comes up nothing is declared.
@@ -505,6 +507,18 @@ describe('a fallen friend\'s country', () => {
     }
     expect(goes).toBeGreaterThan(stays);
     expect(stays).toBeGreaterThan(0);
+  });
+
+  it('warns him as an ally of the country watched in words the month\'s band has room for (25 December 2026)', () => {
+    for (const on of ['SOV', 'UK', 'USA', 'POL']) {
+      const g = opened('FRA');
+      const mark = monthMark(g, 'FRA');
+      pounceTold(g, 'ITA', on, 'up', 2, ['FRA']);
+      const text = g.headlines[g.headlines.length - 1].text, heads = monthCard(g, mark, 'FRA').bands.map((b) => b.head);
+      expect(text).toMatch(/^Italy is bringing its army up to your frontier, and [^:]+'s?: its staff reckons .+ army is taken up against /);
+      expect(heads).toHaveLength(1);
+      expect(heads[0]).toMatch(/^Italy is bringing its army up to your frontier(, and [^:…]+'s?)?$/);
+    }
   });
 
   it('brings the army up, tells the player why, and declares war when it is up, unless he mans the frontier', () => {
