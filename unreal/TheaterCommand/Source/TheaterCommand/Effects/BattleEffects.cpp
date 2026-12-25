@@ -859,6 +859,22 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	});
 }
 
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+	});
+}
+
+void FBattleEffects::PlumeGone(double Now, int32 Id, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumeGone(Now, Id, bAtOnce);
+	});
+}
+
 void FBattleEffects::CookOff(const FVector& WorldAt, const FVector& Up, float AcrossMetres, int32 Pops, float OverSeconds, float JetSeconds, float JetFromSeconds, int32 Id)
 {
 	Do([=, this]()
