@@ -175,6 +175,14 @@ describe('the two pieces of the night', () => {
     expect(night).toContain('rm -f "$O/months/sui-1944-03-late-war.json" "$O/months/ger-1943-09-late-war.json"');
   });
 
+  it('flies the same two wars once more with the countries counted, by name only, where the game and its rules can', () => {
+    expect(night).toContain('monthwait "$n" -TheaterWorldMoves');
+    expect(night).toMatch(/speed-worldmoves\) if ! has "tc\.UI\.WorldMoves" Campaign\/CampaignPlayerController\.cpp;/);
+    expect(night).toMatch(/^#   speed-worldmoves +\d min  BY NAME ONLY/m);
+    const list: string = /^\[ \$# -gt 0 \] \|\| set -- (.*)$/m.exec(night)![1];
+    expect(list.split(' ')).not.toContain('speed-worldmoves');
+  });
+
   it('two wars, two months each, two presses a month (the first may only show the nudge) and the card put away', () => {
     const played: string[] = steps.split('\n').filter((line: string) => line && !line.startsWith('#')).map((line: string) => line.split('\t').filter(Boolean).join(' '));
     const month = ['end-month', 'end-month', 'close'];
