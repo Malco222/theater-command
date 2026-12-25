@@ -301,6 +301,18 @@ namespace LandHudWords
 		return Out;
 	}
 
+	double HintShown(double Rested, size_t Letters)
+	{
+		// (a grown reader takes in some 17 letters a second: twice that long, but never under 4 s; the longest, what the bars
+		// at the top say, has 258)
+		const double Comes = 0.2, Fades = 0.6, Reads = std::clamp(1.5 + 0.12 * static_cast<double>(Letters), 4.0, 24.0);
+		if (!(Rested >= Comes))
+		{
+			return 0.0;
+		}
+		return std::clamp((Comes + Reads + Fades - Rested) / Fades, 0.0, 1.0);
+	}
+
 	std::string HintOf(const std::string& Action)
 	{
 		struct Hint

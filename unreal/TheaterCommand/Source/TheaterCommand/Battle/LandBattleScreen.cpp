@@ -39,6 +39,12 @@ namespace
 	const FLinearColor LeafInk = FLinearColor(FColor::FromHex(TEXT("3F6B36")));  // the kit's --gain-deep
 	/** The kit's --alarm-deep: something being lost (men running), the one thing besides a deadline given red. */
 	const FLinearColor Alarm = FLinearColor(FColor::FromHex(TEXT("8C2F22")));
+	/** A color of the sentence under the pointer, at the share it still shows. */
+	FLinearColor SaidInk(FLinearColor Ink, float Shown)
+	{
+		Ink.A *= Shown;
+		return Ink;
+	}
 	/** The dispatches strip on his screen: three lines at most, 20 apart (the field notes' home lies under a full one). */
 	constexpr int32 GeneralStripLines = 3;
 	constexpr double GeneralStripLineH = 20.0;
@@ -694,18 +700,23 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			if (bGeneral && GeneralHeld < 0 && !AfterAsking(&S) && !S.General.bAllBackAsk && HoverAt.Y >= 0.0 && HoverAt.Y < BarH && FMath::Abs(HoverAt.X - Mid) <= BW * 0.5 + 38.0)
 			{
 				const FSlateFontInfo SaidFace = Serif(TEXT("Regular"), 13.0f);
-				const TArray<FString> Said = Wrap(TEXT("The wide bar is the battle so far: brass is your army, gray is theirs, and the longer side is doing better. The two thin bars fill as each army nears breaking. When theirs is full they give up the field and you have won. When yours is full, you have lost it."), SaidFace, 520.0);
+				const FString Says = TEXT("The wide bar is the battle so far: brass is your army, gray is theirs, and the longer side is doing better. The two thin bars fill as each army nears breaking. When theirs is full they give up the field and you have won. When yours is full, you have lost it.");
+				const float Shown = HintShown(Says);
+				const TArray<FString> Said = Shown > 0.0f ? Wrap(Says, SaidFace, 520.0) : TArray<FString>();
 				double SaidW = 0.0;
 				for (const FString& Each : Said)
 				{
 					SaidW = FMath::Max(SaidW, WideOf(Each, SaidFace));
 				}
 				const double PX = Mid - SaidW * 0.5 - 12.0, PY = BarH + 8.0, PH = 14.0 + 20.0 * Said.Num();
-				Fill(PX - 1.0, PY - 1.0, SaidW + 26.0, PH + 2.0, Brass, 12);
-				Fill(PX, PY, SaidW + 24.0, PH, Paper, 12);
+				if (Said.Num() > 0)
+				{
+					Fill(PX - 1.0, PY - 1.0, SaidW + 26.0, PH + 2.0, SaidInk(Brass, Shown), 12);
+					Fill(PX, PY, SaidW + 24.0, PH, SaidInk(Paper, Shown), 12);
+				}
 				for (int32 K = 0; K < Said.Num(); ++K)
 				{
-					Write(Said[K], PX + 12.0, PY + 6.0 + 20.0 * K, SaidFace, DeskInk, 13);
+					Write(Said[K], PX + 12.0, PY + 6.0 + 20.0 * K, SaidFace, SaidInk(DeskInk, Shown), 13);
 				}
 			}
 		}
@@ -1236,7 +1247,8 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	{
 		const FButton* Under = ButtonAt(HoverAt);
 		const FString Said = Under ? Wide(LandHudWords::HintOf(std::string(TCHAR_TO_UTF8(*Under->Action)))) : FString();
-		if (!Said.IsEmpty())
+		const float Shown = HintShown(Said);
+		if (!Said.IsEmpty() && Shown > 0.0f)
 		{
 			const FSlateFontInfo SaidFace = Serif(TEXT("Regular"), 13.0f);
 			const TArray<FString> Each = Wrap(Said, SaidFace, 420.0);
@@ -1250,11 +1262,11 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			const bool bCorner = Under->Rect.Left >= Size.X - 24.0 - CameraW && Under->Rect.Top > BarH && Under->Rect.Bottom < Size.Y - 60.0;
 			const double PX = bCorner ? Size.X - 24.0 - CameraW - 8.0 - PW : FMath::Clamp((Under->Rect.Left + Under->Rect.Right) * 0.5 - PW * 0.5, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
 			const double PY = bCorner ? (Under->Rect.Top + Under->Rect.Bottom) * 0.5 - PH * 0.5 : Under->Rect.Top - PH - 8.0 > BarH + 4.0 ? Under->Rect.Top - PH - 8.0 : Under->Rect.Bottom + 8.0;
-			Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 33);
-			Fill(PX, PY, PW, PH, Paper, 34);
+			Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, SaidInk(Brass, Shown), 33);
+			Fill(PX, PY, PW, PH, SaidInk(Paper, Shown), 34);
 			for (int32 K = 0; K < Each.Num(); ++K)
 			{
-				Write(Each[K], PX + 10.0, PY + 4.0 + 20.0 * K, SaidFace, DeskInk, 35);
+				Write(Each[K], PX + 10.0, PY + 4.0 + 20.0 * K, SaidFace, SaidInk(DeskInk, Shown), 35);
 			}
 		}
 	}
@@ -1269,6 +1281,11 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 }
 
 // ---- The general's screen (a live battle of his own) ---------------------------------------------------------
+
+float SLandBattleScreen::HintShown(const FString& Says) const
+{
+	return static_cast<float>(LandHudWords::HintShown(FPlatformTime::Seconds() - RestedFrom, static_cast<size_t>(Says.Len())));
+}
 
 bool SLandBattleScreen::IsGeneral() const
 {
@@ -4239,6 +4256,7 @@ FReply SLandBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPo
 		return FReply::Handled();
 	}
 	const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+	RestedFrom = -1.0e9; // (he has done what the sentence under the pointer told him he can)
 	if (AllBackAsking(Battle.IsValid() ? Battle->GetState() : nullptr))
 	{
 		// (ALL FALL BACK's question up: only its two buttons answer, even where another button lies under the box; a
@@ -4498,6 +4516,12 @@ FReply SLandBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerE
 	{
 		const FVector2D Local = Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
 		const FVector2D Size = Geometry.GetLocalSize();
+		// (the engine calls this for a mouse that lies still too, whenever what is under it is drawn anew)
+		if (FVector2D::Distance(Local, RestedAt) > 1.5)
+		{
+			RestedAt = Local;
+			RestedFrom = FPlatformTime::Seconds();
+		}
 		if (FLandBattleState* S = Battle->EditState())
 		{
 			LandGeneralEye::Input& In = S->GeneralIn;

@@ -83,4 +83,10 @@ namespace LandHudWords
 
 	/** What a button of the battle's screen does, by its action word, in a sentence or two; empty for one that needs none. */
 	std::string HintOf(const std::string& Action);
+
+	/** How plainly a sentence of so many letters under the pointer still shows, 1 to 0, Rested seconds after the pointer last
+	 * moved: it comes once the pointer rests, stays long enough to be read twice, and goes until it moves again. The air
+	 * battle's law (AirHudWords::HintShown), where the Mac's film of 24 December showed a sentence standing over the picture
+	 * the whole battle long, because the mouse lay still on a button. */
+	double HintShown(double Rested, size_t Letters);
 }
