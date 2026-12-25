@@ -187,7 +187,11 @@ namespace LiveBench
 			Reel.Note(Show->Effects, T);
 			if (OnEffects) OnEffects(Show->Effects);
 			if (bFilm) Filmed = Film ? Film(Dt) : Reel.Frame(Looking(Dt), T);
-			else Reel.Leave();
+			else
+			{
+				Reel.Leave();
+				if (Leave) Leave();
+			}
 			Show->Effects.clear();
 			Seen = Camera.Frame(Looking(Dt), D, Hands, bFilm ? &Filmed : nullptr);
 			D.Room(Wide, High, 1.0);

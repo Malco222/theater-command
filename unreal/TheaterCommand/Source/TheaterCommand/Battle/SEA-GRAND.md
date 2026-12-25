@@ -36,6 +36,9 @@ battleship close by goes past like a speedboat. So while the film camera is roll
 (`Action::RunOn`, `ASeaBattle::RunOnTo`; 90 battle seconds a leap at most). First contact comes no later than before, within
 one shot's length. Nothing leaps inside a shot. As soon as he takes the camera himself the hurry is the old one.
 
+N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
+with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
+
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
 It comes with the sound (343 m a second), not with the flash: a kilometre off, 2.9 seconds later. How much: the cube root of

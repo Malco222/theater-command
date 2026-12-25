@@ -263,7 +263,12 @@ namespace SeaLive
 		const double Pace = this->Pace();
 		Owing = Stroll > 0.0 && His.Hurries() ? Owing + Real * std::max(His.Pace() - Pace, 0.0) : 0.0;
 		T += Real * Pace;
-		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0 && Fetch(Pace > 4.0 + 1e-9 ? LongStride : Stride, Given)) {}
+		int Asked = 0;
+		while (!bOver && !bFailed && Fed <= T + 1e-9 && Pace > 0.0 && Fetch(Pace > 4.0 + 1e-9 ? LongStride : Stride, Given))
+		{
+			// (as fast as N goes the frame's strides are counted, not its seconds; and what stopped it is not run past)
+			if (Pace > ApproachPace && (++Asked >= LeapStrides || this->Pace() < Pace)) break;
+		}
 		// The end: the ships steam on as they lay, their guns silent.
 		while (Over() && Fed <= T + 1e-9)
 		{

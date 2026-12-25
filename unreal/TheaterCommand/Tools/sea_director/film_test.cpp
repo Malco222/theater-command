@@ -60,6 +60,7 @@ int main(int Argc, char** Argv)
 	SeaAdmiral::Desk& D = S.Live.Desk();
 	SeaDirector::Director Film;
 	const bool bGrand = Argc > 11 && !std::strcmp(Argv[11], "grand");
+	const bool bSkip = Argc > 12 && !std::strcmp(Argv[12], "skip"); // (N is pressed in the filmed quiet)
 	Film.bGrand = bGrand;
 	if (bGrand)
 	{
@@ -128,6 +129,8 @@ int main(int Argc, char** Argv)
 	const double Dt = 1.0 / 30.0;
 	Vec WasEye, WasWay, WasTurn, WasSpeed;
 	double WasPace = -1.0, LeastUp = 1e9;
+	double SkipAt = -1.0, SkipFrom = 0.0, SkipTo = 0.0, BackAt = -1.0;
+	size_t ShotsBefore = 0;
 	double NearestWater = 1e9, MostRoll = 0.0;
 	int Steady = 0, Bad = 0, Inside = 0, BadAt = 0;
 	double NextOrder = 3.0;
@@ -147,6 +150,19 @@ int main(int Argc, char** Argv)
 		}
 		if (D.AsksChase(0.5)) D.Press("no");
 		if (Speed && D.Pace() > 0.0 && D.Pace() < 8.0 && D.Pace() != Speed) D.Press("speed:" + std::to_string(Speed));
+		// (N in the middle of a filmed quiet minute: out of the film, over the rest of it, and back into the film at the first gun)
+		if (bSkip && SkipAt < 0.0 && Real > 14.0 && D.Hurries() && Film.Rolling())
+		{
+			Is(D.Press("nextmoment"), "N is taken while the film rolls");
+			SkipAt = Real;
+			SkipFrom = S.T;
+			ShotsBefore = Shots.size();
+		}
+		else if (SkipAt >= 0.0 && BackAt < 0.0 && Real > SkipAt + 0.1 && Shots.size() > ShotsBefore)
+		{
+			BackAt = Real;
+			SkipTo = Shots.back().At;
+		}
 		const bool bHurries = D.Hurries();
 		S.Frame(Dt);
 		const double Went = S.T - WasT;
@@ -303,6 +319,7 @@ int main(int Argc, char** Argv)
 		Is(Grand * 6 >= static_cast<int>(Shots.size()), Said("the grand shots are there: %.0f of %.0f", Grand, static_cast<double>(Shots.size())));
 	}
 	else Is(MostRoll == 0.0 && NearestWater == 1e9, "nothing of the grand shots without their row");
+	if (bSkip) Is(BackAt > 0.0 && BackAt - SkipAt < 6.0 && SkipTo > SkipFrom + 60.0, Said("N passes the filmed quiet over, and the film is back: %.1f s for %.0f of the battle's", BackAt - SkipAt, SkipTo - SkipFrom));
 	int Shown = 0;
 	for (const int Key : Gone) Shown += GoneShown.count(Key) ? 1 : 0;
 	// (at x4 there are half as many shots to give)
