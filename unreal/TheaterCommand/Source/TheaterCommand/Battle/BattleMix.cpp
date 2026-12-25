@@ -48,6 +48,22 @@ namespace BattleMix
 		{
 			return false;
 		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("TheaterArmsSound")))
+		{
+			// (row "armsound": rifles, machine guns, aircraft's guns and collisions, over whichever mix this is)
+			FString ArmsText;
+			std::string Both, Error = "it is not there";
+			if (FFileHelper::LoadFileToString(ArmsText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix-arms.json")))
+				&& DeepSound::LayOver(std::string(TCHAR_TO_UTF8(*OutText)), std::string(TCHAR_TO_UTF8(*ArmsText)), Both, Error))
+			{
+				OutText = FString(UTF8_TO_TCHAR(Both.c_str()));
+				UE_LOG(LogTheater, Display, TEXT("Battle sound: rifles, machine guns and aircraft's guns, Content/Data/Sound/mix-arms.json laid over the mix (-TheaterArmsSound)"));
+			}
+			else
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Battle sound: Content/Data/Sound/mix-arms.json cannot be read (%s): rifles, machine guns and aircraft's guns sound as without -TheaterArmsSound."), UTF8_TO_TCHAR(Error.c_str()));
+			}
+		}
 		if (FParse::Param(FCommandLine::Get(), TEXT("TheaterShipAlarm")))
 		{
 			// (row "shipalarm": the ships' alarms and how far they carry, over whichever mix this is)
@@ -100,6 +116,16 @@ namespace BattleMix
 		{
 			Out.Read(Whole["shipLightGuns"]);
 			Out.Dice.Seed(Seed + 11);
+		}
+	}
+
+	void ReadArms(const FString& Text, ArmsSound::Air& Out)
+	{
+		LandJson::Json Whole;
+		std::string Error;
+		if (LandJson::Parse(std::string(TCHAR_TO_UTF8(*Text)), Whole, Error))
+		{
+			Out.Read(Whole);
 		}
 	}
 

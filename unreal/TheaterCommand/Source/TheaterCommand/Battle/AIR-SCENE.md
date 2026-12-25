@@ -5205,3 +5205,28 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_bail_film_test, over every recorded raid at both heights (no man where her flames are for half a second, most in 0.0 to 0.4). Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
    man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast, a man
    seen against the flames.
+199. **One going down that hits another** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and try to avoid if
+   possible", "but have the physics be real that they can hit each other", "enemy planes going down can take out bombers to if they cant control it"; the row "flyCrashes", "Falling planes can hit others", shipped on). Until now a falling
+   aircraft was steered round the rest (item 94), and a bomber "struck by a falling aircraft" was only words.
+   **The rules** (switch 'crash', src/battle/air/crash.ts; told as a battle opens, AirRulesArgs): each way down out of its pilot's hands is flown through the box step by step; where wing or fuselage of the one touches the other's, that
+   bomber's crew has the time it takes to see it and pull; one who is not clear by then is lost too, told as a loss of her own ("struck", with the loss that struck her). No chance is written down for it anywhere. Over 240 raids: one
+   or two struck in most, 3 to 4 in 100 more bombers lost, the winner hardly ever another.
+   **The show** (Show::SetCrashes, Battle/AirShowCrash.inl): which of the drawn bombers fall is the scene's, by whose guns were on them, so the two are brought together here:
+   - the one to strike is one that comes near a bomber of that box by itself (Strikes, StrikesEasily); where none does yet, the loss waits for one, 36 air seconds at the most, a minute for a fighter, whose pilots press in meanwhile;
+   - her way down is laid to the bomber and the moment that ask the least of it, clear of all the others (EasiestMeeting), and bent there a little all the way (BendToMeet): 1 to 15 m/s2, 28 for a fighter; a fighter keeps the way it had
+     when it was hit (bCarry) and does not drop like a stone;
+   - the two touch, airframe on airframe (MeetNow), and go through one another step by step (Grind; the owner, the same day, of the first film: "when the bomber hits the other bomber it should have ripped off the wing not the tail", "use the
+     physics to make it realistic", "that german fighter should have ripped through the middle of the bomber in half"). Each is a fuselage and a wing with a weight along them (Hulk). What they meet with is the energy of the two weights at the
+     speed the one goes past the other; it is spent, by the metre, tearing whichever of the two parts is the weaker where they touch, and both are slowed by it. A part torn through goes: a wing cut, or snapped by a blow across it, a fuselage
+     cut in two behind the wing, a tail; a fuselage torn a quarter through does not hold either. So one that comes down on a wing takes that wing off, a fighter diving into a fuselage goes through it, she breaks in two and it blows up a few
+     metres on the other side, and two bombers spring apart instead of going down inside one another. The weights are the aircraft's; what a kilogram of torn metal takes (20 kJ) and how much stronger the wing's middle and weaker the rear
+     fuselage are, are estimates, said so there: no measured figures were found;
+   - so that the blow can be told, a bomber's way down is laid to a wing or the fuselage of the other rather than to her nose or tail, a fighter's across her middle rather than along her;
+   - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
+   A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
+   Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
+   -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
+   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 356, 379 and 383, give or take a few seconds by the frame rate; the second by a fighter).
+   The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
+   Tests: tests/battle-air-crash.test.ts; air_collide_test (also: a hit on a wing takes that wing, a fighter into her middle cuts her in two, two bombers come clear of one another); air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.

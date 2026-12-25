@@ -151,6 +151,7 @@ namespace AirDesk
 		bool bFighter = true;
 		std::string Name;   // the player's own by name; the enemy's with its country word (sim.called)
 		std::string Count;  // "12 aircraft"
+		int Strength = 0;   // those 12, as a number
 		std::string Doing;  // "wavering", "heading home", "landed" or empty
 		bool bGone = false;
 	};
@@ -368,6 +369,11 @@ namespace AirDesk
 		 * (none where the raid is not on ships). */
 		int ShipsHit() const { return HitNow; }
 		int ShipsSunk() const { return SunkNow; }
+		/** Those of the lost whose end is to burn out (the rules' "burn": "is ablaze from end to end and cannot be saved").
+		 * The picture leaves such a ship afloat and upright under her fires to the battle's end, so the words count her as
+		 * ablaze and not as sunk (the film critic's A7 on the Mac's pictures of 25 December 2026: "Ships hit: 1, sunk: 1" over
+		 * a carrier that floats). Never more than ShipsSunk. */
+		int ShipsAblaze() const { return AblazeNow; }
 		/** One ship, as the counts above have her: 0 not hit, 1 hit, 2 lost. */
 		int ShipSeen(int Id) const { const auto Her = ShipsNow.find(Id); return Her == ShipsNow.end() ? 0 : Her->second; }
 		/**
@@ -410,7 +416,7 @@ namespace AirDesk
 		std::vector<Dispatch> Said;
 		AirHudWords::Feed Heard;               // (release 2, the plainer screen) the same news gathered
 		AirHudWords::Swing Turned;             // (and who is ahead, told as it turns)
-		int HitNow = 0, SunkNow = 0;           // (ShipsHit, ShipsSunk)
+		int HitNow = 0, SunkNow = 0, AblazeNow = 0; // (ShipsHit, ShipsSunk, ShipsAblaze)
 		std::map<int, int> ShipsNow;           // (ShipSeen)
 		// (SetLanded) the view as the battle gave it, HeadNow being as far as the picture has come; its ships; those hurt and
 		// those down before the fight; what the bombs count for so far, and the staff's chance before they counted for more
@@ -479,8 +485,12 @@ namespace AirDesk
 	 */
 	std::vector<int> RideSquadrons(const std::vector<Tag>& Tags, const std::vector<AirShow::PlaneOut>& Planes);
 	int RideSquadronStep(const std::vector<Tag>& Tags, const std::vector<AirShow::PlaneOut>& Planes, int Current, int Step);
-	/** The chase view's count: "Aircraft 3 of 12", Current's place along its squadron's line; "" when not on it. */
-	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current);
+	/**
+	 * The chase view's count: "Aircraft 3 of 12", Current's place along its squadron's line; "" when not on it. Strength
+	 * the squadron's own count (Tag): where fewer of it are drawn, "One of 22 aircraft", never the drawn ones for all it
+	 * has (the MacBook Air's pictures of 25 December: "Aircraft 1 of 9" beside the same squadron's "22 aircraft").
+	 */
+	std::string RideCount(const std::vector<AirShow::PlaneOut>& Planes, int Group, int Current, int Strength = 0);
 
 	/**
 	 * Where the strategy camera looks (the Mac's release 2 check: the middle of groups kilometres apart was empty sky,

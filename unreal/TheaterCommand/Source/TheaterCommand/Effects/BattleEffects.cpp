@@ -859,6 +859,22 @@ void FBattleEffects::SteamMove(int32 Id, const FVector& WorldAt, const FVector& 
 	});
 }
 
+void FBattleEffects::PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumePast(Now, Id, ToFx(At), ToFx(Velocity), Power, ToFx(Eye), bAtOnce);
+	});
+}
+
+void FBattleEffects::PlumeGone(double Now, int32 Id, bool bAtOnce)
+{
+	Do([=, this]()
+	{
+		Core.PlumeGone(Now, Id, bAtOnce);
+	});
+}
+
 void FBattleEffects::CookOff(const FVector& WorldAt, const FVector& Up, float AcrossMetres, int32 Pops, float OverSeconds, float JetSeconds, float JetFromSeconds, int32 Id)
 {
 	Do([=, this]()
@@ -943,6 +959,30 @@ bool FBattleEffects::OilSlick(int32 Id, FVector2D& Long, FVector2D& Wide) const
 	Long = FVector2D(A.X, A.Y);
 	Wide = FVector2D(B.X, B.Y);
 	return true;
+}
+
+void FBattleEffects::SetSeaTakesFoam(bool bOn)
+{
+	Do([=, this]()
+	{
+		Core.SetSeaTakesFoam(bOn);
+	});
+}
+
+bool FBattleEffects::TakeSeaFoam(TArray<FFoamLeft>& Into)
+{
+	Into.Reset();
+	if (!IsReady() || bDrawing)
+	{
+		return false;
+	}
+	std::vector<TheaterFx::Battle::SeaFoamLeft> Left;
+	Core.TakeSeaFoam(Left);
+	for (const TheaterFx::Battle::SeaFoamLeft& Is : Left)
+	{
+		Into.Add(FFoamLeft{ FVector(Is.At.X, Is.At.Y, Is.At.Z) * UnitsPerMetre, Is.Born, Is.Reach, Is.Down, Is.Lasts, Is.bBoil });
+	}
+	return Into.Num() > 0;
 }
 
 void FBattleEffects::SmokeScreen(const FVector& WorldAt, float AcrossMetres, float Seconds, const FString& Kind, int32 Id)

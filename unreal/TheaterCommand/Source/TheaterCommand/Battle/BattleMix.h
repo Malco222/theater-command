@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/ShipGunSound.h"
@@ -10,8 +11,9 @@ class USoundBase;
 /**
  * The battles' sound mix as their scenes read it: Content/Data/Sound/mix.json, and with the ship list's row "deepsound"
  * (-TheaterDeepSound, "Battle sound: deep and dramatic") mix-deep.json laid over it (Battle/DeepSound.h). One reader for
- * the land, the air and the sea, so that all three hear the same mix. With the row "shipalarm" (-TheaterShipAlarm) on,
- * mix-alarm.json lies over whichever of the two it is (Battle/ShipAlarm.h).
+ * the land, the air and the sea, so that all three hear the same mix. With the row "armsound" (-TheaterArmsSound) on,
+ * mix-arms.json lies over whichever of the two it is (Battle/ArmsSound.h), and with "shipalarm" (-TheaterShipAlarm)
+ * mix-alarm.json over that (Battle/ShipAlarm.h).
  */
 namespace BattleMix
 {
@@ -28,6 +30,9 @@ namespace BattleMix
 
 	/** The ships' alarms out of the mix, for the sea or the air, their dice from Seed; Out.bOn stays false with the row off. */
 	void ReadAlarm(const FString& Text, bool bAir, uint64 Seed, ShipAlarm::Watch& Out);
+
+	/** The aircraft's guns and collisions out of the mix (row "armsound"); Out.bOn stays false with the row off. */
+	void ReadArms(const FString& Text, ArmsSound::Air& Out);
 
 	/** A recording made to play round and round, also one first asked for as a one-shot; handed back (null for null). */
 	USoundBase* RoundAndRound(USoundBase* Take);

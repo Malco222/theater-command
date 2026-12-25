@@ -11,7 +11,8 @@
 //          a tank that turned on the spot: -1 to 1 from its one end to its other
 //   Code   the mesh's alpha: (8 x what + 4) / 255, what = the ground (0 grass, 1 corn or stubble, 2 earth, 3 snow) + 4 x the
 //          print (0 a plate with one bar, 1 a waffle, 2 chevrons, 3 a tyre's lugs, 4 none: the stalks laid flat between her
-//          tracks, 5 none: earth churned where she turned). 1: no mark, the paint as it is
+//          tracks, 5 none: earth churned where she turned); 24 + the print: sand, gravel or bare stone. 1: no mark, the paint
+//          as it is
 // This text says what paint lies there (Paint, in the vertex colours' own numbers), how the ground leans (Lean, added to the
 // mesh's own facing: the field's east and north), and whether there is a mark at all (Keep: below KeepLeast the strip is cut
 // away, so that the ground, or an older track, shows). The ground's own grain and lie are laid over it afterwards, as over
@@ -47,8 +48,12 @@ struct LandTrackFns
 	// the relief is, how much soil shows, how dark the damp earth is, 0.
 	LandTrackLook Look(float2 Uv, float2 Gx, float2 Gy, float2 At, float2 Ax, float2 Ay, float Code, float3 Ground, float4 How, LT_TEXTURE(Prints), LT_TEXTURE(Torn))
 	{
-		float What = floor(Code * 31.875f), Print = floor(What * 0.25f), On = What - 4.0f * Print;
-		float Grass = On < 0.5f ? 1.0f : 0.0f, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f, Snow = On > 2.5f ? 1.0f : 0.0f;
+		float What = floor(Code * 31.875f), Sand = What > 23.5f ? 1.0f : 0.0f;
+		float Print = Sand > 0.5f ? What - 24.0f : floor(What * 0.25f), On = Sand > 0.5f ? 2.0f : What - 4.0f * Print;
+		// (snow lies thick where the ground's own paint is white; where it is thin or gone her tracks go through it into the
+		// grass and the earth, the one running into the other. Told strip by strip, a mark went brown, white, brown)
+		float Lying = On > 2.5f ? 1.0f : 0.0f, Snow = Lying * Ease(0.49f, 0.69f, (Ground.x + Ground.y + Ground.z) * 0.3333f);
+		float Grass = On < 0.5f ? 1.0f : 0.5f * Lying, Corn = abs(On - 1.0f) < 0.5f ? 1.0f : 0.0f;
 		float Wheel = abs(Print - 3.0f) < 0.5f ? 1.0f : 0.0f, Mat = abs(Print - 4.0f) < 0.5f ? 1.0f : 0.0f, Churned = Print > 4.5f ? 1.0f : 0.0f, Printed = 1.0f - max(Mat, Churned);
 
 		// The pictures. Torn earth lies by the field's own metres, turned, so that no two tracks are torn alike; the pressed
@@ -63,20 +68,24 @@ struct LandTrackFns
 		float Column = min(Print, 3.0f);
 		float4 M = LT_READ(Prints, Two((Column + 0.5f + 0.43860f * clamp(Uv.x, -1.1f, 1.1f)) * 0.25f, Uv.y * 0.0625f), Two(Gx.x * 0.10965f, Gx.y * 0.0625f), Two(Gy.x * 0.10965f, Gy.y * 0.0625f));
 
-		// How far from the track's middle: 1 at its edge. Ragged, by the clods; a churned print is a blunt oval.
+		// How far from the track's middle: 1 at its edge. Ragged, by the clods; a churned print is a blunt oval that has run out
+		// before its strip's four edges (they stood on the snow as straight cuts: 25 December).
 		float A = abs(Uv.x);
-		float2 Oval = Two(A * 0.62f, abs(Uv.y));
-		float From = lerp(A, 0.6f + 0.62f * sqrt(sqrt(Oval.x * Oval.x * Oval.x * Oval.x + Oval.y * Oval.y * Oval.y * Oval.y)), Churned);
+		float2 Oval = Two(A * 0.4348f, abs(Uv.y));
+		float Round = sqrt(sqrt(Oval.x * Oval.x * Oval.x * Oval.x + Oval.y * Oval.y * Oval.y * Oval.y));
+		float From = lerp(A, 0.2f + 1.6f * Round, Churned);
 		float Floor = 1.0f - Ease(0.93f, 1.04f, From + 0.20f * Fine + 0.10f * Broad);
 		// (what she threw up beside it: a rough lip close by, single clods farther off)
 		float Off = From + 0.55f * Broad - 0.75f * Fine;
 		float Lip = (1.0f - Floor) * (1.0f - Ease(1.12f, 1.62f, Off));
 		float Crumbs = (1.0f - Floor) * Ease(0.17f, 0.25f, Fine - 0.20f * (From - 1.0f) + 0.25f * Broad) * (1.0f - Ease(1.8f, 2.3f, From));
-		float Beside = max(Lip, Crumbs) * (1.0f - 0.75f * Mat);
+		float Beside = max(Lip, Crumbs) * (1.0f - 0.75f * Mat) * (1.0f - Churned * Ease(0.80f, 0.97f, Round));
 
-		// The paints. Soil: this field's own, dark and damp where it is freshly turned, its clods' tops drying.
+		// The paints. Soil: this field's own, dark and damp where it is freshly turned, its clods' tops drying. Sand, gravel
+		// and stone hold no damp: torn, they are the same pale ground a little deeper in tone, their print half run in.
 		float3 Loam = Mixed(Ground, float3(0.350f, 0.290f, 0.215f), 0.78f - 0.16f * (1.0f - Grass));
 		float3 Soil = Loam * ((1.0f - 0.10f * How.z) * (0.96f + 0.40f * Fine));
+		Soil = Mixed(Soil, Ground * (0.88f + 0.30f * Fine), Sand);
 		// (grass laid flat shows its pale undersides in streaks; straw its shine)
 		float Streak = L.w - 0.5f;
 		float3 Pressed = Mixed(Ground, float3(0.47f, 0.45f, 0.26f), 0.30f) * (0.90f + 0.42f * Streak);
@@ -93,7 +102,7 @@ struct LandTrackFns
 		Under = Mixed(Under, Mixed(Packed, float3(0.36f, 0.31f, 0.26f), 0.85f * Through), Snow);
 		// (the print itself: squeezed ridges drier, slots wet and out of the sky's light)
 		float Open = lerp(1.0f, (0.64f + 0.40f * M.w) * (0.88f + 0.18f * M.z), Printed);
-		Under = Under * lerp(1.0f, Open, How.x);
+		Under = Under * lerp(1.0f, Open, How.x * (1.0f - 0.5f * Sand));
 		// (between the tracks the stalks lie flat and the earth shows between them)
 		Under = Mixed(Under, Mixed(Soil * 0.95f, Straw, saturate(0.62f + 1.9f * Streak - 0.6f * Broad)), Mat * Corn);
 

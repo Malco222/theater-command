@@ -17,6 +17,7 @@
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/ArmsSound.h"
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
 #include "Battle/AirVapour.h"
@@ -510,6 +511,8 @@ struct FAirBattleState
 	ShipAlarm::Watch Alarm;
 	/** (Row "deepsound", shipLightGuns.) The light guns of the ships below, each size with takes of its own. */
 	ShipGunSound::Guns LightGuns;
+	/** (Row "armsound", Battle/ArmsSound.h.) The aircraft's guns' takes in turn, and the crash of two aircraft. */
+	ArmsSound::Air Arms;
 	std::set<int> AlarmSinking; // (the ships shown going down)
 	/** (Release 2, a raid by night he flies himself, the row flyNight: Battle/AirBattleNight.cpp.) Whether this battle is
 	 * drawn by night; false, and nothing below is used, in any other. The night's own light and lens, its searchlights,

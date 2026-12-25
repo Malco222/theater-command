@@ -161,7 +161,7 @@ struct FShipFineStore::FJob
 	double UnitsPerMetre = 100.0, Face = 0.0, Clock = 0.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
-	bool bMarks = false;
+	bool bMarks = false, bEvenShade = false;
 	TSharedPtr<FShipFineHead, ESPMode::ThreadSafe> Head;
 	TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> Shape;
 	TSharedPtr<ShipDecks::Grid, ESPMode::ThreadSafe> Decks; // (where her decks stand, if asked for: filled from the mesh)
@@ -190,6 +190,10 @@ struct FShipFineStore::FJob
 				{
 					UE_LOG(LogTheater, Warning, TEXT("Stage: %s's crew file is of another near form (%u points, hers has %u): her still figures stay."), *Name, FiguresOf, Mesh.Points);
 				}
+			}
+			if (bEvenShade && Which == ShipFineCore::Form::Near)
+			{
+				ShipFineCore::EvenShade(Mesh);
 			}
 			std::vector<ShipFineCore::Coat> Coats;
 			ShipFineCore::PaintAll(Mesh, Head->Paints, Paint, Coats);
@@ -284,11 +288,12 @@ private:
 	}
 };
 
-FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks)
+FShipFineStore::FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks, bool bInEvenShade)
 	: UnitsPerMetre(InUnitsPerMetre)
 	, Paint(InPaint)
 	, Frost(InFrost)
 	, bMarks(bInMarks)
+	, bEvenShade(bInEvenShade)
 {
 	Paint.bShade = true;
 }
@@ -472,6 +477,7 @@ TSharedPtr<FShipFineShape, ESPMode::ThreadSafe> FShipFineStore::Shape(const FStr
 		Job->Paint = Paint;
 		Job->Frost = Frost;
 		Job->bMarks = bMarks;
+		Job->bEvenShade = bEvenShade;
 		Job->Head = Heads.FindRef(Name);
 		if (const FLeft* Left = Which == ShipFineCore::Form::Near ? Figures.Find(Name) : nullptr)
 		{
@@ -554,6 +560,10 @@ bool FShipFineStore::Model(const FString& Name, ShipFineCore::Form Which, FMinia
 	if (!Hers || !ShipFineParts::ReadMesh(Name, Which, Mesh))
 	{
 		return false;
+	}
+	if (bEvenShade && Which == ShipFineCore::Form::Near)
+	{
+		ShipFineCore::EvenShade(Mesh);
 	}
 	std::vector<ShipFineCore::Coat> Coats;
 	ShipFineCore::PaintAll(Mesh, Hers->Paints, Paint, Coats);

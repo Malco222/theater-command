@@ -1449,5 +1449,28 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- One going down that hits another (AIR-SCENE.md item 199, release 2, 25 December 2026; the row flyCrashes; Brian: "if a
+# plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and
+# try to avoid if possible"). air_collide_test, over a raid whose rules had the switch on: every bomber struck is seen to be, the
+# others get out of the way as heavy bombers can, and with the row off none of it; the scene's side, read from its source; and
+# air_box_apart_test with the row on: nobody else comes near. About 40 seconds. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  OK=1
+  for T in air_collide_test air_box_apart_test; do
+    $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+      "$HERE/$T.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+      -o "$OUT/$T.collide" -pthread || { echo "FAIL: $T does not build with $C"; OK=0; }
+  done
+  if [ "$OK" = 0 ]; then STATUS=1; continue; fi
+  if "$OUT/air_collide_test.collide" "$HERE/data/collide/bremen.json" > "$OUT/air_collide_test.txt" && "$OUT/air_collide_test.collide" --source "$SRC" >> "$OUT/air_collide_test.txt" \
+    && AIR_APART_CRASH=1 AIR_APART_MODELS="$ROOT/Content/Models" "$OUT/air_box_apart_test.collide" "$HERE/data/collide/bremen.json" mac >> "$OUT/air_collide_test.txt"; then
+    echo "pass: one going down that hits another ($C)"
+  else
+    echo "FAIL: one going down that hits another ($C; $OUT/air_collide_test.txt):"
+    grep "FAIL" "$OUT/air_collide_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

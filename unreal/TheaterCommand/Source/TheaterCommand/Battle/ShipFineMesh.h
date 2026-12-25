@@ -55,8 +55,10 @@ class FShipFineStore
 {
 public:
 	/** Paint: as the sea battle's ships are painted (AAirStage::SetShipPaint), with the files' own shade always laid on.
-	 * bInMarks: each point carries what the worn steel's ink asks of it (ShipGritCore::MarkOf); without, nothing. */
-	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks = false);
+	 * bInMarks: each point carries what the worn steel's ink asks of it (ShipGritCore::MarkOf); without, nothing.
+	 * bInEvenShade: that shade kept in the corners of the near forms (ShipFineCore::EvenShade), so that no porthole stands in a
+	 * dark star; without, as the files have it. */
+	FShipFineStore(double InUnitsPerMetre, const ShipPaintCore::Options& InPaint, const ShipIce::Frost& InFrost, bool bInMarks = false, bool bInEvenShade = false);
 	~FShipFineStore();
 
 	/** Whether the game has a finer ship by this name. */
@@ -103,7 +105,7 @@ private:
 	double UnitsPerMetre = 100.0;
 	ShipPaintCore::Options Paint;
 	ShipIce::Frost Frost;
-	bool bMarks = false;
+	bool bMarks = false, bEvenShade = false;
 	double Now = 0.0;
 	TMap<FString, TSharedPtr<FShipFineHead, ESPMode::ThreadSafe>> Heads;
 	TMap<FString, FHeld> Shapes;
