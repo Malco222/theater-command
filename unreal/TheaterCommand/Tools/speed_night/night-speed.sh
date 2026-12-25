@@ -135,6 +135,18 @@
 #                            in the module's first line to the last step. Told too: a head start thrown away, a switch that did not
 #                            act, a search run inside the call or done twice, launches at another heat. TO LOOK AT: speed-groundahead-2's
 #                            three pictures beside speed-groundahead-1's, the same ground (the cloud's 38 runs were the same to the byte)
+#   speed-rulesahead  6 min  BY NAME ONLY (25 Dec)  THE RULES BEGUN BEFORE THE CAMPAIGN TABLE, for a night after Saturday 26 December's (the whole-game
+#                            thread's tc.Speed.RulesAhead, 0 as it comes: a942dbfd4 and fbe7f07d9 on claude/project-thread-9ilk9l; it leaves
+#                            itself out of a game without it). The rules' helper is started before the table and reads its 14 MB book
+#                            beside it. All it can give is the game thread's wait from "Campaign table built" to "Bringing up level for
+#                            play": 0.215 to 0.273 s in the Mac's 46 full logs of 23 December, so it is priced by that wait, not by a
+#                            launch's total. Six launches of speed-groundahead's sitting on the whole world: as built, with it, as built,
+#                            with it, with it, as built. rulesspan.py beside this script reads the logs: each launch's wait, the table's
+#                            own seconds (a table built more slowly with a helper reading beside it would eat the gain) and what the
+#                            rules said of their start; A GAIN, NO GAIN, A LOSS or NOT TO BE TOLD. ITS CONDITION: a launch with the
+#                            switch that has not written "Bringing up level for play" 60 s after "Campaign table built" is stopped, no
+#                            further launch flies with it, and the switch stays 0: the whole-game thread is told. No word of the piece
+#                            changes tc.UI.HomeFront, BuildDoor, HoldOrder or WorldMoves (such a launch throws the head start away)
 #   speed-calmtour    9 min  BY NAME ONLY (25 Dec)  THE CALM TOUR AFTER A MONTH'S END, WHERE THE EYE GOES AFTER EACH STOP, for a night after
 #                            Saturday 26 December's (tc.Speed.SteadyGlide, 0 as it comes; it leaves itself out in a game without it). Each
 #                            stop of the tour near the player lays the whole war as it stood at that step in the frame that sends the eye
@@ -1394,6 +1406,38 @@ grandwar() { local n="$1" eyes="${2:-$GRANDEYES}" how="${3:-}" c b r=""; b="$(di
   echo "    $n: $(grep -c 'Whole look timing: window' "$D/logs/$n.log") windows timed in the whole run, $(ls "$D/shots/$n" 2>/dev/null | grep -c -- '-eye[0-9]') stills of the eyes ($(echo "$eyes" | tr ',' '\n' | grep -c /)), heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
 has() { grep -q "$1" "$P/Source/TheaterCommand/$2" 2>/dev/null; } # (whether the built game has it: asked of its own source, read only)
 out() { echo "[$(date +%T)] $1: $2: left out, not marked"; }
+# the rules begun before the campaign table (25 Dec; the whole-game thread's tc.Speed.RulesAhead, 0 as it comes, read as the launch has it): all it can give is the
+# game thread's wait from "Campaign table built" to "Bringing up level for play", 0.215 to 0.273 s in the Mac's 46 full logs of 23 December, so it is priced by that
+# wait and by launches: the shortest sitting on the whole world (speed-groundahead's steps) as built and with it, "- R - R R -", so that neither side has only the
+# launches that came first. No launch word of the piece touches tc.UI.HomeFront, BuildDoor, HoldOrder or WorldMoves: a launch that changes one of them by
+# -TheaterSet= throws the head start away, by the whole-game thread's own word. Its name first
+# (the whole-game thread's condition: a launch with the switch that has not written "Bringing up level for play" 60 s after "Campaign table built" is stopped by
+# its .stop file, the way run.sh stops a flight as planned, no further launch flies with it and the switch stays 0; a launch flown again is watched again. The
+# engine's earlier line "Bringing World ... up for play" stands before the table and is another text)
+rulescap() { local n="$1" k; while :; do k=0; while [ ! -e "$D/logs/$n.log" ]; do sleep 1; done
+    while [ -e "$D/logs/$n.log" ] && ! grep -a -q "Campaign table built" "$D/logs/$n.log" 2>/dev/null; do sleep 1; done
+    while [ $k -lt ${RULESCAP:-60} ] && [ -e "$D/logs/$n.log" ] && ! grep -a -q "Bringing up level for play" "$D/logs/$n.log" 2>/dev/null; do sleep 1; k=$((k + 1)); done
+    [ $k -ge ${RULESCAP:-60} ] && [ -e "$D/logs/$n.log" ] && { touch "$W/$n.stop"; echo "    $n: NO \"Bringing up level for play\" ${RULESCAP:-60} s AFTER \"Campaign table built\": STOPPED"; }
+    while [ -e "$D/logs/$n.log" ]; do sleep 2; done; done; }
+rulesahead_once() { local n="$1" c wp=""; case " ${*:2} " in *tc.Speed.RulesAhead=1*) rulescap "$n" & wp=$!;; esac
+  fly "$D/tool/timed.sh" "$n" 150 take "-TheaterSteps=$O/rulesahead/ground-ahead.steps.txt" -TheaterScreenSize=medium -TheaterR2RowsAsShipped -TheaterWorld -TheaterFar "${@:2}"; c=$?
+  [ -n "$wp" ] && { kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null; }
+  [ -e "$D/logs/$n.log" ] || return 1; cp "$D/logs/$n.log" "$O/rulesahead/"
+  grep -a -E "Steps: .*(MISSING|NOT AS EXPECTED)" "$O/rulesahead/$n.log" | clean | cut -c1-200 | head -8; grep -a "Rules ahead: " "$O/rulesahead/$n.log" | clean | cut -c1-260 | head -3
+  echo "    $n: heat at the end $("$TC/heat/heat" 2>/dev/null)"; return $c; }
+rulesahead() { local n="$1" b way i=0 c=0 r bad="" told=(); b="$(dirname "$0")/rulesspan.py"; [ -e "$b" ] || b="$D/tool/rulesspan.py"; [ -e "$b" ] || b="$T/speed_night/rulesspan.py"; mkdir -p "$O/rulesahead"
+  [ -e "$b" ] || { echo "    $n: no rulesspan.py beside this script or in the night's tools"; return 1; }
+  cp "$AHEAD/ground-ahead.steps.txt" "$O/rulesahead/" || return 1
+  for way in - R - R R -; do i=$((i + 1)); [ $i -gt 1 ] && [ "$(date +%s)" -ge "$END" ] && { echo "    $n-$i: not begun, too late"; c=1; break; }
+    if [ "$way" = - ]; then rulesahead_once "$n-$i"; r=$?; told+=("$n-$i=as built")
+    elif [ -n "$bad" ]; then echo "    $n-$i: left out: no further launch with tc.Speed.RulesAhead after the one that did not come up"; continue
+    else rulesahead_once "$n-$i" -TheaterSet=tc.Speed.RulesAhead=1; r=$?; told+=("$n-$i=tc.Speed.RulesAhead=1")
+      if ! grep -a -q "Bringing up level for play" "$D/logs/$n-$i.log" 2>/dev/null; then bad=1; c=1
+        echo "    $n-$i: THE GAME DID NOT COME UP WITH tc.Speed.RulesAhead (no \"Bringing up level for play\" in its log): THE SWITCH STAYS 0, and the whole-game thread is to be told"; fi; fi
+    [ $r = 0 ] || c=$r; done
+  r=$(python3 -I "$b" "$O/rulesahead" "${told[@]}" | cut -c1-420); echo "$r"
+  case "$r" in *"NO READING"*|*"DID NOT COME UP"*) echo "    $n: no price of the switch from these launches: not marked, to be flown again once the cause is known"; c=1;; esac
+  echo "    $n: whether the switch goes on is the whole-game thread's to say with these lines"; return $c; }
 # what the far shell holes' bare level saves the chip late in a fight (the thread "Improve graphics while cutting waste": tc.Speed.FarHolesBare, 0 as it comes; 1 a
 # settled piece of the holes is baked with a second level, without the loose soil that does not stand out, drawn from where its nearest point is 250 m off; 2 made,
 # held whole; live between 1 and 2, and a launch begun with 0 gives the level only to pieces baked after a turn). The holes of a battle pile up and have no end
@@ -1560,6 +1604,8 @@ piece() { local n="$1"; case "$n" in
   speed-pictures) if has "TheaterPicturesAhead" Campaign/PicturesAhead.cpp; then once "$NOW$n" pictures "$n"; else out "$n" "this game does not know -TheaterPicturesAhead yet"; fi;;
   speed-groundstop) if ! has "tc.Speed.QuietModel" Campaign/TheaterSpeed.cpp; then out "$n" "this game has no tc.Speed.QuietModel"
     elif [ ! -e "$GROUND/ground-stop.steps.txt" ]; then out "$n" "no ground_stop folder beside this script or in $T/speed_night"; else once "$NOW$n" groundstop "$n"; fi;;
+  speed-rulesahead) if ! has "tc.Speed.RulesAhead" Campaign/CampaignSession.cpp; then out "$n" "this game has no tc.Speed.RulesAhead yet (the whole-game thread's a942dbfd4 on claude/project-thread-9ilk9l, not built in)"
+    elif [ ! -e "$AHEAD/ground-ahead.steps.txt" ]; then out "$n" "no ground_ahead folder beside this script or in $T/speed_night"; else once "$NOW$n" rulesahead "$n"; fi;;
   speed-farholes-pro|speed-farholes-nor|speed-farholes-ride|speed-farholes-snow|speed-farholes-city|speed-farholes-dusk) if ! has "tc.Speed.FarHolesBare" Battle/LandCraterFar.cpp; then out "$n" "this game has no tc.Speed.FarHolesBare yet (the thread Improve graphics while cutting waste, 7d6064646 on claude/project-thread-5fwj7q, not built in)"
     elif ! has "TheaterLandEyesEvery=" Battle/LandBattleLive.cpp; then out "$n" "this game has not the thinned stills of a placed eye yet"
     elif [ "$n" = speed-farholes-ride ]; then once "$NOW$n" farholeslook "$n" "$FARHOLESRIDE" 0.5 420 -TheaterLandLive=prokhorovka-1943 -TheaterLandSeed=17
