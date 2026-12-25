@@ -964,6 +964,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, meeting.ts; Brian, 25 December 2026: "host a meeting with your allies".)
 			Add(TEXT("warmeetingrule"), TEXT("War meetings and messages to allies"), TEXT("Write to an ally and ask for one thing, or call your allies to a meeting twice a year: you argue about where to strike, share out who does what, and shake hands. An ally looks after itself. It agrees only when there is something in it for its own side, it weighs its promise again each month and may go back on it, and the game tells you why. Break your own word, and it asks for more next time. Off: allies fight their own war, and nobody asks anybody for anything."),
 				Now.bWarMeeting ? TEXT("ON") : TEXT("OFF"), Now.bWarMeeting);
+			// (Release 2, joinwar.ts; Brian, 25 December 2026: "so it has to be mutually benificial".)
+			Add(TEXT("joinwarrule"), TEXT("Ask an ally to join your war"), TEXT("Ask an ally that is at peace with one of your enemies to declare war on it: SEND WORD under DIPLOMACY, then Join my war. Its staff counts its own troops against his and what it could win, and names what it wants from you. It refuses a war it would lose, and it may go back on its word before the month it named. Works only with war meetings and messages to allies. Off: an ally at peace with your enemy decides alone when to come in."),
+				Now.bJoinWar ? TEXT("ON") : TEXT("OFF"), Now.bJoinWar);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1509,12 +1512,12 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("warmeetingrule"))
+	else if (Id == TEXT("warmeetingrule") || Id == TEXT("joinwarrule"))
 	{
-		// (Release 2, meeting.ts: war meetings and messages to allies) In any month.
+		// (Release 2, meeting.ts: war meetings and messages to allies; joinwar.ts: asking an ally into a war) In any month.
 		if (FCampaignSession* Session = GetSession())
 		{
-			const bool bOn = Session->GetView().bWarMeeting;
+			const bool bOn = Id == TEXT("joinwarrule") ? Session->GetView().bJoinWar : Session->GetView().bWarMeeting;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
