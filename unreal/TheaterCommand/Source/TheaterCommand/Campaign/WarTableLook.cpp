@@ -20,14 +20,15 @@ namespace WarTableLook
 			bool bFlag = false;
 			double Number = 0;
 			std::string Text;
-			std::vector<FValue> Items;
-			std::vector<std::pair<std::string, FValue>> Fields;
+			/** An object's: what each of them is called. */
+			std::string Name;
+			std::vector<FValue> Items, Fields;
 
-			const FValue* Field(std::string_view Name) const
+			const FValue* Field(std::string_view Sought) const
 			{
-				for (const auto& Each : Fields)
+				for (const FValue& Each : Fields)
 				{
-					if (Each.first == Name) { return &Each.second; }
+					if (Each.Name == Sought) { return &Each; }
 				}
 				return nullptr;
 			}
@@ -111,8 +112,9 @@ namespace WarTableLook
 						std::string Name;
 						Skip();
 						if (!String(Name) || !Take(':')) { return false; }
-						Out.Fields.emplace_back(std::move(Name), FValue());
-						if (!Value(Out.Fields.back().second, Deep + 1)) { return false; }
+						Out.Fields.emplace_back();
+						Out.Fields.back().Name = std::move(Name);
+						if (!Value(Out.Fields.back(), Deep + 1)) { return false; }
 					}
 					while (Take(','));
 					return Take('}');
