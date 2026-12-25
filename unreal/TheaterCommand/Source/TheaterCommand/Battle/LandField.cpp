@@ -12059,12 +12059,22 @@ namespace LandField
 			const Rgb8 Own = ColourAt(X, Y);
 			Kept.Lit[2 * K] = static_cast<float>(std::min(1.0, Own.G / std::max(4.0, Tone.G) * PaintOne / 255.0));
 			Kept.Lit[2 * K + 1] = static_cast<float>(std::min(1.0, Own.R / std::max(4.0, Tone.R) * PaintOne / 255.0));
-			// (how far on the way from the ground's colour to the soil's; soot, chaff or dust lie beside that way)
-			const Col Way{ static_cast<double>(Soil.R - Own.R), static_cast<double>(Soil.G - Own.G), static_cast<double>(Soil.B - Own.B) };
+			// (how far on the way from the ground's colour to the soil's, or where a wreck has burnt to the soot's if it lies
+			// nearer to that; chaff or dust lie beside both)
 			const Col Gone{ static_cast<double>(C.R - Own.R), static_cast<double>(C.G - Own.G), static_cast<double>(C.B - Own.B) };
-			const double Long = Way.R * Way.R + Way.G * Way.G + Way.B * Way.B;
-			const double On = Long < 100.0 ? 0.0 : Clamp01((Way.R * Gone.R + Way.G * Gone.G + Way.B * Gone.B) / Long);
-			const double Beside = std::max({ std::abs(Gone.R - On * Way.R), std::abs(Gone.G - On * Way.G), std::abs(Gone.B - On * Way.B) });
+			auto Toward = [&Gone, &Own](const Rgb8& To) -> std::pair<double, double> {
+				const Col Way{ static_cast<double>(To.R - Own.R), static_cast<double>(To.G - Own.G), static_cast<double>(To.B - Own.B) };
+				const double Long = Way.R * Way.R + Way.G * Way.G + Way.B * Way.B;
+				const double Far = Long < 100.0 ? 0.0 : Clamp01((Way.R * Gone.R + Way.G * Gone.G + Way.B * Gone.B) / Long);
+				return { Far, std::max({ std::abs(Gone.R - Far * Way.R), std::abs(Gone.G - Far * Way.G), std::abs(Gone.B - Far * Way.B) }) };
+			};
+			std::pair<double, double> Gone1 = Toward(Soil);
+			if (std::any_of(Kept.Burnt.begin(), Kept.Burnt.end(), [K](const std::pair<uint32_t, uint32_t>& Of) { return K >= Of.first && K < Of.second; }))
+			{
+				const std::pair<double, double> Sooty = Toward(Rgb8{ 38, 32, 26 });
+				if (Sooty.second < Gone1.second) Gone1 = Sooty;
+			}
+			const double On = Gone1.first, Beside = Gone1.second;
 			// (and a crest or a bowl, off the ground it lies on, is soil whatever its colour)
 			const double Off = Smooth(0.07, 0.15, std::fabs(M.Positions[3 * K + 2] + OffZ - DrawnZ(X, Y)));
 			const double Share = 1.0 - std::max({ Clamp01((On - 0.02) / 0.83), Smooth(6.0, 46.0, Beside), Off });

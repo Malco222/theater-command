@@ -254,6 +254,9 @@ namespace LandCrater
 			const std::string& Ground);
 		/** How far a vehicle's scorch is laid: the most of her records' Burnt (0: none). */
 		double Scorched(int Of) const;
+		/** Which points of a section are burnt ground and not a hole's (the first, and the one after the last): what lies
+		 * between the ground's colour and theirs is soot, not soil (LandField's ThinPaint::Burnt). */
+		std::vector<std::pair<uint32_t, uint32_t>> BurntPoints(const Place& Where) const;
 		/** How far round her middle a burnt-out vehicle's browned grass reaches, metres (its ring's radius, ragged a tenth
 		 * either way): half her length and 2 m. */
 		static double ScorchReach(double Long) { return 0.5 * std::max(0.0, Long) + 2.0; }
@@ -390,6 +393,8 @@ namespace LandCrater
 			 * BurntX, BurntY: the way the wind laid her soot (a unit way; 0, 0: no wind). */
 			double Burnt = 0.0;
 			int BurntOf = 0;
+			/** The point after its last in that section (a scorch's: BurntPoints). */
+			uint32_t Beyond = 0;
 			double BurntX = 0.0, BurntY = 0.0;
 		};
 		const std::vector<Hole>& All() const { return Holes; }

@@ -590,12 +590,13 @@ namespace LandFieldPicture
 			static std::unordered_map<const LandField::Mesh*, Unpainted> Kept;
 			return Kept;
 		}
-		const Unpainted* UnpaintedOf(const LandField::Ground& G, const LandField::Mesh& M, double Apart)
+		const Unpainted* UnpaintedOf(const LandField::Ground& G, const LandField::Mesh& M, double Apart, const std::vector<std::pair<uint32_t, uint32_t>>& Burnt = {})
 		{
 			if (GroundSurface().Map.Paint.empty()) return nullptr;
 			const auto Put = UnpaintedTiles().try_emplace(&M);
 			if (Put.second)
 			{
+				Put.first->second.Burnt = Burnt;
 				if (Apart < 0.0) G.UnpaintLaid(M, ThrownOn(G), Put.first->second); // (what lies on the ground: a shell hole)
 				else G.Unpaint(M, Apart, Put.first->second.Colours, Put.first->second.Whole);
 			}
@@ -1138,7 +1139,11 @@ namespace LandFieldPicture
 				if (Boxed(T)) Add(T.Near, MatField);
 			if (Holes)
 				for (int P = 0; P < Holes->Holes.Patches(); ++P)
-					for (const LandField::Mesh& Of : Holes->Holes.PatchAt(P).Sections) Add(Of, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, Of, -1.0));
+					for (int Q = 0; Q < static_cast<int>(Holes->Holes.PatchAt(P).Sections.size()); ++Q)
+					{
+						const LandField::Mesh& Of = Holes->Holes.PatchAt(P).Sections[static_cast<size_t>(Q)];
+						Add(Of, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, Of, -1.0, Holes->Holes.BurntPoints({ P, Q })));
+					}
 			Add(G.WaterSheet(), MatWater);
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);

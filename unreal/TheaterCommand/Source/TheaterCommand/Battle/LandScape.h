@@ -556,6 +556,9 @@ namespace LandScape
 		void Bead(double X, double Y, double Z, double Rad, double Tall, const Tone& Top, const Tone& Foot);
 		/** A lumpy rock: a squashed icosphere-like ball of Radius, Height high, its points pushed by a noise of Seed. */
 		void Rock(double CX, double CY, double Radius, double Height, uint64_t RockSeed, const Tone& Lit, const Tone& Under);
+		/** A broken field stone, Radius round and Height high, a share Sunk of its height in the earth: flat faces with
+		 * crisp edges, none of one tone, soil at its foot, a little lichen on what looks up. Rings by Round: how finely. */
+		void Stone(double CX, double CY, double Radius, double Height, double Sunk, uint64_t StoneSeed, const Tone& Lit, const Tone& Under, int Rings = 5, int Round = 9);
 		/** Turned earth as the plough and the harrow leave it, over about a metre: a few broken lumps up to a hand's length
 		 * among their crumbs, no two alike, nothing regular. Every face flat, a dry crust on what looks up and the damp
 		 * earth on what is broken off. Earth is mid grey (128) where the tint is the ground's own colour

@@ -2035,6 +2035,31 @@ int main(int Argc, char** Argv)
 				Check(Dug >= 20 && Edge > 200.0 && Barer < 0.02 * Edge && Deep > 200.0 && Kind == 0.0, "a shell hole's thin edge is the ground itself, its bowl and crest are soil", Fmt("%.0f of %.0f edge points bare", Barer, Edge) + Fmt(", %.0f of %.0f points of bowls not soil", Kind, Deep));
 				Check(Read > 1000.0 && Amiss < 4.0 * Read, "and the surface makes the holes' own colours of what it is given", Fmt("%.1f of 255 off at the mean", Amiss / std::max(1.0, Read)));
 				Check(Unlike == 0.0, "a hole added later leaves the others' as it was", Fmt("%.0f points", Unlike));
+				// (the burnt ground under a wreck: on its way from the ground to soot, the other holes' soil none of it)
+				double Scorched = 0.0, Between = 0.0, Holed = 0.0, Turned = 0.0;
+				for (int K = 0; K < 900 && Scorched < 6.0; ++K)
+				{
+					const double X = F.Width() * (0.06 + 0.88 * ((K * 41) % 100) / 100.0), Y = F.Depth() * (0.06 + 0.88 * ((K * 59) % 97) / 97.0);
+					if (Holes.Dig(X, Y) && G.ParcelAt(X, Y) >= 0 && Holes.AddScorch(K, X, Y, 0.6, 0.8, 6.0, 3.0, 1.0, 0.3, 1.0, "earth")) Scorched += 1.0;
+				}
+				double Burnt = 0.0;
+				All([&](int P, int Q, const LandField::Mesh& M)
+				{
+					LandField::ThinPaint Plain, Told;
+					Told.Burnt = Holes.BurntPoints({ P, Q });
+					G.UnpaintLaid(M, Soil, Plain);
+					G.UnpaintLaid(M, Soil, Told);
+					for (size_t K = 0; K < M.Points(); ++K)
+					{
+						const bool bIn = std::any_of(Told.Burnt.begin(), Told.Burnt.end(), [K](const std::pair<uint32_t, uint32_t>& Of) { return K >= Of.first && K < Of.second; });
+						Burnt += bIn ? 1.0 : 0.0;
+						Between += bIn && Told.Whole[K] > 20 && Told.Whole[K] < 235 ? 1.0 : 0.0;
+						Holed += bIn ? 0.0 : 1.0;
+						Turned += !bIn && Plain.Whole[K] != Told.Whole[K] ? 1.0 : 0.0;
+					}
+				});
+				Check(Scorched >= 3.0 && Between > 0.15 * Burnt && Holed > 0.0 && Turned == 0.0, "burnt ground thins out into the field on its way to soot, and no hole beside it is taken for it",
+				      Fmt("%.0f burnt places", Scorched) + Fmt(", %.0f of %.0f points between", Between, Burnt) + Fmt(", %.0f of %.0f of the holes' turned", Turned, Holed));
 			}
 			// The ground under it: the same points and slopes, and each field's own colour kept, only calmer.
 			LandField::Field Old = F;
