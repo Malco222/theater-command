@@ -408,7 +408,7 @@ namespace
 		std::printf("The opening\n");
 		Table A(false);
 		const Sheet& P = A.Rest(0.3);
-		Check(A.S.D.Waiting() && A.S.D.Pace() == 1.0 && Says(P, "Press Space to take command"), "it waits for him, the fleets steaming on behind the card");
+		Check(A.S.D.Waiting() && A.S.D.Pace() == 1.0 && Says(P, "Space: take command"), "it waits for him, the fleets steaming on behind the card");
 		{
 			Table Long(false);
 			Long.S.T = 43.0;
@@ -995,6 +995,75 @@ namespace
 		Check(A.S.D.Pace() == 8.0 && Says(A.Frame(), "\xC3\x97" "8"), "the chase runs eight times as fast again");
 		A.Key("Minus");
 		Check(A.S.D.Pace() == 4.0, "and a pace key takes that in hand too");
+	}
+
+	/** N: the quiet water passed over on the plot, to the first gun or the next aircraft. */
+	void TheSkip()
+	{
+		std::printf("Straight to the first gun\n");
+		Table A(false);
+		A.Key("N");
+		Check(!A.S.D.Waiting() && A.S.D.Pace() == 8.0, "N on the opening card begins the battle; the dark comes first");
+		A.Rest(0.4);
+		Check(A.S.D.Pace() == 120.0 && Says(A.Frame(), "To the first gun"), "then the quiet goes by at a hundred and twenty");
+		{
+			const Sheet& P = A.S.D.Paint();
+			Check(std::any_of(P.Items.begin(), P.Items.end(), [&P](const Item& I) { return I.What == Shape::Box && I.W > P.Wide - 1.0 && I.H > P.High - 1.0 && I.Fill.A > 0.9; }), "with the sea dark behind the plot");
+		}
+		Check(!A.S.D.TakeArrival(), "no arrival yet");
+		A.M.bQuiet = false;
+		A.Clear();
+		A.Give();
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "IN RANGE") && std::count(A.Heard.begin(), A.Heard.end(), "bell") == 1, "in range: \xC3\x97" "1, said, with a bell");
+		Check(A.S.D.TakeArrival() && !A.S.D.TakeArrival(), "the scene is told once to show him his fleet anew");
+		A.Rest(0.8);
+		{
+			const Sheet& P = A.S.D.Paint();
+			Check(std::none_of(P.Items.begin(), P.Items.end(), [&P](const Item& I) { return I.What == Shape::Box && I.W > P.Wide - 1.0 && I.H > P.High - 1.0; }), "and the dark is gone");
+		}
+		A.Key("N");
+		Check(A.S.D.Pace() == 1.0 && Says(A.Frame(), "no quiet to pass over"), "once the guns fire there is nothing to pass over");
+
+		Table B;
+		B.Key("Space");
+		Check(Says(B.Frame(), "press N to go there now") && B.ClickOn("nextmoment"), "the line under the bar says so, and is its button");
+		B.Rest(0.4);
+		B.Key("N");
+		Check(B.S.D.Pace() == 8.0 && B.S.D.TakeArrival(), "N again stops there");
+		B.Key("N");
+		B.Rest(0.4);
+		B.Key("Space");
+		Check(B.S.D.Pace() == 0.0 && Says(B.Frame(), "PAUSED"), "Space holds the battle where it is");
+		B.Key("N");
+		B.Rest(0.4);
+		Check(B.S.D.Pace() == 120.0, "and N goes on from there");
+		B.Key("Esc");
+		Check(B.S.D.Pace() == 8.0, "Esc ends it");
+		B.S.D.TakeArrival();
+		B.Key("C");
+		B.Key("N");
+		B.Rest(0.4);
+		Check(B.S.D.Looking() == View::Fleet && B.S.D.Pace() == 120.0, "from the film");
+		B.Key("N");
+		Check(B.S.D.Looking() == View::Film && !B.S.D.TakeArrival(), "back to the film");
+		B.Key("C");
+
+		// Aircraft stop it; those he has seen he can pass over, and the next lot stops it again.
+		const auto Raid = [&B](bool bOn) { for (auto& One : B.S.Ships) if (One.Piece == 1) One.bRaided = bOn; };
+		B.Clear();
+		B.Key("N");
+		B.Rest(0.4);
+		Raid(true);
+		B.Frame();
+		Check(B.S.D.Pace() == 1.0 && Says(B.Frame(), "AIRCRAFT OVER YOUR FLEET"), "aircraft over his fleet stop it, at the battle's own pace");
+		B.Key("N");
+		B.Rest(0.6);
+		Check(B.S.D.Pace() == 120.0, "N passes those over");
+		Raid(false);
+		B.Rest(0.3);
+		Raid(true);
+		B.Frame();
+		Check(B.S.D.Pace() == 1.0, "the next ones stop it again");
 	}
 
 	void Asks()
@@ -2339,6 +2408,7 @@ int main(int N, char** V)
 			Groups();
 			LargeFleet();
 			Pace();
+			TheSkip();
 			Asks();
 			Pursuit();
 			News();

@@ -1,7 +1,16 @@
 # Hits on ships, and a ship lost to fire (row `seastruck`, `-TheaterSeaStruck=1`)
 
-Release 2, 24 December 2026. The row is ON by the project coordinator's choice of that day, not the owner's word, who can still say no. It is for the update after that of Saturday 26 December, and stays only if it passes the Mac's check below.
-It began with the owner's words of that day on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
+Release 2, 24 and 25 December 2026. Every row here stays only if it passes the Mac's check below; what fails is switched off and the owner is told.
+
+| Row | Word | State | Whose word |
+|---|---|---|---|
+| `seastruck` hits, smoking holes, a ship burning end to end | `-TheaterSeaStruck=1` | ON for Saturday 26 December | the owner's card of 25 December, "Add them Saturday" (ship explosions and smoke, in air and sea battles) |
+| `seamagazine` a ship whose ammunition blows up breaks in two | `-TheaterSeaMagazine=1` | ON for Saturday; a switch of its own because that card did not name it | shown to the owner by name; a no turns it off |
+| `searock` ships rock when hit | `-TheaterSeaRock=1` | ON for Saturday | "if a boat gets hit shouldnt it rock a bit or a lot?" |
+| `seawreckage` wreckage flies off them | `-TheaterSeaWreckage=1` | ON for Saturday | "i also think debris should come off", then "The debris doesn't look good" of its first film |
+| `seaguns` (sea), `flyShipGuns` (air): machine guns up close | `-TheaterSeaGuns=1`, `-TheaterAirShipGuns` | ON for Saturday 26 December, once the owner has seen it beside today's; a no turns it off | "how about the machine gun fire from the ships" |
+
+It began with the owner's words on all graphics: "Make it look great", "Make this the new go forward standard on all graphicw".
 
 ## What was wrong
 
@@ -14,6 +23,29 @@ It began with the owner's words of that day on all graphics: "Make it look great
 - The smoke starts with the ship's own speed and loses it in a few seconds. Laid without it, a burst on a fast ship stands astern as a black balloon.
 - A ship lost to fire (fate `burn`) catches where she was last struck. The fire runs to both ends of her in some four seconds, grows for three more, and goes with her until her way is off her (`AAirStage::RideWhole`, `Battle::ShipFireMove`). Things go up along her as it reaches them. Her light on the water goes with her.
 - The glow in her smoke ends where her burning deck ends (`Bit::FilmFree`). Tied to the size of the fire alone, it made orange balls in the smoke far astern.
+
+- A hit smokes on: the hole it leaves goes on smoking, less and less, for a minute or more ("The smoke shouldn't just disappear"). The smoke gets thinner and wider as it ends; let it only get smaller and it looks as if it vanished.
+- That smoke comes out of real openings ("Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the ship"): the portholes, doors, vents and gun ports nearest the hit, and the hole itself, on the side that was struck. The table is `Content/Data/Battle/ship-openings.json` (made from the ship models by `Tools/ship_openings`), the smoke `Content/Effects/battle-fx-hullsmoke.json`; `-TheaterSeaNoHullSmoke` leaves it out, to compare.
+- Fire, smoke and water columns grow soft where they touch a ship or the sea (`SEA_TOUCH_HLSL` in M_SeaFilm and M_SeaFire, which must be made again: `TC_REBUILD=M_SeaFilm,M_SeaFire`). Before, a flat picture was cut off along a ruled line there.
+
+## Rocking (`searock`)
+
+`Battle/ShipRock.h`, one plain formula of the time since each blow: a torpedo makes a ship lurch away and roll back and forth, a shell makes a battleship shudder and a destroyer shake hard. Her fires, holes, guns, flag and crew move with her (`AAirStage::SetRocking`).
+
+## Wreckage (`seawreckage`)
+
+`Battle::ShipBits` with `Content/Effects/battle-fx-sea-shipbits.json`: torn plates, planks and splinters in the ship's own grey, that turn over in the air, trail thin smoke and splash down around her. Pieces over some four metres, or nearly black ones, read as paper cut-outs. The kit's dice go by the place and the time of a hit, not by a battle's number.
+
+## Her magazine (`seamagazine`)
+
+`Content/Effects/battle-fx-sea-magazine.json`, `AAirStage::Blast`, `Battle/ShipTorn`: a flash, a column of fire over her masts, great pieces thrown out, a cloud some 400 m high that stands for a minute, and a hull that breaks in two and goes down in halves. Needs `seastruck`. Off: three bursts, and she goes down whole.
+
+## The light guns up close (`seaguns`, `flyShipGuns`)
+
+- `Battle/ShipGunPlaces.h` finds the gun: the ship models have 649 marked light guns on 44 ships, and each stream of tracers now leaves one that can bear on the aircraft and is not firing already, instead of two even rows of points along the deck. `AAirStage::LightGunAt` gives the muzzle as she leans this frame.
+- `Content/Effects/battle-fx-ship-guns.json`, `Battle::DeckRound`: a short tongue of burning gas that is never twice the same and is gone before it turns brown (a flash that cools to brown looks like a puff of dust), thin gun smoke that drifts off along the deck, cases that fall beside the gun, small spurts where low fire meets the sea. Smoke within 320 m of the eye, cases within 60.
+- It costs less than before: eight ships firing seen from 600 m take 392 pieces of the kit's 3,000 against 851.
+- Test: `Tools/ship_guns/run.sh`, over all 44 ships.
 
 It needs the filmed fires (row `seafire`) and nothing new is made for it: no material, no picture. Without the filmed fires the word is refused with a line in the log. With the row off, everything is as before; the kit's test holds the old sums.
 
@@ -33,7 +65,13 @@ Right:
 - a ship lost to fire burns from bow to stern within ten seconds; the flames stay on her deck as she runs on, turns and slows;
 - her smoke is one dark wall that trails astern, red only over the deck.
 
+- smoke comes out of portholes, doors and the hole on the struck side, and thins away over a minute;
+- a ship struck by a torpedo lurches, rolls back and comes to rest within half a minute, with everything on her;
+- `seamagazine`: the cloud stands, the two halves go down apart.
+
 Wrong, and the row stays off:
 - flames beside her or behind her, or a fire that jumps when she turns or when the battle's speed is changed;
 - orange balls in the smoke astern; a black ball that stands still in the air; a hard ruled edge where fire meets deck;
+- smoke that leaves a bare wall, stops at once, or stands beside her in the air; a ship that jumps instead of rolling;
+- wreckage that looks like cut paper, or hangs in the air;
 - Samar under 45 frames a second, or more than 2 frames slower than with the row off.
