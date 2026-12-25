@@ -25,6 +25,17 @@ struct FLandLaid
 	float Even;
 };
 
+// The ground in the rain (the row "falling", M_LandFieldsWet), after all that is told of it dry: Paint its colour, as light
+// (linear); Shine the sky it gives back, the same way; Facing which way it faces (east, north, up); Rough how dull it is to
+// the lamps.
+struct FLandWet
+{
+	float3 Paint;
+	float3 Shine;
+	float3 Facing;
+	float Rough;
+};
+
 struct FLandRows
 {
 	float Pad;
@@ -472,6 +483,145 @@ struct FLandRows
 			float Pale = 1.0f + 0.32f * Track;
 			Out = float3(Out.x * Pale * Mix1(1.0f, Mix1(0.86f, 0.55f, Green), Rank), Out.y * Pale * Mix1(1.0f, Mix1(0.85f, 0.74f, Green), Rank), Out.z * Pale * Mix1(1.0f, Mix1(0.83f, 0.42f, Green), Rank));
 		}
+		return Out;
+	}
+
+	// ---- The ground in the rain.
+
+	// The rings that drops make on standing water: one to a cell of a lattice, each spreading from a place of its own and
+	// dying away, and then another. How the water leans, east and north. Fall: how hard it rains, 0 to 1; Time: seconds.
+	float2 Rings(float2 Place, float Cell, float Salt, float Time, float Fall)
+	{
+		float X = floor(Place.x / Cell);
+		float Y = floor(Place.y / Cell);
+		float Beat = Time * 1.6f + 7.0f * Dice(X + Salt, Y);
+		float Nth = floor(Beat);
+		float Age = Beat - Nth;
+		Nth = Nth - 64.0f * floor(Nth / 64.0f);
+		float A = Dice(X + 3.0f * Nth, Y + Salt);
+		float B = Dice(X + Salt, Y + 5.0f * Nth);
+		float On = Dice(X + 7.0f * Nth, Y + 11.0f) < 0.25f + 0.65f * Fall ? 1.0f : 0.0f;
+		float East = Place.x - (X + 0.32f + 0.36f * A) * Cell;
+		float North = Place.y - (Y + 0.32f + 0.36f * B) * Cell;
+		float Far = max(sqrt(East * East + North * North), 0.0005f);
+		float Off = (Far - 0.42f * Cell * Age) / (0.055f * Cell + 0.03f * Cell * Age);
+		float Lean = On * (1.0f - Age) * (1.0f - Age) * sin(3.2f * Off) * Clamp01(1.0f - 0.16f * Off * Off) * Clamp01((0.32f * Cell - Far) / (0.06f * Cell) + 1.0f);
+		return float2(Lean * East / Far, Lean * North / Far);
+	}
+
+	// How much of the ground's low places holds water there, 0 to 1 on the whole: a street's gutters and its worn hollows, a
+	// lane's wheel ruts, ploughed land between its furrows, trodden and bare earth; none in standing corn, which drinks it,
+	// and hardly any in grass.
+	float Standing(float4 Near, float4 Said, float4 Read, float Rim, float Natural, float Green, float Worn, float PatchA)
+	{
+		float K = Kind(Near);
+		float Share = 0.17f * (1.0f - Green) + 0.24f * Worn + 0.012f;
+		if (K > 0.5f) Share = 0.0f;
+		if (K > 1.5f) Share = 0.05f;
+		if (K > 2.5f) Share = 0.17f + 0.6f * (0.5f - Read.z);
+		if (K > 3.5f) Share = 0.08f;
+		float Half = LaneHalf(Near);
+		if (Half > 0.1f)
+		{
+			float D = abs(Said.z * 255.0f - 128.0f) / 16.0f + (PatchA - 0.5f) * 0.5f;
+			float Off = abs(D - (Half > 2.9f ? Half * 0.48f : 0.0f));
+			Share = Mix1(Share, 0.10f + 0.58f * Clamp01(1.25f - abs(Off - 0.78f) / 0.40f), Clamp01((Half + 0.4f - D) / 0.4f));
+		}
+		if (K > 4.5f) Share = Rim < -1.6f ? 0.20f : (Rim < 0.0f ? 0.07f : 0.15f + 0.30f * Clamp01(1.0f - abs(Rim - 0.45f) / 0.55f));
+		return Mix1(0.16f, Share, Natural);
+	}
+
+	// The open sky's light toward Way (its up): Low at the skyline, w how fast it falls off with height, High overhead.
+	float3 Heavens(float Up, float4 Low, float4 High)
+	{
+		float T = exp(-max(Up, 0.0f) * Low.w);
+		return float3(High.x + (Low.x - High.x) * T, High.y + (Low.y - High.y) * T, High.z + (Low.z - High.z) * T);
+	}
+
+	// The ground as rain leaves it, from what it was dry. Water stands in its low places, crisp at its edge, with a rim of
+	// sodden earth; a film of it lies on all the rest, most on a street's setts, least on grass; both give the sky back, the
+	// more the flatter one looks along them, but for what stands round about (the trees; a street's houses, seen across it).
+	// Paint: light, not as a mesh keeps it. Facing: the dry ground's, with all its grain; Up: how level the ground itself lies, its own
+	// facing's height. Ray: from the eye to the place. Natural: 0 on torn soil. Read: what lies in rows there. Bare: how much
+	// of the ground no sand hides. Fine: how light its grain is. Rain: how wet the ground is, how hard it rains, the seconds; w how strong the mirror is. Low, High: Heavens'.
+	FLandWet Wetted(float3 Paint, float3 Facing, float Up, float3 Ray, float4 Near, float4 Said, float4 Read, float Natural, float Bare, float Green, float Worn, float Fine, float PatchA, float2 Place, float Pixel, float4 Rain, float4 Low, float4 High)
+	{
+		FLandWet Out;
+		float K = Kind(Near);
+		float Street = K > 4.5f ? 1.0f : 0.0f;
+		float Rim = Street > 0.5f ? (Said.w * 255.0f - 128.0f) / 16.0f : 0.0f;
+		float Road = Street * Clamp01((Rim + 1.6f) / 0.2f);
+		float Wet = Clamp01(Rain.x);
+
+		// Where water stands: how low a place lies, 0 to 1, each about as often as the next, against how much of it is under.
+		float Lies = 0.40f * Lump(Place.x * 0.19f + 3.0f, Place.y * 0.19f) + 0.30f * Lump(Place.y * 0.57f, Place.x * 0.57f + 19.0f) + 0.19f * Lump(Place.x * 1.9f, Place.y * 1.9f + 41.0f) + 0.11f * Lump(Place.y * 5.3f + 7.0f, Place.x * 5.3f);
+		float High1 = Clamp01(0.5f + 2.8f * (Lies - 0.5f)) + 0.05f * (Fine - 0.5f) * Clamp01(1.5f - Pixel / 0.02f);
+		float Flat = Clamp01((Up - 0.982f) / 0.014f);
+		float Share = Standing(Near, Said, Read, Rim, Natural, Green, Worn, PatchA) * Flat * Bare * (0.35f + 0.95f * Wet);
+		float Edge = 0.010f + 0.9f * Pixel;
+		float Under = Share - High1;
+		float Pool = Clamp01(Under / Edge + 0.5f) * Clamp01(40.0f * Share);
+		Pool = Mix1(Pool, Share, Clamp01(0.8f * Pixel / 1.2f - 0.6f));
+		float Sodden = Clamp01(1.0f + Under / 0.10f) * Clamp01(20.0f * Share) * (1.0f - Pool) * Clamp01(1.6f - Pixel);
+
+		// What is under it: darker, and through a hand of water the bed, browned by what the water carries.
+		float Dark = 1.0f - Wet * (0.50f * Road + 0.26f * (1.0f - Road) * (1.0f - Green) + 0.10f * Green);
+		Dark = Dark * (1.0f - 0.34f * Sodden);
+		float Deep = Clamp01(Under / 0.12f);
+		float Silty = 0.35f + 0.4f * Deep; // (stirred up out of the same soil: pale over clay, all but black over black earth)
+		float3 Bed = float3(Mix1(0.62f * Paint.x, 0.34f * Paint.x + 0.020f, Silty), Mix1(0.60f * Paint.y, 0.32f * Paint.y + 0.017f, Silty), Mix1(0.56f * Paint.z, 0.28f * Paint.z + 0.012f, Silty));
+		Out.Paint = float3(Mix1(Paint.x * Dark, Bed.x, Pool), Mix1(Paint.y * Dark, Bed.y, Pool), Mix1(Paint.z * Dark, Bed.z, Pool));
+
+		// Which way it faces: the wet stones and clods as they lie, their finest grain filled; the water level, but for the rings.
+		float Close = Clamp01(1.6f - Pixel / 0.009f);
+		float2 Ring = Rings(Place, 0.17f, 0.0f, Rain.z, Rain.y);
+		float2 More = Rings(float2(Place.y + 5.31f, Place.x + 1.77f), 0.23f, 29.0f, Rain.z, Rain.y);
+		float RingsHow = 0.30f * Close * Clamp01(3.0f * Rain.y);
+		float3 Film = float3(0.72f * Facing.x, 0.72f * Facing.y, Facing.z);
+		float3 N = float3(Mix1(Film.x, RingsHow * (Ring.x + More.y), Pool), Mix1(Film.y, RingsHow * (Ring.y + More.x), Pool), Mix1(Film.z, 1.0f, Pool));
+		float Size = max(sqrt(N.x * N.x + N.y * N.y + N.z * N.z), 0.0001f);
+		N = float3(N.x / Size, N.y / Size, N.z / Size);
+		Out.Facing = N;
+
+		// How much of the sky it gives back: a sheet of water by how flat one looks along it, less where the drops break it up;
+		// a wet stone or clod is a rougher mirror, and grass hardly one.
+		float Meets = Clamp01(-(Ray.x * N.x + Ray.y * N.y + Ray.z * N.z));
+		float T = 1.0f - max(Meets, 0.05f * (1.0f - Pool));
+		float Steep = T * T * T * T;
+		float Broken = (1.0f - Close) * (0.05f + 0.10f * Rain.y);
+		float Sheet = 0.021f + 0.979f * Steep / (1.0f + 9.0f * Broken);
+		float Skin = (0.80f * Road + 0.42f * (1.0f - Road) * (1.0f - Green) + 0.10f * Green * (1.0f - Road)) * (1.0f + 0.5f * Sodden);
+		float Coat = Wet * Bare * min(Skin, 0.9f) * (0.030f + 0.95f * Steep / (1.0f + 0.9f * (1.0f - Road)));
+		float Mirror = Mix1(Coat, Sheet, Pool) * Rain.w;
+
+		// What it gives back: the sky, or the dark of what stands about, higher across a street than along it.
+		float Turn = 2.0f * (Ray.x * N.x + Ray.y * N.y + Ray.z * N.z);
+		float3 Off = float3(Ray.x - Turn * N.x, Ray.y - Turn * N.y, Ray.z - Turn * N.z);
+		float Level = max(sqrt(Off.x * Off.x + Off.y * Off.y), 0.0001f);
+		float Angle = Way(Near);
+		float Across = abs(Off.x * cos(Angle) + Off.y * sin(Angle)) / Level;
+		float Shade = Clamp01(1.5f - (0.3f * Paint.x + 0.59f * Paint.y + 0.11f * Paint.z) / 0.045f);
+		float Stands = Mix1(0.045f + 0.30f * Shade, 0.06f + 0.62f * Across * Across, Street);
+		float Ragged = Stands * (0.65f + 0.7f * Lump(Place.x * 0.7f + 11.0f * Off.x, Place.y * 0.7f + 11.0f * Off.y));
+		float Soft = Mix1(0.16f, 0.03f + 0.2f * Broken, Pool);
+		float Open = Clamp01((max(Off.z, 0.0f) + Mix1(0.11f, 0.0f, Pool) - Ragged) / Soft + 0.5f);
+		float3 Sky = Heavens(max(Off.z, 0.0f) + 0.5f * Soft, Low, High);
+		float Given = Mirror * (0.20f + 0.80f * Open);
+		Out.Shine = float3(Sky.x * Given, Sky.y * Given, Sky.z * Given);
+		Out.Paint = float3(Out.Paint.x * (1.0f - Mirror), Out.Paint.y * (1.0f - Mirror), Out.Paint.z * (1.0f - Mirror));
+
+		// The drops that burst on hard ground, a spark each for a moment, close by.
+		float Cell = 0.09f;
+		float X = floor(Place.x / Cell);
+		float Y = floor(Place.y / Cell);
+		float Nth = floor(Rain.z * 11.0f + 13.0f * Dice(X, Y + 5.0f));
+		Nth = Nth - 64.0f * floor(Nth / 64.0f);
+		float Lands = Dice(X + 5.0f * Nth, Y + 3.0f * Nth + 17.0f) < 0.10f * Rain.y ? 1.0f : 0.0f;
+		float De = Place.x - (X + 0.25f + 0.5f * Dice(X + Nth, Y)) * Cell;
+		float Dn = Place.y - (Y + 0.25f + 0.5f * Dice(X, Y + Nth)) * Cell;
+		float Spark = Lands * Clamp01(1.4f - (De * De + Dn * Dn) / 0.00008f) * Clamp01(1.5f - Pixel / 0.008f) * (1.0f - Pool) * (1.0f - 0.7f * Green);
+		Out.Shine = float3(Out.Shine.x + 0.20f * Spark * Low.x, Out.Shine.y + 0.20f * Spark * Low.y, Out.Shine.z + 0.20f * Spark * Low.z);
+		Out.Rough = Mix1(1.0f - 0.45f * Wet * min(Skin, 0.9f), 0.32f, Pool);
 		return Out;
 	}
 };
