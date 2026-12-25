@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/AirBail.h"
 #include "Battle/AirFlakField.h"
 #include "Battle/AirMarks.h"
 #include "Battle/AirTurret.h"
@@ -485,6 +486,9 @@ namespace AirShow
 		 * (it carries a hit the battle counted) or one that falls beside her. */
 		int Ship = -1;
 		bool bStrikes = false;
+		/** (SetBail) A parachute: the man himself, from the moment he climbs out (Man.bOn; bOpen from when his canopy is
+		 * full). Which aircraft he left: Man.From, her key. */
+		AirBail::Man Man;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */
@@ -628,6 +632,9 @@ namespace AirShow
 		int FallsOnTime = 0, FallsOffTime = 0; // falls that struck the sea or ground within a quarter of the battle's dur, or not
 		double MostOffTime = 0.0;            // air seconds, the worst of those
 		int ChutesOffTime = 0;               // parachutes not opened when the battle said
+		// (SetBail) men seen leaving their aircraft; let out sooner than their canopies' time allows, since she was near
+		// the ground; not shown at all, since she was in it or a moment from it; and come down, on land and in the sea
+		int BailsOut = 0, BailsLow = 0, BailsNone = 0, BailsDown = 0, BailsAtSea = 0;
 		int HitsShown = 0, FiresOut = 0, Regained = 0, Ditched = 0;
 		// The fighter pilots (the pilots' section of AirShow.cpp):
 		int Fights = 0;                    // fighter groups that came to blows
@@ -1010,6 +1017,21 @@ namespace AirShow
 		void SetEngineSpent(bool bOn) { bEngineSpent = bOn; }
 		bool EngineSpent() const { return bEngineSpent; }
 		double SpentOil = 9.0, SpentWind = 15.0, SpentCoolant = 14.0, SpentThin = 14.0, SeizeAfter = 24.0, SeizeRunDown = 2.2;
+		/**
+		 * Crews who bail out (AIR-SCENE.md item 176; Brian, 25 December 2026: "remember parachutes and realistic graphics if
+		 * they can bail out"). The battle says how many get out of an aircraft and when each canopy opens (Event::Chutes,
+		 * ChuteAt), and that is kept to the frame. Before, a canopy was put into the air under her at that moment, dropped
+		 * 1.6 s unopened, and was gone as it touched the ground. With this on each is a man (AirBail.h): he leaves by his own
+		 * hatch or over the side, OpenS and a free fall of 0.4 to 2.4 s before that moment, at her speed; his canopy is full
+		 * on it; he drifts with the smoke's wind and swings; and he is seen for AirBail::DownS once he is down. The sound is
+		 * where he is as his canopy fills. A man who could not be under an open canopy 30 m up is let out sooner, or, from
+		 * lower than 100 m, not shown (nobody is ever shown to come to harm). The dice the show throws are thrown as before,
+		 * so all else goes as it did. Off here; the air battle has it on (-TheaterAirOldChutes: off). Off: as before, to the
+		 * byte.
+		 */
+		void SetBail(bool bOn, const Vec& Wind = Vec(3.0, -2.0, 0.0)) { bBail = bOn; BailWind = Wind; }
+		bool Bail() const { return bBail; }
+		const Vec& BailsIn() const { return BailWind; }
 		/**
 		 * A ship is struck when the bombs come down (AIR-SCENE.md item 148, 24 December 2026). The battle counts a dive
 		 * strike's hits in the moment its bombers are over the ships, and the show held each a fixed 30 air s; but a dive
@@ -1600,6 +1622,9 @@ namespace AirShow
 			double Ended = -1.0;     // fall seconds when it struck the sea or ground (a ditching floats a while)
 			std::vector<double> ChuteTimes; // fall seconds when each parachute opens, as the battle said
 			int ChuteNext = 0;
+			// (SetBail) when each of her crew leaves her and when his canopy is full (fall seconds), and which is next to go
+			std::vector<double> BailAt, BailFull;
+			int BailNext = 0;
 			std::vector<std::pair<double, std::string>> TrailPlan; // air times its trail changes kind ("" stops it)
 			bool bShown = true;
 			bool bJoining = false;   // a replacement still closing up to its slot
@@ -2014,6 +2039,8 @@ namespace AirShow
 		bool bStragFall = false;             // (SetStragFall)
 		bool bEngineOut = false;             // (SetEngineOut)
 		bool bEngineSpent = false;           // (SetEngineSpent)
+		bool bBail = false;                  // (SetBail)
+		Vec BailWind = Vec(3.0, -2.0, 0.0);
 		bool bShipStruck = false;            // (SetShipStruck)
 		/** (SetShipStruck) A dive strike on ships, by its group: how many of its bombs have been let go at each ship, the
 		 * air time its first came down (-1: none yet) and that a hit no bomb was left to carry was last shown. */
@@ -2437,6 +2464,12 @@ namespace AirShow
 		ShipGuns::Plane PlaneOf(const Craft& C) const;
 		void ShotsOut(const std::vector<ShipGuns::Shot>& Fired);
 		void SmallThings(double Dt);
+		/** (SetBail) When each of a falling aircraft's crew leaves her; those whose moment it is let out, and those climbing
+		 * out moved along with her (Moved: the way she goes now; bAll: she is coming apart, whoever is left goes now). */
+		void PlanBail(Craft& C, const Event& E);
+		void LetOut(Craft& C, const Vec& Moved, double Dt, bool bAll);
+		/** (SetBail) Dt of a man's way; false once he is to be seen no more. */
+		bool FlyMan(Thing& T, double Dt);
 		void StartFall(Craft& C, const Event& E);
 		/** A falling aircraft blown apart: the flash, the pieces, the model gone (explode, or a burning one's boom). */
 		void BlowApart(Craft& C, bool bFireball);
