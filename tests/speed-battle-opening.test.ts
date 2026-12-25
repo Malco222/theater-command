@@ -45,7 +45,7 @@ describe('a land battle\'s opening', () => {
       expect(own).toHaveLength(1);
       expect(own[0]).toMatch(new RegExp(`^\\t\\t\\{ TEXT\\("${id}"\\), EKind::Variable, TEXT\\("Speed: [^"]+"\\), TEXT\\("[^"]{80,}Off: [^"]+"\\), TEXT\\("tc\\.Speed\\.${name}"\\), true, TEXT\\("ON by `));
       expect(own[0]).toContain('card of 25 Dec 2026 15:09Z');
-      const entry = between(source('Campaign/TheaterSpeed.h'), ` *   tc.Speed.${name} `, name === 'BattleCard' ? ' * And the census' : ' *   tc.Speed.BattleCard ');
+      const entry = between(source('Campaign/TheaterSpeed.h'), ` *   tc.Speed.${name} `, name === 'BattleCard' ? ' *   tc.Speed.QuickField ' : ' *   tc.Speed.BattleCard ');
       expect(entry).toContain(`the ship list's row "${id}" sets it on`);
     }
   });
@@ -132,7 +132,7 @@ describe('the night\'s piece that times them', () => {
     expect(night).toContain('speed-landopen) if has "tc.Speed.StraightCloth" Campaign/TheaterSpeed.cpp && has "tc.Speed.BattleCard" Campaign/TheaterSpeed.cpp; then once "$NOW$n" landopen "$n"');
     // (the ship list sets both on, so the launches without them say so)
     expect(piece).toContain('bare=tc.Speed.StraightCloth=0,tc.Speed.BattleCard=0;');
-    expect(piece).toContain('for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" "$bare";');
+    expect(piece).toContain('for way in "$bare" tc.Speed.StraightCloth=1,tc.Speed.BattleCard=0 "tc.Speed.StraightCloth=1,tc.Speed.BattleCard=1$TELLSTILL" $quick "$bare";'); // ($quick: tests/speed-quick-field.test.ts)
     expect(piece).toContain('"-TheaterSet=$way"');
   });
 

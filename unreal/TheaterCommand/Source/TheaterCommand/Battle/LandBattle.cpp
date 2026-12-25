@@ -243,6 +243,46 @@ namespace LandParts
 		return !F.Trial.empty() && F.Tried(Word);
 	}
 
+	/** The two inks of the men dressed in real cloth (-TheaterLandClothMen; ALandBattle::MakeMen), near and far; false where
+	 * the battle does not dress its men, or has not both. */
+	static bool ClothInks(bool bManInk, UMaterialInterface*& Near, UMaterialInterface*& Far)
+	{
+		if (!bManInk || !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandClothMen")))
+		{
+			return false;
+		}
+		Near = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandCloth.M_LandCloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		Far = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandClothFar.M_LandClothFar"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		return Near && Far;
+	}
+
+	/** How this battle reads its soldier files (Battle/LandSoldiers.h). bClothMen: ClothInks's word. */
+	static LandSoldiers::FHow SoldiersHow(bool bClothMen)
+	{
+		LandSoldiers::FHow How;
+		How.bWorn = WholeLook::WornOn();
+		How.bCloth = bClothMen;
+		// (his winter dress in cloth, soldier_SOV_winter: a switch of its own, -TheaterLandWinterCloth, the row "wintercloth";
+		// without it he fights from November to March as his usual winter file draws him, and every other man stays dressed)
+		How.bWinterCloth = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWinterCloth"));
+		// Soldiers at the vehicles' detail (release 2, -TheaterLandDetailMen; Brian, 23 November: "the soldiers at the same
+		// level of artistic detail as the vehicles, tanks, and planes"): where the soldiers thread has made an army's
+		// detailed man (Models/Soldiers/Detail/soldier_<ARMY>.json, the German rifleman first), he is drawn in its place,
+		// and his gore twin is read from the same folder (a twin is fitted to its own man's body). Off: the Detail folder
+		// is not read. A detailed file that does not load falls back to the usual one.
+		How.bDetail = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen"));
+		// Men under fire down on one knee or flat on their faces, not bent double (release 2, the trial word "crouch";
+		// LandMenCrouch.h): two poses made from each file's own clips as it is read, before the crowd takes it.
+		How.bCrouch = OnTrial("crouch") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrouch"));
+		// Men up at a trench's front wall, and a gunner with his gun on its bank (release 2, the trial word "trenches";
+		// LandMenTrench.h): made the same way.
+		How.bTrench = OnTrial("trenches");
+		// (their gore twins, and those in cloth that tears: MakeMen)
+		How.bGore = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandGore"));
+		How.bTorn = !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTornCloth"));
+		return How;
+	}
+
 	/** The ground's surface with the fields' rows and the lanes' tracks (release 2, "fieldrows": M_LandFields,
 	 * build_content.py); none with the word off, or without it (Tools/build_content.sh not run since it came), said once. */
 	static UMaterialInterface* RowedGround()
@@ -570,27 +610,79 @@ namespace LandParts
 		}
 	}
 
-	static UStaticMesh* ThingMesh(UObject* Owner, const FName& Name, const LandField::BaseMesh& Base, const FVector3f& Tint, UMaterialInterface* Ink, UMaterialInterface* LeafInk, double U,
-		const TArray<FThingLevel>& Further, bool bOnBark)
+	/** What a thing's mesh is made of: its levels, the nearest first, each one's body on the paint and its leaves. */
+	struct FThingParts
 	{
-		// (its wood's bark where its paint is M_LandBark, near the eye alone: the levels further off have none)
-		const bool bRinds = bOnBark && !Base.Near.Uvs.empty() && Base.Near.Uvs.size() == 2 * Base.Near.Points();
-		TArray<const LandField::Mesh*> Levels;
-		Levels.Add(&Base.Near);
-		for (const FThingLevel& Level : Further)
+		/** Its wood carries the bark, where its paint is M_LandBark: near the eye alone, the levels further off have none. */
+		bool bRinds = false;
+		/** Its leaves on their cards with the leaves' material, a second section. */
+		bool bCards = false;
+		struct FOne
 		{
-			Levels.Add(Level.Mesh);
-		}
-		// The near level's leaves (a hedge shrub's, a tree's): on their cards with the leaves' material, its second
-		// section; without that material, the solid sprigs in the first, on the paint.
-		const bool bCards = LeafInk && !Base.Cards.Empty() && Base.Cards.Uvs.size() == 2 * Base.Cards.Points();
-		const LandField::Mesh* Leaves = bCards ? &Base.Cards : Base.Sprigs.Empty() ? nullptr : &Base.Sprigs;
-		// (a further level's leaves, on their cards alike where it has some)
-		const auto CardsAt = [&](int32 L) -> const LandField::Mesh*
-		{
-			const LandField::Mesh* Its = L == 0 ? Leaves : Further[L - 1].Cards;
-			return L == 0 || (bCards && Its && !Its->Empty() && Its->Uvs.size() == 2 * Its->Points()) ? Its : nullptr;
+			const LandField::Mesh* Body = nullptr;
+			const LandField::Mesh* Leaves = nullptr;
 		};
+		TArray<FOne> Levels;
+
+		FThingParts(const LandField::BaseMesh& Base, const TArray<FThingLevel>& Further, bool bLeafInk, bool bOnBark)
+		{
+			bRinds = bOnBark && !Base.Near.Uvs.empty() && Base.Near.Uvs.size() == 2 * Base.Near.Points();
+			// The near level's leaves (a hedge shrub's, a tree's): on their cards with the leaves' material, its second
+			// section; without that material, the solid sprigs in the first, on the paint.
+			bCards = bLeafInk && !Base.Cards.Empty() && Base.Cards.Uvs.size() == 2 * Base.Cards.Points();
+			Levels.Add({ &Base.Near, bCards ? &Base.Cards : Base.Sprigs.Empty() ? nullptr : &Base.Sprigs });
+			for (const FThingLevel& Level : Further)
+			{
+				// (a further level's leaves, on their cards alike where it has some)
+				const LandField::Mesh* Its = Level.Cards;
+				Levels.Add({ Level.Mesh, bCards && Its && !Its->Empty() && Its->Uvs.size() == 2 * Its->Points() ? Its : nullptr });
+			}
+		}
+	};
+
+	/** (tc.Speed.StraightMesh, tc.Speed.QuickField) A thing's levels for the drawing buffers: the same points and triangles
+	 * as ThingMesh's own way makes, in the same order. On any thread. */
+	static TArray<StraightMesh::FLevel> ThingLevels(const FThingParts& Of, const FVector3f& Tint, double U)
+	{
+		TArray<StraightMesh::FLevel> Straight;
+		Straight.SetNum(Of.Levels.Num());
+		for (int32 L = 0; L < Of.Levels.Num(); ++L)
+		{
+			StraightMesh::FLevel& To = Straight[L];
+			const LandField::Mesh* Parts[2] = { Of.Levels[L].Body, Of.Levels[L].Leaves };
+			To.Points.Reserve(static_cast<int32>(Parts[0]->Points() + (Parts[1] ? Parts[1]->Points() : 0)));
+			To.Corners.Reserve(static_cast<int32>(3 * (Parts[0]->Tris() + (Parts[1] ? Parts[1]->Tris() : 0))));
+			To.Begin(0);
+			for (int32 Part = 0; Part < 2; ++Part)
+			{
+				if (!Parts[Part])
+				{
+					continue;
+				}
+				const LandField::Mesh& M = *Parts[Part];
+				const bool bOnCards = Part == 1 && Of.bCards;
+				if (bOnCards)
+				{
+					To.Begin(1);
+				}
+				const uint32 First = static_cast<uint32>(To.Points.Num());
+				for (size_t K = 0; K < M.Points(); ++K)
+				{
+					To.Points.Add(ThingPoint(M, K, Tint, bOnCards, Of.bRinds && L == 0 && Part == 0, U));
+				}
+				CornersOf(M, First, To.Corners);
+			}
+		}
+		return Straight;
+	}
+
+	/** Filled: its buffers, filled over the cores already (tc.Speed.QuickField, LayThings); none, or none that are valid: made
+	 * here. */
+	static UStaticMesh* ThingMesh(UObject* Owner, const FName& Name, const LandField::BaseMesh& Base, const FVector3f& Tint, UMaterialInterface* Ink, UMaterialInterface* LeafInk, double U,
+		const TArray<FThingLevel>& Further, bool bOnBark, StraightMesh::FFilled* Filled = nullptr)
+	{
+		const FThingParts Of(Base, Further, LeafInk != nullptr, bOnBark);
+		const bool bCards = Of.bCards;
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
 		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
 		if (bCards)
@@ -598,42 +690,9 @@ namespace LandParts
 			Made->GetStaticMaterials().Add(FStaticMaterial(LeafInk, TEXT("Leaves")));
 		}
 		// (tc.Speed.StraightMesh: the same points and triangles, in the same order, straight to the drawing buffers)
-		bool bStraight = false;
-		if (TheaterSpeed::StraightMesh())
-		{
-			TArray<StraightMesh::FLevel> Straight;
-			Straight.SetNum(Levels.Num());
-			for (int32 L = 0; L < Levels.Num(); ++L)
-			{
-				StraightMesh::FLevel& To = Straight[L];
-				const LandField::Mesh* Parts[2] = { Levels[L], CardsAt(L) };
-				To.Points.Reserve(static_cast<int32>(Parts[0]->Points() + (Parts[1] ? Parts[1]->Points() : 0)));
-				To.Corners.Reserve(static_cast<int32>(3 * (Parts[0]->Tris() + (Parts[1] ? Parts[1]->Tris() : 0))));
-				To.Begin(0);
-				for (int32 Part = 0; Part < 2; ++Part)
-				{
-					if (!Parts[Part])
-					{
-						continue;
-					}
-					const LandField::Mesh& M = *Parts[Part];
-					const bool bOnCards = Part == 1 && bCards;
-					if (bOnCards)
-					{
-						To.Begin(1);
-					}
-					const uint32 First = static_cast<uint32>(To.Points.Num());
-					for (size_t K = 0; K < M.Points(); ++K)
-					{
-						To.Points.Add(ThingPoint(M, K, Tint, bOnCards, bRinds && L == 0 && Part == 0, U));
-					}
-					CornersOf(M, First, To.Corners);
-				}
-			}
-			bStraight = StraightMesh::Build(*Made, Straight);
-		}
+		const bool bStraight = (Filled && StraightMesh::Finish(*Made, MoveTemp(*Filled))) || (TheaterSpeed::StraightMesh() && StraightMesh::Build(*Made, ThingLevels(Of, Tint, U)));
 		TArray<FMeshDescription> Descriptions;
-		Descriptions.SetNum(bStraight ? 0 : Levels.Num());
+		Descriptions.SetNum(bStraight ? 0 : Of.Levels.Num());
 		for (int32 L = 0; L < Descriptions.Num(); ++L)
 		{
 			FMeshDescription& D = Descriptions[L];
@@ -648,7 +707,7 @@ namespace LandParts
 			Uvs.SetNumChannels(1);
 			// (the near level: its body on the paint, then its leaves, on their cards in a section of their own or the
 			// sprigs in the body's)
-			const LandField::Mesh* Parts[2] = { Levels[L], CardsAt(L) };
+			const LandField::Mesh* Parts[2] = { Of.Levels[L].Body, Of.Levels[L].Leaves };
 			const FPolygonGroupID Group = D.CreatePolygonGroup();
 			Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Ink");
 			FPolygonGroupID LeafGroup = Group;
@@ -673,7 +732,7 @@ namespace LandParts
 				Corners.SetNum(Count);
 				for (int32 I = 0; I < Count; ++I)
 				{
-					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, bRinds && L == 0 && Part == 0, U);
+					const StraightMesh::FPoint P = ThingPoint(M, static_cast<size_t>(I), Tint, bOnCards, Of.bRinds && L == 0 && Part == 0, U);
 					const FVertexID Vertex = D.CreateVertex();
 					Positions[Vertex] = P.At;
 					const FVertexInstanceID Corner = D.CreateVertexInstance(Vertex);
@@ -826,12 +885,30 @@ namespace LandParts
 		return P;
 	}
 
+	/** (tc.Speed.StraightMesh, tc.Speed.QuickField) A ground mesh for the drawing buffers: the same points and triangles as
+	 * GroundMesh's own way makes, in the same order. On any thread. */
+	static TArray<StraightMesh::FLevel> GroundLevels(const LandField::Mesh& M, double U, const LandField::ThinPaint* Thin)
+	{
+		TArray<StraightMesh::FLevel> Straight;
+		StraightMesh::FLevel& To = Straight.AddDefaulted_GetRef();
+		To.Points.Reserve(static_cast<int32>(M.Points()));
+		To.Corners.Reserve(static_cast<int32>(3 * M.Tris()));
+		To.Begin(0);
+		for (size_t K = 0; K < M.Points(); ++K)
+		{
+			To.Points.Add(GroundPoint(M, K, U, Thin));
+		}
+		CornersOf(M, 0, To.Corners);
+		return Straight;
+	}
+
 	/** A ground tile's level (GS8: LandField's Tile Near, Far, Built, or a tile of the far ring) as a static mesh of its
 	 * own, so the engine draws it from its cached draw commands: as a procedural mesh it was gathered again on the draw
 	 * thread every frame, in every pass, shadows too. Points and normals as FromField makes them; colours as sRGB bytes
 	 * (see ThingMesh); no texture coordinates, as before; the tangent along Unreal's x laid flat on the normal, as the
 	 * procedural mesh's own (it gave none, so x). */
-	static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr)
+	static UStaticMesh* GroundMesh(UObject* Owner, const FName& Name, const LandField::Mesh& M, UMaterialInterface* Ink, double U, const LandField::ThinPaint* Thin = nullptr,
+		StraightMesh::FFilled* Filled = nullptr)
 	{
 		if (!Ink || M.Empty())
 		{
@@ -839,22 +916,9 @@ namespace LandParts
 		}
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, Name);
 		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ground")));
-		if (TheaterSpeed::StraightMesh())
+		if ((Filled && StraightMesh::Finish(*Made, MoveTemp(*Filled))) || (TheaterSpeed::StraightMesh() && StraightMesh::Build(*Made, GroundLevels(M, U, Thin))))
 		{
-			TArray<StraightMesh::FLevel> Straight;
-			StraightMesh::FLevel& To = Straight.AddDefaulted_GetRef();
-			To.Points.Reserve(static_cast<int32>(M.Points()));
-			To.Corners.Reserve(static_cast<int32>(3 * M.Tris()));
-			To.Begin(0);
-			for (size_t K = 0; K < M.Points(); ++K)
-			{
-				To.Points.Add(GroundPoint(M, K, U, Thin));
-			}
-			CornersOf(M, 0, To.Corners);
-			if (StraightMesh::Build(*Made, Straight))
-			{
-				return Made;
-			}
+			return Made;
 		}
 		FMeshDescription D;
 		FStaticMeshAttributes Attributes(D);
@@ -2008,6 +2072,24 @@ bool ALandBattle::Open()
 	FLandBattleState& S = *State;
 	const LandFeed::Recording& Rec = S.Rec;
 	LoadInks();
+	// (tc.Speed.QuickField 1: the men's files read on the other cores from here on, while this thread gets the sounds, the kits
+	// and the ground ready; MakeMen takes them)
+	S.SoldiersAhead.reset();
+	const int32 QuickField = TheaterSpeed::QuickField();
+	if (QuickField & 1)
+	{
+		LandMen::Crowd Rows;
+		FString RowsText;
+		std::string RowsError; // (MakeMen, which reads it again, says what is wrong with it)
+		if (FFileHelper::LoadFileToString(RowsText, *(FPaths::ProjectContentDir() / TEXT("Data/LandBattles/armies.json"))))
+		{
+			Rows.ReadArmies(LandParts::Narrow(RowsText), RowsError);
+		}
+		UMaterialInterface* Near = nullptr;
+		UMaterialInterface* Far = nullptr;
+		const bool bClothMen = LandParts::ClothInks(ManInk != nullptr, Near, Far);
+		S.SoldiersAhead = std::make_unique<LandSoldiers::FAhead>(LandSoldiers::FilesOf(Rec, Rows, LandParts::OnTrial("gunners")), LandParts::SoldiersHow(bClothMen));
+	}
 
 	// The mix: read here as a tree for the distance families and the buses, and by the sound core as text.
 	FString MixText;
@@ -2252,6 +2334,11 @@ bool ALandBattle::Open()
 					Lay.Tried("islandsand") ? TEXT("ON") : TEXT("off"), Lay.Tried("islandstop") ? TEXT("ON") : TEXT("off"),
 					Lay.Tried("islandsand") ? TEXT("") : TEXT(" (the ground is near-white coral: not snow)"));
 			}
+		}
+		// (tc.Speed.QuickField 2: its rows, parcels, tiles and trees shared out over the cores, the same ground to the bit)
+		if (QuickField & 2)
+		{
+			Lay.Share = [](int Pieces, const std::function<void(int)>& Make) { ParallelFor(Pieces, [&Make](int32 Piece) { Make(Piece); }, EParallelForFlags::Unbalanced); };
 		}
 		S.Field = std::make_unique<LandField::Ground>(Lay);
 		S.Sight.Lay(S.Field.get());
@@ -3547,6 +3634,51 @@ void ALandBattle::LayField()
 		LandField::ThinPaint& Out = Thin[static_cast<size_t>(K)];
 		G.Unpaint(K % 2 ? Tile.Far : Tile.Near, K % 2 ? G.FarApart(Tile) : 0.0, Out.Colours, Out.Whole);
 	});
+	// (tc.Speed.QuickField 4: every mesh the tiles below ask for filled over the cores first, and only finished as it is
+	// asked; each by its own LandField mesh, whichever comes first)
+	struct FFilledMesh
+	{
+		const LandField::Mesh* Mesh = nullptr;
+		const LandField::ThinPaint* Painted = nullptr;
+		StraightMesh::FFilled Filled;
+	};
+	TArray<FFilledMesh> FilledMeshes;
+	TMap<const LandField::Mesh*, int32> FilledAt;
+	const double FillFrom = LandParts::Seconds();
+	if (bStaticTiles && (TheaterSpeed::QuickField() & 4))
+	{
+		const auto Ask = [&FilledMeshes, &FilledAt](const LandField::Mesh& M, const LandField::ThinPaint* Painted)
+		{
+			if (!M.Empty())
+			{
+				FilledAt.Add(&M, FilledMeshes.Num());
+				FFilledMesh& Asked = FilledMeshes.AddDefaulted_GetRef();
+				Asked.Mesh = &M;
+				Asked.Painted = Painted;
+			}
+		};
+		for (const std::vector<LandField::Tile>* Some : { &G.Tiles(), &G.Ring() })
+		{
+			for (size_t K = 0; K < Some->size(); ++K)
+			{
+				const LandField::Tile& Tile = (*Some)[K];
+				const LandField::ThinPaint* Painted = Some == &Fields && !Thin.empty() ? &Thin[2 * K] : nullptr;
+				Ask(Tile.Near, Painted);
+				Ask(Tile.Far, Painted ? Painted + 1 : nullptr);
+				Ask(Tile.Built, nullptr);
+				if (bPlainWalls && Some == &Fields)
+				{
+					Ask(Tile.BuiltFar, nullptr);
+				}
+			}
+		}
+		ParallelFor(FilledMeshes.Num(), [&FilledMeshes, U](int32 K)
+		{
+			FFilledMesh& Asked = FilledMeshes[K];
+			Asked.Filled = StraightMesh::Prepare(LandParts::GroundLevels(*Asked.Mesh, U, Asked.Painted), false);
+		}, EParallelForFlags::Unbalanced);
+	}
+	const double FillSeconds = LandParts::Seconds() - FillFrom;
 	auto Lay = [&](const LandField::Mesh& M, UMaterialInstanceDynamic* Ink, bool bShadow, const TCHAR* Part = TEXT("LandGround"),
 		const LandField::ThinPaint* Painted = nullptr) -> UMeshComponent*
 	{
@@ -3558,7 +3690,8 @@ void ALandBattle::LayField()
 		Points += static_cast<int32>(M.Points());
 		if (bStaticTiles)
 		{
-			if (UStaticMesh* Shape = LandParts::GroundMesh(this, FName(*(Name + TEXT("_Mesh"))), M, Ink, U, Painted))
+			const int32* Ready = FilledAt.Find(&M);
+			if (UStaticMesh* Shape = LandParts::GroundMesh(this, FName(*(Name + TEXT("_Mesh"))), M, Ink, U, Painted, Ready ? &FilledMeshes[*Ready].Filled : nullptr))
 			{
 				UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(this, FName(*Name));
 				Mesh->SetupAttachment(Root);
@@ -3625,6 +3758,10 @@ void ALandBattle::LayField()
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the field walls of %d tiles drawn plainly from %.0f m"), PlainWalls, LandField::Tile::BuiltFrom);
 	}
+	if (FilledMeshes.Num() > 0)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d of those meshes were filled over the cores first, in %.2f of those seconds (tc.Speed.QuickField)"), FilledMeshes.Num(), FillSeconds);
+	}
 	LayThings();
 	LayWires();
 	LayStretchers();
@@ -3659,6 +3796,11 @@ void ALandBattle::LayThings()
 	ClutterCopyOf.Init(-1, Kinds * Shades);
 	ClutterTwin.Reset();
 	bStalksMade = false;
+	// (tc.Speed.QuickField 4: the sample, the kinds' tints and levels and their meshes' buffers over the cores, and only what
+	// Unreal wants on this thread done here; without it the same work in the same order, one piece after another)
+	const bool bQuick = (TheaterSpeed::QuickField() & 4) != 0;
+	const EParallelForFlags Hands = bQuick ? EParallelForFlags::Unbalanced : EParallelForFlags::ForceSingleThread;
+	const double Asked = LandParts::Seconds();
 	// The clutter's shades from a sample of it (it is laid round the eye later): nine squares 120 m across, laid once
 	// in three rows of three over the field, so that a crop or a grass that is not in the field's middle has its own
 	// tints too (one square in the middle left the corn of an open wheat map at its built colour everywhere).
@@ -3673,15 +3815,13 @@ void ALandBattle::LayThings()
 			X1 = FMath::Max(X1, Tile.X1);
 			Y1 = FMath::Max(Y1, Tile.Y1);
 		}
-		std::vector<LandField::Placed> Square;
+		TArray<FBox2D> Squares;
 		for (int32 Row = 0; Row < 3; ++Row)
 		{
 			for (int32 Col = 0; Col < 3; ++Col)
 			{
 				const double Mx = FMath::Lerp(X0, X1, (1.0 + 2.0 * Col) / 6.0), My = FMath::Lerp(Y0, Y1, (1.0 + 2.0 * Row) / 6.0);
-				Square.clear();
-				G.Clutter(Mx - 60.0, My - 60.0, Mx + 60.0, My + 60.0, Square);
-				Sample.insert(Sample.end(), Square.begin(), Square.end());
+				Squares.Add(FBox2D(FVector2D(Mx - 60.0, My - 60.0), FVector2D(Mx + 60.0, My + 60.0)));
 			}
 		}
 		// (and a small square every 150 m over the whole field, so a grass that grows only somewhere the nine miss, the
@@ -3690,12 +3830,21 @@ void ALandBattle::LayThings()
 		{
 			for (double Sx = X0 + 75.0; Sx < X1; Sx += 150.0)
 			{
-				Square.clear();
-				G.Clutter(Sx - 10.0, Sy - 10.0, Sx + 10.0, Sy + 10.0, Square);
-				Sample.insert(Sample.end(), Square.begin(), Square.end());
+				Squares.Add(FBox2D(FVector2D(Sx - 10.0, Sy - 10.0), FVector2D(Sx + 10.0, Sy + 10.0)));
 			}
 		}
+		std::vector<std::vector<LandField::Placed>> Laid(static_cast<size_t>(Squares.Num()));
+		ParallelFor(Squares.Num(), [&G, &Squares, &Laid](int32 K)
+		{
+			const FBox2D& Of = Squares[K];
+			G.Clutter(Of.Min.X, Of.Min.Y, Of.Max.X, Of.Max.Y, Laid[static_cast<size_t>(K)]);
+		}, Hands);
+		for (const std::vector<LandField::Placed>& Square : Laid)
+		{
+			Sample.insert(Sample.end(), Square.begin(), Square.end());
+		}
 	}
+	const double Sampled = LandParts::Seconds();
 	// The field's own draw (the battle-scale plan's GS9): the hedge shrubs and haycocks drawn plain from ShrubFarFrom
 	// metres (as the build before it: the field's FarFrom at a 90 deg lens, 2.14 times it at the usual 50), their shadows
 	// to ShrubShadowTo, none past ShrubsTo; the trees plain from TreeFarFrom, as crowns of some 40 triangles with no
@@ -3989,8 +4138,30 @@ void ALandBattle::LayThings()
 		(bClutterCopy ? SwayingClutter : SwayingThings).Add(Copies);
 		TellWindMotion(Copies, (LeavesStill & (bClutterCopy ? 1 : 2)) == 0);
 	};
-	for (int32 Kind = 0; Kind < Kinds; ++Kind)
+	// First each kind by itself: its places, their tints, its levels. It writes to nothing of another kind's.
+	struct FKindSorted
 	{
+		bool bLaid = false; // (it stands on this field, or is a clutter kind: a mesh a shade is made of it)
+		bool bClutter = false, bShrub = false, bTree = false, bBig = false, bStalks = false;
+		std::vector<const LandField::Placed*> Them;
+		FVector3f Sum[Shades];
+		int32 Number[Shades] = {};
+		FVector3f Mean = FVector3f::OneVector;
+		TArray<LandParts::FThingLevel> Further;
+		LandField::Mesh Crown, FarCrown;
+		double SaidTreeFar = -1.0, SaidShrubFar = -1.0; // (-1: it says nothing of it)
+		/** A shade's own mean tint. */
+		FVector3f TintOf(int32 Shade) const { return Number[Shade] > 0 ? Sum[Shade] / static_cast<float>(Number[Shade]) : Mean; }
+		/** Whether a shade has a mesh: a thing's shades are its brightness thirds alone, 1, 4 and 7; a clutter kind not in the
+		 * sample has the middle one. */
+		bool Has(int32 Shade) const { return bClutter ? !Them.empty() || Shade == 4 : Number[Shade] != 0; }
+	};
+	TArray<FKindSorted> Sorted; // (each stays where it is: its further levels point at its own crowns)
+	Sorted.SetNum(Kinds);
+	const bool bStalkInk = StalkInk != nullptr;
+	const auto SortKind = [&](int32 Kind)
+	{
+		FKindSorted& Its = Sorted[Kind];
 		const LandField::Base Base = static_cast<LandField::Base>(Kind);
 		const bool bClutter = LandParts::IsClutter(Kind);
 		// (and a region's kit by its class: an olive, a cypress, a palm a tree; a bush or a boulder a shrub; an outcrop, a
@@ -4002,7 +4173,7 @@ void ALandBattle::LayThings()
 		const bool bTree = Base == LandField::Base::Oak || Base == LandField::Base::Elm || Base == LandField::Base::Ash || Base == LandField::Base::Beech
 			|| Base == LandField::Base::Pollard || Base == LandField::Base::Apple || Base == LandField::Base::Birch || G.BaseOf(Base).bTree || Class == FDraw::Tree;
 		const bool bBig = Class == FDraw::Big, bHouse = Class == FDraw::House;
-		std::vector<const LandField::Placed*> Them;
+		std::vector<const LandField::Placed*>& Them = Its.Them;
 		if (bClutter)
 		{
 			for (const LandField::Placed& One : Sample)
@@ -4021,7 +4192,7 @@ void ALandBattle::LayThings()
 			}
 			if (Them.empty())
 			{
-				continue;
+				return;
 			}
 		}
 		// The kind's tints split by brightness into thirds, and the clutter's each third again by warmth (ShadeOf); each
@@ -4051,37 +4222,42 @@ void ALandBattle::LayThings()
 				WarmEdges[Kind * 3 + Third] = W.empty() ? FVector2f(-1e9f, 1e9f) : FVector2f(W[W.size() / 3], W[W.size() * 2 / 3]);
 			}
 		}
-		FVector3f Sum[Shades];
-		int32 Number[Shades];
 		for (int32 Shade = 0; Shade < Shades; ++Shade)
 		{
-			Sum[Shade] = FVector3f::ZeroVector;
-			Number[Shade] = 0;
+			Its.Sum[Shade] = FVector3f::ZeroVector;
+			Its.Number[Shade] = 0;
 		}
 		FVector3f All = FVector3f::ZeroVector;
 		for (const LandField::Placed* One : Them)
 		{
 			const int32 Shade = ShadeOf(Kind, One->Tint.R, One->Tint.G, One->Tint.B);
 			const FVector3f Tint(One->Tint.R / 128.0f, One->Tint.G / 128.0f, One->Tint.B / 128.0f);
-			Sum[Shade] += Tint;
-			++Number[Shade];
+			Its.Sum[Shade] += Tint;
+			++Its.Number[Shade];
 			All += Tint;
 		}
-		const FVector3f Mean = Them.empty() ? FVector3f(1.0f, 1.0f, 1.0f) : All / static_cast<float>(Them.size());
+		Its.Mean = Them.empty() ? FVector3f(1.0f, 1.0f, 1.0f) : All / static_cast<float>(Them.size());
 		const LandField::BaseMesh& Shape = G.BaseOf(Base);
 		// (the corn's stalks only on their own material: without it, none, and the bundles go to the lens)
 		const bool bStalks = Base == LandField::Base::Stalks;
-		if (Shape.Near.Empty() || (bStalks && !StalkInk))
+		if (Shape.Near.Empty() || (bStalks && !bStalkInk))
 		{
-			continue;
+			return;
 		}
+		Its.bLaid = true;
+		Its.bClutter = bClutter;
+		Its.bShrub = bShrub;
+		Its.bTree = bTree;
+		Its.bBig = bBig;
+		Its.bStalks = bStalks;
 		if (bClutter && Shape.Far.Empty())
 		{
 			ClutterReach[Kind] = Shape.FarFrom + 12.0f;
 		}
 		// Its further levels (GS9): the far one where the field has it, a shrub's again with no shadow, a tree's crown.
-		TArray<LandParts::FThingLevel> Further;
-		LandField::Mesh Crown, FarCrown;
+		TArray<LandParts::FThingLevel>& Further = Its.Further;
+		LandField::Mesh& Crown = Its.Crown;
+		LandField::Mesh& FarCrown = Its.FarCrown;
 		if (!bClutter)
 		{
 			double Plain = static_cast<double>(Shape.FarFrom) * OldLens;
@@ -4122,11 +4298,11 @@ void ALandBattle::LayThings()
 				Further.Add({ &Shape.Far, Plain, true, &Shape.FarCards });
 				if (bTree)
 				{
-					SaidTreeFar = Plain;
+					Its.SaidTreeFar = Plain;
 				}
 				else if (bShrub)
 				{
-					SaidShrubFar = Plain;
+					Its.SaidShrubFar = Plain;
 				}
 			}
 			const LandField::Mesh& Last = Shape.Far.Empty() ? Shape.Near : Shape.Far;
@@ -4156,8 +4332,6 @@ void ALandBattle::LayThings()
 					if (!FarCrown.Empty())
 					{
 						Further.Add({ &FarCrown, FMath::Max(static_cast<double>(TreesTo), From * 1.2), false });
-						FarCrowned += static_cast<int32>(Them.size());
-						FarCrownTris += static_cast<int32>(Them.size() * FarCrown.Tris());
 					}
 				}
 			}
@@ -4178,14 +4352,96 @@ void ALandBattle::LayThings()
 				Further.Add({ bBlocks ? &Shape.Crown : &Last, FMath::Max(1200.0, Plain * 1.2), false });
 			}
 		}
-		for (int32 Shade = 0; Shade < Shades; ++Shade)
+	};
+	ParallelFor(Kinds, SortKind, Hands);
+	for (const FKindSorted& Its : Sorted)
+	{
+		SaidTreeFar = Its.SaidTreeFar >= 0.0 ? Its.SaidTreeFar : SaidTreeFar;
+		SaidShrubFar = Its.SaidShrubFar >= 0.0 ? Its.SaidShrubFar : SaidShrubFar;
+		if (!Its.FarCrown.Empty())
 		{
-			// (a thing's shades are its brightness thirds alone, 1, 4 and 7; a clutter kind not in the sample, the middle)
-			if (bClutter ? (Them.empty() && Shade != 4) : Number[Shade] == 0)
+			FarCrowned += static_cast<int32>(Its.Them.size());
+			FarCrownTris += static_cast<int32>(Its.Them.size() * Its.FarCrown.Tris());
+		}
+	}
+	const double SortedAt = LandParts::Seconds();
+	// What a kind is painted with, the same for all its shades.
+	struct FThingInks
+	{
+		UMaterialInterface* Paint = nullptr;
+		UMaterialInterface* Leaves = nullptr;
+		bool bOnBark = false, bSways = false;
+	};
+	const auto InksOf = [this, &WindInk](LandField::Base Base, const LandField::BaseMesh& Shape, bool bStalks) -> FThingInks
+	{
+		const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
+		UMaterialInstanceDynamic* Blown = Wind.Paint;
+		// (what men built, a house, a rick, a kit's farm, in the surfaces it is made of: "wallwork")
+		const bool bOnWalls = WallInk && !bStalks && !Blown && !Shape.bRinds && !Shape.Near.Marks.empty();
+		UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : bOnWalls ? WallInk.Get() : ThingInk.Get();
+		// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
+		const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
+		UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
+		// (what the wind moves: its own paint, its leaves' cards, the stalks)
+		const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
+		return { Paint, Leaves, bOnBark, bSways };
+	};
+	// Then (tc.Speed.QuickField 4) every mesh's buffers, a shade at a time.
+	TArray<StraightMesh::FFilled> Filled;
+	if (bQuick)
+	{
+		TArray<int32> Asks;
+		TArray<FThingInks> Inks;
+		Inks.SetNum(Kinds);
+		for (int32 Kind = 0; Kind < Kinds; ++Kind)
+		{
+			if (!Sorted[Kind].bLaid)
 			{
 				continue;
 			}
-			const FVector3f Tint = Number[Shade] > 0 ? Sum[Shade] / static_cast<float>(Number[Shade]) : Mean;
+			const LandField::Base Base = static_cast<LandField::Base>(Kind);
+			Inks[Kind] = InksOf(Base, G.BaseOf(Base), Sorted[Kind].bStalks);
+			for (int32 Shade = 0; Shade < Shades; ++Shade)
+			{
+				if (Sorted[Kind].Has(Shade))
+				{
+					Asks.Add(Kind * Shades + Shade);
+				}
+			}
+		}
+		Filled.SetNum(Kinds * Shades);
+		ParallelFor(Asks.Num(), [&G, &Asks, &Inks, &Sorted, &Filled, U](int32 K)
+		{
+			const int32 Kind = Asks[K] / Shades, Shade = Asks[K] % Shades;
+			const FKindSorted& Its = Sorted[Kind];
+			const LandParts::FThingParts Of(G.BaseOf(static_cast<LandField::Base>(Kind)), Its.Further, Inks[Kind].Leaves && !Its.bStalks, Inks[Kind].bOnBark);
+			Filled[Asks[K]] = StraightMesh::Prepare(LandParts::ThingLevels(Of, Its.TintOf(Shade), U), false);
+		}, Hands);
+	}
+	const double FilledBy = LandParts::Seconds();
+	// And last what this thread alone may do: the meshes finished, their copies set out.
+	double MeshSeconds = 0.0, PlaceSeconds = 0.0, CopySeconds = 0.0;
+	for (int32 Kind = 0; Kind < Kinds; ++Kind)
+	{
+		const FKindSorted& Its = Sorted[Kind];
+		if (!Its.bLaid)
+		{
+			continue;
+		}
+		const LandField::Base Base = static_cast<LandField::Base>(Kind);
+		const LandField::BaseMesh& Shape = G.BaseOf(Base);
+		const bool bClutter = Its.bClutter, bShrub = Its.bShrub, bTree = Its.bTree, bBig = Its.bBig, bStalks = Its.bStalks;
+		const FThingInks Inks = InksOf(Base, Shape, bStalks);
+		UMaterialInterface* const Paint = Inks.Paint;
+		UMaterialInterface* const Leaves = Inks.Leaves;
+		const bool bOnBark = Inks.bOnBark, bSways = Inks.bSways;
+		for (int32 Shade = 0; Shade < Shades; ++Shade)
+		{
+			if (!Its.Has(Shade))
+			{
+				continue;
+			}
+			const FVector3f Tint = Its.TintOf(Shade);
 			// (named by its kind's number as well as its shape's name. A region may give several of its kit's slots one
 			// name: the jungle's boulder, fallen log, edge curtain and thicket are all "Boulder", an island's tall palm
 			// and its stump both "CoconutPalmTall". NewObject under a name its owner already holds makes the same object
@@ -4193,17 +4449,9 @@ void ALandBattle::LayThings()
 			// building for them, and the field fell over as it opened, "InstanceReorderTable.Num() ==
 			// PerInstanceSMData.Num()" in ApplyBuildTree)
 			const FString Name = FString::Printf(TEXT("LandThing_%s_%d_%d"), *LandParts::Wide(Shape.Name), Kind, Shade);
-			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
-			UMaterialInstanceDynamic* Blown = Wind.Paint;
-			// (what men built, a house, a rick, a kit's farm, in the surfaces it is made of: "wallwork")
-			const bool bOnWalls = WallInk && !bStalks && !Blown && !Shape.bRinds && !Shape.Near.Marks.empty();
-			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : Shape.bRinds && BarkInk ? BarkInk.Get() : bOnWalls ? WallInk.Get() : ThingInk.Get();
-			// (wood on M_LandBark, whichever of its copies: its mesh carries which bark, how far round and up)
-			const bool bOnBark = Shape.bRinds && Paint && (Paint == BarkInk.Get() || Paint == LivelyBarkInk.Get() || Paint == PalmBarkInk.Get());
-			UMaterialInterface* Leaves = Shape.bGrass ? (Base == LandField::Base::Wheat ? SlabCornInk.Get() : SlabInk.Get()) : Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
-			// (what the wind moves: its own paint, its leaves' cards, the stalks)
-			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
-			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further, bOnBark);
+			const double MeshFrom = LandParts::Seconds();
+			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Its.Further, bOnBark, bQuick ? &Filled[Kind * Shades + Shade] : nullptr);
+			MeshSeconds += LandParts::Seconds() - MeshFrom;
 			if (!Mesh)
 			{
 				continue;
@@ -4290,12 +4538,13 @@ void ALandBattle::LayThings()
 				}
 				continue;
 			}
+			const double PlaceFrom = LandParts::Seconds();
 			Places.Reset();
 			CutPlaces.Reset();
 			CutFound.Reset();
 			const bool bHedgeShrub = CutBanks.Num() > 0 && (Base == LandField::Base::ShrubA || Base == LandField::Base::ShrubB || Base == LandField::Base::ShrubC
 				|| Base == LandField::Base::Bramble);
-			for (const LandField::Placed* One : Them)
+			for (const LandField::Placed* One : Its.Them)
 			{
 				if (ShadeOf(Kind, One->Tint.R, One->Tint.G, One->Tint.B) == Shade)
 				{
@@ -4322,7 +4571,10 @@ void ALandBattle::LayThings()
 					CutPlaces.Add(LandParts::PlacedAt(*One, U));
 				}
 			}
+			const double CopyFrom = LandParts::Seconds();
+			PlaceSeconds += CopyFrom - PlaceFrom;
 			Copies->AddInstances(Places, false, true);
+			CopySeconds += LandParts::Seconds() - CopyFrom;
 			Instances += Places.Num();
 			ThingCopies.Add(Copies);
 			if (CutPlaces.Num() > 0)
@@ -4423,7 +4675,11 @@ void ALandBattle::LayThings()
 		Carpet->ShadowTo[static_cast<size_t>(LandField::Base::Wheat)] = CornShadowTo;
 	}
 	bStalksShown = false;
-	UE_LOG(LogTheater, Display, TEXT("Land battle: the ground's things: %d meshes, %d instances, made in %.2f s"), Meshes, Instances, LandParts::Seconds() - Began);
+	const double Done = LandParts::Seconds();
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the ground's things: %d meshes, %d instances, made in %.2f s"), Meshes, Instances, Done - Began);
+	UE_LOG(LogTheater, Display, TEXT("Land battle: the ground's things by their parts, ms: the clutter sampled %.0f, before those seconds; in them the kinds sorted %.0f, the meshes' buffers filled ahead %.0f%s, the meshes %.0f, their copies' places %.0f, the copies handed over %.0f, the rest %.0f"),
+		(Sampled - Asked) * 1000.0, (SortedAt - Began) * 1000.0, (FilledBy - SortedAt) * 1000.0, bQuick ? TEXT(" over the cores (tc.Speed.QuickField)") : TEXT(""), MeshSeconds * 1000.0,
+		PlaceSeconds * 1000.0, CopySeconds * 1000.0, (Done - FilledBy - MeshSeconds - PlaceSeconds - CopySeconds) * 1000.0);
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the field's draw (GS9): hedge shrubs and haycocks plain from %.0f m, their shadows to %.0f m, none past %.0f m; trees plain from %.0f m, 42-triangle crowns with no shadow from %.0f m, none past %.0f m; the corn's shadows within %.0f m (0: that step off); the clutter's given-back places %s"),
 		SaidShrubFar, ShrubShadowTo, ShrubsTo, SaidTreeFar, CrownFrom, TreesTo, CornShadowTo,
 		Carpet->bCompact ? TEXT("removed, each mesh kept packed (GS7)") : TEXT("kept shrunk to nothing (-TheaterLandClutterShrunk)"));
@@ -4843,19 +5099,11 @@ void ALandBattle::MakeMen()
 	// man his own build, kit, wear and way of moving. An army with none, and every man without the inks, is as before.
 	UMaterialInterface* ClothNear = nullptr;
 	UMaterialInterface* ClothFar = nullptr;
-	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandClothMen")) && ManInk)
+	const bool bClothMen = LandParts::ClothInks(ManInk != nullptr, ClothNear, ClothFar);
+	if (!bClothMen && ManInk && FParse::Param(FCommandLine::Get(), TEXT("TheaterLandClothMen")))
 	{
-		ClothNear = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandCloth.M_LandCloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		ClothFar = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandClothFar.M_LandClothFar"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!ClothNear || !ClothFar)
-		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandCloth or M_LandClothFar is missing (run Tools/build_content.sh): the men are not dressed in cloth."));
-		}
+		UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandCloth or M_LandClothFar is missing (run Tools/build_content.sh): the men are not dressed in cloth."));
 	}
-	const bool bClothMen = ClothNear && ClothFar;
-	// (his winter dress in cloth, soldier_SOV_winter: a switch of its own, -TheaterLandWinterCloth, the row "wintercloth";
-	// without it he fights from November to March as his usual winter file draws him, and every other man stays dressed)
-	const bool bWinterCloth = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandWinterCloth"));
 	LandMen::Crowd::WearMix FieldMix;
 	if (bWornMen || bClothMen)
 	{
@@ -4897,163 +5145,67 @@ void ALandBattle::MakeMen()
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: armies.json: %s"), *LandParts::Wide(ArmiesError));
 		}
 	}
-	// The soldier files (Content/Models/Soldiers, the soldiers thread's): each army's own, or the one standing in.
+	// The soldier files (Content/Models/Soldiers, the soldiers thread's): each army's own, or the one standing in
+	// (Battle/LandSoldiers.h: which, and how one is read).
 	const FString Folder = FPaths::ProjectContentDir() / TEXT("Models/Soldiers");
-	TSet<FString> Armies;
-	for (const LandFeed::SideInfo& Side : S.Rec.Sides)
-	{
-		Armies.Add(LandParts::Wide(Side.Nat));
-		if (!Side.StandIn.empty())
-		{
-			Armies.Add(LandParts::Wide(Side.StandIn));
-		}
-		if (!Side.Army.empty())
-		{
-			Armies.Add(LandParts::Wide(Side.Army));
-		}
-		// (an army with no file of its own: its row's stand-in, and the Pole's body behind it)
-		for (const std::string& Own : { Side.Nat, Side.Army })
-		{
-			if (Own.empty() || FPaths::FileExists(Folder / (TEXT("soldier_") + LandParts::Wide(Own) + TEXT(".json"))))
-			{
-				continue;
-			}
-			const std::string Row = Crowd->StandInOf(Own);
-			if (!Row.empty())
-			{
-				Armies.Add(LandParts::Wide(Row));
-			}
-			Armies.Add(TEXT("POL"));
-		}
-	}
-	// (each army's dress for the front and the season where it is made, read only where the battle needs it: the
-	// Italian's sahariana in the desert, the Soviet's winter dress and snow suit from November to March; LandMen picks)
-	{
-		const std::string& Date = S.Rec.Date;
-		static const char* const Winter[] = { "January", "February", "March", "November", "December" };
-		// (The front door's mends, one season for the whole world: south of the equator the winter is May to
-		// September, as LandMen counts it there: no winter dress in New Guinea's December.)
-		static const char* const SouthWinter[] = { "May", "June", "July", "August", "September" };
-		const bool bSouthWinter = S.Rec.Weather.Lat < 0.0;
-		bool bWinter = false;
-		for (const char* W : Winter)
-		{
-			bWinter = bWinter || (!bSouthWinter && Date.find(W) != std::string::npos);
-		}
-		for (const char* W : SouthWinter)
-		{
-			bWinter = bWinter || (bSouthWinter && Date.find(W) != std::string::npos);
-		}
-		const bool bDesert = S.Rec.Weather.Lat < 36.0 && S.Rec.Weather.Lon > -18.0 && S.Rec.Weather.Lon < 40.0;
-		for (const FString& Army : TArray<FString>(Armies.Array()))
-		{
-			if (bDesert)
-			{
-				Armies.Add(Army + TEXT("_desert"));
-			}
-			if (bWinter)
-			{
-				// (the snow suit only where there is no winter dress: LandMen picks the winter dress first)
-				const FString Dress = Army + TEXT("_winter");
-				Armies.Add(FPaths::FileExists(Folder / (TEXT("soldier_") + Dress + TEXT(".json"))) ? Dress : Army + TEXT("_snow"));
-			}
-		}
-	}
-	// (and each army's files for its other men where it has them: the American's BAR gunner, squad leader, bazooka
-	// gunner and his loader, soldier_USA_bar, _nco, _bazooka and _loader; a file not made yet is passed over below)
-	// (and the tank commanders' files, soldier_USA_tanker and soldier_GER_panzer: ridden on their tanks, MakeRiders)
-	static const TCHAR* const OtherMen[] = { TEXT("_bar"), TEXT("_nco"), TEXT("_smg"), TEXT("_bazooka"), TEXT("_loader"), TEXT("_radio"), TEXT("_tanker"), TEXT("_panzer") };
-	// (release 2, -TheaterLandTrial=gunners; Brian, 25 November 2026: "such as the German MG 42": each army's section
-	// machine gunner with his section's own gun where the soldiers thread has made him, soldier_<ARMY>_lmg, and the
-	// earlier gun's man, _lmg34: the German's MG 42 and MG 34. LandMen draws a section's gunner from them where they
-	// are read; off, they are not read and he is the rifleman he was.)
-	static const TCHAR* const SectionGunners[] = { TEXT("_lmg"), TEXT("_lmg34") };
 	const bool bSectionGunners = LandParts::OnTrial("gunners");
-	for (const FString& Army : TArray<FString>(Armies.Array()))
-	{
-		for (const TCHAR* Suffix : OtherMen)
-		{
-			Armies.Add(Army + Suffix);
-		}
-		if (bSectionGunners)
-		{
-			for (const TCHAR* Suffix : SectionGunners)
-			{
-				Armies.Add(Army + Suffix);
-			}
-		}
-	}
+	const TSet<FString> Armies = LandSoldiers::FilesOf(S.Rec, *Crowd, bSectionGunners);
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the sections' machine gunners with their own guns %s"), bSectionGunners ? TEXT("ON (-TheaterLandTrial=gunners, release 2)") : TEXT("off"));
-	// Soldiers at the vehicles' detail (release 2, -TheaterLandDetailMen; Brian, 23 November: "the soldiers at the same
-	// level of artistic detail as the vehicles, tanks, and planes"): where the soldiers thread has made an army's
-	// detailed man (Models/Soldiers/Detail/soldier_<ARMY>.json, the German rifleman first), he is drawn in its place,
-	// and his gore twin is read from the same folder (a twin is fitted to its own man's body). Off: the Detail folder
-	// is not read. A detailed file that does not load falls back to the usual one.
-	const bool bDetailMen = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen"));
-	// Men under fire down on one knee or flat on their faces, not bent double (release 2, the trial word "crouch";
-	// LandMenCrouch.h): two poses made from each file's own clips as it is read, before the crowd takes it.
-	const bool bCrouch = LandParts::OnTrial("crouch") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrouch"));
+	// (each one read as LandParts::SoldiersHow says)
+	const LandSoldiers::FHow How = LandParts::SoldiersHow(bClothMen);
 	int32 Crouching = 0;
-	// Men up at a trench's front wall, and a gunner with his gun on its bank (release 2, the trial word "trenches";
-	// LandMenTrench.h): made the same way.
-	const bool bTrenchMen = LandParts::OnTrial("trenches");
 	int32 AtWall = 0;
 	TSet<FString> DetailArmies;
 	int32 Files = 0;
 	int32 DressedFiles = 0;
-	const FString ClothFolder = Folder / TEXT("Cloth");
+	// (tc.Speed.QuickField 1: read on the other cores since before the ground was shaped, and only handed over here)
+	const std::unique_ptr<LandSoldiers::FAhead> Ahead = S.SoldiersAhead && S.SoldiersAhead->Fits(How) ? std::move(S.SoldiersAhead) : nullptr;
+	S.SoldiersAhead.reset();
+	if (Ahead)
+	{
+		Ahead->Wait();
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d soldier files and their gore twins read while the ground was shaped (tc.Speed.QuickField): %.2f s of work on the other cores, %.2f s waited for"),
+			Ahead->Files(), Ahead->Seconds(), Ahead->Waited());
+	}
 	for (const FString& Army : Armies)
 	{
 		const FString Name = TEXT("soldier_") + Army + TEXT(".json");
-		FString Text;
-		// (an army dressed in cloth is dressed on its usual file's body, so its detailed one is left alone)
-		const bool bDress = bClothMen && (bWinterCloth || !Army.EndsWith(TEXT("_winter"))) && FPaths::FileExists(ClothFolder / Name);
-		if (bDetailMen && !bDress && FFileHelper::LoadFileToString(Text, *(Folder / TEXT("Detail") / Name)))
+		TUniquePtr<LandSoldiers::FMan> Early = Ahead ? Ahead->Man(Army) : nullptr;
+		const LandSoldiers::FMan Man = Early ? MoveTemp(*Early) : LandSoldiers::Read(Army, How);
+		if (Man.bDetailWrong)
 		{
-			auto Detail = std::make_shared<LandMen::Soldier>();
-			std::string Why;
-			if (Detail->Load(LandParts::Narrow(Text), Why, bWornMen))
-			{
-				UE_LOG(LogTheater, Display, TEXT("Land battle: %s from Models/Soldiers/Detail"), *Name);
-				Crouching += bCrouch && LandMen::CrouchLow(*Detail) ? 1 : 0;
-				AtWall += bTrenchMen && LandMen::StandTo(*Detail) ? 1 : 0;
-				Crowd->AddSoldier(LandParts::Narrow(Army), Detail);
-				DetailArmies.Add(Army);
-				++Files;
-				continue;
-			}
-			UE_LOG(LogTheater, Warning, TEXT("Land battle: Detail/%s: %s (the usual file instead)"), *Name, *LandParts::Wide(Why));
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: Detail/%s: %s (the usual file instead)"), *Name, *LandParts::Wide(Man.DetailWrong));
 		}
-		if (!FFileHelper::LoadFileToString(Text, *(Folder / Name)))
+		if (!Man.File)
 		{
+			if (Man.bWrong)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Man.Wrong));
+			}
 			continue;
 		}
-		auto One = std::make_shared<LandMen::Soldier>();
-		std::string Error;
-		const bool bRead = One->Load(LandParts::Narrow(Text), Error, bWornMen);
-		Crouching += bRead && bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
-		AtWall += bRead && bTrenchMen && LandMen::StandTo(*One) ? 1 : 0;
-		if (!bRead)
+		Crouching += Man.bCrouch ? 1 : 0;
+		AtWall += Man.bTrench ? 1 : 0;
+		if (Man.bDetail)
 		{
-			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
-			continue;
+			UE_LOG(LogTheater, Display, TEXT("Land battle: %s from Models/Soldiers/Detail"), *Name);
+			DetailArmies.Add(Army);
 		}
-		if (bDress)
+		else if (Man.bDress)
 		{
-			FString ClothText;
-			std::string Why = "the file could not be read";
-			if (!FFileHelper::LoadFileToString(ClothText, *(ClothFolder / Name)) || !One->Dress(LandParts::Narrow(ClothText), Why))
+			LandMen::Soldier& One = *Man.File;
+			if (Man.bDressWrong)
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: %s (its men are drawn as before)"), *Name, *LandParts::Wide(Why));
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: %s (its men are drawn as before)"), *Name, *LandParts::Wide(Man.DressWrong));
 			}
-			else if (static_cast<int32>(One->Bones.size()) > LandClothPack::MostBones)
+			else if (static_cast<int32>(One.Bones.size()) > LandClothPack::MostBones)
 			{
-				One->Dressed.reset();
-				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: he has %d bones, more than a line of the bones' picture holds: its men are drawn as before"), *Name, static_cast<int32>(One->Bones.size()));
+				One.Dressed.reset();
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: he has %d bones, more than a line of the bones' picture holds: its men are drawn as before"), *Name, static_cast<int32>(One.Bones.size()));
 			}
-			else if (!FLandCloth::HasPictures(*One->Dressed))
+			else if (!FLandCloth::HasPictures(*One.Dressed))
 			{
-				One->Dressed.reset();
+				One.Dressed.reset();
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: its pictures are not in /Game/Campaign/Textures/Men (TC_REBUILD=M_LandCloth Tools/build_content.sh): its men are drawn as before"), *Name);
 			}
 			else
@@ -5061,14 +5213,14 @@ void ALandBattle::MakeMen()
 				++DressedFiles;
 			}
 		}
-		Crowd->AddSoldier(LandParts::Narrow(Army), One);
+		Crowd->AddSoldier(LandParts::Narrow(Army), Man.File);
 		++Files;
 	}
-	if (bCrouch)
+	if (How.bCrouch)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: men under fire crouch or lie flat (%d of %d soldier files)"), Crouching, Files);
 	}
-	if (bTrenchMen)
+	if (How.bTrench)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: men stand to at a trench's wall (%d of %d soldier files)"), AtWall, Files);
 	}
@@ -5076,37 +5228,35 @@ void ALandBattle::MakeMen()
 	// graphic animations if a guy gets shot or blown up", "with limbs coming off"): each file's gore twin, where the
 	// soldiers thread has made one with its gore falls (soldier_<ARMY>_gore.json), kept beside it; a man killed near a
 	// shell's burst may fall as it (LandMen::Crowd::SetGore). Off: no twin read, every man falls as before.
-	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandGore")))
+	if (How.bGore)
 	{
 		int32 Twins = 0, Torn = 0;
 		for (const FString& Army : Armies)
 		{
-			FString Text;
-			const FString TwinFolder = DetailArmies.Contains(Army) ? Folder / TEXT("Detail") : Folder;
-			if (!Crowd->SoldierFile(LandParts::Narrow(Army)) || !FFileHelper::LoadFileToString(Text, *(TwinFolder / (TEXT("soldier_") + Army + TEXT("_gore.json")))))
+			const LandMen::Soldier* Own = Crowd->SoldierFile(LandParts::Narrow(Army));
+			if (!Own)
 			{
 				continue;
 			}
-			LandMen::Soldier Twin;
-			std::string Why;
-			const bool bTwin = Twin.Load(LandParts::Narrow(Text), Why, bWornMen);
 			// (dressed as his file's men are, with sleeves and trouser legs that tear; drawn the old way where that is not read,
-			// or with -TheaterLandNoTornCloth)
-			const LandMen::Soldier* Own = Crowd->SoldierFile(LandParts::Narrow(Army));
-			FString TornText;
-			std::string TornWhy = "the file could not be read";
-			if (bTwin && Own && Own->Dressed && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTornCloth")))
+			// or with -TheaterLandNoTornCloth. One read ahead and dressed as a man who was since undressed is read again, plain)
+			TUniquePtr<LandSoldiers::FTwin> Early = Ahead ? Ahead->Twin(Army) : nullptr;
+			if (Early && Early->bTorn && !Own->Dressed)
 			{
-				if (FFileHelper::LoadFileToString(TornText, *(ClothFolder / (TEXT("soldier_") + Army + TEXT("_gore.json")))) && Twin.DressTorn(*Own, LandParts::Narrow(TornText), TornWhy))
-				{
-					++Torn;
-				}
-				else
-				{
-					UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/soldier_%s_gore.json: %s (a man a shell takes a limb off is drawn as before)"), *Army, *LandParts::Wide(TornWhy));
-				}
+				Early.Reset();
 			}
-			if (!bTwin || !Crowd->AddGore(LandParts::Narrow(Army), Twin, Why))
+			const LandSoldiers::FTwin Twin = Early ? MoveTemp(*Early) : LandSoldiers::ReadTwin(Army, How, *Own, DetailArmies.Contains(Army));
+			if (!Twin.File)
+			{
+				continue;
+			}
+			Torn += Twin.bTorn ? 1 : 0;
+			if (Twin.bTornWrong)
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/soldier_%s_gore.json: %s (a man a shell takes a limb off is drawn as before)"), *Army, *LandParts::Wide(Twin.TornWrong));
+			}
+			std::string Why = Twin.Wrong;
+			if (!Twin.bRead || !Crowd->AddGore(LandParts::Narrow(Army), *Twin.File, Why))
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s_gore.json not used (gore): %s"), *Army, *LandParts::Wide(Why));
 				continue;

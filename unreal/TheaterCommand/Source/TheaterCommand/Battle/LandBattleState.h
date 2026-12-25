@@ -24,6 +24,7 @@
 #include "Battle/LandMoments.h"
 #include "Battle/LandReplay.h"
 #include "Battle/LandSight.h"
+#include "Battle/LandSoldiers.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
 #include "Battle/LandTopple.h"
@@ -58,6 +59,8 @@ struct FLandBattleState
 	LandWalkPan::Plan Pan;
 	LandDesk::Desk Desk;
 	std::unique_ptr<LandField::Ground> Field;
+	/** (tc.Speed.QuickField 1) The men's files as the other cores read them, from Open until MakeMen takes them. */
+	std::unique_ptr<LandSoldiers::FAhead> SoldiersAhead;
 	/** What stands where, for the camera (LandSight): the field's trees, shrubs and houses laid once, the men and the
 	 * vehicles placed again each frame before the camera asks. */
 	LandSight::Room Sight;

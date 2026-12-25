@@ -18,8 +18,9 @@ const between = (text: string, from: string, to: string): string => {
   expect(b).toBeGreaterThan(a);
   return text.slice(a, b);
 };
-const thing = between(battle, 'static UStaticMesh* ThingMesh(', 'static UStaticMesh* ShadeMesh(');
-const ground = between(battle, 'static UStaticMesh* GroundMesh(', 'Which of a battle model\'s triangle corners');
+// (from their levels on: worked out by one function each for both callers since tc.Speed.QuickField fills them ahead)
+const thing = between(battle, 'static TArray<StraightMesh::FLevel> ThingLevels(', 'static UStaticMesh* ShadeMesh(');
+const ground = between(battle, 'static TArray<StraightMesh::FLevel> GroundLevels(', 'Which of a battle model\'s triangle corners');
 
 describe('a land battle\'s still meshes handed straight to the drawing buffers', () => {
   it('is off unless asked for, with no row on the ship list until the Mac has timed it', () => {
@@ -38,9 +39,11 @@ describe('a land battle\'s still meshes handed straight to the drawing buffers',
   });
 
   it('keeps the old way whole: with the switch off, or where a level has nothing in it', () => {
-    expect(thing).toContain('Descriptions.SetNum(bStraight ? 0 : Levels.Num());');
+    expect(thing).toContain('Descriptions.SetNum(bStraight ? 0 : Of.Levels.Num());');
     expect(thing).toMatch(/if \(!bStraight\)\s*\{\s*Made->BuildFromMeshDescriptions\(Levelled, Params\);/);
-    expect(ground).toMatch(/if \(StraightMesh::Build\(\*Made, Straight\)\)\s*\{\s*return Made;/);
+    // (filled ahead by tc.Speed.QuickField, or built here by tc.Speed.StraightMesh; neither, and the old way below stands)
+    expect(thing).toContain('const bool bStraight = (Filled && StraightMesh::Finish(*Made, MoveTemp(*Filled))) || (TheaterSpeed::StraightMesh() && StraightMesh::Build(*Made, ThingLevels(Of, Tint, U)));');
+    expect(ground).toMatch(/if \(\(Filled && StraightMesh::Finish\(\*Made, MoveTemp\(\*Filled\)\)\) \|\| \(TheaterSpeed::StraightMesh\(\) && StraightMesh::Build\(\*Made, GroundLevels\(M, U, Thin\)\)\)\)\s*\{\s*return Made;/);
     expect(ground).toContain('Made->BuildFromMeshDescriptions(Levels, Params);');
     // (Prepare hands back nothing filled, Finish then lays nothing and says so: Build is the two of them)
     const refuse = between(straight, 'bool StraightMesh::Sound(', 'StraightMesh::FFilled StraightMesh::Prepare(');
