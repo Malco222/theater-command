@@ -4690,3 +4690,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_flak_field_test, part D. Picture: 26.
    Look for: in any flight through flak, over Bremen and over Midway's ships, small black hard-edged bursts with a red wink as they go off, no two alike.
    Wrong: a grey blur, a brown ball, a burst that glows for longer than a blink, or one that vanishes all at once.
+171. **A ship that is struck rocks, and sheds** (release 2, 25 December 2026; the owner, of ships that are hit: "if a boat gets hit shouldnt it rock a bit or a lot?" and
+   "i also think debris should come off"). What was wrong: at Midway a carrier took a torpedo as a pier does. The water stood up beside her and she
+   never stirred; a bomb on her deck gave fire, smoke and a score of glowing scraps, gone in two seconds.
+   - **she rocks** (`Battle/ShipRock.h`, engine-free; `AAirStage::SetRocking`, `Jolt`, `RockShips`): each blow sets her moving by her own weight. A torpedo lifts her side: a fleet carrier lurches
+     3.2 degrees away from it in 3.3 s, comes back 2.3 degrees the other way and rolls on, less each time, at her own 15 s; a destroyer 8.4 and 6.3 degrees, at 8 s. Struck
+     forward her bow goes up, struck aft it goes down. Every blow shakes her from end to end for some seconds. A bomb on her deck hardly rolls a big ship (0.7 degrees),
+     one in the sea close beside her (`NearMiss`) and her own petrol and bombs going up do so a little, her magazine most. In between they ride the swell: a carrier 0.7 degrees
+     at most, a destroyer 1.9; none in harbour. It lies on top of the list and trim her flooding gives her, is worked out from the clock alone, and leaves alone every ship that
+     somebody steers: the sea battles are as they were. A ship whose move nobody could see (a third of a point of the picture) is not moved.
+   - **she sheds** (`TheaterFx::Battle::ShipBits`, Content/Effects/battle-fx-air-shipbits.json, `FShipLooks::Bits`): with each blow rafts of her deck planking up to 10 m long, planks,
+     plates and splinters go up over her mast, turn end over end, come down round her for five to ten seconds, a few of them alight and
+     trailing smoke, and splash into the sea (out of the filmed water with the row splashfilm). A bomb some 180 to 260 of the kit's 3,000 pieces for a few
+     seconds, a torpedo 60, a magazine 550; a whole strike of nine bombs and four torpedoes in six seconds 490 at once. They have dice of their own: every
+     other burst is as it was, to the byte.
+   Off: -TheaterAirNoShipRock and -TheaterAirNoShipDebris, each by itself. TC_REBUILD: nothing. New content: the one JSON file.
+   The log: "Air battle: ships ride the swell, and rock when they are struck" and "Air battle: what strikes a ship tears deck, planks and plates off her".
+   Tests: air_ship_rock_test (the motion of a carrier and a destroyer; each blow's pieces, their height, how long they fly; the scene's side). Picture 27 and a clip in
+   /mnt/project-files/air-raid-looks-1224/.
+   Look for: at Midway, as a bomb strikes, torn planking wheeling up through the smoke and falling into the sea beside her; as a torpedo strikes, her whole length leaning slowly
+   away and back, her red bottom showing on the high side. Wrong: a ship that jumps from one lie to another, one that rocks like a toy boat, flames that
+   stand in the air beside a deck that has rolled from under them, pieces that hang in the sky, or fewer pictures a second than with both switched off.

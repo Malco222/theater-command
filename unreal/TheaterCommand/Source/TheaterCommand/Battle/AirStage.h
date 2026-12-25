@@ -7,6 +7,7 @@
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineCore.h" // (the finer ships, 22 December)
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1)
+#include "Battle/ShipRock.h"
 #include "Battle/ShipScarCore.h"
 #include "Effects/BattleEffects.h"
 
@@ -172,6 +173,14 @@ public:
 	 * a grown column over them, as ever.
 	 */
 	void SetWholeFires(bool bOn) { bWholeFires = bOn; }
+	/**
+	 * Every ship that nobody steers rocks when she is struck, and rides the swell on the open sea (AIR-SCENE.md item 171;
+	 * Battle/ShipRock.h). Off as it comes: she lies as still as a pier, as she did. A ship under way (Steer) is moved by
+	 * whoever steers her, with it or without.
+	 */
+	void SetRocking(bool bOn) { bRocking = bOn; }
+	/** A bomb of Kilos in the sea at WorldAt: a ship it falls close beside is shaken by it, and leans away (SetRocking). */
+	void NearMiss(const FVector& WorldAt, double Kilos, double Now);
 	/** Ship Id's turrets, from her bow aft, where she is drawn with a finer model that has them; false (and none) otherwise. */
 	bool Turrets(int32 Id, TArray<FStageTurret>& Out) const;
 	/** The muzzles of ship Id's turret Mount where they lie now (world), as TrainGun has laid it, and the way its bores
@@ -368,6 +377,8 @@ private:
 		double NextChurn = -1.0; // when the sea next boils round her as she goes (MoveShip)
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
+		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
+		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them
 		double BurnsSince = -1.0; // (BurnWhole) the battle's time her fire broke out, to run along her; under 0: it does not run
 		double BurnsFrom = 0.0;   // and where: a share of half her length from the fire's own middle, her bow plus (ShipFireRun)
 		// The battle modeller's model she is drawn with ("Ships/Destroyer_GER"; empty: the kit's code-built one), the
@@ -510,6 +521,11 @@ private:
 	/** How each hit on a ship looks, and the details of her end (Battle/Fates). */
 	FShipLooks Looks;
 	bool bWholeFires = false; // (SetWholeFires)
+	bool bRocking = false;    // (SetRocking)
+	/** (SetRocking.) What a blow is to ShipRock, and the ship it struck told of it; and every such ship laid as she lies now. */
+	void Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share = 1.0);
+	void RockShips(double Now);
+	static ShipRock::Body BodyOf(const FShip& Ship);
 	/** (SetWholeFires.) Ship lit from end to end: her fire, and what it leaves on a finer ship's deck. Shift: how far toward her
 	 * bow it lies, a share of half her length, her own. It breaks out where she was last struck and runs from there to both ends
 	 * of her (-TheaterShipFireAtOnce: all of her at once, as it was). */

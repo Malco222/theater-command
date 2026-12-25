@@ -2193,6 +2193,12 @@ bool AAirBattle::Open(const FString& Why)
 			GroundFx->LayOver(TEXT("battle-fx-air-struck.json"));
 			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs on a ship's deck and burning petrol from the filmed smoke (-TheaterAirOldBursts: as before)."));
 		}
+		// (AIR-SCENE.md item 171; the owner, 25 December 2026, of a ship that is hit: "i also think debris should come off")
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipDebris")))
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-shipbits.json"));
+			UE_LOG(LogTheater, Display, TEXT("Air battle: what strikes a ship tears deck, planks and plates off her (-TheaterAirNoShipDebris: as before)."));
+		}
 		// (AIR-SCENE.md item 163: a level raid's bombs on a town, seen from more than 500 m, each a flash in a column of dark
 		// dust from the filmed smoke; from low over the town only the first fifteen of a hundred had been drawn at all)
 		if (S.GroundFireOn == 1 && !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldBombDust")))
@@ -2437,6 +2443,10 @@ void AAirBattle::Raise()
 			}
 			// (AIR-SCENE.md item 152, before the ships are laid. The rows are the ones AirRowsRead has read, or reads the same)
 			Stage->SetWholeFires(FLandLive::RuleNow(TEXT("flyGroundFire")));
+			// (AIR-SCENE.md item 171; the owner, 25 December 2026: "if a boat gets hit shouldnt it rock a bit or a lot?")
+			const bool bRocks = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirNoShipRock"));
+			Stage->SetRocking(bRocks);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: ships %s."), bRocks ? TEXT("ride the swell, and rock when they are struck (-TheaterAirNoShipRock: they lie still, as before)") : TEXT("lie still, as before (-TheaterAirNoShipRock)"));
 			if (FLandLive::RuleNow(TEXT("flyFineShips")))
 			{
 				// (at most two in the nearest form; in a picture run it is read in the frame that wants it; clean paint, as the
@@ -10460,6 +10470,10 @@ void AAirBattle::PlayEffects()
 				{
 					AirParts::BombBurst(Kit, Now, 1 << 28 | (BombNext++ & 0xFFFFF), At, E.Size >= 500.0 ? TEXT("bomb500") : TEXT("bomb250"), Struck);
 				}
+			}
+			if (Stage && Stage->IsRaised() && E.What == "water")
+			{
+				Stage->NearMiss(At, E.Size > 0.0 ? E.Size : 250.0, Now); // (one close beside a ship shakes her)
 			}
 			CityStruck(Now, E.At.X, E.At.Y, E.Size > 0.0 ? E.Size : 250.0, Struck); // (row flyCityBurns; off, nothing)
 			if (Struck != TEXT("water"))

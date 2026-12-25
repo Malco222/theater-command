@@ -2280,6 +2280,11 @@ void AAirStage::Hit(int32 Id, const FString& Strike, double Now, const FString& 
 		// Each hit its own look (Battle/Fates): a fire put out or spreading, a torpedo's flooding and list, steam, a
 		// bomb bursting on armour, a carrier's deck park going up. Hurt: each hit she has taken counts a quarter.
 		Looks.Hit(Id, Ship->Given.Class, Strike, Ship->bHarbour, (Ship->Hits - 1) * 0.25, Now, Column, Side);
+		// (and she rocks with it, where her look has it strike: SetRocking)
+		double Along = 0.0;
+		Looks.StruckAt(Id, Along);
+		Jolt(*Ship, Strike == TEXT("torpedo") ? ShipRock::Blow::Torpedo : Strike == TEXT("dive") ? ShipRock::Blow::Bomb : ShipRock::Blow::HeavyBomb,
+			Side != 0.0 ? Side : Looks.SideOf(Id), Along, Now);
 		return;
 	}
 	const double U = UnitsPerMetre;
@@ -2363,6 +2368,7 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	// (her bow is toward the model's -X; her look may name the after magazine)
 	const FVector Forward = Ship.Base - Along * (Ship.Long * (Ship.End == TEXT("aft") ? -0.25 : 0.25) * U);
 	const int32 Blasts = bBig ? 7 : 3;
+	Jolt(Ship, ShipRock::Blow::Magazine, Ship.Side, Ship.End == TEXT("aft") ? 0.25 : -0.25, Now, bBig ? 1.25 : 1.0);
 	for (int32 K = 0; K < Blasts; ++K)
 	{
 		const FVector Spot = Forward + FVector(Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, Shown.FRandRange(-1.0f, 1.0f) * Ship.Beam * 0.4 * U, (Ship.High * 0.2 + K * 3.0) * U);
@@ -2377,6 +2383,7 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	FShipLie Lie;
 	LieOf(Ship, Lie);
 	Looks.Light(Ship.Given.Id, Lie, Ship.End == TEXT("aft") ? 0.25 : -0.25, Ship.Beam * (bBig ? 2.0 : 1.2), Ship.bHarbour ? 1800.0 : 32.0, Now, Effects, false);
+	FShipLooks::Bits(Lie, Effects, GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.3 * U)), TEXT("magazine"), FVector::ZeroVector);
 }
 
 void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const FString& End)
@@ -2682,6 +2689,7 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 			Share = ShipFireRun::Edge(Ship.BurnsFrom, K, Ship.SunkAt + At[K] + 0.2 - Ship.BurnsSince) + WholeShift(Ship.Given.Id);
 		}
 		const FVector Seat = FShipLooks::FireSeat(Lie, -0.5 * FMath::Clamp(Share, -0.9, 0.9), 0.4 * Ship.Beam);
+		Jolt(Ship, ShipRock::Blow::Boom, K % 2 ? 1.0 : -1.0, -0.5 * FMath::Clamp(Share, -0.9, 0.9), Now);
 		const FVector Where = FShipLooks::InWorld(Lie, Seat);
 		// Petrol: a ball of fire off the deck. A bomb or a warhead: a burst that throws her deck about.
 		if (K % 3 != 1)
@@ -2692,6 +2700,7 @@ void AAirStage::Explosions(FShip& Ship, double Now)
 		{
 			Effects->ShellOfSize(Where, K == 1 ? TEXT("bomb500") : TEXT("bomb250"), TEXT("town"), true);
 		}
+		FShipLooks::Bits(Lie, Effects, Where, K == 1 ? TEXT("bomb250") : TEXT("boom"), FVector::ZeroVector);
 	}
 }
 
@@ -2822,6 +2831,99 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 	}
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Ships that rock when they are struck (AIR-SCENE.md item 171). The owner, 25 December 2026: "if a boat gets hit shouldnt
+// it rock a bit or a lot?" The numbers and the reasons are Battle/ShipRock.h's; here are the ships.
+
+ShipRock::Body AAirStage::BodyOf(const FShip& Ship)
+{
+	ShipRock::Body Body;
+	Body.Long = Ship.Long;
+	Body.Beam = Ship.Beam;
+	Body.bAtSea = !Ship.bHarbour;
+	Body.Id = Ship.Given.Id;
+	return Body;
+}
+
+void AAirStage::Jolt(FShip& Ship, ShipRock::Blow What, double Side, double Along, double Now, double Share)
+{
+	if (!bRocking || Ship.bUnderWay || Ship.bDocked)
+	{
+		return;
+	}
+	ShipRock::Strike Hit;
+	Hit.At = Now;
+	Hit.What = What;
+	Hit.Side = Side;
+	Hit.Along = Along;
+	Hit.Share = Share;
+	Ship.Rocks.Take(Hit);
+}
+
+void AAirStage::NearMiss(const FVector& WorldAt, double Kilos, double Now)
+{
+	if (!bRocking || !bRaised)
+	{
+		return;
+	}
+	const FVector Local = GetActorTransform().InverseTransformPosition(WorldAt);
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (Ship.bGone || !Ship.Hull)
+		{
+			continue;
+		}
+		// (in her own frame, metres: along her, plus toward her stern, and across. How far off her side or her ends it fell)
+		const FVector Mine = FRotator(0.0, Ship.Yaw, 0.0).UnrotateVector(Local - Ship.Base) / UnitsPerMetre;
+		const double Off = FMath::Sqrt(FMath::Square(FMath::Max(0.0, FMath::Abs(Mine.X) - 0.5 * Ship.Long)) + FMath::Square(FMath::Max(0.0, FMath::Abs(Mine.Y) - 0.5 * Ship.Beam)));
+		const double Reach = Kilos >= 500.0 ? 45.0 : 30.0;
+		if (Off < Reach)
+		{
+			Jolt(Ship, ShipRock::Blow::Near, Mine.Y < 0.0 ? -1.0 : 1.0, FMath::Clamp(Mine.X / FMath::Max(Ship.Long, 1.0), -0.5, 0.5), Now,
+				(Kilos >= 500.0 ? 1.0 : 0.7) * FMath::Square(1.0 - Off / Reach));
+		}
+	}
+}
+
+void AAirStage::RockShips(double Now)
+{
+	const UWorld* Here = GetWorld();
+	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
+	const FVector Eye = Player && Player->PlayerCameraManager ? Player->PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	for (TPair<int32, FShip>& Pair : Ships)
+	{
+		FShip& Ship = Pair.Value;
+		if (Ship.bUnderWay || Ship.bDocked || Ship.bGone || Ship.bHidden || !Ship.Hull)
+		{
+			continue;
+		}
+		// (less of the sea's ride as she fills, and little of it under a fire that has all her length: its flames stand where
+		// they were lit, and her deck must not come away from under them)
+		const double Ended = Ship.How.IsEmpty() ? 0.0 : StageParts::Ease(FMath::Max(0.0, Now - Ship.SunkAt) / 20.0);
+		const double SeaShare = 1.0 - Ended * (Ship.How == TEXT("burn") ? 0.6 : 1.0);
+		const ShipRock::Body Body = BodyOf(Ship);
+		const ShipRock::Lean Lies = Ship.Rocks.Lies(Body, Now, SeaShare);
+		// (one whose move nobody could see is let lie: under a third of a point of the picture at her distance. A moved ship
+		// has her shadow drawn afresh, and a fleet is mostly far off)
+		const double Off = FVector::Dist(Eye, Ship.Hull->GetComponentLocation()) / UnitsPerMetre;
+		if (ShipRock::Apart(Body, Lies, Ship.Lay) < FMath::Max(0.004, 0.00025 * Off))
+		{
+			continue;
+		}
+		Ship.Lay = Lies;
+		Ship.WayList = Lies.List;
+		Ship.WayTrim = Lies.Trim;
+		Ship.WayHeave = Lies.Heave;
+		if (Ship.How.IsEmpty())
+		{
+			// (MoveShip, which comes after, lays her on her looks' list and trim where she has any; one that has none it would
+			// leave where she is)
+			Ship.Hull->SetRelativeLocationAndRotation(Ship.Base + FVector(0.0, 0.0, Lies.Heave * UnitsPerMetre), FRotator(Lies.Trim, Ship.Yaw, Lies.List));
+		}
+	}
+}
+
 int32 AAirStage::BombOnOil(const FVector& WorldAt, TArray<TPair<FVector, float>>& OutBalls)
 {
 	if (!bRaised || !Effects)
@@ -2875,6 +2977,10 @@ void AAirStage::Advance(double Now)
 	if (ScarredSteel())
 	{
 		LayScars(Now);
+	}
+	if (bRocking)
+	{
+		RockShips(Now);
 	}
 	for (TPair<int32, FShip>& Pair : Ships)
 	{

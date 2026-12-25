@@ -1,0 +1,22 @@
+{
+	"what": "What a blow tears off a ship in an air battle (AIR-SCENE.md item 171, 25 December 2026; Brian, of a ship that is hit: 'i also think debris should come off'). A bomb on a carrier's deck threw up fire and smoke and a score of glowing scraps, gone in two seconds; a torpedo only water. Here sheets of her deck, planks, plates and splinters go up with it, turn over and over, come down round her for some seconds, a few of them trailing smoke, and splash into the sea. Laid over battle-fx.json for the air battle's ground kit alone (FBattleEffects::LayOver); not with -TheaterAirNoShipDebris. It adds rows and changes no number of the recipe's: a kit without them throws nothing.",
+	"how": "Battle::ShipBits reads it, a row to a kind of blow. sheets, planks, plates, splinters: how many of each; sheet_m, plank_m, plate_m: how long, metres; up_mps, out_mps: how hard they are thrown up and out, metres a second; smoking: how many of the great ones are alight, trailing smoke smoke_m wide for smoke_s; splash_m: a piece this long or longer throws up a splash where it falls into the sea. For all rows: most: pieces of debris in the air at once, over which a blow throws fewer; beyond_m: metres from the camera at which they are still drawn; plank and plank_inside, plate and plate_inside: the colours of a deck plank's two sides and of a steel plate's; char: what the fire makes of either; smoke, smoke_old; water: a splash's.",
+	"sources": "Reports and films of ships bombed in the war (Yorktown's and Enterprise's action reports, 1942; the films of Franklin, 19 March 1945, and of kamikaze hits, 1945): deck planking and plates thrown to about the height of the masts and over, falling round the ship for five to ten seconds; a lift's platform thrown against the island (Shokaku, Akagi and Franklin); water and wreckage thrown above the flight deck by a torpedo.",
+	"ship_bits": {
+		"most": 640,
+		"beyond_m": 7000,
+		"plank": [96, 88, 76],
+		"plank_inside": [126, 114, 96],
+		"plate": [96, 104, 112],
+		"plate_inside": [58, 50, 44],
+		"char": [24, 22, 20],
+		"smoke": [46, 41, 37],
+		"smoke_old": [96, 91, 86],
+		"water": [214, 224, 226],
+		"bomb500": {"sheets": 6, "sheet_m": [4.0, 10.0], "planks": 20, "plank_m": [2.2, 6.5], "plates": 12, "plate_m": [0.9, 3.4], "splinters": 40, "smoking": 6, "smoke_s": 2.8, "smoke_m": 2.9, "up_mps": [18, 44], "out_mps": [5, 27], "splash_m": 1.6},
+		"bomb250": {"sheets": 4, "sheet_m": [3.4, 8.0], "planks": 16, "plank_m": [2.0, 5.6], "plates": 9, "plate_m": [0.8, 2.8], "splinters": 32, "smoking": 5, "smoke_s": 2.5, "smoke_m": 2.5, "up_mps": [16, 39], "out_mps": [5, 24], "splash_m": 1.6},
+		"torpedo": {"sheets": 3, "sheet_m": [3.4, 7.5], "planks": 9, "plank_m": [2.0, 5.0], "plates": 12, "plate_m": [1.0, 4.0], "splinters": 26, "smoking": 0, "up_mps": [18, 42], "out_mps": [5, 22], "splash_m": 1.5},
+		"boom": {"sheets": 2, "sheet_m": [2.6, 6.0], "planks": 7, "plank_m": [1.8, 4.6], "plates": 8, "plate_m": [0.8, 3.0], "splinters": 18, "smoking": 3, "smoke_s": 2.3, "smoke_m": 2.3, "up_mps": [15, 36], "out_mps": [4, 21], "splash_m": 1.8},
+		"magazine": {"sheets": 14, "sheet_m": [4.0, 14.0], "planks": 22, "plank_m": [2.6, 8.0], "plates": 34, "plate_m": [1.2, 6.0], "splinters": 70, "smoking": 12, "smoke_s": 3.4, "smoke_m": 4.2, "up_mps": [24, 72], "out_mps": [7, 42], "splash_m": 2.2}
+	}
+}

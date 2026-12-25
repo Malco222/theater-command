@@ -1221,5 +1221,23 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A ship that is struck in an air battle (AIR-SCENE.md item 171, release 2, 25 December 2026). air_ship_rock_test: how she
+# heels, pitches and shudders, by her own weight (ShipRock.h); the deck, planks and plates torn off her, up over her masts and
+# down into the sea; every other burst as it was, to the byte; and the scene's side, read from its source. About 20 seconds. Built
+# and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_ship_rock_test.cpp" "$SRC/Effects/TheaterFxCore.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_ship_rock_test"; then echo "FAIL: air_ship_rock_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_ship_rock_test" "$ROOT/Content/Effects" > "$OUT/air_ship_rock_test.txt" \
+    && "$OUT/air_ship_rock_test" --source "$SRC" >> "$OUT/air_ship_rock_test.txt"; then
+    echo "pass: a ship that is struck in an air battle ($C)"
+  else
+    echo "FAIL: a ship that is struck in an air battle ($C; $OUT/air_ship_rock_test.txt):"
+    grep "FAIL" "$OUT/air_ship_rock_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

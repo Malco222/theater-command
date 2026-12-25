@@ -329,6 +329,9 @@ namespace TheaterFx
 		// radians a second; how strongly it catches the sun)
 		Vec Face;
 		double Tumble = 0.0, Glint = 0.0;
+		double Cart = 0.0;     // (and end over end, radians a second, about Face: a ship's plank, Battle::ShipBits. 0: about Along alone)
+		double Ahead = 0.0, Beside = 0.0; // (metres from the middle of what it turns with, along it and across it: a plank of a sheet of deck)
+		bool bWreck = false;   // (Battle::ShipBits': counted, so that a whole strike's debris shares one room)
 		// (a light's clump of fire: its edge goes EdgeK of the way to Edge, so a hot middle darkens out to a smoky rim
 		// and the clump reads as a lump of fire, never a flat cut-out; 0 keeps one colour across it)
 		Rgb Edge;
@@ -596,6 +599,19 @@ namespace TheaterFx
 		void AirFall(double Now, int Id, const Vec& At, const Vec& Velocity, const char* Kind, double SpanM, double DeckZ, int Look = -1, bool bBombs = false);
 		void AirFallMove(double Now, int Id, const Vec& At, const Vec& Velocity);
 		void AirFallStop(int Id);
+		/** The ship something was torn off, metres: where the sea is, and where a piece comes down on her and not in it.
+		 * Bow: her way ahead, level. */
+		struct Hulk
+		{
+			Vec Middle, Bow = Vec(1.0, 0.0, 0.0);
+			double HalfLong = 0.0, HalfBeam = 0.0, SeaZ = 0.0;
+		};
+		/** What a blow tears off a ship (AIR-SCENE.md item 171): sheets of her deck, planks, plates and splinters thrown up
+		 * from At, turning over and over as they climb and come down round her, some of them trailing smoke, each big one
+		 * with a splash of its own where it falls into the sea. Kind: a ship_bits row (bomb250, bomb500, torpedo, boom,
+		 * magazine); a recipe without it throws nothing. Outboard: the way out from her side where it came through that,
+		 * level; none for one on her deck. Dice of its own: nothing else drawn changes with it. */
+		void ShipBits(double Now, const Vec& At, const char* Kind, const Hulk& Ship, const Vec& Outboard = Vec());
 		/** A flak shell bursting at At, at the bombers' height: a soft flash of about 0.2 s off-centre in five to eight
 		 * see-through lobes of smoke in a crooked chain, longer along the wind, with thin wisps trailing downwind; it
 		 * hangs where it burst, drifts with the wind, greys and stretches, and is gone by about 9 s. Kind is an
@@ -1578,6 +1594,7 @@ namespace TheaterFx
 		void* GroundContext = nullptr;
 		Vec Wind = Vec(1.6, 0.4, 0.0);
 		uint64_t Seeds = 1;
+		uint64_t WreckSeeds = 0; // (Battle::ShipBits': its own count, so that no other burst's dice change with it)
 		uint32_t RideNo = 0; // (the last number given to a moving fire for the pieces that lie on its ship)
 		int OwnColumns = 0; // (big fires given a column of their own so far: each takes an id above every caller's, for the column's width measure)
 		uint64_t Glances = 0; // (ricochets so far: with the place, the moment and the kit's seed, each one's own dice, so no two fly alike)
