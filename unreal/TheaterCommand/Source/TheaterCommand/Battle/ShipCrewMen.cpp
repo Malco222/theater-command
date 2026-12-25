@@ -54,6 +54,10 @@ namespace ShipCrew
 			{ "slide", "fall_loop", 0.f, 0.8f, true, 8, 0.f },
 			{ "fall_back", "die_back", 0.f, 1.97f, false, 14, 0.f },
 			{ "fall_ahead", "die_forward", 0.f, 1.3f, false, 12, 0.f },
+			{ "drop", "fall_loop", 0.f, 0.8f, true, 8, 0.f },
+			{ "plunge", "enter_water", 0.f, 1.467f, false, 14, 0.f },
+			{ "swim", "swim_breast", 0.f, 1.4f, true, 14, 0.8f },
+			{ "tread", "tread", 0.f, 2.f, true, 12, 0.f },
 		};
 		const MoveRow& RowOf(Move What) { return Rows[static_cast<size_t>(What)]; }
 
@@ -284,7 +288,7 @@ namespace ShipCrew
 			std::vector<uint8_t> Paint;
 			std::vector<uint32_t> Triangles;
 
-			/** A round bar of Sides sides from A to B along x at (Y, Z), its own paint each end's ring. */
+			/** A round bar of Sides sides along x from X0 to X1 at (Y, Z), wound as the sailor files' triangles are. */
 			void Bar(float X0, float X1, float Y, float Z, float R0, float R1, int Sides, uint8_t Paint0, bool bEnds)
 			{
 				const uint32_t First = static_cast<uint32_t>(At.size());
@@ -302,7 +306,7 @@ namespace ShipCrew
 				for (uint32_t K = 0; K < N; ++K)
 				{
 					const uint32_t A = First + K, B = First + (K + 1) % N;
-					Triangles.insert(Triangles.end(), { A, B, A + N, B, B + N, A + N });
+					Triangles.insert(Triangles.end(), { A, A + N, B, B, A + N, B + N });
 				}
 				if (!bEnds) return;
 				for (int End = 0; End < 2; ++End)
@@ -310,8 +314,8 @@ namespace ShipCrew
 					for (uint32_t K = 1; K + 1 < N; ++K)
 					{
 						const uint32_t O = First + (End ? N : 0);
-						if (End) Triangles.insert(Triangles.end(), { O, O + K, O + K + 1 });
-						else Triangles.insert(Triangles.end(), { O, O + K + 1, O + K });
+						if (End) Triangles.insert(Triangles.end(), { O, O + K + 1, O + K });
+						else Triangles.insert(Triangles.end(), { O, O + K, O + K + 1 });
 					}
 				}
 			}

@@ -914,6 +914,16 @@ namespace ShipCrew
 		NextRope = Clock + 14.0;
 	}
 
+	void Crew::Gone(size_t Which)
+	{
+		if (!Her || Which >= All.size()) return;
+		Man& M = All[Which];
+		const size_t S = M.Side > 0 ? 1 : 0;
+		if (M.Rail >= 0 && static_cast<size_t>(M.Rail) < Taken[S].size()) Taken[S][static_cast<size_t>(M.Rail)] = 0;
+		M.Rail = -1;
+		M.State = Man::Is::Away;
+	}
+
 	bool Crew::TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed)
 	{
 		int Best = -1;

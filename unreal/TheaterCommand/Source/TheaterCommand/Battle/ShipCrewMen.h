@@ -51,6 +51,10 @@ namespace ShipCrew
 		Slide,    // down a rope
 		FallBack, // struck, and lies
 		FallAhead,
+		Drop,     // through the air, feet first
+		Plunge,   // into the water and up again (his root on the sea's face, here and in the next two)
+		Swim,
+		Tread,
 		Count
 	};
 	constexpr int Moves = static_cast<int>(Move::Count);

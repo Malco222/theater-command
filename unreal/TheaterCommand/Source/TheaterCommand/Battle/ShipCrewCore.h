@@ -152,6 +152,8 @@ namespace ShipCrew
 		/** One of her men goes over the side near Along (metres ahead of amidships): the nearest at that rail is taken off
 		 * her and where he stood given. False: nobody stands within Reach metres of there. */
 		bool TakeOver(double Along, int Side, double Reach, Place& OutAt, uint32_t& OutSeed);
+		/** Her man of that number in Men is off her. */
+		void Gone(size_t Which);
 		/** So many men still come up from below, once she is lost. */
 		void FromBelow(int Many) { Below = Many; }
 
