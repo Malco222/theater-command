@@ -126,11 +126,11 @@ describe('the Bremen raid with the switch (the stock film: 161 Fw 190s of "Jagdg
 describe('the 3D game sets the switches through the battle bridge (TC.airRules)', () => {
   it('those given are set, the others kept; with none it answers which are on', () => {
     const TC = battleCalls({ game: () => null as never, attack: () => null });
-    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false });
-    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false });
-    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true });
-    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false });
+    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false, crash: false });
+    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false, crash: false });
+    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true, crash: false });
+    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true, crash: false });
+    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false, crash: false });
   });
 });
 
