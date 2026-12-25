@@ -349,7 +349,7 @@ export interface OccupiedGround {
 /**
  * One promise between the player and an ally of his, either way (meeting.ts; release 2, with its switch on).
  *   strike: attack a province; busy: attack one enemy, wherever it pays; land: come ashore from the sea on ground that
- *   enemy holds, where its own staff finds a beach; hold: keep so many corps at a place of its own;
+ *   enemy holds, where its own staff finds a beach, or at one named shore of the Pacific; hold: keep so many corps at a place of its own;
  *   lend: bring so many corps to a place where the player's army stands; goods: money, oil or supplies every month;
  *   ground: a province the giver takes is handed over; favor: one later ask that is not refused.
  */
@@ -385,6 +385,8 @@ export interface Pledge {
   was?: number;
   /** A landing its staff was planning already on the day of the handshake. */
   own?: 1;
+  /** A landing promised at one shore, `at` (the Pacific's islands and coasts): only there does it count. */
+  named?: 1;
   /** The corps are in place (hold, lend): from here on it is kept by staying. The landing has been made (land, busy), at `at`; `lost`: it was thrown back. */
   met?: 1;
   lost?: 1;
@@ -468,6 +470,20 @@ export interface CouncilBook {
   wrote?: number;
   /** How the landings of his allies stand, by country, and ':o' after it for its army overseas (only where second fronts go by the map: secondfront.ts). */
   sea?: Record<string, SeaWord>;
+  /** The Pacific's shores that forces of his allies could sail for, by country and province, as their staffs saw them in the month `turn`. */
+  shores?: Record<string, { turn: number; at: Record<number, ShoreWord> }>;
+}
+
+/** How a shore of the Pacific stood when an ally's staff last looked at it (ai.ts hop), where a force of its could sail for it. */
+export interface ShoreWord {
+  /** The harbour the force stands in, and its corps. */
+  quay: number;
+  n: number;
+  /** What kept it in harbour: its ships are busy, the enemy's fleet shuts the way, his aircraft hold the sky over the beach, the crossing is too dangerous (the chance of being caught, in hundredths), he would cut the men off behind them, or something else. */
+  no?: 'lift' | 'sea' | 'air' | 'risk' | 'cut' | 'other';
+  risk?: number;
+  /** The sea that is shut, or the most dangerous one on the way (an index into the seas). */
+  zone?: number;
 }
 
 /** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */
