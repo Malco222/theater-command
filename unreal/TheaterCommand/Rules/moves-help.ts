@@ -92,7 +92,9 @@ function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: Reado
 function helpRow(g: Game, h: Help, up: boolean): PageRow {
   const n = h.go.length, one = n === 1, to = placeName(g.regions[h.to].name), from = placeName(g.regions[h.from].name);
   const beside = h.to === h.x.region ? '' : h.x.shut ? `${one ? 'It would march' : 'They would march'} to ${to}, beside the town, and attack from there${h.ring ? `, with a chance of ${chanceSaid(h.ring)} as things stand` : ''}.` : `${one ? 'It would march' : 'They would march'} to ${to}, beside the town.`;
-  const bare = h.bare ? `That leaves nobody at ${from}${h.bare === 'open' ? ', with the enemy near it' : ''}.` : '', stay = h.keep ? `${h.keep.name} stays at ${from}, with the enemy near it.` : '';
+  // (The troops round his capital stay there by the staff's own press, SEND n CORPS UP: this one says what it takes away.)
+  const seat = g.human ? g.nations[g.human].capital : -1, gate = seat >= 0 && g.regions[seat].nb.includes(h.from) ? `, on the way to ${placeName(g.regions[seat].name)}, your capital` : '';
+  const bare = h.bare ? `That leaves nobody at ${from}${gate}${h.bare === 'open' ? ', with the enemy near it' : ''}.` : '', stay = h.keep ? `${h.keep.name} stays at ${from}, with the enemy near it.` : '';
   return {
     nat: g.regions[h.x.region].ctrl, title: `${h.x.town}  \u00B7  ${h.x.shut ? 'besieged' : 'threatened'}`,
     lines: [h.x.words, beside, stay, bare].filter(Boolean), tones: ['', ...(beside ? [''] : []), ...(stay ? [''] : []), ...(bare ? ['amber'] : [])],

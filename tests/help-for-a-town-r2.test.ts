@@ -59,6 +59,14 @@ describe('help for a town in danger', () => {
     addCorps(g, 'ITA', 'Test raiders', 'inf', 0.4, 'Alexandria', {});
   };
 
+  // (The troops round Moscow are those that SEND n CORPS UP leaves there: "10 corps guard your capital".)
+  it('says so where the help comes from the way to his capital', () => {
+    TC().load(read('Tools/map_feel/feel3-sov-dec1941.save.json')); TC().r2Ship(SHIP); TC().endMonth();
+    const [town] = help(page())!.rows;
+    expect([town.title, town.buttons[0].label]).toEqual(['Arkhangelsk  \u00B7  threatened', 'SEND THESE 5']);
+    expect([town.lines.at(-1), town.tones!.at(-1)]).toEqual(['That leaves nobody at Vladimir, on the way to Moscow, your capital.', 'amber']);
+  }, 120000);
+
   it('the page names the army the row names, and its button sends it', () => {
     const g = open(egypt), cairo = at(g, 'Cairo').id, row = todo().find((t) => t.t === 'CAIRO IS THREATENED')!, p = page(), part = help(p)!;
     expect(row.tip).toContain('Nearest help: Test division at Faiyum, in reach this month.');
