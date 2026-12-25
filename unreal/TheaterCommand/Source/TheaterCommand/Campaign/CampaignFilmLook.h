@@ -38,6 +38,10 @@ namespace FilmLook
 		float Cool = 0.4f;      // how much thicker a blue or a violet is laid
 		float Blue = 1.12f;     // how much of its colour a blue or a violet keeps
 		float Steel = 1.7f;     // the same for a slate, a grey with a little blue in it (Germany)
+		// (Beyond Europe a blue or a violet lies on the squares' warm gold and on red earth, and came out pink. There it is
+		// laid with much less red and a little less blue: a slate, as France is in Europe.)
+		float SlateRed = 0.5f, SlateGreen = 1.02f, SlateBlue = 0.94f;
+		float Beside = 0.0f;    // 1: the bright map's rule for such a country beyond Europe, its wheat left in gold beside its blue
 		float Stripes = 1.15f;  // how much further a stripe on occupied ground is carried toward its lawful owner's colour
 		float Unseen = 0.48f;    // how light the ground is that the player cannot see, against what he can (0.33 before, on brighter ground)
 		// The woods, the fields, the snow

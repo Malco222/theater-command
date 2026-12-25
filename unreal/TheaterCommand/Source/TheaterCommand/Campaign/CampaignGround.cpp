@@ -420,6 +420,24 @@ static bool IsCoolPaint(const FColor& Colour)
 	return Hsv.R >= 195.0f && Hsv.R <= 285.0f && Hsv.G >= 0.2f;
 }
 
+/** (The film look.) Whether a blue or a violet beyond Europe is laid as a slate, and not as the bright map laid it, its wheat left in gold. */
+static bool IsSlated()
+{
+	return FilmLook::On() && FilmLook::Numbers().Beside < 0.5f;
+}
+
+/** A country's glaze where it lies: in Europe or beyond it. */
+static FSeen GlazeAt(const FColor& Colour, bool bBeyond)
+{
+	const FSeen Glaze = GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+	if (!bBeyond || !IsSlated() || !IsCoolPaint(Colour))
+	{
+		return Glaze;
+	}
+	const FilmLook::FNumbers& Film = FilmLook::Numbers();
+	return FSeen(Glaze.R * Film.SlateRed, Glaze.G * Film.SlateGreen, Glaze.B * Film.SlateBlue);
+}
+
 float FCampaignGround::WashBoost(const FColor& NationColour)
 {
 	// A nation whose colour has little colour in it (Germany's grey, the Baltic states' stone) is washed on
@@ -2301,6 +2319,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	// (Speed: a fine sheet's thread reads whose each province is here while ground may change hands: held until the
 	// two tables of it below are made, and no longer.)
 	TheaterSpeed::FHoldersRead Reading;
+	auto IsBeyond = [&Data](int32 Id) { return Data.FirstBeyond != INDEX_NONE && Id >= Data.FirstBeyond; };
 	// Each nation's colour and how much wash it needs, looked up once per region.
 	TArray<FSeen> RegionStain;
 	TArray<float> RegionBoost;
@@ -2315,12 +2334,15 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			// A member of the League: its ground is the League's teal, with a trace of the country's own colour.
 			Colour = FColor(ToByte(FMath::Lerp(Colour.R / 255.0f, 0x1F / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.G / 255.0f, 0xA8 / 255.0f, 0.9f)), ToByte(FMath::Lerp(Colour.B / 255.0f, 0xA6 / 255.0f, 0.9f)));
 		}
-		RegionStain[Region.Id] = GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+		RegionStain[Region.Id] = GlazeAt(Colour, IsBeyond(Region.Id));
 		RegionBoost[Region.Id] = WashBoost(Colour);
 		// (The art director's round 31, "blue beside gold".) Beyond Europe, ground held under a blue or violet paint
 		// is marked for the material by a half added to its boost (see the land's material: its ripe wheat, its trees
 		// and its palest ground take no wash). Argentina's and Uruguay's wash is 1.35 times the common one, by her ruling.
-		if (Data.FirstBeyond != INDEX_NONE && Region.Id >= Data.FirstBeyond && IsCoolPaint(Colour))
+		// (Not under the film look: its earth is brown and its glaze thin, and gold squares beside blue ones were a
+		// chessboard round Buenos Aires, and the paddocks of the wild ground a soldier's camouflage in the Chaco, on the
+		// Mac's pictures of 25 December 2026. There such a country is glazed like any other, all its ground alike.)
+		if (IsBeyond(Region.Id) && IsCoolPaint(Colour) && !IsSlated())
 		{
 			const bool bThick = Region.Owner == TEXT("ARG") || Region.Owner == TEXT("URU");
 			RegionBoost[Region.Id] = 1.0f + (bThick ? 0.35f : RegionBoost[Region.Id] - 1.0f) + 0.5f;
@@ -2334,11 +2356,10 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 	}
 	// (The ownership paint.) Occupied ground: the stripe's colour, for each province whose holder is not its lawful
 	// owner. And the sieges: the besieger's stain, and how far each point of the field lies from the side it comes by.
-	auto StainOf = [&Data](const FString& Tag)
+	auto StainOf = [&Data](const FString& Tag, bool bBeyond)
 	{
 		const FCampaignNation* Nation = Data.FindNation(Tag);
-		const FColor Colour = Nation ? Nation->Color : FColor(150, 150, 150);
-		return GlazeOf(FSeen::Bytes(Colour.R, Colour.G, Colour.B));
+		return GlazeAt(Nation ? Nation->Color : FColor(150, 150, 150), bBeyond);
 	};
 	TArray<FSeen> RegionStripe;
 	TArray<uint8> RegionOccupied;
@@ -2351,7 +2372,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 		{
 			continue;
 		}
-		const FSeen Owner = StainOf(Region.Lawful);
+		const FSeen Owner = StainOf(Region.Lawful, IsBeyond(Region.Id));
 		const float Snow = RegionSnow.IsValidIndex(Region.Id) ? FMath::RoundToFloat(RegionSnow[Region.Id] * 20.0f) / 20.0f : 0.0f;
 		const FString Pair = FString::Printf(TEXT("%s>%s:%d"), *Region.Owner, *Region.Lawful, FMath::RoundToInt32(Snow * 20.0f));
 		float* Known = Mixes.Find(Pair);
@@ -2394,7 +2415,7 @@ void FCampaignGround::PaintTint(const FCampaignMapData& Data, const FCampaignTer
 			SiegeOf[Sieges[K].Region] = K;
 		}
 		SiegeFront.Add(&FrontOf(Data, Terrain, Sieges[K].Region, Sieges[K].From, Sieges[K].bEverySide));
-		SiegeStain.Add(StainOf(Sieges[K].By));
+		SiegeStain.Add(StainOf(Sieges[K].By, IsBeyond(Sieges[K].Region)));
 	}
 	// The nation's colour is a stain over the ground, not a coat of paint: the colour a point takes under it is
 	// the nation's own, lighter on light ground and darker on dark, so the lie of the land shows through. How
