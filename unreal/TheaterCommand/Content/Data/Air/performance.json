@@ -53,7 +53,10 @@
   "estimate": "An estimate made in this pass (25 Nov 2026) where no published figure was found or read, always marked uncertain, with a range. The turning lift of a slatted or flapped wing is reasoned in its row's notes. The rates of roll not on the wartime chart (rollchart) nor in a trial are judged from size, weight and the reputation of the ailerons, against the charted fighters: the bombers', dive bombers', torpedo bombers' and the Fulmar's; the Soviet, Italian, French and smaller air forces' fighters', the Ki-43's and the Me 262's; and every fighter's rate at high speed where the chart's fall was not recalled.",
   "derived": "Derived here: computed from the row's other figures by the formulas in Battle/AirPerf.h, or, for a stand-in, the rounded mean of the types it stands for.",
   "niivvs": "The NII VVS (the Soviet air force's research institute) trials of captured German fighters, 1942-43 (a Bf 109F, a Bf 109G-2, an Fw 190A-4), whose times for a full turn at 1,000 m are commonly quoted in later secondary works. Recalled, not read, and the report not identified: every figure from it is marked uncertain.",
-  "wikimerlin": "Wikipedia, 'Rolls-Royce Merlin', its list of variants, read on 25 Nov 2026: the Merlin 61 '1,565 hp at 3,000 rpm at 12,250 ft (3,730 m), 1,390 hp at 3,000 rpm at 23,500 ft (7,163 m)' (the maker's ratings as reproduced)."
+  "wikimerlin": "Wikipedia, 'Rolls-Royce Merlin', its list of variants, read on 25 Nov 2026: the Merlin 61 '1,565 hp at 3,000 rpm at 12,250 ft (3,730 m), 1,390 hp at 3,000 rpm at 23,500 ft (7,163 m)' (the maker's ratings as reproduced).",
+  "wikiglad": "Wikipedia, 'Gloster Gladiator', its specifications, read on 25 Dec 2026: the Mercury IX's 830 hp, 253 mph (407 km/h) at 14,500 ft, cruise 210 mph, stall 53 mph, 2,300 ft a minute, 10,000 ft in 4 min 45 s, ceiling 32,800 ft, endurance 2 hours, gross weight 4,594 lb (as reproduced there).",
+  "wikip24": "The PZL P.24, read on 25 Dec 2026 on three pages that agree on the P.24F: historyofwar.org ('PZL P.24': 970 hp, 267.1 mph at 14,763 ft, 5,000 m in 5 min 40 s, ceiling 34,449 ft, 435 miles, normal loaded 4,221 lb), pilotfriend.com (the same, and a wing of 17.90 square metres) and Wikipedia ('PZL P.24': its earlier version, 410 km/h; a span of 10.719 m, a landing speed of 102 km/h).",
+  "airpages": "airpages.ru, 'P-36A' (the Hawk 75's versions in one table), read on 25 Dec 2026: the H.75A-3's 500 km/h at 3,000 m, 15.5 m a second, ceiling 10,000 m, 1,320 km, weight at most 2,726 kg; the P-36A's span 11.38 m and wing 21.92 square metres."
  },
  "rows": [
   {
@@ -9804,6 +9807,379 @@
    ],
    "style": "none",
    "style_why": "The Fleet Air Arm's dive bomber and fighter of 1939-40: it sank the cruiser Konigsberg at Bergen (10 April 1940)."
+  },
+  {
+   "key": "Gladiator I",
+   "names": [
+    "Gladiator",
+    "Gladiator I",
+    "Gladiator II",
+    "Gloster Gladiator",
+    "J 8"
+   ],
+   "nation": "UK",
+   "role": "fighter",
+   "engines": 1,
+   "engine": "Bristol Mercury IX",
+   "span_m": [
+    9.83,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "wing_m2": [
+    30.0,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "mass_kg": [
+    2084,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "power_hp": [
+    830,
+    "wikiglad",
+    "manufacturer",
+    830,
+    840
+   ],
+   "power_m": [
+    4420,
+    "std",
+    "manufacturer"
+   ],
+   "top_kmh": [
+    407,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "top_m": [
+    4420,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "cruise_kmh": [
+    340,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "stall_flaps_kmh": [
+    85,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "climb_ms": [
+    11.7,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "to_height_min": [
+    4.75,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "to_height_m": 3048,
+   "ceiling_m": [
+    10000,
+    "wikiglad",
+    "manufacturer"
+   ],
+   "roll_dps": [
+    70,
+    "estimate",
+    "uncertain",
+    55,
+    90
+   ],
+   "roll_kmh": 270,
+   "roll_fast_dps": [
+    40,
+    "estimate",
+    "uncertain",
+    30,
+    55
+   ],
+   "roll_fast_kmh": 400,
+   "g_limit": [
+    7.0,
+    "estimate",
+    "uncertain",
+    6.0,
+    8.5
+   ],
+   "dive_kmh": [
+    560,
+    "estimate",
+    "uncertain",
+    480,
+    640
+   ],
+   "bomb_kg": [
+    0,
+    "std",
+    "manufacturer"
+   ],
+   "range_km": [
+    680,
+    "derived",
+    "derived"
+   ],
+   "style": "turn",
+   "style_why": "The last British biplane fighter: slower than every monoplane it met, and inside all of them in a turn. Flown by the small air forces of Norway, Sweden, Belgium, Greece, Latvia, Lithuania, Ireland and others.",
+   "notes": "The range is two hours at its cruising speed. The rates of roll, the limit load and the dive are judged from its size and kind, not found."
+  },
+  {
+   "key": "Hawk 75A-3",
+   "names": [
+    "Hawk 75",
+    "Hawk75",
+    "Hawk 75A",
+    "Hawk 75A-3",
+    "H.75A-3",
+    "P-36",
+    "P-36A",
+    "Mohawk"
+   ],
+   "nation": "USA",
+   "role": "fighter",
+   "engines": 1,
+   "engine": "Pratt & Whitney R-1830-S1C3G Twin Wasp",
+   "span_m": [
+    11.38,
+    "airpages",
+    "manufacturer"
+   ],
+   "wing_m2": [
+    21.92,
+    "airpages",
+    "manufacturer"
+   ],
+   "mass_kg": [
+    2610,
+    "airpages",
+    "uncertain",
+    2480,
+    2726
+   ],
+   "power_hp": [
+    1050,
+    "std",
+    "manufacturer",
+    1050,
+    1200
+   ],
+   "power_m": [
+    2300,
+    "std",
+    "uncertain",
+    1980,
+    3050
+   ],
+   "top_kmh": [
+    500,
+    "airpages",
+    "manufacturer",
+    483,
+    500
+   ],
+   "top_m": [
+    3000,
+    "airpages",
+    "manufacturer"
+   ],
+   "cruise_kmh": [
+    400,
+    "estimate",
+    "uncertain",
+    370,
+    420
+   ],
+   "climb_ms": [
+    15.5,
+    "airpages",
+    "manufacturer",
+    11.9,
+    17.2
+   ],
+   "ceiling_m": [
+    10000,
+    "airpages",
+    "manufacturer"
+   ],
+   "roll_dps": [
+    90,
+    "estimate",
+    "uncertain",
+    75,
+    110
+   ],
+   "roll_kmh": 350,
+   "roll_fast_dps": [
+    60,
+    "estimate",
+    "uncertain",
+    45,
+    80
+   ],
+   "roll_fast_kmh": 550,
+   "g_limit": [
+    8.0,
+    "estimate",
+    "uncertain",
+    7.0,
+    9.0
+   ],
+   "dive_kmh": [
+    700,
+    "estimate",
+    "uncertain",
+    650,
+    770
+   ],
+   "bomb_kg": [
+    0,
+    "std",
+    "manufacturer"
+   ],
+   "range_km": [
+    1320,
+    "airpages",
+    "manufacturer"
+   ],
+   "style": "turn",
+   "style_why": "Light on every control and tight in a turn, but short of power up high: the French flew it against the Bf 109E in 1939-40, the Finns, Norwegians, Thais and Iranians after them.",
+   "notes": "Its weight in a fight lies between the P-36A's and the H.75A-3's heaviest. The rates of roll, the limit load and the dive are judged from its size and its name for light ailerons, not found."
+  },
+  {
+   "key": "P.24F",
+   "names": [
+    "P.24",
+    "P24",
+    "P.24F",
+    "P.24G",
+    "PZL P.24",
+    "PZL P.24F"
+   ],
+   "nation": "GRE",
+   "role": "fighter",
+   "engines": 1,
+   "engine": "Gnome-Rhone 14N-07",
+   "span_m": [
+    10.72,
+    "wikip24",
+    "manufacturer"
+   ],
+   "wing_m2": [
+    17.9,
+    "wikip24",
+    "manufacturer"
+   ],
+   "mass_kg": [
+    1915,
+    "wikip24",
+    "manufacturer",
+    1860,
+    2000
+   ],
+   "power_hp": [
+    970,
+    "wikip24",
+    "manufacturer"
+   ],
+   "power_m": [
+    4360,
+    "estimate",
+    "uncertain",
+    3900,
+    4500
+   ],
+   "top_kmh": [
+    430,
+    "wikip24",
+    "manufacturer",
+    400,
+    430
+   ],
+   "top_m": [
+    4500,
+    "wikip24",
+    "manufacturer"
+   ],
+   "cruise_kmh": [
+    350,
+    "estimate",
+    "uncertain",
+    320,
+    380
+   ],
+   "stall_flaps_kmh": [
+    102,
+    "wikip24",
+    "manufacturer"
+   ],
+   "climb_ms": [
+    14.7,
+    "derived",
+    "derived"
+   ],
+   "to_height_min": [
+    5.67,
+    "wikip24",
+    "manufacturer",
+    5.67,
+    6.0
+   ],
+   "to_height_m": 5000,
+   "ceiling_m": [
+    10500,
+    "wikip24",
+    "manufacturer",
+    9000,
+    10500
+   ],
+   "roll_dps": [
+    90,
+    "estimate",
+    "uncertain",
+    75,
+    110
+   ],
+   "roll_kmh": 280,
+   "roll_fast_dps": [
+    50,
+    "estimate",
+    "uncertain",
+    35,
+    65
+   ],
+   "roll_fast_kmh": 420,
+   "g_limit": [
+    8.0,
+    "estimate",
+    "uncertain",
+    7.0,
+    9.0
+   ],
+   "dive_kmh": [
+    600,
+    "estimate",
+    "uncertain",
+    540,
+    680
+   ],
+   "bomb_kg": [
+    40,
+    "wikip24",
+    "manufacturer"
+   ],
+   "range_km": [
+    700,
+    "wikip24",
+    "manufacturer"
+   ],
+   "style": "turn",
+   "style_why": "Poland's gull-winged fighter for export: quick to climb and turn, slow on the level. The main fighter of Greece against the Italians in the winter of 1940-41; Turkey, Romania and Bulgaria flew it too.",
+   "notes": "The climb is its time to 5,000 m, taken as one rate. Greek pilots found theirs slower than the maker's figure in service (about 400 km/h). The 102 km/h is its landing speed."
   }
  ],
  "stand_ins": {
