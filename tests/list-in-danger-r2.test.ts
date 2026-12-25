@@ -158,17 +158,25 @@ describe('a full treasury and no men', () => {
 describe('the ministries that stand empty', () => {
   it('one row counts them, opens the cabinet, and goes as they are filled or the political capital is spent', () => {
     open('feel2-ger-may1941');
+    // (The seventh round: corps with no road to the front have a row of their own, and with it the list is full. The
+    // offices wait for room, as they always did, and have it once those corps are at sea.)
+    expect(names()).toContain('3 CORPS WAIT FOR SHIPS');
+    expect(row(/MINISTR/)).toBeUndefined();
+    const ship = (): void => { expect((TC().act(`moves:sea:${game().byName['Misrata'].id}`) as { ok: boolean }).ok).toBe(true); };
+    ship();
     const said = row(/MINISTR/)!;
     expect(said).toMatchObject({ k: 'page:cabinet', t: '4 MINISTRIES STAND EMPTY' });
     expect(said.tone).toBeUndefined();
     expect(said.tip).toMatch(/^Chief of the General Staff, .+: these offices have only a caretaker, who changes nothing\. A minister costs \d+ political capital and you hold \d+, enough for .+\. Open THE CABINET and choose under MINISTERS\.$/);
     open('feel2-ger-may1941', (g) => { g.nations.GER.pc = 0; });
+    ship();
     expect(row(/MINISTR/)).toBeUndefined();
     open('feel2-ger-may1941', (g) => {
       g.nations.GER.pc = 60;
       const seats = government(g)!.seats;
       for (const s of seats.slice(1)) expect(appoint(g, 'GER', s.id, s.options.find((o) => o.id !== 'caretaker' && o.why === null)!.id)).toBeTruthy();
     });
+    ship();
     expect(row(/MINISTR/)).toMatchObject({ t: 'A MINISTRY STANDS EMPTY' });
   }, 120000);
 });

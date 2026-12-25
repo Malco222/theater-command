@@ -84,7 +84,7 @@ function yours(s: Game, x: GoodAttack): string {
   if (x.sure) return '';
   if (x.vow?.early) return `You promised ${listed(x.vow.owed.to.map((n) => whoseName(s, n)))} this attack for ${monthName(x.vow.owed.first)}. Take the place now, and your word is kept. Be thrown back now, and you still owe it, so it is yours to call.`;
   if (x.report) return 'It turns on a report nobody has checked, so it is yours to call.';
-  if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind it, so it is yours to call.`;
+  if (x.bare.length) return `It would leave ${names(s, x.bare)} open to the enemy behind ${x.bare.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (x.round.length) return `A win would leave ${names(s, x.round)} empty, and the army you beat can fall back beside ${x.round.length === 1 ? 'it' : 'them'} and walk in this month, so it is yours to call.`;
   if (x.thin.length) return `It would leave ${names(s, x.thin)} no stronger than the enemy who would then stand beside ${x.thin.length === 1 ? 'it' : 'them'}, so it is yours to call.`;
   if (Math.round(x.chance * 100) < SURE * 100) return `Under ${Math.round(SURE * 100)}%, so it is yours to call.`;

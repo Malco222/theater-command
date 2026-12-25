@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { km } from '../src/campaign/air';
 import { canRaise, deliver, income, orderCorps, provinceYield } from '../src/campaign/economy';
+import { aimView, layAim, setNextAim } from '../src/campaign/aims';
 import { fallWarning, homeAlarms, redAlarm } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, newHomeWorth, seatAfter, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
 import { GOALS } from '../src/campaign/goals';
@@ -573,6 +574,34 @@ describe('the last seat of a government in exile', () => {
     const card = TC.previewAttack(small.byName['Batavia'].units.map((c) => c.id), target.id, false);
     expect(card.empties.red).toBe(true);
     expect(card.empties.text).toContain('Japanese troops at Pontianak can land at Batavia next month. No other port is left to lead from: if Batavia falls, your campaign ends.');
+  }, 60_000);
+});
+
+// (The same playtest: Belgium's army sat in the Congo from 1942 on with "New research" for an aim.)
+describe('the next aim of a country that has lost its homeland', () => {
+  it('is the way home: the capital it left, with the nearest ground of its side and whether its corps are there', () => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    expect(setNextAim(g, true)).toBe(true);
+    const old = g.regions[g.flags['exhome:NED']];
+    expect(layAim(g, 'NED')).toBe('The way home');
+    const v = aimView(g, 'NED');
+    expect([v.id, v.text.startsWith('Amsterdam is in your hands, or an ally\'s, by the end of '), v.label, v.done]).toEqual(['home', true, "Amsterdam in your hands or an ally's", false]);
+    // Alone against Germany it is told what would open the way; with Britain on its side, which harbour lies nearest.
+    expect(v.line).toBe('In the hands of Germany. No harbour near it is on your side: an ally who holds one could open the way (DIPLOMACY).');
+    g.nations.NED.league = g.nations.UK.league = 'T';
+    expect([allied(g, 'NED', 'UK'), aimView(g, 'NED').line]).toEqual([true,
+      'In the hands of Germany. No road leads there from your side\'s ground yet. The harbour nearest to it is Dover, and a landing of your side\'s can open the way. None of your 11 corps is there yet: bring some by road, by rail or BY SEA.']);
+    // An ally takes it, and the aim is won; and it is never laid twice running.
+    old.prev = 'GER'; old.ctrl = 'UK';
+    expect([aimView(g, 'NED').done, aimView(g, 'NED').line]).toEqual([true, 'Held by the United Kingdom.']);
+    old.ctrl = 'GER';
+    delete g.flags['aim:open'];
+    expect(layAim(g, 'NED')).not.toBe('The way home');
+    // At home there is no such aim.
+    const home = war('NED');
+    setNextAim(home, true);
+    expect(layAim(home, 'NED')).not.toBe('The way home');
   }, 60_000);
 });
 
