@@ -4,15 +4,18 @@
 // history.ts shoreOpen, middleeast.ts homeFloor, behind the switch g.flags.secondfront. The gate: off, history's
 // months shut the shores of a staff's list and Britain keeps the record's share at home, as before. On, a shore only
 // its month shuts is open to a staff while it reads an opening on the enemy who holds it, and Britain keeps at home
-// what covers the corps an enemy could really put ashore.
+// what covers the corps an enemy could really put ashore. The second half, the plan: a reading makes a plan that
+// stands a year past its last reading; while it stands the shore stays open, the home army turns to that enemy, the
+// quay is filled by rail, and after the months it takes the staff to mount a landing it sails the month every test
+// passes. Its whole-world half (America's ships, the allies' forces beside one's own): second-front-plan-r2.test.ts.
 import { beforeAll, afterEach, describe, expect, it } from 'vitest';
-import { SECONDFRONT, secondFrontHelp, secondFrontOn, secondFrontWatch, setSecondFront } from '../src/campaign/secondfront';
+import { SECONDFRONT, planAge, planFor, planFromKey, planKey, planOn, secondFrontHelp, secondFrontOn, secondFrontWatch, setSecondFront } from '../src/campaign/secondfront';
 import { atWar, createGame } from '../src/campaign/game';
 import { setStop, shoreOpen, usualAhead } from '../src/campaign/history';
 import { MIDDLE_EAST, homeFloor, mayLeave } from '../src/campaign/middleeast';
 import { setOpenings, tasteOf } from '../src/campaign/opening';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { OPEN, decide, earlyDoor, earlyOn, homeGuard, opensOn, seaChance, startOpen } from '../src/campaign/staff';
+import { OPEN, decide, earlyDoor, earlyOn, homeGuard, opensOn, planBeside, planGo, seaChance, seaFoe, startOpen } from '../src/campaign/staff';
 import { runTurnAI } from '../src/campaign/turn';
 import type { Corps, Game, Region } from '../src/campaign/types';
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -21,7 +24,7 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
 const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
-type Told = { turn: number; nat: string; what: 'early' | 'guard'; on?: string; why?: string; tied?: number; guard?: number };
+type Told = { turn: number; nat: string; what: 'early' | 'guard' | 'plan'; on?: string; why?: string; tied?: number; guard?: number };
 
 const WEST = ['FRA', 'BEL', 'NED', 'LUX'];
 const clone = (g: Game): Game => loadGame(saveGame(g))!;
@@ -94,16 +97,21 @@ describe('The second front by the map: the switch', () => {
     expect(Object.keys(g.flags).some((k) => k.startsWith('st:early:'))).toBe(true);
     expect(setSecondFront(g, false)).toBe(true);
     expect(g.flags.secondfront).toBeUndefined();
-    expect(Object.keys(g.flags).filter((k) => k.startsWith('st:early:') || k.startsWith('st:guard:'))).toEqual([]);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('st:early:') || k.startsWith('st:guard:') || k.startsWith('st:plan'))).toEqual([]);
   });
 
   it('off, history\'s month shuts the French mainland to Britain\'s staff and nothing is read or written', () => {
     const g = world(false);
     germansOnTheCoast(g, false);
-    const before = Object.keys(g.flags).filter((k) => k.startsWith('st:early:') || k.startsWith('st:guard:'));
+    const mine = (k: string): boolean => k.startsWith('st:early:') || k.startsWith('st:guard:') || k.startsWith('st:plan');
+    const before = Object.keys(g.flags).filter(mine);
     const told = month(g);
     expect(told).toEqual([]);
-    expect(Object.keys(g.flags).filter((k) => k.startsWith('st:early:') || k.startsWith('st:guard:'))).toEqual(before);
+    expect(Object.keys(g.flags).filter(mine)).toEqual(before);
+    expect(before).toEqual([]);
+    expect(planOn(g, 'UK', 'GER')).toBe(false);
+    expect(planGo(g, 'UK', 'GER')).toBe(false);
+    expect(planBeside(g, 'UK', 'GER')).toBeNull();
     const shore = frenchShore(g);
     expect(shore.length).toBeGreaterThan(0);
     expect(g.turn).toBeLessThan(OPEN.descent.planned!.UK.from!.FRA);
@@ -138,16 +146,25 @@ describe('The second front by the map: the shore opens on a reading', () => {
     for (const r of frenchShore(g)) { expect(earlyOn(g, 'UK', r)).toBe(false); expect(opensOn(g, 'UK', r)).toBe(false); }
   });
 
-  it('a reading holds a season: the month it is made and the two after, and it is kept in a save', () => {
+  it('a reading holds a season, the plan made with it a year past its last reading, and both are kept in a save', () => {
     const g = world(true);
     germansOnTheCoast(g, false);
     month(g);
     const r = frenchShore(g)[0];
     expect(SECONDFRONT.hold).toBe(3);
+    // (The reading alone, its plan taken away: the month it is made and the two after.)
     const h = clone(g);
+    delete h.flags[planKey('UK', 'GER')];
     for (let k = 0; k < 3; k++) { expect(earlyOn(h, 'UK', r)).toBe(true); h.turn++; }
     expect(earlyOn(h, 'UK', r)).toBe(false);
     expect(opensOn(h, 'UK', r)).toBe(false);
+    // (With its plan: a shore once read open stays open while the plan against its holder stands.)
+    const p = clone(g);
+    expect(SECONDFRONT.plan.stand).toBe(12);
+    for (let k = 0; k < SECONDFRONT.plan.stand; k++) { expect(planOn(p, 'UK', 'GER')).toBe(true); expect(earlyOn(p, 'UK', r)).toBe(true); expect(opensOn(p, 'UK', r)).toBe(true); p.turn++; }
+    expect(planOn(p, 'UK', 'GER')).toBe(false);
+    expect(earlyOn(p, 'UK', r)).toBe(false);
+    expect(opensOn(p, 'UK', r)).toBe(false);
   });
 
   it('a staff that means to cross against the enemy it holds a fresh reading on fills its quay by rail; nobody else does', () => {
@@ -164,11 +181,16 @@ describe('The second front by the map: the shore opens on a reading', () => {
     expect(earlyDoor(g, 'UK')).toBe(false);
     delete g.flags['st:foe:UK'];
     expect(earlyDoor(g, 'UK')).toBe(false);
-    // (A reading gone stale, the player's own country, the rule off.)
+    // (A reading gone stale: the trains run on while the plan made with it stands, and no longer. The player's own country, the rule off.)
     g.flags['st:foe:UK'] = ids.indexOf('GER') + 1;
     const h = clone(g);
     h.turn += SECONDFRONT.hold;
+    expect(earlyDoor(h, 'UK')).toBe(true);
+    delete h.flags[planKey('UK', 'GER')];
     expect(earlyDoor(h, 'UK')).toBe(false);
+    const y = clone(g);
+    y.turn += SECONDFRONT.plan.stand;
+    expect(earlyDoor(y, 'UK')).toBe(false);
     const p = clone(g);
     p.human = 'UK';
     expect(earlyDoor(p, 'UK')).toBe(false);
@@ -205,6 +227,123 @@ describe('The second front by the map: the shore opens on a reading', () => {
       g.turn = OPEN.descent.planned!.UK.from!.FRA;
       for (const r of frenchShore(g)) expect(opensOn(g, 'UK', r)).toBe(true);
     }
+  });
+});
+
+describe('The second front by the map: the plan', () => {
+  it('a reading makes the plan: told, dated from the first month of its run of readings, and renewed by the next', () => {
+    const g = world(true);
+    germansOnTheCoast(g, false);
+    const told = month(g).filter((e) => e.what === 'plan');
+    expect(told.map((e) => e.on)).toEqual(['GER']);
+    expect(g.flags[planKey('UK', 'GER')]).toBe(g.turn + 1);
+    expect(g.flags[planFromKey('UK', 'GER')]).toBe(g.turn + 1);
+    expect(planAge(g, 'UK', 'GER')).toBe(1);
+    const first = g.turn;
+    g.turn += 2;
+    expect(planAge(g, 'UK', 'GER')).toBe(3);
+    month(g);
+    expect(g.flags[planKey('UK', 'GER')]).toBe(g.turn + 1);
+    expect(g.flags[planFromKey('UK', 'GER')]).toBe(first + 1);
+    // (A plan that lapsed begins again from its new first reading.)
+    g.turn += SECONDFRONT.plan.stand;
+    expect(planOn(g, 'UK', 'GER')).toBe(false);
+    expect(planAge(g, 'UK', 'GER')).toBe(0);
+    month(g);
+    expect(g.flags[planFromKey('UK', 'GER')]).toBe(g.turn + 1);
+    expect(planAge(g, 'UK', 'GER')).toBe(1);
+  });
+
+  it('no reading, no plan; and nobody else\'s plan is this staff\'s', () => {
+    const g = world(true);
+    germansOnTheCoast(g, true);
+    for (const n of Object.values(g.nations)) if (n.id !== 'UK' && n.id !== 'GER') { n.atWar = n.atWar.filter((e) => e !== 'GER'); }
+    g.nations.GER.atWar = g.nations.GER.atWar.filter((e) => e === 'UK');
+    expect(month(g).filter((e) => e.what === 'plan')).toEqual([]);
+    expect(planOn(g, 'UK', 'GER')).toBe(false);
+    expect(planBeside(g, 'UK', 'GER')).toBeNull();
+    const h = world(true);
+    germansOnTheCoast(h, false);
+    month(h);
+    expect(planOn(h, 'UK', 'GER')).toBe(true);
+    expect(planOn(h, 'CAN', 'GER')).toBe(false);
+    expect(planOn(h, 'UK', 'ITA')).toBe(false);
+  });
+
+  it('the staff sails without the monthly dice once its plan has stood the months this war dealt it to mount a landing', () => {
+    const g = world(true);
+    germansOnTheCoast(g, false);
+    month(g);
+    const prep = tasteOf(g, 'UK').prep;
+    expect(prep).toBeGreaterThanOrEqual(1);
+    expect(planGo(g, 'UK', 'GER')).toBe(prep <= 1);
+    const h = clone(g);
+    h.turn += Math.ceil(prep) - 1;
+    expect(planGo(h, 'UK', 'GER')).toBe(true);
+    // (Never for the player's own country, never past the plan, never with the rule off.)
+    const p = clone(h);
+    p.human = 'UK';
+    expect(planGo(p, 'UK', 'GER')).toBe(false);
+    const late = clone(g);
+    late.turn += SECONDFRONT.plan.stand;
+    expect(planGo(late, 'UK', 'GER')).toBe(false);
+    setSecondFront(h, false);
+    expect(planGo(h, 'UK', 'GER')).toBe(false);
+  });
+
+  it('a plan made by a promise stands as one made by a reading does; never for the player, an enemy at peace, or with the rule off', () => {
+    const g = world(true);
+    // (Germany's army on that coast: the staff reads no opening, and holds no plan of its own.)
+    germansOnTheCoast(g, true);
+    expect(planOn(g, 'UK', 'GER')).toBe(false);
+    expect(planFor(g, 'UK', 'GER')).toBe(true);
+    expect(planOn(g, 'UK', 'GER')).toBe(true);
+    expect(planAge(g, 'UK', 'GER')).toBe(1);
+    g.turn += 3;
+    expect(planFor(g, 'UK', 'GER')).toBe(true);
+    expect(planAge(g, 'UK', 'GER')).toBe(4);
+    expect(g.flags[planKey('UK', 'GER')]).toBe(g.turn + 1);
+    g.turn += SECONDFRONT.plan.stand - 1;
+    expect(planOn(g, 'UK', 'GER')).toBe(true);
+    g.turn++;
+    expect(planOn(g, 'UK', 'GER')).toBe(false);
+    // (Nothing is written where it is refused.)
+    const mine = (h: Game): string[] => Object.keys(h.flags).filter((k) => k.startsWith('st:plan'));
+    const h = world(true);
+    expect(atWar(h, 'UK', 'ITA')).toBe(false);
+    expect(planFor(h, 'UK', 'ITA')).toBe(false);
+    h.human = 'UK';
+    expect(planFor(h, 'UK', 'GER')).toBe(false);
+    expect(mine(h)).toEqual([]);
+    const off = world(false);
+    expect(planFor(off, 'UK', 'GER')).toBe(false);
+    expect(mine(off)).toEqual([]);
+  });
+
+  it('the home army turns to the enemy its staff holds a plan against, and stays on him while the plan stands', () => {
+    const ids = (g: Game): string[] => Object.keys(g.nations);
+    const atItaly = (on: boolean): Game => {
+      const g = world(on);
+      germansOnTheCoast(g, false);
+      g.nations.ITA.atWar.push('UK');
+      g.nations.UK.atWar.push('ITA');
+      month(g);
+      // (History's order had the home army facing Italy this month.)
+      g.flags['st:foe:UK'] = ids(g).indexOf('ITA') + 1;
+      g.flags['st:foeAt:UK'] = g.turn;
+      delete g.flags['st:foeCh:UK'];
+      return g;
+    };
+    const off = atItaly(false);
+    expect(seaFoe(off, 'UK')?.foe).toBe('ITA');
+    const on = atItaly(true);
+    expect(planOn(on, 'UK', 'GER')).toBe(true);
+    expect(seaFoe(on, 'UK')?.foe).toBe('GER');
+    expect(on.flags['st:foe:UK']).toBe(ids(on).indexOf('GER') + 1);
+    // (Asked again in the same month, and the months after: the same answer, while the plan stands.)
+    expect(seaFoe(on, 'UK')?.foe).toBe('GER');
+    on.turn += SECONDFRONT.plan.stand - 1;
+    expect(seaFoe(on, 'UK')?.foe).toBe('GER');
   });
 });
 

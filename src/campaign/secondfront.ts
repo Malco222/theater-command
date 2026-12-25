@@ -62,7 +62,7 @@
 import data from '../../data/campaign/secondfront.json';
 import type { Game } from './types';
 
-export const SECONDFRONT = data as unknown as { hold: number; guard: { cover: number; waves: number; least: number; keep: number } };
+export const SECONDFRONT = data as unknown as { hold: number; guard: { cover: number; waves: number; least: number; keep: number }; plan: { stand: number; fit: number; atlantic: number; army: number; clear?: number; wait?: number; reach?: number } };
 
 /** The rule is in play in this campaign. */
 export const secondFrontOn = (g: Game): boolean => g.flags.open === 1 && g.flags.secondfront === 1;
@@ -74,17 +74,51 @@ export function setSecondFront(g: Game, on: boolean): boolean {
   else {
     delete g.flags.secondfront;
     // (What a staff read and reckoned under the rule goes with it: staff.ts earlyRead and homeGuard.)
-    for (const k of Object.keys(g.flags)) if (k.startsWith('st:early:') || k.startsWith('st:guard:') || k.startsWith('st:guardAt:')) delete g.flags[k];
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:early:') || k.startsWith('st:guard:') || k.startsWith('st:guardAt:') || k.startsWith('st:plan:') || k.startsWith('st:planFrom:')) delete g.flags[k];
   }
   return secondFrontOn(g) === on;
 }
 
+/**
+ * The plan (the second half): the month a staff last read an opening on an enemy from any shore of its list that he
+ * holds within a landing of the seas it sails from, shut by history's month or open (staff.ts earlyMonth), and the
+ * month that run of readings began. While the reading is fresh the staff has a plan for a second front against him:
+ * its home army turns to him (staff.ts seaFoe), its quay is filled by rail (ai.ts mass), its ships carry its army
+ * across the ocean faster (world.ts oceanShares) and it lands the month every test passes (ai.ts crossSea).
+ */
+export const planKey = (nat: string, e: string): string => `st:plan:${nat}:${e}`;
+export const planFromKey = (nat: string, e: string): string => `st:planFrom:${nat}:${e}`;
+/** True while a staff's plan for a second front against an enemy stands: it read its opening on him this month or within the 'hold'. False with the rule off. */
+export function planOn(g: Game, nat: string, e: string): boolean {
+  if (!secondFrontOn(g)) return false;
+  const at = g.flags[planKey(nat, e)] ?? 0;
+  return at > 0 && g.turn + 1 - at < SECONDFRONT.plan.stand;
+}
+/** How many months the plan has stood, counting this one, from the first of its run of readings; 0 with no plan. */
+export function planAge(g: Game, nat: string, e: string): number {
+  return planOn(g, nat, e) ? Math.max(1, g.turn + 2 - (g.flags[planFromKey(nat, e)] ?? g.turn + 1)) : 0;
+}
+/**
+ * A plan made by a promise and not by a reading (for an agreement between allies, when one is built: a computer
+ * staff that has promised a second front against an enemy holds its plan against him from this month, as though it
+ * had read its opening on him). Called in each month the promise stands; the plan then stands as long past the last
+ * call as one made by a reading does, and does what such a plan does and no more: every test of a landing stands,
+ * so a staff that promised still sails only where its own forecast lets it. False, and nothing written, with the
+ * rule off, for the player's own country, and for an enemy it is not at war with.
+ */
+export function planFor(g: Game, nat: string, e: string): boolean {
+  if (!secondFrontOn(g) || nat === g.human || !g.nations[nat]?.alive || !g.nations[nat].atWar.includes(e)) return false;
+  if (!planOn(g, nat, e)) g.flags[planFromKey(nat, e)] = g.turn + 1;
+  g.flags[planKey(nat, e)] = g.turn + 1;
+  return true;
+}
+
 /** For measuring (the tests, whole-war tools): told each month what a staff read and what it keeps at home. Null in play. */
-export const secondFrontWatch: { tell: ((e: { turn: number; nat: string; what: 'early' | 'guard'; on?: string; why?: string; tied?: number; threat?: number; guard?: number; home?: number }) => void) | null } = { tell: null };
+export const secondFrontWatch: { tell: ((e: { turn: number; nat: string; what: 'early' | 'guard' | 'plan'; on?: string; why?: string; tied?: number; threat?: number; guard?: number; home?: number }) => void) | null } = { tell: null };
 
 /** The line the Options screen shows when the switch is thrown. */
 export function secondFrontHelp(g: Game): string {
   return secondFrontOn(g)
-    ? 'The second front comes when the map says so: computer-run Britain and America may land in France or Italy before history\'s months once their staffs see the army that holds that coast tied down elsewhere, and Britain keeps at home only what covers the troops an enemy could really ship across, never more than before. Every test of a landing still stands.'
+    ? 'The second front comes when the map says so: computer-run Britain and America may land in France or Italy before history\'s months once their staffs see the army that holds that coast tied down elsewhere. A staff that sees it makes a plan and keeps it a year: it gathers a landing force of full-strength corps at its quay, America ships its army across the Atlantic faster, the allies count each other\'s forces as one invasion, and they land the month every test passes. Britain keeps at home only what covers the troops an enemy could really ship across, never more than before. Every test of a landing still stands.'
     : 'The second front keeps history\'s order: computer-run Britain and America open no front of their own on the Italian mainland before July 1943 or in France before May 1944, and Britain keeps a third and then a quarter of its field army at home until the end of 1942.';
 }

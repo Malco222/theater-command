@@ -33,7 +33,8 @@ import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -1079,6 +1080,24 @@ function landAnswers(g: Game, nat: string): { c: Corps; on: Set<number> }[] {
 }
 
 /** Runs a nation's corps in each overseas theatre by that theatre's plan. */
+/**
+ * The quay of the army abroad on a theatre's ground (the second front by the map, release 2, secondfront.ts behind
+ * its switch): a staging place of the theatre's own plan too, for the landing force of open.json 'descent.force'.
+ * An army in a theatre stands aside while the main plan is carried out (`campaignMoves`), and the main plan keeps
+ * the quay: so the army of the Nile, eighteen corps of it in Libya with nobody left to fight, was named a quay at
+ * Tobruk month after month and nobody was sent there, since the quay was the main plan's and the corps the
+ * theatre's. With a phase that defends or attacks the quay is added to its staging places; with none, a phase
+ * that defends and keeps the quay. The phase as it was with that rule off, with no quay named this season, and
+ * where the quay lies on no ground of the theatre.
+ */
+export function quayInTheatre(g: Game, nat: string, ph: PlanPhase | null, ground: Set<number>): PlanPhase | null {
+  if (!secondFrontOn(g) || ph?.posture === 'redeploy') return ph;
+  const q = g.regions[(g.flags[`st:quay:${nat}:o`] ?? 0) - 1];
+  if (!q || !ground.has(q.id) || !allied(g, nat, q.ctrl) || g.turn - (g.flags[`st:quayAt:${nat}:o`] ?? -99) >= 3) return ph;
+  const want = Math.max(ph?.staging?.[q.name] ?? 0, OPEN.descent.force);
+  return ph ? { ...ph, staging: { ...(ph.staging ?? {}), [q.name]: want } } : { from: g.turn, to: g.turn, posture: 'defend', staging: { [q.name]: want } };
+}
+
 function overseas(g: Game, nat: string): void {
   const n = g.nations[nat];
   const ids = theatreRegions(g);
@@ -1088,7 +1107,7 @@ function overseas(g: Game, nat: string): void {
     if (!(open ? apart(g, k, nat) : phases && begun(g, k)) || !n.alive || !g.corps.some((c) => c.nat === nat && ids[k].has(c.reg))) return;
     // Some phases wait on someone else's war, as in the main plan, or on how the theatre's own war has gone.
     // In free play the army's own staff weighs up the theatre instead.
-    const ph = open ? theatreStaff(g, nat, ids[k], k) : theatrePhase(g, nat, phases);
+    const ph = quayInTheatre(g, nat, open ? theatreStaff(g, nat, ids[k], k) : theatrePhase(g, nat, phases), ids[k]);
     if (ph?.declare) for (const e of ph.declare) declareWar(g, nat, e);
     if (!n.alive || !n.atWar.length) return;
     if (ph?.landings) landings(g, nat, ph, ids[k]);
@@ -1433,15 +1452,78 @@ function standing(g: Game, nat: string, r: Region): Corps[] {
 }
 
 /**
+ * The quay a staff fills for a second front it holds a reading or a plan for (the second front by the map, release 2,
+ * secondfront.ts behind its switch; staff.ts `earlyDoor`), or null: with that rule off, for the player, and for a
+ * staff whose door quay is another business. There the landing force is counted in corps that can take a beach
+ * (game.ts `fights`): a machine-gun, mortar or anti-tank brigade, guns and engineers fill no place in it. In a war
+ * where Germany held out, Britain's force at Cornwall was three machine-gun brigades for a year: the staff counted
+ * three of three at the quay, no brigade may land alone, and no beach was ever in reach.
+ */
+function invasionQuay(g: Game, nat: string): Region | null {
+  if (!earlyDoor(g, nat) || !isOpen(g) || doorQuay(g, nat)) return null;
+  return seaBase(g, nat);
+}
+/**
+ * A corps a landing force is counted in at such a quay: one that can take a beach, and has the men a staff asks
+ * before it sails ('plan.fit', the share the crossing itself asks of a corps). The small garrisons of the record
+ * come home from a lost colony at their own establishment, a battalion or two under a corps' name (a twentieth to a
+ * quarter of one), and three of them standing on the quay were a force of three for a year.
+ */
+const invader = (u: Corps): boolean => fights(u) && u.str >= SECONDFRONT.plan.fit;
+
+/**
  * Marks the force the plan keeps at each of its staging places, before the month's operations begin: those corps
  * stand where they are. Tanks are only kept while fewer than two corps of infantry are there to hold the place.
  */
 function hold(g: Game, nat: string, ph: PlanPhase | null): void {
   if (!ph?.staging || ph.posture === 'redeploy') return;
+  const inv = invasionQuay(g, nat)?.name;
+  const relief = !!inv && watchRelief(g, nat);
   for (const [name, count] of Object.entries(ph.staging)) {
     const r = g.byName[name];
     if (!r || !allied(g, nat, r.ctrl)) continue;
-    standing(g, nat, r).filter((u) => watchman(ph, name, u) && !commandAtHome(g, nat, r, u)).slice(0, count).forEach((u, k) => { if (!KIND[u.kind].mobile || k < 2) massed.add(u.id); });
+    const eased = relief && name !== inv && !!ph.watch?.includes(name);
+    watchFirst(r, nat, standing(g, nat, r).filter((u) => watchman(ph, name, u, eased) && !commandAtHome(g, nat, r, u) && (name !== inv || invader(u))), eased).slice(0, count).forEach((u, k) => { if (!KIND[u.kind].mobile || k < 2) massed.add(u.id); });
+  }
+  callToQuay(g, nat, ph);
+}
+
+/**
+ * The army abroad is called to its quay (the second front by the map, release 2, secondfront.ts behind its switch,
+ * 'plan.reach'): with the plan's standing orders, before the month's other marches, the nearest fighting foot of
+ * the plan in hand that the quay's force still wants set out for it, from as many marches as 'reach', and are kept
+ * for it from the day they set out. A corps with the enemy on the ground beside it stays where it stands alone or
+ * farther than three marches off, and no corps is taken from another staging place. The same corps are called
+ * again each month until they stand there, the nearest first.
+ * (Before, a quay was filled like any staging place, by `mass` after the month's fighting: from three marches, only
+ * from places with two corps, and a corps was the quay's only once it stood there. Britain's desert army stood four
+ * and five marches from Tobruk once Libya was cleared; a corps that set out stood alone on the road next month and
+ * was no longer sent for, and the theatre's own marches took it back to the line. One corps reached the quay in a
+ * year.) Does nothing with that rule off, with no quay named, and for a plan that does not stage there.
+ */
+function callToQuay(g: Game, nat: string, ph: PlanPhase): void {
+  if (!secondFrontOn(g)) return;
+  const q = g.regions[(g.flags[`st:quay:${nat}:o`] ?? 0) - 1];
+  const count = q ? ph.staging?.[q.name] ?? 0 : 0;
+  if (!q || !count || !allied(g, nat, q.ctrl)) return;
+  // (Counted and called as a crossing counts its force, `crossSea`: fighting corps with their men. Guns that stood
+  // at the quay filled the force of three, and the crossing read two.)
+  const fit = (u: Corps): boolean => fights(u) && u.str >= SECONDFRONT.plan.fit;
+  let have = q.units.filter((u) => u.nat === nat && !u.dead && massed.has(u.id) && fit(u)).length;
+  if (have >= count) return;
+  const d = hops(g, q.id, (x) => allied(g, nat, ctl(g, x)) && within(x));
+  const reach = Math.max(3, SECONDFRONT.plan.reach ?? 3);
+  const lone = (c: Corps): boolean => g.regions[c.reg].units.filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort').length < 2;
+  const faced = (c: Corps): boolean => g.regions[c.reg].nb.some((j) => hostileUnits(g, g.regions[j], nat).length > 0);
+  const pool = g.corps
+    .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind !== 'fort' && c.kind !== 'eng' && !KIND[c.kind].mobile && fit(c) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c)
+      && c.reg !== q.id && d[c.reg] > 0 && d[c.reg] <= reach && !(faced(c) && (lone(c) || d[c.reg] > 3)) && !(g.regions[c.reg].name in ph.staging!))
+    .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
+  for (const c of pool) {
+    if (have >= count) break;
+    walkToward(g, c, q);
+    massed.add(c.id);
+    have++;
   }
 }
 
@@ -1521,8 +1603,43 @@ function frontOnLand(g: Game, nat: string, quay: Region): boolean {
 /** A home command that holds in place, on a quay a floor binds (ruling 229, 1b): it never sails, so it fills no place in a force that would. */
 const commandAtHome = (g: Game, nat: string, r: Region, u: Corps): boolean => u.hold && leavesHome(g, nat, r);
 
-/** Whether a corps counts toward the force kept at a staging place: on the coast watch, only a corps of the field army of two divisions or more, and not the town's standing garrison. */
-const watchman = (ph: PlanPhase, name: string, u: Corps): boolean => !ph.watch?.includes(name) || (!u.hold && u.divs >= 2 && u.kind !== 'eng');
+/**
+ * Whether a corps counts toward the force kept at a staging place: on the coast watch, only a corps of the field army
+ * of two divisions or more, and not the town's standing garrison. Under a relief (`watchRelief`) a machine-gun, mortar
+ * or anti-tank brigade with its men stands the watch too.
+ */
+const watchman = (ph: PlanPhase, name: string, u: Corps, relief = false): boolean => !ph.watch?.includes(name) || (!u.hold && u.kind !== 'eng' && (u.divs >= 2 || (relief && isTeam(u) && u.str >= SECONDFRONT.plan.fit)));
+/**
+ * The watch relieved (the second front by the map, release 2, secondfront.ts behind its switch): true for a staff
+ * that is filling an invasion quay (`invasionQuay`) while the home commands that hold in place, which never sail,
+ * are by themselves as many fit fighting corps as the guard its staff reckons it needs at home (staff.ts
+ * `homeGuard`: what covers the troops an enemy could really put ashore). A brigade then stands a watched harbour's
+ * turn where one is there, before a corps does, and the corps is free for the quay. In a test war Britain's whole
+ * free army at home was three corps of three divisions, each alone on the watch of its own harbour, with eleven
+ * machine-gun brigades beside them: three corps never met at the quay in thirty months of a plan. False with the
+ * rule off, for a staff with no guard reckoned (no floor at home), and whenever the enemy gathers more than the
+ * commands cover.
+ */
+export function watchRelief(g: Game, nat: string): boolean {
+  const guard = g.flags[`st:guard:${nat}`];
+  if (guard === undefined || !invasionQuay(g, nat)) return false;
+  let stay = 0;
+  for (const c of g.corps) if (c.nat === nat && !c.dead && c.hold && invader(c) && homeland(g.regions[c.reg], nat)) stay++;
+  return stay >= guard;
+}
+/** True for a harbour where a home command of two divisions or more holds in place: under a relief it stands the harbour's watch. */
+const commandHolds = (r: Region, nat: string): boolean => r.units.some((u) => u.nat === nat && !u.dead && u.hold && u.divs >= 2 && u.kind !== 'eng' && u.kind !== 'fort');
+/**
+ * The watchmen a watched harbour keeps of those standing there. Under a relief (`watchRelief`): its brigades where
+ * it has any, and nobody a landing force is counted in; with no brigade there, nobody where a home command holds
+ * the place (London's watch kept a corps of three divisions beside the garrison of London, and the town was too
+ * full of battalions come home from lost colonies for a brigade to be sent in); else the corps, until a brigade comes.
+ */
+export const watchFirst = (r: Region, nat: string, us: Corps[], relief: boolean): Corps[] => {
+  if (!relief) return us;
+  const teams = us.filter((u) => !invader(u));
+  return teams.length ? teams : commandHolds(r, nat) ? [] : us;
+};
 
 /**
  * Brings each staging place up to the force the plan wants there: while there are too few, the nearest corps of
@@ -1540,6 +1657,8 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
   // cross against an enemy it holds a fresh reading on: staff.ts `earlyDoor`. False with that rule off.)
   // Its tanks come too, up to the two a landing force counts (below): the free corps of an army at home are few.
   const byEarly = !watchOnly && earlyDoor(g, nat);
+  const relief = watchRelief(g, nat);
+  const abroadQuay = !watchOnly && secondFrontOn(g) ? g.regions[(g.flags[`st:quay:${nat}:o`] ?? 0) - 1]?.name : undefined;
   const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) || byEarly ? seaBase(g, nat) : null) : null;
   // With no enemy ashore and none across a land frontier, the army at home has no front to thin: for that quay a
   // corps may leave its place empty behind it, unless the place is on the coast watch or is itself a staging place.
@@ -1554,9 +1673,24 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
     const count = watchOnly ? Math.min(all, coastRules()?.each ?? 1) : all;
     const r = g.byName[name];
     if (!r || !allied(g, nat, r.ctrl)) continue;
-    let have = own(r).filter((u) => massed.has(u.id)).length;
-    if (have >= count) continue;
-    for (const u of standing(g, nat, r)) if (have < count && !massed.has(u.id) && watchman(ph, name, u) && !commandAtHome(g, nat, r, u) && (!KIND[u.kind].mobile || have < 2)) { massed.add(u.id); have++; }
+    // (The invasion quay of a second front by the map, `invasionQuay`: its force is counted in corps that can take a beach.)
+    const inv = byEarly && door?.name === name && !doorQuay(g, nat);
+    // (The watch relieved, `watchRelief`: on a watched harbour that is not the invasion quay, a brigade before a corps,
+    // and a corps of the landing force that still stands the watch there does not fill it: a brigade is sent for.)
+    const eased = relief && !inv && !!ph.watch?.includes(name);
+    let have = own(r).filter((u) => massed.has(u.id) && (!inv || invader(u)) && (!eased || !invader(u))).length;
+    if (have >= count || (eased && commandHolds(r, nat))) continue;
+    for (const u of watchFirst(r, nat, standing(g, nat, r).filter((x) => watchman(ph, name, x, eased)), eased)) if (have < count && !massed.has(u.id) && !commandAtHome(g, nat, r, u) && (!inv || invader(u)) && (!KIND[u.kind].mobile || have < 2)) { massed.add(u.id); have++; }
+    // (And while the force is short of places there, the brigades, guns and unfilled corps that stand on the quay make
+    // way for it: each marches to the ground of its own beside the quay that has the most room, no staging place of the plan.)
+    if (inv && have < count) {
+      const places = (): number => STACK - placed(g, r, nat).filter((u) => u.kind !== 'eng').length;
+      for (const u of own(r).filter((x) => !invader(x) && !x.hold && x.kind !== 'eng' && x.ap > 0 && !massed.has(x.id)).sort((a, b) => a.id - b.id)) {
+        if (places() >= count - have) break;
+        const to = r.nb.map((j) => g.regions[j]).filter((x) => x.ctrl === nat && !(x.name in ph.staging!) && hasRoom(g, x, u)).sort((a, b) => placed(g, a, nat).length - placed(g, b, nat).length || a.id - b.id)[0];
+        if (to) moveCorps(g, u, to);
+      }
+    }
     // (Release 2, coastheld.ts `lend`: the corps of a harbour at home that the watch has stood down for a harbour it
     // has taken goes there itself by rail, before any corps is taken from elsewhere.)
     if (have < count && ph.lent?.length && ph.watch?.includes(name) && r.owner !== nat) {
@@ -1568,14 +1702,24 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
     }
     const d = hops(g, r.id, (x) => allied(g, nat, ctl(g, x)));
     const first = door?.name === name;
+    // (Room at the invasion quay is counted as the game counts it for a march, engineers apart: London, with a home
+    // command, two engineer corps, a brigade and one corps of the force, read as full here and has two places.)
+    const noRoom = (c: Corps): boolean => !(inv ? hasRoom(g, r, c) : fits(g, r, nat, [c], { rows: placed(g, r, nat).length }));
+    // (The quay of an army abroad with the second front by the map: its force is called with the standing orders, `callToQuay`.)
+    if (name === abroadQuay) continue;
     const pool = g.corps
-      .filter((c) => c.nat === nat && !c.hold && c.kind !== 'fort' && (!KIND[c.kind].mobile || (byEarly && first)) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own(g.regions[c.reg]).length >= 2 || (first && spare(c, 2))))
+      // (The watch relieved, `watchRelief`: no harbour of the watch sends for a corps the quay is waiting for. A brigade may come.)
+      .filter((c) => c.nat === nat && !c.hold && c.kind !== 'fort' && (!KIND[c.kind].mobile || (byEarly && first)) && (!inv || invader(c)) && (!eased || (!invader(c) && watchman(ph, name, c, true))) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own(g.regions[c.reg]).length >= 2 || (first && spare(c, 2))))
       .sort((a, b) => d[a.reg] - d[b.reg] || atkPower(g, b) - atkPower(g, a));
     for (const c of pool) {
       if (have >= count) break;
-      if (!fits(g, r, nat, [c], { rows: placed(g, r, nat).length })) { if (islandOf(g, r)) continue; break; }
+      if (noRoom(c)) { if (islandOf(g, r)) continue; break; }
       if (own(g.regions[c.reg]).length < 2 && !(first && spare(c, 2))) continue;
       if (KIND[c.kind].mobile && have >= 2) continue;
+      // (The invasion quay: by rail from near by too. A march goes round every place that reads as full, and the one
+      // road into Cornwall runs through the West Country, where five brigades stood the watch: three corps two and
+      // three marches off stood still for nine months of a test war. On foot where no train carries it.)
+      if (inv && c.ap >= 4 && railCorps(g, c, r)) { massed.add(c.id); have++; continue; }
       walkToward(g, c, r);
       if (c.reg === r.id) { massed.add(c.id); have++; }
     }
@@ -1587,17 +1731,17 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
       // the nearest infantry that can be spared, as many as the force still wants. Whoever the trains cannot carry
       // the whole way goes as far as the line runs and marches on.
       const far = g.corps
-        .filter((c) => c.nat === nat && !c.dead && !c.hold && (c.kind === 'inf' || (byEarly && KIND[c.kind].mobile)) && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && d[c.reg] > 3 && spare(c, 2))
+        .filter((c) => c.nat === nat && !c.dead && !c.hold && (c.kind === 'inf' || (byEarly && KIND[c.kind].mobile)) && (!inv || invader(c)) && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && d[c.reg] > 3 && spare(c, 2))
         .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
       for (const c of far) {
         if (have >= count) break;
-        if (!fits(g, r, nat, [c], { rows: placed(g, r, nat).length })) { if (islandOf(g, r)) continue; break; }
+        if (noRoom(c)) { if (islandOf(g, r)) continue; break; }
         if (!spare(c, 2)) continue;
         if (KIND[c.kind].mobile && have >= 2) continue;
         if (railCorps(g, c, r)) { massed.add(c.id); have++; }
         else if (railToward(g, c, r)) have++;
       }
-    } else if (have < count && !pool.length && ph.watch?.includes(name) && roomForDivision(g, r, nat, placed(g, r, nat).length)) {
+    } else if (have < count && !pool.length && !eased && ph.watch?.includes(name) && roomForDivision(g, r, nat, placed(g, r, nat).length)) {
       const far = g.corps
         .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === 'inf' && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && d[c.reg] > 3 && own(g.regions[c.reg]).length >= 3)
         .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
@@ -2747,8 +2891,11 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // (History's list picks the day, ruling 233(u): a staff that has planned for a shore of the list since the first
   // month of its lead lands on it in the shore's month without the monthly dice, where every test passes.)
   const day = sea.second && onTheDay(g, nat, you, sfx);
+  // (Under a plan for a second front against him, release 2, secondfront.ts behind its switch: the force is counted
+  // in corps that can take a beach, as its quay is filled, `invasionQuay`. Every corps as before with that rule off.)
+  const beach = sea.second && planOn(g, nat, you);
   const ready = quay.units
-    .filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && u.supplied && u.str >= 0.7 && u.ap >= u.apMax && !onFront(u))
+    .filter((u) => u.nat === nat && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && u.supplied && u.str >= 0.7 && u.ap >= u.apMax && !onFront(u) && (!beach || fights(u)))
     // (The fighting corps take the boats first: guns land on no enemy shore by themselves, ruling 211(a).)
     .sort((a, b) => (gunsRule(g) ? Number(fights(b)) - Number(fights(a)) : 0) || atkPower(g, b) - atkPower(g, a) || a.id - b.id);
   // (From a quay at home, no more go than the floor at home lets go: ruling 229, 1b. The home commands that hold in
@@ -2808,15 +2955,19 @@ function crossSea(g: Game, nat: string, slot: number): void {
   };
   // (No wave is bigger than the shore has room for: an island of the Pacific takes its room and no more, so the
   // force for an atoll is one corps. Rulings 173(b) and 179(s); game.ts shoreRoom. Other ground: as it always was.)
+  // (Allies under one plan, the second front by the map, release 2, staff.ts `planBeside`: each reckons the other's
+  // first wave ashore beside its own. Null with that rule off, and the test is the staff's own as it always was.)
+  const beside = sea.second ? planBeside(g, nat, you) : null;
   const waveFor = (r: Region): Corps[] | null => {
     const pool = fitWave(g, r, nat, ready), top = Math.min(most, shoreRoom(g, r, nat, ready)), low = Math.min(L.force, top);
     if (top < 1) return null;
+    const more = beside ? beside(r) : 0;
     for (let k = low; k <= top; k++) {
       const w = mixed(r, pool.slice(0, k));
-      if (w && lands(g, r, w) && holdsAshore(g, nat, r, w)) return w;
+      if (w && lands(g, r, w) && holdsAshore(g, nat, r, w, more)) return w;
     }
     const w = mixed(r, pool.slice(0, top));
-    return w && lands(g, r, w) && holdsAshore(g, nat, r, w, followUp(g, nat, quay, w, r)) ? w : null;
+    return w && lands(g, r, w) && holdsAshore(g, nat, r, w, followUp(g, nat, quay, w, r) + more) ? w : null;
   };
   if (sea.second) takeAim(g, nat, sfx, quay, ready.slice(0, L.force), L, you, ask === null ? null : waveFor);
   const force = ready.slice(0, Math.min(L.force, liftLeft(g, nat)));
@@ -2879,7 +3030,9 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // (Nor does a staff that sees an opening on him across the sea throw dice for its landing: Countries take their
   // chance, release 2, staff.ts `seaChance`. Null with that switch off.)
   const chance = sea.second && !ours && !neighbourAcrossTheWater(g, nat, you) ? seaChance(g, nat, you, slot ? quay.seas : undefined) : null;
-  const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours || !!chance);
+  // (Nor one whose plan for a second front against him has stood the months it takes it to mount a landing: the
+  // second front by the map, release 2, staff.ts `planGo`. False with that switch off.)
+  const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours || !!chance || planGo(g, nat, you));
   const diced = !atOnce && hashString(`descent:${g.seed}:${g.turn}:${nat}${sfx}`) / 4294967296 >= L.chance;
   if (diced && !day) { why(`${you}: dice`); return; }
   let best: Region | null = null, bv = 0, bw = false, bz = -1, bf = force, weak = false, weakMain = false;
