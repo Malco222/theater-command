@@ -10,11 +10,13 @@
 #include "Battle/SeaFoam.h"
 #include "Battle/ShipFineCore.h"
 #include "Battle/ShipRock.h"
+#include "Battle/ShipTorn.h"
 #include "chip.h"
 #include "kit_fires.h"
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -550,6 +552,48 @@ int main(int Argc, char** Argv)
 				Turned(V->x, V->z, -Lies.Trim * Deg);
 			}
 			C2.At.z += static_cast<float>(Lies.Heave);
+		}
+		// (and the ship a magazine tore in two lies as Battle/ShipTorn.h has it: her triangles go with the part their middle is
+		// in, and each part turns about its torn end at the waterline)
+		const auto Went = std::find_if(Bursts.begin(), Bursts.end(), [](const Blow& B) { return B.Row == "magazine"; });
+		if (Went != Bursts.end())
+		{
+			const double Cut = (Went->Along < 0.0 ? -1.0 : 1.0) * ShipTorn::Place * Her.Long, High = std::max_element(Her.Corners.begin(), Her.Corners.end(), [](const Hull::Corner& A, const Hull::Corner& B) { return A.At.z < B.At.z; })->At.z;
+			std::vector<Hull::Corner> Parted;
+			std::vector<uint32_t> Order;
+			std::map<std::pair<uint32_t, bool>, uint32_t> Seen;
+			for (size_t K = 0; K + 2 < Her.Index.size(); K += 3)
+			{
+				double Middle = 0.0;
+				for (size_t C = 0; C < 3; ++C) { Middle += Her.Corners[static_cast<size_t>(Her.Index[K + C])].At.x / 3.0; }
+				const bool bFore = Middle > Cut;
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const auto [It, bNew] = Seen.try_emplace({ Her.Index[K + C], bFore }, static_cast<uint32_t>(Parted.size()));
+					if (bNew)
+					{
+						Hull::Corner Of = Her.Corners[static_cast<size_t>(Her.Index[K + C])];
+						const float3 Was = Of.At;
+						const double Long = bFore ? 0.5 * Her.Long - Cut : 0.5 * Her.Long + Cut;
+						const ShipTorn::Part Lie = ShipTorn::Lies(Went->Age, Long < 0.5 * Her.Long, Long, High);
+						Of.At.x -= static_cast<float>(Cut);
+						for (float3* V : { &Of.At, &Of.Facing })
+						{
+							Turned(V->y, V->z, Lie.Roll * Deg);
+							Turned(V->x, V->z, (bFore ? 1.0 : -1.0) * Lie.Rise * Deg);
+						}
+						Of.At.x += static_cast<float>(Cut);
+						Of.At.z -= static_cast<float>(Lie.Depth);
+						// (and burnt black about the wound, as AAirStage::Blast has her ink do it)
+						const double Soot = std::max(1.0 - std::hypot(Was.x - Cut, Was.z - 0.2 * High) / (0.5 * Her.Beam + 7.0), std::min(1.0, Went->Age / 4.0) * (1.0 - std::hypot(Was.x - 0.5 * Cut, Was.z - 0.2 * High) / (0.5 * Her.Beam + 3.0)));
+						Of.Paint = Of.Paint * static_cast<float>(1.0 - 0.93 * std::clamp(3.0 * Soot, 0.0, 1.0));
+						Parted.push_back(Of);
+					}
+					Order.push_back(It->second);
+				}
+			}
+			Her.Corners = std::move(Parted);
+			Her.Index = std::move(Order);
 		}
 	}
 	for (const Moment::Ship& One : Told0.Ships)
@@ -1169,13 +1213,19 @@ int main(int Argc, char** Argv)
 				const Vec Bow(std::sin(Head), std::cos(Head), 0.0), Abeam(std::cos(Head), -std::sin(Head), 0.0), Goes = Bow * (Go + Slows * B.Age), Middle = Vec(ShipY, ShipX, 0.0) - Bow * Behind(B.Age);
 				const Vec Burst = Vec(ShipY, ShipX, B.Up) + Bow * Along - Abeam * B.Across;
 				const bool bFish = B.Row == "torpedo";
-				if (!bFish) { Kit->Kit.Shell(Ends - B.Age, Burst, B.Row.c_str(), "town", true, Vec(), Goes); }
+				const bool bMagazine = B.Row == "magazine";
+				if (!bFish && !bMagazine) { Kit->Kit.Shell(Ends - B.Age, Burst, B.Row.c_str(), "town", true, Vec(), Goes); }
 				TheaterFx::Battle::Hulk Hers;
 				Hers.Middle = Middle;
 				Hers.Bow = Bow;
 				Hers.HalfLong = 0.5 * Her.Long;
 				Hers.HalfBeam = 0.5 * Her.Beam;
 				Hers.Goes = Goes;
+				// (as AAirStage::Blast: the kit's magazine, or where its recipe has none three half-ton bombs on her deck)
+				if (bMagazine && !Kit->Kit.Magazine(Ends - B.Age, Burst, Hers))
+				{
+					for (int K = 0; K < 3; ++K) { Kit->Kit.Shell(Ends - B.Age, Burst + Vec(0.0, 0.0, 3.0 * K), "bomb500", "town", true, Vec(), Goes); }
+				}
 				Kit->Kit.ShipBits(Ends - B.Age, Burst, B.Row.c_str(), Hers, bFish ? Abeam * (B.Across > 0.0 ? -1.0 : 1.0) : Vec());
 			}
 			if (!bLit && Ends - Whole < Now + Runs)

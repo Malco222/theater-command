@@ -26,6 +26,8 @@ struct FShipLie
 	double Pitch = 0.0, Roll = 0.0;             // degrees: how her hull is drawn leaning, as its own turn has them
 	bool bBroken = false;                       // broken in two: what is forward of CutAt (metres along her) leans by ForePitch
 	double CutAt = 0.0, ForePitch = 0.0;
+	double ForeRoll = 0.0;                      // (and her fore part's roll: her own, but where a magazine tore her, ShipTorn)
+	FVector ForeOff = FVector::ZeroVector, RestOff = FVector::ZeroVector; // (scene units, there: how far each part's middle has moved as it turned about its torn end)
 	bool bAtSea = true;                         // else in harbour: she settles on the bottom, her upperworks out, and burns on
 	const ShipDecks::Grid* Decks = nullptr;     // where her decks and sides stand; none: the old heights, never put out by the sea
 	bool bFunnel = false;                       // her funnel's top nearest amidships, on her (metres, as Decks)

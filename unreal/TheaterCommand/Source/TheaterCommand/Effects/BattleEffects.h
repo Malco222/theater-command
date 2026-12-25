@@ -194,6 +194,11 @@ public:
 	 * way ahead; Outboard: the way out from her side where the blow came through it, none for one on her deck. Goes: of a ship
 	 * under way, her velocity (world units a second): what comes off her goes on with it until the air has slowed it. */
 	void ShipBits(const FVector& WorldAt, const FString& Kind, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Outboard = FVector::ZeroVector, const FVector& Goes = FVector::ZeroVector);
+	/** A ship's magazine going up at WorldAt: a jet of flame, one ball of fire after another along her, a black cloud that
+	 * climbs over them and stands for a minute and more, and the sea beaten to spray round her, all of it by her length and
+	 * Share. Middle, Bow, Goes: as ShipBits'. Only where HasMagazine; a kit whose recipe has none draws nothing. */
+	void Magazine(const FVector& WorldAt, const FVector& Middle, const FVector& Bow, float LongMetres, float BeamMetres, const FVector& Goes = FVector::ZeroVector, float Share = 1.0f);
+	bool HasMagazine() const { return Core.HasMagazine(); }
 	/** A flak shell bursting at At, at the bombers' height, on the same clock as AirGun. Kind: an air_flak row
 	 * ("heavy", the 88 mm class). A soft flash, then see-through lobes of smoke in a crooked chain that hang where
 	 * they burst, drift with the wind, grey and stretch, and are gone in about 9 s. The battle decides where and how

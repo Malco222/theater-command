@@ -236,7 +236,14 @@ namespace ShipLookParts
 	/** Her hull's turn as she is drawn, for a place X metres along her: a ship broken in two has two. */
 	static FQuat TurnOf(const FShipLie& Lie, double X)
 	{
-		return FRotator(Lie.bBroken && X < Lie.CutAt ? Lie.ForePitch : Lie.Pitch, Lie.Yaw, Lie.Roll).Quaternion();
+		const bool bFore = Lie.bBroken && X < Lie.CutAt;
+		return FRotator(bFore ? Lie.ForePitch : Lie.Pitch, Lie.Yaw, bFore ? Lie.ForeRoll : Lie.Roll).Quaternion();
+	}
+
+	/** And how far that part of her has moved from where the whole ship lies, scene units (none but where a magazine tore her). */
+	static FVector OffOf(const FShipLie& Lie, double X)
+	{
+		return !Lie.bBroken ? FVector::ZeroVector : X < Lie.CutAt ? Lie.ForeOff : Lie.RestOff;
 	}
 }
 
@@ -636,12 +643,12 @@ void FShipLooks::Advance(double Now, FBattleEffects* Effects, TFunctionRef<bool(
 
 FVector FShipLooks::InWorld(const FShipLie& Lie, const FVector& Mine)
 {
-	return Lie.World.TransformPosition(Lie.Base + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine) * Lie.UnitsPerMetre);
+	return Lie.World.TransformPosition(Lie.Base + ShipLookParts::OffOf(Lie, Mine.X) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine) * Lie.UnitsPerMetre);
 }
 
 double FShipLooks::OverSea(const FShipLie& Lie, const FVector& Mine)
 {
-	return (Lie.Base.Z - Lie.SeaZ) / FMath::Max(Lie.UnitsPerMetre, 0.001) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine).Z;
+	return (Lie.Base.Z + ShipLookParts::OffOf(Lie, Mine.X).Z - Lie.SeaZ) / FMath::Max(Lie.UnitsPerMetre, 0.001) + ShipLookParts::TurnOf(Lie, Mine.X).RotateVector(Mine).Z;
 }
 
 FVector FShipLooks::WayInWorld(const FShipLie& Lie, const FVector& Mine)

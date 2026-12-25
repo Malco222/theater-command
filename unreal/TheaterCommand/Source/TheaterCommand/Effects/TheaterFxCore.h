@@ -613,6 +613,12 @@ namespace TheaterFx
 		 * magazine); a recipe without it throws nothing. Outboard: the way out from her side where it came through that,
 		 * level; none for one on her deck. Dice of its own: nothing else drawn changes with it. */
 		void ShipBits(double Now, const Vec& At, const char* Kind, const Hulk& Ship, const Vec& Outboard = Vec());
+		/** A ship's magazine going up at At (the recipe's magazine; without it, or without the filmed smoke, nothing, and
+		 * false): a jet of flame out of her deck, one ball of fire after another along her, a black cloud that climbs over
+		 * them for half a minute and stands for a minute more, and the sea beaten white round her. All of it a share of her
+		 * length (Ship.HalfLong), Share times. Dice of its own: nothing else drawn changes with it. */
+		bool Magazine(double Now, const Vec& At, const Hulk& Ship, double Share = 1.0);
+		bool HasMagazine() const { return bFilmSmoke && Has("magazine.ball.per_m"); }
 		/** A flak shell bursting at At, at the bombers' height: a soft flash of about 0.2 s off-centre in five to eight
 		 * see-through lobes of smoke in a crooked chain, longer along the wind, with thin wisps trailing downwind; it
 		 * hangs where it burst, drifts with the wind, greys and stretches, and is gone by about 9 s. Kind is an
@@ -1577,6 +1583,7 @@ namespace TheaterFx
 		Vec Wind = Vec(1.6, 0.4, 0.0);
 		uint64_t Seeds = 1;
 		uint64_t WreckSeeds = 0; // (Battle::ShipBits': its own count, so that no other burst's dice change with it)
+		uint64_t MagazineSeeds = 0; // (Battle::Magazine's, likewise)
 		uint32_t RideNo = 0; // (the last number given to a moving fire for the pieces that lie on its ship)
 		int OwnColumns = 0; // (big fires given a column of their own so far: each takes an id above every caller's, for the column's width measure)
 		uint64_t Glances = 0; // (ricochets so far: with the place, the moment and the kit's seed, each one's own dice, so no two fly alike)

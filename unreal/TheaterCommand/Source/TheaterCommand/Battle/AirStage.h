@@ -358,6 +358,7 @@ private:
 		FStageShip Given;
 		TObjectPtr<UProceduralMeshComponent> Hull = nullptr;
 		TObjectPtr<UProceduralMeshComponent> Fore = nullptr; // the bow's half, once she has broken in two
+		bool bTorn = false;      // (and it was her magazine that tore her: ShipTorn has how her two parts lie)
 		FVector Base = FVector::ZeroVector; // local, at her waterline amidships
 		double Yaw = 0.0;                   // degrees: her model's bow (-X) put along her heading
 		double Long = 100.0, Beam = 12.0, High = 20.0; // metres
@@ -599,6 +600,8 @@ private:
 	/** (SetFineShips.) A finer ship's parts drawn in a form: false where its mesh is not in hand. */
 	bool DrawFine(FShip& Ship, ShipFineCore::Form Which);
 	void Blast(FShip& Ship, bool bBig, double Now);
+	/** Her model cut in two at her Cut: her hull keeps what is abaft it, her Fore takes what is forward of it. */
+	void PartHull(FShip& Ship);
 
 	FVector2D StageToBoard(const FVector2D& Stage) const;
 	FVector2D BoardToStage(const FVector2D& Board) const;

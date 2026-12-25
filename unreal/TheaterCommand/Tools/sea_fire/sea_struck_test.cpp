@@ -9,12 +9,15 @@
 //   - on a ship that lies still, and with none told, every frame is the same to the byte;
 //   - a fire that runs along a ship goes where she goes, on her deck and nowhere else, while she slows and turns, with flames in
 //     every frame; its smoke is left astern; told that she lies where she lay, it is the fire it was, to the byte;
+//   - a ship whose magazine goes up shows it by her own length, its cloud taller than she is long, for more than a minute, and
+//     is torn in two there (Battle/ShipTorn.h): each part stands up on its torn end and slides under, with no jump in it;
 //   - three times the hits of the worst recorded battle, while two ships burn, stay within what the kit has room for;
 //   - and that the scene lays and calls all this (--source).
 //
 //     Tools/sea_fire/run.sh [out folder]
 //     sea_struck_test <the project's folder>
 #include "../fx_lamps/fx_lamps_recipe.h"
+#include "Battle/ShipTorn.h"
 
 #include <algorithm>
 #include <cmath>
@@ -366,6 +369,111 @@ namespace
 		Check(Film(Sea, 12.0, Eye, Lies) == Film(Sea, 12.0, Eye, Told), "told that she lies where she lay, it is the fire it was, to the byte; and another ship's number or no number moves nothing");
 	}
 
+	// ---- a magazine ----
+	void Magazine(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Sea)
+	{
+		std::printf("a ship whose magazine goes up\n");
+		auto Ship = [](double Longer, const Vec& Goes)
+		{
+			Battle::Hulk Is;
+			Is.Bow = Vec(1.0, 0.0, 0.0);
+			Is.HalfLong = 0.5 * Longer;
+			Is.HalfBeam = 0.06 * Longer;
+			Is.Goes = Goes;
+			return Is;
+		};
+		// (what is seen of it at each tenth of a second: its flames' top, its smoke's top, how wide all of it is, how many pieces)
+		struct Seen { double Fire = 0.0, Smoke = 0.0, Wide = 0.0, Middle = 0.0; int Count = 0; };
+		auto Watch = [&](const FxLamps::JsonRecipe& Recipe, double Longer, const Vec& Goes)
+		{
+			Battle Kit;
+			Begin(Kit, Recipe, Vec(-2.0, 1.0, 0.0));
+			const Battle::View Eye = Looking(Vec(0.0, 2200.0, 120.0), Vec(0.0, 0.0, 120.0));
+			Kit.Draw(0.0, Eye);
+			Kit.Magazine(0.0, Vec(0.25 * Longer, 0.0, 10.0), Ship(Longer, Goes));
+			std::vector<Seen> Out;
+			for (int F = 0; F <= 150 * 10; ++F)
+			{
+				const std::vector<Piece> All = Pieces(Kit, F / 10.0, Eye);
+				Seen Is;
+				double Left = 1.0e9, Right = -1.0e9, Cover = 0.0;
+				for (const Piece& One : All)
+				{
+					if (One.Alpha < 0.15 || One.Film == 0) { continue; }
+					double& Reach = One.Film == 2 && One.Glow < 0.35 ? Is.Smoke : Is.Fire; // (its balls are smoke with fire in them)
+					Reach = std::max(Reach, One.At.Z + 0.7 * One.Tall);
+					Left = std::min(Left, One.At.X - 0.7 * One.Half);
+					Right = std::max(Right, One.At.X + 0.7 * One.Half);
+					Is.Middle += One.At.X * One.Half * One.Tall * One.Alpha;
+					Cover += One.Half * One.Tall * One.Alpha;
+				}
+				Is.Middle = Cover > 0.0 ? Is.Middle / Cover : 0.0;
+				Is.Wide = std::max(0.0, Right - Left);
+				Is.Count = static_cast<int>(All.size());
+				Out.push_back(Is);
+			}
+			return Out;
+		};
+		auto Top = [](const std::vector<Seen>& Of, double Seen::* What) { double M = 0.0; for (const Seen& S : Of) { M = std::max(M, S.*What); } return M; };
+		const double Big = 230.0, Small = 105.0;
+		const std::vector<Seen> Great = Watch(Sea, Big, Vec()), Little = Watch(Sea, Small, Vec()), Running = Watch(Sea, Big, Vec(9.0, 0.0, 0.0));
+		Check(Top(Great, &Seen::Fire) > 0.7 * Big && Top(Little, &Seen::Fire) > 0.7 * Small && Top(Little, &Seen::Fire) < 0.65 * Top(Great, &Seen::Fire), "its fire stands three quarters as high as she is long and more, a destroyer's by her own length",
+			Say("%.0f m over a ship of %.0f, %.0f m over one of %.0f", Top(Great, &Seen::Fire), Big, Top(Little, &Seen::Fire), Small));
+		Check(Top(Great, &Seen::Smoke) > 1.3 * Big, "its cloud higher", Say("%.0f m, %.0f across", Top(Great, &Seen::Smoke), Top(Great, &Seen::Wide)));
+		Check(Great[600].Smoke > Big && Great[600].Count > 5 && Great[1500].Count == 0, "which stands a minute after and is gone in two and a half", Say("%.0f pieces after 60 s, %.0f after 100, %.0f after 150", Great[600].Count, Great[1000].Count, Great[1500].Count));
+		Check(Running[30].Middle > Great[30].Middle + 5.0 && Running[30].Middle < Great[30].Middle + 27.0, "from a ship under way it has some of her way on it, and never outruns her", Say("%.0f m on after 3 s of 9 metres a second", Running[30].Middle - Great[30].Middle));
+		int Most = 0;
+		for (const Seen& S : Great) { Most = std::max(Most, S.Count); }
+		Check(Most < 450, "a share of the kit's room", Say("%.0f pieces at most", Most));
+
+		Battle Has, Bare;
+		Begin(Has, Sea, Vec());
+		Begin(Bare, Base, Vec());
+		Check(Has.HasMagazine() && !Bare.HasMagazine(), "only where the recipe has one: the air battles' ships go up as they did");
+		const Battle::View Eye = Looking(Vec(0.0, 500.0, 80.0), Vec(0.0, 0.0, 30.0));
+		const std::function<void(Battle&, int, double)> Hit = [](Battle& Kit, int F, double Now) { if (F % 25 == 0 && F < 100) { Kit.Shell(Now, Vec(F, 0.0, Deck), "how150", "town", true); } };
+		const std::function<void(Battle&, int, double)> Both = [&](Battle& Kit, int F, double Now) { if (F == 10) { Check(!Kit.Magazine(Now, Vec(), Ship(Big, Vec())), "without its rows the kit says that it drew nothing"); } Hit(Kit, F, Now); };
+		Check(Film(Base, 6.0, Eye, Hit) == Film(Base, 6.0, Eye, Both), "and every other piece is as it was, to the byte");
+	}
+
+	// ---- and what is left of her ----
+	void TornInTwo()
+	{
+		std::printf("torn in two by it (ShipTorn)\n");
+		const ShipTorn::Part None = ShipTorn::Lies(0.0, true, 60.0, 30.0);
+		Check(None.Rise == 0.0 && None.Roll == 0.0 && None.Depth == 0.0, "she lies as she lay until it goes up");
+		for (const double Whole : { 230.0, 105.0 })
+		{
+			const double High = 0.17 * Whole;
+			for (const bool bShort : { true, false })
+			{
+				const double Of = (bShort ? 0.5 - ShipTorn::Place : 0.5 + ShipTorn::Place) * Whole, Gone = bShort ? 28.0 : ShipTorn::Seconds;
+				double Turn = 0.0, Drop = 0.0, Peak = 0.0, Steep = 0.0, Under = -1.0, Rises = 1.0e9;
+				bool bDown = true;
+				ShipTorn::Part Was;
+				for (int F = 1; F <= 60 * 60; ++F)
+				{
+					const double T = F / 60.0;
+					const ShipTorn::Part Is = ShipTorn::Lies(T, bShort, Of, High);
+					Turn = std::max({ Turn, std::abs(Is.Rise - Was.Rise) * 60.0, std::abs(Is.Roll - Was.Roll) * 60.0 });
+					Drop = std::max(Drop, (Is.Depth - Was.Depth) * 60.0);
+					bDown = bDown && Is.Depth >= Was.Depth && Is.Rise >= Was.Rise;
+					// (her whole end's keel line over the sea, and the highest any of the part can stand)
+					const double End = Of * std::sin(Is.Rise * 3.14159265358979 / 180.0) - Is.Depth;
+					Peak = std::max(Peak, End);
+					Steep = std::max(Steep, Is.Rise);
+					if (Is.Rise > 0.5 * (bShort ? 64.0 : 32.0)) { Rises = std::min(Rises, T); }
+					if (Under < 0.0 && End + High < 0.0) { Under = T; }
+					Was = Is;
+				}
+				const std::string Which = std::string(bShort ? "the short part" : "the long part") + (Whole > 200.0 ? " of a battleship" : " of a destroyer");
+				Check(bDown && Turn < 9.0 && Drop < 14.0, Which + ": no jump in it, and it only goes down", Say("%.1f degrees and %.1f m a second at most", Turn, Drop));
+				Check(Peak > 0.2 * Of && Steep > 30.0, Which + ": its whole end stands up out of the sea", Say("%.0f m up, %.0f degrees, half of it after %.0f s", Peak, Steep, Rises));
+				Check(Under > 0.6 * Gone && Under <= Gone, Which + ": and it is under", Say("after %.0f s", Under));
+			}
+		}
+	}
+
 	// ---- as it was, and the worst of it ----
 	void AsItWas(const FxLamps::JsonRecipe& Base, const FxLamps::JsonRecipe& Sea)
 	{
@@ -431,6 +539,7 @@ namespace
 		Check(Has(Stage, "Lie.Goes = Ship.Goes;") && Has(Stage, "Effects->ShipFireMove(238000 + Ship.Given.Id,"), "her fire goes with her");
 		Check(Has(Kit, "Core.ShipFireMove(Time(), Id,") && Has(Kit, "ToFx(Goes)"), "and the kit is told");
 		Check(Has(Rows, "TEXT(\"-TheaterSeaStruck=1\")"), "it stands on the release 2 list");
+		Check(Has(Stage, "const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;") && Has(Stage, "Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked") && Has(Stage, "ShipTorn::Lies(T, "), "a magazine is drawn whole and tears her in two at sea, and only where the kit has one");
 	}
 }
 
@@ -448,6 +557,8 @@ int main(int Argc, char** Argv)
 	Sea.Walk(Over, "");
 	Hits(Sea, Fates);
 	Burns(Sea);
+	Magazine(Base, Sea);
+	TornInTwo();
 	AsItWas(Base, Sea);
 	Scene(Root);
 	std::printf("%s: what a hit on a ship shows in a sea battle (%d failed)\n", Failed ? "FAIL" : "pass", Failed);

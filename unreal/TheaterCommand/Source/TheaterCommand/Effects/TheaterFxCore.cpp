@@ -5961,6 +5961,187 @@ namespace TheaterFx
 		return true;
 	}
 
+	bool Battle::Magazine(double Now, const Vec& AtIn, const Hulk& Ship, double Share)
+	{
+		// (Battle/SEA-STRUCK.md, "A magazine"; the owner, 24 December 2026, on all graphics: "Make it look great". Three bursts of
+		// a half-ton bomb on her deck, some 25 m across on a ship of 240, were the end of a battleship. Filmed from the next
+		// ship a magazine is flame over the mastheads, higher than she is long, and then a cloud over the whole fleet.
+		// All lengths are shares of hers. jet: a sheet of fire straight up out of her in its first half second; balls: one ball
+		// of fire after another, FilmBall's (ball its row), each after_s behind the last and step further along her; cloud:
+		// what is left of them, a trunk that is dragged up and a cap that rolls out over it, climb_s slow; surge: the sea
+		// beaten to spray round her and thrown outward)
+		const std::string P = "magazine.";
+		const auto Sound = [](const Vec& V) { return std::fabs(V.X) <= 1.0e7 && std::fabs(V.Y) <= 1.0e7 && std::fabs(V.Z) <= 1.0e7; };
+		if (!HasMagazine() || !(std::fabs(Now) <= 1.0e9) || !Sound(AtIn) || !Sound(Ship.Middle) || !(std::fabs(Ship.SeaZ) <= 1.0e7))
+		{
+			return false;
+		}
+		auto Of = [&](const std::string& Key, double Usual, double Least, double Most) { return SafeNum(Num(P + Key, Usual), Least, Most, Usual); };
+		auto Spread = [&](const std::string& Key, double A, double B, double Least, double Most)
+		{
+			const Span S = Range(P + Key, A, B);
+			return Span{ SafeNum(S.A, Least, Most, A), SafeNum(S.B, Least, Most, B) };
+		};
+		Dice D(++MagazineSeeds * 11400714819323198485ull ^ PlaceKey(AtIn));
+		const double Long = std::clamp(2.0 * SafeNum(Ship.HalfLong, 5.0, 200.0, 60.0) * SafeNum(Share, 0.2, 2.0, 1.0), 20.0, 400.0);
+		const Vec Bow = Vec(Ship.Bow.X, Ship.Bow.Y, 0.0).Unit(Vec(1.0, 0.0, 0.0));
+		const Vec Goes = std::hypot(Ship.Goes.X, Ship.Goes.Y) < 60.0 ? Vec(Ship.Goes.X, Ship.Goes.Y, 0.0) : Vec();
+		const Vec At(AtIn.X, AtIn.Y, std::max(AtIn.Z, Ship.SeaZ));
+		const double Reach = Of("beyond_m", 20000.0, 0.0, 1.0e5);
+		auto Filmed = [&](Bit& B, double Born)
+		{
+			B.Film = 2;
+			B.FilmFlip = D.U() < 0.5;
+			B.FilmFrom = D.U(0.0, 0.12 * FilmFrames) + (D.U() < 0.5 ? static_cast<double>(FilmFrames) : 0.0);
+			B.FadeIn = 0.004;
+			B.FilmSeat = Vec(At.X, At.Y, Ship.SeaZ);
+			B.OwnBeyond = Reach;
+			B.Born = Born;
+			B.Turn = D.U(-Pi, Pi);
+			B.LeastPx = 2.0;
+			B.LeastKeep = 0.4;
+			if (Goes.Length() > 0.5)
+			{
+				B.bCarried = true;
+				B.Carry = Goes;
+				B.CarryFades = 1.2;
+			}
+		};
+		const Rgb Smoke = Picture(P + "cloud.colour", Rgb::FromPicture(62, 52, 43)), Aged = Picture(P + "cloud.old", Rgb::FromPicture(112, 104, 95));
+
+		// The jet: billows one over another, each thrown to its own height, white at their foot and orange at their head.
+		const double High = Of("jet.high", 0.7, 0.0, 4.0) * Long, JetS = Of("jet.s", 0.9, 0.05, 6.0), Wide = Of("jet.across", 0.09, 0.005, 1.0) * Long;
+		const int NJet = High > 0.0 ? static_cast<int>(Of("jet.pieces", 12.0, 0.0, 60.0)) : 0;
+		for (int I = 0; I < NJet; ++I)
+		{
+			const double T = (I + D.U(0.2, 0.8)) / NJet, Size = Wide * (0.55 + 0.75 * T) * D.U(0.85, 1.15), About = D.U(-Pi, Pi);
+			Bit B;
+			Filmed(B, Now + 0.05 * T);
+			B.From = At;
+			B.Drag = 8.0;
+			B.Vel = (ZUp * (High * T) + Vec(std::cos(About), std::sin(About), 0.0) * (0.35 * Size)) * B.Drag;
+			B.Rise = 3.0 * T;
+			B.Gravity = 0.05 * B.Rise;
+			B.Windage = 0.9;
+			B.Life = Spread("jet.smoke_s", 9.0, 16.0, 0.5, 120.0).Pick(D);
+			B.R0 = 0.35 * Size;
+			B.RMid = Size;
+			B.R1 = 2.3 * Size;
+			B.GrowBy = std::min(0.4, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Col = Smoke * D.U(0.9, 1.1);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Alpha = D.U(0.92, 1.0);
+			B.Hold = 0.2;
+			B.FilmHot = 1.0 - 0.4 * T;
+			B.FilmHotS = JetS * D.U(0.7, 1.0) * (1.0 - 0.3 * T);
+			B.FilmPaint = 0.4;
+			B.FilmRollS = 1.6;
+			Bits.push_back(B);
+		}
+
+		// The balls: the magazine itself, and those beside it that it sets off.
+		const int NBall = static_cast<int>(Of("balls", 3.0, 1.0, 6.0));
+		const Span After = Spread("after_s", 0.3, 0.8, 0.0, 10.0);
+		const double Step = Of("step", 0.13, -0.5, 0.5) * Long, Lessens = Of("lessens", 0.72, 0.2, 1.0);
+		const double Across = Of("ball.across", 0.36, 0.01, 2.0) * Long, FireS = Of("ball.fire_s", 2.0, 0.1, 10.0), Climb = Of("ball.climb", 0.45, 0.0, 4.0) * Long;
+		// (toward her middle: from the forward magazine aft, from the after one forward)
+		const double Way = (Vec(Ship.Middle.X, Ship.Middle.Y, 0.0) - Vec(At.X, At.Y, 0.0)).Dot(Bow) >= 0.0 ? 1.0 : -1.0;
+		double When = Now + Of("from_s", 0.2, 0.0, 5.0), Size = 1.0;
+		for (int I = 0; I < NBall; ++I)
+		{
+			const Vec Seat = At + Bow * (Way * Step * I) + Goes * (When - Now) + ZUp * (0.12 * Across * Size);
+			FilmBall(When, Seat, Vec(), Goes, Across * Size * D.U(0.92, 1.08), FireS * (0.55 + 0.45 * Size), Climb * Size, P + "ball.", D);
+			Flash F;
+			F.At = Seat + ZUp * (0.4 * Across * Size);
+			F.Col = Rgb::FromPicture(255, 190, 104);
+			F.Born = When;
+			F.Life = 1.3 * FireS * Size;
+			F.Strength = Of("lamp", 6.0, 0.0, 100.0) * Size;
+			F.Radius = 4.0 * Across;
+			Flashes.push_back(F);
+			When += After.Pick(D);
+			Size *= Lessens;
+		}
+
+		// The cloud: born in the balls' tops as they go dark, trunk below and cap over it, and climbing long after them.
+		const double Top = Of("cloud.high", 1.5, 0.0, 8.0) * Long, CapR = Of("cloud.across", 0.5, 0.02, 4.0) * 0.5 * Long, ClimbS = Of("cloud.climb_s", 7.0, 0.5, 60.0);
+		const int NTrunk = static_cast<int>(Of("cloud.trunk", 14.0, 0.0, 80.0)), NCap = static_cast<int>(Of("cloud.cap", 16.0, 0.0, 80.0));
+		const Span Stands = Spread("cloud.s", 55.0, 85.0, 1.0, 170.0);
+		const double Thick = Of("cloud.trunk_wide", 0.4, 0.05, 2.0) * CapR, Start = Of("cloud.from_s", 0.5, 0.0, 10.0);
+		for (int I = 0; I < NTrunk + NCap; ++I)
+		{
+			const bool bCap = I >= NTrunk;
+			const double T = bCap ? (I - NTrunk + 0.5) / std::max(NCap, 1) : (I + 0.5) / std::max(NTrunk, 1), About = 2.399963 * I + D.U(-0.4, 0.4);
+			const double Off = bCap ? std::sqrt(T) * D.U(0.75, 1.1) : D.U(0.0, 0.35);
+			// (the cap a flattened dome, higher in its middle; the trunk's pieces evenly up it)
+			const double Up = bCap ? Top - CapR * (0.25 + 0.7 * T) + CapR * D.U(-0.12, 0.12) : Top * (0.06 + 0.84 * T);
+			const double R = bCap ? CapR * D.U(0.4, 0.56) * (1.0 - 0.2 * T) : Thick * (0.8 + 0.5 * std::fabs(2.0 * T - 0.9)) * D.U(0.85, 1.15);
+			Bit B;
+			Filmed(B, Now + Start + (bCap ? D.U(0.0, 0.3) : 0.35 * T * ClimbS * 0.3 + D.U(0.0, 0.2)));
+			B.From = At + ZUp * (0.35 * Across) + Vec(std::cos(About), std::sin(About), 0.0) * (0.3 * Across * Off);
+			// (up fast at first and slower and slower, two thirds of the way in climb_s seconds: as hot gas does)
+			B.Drag = 1.0 / ClimbS * D.U(0.94, 1.06);
+			B.Vel = (ZUp * std::max(0.0, Up - 0.35 * Across) + Vec(std::cos(About), std::sin(About), 0.0) * (bCap ? CapR * Off : Thick * Off)) * B.Drag;
+			B.Rise = 0.8;
+			B.Gravity = 0.03;
+			B.Windage = bCap ? 1.0 : 0.6 + 0.4 * T;
+			B.Life = Stands.Pick(D);
+			B.R0 = 0.5 * std::min(R, 0.35 * Across);
+			B.RMid = 0.75 * R;
+			B.R1 = R * D.U(1.25, 1.5);
+			B.GrowBy = std::min(0.8 * ClimbS, 0.4 * B.Life);
+			B.GrowEarly = 0.5;
+			B.Grow = 0.6;
+			B.Col = Smoke * D.U(0.88, 1.08);
+			B.Col2 = Aged * D.U(0.9, 1.1);
+			B.Alpha = D.U(0.92, 1.0);
+			B.Hold = 0.35;
+			B.FadeIn = 0.02;
+			// (fire still in the folds of the cap as it leaves the balls, and none after)
+			B.FilmHot = bCap ? 0.62 * (1.0 - 0.5 * T) : 0.5 * (1.0 - T);
+			B.FilmHotS = Of("cloud.hot_s", 2.4, 0.02, 20.0) * D.U(0.7, 1.2);
+			B.FilmPaint = 0.4;
+			B.FilmRollS = 4.0;
+			Bits.push_back(B);
+		}
+
+		// The surge: spray torn off the sea round her and thrown out in a ring, longer along her than across.
+		const int NSurge = static_cast<int>(Of("surge.pieces", 20.0, 0.0, 80.0));
+		const double Ring = Of("surge.across", 0.75, 0.05, 4.0) * 0.5 * Long, SprayHigh = Of("surge.high", 0.07, 0.005, 1.0) * Long;
+		const Rgb White = Picture(P + "surge.colour", Rgb::FromPicture(214, 220, 222));
+		for (int I = 0; I < NSurge; ++I)
+		{
+			const double About = 2.0 * Pi * (I + D.U(-0.35, 0.35)) / NSurge, Far = Ring * D.U(0.75, 1.15);
+			const Vec Out_(std::cos(About), std::sin(About), 0.0);
+			Bit B;
+			Filmed(B, Now + D.U(0.05, 0.25));
+			B.bAfloat = true;
+			B.From = Vec(At.X, At.Y, Ship.SeaZ) + Out_ * (0.16 * Long);
+			B.Drag = D.U(1.6, 2.4);
+			B.Vel = Out_ * (Far * B.Drag);
+			B.Windage = 0.4;
+			B.Life = Spread("surge.s", 4.0, 8.0, 0.2, 60.0).Pick(D);
+			B.RMid = Of("surge.r", 0.1, 0.01, 1.0) * Long * D.U(0.7, 1.3);
+			B.R0 = 0.4 * B.RMid;
+			B.R1 = 1.6 * B.RMid;
+			B.GrowBy = std::min(0.6, 0.5 * B.Life);
+			B.GrowEarly = 0.5;
+			B.FilmFlat = std::clamp(SprayHigh * D.U(0.7, 1.3) / std::max(B.R1, 0.1), 0.05, 1.0);
+			B.Col = B.Col2 = White * D.U(0.8, 0.98);
+			B.Alpha = Of("surge.alpha", 0.6, 0.0, 1.0) * D.U(0.6, 1.0);
+			B.Hold = 0.1;
+			B.Turn = D.U(-0.12, 0.12);
+			B.FilmGlow = 0.9;
+			B.FilmHotS = 0.6;
+			B.FilmPaint = 1.0;
+			B.FilmRollS = 0.9;
+			Bits.push_back(B);
+		}
+		return true;
+	}
+
 	bool Battle::FilmStrike(double Now, const Vec& At, const std::string& Size, const std::string& Ground, Dice& D)
 	{
 		// (AIR-SCENE.md item 163: with the camera low over the town fifteen of a box's hundred and eight bombs filled the kit

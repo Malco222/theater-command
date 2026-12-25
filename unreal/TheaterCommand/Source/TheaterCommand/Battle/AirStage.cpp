@@ -9,6 +9,7 @@
 #include "Battle/SeaFace.h"
 #include "Battle/SeaFlags.h"
 #include "Battle/ShipFineMesh.h"
+#include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
 #include "Camera/CameraActor.h"
@@ -912,6 +913,13 @@ void AAirStage::LieOf(const FShip& Ship, FShipLie& Lie) const
 		Lie.bBroken = true;
 		Lie.CutAt = Ship.Cut * Ship.Long;
 		Lie.ForePitch = Ship.Fore->GetRelativeRotation().Pitch;
+		Lie.ForeRoll = Ship.Fore->GetRelativeRotation().Roll;
+		if (Ship.bTorn)
+		{
+			Lie.Base = Ship.Base;
+			Lie.RestOff = Ship.Hull->GetRelativeLocation() - Ship.Base;
+			Lie.ForeOff = Ship.Fore->GetRelativeLocation() - Ship.Base;
+		}
 	}
 	if (const TArray<FVector4>* Tops = FunnelsOf.Find(Ship.Given.Id))
 	{
@@ -2369,7 +2377,10 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
 	// (her bow is toward the model's -X; her look may name the after magazine)
 	const FVector Forward = Ship.Base - Along * (Ship.Long * (Ship.End == TEXT("aft") ? -0.25 : 0.25) * U);
-	const int32 Blasts = bBig ? 7 : 3;
+	// (SEA-STRUCK.md, "A magazine": where the kit's recipe has one it is drawn whole, by her length, the biggest of the battle
+	// bigger again, and none of these. At sea it tears her in two there: ShipTorn)
+	const bool bWholeBlast = Effects->HasMagazine();
+	const int32 Blasts = bWholeBlast ? 0 : bBig ? 7 : 3;
 	Jolt(Ship, ShipRock::Blow::Magazine, Ship.Side, Ship.End == TEXT("aft") ? 0.25 : -0.25, Now, bBig ? 1.25 : 1.0);
 	for (int32 K = 0; K < Blasts; ++K)
 	{
@@ -2384,8 +2395,90 @@ void AAirStage::Blast(FShip& Ship, bool bBig, double Now)
 	// her oil's column on the water burning on where she went down: the ship looks thread, 15:25Z)
 	FShipLie Lie;
 	LieOf(Ship, Lie);
+	if (bWholeBlast)
+	{
+		const FVector Bow = GetActorTransform().TransformVectorNoScale(-Along);
+		Effects->Magazine(GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.2 * U)), GetActorTransform().TransformPosition(Ship.Base), Bow,
+			static_cast<float>(Ship.Long), static_cast<float>(Ship.Beam), Ship.Goes, bBig ? 1.15f : 0.95f);
+		if (ScarredSteel() && !Ship.FineName.IsEmpty())
+		{
+			// (and both sides of the wound are burnt black at once, and what lies next to it amidships by the time the cloud has
+			// lifted off her: in the ink's own frame, her bow plus)
+			const double Hers = Ship.End == TEXT("aft") ? -Ship.Long : Ship.Long;
+			const float DeckUp = static_cast<float>(Ship.High * 0.2);
+			Ship.Scars.Take(static_cast<float>(0.25 * Hers), 0.0f, DeckUp, 0, ShipScarCore::BurntOf(0.5 * Ship.Beam + 7.0), Now, 0.5);
+			Ship.Scars.Take(static_cast<float>(0.12 * Hers), 0.0f, DeckUp, 0, ShipScarCore::BurntOf(0.5 * Ship.Beam + 3.0), Now, 4.0);
+		}
+	}
 	Looks.Light(Ship.Given.Id, Lie, Ship.End == TEXT("aft") ? 0.25 : -0.25, Ship.Beam * (bBig ? 2.0 : 1.2), Ship.bHarbour ? 1800.0 : 32.0, Now, Effects, false);
 	FShipLooks::Bits(Lie, Effects, GetActorTransform().TransformPosition(Forward + FVector(0.0, 0.0, Ship.High * 0.3 * U)), TEXT("magazine"), FVector::ZeroVector);
+}
+
+void AAirStage::PartHull(FShip& Ship)
+{
+	// (her model, whole as she was drawn, cut at Ship.Cut of her length from amidships: her hull keeps what is abaft it, Fore
+	// takes what is forward of it)
+	FMiniatureMesh Model;
+	FString File;
+	FVector Stretch;
+	// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
+	TArray<FVector2D> Marks; // (what her worn steel asks of each point: none unless it is on)
+	const bool bFine = Ship.FineHull && FineShips.IsValid() && FineShips->Model(Ship.FineName, ShipFineCore::Form::Mid, Model, Marks);
+	if (!bFine)
+	{
+		StageParts::HullModel(Ship.Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
+	}
+	if (!bFine && File.IsEmpty())
+	{
+		StageParts::InStagePaint(Model, Ship.Given.Nation); // (as she was drawn whole: the stage's Measure 1 on the kit's miniature)
+	}
+	ShipIce::Glaze(Model, UnitsPerMetre, Frost, Ship.Given.Face, Clock); // S6 hook (ship ice): her halves keep the ice she had whole
+	TArray<int32> Stern, Bow;
+	for (int32 K = 0; K + 2 < Model.Triangles.Num(); K += 3)
+	{
+		const double X = (Model.Vertices[Model.Triangles[K]].X + Model.Vertices[Model.Triangles[K + 1]].X + Model.Vertices[Model.Triangles[K + 2]].X) / 3.0;
+		(X < Ship.Cut * Ship.Long * UnitsPerMetre ? Bow : Stern).Append({ Model.Triangles[K], Model.Triangles[K + 1], Model.Triangles[K + 2] });
+	}
+	if (Bow.Num() > 0 && Stern.Num() > 0 && Ship.Hull)
+	{
+		Ship.Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
+		// (her halves are cut from her whole model, her guns in it as they lie stowed: those drawn on their own go)
+		for (FShip::FGun& Gun : Ship.Guns)
+		{
+			if (Gun.Mount)
+			{
+				Gun.Mount->SetVisibility(false);
+			}
+			if (Gun.Barrel)
+			{
+				Gun.Barrel->SetVisibility(false);
+			}
+		}
+		Ship.Guns.Reset();
+		if (Ship.FineHull)
+		{
+			Ship.FineHull->SetVisibility(false);
+			Ship.FineHull = nullptr;
+		}
+		if (Ship.bTwoMeshes)
+		{
+			// (her halves are cut from her near model: the far one goes, and the halves are drawn however far off she is)
+			Ship.Hull->ClearMeshSection(1);
+			Ship.Hull->SetMeshSectionVisible(0, true);
+			Ship.bTwoMeshes = false;
+		}
+		UProceduralMeshComponent* Fore = NewObject<UProceduralMeshComponent>(this);
+		Fore->SetupAttachment(Root);
+		Fore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fore->SetCastShadow(true);
+		Fore->RegisterComponent();
+		Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
+		Fore->SetMaterial(0, Ship.Hull->GetMaterial(0)); // (the ink she was drawn whole with)
+		Fore->SetVisibility(!Ship.bHidden);
+		Fore->SetRelativeLocationAndRotation(Ship.Base, FRotator(0.0, Ship.Yaw, 0.0));
+		Ship.Fore = Fore;
+		ShipMeshes.Add(Fore);
+	}
 }
 
 void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const FString& End)
@@ -2420,6 +2513,12 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 	if (How == TEXT("explode"))
 	{
 		Blast(*Ship, bBig, Now);
+		if (Effects && Effects->HasMagazine() && !Ship->bHarbour && !Ship->bDocked)
+		{
+			Ship->Cut = Ship->End == TEXT("aft") ? ShipTorn::Place : -ShipTorn::Place;
+			PartHull(*Ship);
+			Ship->bTorn = Ship->Fore != nullptr;
+		}
 	}
 	else if (How == TEXT("burn") && Effects)
 	{
@@ -2457,67 +2556,7 @@ void AAirStage::Sink(int32 Id, const FString& How, bool bBig, double Now, const 
 	else if (How == TEXT("break"))
 	{
 		// Broken in two amidships: her model cut in halves, bow and stern, each going its own way.
-		FMiniatureMesh Model;
-		FString File;
-		FVector Stretch;
-		// (a finer ship from her middle form, painted as she was, and what drew her whole goes)
-		TArray<FVector2D> Marks; // (what her worn steel asks of each point: none unless it is on)
-		const bool bFine = Ship->FineHull && FineShips.IsValid() && FineShips->Model(Ship->FineName, ShipFineCore::Form::Mid, Model, Marks);
-		if (!bFine)
-		{
-			StageParts::HullModel(Ship->Given, false, UnitsPerMetre, Model, File, Stretch, ShipPaint);
-		}
-		if (!bFine && File.IsEmpty())
-		{
-			StageParts::InStagePaint(Model, Ship->Given.Nation); // (as she was drawn whole: the stage's Measure 1 on the kit's miniature)
-		}
-		ShipIce::Glaze(Model, UnitsPerMetre, Frost, Ship->Given.Face, Clock); // S6 hook (ship ice): her halves keep the ice she had whole
-		TArray<int32> Stern, Bow;
-		for (int32 K = 0; K + 2 < Model.Triangles.Num(); K += 3)
-		{
-			const double X = (Model.Vertices[Model.Triangles[K]].X + Model.Vertices[Model.Triangles[K + 1]].X + Model.Vertices[Model.Triangles[K + 2]].X) / 3.0;
-			(X < Ship->Cut * Ship->Long * UnitsPerMetre ? Bow : Stern).Append({ Model.Triangles[K], Model.Triangles[K + 1], Model.Triangles[K + 2] });
-		}
-		if (Bow.Num() > 0 && Stern.Num() > 0 && Ship->Hull)
-		{
-			Ship->Hull->CreateMeshSection(0, Model.Vertices, Stern, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
-			// (her halves are cut from her whole model, her guns in it as they lie stowed: those drawn on their own go)
-			for (FShip::FGun& Gun : Ship->Guns)
-			{
-				if (Gun.Mount)
-				{
-					Gun.Mount->SetVisibility(false);
-				}
-				if (Gun.Barrel)
-				{
-					Gun.Barrel->SetVisibility(false);
-				}
-			}
-			Ship->Guns.Reset();
-			if (Ship->FineHull)
-			{
-				Ship->FineHull->SetVisibility(false);
-				Ship->FineHull = nullptr;
-			}
-			if (Ship->bTwoMeshes)
-			{
-				// (her halves are cut from her near model: the far one goes, and the halves are drawn however far off she is)
-				Ship->Hull->ClearMeshSection(1);
-				Ship->Hull->SetMeshSectionVisible(0, true);
-				Ship->bTwoMeshes = false;
-			}
-			UProceduralMeshComponent* Fore = NewObject<UProceduralMeshComponent>(this);
-			Fore->SetupAttachment(Root);
-			Fore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Fore->SetCastShadow(true);
-			Fore->RegisterComponent();
-			Fore->CreateMeshSection(0, Model.Vertices, Bow, Model.Normals, Marks, Model.Colors, TArray<FProcMeshTangent>(), false);
-			Fore->SetMaterial(0, Ship->Hull->GetMaterial(0)); // (the ink she was drawn whole with)
-			Fore->SetVisibility(!Ship->bHidden);
-			Fore->SetRelativeLocationAndRotation(Ship->Base, FRotator(0.0, Ship->Yaw, 0.0));
-			Ship->Fore = Fore;
-			ShipMeshes.Add(Fore);
-		}
+		PartHull(*Ship);
 		if (Effects)
 		{
 			Effects->ShellOfSize(GetActorTransform().TransformPosition(Ship->Base + FVector(0.0, 0.0, 3.0 * U)), TEXT("bomb500"), TEXT("water"), true);
@@ -2793,6 +2832,11 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 			Depth += Under * StageParts::EaseIn((T - 28.0) / 60.0);
 		}
 	}
+	else if (Ship.How == TEXT("explode") && Ship.bTorn)
+	{
+		// (ShipTorn, below; Depth is only how she is told to be under)
+		Depth = T >= ShipTorn::Seconds ? Ship.High + 30.0 : 0.0;
+	}
 	else if (Ship.How == TEXT("explode"))
 	{
 		// (the forward magazine: she goes down by the bow; the after one, by the stern)
@@ -2818,7 +2862,23 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Depth = FMath::Min(Depth, 0.5);
 	}
 	const FVector At = Ship.Base - FVector(0.0, 0.0, Depth * UnitsPerMetre);
-	if (Ship.Fore)
+	if (Ship.Fore && Ship.bTorn)
+	{
+		// (torn in two by her magazine: each part turns about its torn end at the waterline, ShipTorn, and goes on from the
+		// list and trim she had. A positive pitch lifts the model's +X, so the bow's part stands up with a negative one)
+		const double CutX = Ship.Cut * Ship.Long, ForeLong = 0.5 * Ship.Long + CutX, RestLong = Ship.Long - ForeLong;
+		const FVector Wound(CutX * UnitsPerMetre, 0.0, 0.0), AtRest = FRotator(0.0, Ship.Yaw, 0.0).RotateVector(Wound);
+		const auto Lay = [&](UProceduralMeshComponent* Mesh, bool bFore)
+		{
+			const double Long = bFore ? ForeLong : RestLong;
+			const ShipTorn::Part Part = ShipTorn::Lies(T, Long < 0.5 * Ship.Long, Long, Ship.High);
+			const FRotator Turn(Pitch + (bFore ? -Part.Rise : Part.Rise), Ship.Yaw, Roll + Side * Part.Roll);
+			Mesh->SetRelativeLocationAndRotation(At + AtRest - Turn.RotateVector(Wound) - FVector(0.0, 0.0, Part.Depth * UnitsPerMetre), Turn);
+		};
+		Lay(Ship.Hull, false);
+		Lay(Ship.Fore, true);
+	}
+	else if (Ship.Fore)
 	{
 		// The stern's half lifts its stern (+X up is a nose-up pitch), the bow's half its bow: a V, sinking at the break.
 		Ship.Hull->SetRelativeLocationAndRotation(At, FRotator(Break, Ship.Yaw, Roll));
