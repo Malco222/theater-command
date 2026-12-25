@@ -43,12 +43,33 @@ namespace
 		bool bFine = false;
 	};
 
+	/** (Speed, 25 December 2026: where a growth's time goes, said in a line of its own after it. The first piece of a live
+	 * battle stood 0.4 to 1.0 s on the Mac making these, about 4 ms a part, and the log could not say which half was dear:
+	 * the points laid into the engine's description, or the engine's own build. Seconds, summed on the game thread and
+	 * emptied by Grow; nothing is done differently for it.) */
+	struct FDressClock
+	{
+		double Describe = 0.0, Build = 0.0, Part = 0.0, Ink = 0.0;
+		int32 Meshes = 0, Points = 0, Triangles = 0;
+	};
+	FDressClock DressClock;
+
+	/** (adds the seconds it lived to one count of the clock's) */
+	struct FDressLap
+	{
+		double& To;
+		double From;
+		explicit FDressLap(double& InTo) : To(InTo), From(FPlatformTime::Seconds()) {}
+		~FDressLap() { To += FPlatformTime::Seconds() - From; }
+	};
+
 	UStaticMesh* MeshOf(UObject* Owner, const FShape& S, UMaterialInterface* Ink, double U)
 	{
 		if (!Owner || !Ink || S.Points <= 0 || !S.At || !S.Facing || !S.Triangles || S.Triangles->empty() || S.Colours.Num() != S.Points)
 		{
 			return nullptr;
 		}
+		const double DescribeFrom = FPlatformTime::Seconds();
 		FMeshDescription D;
 		FStaticMeshAttributes Attributes(D);
 		Attributes.Register();
@@ -107,6 +128,7 @@ namespace
 		{
 			return nullptr;
 		}
+		const double BuildFrom = FPlatformTime::Seconds();
 		UStaticMesh* Made = NewObject<UStaticMesh>(Owner, MakeUniqueObjectName(Owner, UStaticMesh::StaticClass(), FName(TEXT("LandClothMesh"))));
 		Made->GetStaticMaterials().Add(FStaticMaterial(Ink, TEXT("Ink")));
 		TArray<const FMeshDescription*> Levels;
@@ -122,6 +144,11 @@ namespace
 		Params.bFastBuild = true;
 		Params.PerLODOverrides = Fine;
 		Made->BuildFromMeshDescriptions(Levels, Params);
+		DressClock.Describe += BuildFrom - DescribeFrom;
+		DressClock.Build += FPlatformTime::Seconds() - BuildFrom;
+		++DressClock.Meshes;
+		DressClock.Points += S.Points;
+		DressClock.Triangles += Laid;
 		return Made;
 	}
 
@@ -243,6 +270,7 @@ UMaterialInstanceDynamic* FLandCloth::InkFor(const LandMen::Cloth& File, int32 L
 	{
 		return Known->Get();
 	}
+	const FDressLap InkLap(DressClock.Ink);
 	UMaterialInterface* From = Name.empty() ? FarInk.Get() : NearInk.Get();
 	UMaterialInstanceDynamic* Made = From && Owner.IsValid() ? UMaterialInstanceDynamic::Create(From, Owner.Get()) : nullptr;
 	if (!Made)
@@ -323,6 +351,7 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 		return false;
 	}
 	const double Began = FPlatformTime::Seconds();
+	DressClock = FDressClock();
 	if (bAgain)
 	{
 		OutAll();
@@ -356,6 +385,11 @@ bool FLandCloth::Grow(const LandMen::Crowd& Men, bool bAgain)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: the men dressed in cloth: %d sets, %d parts made now, %d in all, bones for %d men; %.0f ms"),
 			Men.ClothSets(), Parts.Num() - PartsBefore, Parts.Num(), Lines, (FPlatformTime::Seconds() - Began) * 1000.0);
+		// (Speed: where that time went. "the rest" is the men's colours and coordinates worked out, the hats' own and the bones.)
+		const double AllMs = (FPlatformTime::Seconds() - Began) * 1000.0;
+		const double DescribeMs = DressClock.Describe * 1000.0, BuildMs = DressClock.Build * 1000.0, PartMs = DressClock.Part * 1000.0, InkMs = DressClock.Ink * 1000.0;
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the dressed men's %d meshes (%d points, %d triangles) took %.0f ms laid into the engine's description and %.0f in the engine's build; the parts' components %.0f, the inks and their pictures %.0f, the rest %.0f"),
+			DressClock.Meshes, DressClock.Points, DressClock.Triangles, DescribeMs, BuildMs, PartMs, InkMs, FMath::Max(0.0, AllMs - DescribeMs - BuildMs - PartMs - InkMs));
 	}
 	return SetsLost.Num() == 0;
 }
@@ -461,6 +495,7 @@ int32 FLandCloth::AddPart(UStaticMesh* Mesh, UMaterialInterface* PartInk, bool b
 	{
 		return -1;
 	}
+	const FDressLap PartLap(DressClock.Part);
 	UInstancedStaticMeshComponent* Copies = NewObject<UInstancedStaticMeshComponent>(Scene,
 		MakeUniqueObjectName(Scene, UInstancedStaticMeshComponent::StaticClass(), FName(TEXT("LandCloth"))));
 	if (USceneComponent* On = Parent.Get())
