@@ -2007,6 +2007,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaDeckCrew=1 refused: the crews stand on the finer ships, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// (and those men off duty until the gong rings, a second in, as the row "shipalarm" sounds it. The month's scene opens in the
+	// midst of the fight: there they are at their posts)
+	{
+		bool bRefused = false;
+		bCrewStations = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaCrewStations=", bDeckCrew, &bRefused) && !bMonthScene;
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaCrewStations=1 refused: it is the living crews who run, and -TheaterSeaDeckCrew=1 is not on. Taken as off."));
+		}
+	}
 	// (and those men filmed from among them, which needs both the film and the men: "lets make the sailors look more detailed when
 	// up close")
 	{
@@ -2349,8 +2359,9 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		}
 		if (bDeckCrew)
 		{
-			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene);
-			UE_LOG(LogTheater, Display, TEXT("Sea battle: a living crew on every finer ship's deck."));
+			Stage->SetCrews(true, false, SeaSailors::SummerWhites(S.Rec.Board.bWhen, S.Rec.Board.Month, S.Rec.Board.Lat, S.Rec.Board.Lon), !ShotFolder.IsEmpty() && !bMonthScene, bCrewStations);
+			UE_LOG(LogTheater, Display, TEXT("Sea battle: a living crew on every finer ship's deck; %s."),
+				bCrewStations ? TEXT("they run to their posts when the gong rings (-TheaterSeaCrewStations=1, release 2)") : TEXT("all at their posts from the start"));
 		}
 	}
 
@@ -3386,6 +3397,10 @@ void ASeaBattle::TellCrews()
 		OverRail.Reset();
 	}
 	CrewsToldAt = S.BattleT;
+	if (bCrewStations && (RealT >= 1.0 || (S.Show.ContactAt() >= 0.0 && S.BattleT >= S.Show.ContactAt())))
+	{
+		Stage->CrewStations(INDEX_NONE, S.BattleT); // (when "shipalarm" sounds its gong, BattleMix's "stations", or the fight is on)
+	}
 	std::vector<SeaShow::Show::Leaver> Going;
 	S.Show.Leavers(Going);
 	for (const SeaShow::Show::Leaver& Her : Going)

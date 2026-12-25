@@ -1,4 +1,4 @@
-# The crew on the deck (rows `deckcrew` and `flyDeckCrew`)
+# The crew on the deck (rows `deckcrew` and `flyDeckCrew`; battle stations: `crewstations` and `flyCrewStations`)
 
 Release 2, 25 December 2026. The owner that day: "What about soldiers on deck", "Should they be jumping off if going down?", "lets make the sailors look more detailed when up close". Both rows are ON for the update of Saturday 26 December: the owner's pick of 25 December, 13:49Z, "Add the living sailors", on the card "Add living sailors to the ships in your WW2 game?" (they stay only if they look right and battles stay smooth on the MacBook Air).
 
@@ -40,11 +40,11 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 
 | File | What |
 | --- | --- |
-| `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on the deck behind them a man has no room by her steel (`steel.h`), and how far round his gun each man can go (`goes`, `mounts`; the guns' measures are `Ships/Mounts/<Name>.json`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship or her mounts' file, or to the way places are laid along a rail (`LayRail`): run it again. `Content/Data/SeaAboard.json` is then old too (`Tools/sea_aboard/bake.sh`). |
+| `Content/Models/Ships/Crew/<Name>.json` | Every man's post and the guard rails, read off the near form by `Tools/ship_crew/stations.cpp`, and where at those rails and on all her decks a man has no room by her steel (`steel.h`; `tight`): whoever walks a beat keeps out of those cells, and whoever runs to a fire or to a rail goes round them where he can, and how far round his gun each man can go (`goes`, `mounts`; the guns' measures are `Ships/Mounts/<Name>.json`): the game knows her decks by half metres only, off her middle form, and would stand men in the walls of gun tubs. After a change to a finer ship or her mounts' file, or to the way places are laid along a rail (`LayRail`): run it again. `Content/Data/SeaAboard.json` is then old too (`Tools/sea_aboard/bake.sh`). |
 | `ShipCrewCore` | One crew from frame to frame (no engine). |
-| `ShipCrewMen` | The sailor's 33 moves, 486 poses, and the rig they are made on (no engine). |
+| `ShipCrewMen` | The sailor's 40 moves, 614 poses, and the rig they are made on (no engine). |
 | `ShipCrewFleet` | Which ships' men are seen, how finely, and where each stands in the scene (no engine). |
-| `ShipCrewCloth` | A navy's dressed sailor in all 486 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
+| `ShipCrewCloth` | A navy's dressed sailor in all 614 poses, and which men of a frame are drawn so, how finely and on which line of the bones' picture (no engine). |
 | `ShipCrewDress` | Their drawing: file read and laid out beside the game, one mesh made a frame, instanced on `M_LandCloth`. |
 | `Content/Models/Soldiers/Cloth/soldier_<NAVY>_sailor.json`, `T_Cloth_<NAVY>_sailor_*` | The dressed sailor and his pictures. The pictures come in only when their ink is made again: `TC_REBUILD=M_LandCloth`. |
 | `ShipCrew` | The drawing: one pose picture a body and size, instanced meshes on `M_LandCrowd`, hoses and ropes as rods, a hose's water as many thin ones: threads that part, lumps and drops (`ShipCrew::Stream`). |
@@ -55,13 +55,38 @@ All of it is looks. Which ship is struck or lost, and how many men are in the wa
 
 A figure's points in a ship's near form are named by number in her crew file. If the form is another one than the file is of, the count of points differs, the figures stay and the log says so.
 
+## Battle stations
+
+Rows `crewstations` (sea battles; needs `deckcrew`) and `flyCrewStations` (air battles; needs `flyDeckCrew`), both OFF until the owner's yes. In one launch: `-TheaterSeaCrewStations=1`, `-TheaterAirCrewStations`.
+
+**What one sees.** As a battle opens only the watch is at its posts: the lookouts and officers, three light guns in ten with all their men, one man in four of the others. The rest sit together on the deck, stand and talk, lean on the rail, or are below. The gong rings, and everyone runs to his own post: forward along her starboard side and aft along her port side as navies have it, up her stairs a foot to a tread with his hands on the rails, up ladders, over the shield of a gun tub that has no gap, out of her doors. There he puts his helmet on and takes up his work. The last man of the slowest ship is there after some 63 seconds, half of the men of every ship within 16.
+
+**When it rings.** At sea with the ship alarm's gong, a second after the battle opens, or at the first contact if that is sooner (`ASeaBattle::TellCrews`). In the air on each ship by herself when the enemy's aircraft are within 7 km of her, or 1.5 km for one that was surprised, her guns not half manned (`AAirBattle::CrewsToStations`). A gun that fires, a hit or a loss calls them too. A ship first seen after it rang is met with her men as far on as they would be.
+
+**The crews' own clock** (`AAirStage::CrewClock`). The quiet before the first shot runs at up to eight times the pace and leaps at the film's cuts. A ship can be seen so, a running man cannot. Until somebody fires no more time passes for the men than for whoever watches; from then on as much as for the battle.
+
+| File | What |
+| --- | --- |
+| `Content/Models/Ships/Stations/<Name>.json` | Where each man is before the gong and his whole way from there, the doors they come out of, and the few ladders thought of where a post has none of her own. |
+| `Tools/ship_crew/ways.cpp` | Works them out off her near form: her steel laid into columns a fifth of a metre wide, her ladders and stairs found by their rungs and treads, her doors by their paint. The files are old after a change to a ship, a crew file or `ShipDecks`; `run.sh` says so. |
+| `ShipCrewStations` | Reads them (no engine). |
+| `ShipCrewCore` `Cruise`, `Call`, `Runs`, `Clears` | At ease, the call, the run, and walls and ledges as one movement of the whole body, one man after the other. |
+| `ShipCrewMen` `Mount`, `Descend`, `Vault`, `Mantle`, `Hop`, `SitDeck`, `Rise`, `Don` | The movements for it. |
+| `AAirStage::CrewRuns` | Who is running and where, for a camera that would film them. |
+
+**Who stays at his post.** Whoever has no way there that a man could go: side galleries of carriers close under the flight deck, tubs on the roof of a turret, and a post with only one place to come from. 416 of 4,285 men on the 44 ships.
+
+**Known.** On submarines a man or two run through the conning tower's steel on their way, seen only from close beside it. Doors open when the first man comes; before the gong they are shut where the ship's model has a door leaf there.
+
+`battle_stations_test.cpp` (in `run.sh`) plays it on every ship: all men at their posts in 75 seconds, nobody at a gun without his helmet, nobody stuck or in another man, struck and lost on the way there.
+
 ## What it costs
 
 At most 640 men are drawn, the nearest 150 with all their detail (about 1,400 points); then about 520 points, then 100, and none under 4.6 points of the picture tall, which is some 450 to 650 m off by the lens. A crew out of sight costs nothing; one that comes into sight is played on from what befell her.
 
 In cloth at most 5 men at the finest size (some 23,000 points), 20 at the next (8,000) and 60 at the third (2,600). With no ship within 40 m of the eye it is nobody and costs nothing. `tc.Battle.CrewCloth 0` draws every sailor plain within the same launch, to price it.
 
-In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 ms on the game's thread, and a navy's pose pictures 15 MB. What the Mac's chip takes is not known yet.
+In the cloud, one frame of some fifteen ships before the eye takes 0.07 to 0.18 ms on the game's thread, and a navy's pose pictures 19 MB. What the Mac's chip takes is not known yet.
 
 ## The tests
 
@@ -93,3 +118,10 @@ Wrong, and the row stays off:
 - men beside the ship as she turns or sinks, or left in the air where she was;
 - a hitch of more than two frames as a battle opens or a ship is lost;
 - Samar under 45 frames a second, or more than 2 frames slower than with the row off.
+
+With battle stations on as well (`-TheaterSeaCrewStations=1`), right:
+- in the first seconds men sit and stand about the decks of the ships near the eye and few guns are manned; at the gong they run, and within a minute every gun has its men, helmets on;
+- on stairs the feet are on the treads and the hands on the rails; at a wall one man climbs at a time;
+- the running looks the same while the clock runs fast before the first shot, and after a cut.
+
+Wrong, and that row stays off: men who run through walls or in the air beside a stair, a crowd that stands still at a door or a ladder, a gun that fires with nobody at it, men who jump from one place to another at a cut of the film while a ship stays in the picture.
