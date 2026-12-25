@@ -781,7 +781,7 @@ namespace LandFieldPicture
 				At = { static_cast<float>(Q.X), static_cast<float>(Q.Y) };
 			};
 			// (what a wall is made of: its place in the field, a sample to the right and one down likewise)
-			const bool bWall = A.Wall >= 0 && A.Wall < 255 && !T.bDepthOnly && bPersp && WallsOf().bOk;
+			const bool bWall = A.Wall >= 0 && Mat != MatWater && A.Wall < 255 && !T.bDepthOnly && bPersp && WallsOf().bOk;
 			auto OnWall = [&](double PX, double PY) {
 				const double M0 = ((BX - PX) * (CY - PY) - (BY - PY) * (CX - PX)) * Inv, M1 = ((CX - PX) * (AY - PY) - (CY - PY) * (AX - PX)) * Inv, M2 = 1.0 - M0 - M1;
 				const V3 Q = V.FromSample(PX, PY, 1.0 / (M0 * IA + M1 * IB + M2 * IC));
@@ -978,7 +978,8 @@ namespace LandFieldPicture
 						if (!T.bDepthOnly)
 						{
 							const LandField::Rgb8 Cl = D.Thin && !V.bOrtho ? D.Thin->Colours[K] : M.Colours[K];
-							O.Whole = D.Thin && !V.bOrtho ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;
+							// (the water's own fourth number: under 1 a flooded rice field, the leaf that stands in it)
+							O.Whole = D.Mat == MatWater && O.Wall >= 0 ? static_cast<float>(O.Wall) / 255.0f : D.Thin && !V.bOrtho ? static_cast<float>(D.Thin->Whole[K]) / 255.0f : 1.0f;
 							for (size_t Pin = 0; Pin < 2 && D.Thin && !V.bOrtho && !D.Thin->Lit.empty(); ++Pin) O.Lit[Pin] = D.Thin->Lit[2 * K + Pin];
 							O.C[0] = LinearOf[Cl.R] * D.Tint[0];
 							O.C[1] = LinearOf[Cl.G] * D.Tint[1];
@@ -1133,7 +1134,7 @@ namespace LandFieldPicture
 						Add(Of, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, Of, 0.0));
 					}
 				else Add(M, MatField, bShades || bAllNear ? nullptr : UnpaintedOf(G, M, bNear ? 0.0 : G.FarApart(T)));
-				Add(T.Built, MatGround);
+				Add(!bAllNear && !T.BuiltFar.Empty() && std::hypot(DX, DY) > LandField::Tile::BuiltFrom ? T.BuiltFar : T.Built, MatGround);
 			}
 			for (const LandField::Tile& T : G.Ring())
 				if (Boxed(T)) Add(T.Near, MatField);
@@ -1160,11 +1161,12 @@ namespace LandFieldPicture
 					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
 					const bool bBeyond = bTree && Dist > CrownsTo(); // (the row "farcrowns": there still, with some 20 triangles)
 					if ((bBeyond && !TreesBeyond()) || (bShrub && Dist > 300.0)) return;
-					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : static_cast<double>(Bm.FarFrom));
+					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : Bm.Class == LandField::BaseMesh::Draw::House ? std::min(300.0, 2.1445 * Bm.FarFrom) : static_cast<double>(Bm.FarFrom));
 					if (bTree && Dist > 250.0) Round = bBeyond && Bm.bBoughs ? FarCrownFor(Bm) : Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
 					bBare = bBeyond;
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
+				if (!bAllNear && !Bm.bBoughs && Bm.Class == LandField::BaseMesh::Draw::House && !Bm.Crown.Empty() && Dist > LandField::BaseMesh::BlocksFrom) Round = &Bm.Crown;
 				const LandField::Mesh& M = Round ? *Round : bNear ? Bm.Near : Bm.Far;
 				if (M.Empty()) return;
 				const double R = std::max(static_cast<double>(Bm.Radius) * P.Scale, 0.5 * Bm.Height * P.ScaleZ) + 0.5;
@@ -1607,7 +1609,7 @@ namespace LandFieldPicture
 
 		/** A river's water at a place, its light before the haze: M_LandRiver's own text and the engine's lamps on it (Paint: the
 		 * sheet's vertex colour, linear as every paint here; Lit: how much of the sun reaches it). */
-		void WaterAt(const Light& L, const View& V, const V3& P, const V3& Ray, double Away, int W, double Lit, const float* Paint, double* Out)
+		void WaterAt(const Light& L, const View& V, const V3& P, const V3& Ray, double Away, int W, double Lit, const float* Paint, float Alpha, double* Out)
 		{
 			using namespace Chip;
 			const RiverWater& Of = RiverOf();
@@ -1620,26 +1622,33 @@ namespace LandFieldPicture
 			const float2 Uv{ (At.x - Of.Place.x) * Of.Place.z, (At.y - Of.Place.y) * Of.Place.w };
 			const float4 Here = Of.Lies.At(Uv);
 			const bool bIn = Uv.x > 0.0f && Uv.y > 0.0f && Uv.x < 1.0f && Uv.y < 1.0f && Of.bOn;
-			const float In = bIn ? (Here.x * 255.0f - 128.0f) / 16.0f : 8.0f, Deep1 = bIn ? Here.w * 2.55f : F(Coded(Paint[2]) * 2.5);
-			const float2 Run{ F(Coded(Paint[0]) * 2.0 - 1.0), F(Coded(Paint[1]) * 2.0 - 1.0) };
+			// (a flooded rice field: still, a hand deep, its rice in it)
+			const bool bField = Alpha < 0.99f;
+			const float In = bField ? 1.0f : bIn ? (Here.x * 255.0f - 128.0f) / 16.0f : 8.0f, Deep1 = bField ? 0.07f : bIn ? Here.w * 2.55f : F(Coded(Paint[2]) * 2.5);
+			const float2 Rows{ F(Coded(Paint[0]) * 2.0 - 1.0), F(Coded(Paint[1]) * 2.0 - 1.0) }, Run = Rows * (bField ? 0.0f : 1.0f);
+			const float Own1 = F(Coded(Paint[2]));
 			const float4 Wind{ 0.22f, 0.10f, 0.45f, 40.0f };
 			const float Shelf = Ink.Iced(At, In, Of.Ice, Of.Ripples), Ice = Ink.Ease(-0.12f, 0.12f, Shelf);
 			const float4 Crust = Ink.IceLooks(At, Shelf, Of.Ripples);
-			const float4 Lean = Ink.Lean(At, Gx, Gy, F(Across * std::sqrt(Slant)), Run, In, Wind, Of.Ripples) * (1.0f - Ice);
+			const float4 Lean = Ink.Lean(At, Gx, Gy, F(Across * std::sqrt(Slant)), Run, In, Wind, Of.Ripples) * ((1.0f - Ice) * (bField ? 0.4f : 1.0f));
 			const float3 Eye{ F(Ray.X), F(Ray.Y), F(Ray.Z) }, Turn = Ink.Turned(Eye, Lean);
 			double Above[3];
 			SkyOf(L, P, { Turn.x, Turn.y, Turn.z }, Above);
 			const float4 Sun{ F(L.Sun.X), F(L.Sun.Y), F(L.Sun.Z), F(0.6 * L.Glitter) }, Key{ F(L.SunCol[0]), F(L.SunCol[1]), F(L.SunCol[2]), 0.0f }, Shade{ F(0.8 * L.Sky[0]), F(0.8 * L.Sky[1]), F(0.8 * L.Sky[2]), 0.0f };
 			const float4 Stands = Of.bOn ? Ink.Stands(At, Turn, Ink.Grain(At), Of.Place, Sun, Key, Shade, Of.Lies, Of.Looks) : float4{};
 			const float Fr = Ink.Mirrors(Eye, Lean) * (1.0f - (0.35f + 0.6f * Crust.w) * Ice);
-			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean), { Crust.x, Crust.y, Crust.z }, Ice);
+			const float3 Body = Ink.Mixed(Ink.Body(Deep1, { 0.040f, 0.045f, 0.026f, 1.9f }, { 0.078f, 0.066f, 0.040f, Of.Ice }, Lean) * (bField ? 2.4f * Own1 : 1.0f), { Crust.x, Crust.y, Crust.z }, Ice);
+			const bool bRice = bField && Alpha > 0.002f;
+			const float Rice = bRice ? Ink.Rice(At, Rows, Alpha * 2.04f, Eye, F(Across), F(Away), Of.Ripples) : 0.0f;
+			const float3 Leaf = bRice ? Ink.RiceLooks(At, Eye, Own1 * 2.0f, Of.Ripples) : float3{};
 			const V3 N = Unit({ -Lean.x, -Lean.y, 1.0 });
 			const Sheen Glint = SheenOf(N, Ray, L.Sun, 0.255, 0.22 + (0.06 + 0.4 * Crust.w) * Ice);
-			const double Mirror[3] = { Stands.x, Stands.y, Stands.z }, Own[3] = { Body.x, Body.y, Body.z };
+			const double Mirror[3] = { Stands.x, Stands.y, Stands.z }, Own[3] = { Body.x, Body.y, Body.z }, Green[3] = { Leaf.x, Leaf.y, Leaf.z };
 			for (int C = 0; C < 3; ++C)
 			{
 				const double Shown = Mirror[C] + Above[C] / L.Exposure * 0.82 * (1.0 - Stands.w);
-				Out[C] = Own[C] * (1.0 - Fr) * (L.SunCol[C] * std::max(0.0, Dot(N, L.Sun)) * Lit + L.Sky[C]) + Shown * Fr + Glint.Sun * L.SunCol[C] * Lit;
+				const double Lamps = L.SunCol[C] * std::max(0.0, Dot(N, L.Sun)) * Lit + L.Sky[C];
+				Out[C] = (Own[C] * (1.0 - Fr) * Lamps + Shown * Fr + Glint.Sun * L.SunCol[C] * Lit) * (1.0 - Rice) + Green[C] * Lamps * Rice;
 			}
 		}
 
@@ -1736,7 +1745,7 @@ namespace LandFieldPicture
 							// seen of a leaf in the shade; without it here, the Mac's pale blue crowns of 24 December 2026 were not seen)
 							const Sheen Gloss = bBough ? SheenOf(N, Ray, L.Sun, LeafGloss()) : Sheen{};
 							double Water[3] = { 0.0, 0.0, 0.0 };
-							if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], W, Lit, Paint, Water);
+							if (Mat == MatWater) WaterAt(L, V, P, Ray, T.Depth[K], W, Lit, Paint, static_cast<float>(T.Whole[K]) / 255.0f, Water);
 							for (int C = 0; C < 3; ++C)
 							{
 								const double A = Paint[C] * Swept;

@@ -366,6 +366,9 @@ namespace LandHouse
 		/** Whether the house stands on a field that rises and dips ("rollingground": the field then asks for heaps whose rim
 		 * reaches as deep as the plinth), so its floor may stand well over the ground at one side. */
 		bool OnRises(const Plan& P) { return P.S.HeapBelow > 0.95; }
+		/** Whether what stands beside a house of the east (its woodpile, porch, bench and barrel, a khata's doorstep) goes down
+		 * to the ground where that falls away from the walls. */
+		bool ToGround(const Spec& S) { return S.bWork || S.HeapBelow > 0.95; }
 
 		Face FaceOf(const Plan& P, int F)
 		{
@@ -6914,7 +6917,7 @@ namespace LandHouse
 					WBox(B, W, G.U, Zf - 0.02, 0.5 * (D0 + D1), Hw, 0.5 * (D1 - D0) - 0.004, 0.022, Varied(Wd, 0.92 + 0.04 * (K % 3), 0.0), 0);
 				}
 				// (its sills go down to the ground where that falls away before the door: they hung over the grass there)
-				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 				WBox(B, W, G.U, 0.5 * (Zf - 0.04 + Foot), F + 0.5 * Out, Hw - 0.04, 0.5 * Out - 0.04, 0.5 * (Zf - 0.04 - Foot), Scaled(Wd2, 0.7), 0);
 				// (its steps down at its +x side, along the wall)
 				const int Steps = PorchSteps(Zf);
@@ -7391,15 +7394,15 @@ namespace LandHouse
 			}
 
 			/** Along the back wall: firewood split and stacked, its ends out, under two planks; a bench by the door; a barrel
-			 * at the porch's corner. All of it down to the ground where that falls away from the house ("wallwork"). */
+			 * at the porch's corner. All of it down to the ground where that falls away from the house (ToGround). */
 			void Yard(Pen& B, const Plan& P)
 			{
 				const Wall W = WallOf(P, 2);
 				Rng Rw(P.S.Key ^ 0x60D);
 				const double U0 = -0.8 * P.A, U1 = 0.1 * P.A, Hp = 1.35, D0 = P.R + 0.1, D1 = D0 + 0.38;
-				const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+				const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 				WBox(B, W, 0.5 * (U0 + U1), 0.5 * (Hp + Foot), 0.5 * (D0 + D1), 0.5 * (U1 - U0), 0.5 * (D1 - D0) - 0.01, 0.5 * (Hp - Foot), Rgb(48, 40, 32), 0);
-				for (double Z = P.S.bWork ? 0.07 - 4.0 * 0.125 : 0.07; Z < Hp - 0.05; Z += 0.125)
+				for (double Z = ToGround(P.S) ? 0.07 - 8.0 * 0.125 : 0.07; Z < Hp - 0.05; Z += 0.125)
 				{
 					double U = U0 + Rw.Range(0.0, 0.05);
 					while (U < U1 - 0.06)
@@ -7756,7 +7759,7 @@ namespace LandHouse
 						const Wall W = WallOf(P, 0);
 						const double F = P.R, Zf = G.Z0 - 0.02, Hw = 0.82, Out = PorchOut;
 						const Col Wd = Rgb(118, 104, 86), Wd2 = Rgb(104, 92, 78);
-						const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+						const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 						WBox(B, W, G.U, 0.5 * (Zf + Foot), F + 0.5 * Out, Hw, 0.5 * Out, 0.5 * (Zf - Foot), Scaled(Wd2, 0.7), 16);
 						B.Quad1(On(W, G.U - Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F), On(W, G.U + Hw, Zf + 0.002, F + Out), On(W, G.U - Hw, Zf + 0.002, F + Out), Wd, Up);
 						const double Sr = 0.26 * PorchSteps(Zf);
@@ -7789,7 +7792,7 @@ namespace LandHouse
 				{
 					const Wall W = WallOf(P, 2);
 					const double U0 = -0.8 * P.A, U1 = 0.1 * P.A;
-					const double Foot = P.S.bWork ? -P.S.Below : 0.0;
+					const double Foot = ToGround(P.S) ? -P.S.Below : 0.0;
 					WBox(B, W, 0.5 * (U0 + U1), 0.675 + 0.5 * Foot, P.R + 0.29, 0.5 * (U1 - U0), 0.19, 0.675 - 0.5 * Foot, Rgb(132, 114, 90), 16);
 					WBox(B, W, 0.5 * (U0 + U1), 1.39, P.R + 0.3, 0.5 * (U1 - U0) + 0.12, 0.21, 0.02, P.Plank, 16);
 				}
@@ -8653,7 +8656,15 @@ namespace LandHouse
 				Bx(G.U, Z1 + 0.06, 0.0, 0.5 * G.W + 0.12, 0.045, 0.05, Fr);
 				// (the threshold, and a step of old planks on a stone before the prizba)
 				Bx(G.U, Z0 + 0.015, -0.04, 0.5 * G.W, 0.08, 0.015, Rgb(104, 94, 80));
-				Bx(G.U, 0.11, P.Pb + 0.2, 0.55, 0.18, 0.11, Rgb(118, 110, 98));
+				// (the stone goes down into the ground as the house does; where the ground falls away before the door, flat stones
+				// lie one below the other as far as it goes, and on the level they lie under the grass)
+				const double Deep = ToGround(P.S) ? P.S.Below : 0.0;
+				Bx(G.U, 0.5 * (0.22 - Deep), P.Pb + 0.2, 0.55, 0.18, 0.5 * (0.22 + Deep), Rgb(118, 110, 98));
+				for (int K = 1; bFine && K <= 4 && 0.2 * K < Deep; ++K)
+				{
+					const double Up1 = 0.17 - 0.2 * K, Off = 0.06 * (Unit(Hash(P.S.Key ^ 0xD57, static_cast<uint64_t>(K))) - 0.5), Pale = 0.92 + 0.14 * Unit(Hash(P.S.Key ^ 0xD58, static_cast<uint64_t>(K)));
+					Bx(G.U + Off, 0.5 * (Up1 - Deep), P.Pb + 0.2 + 0.3 * K, 0.52 - 0.5 * std::fabs(Off), 0.17, 0.5 * (Up1 + Deep), Scaled(Rgb(118, 110, 98), Pale));
+				}
 				if (bFine) Bx(G.U, 0.235, P.Pb + 0.2, 0.52, 0.17, 0.015, Rgb(108, 96, 80));
 			}
 
@@ -11740,24 +11751,45 @@ namespace LandHouse
 				auto Reach = [&](double Pm) { return 0.05 + 0.2 * Bump(Pm) * (0.55 + 0.45 * Noise01(Pm / 0.16, 1.5, S.Seed ^ 0xF5)); };
 				auto High = [&](double Pm, double Out) {
 					const double Bm = Bump(Pm), Rm = Reach(Pm), Zw = -0.07 + 0.15 * Bm, Zr = -0.07 + 0.09 * Bm;
-					return Out < Rm ? Lerp(Zw, Zr, Out / Rm) : Lerp(Zr, -0.32, Clamp01((Out - Rm) / 0.3));
+					return Out < Rm ? Lerp(Zw, Zr, Out / Rm) : Lerp(Zr, -0.32, Clamp01((Out - Rm) / 0.3)) - 0.9 * std::max(0.0, Out - Rm - 0.3);
 				};
 				auto At3 = [&](double Pm, double Out, double Up3) { return Ring(Bk, Along(Bk, Pm), -0.02 - std::max(0.0, Out)) + V3{ 0.0, 0.0, High(Pm, std::max(0.0, Out)) + Up3 }; };
 				const int N = 12;
-				uint32_t Was[3] = { 0, 0, 0 };
+				uint32_t Was[4] = { 0, 0, 0, 0 };
 				for (int I = 0; I <= N; ++I)
 				{
 					const double Pm = Pc + Len * (static_cast<double>(I) / N - 0.5), Rm = Reach(Pm);
 					const V3 H = Along(Bk, Pm).H;
-					const uint32_t Now[3] = { B.Vert(At3(Pm, 0.0, 0.0), Norm(H + Up), Heap), B.Vert(At3(Pm, Rm, 0.0), Norm(H * 0.5 + Up), Scaled(Heap, 0.96)), B.Vert(At3(Pm, Rm + 0.3, 0.0), Norm(H + Up), Mixed(Heap, P.Dust, 0.5)) };
+					// (its last row where the walls end: over a fall of the ground it has run on down to it)
+					const double Rest = std::max(0.0, P.S.Below - 0.32) / 0.9;
+					const Col Rim = Mixed(Heap, P.Dust, 0.5);
+					const uint32_t Now[4] = { B.Vert(At3(Pm, 0.0, 0.0), Norm(H + Up), Heap), B.Vert(At3(Pm, Rm, 0.0), Norm(H * 0.5 + Up), Scaled(Heap, 0.96)), B.Vert(At3(Pm, Rm + 0.3, 0.0), Norm(H + Up), Rim), B.Vert(At3(Pm, Rm + 0.3 + Rest, 0.0), Norm(H + Up), Rim) };
 					if (I > 0)
-						for (int J = 0; J < 2; ++J)
+						for (int J = 0; J < (Rest > 0.0 ? 3 : 2); ++J)
 						{
 							B.Tri(Was[J], Now[J], Now[J + 1], Up);
 							B.Tri(Was[J], Now[J + 1], Was[J + 1], Up);
 						}
-					for (int J = 0; J < 3; ++J) Was[J] = Now[J];
+					for (int J = 0; J < 4; ++J) Was[J] = Now[J];
 				}
+				// (over a fall it has run out to both sides as well, or one would look in under it from its ends)
+				if (P.S.Below > 0.32)
+					for (const double Side : { -1.0, 1.0 })
+					{
+						const double Pm = Pc + 0.5 * Side * Len, Rm = Reach(Pm), Rest = (P.S.Below - 0.32) / 0.9;
+						const Col Rim = Mixed(Heap, P.Dust, 0.5);
+						auto Foot = [&](double Beside, double Out) { return Ring(Bk, Along(Bk, Pm + Side * Beside), -0.02 - Out) + V3{ 0.0, 0.0, -P.S.Below }; };
+						const V3 Top[3] = { At3(Pm, 0.0, 0.0), At3(Pm, Rm, 0.0), At3(Pm, Rm + 0.3, 0.0) };
+						const V3 Low[3] = { Foot(Rest + 0.25, 0.0), Foot(0.7 * Rest, Rm + 0.3 + 0.7 * Rest), Foot(0.0, Rm + 0.3 + Rest) };
+						auto Face = [&](const V3& U, const V3& V, const V3& W) {
+							const V3 Is = Cross(V - U, W - U), Out = Norm(Is.Z < 0.0 ? Is * -1.0 : Is);
+							B.Tri(B.Vert(U, Out, Rim), B.Vert(V, Out, Rim), B.Vert(W, Out, Rim), Out);
+						};
+						Face(Top[0], Low[0], Low[1]);
+						Face(Top[0], Low[1], Top[1]);
+						Face(Top[1], Low[1], Top[2]);
+						Face(Top[2], Low[1], Low[2]);
+					}
 				// (the crumbs: flakes of the plaster, each tipped its own way)
 				const int NC = 7 + static_cast<int>(4.0 * Unit(Hash(S.Seed, 0xF3)));
 				for (int K = 0; K < NC; ++K)
@@ -12477,6 +12509,55 @@ namespace LandHouse
 			/** Whether a place is well inside the rooms. */
 			bool InRoom(const Plan& P, double X, double Y, double In) { return (X < P.Main.X1() - In && Y < P.Main.Y1() - In) || (X > P.Wing.X0() + In && Y < P.Wing.Y1() - In); }
 
+			/**
+			 * Out through the yard's gate: the wall's foot under its sill, which the wall leaves out from the ground to its top,
+			 * and before it a ramp of trodden earth that falls away and spreads as far down as the walls go; the ground cuts it
+			 * off where it lies, close by the sill on the level, a few paces out where the house stands over a fall. Rows: how
+			 * many steps it takes down (0: the wall's foot alone).
+			 */
+			void GateWay(Pen& B, const Plan& P, Col Earth, int Rows)
+			{
+				const Block& Yd = P.Yard;
+				const Gap& G = Yd.Gaps[0];
+				const double Mid = MidOf(Yd, G).X, Gw = 0.5 * G.W + 0.02, Deep = std::max(0.25, P.S.Below), Sill = Yd.Y1() - 0.04;
+				const Col Lo = WallCol(P, Yd, At(Yd, 0, G.U), -0.1, 0);
+				B.Quad1(V3{ Mid - Gw, Sill, -Deep }, V3{ Mid + Gw, Sill, -Deep }, V3{ Mid + Gw, Sill, 0.012 }, V3{ Mid - Gw, Sill, 0.012 }, Lo, V3{ 0.0, 1.0, 0.0 });
+				if (Rows <= 0) return;
+				// (across it: the two sides' feet, its shoulders and what feet have worn between them)
+				constexpr int Across = 6;
+				const double Run = 2.4 * Deep, Wide = 1.2 * Deep, Ya = Yd.Y1() - 0.25;
+				std::vector<V3> Pt;
+				std::vector<Col> Cl;
+				for (int R = 0; R <= Rows; ++R)
+					for (int K = 0; K <= Across; ++K)
+					{
+						// (its first steps short, where the ground most often cuts it off)
+						const double T = std::pow(static_cast<double>(R) / Rows, 1.5), Out = T * (Run + 0.25), Spread = 0.55 * Wide * T;
+						const bool bSide = K == 0 || K == Across;
+						const double In = (K - 1.0) / (Across - 2.0);
+						double X = Mid - Gw - Spread + 2.0 * (Gw + Spread) * In, Z = 0.012 - Deep * T;
+						if (R > 0) Z += 0.03 * Noise(K * 1.7, R * 1.1, P.S.Key ^ 0xF5) - 0.03 * std::sin(3.14159265358979323846 * Clamp01(In)) - (K == 1 || K == Across - 1 ? 0.05 : 0.0);
+						if (bSide)
+						{
+							const double Fall = R > 0 ? Wide * (1.0 - T) : 0.0;
+							X = K == 0 ? Mid - Gw - Spread - Fall : Mid + Gw + Spread + Fall;
+							Z = R > 0 ? -Deep : 0.012;
+						}
+						// (a gate near the yard's corner: past the wall's end the earth lies round the corner, no farther than it
+						// lies before the wall, or one would look in under the ramp from behind)
+						const double Round = 0.9 * std::max(0.0, Out - 0.25) - (bSide ? 0.0 : 0.04);
+						X = std::clamp(X, Yd.X0() - Round, Yd.X1() + Round);
+						Pt.push_back(V3{ X, Ya + Out, Z });
+						Cl.push_back(Scaled(Mixed(Earth, P.Earth, bSide ? 0.45 : 0.45 * T), 0.95 + 0.09 * Noise01(K * 2.3, R * 1.9, P.S.Key ^ 0xF6)));
+					}
+				for (int R = 0; R < Rows; ++R)
+					for (int K = 0; K < Across; ++K)
+					{
+						const size_t I0 = static_cast<size_t>(R * (Across + 1) + K), I1 = I0 + 1, I3 = I0 + static_cast<size_t>(Across) + 1, I2 = I3 + 1;
+						B.Quad(Pt[I0], Pt[I1], Pt[I2], Pt[I3], Cl[I0], Cl[I1], Cl[I2], Cl[I3], Up);
+					}
+			}
+
 			/** The yard's floor of beaten earth, in cells of about Step: paler where feet have packed it from the gate to the
 			 * doors, grey with ash round the oven, dark where the jars drip; the gate's sill. */
 			void Floor(Pen& B, const Plan& P, double Step)
@@ -12513,9 +12594,7 @@ namespace LandHouse
 						B.Tri(Id[A], Id[C], Id[C + 1], Up);
 						B.Tri(Id[A], Id[C + 1], Id[A + 1], Up);
 					}
-				// (and out through the gate, a ramp of trodden earth down to the ground outside)
-				const double Gw = 0.5 * Yd.Gaps[0].W + 0.02, Ya = Yd.Y1() - 0.25, Yb = Yd.Y1() + 0.45;
-				B.Quad(V3{ Gt.X - Gw, Ya, 0.012 }, V3{ Gt.X + Gw, Ya, 0.012 }, V3{ Gt.X + Gw, Yb, -0.3 }, V3{ Gt.X - Gw, Yb, -0.3 }, Of(Gt.X - Gw, Ya), Of(Gt.X + Gw, Ya), Of(Gt.X + Gw, Ya), Of(Gt.X - Gw, Ya), Up);
+				GateWay(B, P, Of(Gt.X, Yd.Y1()), Step < 1.0 ? 7 : 2);
 			}
 
 			/** What stands in and on the house, each at its own fineness. */
@@ -12607,6 +12686,7 @@ namespace LandHouse
 				Run(Gx + Gw, Yd.Y1() - T, Yd.X1(), Yd.Y1());
 				const Col Fl = Mixed(P.Earth, P.Dust, 0.6);
 				B.Quad1(V3{ Yd.X0() + T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, Yd.Y1() - T, 0.0 }, V3{ Yd.X0() + T, Yd.Y1() - T, 0.0 }, Fl, Up);
+				GateWay(B, P, Fl, 0);
 				B.Box(V3{ Gx, Yd.Y1() - 0.5 * T, 0.9 }, V3{ Gw, 0.0, 0.0 }, V3{ 0.0, 0.03, 0.0 }, V3{ 0.0, 0.0, 0.8 }, Scaled(Mixed(P.Wood, Rgb(150, 142, 130), 0.45), 0.8), 16);
 				if (P.bShade) B.Box(V3{ Yd.X1() - 1.4, Yd.Y1() - 1.25, Yd.Zp + 0.2 }, V3{ 1.35, 0.0, 0.0 }, V3{ 0.0, 1.2, 0.0 }, V3{ 0.0, 0.0, 0.06 }, Scaled(Rgb(188, 168, 128), 0.85));
 				const Gap& Dr = P.Main.Gaps[0];

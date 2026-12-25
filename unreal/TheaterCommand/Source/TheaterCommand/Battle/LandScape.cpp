@@ -729,6 +729,66 @@ namespace LandScape
 			}
 	}
 
+	void Writer::Stone(double CX, double CY, double Radius, double Height, double Sunk, uint64_t StoneSeed, const Tone& Lit, const Tone& Under, int Rings, int Round)
+	{
+		// What a ball keeps where a dozen planes have cut it: how far out it reaches each way is the nearest plane's say.
+		constexpr int Cuts = 13;
+		struct Cut
+		{
+			double X, Y, Z, Off;
+		};
+		const auto Roll = [StoneSeed](int A, int B) { return Unit(Hash(StoneSeed, 0x57ull + static_cast<uint64_t>(A), static_cast<uint64_t>(B))); };
+		Cut By[Cuts];
+		for (int K = 0; K < Cuts; ++K)
+		{
+			const double Z = 1.0 - 2.0 * (K + 0.25 + 0.5 * Roll(K, 0)) / Cuts, Th = 2.39996 * K + 1.1 * (Roll(K, 1) - 0.5), Flat = std::sqrt(std::max(0.0, 1.0 - Z * Z));
+			By[K] = Cut{ Flat * std::cos(Th), Flat * std::sin(Th), Z, 0.62 + 0.34 * Roll(K, 2) };
+		}
+		const auto At = [&](int R, int K, double Out[3])
+		{
+			const double Phi = Pi * R / Rings, Th = 2.0 * Pi * (K % Round) / Round, X = std::sin(Phi) * std::cos(Th), Y = std::sin(Phi) * std::sin(Th), Z = std::cos(Phi);
+			double Far = 1.25;
+			for (const Cut& C : By)
+			{
+				const double Toward = C.X * X + C.Y * Y + C.Z * Z;
+				if (Toward > 1e-3) Far = std::min(Far, C.Off / Toward);
+			}
+			Out[0] = CX + Radius * Far * X;
+			Out[1] = CY + Radius * Far * Y;
+			Out[2] = Height * (0.5 + 0.62 * Far * Z - Sunk);
+		};
+		int Many = 0;
+		const auto Face = [&](const double A[3], const double B[3], const double C[3])
+		{
+			if (std::max({ A[2], B[2], C[2] }) < -0.01) return; // (all in the earth)
+			double N[3] = { (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) };
+			const double L = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+			if (L < 1e-12) return;
+			for (double& V : N) V /= L;
+			// (faces of one cut are one tone, or nearly: their number is the way they look, by steps)
+			const uint64_t Of = Hash(StoneSeed, static_cast<uint64_t>(std::lround(4.0 * N[0]) + 8), static_cast<uint64_t>((std::lround(4.0 * N[1]) + 8) * 32 + std::lround(4.0 * N[2]) + 8));
+			const double Own = 0.86 + 0.26 * Unit(Of) + 0.05 * (Roll(++Many, 5) - 0.5);
+			const Tone Grey = Varied(Mixed(Under, Lit, std::clamp(0.45 + 0.6 * N[2], 0.0, 1.0)), Own, 0.0);
+			const Tone Lichen = Rgb(178, 174, 142), Soil = Varied(Under, 0.78, 0.05);
+			const double Grown = N[2] > 0.35 && Unit(Of >> 7) > 0.62 ? 0.4 : 0.0;
+			uint32_t Id[3];
+			int K = 0;
+			for (const double* P : { A, B, C }) Id[K++] = Vert(P[0], P[1], P[2], N[0], N[1], N[2], Mixed(Soil, Mixed(Grey, Lichen, Grown), std::clamp(0.25 + P[2] / (0.3 * Height), 0.0, 1.0)));
+			Tri(Id[0], Id[1], Id[2]);
+		};
+		for (int R = 0; R < Rings; ++R)
+			for (int K = 0; K < Round; ++K)
+			{
+				double A[3], B[3], C[3], D[3];
+				At(R, K, A);
+				At(R, K + 1, B);
+				At(R + 1, K, C);
+				At(R + 1, K + 1, D);
+				if (R + 1 < Rings) Face(A, C, D);
+				if (R > 0) Face(A, D, B);
+			}
+	}
+
 	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf)
 	{
 		M.Near = LandField::Mesh();

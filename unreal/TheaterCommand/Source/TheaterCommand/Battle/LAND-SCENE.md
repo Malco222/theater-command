@@ -585,6 +585,54 @@ every face one smooth paint. With the word:
 - Mended with it, no word: a sandbag was a smooth round pipe. It is a pillow of cloth that sags, its ends sewn flat with two
   ears, some laid across, no two of one tone (`LandTrench`'s `Bag`).
 
+### The same fields from a man's height (25 December)
+
+- **The rows' picture is a hand broad a point**, so at a man's feet its furrows were a blur of dark bars. Within some
+  20 m `LandRowsChip.inl`'s `Tint` breaks them up by the ground's own grain (`Fine`, T_LandGrain's light: the pin
+  `LrFine`) into lumps, fainter than the rows: the clods, stubble and stalks stand there themselves.
+- **The picture of high grass and scrub** (`Laid`, the kinds Growth, Tall, Tussocks) is all but gone close by, where the
+  real clumps stand; lying flat it read as mats with holes in them.
+- **Italy and Greece** (`LandMed.cpp`, without a row): a stook is 44 bundles' worth of single straws near, nine past 24 m
+  and a cone past 80 m (`Sheaf`, `Stook`); dry fennel and thistles stand on round jointed stems (a flat blade vanishes
+  seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
+  soil at its foot, lichen on top).
+
+### Rice country (release 2, the row `rice`; made anew 25 December)
+
+OFF until Brian has seen it: without the word battles in southern China
+and Japan are laid in the palm jungle of the islands and Korea's on farmland. With it,
+`LandScape::Pick` takes `LandAsia` there (month and place decide what stands in the plots):
+
+- **Every plot is a plot.** A parcel is a lattice of plots some 20 by 14 m (`LatticeOf`, `PlotOf`: a plot's middle, size and
+  bund). `BasinAt` says which stand under water that month (flooded for the planting, planted out, young rice until it hides
+  the water); `LandField`'s `LayBasins` lays each a level sheet a hand over its mud, in one mesh with the river's
+  (`WaterSheet`), and `MapRiver` maps what stands round it, so `M_LandRiver` mirrors banks, trees and clouds in it. The
+  points' alpha tells the river (255) from a plot (under 251: the rice's leaf times 125), the blue the plot's own shade,
+  red and green the way its rows run. The young rice is drawn on the water as rows by `River.Rice` and `RiceLooks`
+  (`LandRiverInk.inl`) and stands there itself round the eye.
+- **What lies by the line:** `InLines` lays the banks length by length along the lattice and the rice hill by hill, row by
+  row from bank to bank (`StandLines` in LandField; the clutter's dice leave such places alone). A bank is heaped earth
+  (`Bank`), grown over by `LandGrass` (`Slab::Bank`). From afar the banks are ridges of the tiles themselves.
+- **The ground's surface** (with `fieldrows`): each plot its own way and stage (`LiesInStrips`, `LiesAt`, `StripEdge`).
+- **On the Mac:** `TC_REBUILD=M_LandRiver` (its text and its alpha pin changed), also where `riverwater` stays off. The log:
+  `... N triangles, M flooded rice plots, ...`. To look at: May (flooded, seedlings), August (green), October (gold),
+  January (stubble); from 2 m and from 60 m; no water over a bank, none on a slope.
+- **Trap:** a clutter thing whose near mesh is empty is laid by neither the game nor the painter, also when it has cards.
+
+### What stands beside a house, and Italy's walls (repairs without a row, 25 December)
+
+- The desert houses' gate step stuck out of the slope as a bare ledge: a ramp of trodden earth leads up to it, and a heap of
+  fallen plaster closes at its ends. The steppe cottages' doorstep, barrel and woodpile go down as deep as the walls do. The
+  rule: whatever stands beside a house goes as deep as its walls (`Spec.Below`) and has no open end.
+- Italy's and Greece's broken field walls had one level at any distance, 518,000 triangles before one eye. A tile with many of
+  them has a plain second level from 300 m (`Tile::BuiltFar`, `BuiltFrom`): 202,000 at the most. The game shows one or the
+  other (`LandBuiltFar`; the log: `the field walls of N tiles drawn plainly from 300 m`); `-TheaterLandWallsWhole` draws them
+  whole, for the price.
+- City blocks on a sloping street stood on their footing, a black block with a ledge up to a stride wide, and the rubble at
+  their walls hung over it (444 of 647 houses of a test city). Walls go 3.7 m into the ground now (`WallsDown`; a river's bank falls by three along a block), a mound of
+  rubble against one runs on down and outward (`Heap`'s `Down`), and beams stick out of it instead of lying across.
+- City blocks kept no middle level under snow, so a winter city stood at full detail to 300 m; they keep it now, snowed on.
+
 ### The groove beside every lane (a repair, under the row `worndown`)
 
 The Mac's pictures of 24 December showed a dark line, dead straight, along the roads, and a dark hole at a bridge's end. The near
@@ -2532,6 +2580,21 @@ the climate's look exactly as it did, byte for byte.
   courtyards, worn grass in the parks, gardens and open ground gone wild (tussocks in clumps, bare between), the city's
   dust over all of it; beyond the field the roofs run on under the haze,
   so the city never ends in a hard edge in the middle of a field. Its air is smoke and brick dust (sight some 3,300 m).
+- **Far blocks with windows** (the row `cityfar`, ON as a repair, 25 December): a building's plain level was a bare box of
+  some 14 triangles, so from the hill a battle opens with a whole town past 300 m was blank grey blocks. With the word
+  `Mason::BuildFar` lays each wall from the same `WallLay` as the near levels: one flat face in a few wide pieces with their
+  colours averaged, its broken top and the inner face behind it, a dark pane 5 cm proud for every window, soot over the
+  burnt ones, seven-sided shell holes in a ring of brick, and where plaster is off the brick (`BarePatches`: read from
+  `SkinAt` on a line every 1.6 m and joined from line to line). Roofs carry their hole as a torn dark patch, half-fallen
+  blocks their floors in one strip each. 110 to 650 triangles a building (the station 1,250) where the middle level has 700
+  to 7,200. Since it holds up closer, the plain level begins at 240 m (`FarFrom` 112 at the battle's usual lens), which pays
+  for some of it: over the town's edge 340,000 triangles all round the eye where there were 360,000, from 300 m before the
+  town 174,000 where there were 54,000.
+  A capital has 13,000 buildings, and their plain levels together came to 2.9 million triangles all round the eye (0.5 as
+  boxes). So from 700 m (`BaseMesh::BlocksFrom`) each wears a plainest level in `Crown`, `Make(K, 3)`, `Paints::bPlainest`:
+  a wall one face, a bay's windows one stripe as dark as they and the wall between them are together, no patches, 50 to 190
+  triangles, 1.27 million in all. The ground test holds it against the plain level from four sides (what it hides, how light).
+  In the cloud: `SHOT_FARX=9` in the scratch shot tool draws the near models everywhere, the picture to hold it against.
 - **Trying it in the cloud:** `LAND_FIELD_TRIAL=city Tools/land_field/run.sh <a city field>.json`, with
   `LAND_FIELD_PICTURES=<folder>` for the pictures and `LAND_FIELD_EYE="x y angle [height]"` to stand the camera in a
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
