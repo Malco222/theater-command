@@ -169,6 +169,12 @@ public:
 	/** bGoesOn: the same smoke goes on in the scene's other kit from here (a falling aircraft passing the clouds' base), so
 	 * what is in the air here does not fray at its end (game.trail_fray). */
 	void TrailStop(int32 Id, bool bGoesOn = false);
+	/** A ship's funnel smoke ("funnel") made whole after a cut or a leap of the clock, in TrailMove's place: what she let go
+	 * meanwhile, or, on a trail just started, all that would hang behind her, seen from Eye. bAtOnce: behind a cut; else it
+	 * comes into sight over some seconds. PlumeGone ends such a trail and takes its smoke away the same way, for a ship who
+	 * steams on. */
+	void PlumePast(double Now, int32 Id, const FVector& At, const FVector& Velocity, float Power, const FVector& Eye, bool bAtOnce);
+	void PlumeGone(double Now, int32 Id, bool bAtOnce);
 	/** An aircraft lost: what comes off it as it goes down. AirFall once when it is lost, AirFallMove every frame with
 	 * where it is and its velocity (world units a second), AirFallStop when it is gone (hits the ground or is
 	 * removed). Id: a number that stays the same for that aircraft. Kind: "explode" (blown apart: all its pieces at

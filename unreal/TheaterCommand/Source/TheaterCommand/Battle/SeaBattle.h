@@ -328,6 +328,7 @@ private:
 	TMap<int32, uint8> FunnelsChosen;
 	double FunnelsChosenAt = -100.0;
 	int32 FunnelsShot = -2; // (the shot the funnels were chosen for: chosen again at once on a cut)
+	double FunnelsFedAt = -100.0; // (when their smoke was last laid: a leap of the clock leaves a hole in it)
 	// The ships broken in two, by the show's key, and the trails pouring smoke from their breaks.
 	TMap<int32, FBreakUp> Breaks;
 	TSet<int32> BreakTrails;
