@@ -159194,6 +159194,14 @@
           ready4 = n.pc >= TRADE.sign.pc && deals.length < houses && Object.values(s.nations).some((b) => whyNoTrade(s, nat, b.id, ctx, false) === null);
         }
         return ready4;
+      },
+      bestReady: () => {
+        if (ready4 === false || n.pc < TRADE.sign.pc || deals.length >= houses) return null;
+        const ctx = /* @__PURE__ */ new Map(), all = Object.values(s.nations).filter((b) => whyNoTrade(s, nat, b.id, ctx, false) === null).map((b) => {
+          const r = tradeRoute(s, nat, b.id, ctx);
+          return { nat: b.id, pays: dealWorth(s, nat, b.id, r.way === "none" ? 1 : r.keeps) * (1 - r.lost) * (1 + boost) };
+        }).sort((x, y) => y.pays - x.pays || (x.nat < y.nat ? -1 : 1));
+        return all.length ? { ...all[0], more: all.length - 1 } : null;
       }
     };
   }
@@ -166605,7 +166613,9 @@ ${next.text}` : ""}` : next ? next.also : "";
       const cut3 = book4.deals.filter((d) => d.state === "cut").length;
       if (cut3) out.push({ k: "page:trade", t: cut3 === 1 ? "A TRADE ROUTE IS CUT" : `${cut3} TRADE ROUTES ARE CUT`, tip: "An agreement pays nothing while its route is cut. Open TRADE AGREEMENTS to see which, and why.", chore: 2, said: `${cut3 === 1 ? "a trade route is" : `${cut3} trade routes are`} cut (TRADE AGREEMENTS)` });
       else if (book4.houses > book4.used && book4.pc >= book4.cost && book4.anyReady()) {
-        out.push({ k: "page:trade", t: "A TRADING HOUSE STANDS IDLE", tip: "A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.", cls: "house", offer: true, said: "a trading house stands idle (TRADE AGREEMENTS)" });
+        const best = book4.bestReady(), who = best ? theName2(s, best.nat) : "";
+        const tip = best ? `${who[0].toUpperCase()}${who.slice(1)} would sign a trade agreement with you, worth about ${moneyWords(best.pays)} a month, and a trading house of yours is free for it. Signing costs ${book4.cost} political capital, and you have ${Math.floor(book4.pc)}.${best.more ? ` ${best.more === 1 ? "One more country" : `${best.more} more countries`} would sign too.` : ""} Open TRADE AGREEMENTS.` : "A country is ready to sign a trade agreement, and you have a trading house free for it. It would pay into the treasury every month.";
+        out.push({ k: "page:trade", t: "A TRADING HOUSE STANDS IDLE", tip, cls: "house", offer: true, said: "a trading house stands idle (TRADE AGREEMENTS)" });
       }
     }
     try {
