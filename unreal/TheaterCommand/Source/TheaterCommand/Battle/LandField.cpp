@@ -6007,7 +6007,7 @@ namespace LandField
 		const Col WoodGreen = Rgb(60, 78, 40);       // ivy and dog's mercury on a wood's floor
 		const Col SpringWheat = Rgb(82, 112, 46);      // the same in May and June, when every field of it is
 		const Col Sprouting = Rgb(92, 98, 52);       // winter corn a hand high, the soil between its drills
-		const Col Tilled = Rgb(104, 84, 62);         // ploughed land, damp and brown
+		const Col Tilled = Rgb(97, 86, 65);          // ploughed land, damp and brown
 		const Col Earth = Rgb(112, 92, 68);          // bare earth: banks, lane walls, gateways
 		const Col Dust = Rgb(156, 138, 106);         // a lane's dry floor
 		const Col RutCol = Rgb(118, 102, 80);        // its wheel ruts
@@ -6050,7 +6050,7 @@ namespace LandField
 			case CpRye: return Rgb(162, 146, 104);
 			case CpSteppe: return Rgb(130, 128, 80);
 			case CpFallow: return Rgb(76, 70, 52);
-			case CpSprout: return Sprouting;
+			case CpSprout: return Month == 4 ? Mixed(Sprouting, SpringWheat, 0.7) : Sprouting; // (April's hides most of its soil)
 			case CpTilled: return Tilled;
 			default: return PastureGrazed;
 			}
