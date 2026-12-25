@@ -251,6 +251,15 @@ bool FCampaignSession::Prepare(FString& OutError)
 			return false;
 		}
 		// ---- (end release 2)
+		// ---- (release 2, tc.UI.WorldMoves) The rules are handed the host's __moved, to say between two countries of a month
+		// how many have moved: END THE MONTH counts them while he waits. Rules that know nothing of it tell nothing.
+		const IConsoleVariable* WorldMoves = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.WorldMoves"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterWorldMoves")) || (WorldMoves && WorldMoves->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOST_MONTH_PROGRESS = typeof __moved === 'function' ? __moved : undefined;"), TEXT("release 2 the world's month counted"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -1533,6 +1542,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("parley"), Out.bParley); // (release 2, parley.ts)
+	Object->TryGetBoolField(TEXT("afterWar"), Out.bAfterWar); // (release 2: peace after the great war)
 	Object->TryGetBoolField(TEXT("takenHeld"), Out.bTakenHeld); // (release 2, takenheld.ts)
 	Object->TryGetBoolField(TEXT("shoreFree"), Out.bShoreFree); // (release 2, pacific.ts)
 	Object->TryGetBoolField(TEXT("berths"), Out.bBerths); // (release 2, berths.ts)
@@ -1684,6 +1694,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("foreseen"), Out.bForeseen); // (release 2, foreseen.ts: he has read your book)
 	Object->TryGetBoolField(TEXT("posts"), Out.bPosts); // (release 2, frontier.ts: frontier posts)
 	Object->TryGetBoolField(TEXT("coastheld"), Out.bCoastHeld); // (release 2, coastheld.ts: the conquered coast is watched)
+	Object->TryGetBoolField(TEXT("warmeeting"), Out.bWarMeeting); // (release 2, meeting.ts: war meetings and messages to allies)
+	Object->TryGetBoolField(TEXT("secondfront"), Out.bSecondFront); // (release 2, secondfront.ts: the second front comes when the map says so)
 	Object->TryGetBoolField(TEXT("twooceans"), Out.bTwoOceans); // (release 2, twooceans.ts: an army for two oceans)
 	Out.OrdersArrows.Reset();
 	Out.OrdersStamp = 0;
@@ -3468,6 +3480,7 @@ void FCampaignSession::EndMonthAside(bool bAside, TFunction<void(FMonthResult&&)
 		InThen(EndMonth()); // (at once, as before)
 		return;
 	}
+	FRulesHost::ForgetMonthProgress(); // (tc.UI.WorldMoves: last month's count is not this one's)
 	// (the month played and its answer read on the rules' thread; the picture of the war is taken by Settle, then Then runs)
 	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
 	Order(TEXT("endMonth"), TEXT("[]"), true,

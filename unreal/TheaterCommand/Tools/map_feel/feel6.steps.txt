@@ -19,8 +19,8 @@
 # 001: the war loaded. Must show in the chief's list GROUND YOU COULD TAKE THIS MONTH, and no row THE ROAD TO KUOPIO IS OPEN
 load	feel3-sov-dec1941.save.json
 # 002: that row pressed. Must show the page MOVE THE ARMY, its headline "6 attacks look worth making. One province lies open.
-# 23 corps wait in the rear. The front has a place for 22, and there is room for 1 just behind it", and at its head ATTACK AT 3
-# PLACES, TAKE 1 OPEN PROVINCE, SEND 23 CORPS UP and HOLD 1 ARMY WITH NOTHING TO DO. Four buttons: check that each stands whole
+# 22 corps wait in the rear", and at its head ATTACK AT 3
+# PLACES, TAKE 1 OPEN PROVINCE, SEND 22 CORPS UP and HOLD 1 ARMY WITH NOTHING TO DO. Four buttons: check that each stands whole
 # inside the page, on a second line if it must. First on the page stands ATTACKS WORTH MAKING · 6, with "Storm Viipuri · about
 # 90%" and "5 corps round the town go in against the town's own guard.", then "Uman · about 73%" and "The first of 9 marches on
 # the road to Berlin, which your long campaign asks for." over "8 corps from Nikolaev, Poltava and Kirovograd against 1 there. 5

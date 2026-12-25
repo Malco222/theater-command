@@ -922,7 +922,7 @@ export function gaveUp(g: Game, nat: string, region: number): number | undefined
   return at !== undefined && g.turn - at < GOV.directives.take.again && hopeless(g, nat, g.regions[region]) ? at : undefined;
 }
 
-function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why = "The place is no longer in an enemy's hands"): void {
+function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside' | 'void', why?: string): void {
   const d = st.dir!;
   const swing = GOV.forms[formOf(n.id)].swing;
   delete st.dir;
@@ -933,9 +933,9 @@ function close(g: Game, n: Nation, st: GovState, how: 'done' | 'failed' | 'aside
     // Peace overtook the job, or the enemy never came: nothing is won or lost by it, and the cabinet thinks again soon.
     st.next = g.turn + GOV.directives.retry;
     note(g, st, `Directive withdrawn: ${d.title}.`);
-    headline(g, 'info', d.kind === 'hold'
+    headline(g, 'info', d.kind === 'hold' && !why
       ? `The directive is withdrawn: ${d.title}. The enemy did not come for it, and the war cabinet turns to other things. Nothing is won or lost.`
-      : `The directive is withdrawn: ${d.title}. ${why}, and the war cabinet will think again.`, n.id, d.region);
+      : `The directive is withdrawn: ${d.title}. ${why ?? "The place is no longer in an enemy's hands"}, and the war cabinet will think again.`, n.id, d.region);
     return;
   }
   if (how === 'done') {
@@ -987,6 +987,20 @@ export function judgeDirective(g: Game, nat: string, red = false): void {
   }
   judgeVow(g, n, st);
   watchStood(g, n, st);
+}
+
+/**
+ * (Release 2, parley.ts) The player has signed a peace in the middle of his month: a directive or a promise about a
+ * place whose holder he no longer fights is over there and then, with nothing won or lost by it. Until 25 December
+ * 2026 the list still asked for Kermanshah for the rest of the month after his peace with Britain; and a town he was
+ * told to hold, handed back by his own signature, counted against him as lost.
+ */
+export function peaceOvertakes(g: Game, nat: string): void {
+  const st = govOf(g, nat), n = g.nations[nat];
+  if (!st || !n.alive) return;
+  const over = (i: number | undefined): boolean => { const r = g.regions[i ?? -1]; return !!r && !allied(g, nat, r.ctrl) && !atWar(g, nat, r.ctrl); };
+  if (st.dir && over(st.dir.region)) close(g, n, st, 'void', 'You are at peace with the country that holds the place');
+  if (st.vow && over(st.vow.region)) closeVow(g, n, st, 'void');
 }
 
 /** The months left, this one counted, to order the building in a town that his cabinet asks for; 0 where it asks for none, or has it. */
@@ -1752,7 +1766,7 @@ function progressOf(g: Game, d: Directive): string {
   if (isHeld(g, d)) return alarmWords(GOV.directives.alarm.aside, { PLACE: inPeril(g, g.nations[d.nat]) });
   if (d.kind === 'raise') return `The army stands at ${armyCount(g, d.nat)} of ${d.target} divisions, in the field or forming.`;
   if (d.kind === 'trade') { const k = dealsOf(g, d.nat).length; return `You have ${k === 0 ? 'no trade agreements' : k === 1 ? 'one trade agreement' : `${k} trade agreements`}: one more is asked for. Open Trade to sign it.`; }
-  if (d.kind === 'build') return `You have ${civicCount(g, d.nat)} buildings standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`;
+  if (d.kind === 'build') { const k = civicCount(g, d.nat); return `You have ${k === 0 ? 'no buildings' : k === 1 ? 'one building' : `${k} buildings`} standing or ordered: one more is asked for. Pick a town on the map and open its buildings.`; }
   if (d.kind === 'agent') { const k = agentsOf(g, d.nat).length; return `You have ${k === 0 ? 'no agents' : k === 1 ? 'one agent' : `${k} agents`}: one more is asked for. Open the secret service to recruit one.`; }
   if (d.kind === 'spare') { const lost = (d.lost ?? 0) + menLostSince(g, d.nat, d.seen ?? -1); return `The army has lost ${lost.toLocaleString('en-US')} men in battle since the order came: the cabinet will stand for ${(d.target ?? 0).toLocaleString('en-US')}.`; }
   const r = g.regions[d.region!];

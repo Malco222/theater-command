@@ -21,23 +21,22 @@
 # Not in these pictures: what the staff does with its money. It takes months to see; the measured wars are on the sheet.
 
 # ---- The Soviet Union, December 1941: moving the army ----------------------------------------------------------------------
-# 001: the war loaded. Must show in the chief's list 23 CORPS WAIT IN THE REAR
+# 001: the war loaded. Must show in the chief's list 22 CORPS WAIT IN THE REAR
 load	feel3-sov-dec1941.save.json
 # 002: that row pressed. Must show the page MOVE THE ARMY, its headline "6 attacks look worth making. One province lies open.
-# 23 corps wait in the rear. The front has a place for 22, and there is room for 1 just behind it", and at its head four
-# buttons: ATTACK AT 3 PLACES, TAKE 1 OPEN PROVINCE, SEND 23 CORPS UP, HOLD 1 ARMY WITH NOTHING TO DO (the attacks came with
+# 22 corps wait in the rear", and at its head four
+# buttons: ATTACK AT 3 PLACES, TAKE 1 OPEN PROVINCE, SEND 22 CORPS UP, HOLD 1 ARMY WITH NOTHING TO DO (the attacks came with
 # the sixth round, whose own pictures are feel6.steps.txt). Check that the headline is not cut off and that every button
 # stands whole inside the page, on a second line if it must. Below the attacks and the open ground, under BRING THE
 # RESERVES UP, one entry a place, the thinnest first: "Kargopol · 5 corps", with "5 corps from Gorky, Tambov, Saratov and
-# Dnepropetrovsk: the first there this month, the last in about 2 months." and the buttons SEND THESE 5 and GO THERE. The
-# page scrolls: CLOSE UP BEHIND THE FRONT with one entry, "Dnepropetrovsk · 1 corps", then NEW CORPS and NOTHING WORTH
-# DOING stand further down
-press	23 CORPS WAIT IN THE REAR
-# 003: SEND 23 CORPS UP. Must show the notice "23 corps are on the road to 8 places at the front and one province just
-# behind it: 6 are there already, the last in about 3 months more. Any other order ends a march." The page's button for it is
-# gone, and a block ON THEIR WAY · 17 corps lists each place with GO THERE and STOP THEM. On the map behind, the armies have
+# Voroshilovgrad: the first there this month, the last in about a month." and the buttons SEND THESE 5 and GO THERE. The
+# page scrolls: NEW CORPS and NOTHING WORTH DOING stand further down
+press	22 CORPS WAIT IN THE REAR
+# 003: SEND 22 CORPS UP. Must show the notice "22 corps are on the road to 8 places at the front: 6 are there already, the
+# last in about 3 months more. Any other order ends a march." The page's button for it is
+# gone, and a block ON THEIR WAY · 16 corps lists each place with GO THERE and STOP THEM. On the map behind, the armies have
 # moved
-press	SEND 23 CORPS UP
+press	SEND 22 CORPS UP
 # 004: TAKE 1 OPEN PROVINCE. Must show the notice "One province taken: Kuopio.", and Kuopio under the Soviet flag on the map
 press	TAKE 1 OPEN PROVINCE
 # 005: HOLD 1 ARMY WITH NOTHING TO DO. Must show "One army holds its line now and asks for no more orders. It comes back by
@@ -48,8 +47,8 @@ scroll-to	TO THE THINNEST FRONT
 # 007: TO THE THINNEST FRONT. Must show "New corps go to the thinnest front from now on.", and the entry now reads "New corps
 # go to the thinnest front", with STAY WHERE THEY FORM as its button
 press	TO THE THINNEST FRONT
-# 008: Esc. Must show the map; the row 23 CORPS WAIT IN THE REAR is gone from the list, and the pill by END THE MONTH counts
-# 14 armies where it counted 23
+# 008: Esc. Must show the map; the row 22 CORPS WAIT IN THE REAR is gone from the list, and the pill by END THE MONTH counts
+# 15 armies where it counted 23
 close
 
 # ---- Italy, March 1941: who comes to Greece's help --------------------------------------------------------------------------
@@ -57,9 +56,9 @@ close
 load	feel5-ita-mar1941.save.json
 # 010: the war question on Greece, as the WAR button in DIPLOMACY opens it. Its first lines must say who joins: "The United
 # Kingdom declares war on you the same month: it is Greece's guarantor since April 1939." and "Greece joins the Allies the
-# moment it is attacked, and its 7 divisions fight for them.", and further on "Your industry goes from half speed to full war
-# work, about 1,504 a month more." Seven lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war
-# is declared here
+# moment it is attacked, and its 7 divisions fight for them." and "Canada follows the United Kingdom into it before the month is
+# out, with 5 divisions.", and further on "Your industry goes from half speed to full war work, about 1,504 a month more." Eight
+# lines in all: check that none is cut off and that DECLARE WAR stays on the card. No war is declared here
 ask-war	Greece
 # 011: Esc puts the question away
 close
@@ -94,8 +93,8 @@ key	space
 # YOUR GREEK EXPORTS (32 letters: check that none is cut off)
 end-month
 # 024: that row pressed. Must show the page YOUR GOODS FOR SALE, its headline "One of your goods waits for a buyer: 257 a month
-# at the best bids", and one entry a bidder, the best first: "Germany · 257 a month" with "The best bid. 3,084 in all over a year,
-# less what is sunk on the way." and "The United Kingdom and France lose patience with you month by month while Germany gets the goods.", each with
+# at the best bids", and one entry a bidder, the best first: "Germany · 257 a month" with "The best bid. 3,084 in all over a year.
+# The goods go by land, and nothing is sunk on the way." and "The United Kingdom and France lose patience with you month by month while Germany gets the goods.", each with
 # its own button SELL FOR ... A MONTH; the last two are "Half to each side · 225 a month" and "Nobody"
 press	BIDS WAIT FOR YOUR GREEK EXPORTS
 # 025: SELL FOR 257 A MONTH. Must show the notice "Your Greek exports go to Germany for a year: 257 a month from next month.",

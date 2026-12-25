@@ -46,21 +46,20 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
   it('the Soviet Union, December 1941: one page moves the army, one press each', () => {
     load('feel3-sov-dec1941');
     expect([TC().view().date, TC().view().round.bright]).toEqual(['December 1941', 23]);
-    expect(todo()).toContain('23 CORPS WAIT IN THE REAR');
-    expect(orders).toContain('press\t23 CORPS WAIT IN THE REAR');
+    expect(todo()).toContain('22 CORPS WAIT IN THE REAR');
+    expect(orders).toContain('press\t22 CORPS WAIT IN THE REAR');
     const moves = (): Page => TC().page('moves');
     let p = moves();
     expect(p.title).toBe('MOVE THE ARMY');
     says(`"${p.headline}"`);
-    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
+    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 22 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
     const first = p.sections.find((s) => s.heading.startsWith('BRING THE RESERVES UP'))!.rows[0];
     says(`"${first.title}", with "${first.lines[0]}"`);
     says(first.buttons.map((b) => b.label).join(' and '));
-    const behind = p.sections.find((x) => x.heading === 'CLOSE UP BEHIND THE FRONT')!.rows[0];
-    says(`CLOSE UP BEHIND THE FRONT with one entry, "${behind.title}"`);
-    says(`"${press(p, 'SEND 23 CORPS UP')}"`);
+    expect(p.sections.map((x) => x.heading)).not.toContain('CLOSE UP BEHIND THE FRONT');
+    says(`"${press(p, 'SEND 22 CORPS UP')}"`);
     p = moves();
-    expect(p.top.map((b) => b.label)).not.toContain('SEND 23 CORPS UP');
+    expect(p.top.map((b) => b.label)).not.toContain('SEND 22 CORPS UP');
     const road = p.sections.find((s) => s.heading.startsWith('ON THEIR WAY'))!;
     says(road.heading);
     expect(road.rows[0].buttons.map((b) => b.label)).toEqual(['GO THERE', 'STOP THEM']);
@@ -72,16 +71,16 @@ describe('the fifth round\'s picture steps say what the rules give', () => {
     const corps = p.sections.find((s) => s.heading.startsWith('NEW CORPS'))!.rows[0];
     says(`"${corps.title}", with ${corps.buttons[0].label} as its button`);
     expect(todo().some((t) => t.endsWith('CORPS WAIT IN THE REAR'))).toBe(false);
-    expect(TC().view().round.bright).toBe(14);
-    says('counts 14 armies where it counted 23');
+    expect(TC().view().round.bright).toBe(15);
+    says('counts 15 armies where it counted 23');
   }, 120000);
 
   it('Italy, March 1941: the war question names who joins, one order crosses the sea, and the board shows the best value first', () => {
     load('feel5-ita-mar1941');
     expect(TC().view().date).toBe('March 1941');
     const war = (TC().warPlan('GRE').lines as string[]);
-    says(`"${war[0]}" and "${war[1]}"`);
-    expect(war).toHaveLength(7);
+    says(`"${war[0]}" and "${war[1]}" and "${war[2]}"`);
+    expect(war).toHaveLength(8);
     const pay = war.find((l) => l.startsWith('Your industry goes'))!;
     says(`"${pay.slice(0, pay.indexOf('. ') < 0 ? undefined : pay.indexOf('. ') + 1)}"`);
     const g = loadGame(TC().save().text)!, rome = g.byName.Rome;

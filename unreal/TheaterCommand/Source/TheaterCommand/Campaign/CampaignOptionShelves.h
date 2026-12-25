@@ -62,7 +62,7 @@ namespace OptionShelves
 		static const FPlace List[] = {
 			// ---- THIS WAR
 			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
-			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
+			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },
 			{ TEXT("cabinetalarmrule"), TEXT("war") }, { TEXT("nextaimrule"), TEXT("war") }, { TEXT("annexasksrule"), TEXT("war") }, { TEXT("staffspendsrule"), TEXT("war") },
 			// ---- THE SCREEN
 			{ TEXT("screensize"), TEXT("screen") }, { TEXT("smallmap"), TEXT("screen") }, { TEXT("compass"), TEXT("screen") }, { TEXT("edge"), TEXT("screen") },
@@ -113,7 +113,7 @@ namespace OptionShelves
 			{ TEXT("preparesrule"), TEXT("rivals") }, { TEXT("spystaffrule"), TEXT("rivals") }, { TEXT("enemydummyrule"), TEXT("rivals") }, { TEXT("dummycheckrule"), TEXT("rivals") },
 			{ TEXT("retoolsrule"), TEXT("rivals") }, { TEXT("stafffogrule"), TEXT("rivals") }, { TEXT("openingsrule"), TEXT("rivals") }, { TEXT("rousedrule"), TEXT("rivals") }, { TEXT("armclockrule"), TEXT("rivals") }, { TEXT("noscriptrule"), TEXT("rivals") },
 			{ TEXT("capturedrule"), TEXT("rivals") }, { TEXT("foreseenrule"), TEXT("rivals") }, { TEXT("roadsrule"), TEXT("rivals") },
-			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") },
+			{ TEXT("postsrule"), TEXT("rivals") }, { TEXT("coastheldrule"), TEXT("rivals") }, { TEXT("twooceansrule"), TEXT("rivals") }, { TEXT("secondfrontrule"), TEXT("rivals") },
 			// ---- THE ARMIES (how the units look, on their cards and in battle; THE CAMPAIGN MAP and BATTLE LOOKS are full)
 			{ TEXT("r2:ownmachines"), TEXT("armies") }, { TEXT("r2:cardpaint"), TEXT("armies") },
 			// ---- BATTLE EFFECTS (the weather over a battle; BATTLE LOOKS had grown to 42 rows on 24 December 2026)

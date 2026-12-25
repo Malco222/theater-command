@@ -376,7 +376,14 @@ export const onOrAt = (r: Region): 'on' | 'at' => (r.nb.length === 0 ? 'on' : 'a
  * news on the month's card of the player whose troops they were, his allies and his enemies; without one it was left to
  * the newsreel, and a player never read on his card that his own army had been lifted off a beach.
  */
-const EVACUATED = 'Taken off by sea';
+export const EVACUATED = 'Taken off by sea';
+/** One such line of news a month, whoever's troops they are; the player's own are told as well where another country's came first. */
+function evacNews(g: Game, nat: string): boolean {
+  const key = `evac:${g.turn}`, own = nat === g.human;
+  if (own ? g.flags[key] === 2 : g.flags[key]) return false;
+  g.flags[key] = own ? 2 : 1;
+  return true;
+}
 
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
   g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag, ...(tag?.head ? { head: theWords(tag.head) } : {}) });
@@ -3747,7 +3754,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
         c.str *= 0.75; c.org = 0.2; c.ap = 0;
         liftedOut(c, target, dest);
         defU[i].fate = 'evacuated';
-        if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
+        if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are lifted off the beaches at ${target.name} under fire${dest!.cap ? '' : ` and taken to ${dest!.name}`}.`, c.nat, target.id, { arm: 'land', lost: c.nat, head: EVACUATED }); }
       } else if ((back = !town && !overrun && !shattered ? fallThrough(g, c, target, outs) : null)) {
         // (Units decide: its side's ground next to the field is full, not lost. It falls back through it, or into it.)
         place(g, c, back); c.ap = 0; defU[i].fate = 'retreated'; if (driveOut(g)) defU[i].to = back.id; chased(c, back, i);
@@ -4969,7 +4976,7 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     if (N.seaSupply && N.capital >= 0 && (!r.seas.length || seaOpenAt(g, c.nat, r)) && !(farOn(g) && !allied(g, c.nat, g.regions[N.capital].ctrl))) {
       place(g, c, g.regions[N.capital]);
       c.str *= 0.7; c.org = 0.3; c.ap = 0;
-      if (!g.flags[`evac:${g.turn}`]) { g.flags[`evac:${g.turn}`] = 1; headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
+      if (evacNews(g, c.nat)) { headline(g, 'event', `${N.adj} troops are evacuated from the Continent, leaving their heavy equipment behind.`, c.nat, undefined, { arm: 'land', lost: c.nat }); }
     } else {
       const to = nearestFriendly(g, c);
       if (to) { place(g, c, to); c.ap = 0; } else removeCorps(g, c);
@@ -5031,8 +5038,7 @@ export function evacuate(g: Game, c: Corps): boolean {
   place(g, c, dest);
   c.str *= 0.75; c.org = 0.3; c.ap = 0;
   liftedOut(c, r, dest);
-  if (!g.flags[`evac:${g.turn}`]) {
-    g.flags[`evac:${g.turn}`] = 1;
+  if (evacNews(g, c.nat)) {
     headline(g, 'event', dest.cap ? `${N.adj} troops are lifted off the beaches at ${r.name}.` : `${N.adj} troops are lifted off the beaches at ${r.name} and taken to ${dest.name}, without their heavy equipment.`, c.nat, r.id, { arm: 'land', lost: c.nat, head: EVACUATED });
   }
   return true;
@@ -5287,8 +5293,7 @@ export function takeOut(g: Game, c: Corps, to: Region): void {
   const from = g.regions[c.reg], N = g.nations[c.nat];
   place(g, c, to);
   c.str *= 0.75; c.org = Math.min(c.org, 0.3); c.ap = 0; c.hold = false;
-  if (!g.flags[`evac:${g.turn}`]) {
-    g.flags[`evac:${g.turn}`] = 1;
+  if (evacNews(g, c.nat)) {
     headline(g, 'event', `${N.adj} troops at ${from.name}, with no road back to their own lines, are taken out by sea to ${to.name}, without their heavy equipment.`, c.nat, from.id, { arm: 'land', lost: c.nat });
   }
 }

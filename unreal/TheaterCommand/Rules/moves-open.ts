@@ -20,7 +20,7 @@ let walked: { s: Game; turn: number; lines: string[] } | null = null;
 /** "2 corps from Brest walk in, 1 stays on guard there." */
 function whoGoes(s: Game, x: OpenGoal): string {
   const n = x.go.length;
-  const stay = !x.stay ? '' : x.keep === 'attack' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, where an attack looks fair` : `, ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} on guard there`;
+  const stay = !x.stay ? '' : x.keep === 'attack' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, where an attack looks fair` : x.keep === 'end' ? `; ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} there, since ${s.regions[x.to].name} leads no further` : `, ${x.stay} ${x.stay === 1 ? 'stays' : 'stay'} on guard there`;
   return `${corps(n)} from ${s.regions[x.from].name} ${n === 1 ? 'walks' : 'walk'} in${stay}.`;
 }
 const besideIt = (x: OpenGoal): string => (!x.foes ? '' : `${x.foes === 1 ? 'One enemy corps stands' : `${x.foes} enemy corps stand`} beside it${x.risky ? `, more than twice the weight of what would walk in. The press for all of them leaves this one to you` : ''}.`);
@@ -37,7 +37,7 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
 function leftRow(s: Game, x: OpenLeft): PageRow {
   const from = s.regions[x.from].name;
   const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
-    : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and an enemy army is near the city.`
+    : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;
@@ -76,7 +76,7 @@ export function openSections(s: Game, up: boolean, f: Front = frontNow(s)): Room
   if (n || f.left.length || done.length) {
     out.push({
       heading: `OPEN GROUND${n ? `  \u00B7  ${n} PROVINCE${n === 1 ? '' : 'S'}` : ''}`,
-      text: [...done, n ? 'Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind.' : done.length ? 'No more open ground this month.' : ''].filter(Boolean).join('\n'),
+      text: [...done, n ? 'Enemy ground beside your armies where nobody is seen. One army goes to each; the rest of it stays where an enemy could come in behind, or where the ground leads no further.' : done.length ? 'No more open ground this month.' : ''].filter(Boolean).join('\n'),
       rows: [
         ...shown.map((x) => goalRow(s, up, x)),
         ...(n > shown.length ? [line(`${n - shown.length} more`, [`${names(s, f.goals.slice(ROWS).map((x) => x.to), 6)}.`])] : []),
@@ -142,15 +142,22 @@ export function holdTheIdle(s: Game): { ok: boolean; note: string } {
   };
 }
 
-/** The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as it was. */
-export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string } | null {
+/**
+ * The chief's row where two provinces or more lie open: a press opens the page. Null otherwise, and the row for one stands as
+ * it was. `cls`: none of them is one the press would take. Then it is a standing job like the others, and shares their row
+ * on a long list. (It stood so in 9 of 21 months of a British war, the campaign playtest of 25 December 2026.)
+ */
+export function openGroundRow(s: Game, f: Front): { k: string; t: string; tip: string; offer: boolean; said: string; cls?: string } | null {
   const n = f.goals.length;
   if (n < 2) return null;
-  const go = sure(f).length;
+  const go = sure(f).length, his = f.goals.some((x) => s.regions[x.to].owner === s.human);
+  // (None the press for all of them would take, and none his own ground: the page lists them, and the list is quiet. It
+  // stood so in 7 of 23 months of a British war, the campaign playtest of 25 December 2026.)
+  if (!go && !his) return null;
   return {
     k: 'page:moves', t: `${n} PROVINCES LIE OPEN`,
-    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and' : 'a button there walks an army in, and'} leaves a guard where an enemy could come in behind.`,
+    tip: `Nobody is seen at ${names(s, f.goals.map((x) => x.to))}, beside armies of yours that can still move. A press opens MOVE THE ARMY: ${go > 1 ? 'one button there walks them in, and leaves a guard where an enemy could come in behind' : go ? 'a button there walks an army in, and leaves a guard where an enemy could come in behind' : 'your staff would walk into none of them unasked, and says why'}.`,
     // (An offer, unless some of it is his own ground in enemy hands: winning that back is the cure, not an adventure.)
-    offer: !f.goals.some((x) => s.regions[x.to].owner === s.human), said: `${n} provinces lie open (MOVE THE ARMY)`,
+    offer: !his, said: `${n} provinces lie open (MOVE THE ARMY)`, ...(go ? {} : { cls: 'open' }),
   };
 }

@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIMS, AIM_NEWS, aimOnlyLeft, aimSpot, aimView, judgeAims, layAim, nextAimOn } from '../src/campaign/aims';
+import { redAlarm } from '../src/campaign/danger';
 import { scheduledDivisions } from '../src/campaign/economy';
 import { fieldDivisions, goalOf, goalState } from '../src/campaign/goals';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -357,9 +358,17 @@ describe('the next aim beside the campaigns', () => {
     expect(judgeAims(lost, 'POL')).toBeNull();
     expect(lost.flags['aim:open']).toBeUndefined();
     expect(lost.headlines.length).toBe(news);
-    // Through the doorway, the first month of the war: a home province is lost, and the aim is to take it back.
+    // Through the doorway, the first month of the war: a home province is lost, and once the capital is safe the aim is to take it back.
     endMonth();
-    const g = game(), a = aimView(g, 'POL');
+    // (25 December 2026: while the red band says "Poland can fall next month" the aim is to hold, and nothing else is asked.)
+    const red = game(), stands = aimView(red, 'POL');
+    expect(redAlarm(red, 'POL')).toBe(true);
+    expect([stands.id, stands.title]).toEqual(['hold', 'Hold Warsaw']);
+    const g = structuredClone(red);
+    g.human = 'FRA';
+    delete g.flags['aim:open']; g.flags['aim:end'] = 1;
+    expect(layAim(g, 'POL')).toBe('Take back Mlawa');
+    const a = aimView(g, 'POL');
     expect(a.id).toBe('retake');
     expect(a.title).toBe('Take back Mlawa');
     expect(a.text).toBe('Mlawa is under your flag again by the end of August 1940.');

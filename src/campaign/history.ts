@@ -312,7 +312,7 @@ const shoreMonth = (g: Game, id: string, month: number, slack: number): number =
  * landing in Italy while an Axis army holds Tunis, Sfax or Mareth). The two loosest stops leave it all to the staff,
  * and so does every game that is not a grand campaign.
  */
-export function shoreOpen(g: Game, owner: string, overseas: boolean, where?: string, pacific = false): boolean {
+export function shoreOpen(g: Game, owner: string, overseas: boolean, where?: string, pacific = false, early = false): boolean {
   const S = stopDef(g);
   // (Ruling 200, finding 2: the second front's row reads no ground in Asia and the Pacific. There the Pacific's own
   // rows decide, under the Pacific's theatre, `pacific`: pacific.ts, and no second front is opened while its book stands.)
@@ -325,7 +325,17 @@ export function shoreOpen(g: Game, owner: string, overseas: boolean, where?: str
     return g.turn >= shoreMonth(g, rule.id, from, S.slack ?? 0) && (rule !== own || facingClear(g, owner, rule.facing));
   }
   if (!own || own.usual === undefined || !dialRules(g) || S.ambitions) return true;
-  return g.turn >= own.usual && facingClear(g, owner, own.facing);
+  // (`early`, release 2, secondfront.ts behind its switch: a staff that reads an opening on the shore's holder does
+  // not wait for the usual month. The far shore facing it bars it as before. False from every caller with that rule off.)
+  return (early || g.turn >= own.usual) && facingClear(g, owner, own.facing);
+}
+
+/** True where the dial's usual month for a country's home shore has not come and is what shuts it (see `shoreOpen`): for secondfront.ts, staff.ts earlyMonth. */
+export function usualAhead(g: Game, owner: string, overseas: boolean): boolean {
+  const S = stopDef(g);
+  if (overseas || (S.book && onBook(g, 'second'))) return false;
+  const own = SHORE.get(owner);
+  return !!own && own.usual !== undefined && dialRules(g) && !S.ambitions && g.turn < own.usual;
 }
 
 /**

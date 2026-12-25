@@ -238,9 +238,10 @@ describe('the home front board', () => {
     expect(on.pages.some((p) => p.id === 'home' && p.label === 'THE HOME FRONT')).toBe(true);
     // (Since the sixth round of 24 December 2026 the ground his armies could take has a row in the war's first month. That
     // makes six, so the towns share one row with the other chores, which names them and their room; with research at the
-    // staff there is room again, and the row stands by itself.)
+    // staff there is room again, and the row stands by itself. Since the seventh round so few corps in the rear as the three
+    // here have a row only where there is room for one, so three chores share it.)
     expect(on.todo).toHaveLength(5);
-    expect(on.todo.at(-1)!.t).toBe('4 CHORES WAIT');
+    expect(on.todo.at(-1)!.t).toBe('3 CHORES WAIT');
     expect(on.todo.at(-1)!.tip).toContain('4 towns are worth building in (THE HOME FRONT)');
     const chip = act('desk:research:staff').view.todo.find((t) => t.k === 'page:home')!;
     expect(chip).toBeDefined();

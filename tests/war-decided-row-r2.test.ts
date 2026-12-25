@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore (node's own file reader: the rules build has no node types)
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
-import { capitulate } from '../src/campaign/game';
+import { signPeace } from '../src/campaign/diplomacy';
+import { capitulate, setWar } from '../src/campaign/game';
 import { quietRowMark, quietRowSigns } from '../src/campaign/quiet';
 import { loadGame, saveGame } from '../src/campaign/save';
 import type { Game } from '../src/campaign/types';
@@ -87,6 +88,28 @@ describe('the war between the alliances is decided', () => {
     expect(list().some((r) => r.k === 'page:lastact')).toBe(false);
     endMonth();
     expect(list().some((r) => r.k === 'page:lastact')).toBe(false);
+  }, 120000);
+
+  // (The small countries' playtest of 25 December 2026, finds 12 and 13: Turkey, at war with seven, took the victory.)
+  it('says which wars of his go on, and counts whole divisions', () => {
+    war(['GER']);
+    type P = { note: string; top: { act: string; tip: string }[]; sections: { rows: { lines: string[] }[] }[] };
+    const page = (): P => TC().page('lastact') as unknown as P, keep = (p: P): string => p.top.find((b) => b.act === 'dom:peace')!.tip;
+    const g = game(), me = g.human!;
+    const foes = g.nations[me].atWar.filter((x) => g.nations[x]?.alive);
+    for (const x of foes) signPeace(g, me, x);
+    TC().load(saveGame(g));
+    expect(page().note).not.toContain('still at war');
+    expect(keep(page())).toBe('The war is won. The world stays as it is, and the last act can still be chosen in a later month.');
+    const h = game();
+    setWar(h, me, 'ESP');
+    for (const c of h.corps) if (c.nat === me && c.divs > 1) { c.divs = 1.3; break; }
+    TC().load(saveGame(h));
+    const said = 'You are still at war with Spain, and that war goes on.', p = page();
+    expect(p.note).toContain(said);
+    expect(keep(p)).toBe(`The war between the alliances is won, and the world stays as it is. ${said} The last act can still be chosen in a later month.`);
+    for (const l of p.sections.flatMap((x) => x.rows).flatMap((r) => r.lines)) expect(l).not.toMatch(/\d\.\d+ divisions?/);
+    expect((TC().act('dom:peace') as unknown as { note: string }).note).toBe(`You take the victory, and the world stays as it is. ${said}`);
   }, 120000);
 
   it('a run of quiet months stops the month the row comes, and never for the row alone', () => {

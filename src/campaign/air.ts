@@ -2651,7 +2651,9 @@ function fallBack(g: Game, f: AirFleet): boolean {
   f.ready = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
   f.mission = 'support';
   f.target = -1;
-  headline(g, 'event', `With ${old.name} ${allied(g, f.nat, old.ctrl) && besieged(g, old) ? 'under siege' : 'lost'}, ${f.name} falls back to airfields in ${best.name}.`, f.nat, best.id);
+  // (The small countries' playtest of 25 December 2026, find 21: "With Batavia lost", four groups long, while three Dutch corps held the city and only its airfield was bombed shut.)
+  const mine = allied(g, f.nat, old.ctrl);
+  headline(g, 'event', `With ${mine && besieged(g, old) ? `${old.name} under siege` : mine && prizeOut(g, old, 'airfield') > 0 ? `the airfield at ${old.name} knocked out` : `${old.name} lost`}, ${f.name} falls back to airfields in ${best.name}.`, f.nat, best.id);
   return true;
 }
 

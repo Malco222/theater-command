@@ -996,7 +996,7 @@ public:
 	 * each in turn and puts a new army in his hand. The plate is said once nothing else holds the screen.
 	 */
 	void ShowReady();
-	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil; }
+	bool CanShowReady() const { return bReadyNotice && !bWatching && !IsFightingLive() && ReadyUnits.Num() > 0 && ReadySaid >= 0 && ReadySaid == NoticesSaid && FPlatformTime::Seconds() < NoticeUntil && !IsMonthNoticeHeld(); }
 	const TArray<FReadyUnit>& GetReadyUnits() const { return ReadyUnits; }
 	/**
 	 * (Release 2, tc.UI.SeaWaits; Brian's card, 25 November 2026: "waits behind a button".) In a month whose enemy's moves
@@ -1023,6 +1023,10 @@ public:
 	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
 	 */
 	static bool IsSmoothMonthStyle();
+	/** (Release 2, tc.UI.WorldMoves; -TheaterWorldMoves.) END THE MONTH counts the other countries while they play their month. */
+	static bool IsWorldMovesStyle();
+	/** How many of the other countries have had their month, of how many, and how much of the wait that is, 0 to 1: true only while he waits for it, with the switch on and rules that tell. */
+	bool GetWorldMoved(int32& OutMoved, int32& OutOf, float& OutShare) const;
 	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
 	void SayMonthReady(const FString& Date, const FString& Warning);
 	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
@@ -1042,6 +1046,8 @@ public:
 	FText GetRulesNote() const;
 	/** A line of news for the player, shown for a few seconds. Empty when there is none. */
 	FText GetNotice() const;
+	/** The month's own first words wait while its report lies open: they had covered the report's last rows. */
+	bool IsMonthNoticeHeld() const;
 	/** (Brian's memorial card) The plate for the capital ships just lost, and how far it is shown (0 none, 1 whole: it fades in and out). */
 	const FMemorialShow& GetMemorial() const { return Memorial; }
 	float GetMemorialShown() const;
@@ -1921,6 +1927,12 @@ public:
 		double Since = 0.0; // (it takes no press in its first half second, as the SCRAMBLE card)
 	};
 	const FSeaCard& GetSeaCard() const { return SeaCard; }
+	/**
+	 * A battle or a question has the screen, the SCRAMBLE card and his fleet's among them: no page or screen opens until it
+	 * is over or answered. (The Mac's flights of the night of 24 to 25 December 2026: R opened the month's report behind
+	 * "The action in the North Sea", one over the other.)
+	 */
+	bool IsPageBarred() const { return bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Scramble.bVisible || SeaCard.bVisible; }
 	/** COMMAND THE FLEET, or LEAVE IT TO THE STAFF. */
 	void AnswerSea(bool bCommand);
 	void ToggleSeaRest();
@@ -1947,6 +1959,12 @@ public:
 	void SayWhy(const FString& Why);
 	/** R2 bargains hook: says a note in the notice line with no sound of its own (the caller has played the order's one). */
 	void SayNote(const FString& Note) { Notify(Note, 6.0); }
+	/** War table hook: a screen, a card or a paper lies over the map (IsTableBusy without the war table itself). */
+	bool IsPaperUp() const;
+	/** War table hook: the place on the map under the pointer. */
+	bool PlaceUnderPointer(FVector& OutWorld) const { return PointerOnTable(OutWorld); }
+	/** War table hook: a handshake or a place handed over changed the war: the map and the orders are laid out again. */
+	void ShowWarAfterTable();
 	/** The weather in the east this month, for the date plate; empty in clear weather. */
 	FText GetWeatherText() const;
 	// ---- (Rules 84.3.3) FIRST COMMAND: the staff's notes ------------------------------------------------------
@@ -2570,6 +2588,8 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	int32 MonthSaid = -1; // the notice that said the month's own first words (IsMonthNoticeHeld), and how long it still has to stand
+	double MonthNoticeLeft = 0.0;
 	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
 	struct FKeptNotice
 	{
@@ -2884,6 +2904,8 @@ private:
 	void GatherMoments();
 	void TickMoments(float DeltaTime);
 	void ForgetMoments();
+	/** An answer given to his cabinet: its banner goes once none of its questions is open. */
+	void DropAnsweredBanner();
 	// ---- (release 2, tc.UI.ResultRibbon)
 	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
 	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next

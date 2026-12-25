@@ -48,7 +48,7 @@ describe('the sixth round\'s picture steps say what the rules give', () => {
     expect(todo()).not.toContain('THE ROAD TO KUOPIO IS OPEN');
     const p = moves(), part = p.sections[0];
     says(`"${p.headline}"`);
-    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 23 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
+    expect(p.top.map((b) => b.label)).toEqual(['ATTACK AT 3 PLACES', 'TAKE 1 OPEN PROVINCE', 'SEND 22 CORPS UP', 'HOLD 1 ARMY WITH NOTHING TO DO']);
     says(part.heading);
     says(`"${part.rows[0].title}" and "${part.rows[0].lines[0]}"`);
     says(`"${part.rows[1].title}" and "${part.rows[1].lines[0]}" over "${part.rows[1].lines[1]}"`);

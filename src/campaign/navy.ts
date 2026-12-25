@@ -60,6 +60,7 @@ import { SIEGE, apOutOfTown, arrive, besieged, besiegerOf, feeders, fieldCtrl, g
 import { PRIZES, harbourOpen, hasPrize, prizeOut } from './prizes';
 import { harbourShut, leftLine, shutFromLine, shutLine } from './neutralports';
 import { beachFar, beachOpen, beachShut } from './secondwave';
+import { landedFor, meetingOn } from './pledges';
 import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
@@ -2151,8 +2152,8 @@ export function crossingAccount(g: Game, nat: string, path: number[], to: Region
   return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst.z, skyWon, lines, helps, hold: seaHold(g, nat, path, to) };
 }
 
-/** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. */
-export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
+/** What a landing would meet: the seas to cross, the danger on the way, and the odds on the beach. Nothing is changed. (`account`: the crossing's own lines too, for a card that shows them; a list of many shores does without.) */
+export function planLanding(g: Game, cs: Corps[], to: Region, account = true): LandingPlan {
   const why = whyNotLand(g, cs, to);
   if (why) {
     // The lane's own refusal is the one that names a sea, a distance or a strait: say which, for the page.
@@ -2176,7 +2177,7 @@ export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
   const fight = defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat, to), surprise }) : null;
   return {
     why: null, surprise, path, risk, defended,
-    ...(surprise ? {} : { account: crossingAccount(g, nat, path, to) }),
+    ...(surprise || !account ? {} : { account: crossingAccount(g, nat, path, to) }),
     hold: holdFor(way.hold ?? seaHold(g, nat, path, to), cs, risk, fight ? fight.odds : null),
     sky: sky !== null && allied(g, sky, nat), sortie: surprise ? 0 : sortieAgainst(g, nat, path),
     assess: fight,
@@ -2210,6 +2211,8 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
   // old chart under Units decide at a stop that keeps no book. Below.)
   const field = farOn(g) || unitsFree(g) ? fieldCtrl(g, to) : null;
   const air = airborne(cs);
+  // (Release 2, pledges.ts, behind its switch: whose ground it is, for a landing promised to an ally.)
+  const foes = !air && meetingOn(g) ? [held, ...hostileUnits(g, to, nat).map((c) => c.nat)] : null;
   const surprise = !air && surpriseOn(g, nat, to);
   const rode = air ? [] : riding(g, cs);
   let lostAtSea = 0;
@@ -2240,6 +2243,7 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     // Ashore with no army to meet them: the province is theirs unless its town is held, and then the town is under siege.
     arrive(g, to, nat);
   }
+  if (foes) landedFor(g, [...new Set(cs.map((c) => c.nat))], foes, to.id, taken);
   for (const c of cs) if (!c.dead) c.ap = 0;
   if (taken) for (const c of rode) if (!c.dead) c.hold = false;
   // (The far side: a shore won from the sea is marked with its month, as the ground changes hands or the army is
@@ -2356,6 +2360,25 @@ function lookAcross(g: Game, nat: string, from: Region, to: Region, reach: Retur
 }
 
 /**
+ * The shores an enemy holds that a nation would need ships for: not the ground its own army can reach by land. (Until
+ * Version 76 an ally's front counted as its own, and once the Soviet Union was in the war every shore of the continent
+ * dropped off a British or an American player's list.)
+ */
+export function foeShores(g: Game, nat: string): Region[] {
+  const byLand = armyReach(g, nat);
+  // Nor is the lost ground of a living ally that the ally's own army can march to: freeing it is that army's work
+  // (Odessa is the Red Army's to retake, not a beach for a corps from Devon). A fallen ally's country stays.
+  const theirs = new Map<string, Uint8Array>();
+  const allysOwn = (r: Region): boolean => {
+    if (r.owner === nat || r.owner === r.ctrl || !g.nations[r.owner]?.alive || !allied(g, nat, r.owner)) return false;
+    if (!theirs.has(r.owner)) theirs.set(r.owner, armyReach(g, r.owner));
+    return !!theirs.get(r.owner)![r.id];
+  };
+  // (Nor a shore the enemy's troops stand on by agreement with an owner the nation is at peace with: far.ts `stationBars`.)
+  return g.regions.filter((r) => !(byLand[r.id] || !r.seas.length || !atWar(g, nat, r.ctrl) || !g.nations[r.ctrl]?.alive || allysOwn(r) || stationBars(g, nat, r)));
+}
+
+/**
  * The crossings open to a nation at war (the grand campaign): for each shore an enemy holds that its army cannot
  * reach by land, the safest way to it from a port on its own side, within a landing's range. Barred ones are listed
  * too, with the reason: a coast under an enemy sky is offered to no landing force, and this says why. The crossing
@@ -2378,22 +2401,9 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean; every?: 
     if (!p || troops(r) > troops(p) || (troops(r) === troops(p) && r.ctrl === nat && p.ctrl !== nat)) ports.set(k, r);
   }
   if (!ports.size) return [];
-  // Enemy ground the nation's own army can reach by land needs no ships. The other shores, by whose ground they are
-  // and who holds them. (Until Version 76 an ally's front counted as its own, and once the Soviet Union was in the
-  // war every shore of the continent dropped off a British or an American player's list.)
-  const byLand = armyReach(g, nat);
-  // Nor is the lost ground of a living ally that the ally's own army can march to: freeing it is that army's work
-  // (Odessa is the Red Army's to retake, not a beach for a corps from Devon). A fallen ally's country stays.
-  const theirs = new Map<string, Uint8Array>();
-  const allysOwn = (r: Region): boolean => {
-    if (r.owner === nat || r.owner === r.ctrl || !g.nations[r.owner]?.alive || !allied(g, nat, r.owner)) return false;
-    if (!theirs.has(r.owner)) theirs.set(r.owner, armyReach(g, r.owner));
-    return !!theirs.get(r.owner)![r.id];
-  };
+  // The shores, by whose ground they are and who holds them.
   const shores = new Map<string, Region[]>();
-  for (const r of g.regions) {
-    // (Nor a shore the enemy's troops stand on by agreement with an owner the nation is at peace with: far.ts `stationBars`.)
-    if (byLand[r.id] || !r.seas.length || !atWar(g, nat, r.ctrl) || !g.nations[r.ctrl]?.alive || allysOwn(r) || stationBars(g, nat, r)) continue;
+  for (const r of foeShores(g, nat)) {
     const k = `${r.owner}:${r.ctrl}:${r.overseas ? 1 : 0}`;
     shores.set(k, [...(shores.get(k) ?? []), r]);
   }

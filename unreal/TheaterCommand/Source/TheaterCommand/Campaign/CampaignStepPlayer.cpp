@@ -5,6 +5,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/WarTable.h" // war table hook
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -514,6 +515,18 @@ FStepPlayer::FSeen FStepPlayer::Look(ACampaignPlayerController& Player, int32 Re
 
 bool FStepPlayer::Press(ACampaignPlayerController& Player, const FString& Words)
 {
+	if (WarTable::IsOpen(&Player))
+	{
+		// (war table hook: its places to press are painted, not buttons of their own)
+		FString Why;
+		if (!WarTable::PressWords(&Player, Words, Why))
+		{
+			bMissing = true;
+			Note = Why;
+			return false;
+		}
+		return true;
+	}
 	// "WORDS" presses the first button that carries them; "WORDS#2" the second of several alike.
 	FString Wanted = Words, Count;
 	int32 Which = 1;
@@ -686,7 +699,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = bWaitSeen = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -2299,6 +2312,14 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
+			// (release 2, tc.UI.WorldMoves) The wait itself is seen once, about half way: step-NNN-waiting.png.
+			int32 Moved = 0, Of = 0;
+			float Share = 0.0f;
+			if (bMonth && !bWaitSeen && Player.GetWorldMoved(Moved, Of, Share) && Share >= 0.5f)
+			{
+				bWaitSeen = true;
+				FScreenshotRequest::RequestScreenshot(FPaths::Combine(Folder, FString::Printf(TEXT("step-%03d-waiting.png"), Logged + 1)), true, false);
+			}
 			if (bMonth && Clock > 1.0f)
 			{
 				Player.StepThroughMonth(); // (the questions and the screens a month's end brings are answered as a player in a hurry would)
