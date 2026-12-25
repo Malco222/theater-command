@@ -6082,6 +6082,10 @@ void ALandBattle::MakeArmour()
 	// TC_REBUILD=M_LandSteel): with the old one they stay the one black until they come near.
 	Armour->bBurntCoat = LandParts::OnTrial("burntcoat") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoBurntCoat"));
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the burnt coat %s"), Armour->bBurntCoat ? TEXT("ON (-TheaterLandTrial=burntcoat, release 2): wrecks in soot, rust and ash") : TEXT("off"));
+	// Real openings under the hatches (release 2, on trial "openhatches"; the Mac's close film shots of 25 December): a lid
+	// stood open over closed armour, since the model files show the inside as a black disc on the plate, which the worn paint's
+	// dust covers. LandKit cuts the plate as it reads the file (Dress::bOpenHatches).
+	Armour->bOpenHatches = LandParts::OnTrial("openhatches");
 	// The vehicles as the war leaves them (release 2, on trial: "-TheaterLandTrial=armourskin", the Options row "Battle
 	// looks: worn, muddy tanks"; Brian, 23 December: "can we make the tanks and vechicles upleveled in graphics now
 	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare

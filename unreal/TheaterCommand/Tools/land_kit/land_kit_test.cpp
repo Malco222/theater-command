@@ -233,6 +233,185 @@ namespace
 		std::sort(L.begin(), L.end());
 		return L[std::min(L.size() - 1, static_cast<size_t>(P * static_cast<double>(L.size() - 1) + 0.5))];
 	}
+	// ---- Real openings under the hatches (release 2, Dress::bOpenHatches, the row "openhatches").
+
+	/** How far on a line first meets a face of a model at rest that looks towards it (the chip draws no other), her lids left
+	 * out. Less than nothing: it meets none within Most. */
+	double FirstMet(const Model& M, const V3& From, const V3& Way, double Most)
+	{
+		double Best = -1.0;
+		for (size_t B = 0; B < M.Bodies.size(); ++B)
+		{
+			const std::string& Name = M.Bodies[B].Name;
+			if (Name.compare(0, 6, "hatch_") == 0)
+			{
+				continue;
+			}
+			const Mesh& Me = M.Bodies[B].Near;
+			const V3 Start = From - M.Bodies[B].Pivot;
+			for (size_t T = 0; T + 2 < Me.Triangles.size(); T += 3)
+			{
+				const auto At = [&Me, T](size_t I)
+				{
+					const size_t K = Me.Triangles[T + I] * 3;
+					return V3(Me.Points[K], Me.Points[K + 1], Me.Points[K + 2]);
+				};
+				const V3 A = At(0), E1 = At(1) - A, E2 = At(2) - A, Q = Way.Cross(E2);
+				const double Det = E1.Dot(Q);
+				if (Det < 1e-12)
+				{
+					continue;
+				}
+				const V3 S = Start - A, R = S.Cross(E1);
+				const double U = S.Dot(Q) / Det, V = Way.Dot(R) / Det, On = E2.Dot(R) / Det;
+				if (U >= 0.0 && V >= 0.0 && U + V <= 1.0 && On >= 0.0 && On <= Most && (Best < 0.0 || On < Best))
+				{
+					Best = On;
+				}
+			}
+		}
+		return Best;
+	}
+
+	/**
+	 * Every battle model with the row off and on. Off: no openings. On: every lid but a spaced plate's door and a mesh
+	 * screen has one, a hand deep or more; her far level, the paint of her own points and every number of points stay;
+	 * and lines dropped on the plate round each opening meet what they met before (no crack at the cut, nothing of hers
+	 * lost), or go down into the well and meet its wall, seat or floor (never through her): and those that do are as many as
+	 * the opening is large.
+	 */
+	int CheckOpenHatches(const std::string& Content)
+	{
+		std::printf("REAL OPENINGS UNDER THE HATCHES (release 2, the row \"openhatches\")\n");
+		std::vector<std::string> Files;
+		for (const auto& Entry : std::filesystem::directory_iterator(Content + "/Models/Battle"))
+		{
+			if (Entry.path().extension() == ".json")
+			{
+				Files.push_back(Entry.path().stem().string());
+			}
+		}
+		std::sort(Files.begin(), Files.end());
+		int Failures = 0;
+		size_t Opened = 0, Models = 0, Lines = 0, MostMore = 0;
+		double Shallowest = 1e9, MsOff = 0.0, MsOn = 0.0;
+		for (const std::string& Name : Files)
+		{
+			std::string Text, Error, Why, Skin; // (in her worn skin, as the battles draw her, where she has one)
+			Dress D;
+			D.Nation = "GER";
+			Model Off, On;
+			if (!ReadFile(Content + "/Models/Battle/" + Name + ".json", Text))
+			{
+				std::printf("  FAIL cannot read %s.json\n", Name.c_str());
+				++Failures;
+				continue;
+			}
+			const std::string Sheet = Content + "/Models/Battle/Skin/" + Name + ".skin";
+			const bool bSkin = std::filesystem::exists(Sheet) && ReadFile(Sheet, Skin);
+			const auto T0 = Clock::now();
+			const bool bOff = Off.Load(Text, D, Error, bSkin ? &Skin : nullptr);
+			const auto T1 = Clock::now();
+			D.bOpenHatches = true;
+			const bool bOn = bOff && On.Load(Text, D, Error, bSkin ? &Skin : nullptr);
+			const auto T2 = Clock::now();
+			if (!bOn || Off.Bodies.size() != On.Bodies.size())
+			{
+				std::printf("  FAIL %s: %s\n", Name.c_str(), Error.c_str());
+				++Failures;
+				continue;
+			}
+			MsOff += std::chrono::duration<double, std::milli>(T1 - T0).count();
+			MsOn += std::chrono::duration<double, std::milli>(T2 - T1).count();
+			if (!Off.Holes.empty())
+			{
+				Why = "openings with the row off";
+			}
+			size_t More = 0;
+			for (size_t B = 0; B < On.Bodies.size() && Why.empty(); ++B)
+			{
+				const Mesh &Was = Off.Bodies[B].Near, &Now = On.Bodies[B].Near;
+				if (Off.Bodies[B].Far.Triangles != On.Bodies[B].Far.Triangles || Off.Bodies[B].Far.Points != On.Bodies[B].Far.Points)
+				{
+					Why = On.Bodies[B].Name + ": her far level changed";
+				}
+				else if (Now.Count() < Was.Count() || !std::equal(Was.Points.begin(), Was.Points.end(), Now.Points.begin()) || !std::equal(Was.Colours.begin(), Was.Colours.end(), Now.Colours.begin()))
+				{
+					Why = On.Bodies[B].Name + ": her own points or paint changed";
+				}
+				More += Now.Triangles.size() / 3 > Was.Triangles.size() / 3 ? (Now.Triangles.size() - Was.Triangles.size()) / 3 : 0;
+			}
+			MostMore = std::max(MostMore, More);
+			for (size_t I = 0; I < On.Holes.size() && Why.empty(); ++I)
+			{
+				const Model::HatchHole& Hole = On.Holes[I];
+				const std::string& Lid = On.Parts[static_cast<size_t>(On.Hatches[I])].Name;
+				const bool bNone = Lid.compare(0, 6, "skirt_") == 0 || Lid.compare(0, 12, "hatch_screen") == 0;
+				if (bNone != (Hole.Depth <= 0.0) || (!bNone && Hole.Depth < 0.2))
+				{
+					Why = Lid + (bNone ? ": an opening where there is none" : ": no opening under it");
+					break;
+				}
+				if (bNone)
+				{
+					continue;
+				}
+				++Opened;
+				Shallowest = std::min(Shallowest, Hole.Depth);
+				const V3 Across = (std::fabs(Hole.Out.X) < 0.8 ? V3(1.0, 0.0, 0.0) : V3(0.0, 1.0, 0.0)).Cross(Hole.Out).Unit(), Along = Hole.Out.Cross(Across);
+				const double Reach = 0.95 * std::sqrt(Hole.Area), Step = Reach / 14.0;
+				// (a door at the back of a round turret: over the plate's own dome)
+				const double Start = Lid == "hatch_commander" && std::fabs(Hole.Out.Z) < 0.5 ? 0.06 : 0.012;
+				size_t Down = 0;
+				for (int X = -14; X <= 14 && Why.empty(); ++X)
+				{
+					for (int Y = -14; Y <= 14 && Why.empty(); ++Y)
+					{
+						// (a little off the grid, so no line runs down an edge)
+						const V3 From = Hole.Middle + Across * (Step * (X + 0.217)) + Along * (Step * (Y + 0.131)) + Hole.Out * Start;
+						const double Was = FirstMet(Off, From, -Hole.Out, 2.0), Now = FirstMet(On, From, -Hole.Out, 2.0);
+						++Lines;
+						if (std::fabs(Was - Now) < 0.0011)
+						{
+							continue;
+						}
+						// (the rim's bevel is a few millimetres of the plate)
+						++Down;
+						if (Now < 0.03 || Now > Hole.Depth + Start + 0.008)
+						{
+							char Line[200];
+							std::snprintf(Line, sizeof(Line), "%s: a line at %.3f %.3f of its middle met something at %.3f and now at %.3f", Lid.c_str(), Step * (X + 0.217), Step * (Y + 0.131), Was, Now);
+							Why = Line;
+						}
+					}
+				}
+				const double Large = static_cast<double>(Down) * Step * Step / Hole.Area;
+				// (two lids side by side: the lines find both openings)
+				bool bTwo = false;
+				for (size_t J = 0; J < On.Holes.size(); ++J)
+				{
+					bTwo = bTwo || (J != I && On.Holes[J].Depth > 0.0 && (On.Holes[J].Middle - Hole.Middle).Length() < 2.0 * Reach);
+				}
+				if (Why.empty() && (Large < 0.9 || (Large > 1.1 && !bTwo)))
+				{
+					char Line[160];
+					std::snprintf(Line, sizeof(Line), "%s: %.2f of its opening's size leads down", Lid.c_str(), Large);
+					Why = Line;
+				}
+			}
+			Models += !On.Holes.empty();
+			if (!Why.empty())
+			{
+				std::printf("  FAIL %s: %s\n", Name.c_str(), Why.c_str());
+				++Failures;
+			}
+		}
+		std::printf("  %zu openings under the lids of %zu models, the shallowest %.2f m deep, at most %zu triangles more a model; %zu lines dropped on them\n", Opened, Models, Shallowest, MostMore, Lines);
+		std::printf("  loading them all: %.0f ms with the row off, %.0f ms with it on\n", MsOff, MsOn);
+		std::printf("  every lid opens onto a well, and nothing else of her changed %s\n\n", Failures == 0 && Opened > 50 ? "ok" : "FAILED");
+		return Failures + (Opened > 50 ? 0 : 1);
+	}
+
 	// ---- The burnt coat (release 2, Dress::bBurntCoat, the trial word "burntcoat").
 
 	/**
@@ -1325,6 +1504,11 @@ int main(int argc, char** argv)
 	{
 		return CheckBurntCoat(Content) ? 1 : 0;
 	}
+	// (LAND_KIT_ONLY_HATCHES: the openings under the hatches alone)
+	if (std::getenv("LAND_KIT_ONLY_HATCHES"))
+	{
+		return CheckOpenHatches(Content) ? 1 : 0;
+	}
 	// (LAND_KIT_ONLY_TEAMGUNS: the support teams' weapons alone)
 	if (std::getenv("LAND_KIT_ONLY_TEAMGUNS"))
 	{
@@ -1490,6 +1674,7 @@ int main(int argc, char** argv)
 
 	Failures += CheckMarks(Content);
 	Failures += CheckBurntCoat(Content);
+	Failures += CheckOpenHatches(Content);
 	Failures += CheckTeamGuns(Content);
 	if (std::getenv("LAND_KIT_ONLY_MARKS"))
 	{
