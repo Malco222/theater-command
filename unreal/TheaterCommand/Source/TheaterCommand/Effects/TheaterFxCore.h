@@ -1047,6 +1047,7 @@ namespace TheaterFx
 			Rgb Col;
 			double Strength = 0.0; // 1 is a 105 mm shell's flash
 			double Radius = 30.0;
+			bool bFlash = false; // a shot's or a burst's, over in a moment; a fire's or a fireball's burns on
 		};
 		/** The strongest lamps lit at Now, at most Room of them. Day (DayOf the hour's light, 0 at night, 1 by day)
 		 * turns them down to a share and toward a warm white, and puts out small guns' altogether. A flash's lamp is full

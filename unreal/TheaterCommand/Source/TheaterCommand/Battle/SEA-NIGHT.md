@@ -41,8 +41,8 @@ first sight of the enemy, not the first gun. The opening card tells of the moon,
   straight above it makes white decks over black hulls. `-TheaterSeaNightFilm=key,sky,fill,stops,contrast` tries others.
 - Star shells and searchlights (`SeaNightCore` says who lights whom; `FSeaNight` draws) are dimmed for the open lens by `LensShare`.
   `-TheaterSeaNightBeam=lamp,shaft` tries others, `-TheaterSeaNightFight=0` takes the searchlights out of a night battle.
-- The effects kit's lamps (fires, gun flashes, explosions) stand a few metres off the steel, so less of them is left (`NightFires`, by
-  `FBattleEffects::SetLampShare`): a burning bridge was a white patch at the star shells' share.
+- The effects kit's fires and fireballs burn a few metres off the steel, so less of their lamps is left (`NightFires`, by
+  `FBattleEffects::SetFireLampShare`): a burning bridge was a white patch at the star shells' share. A gun's flash keeps all of its light.
 - A shaft of light is one strip through the lamp that faces the eye. It goes out before the point it runs away to, or it would stop there with a
   hard edge; an eye inside it sees the lamp, not the shaft; and one that sweeps past close by is let go, or it is a wall of haze cut by the
   first hull. `M_Glow` has no picture of its own, so a round light is a fan of points that falls off, never four corners.

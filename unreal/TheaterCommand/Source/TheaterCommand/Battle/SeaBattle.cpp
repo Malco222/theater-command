@@ -2647,7 +2647,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		Night.SetLamps(bFilmNight ? NightLamps : 1.0);
 		if (bFilmNight && Effects)
 		{
-			Effects->SetLampShare(NightFires);
+			Effects->SetFireLampShare(NightFires);
 		}
 		// (step 11(f): the moon and the stars on their unfogged dome, at night only, laid at the first cut; the cover is
 		// counted here once, and the moon once, by the core's StarShare)
