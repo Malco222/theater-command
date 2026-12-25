@@ -308,6 +308,8 @@ namespace
 					}
 				}
 			}
+			// (a key still down as the battle ends is let go soon after: flown on over empty water, the card stands there by his own hand)
+			if (Manner == "look" && S.Live.Over() && OverFor > 1.5) S.Hands = SeaFreeEye::Hands();
 
 			const auto Began = std::chrono::steady_clock::now();
 			S.Frame(Step);

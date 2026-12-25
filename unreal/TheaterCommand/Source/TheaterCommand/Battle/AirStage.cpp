@@ -3031,12 +3031,34 @@ void AAirStage::MoveShip(FShip& Ship, double Now)
 		Ship.NextChurn = Now + Shown.FRandRange(4.0f, 6.0f);
 		const FRotator Turned(0.0, Ship.Yaw, 0.0);
 		const FVector Along = Turned.RotateVector(FVector::ForwardVector), Abeam = Turned.RotateVector(FVector::RightVector);
-		const int32 Churns = FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7);
-		for (int32 K = 0; K < Churns; ++K)
+		const auto Boil = [&](double From, double To, int32 Churns)
 		{
-			const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns - 0.5;
-			const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
-			Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * (Share * Ship.Long) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			for (int32 K = 0; K < Churns; ++K)
+			{
+				const double Share = (K + Shown.FRandRange(0.2f, 0.8f)) / Churns;
+				const double Off = (Ship.Beam * 0.5 + Shown.FRandRange(0.5f, 3.0f)) * (K % 2 ? 1.0 : -1.0);
+				Effects->ShellOfSize(GetActorTransform().TransformPosition(At + (Along * FMath::Lerp(From, To, Share) + Abeam * Off) * UnitsPerMetre), TEXT("churn"), TEXT("water"));
+			}
+		};
+		if (Ship.Fore && Ship.bTorn)
+		{
+			// (each part of a ship torn in two only where the sea still breaks along it, closer together and twice as often)
+			Ship.NextChurn = Now + Shown.FRandRange(2.0f, 3.2f);
+			const double CutX = Ship.Cut * Ship.Long;
+			for (const bool bFore : { true, false })
+			{
+				const double Long = bFore ? 0.5 * Ship.Long + CutX : 0.5 * Ship.Long - CutX;
+				double From = 0.0, To = 0.0;
+				ShipTorn::Awash(ShipTorn::Lies(T, Long < 0.5 * Ship.Long, Long, Ship.High), Long, 0.28 * Ship.Beam, 0.25 * Ship.Beam, From, To);
+				if (From < Long - 0.5)
+				{
+					Boil(CutX + (bFore ? -From : From), CutX + (bFore ? -To : To), FMath::Clamp(FMath::RoundToInt((To - From) / 20.0), 1, 5));
+				}
+			}
+		}
+		else
+		{
+			Boil(-0.5 * Ship.Long, 0.5 * Ship.Long, FMath::Clamp(FMath::RoundToInt(Ship.Long / Shown.FRandRange(25.0f, 30.0f)), 1, 7));
 		}
 	}
 	if (Depth >= Ship.High + 25.0)

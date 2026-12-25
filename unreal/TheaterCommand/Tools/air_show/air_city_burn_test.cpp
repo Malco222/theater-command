@@ -1137,7 +1137,7 @@ namespace
 		const std::string Lay = Body(Scene, "void AAirBattle::Raise()");
 		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
 		Check(WholeAt < FineAt && FineAt < LaidAt && LaidAt != std::string::npos && Count(Lay, "if (FLandLive::RuleNow(TEXT(\"flyFineShips\")))") == 1, "ships burnt whole and the finer ships are asked for before the ships are laid", "");
-		Check(!Sea.empty() && Count(Sea, "SetWholeFires") == 0 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as they did", "");
+		Check(!Sea.empty() && Count(Sea, "SetWholeFires") == 1 && Sea.find("Stage->SetWholeFires(bStruck, bStruck);") != std::string::npos && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn whole only with the struck ships' row (seastruck)", "");
 		Check(Count(Rules, "{ TEXT(\"flyFineShips\"), TEXT(\"Detailed ships under the bombers\")") == 1 && Count(Rules, "TEXT(\"TheaterAirNoFineShips\"), false, TEXT(\"TheaterAirFineShips\") }") == 1
 			&& Count(Ship, "{ TEXT(\"flyFineShips\"), EKind::LandRule") == 1, "the row flyFineShips on the card and in the ship list", "");
 		const std::string Tick = Body(Scene, "void AAirBattle::Tick("), Aim = Body(Scene, "bool AAirBattle::BombEyeAim("), Play_ = Body(Scene, "void AAirBattle::PlayEffects()");

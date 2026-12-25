@@ -97,7 +97,9 @@ namespace KitFires
 		for (size_t K = 0; K < 3; ++K) { Lit[K] = std::pow(std::max(Paint[K], 0.0f), 2.2f) * Brightness * (Shade[K] + (1.0f - Shade[K]) * Lights); }
 		const float Thin = 1.0f - std::clamp((S[3] - Film[4]) / std::max(1.0f - Film[4], 0.02f), 0.0f, 1.0f);
 		const float Gone = 1.0f - std::clamp((1.0f - OwnV) * 6.0f, 0.0f, 1.0f);
-		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * (1.0f - Thin * std::sqrt(Thin)) * (1.0f - Film[5] * Gone * Gone), 0.0f, 1.0f));
+		const float Edge = 2.0f * OwnU - 1.0f, Rag = 0.5f + 0.3f * std::sin(17.0f * OwnU + 0.21f * Frame) + 0.2f * std::sin(41.0f * OwnU - 0.33f * Frame);
+		const float Stands = std::clamp((1.0f - OwnV - 0.015f) / (0.012f + (0.06f + 0.08f * Edge * Edge) * Rag), 0.0f, 1.0f);
+		return Chip::float4(Lit[0], Lit[1], Lit[2], std::clamp(Paint[3] * (1.0f - Thin * std::sqrt(Thin)) * (1.0f - Film[5] * Gone * Gone) * Stands * Stands * (3.0f - 2.0f * Stands), 0.0f, 1.0f));
 	}
 
 	constexpr float WreckGain = 1.6f; // (build_sea_film's)

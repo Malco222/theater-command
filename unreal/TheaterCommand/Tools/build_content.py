@@ -5915,7 +5915,9 @@ def build_sea_fire_or_tell():
 # (TheaterFx::Battle::SetFilmWater; Tools/sea_splash). Water is white by the light it scatters: a picture holds how much light
 # reaches each spot from the right (red), from above (green) and from the left (blue), and what none reaches is not black but
 # the grey-blue of the sky's own light in it, WaterShade; its alpha is what it hides, eaten from its thin edges in by Wear.x, and
-# Wear.y is how far its foot is lost in the white water round it, from high up.
+# Wear.y is how far its foot is lost in the white water round it, from high up. Its foot is ragged (Stands): it thins out over
+# its last metres, higher in some places than in others and most at its two corners, and that line moves as the film runs, for
+# cut by a flat sea it ended in a ruled edge (the owner's MacBook Air, 25 December).
 # Where Shows.x is 7 it is what a blast throws off a ship, and where it is 8 one great piece of it turning over, both out of a
 # third sheet (TheaterFx::Battle::SetFilmWreck; Tools/ship_debris): the blast's 56 pictures eight to a row, and under them the
 # four pieces' 32 each, a row to a piece. A picture holds how pale each spot is under the light from the right, from above and
@@ -5963,7 +5965,10 @@ if (Shows.x > 0.5)
 		Lit *= WaterShade + (1.0 - WaterShade) * Lights;
 		float Thin = 1.0 - saturate((Film.a - Wear.x) / max(1.0 - Wear.x, 0.02));
 		float Gone = 1.0 - saturate((1.0 - Own.y) * 6.0);
-		There *= (1.0 - Thin * sqrt(Thin)) * (1.0 - Wear.y * Gone * Gone);
+		float Edge = 2.0 * Own.x - 1.0;
+		float Rag = 0.5 + 0.3 * sin(17.0 * Own.x + 0.21 * Frame) + 0.2 * sin(41.0 * Own.x - 0.33 * Frame);
+		float Stands = smoothstep(0.0, 1.0, (0.985 - Own.y) / (0.012 + (0.06 + 0.08 * Edge * Edge) * Rag));
+		There *= (1.0 - Thin * sqrt(Thin)) * (1.0 - Wear.y * Gone * Gone) * Stands;
 	}
 	else
 	{
