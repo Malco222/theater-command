@@ -3225,6 +3225,24 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 		PX = FMath::Clamp(PX, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
 		PY = FMath::Clamp(PY, FieldTop, FMath::Max(FieldTop, Size.Y - PH - 8.0));
+		if (bTagRoom)
+		{
+			// (the reports and the sign of what is happening are drawn over it, and covered its name: it stands under them,
+			// and beside its tag where that would lay it on the tag)
+			auto OnIt = [&](const FSlateRect& R) -> bool { return R.Right > R.Left && PX < R.Right && R.Left < PX + PW && PY < R.Bottom && R.Top < PY + PH; };
+			for (int32 Pass = 0; Pass < NewsBoxes.Num(); ++Pass)
+			{
+				for (const FSlateRect& News : NewsBoxes)
+				{
+					PY = OnIt(News) ? News.Bottom + 6.0 : PY;
+				}
+			}
+			if (Box && OnIt(Box->Rect))
+			{
+				PX = Size.X - Box->Rect.Right >= Box->Rect.Left ? Box->Rect.Right + 8.0 : Box->Rect.Left - PW - 8.0;
+				PX = FMath::Clamp(PX, 8.0, FMath::Max(8.0, Size.X - PW - 8.0));
+			}
+		}
 		// (over everything of his screen, the map of the field too: layers 31 and 32)
 		Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 31);
 		Fill(PX, PY, PW, PH, Paper, 31);
