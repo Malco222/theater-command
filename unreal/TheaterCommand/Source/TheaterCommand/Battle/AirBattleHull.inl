@@ -303,7 +303,7 @@ void AAirBattle::NearRoomFor(const std::vector<AirShow::PlaneOut>& Drawn, const 
 			continue;
 		}
 		const double Away = FVector::Dist(World(P.At.X, P.At.Y, P.At.Z), EyeAt) / UnitsPerMetre;
-		if (AirNearest::Wanted(Made->bNear, Made->bBay && P.Bay > 0.0, Away) && NearShared(*Made))
+		if (AirNearest::Wanted(Made->bNear || FarStruck(*Made, P.Key), Made->bBay && P.Bay > 0.0, Away) && NearShared(*Made))
 		{
 			(Made->bFine ? B17s : Others).push_back(AirNearest::Ask{ P.Key, Away, Made->bNear, Made->bNearMade });
 		}

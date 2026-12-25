@@ -4236,6 +4236,8 @@ def build_air_glass_or_tell():
 
 AIR_TEXTURES = "/Game/Campaign/Textures/Air"
 HULL_SHEETS = [("B17New", sheet, kind) for sheet in "AB" for kind in ("Colour", "Normal", "Finish")]
+# (what the materials name in their place: 8 by 8, plain, "AirBlank_A_<kind>.png")
+HULL_BLANKS = [("AirBlank", "A", kind) for kind in ("Colour", "Normal", "Finish")]
 
 
 def hull_folder():
@@ -4304,7 +4306,7 @@ def other_hulls_or_tell():
             unreal.log_error(f"Theater Command: the painted sheets of {kind} were not brought in (it flies in its plain paint):\n" + traceback.format_exc())
 
 
-def build_air_hull(name="M_AirHull", ink=False):
+def build_air_hull(name="M_AirHull", ink=False, far=False):
     """AN AIRCRAFT WEARING PAINTED SHEETS (release 2, the Battle rules card's row flyB17New, AIR-SCENE item 120; Brian, 22
     December 2026: "can you redo the b-17 bombers"). Her skin close to is a mesh of its own (Battle/AirHull) that reads
     three pictures by its first texture coordinate: her colour, times each point's own (as a picture file keeps it: Power
@@ -4316,16 +4318,28 @@ def build_air_hull(name="M_AirHull", ink=False):
     ink (M_AirHullInk): the paint laid over her, a country's star, her number, a group's colours: each point's colour as
     it is given, darkened and lightened as the sheet under it is about its own middle, so seams, rivets and wear show
     through it ("InkThrough" how much), with the skin's own bumps and finish; or by the sheet's dirt alone ("InkPlain").
+    far (M_AirHullFar, M_AirHullFarInk; the row flyFarPaint, Battle/AirFar.h): the same two for the aircraft past 300 m, drawn
+    as copies of one mesh, so what is each one's own comes with her copy as six numbers (AirFar::OwnOf): how worn, the
+    sway of it, where, her tone, and of what is laid over her how white and how much shows through, the last three times the
+    ink's. Her rivets are finer than a pixel there, so they are not read. Her panes are painted on the paint's mesh, known by
+    their alpha, 0: a plain colour, dull, with none of the dirt.
+    The pictures named here are 8 by 8 stand-ins: the game puts her own in, and a sheet named here would be held in memory
+    whichever aircraft wore the ink.
     "HullEdition" is the game's stale-asset sentinel, never set by it (Battle/AirHull.h, AirHull::Edition): change both
     with any change to these nodes. Tools/air_show/air_hull_material.py runs them on plain numbers."""
-    sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_B17New_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
+    sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_AirBlank_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
     if None in sheets.values():
-        raise RuntimeError(f"{AIR_TEXTURES}'s sheets are not there: TC_REBUILD=M_AirHull brings them in")
+        raise RuntimeError(f"{AIR_TEXTURES}'s stand-in sheets are not there")
     m = new_material(name)
+    if far:
+        m.set_editor_property("used_with_instanced_static_meshes", True)
 
     def sheet(kind, x, y, **more):
         return node(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name=kind, texture=sheets[kind],
                     sampler_type=sampler_for(sheets[kind]), **more)
+
+    def hers(index, x, y):
+        return node(m, unreal.MaterialExpressionPerInstanceCustomData, x, y, data_index=index)
     own = sheet("Colour", -2400, 0)
     finish_of = sheet("Finish", -2400, 700)
     points = node(m, unreal.MaterialExpressionPower, -2200, -300, const_exponent=2.2)
@@ -4357,7 +4371,10 @@ def build_air_hull(name="M_AirHull", ink=False):
         connect(plus(m, times(m, marked, 0.6931472 / 16.0, -1950, 650), 1.0, -1900, 650), "", light_of, "Base")
         share = lerp(m, share, light_of, plain, -1750, 400)
         kept = node(m, unreal.MaterialExpressionMin, -1550, 100)
-        _feed(m, kept, "A", lerp(m, 1.0, share, scalar(m, "InkThrough", 0.7, -1850, 250), -1700, 100))
+        through = scalar(m, "InkThrough", 0.7, -1850, 250)
+        if far:
+            through = times(m, times(m, through, hers(5, -1850, 320), -1780, 280), (vertex, "A"), -1740, 250)
+        _feed(m, kept, "A", lerp(m, 1.0, share, through, -1700, 100))
         _feed(m, kept, "B", 1.35)
         paint = times(m, points, kept, -1400, 0)
     else:
@@ -4367,13 +4384,17 @@ def build_air_hull(name="M_AirHull", ink=False):
         # (0, the default) or worn further (over 0). "HullLean" sways that across her, a wave "HullRuns" turns long over
         # her place on the slant from tip to tip (each point's alpha, AirHull::MeshOf), so that one engine is filthy and
         # the next has been washed. "HullMost" is the most a chip may lighten, in doublings.
-        across = plus(m, times(m, (vertex, "A"), scalar(m, "HullRuns", 5.3, -2400, -650), -2200, -650), scalar(m, "HullPhase", 0.0, -2400, -550), -2050, -600)
+        across = plus(m, times(m, (vertex, "A"), scalar(m, "HullRuns", 5.3, -2400, -650), -2200, -650), hers(2, -2400, -550) if far else scalar(m, "HullPhase", 0.0, -2400, -550), -2050, -600)
         sway = node_from(m, unreal.MaterialExpressionSine, across, -1900, -600, period=1.0)
-        worn = plus(m, times(m, sway, scalar(m, "HullLean", 0.0, -1900, -500), -1750, -550), scalar(m, "HullWorn", 0.0, -1900, -400), -1600, -500)
+        worn = plus(m, times(m, sway, hers(1, -1900, -500) if far else scalar(m, "HullLean", 0.0, -1900, -500), -1750, -550),
+                    hers(0, -1900, -400) if far else scalar(m, "HullWorn", 0.0, -1900, -400), -1600, -500)
         marked = plus(m, times(m, (finish_of, "R"), 255.0 / 32.0, -2200, -450), -128.0 / 32.0, -2050, -450)
-        doubled = node(m, unreal.MaterialExpressionMin, -1300, -450)
-        _feed(m, doubled, "A", times(m, marked, worn, -1450, -450))
-        _feed(m, doubled, "B", scalar(m, "HullMost", 4.0, -1450, -350))
+        doubled = times(m, marked, worn, -1450, -450)
+        if not far:  # (none of the looks the far ones are given is worn further than painted: air_far_test)
+            most = node(m, unreal.MaterialExpressionMin, -1300, -450)
+            _feed(m, most, "A", doubled)
+            _feed(m, most, "B", scalar(m, "HullMost", 4.0, -1450, -350))
+            doubled = most
         # (two to that power, as its sixteenth part's sixteenth power: 1 exactly at none, a twentieth short at two doublings)
         light_of = node(m, unreal.MaterialExpressionPower, -850, -450, const_exponent=16.0)
         connect(plus(m, times(m, doubled, 0.6931472 / 16.0, -1150, -450), 1.0, -1000, -450), "", light_of, "Base")
@@ -4382,11 +4403,16 @@ def build_air_hull(name="M_AirHull", ink=False):
         # alone, or the metal under a chip in it comes out lilac. No new edition for it: untinted, she is as she was)
         unpainted = one_in(m, unreal.MaterialExpressionSaturate, times(m, (finish_of, "B"), 2.0, -1100, -250), -950, -250)
         paint = times(m, paint, lerp(m, vector(m, "HullTint", (1.0, 1.0, 1.0, 1.0), -950, -350), 1.0, unpainted, -750, -300), -550, -200)
-    paint = times(m, paint, scalar(m, "HullTone", 1.0, -1400, 150), -400, 0)
+    tone = scalar(m, "HullTone", 1.0, -1400, 150)
+    if far:
+        tone = times(m, tone, hers(4 if ink else 3, -1400, 230), -1200, 180)
+        tone = lerp(m, 1.0, tone, (vertex, "A"), -1050, 180) if ink else tone
+    paint = times(m, paint, tone, -400, 0)
     to_property(paint, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    relief = lerp(m, node(m, unreal.MaterialExpressionConstant3Vector, -2400, 1300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)),
-                  (sheet("Normal", -2400, 1100), "RGB"), scalar(m, "HullRelief", 1.0, -2200, 1300), -2000, 1150)
-    to_property(relief, "", unreal.MaterialProperty.MP_NORMAL)
+    if not far:
+        relief = lerp(m, node(m, unreal.MaterialExpressionConstant3Vector, -2400, 1300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)),
+                      (sheet("Normal", -2400, 1100), "RGB"), scalar(m, "HullRelief", 1.0, -2200, 1300), -2000, 1150)
+        to_property(relief, "", unreal.MaterialProperty.MP_NORMAL)
 
     # THE GLARE GUARD (M_AirPaint's): how much of a low sun she mirrors to the eye here, 0 to 1.
     sun = vector(m, "SheenSun", (0.0, 0.0, 0.0, 0.0), -1500, 2600)
@@ -4408,13 +4434,14 @@ def build_air_hull(name="M_AirHull", ink=False):
 
     # Her finish: the sheet's, no smoother than "SheenFloor", and flat paint's where the guard says.
     rough = node(m, unreal.MaterialExpressionMax, -1000, 700)
-    _feed(m, rough, "A", (finish_of, "G"))
+    _feed(m, rough, "A", times(m, (finish_of, "G"), (vertex, "A"), -1200, 700) if far and ink else (finish_of, "G"))
     _feed(m, rough, "B", scalar(m, "SheenFloor", 0.45, -1200, 800))
     to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
     bare = (finish_of, "B")
     if ink:
         bare = times(m, bare, one_in(m, unreal.MaterialExpressionOneMinus, plain, -300, 1250), 0, 1100)
+        bare = times(m, bare, (vertex, "A"), 100, 1150) if far else bare
     else:
         # (fewer chips down to the metal on one less worn: only where wear has lightened her, so that an airscrew's hub or
         # a gun, bare by nature, stays metal)
@@ -4424,7 +4451,7 @@ def build_air_hull(name="M_AirHull", ink=False):
     to_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
 
     # THE FILL (M_AirPaint's, row flySkyFill): nothing until the game sets it.
-    bumped = node(m, unreal.MaterialExpressionPixelNormalWS, 300, 3050)
+    bumped = facing if far else node(m, unreal.MaterialExpressionPixelNormalWS, 300, 3050)
     fill_sky = vector(m, "FillSky", (0.0, 0.0, 0.0, 0.0), 300, 3200)
     fill_below = vector(m, "FillBelow", (0.0, 0.0, 0.0, 0.0), 300, 3350)
     fill_sun = vector(m, "FillSun", (0.0, 0.0, 0.0, 0.0), 300, 3500)
@@ -4453,19 +4480,24 @@ def build_air_hull(name="M_AirHull", ink=False):
     finish(m)
 
 
-def build_air_hull_or_tell(name, ink):
+def build_air_hull_or_tell(name, ink, far=False):
     """M_AirHull (with her six sheets, and every other painted aircraft's, brought in first) and M_AirHullInk: without either
-    the row flyB17New says so once and today's B-17 flies, and every other aircraft in its plain paint. Whatever goes wrong is
-    told, and the rest of the content is built as before."""
+    the row flyB17New says so once and today's B-17 flies, and every other aircraft in its plain paint. M_AirHullFar and
+    M_AirHullFarInk: without either the row flyFarPaint says so once and aircraft past 300 m are drawn as before. Whatever goes
+    wrong is told, and the rest of the content is built as before."""
     import traceback
     try:
-        if not ink:
+        for each in HULL_BLANKS:
+            if not eal.does_asset_exist(f"{AIR_TEXTURES}/T_{'_'.join(each)}"):
+                hull_texture(*each)
+        if not ink and not far:
             for each in HULL_SHEETS:
                 hull_texture(*each)
             other_hulls_or_tell()
-        build_air_hull(name, ink)
+        build_air_hull(name, ink, far)
     except Exception:
-        unreal.log_error(f"Theater Command: {name} was not built (today's finer B-17 flies in the new one's place):\n" + traceback.format_exc())
+        left = "aircraft past 300 m are drawn as before" if far else "today's finer B-17 flies in the new one's place"
+        unreal.log_error(f"Theater Command: {name} was not built ({left}):\n" + traceback.format_exc())
         try:
             if eal.does_asset_exist(f"{MATERIALS}/{name}"):
                 eal.delete_asset(f"{MATERIALS}/{name}")
@@ -5653,9 +5685,11 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (Release 2, 25 December: M_FieldSurface and M_FieldSteel, M_MapSurface without what only the campaign map sets, for the land
 # battle's houses and gear and for the ships' steel, the same: built once when missing. TC_REBUILD=M_FieldSurface,M_FieldSteel
 # after a change to M_MapSurface; M_LandBlades, M_LandSteel, M_LandCrowd, M_LandWall and M_AirPaint are in that form too.)
+# (Release 2, 25 December: M_AirHullFar and M_AirHullFarInk, the painted aircraft past 300 m (the row "flyFarPaint"), the same:
+# built once when missing; TC_REBUILD=M_AirHullFar,M_AirHullFarInk after a change to build_air_hull, whose far form they are.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_MapShroud", build_map_shroud_or_tell), ("M_MapWoods", build_map_woods_or_tell), ("M_MapShade", build_map_shade_or_tell), ("M_MapTown", build_map_town_or_tell), ("M_LandSteel", build_land_steel_or_tell), ("M_FieldSurface", lambda: build_field_paint_or_tell("M_FieldSurface", wears=False)), ("M_FieldSteel", lambda: build_field_paint_or_tell("M_FieldSteel", grained=False)), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirTown", build_air_town_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_AirHullFar", lambda: build_air_hull_or_tell("M_AirHullFar", False, True)), ("M_AirHullFarInk", lambda: build_air_hull_or_tell("M_AirHullFarInk", True, True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandArmour", build_land_armour_or_tell), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandFields", lambda: build_land_surface_or_tell(rows=True)), ("M_LandTracks", lambda: build_land_surface_or_tell(tracks=True)), ("M_LandFieldTracks", lambda: build_land_surface_or_tell(rows=True, tracks=True)), ("M_LandWall", build_land_wall_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandBoughsFilm", lambda: build_land_film_trees_or_tell("M_LandBoughsFilm", lambda: build_land_leaves("M_LandBoughsFilm", "T_LandBoughsFilm", edges=True, film=True))), ("M_LandBark", lambda: build_land_film_trees_or_tell("M_LandBark", build_land_bark)), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandFilmSky", build_land_film_sky_or_tell), ("M_LandRiver", build_land_river_or_tell), ("M_LandGrass", build_land_grass_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_FleetSea", build_fleet_sea_or_tell), ("M_SeaFoam", build_sea_foam), ("M_ShipSteel", build_ship_steel_or_tell), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

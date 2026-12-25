@@ -16,7 +16,8 @@ class UMaterialInterface;
  *   M_FieldSteel    what may be worn, with no unevenness of its own: the ships' steel.
  * They have none of the numbers "Drawn", "SkyOn", "Grey", "WakeTone", "FigureFill", "FigureSun" and "Tooth": what needs one
  * is made on M_MapSurface (the pilot's silk under his parachute, LandBattleAir.cpp).
- * "tc.Speed.FieldPaint" 1 (default) uses them, 0 M_MapSurface as before; read as a battle opens.
+ * "tc.Speed.FieldPaint" 1 uses them, 0 M_MapSurface as before; read as a battle opens. 0 as it comes: the sums are proven alike,
+ * but the Mac has not timed it yet nor two stills of one moment been laid side by side there.
  */
 namespace FieldPaint
 {

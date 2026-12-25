@@ -30,6 +30,7 @@ RAYS = 96                                       # ways out of her each corner of
 DEEP = 0.35                                     # (the open sky a fitting deep in her sees, at most)
 SEEN = np.array([[1, 0, 0.05], [0, 1, 0.07], [0.02, 0, 1], [0.7, 0.6, 0.35], [0.7, -0.6, -0.4], [-0.8, 0.4, 0.4]])      # (the ways her outline is measured from)
 GRID, MOST = 0.06, 0.12                         # (how finely, and the most a level is let out: metres)
+PANE = (43, 66, 84)                             # (what every aircraft's model file paints its glass)
 ABSOLUTE, PRUNE, PERMISSIVE = 1 << 2, 1 << 3, 1 << 5
 LIB = None
 
@@ -184,6 +185,14 @@ def far_of(pack):
     return levels, int((sky > 0).sum()), len(sky), [filled(L, whole) for L in levels]
 
 
+def glazed(levels):
+    """her panes in the colour every aircraft's model file gives them (its paint "glass"): the new B-17's are kept white, for
+    the clear glass she wears close to, and white panes far off would be lamps"""
+    for m in (L[2] for L in levels):
+        if m is not None and (m["C"][:, :3] == 255).all(): m["C"][:, :3] = PANE
+    return levels
+
+
 def write(path, was, levels):
     q16 = lambda v: np.clip(np.round(np.asarray(v) * 32767), -32767, 32767).astype("<i2")
     P0 = np.concatenate([m["P"] for m in levels[0] if m is not None])
@@ -204,7 +213,7 @@ def main():
     hull = os.path.join(a.game, "Content", "Models", "Hull"); out = a.out or os.path.join(hull, "Far"); os.makedirs(out, exist_ok=True)
     for kind in a.kinds or sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(hull, "*.hull"))):
         t0 = time.time(); f = os.path.join(hull, kind + ".hull"); pack = read(f)
-        levels, kept, of, by = far_of(pack); size = write(os.path.join(out, kind + ".hull"), open(f, "rb").read(44), levels)
+        levels, kept, of, by = far_of(pack); glazed(levels); size = write(os.path.join(out, kind + ".hull"), open(f, "rb").read(44), levels)
         many = [sum(0 if m is None else len(m["T"]) for m in L) for L in levels]
         print(f"{kind:15s} {of:7,} triangles, {kept:7,} seen from outside; far {many[0]:5,} / {many[1]:5,} / {many[2]:5,}; {size / 1024:.0f} KB; let out {', '.join(f'{100 * b:.1f}' for b in by)} cm; {time.time() - t0:.1f} s", flush=True)
 

@@ -7,8 +7,8 @@
 namespace
 {
 	TAutoConsoleVariable<int32> CVarFieldPaint(
-		TEXT("tc.Speed.FieldPaint"), 1,
-		TEXT("1 draws a battle's houses, gear, stage ground and ships on the painted surface without the campaign map's own parts, which a battle never uses; 0 on the map's surface, as before. Read as a battle opens. The same picture either way."));
+		TEXT("tc.Speed.FieldPaint"), 0,
+		TEXT("1 draws a battle's houses, gear, stage ground and ships on the painted surface without the campaign map's own parts, which a battle never uses; 0 (as it comes, until the Mac has timed it) on the map's surface, as before. Read as a battle opens. The same picture either way."));
 
 	UMaterialInterface* Form(const TCHAR* Name, UMaterialInterface* Map, bool& bTold)
 	{
