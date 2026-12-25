@@ -2806,6 +2806,7 @@ SEA_TRUE = {
     "Caps": 0.8,         # whitecaps: how many
     "Reach": (0.05, 0.36),  # how far out the foam at a shore lies, in a bay and on an open coast
     "Open": (0.12, 0.34),   # what the Shore picture calls a bay, and what an open coast
+    "Lee": 0.2, "Faces": (-0.45, 0.6),  # how much of the surf a coast in the lee keeps; how far a coast must face the wind for all of it
     "Rough": 0.42, "Shine": 0.35,
 }
 
@@ -2888,7 +2889,33 @@ def build_sea_true(name="M_SeaTrue"):
     swelling = times(m, scalar(m, "Swell", 1.3, -1800, 900), 1.0 / 1.3, -1650, 900)
     chopping = times(m, scalar(m, "Chop", 0.55, -1800, 1050), 1.0 / 0.55, -1650, 1050)
     windy = plus(m, times(m, (gusts, "G"), 1.15, -1650, 1150), 0.25, -1500, 1150)
-    open_coast = eased(b["Open"][0], b["Open"][1], (shore, "R"))
+    # (Which way the coast faces: offshore is the way the distance from land grows, worked out from how that distance and the
+    # place on the table change from one pixel to the next. The swell runs with the wind: it breaks on the coasts it runs in
+    # on and leaves the lee sides quiet, or every island wears the same white collar.)
+    DDX, DDY = unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY
+    px, py = one_in(m, DDX, flat, -3300, 5200), one_in(m, DDY, flat, -3300, 5350)
+    ax, ay = one_in(m, DDX, offshore, -3300, 5500), one_in(m, DDY, offshore, -3300, 5650)
+
+    def part(of, red, x, y):
+        return node_from(m, MASK, of, x, y, r=red, g=not red, b=False, a=False)
+
+    def minus(p, q, x, y):
+        return plus(m, p, times(m, q, -1.0, x - 100, y + 60), x, y)
+
+    turn = minus(times(m, part(px, True, -3100, 5200), part(py, False, -3100, 5260), -2950, 5200), times(m, part(px, False, -3100, 5320), part(py, True, -3100, 5380), -2950, 5320), -2800, 5200)
+    out_x = minus(times(m, ax, part(py, False, -3100, 5500), -2950, 5500), times(m, ay, part(px, False, -3100, 5560), -2950, 5560), -2800, 5500)
+    out_y = minus(times(m, ay, part(px, True, -3100, 5640), -2950, 5640), times(m, ax, part(py, True, -3100, 5700), -2950, 5700), -2800, 5640)
+    # (times `turn` and not over it: only its sign matters, since the way is brought to a length of one; far out, where the
+    # distance no longer grows, there is no way, and the coast faces neither to nor from the wind)
+    out = times(m, pair(m, out_x, out_y, -2650, 5500), turn, -2500, 5500)
+    long = node(m, DOT, -2350, 5650)
+    connect(out, "", long, "A")
+    connect(out, "", long, "B")
+    against = node(m, DOT, -2350, 5500)
+    connect(out, "", against, "A")
+    connect(node(m, unreal.MaterialExpressionConstant2Vector, -2500, 5800, r=-math.cos(math.radians(wind)), g=-math.sin(math.radians(wind))), "", against, "B")
+    facing = over(m, against, one_in(m, unreal.MaterialExpressionSquareRoot, plus(m, long, 1e-9, -2200, 5650), -2100, 5650), -1950, 5500)
+    open_coast = times(m, eased(b["Open"][0], b["Open"][1], (shore, "R")), lerp(m, b["Lee"], 1.0, eased(b["Faces"][0], b["Faces"][1], facing), -200, 5500), -100, 5500)
     # 1. How the water leans: the long swell, the sea the wind raises on it, and the chop, all quieter close to land.
     rough_water = times(m, windy, swelling, -1350, 1150)
     leans = plus(m, plus(m, lean(*swell, times(m, swelling, b["LeanSwell"], -1350, 900)), lean(*seas, times(m, rough_water, b["LeanSeas"], -1200, 1150)), -850, 1500),
@@ -2902,13 +2929,14 @@ def build_sea_true(name="M_SeaTrue"):
                          times(m, times(m, plus(m, (seas[0], "B"), -0.5, -1650, 1400), windy, -1500, 1400), 1.0, -1350, 1400), -1200, 1300), swelling, -1050, 1300)
     light = times(m, plus(m, times(m, high, b["Heave"], -900, 1300), 1.0, -750, 1300), plus(m, times(m, (gusts, "G"), -b["Patches"], -900, 1400), 1.12 + 0.5 * b["Patches"], -750, 1400), -600, 1300)
     body = times(m, lerp(m, graded, brightness_of(m, graded, -600, -300), b["Greyer"], -450, -300), times(m, light, b["Body"], -450, 1300), -300, 0)
+    body = plus(m, body, times(m, vector(m, "SeaDeep", (0.0012, 0.0045, 0.0105, 1.0), -600, 100), light, -450, 100), -300, 100)
     body = plus(m, body, times(m, vector(m, "SeaGreen", (0.005, 0.014, 0.0126, 1.0), -450, 200), one_in(m, SAT, times(m, high, 1.6, -900, 1200), -750, 1200), -300, 200), -150, 0)
     seen = node(m, DOT, 50, 1500)
     connect(normal, "", seen, "A")
     connect(node(m, unreal.MaterialExpressionCameraVectorWS, -100, 1650), "", seen, "B")
     away = one_in(m, INV, one_in(m, SAT, seen, 200, 1500), 350, 1500)
     mirrored = times(m, times(m, away, away, 500, 1500), times(m, away, b["Sky"], 500, 1600), 650, 1500)
-    colour = plus(m, body, times(m, vector(m, "SeaSky", (0.30, 0.36, 0.42, 1.0), 500, 300), mirrored, 800, 300), 950, 0)
+    colour = plus(m, body, times(m, vector(m, "SeaSky", (0.265, 0.35, 0.435, 1.0), 500, 300), mirrored, 800, 300), 950, 0)
     # 3. The shallows: paler and greener, their edge as ragged as a sandbank's.
     ragged, uneven = (shores, "B"), (shores, "A")
     shoal = eased(0.55, 0.0, plus(m, plus(m, offshore, times(m, ragged, 0.25, -1050, 700), -900, 700), -0.125, -780, 700))
@@ -2921,9 +2949,9 @@ def build_sea_true(name="M_SeaTrue"):
     lies = one_in(m, SAT, one_in(m, INV, over(m, offshore, reach, -500, 500), -380, 500), -260, 500)
     breaking = plus(m, times(m, (seas[0], "A"), 0.6, -1650, 1900), times(m, (swell[0], "A"), 0.4, -1650, 2000), -1500, 1900)
     torn = plus(m, times(m, (lace, "R"), 0.7, -1500, 2100), 0.3, -1350, 2100)
-    fringe = eased_from(plus(m, times(m, lies, -1.0, -1200, 2200), 0.95, -1080, 2200), 0.8, plus(m, times(m, (lace, "R"), 0.7, -1350, 2200), times(m, breaking, 0.3, -1350, 2300), -1200, 2300))
+    fringe = eased_from(plus(m, times(m, lies, -1.05, -1200, 2200), 1.0, -1080, 2200), 0.8, plus(m, times(m, (lace, "R"), 0.7, -1350, 2200), times(m, breaking, 0.3, -1350, 2300), -1200, 2300))
     zone = times(m, times(m, eased(0.7, 0.1, offshore), open_coast, -150, 2400), eased(0.22, 0.6, plus(m, times(m, uneven, 0.45, -1200, 2500), times(m, ragged, 0.55, -1200, 2600), -1080, 2500)), 0, 2400)
-    rolling = times(m, eased_from(plus(m, times(m, zone, -0.5, 100, 2700), 0.98, 220, 2700), 0.24, breaking), torn, 350, 2700)
+    rolling = times(m, eased_from(plus(m, times(m, zone, -0.52, 100, 2700), 1.0, 220, 2700), 0.24, breaking), torn, 350, 2700)
     much = plus(m, times(m, times(m, (gusts, "G"), (gusts, "G"), -1500, 2800), -0.10 * b["Caps"], -1350, 2800), 1.0 - 0.045 * b["Caps"] - 0.06, -1200, 2800)
     caps = times(m, times(m, eased_from(much, 0.12, plus(m, times(m, (swell[0], "A"), 0.55, -1500, 2900), times(m, (seas[0], "A"), 0.45, -1500, 3000), -1350, 2900)), torn, 100, 2900),
                  times(m, eased(0.15, 0.5, offshore), one_in(m, SAT, swelling, -100, 3000), 0, 3000), 250, 2900)

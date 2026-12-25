@@ -16,6 +16,7 @@
 #include "Campaign/CampaignSnowLook.h" // (release 2, winter that looks like winter: tc.Map.TrueSnow)
 #include "Campaign/CampaignSoftFog.h" // (release 2, the fog of war as mist: tc.Map.SoftFog)
 #include "Campaign/CampaignTrueLand.h" // (release 2, the land as it lies: tc.Map.TrueWoods, TrueFields, TrueRivers, TrueSmoke)
+#include "Campaign/CampaignTrueSea.h" // (release 2, the sea as it looks from a bomber: tc.Map.TrueSea)
 #include "Campaign/CampaignTrueWoods.h"
 #include "Campaign/MapRivers.h"
 #include "Campaign/MapSmoke.h"
@@ -2635,8 +2636,9 @@ void ACampaignMapActor::LandVector(FName Name, const FLinearColor& Value)
 
 void ACampaignMapActor::SeaScalar(FName Name, float Value)
 {
-	if (SeaMaterial) { SeaMaterial->SetScalarParameterValue(Name, Value); }
-	if (Name == TEXT("Surf"))
+	const bool bSurf = Name == TEXT("Surf");
+	if (SeaMaterial) { SeaMaterial->SetScalarParameterValue(Name, bSurf ? Value * SurfFromHere : Value); }
+	if (bSurf)
 	{
 		// (the water's-edge line: the coarse world sheet has none, and a fine sheet's fades with the eye's height)
 		SurfNow = Value;
@@ -2668,7 +2670,7 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 	// (From the top, waves so small crawl like static: the chop goes as its crests come under about six pixels
 	// apart, and the swell after it. On the paper map there is nothing: the material sees to that.)
 	const float Chopping = 1.0f - FMath::SmoothStep(6500.0f, 9500.0f, CameraDistance);
-	const float Swelling = 1.0f - FMath::SmoothStep(13000.0f, 20000.0f, CameraDistance);
+	const float Swelling = bTrueSea ? TrueSea::SwellAt(CameraDistance) : 1.0f - FMath::SmoothStep(13000.0f, 20000.0f, CameraDistance);
 	SeaScalar(TEXT("Swell"), 1.3f * Hour * Swelling * Moves);
 	SeaScalar(TEXT("Chop"), 0.55f * Hour * Chopping * Moves);
 	SeaScalar(TEXT("Shallows"), (1.0f - Moon) * Chopping * Moves); // (no flicker in the shallows by night)
@@ -2685,6 +2687,29 @@ void ACampaignMapActor::UpdateSeaMotion(float CameraDistance, const FVector& Cam
 	{
 		SeaScalar(TEXT("Breakers"), 0.0f);
 		bBreakersShown = false;
+	}
+	if (bTrueSea)
+	{
+		// (Release 2, tc.Map.TrueSea: what its paint has and M_Sea's has not. From high up less of the surf, or the coasts
+		// are ruled in white again; by moonlight a dark sky in the waves, less light out of the deeps and duller foam.)
+		const TrueSea::FNumbers& Sea = TrueSea::Numbers();
+		const float Here = TrueSea::SurfAt(CameraDistance);
+		if (Here != SurfFromHere)
+		{
+			SurfFromHere = Here;
+			SeaScalar(TEXT("Surf"), SurfNow);
+		}
+		if (Moon != TrueSeaMoon)
+		{
+			TrueSeaMoon = Moon;
+			auto Hued = [Moon](const FLinearColor& Day, float ByDay, float Night) { const float Much = ByDay * FMath::Lerp(1.0f, Night, Moon); return FLinearColor(Day.R * Much, Day.G * Much, Day.B * Much, 1.0f); };
+			SeaVector(TEXT("SeaSky"), Hued(TrueSea::SkyByDay, Sea.Sky, Sea.SkyNight));
+			SeaVector(TEXT("SeaDeep"), Hued(TrueSea::DeepByDay, Sea.Deep, Sea.DeepNight));
+			SeaVector(TEXT("SeaFoam"), Hued(TrueSea::FoamByDay, Sea.Foam, Sea.FoamNight));
+			SeaVector(TEXT("SeaMilk"), Hued(TrueSea::MilkByDay, Sea.Foam, Sea.FoamNight));
+			SeaScalar(TEXT("SeaRough"), Sea.Rough);
+			SeaScalar(TEXT("SeaShine"), Sea.Shine);
+		}
 	}
 	LandScalar(TEXT("WatersMove"), Hour * Chopping * FMath::Min(Moves, 1.5f)); // (the land's painted lakes and rivers: the sea's recipe, weaker)
 	SeaScalar(TEXT("Glints"), FMath::Lerp(1.0f, 0.7f, Moon) * FMath::Min(Moves, 1.0f));
@@ -3252,6 +3277,18 @@ void ACampaignMapActor::LoadMaterials()
 		else
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Surf: tc.Map.Surf is on, but M_SeaSurf is missing (run Tools/build_content.sh to make it). The sea is drawn as before."));
+		}
+	}
+	bTrueSea = false;
+	SurfFromHere = 1.0f;
+	TrueSeaMoon = -1.0f;
+	if (TrueSea::On())
+	{
+		// (Release 2, tc.Map.TrueSea: the same places, and before the breakers, which it has in its own way.)
+		if (UMaterialInterface* AsItLooks = TrueSea::Material())
+		{
+			SeaParent = AsItLooks;
+			bTrueSea = true;
 		}
 	}
 	SeaMaterial = UMaterialInstanceDynamic::Create(SeaParent, this);
@@ -4130,6 +4167,13 @@ void ACampaignMapActor::BuildWorld()
 		LandScalar(TEXT("StripeTiling"), Whole(0.0158)); // (the stripes of occupied ground: 0.38 of the ruling's spacing)
 		SeaScalar(TEXT("RippleTiling"), Whole(0.0095));
 		SeaScalar(TEXT("RippleTilingSecond"), Whole(0.0061));
+		if (bTrueSea && SeaMaterial)
+		{
+			for (const TCHAR* Read : TrueSea::Reads)
+			{
+				SeaVector(Read, TrueSea::RoundTheWorld(SeaMaterial->K2_GetVectorParameterValue(Read), Round));
+			}
+		}
 	}
 	// The land beyond today's map, on one coarse sheet that covers the whole world (the whole-world map, step one).
 	WorldTerrain.BuildOver(Data, Data.WorldMinX, Data.WorldMinY, Data.WorldWidth, Data.WorldHeight, 6.0, true);
@@ -11072,7 +11116,7 @@ void ACampaignMapActor::SetNight(float Night, bool bLamplight)
 			const FLinearColor DayTint = FilmLook::On() ? FLinearColor(Film.SeaRed, Film.SeaGreen, Film.SeaBlue) : FLinearColor::White;
 			SeaScalar(TEXT("Grey"), FMath::Lerp(DayGrey, SeaNight.X, Moon));
 			SeaVector(TEXT("Tint"), FMath::Lerp(DayTint, SeaNightTint, Moon));
-			SeaVector(TEXT("Lift"), FMath::Lerp(FLinearColor::Black, SeaNightLift, Moon));
+			SeaVector(TEXT("Lift"), FMath::Lerp(FLinearColor::Black, bTrueSea ? SeaNightLift * TrueSea::Numbers().LiftNight : SeaNightLift, Moon));
 			SeaScalar(TEXT("Surf"), FMath::Lerp(0.45f, SeaNight.Y, Moon));
 		}
 		if (WaterMaterial)

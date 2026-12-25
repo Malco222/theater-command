@@ -903,6 +903,9 @@ private:
 	/** How many turns of the world east (or, negative, west) of where it is kept a thing at X is drawn, to be nearest the eye. */
 	int32 TurnFor(double X, double EyeX) const;
 	float SurfNow = 0.45f; // how strong the line at the water's edge is at this hour
+	float SurfFromHere = 1.0f; // and how much of that is drawn from the eye's height (1 but for tc.Map.TrueSea)
+	bool bTrueSea = false; // (release 2, tc.Map.TrueSea: the sea is drawn with M_SeaTrue)
+	float TrueSeaMoon = -1.0f; // (and the moonlight its colours were last mixed for)
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> WorldSeaTwin; // the same sea again, a turn of the world to the side the eye is on
 	void PrepareLand();
