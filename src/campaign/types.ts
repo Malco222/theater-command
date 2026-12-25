@@ -346,6 +346,108 @@ export interface OccupiedGround {
   anger: number;
 }
 
+/**
+ * One promise between the player and an ally of his, either way (meeting.ts; release 2, with its switch on).
+ *   strike: attack a province; busy: attack one enemy, wherever it pays; hold: keep so many corps at a place of its own;
+ *   lend: bring so many corps to a place where the player's army stands; goods: money, oil or supplies every month;
+ *   ground: a province the giver takes is handed over; favor: one later ask that is not refused.
+ */
+export interface Pledge {
+  id: number;
+  by: string;
+  to: string;
+  kind: 'strike' | 'busy' | 'hold' | 'lend' | 'goods' | 'ground' | 'favor';
+  /** The bargain it belongs to: every promise made with the same handshake has its number. */
+  deal: number;
+  made: number;
+  /** The month it is promised for, and the last month in which it still counts as kept. */
+  first: number;
+  last: number;
+  enemy?: string;
+  at?: number;
+  /** Corps promised (hold, lend). */
+  n?: number;
+  /** The player's own troops (hold, lend): the divisions a corps of his had on average at the handshake, in hundredths, and the divisions that stood there when his word was met. Corps he joins into bigger ones still count. */
+  size?: number;
+  base?: number;
+  good?: 'oil' | 'sup' | 'pp';
+  /** How much a month, how many months, and how many have been sent. */
+  amt?: number;
+  months?: number;
+  sent?: number;
+  /** Goods paid only once the other side has done its part. */
+  then?: 1;
+  /** What the ally's staff counted on when it agreed: the odds at the place, in hundredths, and how pressed it was at home, in hundredths. */
+  odds?: number;
+  fear?: number;
+  /** The attacks of that kind it had made already in the month of the handshake: they do not count. */
+  was?: number;
+  /** The corps are in place (hold, lend): from here on it is kept by staying. */
+  met?: 1;
+  late?: 1;
+  /** The player made the attack too early for it to count, and has been told. */
+  early?: 1;
+  /** The player has reminded the ally of it: it thinks twice before it goes back on it. */
+  nudge?: 1;
+  end?: 'kept' | 'broken' | 'off';
+  ended?: number;
+  why?: string;
+}
+
+/** A letter an ally wrote to the player: what it asks of him, and what it would do for it. */
+export interface AllyLetter {
+  id: number;
+  nat: string;
+  turn: number;
+  /** The last month it can be answered in. */
+  until: number;
+  asks: PledgeTerm[];
+  gives: PledgeTerm[];
+  /** It calls in a favor the player owes. */
+  due?: 1;
+}
+
+/** One side's part of a bargain before anyone has shaken on it. */
+export type PledgeTerm = Pick<Pledge, 'kind' | 'enemy' | 'at' | 'n' | 'good' | 'amt' | 'months' | 'then'> & { by?: number; /** A strike promised for later: "that place is next". */ next?: 1 };
+
+/** A place put forward at a war meeting, and by whom. */
+export interface MeetPlan {
+  by: string; at: number; enemy: string; month: number;
+  /** A place of the alliance's own, to be held against that enemy; without it, a place of the enemy's to be taken. */
+  hold?: 1;
+}
+
+/** A war meeting under way (meetingtable.ts). */
+export interface WarMeeting {
+  turn: number;
+  who: string[];
+  step: 1 | 2 | 3;
+  plans: MeetPlan[];
+  /** The plan the talk is about. */
+  on: number;
+  /** What the talk has moved each ally by, and the arguments it has heard. */
+  swayed: Record<string, number>;
+  heard: Record<string, string[]>;
+  /** The job of each country at the table, the player's among them, and what he has laid on the scale for each ally. */
+  jobs: Record<string, 'main' | 'help' | 'pin' | 'hold' | 'none'>;
+  offers: Record<string, PledgeTerm[]>;
+}
+
+/** Promises between the player and his allies: the record of them all (meeting.ts; release 2, with its switch on). */
+export interface CouncilBook {
+  next: number;
+  pledges: Pledge[];
+  /** Promises kept and broken: by each ally to the player, and by the player to each ally. */
+  word: Record<string, [number, number]>;
+  mine: Record<string, [number, number]>;
+  /** The month of the last war meeting, and the one under way. */
+  met?: number;
+  meet?: WarMeeting;
+  letters?: AllyLetter[];
+  /** The month an ally last wrote. */
+  wrote?: number;
+}
+
 /** Bread a country sends every month, to a province it occupies or to a hungry neutral (bread.ts; release 2, with its switch on). */
 export interface BreadRun {
   by: string;
@@ -1412,6 +1514,8 @@ export interface PlanPhase {
   watch?: string[];
   /** Harbours of the homeland the coast watch has stood down this month for a harbour it has taken (coastheld.ts, `lend`): a corps standing there goes to it. */
   lent?: string[];
+  /** Staging places promised to an ally (pledges.ts, `lend`): filled by road and by rail, also from places at home that no enemy is near. */
+  pledged?: string[];
   /**
    * The capitals of allies this staff guards while their leaving is in play, and the corps each is to have (ruling 233,
    * riders b612 and b627). A guard is named once and kept: it goes by rail as far as the trains run and marches on.
@@ -2059,6 +2163,8 @@ export interface Game {
   waits?: StormWait[];
   /** Bread trains: every order that stands (bread.ts; release 2, with its switch on). */
   bread?: BreadRun[];
+  /** Promises between the player and his allies, and his war meeting (meeting.ts; release 2, with its switch on). */
+  council?: CouncilBook;
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */

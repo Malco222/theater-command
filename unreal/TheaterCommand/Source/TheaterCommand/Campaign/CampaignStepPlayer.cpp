@@ -5,6 +5,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/WarTable.h" // war table hook
 #include "Battle/AirBattle.h"
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
@@ -514,6 +515,18 @@ FStepPlayer::FSeen FStepPlayer::Look(ACampaignPlayerController& Player, int32 Re
 
 bool FStepPlayer::Press(ACampaignPlayerController& Player, const FString& Words)
 {
+	if (WarTable::IsOpen(&Player))
+	{
+		// (war table hook: its places to press are painted, not buttons of their own)
+		FString Why;
+		if (!WarTable::PressWords(&Player, Words, Why))
+		{
+			bMissing = true;
+			Note = Why;
+			return false;
+		}
+		return true;
+	}
 	// "WORDS" presses the first button that carries them; "WORDS#2" the second of several alike.
 	FString Wanted = Words, Count;
 	int32 Which = 1;

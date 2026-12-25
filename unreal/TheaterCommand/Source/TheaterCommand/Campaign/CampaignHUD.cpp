@@ -17,6 +17,7 @@
 #include "Battle/FieldNotesStore.h" // (release 2, field notes: the attack card's tip)
 #include "EngineUtils.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
+#include "Campaign/WarTable.h" // war table hook
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/Engine.h"
 #include "Fonts/CompositeFont.h"
@@ -7300,8 +7301,9 @@ namespace
 				// for a moment a line that says how to bring the frame back.
 				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 				[
+					// (war table hook: and under a war meeting, which has the whole screen)
 					SNew(SMapLettering).Controller(Controller)
-					.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsFrameHidden() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsFrameHidden() || WarTable::IsOpen(Controller.Get())) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(24.0f)
 				[
@@ -7314,7 +7316,7 @@ namespace
 				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 				[
 				SNew(SDPIScaler)
-				.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsFrameHidden() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+				.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsFrameHidden() || WarTable::IsOpen(Controller.Get())) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
 				.DPIScale_Lambda([]()
 				{
 					FVector2D Size(1920.0, 1080.0);
@@ -11114,6 +11116,11 @@ namespace
 						]
 					]
 				]
+				]
+				// War table hook: a war meeting or a message to an ally, over the whole screen and in units of its own (nothing while it is shut)
+				+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+				[
+					WarTable::MakeTable(Controller)
 				]
 			];
 

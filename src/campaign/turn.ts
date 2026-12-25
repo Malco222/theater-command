@@ -96,6 +96,7 @@ import { watchMonth, watchOn } from './watch';
 import { aiStations, stationsMonth } from './wxstations';
 import { aiSqueeze, squeezeMonth } from './squeeze';
 import { aiBread, breadMonth } from './bread';
+import { judge, reweigh } from './meeting';
 import { STORM, dropWaits, readyAfter, settleWaits, stormNews, stormsHere, waitingCorps, waitsMonth } from './stormwait';
 import { frontierMonth } from './frontier';
 import { aiWaits } from './stormstaff';
@@ -162,6 +163,8 @@ function closePhase(g: Game, nat: string): void {
     breadMonth(g);
     // Armies that hide and wait for a storm may be noticed by the enemy (release 2, stormwait.ts).
     waitsMonth(g);
+    // Promises between the player and his allies are judged: kept, late or broken (release 2, meeting.ts).
+    judge(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -209,6 +212,8 @@ export function stepAI(g: Game): string {
     // An army of its that hid and waited for this month's storm goes in first, and another may be told to hide (release 2, stormstaff.ts).
     aiWaits(g, nat);
     if (!g.nations[nat].alive) { closePhase(g, nat); ensureSupply(g); return nat; }
+    // An ally of the player's weighs what it promised him once more, and may go back on it (release 2, meeting.ts).
+    reweigh(g, nat);
     runAI(g, nat);
     // (Anything goes: a neighbour that has just taken the province it marched on the player for offers him peace there and then, parley.ts.)
     parleyTaken(g, nat);

@@ -118,7 +118,7 @@ const offHome = (c: Corps, to: Region): boolean => { const on = tied.get(c.id); 
  * months later. It goes home when its own line needs it, as the player is told, not when an attack wants it.)
  * Nobody carries the mark with the rule off.
  */
-const lentOut = (g: Game, c: Corps): boolean => g.flags[`hlp:${c.id}`] !== undefined;
+export const lentOut = (g: Game, c: Corps): boolean => g.flags[`hlp:${c.id}`] !== undefined;
 /** Whether a province is barred to a corps this month because it answers on its own ground (its piece of home ground, or its front's) and the province is off that ground. */
 export const homeBars = (c: Corps, to: Region): boolean => offHome(c, to);
 // (A main effort leaves no city or port it holds empty next to ground an enemy holds, beyond the old chart: the
@@ -267,6 +267,11 @@ const spared = (g: Game, c: Corps): boolean => relieves(g, c.nat) && wornOut(g, 
 
 /** True for ground in a side theatre where this nation has a plan of its own: the army there looks after it, not the main plan. */
 export const aside = (g: Game, r: Region, nat: string): boolean => r.theatre >= 0 && !!THEATRES[r.theatre] && apart(g, r.theatre, nat);
+/** The staffs a computer nation's army has in the grand campaign and the ground of each: the main one, and one in every theatre overseas where it has an army apart (staff.ts `blowsOf`; meeting.ts). */
+export const staffsOf = (g: Game, nat: string): { where: string; scope?: Set<number>; skip?: (r: Region) => boolean }[] => [
+  { where: '', skip: (r) => aside(g, r, nat) },
+  ...THEATRES.flatMap((_, k) => (apart(g, k, nat) && g.corps.some((c) => c.nat === nat && !c.dead && theatreRegions(g)[k].has(c.reg)) ? [{ where: `:t${k}`, scope: theatreRegions(g)[k] }] : [])),
+];
 /** An army run by a theatre's plan stays on that theatre's ground: it neither marches out of it nor takes a short cut round it. */
 const within = (r: Region): boolean => !scope || scope.has(r.id);
 /**
@@ -1540,9 +1545,13 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
   // With no enemy ashore and none across a land frontier, the army at home has no front to thin: for that quay a
   // corps may leave its place empty behind it, unless the place is on the coast watch or is itself a staging place.
   const loose = !!door && (keepsDoor(g, nat) ? !enemyAtTheDoor(g, nat) : !frontOnLand(g, nat, door));
+  // (Release 2, pledges.ts, behind its switch: corps promised to an ally come from places at home that no enemy is near too.)
+  const pledge = (name: string): boolean => !watchOnly && !!ph.pledged?.includes(name);
+  const safeAt = (r: Region): boolean => ![r, ...r.nb.map((j) => g.regions[j])].some((x) => atWar(g, nat, ctl(g, x)));
+  let sworn = false;
   const spare = (c: Corps, least: number): boolean => {
     const at = g.regions[c.reg];
-    return own(at).length >= least || (loose && !ph.watch?.includes(at.name) && !(at.name in ph.staging!));
+    return own(at).length >= least || ((loose || (sworn && at.id !== g.nations[nat].capital && safeAt(at))) && !ph.watch?.includes(at.name) && !(at.name in ph.staging!));
   };
   for (const [name, all] of Object.entries(ph.staging)) {
     if (watchOnly && !ph.watch?.includes(name)) continue;
@@ -1563,7 +1572,8 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
       if (man) { massed.add(man.id); have++; }
     }
     const d = hops(g, r.id, (x) => allied(g, nat, ctl(g, x)));
-    const first = door?.name === name;
+    sworn = pledge(name);
+    const first = door?.name === name || sworn;
     const pool = g.corps
       .filter((c) => c.nat === nat && !c.hold && c.kind !== 'fort' && !KIND[c.kind].mobile && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own(g.regions[c.reg]).length >= 2 || (first && spare(c, 2))))
       .sort((a, b) => d[a.reg] - d[b.reg] || atkPower(g, b) - atkPower(g, a));

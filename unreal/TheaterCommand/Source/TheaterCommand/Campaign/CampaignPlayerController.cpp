@@ -7,6 +7,7 @@
 
 #include "Campaign/ArmyPiece.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
+#include "Campaign/WarTable.h" // war table hook
 #include "Campaign/BattleSchool.h"
 #include "Campaign/CampaignCameraPawn.h"
 #include "Campaign/CampaignEnvironment.h"
@@ -921,6 +922,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
+			// (Release 2, meeting.ts; Brian, 25 December 2026: "host a meeting with your allies".)
+			Add(TEXT("warmeetingrule"), TEXT("War meetings and messages to allies"), TEXT("Write to an ally and ask for one thing, or call your allies to a meeting twice a year: you argue about where to strike, share out who does what, and shake hands. An ally looks after itself. It agrees only when there is something in it for its own side, it weighs its promise again each month and may go back on it, and the game tells you why. Break your own word, and it asks for more next time. Off: allies fight their own war, and nobody asks anybody for anything."),
+				Now.bWarMeeting ? TEXT("ON") : TEXT("OFF"), Now.bWarMeeting);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1396,6 +1400,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bPosts;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("warmeetingrule"))
+	{
+		// (Release 2, meeting.ts: war meetings and messages to allies) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bWarMeeting;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -2515,6 +2538,7 @@ void ACampaignPlayerController::EnterCampaign()
 	EdgeNews.Clear(); // (Release 2, news at the map's edge; ruling 131: merge by hand) (nor its seals)
 	bEdgeNewsDue = false;
 	BargainLayer::EnterWar(this); // (release 2, a neutral's bargains: the war before's card and lanes put away, and this war's book read)
+	WarTable::EnterWar(); // (war table hook: the war before's meeting is forgotten)
 	bNightTold = false;
 	AlarmShown = 0;
 	RefreshOrders();
@@ -5105,6 +5129,12 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	CloseDiplomacy();
 	CloseResearch();
 	CloseGenerals();
+	if (Id.StartsWith(TEXT("table:")))
+	{
+		ClosePage();
+		WarTable::Press(this, Id); // (war table hook: the doors to the meeting, to a message and to the book are no pages)
+		return;
+	}
 	RaiseDesk.City = INDEX_NONE; // (release 2, Quick building: the BUILD screen opens with no city picked)
 	const int32 Revision = Page.Revision + 1;
 	Page = Session->Page(Id, PageRegion(Id));
@@ -5199,6 +5229,11 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	FCampaignSession* Session = GetSession();
 	if (!Session || !bPageOpen)
 	{
+		return;
+	}
+	if (Action.StartsWith(TEXT("table:")))
+	{
+		OpenPage(Action); // (war table hook: ASK AN ALLY TO JOIN on a row of the attacks worth making)
 		return;
 	}
 	if (Action.StartsWith(TEXT("goto:")))
@@ -10228,6 +10263,10 @@ void ACampaignPlayerController::Escape()
 	{
 		CloseFaceOff();
 	}
+	else if (WarTable::StepBack(this))
+	{
+		// (war table hook: a step back in the meeting, or away from the table)
+	}
 	else if (BargainLayer::CloseCard())
 	{
 		// (release 2, a neutral's bargains: the bid card is put away; its seal opens it again)
@@ -10632,6 +10671,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 				break;
 			}
 		}
+		bPointerOverPanel = bPointerOverPanel || WarTable::HoldsPointer(this); // (war table hook: its lists keep their wheel)
 		if (Button != HoveredButton)
 		{
 			HoveredButton = Button;
@@ -16047,6 +16087,20 @@ void ACampaignPlayerController::AfterFarMarch(const TArray<FCorpsMove>& Marches,
 
 bool ACampaignPlayerController::IsTableBusy() const
 {
+	return IsPaperUp() || WarTable::IsOpen(this); // (war table hook: a war meeting has the whole screen, and the map under it is its own)
+}
+
+void ACampaignPlayerController::ShowWarAfterTable()
+{
+	if (FCampaignSession* Session = GetSession())
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders();
+	}
+}
+
+bool ACampaignPlayerController::IsPaperUp() const
+{
 	// (Rules 84.3.3: the Guide's list of the ten lessons lies over the table as a paper does. The key guard, the hover
 	// and the right button read it here.)
 	return bWatching || Newsreel.bOn || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Document.bValid || bLedgerOpen || bArsenalOpen || bDiplomacyOpen || bResearchOpen || bGeneralsOpen || bPageOpen || bLessonGuideOpen || Announcements.Num() > 0
@@ -18491,7 +18545,7 @@ void ACampaignPlayerController::EndMonth()
 	}
 	// (A paper laid over the map has no lit button: Enter never ends the month behind it. Esc puts it away. The Guide's
 	// list of the ten lessons is such a paper.)
-	if ((Document.bValid || bLessonGuideOpen) && bEnterByKey && !bScripted)
+	if ((Document.bValid || bLessonGuideOpen || WarTable::IsOpen(this)) && bEnterByKey && !bScripted) // (war table hook: nor the month behind a meeting)
 	{
 		return;
 	}
