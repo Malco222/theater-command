@@ -485,19 +485,28 @@ namespace LandScape
 				// (Fine worked out here, bent by LandField's 30 m patches and by Mid; its lattice turned 53 degrees)
 				const double U2 = 0.8 * X - 0.6 * Y, V2 = 0.6 * X + 0.8 * Y;
 				Out.Fine = Noise((U2 - 6.0 * N1 + 5.0 * Out.Mid) / 14.0, (V2 + 7.0 * N1) / 14.0, Seed ^ 0x9A3);
+				// (on trial, "fieldrows": what the points can only blur the ground's surface draws itself, so here a breath of it)
+				if (Fd.FieldRows()) Out = Mottle{ Calm * Out.M, Calm * Out.Mid, Calm * Out.Fine, Calm * Out.Warm };
 				return Out;
 			}
 			/** A ground's colour textured by its mottle (a field's lightness spread near some 30 to 40 per cent from its
 			 * darkest drifts to its lightest, as a field's texture, warmer and cooler by turns) and the country's broad
 			 * noise. */
+			static constexpr double Calm = 0.3;
 			static Tone Textured(const Tone& T, const Mottle& Mo, double Broad)
 			{
 				return Varied(T, 1.0 + 0.12 * Mo.Fine + 0.17 * Mo.Mid + 0.16 * Mo.M + 0.05 * Broad, 0.1 * Mo.Warm + 0.03 * Mo.Mid + 0.015 * Broad);
 			}
 
 			/** The earth: a pale limestone soil, or the red-brown terra rossa in broad patches; wet in the winter. */
-			Tone Soil(double X, double Y, double N1) const
+			Tone Soil(double X, double Y, double N1, uint64_t Key = 0) const
 			{
+				if (Fd.FieldRows() && Key != 0)
+				{
+					// (a field is ploughed as one and is one soil: redder or paler than its neighbour, and only a little across it)
+					const double Red = Smooth(-0.45, 0.5, MotRead(X, Y, 3) + 0.7 * (Unit(Mix(Key ^ 0x5011)) - 0.5) + (bSouth ? -0.14 : 0.0));
+					return Mixed(Mixed(Varied(Rgb(182, 169, 143), 0.94 + 0.1 * Unit(Mix(Key ^ 0x5012)), 0.0), Rgb(160, 104, 74), 0.85 * Red), Rgb(150, 100, 70), 0.35 * Wet);
+				}
 				// (Sicily's interior mostly the pale grey-brown of its clays and marls, the red in patches)
 				const double Red = Smooth(-0.2, 0.3, MotRead(X, Y, 3) + 0.15 * N1 + (bSouth ? -0.12 : 0.05));
 				const Tone Pale = Mixed(Rgb(176, 162, 134), Rgb(192, 184, 164), Smooth(-0.4, 0.9, N1));
@@ -528,7 +537,7 @@ namespace LandScape
 			/** A crop's ground (M the soft mottle, N1 LandField's 30 m patches, used gently). */
 			Tone Ground(int C, double X, double Y, double N1, double M, uint64_t Key) const
 			{
-				const Tone Earth = Soil(X, Y, N1);
+				const Tone Earth = Soil(X, Y, N1, Key);
 				switch (C)
 				{
 				case Olive:
@@ -650,9 +659,46 @@ namespace LandScape
 				return Turns[(Of3 + Step) % 3];
 			}
 
+			// ---- the fields as the ground's surface draws them ("fieldrows"): each parcel and strip one plain tone, its rows,
+			// and on what is not tilled the scrub and the stones (T_LandScrub)
+			bool LiesInStrips(int C) const override { return C == Grain || C == Fallow || C == Plough; }
+			LandField::Lies LiesAt(const Spot& S, double& Angle) const override
+			{
+				double DC = 1.0, DS = 0.0;
+				StripWay(S, DC, DS);
+				Angle = std::atan2(DS, DC);
+				return LiesOf(CropAt(S));
+			}
+			double StripEdge(const Spot& S) const override
+			{
+				if ((S.Crop != Grain && S.Crop != Fallow && S.Crop != Plough) || S.Key == 0 || Unit(Mix(S.Key ^ 0x57A1)) > 0.6) return S.Edge;
+				const double W = 26.0 + 16.0 * Unit(Mix(S.Key ^ 0x57A2));
+				double DC = 1.0, DS = 0.0;
+				StripWay(S, DC, DS);
+				const double At = (DC * S.Y - DS * S.X) / W + Unit(Mix(S.Key ^ 0x57A5)), In = At - std::floor(At);
+				return std::min(S.Edge, W * std::min(In, 1.0 - In));
+			}
+			LandField::LiesOver Over() const override { return LandField::LiesOver::Growth; }
+			Tone OverTone() const override { return Mixed(Rgb(84, 92, 58), Rgb(97, 97, 66), Dry); }
+			double OverStones() const override { return bSouth ? 1.0 : 0.8; }
+			double OverAt(const Spot& S) const override
+			{
+				const double Here = Noise(S.X / 70.0, S.Y / 70.0, Seed ^ 0x5C2B);
+				if (S.Kind == KRough) return std::clamp(0.42 + 0.3 * Here + 0.2 * S.N1, 0.1, 0.72);
+				if (S.Kind != KOpen && S.Kind != KField) return 0.0;
+				const double Verge = 0.35 * Smooth(4.0, 0.5, S.Edge);
+				switch (CropAt(S))
+				{
+				case Maquis: return std::clamp(0.44 + 0.3 * Here + 0.2 * S.N1, 0.12, 0.72);
+				case Fallow: return std::clamp(0.12 + 0.24 * Smooth(-0.35, 0.6, Here + 0.4 * S.N1) + Verge, 0.05, 0.5);
+				default: return Verge;
+				}
+			}
+
 			Tone Colour(const Spot& S) const override
 			{
 				Tone T;
+				if (S.bPlain) return Ground(CropAt(S), S.X, S.Y, 0.0, 0.0, S.Key);
 				switch (S.Kind)
 				{
 				case KLane:
@@ -700,7 +746,7 @@ namespace LandScape
 				const int C = CropAt(S);
 				const Mottle Mo = MottleAt(S.X, S.Y, S.N1);
 				const double M = Mo.M;
-				T = Ground(C, S.X, S.Y, S.N1, M, S.Key);
+				T = Ground(C, S.X, S.Y, Fd.FieldRows() ? Calm * S.N1 : S.N1, M, S.Key);
 				// (the roads' dust laid on the ground beside them)
 				if (S.Lane < 3.5) T = Mixed(T, Dust(), 0.45 * Dry * Smooth(3.5, 0.0, S.Lane));
 				// (the winter's mud on the valley floor: the roads' verges and the field gateways churned, the low wet

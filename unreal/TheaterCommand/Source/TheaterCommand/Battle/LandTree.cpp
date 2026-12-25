@@ -2089,4 +2089,172 @@ namespace LandTree
 		M = std::move(Out);
 		return true;
 	}
+
+	Mesh FarCrown(const BaseMesh& Of)
+	{
+		Mesh Out;
+		const Mesh& M = Of.CrownCards;
+		if (!Of.bBoughs || M.Empty()) return Out;
+		auto At = [&M](size_t K) { return Vec{ M.Positions[3 * K], M.Positions[3 * K + 1], M.Positions[3 * K + 2] }; };
+		auto Straight = [](double C) { return C <= 0.04045 ? C / 12.92 : std::pow((C + 0.055) / 1.055, 2.4); };
+		auto Coded = [](double C) { return 255.0 * (C <= 0.0031308 ? 12.92 * C : 1.055 * std::pow(C, 1.0 / 2.4) - 0.055); };
+		auto CellAt = [&M](size_t T) {
+			if (M.Uvs.size() < 2 * M.Points()) return static_cast<int>(Oak);
+			double U = 0.0, V = 0.0;
+			for (size_t Q = 0; Q < 3; ++Q)
+			{
+				U += M.Uvs[2 * M.Triangles[T + Q]] / 3.0;
+				V += M.Uvs[2 * M.Triangles[T + Q] + 1] / 3.0;
+			}
+			return std::clamp(static_cast<int>(U * 4.0), 0, 3) + 4 * std::clamp(static_cast<int>(V * 8.0), 0, 7);
+		};
+		// (every cell of the picture is as light as painted on the whole, but for those with snow on them)
+		auto Gain = [&Of](int Cell) {
+			return Cell == SnowFir || Cell == SnowFirLimb ? (Of.bRinds ? 0.9 : 2.6) : Cell >= SnowTwigs && Cell <= SnowThorn ? 1.7 : 1.0;
+		};
+		struct Leaf
+		{
+			Vec Mid, At[3];
+			double Area = 0.0, C[3] = {};
+		};
+		std::vector<Leaf> Leaves;
+		std::vector<double> Heights;
+		double All = 0.0, Palms = 0.0, Bared = 0.0;
+		Vec Axis;
+		for (size_t T = 0; T + 2 < M.Triangles.size(); T += 3)
+		{
+			Leaf L;
+			const Vec A = At(M.Triangles[T]), B = At(M.Triangles[T + 1]), C = At(M.Triangles[T + 2]);
+			L.Mid = (A + B + C) * (1.0 / 3.0);
+			L.Area = 0.5 * Size(Cross(B - A, C - A));
+			const int Cell = CellAt(T);
+			const double By = Gain(Cell) / 3.0;
+			for (size_t Q = 0; Q < 3; ++Q)
+			{
+				const size_t K = M.Triangles[T + Q];
+				const Rgb8& Is = M.Colours[K];
+				L.C[0] += By * Straight(Is.R / 255.0);
+				L.C[1] += By * Straight(Is.G / 255.0);
+				L.C[2] += By * Straight(Is.B / 255.0);
+			}
+			if (L.Area <= 1e-6) continue;
+			// (the leaves fill a card to near its edges: its corners count for the outline a little drawn in)
+			size_t Corner = 0;
+			for (const Vec& P : { A, B, C })
+			{
+				L.At[Corner++] = L.Mid + (P - L.Mid) * 0.75;
+				Heights.push_back(L.At[Corner - 1].Z);
+			}
+			if (Cell == DateLeaf || Cell == CocoLeaf) Palms += L.Area;
+			if ((Cell >= Twigs && Cell <= ThornTwigs) || (Cell >= SnowTwigs && Cell <= SnowThorn)) Bared += L.Area;
+			Axis = Axis + Vec{ L.Mid.X, L.Mid.Y, 0.0 } * L.Area;
+			All += L.Area;
+			Leaves.push_back(L);
+		}
+		if (Leaves.empty()) return Out;
+		Axis = Axis * (1.0 / All);
+		std::sort(Heights.begin(), Heights.end());
+		const double Foot = std::max(0.0, Heights[Heights.size() / 25]), Top = Heights[Heights.size() - 1 - Heights.size() / 40], High = std::max(0.5, Top - Foot);
+		// (by thirds of its height: how wide it is there, four corners in five inside it, and its paint)
+		double Wide[3] = {}, Paints[3][3] = {}, Weigh[3] = {}, Mean[3] = {}, Broadest = 0.3;
+		std::vector<double> Across[3];
+		for (const Leaf& L : Leaves)
+		{
+			const int Third = std::clamp(static_cast<int>(3.0 * (L.Mid.Z - Foot) / High), 0, 2);
+			Weigh[Third] += L.Area;
+			for (int Q = 0; Q < 3; ++Q) Paints[Third][Q] += L.Area * L.C[Q];
+			for (const Vec& P : L.At) Across[std::clamp(static_cast<int>(3.0 * (P.Z - Foot) / High), 0, 2)].push_back(Size(Vec{ P.X - Axis.X, P.Y - Axis.Y, 0.0 }));
+		}
+		for (int Q = 0; Q < 3; ++Q) Mean[Q] = (Paints[0][Q] + Paints[1][Q] + Paints[2][Q]) / All;
+		for (int K = 0; K < 3; ++K)
+		{
+			for (int Q = 0; Q < 3; ++Q) Paints[K][Q] = Weigh[K] > 0.02 * All ? Paints[K][Q] / Weigh[K] : Mean[Q];
+			std::sort(Across[K].begin(), Across[K].end());
+			Wide[K] = Across[K].size() > 5 ? Across[K][Across[K].size() * 4 / 5] : 0.0;
+			Broadest = std::max(Broadest, Wide[K]);
+		}
+		for (int K = 0; K < 3; ++K) Wide[K] = std::max(Wide[K], 0.15 * Broadest);
+		Dice R(static_cast<uint64_t>(M.Points()) * 7919u + static_cast<uint64_t>(std::lround(100.0 * Of.Height)));
+		auto Tone = [&](int K, double Light) { return Paint{ Coded(std::min(1.0, Light * Paints[K][0])), Coded(std::min(1.0, Light * Paints[K][1])), Coded(std::min(1.0, Light * Paints[K][2])) }; };
+		// A leaf or a spray of twigs from one place over another to a third, broadest at the second; seen from both sides.
+		auto Blade = [&Out](const Vec& From, const Vec& Over, const Vec& To, const Vec& Half, const Vec& N, const Paint& C) {
+			const uint32_t K = Put(Out, From, N, C);
+			Put(Out, Over + Half, N, C);
+			Put(Out, To, N, C);
+			Put(Out, Over - Half, N, C);
+			Three(Out, K, K + 1, K + 2);
+			Three(Out, K, K + 2, K + 3);
+			Three(Out, K, K + 2, K + 1);
+			Three(Out, K, K + 3, K + 2);
+		};
+		const Vec Head = Axis + Vec{ 0.0, 0.0, Foot };
+		if (Palms > 0.5 * All)
+		{
+			// (a palm: its leaves one by one, a star that hangs)
+			for (int S = 0; S < 8; ++S)
+			{
+				const double A = 2.0 * TreePi * (S + R.Range(-0.25, 0.25)) / 8.0, Far = Broadest * R.Range(1.1, 1.35);
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+				Blade(Head + Vec{ 0.0, 0.0, 0.8 * High }, Head + Side * (0.4 * Far) + Vec{ 0.0, 0.0, 0.88 * High }, Head + Side * Far + Vec{ 0.0, 0.0, (S % 2 ? 0.1 : 0.6) * High }, Vec{ -Side.Y, Side.X, 0.0 } * (0.2 * Far), Way(Side * 0.5 + Vec{ 0.0, 0.0, 1.0 }), Tone(S % 2, R.Range(0.85, 1.2)));
+			}
+		}
+		else if (Bared > 0.5 * All)
+		{
+			// (a tree without its leaves: sprays of twigs all round, with the light between them)
+			constexpr int Sprays = 11;
+			for (int S = 0; S < Sprays; ++S)
+			{
+				const double A = 2.0 * TreePi * (S * 0.382 + R.Range(-0.05, 0.05)), Rise = -0.25 + 1.2 * (S + 0.5) / Sprays, Flat = std::sqrt(std::max(0.0, 1.0 - Rise * Rise)), Far = R.Range(0.9, 1.12);
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 }, Mid = Head + Vec{ 0.0, 0.0, 0.42 * High }, To = Side * (Flat * Broadest * Far) + Vec{ 0.0, 0.0, Rise * 0.58 * High * Far };
+				Blade(Mid - Vec{ 0.0, 0.0, 0.2 * High }, Mid + To * 0.7, Mid + To, Vec{ -Side.Y, Side.X, 0.0 } * (0.24 * Broadest), Way(Side * Flat + Vec{ 0.0, 0.0, 0.5 + 0.5 * Rise }), Tone(Rise > 0.3 ? 2 : 1, R.Range(0.85, 1.15)));
+			}
+		}
+		else
+		{
+			// Three uneven rings and a tip a little to one side: clumps of leaves, no cut stone.
+			constexpr int Sides = 5, Rings = 3;
+			constexpr double Up[Rings] = { 0.06, 0.46, 0.82 }, Turned[Rings] = { 0.05, 0.4, 0.75 }, Lit[Rings] = { 0.62, 0.92, 1.18 };
+			const bool bCone = Wide[2] < 0.62 * Wide[0]; // (a fir: broadest at its foot)
+			const double Reach[Rings] = { bCone ? 1.0 : 0.72, bCone ? 0.85 : 1.08, bCone ? 0.5 : 0.8 };
+			uint32_t Ring[Rings][Sides];
+			for (int K = 0; K < Rings; ++K)
+				for (int S = 0; S < Sides; ++S)
+				{
+					const double A = 2.0 * TreePi * (S + 0.5 * K + R.Range(-0.14, 0.14)) / Sides, Far = Wide[K] * Reach[K] * R.Range(0.84, 1.16);
+					const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+					Ring[K][S] = Put(Out, Head + Side * Far + Vec{ 0.0, 0.0, (Up[K] + R.Range(-0.06, 0.06)) * High }, Way(Side + Vec{ 0.0, 0.0, Turned[K] }), Tone(K, Lit[K] * R.Range(0.8, 1.2)));
+				}
+			const uint32_t Tip = Put(Out, Head + Vec{ R.Range(-0.2, 0.2) * Wide[2], R.Range(-0.2, 0.2) * Wide[2], High }, Vec{ 0.0, 0.0, 1.0 }, Tone(2, 1.25));
+			for (int S = 0; S < Sides; ++S)
+			{
+				const int N = (S + 1) % Sides;
+				for (int K = 0; K + 1 < Rings; ++K)
+				{
+					Three(Out, Ring[K][S], Ring[K][N], Ring[K + 1][S]);
+					Three(Out, Ring[K][N], Ring[K + 1][N], Ring[K + 1][S]);
+				}
+				Three(Out, Ring[Rings - 1][S], Ring[Rings - 1][N], Tip);
+			}
+		}
+		if (Foot > 0.35 * Top)
+		{
+			// (its trunk, broad enough to be seen from there at all)
+			const Paint Bark{ 104.0, 96.0, 82.0 };
+			uint32_t Low[3], High3[3];
+			for (int S = 0; S < 3; ++S)
+			{
+				const double A = 2.0 * TreePi * S / 3.0;
+				const Vec Side{ std::cos(A), std::sin(A), 0.0 };
+				Low[S] = Put(Out, Side * 0.2, Side, Bark);
+				High3[S] = Put(Out, Axis + Side * 0.14 + Vec{ 0.0, 0.0, Foot + 0.15 * High }, Side, Bark);
+			}
+			for (int S = 0; S < 3; ++S)
+			{
+				const int N = (S + 1) % 3;
+				Three(Out, Low[S], Low[N], High3[S]);
+				Three(Out, Low[N], High3[N], High3[S]);
+			}
+		}
+		return Out;
+	}
 }

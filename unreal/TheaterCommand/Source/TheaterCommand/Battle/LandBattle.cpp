@@ -3622,6 +3622,15 @@ void ALandBattle::LayThings()
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the bocage drawn at the ladder's rung %d (-TheaterLandBocageRung=; -1 the old distances)"), FMath::Clamp(BocageRung, 0, 4));
 		}
 	}
+	// Trees past TreesTo (the trial "farcrowns"; Brian, 24 December 2026, "realistic like I'm watching a World War II
+	// movie"): from a hill, a battle's first picture, every wood and hedgerow ended in a line a kilometre off, and beyond
+	// it lay their floors as brown stains to the horizon. There they stand still, to FarTreesTo, as some 25 triangles
+	// each with no picture and no shadow (LandTree::FarCrown; a tree of another make keeps its crown).
+	// "-TheaterLandFarTreesTo=" metres.
+	float FarTreesTo = 3200.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterLandFarTreesTo="), FarTreesTo);
+	const bool bFarCrowns = LandParts::OnTrial("farcrowns") && TreesTo > 0.0f && FarTreesTo > TreesTo;
+	int32 FarCrowned = 0, FarCrownTris = 0;
 	double SaidShrubFar = 0.0, SaidTreeFar = 0.0;
 	int32 Instances = 0, Meshes = 0;
 	const double Began = LandParts::Seconds();
@@ -3896,7 +3905,7 @@ void ALandBattle::LayThings()
 		}
 		// Its further levels (GS9): the far one where the field has it, a shrub's again with no shadow, a tree's crown.
 		TArray<LandParts::FThingLevel> Further;
-		LandField::Mesh Crown;
+		LandField::Mesh Crown, FarCrown;
 		if (!bClutter)
 		{
 			double Plain = static_cast<double>(Shape.FarFrom) * OldLens;
@@ -3963,6 +3972,16 @@ void ALandBattle::LayThings()
 					if (!Crown.Empty())
 					{
 						Further.Add({ &Crown, From, false });
+					}
+				}
+				if (bFarCrowns && Shape.bBoughs)
+				{
+					FarCrown = LandTree::FarCrown(Shape);
+					if (!FarCrown.Empty())
+					{
+						Further.Add({ &FarCrown, FMath::Max(static_cast<double>(TreesTo), From * 1.2), false });
+						FarCrowned += static_cast<int32>(Them.size());
+						FarCrownTris += static_cast<int32>(Them.size() * FarCrown.Tris());
 					}
 				}
 			}
@@ -4040,7 +4059,7 @@ void ALandBattle::LayThings()
 			// (GS9: a hedge shrub or a haycock not drawn past ShrubsTo, a tree past TreesTo: some two lines of the picture)
 			else if ((bShrub && ShrubsTo > 0.0f) || ((bTree || bBig) && TreesTo > 0.0f))
 			{
-				Copies->SetCullDistances(0, FMath::RoundToInt32((bTree || bBig ? TreesTo : ShrubsTo) * U));
+				Copies->SetCullDistances(0, FMath::RoundToInt32((bTree || bBig ? (bFarCrowns ? FarTreesTo : TreesTo) : ShrubsTo) * U));
 			}
 			Copies->RegisterComponent();
 			if (bClutter)
@@ -4222,6 +4241,11 @@ void ALandBattle::LayThings()
 	UE_LOG(LogTheater, Display, TEXT("Land battle: the field's draw (GS9): hedge shrubs and haycocks plain from %.0f m, their shadows to %.0f m, none past %.0f m; trees plain from %.0f m, 42-triangle crowns with no shadow from %.0f m, none past %.0f m; the corn's shadows within %.0f m (0: that step off); the clutter's given-back places %s"),
 		SaidShrubFar, ShrubShadowTo, ShrubsTo, SaidTreeFar, CrownFrom, TreesTo, CornShadowTo,
 		Carpet->bCompact ? TEXT("removed, each mesh kept packed (GS7)") : TEXT("kept shrunk to nothing (-TheaterLandClutterShrunk)"));
+	if (bFarCrowns)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: %d trees stand on past %.0f m, to %.0f m, as plain far crowns of %.0f triangles each (farcrowns)"), FarCrowned, TreesTo, FarTreesTo,
+			FarCrowned > 0 ? static_cast<double>(FarCrownTris) / FarCrowned : 0.0);
+	}
 	if (Step >= 0)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Land battle: a region's ground, step %d of the frame budget's ladder: its kit by class, trees plain from %.0f m at most, shrubs from %.0f m, houses from 300 m and never culled"),

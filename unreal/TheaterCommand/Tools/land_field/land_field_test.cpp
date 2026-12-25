@@ -1873,8 +1873,8 @@ int main(int Argc, char** Argv)
 		const auto Began = std::chrono::steady_clock::now();
 		const LandField::Ground::FieldMap Map = G.MapFields();
 		const double Took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
-		if (!F.Tried("fieldrows") || F.bNoRows || G.SnowLying() >= 0.3)
-			Check(Map.Px.empty(), "no rows drawn on the fields: the word is off, or snow lies", "");
+		if (!F.Tried("fieldrows") || F.bNoRows)
+			Check(Map.Px.empty(), "no rows drawn on the fields: the word is off", "");
 		else
 		{
 			const size_t Points = static_cast<size_t>(Map.W) * Map.H;
@@ -1936,6 +1936,44 @@ int main(int Argc, char** Argv)
 				}
 			const bool bCarts = Ruts > 0; // (a city's streets are paved)
 			Check(!bCarts || (Asked > 20 && Astray * 50 <= Asked), "a lane's two tracks run either side of its own middle", Fmt("%.0f of %.0f places more than half a metre off, %.0f places told no lane", Astray, Asked, Bare));
+			// The tiles' colours for the painted surface (Unpaint) times the picture of plain tones, as the chip multiplies them, give
+			// the tiles' own colours back; under snow they are the tiles' own as they stand.
+			{
+				double Sum = 0.0, Read = 0.0;
+				size_t Far = 0;
+				for (size_t T2 = 0; T2 < G.Tiles().size(); T2 += 3)
+					for (int L = 0; L < 2; ++L)
+					{
+						const LandField::Tile& Tl = G.Tiles()[T2];
+						const LandField::Mesh& M = L ? Tl.Far : Tl.Near;
+						std::vector<LandField::Rgb8> Its;
+						std::vector<uint8_t> Whole;
+						G.Unpaint(M, L ? G.FarApart(Tl) : 0.0, Its, Whole);
+						if (Its.size() != M.Points() || Whole.size() != M.Points()) Far = static_cast<size_t>(-1) / 2;
+						for (size_t K = 0; K < std::min(Its.size(), Whole.size()); K += 7)
+						{
+							const double U = (M.Positions[3 * K] - Map.X0) / Map.Metre - 0.5, V = (M.Positions[3 * K + 1] - Map.Y0) / Map.Metre - 0.5;
+							const int I = static_cast<int>(std::floor(U)), J = static_cast<int>(std::floor(V));
+							if (I < 0 || J < 0 || I + 1 >= Map.W || J + 1 >= Map.H) continue;
+							const uint8_t Was[3] = { M.Colours[K].R, M.Colours[K].G, M.Colours[K].B }, Is[3] = { Its[K].R, Its[K].G, Its[K].B };
+							double Most = 0.0;
+							for (size_t C = 0; C < 3; ++C)
+							{
+								double Tone = 0.0;
+								for (int B = 0; B < 2; ++B)
+									for (int A = 0; A < 2; ++A) Tone += Map.Paint[0][(static_cast<size_t>(J + B) * Map.W + I + A) * 4 + C] * (A ? U - I : 1.0 - (U - I)) * (B ? V - J : 1.0 - (V - J));
+								const double Own = Whole[K] / 255.0, Made = Map.Over == LandField::LiesOver::Snow ? Is[C] : Is[C] * (Own + (1.0 - Own) * Tone / LandField::Ground::PaintOne);
+								Most = std::max(Most, std::fabs(Made - Was[C]));
+							}
+							Read += 1.0;
+							Sum += Most;
+							Far += Most > 16.0 ? 1 : 0;
+						}
+					}
+				Check(!Map.Paint.empty() && Map.Paint[0].size() == static_cast<size_t>(Map.W) * Map.H * 4 && Map.Paint.back().size() == 4 && Read > 10000.0 && Sum < 4.0 * Read && static_cast<double>(Far) < 0.07 * Read,
+				      "a tile's colours over its fields' plain tones, times the picture of those, are its own again",
+				      Fmt("%.1f of 255 off at the mean, %.1f in 100 more than 16 (a field's edge between two points)", Sum / std::max(1.0, Read), 100.0 * static_cast<double>(Far) / std::max(1.0, Read)));
+			}
 			// The ground under it: the same points and slopes, and each field's own colour kept, only calmer.
 			LandField::Field Old = F;
 			const size_t Word = Old.Trial.find("fieldrows");
@@ -1978,8 +2016,9 @@ int main(int Argc, char** Argv)
 				Turned += Most > 6.0 ? 1 : 0;
 			}
 			Check(Moved == 0, "the ground keeps its shape under them", Fmt("%.0f tiles moved", static_cast<double>(Moved)));
-			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 13 lighter and warmer)
-			Check(Fields > 5 && Turned * 5 <= 2 * Fields && Worst < 14.0, "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
+			// (standing corn is trodden to mud far less with its rows drawn, so a field of it is 6 to 17 lighter and warmer; snow
+			// is laid another way altogether, its colour that of the snow alone)
+			Check(Fields > 5 && (G.SnowLying() > 0.0 || (Turned * 5 <= 2 * Fields && Worst < 18.0)), "each field keeps its own colour", Fmt("%.0f of %.0f fields more than 6 of 255 off, the worst %.1f", Turned, Fields, Worst));
 		}
 	}
 	// The bocage's farmhouses built to the vehicles' detail (release 2, the trial "houses", LandHouse), and their barns and
@@ -2316,6 +2355,53 @@ int main(int Argc, char** Argv)
 		}
 		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
 		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, its paint near and far alike", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
+	}
+	// Trees past the reach of their crowns (on trial "farcrowns"): each kind of LandTree's as one plain solid or a handful of
+	// blades, 21 to 60 triangles and no picture, as high and about as wide as its crown, as light as its crown's leaves, its
+	// faces turned out; and how many of them a hill's view has.
+	if (F.LeafTrees() && F.FarCrowns())
+	{
+		std::string Bad;
+		int Made = 0;
+		size_t Trees = 0, Tris = 0;
+		for (int B = 0; B < static_cast<int>(LandField::Base::Count); ++B)
+		{
+			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
+			const LandField::Mesh Far = LandTree::FarCrown(Bm);
+			if (!Bm.bBoughs || Bm.CrownCards.Empty())
+			{
+				if (!Far.Empty()) Bad += " " + Bm.Name + " (no boughs, and a far crown)";
+				continue;
+			}
+			++Made;
+			if (Bm.bTree || B <= static_cast<int>(LandField::Base::Apple) || B == static_cast<int>(LandField::Base::Birch))
+			{
+				Trees += G.Instances(static_cast<LandField::Base>(B)).size();
+				Tris += Far.Tris() * G.Instances(static_cast<LandField::Base>(B)).size();
+			}
+			if (Far.Tris() < 21 || Far.Tris() > 60 || !Far.Uvs.empty() || Far.Normals.size() != Far.Positions.size() || Far.Colours.size() != Far.Points()) Bad += " " + Bm.Name + Fmt(" (%.0f triangles)", static_cast<double>(Far.Tris()));
+			double Top[2] = { 0.0, 0.0 }, Out = 0.0, Wide = 0.0, Bright[2] = { 0.0, 0.0 };
+			for (size_t K = 0; K < Far.Points(); ++K)
+			{
+				const float* P = &Far.Positions[K * 3];
+				if (!std::isfinite(P[0] + P[1] + P[2])) Bad += " " + Bm.Name + " (no number)";
+				Top[0] = std::max(Top[0], static_cast<double>(P[2]));
+				Wide = std::max(Wide, std::hypot(static_cast<double>(P[0]), static_cast<double>(P[1])));
+				if (P[2] < -0.5) Out = 1.0;
+				Bright[0] += (0.3 * Far.Colours[K].R + 0.59 * Far.Colours[K].G + 0.11 * Far.Colours[K].B) / static_cast<double>(Far.Points());
+			}
+			for (size_t K = 0; K < Bm.CrownCards.Points(); ++K)
+			{
+				Top[1] = std::max(Top[1], static_cast<double>(Bm.CrownCards.Positions[K * 3 + 2]));
+				const LandField::Rgb8& C = Bm.CrownCards.Colours[K];
+				Bright[1] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Bm.CrownCards.Points());
+			}
+			if (Out > 0.0 || Top[0] > Top[1] + 0.3 || Top[0] < 0.7 * Top[1] || Wide > 1.6 * Bm.Radius + 0.5 || Wide < 0.35 * Bm.Radius)
+				Bad += " " + Bm.Name + Fmt(" (%.1f m high, its crown %.1f)", Top[0], Top[1]) + Fmt(" (%.1f m wide, its trunk's reach %.1f)", Wide, Bm.Radius);
+			if (Bright[0] < 0.6 * Bright[1] || Bright[0] > 1.7 * Bright[1]) Bad += " " + Bm.Name + Fmt(" (%.0f bright, its leaves %.0f)", Bright[0], Bright[1]);
+		}
+		std::printf("  far crowns (farcrowns): %zu trees on the field, %zu triangles if every one stood past the reach of its crown\n", Trees, Tris);
+		Check(Made > 0 && Bad.empty(), "the trial \"farcrowns\": a tree past a kilometre stands there still, as high, as wide and as light as its crown, 60 triangles at the most", Bad.empty() ? Fmt("%.0f kinds", Made) : "wrong:" + Bad);
 	}
 	// The land worn and dirty (on trial "gritty"): the same field without it, point for point and triangle for triangle,
 	// only its paint another: darker, but no darker than men and tanks still stand out against, and drained of green.

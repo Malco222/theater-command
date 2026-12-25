@@ -729,6 +729,54 @@ namespace LandScape
 			}
 	}
 
+	void ThornBush(LandField::BaseMesh& M, uint64_t BushSeed, const Tone& Foot, const Tone& Leaf)
+	{
+		M.Near = LandField::Mesh();
+		M.Mid = LandField::Mesh();
+		M.Far = LandField::Mesh();
+		M.Cards = LandField::Mesh();
+		M.Sprigs = LandField::Mesh();
+		Writer W(M.Near);
+		// (its heart: a lumpy cushion nobody sees through, dark as the inside of a bush is)
+		constexpr int Round = 8;
+		uint32_t Low[Round], High[Round];
+		const uint32_t Top = W.Vert(0.04, -0.05, 0.42, 0.0, 0.0, 1.0, Mixed(Foot, Leaf, 0.45));
+		for (int K = 0; K < Round; ++K)
+		{
+			const double A = 2.0 * Pi * (K + 0.5 * Unit(Hash(BushSeed, 100 + K))) / Round, X = std::cos(A), Y = std::sin(A);
+			const double Out = 0.62 + 0.24 * Unit(Hash(BushSeed, 120 + K));
+			High[K] = W.Vert(0.62 * Out * X, 0.62 * Out * Y, 0.32, 0.25 * X, 0.25 * Y, 0.95, Mixed(Foot, Leaf, 0.3));
+			Low[K] = W.Vert(0.9 * Out * X, 0.9 * Out * Y, -0.05, 0.3 * X, 0.3 * Y, 0.95, Varied(Foot, 0.8, 0.0));
+		}
+		for (int K = 0; K < Round; ++K)
+		{
+			const int N = (K + 1) % Round;
+			W.Tri(Top, High[K], High[N]);
+			W.Tri(High[K], Low[K], Low[N]);
+			W.Tri(High[K], Low[N], High[N]);
+		}
+		// (its sprays, stiff, on every side of it: each a twig that widens to its leaves and ends in a point, no two in one
+		// plane, drawn from both sides; paler the farther out and up they stand, lit as the bush is there)
+		for (int B = 0; B < 150; ++B)
+		{
+			const double A = 2.0 * Pi * (B * 0.381966 + 0.1 * Unit(Hash(BushSeed, 200 + B))), High1 = (B + 0.5) / 150.0;
+			const double Flat = std::sqrt(std::max(0.0, 1.0 - High1 * High1)), Long = 0.82 + 0.36 * Unit(Hash(BushSeed, 400 + B));
+			const double DX = std::cos(A) * Flat, DY = std::sin(A) * Flat, DZ = 0.68 * High1;
+			// (across it: level, turned about the twig by its own number)
+			const double Spin = Pi * Unit(Hash(BushSeed, 700 + B)), Wide = 0.025 + 0.035 * Unit(Hash(BushSeed, 500 + B));
+			const double AX = -std::sin(A) * std::cos(Spin) - DZ * std::cos(A) * std::sin(Spin), AY = std::cos(A) * std::cos(Spin) - DZ * std::sin(A) * std::sin(Spin), AZ = Flat * std::sin(Spin);
+			const double NX = 0.35 * DX, NY = 0.35 * DY, NZ = 0.9 + 0.1 * High1, Light = (0.74 + 0.34 * High1) * (0.86 + 0.28 * Unit(Hash(BushSeed, 600 + B)));
+			const auto Put = [&](double Along, double Across, const Tone& C) { return W.Vert(Long * Along * DX + Across * AX, Long * Along * DY + Across * AY, Long * Along * DZ + Across * AZ + 0.04, NX, NY, NZ, C); };
+			const uint32_t Root = Put(0.42, 0.0, Varied(Foot, 0.8, 0.0)), L = Put(0.8, Wide, Varied(Leaf, Light, 0.0)), R = Put(0.76, -Wide, Varied(Leaf, 0.92 * Light, 0.0)), Tip = Put(1.0, 0.0, Varied(Leaf, 1.14 * Light, 0.0));
+			W.Tri(Root, R, L);
+			W.Tri(L, R, Tip);
+			W.Tri(Root, L, R);
+			W.Tri(L, Tip, R);
+		}
+		M.Paint = 2;
+		M.FarFrom = 55.0f;
+	}
+
 	void Writer::Clods(uint64_t ClodSeed, const Tone& Earth, double Lying)
 	{
 		uint64_t Said = 0;

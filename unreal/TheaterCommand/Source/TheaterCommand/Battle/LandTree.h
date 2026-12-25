@@ -173,6 +173,14 @@ namespace LandTree
 	void Wall(LandField::BaseMesh& Out, double Wide, double High, const Paint& Leaf, uint64_t Seed);
 
 	/**
+	 * One of these trees as it stands past the reach its crown is drawn to, a kilometre off and more, where it is a few
+	 * points of the picture: some 20 triangles and no picture, the outline and the light of its CrownCards by thirds of
+	 * their height, a post under it where it stands clear of the ground (a palm). Drawn with none past there, a wood ended
+	 * in a line and left its floor's stain. Empty for a thing whose furthest level is not boughs.
+	 */
+	LandField::Mesh FarCrown(const LandField::BaseMesh& Of);
+
+	/**
 	 * A region's kit tree grown again by its name ("Spruce", "OliveTree", "CoconutPalm" ...), as high and as wide as the
 	 * model it takes the place of; its paint, its class and its sight (LandScape's KitLook) left as they are, but near
 	 * drawn no further than its new levels ask. bRinds: its wood wears its bark (BaseMesh::bRinds). False, and nothing
