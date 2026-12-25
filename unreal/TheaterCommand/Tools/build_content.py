@@ -5272,13 +5272,13 @@ SHIP_SCARS = 12  # (ShipScarCore::Most: the marks of hits a ship can carry at on
 
 
 def _ship_steel_text():
-    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl, its words for what it hands back turned into the
-    shader's, and what gives it one point of one ship."""
+    """The text of M_ShipSteel's Custom node: Battle/ShipGritInk.inl and Battle/ShipPlateInk.inl, their words for what they
+    hand back turned into the shader's, and what gives them one point of one ship."""
     import re
-    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl"))
+    ink = re.sub(r"SG_OUT\((\w+)\)", r"out \1", _battle_text("ShipGritInk.inl") + _battle_text("ShipPlateInk.inl"))
     left = re.search(r"SG_\w+.{0,40}", ink)
     if left:
-        raise RuntimeError("Battle/ShipGritInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
+        raise RuntimeError("Battle/ShipGritInk.inl or ShipPlateInk.inl holds a word that build_ship_steel does not know: " + left.group(0))
     return ink + """
 // (the glue: one point of one ship. SgMark is ShipGritCore::MarkOf's: her piece's number over the point's kind, and how high
 // the piece's own middle stands. The game's ships lie with their bows toward -X and their right hands at -Y.)
@@ -5293,6 +5293,16 @@ float SgPixel = max(length(ddx(SgWhere)), length(ddy(SgWhere))) / SgUnits;
 float3 SgEnd;
 float3 SgBend;
 float3 SgOut = Grit.Steel(SgAt, SgFace, pow(max(SgMesh.xyz, 0.0f), 2.2f), SgKind, SgPixel, SgHer, SgStrong, SgEnd, SgBend);
+// (how she is plated, on clean paint: the row "shipplates", none by itself; asked how fine a point of the picture is along each
+// of her own three ways, since her side is mostly seen aslant and a lap along it shows long after a joint across it has gone)
+float3 SgRight = ddx(SgPlace) / SgUnits;
+float3 SgDown = ddy(SgPlace) / SgUnits;
+if (SgPlates.x > 0.0f && SgPixel < 12.0f)
+{
+ShipPlateFns SgPlating;
+SgOut = SgPlating.Plated(SgAt, SgFace, max(sqrt(SgRight * SgRight + SgDown * SgDown), 0.1f * SgPixel), SgOut, SgKind, SgPiece, SgHer, SgPlates.x, SgPlates.y, SgPlates.z, SgPlates.w,
+	SgStrakes.x, SgStrakes.y, SgStrakes.z, SgStrakes.w, SgEnd, SgBend);
+}
 float3 SgLeant = SgFace + SgBend;
 SgLeant = SgLeant / max(length(SgLeant), 0.0001f);
 SteelFacing = float3(-SgLeant.x, -SgLeant.y, SgLeant.z);
@@ -5318,8 +5328,9 @@ def build_ship_steel():
     hold: plates and seams, rust, grime, salt, wet and a deck's planks, by where the pixel lies on her at rest, so that it
     goes with her and with each turret as it turns. No picture is read. "Her" (0 to 8) is her own chance and "Strong" (0 to 1)
     how worn she is; C++ makes one instance a ship. "Scar_0" to "Scar_11" are the
-    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. The cloud's painter
-    (Tools/ship_grit/look.cpp) compiles the same text."""
+    marks of the hits she has taken (the row "shipscars", Battle/ShipScarCore.h), none by themselves. "Plates" and "Strakes" are
+    how she is plated (the row "shipplates", Battle/ShipPlateInk.inl, Battle/ShipPlateCore.h), nothing by themselves. The
+    cloud's painter (Tools/ship_grit/look.cpp) compiles the same text."""
     O = unreal.CustomMaterialOutputType
     m = new_material("M_ShipSteel")
     m.set_editor_property("tangent_space_normal", False)  # (her facing is given in the world)
@@ -5337,6 +5348,7 @@ def build_ship_steel():
             "SgMark": node(m, unreal.MaterialExpressionTextureCoordinate, -1900, 650, coordinate_index=0),
             "SgHer": scalar(m, "Her", 0.37, -1900, 800), "SgStrong": scalar(m, "Strong", 1.0, -1900, 900), "SgUnits": scalar(m, "UnitsPerMetre", 100.0, -1900, 1000)}
     # (all four of a vector's numbers from its RGBA pin: its first, RGB, holds three)
+    pins.update({"SgPlates": (vector(m, "Plates", (0.0, 0.0, 100.0, 0.3), -2300, 800), "RGBA"), "SgStrakes": (vector(m, "Strakes", (1.8, 0.17, 1.62, 0.17), -2300, 950), "RGBA")})
     pins.update({f"SgScar{k}": (vector(m, f"Scar_{k}", (0.0, 0.0, 0.0, -1.0), -1900, 1100 + 100 * k), "RGBA") for k in range(SHIP_SCARS)})
     steel = custom(m, -1200, 200, "ShipSteel", _ship_steel_text(), pins, (("SteelFacing", O.CMOT_FLOAT3), ("SteelFinish", O.CMOT_FLOAT3)))
     to_property(steel, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -5983,6 +5995,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # after a change to M_MapSurface; M_LandBlades, M_LandSteel, M_LandCrowd, M_LandWall and M_AirPaint are in that form too.)
 # (Release 2, 25 December: M_AirHullFar and M_AirHullFarInk, the painted aircraft past 300 m (the row "flyFarPaint"), the same:
 # built once when missing; TC_REBUILD=M_AirHullFar,M_AirHullFarInk after a change to build_air_hull, whose far form they are.)
+# TC_REBUILD=M_ShipSteel after a change to Battle/ShipGritInk.inl, to Battle/ShipPlateInk.inl or to build_ship_steel.)
 # (Release 2, 24 December: M_AirTown, a raid's target seen close, its burning houses lit (the row "flySharpTown"), the same: built
 # once when missing; TC_REBUILD=M_AirTown after a change to build_air_town.)
 # (Release 2, 25 December: M_AirVapour, the high bombers' trails (the row "flyGrandTrails"), the same: TC_REBUILD=M_AirVapour after a

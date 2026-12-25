@@ -1135,7 +1135,7 @@ namespace
 		ReadText(Root + "/Battle/AirStage.cpp", Stage);
 		ReadText(Root + "/Battle/SeaBattle.cpp", Sea);
 		const std::string Lay = Body(Scene, "void AAirBattle::Raise()");
-		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
+		const size_t WholeAt = Lay.find("Stage->SetWholeFires(FLandLive::RuleNow(TEXT(\"flyGroundFire\")));"), FineAt = Lay.find("Stage->SetFineShips(true, 2, !ShotFolder.IsEmpty(), false, true, bPlates);"), LaidAt = Lay.find("Stage->SetShips(Ships);");
 		Check(WholeAt < FineAt && FineAt < LaidAt && LaidAt != std::string::npos && Count(Lay, "if (FLandLive::RuleNow(TEXT(\"flyFineShips\")))") == 1, "ships burnt whole and the finer ships are asked for before the ships are laid", "");
 		// (the fleet action asks for it by its own row alone, seastruck: SEA-STRUCK.md)
 		Check(Count(Sea, "SetWholeFires") == 1 && Count(Sea, "Stage->SetWholeFires(bStruck, bStruck);") == 1 && Count(Stage, "bWholeFires") == 1 && Count(Stage, "Ship->Booms = bWhole ? 0 : -1;") == 1, "and the fleet action's ships burn as its own row seastruck says", "");

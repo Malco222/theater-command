@@ -227,6 +227,7 @@ namespace
 		std::vector<Turret> Turrets;
 		std::vector<uint32_t> Index;
 		float Long = 100.0f, Beam = 10.0f;
+		std::string Name; // (her model's)
 		std::vector<ShipGunPlaces::Place> Light; // (her light guns' muzzles: "aa.1" and on)
 	};
 	std::vector<std::string> Strings(const std::string& Json, const std::string& Name)
@@ -277,6 +278,7 @@ namespace
 		for (const std::string& Name : Strings(Json, "paint_names")) { Kinds.push_back(static_cast<int>(ShipGritCore::KindOf(Name))); }
 		Out.Long = static_cast<float>(Value(Json, "length", 100.0));
 		Out.Beam = static_cast<float>(Value(Json, "beam", 10.0));
+		Out.Name = Stem.substr(Stem.find_last_of('/') + 1);
 		for (size_t At = Json.find("\"aa."); At != std::string::npos; At = Json.find("\"aa.", At + 1))
 		{
 			const size_t Opens = Json.find('[', At), Ends = Json.find('}', At), Ways = Json.find("\"facing\"", At), Way = Ways < Ends ? Json.find('[', Ways) : std::string::npos;
@@ -1109,7 +1111,7 @@ int main(int Argc, char** Argv)
 	const float3 Key(KeyIs * 1.06f, KeyIs * 0.97f, KeyIs * 0.80f); // (4,900 K, as the engine whitens it)
 	auto Lit = [&](const float3& Base, const float3& N, const float3& V, float Roughness, float Specular, float Soft, float Sunlit = 1.0f)
 	{
-		const float Nl = std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
+		const float Nl = Sunlit * std::max(N.x * Sun.x + N.y * Sun.y + N.z * Sun.z, 0.0f), Nv = std::max(N.x * V.x + N.y * V.y + N.z * V.z, 0.02f);
 		const float3 H = Chip::normalize(Sun + V);
 		const float Nh = std::max(N.x * H.x + N.y * H.y + N.z * H.z, 0.0f), Vh = std::max(V.x * H.x + V.y * H.y + V.z * H.z, 0.0f);
 		const float A = std::max(Roughness * Roughness, 0.002f), A2 = A * A, Dd = (Nh * Nh * (A2 - 1.0f) + 1.0f);
@@ -1274,6 +1276,8 @@ int main(int Argc, char** Argv)
 		White += static_cast<long long>(Whites * 1000.0);
 		Count += Seen;
 	});
+	// "plates=1": the ships' clean paint on its plating, the row "shipplates".
+	const float Plates = static_cast<float>(Ask.Of("plates", 0.0));
 	// The ship, over the water she stands before (each point's own light). "shadows=1": and the shadows of the ship asked for and
 	// of her men on them both, the sun's own view of them on a square of 4,096 points.
 	constexpr int SunSide = 4096;
@@ -1379,6 +1383,8 @@ int main(int Argc, char** Argv)
 			Of[I].Paint = C2.Paint;
 			See(Of[I]);
 		}
+		const ShipPlateCore::Laid& Laid = ShipPlateCore::Of(Built.Name);
+		const ShipPlateCore::Four HerPlates = ShipPlateCore::PlatesOf(Laid, Plates, Built.Long), HerStrakes = ShipPlateCore::StrakesOf(Laid);
 		Every(Bands, [&](int Band)
 		{
 			const int From = High * Band / Bands, To = High * (Band + 1) / Bands;
@@ -1397,15 +1403,40 @@ int main(int Argc, char** Argv)
 					const float3 Clean = A.Paint * Wa + B.Paint * Wb + D.Paint * Wd;
 					float Coat[3] = { Clean.x, Clean.y, Clean.z }, Finish[2] = { 0.6f, 0.4f };
 					const Hull::Corner& First = Built.Corners[Built.Index[K]];
+					const Hull::Corner& Second = Built.Corners[Built.Index[K + 1]];
+					const Hull::Corner& Third = Built.Corners[Built.Index[K + 2]];
+					const float SunOn = bShaded ? Sunlit(At, N) : 1.0f; // (by her side as it is built, before the plating leans it)
+					if (Plates > 0.0f)
+					{
+						// (where the point beside it and the one under it lie on her, over a whole point of the picture)
+						auto RestBy = [&](double Px, double Py)
+						{
+							const double Area = (static_cast<double>(B.X) - A.X) * (static_cast<double>(D.Y) - A.Y) - (static_cast<double>(D.X) - A.X) * (static_cast<double>(B.Y) - A.Y);
+							double Qa = ((B.X - Px) * (D.Y - Py) - (D.X - Px) * (B.Y - Py)) / Area, Qb = ((D.X - Px) * (A.Y - Py) - (A.X - Px) * (D.Y - Py)) / Area, Qd = 1.0 - Qa - Qb;
+							Qa /= A.W; Qb /= B.W; Qd /= D.W;
+							const double Sum = Qa + Qb + Qd;
+							return First.Rest * static_cast<float>(Qa / Sum) + Second.Rest * static_cast<float>(Qb / Sum) + Third.Rest * static_cast<float>(Qd / Sum);
+						};
+						const float3 Rest = First.Rest * Wa + Second.Rest * Wb + Third.Rest * Wd, Faces = Chip::normalize(First.RestFacing * Wa + Second.RestFacing * Wb + Third.RestFacing * Wd);
+						const float3 Dx = RestBy(X + 0.5 + Super, Y + 0.5) - Rest, Dy = RestBy(X + 0.5, Y + 0.5 + Super) - Rest;
+						const float Point3 = 0.1f * static_cast<float>(Super) * std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z)) / static_cast<float>(Scale);
+						const float Foot[3] = { std::max(std::hypot(Dx.x, Dy.x), Point3), std::max(std::hypot(Dx.y, Dy.y), Point3), std::max(std::hypot(Dx.z, Dy.z), Point3) };
+						const int Piece = (First.Group + 1) / 2;
+						const Hull::Turret* House = Piece > 0 && static_cast<size_t>(Piece) <= Built.Turrets.size() ? &Built.Turrets[static_cast<size_t>(Piece) - 1] : nullptr;
+						float Leans[3] = { 0.0f, 0.0f, 0.0f };
+						ScarInk::Plate({ Rest.x - static_cast<float>(House ? House->Pivot[0] : 0.0), Rest.y - static_cast<float>(House ? House->Pivot[1] : 0.0), Rest.z }, { Faces.x, Faces.y, Faces.z }, Foot, Coat, Finish, Leans, First.Kind, Piece, HerPlates, HerStrakes);
+						// (from her own frame into the picture's: a turret's first turned as it is trained)
+						const float Turns = House && std::hypot(First.RestFacing.x, First.RestFacing.y) > 0.3f ? std::atan2(First.Facing.y, First.Facing.x) - std::atan2(First.RestFacing.y, First.RestFacing.x) : 0.0f;
+						const float Lx = Leans[0] * std::cos(Turns) - Leans[1] * std::sin(Turns), Ly = Leans[0] * std::sin(Turns) + Leans[1] * std::cos(Turns);
+						N = Chip::normalize(N + float3(static_cast<float>(Lx * Cx + Ly * Cy), static_cast<float>(Lx * Cy - Ly * Cx), Leans[2]));
+					}
 					if (One.Scars && First.Group == 0)
 					{
-						const Hull::Corner& Second = Built.Corners[Built.Index[K + 1]];
-						const Hull::Corner& Third = Built.Corners[Built.Index[K + 2]];
 						const float3 Rest = First.Rest * Wa + Second.Rest * Wb + Third.Rest * Wd, Faces = First.RestFacing * Wa + Second.RestFacing * Wb + Third.RestFacing * Wd;
 						const float Far = std::sqrt(At.x * At.x + At.y * At.y + (static_cast<float>(EyeUp) - At.z) * (static_cast<float>(EyeUp) - At.z));
 						ScarInk::Lay({ Rest.x, Rest.y, Rest.z }, { Faces.x, Faces.y, Faces.z }, Coat, Finish, First.Kind, Far / static_cast<float>(Scale), 0, *One.Scars);
 					}
-					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(float3(Coat[0], Coat[1], Coat[2]), N, V, Finish[0], Finish[1], bShaded ? Sunlit(At, N) : 1.0f);
+					C.Light[static_cast<size_t>(Y) * Wide + X] = Lit(float3(Coat[0], Coat[1], Coat[2]), N, V, Finish[0], Finish[1], SunOn);
 				});
 			}
 		});
