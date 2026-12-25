@@ -4841,7 +4841,7 @@ namespace TheaterFx
 				B.FilmRollS = 0.9;
 				B.FilmWay = (Way + Out3 * D.U(0.1, 0.4)).Unit(Way);
 				B.FilmDrawn = D.U(2.0, 3.0);
-				B.StretchBy = 0.05; // (a tongue as long as it burns: round again at once, its pieces stood apart like popcorn)
+				B.FilmTongue = 0.05; // (as long as it burns: round again at once, its pieces stood apart like popcorn)
 				Bits.push_back(B);
 			}
 		};
@@ -5025,7 +5025,7 @@ namespace TheaterFx
 				B.FilmRollS = 0.9;
 				B.FilmWay = (Way + Out3 * D.U(0.15, 0.6)).Unit(Way); // (its tongues spread, no two alike)
 				B.FilmDrawn = 1.0 + (DrawnBy - 1.0) * D.U(0.75, 1.1);
-				B.StretchBy = 0.12;
+				B.FilmTongue = 0.12;
 				Bits.push_back(B);
 			}
 		};
@@ -16974,7 +16974,8 @@ namespace TheaterFx
 		const double HalfUp = Half * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
 		const Vec Mid(At.X, At.Y, std::max(At.Z, B.FilmSeat.Z) + Swell);
 		double Cos = std::cos(B.Turn), Sin = std::sin(B.Turn), Drawn = 1.0;
-		if (B.FilmDrawn > 1.0)
+		const bool bTongue = B.FilmTongue > 0.0 && B.FilmDrawn > 1.0;
+		if (bTongue)
 		{
 			// (a jet of burning gas out of a gun's muzzle, GunShot: drawn out along its way as the eye sees it go, and round
 			// again as it cools into smoke)
@@ -16983,7 +16984,7 @@ namespace TheaterFx
 			{
 				Cos = GoesRight / Seen;
 				Sin = GoesUp / Seen;
-				Drawn = 1.0 + (B.FilmDrawn - 1.0) * Seen * std::exp(-Age / std::max(B.StretchBy, 0.01));
+				Drawn = 1.0 + (B.FilmDrawn - 1.0) * Seen * std::exp(-Age / std::max(B.FilmTongue, 0.01));
 			}
 		}
 		Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin, Stands = Mid;
@@ -17014,7 +17015,7 @@ namespace TheaterFx
 		const double Torn = B.bFilmLies ? std::max(Eaten, 0.34 + 0.5 * Old) : B.bAfloat ? std::max(Eaten, 0.36 + 0.5 * Old) : Eaten;
 		const size_t First = static_cast<size_t>(Slot) * PointsPerPuff;
 		// (a gun's jet is gone where it no longer burns: its smoke is a film's of its own, GunShot)
-		const double Still = B.FilmDrawn > 1.0 ? Clamp01(1.7 * Heat) : B.FilmSheer < 1.0 ? B.FilmSheer * (1.0 - 0.7 * EasedIn(Old)) : 1.0;
+		const double Still = bTongue ? Clamp01(1.7 * Heat) : B.FilmSheer < 1.0 ? B.FilmSheer * (1.0 - 0.7 * EasedIn(Old)) : 1.0;
 		uint8_t Ink[4] = { 0, 0, 0, Byte(Left * Clamp01(8.0 * Come) * Still) };
 		const float Shares[3] = { Col.R, Col.G, Col.B };
 		for (int K = 0; K < 3; ++K)

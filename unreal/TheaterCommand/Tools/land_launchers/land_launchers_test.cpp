@@ -86,7 +86,7 @@ namespace
 		V.Sun = Vec(-0.3, 0.7, 0.65).Unit(Up);
 		Shot S;
 		Kit.Draw(0.9, V);
-		Kit.Muzzle(1.0, Vec(0.0, 0.0, Z), Aim, Name, On, 0.0);
+		Kit.Muzzle(1.0, Vec(0.0, 0.0, Z), Aim, Name, On);
 		for (int F = 0; F < 420; ++F)
 		{
 			const double Age = (F + 0.2) * Step;
