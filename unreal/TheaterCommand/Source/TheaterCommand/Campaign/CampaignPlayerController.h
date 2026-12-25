@@ -1016,6 +1016,10 @@ public:
 	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
 	 */
 	static bool IsSmoothMonthStyle();
+	/** (Release 2, tc.UI.WorldMoves; -TheaterWorldMoves.) END THE MONTH counts the other countries while they play their month. */
+	static bool IsWorldMovesStyle();
+	/** How many of the other countries have had their month, of how many: true only while he waits for it, with the switch on and rules that tell. */
+	bool GetWorldMoved(int32& OutMoved, int32& OutOf) const;
 	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
 	void SayMonthReady(const FString& Date, const FString& Warning);
 	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */

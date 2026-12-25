@@ -42,6 +42,15 @@ public:
 	 */
 	bool Call(const FString& Function, const FString& ArgumentsJson, FString& OutResultJson, FString& OutError);
 
+	/**
+	 * (Release 2, tc.UI.WorldMoves.) How many of the other countries have had their month, of how many, while the rules
+	 * play it (TC.endMonth, on the rules' thread): two numbers the rules tell between two countries, through __moved, a
+	 * function the host keeps for them. Read from any thread, waiting for nobody. False while none has been told since
+	 * ForgetMonthProgress: rules that tell nothing, or that were not asked to.
+	 */
+	static bool GetMonthProgress(int32& OutMoved, int32& OutOf);
+	static void ForgetMonthProgress();
+
 private:
 	struct FImpl;
 	TUniquePtr<FImpl> Impl;

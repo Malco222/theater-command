@@ -249,6 +249,15 @@ bool FCampaignSession::Prepare(FString& OutError)
 			return false;
 		}
 		// ---- (end release 2)
+		// ---- (release 2, tc.UI.WorldMoves) The rules are handed the host's __moved, to say between two countries of a month
+		// how many have moved: END THE MONTH counts them while he waits. Rules that know nothing of it tell nothing.
+		const IConsoleVariable* WorldMoves = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.WorldMoves"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterWorldMoves")) || (WorldMoves && WorldMoves->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOST_MONTH_PROGRESS = typeof __moved === 'function' ? __moved : undefined;"), TEXT("release 2 the world's month counted"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -3472,6 +3481,7 @@ void FCampaignSession::EndMonthAside(bool bAside, TFunction<void(FMonthResult&&)
 		InThen(EndMonth()); // (at once, as before)
 		return;
 	}
+	FRulesHost::ForgetMonthProgress(); // (tc.UI.WorldMoves: last month's count is not this one's)
 	// (the month played and its answer read on the rules' thread; the picture of the war is taken by Settle, then Then runs)
 	const TSharedRef<FMonthResult, ESPMode::ThreadSafe> Read = MakeShared<FMonthResult, ESPMode::ThreadSafe>();
 	Order(TEXT("endMonth"), TEXT("[]"), true,
