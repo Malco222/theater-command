@@ -208,7 +208,7 @@ import { inOrAt, townName } from '../../../src/campaign/towns';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
-import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
+import { homeFreed, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
@@ -5682,6 +5682,18 @@ function endMonth() {
     const foe = s.human ? atWar(s, s.human, n.id) : false;
     if (stoodUp.has(n.id) && !n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} has fallen`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is eliminated from the war.`, good: foe });
     else if (wasDown.has(n.id) && n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} is liberated`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is free again, and back in the war.`, good: mine || !foe });
+  }
+  // (Release 2, exile.ts; the campaign playtest of 25 December 2026, find 5: France, Belgium and Denmark each had their
+  // card, and his own country none.) His country is free and his government home: a card like theirs, first of them.
+  const free = me0 && s.human === me0 && !fallen ? homeFreed(s.headlines.slice(h0), me0) : null;
+  if (free) {
+    const back = s.regions.filter((r) => r.owner === me0 && !r.overseas && r.ctrl === me0).length, left = s.regions.filter((r) => r.owner === me0 && !r.overseas && r.ctrl !== me0).length;
+    announce.unshift({
+      nat: me0!, title: free.head.replace(/ again$/, '').toUpperCase(), kicker: `Liberated \u00B7 ${turnToDate(month0).label}`, good: true, region: free.region ?? capitalOfNat(me0!),
+      text: [free.line, ...free.given].join(' '),
+      more: left ? 'You lead the war from home again. What is left of your home country is still to be won back.' : 'You lead the war from home again, and every province of your home country is in your hands.',
+      facts: [{ label: 'Home provinces in your hands', value: String(back) }, ...(left ? [{ label: 'Still to free', value: String(left) }] : [])],
+    });
   }
   // (Release 2, aims.ts) An aim won this month is told as a campaign won is told, on a card of its own. It is no
   // ending, so it waits its turn behind the month's card. One not taken up has its quiet line of news and no card.

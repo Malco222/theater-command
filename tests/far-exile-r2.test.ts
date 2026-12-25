@@ -303,20 +303,21 @@ describe('the way home', () => {
     expect(g.headlines.at(-1)!.text).toMatch(/^France is free again\. The French government comes home from /);
   });
 
+  /** The Netherlands led from Batavia, and its home ground in the hands `hold` says, the conqueror beaten there by the Red Army. */
+  const freed = (hold: (r: Region, k: number) => string): Game => {
+    const g = war('NED');
+    capitulate(g, 'NED', 'GER');
+    for (const [k, r] of home(g, 'NED').entries()) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.prev = 'GER'; r.ctrl = hold(r, k); }
+    if (!atWar(g, 'SOV', 'GER')) setWar(g, 'SOV', 'GER');
+    g.nations.SOV.align = 'allies_cobelligerent';
+    g.nations.NED.league = true;
+    // (No German army stands beside the freed ground.)
+    for (const r of home(g, 'NED')) for (const j of r.nb) for (const u of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) if (u.nat === 'GER') removeCorps(g, u);
+    return g;
+  };
   // (The small countries' playtest of 25 December 2026: a Netherlands in the League led its war from Batavia. The Red Army
   // freed Holland, Belgium and France came back from their fall, and the one country that never gave in did not.)
   it('a power that is no ally of his, but beat the conqueror, hands the country back, and what it frees later too', () => {
-    const freed = (hold: (r: Region, k: number) => string): Game => {
-      const g = war('NED');
-      capitulate(g, 'NED', 'GER');
-      for (const [k, r] of home(g, 'NED').entries()) { for (const u of [...r.units, ...(r.garr ?? [])]) removeCorps(g, u); r.prev = 'GER'; r.ctrl = hold(r, k); }
-      if (!atWar(g, 'SOV', 'GER')) setWar(g, 'SOV', 'GER');
-      g.nations.SOV.align = 'allies_cobelligerent';
-      g.nations.NED.league = true;
-      // (No German army stands beside the freed ground.)
-      for (const r of home(g, 'NED')) for (const j of r.nb) for (const u of [...g.regions[j].units, ...(g.regions[j].garr ?? [])]) if (u.nat === 'GER') removeCorps(g, u);
-      return g;
-    };
     const g = freed(() => 'SOV'), old = g.flags['exhome:NED'];
     expect([allied(g, 'NED', 'SOV'), atWar(g, 'NED', 'SOV')]).toEqual([false, false]);
     const red = addCorps(g, 'SOV', 'Rifle Corps', 'inf', 3, old, {});
@@ -351,6 +352,46 @@ describe('the way home', () => {
     exileMonth(near, 'NED');
     expect(east.ctrl).toBe('NED');
   });
+
+  // (Their replay of the same day: the card led with "The front moves forward from Friesland to Rotterdam: five provinces
+  // taken", or with Hollandia lost to Japan, and the two lines of news stood nowhere on it.)
+  it('the month\'s card tells it as a liberation and leads with it, and no front counts it as won', () => {
+    const g = freed(() => 'SOV'), lost = g.byName['Medan'], mark = monthMark(g);
+    exileMonth(g, 'NED');
+    // (And a far town lost the same month, which led before.)
+    lost.prev = 'NED'; lost.ctrl = 'JAP'; lost.since = g.turn;
+    const c = monthCard(g, mark, 'NED', { whole: true }), lead = c.lead!, rows = c.rows.map((r) => `${r.place} ${r.tag} ${r.line}`);
+    expect([lead.tag, lead.tone, lead.head, lead.kind]).toEqual(['FREED', 'good', 'The Netherlands is free again', 'LIBERATION']);
+    expect(lead.follows).toBe('The Dutch government comes home from Batavia. The Soviet Union drove the enemy out of Holland, Rotterdam and 3 more provinces and hands them back to you.');
+    expect([lead.join, lead.facts]).toEqual([{ word: 'by', name: 'the Soviet Union' }, [{ n: '5', label: 'provinces handed back' }]]);
+    expect(rows.some((r) => r.startsWith('Medan LOST'))).toBe(true);
+    expect(rows.filter((r) => /Holland|Rotterdam|Friesland|front|free again/.test(r))).toEqual([]);
+    expect(c.boxes.find((b) => b.key === 'provinces')!.sub).toBe('5 won · 1 lost');
+  });
+
+  it('a part that comes back later is a row of its own, in the words of its news', () => {
+    const g = freed((r) => (r.name === 'Friesland' ? 'GER' : 'SOV')), last = g.byName['Friesland'];
+    const first = monthMark(g);
+    exileMonth(g, 'NED');
+    const c = monthCard(g, first, 'NED', { whole: true }).lead!;
+    expect(c.follows).toMatch(/hands them back to you\. One province of your home country is still in other hands\.$/);
+    expect(c.facts).toEqual([{ n: '4', label: 'provinces handed back' }, { n: '1', label: 'still to free' }]);
+    last.prev = 'GER'; last.ctrl = 'SOV'; g.turn++;
+    const mark = monthMark(g);
+    exileMonth(g, 'NED');
+    const m = monthCard(g, mark, 'NED', { whole: true }), row = [m.lead, ...m.rows].find((r) => r?.tag === 'FREED')!;
+    expect([row.place, row.head, row.line]).toEqual(['Friesland', 'The Soviet Union hands Friesland back to you', 'The Soviet Union drove the enemy out of Friesland and hands it back to you.']);
+  });
+
+  it('and his country has the big card that France and Belgium have', () => {
+    const g = freed(() => 'SOV');
+    TC.load(saveGame(g));
+    const e = TC.endMonth(), own = e.announce.filter((a: { nat: string }) => a.nat === 'NED');
+    expect(own.map((a: { title: string }) => a.title)).toEqual(['THE NETHERLANDS IS FREE']);
+    expect(own[0].text).toContain('The Dutch government comes home from Batavia. The Soviet Union drove the enemy out of ');
+    expect([own[0].good, own[0].region]).toEqual([true, g.flags['exhome:NED']]);
+    expect(e.month.lead.headline).toBe('The Netherlands is free again');
+  }, 120_000);
 });
 
 describe('what the player reads', () => {
