@@ -5739,6 +5739,15 @@ namespace TheaterFx
 		const double Gap = Of("gap_s", 0.06, 0.0, 0.5), Alpha = Of("alpha", 0.95, 0.0, 1.0), Brown = Of("paint", 0.8, 0.0, 1.0), Grow = Of("grow", 2.2, 1.0, 8.0);
 		const Span Hot = Range(P + "hot_s", 0.12, 0.4), Lives = Range(P + "smoke_s", 18.0, 30.0), Rise = Range(P + "rise_mps", 0.4, 1.2);
 		const Rgb Smoke = Picture(P + "colour", Rgb::FromPicture(112, 92, 70));
+		// (thins: from that share of its life each piece thins into the air, Bit::FilmThins; spreads: how far the cloud is
+		// pulled apart on the way, in its own radii, most of it down the wind; drawn: how much longer than high each piece
+		// is by then, along that wind; old: the colour it pales to. No thins: as it was, the same dice. Without them every
+		// salvo's smoke stood till its end as one or two round brown balls, from close by and from afar: the MacBook Air's
+		// pictures of 25 December)
+		const double Thins = Of("thins", 0.0, 0.0, 0.95), Spreads = Of("spreads", 1.6, 0.0, 8.0);
+		const Span Drawn = Range(P + "drawn", 1.4, 2.2);
+		const Rgb Aged = Picture(P + "old", Smoke);
+		const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Level), Cross(-Down.Y, Down.X, 0.0);
 		const double Foot = Height(At.X + Level.X * 1.5 * Long, At.Y + Level.Y * 1.5 * Long); // (the sea's face out there, not her deck)
 		auto Filmed = [&](Bit& B)
 		{
@@ -5778,6 +5787,20 @@ namespace TheaterFx
 			B.FilmHotS = SafeNum(Hot.A + (Hot.B - Hot.A) * Heart * D.U(0.8, 1.0), 0.02, 3.0, 0.2);
 			B.FilmPaint = Brown * D.U(0.78, 1.0); // (some of it greyer)
 			B.FilmRollS = 1.6;
+			if (Thins > 0.0)
+			{
+				// (one piece leads, the next lags: spread evenly down the wind, so few of them never come together in one ball)
+				const double Even = I * 0.6180340, Lead = std::clamp((Even - std::floor(Even)) * 2.0 - 1.0 + D.U(-0.15, 0.15), -1.0, 1.0);
+				B.FilmThins = std::clamp(Thins * D.U(0.6, 1.4), 0.01, 0.95);
+				B.Hold = 1.0;
+				B.Windage = 0.82 + 0.34 * Lead; // (its top runs ahead of its foot)
+				B.Col2 = Aged * D.U(0.92, 1.06);
+				B.Turn *= 0.14;
+				B.FilmDrawn = SafeNum(Drawn.Pick(D), 1.0, 5.0, 1.8);
+				B.StretchBy = 0.5 * B.Life;
+				B.Drift = (Down * Lead + Cross * (0.35 * D.U(-1.0, 1.0)) + ZUp * D.U(0.0, 0.35)) * (Ball * Spreads); // (never down into the sea)
+				B.DriftFor = 1.3 * B.Life;
+			}
 			Bits.push_back(B);
 		}
 		const double Sea = Of("sea_m", 1.1 * Long, 0.0, 300.0);
@@ -17897,9 +17920,19 @@ namespace TheaterFx
 		const double Heat = B.FilmHot > 0.0 ? B.FilmHot * std::exp(-std::pow(Age / B.FilmHotS, 1.7)) : 0.0;
 		const double Swell = B.bAfloat && SeaUp ? SafeNum(SeaUp(At.X, At.Y), -20.0, 20.0, 0.0) : 0.0;
 		// (the skirt is flung up in its first instants and sinks back as it runs)
-		const double HalfUp = Half * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
+		// (old smoke is drawn out down the wind, as far as the eye sees that wind go across the picture)
+		double Turn = B.Turn, Longer = 1.0;
+		if (B.FilmDrawn > 1.0 && B.StretchBy > 0.0)
+		{
+			const Vec Down = Vec(Wind.X, Wind.Y, 0.0).Unit(Eye.Right);
+			const double DownRight = Down.Dot(Eye.Right), DownUp = Down.Dot(Eye.Up);
+			const double By = Clamp01(Age / B.StretchBy);
+			Longer = 1.0 + (B.FilmDrawn - 1.0) * std::hypot(DownRight, DownUp) * By * (2.0 - By);
+			Turn += std::atan2(DownRight < 0.0 ? -DownUp : DownUp, std::fabs(DownRight));
+		}
+		const double HalfUp = Half / std::sqrt(Longer) * B.FilmFlat * (B.bAfloat && !B.bFilmLies ? std::min(1.0, 0.35 + Age / 0.18) * (1.0 - 0.45 * Old) : 1.0);
 		const Vec Mid(At.X, At.Y, std::max(At.Z, B.FilmSeat.Z) + Swell);
-		const double Cos = std::cos(B.Turn), Sin = std::sin(B.Turn);
+		const double Cos = std::cos(Turn), Sin = std::sin(Turn);
 		Vec Right = Eye.Right * Cos + Eye.Up * Sin, Up = Eye.Up * Cos - Eye.Right * Sin, Stands = Mid;
 		if (B.bFilmLies)
 		{
@@ -17939,7 +17972,7 @@ namespace TheaterFx
 			double U = 0.5, V = 0.5;
 			FilmSpot(I, U, V);
 			const size_t O = First + static_cast<size_t>(I);
-			Vec Point = Stands + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half) + Up * ((1.0 - 2.0 * V) * HalfUp);
+			Vec Point = Stands + Right * ((B.FilmFlip ? -1.0 : 1.0) * (2.0 * U - 1.0) * Half * std::sqrt(Longer)) + Up * ((1.0 - 2.0 * V) * HalfUp);
 			if (B.bFilmLies)
 			{
 				// (over the waves, each of its points on its own bit of water, a hand's breadth clear of it)
