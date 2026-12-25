@@ -1,6 +1,7 @@
 // The Mac's picture steps of Peace at a price (Tools/pacific_run/peace-price.steps.txt): every sentence that file
 // tells the Mac's reader to look for is asked of the rules here, on the saved game that lies gzipped beside it, loaded
-// as the 3D game loads it (the ship list's ON rows, of which this rule is not one: the saved game carries its switch),
+// as the 3D game loads it (the ship list's ON rows, of which this rule is one since the owner's pick of 25 December 2026;
+// the saved game carries its switch too),
 // so that a change of words, or a rules change that moves the scene, is seen here before a Mac run is read against a
 // stale file.
 import { vi } from 'vitest';
@@ -44,13 +45,13 @@ const page = (): Page => TC().page('peace') as Page;
 const block = (heading: string): Entry[] => page().sections.find((s) => s.heading === heading)?.rows ?? [];
 
 describe('the picture steps of Peace at a price say what the rules give', () => {
-  it('loads its one saved game as written, with the switch on in the save and off in the ship list', () => {
+  it('loads its one saved game as written, with the switch on in the save and in the ship list', () => {
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(13);
     says('ONE launch, 13 steps');
-    // (the row is off until the owner has answered: the scene must not lean on the ship list)
-    expect(SHIP).not.toContain('cederule');
-    says('OFF in the ship list until the owner answers');
+    // (the row is on by the owner's pick; the saved game carries the switch as well, so the scene leans on neither alone)
+    expect(SHIP).toContain('cederule');
+    says('ON in the ship list by the owner\'s pick of 25 December 2026');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), cedeSet(g), TC().view().cede]).toEqual(['JAP', 'June 1944', 3, true, true]);

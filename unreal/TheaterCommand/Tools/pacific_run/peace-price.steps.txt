@@ -1,6 +1,6 @@
-# Peace at a price (row cedepeace; OFF in the ship list until the owner answers, so the one saved game below carries
-# the switch ON in itself: a rule a saved game has on stays on when it is loaded). ONE launch, 13 steps, about two
-# minutes.
+# Peace at a price (row cedepeace; ON in the ship list by the owner's pick of 25 December 2026, and the one saved game
+# below carries the switch ON in itself too: a rule a saved game has on stays on when it is loaded). ONE launch, 13
+# steps, about two minutes.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
 # The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
@@ -47,8 +47,8 @@ close
 open-page	peace
 # 009: Esc
 close
-# 010 to 012: OPTIONS, THIS WAR: the switch "Peace at a price" reads ON (this saved game has it on; a new campaign has
-# it OFF until the owner has chosen)
+# 010 to 012: OPTIONS, THIS WAR: the switch "Peace at a price" reads ON (this saved game has it on, and so has a new
+# campaign since the owner chose it)
 press	MENU
 press	OPTIONS
 press	THIS WAR

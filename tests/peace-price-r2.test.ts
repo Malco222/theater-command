@@ -1,5 +1,5 @@
-// Peace at a price (release 2, src/campaign/cedepeace.ts with parley.ts; built 25 December 2026, off until the owner
-// answers). From the Pacific playtest of 24 December 2026: PEACE TALKS had no door for the side that was losing (J60),
+// Peace at a price (release 2, src/campaign/cedepeace.ts with parley.ts; built 25 December 2026, on as shipped by the
+// owner's pick of that day). From the Pacific playtest of 24 December 2026: PEACE TALKS had no door for the side that was losing (J60),
 // each dominion of Britain's wanted eight points of its own home ground lost before it would talk (J38), and a truce
 // was broken at one press with no price named (A62). Read here on that playtest's own war: Japan's, June 1944, with
 // Manchuria falling to the Soviet Union, sixteen enemies and Britain's dominions among them
@@ -609,12 +609,12 @@ describe('in the 3D game', () => {
     for (const [k, line] of Object.entries(CEDE.says)) expect(line, k).not.toMatch(/\bVP\b|victory point|parley|cede|\bflag|undefined|NaN|—/);
   });
 
-  it('its rows stand in the 3D game: the Options row, the picture\'s field, and the ship list, OFF', () => {
+  it('its rows stand in the 3D game: the Options row, the picture\'s field, and the ship list, ON by the owner\'s pick', () => {
     const src = '../unreal/TheaterCommand/Source/TheaterCommand/';
     expect(at(`${src}Campaign/CampaignPlayerController.cpp`)).toMatch(/Add\(TEXT\("cederule"\), TEXT\("Peace at a price"\)/);
     expect(at(`${src}Campaign/CampaignPlayerController.cpp`)).toContain('Id == TEXT("cederule") ? Now.bCede');
     expect(at(`${src}Campaign/CampaignSession.cpp`)).toContain('TryGetBoolField(TEXT("cede"), Out.bCede)');
     expect(at(`${src}Campaign/CampaignView.h`)).toContain('bool bCede = false;');
-    expect(at(`${src}Release2Ship.cpp`)).toMatch(/TEXT\("cedepeace"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("cederule"\), false,/);
+    expect(at(`${src}Release2Ship.cpp`)).toContain('{ TEXT("cedepeace"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("cederule"), true, TEXT("ON for the update after 26 December, by the owner\'s pick of 25 December 2026');
   });
 });
