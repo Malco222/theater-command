@@ -2043,6 +2043,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipPlates=1 refused: it plates the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// -TheaterSeaShipSeaLight=1: the sun off the waves over the finer ships' sides, and those wet along the waterline
+	// (Battle/ShipSeaInk.inl), whatever else their steel wears; without the finer ships it is refused and taken as off.
+	bool bShipSeaLight = false;
+	{
+		bool bRefused = false;
+		bShipSeaLight = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipSeaLight=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipSeaLight=1 refused: it lights the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -2344,9 +2355,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	if (bFineShips)
 	{
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
+		Stage->SetSeaLight(bShipSeaLight);
 		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars, bShipPlates);
-		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s, %s; their hits %s."), NearMost,
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : Stage->PlatedSteel() ? TEXT("plated, on clean paint") : TEXT("plain"),
+			Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline") : TEXT("with no light off the waves"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 		if (bDeckCrew)
 		{
@@ -9457,6 +9470,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
+	Stage->SeaLitBy(BattleKey.Get());
 	Stage->Advance(S.BattleT);
 	DrawPlanes();
 	RunTrails();
