@@ -1,0 +1,183 @@
+// One thing to do better next time (Battle/AirNextTime), held one by one: Tools/air_screen/next_time.sh runs it.
+//        air_next_time_test                      each lesson, where it is drawn and where it is not
+//        air_next_time_test --source <Battle>    the scene's side: every order taken and every dispatch told is entered
+
+#include "Battle/AirNextTime.h"
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+using namespace AirNextTime;
+
+namespace
+{
+	int Failures = 0;
+
+	void Check(bool bRight, const std::string& What)
+	{
+		if (bRight) return;
+		++Failures;
+		std::printf("FAIL %s\n", What.c_str());
+	}
+
+	void Says(const std::string& Got, const std::string& Want, const std::string& What)
+	{
+		Check(Got == Want, What + "\n  says:  " + Got + "\n  wants: " + Want);
+	}
+
+	/** An order as AirDesk writes it. */
+	std::string Order(const char* Do, const std::vector<int>& Units, const std::string& Rest = std::string())
+	{
+		std::string Out = std::string("{\"do\":\"") + Do + "\",\"units\":[";
+		for (size_t K = 0; K < Units.size(); ++K) Out += (K ? "," : "") + std::to_string(Units[K]);
+		return Out + "]" + Rest + "}";
+	}
+
+	Day Raid(int Fighters, const char* Level = "DECISIVE DEFEAT")
+	{
+		Day Out;
+		Out.Level = Level;
+		for (int K = 1; K <= Fighters; ++K) Out.Fighters.push_back(K);
+		Out.FightersFlew = 24 * Fighters;
+		Out.Bombers = 100;
+		Out.BombersLost = 40;
+		return Out;
+	}
+
+	Day Defence(int Fighters, const char* Level = "CLOSE DEFEAT")
+	{
+		Day Out = Raid(Fighters, Level);
+		Out.Side = 1;
+		Out.Bombers = Out.BombersLost = 0;
+		Out.TheirBombers = 100;
+		return Out;
+	}
+
+	void Lessons()
+	{
+		const Ledger None;
+		// Bombers alone: the raid's card, by the button where the row is on.
+		Day Alone = Raid(0);
+		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. On the raid's card, add the fighters listed under COULD JOIN.", "bombers alone");
+		Alone.bOffer = true;
+		Says(Tip(Alone, None), "Your bombers flew without fighters, and such raids are seldom won. On the raid's card, SEND FIGHTERS TOO adds all that can reach the target.", "bombers alone, the button on");
+		Alone.FightersFlew = 24;
+		Says(Tip(Alone, None), "", "fighters flew that the tags do not show: nothing is said of them");
+		// A day that went well has no lesson; a narrow one has.
+		Check(Tip(Raid(0, "DECISIVE VICTORY"), None).empty() && Tip(Raid(0, "HEROIC VICTORY"), None).empty() && Tip(Raid(0, ""), None).empty() && Tip(Raid(0, "OVER"), None).empty(), "no lesson after a victory, nor on a card without a result");
+		Check(!Tip(Raid(0, "CLOSE VICTORY"), None).empty() && !Tip(Raid(0, "PYRRHIC VICTORY"), None).empty() && !Tip(Raid(0, "CRUSHING DEFEAT"), None).empty(), "a narrow victory and every defeat have one");
+		// An escort left alone, lost all the same: nothing he did.
+		Says(Tip(Raid(4), None), "", "an escort left to itself");
+
+		// Sent away from the bombers: half or more of them, and not those called back.
+		Ledger Away;
+		Away.Took(Order("attack", { 1 }, ",\"target\":9"), true);
+		Says(Tip(Raid(4), Away), "", "one squadron of four sent away");
+		Away.Took(Order("air:hunt", { 2 }), true);
+		Says(Tip(Raid(4), Away), "You sent 2 of your 4 fighter squadrons away from the bombers. Fighters left beside them save about one lost bomber in four.", "two of four");
+		Away.Took(Order("air:escort", { 2 }, ",\"target\":7,\"close\":true"), true);
+		Says(Tip(Raid(4), Away), "", "one of the two called back");
+		Away.Took(Order("hold", { 1, 2, 3, 4 }), false);
+		Says(Tip(Raid(4), Away), "You sent all 4 of your fighter squadrons away from the bombers. Fighters left beside them save about one lost bomber in four.", "all of them");
+		Day Unhurt = Raid(4);
+		Unhurt.BombersLost = 0;
+		Says(Tip(Unhurt, Away), "", "no bomber was lost");
+		Ledger One;
+		One.Took(Order("move", { 1 }, ",\"x\":1200,\"y\":300"), false);
+		Says(Tip(Raid(1), One), "You sent your fighter squadron away from the bombers. Fighters left beside them save about one lost bomber in four.", "his only one");
+
+		// Low: the raider's alone, and only where they were left there.
+		Ledger Low;
+		Low.Took(Order("air:band", { 1, 2, 3 }, ",\"band\":0"), true);
+		Says(Tip(Raid(4), Low), "You took 3 of your 4 fighter squadrons low, where the enemy can dive on them. Keep them as high as the bombers, or higher.", "low");
+		Says(Tip(Defence(4), Low), "Your fighters had no order from you. Sent at the enemy's fighters (HUNT, key F), they stop more raids.", "a defender low is no fault of his");
+		Low.Took(Order("air:band", { 1, 2, 3 }, ",\"band\":1"), true);
+		Says(Tip(Raid(4), Low), "", "up again");
+
+		// High with the fight on; before it, that is the thing to do.
+		Ledger Late;
+		Late.Took(Order("air:band", { 1, 2 }, ",\"band\":2"), true);
+		Says(Tip(Raid(3), Late), "You sent 2 of your 3 fighter squadrons high with the fight already on. A climbing squadron hits a third less hard: send them up before the two sides meet.", "high in the fight");
+		Check(Tip(Defence(3), Late) == Tip(Raid(3), Late), "the defender's as the raider's");
+		Ledger Early;
+		Early.FilmAsked();
+		Early.Took(Order("air:band", { 1, 2, 3 }, ",\"band\":2"), false);
+		Early.Took(Order("attack", { 1 }, ",\"target\":9"), true);
+		Says(Tip(Defence(3), Early), "", "high in time and lost all the same");
+
+		// The film's button passed by.
+		Ledger Asked;
+		Asked.FilmAsked();
+		Says(Tip(Raid(3), Asked), "None of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "the film's button, no dive");
+		Asked.Told("air:bounce", 0, 2);
+		Asked.Told("air:bounce", 0, 2);
+		Says(Tip(Raid(3), Asked), "Only 1 of your 3 fighter squadrons struck from above, where a dive hits half as hard again. Press U in the opening film, and they climb first.", "one squadron's dives");
+		Ledger Under;
+		Under.FilmAsked();
+		Under.Told("air:bounce", 0, 11);
+		Under.Told("air:bounce", 0, 12);
+		Under.Told("air:lost", 0, 12);
+		Says(Tip(Defence(3), Under), "Their fighters dived on yours twice from above, and yours never on them. Press U in the opening film, and yours climb above them first.", "the defender dived on");
+		Under.Told("air:bounce", 0, 12);
+		Under.Told("air:bounce", 1, 1);
+		Says(Tip(Defence(3), Under), "Their fighters dived on yours 3 times from above, and yours on them only once. Press U in the opening film, and yours climb above them first.", "the defender dived on, once the other way");
+
+		// A defence he only watched.
+		Says(Tip(Defence(2), None), "Your fighters had no order from you. Sent at the enemy's fighters (HUNT, key F), they stop more raids.", "a defence without an order");
+		Ledger Sent;
+		Sent.Took(Order("attack", { 2 }, ",\"target\":9"), true);
+		Says(Tip(Defence(2), Sent), "", "a defence with one");
+		Day Sky = Defence(2);
+		Sky.TheirBombers = 0;
+		Says(Tip(Sky, None), "", "a fight for the sky");
+
+		// Handed over, or broken off: his orders are no lesson; bombers without fighters still are.
+		for (const char* Do : { "{\"do\":\"dice\"}", "{\"do\":\"withdrawAll\",\"side\":\"att\"}" })
+		{
+			Ledger Left;
+			Left.Took(Order("hold", { 1, 2 }), true);
+			Left.Took(Do, true);
+			Says(Tip(Raid(2), Left), "", std::string("after ") + Do);
+			Check(!Tip(Raid(0), Left).empty(), "bombers alone all the same");
+		}
+		// Words that are no order of these do nothing.
+		Ledger Odd;
+		for (const char* Do : { "", "{}", "{\"do\":\"attack\"}", "{\"do\":\"attack\",\"units\":[]}", "{\"do\":\"attack\",\"units\":[x]}", "{\"do\":\"air:strafe\",\"units\":[1,2]}", "{\"do\":\"withdraw\",\"units\":[1,2]}" }) Odd.Took(Do, true);
+		Says(Tip(Raid(2), Odd), "", "no order, or none of these");
+	}
+
+	std::string Flat(const std::string& Path)
+	{
+		std::ifstream In(Path);
+		std::stringstream Whole;
+		Whole << In.rdbuf();
+		std::string Out;
+		for (const char C : Whole.str())
+		{
+			if (C == ' ' || C == '\t' || C == '\n' || C == '\r') { if (!Out.empty() && Out.back() != ' ') Out += ' '; }
+			else Out += C;
+		}
+		return Out;
+	}
+
+	void Source(const std::string& Battle)
+	{
+		const std::string Scene = Flat(Battle + "/AirBattle.cpp"), Hud = Flat(Battle + "/AirBattleHud.cpp");
+		auto Has = [](const std::string& In, const char* What) { return In.find(What) != std::string::npos; };
+		Check(Has(Scene, "if (bTaken) { S.Ledger.Took(AirParts::Narrow(Command), S.Desk.Head().Contact >= 0.0); } if (bQuiet)"), "every order the rules took is entered, the quiet ones too");
+		Check(Has(Scene, "S.Desk.Say(E.What, E.Text, E.Side, E.Key); S.Ledger.Told(E.What, E.Side, E.Key);"), "every dispatch told is entered");
+		Check(Has(Scene, "S.Card = S.Desk.CardOf(After); TipFor();"), "the line is made with the card");
+		Check(Has(Hud, "if (!S.Ledger.Asked() && FirstWordOffered()) { S.Ledger.FilmAsked(); }"), "the film's button is noted when it is shown");
+		Check(Has(Hud, "S.NextTime = S.bOrderWords && !S.bReplay ? "), "only with the row flyOrderWords, and never in a recording");
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	if (Argc == 3 && std::string(Argv[1]) == "--source") Source(Argv[2]);
+	else Lessons();
+	std::printf("%s\n", Failures == 0 ? "ALL CHECKS PASSED" : "FAILED");
+	return Failures == 0 ? 0 : 1;
+}

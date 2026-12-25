@@ -5370,6 +5370,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 				if (bEnded && AirFeed::Parse(AirParts::Narrow(Reply), Ended, Why) && AirFeed::ReadAfter(Ended["after"], After))
 				{
 					S.Card = S.Desk.CardOf(After);
+					TipFor();
 					// (release 1.5, the playtester's finding 2: the bar and the music end on the side the card books, not on
 					// the view's stamp, which a raid handed to the staff or an unopposed sky fight can contradict)
 					S.Desk.SettleFrom(After);
@@ -10550,6 +10551,7 @@ void AAirBattle::PlayEffects()
 		}
 		case AirShow::FxKind::Dispatch:
 			S.Desk.Say(E.What, E.Text, E.Side, E.Key);
+			S.Ledger.Told(E.What, E.Side, E.Key);
 			break;
 		case AirShow::FxKind::ShipHit:
 			if (Stage)
@@ -11957,6 +11959,10 @@ bool AAirBattle::Order(const FString& Command, bool bQuiet)
 		return false;
 	}
 	const bool bTaken = Reply.Contains(TEXT("true"));
+	if (bTaken)
+	{
+		S.Ledger.Took(AirParts::Narrow(Command), S.Desk.Head().Contact >= 0.0);
+	}
 	if (bQuiet)
 	{
 		return bTaken;

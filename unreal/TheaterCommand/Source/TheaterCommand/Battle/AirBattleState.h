@@ -12,6 +12,7 @@
 #include "Battle/AirHold.h"
 #include "Battle/AirLookBack.h"
 #include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirRadio.h"
 #include "Battle/AirShipFilm.h"
@@ -423,6 +424,10 @@ struct FAirBattleState
 	bool bOrderWords = false;
 	FString Ordered;
 	double OrderedAt = -1.0e9;
+	/** (The same row) What he ordered and how the height went, and the one line the result's card draws from it after a
+	 * day that went badly (AAirBattle::TipFor); empty, none. */
+	AirNextTime::Ledger Ledger;
+	std::string NextTime;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

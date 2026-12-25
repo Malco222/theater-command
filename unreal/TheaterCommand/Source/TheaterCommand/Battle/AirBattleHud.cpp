@@ -13,6 +13,7 @@
 #include "Battle/AirFirstOrders.h"
 #include "Battle/AirHand.h"
 #include "Battle/AirMoments.h"
+#include "Battle/AirNextTime.h"
 #include "Battle/AirShipFilm.h"
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
@@ -305,6 +306,10 @@ void AAirBattle::GiveFirstWord()
 void AAirBattle::FirstWordStep()
 {
 	FAirBattleState& S = *State;
+	if (!S.Ledger.Asked() && FirstWordOffered())
+	{
+		S.Ledger.FilmAsked();
+	}
 	if (!S.bFirstOrders || !S.First.Given() || S.First.Over())
 	{
 		return;
@@ -321,6 +326,16 @@ void AAirBattle::FirstWordStep()
 	if (S.First.Over() && !Head.bOver)
 	{
 		Tell(FString(UTF8_TO_TCHAR(AirFirstOrders::MetSays(S.First.Sent(), S.First.There()).c_str())));
+	}
+}
+
+void AAirBattle::TipFor()
+{
+	FAirBattleState& S = *State;
+	S.NextTime = S.bOrderWords && !S.bReplay ? AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger) : std::string();
+	if (!S.NextTime.empty())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: next time: %s"), UTF8_TO_TCHAR(S.NextTime.c_str()));
 	}
 }
 

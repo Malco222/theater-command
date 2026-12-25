@@ -185,6 +185,8 @@ public:
 	bool FirstWordOffered() const;
 	void GiveFirstWord();
 	void FirstWordStep();
+	/** (release 2, the row flyOrderWords) The one line his result's card gives after a day that went badly (Battle/AirNextTime). */
+	void TipFor();
 	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
 	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
 	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the

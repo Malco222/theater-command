@@ -188,7 +188,11 @@ int main(int Argc, char** Argv)
 		S.Desk.Reach(S.Show.Shown());
 		for (const AirShow::Fx& E : S.Show.Effects)
 		{
-			if (E.Kind == AirShow::FxKind::Dispatch) S.Desk.Say(E.What, E.Text, E.Side, E.Key);
+			if (E.Kind == AirShow::FxKind::Dispatch)
+			{
+				S.Desk.Say(E.What, E.Text, E.Side, E.Key);
+				S.Ledger.Told(E.What, E.Side, E.Key);
+			}
 		}
 		S.Show.Effects.clear();
 		S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut());
@@ -216,6 +220,13 @@ int main(int Argc, char** Argv)
 	for (double T = 0.0; S.bTimeCut && T < Num("lift", 0.0); T += Real) S.Cut.Step(Real / S.Board.Scale, Real / S.Board.Scale, 0.0, false, Real, S.Board.Scale);
 	S.Question = static_cast<int>(Num("ask", 0.0));
 	S.bCard = Asked.count("card") > 0;
+	// (AAirBattle::TipFor; gave=<order>;<order>: what he ordered, in the rules' own words, with the fight on)
+	if (S.bFirstOrders) S.Ledger.FilmAsked();
+	{
+		std::stringstream Gave(Asked["gave"]);
+		for (std::string One; std::getline(Gave, One, ';');) S.Ledger.Took(One, true);
+	}
+	if (S.bCard && S.bOrderWords) S.NextTime = AirNextTime::Tip(AirNextTime::DayOf(S.Card, S.Words.Tags, S.Desk.MySideIndex(), FLandLive::RuleNow(TEXT("flySendEscort"))), S.Ledger);
 	S.Note = Asked["note"];
 	if (Asked["hand"].rfind("ids:", 0) == 0)
 	{
