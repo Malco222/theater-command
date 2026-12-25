@@ -43,7 +43,7 @@ one shot's length. Nothing leaps inside a shot. As soon as he takes the camera h
 N (straight to the first gun) ends the film while it runs, so nothing is strolled or owed then; at the first gun the film is back
 with a fresh shot. `Tools/sea_director` presses it in the middle of a filmed quiet: 149 battle seconds in 1.4.
 
-### Among her men (row `seaaboard`, `-TheaterSeaAboard=1`, OFF; only with `seagrand` and `deckcrew` ON)
+### Among her men (row `seaaboard`, `-TheaterSeaAboard=1`, ON for the update after Saturday 26 December's by the owner's choice; only with `seagrand` and `deckcrew` ON)
 
 Two more shots, for the living crews in their real clothes (`Battle/DECK-CREW.md`). The camera is made fast to the ship, so it
 rolls with her and the men stand still in the picture while the sea tilts.
