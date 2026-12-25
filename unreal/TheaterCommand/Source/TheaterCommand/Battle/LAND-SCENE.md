@@ -1274,8 +1274,40 @@ the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scr
 - **The first smoke** (`scraps.smoke`, `Battle::HatchBillow`): a cook-off's puffs, its jet's smoke and the wisps from a hatch
   (`LandBurn`'s `Wisp`; the `Steam` rows `smoke` and `smoulder` with `film`) are pieces of the same filmed column as the fire's
   smoke. Where they go and how long they last is as it was. Only with `landfire`; a ship's steam stays steam.
+- **Earth by the lens** (`scraps.lens`): `game.lens_cap` has always had a thrown clod fade out from 8 to 4 m in front of the
+  lens, but it asked for a puff, and clods are streaks along their flight. One a hand wide that flew by 1.5 m off was a black
+  smear across a fifth of the picture for a tenth of a second. The cap holds for clods and splinters now.
 - The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
 - `Tools/land_scraps/run.sh` checks all of it.
+
+## A soldier's own anti-tank weapon (release 2, `launchers`, ON as a repair)
+
+Seen through the film camera at Prokhorovka: a man fired at a tank, and a flat orange star a metre wide stood in front of his
+face, a towed gun's flash (`at_gun`). A launcher is a tube open at both ends. The recipe is
+`Content/Effects/battle-fx-land-launchers.json` (its twin: `tools/battle-fx/fx-land-launchers.json`), laid over `battle-fx.json`
+for this battle alone; `Battle::HandShot` draws it and says what each number is.
+
+- A shot goes off as what the man on the screen holds. Only the American is drawn with a launcher (`soldier_USA_bazooka`;
+  `Crowd::HoldsTube`, `LandPlay::World::HoldsTube`): he fires a bazooka. Every other army's man holds his rifle, and fires a
+  grenade off its muzzle: a short flash, a puff in front, nothing behind him. The first try gave the German the
+  Panzerschreck's fire by his army alone, and it floated 1.6 m behind a man with a rifle at his shoulder.
+- `LauncherOf` has the others' launchers ready (the German Panzerschreck, the British PIAT, an anti-tank rifle for the rest):
+  the day a file `soldier_<ARMY>_bazooka` is made, its man fires his own. The kind goes with the flash's name, "at_gun:rocket88".
+- A rocket launcher: fire out of the back of the tube for two frames, a fan of smoke 3 to 5 m long behind him that rolls and
+  goes off with the wind in 3 to 8 s, dust where the tube is near dry ground, a small flash and a puff in front. The PIAT's
+  spring shows a thud of smoke and no fire. The rifle: a sharp flash with two more out of its muzzle brake.
+- The shot goes along the line to its mark, not along the barrel in his hands: a man still swinging his weapon up would
+  otherwise send its fire into the ground.
+- **He is up as it goes off** (`Crowd::SetUpForShots`). The rules have a man crawl up, and give him his knee with the very
+  round he fires; the drawing shows each man's changes up to a fifth of a second late, so that a line does not move as one. So
+  seven of Normandy's eight shots at tanks left a crawling man, the rifle over his back 16 cm off the ground. Such a man starts
+  to rise 0.85 s (of the film's time) before his round and is on aim with it, the muzzle a metre up; if the rules have him
+  crawl on he goes down again after it. It holds for his rifle's rounds too. Nobody who fires no such round is drawn otherwise
+  (331 man-moments of five million).
+- Its pieces are a hand wide, so they may stand close to the lens (`Bit::LensBy`): the kit fades smoke out within 5 m of it, and
+  whatever is wider than 15% of the picture within 10 m, and a grenade's puff 4 m off was never seen at all.
+- All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
+  file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
 ## Grain that stands thick on the eastern fields (release 2, ON as a repair)
 
