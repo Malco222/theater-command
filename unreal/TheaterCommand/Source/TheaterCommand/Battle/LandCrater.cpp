@@ -3350,7 +3350,10 @@ namespace LandCrater
 			}
 		};
 		// (what mark lies on this ground: LandTrackInk.inl's Code)
-		const auto MarkOn = [&](Under On, bool bSnow, int What) { return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4); };
+		const auto MarkOn = [&](Under On, bool bSnow, int What) {
+			if (On == Under::Sand && !bSnow) return static_cast<uint8_t>(8 * (24 + What) + 4);
+			return static_cast<uint8_t>(8 * ((bSnow ? 3 : On == Under::Grass ? 0 : On == Under::Corn ? 1 : 2) + 4 * What) + 4);
+		};
 		// (prints: the newest on top, as far as twelve heights go, for a new print treads the old one's lip down)
 		const double Own = bPrints ? 0.0012 * static_cast<double>((Serial / 32) % 12) + 0.00025 * (V % 4) : 0.001 * (V % 16); // (each tank her own millimetre, so two crossing never flicker, nor a column on one line)
 		// In standing corn, the corn between her tracks (and under them) laid flat: straw pressed down, greyer than the

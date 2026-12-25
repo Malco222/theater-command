@@ -533,7 +533,16 @@ namespace LandScape
 				case KYard: return Varied(Rgb(200, 180, 144), 1.0 + 0.05 * S.N2, 0.01);
 				case KWater: return Rgb(84, 104, 104);
 				case KMarsh: return Varied(Rgb(178, 172, 150), 1.0 + 0.06 * S.N1, 0.0); // (a sabkha: grey-white salt crust)
-				case KWorks: return Varied(Mixed(Limestone, SerirMid, 0.5), 1.0 + 0.06 * S.N2, 0.0); // (stone thrown up from the rock)
+				case KWorks:
+				{
+					// (stone thrown up from the rock)
+					const Tone Thrown = Varied(Mixed(Limestone, SerirMid, 0.5), 1.0 + 0.06 * S.N2, 0.0);
+					if (!Fd.FieldRows()) return Thrown;
+					// (on trial, "fieldrows": in heaps on the plain, which goes on through the line: one tone from edge to edge read
+					// from above as a sheet laid on the desert)
+					const Tone Open = Laid(S, KOpen, S.N2, Wadi(S.X, S.Y));
+					return Mixed(Open, Thrown, 0.55 * Smooth(0.0, 22.0, S.Edge + 10.0 * S.N1) * Smooth(-0.1, 0.5, S.N1 + 0.4 * S.N2));
+				}
 				default: break;
 				}
 				const double W = Wadi(S.X, S.Y);
@@ -738,30 +747,9 @@ namespace LandScape
 				case CTwigs:
 				{
 					// a dead shrub: a dozen grey twigs splayed from a sand hummock's crown, its short sand tail to the lee
-					if (Fd.FieldRows())
-					{
-						// (blown sand against its foot, drawn out to the lee, its rim lost in the ground: a stone's shape read as
-						// a pale coin under it)
-						const Tone Sand = Rgb(206, 188, 152);
-						constexpr int Round = 10;
-						const uint32_t Crown = W.Vert(0.03, 0.0, 0.055, 0.0, 0.0, 1.0, Sand);
-						uint32_t Rings[2][Round];
-						for (int R = 0; R < 2; ++R)
-							for (int B = 0; B < Round; ++B)
-							{
-								const double A = 2.0 * Pi * B / Round, X = std::cos(A), Y = std::sin(A);
-								const double Far = (R == 0 ? 0.13 : 0.3) * (0.85 + 0.3 * Unit(Hash(0x7A15, B))) * (1.0 + 0.9 * std::max(0.0, X) * std::max(0.0, X));
-								Rings[R][B] = W.Vert(Far * X, 0.8 * Far * Y, R == 0 ? 0.035 : -0.03, 0.22 * X, 0.22 * Y, 0.95, Sand);
-							}
-						for (int B = 0; B < Round; ++B)
-						{
-							const int N = (B + 1) % Round;
-							W.Tri(Crown, Rings[0][B], Rings[0][N]);
-							W.Tri(Rings[0][B], Rings[1][B], Rings[1][N]);
-							W.Tri(Rings[0][B], Rings[1][N], Rings[0][N]);
-						}
-					}
-					else
+					// (on trial, "fieldrows": its foot in the ground itself, whose picture has the blown sand: a hummock of its own lay
+					// there as a pale plate)
+					if (!Fd.FieldRows())
 					{
 						Chip(W, 0.0, 0.0, 0.22, 0.08, 0x7A16, TailRidge, TailFlank);
 						Tail(W, 0.14, 0.5, 0.36, 0.04, TailRidge, TailFlank);
@@ -771,7 +759,7 @@ namespace LandScape
 					{
 						const double A = 2.0 * Pi * Unit(Hash(0x7A17, B)), Out = 0.12 + 0.18 * Unit(Hash(0x7A18, B));
 						const double High = 0.18 + 0.22 * Unit(Hash(0x7A19, B));
-						W.Blade(0.0, 0.0, 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
+						W.Blade(0.0, 0.0, Fd.FieldRows() ? -0.02 : 0.05, Out * std::cos(A), Out * std::sin(A), High, 0.01, Rgb(92, 84, 72), Rgb(150, 142, 126));
 					}
 					LitUp(M.Near, Twigs);
 					M.Paint = 2;
@@ -876,7 +864,10 @@ namespace LandScape
 					}
 					break;
 				case KBoulder: Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f); break;
-				case KSangar: Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); break; // (a man kneels behind it)
+				case KSangar:
+					Stands(0.45f, 0.45f, 0.6f, 0.0f, 220.0f); // (a man kneels behind it)
+					if (Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					break;
 				case KPalm:
 				{
 					// (its near level is five times an oak's: plain from 90 m, a crown from 400 m, as the bocage's trees)

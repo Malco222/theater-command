@@ -567,6 +567,8 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
   pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
   `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
+  same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
@@ -617,6 +619,16 @@ every face one smooth paint. With the word:
   and a cone past 80 m (`Sheaf`, `Stook`); dry fennel and thistles stand on round jointed stems (a flat blade vanishes
   seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
   soil at its foot, lichen on top).
+
+A desert battle watched the same way (25 December) showed what a painted bush needs. The bushes of dry country are in
+the ground's own picture (`T_LandSand`, bushes 0.04 to 0.24, sand 0.34 and up) and stand as models over it near the
+camera (`StandBushes`). None stood where men or vehicles went, nor where the picture has them faint, and a painted bush
+with nothing over it reads as a pool of oil. So one stands wherever the picture has one: at 0.6 of its height where men
+go, at 0.3 where wheels go; and `Laid` no longer darkens the ground at a bush's place where none is shown. Two more
+things lay on the desert like plates: the pale sand a sangar's model was built on (`LandScape::Without` takes it off, in
+the desert and in Italy) and the sand hummock under a dead shrub, whose twigs now root in the ground. A dug-in line's
+ground is the plain with stone thrown up on it in heaps, not one tone from edge to edge. All of it only with
+`fieldrows`; without the row every digest is the same.
 
 ### Rice country (release 2, the row `rice`; made anew 25 December)
 
@@ -1312,6 +1324,31 @@ for this battle alone; `Battle::HandShot` draws it and says what each number is.
 - All of it is pieces of the filmed column (`Film` 2), so it needs `landfire`; without that, without the word or without the
   file every frame is the same to the byte. `Tools/land_launchers/run.sh` checks it.
 
+## Smoke screens (release 2, the row `screenfilm`, ON as a repair)
+
+A mortar's or a gun's smoke round laid soft white balls of one tone, so every screen, in the desert, in Italy, in China, stood on
+the field as one pure white, shapeless wall with a hard foot. The recipe is `Content/Effects/battle-fx-land-screen.json` (its
+twin: `tools/battle-fx/fx-land-screen.json`), laid over `battle-fx.json` for this battle alone; `Battle::RollScreen` lays the
+pieces and `Battle::ReadScreens` reads the numbers.
+
+- **It is the filmed smoke, white.** The pieces are pieces of the filmed column (Film 2). That column is burning oil's, black at
+  its seat and mostly its own grey; `Bit::FilmPale` 1 keeps the colour a piece was given, white from its first second, with a
+  shaded side. In a brown desert light a neutral grey reads as blue, so both sides are a little warm.
+- **It winds and heaps up.** What leaves the canister together goes together: its swing to the sides, how the wind hurries it,
+  how it gushes up and how tall it grows are slow waves of the time it left, as with the black column. Every fifth piece, by
+  turns and not by dice, is a rag torn off the top, thin and soon gone: one that lived on hung over the screen as a ball.
+- **It hides whom it hid.** Near the canister a stream of small pieces has gaps, and a strong wind strings them out like beads,
+  so a piece is as wide from the first as it is far to the next one. A standing man is covered nearly as well as by the wall
+  (in still air 0.94 to 0.98 of him, before 0.99; in a breeze 0.8 to 0.9, before 0.9 to 0.98). The rules' own screen is not
+  asked and has not changed.
+- **A phosphorus round** (the Americans') keeps its thin white arms as soft puffs, for the filmed smoke in pieces so small is all
+  folds and specks; its ball is filmed, and whiter (`dazzle`).
+- A tank commander's smoke grenade is as it was. No more pieces than before, and no material: it needs the filmed fires.
+- Traps: the row `landfire` is a console variable (`tc.Battle.LandFire`), not a trial word, so `LandParts::OnTrial("landfire")` is
+  never true; `LandParts::FilmedFires()` asks it. `tanksmoke` asked the wrong one until 25 December and would not have come on.
+- `Tools/land_smoke_screen/run.sh` checks it with both compilers: still air, a breeze and a strong wind, screens of 18 and 30 m,
+  and that without the file, or without the filmed fires, every frame is the same to the byte.
+
 ## The black smoke over a burnt-out tank (release 2, the row `tanksmoke`, off until passed)
 
 From the far side of a field a burning tank's smoke is the battle's landmark, and it was a straight ribbed cone with a flat
@@ -1402,6 +1439,34 @@ and haycocks under bare trees. Every other country's fields knew the month alrea
 - July is unchanged, to the bit, and so is every other country (`FieldMonth` stays 0 there). The far fields beyond the
   tiles follow, since they ask `CropOf` too.
 - Corn hides men from the film camera only where it stands (`IsCorn`), so in winter the open fields are open.
+
+## Real holes under open hatches (release 2, the row `openhatches`, ON as a repair)
+
+The Mac's close film shots of the night of 24 December 2026 showed a T-34's lids, and a German tank's in the snow, standing
+open over closed armour. The model files (tools/battle-models/land/fittings.py, `well`) show the inside of a hatch as a
+black disc or a 4 mm plate laid two millimetres over the solid roof. That passed while the paint was plain; the worn paint
+(`armourskin`) lays dust on whatever looks up, and the disc turned the colour of the ground.
+
+- **LandKit cuts the plate as it reads the file** (`Dress::bOpenHatches`, `Battle::bOpenHatches`, `OpenHoles` in LandKit.cpp;
+  no model file, sheet or material changes). Under each lid it finds the disc, takes its outline, takes the disc away and
+  clips every face of hers inside the outline, down to the well's floor. A side or back door (the M13's, the Char B1's, the
+  R35's) has no disc: there the outline is the door's own, 0.88 of its size. A door in a spaced plate (the Panzer IV's skirts)
+  and a mesh screen (the Sd.Kfz. 222) get none.
+- **The well**: the armour's thickness in worn steel (3.5 cm), then the inside's pale paint, a third as bright at the lip and
+  black within a forearm, a leather seat where the way in is from above, and a black floor 55 cm down, or less where her own
+  underside is nearer. Its points carry colours of their own (`RawMesh::Own`): no coat, camouflage, dust, mud or snow reaches
+  them, and a burnt-out tank's go to soot. The floor's facing looks down so nothing settles on it.
+- **The inner side of a lid** wears plain paint: her sheet was baked with the lids shut, so there it held the crack's dark and
+  wear, drawn out over the lid like wooden planks.
+- `Model::Holes` says what was cut (depth, middle, way out, size), one for each of `Hatches`.
+- Near the camera only. The far copies (past 140 m) keep closed armour.
+- 64 openings on 28 vehicles. About 2 ms a kind of vehicle at the load, at most 1,700 small triangles a vehicle.
+- Check: `Tools/land_kit/run.sh` (`LAND_KIT_ONLY_HATCHES=1` runs this part alone, 45 s): 54,000 lines dropped on the plates
+  round the openings meet what they met before or go down the well; none slips through a crack. With the row off all models
+  come out the same to the byte. Pictures: `Tools/land_armour/armour_picture.cpp`, the scene's words `holes 1` and the last
+  number of a `car` line (how far her lids stand open).
+- Trap: the wells poke through nothing the camera can see, since M_LandArmour is one-sided. If it is ever made two-sided, look at the
+  turrets from below.
 
 ## Each gun its own flash (release 2, off until passed)
 

@@ -243,6 +243,14 @@ namespace LandParts
 		return !F.Trial.empty() && F.Tried(Word);
 	}
 
+	/** Whether fires on land are filmed flames and smoke: the row "landfire" is a console variable (tc.Battle.LandFire), no trial
+	 * word, so OnTrial never finds it. */
+	static bool FilmedFires()
+	{
+		const IConsoleVariable* Switch = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.Battle.LandFire"));
+		return Switch && Switch->GetInt() != 0;
+	}
+
 	/** The ground's surface with the fields' rows and the lanes' tracks (release 2, "fieldrows": M_LandFields,
 	 * build_content.py); none with the word off, or without it (Tools/build_content.sh not run since it came), said once. */
 	static UMaterialInterface* RowedGround()
@@ -2967,6 +2975,13 @@ bool ALandBattle::Open()
 		Effects->LayOver(TEXT("battle-fx-land-guns.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: big guns' flash and smoke as a film shows them (gunfilm, release 2)"));
 	}
+	// (release 2, on trial "screenfilm": a smoke round's screen rolls, winds and trails away; it is made of the filmed column,
+	// so only with landfire)
+	if (LandParts::OnTrial("screenfilm") && LandParts::FilmedFires())
+	{
+		Effects->LayOver(TEXT("battle-fx-land-screen.json"));
+		UE_LOG(LogTheater, Log, TEXT("Land battle: smoke screens that roll and trail away down the wind (screenfilm, release 2)"));
+	}
 	// (release 2, on trial "hotscraps": what flies off a hit: sparks as thin lines, splinters of wood, dark lumps of earth, and
 	// a hit vehicle's first smoke out of the filmed column, where landfire draws that)
 	if (LandParts::OnTrial("hotscraps"))
@@ -2983,7 +2998,7 @@ bool ALandBattle::Open()
 	}
 	// (release 2, on trial "tanksmoke": the black column over a burnt-out vehicle winds, billows, bends over with the wind and
 	// is seen across the whole field; it is made of the filmed column, so only with landfire)
-	if (LandParts::OnTrial("tanksmoke") && LandParts::OnTrial("landfire"))
+	if (LandParts::OnTrial("tanksmoke") && LandParts::FilmedFires())
 	{
 		Effects->LayOver(TEXT("battle-fx-land-column.json"));
 		UE_LOG(LogTheater, Log, TEXT("Land battle: a burning tank's black smoke that winds and trails away down the wind (tanksmoke, release 2)"));
@@ -6086,6 +6101,10 @@ void ALandBattle::MakeArmour()
 	// TC_REBUILD=M_LandSteel): with the old one they stay the one black until they come near.
 	Armour->bBurntCoat = LandParts::OnTrial("burntcoat") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoBurntCoat"));
 	UE_LOG(LogTheater, Log, TEXT("Land battle: the burnt coat %s"), Armour->bBurntCoat ? TEXT("ON (-TheaterLandTrial=burntcoat, release 2): wrecks in soot, rust and ash") : TEXT("off"));
+	// Real openings under the hatches (release 2, on trial "openhatches"; the Mac's close film shots of 25 December): a lid
+	// stood open over closed armour, since the model files show the inside as a black disc on the plate, which the worn paint's
+	// dust covers. LandKit cuts the plate as it reads the file (Dress::bOpenHatches).
+	Armour->bOpenHatches = LandParts::OnTrial("openhatches");
 	// The vehicles as the war leaves them (release 2, on trial: "-TheaterLandTrial=armourskin", the Options row "Battle
 	// looks: worn, muddy tanks"; Brian, 23 December: "can we make the tanks and vechicles upleveled in graphics now
 	// too?"): worn paint, chips, rust, streaks, soot, dust and mud by each model's own sheet, and packs, cans and spare
