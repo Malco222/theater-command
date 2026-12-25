@@ -251,6 +251,7 @@ namespace
 		const size_t At = Json.find("\"" + Name + "\":");
 		return At == std::string::npos ? Else : std::atof(Json.c_str() + At + Name.size() + 3);
 	}
+	bool bEvenShade = false; // "evenshade=1": her corners' shade kept in the corners (ShipFineCore::EvenShade)
 	bool ReadHull(const std::string& Stem, const std::string& Form, Hull& Out)
 	{
 		const std::vector<uint8_t> Packed = Bytes(Stem + "." + Form + ".shp"), Told = Bytes(Stem + ".json");
@@ -261,6 +262,7 @@ namespace
 		uLongf Got = Whole;
 		ShipFineCore::Mesh Mesh;
 		if (uncompress(Raw.data(), &Got, Packed.data() + Head, Packed.size() - Head) != Z_OK || !ShipFineCore::Read(Raw.data(), Raw.size(), Mesh)) { return false; }
+		if (bEvenShade) { ShipFineCore::EvenShade(Mesh); }
 		const std::string Json(Told.begin(), Told.end());
 		ShipFineCore::Paints Paints;
 		for (const std::string& Hex : Strings(Json, "colours"))
@@ -535,6 +537,7 @@ int main(int Argc, char** Argv)
 	const double Away = Ask.Of("away", 600.0), Speed = Ask.Of("speed", 15.0), Aside = Ask.Of("aside", 0.0);
 	const double Head = Ask.Of("heading", 0.0) * Deg, Turn = Ask.Of("turn", 0.0) * Deg;
 	Hull Her;
+	bEvenShade = Ask.Of("evenshade", Ask.Of("sealight", 0.0)) > 0.0; // (with the sea's light, as the game has it)
 	const bool bShip = !Ask.Ship.empty() && ReadHull(Ask.Ship, Ask.Of("mid", Away < 900.0 ? 0.0 : 1.0) > 0.5 ? "mid" : "near", Her);
 	// Her crew: "without=FILE" leaves out of her near form the points the file names (a first and a count a line: the still
 	// figures her modeller stood on her); "men=FILE" stands others on her, who go with her as she rocks and breaks; and
@@ -1286,8 +1289,8 @@ int main(int Argc, char** Argv)
 	// "sealight=1": the sea's light on her and the wet along her waterline, the row "shipsealight"; "seanow=" the second of it.
 	const float SeaLit = static_cast<float>(Ask.Of("sealight", 0.0)), SeaNow = static_cast<float>(Ask.Of("seanow", 3.0));
 	// The ship, over the water she stands before (each point's own light). "shadows=1": and the shadows of the ship asked for and
-	// of her men on them both, the sun's own view of them on a square of 4,096 points.
-	constexpr int SunSide = 4096;
+	// of her men on them both, the sun's own view of them on a square of 8,192 points (a point of it is 3 cm on the longest ship).
+	constexpr int SunSide = 8192;
 	struct SunsView
 	{
 		std::vector<float> Near;
@@ -1361,8 +1364,10 @@ int main(int Argc, char** Argv)
 	auto Sunlit = [&](const float3& At, const float3& N)
 	{
 		if (!Shade.bOn) { return 1.0f; }
-		// (a little off the plate it lies on, so that a plate does not shade itself)
-		const float3 P = At + N * 0.05f;
+		// (a little off the plate it lies on, so that a plate does not shade itself: the further, the more it slants from the sun,
+		// for there the points asked round it lie deeper than it does; without that such a wall shows stripes and rows of dashes)
+		const float Face = N.x * Sun.x + N.y * Sun.y + N.z * Sun.z;
+		const float3 P = At + N * (0.02f + 2.9f / Shade.Per * std::sqrt(std::max(0.0f, 1.0f - Face * Face)));
 		const float X = (P.x * Shade.A.x + P.y * Shade.A.y + P.z * Shade.A.z - Shade.X0) * Shade.Per, Y = (P.x * Shade.B.x + P.y * Shade.B.y + P.z * Shade.B.z - Shade.Y0) * Shade.Per;
 		const float Deep = P.x * Sun.x + P.y * Sun.y + P.z * Sun.z + 0.06f;
 		float Lit2 = 0.0f;
