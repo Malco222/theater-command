@@ -670,6 +670,9 @@ namespace LandField
 		std::vector<float> Lit;
 		std::vector<float> At;
 		std::vector<Rgb8> Was;
+		/** Which of its points are burnt ground and not torn soil (the first, and the one after the last), said by whoever
+		 * lays it before it is asked (LandCrater's BurntPoints); none: soil, all of it. */
+		std::vector<std::pair<uint32_t, uint32_t>> Burnt;
 	};
 
 	class Ground
