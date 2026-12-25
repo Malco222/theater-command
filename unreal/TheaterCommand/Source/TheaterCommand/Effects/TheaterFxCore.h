@@ -2118,9 +2118,11 @@ namespace TheaterFx
 		bool bFilmWater = false; // (SetFilmWater)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmWreck = false; // (SetFilmWreck)
+		static constexpr double SkirtFromM = 6.0; // (a column at least this high has low splashes round its foot)
 		/** A standing column of water as one filmed piece, for Spout: High metres, its rise, hang and fall Lasts seconds; Foot
-		 * the colour its foot goes up in. */
-		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D);
+		 * the colour its foot goes up in. bSkirt: low splashes and torn foam round it too, for where it meets a flat sea it
+		 * would end in a ruled edge (a shell's or a bomb's; not a man's or a splinter's). */
+		void FilmColumn(double T0, const Vec& At, double High, double Lasts, const Rgb& Water, const Rgb& Foot, double Over, const Vec& InWay, Dice& D, bool bSkirt = false);
 		int LayColumn(int Slot, const Bit& B, double Now, const View& Eye);
 		void FilmBurst(double T0, const Vec& At, double High, const std::string& Size, const std::string& Ground, const Paint& P, double Slow, uint64_t Seed);
 		int LayBurst(int Slot, const Bit& B, double Now, const View& Eye);

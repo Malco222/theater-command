@@ -143,7 +143,9 @@ namespace
 	{
 		const std::string Name = std::string(Of.Name) + ": ";
 		int WasMost = 0, IsMost = 0;
-		bool bOne = true, bRange = true, bNumbers = true, bForward = true, bSeated = true, bPlain = true;
+		bool bOne = true, bRange = true, bNumbers = true, bForward = true, bSeated = true, bPlain = true, bSkirt = true;
+		int MostLow = 0;
+		double SkirtLast = 0.0;
 		double Eaten = 0.0, Lasts = 0.0;
 		double Highest = 0.0, Lowest = 1e9, Longest = 0.0, Shortest = 1e9, Jump = 0.0, Over = 1e9, DarkFoot = 1.0, LateFoot = 1.0, PaleFoot = 1e9;
 		for (int Shot = 0; Shot < 6; ++Shot)
@@ -175,11 +177,21 @@ namespace
 				IsMost = std::max(IsMost, Puffs);
 				std::vector<Column> All = Columns(Is, Puffs);
 				All.erase(std::remove_if(All.begin(), All.end(), [&](const Column& C) { return (C.Foot() - At).Length() > 300.0; }), All.end());
+				// (the column itself is by far the highest: the others are the low splashes round its foot, which hide its lower edge)
+				std::sort(All.begin(), All.end(), [](const Column& A, const Column& B) { return (A.Head() - A.Foot()).Length() > (B.Head() - B.Foot()).Length(); });
+				const size_t Low = All.empty() ? 0 : All.size() - 1;
+				MostLow = std::max(MostLow, static_cast<int>(Low));
+				for (size_t L = 1; L < All.size(); ++L)
+				{
+					const Vec Base = All[L].Foot() - All[0].Foot();
+					bSkirt = bSkirt && (All[L].Head() - All[L].Foot()).Length() < 0.36 * (All[0].Head() - All[0].Foot()).Length() && std::hypot(Base.X, Base.Y) < 0.42 * Of.MostM;
+					SkirtLast = std::max(SkirtLast, Now - Hit);
+				}
+				All.resize(std::min<size_t>(All.size(), 1));
 				const double Alpha = All.empty() ? 0.0 : All[0].Alpha() * (1.0 - static_cast<double>(All[0].Film[4]));
 				Jump = std::max(Jump, Frame > 1 ? std::fabs(Alpha - WasAlpha) : 0.0);
 				WasAlpha = Alpha;
-				bOne = bOne && All.size() <= 1;
-				bPlain = bPlain && (All.empty() || static_cast<size_t>(Puffs) > All.size());
+				bPlain = bPlain && (All.empty() || static_cast<size_t>(Puffs) > All.size() + Low);
 				if (All.empty())
 				{
 					continue;
@@ -227,6 +239,7 @@ namespace
 			Shortest = std::min(Shortest, Last - First);
 		}
 		Check(Name + "one filmed piece from the hit to its end, over its foam", bOne && bPlain && Shortest > 0.0);
+		Check(Name + "low splashes round its foot, gone before it is", bSkirt && MostLow == 4 && SkirtLast > 0.3 * Shortest && SkirtLast < 0.95 * Shortest, Said("%.0f of them, the last gone at %.1f s", MostLow, SkirtLast));
 		Check(Name + "once through one film, never backward", bForward);
 		Check(Name + "every number told of it is in its range, every point a number", bRange && bNumbers);
 		Check(Name + "it stands on the sea where it struck", bSeated);
@@ -250,7 +263,9 @@ namespace
 			Kit.Shell(0.0, Vec(40.0 * (Shot - 6), 0.0, 0.0), "sea_heavy", "water");
 		}
 		Kit.Draw(0.0, Eye);
-		const std::vector<Column> All = Columns(Kit, Kit.Draw(2.0, Eye));
+		std::vector<Column> All = Columns(Kit, Kit.Draw(2.0, Eye));
+		// (without the low splashes round their feet)
+		All.erase(std::remove_if(All.begin(), All.end(), [](const Column& C) { return C.Head().Z - C.Foot().Z < 40.0; }), All.end());
 		int Alike = 0, Films = 0, Turned = 0;
 		for (size_t I = 0; I < All.size(); ++I)
 		{
@@ -279,7 +294,9 @@ namespace
 		{
 			// (the lens flies straight through it)
 			const double Now = 1.0 + Frame * Step, Y = -60.0 + Frame;
-			const std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(Vec(0.0, Y, 14.0), Vec(0.0, Y + 100.0, 14.0))));
+			std::vector<Column> All = Columns(Kit, Kit.Draw(Now, Looking(Vec(0.0, Y, 14.0), Vec(0.0, Y + 100.0, 14.0))));
+			// (without the low splashes round its foot, metres to the side of this lens)
+			All.erase(std::remove_if(All.begin(), All.end(), [](const Column& C) { return C.Head().Z - C.Foot().Z < 40.0; }), All.end());
 			const double Alpha = All.empty() ? 0.0 : All[0].Alpha();
 			Closest = std::fabs(Y) < 4.0 ? std::max(Closest, Alpha) : Closest;
 			Jump = Was >= 0.0 && Y <= 0.0 ? std::max(Jump, std::fabs(Alpha - Was)) : Jump;
