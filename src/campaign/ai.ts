@@ -33,7 +33,7 @@ import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
 import { OWN, choosesOwn, stagesFor } from './ownwars';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
@@ -1536,7 +1536,11 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
   // (Anything goes with no script, ownwars.ts: a staff that picks its own wars fills the quay for a war across the sea
   // the same way. Its army at home stands a corps to a place there, nobody is marched away from a place he holds alone,
   // and so three corps never met at one harbour: Britain sat at war with Spain for two years and landed nobody.)
-  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) ? seaBase(g, nat) : null) : null;
+  // (The second front by the map, release 2, secondfront.ts behind its switch: so does a staff whose home army means to
+  // cross against an enemy it holds a fresh reading on: staff.ts `earlyDoor`. False with that rule off.)
+  // Its tanks come too, up to the two a landing force counts (below): the free corps of an army at home are few.
+  const byEarly = !watchOnly && earlyDoor(g, nat);
+  const door = !watchOnly && isOpen(g) ? doorQuay(g, nat) ?? (choosesOwn(g, nat) || byEarly ? seaBase(g, nat) : null) : null;
   // With no enemy ashore and none across a land frontier, the army at home has no front to thin: for that quay a
   // corps may leave its place empty behind it, unless the place is on the coast watch or is itself a staging place.
   const loose = !!door && (keepsDoor(g, nat) ? !enemyAtTheDoor(g, nat) : !frontOnLand(g, nat, door));
@@ -1565,12 +1569,13 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
     const d = hops(g, r.id, (x) => allied(g, nat, ctl(g, x)));
     const first = door?.name === name;
     const pool = g.corps
-      .filter((c) => c.nat === nat && !c.hold && c.kind !== 'fort' && !KIND[c.kind].mobile && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own(g.regions[c.reg]).length >= 2 || (first && spare(c, 2))))
+      .filter((c) => c.nat === nat && !c.hold && c.kind !== 'fort' && (!KIND[c.kind].mobile || (byEarly && first)) && c.ap > 0 && !massed.has(c.id) && !lentOut(g, c) && c.reg !== r.id && d[c.reg] > 0 && d[c.reg] <= 3 && (own(g.regions[c.reg]).length >= 2 || (first && spare(c, 2))))
       .sort((a, b) => d[a.reg] - d[b.reg] || atkPower(g, b) - atkPower(g, a));
     for (const c of pool) {
       if (have >= count) break;
       if (!fits(g, r, nat, [c], { rows: placed(g, r, nat).length })) { if (islandOf(g, r)) continue; break; }
       if (own(g.regions[c.reg]).length < 2 && !(first && spare(c, 2))) continue;
+      if (KIND[c.kind].mobile && have >= 2) continue;
       walkToward(g, c, r);
       if (c.reg === r.id) { massed.add(c.id); have++; }
     }
@@ -1582,12 +1587,13 @@ function mass(g: Game, nat: string, ph: PlanPhase | null, watchOnly = false): vo
       // the nearest infantry that can be spared, as many as the force still wants. Whoever the trains cannot carry
       // the whole way goes as far as the line runs and marches on.
       const far = g.corps
-        .filter((c) => c.nat === nat && !c.dead && !c.hold && c.kind === 'inf' && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && d[c.reg] > 3 && spare(c, 2))
+        .filter((c) => c.nat === nat && !c.dead && !c.hold && (c.kind === 'inf' || (byEarly && KIND[c.kind].mobile)) && c.ap >= 4 && !massed.has(c.id) && !lentOut(g, c) && d[c.reg] > 3 && spare(c, 2))
         .sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id);
       for (const c of far) {
         if (have >= count) break;
         if (!fits(g, r, nat, [c], { rows: placed(g, r, nat).length })) { if (islandOf(g, r)) continue; break; }
         if (!spare(c, 2)) continue;
+        if (KIND[c.kind].mobile && have >= 2) continue;
         if (railCorps(g, c, r)) { massed.add(c.id); have++; }
         else if (railToward(g, c, r)) have++;
       }
@@ -2352,6 +2358,8 @@ function frontsMonth(g: Game, nat: string, N: FrontsNow, plans: PlanPhase | null
  * the staff read it that moment (`warned`: it could be closed), and whether it was a further wave to men already
  * ashore. Nothing in the game listens.
  */
+/** For the measuring harness: told why a staff with ships put nobody ashore this month, or what stood in each beach's way. Nothing in the game listens. */
+export const crossWatch: { tell: ((e: { nat: string; slot: number; why: string }) => void) | null } = { tell: null };
 export const landingWatch: { tell: ((e: { nat: string; to: Region; force: Corps[]; warned: boolean; sea: number; wave: boolean; taken: boolean }) => void) | null } = { tell: null };
 
 /**
@@ -2730,10 +2738,11 @@ export function hop(g: Game, nat: string, ph: PlanPhase | null): void {
  */
 function crossSea(g: Game, nat: string, slot: number): void {
   const sea = seaFoe(g, nat, slot);
-  if (!sea) return;
+  const why = (w: string): void => crossWatch.tell?.({ nat, slot, why: w });
+  if (!sea) { why('no enemy chosen'); return; }
   const L = sea.L, you = sea.foe;
   const quay = seaBase(g, nat, slot);
-  if (!quay) return;
+  if (!quay) { why(`${sea.foe}: no quay`); return; }
   const sfx = slot ? ':o' : '';
   // (History's list picks the day, ruling 233(u): a staff that has planned for a shore of the list since the first
   // month of its lead lands on it in the shore's month without the monthly dice, where every test passes.)
@@ -2815,9 +2824,9 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // nation that only ships can reach, the staff does not wait for the second front's whole force. See below.)
   const ours = sea.second && !slot && holdsOurs(g, nat, you);
   const own = ours ? atQuay.slice(0, Math.min(L.force, liftLeft(g, nat))) : [];
-  if (force.length < L.force && !own.length) return;
+  if (force.length < L.force && !own.length) { why(`${you}: force ${force.length} of ${L.force} at ${quay.name} (ready ${ready.length}, at quay ${atQuay.length}, may leave ${leavesHome(g, nat, quay) ? mayLeave(g, nat) : -1}, lift ${liftLeft(g, nat)})`); return; }
   const went = (k: number): void => { for (const c of force) c.hold = false; g.flags[`st:seaNext:${nat}${sfx}`] = g.turn + k; };
-  if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) return;
+  if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) { why(`${you}: resting`); return; }
   // The men already ashore come first: while their harbour is still a front, the next lift goes to them.
   const lodged = g.regions[(g.flags[`st:lodged:${nat}${sfx}`] ?? 0) - 1];
   // (Release 2, secondwave.ts: its beach too, for the months it takes ships. Never with that switch off.)
@@ -2872,7 +2881,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
   const chance = sea.second && !ours && !neighbourAcrossTheWater(g, nat, you) ? seaChance(g, nat, you, slot ? quay.seas : undefined) : null;
   const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours || !!chance);
   const diced = !atOnce && hashString(`descent:${g.seed}:${g.turn}:${nat}${sfx}`) / 4294967296 >= L.chance;
-  if (diced && !day) return;
+  if (diced && !day) { why(`${you}: dice`); return; }
   let best: Region | null = null, bv = 0, bw = false, bz = -1, bf = force, weak = false, weakMain = false;
   // (An island taken whole, or a colony overseas: the lesser prize beside a beach on a mainland.)
   const lesser = (r: Region): boolean => r.nb.length === 0 || !!r.overseas;
@@ -2886,6 +2895,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
   }
   // (The enemy under your fog, release 2: the beaches are weighed on what this staff knows of them.)
   const eye = eyeOf(g, nat);
+  const no: Record<string, string[]> = {};
+  const not = (k: string, r: Region): void => { (no[k] ??= []).push(r.name); };
   for (const r of shores) {
     const part = forceFor(r), men = part.reduce((s, c) => s + c.divs * c.str, 0);
     if (r.ctrl !== you || !r.port) continue;
@@ -2895,25 +2906,25 @@ function crossSea(g: Game, nat: string, slot: number): void {
     // whose month comes within the lead is reckoned through like any other and not landed on: where only its
     // strength stands in the way the staff builds up for it beforehand. Ruling 233(q).)
     const soon = sea.second && opensSoon(g, nat, r);
-    if (sea.second && ((!soon && !opensOn(g, nat, r)) || !builtUp(g, nat, r))) continue;
+    if (sea.second && ((!soon && !opensOn(g, nat, r)) || !builtUp(g, nat, r))) { not(!soon && !opensOn(g, nat, r) ? 'shut' : 'build-up', r); continue; }
     // (An ally's corps in the force goes only where its own staff's list lets it follow an ally ashore.)
-    if (part.some((c) => c.nat !== nat && !joinsOn(g, c.nat, r, nat))) continue;
+    if (part.some((c) => c.nat !== nat && !joinsOn(g, c.nat, r, nat))) { not('guest', r); continue; }
     // (The history dial: by the book no second front is opened on a shore before history's first landing there.)
-    if (!soon && !shoreOpen(g, r.owner, !!r.overseas, r.name, pacificGround(g, r))) continue;
+    if (!soon && !shoreOpen(g, r.owner, !!r.overseas, r.name, pacificGround(g, r), earlyOn(g, nat, r))) { not('dial', r); continue; }
     const plan = planLanding(g, part, r);
-    if (plan.why || plan.risk > L.risk) continue;
+    if (plan.why || plan.risk > L.risk) { not(plan.why ? 'cannot' : 'risk', r); continue; }
     // A staff heeds its own forecast, the one a player reads on the landing card: it puts nobody on a beach where
     // the sea behind could be closed and the force cut off from its supplies. (Except to take a whole island.)
     const warned = !!plan.hold && !plan.hold.open;
-    if (heedsCard(r) && warned) continue;
-    if (plan.defended && (!plan.assess || oddsAs(g, nat, plan.assess.odds, r) < L.odds)) continue;
+    if (heedsCard(r) && warned) { not('sea behind', r); continue; }
+    if (plan.defended && (!plan.assess || oddsAs(g, nat, plan.assess.odds, r) < L.odds)) { not('odds', r); continue; }
     // The army within a march of the beach.
     const near = nearShore(g, nat, r, eye);
-    if (near > L.near * men) continue;
+    if (near > L.near * men) { not('army near', r); continue; }
     // And it sails only with a force it expects to be still ashore three months on: the usual one, or a bigger wave.
     const wave = waveFor(r);
-    if (!wave) { weak = true; if (!lesser(r)) weakMain = true; continue; }
-    if (soon) continue;
+    if (!wave) { weak = true; if (!lesser(r)) weakMain = true; not('strength', r); continue; }
+    if (soon) { not('soon', r); continue; }
     const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (shoreHeld(eye, r, plan.defended) ? 1 : 1.5) - 10 * plan.risk - 0.2 * near;
     if (!best || v > bv) { best = r; bv = v; bw = warned; bz = plan.hold?.sea ?? -1; bf = wave; }
   }
@@ -2922,14 +2933,15 @@ function crossSea(g: Game, nat: string, slot: number): void {
   // And a beach on a mainland comes before an island or a colony that passes: for as long as it would rest after
   // a landing ('every' months) the staff builds up for the mainland sooner than spend its force on the lesser prize.
   // (Where a test refused the list's shore in its month, the dice are back the month after, as before.)
-  if (diced && !best) return;
+  const told = (): string => Object.entries(no).map(([k, v]) => `${k} ${v.length} (${v.slice(0, 4).join(', ')})`).join('; ');
+  if (diced && !best) { why(`${you}: dice, no beach of the day`); return; }
   const since = `st:moreFrom:${nat}${sfx}`;
   if ((g.flags[`st:more:${nat}${sfx}`] ?? 0) < g.turn - 2) delete g.flags[since];
   const waits = !!best && weakMain && lesser(best) && g.turn - (g.flags[since] ?? g.turn) < L.every;
   if (weak && (!best || waits)) { g.flags[`st:more:${nat}${sfx}`] = g.turn; g.flags[since] ??= g.turn; }
-  if (!best || waits) return;
+  if (!best || waits) { why(`${you}: ${best ? 'waits for the mainland' : 'no beach'} from ${quay.name}: ${told() || 'none in reach'}`); return; }
   const res = landCorps(g, bf, best);
-  if (!res.ok) return;
+  if (!res.ok) { why(`${you}: landing refused at ${best.name}`); return; }
   for (const c of bf) c.hold = false;
   landingWatch.tell?.({ nat, to: best, force: bf, warned: bw, sea: bz, wave: false, taken: !!res.taken });
   if (chance) openingLanded(g, nat, chance, best.id);
@@ -3334,7 +3346,7 @@ function takeAim(g: Game, nat: string, sfx: string, quay: Region, force: Corps[]
     const force = sw.wave, men = force.reduce((s, c) => s + c.divs * c.str, 0);
     // (A beach of the list whose month comes within the lead is named beforehand, so that the fleets stand off it: ruling 233(q).)
     const soon = opensSoon(g, nat, r);
-    if ((!soon && !opensOn(g, nat, r)) || !builtUp(g, nat, r) || (!soon && !shoreOpen(g, r.owner, !!r.overseas, r.name, pacificGround(g, r)))) continue;
+    if ((!soon && !opensOn(g, nat, r)) || !builtUp(g, nat, r) || (!soon && !shoreOpen(g, r.owner, !!r.overseas, r.name, pacificGround(g, r), earlyOn(g, nat, r)))) continue;
     if (force.some((c) => c.nat !== nat && !joinsOn(g, c.nat, r, nat))) continue;
     // The way there over the water, whoever holds it now.
     if (!seaPath(g, nat, quay, r, { max: NAVY.landing.range, surprise: true })) continue;

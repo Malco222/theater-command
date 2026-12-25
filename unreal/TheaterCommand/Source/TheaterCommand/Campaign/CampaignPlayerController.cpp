@@ -918,6 +918,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, coastheld.ts; the campaign playtest's find of 24 December 2026: the conquered coast stood empty.)
 			Add(TEXT("coastheldrule"), TEXT("The conquered coast is watched"), TEXT("A computer country at war with a sea power posts corps in the harbours it has conquered when its own scouts see an army gathering in that enemy's ports: one corps for every three it counts there, first in the harbours its reserves would reach last. The guard stays six months after the count that called for it. Never more than about one corps in eight. Once you are ashore the watch is dropped and every spare corps goes for your landing. Off: a computer country guards only its home harbours, and meets a landing on conquered ground with its reserves."),
 				Now.bCoastHeld ? TEXT("ON") : TEXT("OFF"), Now.bCoastHeld);
+			// (Release 2, secondfront.ts; the computer opponent thread's find of 25 December 2026: no western army landed in Europe before Germany fell.)
+			Add(TEXT("secondfrontrule"), TEXT("The second front comes when the map says so"), TEXT("Computer-run Britain and America may land in France or Italy before history's months, once their staffs see the army that holds that coast tied down elsewhere or a friend hard pressed. Every test of a landing still stands: the crossing, the odds on the beach, the army near it. And computer Britain keeps at home only what covers an invasion force it sees gathering across the water, never more than the fixed share of its army it kept until the end of 1942. Off: no landing of theirs on the Italian mainland before July 1943 or in France before May 1944. Needs Countries take their chance."),
+				Now.bSecondFront ? TEXT("ON") : TEXT("OFF"), Now.bSecondFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1415,6 +1418,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bCoastHeld;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("secondfrontrule"))
+	{
+		// (Release 2, secondfront.ts: the second front comes when the map says so; the computer opponent thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bSecondFront;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

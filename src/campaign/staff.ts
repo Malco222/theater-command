@@ -23,7 +23,7 @@ import { turnToDate } from '../core/ticket';
 import { holds, leavings, majorsOf } from './diplomacy';
 import { concertFor, landingsFor, nerveOf, seat, type Landings } from './difficulty';
 import { DOMINATION, dominating } from './domination';
-import { bookIf, leanFor, leash, moodMul, shoreOpen, stopDef, stopOf } from './history';
+import { bookIf, leanFor, leash, moodMul, shoreOpen, stopDef, stopOf, usualAhead } from './history';
 import { lineOwes, lineShut } from './line';
 import { blocked } from './rivers';
 import { openAirWar, openPilots, openWorldAir, skyDenies } from './air';
@@ -33,6 +33,8 @@ import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, underFog, unseenAt } from './staffknows';
 import { COASTHELD, coastHeldOn, coastHeldWatch } from './coastheld';
+import { SECONDFRONT, secondFrontOn, secondFrontWatch } from './secondfront';
+import { MIDDLE_EAST } from './middleeast';
 import { TWO, twoOceansOn } from './twooceans';
 import { quietSwell } from './radiosilence';
 import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
@@ -43,7 +45,7 @@ import { startEngineers } from './engineers';
 import { openMorale } from './morale';
 import { numberDivisions } from './armies';
 import { STRENGTH, reckon, type Reckoning } from './ashore';
-import { NAVY, canPass, closedTo, seaPath, seaRisk } from './navy';
+import { NAVY, canPass, closedTo, crossingRisk, seaPath, seaPathTo, seaRisk, seaSearch } from './navy';
 import { harbourShut } from './neutralports';
 import { openEscorts } from './fleets';
 import { openTrade } from './trade';
@@ -2048,6 +2050,8 @@ function decideMonth(g: Game, nat: string, skip?: FrontOpts['skip']): void {
   const n = g.nations[nat];
   if (!n.alive || n.dormant) return;
   memo.get(g)?.delete(nat);
+  // (The second front by the map, secondfront.ts: read before the ships are given their business. Nothing with that rule off.)
+  secondFrontMonth(g, nat);
   const T = temper(g, nat);
   const real = fronts(g, nat, { skip, busy: (f) => onSince(g, nat, f) > 0 });
   // Ground gained since last month keeps an offensive alive; three months without any and it is called off.
@@ -2645,8 +2649,141 @@ const homeSeas = (g: Game, nat: string): number[] => [...new Set(homeGround(g, n
 export function seaChance(g: Game, nat: string, e: string, from: number[] = homeSeas(g, nat)): Opening | null {
   if (!staffsOwn(g) || nat === g.human || !OPENINGS.atSea || OPENINGS.leave.includes(nat) || !from.length) return null;
   const reach = seasInReach(g, from);
-  const shores = harbours(g, e).filter((r) => r.seas.some((z) => reach[z]) && !pacificGround(g, r) && opensOn(g, nat, r) && shoreOpen(g, r.owner, !!r.overseas, r.name)).map((r) => r.id);
+  const shores = harbours(g, e).filter((r) => r.seas.some((z) => reach[z]) && !pacificGround(g, r) && opensOn(g, nat, r) && shoreOpen(g, r.owner, !!r.overseas, r.name, false, earlyOn(g, nat, r))).map((r) => r.id);
   return shores.length ? openingFor(g, nat, { enemies: [e], ours: [], edge: shores, self: true }) : null;
+}
+
+/**
+ * The second front comes when the map says so (release 2, secondfront.ts, behind its switch; the computer opponent
+ * thread's find of 25 December 2026: in sixteen whole wars between the computers no western corps stood on French,
+ * Italian or German ground before Germany fell). At the stop of the history dial that keeps history's dates for a
+ * staff's own landings, two things shut a shore by the month alone: the month of the staff's list (open.json,
+ * 'descent.planned', 'from') and the dial's usual month for the shore (history.json 'shores', 'usual'). With the
+ * rule on, a shore only its month shuts is open to a staff while it has read an opening on the enemy who holds it,
+ * this month or within the 'hold' of secondfront.json: the opening 'Countries take their chance' reads on a front
+ * (opening.ts openingFor), read from those harbours of his. His army, as the staff's own side sees it and has been
+ * told, is taken up against his other enemies and away from that shore by more than this staff's eye asks for this
+ * war; or a landing would take the weight off a friend he is pressing. The staff's eye is dealt afresh every war, so
+ * the month differs from war to war, and where his army stays on that coast it is history's month as before.
+ *
+ * Every test of a landing stands whole (ai.ts crossSea): the crossing's risk, the forecast of the sea behind the
+ * beach, the odds on a defended beach, the army within a march of it, the test of strength, the build-up across
+ * the ocean, the far shore facing Italy. A shore that is no part of a staff's list stays no part of it.
+ */
+const earlyKey = (nat: string, r: Region): string => `st:early:${nat}:${r.owner}:${r.ctrl}`;
+/** True for a shore that only its month shuts, where the staff holds a fresh reading of an opening on its holder. */
+export function earlyOn(g: Game, nat: string, r: Region): boolean {
+  if (!secondFrontOn(g)) return false;
+  const at = flag(g, earlyKey(nat, r));
+  return at > 0 && g.turn + 1 - at < SECONDFRONT.hold;
+}
+/**
+ * True for a staff whose home army means to cross the sea against an enemy it holds a fresh reading on (the second
+ * front by the map): its quay is then filled as America's door quay is (ai.ts `mass`), by rail and from places a
+ * corps holds alone, where no enemy stands on the land the quay is on. Without it the three corps a landing asks
+ * never met: an army at home stands a corps to a harbour, and a quay is otherwise filled only from places with two
+ * (the trap own wars met at Anything goes, ownwars.ts). Reads the staff's choice as it stands; chooses nothing.
+ */
+export function earlyDoor(g: Game, nat: string): boolean {
+  if (!secondFrontOn(g) || nat === g.human) return false;
+  const foe = Object.keys(g.nations)[flag(g, `st:foe:${nat}`) - 1];
+  if (!foe || !atWar(g, nat, foe)) return false;
+  const pre = `st:early:${nat}:`, end = `:${foe}`;
+  for (const k in g.flags) if (k.startsWith(pre) && k.endsWith(end) && g.turn + 1 - g.flags[k] < SECONDFRONT.hold) return true;
+  return false;
+}
+/** True where history's month alone shuts a mainland shore of a staff's list, or the dial's usual month a shore, this month. */
+function monthShuts(g: Game, nat: string, P: Planned | null, r: Region): boolean {
+  if (r.overseas || pacificGround(g, r) || lostOverSea(g, nat, r)) return false;
+  const main = r.nb.length > 0 && !ownShore(g, nat, r);
+  // (A mainland no list of the staff's holds, or a staff that waits behind its allies, is shut whatever the month.)
+  if (main && (P ? !P.open.includes(r.owner) || !!P.not?.includes(r.name) : !!waitsUndated(g, nat))) return false;
+  const from = main ? P?.from?.[r.owner] : undefined;
+  const lapse = P?.lapse?.[r.owner];
+  const byList = from !== undefined && g.turn < from && !(lapse && entered(g, lapse));
+  return byList || usualAhead(g, r.owner, !!r.overseas);
+}
+/** The seas a staff's armies could sail from: its home ports', and those of the friendly harbours its corps stand in away from home. */
+function sailSeas(g: Game, nat: string): number[] {
+  const out = new Set(homeSeas(g, nat));
+  for (const c of g.corps) {
+    if (c.nat !== nat || c.dead || c.reg < 0 || c.kind === 'fort' || c.kind === 'eng') continue;
+    const r = g.regions[c.reg];
+    if (r.port && r.seas.length > 0 && (r.ctrl === nat || allied(g, nat, r.ctrl))) for (const z of r.seas) out.add(z);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** The month's readings for the second front: asked once as the staff decides, before its ships are given their business. */
+function earlyMonth(g: Game, nat: string): void {
+  const n = g.nations[nat];
+  if (!staffsOwn(g) || !dated(g) || n.sealift <= 0 || n.capital < 0) return;
+  const P = planned(g, nat);
+  const from = sailSeas(g, nat);
+  if (!from.length) return;
+  const reach = seasInReach(g, from);
+  for (const e of [...n.atWar].sort()) {
+    const x = g.nations[e];
+    if (!x?.alive || x.capital < 0) continue;
+    // (His harbours within a landing that only a month shuts, by the country whose shore it is: each shore its own reading.)
+    const by = new Map<string, Region[]>();
+    for (const r of harbours(g, e)) {
+      if (!r.seas.some((z) => reach[z]) || !monthShuts(g, nat, P, r)) continue;
+      const l = by.get(r.owner);
+      if (l) l.push(r); else by.set(r.owner, [r]);
+    }
+    for (const owner of [...by.keys()].sort()) {
+      const shores = by.get(owner)!;
+      const O = openingFor(g, nat, { enemies: [e], ours: [], edge: shores.map((r) => r.id), self: true });
+      if (!O) continue;
+      g.flags[earlyKey(nat, shores[0])] = g.turn + 1;
+      secondFrontWatch.tell?.({ turn: g.turn, nat, what: 'early', on: `${owner}:${e}`, why: O.why, tied: O.tied });
+    }
+  }
+}
+/**
+ * The guard at home by the threat (secondfront.ts, with the rule on; middleeast.ts reads it in the place of the
+ * record's share, in the months that share is set). What an enemy could really put ashore on the home coast: his
+ * field corps standing on the quays he and his friends hold, where 'corps' or more of them stand together
+ * (navy.json 'watch': the gathering a coast watch reports, to a player too; a harbour's own guard of one corps is
+ * not it), from which his troopships have a way to a harbour of the homeland within a landing's range at a risk a
+ * staff would run (open.json 'descent.risk': the test his own landing would have to pass, so a fleet that holds the
+ * narrow seas is a guard too), and no more of them than his shipping carries in 'waves' months. The staff keeps
+ * 'cover' times that many field corps at home, never fewer than 'least'.
+ */
+export function homeGuard(g: Game, nat: string): number {
+  const S = SECONDFRONT.guard, n = g.nations[nat], few = NAVY.watch?.corps ?? 2;
+  const home = g.regions.filter((r) => r.owner === nat && !r.overseas && r.port && r.seas.length > 0 && (r.ctrl === nat || allied(g, nat, r.ctrl)));
+  if (!home.length) return S.least;
+  let threat = 0;
+  for (const e of [...n.atWar].sort()) {
+    const x = g.nations[e];
+    if (!x?.alive || x.dormant || x.sealift <= 0) continue;
+    let here = 0;
+    for (const q of g.regions) {
+      if (!q.port || !q.seas.length || !(q.ctrl === e || allied(g, e, q.ctrl))) continue;
+      const idle = q.units.reduce((k, u) => k + (u.nat === e && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && u.town === undefined ? 1 : 0), 0);
+      if (idle < few) continue;
+      const from = seaSearch(g, e, q, { max: NAVY.landing.range });
+      if (home.some((h) => { const path = seaPathTo(from, h); return !!path && crossingRisk(g, e, path) <= OPEN.descent.risk; })) here += idle;
+    }
+    threat += Math.min(S.waves * x.sealift, here);
+  }
+  return Math.max(S.least, Math.ceil(S.cover * threat - 1e-6));
+}
+/** The second front's month for one staff: its readings of the shores a month shuts, and the guard it keeps at home. Nothing with the rule off. */
+function secondFrontMonth(g: Game, nat: string): void {
+  if (!secondFrontOn(g) || nat === g.human) return;
+  earlyMonth(g, nat);
+  if (!MIDDLE_EAST.floor[nat]) return;
+  // (A guard once set is kept 'keep' months after the count that called for it: a gathering that leaves his quays
+  // for a month has not gone home.)
+  const S = SECONDFRONT.guard, k = `st:guard:${nat}`, at = `st:guardAt:${nat}`;
+  let guard = homeGuard(g, nat);
+  if (flag(g, k) > guard && flag(g, at) > 0 && g.turn + 1 - flag(g, at) < S.keep) guard = flag(g, k);
+  else if (guard > S.least) g.flags[at] = g.turn + 1;
+  else delete g.flags[at];
+  g.flags[k] = guard;
+  secondFrontWatch.tell?.({ turn: g.turn, nat, what: 'guard', guard });
 }
 
 /**
@@ -2666,6 +2803,8 @@ export function opensOn(g: Game, nat: string, r: Region): boolean {
   if (!P.open.includes(r.owner) || P.not?.includes(r.name)) return false;
   const from = P.from?.[r.owner];
   if (from === undefined || !dated(g) || !r.nb.length || g.turn >= from) return true;
+  // (The second front by the map, secondfront.ts: before its month the shore is open while the staff reads an opening on its holder.)
+  if (earlyOn(g, nat, r)) return true;
   const lapse = P.lapse?.[r.owner];
   return !!lapse && entered(g, lapse);
 }
