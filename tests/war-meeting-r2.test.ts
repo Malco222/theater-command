@@ -306,6 +306,18 @@ describe('War meetings: the table as the 3D game draws it', () => {
   it('a meeting from the first word to the handshake, and the promises in the book', () => {
     const g = war(true, true);
     let v = press(g, 'table:meet');
+    expect(v.open).toBe('call');
+    expect(v.main!.ok).toBe(true);
+    sound(v);
+    const pc = g.nations.UK.pc;
+    v = press(g, 'table:call');
+    expect(g.nations.UK.pc).toBe(pc - M.MEETING.meeting.pc);
+    expect(v.open).toBe('meeting');
+    // (Left and come back to: the same meeting, and nothing is paid twice.)
+    expect(press(g, 'table:leave').open).toBe('');
+    expect(tableRow(g)).toMatchObject({ k: 'page:table:meet' });
+    v = press(g, 'table:meet');
+    expect(g.nations.UK.pc).toBe(pc - M.MEETING.meeting.pc);
     expect(v.open).toBe('meeting');
     expect(v.step).toBe(1);
     expect(v.cards.map((c) => c.nat)).toContain('FRA');
@@ -332,7 +344,7 @@ describe('War meetings: the table as the 3D game draws it', () => {
     sound(v);
     expect(g.council!.meet).toBeUndefined();
     // Half a year goes by before the next one.
-    expect(press(g, 'table:meet').note).toMatch(/^You met in November\. Your allies come again in May/);
+    expect(press(g, 'table:meet').foot).toMatch(/^You met in November\. Your allies come again in May/);
   }, 60_000);
 
   it('a message: every ask of every ally can be written, answered and agreed without a word out of place', () => {

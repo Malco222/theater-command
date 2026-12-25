@@ -138,6 +138,7 @@ import { capturedHelp, capturedOn, ordersView, ordersWonLine, setCaptured } from
 import { foreseenHelp, foreseenLine, foreseenOn, setForeseen } from '../../../src/campaign/foreseen';
 import { coastHeldHelp, coastHeldOn, setCoastHeld } from '../../../src/campaign/coastheld';
 import { alliesOf as meetingAllies, meetingHelp, meetingOn, setMeeting } from '../../../src/campaign/meeting';
+import { meetingNow } from '../../../src/campaign/meetingtable';
 import { tableAct, tableRow } from './war-table';
 import { setTwoOceans, twoOceansHelp, twoOceansOn } from '../../../src/campaign/twooceans';
 import { frontierHelp, frontierOn, setFrontier } from '../../../src/campaign/frontier';
@@ -7770,7 +7771,7 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   if (commandBrief(s)) out.push({ id: 'staff', label: 'YOUR STAFF' });
   // (Release 2, war-table.ts) His allies: a meeting with them, and a message to one. The game's side opens the war table for both.
   if (meetingOn(s) && humanUp(s) && meetingAllies(s).length) {
-    out.push({ id: 'table:meet', label: 'HOST A MEETING' }, { id: 'table:word', label: 'SEND WORD TO AN ALLY' });
+    out.push({ id: 'table:meet', label: meetingNow(s) ? 'BACK TO THE MEETING' : 'HOST A MEETING' }, { id: 'table:word', label: 'SEND WORD TO AN ALLY' });
     if (s.council?.letters?.length || s.council?.pledges.length) out.push({ id: 'table:book', label: 'LETTERS AND PROMISES' });
   }
   if (pictureSpies(s)) out.push({ id: 'spies', label: 'THE SECRET SERVICE' });
@@ -15305,7 +15306,7 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // (Release 2, the home front board.) TC.homeFront() answers the board alone, or null where there is none; the room is page('home').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
 // (Release 2, war-table.ts) TC.warTable(press): the war meeting and the message to an ally as they stand after a press on them ('table:see' for none).
-((globalThis as Record<string, unknown>).TC as Record<string, unknown>).warTable = (act: unknown) => { const g = game(); return tableAct(g, typeof act === 'string' ? act : 'table:see', humanUp(g) && !onEve(g)); };
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).warTable = (act: unknown) => { const g = game(); const t = tableAct(g, typeof act === 'string' ? act : 'table:see', humanUp(g) && !onEve(g)); return t.dirty ? { ...t, view: view() } : t; };
 // (Release 2, the BUILD screen) TC.raiseBoard(region): every unit with what it needs, and the factory cities, with the city picked (-1 for none); null with Quick building off.
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).raiseBoard = (region: number) => raiseScreen(game(), typeof region === 'number' ? region : -1);
 // (Release 2, the BUILD board) TC.buildBoard(region): one of the player's towns, what stands and what can go up with what each earns; -1 is the capital.
