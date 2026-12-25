@@ -37,7 +37,7 @@ function goalRow(s: Game, up: boolean, x: OpenGoal): PageRow {
 function leftRow(s: Game, x: OpenLeft): PageRow {
   const from = s.regions[x.from].name;
   const why = x.why === 'guard' ? `Left alone: the army at ${from} is all that holds its own ground against the enemy beside it.`
-    : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and an enemy army is near the city.`
+    : x.why === 'capital' ? `Left alone: the army at ${from} holds your capital, and the enemy could reach the city.`
       : x.why === 'supplies' ? 'Left alone: no supplies would reach your troops there.'
         : x.why === 'town' ? "Left alone: the town's own guard would fight. March in from the map, and the card gives your chances first."
           : `Left alone: every corps at ${from} that can be spared goes elsewhere.`;

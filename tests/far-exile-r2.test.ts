@@ -13,7 +13,10 @@ import { fallWarning, homeAlarms, redAlarm } from '../src/campaign/danger';
 import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, newHomeWorth, seatAfter, seatFor, seatsMoved, setExile } from '../src/campaign/exile';
 import { GOALS } from '../src/campaign/goals';
 import { SEAT_LEAST, seatGuard, seatIsLast, seaThreat } from '../src/campaign/lastseat';
-import { reservesOf } from '../src/campaign/reserves';
+import { attacksNow } from '../src/campaign/goodattacks';
+import { planReserves, reservesOf, sendReserves } from '../src/campaign/reserves';
+import { seatLeftOpen } from '../src/campaign/seat';
+import { openingForce } from '../src/campaign/turn';
 import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, setWar, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
 import { monthCard, monthMark } from '../src/campaign/monthcard';
@@ -22,7 +25,7 @@ import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game, Region } from '../src/campaign/types';
 
-interface Bridge { load(text: string): unknown; save(): { text: string }; view(): Record<string, any>; act(a: string): { ok: boolean; note?: string }; endMonth(): Record<string, any> }
+interface Bridge { load(text: string): unknown; save(): { text: string }; view(): Record<string, any>; act(a: string): { ok: boolean; note?: string }; page(id: string): Record<string, any>; endMonth(): Record<string, any>; previewAttack(ids: number[], to: number, open: boolean): Record<string, any> }
 const TC = (globalThis as unknown as { TC: Bridge }).TC;
 
 /** A war on the whole-world map with `nat` in the player's hands, at war with Germany. */
@@ -473,7 +476,7 @@ describe('the last seat of a government in exile', () => {
 
   it('is said once while it is well held, and is a red warning with a row of its own while a landing could take it', () => {
     const held = java(5), w = fallWarning(held)!;
-    expect(seaThreat(held, 'NED')).toMatchObject({ nat: 'JAP', at: held.byName['Pontianak'].id, corps: 5, open: false, sure: true });
+    expect(seaThreat(held, 'NED')).toMatchObject({ nat: 'JAP', at: held.byName['Pontianak'].id, corps: 5, open: false, last: 'sure' });
     expect([w.level, w.head, w.note]).toEqual(['reach', 'If Batavia falls, your campaign ends', 'Keep your best troops at Batavia.']);
     expect(w.sub).toBe('Japanese troops at Pontianak can land at Batavia next month, and 5 corps hold it. No other port is left to lead from.');
     expect([redAlarm(held), homeAlarms(held), fallWarning(held, 'NED', true)]).toEqual([false, [], null]);
@@ -517,6 +520,60 @@ describe('the last seat of a government in exile', () => {
     expect(seatGuard(all, 'NED')).toBe(0);
     expect(reservesOf(all)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps)).toHaveLength(1);
   });
+
+  // (Find 20 of the same: from August 1942 on SEND stripped Batavia while other ports were left, and from October, when it
+  // was the last, it brought nobody, though two corps stood at Semarang.)
+  it('keeps three divisions while other ports are left too, and is filled up first when it has fewer', () => {
+    const g = java(5, (r) => r.name === 'Pontianak'), city = g.byName['Batavia'];
+    expect([seatIsLast(g, 'NED'), seaThreat(g, 'NED'), seatGuard(g, 'NED')]).toEqual([null, null, SEAT_LEAST]);
+    const kept = reservesOf(g)!.stays.filter((x) => x.region === city.id && x.why === 'capital').flatMap((x) => x.corps);
+    expect(kept.reduce((n, c) => n + c.divs * c.str, 0)).toBe(SEAT_LEAST);
+    expect(fallWarning(g)?.sub ?? '').not.toMatch(/land at Batavia/);
+
+    const thin = java(0.5), beach = thin.byName['Semarang'], next = thin.byName['Bandoeng'];
+    for (const r of [beach, next]) for (let k = 0; k < 2; k++) addCorps(thin, 'NED', `${r.name} ${k + 1}`, 'inf', 1, r.id, {});
+    const plan = planReserves(thin)!, [first] = plan.goals;
+    expect([first.front.region, first.front.seat! >= SEAT_LEAST, first.send.map((x) => thin.regions[x.c.reg].name).sort()]).toEqual([thin.byName['Batavia'].id, true, ['Bandoeng', 'Semarang']]);
+    TC.load(saveGame(thin));
+    const page = TC.page('moves'), row = page.sections.flatMap((x: { rows?: { title: string; lines: string[] }[] }) => x.rows ?? []).find((x: { title: string }) => x.title.startsWith('Batavia'));
+    expect(row.title).toBe('Batavia  \u00B7  2 corps');
+    expect(row.lines[1]).toBe('Your government sits there, and the enemy can land. Too few troops hold it to throw a landing back.');
+    expect(sendReserves(thin, plan).goals[0].front.region).toBe(thin.byName['Batavia'].id);
+    // Held by enough, it asks for nobody.
+    expect(planReserves(java(5))!.now.room.every((f) => !f.seat)).toBe(true);
+  }, 60_000);
+
+  it('and no attack takes them along: the list and the card keep them at home, and the card says what his own order would do', () => {
+    // Bandoeng, beside the city, is lost to one Japanese corps; eight divisions stand in Batavia.
+    const beside = (n: number): Game => {
+      const g = java(n), there = g.byName['Bandoeng'];
+      for (const u of [...there.units]) removeCorps(g, u);
+      there.prev = 'NED'; there.ctrl = 'JAP';
+      addCorps(g, 'JAP', 'Bandoeng garrison', 'inf', 1, there.id, {}).str = 0.3;
+      computeSupply(g);
+      return g;
+    };
+    const g = beside(8), city = g.byName['Batavia'], target = g.byName['Bandoeng'];
+    const need = seatGuard(g, 'NED'), inCity = city.units.filter((u) => u.nat === 'NED'), weigh = (cs: typeof city.units): number => cs.reduce((n, c) => n + c.divs * c.str, 0);
+    expect([need >= SEAT_LEAST, weigh(inCity)]).toEqual([true, 8]);
+    const all = seatLeftOpen(g, 'NED', inCity, target)!;
+    expect([all.beside, all.road, all.sea?.nat]).toEqual([undefined, undefined, 'JAP']);
+    expect(weigh(all.stay!)).toBeGreaterThanOrEqual(need);
+    expect(weigh(all.stay!) - all.stay![0].divs).toBeLessThan(need);
+    expect(seatLeftOpen(g, 'NED', inCity.filter((c) => !all.stay!.includes(c)), target)).toBeNull();
+    const row = attacksNow(g).find((x) => x.at === target.id)!;
+    expect(row.corps.length).toBeGreaterThan(0);
+    expect(weigh(inCity.filter((c) => !row.corps.includes(c.id)))).toBeGreaterThanOrEqual(need);
+    // One picked by hand: the staff brings in others from the city, and leaves the guard there.
+    const opened = openingForce(g, [inCity[0]], target).corps;
+    expect(weigh(inCity.filter((c) => !opened.includes(c)))).toBeGreaterThanOrEqual(need);
+    // The whole of a smaller garrison on his own order: his to say, and told in red.
+    const small = beside(4);
+    TC.load(saveGame(small));
+    const card = TC.previewAttack(small.byName['Batavia'].units.map((c) => c.id), target.id, false);
+    expect(card.empties.red).toBe(true);
+    expect(card.empties.text).toContain('Japanese troops at Pontianak can land at Batavia next month. No other port is left to lead from: if Batavia falls, your campaign ends.');
+  }, 60_000);
 });
 
 describe('what the player reads', () => {

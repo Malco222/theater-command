@@ -115,12 +115,14 @@ function roadBars(g: Game, road: OpenRoad, they: boolean): string {
 }
 
 /** Who could land at the last seat of a government in exile: "Japanese troops at Palembang can land at Batavia next month". */
-const landingWords = (g: Game, sea: SeaThreat, city: string): string => {
+export const landingWords = (g: Game, sea: SeaThreat, city: string): string => {
   const adj = g.nations[sea.nat]?.adj ?? 'Enemy';
   return sea.at >= 0 ? `${adj} troops at ${g.regions[sea.at].name} can land at ${city} next month` : `${adj} ships can bring troops to ${city} next month`;
 };
 /** What is left after it. */
-const lastPort = (sea: SeaThreat): string => (sea.sure ? 'No other port is left to lead from' : 'Too little else is left to lead from');
+const lastPort = (sea: SeaThreat): string => (sea.last === 'sure' ? 'No other port is left to lead from' : 'Too little else is left to lead from');
+/** What the seat's fall would mean: "No other port is left to lead from: if Batavia falls, your campaign ends". */
+export const seatEnds = (sea: SeaThreat, city: string): string => `${lastPort(sea)}: if ${city} falls, your campaign ${sea.last === 'sure' ? 'ends' : 'can end with it'}`;
 /** And who holds it. */
 const seatHeld = (sea: SeaThreat): string => (sea.corps === 0 ? 'nobody holds it' : `${sea.open ? 'only ' : ''}${sea.corps === 1 ? 'one corps holds' : `${sea.corps} corps hold`} it`);
 
@@ -229,7 +231,7 @@ export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Ar
     const own = seat.owner === viewer && (away || !seat.overseas) ? worth(seat) : 0;
     const alone = weigh(1, share(vpLost + own), army, now.more);
     const withMore = weigh(1, share(vpLost + own + vpSieged), army, now.more) + NEAR;
-    if (alone >= limit) { how = 'taken'; sure = !sea || sea.sure; }
+    if (alone >= limit) { how = 'taken'; sure = !sea || sea.last === 'sure'; }
     else if (withMore >= limit) how = 'taken';
   }
   if (!how && held && !sieged && open && siegeRules(g) && now.home < SIEGE.stand) {
@@ -340,7 +342,7 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       : r.how === 'reached' ? `That is more than the country will bear, and only a free capital keeps it in the war: ${mid} gives in, and your campaign ends, the month an enemy army stands before ${city}.`
       : r.how === 'now' ? `That is more than the country will bear: as things stand ${mid} gives in when this month closes, and your campaign ends.`
       : `With a little more lost, ${mid} gives in and your campaign ends.`;
-    if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${lastPort(r.sea)}: if ${city} falls, your campaign ${r.sea.sure ? 'ends' : 'can end with it'}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
+    if (r.sea?.open) return make('fall', `${name} can fall next month`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${seatEnds(r.sea, city)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, stop);
     const note = r.how === 'reached' ? `Keep the enemy from ${city}, and win back home ground.` : r.how === 'now' ? 'Win back home ground this month.' : stop;
     return make('fall', `${name} can fall next month`, `${parts}. ${ends}`, note, note);
   }
@@ -349,7 +351,7 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
   if ((r.within || r.twoThirds) && !told) {
     // (The last seat of a government in exile, well held as yet: that its loss ends the war is said before it is in danger.)
     if (r.sea && !r.reachBy) {
-      return make('reach', `If ${city} falls, your campaign ${r.sea.sure ? 'ends' : 'can end'}`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${lastPort(r.sea)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, `Keep your best troops at ${city}.`);
+      return make('reach', `If ${city} falls, your campaign ${r.sea.last === 'sure' ? 'ends' : 'can end'}`, `${landingWords(g, r.sea, city)}, and ${seatHeld(r.sea)}. ${lastPort(r.sea)}.`, `${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}.`, `Keep your best troops at ${city}.`);
     }
     const way = `${name} gives in when the capital, the home provinces and the army lost together pass what the country will bear, and your campaign ends with it: it is ${pct(r.near)} of the way there.`;
     if (r.open && !r.reachBy) {
@@ -834,7 +836,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
       const help = nearestHelp(g, nat, seat.id, all.filter((h) => h.region !== seat.id), rails, true, kept);
       const s3 = !help ? `No army of yours can come by land. Ship troops there, or leave none away. A new corps takes ${monthsWord(raise)}.`
         : help.months === 0 ? `Nearest help for ${city}: ${help.name}, in reach this month.` : `Nearest help for ${city}: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
-      out.unshift({ case: 'open', region: seat.id, by: sea.nat, reach: [seat.id], help, raise, lines: [`${landingWords(g, sea, city)}, and ${seatHeld(sea)}.`, `${lastPort(sea)}: if ${city} falls, your campaign ${sea.sure ? 'ends' : 'can end with it'}.`, s3], hand: help ? handLine(g, help, seat, 'empty') : '' });
+      out.unshift({ case: 'open', region: seat.id, by: sea.nat, reach: [seat.id], help, raise, lines: [`${landingWords(g, sea, city)}, and ${seatHeld(sea)}.`, `${seatEnds(sea, city)}.`, s3], hand: help ? handLine(g, help, seat, 'empty') : '' });
     }
   } catch { /* a campaign whose rules give no such reading */ }
   // Home ground still in enemy hands with no troops in it (b385; the UI director's words, section 1): two sentences,

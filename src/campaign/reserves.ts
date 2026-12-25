@@ -64,6 +64,8 @@ export interface FrontPlace {
   behind?: number[];
   /** A coast of his that the coast watch has named as within an enemy's reach, with nobody on it: it wants one corps, before any other place. */
   coast?: true;
+  /** The seat of his government in exile, with fewer divisions in it than a landing there asks for (lastseat.ts seatGuard, this many): served before any other place. */
+  seat?: number;
 }
 
 /** Why a corps stays where it is. */
@@ -90,7 +92,7 @@ export interface Reserves {
 
 const weigh = (cs: Corps[]): number => cs.reduce((n, c) => n + (fights(c) || c.kind === 'fort' ? c.divs * c.str : 0), 0);
 /** How badly a place wants another corps: the enemy's weight beside it over what stands there or is on its way. Ground he cannot see into comes after every enemy he can, and a place with nobody beside it last. */
-const wants = (f: FrontPlace, more: Corps[] = []): number => (f.coast ? 1e6 : f.weight > 0 ? f.weight : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
+const wants = (f: FrontPlace, more: Corps[] = []): number => (f.seat ? 1e8 : f.coast ? 1e6 : f.weight > 0 ? f.weight : f.dark ? 0.05 : 0.01) / (weigh(f.held) + weigh(f.coming) + weigh(more) + 1);
 
 /** The countries one of his open campaigns asks him to beat, or whose flag flies where his must, and that he is at peace with. */
 function aimedAt(g: Game, me: string): Set<string> {
@@ -155,7 +157,7 @@ function besideOf(g: Game, me: string, seen: Uint8Array, eve: Set<string> | null
 /** How many more corps a province behind the front keeps: up to RESERVE_BEHIND of them, and a guard behind a place with nobody seen beside it. */
 const spareBehind = (f: FrontPlace): number => Math.max(0, (f.weight > 0 ? RESERVE_BEHIND : RESERVE_QUIET) - f.held.filter(fights).length - f.coming.length);
 /** Whether a place has room for this corps beside those there, those on their way and these; a quiet place is asked for a guard only. */
-const takesOneMore = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
+const takesOneMore = (g: Game, f: FrontPlace, more: Corps[], c: Corps): boolean => (f.seat ? weigh([...f.held, ...f.coming, ...more]) < f.seat : f.coast ? !f.coming.length && !more.length : f.behind ? more.length < spareBehind(f) : f.weight > 0 || f.held.filter(fights).length + f.coming.length + more.length < (f.dark ? RESERVE_DARK : RESERVE_QUIET))
   && roomForAll(g, g.regions[f.region], [...f.coming, ...more, c]);
 
 /** The friendly provinces a road joins to any of these places. */
@@ -280,15 +282,22 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const coasts = coastsNamed(g, me).filter((id) => !fronts.some((f) => f.region === id)), guard = (id: number): boolean => [...g.regions[id].units, ...(g.regions[id].garr ?? [])].some((u) => u.kind !== 'fort' && allied(g, u.nat, me) && realUnit(u));
   for (const id of coasts) if (probe && !guard(id)) room.push({ region: id, war: true, foes: 0, weight: 0, dark: false, held: [], coming: bound.get(id) ?? [], coast: true });
   room = room.filter((f) => !f.coast || takesOneMore(g, f, [], probe!));
+  // (The small countries' playtest of 25 December 2026, find 20: half a division in Batavia, the last seat left, two corps
+  // at Semarang beside it, and SEND brought it nobody.) The seat of a government in exile that has too few for a landing is
+  // a place too, and the first to be served, also by those whom no road joins to the front.
+  const cap = g.nations[me].capital, asked = cap >= 0 ? seatGuard(g, me, seen) : 0, around = new Set(asked > 0 ? g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]) : []);
+  const inSeat: Corps[] = asked > 0 ? [...g.regions[cap].units, ...(g.regions[cap].garr ?? [])].filter((u) => !u.dead && allied(g, u.nat, me)) : [];
+  const seat: FrontPlace | null = asked > 0 && !fronts.some((f) => f.region === cap) ? { region: cap, war: true, foes: 0, weight: 0, dark: false, held: inSeat, coming: bound.get(cap) ?? [], seat: asked } : null;
+  const calls = !!seat && !!probe && takesOneMore(g, seat, [], probe), seatRoad = calls ? joined(g, me, [cap]) : null;
+  let short = calls ? asked - weigh(seat!.held) - weigh(seat!.coming) : 0;
+  if (calls) room = [seat!, ...room.filter((f) => f.region !== cap)];
   const leaving = new Set<Corps>(), waiting: Corps[] = [];
   // (Who is asked to stay first: the lightest, and tanks and motorized troops last.)
   const quick = (c: Corps): number => (c.kind === 'arm' || c.kind === 'mot' ? 1 : 0);
   const light = (a: Corps, b: Corps): number => Number(realUnit(b)) - Number(realUnit(a)) || quick(a) - quick(b) || a.divs * a.str - b.divs * b.str || a.id - b.id;
-  const cap = g.nations[me].capital, threat = threatTo(g, me);
+  const threat = threatTo(g, me);
   const nearSeat = cap >= 0 && new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb])).size > 0
     && [...new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]))].some((j) => j !== cap && !!seen[j] && g.regions[j].units.some(threat));
-  // (What the last seat of a government in exile asks for, lastseat.ts; and the ground within two provinces of it by land.)
-  const asked = cap >= 0 ? seatGuard(g, me, seen) : 0, around = new Set(asked > 0 ? g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]) : []);
   const taken = takenOn(g);
   // A neutral's border: all he can see of its troops beside his ground, against his own that stay on that border.
   const borders = new Map<string, { across: number; at: number[] }>();
@@ -327,7 +336,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
       if (!left().some(realUnit)) keep('capital', go.filter(realUnit).slice(0, 1));
       while (go.length && openRoad(g, me, seen, { gone: new Set(go) })) keep('capital', go.slice(-1));
       // (The small countries' playtest of 25 December 2026, find 15: the Netherlands led from Batavia, one press left one
-      // corps of the five there, and a landing the month after ended the campaign.) The last seat of a government in exile
+      // corps of the five there, and a landing the month after ended the campaign.) The seat of a government in exile
       // keeps what a landing would need to be thrown back, the strongest first.
       while (go.some(fights) && weigh(left()) < asked) keep('capital', go.filter(fights).slice(-1));
     } else if (nearSeat && r.nb.includes(cap)) keep('capital', go); // (nor do the troops on that road, with an enemy two marches off)
@@ -336,7 +345,7 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (go.length && r.seas.length) {
       const asks = coastAsks(g, me, reg, go, seen);
       if (asks) keep('coast', asks === 'all' ? go : go.filter(realUnit).slice(0, 1));
-      // (Nor is a beach left bare from which a landing could march on that last seat: Semarang, two provinces from Batavia.)
+      // (Nor is a beach left bare from which a landing could march on that seat: Semarang, two provinces from Batavia.)
       else if ((coasts.includes(reg) || around.has(reg)) && !left().some(realUnit)) keep('coast', go.filter(realUnit).slice(0, 1));
     }
     // Ground he has taken goes back to its people where nobody of his side stands in it or beside it (takenheld.ts).
@@ -360,7 +369,12 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     }
     // No friendly road from here to any place at the front: over the sea, or cut off. (Where the places it leads to are
     // full they wait, and the page says that: nine corps at Lwow were told they had no road once the front had filled.)
-    if (go.length && fronts.length && !road[reg]) keep(r.seas.length ? 'sea' : 'cut', go);
+    if (go.length && fronts.length && !road[reg]) {
+      // (Of these as many as the seat is short of may go there, the strongest first.)
+      const called: Corps[] = [];
+      if (short > 0 && seatRoad?.[reg]) for (const c of go.filter(fights).reverse()) { if (short <= 0) break; called.push(c); short -= c.divs * c.str; }
+      keep(r.seas.length ? 'sea' : 'cut', go.filter((c) => !called.includes(c)));
+    }
     for (const c of go) { leaving.add(c); waiting.push(c); }
   }
   const thin = (a: FrontPlace, b: FrontPlace): number => wants(b) - wants(a) || Number(g.regions[b.region].ctrl === me) - Number(g.regions[a.region].ctrl === me) || a.region - b.region;

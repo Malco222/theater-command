@@ -203,8 +203,9 @@ function readFront(g: Game, me: string, list: { reg: number; corps: Corps[]; unt
     if (!most) v = { go: [], why: 'busy' };
     else {
       const target = g.regions[most.to];
-      const plan = guardFor(g, me, most.can, target, undefined, undefined, seen);
-      v = seatLeftOpen(g, me, most.can, target, seen) ? { go: [], why: 'capital' } : { go: plan ? plan.go : most.can, why: 'guard' };
+      const plan = guardFor(g, me, most.can, target, undefined, undefined, seen), go = plan ? plan.go : most.can;
+      const shut = seatLeftOpen(g, me, most.can, target, seen);
+      v = shut ? { go: shut.stay ? go.filter((c) => !shut.stay!.includes(c)) : [], why: 'capital' } : { go, why: 'guard' };
       if (v.go.length && takenOn(g)) {
         const here = g.regions[a.reg], near = [here, ...here.nb.map((j) => g.regions[j])].filter((r) => mustHold(g, r));
         if (near.length && !here.units.some((u) => !u.dead && allied(g, u.nat, me) && !v!.go.includes(u))) {
