@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c3b0a5ec3 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8f3774395 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -153260,7 +153260,7 @@
 
   // ../../data/campaign/raiseboard.json
   var raiseboard_default = {
-    _about: "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
+    _about: "The BUILD screen (release 2; Brian, 24 December 2026: 'I'm still confused on how we build vehicles bombers fighters ships beyond just infantry', 'I want the player to be able to build what they want based on how they want to attack or defend', 'fun and easy to know what is required'). The rules' side is src/campaign/raiseboard.ts; it shows with the switch 'Quick building' on. 'groups': the screen's rows, in order. 'plans': how the player wants to fight, and the units that serve it (a special formation goes with its kind; 'heavy' are the heavy tanks). 'short': a special formation's name as its narrow card has room for (by its id; the others go by their own names). 'units': each unit's short name, what it is best for and what to beware of, in plain words that hold in the rules (atk and def in types.ts KIND, the gun crews' card in arsenal.json teams, game.ts for ground tanks fight badly on).",
     groups: [
       { id: "foot", label: "FOOT AND CREWS", hint: "any town at home can train them", exile: "any port of yours can train them" },
       { id: "guns", label: "VEHICLES AND GUNS", hint: "built in a factory city" },
@@ -153274,6 +153274,7 @@
       { id: "sea", label: "Rule the sea", hint: "Destroyers guard the convoys, big ships win the battle.", picks: ["dd", "ss", "ca", "bb", "cv"] },
       { id: "shore", label: "Land on a shore", hint: "Troopships carry the men, paratroopers drop in first.", picks: ["tp", "para", "dd", "ftr"] }
     ],
+    short: { lancers: "Cavalry", gauchos: "Cavalry", marines: "Marines", ski: "Ski troops", evzones: "Evzones", ardennes: "Ardennes rifles", snlf: "Naval landing", nzdiv: "New Zealanders" },
     units: {
       inf: { name: "Infantry", best: "holding ground and taking it. Every army stands on them.", beware: "dug-in machine guns, and tanks in the open." },
       mg: { name: "Machine gun crews", best: "stopping men on foot, most of all from trenches.", beware: "tanks, and being left alone in a province." },
@@ -153314,7 +153315,14 @@
     if (v && v.men > 0 && (!v.why || v.wants)) {
       const first2 = v.wants === "months" ? Math.max(1, (g2.flags[`widet:${nat}`] ?? g2.turn) + WIDER.gap - g2.turn) : v.wants ? 1 : 0;
       turns3 = Math.min(turns3, first2 + (Math.ceil(short / v.men - 1e-9) - 1) * WIDER.gap);
-      need.fix = { do: "callup", label: `Call up ${people2(v.men)} more men`, capital: v.cost, turns: 0, why: v.why };
+      need.fix = {
+        do: "callup",
+        label: `Call up ${people2(v.men)} more men`,
+        capital: v.cost,
+        turns: 0,
+        why: v.why,
+        ...v.wants === "months" ? { under: `The next call can go out in ${turnToDate(g2.turn + first2).label}.` } : {}
+      };
     }
     return { need, turns: Math.min(turns3, FAR3) };
   }
@@ -153361,7 +153369,8 @@
         text: `${t.name} research`,
         n: 0,
         tail: `${more ? `${first2.name} first, ` : ""}${plural9(road.turns, "turn")}${busy ? `, once a team is free ${inTurns(busy)}` : ""}`,
-        fix: { do: "research", id: first2.id, label: `Research ${first2.name}`, turns: monthsFor(first2, g2.turn, g2), why }
+        fix: { do: "research", id: first2.id, label: `Research ${first2.name}`, turns: monthsFor(first2, g2.turn, g2), why, ...busy ? { under: "" } : {} }
+        // (the line says when a team is free)
       },
       turns: road.turns + busy
     };
@@ -153409,9 +153418,11 @@
       memo2.set(id, out);
       return out;
     };
+    const homeland2 = () => g2.regions.filter((r) => isHome(g2, nat, r) && !abroad(g2, nat, r));
+    const inland = !homeland2().some((r) => r.seas.length);
     const nowhere = (what) => {
-      const home2 = g2.regions.filter((r) => isHome(g2, nat, r) && !abroad(g2, nat, r));
-      return what === "yard" ? home2.some((r) => r.seas.length) ? "you have no harbour to build one in" : "your country has no coast: take a harbour from another first" : home2.some((r) => isCity(r) && besieged(g2, r)) ? "your cities are under siege" : "you have no city to build one in";
+      const home2 = homeland2();
+      return what === "yard" ? !inland ? "you have no harbour to build one in" : "your country has no coast: take a harbour from another first" : home2.some((r) => isCity(r) && besieged(g2, r)) ? "your cities are under siege" : "you have no city to build one in";
     };
     const men2 = menRules(g2) ? Math.max(0, menLeft(g2, nat)) : Infinity;
     const drafted2 = /* @__PURE__ */ new Set();
@@ -153501,7 +153512,9 @@
       const paid = n.pp >= cost - 1e-9;
       if (cost > 0 || !arms) needs.push({ k: "money", ok: paid, text: "", tail: "", n: 0, fix: null });
       const why = small2 ? small2.ok ? null : small2.why : o.why;
-      const bar = group === "ship" ? whyNoPlans(g2, nat, item) : needs.some((x) => x.k === "tech" && !x.ok) ? null : group === "para" ? whyNoPara(g2, nat) : elite ? whyNoElite(g2, nat, elite.id) : null;
+      const plans = group === "ship" && whyNoPlans(g2, nat, item) !== null;
+      if (plans) needs.push({ k: "limit", ok: false, text: `plans for ${PLAN_WORDS[item].many}`, tail: "only great powers draw them: take ground from one in a war, or send an agent to steal them", n: 0, fix: null });
+      const bar = group === "ship" ? null : needs.some((x) => x.k === "tech" && !x.ok) ? null : group === "para" ? whyNoPara(g2, nat) : elite ? whyNoElite(g2, nat, elite.id) : null;
       if (bar) needs.push({ k: "limit", ok: false, text: bar.replace(/\.$/, ""), tail: "", n: 0, fix: null });
       if (why && !needs.some((x) => !x.ok)) needs.push({ k: "other", ok: false, text: why.replace(/\.$/, ""), tail: "", n: 0, fix: null });
       const missing = needs.filter((x) => !x.ok).map((x) => x.k);
@@ -153514,7 +153527,9 @@
         key: small2 ? `${o.key}@${small2.divs}` : o.key,
         id,
         group: group === "air" ? "air" : group === "ship" ? "sea" : id === "arm" || id === "heavy" || slot === "works" ? "guns" : "foot",
-        name: elite && id !== "heavy" ? elite.label.replace(/ corps$/i, "") : group === "cadre" || group === "abroad" ? o.label : words3.name,
+        // (Said as short as a card is narrow, "Soviet tanks" for "Tanks from the Soviet Union": the Mac of 25 December 2026
+        // drew the long one so small that nobody could read it. The list of needs names the country that sells them.)
+        name: elite && id !== "heavy" ? BOARD.short[elite.id] ?? elite.label.replace(/ corps$/i, "") : group === "abroad" ? `${o.from ? g2.nations[o.from].adj : "Foreign"} tanks` : group === "cadre" ? o.label.replace(/, a cadre$/, "") : words3.name,
         best: words3.best,
         beware: words3.beware,
         own: group === "elite" && (id !== "heavy" || o.key === "elite"),
@@ -153524,6 +153539,8 @@
         rifles: arms ? arms.takes : 0,
         state,
         why,
+        // (Why no number of turns brings it, on the card's picture: of a landlocked country's ships "NOT YET" was no answer.)
+        tag: state !== "locked" || Math.max(wait, saved) + turns3 < FAR3 ? "" : inland && missing.includes("yard") ? "no coast" : plans ? "no plans" : "",
         city,
         faster: slot === "works" && !abroad4 && city >= 0 && g2.regions[city].fac >= QUICK.big.factories && cityTurns(g2.regions[city], turns3 + QUICK.big.faster) < turns3 + QUICK.big.faster,
         note: small2 ? small2.note : o.note,
@@ -163485,17 +163502,17 @@ ${standing8}`,
     }) : null;
     if (!b) return null;
     const up3 = humanUp(s) && !onEve(s), n = (x) => x.toLocaleString("en-US");
-    const saving = (cost) => {
+    const saving = (cost, how = " of saving away") => {
       const short = Math.max(1, shown2(cost) - money9);
-      return gain > 0 ? `you have ${n(money9)}, about ${((t) => t === 1 ? "a turn" : `${t} turns`)(Math.ceil(short / gain - 1e-9))} of saving away` : `you have ${n(money9)}, ${n(short)} short`;
+      return gain > 0 ? `you have ${n(money9)}, about ${((t) => t === 1 ? "a turn" : `${t} turns`)(Math.ceil(short / gain - 1e-9))}${how}` : `you have ${n(money9)}, ${n(short)} short`;
     };
     const turnsWord2 = (t) => `${t} turn${t === 1 ? "" : "s"}`;
     const spender = staffSpendsOn(s) && (staffRunsDesk(s, "build") || staffRunsDesk(s, "towns")), kept8 = savesFor(s)?.key.split("@")[0];
     const saveFix = (u) => {
       const now2 = kept8 === u.key.split("@")[0], poor = shown2(u.cost) > money9;
       if (!up3 || !now2 && (!spender || u.state === "ready" || u.cost <= 0 || poor && gain <= 0 || u.away >= FAR3)) return null;
-      const tail = !poor ? now2 ? `you have ${n(money9)}, and your staff leaves it alone` : `you have ${n(money9)}, but your staff may spend it first` : now2 ? `${saving(u.cost)}. Your staff leaves it alone` : `${saving(u.cost)} if your staff leaves it alone`;
-      return { fix: now2 ? "Stop saving" : "Save for it", terms: now2 ? "your staff spends as before" : "your staff leaves the money alone", tail, act: `raise:save:${u.key}` };
+      const tail = !poor ? now2 ? `you have ${n(money9)}, and your staff leaves it alone` : `you have ${n(money9)}, but your staff may spend it first` : now2 ? `${saving(u.cost, " away")}. Your staff leaves it alone` : saving(u.cost, " away if you save");
+      return { fix: now2 ? "Stop saving" : "Save for it", terms: now2 ? "your staff spends as before" : "your staff won't spend it", tail, act: `raise:save:${u.key}` };
     };
     const notYet = onEve(s) ? EVE_WORDS : "It is not your month.";
     const units2 = b.units.map((u) => ({
@@ -163511,6 +163528,7 @@ ${standing8}`,
       turns: u.turns,
       state: !up3 && u.state === "ready" ? "wait" : u.state,
       why: !up3 ? notYet : u.why ?? "",
+      tag: u.tag,
       city: u.city,
       where: s.regions[u.city] ? townName(s.regions[u.city]) : "",
       faster: u.faster,
@@ -163526,7 +163544,7 @@ ${standing8}`,
       ...u.rifles && u.cost <= 0 ? { pays: `${n(u.rifles)} rifles` } : {},
       needs: u.needs.map((x) => {
         const f = x.fix, put3 = x.k === "money" ? saveFix(u) : null;
-        if (put3) return { k: x.k, ok: x.ok, n: x.n, text: `${n(shown2(u.cost))} in the treasury`, tail: put3.tail, fix: put3.fix, terms: put3.terms, act: put3.act, can: true, whyNot: "" };
+        if (put3) return { k: x.k, ok: x.ok, n: x.n, text: `${n(shown2(u.cost))} in the treasury`, tail: put3.tail, fix: put3.fix, terms: put3.terms, act: put3.act, can: true, whyNot: "", under: "" };
         const price2 = f && "cost" in f ? shown2(f.cost) : 0;
         return {
           k: x.k,
@@ -163539,7 +163557,9 @@ ${standing8}`,
           terms: f ? f.do === "callup" ? `${f.capital} political capital` : `${price2 ? `${n(price2)}, ` : ""}${turnsWord2(f.turns)}` : "",
           act: f ? f.do === "research" ? `raise:research:${f.id}` : f.do === "callup" ? "men:wider" : `raise:${f.do}:${f.region}` : "",
           can: !!f && up3 && f.why === null,
-          whyNot: f ? !up3 ? notYet : f.why ?? "" : ""
+          whyNot: f ? !up3 ? notYet : f.why ?? "" : "",
+          under: f ? !up3 ? notYet : ("under" in f ? f.under : void 0) ?? f.why ?? "" : ""
+          // (what of it stands under the press; the whole is its hint)
         };
       })
     }));
