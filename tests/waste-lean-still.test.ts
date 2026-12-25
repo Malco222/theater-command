@@ -131,6 +131,7 @@ describe('the map\'s largest still models can give Unreal\'s editing copy back',
     // mesh: tests/speed-lean-still-count.test.ts.)
     const known: Record<string, Record<string, number>> = {
       'Campaign/ArmyPiece.cpp': { Body: 3 }, // (an army's own body, of the kind "Body")
+      'Campaign/CampaignCardGround.cpp': { Ground: 1 }, // (a card's painted ground: a plain procedural mesh of its own, never a lean kind)
       'Campaign/CampaignMapActor.cpp': {
         Of: 2, // (the seam's keeper and its copier: the list above)
         LightsMesh: 1,
