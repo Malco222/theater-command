@@ -133,6 +133,8 @@ private:
 	/** The clock's and the camera's buttons (PAUSE, x1, x2, x4, FILM) stand in the top bar beside the clock where it has
 	 * the room, else at the foot's right end: worked out each frame before his screen is painted. */
 	mutable bool bControlsOnTop = false;
+	/** What is left of his screen while the battle's first shot is filmed (FLandBattleState::ScreenAway): 1, all of it. */
+	mutable float ShotSeen = 1.0f;
 	/** The map of the field (release 2): where it stands as last painted (not Valid() while it is folded, the row is off or
 	 * his screen is not up), its ground painted small and what that was made from (so it is made once, not each frame),
 	 * folded away by M, and the left button held on it (his view goes with the pointer). */

@@ -324,6 +324,11 @@ struct FLandBattleState
 	/** The shot the battle opens on (release 2, the trial word "openshot") has had its moment: come down, or left out
 	 * where he had a view of his own as the battle began. */
 	bool bOpenShotDone = false;
+	/** How far his screen is away while that shot is filmed, 0 (as it is) to 1 (only the top bar and one line at the foot);
+	 * the camera sets it every frame. bScreenTaken: he has pressed a key or a button, and the shot is to end; the camera
+	 * sets it too where the shot ends by itself, and clears it once ScreenAway is back at 0. */
+	double ScreenAway = 0.0;
+	bool bScreenTaken = false;
 
 	/** The camera's pose this frame and the words on the screen. */
 	LandEye::Pose Pose;

@@ -1522,7 +1522,7 @@ void ALandBattle::GeneralView(double Real)
 	}
 	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
 	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
-	if (S.bCard || G.bFilm)
+	if (S.bCard || G.bFilm || S.ScreenAway > 0.0)
 	{
 		In.EdgeRight = In.EdgeAhead = 0.0;
 	}
@@ -1913,6 +1913,11 @@ void ALandBattle::GeneralDo(const FString& Word)
 		S.bEyeSwitched = S.bEyeSwitched || G.bFilm;
 		G.bFilm = false;
 		S.Eye.Ride(-1);
+	}
+	else if (Word == TEXT("takeview"))
+	{
+		// (any key or button of his while the battle's first shot is filmed with his screen away: the camera ends it)
+		S.bScreenTaken = true;
 	}
 	else if (Word == TEXT("topview"))
 	{
