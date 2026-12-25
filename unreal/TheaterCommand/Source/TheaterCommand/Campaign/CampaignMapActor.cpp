@@ -1,4 +1,5 @@
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignCardGround.h"
 #include "Algo/Reverse.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Campaign/TheaterStillMesh.h"
@@ -16374,6 +16375,8 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	TArray<FVector> Framing;
 	bool bBattleLook = false;
 	SetStudioBackdrop(Stage, false, 0.0);
+	PutAwayCardGround(Stage);
+	bool bMachine = false; // (release 2, tc.UI.CardGround: a tank, an aircraft or a ship, who gets a field, a sky or a sea behind her)
 	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer") || Kind == TEXT("Alpine") || Kind == TEXT("Airborne") || Kind == TEXT("Team")))
 	{
 		// (a gun's crew is always the battle's: there is no painted one. Where it cannot be had, a painted rifleman)
@@ -16540,6 +16543,10 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	{
 		return false;
 	}
+	else
+	{
+		bMachine = true;
+	}
 	if (Built.Vertices.Num() == 0)
 	{
 		return false;
@@ -16591,6 +16598,11 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	Stage->SetMaterial(PlainAt, StudioMaterial);
 	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
 	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
+	if (bMachine)
+	{
+		// (release 2, tc.UI.CardGround: she was built standing on her ground, or on the water, at nothing)
+		SetCardGround(Stage, Model, OutRadius, -Middle.Z, CardStudio::UnderOf(CardStudio::PlaceNow(Model), Built.Vertices, Built.Triangles, OutRadius, -Middle.Z));
+	}
 	return true;
 }
 

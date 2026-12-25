@@ -1,4 +1,5 @@
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignCardGround.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignUnitTable.h"
 #include "Campaign/OwnMachines.h"
@@ -18,6 +19,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Materials/MaterialInstance.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -26,7 +28,11 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
+#include "ShaderCompiler.h"
 #include "UObject/UObjectGlobals.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#endif
 
 #include <string>
 #include <utility>
@@ -49,6 +55,13 @@
  * pool, one at a time, and her pictures are taken again as she comes (RetakePortrait, one a frame). Until then, and for good
  * where a file or a sheet of hers is not in the build, her card has the flat picture it always had. A run that only takes
  * pictures (TheaterSpeed::PictureRun) makes her at once; a step run's step waits for her (AreBattlePortraitsComing).
+ *
+ * And a machine whose files have all been read is still not one to photograph (the Mac's pictures of 25 December 2026: China's
+ * lorry, fighter and bomber and Hungary's lorries and gun pale grey on their cards, each among the first few pictures after a
+ * new war's start, and right on others). The game runs from the editor's binary, which makes a sheet ready for the chip in the
+ * background after it is loaded, and a material's shaders when it is first drawn; until then it draws a grey stand-in and says
+ * nothing. A picture here is taken once and kept, so the stand-in was kept with it. So a paint is first tried in a picture that
+ * nobody sees, and the cards' are taken when nothing of it is still to come (SettleWornCards); her flat picture stands till then.
  */
 
 namespace
@@ -95,6 +108,9 @@ namespace WornStudio
 		uint32 Seed = 0;
 		double Runs = 1.5;
 		FLinearColor Tint = FLinearColor::White;
+		/** How high her ground lies from her middle, and the mud close round her (Battle/CardGround); none for an aircraft. */
+		double GroundZ = 0.0;
+		CardGround::Sheet Under;
 	};
 	using FMadeRef = TSharedPtr<FMade, ESPMode::ThreadSafe>;
 
@@ -112,6 +128,15 @@ namespace WornStudio
 		double Asked = 0.0;         // (when they were asked for; 0: not yet)
 	};
 
+	/** A machine whose paint may still have a stand-in in it, and what her trial pictures have shown. */
+	struct FSettling
+	{
+		FString Model;
+		double Since = 0.0;
+		int32 Trials = 0, Quiet = 0;
+		bool bShot = false, bSaw = false; // (a trial picture taken; something of her paint, or a shader, was still being made after it)
+	};
+
 	struct FStudio
 	{
 		TMap<FString, FMadeRef> Made; // (null: she cannot be had, and is not asked for again)
@@ -122,7 +147,22 @@ namespace WornStudio
 		TSharedPtr<FMadeRef, ESPMode::ThreadSafe> RunningInto;
 		FString RunningModel;
 		bool bRunning = false;
+		TArray<FSettling> Settling;
+		bool bTrial = false; // (her trial picture is being taken: she is staged whether her paint is ready or not)
+
+		void Settle(const FString& Model)
+		{
+			if (!Settling.ContainsByPredicate([&Model](const FSettling& Each) { return Each.Model == Model; }))
+			{
+				Settling.AddDefaulted_GetRef().Model = Model;
+			}
+		}
 	};
+	/** How many frames with nothing being made ready say that nothing more will be asked for (a shader is asked for as it is
+	 * first drawn, a frame or two behind the game), and how long a paint is waited for, seconds: the first launch of a new
+	 * build makes all of the game's shaders, which has taken four minutes. */
+	constexpr int32 QuietFrames = 6;
+	constexpr double SettleMost = 300.0;
 	/** How many machines are kept put together (two to six megabytes each), and how many models' inks are held with their
 	 * sheets: a card's small, large and turning pictures come one after another, and each asks for them. */
 	constexpr int32 KeptMost = 8, HeldMost = 2;
@@ -455,12 +495,23 @@ namespace WornStudio
 		{
 			M->Framing.Add(FVector(Framed.Outermost[K] * -100.0, Framed.Outermost[K + 1] * -100.0, Framed.Outermost[K + 2] * 100.0));
 		}
+		TArray<FVector> Points;
+		TArray<int32> Triangles;
 		for (const UnitCard::Surface& Each : Whole.Of)
 		{
 			if (Each.Corners.size() >= 3)
 			{
-				PartOf(Each, Middle, M->Parts.AddDefaulted_GetRef());
+				FPart& Part = M->Parts.AddDefaulted_GetRef();
+				PartOf(Each, Middle, Part);
+				const int32 First = Points.Num();
+				Points.Append(Part.Points);
+				for (const int32 Corner : Part.Triangles) { Triangles.Add(First + Corner); }
 			}
+		}
+		if (Order.How != EHow::Aircraft)
+		{
+			M->GroundZ = -Middle.Z; // (a vehicle's file has her standing at nothing)
+			M->Under = CardStudio::UnderOf(CardGround::Place::Field, Points, Triangles, M->Radius, M->GroundZ);
 		}
 		M->bOk = M->Parts.Num() > 0;
 		M->Said = FString::Printf(TEXT("%s in %d surfaces, %d points, %d triangles, %.0f ms"), *Order.File, M->Parts.Num(), static_cast<int32>(Whole.Points()), static_cast<int32>(Whole.Triangles()), (FPlatformTime::Seconds() - Began) * 1000.0);
@@ -606,6 +657,40 @@ namespace WornStudio
 		return Ink;
 	}
 
+	/** The bit of a paint in WornPaintsProven: one a material. */
+	int32 BitOf(UnitCard::Paint Of)
+	{
+		switch (Of)
+		{
+		case UnitCard::Paint::Armour: return 1;
+		case UnitCard::Paint::SheetA:
+		case UnitCard::Paint::SheetB: return 2;
+		case UnitCard::Paint::MarksA:
+		case UnitCard::Paint::MarksB: return 4;
+		case UnitCard::Paint::Glass: return 8;
+		case UnitCard::Paint::Plain: break;
+		}
+		return 0;
+	}
+
+	int32 BitsOf(const FMade& M)
+	{
+		int32 Bits = 0;
+		for (const FPart& Part : M.Parts) { Bits |= BitOf(Part.Of); }
+		return Bits;
+	}
+
+	/** Whether the engine draws its grey stand-in in a sheet's place, the sheet itself being made ready still. */
+	bool IsStandIn(UObject* Sheet)
+	{
+#if WITH_EDITOR
+		UTexture* const Picture = Cast<UTexture>(Sheet);
+		return Picture && Picture->IsDefaultTexture();
+#else
+		return false; // (a packaged game's sheets are ready as they are read)
+#endif
+	}
+
 	UMaterialInterface* InkFor(const FMade& M, UnitCard::Paint Of, UObject* Outer, UMaterialInterface* Flat)
 	{
 		switch (Of)
@@ -625,7 +710,127 @@ namespace WornStudio
 bool ACampaignMapActor::AreWornCardsComing() const
 {
 	const WornStudio::FStudio& S = WornStudio::Studio();
-	return S.bRunning || S.Queue.Num() > 0;
+	return S.bRunning || S.Queue.Num() > 0 || S.Settling.Num() > 0;
+}
+
+bool ACampaignMapActor::IsWornPaintReady(const FString& Model) const
+{
+	using namespace WornStudio;
+	const FMadeRef Made = Studio().Made.FindRef(Model);
+	const int32 Held = WornCardsHeld.Find(Model);
+	if (!Made.IsValid() || Held == INDEX_NONE || (BitsOf(*Made) & ~WornPaintsProven) != 0)
+	{
+		return false;
+	}
+	for (int32 K = 0; K < UnitCard::PaintSorts; ++K)
+	{
+		if (const UMaterialInstance* Ink = Cast<UMaterialInstance>(WornCardInks[Held * UnitCard::PaintSorts + K].Get()))
+		{
+			for (const FTextureParameterValue& Each : Ink->TextureParameterValues)
+			{
+				if (IsStandIn(Each.ParameterValue.Get()))
+				{
+					return false;
+				}
+			}
+		}
+	}
+	for (const TObjectPtr<UObject>& Each : WornCardShared)
+	{
+		if (IsStandIn(Each.Get()))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void ACampaignMapActor::SettleWornCards()
+{
+	using namespace WornStudio;
+	FStudio& S = Studio();
+	if (S.Settling.Num() == 0 || !PortraitMesh || !PortraitCamera)
+	{
+		S.Settling.Reset();
+		return;
+	}
+	FSettling& F = S.Settling[0];
+	const FString Model = F.Model;
+	const double Clock = FPlatformTime::Seconds();
+	F.Since = F.Since == 0.0 ? Clock : F.Since;
+	const FMadeRef Made = S.Made.FindRef(Model);
+	if (!Made.IsValid() || !Made->bOk)
+	{
+		// (let go of while she waited, with more machines on one screen than are kept: her picture asks for her again)
+		S.Settling.RemoveAt(0);
+		if (!Made.IsValid())
+		{
+			PortraitsToRetake.AddUnique(Model);
+		}
+		return;
+	}
+	auto Finish = [&]()
+	{
+		if (F.Trials > 0)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Worn cards: %s: her paint ready after %.2f s and %d trial pictures"), *Model, Clock - F.Since, F.Trials);
+		}
+		S.Settling.RemoveAt(0);
+		PortraitsToRetake.AddUnique(Model);
+	};
+	if (!F.bShot || !WornCardsHeld.Contains(Model))
+	{
+		double Radius = 100.0;
+		S.bTrial = true;
+		const bool bStaged = StageModel(Model, PortraitMesh, Radius);
+		S.bTrial = false;
+		if (!bStaged || !WornCardsHeld.Contains(Model))
+		{
+			S.Settling.RemoveAt(0); // (her ink is not this build's: StageWornMachine has said so, and her flat picture stands)
+			return;
+		}
+		if (IsWornPaintReady(Model))
+		{
+			Finish(); // (one of a paint that has been tried, and her own sheets are there)
+			return;
+		}
+		if (!WornCardTrial)
+		{
+			WornCardTrial = NewObject<UTextureRenderTarget2D>(this);
+			WornCardTrial->InitCustomFormat(184, 112, PF_B8G8R8A8, false);
+			WornCardTrial->UpdateResourceImmediate(true);
+		}
+		ShootPortrait(Model, false, Radius, WornCardTrial);
+		F.bShot = true;
+		F.bSaw = false;
+		F.Quiet = 0;
+		++F.Trials;
+		return;
+	}
+	// (what her ink itself still lacks is asked with every paint counted as proven: here it is the sheets alone that matter)
+	const int32 ProvenBefore = WornPaintsProven;
+	WornPaintsProven |= BitsOf(*Made);
+	const bool bBusy = (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0) || !IsWornPaintReady(Model);
+	WornPaintsProven = ProvenBefore;
+	F.bSaw = F.bSaw || bBusy;
+	F.Quiet = bBusy ? 0 : F.Quiet + 1;
+	if (Clock - F.Since > SettleMost)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Worn cards: %s: her paint is not ready after %.0f s (her flat picture stands)"), *Model, SettleMost);
+		S.Settling.RemoveAt(0);
+		return;
+	}
+	if (F.Quiet < QuietFrames)
+	{
+		return;
+	}
+	if (F.bSaw)
+	{
+		F.bShot = false; // (once more, now that what was missing has come: it may have kept the rest from being asked for)
+		return;
+	}
+	WornPaintsProven |= BitsOf(*Made);
+	Finish();
 }
 
 bool ACampaignMapActor::StageWornMachine(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius)
@@ -681,6 +886,24 @@ bool ACampaignMapActor::StageWornMachine(const FString& Model, UProceduralMeshCo
 				return false;
 			}
 		}
+		for (int32 K = 0; K < Sorts; ++K)
+		{
+			const UMaterialInstance* const Ink = K == static_cast<int32>(UnitCard::Paint::Plain) ? nullptr : Cast<UMaterialInstance>(Inks[K].Get());
+			if (Ink && Ink->Parent)
+			{
+				WornCardShared.AddUnique(TObjectPtr<UObject>(Ink->Parent.Get()));
+			}
+		}
+		if (Inks[static_cast<int32>(UnitCard::Paint::Armour)])
+		{
+			for (const TCHAR* const Shared : { TEXT("/Game/Campaign/Textures/Armour/T_ArmourSteel"), TEXT("/Game/Campaign/Textures/Armour/T_ArmourMud") })
+			{
+				if (UTexture2D* Picture = Has(Shared) ? Load<UTexture2D>(Shared) : nullptr)
+				{
+					WornCardShared.AddUnique(TObjectPtr<UObject>(Picture));
+				}
+			}
+		}
 		while (WornCardsHeld.Num() >= HeldMost)
 		{
 			WornCardsHeld.RemoveAt(0);
@@ -689,6 +912,17 @@ bool ACampaignMapActor::StageWornMachine(const FString& Model, UProceduralMeshCo
 		Held = WornCardsHeld.Add(Model);
 		WornCardInks.Append(Inks);
 	}
+	if (!S.bTrial && !AtOnce() && !IsWornPaintReady(Model))
+	{
+		S.Settle(Model);
+		return false; // (her flat picture for now, and this one again as her paint is ready: SettleWornCards)
+	}
+#if WITH_EDITOR
+	if (AtOnce() && !IsWornPaintReady(Model))
+	{
+		FAssetCompilingManager::Get().FinishAllCompilation(); // (a run that only takes pictures waits here and now)
+	}
+#endif
 	OutRadius = Made->Radius;
 	StagedExtent = Made->Extent;
 	StagedPoints = Made->Framing;
@@ -699,6 +933,7 @@ bool ACampaignMapActor::StageWornMachine(const FString& Model, UProceduralMeshCo
 		Stage->CreateMeshSection(K, Part.Points, Part.Triangles, Part.Normals, Part.Uv[0], Part.Uv[1], Part.Uv[2], Part.Uv[3], Part.Colours, Part.Tangents, false);
 		Stage->SetMaterial(K, WornCardInks[Held * Sorts + static_cast<int32>(Part.Of)]);
 	}
+	SetCardGround(Stage, Model, Made->Radius, Made->GroundZ, Made->Under);
 	return true;
 }
 
@@ -706,12 +941,13 @@ void ACampaignMapActor::UpdateWornCards()
 {
 	using namespace WornStudio;
 	FStudio& S = Studio();
-	const int32 Now = IsWornCardStyle() ? 1 : 0;
+	const int32 Now = !IsWornCardStyle() ? 0 : IsCardGroundStyle() ? 2 : 1;
 	if (Now != WornCardsWere)
 	{
 		if (WornCardsWere >= 0)
 		{
-			// (turned on OPTIONS: every machine's picture already taken is taken again, one model a frame, into the same picture)
+			// (turned on OPTIONS: every machine's picture already taken is taken again, one model a frame, into the same picture; the
+			// ships' too, which have no worn paint but a sea behind them: CampaignCardGround.cpp)
 			TArray<FString> Taken;
 			for (const TMap<FString, TObjectPtr<UTextureRenderTarget2D>>* Kept : { &Portraits, &LargePortraits })
 			{
@@ -724,7 +960,7 @@ void ACampaignMapActor::UpdateWornCards()
 			int32 Again = 0;
 			for (const FString& Model : Taken)
 			{
-				if (!Model.IsEmpty() && MayWear(Model))
+				if (!Model.IsEmpty() && (MayWear(Model) || CardStudio::PlaceFor(Model) != CardGround::Place::None))
 				{
 					PortraitsToRetake.AddUnique(Model);
 					++Again;
@@ -737,8 +973,9 @@ void ACampaignMapActor::UpdateWornCards()
 	if (Now == 0)
 	{
 		S.Queue.Reset();
+		S.Settling.Reset();
 	}
-	// A machine put together aside comes in: her pictures are taken again.
+	// A machine put together aside comes in.
 	if (S.bRunning && (!S.Running.IsValid() || S.Running.IsReady()))
 	{
 		const FMadeRef Made = S.RunningInto.IsValid() ? *S.RunningInto : FMadeRef();
@@ -749,13 +986,15 @@ void ACampaignMapActor::UpdateWornCards()
 		S.bRunning = false;
 		Keep(Model, Made.IsValid() ? Made : NoneBecause(TEXT("nothing came back")));
 		Tell(Model, *S.Made[Model], true);
-		if (S.Made[Model]->bOk)
+		if (S.Made[Model]->bOk && Now != 0)
 		{
-			PortraitsToRetake.AddUnique(Model);
+			S.Settle(Model); // (and her pictures again as soon as her paint is known to be ready)
 		}
 	}
+	SettleWornCards();
 	// The next one, one at a time: her sheets and her miniature's file first, then she herself on the engine's pool.
-	if (S.bRunning || S.Queue.Num() == 0)
+	// (Not while several wait for their paint: only so many are kept put together, and the first would be let go of before her turn.)
+	if (S.bRunning || S.Queue.Num() == 0 || S.Settling.Num() >= KeptMost / 2)
 	{
 		return;
 	}

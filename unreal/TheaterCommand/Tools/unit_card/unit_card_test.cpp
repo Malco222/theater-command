@@ -4,19 +4,23 @@
 // with one of her own marks laid on her skin and her airscrews found. Asked of each: every surface whole (a facing, a colour and
 // its places on the sheet for every point, no corner past the points, nothing that is no number), its triangles facing out, few
 // enough points for a card, the mark on her skin and as large as it was painted, blades wherever she has engines with screws,
-// and the few points that a picture is framed on reaching as far as all of them do.
+// and the few points that a picture is framed on reaching as far as all of them do. Then what she stands before on her card
+// (Battle/CardGround: a field, a sky; a sea for six ships), through every camera of the studio: nothing seen past it, and
+// light enough round her outline to tell a dark machine by.
 // Usage: unit_card_test <Content folder> [name ...]
 
 #include "Battle/AirHullKinds.h"
 #include "Battle/LandKit.h"
 #include "Battle/NationKit.h"
 #include "Battle/UnitCard.h"
+#include "card_ground_check.h"
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -145,6 +149,34 @@ namespace
 		L.Said = Said + L.Said;
 	}
 
+	/** Her card's field or sky behind her, through every camera (UNIT_CARD_PICTURES: a folder for the pictures). */
+	void CheckGround(const Picture& P, Line& L, bool bAircraft)
+	{
+		const UnitCard::Frame Framed = UnitCard::FrameOf(P, bAircraft);
+		CardGroundCheck::Shape S;
+		S.Name = L.Name;
+		S.Of = bAircraft ? CardGround::Place::Sky : CardGround::Place::Field;
+		S.Radius = Framed.Radius * 100.0;
+		S.Ground = Framed.Middle[2] * -100.0; // (a vehicle's file has her on the ground at 0)
+		for (int X = 0; X < 3; ++X) S.Half[X] = Framed.Half[X] * 100.0;
+		const double Way[3] = { -100.0, -100.0, 100.0 };
+		for (size_t K = 0; K < Framed.Outermost.size(); ++K) S.Outermost.push_back(static_cast<float>(Framed.Outermost[K] * Way[K % 3]));
+		double Low = 1e9;
+		for (const Surface& Each : P.Of)
+		{
+			const uint32_t First = static_cast<uint32_t>(S.At.size() / 3);
+			for (size_t K = 0; K < Each.At.size(); ++K) S.At.push_back(static_cast<float>((Each.At[K] - Framed.Middle[K % 3]) * Way[K % 3]));
+			for (size_t K = 2; K < Each.At.size(); K += 3) Low = std::min(Low, static_cast<double>(Each.At[K]));
+			S.Colour.insert(S.Colour.end(), Each.Colour.begin(), Each.Colour.end());
+			for (const uint32_t C : Each.Corners) S.Corners.push_back(First + C);
+		}
+		const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
+		const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
+		if (!Wrong.empty()) L.Fault(Wrong);
+		// (a gun's spade is dug in)
+		if (!bAircraft && (Low < -0.30 || Low > 0.10)) L.Fault("she stands " + std::to_string(Low) + " m off her ground");
+	}
+
 	/** An aircraft or a plain vehicle's near shape out of her own file: the file's colours, no country's. */
 	bool FlatFrom(const Value& Root, UnitCard::Flat& Out, std::vector<bool>* Metal)
 	{
@@ -199,6 +231,7 @@ namespace
 		if (L.Why.empty() && !UnitCard::Vehicle(Text, Skin, D, 7u, true, P, Why)) L.Fault(Why);
 		const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count();
 		if (L.Why.empty()) CheckWhole(P, L, false);
+		if (L.Why.empty()) CheckGround(P, L, false);
 		if (L.Why.empty() && (P.Of.size() != 1 || P.Of[0].Of != Paint::Armour || P.Kind.empty())) L.Fault("not one surface of the vehicles' ink");
 		if (L.Why.empty() && P.Points() > 140000) L.Fault("too many points for a card");
 		L.Said += "  " + std::to_string(static_cast<int>(Ms)) + " ms";
@@ -217,6 +250,47 @@ namespace
 		if (!ReadFile(Content + "/Models/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, &Metal)) L.Fault("her file cannot be read " + Why);
 		if (L.Why.empty() && !UnitCard::Plain(std::move(Shape.At), std::move(Shape.Out), std::move(Shape.Colour), Metal, std::move(Shape.Corners), P, Why)) L.Fault(Why);
 		if (L.Why.empty()) CheckWhole(P, L, false);
+		if (L.Why.empty()) CheckGround(P, L, false);
+		L.Tell();
+	}
+
+	/** A ship of the sea battles, for the sea on the ships' cards (theirs are built in the game's code, of the same sizes). */
+	void Ship(const std::string& Content, const std::string& Kind)
+	{
+		Line L;
+		L.Name = Kind;
+		std::string Text, Why;
+		LandKit::Json Doc;
+		UnitCard::Flat Shape;
+		if (!ReadFile(Content + "/Models/Ships/" + Kind + ".json", Text) || !Doc.Parse(Text, Why) || !FlatFrom(Doc.Root(), Shape, nullptr)) L.Fault("her file cannot be read " + Why);
+		if (L.Why.empty())
+		{
+			CardGroundCheck::Shape S;
+			S.Name = Kind;
+			S.Of = CardGround::Place::Sea;
+			float Low[3] = { 1e9f, 1e9f, 1e9f }, High[3] = { -1e9f, -1e9f, -1e9f };
+			for (size_t K = 0; K < Shape.At.size(); ++K)
+			{
+				Low[K % 3] = std::min(Low[K % 3], Shape.At[K]);
+				High[K % 3] = std::max(High[K % 3], Shape.At[K]);
+			}
+			const double Way[3] = { -100.0, -100.0, 100.0 };
+			double Slant = 0.0;
+			for (int X = 0; X < 3; ++X)
+			{
+				S.Half[X] = 50.0 * (High[X] - Low[X]);
+				Slant += S.Half[X] * S.Half[X];
+			}
+			S.Radius = std::sqrt(Slant);
+			S.Ground = -50.0 * (High[2] + Low[2]);
+			for (size_t K = 0; K < Shape.At.size(); ++K) S.At.push_back(static_cast<float>((Shape.At[K] - 0.5 * (Low[K % 3] + High[K % 3])) * Way[K % 3]));
+			S.Colour = Shape.Colour;
+			S.Corners = Shape.Corners;
+			S.Outermost = S.At;
+			const char* const Pictures = std::getenv("UNIT_CARD_PICTURES");
+			const std::string Wrong = CardGroundCheck::Look(S, Pictures ? Pictures : "", L.Said);
+			if (!Wrong.empty()) L.Fault(Wrong);
+		}
 		L.Tell();
 	}
 
@@ -281,6 +355,7 @@ namespace
 			L.Said = "  " + std::to_string(static_cast<int>(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Began).count())) + " ms";
 		}
 		if (L.Why.empty()) CheckWhole(P, L, true);
+		if (L.Why.empty()) CheckGround(P, L, true);
 		if (L.Why.empty())
 		{
 			double Laid = 0.0;
@@ -345,6 +420,12 @@ int main(int argc, char** argv)
 	{
 		if (Wanted(Kind)) Jobs.push_back({ 2, Kind, "" });
 	}
+	for (const char* Kind : { "Battleship_UK", "Carrier_USA", "Cruiser_GER", "Destroyer_USA", "Submarine_GER", "Troopship" })
+	{
+		if (!Wanted(Kind)) continue;
+		if (std::filesystem::exists(Content + "/Models/Ships/" + Kind + ".json")) Jobs.push_back({ 3, Kind, "" });
+		else std::printf("  (%s is not in this checkout: her sea is not looked at)\n", Kind);
+	}
 	std::printf("THE CARDS' MACHINES IN THE BATTLES' PAINT: %zu to put together\n", Jobs.size());
 	std::atomic<size_t> Next{ 0 };
 	const auto Work = [&]()
@@ -352,7 +433,7 @@ int main(int argc, char** argv)
 		for (size_t K = Next++; K < Jobs.size(); K = Next++)
 		{
 			const Job& J = Jobs[K];
-			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : Aircraft(Content, J.Name);
+			J.Sort == 0 ? Vehicle(Content, J.Name, J.Nation) : J.Sort == 1 ? Plain(Content, J.Name) : J.Sort == 2 ? Aircraft(Content, J.Name) : Ship(Content, J.Name);
 		}
 	};
 	std::vector<std::thread> Hands;
