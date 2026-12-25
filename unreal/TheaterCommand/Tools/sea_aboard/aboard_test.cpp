@@ -36,7 +36,8 @@ int main(int Argc, char** Argv)
 	Is(SeaAboard::ReadFaces(AboardBench::Text(Ships + "/../../Data/SeaAboard.json"), All, Wrong), "Content/Data/SeaAboard.json reads: " + Wrong);
 	int Guns = 0, Manned = 0, Placed = 0, Rails = 0, RailsPlaced = 0, Heads = 0, Clear = 0, Tight = 0, Eyes = 0, Third = 0, Few = 0;
 	double Ms = 0.0, Most = 0.0, Seen = 0.0, RailMs = 0.0, RailMost = 0.0, RailMen = 0.0;
-	int Turning = 0, TurnedTo = 0, TurnedEyes = 0, TurnedTight = 0, TurnedMen = 0, TurnedSeen = 0, TurnedBare = 0;
+	int Turning = 0, TurnedTo = 0, TurnedEyes = 0, TurnedTight = 0, TurnedMen = 0, TurnedSeen = 0, TurnedBare = 0, Stood = 0, Unserved = 0;
+	double Astray = 0.0;
 	double TurnedMs = 0.0, Nearest = 180.0;
 	for (int I = 2; I < Argc; ++I)
 	{
@@ -110,6 +111,23 @@ int main(int Argc, char** Argv)
 				const SeaAboard::Laid As{ static_cast<double>(Turn), 38.0 }, Then{ Turn + 14.0, 30.0 };
 				if (!Of.bRound && (As.Turn < -Of.Port || Then.Turn > Of.Starboard)) continue;
 				++Turning;
+				// (her living crew about that gun, a second after it was laid so, against where the camera takes the men to be)
+				ShipCrew::Crew Living;
+				Living.Begin(Her.Men, 21u, 0.0);
+				Living.Lay({ { Of.N, As.Turn, As.Raise } });
+				for (int K = 1; K <= 10; ++K) Living.Step(0.1 * K, false, { 0.0, 0.0, 1.0 });
+				const bool bServed = SeaAboard::CrewOf(Ship, Of.N, Men, As);
+				Unserved += bServed ? 0 : 1;
+				Is(bServed == (Living.At(Of.N) > 0), Her.Name + " gun " + std::to_string(Of.N) + " turned " + std::to_string(Turn) + ": served by nobody, or taken for that");
+				size_t Which = 0;
+				for (const ShipCrew::Man& Man : Living.Men())
+				{
+					if (!bServed || Man.Post < 0 || Her.Men.Posts[static_cast<size_t>(Man.Post)].Gun != Of.N || Her.Men.Posts[static_cast<size_t>(Man.Post)].Group != 0) continue;
+					const Vec Head = Which < Men.Heads.size() ? Men.Heads[Which] : Vec{ 1e9, 1e9, 0.0 };
+					++Which;
+					Astray = std::max(Astray, std::hypot(Head.X - Man.At.X, Head.Y - Man.At.Y));
+				}
+				Stood += static_cast<int>(Which);
 				Aboard::Stand One;
 				const auto Began = std::chrono::steady_clock::now();
 				const bool bIs = SeaAboard::ByGun(Ship, Of.N, Vec{ 0.0, 0.94, 0.34 }, static_cast<unsigned>(Turning), One, As, Then);
@@ -201,6 +219,8 @@ int main(int Argc, char** Argv)
 		Guns, Manned, Placed, Seen / std::max(Placed, 1), Third, Clear, Heads, Tight, Eyes, RailsPlaced, Rails, RailMen / std::max(RailsPlaced, 1), Few, Ms / std::max(Manned, 1), Most, RailMs / std::max(Rails, 1), RailMost);
 	std::printf("aboard: %d turned guns, %d filmed, %d of the %d faces said to be seen, nobody's at %d, %d of %d cameras within a foot of steel, the barrel at least %.0f degrees past them; %.2f ms each\n",
 		Turning, TurnedTo, TurnedSeen, TurnedMen, TurnedBare, TurnedTight, TurnedEyes, Nearest, TurnedMs / std::max(Turning, 1));
+	std::printf("aboard: %d men about turned guns, none more than %.2f m from where the camera takes him to be; %d guns their gunner cannot follow\n", Stood, Astray, Unserved);
+	Is(Stood > 0 && Astray < 0.1, "the camera knows where the men about a turned gun stand");
 	Is(TurnedTo * 10 >= Turning * 8, "most guns can be filmed however they are turned");
 	Is(TurnedSeen * 10 >= TurnedMen * 8 && TurnedBare * 50 <= TurnedTo, "the men at a turned gun are seen");
 	Is(TurnedTight * 50 <= TurnedEyes, "the camera beside a turned gun stands in the open");

@@ -156,7 +156,6 @@ namespace SeaAboard
 		Out.Bore = Out.Way;
 		Out.Breech = Out.Muzzle - Out.Way * 2.0;
 		const ShipGunMounts::Mount* Turns = MountOf(Ship, Gun);
-		const double C = std::cos(As.Turn * Rad), S = std::sin(As.Turn * Rad);
 		if (Turns)
 		{
 			ShipGunMounts::Lay Lies;
@@ -172,11 +171,13 @@ namespace SeaAboard
 		{
 			if (Man.Group != 0 || Man.Gun != Gun) continue;
 			Vec Top = Of(Man.At) + Vec{ 0.0, 0.0, Head(Man) };
-			if (Turns)
+			if (Turns && Man.Turns >= 0)
 			{
-				const double Fore = Top.X - Turns->AxisFore, Right = Top.Y - Turns->AxisRight;
-				Top.X = Turns->AxisFore + Fore * C - Right * S;
-				Top.Y = Turns->AxisRight + Fore * S + Right * C;
+				// (as her crew goes round with her; where her gunner has no room to follow her she fires at nobody)
+				const ShipCrew::Beside By = ShipCrew::StoodBy(*Ship.Men, Man, { Gun, As.Turn, As.Raise });
+				const bool bRests = !Man.bOn && Man.Does == ShipCrew::Move::Aim;
+				if (bRests && std::fabs(By.Left) > ShipCrew::ServesWithin) return false;
+				Top = Of(By.At) + Vec{ 0.0, 0.0, bRests ? 1.57 - 0.27 * By.Low : Head(Man) };
 			}
 			Out.Heads.push_back(Top);
 		}
@@ -312,7 +313,8 @@ namespace SeaAboard
 			if (Found == Ship.Seen->Turned.end() || !TriedAt(*Turns, Step, So) || !CrewOf(Ship, Gun, Tried, So)) return false;
 			All = &Found->second;
 			const double Swing = Turns->bRound ? std::remainder(Then.Turn - As.Turn, 360.0) : Then.Turn - As.Turn;
-			for (int K = 0; K < 4; ++K) CrewOf(Ship, Gun, Swings[K], { As.Turn + Swing * K / 3.0, As.Raise + (Then.Raise - As.Raise) * K / 3.0 });
+			for (int K = 0; K < 4; ++K)
+				if (!CrewOf(Ship, Gun, Swings[K], { As.Turn + Swing * K / 3.0, As.Raise + (Then.Raise - As.Raise) * K / 3.0 })) return false;
 		}
 		else if (const auto Found = Ship.Seen->Guns.find(Gun); Found != Ship.Seen->Guns.end()) All = &Found->second;
 		if (!All) return false;
@@ -361,6 +363,11 @@ namespace SeaAboard
 		return Out;
 	}
 
+	double RailWorth(const ShipCrew::Plan& Men, const Aboard::Rail& Of, double Worth)
+	{
+		return 3.0 * Worth - 1.4 * std::min(1.0, std::fabs(Of.At.X + Of.Along + 0.04 * Men.Long) / (0.3 * Men.Long));
+	}
+
 	Vec RailEye(const Aboard::Frame& Lies, const Aboard::Rail& Of, double Share)
 	{
 		const Vec Fore = Vec{ Lies.Ahead.X, Lies.Ahead.Y, 0.0 }.Unit(), Right = Vec{ Lies.Starboard.X, Lies.Starboard.Y, 0.0 }.Unit();
@@ -387,9 +394,7 @@ namespace SeaAboard
 			// (not where the sea is at the rail, or where she burns: her men keep away from there)
 			if (Lies.Point(One.At).Z < 1.6 || std::any_of(Ship.Burns.begin(), Ship.Burns.end(), [&One](double X) { return std::fabs(X - One.At.X - 0.5 * One.Along) < 10.0; })) continue;
 			if (!HasRoom(*Ship.Decks, RailEye(Lies, One, 0.0)) || !HasRoom(*Ship.Decks, RailEye(Lies, One, 1.0))) continue;
-			double Good = 3.0 * Place.Worth + 0.5 * Chance(Turn, Place.Which) + (bTold ? std::min(0.1 * static_cast<double>(Here - 3), 0.8) : 0.0);
-			// (most of those who go over do so from her waist (SeaShow), so the picture is better the nearer it is)
-			Good -= 1.4 * std::min(1.0, std::fabs(One.At.X + One.Along + 0.04 * Ship.Men->Long) / (0.3 * Ship.Men->Long));
+			double Good = RailWorth(*Ship.Men, One, Place.Worth) + 0.5 * Chance(Turn, Place.Which) + (bTold ? std::min(0.1 * static_cast<double>(Here - 3), 0.8) : 0.0);
 			if (Sun.Length() > 0.5)
 			{
 				const Vec Eye = RailEye(Lies, One, 1.0), F = One.At + Vec{ One.Along, 0.0, 0.0 } - Eye;

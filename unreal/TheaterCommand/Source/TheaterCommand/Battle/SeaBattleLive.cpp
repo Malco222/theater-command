@@ -17,6 +17,7 @@
 #include "Battle/SeaLive.h"
 #include "Battle/SeaLiveDrive.h"
 #include "Battle/SeaLiveEye.h"
+#include "Battle/ShipCrewFleet.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignSession.h"
@@ -304,6 +305,14 @@ void ASeaBattle::BoardShips()
 				FVector2D Axis;
 				FVector Trunnions;
 				return Stage && Stage->LightGunPose(Key, Gun, Lies.Turn, Lies.Raise, Axis, Trunnions);
+			};
+			Out.Heads = [this, Key](int Gun, std::vector<SeaAboard::Vec>& Tops)
+			{
+				std::vector<ShipCrew::GunHand> Hands;
+				if (!Stage || !Stage->CrewStandsAtGun(Key, Gun, Hands)) return false;
+				Tops.clear();
+				for (const ShipCrew::GunHand& One : Hands) Tops.push_back(SeaAboard::Vec{ One.Feet.X, One.Feet.Y, One.Feet.Z + One.Head });
+				return true;
 			};
 		}
 		Out.Seen = Known == Faces->end() ? nullptr : &Known->second;

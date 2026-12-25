@@ -123,6 +123,9 @@ namespace SeaAboard
 	/** Off a place at her rail, looking along it at the men by it: Which is four times the number of the place among her
 	 * Plan::Rails on that side, and from which end and how she is looked at besides. Its Men and Good are not told yet. */
 	SeaDirector::Aboard::Rail RailOf(const ShipCrew::Plan& Men, int Side, int Which);
+	/** That picture's worth to a film of men going over, from its Worth as it was baked: most of them go from her waist (SeaShow), so
+	 * the nearer it looks at that the better. */
+	double RailWorth(const ShipCrew::Plan& Men, const SeaDirector::Aboard::Rail& Of, double Worth);
 	/** The camera of a shot off the rail, from 0 its beginning to 1 its end, in her own frame while she lies so. */
 	Vec RailEye(const SeaDirector::Aboard::Frame& Lies, const SeaDirector::Aboard::Rail& Of, double Share);
 	/** Off her rail on Side (+1 starboard) where the most men come together at it, looking along it: never where fewer than three

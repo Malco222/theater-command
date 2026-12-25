@@ -118,6 +118,17 @@ namespace ShipCrew
 	/** From her crew file's text and her decks (ShipDecks::Of her middle form, as the scene has them: her file's words on single
 	 * places and cells are for those). False, with the reason, where the file does not read. */
 	bool ReadPlan(const std::string& Json, const ShipDecks::Grid& Decks, Plan& Out, std::string& OutError);
+	/** Where the man of a post at a gun that turns (Post::Turns) stands once he has come round to her lying so, as Crew::Lay sets him
+	 * down at a film's cut. */
+	struct Beside
+	{
+		Place At;
+		double Left = 0.0; // the degrees she has gone on without him, where his way is shut
+		double Low = 0.0;  // as Man::Low
+	};
+	Beside StoodBy(const Plan& Her, const Post& P, const Laid& Lies);
+	/** A gunner on his feet serves her no farther round from him than this, degrees. */
+	constexpr double ServesWithin = 12.0;
 
 	/** A man as he is to be drawn. */
 	struct Man

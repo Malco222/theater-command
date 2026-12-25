@@ -47,11 +47,16 @@ namespace
 				if (bAll && Near >= 3.0 && Worth >= Least) All.push_back({ 4 * K + How, static_cast<int>(std::lround(Near)), Worth });
 			}
 		}
-		std::stable_sort(All.begin(), All.end(), [](const SeaAboard::Shown& A, const SeaAboard::Shown& B) { return A.Worth > B.Worth; });
-		// (not the same picture from a foot further on)
+		// (the best where most men go over; then the best wherever they are, for when she burns there)
 		std::vector<SeaAboard::Shown> Out;
-		for (const SeaAboard::Shown& One : All)
-			if (Out.size() < Most && std::none_of(Out.begin(), Out.end(), [&](const SeaAboard::Shown& O) { return O.Which % 4 == One.Which % 4 && std::fabs(Rail[static_cast<size_t>(O.Which / 4)].At.X - Rail[static_cast<size_t>(One.Which / 4)].At.X) < 2.5; })) Out.push_back(One);
+		for (const bool bWaist : { true, false })
+		{
+			const auto Good = [&](const SeaAboard::Shown& One) { return bWaist ? SeaAboard::RailWorth(Her.Men, SeaAboard::RailOf(Her.Men, Side, One.Which), One.Worth) : One.Worth; };
+			std::stable_sort(All.begin(), All.end(), [&Good](const SeaAboard::Shown& A, const SeaAboard::Shown& B) { return Good(A) > Good(B); });
+			// (not the same picture from a foot further on)
+			for (const SeaAboard::Shown& One : All)
+				if (Out.size() < (bWaist ? 10 : Most) && std::none_of(Out.begin(), Out.end(), [&](const SeaAboard::Shown& O) { return O.Which % 4 == One.Which % 4 && std::fabs(Rail[static_cast<size_t>(O.Which / 4)].At.X - Rail[static_cast<size_t>(One.Which / 4)].At.X) < 2.5; })) Out.push_back(One);
+		}
 		return Out;
 	}
 

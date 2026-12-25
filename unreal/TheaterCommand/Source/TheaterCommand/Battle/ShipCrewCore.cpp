@@ -822,6 +822,32 @@ namespace ShipCrew
 			}
 			return Best - Round;
 		}
+		/** How far down the man at her shoulder rests is, 0 to 1: as she points up her grips come down to his belt, and he under her. */
+		double UnderHer(const Turner& Gun, double Raise)
+		{
+			return std::clamp((Gun.Lift + Raise - 26.0) / 34.0, 0.0, 1.0);
+		}
+		/** Where a man at a gun that turns stands, so far round her from his post. */
+		Place About(const Turner& Gun, const Post& P, double Round, double Low)
+		{
+			const double X = P.At.X - Gun.X, Y = P.At.Y - Gun.Y, Off = std::max(1e-3, std::hypot(X, Y));
+			double By = P.bOn ? 1.0 : 1.0 - Nearer(P, Round) / Off;
+			// (at her shoulder rests: these come in toward her as she points up)
+			if (Low > 0.0) By = std::min(By, std::max(By - 0.18 * Low / Off, 0.62 / Off));
+			const double C = By * std::cos(Round * Degree), S = By * std::sin(Round * Degree);
+			return { Gun.X + X * C - Y * S, Gun.Y + X * S + Y * C, P.At.Z };
+		}
+	}
+
+	Beside StoodBy(const Plan& Her, const Post& P, const Laid& Lies)
+	{
+		const Turner& Gun = Her.Turning[static_cast<size_t>(P.Turns)];
+		const double Round = WayRound(P, 0.0, Lies.Turn);
+		Beside Out;
+		Out.Left = Turned((Lies.Turn - Round) * Degree) / Degree;
+		Out.Low = !P.bOn && P.Does == Move::Aim ? UnderHer(Gun, Lies.Raise) : 0.0;
+		Out.At = About(Gun, P, Round, Out.Low);
+		return Out;
 	}
 
 	void Crew::Lay(const std::vector<Laid>& Guns)
@@ -864,13 +890,7 @@ namespace ShipCrew
 
 	Place Crew::Stood(const Post& P, double Round, double Low) const
 	{
-		const Turner& Gun = Her->Turning[static_cast<size_t>(P.Turns)];
-		const double X = P.At.X - Gun.X, Y = P.At.Y - Gun.Y, Off = std::max(1e-3, std::hypot(X, Y));
-		double By = P.bOn ? 1.0 : 1.0 - Nearer(P, Round) / Off;
-		// (at her shoulder rests: these come in toward her as she points up)
-		if (Low > 0.0) By = std::min(By, std::max(By - 0.18 * Low / Off, 0.62 / Off));
-		const double C = By * std::cos(Round * Degree), S = By * std::sin(Round * Degree);
-		return { Gun.X + X * C - Y * S, Gun.Y + X * S + Y * C, P.At.Z };
+		return About(Her->Turning[static_cast<size_t>(P.Turns)], P, Round, Low);
 	}
 
 	void Crew::Sidles(Man& M, double Dt)
@@ -959,8 +979,7 @@ namespace ShipCrew
 			M.Facing += Left * Degree;
 			M.Owes += Left * Degree * Off;
 		}
-		// (as she points up her grips come down to his belt, and he under her)
-		const double Under = bRests && !M.bRounds && Lie.bTold ? std::clamp((Gun.Lift + Lie.Raise - 26.0) / 34.0, 0.0, 1.0) : 0.0;
+		const double Under = bRests && !M.bRounds && Lie.bTold ? UnderHer(Gun, Lie.Raise) : 0.0;
 		M.Low += std::clamp(Under - M.Low, -2.0 * Dt, 2.0 * Dt);
 		// (no faster than a man can: he may come back to his post from beside it, or have to step in past a locker)
 		const Place At = Stood(P, M.Round, M.Low);
@@ -995,7 +1014,7 @@ namespace ShipCrew
 				return;
 			}
 			// (she turns: he goes round with her step by step, or, where steel shuts his way, lets her go on without him)
-			const bool bWith = std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) < 12.0 * Degree;
+			const bool bWith = std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) < ServesWithin * Degree;
 			M.Kick = M.bBusy && bWith ? 0.018 * std::sin(10.0 * Pi * Clock + 6.0 * Own(M.Seed, 15)) : 0.0;
 			if (bWith) Sidles(M, Dt);
 			else Do(M, Move::Stand, -1.0);
@@ -1672,7 +1691,7 @@ namespace ShipCrew
 			if (bLost || M.State != Man::Is::AtPost || M.Post < 0) continue;
 			const Post& P = Her->Posts[static_cast<size_t>(M.Post)];
 			if (P.Turns < 0 || P.bOn || P.Does != Move::Aim || !Lies[static_cast<size_t>(P.Turns)].bTold) continue;
-			if (std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) > 12.0 * Degree) AtGuns[static_cast<size_t>(P.Gun)] = 0;
+			if (std::fabs(Turned((Lies[static_cast<size_t>(P.Turns)].Turn - M.Round) * Degree)) > ServesWithin * Degree) AtGuns[static_cast<size_t>(P.Gun)] = 0;
 		}
 
 		// The hoses: from the hydrant by the men who hold them to the nozzle, and the water once its man stands to it.
