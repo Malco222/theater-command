@@ -664,6 +664,12 @@ namespace
 		// Item 22, aces and veteran crews: a group's best pilots from its record, named, painted on its lead aircraft and
 		// told when they score or fall; veteran bomber crews shoot better and hold their box. Each side's whole is the card's.
 		{ TEXT("flyAces"), TEXT("Aces and veteran crews"), TEXT("In the battle in the air, a fighter group with a record has its aces: named on its tag and its lead aircraft, scoring at many times a common pilot's rate, and named in the dispatches when they score or fall. A bomber box's veteran crews shoot better and hold a tighter box. Off: every pilot and crew alike."), TEXT("TheaterAirNoAces"), false, TEXT("TheaterAirAces") },
+		// (25 December 2026; Brian: "if a plane is spiring out of of formation and going down it can hit and take down another
+		// plane", "have the other planes aware and try to avoid if possible", "but have the physics be real that they can hit
+		// each other", "enemy planes going down can take out bombers to if they cant control it".) The rules fly each way down
+		// through the box and count who it runs into and who has the time to get clear (src/battle/air/crash.ts); the show has
+		// the two touch and the others bank away (AirShow::Show::SetCrashes). Only 3D battles; the raid card is as it was.
+		{ TEXT("flyCrashes"), TEXT("Falling planes can hit others"), TEXT("In the battle in the air, a plane going down out of control can run into a bomber in formation and take her down too, an enemy fighter as well as one of her own side. Crews who see it coming bank away, and seasoned crews see it sooner. About one a raid. Off: falling planes always miss the others."), TEXT("TheaterAirNoCrashes"), false, TEXT("TheaterAirCrashes") },
 		// (Gunners' fire true to their guns, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the
 		// machine guns didn't look that real". Every bomber's gun windows were laid by one rule, metres from the guns on most
 		// (the B-17's ball turret 4 m), and a burst meant to miss could swing a gun ten times as fast as a man lays it. Looks

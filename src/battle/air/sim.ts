@@ -22,6 +22,7 @@ import { coolOf, crewOf, fateOf, fighterEngines, freshMemory, hitOf, kindOf, ram
 import { bomberGuns, fighterGuns, type GunKind } from './guns';
 import { airDrawn } from './drawn';
 import { airRules, type AirRule } from './rules';
+import { crashThrough, type CrashBox } from './crash';
 import { partsOf, splitUnits, squadOf } from './squadrons';
 import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
 import { tourOf } from '../../campaign/bombers';
@@ -45,7 +46,12 @@ interface Loss {
   /** A bomber known by name: its seat in its group's list (-1: none). A fighter that fell to a named box's gunners: that box and the seat of the bomber that got it. */
   seat: number;
   gun: [box: number, seat: number] | null;
+  /** (Switch 'crash', crash.ts) What ran into it, where it was struck by another going down: a loss of its own. */
+  struck?: Struck;
 }
+
+/** (Switch 'crash', crash.ts) A bomber of the box about to be struck by another going down: when, by which loss, and who brought that one down. */
+interface Struck { at: number; box: number; fid: number; wreck: boolean; foe: boolean; by: number | 'flak' | null | undefined }
 
 /** A box whose bombers are known by name (AirPlace.bombers): the seats in formation, those that limped home, those that fell, and each one's gunners' kills by nation. */
 interface Seated { all: BomberSeat[]; told: number; flown: string; form: number[]; away: number[]; spare: number; fell: number[]; shot: Map<number, Record<string, number>> }
@@ -322,6 +328,12 @@ export class AirSim implements BattleSim<AirUnit> {
   private aces = new Map<number, AceLive[]>();
   private aceM = new Map<number, number>();
   private aceRng: Rng | null = null;
+  /**
+   * (Switch 'crash', crash.ts) The bombers about to be struck by one going down, until each is; the ways down through
+   * the box are flown from a stream of their own (fork 101). Null off.
+   */
+  private crashRng: Rng | null = null;
+  private strikes: Struck[] = [];
   private vets = new Map<number, number>();
   private vetHold = new Map<number, number>();
   private vetTold = new Set<string>();
@@ -443,6 +455,8 @@ export class AirSim implements BattleSim<AirUnit> {
     this.arm();
     // (Switch 'aces', aces.ts; Brian, 11 December 2026: aces and veteran crews "perform better ... distinct difference")
     if (this.rules.aces) this.layAces();
+    // (Switch 'crash', crash.ts; Brian, 25 December 2026) One going down out of control may run into another.
+    if (this.rules.crash) this.crashRng = new Rng(ticket.seed).fork(101);
     // The ground fire on the strafing fighters: the card's share of the raid's fighter losses ('fire', forecastAir: the
     // ground fire's share of every fighter it weighed), owed by each fighter for each pass it flies, so a raid whose
     // fighters all fly all their passes pays on average what the card said, and one whose fighters never go down none.
@@ -817,12 +831,13 @@ export class AirSim implements BattleSim<AirUnit> {
    * model that falls; one that was not shown brings none down. It keeps one model while it has an aircraft left, and
    * none once it has none: the last loss brings down whatever is left. At one model an aircraft it is the aircraft left.
    */
-  private modelsAfter(u: AirUnit, s: Straggler | null, ace = false): number {
+  private modelsAfter(u: AirUnit, s: Straggler | null, ahead = 0): number {
     if (u.n <= 0) return 0;
     const fell = u.figures0 - u.figures, owed = Math.floor((u.n0 - u.n) / u.per + 0.5);
     // (Switch 'aces': the loss that is the group's ace takes the model due next now, so that his painted aircraft can be
-    // seen to go down; the next loss that would have taken it takes none, so the models stay the losses' share.)
-    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed > fell || (ace && owed >= fell) ? 1 : 0;
+    // seen to go down; the next loss that would have taken it takes none, so the models stay the losses' share. Switch
+    // 'crash': so do the two of a collision, which may take one more of them ahead.)
+    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed + ahead > fell ? 1 : 0;
     return Math.max(1, u.figures - down);
   }
 
@@ -1875,11 +1890,12 @@ export class AirSim implements BattleSim<AirUnit> {
         const ace = this.aceRng ? this.aceLoss(u, by, fall.back) : undefined;
         const alt = s ? Math.max(0, this.shownAlt(u) - s.down) : this.shownAlt(u);
         const before = u.figures;
-        u.figures = this.modelsAfter(u, s, !!ace?.fell);
+        u.figures = this.modelsAfter(u, s, ace?.fell ? 1 : 0);
         lost.push({ u, fall, by, s, alt, fid: this.fid++, seat, gun, models: before - u.figures, ...(ace ? { ace } : {}) });
       }
       if (this.show && owed > 0 && u.n > 0) hit.push([u, owed, due]);
     }
+    if (this.strikes.length) this.strikesDue(lost);
     if (lost.length) this.fated(lost);
     for (const [u, owed, due] of hit) this.hitShown(u, owed, due);
   }
@@ -1927,19 +1943,21 @@ export class AirSim implements BattleSim<AirUnit> {
       // A loss of its own tight box moments before, close by, that has not yet struck another, or a fighter that was
       // attacking the box falling through it; never a straggler, which is clear of the box, and never in the night
       // stream (the historian). Seen falling a moment first, so the eye can follow it down onto this one (the art director).
-      const near = u.air === 'bmr' && !s && u.state === 'steady' && !this.place.night
+      // (Switch 'crash': only what the falling one is flown into is struck, and that is a loss of its own.)
+      const near = !this.crashRng && u.air === 'bmr' && !s && u.state === 'steady' && !this.place.night
         ? this.recent.find((r) => r.box === u.id && !r.used && this.t - r.t >= F.near.min) : undefined;
-      const fate = fateOf(this.lookRng, this.sceneOf(L, near), this.fates, other ? { fid: other.fid, cause: 'ram' } : undefined);
+      const fate = fateOf(this.lookRng, this.sceneOf(L, near), this.fates, other ? { fid: other.fid, cause: 'ram' } : L.struck ? { fid: L.struck.fid, cause: L.struck.wreck ? 'debris' : 'falling' } : undefined);
       // A loss strikes at most one other (a fighter falling through a box it fired on is listed once for each box).
       if (fate.how === 'struck' && near) for (const r of this.recent) if (r.fid === near.fid) r.used = true;
       if (u.air === 'bmr' && !s) this.recent.push({ box: u.id, fid: L.fid, how: fate.how, t: this.t, used: false });
       // A fighter going down while it attacks a box may fall through it (never one that collided: it is already locked to its bomber).
       if (u.air === 'ftr' && fate.how !== 'collide') for (const f of u.fire) this.recent.push({ box: f.on, fid: L.fid, how: fate.how, t: this.t, used: false, foe: true });
       falls.set(L, {
-        ...L.fall, ...fate, kind: kindOf(fate.how), fid: L.fid, ...(meant.has(L) ? { meant: true as const } : {}),
+        ...L.fall, ...fate, kind: kindOf(fate.how), fid: L.fid, ...(meant.has(L) ? { meant: true as const } : {}), ...(L.struck?.foe ? { foe: true as const } : {}),
         captured: L.fall.back || L.fall.over !== 'enemy' ? 0 : fate.chutes + (fate.out ?? 0),
       });
     }
+    if (this.crashRng) for (const L of lost) if (!pair.has(L) && !L.struck && !L.s) this.crash(L, falls.get(L)!);
     // A collision is told once, by the first of the two to be told, in one line for both (the UI director, 15:02Z): the
     // one who rams first; otherwise the bomber first, as the ruled line has it.
     const told = new Set<Loss>();
@@ -1972,6 +1990,72 @@ export class AirSim implements BattleSim<AirUnit> {
         const b = B.all[L.seat];
         this.shownSay('air:named', u, `That was ${b.name}, with ${b.missions} ${B.flown}s flown.`, { bomber: toldOf(B, L.seat), fid: L.fid });
       }
+    }
+  }
+
+  /**
+   * (Switch 'crash', crash.ts) One of this tick's losses flown down through the box it was in, or, a fighter, the box it
+   * was firing on. A bomber it runs into is lost too, when it comes to her (strikesDue); those who pushed clear in time
+   * are told to the scene, which shows it. Only through a level box by day, where the bombers fly close together: a
+   * carrier's strike groups go to their own attacks apart, and a straggler is clear of the rest already.
+   */
+  private crash(L: Loss, fall: Fall): void {
+    const { u } = L, ftr = u.air === 'ftr';
+    if (this.place.night) return;
+    const at = ftr ? [...u.fire].sort((a, b) => b.rate - a.rate).map((f) => this.unit(f.on)).find((v) => v?.air === 'bmr') : u;
+    if (!at || at.n < 1 || at.strike === 'dive' || at.strike === 'torpedo' || (!ftr && off(at))) return;
+    const engines = enginesOf(at.model);
+    if (engines < 2) return;
+    const box: CrashBox = {
+      n: at.n, engines, speed: SKY.speed.bmr, open: at.state === 'steady' ? 'tight' : at.state === 'wavering' ? 'loose' : 'broken', skill: this.handsOf(at),
+    };
+    const met = crashThrough(this.crashRng!, {
+      how: fall.how!, roll: fall.roll ?? 1, ftr, engines: ftr ? fighterEngines(u.model) : engines, ...(ftr ? { pass: u.fire.find((f) => f.on === at.id)?.pass } : {}),
+    }, box);
+    if (!met) return;
+    const tenth = (t: number): number => Math.round(t * 10) / 10;
+    if (met.clear.length) fall.clear = { box: at.id, at: met.clear.map((m) => tenth(m.at)) };
+    if (!met.struck) return;
+    // (never two of them for one bomber left)
+    if (this.strikes.filter((x) => x.box === at.id).length >= at.n) return;
+    fall.strikes = { box: at.id, at: tenth(met.struck.at) };
+    this.strikes.push({
+      at: this.t + met.struck.at / SKY.scale, box: at.id, fid: L.fid, wreck: fall.how === 'explode' || fall.how === 'breakup', foe: ftr,
+      by: ftr ? u.id : L.by,
+    });
+    // It is seen: the model due next in its group falls for it now (as an ace's does), so that something is there to run into her.
+    if (!L.models && u.n > 0) {
+      const before = u.figures;
+      u.figures = this.modelsAfter(u, null, 2);
+      L.models = before - u.figures;
+    }
+  }
+
+  /** (Switch 'crash') How good a box's pilots are, 0 to 1: how far through their tours its crews are where they are known, else a middling one. */
+  private handsOf(b: AirUnit): number {
+    const B = this.seated.get(b.id);
+    if (!B?.form.length) return 0.5;
+    return clamp01(B.form.reduce((t, k) => t + Math.min(1, B.all[k].missions / SKY.crash.tour), 0) / B.form.length);
+  }
+
+  /**
+   * (Switch 'crash') The bombers struck now, each a whole aircraft more than its box was owed: the count, the nerve it
+   * costs the rest and the model that falls are any loss's. Its box gone meanwhile, nothing is there to strike.
+   */
+  private strikesDue(lost: Loss[]): void {
+    const due = this.strikes.filter((x) => x.at <= this.t + 1e-9);
+    if (!due.length) return;
+    this.strikes = this.strikes.filter((x) => x.at > this.t + 1e-9);
+    for (const x of due) {
+      const u = this.unit(x.box);
+      if (!u || off(u) || u.n < 1) continue;
+      const seat = this.seatDown(u, null);
+      u.n--;
+      u.mor = clamp01(u.mor - SKY.morale.perLoss / u.n0);
+      const fall = drawFall(this.crashRng!, u.air, u.side === 'att' ? 'enemy' : 'own', this.place.saved[u.side]);
+      const before = u.figures;
+      u.figures = this.modelsAfter(u, null, 2);
+      lost.push({ u, fall, by: x.by, s: null, alt: this.shownAlt(u), fid: this.fid++, seat, gun: null, models: before - u.figures, struck: x });
     }
   }
 

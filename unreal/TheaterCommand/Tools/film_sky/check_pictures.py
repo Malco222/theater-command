@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Checks the four film skies that Tools/film_sky/make.sh keeps in Tools/land_look: there, of the right size, going on
-round the horizon without a seam, with the sun's own place clear and as much cloud as such a day has. make.sh check."""
+round the horizon without a seam, with the sun's own place clear, as much cloud as such a day has and no small hole low
+down in closed cloud, which looks like a balloon. make.sh check."""
 import os
 import sys
 
 import numpy as np
 from PIL import Image
+
+import pack
 
 LOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "land_look")
 # (wide, the sun's height, the least and the most cloud over the whole picture)
@@ -34,6 +37,8 @@ for name, (wide, sun, least, most) in SKIES.items():
     step = (np.abs(np.diff(sky[:, :40], axis=1)) * cover[:, 1:40, None]).mean()
     check(seam < 3 * step + 0.001, f"{name}: no seam where it meets itself ({seam:.4f} against {step:.4f} a dot)")
     check(sky[..., 0][cover > 0.5].max() > 0.7 or name == "Deck", f"{name}: the sun lights some of it")
+    holes = pack.close_holes(sky.astype(np.float64))[1]
+    check(holes == 0, f"{name}: no small holes low in closed cloud ({holes}; pack.py --holes closes them)")
     if sun is not None:
         for up in (sun, sun + 10, sun + 20):
             row = int((1.0 - 0.5 * (np.sqrt(1 + 4 * up / 45) - 1)) * high)

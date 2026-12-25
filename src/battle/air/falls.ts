@@ -83,7 +83,7 @@ function howWords(f: Fall): string {
     case 'pilot': return `noses over and dives into the ${f.end === 'sea' ? 'sea' : 'ground'}`;
     case 'glide': return f.ditch ? 'glides down and ditches in the sea' : f.out ? 'glides down and crash-lands' : 'glides down and crashes';
     case 'breakup': return 'breaks up in the air';
-    case 'struck': return f.cause === 'debris' ? 'is hit by flying wreckage and goes down' : 'is struck by a falling aircraft and goes down';
+    case 'struck': return f.cause === 'debris' ? 'is hit by flying wreckage and goes down' : `is struck by a falling ${f.foe ? 'fighter' : 'aircraft'} and goes down`;
     case 'collide': return 'goes down in a collision';
     default: return 'spins down';
   }

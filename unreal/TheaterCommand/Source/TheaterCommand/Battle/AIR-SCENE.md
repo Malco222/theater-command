@@ -5133,3 +5133,22 @@ with what they send (nothing of it is in any recording today, so every golden st
    told (`AirNextTime::Ledger`, `Tip`): bombers alone, half his fighters low or sent away from the bombers, a climb with the fight on, the film's button passed
    by, a defence he only watched. Each stands on 392 test raids or more; where nothing he did is known to have cost him the card says nothing.
    Tests: Tools/air_screen/next_time.sh; Tools/air_screen draws it (rows=flyClearHud,flyOrderWords live card at=9999, gave=<order>;<order>).
+199. **One going down that hits another** (release 2, 25 December 2026; the owner: "if a plane is spiring out of of formation and going down it can hit and take down another plane", "have the other planes aware and try to avoid if
+   possible", "but have the physics be real that they can hit each other", "enemy planes going down can take out bombers to if they cant control it"; the row "flyCrashes", "Falling planes can hit others", shipped on). Until now a falling
+   aircraft was steered round the rest (item 94), and a bomber "struck by a falling aircraft" was only words.
+   **The rules** (switch 'crash', src/battle/air/crash.ts; told as a battle opens, AirRulesArgs): each way down out of its pilot's hands is flown through the box step by step; where wing or fuselage of the one touches the other's, that
+   bomber's crew has the time it takes to see it and pull; one who is not clear by then is lost too, told as a loss of her own ("struck", with the loss that struck her). No chance is written down for it anywhere. Over 240 raids: one
+   or two struck in most, 3 to 4 in 100 more bombers lost, the winner hardly ever another.
+   **The show** (Show::SetCrashes, Battle/AirShowCrash.inl): which of the drawn bombers fall is the scene's, by whose guns were on them, so the two are brought together here:
+   - the one to strike is one that comes near a bomber of that box by itself (Strikes, StrikesEasily); where none does yet, the loss waits for one, 36 air seconds at the most, a minute for a fighter, whose pilots press in meanwhile;
+   - her way down is laid to the bomber and the moment that ask the least of it, clear of all the others (EasiestMeeting), and bent there a little all the way (BendToMeet): 1 to 15 m/s2, 28 for a fighter; a fighter keeps the way it had
+     when it was hit (bCarry) and does not drop like a stone;
+   - the two touch, airframe on airframe (MeetNow): she loses the wing or the tail that was struck, or is cut in two or set on fire; the one that struck her loses what it struck with, a fighter breaks up;
+   - every other bomber's pilots see what comes down at them 3.5 air seconds off, after the time it takes them (WatchFallers, PickDodge, FlyDodge): they bank to 38 degrees at the most and pull away, up to 24 m, and slide back.
+   A loss that finds nobody (one in 40, a fighter's where the box is nearly gone) is shown as an ordinary one.
+   Off, the show is as it was to the last byte (every aircraft and effect of nine battles compared). The flight core costs about 0.1 ms a frame more in the cloud; the Mac's price is not known. Off: -TheaterAirNoCrashes; for a run:
+   -TheaterAirCrashes. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). A recording made without the switch has nobody struck, and only the pilots who get out of the way: to see one,
+   -TheaterAirBattle=../../../Tools/air_show/data/collide/bremen -TheaterAirCrashes (three struck: about battle seconds 358, 379 and 382; the second by a fighter).
+   The log: "Air battle: "Falling planes can hit others" (flyCrashes) on: ...", and in the rules' answer "crash":true.
+   Tests: tests/battle-air-crash.test.ts; air_collide_test; air_box_apart_test with AIR_APART_CRASH=1 (nobody else within 25 ft flying, 20 ft falling). Look for: a B-17 rolling down onto the next flight, the wing of the one below
+   folding off where she is hit, the men beside them standing on a wing to get clear. Wrong: a falling aircraft that turns toward another like a missile, two that touch and fly on, a bomber that jumps aside.

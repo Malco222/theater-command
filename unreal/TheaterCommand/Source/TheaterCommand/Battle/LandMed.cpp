@@ -1279,7 +1279,10 @@ namespace LandScape
 				case KHouseStone:
 				case KTower: Stands(0.5f, 0.5f, 0.9f, 0.0f, 400.0f); break;
 				case KBoulder:
-				case KSangar: Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f); break;
+				case KSangar:
+					Stands(0.5f, 0.5f, 0.85f, 0.0f, 200.0f);
+					if (K == KSangar && Fd.FieldRows()) Without(M, Rgb(0xD6, 0xBC, 0x8A));
+					break;
 				case KPole: M.FarFrom = 220.0f; break;
 				case KWall:
 				{

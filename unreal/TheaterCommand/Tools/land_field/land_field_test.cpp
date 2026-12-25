@@ -5560,7 +5560,8 @@ int main(int Argc, char** Argv)
 					for (size_t A = 0; Told == 0 && A + 2 * Across <= M.Points(); A += 2 * Across)
 					{
 						const size_t B = A + Across;
-						const int Code = M.Marks[A], Ground = (Code / 8) % 4, What = Code / 32;
+						const bool bSand = M.Marks[A] >= 8 * 24 && M.Marks[A] != 255; // (24 + the print: on sand, gravel or bare stone)
+						const int Code = M.Marks[A], Ground = bSand ? 2 : (Code / 8) % 4, What = bSand ? Code / 8 - 24 : Code / 32;
 						if (Code == 255) continue;
 						++Pieces;
 						Seen[std::min(What, 5)]++;
@@ -5569,6 +5570,7 @@ int main(int Argc, char** Argv)
 						const double MY = 0.25 * (M.Positions[(A + 2) * 3 + 1] + M.Positions[(A + 3) * 3 + 1] + M.Positions[(B + 2) * 3 + 1] + M.Positions[(B + 3) * 3 + 1]);
 						const LandCrater::Ruts::Under Mid = Kind(MX, MY);
 						Kinds += What != LandCrater::Ruts::Mat && Ground != 3 && (Mid == LandCrater::Ruts::Under::Corn) != (Ground == 1);
+						Kinds += Ground != 3 && (Mid == LandCrater::Ruts::Under::Sand) != bSand;
 						for (size_t K = 0; K < 2 * Across; ++K)
 						{
 							const LandField::Rgb8 Own = G.ColourAt(M.Positions[(A + K) * 3], M.Positions[(A + K) * 3 + 1]);

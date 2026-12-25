@@ -506,6 +506,9 @@ hangs a painted sky behind its set; so does this.
   `make.sh check` checks them, and `Battle/LandDome` against the tool.
 - A cloud's flat base sags in soft lumps and is lit from the bright low sky and the ground under it, not only from overhead: with one
   grey for the whole underside a big cloud read as a flat plate, and most of what a man on the ground sees of it is underside.
+- A small hole low down in a closed wall of cloud shows the dark sky behind it, and read as a balloon that hung over the
+  field (Prokhorovka, looking north). `pack.py` closes such holes, up to a degree and a half across and up to some 14
+  degrees over the horizon, with the cloud beside them; `pack.py --holes` does it to a picture already packed.
 - The pictures hold no colours: the sun's share of the light, the sky's share, how far off, how much cloud. `LandDome`
   picks one by the day (`KindOf`: a deck when the day is closed, Low under 26 degrees of sun, Fair under 0.3 of cover)
   and lights it (`InksOf`); `M_LandFilmSky` hazes it by the day's haze, and the engine's low haze lies over that.
@@ -564,6 +567,8 @@ noon: smooth brown bands, and ruler-straight kites beside Vinnitsa's bridge.) Tw
   pressed stalks). `TC_REBUILD=M_LandTracks,M_LandFieldTracks` after a change to them, to the .inl or to `build_land_surface`.
   `Tools/land_field/track_chip_check.py` compiles the shader's text; the cloud painter runs the same .inl.
 - "TrackHow": how strong the relief is, how much soil shows, how dark damp earth is (1, 1, 1).
+- On a desert's plain and on bare stone (`Ruts::Under::Sand`, the field's own words `sand` and `rock`) a track is the
+  same pale ground pressed a little deeper, its print half run in (25 December: it was a strip of brown farm soil).
 - The log: `Land battle: the vehicles' marks as real prints ("trackprints") on M_LandTracks`.
 
 ### Buildings, walls and bridges in their own stone and wood (release 2, the row `wallwork`)
@@ -614,6 +619,16 @@ every face one smooth paint. With the word:
   and a cone past 80 m (`Sheaf`, `Stook`); dry fennel and thistles stand on round jointed stems (a flat blade vanishes
   seen edge on and leaves its head in the air); field stones are broken stones (`Writer::Stone`: a ball cut by planes,
   soil at its foot, lichen on top).
+
+A desert battle watched the same way (25 December) showed what a painted bush needs. The bushes of dry country are in
+the ground's own picture (`T_LandSand`, bushes 0.04 to 0.24, sand 0.34 and up) and stand as models over it near the
+camera (`StandBushes`). None stood where men or vehicles went, nor where the picture has them faint, and a painted bush
+with nothing over it reads as a pool of oil. So one stands wherever the picture has one: at 0.6 of its height where men
+go, at 0.3 where wheels go; and `Laid` no longer darkens the ground at a bush's place where none is shown. Two more
+things lay on the desert like plates: the pale sand a sangar's model was built on (`LandScape::Without` takes it off, in
+the desert and in Italy) and the sand hummock under a dead shrub, whose twigs now root in the ground. A dug-in line's
+ground is the plain with stone thrown up on it in heaps, not one tone from edge to edge. All of it only with
+`fieldrows`; without the row every digest is the same.
 
 ### Rice country (release 2, the row `rice`; made anew 25 December)
 
