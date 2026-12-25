@@ -3415,7 +3415,14 @@ function reachOf(ids: number[]) {
   let danger = new Set<number>();
   try {
     const me = s.human;
-    if (me && humanUp(s)) danger = enemyReach(s, (id) => { const r = s.regions[id]; return r.ctrl === me || allied(s, r.ctrl, me) || merged.has(id); });
+    if (me && humanUp(s)) {
+      // (Speed, 25 December 2026: all the ground that matters is named to enemyReach, which then passes over an enemy
+      // corps too far from every piece of it to come near within its month. The answer is whole, and in the same order.)
+      const matters = (id: number): boolean => { const r = s.regions[id]; return r.ctrl === me || allied(s, r.ctrl, me) || merged.has(id); };
+      const ground: number[] = [];
+      for (const r of s.regions) if (matters(r.id)) ground.push(r.id);
+      danger = enemyReach(s, matters, ground);
+    }
   } catch { danger = new Set<number>(); }
   // Friendly ground beyond this month's reach (release 1, marches that carry on): each such province with about how
   // many months the march would take, two by two; and the road still ahead of a corps already on a standing march.
