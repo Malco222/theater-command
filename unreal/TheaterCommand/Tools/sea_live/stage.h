@@ -192,6 +192,8 @@ namespace LiveBench
 		 * end this frame, begin a fresh one; and each second run on by. */
 		double Stroll = 0.0;
 		std::function<bool()> Rolling;
+		/** The pace it holds the battle to, 0 none (the row "seaepic"). */
+		std::function<double()> Holds;
 		std::function<bool(double Dt)> Ends;
 		std::function<void()> Leave;
 		std::function<void(const std::vector<SeaShow::Fx>&)> OnRunOn;
@@ -218,7 +220,7 @@ namespace LiveBench
 			}
 			S.MySide = Side;
 			S.RealDt = Dt;
-			S.Pace = Live.Pace();
+			S.Pace = Live.Asked();
 			S.Aspect = Wide / High;
 			S.BoardSize = Rec.Board.Size;
 			return S;
@@ -258,6 +260,7 @@ namespace LiveBench
 			Live.Orders();
 			// (ASeaBattle::StepLive with the row "seagrand")
 			Live.Stroll = Stroll > 0.0 && Rolling && Rolling() ? Stroll : 0.0;
+			Live.Holds = Holds && Rolling && Rolling() ? Holds() : 0.0;
 			if (Live.Stroll > 0.0 && Live.Behind() > 1.0 && Ends && Ends(Dt))
 			{
 				const double To = Live.RunOn(Rec.Views);

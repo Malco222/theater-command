@@ -111,7 +111,7 @@ Off, or on a ship without a measured file (`Content/Models/Ships/Mounts`), the g
 
 Eight whole battles, watched as section 1 films them, fell short in one way above all: the camera left a sinking ship after a few
 seconds, while she had only begun to lean, and a magazine was seen from so near that most of it was out of the picture. Five shots
-more (`Director::bEpic`); without the row not one picture of a battle changes (23 films, byte for byte).
+more (`Director::bEpic`); without the row not one picture of a battle changes (29 films, byte for byte).
 
 - **Going under** (`LastOf`): from a boat that lies still, 4 m over the water among her people, as she rears up, rolls over or
   slides down, until the sea has closed over her and her last air has come up. A battleship, a cruiser and a carrier get two such
@@ -143,7 +143,10 @@ is laid over the kit's recipe with this row only: `steam.vent` out of the filmed
 the filmed water (`Battle::FilmBoil`, `FilmVeil`), and `sizes.churn_last`, her last breath, which `AAirStage::Breathe` sets off.
 They need the film's sheets (rows `seafire` and `splashfilm`); without those the painted ones stay.
 
-A battle run faster than two and a half times shows neither her end nor the sweep: a ship that goes under that fast is a toy's.
+**Her own pace.** The pursuit after a won fight runs at twice the pace, which put a cruiser under in five seconds. While the film
+shows a ship's end or a magazine the battle runs at its true pace, whatever the desk says (`Director::Holds`, `SeaLive::Action::Holds`),
+and goes back to the desk's at the cut; nothing of it is made good. Where the picture before was already of a great ship going
+down, her end cuts in as it begins. A battle run faster than two and a half times shows neither her end nor the sweep.
 
 ## 2. The camera's shaking (`Battle/SeaGrand`, `Body`)
 
@@ -170,7 +173,8 @@ The film sky (row `seaclouds`), where it is on, picks its low sky by itself.
 - `Tools/sea_grand/run.sh`: the shaking, the hour and its light, and the scene's lines (seconds).
 - `Tools/sea_director/run.sh`: eight whole battles filmed, each with the row and without: also that the ships keep their own
   pace before the first shot, that the battle leaps only at cuts, and that nobody waits longer for first contact. Word `epic` in a
-  line films it with `seaepic` too: that what still shows of a sinking ship, and the place of her last air, are in the picture.
+  line films it with `seaepic` too: that what still shows of a sinking ship, and the place of her last air, are in the
+  picture, and that she goes at her own pace; word `all`, with the sailors' shots too.
   `end_test` holds `ShipEnd` to the poses the stage laid ships by before, and its acts, sides and last air to every kind of end.
 - `Tools/sea_aboard/run.sh`: every light gun and rail of the 44 ships, each place held to her finest model (a minute), and every
   gun that turns at six turns between those it was baked at, a living crew about it (`ShipCrew::Crew`) against where the camera

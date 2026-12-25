@@ -1,10 +1,11 @@
 // The film camera's cloud test (Tools/sea_director/run.sh): Battle/SeaDirector films whole live battles, fought by the game's
 // own rules, from the first minute to the last.
 //
-//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt] [grand [skip|crew|guns|epic]]
+//   film_test <serve.mjs> <rules.js> <place> <size> <att|def> <seed> <his> <theirs> <pace 1|2|4|0 as the battle has it> [frames.txt] [grand [skip|crew|guns|epic|all]]
 //       grand: with the grand shots (Director::bGrand, the row "seagrand") and a low sun
 //       skip: N is pressed in the filmed quiet; crew: with the shots among her men (Director::Men, the row "seaaboard")
 //       epic: with a ship's last moments, the long glasses and the opening sweep (Director::bEpic, the row "seaepic")
+//       all: with her men and her end both
 //       guns: and with her light guns that turn after the planes (the row "seagunsturn", Battle/ShipGunMounts)
 //       frames.txt: the shots written out, a line each, and what the drawing program needs of the middle of each
 
@@ -206,7 +207,7 @@ int main(int Argc, char** Argv)
 	};
 
 	// (the quiet minutes at the ships' own pace, the time made good at the cuts: ASeaBattle::StepLive with the row "seagrand")
-	double Quiet = 0.0, QuietFrom = -1.0, QuietTo = 0.0, Fastest = 0.0, Leapt = 0.0, WasT = S.T;
+	double EndRuns = 0.0, Quiet = 0.0, QuietFrom = -1.0, QuietTo = 0.0, Fastest = 0.0, Leapt = 0.0, WasT = S.T;
 	int Leaps = 0, OffCut = 0;
 	if (bGrand)
 	{
@@ -214,6 +215,7 @@ int main(int Argc, char** Argv)
 		S.Rolling = [&]() { return Film.Rolling(); };
 		S.Ends = [&](double Dt) { return Film.Ends(Dt); };
 		S.Leave = [&]() { Film.Leave(); };
+		if (bEpic) S.Holds = [&]() { return Film.Holds(); };
 		S.OnRunOn = S.OnEffects;
 	}
 
@@ -296,6 +298,8 @@ int main(int Argc, char** Argv)
 			// (a leap of less than a second, at a cut, is one too)
 			else if (Quiet > 0.2 && !S.Seen.bCut) Fastest = std::max(Fastest, Went / Dt);
 		}
+		// (a ship's end at the pace such things have, whatever the battle runs at)
+		if (Film.Holds() > 0.0 && Film.Age() > 0.1) EndRuns = std::max(EndRuns, Went / Dt);
 		if (D.Looking() != SeaAdmiral::View::Film || !Film.Rolling()) { Steady = 0; continue; }
 		const SeaLiveEye::Shot& P = S.Seen;
 		const Vec Way = (P.Look - P.Eye).Unit();
@@ -540,6 +544,7 @@ int main(int Argc, char** Argv)
 		for (const Taken& T : Shots)
 			if (T.What == SeaDirector::Kind::LastOf) { ++Lasts; Ends += T.Rose > 9.0 || T.Lay > 40.0 || T.How == "sink"; }
 		Is(Ends == Lasts, Said("a ship's last is filmed as she stands up, rolls over or slides under: %.0f of %.0f", Ends, Lasts));
+		Is(EndRuns < 1.01, Said("a ship goes down at her own pace: %.2f times", EndRuns));
 		Is(Epic >= 3, Said("the shots of the row are there: %.0f of %.0f", Epic, static_cast<double>(Shots.size())));
 		Is(Against < 0.2 * InLight, Said("the light is seldom behind the ship it shows: %.0f of %.0f s", Against, InLight));
 		std::printf("  epic: %d of %zu shots; %zu blew up, %d seen; %d of a ship's last; against the light %.0f of %.0f s\n", Epic, Shots.size(), BlewUp.size(), Seen, Lasts, Against, InLight);

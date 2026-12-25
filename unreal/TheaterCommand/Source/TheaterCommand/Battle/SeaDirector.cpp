@@ -317,7 +317,7 @@ namespace SeaDirector
 	{
 		// (a ship that goes under four times as fast as a ship can is a toy's)
 		if (In.Pace > 2.5) return;
-		const double Pace = std::max(In.Pace, 0.25);
+		const double Pace = PaceOf(Kind::LastOf, In.Pace);
 		for (const ShipOut& Ship : In.Show->Ships())
 		{
 			if (!Ship.bShown || Ship.Doing != Fate::Sinking || Ship.Class == "ss") continue;
@@ -550,7 +550,7 @@ namespace SeaDirector
 
 	double Director::Try(const Seen& In, const Beat& From, const ShipOut& Ship, double Bear, Take& Out) const
 	{
-		const double Long = LongOf(In, Ship), H = Ship.Heading * Rad, High = Mast(Long), Pace = std::max(In.Pace, 0.25);
+		const double Long = LongOf(In, Ship), H = Ship.Heading * Rad, High = Mast(Long), Pace = PaceOf(From.What, In.Pace);
 		const ShipOut* Other = Afloat(In, From.With);
 		double Enemy = H + 0.5 * Pi, EnemyFar = 6000.0;
 		if (Other)
@@ -1080,7 +1080,9 @@ namespace SeaDirector
 
 	int Director::Clears(const Seen& In, const Take& Of, const ShipOut& Ship) const
 	{
-		const double Long = LongOf(In, Ship), H = Ship.Heading * Rad, Pace = std::max(In.Pace, 0.25);
+		const double Long = LongOf(In, Ship), H = Ship.Heading * Rad, Pace = PaceOf(Of.What, In.Pace);
+		// (the others' way is laid out by the pace without Holds)
+		const double Slower = Pace / std::max(In.Pace, 0.25);
 		const ShipOut* Other = Afloat(In, Of.With);
 		int Says = 2;
 		const Vec Start{ Ship.At.X, Ship.At.Y, 0.0 };
@@ -1093,7 +1095,7 @@ namespace SeaDirector
 			Lay(Of, U, At, H, Other ? Vec{ Other->At.X, Other->At.Y, 0.0 } : At, Eye, To);
 			for (const Mark& M : Marks)
 			{
-				const double Mx = M.X + M.Vx * T, My = M.Y + M.Vy * T;
+				const double Mx = M.X + M.Vx * T * Slower, My = M.Y + M.Vy * T * Slower;
 				auto Clear = [&](double X, double Y)
 				{
 					const double Dx = X - Mx, Dy = Y - My;
@@ -1506,7 +1508,9 @@ namespace SeaDirector
 		{
 			// (cut away from a shot that has stood its time only for something clearly bigger, and never from its own moment)
 			const bool bBusy = (bMomentToCome || bInIt) && !bGoesUp;
-			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0) return Last = Picture(In, Dt);
+			// (a great ship going down, and now she rears up or the sea reaches her decks: the picture of that is hers too, and comes in time)
+			const bool bHerLast = bEpic && !Ripe.empty() && Now.What == Kind::Sinking && Now.T >= Now.Least && All[Ripe.front().second].What == Kind::LastOf && All[Ripe.front().second].On == Now.On;
+			if (Ripe.empty() || All[Ripe.front().second].Due < 0.0 || (!bHerLast && Ripe.front().first < (bBusy ? 1.6 : 1.2) * Now.Worth + 8.0)) return Last = Picture(In, Dt);
 		}
 		else if (bRolling && !bLost && Now.T < Now.Most && (SoonBig < 2.6 || (Soon < 2.2 && (Ripe.empty() || All[Ripe.front().second].Due < 0.0))))
 		{

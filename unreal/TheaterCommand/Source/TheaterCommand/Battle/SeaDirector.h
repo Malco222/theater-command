@@ -162,10 +162,15 @@ namespace SeaDirector
 		double KeepsWithin() const { return bRolling && Now.What == Kind::Bracket ? std::max(900.0, Now.Off0 + 500.0) : 900.0; }
 		/** The shot has stood its time by the next frame, and waits for no moment. */
 		bool Ends(double RealDt) const { return bRolling && Now.Due < 0.0 && Now.T + RealDt >= Now.For; }
+		/** The pace it holds the battle to while it shows a ship's end or her magazine, 0 for any other picture: a pursuit runs at
+		 * twice the pace, and a cruiser that goes down in five seconds is a toy. (SeaLiveEye::Seen::Pace is the pace without it.) */
+		double Holds() const { return bRolling && bEpic && (Now.What == Kind::LastOf || Now.What == Kind::Blast) ? 1.0 : 0.0; }
 		/** Real seconds since the last cut. */
 		double Age() const { return Now.T; }
 
 	private:
+		/** The pace the battle has in a picture of that kind, where Asked is the pace without Holds. */
+		double PaceOf(Kind What, double Asked) const { return std::max(bEpic && (What == Kind::LastOf || What == Kind::Blast) ? std::min(Asked, 1.0) : Asked, 0.25); }
 		/** Something worth a shot. */
 		struct Beat
 		{

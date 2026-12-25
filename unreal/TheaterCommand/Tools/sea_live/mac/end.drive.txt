@@ -1,7 +1,7 @@
 # A ship filmed to her very end (the row "seaepic", with "seagrand"; Battle/SEA-GRAND.md, "To her very end"): Japan against
 # America with a battleship and three cruisers a side, watched as a film from the start. The opening sweep is the same whatever
 # the frame rate; the later shots move with it, so pictures are taken through every stretch where one came in the cloud: a
-# ship going under near 372, 548 and 562 s, a magazine near 421, the enemy past her guns near 256 and 428, a ship among the
+# ship going under near 372, 549 and 564 s, a magazine near 421, the enemy past her guns near 256 and 428, a ship among the
 # columns of water near 331 and 459.
 # (Battle/SeaLiveDrive.h says what each line does. Tools/sea_live/run.sh plays this same file against the rules first.)
 2.5     picture 01-the-card
@@ -23,8 +23,8 @@
 @550     picture 15-going-under
 @554     picture 16-going-under
 @557     picture 17-going-under
-@564     picture 18-going-under
+@565.5   picture 18-going-under
 @568     picture 19-going-under
-@571     picture 20-going-under
+@570.5   picture 20-going-under
 over+1  picture 21-the-end
 over+3  quit
