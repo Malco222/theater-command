@@ -10,7 +10,7 @@
 // 4. The chief's list has a row for it while three corps or more wait and the front has room; it stops no quiet run.
 // 5. Asking changes nothing, and a war nobody plays is the same war.
 import { describe, expect, it } from 'vitest';
-import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll } from '../src/campaign/game';
+import { addCorps, allied, atWar, capture, createGame, removeCorps, roomForAll, setWar } from '../src/campaign/game';
 import { sightOf } from '../src/campaign/intel';
 import { farRoad, marchOf } from '../src/campaign/marches';
 import { quietRowClass } from '../src/campaign/quiet';
@@ -282,6 +282,19 @@ describe('who stays', () => {
     expect(r.waiting.some((c) => c.id === guard.id)).toBe(false);
     expect(r.room.some((f) => f.coast)).toBe(false);
   }, 60_000);
+
+  it('a war declared after the page was read has its front on it the same day', () => {
+    // (The playtest of 24 December 2026, on the campaign's sixth round: Italy read the page, went to war with Yugoslavia, and
+    // SEND still marched its reserves to another border until the month was over.)
+    const { g } = rear(), read = (x: Game): string[] => { const r = reservesOf(x)!; return [...r.fronts.map((f) => `${g.regions[f.region].name} ${f.war} ${f.foes}`), `${r.places} ${r.waiting.length}`]; };
+    const nextToItaly = (l: string[]): boolean => l.some((t) => / true /.test(t) && g.regions[at(g, t.split(/ (?:true|false) /)[0])].nb.some((j) => g.regions[j].ctrl === 'ITA'));
+    expect(atWar(g, ME, 'ITA')).toBe(false);
+    expect(nextToItaly(read(g))).toBe(false);
+    setWar(g, ME, 'ITA');
+    const same = read(g);
+    expect(nextToItaly(same)).toBe(true);
+    expect(same).toEqual(read(loadGame(saveGame(g))!));
+  });
 
   it('nobody is sent for a country at peace with everyone and no war of its own to come, and nothing outside his month', () => {
     const g = loadGame(START)!;

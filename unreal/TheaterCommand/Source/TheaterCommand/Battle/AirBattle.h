@@ -1401,6 +1401,9 @@ private:
 	 * no stage the sun of its place and month at half past noon (AirLand::SunAt; place.lat); with neither, mid-morning
 	 * from the south-east. */
 	FVector TowardSun() const;
+	/** Which way the flat country's sheets face for their light (AirGroundLight, AIR-SCENE.md item 168): up, or by day leaning
+	 * toward a low sun, so that a winter noon's ground is not near black. "-TheaterAirOldGroundLight" leaves them flat. */
+	FVector LandNormal() const;
 	void Feed();
 	void Draw(double Real);
 	void Play(double Real);

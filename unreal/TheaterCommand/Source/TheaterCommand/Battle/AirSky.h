@@ -207,6 +207,8 @@ namespace AirSky
 		/** A scrap of cloud left in the ships' hole: drawn whatever the hole, thin, and not part of the deck that
 		 * falls end in (a fall passes through it). */
 		bool bScrap = false;
+		/** A scrap torn off the deck and of its make: drawn from the sheet's lids, as the deck's own tiles are. */
+		bool bTorn = false;
 	};
 
 	/** Where one cloud is drawn: the copy of the square nearest the eye (Shift), lifted over the ground under it,
