@@ -296,6 +296,41 @@ namespace
 		}
 	}
 
+	/** (AIR-SCENE.md item 175) A dead engine that burns off the last of its oil: the smoke right behind it goes down to nothing
+	 * by the time the scene stops the trail, and the trail shows no step where it changed. */
+	void Spent(const JsonRecipe& R)
+	{
+		std::printf("a dead engine's oil runs out\n");
+		for (const char* First : { "oil", "glycol", "streak" })
+		{
+			const double Lens = 45.0, Off = 500.0, Behind = 200.0, Px = 0.5 * Wide / (Off * std::tan(0.5 * Lens * 3.14159265358979323846 / 180.0));
+			const int Plane = static_cast<int>(0.5 * Wide + Behind * Px);
+			const std::vector<double> Looks = { 9.5, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 23.9, 24.1 };
+			const std::vector<Seen> S = Play(R, { { 0.0, First }, { 10.0, "spent" }, { 24.0, "stop" } }, Looks, Off, Behind, Lens);
+			auto Close = [&](size_t I)
+			{
+				double Sum = 0.0;
+				int N = 0;
+				for (int X = Plane - static_cast<int>(90.0 * Px); X < Plane - static_cast<int>(20.0 * Px); ++X, ++N)
+				{
+					Sum += S[I].Took[static_cast<size_t>(std::max(X, 0))];
+				}
+				return Sum / std::max(N, 1);
+			};
+			// (coolant is white: against this sky it takes no light away, and what is left of it is held to 2 px of black)
+			const bool bWhite = Close(0) < 0.0;
+			const double Full = bWhite ? 2.0 : Close(0), Late = Close(8);
+			bool bNever = true; // (in puffs, but never thicker than it was)
+			for (size_t I = 2; I < S.size() && !bWhite; ++I)
+			{
+				bNever = bNever && Close(I) < 1.05 * Full;
+			}
+			Check(Full > 0.5 && Late < 0.06 * Full && Close(6) < 0.45 * Full && bNever, (std::string(First) + ", then spent: thinner and thinner behind the engine, and nothing at the end").c_str(),
+				Fmt("%.2f px of black in a column, %.2f after 11 s, %.3f after 14", Full, Close(6), Late));
+			Check(MostStep(S, 0, Plane - 40) < 1.3, (std::string(First) + ", then spent: no step in the trail at any of ten moments").c_str(), Fmt("the most %.2f px", MostStep(S, 0, Plane - 40)));
+		}
+	}
+
 	void Kept(const JsonRecipe& R)
 	{
 		std::printf("what does not fray\n");
@@ -470,6 +505,7 @@ int main(int Argc, char** Argv)
 		return 2;
 	}
 	Ends(R);
+	Spent(R);
 	Kept(R);
 	Folds(R);
 	Bombs(R);

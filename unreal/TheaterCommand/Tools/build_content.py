@@ -5814,6 +5814,36 @@ def sea_film_sheet(name, tool, maker):
     return texture
 
 
+# How much of a filmed piece is seen where it comes near something solid (sea_touch): a cloud or a column stands as one flat
+# picture turned to the eye, so where it ran into a hull it was cut along a straight line, and so was a column's foot on the
+# sea. Here it fades over the last stretch before the solid thing: Share of the piece's own width (World is where the point
+# lies, from the eye; Spot where that is on the picture: the one's step over the other's), between Least and Most, in world
+# units. A picture that lies on the water (the white sea under a broadside) is nearer to it than that all over, and stays.
+SEA_TOUCH_HLSL = """
+float3 Right = ddx(World);
+float3 Faces = cross(Right, ddy(World));
+float Lies = smoothstep(0.9, 0.97, abs(Faces.z) / max(length(Faces), 0.000001));
+float Wide = length(Right) / max(length(ddx(Spot)), 0.000001);
+float Seen = saturate((Scene - Own) / clamp(Share * Wide, Least, Most));
+return Shows.x < 0.5 ? 1.0 : lerp(Seen, 1.0, Lies);
+"""
+
+
+def sea_touch(m, seen, output, spot, shows):
+    """The opacity of the sea battle's filmed pieces, softened where they meet a ship or the sea (SEA_TOUCH_HLSL). TouchMost 1:
+    cut hard, as they were."""
+    where = node(m, unreal.MaterialExpressionWorldPosition, -900, 1450)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    touch = custom(m, -600, 1300, "SeaTouch", SEA_TOUCH_HLSL,
+                   {"World": where, "Spot": spot, "Shows": shows, "Scene": node(m, unreal.MaterialExpressionSceneDepth, -900, 1300), "Own": node(m, unreal.MaterialExpressionPixelDepth, -900, 1380),
+                    "Share": scalar(m, "TouchShare", 0.14, -900, 1550), "Least": scalar(m, "TouchLeast", 10.0, -900, 1630), "Most": scalar(m, "TouchMost", 600.0, -900, 1710)}, (),
+                   unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    faded = node(m, unreal.MaterialExpressionMultiply, -250, 300)
+    connect(seen, output, faded, "A")
+    connect(touch, "", faded, "B")
+    return faded
+
+
 @functools.lru_cache(maxsize=None)  # (brought in once a run: M_SeaFire, M_SeaFilm, M_LandFire and M_AirFire all read it)
 def sea_fire_sheet():
     """T_SeaFire, the sheet of flames and smoke (Tools/sea_fire/make_sheet.sh paints it)."""
@@ -5845,7 +5875,7 @@ def build_sea_fire():
                    "FlameGain": scalar(m, "FlameGain", 3.0, -1150, 850), "UnderGlow": rgb("UnderGlow", (0.55, 0.15, 0.022, 1.0), 950),
                    "Tint": rgb("Tint", (1.0, 1.0, 1.0, 1.0), 1100)}, (("Seen", F1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    to_property(sea_touch(m, look, "Seen", spot, shows), "", unreal.MaterialProperty.MP_OPACITY)
     # (marks where its pieces are, as M_BattlePuffs does)
     m.set_editor_property("allow_translucent_custom_depth_writes", True)
     m.set_editor_property("opacity_mask_clip_value", 0.1)
@@ -5981,7 +6011,7 @@ def build_sea_film():
                    "WreckGain": scalar(m, "WreckGain", 1.6, -1150, 1350)},
                   (("Seen", unreal.CustomMaterialOutputType.CMOT_FLOAT1),))
     to_property(look, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    to_property(look, "Seen", unreal.MaterialProperty.MP_OPACITY)
+    to_property(sea_touch(m, look, "Seen", spot, shows), "", unreal.MaterialProperty.MP_OPACITY)
     # (marks where its pieces are, as M_BattlePuffs does)
     m.set_editor_property("allow_translucent_custom_depth_writes", True)
     m.set_editor_property("opacity_mask_clip_value", 0.1)

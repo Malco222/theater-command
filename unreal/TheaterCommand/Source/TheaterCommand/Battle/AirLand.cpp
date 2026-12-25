@@ -1590,6 +1590,11 @@ namespace AirLand
 			{
 				LayStreets(Towns.front());
 			}
+			if (P.bCountry)
+			{
+				LayCountry();
+				Count.bCountry = true;
+			}
 			// Bridges: the roads and railways that cross a river.
 			{
 				std::vector<char> Seen(static_cast<size_t>(L.NextLine), 0);
@@ -1638,6 +1643,7 @@ namespace AirLand
 		{
 			double Ride = 1.0e9;
 			uint64_t H = 0;
+			double U = 0.0, V = 0.0, Needles = 0.0; // the place in it, metres from its corner; how much of this forest is conifer
 		};
 		Stand StandAt(double X, double Y, Memo* Kept) const
 		{
@@ -1651,6 +1657,9 @@ namespace AirLand
 			// (from the nearest ride: the grid's lines and the edge of its 4 km)
 			S.Ride = std::min({ A * 0.5 - std::fabs(RU - (std::floor(RU / A) + 0.5) * A), B * 0.5 - std::fabs(RV - (std::floor(RV / B) + 0.5) * B), R.Border * 4000.0 });
 			S.H = Hash3(R.IX * 7919 + R.IY, static_cast<int64_t>(std::floor(RU / A)), static_cast<int64_t>(std::floor(RV / B)), Seed ^ 0xC6);
+			S.U = RU - std::floor(RU / A) * A;
+			S.V = RV - std::floor(RV / B) * B;
+			S.Needles = Unit(Hash(R.IX, R.IY, Seed ^ 0x3C0));
 			return S;
 		}
 
@@ -1711,8 +1720,10 @@ namespace AirLand
 			return Out;
 		}
 
-		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& Nr, Memo* Kept) const
+		Ink Farmland(double X, double Y, double T, double RiverNear, const Near& AtRiver, Memo* Kept) const
 		{
+			Near Nr = AtRiver;
+			const double Low = P.bCountry ? LowGround(X, Y, Nr, Kept) : 0.0;
 			// (the ground pulled about by slow noise, so the blocks' borders bend)
 			double PullX = 0.0, PullY = 0.0;
 			FbmTwo(X / 1100.0, Y / 1100.0, Seed ^ 0xA0, Seed ^ 0xA1, 3, *Kept, PullX, PullY);
@@ -1726,7 +1737,7 @@ namespace AirLand
 			const double SX = B.SX * Size, SY = B.SY * Size;
 			// Meadows: by a river the land is wet grass, its long narrow strips square to the river and parted by ditches
 			// (the Weser marsh); none in a block out in the dry country, so no field block reads as a lone polygon.
-			const double Wet = Clamp01(1.0 - RiverNear);
+			const double Wet = P.bCountry ? Low : Clamp01(1.0 - RiverNear);
 			const bool bMeadow = bMarsh ? Unit(HB, 3) < 0.7 : Unit(HB, 3) < 0.9 * Wet;
 
 			// Woods: a forest (none in a meadow), or plantations of a few strips' width in some blocks.
@@ -1849,8 +1860,54 @@ namespace AirLand
 				}
 				return Here.bWood;
 			};
-			const bool bWooded = FieldWooded(K, V);
+			const bool bWooded = P.bCountry ? false : FieldWooded(K, V);
 			double Forest = bWooded ? 1.0 : 0.0;
+			if (P.bCountry && !bMeadow)
+			{
+				// (the country as it lies: a wood holds whole runs of three strips, so its edge is no comb, and where it meets the
+				// fields its outer crowns hang out over them, here a little and there a good way)
+				const double Run3 = std::floor(K / 3.0);
+				auto PieceOf = [&](double Kr, double Vq, double& Lo3, double& Long3) -> bool
+				{
+					const Memo::Strip Its = StripAt(static_cast<int64_t>(Kr * 3.0 + 1.0));
+					Long3 = Lerp(260.0, 700.0, Its.Long) * Ly.Lengths;
+					const double Off3 = Its.Off * Long3, C3 = std::floor((Vq + Off3) / Long3);
+					Lo3 = C3 * Long3 - Off3;
+					const int64_t KI = static_cast<int64_t>(Kr) * 3 + 1;
+					Memo::Field& Here = Kept->Fields[Memo::Place(B.IX * 7919 + B.IY, KI, static_cast<uint64_t>(static_cast<int64_t>(C3)), Memo::FieldBits)];
+					if (Here.IX != B.IX || Here.IY != B.IY || Here.K != KI || Here.C != C3)
+					{
+						const double MU = 0.5 * (EdgeAt(Kr * 3.0) + EdgeAt(Kr * 3.0 + 3.0)), MV = Lo3 + 0.5 * Long3;
+						Here.bWood = WoodLean(SX + MU * CA - MV * SA, SY + MU * SA + MV * CA, Kept) > 0.0;
+						Here.IX = B.IX;
+						Here.IY = B.IY;
+						Here.K = KI;
+						Here.C = C3;
+					}
+					return Here.bWood;
+				};
+				double Lo3 = 0.0, Long3 = 1.0, Aside = 0.0, AsideLong = 1.0;
+				const bool bIn = PieceOf(Run3, V, Lo3, Long3);
+				const double TT = std::max(1.0, T), Hangs = bIn ? 0.0 : 2.0 + 9.0 * SmoothStep(-0.35, 0.65, Noise(X / 21.0, Y / 21.0, Seed ^ 0x3E2, Kept) + 0.4 * Noise(X / 8.0, Y / 8.0, Seed ^ 0x3E3, Kept)), Look = TT + Hangs;
+				Forest = bIn ? 1.0 : 0.0;
+				auto Beside = [&](double Dist, bool bOther)
+				{
+					if (bOther != bIn)
+					{
+						Forest = bIn ? std::min(Forest, Clamp01(Dist / TT + 0.5)) : std::max(Forest, Clamp01(0.5 - (Dist - Hangs) / TT));
+					}
+				};
+				const double FromLo = U - EdgeAt(Run3 * 3.0), FromHi = EdgeAt(Run3 * 3.0 + 3.0) - U, FromNear = V - Lo3, FromEnd = Lo3 + Long3 - V;
+				if (FromLo < Look) Beside(FromLo, PieceOf(Run3 - 1.0, V, Aside, AsideLong));
+				if (FromHi < Look) Beside(FromHi, PieceOf(Run3 + 1.0, V, Aside, AsideLong));
+				if (FromNear < Look) Beside(FromNear, PieceOf(Run3, Lo3 - 1.0, Aside, AsideLong));
+				if (FromEnd < Look) Beside(FromEnd, PieceOf(Run3, Lo3 + Long3 + 1.0, Aside, AsideLong));
+				if (bIn)
+				{
+					Forest = std::min(Forest, 1.0 - LineCover(Border, 3.0, T));
+				}
+			}
+			else
 			{
 				const double TT = std::max(1.0, T);
 				auto EdgeWith = [&](double Dist, bool bOther)
@@ -1876,7 +1933,13 @@ namespace AirLand
 
 			// The field's crop.
 			Ink F;
-			if (bMeadow)
+			const double DU = std::min(bLoGone ? Far : U - Lo, bHiGone ? Far : Hi - U);
+			const double DV = std::min(FV, 1.0 - FV) * Len;
+			if (P.bCountry && bMeadow)
+			{
+				F = MeadowNow(X, Y, T, DU, DV, HF, HB, Kept);
+			}
+			else if (bMeadow)
 			{
 				F = Vary(Over(Sea4.WetPasture, Sea4.Pasture, 0.4 * Unit(HF, 1)), HF, 0.08, 0.03);
 			}
@@ -1896,30 +1959,34 @@ namespace AirLand
 				}
 				const Ink Crops[7] = { Sea4.Pasture, Sea4.Cereal, Sea4.Plough, Sea4.Stubble, Sea4.Fallow, Sea4.Bright, Bright(Sea4.Cereal, 0.82) };
 				F = Vary(Crops[Which], HF, 0.07, 0.04);
+				if (P.bCountry)
+				{
+					const double From = bLoGone ? EdgeAt(K - 1.0) : Lo;
+					F = Worked(F, Which, X, Y, T, U - From, (bHiGone ? EdgeAt(K + 2.0) : Hi) - From, FV * Len, Len, HF, Kept);
+					F = Which == 0 ? Lone(F, X, Y, T, 74.0, 0.16, 0x3EA) : F;
+				}
 				// ploughed earth: the furrows' long lines, faint, along the strip
-				if (Which == 2)
+				else if (Which == 2)
 				{
 					F = Bright(F, 1.0 + 0.05 * Shows(5.0, T) * std::sin(U * 2.0 * Pi / 4.5));
 				}
 			}
 			// within a field: slow patches of wetter and drier ground
 			const double Fine = Shows(30.0, T);
-			F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2, Kept) + (Fine > 0.0 ? 0.04 * Fine * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC, Kept) : 0.0));
+			if (!P.bCountry) F = Bright(F, 1.0 + 0.06 * Fbm(X / 120.0, Y / 120.0, Seed ^ 0xAB, 2, Kept) + (Fine > 0.0 ? 0.04 * Fine * Noise(X / 26.0, Y / 26.0, Seed ^ 0xAC, Kept) : 0.0));
 
 			// The strips' edges: a balk of rough grass, or a ditch in a meadow.
-			const double DU = std::min(bLoGone ? Far : U - Lo, bHiGone ? Far : Hi - U);
-			const double DV = std::min(FV, 1.0 - FV) * Len;
 			// (a meadow's ditches hold water that catches the sky's light)
 			// (a meadow stays dark, wet grass out to the haze, only the thin lines of its ditches catching the light: the
 			// art director's second look, 20:08Z)
 			const Ink Balk = bMeadow ? InkOf(Ly.MeadowWater) : Bright(Sea4.Grass, 0.95);
-			F = Over(F, Balk, bMeadow ? 0.6 * std::max(LineCover(DU, 1.2, T), LineCover(DV, 1.0, T)) : 0.75 * std::max(Cover(DU, 1.2, T), Cover(DV, 1.0, T)));
+			if (!P.bCountry || !bMeadow) F = Over(F, Balk, bMeadow ? 0.6 * std::max(LineCover(DU, 1.2, T), LineCover(DV, 1.0, T)) : 0.75 * std::max(Cover(DU, 1.2, T), Cover(DV, 1.0, T)));
 
 			// Woods over the fields.
 			if (bPlanted || Forest > 0.0)
 			{
 				const Stand In = bPlanted ? Stand() : StandAt(X, Y, Kept);
-				Ink W = Woods(X, Y, T, bPlanted, HB, In, Kept);
+				Ink W = P.bCountry ? Timber(X, Y, T, bPlanted, HB, In, Kept) : Woods(X, Y, T, bPlanted, HB, In, Kept);
 				double Amount = bPlanted ? Clamp01(std::min({ Border - 5.0, U - RunLo, RunHi - U, RunLong - std::fabs(V - RunMid) }) / std::max(1.0, T) + 0.5) : Forest;
 				if (bPlanted && Forest > Amount)
 				{
@@ -1941,12 +2008,12 @@ namespace AirLand
 				const double DFU = U - (Unit(HB, 9) - 0.5) * 60.0, DFV = V - (Unit(HB, 10) - 0.5) * 120.0;
 				if (DFU * DFU + DFV * DFV < 75.0 * 75.0)
 				{
-					F = Farmstead(F, DFU, DFV, T, HB);
+					F = P.bCountry ? Farm(F, DFU, DFV, T, HB, Kept) : Farmstead(F, DFU, DFV, T, HB);
 				}
 			}
 
 			// The block's border: a hedgerow on its bank, or a ditch, or a farm track (none of them wider than 3.2 m each side).
-			if (Border >= 3.3 + 0.5 * T)
+			if (Border >= (P.bCountry ? 6.0 : 3.3) + 0.5 * T)
 			{
 				return F;
 			}
@@ -1959,6 +2026,10 @@ namespace AirLand
 			}
 			else if (Kind < Hedges)
 			{
+				if (P.bCountry)
+				{
+					return HedgeAt(F, X, Y, Border, T, HE, Kept);
+				}
 				// (a hedgerow's trees in clumps along it, gaps here and there)
 				const double Along = (X * -SA + Y * CA) / 9.0;
 				const double Clumps = 0.75 + 0.25 * Noise(Along, Unit(HE, 2) * 50.0, Seed ^ 0xAF, Kept);
@@ -1974,6 +2045,8 @@ namespace AirLand
 			}
 			return F;
 		}
+
+#include "Battle/AirLandCountry.inl"
 
 		/** A village: houses along its roads, orchards and yards behind them. */
 		Ink VillageAt(const Ink& Under, const Village& Vi, double X, double Y, double T, const Near& Nr) const

@@ -8,6 +8,10 @@ namespace ShipDecks
 {
 	struct Grid;
 }
+namespace ShipOpenings
+{
+	class Table;
+}
 
 /** Where a ship lies when a step of her look plays (the scene's own frame: she may have moved since the hit). */
 struct FShipLie
@@ -30,6 +34,7 @@ struct FShipLie
 	FVector ForeOff = FVector::ZeroVector, RestOff = FVector::ZeroVector; // (scene units, there: how far each part's middle has moved as it turned about its torn end)
 	bool bAtSea = true;                         // else in harbour: she settles on the bottom, her upperworks out, and burns on
 	const ShipDecks::Grid* Decks = nullptr;     // where her decks and sides stand; none: the old heights, never put out by the sea
+	const FString* Model = nullptr;             // her finer model's name, by which Battle/ShipOpenings knows her; none: an older ship
 	bool bFunnel = false;                       // her funnel's top nearest amidships, on her (metres, as Decks)
 	FVector Funnel = FVector::ZeroVector;
 };
@@ -146,6 +151,10 @@ public:
 	 * no row for it throws nothing). Outboard: the way out from her side where it came through that. */
 	static void Bits(const FShipLie& Lie, FBattleEffects* Effects, const FVector& WorldAt, const FString& Kind, const FVector& Outboard);
 	static FVector WayInWorld(const FShipLie& Lie, const FVector& Mine);
+	/** Every finer ship's portholes, doors, shutters and lifts (Content/Data/Battle/ship-openings.json), read when it is first
+	 * asked for and kept: Advance asks as soon as the kit can draw smoke out of them, so that no hit waits for it. Empty, with a
+	 * warning, if the file cannot be read. */
+	static const ShipOpenings::Table& Openings();
 	/** How far over the sea's face a place on her stands now (metres; under 0, under it). */
 	static double OverSea(const FShipLie& Lie, const FVector& Mine);
 
@@ -154,6 +163,7 @@ public:
 	static constexpr int32 MostLeaks = 6;
 	static constexpr int32 MostCookOffs = 3;
 	static constexpr int32 MostHoles = 2, MostHolesAll = 10; // holes that smoke, on one ship and on the scene
+	static constexpr int32 MostMouths = 7, MostMouthsAll = 21; // and her openings that do (Battle/ShipOpenings)
 	/** How long a fire's smoke goes on after its flames, for it to ride with her that long: the kit's fire.column_s
 	 * (600 s, its default; the pre-check, 21 November 13:44Z: dropped sooner, a moving ship's fire smoked on from open
 	 * water up to 7 km astern) and a margin. */
@@ -169,6 +179,15 @@ private:
 		uint32 Mix = 0; // (a number of the step's own, for where on the deck "deck" falls)
 		bool bShell = false, bTorpedo = false, bHolds = false; // what struck her, and whether her armour held (FMark)
 	};
+	/** A hole in her side: where the shell of a burst on her came in, or a torpedo's at her waterline. */
+	struct FTorn
+	{
+		bool bHas = false, bTorpedo = false;
+		FVector Mine = FVector::ZeroVector; // on her plating, in her own frame
+		double Hand = 1.0;                  // the side it is in
+	};
+	/** The one that goes with a burst (or a column) at Mine; none for what did not come through her side. */
+	static FTorn TornOf(const FDue& Item, const FShipLie& Lie, const FVector& Mine, double Side);
 	TUniquePtr<Fates::Table> Table;
 	TUniquePtr<Fates::Director> Picker;
 	TUniquePtr<Fates::Director> OutPicker; // (Out's own: its draws never move the hits' and ends' picker on)
@@ -186,7 +205,7 @@ private:
 	struct FRider
 	{
 		int32 Ship = 0;
-		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes
+		uint8 What = 0;                      // 0 a fire, 1 a leak, 2 a cook-off, 3 a hole that smokes, 4 an opening that does
 		int32 Id = 0;                        // its id in the kit
 		FVector Mine = FVector::ZeroVector;  // where on her, in her own frame (metres: along, plus astern; across,
 		                                     // plus to starboard; up from her waterline)
@@ -203,6 +222,7 @@ private:
 	FBattleEffects* Kit = nullptr;    // the kit the last Advance played on (to stop her steam between plays)
 	int32 NextBurn = 0;
 	int32 NextHole = 0;
+	int32 NextMouth = 0;
 	bool bMarks = false;
 	TArray<FMark> Marks;
 
@@ -216,8 +236,13 @@ private:
 	void Ride(int32 Ship, uint8 What, int32 Id, const FShipLie& Lie, const FVector& Mine, const FVector& Way, double Now, double Until, double Stops = 0.0);
 	/** The sea over a fire, a leak or a cook-off: put out, and left where it was last. */
 	void Drown(const FRider& Rider, FBattleEffects* Effects);
-	/** The hole a hit of Size (the kit's word for it) left at Mine on her smokes on, riding with her, where the kit's recipe has it. */
-	void Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, double Now, FBattleEffects* Effects);
+	/** The hole a hit of Size (the kit's word for it) left at Mine on her smokes on, riding with her, where the kit's recipe has it;
+	 * and so do the portholes, doors and shutters about it, each when the smoke has come to it (the owner, 25 December 2026:
+	 * "Shouldn't smoke be coming out of the windows? It's not just coming out a random side of the ship"). Torn: the hole in her
+	 * side it went in by, where it has one: that smokes too, out along her plating. Mix: the step's own chance. */
+	void Smoke(int32 Id, const FShipLie& Lie, const FVector& Mine, const FString& Size, uint32 Mix, const FTorn& Torn, double Now, FBattleEffects* Effects);
+	/** The oldest of what smokes of one kind goes out where another has no room, on ship Id or (no Id) on the scene. */
+	void Room(uint8 What, int32 Id, int32 Most, FBattleEffects* Effects);
 	void Play(const FDue& Step, const FShipLie& Lie, FBattleEffects* Effects, double Now);
 	int32 FiresAll(double Now) const;
 };

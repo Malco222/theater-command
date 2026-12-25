@@ -941,6 +941,11 @@ static bool EngineOutOn()
 static void EngineOutRead(AirShow::Show& Show)
 {
 	Show.SetEngineOut(EngineOutOn());
+	// (AIR-SCENE.md item 175; Brian, 25 December: "once an engine is out an done shouldnt it eventually stop smoking?")
+	Show.SetEngineSpent(!FParse::Param(FCommandLine::Get(), TEXT("TheaterAirSmokeForever")));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: %s"), Show.EngineSpent()
+		? TEXT("a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes (-TheaterAirSmokeForever: neither)")
+		: TEXT("a dead engine smokes on for as long as she flies, as before (-TheaterAirSmokeForever)"));
 	if (Show.EngineOut())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"An engine dies where you can see it\" (flyEngineOut) on: a bomber's wing drops toward the engine she loses, she loses way at once, and its feathered airscrew runs down to its stop."));
@@ -2751,6 +2756,9 @@ void AAirBattle::PaintLand()
 	// (the town on streets of its own, every block another: AIR-SCENE.md item 172. -TheaterAirOldTown: the rows of like
 	// houses that ran on across a whole quarter, as before)
 	P.bStreets = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldTown"));
+	// (the country as it lies, woods in stands and worked fields: AIR-SCENE.md item 174. -TheaterAirOldCountry: every field
+	// and every wood one flat colour, as before)
+	P.bCountry = !FParse::Param(FCommandLine::Get(), TEXT("TheaterAirOldCountry"));
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
 	P.SunY = Sun.X;
@@ -3019,6 +3027,8 @@ void AAirBattle::LayLand()
 	{
 		UE_LOG(LogTheater, Log, TEXT("Air battle ground: the town in its older rows, or none (-TheaterAirOldTown, or a place without a town)."));
 	}
+	UE_LOG(LogTheater, Log, TEXT("Air battle ground: the country %s (-TheaterAirOldCountry: the older fields and woods)."),
+		Count.bCountry ? TEXT("as it lies, woods in stands, worked fields, hedges, farms and river meadows") : TEXT("in its older flat fields and woods"));
 	// (the pictures are on the drawing thread now: the copies here are let go, all but the near picture's own texels
 	// and the painter, for the craters)
 	if (Made.Levels.Num() > 0 && Made.Levels[0].Each.Num() > 0 && LandPictures.Num() > 0)

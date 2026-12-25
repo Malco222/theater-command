@@ -54,7 +54,7 @@ if [ -x "$OUT/scene_test" ]; then
 fi
 step "wake_test (build)" build wake_test -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" -- "$HERE/wake_test.cpp" "$SRC/Battle/FleetWake.cpp" "$SRC/Battle/FleetSwell.cpp"
 if [ -x "$OUT/wake_test" ]; then step "wake_test" "$OUT/wake_test"; fi
-step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
+step "look (build)" build look -std=c++20 -O3 -march=native -Wall -Wextra -I"$SRC" -I"$HERE" -- "$HERE/look.cpp" "$HERE/scar_ink.cpp" "$SRC/Battle/ShipDecks.cpp" "$SRC/Battle/ShipOpenings.cpp" "$SRC/Battle/SeaFoam.cpp" "$SRC/Battle/SeaOil.cpp" "$SRC/Battle/SeaFace.cpp" "$SRC/Battle/FleetSwell.cpp" "$SRC/Battle/FleetSeaCore.cpp" "$SRC/Battle/FleetWake.cpp" \
   "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/LandDome.cpp" "$SRC/Battle/SeaFilmSky.cpp" "$SRC/Effects/TheaterFxCore.cpp"
 if [ -x "$OUT/look" ] && [ -x "$OUT/scene_test" ]; then
   "$OUT/scene_test" "$ROOT/Content/Data/SeaBattles/samar.json" at=300 ship=1088 away=260 round=130 up=13 out="$OUT/samar.txt" > /dev/null

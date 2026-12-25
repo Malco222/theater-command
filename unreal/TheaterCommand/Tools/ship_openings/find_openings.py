@@ -12,7 +12,9 @@ hangar's side; a wide black one a casemate; a great level black one a carrier's 
 hangar end under her flight deck is a hangar's end. What stands behind something else (a gun, a boat) is left out.
 
 A line of the file is one opening, whole numbers: its kind (KINDS' place), x, y, z of its middle in centimetres, the way it
-faces in degrees about the ship (from +X toward +Y; 999 straight up), and how wide and how high it is in centimetres. The
+faces in degrees about the ship (from +X toward +Y; 999 straight up), how wide and how high it is in centimetres, and what
+the smoke has to climb past: how far her side goes on up above its middle, and how far that stands out over it (a flight
+deck, a gun gallery, the flare of her bow), in centimetres too; 0 and 0 where nothing does or it faces ahead or astern. The
 frame is the game's (Battle/ShipDecks.h): her bow toward -X, her right hand at -Y, z up from her waterline.
 """
 import json
@@ -30,6 +32,7 @@ OUT = ROOT / "Content/Data/Battle/ship-openings.json"
 KINDS = ["window", "door", "casemate", "shutter", "hangar_end", "lift", "hatch"]
 LOWEST = 1.1  # metres over the waterline: the sea washes what is lower
 CELL = 0.25   # metres: the side picture's cells
+HIGHEST, FARTHEST = 16.0, 9.0  # metres: no smoke is led farther up her side, nor farther out round an edge
 
 
 def read(name):
@@ -103,6 +106,23 @@ class Side:
         z = np.linspace(at[2] - 0.4 * size[2], at[2] + 0.4 * size[2], 5)
         x, z = (g.ravel() for g in np.meshgrid(x, z))
         return np.mean(self.out[self.cell(x, z)] < at[1] * self.hand + 0.5 * size[1] + 0.6) > 0.6
+
+    def above(self, at, size, wide):
+        """How far she goes on up above a piece's middle, and how far out over it the farthest of that stands. A deck's edge
+        ends it, but not a flight deck over an open gallery."""
+        reach = max(0.5 * wide, 0.5)
+        cols = self.cell(np.array([at[0] - reach, at[0] + reach]), np.zeros(2))[0]
+        first = self.cell(np.zeros(1), np.array([at[2] + 0.5 * size[2]]))[1][0]
+        # (half of its breadth has to stand there: a rail or a stay does not count)
+        over = np.median(self.out[cols[0]:cols[1] + 1, first:first + int(HIGHEST / CELL)], axis=0) - at[1] * self.hand
+        last, out = -1, 0.0
+        for row, far in enumerate(over):
+            gap = (row - last - 1) * CELL
+            if gap > 4.0:
+                break
+            if far > -0.5 and (gap <= 0.75 or far > 0.3):
+                last, out = row, max(out, far)
+        return (last + 1) * CELL + 0.5 * size[2], min(out, FARTHEST)
 
 
 def hangar(sides, beam, lifts):
@@ -194,23 +214,34 @@ def openings(name):
     out = []
     for kind, at, size, wide, tall, *way in found:
         if kind == "hatch":
-            out.append((kind, at, 999, wide, tall))
+            out.append((kind, at, 999, wide, tall, 0.0, 0.0))
             continue
         hand = 1 if at[1] > 0 else -1
         way = way[0] if way else np.array([0.0, float(hand), 0.0])
-        if abs(way[1]) > abs(way[0]) and not sides[1 if way[1] > 0 else -1].open(at, size):
-            continue
-        out.append((kind, at, np.degrees(np.arctan2(way[1], way[0])), wide, tall))
+        over = out_by = 0.0
+        if abs(way[1]) > abs(way[0]):
+            side = sides[1 if way[1] > 0 else -1]
+            if not side.open(at, size):
+                continue
+            over, out_by = side.above(at, size, wide)
+        out.append((kind, at, np.degrees(np.arctan2(way[1], way[0])), wide, tall, over, out_by))
     if carrier and lifts:
         beam = points[:, 1].max()
         deck, after, fore = hangar(sides, beam, lifts)
         for at, size in lifts:
-            out.append(("lift", at, 999, size[0], size[1]))
+            out.append(("lift", at, 999, size[0], size[1], 0.0, 0.0))
         for x, way in ((after, 180.0), (fore, 0.0)):
             # (a bow closed up to the flight deck has no hangar's end)
             if min(x - points[:, 0].min(), points[:, 0].max() - x) < 8.0:
                 continue
-            out.append(("hangar_end", np.array([x, 0.0, deck - 3.2]), way, 1.1 * beam, 4.5))
+            # (the flight deck goes on over it to her end, or most of the way)
+            rows = sides[1].cell(np.zeros(2), np.array([deck - 0.6, deck + 0.3]))[1]
+            held = np.max(sides[1].out[:, rows[0]:rows[1] + 1], axis=1) > 0.3 * beam
+            col, step = sides[1].cell(np.array([x]), np.zeros(1))[0][0], 1 if way == 0.0 else -1
+            end = col
+            while 0 <= end + step < sides[1].cols and held[end + step]:
+                end += step
+            out.append(("hangar_end", np.array([x, 0.0, deck - 3.2]), way, 1.1 * beam, 4.5, 3.2, min(abs(end - col) * CELL, 3.0 * FARTHEST)))
     # Portholes stand every few metres: one of a cluster is enough, and the larger one of two.
     out.sort(key=lambda o: (o[0] == "window", -o[3] * o[4]))
     kept = []
@@ -220,11 +251,11 @@ def openings(name):
             kept.append(one)
     kept.sort(key=lambda o: (KINDS.index(o[0]), o[1][0], o[1][1]))
     lines = []
-    for kind, at, way, wide, tall in kept:
+    for kind, at, way, wide, tall, over, out_by in kept:
         # (into the game's frame: a half turn about the upright)
         turned = 999 if way == 999 else int(round((way + 180.0 + 180.0) % 360.0 - 180.0))
         lines.append([KINDS.index(kind), *(int(round(100.0 * v)) for v in (-at[0], -at[1], at[2])), turned,
-                      int(round(100.0 * wide)), int(round(100.0 * tall))])
+                      *(int(round(100.0 * v)) for v in (wide, tall, over, out_by))])
     return lines
 
 
@@ -239,7 +270,7 @@ def main(names):
         print(f"{name:16s} " + "  ".join(f"{kind} {n}" for kind, n in zip(KINDS, count) if n))
     head = {"what": "Each ship's real openings: portholes, doors, casemates, hangar shutters, lifts. Made by Tools/ship_openings/find_openings.py off the "
                     "models; read by Battle/ShipOpenings. Whole numbers: kind, x, y, z in cm (her bow toward -X, her right hand at -Y), the way it faces in "
-                    "degrees (999 up), width and height in cm.", "kinds": KINDS}
+                    "degrees (999 up), width and height, and how far her side goes on up above it and stands out over it, in cm.", "kinds": KINDS}
     text = json.dumps(head, indent=1)[:-2] + ',\n "ships": {\n'
     text += ",\n".join(f'  "{n}": ' + json.dumps(book[n], separators=(",", ":")) for n in sorted(book)) + "\n }\n}\n"
     OUT.write_text(text)

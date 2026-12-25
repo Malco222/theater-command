@@ -4763,3 +4763,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    over it; afterwards smoke that stays on the deck where it burns and drifts off paler and paler. Wrong: a square edge or a hard rim round the burst, pieces that are white, black or
    transparent all over, a picture of flames or water where debris should be (the sheet is not the one the kit thinks), brown bursts in front of a torpedo's water, a cloud that goes out at once,
    or fewer pictures a second than with -TheaterAirNoShipDebris.
+174. **The country as it lies** (release 2, 25 December 2026; the owner: "Make this the new go forward standard on all graphicw"). What was wrong: round the town the country was a
+   clean quilt. Every field was one flat colour with a ruled edge, a wood a flat sheet of mauve with dark blots, a farm a ring with a red spot in it, and a small river's meadows
+   the teeth of a zip, all of one length. The fields' lines stay where they were; what fills them is new (Battle/AirLandCountry.inl, painted by the same painter):
+   - **woods in stands**: rides and older, crooked lines cut a wood into pieces of one kind and one age, old oak and beech with the brown floor between bare crowns in December, poles,
+     thickets, spruce and pine that stay dark, now and then a felling with a few trees left;
+   - **worked fields**: one soil runs on under many of them, with damp hollows and dry backs, so a hedge no longer divides two paints; furrows lie along a field's length, and here and there the
+     plough has done only half of it;
+   - **hedges** with trees in them and gaps, lone trees in the pastures; **farms** as a yard with a house, barns and sheds round it, trees on the weather side and an orchard on the other;
+   - **river meadows** as wide as the river made them, here broad and there none.
+   Measured over Bremen: of a hundred squares of 25 m, 18 were one flat colour in December and 25 in June; now 3 of a hundred in both. The painting takes 1.25 to 1.4 times as long as before,
+   off the game's thread; nothing is added to a frame.
+   Off: -TheaterAirOldCountry (then as before, to the byte). The log: "Air battle ground: the country as it lies, woods in stands, worked fields, hedges, farms and river meadows". New content:
+   none; TC_REBUILD: nothing.
+   Tests: Tools/air_ground/run.sh (air_country_test: off as before to the byte; flat squares; the coarse pictures and the sharp ones agree in brightness in every month; the time it takes).
+   Look for: on the way in to Bremen, dark woods with paths and lighter pieces in them, fields with a grain to them, farms with their buildings. Wrong: a pattern that repeats, a
+   square seam where the sharp picture ends, woods that go black or grey as the camera climbs, a flicker in the furrows as it moves, or an opening that stands still longer than with the switch off.
+175. **A dead engine burns off and is done** (release 2, 25 December 2026; the owner, of planes in the air battles: "once an engine is out an done shouldnt it eventually stop smoking?", and "the propeller will stop"). What
+   was wrong: the dark streak a dead engine trails never cleared, by design, for as long as she flew; and one whose airscrew the crew could not feather poured heavy smoke all the way home with
+   the airscrew turning like a windmill. Now, on every aircraft with two engines or more, by the air clock (at x1 an air second is two of the owner's):
+   - **the smoke** is heavy while there is something to burn: oil for 9 s, 15 s where the airscrew windmills and drives its pump on, coolant for 14 s. Then it goes over to a trail of its own (the
+     recipe's air_trails.spent), thinner and paler, that comes in puffs and is gone 14 s later. A fire that was put out goes the same way from the extinguisher's puff;
+   - **the propeller**: one that windmills seizes 24 s after its engine died, dry of oil, runs down over 2.2 s and stands. A feathered one stands as before, and no crew says that it
+     feathered one that seized;
+   - an engine that died stays dead. A bomber hit out of her box twice had the first one running again once the second was hit. How she flies is as the battle tells it.
+   A fire nobody puts out burns on, and a single engine that is hit and still turns smokes on. Where a hit looks for somebody to light, a burnt-off aircraft still counts as one that trails,
+   so every hit is shown on the same aircraft as before. Looks only; nothing is counted from it, and less is drawn.
+   Off: -TheaterAirSmokeForever (as before, to the byte). The log: "Air battle: a dead engine burns off its oil: its smoke thins to nothing and stops, and an airscrew that windmills seizes".
+   New content: none (battle-fx.json has the new trail); TC_REBUILD: nothing.
+   Tests: air_engine_spent_test in Tools/air_show/run.sh (nine recordings: every dead engine's trail thins and stops in its time, none starts again of itself, every windmill stands, off as
+   before); Tools/fx_air_ends (the trail drawn: thinner every second, nothing left hanging).
+   Look for: over Bremen, a bomber that drops back with an engine out: dark smoke for half a minute, then puffs, then clean air behind a propeller that stands still. Wrong: smoke cut off all at
+   once, a clean engine whose propeller spins on, a propeller that stops while its engine still burns, or an engine that comes back to life.
