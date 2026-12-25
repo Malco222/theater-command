@@ -5238,7 +5238,15 @@ namespace LandField
 					S.Long = H.Long;
 					S.Deep = H.Deep;
 					S.Hurt = 0;
-					const uint64_t Look = static_cast<uint64_t>(std::min(3.0, 4.0 * Unit(Hash(H.Key, 0x1D8A))));
+					uint64_t Look = static_cast<uint64_t>(std::min(3.0, 4.0 * Unit(Hash(H.Key, 0x1D8A))));
+					if (S.Kind == 10)
+					{
+						// (a village the front has reached: about two houses in five struck, as the bocage's near the lines; two looks of
+						// each hurt, so the kit's slots hold them)
+						const double Struck = Unit(Hash(H.Key, 0x1D8C));
+						S.Hurt = Struck < 0.09 ? 3 : Struck < 0.23 ? 2 : Struck < 0.4 ? 1 : 0;
+						if (S.Hurt > 0) Look &= 1;
+					}
 					S.Key = Hash(0xEA57ull + static_cast<uint64_t>(S.Kind * 4 + S.Roof), Look);
 					S.Below = std::max(1.0, H.Floor - H.Foot);
 					const int Slot = EastSlot(S);

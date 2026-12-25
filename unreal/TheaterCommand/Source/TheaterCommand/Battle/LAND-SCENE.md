@@ -2647,6 +2647,23 @@ the climate's look exactly as it did, byte for byte.
   street (a place inside a building is moved to the nearest ground with a view). `Tools/land_city/city_fields.ts`
   writes test fields from the rules' own city builder.
 
+## A desert town struck by shells (release 2, off until passed: rows `deserthouses`, `desertland`, `trigh`)
+
+- `LandHouse`'s Kind 10 (its `Dsr`) builds the desert's flat-roofed houses. `Spec::Hurt` says what the war did to one: 1 a shell
+  through its roof and a bite out of the wall behind it, 2 a corner of the main room down with the roof over it and a length of the
+  yard's wall, 3 burnt out, its roofs gone and its walls standing in jags. `MakePlants` hurts about two houses in five, two looks to
+  each hurt, so that the kit's 64 slots hold them all.
+- What is left of a wall is one height round it (`CutAt`): every row of its cells is cut there, so the torn edge, the wall's
+  thickness (`Torn`), the openings (none where the wall over them is gone: `WholeOver`), the lintels and the soot agree. The mud
+  brick shows a hand or two below a tear. A struck roof is its deck in cells, those over the hole left out, on palm trunks
+  that break off there (`DeckLeft`).
+- What came down (`Down`) is earth again, not stones: it wears `OfLoose`, with whole bricks and slabs of plaster lying on it. Under
+  `OfRubble` it read as a heap of cobbles.
+- The houses need `wallwork` for their plaster and brick close by and `fieldrows` for the ground round them; alone they are plain
+  but right.
+- Sand (`LandRowsChip.inl`'s `Laid`) lets six tenths of the ground's own grain through where a pixel spans less than 2 cm: its
+  picture's points lie a hand apart and were a blur at a man's feet.
+
 ## The support teams' machine guns and mortars (release 2, off until passed)
 
 Brian, 25 November 2026: "Where are the machine gun teams and mortar teams", "There should be machine gun teams that

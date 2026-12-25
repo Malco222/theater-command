@@ -2341,8 +2341,10 @@ int main(int Argc, char** Argv)
 				{
 					const float X = M->Positions[I], Y = M->Positions[I + 1], Z = M->Positions[I + 2];
 					const double Nl = std::hypot(M->Normals[I], M->Normals[I + 1], M->Normals[I + 2]);
-					// (the ramp before its gate and what fell from its walls run on outward under the ground, for a fall of it)
-					const float Wide = Z > -0.35f ? 6.2f : 9.5f;
+					// (the ramp before its gate and what fell from its walls run on outward under the ground, for a fall of it;
+					// a struck house's mound lies past its walls, no higher than a man)
+					const bool bStruck = Bm.Name.find("Whole") == std::string::npos;
+					const float Wide = Z > -0.35f ? (bStruck && Z < 1.8f ? 8.4f : 6.2f) : 9.5f + 1.5f * std::max(0.0f, -1.0f - Z);
 					if (!std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || std::fabs(X) > Wide || std::fabs(Y) > Wide || Z < -6.0f || Z > 9.0f || std::fabs(Nl - 1.0) > 0.01) bOk = false;
 				}
 				for (const uint32_t Ix : M->Triangles)

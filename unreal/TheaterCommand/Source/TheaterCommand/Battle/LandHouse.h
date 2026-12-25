@@ -89,7 +89,7 @@ namespace LandHouse
 		                  // (its hipped thatch; Roof, Storeys, Hurt unread), 9 a burnt-out house, its stove and chimney standing
 		                  // (Roof 0 an izba's logs burnt down, 1 a khata's clay walls roofless; Storeys, Hurt unread), 10 the desert's
 		                  // flat-roofed house round its walled yard (Roof 0 limewashed, 1 its bare mud, 2 limewashed, its main room of
-		                  // two storeys; Storeys, Hurt, Snow unread), 11 the south's house (Italy, Greece; Roof unread, always round
+		                  // two storeys; Storeys, Snow unread; Hurt 0 whole, 1 a shell through its roof, 2 a corner down, 3 burnt out), 11 the south's house (Italy, Greece; Roof unread, always round
 		                  // tiles; Snow unread): a village's as long as it is laid, or, 13 m long and 8 m deep or more, a farm: a
 		                  // house of two storeys with an outside stair up its front and a low stable against its gable
 		double Snow = 0.0; // the snow lying (LandField's cover, 0 to 1): an east house's roof built under its blanket of snow

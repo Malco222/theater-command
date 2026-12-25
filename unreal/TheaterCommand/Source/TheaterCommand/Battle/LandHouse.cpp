@@ -11269,6 +11269,19 @@ namespace LandHouse
 				};
 				std::vector<Scab> Scabs;
 				std::vector<Crack> Cracks;
+				/** Where a shell struck it (Spec::Hurt 1 to 3): a block's wall torn down there to a height To, so far round its
+				 * walls to either side; the hole in its roof (none where HoleR is 0); the mound that came down. */
+				struct Breach
+				{
+					int Blk = 0;
+					double Pm = 0.0, Half = 1.2, To = 1.0;
+					double HoleX = 0.0, HoleY = 0.0, HoleR = 0.0;
+					double HeapX = 1.2, HeapY = 1.2, HeapUp = 0.5;
+					uint64_t Seed = 1;
+				};
+				int Hurt = 0;                              // 0 whole, 1 a shell through its roof, 2 a corner down, 3 burnt out
+				bool bOpen[3] = { false, false, false };   // (its blocks whose roof is gone altogether)
+				std::vector<Breach> Breaches;
 			};
 			const Block& BlockOf(const Plan& P, int I) { return I == 0 ? P.Main : I == 1 ? P.Wing : P.Yard; }
 
@@ -11590,6 +11603,68 @@ namespace LandHouse
 					const Gap& Bw = P.Main.Gaps[2];
 					if (UCb < 0.45) Split(0, 2, Bw.U + Sb * (0.5 * Bw.W + 0.1), Bw.Z1 + 0.1, std::min(P.Main.Zr - 0.2, Bw.Z1 + 0.8 + 1.4 * UCb), Hash(S.Key, 0xC4B));
 					if (UCc < 0.55) Split(2, 0, -FaceOf(P.Yard, 0).Half + 0.6 + 1.4 * UCd, 0.08, P.Yard.Zp - 0.25, Hash(S.Key, 0xC4C));
+				}
+				P.Hurt = std::clamp(S.Hurt, 0, 3);
+				if (P.Hurt > 0)
+				{
+					// What the shells did: a bite out of the main room's back or end wall and a hole in its roof behind it; or a
+					// corner of the main room down with the roof over it, and a length of the yard's wall; or both rooms burnt out,
+					// their roofs fallen in, their walls standing in jags, and the yard's wall breached.
+					const uint64_t Ks = Hash(S.Key, 0x57A1, static_cast<uint64_t>(P.Hurt));
+					auto Us = [&](uint64_t I) { return Unit(Hash(Ks, I)); };
+					const Block &M = P.Main, &Yd = P.Yard;
+					if (P.Hurt == 1)
+					{
+						const int F = Us(1) < 0.5 ? 2 : 1;
+						const double U = 0.9 * (Us(2) - 0.5) * FaceOf(M, F).Half;
+						const V3 W = FaceOf(M, F).C + FaceOf(M, F).T * U - FaceOf(M, F).N * 0.8;
+						Plan::Breach Br;
+						Br.Pm = PmOf(M, F, U);
+						Br.Half = 1.3 + 0.7 * Us(3);
+						Br.To = M.Zr - 0.7 - 0.9 * Us(4);
+						Br.HoleX = W.X;
+						Br.HoleY = W.Y;
+						Br.HoleR = 1.25 + 0.45 * Us(5);
+						Br.HeapX = 1.25;
+						Br.HeapY = 1.25;
+						Br.HeapUp = 0.55;
+						Br.Seed = Hash(Ks, 6);
+						P.Breaches.push_back(Br);
+					}
+					if (P.Hurt == 2)
+					{
+						// (the corner after the end wall, at the back, or the one before it, onto the yard)
+						const bool bBack = Us(1) < 0.45;
+						Plan::Breach Br;
+						Br.Pm = bBack ? PmOf(M, 1, FaceOf(M, 1).Half) + 0.25 * Pi * M.Rc : PmOf(M, 1, -FaceOf(M, 1).Half) - 0.25 * Pi * M.Rc;
+						Br.Half = 2.9 + 0.9 * Us(2);
+						Br.To = 0.3 + 0.5 * Us(3);
+						Br.HoleX = M.X0() + 0.6;
+						Br.HoleY = bBack ? M.Y0() + 0.6 : M.Y1() - 0.6;
+						Br.HoleR = 2.7 + 0.5 * Us(4);
+						Br.HeapX = 2.1;
+						Br.HeapY = 2.1;
+						Br.HeapUp = P.bTwo ? 1.35 : 1.0;
+						Br.Seed = Hash(Ks, 6);
+						P.Breaches.push_back(Br);
+					}
+					if (P.Hurt == 3) P.bOpen[0] = P.bOpen[1] = true;
+					if (P.Hurt >= 2)
+					{
+						// (the yard's wall: along its front, on the gate's far side, or its free side)
+						const bool bFront = Us(7) < 0.6;
+						const double H0 = FaceOf(Yd, 0).Half, U = bFront ? Lerp(Yd.PierU + 0.5 * Yd.PierW + 1.1, H0 - 0.4, 0.3 + 0.5 * Us(8)) : UOf(Yd, 3, Lerp(P.Wing.Y1() + 1.2, Yd.Y1() - 0.6, 0.3 + 0.5 * Us(8)));
+						Plan::Breach Br;
+						Br.Blk = 2;
+						Br.Pm = PmOf(Yd, bFront ? 0 : 3, U);
+						Br.Half = 1.1 + 0.6 * Us(9);
+						Br.To = 0.2 + 0.4 * Us(10);
+						Br.HeapX = 1.15;
+						Br.HeapY = 1.0;
+						Br.HeapUp = 0.4;
+						Br.Seed = Hash(Ks, 11);
+						P.Breaches.push_back(Br);
+					}
 				}
 				return P;
 			}
@@ -13196,8 +13271,408 @@ namespace LandHouse
 				RoofThings(B, P);
 			}
 
+			// ---------------------------------------------------------------- the house struck by shells (Spec::Hurt)
+
+			/** Whether a block of a struck house is drawn as what is left of it. */
+			bool Struck(const Plan& P, int Blk)
+			{
+				if (P.Hurt == 0) return false;
+				if (Blk == 0 || P.bOpen[Blk]) return true;
+				for (const Plan::Breach& Br : P.Breaches)
+					if (Br.Blk == Blk) return true;
+				return false;
+			}
+			/** How far round a block's walls the loop closes on itself. */
+			double Around(const Block& Bk) { return PmOf(Bk, 2, FaceOf(Bk, 2).Half) + 0.5 * Pi * Bk.Rc; }
+			/** How high a struck block's wall still stands over a column: its parapet's top where no shell came near; down in torn
+			 * courses to either side of a breach; and where its roof is gone and the rooms burnt out, a jagged line, highest at
+			 * the corners, which hold each other up. (The wing's front stands to its roof: the stair leans on it.) */
+			double CutAt(const Plan& P, int Blk, const Column& C)
+			{
+				const Block& Bk = BlockOf(P, Blk);
+				const double Top = TopAt(Bk, C);
+				double Z = Top;
+				if (P.bOpen[Blk])
+				{
+					const double Near = C.bCorner ? 0.0 : FaceOf(Bk, C.F).Half - std::fabs(C.U);
+					const double T = 0.8 * Noise01(C.Pm / 3.1, 0.5, Bk.Key ^ 0x71A) + 0.2 * Noise01(C.Pm / 0.8, 0.5, Bk.Key ^ 0x71B);
+					double Left = Lerp(0.38 * Bk.Zr, Bk.Zp + 0.2, Smooth(0.16, 0.74, T));
+					Left = Lerp(Left, Bk.Zp - 0.25 * Unit(Hash(Bk.Key, 0x71C, static_cast<uint64_t>(C.F))) * Bk.Zr, 0.75 * Smooth(1.9, 0.2, Near));
+					if (Blk == 1 && C.F == 0) Left = std::max(Left, Bk.Zr + 0.1);
+					Z = std::min(Z, Left);
+				}
+				const double All = Around(Bk);
+				for (const Plan::Breach& Br : P.Breaches)
+				{
+					if (Br.Blk != Blk) continue;
+					double D = std::fabs(C.Pm - Br.Pm);
+					D = std::min(D, All - D);
+					Z = std::min(Z, Lerp(Br.To, Bk.Zp + 0.6, Smooth(0.35 * Br.Half, Br.Half, D + 0.25 * Br.Half * Noise(C.Pm / 0.5, 2.5, Br.Seed))));
+				}
+				if (Z > Top - 0.06) return Top;
+				Z += 0.13 * Noise(C.Pm / 0.24, 4.5, Bk.Key ^ 0x71C);
+				return std::max(0.12, 0.12 * std::floor(Z / 0.12) + 0.05 * Noise01(C.Pm / 0.13, 6.5, Bk.Key ^ 0x71D));
+			}
+			/** Whether a struck house's wall still stands over the whole of an opening, or over a place on a face. */
+			bool Whole(const Plan& P, int Blk, int F, double Ua, double Ub, double Z)
+			{
+				if (!Struck(P, Blk)) return true;
+				const Block& Bk = BlockOf(P, Blk);
+				for (int K = 0; K <= 4; ++K)
+					if (CutAt(P, Blk, At(Bk, F, Lerp(Ua, Ub, 0.25 * K))) < Z) return false;
+				return true;
+			}
+			bool WholeOver(const Plan& P, int Blk, const Gap& G) { return Whole(P, Blk, G.Face, G.U - 0.5 * G.W - 0.1, G.U + 0.5 * G.W + 0.1, G.Z1 + 0.16); }
+
+			/** What is left of a block's walls: as thick as they are, outside, inside and along their torn tops; the plaster gone
+			 * down to the mud bricks a hand or two below a tear; soot over the openings of a burnt one. The openings' cells left
+			 * out through both faces. */
+			void Torn(Pen& B, const Plan& P, int Blk, double Step, double RowStep, int NC, bool bFine)
+			{
+				const Block& Bk = BlockOf(P, Blk);
+				const std::vector<Column> L = Loop(Bk, Step, NC, bFine);
+				std::vector<double> Z = Rows(P, Bk, RowStep, bFine);
+				for (double Up1 = Z.back() + std::min(0.24, RowStep); Up1 < Bk.Zp + Bk.Horn + Bk.PierUp + 0.1; Up1 += std::min(0.24, RowStep)) Z.push_back(Up1);
+				Z.push_back(Bk.Zp + Bk.Horn + Bk.PierUp + 0.2);
+				const size_t N = L.size(), NZ = Z.size();
+				const double Thick = Bk.bYard ? Bk.Tp : 0.4, FootIn = Bk.bYard ? -0.25 : -0.03;
+				std::vector<double> Cut(N);
+				for (size_t C = 0; C < N; ++C) Cut[C] = CutAt(P, Blk, L[C]);
+				auto Outer = [&](size_t C, double Zc) { return WallPt(P, Bk, L[C], Zc); };
+				auto Inner = [&](size_t C, double Zc) { return Ring(Bk, L[C], Lean(P, Zc) + Thick + 0.02 * Noise(L[C].Pm / 0.4, Zc / 0.4, Bk.Key ^ 0x71E)) + V3{ 0.0, 0.0, Zc }; };
+				auto Soot = [&](const Column& C, double Zc) {
+					double S = 0.0;
+					if (P.Hurt == 3 && !C.bCorner)
+						for (const Gap& G : Bk.Gaps)
+							if (G.Face == C.F && G.What != 2 && G.Look != 3 && Zc > G.Z1 - 0.3)
+								S = std::max(S, Smooth(0.5 * G.W + 0.5, 0.25 * G.W, std::fabs(C.U - G.U) + 0.12 * Noise(C.Pm / 0.3, Zc / 0.5, Bk.Key ^ 0x71F)) * Smooth(1.9, 0.1, Zc - G.Z1));
+					return 0.82 * S;
+				};
+				const Col Black = As(Rgb(40, 34, 30), LandField::OfRender);
+				auto Brick = [&](double Pm, double Zc) {
+					const double Row = std::floor(Zc / 0.13);
+					return As(Scaled(P.Brick, 0.74 + 0.24 * Unit(Hash(Bk.Key, static_cast<uint64_t>(static_cast<int64_t>(Row) + 64), static_cast<uint64_t>(static_cast<int64_t>(std::floor(Pm / 0.38 + 0.5 * Row)) + 512)))), LandField::OfBlocks);
+				};
+				// (how far below a tear the plaster is gone, column by column)
+				auto Bared = [&](size_t C, double Zc) { return Cut[C] < TopAt(Bk, L[C]) - 0.05 && Zc > Cut[C] - 0.12 - 0.55 * Noise01(L[C].Pm / 0.45, 0.5, Bk.Key ^ 0x720); };
+				for (size_t C = 0; C < N; ++C)
+				{
+					const size_t D = (C + 1) % N;
+					if (Bk.bYard && Indoors(P, (Ring(Bk, L[C], 0.0) + Ring(Bk, L[D], 0.0)) * 0.5)) continue;
+					const V3 Hm = Norm(L[C].H + L[D].H);
+					if (InGap(Bk, L[C], L[D], 1.0, 1.0, false)) continue; // (the gate)
+					for (size_t R = 0; R + 1 < NZ; ++R)
+					{
+						const double Ca = std::min(Z[R], Cut[C]), Da = std::min(Z[R], Cut[D]), Cb = std::min(Z[R + 1], Cut[C]), Db = std::min(Z[R + 1], Cut[D]);
+						if (Cb - Ca < 1e-5 && Db - Da < 1e-5) break;
+						if (InGap(Bk, L[C], L[D], Z[R], Z[R + 1], bFine)) continue;
+						const double Zm = 0.5 * (std::max(Ca, Da) + std::max(Cb, Db));
+						const bool bBare = Bared(C, Zm) || Bared(D, Zm);
+						auto Paint = [&](size_t K, double Zc) {
+							const Col W = bBare ? Brick(L[K].Pm, Zm) : WallCol(P, Bk, L[K], Zc, 0);
+							return As(Mixed(W, Black, Soot(L[K], Zc)), bBare ? LandField::OfBlocks : LandField::OfRender);
+						};
+						auto Set = [&](size_t K, double Zc) { return B.Vert(Outer(K, Zc), WallN(P, Bk, L[K], Zc), Paint(K, Zc)); };
+						const uint32_t A0 = Set(C, Ca), A1 = Set(D, Da), A2 = Set(D, Db), A3 = Set(C, Cb);
+						if (Db - Da > 1e-5) B.Tri(A0, A1, A2, Hm);
+						if (Cb - Ca > 1e-5) B.Tri(A0, A2, A3, Hm);
+						// (inside: its own plaster, smoked toward the roof that burnt)
+						if (std::max(Cb, Db) < FootIn + 0.02) continue;
+						const double Ia = std::max(Ca, FootIn), Ja = std::max(Da, FootIn);
+						auto Room = [&](size_t K, double Zc) {
+							Col W = bBare ? Brick(L[K].Pm + 0.2, Zm) : As(Mixed(Scaled(P.bMud ? P.Mud : P.Wash, 0.78), P.Mud, 0.35 + 0.3 * Noise01(L[K].Pm / 0.9, Zc / 0.8, Bk.Key ^ 0x721)), LandField::OfRender);
+							if (!Bk.bYard) W = As(Mixed(W, Black, P.Hurt == 3 ? 0.25 + 0.45 * Noise01(L[K].Pm / 1.3, Zc / 1.6, Bk.Key ^ 0x722) : 0.16), W.Made);
+							return W;
+						};
+						const V3 In = Hm * -1.0;
+						auto SetIn = [&](size_t K, double Zc) { return B.Vert(Inner(K, Zc), L[K].H * -1.0, Room(K, Zc)); };
+						const uint32_t I0 = SetIn(C, Ia), I1 = SetIn(D, Ja), I2 = SetIn(D, std::max(Db, FootIn)), I3 = SetIn(C, std::max(Cb, FootIn));
+						if (Db - Ja > 1e-5) B.Tri(I0, I1, I2, In);
+						if (Cb - Ia > 1e-5) B.Tri(I0, I2, I3, In);
+					}
+					// (along its top: torn mud brick, or the parapet's as it was; none over an opening whose head is gone)
+					const double Low = std::min(Cut[C], Cut[D]);
+					if (bFine && InGap(Bk, L[C], L[D], Low - 0.01, Low - 0.01, true)) continue;
+					const bool bTorn = Cut[C] < TopAt(Bk, L[C]) - 0.05 || Cut[D] < TopAt(Bk, L[D]) - 0.05;
+					const Col Tc = bTorn ? Brick(L[C].Pm, Low + 0.07) : As(WallCol(P, Bk, L[C], Cut[C], 1), LandField::OfRender);
+					const Col Td = bTorn ? Scaled(Tc, 1.08) : As(WallCol(P, Bk, L[D], Cut[D], 1), LandField::OfRender);
+					if (!bTorn || !bFine) B.Quad(Outer(C, Cut[C]), Outer(D, Cut[D]), Inner(D, Cut[D]), Inner(C, Cut[C]), Tc, Td, Td, Tc, Up);
+					else
+					{
+						// (its core stands up or is worn down between the faces)
+						const double Hc = 0.1 * Noise(L[C].Pm / 0.2, 1.5, Bk.Key ^ 0x723), Hd = 0.1 * Noise(L[D].Pm / 0.2, 1.5, Bk.Key ^ 0x723);
+						const V3 Mc = (Outer(C, Cut[C]) + Inner(C, Cut[C])) * 0.5 + Up * Hc, Md = (Outer(D, Cut[D]) + Inner(D, Cut[D])) * 0.5 + Up * Hd;
+						B.Quad(Outer(C, Cut[C]), Outer(D, Cut[D]), Md, Mc, Tc, Td, Td, Tc, Up);
+						B.Quad(Mc, Md, Inner(D, Cut[D]), Inner(C, Cut[C]), Scaled(Tc, 0.92), Scaled(Td, 0.92), Td, Tc, Up);
+					}
+				}
+				for (const Gap& G : Bk.Gaps)
+				{
+					const Frame Fc = FaceOf(Bk, G.Face);
+					if (G.What != 2 && (!bFine || G.Look == 3)) continue;
+					// (an opening's sides, and its sill and head where the wall still has them, through the wall)
+					const double Bot = G.What == 2 ? Z.front() : G.Z0;
+					double Hi[2] = { 0.0, 0.0 };
+					for (int End = 0; End < 2; ++End)
+					{
+						const Column C = At(Bk, G.Face, G.U + (End == 0 ? -0.5 : 0.5) * G.W);
+						Hi[End] = G.What == 2 ? CutAt(P, Blk, C) : std::min(G.Z1, CutAt(P, Blk, C));
+						if (Hi[End] < Bot + 0.02) continue;
+						const V3 Inw = Fc.T * (End == 0 ? 1.0 : -1.0);
+						auto Through = [&](double Zc) { return Ring(Bk, C, Lean(P, Zc) + Thick) + V3{ 0.0, 0.0, Zc }; };
+						const Col Cc = As(Scaled(Mixed(WallCol(P, Bk, C, 0.5 * (Bot + Hi[End]), 0), Black, P.Hurt == 3 ? 0.35 : 0.0), 0.84), LandField::OfRender);
+						B.Quad1(WallPt(P, Bk, C, Bot), Through(Bot), Through(Hi[End]), WallPt(P, Bk, C, Hi[End]), Cc, Inw);
+					}
+					if (G.What == 2) continue;
+					const Column Ca = At(Bk, G.Face, G.U - 0.5 * G.W), Cb = At(Bk, G.Face, G.U + 0.5 * G.W);
+					auto Slab = [&](double Zc, V3 To, double K) {
+						const Col Cc = As(Scaled(Mixed(WallCol(P, Bk, Ca, Zc, 0), Black, P.Hurt == 3 ? 0.4 : 0.0), K), LandField::OfRender);
+						B.Quad1(WallPt(P, Bk, Ca, Zc), WallPt(P, Bk, Cb, Zc), Ring(Bk, Cb, Lean(P, Zc) + Thick) + Up * Zc, Ring(Bk, Ca, Lean(P, Zc) + Thick) + Up * Zc, Cc, To);
+					};
+					if (std::min(CutAt(P, Blk, Ca), CutAt(P, Blk, Cb)) > G.Z0) Slab(G.Z0, Up, 0.92);
+					if (WholeOver(P, Blk, G)) Slab(G.Z1, Up * -1.0, 0.6);
+				}
+			}
+
+			/** Whether a struck block's roof is gone at a place. */
+			bool RoofGone(const Plan& P, int Blk, double X, double Y)
+			{
+				if (P.bOpen[Blk]) return true;
+				for (const Plan::Breach& Br : P.Breaches)
+				{
+					if (Br.Blk != Blk || Br.HoleR <= 0.0) continue;
+					const double A = std::atan2(Y - Br.HoleY, X - Br.HoleX);
+					if (std::hypot(X - Br.HoleX, Y - Br.HoleY) < Br.HoleR * (0.86 + 0.3 * Noise01(1.6 * std::cos(A) + 3.0, 1.6 * std::sin(A) + 3.0, Br.Seed ^ 0x31))) return true;
+				}
+				return false;
+			}
+			/** A struck block's roof: what is left of its deck of mud on palm trunks, as thick as it is, torn along the hole's
+			 * edge; its trunks across the room, those over the hole broken off short or hanging down into it; the room's floor. */
+			void DeckLeft(Pen& B, const Plan& P, int Blk, double Step, bool bFine)
+			{
+				const Block& Bk = BlockOf(P, Blk);
+				const double In = Lean(P, Bk.Zr) + Bk.Tp - 0.04, Ax = Bk.Hx - In, Ay = Bk.Hy - In, Deep = 0.2;
+				const Col Fl = Mixed(Scaled(P.Earth, 0.86), P.Dust, 0.25);
+				B.Quad1(V3{ Bk.X0() + 0.3, Bk.Y0() + 0.3, 0.012 }, V3{ Bk.X1() - 0.3, Bk.Y0() + 0.3, 0.012 }, V3{ Bk.X1() - 0.3, Bk.Y1() - 0.3, 0.012 }, V3{ Bk.X0() + 0.3, Bk.Y1() - 0.3, 0.012 }, Fl, Up);
+				if (!P.bOpen[Blk])
+				{
+					const int NX = std::max(2, static_cast<int>(std::ceil(2.0 * Ax / Step))), NY = std::max(2, static_cast<int>(std::ceil(2.0 * Ay / Step)));
+					auto X = [&](int I) { return Bk.Cx - Ax + 2.0 * Ax * I / NX; };
+					auto Y = [&](int J) { return Bk.Cy - Ay + 2.0 * Ay * J / NY; };
+					auto Kept = [&](int I, int J) { return I >= 0 && J >= 0 && I < NX && J < NY && !RoofGone(P, Blk, 0.5 * (X(I) + X(I + 1)), 0.5 * (Y(J) + Y(J + 1))); };
+					// (the torn edge's points pulled about, the same for every cell that has them)
+					auto Pt = [&](int I, int J, double Zc) {
+						const bool bRim = !(Kept(I - 1, J - 1) && Kept(I, J - 1) && Kept(I - 1, J) && Kept(I, J)) && I > 0 && J > 0 && I < NX && J < NY;
+						const double K = bRim ? 0.4 * Step : 0.0;
+						return V3{ X(I) + K * Noise(I * 1.7, J * 2.3, Bk.Key ^ 0x731), Y(J) + K * Noise(I * 2.1, J * 1.3, Bk.Key ^ 0x732), Zc - (bRim ? 0.05 : 0.0) };
+					};
+					const double Zt = Bk.Zr - 0.04;
+					const Col Under = As(Rgb(92, 76, 56), LandField::OfNone), Edge = As(Scaled(P.Brick, 0.9), LandField::OfRender);
+					for (int I = 0; I < NX; ++I)
+						for (int J = 0; J < NY; ++J)
+						{
+							if (!Kept(I, J)) continue;
+							auto Cd = [&](int A, int C) { return DeckCol(P, Bk, X(A), Y(C), std::min(Ax - std::fabs(X(A) - Bk.Cx), Ay - std::fabs(Y(C) - Bk.Cy))); };
+							B.Quad(Pt(I, J, Zt), Pt(I + 1, J, Zt), Pt(I + 1, J + 1, Zt), Pt(I, J + 1, Zt), Cd(I, J), Cd(I + 1, J), Cd(I + 1, J + 1), Cd(I, J + 1), Up);
+							B.Quad1(Pt(I, J, Zt - Deep), Pt(I + 1, J, Zt - Deep), Pt(I + 1, J + 1, Zt - Deep), Pt(I, J + 1, Zt - Deep), Under, Up * -1.0);
+							if (I > 0 && !Kept(I - 1, J)) B.Quad1(Pt(I, J, Zt - Deep), Pt(I, J + 1, Zt - Deep), Pt(I, J + 1, Zt), Pt(I, J, Zt), Edge, V3{ -1.0, 0.0, 0.0 });
+							if (I + 1 < NX && !Kept(I + 1, J)) B.Quad1(Pt(I + 1, J, Zt - Deep), Pt(I + 1, J + 1, Zt - Deep), Pt(I + 1, J + 1, Zt), Pt(I + 1, J, Zt), Edge, V3{ 1.0, 0.0, 0.0 });
+							if (J > 0 && !Kept(I, J - 1)) B.Quad1(Pt(I, J, Zt - Deep), Pt(I + 1, J, Zt - Deep), Pt(I + 1, J, Zt), Pt(I, J, Zt), Edge, V3{ 0.0, -1.0, 0.0 });
+							if (J + 1 < NY && !Kept(I, J + 1)) B.Quad1(Pt(I, J + 1, Zt - Deep), Pt(I + 1, J + 1, Zt - Deep), Pt(I + 1, J + 1, Zt), Pt(I, J + 1, Zt), Edge, V3{ 0.0, 1.0, 0.0 });
+						}
+				}
+				const int Sides = bFine ? 7 : 4;
+				const double Zb = Bk.Zr - 0.04 - Deep - 0.07, Ya = Bk.Y0() + 0.25, Yb = Bk.Y1() - 0.25;
+				int K = 0;
+				for (double Xb = Bk.X0() + 0.65; Xb < Bk.X1() - 0.5; Xb += bFine ? 0.72 : 1.5, ++K)
+				{
+					const uint64_t Kb = Hash(Bk.Key, 0x7400 + static_cast<uint64_t>(K));
+					const double Rb = 0.075 + 0.025 * Unit(Hash(Kb, 1));
+					const Col C = P.Hurt == 3 ? As(Rgb(44, 38, 34), LandField::OfChar) : Varied(P.Wood, 0.62 + 0.25 * Unit(Hash(Kb, 2)), 0.03);
+					if (P.bOpen[Blk])
+					{
+						// (the burnt roof's trunks: some still lean from the floor up against a wall that stands)
+						if (Unit(Hash(Kb, 3)) > 0.55) continue;
+						const double Side = Unit(Hash(Kb, 4)) < 0.5 ? -1.0 : 1.0, Yw = Side < 0.0 ? Ya : Yb, Hw = 0.55 + 0.4 * Unit(Hash(Kb, 5));
+						const double Zw = std::min(CutAt(P, Blk, At(Bk, Side < 0.0 ? 2 : 0, UOf(Bk, Side < 0.0 ? 2 : 0, std::clamp(Xb, Bk.X0() + 0.5, Bk.X1() - 0.5)))), Bk.Zr) * Hw;
+						B.Tube(V3{ Xb + 0.5 * (Unit(Hash(Kb, 6)) - 0.5), Yw - Side * (1.2 + 1.2 * Unit(Hash(Kb, 7))), 0.1 }, V3{ Xb + 0.7 * (Unit(Hash(Kb, 8)) - 0.5), Yw - Side * 0.2, std::max(0.6, Zw) }, Rb, 0.85 * Rb, Sides, C, true, true);
+						continue;
+					}
+					// (along the trunk: where the roof over it is gone)
+					double From = 1e9, To = -1e9;
+					for (int J = 0; J <= 24; ++J)
+					{
+						const double Yc = Lerp(Ya, Yb, J / 24.0);
+						if (RoofGone(P, Blk, Xb, Yc))
+						{
+							From = std::min(From, Yc);
+							To = std::max(To, Yc);
+						}
+					}
+					if (From > To)
+					{
+						if (bFine) B.Tube(V3{ Xb, Ya, Zb }, V3{ Xb, Yb, Zb }, Rb, 0.9 * Rb, Sides, C, false);
+						continue;
+					}
+					const double Past = 0.5 * Unit(Hash(Kb, 9));
+					if (From - Ya > 0.5) B.Tube(V3{ Xb, Ya, Zb }, V3{ Xb + 0.05, From + Past, Zb - 0.1 }, Rb, 0.8 * Rb, Sides, C, true);
+					if (Yb - To > 0.5) B.Tube(V3{ Xb, Yb, Zb }, V3{ Xb - 0.05, To - Past, Zb - 0.1 }, Rb, 0.8 * Rb, Sides, C, true);
+					// (one of them down: from the floor up to where it broke)
+					if (Unit(Hash(Kb, 10)) < 0.65) B.Tube(V3{ Xb + 0.3, Lerp(From, To, 0.35), 0.15 }, V3{ Xb - 0.15, From - 0.1 > Ya + 0.3 ? From - 0.1 : To + 0.1, Zb - 0.35 }, Rb, 0.85 * Rb, Sides, C, true, true);
+				}
+			}
+
+			/** What came down: a mound of broken mud brick and roof earth, its slope the lie of loose stuff, down past the ground's
+			 * fall; whole bricks, slabs of its plaster and a trunk or two in it. */
+			void Down(Pen& B, const Plan& P, V3 O, double RX, double RY, double High, double Deep, uint64_t Seed, bool bFine)
+			{
+				const int NA = bFine ? 20 : 9, NR = bFine ? 6 : 3;
+				auto Rise = [&](double A, double T) {
+					const double Ca = std::cos(A), Sa = std::sin(A);
+					// (round on top and drawn out at its foot, one flank fuller than another: a straight slope all round is a cone)
+					return High * std::pow(std::max(0.0, 1.0 - T * T), 1.7) * (0.62 + 0.62 * Noise01(1.7 * T * Ca + 4.0, 1.7 * T * Sa + 4.0, Seed ^ 0x11)) + 0.13 * (1.0 - T) * Noise(3.4 * T * Ca, 3.4 * T * Sa, Seed ^ 0x12);
+				};
+				auto Edge = [&](double A) { return 0.76 + 0.48 * Noise01(1.9 * std::cos(A) + 4.0, 1.9 * std::sin(A) + 4.0, Seed ^ 0x13); };
+				auto On = [&](double A, double T) {
+					const double E = Edge(A);
+					return O + V3{ RX * E * T * std::cos(A), RY * E * T * std::sin(A), Rise(A, T) - 0.02 };
+				};
+				const double Run = 1.1 * Deep;
+				std::vector<uint32_t> Id;
+				for (int R = 0; R <= NR + 1; ++R)
+					for (int K = 0; K < NA; ++K)
+					{
+						const double A = 2.0 * Pi * K / NA, T = std::min(1.0, static_cast<double>(R) / NR);
+						V3 Q = On(A, T);
+						if (R == NR + 1) Q = Q + V3{ std::cos(A) * Run, std::sin(A) * Run, -Deep };
+						const double U1 = Noise01(Q.X / 0.7, Q.Y / 0.7, Seed ^ 0x14), U2 = Noise01(Q.X / 0.3, Q.Y / 0.3, Seed ^ 0x15);
+						Col C = Mixed(Mixed(Scaled(P.Brick, 0.8 + 0.3 * U2), P.Dust, 0.2 + 0.35 * U1 + 0.25 * Smooth(0.6, 1.0, T)), Rgb(40, 34, 30), P.Hurt == 3 ? 0.25 * U2 : 0.0);
+						C = As(C, LandField::OfLoose); // (melted mud brick is earth again)
+						const V3 E1 = On(A + 0.2, T) - On(A - 0.2, T), E2 = On(A, std::min(1.0, T + 0.1)) - On(A, std::max(0.0, T - 0.1));
+						V3 Nn = R == 0 ? Up : Cross(E2, E1);
+						if (Dot(Nn, Nn) < 1e-12) Nn = Up;
+						Nn = Norm(Nn);
+						Id.push_back(B.Vert(Q, Nn.Z < 0.0 ? Nn * -1.0 : Nn, C));
+					}
+				for (int R = 0; R <= NR; ++R)
+					for (int K = 0; K < NA; ++K)
+					{
+						const size_t A = static_cast<size_t>(R * NA + K), C = static_cast<size_t>(R * NA + (K + 1) % NA), D = A + static_cast<size_t>(NA), E = C + static_cast<size_t>(NA);
+						if (R > 0) B.Tri(Id[A], Id[C], Id[E], Up);
+						B.Tri(Id[A], Id[E], Id[D], Up);
+					}
+				Rng Rs(Seed ^ 0x16);
+				const int Many = bFine ? 64 : 9;
+				for (int K = 0; K < Many; ++K)
+				{
+					const double A = 2.0 * Pi * Rs.Next(), T = 0.15 + 0.8 * std::sqrt(Rs.Next()), Turn = Pi * Rs.Next(), Tip = 0.7 * (Rs.Next() - 0.5), U1 = Rs.Next(), U2 = Rs.Next();
+					const V3 Q = On(A, T);
+					const V3 Ax = Norm(V3{ std::cos(Turn), std::sin(Turn), Tip }), Ay = Norm(Cross(Up, Ax)), Az = Cross(Ax, Ay);
+					if (U1 < 0.82)
+					{
+						// (a brick, or half of one)
+						const double Big = bFine ? 1.0 : 1.5, Half = (U2 < 0.45 ? 0.09 : 0.18) * Big;
+						B.Box(Q + Up * 0.03, Ax * Half, Ay * (0.085 * Big), Az * (0.055 * Big), As(Varied(P.Brick, 0.8 + 0.35 * U2, 0.02), LandField::OfRender), 16);
+					}
+					else
+					{
+						// (a slab of the wall, its plaster still on it)
+						const Col Face = As(Scaled(Mixed(P.bMud ? P.Mud : P.Wash, P.Dust, 0.45 + 0.3 * U2), 0.86), LandField::OfRender);
+						Lump(B, Q + Up * 0.03, Ax * (0.12 + 0.16 * U2), Ay * (0.09 + 0.11 * U2), Az * 0.045, Face, Hash(Seed, 0x600 + static_cast<uint64_t>(K)), 0.45);
+					}
+				}
+				for (int K = 0; K < (bFine ? 3 : 1); ++K)
+				{
+					const double A = 2.0 * Pi * Rs.Next(), Turn = A + Pi + 1.2 * (Rs.Next() - 0.5), Long = 1.0 + 1.1 * Rs.Next(), Tip = 0.25 + 0.5 * Rs.Next(), U1 = Rs.Next();
+					const V3 Q = On(A, 0.6);
+					const Col C = P.Hurt == 3 ? As(Rgb(46, 40, 35), LandField::OfChar) : Varied(P.Wood, 0.6 + 0.3 * U1, 0.03);
+					B.Tube(Q - Up * 0.05, Q + V3{ std::cos(Turn), std::sin(Turn), Tip } * Long, 0.085, 0.07, bFine ? 7 : 4, C, true);
+				}
+			}
+			/** All that came down in and round a struck house. */
+			void AllDown(Pen& B, const Plan& P, bool bFine)
+			{
+				const double Deep = std::max(0.25, P.S.Below);
+				for (const Plan::Breach& Br : P.Breaches)
+				{
+					const Block& Bk = BlockOf(P, Br.Blk);
+					const V3 At3 = Ring(Bk, Along(Bk, Br.Pm), 0.25);
+					Down(B, P, V3{ At3.X, At3.Y, 0.0 }, Br.HeapX, Br.HeapY, Br.HeapUp, Deep, Br.Seed ^ 0x41, bFine);
+				}
+				for (int I = 0; I < 2; ++I)
+					if (P.bOpen[I])
+					{
+						const Block& Bk = BlockOf(P, I);
+						Down(B, P, V3{ Bk.Cx + 0.2 * Bk.Hx, Bk.Cy - 0.15 * Bk.Hy, 0.0 }, 0.62 * Bk.Hx, 0.6 * Bk.Hy, I == 0 ? 0.75 : 0.5, 0.06, Bk.Key ^ 0x42, bFine);
+					}
+			}
+
+			/** What still stands in and on a struck house: Fittings' things where the wall that carries them stands; a burnt one
+			 * has its lintels left, charred, and none of its wood. */
+			void FittingsLeft(Pen& B, const Plan& P, bool bFine)
+			{
+				const bool bBurnt = P.Hurt == 3;
+				int N = 0;
+				for (int I = 0; I < 2; ++I)
+				{
+					const Block& Bk = BlockOf(P, I);
+					for (const Gap& G : Bk.Gaps)
+					{
+						if (G.Look == 3) continue;
+						const uint64_t Seed = Hash(P.S.Key, 0xA00 + static_cast<uint64_t>(N++));
+						if (!WholeOver(P, I, G)) continue;
+						const bool bBare = I == 1 || G.Face == 3;
+						if (bBurnt)
+						{
+							Plan Charred = P;
+							Charred.Wood = As(Rgb(48, 41, 36), LandField::OfChar);
+							if (bFine) Lintel(B, Charred, Bk, G, 0.14, 0.055, Seed);
+							else Decal(B, P, Bk, G.Face, G.U - 0.5 * G.W, G.U + 0.5 * G.W, G.Z0, G.Z1, 0.05, 1.5, [](double, double) { return Rgb(34, 29, 26); });
+							continue;
+						}
+						if (!bFine) Blank(B, P, Bk, G, bBare);
+						else if (G.What == 1) Door(B, P, Bk, G, Seed, bBare);
+						else Window(B, P, Bk, G, Seed);
+					}
+					if (!Struck(P, I)) Pipes(B, P, Bk, bFine);
+				}
+				for (const Plan::Scab& S : P.Scabs)
+				{
+					if (Struck(P, S.Blk)) continue;
+					Bricks(B, P, S, bFine);
+					if (bFine && S.bFallen) Fallen(B, P, S);
+				}
+				Stair(B, P, bFine);
+				Oven(B, P, bFine);
+				if (bBurnt) return;
+				if (Whole(P, 0, 0, MidOf(P.Main, P.Main.Gaps[1]).X > P.Main.Cx ? P.Main.Gaps[1].U : P.Main.Gaps[0].U, P.Main.Gaps[1].U, 1.2)) Bench(B, P, bFine);
+				Jars(B, P, bFine);
+				Gate(B, P, bFine);
+				if (P.bShade) Shade(B, P, bFine);
+				if (!bFine) return;
+				if (!Struck(P, 1)) BeamEnds(B, P, P.Wing, 2, P.Wing.Zr - 0.13, Hash(P.S.Key, 0xBE2));
+				for (const Plan::Crack& Ck : P.Cracks)
+					if (!Struck(P, Ck.Blk)) CrackLine(B, P, Ck);
+				if (!Struck(P, 1)) RoofThings(B, P);
+			}
+
 			void Near(Pen& B, const Plan& P)
 			{
+				if (P.Hurt > 0)
+				{
+					for (int I = 0; I < 3; ++I)
+					{
+						if (Struck(P, I)) Torn(B, P, I, I == 2 ? 0.24 : 0.22, I == 2 ? 0.26 : 0.24, I == 2 ? 5 : 4, true);
+						else Shell(B, P, BlockOf(P, I), I == 2 ? 0.24 : 0.22, I == 2 ? 0.26 : 0.24, I == 2 ? 5 : 4, true, true);
+						if (I == 2) continue;
+						if (Struck(P, I)) DeckLeft(B, P, I, 0.3, true);
+						else Deck(B, P, BlockOf(P, I), 0.4);
+					}
+					Floor(B, P, 0.45);
+					AllDown(B, P, true);
+					FittingsLeft(B, P, true);
+					return;
+				}
 				Shell(B, P, P.Main, 0.22, 0.24, 4, true, true);
 				Shell(B, P, P.Wing, 0.22, 0.24, 4, true, true);
 				Shell(B, P, P.Yard, 0.24, 0.26, 5, true, true);
@@ -13208,6 +13683,21 @@ namespace LandHouse
 			}
 			void Mid(Pen& B, const Plan& P)
 			{
+				if (P.Hurt > 0)
+				{
+					for (int I = 0; I < 3; ++I)
+					{
+						if (Struck(P, I)) Torn(B, P, I, 0.75, 0.8, 1, false);
+						else Shell(B, P, BlockOf(P, I), I == 2 ? 1.3 : 1.1, 1.0, 1, false, false);
+						if (I == 2) continue;
+						if (Struck(P, I)) DeckLeft(B, P, I, 1.0, false);
+						else Deck(B, P, BlockOf(P, I), 2.0);
+					}
+					Floor(B, P, 2.4);
+					AllDown(B, P, false);
+					FittingsLeft(B, P, false);
+					return;
+				}
 				Shell(B, P, P.Main, 1.1, 1.0, 1, false, false);
 				Shell(B, P, P.Wing, 1.1, 1.0, 1, false, false);
 				Shell(B, P, P.Yard, 1.3, 1.0, 1, false, false);
@@ -13222,6 +13712,12 @@ namespace LandHouse
 				const double Bot = -std::max(0.25, P.S.Below);
 				for (const Block* Bk : { &P.Main, &P.Wing })
 				{
+					if (const int I = Bk == &P.Main ? 0 : 1; Struck(P, I))
+					{
+						Torn(B, P, I, 1.7, 2.6, 1, false);
+						if (!P.bOpen[I]) DeckLeft(B, P, I, 1.9, false);
+						continue;
+					}
 					const Col W = WallCol(P, *Bk, At(*Bk, 0, 0.0), 0.6 * Bk->Zp, 0), Top = Mixed(P.Roof, W, 0.3);
 					const double In = 0.5 * P.Bt * Bk->Zp;
 					B.Box(V3{ Bk->Cx, Bk->Cy, 0.5 * (Bk->Zp + Bot) }, V3{ Bk->Hx - In, 0.0, 0.0 }, V3{ 0.0, Bk->Hy - In, 0.0 }, V3{ 0.0, 0.0, 0.5 * (Bk->Zp - Bot) }, W, 16, &Top);
@@ -13240,8 +13736,9 @@ namespace LandHouse
 				B.Quad1(V3{ Yd.X0() + T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, P.Wing.Y1(), 0.0 }, V3{ Yd.X1() - T, Yd.Y1() - T, 0.0 }, V3{ Yd.X0() + T, Yd.Y1() - T, 0.0 }, Fl, Up);
 				GateWay(B, P, Fl, 0);
 				B.Box(V3{ Gx, Yd.Y1() - 0.5 * T, 0.9 }, V3{ Gw, 0.0, 0.0 }, V3{ 0.0, 0.03, 0.0 }, V3{ 0.0, 0.0, 0.8 }, Scaled(Mixed(P.Wood, Rgb(150, 142, 130), 0.45), 0.8), 16);
-				if (P.bShade) B.Box(V3{ Yd.X1() - 1.4, Yd.Y1() - 1.25, Yd.Zp + 0.2 }, V3{ 1.35, 0.0, 0.0 }, V3{ 0.0, 1.2, 0.0 }, V3{ 0.0, 0.0, 0.06 }, Scaled(Rgb(188, 168, 128), 0.85));
+				if (P.bShade && P.Hurt < 3) B.Box(V3{ Yd.X1() - 1.4, Yd.Y1() - 1.25, Yd.Zp + 0.2 }, V3{ 1.35, 0.0, 0.0 }, V3{ 0.0, 1.2, 0.0 }, V3{ 0.0, 0.0, 0.06 }, Scaled(Rgb(188, 168, 128), 0.85));
 				const Gap& Dr = P.Main.Gaps[0];
+				if (P.Hurt > 0 && !WholeOver(P, 0, Dr)) return;
 				const double Dx = MidOf(P.Main, Dr).X, Dy = P.Main.Y1() + 0.03;
 				B.Quad1(V3{ Dx - 0.5 * Dr.W, Dy, Dr.Z0 }, V3{ Dx + 0.5 * Dr.W, Dy, Dr.Z0 }, V3{ Dx + 0.5 * Dr.W, Dy, Dr.Z1 }, V3{ Dx - 0.5 * Dr.W, Dy, Dr.Z1 }, Scaled(P.Paint, 0.75), V3{ 0.0, 1.0, 0.0 });
 			}
@@ -13335,6 +13832,8 @@ namespace LandHouse
 			for (const Dsr::Block* Bk : { &Q.Main, &Q.Wing, &Q.Yard })
 				for (const Dsr::Gap& G : Bk->Gaps)
 				{
+					// (a struck house's: those whose wall still stands over them)
+					if (Q.Hurt > 0 && G.What != 2 && (G.Look == 3 || !Dsr::WholeOver(Q, Bk == &Q.Main ? 0 : 1, G))) continue;
 					const Dsr::Frame Fc = Dsr::FaceOf(*Bk, G.Face);
 					const V3 M = Fc.C + Fc.T * G.U;
 					Hole H;
@@ -13347,6 +13846,7 @@ namespace LandHouse
 					H.What = G.What == 2 ? 18 : G.Look == 3 ? 31 : G.What;
 					Out.push_back(H);
 				}
+			if (Q.Hurt > 0) return; // (its marks for the pictures: the whole house's)
 			auto Mark = [&](int F, double X, double Y, double Z0, double Z1, double Wide, int What) {
 				Hole H;
 				H.Face = Q.Side < 0.0 && F % 2 == 1 ? 4 - F : F;

@@ -369,7 +369,9 @@ struct FLandRows
 			Out.Paint = float3(Mix1(Out.Paint.x, Second.x, Shown) * Own, Mix1(Out.Paint.y, Second.y, Shown) * Own, Mix1(Out.Paint.z, Second.z, Shown) * Own);
 			Out.Paint = float3(Mix1(Out.Paint.x, 0.30f, Bush), Mix1(Out.Paint.y, 0.285f, Bush), Mix1(Out.Paint.z, 0.19f, Bush));
 			// (grass keeps the ground's own grain, sand and scrub smooth it)
-			Out.Cover = Mix1(Lies * (1.0f - 0.65f * max(Turf, Tussocks)), 1.0f, Bush);
+			// (but close by, sand has grains: its picture's points, a hand apart, would be a blur there)
+			float Grains = How.x > 1.5f && How.x < 2.5f ? 0.6f * Clamp01((0.02f - Pixel) / 0.014f) : 0.0f;
+			Out.Cover = Mix1(Lies * (1.0f - max(Grains, 0.65f * max(Turf, Tussocks))), 1.0f, Bush);
 			// (pale stones lie on the ground between the scrub, the lightest of its picture, where the land has them: Under.w
 			// over 1 says how many)
 			float Stone = Scrub * Here * Mix1(1.0f, Off, Growth) * (1.0f - Shown) * Clamp01(Under.w - 1.0f) * Clamp01((Over.w - 0.86f) / 0.05f) * Clamp01(Tone.w / 0.14f);
