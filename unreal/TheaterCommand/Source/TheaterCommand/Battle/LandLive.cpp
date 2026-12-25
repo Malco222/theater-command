@@ -812,6 +812,12 @@ namespace
 		// pointer; the keys are the land battle's own. AirBattleScreen reads it as it opens, Battle/AirHudWords has the words.
 		// Looks and words only. Off here; -TheaterAirClearHud turns it on for a run, -TheaterAirNoClearHud off.)
 		{ TEXT("flyClearHud"), TEXT("A plainer air battle screen"), TEXT("In the battle in the air, the top of the screen says what wins the raid and who is ahead. Every squadron of yours has its card and its number at the foot, a small map shows the whole sky, the keys are the same as in a land battle, and a button under the pointer says what it does. The result shows what each side lost, side by side. Off: the screen as before. Looks only: no result changes."), TEXT("TheaterAirNoClearHud"), false, TEXT("TheaterAirClearHud") },
+		// (release 2; Brian, 25 December 2026 03:47Z: "i dont like the minute later count down before the battle", "it is just a
+		// waste of time": the black of flyTimeCut stood 4 s on his Mac and up to 8 in recorded raids, with "THE FORMATIONS
+		// CLOSE" and the minutes counting up. The same cut as a blink: AirDesk::TimeCut::SetStraight, AAirBattle::StraightOn,
+		// Tools/air_show/air_straight_in_test. Only with flyTimeCut on; read with it in AAirBattle::RealPaceRead. Off here;
+		// -TheaterAirStraightIn turns it on for a run, with -TheaterAirTimeCut in one nobody watches; -TheaterAirNoStraightIn off.)
+		{ TEXT("flyStraightIn"), TEXT("Straight into the fight"), TEXT("In the battle in the air, the opening film leads straight into the fight. The minutes in between, and the flight home, pass in a blink of black, with no title, no words and no count of minutes. Off: the black screen counts the minutes until the formations meet. It needs long flights to be cut. Looks only: no result changes."), TEXT("TheaterAirNoStraightIn"), false, TEXT("TheaterAirStraightIn") },
 	};
 	const TCHAR* const RulesSection = TEXT("TheaterCommand.LandRules");
 }

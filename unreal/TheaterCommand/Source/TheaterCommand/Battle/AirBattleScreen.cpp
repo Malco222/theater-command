@@ -524,6 +524,13 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			// pixels at the Mac's 1786; like every word on this screen it grows with the window)
 			Centred(Wide(S.ClockTag), Size.X * 0.5, Size.Y - Band + Band * 0.58, Typed(13.0f, true, 30), Muted, 1);
 		}
+		if (S.bStraightIn && S.Cut.Cover() > 0.0)
+		{
+			// (the row "flyStraightIn": the film's last quarter second, going dark; ended in its first half second, never
+			// lighter than the opening's own black still is)
+			Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, FMath::Max(CurtainA, static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)))), 2);
+			return LayerId + 3;
+		}
 		if (CurtainA > 0.0f)
 		{
 			Curtain(2);
@@ -540,8 +547,11 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 	if (CutA > 0.0f)
 	{
 		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, CutA), 0);
-		Centred(Wide(W.AimTarget), Size.X * 0.5, Size.Y * 0.5 - 26.0, Serif(TEXT("Bold"), 20.0f), FLinearColor(Cream.R, Cream.G, Cream.B, Cream.A * CutA), 1);
-		Centred(Wide(S.Cut.Says()), Size.X * 0.5, Size.Y * 0.5 + 12.0, Typed(13.0f, true, 30), FLinearColor(Muted.R, Muted.G, Muted.B, Muted.A * CutA), 1);
+		if (!S.Cut.Straight()) // (the row "flyStraightIn": no title, no words, no count)
+		{
+			Centred(Wide(W.AimTarget), Size.X * 0.5, Size.Y * 0.5 - 26.0, Serif(TEXT("Bold"), 20.0f), FLinearColor(Cream.R, Cream.G, Cream.B, Cream.A * CutA), 1);
+			Centred(Wide(S.Cut.Says()), Size.X * 0.5, Size.Y * 0.5 + 12.0, Typed(13.0f, true, 30), FLinearColor(Muted.R, Muted.G, Muted.B, Muted.A * CutA), 1);
+		}
 		if (CutA >= 0.999f)
 		{
 			return LayerId + 2;

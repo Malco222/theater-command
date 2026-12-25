@@ -402,6 +402,11 @@ struct FAirBattleState
 	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
 	bool bTimeCut = false;
 	AirDesk::TimeCut Cut;
+	/** "Straight into the fight" (flyStraightIn; Brian, 25 December 2026: "i dont like the minute later count down before the
+	 * battle"): that cut as a blink with no words, from the opening film's last frame, or from the moment he ends it
+	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
+	bool bStraightIn = false;
+	bool bFilmCut = false;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
