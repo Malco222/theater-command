@@ -80,6 +80,8 @@ void LoopMixer::Step(float* To)
 	State& T = *S;
 	std::fill(To, To + MixStep * 2, 0.0f);
 	constexpr float StepSeconds = static_cast<float>(MixStep) / 48000.0f;
+	const float WholeWant = WantLevel.load(std::memory_order_relaxed);
+	if (T.Whole == 0.0f && WholeWant == 0.0f) return; // (put to silence: nothing is read until it is wanted again)
 	const float Ride = 1.0f - std::exp(-StepSeconds / (T.RideSeconds / 3.0f));
 	for (int K = 0; K < T.Loops; ++K)
 	{
@@ -106,10 +108,10 @@ void LoopMixer::Step(float* To)
 		}
 		L.At = (L.At + MixStep) % L.Of.Length();
 	}
-	const float WholeWant = WantLevel.load(std::memory_order_relaxed);
 	if (T.Whole < 0.0f) T.Whole = WholeWant;
 	const float Was = T.Whole, Move = std::min(1.0f, StepSeconds / std::max(0.001f, LevelSeconds.load(std::memory_order_relaxed) / 3.0f));
 	T.Whole += (WholeWant - T.Whole) * Move;
+	if (WholeWant == 0.0f && T.Whole < 0.0001f) T.Whole = 0.0f;
 	const float Slope = (T.Whole - Was) / MixStep;
 	for (int F = 0; F < MixStep; ++F)
 	{

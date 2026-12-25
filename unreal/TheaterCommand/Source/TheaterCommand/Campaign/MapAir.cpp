@@ -73,14 +73,15 @@ namespace MapAir
 		G[Sky] = Part(A.Sky) * (0.55 + 0.25 * Down);
 		G[Rain] = std::sqrt(Part(A.Wet)) * (0.35 + 0.55 * Down) * std::sqrt(Seen);
 
-		double Order[Beds];
-		std::copy(std::begin(G), std::end(G), Order);
-		std::sort(Order, Order + Beds, [](double L, double M) { return L > M; });
-		const double Least = R.Most < Beds ? Order[std::max(0, R.Most)] : 0.0;
+		// (the loudest few are kept; of two as loud the earlier in the list, so that they never flicker between them)
+		int Order[Beds];
+		for (int B = 0; B < Beds; ++B) Order[B] = B;
+		std::stable_sort(Order, Order + Beds, [&G](int L, int M) { return G[L] > G[M]; });
 		double Power = 0.0;
-		for (double& One : G)
+		for (int Rank = 0; Rank < Beds; ++Rank)
 		{
-			if (One <= Least || One < 0.01) One = 0.0;
+			double& One = G[Order[Rank]];
+			if (Rank >= R.Most || One < 0.01) One = 0.0;
 			Power += One * One;
 		}
 		const double Whole = R.HighDb + (R.LowDb - R.HighDb) * Down - (Power > 1.0 ? R.Hold * 20.0 * std::log10(Power) : 0.0);

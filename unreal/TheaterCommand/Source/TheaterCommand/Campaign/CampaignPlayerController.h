@@ -1662,6 +1662,8 @@ public:
 	bool PickUpFleet(int32 FleetId);
 	/** A fleet as the war has it now: null when there is no war, or no fleet of that number is known. (Good until the next order.) */
 	const struct FViewFleet* FleetNow(int32 FleetId) const;
+	FString MyCountry() const; // the player's own country, for what its units sound like
+	const TCHAR* WingAnswer(int32 WingId) const; // what an air group on the map answers a click with
 	void PutDownFleet();
 	bool HasFleetInHand() const { return FleetInHand != INDEX_NONE; }
 	/** What the fleet in hand does where it is sent: "patrol" or "raid". Changes what it is doing now if it is at sea. */

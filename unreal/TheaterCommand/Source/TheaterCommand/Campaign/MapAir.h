@@ -38,14 +38,14 @@ namespace MapAir
 		/** Each loop at its fullest, dB. */
 		double FullDb[Beds] = {};
 		/** The whole of it, dB, with the camera down at Low and up at High. */
-		double LowDb = -5.0, HighDb = -16.0;
-		double Low = 3500.0, High = 16000.0;
+		double LowDb = -10.0, HighDb = -20.0;
+		double Low = 1800.0, High = 12000.0;
 		/** At most this many loops at once: the loudest are kept. */
 		int Most = 5;
 		/** How much of what several loops add up to is taken off again: 0 none of it, 0.5 all. */
 		double Hold = 0.35;
 		/** How far round the camera's point things are heard, as a share of its height, and in the map's own measure at the least and the most. */
-		double Reach = 0.5, ReachLeast = 40.0, ReachMost = 200.0;
+		double Reach = 0.2, ReachLeast = 14.0, ReachMost = 140.0;
 
 		bool Read(const std::string& JsonText, std::string& OutError);
 	};
