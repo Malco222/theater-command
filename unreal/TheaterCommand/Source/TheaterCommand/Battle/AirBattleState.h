@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Battle/AirBailFilm.h"
 #include "Battle/AirCityBlaze.h"
 #include "Battle/AirCityFire.h"
 #include "Battle/AirCityHouses.h"
@@ -166,6 +167,13 @@ struct FAirBattleState
 	AirTorpedoTracks Torpedoes;
 	size_t TracksLaid = 0;
 	std::vector<size_t> TracksOn;
+	/** (Release 2) The Battle rules card's "A crew bails out, filmed" (FLandLive's rule "flyBailFilm"), read once as the
+	 * battle opens: the shot, and how long his hand has been off the camera (AirBattleBailFilm.cpp). Off, nothing of it runs. */
+	bool bBailFilm = false;
+	AirBailFilm BailFilm;
+	double BailQuiet = 0.0;
+	FVector BailAsked = FVector::ZeroVector;
+	std::vector<int> BailHand;
 	/** Whether one point is seen from another past the day's deck: by where the line crosses the deck's middle (the board's
 	 * metres). */
 	bool SeenPast(const AirShow::Vec& From, const AirShow::Vec& To) const

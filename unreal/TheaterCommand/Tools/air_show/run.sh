@@ -1153,6 +1153,27 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- A crew that bails out, filmed (AIR-SCENE.md item 185, release 2, 25 December 2026; the row flyBailFilm; Brian's "make it
+# realistic and cinimatic feeling", "remember parachutes"). air_bail_film_test, over every recorded raid, at the rules' height
+# and at its real one: one crew a battle at the most, she in the picture and then the man and his canopy, nothing between, no
+# jolt and no fast turn, never with the bomb run's eye or just before it, and his hand ending it; and the scene's side, read
+# from its source. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_bail_film_test.cpp" "$SRC/Battle/AirBailFilm.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_bail_film_test"; then echo "FAIL: air_bail_film_test does not build with $C"; STATUS=1; continue; fi
+  RAIDS=("$ROOT/Content/Data/AirBattles/bremen-b17.json" "$HERE/data/grand/bremen-48.json" "$HERE"/data/{bremen-b17-1944,bremen-b17-typical,he111-1940,lancaster-1944,lancaster-day,leo-1940,raid-busy}.json)
+  if "$OUT/air_bail_film_test" --least 6 "${RAIDS[@]}" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_bail_film_test.txt" \
+    && "$OUT/air_bail_film_test" --high --least 6 "${RAIDS[@]}" >> "$OUT/air_bail_film_test.txt" \
+    && "$OUT/air_bail_film_test" --source "$SRC" >> "$OUT/air_bail_film_test.txt"; then
+    echo "pass: a crew that bails out, filmed ($C)"
+  else
+    echo "FAIL: a crew that bails out, filmed ($C; $OUT/air_bail_film_test.txt):"
+    grep "FAIL" "$OUT/air_bail_film_test.txt" || true
+    STATUS=1
+  fi
+done
 # ---- Staying with a ship (AIR-SCENE.md item 158, release 2, 24 December 2026; the row flyLockOn). air_ship_stay_test: a click
 # on or near a ship takes that ship; and for every ship of every recorded fleet, from the strategy camera's heights, the eye is
 # down to her in a few seconds, never in the sea, a hull or her smoke, with her side to it, and clear of her turned all round;

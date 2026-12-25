@@ -4904,3 +4904,17 @@ with what they send (nothing of it is in any recording today, so every golden st
    What it costs: in the cloud the flight core takes 0.5 ms a frame for 233 aircraft, 3.2 at the worst. The Mac's price for drawing twice as many is NOT known: price this row by itself before it is on.
    Off: -TheaterAirNoFullRaid. TC_REBUILD: nothing; the rules bundle is new (Tools/build_rules.sh). The log: "Air battle: "Every aircraft drawn" (flyFullRaid) on: the rules answer {"drawn":400}".
    Tests: tests/air-drawn.test.ts. Look for: the raid card's 48 bombers, and 48 in the sky.
+185. **A crew that bails out, filmed** (release 2, 25 December 2026; "make it realistic and cinimatic feeling", "remember parachutes"; the row "flyBailFilm", "A crew bails out, filmed"). Crews leave by their own hatches and come
+   down under real parachutes (item 176), but the strategy camera holds the formations from a kilometre off, where a man is less than a dot. Once a battle it is taken for one crew, in one take (Battle/AirBailFilm,
+   AirBattleBailFilm.cpp), 14 to 19 real seconds at x1:
+   - beside her: off the sunny side of a bomber going down, a little behind and over her, as the first man drops away behind (2 to 7 s);
+   - with the next man out: the bomber flies on out of the picture, the eye closes in to 15 m as he falls, is left a little behind as the silk snatches him up, draws back to 29 m until man and canopy fill the
+     picture, and goes slowly round under him, looking up past him at the rest of the raid (8 s once his canopy is full).
+   Only a bomber of whom four or more get out, still going 60 m a second or more over the ground, over the deck with room under her: in a flat spin she and her men come down side by side. One that has slowed by the time
+   the next man leaves, or a man already far behind her, is cut to instead. The eye goes with him on springs, so nothing jolts it, and never nearer her than a span.
+   Never while the bomb run's eye, the look back or the attacks on ships have the camera, nor with a box 4.6 km or less from the target on its way in, for the bomb run's eye takes it there. Picking a group, a drag or the
+   wheel ends it for the battle. Some battles have no such crew, and nothing is filmed: in two of eight recorded raids where a crew of four or more got out.
+   It reads Show::Things() and Planes() and changes nothing in the show. It needs item 176's crews (off with -TheaterAirOldChutes). Off: -TheaterAirNoBailFilm; for a run: -TheaterAirBailFilm. TC_REBUILD: nothing.
+   The log: "Air battle: a crew bails out, filmed: begins at air 714.5 s (bomber 19, 7 men)." and "... over at air 723.0 s, 8.5 air seconds, man 1, his canopy seen full."
+   Tests: air_bail_film_test, over every recorded raid at both heights. Look for: at Bremen (bremen-b17) about 24 real minutes in at x1, the burning bomber large on the right, the first man already behind her, then the second
+   man near enough to see him turn over, his canopy streaming out and filling. Wrong: the bomber's far shape close up, a man who jumps from one picture to the next, a wing across the lens, the camera swinging fast.

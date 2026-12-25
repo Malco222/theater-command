@@ -1680,6 +1680,10 @@ private:
 	const char* ShipFilmTag() const;
 	void ShipTracks();
 	double ShipStruckSide(int32 Ship, const FString& Strike) const;
+	/** (Release 2, the row "flyBailFilm", AirBattleBailFilm.cpp) A crew that bails out, filmed: the row read as the battle
+	 * opens; watched each frame (bRunning: the clock ran in it) and laid by BombEyeAim. */
+	void BailFilmRead();
+	void BailLook(double Real, bool bRunning);
 	/** (Release 2, the row "flyHoldFight", AirBattleHold.cpp) What the strategy camera holds when nothing is chosen, or of
 	 * the squadron followed: the row read as the battle opens; each frame of the strategy camera, where to look (the show's
 	 * metres), the span of what is held, and how far off to stand at the player's own zoom. False: AimEye's own pick, as it
