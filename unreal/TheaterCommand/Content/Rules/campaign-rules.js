@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7ea2edfe8 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4d39855cb 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -37934,6 +37934,76 @@
       looks: 4
     },
     /**
+     * An aircraft going down out of control through a tight box, and the bomber it may run into (crash.ts, switch
+     * 'crash'; Brian, 25 December 2026). Lengths, speeds and times, never a chance of a collision: that comes out of the
+     * flying.
+     */
+    crash: {
+      /** Air seconds the way down is followed through the box, and a step of it. */
+      look: 8,
+      dt: 0.05,
+      /** Span and length, metres: a four-engined bomber (B-17), a twin (He 111), a single- and a twin-engined fighter. */
+      frame: { bmr4: [31.6, 22.7], bmr2: [22.6, 16.4], ftr1: [10.5, 9], ftr2: [16.2, 12.1] },
+      /** Two airframes touch where a wing or a fuselage of the one is this near the middle line of one of the other's, metres. */
+      thick: { bmr: 2.4, ftr: 1.6 },
+      /**
+       * The box as the 3D game lays it (AirShow.h SetTightBox, with its sources: the 8th Air Force's 50 feet clear of the
+       * next aircraft, 100 feet from a row of flights to the next, 150 feet from a level to the next; 100 feet clear in
+       * the opened box). 'vic': each flight's place, in wings across, rows back and levels up; 'wing': each man's in it.
+       */
+      box: {
+        clear: 15.24,
+        loose: 30.48,
+        row: 30.48,
+        step: 45.72,
+        vic: [[0, 0, 0], [1, 0.9, 0.5], [-1, 0.9, -0.5], [0, 1.8, -1], [2, 1.8, 1], [-2, 1.8, -1.5], [1, 2.7, 1.5], [-1, 2.7, -2]],
+        wing: [[0, 0], [-1, 1], [1, 1]]
+      },
+      /**
+       * How often each way down is out of its pilot's hands: a wing or the tail gone, a spin, a dead man at the controls,
+       * the wreckage of one blown up, always; one on fire was mostly held clear of the others while its crew got out.
+       */
+      wild: { spin: 1, wing: 1, tail: 1, pilot: 1, explode: 1, breakup: 1, flamer: 0.4, burn: 0.15, glide: 0 },
+      /** The way down (as AirShow.cpp PilotFall): how its way through the air dies off, a second; how hard it slews to one side as it goes, m/s2, and for how long; how long a dead man's aircraft holds its line; how steep it dives, radians; how fast it rolls, turns a second. */
+      drag: 0.35,
+      slew: [0, 6],
+      slewFor: 1.2,
+      hold: [0.5, 2],
+      dive: { steep: [1.05, 1.4], burning: [0.35, 0.8] },
+      rolls: { ftr: 1, bmr: 0.27 },
+      /** Of one blown apart, the biggest piece: this share of it. */
+      wreck: 0.35,
+      /** A fighter hit in its pass: from where it comes (across, ahead, over), how far off it is, metres, how fast it passes the box, m/s; and how wide of its bomber it was flying, metres. */
+      attack: {
+        headon: { from: [0.1, 1, 0.12], off: [150, 450], speed: [210, 250] },
+        astern: { from: [0.12, -1, 0.1], off: [100, 300], speed: [40, 65] },
+        close: { from: [0.05, -1, 0.05], off: [50, 200], speed: [25, 45] },
+        quarter: { from: [0.7, -0.7, 0.3], off: [150, 350], speed: [75, 110] },
+        beam: { from: [1, 0.1, 0.15], off: [150, 350], speed: [110, 140] },
+        below: { from: [0.2, -1, -0.5], off: [100, 300], speed: [35, 60] }
+      },
+      aim: 25,
+      /**
+       * The pilot of the bomber it comes at: air seconds until he has seen it and moved the controls, times 'quick' for a
+       * crew with its tour nearly flown and 'slow' for a new one, 'behind' more where it comes from behind him. One of his
+       * own box that was seen in trouble before it went (all but a wing gone or a blast, which come at once) has him on
+       * his guard for 'trouble' of it, never sooner than 'least'. Then how hard he can push her out of the way, m/s2 (a
+       * heavy in formation, a twin), and how fast she then goes, m/s.
+       */
+      see: [0.7, 1.7],
+      quick: 0.8,
+      slow: 1.25,
+      behind: 0.8,
+      trouble: [0, 2.5],
+      least: 0.25,
+      pull: { bmr4: [4, 8], bmr2: [5, 9] },
+      most: 15,
+      /** A crew's missions flown by which its pilots are as good at it as any. */
+      tour: 20,
+      /** How often a bomber run into goes down of it: by another bomber, by a fighter, by the wreckage of one. */
+      kills: { bmr: 0.9, ftr: 0.8, wreck: 0.4 }
+    },
+    /**
      * A hit that does not bring it down (Brian: "not all planes that get hit go down"). Shown only: while a group is
      * being hit, a chance of k times what it was owed each tick of one of its aircraft taking a hit it survives, at most
      * one each 'gap' battle seconds a group: holes punched through it, a puff and trail of smoke, pieces torn off, or (a
@@ -39793,29 +39863,29 @@
     };
     const X = reach3(cx), Y = reach3(cy);
     const tx = new Uint8Array(N), ty = new Uint8Array(N);
-    let touch = false;
+    let touch2 = false;
     for (let i = 0; i < N; i++) {
       if (!X[i]) continue;
       if (Y[i]) {
         tx[i] = 1;
         ty[i] = 1;
-        touch = true;
+        touch2 = true;
       }
       for (const j of g2.regions[i].nb) if (Y[j]) {
         tx[i] = 1;
         ty[j] = 1;
-        touch = true;
+        touch2 = true;
       }
     }
     let his = 0, yours3 = 0;
-    if (touch) {
+    if (touch2) {
       for (const c of g2.corps) {
         if (c.dead || c.kind === "fort" || !g2.regions[c.reg]) continue;
         if (ty[c.reg] && cy.includes(c.nat)) his += c.divs * c.str;
         else if (tx[c.reg] && cx.includes(c.nat)) yours3 += c.divs * c.str;
       }
     }
-    return { touch, his, yours: yours3, met: !touch || his <= PARLEY.land * yours3 };
+    return { touch: touch2, his, yours: yours3, met: !touch2 || his <= PARLEY.land * yours3 };
   }
   var bKey = (x, y) => `parley:base:${x}:${y}`;
   function groundBefore(g2, x, y, lead2) {
@@ -47345,7 +47415,7 @@
       const where2 = at5 >= 0 ? city(g2.regions[at5]) : "";
       const listed18 = corpsCost(g2, nat, kind), cost = handDownPrice(g2, nat, kind, at5, listed18);
       const held4 = gate(`corps:${kind}`);
-      const apart3 = at5 !== sel && r && canRaiseKind(g2, nat, r, kind) ? `: ${city(r)} is busy` : need && at5 !== sel && r && canRaise(g2, nat, r) ? `: ${city(r)} has not the ${plural(need, "factory", "factories")} this needs` : elsewhere(at5);
+      const apart4 = at5 !== sel && r && canRaiseKind(g2, nat, r, kind) ? `: ${city(r)} is busy` : need && at5 !== sel && r && canRaise(g2, nat, r) ? `: ${city(r)} has not the ${plural(need, "factory", "factories")} this needs` : elsewhere(at5);
       out.push({
         key: `corps:${kind}`,
         group: "army",
@@ -47356,10 +47426,10 @@
         months: corpsTurns(g2, kind, at5, spec2.months),
         upkeep: budgeted(g2) ? corpsUpkeep(kind, spec2.divs) : 0,
         at: at5,
-        note: at5 < 0 ? "" : joinsWords(g2, nat, kind, spec2.divs, at5) || `Forms up at ${where2}${apart3}.${cost < listed18 ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ""}`,
+        note: at5 < 0 ? "" : joinsWords(g2, nat, kind, spec2.divs, at5) || `Forms up at ${where2}${apart4}.${cost < listed18 ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ""}`,
         // (Where one division would still find room, the men come before the room: with none left it is men he wants, and a call-up brings them.)
         why: held4?.why ?? (at5 < 0 ? noSite(g2, nat, kind, need) : noRoomAtAll(g2, nat, kind, spec2.divs, at5) ?? noMen(spec2.divs) ?? whyNoPlace(g2, nat, kind, spec2.divs, at5) ?? noRifles2(spec2.divs, kind) ?? poor(cost)),
-        ...quick(g2) && at5 >= 0 && apart3 ? { apart: `Forms up at ${where2}${apart3}.` } : {},
+        ...quick(g2) && at5 >= 0 && apart4 ? { apart: `Forms up at ${where2}${apart4}.` } : {},
         ...held4 ? { tech: held4.tech } : {},
         ...menFor(spec2.divs),
         ...riflesFor2(spec2.divs)
@@ -51362,8 +51432,8 @@
     const call = calls(R3.chance);
     const says = call === "holds" ? "Your staff would expect to hold it." : call === "even" ? "Your staff calls it an even thing." : "Your staff would not expect this force to be still ashore by then.";
     const tone = call === "holds" && blind ? "even" : call;
-    const apart3 = R3.apart ?? 0;
-    const between3 = Math.round(apart3) >= 1 && apart3 * 2 >= R3.divs.ours ? ` Another ${count6(apart3) === 1 ? "division of your side is" : `${n(apart3)} of your side are`} near, but with enemy ground between.` : "";
+    const apart4 = R3.apart ?? 0;
+    const between3 = Math.round(apart4) >= 1 && apart4 * 2 >= R3.divs.ours ? ` Another ${count6(apart4) === 1 ? "division of your side is" : `${n(apart4)} of your side are`} near, but with enemy ground between.` : "";
     const bare2 = call !== "holds" && eye?.told.length ? calls(on2({ ...eye, told: [] })?.chance ?? 0) : call;
     const turns3 = bare2 === call ? "" : ` It turns on a report not yet checked: if that is false, your staff would ${bare2 === "holds" ? "expect to hold it" : "call it an even thing"}.`;
     const guess = sees ? ` That is ${land2?.seen ? "partly " : ""}a guess: ${sees}.${blind ? look : ""}` : "";
@@ -52914,7 +52984,7 @@
     const label = new Int16Array(N).fill(-1);
     let groups = 0;
     const each3 = dominating(g2);
-    const apart3 = farOn(g2) && !o.joined;
+    const apart4 = farOn(g2) && !o.joined;
     for (const r of g2.regions) {
       if (!side6[r.id] || label[r.id] >= 0) continue;
       const q = [r.id];
@@ -52922,7 +52992,7 @@
       for (let i = 0; i < q.length; i++) {
         for (const j of g2.regions[q[i]].nb) {
           if (label[j] >= 0 || side6[j] !== side6[r.id] || each3 && side6[j] === 2 && lord[j] !== lord[r.id]) continue;
-          if (apart3 && side6[j] === 2 && lord[j] !== lord[q[i]] && shoreOf(j) === 2 && shoreOf(q[i]) === 2) continue;
+          if (apart4 && side6[j] === 2 && lord[j] !== lord[q[i]] && shoreOf(j) === 2 && shoreOf(q[i]) === 2) continue;
           label[j] = groups;
           q.push(j);
         }
@@ -55598,7 +55668,7 @@
       mark3(fieldCtrl(g2, r), r.id);
       for (const u of r.units) if (!u.dead) mark3(u.nat, r.id);
     }
-    const touch = (a, b) => {
+    const touch2 = (a, b) => {
       const A3 = at5.get(a), B3 = at5.get(b);
       if (!A3 || !B3) return false;
       for (let i = 0; i < N; i++) if (A3[i] && (B3[i] || g2.regions[i].nb.some((j) => B3[j]))) return true;
@@ -55609,7 +55679,7 @@
       for (const x of xs) for (const y of ys) t = Math.max(t, g2.nations[x].lastFight[y] ?? 0, g2.nations[y].lastFight[x] ?? 0);
       return t;
     };
-    const free2 = (x, side6) => !side6.some((y) => g2.nations[y].alive && atWar(g2, x, y) && touch(x, y));
+    const free2 = (x, side6) => !side6.some((y) => g2.nations[y].alive && atWar(g2, x, y) && touch2(x, y));
     for (const n of live7) if (massing(g2, n.id)) g2.flags[`st:massing:${n.id}`] = g2.turn;
     const massed2 = (xs, ys) => {
       let t = 0;
@@ -60108,9 +60178,9 @@
   }
   var seatLeftWords = (V) => V.left.rows > 1 ? ROADS.seat.says.monthLeft.replace("{left}", String(V.left.rows)) : V.left.rows === 1 ? ROADS.seat.says.monthLeftOne : ROADS.seat.says.monthLeftNone;
   function seatNews(V, called, froms) {
-    const S5 = ROADS.seat.says, placeOf5 = (name) => V.groups.flatMap((x) => x.rows).find((r) => r.name === name)?.place ?? "";
+    const S5 = ROADS.seat.says, placeOf6 = (name) => V.groups.flatMap((x) => x.rows).find((r) => r.name === name)?.place ?? "";
     const rest = seatLeftWords(V);
-    const from2 = (name) => (froms.get(name) ?? []).filter((c) => c.at && placeOf5(name) && c.at !== placeOf5(name)).map((c) => S5.monthFrom.replace("{from}", c.name).replace("{at}", c.at).replace("{place}", placeOf5(name)));
+    const from2 = (name) => (froms.get(name) ?? []).filter((c) => c.at && placeOf6(name) && c.at !== placeOf6(name)).map((c) => S5.monthFrom.replace("{from}", c.name).replace("{at}", c.at).replace("{place}", placeOf6(name)));
     const k = called.filter((name) => from2(name).length).length;
     const made2 = !k ? "" : called.length === 1 ? S5.monthMadeOnly : k === 1 ? S5.monthMadeOne : S5.monthMade.replace("{k}", String(k));
     const head = (called.length === 1 ? S5.monthCalledOne : S5.monthCalled).replace("{n}", String(called.length)).replace("{made}", made2).replace("{rest}", rest).replace("{names}", called.join("; "));
@@ -85486,13 +85556,13 @@
       const was = { ...f.est };
       if (e) {
         const est = f.extra ? { ftr: ef + f.extra.ftr, bmr: eb + f.extra.bmr } : { ftr: ef, bmr: eb };
-        const apart3 = !!r.watch && !f.raised;
+        const apart4 = !!r.watch && !f.raised;
         if ((r.arrives || r.watch) && !f.raised) {
           f.ftr += Math.max(0, est.ftr - f.est.ftr);
           f.bmr += Math.max(0, est.bmr - f.est.bmr);
         }
         f.est = est;
-        if (apart3) {
+        if (apart4) {
           f.ftr = Math.min(f.ftr, est.ftr);
           f.bmr = Math.min(f.bmr, est.bmr);
         }
@@ -91178,7 +91248,7 @@
   }
   function rowOver(g2, c, leaving2 = () => false, war = false) {
     const keep4 = [];
-    const apart3 = [];
+    const apart4 = [];
     const back = /* @__PURE__ */ new Map();
     const home2 = /* @__PURE__ */ new Map();
     for (const p of partsOf(g2, c)) {
@@ -91193,7 +91263,7 @@
       if (parent && parent.reg === c.reg) {
         back.set(parent, [...back.get(parent) ?? [], p]);
         if (rec.rec) home2.set(parent, (home2.get(parent) ?? 0) + rec.rec);
-      } else (war && !own2 ? apart3 : keep4).push(p);
+      } else (war && !own2 ? apart4 : keep4).push(p);
     }
     for (const [parent, ps] of back) {
       assemble(g2, parent, [...partsOf(g2, parent), ...ps]);
@@ -91212,9 +91282,9 @@
       }
     }
     let freed2 = false;
-    if (apart3.length && keep4.length) {
+    if (apart4.length && keep4.length) {
       const before = standInCount(g2, c.nat, c.kind);
-      const f = addCorps(g2, c.nat, formationName(apart3.map((p) => p.name)) ?? c.name, c.kind, apart3.length, c.reg, {});
+      const f = addCorps(g2, c.nat, formationName(apart4.map((p) => p.name)) ?? c.name, c.kind, apart4.length, c.reg, {});
       setStandInCount(g2, c.nat, c.kind, before);
       f.ap = c.ap;
       f.apMax = c.apMax;
@@ -91223,9 +91293,9 @@
       carryBattle(g2, c.id, f.id);
       if (c.mor !== void 0) f.mor = c.mor;
       else delete f.mor;
-      assemble(g2, f, apart3);
-    } else if (apart3.length) {
-      keep4.push(...apart3);
+      assemble(g2, f, apart4);
+    } else if (apart4.length) {
+      keep4.push(...apart4);
       freed2 = true;
     }
     if (!keep4.length) return false;
@@ -104336,8 +104406,8 @@
   var cardChance = (odds2, dice2) => held2((dice2[1] - 1.2 / Math.max(1e-6, odds2)) / (dice2[1] - dice2[0]), [0, 1]);
   var exchangeAt = (odds2, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held2(odds2, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
   function middles(odds2, dice2, terrain) {
-    const M2 = REALLUCK.middle, apart3 = REALLUCK.sigma * Math.SQRT2 * zOf(held2(cardChance(odds2, dice2), M2.chance)) + exchangeAt(odds2, terrain);
-    return { att: held2(M2.level * Math.exp(M2.attack * apart3), M2.held), def: held2(M2.level * Math.exp((M2.attack - 1) * apart3), M2.held) };
+    const M2 = REALLUCK.middle, apart4 = REALLUCK.sigma * Math.SQRT2 * zOf(held2(cardChance(odds2, dice2), M2.chance)) + exchangeAt(odds2, terrain);
+    return { att: held2(M2.level * Math.exp(M2.attack * apart4), M2.held), def: held2(M2.level * Math.exp((M2.attack - 1) * apart4), M2.held) };
   }
   var pointAt = (u, middle) => held2(middle * Math.exp(REALLUCK.sigma * zOf(held2(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
   var leftOf = (s, point) => Math.max(2e-3, point * (1 - Math.min(1, Math.max(s.running, s.worn / point))));
@@ -117650,6 +117720,7 @@
         "drift: on the move no line is dressed as on parade: each man drifts up to 'along' metres ahead of and behind his place and 'across' to either side of it, over 'every' [least, most] seconds of his own. rout: in a rout the share in headlong flight, and the share running upright with their rifles (the rest bent low), each for a spell of his own.",
         "react: seconds [least, most] over which a squad's men take up a new order, never all in one moment. rise: a man lying or kneeling who must get up and go (his block gone on, its line swung round) gets up within this many seconds, his own moment; leash: each man's own slack, up to this many metres, before a block going on without him gets him up; calm: a change of the squad's task within this many seconds of its last is taken up by all at once (a squad creeping forward in a firefight changes from moving to firing and back each half second: no man's moment is set back by that). ground: going to ground when fire comes (raw men 'raw' times slower); up: getting up to move, the leader's team first and the rest by teams; settle: taking their firing places as the squad halts; back: falling back, the gun team last; break: a rout (a few go, then the rest); rally: gathering again.",
         "watch: holding or waiting, the men of a squad take different stances by what shelters each (open: the share lying; cover: woods, a bank, a wreck; works: fieldworks and houses) and each keeps his for 'keep' [least, most] seconds of his own; 'sentries' of each squad kneel watching, the duty passing on every 'turn' [least, most] seconds; far from the enemy ('far' metres) a share 'easy' stand easy; its leader has his glasses up a share 'glasses' of the time.",
+        "bare: men on field works with no trench drawn before them (more men than places, works taken from their owners, a field drawn without them) shoot as on open ground: this share from the knee, each man always the same way, the rest lying. Before, a whole line stood upright in the open to shoot (25 Dec 2026, seen in the desert, Italy and China).",
         "scan: a man watching faces his own way: his own lean of up to 'own' radians off the squad's front, a fresh look every 'every' [least, most] seconds within 'arc' radians (sentries the whole of it, the rest 'rest' of it, a man lying 'lying' of it), turning his head and shoulders at 'rate' radians a second; a leader looks along his line to his men a share 'back' of his looks.",
         "pause: a man firing from the line breaks off every 'every' [least, most] seconds for 'for' [least, most] (a fresh clip, a look for his target); a machine gun every 'gun' [least, most] seconds for 'gunFor' (a new belt or drum, a hot barrel).",
         "ready: on the approach, not yet under fire, the distance from the enemy at which each man brings his rifle to the ready, as a share of rifle range (ranges.bound), by his own number between 'ready' [least, most]: the scouts and the wary first, the rest trotting on with rifles at the port.",
@@ -117660,6 +117731,7 @@
       rout: [0.55, 0.27],
       react: { rise: 1.4, leash: 10, calm: 3, ground: [0, 1], raw: 1.5, up: [0, 2.5], settle: [0, 1.5], back: [0, 2], break: [0, 2.5], rally: [0, 2] },
       watch: { open: 0.75, cover: 0.5, works: 0.3, keep: [25, 45], sentries: 2, turn: [40, 80], far: 600, easy: 0.3, glasses: 0.35 },
+      bare: 0.3,
       scan: { own: 0.22, every: [4, 9], arc: 0.6, rest: 0.4, lying: 0.3, rate: 1.6, back: 0.12 },
       pause: { every: [8, 14], for: [2, 3.5], gun: [25, 40], gunFor: [3, 4.5] },
       ready: [0.6, 2.4],
@@ -122233,7 +122305,7 @@
       }
       const keep4 = W2.keep[0] + (W2.keep[1] - W2.keep[0]) * roll(this.seed, u.id, m.n, 115), win = Math.floor((t + keep4 * roll(this.seed, u.id, m.n, 116)) / keep4);
       if (near2 >= W2.far && roll(this.seed, u.id, m.n, win, 118) < W2.easy) return "idle";
-      const lying = m.cover === "works" || m.cover === "building" ? W2.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W2.cover : W2.open;
+      const lying = this.bare(m) ? W2.open : m.cover === "works" || m.cover === "building" ? W2.works : m.cover === "woods" || m.cover === "rock" || m.cover === "wreck" || m.cover === "rough" || m.cover === "crest" ? W2.cover : W2.open;
       return roll(this.seed, u.id, m.n, win, 117) < lying ? "hide" : "wait";
     }
     /**
@@ -123805,9 +123877,23 @@
         m.until = Math.max(until2, this.b.t + d / BODY.pace + 0.5);
       } else m.v = Math.min(pace2, Math.max(1.4, d / BODY.rush));
     }
+    /**
+     * Squad life: on ground the rules call field works, with nothing before him all the same. The 3D field digs trenches
+     * there and gives most of the men a place at their wall (trenchesOn, digIn); where it has none (a man over their number,
+     * one who took the works from their owners, a field drawn without them) a whole line stood upright in the open to shoot.
+     * Such a man goes down as he would on any open ground.
+     */
+    bare(m) {
+      return this.life && m.cover === "works" && m.dig === void 0;
+    }
+    /** Which of those shoot from the knee (DR.life.bare), each man always the same way. */
+    knees(m) {
+      return roll(this.seed, m.n, 171) < DR.life.bare;
+    }
     /** The firing pose for where he lies: standing in fieldworks or at a window, kneeling in woods or behind rocks or a crest, lying in the open. */
     firePose(m) {
       if (m.role === "mg") return "lmg_burst";
+      if (this.bare(m)) return this.knees(m) ? "fire_kneel" : "fire_prone";
       switch (m.cover) {
         case "works":
         case "building":
@@ -123829,6 +123915,7 @@
      */
     lowPose(m) {
       if (m.role === "mg") return "hide";
+      if (this.bare(m)) return this.knees(m) ? "cower" : "hide";
       switch (m.cover) {
         case "works":
         case "building":
@@ -124581,11 +124668,11 @@
           m.aim = void 0;
           m.until = t + 2;
         } else if (r < 0.35) {
-          m.pose = "cower";
+          m.pose = this.bare(m) ? this.lowPose(m) : "cower";
           m.aim = void 0;
           m.until = t + 2 + r * 4;
         } else {
-          m.pose = m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
+          m.pose = this.bare(m) ? this.firePose(m) : m.cover === "works" || m.cover === "building" ? "fire_kneel" : "fire_prone";
           m.aim = this.aimAt(m, e);
           m.until = t + 2 + r * 3;
         }
@@ -125986,7 +126073,7 @@
     /** A team's weapon's work as it is first seen (atWork): set up where it stands if its team stands, its own dice drawn. */
     work(sq, g2) {
       const u = sq.u, t = this.b.t, C5 = DR.teamwork, r = (i) => roll(this.seed, u.id, g2.n, i);
-      const lerp = (p, x) => p[0] + (p[1] - p[0]) * x;
+      const lerp2 = (p, x) => p[0] + (p[1] - p[0]) * x;
       const B3 = C5.barrel.quick.includes(this.armyKey(u.nat)) ? C5.barrel.change : C5.barrel.cool;
       const still = sq.phase !== "flee" && g2.v === 0 && !MOVING.has(g2.pose);
       const [a, l] = this.slot(sq, g2, "line");
@@ -125994,19 +126081,19 @@
         at: still ? [g2.x, g2.y] : void 0,
         slot: still ? toWorld(u, u.face, a, l) : void 0,
         set: still ? t : Infinity,
-        per: lerp(C5.sweep.every, r(260)),
+        per: lerp2(C5.sweep.every, r(260)),
         ph: r(261),
         on: false,
-        spell: t + lerp(C5.open, r(262)),
+        spell: t + lerp2(C5.open, r(262)),
         hot: 0,
-        limit: lerp(B3, r(263)),
+        limit: lerp2(B3, r(263)),
         from: t,
-        stay: lerp(C5.move.after, r(264)),
-        most: lerp(C5.move.most, r(265)),
+        stay: lerp2(C5.move.after, r(264)),
+        most: lerp2(C5.move.most, r(265)),
         moves: 0,
-        ammo: lerp(g2.role === "hmg" ? C5.supply.mg.start : C5.supply.mortar.start, r(266)),
+        ammo: lerp2(g2.role === "hmg" ? C5.supply.mg.start : C5.supply.mortar.start, r(266)),
         burnt: 0,
-        jamAt: lerp(C5.jam.every, r(443))
+        jamAt: lerp2(C5.jam.every, r(443))
       };
     }
     /** The army whose drawn weapons a block's are (DR.teamwork.seat.right): its nation's (the Commonwealth's Britain's), letters only. */
@@ -134575,14 +134662,14 @@
     return meant2 ? `${upFirst(a)} rams ${b}${ends}` : `${upFirst(a)} and ${b} collide${ends}`;
   }
   function howWords(f) {
-    const apart3 = f.boom !== void 0 ? " and blows apart" : "";
+    const apart4 = f.boom !== void 0 ? " and blows apart" : "";
     switch (f.how) {
       case "explode":
         return "blows up in the air";
       case "flamer":
-        return `goes down in flames${apart3}`;
+        return `goes down in flames${apart4}`;
       case "burn":
-        return `goes down burning${apart3}`;
+        return `goes down burning${apart4}`;
       case "wing":
         return "loses a wing and goes down";
       case "tail":
@@ -134594,7 +134681,7 @@
       case "breakup":
         return "breaks up in the air";
       case "struck":
-        return f.cause === "debris" ? "is hit by flying wreckage and goes down" : "is struck by a falling aircraft and goes down";
+        return f.cause === "debris" ? "is hit by flying wreckage and goes down" : `is struck by a falling ${f.foe ? "fighter" : "aircraft"} and goes down`;
       case "collide":
         return "goes down in a collision";
       default:
@@ -138956,7 +139043,7 @@
     const F2 = SKY.fate;
     let how, cause, wth;
     if (pair2) {
-      how = "collide";
+      how = pair2.cause === "ram" ? "collide" : "struck";
       cause = pair2.cause;
       wth = pair2.fid;
     } else {
@@ -139247,8 +139334,8 @@
   }
 
   // ../../src/battle/air/rules.ts
-  var AIR_RULES = ["units", "day", "aces"];
-  var set = { units: false, day: false, aces: false };
+  var AIR_RULES = ["units", "day", "aces", "crash"];
+  var set = { units: false, day: false, aces: false, crash: false };
   function airRules(to) {
     if (to) {
       for (const k of AIR_RULES) if (k in to) set[k] = !!to[k];
@@ -139256,6 +139343,117 @@
     const G5 = globalThis;
     const forced3 = String(G5.TC_AIRRULES ?? G5.process?.env?.TC_AIRRULES ?? "").split(",").map((x) => x.trim());
     return Object.fromEntries(AIR_RULES.map((k) => [k, set[k] || forced3.includes(k)]));
+  }
+
+  // ../../src/battle/air/crash.ts
+  var lerp = (rng, [a, b]) => a + rng.next() * (b - a);
+  var frameOf = (engines, ftr) => SKY.crash.frame[ftr ? engines > 1 ? "ftr2" : "ftr1" : engines > 2 ? "bmr4" : "bmr2"];
+  function placeOf5(slot, box) {
+    const B3 = SKY.crash.box, [span2, long] = frameOf(box.engines, false);
+    const clear = box.open === "loose" ? B3.loose : B3.clear, wide3 = box.open === "broken" ? 2 : 1, high = box.open === "broken" ? 4 / 3 : 1;
+    const across = span2 + clear, back = long + clear, lat = across + clear, row2 = B3.row * (clear / B3.clear) / 0.9;
+    const v = B3.vic[Math.floor(slot / 3) % 8], w = B3.wing[slot % 3], trail = Math.floor(slot / 24);
+    const depth = B3.vic[7][1] * row2 + back + long + clear;
+    return [(v[0] * lat + w[0] * across) * wide3, -(v[1] * row2 + w[1] * back + trail * depth), (v[2] - 4 * trail) * B3.step * high];
+  }
+  function apart3(c1, h1, c2, h2) {
+    const r = [c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]];
+    const dot = (a2, b2) => a2[0] * b2[0] + a2[1] * b2[1] + a2[2] * b2[2];
+    const a = dot(h1, h1), e = dot(h2, h2), b = dot(h1, h2), c = dot(h1, r), f = dot(h2, r), d = a * e - b * b;
+    const one2 = (v) => v < -1 ? -1 : v > 1 ? 1 : v;
+    let s = d > 1e-9 ? one2((b * f - c * e) / d) : 0;
+    const t = one2((b * s + f) / e);
+    s = one2((b * t - c) / a);
+    return Math.hypot(r[0] + h1[0] * s - h2[0] * t, r[1] + h1[1] * s - h2[1] * t, r[2] + h1[2] * s - h2[2] * t);
+  }
+  function wayDown(rng, f, box, from2, vel) {
+    const C5 = SKY.crash, V = box.speed;
+    const sink = lerp(rng, SKY.fate.fallV[f.how]), slew = f.roll * lerp(rng, C5.slew), hold4 = f.how === "pilot" ? lerp(rng, C5.hold) : 0;
+    const drops = f.how === "wing" || f.how === "spin" || f.how === "explode" || f.how === "breakup" || f.how === "tail" && f.ftr;
+    const dive = f.how === "burn" || f.how === "flamer" ? lerp(rng, C5.dive.burning) : lerp(rng, C5.dive.steep);
+    const rolls = f.roll * (drops ? f.ftr ? C5.rolls.ftr : C5.rolls.bmr : 0) * 2 * Math.PI;
+    const out = [];
+    let at5 = [...from2], hd = Math.atan2(vel[0], vel[1] + V), gam = Math.atan2(vel[2], Math.hypot(vel[0], vel[1] + V)), bank = 0;
+    let v = [vel[0], vel[1] + V, vel[2]], spd = Math.hypot(...v);
+    for (let t = 0; t <= C5.look; t += C5.dt) {
+      const cg = Math.cos(gam), sh = Math.sin(hd), ch = Math.cos(hd);
+      const nose = [cg * sh, cg * ch, Math.sin(gam)], cb = Math.cos(bank), sb = Math.sin(bank);
+      const wing = [ch * cb + nose[2] * sh * sb, -sh * cb + nose[2] * ch * sb, -cg * sb];
+      out.push({ t, at: [...at5], nose, wing });
+      const side6 = slew * Math.exp(-t / C5.slewFor);
+      if (drops) {
+        const k = C5.drag * (f.how === "spin" ? 1.6 : 1) * C5.dt;
+        v = [v[0] - v[0] * k + side6 * ch * C5.dt, v[1] - v[1] * k - side6 * sh * C5.dt, v[2] + (-sink - v[2]) * 0.6 * C5.dt];
+        gam += (-1.13 - gam) * 1.2 * C5.dt;
+        bank += rolls * Math.min(1, t / 0.8) * C5.dt;
+        hd += f.roll * 0.6 * C5.dt;
+      } else if (t < hold4) {
+        v = [v[0] + side6 * ch * C5.dt, v[1] - side6 * sh * C5.dt, v[2]];
+      } else {
+        gam += (-dive - gam) * (f.how === "pilot" ? 1.2 : 0.6) * C5.dt;
+        bank += (f.roll * 0.5 - bank) * 1.5 * C5.dt;
+        hd += f.roll * (f.how === "tail" ? 0.25 : f.how === "pilot" ? 0.05 : 0.2) * C5.dt + side6 / Math.max(spd, 40) * C5.dt;
+        spd += -9.81 * Math.sin(gam) * 0.6 * C5.dt;
+        v = [Math.cos(gam) * Math.sin(hd) * spd, Math.cos(gam) * Math.cos(hd) * spd, Math.sin(gam) * spd];
+      }
+      at5 = [at5[0] + v[0] * C5.dt, at5[1] + (v[1] - V) * C5.dt, at5[2] + v[2] * C5.dt];
+    }
+    return out;
+  }
+  function touch(way, f, box, c, over) {
+    const C5 = SKY.crash, [span2, long] = frameOf(f.engines, f.ftr), [bs, bl] = frameOf(box.engines, false);
+    const wreck = f.how === "explode" || f.how === "breakup";
+    const s = span2 * (wreck ? C5.wreck : 1) * 0.5, l = long * (wreck ? C5.wreck : 1) * 0.5, near2 = C5.thick[f.ftr ? "ftr" : "bmr"], far2 = s + l + bs + bl;
+    for (const p of way) {
+      const o = over ? over(p.t) : null;
+      const m = o ? [c[0] + o[0], c[1] + o[1], c[2] + o[2]] : c;
+      if (Math.abs(p.at[0] - m[0]) > far2 || Math.abs(p.at[1] - m[1]) > far2 || Math.abs(p.at[2] - m[2]) > far2) continue;
+      const nose = [p.nose[0] * l, p.nose[1] * l, p.nose[2] * l], wing = [p.wing[0] * s, p.wing[1] * s, p.wing[2] * s];
+      const body = [0, bl * 0.5, 0], wings3 = [bs * 0.5, 0, 0], root = [m[0], m[1] + bl * 0.15, m[2]];
+      if (Math.min(apart3(p.at, nose, m, body), apart3(p.at, nose, root, wings3), apart3(p.at, wing, m, body), apart3(p.at, wing, root, wings3)) <= near2) return p.t;
+    }
+    return -1;
+  }
+  var wild = (rng, how) => rng.chance(SKY.crash.wild[how] ?? 0);
+  function passAt(rng, pass, at5) {
+    const A3 = SKY.crash.attack[pass], d = lerp(rng, A3.off), s = lerp(rng, A3.speed), side6 = rng.chance(0.5) ? 1 : -1;
+    const [x, y, z] = A3.from, l = Math.hypot(x, y, z), way = [x / l * side6, y / l, z / l];
+    const miss = SKY.crash.aim;
+    const mark3 = [at5[0] + rng.range(-miss, miss), at5[1] + rng.range(-miss, miss), at5[2] + rng.range(-miss, miss) * 0.6];
+    return { from: [mark3[0] + way[0] * d, mark3[1] + way[1] * d, mark3[2] + way[2] * d], vel: [-way[0] * s, -way[1] * s, -way[2] * s] };
+  }
+  function crashThrough(rng, f, box) {
+    if (box.n < 1 || !wild(rng, f.how)) return null;
+    const C5 = SKY.crash, own2 = f.ftr ? -1 : rng.int(box.n + 1);
+    const slots = Array.from({ length: box.n + (f.ftr ? 0 : 1) }, (_, k) => k).filter((k) => k !== own2);
+    const start2 = f.ftr ? passAt(rng, f.pass ?? "quarter", placeOf5(slots[rng.int(slots.length)], box)) : { from: placeOf5(own2, box), vel: [0, 0, 0] };
+    const way = wayDown(rng, f, box, start2.from, start2.vel);
+    const met2 = slots.map((slot) => ({ slot, c: placeOf5(slot, box), at: -1 }));
+    for (const m of met2) m.at = touch(way, f, box, m.c);
+    const clear = [];
+    for (const m of met2.filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)) {
+      const first2 = way[0].at, blind = first2[1] < m.c[1] - 5;
+      const sudden = f.ftr || f.how === "wing" || f.how === "explode" || f.how === "breakup", guard = lerp(rng, C5.trouble);
+      const see2 = Math.max(C5.least, lerp(rng, C5.see) * (C5.slow - (C5.slow - C5.quick) * box.skill) + (blind ? C5.behind : 0) - (sudden ? 0 : guard));
+      const pull2 = lerp(rng, box.engines > 2 ? C5.pull.bmr4 : C5.pull.bmr2);
+      const by2 = (t) => {
+        const s = Math.max(0, t - see2), most = C5.most / pull2;
+        return s < most ? 0.5 * pull2 * s * s : 0.5 * pull2 * most * most + C5.most * (s - most);
+      };
+      const ways = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0.7, 0, -0.7], [-0.7, 0, -0.7], [0.7, 0, 0.7], [-0.7, 0, 0.7]];
+      const safe = m.at > see2 && ways.some((w) => touch(way, f, box, m.c, (t) => {
+        const k = by2(t);
+        return [w[0] * k, 0, w[2] * k];
+      }) < 0);
+      if (safe) {
+        clear.push({ at: m.at, slot: m.slot, clear: true });
+        continue;
+      }
+      if (rng.chance(f.how === "explode" || f.how === "breakup" ? C5.kills.wreck : f.ftr ? C5.kills.ftr : C5.kills.bmr)) return { struck: { at: m.at, slot: m.slot, clear: false }, clear };
+      clear.push({ at: m.at, slot: m.slot, clear: true });
+      return { struck: null, clear };
+    }
+    return clear.length ? { struck: null, clear } : null;
   }
 
   // ../../data/battle/air-units.json
@@ -139709,6 +139907,12 @@
       __publicField(this, "aces", /* @__PURE__ */ new Map());
       __publicField(this, "aceM", /* @__PURE__ */ new Map());
       __publicField(this, "aceRng", null);
+      /**
+       * (Switch 'crash', crash.ts) The bombers about to be struck by one going down, until each is; the ways down through
+       * the box are flown from a stream of their own (fork 101). Null off.
+       */
+      __publicField(this, "crashRng", null);
+      __publicField(this, "strikes", []);
       __publicField(this, "vets", /* @__PURE__ */ new Map());
       __publicField(this, "vetHold", /* @__PURE__ */ new Map());
       __publicField(this, "vetTold", /* @__PURE__ */ new Set());
@@ -139853,6 +140057,7 @@
       this.deal();
       this.arm();
       if (this.rules.aces) this.layAces();
+      if (this.rules.crash) this.crashRng = new Rng(ticket.seed).fork(101);
       if (this.troops) {
         const E = this.units.reduce((t, u) => t + (u.side === "att" && u.air === "ftr" ? u.n0 * reachOf4(u) : 0), 0);
         this.fireEach = E > 0 ? (this.place.forecast.fire ?? 0) / E : 0;
@@ -140229,10 +140434,10 @@
      * model that falls; one that was not shown brings none down. It keeps one model while it has an aircraft left, and
      * none once it has none: the last loss brings down whatever is left. At one model an aircraft it is the aircraft left.
      */
-    modelsAfter(u, s, ace = false) {
+    modelsAfter(u, s, ahead2 = 0) {
       if (u.n <= 0) return 0;
       const fell2 = u.figures0 - u.figures, owed = Math.floor((u.n0 - u.n) / u.per + 0.5);
-      const down = s ? this.stragShown.delete(s.id) ? 1 : 0 : owed > fell2 || ace && owed >= fell2 ? 1 : 0;
+      const down = s ? this.stragShown.delete(s.id) ? 1 : 0 : owed + ahead2 > fell2 ? 1 : 0;
       return Math.max(1, u.figures - down);
     }
     /**
@@ -141185,11 +141390,12 @@
           const ace = this.aceRng ? this.aceLoss(u, by2, fall2.back) : void 0;
           const alt = s ? Math.max(0, this.shownAlt(u) - s.down) : this.shownAlt(u);
           const before = u.figures;
-          u.figures = this.modelsAfter(u, s, !!ace?.fell);
+          u.figures = this.modelsAfter(u, s, ace?.fell ? 1 : 0);
           lost.push({ u, fall: fall2, by: by2, s, alt, fid: this.fid++, seat: seat5, gun: gun2, models: before - u.figures, ...ace ? { ace } : {} });
         }
         if (this.show && owed > 0 && u.n > 0) hit.push([u, owed, due]);
       }
+      if (this.strikes.length) this.strikesDue(lost);
       if (lost.length) this.fated(lost);
       for (const [u, owed, due] of hit) this.hitShown(u, owed, due);
     }
@@ -141240,8 +141446,8 @@
       for (const L3 of lost) {
         const { u, s } = L3;
         const other5 = pair2.get(L3);
-        const near2 = u.air === "bmr" && !s && u.state === "steady" && !this.place.night ? this.recent.find((r) => r.box === u.id && !r.used && this.t - r.t >= F2.near.min) : void 0;
-        const fate = fateOf2(this.lookRng, this.sceneOf(L3, near2), this.fates, other5 ? { fid: other5.fid, cause: "ram" } : void 0);
+        const near2 = !this.crashRng && u.air === "bmr" && !s && u.state === "steady" && !this.place.night ? this.recent.find((r) => r.box === u.id && !r.used && this.t - r.t >= F2.near.min) : void 0;
+        const fate = fateOf2(this.lookRng, this.sceneOf(L3, near2), this.fates, other5 ? { fid: other5.fid, cause: "ram" } : L3.struck ? { fid: L3.struck.fid, cause: L3.struck.wreck ? "debris" : "falling" } : void 0);
         if (fate.how === "struck" && near2) {
           for (const r of this.recent) if (r.fid === near2.fid) r.used = true;
         }
@@ -141253,8 +141459,12 @@
           kind: kindOf4(fate.how),
           fid: L3.fid,
           ...meant2.has(L3) ? { meant: true } : {},
+          ...L3.struck?.foe ? { foe: true } : {},
           captured: L3.fall.back || L3.fall.over !== "enemy" ? 0 : fate.chutes + (fate.out ?? 0)
         });
+      }
+      if (this.crashRng) {
+        for (const L3 of lost) if (!pair2.has(L3) && !L3.struck && !L3.s) this.crash(L3, falls.get(L3));
       }
       const told3 = /* @__PURE__ */ new Set();
       for (const L3 of lost) {
@@ -141280,6 +141490,79 @@
           const b = B3.all[L3.seat];
           this.shownSay("air:named", u, `That was ${b.name}, with ${b.missions} ${B3.flown}s flown.`, { bomber: toldOf2(B3, L3.seat), fid: L3.fid });
         }
+      }
+    }
+    /**
+     * (Switch 'crash', crash.ts) One of this tick's losses flown down through the box it was in, or, a fighter, the box it
+     * was firing on. A bomber it runs into is lost too, when it comes to her (strikesDue); those who pushed clear in time
+     * are told to the scene, which shows it. Only through a level box by day, where the bombers fly close together: a
+     * carrier's strike groups go to their own attacks apart, and a straggler is clear of the rest already.
+     */
+    crash(L3, fall2) {
+      const { u } = L3, ftr = u.air === "ftr";
+      if (this.place.night) return;
+      const at5 = ftr ? [...u.fire].sort((a, b) => b.rate - a.rate).map((f) => this.unit(f.on)).find((v) => v?.air === "bmr") : u;
+      if (!at5 || at5.n < 1 || at5.strike === "dive" || at5.strike === "torpedo" || !ftr && off2(at5)) return;
+      const engines = enginesOf(at5.model);
+      if (engines < 2) return;
+      const box = {
+        n: at5.n,
+        engines,
+        speed: SKY.speed.bmr,
+        open: at5.state === "steady" ? "tight" : at5.state === "wavering" ? "loose" : "broken",
+        skill: this.handsOf(at5)
+      };
+      const met2 = crashThrough(this.crashRng, {
+        how: fall2.how,
+        roll: fall2.roll ?? 1,
+        ftr,
+        engines: ftr ? fighterEngines(u.model) : engines,
+        ...ftr ? { pass: u.fire.find((f) => f.on === at5.id)?.pass } : {}
+      }, box);
+      if (!met2) return;
+      const tenth5 = (t) => Math.round(t * 10) / 10;
+      if (met2.clear.length) fall2.clear = { box: at5.id, at: met2.clear.map((m) => tenth5(m.at)) };
+      if (!met2.struck) return;
+      if (this.strikes.filter((x) => x.box === at5.id).length >= at5.n) return;
+      fall2.strikes = { box: at5.id, at: tenth5(met2.struck.at) };
+      this.strikes.push({
+        at: this.t + met2.struck.at / SKY.scale,
+        box: at5.id,
+        fid: L3.fid,
+        wreck: fall2.how === "explode" || fall2.how === "breakup",
+        foe: ftr,
+        by: ftr ? u.id : L3.by
+      });
+      if (!L3.models && u.n > 0) {
+        const before = u.figures;
+        u.figures = this.modelsAfter(u, null, 2);
+        L3.models = before - u.figures;
+      }
+    }
+    /** (Switch 'crash') How good a box's pilots are, 0 to 1: how far through their tours its crews are where they are known, else a middling one. */
+    handsOf(b) {
+      const B3 = this.seated.get(b.id);
+      if (!B3?.form.length) return 0.5;
+      return clamp013(B3.form.reduce((t, k) => t + Math.min(1, B3.all[k].missions / SKY.crash.tour), 0) / B3.form.length);
+    }
+    /**
+     * (Switch 'crash') The bombers struck now, each a whole aircraft more than its box was owed: the count, the nerve it
+     * costs the rest and the model that falls are any loss's. Its box gone meanwhile, nothing is there to strike.
+     */
+    strikesDue(lost) {
+      const due = this.strikes.filter((x) => x.at <= this.t + 1e-9);
+      if (!due.length) return;
+      this.strikes = this.strikes.filter((x) => x.at > this.t + 1e-9);
+      for (const x of due) {
+        const u = this.unit(x.box);
+        if (!u || off2(u) || u.n < 1) continue;
+        const seat5 = this.seatDown(u, null);
+        u.n--;
+        u.mor = clamp013(u.mor - SKY.morale.perLoss / u.n0);
+        const fall2 = drawFall(this.crashRng, u.air, u.side === "att" ? "enemy" : "own", this.place.saved[u.side]);
+        const before = u.figures;
+        u.figures = this.modelsAfter(u, null, 2);
+        lost.push({ u, fall: fall2, by: x.by, s: null, alt: this.shownAlt(u), fid: this.fid++, seat: seat5, gun: null, models: before - u.figures, struck: x });
       }
     }
     /** The chance a fighter lost in the same moment as the bomber it was firing on rammed it on purpose (fates.ts ramShare). */
@@ -161532,8 +161815,8 @@ ${next.text}` : ""}` : next ? next.also : "";
     const where2 = n.league ? `is a member of ${LEAGUE.name} and at peace with you` : at5 === 0 ? "is neutral and at peace with you" : Math.abs(at5) === 1 ? `is neutral, leans toward ${blocOf(at5 > 0 ? "axis" : "allies")}, and is at peace with you` : `is ${TRACK_PHRASE[n.align]}, but at peace with you`;
     const r = target >= 0 ? s.regions[target] : null;
     const theirs = s.human ? n.atWar.filter((x) => allied(s, s.human, x) && !!s.nations[x]?.alive) : [];
-    const apart3 = theirs.length ? ` It is at war with ${listOf11(theirs.map((x) => theName2(s, x)))}, your ${theirs.length === 1 ? "ally" : "allies"}: that war is yours to declare, or ${newsName(n)}'s to bring.` : "";
-    const lead2 = r ? `Your army is about to cross the frontier into ${r.name}. ${The3} ${where2}. Marching in means war.${apart3}` : `${The3} ${where2}.${apart3}`;
+    const apart4 = theirs.length ? ` It is at war with ${listOf11(theirs.map((x) => theName2(s, x)))}, your ${theirs.length === 1 ? "ally" : "allies"}: that war is yours to declare, or ${newsName(n)}'s to bring.` : "";
+    const lead2 = r ? `Your army is about to cross the frontier into ${r.name}. ${The3} ${where2}. Marching in means war.${apart4}` : `${The3} ${where2}.${apart4}`;
     const mother = motherOf(s, on2);
     const his = f.friends.find((x) => x.nat === s.human)?.why;
     const ties = /* @__PURE__ */ new Map();

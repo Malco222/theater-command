@@ -202,13 +202,17 @@ namespace
 	}
 
 	/** The table laid at one eye and read at another (the chip's frames between two lays), against a table laid there:
-	 * puffs drawn by one and not the other, and points that differ. */
+	 * puffs drawn by one and not the other, and points that differ. Heaps with relief dim as the eye climbs past them
+	 * (AirSky::DimFrom, in the table's header), so theirs are told apart from the light of the eye the table was laid at:
+	 * how far that light is off, a share of it, is kept beside (Dimmer). */
 	struct Stale
 	{
 		int Eyes = 0, Missing = 0, Extra = 0;
 		long Points = 0, Differ = 0;
+		double Dimmer = 0.0;
 		void Add(const Stale& O)
 		{
+			Dimmer = std::max(Dimmer, O.Dimmer);
 			Eyes += O.Eyes;
 			Missing += O.Missing;
 			Extra += O.Extra;
@@ -225,6 +229,8 @@ namespace
 		Now.Lay(F, Moved, Drift, Sun, Light);
 		const ChipReader ReadThen(Then), ReadNow(Now);
 		const Vec Seen = Moved - Drift;
+		const float Dim = static_cast<float>(AirSky::DimFrom(F, Seen.Z) / AirSky::DimFrom(F, Eye.Z - Drift.Z));
+		Out.Dimmer = std::fabs(static_cast<double>(Dim) - 1.0);
 		std::map<int, int> ThenDrawn, NowDrawn;
 		for (int S = 0; S < Then.Laid(); ++S)
 			if (ReadThen.Drawn(S, Seen)) ThenDrawn[Then.SlotPuff(S)] = S;
@@ -244,7 +250,7 @@ namespace
 				const AirSkyChipCpp::FSkyChipOut A = ReadThen.At(Found->second, P, Seen), B = ReadNow.At(Each.second, P, Seen);
 				++Out.Points;
 				const double D = std::max({ std::fabs(A.At.x - B.At.x), std::fabs(A.At.y - B.At.y), std::fabs(A.At.z - B.At.z) }) +
-					1000.0 * std::max({ std::fabs(A.Colour.x - B.Colour.x), std::fabs(A.Colour.y - B.Colour.y), std::fabs(A.Colour.z - B.Colour.z), std::fabs(A.Colour.w - B.Colour.w),
+					1000.0 * std::max({ std::fabs(A.Colour.x * Dim - B.Colour.x), std::fabs(A.Colour.y * Dim - B.Colour.y), std::fabs(A.Colour.z * Dim - B.Colour.z), std::fabs(A.Colour.w - B.Colour.w),
 						std::fabs(A.Sheet.x - B.Sheet.x), std::fabs(A.Sheet.y - B.Sheet.y), std::fabs(A.Sheet.z - B.Sheet.z), std::fabs(A.Sheet.w - B.Sheet.w) });
 				if (D > 1e-3) ++Out.Differ;
 			}
@@ -454,6 +460,15 @@ int main(int Argc, char** Argv)
 			C.Eyes = { Vec(TX, TY - 6000.0, 5000.0), Vec(TX - 9000.0, TY + 9000.0, 3200.0), Vec(TX + 6000.0, TY + 500.0, 2100.0) };
 			Cases.push_back(C);
 		}
+		// (and a day of single clouds with relief, from under them, among them and over them: item 207)
+		if (!Rec.Board.Cloud.bDeck)
+		{
+			P.bFilm = P.bRelief = true;
+			C.Name += ", with relief";
+			C.F = AirSky::Lay(Rec.Board.Cloud, P);
+			C.Eyes = { Vec(TX, TY - 6000.0, 5000.0), Vec(TX - 2000.0, TY + 3000.0, 1300.0), Vec(TX + 3000.0, TY, 200.0) };
+			Cases.push_back(C);
+		}
 	}
 
 	std::vector<Limit> Limits;
@@ -625,6 +640,7 @@ int main(int Argc, char** Argv)
 	                   std::to_string(Within.Eyes) + " eyes: " + std::to_string(Within.Missing) + " puffs missing, " + std::to_string(Within.Extra) + " extra, " + std::to_string(Within.Differ) + " of " +
 	                       std::to_string(Within.Points) + " points differ",
 	                   "none (the chip's frames between two lays draw what a lay there would)" });
+	Limits.push_back({ "and as bright, clouds with relief too", Within.Dimmer < 0.02, Num(100.0 * Within.Dimmer) + " in 100 off at most", "under 2 in 100, which no eye sees" });
 	Limits.push_back({ "a table read at its margin holds every puff drawn there", Margin.Missing == 0,
 	                   std::to_string(Margin.Eyes) + " eyes " + Num(0.95 * AirSky::Chip::Margin, 0) + " m off: " + std::to_string(Margin.Missing) + " puffs missing", "none" });
 	Limits.push_back({ "a lens told no cloud is in its picture has none", Looks.No > 0 && Looks.Wrong == 0,

@@ -2767,6 +2767,10 @@ namespace LandMen
 		// (release 2, SetLeaveWalk) block id -> the way to its side's own edge along y: -1 the attack's (y 0), +1 the defence's
 		std::map<int, int> BlockOwn;
 		bool bLeaveWalk = false;
+		bool bUpForShots = false; // (release 2, SetUpForShots)
+		/** How long before a round's firing clip a man who crawls up to it starts to rise (SetUpForShots), life seconds: half
+		 * a second to come up on a knee, the rest on aim. */
+		static constexpr double RiseLead = 0.85;
 		/** Uniforms that age (release 2, behind its switch, SetWorn): each block's side's months in the line (the
 		 * recording's sides.<side>.worn), the faded rows made from the armies' (one a row and wear, so no more sets of
 		 * men alike), and whether the look is on. */
@@ -4334,6 +4338,20 @@ namespace LandMen
 			return M.Stances[I];
 		}
 
+		/** Release 2 (SetUpForShots): the stance a crawling or creeping man comes up to for a round at T, a knee or his feet,
+		 * which the rules give him with that round and his own delay would bring too late; none where his stance at T stands. */
+		const Stance* UpFor(const Man& M, double T) const
+		{
+			if (!bUpForShots || M.Stances.empty()) return nullptr;
+			const double Tl = T - M.Info.Delay;
+			size_t I = 0;
+			while (I + 1 < M.Stances.size() && M.Stances[I + 1].T <= Tl) ++I;
+			if (I + 1 >= M.Stances.size() || M.Stances[I + 1].T > T + 0.02) return nullptr;
+			const Stance& Was = M.Stances[I];
+			const Stance& Now = M.Stances[I + 1];
+			return Was.Play == Stance::Gait && Was.Cl != Up && Now.Play == Stance::Hold && Now.bFiring && Now.Cl != Prone ? &Now : nullptr;
+		}
+
 		void PlanShots(Man& M)
 		{
 			// (Planned again whenever rounds are booked: a live battle's come a delta at a time. What was already shown
@@ -4344,7 +4362,8 @@ namespace LandMen
 			for (size_t I = 0; I < M.Shots.size(); ++I)
 			{
 				Shot& Sh = M.Shots[I];
-				const Stance& St = M.Stances.empty() ? Stance() : StanceAt(M, Sh.T);
+				const Stance* const Rising = Sh.W == Weapon::Rifle || Sh.W == Weapon::At ? UpFor(M, Sh.T) : nullptr;
+				const Stance& St = Rising ? *Rising : M.Stances.empty() ? Stance() : StanceAt(M, Sh.T);
 				Sh.Rate2 = 1.f;
 				if (Sh.W == Weapon::Mortar)
 				{
@@ -4396,6 +4415,9 @@ namespace LandMen
 					Sh.Lead = Sh.W == Weapon::Grenade ? (C.ReleaseT >= 0.f ? C.ReleaseT : 0.95f) : (C.FlashT >= 0.f ? C.FlashT : 0.1f);
 					Sh.Start = Sh.T - Sh.Lead / Life;
 					Sh.End = Sh.Start + C.Long / Life;
+					// (and down again when the rules have him crawl on: he works his weapon there)
+					const size_t Then = Rising ? static_cast<size_t>(Rising - M.Stances.data()) + 1 : M.Stances.size();
+					if (Then < M.Stances.size() && M.Stances[Then].Play == Stance::Gait) Sh.End = std::min(Sh.End, std::max(Sh.T + 0.3 / Life, M.Stances[Then].T + M.Info.Delay));
 				}
 			}
 			// A burst ends before his next round whatever it is: one fired on the move just after it included (its bullets
@@ -5381,6 +5403,17 @@ namespace LandMen
 						}
 					}
 				}
+				// (release 2, SetUpForShots: and a man who crawls up to the very round he fires comes up in time to be on aim)
+				if (bUpForShots && !M.bLeaving && M.ChCursor + 1 < M.Stances.size() && M.Shown != static_cast<int>(M.ChCursor) + 1 && M.EndClass != Up)
+				{
+					for (size_t I = M.ShotCur; I < M.Shots.size() && M.Shots[I].Start <= Now + RiseLead / Life; ++I)
+					{
+						if (M.Shots[I].How != Shot::Clip || M.Shots[I].T < Now || UpFor(M, M.Shots[I].T) != &M.Stances[M.ChCursor + 1]) continue;
+						Want = static_cast<int>(M.ChCursor) + 1;
+						Until = M.Shots[I].Start - 0.1 / Life;
+						break;
+					}
+				}
 				if (!M.bLeaving && M.Shown == static_cast<int>(M.ChCursor) + 1 && Want == static_cast<int>(M.ChCursor)) Want = M.Shown;
 				if (Want != M.Shown && Want >= 0)
 				{
@@ -6301,6 +6334,7 @@ namespace LandMen
 
 	void Crowd::SetGore(bool bOn) { Inner->bGore = bOn; }
 	void Crowd::SetLeaveWalk(bool bOn) { Inner->bLeaveWalk = bOn; }
+	void Crowd::SetUpForShots(bool bOn) { Inner->bUpForShots = bOn; }
 	bool Crowd::Leaving(int Man) const
 	{
 		const Impl::Man& Mn = Inner->Men[static_cast<size_t>(Man)];
@@ -7764,6 +7798,18 @@ namespace LandMen
 	{
 		const auto Found = Inner->Soldiers.find(FileArmy);
 		return Found == Inner->Soldiers.end() ? nullptr : Found->second.get();
+	}
+
+	bool Crowd::HoldsTube(int Man) const
+	{
+		static const std::string Tail = "_bazooka";
+		const Soldier* Own = Man >= 0 && static_cast<size_t>(Man) < Inner->Men.size() ? SoldierOf(Man) : nullptr;
+		if (!Own) return false;
+		for (const auto& Row : Inner->Soldiers)
+		{
+			if (Row.second.get() == Own) return Row.first.size() > Tail.size() && Row.first.compare(Row.first.size() - Tail.size(), Tail.size(), Tail) == 0;
+		}
+		return false;
 	}
 
 	float Crowd::LieOf(int Man) const { return Inner->Men[static_cast<size_t>(Man)].Lie; }

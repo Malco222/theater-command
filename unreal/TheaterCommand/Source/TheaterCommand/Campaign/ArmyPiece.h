@@ -317,6 +317,9 @@ private:
 	TObjectPtr<UProceduralMeshComponent> Mast; // the pole, its finial and the plate
 	float StandardScale = 1.0f, StandardTilt = 0.0f;
 	FVector StandardFoot = FVector::ZeroVector; // where the standard stands, in the piece's own space
+	double StandardHangs = 0.0; // (release 2, tc.Map.FlagsHome) how high over its foot the lowest thing on it ends, at life size
+	/** Where the standard's own foot lies as it stands now: let down along its pole when it has grown (Campaign/MapStandard.h), or else at StandardFoot. In the piece's own space, before it is turned to the eye. */
+	FVector StandardStands() const;
 	void ApplyStandard();
 	/** A point of the standard as it stands now, grown and leaning, in the piece's own space. */
 	FVector OnStandard(const FVector& Point) const;

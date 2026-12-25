@@ -6141,6 +6141,12 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 		return OneView.ProjectWith(WordMiddle, Map->SurfacePoint(MapPoint.X, MapPoint.Y, Lift), OutScreen);
 	};
 	const float Provinces = FMath::GetMappedRangeValueClamped(FVector2f(6500.0f, 8500.0f), FVector2f(0.8f, 0.0f), Distance);
+	// (release 2, tc.Map.NamesUnder: under an army that has come to stand on it a province's name sinks back, and is there again when it marches)
+	TArray<FVector> Armies;
+	if (Provinces > 0.01f && ACampaignMapActor::NamesUnderWanted())
+	{
+		Map->ArmyRounds(Armies);
+	}
 	for (const ACampaignMapActor::FMapWord& Word : Map->GetMapWords())
 	{
 		WordMiddle = Map->MapToWorld((Word.From.X + Word.To.X) * 0.5, (Word.From.Y + Word.To.Y) * 0.5);
@@ -6164,7 +6170,7 @@ void ACampaignPlayerController::GetMapLetters(TArray<FMapLetter>& Out) const
 				Name.Along = -Name.Along;
 				Name.Up = -Name.Up;
 			}
-			Name.Alpha = Provinces;
+			Name.Alpha = Provinces * (ACampaignMapActor::ArmyOnWord(Armies, Word.From, 0.55 * Word.Height * Word.Text.Len(), Word.Height) ? 0.22f : 1.0f);
 			Name.bShadowed = Word.bOverRoofs;
 			continue;
 		}

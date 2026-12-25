@@ -225,6 +225,7 @@ void AAirBattle::StraightOn()
 		}
 		AirDesk::KeepLasting(S.Show.Effects);
 		S.Show.Advance(S.BattleT);
+		TrailsFly(); // (and the high bombers' trails: each step laid where it was flown, not one straight piece over them all)
 		S.Cut.Flew(S.BattleT - Was, S.Board.Scale);
 		bLookSet = false; // (kilometres on in one frame: the eye is put there, not swept)
 	}

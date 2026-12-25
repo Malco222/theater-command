@@ -714,6 +714,10 @@ namespace LandMen
 		 * LeftUnseen). Dead men, men aboard, riders and vehicles as before. Off unless set: every man as before.
 		 */
 		void SetLeaveWalk(bool bOn);
+		/** Release 2 "launchers": a man whom the rules have crawl or creep up to the very round he fires on a knee or his feet
+		 * comes up in time and is on aim as it goes off (his stance changes run a little late, so that round found him still
+		 * on his belly, his weapon across his back). False: as before. Before Begin. */
+		void SetUpForShots(bool bOn);
 		/** A living man on his way off with his block (SetLeaveWalk), still drawn. */
 		bool Leaving(int Man) const;
 		/** A leaving man gone out of the picture: not drawn again, unless his block comes back on the list. */
@@ -832,6 +836,9 @@ namespace LandMen
 		int AddRiderLike(int Man);
 		/** The soldier file added under that name (AddSoldier), or none. */
 		const Soldier* SoldierFile(const std::string& FileArmy) const;
+		/** Whether man Man is drawn from an army's launcher file (soldier_<ARMY>_bazooka): a tube on his shoulder, no rifle in
+		 * his hands. */
+		bool HoldsTube(int Man) const;
 
 		/**
 		 * A round a man fires (the rounds' t, w, and by/k mapped to the man by Find). His shot is played so the flash

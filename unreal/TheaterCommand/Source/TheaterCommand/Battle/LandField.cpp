@@ -997,8 +997,8 @@ namespace LandField
 		double Reeds(double X, double Y, double Off) const;
 		/** The dug-in line's trenches (on trial, "trenches"): planned once everything that stands on the field stands, and dug
 		 * into the tiles when those are laid. The works about them then grow and are painted as the pasture they were dug in,
-		 * the grass trodden away beside them (Trodden). None in a city, nor on the rock of the desert and the south, whose
-		 * works are sangars of piled stone. */
+		 * the grass trodden away beside them (Trodden). None in a city. On the rock of the desert and the south sangars of piled
+		 * stone stand about them. */
 		LandTrench::Works Trench;
 		bool bTrenches = false;
 		void MakeTrenches();
@@ -1841,7 +1841,7 @@ namespace LandField
 		if (!Rg && !Sp && !Fd.Trial.empty() && Fd.Tried("fieldmonths") && Season != 7) FieldMonth = std::clamp(Season, 0, 12);
 		bFieldRows = !Fd.Trial.empty() && Fd.Tried("fieldrows") && !Fd.bNoRows;
 		bOpenRoads = !Fd.Trial.empty() && Fd.Tried("openroads"); // (MakeLanes; the bocage is left out there)
-		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && LookIs != LandScape::Look::Desert && LookIs != LandScape::Look::Med && !LandScape::IsCityField(Fd);
+		bTrenches = !Fd.Trial.empty() && !Fd.bNoTrenches && Fd.Tried("trenches") && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
 		bRivers = !Fd.Trial.empty() && Fd.Tried("rivers");
 		bRolling = !Fd.Trial.empty() && Fd.Tried("rollingground"); // (gentle rises and dips over the fields: on trial)
 		if (bRolling) LayRises();
@@ -2122,7 +2122,8 @@ namespace LandField
 		};
 		// On trial "openroads": a road the rules' field works are dug across runs on through them. (Their cells take the
 		// road's place, and from the air the lane was cut off at the digging's edge and began again behind it.) Two loose
-		// ends that face each other over nothing but dug ground, 250 m of it at the most, are joined by the nearest cells.
+		// ends that face each other over nothing but dug ground, 250 m of it at the most, are joined by the nearest cells (a
+		// lone square of the road left between two diggings is part of the way).
 		if (bOpenRoads && (Sp || Rg))
 		{
 			auto Dug = [this, C](int I, int J) {
@@ -2141,7 +2142,10 @@ namespace LandField
 					const int DI = Ends[B] % C - Ends[A] % C, DJ = Ends[B] / C - Ends[A] / C, N = std::max(std::abs(DI), std::abs(DJ));
 					bool bOver = !Met[B] && N > 1 && N < Least;
 					for (int K = 1; K < N && bOver; ++K)
-						bOver = Dug(Ends[A] % C + static_cast<int>(std::lround(static_cast<double>(DI) * K / N)), Ends[A] / C + static_cast<int>(std::lround(static_cast<double>(DJ) * K / N)));
+					{
+						const int I = Ends[A] % C + static_cast<int>(std::lround(static_cast<double>(DI) * K / N)), J = Ends[A] / C + static_cast<int>(std::lround(static_cast<double>(DJ) * K / N));
+						bOver = Dug(I, J) || (Get(I, J) && Degree(I, J) == 0);
+					}
 					if (!bOver) continue;
 					Least = N;
 					Best = static_cast<int>(B);
@@ -8896,18 +8900,24 @@ namespace LandField
 			{
 				if (Done[static_cast<size_t>(R) * Fd.Cols + C] || !IsWorks(C, R)) continue;
 				// (a column's squares from its first up; the columns beside it that start level with it, a road's own between)
-				int C1 = C, Deep = 1;
-				while (IsWorks(C, R + Deep)) ++Deep;
+				int C1 = C;
+				const auto DeepAt = [&](int K) {
+					int D = 1;
+					while (IsWorks(K, R + D)) ++D;
+					return D;
+				};
+				std::vector<int> Depths{ DeepAt(C) };
 				const auto Same = [&](int K) { return IsWorks(K, R) && !IsWorks(K, R - 1); };
 				while (Same(C1 + 1) || Same(C1 + 2))
 				{
 					C1 += Same(C1 + 1) ? 1 : 2;
-					int D = 1;
-					while (IsWorks(C1, R + D)) ++D;
-					Deep = std::max(Deep, D);
+					Depths.push_back(DeepAt(C1));
 				}
+				// (as deep as most of its columns: where one alone runs on into other works behind, the line isn't drawn back there)
+				std::nth_element(Depths.begin(), Depths.begin() + static_cast<std::ptrdiff_t>(Depths.size() / 2), Depths.end());
+				const int Deep = Depths[Depths.size() / 2];
 				for (int K = C; K <= C1; ++K)
-					for (int D = 0; IsWorks(K, R + D); ++D) Done[static_cast<size_t>(R + D) * Fd.Cols + K] = 1;
+					for (int D = 0; D < Deep + 2 && IsWorks(K, R + D); ++D) Done[static_cast<size_t>(R + D) * Fd.Cols + K] = 1;
 				if (C1 - C + 1 < 3 || Deep < 2) continue; // (a scrap: no room for a line)
 				LandTrench::Site S;
 				S.X0 = C * Fd.Cell;
@@ -8978,9 +8988,31 @@ namespace LandField
 		L.Near = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Near : nullptr; };
 		L.Built = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Built : nullptr; };
 		L.Far = [this, Inside](double X, double Y) { return Inside(X, Y) ? &TileList[TileAt(X, Y)].Far : nullptr; };
+		// (a dug-in line has 600 to 900 sandbags of 136 triangles, and what is built is drawn at any distance: far off each is
+		// a plain block, in the tile's BuiltFar)
+		struct Heap
+		{
+			Mesh Near, Far;
+		};
+		std::unordered_map<size_t, Heap> Heaps;
+		std::vector<MeshPlace> Before;
+		for (const Tile& T : TileList) Before.push_back({ T.Built.Points(), T.Built.Triangles.size() });
+		L.Sacks = [this, Inside, &Heaps](double X, double Y) { return Inside(X, Y) ? &Heaps[TileAt(X, Y)].Near : nullptr; };
+		L.SacksFar = [this, Inside, &Heaps](double X, double Y) { return Inside(X, Y) ? &Heaps[TileAt(X, Y)].Far : nullptr; };
 		L.Snow = SnowLay ? SnowIs : 0.0;
 		L.bWet = bWet;
 		Trench.Build(L);
+		for (size_t K = 0; K < TileList.size(); ++K)
+		{
+			Tile& T = TileList[K];
+			const auto Found = Heaps.find(K);
+			// (its own far level already, for its field walls: what the trenches built there belongs in it too)
+			if (!T.BuiltFar.Empty()) AddRest(T.BuiltFar, T.Built, {}, Before[K]);
+			else if (Found != Heaps.end()) T.BuiltFar = T.Built;
+			if (Found == Heaps.end()) continue;
+			AddRest(T.BuiltFar, Found->second.Far, {}, {});
+			AddRest(T.Built, Found->second.Near, {}, {});
+		}
 	}
 
 	/**
@@ -13346,6 +13378,15 @@ namespace LandField
 		return Byte(In->GroundColour(X, Y));
 	}
 
+	Ground::Town Ground::TownAt(double X, double Y) const
+	{
+		const LandScape::Region* Rg = In->Rg.get();
+		LandScape::Region::Paving P;
+		if (!Rg || !Rg->Paves() || !Rg->PavedAt(X, Y, 0.0, P)) return Town::None;
+		// (a ruined block's street lies so deep in brick dust that no sett shows: it takes a mark as its yards do)
+		return P.In > 0.0 && P.Dust < 0.5 ? Town::Setts : P.In > 0.0 || P.bYard ? Town::Grit : Town::None;
+	}
+
 	bool Ground::CornAt(double X, double Y) const
 	{
 		const Impl& G = *In;
@@ -13680,10 +13721,11 @@ namespace LandField
 			if (std::fabs(U - MU) > Reach || std::fabs(V - MV) > Reach) continue;
 			const double X = (CosW * U + SinW * V) * Back, Y = (CosW * V - SinW * U) * Back;
 			if (X < SX || X >= SX + Wide || Y < SY || Y >= SY + Wide || X < Box[0] || Y < Box[1] || X >= Box[2] || Y >= Box[3]) continue;
-			if (!InRaster(X, Y) || !Painted(Pix(X, Y)) || (OccR[Pix(X, Y)] & (OcHouse | OcNear | OcWall | OcVehicle | OcMan))) continue;
+			if (!InRaster(X, Y) || !Painted(Pix(X, Y)) || (OccR[Pix(X, Y)] & (OcHouse | OcNear | OcWall))) continue;
 			const double First = Bs.At[K][3] / 255.0;
 			const LandScape::Spot S = SpotAt(X, Y, true);
-			if (S.Ours < 0.5 || LandScape::BushAt(First, Rg->OverAt(S)) < 0.5) continue;
+			// (also where the picture has it faint: a faint one with nothing over it is a stain on the ground)
+			if (S.Ours < 0.5 || LandScape::BushAt(First, Rg->OverAt(S)) < 0.12) continue;
 			const uint64_t H = Hash(Hash(Seed ^ 0xB054ull, K), static_cast<uint64_t>(static_cast<int64_t>(std::floor(X))) * 73856093ull ^ static_cast<uint64_t>(static_cast<int64_t>(std::floor(Y))));
 			Placed P;
 			P.Kind = Bs.Kind;
@@ -13692,7 +13734,10 @@ namespace LandField
 			P.Z = static_cast<float>(Top(X, Y, nullptr));
 			P.Yaw = static_cast<float>(2.0 * Pi * Unit(H));
 			P.Scale = static_cast<float>(1.12 * Bs.At[K][2] / 100.0);
-			P.ScaleZ = P.Scale * static_cast<float>(0.8 + 0.5 * Unit(Mix(H)));
+			// (where men go they are trodden down, and where wheels and tracks go flat, but never gone: the ground's picture has
+			// them there too, and without the bush over it that read as a pool of oil)
+			const uint8_t Gone = OccR[Pix(X, Y)];
+			P.ScaleZ = P.Scale * static_cast<float>((0.8 + 0.5 * Unit(Mix(H))) * ((Gone & OcVehicle) ? 0.3 : (Gone & OcMan) ? 0.6 : 1.0));
 			const double Shade = 0.88 + 0.24 * Unit(Hash(H, 1));
 			P.Tint = Tint8(Shade * (0.96 + 0.1 * Unit(Hash(H, 2))), Shade, Shade * 0.97);
 			Out.push_back(P);
@@ -14187,8 +14232,14 @@ namespace LandField
 					// (a tuft here and there on ploughed or bare ground is a tuft, no clump of the meadow's)
 					if (bOwnGrass && Gr.Density < 0.7) P.Scale *= 0.55f;
 					// (on trial, "thickgrass": a clump is a metre and more across, so on a bank, a wall, a lane's side or the
-					// works, where the ground falls away under it, it is drawn in)
-					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02)) P.Scale *= 0.45f;
+					// works, where the ground falls away under it, it is drawn in; and as low as that, or it stands there like a
+					// shaving brush: lowest where men tread and dig)
+					if (G.bSlabs && G.Bases[static_cast<size_t>(P.Kind)].bGrass && (What == Drawn::Bank || What == Drawn::Wall || What == Drawn::Lane || What == Drawn::Works || Heap > 0.02))
+					{
+						const bool bTrodden = What == Drawn::Lane || What == Drawn::Works || Heap > 0.02;
+						P.Scale *= bTrodden ? 0.5f : 0.45f;
+						P.ScaleZ *= static_cast<float>((bTrodden ? 0.34 : 0.6) + 0.22 * Unit(Hash(H, 0x5A7Eull)));
+					}
 					// (on trial, "feet": nothing grows inside a bush's body, a trunk or a stack that would stand more than a
 					// hand's height over its foot, nor so near its edge that its blades would blow through the leaves; the
 					// short sward, a stone, what lies flat and what stands lower down a bank's flank stay)

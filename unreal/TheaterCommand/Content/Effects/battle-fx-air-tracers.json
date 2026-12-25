@@ -1,11 +1,11 @@
 {
- "what": "Tracers as thin sparks (the Battle rules card's \"Tracers as thin sparks\", row flyTracerLook, release 2 ON; Brian, 11 December 2026: 'the fire from the machine guns didn't look that real also'; his Bremen still showed fat soft salmon dashes like confetti, his Pearl Harbor still two solid pink-orange beams crossing the screen). Laid over battle-fx.json for an air battle by AAirBattle::Open when the row is on. A tracer is a burning pellet a few millimetres across: in gun camera film it is a short bright streak, a hot near-white middle with a thin coloured edge, as long as the round flies while the shutter is open. A film camera at 24 frames with a half-open shutter exposes 1/48 s, a game frame lasts 1/60 s: streak_s 1/60 s, about 15 m for a .50 (was 1/30 s, about 30 m, as long as a bomber). Thinner: body_px 5.4 (was 9.6) round a core_px 2.8 (was 3.2), so the Mac's upscaling and bloom, which about double a thin line, show it about 5 px wide on a half-size still (was about 8); a far one-piece tracer one_fan_px 4 (was 5.5); a cannon's tracer_wide 1.25 (was 1.5). A ship's light AA (aa25, aa40) no longer lays a hose: each round's tracer was joined to the one before by a soft line (fx-air r2), and a stream laid on an aircraft near the eye ran past it as a solid beam across the screen. Now each is its own short spark (streak_s 0.012 s, the ruled share of a fighter's), aa25's 1.15 and aa40's 1.35 times as wide (were 1.5 and 2.0), so a ship's guns throw rising strings of separate dots that curve down and burn out (burn_out_m, as ruled). US and British ships' tracers red-orange (nations us.ship, gb.ship; the M1 .50 and the Bofors' tracers were red: see sources); Japanese, German and Italian ships keep the ruled pale yellow. A gun past game.air_far.guns_from_m fired a standing dash every guns_dash_s (a ship's stood still over her deck as a cream slab); with guns_spark each of its tracer rounds flies as one small spark of its own (Battle::FarGunSpark), no more than guns_spark_most alight at once. Nothing else changes: one round in five a tracer on aircraft guns (Brian, 18 November), every round on aa40, the nations' colours, the cap on width near the eye, the room.",
+ "what": "Tracers as thin sparks (the Battle rules card's \"Tracers as thin sparks\", row flyTracerLook, release 2 ON; Brian, 11 December 2026: 'the fire from the machine guns didn't look that real also'; his Bremen still showed fat soft salmon dashes like confetti, his Pearl Harbor still two solid pink-orange beams crossing the screen). Laid over battle-fx.json for an air battle by AAirBattle::Open when the row is on. A tracer is a burning pellet a few millimetres across: in gun camera film it is a short bright streak, a hot near-white middle with a thin coloured edge, as long as the round flies while the shutter is open. A film camera at 24 frames with a half-open shutter exposes 1/48 s, a game frame lasts 1/60 s: streak_s 1/60 s, about 15 m for a .50 (was 1/30 s, about 30 m, as long as a bomber). Thinner: body_px 5.4 (was 9.6) round a core_px 2.8 (was 3.2), so the Mac's upscaling and bloom, which about double a thin line, show it about 5 px wide on a half-size still (was about 8); a far one-piece tracer one_fan_px 4 (was 5.5); a cannon's tracer_wide 1.25 (was 1.5). A ship's light AA (aa25, aa40) no longer lays a hose: each round's tracer was joined to the one before by a soft line (fx-air r2), and a stream laid on an aircraft near the eye ran past it as a solid beam across the screen. Now each is its own short spark (streak_s 0.012 s, the ruled share of a fighter's), aa25's 1.15 and aa40's 1.35 times as wide (were 1.5 and 2.0), so a ship's guns throw rising strings of separate dots that curve down and burn out (burn_out_m, as ruled). US and British ships' tracers red-orange (nations us.ship, gb.ship; the M1 .50 and the Bofors' tracers were red: see sources); Japanese, German and Italian ships keep the ruled pale yellow. A gun past game.air_far.guns_from_m fired a standing dash every guns_dash_s (a ship's stood still over her deck as a cream slab); with guns_spark each of its tracer rounds flies as one small spark of its own (Battle::FarGunSpark), no more than guns_spark_most alight at once. Nothing else changes: one round in five a tracer on aircraft guns (Brian, 18 November), every round on aa40, the nations' colours, the cap on width near the eye, the room. 25 December 2026 (the Mac's Midway: a Zero's rounds were straight cream bars, thicker than the carrier's gun barrels): an aircraft's rounds fade toward the tail as a ship's always did (tail_fade, core_tail_fade), so each is a hot head with a streak behind it; a little thinner (body_px 5, core_px 2.7, a cannon's tracer_wide 1.1); and the Japanese, German and Italian ones have an amber edge round their pale yellow heart, for a cream edge round a cream heart is one flat bar.",
  "sources": "Tracer burn: US .50 M1 tracer, red, traces to 1,969 yd (inetres.com, US .50 ammunition); 40 mm Bofors, USN tracer burns out about 5,000 yd (navweaps.com, 40 mm/56 Bofors); 20 mm Oerlikon tracer about 3.75 s (navweaps.com, 20 mm/70 Oerlikon). Streak length: speed times exposure (24 frames a second with a 180 degree shutter is 1/48 s; a 60 Hz frame 1/60 s); no source found for the gun cameras' own exposure.",
  "air_guns": {
   "tracers": {
    "streak_s": 0.0167,
-   "body_px": 5.4,
-   "core_px": 2.8,
+   "body_px": 5.0,
+   "core_px": 2.7,
    "one_fan_px": 4.0,
    "nations": {
     "us": {
@@ -13,12 +13,26 @@
     },
     "gb": {
      "ship": { "body": [226, 84, 52], "body_over": 1.0, "core": [255, 150, 80], "core_over": 1.35 }
-    }
+    },
+    "jp": { "body": [255, 150, 58], "body_over": 1.35, "core": [255, 214, 130], "core_over": 4.0 },
+    "de": { "body": [255, 150, 58], "body_over": 1.35, "core": [255, 214, 130], "core_over": 4.0 },
+    "it": { "body": [255, 150, 58], "body_over": 1.35, "core": [255, 214, 130], "core_over": 4.0 },
+    "default": { "body": [255, 150, 58], "body_over": 1.35, "core": [255, 214, 130], "core_over": 4.0 }
    }
+  },
+  "rifle": {
+   "tail_fade": 1.0,
+   "core_tail_fade": 0.9
+  },
+  "hmg": {
+   "tail_fade": 1.0,
+   "core_tail_fade": 0.9
   },
   "cannon20": {
    "streak_s": 0.0167,
-   "tracer_wide": 1.25
+   "tracer_wide": 1.1,
+   "tail_fade": 1.0,
+   "core_tail_fade": 0.9
   },
   "aa25": {
    "hose": 0,

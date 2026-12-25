@@ -745,7 +745,7 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			const bool bChosen = S.RideGroup >= 0 || !S.Hand.empty();
 			const FString Kicker = bChosen ? FString(TEXT("RIDING WITH")) : FString(TEXT("RIDING WITH \u00B7 THE VIEW FOLLOWS THE FIGHT"));
 			const FString Name = Wide(Ridden->Name);
-			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane));
+			FString Count = Wide(AirDesk::RideCount(S.Show.Planes(), Group, S.Subject.Plane, Ridden->Strength));
 			if (!Ridden->Doing.empty())
 			{
 				Count += (Count.IsEmpty() ? TEXT("") : TEXT(" \u00B7 ")) + Wide(Ridden->Doing);
@@ -1500,7 +1500,14 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 				Write(Figure, ShipsX, CY2 - 1.0, FigureFace, DeskInk, 22);
 				if (Sunk > 0)
 				{
-					Write(FString::Printf(TEXT("%d sunk"), Sunk), ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
+					// (those lost to fire are burnt out, not sunk: the picture behind the card still shows them afloat)
+					const int32 Ablaze = FMath::Clamp(S.Desk.ShipsAblaze(), 0, Sunk), Down = Sunk - Ablaze;
+					FString Lost = Down > 0 ? FString::Printf(TEXT("%d sunk"), Down) : FString();
+					if (Ablaze > 0)
+					{
+						Lost += FString(Lost.IsEmpty() ? TEXT("") : TEXT(", ")) + FString::Printf(TEXT("%d burnt out"), Ablaze);
+					}
+					Write(Lost, ShipsX + FMath::Max(34.0, WideOf(Figure, FigureFace) + 8.0), CY2, LineFace, DeskInk, 22);
 				}
 				CY2 += 24.0;
 			}
@@ -1894,7 +1901,7 @@ FSlateRect SAirBattleScreen::PaintStanding(const FGeometry& Geometry, FSlateWind
 	// (over: who won, by the side the card will name, for the seconds before it)
 	const int32 Won = !S.bOver ? -1 : S.Desk.Winner() == "att" ? 0 : S.Desk.Winner() == "def" ? 1 : -1;
 	const AirHudWords::Standing Stands = AirHudWords::StandingOf(S.Board, S.Desk.Head(), S.Desk.MySideIndex(), S.Words.TheirSide, bToFall,
-		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling());
+		S.Desk.ShipsHit(), S.Desk.ShipsSunk(), Won, S.Desk.StillFalling(), S.Desk.ShipsAblaze());
 	const FSlateFontInfo GoalFace = Typed(Won < 0 ? 11.0f : 13.0f, true, 20), WordFace = Typed(10.0f, true, 20), WhyFace = Typed(10.0f);
 	const FString GoalLine = Won < 0 ? Wide(Goal.Line()) : FString(Stands.Way > 0 ? TEXT("YOU WON THE AIR BATTLE") : TEXT("YOU LOST THE AIR BATTLE")), Word = Won < 0 ? Wide(Stands.Word) : FString();
 	FString Why = Wide(Stands.Why);
@@ -2340,10 +2347,32 @@ void SAirBattleScreen::PaintSkyMap(const FGeometry& Geometry, FSlateWindowElemen
 		const double TopX = FMath::Max(M.X + 5.0, FMath::Min(X, M.X + M.W - 24.0 - Wd));
 		auto Under = [&Marks, Wd](double From, double Y)
 		{
-			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 6.0 && One.At.Y < Y + 19.0; });
+			return Marks.ContainsByPredicate([&](const FMark& One) { return One.At.X > From - 8.0 && One.At.X < From + Wd + 8.0 && One.At.Y > Y - 7.0 && One.At.Y < Y + 19.0; });
 		};
 		const bool bTop = Under(X, Foot) && !Under(TopX, Top);
-		Pen.Write(Place, bTop ? TopX : X, bTop ? Top : Foot, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
+		double NameX = bTop ? TopX : X, NameY = bTop ? Top : Foot;
+		if (Under(X, Foot) && !bTop)
+		{
+			// (marks on it at the foot and at the top, as over Midway on the MacBook Air's pictures of 25 December, the third
+			// squadron's mark printed on the name: along the foot, then along the top, to the place nearest its own that is
+			// clear of every mark, in steps of a mark's half so it does not creep with them; none clear, the foot as before)
+			double Least = -1.0;
+			for (int32 Row = 0; Row < 2; ++Row)
+			{
+				const double Y = Row == 0 ? Foot : Top, Home = Row == 0 ? X : TopX, Last = Row == 0 ? M.X + M.W - 5.0 - Wd : M.X + M.W - 24.0 - Wd;
+				for (double From = M.X + 5.0; From <= Last + 0.01; From += 7.0)
+				{
+					const double Off = FMath::Abs(From - Home) + (Row == 1 ? 3.0 : 0.0);
+					if (!Under(From, Y) && (Least < 0.0 || Off < Least))
+					{
+						Least = Off;
+						NameX = From;
+						NameY = Y;
+					}
+				}
+			}
+		}
+		Pen.Write(Place, NameX, NameY, PlaceFace, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 11);
 	}
 	// Folded away with M.
 	const FSlateFontInfo KeyFace = FAirPens::KeyFace();

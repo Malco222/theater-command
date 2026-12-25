@@ -507,8 +507,8 @@ namespace
 	void Source(const std::string& Root)
 	{
 		const std::string From = Root + "/Source/TheaterCommand";
-		std::string Air, Trails, Rules, Ship, Content;
-		if (!ReadText(From + "/Battle/AirBattle.cpp", Air) || !ReadText(From + "/Battle/AirBattleVapour.cpp", Trails) || !ReadText(From + "/Battle/LandLive.cpp", Rules)
+		std::string Air, Hud, Trails, Rules, Ship, Content;
+		if (!ReadText(From + "/Battle/AirBattle.cpp", Air) || !ReadText(From + "/Battle/AirBattleHud.cpp", Hud) || !ReadText(From + "/Battle/AirBattleVapour.cpp", Trails) || !ReadText(From + "/Battle/LandLive.cpp", Rules)
 			|| !ReadText(From + "/Release2Ship.cpp", Ship) || !ReadText(Root + "/Tools/build_content.py", Content))
 		{
 			Check(false, "the scene's sources", "cannot be read under " + Root);
@@ -523,6 +523,9 @@ namespace
 		// The trails: read as the battle opens, told after each step of the show, built beside the frame's other work, laid at its end.
 		const size_t Advance = Air.find("S.Show.Advance(S.BattleT);"), Told = Air.find("TrailsFly();"), Build = Air.find("TrailsBuild();"), Draw = Air.find("\tDraw(Real);", Build == std::string::npos ? 0 : Build), Shown = Air.find("TrailsShow();");
 		Check(Count(Air, "TrailsRead();") == 1 && Advance < Told && Told < Build && Build < Draw && Draw < Shown && Shown != std::string::npos, "the scene's four calls, each once and in their order", "");
+		// (and in the row flyStraightIn's own loop, which flies minutes out of sight inside one frame)
+		const size_t Hidden = Hud.find("S.Show.Advance(S.BattleT);"), Laid = Hud.find("TrailsFly();", Hidden == std::string::npos ? 0 : Hidden), Flown = Hud.find("S.Cut.Flew(");
+		Check(Hidden != std::string::npos && Hidden < Laid && Laid < Flown && Flown != std::string::npos, "and after each step that is flown out of sight", "");
 		Check(Count(Air, "S.VapourOn == 1 && S.GrandTrailsOn != 1 && Effects") == 1, "the kit's own trails are not drawn as well", "");
 		Check(Count(Trails, "S.VapourOn != 1") + Count(Trails, "S.VapourOn == 1") >= 1 && Count(Trails, "RuleNow(TEXT(\"flyGrandTrails\"))") == 1, "with its row off, or the vapour trails' own, nothing of it runs", "");
 		Check(Count(Content, "(\"M_AirVapour\", ") == 1 && Count(Content, "_battle_text(\"AirVapourChip.inl\")") == 1, "the material is made from the same text as tested here", "");

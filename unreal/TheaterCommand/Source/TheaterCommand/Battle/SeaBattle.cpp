@@ -81,6 +81,7 @@
 #include "UnrealClient.h"
 #include "Widgets/Layout/SDPIScaler.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 #include <string>
@@ -2043,6 +2044,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipPlates=1 refused: it plates the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
 		}
 	}
+	// -TheaterSeaShipSeaLight=1: the sun off the waves over the finer ships' sides, and those wet along the waterline
+	// (Battle/ShipSeaInk.inl), whatever else their steel wears; without the finer ships it is refused and taken as off.
+	bool bShipSeaLight = false;
+	{
+		bool bRefused = false;
+		bShipSeaLight = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaShipSeaLight=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipSeaLight=1 refused: it lights the finer ships' steel, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -2344,9 +2356,11 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	if (bFineShips)
 	{
 		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
+		Stage->SetSeaLight(bShipSeaLight);
 		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene, bShipGrit, bShipScars, bShipPlates);
-		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s; their hits %s."), NearMost,
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s; their steel %s, %s; their hits %s."), NearMost,
 			bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"), Stage->WornSteel() ? TEXT("worn by the sea") : Stage->PlatedSteel() ? TEXT("plated, on clean paint") : TEXT("plain"),
+			Stage->SeaLitSteel() ? TEXT("lit off the waves and wet along the waterline") : TEXT("with no light off the waves"),
 			Stage->ScarredSteel() ? TEXT("leave holes and soot on them") : TEXT("leave no mark"));
 		if (bDeckCrew)
 		{
@@ -2423,12 +2437,17 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	Marks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Marks->SetCastShadow(false);
 	Marks->bUseAsyncCooking = false;
+	Marks->SetTranslucentSortPriority(-2); // (the oil, under the foam)
 	Marks->RegisterComponent();
 	Foam = NewObject<UProceduralMeshComponent>(this, TEXT("SeaFoam"));
 	Foam->SetupAttachment(Root);
 	Foam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Foam->SetCastShadow(false);
 	Foam->bUseAsyncCooking = false;
+	// (One sheet holds every ship's foam, and the engine sorts see-through things by their middles: foam of ships far
+	// behind came out over the smoke and the fire of the ship beside the eye. It lies on the water, so whatever stands
+	// between it and the eye is in front of it: drawn before all of that.)
+	Foam->SetTranslucentSortPriority(-1);
 	Foam->RegisterComponent();
 	bSeaOil = bSeaOil && OpenOil();
 	if (bSeaOil)
@@ -3415,6 +3434,17 @@ void ASeaBattle::LayAndSteer()
 			if (Stage->ShipLie(Ship.Key, Long, Bow, bHarbour))
 			{
 				DrawnLong.Add(Ship.Key, Long);
+				// (her model tells where her stem meets the water; the tip of her deck stands 2 to 11 metres ahead of that)
+				FVector StemWorld = FVector::ZeroVector, StemWay = FVector::ZeroVector;
+				if (Stage->SocketAt(Ship.Key, TEXT("wake.bow"), StemWorld, StemWay))
+				{
+					const FVector StemAt = BoardOf(StemWorld);
+					const double Rake = 0.5 * Long - FVector2D::DotProduct(FVector2D(StemAt.X, StemAt.Y) - At, SeaParts::Ahead(Ship.Heading));
+					if (Rake > 0.0 && Rake < 0.08 * Long)
+					{
+						DrawnRake.Add(Ship.Key, Rake);
+					}
+				}
 			}
 		}
 		// A boat (ruling 241) drawn as far under as the show has her dived. D1 hook (convoy looks): the submarine scene's
@@ -4838,6 +4868,8 @@ void ASeaBattle::OpenRealSea(uint64 Seed, const FVector& SunWay)
 {
 	RealSea.Reset();
 	SeaFires.Reset();
+	SeaScars.clear();
+	SeaScarsTold = 0;
 	bMarksPutAway = false;
 	if (!bRealWater || !Stage || !State.IsValid())
 	{
@@ -4944,6 +4976,7 @@ void ASeaBattle::GatherWakes(FleetWake::Scene& Into)
 			const FVector2D Bow = Ahead(Ship->Heading);
 			Her.Long = FMath::Max(DrawnLong.Contains(It.Key()) ? DrawnLong[It.Key()] : Ship->Long, 10.0);
 			Her.Beam = FMath::Max(Ship->Beam, 3.0);
+			Her.Rake = DrawnRake.Contains(It.Key()) ? DrawnRake[It.Key()] : -1.0;
 			Her.X = Ship->At.X;
 			Her.Y = Ship->At.Y;
 			Her.AheadX = Bow.X;
@@ -5087,7 +5120,7 @@ bool ASeaBattle::OpenOil()
 	OilSheet->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	OilSheet->SetCastShadow(false);
 	OilSheet->bUseAsyncCooking = false;
-	OilSheet->SetTranslucentSortPriority(-1); // (under the foam, the spray and the smoke, wherever its middle lies)
+	OilSheet->SetTranslucentSortPriority(-2); // (under the foam, the spray and the smoke, wherever its middle lies)
 	OilSheet->RegisterComponent();
 	return true;
 }
@@ -5171,6 +5204,42 @@ void ASeaBattle::LayFoam(TArray<FVector>& V, TArray<FVector>& N, TArray<FVector2
 	}
 }
 
+void ASeaBattle::TakeSeaScars(bool bPaints)
+{
+	if (!Effects)
+	{
+		return;
+	}
+	const double Now = State->BattleT;
+	SeaScars.erase(std::remove_if(SeaScars.begin(), SeaScars.end(), [Now](const FleetWake::Scar& Is) { return Now >= Is.Ends(); }), SeaScars.end());
+	TArray<FBattleEffects::FFoamLeft> Fell;
+	if (Effects->TakeSeaFoam(Fell))
+	{
+		for (const FBattleEffects::FFoamLeft& Is : Fell)
+		{
+			if (Is.Reach < LeastSeaScar)
+			{
+				continue;
+			}
+			const FVector At = BoardOf(Is.At);
+			FleetWake::Scar& Made = SeaScars.emplace_back();
+			Made.X = At.X;
+			Made.Y = At.Y;
+			Made.T = Is.Born;
+			Made.Reach = Is.Reach;
+			Made.Down = Is.Down;
+			Made.Lasts = Is.Lasts;
+			Made.bBoil = Is.bBoil;
+			Made.Seed = SeaScarsTold++;
+		}
+		if (SeaScars.size() > MostSeaScars)
+		{
+			SeaScars.erase(SeaScars.begin(), SeaScars.end() - static_cast<std::ptrdiff_t>(MostSeaScars));
+		}
+	}
+	Effects->SetSeaTakesFoam(bPaints); // (after the taking: switched off, the kit forgets what it was not asked for)
+}
+
 void ASeaBattle::LayRealSea()
 {
 	using namespace SeaParts;
@@ -5192,17 +5261,12 @@ void ASeaBattle::LayRealSea()
 		Made.Seed = Key;
 		return Made;
 	};
-	// The oil: every slick where a ship went down, down the wind, and a smaller one under the oil that burns round a ship.
-	for (const SeaShow::SlickOut& Oil : S.Show.Slicks())
-	{
-		if (Oil.Dark > 0.01 && Oil.Long >= 1.0)
-		{
-			FleetWake::Patch& Made = Patch(FVector2D(Oil.At.X, Oil.At.Y), FVector2D(FMath::Sin(Oil.Heading), FMath::Cos(Oil.Heading)), 0.5 * Oil.Long, 0.5 * FMath::Max(Oil.Wide, 1.0), Oil.Key * 7 + 1);
-			Made.Oil = FMath::Clamp(Oil.Dark, 0.0, 1.0);
-			Made.Smooth = 0.9 * Made.Oil;
-			Made.Ragged = 0.4;
-		}
-	}
+	// The oil: the trails out of the ships' holes and every slick where one went down, the same net as LayOil draws on the stage's
+	// sea (without its row, "seaoil", the slicks alone), and a smaller patch under the oil that burns round a ship.
+	static const std::vector<SeaShow::OilLeak> NoLeaks;
+	Into.Scars = SeaScars;
+	OilTrails.Take(Into, bSeaOil ? S.Show.OilLeaks() : NoLeaks, OilWind());
+	SeaOil::Lay(OilTrails, S.Show.Slicks(), EyeBoard.X, EyeBoard.Y, Into.Oil);
 	const SeaShow::Vec Blow = S.Show.Wind();
 	const FVector2D Down = S.Show.WindSpeed() > 0.0 ? FVector2D(Blow.X, Blow.Y).GetSafeNormal() : FVector2D(FMath::Sin(S.Show.WindFrom() + UE_DOUBLE_PI), FMath::Cos(S.Show.WindFrom() + UE_DOUBLE_PI));
 	for (const TPair<int32, FSeaFire>& Pair : SeaFires)
@@ -5358,6 +5422,7 @@ void ASeaBattle::TickRealSea()
 	Look.Facing = EyeFacing;
 	Look.LensDegrees = EyeLens;
 	Look.bCut = bCut;
+	TakeSeaScars(!bBelow);
 	if (!bBelow)
 	{
 		if (RealSea->WantsScene(RealT, bCut))
@@ -6690,6 +6755,11 @@ void ASeaBattle::RunTrails()
 	// funnels picture went without, Samar r2e frame 01)
 	// (the sea free eye: while it owns the camera, chosen again on its own cut, a change of the ship it follows, or once
 	// it has moved 1 km or 4 real seconds have passed, never on the director's shot changing unseen; its hero first)
+	// (and behind a cut or a leap of the clock every plume is made whole: begun again at the funnel, the smoke let go before
+	// hung by itself in the empty air beside her. The Mac's pictures of 25 December)
+	const bool bFunnelsLeap = Now < FunnelsFedAt || Now - FunnelsFedAt > 0.5;
+	const bool bFunnelsAtOnce = bFunnelsLeap || TicksSinceCut == 0 || (!bFreeNow && ShotNow != FunnelsShot);
+	FunnelsFedAt = Now;
 	const bool bFunnelsFree = bFunnels && bFreeNow;
 	if (bFunnelsFree ? SeaFreeEye::FunnelsDue(FunnelsFree, FreeRealNow, SeaFreeEye::Vec{ BoardOf(EyeAt).X, BoardOf(EyeAt).Y, BoardOf(EyeAt).Z }, TicksSinceCut == 0, FreeHero)
 	                 : (bFunnels && (Now - FunnelsChosenAt >= 4.0 || ShotNow != FunnelsShot)))
@@ -6735,7 +6805,7 @@ void ASeaBattle::RunTrails()
 			}
 		}
 	}
-	TSet<int32> Fires, Funnels;
+	TSet<int32> Fires, Funnels, Steaming;
 	for (const SeaShow::ShipOut& Ship : S.Show.Ships())
 	{
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
@@ -6777,7 +6847,11 @@ void ASeaBattle::RunTrails()
 		// stopped (she smokes on, straight up). Power: her speed over her flank speed, as her wake has it; the kit
 		// darkens it toward full power and gives a black surge when it rises fast.
 		const uint8* Tier = FunnelsChosen.Find(Ship.Key);
-		if (bFunnels && Tier && Ship.bShown && !Ship.bBurning && (Ship.Doing == SeaShow::Fate::Line || Ship.Doing == SeaShow::Fate::Limping))
+		if (!Ship.bBurning && (Ship.Doing == SeaShow::Fate::Line || Ship.Doing == SeaShow::Fate::Limping))
+		{
+			Steaming.Add(Ship.Key);
+		}
+		if (bFunnels && Tier && Ship.bShown && Steaming.Contains(Ship.Key))
 		{
 			TArray<FVector4> Tops;
 			if (!Stage || !Stage->FunnelTops(Ship.Key, Tops))
@@ -6810,13 +6884,14 @@ void ASeaBattle::RunTrails()
 			{
 				const int32 Id = SeaParts::FunnelIds + Ship.Key * 4 + (bOne ? 3 : K);
 				const FVector Spot(Tops[K].X, Tops[K].Y, Tops[K].Z);
-				if (FunnelTrails.Contains(Id))
+				if (FunnelTrails.Contains(Id) && !bFunnelsLeap)
 				{
 					SeaParts::FunnelMove(Kit, Now, Id, Spot, Velocity, Power);
 				}
 				else
 				{
-					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W));
+					Kit->TrailStart(Now, Id, Spot, Velocity, TEXT("funnel"), static_cast<float>(Tops[K].W)); // (nothing, on one that runs)
+					Kit->PlumePast(Now, Id, Spot, Velocity, Power, EyeAt, bFunnelsAtOnce);
 					FunnelTrails.Add(Id);
 				}
 				Funnels.Add(Id);
@@ -6842,7 +6917,16 @@ void ASeaBattle::RunTrails()
 	{
 		if (!Funnels.Contains(*It))
 		{
-			Kit->TrailStop(*It);
+			// (a ship who steams on, under another plume or past the count, leaves none of this one behind; one whose fires
+			// are out leaves hers to drift)
+			if (bFunnelsLeap || Steaming.Contains((*It - SeaParts::FunnelIds) / 4))
+			{
+				Kit->PlumeGone(Now, *It, bFunnelsAtOnce);
+			}
+			else
+			{
+				Kit->TrailStop(*It);
+			}
 			It.RemoveCurrent();
 		}
 	}
@@ -9433,6 +9517,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 			FlakLater.RemoveAtSwap(K);
 		}
 	}
+	Stage->SeaLitBy(BattleKey.Get());
 	Stage->Advance(S.BattleT);
 	DrawPlanes();
 	RunTrails();

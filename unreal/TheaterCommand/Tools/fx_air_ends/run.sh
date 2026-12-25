@@ -46,5 +46,10 @@ if [ "${#BUILT[@]}" -eq 2 ]; then
     STATUS=1
   fi
 fi
+# (the scene's side, which no compiler here builds: a trail that passes the clouds' base is handed over, not stopped and
+# started, and what it left in the kit it came from hears how it goes on)
+for LINE in 'if (!HandTrail(*On, *Kit, Now, E.Key, At, Velocity))' 'On->Kit->TrailTell(*On->From, E.Key);' 'On.Kit->TrailTell(*On.From, E.Key);' 'TEXT("TheaterAirOldTrailEnds")'; do
+  if grep -qF "$LINE" "$SRC/Battle/AirBattle.cpp"; then echo "  ok   AirBattle.cpp: $LINE"; else echo "  FAIL AirBattle.cpp lacks: $LINE"; STATUS=1; fi
+done
 if [ "$STATUS" -eq 0 ]; then echo "fx_air_ends: all passed, in $OUT"; else echo "fx_air_ends: FAILED, in $OUT"; fi
 exit $STATUS

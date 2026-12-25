@@ -17,6 +17,7 @@
 #include "Battle/ShipFineMesh.h"
 #include "Battle/ShipFireMouths.h"
 #include "Battle/ShipPlateCore.h"
+#include "Battle/ShipSeaCore.h"
 #include "Battle/ShipTorn.h"
 #include "Battle/ShipTrueSide.h"
 
@@ -3572,7 +3573,7 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	bWornSteel = bWorn;
 	bScarredSteel = bScarred;
 	bPlatedSteel = bPlated;
-	if (bOn && (bWorn || bScarred || bPlated))
+	if (bOn && (bWorn || bScarred || bPlated || bSeaLitSteel))
 	{
 		WornInk = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ShipSteel.M_ShipSteel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!WornInk)
@@ -3583,8 +3584,17 @@ void AAirStage::SetFineShips(bool bOn, int32 NearMost, bool bAtOnce, bool bWorn,
 	Looks.KeepMarks(ScarredSteel());
 	if (bOn)
 	{
-		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr);
+		FineShips = MakeShared<FShipFineStore>(UnitsPerMetre, ShipPaint, Frost, WornInk != nullptr, SeaLitSteel());
 	}
+}
+
+bool AAirStage::PaintDecksForTheAir()
+{
+	if (FineShips.IsValid())
+	{
+		FineShips->PaintForTheAir();
+	}
+	return FineShips.IsValid();
 }
 
 UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Long)
@@ -3606,7 +3616,48 @@ UMaterialInterface* AAirStage::FineInk(int32 Id, const FString& Name, double Lon
 		Hers->SetVectorParameterValue(TEXT("Plates"), FLinearColor(Laid.X, Laid.Y, Laid.Z, Laid.W));
 		Hers->SetVectorParameterValue(TEXT("Strakes"), FLinearColor(Strakes.X, Strakes.Y, Strakes.Z, Strakes.W));
 	}
+	if (SeaLitSteel())
+	{
+		Hers->SetScalarParameterValue(TEXT("SeaLong"), static_cast<float>(0.5 * Long)); // (without it the ink lays neither light nor wet)
+		TellSeaLight(*Hers, Name);
+	}
 	return Hers;
+}
+
+void AAirStage::TellSeaLight(UMaterialInstanceDynamic& Hers, const FString& Name) const
+{
+	const FShipFineHead* Head = FineShips.IsValid() ? FineShips->Head(Name) : nullptr;
+	const double Key[3] = { SeaKey.R, SeaKey.G, SeaKey.B };
+	const ShipSeaCore::Four Light = ShipSeaCore::LightOf(Key, SeaSun.Z, std::string(TCHAR_TO_UTF8(*Name))), Glow = ShipSeaCore::GlowOf(Key, SeaSun.Z, Head && Head->Beam > 1.0 ? Head->Beam : 20.0);
+	Hers.SetVectorParameterValue(TEXT("SeaSun"), FLinearColor(static_cast<float>(SeaSun.X), static_cast<float>(SeaSun.Y), static_cast<float>(SeaSun.Z), 0.0f));
+	Hers.SetVectorParameterValue(TEXT("SeaLight"), FLinearColor(Light.X, Light.Y, Light.Z, Light.W));
+	Hers.SetVectorParameterValue(TEXT("SeaGlow"), FLinearColor(Glow.X, Glow.Y, Glow.Z, Glow.W));
+}
+
+void AAirStage::SeaLitBy(const UDirectionalLightComponent* Sun)
+{
+	if (!SeaLitSteel() || !Sun)
+	{
+		return;
+	}
+	const FVector Toward = -Sun->GetForwardVector();
+	const FLinearColor Lamp = Sun->GetLightColor() * (Sun->bUseTemperature ? FLinearColor::MakeFromColorTemperature(Sun->Temperature) : FLinearColor::White) * Sun->Intensity;
+	const FLinearColor Key(Lamp.R * static_cast<float>(ShipSeaCore::AirLeaves(0, Toward.Z)), Lamp.G * static_cast<float>(ShipSeaCore::AirLeaves(1, Toward.Z)), Lamp.B * static_cast<float>(ShipSeaCore::AirLeaves(2, Toward.Z)));
+	// (the ships' inks are told again only where a step would be seen: a fiftieth of its light, a quarter of a degree of its way)
+	if (Key.Equals(SeaKey, 0.02f * FMath::Max(0.05f, FMath::Max3(SeaKey.R, SeaKey.G, SeaKey.B))) && FVector::DotProduct(Toward, SeaSun) > 0.99999)
+	{
+		return;
+	}
+	SeaKey = Key;
+	SeaSun = Toward;
+	for (const TPair<int32, FShip>& Pair : Ships)
+	{
+		const FShip& Ship = Pair.Value;
+		if (UMaterialInstanceDynamic* Hers = Ship.Hull && !Ship.FineName.IsEmpty() ? Cast<UMaterialInstanceDynamic>(Ship.Hull->GetMaterial(0)) : nullptr)
+		{
+			TellSeaLight(*Hers, Ship.FineName);
+		}
+	}
 }
 
 void AAirStage::LayScars(double Now)
@@ -3886,7 +3937,7 @@ void AAirStage::ShowFine()
 // ---------------------------------------------------------------------------------------------------------------
 // The flags (23 December: Battle/SeaFlags, the cloth; Campaign/CampaignFlags, the pictures).
 
-void AAirStage::SetFlags(bool bOn)
+void AAirStage::SetFlags(bool bOn, const FVector2D& Breeze)
 {
 	for (TPair<FString, TObjectPtr<UProceduralMeshComponent>>& Pair : FlagMeshes)
 	{
@@ -3897,6 +3948,7 @@ void AAirStage::SetFlags(bool bOn)
 	}
 	FlagMeshes.Reset();
 	bFlags = bOn;
+	FlagBreeze = Breeze;
 	FlagsAt = -1.0;
 	for (TPair<int32, FShip>& Pair : Ships)
 	{
@@ -3912,7 +3964,7 @@ void AAirStage::ShowFlags()
 	// (a battle run fast or skipped ahead does not make the cloth beat faster than the eye can follow)
 	const double Beat = FMath::Clamp(Took, 0.0, 1.6 * FMath::Clamp(Here ? static_cast<double>(Here->GetDeltaSeconds()) : 0.0, 0.0, 0.1));
 	const double WindYaw = FMath::DegreesToRadians(HeadingToYaw(FMath::DegreesToRadians(SeaDownwind) - StageTurn));
-	const FVector Wind(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0);
+	const FVector Wind = SeaWind > 0.0 ? FVector(FMath::Cos(WindYaw) * SeaWind, FMath::Sin(WindYaw) * SeaWind, 0.0) : FVector(FlagBreeze.X, FlagBreeze.Y, 0.0);
 	// The eye, to leave out a flag too far off to be a point in the picture.
 	const APlayerController* Player = Here ? Here->GetFirstPlayerController() : nullptr;
 	const APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
@@ -3954,7 +4006,10 @@ void AAirStage::ShowFlags()
 			Ship.FlagWay = ((Ship.Base - Ship.FlagWas) / (U * Took)).GetClampedToMaxSize2D(40.0);
 			Ship.FlagWas = Ship.Base;
 		}
-		SeaFlags::Step(Ship.FlagCloth, Wind.X - Ship.FlagWay.X, Wind.Y - Ship.FlagWay.Y, Ship.FlagAt.Fly, Beat);
+		// (a ship the water goes past, SetWakes: the way she makes by her wake)
+		const double Makes = Wakes.IsValid() ? Wakes->Fleet.SpeedOf(Pair.Key) : 0.0;
+		const FVector Over = Ship.FlagWay + FVector(FMath::Cos(Ship.Given.Face), FMath::Sin(Ship.Given.Face), 0.0) * Makes;
+		SeaFlags::Step(Ship.FlagCloth, Wind.X - Over.X, Wind.Y - Over.Y, Ship.FlagAt.Fly, Beat);
 		Flown.FindOrAdd(Ship.Flag).Add(&Ship);
 	}
 	constexpr int32 Each = SeaFlags::Points;
@@ -3968,6 +4023,7 @@ void AAirStage::ShowFlags()
 		Normals.SetNumUninitialized(Points.Num());
 		Places.SetNumUninitialized(Points.Num());
 		Colours.SetNumUninitialized(Points.Num());
+		bool bAny = false;
 		for (int32 F = 0; F < Pair.Value.Num(); ++F)
 		{
 			const FShip& Ship = *Pair.Value[F];
@@ -3979,6 +4035,7 @@ void AAirStage::ShowFlags()
 			const double Pixels = ShipFineCore::PixelsLong(Spot.Fly, FVector::Dist(Eye, Head) / U, Wide > 0 ? Wide : 1440.0, Lens);
 			const double Torn = FMath::Clamp(0.05 + 0.05 * Ship.Hits, 0.0, 0.55);
 			const bool bSeen = !Ship.bGone && !Ship.bHidden && Pixels >= 1.0;
+			bAny |= bSeen;
 			if (bSeen)
 			{
 				const FVector From = Head / U;
@@ -4024,6 +4081,15 @@ void AAirStage::ShowFlags()
 			UE_LOG(LogTheater, Log, TEXT("Stage: the flag \"%s\" on %d ships."), *Pair.Key, Pair.Value.Num());
 		}
 		const FProcMeshSection* Section = Mesh->GetProcMeshSection(0);
+		// (none of them near enough to be a point of the picture, as from a raid's height all battle long: nothing sent or drawn)
+		if (Section && Mesh->IsVisible() != bAny)
+		{
+			Mesh->SetVisibility(bAny);
+		}
+		if (Section && !bAny)
+		{
+			continue;
+		}
 		if (Section && Section->ProcVertexBuffer.Num() == Points.Num())
 		{
 			Mesh->UpdateMeshSection(0, Points, Normals, Places, Colours, TArray<FProcMeshTangent>());

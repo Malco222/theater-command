@@ -266,7 +266,7 @@ namespace
 			const std::string N = M.Name + ": ";
 			const Run R = Steam(M, D, false, 0.0);
 			Check(R.MostVisibleStep <= 2.5 * Frame + 1e-9, N + F("no pop: the most her heave moved in a frame while any of her could be seen, %.3f m", R.MostVisibleStep));
-			Check(std::fabs(R.DeckSurfaced - 0.5) < 1e-6, N + F("surfaced: her casing awash, its deck 0.5 m over the still sea: %.2f m", R.DeckSurfaced));
+			Check(std::fabs(R.DeckSurfaced - SurfacedDeck()) < 1e-6 && SurfacedDeck() >= 1.0, N + F("surfaced: her casing low, its deck a metre and more over the still sea: %.2f m", R.DeckSurfaced));
 			Check(R.TowerAtPeriscope < -0.5, N + F("at periscope depth (13 m keel), all of her bridge under as drawn: at most %.2f m", R.TowerAtPeriscope));
 			Check(R.ScopeUpLeast > 0.7 && R.ScopeUpMost < 2.2, N + F("the show's periscope up: her taller periscope's head 0.7 to 2.2 m out (%.2f to %.2f m)", R.ScopeUpLeast, R.ScopeUpMost));
 			Check(R.LowUpMost < 0.0, N + F("the show's periscope up: her shorter one's head stays under (at most %.2f m)", R.LowUpMost));
@@ -326,7 +326,7 @@ namespace
 			In.Dive = "surfaced";
 			In.Heave = 0.5;
 			const BoatOut O = StepBoat(S, In, M, D);
-			Check(std::fabs(O.Heave - (0.5 - (M.Deck * D.Up - 0.5))) < 1e-9, F("surfaced: the swell's heave less her trim awash: %.3f", O.Heave));
+			Check(std::fabs(O.Heave - (0.5 - (M.Deck * D.Up - SurfacedDeck()))) < 1e-9, F("surfaced: the swell's heave less her low trim: %.3f", O.Heave));
 			Check(!O.bScopeShown && O.BridgeZ > 5.0 && O.Splashes.empty(), "surfaced: her bridge up, no periscope alone, no splash on the first frame");
 		}
 		{
@@ -401,11 +401,11 @@ namespace
 				}
 				Heave = StepBoat(S, In, M, D).Heave;
 				if (!bFirst && Heave + M.Top * D.Up > -6.0) Most = std::max(Most, std::fabs(Heave - Last));
-				if (UpAt < 0.0 && std::fabs(Heave + (M.Deck * D.Up - 0.5)) < 0.05) UpAt = T;
+				if (UpAt < 0.0 && std::fabs(Heave + (M.Deck * D.Up - SurfacedDeck())) < 0.05) UpAt = T;
 				bFirst = false;
 				Last = Heave;
 			}
-			Check(std::fabs(Heave + (M.Deck * D.Up - 0.5)) < 0.05, F("forced up, she lies awash on the surface: heave %.2f", Heave));
+			Check(std::fabs(Heave + (M.Deck * D.Up - SurfacedDeck())) < 0.05, F("forced up, she lies on the surface: heave %.2f", Heave));
 			Check(UpAt > 5.0 + ForcedUpFor() * 0.8 && UpAt < 5.0 + ForcedUpFor() + 8.0, F("forced up in about 12 s: on the surface %.1f s after", UpAt - 5.0));
 			Check(Most <= 2.5 * Frame + 1e-9, F("forced up, never a pop once in sight: %.3f m a frame", Most));
 		}
@@ -463,10 +463,10 @@ namespace
 				bFirst = false;
 				Last = Out.DeckZ;
 			}
-			Check(std::fabs(Awash - 0.5) < 0.01, F("surfaced, her deck awash, %.2f m out", Awash));
+			Check(std::fabs(Awash - SurfacedDeck()) < 0.01, F("surfaced, her deck low, %.2f m out", Awash));
 			Check(std::fabs(High - M.Deck * D.Up) < 0.01 && HighAt > 5.0 && HighAt <= 5.0 + BlowFor() + 0.1,
 			      F("her tanks blown, she rides high (%.2f m) in %.1f s", High, HighAt - 5.0));
-			Check(std::fabs(Back - 0.5) < 0.01, F("flooded again, back awash (%.2f m)", Back));
+			Check(std::fabs(Back - SurfacedDeck()) < 0.01, F("flooded again, back at her low trim (%.2f m)", Back));
 			Check(Most <= 1.0, F("riding up or settling, at most %.2f m a second", Most));
 		}
 		{
