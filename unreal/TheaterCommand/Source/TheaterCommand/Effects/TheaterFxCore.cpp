@@ -25099,6 +25099,13 @@ namespace TheaterFx
 		const double PowerLand = bLandPower ? SafeNum(Num(P + "land_strength", 0.25), 0.0, 100.0, 0.25) : Power;
 		const double ReachLand = bLandReach ? SafeNum(Num(P + "land_reach", 8.0), 0.1, 100.0, 8.0) : Reach;
 		const double UpLand = bLandUp ? SafeNum(Num(P + "land_up", 0.6), -10.0, 20.0, 0.6) : UpBy;
+		// (land_up_least_m, land_day, land_own, for the filmed flames: the lamp is a point and the engine lights by the square
+		// of the way, so at half a metre over a hatch it burnt the open lids beside it to white scraps, the Mac's pictures of
+		// 25 December. A flame is a metre and more across: its light starts so far up. By full day a fire's light is little
+		// beside the sun's, and it is the fire's own colour, not the day's. No such key: as before)
+		const double UpLandLeast = SafeNum(Num(P + "land_up_least_m", 0.0), 0.0, 20.0, 0.0);
+		const double LandDay = 1.0 + (SafeNum(Num(P + "land_day", 1.0), 0.0, 4.0, 1.0) - 1.0) * Day;
+		const double LandOwn = Clamp01(SafeNum(Num(P + "land_own", 0.0), 0.0, 1.0, 0.0));
 		const int Steady = std::clamp(static_cast<int>(SafeNum(Num("game.steady_lamps", 1.0), 0.0, 64.0, 1.0)), 0, Room);
 		const LateRow LateNow = LateRowOf();
 		const double Since = Now == Now && Now >= LampsAt ? std::min(Now - LampsAt, 1.0) : 0.0;
@@ -25218,13 +25225,13 @@ namespace TheaterFx
 				On *= Clamp01(1.0 - (Now - S.OutAt) / std::max(S.OutOver, 1e-3));
 			}
 			const bool bOnLand = (bLandPower || bLandReach || bLandUp) && LandFire(S);
-			const double Steadily = ByDay * (bOnLand ? PowerLand : Power) * std::sqrt(std::min(S.Across, 5000.0)) * On * (1.0 - (1.0 - LateNow.Light) * LateShare(LateNow, S.Seed, S.Start, Now));
+			const double Steadily = ByDay * (bOnLand ? PowerLand * LandDay : Power) * std::sqrt(std::min(S.Across, 5000.0)) * On * (1.0 - (1.0 - LateNow.Light) * LateShare(LateNow, S.Seed, S.Start, Now));
 			if (Steadily <= 1e-4)
 			{
 				continue;
 			}
-			Is.L.At = S.At + ZUp * (std::min(S.Across, 5000.0) * (bOnLand ? UpLand : UpBy));
-			Is.L.Col = Flame.Mix(DayLampCol, Day);
+			Is.L.At = S.At + ZUp * (bOnLand ? std::max(UpLandLeast, std::min(S.Across, 5000.0) * UpLand) : std::min(S.Across, 5000.0) * UpBy);
+			Is.L.Col = Flame.Mix(DayLampCol, bOnLand ? Day * (1.0 - LandOwn) : Day);
 			Is.L.Strength = Steadily * (1.0 + Flick * Flickering(Seed32, 3u, Now, Hz.A, Hz.B));
 			Is.L.Radius = std::max(ReachLeast, (bOnLand ? ReachLand : Reach) * std::min(S.Across, 5000.0));
 			Is.Rank = RankOf(Is, Steadily);

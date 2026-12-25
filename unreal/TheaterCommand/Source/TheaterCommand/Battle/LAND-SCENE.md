@@ -1304,6 +1304,12 @@ the filmed column of its fire. The recipe is `Content/Effects/battle-fx-land-scr
 - **Earth by the lens** (`scraps.lens`): `game.lens_cap` has always had a thrown clod fade out from 8 to 4 m in front of the
   lens, but it asked for a puff, and clods are streaks along their flight. One a hand wide that flew by 1.5 m off was a black
   smear across a fifth of the picture for a tenth of a second. The cap holds for clods and splinters now.
+- **The fire's own light** (`fire.lamp`: `land_up_least_m`, `land_day`, `land_own`, read by `Battle::SteadyLamps`). The Mac's
+  pictures of 25 December had white scraps at a burning tank's hatches: her open lids and her deck. A lamp is a point, the engine
+  lights by the square of the way, and by day the land battle's sun is some 4 lux, so a lamp of 100 candela half a metre over a
+  hatch burnt what stood beside it white and laid a cold white pool on the grass. The light starts 2 m up now, where the flame
+  is; by full day it is a quarter of what it was and keeps three quarters of the fire's orange. At night only the height is new.
+  The cloud's film maker softens lamps near a face, so it showed none of this until told to light as the engine does.
 - The dice fall as they did, each new thing has its own, and without the word or the file every frame is the same to the byte.
 - `Tools/land_scraps/run.sh` checks all of it.
 
