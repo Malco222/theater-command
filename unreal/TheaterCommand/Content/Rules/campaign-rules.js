@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9d1814edb 2026-12-25. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 32578399c 2026-12-25. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -39235,6 +39235,7 @@
     lead: 5,
     months: 6,
     truce: 24,
+    fall: { _about: "The end that needs no treaty (words only, 25 December 2026, from a playtest in which PEACE TALKS said 'You are 20 short' the month before Japan gave up). A country the computer runs gives up when what it has lost outweighs its will (game.ts collapseScore against its resilience, and collapseTo); the 3D game draws that will as a bar beside each power and paints it red below 'alarm' (CampaignHUD.cpp). PEACE TALKS says a line of it for an enemy whose capital is taken or under siege, or whose will stands below 'alarm'.", alarm: 0.35 },
     roused: 49,
     sand: { _about: "Where nothing is scripted (the history dial at Anything goes with its switch 'noscript' on, noscript.ts) the rule reads every war of the player's own country, not Japan's alone, and three of its numbers are these. 'months': the months running that all three must hold. 'fleet': a navy worth less than this (navy.ts fleetPower summed; the level deal gives a small country 4 to 17 and a great power 60 to 190) carries no army over the sea, so it cannot come at you by sea, and neither can any navy at a country with no shore. 'share': every province counts for its worth or for 1 where it has none, and the enemy must have lost this share of all it owns more than it has taken, never less than 1 nor more than 'lead'. Without these a small country's war could not end: Paraguay owns one place of any worth, its capital, and Bolivia has no ships to match Chile's. 'tired': a neighbour that marched on the player for a province it claims (sandclaims.ts) offers peace for that province alone once it has held it at 'held' openings of a month running (0: as its own month ends, the month it takes it, which is what the page's note says; a player's small country fell within two months of a march, so the offer does not wait the season a treaty between two computer countries takes), and for no ground at all once its war is 'tired' months old and it holds nothing of his. 'stand': while it fights him alone and he holds none of its own ground, its army attacks nothing of his but the province it claimed, and nothing at all once it holds it, until it has held it at this many openings of a month; then it fights the war in full (ai.ts shutTo).", months: 4, fleet: 20, share: 0.2, held: 0, stand: 3, tired: 12 },
     names: { USA: "America" },
@@ -39264,6 +39265,14 @@
       groundSea: "Of its own ground, the coasts nearest a port of your side on the map: {places}.",
       groundTop: "The place of its own that counts most is {places}.",
       groundNone: "You are {n} short.",
+      fallDue: "{Name} is about to give up without a treaty.{why} It has no will to fight left, and gives up within the month unless its side wins ground back first. That needs no peace talks.",
+      fallStands: "{Name} has no will to fight left.{why} But a country whose capital is neither taken nor under siege gives up only once an enemy holds {stand}% of its homeland.",
+      fallNear: "{Name} gives up without a treaty once its will to fight is spent: about {pct}% is left.{why} {weighs}",
+      fallWeighs: "Its capital counts most, then its homeland, then its army's losses.",
+      fallCapYours: "Its capital is yours.",
+      fallCapTaken: "Its capital is in {holder}'s hands.",
+      fallCapSiege: "Its capital is under siege.",
+      fallHome: "{pct}% of its homeland is in enemy hands.",
       whySea: "it can still come at you by sea",
       whyLand: "it can still come at you by land",
       whyGround: "it has not lost more ground to you than it has taken from you",
@@ -40166,6 +40175,20 @@
     const share2 = yours2 > 0 ? his / yours2 : Infinity;
     return (rows.find(([from2]) => share2 >= from2) ?? rows[rows.length - 1])[1];
   }
+  function fallLine(g2, x, y) {
+    const n = g2.nations[y];
+    if (!n?.alive || n.capital < 0 || y === g2.human || g2.flags.open !== 1 || !siegeRules(g2)) return "";
+    const S6 = PARLEY.says, lost = capitalLost(g2, y), will = 1 - collapseScore(g2, y) / n.resilience;
+    if (!(lost > 0) && !(will < PARLEY.fall.alarm)) return "";
+    const holder = g2.regions[n.capital].ctrl, home2 = homeLost(g2, y), pct15 = (v) => Math.max(1, Math.round(v * 100));
+    const parts2 = [
+      ...lost >= 1 ? [holder === x ? S6.fallCapYours : fill3(S6.fallCapTaken, { holder: nameOf2(g2, holder) })] : lost > 0 ? [S6.fallCapSiege] : [],
+      ...home2 > 0 ? [fill3(S6.fallHome, { pct: pct15(home2) })] : []
+    ];
+    const words3 = { Name: nameOf2(g2, y, true), why: parts2.length ? ` ${parts2.join(" ")}` : "" };
+    if (will > 0) return fill3(S6.fallNear, { ...words3, pct: pct15(will), weighs: S6.fallWeighs });
+    return collapseTo(g2, y, x) ? fill3(S6.fallDue, words3) : fill3(S6.fallStands, { ...words3, stand: Math.round(SIEGE.stand * 100) });
+  }
   function howFar(g2, x, y, read3) {
     const S6 = PARLEY.says, out = { sea: "", land: "", ground: "" };
     if (!read3.sea) {
@@ -40220,14 +40243,16 @@
     const label = fill3(S6.label, { Name: Name2, months: need });
     const late = !n && read3.all ? S6.countLate : "";
     const then = fill3(settle2 ? settle2.kind === "claim" ? S6.claimSign : S6.tiredSign : signs ? S6.willSign : S6.wontTalk, words3);
+    const fall2 = fallLine(g2, me.id, y);
     const lines2 = [
       `${label}:`,
       ...rows.map((r) => `${r.text}: ${r.met ? S6.met : S6.notMet}.${r.now ? ` ${r.now}` : ""}`),
       `${cap(months6)}.${late ? ` ${late}` : ""}`,
       offer ? offered : then,
+      ...fall2 ? [fall2] : [],
       ...signs || offer ? terms2 : []
     ];
-    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: need, months: months6, late, then, signs, offer, offered, ...tips ? { tips } : {}, ...urgent ? { urgent } : {}, terms: terms2, lines: lines2 };
+    return { nat: y, name: nameOf2(g2, y, true), label, rows, n, of: need, months: months6, late, then, signs, fall: fall2, offer, offered, ...tips ? { tips } : {}, ...urgent ? { urgent } : {}, terms: terms2, lines: lines2 };
   }
   function parleyHas(g2) {
     const me = player(g2);
@@ -109652,20 +109677,24 @@
     if (allied(g2, nat, g2.regions[n.capital].ctrl)) delete g2.flags[key10];
     else if (g2.flags[key10] === void 0) g2.flags[key10] = g2.turn;
   }
-  function checkCollapse(g2, nat, by2) {
+  function collapseTo(g2, nat, by2) {
     const n = g2.nations[nat];
-    if (!n || !n.alive || n.capital < 0) return;
-    if (standsFreed(g2, n)) return;
-    if (collapseScore(g2, nat) < n.resilience) return;
+    if (!n || !n.alive || n.capital < 0) return null;
+    if (standsFreed(g2, n)) return null;
+    if (collapseScore(g2, nat) < n.resilience) return null;
     if (g2.flags.open === 1) {
       const seat5 = g2.regions[n.capital];
       const press = atomPress(g2, nat);
-      if (!press && siegeRules(g2) && allied(g2, nat, seat5.ctrl) && !besieged(g2, seat5) && homeLost(g2, nat) < SIEGE.stand) return;
+      if (!press && siegeRules(g2) && allied(g2, nat, seat5.ctrl) && !besieged(g2, seat5) && homeLost(g2, nat) < SIEGE.stand) return null;
       const to = victorOf(g2, nat) ?? press;
-      if (!to) return;
+      if (!to) return null;
       by2 = to;
     }
-    capitulate(g2, nat, by2);
+    return by2;
+  }
+  function checkCollapse(g2, nat, by2) {
+    const to = collapseTo(g2, nat, by2);
+    if (to) capitulate(g2, nat, to);
   }
   function homeTaken(g2, nat, also) {
     let vp = 0, taken3 = 0;
@@ -160014,8 +160043,8 @@ ${next.text}` : ""}` : next ? next.also : "";
       const open4 = c.signs || c.offer;
       const goal = open4 ? peaceCostsGoal(s, c.nat) : "";
       const costs = goal ? parleyWords(P2.goalCost, { goal, name: c.name }) : "";
-      const lines2 = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P2.met : P2.notMet}.${r.now ? ` ${r.now}` : ""}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ""}`, c.offer ? c.offered : c.then, ...open4 ? c.terms : [], ...costs ? [costs] : []];
-      const tones = ["muted", ...c.rows.map((r) => r.met ? "green" : "muted"), "", open4 ? "amber" : "", ...open4 ? c.terms.map(() => "muted") : [], ...costs ? ["amber"] : []];
+      const lines2 = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P2.met : P2.notMet}.${r.now ? ` ${r.now}` : ""}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.${c.late ? ` ${c.late}` : ""}`, c.offer ? c.offered : c.then, ...c.fall ? [c.fall] : [], ...open4 ? c.terms : [], ...costs ? [costs] : []];
+      const tones = ["muted", ...c.rows.map((r) => r.met ? "green" : "muted"), "", open4 ? "amber" : "", ...c.fall ? ["green"] : [], ...open4 ? c.terms.map(() => "muted") : [], ...costs ? ["amber"] : []];
       const button = c.offer ? { label: P2.accept, act: `parley:accept:${c.nat}`, ok: up4, tip: `${c.tips ? c.tips.accept : parleyWords(P2.acceptTip, { name: c.name, truce: PARLEY.truce })}${costs ? ` ${costs}` : ""}`, danger: true } : { label: P2.ask, act: `parley:ask:${c.nat}`, ok: up4, tip: `${c.signs && c.tips ? c.tips.ask : parleyWords(c.signs ? P2.askTipYes : P2.askTip, { Name: c.name, name: c.name, truce: PARLEY.truce })}${c.signs && costs ? ` ${costs}` : ""}`, ...c.signs ? { danger: true } : {} };
       return { nat: c.nat, title: c.name, lines: lines2, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
     });
