@@ -756,10 +756,13 @@ private:
 	/** (Row "shipalarm", Battle/ShipAlarm.h.) Each frame: the alarms and shouts due now begun on their ships, those that
 	 * sound moved with them, and one cut short whose ship is lost. */
 	void ShipAlarms();
-	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40), heard
-	 * as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
-	void GunFired(int32 Key, int32 Slot, const FVector& At);
+	/** A ship's light gun firing this step (its stream's key, ShipGuns::KindSlot of its kind, its slot: 0 hmg, 1 aa25, 2 aa40, its rounds'
+	 * metres a second), heard as her battery of that kind; and ceasing fire, the battery's take faded once its last mount is silent. */
+	void GunFired(int32 Key, int32 Slot, const FVector& At, double Mv);
 	void GunStopped(int32 Key);
+	/** (Row "deepsound", shipLightGuns, Battle/ShipGunSound.h.) Each frame: the light guns' takes due now begun, and those of a
+	 * battery fallen silent let go. */
+	void LightGunsHeard();
 	USoundBase* SoundOf(const FName& Name, bool bLoop = false);
 	USoundAttenuation* FamilyOf(const FName& Name);
 	void Beds();

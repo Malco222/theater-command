@@ -92,6 +92,17 @@ namespace BattleMix
 		Out.Dice.Seed(Seed);
 	}
 
+	void ReadLightGuns(const FString& Text, uint64 Seed, ShipGunSound::Guns& Out)
+	{
+		LandJson::Json Whole;
+		std::string Error;
+		if (LandJson::Parse(std::string(TCHAR_TO_UTF8(*Text)), Whole, Error))
+		{
+			Out.Read(Whole["shipLightGuns"]);
+			Out.Dice.Seed(Seed + 11);
+		}
+	}
+
 	USoundBase* RoundAndRound(USoundBase* Take)
 	{
 		if (USoundWave* Wave = Cast<USoundWave>(Take))

@@ -2,6 +2,7 @@
 
 #include "Battle/DeepSound.h"
 #include "Battle/ShipAlarm.h"
+#include "Battle/ShipGunSound.h"
 #include "CoreMinimal.h"
 
 class USoundBase;
@@ -20,6 +21,10 @@ namespace BattleMix
 
 	/** A battle's own rows out of a mix with the deep one laid over it ("sea" or "air"), its dice from Seed. */
 	void ReadKit(const FString& Text, const char* Battle, uint64 Seed, DeepSound::Kit& Out);
+
+	/** The ships' light guns out of a mix with the deep one laid over it, their dice from Seed; Out.bOn stays false where the
+	 * mix has them off. */
+	void ReadLightGuns(const FString& Text, uint64 Seed, ShipGunSound::Guns& Out);
 
 	/** The ships' alarms out of the mix, for the sea or the air, their dice from Seed; Out.bOn stays false with the row off. */
 	void ReadAlarm(const FString& Text, bool bAir, uint64 Seed, ShipAlarm::Watch& Out);

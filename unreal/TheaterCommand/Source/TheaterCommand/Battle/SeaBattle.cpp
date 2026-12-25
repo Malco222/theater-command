@@ -143,6 +143,8 @@ struct FSeaBattleState
 	double DeepDipDb = 0.0, FarBedShare = 1.0;
 	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
 	ShipAlarm::Watch Alarm;
+	/** (Row "deepsound", shipLightGuns.) The ships' light guns, each size with takes of its own; bOn false with either off. */
+	ShipGunSound::Guns LightGuns;
 };
 
 namespace SeaParts
@@ -2044,6 +2046,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			{
 				SoundOf(FName(UTF8_TO_TCHAR(Name.c_str()))); // (fetched now, not in the fight)
 			}
+			BattleMix::ReadLightGuns(MixText, Seed, S.LightGuns);
+			S.LightGuns.Dice.Has = S.Deep.Dice.Has;
+			for (const std::string& Name : S.LightGuns.Names())
+			{
+				SoundOf(FName(UTF8_TO_TCHAR(Name.c_str())));
+			}
+			if (S.LightGuns.bOn)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' light guns have takes of their own: 20 and 25 mm %s, 40 mm %s."), S.LightGuns.Plays(1) ? TEXT("yes") : TEXT("no"), S.LightGuns.Plays(2) ? TEXT("yes") : TEXT("no"));
+			}
 		}
 		BattleMix::ReadAlarm(MixText, false, Seed, S.Alarm); // (row "shipalarm")
 		if (S.Alarm.bOn)
@@ -3658,7 +3670,7 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), Wide(E.What), static_cast<float>(E.Rate),
 				       static_cast<float>(E.Mv * UnitsPerMetre), KitNation(E.Text));
 			}
-			GunFired(E.Key, ShipGuns::KindSlot(E.What), At);
+			GunFired(E.Key, ShipGuns::KindSlot(E.What), At, E.Mv);
 			break;
 		case SeaShow::FxKind::ShipGun:
 		{
@@ -8387,13 +8399,20 @@ void ASeaBattle::RefilterSounds()
 	}
 }
 
-void ASeaBattle::GunFired(int32 Key, int32 Slot, const FVector& At)
+void ASeaBattle::GunFired(int32 Key, int32 Slot, const FVector& At, double Mv)
 {
 	// Her light guns heard (mix.json air.gunsByCalibre, as the air scene hears a ship's): one battery for each ship and
 	// kind of gun (ShipGuns::HeardKey), its takes laid end to end while any of its mounts fires, each only the mix's
 	// part of its recording (the firing, without the range's echo), the next due as that part ends.
 	const int32 Heard = ShipGuns::HeardKey(Key, Slot);
 	GunsFiring.Add(Key, Heard);
+	if (State.IsValid() && State->LightGuns.Plays(Slot))
+	{
+		// (row "deepsound", shipLightGuns: her guns of this size with takes of their own, begun in LightGunsHeard)
+		const FVector Ear = Eye ? Eye->GetActorLocation() : At;
+		State->LightGuns.Fire(Key, Slot, Mv, At.X, At.Y, At.Z, FVector::Dist(At, Ear) / UnitsPerMetre, RealT, Speed);
+		return;
+	}
 	const double* Due = GunHeardAt.Find(Heard);
 	if (Due && RealT < *Due)
 	{
@@ -8450,8 +8469,12 @@ void ASeaBattle::GunStopped(int32 Key)
 	{
 		Effects->AirGunStop(Key);
 	}
+	if (State.IsValid() && State->LightGuns.bOn)
+	{
+		State->LightGuns.Stop(Key, RealT);
+	}
 	int32 Heard = 0;
-	if (!GunsFiring.RemoveAndCopyValue(Key, Heard))
+	if (!GunsFiring.RemoveAndCopyValue(Key, Heard) || (State.IsValid() && State->LightGuns.Plays(Heard & 3)))
 	{
 		return;
 	}
@@ -8695,6 +8718,34 @@ void ASeaBattle::DeepFires()
 		const float Top = SeaParts::TableLpf(Mix, Family, FVector::Dist(At / UnitsPerMetre, Ear));
 		Player->SetLowPassFilterEnabled(bBelow || Top > 0.0f);
 		Player->SetLowPassFilterFrequency(bBelow ? 400.0f : Top > 0.0f ? FMath::Min(20000.0f, Top) : 20000.0f);
+	}
+}
+
+void ASeaBattle::LightGunsHeard()
+{
+	ShipGunSound::Guns& LightGuns = State->LightGuns;
+	if (!LightGuns.bOn)
+	{
+		return;
+	}
+	std::vector<ShipGunSound::Cue> Begin;
+	std::vector<int> Hush;
+	LightGuns.Frame(RealT, Begin, Hush);
+	for (const int Battery : Hush)
+	{
+		TWeakObjectPtr<UAudioComponent> Take;
+		if (GunTakes.RemoveAndCopyValue(Battery, Take) && Take.IsValid())
+		{
+			Take->FadeOut(static_cast<float>(LightGuns.FadeOut), 0.0f);
+		}
+	}
+	for (const ShipGunSound::Cue& Cue : Begin)
+	{
+		// (the take before it, its firing over, is left to ring out under this one)
+		if (UAudioComponent* Played = bSkipping ? nullptr : SoundNow(FName(*SeaParts::Wide(Cue.Take)), FVector(Cue.X, Cue.Y, Cue.Z), FName(*SeaParts::Wide(LightGuns.Family)), SeaParts::FromDb(Cue.Db), 0.0))
+		{
+			GunTakes.Add(Cue.Battery, Played);
+		}
 	}
 }
 
@@ -8950,6 +9001,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		}
 	}
 	ShipAlarms(); // (row "shipalarm")
+	LightGunsHeard();
 	RefilterSounds();
 	Beds();
 	PlaySoundtrack(DeltaSeconds);
@@ -9385,6 +9437,10 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 	GunsFiring.Reset();
 	GunHeardAt.Reset();
 	GunTakes.Reset();
+	if (State.IsValid())
+	{
+		State->LightGuns.Clear();
+	}
 	if (Eye)
 	{
 		Eye->Destroy();

@@ -9929,12 +9929,18 @@ void AAirBattle::PlayEffects()
 				WingOf.Add(E.Key, SoundKey);
 				++WingLive.FindOrAdd(SoundKey);
 			}
+			// (a ship's 20 to 40 mm with takes of their own, row "deepsound", shipLightGuns: begun in LightGunsHeard)
+			const bool bOwnTakes = bShip && S.LightGuns.Plays(ShipGuns::KindSlot(E.What));
+			if (bOwnTakes)
+			{
+				S.LightGuns.Fire(E.Key, ShipGuns::KindSlot(E.What), E.Mv, At.X, At.Y, At.Z, FVector::Dist(At, Listener) / U, RealT, 1.0);
+			}
 			const double* Due = GunHeardAt.Find(SoundKey);
-			if (!Due)
+			if (!Due && !bOwnTakes)
 			{
 				++GunBursts;
 			}
-			if (!Due || RealT >= *Due)
+			if (!bOwnTakes && (!Due || RealT >= *Due))
 			{
 				const TSharedPtr<FJsonObject> Calibre = AirParts::MixObject(Mix, TEXT("air.gunsByCalibre"));
 				FString Take;
@@ -10069,6 +10075,10 @@ void AAirBattle::PlayEffects()
 				Kit->AirGunStop(E.Key);
 			}
 			GunHeardAt.Remove(E.Key);
+			if (S.LightGuns.bOn && ShipGuns::IsStream(E.Key))
+			{
+				S.LightGuns.Stop(E.Key, RealT);
+			}
 			// (a barrel of a wing, or a gun of a gunner's mount: the take goes on while any of its guns still fires, and
 			// stops with the last)
 			int32 StopKey = E.Key;
@@ -12686,6 +12696,7 @@ void AAirBattle::Play(double Real)
 		DeepFires(); // (row "deepsound")
 	}
 	ShipAlarms(); // (row "shipalarm")
+	LightGunsHeard();
 	const FVector Listener = Eye ? Eye->GetActorLocation() : FVector::ZeroVector;
 	// The flak guns on the ground while a box is in their ring (mix.json air.flak: a gun every `every` seconds).
 	const TSharedPtr<FJsonObject> Flak = AirParts::MixObject(Mix, TEXT("air.flak"));

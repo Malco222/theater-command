@@ -89,6 +89,28 @@
 				]
 			]
 		},
+		"sea_light_guns": {
+			"full": 100,
+			"silent": 4500,
+			"lpf": [
+				[
+					150,
+					20000
+				],
+				[
+					600,
+					8000
+				],
+				[
+					1500,
+					4000
+				],
+				[
+					4500,
+					1500
+				]
+			]
+		},
 		"city_fire": {
 			"full": 150,
 			"silent": 6000,
@@ -126,6 +148,65 @@
 			]
 		},
 		"_middle": "shell_impact_near alone: land.swap gives it a middle take past 60 m; shell_impact_near_03 is left to a round that holes a tank"
+	},
+	"shipLightGuns": {
+		"_what": "A ship's light guns at the aircraft, at sea and under an air battle (Battle/ShipGunSound.h). Each size its own takes; on false: every one of them plays air.gunsByCalibre.cannon, as today. aa40: 37 to 40 mm, the pom-pom too (a real Bofors aboard a destroyer); aa25: the 25 mm (the same shots, a little quicker and closer together: no recording of one was found); aa20: the guns of the 25 mm's slot whose rounds leave slower than aa20Under metres a second. part: where a take's firing ends and the next is due, the rest is its ring.",
+		"on": false,
+		"family": "sea_light_guns",
+		"reach": 4500,
+		"fadeOut": 0.35,
+		"aa20Under": 870,
+		"most": 10,
+		"softer": 1.5,
+		"softest": 6,
+		"_softer": "dB softer for each nearer battery heard at once, no more than softest: a whole fleet firing is not ten times one ship",
+		"aa40": {
+			"takes": [
+				"ship_aa40_01",
+				"ship_aa40_02",
+				"ship_aa40_03"
+			],
+			"db": 0,
+			"far": [
+				"ship_aa40_far_01",
+				"ship_aa40_far_02",
+				"ship_aa40_far_03",
+				"ship_aa40_far_04"
+			],
+			"farFrom": 500,
+			"farDb": 4
+		},
+		"aa25": {
+			"takes": [
+				"ship_aa25_01",
+				"ship_aa25_02",
+				"ship_aa25_03"
+			],
+			"db": 0
+		},
+		"aa20": {
+			"takes": [
+				"ship_aa20_01",
+				"ship_aa20_02",
+				"ship_aa20_03"
+			],
+			"db": 0
+		},
+		"part": {
+			"ship_aa40_01": 3.073,
+			"ship_aa40_02": 3.097,
+			"ship_aa40_03": 1.899,
+			"ship_aa40_far_01": 3.157,
+			"ship_aa40_far_02": 2.674,
+			"ship_aa40_far_03": 1.776,
+			"ship_aa40_far_04": 1.784,
+			"ship_aa25_01": 2.961,
+			"ship_aa25_02": 3.517,
+			"ship_aa25_03": 2.191,
+			"ship_aa20_01": 2.417,
+			"ship_aa20_02": 3.048,
+			"ship_aa20_03": 1.885
+		}
 	},
 	"sea": {
 		"guns": {
