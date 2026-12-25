@@ -43,4 +43,20 @@ namespace ShipTorn
 		P.Depth = std::min(0.35 * High, 7.0) * Ease(T / (bShort ? 5.0 : 10.0)) + Down * Slide * Slide;
 		return P;
 	}
+
+	/** The stretch of that part where the sea still breaks along it: From and To, metres along her from the torn end, for a
+	 * keel Draught metres deep and a side Board metres high. What has slid under has no white water, nor what stands clear of
+	 * the sea. Both Long: all of it is under. */
+	inline void Awash(const Part& P, double Long, double Draught, double Board, double& From, double& To)
+	{
+		const double Up = std::sin(P.Rise * 3.14159265358979 / 180.0), Level = std::cos(P.Rise * 3.14159265358979 / 180.0);
+		if (Up < 0.001)
+		{
+			From = P.Depth > Board ? Long : 0.0;
+			To = Long;
+			return;
+		}
+		From = std::clamp((P.Depth - Board * Level) / Up, 0.0, Long);
+		To = std::clamp((P.Depth + Draught * Level) / Up, 0.0, Long);
+	}
 }
