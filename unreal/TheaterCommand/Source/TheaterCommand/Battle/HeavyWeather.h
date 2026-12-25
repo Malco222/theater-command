@@ -49,6 +49,12 @@ public:
 	 * blows from (radians), from the battle's opening (BeginT) set on the stage, and said. */
 	static void Ice(AAirStage* Stage, const SeaShow::Field& Board, double WindU, double WindFrom, double BeginT);
 
+	/** ApplyEvents' hook for a shell or a bomb that went into the sea at (X, Y) on the show's ground, its column thrown by Row
+	 * (SeaSplashRows): the water of it that comes down on the ships close beside it (Battle/SeaDeluge), each fall on the
+	 * deck or roof that stands there. Nothing without the kit's fling (FBattleEffects::HasFilmFling). */
+	static void Deluge(FBattleEffects* Kit, const AAirStage* Stage, const SeaShow::Show& Show, const char* Row, double X, double Y, double UnitsPerMetre,
+	                   const TMap<int32, double>& DrawnLong);
+
 	/** The spray's line once a battle (SayThreadsAndLook): sheets, green seas, spindrift and the most puffs alive. */
 	static void Say(const TUniquePtr<FHeavyWeather>& Held);
 

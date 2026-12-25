@@ -354,6 +354,7 @@ namespace TheaterFx
 		double DayAlpha = 1.0; // (by day its opacity is this share of what it is at dusk: a flash's glow, thin in daylight)
 		double Over = 1.0; // (a light: how far past white it burns, up to picture.lit_gain; see Battle::PictureGain)
 		double LitOver = 1.0; // (not a light: how far past white its lit colour may be written, up to picture.lit_gain: a far sea splash's white water held over a pale sky, SeaSplash. 1: never)
+		bool bAboard = false; // (filmed water that broke on a ship's deck: it stands there, and does not ride the sea; WaterAboard)
 		double Nearer = 0.0; // (sorted as if this many metres nearer the eye: a fire's white heart drawn over its own clumps)
 		// (dust that may hide a unit: from a high steep eye it thins near the units, so a player always finds his own.
 		// 1: a vehicle's trail, near any vehicle laying dust; 2: a gun's blast veil, near Origin, the gun)
@@ -571,6 +572,10 @@ namespace TheaterFx
 		void Shell(double Now, const Vec& At, const char* Size, const char* Ground, bool bOnArmour = false, const Vec& Inboard = Vec(), const Vec& Goes = Vec());
 		/** An armour-piercing round that misses: a low spurt of earth and a skip, no crown and no crater. */
 		void Skip(double Now, const Vec& At, const Vec& Heading, const char* Ground, const char* Nation = nullptr);
+		/** Water flung up by a shell that missed, coming down on a ship (Battle/SeaDeluge says where, when and how much): After
+		 * seconds from now it breaks at At, a point on her deck, and splashes up Top metres, going on with her by Goes (metres
+		 * a second). False, and nothing drawn, without the fling's film (SetFilmFling). */
+		bool WaterAboard(double Now, const Vec& At, const Vec& Goes, double After, double Top);
 		/** A gun firing, its muzzle at At, pointing along Facing. Gun is a muzzle row ("tank_gun", "mg", "howitzer").
 		 * Ground (a grounds row) is what its blast throws up: on sand a tank or field gun's shot raises a veil of dust
 		 * in front of it that hides the gun and its line of sight for a second or two, then lingers. */
@@ -993,6 +998,19 @@ namespace TheaterFx
 		static constexpr double WaterHighM = 60.0, WaterTallM = 72.0, WaterUnderM = 1.5, WaterLastsS = 11.0;
 		/** Which picture of a film shows at that share of its time: they are closer together while the water goes up (splash.cpp). */
 		static double WaterPicture(double Share);
+		/** What a hit in the sea flings out on every side round its column (the owner, 25 December 2026: "Make the water missed
+		 * shots dramatic", "With water splashing out everywhere"): one more moving picture before the column, fans of water
+		 * that arch out, tear into strings and drops and rain down on the sea round it (Tools/sea_splash, its sheet
+		 * T_SeaFling), in place of most of the low splashes round the column's foot. For every column that has those. Needs
+		 * SetFilmWater, and a material that can show it (M_SeaFilm with its sheet Fling: FBattleEffects::SetFilm). Off, as at
+		 * the start: every column is laid as before, to the byte. */
+		void SetFilmFling(bool bOn) { bFilmFling = bOn; }
+		static constexpr int FlingFrames = 32;
+		/** The film's own is a WaterHighM column's, in a picture so wide and high of which so much lies under the sea; and it
+		 * lasts this long. */
+		static constexpr double FlingWideM = 96.0, FlingTallM = 48.0, FlingUnderM = 1.5, FlingLastsS = 7.5;
+		/** Which picture of a film shows at that share of its time (splash.cpp). */
+		static double FlingPicture(double Share);
 		/** A land battle's shells and bombs that burst in the ground, as moving pictures (the owner, 24 December 2026, of the
 		 * battles: "realistic like I'm watching a World War II movie", and of all graphics "Make it look great"): their earth,
 		 * dust and smoke are one piece that shows one of two films of a simulated burst, BurstFrames pictures of each
@@ -1043,7 +1061,7 @@ namespace TheaterFx
 		/** FilmTold numbers a puff of the last Draw, in the order laid. 0: what it shows (0 no picture, 1 flames, 2 smoke,
 		 * 3 a land fire's flames, 4 an aircraft's: SetFilmFires; 5 a column of water: SetFilmWater; 6 a shell burst:
 		 * SetFilmBursts, told as water is; 7 a blast's debris and 8 a great piece of it turning over, both lit as water is:
-		 * SetFilmWreck).
+		 * SetFilmWreck; 9 what a hit in the sea flings out: SetFilmFling, told as water is).
 		 * 1: which picture of its half of the sheet, 0 to FilmFrames for flames and to twice that for smoke, its part after
 		 * the point how far on to the next. For flames: 2, how bright the day is that lies on their smoke, 0 to 1 (an
 		 * aircraft's: 1 always, for no sky's light lies in its pictures). For smoke, whose pictures hold how much light reaches each spot from the right (red), from above (green) and from
@@ -2265,6 +2283,7 @@ namespace TheaterFx
 		bool bSeaTakesFoam = false; // (SetSeaTakesFoam)
 		std::vector<SeaFoamLeft> FoamLeft;
 		void LeaveFoam(const SeaFoamLeft& Is);
+		bool bFilmFling = false; // (SetFilmFling)
 		bool bFilmBursts = false; // (SetFilmBursts)
 		bool bFilmWreck = false; // (SetFilmWreck)
 		static constexpr double SkirtFromM = 6.0; // (a column at least this high has low splashes round its foot)

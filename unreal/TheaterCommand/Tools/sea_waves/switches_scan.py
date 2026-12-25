@@ -105,6 +105,7 @@ TABLE = [
     # (24 December: the big guns' blast, whose smoke is the filmed fires'; refused, off, without them)
     ("TheaterSeaBroadside=", "0, 1 (a big gun's fireball turns into its own smoke over a sea beaten white, and she leans away from it; only with -TheaterSeaFire=1)", "0", "with Fire", "broadside", True),
     ("TheaterSeaSplashFilm=", "0, 1 (the naval columns of water as moving pictures of a simulated one, M_SeaFilm; only with -TheaterSeaFire=1)", "0", "with Fire", "splashes", True),
+    ("TheaterSeaFling=", "0, 1 (those columns fling water out on every side, and it comes down on a ship close by; only with -TheaterSeaSplashFilm=1)", "0", "with SplashFilm", "splashes", True),
     ("TheaterSeaStruck=", "0, 1 (a hit on a ship a ball of fire that turns into its own smoke, battle-fx-sea-struck.json, and a ship lost to fire ablaze from end to end; only with -TheaterSeaFire=1)", "0", "with Fire", "struck ships", True),
     ("TheaterSeaMagazine=", "0, 1 (a magazine that goes up: the great blast and its cloud, battle-fx-sea-magazine.json, and her hull torn in two; only with -TheaterSeaStruck=1)", "0", "with Struck", "struck ships", True),
     # (25 December, the owner's words: a ship that is hit rocks, and wreckage flies off her)
