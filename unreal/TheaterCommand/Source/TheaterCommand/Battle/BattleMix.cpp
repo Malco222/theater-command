@@ -12,7 +12,7 @@
 
 namespace BattleMix
 {
-	bool Load(FString& OutText, bool& bOutDeep)
+	static bool LoadBase(FString& OutText, bool& bOutDeep)
 	{
 		bOutDeep = false;
 		const FString Folder = FPaths::ProjectContentDir() / TEXT("Data/Sound");
@@ -40,6 +40,43 @@ namespace BattleMix
 			UE_LOG(LogTheater, Warning, TEXT("Battle sound: Content/Data/Sound/mix-deep.json cannot be read (%s): the battles sound as without -TheaterDeepSound."), UTF8_TO_TCHAR(Error.c_str()));
 		}
 		return true;
+	}
+
+	bool Load(FString& OutText, bool& bOutDeep)
+	{
+		if (!LoadBase(OutText, bOutDeep))
+		{
+			return false;
+		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("TheaterShipAlarm")))
+		{
+			// (row "shipalarm": the ships' alarms and how far they carry, over whichever mix this is)
+			FString AlarmText;
+			std::string Both, Error = "it is not there";
+			if (FFileHelper::LoadFileToString(AlarmText, *(FPaths::ProjectContentDir() / TEXT("Data/Sound/mix-alarm.json")))
+				&& DeepSound::LayOver(std::string(TCHAR_TO_UTF8(*OutText)), std::string(TCHAR_TO_UTF8(*AlarmText)), Both, Error))
+			{
+				OutText = FString(UTF8_TO_TCHAR(Both.c_str()));
+				UE_LOG(LogTheater, Display, TEXT("Battle sound: ships' alarms, Content/Data/Sound/mix-alarm.json laid over the mix (-TheaterShipAlarm)"));
+			}
+			else
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Battle sound: Content/Data/Sound/mix-alarm.json cannot be read (%s): no ship sounds an alarm."), UTF8_TO_TCHAR(Error.c_str()));
+			}
+		}
+		return true;
+	}
+
+	void ReadAlarm(const FString& Text, bool bAir, uint64 Seed, ShipAlarm::Watch& Out)
+	{
+		LandJson::Json Whole;
+		std::string Error;
+		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterShipAlarm")) || !LandJson::Parse(std::string(TCHAR_TO_UTF8(*Text)), Whole, Error))
+		{
+			return;
+		}
+		Out.Read(Whole["shipAlarm"], bAir);
+		Out.Dice.Seed(Seed + 7);
 	}
 
 	void ReadKit(const FString& Text, const char* Battle, uint64 Seed, DeepSound::Kit& Out)

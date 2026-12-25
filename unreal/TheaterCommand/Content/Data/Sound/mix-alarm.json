@@ -1,0 +1,43 @@
+{
+ "_what": "A warship's alarm (the ship list's row \"shipalarm\", -TheaterShipAlarm; Battle/ShipAlarm.h), laid over mix.json and, where it is on, mix-deep.json. Brian, 25 December 2026: \"Should a ship start playing siren when hit?\"",
+ "_sources": "US Navy: a gong of single strokes, about 100 a minute, over the loudspeakers for battle stations, and a motor siren for a collision (the fleet submarine manual). Royal Navy: alarm rattlers (a klaxon recorded aboard HMAS Oxley stands in for them). Germany: long shrill alarm bells. Japan: electric alarm bells beside its bugles. The others are given the bell, no source found.",
+ "distance": {
+  "sea_alarm": { "full": 70, "silent": 1800, "lpf": [[120, 20000], [600, 5000], [1800, 1800]], "reverb": [[0, 0.05], [1800, 0.4]], "note": "a ship's loudspeakers and bells across the water" },
+  "sea_voices": { "full": 45, "silent": 500, "lpf": [[80, 20000], [300, 4500], [500, 3000]], "reverb": [[0, 0.03], [500, 0.3]], "note": "men shouting aboard: the field's voices are gone by 150 m, less than a cruiser's length" }
+ },
+ "variety": { "pitchPercent": { "sea_voices": 3 } },
+ "shipAlarm": {
+  "family": "sea_alarm",
+  "voices": "sea_voices",
+  "stations": { "on": true, "after": 1.0, "by": 45, "within": 900, "rings": 9, "_note": "once, from the warship nearest the ear, within `by` seconds of the battle's opening and before the first hit; on: false leaves only the alarm after a hit" },
+  "hit": { "after": 1.7, "within": 1200, "rings": 6, "again": 45, "apart": 14, "_note": "after a torpedo or a blow heavy for her class; the same ship not again within `again` seconds, no two ships within `apart`" },
+  "without": ["ss", "mv"],
+  "others": "bell",
+  "of": { "USA": "us", "US": "us", "UK": "gb", "GBR": "gb", "GB": "gb", "ENG": "gb", "AUS": "gb", "NZL": "gb", "CAN": "gb", "GER": "de", "DE": "de" },
+  "navies": {
+   "us": {
+    "stations": { "takes": ["ship_alarm_gong"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_siren"], "db": 0 },
+    "stationsShouts": [ { "at": 3.2, "along": -30, "takes": ["order_english_11"], "db": 1 }, { "at": 6.4, "along": 45, "takes": ["order_english_11"], "db": -3 } ],
+    "hitShouts": [ { "at": 1.9, "along": 30, "takes": ["crew_us_stop_01", "crew_us_stop_02"], "db": 4 }, { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 4.3, "along": -20, "takes": ["crew_us_hose_01"], "db": 7 }, { "at": 6.2, "along": 40, "takes": ["order_english_03", "order_english_04", "order_english_09"], "db": 3 }, { "at": 7.5, "along": 10, "takes": ["crew_us_hose_02"], "db": 7 } ]
+   },
+   "gb": {
+    "stations": { "takes": ["ship_alarm_rattler_stations"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_rattler_hit"], "db": 0 },
+    "stationsShouts": [ { "at": 2.6, "along": 40, "takes": ["order_go", "order_move"], "db": 0 } ],
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.5, "along": -20, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 5.2, "along": 30, "takes": ["order_go", "order_move"], "db": 6 }, { "at": 7.6, "along": 50, "takes": ["order_go", "order_move"], "db": 3 } ]
+   },
+   "de": {
+    "stations": { "takes": ["ship_alarm_bell_stations"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_bell_hit"], "db": 0 },
+    "stationsShouts": [ { "at": 2.8, "along": 40, "takes": ["german_schnell", "german_los"], "db": 0 } ],
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -7 }, { "at": 3.6, "along": -20, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 5.5, "along": 30, "takes": ["german_schnell", "german_los"], "db": 6 }, { "at": 7.9, "along": 50, "takes": ["german_schnell", "german_los"], "db": 3 } ]
+   },
+   "bell": {
+    "stations": { "takes": ["ship_alarm_bell_stations"], "db": -4 },
+    "hit": { "takes": ["ship_alarm_bell_hit"], "db": 0 },
+    "hitShouts": [ { "at": 2.9, "along": -60, "takes": ["charge_cry"], "db": -5 } ]
+   }
+  }
+ }
+}

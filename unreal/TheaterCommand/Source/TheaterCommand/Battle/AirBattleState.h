@@ -16,6 +16,7 @@
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/DeepSound.h"
+#include "Battle/ShipAlarm.h"
 #include "Battle/FreeEye.h"
 
 #include <map>
@@ -468,4 +469,6 @@ struct FAirBattleState
 	 * row off. And when each ship was last heard struck, real seconds. */
 	DeepSound::Kit Deep;
 	std::map<int, double> DeepHitAt;
+	/** (Row "shipalarm".) Which ship sounds her alarm, and when; bOn false, and nothing in it, with the row off. */
+	ShipAlarm::Watch Alarm;
 };

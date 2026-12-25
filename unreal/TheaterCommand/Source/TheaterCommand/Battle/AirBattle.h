@@ -995,6 +995,9 @@ private:
 	TMap<int32, TObjectPtr<UAudioComponent>> ShipFireLoops;
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UAudioComponent>> CityFireLoops;
+	/** (Row "shipalarm".) What a ship is sounding: moved with her, Along metres ahead of amidships, at its own Volume. */
+	struct FAboard { TWeakObjectPtr<UAudioComponent> Player; int32 Ship; double Along; float Volume; };
+	TArray<FAboard> Aboard;
 	TMap<int32, FName> EngineKind;
 	/** The mix's distance families, by name (mix.json distance). */
 	UPROPERTY()
@@ -1444,6 +1447,11 @@ private:
 	void DeepFires();
 	void DeepLoops(const DeepSound::Blaze& Burn, const std::vector<DeepSound::Fire>& Alight, TMap<int32, TObjectPtr<UAudioComponent>>& Loops);
 	void DeepEnd();
+	// ---- The row "shipalarm" (Battle/ShipAlarm.h; Battle/AirBattleAlarm.cpp): off, both return at once. ----
+	/** The ships' alarms read, once as the battle opens. */
+	void AlarmOpen(const FString& MixText);
+	/** Each frame: the alarms and shouts due now begun on their ships, and one cut short whose ship is lost. */
+	void ShipAlarms();
 	/** A moment heard within BigWithin metres dips the rest, as BigMoment's own do. */
 	bool DeepMoment(const FVector& Where, double BigWithin);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
