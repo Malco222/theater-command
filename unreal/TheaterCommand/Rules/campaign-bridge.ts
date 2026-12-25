@@ -11367,15 +11367,20 @@ const wishHands = (s: Game): WishHands => {
     words: (key) => unitWords(s, me.id, key),
   };
 };
-/** What he was saving for when the rule came on, his staff now brings about: the same unit, with the steps taken for him. */
-function wishFromSavings(s: Game): void {
+/**
+ * What he was saving for when the rule came on, his staff now brings about: the same unit, with the steps taken for him. One
+ * that he can order this turn is his to order, as the list tells him: its money stays put by until he does.
+ */
+function wishFromSavings(s: Game, begin = true): void {
   const f = savesFor(s), me = s.human ? s.nations[s.human] : null;
   if (!f || !me || !wishOn(s)) return;
   const { money, gain, board } = raiseBooks(s, me), b = board(-1), u = b?.units.find((x) => x.key.split('@')[0] === f.key.split('@')[0]);
-  if (u && whyNoWish(s, me.id, u) === null) addWish(s, me.id, u, s.turn + wishBook(s, b, money, gain).offer(u).ready);
+  if (u?.state === 'ready') return;
+  const w = u && whyNoWish(s, me.id, u) === null ? addWish(s, me.id, u, s.turn + wishBook(s, b, money, gain).offer(u).ready) : null;
   setSavesFor(s, null);
+  if (w && begin) wishStep(s, me.id, wishHands(s)); // (the first step at once, as at the press itself: its day counts on it)
 }
-WISH_MONTH.run = (g) => { wishFromSavings(g); wishStep(g, g.human!, wishHands(g), true); };
+WISH_MONTH.run = (g) => { wishFromSavings(g, false); wishStep(g, g.human!, wishHands(g), true); };
 /** The day each unit he asked for stands, by its name: for a press that puts one off. */
 function wishDays(s: Game): Map<string, { name: string; day: number }> {
   const me = s.human ? s.nations[s.human] : null;

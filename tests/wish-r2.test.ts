@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { putBy } from '../src/campaign/staffspends';
+import { putBy, savesFor } from '../src/campaign/staffspends';
 import { manyOf, orderLost, saidName, setWish, wholeName, wishFor, wishMoney, wishesOf, type Wish } from '../src/campaign/wish';
 import type { Game } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -218,6 +218,37 @@ describe('what can happen on the way', () => {
       return out;
     };
     expect(run(true)).toEqual(run(false));
+  }, 120_000);
+
+  // (A war begun with the update before this one, in which he had pressed "Save for it".)
+  it('what he was saving for when it comes on goes over to it, and one he can order already stays put by until he does', () => {
+    const later = (): Game => { TC().load(text()); TC().r2Ship(WITH); return game(); };
+    const saving = (key = 'corps:art'): void => { start('HUN', WITHOUT, 3); act('desk:build:staff'); act('desk:towns:staff'); act('cap:100'); expect(act(unit(key).needs.find((x) => x.k === 'money')!.act).ok).toBe(true); };
+    saving();
+    expect(savesFor(game())!.key).toMatch(/^corps:art/);
+    let g = later();
+    expect([savesFor(g), g.wishes!.HUN?.map((w) => w.key) ?? g.wishes]).toEqual([null, ['corps:art']]);
+    expect(putBy(g, 'HUN')).toBeGreaterThan(0);
+    // (One that waits for research too: that is begun the same day, and the unit is here on the day the card then says.)
+    saving('corps:arm');
+    g = later();
+    const coming = board().wishes![0];
+    let turns = 0;
+    while (turns < 20 && !month().some((a) => a.unit === unit('corps:arm').id)) turns++;
+    expect([coming.key.split('@')[0], g.nations.HUN.tech!.work.length > 0, turns + 1]).toEqual(['corps:arm', true, coming.turns]);
+    saving();
+    for (let m = 0; m < 12 && unit('corps:art').state !== 'ready'; m++) TC().endMonth();
+    expect(unit('corps:art').state).toBe('ready');
+    g = later();
+    const kept = savesFor(g)!.cost;
+    expect(kept).toBeGreaterThan(0);
+    const told = (): boolean => (TC().view() as { todo: { t: string }[] }).todo.some((r) => r.t === 'YOU HAVE SAVED ENOUGH');
+    expect(told()).toBe(true);
+    TC().endMonth(); TC().endMonth();
+    expect(unit('corps:art').state).toBe('ready');
+    expect(board().money).toBeGreaterThanOrEqual(kept);
+    expect(act(`raise:order:1:-1:${unit('corps:art').key}`).ok).toBe(true);
+    expect([savesFor(game()), told()]).toEqual([null, false]);
   }, 120_000);
 
   it('an order that was due and could not be handed over begins again', () => {
