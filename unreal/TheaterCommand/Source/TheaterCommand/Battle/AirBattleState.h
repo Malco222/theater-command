@@ -406,12 +406,11 @@ struct FAirBattleState
 	 * (bFilmCut), to the formations meeting (AirBattleHud.cpp FilmCuts, FilmStep, StraightOn). Read with the one above. */
 	bool bStraightIn = false;
 	bool bFilmCut = false;
-	/** "Orders before the formations meet" (flyFirstOrders; Brian, 24 December 2026: "easy and fun"): once his fighters are up
-	 * the clock runs at his own pace for a while before that fast run (AirBattleHud.cpp FirstOrdersStep, Tick; the strip is
-	 * SAirBattleScreen::PaintFoot). Read once as a battle begins, with the one above. FirstHand: the hand it last saw. */
+	/** "Orders before the formations meet" (flyFirstOrders; Brian, 24 December 2026: "easy and fun"): the opening film asks
+	 * whether his fighters climb above the enemy first (SAirBattleScreen::PaintFirstWord), and his word is carried out as
+	 * each squadron flies (AirBattleHud.cpp FirstWordStep). Read once as a battle begins, with the one above. */
 	bool bFirstOrders = false;
-	AirFirstOrders::Moment First;
-	std::vector<int> FirstHand;
+	AirFirstOrders::FirstWord First;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

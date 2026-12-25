@@ -179,10 +179,12 @@ public:
 	// off none of it is called. ----
 	/** The row: "A plainer screen in the air", read by the screen as a battle opens it. */
 	static bool ClearHudOn();
-	/** (release 2, the row flyFirstOrders) A frame of the wait before the formations meet: true while the sky waits for his
-	 * orders and the clock is to run at his own pace; and the strip's two buttons, CLIMB ABOVE THEM and FLY ON. */
-	bool FirstOrdersStep(double Real);
-	void FirstOrdersPress(const FString& Button);
+	/** (release 2, the row flyFirstOrders; off, none of it does anything) FirstWordOffered: the opening film asks whether his
+	 * fighters are to climb above the enemy first. GiveFirstWord: he says so, and the film runs on. FirstWordStep, after each
+	 * step of the show: the squadrons that can go up now are sent, and what came of it is told as the formations meet. */
+	bool FirstWordOffered() const;
+	void GiveFirstWord();
+	void FirstWordStep();
 	/** (release 2, the row flyStraightIn; off, none of it does anything) FilmCuts: the opening film is over, or he has ended
 	 * it, with the formations still apart, so the battle goes to where they meet behind a blink of black. FilmStep, each
 	 * frame after the cut's own step: under the whole black the film is put away with no glide. StraightOn, after the
@@ -1440,7 +1442,8 @@ private:
 	void TakeShots(double Real);
 	/** The picture run's log line for a strategy picture: how it was framed and where the aircraft stood from the look. */
 	void StrategyShotLog(const FString& Name) const;
-	bool Order(const FString& Command);
+	/** An order to the rules; bQuiet: with no stamp heard, and nothing said where it cannot be given. */
+	bool Order(const FString& Command, bool bQuiet = false);
 	FVector World(double X, double Y, double Z) const;
 	FVector WorldVector(double X, double Y, double Z) const;
 	bool BoardUnder(const FVector2D& Pixel, double Height, FVector2D& OutBoard) const;

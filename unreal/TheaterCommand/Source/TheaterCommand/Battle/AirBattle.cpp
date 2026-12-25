@@ -5075,8 +5075,6 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and while the attacks on ships are filmed, the row "flyShipFilm")
 	// (and while the bomb run's eye stays for the fires, AIR-SCENE.md item 163)
 	S.Clock.bStrike = S.Show.StrikeOn() || S.LookBack.On() || S.ShipFilm.On() || S.BombEye.Stays();
-	// (and before the fast run to the formations' meeting, while the sky waits for his orders, the row "flyFirstOrders")
-	S.Clock.bWaits = S.bFirstOrders && FirstOrdersStep(Real);
 	double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
 	// (and run on, up to three times the player's pace, while there is nothing to see but the bombs' fall, or the fires after
 	// the last of them: never as they burst; 1 with no bombs ridden down)
@@ -5158,6 +5156,7 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.Show.Advance(S.BattleT);
 	}
 	StraightOn(); // (the row "flyStraightIn": what is flown out of sight, flown at once; off, nothing)
+	FirstWordStep(); // (the row "flyFirstOrders": his word in the opening film, carried out; off, nothing)
 	if (!S.bFlyTried && !S.Show.Groups().empty())
 	{
 		// The flyover before the battle, once its first groups stand ("-TheaterNoFlyover" goes straight to the battle).
@@ -5746,13 +5745,13 @@ void AAirBattle::RealPaceRead()
 	}
 	// The Battle rules card's "Orders before the formations meet" (rule "flyFirstOrders"; Brian, 24 December 2026 12:37Z):
 	// read with the two above and kept from the same runs, unless -TheaterAirFirstOrders asks for it by name; only a battle
-	// he fights himself, on the plainer screen (flyClearHud), which has its strip.
+	// he fights himself, on the plainer screen (flyClearHud), whose keys and buttons it shares.
 	const bool bFirstRow = FLandLive::RuleNow(TEXT("flyFirstOrders"));
 	State->bFirstOrders = bFirstRow && ClearHudOn() && (FParse::Param(FCommandLine::Get(), TEXT("TheaterAirFirstOrders")) || !(bTimed || FApp::IsUnattended()));
 	if (bFirstRow)
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: orders before the formations meet: %s"), State->bFirstOrders
-			? TEXT("on: once his fighters are up the sky waits for his orders")
+			? TEXT("on: the opening film asks whether his fighters climb above the enemy first")
 			: TEXT("on, but not with the old screen, nor in a run that is timed or unattended (-TheaterAirFirstOrders asks for it by name)"));
 	}
 }
@@ -11930,7 +11929,7 @@ void AAirBattle::OrderAt(const FVector2D& Pixel)
 	}
 }
 
-bool AAirBattle::Order(const FString& Command)
+bool AAirBattle::Order(const FString& Command, bool bQuiet)
 {
 	FAirBattleState& S = *State;
 	if (Command.IsEmpty())
@@ -11949,14 +11948,18 @@ bool AAirBattle::Order(const FString& Command)
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: TC.battleOrder failed: %s"), *Error);
 		return false;
 	}
-	if (!Reply.Contains(TEXT("true")))
+	const bool bTaken = Reply.Contains(TEXT("true"));
+	if (bQuiet)
+	{
+		return bTaken;
+	}
+	if (!bTaken)
 	{
 		S.Note = "That order cannot be given now.";
 		S.NoteAge = 0.0;
 		return false;
 	}
 	CampaignSounds::Play(this, TEXT("stamp"));
-	S.First.Orders(); // (the row "flyFirstOrders": while the sky waits, time for the next one; else nothing)
 	return true;
 }
 
@@ -12045,11 +12048,6 @@ void AAirBattle::Press(const FString& Button)
 	}
 	if (S.Question != 0)
 	{
-		return;
-	}
-	if (Button == TEXT("firstclimb") || Button == TEXT("flyon"))
-	{
-		FirstOrdersPress(Button); // (the row "flyFirstOrders": pressed only while the sky waits)
 		return;
 	}
 	const std::vector<int>& Hand = S.Hand;

@@ -3,7 +3,7 @@
 // its card at the foot or its mark on the small map of the sky, and an order given on that map. The screen
 // (SAirBattleScreen) asks for them only with the row on; each does what the click on the squadron's tag does
 // (AirBattleCamera.cpp, PickCamera and RideCamera), which needs the squadron in the picture. With the row off nothing
-// here is called. At the end, the wait for his orders before the formations meet (the row flyFirstOrders).
+// here is called. At the end, the word he gives in the opening film (the row flyFirstOrders).
 
 #include "Battle/AirBattle.h"
 
@@ -14,6 +14,7 @@
 #include "Battle/AirShipStay.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
+#include "Campaign/CampaignSounds.h"
 #include "TheaterCommand.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 
@@ -166,39 +167,46 @@ void AAirBattle::Tell(const FString& Words)
 	State->NoteAge = 0.0;
 }
 
-bool AAirBattle::FirstOrdersStep(double Real)
+bool AAirBattle::FirstWordOffered() const
+{
+	const FAirBattleState& S = *State;
+	return S.bFirstOrders && !S.bReplay && S.bFlying && S.GlideT < 0.0 && !S.First.Given() && S.Desk.Head().Contact < 0.0
+		&& AirFirstOrders::Asks(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
+}
+
+void AAirBattle::GiveFirstWord()
 {
 	FAirBattleState& S = *State;
-	if (S.bReplay || S.First.Over())
+	if (!FirstWordOffered())
 	{
-		return false;
+		return;
 	}
-	if (S.Hand != S.FirstHand)
+	S.First.Give();
+	CampaignSounds::Play(this, TEXT("stamp"));
+	UE_LOG(LogTheater, Display, TEXT("Air battle: his word in the opening film, battle second %.1f: the fighters climb above them first"), S.BattleT);
+	FirstWordStep();
+}
+
+void AAirBattle::FirstWordStep()
+{
+	FAirBattleState& S = *State;
+	if (!S.bFirstOrders || !S.First.Given() || S.First.Over())
 	{
-		S.FirstHand = S.Hand; // (he took squadrons in hand: time for the order they are taken for)
-		S.First.Orders();
+		return;
 	}
-	const int Side = S.Desk.MySideIndex();
-	const bool bWaited = S.First.Waits();
-	AirFirstOrders::Moment::Told Now;
-	Now.Real = Real;
-	Now.bFilm = S.bFlying || S.bWarming || S.Curtain > 0.0 || S.Cut.Cover() > 0.0;
-	Now.bUp = AirFirstOrders::AnyUp(S.Show.Groups(), Side);
-	Now.bMet = S.Desk.Head().Contact >= 0.0 || S.Desk.Head().bOver;
-	Now.bHeld = S.Clock.Speed <= 0.0 || S.Question != 0 || S.bCard;
-	const bool bWaits = S.First.Step(Now);
-	if (!bWaited && S.First.Waits())
+	const AirFeed::Top& Head = S.Desk.Head();
+	const std::vector<int> Up = S.First.Next(S.Show.Groups(), S.Desk.MySideIndex(), S.Board.TargetX, S.Board.TargetY, S.Board.Scale, Head.Contact >= 0.0 || Head.bOver);
+	if (!Up.empty())
 	{
-		const AirFirstOrders::Weighed Climb = AirFirstOrders::Weigh(S.Show.Groups(), Side, {}, S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
-		UE_LOG(LogTheater, Display, TEXT("Air battle: the sky waits for his orders from battle second %.1f: %d fighter squadrons could climb, %s"), S.BattleT,
-			static_cast<int32>(Climb.Who.size()), Climb.Now == AirFirstOrders::Climb::Ready ? TEXT("in time") : Climb.Now == AirFirstOrders::Climb::Close ? TEXT("perhaps in time") : TEXT("no use: no CLIMB button"));
+		// (quietly: the stamp was heard as he gave his word)
+		const bool bTaken = Order(FString(UTF8_TO_TCHAR(S.Desk.Band(Up, 2).c_str())), true);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: %d of his fighter squadrons sent up at battle second %.1f, on his word in the film: %s"), static_cast<int32>(Up.size()), S.BattleT,
+			bTaken ? TEXT("they climb") : TEXT("the rules did not take it"));
 	}
-	else if (bWaited && !S.First.Waits())
+	if (S.First.Over() && !Head.bOver)
 	{
-		UE_LOG(LogTheater, Display, TEXT("Air battle: flown on at battle second %.1f, after %.1f real seconds; his fighters %s"), S.BattleT, S.First.Stood(),
-			S.First.Climbing() ? TEXT("climb") : TEXT("were not sent up from the strip"));
+		Tell(FString(UTF8_TO_TCHAR(AirFirstOrders::MetSays(S.First.Sent(), S.First.There()).c_str())));
 	}
-	return bWaits;
 }
 
 bool AAirBattle::FilmCuts() const
@@ -262,26 +270,8 @@ void AAirBattle::StraightOn()
 		}
 		AirDesk::KeepLasting(S.Show.Effects);
 		S.Show.Advance(S.BattleT);
+		FirstWordStep();
 		S.Cut.Flew(S.BattleT - Was, S.Board.Scale);
 		bLookSet = false; // (kilometres on in one frame: the eye is put there, not swept)
-	}
-}
-
-void AAirBattle::FirstOrdersPress(const FString& Button)
-{
-	FAirBattleState& S = *State;
-	if (!S.bFirstOrders || !S.First.Waits())
-	{
-		return;
-	}
-	if (Button == TEXT("flyon"))
-	{
-		S.First.FlyOn();
-		return;
-	}
-	const AirFirstOrders::Weighed Climb = AirFirstOrders::Weigh(S.Show.Groups(), S.Desk.MySideIndex(), {}, S.Board.TargetX, S.Board.TargetY, S.Board.Scale);
-	if (AirFirstOrders::Offers(Climb.Now) && !S.First.Climbing() && Order(FString(UTF8_TO_TCHAR(S.Desk.Band(Climb.Who, 2).c_str()))))
-	{
-		S.First.Climbs();
 	}
 }

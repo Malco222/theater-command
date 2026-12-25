@@ -1,6 +1,5 @@
 // Orders before the formations meet (Battle/AirFirstOrders), held one by one: Tools/air_screen/first_orders.sh runs it.
 
-#include "Battle/AirDesk.h"
 #include "Battle/AirFirstOrders.h"
 
 #include <algorithm>
@@ -43,60 +42,6 @@ namespace
 
 	using Sky = std::map<int, AirShow::Group>;
 
-	/** A raid's first minutes through the game's own clock and black, a frame as AAirBattle::Tick takes it: the opening film,
-	 * his fighters up at battle second UpAt, the formations met at 181 (the French raid of January 1940 does), N pressed so
-	 * many seconds into the wait (never: below 0). */
-	struct Flown
-	{
-		double DarkBefore = 0.0; // the deepest black between the film's end and the wait
-		double WaitDark = 0.0;   // the deepest black while the strip stands
-		double WaitS = 0.0, WaitT = 0.0, FastInWait = 0.0;
-		double Blacks = 0.0;     // how often a black began
-		double MetReal = 0.0;    // real seconds from the film's end to the meeting
-		bool bTagged = true;
-	};
-
-	Flown Fly(bool bRow, double UpAt, double PressAt = -1.0)
-	{
-		constexpr double Real = 1.0 / 60.0, FilmS = 14.0, MeetsT = 181.0;
-		AirDesk::Clock Clock;
-		Clock.SetRealPace(true);
-		AirDesk::TimeCut Cut;
-		AirFeed::Top Head;
-		Moment First;
-		std::string Tag;
-		Flown Out;
-		double T = 0.0;
-		bool bDark = false;
-		for (double At = 0.0; T < MeetsT && At < 900.0; At += Real)
-		{
-			Clock.bFlyover = At < FilmS;
-			Moment::Told Now;
-			Now.Real = Real;
-			Now.bFilm = Clock.bFlyover || Cut.Cover() > 0.0;
-			Now.bUp = T >= UpAt;
-			if (PressAt >= 0.0 && First.Stood() >= PressAt) First.FlyOn();
-			const bool bBefore = !First.Waits() && !First.Over();
-			Clock.bWaits = bRow && First.Step(Now);
-			const double Asked = Clock.Step(Real, Head, Scale, Tag);
-			const double Run = Cut.Step(Asked, Clock.PlayerRun(), Clock.FastShare(), Clock.Home(), Real, Scale);
-			T += Run;
-			if (!Clock.bFlyover) Out.MetReal += Real;
-			if (Cut.Running() && !bDark) Out.Blacks += 1.0;
-			bDark = Cut.Running();
-			if (First.Waits())
-			{
-				Out.WaitS += Real;
-				Out.WaitT += Run;
-				Out.WaitDark = std::max(Out.WaitDark, Cut.Cover());
-				Out.FastInWait = std::max(Out.FastInWait, Run / Real);
-				Out.bTagged = Out.bTagged && Tag == "WAITING FOR YOUR ORDERS";
-			}
-			else if (bBefore) Out.DarkBefore = std::max(Out.DarkBefore, Cut.Cover());
-		}
-		return Out;
-	}
-
 	Weighed For(const Sky& Groups, int Side = 0, const std::vector<int>& Asked = {}) { return Weigh(Groups, Side, Asked, TargetX, TargetY, Scale); }
 
 	/** The raid as it comes on to the board: an escort beside its bombers, nobody of the enemy's in sight. */
@@ -111,7 +56,6 @@ int main()
 	// ---- Whether a climb is in time. ----
 	Sky Now = WayIn(2000.0);
 	Check(For(Now).Now == Climb::Ready && For(Now).Who == std::vector<int>{ 1 }, "on the way in there is time, and only the fighters go");
-	Check(AnyUp(Now, 0) && !AnyUp(Now, 1), "his fighters are up, the enemy's are not in sight");
 	Now[3] = Flying(3, 1, true, 50000.0, 28000.0, "hunt");
 	Check(For(Now).Now == Climb::Late, "an enemy 26 km off and coming straight on: too late");
 	Now[3].Y = 48000.0;
@@ -140,7 +84,7 @@ int main()
 	for (const char* Job : { "wait", "home", "strafe" })
 	{
 		Now[1].Job = Job;
-		Check(For(Now).Now == Climb::None && !AnyUp(Now, 0), std::string("a squadron told to ") + Job + " is not sent up");
+		Check(For(Now).Now == Climb::None, std::string("a squadron told to ") + Job + " is not sent up");
 	}
 	Check(For(Now, 0, { 2 }).Now == Climb::None, "bombers are not sent up from here");
 	Now = WayIn(2000.0);
@@ -160,79 +104,68 @@ int main()
 	Now[1].X = Now[2].X = 30000.0;
 	Now[3].Y = 60000.0;
 	Check(For(Now, 1).Now == Climb::Close, "the raid 22 km off and passing clear: perhaps");
-	Check(For({}).Now == Climb::None && !AnyUp({}, 0), "an empty sky asks nothing");
+	Check(For({}).Now == Climb::None, "an empty sky asks nothing");
 
 	// ---- What is said. ----
 	for (const Climb Each : { Climb::Ready, Climb::Close, Climb::Late, Climb::Fighting }) Check(!HighSays(Each).empty(), "HIGH says how a climb stands");
 	for (const Climb Each : { Climb::None, Climb::Up, Climb::Level }) Check(HighSays(Each).empty(), "else its own sentence stands");
-	Check(Offers(Climb::Ready) && Offers(Climb::Close) && !Offers(Climb::Late) && !Offers(Climb::Level) && !Offers(Climb::Fighting), "the strip offers it in time or as a risk, never too late");
-	Check(StripSays(Climb::Ready, false) != StripSays(Climb::Close, false) && StripSays(Climb::Ready, true) == StripSays(Climb::Late, true), "the strip says which it is, and then that they climb");
+	Check(Offers(Climb::Ready) && Offers(Climb::Close) && !Offers(Climb::Late) && !Offers(Climb::Level) && !Offers(Climb::Fighting) && !Offers(Climb::Up) && !Offers(Climb::None), "a climb is asked for in time or as a risk, never too late");
+	Check(FilmSays(false) != FilmSays(true) && MetSays(0, 0) != MetSays(2, 0) && MetSays(2, 0) != MetSays(2, 1), "what he is asked, what is under way and what came of it are three things");
 
-	// ---- The wait. ----
-	const double Frame = 1.0 / 60.0;
-	auto Run = [Frame](Moment& M, double Seconds, Moment::Told Told)
-	{
-		Told.Real = Frame;
-		int Waited = 0;
-		for (double T = 0.0; T < Seconds - 1e-9; T += Frame) Waited += M.Step(Told) ? 1 : 0;
-		return Waited * Frame;
-	};
-	Moment::Told Film, Clear, Grounded, Held, Met;
-	Film.bUp = Film.bFilm = true;
-	Clear.bUp = true;
-	Held.bUp = Held.bHeld = true;
-	Met.bUp = Met.bMet = true;
-	{
-		Moment M;
-		Run(M, 14.0, Film);
-		Check(!M.Waits() && !M.Over(), "it does not begin under the opening film");
-		const double Took = Run(M, 40.0, Clear);
-		Check(std::fabs(Took - M.LongS) < 0.1 && M.Over(), "left alone it is over after its time");
-		Check(Run(M, 5.0, Clear) == 0.0, "and never comes back");
-	}
-	{
-		Moment M;
-		Check(Run(M, 5.0, Grounded) == 0.0 && !M.Waits(), "with his fighters on the ground the clock runs on");
-		Run(M, 0.5, Film);
-		Run(M, 1.0, Clear);
-		Check(M.Waits(), "it begins as they are up and the black has lifted");
-		Run(M, 60.0, Held);
-		Check(M.Waits() && M.Stood() < 1.1, "a clock he has stopped does not run it out");
-		M.FlyOn();
-		Check(M.Over() && Run(M, 1.0, Clear) == 0.0, "N flies on at once");
-	}
-	{
-		Moment M;
-		Run(M, 16.0, Clear);
-		M.Orders();
-		Run(M, 11.0, Clear);
-		Check(M.Waits(), "an order gives him time for the next one");
-		M.Climbs();
-		Check(M.Climbing() && std::fabs(Run(M, 20.0, Clear) - M.AfterClimbS) < 0.1 && M.Over(), "the climb is seen for a few seconds, then it flies on");
-	}
-	{
-		Moment M;
-		M.Orders();
-		M.Climbs();
-		M.FlyOn();
-		Check(!M.Waits() && !M.Over() && !M.Climbing(), "nothing pressed before it begins moves it");
-		Run(M, 1.0, Clear);
-		Check(M.Left() > 0.9 && M.Left() < 1.0, "its line runs out with it");
-		Run(M, Frame, Met);
-		Check(M.Over() && M.Left() == 0.0, "it ends as the formations meet");
-	}
+	// ---- Whether the film asks. ----
+	auto Asked = [](const Sky& Groups, int Side) { return Asks(Groups, Side, TargetX, TargetY, Scale); };
+	Now = WayIn(2000.0);
+	Check(Asked(Now, 0) && !Asked(Now, 1), "the raider with an escort is asked; a defender with no fighters is not");
+	Now[3] = Flying(3, 1, true, 50000.0, 70000.0, "wait");
+	Check(Asked(Now, 1), "the defender whose fighters stand on the ground is asked");
+	Now[3].Figures = 0;
+	Check(!Asked(Now, 1), "not for a squadron with nobody left");
+	Now[1].CountAlt = 7200.0;
+	Check(!Asked(Now, 0), "nor the raider whose fighters are up there");
+	Now.erase(1);
+	Check(!Asked(Now, 0), "nor one with bombers alone");
 
-	// ---- The same with the game's clock and its black. ----
+	// ---- His word, carried out. ----
+	auto Next = [](FirstWord& Word, const Sky& Groups, int Side, bool bMet = false) { return Word.Next(Groups, Side, TargetX, TargetY, Scale, bMet); };
+	using Sent = std::vector<int>;
 	{
-		const Flown Off = Fly(false, 0.0), Raider = Fly(true, 0.0), Pressed = Fly(true, 0.0, 3.0), Defender = Fly(true, 90.0);
-		Check(Off.WaitS == 0.0 && Off.Blacks == 1.0, "with the row off one black, from the film's end to the meeting");
-		Check(Raider.DarkBefore == 0.0 && Raider.WaitDark == 0.0, "the raider's picture stays clear from the film's end through the wait");
-		Check(std::fabs(Raider.WaitS - 20.0) < 0.1 && Raider.Blacks == 1.0, "then the black comes as it did");
-		Check(Raider.WaitT < 6.0 && Raider.FastInWait < 0.3 && Raider.bTagged, "the battle hardly moves on meanwhile, and the clock says why");
-		Check(std::fabs(Pressed.WaitS - 3.0) < 0.1 && Pressed.MetReal < Off.MetReal + 4.0, "FLY ON costs only the seconds he took");
-		Check(Defender.Blacks == 2.0 && Defender.DarkBefore >= 1.0 && Defender.WaitDark == 0.0, "the defender's black lifts as his fighters are up, and comes again after");
-		Check(std::fabs(Defender.WaitS - 20.0) < 0.1, "with the whole wait between");
-		std::printf("from the film's end to the meeting, real seconds: before %.1f, with the wait %.1f, flown on after three %.1f; a defender's %.1f\n", Off.MetReal, Raider.MetReal, Pressed.MetReal, Defender.MetReal);
+		FirstWord Word;
+		Now = WayIn(2000.0);
+		Check(Next(Word, Now, 0).empty() && Next(Word, Now, 0, true).empty() && !Word.Over(), "without his word nobody is sent, and nothing is told as they meet");
+		Word.Give();
+		Check(Next(Word, Now, 0) == Sent{ 1 } && Word.Sent() == 1 && Word.There() == 0, "the raider's escort goes at once, the bombers stay");
+		Check(Next(Word, Now, 0).empty(), "each squadron is sent once");
+		Now[1].CountAlt = 7200.0;
+		Next(Word, Now, 0);
+		Check(Word.There() == 1 && !Word.Over(), "and is known to have got there");
+		Now[1].CountAlt = 4500.0; // (it dives as they meet)
+		Next(Word, Now, 0, true);
+		Check(Word.Over() && Word.There() == 1, "as they meet it is over, and that it was up there still counts");
+		Check(Next(Word, WayIn(2000.0), 0).empty(), "and nobody is sent after");
+	}
+	{
+		FirstWord Word;
+		Now = WayIn(2000.0);
+		Now[3] = Flying(3, 1, true, 50000.0, 70000.0, "wait");
+		Now[4] = Flying(4, 1, true, 51000.0, 66000.0, "wait");
+		Word.Give();
+		Check(Next(Word, Now, 1).empty() && Word.Sent() == 0, "a defender's word is kept while they stand on the ground");
+		Now[3].Job = "intercept";
+		Now[3].CountAlt = 1800.0;
+		Check(Next(Word, Now, 1) == Sent{ 3 }, "the first up goes");
+		Now[1].Y = Now[2].Y = 58000.0;
+		Now[4].Job = "intercept";
+		Check(Next(Word, Now, 1).empty() && Word.Sent() == 1, "one that comes up with the raid upon it stays as it is");
+		Now[1].Y = Now[2].Y = 2000.0;
+		Check(Next(Word, Now, 1) == Sent{ 4 } && Word.Sent() == 2, "and goes once there is time again");
+	}
+	{
+		FirstWord Word;
+		Now = WayIn(2000.0);
+		Now[3] = Flying(3, 1, true, 50000.0, 60000.0, "wait");
+		Word.Give();
+		Next(Word, Now, 1, true);
+		Check(Word.Over() && Word.Sent() == 0, "met with nobody up: over, and there was no time");
 	}
 
 	if (Failures) std::printf("%d FAILED\n", Failures);

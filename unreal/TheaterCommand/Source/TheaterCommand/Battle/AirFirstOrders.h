@@ -1,16 +1,18 @@
 #pragma once
 // Orders before the formations meet (release 2, the row flyFirstOrders; Brian, 24 December 2026 12:37Z: "making sure the
-// gameplay during the battles is easy and fun"). The clock ran fast from the last frame of the opening film until the
-// formations met, behind a black since flyTimeCut, so an air battle he commands gave him no moment to command before its
-// first shot. That moment is when height is decided: fighters above the enemy dive first and hit harder, fighters caught
-// climbing hit less hard (src/battle/air/book.ts edge), and a climb takes a minute of the
-// battle's clock. Here the sky runs on at his own pace, once, until he flies on or a short wait is over, and the screen
-// says whether a climb would still be in time. Nothing the rules count is changed: the same orders, given sooner. No
-// engine code: Tools/air_screen/first_orders.sh builds and tries it anywhere.
+// gameplay during the battles is easy and fun"). The opening film runs straight into the fight, so an air battle he
+// commands gave him no moment to command before its first shot. That moment is when height is decided: fighters above the
+// enemy dive first and hit harder, fighters caught climbing hit less hard (src/battle/air/book.ts edge), and a climb takes
+// a minute of the battle's clock. Here he gives that one word in the opening film, which runs on, and his staff carries it
+// out as each squadron flies, in the stretch no one sees. Nothing waits for it (Brian, 25 December 2026 03:47Z, of the
+// wait before a battle: "it is just a waste of time"; a first form of this row held the sky for up to 20 seconds). Nothing
+// the rules count is changed: the same orders, given sooner. No engine code: Tools/air_screen/first_orders.sh builds and
+// tries it anywhere.
 
 #include "Battle/AirShow.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -45,53 +47,39 @@ namespace AirFirstOrders
 	 */
 	Weighed Weigh(const std::map<int, AirShow::Group>& Groups, int Side, const std::vector<int>& Asked, double TargetX, double TargetY, double Scale);
 
-	/** True once one of his fighter squadrons is in the air and can take an order. */
-	bool AnyUp(const std::map<int, AirShow::Group>& Groups, int Side);
-
-	/** Whether the strip offers the climb: where it is in time, and where it is a risk he may take. */
+	/** A climb worth the order: in time, or a risk that may be taken. */
 	inline bool Offers(Climb Now) { return Now == Climb::Ready || Now == Climb::Close; }
 
 	/** What HIGH's button says of a climb now; empty where its own sentence stands (None, Up, Level). */
 	std::string HighSays(Climb Now);
 
-	/** The sentence on the strip while the sky waits. */
-	std::string StripSays(Climb Now, bool bClimbing);
+	/** Whether the film asks him: one of his fighter squadrons flies and could still get above them, or stands on the ground
+	 * and has yet to go up. */
+	bool Asks(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale);
 
-	/** The wait itself: once a battle, from when his fighters are up and the picture is clear until the formations meet, he
-	 * flies on, or the time is out. */
-	class Moment
+	/** The word he gives in the opening film: his fighters climb above the enemy first. */
+	class FirstWord
 	{
 	public:
-		/** Real seconds it waits; at least so many left after an order; and so many after the climb, to see them go. */
-		double LongS = 20.0, AfterOrderS = 12.0, AfterClimbS = 4.0;
-
-		struct Told
-		{
-			double Real = 0.0;
-			bool bFilm = false;  // the opening film or the black still covers the picture
-			bool bUp = false;    // AnyUp
-			bool bMet = false;   // the formations have met, or the battle is over
-			bool bHeld = false;  // the clock is stopped, or a question stands
-		};
-		/** A frame. True while the clock is to run at his own pace. */
-		bool Step(const Told& Now);
-		/** He gave an order, or took a squadron in hand. */
-		void Orders();
-		/** He sent them up. */
-		void Climbs();
-		void FlyOn();
-
-		bool Waits() const { return Is == Stage::Waits; }
-		bool Over() const { return Is == Stage::Over; }
-		bool Climbing() const { return bClimbs; }
-		/** The share of the wait that is left, 1 to 0, and the real seconds it has stood. */
-		double Left() const;
-		double Stood() const { return StoodS; }
+		void Give() { bGiven = true; }
+		bool Given() const { return bGiven; }
+		/** The squadrons to send up now, each named once: as soon as it flies and while its climb is in time. None before he
+		 * has given his word, and none once the formations have met. */
+		std::vector<int> Next(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale, bool bMet);
+		/** The formations have met with his word given: nothing more is asked of it. */
+		bool Over() const { return bOver; }
+		/** How many squadrons were sent up, and how many of them have been up there. */
+		int Sent() const { return static_cast<int>(Went.size()); }
+		int There() const { return static_cast<int>(Reached.size()); }
 
 	private:
-		enum class Stage { Before, Waits, Over };
-		Stage Is = Stage::Before;
-		double LeftS = 0.0, StoodS = 0.0;
-		bool bClimbs = false;
+		bool bGiven = false, bOver = false;
+		std::set<int> Went, Reached;
 	};
+
+	/** The sentence under the film's button, before he has given his word and after. */
+	std::string FilmSays(bool bGiven);
+
+	/** What came of it, told as the formations meet. */
+	std::string MetSays(int Sent, int There);
 }

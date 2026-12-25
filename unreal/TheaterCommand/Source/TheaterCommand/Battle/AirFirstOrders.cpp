@@ -37,11 +37,6 @@ namespace AirFirstOrders
 		}
 	}
 
-	bool AnyUp(const std::map<int, AirShow::Group>& Groups, int Side)
-	{
-		return std::any_of(Groups.begin(), Groups.end(), [Side](const auto& Each) { return Each.second.Side == Side && CanClimb(Each.second); });
-	}
-
 	Weighed Weigh(const std::map<int, AirShow::Group>& Groups, int Side, const std::vector<int>& Asked, double TargetX, double TargetY, double Scale)
 	{
 		Weighed Out;
@@ -104,61 +99,40 @@ namespace AirFirstOrders
 		return std::string();
 	}
 
-	std::string StripSays(Climb Now, bool bClimbing)
+	bool Asks(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale)
 	{
-		if (bClimbing) return "Your fighters climb. They will dive on what they meet.";
-		if (Now == Climb::Ready) return "There is time to climb. From above, your fighters dive first and hit harder.";
-		if (Now == Climb::Close) return "From above, your fighters hit harder. Caught on the way up, they hit less hard.";
-		return "Click a squadron, or press its number, to give it orders.";
-	}
-
-	bool Moment::Step(const Told& Now)
-	{
-		if (Is == Stage::Over) return false;
-		if (Now.bMet)
+		const bool bGrounded = std::any_of(Groups.begin(), Groups.end(), [Side](const auto& Each)
 		{
-			Is = Stage::Over;
-			return false;
-		}
-		if (Is == Stage::Before)
+			const AirShow::Group& G = Each.second;
+			return G.Side == Side && G.bFighter && G.Figures > 0 && G.Job == "wait" && G.State != "gone" && G.State != "withdrawn";
+		});
+		return bGrounded || Offers(Weigh(Groups, Side, {}, TargetX, TargetY, Scale).Now);
+	}
+
+	std::vector<int> FirstWord::Next(const std::map<int, AirShow::Group>& Groups, int Side, double TargetX, double TargetY, double Scale, bool bMet)
+	{
+		std::vector<int> Now;
+		bOver = bOver || (bGiven && bMet);
+		if (!bGiven || bOver) return Now;
+		for (const auto& [Id, Mine] : Groups)
 		{
-			if (Now.bUp && !Now.bFilm)
-			{
-				Is = Stage::Waits;
-				LeftS = LongS;
-			}
-			// (the black lifts for it: from the first frame his fighters are up the clock is his)
-			return Now.bUp;
+			if (Went.count(Id) && Mine.CountAlt >= HighM - 100.0) Reached.insert(Id);
+			// (each for itself: one that would be caught on the way up stays as it is, and the rest go)
+			if (Mine.Side != Side || !CanClimb(Mine) || Went.count(Id) || !Offers(Weigh(Groups, Side, { Id }, TargetX, TargetY, Scale).Now)) continue;
+			Went.insert(Id);
+			Now.push_back(Id);
 		}
-		if (!Now.bHeld)
-		{
-			const double Real = std::max(0.0, Now.Real);
-			LeftS -= Real;
-			StoodS += Real;
-			if (LeftS <= 0.0) Is = Stage::Over;
-		}
-		return Is == Stage::Waits;
+		return Now;
 	}
 
-	void Moment::Orders()
+	std::string FilmSays(bool bGiven)
 	{
-		if (Is == Stage::Waits && !bClimbs) LeftS = std::max(LeftS, AfterOrderS);
+		return bGiven ? "They get above the enemy, if there is time." : "From above, they dive first and hit harder.";
 	}
 
-	void Moment::Climbs()
+	std::string MetSays(int Sent, int There)
 	{
-		if (Is != Stage::Waits) return;
-		bClimbs = true;
-		LeftS = AfterClimbS;
-	}
-
-	void Moment::FlyOn()
-	{
-		if (Is == Stage::Waits) Is = Stage::Over;
-	}
-
-	double Moment::Left() const
-	{
-		return Is == Stage::Waits ? std::clamp(LeftS / (bClimbs ? AfterClimbS : LongS), 0.0, 1.0) : 0.0;
+		if (There > 0) return "Your fighters come from above, as you ordered.";
+		return Sent > 0 ? "They met the enemy before your fighters were up." : "There was no time to climb above them.";
 	}
 }
