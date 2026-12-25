@@ -789,6 +789,8 @@ export class SeaPicture {
   private most: Float64Array | null = null;
   private harbours: Region[] | null = null;
   private byHolder: Map<string, Region[]> | null = null;
+  /** closed()'s answers so far, a row of seas for each nation that asked: -1 until a sea is first asked of. */
+  private shut = new Map<string, Int8Array>();
   constructor(private readonly g: Game) {}
 
   /** Every province with a port, in order. */
@@ -822,8 +824,23 @@ export class SeaPicture {
     return { fleets: this.afloat(z), coasts: this.coastsOf(z), groups: [], skies: false, wx: this.g.seas[z].coast.length ? seaSkyMul(this.g, z) : 1 };
   }
 
-  /** closedTo, from the picture. */
+  /**
+   * closedTo, from the picture. (Speed, the month's wait, 25 December 2026: an answer is kept for the picture's life.
+   * The supply picture asks the same sea of the same nation again for every ally whose ships might carry its stores,
+   * and each time both sides of the sea were added up again. The picture is good only while nothing moves, so the
+   * second answer is the first.)
+   */
   closed(z: number, nat: string): boolean {
+    let a = this.shut.get(nat);
+    if (!a) this.shut.set(nat, (a = new Int8Array(this.g.seas.length).fill(-1)));
+    const k = a[z];
+    if (k === 1) return true;
+    if (k === 0) return false;
+    const v = this.closedNow(z, nat);
+    if (k === -1) a[z] = v ? 1 : 0;
+    return v;
+  }
+  private closedNow(z: number, nat: string): boolean {
     // A sea where even everything in it together comes short of the least that closes a sea is open to everybody.
     if (this.mostIn(z) < NAVY.closed.min) return false;
     const e = this.side(z, nat, true);
