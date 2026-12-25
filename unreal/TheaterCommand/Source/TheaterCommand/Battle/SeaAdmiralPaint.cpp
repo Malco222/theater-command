@@ -1807,7 +1807,8 @@ namespace SeaAdmiral
 			// Watching: the picture alone, and one thin line on the way back. Following one of them: whom.
 			const Piece* P = Find(Eye == View::Ride ? Riding : Lock);
 			std::string Words;
-			if (Eye != View::Fleet) Words = P ? "Riding with " + Hers(*P, false) + ".  V or Esc: back to your fleet" : std::string("C or Esc: back to your fleet");
+			if (bOpening) Words = "Any key: take command";
+			else if (Eye != View::Fleet) Words = P ? "Riding with " + Hers(*P, false) + ".  V or Esc: back to your fleet" : std::string("C or Esc: back to your fleet");
 			else if (P) Words = "Following " + Hers(*P, false) + ".  Esc lets go";
 			const double There = Eye == View::Fleet ? 0.8 : 0.8 * std::clamp(1.0 - Shown * 9.0, 0.0, 1.0);
 			if (!Words.empty() && There > 0.0)

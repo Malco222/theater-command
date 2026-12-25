@@ -276,6 +276,11 @@ namespace SeaAdmiral
 		View LeapEye = View::Fleet;
 		int LeapRiding = -1;
 		double Veil = 0.0;
+		/** The opening filmed: whether this battle has one, whether it runs and since when (Now), and that he has broken it off. */
+		bool bOpensOnFilm = false, bOpening = false, bCommand = false;
+		double OpenedAt = -99.0;
+		/** Aircraft are over a fleet in the picture last seen. */
+		bool bRaided = false;
 
 		// ---- what stands over the sea --------------------------------------------------------------------------------------
 		Question Asking = Question::None;
@@ -424,7 +429,9 @@ namespace SeaAdmiral
 		void SetSpeed(int To);
 		void SlowDown(const std::string& Why);
 		void TogglePause();
-		void Begun();
+		void Begun(bool bToTheGuns = false);
+		/** The opening film is over, by his hand or the battle's: he stands over his fleet. */
+		void EndOpening();
 		void Leap();
 		void EndLeap();
 		void ToFilm(bool bOn);
