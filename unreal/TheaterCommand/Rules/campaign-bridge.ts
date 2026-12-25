@@ -211,7 +211,7 @@ import { inOrAt, townName } from '../../../src/campaign/towns';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, orderSeaMarch, planMarch, planSeaMarch, roomAtGoal } from '../../../src/campaign/marches';
 import { seaMarches } from '../../../src/campaign/seamarch';
 import { buildDoorOn, orderDoor, townsDoor } from '../../../src/campaign/doorwords';
-import { markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
+import { homeFreed, markFor as markOfRules, monthCard as cardOfRules, monthMark, monthOrders, type CardFigure as RuleFigure, type CardTone, type MonthCard as RuleCard, type MonthMark } from '../../../src/campaign/monthcard';
 import { foldFloods } from '../../../src/campaign/newsfold';
 import { dryAlert, dryRow, dryState, type DryState } from '../../../src/campaign/runningdry';
 import { storesPage } from './stores-page';
@@ -2631,6 +2631,9 @@ function runOthers(s: Game, steps: unknown[] | null): void {
     stepOne(s, steps);
   }
 }
+
+/** What a campaign just won says of its ground lost between the day it was judged and his turn. */
+const goneSince = (names: string[]): string => `The enemy took ${listNames(names)} in the weeks after, but the campaign was won by then.`;
 
 /**
  * The card for a player whose country has fallen with campaigns won: which they were, each goal's end at its foot, and
@@ -5695,6 +5698,18 @@ function endMonth() {
     if (stoodUp.has(n.id) && !n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} has fallen`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is eliminated from the war.`, good: foe });
     else if (wasDown.has(n.id) && n.alive) announce.push({ nat: n.id, title: theWords(`${n.name} is liberated`).toUpperCase(), text: said(n.id) || `${upFirst(theName(s, n.id))} is free again, and back in the war.`, good: mine || !foe });
   }
+  // (Release 2, exile.ts; the campaign playtest of 25 December 2026, find 5: France, Belgium and Denmark each had their
+  // card, and his own country none.) His country is free and his government home: a card like theirs, first of them.
+  const free = me0 && s.human === me0 && !fallen ? homeFreed(s.headlines.slice(h0), me0) : null;
+  if (free) {
+    const back = s.regions.filter((r) => r.owner === me0 && !r.overseas && r.ctrl === me0).length, left = s.regions.filter((r) => r.owner === me0 && !r.overseas && r.ctrl !== me0).length;
+    announce.unshift({
+      nat: me0!, title: free.head.replace(/ again$/, '').toUpperCase(), kicker: `Liberated \u00B7 ${turnToDate(month0).label}`, good: true, region: free.region ?? capitalOfNat(me0!),
+      text: [free.line, ...free.given].join(' '),
+      more: left ? 'You lead the war from home again. What is left of your home country is still to be won back.' : 'You lead the war from home again, and every province of your home country is in your hands.',
+      facts: [{ label: 'Home provinces in your hands', value: String(back) }, ...(left ? [{ label: 'Still to free', value: String(left) }] : [])],
+    });
+  }
   // (Release 2, aims.ts) An aim won this month is told as a campaign won is told, on a card of its own. It is no
   // ending, so it waits its turn behind the month's card. One not taken up has its quiet line of news and no card.
   if (me0 && s.nations[me0] && !fallen) {
@@ -5725,12 +5740,16 @@ function endMonth() {
       // page's "Not taken up", and no card: there is nothing to mourn.)
       if (key === 'bold' && now === 'lost') return;
       const longOpen = key === 'short' && goalState(s, 'long') === 'open' && !!goalOf(s, me0, 'long');
+      // (The small countries' playtest of 25 December 2026, find 17: "Brussels is still Belgian when July 1940 opens. It is
+      // done", beside "Belgium is lost, but the war is not".) A campaign is judged as the month opens, and the enemy moves
+      // before the player does: ground of it lost in those weeks is said on the card.
+      const gone = now === 'won' ? goalChecks(s, me0, goal).filter((c) => !c.done && (c.kind === 'own' || c.kind === 'hold') && c.place !== undefined).map((c) => s.regions[c.place!].name) : [];
       announce.unshift({
         nat: me0, title: now === 'won' ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
-        text: now === 'won' ? `${goal.text} It is done. The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
+        text: now === 'won' ? `${goal.text} It is done.${gone.length ? ` ${goneSince(gone)}` : ''} The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
         more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
         kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
-        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : 'not done' })),
+        facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : now === 'won' ? 'done, lost since' : 'not done' })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });

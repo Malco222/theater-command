@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addCorps, allied, createGame, fights, removeCorps } from '../src/campaign/game';
+import { attacksNow } from '../src/campaign/goodattacks';
 import { guardFor, leftEmpty } from '../src/campaign/leftempty';
 import { marchOf, orderMarch } from '../src/campaign/marches';
 import { RESERVE_STUCK, planReserves, reservesOf, shareOut } from '../src/campaign/reserves';
@@ -51,6 +52,20 @@ describe('the attack card and the army it beats', () => {
     expect(row.label).toBe('LEAVE A GUARD AT ANTWERP');
     expect(row.guard).toContain('enough to keep out what is left of the army you beat.');
     expect(row.ids.length).toBeLessThan(go.length);
+  });
+
+  // (The replay of the mend, the same day: the card was red and the same attack on ATTACKS WORTH MAKING said nothing.)
+  it('is told on the list of attacks too, and such an attack is his to call', () => {
+    // With four corps two can stay as the guard, and what goes is still a sure attack.
+    const four = quiet(), kept = attacksNow(four.g).find((x) => x.at === four.F.id)!;
+    expect([kept.sure, kept.guard, kept.round]).toEqual([true, 2, []]);
+    // With two the guard would cost him the attack: the row stays, says what a win leaves open, and no press orders it for him.
+    const two = quiet();
+    for (const c of two.go.slice(2)) removeCorps(two.g, c);
+    const x = attacksNow(two.g).find((y) => y.at === two.F.id)!;
+    expect([x.sure, x.guard, x.bare, x.round]).toEqual([false, 0, [], [two.A.id]]);
+    TC.load(saveGame(two.g));
+    expect(lines()).toContain('A win would leave Antwerp empty, and the army you beat can fall back beside it and walk in this month, so it is yours to call.');
   });
 
   it('keeps quiet where that army has nowhere to come round by, where somebody stays, and for a place that is no town', () => {

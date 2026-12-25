@@ -21,6 +21,7 @@ import { YIELD_ODDS, allied, atWar, fights, headline, hostileUnits, manyName, pl
 import { GOAL_KEYS, goalChecks, goalOf, goalState } from './goals';
 import { sightOf } from './intel';
 import { islandOf, roomForDivision } from './islands';
+import { seatGuard } from './lastseat';
 import { leftBehind, realUnit } from './leftempty';
 import { aboutMonths, farGround, marchMonths, marchOf, orderMarch, staffMarch, type MarchLine } from './marches';
 import { boundBy, vowKey } from './promised';
@@ -292,6 +293,8 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
   const cap = g.nations[me].capital, threat = threatTo(g, me);
   const nearSeat = cap >= 0 && new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb])).size > 0
     && [...new Set(g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]))].some((j) => j !== cap && !!seen[j] && g.regions[j].units.some(threat));
+  // (What the last seat of a government in exile asks for, lastseat.ts; and the ground within two provinces of it by land.)
+  const asked = cap >= 0 ? seatGuard(g, me, seen) : 0, around = new Set(asked > 0 ? g.regions[cap].nb.flatMap((j) => [j, ...g.regions[j].nb]) : []);
   const taken = takenOn(g);
   // A neutral's border: all he can see of its troops beside his ground, against his own that stay on that border.
   const borders = new Map<string, { across: number; at: number[] }>();
@@ -332,13 +335,18 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     if (reg === cap) {
       if (!left().some(realUnit)) keep('capital', go.filter(realUnit).slice(0, 1));
       while (go.length && openRoad(g, me, seen, { gone: new Set(go) })) keep('capital', go.slice(-1));
+      // (The small countries' playtest of 25 December 2026, find 15: the Netherlands led from Batavia, one press left one
+      // corps of the five there, and a landing the month after ended the campaign.) The last seat of a government in exile
+      // keeps what a landing would need to be thrown back, the strongest first.
+      while (go.some(fights) && weigh(left()) < asked) keep('capital', go.filter(fights).slice(-1));
     } else if (nearSeat && r.nb.includes(cap)) keep('capital', go); // (nor do the troops on that road, with an enemy two marches off)
     // A harbour or a coast that is worth something to him and that an enemy could land at: leftempty.ts's own reading of
     // a march of months. One corps stays, or all of them where he has landed or shelled lately.
     if (go.length && r.seas.length) {
       const asks = coastAsks(g, me, reg, go, seen);
       if (asks) keep('coast', asks === 'all' ? go : go.filter(realUnit).slice(0, 1));
-      else if (coasts.includes(reg) && !left().some(realUnit)) keep('coast', go.filter(realUnit).slice(0, 1));
+      // (Nor is a beach left bare from which a landing could march on that last seat: Semarang, two provinces from Batavia.)
+      else if ((coasts.includes(reg) || around.has(reg)) && !left().some(realUnit)) keep('coast', go.filter(realUnit).slice(0, 1));
     }
     // Ground he has taken goes back to its people where nobody of his side stands in it or beside it (takenheld.ts).
     if (go.length && taken) {

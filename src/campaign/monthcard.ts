@@ -537,6 +537,8 @@ const OUTCOME_MEN = { province: 0.5 * CORPS_MEN, city: 0.5 * CORPS_MEN, capital:
 const FRONT_PROVINCES = 4;
 /** The ground's own first part: a whole front's story stands before the single fights it is made of. */
 const GROUND_FRONT = -1;
+/** The day his own country is free stands after a front's story and before the single fights, where it does not lead. */
+const GROUND_HOME = -0.5;
 /**
  * News that is no battle, in men like every weight here. (The Pacific playtest's review of 24 December 2026, ask 6: the
  * Soviet Union declared war on Japan under the picture "The Mobile Fleet is struck from the air", Norway capitulated under
@@ -544,7 +546,8 @@ const GROUND_FRONT = -1;
  * no weight at all, so it stood in a band or a brass row whatever the month was.) It leads where it weighs more than the
  * lead the fighting gives. Not doubled as LOST is: it is his news or it is not.
  *   great  twelve corps: war declared on him by a great power, or on an ally of his that is one; a great power fallen, of
- *          his side or against it; a campaign of his own won or lost, or the world; his peace with a great power. Sized to
+ *          his side or against it; a campaign of his own won or lost, or the world; his peace with a great power; his own country
+ *          free again and his government home. Sized to
  *          stand above a city lost in a hard fight, the most a single province comes to (45,000 and the town's 67,500 and
  *          about 120,000 men, twice as LOST: 465,000), and above three carriers sunk in a raid (221,000, the Soviet month).
  *   small  four corps: a great power's war on a small ally; a small country fallen; any other peace of his side's. Above a
@@ -571,6 +574,17 @@ const NEWS_GATES = 1, NEWS_LANDING = 2, NEWS_AIRBORNE = 3, NEWS_SIEGE_LAID = 5;
  * for one province he lost).
  */
 const BRIDGES_TAKEN = /^(.+?) troops seize the bridges over (?:the )?(.+?) at .+ before they can be blown\.$/, BRIDGES_BLOWN = /^.+? troops blow the bridges over (?:the )?(.+?) at .+ as .+ forces reach the river\.$/;
+/**
+ * His own home ground given back to him (exile.ts handedBack and homeComing). (The campaign playtest of 25 December 2026,
+ * find 5: the Soviet Union freed Holland for the Netherlands in 1944, and the month's card led with "The front moves
+ * forward from Friesland to Rotterdam: five provinces taken". It is no conquest: the news tells who freed it.)
+ */
+const GIVEN_BACK = /^(.+) drove the enemy out of (.+) and hands (?:it|them) back to you\.$/, HOME_AGAIN = /^(.+ (?:is|are) free again)\. (The .+ government comes home from .+\.)$/;
+/** The month's news that his own country is free, in its parts, and who gave him what: null in any other month. */
+export function homeFreed(hs: Headline[], me: string): { head: string; line: string; given: string[]; region?: number } | null {
+  const his = hs.filter((h) => h.kind === 'event' && h.nat === me), at = his.find((h) => HOME_AGAIN.test(h.text)), m = at && HOME_AGAIN.exec(at.text);
+  return m ? { head: m[1], line: m[2], given: his.filter((h) => GIVEN_BACK.test(h.text)).map((h) => h.text), region: at.region } : null;
+}
 const RAILS_TORN = / troops tear up the railway at .+ as they fall back\.$/, TAKEN_BACK = / take(?:s)? back [^:]+: none of your troops /;
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
@@ -1015,6 +1029,9 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
 
   // Provinces that changed hands without a battle of his: one count a front (below the front's own story, where there is one).
   // (And every province that changed hands between him and one enemy, fought for or not: that story.)
+  const givenBack = hs.filter((h) => h.kind === 'event' && mine(h.nat) && GIVEN_BACK.test(h.text)), homeAgain = hs.find((h) => h.kind === 'event' && mine(h.nat) && HOME_AGAIN.test(h.text));
+  /** His home ground that came back to him from whoever freed it: one row of its own tells it, and no front and no count does. */
+  const freed = new Set<number>();
   const wonFrom: Record<string, number[]> = {}, lostTo: Record<string, number[]> = {};
   const tookFrom: Record<string, number[]> = {}, goneTo: Record<string, number[]> = {};
   let provWon = 0, provLost = 0;
@@ -1022,6 +1039,10 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const was = mark.before[i];
     if (was === undefined || was === r.ctrl) return;
     // (A province whose news tells how it changed hands, a landing or a town that opened its gates, has that row: it is in no count beside it.)
+    // (Belgium, of the Allies, May 1944: the ground his allies free is his from that day, with the enemy as its last holder.
+    // In the month his government comes home it is freed ground all the same, where no troops of his own marched in.)
+    if (r.ctrl === me && (givenBack.length || homeAgain) && r.owner === me && !r.overseas && !fought.has(i) && r.since >= mark.turn && !!r.prev && r.prev !== me
+      && (!atWar(g, me, r.prev) || (!!homeAgain && !r.units.some((u) => !u.dead && u.nat === me)))) { provWon++; freed.add(i); return; }
     if (r.ctrl === me) { provWon++; if (!allied(g, was, me)) { (tookFrom[was] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (wonFrom[was] ??= []).push(i); } }
     else if (was === me) { provLost++; if (!allied(g, r.ctrl, me)) { (goneTo[r.ctrl] ??= []).push(i); if (!fought.has(i) && !newsOf.has(i)) (lostTo[r.ctrl] ??= []).push(i); } }
   });
@@ -1137,6 +1158,31 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     used.add(h);
     const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0);
     ranked.push({ row, sub: GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN + moved, moved });
+  }
+  // His own country's ground, freed by another power and handed back: one row, in the words of its news. Where his
+  // government comes home with it, that is the news, and it can lead the card (newsLead).
+  let home: Ranked | undefined;
+  if (freed.size) {
+    const ids = [...freed].sort((a, b) => g.regions[b].vp - g.regions[a].vp || a - b), by = [...new Set(ids.map((i) => g.regions[i].prev!))].filter((x) => !!g.nations[x] && !atWar(g, me, x));
+    const left = g.regions.filter((r) => r.owner === me && !r.overseas && r.ctrl !== me).length, back = homeAgain && HOME_AGAIN.exec(homeAgain.text), news = homeAgain ?? givenBack[0];
+    const row = blank();
+    row.arm = 'land'; row.sign = 'inf'; row.picture = 'town'; row.kind = 'LIBERATION';
+    row.place = back ? theName(N, true) : ids.length === 1 ? theAt(g.regions[ids[0]].name) : 'Home ground';
+    row.tag = 'FREED'; row.tone = 'good'; row.ours = me; row.theirs = by[0] ?? null;
+    if (by.length) row.join = { word: 'by', name: listOf(by.map((x) => theName(g.nations[x]))) };
+    row.week = news.week; Object.assign(row, dated(news.turn));
+    row.figures = [{ n: String(ids.length), label: ids.length === 1 ? 'province' : 'provinces' }];
+    const given = givenBack.map((h) => h.text).join(' ');
+    row.line = back ? back[2] : given;
+    row.head = back ? back[1] : `${cap(listOf(by.map((x) => theName(g.nations[x]))))} ${by.length > 1 ? 'hand' : 'hands'} ${ids.length === 1 ? theIn(g.regions[ids[0]].name) : `${count(ids.length).toLowerCase()} provinces`} back to you`;
+    const rest = left ? `${count(left)} ${left === 1 ? 'province' : 'provinces'} of your home country ${left === 1 ? 'is' : 'are'} still in other hands.` : back ? '' : 'All of your home country is in your hands.';
+    row.follows = [...(back ? [back[2], given] : []), rest].filter(Boolean).join(' ');
+    row.facts = [{ n: String(ids.length), label: `${ids.length === 1 ? 'province' : 'provinces'} ${by.length ? 'handed back' : 'freed'}` }, ...(left ? [{ n: String(left), label: 'still to free' }] : [])];
+    row.region = back ? homeAgain!.region : ids[0];
+    for (const h of [...givenBack, ...(homeAgain ? [homeAgain] : [])]) used.add(h);
+    const moved = ids.reduce((sum, i) => sum + outcomeMen(i), 0), x: Ranked = { row, sub: back ? GROUND_HOME : GROUND_PROVINCES, weight: ids.length * PROVINCE_MEN + moved, moved };
+    ranked.push(x);
+    if (back) home = x;
   }
   /** How a province changed hands with no battle of his: an enemy's by marching in, a country's he is at peace with by some other way. */
   const howWent = (i: number, gain: boolean, nat: string): string => {
@@ -1865,6 +1911,8 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
         follows: d.key ? `${open.length ? `Still open: ${listOf(open)}.` : 'No campaign of yours is still open.'}${N.atWar.length ? ' The war goes on.' : ''}` : d.text.slice(first(d.text).length + 1).trim() || d.text,
         facts: GOAL_KEYS.filter((k) => !!goalOf(g, me, k) && goalState(g, k) !== 'open').map((k) => ({ n: goalState(g, k) === 'won' ? 'Won' : 'Lost', label: GOAL_NAME[k] })) }, x);
     }
+    // His own country free again, and his government home from the colonies (exile.ts): the day he has fought for.
+    if (home) lead(null, STORY_MEN.great, { ...home.row, cls: 2 }, home);
     for (const b of banded) {
       if (b.band.word === 'WAR') {
         // A great power that declared war on him since the mark, or on an ally of his, as the band tells it.

@@ -21,7 +21,7 @@
 import data from '../../data/campaign/exile.json';
 import NATIONS from '../../data/campaign/nations.json';
 import { handedOver, holdersNow } from './buildings';
-import { addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, placeName, pluralName, removeCorps, theName } from './game';
+import { COLLAPSE, addCorps, allied, armySize, atWar, bloc, capitalDistances, goHome, headline, homeLost, homeOf, placeName, pluralName, removeCorps, theName } from './game';
 import { capitalThreat } from './liberation';
 import { besieged, garrisonOf } from './siege';
 import type { Corps, Game, Region } from './types';
@@ -31,7 +31,7 @@ interface Rules {
   least: number; gone: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
   muster: { under: number; each: number; least: number; xp: number; names: Record<string, string>; name: string };
   says: { on: string; off: string };
-  lines: { sails: string; muster: string; moves: string; back: string; gives: string; ends: string };
+  lines: { sails: string; muster: string; moves: string; last: string; back: string; gives: string; ends: string };
 }
 export const EXILE = data as unknown as Rules;
 
@@ -101,6 +101,30 @@ export function seatFor(g: Game, nat: string): Region | null {
   return ports.map((r) => ({ r, w: worth(r) })).sort((a, b) => b.w - a.w || a.r.id - b.r.id)[0]?.r ?? null;
 }
 
+/** What the seat of a government in exile weighs in the ground it stands or falls by, while his side still holds it: a share, 0 to 1. */
+export function seatShare(g: Game, nat: string): number {
+  const seat = g.regions[g.nations[nat].capital];
+  if (!inExile(g, nat) || !seat || homeOf(g, seat) !== nat || !allied(g, nat, seat.ctrl)) return 0;
+  let all = 0;
+  for (const r of g.regions) if (homeOf(g, r) === nat) all += newHomeWorth(r);
+  return all ? newHomeWorth(seat) / all : 0;
+}
+
+/**
+ * Where the government would sail with its present seat lost. For one at home that is `seatFor`. For one in exile the seat
+ * goes with the rest: in January 1943 Batavia itself, and a beach beside it, carried the Indies past the half, and the
+ * warnings had promised Soerabaja (the small countries' playtest of 25 December 2026, find 16). `more` is the share of his colonies
+ * reckoned lost besides.
+ */
+export function seatAfter(g: Game, nat: string, more = 0): Region | null {
+  const seat = g.regions[g.nations[nat]?.capital];
+  if (seat && inExile(g, nat) && allied(g, nat, seat.ctrl)) {
+    if (homeLost(g, nat) + seatShare(g, nat) + more > 1 - EXILE.hold) return null;
+    if (g.regions.filter((r) => newHome(nat, r) && r.ctrl === nat && r !== seat).length < EXILE.least) return null;
+  }
+  return seatFor(g, nat);
+}
+
 /**
  * The colonies' own troops report to a government that has no army overseas: one division at its new seat, as strong as
  * the colonies are wide. Belgium's Congo and Portugal's Africa start the war with nobody on the map, and a player led
@@ -115,6 +139,10 @@ function muster(g: Game, nat: string, seat: Region): Corps | null {
   c.str = Math.min(1, Math.max(M.least, M.each * held));
   return c;
 }
+
+/** What the news of a new seat adds where no other port could take the government after it (Belgium's Matadi from the first day). */
+const lastWords = (g: Game, nat: string, seat: Region): string =>
+  seatAfter(g, nat) || COLLAPSE.capital + COLLAPSE.home * (homeLost(g, nat) + seatShare(g, nat)) < g.nations[nat].resilience ? '' : ` ${fill(EXILE.lines.last, { seat: seat.name })}`;
 
 function moveSeat(g: Game, nat: string, to: Region): void {
   const n = g.nations[nat];
@@ -137,7 +165,7 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
     // The seat in the colonies is lost and most of them are not: the government moves on, as Java's ports fell one by one.
     if (n.pp > 0) n.pp *= EXILE.gold;
     moveSeat(g, nat, seat);
-    headline(g, 'fall', fill(EXILE.lines.moves, { old: g.regions[old].name, adj: n.adj, seat: seat.name }), nat, seat.id, { arm: 'land', won: by, lost: nat });
+    headline(g, 'fall', `${fill(EXILE.lines.moves, { old: g.regions[old].name, adj: n.adj, seat: seat.name })}${lastWords(g, nat, seat)}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
     return true;
   }
   const atHome = (r: Region): boolean => r.owner === nat && !r.overseas;
@@ -160,7 +188,7 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
   // Its army is what it has now: it is not weighed against the one it lost at home.
   n.armyPeak = armySize(g, nat);
   const left = own ? ` ${fill(EXILE.lines.muster, { troops: `The ${own.name.replace(/\s*\(.*$/, '')}`, is: pluralName(own.name) ? 'are' : 'is' })}` : '';
-  headline(g, 'fall', `${fill(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat.name })}${left}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
+  headline(g, 'fall', `${fill(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat.name })}${left}${lastWords(g, nat, seat)}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
   handedOver(g, was);
   return true;
 }
@@ -255,7 +283,7 @@ export function exileMonth(g: Game, nat: string): void {
 export function endWords(g: Game, nat: string, text: string): string {
   let t = text;
   if (inExile(g, nat)) t = t.replace(/\bhome ground\b/g, 'ground').replace(/\bhome provinces\b/g, 'provinces');
-  const seat = seatFor(g, nat);
+  const seat = seatAfter(g, nat);
   if (!seat) return t;
   const ends = fill(EXILE.lines.ends, { seat: seat.name });
   return t.replace(/\bgives in\b/g, 'is lost').replace(/\b([Yy])our campaign ends( with it)?\b/g, (_, y: string) => y + ends.slice(1));
