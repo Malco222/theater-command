@@ -57,7 +57,7 @@ A figure's points in a ship's near form are named by number in her crew file. If
 
 ## Battle stations
 
-Rows `crewstations` (sea battles; needs `deckcrew`) and `flyCrewStations` (air battles; needs `flyDeckCrew`), both OFF until the owner's yes. In one launch: `-TheaterSeaCrewStations=1`, `-TheaterAirCrewStations`.
+Rows `crewstations` (sea battles; needs `deckcrew`) and `flyCrewStations` (air battles; needs `flyDeckCrew`), both ON for the update after Saturday 26 December's: the owner's pick of 25 December, 20:48Z, "Make sailors run to their guns", on the card "Make sailors run to their guns when a ship's alarm rings?" (they stay only if they look right and battles stay smooth on the MacBook Air, else off and the owner is told). In one launch without them: `-TheaterSeaCrewStations=0`, `-TheaterAirNoCrewStations`.
 
 **What one sees.** As a battle opens only the watch is at its posts: the lookouts and officers, three light guns in ten with all their men, one man in four of the others. The rest sit together on the deck, stand and talk, lean on the rail, or are below. The gong rings, and everyone runs to his own post: forward along her starboard side and aft along her port side as navies have it, up her stairs a foot to a tread with his hands on the rails, up ladders, over the shield of a gun tub that has no gap, out of her doors. There he puts his helmet on and takes up his work. The last man of the slowest ship is there after some 63 seconds, half of the men of every ship within 16.
 
@@ -119,9 +119,9 @@ Wrong, and the row stays off:
 - a hitch of more than two frames as a battle opens or a ship is lost;
 - Samar under 45 frames a second, or more than 2 frames slower than with the row off.
 
-With battle stations on as well (`-TheaterSeaCrewStations=1`), right:
+With battle stations on as well (row `crewstations`), right:
 - in the first seconds men sit and stand about the decks of the ships near the eye and few guns are manned; at the gong they run, and within a minute every gun has its men, helmets on;
 - on stairs the feet are on the treads and the hands on the rails; at a wall one man climbs at a time;
 - the running looks the same while the clock runs fast before the first shot, and after a cut.
 
-Wrong, and that row stays off: men who run through walls or in the air beside a stair, a crowd that stands still at a door or a ladder, a gun that fires with nobody at it, men who jump from one place to another at a cut of the film while a ship stays in the picture.
+Wrong, and that row goes off: men who run through walls or in the air beside a stair, a crowd that stands still at a door or a ladder, a gun that fires with nobody at it, men who jump from one place to another at a cut of the film while a ship stays in the picture.
