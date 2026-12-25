@@ -365,14 +365,6 @@ namespace SeaShow
 	// ---------------------------------------------------------------------------------------------------------------
 	// The dramatic moments' item 10 (26 November): the side a hit struck her on, and the holes her oil runs out of.
 
-	double OilLeak::RateAt(double T) const
-	{
-		// (none before she is holed, none from its life's end on, the end taken as the time it names, and none once stopped)
-		if (T < From || T >= From + Life || (Until >= 0.0 && T >= Until) || !(Life > 0.0)) return 0.0;
-		const double Left = 1.0 - (T - From) / Life;
-		return Left <= 0.0 ? 0.0 : Rate0 * Left * Left;
-	}
-
 	void OilLeak::Hashed(uint64_t Seed, OilLeak& Leak)
 	{
 		const uint64_t Kind = Leak.What == "torpedo" ? 1u : Leak.What == "shell_heavy" ? 2u : 3u;
