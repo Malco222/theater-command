@@ -1,6 +1,10 @@
 # The war in the Pacific (rows isleguard, nextwar, fleetfront; ON in the ship list since the owner's pick of 25 December
 # 2026, and the one saved game below carries the three switches ON in itself as well). ONE launch, 14 steps, about three
 # minutes: two months are ended.
+# A fourth row came later the same day, islekeep ("Taken islands keep a guard"), ON in the ship list by the owner's second
+# pick of 25 December 2026. The saved game was made before it and does not carry its switch; the launch word
+# -TheaterR2RowsAsShipped switches it on from the ship list, as it does in the owner's own game. It binds computer staffs
+# alone, so nothing America's player sees in steps 001 to 005 depends on it, and the two months are ended with it on.
 # Launch words: -TheaterWorld -TheaterFar -TheaterScreenSize=medium -TheaterR2RowsAsShipped, window 1441 by 878,
 # -TheaterShots=<folder>, -TheaterSteps=<this file>, both absolute.
 # The saved game it loads lies gzipped in saves/ beside this file: unzip it INTO THE FOLDER OF THE STEP FILE first:
@@ -34,9 +38,9 @@ close
 open-page	fleet:39
 # 010: Esc
 close
-# 011 to 013: OPTIONS, COMPUTER COUNTRIES. Three rows of that heading read "Island countries guard their home",
-# "Armies sail on to the next war" and "Fleets go back to the front", all three ON. They may stand below the edge of the
-# page: the log line "Options page: N rows: ..." names every row whatever is in view
+# 011 to 013: OPTIONS, COMPUTER COUNTRIES. Four rows of that heading read "Island countries guard their home",
+# "Armies sail on to the next war", "Fleets go back to the front" and "Taken islands keep a guard", all four ON. They may
+# stand below the edge of the page: the log line "Options page: N rows: ..." names every row whatever is in view
 press	MENU
 press	OPTIONS
 press	COMPUTER COUNTRIES

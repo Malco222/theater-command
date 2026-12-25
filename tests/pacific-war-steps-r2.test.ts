@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fleetFrontOn } from '../src/campaign/fleetfront';
 import { stopOf } from '../src/campaign/history';
 import { isleGuardOn } from '../src/campaign/isleguard';
+import { isleKeepOn } from '../src/campaign/islekeep';
 import { nextWarOn } from '../src/campaign/nextwar';
 import { loadGame } from '../src/campaign/save';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -46,11 +47,16 @@ describe('the picture steps of the three Pacific rules say what the rules give',
     expect(orders.filter((l) => /^(start|load)\t/.test(l))).toEqual([`load\t${NAME}.json\tdoes`]);
     expect(orders).toHaveLength(14);
     says('ONE launch, 14 steps');
-    expect(SHIP).toEqual(expect.arrayContaining(['isleguardrule', 'nextwarrule', 'fleetfrontrule']));
+    expect(SHIP).toEqual(expect.arrayContaining(['isleguardrule', 'nextwarrule', 'fleetfrontrule', 'islekeeprule']));
     says('ON in the ship list since the owner\'s pick of 25 December 2026');
+    says('islekeep ("Taken islands keep a guard"), ON in the ship list by the owner\'s second pick of 25 December 2026');
     load();
     const g = game();
     expect([g.human, TC().view().date, stopOf(g), isleGuardOn(g), nextWarOn(g), fleetFrontOn(g)]).toEqual(['USA', 'September 1943', 3, true, true, true]);
+    // (the fourth switch is not in the save: the ship list alone turns it on, as the launch word does on the Mac)
+    expect(isleKeepOn(g)).toBe(true);
+    expect(isleKeepOn(loadGame(gunzipSync(readFileSync(new URL(`${DIR}saves/${NAME}.json.gz`, import.meta.url))).toString())!)).toBe(false);
+    says('The saved game was made before it and does not carry its switch');
     says('history stop 3, seed 6');
     says('America, September 1943');
     const list = (TC().view().todo as { t: string }[]).map((r) => r.t);
@@ -83,13 +89,14 @@ describe('the picture steps of the three Pacific rules say what the rules give',
     expect(CALIFORNIA).not.toContain(line.port);
   });
 
-  it('the three switches stand on OPTIONS, COMPUTER COUNTRIES under the names the steps give them', () => {
+  it('the four switches stand on OPTIONS, COMPUTER COUNTRIES under the names the steps give them', () => {
     const pc = read(`${SRC}Campaign/CampaignPlayerController.cpp`), shelves = read(`${SRC}Campaign/CampaignOptionShelves.h`);
     expect(shelves).toContain('{ TEXT("rivals"), TEXT("COMPUTER COUNTRIES"),');
-    for (const [act, title] of [['isleguardrule', 'Island countries guard their home'], ['nextwarrule', 'Armies sail on to the next war'], ['fleetfrontrule', 'Fleets go back to the front']]) {
+    for (const [act, title] of [['isleguardrule', 'Island countries guard their home'], ['nextwarrule', 'Armies sail on to the next war'], ['fleetfrontrule', 'Fleets go back to the front'], ['islekeeprule', 'Taken islands keep a guard']]) {
       expect(pc).toContain(`Add(TEXT("${act}"), TEXT("${title}"),`);
       expect(shelves).toContain(`{ TEXT("${act}"), TEXT("rivals") }`);
       says(`"${title}"`);
     }
+    says('all four ON');
   });
 });
