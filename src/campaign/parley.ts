@@ -462,10 +462,13 @@ export function truceMonth(g: Game): void {
  * each war the rule reads, the months are counted or go back to nothing, an offer that no longer holds is
  * withdrawn, and a country that will sign makes its offer. Nothing where the rule does not read, and nothing is
  * ever written with nobody at the table.
+ *
+ * `late` is the campaign's own call, as the months turn: the count, the offer and its withdrawal then wait for the
+ * opening of the player's own month (parleyOpening, below), and are taken from what he is shown.
  */
-export function parleyMonth(g: Game): void {
+export function parleyMonth(g: Game, late = false): void {
   if (g.flags.parley !== 1 || !parleyOn(g)) return;
-  const S = PARLEY.says, me = player(g);
+  const me = player(g);
   truceMonth(g);
   const foes = me ? parleyFoes(g) : [];
   // The count of a war that is over, or no longer the player's, is struck.
@@ -474,29 +477,56 @@ export function parleyMonth(g: Game): void {
     const [, , x, y] = k.split(':');
     if (!me || x !== me.id || !foes.includes(y)) delete g.flags[k];
   }
+  delete g.flags[dueKey];
   if (!me) return;
   layBases(g);
   for (const y of foes) {
-    const read = parleyRead(g, me.id, y);
-    if (read.all) g.flags[nKey(me.id, y)] = (g.flags[nKey(me.id, y)] ?? 0) + 1;
-    else delete g.flags[nKey(me.id, y)];
     // (A war over a claim, above: the months the claimant has held all it marched for, counted as the months turn.)
     const c = claimWar(g, me.id, y);
     if (c && c.ground.length && c.ground.every((r) => r.ctrl === y)) g.flags[hKey(me.id, y)] = (g.flags[hKey(me.id, y)] ?? 0) + 1;
     else delete g.flags[hKey(me.id, y)];
     markFull(g, me.id, y);
-    const settle = settleOf(g, me.id, y), due = read.all && (g.flags[nKey(me.id, y)] ?? 0) >= parleyNeed(g);
-    const offered = g.flags[oKey(me.id, y)] !== undefined, was = kinds[(g.flags[wKey(me.id, y)] ?? 0) - 1];
-    if (offered && !read.all && !settle) {
-      delete g.flags[oKey(me.id, y)];
-      delete g.flags[wKey(me.id, y)];
-      const why = was === 'claim' ? lapseClaimWhy(g, me.id, y) : was === 'tired' ? S.lapseTired : lapseWhy(read);
-      say(g, fill(S.lapseHead, { Name: nameOf(g, y, true) }), fill(S.lapse, { Name: nameOf(g, y, true), why }), y);
-    } else if (!offered && due) {
-      g.flags[oKey(me.id, y)] = g.turn;
-      say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), fill(S.offer, { Name: nameOf(g, y, true) }), y);
-    } else if (!offered && settle) offerSettle(g, me.id, y, settle);
   }
+  if (late) g.flags[dueKey] = g.turn;
+  else for (const y of foes) tally(g, me.id, y);
+}
+
+// (The Pacific playtest of December 2026, America, November 1944 to January 1945: "Yes, Yes, Yes, 0 of 6 months" three
+// months running. The count was taken as the months turned, before the countries that move ahead of the player had
+// moved: Japan's own month had taken an island back, the count was struck in silence, an ally retook the island, and by
+// the player's turn all three read Yes again. Replayed from his save of November 1944 with nothing ordered: counted,
+// struck, counted. The month is now counted as his own month opens, last of all that opens it, from the three readings
+// his page shows him: three Yes there count the month, a No there strikes it, and he can see which.)
+const dueKey = 'parley:due';
+
+/** One war's month: counted or struck on the readings as they stand, an offer withdrawn that no longer holds, one made that is due. */
+function tally(g: Game, x: string, y: string): void {
+  const S = PARLEY.says, read = parleyRead(g, x, y);
+  if (read.all) g.flags[nKey(x, y)] = (g.flags[nKey(x, y)] ?? 0) + 1;
+  else delete g.flags[nKey(x, y)];
+  const settle = settleOf(g, x, y), due = read.all && (g.flags[nKey(x, y)] ?? 0) >= parleyNeed(g);
+  const offered = g.flags[oKey(x, y)] !== undefined, was = kinds[(g.flags[wKey(x, y)] ?? 0) - 1];
+  if (offered && !read.all && !settle) {
+    delete g.flags[oKey(x, y)];
+    delete g.flags[wKey(x, y)];
+    const why = was === 'claim' ? lapseClaimWhy(g, x, y) : was === 'tired' ? S.lapseTired : lapseWhy(read);
+    say(g, fill(S.lapseHead, { Name: nameOf(g, y, true) }), fill(S.lapse, { Name: nameOf(g, y, true), why }), y);
+  } else if (!offered && due) {
+    g.flags[oKey(x, y)] = g.turn;
+    say(g, fill(S.offerHead, { Name: nameOf(g, y, true) }), fill(S.offer, { Name: nameOf(g, y, true) }), y);
+  } else if (!offered && settle) offerSettle(g, x, y, settle);
+}
+
+/**
+ * As the player's own month opens (turn.ts beginHuman, last of all): the month that parleyMonth left to be counted is
+ * counted here, once, for every war the rule still reads. Nothing where no month waits.
+ */
+export function parleyOpening(g: Game): void {
+  if (g.flags[dueKey] === undefined) return;
+  delete g.flags[dueKey];
+  const me = player(g);
+  if (g.flags.parley !== 1 || !parleyOn(g) || !me) return;
+  for (const y of parleyFoes(g)) tally(g, me.id, y);
 }
 
 /** y's offer to settle its claim is made: marked, and told with what it asks. */

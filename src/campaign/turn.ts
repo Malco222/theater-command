@@ -51,7 +51,7 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { seatLeftOpen, type SeatOpen } from './seat';
-import { parleyTaken } from './parley';
+import { parleyOpening, parleyTaken } from './parley';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
 import { yieldMonth } from './yield';
@@ -278,6 +278,10 @@ export function beginHuman(g: Game): void {
   // jobs, his staff's desks have done their month and the supply picture is fresh (release 2, truewatch.ts: the
   // shores a landing can sail for as things stand; nothing with that switch off).
   watchOpens(g);
+  // Peace by asking (release 2, parley.ts): the month's count for each war of his that the rule reads is taken here, on
+  // the three readings his PEACE TALKS page will show him, and an offer made or withdrawn with it. Nothing with its
+  // switch off, and nothing where the months did not turn since it was last taken.
+  parleyOpening(g);
 }
 
 export function endHuman(g: Game): void {
