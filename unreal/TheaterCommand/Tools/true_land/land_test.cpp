@@ -100,6 +100,7 @@ void ACampaignMapActor::TestLayRivers()
 		const double Broad = TestBroads.IsValidIndex(RiverIndex) ? TestBroads[RiverIndex] : 0.9;
 		RiverPaths.Add(Path);
 		TArray<double>& Halves = RiverHalf.AddDefaulted_GetRef();
+		auto Sinks = [](double) { return 1.0; }; // (tc.Map.RiverMouths: none of these rivers ends in a swamp)
 #include "true_rivers.inc"
 	}
 	Wants(PlainInks[0].Num() == Into.Vertices.Num() && InkRegions[0].Num() == Into.Vertices.Num(), "a river's point has no ink kept");

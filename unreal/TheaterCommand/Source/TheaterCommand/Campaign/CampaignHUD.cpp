@@ -9,6 +9,7 @@
 #include "Campaign/EdgeNewsLayer.h" // (Release 2, news at the map's edge: merge by hand)
 #include "Campaign/EdgeSeals.h" // (Release 2, the seal signs read as the screen is built: merge by hand)
 #include "Campaign/EnemyMoves.h" // (Release 2, the enemy's month near you: the corner pings)
+#include "Campaign/MapLetters.h" // (release 2, tc.Map.NamesUnder: the names lie under the armies' flags)
 #include "Campaign/FactorySign.h" // (release 2, tc.Map.FactorySign: the factory signs beside the towns' names)
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "Campaign/CampaignOptionShelves.h" // (release 2, tc.UI.OptionShelves: which row of OPTIONS stands on which shelf)
@@ -39,6 +40,7 @@
 #include "Campaign/CampaignTextures.h"
 #include "HAL/IConsoleManager.h" // (release 2, tc.UI.MonthCard)
 #include "Layout/ArrangedChildren.h"
+#include "Layout/Clipping.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
@@ -815,6 +817,42 @@ namespace
 			const float Scale = FMath::Max(Geometry.Scale, 0.01f);
 			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 			const TArray<FBox2D> Frame = FrameBoxes(Geometry);
+			// (release 2, tc.Map.NamesUnder; the Mac's pictures of 25 December 2026: POLAND stood across the flags of its own
+			// armies.) A name lies on the ground and a flag stands on it: a letter is drawn round the flags in front of it.
+			std::vector<TheaterMapLetters::FBox> FlagRooms, InFront, Showing;
+			if (ACampaignMapActor::NamesUnderWanted())
+			{
+				TArray<FBox2D> Colours;
+				Controller->GetColoursOnScreen(Colours);
+				for (const FBox2D& Flag : Colours)
+				{
+					FlagRooms.push_back({ Flag.Min.X / Scale, Flag.Min.Y / Scale, Flag.Max.X / Scale, Flag.Max.Y / Scale });
+				}
+			}
+			auto Write = [&](const FString& Words, const FVector2D& Middle, const FVector2D& Half, const FGeometry& Lies, const FSlateFontInfo& With, const FLinearColor& Colour)
+			{
+				const TheaterMapLetters::FBox Room{ Middle.X - Half.X, Middle.Y - Half.Y, Middle.X + Half.X, Middle.Y + Half.Y };
+				InFront.clear();
+				for (const TheaterMapLetters::FBox& Flag : FlagRooms)
+				{
+					if (Flag.Meets(Room))
+					{
+						InFront.push_back(Flag);
+					}
+				}
+				if (InFront.empty())
+				{
+					FSlateDrawElement::MakeText(OutDrawElements, LayerId, Lies.ToPaintGeometry(), Words, With, ESlateDrawEffect::None, Colour);
+					return;
+				}
+				TheaterMapLetters::LeftOf(Room, InFront, 0.75, Showing);
+				for (const TheaterMapLetters::FBox& Part : Showing)
+				{
+					OutDrawElements.PushClip(FSlateClippingZone(Geometry.MakeChild(FVector2D(Part.Right - Part.Left, Part.Bottom - Part.Top), FSlateLayoutTransform(FVector2D(Part.Left, Part.Top)))));
+					FSlateDrawElement::MakeText(OutDrawElements, LayerId, Lies.ToPaintGeometry(), Words, With, ESlateDrawEffect::None, Colour);
+					OutDrawElements.PopClip();
+				}
+			};
 			// A few sizes of type only, so the letters are cut once and not afresh for every size on the screen.
 			static const float Sizes[] = { 10.0f, 14.0f, 20.0f, 28.0f, 40.0f, 56.0f, 80.0f };
 			for (const FMapLetter& Each : Letters)
@@ -898,12 +936,12 @@ namespace
 						{
 							const FVector2D Middle = Each.At / Scale + Right * (Left + 0.5 * LetterBox.X);
 							const FGeometry Stood = Geometry.MakeChild(LetterBox, FSlateLayoutTransform(Middle - LetterBox * 0.5), Lying, FVector2D(0.5, 0.5));
-							FSlateDrawElement::MakeText(OutDrawElements, LayerId, Stood.ToPaintGeometry(), Letter, Type, ESlateDrawEffect::None, Ink);
+							Write(Letter, Middle, FVector2D(FMath::Abs(Right.X) * LetterBox.X * 0.5 + FMath::Abs(Down.X) * LetterBox.Y * 0.5, FMath::Abs(Right.Y) * LetterBox.X * 0.5 + FMath::Abs(Down.Y) * LetterBox.Y * 0.5), Stood, Type, Ink);
 						}
 					}
 					continue;
 				}
-				FSlateDrawElement::MakeText(OutDrawElements, LayerId, Place.ToPaintGeometry(), Glyph, Type, ESlateDrawEffect::None, Ink);
+				Write(Glyph, Each.At / Scale, FVector2D(FMath::Abs(Right.X) * Box.X * 0.5 + FMath::Abs(Down.X) * Box.Y * 0.5, FMath::Abs(Right.Y) * Box.X * 0.5 + FMath::Abs(Down.Y) * Box.Y * 0.5), Place, Type, Ink);
 			}
 			return LayerId;
 		}
