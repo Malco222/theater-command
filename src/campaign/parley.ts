@@ -736,6 +736,8 @@ export interface ParleyCard {
   then: string; signs: boolean;
   /** The line that says its end is near with no treaty at all (fallLine); '' while that is far off. */
   fall: string;
+  /** True where that line says it is about to give up. */
+  fallDue?: boolean;
   /** True while its offer of peace stands. */
   offer: boolean;
   /** The line that says its offer stands, and while what. */
@@ -751,7 +753,7 @@ export interface ParleyCard {
 }
 /** A truce the player stands in. */
 export interface ParleyTruce { nat: string; name: string; left: number; of: number; line: string }
-export interface ParleyView { cards: ParleyCard[]; truces: ParleyTruce[] }
+export interface ParleyView { cards: ParleyCard[]; truces: ParleyTruce[]; /** Enemies near their end with whom there are no talks (parleyFalls). */ falls: ParleyFall[] }
 
 /** How far off, in the words of parley.json 'far': the first line whose number the enemy's share of the player's reaches. */
 function far(rows: [number, string][], his: number, yours: number): string {
@@ -768,19 +770,46 @@ function far(rows: [number, string][], his: number, yours: number): string {
  * share of its homeland in enemy hands), how much will is left, and where the fall's own check would end it this
  * month (collapseTo) that it is about to. '' otherwise, and where the siege's rules are not read.
  */
-export function fallLine(g: Game, x: string, y: string): string {
+export function fallLine(g: Game, x: string, y: string): string { return fallRead(g, x, y)?.line ?? ''; }
+
+/** That line, and whether it says the enemy is about to give up (`due`: the fall's own check would end it this month). Null where fallLine is ''. */
+export function fallRead(g: Game, x: string, y: string): { line: string; due: boolean } | null {
   const n = g.nations[y];
-  if (!n?.alive || n.capital < 0 || y === g.human || g.flags.open !== 1 || !siegeRules(g)) return '';
+  if (!n?.alive || n.capital < 0 || y === g.human || g.flags.open !== 1 || !siegeRules(g)) return null;
   const S = PARLEY.says, lost = capitalLost(g, y), will = 1 - collapseScore(g, y) / n.resilience;
-  if (!(lost > 0) && !(will < PARLEY.fall.alarm)) return '';
+  if (!(lost > 0) && !(will < PARLEY.fall.alarm)) return null;
   const holder = g.regions[n.capital].ctrl, home = homeLost(g, y), pct = (v: number): number => Math.max(1, Math.round(v * 100));
   const parts = [
     ...(lost >= 1 ? [holder === x ? S.fallCapYours : fill(S.fallCapTaken, { holder: nameOf(g, holder) })] : lost > 0 ? [S.fallCapSiege] : []),
     ...(home > 0 ? [fill(S.fallHome, { pct: pct(home) })] : []),
   ];
   const words = { Name: nameOf(g, y, true), why: parts.length ? ` ${parts.join(' ')}` : '' };
-  if (will > 0) return fill(S.fallNear, { ...words, pct: pct(will), weighs: S.fallWeighs });
-  return collapseTo(g, y, x) ? fill(S.fallDue, words) : fill(S.fallStands, { ...words, stand: Math.round(SIEGE.stand * 100) });
+  if (will > 0) return { line: fill(S.fallNear, { ...words, pct: pct(will), weighs: S.fallWeighs }), due: false };
+  const due = !!collapseTo(g, y, x);
+  return { line: due ? fill(S.fallDue, words) : fill(S.fallStands, { ...words, stand: Math.round(SIEGE.stand * 100) }), due };
+}
+
+/** An enemy near its end with whom there are no talks: its line alone. */
+export interface ParleyFall { nat: string; name: string; line: string; due: boolean }
+
+/**
+ * The enemies of the player near their end that the talks do not read (the playtest by hand of 25 December 2026: from
+ * the Soviet chair in July 1944, Berlin besieged and about 30% of Germany's will left, the room listed Japan alone,
+ * and in November 1943, at war with no country the talks read, there was no room at all). Each standing country the
+ * computer runs that he is at war with and that has a line (fallRead), no client's war among them: the line alone,
+ * with nothing to ask. The largest army first. Words only: the talks read the wars they read.
+ */
+export function parleyFalls(g: Game): ParleyFall[] {
+  const me = player(g);
+  if (!me || !parleyOn(g)) return [];
+  const out: ParleyFall[] = [];
+  for (const y of me.atWar) {
+    const Y = g.nations[y];
+    if (!Y || !Y.alive || Y.dormant || y === me.id || covered(g, me.id, y) || tieWar(g, me.id, y)) continue;
+    const f = fallRead(g, me.id, y);
+    if (f) out.push({ nat: y, name: nameOf(g, y, true), line: f.line, due: f.due });
+  }
+  return out.sort((a, b) => g.nations[b.nat].armyPeak - g.nations[a.nat].armyPeak || (a.nat < b.nat ? -1 : 1));
 }
 
 /**
@@ -844,7 +873,7 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   // (The Pacific playtest, January 1945: three times Yes and "0 of 6 months", three months running, with no word why.)
   const late = !n && read.all ? S.countLate : '';
   const then = fill(settle ? (settle.kind === 'claim' ? S.claimSign : S.tiredSign) : signs ? S.willSign : S.wontTalk, words);
-  const fall = fallLine(g, me.id, y);
+  const fell = fallRead(g, me.id, y), fall = fell?.line ?? '';
   const lines = [
     `${label}:`,
     ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
@@ -853,18 +882,20 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
     ...(fall ? [fall] : []),
     ...(signs || offer ? terms : []),
   ];
-  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, fall, offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
+  return { nat: y, name: nameOf(g, y, true), label, rows, n, of: need, months, late, then, signs, fall, ...(fell?.due ? { fallDue: true } : {}), offer, offered, ...(tips ? { tips } : {}), ...(urgent ? { urgent } : {}), terms, lines };
 }
 
-/** True where the player has something to read of it: a war the rule reads, or a truce he stands in. Cheap, for the list of rooms. */
+/** True where the player has something to read of it: a war the rule reads, a truce he stands in, or an enemy near its end. Cheap, for the list of rooms. */
 export function parleyHas(g: Game): boolean {
   const me = player(g);
   if (!me || !parleyOn(g)) return false;
   if (me.atWar.some((y) => covered(g, me.id, y))) return true;
-  return Object.keys(g.flags).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); });
+  if (Object.keys(g.flags).some((k) => { if (!k.startsWith('parley:truce:')) return false; const [, , a, b] = k.split(':'); return (a === me.id || b === me.id) && truceLeft(g, a, b) > 0 && !atWar(g, a, b); })) return true;
+  // (Or an enemy near its end with whom there are no talks: its line is the room's then.)
+  return parleyFalls(g).length > 0;
 }
 
-/** Everything of the rule the player can read today: the talks with each enemy it reads, and the truces he stands in. Null where the rule does not read or he has neither. */
+/** Everything of the rule the player can read today: the talks with each enemy it reads, the truces he stands in, and the enemies near their end with whom there are no talks. Null where the rule does not read or he has none of them. */
 export function parleyView(g: Game): ParleyView | null {
   const me = player(g);
   if (!me || !parleyOn(g)) return null;
@@ -879,5 +910,6 @@ export function parleyView(g: Game): ParleyView | null {
     truces.push({ nat: other, name: nameOf(g, other, true), left, of: PARLEY.truce, line: fill(PARLEY.says.truceRow, { Name: nameOf(g, other, true), n: left, truce: PARLEY.truce }) });
   }
   truces.sort((p, q) => (p.nat < q.nat ? -1 : 1));
-  return cards.length || truces.length ? { cards, truces } : null;
+  const falls = parleyFalls(g);
+  return cards.length || truces.length || falls.length ? { cards, truces, falls } : null;
 }

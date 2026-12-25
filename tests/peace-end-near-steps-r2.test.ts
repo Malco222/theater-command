@@ -40,7 +40,7 @@ interface Page { title: string; headline: string; sections: { heading: string; r
 
 describe('the picture steps of the end that needs no treaty say what the rules give', () => {
   it('is six orders on its one saved game', () => {
-    expect(orders).toEqual([`load\t${NAME}.json\tdoes`, 'open-page\tpeace', 'close', 'end-month', 'end-month\t\tdoes', 'close']);
+    expect(orders).toEqual([`load\t${NAME}.json\tdoes`, 'press\tJAPAN IS ABOUT TO GIVE UP', 'close', 'end-month', 'end-month\t\tdoes', 'close']);
     says('ONE launch, 6 steps');
   });
 
@@ -49,9 +49,13 @@ describe('the picture steps of the end that needs no treaty say what the rules g
     const g = loadGame(TC().save().text)!;
     expect([g.human, TC().view().date]).toEqual(['USA', 'August 1943']);
     says('America, August 1943');
+    // (the playtest by hand of 25 December 2026: one row of the chief's list says it, and opens the room)
+    const chip = (TC().view().todo as { k: string; t: string; tip: string }[]).find((r) => r.t === 'JAPAN IS ABOUT TO GIVE UP')!;
+    expect(chip.k).toBe('page:peace');
+    says('In the chief\'s list stands the row JAPAN IS ABOUT TO GIVE UP');
     const page = TC().page('peace') as Page;
-    expect([page.title, page.headline]).toEqual(['PEACE TALKS', 'Nobody you are fighting will talk yet.']);
-    says('the room PEACE TALKS. Headline "Nobody you are fighting will talk yet."');
+    expect([page.title, page.headline]).toEqual(['PEACE TALKS', 'Japan is about to give up.']);
+    says('the room PEACE TALKS. Headline "Japan is about to give up."');
     const row = page.sections.flatMap((s) => s.rows).find((r) => r.nat === 'JAP')!;
     expect(row.lines).toHaveLength(7);
     says('Under Japan seven lines');
@@ -65,6 +69,7 @@ describe('the picture steps of the end that needs no treaty say what the rules g
     expect(row.lines[6]).toBe(line);
     expect(row.tones[6]).toBe('green');
     says(`in green, the new line: "${line}"`);
+    expect(chip.tip).toBe(line);
     expect(row.buttons.map((b) => b.label)).toEqual(['ASK FOR PEACE']);
     says('The button ASK FOR PEACE beside it');
     // (the line is the fall's own check, asked and not acted on)

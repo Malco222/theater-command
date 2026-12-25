@@ -233,7 +233,7 @@ describe('the foreign office and the room', () => {
     expect(q.headline).toBe('You are at peace under a truce.');
     expect(q.sections.map((s) => s.heading)).toEqual(['TRUCES']);
     expect(q.sections[0].rows).toEqual([{ nat: 'CHN', title: 'China', lines: ['Truce with China: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce.'], tones: [''], buttons: [] }]);
-    expect(TC.diplomacy()!.parley).toEqual({ cards: [], truces: [{ nat: 'CHN', name: 'China', left: 24, of: 24, line: 'Truce with China: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce.' }] });
+    expect(TC.diplomacy()!.parley).toEqual({ cards: [], truces: [{ nat: 'CHN', name: 'China', left: 24, of: 24, line: 'Truce with China: 24 of 24 months left. Its staff makes no war on you while it lasts. Declaring war on it ends the truce.' }], falls: [] });
     // The declare card says what war on it would end, and the declaration's own answer says it was ended.
     expect(TC.warPlan('CHN').lines).toContain('You are in a truce with China, with 24 of its 24 months left. Declaring war ends it.');
     expect(TC.warPlan('SOV').lines.join(' ')).not.toMatch(/truce/);

@@ -4,7 +4,10 @@
 // enemy whose capital is taken or under siege, or whose will is in the red, is said to give up once its will is spent,
 // with what he can see of it on the map; one the fall's own check would end this month is said to be about to, and
 // that check then ends it; one with no will left whose capital stands free is said to stand, and stands; the question
-// changes nothing in the campaign; and the page the 3D game draws carries the line in green.
+// changes nothing in the campaign; and the page the 3D game draws carries the line in green. And, from the playtest by
+// hand of 25 December 2026: an enemy near its end with whom there are no talks (Germany, from any chair) has its line
+// in the room too, in a section of its own with nothing to ask; a player at war only with such enemies has the room;
+// and an enemy about to give up is the room's headline and one row of the chief's list.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -12,16 +15,17 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { capitalLost, capture, checkCollapse, collapseScore, collapseTo, createGame, homeLost, removeCorps, setWar } from '../src/campaign/game';
-import { PARLEY, fallLine, parleyCard, setParley } from '../src/campaign/parley';
+import { PARLEY, fallLine, fallRead, parleyCard, parleyFalls, parleyHas, parleyView, setParley } from '../src/campaign/parley';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { SIEGE } from '../src/campaign/siege';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
 
-interface Row { nat: string; title: string; lines: string[]; tones?: string[] }
-interface Page { id: string; sections: { rows: Row[] }[] }
-const TC = (globalThis as unknown as { TC: { load(text: string): unknown; page(id: string): Page | null } }).TC;
+interface Row { nat: string; title: string; lines: string[]; tones?: string[]; buttons?: unknown[] }
+interface Page { id: string; headline: string; note: string; sections: { heading: string; rows: Row[] }[] }
+interface Todo { k: string; t: string; tip: string; tone?: number }
+const TC = (globalThis as unknown as { TC: { load(text: string): unknown; page(id: string): Page | null; view(): { todo: Todo[] }; pages?(): unknown } }).TC;
 const S = PARLEY.says;
 
 let base = '';
@@ -149,6 +153,85 @@ describe('PEACE TALKS says when an enemy is near its end with no treaty', () => 
     expect(row.lines).toContain(line);
     expect(row.tones).toHaveLength(row.lines.length);
     expect(row.tones![row.lines.indexOf(line)]).toBe('green');
+  });
+
+  it('an enemy near its end with whom there are no talks has its line in the room, alone, with nothing to ask', () => {
+    const g = fresh();
+    setWar(g, 'USA', 'GER');
+    // (the talks read the wars with Japan in them: Germany has no card, and while it stands nothing is said of it)
+    expect(parleyCard(g, 'GER')).toBeNull();
+    expect(parleyFalls(g)).toEqual([]);
+    expect(parleyView(g)!.falls).toEqual([]);
+    take(g, ['Berlin'], 'USA');
+    expect(g.nations.GER.alive).toBe(true);
+    const line = fallLine(g, 'USA', 'GER');
+    expect(line).toMatch(/^Germany gives up without a treaty once its will to fight is spent: about \d+% is left\. Its capital is yours\./);
+    expect(parleyFalls(g)).toEqual([{ nat: 'GER', name: 'Germany', line, due: false }]);
+    // (Japan's line stays on Japan's own card)
+    take(g, ['Tokyo'], 'USA');
+    expect(parleyFalls(g).map((f) => f.nat)).toEqual(['GER']);
+    expect(parleyCard(g, 'JAP')!.fall).toBe(fallLine(g, 'USA', 'JAP'));
+    TC.load(saveGame(g));
+    const page = TC.page('peace')!;
+    expect(page.sections.map((x) => x.heading)).toEqual([S.headWar, S.headFall]);
+    const row = page.sections[1].rows[0];
+    expect([row.nat, row.title, row.lines, row.tones, row.buttons]).toEqual(['GER', 'Germany', [line], ['green'], []]);
+    // (nobody is about to give up, and Japan will not talk: the older headline)
+    expect(page.headline).toBe(S.pageWont);
+    expect(TC.view().todo.some((r) => / ABOUT TO GIVE UP$/.test(r.t))).toBe(false);
+  });
+
+  it('a player at war only with such enemies has the room, which says how a country gives up', () => {
+    const g = fresh();
+    setWar(g, 'USA', 'GER');
+    // (peace with Japan: no war the talks read, and no truce)
+    g.nations.USA.atWar = g.nations.USA.atWar.filter((x) => x === 'GER');
+    for (const n of Object.values(g.nations)) if (n.id !== 'GER') n.atWar = n.atWar.filter((x) => x !== 'USA');
+    expect(parleyHas(g)).toBe(false);
+    expect(parleyView(g)).toBeNull();
+    take(g, ['Berlin'], 'USA');
+    expect(g.nations.GER.alive).toBe(true);
+    expect(parleyHas(g)).toBe(true);
+    const v = parleyView(g)!;
+    expect([v.cards.length, v.truces.length, v.falls.map((f) => f.nat)]).toEqual([0, 0, ['GER']]);
+    TC.load(saveGame(g));
+    const page = TC.page('peace')!;
+    expect(page.sections.map((x) => x.heading)).toEqual([S.headFall]);
+    expect([page.headline, page.note]).toEqual([S.pageFallOnly, S.fallNote]);
+    // (with the rule off there is no room, as before)
+    setParley(g, false);
+    expect([parleyHas(g), parleyFalls(g)]).toEqual([false, []]);
+  });
+
+  it('an enemy about to give up is the room\'s headline and one row of the chief\'s list', () => {
+    const g = fresh();
+    setWar(g, 'USA', 'GER');
+    take(g, ['Berlin'], 'USA');
+    expect(g.nations.GER.alive).toBe(true);
+    g.nations.GER.resilience = collapseScore(g, 'GER') - 0.001;
+    expect(collapseTo(g, 'GER', 'USA')).toBe('USA');
+    const f = fallRead(g, 'USA', 'GER')!;
+    expect(f.due).toBe(true);
+    expect(f.line).toMatch(/^Germany is about to give up without a treaty\./);
+    TC.load(saveGame(g));
+    expect(TC.page('peace')!.headline).toBe('Germany is about to give up.');
+    const rows = TC.view().todo.filter((r) => / ABOUT TO GIVE UP$/.test(r.t));
+    expect(rows).toEqual([{ k: 'page:peace', t: 'GERMANY IS ABOUT TO GIVE UP', tip: f.line }]);
+    // Japan too, on its own card: both are named, by number.
+    take(g, ['Tokyo', 'Osaka', 'Nagoya'], 'USA');
+    expect(g.nations.JAP.alive).toBe(true);
+    g.nations.JAP.resilience = collapseScore(g, 'JAP') - 0.001;
+    expect(parleyCard(g, 'JAP')!.fallDue).toBe(true);
+    TC.load(saveGame(g));
+    expect(TC.page('peace')!.headline).toBe('2 of your enemies are about to give up.');
+    expect(TC.view().todo.filter((r) => / ABOUT TO GIVE UP$/.test(r.t)).map((r) => r.t)).toEqual(['2 ENEMIES ARE ABOUT TO GIVE UP']);
+    // (an enemy that only stands near its end is no headline and no row)
+    const h = fresh();
+    take(h, ['Tokyo'], 'USA');
+    expect(parleyCard(h, 'JAP')!.fallDue).toBeUndefined();
+    TC.load(saveGame(h));
+    expect(TC.page('peace')!.headline).toBe(S.pageWont);
+    expect(TC.view().todo.some((r) => / ABOUT TO GIVE UP$/.test(r.t))).toBe(false);
   });
 
   it('the red line is the one the 3D game paints the bar of a power\'s will by', () => {

@@ -117,7 +117,7 @@
     "pageTruce": "You are at peace under a truce.",
     "pageNote": "An enemy signs a peace when it cannot come at you by sea, cannot come at you by land, and has lost more ground to you than it has taken from you, and all three have held for {months} months running. Each side then keeps the ground it holds, and a truce of {truce} months follows. Asking costs nothing.",
     "headWar": "AT WAR WITH YOU",
-    "headTruce": "TRUCES",
+    "headTruce": "TRUCES", "headFall": "NEAR THEIR END, WITH NO TALKS", "pageFall": "{Name} is about to give up.", "pageFallMany": "{n} of your enemies are about to give up.", "pageFallOnly": "No peace is made by asking in this war. It ends when your enemy gives up.", "fallNote": "A country the computer runs gives up, with no treaty, when what it has lost outweighs its will to fight. Its capital counts most, then its homeland, then its army's losses.", "fallChip": "{NAME} IS ABOUT TO GIVE UP", "fallChipMany": "{n} ENEMIES ARE ABOUT TO GIVE UP",
     "met": "Yes",
     "notMet": "Not yet",
     "ask": "ASK FOR PEACE",

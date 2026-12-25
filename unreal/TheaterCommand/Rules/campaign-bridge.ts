@@ -7407,14 +7407,23 @@ function peacePage(s: Game): Page | null {
     return { nat: c.nat, title: c.name, lines, tones, buttons: [button], meter: c.signs ? 1 : Math.min(c.n, c.of - 1) / c.of };
   });
   const truces: PageRow[] = v.truces.map((t) => ({ nat: t.nat, title: t.name, lines: [t.line], tones: [''], buttons: [] }));
+  // (The playtest by hand of 25 December 2026.) Enemies near their end with whom there are no talks: the line alone,
+  // in green, with nothing to ask. And an enemy about to give up is the room's headline, where nobody will sign today:
+  // it stood last of seven lines under "Nobody you are fighting will talk yet".
+  const falls: PageRow[] = v.falls.map((f) => ({ nat: f.nat, title: f.name, lines: [f.line], tones: ['green'], buttons: [] }));
+  const due = [...v.cards.filter((c) => c.fallDue).map((c) => c.name), ...v.falls.filter((f) => f.due).map((f) => f.name)];
   const willing = v.cards.filter((c) => c.signs || c.offer);
   const headline = willing.length === 1 ? parleyWords(willing[0].offer ? P.pageOffered : P.pageSign, { Name: willing[0].name })
     : willing.length > 1 ? parleyWords(P.pageSignMany, { n: willing.length })
-    : v.cards.length ? P.pageWont : P.pageTruce;
-  const note = `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}`;
+    : due.length === 1 ? parleyWords(P.pageFall, { Name: due[0] })
+    : due.length > 1 ? parleyWords(P.pageFallMany, { n: due.length })
+    : v.cards.length ? P.pageWont : v.truces.length ? P.pageTruce : P.pageFallOnly;
+  // (A room with neither talks nor a truce in it says how a country gives up, not how peace is asked for.)
+  const asks = v.cards.length > 0 || v.truces.length > 0;
+  const note = !asks ? P.fallNote : `${up ? '' : `${P.notMonth}\n`}${parleyWords(P.pageNote, { months: parleyNeed(s), truce: PARLEY.truce })}${noScript(s) ? ` ${parleyWords(P.pageNoteClaim, { tired: PARLEY.sand.tired, stand: PARLEY.sand.stand })}` : ''}${rivalOn(s) ? ` ${parleyWords(P.pageNoteRival, { tired: SANDBOX.rival.tired })}` : ''}`;
   return {
     id: 'peace', title: P.pageTitle, headline, note, top: [],
-    sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
+    sections: [{ heading: P.headWar, text: '', rows }, { heading: P.headFall, text: '', rows: falls }, { heading: P.headTruce, text: '', rows: truces }].filter((x) => x.rows.length),
   };
 }
 
@@ -8297,6 +8306,12 @@ function todoRows(s: Game): TodoRow[] {
         ...(offers.some((c) => c.urgent) ? { tone: 2 } : {}),
       });
     }
+    // (The playtest by hand of 25 December 2026: nothing on the list in the month before Japan gave up.) An enemy
+    // about to give up with no treaty: one row, which opens the room that says why. Rare: the fall's own check must
+    // read that it would end this month.
+    const v = parleyView(s);
+    const due = [...(v?.cards ?? []).filter((c) => c.fallDue).map((c) => ({ name: c.name, line: c.fall })), ...(v?.falls ?? []).filter((f) => f.due).map((f) => ({ name: f.name, line: f.line }))];
+    if (due.length) out.push({ k: 'page:peace', t: due.length === 1 ? parleyWords(PARLEY.says.fallChip, { NAME: due[0].name.toUpperCase() }) : parleyWords(PARLEY.says.fallChipMany, { n: due.length }), tip: due.map((x) => x.line).join(' ') });
   }
   // (Release 2, commoncause.ts) A bloc that fights his small country's enemy would take it in: three months, then it is old news.
   const cause = causeRow(s);
