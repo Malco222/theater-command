@@ -35,7 +35,7 @@ function helpFor(g: Game, me: string, x: HelpTown, seen: Uint8Array, idle: Reado
   if (!go.length || go.some((c) => idle.has(c.id))) return null;
   // (The playtest of 25 December 2026, find 41: the two corps of Alexandria sent to Cairo left it to the Italians next door.) Of
   // two or more whose place would lie open to the enemy, the lightest stays there.
-  const r = g.regions[h.region], open = laysOpen(g, me, h.region, new Set(go), [x.region], seen);
+  const r = g.regions[h.region], open = laysOpen(g, me, h.region, new Set(go), x.region, seen);
   const keep = open && go.length > 1 ? go.reduce((a, c) => (c.divs * c.str < a.divs * a.str ? c : a)) : null;
   if (keep) go = go.filter((c) => c !== keep);
   const stays = r.units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, me) && !go.includes(u));

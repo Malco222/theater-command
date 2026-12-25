@@ -587,8 +587,8 @@ const OPEN_ROAD = 3;
  * garrison of Palestine, with no enemy near it, could have come the same month.) True where an enemy he can see could walk into
  * a place once these corps are gone from it to `to`: within three marches of it, with none of his side's field troops on the road.
  */
-export function laysOpen(g: Game, nat: string, region: number, gone: ReadonlySet<Corps>, to: readonly number[], seen: Uint8Array): boolean {
-  const held = (j: number): boolean => to.includes(j) || g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat) && !gone.has(u));
+export function laysOpen(g: Game, nat: string, region: number, gone: ReadonlySet<Corps>, to: number, seen: Uint8Array): boolean {
+  const held = (j: number): boolean => j === to || g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat) && !gone.has(u));
   if (held(region)) return false;
   let edge = [region];
   const been = new Set(edge);
@@ -612,7 +612,7 @@ export function laysOpen(g: Game, nat: string, region: number, gone: ReadonlySet
  */
 export function helpTo(g: Game, nat: string, target: number, not: number[], seen?: Uint8Array): TownHelp | null {
   const kept = keptNow(g, nat, seen);
-  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => laysOpen(g, nat, h.region, new Set(h.corps), [target], kept.sight(nat)));
+  return nearestHelp(g, nat, target, helpers(g, nat).filter((h) => !not.includes(h.region)), new Map(), true, kept, (h) => laysOpen(g, nat, h.region, new Set(h.corps), target, kept.sight(nat)));
 }
 
 /**

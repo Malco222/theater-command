@@ -449,6 +449,13 @@ function reservesNow(g: Game, me: string, seen: Uint8Array, named: readonly numb
     // (America's ships, September 1943, on the whole world: the only corps at Muscat, at Colombo, at Reykjavik.) The coast
     // guns of a fortress are no corps. (Find 35 of the playtest of 25 December 2026: April 1940, the only troops in Singapore
     // were shipped to Luxembourg, and its guns alone lost it the March after Japan came in, 5 wars of 5.)
+    // (Find 43 of the same playtest: once war makes a front, the only corps of Rangoon marches by road to Mergui, that of
+    // Singapore to Penang. To keep them was tried three ways, Britain from December 1940, eight months, the same dice.
+    // Every harbour worth more than the place its corps marched to: 393 provinces on average against 399 in four pairs,
+    // Penang lost in all four, Singapore saved in one. Only where the enemy weighs more than twice as much at that place:
+    // 392 against 394 in five. Only where he could then walk in as well: 389 against 392 in three. With both of these Rangoon
+    // was lost by February in two wars, without them in none. Half a division holds no Rangoon: what does is the row that
+    // names it and the help the page offers, arrived.ts.)
     if (go.length && r.port && fronts.length && !road[reg] && (r.overseas || r.owner !== me) && !left().some((u) => u.kind !== 'fort' && realUnit(u))) keep('harbour', go.filter(realUnit).slice(0, 1));
     // No friendly road from here to any place at the front: over the sea, or cut off. (Where the places it leads to are
     // full they wait, and the page says that: nine corps at Lwow were told they had no road once the front had filled.)
