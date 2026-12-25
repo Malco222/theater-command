@@ -75,6 +75,18 @@ namespace ShipCrew
 		bool bLadder = false; // on one now
 	};
 
+	/** A man as he will be some seconds from now, for whoever has to choose now where to film him from: in her own frame. */
+	struct Foreseen
+	{
+		Place Feet;
+		double Facing = 0.0;
+		float High = 1.64f;   // his eyes over Feet, metres
+		int Whose = 0;        // the same man, the same number
+		int Gun = 0;          // the light gun he serves
+		bool bRuns = false, bLadder = false; // on his way to his post, and on a ladder
+		bool bThere = false;  // at his post
+	};
+
 	/** What befell a ship, and when. */
 	struct Happening
 	{
@@ -188,6 +200,10 @@ namespace ShipCrew
 		int Serves(int Id, int Gun) const;
 		/** Her men who are on their way to their posts now, up on deck. False: not known, she has not been seen yet. */
 		bool Running(int Id, std::vector<Runner>& Out) const;
+		/** Where her men on deck will be, now and every Every seconds from now on, Many times more, if nothing befalls her; GongIn: she
+		 * is called to her stations so many seconds from now, if she has not been yet (below 0: she is not). Played on a copy of
+		 * them, so it is true but for what they decide by chance on the way. False: she has no crew here, or is lost. */
+		bool Foresee(int Id, double Every, int Many, double GongIn, std::vector<std::vector<Foreseen>>& Out);
 		/** Where they stand now: only the living who are at their posts there, and those walking round after her. False: not known,
 		 * she has not been seen yet. */
 		bool AtGun(int Id, int Gun, std::vector<GunHand>& Out) const;

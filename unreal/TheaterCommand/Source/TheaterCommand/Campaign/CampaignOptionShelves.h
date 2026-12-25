@@ -61,7 +61,7 @@ namespace OptionShelves
 	{
 		static const FPlace List[] = {
 			// ---- SOUND AND FILM (the film camera of a battle at sea; THE SEA was full, with 40 rows, in the version after 26 December 2026)
-			{ TEXT("r2:seagrand"), TEXT("sound") }, { TEXT("r2:seaaboard"), TEXT("sound") }, { TEXT("r2:seaepic"), TEXT("sound") },
+			{ TEXT("r2:seagrand"), TEXT("sound") }, { TEXT("r2:seaaboard"), TEXT("sound") }, { TEXT("r2:seaepic"), TEXT("sound") }, { TEXT("r2:seaopening"), TEXT("sound") },
 			// ---- THIS WAR
 			{ TEXT("cabinet"), TEXT("war") }, { TEXT("office"), TEXT("war") }, { TEXT("depth"), TEXT("war") }, { TEXT("wholeworld"), TEXT("war") },
 			{ TEXT("parleyrule"), TEXT("war") }, { TEXT("afterwarrule"), TEXT("war") }, { TEXT("warmeetingrule"), TEXT("war") }, { TEXT("joinwarrule"), TEXT("war") }, { TEXT("exilerule"), TEXT("war") },

@@ -394,20 +394,24 @@ namespace SeaLiveEye
 
 	// ---- The opening ----------------------------------------------------------------------------------------------------------
 
+	const SeaShow::ShipOut* FlagshipOf(const SeaShow::Show& Show, int Side, const std::function<bool(int Key)>& Which)
+	{
+		const SeaShow::ShipOut* Flag = nullptr;
+		for (const SeaShow::ShipOut& Ship : Show.Ships())
+		{
+			if (Ship.Side != Side || !Fights(Ship) || (Which && !Which(Ship.Key))) continue;
+			if (!Flag || WeightOf(Ship.Class) > WeightOf(Flag->Class) || (WeightOf(Ship.Class) == WeightOf(Flag->Class) && Ship.Key < Flag->Key)) Flag = &Ship;
+		}
+		return Flag;
+	}
+
 	void Keeper::Open(const Seen& In)
 	{
 		*this = Keeper();
 		bOpen = true;
 		Free.Set = SeaFreeEye::SeaSettings(In.Aspect, In.Ceiling);
 		AspectFitted = In.Aspect;
-		const SeaShow::ShipOut* Flag = nullptr;
-		if (In.Show)
-			for (const SeaShow::ShipOut& Ship : In.Show->Ships())
-			{
-				if (Ship.Side != In.MySide || !Fights(Ship)) continue;
-				// (his heaviest, the van of his line first)
-				if (!Flag || WeightOf(Ship.Class) > WeightOf(Flag->Class) || (WeightOf(Ship.Class) == WeightOf(Flag->Class) && Ship.Key < Flag->Key)) Flag = &Ship;
-			}
+		const SeaShow::ShipOut* Flag = In.Show ? FlagshipOf(*In.Show, In.MySide) : nullptr;
 		if (!Flag)
 		{
 			const double Mid = 0.5 * In.BoardSize;
@@ -714,6 +718,13 @@ namespace SeaLiveEye
 		}
 		if (bFilm && bHis && FilmFor < 0.5) bHis = false;
 		FilmFor += Dt;
+		if (bFilm && bHis && Desk.Opening())
+		{
+			// (the opening's film stands among her men, on her deck: his hand on the camera gives him the command, over his fleet)
+			Desk.Press("back");
+			bFilm = false;
+		}
+		const bool bCommands = Desk.TakeCommand();
 		if (bFilm && bHis)
 		{
 			// (his hand on the camera while the film runs: it is his from where it stands, the film's own cut in this frame with it)
@@ -730,18 +741,19 @@ namespace SeaLiveEye
 			LensSwing = 0.0;
 			Was = SeaAdmiral::View::Fleet;
 		}
-		if (bFilmed && !bFilm)
+		if ((bFilmed && !bFilm) || bCommands)
 		{
 			bOwedCut = true;
 			// (the battle has gone on while he watched: back to his ships, if they have left the place he looked at)
 			Vec Mid;
 			double To = Free.Heading();
-			if (Desk.Looking() == SeaAdmiral::View::Fleet && Desk.Locked() < 0 && !HasHis(In) && OverFleet(In, To, Mid, To))
+			if (Desk.Looking() == SeaAdmiral::View::Fleet && Desk.Locked() < 0 && (bCommands || !HasHis(In)) && OverFleet(In, To, Mid, To))
 			{
 				const double Tilt = FleetTilt * Rad;
 				const Vec F{ std::sin(To) * std::cos(Tilt), std::cos(To) * std::cos(Tilt), -std::sin(Tilt) };
 				Free.Begin(Mid - F * FleetArm, Mid, Water);
 				Glide.For = 0.0;
+				CraneT = -1.0;
 				With = -1;
 				bBack = bDown = false;
 			}

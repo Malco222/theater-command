@@ -112,6 +112,10 @@ namespace SeaDirector
 		virtual bool Holds(int /*Key*/, int /*Gun*/, const Vec& /*Eye*/, Held& /*Out*/) const { return false; }
 	};
 
+	/** How far the horizon leans in a picture made from her deck, degrees (SeaLiveEye::Shot::Roll): whoever holds the camera stands
+	 * as she does. */
+	double Leans(const Aboard::Frame& Deck, const Vec& Eye, const Vec& Look);
+
 	/** How a ship goes down as she is drawn (the stage gives it: AAirStage::GoesDown; another may stand in for it in a test). */
 	struct Doom
 	{

@@ -34,6 +34,7 @@ class UProceduralMeshComponent;
 class UTheaterStillMesh;
 namespace ShipCrew
 {
+	struct Foreseen;
 	struct GunHand;
 	struct Plan;
 	struct Runner;
@@ -424,6 +425,9 @@ public:
 	/** Whether a ship that the sea closes over sends up her last air in one great boil (the recipe's churn_last, which
 	 * battle-fx-sea-end.json has: lay that over first). Off unless said. */
 	void LastBreath(bool bOn) { bLastBreath = bOn; }
+	/** With LastBreath a ship's burning oil lies beside her, down the wind (ShipEnd::OilSide), so that a camera close by sees her go and
+	 * not a wall of flames: the middle of ship Id's (world). False: hers burns where she lies, or there is none. */
+	bool OilBeside(int32 Id, FVector& Out) const;
 	/** Fires burning on a ship's deck now. */
 	int32 FiresOn(int32 Id, double Now) const { return Looks.FiresOn(Id, Now); }
 	/**
@@ -443,8 +447,15 @@ public:
 	/** Her men on their way to their posts now, in her own frame, with how far each still has to go: for a camera that would film
 	 * them. False: not known. */
 	bool CrewRuns(int32 Id, std::vector<ShipCrew::Runner>& Out) const;
+	/** Where her men on deck will be, now and every Every seconds from now on, Many times more; GongIn: the gong rings so many
+	 * seconds from now, if it has not yet (below 0: it does not). For a camera that has to choose now where to stand then
+	 * (ShipCrew::Fleet::Foresee). False: she has no living crew, or is lost. */
+	bool CrewForesees(int32 Id, double Every, int32 Many, double GongIn, std::vector<std::vector<ShipCrew::Foreseen>>& Out) const;
 	/** Whether ship Id has a living crew. */
 	bool HasCrew(int32 Id) const;
+	/** Ship Id's finest form is kept at hand, however small she is in the picture: a film is about to go aboard her (AboardOf).
+	 * INDEX_NONE: nobody's but those the picture asks for. */
+	void KeepAtHand(int32 Id) { AtHand = Id; }
 	/** What the film camera needs of a ship to stand among her men (Battle/SeaAboard.h): where her decks stand, her men's posts and
 	 * rails, her light guns (null until one has fired), the finer model she is drawn with, and how she lies as she is drawn now:
 	 * amidships at her waterline and a metre from there ahead, to starboard and up (world). Good till the stage next moves on. */
@@ -549,6 +560,8 @@ private:
 		double BreathesAt = -1.0, BreathesOver = 0.0; // (LastBreath: ShipEnd::LastAir; below 0, not worked out yet)
 		bool bBreathed = false;
 		bool bOilOwed = false;   // her oil waits to burn until she lies still (LightOil)
+		bool bOilBeside = false; // it burns beside her (OilBeside), here (world)
+		FVector OilAt = FVector::ZeroVector;
 		int32 Booms = -1;        // (SetWholeFires) how many of the explosions along her have gone off; under 0: she has none
 		ShipRock::Rock Rocks;     // (SetRocking) the blows she still moves from
 		ShipRock::Lean Lay;       // (SetRocking) and how she was last laid for them
@@ -695,6 +708,7 @@ private:
 	TArray<TObjectPtr<UShipFineComponent>> FineParts;
 	ShipFineCore::Limits FineLimits;
 	bool bFineAtOnce = false;
+	int32 AtHand = INDEX_NONE; // (KeepAtHand)
 	/** The living crews (SetCrews; Battle/AirStageCrew.cpp), and what they are drawn with. None by default. */
 	TSharedPtr<FShipCrews> Crews;
 	bool bCrewsOfAir = false;

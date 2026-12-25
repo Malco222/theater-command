@@ -2065,6 +2065,16 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaEpic=1 refused: its shots are the grand film's, and -TheaterSeaGrand=1 is not on. Taken as off."));
 		}
 	}
+	// (and a battle he commands opened by that film among her men, as they run to their guns: only where the gong calls them)
+	{
+		bool bRefused = false;
+		bSeaOpening = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaOpening=", bLiveBattle && FilmMen.IsValid() && bCrewStations, &bRefused);
+		BeganAt = -1.0;
+		if (bRefused && bLiveBattle)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaOpening=1 refused: it films the crews run to their guns, and -TheaterSeaAboard=1 and -TheaterSeaCrewStations=1 are not both on. Taken as off."));
+		}
+	}
 	CrewsLeaving.Reset();
 	OverRail.Reset();
 	CrewsToldAt = -1.0;
@@ -3574,7 +3584,7 @@ void ASeaBattle::TellCrews()
 		OverRail.Reset();
 	}
 	CrewsToldAt = S.BattleT;
-	if (bCrewStations && (RealT >= 1.0 || (S.Show.ContactAt() >= 0.0 && S.BattleT >= S.Show.ContactAt())))
+	if (bCrewStations && (GongDue() || (S.Show.ContactAt() >= 0.0 && S.BattleT >= S.Show.ContactAt())))
 	{
 		Stage->CrewStations(INDEX_NONE, S.BattleT); // (when "shipalarm" sounds its gong, BattleMix's "stations", or the fight is on)
 	}
@@ -5665,7 +5675,10 @@ void ASeaBattle::LightRealSea()
 		const double Long = DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long;
 		if (Ship.Doing == SeaShow::Fate::Sinking && Stage->OilBurns(Ship.Key) && !SeaFires.Contains(StageOil + Ship.Key))
 		{
-			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Ship.At.X, Ship.At.Y), 0.6 * Long, Now, S.EndT + 60.0 });
+			// (beside her, where the stage laid it so: -TheaterSeaEpic=1)
+			FVector Beside = FVector::ZeroVector;
+			const FVector Lies = Stage->OilBeside(Ship.Key, Beside) ? BoardOf(Beside) : FVector(Ship.At.X, Ship.At.Y, 0.0);
+			SeaFires.Add(StageOil + Ship.Key, FSeaFire{ FVector2D(Lies.X, Lies.Y), 0.6 * Long, Now, S.EndT + 60.0 });
 		}
 		if (FSeaFire* Hers = Ship.Doing == SeaShow::Fate::Sinking && Stage->BurnsWhole(Ship.Key) ? SeaFires.Find(StageOil + Ship.Key) : nullptr)
 		{
@@ -9622,6 +9635,10 @@ void ASeaBattle::LightGunsHeard()
 
 void ASeaBattle::ShipAlarms()
 {
+	if (bSeaOpening && BeganAt < 0.0)
+	{
+		return; // (the card stands: its clock starts with his BEGIN, and the gong a second later)
+	}
 	FSeaBattleState& S = *State;
 	const bool bLook = S.Alarm.Looks(RealT);
 	if (!Eye || (!bLook && Aboard.Num() == 0))

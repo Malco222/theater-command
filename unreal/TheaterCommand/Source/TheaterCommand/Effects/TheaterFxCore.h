@@ -833,7 +833,8 @@ namespace TheaterFx
 		/** A ship ablaze along her length (a row of oil_fires with "line", drawn by the filmed fire, SetFilm): At is her
 		 * middle on the deck that burns, Lies the way to her bow and half her length, HalfBeam half that deck's width,
 		 * metres. Her flames lie along the deck and out of the openings in her sides, and her smoke stands up off all of
-		 * it as one wall. A row without "line", or no filmed fire: OilFire's round place at At. From: where along her it
+		 * it as one wall. A row without "line", or no filmed fire: OilFire's round place at At (one with "slick_long" and
+		 * without "line" lies along Lies). From: where along her it
 		 * breaks out, a share of half her length, her stern -1 and her bow 1, and it runs from there to both ends in the
 		 * row's run_s (Effects/ShipFireRun.h); outside that, or a row without run_s: all of her takes at once. */
 		void ShipFire(double Now, int Id, const Vec& At, double Reach, const char* Kind, const Vec& Lies, double HalfBeam, double Until = 0.0, double Since = 0.0, double From = 9.0);

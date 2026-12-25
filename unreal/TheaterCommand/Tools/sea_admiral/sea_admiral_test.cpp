@@ -1098,6 +1098,148 @@ namespace
 		Check(B.S.D.Pace() == 1.0, "the next ones stop it again");
 	}
 
+	/** The row "seaopening": BEGIN opens on the film of the men running to their guns, and any key or click gives him the command. */
+	void TheOpening()
+	{
+		std::printf("The opening, filmed\n");
+		const auto Made = [](Table& T) { T.S.D.OpensOnFilm(true); T.Frame(); T.Clear(); };
+		const auto Bare = [](Table& T) { const Sheet& P = T.S.D.Paint(); return P.Spots.empty() && std::count_if(P.Items.begin(), P.Items.end(), [](const Item& I) { return I.What == Shape::Words; }) == 2; }; // (its words, and their shadow)
+		{
+			Table A;
+			Made(A);
+			Check(A.S.D.Waiting() && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet, "the opening card stands as ever");
+			Check(A.Key("Space") && !A.S.D.Waiting() && A.S.D.Opening() && A.S.D.Looking() == View::Film && !A.S.D.TakeCommand() && !A.S.D.TakeArrival(), "Space begins, and the film has the picture");
+			Check(A.S.D.Pace() == 8.0 && A.S.D.Hurries(), "the approach is run as ever (the scene strolls and makes it good)");
+			A.Rest(0.3);
+			Check(Bare(A) && Says(A.Frame(), "Any key: take command"), "the desk is gone but for one line");
+			A.S.D.Move(700.0, 860.0);
+			A.Rest(1.0);
+			Check(A.S.D.Opening() && Bare(A), "a pointer moved brings nothing back, at the picture's foot neither");
+			A.S.D.OpeningDone();
+			Check(!A.S.D.Opening() && A.S.D.Looking() == View::Fleet && A.S.D.TakeArrival() && !A.S.D.TakeCommand() && !A.S.D.TakeArrival(), "it ends by itself: his fleet, as at any opening, told once");
+			A.S.D.OpeningDone();
+			Check(!A.S.D.TakeArrival(), "and not again");
+			A.Rest(0.6);
+			Check(!Bare(A) && !Says(A.Frame(), "Any key"), "his desk is back");
+			A.Key("C");
+			Check(A.S.D.Looking() == View::Film && !A.S.D.Opening(), "C is the ordinary film from then on");
+			std::vector<std::string> Learnt = A.S.D.TakeLearnt();
+			Check(Learnt.empty(), "nothing counts as learnt that he knew");
+		}
+		{
+			Table A(false);
+			Made(A);
+			A.Key("Space");
+			A.S.D.TakeLearnt();
+			A.Rest(2.0);
+			Check(A.S.D.TakeLearnt().empty(), "the film that comes by itself teaches him no key");
+			A.Key("C");
+			Check(A.S.D.Looking() == View::Film && !A.S.D.Opening() && !A.S.D.TakeCommand() && A.S.D.TakeLearnt() == std::vector<std::string>{ "film" }, "C keeps the film, as the ordinary one");
+		}
+		for (const char* K : { "Space", "Esc", "Enter" })
+		{
+			Table A;
+			Made(A);
+			A.ClickOn("begin");
+			Check(A.S.D.Opening(), "a click on BEGIN opens on the film too");
+			Check(A.S.D.Key(K, true, false, false, true) && A.S.D.Opening(), std::string(K) + " still held from before does not end it");
+			Check(A.S.D.Key(K, true, false, false, false) && A.S.D.Opening(), "nor a second tap of it at once");
+			A.Rest(0.6);
+			Check(A.Key(K) && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet && A.S.D.TakeCommand() && !A.S.D.TakeCommand() && !A.S.D.TakeArrival() && A.S.D.Pace() == 8.0, std::string(K) + " ends it and does nothing else: he stands over his fleet, the battle running");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("Space");
+			Check(!A.S.D.Key("W", true, false, false, false) && !A.S.D.Opening() && A.S.D.TakeCommand(), "a key of the camera's ends it and is the camera's");
+			Table B;
+			Made(B);
+			B.Key("Space");
+			B.Key("1");
+			Check(!B.S.D.Opening() && B.S.D.InHand() == Ids{ 1, 2 } && B.S.D.TakeCommand(), "a number ends it and picks his ships");
+			Table C;
+			Made(C);
+			C.Key("Space");
+			C.Key("V");
+			Check(!C.S.D.Opening() && C.S.D.Looking() == View::Ride, "V ends it aboard a ship");
+			Table D;
+			Made(D);
+			D.Key("Space");
+			D.Rest(1.0);
+			D.Key("N");
+			D.Rest(0.4);
+			Check(!D.S.D.Opening() && D.S.D.Looking() == View::Fleet && D.S.D.Pace() == 120.0, "N ends it and passes the quiet over");
+			Table E;
+			Made(E);
+			E.Key("Space");
+			Check(!E.S.D.Key("Tab", true, false, true, false) && E.S.D.Opening(), "a key with Command is the system's");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("Space");
+			A.S.D.Double(0, 700.0, 400.0);
+			A.S.D.Up(0, 700.0, 400.0);
+			A.Frame();
+			Check(A.S.D.Opening(), "the second half of a double click on BEGIN is not meant for the film");
+			A.Rest(0.6);
+			double X = 0.0, Y = 0.0;
+			A.Hull(1, X, Y);
+			A.Click(0, X, Y);
+			Check(!A.S.D.Opening() && A.S.D.TakeCommand() && A.S.D.InHand().empty() && A.Got.empty(), "a click ends it, and is spent on that: no ship picked by a click into the film");
+			A.Click(0, X, Y);
+			Check(A.S.D.InHand() == Ids{ 1 }, "the next one picks her");
+			Table B;
+			Made(B);
+			B.Key("2");
+			const Ids Had = B.S.D.InHand();
+			B.Key("Space");
+			B.Rest(0.6);
+			B.Hull(11, X, Y);
+			B.Click(1, X, Y);
+			Check(!B.S.D.Opening() && B.Got.empty() && !Had.empty() && B.S.D.InHand() == Had, "nor an order given; whom he had in hand he has still");
+		}
+		{
+			Table A;
+			Made(A);
+			A.Key("N");
+			Check(!A.S.D.Waiting() && !A.S.D.Opening() && A.S.D.Looking() == View::Fleet, "N on the card: straight to the first gun, no film");
+			Table B;
+			Made(B);
+			B.Key("Space");
+			B.Rest(1.0);
+			B.M.bQuiet = false;
+			B.Give();
+			Check(!B.S.D.Opening() && B.S.D.Looking() == View::Fleet && B.S.D.TakeCommand(), "the first gun ends it");
+			Table C;
+			Made(C);
+			for (auto& One : C.S.Ships) if (One.Piece == 1) One.bRaided = true;
+			C.Frame();
+			C.Key("Space");
+			Check(!C.S.D.Opening() && C.S.D.Looking() == View::Fleet, "with aircraft over a fleet already there is none");
+			Table D;
+			Made(D);
+			D.Key("Space");
+			D.Rest(1.0);
+			for (auto& One : D.S.Ships) if (One.Piece == 11) One.bRaided = true;
+			D.Frame();
+			Check(!D.S.D.Opening() && D.S.D.TakeCommand(), "and those that come end it");
+			Table E;
+			Made(E);
+			E.Key("Space");
+			E.Rest(SeaAdmiral::Desk::OpeningMost - 1.0);
+			Check(E.S.D.Opening(), "it may take its time");
+			E.Rest(1.5);
+			Check(!E.S.D.Opening() && E.S.D.TakeCommand(), "but not for ever");
+			Table F;
+			F.Key("Space");
+			Check(!F.S.D.Opening() && F.S.D.Looking() == View::Fleet, "with the row off BEGIN is what it was");
+			Made(E);
+			E.S.Open(Read(E.M.Opened()));
+			Check(E.S.D.Waiting() && !E.S.D.Opening() && !E.S.D.TakeCommand(), "a new battle on the same desk is clean");
+		}
+	}
+
 	void Asks()
 	{
 		std::printf("What is asked once\n");
@@ -2373,6 +2515,7 @@ namespace
 		}
 		default:
 			if (H.Pick(4) == 0) S.D.LetGo();
+			if (H.Pick(6) == 0) S.D.OpeningDone();
 			if (H.Pick(6) == 0) Behind(S, H.Roll(200, 4000), H.Roll(5, 2500), H.Roll(-5, 60), H.Roll(-180, 180));
 			if (H.Pick(60) == 0) S.Window(H.Roll(640, 3000), H.Roll(480, 1900));
 			break;
@@ -2386,6 +2529,7 @@ namespace
 		Scene S;
 		S.Window(1440.0, 900.0);
 		S.Open(R.Opened);
+		S.D.OpensOnFilm(Seed % 2 == 0);
 		Behind(S, 2300.0, 420.0, 8.0);
 		Hands H{ S, R, std::mt19937(static_cast<unsigned>(Seed)), 0, {} };
 		long Done = 0;
@@ -2549,6 +2693,7 @@ int main(int N, char** V)
 			LargeFleet();
 			Pace();
 			TheSkip();
+			TheOpening();
 			Asks();
 			Pursuit();
 			News();

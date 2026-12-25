@@ -91,6 +91,13 @@ namespace SeaDirector
 		}
 	}
 
+	double Leans(const Aboard::Frame& Deck, const Vec& Eye, const Vec& Look)
+	{
+		const Vec F = (Look - Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
+		const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
+		return std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
+	}
+
 	const ShipOut* Director::Afloat(const Seen& In, int Key)
 	{
 		const ShipOut* Ship = In.Show && Key >= 0 ? In.Show->Ship(Key) : nullptr;
@@ -979,6 +986,9 @@ namespace SeaDirector
 		}
 		// (upwind of her: her smoke and the fire's go away from the picture)
 		if (From.What != Kind::Column && From.What != Kind::Rise) Good += 0.35 * std::cos(Bear - In.Show->WindFrom());
+		// (and not over the oil that burns on the water beside a ship that goes down: AAirStage::OilBeside)
+		if (bEpic && (From.What == Kind::LastOf || From.What == Kind::Sinking) && Ship.Class != "ss")
+			Good -= 2.4 * std::clamp(2.5 * std::sin(Bear - H) * ShipEnd::OilSide(H, In.Show->WindFrom()) + 0.2, 0.0, 1.0);
 		if (bSun) Good += 0.3 * std::fabs(std::sin(Bear - SunFrom * Rad));
 		// (with the light on her side, the pictures that are of her and not of her shape)
 		if (bEpic && (From.What == Kind::Alongside || From.What == Kind::Broadside || From.What == Kind::UnderFire || From.What == Kind::NearMiss || From.What == Kind::Struck || From.What == Kind::Sinking || From.What == Kind::Passing || From.What == Kind::Bow))
@@ -1258,9 +1268,7 @@ namespace SeaDirector
 			}
 			Hers += Follows;
 			Out.Look = Deck.Point(Hers);
-			const Vec F = (Out.Look - Out.Eye).Unit(), R = Vec{ F.Y, -F.X, 0.0 }.Unit();
-			const Vec Top{ R.Y * F.Z - R.Z * F.Y, R.Z * F.X - R.X * F.Z, R.X * F.Y - R.Y * F.X };
-			Out.Roll = std::atan2(Dot(Deck.Up, R), Dot(Deck.Up, Top)) / Rad;
+			Out.Roll = Leans(Deck, Out.Eye, Out.Look);
 			return Out;
 		}
 		// Off her rail, in the air as from a boat's davit: level while she leans, and slow to follow as she settles.

@@ -6,6 +6,7 @@
 #include "Battle/SeaFreeEyeGlue.h"
 #include "Battle/SeaShow.h"
 
+#include <functional>
 #include <vector>
 
 /**
@@ -84,6 +85,10 @@ namespace SeaLiveEye
 
 	/** Metres from a place on the sea to the nearest hull's side as drawn (0 or less inside it), and whose (its key; -1 none). */
 	double NearestHull(const Seen& In, double X, double Y, int* OutKey = nullptr);
+
+	/** His flagship: the heaviest ship of that side still in the fight, the van of his line first, of those Which answers true for
+	 * (all, where it is empty). Null: none. */
+	const SeaShow::ShipOut* FlagshipOf(const SeaShow::Show& Show, int Side, const std::function<bool(int Key)>& Which = nullptr);
 
 	class Keeper
 	{

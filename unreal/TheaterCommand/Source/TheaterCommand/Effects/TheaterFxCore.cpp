@@ -16729,8 +16729,9 @@ namespace TheaterFx
 		}
 		else if (S.Oil.SlickLong > 0.0)
 		{
-			// (the slick an oval along her last heading, the fire's heads scattered all over it: a burning sea, not a chimney)
-			const double Heading = D.U(0.0, Pi);
+			// (the slick an oval along her last heading, the fire's heads scattered all over it: a burning sea, not a chimney. The
+			// heading is the caller's where he gives one)
+			const double Heading = Half > 0.5 && !S.Oil.Lines() ? std::atan2(Lies.Y, Lies.X) : D.U(0.0, Pi);
 			S.SlickA = Vec(std::cos(Heading), std::sin(Heading), 0.0) * (0.5 * S.Oil.SlickLong * S.Across);
 			S.SlickB = Vec(-std::sin(Heading), std::cos(Heading), 0.0) * (0.5 * std::max(S.Oil.SlickWide, 0.05) * S.Across);
 			for (int I = 0; I < NHeads; ++I)
