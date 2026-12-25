@@ -33,6 +33,7 @@ import { armHooks } from './armhooks';
 import { idleHome, noScript } from './noscript';
 import { armsWanted } from './ownwars';
 import { remnant, shippedOut } from './twooceans';
+import { isleShort, yardsFirst } from './homeisles';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 
 interface WorldMap {
@@ -528,7 +529,11 @@ export function armyIdle(g: Game, nat: string): boolean {
   if (!worldOn(g) || nat === g.human) return false;
   const n = g.nations[nat];
   if (!n || n.capital < 0 || !beyondEurope(n.capital)) return false;
+  // (Release 2, isleguard.ts, behind its switch: an island country's yards are paid before its army.)
+  if (yardsFirst(g, nat)) return true;
   if (enemyAtTheDoor(g, nat)) return false;
+  // (Release 2, isleguard.ts, behind its switch: nor is a country whose home the sea surrounds done raising while its islands want a guard.)
+  if (isleShort(g, nat)) return false;
   // Corps on order count as if they had already formed.
   let home = n.queue.reduce((s, b) => s + (b.what === 'corps' && b.kind !== 'eng' ? 1 : 0), 0);
   // (Release 2, twooceans.ts: a beaten garrison's remnant that came home guards it, and is no part of the army that waits to sail. None with the switch off.)

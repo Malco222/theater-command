@@ -64,6 +64,7 @@ import { armHooks } from './armhooks';
 import { RES, fieldBeside, fuelFleet, laneStopped } from './resources';
 import { bargainOutputLoss, replacedDeal } from './bargains';
 import { noScript } from './noscript';
+import { FLEETFRONT, fleetFrontOn, leftHarbour, noteWithdrawn, restsFromFront } from './fleetfront';
 import {
   MEN_PER_DIV, STACK, type BattleReport, type Corps, type Fleet, type Game, type Gate, type Nation, type Region, type SeaReport, type SeaSide, type SeaZone, type ShipClass, type Ships, type Stance, type FleetStance,
   type SubLook, type SubLookFleet,
@@ -3215,7 +3216,9 @@ function withdraws(g: Game, f: Fleet): boolean {
   if (!anchorStrikes(g, f).length || g.flags[`withArmy:${f.id}`]) return false;
   const to = safeHarbour(g, f), from = f.port;
   // (Its beat the one it had while that lies in reach of its new harbour, else its new home sea: rebase, beatReachOn.)
+  const left = f.base;
   if (to && strikeMoves(g, f, to) && rebase(g, f, to)) {
+    noteWithdrawn(g, f.id, left); // (Release 2, fleetfront.ts, behind its switch: it rests before it goes forward again.)
     headline(g, 'info', `${cap(fleetName(f))} withdraws from ${from}, struck at anchor there, to ${to.name}, out of the strikers' reach.`, f.nat, to.id);
     return true;
   }
@@ -3394,6 +3397,100 @@ function standsForward(g: Game, f: Fleet): boolean {
   // (Its beat moves with its base, to the sea there that counts most of the enemy: the design director, 20:02Z, 1.)
   f.station = beatOnMove(g, f, was, { seas: job, keep: false });
   headline(g, 'info', `${cap(fleetName(f))} moves its base from ${from} to ${to.name}: no enemy lies within its reach from ${from}.`, f.nat, to.id);
+  return true;
+}
+
+// ---- Fleets go back to the front (release 2, fleetfront.ts: the find, the rule in words, the switch and its numbers) ----
+
+/** Whether a harbour faces the war in the Pacific: on the far side's own ground, or on the west coast of the Americas. */
+const facesPacific = (g: Game, r: Region): boolean => pacificGround(g, r) || r.seas.some((z) => FLEETFRONT.coast.includes(g.seas[z].key));
+
+/** Whether a sea is one of that war's: a shore of it is, or, out on the open ocean, a shore of the sea next to it. */
+const pacificSea = (g: Game, z: number): boolean => {
+  const shore = (i: number): boolean => g.seas[i].coast.some((id) => facesPacific(g, g.regions[id]));
+  return g.seas[z].coast.length ? shore(z) : g.seas[z].adj.some(shore);
+};
+
+/** The seas on which a fleet meets its country's enemy (foeSeaSet) in the war its harbour faces, and in no other. */
+function frontSeas(g: Game, f: Fleet): Map<number, number> {
+  const west = facesPacific(g, g.regions[f.base]), at = foeSeaSet(g, f);
+  for (const z of [...at.keys()]) if (pacificSea(g, z) !== west) at.delete(z);
+  return at;
+}
+
+/**
+ * What a fleet's staff reckons the enemy fleets to weigh whose carriers could strike a harbour next month: those its
+ * side has reported, with a month's steaming on and the reach of their strike aircraft (as strikeThreat places them).
+ */
+function strikersNear(g: Game, f: Fleet, r: Region): number {
+  let sum = 0;
+  for (const c of g.fleets) {
+    if (c.ships.cv <= 0 || !atWar(g, c.nat, f.nat) || shipCount(c.ships) <= 0 || fleetFound(g, c, f.nat) === 'none') continue;
+    const w = g.airFleets.find((a) => a.ship === c.id && a.bmr > 0);
+    if (!w) continue;
+    const R = airRange(w, g, 'harbour').bmr, d = new Map<number, number>();
+    const q = atSea(c) ? [c.zone] : c.base >= 0 ? [...g.regions[c.base].seas] : [c.home];
+    for (const z of q) d.set(z, 1);
+    for (const z of q) {
+      if (seaKm(g, r.id, z) <= R) { sum += fleetReckoned(g, c, f.nat); break; }
+      if (d.get(z)! < NAVY.range) for (const j of g.seas[z].adj) if (!d.has(j) && canPass(g, z, j, c.nat)) { d.set(j, d.get(z)! + 1); q.push(j); }
+    }
+  }
+  return sum;
+}
+
+/**
+ * The harbour a fleet goes back to the front to, or null (fleetfront.ts): it meets no enemy of the war its harbour
+ * faces within its reach, or only at the edge of it, and from a friendly harbour at most a month's voyage away on the
+ * same side of the world it would reach at least FLEETFRONT.gain times as many of the seas he is met on. Never one
+ * an enemy airfield could strike; one his carriers could strike only where its side's ships there would be the
+ * stronger, the fleets of its own that lie beside it now counted with it, since they read the same map this month.
+ * Of those the one it was driven from first, then a harbour with a town or works, then the shortest voyage, then the
+ * most of the enemy in reach.
+ */
+export function frontHarbour(g: Game, f: Fleet): Region | null {
+  if (!fleetFrontOn(g) || !farOn(g) || f.base < 0 || f.tied || f.duty === 'raid' || surfaceShips(f) <= 0) return null;
+  if (inPassage(f) || heldTo(g, f) || bookLeash(g, f) || restsFromFront(g, f.id) || g.flags[`withArmy:${f.id}`] || keptTogether(g, f.nat).has(f.id)) return null;
+  const at = frontSeas(g, f), here = g.regions[f.base];
+  if (!at.size) return null;
+  const now = foeReach(g, f.nat, here, at);
+  if (now.seas && now.out < FLEETFRONT.edge) return null;
+  const west = facesPacific(g, here);
+  const lies = (x: Fleet, id: number): boolean => x.base === id && !inPassage(x) && x.duty !== 'raid' && surfaceShips(x) > 0;
+  const mine = g.fleets.filter((x) => x.nat === f.nat && lies(x, f.base)).reduce((s, x) => s + fleetPower(g, x), 0);
+  let T: ReturnType<typeof strikeThreat> | null = null;
+  const open = (r: Region): boolean => {
+    T ??= strikeThreat(g, f);
+    if (outOfStrikes(g, r, T)) return true;
+    if (!outOfStrikes(g, r, { seas: new Map(), fields: T.fields })) return false;
+    const there = g.fleets.filter((x) => allied(g, x.nat, f.nat) && lies(x, r.id)).reduce((s, x) => s + fleetPower(g, x), 0);
+    return mine + there >= FLEETFRONT.odds * strikersNear(g, f, r);
+  };
+  let best: Region | null = null, key: number[] = [];
+  const better = (k: number[]): boolean => { for (let i = 0; i < k.length; i++) if (k[i] !== key[i]) return key[i] === undefined || k[i] < key[i]; return false; };
+  for (const r of baseTargets(g, f)) {
+    if (facesPacific(g, r) !== west || closedTo(g, r.seas[0], f.nat)) continue;
+    const e = foeReach(g, f.nat, r, at);
+    if (!e.seas || e.seas < FLEETFRONT.gain * now.seas) continue;
+    const m = voyageMonths(g, f, r);
+    if (m > FORWARD_MONTHS) continue;
+    // (The harbour it was driven from first; then one with a town or works before a bare anchorage: a battle fleet lies
+    // at Pearl Harbor, not in a bay.)
+    const k = [r.id === leftHarbour(g, f.id) ? 0 : 1, r.vp + r.fac > 0 ? 0 : 1, m, -e.seas, e.out, chartDist(g, r, here)];
+    if (better(k) && open(r)) { best = r; key = k; }
+  }
+  return best;
+}
+
+/** The staff's move of a fleet back to the front (navalAI, as standsForward's), with news. True where it moved. */
+function goesToFront(g: Game, f: Fleet): boolean {
+  const to = frontHarbour(g, f), from = f.port;
+  if (!to) return false;
+  const job = forwardBeats(g, f.nat, to, frontSeas(g, f)), was = f.station;
+  const back = to.id === leftHarbour(g, f.id);
+  if (!rebase(g, f, to)) return false;
+  f.station = beatOnMove(g, f, was, { seas: job, keep: false });
+  headline(g, 'info', back ? `${cap(fleetName(f))} returns from ${from} to ${to.name}, the harbor it was driven from.` : `${cap(fleetName(f))} moves its base from ${from} forward to ${to.name}, nearer the enemy.`, f.nat, to.id);
   return true;
 }
 
@@ -6838,6 +6935,8 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
     // station stands forward to the nearest friendly harbour from which one is: the design director's ruling of 18:14Z.)
     // (Nor a fleet its cover base is asked of, while it is asked: the design director, 19:13Z, 2.)
     if (f.duty !== 'raid' && !f.tied && !bases.covers.has(f.id) && standsForward(g, f)) { say(`No enemy lay within its reach, so it moves its base to ${f.port}.`); continue; }
+    // (Release 2, fleetfront.ts, behind its switch: nor does one that withdrew, or that the war has left behind, stay there for good.)
+    if (fleetFrontOn(g) && !bases.covers.has(f.id) && goesToFront(g, f)) { say(`Little of the enemy lay within its reach, so it moves its base forward to ${f.port}.`); continue; }
     if (f.duty === 'raid') {
       // (Release 2, the sea patrol, once live (Q5 (a)): the staff moves its boats to the sea of their routes, within
       // reach, where they spend most of the month up on station, out of waters aircraft without kit keep them down in

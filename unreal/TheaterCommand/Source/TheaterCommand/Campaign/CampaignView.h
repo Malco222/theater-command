@@ -1786,6 +1786,12 @@ struct FCampaignView
 	bool bHitBack = false;
 	/** (Release 2, twooceans.ts) 'America raises an army for two oceans': lost garrisons that came home no longer stop computer America raising corps. */
 	bool bTwoOceans = false;
+	/** (Release 2, isleguard.ts) 'Island countries guard their home': a computer-run country surrounded by sea raises an army for its home islands and keeps it there. */
+	bool bIsleGuard = false;
+	/** (Release 2, nextwar.ts) 'Armies sail on to the next war': a computer-run country that has beaten every enemy across one ocean sends its army there on to the other. */
+	bool bNextWar = false;
+	/** (Release 2, fleetfront.ts) 'Fleets go back to the front': a fleet that withdrew from a bombed harbour, or that the war has left behind, moves its base forward again. */
+	bool bFleetFront = false;
 	/** (Captured orders) The arrows of the plans the player holds this month, as the rules give them (view 'orders'), and a stamp that changes when they do (0: none). */
 	TArray<FOrdersArrow> OrdersArrows;
 	uint32 OrdersStamp = 0;

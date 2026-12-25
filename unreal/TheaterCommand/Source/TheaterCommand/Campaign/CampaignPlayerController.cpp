@@ -927,6 +927,15 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, hitback.ts; the computer opponent thread's find of 25 December 2026: the Red Army's great counter-offensive began by accident, or never.)
 			Add(TEXT("hitbackrule"), TEXT("Armies under attack hit back"), TEXT("A computer country that has been attacked strikes weak points in the enemy's line at once, up to two a month at good odds, and opens its general offensive when it sees three such places and has the strength to keep one going. Off: on the defensive it waits nine quiet months before it strikes a weak point, and opens a general offensive only on the overall advantage its character asks."),
 				Now.bHitBack ? TEXT("ON") : TEXT("OFF"), Now.bHitBack);
+			// (Release 2, isleguard.ts; the Pacific thread's find of 25 December 2026: computer Japan left its home islands almost empty all war long, with men and money for an army it never raised.)
+			Add(TEXT("isleguardrule"), TEXT("Island countries guard their home"), TEXT("A computer-run country surrounded by sea, as Japan is, raises an army for its home islands and keeps it there, and more of it the nearer an enemy with troopships comes. Its small island garrisons no longer stop it from raising new armies. Off: Japan's home islands stay almost empty, and one landing can take Tokyo."),
+				Now.bIsleGuard ? TEXT("ON") : TEXT("OFF"), Now.bIsleGuard);
+			// (Release 2, nextwar.ts; the Pacific thread's find of 25 December 2026: with Germany beaten, a quarter of computer America's army stood idle in Europe for months while the war with Japan went on.)
+			Add(TEXT("nextwarrule"), TEXT("Armies sail on to the next war"), TEXT("Once a computer-run country such as America has beaten every enemy across one ocean, its armies there board ship for the war across the other: up to three a month, two months at sea. It keeps troops in every province it holds itself. Off: those armies stay where their war ended until everything is over. Needs the whole world."),
+				Now.bNextWar ? TEXT("ON") : TEXT("OFF"), Now.bNextWar);
+			// (Release 2, fleetfront.ts; the Pacific thread's find of 25 December 2026: struck once at Pearl Harbor, computer America's battle fleet went to California and never came back.)
+			Add(TEXT("fleetfrontrule"), TEXT("Fleets go back to the front"), TEXT("A fleet that withdrew from a bombed harbor returns once the danger has passed, and a fleet the war has left behind moves forward, harbor by harbor. It never goes where enemy bombers could reach it from land, or where enemy carriers near by are the stronger. This goes for every computer-run country, and for your own admirals if they run your navy. Off: a fleet that withdraws stays where it went for good."),
+				Now.bFleetFront ? TEXT("ON") : TEXT("OFF"), Now.bFleetFront);
 			// (Release 2, twooceans.ts; the Pacific playtest's find of 24 December 2026: computer America stopped raising an army in 1941.)
 			Add(TEXT("twooceansrule"), TEXT("America raises an army for two oceans"), TEXT("Computer America goes on raising corps through the war and ships them to Europe and the Pacific as fast as its shipping allows. When a sea stays closed to its landing ships for three months it tries another shore. Off: the beaten garrisons that come home from lost islands count as its army, and it stops raising new corps."),
 				Now.bTwoOceans ? TEXT("ON") : TEXT("OFF"), Now.bTwoOceans);
@@ -1386,6 +1395,63 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bForeseen;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("fleetfrontrule"))
+	{
+		// (Release 2, fleetfront.ts: fleets go back to the front; the Pacific thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bFleetFront;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("nextwarrule"))
+	{
+		// (Release 2, nextwar.ts: armies sail on to the next war; the Pacific thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bNextWar;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("isleguardrule"))
+	{
+		// (Release 2, isleguard.ts: island countries guard their home; the Pacific thread's find of 25 December 2026) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bIsleGuard;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

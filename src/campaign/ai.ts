@@ -34,6 +34,7 @@ import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { OPEN, RIVALS, afterDeclaring, opsOf, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, earlyDoor, earlyOn, planBeside, planGo, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { NEXTWAR, idleOver, nextWarOn, wonOcean } from './nextwar';
 import { SECONDFRONT, planOn, secondFrontOn } from './secondfront';
 import { hitBackWatch } from './hitback';
 import { STRENGTH, followUp } from './ashore';
@@ -1256,7 +1257,10 @@ function mainCampaign(g: Game, nat: string): void {
   const owed = FR && !ph?.landings ? owedLandings(g, nat, FR) : null;
   if (owed) landings(g, nat, owed);
   const sea = FR ? frontsMonth(g, nat, FR, ph?.landings ? ph : owed, ph) : ph;
+  // (Release 2, nextwar.ts, behind its switch: one corps of an army whose war across the other ocean is won sails before the month's landings.)
+  const gone = open && nextWarOn(g) ? toTheNextWar(g, nat, NEXTWAR.first) : 0;
   if (open) { descent(g, nat); hop(g, nat, sea); followAshore(g, nat); ferry(g, nat); reinforce(g, nat); overToTheLine(g, nat); }
+  if (open && nextWarOn(g)) toTheNextWar(g, nat, NEXTWAR.most - gone);
   if (ph?.release) release(g, nat, ph.release);
   const posture = ph?.posture ?? 'defend';
   entrusted = handedOver(g, nat, ph);
@@ -3278,6 +3282,52 @@ export function ferry(g: Game, nat: string): void {
     }
   }
   if (g.flags[`fy:first:${nat}`]) follow(g, nat, O);
+}
+
+/**
+ * The army of a war that is won sails on to the next (release 2, nextwar.ts; nothing with that switch off). Once a
+ * staff that works two oceans has no enemy left across one of them, the corps standing idle over there put to sea for
+ * the harbours its run on the other ocean fills, up to `most` of them on the troopships it has free this month, and
+ * land months later by the arrival rows' own code (game.ts, putToSea and landVoyages). A corps inland is brought to
+ * the nearest harbour with an open sea by rail. Returns how many sailed.
+ */
+function toTheNextWar(g: Game, nat: string, most: number): number {
+  const won = most > 0 && liftLeft(g, nat) >= 1 ? wonOcean(g, nat) : null;
+  if (!won) return 0;
+  const idle = idleOver(g, nat, won).filter((c) => !c.airborne && c.ap >= c.apMax && !lentOut(g, c) && !onFront(c));
+  if (!idle.length) return 0;
+  // (The harbours of the other ocean's run: a front's first, then where its army is built up. Each takes what it has
+  // room for, those already at sea for it counted.)
+  const to = oceanRuns(g, nat).filter((r) => (r.ocean === 'atlantic') !== (won === 'atlantic')).flatMap((r) => r.to);
+  const room = new Map(to.map((p) => [p.id, roomLeft(g, p, nat) - voyagesOf(g, nat).filter((v) => v.to === p.id).length]));
+  const open = (r: Region): boolean => r.port && r.seas.some((z) => !closedTo(g, z, nat));
+  let sent = 0, down = 0;
+  for (const c of idle) {
+    if (sent >= most || liftLeft(g, nat) < 1) break;
+    const here = g.regions[c.reg];
+    if (!open(here)) {
+      // By rail to the harbour the fewest marches away, as many a month as could sail the next.
+      if (down >= NEXTWAR.most) continue;
+      const d = hops(g, here.id, (r) => allied(g, nat, r.ctrl));
+      let quay: Region | null = null;
+      for (const r of g.regions) if (d[r.id] > 0 && open(r) && allied(g, nat, r.ctrl) && hasRoom(g, r, c) && (!quay || d[r.id] < d[quay.id])) quay = r;
+      if (quay && railToward(g, c, quay)) down++;
+      continue;
+    }
+    const p = to.find((x) => (room.get(x.id) ?? 0) >= 1 && holdsAshore(g, nat, x, [c]));
+    if (!p) break;
+    c.hold = false;
+    putToSea(g, c, p, NEXTWAR.months);
+    useLift(g, nat);
+    room.set(p.id, room.get(p.id)! - 1);
+    sent++;
+    if (g.flags[`nw:${nat}`]) continue;
+    // (The first to go is news for everyone, as the first to cross an ocean was.)
+    g.flags[`nw:${nat}`] = g.turn;
+    const n = g.nations[nat];
+    headline(g, 'event', `With the war in ${won === 'atlantic' ? 'Europe' : 'the Pacific'} won, ${n.adj} armies there board ship for ${won === 'atlantic' ? 'the Pacific' : 'Europe'}.`, nat, here.id);
+  }
+  return sent;
 }
 
 /**
